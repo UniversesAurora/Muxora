@@ -30,6 +30,7 @@ RailItem::RailItem(Edge edge, const Theme& theme, QQuickItem* parent)
     setAcceptHoverEvents(true);
     viewport_->setClip(true);
     thumb_->setZ(2); thumb_->setVisible(false);
+    thumb_->setObjectName(QStringLiteral("RailScrollBar"));
     clock_.start();
     autoScroll_.setInterval(200);
     connect(&autoScroll_, &QTimer::timeout, this, [this] {

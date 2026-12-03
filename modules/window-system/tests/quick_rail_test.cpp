@@ -110,6 +110,23 @@ private slots:
         fixture.rail->restoreScrollAnchor(anchor);
         QCOMPARE(fixture.buttonRect(shown).top(), before.top());
     }
+
+    void theScrollBarShowsWhileThePointerIsOverTheRail()
+    {
+        // As the Widgets rail: its buttons do not end the rail's hover, so
+        // the bar shows as soon as the pointer reaches one.
+        Fixture fixture(Edge::Left, 14, QSize(600, 300));
+        QVERIFY(QTest::qWaitForWindowExposed(&fixture.window));
+        auto* bar = fixture.rail->findChild<QQuickItem*>(QStringLiteral("RailScrollBar"));
+        QVERIFY(bar);
+        const auto onButton = fixture.window.mapFromGlobal(fixture.buttonRect(0).center());
+        QTest::mouseMove(&fixture.window, QPoint(fixture.window.width() - 10, onButton.y()));
+        QVERIFY(!bar->isVisible());
+        QTest::mouseMove(&fixture.window, onButton);
+        QVERIFY(bar->isVisible());
+        QTest::mouseMove(&fixture.window, QPoint(fixture.window.width() - 10, onButton.y()));
+        QVERIFY(!bar->isVisible());
+    }
 };
 
 QTEST_MAIN(QuickRailTest)

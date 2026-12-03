@@ -172,8 +172,9 @@ void RailButtonItem::mouseReleaseEvent(QMouseEvent* event)
     if (inside) if (const auto callback = clicked) callback();
 }
 
-void RailButtonItem::hoverEnterEvent(QHoverEvent*) { hovered_ = true; refresh(); }
-void RailButtonItem::hoverLeaveEvent(QHoverEvent*) { hovered_ = false; refresh(); }
+// Hover passes on to the rail, which shows its scroll bar while hovered.
+void RailButtonItem::hoverEnterEvent(QHoverEvent* event) { event->ignore(); hovered_ = true; refresh(); }
+void RailButtonItem::hoverLeaveEvent(QHoverEvent* event) { event->ignore(); hovered_ = false; refresh(); }
 
 void RailButtonItem::accessiblePressAction()
 {
