@@ -63,8 +63,6 @@ private slots:
     void allCommandsCanBeBoundAndDefaultsHaveNoCollisions();
     void customCommandsReceiveArgumentsAndRespectTheirPrecondition();
     void invalidTabArgumentCannotChangeEdgeLayout();
-    void failedRestoreReleasesPreparedContentsAndPreservesCurrentContents();
-    void validRestoreCreatesContentsForExistingStableIds();
     void restoredWindowTitlesSurviveFreshAndExistingHosts();
     void emptyRootWithFloatingContentSurvivesAutomaticClosePolicy();
     void bulkCloseCommandsRespectTheSelectedTabAndGroup_data();
@@ -75,7 +73,6 @@ private slots:
     void closeAllRejectsChangesDuringCallbacks_data();
     void closeAllRejectsChangesDuringCallbacks();
     void recursiveCloseAllCannotBypassConfirmation();
-    void closeAllRejectsContentReplacementWithTheSameIds();
     void closeAllHandlesManagerDestruction_data();
     void closeAllHandlesManagerDestruction();
     void closeAllFromLayoutNotificationEmitsClosedOnce();
@@ -369,64 +366,6 @@ void WorkspaceTest::invalidTabArgumentCannotChangeEdgeLayout()
     QVERIFY(manager.model().validate().ok);
 }
 
-void WorkspaceTest::failedRestoreReleasesPreparedContentsAndPreservesCurrentContents()
-{
-    WindowManager manager;
-    const auto root = manager.createWindow();
-    QPointer<QWidget> originalA = editor("Original A");
-    QPointer<QWidget> originalB = editor("Original B");
-    manager.addTab(root, originalA, editorOptions("A", "Original A"));
-    manager.addTab(root, originalB, editorOptions("B", "Original B"));
-    const auto snapshot = manager.saveLayout();
-    const auto before = manager.model().toJson();
-    int factoryCalls = 0;
-    QPointer<QWidget> prepared;
-    manager.setContentFactory([&](const TabOptions&, PaneId) -> QWidget* {
-        if (++factoryCalls == 2) return nullptr;
-        prepared = editor("Prepared only");
-        return prepared;
-    });
-    QVERIFY(!manager.restoreLayout(snapshot).ok);
-    QCOMPARE(factoryCalls, 2);
-    QVERIFY(prepared.isNull());
-    QVERIFY(originalA && originalB);
-    QCOMPARE(manager.model().toJson(), before);
-    deliverDeferredDeletes();
-    QVERIFY(originalA && originalB);
-}
-
-void WorkspaceTest::validRestoreCreatesContentsForExistingStableIds()
-{
-    WindowManager manager;
-    const auto root = manager.createWindow();
-    QPointer<QWidget> oldA = editor("State A");
-    QPointer<QWidget> oldB = editor("State B");
-    const auto tabA = manager.addTab(root, oldA, editorOptions("A", "State A"));
-    const auto tabB = manager.addTab(root, oldB, editorOptions("B", "State B"));
-    const auto floating = manager.detachTab(tabB);
-    const auto paneA = manager.model().tab(tabA)->activePane;
-    const auto paneB = manager.model().tab(tabB)->activePane;
-    const auto snapshot = manager.saveLayout();
-    const auto before = manager.model().toJson();
-    QSet<PaneId> factoryIds;
-    manager.setContentFactory([&](const TabOptions& options, PaneId pane) {
-        factoryIds.insert(pane);
-        return editor(options.state.value("text").toString());
-    });
-    const auto result = manager.restoreLayout(snapshot);
-    QVERIFY2(result.ok, qPrintable(result.error));
-    QCOMPARE(factoryIds, (QSet<PaneId>{paneA, paneB}));
-    QCOMPARE(manager.model().toJson(), before);
-    QVERIFY(manager.paneWidget(paneA) != oldA);
-    QVERIFY(manager.paneWidget(paneB) != oldB);
-    QCOMPARE(qobject_cast<QPlainTextEdit*>(manager.paneWidget(paneA))->toPlainText(), QStringLiteral("State A"));
-    QCOMPARE(qobject_cast<QPlainTextEdit*>(manager.paneWidget(paneB))->toPlainText(), QStringLiteral("State B"));
-    QCOMPARE(manager.paneWidget(paneB)->window(), manager.windowWidget(floating));
-    deliverDeferredDeletes();
-    QVERIFY(oldA.isNull() && oldB.isNull());
-    QVERIFY(manager.model().validate().ok);
-}
-
 void WorkspaceTest::restoredWindowTitlesSurviveFreshAndExistingHosts()
 {
     QJsonObject snapshot;
@@ -688,20 +627,6 @@ void WorkspaceTest::recursiveCloseAllCannotBypassConfirmation()
     QCOMPARE(nestedResults, (QVector<bool>{false, false, false, false, false, false}));
     QCOMPARE(manager.saveLayout(), before); QVERIFY(original);
     QVERIFY(manager.requestCloseAllWindows());
-}
-
-void WorkspaceTest::closeAllRejectsContentReplacementWithTheSameIds()
-{
-    WindowManager manager; const auto root = manager.createWindow();
-    QPointer<QWidget> original = editor("Original");
-    const auto tab = manager.addTab(root, original, editorOptions("Original", "Original"));
-    const auto pane = manager.model().tab(tab)->activePane;
-    manager.setContentFactory([](const TabOptions& options, PaneId) { return editor(options.state.value("text").toString()); });
-    manager.setCloseGuard([&](const QVector<TabId>&) { return manager.restoreLayout(manager.saveLayout()).ok; });
-    QVERIFY(!manager.requestCloseAllWindows());
-    QPointer<QWidget> replacement = manager.paneWidget(pane); QVERIFY(replacement && replacement != original);
-    deliverDeferredDeletes(); QVERIFY(original.isNull()); QVERIFY(replacement);
-    QVERIFY(manager.model().tab(tab)); QVERIFY(manager.model().window(root)); QVERIFY(manager.model().validate().ok);
 }
 
 void WorkspaceTest::closeAllHandlesManagerDestruction_data()

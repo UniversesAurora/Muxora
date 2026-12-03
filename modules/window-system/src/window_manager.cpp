@@ -629,7 +629,9 @@ bool WindowManager::requestCloseAllWindows()
     const auto viewBefore = saveViewLayout();
     const auto windows = d->windows;
     const auto panes = d->panes;
-    auto unchanged = [this, &modelBefore, &viewBefore, &windows, &panes] {
+    const auto restoredContent = d->restoredContent;
+    auto unchanged = [this, &modelBefore, &viewBefore, &windows, &panes, restoredContent] {
+        if (d->restoredContent != restoredContent) return false;
         if (d->model.stateId() != modelBefore.stateId() && d->model.toJson() != modelBefore.toJson()) return false;
         if (saveViewLayout() != viewBefore || d->windows.size() != windows.size() || d->panes.size() != panes.size()) return false;
         for (auto it = windows.cbegin(); it != windows.cend(); ++it)

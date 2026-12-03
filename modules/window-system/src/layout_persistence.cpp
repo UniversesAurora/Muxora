@@ -394,10 +394,11 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     }
     QHash<PaneId, QPointer<QWidget>> created;
     auto cleanup = [&] { for (auto widget : created) delete widget; };
+    QHash<PaneId, TabOptions> restoredPanes;
     for (const auto& tab : candidate.tabs()) for (const auto id : candidate.panes(tab.id)) {
         if (!descriptors.contains(id)) { cleanup(); return {false, QCoreApplication::translate("WindowSystem", "Missing content restoration descriptor")}; }
         // The External presentation creates content from the descriptors.
-        if (d->presentation == Presentation::External) continue;
+        if (d->presentation == Presentation::External) { restoredPanes.insert(id, descriptors.value(id)); continue; }
         const QPointer<QWidget> content(createContent(descriptors.value(id), id));
         if (!self) {
             // Previously prepared content has not entered the manager's pane
@@ -415,6 +416,12 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
         if (!self || !content) { cleanup(); return {false, QCoreApplication::translate("WindowSystem", "Restored content was destroyed during preparation")}; }
         if (content->focusPolicy() == Qt::NoFocus) content->setFocusPolicy(Qt::StrongFocus);
         if (!self || !content) { cleanup(); return {false, QCoreApplication::translate("WindowSystem", "Restored content was destroyed during preparation")}; }
+    }
+    WindowPresenter* const presenter = d->presentation == Presentation::External ? d->presenter : nullptr;
+    if (presenter) {
+        const bool prepared = presenter->prepareRestoredContent(restoredPanes);
+        if (!self) return {false, QCoreApplication::translate("WindowSystem", "The window manager was destroyed while preparing content restoration")};
+        if (!prepared || d->presenter != presenter) return {false, QCoreApplication::translate("WindowSystem", "Content restoration failed")};
     }
     const bool previouslyBlocked = blockSignals(true);
     auto unblock = qScopeGuard([self, previouslyBlocked] { if (self) self->blockSignals(previouslyBlocked); });
@@ -457,6 +464,7 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
         d->windowVisibility[id].insert(kind, bars); d->visibilityKinds.insert(id, kind);
     }
     for (auto content : d->panes) if (content) content->setParent(d->storage);
+    if (presenter) { presenter->commitRestoredContent(); ++d->restoredContent; }
     if (d->presentation == Presentation::External) {
         d->toolbarLayouts.clear();
         for (auto it = restoredCurrentStrips.cbegin(); it != restoredCurrentStrips.cend(); ++it) {

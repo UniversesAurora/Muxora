@@ -26,6 +26,8 @@ public:
     void transferToPanes(const QVector<QPair<TabId, PaneId>>& sources);
     [[nodiscard]] QQuickItem* takeTransferredFocus();
     void prune(const LayoutModel& model);
+    // Retires every bar, as restoring a layout does.
+    void clear();
 
 signals:
     void changed();

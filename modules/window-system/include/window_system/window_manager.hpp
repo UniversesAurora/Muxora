@@ -88,6 +88,12 @@ public:
     // visible panes, which directional navigation picks neighbours from.
     [[nodiscard]] virtual QHash<GroupId, QRect> groupRects(WindowId window) const = 0;
     [[nodiscard]] virtual QHash<PaneId, QRect> paneRects(TabId tab) const = 0;
+    // Restoring a layout replaces every pane's content and bars, as a
+    // whole: content for each restored pane is made before the model
+    // changes, and a failure leaves the current layout and content alone.
+    // Commit swaps the prepared content in once the model has changed.
+    [[nodiscard]] virtual bool prepareRestoredContent(const QHash<PaneId, TabOptions>& panes) = 0;
+    virtual void commitRestoredContent() = 0;
 };
 
 class WorkspaceWindow;

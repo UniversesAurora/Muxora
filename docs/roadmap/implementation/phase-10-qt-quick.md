@@ -832,7 +832,7 @@
 | `WS/view_reuse_test.cpp` | `pendingTabBarsFollowLazyActivationAndRemoval` | C | 3.4 已合并到 quick-workspace-content 的 `inactiveBarsFollowTheirOwnerAndReleaseReplacements`；Widgets Storage／TabPage 机制退役，映射见 3.4 进度。 |
 | `WS/view_reuse_test.cpp` | `pendingTabBarsSurviveHierarchyConversion` | C | 3.4 已合并到 quick-workspace-content 的 `inactiveBarsFollowTheirOwnerAndReleaseReplacements`；Widgets Storage／TabPage 机制退役，映射见 3.4 进度。 |
 | `WS/view_reuse_test.cpp` | `restoredInactiveTabsCreateViewsOnFirstActivation` | C | 3.4 退役旧 TabPage 数量和延迟创建机制（条件 1）；Quick 的页面按需创建与复用由 quick-group/onlyTheCurrentPageIsShownAndPagesAreCreatedWhenShown 覆盖，内容身份由 quick-workspace-content 覆盖。 |
-| `WS/view_reuse_test.cpp` | `restoringLayoutDiscardsPendingTabBars` | C | 3.4 已核对，待 Claude 决定。Q7：同 ID 恢复未清理 Quick 旧栏缓存；原函数及断言保留，见交接“Quick 缺的行为”。 |
+| `WS/view_reuse_test.cpp` | `restoringLayoutDiscardsPendingTabBars` | C | Q7 修复后合并到 `quick-workspace-content/restoringReplacesContentAndBarsAsAWhole`：三行都检查恢复成功后旧标签的上下栏被清掉、失败时保留，见 [记录](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03)。 |
 | `WS/view_reuse_test.cpp` | `reusedStripFollowsMetadataAndTheme` | C | 3.4 已合并为 quick-workspace-content 的 `unrelatedLayoutsPreserveLiveEditors`；旧框架／父项重建检查退役，身份、正文、选区与相关焦点保留，见 3.4 进度。 |
 | `WS/view_reuse_test.cpp` | `tabViewsStayInTheirWindow` | C | 3.4 已合并为 quick-workspace-content 的 `unrelatedLayoutsPreserveLiveEditors`；旧框架／父项重建检查退役，身份、正文、选区与相关焦点保留，见 3.4 进度。 |
 | `WS/view_reuse_test.cpp` | `themeMetricChangeRebuilds` | C | 3.4 按静态外观规则与退役条件 1／4 删除。仅断言旧 QSplitter handleWidth 和重建机制，不另造 Quick 尺寸用例。 |
@@ -885,7 +885,7 @@
 | `WS/workspace_test.cpp` | `closeAllFromLayoutNotificationEmitsClosedOnce` | A | 原套件保留，迁 External，内容/窗口存活与身份按需接 QuickWorkspace。布局通知内全关只发一次关闭和保存通知并清空模型。 |
 | `WS/workspace_test.cpp` | `closeAllHandlesManagerDestruction` | A | 原套件保留，迁 External，内容/窗口存活与身份按需接 QuickWorkspace。许可/通知/关闭回调销毁管理器数据行，保留返回值与生命周期检查。 |
 | `WS/workspace_test.cpp` | `closeAllRejectsChangesDuringCallbacks` | A | 原套件保留，迁 External，内容/窗口存活与身份按需接 QuickWorkspace。许可/通知两阶段的新增窗格/标签/窗口、显隐、位置、布局六类变更均取消过期关闭，位置接 Quick 窗口。 |
-| `WS/workspace_test.cpp` | `closeAllRejectsContentReplacementWithTheSameIds` | C | 3.4 已核对，待 Claude 决定。Q7：恢复代际及关闭许可期间的内容身份需确认；原函数及断言保留，见交接“Quick 缺的行为”。 |
+| `WS/workspace_test.cpp` | `closeAllRejectsContentReplacementWithTheSameIds` | C | Q7 修复后合并到 `quick-workspace-content/restoringReplacesContentAndBarsAsAWhole` 的 `from-close-approval` 行：关闭批准中同 ID 恢复替换内容，关闭全部被取消，见 [记录](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03)。 |
 | `WS/workspace_test.cpp` | `closeAllRejectsModelChangeFromGuard` | A | 原套件保留，迁 External，内容/窗口存活与身份按需接 QuickWorkspace。许可/通知中改名取消关闭，模型与内容身份保持。 |
 | `WS/workspace_test.cpp` | `closeAllRejectsToolbarEditFromGuard` | A | 原套件保留，迁 External，内容/窗口存活与身份按需接 QuickWorkspace。许可中工具栏锁定状态改变取消关闭，并保留内容与窗口。 |
 | `WS/workspace_test.cpp` | `closeRejectsPanesAddedDuringConfirmation` | A | 原套件保留，迁 External，内容/窗口存活与身份按需接 QuickWorkspace。关闭窗格/标签数据行，确认中新增窗格应拒绝旧请求，保留 PaneId 集和对象身份。 |
@@ -897,7 +897,7 @@
 | `WS/workspace_test.cpp` | `edgePinAndReturnToCenterPreserveTheSameWidget` | C | 3.4 已合并到 quick-workspace-content 的 `liveEditorsSurviveWindowAndPaneTransfers`；原 Widgets 用例退役，映射和证据见 3.4 进度。 |
 | `WS/workspace_test.cpp` | `emptyRootWithFloatingContentSurvivesAutomaticClosePolicy` | A | 原套件保留，迁 External，内容/窗口存活与身份按需接 QuickWorkspace。根虽空但家庭有浮窗内容时保留，最后浮窗关闭后模型清空。 |
 | `WS/workspace_test.cpp` | `failedAdoptionLeavesCallerOwnershipIntact` | C | 3.4 已整理为 Quick 内容所有权与工厂重入；原 Widgets 接管／事务机制退役，具体映射见 3.4 进度。 |
-| `WS/workspace_test.cpp` | `failedRestoreReleasesPreparedContentsAndPreservesCurrentContents` | C | 3.4 已核对，待 Claude 决定。Q8：Quick 内容工厂失败不参与模型恢复事务；原函数及断言保留，见交接“Quick 缺的行为”。 |
+| `WS/workspace_test.cpp` | `failedRestoreReleasesPreparedContentsAndPreservesCurrentContents` | C | Q8 修复后合并到 `quick-workspace-content/restoringReplacesContentAndBarsAsAWhole` 的 `factory-fails` 行：工厂失败时恢复失败，已建内容释放，原布局、内容和栏不变，见 [记录](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03)。 |
 | `WS/workspace_test.cpp` | `invalidRestorePreservesTheCurrentModelAndWidgets` | C | 3.4 已合并到 quick-workspace-content 的 `editorStateSurvivesCommandsAndRejectedRestore`；原 Widgets 用例退役，映射和证据见 3.4 进度。 |
 | `WS/workspace_test.cpp` | `invalidTabArgumentCannotChangeEdgeLayout` | A | 原套件保留，迁 External，内容/窗口存活与身份按需接 QuickWorkspace。非法命令发失败信号，模型、内容身份和所属窗口不变，QuickWorkspace 可保留。 |
 | `WS/workspace_test.cpp` | `optionalBarsTravelWithTheTabAndAreReleasedOnClose` | C | 3.4 已合并到 quick-workspace-content 的 `inactiveBarsFollowTheirOwnerAndReleaseReplacements`；Widgets Storage／TabPage 机制退役，映射见 3.4 进度。 |
@@ -911,7 +911,7 @@
 | `WS/workspace_test.cpp` | `restoreFactoryMayReplaceItselfWithoutDestroyingItsCaptures` | C | 3.4 已整理为 Quick 内容所有权与工厂重入；原 Widgets 接管／事务机制退役，具体映射见 3.4 进度。 |
 | `WS/workspace_test.cpp` | `restoredWindowTitlesSurviveFreshAndExistingHosts` | A | 原套件保留，迁 External，内容/窗口存活与身份按需接 QuickWorkspace。恢复新/既有窗口标题及 window.new 的标题来源映射至 Quick 窗口，保留字符串断言。 |
 | `WS/workspace_test.cpp` | `splittingAndExtractingMovesExistingPaneWidgets` | C | 3.4 已合并到 quick-workspace-content 的 `liveEditorsSurviveWindowAndPaneTransfers`；原 Widgets 用例退役，映射和证据见 3.4 进度。 |
-| `WS/workspace_test.cpp` | `validRestoreCreatesContentsForExistingStableIds` | C | 3.4 已核对，待 Claude 决定。Q7：同 ID 恢复未使 Quick 内容缓存失效；原函数及断言保留，见交接“Quick 缺的行为”。 |
+| `WS/workspace_test.cpp` | `validRestoreCreatesContentsForExistingStableIds` | C | Q7 修复后合并到 `quick-workspace-content/restoringReplacesContentAndBarsAsAWhole` 的 `same-ids` 行：同 ID 恢复由工厂重建内容并换掉旧实例，见 [记录](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03)。 |
 
 ##### Lua 适配
 
@@ -1035,7 +1035,7 @@
 
 #### 3.4 内容与生命周期进度
 
-第一组已逐项整理，等待 Claude 审查写法及处理缺口，尚未完成全部 C 迁移。原 42 项中 32 项已合并到 Quick 或按规则退役，10 项原函数／数据／断言保留待决定或修复：workspace 三项（Q7／Q8），tab-group 四项（Q2／Q10，其中 Q2 的三项已由 Claude 处理，见[记录](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)），view-reuse 三项（Q7／Q9／Q11）。各次证据与统计见[收尾记录](../../development/verification-log/2026-11.md#动态菜单资源的-c-类合并及第一组整理收尾2026-11-07)。按交接要求停在此节点，不开始后续组或 3.5。
+第一组已逐项整理，等待 Claude 审查写法及处理缺口，尚未完成全部 C 迁移。原 42 项中 32 项已合并到 Quick 或按规则退役，10 项原函数／数据／断言保留待决定或修复：workspace 三项（Q7／Q8），tab-group 四项（Q2／Q10），view-reuse 三项（Q7／Q9／Q11）。其中 Q2 的三项和 Q7／Q8 的四项已由 Claude 处理，见[分割命令](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)与[恢复内容](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03)记录。各次证据与统计见[收尾记录](../../development/verification-log/2026-11.md#动态菜单资源的-c-类合并及第一组整理收尾2026-11-07)。按交接要求停在此节点，不开始后续组或 3.5。
 
 3.2 清单保留原用例名和类别作为对应关系，分类数不是剩余活用例数。已合并的行更新去向，不再计作仍待补的缺口。
 
@@ -1044,7 +1044,7 @@
 | 编辑内容的身份、状态与输入 | 六项 workspace C 合并为两个 Quick 行为用例，原用例退役 | [记录](../../development/verification-log/2026-11.md#内容状态与转移的-c-类合并到-quick2026-11-07) |
 | 内容所有权与工厂重入 | 三项 workspace C 整理到 ContentHost 边界与 Quick 工作区工厂；旧同步恢复机制不移植 | [记录](../../development/verification-log/2026-11.md#内容所有权与工厂重入的-c-类整理2026-11-07) |
 | 非活动标签的上下栏 | workspace 一项与 view-reuse 两项 C 合并为一个三行 Quick 行为用例 | [记录](../../development/verification-log/2026-11.md#非活动上下栏的-c-类合并到-quick2026-11-07) |
-| 恢复事务与同步投影 | 五项原 C 保留，源码确认行为差异，等待 Claude 决定；未作为迁移完成 | [记录](../../development/verification-log/2026-11.md#内容恢复与同步投影的-c-类差异2026-11-07)、[交接 Q7–Q9](../../development/handoff.md#quick-缺的行为34-源码核对) |
+| 恢复事务与同步投影 | Q7／Q8 修复后四项合并为一个三行 Quick 恢复用例；同步投影一项（Q9）仍保留待决定 | [记录](../../development/verification-log/2026-11.md#内容恢复与同步投影的-c-类差异2026-11-07)、[交接 Q7–Q9](../../development/handoff.md#quick-缺的行为34-源码核对)、[Q7／Q8 修复](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03) |
 | 面板显隐与组激活 | view-reuse 一项 C 迁为实际面板／最小化通知；组收拢后激活面板的用例失败，原项保留待 Claude 修复 | [记录](../../development/verification-log/2026-11.md#面板显隐的-c-类与激活入口缺口2026-11-07) |
 | 内容复用 | 六项 C 合为一个五行 Quick 行为用例；两项旧框架／静态尺寸检查退役，非默认编辑器导航策略仍保留 | [记录](../../development/verification-log/2026-11.md#内容复用的-c-类合并与旧机制退役2026-11-07) |
 | 选择器取消 | tab-group 两项 C 合为四行 Quick 菜单取消行为，保存状态不变且不发布布局通知 | [记录](../../development/verification-log/2026-11.md#选择器取消的-c-类合并到-quick2026-11-07) |

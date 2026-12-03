@@ -165,6 +165,16 @@ PaneId ContentBars::paneForItem(const LayoutModel& model, QQuickItem* item) cons
     return {};
 }
 
+void ContentBars::clear()
+{
+    const QPointer<ContentBars> self(this);
+    for (int kind = TabTop; kind <= PaneBottom; ++kind)
+        for (const auto id : bars_[kind].keys()) {
+            set(Kind(kind), id, nullptr);
+            if (!self) return;
+        }
+}
+
 void ContentBars::prune(const LayoutModel& model)
 {
     const QPointer<ContentBars> self(this);

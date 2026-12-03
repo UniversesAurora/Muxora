@@ -26,7 +26,11 @@ public:
     explicit ContentHost(QObject* parent = nullptr);
     ~ContentHost() override;
     void setFactory(Factory factory);
+    [[nodiscard]] bool hasFactory() const { return bool(factory_); }
     bool create(PaneId pane, const TabOptions& options);
+    // The factory's item for a pane, still caller-owned; null when the
+    // factory fails or the host is gone.
+    [[nodiscard]] QQuickItem* make(PaneId pane, const TabOptions& options);
     // Rejected inputs stay caller-owned. Accepted items have stable QObject
     // ownership here; setParentItem() only changes their visual attachment.
     bool adopt(PaneId pane, QQuickItem* item);

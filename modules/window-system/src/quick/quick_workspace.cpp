@@ -460,13 +460,14 @@ private:
 
 struct QuickWorkspace::Private final : WindowPresenter {
     Private(QuickWorkspace& workspace, WindowManager& owner)
-        : manager(owner), drag(owner, [this](WindowId id) -> quick::DockSurfaceItem* {
+        : owner(workspace), manager(owner), drag(owner, [this](WindowId id) -> quick::DockSurfaceItem* {
               const auto window = windows.value(id);
               return window ? window->dock : nullptr;
           }, [this, &workspace](WindowId id) -> QQuickWindow* {
               workspace.sync();
               return windows.value(id);
           }) {}
+    QuickWorkspace& owner;
     WindowManager& manager;
     quick::ContentHost host;
     quick::ContentBars bars;
@@ -549,8 +550,43 @@ struct QuickWorkspace::Private final : WindowPresenter {
         const auto* page = window ? window->dock->existingPage(tab) : nullptr;
         return page ? page->paneRects() : QHash<PaneId, QRect>{};
     }
+    bool prepareRestoredContent(const QHash<PaneId, TabOptions>& restored) override
+    {
+        discardRestoredContent();
+        // Without a factory no pane gets content, restored or not.
+        if (!host.hasFactory()) return true;
+        const QPointer<QuickWorkspace> self(&owner);
+        for (auto it = restored.cbegin(); it != restored.cend(); ++it) {
+            const QPointer<QQuickItem> item = host.make(it.key(), it.value());
+            // A factory that destroys the workspace fails the restore; the
+            // destructor released what was prepared.
+            if (!self) { delete item.data(); return false; }
+            if (!item || item->property("windowSystemManaged").toBool()) { discardRestoredContent(); return false; }
+            prepared.insert(it.key(), item);
+        }
+        return true;
+    }
+    void commitRestoredContent() override
+    {
+        const QPointer<QuickWorkspace> self(&owner);
+        bars.clear();
+        if (!self) return;
+        for (const auto pane : std::exchange(panes, {})) host.remove(pane);
+        for (auto it = prepared.cbegin(); it != prepared.cend(); ++it) {
+            if (it.value() && host.adopt(it.key(), it.value())) panes.insert(it.key());
+            else delete it.value().data();
+        }
+        prepared.clear();
+        owner.requestSync();
+    }
+    void discardRestoredContent()
+    {
+        for (const auto& item : std::exchange(prepared, {})) delete item.data();
+    }
     // Restored places of windows not built yet.
     QHash<WindowId, std::pair<QRect, bool>> placements;
+    // Content made for a restore that has not committed yet.
+    QHash<PaneId, QPointer<QQuickItem>> prepared;
 };
 
 QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
@@ -697,6 +733,7 @@ QuickWorkspace::~QuickWorkspace()
     d->dialogs.reset();
     d->host.setVisibilityHandler({});
     d->manager.setPresenter(nullptr);
+    d->discardRestoredContent();
     d->drag.cancel();
     const auto windows = std::exchange(d->ownedWindows, {});
     for (auto* window : windows) delete window;

@@ -73,6 +73,9 @@ struct WindowManager::Private {
     QSet<TabId> guardedTabs;
     QSet<WindowId> closeRequests;
     bool closeAllPending = false;
+    // Counts restores that replaced the presenter's content; the External
+    // presentation keeps no content here, so close approval compares this.
+    quint64 restoredContent = 0;
     QKeySequence pendingKeys;
     // Set while a command runs from a shortcut; sticky tab protection tells
     // the close-tab shortcut from a menu or palette this way.

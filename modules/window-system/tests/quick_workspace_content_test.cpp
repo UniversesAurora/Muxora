@@ -7,6 +7,8 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <QHash>
+#include <QJsonObject>
+#include <QSet>
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -283,6 +285,87 @@ private slots:
         QCOMPARE(stationary->property("text").toString(), QStringLiteral("A live, editable document"));
         QCOMPARE(creations, initialCreations);
         QVERIFY(manager.model().validate());
+    }
+
+    void restoringReplacesContentAndBarsAsAWhole_data()
+    {
+        QTest::addColumn<QString>("restore");
+        QTest::newRow("same-ids") << QStringLiteral("same-ids");
+        QTest::newRow("factory-fails") << QStringLiteral("factory-fails");
+        QTest::newRow("from-close-approval") << QStringLiteral("from-close-approval");
+    }
+
+    // As in the Widgets presentation: a restore makes new content for every
+    // pane, even one whose ID is unchanged, and retires the old content and
+    // bars; when making any of it fails, nothing changes.
+    void restoringReplacesContentAndBarsAsAWhole()
+    {
+        QFETCH(QString, restore);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; TextEdit {}", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        QVector<PaneId> made;
+        bool failSecond = false;
+        QPointer<QQuickItem> preparedOnly;
+        workspace.setContentFactory([&](const TabOptions& options, PaneId pane) -> QQuickItem* {
+            made.append(pane);
+            if (failSecond && made.size() == 2) return nullptr;
+            auto* item = qobject_cast<QQuickItem*>(component.create());
+            item->setProperty("text", options.state.value(QStringLiteral("text")));
+            if (failSecond) preparedOnly = item;
+            return item;
+        });
+        const auto root = manager.createWindow();
+        const auto tabA = manager.addTab(root, {QStringLiteral("A"), QStringLiteral("test.editor"), {{QStringLiteral("text"), QStringLiteral("State A")}}});
+        const auto tabB = manager.addTab(root, {QStringLiteral("B"), QStringLiteral("test.editor"), {{QStringLiteral("text"), QStringLiteral("State B")}}});
+        const auto floating = manager.detachTab(tabB);
+        const auto paneA = manager.model().tab(tabA)->activePane, paneB = manager.model().tab(tabB)->activePane;
+        QTRY_VERIFY(workspace.content(paneA) && workspace.content(paneB));
+        QPointer<QQuickItem> oldA = workspace.content(paneA), oldB = workspace.content(paneB);
+        auto* bar = new QQuickItem;
+        bar->setImplicitHeight(20);
+        QPointer<QQuickItem> oldBar = bar;
+        QVERIFY(workspace.setTabBar(tabA, bar, true));
+        const auto snapshot = manager.saveLayout();
+        const auto before = manager.model().toJson();
+        made.clear();
+
+        if (restore == QStringLiteral("factory-fails")) {
+            failSecond = true;
+            QVERIFY(!manager.restoreLayout(snapshot).ok);
+            QCOMPARE(made.size(), 2);
+            QVERIFY(!preparedOnly);
+            QCOMPARE(manager.model().toJson(), before);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+            QCOMPARE(workspace.content(paneA), oldA.data());
+            QCOMPARE(workspace.content(paneB), oldB.data());
+            QVERIFY(oldBar);
+            return;
+        }
+        if (restore == QStringLiteral("from-close-approval")) {
+            // Replacing the content during approval invalidates the close.
+            manager.setCloseGuard([&](const QVector<TabId>&) { return manager.restoreLayout(manager.saveLayout()).ok; });
+            QVERIFY(!manager.requestCloseAllWindows());
+            QVERIFY(manager.model().tab(tabA)); QVERIFY(manager.model().window(root));
+            QVERIFY(manager.model().validate().ok);
+        } else {
+            const auto result = manager.restoreLayout(snapshot);
+            QVERIFY2(result.ok, qPrintable(result.error));
+            QCOMPARE(manager.model().toJson(), before);
+        }
+        QCOMPARE(QSet<PaneId>(made.cbegin(), made.cend()), (QSet<PaneId>{paneA, paneB}));
+        QTRY_VERIFY(workspace.content(paneA) && workspace.content(paneB));
+        QVERIFY(workspace.content(paneA) != oldA.data());
+        QVERIFY(workspace.content(paneB) != oldB.data());
+        QCOMPARE(workspace.content(paneA)->property("text").toString(), QStringLiteral("State A"));
+        QCOMPARE(workspace.content(paneB)->property("text").toString(), QStringLiteral("State B"));
+        QTRY_COMPARE(workspace.content(paneB)->window(), workspace.window(floating));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!oldA); QVERIFY(!oldB); QVERIFY(!oldBar);
     }
 
     void editorStateSurvivesCommandsAndRejectedRestore()

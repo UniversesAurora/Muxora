@@ -25,12 +25,20 @@ ContentHost::~ContentHost()
 
 void ContentHost::setFactory(Factory factory) { factory_ = std::move(factory); }
 
-bool ContentHost::create(PaneId pane, const TabOptions& options)
+QQuickItem* ContentHost::make(PaneId pane, const TabOptions& options)
 {
-    if (destroying_ || pane.isNull() || entries_.contains(pane) || !factory_) return false;
-    const QPointer<ContentHost> self(this);
+    if (destroying_ || pane.isNull() || !factory_) return nullptr;
+    // The factory may replace itself or destroy this host.
     const auto factory = factory_;
     const QPointer<QQuickItem> content = factory(options, pane);
+    return content;
+}
+
+bool ContentHost::create(PaneId pane, const TabOptions& options)
+{
+    if (entries_.contains(pane)) return false;
+    const QPointer<ContentHost> self(this);
+    const QPointer<QQuickItem> content = make(pane, options);
     const bool adopted = self && content && self->adopt(pane, content);
     if (!adopted && content && !content->property("windowSystemManaged").toBool()) delete content.data();
     return adopted;

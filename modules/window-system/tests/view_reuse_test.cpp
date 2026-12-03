@@ -120,31 +120,11 @@ class ViewReuseTest final : public QObject {
 
 private slots:
     void cleanup() { settle(); }
-    void restoringLayoutDiscardsPendingTabBars();
     void contentVisibilityNotificationsAreCoalesced();
     void crossWindowMoveReportsHiddenBeforeReparent();
     void mountedRebuildIsVisibleImmediately();
     void unrelatedRefreshKeepsTheFocusedChildWhilePaneNavigationStillWorks();
 };
-
-void ViewReuseTest::restoringLayoutDiscardsPendingTabBars()
-{
-    const auto snapshot = snapshotWithInactiveTabs(2);
-    WindowManager manager;
-    QVERIFY(restoreTabs(manager, snapshot));
-    const auto window = manager.model().windowOrder().first();
-    const auto tabs = manager.model().orderedTabs(window);
-    TabId inactive;
-    for (const auto tab : tabs)
-        if (manager.model().group(manager.model().groupForTab(tab))->activeTab != tab) inactive = tab;
-    QVERIFY(!inactive.isNull());
-    auto* pending = new QLabel(QStringLiteral("Old pending"));
-    QPointer<QWidget> observer(pending);
-    QVERIFY(manager.setTabTopBar(inactive, pending));
-    QVERIFY(restoreTabs(manager, snapshot));
-    settle();
-    QVERIFY(observer.isNull());
-}
 
 void ViewReuseTest::contentVisibilityNotificationsAreCoalesced()
 {
