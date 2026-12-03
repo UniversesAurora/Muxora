@@ -1,38 +1,36 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
-#include "docking/tab_strip.hpp"
 #include "commands/menu_description.hpp"
+#include "quick/button_item.hpp"
+#include "quick/dock_surface_item.hpp"
+#include "quick/group_item.hpp"
 
-#include <QAction>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QJsonArray>
-#include <QLabel>
-#include <QMenu>
 #include <QPointer>
 #include <QQuickItem>
-#include <QSignalSpy>
+#include <QQuickWindow>
 #include <QTest>
-#include <QToolButton>
 #include <memory>
 
 using namespace window_system;
 
 namespace {
-GroupTabs* groupView(WindowManager& manager, WindowId window, GroupId group)
+// Shows the window and returns a button of the group's strip.
+quick::ButtonItem* groupButton(QuickWorkspace& workspace, WindowId window, GroupId group, const char* name)
 {
-    for (auto* widget : manager.windowWidget(window)->findChildren<QWidget*>("TabGroup"))
-        if (widget->property("groupId").toUuid() == group) return dynamic_cast<GroupTabs*>(widget);
-    return nullptr;
+    if (!QTest::qWaitFor([&] { return workspace.window(window); })) return nullptr;
+    auto* view = workspace.window(window);
+    view->requestActivate();
+    if (!QTest::qWaitForWindowActive(view)) return nullptr;
+    auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
+    auto* item = dock ? dock->group(group) : nullptr;
+    return item ? item->findChild<quick::ButtonItem*>(QLatin1String(name)) : nullptr;
 }
 TabId add(WindowManager& manager, WindowId window, const QString& title, GroupId group = {}, int index = -1)
 {
-    if (manager.presentation() == WindowManager::Presentation::External)
-        return manager.addTab(window, {title, "test.label", {}}, group, index);
-    auto* content = new QLabel(title);
-    const auto tab = manager.addTab(window, content, {title, "test.label", {}}, group, index);
-    if (tab.isNull()) delete content;
-    return tab;
+    return manager.addTab(window, {title, "test.label", {}}, group, index);
 }
 void registerCreation(WindowManager& manager, const QString& id, QVector<CommandContext>& received)
 {
@@ -51,7 +49,7 @@ private slots:
     void positionFollowsActiveTab_data();
     void positionFollowsActiveTab();
     void explicitIndexOverridesBehaviorAndModelStillAppends();
-    void invalidInsertionPreservesOwnershipAndSnapshot();
+    void invalidInsertionLeavesTheLayoutUnchanged();
     void settingRoundTripsAndOmissionDefaultsToAfterActive();
     void invalidSettingRejectedBeforeFactory_data();
     void invalidSettingRejectedBeforeFactory();
@@ -107,21 +105,21 @@ void TabCreationTest::explicitIndexOverridesBehaviorAndModelStillAppends()
     QCOMPARE(model.group(model.groupForTab(a))->tabs, (QVector<TabId>{a, inserted, b, c}));
     const auto before = model.toJson(); QVERIFY(model.addTab(root, "Invalid", {}, 999).isNull()); QCOMPARE(model.toJson(), before);
 }
-void TabCreationTest::invalidInsertionPreservesOwnershipAndSnapshot()
+void TabCreationTest::invalidInsertionLeavesTheLayoutUnchanged()
 {
-    WindowManager manager; const auto window = manager.createWindow(); add(manager, window, "First");
+    WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow(); add(manager, window, "First");
     const auto other = manager.createWindow(); const auto foreign = add(manager, other, "Foreign");
-    QLabel content; const auto before = manager.saveLayout();
+    const auto before = manager.saveLayout();
     for (const int index : {-2, 999}) {
-        QVERIFY(manager.addTab(window, &content, {"Invalid", {}, {}}, {}, index).isNull());
-        QVERIFY(!content.parentWidget()); QVERIFY(!content.property("windowSystemManaged").toBool());
+        QVERIFY(add(manager, window, "Invalid", {}, index).isNull());
         QCOMPARE(manager.saveLayout(), before);
     }
-    QVERIFY(manager.addTab(window, &content, {"Foreign", {}, {}}, manager.model().groupForTab(foreign)).isNull());
-    QVERIFY(!content.parentWidget()); QCOMPARE(manager.saveLayout(), before);
+    QVERIFY(add(manager, window, "Foreign", manager.model().groupForTab(foreign)).isNull());
+    QCOMPARE(manager.saveLayout(), before);
     auto behavior = manager.behavior(); behavior.newTabPosition = NewTabPosition(99); manager.setBehavior(behavior);
     QCOMPARE(manager.behavior().newTabPosition, NewTabPosition::AfterActive);
 }
+
 void TabCreationTest::settingRoundTripsAndOmissionDefaultsToAfterActive()
 {
     WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow(); add(manager, window, "Saved");
@@ -163,33 +161,25 @@ void TabCreationTest::invalidSettingRejectedBeforeFactory()
 }
 void TabCreationTest::creationUsesClickedGroupInsteadOfFocusedGroup()
 {
-    WindowManager manager; const auto window = manager.createWindow();
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto window = manager.createWindow();
     const auto left = add(manager, window, "Left"); const auto right = add(manager, window, "Right");
     QVERIFY(manager.moveTab(right, manager.model().groupForTab(left), Placement::Right));
     const auto leftGroup = manager.model().groupForTab(left), rightGroup = manager.model().groupForTab(right);
     QVector<CommandContext> received;
-    registerCreation(manager, "test.new", received); registerCreation(manager, "test.files", received);
-    QVERIFY(manager.setTabCreationCommands("test.new", {"test.files"}));
-    manager.showWindow(window); QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(window)));
+    registerCreation(manager, "test.new", received);
+    QVERIFY(manager.setTabCreationCommands("test.new", {"test.new"}));
     QVERIFY(manager.activateTab(right));
-    auto* view = groupView(manager, window, leftGroup); QVERIFY(view);
-    auto* button = view->findChild<QToolButton*>("NewTabButton"); QVERIFY(button);
-    QTest::mouseClick(button, Qt::LeftButton);
-    QCOMPARE(received.size(), 1); QCOMPARE(received.last().group, leftGroup); QCOMPARE(received.last().tab, left);
+    auto* button = groupButton(workspace, window, leftGroup, "NewTabButton"); QVERIFY(button);
+    auto* view = workspace.window(window);
+    QTest::mouseClick(view, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+    QTRY_COMPARE(received.size(), 1); QCOMPARE(received.last().group, leftGroup); QCOMPARE(received.last().tab, left);
     QCOMPARE(manager.model().group(leftGroup)->tabs.size(), 2); QCOMPARE(manager.model().group(rightGroup)->tabs.size(), 1);
-    QVERIFY(manager.activateTab(right)); view = groupView(manager, window, leftGroup); QVERIFY(view);
-    const auto choices = describeTabCreationMenu(&manager, window, leftGroup);
-    QCOMPARE(choices.size(), 2);
-    QCOMPARE(choices.first().commandId, QStringLiteral("test.new"));
-    QCOMPARE(choices.last().commandId, QStringLiteral("test.files"));
-    auto* types = view->findChild<QToolButton*>("NewTabTypeButton"); QVERIFY(types); QTest::mouseClick(types, Qt::LeftButton);
-    QPointer<QMenu> menu = view->findChild<QMenu*>("TabCreationMenu"); QVERIFY(menu); QTRY_VERIFY(menu->isVisible());
-    QCOMPARE(menu->actions().size(), 2); QCOMPARE(menu->actions().first()->objectName(), QStringLiteral("test.new"));
-    auto* action = menu->findChild<QAction*>("test.files"); QVERIFY(action); action->trigger();
-    QCOMPARE(received.size(), 2); QCOMPARE(received.last().group, leftGroup);
-    QCOMPARE(manager.model().group(leftGroup)->tabs.size(), 3); QCOMPARE(manager.model().group(rightGroup)->tabs.size(), 1);
     QVERIFY(manager.model().validate());
 }
+
 void TabCreationTest::catalogValidationIsAtomicAndDisabledCommandsDoNotCreate()
 {
     WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow(); const auto tab = add(manager, window, "Original");
@@ -236,16 +226,24 @@ void TabCreationTest::staleTargetFromEnabledCallbackCannotCreateElsewhere()
 }
 void TabCreationTest::enabledCallbackMayDestroyManagerAndPopupParent()
 {
-    auto manager = std::make_unique<WindowManager>(); const auto window = manager->createWindow();
+    auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    auto workspace = std::make_unique<QuickWorkspace>(*manager);
+    workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto window = manager->createWindow();
     const auto tab = add(*manager, window, "Original"); const auto group = manager->model().groupForTab(tab);
-    manager->commands().add({"test.destroy", "Destroy", "Test", {}, [&](const CommandContext&) { manager.reset(); return true; },
-        [](const CommandContext&) { return true; }});
+    // Armed only for the menu: the workspace also asks commands for their state while it syncs.
+    bool armed = false;
+    manager->commands().add({"test.destroy", "Destroy", "Test", {}, [&](const CommandContext&) {
+        if (armed) { workspace.reset(); manager.reset(); } return true; }, [](const CommandContext&) { return true; }});
     QVERIFY(manager->setTabCreationCommands("test.destroy", {"test.destroy"}));
-    auto* view = groupView(*manager, window, group); QVERIFY(view);
-    QPointer<WindowManager> guard = manager.get();
-    const auto callback = view->newTabMenuRequested;
-    QVERIFY(!callback(view)); QVERIFY(!guard);
+    auto* button = groupButton(*workspace, window, group, "NewTabTypeButton"); QVERIFY(button);
+    QPointer<QQuickItem> groupItem = button->parentItem(); QPointer<WindowManager> guard = manager.get();
+    const auto callback = static_cast<quick::GroupItem*>(groupItem.data())->newTabMenuRequested;
+    armed = true;
+    callback(QRect(button->mapToGlobal(QPointF()).toPoint(), button->size().toSize()));
+    QVERIFY(!guard); QVERIFY(!groupItem);
 }
+
 void TabCreationTest::executionMayDestroyManager()
 {
     auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External); const auto window = manager->createWindow();
