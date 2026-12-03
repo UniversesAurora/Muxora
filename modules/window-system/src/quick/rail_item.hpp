@@ -54,6 +54,9 @@ public:
     // The checked tab while fully shown, otherwise the tab at the leading edge.
     [[nodiscard]] ScrollAnchor scrollAnchor() const;
     void restoreScrollAnchor(const ScrollAnchor& anchor);
+    // After the buttons' content changed: lays them out again if a length
+    // or the thickness changed, with `anchor` in place.
+    void relayout(const ScrollAnchor& anchor);
     void scrollByWheel(QPoint delta, bool smooth = true);
     std::function<void()> hoverGeometryChanged;
     std::function<void()> thicknessChanged;

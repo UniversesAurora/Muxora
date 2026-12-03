@@ -85,6 +85,40 @@ struct Fixture {
     int tailClicks = 0;
 };
 
+// A workspace window with a central tab, for rails the dock builds.
+struct Workspace {
+    explicit Workspace(QSize size = {900, 700})
+    {
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), size});
+        manager.addTab(window, {QStringLiteral("Center"), QStringLiteral("test"), {}});
+    }
+    // A tab on `edge`, in `group` when given, else in a new group there.
+    TabId addSide(Edge edge, const QString& title, GroupId group = {})
+    {
+        const auto tab = manager.addTab(window, {title, QStringLiteral("test"), {}});
+        if (group.isNull()) manager.moveTabToEdge(tab, edge); else manager.moveTab(tab, group);
+        return tab;
+    }
+    bool show() { return QTest::qWaitFor([&] { return workspace.window(window) && workspace.window(window)->isExposed(); }); }
+    [[nodiscard]] DockSurfaceItem* dock() const { return workspace.window(window)->contentItem()->findChild<DockSurfaceItem*>(); }
+    [[nodiscard]] RailItem* rail(Edge edge) const { return dock() ? dock()->rail(edge) : nullptr; }
+    [[nodiscard]] RailButtonItem* button(Edge edge, TabId tab) const
+    {
+        if (auto* found = rail(edge))
+            for (auto* button : found->buttons()) if (button->tab() == tab) return button;
+        return nullptr;
+    }
+
+    WindowManager manager{WindowManager::Presentation::External};
+    QuickWorkspace workspace{manager};
+    WindowId window;
+};
+
+Edge rowEdge() { QFETCH(int, edge); return Edge(edge); }
+int along(Edge edge, QSizeF size) { return int(edge == Edge::Left || edge == Edge::Right ? size.height() : size.width()); }
+int along(Edge edge, QPoint point) { return edge == Edge::Left || edge == Edge::Right ? point.y() : point.x(); }
+
 // The offset stays put for longer than the first auto-scroll step waits.
 void verifyStill(const RailItem& rail)
 {
@@ -330,47 +364,160 @@ private slots:
         QCOMPARE(fixture.clicks, 0);
     }
 
-    // In a window, a gap in the rail is presentation only: the model, the
-    // rail's order, its buttons and the tabs' content stay as they are.
-    void aRailGapLeavesTheModelAndContentAlone_data() { addEdges(); }
-    void aRailGapLeavesTheModelAndContentAlone()
+    // In a window, a rail runs across the groups on its edge: each half of a
+    // button gives the slot before or after it. A gap there is presentation
+    // only: the model, the rail's order, its buttons and the tabs' content
+    // stay as they are.
+    void aWorkspaceRailHitsItsTabsAndItsGapChangesNothing_data() { addEdges(); }
+    void aWorkspaceRailHitsItsTabsAndItsGapChangesNothing()
     {
-        QFETCH(int, edge);
-        WindowManager manager(WindowManager::Presentation::External);
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(900, 700)});
-        manager.addTab(window, {QStringLiteral("Center"), QStringLiteral("test"), {}});
-        const auto first = manager.addTab(window, {QStringLiteral("Side 0"), QStringLiteral("test"), {}});
-        const auto pane = manager.model().tab(first)->activePane;
-        QVERIFY(manager.moveTabToEdge(first, Edge(edge)));
-        for (int index = 1; index < 4; ++index) {
-            const auto tab = manager.addTab(window, {QStringLiteral("Side %1").arg(index), QStringLiteral("test"), {}});
-            QVERIFY(manager.moveTab(tab, manager.model().groupForTab(first)));
+        const auto edge = rowEdge();
+        Workspace w;
+        const auto first = w.manager.addTab(w.window, {QStringLiteral("Side 0"), QStringLiteral("test"), {}});
+        const auto pane = w.manager.model().tab(first)->activePane;
+        QVERIFY(w.manager.moveTabToEdge(first, edge));
+        for (int index = 1; index < 4; ++index) w.addSide(edge, QStringLiteral("Side %1").arg(index), w.manager.model().groupForTab(first));
+        w.addSide(edge, QStringLiteral("Separate group"));
+        QVERIFY(w.show());
+        QTRY_VERIFY(w.rail(edge) && w.rail(edge)->buttons().size() == 5);
+        auto* rail = w.rail(edge);
+        const bool vertical = rail->vertical();
+        for (int index = 0; index < 5; ++index) {
+            const auto button = Fixture::globalRect(rail->buttons().at(index));
+            const auto offset = vertical ? QPoint(0, 8) : QPoint(8, 0);
+            QCOMPARE(rail->insertionIndex(button.center() - offset), index);
+            QCOMPARE(rail->insertionIndex(button.center() + offset), index + 1);
         }
-        QTRY_VERIFY(workspace.window(window) && workspace.window(window)->isExposed());
-        auto* dock = workspace.window(window)->contentItem()->findChild<DockSurfaceItem*>();
-        QVERIFY(dock);
-        QTRY_VERIFY(dock->rail(Edge(edge)) && dock->rail(Edge(edge))->buttons().size() == 4);
-        auto* rail = dock->rail(Edge(edge));
-        auto* content = workspace.content(pane);
+        auto* content = w.workspace.content(pane);
         QVERIFY(content);
-        const auto model = manager.model().toJson();
-        const auto order = manager.model().autoHiddenTabs(window, Edge(edge));
+        const auto model = w.manager.model().toJson();
+        const auto order = w.manager.model().autoHiddenTabs(w.window, edge);
         const auto buttons = rail->buttons();
-        dock->showRailInsertion(Edge(edge), 2, 50);
+        w.dock()->showRailInsertion(edge, 2, 50);
         QVERIFY(!rail->insertionPreviewRect().isEmpty());
         QCoreApplication::processEvents();
-        QCOMPARE(manager.model().toJson(), model);
-        QCOMPARE(manager.model().autoHiddenTabs(window, Edge(edge)), order);
-        QCOMPARE(dock->rail(Edge(edge)), rail);
+        QCOMPARE(w.manager.model().toJson(), model);
+        QCOMPARE(w.manager.model().autoHiddenTabs(w.window, edge), order);
+        QCOMPARE(w.rail(edge), rail);
         QCOMPARE(rail->buttons(), buttons);
-        QCOMPARE(workspace.content(pane), content);
-        dock->showRailInsertion(std::nullopt, -1, 0);
+        QCOMPARE(w.workspace.content(pane), content);
+        w.dock()->showRailInsertion(std::nullopt, -1, 0);
         QVERIFY(rail->insertionPreviewRect().isEmpty());
-        QCOMPARE(manager.model().toJson(), model);
-        QCOMPARE(workspace.content(pane), content);
-        QVERIFY(manager.model().validate().ok);
+        QCOMPARE(w.manager.model().toJson(), model);
+        QCOMPARE(w.workspace.content(pane), content);
+        QVERIFY(w.manager.model().validate().ok);
+    }
+
+    // A clipped rail title keeps its full text in the model and the
+    // accessible name; the button, the length a drag reserves for the tab
+    // and the gap it opens agree. Clipping off gives the whole title back.
+    void clippedTitlesKeepTheirTextAndSizeTheGap_data()
+    {
+        QTest::addColumn<int>("edge"); QTest::addColumn<bool>("decorated");
+        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
+            for (const bool decorated : {false, true})
+                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(int(edge)).arg(decorated ? "decorated" : "plain")))
+                    << int(edge) << decorated;
+    }
+    void clippedTitlesKeepTheirTextAndSizeTheGap()
+    {
+        QFETCH(bool, decorated);
+        const auto edge = rowEdge();
+        Workspace w;
+        auto appearance = w.manager.tabAppearance();
+        appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 77;
+        appearance.showSidebarIcons = decorated; appearance.showSidebarNumbers = decorated;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        const QString title(25, QLatin1Char('W'));
+        const auto side = w.addSide(edge, title);
+        QVERIFY(w.show());
+        QTRY_VERIFY(w.button(edge, side));
+        auto* button = w.button(edge, side);
+        const int length = along(edge, button->size());
+        const int natural = RailButtonItem::extent(title, decorated, decorated ? 1 : 0, w.rail(edge)->thickness(), false, 0);
+        QVERIFY(length < natural);
+        QCOMPARE(w.dock()->railExtent(edge, {side}), length);
+        w.dock()->showRailInsertion(edge, 1, length);
+        const auto gap = w.rail(edge)->insertionPreviewRect();
+        QCOMPARE(along(edge, QSizeF(gap.size())), length);
+        QCOMPARE(w.rail(edge)->insertionIndex(gap.center()), 1);
+        w.dock()->showRailInsertion(std::nullopt, -1, 0);
+        QCOMPARE(button->title(), title);
+        QCOMPARE(QAccessible::queryAccessibleInterface(button)->text(QAccessible::Name), title);
+        QCOMPARE(w.manager.model().tab(side)->title, title);
+
+        appearance.clipSidebarTitles = false;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        QTRY_COMPARE(along(edge, w.button(edge, side)->size()), natural);
+        QCOMPARE(w.dock()->railExtent(edge, {side}), natural);
+        QCOMPARE(w.manager.model().tab(side)->title, title);
+    }
+
+    // A title shorter than the limit is not stretched to it; a zero limit
+    // leaves the rail's thickness; a title too long for any item stops at
+    // the label limit, across no thicker than its text, still whole.
+    void titleLengthsStayWithinTheirLimits()
+    {
+        const int thickness = defaultTheme().metrics.edgeThickness;
+        QCOMPARE(RailButtonItem::extent(QStringLiteral("i"), false, 0, thickness, true, 160),
+                 RailButtonItem::extent(QStringLiteral("i"), false, 0, thickness, false, 160));
+        QCOMPARE(RailButtonItem::extent(QString(25, QLatin1Char('W')), false, 0, thickness, true, 0), thickness);
+
+        // Measure only: no window, so nothing is drawn at this length.
+        const auto original = QGuiApplication::font();
+        auto font = original; font.setPixelSize(1024);
+        QGuiApplication::setFont(font);
+        const QString title(24000, QLatin1Char('W'));
+        QVERIFY(qint64(QFontMetrics(font).horizontalAdvance(title)) > tabLabelMaximumExtent);
+        const int extent = RailButtonItem::extent(title, true, 123, thickness, false, 0);
+        for (const bool vertical : {false, true}) {
+            RailButtonItem button(defaultTheme(), QUuid::createUuid(), title, vertical, thickness);
+            const auto size = button.preferredSize();
+            QCOMPARE(vertical ? size.height() : size.width(), tabLabelMaximumExtent);
+            const int across = vertical ? size.width() : size.height();
+            QVERIFY(across >= thickness); QVERIFY(across < 4 * 1024);
+            QCOMPARE(button.title(), title);
+        }
+        QGuiApplication::setFont(original);
+        QCOMPARE(extent, tabLabelMaximumExtent);
+    }
+
+    // The rail is rebuilt as the title limit changes; the tab at the
+    // track's leading edge stays there instead of the raw offset now
+    // pointing into other tabs.
+    void titleLengthChangesKeepTheLeadingTabInPlace()
+    {
+        Workspace w(QSize(700, 500));
+        auto appearance = w.manager.tabAppearance();
+        appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 160;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        QVector<TabId> side;
+        for (int index = 0; index < 25; ++index)
+            side << w.addSide(Edge::Left, QStringLiteral("Side %1 ").arg(index) + QString(30, QLatin1Char('W')));
+        QVERIFY(w.show());
+        QTRY_VERIFY(w.rail(Edge::Left) && w.rail(Edge::Left)->buttons().size() == 25);
+        const auto leading = [&] {
+            auto* button = w.button(Edge::Left, side[8]);
+            return button ? int(button->mapToGlobal(QPointF()).y()) - w.rail(Edge::Left)->viewportRectGlobal().top() : INT_MIN;
+        };
+        auto* rail = w.rail(Edge::Left);
+        QVERIFY(rail->maximumOffset() > 0);
+        rail->restoreScrollOffset(rail->scrollOffset() + leading());
+        QCOMPARE(leading(), 0);
+        for (const int length : {40, 300, 0, 160}) {
+            appearance.maximumSidebarTitleWidth = length;
+            QVERIFY(w.manager.setTabAppearance(appearance));
+            QCoreApplication::processEvents(); QCoreApplication::processEvents();
+            // The buttons took their new length.
+            auto* button = w.button(Edge::Left, side[8]);
+            QCOMPARE(int(button->height()), button->preferredSize().height());
+            if (w.rail(Edge::Left)->maximumOffset() < int(button->y())) {
+                // Too short to scroll that far: the track ends at its last tab.
+                QCOMPARE(w.rail(Edge::Left)->scrollOffset(), w.rail(Edge::Left)->maximumOffset());
+                continue;
+            }
+            QCOMPARE(leading(), 0);
+        }
     }
 
     void wheelScrollsWithinTheTrackAndRebuildsKeepTheActiveTab()

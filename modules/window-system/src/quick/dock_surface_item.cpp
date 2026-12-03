@@ -97,11 +97,12 @@ void DockSurfaceItem::syncRails()
             if (const auto* group = model.group(id); group && group->edge == edge && group->location == GroupLocation::AutoHide)
                 for (const auto tab : group->tabs) { tabs.append({tab, model.tab(tab)->title}); groups.insert(tab, id); }
         auto& rail = rails_[size_t(edge)];
-        if (tabs != railTabs_[size_t(edge)]) {
+        std::optional<RailItem::ScrollAnchor> anchor;
+        const bool rebuilt = tabs != railTabs_[size_t(edge)];
+        if (rebuilt) {
             // Buttons keep no state worth carrying; the scroll position does.
             // Tabs added, closed or moved keep the offset; changed titles
             // keep the anchor tab in place (tab strip design 3.1).
-            std::optional<RailItem::ScrollAnchor> anchor;
             if (rail) { anchor = rail->scrollAnchor(); delete rail.data(); }
             const auto& before = railTabs_[size_t(edge)];
             if (anchor && !std::equal(tabs.cbegin(), tabs.cend(), before.cbegin(), before.cend(),
@@ -129,16 +130,19 @@ void DockSurfaceItem::syncRails()
                 rail->setTail(pinAll);
                 rail->thicknessChanged = [this] { layoutCenter(); };
                 rail->hoverGeometryChanged = [this] { placePeek(); };
-                if (anchor) rail->restoreScrollAnchor(*anchor);
             }
         }
         if (!rail) continue;
         rail->setVisible(shown);
+        // The settings change the buttons' lengths; the tab at the leading
+        // edge stays where it was, as when titles change.
+        if (!anchor) anchor = rail->scrollAnchor();
         int ordinal = 0;
         for (auto* button : rail->buttons()) {
             configureRailButton(*button, ++ordinal);
             button->setChecked(button->tab() == peekTab_);
         }
+        if (rebuilt) rail->restoreScrollAnchor(*anchor); else rail->relayout(*anchor);
     }
 }
 

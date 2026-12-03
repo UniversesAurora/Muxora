@@ -31,7 +31,6 @@
 #include <QSignalSpy>
 #include <QJsonObject>
 #include <QToolButton>
-#include <climits>
 #include <QWheelEvent>
 
 using namespace window_system;
@@ -51,18 +50,6 @@ QAbstractButton* edgeButton(QWidget* window, TabId id) {
 QWidget* content(const QString& name) { auto* widget = new QLabel(name); widget->setObjectName(name); return widget; }
 TabOptions options(const QString& title) { TabOptions result; result.title = title; result.contentType = "test"; return result; }
 void showTestWindow(QWidget* window) { window->setWindowFlag(Qt::WindowStaysOnTopHint); window->show(); }
-QImage renderAtRatio(QWidget* widget, qreal ratio)
-{
-    QImage image(QSize(qRound(widget->width() * ratio), qRound(widget->height() * ratio)), QImage::Format_ARGB32_Premultiplied);
-    image.setDevicePixelRatio(ratio); image.fill(Qt::transparent);
-    QPainter painter(&image); widget->render(&painter); painter.end(); return image;
-}
-QImage logicalCrop(const QImage& image, QRect rect)
-{
-    const auto ratio = image.devicePixelRatio();
-    return image.copy(QRect(qRound(rect.x() * ratio), qRound(rect.y() * ratio),
-        qRound(rect.width() * ratio), qRound(rect.height() * ratio)));
-}
 GroupTabs* groupView(QWidget* window, GroupId id)
 {
     for (auto* widget : window->findChildren<QWidget*>())
@@ -100,7 +87,6 @@ private slots:
     void initTestCase() { QVERIFY(chineseUi_.install()); }
     void cleanup() { test::authoredMouseInput().finish(); }
     void peekShowsOnlyTheChosenTabAndPinsOnlyThatTab();
-    void railTitleLengthChangesKeepTheLeadingTabInPlace();
     void appearanceChangesRelabelRailsInPlace();
     void peekShowsTheRealContentAndSharedBars_data();
     void peekShowsTheRealContentAndSharedBars();
@@ -110,16 +96,9 @@ private slots:
     void unpinRepinRestoresTheOriginalGroupAndContentPointers();
     void tabIconVisibilityUsesTheHostApi();
     void pinnedExtentSurvivesRefreshAndUnpinRepin();
-    void sideBarInsertionUsesTheAppropriateAxis_data();
-    void sideBarInsertionUsesTheAppropriateAxis();
     void sideBarReorderCommandsKeepLiveContent();
     void autoHidePresentationUsesIndependentFlagsAndPerTabIconOverrides_data();
     void autoHidePresentationUsesIndependentFlagsAndPerTabIconOverrides();
-    void titleClippingUsesTheTextAxisAndMatchesTheDragPreview_data();
-    void titleClippingUsesTheTextAxisAndMatchesTheDragPreview();
-    void clippedRailLabelsUseTheSameInsertionExtent_data();
-    void clippedRailLabelsUseTheSameInsertionExtent();
-    void oversizedUnclippedTitleStaysWithinTheWidgetSizeLimit();
     void regularPinnedAndAutoHideTitlesUseIndependentLimits_data();
     void regularPinnedAndAutoHideTitlesUseIndependentLimits();
     void independentTitleLimitsFollowActualDragPresentations_data();
@@ -396,41 +375,6 @@ void EdgeTabInteractionTest::pinnedExtentSurvivesRefreshAndUnpinRepin()
     QTRY_VERIFY(groupWidget()); QTRY_COMPARE(groupWidget()->width(), 347);
     QCOMPARE(manager.model().group(group)->edgeExtent, 347);
 }
-void EdgeTabInteractionTest::sideBarInsertionUsesTheAppropriateAxis_data()
-{
-    QTest::addColumn<int>("edge");
-    QTest::newRow("left") << int(Edge::Left);
-    QTest::newRow("right") << int(Edge::Right);
-    QTest::newRow("top") << int(Edge::Top);
-    QTest::newRow("bottom") << int(Edge::Bottom);
-}
-void EdgeTabInteractionTest::sideBarInsertionUsesTheAppropriateAxis()
-{
-    QFETCH(int, edge);
-    WindowManager manager;
-    const auto windowId = manager.createWindow();
-    const auto a = manager.addTab(windowId, content("A"), options("A"));
-    const auto b = manager.addTab(windowId, content("B"), options("B"));
-    const auto c = manager.addTab(windowId, content("C"), options("C"));
-    QVERIFY(manager.moveTabToEdge(a, Edge(edge)));
-    QVERIFY(manager.moveTab(b, manager.model().groupForTab(a)));
-    QVERIFY(manager.moveTabToEdge(c, Edge(edge)));
-    auto* window = manager.windowWidget(windowId); showTestWindow(window);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto* surface = dynamic_cast<DockSurface*>(window->findChild<QFrame*>("DockSurface")); QVERIFY(surface);
-    const bool vertical = edge == int(Edge::Left) || edge == int(Edge::Right);
-    for (int i = 0; i < 3; ++i) {
-        const auto id = QVector<TabId>{a, b, c}[i];
-        auto* button = edgeButton(window, id); QVERIFY(button);
-        const auto center = button->rect().center();
-        const auto offset = vertical ? QPoint(0, 8) : QPoint(8, 0);
-        QCOMPARE(surface->edgeTabInsertionIndex(Edge(edge), button->mapToGlobal(center - offset)), i);
-        QCOMPARE(surface->edgeTabInsertionIndex(Edge(edge), button->mapToGlobal(center + offset)), i + 1);
-        const auto marker = surface->edgeTabInsertionRect(Edge(edge), i);
-        QVERIFY(marker.isValid());
-        QCOMPARE(vertical ? marker.height() : marker.width(), 4);
-    }
-}
 void EdgeTabInteractionTest::sideBarReorderCommandsKeepLiveContent()
 {
     WindowManager manager(WindowManager::Presentation::External);
@@ -558,157 +502,6 @@ void EdgeTabInteractionTest::autoHidePresentationUsesIndependentFlagsAndPerTabIc
     QCOMPARE(manager.model().groupForTab(ids[2]), otherGroup); QVERIFY(manager.model().validate());
 }
 
-void EdgeTabInteractionTest::titleClippingUsesTheTextAxisAndMatchesTheDragPreview_data()
-{
-    QTest::addColumn<int>("edge"); QTest::addColumn<bool>("decorated");
-    for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom}) {
-        QTest::newRow(qPrintable(QString("plain-%1").arg(int(edge)))) << int(edge) << false;
-        QTest::newRow(qPrintable(QString("decorated-%1").arg(int(edge)))) << int(edge) << true;
-    }
-}
-
-void EdgeTabInteractionTest::titleClippingUsesTheTextAxisAndMatchesTheDragPreview()
-{
-    QFETCH(int, edge); QFETCH(bool, decorated);
-    const bool vertical = Edge(edge) == Edge::Left || Edge(edge) == Edge::Right;
-    QWidget root; applyTheme(&root); root.resize(900, 900);
-    auto font = root.font(); font.setPixelSize(decorated ? 19 : 15); root.setFont(font);
-    const auto title = QString(25, QLatin1Char('W'));
-    const int thickness = defaultTheme().metrics.edgeThickness;
-    EdgeTabButton button(title, vertical, thickness, &root);
-    QPixmap iconPixels(16, 16); iconPixels.fill(Qt::white);
-    const auto icon = decorated ? QIcon(iconPixels) : QIcon{}; const int number = decorated ? 12 : 0;
-    button.setPresentation(icon, number);
-    auto preset = defaultTabColorPresets().front();
-    preset.autoHideInactive = {Qt::white, Qt::black, QColor("#123456"), QColor("#2468ac")};
-    button.setPreset(preset); button.resize(button.sizeHint()); button.move(10, 10);
-    root.show(); QVERIFY(QTest::qWaitForWindowExposed(&root));
-    const int decorationWidth = decorated ? 20 + button.fontMetrics().horizontalAdvance("12") + 4 : 0;
-    const int textLeft = 8 + decorationWidth;
-    const auto major = [vertical](QSize size) { return vertical ? size.height() : size.width(); };
-    const int naturalExtent = major(button.sizeHint());
-    // Unclipped, the whole title fits; ink overhang may add a pixel or two.
-    QVERIFY(naturalExtent >= button.fontMetrics().horizontalAdvance(title) + 16 + decorationWidth);
-    const auto full = renderAtRatio(&button, 1);
-    const auto inkPoint = [vertical, thickness](int x, int y) {
-        return vertical ? QPoint(thickness - 1 - y, x) : QPoint(x, y);
-    };
-    int limit = 0;
-    for (int x = textLeft + 48; x < textLeft + 120 && !limit; ++x)
-        for (int y = 2; y < thickness - 3; ++y)
-            if (full.pixelColor(inkPoint(x, y)) != QColor(Qt::white)
-                && full.pixelColor(inkPoint(x + 1, y)) != QColor(Qt::white)) {
-                limit = x - textLeft + 1; break;
-            }
-    QVERIFY(limit >= 16);
-    QVector<QImage> references;
-    for (const qreal ratio : {1.0, 2.0}) references.append(renderAtRatio(&button, ratio));
-    button.setTitleClipping(true, limit); button.resize(button.sizeHint());
-    QCOMPARE(major(button.sizeHint()), limit + 16 + decorationWidth);
-    QCOMPARE(vertical ? button.width() : button.height(), thickness);
-    QCOMPARE(button.text(), title); QCOMPARE(button.toolTip(), title); QCOMPARE(button.accessibleName(), title);
-    const QRect textRect = vertical ? QRect(3, textLeft, thickness - 5, limit) : QRect(textLeft, 2, limit, thickness - 5);
-    for (int index = 0; index < references.size(); ++index) {
-        const auto actual = renderAtRatio(&button, index ? 2 : 1);
-        QCOMPARE(logicalCrop(actual, textRect), logicalCrop(references[index], textRect));
-        const QRect beyond = vertical ? QRect(3, textLeft + limit, thickness - 5, 5)
-            : QRect(textLeft + limit, 2, 5, thickness - 5);
-        const auto blank = logicalCrop(actual, beyond);
-        for (int y = 0; y < blank.height(); ++y) for (int x = 0; x < blank.width(); ++x)
-            QCOMPARE(blank.pixelColor(x, y), QColor(Qt::white));
-    }
-    TabAppearance appearance; appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = limit;
-    EdgeDragPresentation preview(title, Edge(edge), defaultTheme(), new QLabel("Live content"), &root);
-    preview.configureLabel(preset, icon, number, appearance);
-    auto* previewLabel = preview.findChild<QAbstractButton*>("DragEdgeLabel"); QVERIFY(previewLabel);
-    QCOMPARE(previewLabel->size(), button.size()); QCOMPARE(previewLabel->text(), title);
-    QCOMPARE(previewLabel->toolTip(), title); QCOMPARE(previewLabel->accessibleName(), title);
-    button.setTitleClipping(false, limit); button.resize(button.sizeHint());
-    QCOMPARE(major(button.sizeHint()), naturalExtent);
-    button.setText("i"); button.setPresentation({}, 0); button.setTitleClipping(true, 16);
-    // A short label is not stretched; only an empty one keeps the rail's thickness.
-    QCOMPARE(major(button.sizeHint()), qMax(thickness, 16 + qMin(16, button.fontMetrics().horizontalAdvance("i"))));
-    button.setTitleClipping(true, 0);
-    QCOMPARE(major(button.sizeHint()), thickness);
-}
-
-void EdgeTabInteractionTest::clippedRailLabelsUseTheSameInsertionExtent_data()
-{
-    peekShowsTheRealContentAndSharedBars_data();
-}
-
-void EdgeTabInteractionTest::clippedRailLabelsUseTheSameInsertionExtent()
-{
-    QFETCH(int, edge);
-    const bool vertical = Edge(edge) == Edge::Left || Edge(edge) == Edge::Right;
-    WindowManager manager; auto appearance = manager.tabAppearance();
-    appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 77;
-    appearance.showSidebarIcons = true; appearance.showSidebarNumbers = true;
-    QVERIFY(manager.setTabAppearance(appearance));
-    const auto window = manager.createWindow(); manager.addTab(window, content("Central"), options("Central"));
-    const auto title = QString(25, QLatin1Char('W'));
-    const auto side = manager.addTab(window, content("Side"), options(title));
-    QVERIFY(manager.moveTabToEdge(side, Edge(edge)));
-    auto* host = manager.windowWidget(window); showTestWindow(host); QVERIFY(QTest::qWaitForWindowExposed(host));
-    auto* button = edgeButton(host, side); QVERIFY(button);
-    const auto extent = [vertical](QSize size) { return vertical ? size.height() : size.width(); };
-    const int expected = appearance.maximumSidebarTitleWidth + 16 + 20 + button->fontMetrics().horizontalAdvance("1") + 4;
-    QCOMPARE(extent(button->size()), expected);
-    auto* surface = host->findChild<QFrame*>("DockSurface"); QVERIFY(surface);
-    auto* dock = static_cast<DockSurface*>(surface);
-    QCOMPARE(dock->dragLabelExtent(side, true), expected);
-    dock->setEdgeInsertionPreview(Edge(edge), 1, dock->dragLabelExtent(side, true));
-    const auto gap = dock->edgeInsertionPreviewRect(Edge(edge)); QVERIFY(!gap.isEmpty());
-    QCOMPARE(extent(gap.size()), expected);
-    QCOMPARE(dock->edgeTabInsertionIndex(Edge(edge), gap.center()), 1);
-    dock->clearInsertionPreviews();
-    QCOMPARE(manager.model().tab(side)->title, title);
-    QCOMPARE(button->text(), title); QCOMPARE(button->toolTip(), title); QCOMPARE(button->accessibleName(), title);
-    appearance.clipSidebarTitles = false; QVERIFY(manager.setTabAppearance(appearance));
-    button = edgeButton(host, side); QVERIFY(button);
-    QVERIFY(extent(button->sizeHint()) > expected);
-    QCOMPARE(manager.model().tab(side)->title, title);
-}
-
-void EdgeTabInteractionTest::railTitleLengthChangesKeepTheLeadingTabInPlace()
-{
-    // Rails are rebuilt on every refresh. Changing their label lengths keeps
-    // the tab at the viewport's leading edge in place instead of reapplying a
-    // raw offset that now points into unrelated tabs.
-    WindowManager manager; auto appearance = manager.tabAppearance();
-    appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 160;
-    QVERIFY(manager.setTabAppearance(appearance));
-    const auto window = manager.createWindow(WindowKind::Workbench, {"Rail anchor", {700, 500}});
-    manager.addTab(window, content("Central"), options("Central"));
-    QVector<TabId> side;
-    for (int index = 0; index < 25; ++index) {
-        side << manager.addTab(window, content(QString("Side %1").arg(index)),
-                               options(QString("Side %1 ").arg(index) + QString(30, QLatin1Char('W'))));
-        QVERIFY(manager.moveTabToEdge(side.last(), Edge::Left));
-    }
-    auto* host = manager.windowWidget(window); showTestWindow(host); QVERIFY(QTest::qWaitForWindowExposed(host));
-    const auto viewportOf = [host, &side]() -> QWidget* {
-        auto* button = edgeButton(host, side.first());
-        for (auto* current = button ? button->parentWidget() : nullptr; current; current = current->parentWidget())
-            if (auto* area = qobject_cast<QScrollArea*>(current)) return area->viewport();
-        return nullptr;
-    };
-    const auto position = [&](int index) {
-        auto* button = edgeButton(host, side[index]); auto* viewport = viewportOf();
-        return button && viewport ? button->mapTo(viewport, QPoint()).y() : INT_MIN;
-    };
-    auto* area = qobject_cast<QScrollArea*>(viewportOf()->parentWidget()); QVERIFY(area);
-    QVERIFY(area->verticalScrollBar()->maximum() > 0);
-    area->verticalScrollBar()->setValue(area->verticalScrollBar()->value() + position(8));
-    QCoreApplication::processEvents();
-    QCOMPARE(position(8), 0);
-    for (const int length : {40, 0, 300, 160}) {
-        appearance.maximumSidebarTitleWidth = length; QVERIFY(manager.setTabAppearance(appearance));
-        QCoreApplication::processEvents(); QCoreApplication::processEvents();
-        QCOMPARE(position(8), 0);
-    }
-}
-
 void EdgeTabInteractionTest::appearanceChangesRelabelRailsInPlace()
 {
     // Tab appearance only relabels built strips: an open peek stays open and
@@ -742,26 +535,6 @@ void EdgeTabInteractionTest::appearanceChangesRelabelRailsInPlace()
     QCOMPARE(edgeButton(host, side), button.data()); QCOMPARE(button->property("tabNumber").toInt(), 1);
     QVERIFY(peek && peek->isVisible());
     QCOMPARE(manager.saveLayout().value("tabAppearance").toObject().value("maximumSidebarTitleWidth").toInt(), 40);
-}
-
-void EdgeTabInteractionTest::oversizedUnclippedTitleStaysWithinTheWidgetSizeLimit()
-{
-    // Measure only: never allocate a widget or image at this natural extent.
-    QFont font = qApp->font(); font.setPixelSize(1024);
-    const QString title(24000, QLatin1Char('W'));
-    const QFontMetrics metrics(font);
-    QVERIFY(metrics.horizontalAdvance(title) > QWIDGETSIZE_MAX);
-    QCOMPARE(edgeTabExtent(metrics, metrics.horizontalAdvance(title), true, 123, defaultTheme().metrics.edgeThickness), QWIDGETSIZE_MAX);
-    for (const bool vertical : {false, true}) {
-        EdgeTabButton button(title, vertical, defaultTheme().metrics.edgeThickness, nullptr);
-        button.setFont(font);
-        const auto size = button.sizeHint();
-        QCOMPARE(vertical ? size.height() : size.width(), QWIDGETSIZE_MAX);
-        // The thickness follows the font's real text height, at least the theme's.
-        QVERIFY((vertical ? size.width() : size.height()) >= defaultTheme().metrics.edgeThickness);
-        QVERIFY((vertical ? size.width() : size.height()) < QWIDGETSIZE_MAX);
-        QCOMPARE(button.text(), title); QCOMPARE(button.toolTip(), title);
-    }
 }
 
 void EdgeTabInteractionTest::regularPinnedAndAutoHideTitlesUseIndependentLimits_data()

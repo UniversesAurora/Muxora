@@ -286,6 +286,19 @@ void RailItem::restoreScrollAnchor(const ScrollAnchor& anchor)
     restoreScrollOffset(offset);
 }
 
+void RailItem::relayout(const ScrollAnchor& anchor)
+{
+    int thickness = std::max(1, theme_.metrics.edgeThickness);
+    bool changed = false;
+    for (auto* button : std::as_const(buttons_)) {
+        const auto preferred = button->preferredSize();
+        thickness = std::max(thickness, vertical_ ? preferred.width() : preferred.height());
+        const int extent = std::clamp(vertical_ ? preferred.height() : preferred.width(), 1, maximumExtent);
+        changed = changed || (button != dragged_ && extent != int(vertical_ ? button->height() : button->width()));
+    }
+    if (changed || thickness != thickness_) restoreScrollAnchor(anchor);
+}
+
 void RailItem::scrollByWheel(QPoint delta, bool smooth)
 {
     const int distance = vertical_ ? (delta.y() ? delta.y() : delta.x()) : (delta.x() ? delta.x() : delta.y());

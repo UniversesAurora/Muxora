@@ -319,3 +319,11 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **做法**：依赖尺寸的动作（显示某个标签、按视口算位置）在还没有视口时记下来，等第一次有了视口的重排再做。整条重建标签时先取下视口状态，设好当前标签以后再恢复；只有新激活的标签才滚动去显示。
 - **验证**：`quick-tab-viewport` 的 `splittingKeepsTheActiveTabVisible`、`splitsAndPinsKeepTheCentralAnchor` 在修复前失败，修复后通过。
 - **出处**：2026-12-03，3.4 迁移标签栏视口用例时发现，见 [记录](../verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。
+
+### 自己排布子项的 Quick 项，子项首选尺寸变了要通知它重排
+
+- **现象**：在设置里改侧栏标题宽度、关闭裁切或打开编号，Quick 侧栏的按钮长度不变，文字被截断或居中留白，要等窗口缩放或侧栏增减标签才变过来。
+- **原因**：`RailItem` 按各按钮的 `preferredSize()` 自己排布，只在加按钮、改尺寸、开空位时重排。停靠面同步时调用 `configureRailButton` 改了按钮的裁切和编号，首选尺寸随之变化，但没有任何东西通知侧栏。Widgets 的按钮改 `sizeHint` 后会 `updateGeometry()`，布局自动重排，所以旧代码没这个问题。新建的侧栏看起来正常，是因为配置之后停靠面还会设置一次侧栏尺寸，顺带重排了。
+- **做法**：不经 Qt 布局、自己按子项首选尺寸排布的 Quick 项，凡是改子项内容的地方（配置、主题、设置）之后都要让父项重排。重排会改变位置的，先记下锚点再恢复，和标题变化时一样。
+- **验证**：quick-rail 的 `clippedTitlesKeepTheirTextAndSizeTheGap`（8 行）和 `titleLengthChangesKeepTheLeadingTabInPlace` 在修正前失败，修正后通过。后者原先只比较前沿标签的位置，按钮不重排时也会通过，已加上“按钮换成了新长度”的检查。
+- **出处**：2026-12-03，3.4 迁移 edge-tab-interaction 时发现，见 [记录](../verification-log/2026-11.md#edge-tab-interaction-的-c-类迁到-quick2026-12-03)。
