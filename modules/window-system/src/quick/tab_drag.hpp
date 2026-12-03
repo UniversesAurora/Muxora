@@ -137,6 +137,8 @@ private:
     // A carried floating window's place, for Escape.
     QPoint originalPosition_;
     bool originalMaximized_ = false;
+    // A maximized carried window's normal place.
+    QRect originalNormal_;
     // Set when the drag starts with the real button held.
     bool realInput_ = false;
     bool systemMoving_ = false;

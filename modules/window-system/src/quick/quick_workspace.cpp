@@ -502,7 +502,9 @@ struct QuickWorkspace::Private final : WindowPresenter {
         auto* window = windows.value(id).data();
         if (!window) return;
         if (window->windowStates() & Qt::WindowMinimized) window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
-        window->show();
+        // Not show(), which is showNormal() and would restore a maximized
+        // window; a Widgets window keeps its state.
+        window->setVisible(true);
         window->raise();
         window->requestActivate();
     }
@@ -620,12 +622,17 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
     manager.d->drag = &d->drag;
     d->drag.setCheckpoint([this] {
         const auto& state = *d->manager.d;
+        // A window the drag empties closes; it comes back where it was.
+        QHash<WindowId, std::pair<QRect, bool>> places;
+        for (const auto id : state.model.windowOrder()) places.insert(id, {d->normalGeometry(id), d->isWindowMaximized(id)});
         return quick::TabDrag::Snapshot{d->manager.saveLayout(),
-            [owner = QPointer<WindowManager>(&d->manager), model = state.model, options = state.options,
-             visibility = state.windowVisibility, kinds = state.visibilityKinds] {
+            [this, owner = QPointer<WindowManager>(&d->manager), model = state.model, options = state.options,
+             visibility = state.windowVisibility, kinds = state.visibilityKinds, places] {
                 if (!owner) return;
                 owner->d->model = model; owner->d->options = options;
                 owner->d->windowVisibility = visibility; owner->d->visibilityKinds = kinds;
+                for (auto it = places.cbegin(); it != places.cend(); ++it)
+                    if (!d->windows.value(it.key()) && it->first.isValid()) d->restorePlacement(it.key(), it->first, it->second);
                 owner->refresh();
             }};
     });

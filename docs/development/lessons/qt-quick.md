@@ -335,3 +335,11 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **做法**：会被几个地方轮流挂上的页面，临时容器（面板、预览、载体）收起时只处理父项仍是自己的那个；已经被别处接走的不动。
 - **验证**：quick-workspace-content 的 `aPanelHoldsTheLiveContentAndItsBars` 四行在修正前都在固定后的检查处失败，修正后通过。
 - **出处**：2026-12-03，3.4 迁移 edge-tab-interaction 时发现，见 [记录](../verification-log/2026-11.md#edge-tab-interaction-的-c-类迁到-quick2026-12-03)。
+
+### 已显示的窗口不要再调 `QWindow::show()`
+
+- **现象**：从最大化的 Quick 工作台拖出标签，再按 Esc 取消，工作台变回普通大小。
+- **原因**：Qt 6 的 `QWindow::show()` 对顶层窗口按平台默认状态显示，Windows 上就是 `showNormal()`。取消拖动后管理器要把源窗口显示到前面，Quick 工作区的 `showWindow` 调了 `show()`，最大化的窗口就被还原了。`QWidget::show()` 不改窗口状态，所以 Widgets 版没这个问题。
+- **做法**：把已有窗口显示出来、保持它的状态，用 `setVisible(true)`；最小化的先去掉最小化标记。只有新建的窗口用 `show()` 或按保存的位置和状态显示。
+- **验证**：quick-drag-drops 的 `escapeKeepsAMaximizedSourceAndItsNormalPlace(workbench-tab)` 修正前失败，修正后通过。
+- **出处**：2026-12-03，3.4 迁移 drag-interaction 时发现，见 [记录](../verification-log/2026-11.md#drag-interaction-的-c-类迁到-quick退役-drag-interaction2026-12-03)。

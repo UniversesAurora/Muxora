@@ -6,6 +6,9 @@
 #include "rail_item.hpp"
 #include "window_chrome_item.hpp"
 #include "platform/window_order.hpp"
+#ifdef Q_OS_WIN
+#include "platform/windows/window_frame.hpp"
+#endif
 #include <window_system/window_manager.hpp>
 
 #include <QCursor>
@@ -123,6 +126,10 @@ void TabDrag::beginWindow(WindowId window, QPoint pressGlobal)
     grab_ = {};
     originalPosition_ = quickWindow->position();
     originalMaximized_ = quickWindow->windowStates() & Qt::WindowMaximized;
+    originalNormal_ = {};
+#ifdef Q_OS_WIN
+    if (originalMaximized_) originalNormal_ = nativeNormalGeometry(quickWindow);
+#endif
     offset_ = pressGlobal - quickWindow->position();
     if (originalMaximized_) {
         quickWindow->showNormal();
@@ -274,13 +281,18 @@ void TabDrag::cancel()
     if (detached && carried() == TabLayoutInput::Carried::Tabs) {
         // A carried window goes back where it was.
         if (!moving_) return;
-        if (originalMaximized_) moving_->showMaximized(); else moving_->setPosition(originalPosition_);
+        // A maximized one keeps the normal place it had before the drag.
+        if (!originalMaximized_) moving_->setPosition(originalPosition_);
+        else {
+            if (originalNormal_.isValid()) moving_->setGeometry(originalNormal_);
+            moving_->showMaximized();
+        }
         return;
     }
-    if (!detached || !carriedExists() || !undo || !manager_.model().window(sourceWindow_)) return;
+    if (!detached || !carriedExists() || !undo) return;
     // As the Widgets drag: the layout from before the tear-out comes back
-    // whole, the emptied group with its id and place included; the pages
-    // follow their panes.
+    // whole, an emptied group or window with its id and place included; the
+    // pages follow their panes.
     const auto source = sourceWindow_;
     const QPointer<TabDrag> self(this);
     undo();
