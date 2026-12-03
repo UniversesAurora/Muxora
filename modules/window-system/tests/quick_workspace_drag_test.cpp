@@ -16,6 +16,7 @@
 #include "quick/tab_bar_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "platform/window_order.hpp"
+#include "quick_pointer.hpp"
 #include "style/frame_motion.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -730,6 +731,126 @@ private slots:
         QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, to);
         QTRY_COMPARE(rail(), (QVector<TabId>{second, first, moving}));
         QTRY_VERIFY(!workspace.window(torn));
+    }
+
+    // The tabs' and the sidebar's title limits each shape what a drag shows
+    // in their own place, whichever the source: the lifted tab and its gap
+    // in the source strip or rail, the gap a strip opens for the torn-out
+    // tab, and the gap and carried button on every rail. The tab keeps its
+    // title, group and content throughout; Escape restores the layout. The
+    // limits are then swapped and the same holds.
+    void eachTitleLimitShapesTheDragInItsOwnPlace_data()
+    {
+        QTest::addColumn<bool>("railSource");
+        QTest::newRow("strip-source") << false;
+        QTest::newRow("rail-source") << true;
+    }
+    void eachTitleLimitShapesTheDragInItsOwnPlace()
+    {
+        QFETCH(bool, railSource);
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        auto appearance = manager.tabAppearance();
+        appearance.showIcons = false; appearance.showSidebarIcons = false;
+        appearance.showNumbers = false; appearance.showSidebarNumbers = false;
+        appearance.clipTitles = true; appearance.maximumTitleWidth = 73;
+        appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 137;
+        QVERIFY(manager.setTabAppearance(appearance));
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Drag title limits"), QSize(900, 650)});
+        const QString title(25, QLatin1Char('W'));
+        const auto anchor = manager.addTab(window, named(title));
+        const auto anchorGroup = manager.model().groupForTab(anchor);
+        const QVector<Edge> edges{Edge::Left, Edge::Right, Edge::Top, Edge::Bottom};
+        QHash<Edge, TabId> sides;
+        for (const auto edge : edges) {
+            sides.insert(edge, manager.addTab(window, named(title), anchorGroup));
+            QVERIFY(manager.moveTabToEdge(sides[edge], edge));
+        }
+        const auto moving = manager.addTab(window, named(title), anchorGroup);
+        if (railSource) QVERIFY(manager.moveTabToEdge(moving, Edge::Left));
+        const auto pane = manager.model().tab(moving)->activePane;
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        QTRY_VERIFY(dock->group(anchorGroup) && dock->rail(Edge::Bottom));
+        QTRY_VERIFY(workspace.content(pane));
+        const QPointer<QQuickItem> content = workspace.content(pane);
+        const auto vertical = [](Edge edge) { return edge == Edge::Left || edge == Edge::Right; };
+        const auto along = [&](Edge edge, QSize size) { return vertical(edge) ? size.height() : size.width(); };
+        const auto button = [&](Edge edge, TabId tab) -> quick::RailButtonItem* {
+            if (auto* rail = dock->rail(edge))
+                for (auto* found : rail->buttons()) if (found->tab() == tab) return found;
+            return nullptr;
+        };
+        const auto railLength = [&](Edge edge) { return along(edge, button(edge, sides[edge])->size().toSize()); };
+        const auto strip = [&]() -> const TabStripController& { return dock->group(anchorGroup)->tabBar()->controller(); };
+        const auto stripWidth = [&] { return strip().tabRect(strip().indexOf(anchor)).width(); };
+        const auto toGlobal = [&](QPoint scene) { return quickWindow->mapToGlobal(scene); };
+        test::QuickPointer pointer(quickWindow);
+        int previousStrip = 0, previousRail = 0;
+        for (int policy = 0; policy < 2; ++policy) {
+            if (policy) {
+                appearance.maximumTitleWidth = 137; appearance.maximumSidebarTitleWidth = 73;
+                QVERIFY(manager.setTabAppearance(appearance));
+                QTRY_VERIFY(stripWidth() > previousStrip);
+                QTRY_VERIFY(railLength(Edge::Left) < previousRail);
+            }
+            previousStrip = stripWidth(); previousRail = railLength(Edge::Left);
+            const auto before = manager.model().toJson();
+
+            // Lifted in its own strip or rail: a gap as long as its label there.
+            QPoint start, threshold;
+            if (railSource) {
+                auto* own = button(Edge::Left, moving); QVERIFY(own);
+                start = toGlobal(own->mapToScene(own->boundingRect().center()).toPoint());
+                threshold = start + QPoint(0, 20);
+            } else {
+                start = toGlobal(tabPoint(dock->group(anchorGroup), moving));
+                threshold = start + QPoint(20, 0);
+            }
+            pointer.press(start);
+            pointer.move(threshold);
+            if (railSource) QCOMPARE(along(Edge::Left, dock->railInsertionRectGlobal(Edge::Left).size()), previousRail);
+            else QCOMPARE(strip().dropPreviewRect().width(), previousStrip);
+            QCOMPARE(manager.model().toJson(), before);
+            QCOMPARE(workspace.content(pane), content.data());
+
+            // Torn out over the content, then over the strip: its gap takes
+            // the strip's limit.
+            pointer.move(dock->centralRectGlobal().center());
+            const auto carrier = manager.model().group(manager.model().groupForTab(moving))->windowId;
+            QVERIFY(carrier != window);
+            const auto bar = dock->group(anchorGroup)->tabBar();
+            pointer.move(toGlobal(bar->mapToScene(QPointF(bar->width() / 2, bar->height() / 2)).toPoint()));
+            QTRY_COMPARE(strip().dropPreviewRect().width(), previousStrip);
+
+            // Over each rail: the gap and the carried button take the
+            // sidebar's limit.
+            for (const auto edge : edges) {
+                const auto area = dock->edgeBarRects().value(edge);
+                QVERIFY(!area.isEmpty());
+                pointer.move(vertical(edge) ? QPoint(area.center().x(), area.top() + 8) : QPoint(area.left() + 8, area.center().y()));
+                QTRY_COMPARE(along(edge, dock->railInsertionRectGlobal(edge).size()), railLength(edge));
+                quick::RailButtonItem* carried = nullptr;
+                for (auto* found : dock->findChildren<quick::RailButtonItem*>())
+                    if (found->tab() == moving && found->isVisible()) carried = found;
+                QVERIFY(carried);
+                QCOMPARE(along(edge, carried->size().toSize()), railLength(edge));
+                QCOMPARE(carried->title(), title);
+                QCOMPARE(manager.model().group(manager.model().groupForTab(moving))->windowId, carrier);
+                QCOMPARE(manager.model().tab(moving)->title, title);
+                QCOMPARE(manager.model().tab(moving)->activePane, pane);
+                QCOMPARE(workspace.content(pane), content.data());
+            }
+            pointer.escape();
+            QTRY_VERIFY(!manager.model().window(carrier));
+            QCOMPARE(manager.model().toJson(), before);
+            QCOMPARE(workspace.content(pane), content.data());
+            QVERIFY(manager.model().validate().ok);
+        }
     }
 
     void aFolderTearsOutWithItsTabs()
