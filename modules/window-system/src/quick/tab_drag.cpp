@@ -597,6 +597,7 @@ bool TabDrag::eventFilter(QObject* watched, QEvent* event)
         const auto delta = wheel->pixelDelta().isNull() ? wheel->angleDelta() / 3 : wheel->pixelDelta();
         auto* surface = surfaces_(windowAt(global));
         if (!surface || !surface->scrollStripAt(global, delta, wheel->pixelDelta().isNull())) return false;
+        event->accept();
         if (active_) update(lastGlobal_);
         return true;
     }

@@ -14,6 +14,7 @@
 #include <QMouseEvent>
 #include <QPainterPath>
 #include <QStyleHints>
+#include <QWheelEvent>
 #include <algorithm>
 
 namespace window_system::quick {
@@ -129,6 +130,9 @@ bool PeekItem::event(QEvent* event)
     }
     return QQuickItem::event(event);
 }
+
+// A wheel the page leaves stays on the panel too, not on the strip below.
+void PeekItem::wheelEvent(QWheelEvent* event) { event->accept(); }
 
 void PeekItem::mousePressEvent(QMouseEvent* event)
 {
