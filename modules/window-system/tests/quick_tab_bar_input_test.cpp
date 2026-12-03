@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include <algorithm>
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -145,6 +146,71 @@ private slots:
         connect(bar, &TabBarItem::currentChanged, &window, [bar] { delete bar; });
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, controller.titleRect(1).center());
         QVERIFY(lifetime.isNull());
+    }
+
+    // Dragging the strip's scrollbar scrolls it and selects nothing; a
+    // hidden strip takes no wheel.
+    void scrollbarDragScrollsWithoutSelecting()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Scrollbar"), QSize(380, 240)});
+        QVector<TabId> tabs;
+        for (int index = 0; index < 12; ++index) tabs << manager.addTab(window, {QString("Long tab %1").arg(index)});
+        QVERIFY(manager.activateTab(tabs.first()));
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(view));
+        auto* dock = view->contentItem()->findChild<DockSurfaceItem*>(); QVERIFY(dock);
+        auto* group = dock->group(manager.model().groupForTab(tabs.first())); QVERIFY(group);
+        auto* bar = group->tabBar();
+        const auto& strip = bar->controller();
+        QTRY_VERIFY(strip.maximumScrollOffset() > 0);
+        bar->edit([&] { bar->controller().setScrollOffset(std::min(40, strip.maximumScrollOffset())); });
+        QTRY_VERIFY(!strip.scrollbarHitRect().isEmpty());
+        const int before = strip.scrollOffset();
+        const auto point = bar->mapToScene(QPointF(strip.scrollbarHitRect().center())).toPoint();
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, point);
+        QTest::mouseMove(view, point + QPoint(60, 0));
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, point + QPoint(60, 0));
+        QTRY_VERIFY(strip.scrollOffset() > before);
+        QCOMPARE(strip.tabData(strip.currentIndex()).toUuid(), tabs.first());
+        QCOMPARE(manager.context(window).tab, tabs.first());
+        QVERIFY(manager.setTabBarsVisible(window, false));
+        QTRY_VERIFY(group->stripRectGlobal().isEmpty());
+        QVERIFY(!group->scrollStripAt(view->mapToGlobal(point), QPoint(0, -120), false));
+    }
+
+    // A tab's close target closes it without selecting it first.
+    void leftClickOnTheCloseTargetClosesWithoutSelecting()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto keep = manager.addTab(window, {QStringLiteral("Keep")});
+        const auto closing = manager.addTab(window, {QStringLiteral("MMMM")});
+        QVERIFY(manager.activateTab(keep));
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(view));
+        auto* dock = view->contentItem()->findChild<DockSurfaceItem*>(); QVERIFY(dock);
+        auto* bar = dock->group(manager.model().groupForTab(keep))->tabBar();
+        const auto& strip = bar->controller();
+        QTRY_VERIFY(strip.labelContent(1) && !strip.labelContent(1)->icon.isNull());
+        // The closed tab is never made current while it exists; rebuilding
+        // the strip afterwards passes through its entries unseen.
+        QVector<TabId> selected;
+        connect(bar, &TabBarItem::currentChanged, this, [&](int index) {
+            if (index >= 0 && manager.model().tab(closing)) selected << strip.tabData(index).toUuid();
+        });
+        QTest::mouseMove(view, bar->mapToScene(QPointF(strip.tabRect(1).center())).toPoint());
+        QTRY_VERIFY(!strip.actionRect(1).isEmpty());
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, bar->mapToScene(QPointF(strip.actionRect(1).center())).toPoint());
+        QTRY_VERIFY(!manager.model().tab(closing));
+        QVERIFY(!selected.contains(closing));
+        QCOMPARE(manager.context(window).tab, keep);
     }
 };
 

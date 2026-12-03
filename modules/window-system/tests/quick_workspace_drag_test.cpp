@@ -5,6 +5,7 @@
 // title. Split from quick_workspace_test.cpp to keep each suite in its limit.
 #include "docking/drop_target.hpp"
 #include "quick/dock_guide_item.hpp"
+#include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/picture_item.hpp"
@@ -599,10 +600,21 @@ private slots:
         QCOMPARE(carried->opacity(), 0.0);
         QVERIFY(targetDock->group(group)->incomingRectGlobal().contains(to->mapToGlobal(drop)));
         QCOMPARE(preview().deviceIndependentSize().toSize(), carriedContent);
+        // The carried strip shows its tabs alone, without its controls.
+        const auto controlsShown = [&] {
+            QVector<bool> shown;
+            for (const char* name : {"NewTabButton", "NewTabTypeButton", "TabListButton"}) {
+                auto* control = carriedDock->group(manager.model().groupForTab(second))->findChild<quick::ButtonItem*>(QLatin1String(name));
+                shown << (control && control->isVisible());
+            }
+            return shown;
+        };
+        QCOMPARE(controlsShown(), (QVector<bool>{false, false, false}));
         QTest::keyClick(to, Qt::Key_Escape);
         QTest::mouseRelease(to, Qt::LeftButton, {}, drop);
         QCOMPARE(carried->position(), beside);
         QCOMPARE(carried->opacity(), 1.0);
+        QTRY_COMPARE(controlsShown(), (QVector<bool>{true, true, true}));
         QVERIFY(targetDock->group(group)->incomingRectGlobal().isEmpty());
         QVERIFY(preview().isNull());
         QCOMPARE(manager.model().group(group)->tabs, QVector<TabId>{other});

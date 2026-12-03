@@ -385,6 +385,46 @@ private slots:
         QVERIFY(manager.model().tab(first));
     }
 
+    // The tab list checks the active tab's row; hovering another row moves
+    // no mark and selects nothing.
+    void tabListMarksTheActiveTabWithoutChangingSelection()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        QVector<TabId> tabs;
+        for (int index = 0; index < 3; ++index) tabs << manager.addTab(window, {QStringLiteral("Entry %1").arg(index)});
+        QVERIFY(manager.setTabColor(tabs[1], QStringLiteral("red")));
+        QVERIFY(manager.activateTab(tabs[1]));
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
+        auto* button = dock->group(manager.model().groupForTab(tabs[0]))->findChild<quick::ButtonItem*>("TabListButton");
+        QVERIFY(button);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+        QTRY_VERIFY(popup(view));
+        auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
+        const auto marks = [&] {
+            QVector<bool> checked;
+            for (const auto tab : tabs) {
+                auto* row = namedItem(menu->contentItem(), tab.toString(QUuid::WithoutBraces));
+                checked << (row && row->property("checked").toBool());
+            }
+            return checked;
+        };
+        QCOMPARE(marks(), (QVector<bool>{false, true, false}));
+        auto* first = namedItem(menu->contentItem(), tabs[0].toString(QUuid::WithoutBraces)); QVERIFY(first);
+        native_input::mouse(menu, first->mapToScene(first->boundingRect().center()).toPoint());
+        QTRY_VERIFY(namedItem(first, QStringLiteral("close")) && namedItem(first, QStringLiteral("close"))->isVisible());
+        QCOMPARE(marks(), (QVector<bool>{false, true, false}));
+        QCOMPARE(manager.context(window).tab, tabs[1]);
+        QTest::keyClick(menu, Qt::Key_Escape);
+        QTRY_VERIFY(!popup(view));
+        QCOMPARE(manager.context(window).tab, tabs[1]);
+    }
+
     void paneTextMenuPreservesEditingAndReadOnlyActions_data()
     {
         QTest::addColumn<bool>("readOnly");
