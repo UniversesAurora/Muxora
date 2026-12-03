@@ -132,8 +132,6 @@ private slots:
     void compactPreviewMaskFollowsTheDisplayedRows();
     void edgeTargetMirrorsTheLabelAndClearsOnCancel_data();
     void edgeTargetMirrorsTheLabelAndClearsOnCancel();
-    void stationaryDragScrollsAndStops_data();
-    void stationaryDragScrollsAndStops();
     void wholeWindowPresentationRestoresKeyboardFocus_data();
     void wholeWindowPresentationRestoresKeyboardFocus();
     void directSaveOmitsIntermediateCarrier_data();
@@ -923,64 +921,6 @@ void DragPresentationTest::wholeWindowPresentationRestoresKeyboardFocus()
     QCOMPARE(manager.paneWidget(pane), content); QCOMPARE(manager.model().toJson(), model); QCOMPARE(carrier->winId(), hwnd);
     if (cancel) QCOMPARE(carrier->normalPlacementGeometry(), originalGeometry);
     QTest::keyClick(QApplication::focusWidget(), Qt::Key_X); QVERIFY(content->text().contains('x'));
-}
-void DragPresentationTest::stationaryDragScrollsAndStops_data()
-{
-    QTest::addColumn<bool>("edge"); QTest::newRow("tabs") << false; QTest::newRow("side") << true;
-}
-void DragPresentationTest::stationaryDragScrollsAndStops()
-{
-    QFETCH(bool, edge);
-    WindowManager manager; const auto source = manager.createWindow();
-    const auto tab = manager.addTab(source, new QLabel("Moving"), {"Moving", "label", {}});
-    const auto target = manager.createWindow(WindowKind::Workbench, {"Target", {700, 450}});
-    TabId first;
-    for (int i = 0; i < 25; ++i) {
-        const auto id = manager.addTab(target, new QLabel("target"), {QString("Long target %1").arg(i), "label", {}});
-        if (i == 0) first = id;
-        if (edge) QVERIFY(manager.moveTabToEdge(id, Edge::Top));
-    }
-    auto* sourceWindow = static_cast<WorkspaceWindow*>(manager.windowWidget(source));
-    auto* targetWindow = static_cast<WorkspaceWindow*>(manager.windowWidget(target));
-    showFixture(sourceWindow, {20, 20}); showFixture(targetWindow, {70, 70}); QVERIFY(QTest::qWaitForWindowExposed(targetWindow));
-    QVERIFY(manager.activateTab(first));
-    // The strip's axis: a rail's scroll bar or the tab strip's lane.
-    struct Axis {
-        QPointer<QScrollBar> scroll; QPointer<TabBar> bar;
-        explicit operator bool() const { return scroll || bar; }
-        const Axis* operator->() const { return this; }
-        [[nodiscard]] int value() const { return scroll ? scroll->value() : bar->scrollOffset(); }
-        [[nodiscard]] int maximum() const { return scroll ? scroll->maximum() : bar->maximumScrollOffset(); }
-        void setValue(int value) const { if (scroll) scroll->setValue(value); else bar->setScrollOffset(value); }
-    };
-    auto currentScrollBar = [&]() -> Axis {
-        if (!edge) {
-            auto* group = groupView(targetWindow, manager.model().groupForTab(first));
-            return {nullptr, group ? group->tabBar() : nullptr};
-        }
-        for (auto* widget : targetWindow->surface()->findChildren<QWidget*>())
-            if (auto* strip = dynamic_cast<EdgeStrip*>(widget); strip && strip->isVisible() && strip->property("edge").toInt() == int(Edge::Top))
-                return {strip->findChild<QScrollBar*>("EdgeScrollBar"), nullptr};
-        return {};
-    };
-    auto scrolling = currentScrollBar(); QVERIFY(scrolling);
-    QTRY_VERIFY(scrolling->maximum() > 0); scrolling->setValue(0);
-    QPointer<WorkspaceWindow> carrier = beginDrag(manager, source, tab); QVERIFY(carrier);
-    scrolling = currentScrollBar(); QVERIFY(scrolling);
-    QTRY_VERIFY(scrolling->maximum() > 0); scrolling->setValue(0);
-    QRect area;
-    if (edge) {
-        for (auto* widget : targetWindow->surface()->findChildren<QWidget*>())
-            if (auto* strip = dynamic_cast<EdgeStrip*>(widget); strip && strip->isVisible()
-                && strip->property("edge").toInt() == int(Edge::Top)) area = strip->viewportRectGlobal();
-    } else area = groupView(targetWindow, manager.model().groupForTab(first))->viewportRectGlobal();
-    QVERIFY(!area.isEmpty());
-    moveMouse(carrier, QPoint(area.right() - 6, area.center().y()));
-    QTRY_VERIFY_WITH_TIMEOUT(scrolling->value() > 20, 1000);
-    const auto beforeMove = scrolling->value();
-    moveMouse(carrier, targetWindow->mapToGlobal(QPoint(targetWindow->width() + 200, 100)));
-    const auto stopped = scrolling->value(); QTest::qWait(150); QCOMPARE(scrolling->value(), stopped);
-    QVERIFY(beforeMove > 0); QTest::keyClick(carrier, Qt::Key_Escape);
 }
 QTEST_MAIN(DragPresentationTest)
 #include "drag_presentation_test.moc"

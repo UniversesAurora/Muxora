@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QPointer>
 #include <QQuickItem>
+#include <QTimer>
 #include <functional>
 #include <memory>
 
@@ -108,6 +109,11 @@ public:
     void setContentPreview(QImage picture);
     // A wheel step over the strip during a drag, as the strip takes one.
     bool scrollStripAt(QPoint global, QPoint delta, bool smooth);
+    // A drag over the strip, as the Widgets GroupTabs: collapsed rows show
+    // in full and the pointer near a scrolling edge scrolls the strip. The
+    // clear keeps a column open while the pointer is still over its panel.
+    void setDragHover(QPoint global);
+    void clearDragHover(QPoint global);
     // A carrier's tab rectangles in this item's coordinates.
     [[nodiscard]] LabelPositions carrierTabRects() const;
     // Where the dropped tabs start, global: the lifted tab, or the incoming
@@ -178,6 +184,8 @@ private:
     QMetaObject::Connection frameConnection_;
     QVector<QMetaObject::Connection> windowConnections_;
     QElapsedTimer clock_;
+    QTimer autoScroll_;
+    QPoint scrollDirection_;
     QSize contentMinimum_;
     QSize countSize_;
     bool layingOut_ = false;

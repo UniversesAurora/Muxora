@@ -88,6 +88,12 @@ GroupItem::GroupItem(const Theme& theme, QQuickItem* parent)
     count_->stackAfter(bar_);
     content_->stackAfter(resizeHandle_);
     setAcceptHoverEvents(true);
+    connect(&autoScroll_, &QTimer::timeout, this, [this] {
+        bool moved = false;
+        bar_->edit([&] { moved = group_->autoScrollStep(scrollDirection_); });
+        if (!moved) autoScroll_.stop();
+        else autoScroll_.setInterval(35);
+    });
     group_ = std::make_unique<TabGroupController>(theme, bar_->controller());
     clock_.start();
     surface_->setZ(0); card_->setZ(1); content_->setZ(2); content_->setClip(true); corners_->setZ(2.5);
@@ -540,6 +546,24 @@ bool GroupItem::scrollStripAt(QPoint global, QPoint delta, bool smooth)
     const auto local = bar_->mapFromGlobal(QPointF(global));
     if (!bar_->isVisible() || !bar_->contains(local)) return false;
     return bar_->scrollAt(local.toPoint(), delta, smooth);
+}
+
+void GroupItem::setDragHover(QPoint global)
+{
+    QPoint direction;
+    bar_->edit([&] { direction = group_->setDragHover(global); });
+    if (direction != scrollDirection_) autoScroll_.stop();
+    scrollDirection_ = direction;
+    if (direction.isNull() || !bar_->controller().isOverflowing()) autoScroll_.stop();
+    else if (!autoScroll_.isActive()) { autoScroll_.setInterval(200); autoScroll_.start(); }
+}
+
+void GroupItem::clearDragHover(QPoint global)
+{
+    const bool hovered = vertical() && stripPanelRectGlobal().contains(global);
+    scrollDirection_ = {};
+    autoScroll_.stop();
+    bar_->edit([&] { group_->clearDragHover(hovered); });
 }
 
 LabelPositions GroupItem::carrierTabRects() const

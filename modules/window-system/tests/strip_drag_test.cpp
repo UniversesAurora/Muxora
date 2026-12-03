@@ -267,8 +267,6 @@ private slots:
     void firstExitCreatesACarrierAndReentryKeepsIt_data();
     void firstExitCreatesACarrierAndReentryKeepsIt();
     void firstExitCollapsesTheEmptySourceGroup();
-    void stationaryStripDragAutoScrolls_data();
-    void stationaryStripDragAutoScrolls();
     void sourceGeometryChangesRefreshThePhaseWithoutMouseMovement_data();
     void sourceGeometryChangesRefreshThePhaseWithoutMouseMovement();
     void detachmentNotificationMayDestroyTheManager();
@@ -734,41 +732,6 @@ void StripDragTest::firstExitCollapsesTheEmptySourceGroup()
     QCOMPARE(fixture.manager.model().groupForTab(moving), sourceGroup);
     QCOMPARE(fixture.manager.model().centralGroups(fixture.id).size(), 2);
     QVERIFY(fixture.manager.model().validate());
-}
-
-void StripDragTest::stationaryStripDragAutoScrolls_data()
-{
-    QTest::addColumn<int>("kindValue"); QTest::addColumn<int>("edgeValue");
-    QTest::newRow("central") << int(StripKind::Central) << int(Edge::Top);
-    for (int edge = 0; edge < 4; ++edge)
-        QTest::newRow(qPrintable(QString("auto-hide-%1").arg(edge))) << int(StripKind::AutoHide) << edge;
-}
-
-void StripDragTest::stationaryStripDragAutoScrolls()
-{
-    QFETCH(int, kindValue); QFETCH(int, edgeValue);
-    Fixture fixture{StripKind(kindValue), Edge(edgeValue), 25}; QVERIFY(fixture.ready);
-    QVERIFY(QTest::qWaitForWindowExposed(fixture.window));
-    QVERIFY(fixture.manager.activateTab(fixture.tabs.front()));
-    const auto scrolling = fixture.scrollBar(); QVERIFY(scrolling); QTRY_VERIFY(scrolling->maximum() > 0); scrolling->setValue(0);
-    const auto before = fixture.manager.model().toJson();
-    auto* actor = fixture.begin(fixture.tabs.front()); QVERIFY(actor); QCOMPARE(actor, fixture.window.data());
-    const auto point = fixture.endpoint(true); sendMouse(actor, QEvent::MouseMove, point);
-    QTRY_VERIFY_WITH_TIMEOUT(scrolling->value() > 20, 1500);
-    QCOMPARE(fixture.manager.model().windows().size(), 1); QCOMPARE(fixture.manager.model().toJson(), before);
-    QVERIFY(labelPreview());
-    const auto gap = fixture.kind == StripKind::AutoHide ? fixture.window->surface()->edgeInsertionPreviewRect(fixture.edge)
-        : fixture.window->surface()->insertionPreviewRect(fixture.manager.model().groupForTab(fixture.tabs.front()));
-    QString state;
-    if (fixture.kind != StripKind::AutoHide) {
-        auto* bar = groupView(fixture.window, fixture.manager.model().groupForTab(fixture.tabs.front()))->tabBar();
-        QDebug(&state) << "drop" << bar->dropIndex() << bar->dropPreviewRect() << "lifted" << bar->liftedRect()
-                       << "offset" << bar->scrollOffset() << bar->maximumScrollOffset() << "point" << bar->mapFromGlobal(point);
-    }
-    QVERIFY2(!gap.isEmpty(), qPrintable(state)); QVERIFY(fixture.stripRect().intersects(gap));
-    QTest::keyClick(actor, Qt::Key_Escape); QVERIFY(!labelPreview()); QVERIFY(!QWidget::mouseGrabber());
-    const auto stopped = scrolling->value(); QTest::qWait(150); QCOMPARE(scrolling->value(), stopped);
-    QCOMPARE(fixture.manager.model().toJson(), before); QVERIFY(fixture.manager.model().validate());
 }
 
 void StripDragTest::sourceGeometryChangesRefreshThePhaseWithoutMouseMovement_data()

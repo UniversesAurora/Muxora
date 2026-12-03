@@ -300,7 +300,10 @@ void TabDrag::stop(bool restoreCarrier)
     qApp->removeEventFilter(this);
     QGuiApplication::restoreOverrideCursor();
     for (const auto id : manager_.model().windowOrder())
-        if (auto* surface = surfaces_(id)) surface->clearDragPresentation();
+        if (auto* surface = surfaces_(id)) {
+            surface->clearDragPresentation();
+            surface->clearDragHover(QCursor::pos());
+        }
     if (moving_) moving_->setMouseGrabEnabled(false);
     forcedWindow_ = {};
     // An open window list closes and then deletes itself.
@@ -441,6 +444,7 @@ void TabDrag::update(QPoint global)
         surface->showRailInsertion(rail, target_.insertionIndex, rail ? surface->railExtent(target_.edge, carriedTabs()) : 0);
         surface->showRailCarrier(detached_ ? rail : std::nullopt, carriedTabs(), global);
         if (rail) target_.preview = surface->railInsertionRectGlobal(target_.edge);
+        surface->setDragHover(here ? global : QPoint(-100000, -100000));
         // As the Widgets overlay: no guides while the tabs have a place.
         if (here && !placing) surface->showGuides(target_, carriedCount(), carried() == TabLayoutInput::Carried::Tabs);
         else surface->clearGuides();

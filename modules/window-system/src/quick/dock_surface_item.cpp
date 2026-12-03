@@ -906,6 +906,18 @@ void DockSurfaceItem::clearDragPresentation()
     }
 }
 
+void DockSurfaceItem::setDragHover(QPoint global)
+{
+    for (const auto& view : groups_) if (view) view->setDragHover(global);
+    for (const auto& rail : rails_) if (rail) rail->setDragHover(global);
+}
+
+void DockSurfaceItem::clearDragHover(QPoint global)
+{
+    for (const auto& view : groups_) if (view) view->clearDragHover(global);
+    for (const auto& rail : rails_) if (rail) rail->setDragHover(QPoint(-100000, -100000));
+}
+
 bool DockSurfaceItem::scrollStripAt(QPoint global, QPoint delta, bool smooth)
 {
     for (const auto& view : groups_)

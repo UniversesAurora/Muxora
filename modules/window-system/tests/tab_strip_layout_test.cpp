@@ -104,7 +104,6 @@ private slots:
     void wheelExpandsAndCollapsesRows();
     void wheelScrollsAOneRowStrip();
     void wheelExpandedRowsSurviveRebuildsUntilCollapsed();
-    void dragOverACollapsedStripShowsEveryRow();
     void displayFlagsChangeActualLabelWidthsAndCreationControls();
     void clippedTitlesKeepTheirFullText();
     void activationCanDestroyTheStrip_data();
@@ -545,24 +544,6 @@ void TabStripLayoutTest::wheelExpandedRowsSurviveRebuildsUntilCollapsed()
     QVERIFY(!collapsedTab.isNull()); view = groupView(manager.windowWidget(window), group); QVERIFY(view);
     QVERIFY(!view->tabBar()->expanded()); QVERIFY(view->tabBar()->hiddenTabs() > 0);
     QCOMPARE(view->count(), 11); QVERIFY(manager.model().validate());
-}
-
-void TabStripLayoutTest::dragOverACollapsedStripShowsEveryRow()
-{
-    // Every row takes drops while a drag is over a collapsed strip; it
-    // returns afterwards (tab strip design 3.4).
-    GroupTabs tabs(defaultTheme(), nullptr);
-    TabAppearance appearance; appearance.multiline = true; appearance.stickyMultiline = true; appearance.showAllRows = false; appearance.stickyShowAllRows = false; appearance.rowExpansion = TabRowExpansion::Push;
-    tabs.setAppearance(appearance); populate(tabs, 20);
-    tabs.resize(500, 400); tabs.show(); QVERIFY(QTest::qWaitForWindowExposed(&tabs));
-    auto* bar = tabs.tabBar(); auto* stack = tabs.findChild<QStackedWidget*>();
-    const auto content = stack->geometry();
-    QVERIFY(bar->hiddenTabs() > 0);
-    bar->setDragExpanded(true);
-    QCOMPARE(bar->hiddenTabs(), 0); QVERIFY(bar->overlayActive());
-    QCOMPARE(stack->geometry(), content);
-    bar->setDragExpanded(false);
-    QVERIFY(bar->hiddenTabs() > 0); QVERIFY(!bar->overlayActive());
 }
 
 void TabStripLayoutTest::displayFlagsChangeActualLabelWidthsAndCreationControls()

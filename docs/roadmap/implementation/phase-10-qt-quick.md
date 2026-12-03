@@ -307,7 +307,7 @@
 | `WS/drag_presentation_test.cpp` | `guidesTrackWindowGeometryWithoutMouseMovement` | C | 补入 quick-workspace-drag。Quick尚未检查指针不动而目标移动/缩放/最大化/还原后，导向跟随新坐标并按新位置落下。混合像素绘制断言需Claude按规范审定。 |
 | `WS/drag_presentation_test.cpp` | `hiddenCrossDoesNotStealNeighboringContent` | C | 补入 quick-workspace-drag。Quick尚未验证进入标签栏隐藏导向后，旧导向臂坐标不再捕获邻组内容落点。 |
 | `WS/drag_presentation_test.cpp` | `narrowGroupCrossStaysBesideItsWindowEdgePair` | A | 保留 drag-presentation 的纯 dockGuides 算法用例。纯矩形输入覆盖四边窄组、邻栏阻挡及结果稳定性，无Widgets对象，保留命中布局断言。 |
-| `WS/drag_presentation_test.cpp` | `stationaryDragScrollsAndStops` | C | 补入 quick-workspace-drag。Quick的aDragScrollsTheStripUnderThePointer只测滚轮输入，缺静止悬停自动滚动、离开后停止及侧栏分支。 |
+| `WS/drag_presentation_test.cpp` | `stationaryDragScrollsAndStops` | C | 3.4 合并为 quick-workspace-drag 的 `aDragRestingNearAScrollingEdgeScrollsIt`（本窗口标签栏、另一窗口标签栏、四边侧栏共 6 行）：指针停在会滚动的一端时持续滚动，空位可见，离开或取消后停止。Quick 原来没有接这条，已补上，见 [记录](../../development/verification-log/2026-11.md#quick-拖动时展开收起的标签栏并在两端自动滚动2026-12-03)。 |
 | `WS/drag_presentation_test.cpp` | `stickyRowPreviewKeepsTheLabelAgainstItsContent` | C | 补入 quick-workspace-drag。Quick未覆盖上下标签栏×置顶尺寸×多行模式的预览往返、内容身份、提交前快照及Esc恢复。掩膜几何和贴合部分需Claude审定。 |
 | `WS/drag_presentation_test.cpp` | `tabTargetKeepsCarrierAndLiveContent` | C | 补入 quick-workspace-drag。Quick整窗预览有透明度/图像/落点检查，缺拆出准备阶段同步保存快照、载体原生ID、内容身份、提交时隐藏顺序及原生动画状态。 |
 | `WS/drag_presentation_test.cpp` | `wholeWindowPresentationRestoresKeyboardFocus` | C | 补入 quick-workspace-drag。Quick整窗标题用例不含真实编辑内容焦点，缺侧栏预览退出后取消/释放均恢复可继续输入的焦点及原生ID。 |
@@ -659,7 +659,7 @@
 | `WS/strip_drag_test.cpp` | `releaseInTheOriginalStripCommitsAnEndpointOrder` | C | 补入 quick-workspace-drag。Quick同条排序只有中央及左侧栏部分场景，缺首尾双向×中央/四边固定/四边自动隐藏组合和内容身份/捕获清理。 |
 | `WS/strip_drag_test.cpp` | `releasingWithinTheOriginalLabelKeepsItsOrderAndNeighbours` | C | 补入 quick-workspace-drag。Quick缺标签内刚达到拖动阈值就释放时原插入槽、邻项、内容位置、完整模型及窗口数量保持的边界。 |
 | `WS/strip_drag_test.cpp` | `sourceGeometryChangesRefreshThePhaseWithoutMouseMovement` | C | 补入 quick-workspace-drag。Quick尚未覆盖无新鼠标移动时源窗口移动/缩小触发首次退出、开始拆出且原内容继续由载体持有。 |
-| `WS/strip_drag_test.cpp` | `stationaryStripDragAutoScrolls` | C | 补入 quick-workspace-drag。Quick的aDragScrollsTheStripUnderThePointer只测滚轮，缺中央和四边侧栏原地静止拖动自动滚动、可见空位、模型不变及取消后停止。 |
+| `WS/strip_drag_test.cpp` | `stationaryStripDragAutoScrolls` | C | 3.4 合并为 quick-workspace-drag 的 `aDragRestingNearAScrollingEdgeScrollsIt`，本窗口标签栏和四边侧栏各一行，取消后模型不变，见 [记录](../../development/verification-log/2026-11.md#quick-拖动时展开收起的标签栏并在两端自动滚动2026-12-03)。 |
 | `WS/strip_drag_test.cpp` | `tearOutPreservesSourceScroll` | C | 补入 quick-workspace-drag。Quick缺中央/四边固定/四边自动隐藏标签拆出、取消后保留源视口偏移，且显式选首项仍可导航显示的组合。 |
 | `WS/strip_drag_test.cpp` | `wheelOnAPeekDoesNotScrollTheCoveredStrip` | C | 补入 quick-workspace-drag。Quick尚未覆盖预览遮住标签栏时拒绝滚动其底层，以及组全屏后隐藏原标签栏不接收滚轮。 |
 | `WS/surface_transfer_test.cpp` | `aFloatingWindowCanTransferItsLastTabAndBeReleased` | C | 补 quick-workspace 的末标签跨窗与释放。旧例前提是浮窗已建但隐藏，Quick 默认投影即显示，需审定前置条件及释放等待方式 |
@@ -742,7 +742,7 @@
 | `WS/tab_strip_layout_test.cpp` | `closeTargetShowsHoverAndPressFeedback` | C | 补入 quick-group/quick-tab-bar-input。Quick输入仅覆盖中键关闭，缺左键关闭按钮按下后移出释放取消、留在目标释放才关闭的行为。 |
 | `WS/tab_strip_layout_test.cpp` | `collapsedRowsShowACountAndExpand` | C | 补入 quick-group/quick-tab-bar-input。Quick缺收起计数按钮、Push/Overlay两种展开对内容区域影响、选标签/外部点击后收起规则及恢复布局。 |
 | `WS/tab_strip_layout_test.cpp` | `displayFlagsChangeActualLabelWidthsAndCreationControls` | C | 补入 quick-group/quick-tab-bar-input。Quick缺图标/编号开关传至实际标签、showNewTabButton控制新建入口显隐。固定宽度差值部分需Claude按静态外观规范审定。 |
-| `WS/tab_strip_layout_test.cpp` | `dragOverACollapsedStripShowsEveryRow` | C | 补入 quick-group/quick-tab-bar-input。Quick缺拖动暂时展开收起标签栏时作为覆盖层、不改变内容几何，离开后恢复收起及隐藏标签计数。 |
+| `WS/tab_strip_layout_test.cpp` | `dragOverACollapsedStripShowsEveryRow` | C | 3.4 迁为 quick-workspace-drag 的 `aDragOverACollapsedStripShowsEveryRow`，改用真实拖动：展开的行盖在页面上、不推开内容，拖出或取消后恢复收起。Quick 原来没有接这条，已补上，见 [记录](../../development/verification-log/2026-11.md#quick-拖动时展开收起的标签栏并在两端自动滚动2026-12-03)。 |
 | `WS/tab_strip_layout_test.cpp` | `dragSettingsCombinationsPreserveContentAndWheelRouting` | C | 补入 quick-group/quick-tab-bar-input。Quick尚无四向/多行/收起策略/滚轮/置顶尺寸/独立行288组合的内容保持、选择不变及各滚动轨道偏移合法。可按规范归并行为，不能直接取消覆盖。 |
 | `WS/tab_strip_layout_test.cpp` | `endControlsEndTheFirstRow` | C | 补入 quick-group/quick-tab-bar-input。Quick缺固定/普通×新建显隐×多行组合的末端控件不遮挡可点标签。固定贴边、行高及精确相邻断言需Claude审定。 |
 | `WS/tab_strip_layout_test.cpp` | `floatingCarrierUsesTheTargetStyleAndRestoresItsOwn` | C | 补入 quick-workspace-drag/quick-group。缺载体进入竖栏紧凑置顶/普通段分别使用目标样式，退出后恢复源方向、样式及置顶数。 |

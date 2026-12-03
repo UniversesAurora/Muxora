@@ -107,6 +107,10 @@ public:
     // the carrier hides over that rail; no edge clears them.
     void showRailCarrier(std::optional<Edge> edge, const QVector<TabId>& tabs, QPoint global);
     void clearDragPresentation();
+    // The pointer of a drag, for strips and rails to expand and scroll
+    // under it; a far point leaves them. The clear ends both.
+    void setDragHover(QPoint global);
+    void clearDragHover(QPoint global);
     // A wheel step during a drag goes to the strip or rail under the
     // pointer, as the Widgets surface routes it; false when none scrolls.
     bool scrollStripAt(QPoint global, QPoint delta, bool smooth);
