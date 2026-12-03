@@ -8,8 +8,9 @@
 #include <QEvent>
 #include <QFile>
 #include <QJsonDocument>
-#include <QPlainTextEdit>
 #include <QPointer>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -46,12 +47,37 @@ bool initialize(ScriptHost &host, QString source = {}) {
         qWarning().noquote() << initialized[0][1].toString();
     return initialized[0][0].toBool();
 }
-TabId addEditor(WindowManager &manager, WindowId window, QString name = "Editor") {
-    return manager.addTab(window, new QPlainTextEdit, {std::move(name), "test.editor", {}});
-}
 TabId addModelTab(WindowManager &manager, WindowId window, QString name = "Editor") {
     return manager.addTab(window, {std::move(name), "test.editor", {}});
 }
+// A Quick workspace whose panes are QML text editors.
+struct QuickEditors {
+    explicit QuickEditors(WindowManager &manager) : component(&engine), workspace(manager) {
+        component.setData("import QtQuick; TextEdit { width: 200; height: 100 }", QUrl());
+        workspace.setContentFactory([this](const TabOptions &, PaneId pane) {
+            auto *item = qobject_cast<QQuickItem *>(component.create());
+            items.insert(pane, item);
+            return item;
+        });
+    }
+    // Shows the tab's window with the keyboard in its editor.
+    QQuickItem *focus(WindowManager &manager, TabId tab) {
+        const auto pane = manager.model().tab(tab)->activePane;
+        const auto window = manager.model().group(manager.model().groupForTab(tab))->windowId;
+        if (!QTest::qWaitFor([&] { return workspace.window(window) && items.value(pane); }))
+            return nullptr;
+        workspace.window(window)->requestActivate();
+        if (!QTest::qWaitForWindowActive(workspace.window(window)) || !manager.focusPane(tab, pane))
+            return nullptr;
+        return QTest::qWaitFor([&] { return items.value(pane) && items.value(pane)->hasActiveFocus(); })
+                   ? items.value(pane).data()
+                   : nullptr;
+    }
+    QQmlEngine engine;
+    QQmlComponent component;
+    QuickWorkspace workspace;
+    QHash<PaneId, QPointer<QQuickItem>> items;
+};
 } // namespace
 class ScriptHostTest final : public QObject {
     Q_OBJECT
@@ -191,9 +217,10 @@ void ScriptHostTest::stateAndLiveQueriesUseValuesOnly() {
     QVERIFY(manager.tabAppearance().showNumbers);
 }
 void ScriptHostTest::luaCommandsSupportMultipleChordBindings() {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickEditors editors(manager);
     auto window = manager.createWindow();
-    const auto tab = addEditor(manager, window);
+    const auto tab = addModelTab(manager, window);
     ScriptHost host(&manager);
     QVERIFY(initialize(host, R"(
       count=0
@@ -207,20 +234,21 @@ void ScriptHostTest::luaCommandsSupportMultipleChordBindings() {
       muxora.keymap.set('ctrl+alt+f10',function()standalone=standalone+1 end,{id='user.standalone'})
     )"));
     QCOMPARE(manager.commands().bindings("user.increment").size(), 4);
-    auto *editor = qobject_cast<QPlainTextEdit *>(manager.paneWidget(manager.model().tab(tab)->activePane));
+    auto *editor = editors.focus(manager, tab);
     QVERIFY(editor);
-    QTest::keyClick(editor, Qt::Key_F9, Qt::ControlModifier | Qt::AltModifier);
-    QTest::keyClick(editor, Qt::Key_F10, Qt::ControlModifier | Qt::AltModifier);
-    QTest::keyClick(editor, Qt::Key_F11, Qt::ControlModifier | Qt::AltModifier);
+    auto *view = editor->window();
+    QTest::keyClick(view, Qt::Key_F9, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(view, Qt::Key_F10, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(view, Qt::Key_F11, Qt::ControlModifier | Qt::AltModifier);
     for (const auto key :
          {Qt::Key_F12, Qt::Key_F10, Qt::Key_F9, Qt::Key_F8, Qt::Key_F10, Qt::Key_F9, Qt::Key_F12})
-        QTest::keyClick(editor, key, Qt::ControlModifier | Qt::AltModifier);
-    QTest::keyClick(editor, Qt::Key_F10, Qt::ControlModifier | Qt::AltModifier);
+        QTest::keyClick(view, key, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(view, Qt::Key_F10, Qt::ControlModifier | Qt::AltModifier);
     const auto reply = run(host, "return count,standalone");
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QCOMPARE(reply.values[0].toLongLong(), 4);
     QCOMPARE(reply.values[1].toLongLong(), 1);
-    QVERIFY(editor->toPlainText().isEmpty());
+    QVERIFY(editor->property("text").toString().isEmpty());
 }
 void ScriptHostTest::sameCommandPrefixBindingsAreAtomicAndRestoreOnUnload_data() {
     QTest::addColumn<bool>("oldIsShort");
@@ -366,9 +394,10 @@ void ScriptHostTest::exactShortcutAliasesUpdateArgumentsWithoutDuplicates() {
     QCOMPARE(manager.commands().bindings("fixture.arguments"), original);
 }
 void ScriptHostTest::sharedShortcutContinuationsRemainReachable() {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickEditors editors(manager);
     const auto window = manager.createWindow();
-    const auto tab = addEditor(manager, window);
+    const auto tab = addModelTab(manager, window);
     ScriptHost host(&manager);
     QVERIFY(initialize(host, R"lua(
         seen={0,0,0,0}
@@ -381,21 +410,22 @@ void ScriptHostTest::sharedShortcutContinuationsRemainReachable() {
         bind('ctrl+alt+f9 y',3)
         bind('x',4)
     )lua"));
-    auto *editor = qobject_cast<QPlainTextEdit *>(manager.paneWidget(manager.model().tab(tab)->activePane));
+    auto *editor = editors.focus(manager, tab);
     QVERIFY(editor);
+    auto *view = editor->window();
     for (const auto first : {Qt::Key_F9, Qt::Key_F8}) {
-        QTest::keyClick(editor, first, Qt::ControlModifier | Qt::AltModifier);
-        QTest::keyClick(editor, Qt::Key_X);
+        QTest::keyClick(view, first, Qt::ControlModifier | Qt::AltModifier);
+        QTest::keyClick(view, Qt::Key_X);
     }
-    QTest::keyClick(editor, Qt::Key_F9, Qt::ControlModifier | Qt::AltModifier);
-    QTest::keyClick(editor, Qt::Key_Y);
-    QTest::keyClick(editor, Qt::Key_X);
+    QTest::keyClick(view, Qt::Key_F9, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(view, Qt::Key_Y);
+    QTest::keyClick(view, Qt::Key_X);
     const auto reply = run(host, "return seen");
     QVERIFY2(reply.ok, qPrintable(reply.error));
     // One returned value, the table {1, 1, 1, 1}. Spelled out: QVariantList({list})
     // picks the copy constructor on MSVC and the initializer list on GCC.
     QCOMPARE(reply.values, QVariantList{QVariant(QVariantList{1, 1, 1, 1})});
-    QVERIFY(editor->toPlainText().isEmpty());
+    QVERIFY(editor->property("text").toString().isEmpty());
 }
 void ScriptHostTest::explicitCommandContextDoesNotFollowLaterFocus() {
     WindowManager manager(WindowManager::Presentation::External);
@@ -1220,32 +1250,53 @@ void ScriptHostTest::windowDisplayStateUsesSharedCommands() {
     QCOMPARE(manager.model().tab(tab)->activePane, pane);
 }
 void ScriptHostTest::panelPoliciesCanBeConfiguredWithoutNestedExecution() {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
-    addEditor(manager, window);
+    addModelTab(manager, window);
+    QTRY_VERIFY(workspace.window(window));
+    auto *view = workspace.window(window);
+    view->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(view));
     ScriptHost host(&manager);
     QVERIFY(initialize(host));
+    const auto panel = [](const QString &name) -> QQuickWindow * {
+        for (auto *window : QGuiApplication::topLevelWindows())
+            if (window->objectName() == name && window->isVisible())
+                return qobject_cast<QQuickWindow *>(window);
+        return nullptr;
+    };
+    // A press in the main window away from the panel above it.
+    const auto pressOutside = [view](const QWindow *panel) {
+        for (const QPoint corner : {QPoint(5, 5), QPoint(view->width() - 5, view->height() - 5), QPoint(5, view->height() - 5)})
+            if (!panel->geometry().contains(view->mapToGlobal(corner))) {
+                QTest::mouseClick(view, Qt::LeftButton, {}, corner);
+                return true;
+            }
+        return false;
+    };
     auto reply = run(host, "return muxora.ui.command_palette(nil,{modal=true,dismiss_on_outside=false})");
     QVERIFY2(reply.ok, qPrintable(reply.error));
-    auto panels = manager.windowWidget(window)->findChildren<FloatingPanel *>();
-    QCOMPARE(panels.size(), 1);
-    QVERIFY(panels[0]->isVisible());
-    QVERIFY(panels[0]->isModal());
-    QVERIFY(!panels[0]->options().dismissOnOutsidePress);
-    panels[0]->close();
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QTRY_VERIFY(panel("CommandPalette"));
+    QPointer<QQuickWindow> palette(panel("CommandPalette"));
+    QCOMPARE(palette->modality(), Qt::WindowModal);
+    QVERIFY(pressOutside(palette));
+    QCoreApplication::processEvents();
+    QVERIFY(palette && palette->isVisible());
+    QTest::keyClick(palette.data(), Qt::Key_Escape);
+    QTRY_VERIFY(!palette);
     reply = run(host, "return muxora.ui.window_selector(nil,{modal=false,dismiss_on_outside=true})");
     QVERIFY2(reply.ok, qPrintable(reply.error));
-    panels = manager.windowWidget(window)->findChildren<FloatingPanel *>();
-    QCOMPARE(panels.size(), 1);
-    QVERIFY(panels[0]->isVisible());
-    QVERIFY(!panels[0]->isModal());
-    QVERIFY(panels[0]->options().dismissOnOutsidePress);
-    panels[0]->close();
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QTRY_VERIFY(panel("WindowSelector"));
+    QPointer<QQuickWindow> selector(panel("WindowSelector"));
+    QCOMPARE(selector->modality(), Qt::NonModal);
+    QVERIFY(pressOutside(selector));
+    QTRY_VERIFY(!selector);
     reply = run(host, "return muxora.ui.command_palette(nil,{modal='yes'})");
     QVERIFY(!reply.ok);
-    QVERIFY(manager.windowWidget(window)->findChildren<FloatingPanel *>().isEmpty());
+    QCoreApplication::processEvents();
+    QVERIFY(!panel("CommandPalette"));
 }
 void ScriptHostTest::invalidArgumentsDoNotPartiallyReplaceBindings() {
     WindowManager manager(WindowManager::Presentation::External);

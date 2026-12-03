@@ -935,20 +935,20 @@
 | `Lua/script_host_test.cpp` | `invalidArgumentsDoNotPartiallyReplaceBindings` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。错误绑定与显隐参数原子拒绝，检查绑定和管理器偏好。 |
 | `Lua/script_host_test.cpp` | `layoutOperationsKeepContentIdentity` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。Lua 改名、侧栏位置、面板策略与拆窗后的内容身份可由 QuickWorkspace 保留。 |
 | `Lua/script_host_test.cpp` | `layoutSnapshotsPreserveEmptyArrays` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。布局往返保持模型空数组与稳定标签 ID，工厂接 QuickWorkspace。 |
-| `Lua/script_host_test.cpp` | `luaCommandsSupportMultipleChordBindings` | C | 补 WS/quick_workspace_content_test.cpp，并保留 Lua 宿主集成入口。原例同时验证多长度组合键、Lua 回调次数与编辑器无字符。Quick shortcutsRunInTheirQuickWindow 仅检查单快捷键窗口上下文，缺完整组合键/可编辑内容断言。 |
+| `Lua/script_host_test.cpp` | `luaCommandsSupportMultipleChordBindings` | C | 3.4 就地迁到 External，内容换成 QML 文本编辑框，按键真实送到 Quick 窗口，四条组合键、Lua 回调次数和编辑框无字符的断言保留，见 [记录](../../development/verification-log/2026-11.md#lua-宿主剩下的-c-类迁到-quick2026-12-03)。 |
 | `Lua/script_host_test.cpp` | `nestedCoroutinesCanCallTheWindowHost` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。嵌套协程宿主调用、yield 多值及改名结果不依赖控件。 |
 | `Lua/script_host_test.cpp` | `nestedModuleLoadingCanYieldThroughUserCoroutines` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。嵌套模块/协程调用宿主返回同一标签并改名，无控件断言。 |
 | `Lua/script_host_test.cpp` | `nonyieldableModuleLoadingHasNoHostSideEffects` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。不可 yield 的元方法/比较器不得调用宿主，后续合法加载仅调用一次。 |
 | `Lua/script_host_test.cpp` | `osExitUsesTheHostAndDoesNotTerminateAnExternalHost` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。os.exit 经宿主服务，缺失服务报错，拒绝退出保留模型与返回值。 |
 | `Lua/script_host_test.cpp` | `overloadedRuntimeDoesNotStrandEventResources` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。过载后订阅、拒绝队列与延迟事件资源释放不依赖呈现。 |
-| `Lua/script_host_test.cpp` | `panelPoliciesCanBeConfiguredWithoutNestedExecution` | C | 补 WS/quick_popup_menu_test.cpp 的 Lua 面板请求行为。直接检查 FloatingPanel visible/modal/dismissOnOutsidePress，非法选项不建面板。Quick palettesRunTheirChoiceFromTheKeyboard 未覆盖两种策略与 Lua 非法参数路径。 |
+| `Lua/script_host_test.cpp` | `panelPoliciesCanBeConfiguredWithoutNestedExecution` | C | 3.4 就地迁到 Quick：面板改为按名称找 Quick 顶层窗口，检查模态性；“点外面关闭”从读选项改为真实点击主窗口里面板外的位置，看面板是否关闭；非法参数不建面板的断言保留，见 [记录](../../development/verification-log/2026-11.md#lua-宿主剩下的-c-类迁到-quick2026-12-03)。 |
 | `Lua/script_host_test.cpp` | `registrationObserversCanDestroyTheScriptHost` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。注册通知中销毁宿主后撤销命令并保持模型有效。 |
 | `Lua/script_host_test.cpp` | `rejectedRegistrationsReleaseFunctionReferences` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。非法命令/定时器注册循环须释放 Lua 函数引用与资源。 |
 | `Lua/script_host_test.cpp` | `reloadReplacesFunctionsAndRestoresUnderlyingBindings` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。各代重载的函数值、绑定增长与卸载恢复属于宿主契约。 |
 | `Lua/script_host_test.cpp` | `reloadingToolbarsPreservesPerWindowAndKindLayouts` | C | Q1 修复后迁到 External 加 Quick 工作区，原断言全部保留并通过：撤下脚本工具栏时同时清掉各窗口各种类的布局；升降窗口后工具栏立即换成新种类的布局，见 [记录](../../development/verification-log/2026-11.md#脚本工具栏卸载与浮窗升降后的工具栏布局2026-12-03)。 |
 | `Lua/script_host_test.cpp` | `sameCommandPrefixBindingsAreAtomicAndRestoreOnUnload` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。保留短长前缀冲突、replace 原子性、按键实参及卸载恢复断言，改向 Quick 窗口送键。 |
 | `Lua/script_host_test.cpp` | `scriptEffectsRespectCloseGuard` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。Lua 关闭标签/窗口遵守许可，只检查返回值与模型存活。 |
-| `Lua/script_host_test.cpp` | `sharedShortcutContinuationsRemainReachable` | C | 补 WS/quick_workspace_content_test.cpp，并保留 Lua 宿主集成入口。共享续键四条路径与字符不泄漏到 QPlainTextEdit 需换 Quick 可编辑内容重建断言，现有二击例未覆盖分支可达性。 |
+| `Lua/script_host_test.cpp` | `sharedShortcutContinuationsRemainReachable` | C | 3.4 就地迁到 External，内容换成 QML 文本编辑框，四条共享续键路径和编辑框无字符的断言保留，见 [记录](../../development/verification-log/2026-11.md#lua-宿主剩下的-c-类迁到-quick2026-12-03)。 |
 | `Lua/script_host_test.cpp` | `standardModuleLoadingPreservesLuaSemantics` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。合并全部数据行，检查 require 搜索器、缓存、返回值、错误与宿主可调用性。 |
 | `Lua/script_host_test.cpp` | `standardModulesAllowUserSearchersAndBinaryChunks` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。自定义路径、预加载、二进制 chunk 与非 UTF-8 Lua 字符串属运行时契约。 |
 | `Lua/script_host_test.cpp` | `standardModulesCanCallTheHostAtTopLevel` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。合并初始化/普通任务数据行，require 顶层调用宿主与单次加载后模型改名可保留。 |
