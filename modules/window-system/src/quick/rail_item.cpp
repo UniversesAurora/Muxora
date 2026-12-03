@@ -312,6 +312,15 @@ void RailItem::geometryChange(const QRectF& now, const QRectF& previous)
     if (now.size() != previous.size()) layoutTrack();
 }
 
+// A hidden rail stops scrolling for a drag, as the Widgets rail does.
+void RailItem::itemChange(ItemChange change, const ItemChangeData& value)
+{
+    QQuickItem::itemChange(change, value);
+    if (change != ItemVisibleHasChanged || value.boolValue) return;
+    autoScroll_.stop(); scrollDirection_ = 0;
+    syncScrollbar();
+}
+
 void RailItem::wheelEvent(QWheelEvent* event)
 {
     const auto delta = event->pixelDelta().isNull() ? event->angleDelta() / 3 : event->pixelDelta();

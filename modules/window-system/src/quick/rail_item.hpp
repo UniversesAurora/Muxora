@@ -60,6 +60,7 @@ public:
 
 protected:
     void geometryChange(const QRectF& now, const QRectF& previous) override;
+    void itemChange(ItemChange change, const ItemChangeData& value) override;
     void wheelEvent(QWheelEvent* event) override;
     void hoverEnterEvent(QHoverEvent* event) override;
     void hoverLeaveEvent(QHoverEvent* event) override;

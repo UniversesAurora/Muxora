@@ -118,7 +118,7 @@ set(window_system_model_suites pinned-layout pinned-positions tab-layout)
 set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout shortcut-settings localization input-method-scope
     interface-appearance tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
-set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum pinned-ui chrome-interaction caption-strip toolbar-popup toolbar-reset toolbar-policy sidebar-menu presentation compact-ui edge-strip drag-presentation menu-structure focus-mode multirow-toolbar view-commands peek-size floating-panel popup-menu
+set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum pinned-ui chrome-interaction caption-strip toolbar-popup toolbar-reset toolbar-policy sidebar-menu presentation compact-ui drag-presentation menu-structure focus-mode multirow-toolbar view-commands peek-size floating-panel popup-menu
     integer-slider input-method-native)
 if(WIN32)
     list(APPEND window_system_desktop_suites native-drag)
