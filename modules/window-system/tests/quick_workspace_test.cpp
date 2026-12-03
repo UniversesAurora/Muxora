@@ -374,16 +374,24 @@ private slots:
         QCOMPARE(int(dock->peek()->y() + dock->peek()->height()), int(rail->y()));
         QCOMPARE(manager.peekSizePolicy(second, Edge::Bottom).height, std::optional<int>(height + 40));
 
-        // Its title drags the tab out as the rail button does; Escape puts
-        // it back on the rail.
+        // Its title drags the tab out as the rail button does, its page in
+        // the carrying window; Escape puts it back on the rail.
+        const QPointer<QQuickItem> page = workspace.content(manager.model().tab(second)->activePane);
+        QVERIFY(page);
         const auto title = peek->mapToScene(QPointF(peek->width() / 4, 6)).toPoint();
         QTest::mousePress(quickWindow, Qt::LeftButton, {}, title);
         moveHeld(quickWindow, title, title - QPoint(0, 120));
         QVERIFY(!dock->peek());
-        QVERIFY(manager.model().group(manager.model().groupForTab(second))->windowId != window);
+        const auto carrier = manager.model().group(manager.model().groupForTab(second))->windowId;
+        QVERIFY(carrier != window);
+        QCOMPARE(manager.model().windows().size(), 2);
+        QCOMPARE(page->window(), workspace.window(carrier));
         QTest::keyClick(quickWindow, Qt::Key_Escape);
         QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, title - QPoint(0, 120));
         QTRY_COMPARE(manager.model().autoHiddenTabs(window, Edge::Bottom), (QVector<TabId>{first, second}));
+        QCOMPARE(manager.model().windows().size(), 1);
+        QCOMPARE(manager.model().group(manager.model().groupForTab(second))->location, GroupLocation::AutoHide);
+        QCOMPARE(workspace.content(manager.model().tab(second)->activePane), page.data());
         QTRY_VERIFY(dock->rail(Edge::Bottom) && dock->rail(Edge::Bottom)->buttons().size() == 2);
 
         // Pinning the tab takes it off the rail; the last one removes the rail.

@@ -86,20 +86,13 @@ add_test(NAME window-system.extension-api COMMAND window-system-extension-api-te
     -o ${CMAKE_CURRENT_BINARY_DIR}/extension-api-results.txt,txt)
 set_tests_properties(window-system.extension-api PROPERTIES TIMEOUT 60 LABELS widget)
 
-qt_add_executable(window-system-drag-test drag_interaction_test.cpp)
-target_link_libraries(window-system-drag-test PRIVATE WindowSystem::Widgets Qt6::Test)
-target_include_directories(window-system-drag-test PRIVATE ../src)
-set_target_properties(window-system-drag-test PROPERTIES AUTOMOC ON)
-add_test(NAME window-system.drag-interaction COMMAND window-system-drag-test
-    -o ${CMAKE_CURRENT_BINARY_DIR}/drag-results.txt,txt)
-set_tests_properties(window-system.drag-interaction PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE LABELS desktop)
-
 qt_add_executable(window-system-overlay-fixture fixtures/clickthrough-overlay/main.cpp)
 target_link_libraries(window-system-overlay-fixture PRIVATE Qt6::Widgets)
 target_compile_features(window-system-overlay-fixture PRIVATE cxx_std_20)
 if(WIN32)
     target_link_libraries(window-system-overlay-fixture PRIVATE user32)
 endif()
+add_dependencies(window-system-quick-drag-drops-test window-system-overlay-fixture)
 
 qt_add_executable(window-system-custom-chrome-test custom_chrome_test.cpp)
 target_link_libraries(window-system-custom-chrome-test PRIVATE WindowSystemQuick Qt6::Test)
@@ -108,7 +101,6 @@ set_target_properties(window-system-custom-chrome-test PROPERTIES AUTOMOC ON)
 add_test(NAME window-system.custom-chrome COMMAND window-system-custom-chrome-test
     -o ${CMAKE_CURRENT_BINARY_DIR}/custom-chrome-results.txt,txt)
 set_tests_properties(window-system.custom-chrome PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE LABELS desktop)
-add_dependencies(window-system-drag-test window-system-overlay-fixture)
 
 # Layers follow docs/development/testing-design.md: desktop suites show
 # windows or drive native input and run serially; model and widget suites

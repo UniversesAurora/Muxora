@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Phase 10.6, where a tab or window dragged across Quick windows lands
-// (window interaction design, floating window design). Escape restores a
-// maximized source with its normal place and an emptied window with its
-// bars.
+// (window interaction design, floating window design): a torn-out tab
+// carries its page in a floating window of the source's family until it is
+// released or Escape puts it back; a guide docks it where it shows, beside
+// a narrow or pinned group or on any edge; a strip takes it where it is
+// released; a content body off the guides takes nothing; a window of
+// another process blocks the drop unless it lets clicks through; a rail
+// tab moves among its rail's groups and to another window's rail; Escape
+// restores a maximized source and an emptied window with its bars.
 //
 // State dimensions:
-//   source   strip tab, floating window by its title
-//   end      Escape
+//   source   strip tab, rail tab, floating window by its title
+//   target   guide (center, side, pinned group, edge), strip, rail, body
+//   end      release, Escape
 #include "quick_pointer.hpp"
 #include "docking/drop_target.hpp"
 #include "quick/dock_surface_item.hpp"
@@ -107,12 +113,472 @@ struct Desk {
 // Past the zone in which a lifted tab stays in its strip.
 QPoint tornOut(QPoint start) { return start + QPoint(20, 120); }
 
+// A window of another process over a rectangle: opaque, or letting clicks
+// through.
+class Overlay final {
+public:
+    ~Overlay()
+    {
+        if (process.state() == QProcess::NotRunning) return;
+        process.kill();
+        process.waitForFinished(2000);
+    }
+    bool start(QRect geometry, bool opaque)
+    {
+        QString program = QCoreApplication::applicationDirPath() + QStringLiteral("/window-system-overlay-fixture");
+#ifdef Q_OS_WIN
+        program += QStringLiteral(".exe");
+#endif
+        if (!QFileInfo::exists(program) || !directory.isValid()) return false;
+        ready = directory.filePath(QStringLiteral("ready.json"));
+        QStringList arguments{"--x", QString::number(geometry.x()), "--y", QString::number(geometry.y()),
+                              "--width", QString::number(geometry.width()), "--height", QString::number(geometry.height()),
+                              "--ready", ready};
+        if (opaque) arguments.append(QStringLiteral("--opaque"));
+        process.setProcessChannelMode(QProcess::MergedChannels);
+        process.start(program, arguments);
+        return process.waitForStarted(2000);
+    }
+    [[nodiscard]] QJsonObject report() const
+    {
+        QFile file(ready);
+        if (!file.open(QIODevice::ReadOnly)) return {};
+        return QJsonDocument::fromJson(file.readAll()).object();
+    }
+
+    QProcess process;
+    QTemporaryDir directory;
+    QString ready;
+};
+
 } // namespace
 
 class QuickDragDropsTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
+
+    // Torn out of a split, the tab moves at once into a floating window of
+    // the source's family that holds its page and follows the pointer; its
+    // emptied group closes. Released outside it stays there; Escape puts it
+    // back in its group and the floating window goes.
+    void aTornOutTabCarriesItsPageUntilReleasedOrEscaped_data()
+    {
+        QTest::addColumn<bool>("escape");
+        QTest::newRow("release-outside") << false;
+        QTest::newRow("escape") << true;
+    }
+    void aTornOutTabCarriesItsPageUntilReleasedOrEscaped()
+    {
+        QFETCH(bool, escape);
+        Desk desk;
+        auto& manager = desk.manager;
+        const auto root = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Tear off"), QSize(760, 480)});
+        const auto a = manager.addTab(root, named(QStringLiteral("A")));
+        const auto b = manager.addTab(root, named(QStringLiteral("B")));
+        QVERIFY(manager.moveTab(b, manager.model().groupForTab(a), Placement::Right));
+        const auto sourceGroup = manager.model().groupForTab(b);
+        QVERIFY(desk.show({root}));
+        QTRY_VERIFY(desk.content(b));
+        const QPointer<QQuickItem> page = desk.content(b);
+        auto* from = desk.view(root);
+        test::QuickPointer pointer(from);
+
+        pointer.press(desk.tab(b));
+        pointer.move(tornOut(desk.tab(b)));
+        QCOMPARE(manager.model().windows().size(), 2);
+        QVERIFY(!manager.model().group(sourceGroup));
+        QCOMPARE(manager.model().centralGroups(root).size(), 1);
+        const auto carrier = desk.windowOf(b);
+        QCOMPARE(manager.model().window(carrier)->kind, WindowKind::Floating);
+        QCOMPARE(manager.model().window(carrier)->familyId, manager.model().window(root)->familyId);
+        const QPointer<QQuickWindow> carried = desk.view(carrier);
+        QVERIFY(carried && carried->isVisible());
+        QCOMPARE(page->window(), carried.data());
+        QCOMPARE(desk.content(b), page.data());
+        const auto before = carried->position();
+        pointer.move(pointer.last + QPoint(91, 43));
+        QCOMPARE(carried->position(), before + QPoint(91, 43));
+
+        if (escape) {
+            pointer.escape();
+            QCOMPARE(manager.model().windows().size(), 1);
+            QCOMPARE(manager.model().groupForTab(b), sourceGroup);
+            QTRY_VERIFY(!carried);
+            QTRY_COMPARE(page->window(), from);
+        } else {
+            pointer.release(pointer.last);
+            QTest::qWait(50);
+            QCOMPARE(desk.windowOf(b), carrier);
+            QVERIFY(carried && carried->isVisible());
+            QCOMPARE(page->window(), carried.data());
+        }
+        QCOMPARE(desk.content(b), page.data());
+        QVERIFY(!from->mouseGrabberItem());
+        QVERIFY(manager.model().validate().ok);
+    }
+
+    // What is under the pointer in another window takes the drop: the
+    // center guide over its group merges a torn-out tab or a whole floating
+    // window there, also under a window of another process that lets clicks
+    // through. An opaque window of another process over it, or a point of
+    // the content off the guides, takes nothing: the tab stays in its
+    // floating window with its page.
+    void aDropLandsOnlyWhereTheTargetShows_data()
+    {
+        QTest::addColumn<QString>("place");
+        QTest::addColumn<bool>("whole");
+        QTest::addColumn<bool>("merges");
+        QTest::newRow("center-guide") << QStringLiteral("guide") << false << true;
+        QTest::newRow("floating-window-on-center-guide") << QStringLiteral("guide") << true << true;
+        QTest::newRow("click-through-overlay") << QStringLiteral("click-through") << false << true;
+        QTest::newRow("opaque-overlay") << QStringLiteral("opaque") << false << false;
+        QTest::newRow("content-off-the-guides") << QStringLiteral("body") << false << false;
+    }
+    void aDropLandsOnlyWhereTheTargetShows()
+    {
+        QFETCH(QString, place);
+        QFETCH(bool, whole);
+        QFETCH(bool, merges);
+        Desk desk;
+        auto& manager = desk.manager;
+        const auto root = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(480, 400)});
+        const auto a = manager.addTab(root, named(QStringLiteral("A")));
+        manager.addTab(root, named(QStringLiteral("Kept")));
+        auto source = root;
+        TabId b;
+        if (whole) {
+            source = manager.detachTab(a);
+            b = manager.addTab(source, named(QStringLiteral("B")));
+        }
+        const auto target = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Target"), QSize(560, 420)});
+        const auto c = manager.addTab(target, named(QStringLiteral("C")));
+        const auto targetGroup = manager.model().groupForTab(c);
+        QVERIFY(desk.show(whole ? QVector<WindowId>{root, source, target} : QVector<WindowId>{source, target}));
+        QTRY_VERIFY(desk.content(a));
+        const QPointer<QQuickItem> page = desk.content(a);
+        const auto targetView = desk.view(target);
+        Overlay overlay;
+        if (place == QLatin1String("click-through") || place == QLatin1String("opaque")) {
+            const bool opaque = place == QLatin1String("opaque");
+            QVERIFY(overlay.start(QRect(targetView->mapToGlobal(QPoint()), targetView->size()), opaque));
+            QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(overlay.ready), 4000);
+            QCOMPARE(overlay.process.state(), QProcess::Running);
+            const auto report = overlay.report();
+            QVERIFY(report.value("pid").toVariant().toLongLong() != QCoreApplication::applicationPid());
+            QCOMPARE(report.value("opaque").toBool(), opaque);
+#ifdef Q_OS_WIN
+            QCOMPARE(report.value("transparentForInput").toBool(), !opaque);
+            QVERIFY(report.value("topmost").toBool());
+#endif
+        }
+        const auto drop = place == QLatin1String("body")
+            ? desk.dock(target)->groupContentRect(targetGroup).center() + QPoint(80, 80)
+            : desk.guide(target, targetGroup, [](const DockGuide& guide) { return !guide.toEdge && guide.placement == Placement::Center; });
+        QVERIFY(!drop.isNull());
+
+        auto* from = desk.view(source);
+        test::QuickPointer pointer(from);
+        if (whole) {
+            const QPoint title(from->width() / 2, WindowChromeItem::rowHeight() / 2);
+            pointer.press(from->mapToGlobal(title));
+            pointer.move(pointer.last + QPoint(25, 0));
+        } else {
+            pointer.press(desk.tab(a));
+            pointer.move(tornOut(desk.tab(a)));
+        }
+        const auto carrier = desk.windowOf(a);
+        QVERIFY(carrier != target);
+        pointer.move(drop);
+        pointer.release(drop);
+        if (merges) {
+            QTRY_COMPARE(manager.model().groupForTab(a), targetGroup);
+            QCOMPARE(manager.model().group(targetGroup)->tabs, whole ? (QVector<TabId>{c, a, b}) : (QVector<TabId>{c, a}));
+            QTRY_VERIFY(!manager.model().window(carrier));
+            QVERIFY(manager.activateTab(a));
+            QTRY_COMPARE(page->window(), targetView);
+        } else {
+            QTest::qWait(50);
+            QCOMPARE(desk.windowOf(a), carrier);
+            QCOMPARE(manager.model().group(targetGroup)->tabs, QVector<TabId>{c});
+            QCOMPARE(manager.model().windows().size(), 3);
+        }
+        QVERIFY(page);
+        QCOMPARE(desk.content(a), page.data());
+        QVERIFY(manager.model().validate().ok);
+    }
+
+    // Each guide docks the tab where it shows: the side arms of a narrow
+    // group split it; the four arms of a pinned group split it inside its
+    // edge, leaving the central group alone; the outer guides of each edge
+    // pin the tab there or put it on the rail, and stay clear of the strips.
+    // The page goes along.
+    void eachGuideDocksWhereItShows_data()
+    {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<int>("placement");
+        QTest::addColumn<int>("edge");
+        QTest::addColumn<bool>("pinned");
+        for (const auto placement : {Placement::Left, Placement::Right})
+            QTest::addRow("narrow-%s", placement == Placement::Left ? "left" : "right")
+                << QStringLiteral("narrow") << int(placement) << 0 << false;
+        const char* sides[] = {"left", "right", "top", "bottom"};
+        for (const auto placement : {Placement::Left, Placement::Right, Placement::Top, Placement::Bottom})
+            QTest::addRow("pinned-group-%s", sides[int(placement) - int(Placement::Left)]) << QStringLiteral("pinned") << int(placement) << 0 << true;
+        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom}) for (const bool pinned : {false, true})
+            QTest::addRow("edge-%s-%s", sides[int(edge)], pinned ? "pinned" : "rail")
+                << QStringLiteral("edge") << 0 << int(edge) << pinned;
+    }
+    void eachGuideDocksWhereItShows()
+    {
+        QFETCH(QString, kind);
+        QFETCH(int, placement);
+        QFETCH(int, edge);
+        QFETCH(bool, pinned);
+        Desk desk;
+        auto& manager = desk.manager;
+        const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(420, 360)});
+        const auto a = manager.addTab(source, named(QStringLiteral("A")));
+        manager.addTab(source, named(QStringLiteral("Kept")));
+        const auto target = manager.createWindow(WindowKind::Workbench,
+            {QStringLiteral("Target"), kind == QLatin1String("narrow") ? QSize(560, 500) : QSize(740, 560)});
+        const auto b = manager.addTab(target, named(QStringLiteral("B")));
+        const auto c = manager.addTab(target, named(QStringLiteral("C")));
+        if (kind == QLatin1String("narrow")) QVERIFY(manager.moveTab(c, manager.model().groupForTab(b), Placement::Right));
+        if (kind == QLatin1String("pinned")) QVERIFY(manager.moveTabToEdge(b, Edge::Left, true));
+        const auto destination = manager.model().groupForTab(b);
+        const auto central = manager.model().centralGroups(target);
+        QVERIFY(desk.show({source, target}));
+        QTRY_VERIFY(desk.content(a));
+        const QPointer<QQuickItem> page = desk.content(a);
+        auto* dock = desk.dock(target);
+        const auto area = dock->groupRects().value(destination);
+        QVERIFY(!area.isEmpty());
+        if (kind == QLatin1String("narrow")) QVERIFY(area.width() < 340 && area.width() >= 120);
+        const auto guides = desk.guides(target, destination);
+        QPoint drop;
+        int sideArms = 0;
+        for (const auto& guide : guides) {
+            if (kind == QLatin1String("edge")) {
+                if (!guide.toEdge || guide.edge != Edge(edge) || guide.pinned != pinned) continue;
+                const auto strips = dock->tabBarRects().values() + dock->edgeBarRects().values();
+                for (const auto& strip : strips) QVERIFY(!guide.rect.intersects(strip));
+                drop = guide.rect.center();
+            } else if (!guide.toEdge && guide.placement != Placement::Center) {
+                ++sideArms;
+                if (guide.placement == Placement(placement)) drop = guide.rect.center();
+            }
+        }
+        if (kind == QLatin1String("pinned")) QCOMPARE(sideArms, 4);
+        QVERIFY(!drop.isNull());
+
+        auto* from = desk.view(source);
+        test::QuickPointer pointer(from);
+        pointer.press(desk.tab(a));
+        pointer.move(tornOut(desk.tab(a)));
+        const auto carrier = desk.windowOf(a);
+        pointer.move(area.center());
+        pointer.move(drop);
+        pointer.release(drop);
+        QTRY_COMPARE(desk.windowOf(a), target);
+        QTRY_VERIFY(!manager.model().window(carrier));
+        const auto created = manager.model().groupForTab(a);
+        QVERIFY(created != destination);
+        const auto* group = manager.model().group(created);
+        QCOMPARE(group->tabs, QVector<TabId>{a});
+        if (kind == QLatin1String("narrow")) {
+            QCOMPARE(manager.model().centralGroups(target).size(), 3);
+            QCOMPARE(group->location, GroupLocation::Central);
+        } else if (kind == QLatin1String("pinned")) {
+            QCOMPARE(group->location, GroupLocation::Pinned);
+            QCOMPARE(group->edge, Edge::Left);
+            QCOMPARE(manager.model().group(destination)->tabs, QVector<TabId>{b});
+            QCOMPARE(manager.model().centralGroups(target), central);
+            QTRY_VERIFY(!dock->groupRects().value(created).isEmpty());
+            const auto moved = dock->groupRects().value(created), kept = dock->groupRects().value(destination);
+            switch (Placement(placement)) {
+            case Placement::Left: QVERIFY(moved.right() < kept.left()); break;
+            case Placement::Right: QVERIFY(moved.left() > kept.right()); break;
+            case Placement::Top: QVERIFY(moved.bottom() < kept.top()); break;
+            case Placement::Bottom: QVERIFY(moved.top() > kept.bottom()); break;
+            case Placement::Center: break;
+            }
+            if (Placement(placement) == Placement::Left || Placement(placement) == Placement::Right) {
+                QCOMPARE(moved.top(), kept.top()); QCOMPARE(moved.bottom(), kept.bottom());
+            } else {
+                QCOMPARE(moved.left(), kept.left()); QCOMPARE(moved.right(), kept.right());
+            }
+        } else {
+            QCOMPARE(group->edge, Edge(edge));
+            QCOMPARE(group->location, pinned ? GroupLocation::Pinned : GroupLocation::AutoHide);
+        }
+        QVERIFY(page);
+        QCOMPARE(desk.content(a), page.data());
+        if (group->location != GroupLocation::AutoHide) {
+            QTRY_COMPARE(page->window(), desk.view(target));
+            QTRY_VERIFY(page->isVisible());
+        }
+        QVERIFY(!from->mouseGrabberItem());
+        QVERIFY(manager.model().validate().ok);
+    }
+
+    // A strip takes what is released over it at the released place: a
+    // torn-out tab before the first tab, a whole floating window's tabs in
+    // their order between two tabs.
+    void aStripTakesTheDropWhereItIsReleased_data()
+    {
+        QTest::addColumn<bool>("whole");
+        QTest::newRow("torn-out-tab") << false;
+        QTest::newRow("floating-window") << true;
+    }
+    void aStripTakesTheDropWhereItIsReleased()
+    {
+        QFETCH(bool, whole);
+        Desk desk;
+        auto& manager = desk.manager;
+        const auto root = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Strip"), QSize(620, 420)});
+        const auto a = manager.addTab(root, named(QStringLiteral("Alpha")));
+        const auto b = manager.addTab(root, named(QStringLiteral("Beta")));
+        const auto c = manager.addTab(root, named(QStringLiteral("Gamma")));
+        QVector<WindowId> shown{root};
+        WindowId floating;
+        if (whole) {
+            floating = manager.createWindow(WindowKind::Floating, {QStringLiteral("Floating"), QSize(360, 260)}, root);
+            manager.addTab(floating, named(QStringLiteral("First")));
+            manager.addTab(floating, named(QStringLiteral("Second")));
+            shown.prepend(floating);
+        }
+        QVERIFY(desk.show(shown));
+        const auto group = manager.model().groupForTab(a);
+        QTRY_VERIFY(desk.dock(root)->group(group) && desk.dock(root)->group(group)->count() == 3);
+        const auto leading = [&](TabId tab) {
+            auto* bar = desk.dock(root)->group(group)->tabBar();
+            const auto& strip = bar->controller();
+            const auto label = strip.tabLayout().tabs.at(strip.indexOf(tab)).translated(strip.tabOrigin());
+            return bar->mapToGlobal(QPointF(label.left() + 5, label.center().y())).toPoint();
+        };
+        if (whole) {
+            const auto carried = manager.model().group(manager.model().centralGroups(floating).first())->tabs;
+            auto* from = desk.view(floating);
+            test::QuickPointer pointer(from);
+            pointer.press(from->mapToGlobal(QPoint(from->width() / 2, WindowChromeItem::rowHeight() / 2)));
+            pointer.move(pointer.last + QPoint(25, 0));
+            const auto drop = leading(b);
+            pointer.move(drop);
+            pointer.release(drop);
+            QTRY_COMPARE(manager.model().group(group)->tabs, (QVector<TabId>{a, carried.at(0), carried.at(1), b, c}));
+            QTRY_VERIFY(!manager.model().window(floating));
+        } else {
+            test::QuickPointer pointer(desk.view(root));
+            pointer.press(desk.tab(c));
+            pointer.move(tornOut(desk.tab(c)));
+            QCOMPARE(manager.model().windows().size(), 2);
+            const auto drop = leading(a);
+            pointer.move(drop);
+            pointer.release(drop);
+            QTRY_COMPARE(manager.model().group(group)->tabs, (QVector<TabId>{c, a, b}));
+            QTRY_COMPARE(manager.model().windows().size(), 1);
+        }
+        QVERIFY(manager.model().validate().ok);
+    }
+
+    // A rail tab dragged off its rail leaves it at once and carries its
+    // page. It goes back among the rail's other groups where it is
+    // released, or onto another window's rail between two tabs; Escape
+    // brings back its emptied group, with its ID, its button and the whole
+    // layout as before.
+    void aRailTabLandsAmongRailsAndEscapeRestoresItsGroup_data()
+    {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<int>("edge");
+        const char* names[] = {"left", "right", "top", "bottom"};
+        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
+            QTest::addRow("reorder-%s", names[int(edge)]) << QStringLiteral("reorder") << int(edge);
+        QTest::newRow("another-window") << QStringLiteral("window") << int(Edge::Top);
+        QTest::newRow("escape") << QStringLiteral("escape") << int(Edge::Right);
+    }
+    void aRailTabLandsAmongRailsAndEscapeRestoresItsGroup()
+    {
+        QFETCH(QString, kind);
+        QFETCH(int, edge);
+        const auto side = Edge(edge);
+        Desk desk;
+        auto& manager = desk.manager;
+        const auto root = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Rails"), QSize(620, 460)});
+        manager.addTab(root, named(QStringLiteral("Center")));
+        const auto a = manager.addTab(root, named(QStringLiteral("A")));
+        const auto b = manager.addTab(root, named(QStringLiteral("B")));
+        const auto c = manager.addTab(root, named(QStringLiteral("C")));
+        const auto sourceEdge = kind == QLatin1String("window") ? Edge::Left : side;
+        QVERIFY(manager.moveTabToEdge(a, sourceEdge));
+        WindowId target = root;
+        if (kind == QLatin1String("window")) {
+            target = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Target"), QSize(520, 420)});
+            manager.addTab(target, named(QStringLiteral("Other")));
+            QVERIFY(manager.moveTabToWindow(b, target));
+            QVERIFY(manager.moveTabToWindow(c, target));
+            QVERIFY(manager.moveTabToEdge(b, side));
+            QVERIFY(manager.moveTabToEdge(c, side));
+        } else {
+            QVERIFY(manager.moveTab(b, manager.model().groupForTab(a)));
+            QVERIFY(manager.moveTabToEdge(c, side));
+            if (kind == QLatin1String("escape")) QVERIFY(manager.moveTabToEdge(b, side));
+        }
+        if (kind == QLatin1String("escape")) QVERIFY(manager.activateTab(a));
+        const auto before = manager.model().toJson();
+        const auto sourceGroup = manager.model().groupForTab(a);
+        QVERIFY(desk.show(target == root ? QVector<WindowId>{root} : QVector<WindowId>{root, target}));
+        QTRY_VERIFY(desk.content(a));
+        const QPointer<QQuickItem> page = desk.content(a);
+        QTRY_VERIFY(desk.button(root, sourceEdge, a));
+        auto* own = desk.button(root, sourceEdge, a);
+        const auto start = own->mapToGlobal(own->boundingRect().center()).toPoint();
+        const int away = 80;
+        const QPoint inward = sourceEdge == Edge::Left ? QPoint(away, 0) : sourceEdge == Edge::Right ? QPoint(-away, 0)
+            : sourceEdge == Edge::Top ? QPoint(0, away) : QPoint(0, -away);
+        test::QuickPointer pointer(desk.view(root));
+        pointer.press(start);
+        pointer.move(start + inward);
+        QCOMPARE(manager.model().windows().size(), target == root ? 2 : 3);
+        const auto carrier = desk.windowOf(a);
+        QVERIFY(carrier != root && carrier != target);
+        QVERIFY(desk.view(carrier) && desk.view(carrier)->isVisible());
+        QTRY_VERIFY(!desk.button(root, sourceEdge, a));
+        QCOMPARE(desk.content(a), page.data());
+
+        if (kind == QLatin1String("escape")) {
+            QVERIFY(!manager.model().group(sourceGroup));
+            pointer.escape();
+            QCOMPARE(manager.model().toJson(), before);
+            QCOMPARE(manager.model().groupForTab(a), sourceGroup);
+            QTRY_VERIFY(desk.button(root, side, a));
+        } else {
+            if (kind == QLatin1String("reorder"))
+                QCOMPARE(manager.model().autoHiddenTabs(root, side), (QVector<TabId>{b, c}));
+            else
+                QVERIFY(!manager.model().group(sourceGroup));
+            QTRY_VERIFY(desk.button(target, side, c));
+            auto* next = desk.button(target, side, c);
+            const bool along = side == Edge::Left || side == Edge::Right;
+            const auto length = along ? int(next->height()) : int(next->width());
+            const auto center = next->mapToGlobal(next->boundingRect().center()).toPoint();
+            // Past c on its own rail; on the other window's rail, just before
+            // c's middle.
+            const auto drop = kind == QLatin1String("reorder")
+                ? center + (along ? QPoint(0, length) : QPoint(length, 0))
+                : center - QPoint(8, 0);
+            pointer.move(drop);
+            pointer.release(drop);
+            QTRY_COMPARE(manager.model().autoHiddenTabs(target, side),
+                         kind == QLatin1String("reorder") ? (QVector<TabId>{b, c, a}) : (QVector<TabId>{b, a, c}));
+            QCOMPARE(desk.windowOf(a), target);
+            QTRY_VERIFY(!manager.model().window(carrier));
+            QCOMPARE(manager.model().windows().size(), target == root ? 1 : 2);
+        }
+        QVERIFY(page);
+        QCOMPARE(desk.content(a), page.data());
+        QVERIFY(manager.model().validate().ok);
+    }
 
     // Escape after a drag from a maximized window, by a tab or by a floating
     // window's title, leaves it maximized with the model and page as before;
