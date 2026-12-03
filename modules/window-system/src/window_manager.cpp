@@ -896,8 +896,12 @@ bool WindowManager::activateWindow(WindowId window)
 bool WindowManager::activateTab(TabId tab)
 {
     if (!d->model.tab(tab)) return false;
-    if (d->presentation == Presentation::External) return activateWithoutViews(tab, {});
     const QPointer<WindowManager> self(this);
+    if (d->presentation == Presentation::External) {
+        if (!activateWithoutViews(tab, {}) || !self) return false;
+        if (d->presenter) d->presenter->revealTab(tab);
+        return true;
+    }
     if (!ensureTabView(tab)) return false;
     if (!self) return false;
     leaveFocusScopeFor(tab, {});

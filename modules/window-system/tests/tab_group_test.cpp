@@ -3,7 +3,6 @@
 #include <window_system/quick_workspace.hpp>
 #include "quick/dock_surface_item.hpp"
 #include <QApplication>
-#include <QLabel>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -400,27 +399,36 @@ private slots:
     void collectingGroupsLeavesThePeekClosed()
     {
         QFETCH(int, edge); QFETCH(bool, floating); QFETCH(bool, pinned);
-        WindowManager manager; const auto owner = manager.createWindow();
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto owner = manager.createWindow();
         const auto window = floating ? manager.createWindow(WindowKind::Floating, {}, owner) : owner;
-        const auto kept = manager.addTab(window, new QLabel("kept"), {"kept", "label", {}});
-        const auto a = manager.addTab(window, new QLabel("a"), {"a", "label", {}});
-        const auto b = manager.addTab(window, new QLabel("b"), {"b", "label", {}});
+        const auto kept = manager.addTab(window, {"kept", "label", {}});
+        const auto a = manager.addTab(window, {"a", "label", {}});
+        const auto b = manager.addTab(window, {"b", "label", {}});
         QVERIFY(manager.moveTab(a, manager.model().groupForTab(kept), Placement::Right));
         const auto group = manager.model().groupForTab(a); QVERIFY(manager.moveTab(b, group));
         if (pinned) QVERIFY(manager.moveGroupToEdge(group, window, Edge((edge + 1) % 4), true));
-        const auto pane = manager.model().tab(a)->activePane; QPointer<QWidget> content(manager.paneWidget(pane));
-        manager.showWindow(window); auto* view = manager.windowWidget(window); QVERIFY(QTest::qWaitForWindowExposed(view));
+        const auto pane = manager.model().tab(a)->activePane;
         QVERIFY(manager.activateTab(a));
+        QTRY_VERIFY(workspace.window(window) && workspace.content(pane) && workspace.content(pane)->isVisible());
+        QVERIFY(QTest::qWaitForWindowExposed(workspace.window(window)));
+        const QPointer<QQuickItem> content(workspace.content(pane));
+        auto* dock = workspace.window(window)->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
         const QStringList suffixes{"left", "right", "up", "down"};
         QVERIFY(manager.execute("group.hideEdge." + suffixes[edge], {}, window));
         QCOMPARE(manager.model().group(group)->location, GroupLocation::AutoHide);
         QCOMPARE(manager.model().group(group)->windowId, window); QCOMPARE(manager.model().group(group)->edge, Edge(edge));
         QCOMPARE(manager.model().group(group)->tabs, QVector<TabId>({a, b}));
-        QVERIFY(!view->findChild<QWidget*>("PeekPanel")); QVERIFY(!content->isVisible());
-        QCOMPARE(manager.model().tab(a)->activePane, pane); QCOMPARE(manager.paneWidget(pane), content.data()); QVERIFY(content);
+        QTRY_VERIFY(!content->isVisible());
+        QVERIFY(!dock->peek());
+        QCOMPARE(manager.model().tab(a)->activePane, pane); QCOMPARE(workspace.content(pane), content.data()); QVERIFY(content);
         // Explicitly opening it still works; collecting did not destroy the
         // contents, rail interaction, or the group's remembered identity.
-        QVERIFY(manager.activateTab(a)); QVERIFY(view->findChild<QWidget*>("PeekPanel")); QVERIFY(content->isVisible());
+        QVERIFY(manager.activateTab(a));
+        QTRY_VERIFY(dock->peek() && content->isVisible());
+        QCOMPARE(dock->peekTab(), a); QCOMPARE(workspace.content(pane), content.data());
         QVERIFY(manager.model().validate());
     }
     void detachedGroupsInheritTheDestinationKindVisibilityDefaults()

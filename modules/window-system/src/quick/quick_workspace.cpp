@@ -595,10 +595,21 @@ struct QuickWorkspace::Private final : WindowPresenter {
     {
         for (const auto& item : std::exchange(prepared, {})) delete item.data();
     }
+    void revealTab(TabId tab) override
+    {
+        // Only a tab in the sidebar when activated; one moved there later
+        // stays collapsed. The panel holds the tab's page, which the next
+        // sync builds, so that sync opens it.
+        const auto* group = manager.model().group(manager.model().groupForTab(tab));
+        revealing = group && group->location == GroupLocation::AutoHide ? tab : TabId{};
+        if (!revealing.isNull()) owner.requestSync();
+    }
     // Restored places of windows not built yet.
     QHash<WindowId, std::pair<QRect, bool>> placements;
     // Content made for a restore that has not committed yet.
     QHash<PaneId, QPointer<QQuickItem>> prepared;
+    // A sidebar tab whose panel the next sync opens.
+    TabId revealing;
 };
 
 QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
@@ -885,6 +896,16 @@ void QuickWorkspace::sync()
         if (live.contains(*it)) { ++it; continue; }
         d->host.remove(*it);
         it = d->panes.erase(it);
+    }
+    // Opening the panel activates its tab again, which reveals it again;
+    // the open panel ends that.
+    if (const auto tab = std::exchange(d->revealing, {}); !tab.isNull()) {
+        const auto* group = model.group(model.groupForTab(tab));
+        const auto window = group && group->location == GroupLocation::AutoHide ? d->windows.value(group->windowId) : nullptr;
+        if (window && window->dock->peekTab() != tab) {
+            window->dock->showPeek(group->id, tab);
+            if (!self) return;
+        }
     }
     finishProjection();
     const auto pane = d->manager.context().pane;

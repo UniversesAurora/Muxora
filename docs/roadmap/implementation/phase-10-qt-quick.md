@@ -715,7 +715,7 @@
 | `WS/tab_group_test.cpp` | `autoHideRailDoesNotAdvertiseHiddenInternalGroupSort` | A | 迁至 Presentation::External。仅检查自动隐藏组的排序命令拒绝执行且保存布局不变，无实际侧栏事件或外观断言，可迁External。 |
 | `WS/tab_group_test.cpp` | `cancelColorPickerDoesNotChangeLayout` | C | 3.4 已合并到 quick-dialogs 的 `cancelledPickersLeaveTheLayoutUnchanged`，保留颜色、布局和无通知契约；旧同步 QMenu::exec 返回值机制退役，见 3.4 进度。 |
 | `WS/tab_group_test.cpp` | `canceledNamedCollectionLayerRegistersNoCommandsOrStorage` | A | 迁至 Presentation::External。只枚举命令并检查保存JSON没有已取消的collection字段，不依赖Widgets，可迁External保留。 |
-| `WS/tab_group_test.cpp` | `collectingGroupsLeavesThePeekClosed` | C | 3.4 试迁失败：明确 activateTab 后 Quick 不打开临时面板。原函数和 16 行数据保留，待 Claude 修复交接 Q10，不以显隐通知用例替代。 |
+| `WS/tab_group_test.cpp` | `collectingGroupsLeavesThePeekClosed` | C | Q10 修复后迁到 Quick：16 行数据和原断言保留，收拢后面板保持关闭，明确 `activateTab` 打开面板并显示原内容，见 [记录](../../development/verification-log/2026-11.md#明确激活时打开侧栏标签的临时面板2026-12-03)。 |
 | `WS/tab_group_test.cpp` | `colorCommandsRejectUnknownPresetsAndPersistSelections` | A | 迁至 Presentation::External。只检查管理器颜色命令、未知预设拒绝和清除后的保存结果，颜色值为配置传递契约，使用External即可保留。 |
 | `WS/tab_group_test.cpp` | `colorSelectionSurvivesLayoutRestart` | A | 迁至 Presentation::External + QuickWorkspace。颜色、组ID、恢复内容工厂调用一次及内容存在为保存恢复契约，QuickWorkspace可承接内容工厂和查询，保留原检查值。 |
 | `WS/tab_group_test.cpp` | `detachedGroupsInheritTheDestinationKindVisibilityDefaults` | A | 迁至 Presentation::External + QuickWorkspace。按目标窗口类型继承栏显隐偏好以及组/窗格/内容身份稳定，管理器API和Quick内容查询即可保留全部语义。 |
@@ -1045,7 +1045,7 @@
 | 内容所有权与工厂重入 | 三项 workspace C 整理到 ContentHost 边界与 Quick 工作区工厂；旧同步恢复机制不移植 | [记录](../../development/verification-log/2026-11.md#内容所有权与工厂重入的-c-类整理2026-11-07) |
 | 非活动标签的上下栏 | workspace 一项与 view-reuse 两项 C 合并为一个三行 Quick 行为用例 | [记录](../../development/verification-log/2026-11.md#非活动上下栏的-c-类合并到-quick2026-11-07) |
 | 恢复事务与同步投影 | Q7／Q8 修复后四项合并为一个三行 Quick 恢复用例；同步投影一项（Q9）仍保留待决定 | [记录](../../development/verification-log/2026-11.md#内容恢复与同步投影的-c-类差异2026-11-07)、[交接 Q7–Q9](../../development/handoff.md#quick-缺的行为34-源码核对)、[Q7／Q8 修复](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03) |
-| 面板显隐与组激活 | view-reuse 一项 C 迁为实际面板／最小化通知；组收拢后激活面板的用例失败，原项保留待 Claude 修复 | [记录](../../development/verification-log/2026-11.md#面板显隐的-c-类与激活入口缺口2026-11-07) |
+| 面板显隐与组激活 | view-reuse 一项 C 迁为实际面板／最小化通知；组收拢后激活面板的一项在 Q10 修复后迁到 Quick | [记录](../../development/verification-log/2026-11.md#面板显隐的-c-类与激活入口缺口2026-11-07)、[Q10 修复](../../development/verification-log/2026-11.md#明确激活时打开侧栏标签的临时面板2026-12-03) |
 | 内容复用 | 六项 C 合为一个五行 Quick 行为用例；两项旧框架／静态尺寸检查退役，非默认编辑器导航策略仍保留 | [记录](../../development/verification-log/2026-11.md#内容复用的-c-类合并与旧机制退役2026-11-07) |
 | 选择器取消 | tab-group 两项 C 合为四行 Quick 菜单取消行为，保存状态不变且不发布布局通知 | [记录](../../development/verification-log/2026-11.md#选择器取消的-c-类合并到-quick2026-11-07) |
 | 置顶范围关闭 | tab-group 一项 C 接到 Quick 标签实际动作入口，原命令、顺序及恢复契约保留 | [记录](../../development/verification-log/2026-11.md#置顶范围关闭的-c-类迁到-quick2026-11-07) |
