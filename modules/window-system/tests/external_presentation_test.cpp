@@ -68,6 +68,27 @@ private slots:
         QVERIFY(widgets.addTab(host, {QStringLiteral("No widget"), {}, {}}).isNull());
     }
 
+    // A size command run in a captured context resizes that context's pinned
+    // group, even after another tab became current.
+    void resizeCommandsUseTheCapturedPinnedGroup()
+    {
+        WindowManager manager(WindowManager::Presentation::External); const auto id = manager.createWindow();
+        const auto central = manager.addTab(id, {"Central", "label", {}});
+        const auto first = manager.addTab(id, {"First", "label", {}});
+        const auto second = manager.addTab(id, {"Second", "label", {}});
+        QVERIFY(manager.moveTabToEdge(first, Edge::Left, true));
+        QVERIFY(manager.moveTab(second, manager.model().groupForTab(first), Placement::Right));
+        QVERIFY(manager.activateTab(first)); const auto captured = manager.context(id);
+        const auto before = manager.model().pinnedLayout(id, Edge::Left); QVERIFY(before && !before->isLeaf());
+        const auto centralTree = manager.model().window(id)->central;
+        QVERIFY(manager.activateTab(central));
+        QVERIFY(manager.executeInContext("workspace.resizeGroup.right", captured));
+        const auto after = manager.model().pinnedLayout(id, Edge::Left);
+        QCOMPARE(after->id, before->id); QCOMPARE(after->ratio, before->ratio + 0.05);
+        QCOMPARE(manager.model().window(id)->central, centralTree);
+        QCOMPARE(manager.context(id).tab, central); QVERIFY(manager.model().validate());
+    }
+
     void closingTheLastWindowStillNotifiesTheHost()
     {
         WindowManager manager(WindowManager::Presentation::External);

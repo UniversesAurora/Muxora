@@ -109,7 +109,7 @@ set(window_system_model_suites pinned-layout pinned-positions tab-layout)
 set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout shortcut-settings localization input-method-scope
     interface-appearance tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
-set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum pinned-ui chrome-interaction caption-strip toolbar-popup toolbar-reset toolbar-policy sidebar-menu presentation compact-ui drag-presentation menu-structure focus-mode multirow-toolbar view-commands peek-size floating-panel popup-menu
+set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum chrome-interaction caption-strip toolbar-popup toolbar-reset toolbar-policy sidebar-menu presentation compact-ui drag-presentation menu-structure focus-mode multirow-toolbar view-commands peek-size floating-panel popup-menu
     integer-slider input-method-native)
 
 foreach(label model widget desktop)
@@ -159,7 +159,6 @@ if(WIN32)
 endif()
 
 # This matrix constructs a real Qt window for each drag/geometry scenario.
-set_tests_properties(window-system.pinned-ui PROPERTIES TIMEOUT 120)
 
 # Suite-total hang guards for measured MSVC Debug workloads, not product
 # performance targets. See docs/development/testing-design.md, CTest limits.

@@ -11,6 +11,7 @@
 #include "quick/peek_item.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
+#include "quick/split_tree_item.hpp"
 #include "quick/tab_bar_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "style/frame_motion.hpp"
@@ -21,6 +22,9 @@
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <algorithm>
+#include <functional>
+#include <memory>
+#include <utility>
 #include <QMenuBar>
 #include <QWidget>
 #include <QJsonObject>
@@ -51,6 +55,20 @@ quick::GroupItem* groupOf(const QQuickWindow* window, int index = 0)
     const auto groups = window->contentItem()->findChildren<quick::GroupItem*>();
     return index < groups.size() ? groups.at(index) : nullptr;
 }
+
+// Runs a callback from inside the layout that resizes it.
+class ResizeCallbackItem final : public QQuickItem {
+public:
+    std::function<void()> resized;
+protected:
+    void geometryChange(const QRectF& now, const QRectF& previous) override
+    {
+        QQuickItem::geometryChange(now, previous);
+        if (now.size() == previous.size() || !resized) return;
+        const auto callback = std::exchange(resized, nullptr);
+        callback();
+    }
+};
 
 // What a Quick window holds at the moment it is shown.
 class ShowProbe final : public QObject {
@@ -522,6 +540,170 @@ private slots:
         QVERIFY(manager.pinTab(side, false)); QVERIFY(manager.pinTab(side, true));
         QTRY_COMPARE(dock->groupRect(group).width(), 347);
         QCOMPARE(manager.model().group(group)->edgeExtent, 347);
+    }
+
+    // Moving the divider inside a pinned region resizes only its two groups;
+    // the center and the region on the opposite edge stay where they are.
+    void aNestedPinnedDividerMovesOnlyItsOwnRegion_data()
+    {
+        QTest::addColumn<int>("edge");
+        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
+            QTest::newRow(qPrintable(QString::number(int(edge)))) << int(edge);
+    }
+    void aNestedPinnedDividerMovesOnlyItsOwnRegion()
+    {
+        QFETCH(int, edge); const auto side = Edge(edge);
+        const bool across = side == Edge::Left || side == Edge::Right;
+        const auto opposite = side == Edge::Left ? Edge::Right : side == Edge::Right ? Edge::Left
+            : side == Edge::Top ? Edge::Bottom : Edge::Top;
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Nested"), QSize(1100, 760)});
+        const auto central = manager.addTab(window, named(QStringLiteral("Central")));
+        const auto first = manager.addTab(window, named(QStringLiteral("First")));
+        const auto second = manager.addTab(window, named(QStringLiteral("Second")));
+        const auto other = manager.addTab(window, named(QStringLiteral("Other")));
+        QVERIFY(manager.moveTabToEdge(first, side, true));
+        QVERIFY(manager.moveTab(second, manager.model().groupForTab(first), across ? Placement::Bottom : Placement::Right));
+        QVERIFY(manager.moveTabToEdge(other, opposite, true));
+        const auto& model = manager.model();
+        const auto tree = model.pinnedLayout(window, side); QVERIFY(tree); QVERIFY(!tree->isLeaf());
+        const auto firstGroup = model.groupForTab(first), secondGroup = model.groupForTab(second);
+        const auto centralGroup = model.groupForTab(central), otherGroup = model.groupForTab(other);
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        QTRY_VERIFY(!dock->groupRect(secondGroup).isEmpty());
+        const auto firstRect = dock->groupRect(firstGroup), secondRect = dock->groupRect(secondGroup);
+        const auto centralRect = dock->groupRect(centralGroup), otherRect = dock->groupRect(otherGroup);
+        const auto length = [&](QRect rect) { return across ? rect.height() : rect.width(); };
+        auto* splits = dock->findChild<quick::SplitTreeItem*>();
+        QVERIFY(splits);
+        const auto divider = splits->dividerRect(tree->id);
+        QVERIFY(!divider.isEmpty());
+        const QPoint grab = splits->mapToScene(QPointF(divider.center())).toPoint();
+        const QPoint delta = across ? QPoint(0, 40) : QPoint(40, 0);
+        QTest::mousePress(quickWindow, Qt::LeftButton, Qt::NoModifier, grab);
+        QTest::mouseMove(quickWindow, grab + delta);
+        QTest::mouseRelease(quickWindow, Qt::LeftButton, Qt::NoModifier, grab + delta);
+        QTRY_COMPARE(length(dock->groupRect(firstGroup)), length(firstRect) + 40);
+        QCOMPARE(length(dock->groupRect(secondGroup)), length(secondRect) - 40);
+        QCOMPARE(dock->groupRect(centralGroup), centralRect);
+        QCOMPARE(dock->groupRect(otherGroup), otherRect);
+        const auto saved = model.pinnedLayout(window, side);
+        QCOMPARE(saved->id, tree->id); QVERIFY(saved->ratio > tree->ratio);
+        QVERIFY(model.validate());
+    }
+
+    // A callback run from inside a layout pass - the notice that a dragged
+    // region saved its extent, or the resize of the content itself - may
+    // close the window, take the manager away or rebuild the layout. The rest
+    // carries on safely and other content keeps its identity.
+    void layoutCallbacksMayReplaceTheirOwningWindow_data()
+    {
+        QTest::addColumn<QString>("trigger");
+        QTest::addColumn<int>("edge");
+        QTest::addColumn<QString>("mutation");
+        const QVector<QPair<QString, Edge>> triggers{{QStringLiteral("extent-saved"), Edge::Left},
+            {QStringLiteral("content-resized"), Edge::Left}, {QStringLiteral("content-resized"), Edge::Top}};
+        for (const auto& [trigger, edge] : triggers)
+            for (const auto* mutation : {"destroy-manager", "close-window", "new-group", "split-pane"})
+                QTest::addRow("%s-%s-%s", qPrintable(trigger), edge == Edge::Left ? "left" : "top", mutation)
+                    << trigger << int(edge) << QString::fromLatin1(mutation);
+    }
+    void layoutCallbacksMayReplaceTheirOwningWindow()
+    {
+        QFETCH(QString, trigger); QFETCH(int, edge); QFETCH(QString, mutation);
+        const auto side = Edge(edge);
+        auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+        auto workspace = std::make_unique<QuickWorkspace>(*manager);
+        QPointer<WindowManager> owner(manager.get());
+        QPointer<ResizeCallbackItem> watched;
+        workspace->setContentFactory([&](const TabOptions& options, PaneId) -> QQuickItem* {
+            if (options.title != QLatin1String("Watched")) return new QQuickItem;
+            auto* item = new ResizeCallbackItem; watched = item; return item;
+        });
+        const auto id = manager->createWindow(WindowKind::Workbench, {QStringLiteral("Owner"), QSize(1000, 700)});
+        const auto survivor = manager->createWindow(WindowKind::Workbench, {QStringLiteral("Survivor"), QSize(600, 400)});
+        const auto kept = manager->addTab(survivor, named(QStringLiteral("Kept")));
+        const auto central = manager->addTab(id, named(QStringLiteral("Central")));
+        const auto tab = manager->addTab(id, named(QStringLiteral("Watched")));
+        const auto pane = manager->model().tab(tab)->activePane;
+        const auto keptPane = manager->model().tab(kept)->activePane;
+        QVERIFY(manager->moveTabToEdge(tab, side, true));
+        const auto group = manager->model().groupForTab(tab);
+        QTRY_VERIFY(workspace->window(id) && workspace->window(survivor));
+        QPointer<QQuickWindow> view = workspace->window(id);
+        QVERIFY(QTest::qWaitForWindowExposed(view));
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        QTRY_VERIFY(watched && shownIn(watched, view));
+        QTRY_VERIFY(workspace->content(keptPane));
+        QPointer<QQuickItem> keptContent = workspace->content(keptPane);
+        QPointer<QQuickItem> original = watched.data();
+
+        bool handled = false, changed = false; QPair<TabId, PaneId> created; QJsonObject afterCallback;
+        const auto mutate = [&] {
+            if (handled) return;
+            handled = true;
+            if (mutation == QLatin1String("destroy-manager")) { workspace.reset(); manager.reset(); return; }
+            if (mutation == QLatin1String("close-window")) changed = manager->requestCloseWindow(id);
+            else if (mutation == QLatin1String("split-pane")) {
+                created.second = manager->splitPane(tab, pane, Placement::Bottom); changed = !created.second.isNull();
+            } else {
+                created.first = manager->addTabToNewGroup(id, named(QStringLiteral("New")), group, Placement::Right);
+                changed = !created.first.isNull();
+            }
+            afterCallback = manager->model().toJson();
+        };
+        QPoint dragged;
+        if (trigger == QLatin1String("extent-saved")) {
+            const auto pinnedRect = dock->groupRect(group);
+            const auto centerRect = dock->groupRect(manager->model().groupForTab(central));
+            const QPoint grab((pinnedRect.right() + centerRect.left()) / 2, centerRect.center().y());
+            QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, grab);
+            // Only the save while dragging, not the press, runs the callback.
+            connect(manager.get(), &WindowManager::layoutChanged, this, mutate);
+            dragged = grab + QPoint(50, 0);
+            QTest::mouseMove(view, dragged);
+        } else {
+            watched->resized = mutate;
+            // The pinned region runs along the window: growing the window
+            // that way resizes its content during the layout.
+            view->resize(view->size() + (side == Edge::Left ? QSize(0, 80) : QSize(120, 0)));
+        }
+        QTRY_VERIFY(handled);
+        // Nothing the interrupted pass still does may undo the callback's edit.
+        if (owner) QCOMPARE(manager->model().toJson(), afterCallback);
+        if (trigger == QLatin1String("extent-saved") && view)
+            QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, dragged);
+        if (mutation == QLatin1String("destroy-manager")) {
+            QVERIFY(!owner);
+            QTRY_VERIFY(!view); QTRY_VERIFY(!original); QTRY_VERIFY(!keptContent);
+            return;
+        }
+        QVERIFY(owner); QVERIFY(changed);
+        QCOMPARE(workspace->content(keptPane), keptContent.data()); QVERIFY(keptContent);
+        if (mutation == QLatin1String("close-window")) {
+            QVERIFY(!manager->model().window(id)); QVERIFY(manager->model().window(survivor));
+            QTRY_VERIFY(!view); QTRY_VERIFY(!original);
+        } else {
+            QCOMPARE(workspace->content(pane), original.data());
+            if (mutation == QLatin1String("split-pane")) {
+                QCOMPARE(manager->model().tabForPane(created.second), tab);
+                QTRY_VERIFY(shownIn(workspace->content(created.second), view));
+            } else {
+                const auto* record = manager->model().group(manager->model().groupForTab(created.first));
+                QVERIFY(record); QCOMPARE(record->location, GroupLocation::Pinned); QCOMPARE(record->edge, side);
+                QCOMPARE(manager->model().centralGroups(id), QVector<GroupId>{manager->model().groupForTab(central)});
+                QTRY_VERIFY(shownIn(workspace->content(manager->model().tab(created.first)->activePane), view));
+            }
+            QTRY_VERIFY(shownIn(original, view));
+        }
+        QVERIFY(manager->model().validate());
     }
 
     // Any set of rails shares the corners without overlapping: the bottom

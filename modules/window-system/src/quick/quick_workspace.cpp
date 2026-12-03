@@ -28,6 +28,7 @@
 #include <QCursor>
 #include <QGuiApplication>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QSet>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -255,9 +256,31 @@ public:
         applyingViewState_ = false;
     }
 
+    // The workspace may go while this window handles an event, as when a
+    // dragged divider saves its extent or content resizes in a layout pass:
+    // Qt must finish that event first. Until then the window does nothing.
+    bool delivering() const { return delivering_ > 0; }
+    void release()
+    {
+        released_ = true;
+        placementTimer_.stop();
+        // Nothing may reach the manager from here on: neither this window
+        // nor the items listening to it.
+        disconnect();
+        for (auto* source : std::initializer_list<QObject*>{toolbars_, toolbars_->bottomArea(), status_})
+            disconnect(source, nullptr, this, nullptr);
+        QCoreApplication::removePostedEvents(this, QEvent::MetaCall);
+        hide();
+        deleteLater();
+    }
+
 protected:
     bool event(QEvent* event) override
     {
+        // Its items may refer to the workspace that released it.
+        if (released_) return QWindow::event(event);
+        ++delivering_;
+        const auto delivered = qScopeGuard([this] { --delivering_; });
         // Qt posts font and DPR changes to QWindows. Invalidate header metrics
         // at that boundary, without filtering every application input event.
         if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::DevicePixelRatioChange)
@@ -282,7 +305,7 @@ protected:
         case QEvent::MouseButtonPress: case QEvent::WindowDeactivate: case QEvent::Hide: {
             const QPointer<WorkspaceQuickWindow> self(this);
             const bool handled = menus_ && menus_->overflow()->handleWindowEvent(event);
-            if (!self || handled) return true;
+            if (!self || released_ || handled) return true;
             break;
         }
         default: break;
@@ -313,6 +336,8 @@ protected:
 #endif
 
 private:
+    int delivering_ = 0;
+    bool released_ = false;
     // As the Widgets window: once the native events of a move, resize or
     // state change have arrived, tell the host if the placement it saves
     // changed, so that it can save it.
@@ -784,7 +809,10 @@ QuickWorkspace::~QuickWorkspace()
     d->drag.cancel();
     d->manager.d->drag = d->manager.d->widgetsDrag;
     const auto windows = std::exchange(d->ownedWindows, {});
-    for (auto* window : windows) delete window;
+    for (auto* window : windows) {
+        if (window->delivering()) window->release();
+        else delete window;
+    }
 }
 
 void QuickWorkspace::setContentFactory(ContentFactory factory)
