@@ -216,7 +216,7 @@ Qt 的字族枚举中没有一个名称，不能据此断言系统和浏览器�
 - **现象**：收窄标签组时，当前标签被标签栏右边缘盖住，标签栏却不滚动。
 - **原因**：`GroupTabs::resizeEvent` 先重排标签栏，标签栏重排时发出的 `viewChanged` 把“已稳定的视口”改写成了收窄后的状态，随后再记录的“旧状态”已经是新状态，当前标签看起来本来就没有完整显示，保持规则不再生效。
 - **做法**：凡是“变化前的状态决定变化后怎么调整”的逻辑，在任何会触发通知的重排之前先取下旧状态；子控件的通知只在没有待处理的旧状态时才更新它。
-- **验证**：`tab-viewport` 的 `activeTabMovesOnlyAfterTheShrinkingEdgeReachesIt`，在修正前收窄 45 像素时偏移不变而失败。
+- **验证**：原 `tab-viewport` 的 `activeTabMovesOnlyAfterTheShrinkingEdgeReachesIt`，在修正前收窄 45 像素时偏移不变而失败；该用例已迁到 `quick-tab-viewport`。
 - **出处**：2026-10-25，标签栏重写后的测试移植。
 
 ### 判断“贴着边”要用设计里的边距，不要用 1 像素

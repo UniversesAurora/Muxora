@@ -340,7 +340,7 @@ void TabGroupController::restoreViewportState(TabViewportState state)
 
 void TabGroupController::cancelViewportReflow()
 {
-    pendingViewportState_.reset(); pendingScrollOffset_.reset();
+    pendingViewportState_.reset(); pendingScrollOffset_.reset(); revealWhenShown_ = false;
     settledViewport_ = currentViewportState();
 }
 
@@ -354,7 +354,12 @@ void TabGroupController::queueViewportReflow()
 void TabGroupController::applyViewportReflow()
 {
     if (applyPendingViewportState()) {
-        pendingViewportState_.reset(); settledViewport_ = currentViewportState();
+        pendingViewportState_.reset();
+        if (revealWhenShown_ && !currentViewportState().bounds.isEmpty()) {
+            revealWhenShown_ = false;
+            strip_.ensureVisible(strip_.currentIndex());
+        }
+        settledViewport_ = currentViewportState();
     }
 }
 
@@ -400,7 +405,12 @@ void TabGroupController::viewChanged()
 void TabGroupController::setCurrentIndex(int index, bool reveal)
 {
     strip_.setCurrentIndex(index);
-    if (reveal && index >= 0) { cancelViewportReflow(); strip_.ensureVisible(index); }
+    if (reveal && index >= 0) {
+        cancelViewportReflow();
+        // A strip without a viewport yet reveals the tab once it shows.
+        if (currentViewportState().bounds.isEmpty()) revealWhenShown_ = true;
+        else strip_.ensureVisible(index);
+    }
 }
 
 void TabGroupController::beginColumnResize(int globalX)

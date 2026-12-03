@@ -188,6 +188,7 @@ private:
     std::optional<TabViewportState> settledViewport_;
     std::optional<TabViewportState> pendingViewportState_;
     bool applyingViewportState_ = false;
+    bool revealWhenShown_ = false;
 };
 
 } // namespace window_system

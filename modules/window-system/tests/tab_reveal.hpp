@@ -6,13 +6,12 @@
 // the edge fades (tab strip design 3.5). Uses the lane's own rule, so tests
 // state the expected position rather than copying the arithmetic.
 
-#include "docking/tab_bar.hpp"
-
 #include <algorithm>
 
 namespace tab_reveal {
 
-[[nodiscard]] inline int offsetFrom(const window_system::TabBar& bar, int index, int from)
+// `Strip` is a TabStripController or the Widgets TabBar.
+template <class Strip> [[nodiscard]] int offsetFrom(const Strip& bar, int index, int from)
 {
     const auto& layout = bar.tabLayout();
     const int laneIndex = layout.lanes.value(index, -1);

@@ -542,8 +542,12 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id, const GroupRecord& record)
 void DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record)
 {
     const auto& model = manager_.model();
+    const auto shownTab = view.currentTab();
+    std::optional<TabViewportState> viewport;
     if (builtTabs_.value(record.id) != record.tabs) {
-        // Pages keep their identity; only the strip's entries are replaced.
+        // Pages keep their identity; only the strip's entries are replaced,
+        // and the tabs keep their place on screen (tab strip design 3.5).
+        if (builtTabs_.contains(record.id)) viewport = view.captureViewportState();
         for (const auto tab : builtTabs_.value(record.id)) view.takePage(tab);
         for (const auto tab : record.tabs) view.addTab(nullptr, {}, model.tab(tab)->title, tab);
         builtTabs_.insert(record.id, record.tabs);
@@ -566,7 +570,9 @@ void DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record)
     view.setGroupName(record.name);
     view.setVerticalState(record.tabStripWidth, record.tabStripIconsOnly);
     const int active = int(record.tabs.indexOf(record.activeTab));
-    if (active >= 0 && active != view.currentIndex()) view.setCurrentIndex(active);
+    // Only a newly active tab is revealed; a rebuilt strip keeps its place.
+    if (active >= 0 && active != view.currentIndex()) view.setCurrentIndex(active, record.activeTab != shownTab);
+    if (viewport) view.restoreViewportState(*viewport);
     if (auto* page = pages_.value(record.activeTab).data()) page->sync();
     const auto* windowRecord = model.window(window_);
     view.setGroupFocused(window() && window()->isActive() && windowRecord && windowRecord->activeGroup == record.id);

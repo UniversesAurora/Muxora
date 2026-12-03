@@ -196,7 +196,14 @@ void TabBarItem::mousePressEvent(QMouseEvent* event)
     hideToolTip(this);
     prepare();
     event->accept();
-    dispatch(event, controller_.pointerPress(event->button(), event->position().toPoint(), event->globalPosition().toPoint()));
+    const auto local = event->position().toPoint();
+    // Scrollbar input wins over a queued viewport restore, as a wheel step does.
+    if (event->button() == Qt::LeftButton && controller_.scrollbarHit(local)) {
+        const QPointer<TabBarItem> alive(this);
+        emit scrollInputStarted();
+        if (!alive) return;
+    }
+    dispatch(event, controller_.pointerPress(event->button(), local, event->globalPosition().toPoint()));
 }
 
 void TabBarItem::mouseMoveEvent(QMouseEvent* event)

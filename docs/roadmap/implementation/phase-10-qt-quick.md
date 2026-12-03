@@ -769,19 +769,19 @@
 | `WS/tab_strip_layout_test.cpp` | `wheelExpandedRowsSurviveRebuildsUntilCollapsed` | C | 补入 quick-workspace。Quick尚未验证展开后增标签/改图标仍保持展开及内容身份，手动收起后再增标签保持收起。 |
 | `WS/tab_strip_layout_test.cpp` | `wheelExpandsAndCollapsesRows` | C | 补入 quick-group/quick-tab-bar-input。Quick缺真实滚轮展开/收起多行、收起保持当前项可见，以及关闭设置后滚轮不改变展开状态。 |
 | `WS/tab_strip_layout_test.cpp` | `wheelScrollsAOneRowStrip` | C | 补入 quick-group/quick-tab-bar-input。Quick输入用例没有单行标签栏滚轮双向滚动并回零的验证，不能用侧栏滚轮用例代替。 |
-| `WS/tab_viewport_test.cpp` | `activeTabMovesOnlyAfterTheShrinkingEdgeReachesIt` | C | 补入 quick-group/quick-workspace。Quick缺逐步缩小到活动标签留空耗尽之前保持偏移，超过后仅作最小调整且仍完整显示的边界。 |
-| `WS/tab_viewport_test.cpp` | `directScrollInputCancelsQueuedRestoration` | C | 补入 quick-group/quick-workspace。Quick输入用例缺pixel-wheel与滚动条轨道点击两分支，不能仅依据共享控制器推断排队恢复会让位于实际输入。 |
-| `WS/tab_viewport_test.cpp` | `explicitScrollingCancelsQueuedFocusProtection` | C | 补入 quick-group/quick-workspace。Quick缺缩放/restoreViewportState排队保护之后，新的滚轮偏移优先且处理队列后不被回滚。 |
-| `WS/tab_viewport_test.cpp` | `initialWindowWithShortTabsDoesNotRetainPrelayoutOffsets` | C | 补入 quick-group/quick-workspace。Quick窗口初显用例未验证工作台/浮窗短标签在预布局后偏移和最大值归零，且全部标签位于可见视口。 |
-| `WS/tab_viewport_test.cpp` | `lastActiveTabNeverManufacturesTrailingSpace` | C | 补入 quick-group/quick-workspace。Quick缺当前末项随反复缩放保持可见、内容自然宽度不增长、不制造尾部空白及滚轮显式输入不被恢复覆盖。 |
-| `WS/tab_viewport_test.cpp` | `localResizePreservesTheVisibleAnchor` | C | 补入 quick-group/quick-workspace。Quick缺四方向局部尺寸变化×活动标签可见/不可见组合下，活动项完整显示或原屏幕锚点保持、偏移稳定。 |
-| `WS/tab_viewport_test.cpp` | `movingAWindowOrVerticallyResizingNeverScrollsItsStrip` | C | 补入 quick-group/quick-workspace。Quick缺单独移动窗口、只改高度或不触碰活动项边界的宽度调整后原偏移保持。 |
-| `WS/tab_viewport_test.cpp` | `pinnedEdgesPreserveTheCentralAnchor` | C | 补入 quick-group/quick-workspace。Quick的pinnedRegionsSitAroundTheCenterAndKeepTheirExtent只测区域尺寸，缺四边固定/取消固定后中央标签屏幕锚点保持。 |
-| `WS/tab_viewport_test.cpp` | `realWindowResizePreservesTheUnchangedSide` | C | 补入 quick-group/quick-workspace。Quick缺左右真实窗口边缘缩放×活动可见性组合的全局锚点、后续独立移动不被当作左缩放，以及新滚轮输入优先的回归覆盖。 |
-| `WS/tab_viewport_test.cpp` | `reconstructedGroupsPreserveTheirAnchor` | C | 补入 quick-group/quick-workspace。Quick缺四方向拆分重建后原组非活动可见锚点保持、内容身份不变及后续排队恢复不漂移。 |
-| `WS/tab_viewport_test.cpp` | `restoringAnUnshownViewportClampsToNaturalContent` | C | 补入 quick-group/quick-workspace。Quick未验证从尚无有效bounds的未显示视口恢复到宽窗口时，偏移按自然内容收敛且每项可见。 |
-| `WS/tab_viewport_test.cpp` | `splittingKeepsTheOriginalGroupsVisibleActiveTab` | C | 补入 quick-group/quick-workspace。Quick缺左右分组×多个活动索引×先显示/后显示×API/命令路径后，原组活动标签实际完整可见且内容身份不变。 |
-| `WS/tab_viewport_test.cpp` | `underfilledStripTracksBothDirectionsWithoutOverscroll` | C | 补入 quick-group/quick-workspace。Quick缺短内容组左右局部平移/缩放后最大偏移始终零、所有项可见且设置巨大偏移被钳制。 |
+| `WS/tab_viewport_test.cpp` | `activeTabMovesOnlyAfterTheShrinkingEdgeReachesIt` | C | 3.4 同名迁入 quick-tab-viewport，单独组逐步收窄，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `directScrollInputCancelsQueuedRestoration` | C | 3.4 并入 quick-tab-viewport 的 `directScrollInputWinsOverAQueuedReflow`，滚轮和滚动条 × 缩放和移动窗口，输入在组已排队重排之后送达；滚动条行在修复前失败，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `explicitScrollingCancelsQueuedFocusProtection` | C | 3.4 缩放后滚轮的部分并入 `directScrollInputWinsOverAQueuedReflow`；后半段直接调用 Quick 里没有调用者的 `restoreViewportState`，按规则 3 退役，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `initialWindowWithShortTabsDoesNotRetainPrelayoutOffsets` | C | 3.4 并入 quick-tab-viewport 的 `shortStripsShowEveryTabUnscrolled`，工作台和浮动窗口，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `lastActiveTabNeverManufacturesTrailingSpace` | C | 3.4 迁入 quick-tab-viewport 的 `lastActiveTabNeverAddsTrailingSpace`，滚轮改为真实送到窗口，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `localResizePreservesTheVisibleAnchor` | C | 3.4 同名迁入 quick-tab-viewport，原 8 行，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `movingAWindowOrVerticallyResizingNeverScrollsItsStrip` | C | 3.4 并入 quick-tab-viewport 的 `windowGeometryKeepsTheStripAnchor` 的 move、height 行，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `pinnedEdgesPreserveTheCentralAnchor` | C | 3.4 并入 quick-tab-viewport 的 `splitsAndPinsKeepTheCentralAnchor` 的 pin 行；修复前固定后滚动位置归零，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `realWindowResizePreservesTheUnchangedSide` | C | 3.4 并入 `windowGeometryKeepsTheStripAnchor` 的左右边缘行；之后缩右边再滚轮的部分并入 `directScrollInputWinsOverAQueuedReflow`，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `reconstructedGroupsPreserveTheirAnchor` | C | 3.4 并入 `splitsAndPinsKeepTheCentralAnchor` 的 split 行，并检查组项和内容身份不变；修复前分割后滚动位置归零，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `restoringAnUnshownViewportClampsToNaturalContent` | C | 3.4 旧例直接调用 GroupTabs 的 `restoreViewportState`（规则 3）；背后的用户可见行为（窗口先窄后宽时短标签不留滚动）由 `shortStripsShowEveryTabUnscrolled` 的 narrow-first 行覆盖，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `splittingKeepsTheOriginalGroupsVisibleActiveTab` | C | 3.4 迁入 quick-tab-viewport 的 `splittingKeepsTheActiveTabVisible`，原 24 行；修复前首次显示时激活标签停在渐隐区，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
+| `WS/tab_viewport_test.cpp` | `underfilledStripTracksBothDirectionsWithoutOverscroll` | C | 3.4 迁入 quick-tab-viewport 的 `underfilledStripNeverScrolls`，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
 | `WS/toolbar_policy_test.cpp` | `conflictingHostPoliciesAreRejectedAtomically` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）。缺少第二强制弹性策略安装/移行/恢复/拖入同排均原子拒绝，不变更布局及现有约束的覆盖。 |
 | `WS/toolbar_policy_test.cpp` | `dragDemotesIncomingElasticAndCancellationRestoresIt` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）。缺少拖入强制弹性行时普通弹性栏降级、取消完整恢复并在公开移动时同样处理的覆盖。 |
 | `WS/toolbar_policy_test.cpp` | `movingTheOwnerResolvesTheDestinationRow` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）。缺少强制弹性所有者移到另一行后把目标普通弹性栏降级、再移出后目标允许重新启用弹性的覆盖。 |
