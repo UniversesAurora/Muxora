@@ -21,8 +21,12 @@ public:
     // Global coordinates; a target without a window hides everything.
     void setTarget(const DropTarget& target, int count, bool whole);
     void clear();
+    // What it shows: the guides and preview in global coordinates of when
+    // they were set.
+    [[nodiscard]] const DropTarget& target() const { return target_; }
 
 private:
+    DropTarget target_;
     PathItem* previewFill_;
     PathStrokeItem* previewBorder_;
     PathItem* guideFill_;

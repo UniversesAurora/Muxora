@@ -43,7 +43,7 @@ foreach(suite IN ITEMS surface-elevation tab-carrier-presentation tab-label-stor
 endforeach()
 
 foreach(suite IN ITEMS quick-tab-bar-input quick-text-resources quick-label-resources quick-carrier-resources
-        quick-foreground-resources quick-strip-resources quick-rendering quick-group quick-rail quick-tab-bars quick-tab-viewport quick-sticky-tabs quick-tab-strip quick-strip-drag quick-workspace
+        quick-foreground-resources quick-strip-resources quick-rendering quick-group quick-rail quick-tab-bars quick-tab-viewport quick-sticky-tabs quick-tab-strip quick-strip-drag quick-drag-presentation quick-workspace
         quick-workspace-drag quick-workspace-content quick-workspace-lifecycle quick-popup-menu quick-menu-bar quick-toolbar quick-settings quick-dialogs quick-accessibility)
     window_system_add_suite(${suite} desktop LINK WindowSystemQuick)
 endforeach()
@@ -178,7 +178,7 @@ set_tests_properties(window-system.pinned-ui PROPERTIES TIMEOUT 120)
 if(MSVC)
     set_tests_properties(
         window-system.pane-settings window-system.caption-strip
-        window-system.drag-presentation window-system.quick-strip-drag
+        window-system.quick-strip-drag window-system.quick-drag-presentation
         PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,300,60>")
     if(TEST window-system.native-frame)
         set_tests_properties(window-system.native-frame

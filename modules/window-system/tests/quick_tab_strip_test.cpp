@@ -631,6 +631,32 @@ private slots:
         QTest::addColumn<bool>("bottom");
         QTest::newRow("top") << false; QTest::newRow("bottom") << true;
     }
+    // A carried tab's gap moves the tabs after it as they are painted, by
+    // the width the tab will have here; the tabs themselves, the selection
+    // and where the gap goes stay as they were.
+    void aGapMovesOnlyThePaintedTabs()
+    {
+        Strip s(TabAppearance{}, {600, 200}, 3);
+        QVERIFY(s.show());
+        const auto& strip = s.strip();
+        const auto first = strip.tabRect(0), second = strip.tabRect(1);
+        const int current = strip.currentIndex();
+        const CarriedLabel carried{QStringLiteral("Carried tab"), false};
+        const int width = strip.carriedExtent(carried, false);
+        const auto probe = s.global(QPoint(second.left() + 2, second.center().y()));
+        QCOMPARE(s.group->insertionIndex(probe, oneTab), 1);
+        s.group->setInsertionPreview(1, {carried}, false, oneTab);
+        QCOMPARE(strip.tabRect(0), first);
+        QCOMPARE(strip.tabRect(1), second.translated(width, 0));
+        QCOMPARE(strip.count(), 3); QCOMPARE(strip.currentIndex(), current);
+        for (int index = 0; index < s.ids.size(); ++index) QCOMPARE(strip.indexOf(s.ids[index]), index);
+        QCOMPARE(s.group->insertionPreviewRectGlobal().width(), width);
+        QCOMPARE(s.group->insertionIndex(probe, oneTab), 1);
+        s.group->setInsertionPreview(-1, {}, false, oneTab);
+        QVERIFY(s.group->insertionPreviewRectGlobal().isEmpty());
+        QCOMPARE(strip.tabRect(1), second);
+    }
+
     void incomingGapRemainsVisibleWithoutResizingContent()
     {
         QFETCH(bool, bottom);

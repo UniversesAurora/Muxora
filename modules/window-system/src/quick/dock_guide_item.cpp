@@ -32,12 +32,14 @@ DockGuideItem::DockGuideItem(QQuickItem* parent)
 
 void DockGuideItem::clear()
 {
+    target_ = {};
     for (auto* child : childItems()) child->setVisible(false);
 }
 
 void DockGuideItem::setTarget(const DropTarget& target, int count, bool whole)
 {
     if (target.window.isNull()) return clear();
+    target_ = target;
     const auto origin = mapToGlobal(QPointF()).toPoint();
     for (auto* stroke : {previewBorder_, guideBorder_}) stroke->setSize(size());
     QPainterPath preview, previewEdge;

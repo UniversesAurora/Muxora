@@ -9,6 +9,7 @@
 // State dimensions:
 //   strip    central, pinned on each edge, auto-hide rail on each edge
 //   phase    lifted in the strip, torn out, back over the strip, cancelled
+#include "quick_pointer.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/peek_item.hpp"
@@ -23,7 +24,6 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QRegularExpression>
 #include <QStyleHints>
 #include <QTest>
 #include <QWheelEvent>
@@ -47,48 +47,7 @@ void addStripRows()
 
 QRect globalRect(const QQuickItem* item) { return QRect(item->mapToGlobal(QPointF()).toPoint(), item->size().toSize()); }
 
-// Mouse input through one Quick window, which keeps the mouse for the
-// whole drag, as a real press does. Qt warns about points off the window.
-struct Pointer {
-    explicit Pointer(QQuickWindow* window) : window(window) {}
-    void allow(QPoint global) const
-    {
-        if (!QRect(QPoint(), window->size()).contains(window->mapFromGlobal(global)))
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("occurs outside target window")));
-    }
-    void press(QPoint global) { last = global; QTest::mousePress(window, Qt::LeftButton, {}, window->mapFromGlobal(global)); }
-    // In steps, as a hand moves.
-    void move(QPoint global)
-    {
-        const auto from = last;
-        for (int step = 1; step <= 8; ++step) {
-            const auto point = from + (global - from) * step / 8;
-            allow(point);
-            QTest::mouseMove(window, window->mapFromGlobal(point));
-        }
-        last = global;
-    }
-    // At once, as a quick flick.
-    void jump(QPoint global) { allow(global); QTest::mouseMove(window, window->mapFromGlobal(global)); last = global; }
-    void release(QPoint global) { allow(global); QTest::mouseRelease(window, Qt::LeftButton, {}, window->mapFromGlobal(global)); last = global; }
-    // The release after Escape only ends the press.
-    void escape()
-    {
-        QTest::keyClick(window, Qt::Key_Escape);
-        QTest::mouseRelease(window, Qt::LeftButton, {}, QPoint(window->width() / 2, window->height() / 2));
-    }
-    void wheel(QPoint pixel, QPoint angle)
-    {
-        const QPointF local(window->mapFromGlobal(last));
-        QWheelEvent event(local, QPointF(last), pixel, angle, Qt::LeftButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-        event.ignore();
-        QCoreApplication::sendEvent(window, &event);
-        QVERIFY(event.isAccepted());
-    }
-
-    QQuickWindow* window;
-    QPoint last;
-};
+using Pointer = test::QuickPointer;
 
 // One window whose tabs A, B, C (or 18 long ones) sit in the central
 // strip, in a group pinned to an edge, or on an edge's rail.
