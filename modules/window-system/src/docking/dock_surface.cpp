@@ -738,7 +738,7 @@ GroupTabs* DockSurface::buildGroup(GroupId id, const QHash<TabId, QPointer<TabCo
         if (surface && (!surface->groups_.value(id) || surface->groups_.value(id).data() == tabs))
             surface->invalidateGroupSurface(id);
     });
-    tabs->hoverGeometryChanged = [surface] { if (surface && surface->manager_) surface->manager_->d->drag->refreshHover(); };
+    tabs->hoverGeometryChanged = [surface] { if (surface && surface->manager_) surface->manager_->d->widgetsDrag->refreshHover(); };
     tabs->isActiveGroup = [this, surface, id] {
         const auto* window = surface && manager_ ? manager_->model().window(window_) : nullptr;
         return window && window->activeGroup == id;
@@ -826,7 +826,7 @@ QWidget* DockSurface::buildEdge(Edge edge, const QHash<TabId, QPointer<TabConten
     bar->hoverGeometryChanged = [this] {
         const QPointer<DockSurface> self(this);
         placePeek();
-        if (self && manager_) manager_->d->drag->refreshHover();
+        if (self && manager_) manager_->d->widgetsDrag->refreshHover();
     };
     bar->setVisible(manager_->sideBarsVisible(window_));
     bar->setProperty("edge", int(edge)); edgeBars_.insert(edge, bar);
@@ -1115,8 +1115,8 @@ void DockSurface::beginLabelDrag(TabId tab, FolderId folder, const DragStart& st
     if (!manager) return;
     manager->cancelPendingShortcut();
     if (!manager) return;
-    if (folder.isNull()) manager->d->drag->beginTab(tab, start);
-    else manager->d->drag->beginFolder(folder, start);
+    if (folder.isNull()) manager->d->widgetsDrag->beginTab(tab, start);
+    else manager->d->widgetsDrag->beginFolder(folder, start);
 }
 void DockSurface::setLiftedTab(GroupId group, QPoint global, const DragAnchor& grab)
 {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "docking/drag_transaction.hpp"
 #include "docking/drop_target.hpp"
 #include "docking/drag_start.hpp"
 #include "docking/tab_drag_visual.hpp"
@@ -8,6 +9,7 @@
 
 #include <QAbstractNativeEventFilter>
 #include <QImage>
+#include <QJsonObject>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -40,15 +42,18 @@ class DockSurfaceItem;
 // to the front after the behavior's delay.
 class PopupMenu;
 
-class TabDrag final : public QObject, public QAbstractNativeEventFilter {
+class TabDrag final : public QObject, public QAbstractNativeEventFilter, public DragTransaction {
 public:
     using SurfaceLookup = std::function<DockSurfaceItem*(WindowId)>;
     // Builds the Quick windows the model has now and returns this one's.
     using Realize = std::function<QQuickWindow*(WindowId)>;
     TabDrag(WindowManager& manager, SurfaceLookup surfaces, Realize realize, QObject* parent = nullptr);
-    // Records the layout before a tab tears out and returns what puts it
-    // back, for Escape.
-    using Checkpoint = std::function<std::function<void()>()>;
+    // The layout before a tab tears out: saved, and put back by Escape.
+    struct Snapshot {
+        QJsonObject layout;
+        std::function<void()> restore;
+    };
+    using Checkpoint = std::function<Snapshot()>;
     void setCheckpoint(Checkpoint checkpoint) { checkpoint_ = std::move(checkpoint); }
     ~TabDrag() override;
     void beginTab(WindowId window, GroupId group, TabId tab, const DragStart& start);
@@ -58,8 +63,16 @@ public:
     void beginRailTab(WindowId window, Edge edge, TabId tab, const DragStart& start);
     // A floating window by its title, from where the button went down.
     void beginWindow(WindowId window, QPoint pressGlobal);
-    void cancel();
-    [[nodiscard]] bool active() const { return active_; }
+    void cancel() override;
+    // Tab during a drag: a list of the other windows, the chosen one becomes
+    // the target window and comes forward, as in the Widgets drag.
+    void selectTarget() override;
+    [[nodiscard]] bool isActive() const override { return active_; }
+    // Once the tab tore out, a save gets the layout from before.
+    [[nodiscard]] bool hasStableLayout() const override { return active_ && !stable_.layout.isEmpty(); }
+    [[nodiscard]] QJsonObject stableLayout() const override { return stable_.layout; }
+    // A change from outside ends the drag where it is.
+    void releaseForMutation() override;
     [[nodiscard]] const DropTarget& target() const { return target_; }
     // The torn-out window while it follows the pointer.
     [[nodiscard]] WindowId movingWindow() const { return detached_ ? movingWindow_ : WindowId{}; }
@@ -73,9 +86,6 @@ protected:
 
 private:
     void begin(WindowId window, GroupId group, const DragStart& start);
-    // Tab during a drag: a list of the other windows, the chosen one becomes
-    // the target window and comes forward, as in the Widgets drag.
-    void selectTarget();
     void track(QPoint global);
     void queueSystemMove();
     // Once per event-loop turn, at the pointer's last place; after a window
@@ -105,7 +115,9 @@ private:
     SurfaceLookup surfaces_;
     Realize realize_;
     Checkpoint checkpoint_;
-    std::function<void()> undo_;
+    Snapshot stable_;
+    // The drag's own change to the layout, which does not end it.
+    bool mutating_ = false;
     TabId tab_;
     FolderId folder_;
     WindowId sourceWindow_;

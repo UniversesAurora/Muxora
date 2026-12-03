@@ -558,7 +558,7 @@ std::optional<TabVisualState> DockSurfaceItem::syncGroup(GroupItem& view, const 
     // drag shows its own motion.
     const bool built = builtTabs_.contains(record.id);
     if (built && (builtTabs_.value(record.id) != record.tabs || strip.stickyCount() != record.stickyTabs)
-        && !(drag_ && drag_->active()))
+        && !(drag_ && drag_->isActive()))
         previous = strip.captureVisualState();
     if (builtTabs_.value(record.id) != record.tabs) {
         // Pages keep their identity; only the strip's entries are replaced,

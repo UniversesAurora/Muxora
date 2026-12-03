@@ -324,7 +324,7 @@ private:
     {
         if (!isVisible() || !manager_.model().window(id_)) return;
         // A carried window moves with every mouse move; publish where it lands.
-        if (drag_.active()) { placementTimer_.start(50); return; }
+        if (drag_.isActive()) { placementTimer_.start(50); return; }
         const auto placement = normalGeometry();
         const bool maximized = normallyMaximized();
         if (placement == notifiedPlacement_ && maximized == notifiedMaximized_) return;
@@ -616,15 +616,18 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
     : QObject(parent), d(std::make_unique<Private>(*this, manager))
 {
     Q_ASSERT(manager.presentation() == WindowManager::Presentation::External);
+    // The manager asks this drag, not its Widgets one, about the layout.
+    manager.d->drag = &d->drag;
     d->drag.setCheckpoint([this] {
         const auto& state = *d->manager.d;
-        return std::function<void()>([owner = QPointer<WindowManager>(&d->manager), model = state.model, options = state.options,
-                                      visibility = state.windowVisibility, kinds = state.visibilityKinds] {
-            if (!owner) return;
-            owner->d->model = model; owner->d->options = options;
-            owner->d->windowVisibility = visibility; owner->d->visibilityKinds = kinds;
-            owner->refresh();
-        });
+        return quick::TabDrag::Snapshot{d->manager.saveLayout(),
+            [owner = QPointer<WindowManager>(&d->manager), model = state.model, options = state.options,
+             visibility = state.windowVisibility, kinds = state.visibilityKinds] {
+                if (!owner) return;
+                owner->d->model = model; owner->d->options = options;
+                owner->d->windowVisibility = visibility; owner->d->visibilityKinds = kinds;
+                owner->refresh();
+            }};
     });
     connect(&d->host, &quick::ContentHost::paneFocused, this, [this](PaneId pane, QWindow* window) {
         // Reparenting a page can temporarily focus its old sibling. The
@@ -772,6 +775,7 @@ QuickWorkspace::~QuickWorkspace()
     d->manager.setPresenter(nullptr);
     d->discardRestoredContent();
     d->drag.cancel();
+    d->manager.d->drag = d->manager.d->widgetsDrag;
     const auto windows = std::exchange(d->ownedWindows, {});
     for (auto* window : windows) delete window;
 }

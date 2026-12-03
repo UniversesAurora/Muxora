@@ -33,7 +33,10 @@ struct WindowManager::Private {
     QHash<PaneId, QPointer<QWidget>> paneBottomBars;
     QHash<PaneId, TabOptions> descriptors;
     QWidget* storage = nullptr;
-    DragController* drag = nullptr;
+    // The Widgets drag, and the drag the manager asks about: that one, or
+    // the presentation's (External).
+    DragController* widgetsDrag = nullptr;
+    DragTransaction* drag = nullptr;
     CommandRegistry commands;
     ContentFactory factory;
     CloseGuard closeGuard;

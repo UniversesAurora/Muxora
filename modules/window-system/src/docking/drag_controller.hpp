@@ -1,5 +1,6 @@
 #pragma once
 #include <window_system/window_manager.hpp>
+#include "drag_transaction.hpp"
 #include "drop_target.hpp"
 #include "tab_bar.hpp"
 #include <QObject>
@@ -15,7 +16,7 @@ class DockOverlay;
 class DragLabelPreview;
 class NativeMoveWatcher;
 class DockSurface;
-class DragController final : public QObject {
+class DragController final : public QObject, public DragTransaction {
 public:
     explicit DragController(WindowManager* manager);
     ~DragController() override;
@@ -25,13 +26,13 @@ public:
     void beginFolder(FolderId folder, QPoint global);
     void beginFolder(FolderId folder, const DragStart& start);
     void beginWindow(WindowId window, QPoint global);
-    void cancel();
-    void releaseForMutation();
-    [[nodiscard]] bool isActive() const;
-    [[nodiscard]] bool hasStableLayout() const { return preparing_ || active_ || finalizing_; }
-    void selectTarget();
+    void cancel() override;
+    void releaseForMutation() override;
+    [[nodiscard]] bool isActive() const override;
+    [[nodiscard]] bool hasStableLayout() const override { return preparing_ || active_ || finalizing_; }
+    void selectTarget() override;
     void refreshHover();
-    [[nodiscard]] QJsonObject stableLayout() const { return originalLayout_; }
+    [[nodiscard]] QJsonObject stableLayout() const override { return originalLayout_; }
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 private:

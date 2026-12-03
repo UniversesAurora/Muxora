@@ -62,7 +62,8 @@ WindowManager::WindowManager(Presentation presentation, QObject* parent) : QObje
     if (presentation == Presentation::Widgets) {
         d->storage = new QWidget; d->storage->setObjectName("WindowSystemStorage"); d->storage->hide();
     }
-    d->drag = new DragController(this);
+    d->widgetsDrag = new DragController(this);
+    d->drag = d->widgetsDrag;
     d->keyTimer = new QTimer(this); d->keyTimer->setSingleShot(true);
     d->keyTimer->setObjectName(QStringLiteral("CommandChordTimer"));
     QObject::connect(d->keyTimer, &QTimer::timeout, this, &WindowManager::cancelPendingShortcut);
@@ -103,7 +104,7 @@ WindowManager::WindowManager(Presentation presentation, QObject* parent) : QObje
 WindowManager::~WindowManager()
 {
     d->destroying = true; qApp->removeEventFilter(this); d->drag->releaseForMutation();
-    delete d->drag; d->drag = nullptr;
+    d->drag = nullptr; delete d->widgetsDrag; d->widgetsDrag = nullptr;
     for (auto window : d->windows) if (window) {
         window->allowClose = true;
         // Qt must finish the current content-resize layout before its widgets
@@ -1153,6 +1154,7 @@ void WindowManager::refresh(bool preserveDrag)
     d->navigationAnchor.reset();
     if (d->refreshing || d->destroying) return;
     if (d->presentation == Presentation::External) {
+        if (!preserveDrag) d->drag->releaseForMutation();
         refreshModelState();
         finishRefresh();
         return;
@@ -1358,9 +1360,9 @@ void WindowManager::updateActive(WindowId window, GroupId group, TabId tab)
     emit layoutChanged();
     if (self) scheduleContentVisibilityNotification();
 }
-void WindowManager::beginTabDrag(TabId tab, QPoint global) { cancelPendingShortcut(); d->drag->beginTab(tab, global); }
-void WindowManager::beginTabFolderDrag(FolderId folder, QPoint global) { cancelPendingShortcut(); d->drag->beginFolder(folder, global); }
-void WindowManager::beginWindowDrag(WindowId window, QPoint global) { cancelPendingShortcut(); d->drag->beginWindow(window, global); }
+void WindowManager::beginTabDrag(TabId tab, QPoint global) { cancelPendingShortcut(); d->widgetsDrag->beginTab(tab, global); }
+void WindowManager::beginTabFolderDrag(FolderId folder, QPoint global) { cancelPendingShortcut(); d->widgetsDrag->beginFolder(folder, global); }
+void WindowManager::beginWindowDrag(WindowId window, QPoint global) { cancelPendingShortcut(); d->widgetsDrag->beginWindow(window, global); }
 
 bool WindowManager::focusGroup(GroupId group)
 {

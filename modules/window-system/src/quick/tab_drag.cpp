@@ -269,7 +269,7 @@ void TabDrag::cancel()
     if (!active_) return;
     const bool detached = detached_;
     const auto tab = tab_;
-    auto undo = std::exchange(undo_, {});
+    auto undo = std::exchange(stable_.restore, {});
     stop();
     if (detached && carried() == TabLayoutInput::Carried::Tabs) {
         // A carried window goes back where it was.
@@ -318,7 +318,14 @@ void TabDrag::stop(bool restoreCarrier)
     if (restoreCarrier) showCarrier();
     lifted_ = false;
     target_ = {};
-    undo_ = {};
+    stable_ = {};
+}
+
+void TabDrag::releaseForMutation()
+{
+    // As the Widgets drag: the drag ends and the change applies to the
+    // layout as it is, carried window included.
+    if (active_ && !mutating_) stop();
 }
 
 void TabDrag::showCarrier()
@@ -335,12 +342,14 @@ bool TabDrag::detach(QPoint global)
 {
     if (auto* source = surfaces_(sourceWindow_)) source->clearDragPresentation();
     lifted_ = false;
-    undo_ = checkpoint_ ? checkpoint_() : std::function<void()>();
+    if (checkpoint_) stable_ = checkpoint_();
     // Its notification may take the workspace, and this drag, with it.
     const QPointer<TabDrag> self(this);
+    mutating_ = true;
     const auto id = folder_.isNull() ? manager_.detachTab(tab_, WindowKind::Floating)
                                      : manager_.detachTabFolder(folder_, WindowKind::Floating);
     if (!self) return false;
+    mutating_ = false;
     auto* window = id.isNull() ? nullptr : realize_(id);
     if (!window) return false;
     detached_ = true; movingWindow_ = id; moving_ = window;
