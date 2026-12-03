@@ -43,7 +43,7 @@ foreach(suite IN ITEMS surface-elevation tab-carrier-presentation tab-label-stor
 endforeach()
 
 foreach(suite IN ITEMS quick-tab-bar-input quick-text-resources quick-label-resources quick-carrier-resources
-        quick-foreground-resources quick-strip-resources quick-rendering quick-group quick-rail quick-tab-bars quick-tab-viewport quick-workspace
+        quick-foreground-resources quick-strip-resources quick-rendering quick-group quick-rail quick-tab-bars quick-tab-viewport quick-sticky-tabs quick-workspace
         quick-workspace-drag quick-workspace-content quick-workspace-lifecycle quick-popup-menu quick-menu-bar quick-toolbar quick-settings quick-dialogs quick-accessibility)
     window_system_add_suite(${suite} desktop LINK WindowSystemQuick)
 endforeach()
@@ -118,7 +118,7 @@ set(window_system_model_suites pinned-layout pinned-positions tab-layout)
 set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout shortcut-settings localization input-method-scope
     interface-appearance tab-label-presentation tab-carrier-source tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
-set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum pinned-ui chrome-interaction caption-strip toolbar-popup toolbar-reset toolbar-policy sidebar-menu presentation compact-ui edge-strip drag-presentation strip-drag menu-structure focus-mode multirow-toolbar view-commands peek-size floating-panel tab-strip-layout sticky-tabs popup-menu
+set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum pinned-ui chrome-interaction caption-strip toolbar-popup toolbar-reset toolbar-policy sidebar-menu presentation compact-ui edge-strip drag-presentation strip-drag menu-structure focus-mode multirow-toolbar view-commands peek-size floating-panel tab-strip-layout popup-menu
     integer-slider input-method-native)
 if(WIN32)
     list(APPEND window_system_desktop_suites native-drag)

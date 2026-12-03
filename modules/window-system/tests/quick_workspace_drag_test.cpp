@@ -18,7 +18,9 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QGuiApplication>
 #include <QPointer>
+#include <QStyleHints>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -247,6 +249,82 @@ private slots:
         QTRY_COMPARE(manager.model().groupForTab(moving), sourceGroup);
         QTest::mouseRelease(from, Qt::LeftButton, {}, start);
     }
+    // A tab dropped among the sticky tabs becomes sticky, one dropped among
+    // the others does not, and the gap shows where it lands: in a run of
+    // compact sticky tabs the gap is a compact tab's width and elsewhere the
+    // carried tab's own; on a separate sticky row, the row decides. Right
+    // after the sticky tabs, a drop on the sticky row stays sticky.
+    void stickyDropsFollowTheSegmentTheyLandIn_data()
+    {
+        QTest::addColumn<bool>("separateRow");
+        QTest::newRow("compactRun") << false;
+        QTest::newRow("separateRow") << true;
+    }
+    void stickyDropsFollowTheSegmentTheyLandIn()
+    {
+        QFETCH(bool, separateRow);
+        WindowManager manager(WindowManager::Presentation::External);
+        auto appearance = manager.tabAppearance();
+        appearance.showIcons = false; appearance.showNewTabButton = false;
+        if (separateRow) appearance.stickyTabsOnSeparateRow = true;
+        else appearance.stickySizing = StickyTabSizing::Compact;
+        QVERIFY(manager.setTabAppearance(appearance));
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Sticky drops"), QSize(900, 360)});
+        QVector<TabId> ids;
+        for (int index = 0; index < 5; ++index) ids << manager.addTab(window, named(QStringLiteral("Tab %1").arg(index)));
+        QVERIFY(manager.setTabSticky(ids[0], true)); QVERIFY(manager.setTabSticky(ids[1], true)); // [0 1 | 2 3 4]
+        const auto group = manager.model().groupForTab(ids[0]);
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
+        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 5);
+        const auto drag = [&](TabId tab, int target, bool sticky) {
+            auto* view = dock->group(group); QVERIFY(view);
+            auto* bar = view->tabBar();
+            const auto& strip = bar->controller();
+            const int from = strip.indexOf(tab);
+            const int natural = strip.naturalTabWidth(from);
+            const int compact = strip.tabRect(from == 0 ? 1 : 0).width();
+            const auto start = tabPoint(view, tab);
+            QTest::mousePress(quickWindow, Qt::LeftButton, {}, start);
+            moveHeld(quickWindow, start, start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 3, 0));
+            const int rowY = strip.tabRect(0).center().y() + (separateRow && !sticky ? strip.metrics().rowHeight : 0);
+            const auto viewport = strip.scrollViewport();
+            // The first point where two steps in a row show the gap there:
+            // the preview answers the move before it.
+            QPoint point;
+            bool matched = false;
+            for (int x = viewport.left() + 1; x < viewport.right(); x += 2) {
+                const auto candidate = bar->mapToScene(QPointF(x, rowY)).toPoint();
+                QTest::mouseMove(quickWindow, candidate);
+                const bool match = strip.dropIndex() == target && strip.dropSticky() == sticky;
+                if (match && matched) { point = candidate; break; }
+                matched = match;
+            }
+            QVERIFY(!point.isNull());
+            if (!separateRow) QCOMPARE(strip.dropPreviewRect().width(), sticky ? compact : natural);
+            QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, point);
+            QTRY_COMPARE(manager.model().group(group)->tabs.indexOf(tab), target);
+            QCOMPARE(manager.isTabSticky(tab), sticky);
+            QTRY_COMPARE(dock->group(group)->tabBar()->controller().indexOf(tab), target);
+        };
+        if (separateRow) {
+            drag(ids[2], 2, true);  // end of the sticky row: [0 1 2 | 3 4]
+            drag(ids[1], 2, false); // start of the other row: [0 2 | 1 3 4]
+            drag(ids[4], 0, true);  // start of the sticky row: [4 0 2 | 1 3]
+            QCOMPARE(manager.model().group(group)->stickyTabs, 3);
+        } else {
+            drag(ids[4], 0, true);  // into the run: [4 0 1 | 2 3]
+            drag(ids[0], 3, false); // out of it: [4 1 | 2 0 3]
+            drag(ids[1], 1, true);  // right after the run, still sticky: [4 1 | 2 0 3]
+            QCOMPARE(manager.model().group(group)->stickyTabs, 2);
+        }
+        QVERIFY(manager.model().validate());
+    }
+
     void aDragScrollsTheStripUnderThePointer()
     {
         WindowManager manager(WindowManager::Presentation::External);
