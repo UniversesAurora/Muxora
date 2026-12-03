@@ -7,7 +7,6 @@
 
 #include <QApplication>
 #include <QCoreApplication>
-#include <QFocusEvent>
 #include <QLabel>
 #include <QPointer>
 #include <QQuickItem>
@@ -442,7 +441,9 @@ void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor_data()
 void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor()
 {
     QFETCH(bool, panes);
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
     const auto firstTab = add(manager, window, "top-left");
     const auto topPane = manager.model().tab(firstTab)->activePane;
@@ -450,8 +451,8 @@ void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor()
     TabId rightTab = firstTab, bottomTab = firstTab;
     QUuid verticalSplit;
     if (panes) {
-        rightPane = manager.splitPane(firstTab, topPane, new QLabel("full-height-right"), Placement::Right);
-        bottomPane = manager.splitPane(firstTab, topPane, new QLabel("bottom-left"), Placement::Bottom);
+        rightPane = manager.splitPane(firstTab, topPane, Placement::Right);
+        bottomPane = manager.splitPane(firstTab, topPane, Placement::Bottom);
         verticalSplit = manager.model().tab(firstTab)->panes->first->id;
     } else {
         rightTab = add(manager, window, "full-height-right");
@@ -463,8 +464,8 @@ void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor()
         verticalSplit = manager.model().window(window)->central->first->id;
     }
     QVERIFY(manager.execute("layout.setRatio", {{"node", verticalSplit}, {"ratio", .3}}, window));
-    manager.showWindow(window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(window)));
+    QTRY_VERIFY(workspace.window(window));
+    QVERIFY(QTest::qWaitForWindowExposed(workspace.window(window)));
     settle();
     auto focus = [&](TabId tab, PaneId pane) { QVERIFY(manager.activateTab(tab)); QVERIFY(manager.focusPane(tab, pane)); };
     auto active = [&] { return panes ? manager.context(window).pane : manager.context(window).tab; };
@@ -486,11 +487,13 @@ void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor()
     QVERIFY(manager.execute(prefix + "right", {}, window));
     QVERIFY(manager.execute(prefix + "left", {}, window));
     QCOMPARE(active(), panes ? bottomPane : bottomTab);
-    // A mouse focus on the tall column discards the old top-row anchor.
+    // A click on the tall column discards the old top-row anchor, even
+    // though that column already has focus.
     focus(firstTab, topPane);
     QVERIFY(manager.execute(prefix + "right", {}, window));
-    QFocusEvent mouseFocus(QEvent::FocusIn, Qt::MouseFocusReason);
-    QApplication::sendEvent(manager.paneWidget(rightPane), &mouseFocus);
+    QTRY_VERIFY(workspace.content(rightPane) && workspace.content(rightPane)->isVisible());
+    const auto* right = workspace.content(rightPane);
+    QTest::mouseClick(right->window(), Qt::LeftButton, {}, right->mapToScene(QPointF(right->width() / 2, right->height() / 2)).toPoint());
     QVERIFY(manager.execute(prefix + "left", {}, window));
     QCOMPARE(active(), panes ? bottomPane : bottomTab);
 }

@@ -1424,9 +1424,13 @@ bool WindowManager::eventFilter(QObject* watched, QEvent* event)
             || (event->type() == QEvent::WindowDeactivate
                 && (widget ? widget->window() : watched)->property("windowId").toUuid() == d->keyWindow)
             || (event->type() == QEvent::FocusOut && widget == d->keyFocus))) cancelChord();
-    if (widget && (event->type() == QEvent::Move || event->type() == QEvent::Resize)
-        && d->navigationAnchor && widget->property("windowId").toUuid() == d->navigationAnchor->window)
+    // Directional navigation keeps its anchor only while the window keeps
+    // its place and the keyboard drives focus. A Quick window gets no focus
+    // event for a click on content it already focused, so any press counts.
+    if ((widget || watched->isWindowType()) && (event->type() == QEvent::Move || event->type() == QEvent::Resize)
+        && d->navigationAnchor && watched->property("windowId").toUuid() == d->navigationAnchor->window)
         d->navigationAnchor.reset();
+    if (event->type() == QEvent::MouseButtonPress && watched->isWindowType()) d->navigationAnchor.reset();
     if (event->type() == QEvent::FocusIn && widget) {
         if (d->projectingViews.contains(widget->window()->property("windowId").toUuid())) return false;
         const QPointer<WindowManager> self(this);

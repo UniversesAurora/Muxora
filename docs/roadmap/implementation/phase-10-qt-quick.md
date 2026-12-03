@@ -189,7 +189,7 @@
 4. 迁不动的改标 C，把原因写进表里。不在产品代码里为迁移加特殊分支；迁移暴露出产品缺陷（例如又遇到只读 Widgets 视图的代码）时停下，写进交接记录交给 Claude。
 5. 迁移后套件仍在 60 秒上限内，超出就按职责拆分。
 
-**因方向导航只读 Widgets 几何而标 C 的行**：`d14f781` 已改成向呈现取几何（见 [记录](../../development/verification-log/2026-11.md#方向导航和窗口状态命令在-quick-下失效2026-11-07)）。`tab_group_test` 的 `directionalGroupExchangeWrapsWithinTheVisibleGroupLayer`、`directionalMergeIncludesPinnedGroupsAndAppendsInStableOrder`、`wholeGroupExchangeIncludesPinnedNeighbors`，以及 `movement_test` 的 `directionalGroupTransfersWrapByVisibleGeometry`、`groupFocusWrapsWithoutEnteringHiddenRail`、`paneSwapAndFocusWrapWithinCurrentTab`、`tLayoutNavigationRetainsOrthogonalAnchor`，在 3.3 按 A 试迁，几何由 Quick 窗口的实际布局给出。手工设置 `QWidget` 几何的 `directionalTiesFollowStableModelOrder` 和 `splitterGapSelectsNearestProjection` 仍是 C。
+**因方向导航只读 Widgets 几何而标 C 的行**：`d14f781` 已改成向呈现取几何（见 [记录](../../development/verification-log/2026-11.md#方向导航和窗口状态命令在-quick-下失效2026-11-07)）。`tab_group_test` 的 `directionalGroupExchangeWrapsWithinTheVisibleGroupLayer`、`directionalMergeIncludesPinnedGroupsAndAppendsInStableOrder`、`wholeGroupExchangeIncludesPinnedNeighbors`，以及 `movement_test` 的 `directionalGroupTransfersWrapByVisibleGeometry`、`groupFocusWrapsWithoutEnteringHiddenRail`、`paneSwapAndFocusWrapWithinCurrentTab`、`tLayoutNavigationRetainsOrthogonalAnchor`，在 3.3 按 A 试迁（最后一项在 Q3 修复后通过），几何由 Quick 窗口的实际布局给出。手工设置 `QWidget` 几何的 `directionalTiesFollowStableModelOrder` 和 `splitterGapSelectsNearestProjection` 仍是 C。
 
 **3.4 处理 C 类的规则**，执行者逐行套用，表里写着“请 Claude 审定”的部分也按这里处理，不再逐条交回：
 
@@ -452,7 +452,7 @@
 | `WS/movement_test.cpp` | `ratioCommandUpdatesOnlyTheOwningSplitter` | C | 补 quick-workspace 的分割比例局部更新。需确认中央与固定区域命令仅改变所属分割树及保留其他几何 |
 | `WS/movement_test.cpp` | `reorderingWrapsWithinItsOwnSequence` | A | External + QuickWorkspace 内容身份查询。保留中央、固定和自动隐藏序列的首尾循环及内容身份 |
 | `WS/movement_test.cpp` | `splitterGapSelectsNearestProjection` | C | 补 quick-workspace 的分割间隙方向命中。原例手工注入组和 PaneHost 几何，Quick 尚缺最近投影选择覆盖 |
-| `WS/movement_test.cpp` | `tLayoutNavigationRetainsOrthogonalAnchor` | C | 已按审定要求试迁，Quick 下组／窗格两行均在鼠标焦点通知后返回错误行。导航锚点的 MouseFocusReason 重置仍限 QWidget，旧 FocusIn 输入不能平迁；原 Widgets 用例与断言保留，见交接 Q3。 |
+| `WS/movement_test.cpp` | `tLayoutNavigationRetainsOrthogonalAnchor` | A | Q3 修复后迁到 Quick：原数据和断言保留，最后一步改为真实点击已聚焦的高窗格，见 [记录](../../development/verification-log/2026-11.md#点击后重新开始方向导航2026-12-03)。 |
 | `WS/multirow_toolbar_test.cpp` | `aNewRowCanBeCommittedBeyondTheFormerSecondRow` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）。缺少上下区域已有四行后把拖动栏提交到第五行，逻辑行顺序、占用行数和呈现行数一致的覆盖。 |
 | `WS/multirow_toolbar_test.cpp` | `arbitraryRowsGrowFromTheOuterEdge` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）。缺少上下区域任意六行的实际呈现及每行稳定顺序覆盖，Quick 现有工具栏用例仅覆盖默认与新增一行。 |
 | `WS/multirow_toolbar_test.cpp` | `bothAreasRoundTripAndRejectAmbiguousLayouts` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）。缺少上下稀疏多行同时保存恢复、跨区域重复ID与行非数组原子拒绝、缺 bottomRows 默认仅顶部的容器覆盖。 |
