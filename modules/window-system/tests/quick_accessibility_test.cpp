@@ -183,6 +183,21 @@ private slots:
             QVERIFY(list && list->parent() == QAccessible::queryAccessibleInterface(group));
             QCOMPARE(list->role(), QAccessible::PageTabList);
             QCOMPARE(list->childCount(), 4);
+            // Every tab is a page tab named by its full title, selected when
+            // current; a hit test finds what is drawn there.
+            const auto& strip = bar->controller();
+            for (int index = 0; index < 3; ++index) {
+                auto* child = list->child(index);
+                QCOMPARE(child->role(), QAccessible::PageTab);
+                QCOMPARE(child->text(QAccessible::Name), strip.tabText(index));
+                QCOMPARE(child->state().selected, index == strip.currentIndex());
+            }
+            const auto hit = [&](QRect local) {
+                const auto point = bar->mapToGlobal(QPointF(local.center())).toPoint();
+                return list->childAt(point.x(), point.y());
+            };
+            QCOMPARE(hit(strip.tabRect(1)), list->child(1));
+            QCOMPARE(hit(strip.folderHeaderRect(0)), list->child(3));
             auto* selection = list->selectionInterface();
             QVERIFY(selection && selection->selectedItemCount() == 1);
             auto* tab = list->child(2);

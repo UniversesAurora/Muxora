@@ -19,22 +19,37 @@ using namespace window_system::quick;
 class QuickGroupTest final : public QObject {
     Q_OBJECT
 private slots:
+    // A pinned group takes the pinned placement, independent of the central
+    // one, which is set opposite to it here.
     void stripJoinsTheCardInEveryPlacement_data()
     {
-        QTest::addColumn<int>("placement");
-        for (const auto placement : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right})
-            QTest::newRow(qPrintable(QString::number(int(placement)))) << int(placement);
+        QTest::addColumn<int>("placement"); QTest::addColumn<bool>("pinned");
+        for (const bool pinned : {false, true})
+            for (const auto placement : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right})
+                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(pinned ? "pinned" : "central").arg(int(placement)))) << int(placement) << pinned;
     }
 
     void stripJoinsTheCardInEveryPlacement()
     {
-        QFETCH(int, placement);
+        QFETCH(int, placement); QFETCH(bool, pinned);
         QQuickWindow window; window.resize(640, 320);
         auto* group = new GroupItem(defaultTheme(), window.contentItem());
         group->setSize(window.size());
         for (const auto title : {"First", "Second", "Third"}) group->addTab(new QQuickItem, {}, title, QUuid::createUuid());
-        TabAppearance appearance; appearance.centralPlacement = TabBarPlacement(placement);
-        group->setAppearance(appearance);
+        const auto opposite = [](TabBarPlacement side) {
+            switch (side) {
+            case TabBarPlacement::Top: return TabBarPlacement::Bottom;
+            case TabBarPlacement::Bottom: return TabBarPlacement::Top;
+            case TabBarPlacement::Left: return TabBarPlacement::Right;
+            case TabBarPlacement::Right: return TabBarPlacement::Left;
+            }
+            return side;
+        };
+        TabAppearance appearance;
+        appearance.centralPlacement = pinned ? opposite(TabBarPlacement(placement)) : TabBarPlacement(placement);
+        appearance.pinnedPlacement = pinned ? TabBarPlacement(placement) : opposite(TabBarPlacement(placement));
+        group->setAppearance(appearance, pinned);
+        QCOMPARE(group->tabBar()->controller().placement(), TabBarPlacement(placement));
         window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
         const auto strip = group->stripRect(), content = group->contentRect();
         QVERIFY(!strip.isEmpty()); QVERIFY(!content.isEmpty());

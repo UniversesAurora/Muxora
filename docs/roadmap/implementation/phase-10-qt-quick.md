@@ -736,39 +736,39 @@
 | `WS/tab_group_test.cpp` | `stickyTabsLeadTheirStripAndSurviveRangeCloses` | C | 3.4 已迁到 quick-tab-bar-input 的 `stickyTabsSurviveRangeClosesAndUnpinFromTheirQuickAction`，保留置顶顺序、范围关闭、恢复与实际图标取消置顶，见 3.4 进度。 |
 | `WS/tab_group_test.cpp` | `validColorIdMatchingOldCancelMarkerWorksThroughCommand` | A | 迁至 Presentation::External。显式颜色参数允许__cancel__作为合法预设ID且清除有效，直接用External保留命令和模型检查。 |
 | `WS/tab_group_test.cpp` | `wholeGroupExchangeIncludesPinnedNeighbors` | A | 已按审定要求试迁 External，四向交换包含固定组，使用实际 Quick 停靠区几何，保留中央／固定位置和内容身份断言。 |
-| `WS/tab_strip_layout_test.cpp` | `accessibilityListsTabsAndFolders` | C | 补入 quick-accessibility。已有tabAndFolderActionsFollowStableIdentities检查身份与动作，但未检查所有标签role/名称/选择及标签、夹标题的childAt命中。 |
-| `WS/tab_strip_layout_test.cpp` | `activationCanDestroyTheStrip` | C | 补入 quick-group/quick-tab-bar-input。Quick的inputsAndFramesDriveTheSharedController有鼠标激活删除TabBarItem，但没有键盘激活同步删除。需保留pointer/keyboard两分支生命周期覆盖。 |
-| `WS/tab_strip_layout_test.cpp` | `clippedTitlesKeepTheirFullText` | C | 补入 quick-group/quick-tab-bar-input。Quick的无障碍用例保留完整标题但没有标题裁剪开启/关闭场景，缺裁剪后完整标题仍供列表/无障碍使用及解除裁剪恢复。 |
-| `WS/tab_strip_layout_test.cpp` | `closeTargetShowsHoverAndPressFeedback` | C | 补入 quick-group/quick-tab-bar-input。Quick输入仅覆盖中键关闭，缺左键关闭按钮按下后移出释放取消、留在目标释放才关闭的行为。 |
-| `WS/tab_strip_layout_test.cpp` | `collapsedRowsShowACountAndExpand` | C | 补入 quick-group/quick-tab-bar-input。Quick缺收起计数按钮、Push/Overlay两种展开对内容区域影响、选标签/外部点击后收起规则及恢复布局。 |
-| `WS/tab_strip_layout_test.cpp` | `displayFlagsChangeActualLabelWidthsAndCreationControls` | C | 补入 quick-group/quick-tab-bar-input。Quick缺图标/编号开关传至实际标签、showNewTabButton控制新建入口显隐。固定宽度差值部分需Claude按静态外观规范审定。 |
+| `WS/tab_strip_layout_test.cpp` | `accessibilityListsTabsAndFolders` | C | 3.4 并入 quick-accessibility 的 `tabAndFolderActionsFollowStableIdentities`：逐个标签检查角色、名称和选中状态，`childAt` 命中标签和夹标题。 |
+| `WS/tab_strip_layout_test.cpp` | `activationCanDestroyTheStrip` | C | 3.4 迁为 quick-tab-strip 同名用例（指针、键盘两行）：选中标签时删掉整组不会出错。 |
+| `WS/tab_strip_layout_test.cpp` | `clippedTitlesKeepTheirFullText` | C | 3.4 迁为 quick-tab-strip 同名用例：裁剪后提示、列表和无障碍仍给完整标题，取消裁剪后标签恢复原宽。 |
+| `WS/tab_strip_layout_test.cpp` | `closeTargetShowsHoverAndPressFeedback` | C | 3.4 迁为 quick-tab-strip 的 `closeTargetClosesOnlyWhenReleasedOnIt`：按下关闭目标后移开释放取消，在目标上释放才关闭。悬停和按下的颜色反馈属于外观，按规则 1 退役。 |
+| `WS/tab_strip_layout_test.cpp` | `collapsedRowsShowACountAndExpand` | C | 3.4 迁为 quick-tab-strip 同名用例（推开、覆盖两行）：收起时只显示当前行和计数，点计数展开，推开时页面让位、覆盖时不动，按策略再收起。 |
+| `WS/tab_strip_layout_test.cpp` | `displayFlagsChangeActualLabelWidthsAndCreationControls` | C | 3.4 迁为 quick-tab-strip 的 `displayFlagsChangeLabelWidthsAndCreationControls`：图标和编号改变标签宽度，新建设置显示和隐藏新建按钮。具体差值属于外观，不比较。 |
 | `WS/tab_strip_layout_test.cpp` | `dragOverACollapsedStripShowsEveryRow` | C | 3.4 迁为 quick-workspace-drag 的 `aDragOverACollapsedStripShowsEveryRow`，改用真实拖动：展开的行盖在页面上、不推开内容，拖出或取消后恢复收起。Quick 原来没有接这条，已补上，见 [记录](../../development/verification-log/2026-11.md#quick-拖动时展开收起的标签栏并在两端自动滚动2026-12-03)。 |
-| `WS/tab_strip_layout_test.cpp` | `dragSettingsCombinationsPreserveContentAndWheelRouting` | C | 补入 quick-group/quick-tab-bar-input。Quick尚无四向/多行/收起策略/滚轮/置顶尺寸/独立行288组合的内容保持、选择不变及各滚动轨道偏移合法。可按规范归并行为，不能直接取消覆盖。 |
-| `WS/tab_strip_layout_test.cpp` | `endControlsEndTheFirstRow` | C | 补入 quick-group/quick-tab-bar-input。Quick缺固定/普通×新建显隐×多行组合的末端控件不遮挡可点标签。固定贴边、行高及精确相邻断言需Claude审定。 |
-| `WS/tab_strip_layout_test.cpp` | `floatingCarrierUsesTheTargetStyleAndRestoresItsOwn` | C | 补入 quick-workspace-drag/quick-group。缺载体进入竖栏紧凑置顶/普通段分别使用目标样式，退出后恢复源方向、样式及置顶数。 |
-| `WS/tab_strip_layout_test.cpp` | `folderHeadersToggleOpenMenusAndCarry` | C | 补入 quick-group/quick-tab-bar-input。Quick的aFolderTearsOutWithItsTabs覆盖拆出，缺横/竖标题点击折叠、竖向新建、右键入口、折叠时只留活动标签及落到折叠夹末尾。 |
-| `WS/tab_strip_layout_test.cpp` | `groupNamesEndTheStripUnlessTurnedOff` | C | 补入 quick-group/quick-tab-bar-input。Quick缺组名文字与开关接线及组名不遮挡标签/菜单目标，精确排列部分需Claude按规范审定；本步保留C。 |
-| `WS/tab_strip_layout_test.cpp` | `incomingGapRemainsVisibleWithoutResizingContent` | C | 补入 quick-group/quick-tab-bar-input。Quick缺上/下栏多行尾部插入超长标题时空位仍在视口内、不改变内容大小且插入索引稳定的边界。 |
-| `WS/tab_strip_layout_test.cpp` | `incomingVisualMatchesTheInStripLiftAndAxis` | C | 补入 quick-group/quick-tab-bar-input。Quick拖动只检查载荷包含指针，缺四边方向中外来载荷与原地提起矩形相同、只沿对应轴移动以及清除后无残留。 |
-| `WS/tab_strip_layout_test.cpp` | `insertionFollowsThePointerRow` | C | 补入 quick-group/quick-tab-bar-input。Quick缺多行第二行插入索引、空位单行高度/所在行、后续标签流动以及空位打开后索引保持稳定。 |
-| `WS/tab_strip_layout_test.cpp` | `lastStickyTileStaysStickyUntilTheVisibleDivider` | C | 补入 quick-group/quick-tab-bar-input。Quick未覆盖左右竖栏末尾置顶块从原位置直到可见分割线仍判置顶、越线后改普通段的命中边界。 |
-| `WS/tab_strip_layout_test.cpp` | `liftedCompactVerticalTabKeepsItsTileSize` | C | 补入 quick-group/quick-tab-bar-input。Quick未覆盖左右侧紧凑置顶标签提起后尺寸保持。现有断言仅尺寸，先列C由Claude按静态外观规范审定是否有必要保留行为。 |
-| `WS/tab_strip_layout_test.cpp` | `liftedLabelPaintsAboveCreationControls` | C | 补入 quick-group/quick-tab-bar-input。Quick尚无标签拖动层在新建控件上方且不截获鼠标的等价检查。原例绑定QWidget子对象堆叠及WA属性，需改为Quick绘制/命中层契约。 |
-| `WS/tab_strip_layout_test.cpp` | `liftedRowsKeepTheirContentAndFollowThePointer` | C | 补入 quick-group/quick-tab-bar-input。Quick缺上/下栏×多行组合中提起末项跨置顶/普通行移动时内容几何保持、标签跟随及空位留在视口内。 |
-| `WS/tab_strip_layout_test.cpp` | `middleClickClosesManagedStripAndRailTabs` | C | 补入 quick-workspace。Quick尚无实际工作区普通标签和侧栏标签的中键关闭接线，缺只关闭目标而保留另项。 |
-| `WS/tab_strip_layout_test.cpp` | `middleClickClosesTheTabUnderThePointer` | C | 补入 quick-group/quick-tab-bar-input。Quick输入只测同一普通标签中键关闭，缺按下与释放在不同标签时取消、选择保持，以及侧栏中键关闭不打开预览/移出取消。 |
-| `WS/tab_strip_layout_test.cpp` | `multilineDragReordersAndTearsOffOnlyPastEveryRow` | C | 补入 quick-workspace-drag。Quick真实拖动缺上/下多行内移动不拆出、越过全部行才拆出，以及Esc恢复原序和内容身份。 |
-| `WS/tab_strip_layout_test.cpp` | `multilineWrapsAndKeepsEveryTab` | C | 补入 quick-group/quick-tab-bar-input。Quick缺多行换行后所有标签保留、互不重叠、无无效滚动，以及点击末行标签实际切换内容。固定行高相邻部分需Claude审定。 |
-| `WS/tab_strip_layout_test.cpp` | `newTabButtonsShareTheRowAndOpenTheTypeMenu` | C | 补入 quick-popup-menu。Quick的newTabTypesRefreshAndUseTheirButtonGroup只左击类型按钮，缺新建及类型两个按钮各自右键菜单入口与关闭释放。 |
-| `WS/tab_strip_layout_test.cpp` | `paintingAndHitTestingAgree` | C | 补入 quick-group/quick-tab-bar-input。Quick的inputsAndFramesDriveTheSharedController只点击三标签部分情形，缺四向×多行×置顶大小组合中所有可见标签点击对应、标签/文件夹不重叠和命中一致。 |
-| `WS/tab_strip_layout_test.cpp` | `placementPutsTheStripOnItsSide` | C | 补入 quick-group/quick-tab-bar-input。Quick的stripJoinsTheCardInEveryPlacement只设置centralPlacement，缺centralPlacement与pinnedPlacement相反时两组各选对应方向，尚未确认原独立策略完整覆盖。 |
-| `WS/tab_strip_layout_test.cpp` | `stickyTabsAlwaysShowTheirAction` | C | 补入 quick-group/quick-tab-bar-input。Quick尚未覆盖置顶标签左键操作请求解除置顶、普通标签左键请求关闭，且两类动作互不串用。 |
-| `WS/tab_strip_layout_test.cpp` | `titleWidthChangesKeepTheActiveTabInPlace` | C | 补入 quick-group/quick-tab-bar-input。Quick缺标题裁剪长度变化时活动标签保持位置、仅越过尾边界才调整、往返不漂移及活动项不可见时保留前沿锚点。 |
+| `WS/tab_strip_layout_test.cpp` | `dragSettingsCombinationsPreserveContentAndWheelRouting` | C | 3.4 迁为 quick-tab-strip 同名用例，保留全部 288 种组合：提起的标签在滚轮下页面不动、选择不变、各滚动轨道偏移合法。组合之间复用同一个组，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏用例迁完退役-tab-strip-layout2026-12-03)。 |
+| `WS/tab_strip_layout_test.cpp` | `endControlsEndTheFirstRow` | C | 3.4 迁为 quick-tab-strip 同名用例（8 行）：列表和侧栏按钮在第一行末端，新建按钮跟在最后一个标签后面、同一行、不遮挡标签。Quick 新建按钮和标签之间有 4 像素间隔，Widgets 是紧贴，按规则 1 只检查先后和同行。 |
+| `WS/tab_strip_layout_test.cpp` | `floatingCarrierUsesTheTargetStyleAndRestoresItsOwn` | C | 3.4 迁为 quick-tab-strip 同名用例：被拖窗口的标签栏在目标的置顶段、普通段分别用目标样式，离开后恢复自己的方向、样式和置顶数。 |
+| `WS/tab_strip_layout_test.cpp` | `folderHeadersToggleOpenMenusAndCarry` | C | 3.4 迁为 quick-tab-strip 同名用例（横、竖两行）：点夹标题折叠展开，竖向标题的加号在夹里新建，右键和拖动交给组；折叠时只留当前标签，放到夹标题上加到夹末尾。 |
+| `WS/tab_strip_layout_test.cpp` | `groupNamesEndTheStripUnlessTurnedOff` | C | 3.4 迁为 quick-tab-strip 同名用例：组名在末端按钮前、不压标签，设置关闭或组名为空时隐藏。 |
+| `WS/tab_strip_layout_test.cpp` | `incomingGapRemainsVisibleWithoutResizingContent` | C | 3.4 迁为 quick-tab-strip 同名用例（上、下两行）：多行末尾插入超长标题时空位一行高、在栏内，页面大小和插入位置不变。 |
+| `WS/tab_strip_layout_test.cpp` | `incomingVisualMatchesTheInStripLiftAndAxis` | C | 3.4 迁为 quick-tab-strip 同名用例（四边）：外来标签显示在本栏提起标签会在的位置，只沿栏的方向移动，清除后不留痕迹。 |
+| `WS/tab_strip_layout_test.cpp` | `insertionFollowsThePointerRow` | C | 3.4 迁为 quick-tab-strip 同名用例：第二行的插入位置、一行高的空位在那一行、后面的标签顺延，空位打开后插入位置不变。 |
+| `WS/tab_strip_layout_test.cpp` | `lastStickyTileStaysStickyUntilTheVisibleDivider` | C | 3.4 迁为 quick-tab-strip 同名用例（左、右两行）：竖栏末尾的置顶块直到可见分隔线都算置顶，越过才算普通段。 |
+| `WS/tab_strip_layout_test.cpp` | `liftedCompactVerticalTabKeepsItsTileSize` | C | 3.4 迁为 quick-tab-strip 同名用例（左、右两行）：紧凑置顶块在竖栏里提起后尺寸不变。 |
+| `WS/tab_strip_layout_test.cpp` | `liftedLabelPaintsAboveCreationControls` | C | 3.4 迁为 quick-tab-strip 同名用例，改在工作区窗口里检查 Quick 的绘制层：提起的标签在窗口前景层、层次高于组，盖住新建按钮时点击仍到达按钮。 |
+| `WS/tab_strip_layout_test.cpp` | `liftedRowsKeepTheirContentAndFollowThePointer` | C | 3.4 迁为 quick-tab-strip 同名用例（4 行）：提起末项跨置顶行和普通行移动时页面不动，标签跟随指针，空位留在栏内。 |
+| `WS/tab_strip_layout_test.cpp` | `middleClickClosesManagedStripAndRailTabs` | C | 3.4 迁为 quick-tab-strip 同名用例，在工作区窗口里中键点标签栏标签和侧栏按钮，各自只关闭目标。 |
+| `WS/tab_strip_layout_test.cpp` | `middleClickClosesTheTabUnderThePointer` | C | 3.4 迁为 quick-tab-strip 同名用例：中键关闭指针下的标签且不选中它，在别的标签上释放取消；侧栏按钮同样关闭、不打开面板，移出释放取消。 |
+| `WS/tab_strip_layout_test.cpp` | `multilineDragReordersAndTearsOffOnlyPastEveryRow` | C | 3.4 迁为 quick-workspace-drag 的 `aMultilineDragTearsOffOnlyPastEveryRow`（上、下两行），用真实拖动：在各行间移动不拆出、空位一行高，越过全部行才拆出，Esc 恢复原序，页面身份不变。 |
+| `WS/tab_strip_layout_test.cpp` | `multilineWrapsAndKeepsEveryTab` | C | 3.4 迁为 quick-tab-strip 同名用例：换行后所有标签都在、互不重叠、不滚动，点末行标签切到它的页面。 |
+| `WS/tab_strip_layout_test.cpp` | `newTabButtonsShareTheRowAndOpenTheTypeMenu` | C | 3.4 迁为 quick-tab-strip 的 `newTabButtonsOpenTheTypeMenu`：右键新建按钮的两半都打开类型菜单。同行部分由 `endControlsEndTheFirstRow` 覆盖。 |
+| `WS/tab_strip_layout_test.cpp` | `paintingAndHitTestingAgree` | C | 3.4 迁为 quick-tab-strip 同名用例（四边 × 单／多行 × 置顶尺寸，12 行）：每个显示的标签在栏内、互不重叠，点哪里选中哪个，夹标题不是标签。 |
+| `WS/tab_strip_layout_test.cpp` | `placementPutsTheStripOnItsSide` | C | 3.4 并入 quick-group 的 `stripJoinsTheCardInEveryPlacement`，加上钉住列（8 行）：中央位置设成与钉住位置相反，钉住组仍用钉住位置。 |
+| `WS/tab_strip_layout_test.cpp` | `stickyTabsAlwaysShowTheirAction` | C | 3.4 迁为 quick-tab-strip 同名用例：置顶标签的按钮取消置顶，普通标签的按钮关闭，两者不串。 |
+| `WS/tab_strip_layout_test.cpp` | `titleWidthChangesKeepTheActiveTabInPlace` | C | 3.4 迁为 quick-tab-strip 同名用例：裁剪长度变化时活动标签不动，只在越过末端时退回所需距离，来回不漂移；活动标签不显示时保留前端锚点。 |
 | `WS/tab_strip_layout_test.cpp` | `tooltipsNameTheDisplayedTab` | C | 3.4 并入 quick-group 的 `tabTipsNameTheTabOrItsAction`：每行每个显示的标签在左缘取到自己的提示，见 [记录](../../development/verification-log/2026-11.md#标签提示与重命名后的标签栏2026-12-03)。 |
 | `WS/tab_strip_layout_test.cpp` | `verticalStripResizesAndFoldsToIcons` | C | 3.4 迁为 quick-group 的 `verticalStripResizesFoldsAndPeeksOverItsPanel`，用真实指针：拖内侧边调宽、双击恢复、组名在列上方、收成图标后组名随宽度淡出；悬停只在栏面板（含底栏按钮）上展开、盖在页面上不改内容，移到页面或离开窗口收回。迁移时修正了 Quick 在页面上悬停也会展开的问题，见 [记录](../../development/verification-log/2026-11.md#quick-图标模式竖栏只在栏面板上悬停展开2026-12-03)。 |
-| `WS/tab_strip_layout_test.cpp` | `wheelExpandedRowsSurviveRebuildsUntilCollapsed` | C | 补入 quick-workspace。Quick尚未验证展开后增标签/改图标仍保持展开及内容身份，手动收起后再增标签保持收起。 |
-| `WS/tab_strip_layout_test.cpp` | `wheelExpandsAndCollapsesRows` | C | 补入 quick-group/quick-tab-bar-input。Quick缺真实滚轮展开/收起多行、收起保持当前项可见，以及关闭设置后滚轮不改变展开状态。 |
-| `WS/tab_strip_layout_test.cpp` | `wheelScrollsAOneRowStrip` | C | 补入 quick-group/quick-tab-bar-input。Quick输入用例没有单行标签栏滚轮双向滚动并回零的验证，不能用侧栏滚轮用例代替。 |
+| `WS/tab_strip_layout_test.cpp` | `wheelExpandedRowsSurviveRebuildsUntilCollapsed` | C | 3.4 迁为 quick-tab-strip 的 `expandedRowsSurviveChangesUntilCollapsed`，在工作区窗口里：滚轮展开后加标签、改图标仍保持展开，页面身份不变；滚轮收起后再加标签保持收起。 |
+| `WS/tab_strip_layout_test.cpp` | `wheelExpandsAndCollapsesRows` | C | 3.4 迁为 quick-tab-strip 同名用例：真实滚轮展开和收起多行，收起后当前标签仍显示；关闭设置后滚轮不再展开。 |
+| `WS/tab_strip_layout_test.cpp` | `wheelScrollsAOneRowStrip` | C | 3.4 迁为 quick-tab-strip 同名用例：单行标签栏滚轮双向滚动并回到 0。 |
 | `WS/tab_viewport_test.cpp` | `activeTabMovesOnlyAfterTheShrinkingEdgeReachesIt` | C | 3.4 同名迁入 quick-tab-viewport，单独组逐步收窄，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
 | `WS/tab_viewport_test.cpp` | `directScrollInputCancelsQueuedRestoration` | C | 3.4 并入 quick-tab-viewport 的 `directScrollInputWinsOverAQueuedReflow`，滚轮和滚动条 × 缩放和移动窗口，输入在组已排队重排之后送达；滚动条行在修复前失败，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |
 | `WS/tab_viewport_test.cpp` | `explicitScrollingCancelsQueuedFocusProtection` | C | 3.4 缩放后滚轮的部分并入 `directScrollInputWinsOverAQueuedReflow`；后半段直接调用 Quick 里没有调用者的 `restoreViewportState`，按规则 3 退役，见 [记录](../../development/verification-log/2026-11.md#quick-标签栏保持视口2026-12-03)。 |

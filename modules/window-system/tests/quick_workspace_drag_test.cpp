@@ -533,6 +533,69 @@ private slots:
         QVERIFY(manager.model().validate());
     }
 
+    // A lifted tab moves among the rows of its strip without leaving it;
+    // only past every row does it tear off, and Escape puts it back with
+    // its page.
+    void aMultilineDragTearsOffOnlyPastEveryRow_data()
+    {
+        QTest::addColumn<bool>("bottom");
+        QTest::newRow("top") << false; QTest::newRow("bottom") << true;
+    }
+    void aMultilineDragTearsOffOnlyPastEveryRow()
+    {
+        QFETCH(bool, bottom);
+        WindowManager manager(WindowManager::Presentation::External);
+        auto appearance = manager.tabAppearance();
+        appearance.multiline = true; appearance.stickyMultiline = true; appearance.showNewTabButton = false;
+        appearance.centralPlacement = bottom ? TabBarPlacement::Bottom : TabBarPlacement::Top;
+        QVERIFY(manager.setTabAppearance(appearance));
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Multiline drag"), QSize(480, 420)});
+        QVector<TabId> tabs;
+        for (int index = 0; index < 9; ++index) tabs << manager.addTab(window, named(QStringLiteral("MMMM tab %1").arg(index + 1)));
+        const auto source = tabs[1];
+        const auto group = manager.model().groupForTab(source);
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 9);
+        auto* view = dock->group(group);
+        auto* bar = view->tabBar();
+        const auto& strip = bar->controller();
+        QTRY_VERIFY(strip.tabRect(6).top() > strip.tabRect(0).bottom());
+        const auto pane = manager.model().tab(source)->activePane;
+        QPointer<QQuickItem> page = workspace.content(pane);
+        QVERIFY(page);
+
+        const auto start = tabPoint(view, source);
+        QTest::mousePress(quickWindow, Qt::LeftButton, {}, start);
+        moveHeld(quickWindow, start, start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 3, 0));
+        QCOMPARE(manager.model().windows().size(), 1);
+        // Onto a later row: still this strip, the gap one row high there.
+        const auto later = strip.tabRect(6);
+        const auto destination = bar->mapToScene(QPointF(later.left() + 4, later.center().y())).toPoint();
+        moveHeld(quickWindow, start, destination);
+        QCOMPARE(manager.model().windows().size(), 1);
+        const auto gap = view->insertionPreviewRectGlobal();
+        QVERIFY(!gap.isEmpty());
+        QCOMPARE(gap.height(), strip.metrics().rowHeight);
+        QVERIFY(view->stripRectGlobal().contains(gap));
+        // Past every row it tears off, with its page.
+        const auto bounds = view->stripRectGlobal();
+        const auto outside = quickWindow->mapFromGlobal(QPoint(bounds.center().x(), bottom ? bounds.top() - 60 : bounds.bottom() + 60));
+        moveHeld(quickWindow, destination, outside);
+        QTRY_COMPARE(manager.model().windows().size(), 2);
+        QCOMPARE(manager.model().tab(source)->activePane, pane);
+        QCOMPARE(workspace.content(pane), page.data());
+        QTest::keyClick(quickWindow, Qt::Key_Escape);
+        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, outside);
+        QTRY_COMPARE(manager.model().windows().size(), 1);
+        QCOMPARE(manager.model().group(group)->tabs, tabs);
+        QCOMPARE(workspace.content(pane), page.data());
+    }
+
     void aTabDraggedOutBecomesAFloatingWindow()
     {
         WindowManager manager(WindowManager::Presentation::External);

@@ -364,7 +364,7 @@ pwsh ./tools/tests/quiet-desktop.ps1 -Elevate pwsh -NoProfile -Command '
     try {
         New-Item -ItemType Directory -Force out/test-results | Out-Null
         $env:QT_SCALE_FACTOR = "1.5"
-        & $tc.Ctest --test-dir out/build/dev-debug --no-tests=error --output-on-failure --output-junit out/test-results/ui-scale-1.5.xml -R "^window-system\.(tab-bar-presentation|quick-tab-viewport|tab-strip-layout|tab-appearance|edge-tab-interaction|caption-strip|native-frame|popup-menu|pane-settings|compact-ui|menu-structure|tab-group)$"
+        & $tc.Ctest --test-dir out/build/dev-debug --no-tests=error --output-on-failure --output-junit out/test-results/ui-scale-1.5.xml -R "^window-system\.(tab-bar-presentation|quick-tab-viewport|quick-tab-strip|tab-appearance|edge-tab-interaction|caption-strip|native-frame|popup-menu|pane-settings|compact-ui|menu-structure|tab-group)$"
         $taskExitCode = $LASTEXITCODE
     } finally { Exit-Toolchain $tc }
     exit $taskExitCode

@@ -108,6 +108,8 @@ GroupItem::GroupItem(const Theme& theme, QQuickItem* parent)
     iconMode_->setObjectName(QStringLiteral("TabStripIconModeButton"));
     resizeHandle_->setObjectName(QStringLiteral("TabStripResizeHandle"));
     title_->setObjectName(QStringLiteral("TabGroupTitle"));
+    name_->setObjectName(QStringLiteral("TabGroupName"));
+    count_->setObjectName(QStringLiteral("TabRowCountButton"));
     create_->setToolTip(QCoreApplication::translate("WindowSystem", "New tab"));
     types_->setIcon(iconFor(QStringLiteral("chevron-down"), theme));
     types_->setObjectName(QStringLiteral("NewTabTypeButton"));
