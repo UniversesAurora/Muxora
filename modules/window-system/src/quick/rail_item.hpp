@@ -43,6 +43,7 @@ public:
     void setDraggedTab(TabId tab);
     void setDragHover(QPoint global);
     [[nodiscard]] int scrollOffset() const { return offset_; }
+    [[nodiscard]] int maximumOffset() const;
     void restoreScrollOffset(int offset);
     struct ScrollAnchor {
         int offset = 0;
@@ -67,7 +68,6 @@ private:
     void layoutTrack();
     void setOffset(int offset);
     [[nodiscard]] int viewportExtent() const;
-    [[nodiscard]] int maximumOffset() const;
     [[nodiscard]] int axis(QPointF point) const { return int(vertical_ ? point.y() : point.x()); }
     void syncScrollbar();
     void scheduleMotion();
