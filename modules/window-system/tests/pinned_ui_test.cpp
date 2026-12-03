@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "chrome/workspace_window.hpp"
-#include "docking/dock_guides.hpp"
 #include "docking/dock_surface.hpp"
-#include "docking/drag_controller.hpp"
 #include "docking/tab_strip.hpp"
-#include "authored_mouse_input.hpp"
 #include <window_system/window_manager.hpp>
 
 #include <QApplication>
 #include <QLabel>
-#include <QMouseEvent>
 #include <QPointer>
 #include <QResizeEvent>
 #include <QScreen>
@@ -22,15 +18,6 @@ using namespace window_system;
 
 namespace {
 const QVector<Edge> sides{Edge::Left, Edge::Right, Edge::Top, Edge::Bottom};
-const QVector<Placement> directions{Placement::Left, Placement::Right, Placement::Top, Placement::Bottom};
-
-void edgeDirectionRows()
-{
-    QTest::addColumn<int>("edge"); QTest::addColumn<int>("direction");
-    for (const auto edge : sides) for (const auto placement : directions)
-        QTest::newRow(qPrintable(QString("edge-%1-direction-%2").arg(int(edge)).arg(int(placement))))
-            << int(edge) << int(placement);
-}
 
 QLabel* label(const QString& text)
 {
@@ -69,39 +56,11 @@ void showFixture(WindowManager& manager, WindowId id, bool topmost = false)
     manager.showWindow(id); window->raise();
 }
 
-void comparePosition(QRect moved, QRect target, Placement placement)
-{
-    QVERIFY(!moved.isEmpty()); QVERIFY(!target.isEmpty());
-    switch (placement) {
-    case Placement::Left: QVERIFY(moved.right() < target.left()); QCOMPARE(moved.top(), target.top()); QCOMPARE(moved.bottom(), target.bottom()); break;
-    case Placement::Right: QVERIFY(moved.left() > target.right()); QCOMPARE(moved.top(), target.top()); QCOMPARE(moved.bottom(), target.bottom()); break;
-    case Placement::Top: QVERIFY(moved.bottom() < target.top()); QCOMPARE(moved.left(), target.left()); QCOMPARE(moved.right(), target.right()); break;
-    case Placement::Bottom: QVERIFY(moved.top() > target.bottom()); QCOMPARE(moved.left(), target.left()); QCOMPARE(moved.right(), target.right()); break;
-    case Placement::Center: QFAIL("This fixture requires an explicit split direction.");
-    }
-}
-
 void settle()
 {
     QCoreApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCoreApplication::processEvents();
-}
-
-void sendDragEvent(QWidget* capture, QEvent::Type type, QPoint global)
-{
-    test::authoredMouseInput().takePriority();
-    const bool release = type == QEvent::MouseButtonRelease;
-    QMouseEvent event(type, capture->mapFromGlobal(global), global,
-        release ? Qt::LeftButton : Qt::NoButton, release ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(capture, &event);
-    test::authoredMouseInput().takePriority(); QCoreApplication::processEvents();
-}
-
-DragController* dragController(WindowManager& manager)
-{
-    for (auto* child : manager.children()) if (auto* controller = dynamic_cast<DragController*>(child)) return controller;
-    return nullptr;
 }
 
 QSplitter* splitterForNode(WorkspaceWindow* window, QUuid node)
@@ -117,9 +76,7 @@ class PinnedUiTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
-    void cleanup() { test::authoredMouseInput().finish(); settle(); }
-    void dragGuidesSplitPinnedGroupsAndRemainReachableAfterAvoidance_data() { edgeDirectionRows(); }
-    void dragGuidesSplitPinnedGroupsAndRemainReachableAfterAvoidance();
+    void cleanup() { settle(); }
     void resizingANestedPinnedBoundaryLeavesOtherRegionsUnchanged_data();
     void resizingANestedPinnedBoundaryLeavesOtherRegionsUnchanged();
     void synchronousExtentSaversMayReplaceTheirOwningUi_data();
@@ -128,53 +85,6 @@ private slots:
     void restoringPinnedExtentsMayReplaceUiFromContentResize_data();
     void restoringPinnedExtentsMayReplaceUiFromContentResize();
 };
-
-void PinnedUiTest::dragGuidesSplitPinnedGroupsAndRemainReachableAfterAvoidance()
-{
-    QFETCH(int, edge); QFETCH(int, direction);
-    const auto side = Edge(edge); const auto placement = Placement(direction);
-    WindowManager manager; const auto source = manager.createWindow();
-    manager.addTab(source, label("Kept"), {"Kept", "label", {}});
-    auto* carried = label("Carried"); const auto moving = manager.addTab(source, carried, {"Carried", "label", {}});
-    const auto pane = manager.model().tab(moving)->activePane;
-    const auto targetWindow = manager.createWindow();
-    const auto central = manager.addTab(targetWindow, label("Central"), {"Central", "label", {}});
-    const auto pinned = manager.addTab(targetWindow, label("Pinned"), {"Pinned", "label", {}});
-    QVERIFY(manager.moveTabToEdge(pinned, side, true)); const auto pinnedGroup = manager.model().groupForTab(pinned);
-    QVERIFY(manager.execute("layout.setEdgeExtent", {{"group", pinnedGroup}, {"extent", 100}}, targetWindow));
-    showFixture(manager, source); showFixture(manager, targetWindow, true);
-    auto* sourceWidget = static_cast<WorkspaceWindow*>(manager.windowWidget(source));
-    auto* target = static_cast<WorkspaceWindow*>(manager.windowWidget(targetWindow));
-    QVERIFY(QTest::qWaitForWindowExposed(sourceWidget)); QVERIFY(QTest::qWaitForWindowExposed(target));
-    auto* controller = dragController(manager); QVERIFY(controller);
-    auto* sourceGroup = groupView(sourceWidget, manager.model().groupForTab(moving)); QVERIFY(sourceGroup);
-    const auto sourcePoint = sourceGroup->tabBar()->mapToGlobal(sourceGroup->tabBar()->rect().center()) + QPoint(0, 48);
-    test::authoredMouseInput().takePriority(); controller->beginTab(moving, sourcePoint);
-    QPointer<QWidget> actor(QWidget::mouseGrabber()); QVERIFY(actor); QVERIFY(controller->isActive());
-    auto* dock = target->surface(); const auto pinnedRect = dock->groupRects().value(pinnedGroup); QVERIFY(!pinnedRect.isEmpty());
-    sendDragEvent(actor, QEvent::MouseMove, pinnedRect.center()); QVERIFY(actor);
-    const QRect bounds(dock->mapToGlobal(QPoint()), dock->size());
-    const auto guides = dockGuides(bounds, pinnedRect, true, dock->dockStrips(), dock->edgeBarRects());
-    QPoint destination; int groupGuideCount = 0;
-    for (const auto& guide : guides) if (!guide.toEdge) {
-        ++groupGuideCount;
-        for (const auto& edgeGuide : guides) if (edgeGuide.toEdge) QVERIFY(!guide.rect.intersects(edgeGuide.rect));
-        if (guide.placement == placement) destination = guide.rect.center();
-    }
-    QCOMPARE(groupGuideCount, 5); QVERIFY(!destination.isNull());
-    // For an outer split the advertised target lies inside the displaced
-    // cross, beyond the narrow source group. It must still split that group.
-    sendDragEvent(actor, QEvent::MouseMove, destination); QVERIFY(actor);
-    sendDragEvent(actor, QEvent::MouseButtonRelease, destination);
-    const auto created = manager.model().groupForTab(moving);
-    QVERIFY(created != pinnedGroup); QCOMPARE(manager.model().group(created)->windowId, targetWindow);
-    QCOMPARE(manager.model().group(created)->location, GroupLocation::Pinned); QCOMPARE(manager.model().group(created)->edge, side);
-    QCOMPARE(manager.model().centralGroups(targetWindow), QVector<GroupId>{manager.model().groupForTab(central)});
-    QTRY_VERIFY(groupView(target, created)); QTRY_VERIFY(groupView(target, pinnedGroup));
-    const auto after = dock->groupRects(); comparePosition(after.value(created), after.value(pinnedGroup), placement);
-    QCOMPARE(manager.paneWidget(pane), carried); QCOMPARE(manager.model().tab(moving)->activePane, pane);
-    QVERIFY(!controller->isActive()); QVERIFY(!QWidget::mouseGrabber()); QVERIFY(manager.model().validate());
-}
 
 void PinnedUiTest::resizingANestedPinnedBoundaryLeavesOtherRegionsUnchanged_data()
 {

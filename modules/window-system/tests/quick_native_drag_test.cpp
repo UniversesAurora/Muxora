@@ -3,7 +3,9 @@
 // move loop, which authored events cannot exercise. A torn-out tab's window
 // and a floating window dragged by its title both move in the system's loop,
 // keep the pointer where it took them, and drop into a strip. Over a strip
-// the drag takes the mouse back and the loop resumes once it leaves.
+// the drag takes the mouse back and the loop resumes once it leaves; in a
+// strip of several rows, sticky tabs on their own, the gap follows the
+// pointer each time the tab comes back.
 #include "native_input.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
@@ -14,6 +16,7 @@
 
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -41,6 +44,15 @@ QPoint tabPoint(quick::GroupItem* group, TabId tab)
     const auto& strip = bar->controller();
     const auto label = strip.tabLayout().tabs.at(strip.indexOf(tab)).translated(strip.tabOrigin());
     return bar->mapToGlobal(QPointF(label.center())).toPoint();
+}
+
+// A point just inside a tab's leading edge, in global coordinates.
+QPoint tabLead(quick::GroupItem* group, int index)
+{
+    auto* bar = group->tabBar();
+    const auto& strip = bar->controller();
+    const auto label = strip.tabLayout().tabs.at(index).translated(strip.tabOrigin());
+    return bar->mapToGlobal(QPointF(label.left() + 4, label.center().y())).toPoint();
 }
 
 // The title row's middle, where a torn-out window is held.
@@ -169,6 +181,81 @@ private slots:
         QTRY_COMPARE(manager.model().group(right)->tabs, (QVector<TabId>{kept, torn, floated}));
         QTRY_VERIFY(!manager.model().window(floating));
         QVERIFY(!inSystemMove());
+    }
+
+    // A target strip of several rows with its sticky tabs on a row of their
+    // own: each time the torn-out tab comes back from the system's loop,
+    // the gap opens and follows the pointer along the regular tabs, and the
+    // tab drops there as a regular one with its page.
+    void theGapFollowsThePointerEachTimeTheTabComesBack()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        auto appearance = manager.tabAppearance();
+        appearance.multiline = true; appearance.stickyMultiline = true;
+        appearance.stickyTabsOnSeparateRow = true; appearance.showNewTabButton = false;
+        QVERIFY(manager.setTabAppearance(appearance));
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto available = qApp->primaryScreen()->availableGeometry();
+        const auto window = manager.createWindow(WindowKind::Workbench,
+            {QStringLiteral("Native rows"), QSize(std::min(1100, available.width() - 24), std::min(600, available.height() - 24))});
+        const auto moving = manager.addTab(window, named(QStringLiteral("Moving tab")));
+        const auto source = manager.model().groupForTab(moving);
+        manager.addTab(window, named(QStringLiteral("Source")));
+        const auto first = manager.addTabToNewGroup(window, named(QStringLiteral("Target tab 0")), source, Placement::Right);
+        const auto target = manager.model().groupForTab(first);
+        QVERIFY(manager.setTabSticky(first, true));
+        for (int i = 1; i < 8; ++i) {
+            const auto tab = manager.addTab(window, named(QStringLiteral("Target tab %1").arg(i)), target);
+            if (i < 3) QVERIFY(manager.setTabSticky(tab, true));
+        }
+        const auto pane = manager.model().tab(moving)->activePane;
+        QTRY_VERIFY(workspace.window(window));
+        auto* host = workspace.window(window);
+        host->setPosition(available.topLeft() + QPoint(12, 12));
+        host->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(host));
+        auto* dock = host->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QTRY_VERIFY(dock->group(source) && dock->group(target) && dock->group(target)->count() == 8);
+        QTRY_VERIFY(workspace.content(pane));
+        const QPointer<QQuickItem> page = workspace.content(pane);
+        const auto windowOf = [&](TabId tab) { return manager.model().group(manager.model().groupForTab(tab))->windowId; };
+
+        const auto start = tabPoint(dock->group(source), moving);
+        const auto outside = dock->groupContentRect(source).center() + QPoint(0, 120);
+        const auto atFirst = [&] { return tabLead(dock->group(target), 3); };
+        const auto atLast = [&] { return tabLead(dock->group(target), 7); };
+        const auto gap = [&] { return dock->group(target)->insertionPreviewRectGlobal(); };
+        QQuickWindow* carrier = nullptr;
+        QRect firstGap;
+        const auto overStrip = [&] {
+            return !inSystemMove() && carrier && carrier->opacity() == 0.0 && !gap().isEmpty()
+                && dock->group(target)->incomingRectGlobal().contains(QCursor::pos());
+        };
+        const auto inLoop = [&] {
+            return inSystemMove() && carrier && carrier->opacity() == 1.0 && dock->group(target)->incomingRectGlobal().isEmpty();
+        };
+        const auto error = drive(host, {
+            {"press", [] { return true; }, [&] { pointer(host, start); native_input::leftButton(host, true); }},
+            {"lift", [] { return QGuiApplication::mouseButtons().testFlag(Qt::LeftButton); },
+             [&] { pointer(host, start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 4, 0)); }},
+            {"tear out", [] { return true; }, [&] { pointer(host, outside); }},
+            {"system loop", [&] { return windowOf(moving) != window && inSystemMove(); },
+             [&] { carrier = workspace.window(windowOf(moving)); pointer(host, atFirst()); }},
+            {"strip", overStrip, [&] { firstGap = gap(); pointer(host, atLast()); }},
+            {"gap follows", [&] { return overStrip() && gap() != firstGap; }, [&] { pointer(host, outside); }},
+            {"system loop again", inLoop, [&] { pointer(host, atFirst()); }},
+            {"strip again", overStrip, [&] { firstGap = gap(); pointer(host, atLast()); }},
+            {"gap follows again", [&] { return overStrip() && gap() != firstGap; }, [&] { native_input::leftButton(host, false); }},
+        });
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QTRY_COMPARE(manager.model().groupForTab(moving), target);
+        QVERIFY(!manager.isTabSticky(moving));
+        QTRY_COMPARE(manager.model().windowOrder().size(), 1);
+        QVERIFY(page);
+        QCOMPARE(workspace.content(pane), page.data());
+        QVERIFY(!inSystemMove());
+        QVERIFY(manager.model().validate());
     }
 };
 

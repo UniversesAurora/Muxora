@@ -483,6 +483,7 @@ private slots:
         QTest::newRow("tear-out-notification") << QStringLiteral("detach");
         QTest::newRow("picker-closes-carrier") << QStringLiteral("close");
         QTest::newRow("picker-destroys-manager") << QStringLiteral("destroy");
+        QTest::newRow("close-all-destroys-manager") << QStringLiteral("close-all");
     }
     void theManagerMayGoDuringADrag()
     {
@@ -532,6 +533,16 @@ private slots:
             pointer.allow(outside);
             QTest::mouseMove(view, view->mapFromGlobal(outside));
             QVERIFY(destroyed);
+        } else if (when == QLatin1String("close-all")) {
+            // Closing every window ends the drag first; the layout notice
+            // that follows takes the manager away during the request.
+            pointer.move(outside);
+            QTRY_COMPARE(manager->model().windows().size(), 2);
+            carrier = workspace->window(manager->model().group(manager->model().groupForTab(moving))->windowId);
+            QVERIFY(carrier);
+            connect(manager.get(), &WindowManager::layoutChanged, this, [&] { if (manager) gone(); });
+            QVERIFY(!manager->requestCloseAllWindows());
+            QVERIFY(!manager);
         } else {
             pointer.move(outside);
             QTRY_COMPARE(manager->model().windows().size(), 2);

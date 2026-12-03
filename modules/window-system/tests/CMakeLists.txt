@@ -111,9 +111,6 @@ set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixe
     external-presentation)
 set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum pinned-ui chrome-interaction caption-strip toolbar-popup toolbar-reset toolbar-policy sidebar-menu presentation compact-ui drag-presentation menu-structure focus-mode multirow-toolbar view-commands peek-size floating-panel popup-menu
     integer-slider input-method-native)
-if(WIN32)
-    list(APPEND window_system_desktop_suites native-drag)
-endif()
 
 foreach(label model widget desktop)
     foreach(suite IN LISTS window_system_${label}_suites)
@@ -169,7 +166,7 @@ set_tests_properties(window-system.pinned-ui PROPERTIES TIMEOUT 120)
 if(MSVC)
     set_tests_properties(
         window-system.pane-settings window-system.caption-strip
-        window-system.quick-strip-drag window-system.quick-drag-presentation
+        window-system.quick-strip-drag window-system.quick-drag-presentation window-system.quick-drag-drops
         PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,300,60>")
     if(TEST window-system.native-frame)
         set_tests_properties(window-system.native-frame

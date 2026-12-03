@@ -6,13 +6,14 @@
 // a narrow or pinned group or on any edge; a strip takes it where it is
 // released; a content body off the guides takes nothing; a window of
 // another process blocks the drop unless it lets clicks through; a rail
-// tab moves among its rail's groups and to another window's rail; Escape
-// restores a maximized source and an emptied window with its bars.
+// tab moves among its rail's groups and to another window's rail; closing
+// every window ends the drag first; Escape restores a maximized source and
+// an emptied window with its bars.
 //
 // State dimensions:
 //   source   strip tab, rail tab, floating window by its title
 //   target   guide (center, side, pinned group, edge), strip, rail, body
-//   end      release, Escape
+//   end      release, Escape, closing every window
 #include "quick_pointer.hpp"
 #include "docking/drop_target.hpp"
 #include "quick/dock_surface_item.hpp"
@@ -309,10 +310,11 @@ private slots:
     }
 
     // Each guide docks the tab where it shows: the side arms of a narrow
-    // group split it; the four arms of a pinned group split it inside its
-    // edge, leaving the central group alone; the outer guides of each edge
-    // pin the tab there or put it on the rail, and stay clear of the strips.
-    // The page goes along.
+    // group split it; the four arms of a narrow pinned group on any edge,
+    // moved clear of the edge guides, still split it inside its edge and
+    // leave the central group alone; the outer guides of each edge pin the
+    // tab there or put it on the rail, and stay clear of the strips. The
+    // page goes along.
     void eachGuideDocksWhereItShows_data()
     {
         QTest::addColumn<QString>("kind");
@@ -323,8 +325,10 @@ private slots:
             QTest::addRow("narrow-%s", placement == Placement::Left ? "left" : "right")
                 << QStringLiteral("narrow") << int(placement) << 0 << false;
         const char* sides[] = {"left", "right", "top", "bottom"};
-        for (const auto placement : {Placement::Left, Placement::Right, Placement::Top, Placement::Bottom})
-            QTest::addRow("pinned-group-%s", sides[int(placement) - int(Placement::Left)]) << QStringLiteral("pinned") << int(placement) << 0 << true;
+        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
+            for (const auto placement : {Placement::Left, Placement::Right, Placement::Top, Placement::Bottom})
+                QTest::addRow("pinned-%s-group-%s", sides[int(edge)], sides[int(placement) - int(Placement::Left)])
+                    << QStringLiteral("pinned") << int(placement) << int(edge) << true;
         for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom}) for (const bool pinned : {false, true})
             QTest::addRow("edge-%s-%s", sides[int(edge)], pinned ? "pinned" : "rail")
                 << QStringLiteral("edge") << 0 << int(edge) << pinned;
@@ -345,8 +349,10 @@ private slots:
         const auto b = manager.addTab(target, named(QStringLiteral("B")));
         const auto c = manager.addTab(target, named(QStringLiteral("C")));
         if (kind == QLatin1String("narrow")) QVERIFY(manager.moveTab(c, manager.model().groupForTab(b), Placement::Right));
-        if (kind == QLatin1String("pinned")) QVERIFY(manager.moveTabToEdge(b, Edge::Left, true));
+        if (kind == QLatin1String("pinned")) QVERIFY(manager.moveTabToEdge(b, Edge(edge), true));
         const auto destination = manager.model().groupForTab(b);
+        if (kind == QLatin1String("pinned"))
+            QVERIFY(manager.execute(QStringLiteral("layout.setEdgeExtent"), {{"group", destination}, {"extent", 100}}, target));
         const auto central = manager.model().centralGroups(target);
         QVERIFY(desk.show({source, target}));
         QTRY_VERIFY(desk.content(a));
@@ -366,6 +372,7 @@ private slots:
                 drop = guide.rect.center();
             } else if (!guide.toEdge && guide.placement != Placement::Center) {
                 ++sideArms;
+                for (const auto& edgeGuide : guides) if (edgeGuide.toEdge) QVERIFY(!guide.rect.intersects(edgeGuide.rect));
                 if (guide.placement == Placement(placement)) drop = guide.rect.center();
             }
         }
@@ -378,7 +385,10 @@ private slots:
         pointer.move(tornOut(desk.tab(a)));
         const auto carrier = desk.windowOf(a);
         pointer.move(area.center());
-        pointer.move(drop);
+        // A short pinned group's cross lies over its neighbour: the pointer
+        // gets there in one move, as in the Widgets case; moving in steps it
+        // would cross the neighbour's strip, which then takes the guides.
+        if (kind == QLatin1String("pinned")) pointer.jump(drop); else pointer.move(drop);
         pointer.release(drop);
         QTRY_COMPARE(desk.windowOf(a), target);
         QTRY_VERIFY(!manager.model().window(carrier));
@@ -391,7 +401,7 @@ private slots:
             QCOMPARE(group->location, GroupLocation::Central);
         } else if (kind == QLatin1String("pinned")) {
             QCOMPARE(group->location, GroupLocation::Pinned);
-            QCOMPARE(group->edge, Edge::Left);
+            QCOMPARE(group->edge, Edge(edge));
             QCOMPARE(manager.model().group(destination)->tabs, QVector<TabId>{b});
             QCOMPARE(manager.model().centralGroups(target), central);
             QTRY_VERIFY(!dock->groupRects().value(created).isEmpty());
@@ -578,6 +588,60 @@ private slots:
         QVERIFY(page);
         QCOMPARE(desk.content(a), page.data());
         QVERIFY(manager.model().validate().ok);
+    }
+
+    // Closing every window during a drag ends the drag first: the close
+    // approval and the save before the last window closes see the layout
+    // from before the tear-out, and a refused close leaves it and the page
+    // as they were.
+    void closingAllWindowsEndsADragFirst_data()
+    {
+        QTest::addColumn<bool>("approved");
+        QTest::newRow("approved") << true;
+        QTest::newRow("refused") << false;
+    }
+    void closingAllWindowsEndsADragFirst()
+    {
+        QFETCH(bool, approved);
+        Desk desk;
+        auto& manager = desk.manager;
+        const auto root = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Close all"), QSize(560, 400)});
+        const auto tab = manager.addTab(root, named(QStringLiteral("Original")));
+        QVERIFY(desk.show({root}));
+        QTRY_VERIFY(desk.content(tab));
+        const QPointer<QQuickItem> page = desk.content(tab);
+        const auto before = manager.saveLayout();
+        auto* view = desk.view(root);
+        test::QuickPointer pointer(view);
+        pointer.press(desk.tab(tab));
+        pointer.move(tornOut(desk.tab(tab)));
+        QCOMPARE(manager.model().windows().size(), 2);
+        const auto carrier = desk.windowOf(tab);
+        QVERIFY(carrier != root);
+        QVector<TabId> requested;
+        QJsonObject approval, saved;
+        manager.setCloseGuard([&](const QVector<TabId>& tabs) {
+            requested = tabs; approval = manager.saveLayout(); return approved;
+        });
+        connect(&manager, &WindowManager::lastWindowAboutToClose, this, [&] { saved = manager.saveLayout(); });
+        int closed = 0;
+        connect(&manager, &WindowManager::allWindowsClosed, this, [&] { ++closed; });
+        QCOMPARE(manager.requestCloseAllWindows(), approved);
+        QCOMPARE(requested, QVector<TabId>{tab});
+        QCOMPARE(approval, before);
+        QVERIFY(!manager.model().window(carrier));
+        if (approved) {
+            QCOMPARE(saved, before);
+            QCOMPARE(closed, 1);
+            QVERIFY(manager.model().windows().isEmpty());
+        } else {
+            QCOMPARE(manager.saveLayout(), before);
+            QCOMPARE(closed, 0);
+            QVERIFY(page);
+            QCOMPARE(desk.content(tab), page.data());
+            QVERIFY(!view->mouseGrabberItem());
+        }
+        manager.setCloseGuard({});
     }
 
     // Escape after a drag from a maximized window, by a tab or by a floating

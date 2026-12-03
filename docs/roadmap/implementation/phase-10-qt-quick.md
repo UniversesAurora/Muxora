@@ -466,7 +466,7 @@
 | `WS/multirow_toolbar_test.cpp` | `savedLayoutsContainOnlyOccupiedTrailingRows` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）。缺少单栏切换上下区域时保存结果不留尾部空行，以及浮窗所有栏移到底部后顶部行数组为空的覆盖。 |
 | `WS/multirow_toolbar_test.cpp` | `sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyWidgets` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）。缺少十万空/未知逻辑行恢复仍只分配占用行、隐藏/移动/拖动期间资源有界、取消保持对象和保存布局的覆盖。Quick 基本拖动不能代替此资源契约。 |
 | `WS/multirow_toolbar_test.cpp` | `vacantRowsDoNotLeaveBlankSpace` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）。缺少移动/隐藏/跨区域后空行不占工作区空间、全部隐藏区域收为零、重新显示恢复有效行的功能覆盖。 |
-| `WS/native_drag_test.cpp` | `realDragKeepsFollowingAcrossNativeMoveAndStripCapture` | C | 补入 quick-native-drag。Quick的carriedWindowsMoveInTheSystemLoopAndDropIntoStrips已有原生移动循环和再进入，缺多行/独立置顶行内移动时插入空位跟随、非置顶结果及原内容身份断言。 |
+| `WS/native_drag_test.cpp` | `realDragKeepsFollowingAcrossNativeMoveAndStripCapture` | C | 3.4 迁为 quick-native-drag 的 `theGapFollowsThePointerEachTimeTheTabComesBack`：多行且置顶标签单独一行时，标签两次经系统移动循环回到目标标签栏，插入空位每次都跟着指针；松开后落在普通行、不置顶，页面不变，只剩一个窗口。native-drag 套件随之退役，见 [记录](../../development/verification-log/2026-11.md#剩余拖动-c-类迁到-quick退役-native-drag2026-12-04) |
 | `WS/native_frame_test.cpp` | `cachedPreparationAndCompositionRefreshKeepTheNativeFrame` | C | 拟补 WS/quick_native_frame_test.cpp（quick-native-frame），拖动集成补入 quick-native-drag / quick-workspace-drag。缺少 Quick 重复准备走缓存、合成刷新强制更新后仍保留原生样式、句柄、几何及隐藏状态的覆盖。revision/重算次数是否实现细节请 Claude 审定。 |
 | `WS/native_frame_test.cpp` | `captionlessRegionKeepsCompositingAfterNativeShowAndRecalculation` | C | 拟补 WS/quick_native_frame_test.cpp（quick-native-frame），拖动集成补入 quick-native-drag / quick-workspace-drag。独立 Win32 证据用例，覆盖 margins/style 顺序×系统菜单标志对 captionless region 显示和重算后合成/region保持的影响。建议移入 Quick 原生套件保留，归属请 Claude 审定。 |
 | `WS/native_frame_test.cpp` | `compactFirstShowAlreadyHasThePreparedNativeFrame` | C | 拟补 WS/quick_native_frame_test.cpp（quick-native-frame），拖动集成补入 quick-native-drag / quick-workspace-drag。缺少 Quick 紧凑拖动预览第一次显示前后原生样式和 DWM 合成已准备，显示中每次观察仍正确且不换句柄的覆盖。 |
@@ -556,7 +556,7 @@
 | `WS/peek_size_test.cpp` | `shortenedPanelsFollowTheirTriggerAndClampToTheViewport` | C | 补 WS/quick_workspace_test.cpp 的侧栏尺寸行为。四边短面板跟随实际标签/滚轮并夹在视口、保持面板/内容。Quick 底边默认例无触发跟随。 |
 | `WS/peek_size_test.cpp` | `viewportClampingPreservesTheRequestedSize` | C | 补 WS/quick_workspace_test.cpp 的侧栏尺寸行为。大请求只夹显示不改保存，缩放往返后从可见边缘拖动且只改活动轴。Quick 缺请求/显示分离覆盖。 |
 | `WS/pinned_ui_test.cpp` | `createCommandsSplitPinnedGroupsInEveryDirection` | C | 3.4 迁为 `quick-workspace/splitGroupCommandsSplitPinnedGroups`，保留四边×四方向数据和全部断言，组位置由 Quick 停靠区给出，见 [记录](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)。 |
-| `WS/pinned_ui_test.cpp` | `dragGuidesSplitPinnedGroupsAndRemainReachableAfterAvoidance` | C | 补入 quick-workspace-drag。Quick普通组导向用例缺四边×四方向窄固定组避让后仍可达、中央组保持及原内容身份。 |
+| `WS/pinned_ui_test.cpp` | `dragGuidesSplitPinnedGroupsAndRemainReachableAfterAvoidance` | C | 3.4 迁为 quick-drag-drops 的 `eachGuideDocksWhereItShows`（pinned-边-group-方向 共 16 行）：100 像素宽的固定组避让后，中心十字的四个方向都不压边缘导向，都能拖到，结果是同一边的新固定组，中央组不变，页面不变，见 [记录](../../development/verification-log/2026-11.md#剩余拖动-c-类迁到-quick退役-native-drag2026-12-04) |
 | `WS/pinned_ui_test.cpp` | `resizeCommandUsesCapturedPinnedGroup` | A | 迁至 Presentation::External。只执行捕获上下文的尺寸命令并比较模型固定树比例、中央树和当前标签，无实际控件交互。改建内容入口即可保留断言。 |
 | `WS/pinned_ui_test.cpp` | `resizingANestedPinnedBoundaryLeavesOtherRegionsUnchanged` | C | 补入 quick-workspace。Quick的pinnedRegionsSitAroundTheCenterAndKeepTheirExtent只改外部分区尺寸，缺固定区内部嵌套分割比例变化时中央及相对侧区域不变。 |
 | `WS/pinned_ui_test.cpp` | `restoringPinnedExtentsMayReplaceUiFromContentResize` | C | 补入 quick-workspace。Quick尚无内容缩放回调销毁管理器/关闭窗口/重建组或窗格树的覆盖，原例依赖QResizeEvent及QSplitter延后销毁语义，须按Quick生命周期补等价行为。 |
@@ -865,8 +865,8 @@
 | `WS/visibility_profile_test.cpp` | `latestEditSurvivesOlderWindowsAndRestart` | A | External 管理器，保留原行为断言。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |
 | `WS/visibility_profile_test.cpp` | `newWindowCommandUsesLatestDefaultsAfterRestart` | A | External 管理器，保留原行为断言。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |
 | `WS/visibility_profile_test.cpp` | `zenDoesNotOverwritePreferences` | A | External 管理器，保留原行为断言。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |
-| `WS/window_placement_test.cpp` | `closeAllCancelsDragBeforeApprovalAndSaving` | C | 补 quick-workspace-drag 的关闭全部与拖动取消。需在关闭批准前取消拖动并核对批准快照、保存快照及拒绝关闭后的布局 |
-| `WS/window_placement_test.cpp` | `closeAllSurvivesManagerDeletionWhileCancellingDrag` | C | 补 quick-workspace-drag 的取消时管理器销毁。旧例直接断言 QWidget::mouseGrabber，Quick 的捕获与取消重入需独立验证 |
+| `WS/window_placement_test.cpp` | `closeAllCancelsDragBeforeApprovalAndSaving` | C | 3.4 迁为 quick-drag-drops 的 `closingAllWindowsEndsADragFirst`（approved / refused 两行）：关闭全部先取消拖动，批准时看到的和保存的布局都是拖动前的；拒绝时布局、页面都回到拖动前，载体关闭，没有鼠标抓取，见 [记录](../../development/verification-log/2026-11.md#剩余拖动-c-类迁到-quick退役-native-drag2026-12-04) |
+| `WS/window_placement_test.cpp` | `closeAllSurvivesManagerDeletionWhileCancellingDrag` | C | 3.4 迁为 quick-strip-drag 的 `theManagerMayGoDuringADrag`（close-all-destroys-manager 行）：关闭全部取消拖动时，布局变化通知里销毁管理器，调用安全返回，见 [记录](../../development/verification-log/2026-11.md#剩余拖动-c-类迁到-quick退役-native-drag2026-12-04) |
 | `WS/window_placement_test.cpp` | `firstFullscreenHasAVisibleRestorePlacement` | C | 补 quick-workspace 的首次显示即全屏及还原位置。旧例先获取已创建且隐藏的 QWidget，Quick 默认投影即显示，前置条件不能原样迁移 |
 | `WS/window_placement_test.cpp` | `freshManagerRestoresNormalPlacement` | A | External + QuickWorkspace，位置与状态取 QQuickWindow。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |
 | `WS/window_placement_test.cpp` | `maximizeStateChangeNotifiesTheHost` | A | Claude 修复 Q5／Q6 后迁到 Quick，原数据和断言保留，见 [记录](../../development/verification-log/2026-11.md#quick-窗口位置的保存与通知2026-12-03)。 |
