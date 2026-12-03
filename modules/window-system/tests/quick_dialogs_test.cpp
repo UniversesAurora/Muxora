@@ -51,7 +51,11 @@ struct Workspace {
     {
         if (!QTest::qWaitFor([this] { return (view = workspace.window(window)); })) return false;
         view->requestActivate();
-        return QTest::qWaitForWindowActive(view);
+        if (!QTest::qWaitForWindowActive(view)) return false;
+        // A shown window publishes its first placement from a zero timer;
+        // an already active window returns above without running it.
+        QCoreApplication::processEvents();
+        return true;
     }
 };
 } // namespace
