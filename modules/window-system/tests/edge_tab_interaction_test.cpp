@@ -87,20 +87,14 @@ private slots:
     void initTestCase() { QVERIFY(chineseUi_.install()); }
     void cleanup() { test::authoredMouseInput().finish(); }
     void peekShowsOnlyTheChosenTabAndPinsOnlyThatTab();
-    void appearanceChangesRelabelRailsInPlace();
     void peekShowsTheRealContentAndSharedBars_data();
     void peekShowsTheRealContentAndSharedBars();
     void edgeBarCornerOwnership_data();
     void edgeBarCornerOwnership();
     void allPinActionsHaveDistinctIconsAndFollowTheEdgeTabs();
     void unpinRepinRestoresTheOriginalGroupAndContentPointers();
-    void tabIconVisibilityUsesTheHostApi();
     void pinnedExtentSurvivesRefreshAndUnpinRepin();
     void sideBarReorderCommandsKeepLiveContent();
-    void autoHidePresentationUsesIndependentFlagsAndPerTabIconOverrides_data();
-    void autoHidePresentationUsesIndependentFlagsAndPerTabIconOverrides();
-    void regularPinnedAndAutoHideTitlesUseIndependentLimits_data();
-    void regularPinnedAndAutoHideTitlesUseIndependentLimits();
     void independentTitleLimitsFollowActualDragPresentations_data();
     void independentTitleLimitsFollowActualDragPresentations();
 };
@@ -330,25 +324,6 @@ void EdgeTabInteractionTest::unpinRepinRestoresTheOriginalGroupAndContentPointer
     QCOMPARE(workspace.content(aPane), aContent); QCOMPARE(workspace.content(bPane), bContent);
     QVERIFY(manager.model().validate().ok);
 }
-void EdgeTabInteractionTest::tabIconVisibilityUsesTheHostApi()
-{
-    WindowManager manager;
-    const auto window = manager.createWindow();
-    const auto tab = manager.addTab(window, content("Content"), options("Tab"));
-    showTestWindow(manager.windowWidget(window)); QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(window)));
-    const auto barForTab = [&]() -> TabBar* {
-        for (auto* bar : manager.windowWidget(window)->findChildren<TabBar*>())
-            for (int i = 0; i < bar->count(); ++i) if (bar->isVisible() && bar->tabData(i).toUuid() == tab) return bar;
-        return nullptr;
-    };
-    auto* bar = barForTab(); QVERIFY(bar); QVERIFY(!bar->tabIcon(0).isNull());
-    QVERIFY(manager.setTabIconVisible(tab, false));
-    bar = barForTab(); QVERIFY(bar); QVERIFY(bar->tabIcon(0).isNull());
-    QVERIFY(!manager.tabOptions(tab).showIcon);
-    QVERIFY(manager.setTabIconVisible(tab, true));
-    bar = barForTab(); QVERIFY(bar); QVERIFY(!bar->tabIcon(0).isNull());
-    QVERIFY(manager.tabOptions(tab).showIcon);
-}
 void EdgeTabInteractionTest::pinnedExtentSurvivesRefreshAndUnpinRepin()
 {
     WindowManager manager;
@@ -419,164 +394,6 @@ void EdgeTabInteractionTest::sideBarReorderCommandsKeepLiveContent()
     QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
     QCOMPARE(workspace.content(pane), aContent);
     QVERIFY(manager.model().validate().ok);
-}
-
-void EdgeTabInteractionTest::autoHidePresentationUsesIndependentFlagsAndPerTabIconOverrides_data()
-{
-    QTest::addColumn<int>("edge");
-    QTest::newRow("left") << int(Edge::Left);
-    QTest::newRow("right") << int(Edge::Right);
-    QTest::newRow("top") << int(Edge::Top);
-    QTest::newRow("bottom") << int(Edge::Bottom);
-}
-
-void EdgeTabInteractionTest::autoHidePresentationUsesIndependentFlagsAndPerTabIconOverrides()
-{
-    QFETCH(int, edge);
-    WindowManager manager; const auto window = manager.createWindow();
-    manager.addTab(window, content("Central"), options("Central"));
-    const QVector<QString> titles{"Side A", "Side B", "Separate group"};
-    QVector<TabId> ids; QVector<PaneId> panes; QVector<QWidget*> contents;
-    for (const auto& title : titles) {
-        auto* widget = content(title); contents.append(widget);
-        const auto id = manager.addTab(window, widget, options(title)); ids.append(id);
-        panes.append(manager.model().tab(id)->activePane);
-    }
-    QVERIFY(manager.moveTabToEdge(ids[0], Edge(edge)));
-    const auto firstGroup = manager.model().groupForTab(ids[0]);
-    QVERIFY(manager.moveTab(ids[1], firstGroup));
-    QVERIFY(manager.moveTabToEdge(ids[2], Edge(edge)));
-    const auto otherGroup = manager.model().groupForTab(ids[2]); QVERIFY(otherGroup != firstGroup);
-    QVERIFY(manager.setTabIconVisible(ids[1], false));
-    auto* host = manager.windowWidget(window); showTestWindow(host); QVERIFY(QTest::qWaitForWindowExposed(host));
-    for (int index = 0; index < ids.size(); ++index) {
-        auto* button = edgeButton(host, ids[index]); QVERIFY(button);
-        QCOMPARE(button->text(), titles[index]); QCOMPARE(button->toolTip(), titles[index]);
-        QCOMPARE(button->accessibleName(), titles[index]); QCOMPARE(button->property("tabNumber").toInt(), 0);
-        QVERIFY(button->icon().isNull());
-    }
-    auto appearance = manager.tabAppearance(); appearance.showNumbers = true; appearance.showIcons = false;
-    QVERIFY(manager.setTabAppearance(appearance));
-    for (const auto id : ids) {
-        auto* button = edgeButton(host, id); QVERIFY(button);
-        QVERIFY(button->icon().isNull()); QCOMPARE(button->property("tabNumber").toInt(), 0);
-    }
-    appearance.showSidebarNumbers = true; appearance.showSidebarIcons = true;
-    QVERIFY(manager.setTabAppearance(appearance));
-    const QVector<int> expectedNumbers{1, 2, 3};
-    for (int index = 0; index < ids.size(); ++index) {
-        auto* button = edgeButton(host, ids[index]); QVERIFY(button);
-        QCOMPARE(button->property("tabNumber").toInt(), expectedNumbers[index]); QCOMPARE(button->text(), titles[index]);
-    }
-    // Suppression by the sidebar preference cannot change the host's own
-    // per-tab flag. Re-enabling it must respect that original exception.
-    appearance.showSidebarIcons = false; QVERIFY(manager.setTabAppearance(appearance));
-    for (const auto id : ids) { auto* button = edgeButton(host, id); QVERIFY(button); QVERIFY(button->icon().isNull()); }
-    QVERIFY(manager.tabOptions(ids[0]).showIcon); QVERIFY(!manager.tabOptions(ids[1]).showIcon);
-    appearance.showSidebarIcons = true; QVERIFY(manager.setTabAppearance(appearance));
-    for (int index = 0; index < ids.size(); ++index) {
-        auto* button = edgeButton(host, ids[index]); QVERIFY(button);
-        QCOMPARE(button->icon().isNull(), index == 1);
-        QCOMPARE(button->property("tabNumber").toInt(), expectedNumbers[index]);
-    }
-    QVERIFY(manager.setTabIconVisible(ids[1], true));
-    QVERIFY(edgeButton(host, ids[1])); QVERIFY(!edgeButton(host, ids[1])->icon().isNull());
-    QVERIFY(manager.setTabIconVisible(ids[1], false));
-    QVERIFY(edgeButton(host, ids[1])); QVERIFY(edgeButton(host, ids[1])->icon().isNull());
-    // The number follows the entire same-edge rail across model groups,
-    // including reordering inside one of those groups.
-    QVERIFY(manager.moveTab(ids[1], firstGroup, Placement::Center, 0));
-    QCOMPARE(manager.model().group(firstGroup)->tabs, (QVector<TabId>{ids[1], ids[0]}));
-    for (int index = 0; index < ids.size(); ++index) {
-        auto* button = edgeButton(host, ids[index]); QVERIFY(button);
-        QCOMPARE(button->property("tabNumber").toInt(), index == 0 ? 2 : index == 1 ? 1 : 3);
-        QCOMPARE(button->text(), titles[index]); QCOMPARE(button->toolTip(), titles[index]);
-    }
-    appearance.showSidebarNumbers = false; QVERIFY(manager.setTabAppearance(appearance));
-    for (int index = 0; index < ids.size(); ++index) {
-        auto* button = edgeButton(host, ids[index]); QVERIFY(button); QCOMPARE(button->property("tabNumber").toInt(), 0);
-        QCOMPARE(manager.model().tab(ids[index])->activePane, panes[index]);
-        QCOMPARE(manager.paneWidget(panes[index]), contents[index]);
-        QCOMPARE(manager.model().tab(ids[index])->title, titles[index]);
-    }
-    QCOMPARE(manager.model().groupForTab(ids[2]), otherGroup); QVERIFY(manager.model().validate());
-}
-
-void EdgeTabInteractionTest::appearanceChangesRelabelRailsInPlace()
-{
-    // Tab appearance only relabels built strips: an open peek stays open and
-    // the rail keeps its buttons, which only change length.
-    WindowManager manager; auto appearance = manager.tabAppearance();
-    appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 160;
-    QVERIFY(manager.setTabAppearance(appearance));
-    const auto window = manager.createWindow();
-    manager.addTab(window, content("Central"), options("Central"));
-    auto* sideContent = content("Side content");
-    const auto side = manager.addTab(window, sideContent, options(QString(30, QLatin1Char('W'))));
-    QVERIFY(manager.moveTabToEdge(side, Edge::Left));
-    auto* host = manager.windowWidget(window); showTestWindow(host); QVERIFY(QTest::qWaitForWindowExposed(host));
-    QVERIFY(manager.activateTab(side));
-    const QPointer<QWidget> peek = host->findChild<QFrame*>("PeekPanel"); QVERIFY(peek);
-    QTRY_VERIFY(sideContent->isVisible());
-    const QPointer<QAbstractButton> button = edgeButton(host, side); QVERIFY(button);
-    const int before = button->height();
-    // The first show reports the window placement from a zero-delay timer.
-    // Let it run so the spy counts only the appearance change.
-    QCoreApplication::processEvents();
-    QSignalSpy changes(&manager, &WindowManager::layoutChanged);
-    appearance.maximumSidebarTitleWidth = 40; QVERIFY(manager.setTabAppearance(appearance));
-    QCoreApplication::processEvents();
-    QCOMPARE(changes.size(), 1);
-    QVERIFY(peek && peek->isVisible()); QVERIFY(sideContent->isVisible());
-    QCOMPARE(edgeButton(host, side), button.data());
-    QCOMPARE(button->height(), before - 120);
-    appearance.showSidebarNumbers = true; QVERIFY(manager.setTabAppearance(appearance));
-    QCoreApplication::processEvents();
-    QCOMPARE(edgeButton(host, side), button.data()); QCOMPARE(button->property("tabNumber").toInt(), 1);
-    QVERIFY(peek && peek->isVisible());
-    QCOMPARE(manager.saveLayout().value("tabAppearance").toObject().value("maximumSidebarTitleWidth").toInt(), 40);
-}
-
-void EdgeTabInteractionTest::regularPinnedAndAutoHideTitlesUseIndependentLimits_data()
-{
-    QTest::addColumn<bool>("clipTabs"); QTest::addColumn<bool>("clipSidebar");
-    for (const bool tabs : {false, true}) for (const bool sidebar : {false, true})
-        QTest::newRow(qPrintable(QString("tabs-%1-sidebar-%2").arg(tabs).arg(sidebar))) << tabs << sidebar;
-}
-
-void EdgeTabInteractionTest::regularPinnedAndAutoHideTitlesUseIndependentLimits()
-{
-    QFETCH(bool, clipTabs); QFETCH(bool, clipSidebar);
-    WindowManager manager; auto appearance = manager.tabAppearance();
-    appearance.showIcons = false; appearance.showSidebarIcons = false;
-    appearance.showNumbers = false; appearance.showSidebarNumbers = false;
-    appearance.clipTitles = clipTabs; appearance.maximumTitleWidth = 73;
-    appearance.clipSidebarTitles = clipSidebar; appearance.maximumSidebarTitleWidth = 137;
-    QVERIFY(manager.setTabAppearance(appearance));
-    const auto window = manager.createWindow(WindowKind::Workbench, {"Independent title limits", {900, 650}});
-    const QString title(25, QLatin1Char('W'));
-    const auto regular = manager.addTab(window, content("Regular"), options(title));
-    const auto pinned = manager.addTab(window, content("Pinned"), options(title));
-    const auto sidebar = manager.addTab(window, content("Sidebar"), options(title));
-    QVERIFY(manager.moveTabToEdge(pinned, Edge::Left, true));
-    QVERIFY(manager.moveTabToEdge(sidebar, Edge::Right));
-    auto* host = manager.windowWidget(window); showTestWindow(host);
-    QVERIFY(QTest::qWaitForWindowExposed(host));
-    for (const auto tab : {regular, pinned}) {
-        auto* group = groupView(host, manager.model().groupForTab(tab)); QVERIFY(group);
-        auto* bar = group->tabBar();
-        const int natural = bar->fontMetrics().size(Qt::TextShowMnemonic | Qt::TextSingleLine, title).width();
-        QVERIFY(natural > appearance.maximumTitleWidth);
-        QCOMPARE(bar->contentTabRect(0).width(), stripTabWidth(bar, 0, clipTabs ? appearance.maximumTitleWidth : natural));
-        QCOMPARE(bar->tabText(0), title);
-    }
-    auto* button = edgeButton(host, sidebar); QVERIFY(button);
-    const int natural = button->fontMetrics().horizontalAdvance(title);
-    QVERIFY(natural > appearance.maximumSidebarTitleWidth);
-    if (clipSidebar) QCOMPARE(button->height(), appearance.maximumSidebarTitleWidth + 16);
-    else QVERIFY(button->height() >= natural + 16);
-    QCOMPARE(manager.model().tab(sidebar)->title, title); QCOMPARE(button->text(), title);
-    QCOMPARE(button->toolTip(), title); QCOMPARE(button->accessibleName(), title);
 }
 
 void EdgeTabInteractionTest::independentTitleLimitsFollowActualDragPresentations_data()

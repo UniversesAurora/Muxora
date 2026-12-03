@@ -2,19 +2,31 @@
 // Phase 10.3, Quick sidebar rail (window interaction design, sidebars):
 // order along the rail, the all-pin action at its end, drops by pointer,
 // the dragged tab's gap, scrolling only when the tabs overflow, the wheel
-// and drag hover, and the anchored active tab.
+// and drag hover, the anchored active tab, and clipped titles. The rails of
+// a workspace window add hits across groups, gaps that leave the model,
+// and the sidebar's own icon, number and title settings.
 #include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
+#include "quick/group_item.hpp"
+#include "quick/peek_item.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
+#include "quick/tab_bar_item.hpp"
+#include "style/tab_label_geometry.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QAccessible>
 #include <QCoreApplication>
+#include <QGuiApplication>
+#include <QJsonObject>
+#include <QPointer>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTest>
 #include <QWheelEvent>
 #include <algorithm>
+#include <climits>
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -91,7 +103,7 @@ struct Workspace {
     {
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), size});
-        manager.addTab(window, {QStringLiteral("Center"), QStringLiteral("test"), {}});
+        center = manager.addTab(window, {QStringLiteral("Center"), QStringLiteral("test"), {}});
     }
     // A tab on `edge`, in `group` when given, else in a new group there.
     TabId addSide(Edge edge, const QString& title, GroupId group = {})
@@ -113,7 +125,17 @@ struct Workspace {
     WindowManager manager{WindowManager::Presentation::External};
     QuickWorkspace workspace{manager};
     WindowId window;
+    TabId center;
 };
+
+// Content shows when it sits in a window, visible, with a real size.
+bool shown(const QQuickItem* item)
+{
+    if (!item || !item->window() || item->width() <= 0 || item->height() <= 0) return false;
+    for (auto* ancestor = item; ancestor; ancestor = ancestor->parentItem())
+        if (!ancestor->isVisible()) return false;
+    return true;
+}
 
 Edge rowEdge() { QFETCH(int, edge); return Edge(edge); }
 int along(Edge edge, QSizeF size) { return int(edge == Edge::Left || edge == Edge::Right ? size.height() : size.width()); }
@@ -518,6 +540,174 @@ private slots:
             }
             QCOMPARE(leading(), 0);
         }
+    }
+
+    // The sidebar's icon and number settings are its own: the strips' do not
+    // reach the rails. A tab's own icon setting holds on the strip and on the
+    // rail, whatever the sidebar setting; numbers run along the whole rail
+    // across its groups and follow a reorder.
+    void sidebarIconsAndNumbersHaveTheirOwnSettings_data() { addEdges(); }
+    void sidebarIconsAndNumbersHaveTheirOwnSettings()
+    {
+        const auto edge = rowEdge();
+        Workspace w;
+        const auto center = w.center;
+        const QVector<QString> titles{QStringLiteral("Side A"), QStringLiteral("Side B"), QStringLiteral("Separate group")};
+        QVector<TabId> ids;
+        ids << w.addSide(edge, titles[0]);
+        const auto firstGroup = w.manager.model().groupForTab(ids[0]);
+        ids << w.addSide(edge, titles[1], firstGroup) << w.addSide(edge, titles[2]);
+        QVERIFY(w.manager.model().groupForTab(ids[2]) != firstGroup);
+        QVERIFY(w.manager.setTabIconVisible(ids[1], false));
+        QVERIFY(w.show());
+        QTRY_VERIFY(w.rail(edge) && w.rail(edge)->buttons().size() == 3);
+        QVector<QPointer<QQuickItem>> contents;
+        for (const auto id : ids) {
+            contents << w.workspace.content(w.manager.model().tab(id)->activePane);
+            QVERIFY(contents.last());
+        }
+        const auto expect = [&](const QVector<bool>& icons, const QVector<int>& numbers) {
+            for (int index = 0; index < ids.size(); ++index) {
+                auto* button = w.button(edge, ids[index]);
+                if (!button) return false;
+                if (button->showsIcon() != icons[index] || button->number() != numbers[index] || button->title() != titles[index]) return false;
+            }
+            return true;
+        };
+        QVERIFY(expect({false, false, false}, {0, 0, 0}));
+        // The center strip shows the tab's own icon; its setting is the host's.
+        const auto centerIcon = [&] {
+            auto* group = w.dock()->group(w.manager.model().groupForTab(center));
+            return !group->tabBar()->controller().tabIcon(0).isNull();
+        };
+        QVERIFY(centerIcon());
+        QVERIFY(w.manager.setTabIconVisible(center, false));
+        QTRY_VERIFY(!centerIcon()); QVERIFY(!w.manager.tabOptions(center).showIcon);
+        QVERIFY(w.manager.setTabIconVisible(center, true));
+        QTRY_VERIFY(centerIcon()); QVERIFY(w.manager.tabOptions(center).showIcon);
+
+        auto appearance = w.manager.tabAppearance();
+        appearance.showNumbers = true; appearance.showIcons = false;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        QTRY_VERIFY(expect({false, false, false}, {0, 0, 0}));
+        appearance.showSidebarNumbers = true; appearance.showSidebarIcons = true;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        QTRY_VERIFY(expect({true, false, true}, {1, 2, 3}));
+        // Turning the sidebar's icons off and on keeps the tab's own choice.
+        appearance.showSidebarIcons = false;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        QTRY_VERIFY(expect({false, false, false}, {1, 2, 3}));
+        QVERIFY(w.manager.tabOptions(ids[0]).showIcon); QVERIFY(!w.manager.tabOptions(ids[1]).showIcon);
+        appearance.showSidebarIcons = true;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        QTRY_VERIFY(expect({true, false, true}, {1, 2, 3}));
+        QVERIFY(w.manager.setTabIconVisible(ids[1], true));
+        QTRY_VERIFY(expect({true, true, true}, {1, 2, 3}));
+        QVERIFY(w.manager.setTabIconVisible(ids[1], false));
+        QTRY_VERIFY(expect({true, false, true}, {1, 2, 3}));
+        QVERIFY(w.manager.moveTab(ids[1], firstGroup, Placement::Center, 0));
+        QCOMPARE(w.manager.model().group(firstGroup)->tabs, (QVector<TabId>{ids[1], ids[0]}));
+        QTRY_VERIFY(expect({true, false, true}, {2, 1, 3}));
+        appearance.showSidebarNumbers = false;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        QTRY_VERIFY(expect({true, false, true}, {0, 0, 0}));
+        for (int index = 0; index < ids.size(); ++index) {
+            QCOMPARE(w.workspace.content(w.manager.model().tab(ids[index])->activePane), contents[index].data());
+            QCOMPARE(w.manager.model().tab(ids[index])->title, titles[index]);
+        }
+        QVERIFY(w.manager.model().validate().ok);
+    }
+
+    // Strip tabs, central or pinned, clip to the tabs' limit and rail
+    // buttons to the sidebar's, each setting alone; every title stays whole.
+    void eachTitleLimitAppliesToItsOwnTabs()
+    {
+        Workspace w;
+        auto appearance = w.manager.tabAppearance();
+        appearance.showIcons = false; appearance.showSidebarIcons = false;
+        appearance.showNumbers = false; appearance.showSidebarNumbers = false;
+        appearance.maximumTitleWidth = 73; appearance.maximumSidebarTitleWidth = 137;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        const QString title(25, QLatin1Char('W'));
+        const auto regular = w.manager.addTab(w.window, {title, QStringLiteral("test"), {}});
+        const auto pinned = w.manager.addTab(w.window, {title, QStringLiteral("test"), {}});
+        QVERIFY(w.manager.moveTabToEdge(pinned, Edge::Left, true));
+        const auto sidebar = w.addSide(Edge::Right, title);
+        QVERIFY(w.show());
+        QTRY_VERIFY(w.button(Edge::Right, sidebar));
+        const auto stripWidth = [&](TabId tab) {
+            const auto group = w.manager.model().groupForTab(tab);
+            const auto& strip = w.dock()->group(group)->tabBar()->controller();
+            const int index = int(w.manager.model().group(group)->tabs.indexOf(tab));
+            return strip.tabText(index) == title ? strip.tabRect(index).width() : -1;
+        };
+        const auto railLength = [&] {
+            auto* button = w.button(Edge::Right, sidebar);
+            return button && button->title() == title ? int(button->height()) : -1;
+        };
+        const auto apply = [&](bool tabs, bool rail) {
+            appearance.clipTitles = tabs; appearance.clipSidebarTitles = rail;
+            QVERIFY(w.manager.setTabAppearance(appearance));
+            QCoreApplication::processEvents();
+        };
+        apply(false, false);
+        const int regularNatural = stripWidth(regular), pinnedNatural = stripWidth(pinned), railNatural = railLength();
+        QVERIFY(regularNatural > 0); QVERIFY(pinnedNatural > 0); QVERIFY(railNatural > 0);
+        const int thickness = w.rail(Edge::Right)->thickness();
+        const int railClipped = RailButtonItem::extent(title, false, 0, thickness, true, 137);
+        QVERIFY(railClipped < railNatural);
+        QVERIFY(railClipped != RailButtonItem::extent(title, false, 0, thickness, true, 73));
+        apply(true, false);
+        const int regularClipped = stripWidth(regular);
+        QVERIFY(regularClipped > 0); QVERIFY(regularClipped < regularNatural);
+        QCOMPARE(stripWidth(pinned), regularClipped); QVERIFY(regularClipped < pinnedNatural);
+        QCOMPARE(railLength(), railNatural);
+        apply(false, true);
+        QCOMPARE(stripWidth(regular), regularNatural); QCOMPARE(stripWidth(pinned), pinnedNatural);
+        QCOMPARE(railLength(), railClipped);
+        apply(true, true);
+        QCOMPARE(stripWidth(regular), regularClipped); QCOMPARE(stripWidth(pinned), regularClipped);
+        QCOMPARE(railLength(), railClipped);
+        for (const auto tab : {regular, pinned, sidebar}) QCOMPARE(w.manager.model().tab(tab)->title, title);
+    }
+
+    // A setting change relabels the rail in place: the same buttons with
+    // their new length and number, the open panel and its content stay, and
+    // the window saves the new setting.
+    void settingChangesRelabelTheRailInPlace()
+    {
+        Workspace w;
+        auto appearance = w.manager.tabAppearance();
+        appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 160;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        const auto side = w.addSide(Edge::Left, QString(30, QLatin1Char('W')));
+        QVERIFY(w.show());
+        QTRY_VERIFY(w.button(Edge::Left, side));
+        QVERIFY(w.manager.activateTab(side));
+        QTRY_VERIFY(w.dock()->peek());
+        const QPointer<QQuickItem> peek = w.dock()->peek();
+        const QPointer<QQuickItem> content = w.workspace.content(w.manager.model().tab(side)->activePane);
+        QTRY_VERIFY(shown(content));
+        const QPointer<RailButtonItem> button = w.button(Edge::Left, side);
+        const int before = int(button->height());
+        QCoreApplication::processEvents();
+        QSignalSpy changes(&w.manager, &WindowManager::layoutChanged);
+        appearance.maximumSidebarTitleWidth = 40;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        QCoreApplication::processEvents();
+        QCOMPARE(changes.size(), 1);
+        QCOMPARE(w.button(Edge::Left, side), button.data());
+        QCOMPARE(int(button->height()), before - 120);
+        QVERIFY(peek); QCOMPARE(w.dock()->peek(), peek.data()); QVERIFY(peek->isVisible());
+        QVERIFY(shown(content));
+        appearance.showSidebarNumbers = true;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        QCoreApplication::processEvents();
+        QCOMPARE(w.button(Edge::Left, side), button.data());
+        QCOMPARE(button->number(), 1);
+        QVERIFY(peek); QVERIFY(peek->isVisible()); QVERIFY(shown(content));
+        QCOMPARE(w.manager.saveLayout().value(QStringLiteral("tabAppearance")).toObject()
+                     .value(QStringLiteral("maximumSidebarTitleWidth")).toInt(), 40);
     }
 
     void wheelScrollsWithinTheTrackAndRebuildsKeepTheActiveTab()

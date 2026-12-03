@@ -31,6 +31,8 @@ public:
     void setThickness(int thickness);
     void setPreset(std::optional<TabColorPreset> preset);
     void setPresentation(QIcon icon, int number);
+    [[nodiscard]] bool showsIcon() const { return !icon_.isNull(); }
+    [[nodiscard]] int number() const { return number_; }
     void setTitleClipping(bool enabled, int maximumWidth);
     void setChecked(bool checked);
     [[nodiscard]] bool isChecked() const { return checked_; }
