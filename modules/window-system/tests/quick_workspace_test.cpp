@@ -393,6 +393,277 @@ private slots:
         QTRY_VERIFY(!dock->rail(Edge::Bottom));
     }
 
+    // A sidebar panel shows only its chosen tab, without a strip; its pin
+    // button pins that tab alone and closes the panel.
+    void aPanelShowsOnlyItsTabAndPinsOnlyThatTab()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        manager.addTab(window, named(QStringLiteral("Center")));
+        const auto a = manager.addTab(window, named(QStringLiteral("A")));
+        const auto b = manager.addTab(window, named(QStringLiteral("B")));
+        QVERIFY(manager.moveTabToEdge(a, Edge::Left));
+        QVERIFY(manager.moveTab(b, manager.model().groupForTab(a)));
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        QVERIFY(manager.activateTab(a));
+        QTRY_VERIFY(dock->peek());
+        QCOMPARE(dock->peekTab(), a);
+        auto* aContent = workspace.content(manager.model().tab(a)->activePane);
+        QTRY_VERIFY(shownIn(aContent, quickWindow));
+        QVERIFY(aContent->width() > 120); QVERIFY(aContent->height() > 80);
+        QVERIFY(!shownIn(workspace.content(manager.model().tab(b)->activePane), quickWindow));
+        QVERIFY(dock->peek()->findChildren<quick::TabBarItem*>().isEmpty());
+        quick::ButtonItem* pin = nullptr;
+        for (auto* button : dock->peek()->findChildren<quick::ButtonItem*>())
+            if (button->toolTip() == QCoreApplication::translate("WindowSystem", "Pin and reserve layout space")) pin = button;
+        QVERIFY(pin);
+        QTest::mouseClick(quickWindow, Qt::LeftButton, {}, pin->mapToScene(pin->boundingRect().center()).toPoint());
+        QTRY_COMPARE(manager.model().group(manager.model().groupForTab(a))->location, GroupLocation::Pinned);
+        QCOMPARE(manager.model().group(manager.model().groupForTab(b))->location, GroupLocation::AutoHide);
+        QTRY_VERIFY(!dock->peek());
+        QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 1);
+        QCOMPARE(dock->rail(Edge::Left)->buttons().first()->tab(), b);
+        QVERIFY(manager.model().validate().ok);
+    }
+
+    // The rail's pin-all pins every tab on its side; on the pinned group,
+    // unpin current returns only the active tab and unpin all every tab.
+    void pinAndUnpinActionsReachTheirTabs()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        manager.addTab(window, named(QStringLiteral("Center")));
+        const auto a = manager.addTab(window, named(QStringLiteral("A")));
+        const auto b = manager.addTab(window, named(QStringLiteral("B")));
+        QVERIFY(manager.moveTabToEdge(a, Edge::Left));
+        const auto group = manager.model().groupForTab(a);
+        QVERIFY(manager.moveTab(b, group));
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        const auto action = [&](QQuickItem* in, const char* tip) -> quick::ButtonItem* {
+            for (auto* button : in->findChildren<quick::ButtonItem*>())
+                if (button->isVisible() && button->toolTip() == QCoreApplication::translate("WindowSystem", tip)) return button;
+            return nullptr;
+        };
+        const auto click = [&](quick::ButtonItem* button) {
+            QTest::mouseClick(quickWindow, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+        };
+        const auto location = [&](TabId tab) { return manager.model().group(manager.model().groupForTab(tab))->location; };
+        QTRY_VERIFY(dock->rail(Edge::Left));
+        auto* pinAll = action(dock->rail(Edge::Left), "Pin all sidebar tabs");
+        QVERIFY(pinAll);
+        click(pinAll);
+        QTRY_COMPARE(location(a), GroupLocation::Pinned);
+        QCOMPARE(location(b), GroupLocation::Pinned);
+        QTRY_VERIFY(!dock->rail(Edge::Left));
+        QVERIFY(manager.activateTab(a));
+        QTRY_VERIFY(dock->group(manager.model().groupForTab(a)));
+        auto* unpin = action(dock->group(manager.model().groupForTab(a)), "Unpin current tab");
+        QVERIFY(unpin);
+        QVERIFY(action(dock->group(manager.model().groupForTab(a)), "Unpin all sidebar tabs"));
+        click(unpin);
+        QTRY_COMPARE(location(a), GroupLocation::AutoHide);
+        QCOMPARE(location(b), GroupLocation::Pinned);
+        QVERIFY(manager.pinTab(a, true));
+        QTRY_VERIFY(dock->group(manager.model().groupForTab(a)));
+        QTRY_VERIFY(action(dock->group(manager.model().groupForTab(a)), "Unpin all sidebar tabs"));
+        click(action(dock->group(manager.model().groupForTab(a)), "Unpin all sidebar tabs"));
+        QTRY_COMPARE(location(a), GroupLocation::AutoHide);
+        QCOMPARE(location(b), GroupLocation::AutoHide);
+        QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 2);
+        QVERIFY(manager.model().validate().ok);
+    }
+
+    // A pinned region set to an extent keeps it when it is unpinned and
+    // pinned again, when another group changes and when the window resizes.
+    void aPinnedRegionKeepsTheExtentItWasGiven()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Extent"), QSize(1100, 760)});
+        const auto side = manager.addTab(window, named(QStringLiteral("Side")));
+        const auto central = manager.addTab(window, named(QStringLiteral("Central")));
+        QVERIFY(manager.moveTabToEdge(side, Edge::Left, true));
+        const auto group = manager.model().groupForTab(side);
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        QVERIFY(manager.execute(QStringLiteral("layout.setEdgeExtent"), {{QStringLiteral("group"), group}, {QStringLiteral("extent"), 347}}, window));
+        QVERIFY(manager.pinTab(side, false)); QVERIFY(manager.pinTab(side, true));
+        QCOMPARE(manager.model().groupForTab(side), group);
+        QTRY_COMPARE(dock->groupRect(group).width(), 347);
+        QVERIFY(!manager.addTab(window, named(QStringLiteral("Another")), manager.model().groupForTab(central)).isNull());
+        QTRY_COMPARE(dock->groupRect(group).width(), 347);
+        quickWindow->resize(1440, 920);
+        QTRY_COMPARE(quickWindow->width(), 1440);
+        QTRY_COMPARE(dock->groupRect(group).width(), 347);
+        QVERIFY(manager.pinTab(side, false)); QVERIFY(manager.pinTab(side, true));
+        QTRY_COMPARE(dock->groupRect(group).width(), 347);
+        QCOMPARE(manager.model().group(group)->edgeExtent, 347);
+    }
+
+    // Any set of rails shares the corners without overlapping: the bottom
+    // rail spans the window, the side rails stop above it, the top rail
+    // runs between them; each all-pin action stays inside its own rail and
+    // the groups stay inside what the rails leave. Hiding the sidebars
+    // gives the groups the whole area; showing them puts the rails back.
+    void railsShareTheCornersInEveryCombination_data()
+    {
+        QTest::addColumn<int>("edges");
+        for (int mask = 0; mask < 16; ++mask)
+            QTest::newRow(qPrintable(QStringLiteral("edges-%1").arg(mask, 4, 2, QChar('0')))) << mask;
+    }
+    void railsShareTheCornersInEveryCombination()
+    {
+        QFETCH(int, edges);
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        manager.addTab(window, named(QStringLiteral("Central")));
+        const QVector<Edge> all{Edge::Left, Edge::Right, Edge::Top, Edge::Bottom};
+        for (int index = 0; index < all.size(); ++index) if (edges & (1 << index)) {
+            const auto tab = manager.addTab(window, named(QStringLiteral("Edge %1").arg(index)));
+            QVERIFY(manager.moveTabToEdge(tab, all[index]));
+        }
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        QTRY_COMPARE(dock->edgeBarRects().size(), qPopulationCount(uint(edges)));
+        const auto bars = dock->edgeBarRects();
+        const auto area = dock->globalRect();
+        for (int index = 0; index < all.size(); ++index) QCOMPARE(bars.contains(all[index]), bool(edges & (1 << index)));
+        for (const auto edge : {Edge::Left, Edge::Right}) if (bars.contains(edge)) {
+            const auto bar = bars[edge];
+            QCOMPARE(edge == Edge::Left ? bar.left() : bar.right(), edge == Edge::Left ? area.left() : area.right());
+            QCOMPARE(bar.top(), area.top());
+            if (bars.contains(Edge::Bottom)) QVERIFY(bar.bottom() < bars[Edge::Bottom].top());
+            else QCOMPARE(bar.bottom(), area.bottom());
+        }
+        if (bars.contains(Edge::Top)) {
+            const auto top = bars[Edge::Top];
+            QCOMPARE(top.top(), area.top());
+            if (bars.contains(Edge::Left)) QVERIFY(top.left() > bars[Edge::Left].right()); else QCOMPARE(top.left(), area.left());
+            if (bars.contains(Edge::Right)) QVERIFY(top.right() < bars[Edge::Right].left()); else QCOMPARE(top.right(), area.right());
+        }
+        if (bars.contains(Edge::Bottom)) {
+            const auto bottom = bars[Edge::Bottom];
+            QCOMPARE(bottom.bottom(), area.bottom());
+            QCOMPARE(bottom.left(), area.left()); QCOMPARE(bottom.right(), area.right());
+        }
+        for (auto first = bars.cbegin(); first != bars.cend(); ++first)
+            for (auto second = bars.cbegin(); second != bars.cend(); ++second)
+                if (first.key() != second.key()) QVERIFY(!first.value().intersects(second.value()));
+        for (auto bar = bars.cbegin(); bar != bars.cend(); ++bar) {
+            quick::ButtonItem* pinAll = nullptr;
+            for (auto* button : dock->rail(bar.key())->findChildren<quick::ButtonItem*>())
+                if (button->toolTip() == QCoreApplication::translate("WindowSystem", "Pin all sidebar tabs")) pinAll = button;
+            QVERIFY(pinAll);
+            const QRect button(pinAll->mapToGlobal(QPointF()).toPoint(), pinAll->size().toSize());
+            QVERIFY(bar.value().contains(button));
+            for (auto other = bars.cbegin(); other != bars.cend(); ++other)
+                if (other.key() != bar.key()) QVERIFY(!button.adjusted(-1, -1, 1, 1).intersects(other.value()));
+        }
+        QRect free = area;
+        if (bars.contains(Edge::Left)) free.setLeft(bars[Edge::Left].right() + 1);
+        if (bars.contains(Edge::Right)) free.setRight(bars[Edge::Right].left() - 1);
+        if (bars.contains(Edge::Top)) free.setTop(bars[Edge::Top].bottom() + 1);
+        if (bars.contains(Edge::Bottom)) free.setBottom(bars[Edge::Bottom].top() - 1);
+        QVERIFY(free.contains(dock->centralRectGlobal()));
+        QVERIFY(manager.setSideBarsVisible(window, false));
+        QTRY_VERIFY(dock->edgeBarRects().isEmpty());
+        QVERIFY(area.contains(dock->centralRectGlobal()));
+        if (edges) QTRY_VERIFY(!free.contains(dock->centralRectGlobal()));
+        QVERIFY(manager.setSideBarsVisible(window, true));
+        QTRY_COMPARE(dock->edgeBarRects(), bars);
+        QTRY_VERIFY(free.contains(dock->centralRectGlobal()));
+    }
+
+    void unpinRepinRestoresTheOriginalGroupAndContentPointers()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto a = manager.addTab(window, named(QStringLiteral("A")));
+        const auto b = manager.addTab(window, named(QStringLiteral("B")));
+        const auto aPane = manager.model().tab(a)->activePane;
+        const auto bPane = manager.model().tab(b)->activePane;
+        QTRY_VERIFY(workspace.content(aPane) && workspace.content(bPane));
+        auto* aContent = workspace.content(aPane); auto* bContent = workspace.content(bPane);
+        QVERIFY(manager.moveTabToEdge(a, Edge::Right, true));
+        const auto group = manager.model().groupForTab(a);
+        QVERIFY(manager.moveTab(b, group));
+        QVERIFY(manager.pinTab(a, false));
+        QCOMPARE(manager.model().group(group)->tabs, (QVector<TabId>{b}));
+        QVERIFY(manager.pinEdge(window, Edge::Right, false));
+        QVERIFY(manager.pinTab(b, true)); QVERIFY(manager.pinTab(a, true));
+        QCOMPARE(manager.model().group(group)->tabs, (QVector<TabId>{a, b}));
+        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+        QCOMPARE(workspace.content(aPane), aContent); QCOMPARE(workspace.content(bPane), bContent);
+        QVERIFY(manager.model().validate().ok);
+    }
+
+    void sideBarReorderCommandsKeepLiveContent()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto a = manager.addTab(window, named(QStringLiteral("A")));
+        const auto b = manager.addTab(window, named(QStringLiteral("B")));
+        const auto c = manager.addTab(window, named(QStringLiteral("C")));
+        const auto pane = manager.model().tab(a)->activePane;
+        QTRY_VERIFY(workspace.content(pane));
+        auto* aContent = workspace.content(pane);
+        QVERIFY(manager.moveTabToEdge(a, Edge::Left));
+        QVERIFY(manager.moveTab(b, manager.model().groupForTab(a)));
+        QVERIFY(manager.moveTabToEdge(c, Edge::Left));
+        QVERIFY(manager.activateTab(a));
+        const auto order = [&] { return manager.model().autoHiddenTabs(window, Edge::Left); };
+        const auto step = [&](const char* command, const QVector<TabId>& expected) {
+            return manager.execute(QString::fromLatin1(command), {}, window) && order() == expected;
+        };
+        QVERIFY(step("workspace.reorderTab.previous", {b, c, a}));
+        QVERIFY(step("workspace.reorderTab.next", {a, b, c}));
+        QVERIFY(step("workspace.reorderTab.next", {b, a, c}));
+        QVERIFY(step("workspace.reorderTab.next", {b, c, a}));
+        QVERIFY(step("workspace.reorderTab.next", {a, b, c}));
+        QVERIFY(step("workspace.reorderTab.previous", {b, c, a}));
+        QVERIFY(step("workspace.reorderTab.previous", {b, a, c}));
+        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+        QCOMPARE(workspace.content(pane), aContent);
+        QCOMPARE(manager.commands().find(QStringLiteral("workspace.reorderTab.previous"))->shortcut, QKeySequence(QStringLiteral("Ctrl+Shift+PgUp")));
+        QCOMPARE(manager.commands().find(QStringLiteral("workspace.reorderTab.next"))->shortcut, QKeySequence(QStringLiteral("Ctrl+Shift+PgDown")));
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->setFlag(Qt::WindowStaysOnTopHint); view->show();
+        QVERIFY(QTest::qWaitForWindowExposed(view));
+        QTest::keyClick(view, Qt::Key_PageDown, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(order(), (QVector<TabId>{b, c, a}));
+        QTest::keyClick(view, Qt::Key_PageUp, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(order(), (QVector<TabId>{b, a, c}));
+        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+        QCOMPARE(workspace.content(pane), aContent);
+        QVERIFY(manager.model().validate().ok);
+    }
+
     void theHeaderRowControlsItsWindow()
     {
         WindowManager manager(WindowManager::Presentation::External);
