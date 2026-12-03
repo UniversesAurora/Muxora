@@ -229,7 +229,8 @@ void TabDrag::selectTarget()
 {
     if (!active_ || chooser_) return;
     // A tab still on its strip tears out first, as in the Widgets drag.
-    if (!detached_ && !detach(lastGlobal_)) { cancel(); return; }
+    const QPointer<TabDrag> self(this);
+    if (!detached_ && !detach(lastGlobal_)) { if (self) cancel(); return; }
     QVector<MenuItemDescription> items;
     for (const auto id : manager_.model().windowOrder()) {
         if (id == movingWindow_) continue;
@@ -326,8 +327,11 @@ bool TabDrag::detach(QPoint global)
     if (auto* source = surfaces_(sourceWindow_)) source->clearDragPresentation();
     lifted_ = false;
     undo_ = checkpoint_ ? checkpoint_() : std::function<void()>();
+    // Its notification may take the workspace, and this drag, with it.
+    const QPointer<TabDrag> self(this);
     const auto id = folder_.isNull() ? manager_.detachTab(tab_, WindowKind::Floating)
                                      : manager_.detachTabFolder(folder_, WindowKind::Floating);
+    if (!self) return false;
     auto* window = id.isNull() ? nullptr : realize_(id);
     if (!window) return false;
     detached_ = true; movingWindow_ = id; moving_ = window;
@@ -387,6 +391,7 @@ void TabDrag::update(QPoint global)
 {
     lastGlobal_ = global;
     if (!carriedExists()) return cancel();
+    const QPointer<TabDrag> self(this);
     auto* source = surfaces_(sourceWindow_);
     auto* sourceView = source ? source->group(sourceGroup_) : nullptr;
     auto* sourceRail = source && sourceRail_ ? source->rail(*sourceRail_) : nullptr;
@@ -405,7 +410,7 @@ void TabDrag::update(QPoint global)
             // The gap follows the carried button's edges, as in a strip.
             target_.insertionIndex = sourceRail->insertionIndex(global, QRect(global - grab_.offset, grab_.sourceSize));
         } else {
-            if (!detach(global)) return cancel();
+            if (!detach(global)) return self ? cancel() : void();
             target_ = hit(global);
         }
     } else if (!sourceView) {
@@ -418,7 +423,7 @@ void TabDrag::update(QPoint global)
         target_.windowRect = source->globalRect();
         target_.insertionIndex = sourceView->insertionIndex(global, carried());
     } else {
-        if (!detach(global)) return cancel();
+        if (!detach(global)) return self ? cancel() : void();
         target_ = hit(global);
     }
     const bool insertion = target_.accepted && target_.insertionIndex >= 0 && !target_.toEdgeBar;
