@@ -456,8 +456,12 @@ public static class QuietDesktopNative {
             SetWindowPlacement(new IntPtr(state.Handle), ref placement);
         }
         if (!Wait(states, state => !SameWindow(state) ||
-                PlacementRestored(state), 5000))
-            throw new InvalidOperationException("Some application windows have not restored; keep the recovery snapshot and run -Restore again.");
+                PlacementRestored(state), 5000)) {
+            var remaining = new List<string>();
+            foreach (var state in states) if (SameWindow(state) && !PlacementRestored(state))
+                remaining.Add("0x" + state.Handle.ToString("x") + " PID " + state.Process + " " + state.Class);
+            throw new InvalidOperationException("Some application windows have not restored; keep the recovery snapshot and run -Restore again: " + string.Join("; ", remaining));
+        }
         if (foreground != null && SameWindow(foreground)) SetForegroundWindow(new IntPtr(foreground.Handle));
         RestoreOrder(states);
     }
