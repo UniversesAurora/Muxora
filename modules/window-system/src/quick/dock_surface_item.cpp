@@ -193,7 +193,9 @@ void DockSurfaceItem::showPeek(GroupId group, TabId tab)
 void DockSurfaceItem::closePeek()
 {
     if (!peek_) return;
-    if (auto* page = peek_->page()) { page->setVisible(false); page->setParentItem(nullptr); }
+    // A group that took the page while the panel was open, as a pin does,
+    // keeps it.
+    if (auto* page = peek_->page(); page && page->parentItem() == peek_) { page->setVisible(false); page->setParentItem(nullptr); }
     delete peek_.data();
     if (window()) window()->removeEventFilter(this);
     peekGroup_ = {}; peekTab_ = {};

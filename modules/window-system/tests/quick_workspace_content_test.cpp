@@ -3,6 +3,7 @@
 // Dimensions: command/user focus, tab/window changes, late subscriptions,
 // shared/per-pane bars, tab/pane ownership, fullscreen and zen.
 #include "quick/dock_surface_item.hpp"
+#include "quick/peek_item.hpp"
 #include "quick/tab_bar_item.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -156,6 +157,69 @@ private slots:
         QTRY_VERIFY(!view->windowStates().testFlag(Qt::WindowMinimized));
         QTRY_VERIFY(visibility.value(centralPane));
         manager.setContentVisibilityHandler({});
+    }
+
+    // A sidebar panel holds the tab's real content with its bars: typing
+    // there edits the live document, which keeps its text when the panel
+    // closes and opens again and when the tab is pinned.
+    void aPanelHoldsTheLiveContentAndItsBars_data()
+    {
+        QTest::addColumn<int>("edge");
+        QTest::newRow("left") << int(Edge::Left);
+        QTest::newRow("right") << int(Edge::Right);
+        QTest::newRow("top") << int(Edge::Top);
+        QTest::newRow("bottom") << int(Edge::Bottom);
+    }
+    void aPanelHoldsTheLiveContentAndItsBars()
+    {
+        QFETCH(int, edge);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; TextEdit { text: 'Persistent editor content' }", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([&](const TabOptions&, PaneId) { return qobject_cast<QQuickItem*>(component.create()); });
+        const auto window = manager.createWindow();
+        manager.addTab(window, {QStringLiteral("Center")});
+        const auto tab = manager.addTab(window, {QStringLiteral("Editor")});
+        const auto pane = manager.model().tab(tab)->activePane;
+        QTRY_VERIFY(workspace.content(pane));
+        const QPointer<QQuickItem> document = workspace.content(pane);
+        auto* top = new InputBar; auto* bottom = new InputBar;
+        QVERIFY(workspace.setPaneBar(pane, top, true));
+        QVERIFY(workspace.setPaneBar(pane, bottom, false));
+        QVERIFY(manager.moveTabToEdge(tab, Edge(edge)));
+        auto* view = workspace.window(window);
+        view->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(view));
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        const auto inPanel = [&](const QQuickItem* item) {
+            return dock->peek() && item && item->isVisible() && item->width() > 0 && dock->peek()->isAncestorOf(item);
+        };
+        QVERIFY(manager.activateTab(tab));
+        QTRY_VERIFY(inPanel(document) && inPanel(top) && inPanel(bottom));
+        QVERIFY(document->width() > 120); QVERIFY(document->height() > 80);
+        QVERIFY(area(top).bottom() <= area(document).top());
+        QVERIFY(area(bottom).top() >= area(document).bottom());
+        QTest::mouseClick(view, Qt::LeftButton, {}, area(document).center().toPoint());
+        QTRY_VERIFY(document->hasActiveFocus());
+        QTest::keyClick(view, Qt::Key_End, Qt::ControlModifier);
+        for (const char key : {' ', 'k', 'e', 'p', 't'}) QTest::keyClick(view, key);
+        QCOMPARE(document->property("text").toString(), QStringLiteral("Persistent editor content kept"));
+        dock->closePeek();
+        QTRY_VERIFY(!document->isVisible());
+        QVERIFY(manager.activateTab(tab));
+        QTRY_VERIFY(inPanel(document) && inPanel(top) && inPanel(bottom));
+        QCOMPARE(workspace.content(pane), document.data());
+        QCOMPARE(document->property("text").toString(), QStringLiteral("Persistent editor content kept"));
+        QVERIFY(manager.pinTab(tab, true));
+        QTRY_VERIFY(!dock->peek());
+        QTRY_VERIFY(document->window() == view && document->isVisible() && top->isVisible() && bottom->isVisible());
+        QCOMPARE(workspace.content(pane), document.data());
+        QCOMPARE(document->property("text").toString(), QStringLiteral("Persistent editor content kept"));
+        QVERIFY(manager.model().validate().ok);
     }
 
     void contentFactoryMayReleaseItsWorkspace_data()
