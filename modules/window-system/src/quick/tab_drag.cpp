@@ -259,6 +259,7 @@ void TabDrag::cancel()
     if (!active_) return;
     const bool detached = detached_;
     const auto tab = tab_;
+    auto undo = std::exchange(undo_, {});
     stop();
     if (detached && carried() == TabLayoutInput::Carried::Tabs) {
         // A carried window goes back where it was.
@@ -266,21 +267,16 @@ void TabDrag::cancel()
         if (originalMaximized_) moving_->showMaximized(); else moving_->setPosition(originalPosition_);
         return;
     }
-    if (!detached || !carriedExists()) return;
-    // The torn-out window closes once its tab or folder is back.
-    const bool group = manager_.model().group(sourceGroup_) != nullptr;
-    if (!group && !manager_.model().window(sourceWindow_)) return;
-    if (!folder_.isNull()) {
-        if (group) manager_.moveTabFolderToGroup(folder_, sourceGroup_, sourceIndex_);
-        else manager_.moveTabFolderToWindow(folder_, sourceWindow_);
-        return;
-    }
-    // A rail's tab goes back to its rail, whose group may be gone.
-    if (sourceRail_) manager_.moveTabToEdgeBar(tab, sourceWindow_, *sourceRail_, sourceIndex_);
-    else if (group) manager_.moveTab(tab, sourceGroup_, Placement::Center, sourceIndex_, sticky_);
-    else manager_.moveTabToWindow(tab, sourceWindow_);
-    manager_.showWindow(sourceWindow_);
-    manager_.activateTab(tab);
+    if (!detached || !carriedExists() || !undo || !manager_.model().window(sourceWindow_)) return;
+    // As the Widgets drag: the layout from before the tear-out comes back
+    // whole, the emptied group with its id and place included; the pages
+    // follow their panes.
+    const auto source = sourceWindow_;
+    const QPointer<TabDrag> self(this);
+    undo();
+    if (!self) return;
+    manager_.showWindow(source);
+    if (!tab.isNull()) manager_.activateTab(tab);
 }
 
 void TabDrag::stop(bool restoreCarrier)
@@ -312,6 +308,7 @@ void TabDrag::stop(bool restoreCarrier)
     if (restoreCarrier) showCarrier();
     lifted_ = false;
     target_ = {};
+    undo_ = {};
 }
 
 void TabDrag::showCarrier()
@@ -328,6 +325,7 @@ bool TabDrag::detach(QPoint global)
 {
     if (auto* source = surfaces_(sourceWindow_)) source->clearDragPresentation();
     lifted_ = false;
+    undo_ = checkpoint_ ? checkpoint_() : std::function<void()>();
     const auto id = folder_.isNull() ? manager_.detachTab(tab_, WindowKind::Floating)
                                      : manager_.detachTabFolder(folder_, WindowKind::Floating);
     auto* window = id.isNull() ? nullptr : realize_(id);

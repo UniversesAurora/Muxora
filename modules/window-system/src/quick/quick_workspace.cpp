@@ -616,6 +616,16 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
     : QObject(parent), d(std::make_unique<Private>(*this, manager))
 {
     Q_ASSERT(manager.presentation() == WindowManager::Presentation::External);
+    d->drag.setCheckpoint([this] {
+        const auto& state = *d->manager.d;
+        return std::function<void()>([owner = QPointer<WindowManager>(&d->manager), model = state.model, options = state.options,
+                                      visibility = state.windowVisibility, kinds = state.visibilityKinds] {
+            if (!owner) return;
+            owner->d->model = model; owner->d->options = options;
+            owner->d->windowVisibility = visibility; owner->d->visibilityKinds = kinds;
+            owner->refresh();
+        });
+    });
     connect(&d->host, &quick::ContentHost::paneFocused, this, [this](PaneId pane, QWindow* window) {
         // Reparenting a page can temporarily focus its old sibling. The
         // model's active pane remains authoritative during projection.

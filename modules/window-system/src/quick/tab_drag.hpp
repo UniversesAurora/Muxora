@@ -46,6 +46,10 @@ public:
     // Builds the Quick windows the model has now and returns this one's.
     using Realize = std::function<QQuickWindow*(WindowId)>;
     TabDrag(WindowManager& manager, SurfaceLookup surfaces, Realize realize, QObject* parent = nullptr);
+    // Records the layout before a tab tears out and returns what puts it
+    // back, for Escape.
+    using Checkpoint = std::function<std::function<void()>()>;
+    void setCheckpoint(Checkpoint checkpoint) { checkpoint_ = std::move(checkpoint); }
     ~TabDrag() override;
     void beginTab(WindowId window, GroupId group, TabId tab, const DragStart& start);
     void beginFolder(WindowId window, GroupId group, FolderId folder, const DragStart& start);
@@ -97,6 +101,8 @@ private:
     WindowManager& manager_;
     SurfaceLookup surfaces_;
     Realize realize_;
+    Checkpoint checkpoint_;
+    std::function<void()> undo_;
     TabId tab_;
     FolderId folder_;
     WindowId sourceWindow_;
