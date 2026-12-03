@@ -545,10 +545,7 @@ void DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record)
     if (builtTabs_.value(record.id) != record.tabs) {
         // Pages keep their identity; only the strip's entries are replaced.
         for (const auto tab : builtTabs_.value(record.id)) view.takePage(tab);
-        const auto theme = manager_.interfaceTheme();
-        for (const auto tab : record.tabs)
-            view.addTab(nullptr, manager_.tabOptions(tab).showIcon ? iconFor(QStringLiteral("window"), theme) : QIcon{},
-                        model.tab(tab)->title, tab);
+        for (const auto tab : record.tabs) view.addTab(nullptr, {}, model.tab(tab)->title, tab);
         builtTabs_.insert(record.id, record.tabs);
     }
     auto& strip = view.tabBar()->controller();
@@ -556,6 +553,10 @@ void DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record)
         for (int index = 0; index < record.tabs.size(); ++index) {
             const auto& tab = *model.tab(record.tabs.at(index));
             strip.setTabText(index, tab.title);
+            strip.setTabToolTip(index, tab.title);
+            const bool icon = manager_.tabOptions(tab.id).showIcon;
+            if (icon == strip.tabIcon(index).isNull())
+                strip.setTabIcon(index, icon ? iconFor(QStringLiteral("window"), manager_.interfaceTheme()) : QIcon{});
             strip.setTabMetadata(index, tab);
         }
         strip.setFolders(stripFolders(model, record));

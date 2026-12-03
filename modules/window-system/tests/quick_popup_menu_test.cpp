@@ -703,7 +703,7 @@ private slots:
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
         manager.addTab(window, {QStringLiteral("First tab")});
-        manager.addTab(window, {QStringLiteral("Second tab")});
+        const auto second = manager.addTab(window, {QStringLiteral("Second tab")});
         QTRY_VERIFY(workspace.window(window));
         const QPointer<QQuickWindow> view(workspace.window(window));
         view->resize(900, 500);
@@ -734,6 +734,13 @@ private slots:
         // The dock below the strips has no tip.
         native_input::mouse(view.data(), QPoint(view->width() / 2, view->height() - 40));
         QTRY_VERIFY(shownTip().isEmpty());
+        // A renamed tab's tip and a hidden icon reach the built strip.
+        QVERIFY(bar->controller().labelContent(1)->icon.isNull() == false);
+        QVERIFY(manager.renameTab(second, QStringLiteral("Renamed tab")));
+        QVERIFY(manager.setTabIconVisible(second, false));
+        QTRY_VERIFY(bar->controller().labelContent(1)->icon.isNull());
+        native_input::mouse(view.data(), bar->mapToScene(QPointF(bar->controller().titleRect(1).center())).toPoint());
+        QTRY_COMPARE(shownTip(), QStringLiteral("Renamed tab"));
     }
     // The command palette and window selector in Quick windows, as in
     // Widgets: typing filters, Enter runs the selected row, Esc closes, and

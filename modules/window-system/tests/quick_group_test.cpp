@@ -5,6 +5,7 @@
 #include "quick/group_item.hpp"
 #include "quick/tab_bar_item.hpp"
 
+#include <QCoreApplication>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
@@ -42,6 +43,54 @@ private slots:
         case TabBarPlacement::Left: QVERIFY(strip.right() < content.left()); break;
         case TabBarPlacement::Right: QVERIFY(strip.left() > content.right()); break;
         }
+    }
+
+    // Every shown tab's tip is its own title, and over a tab's action the tip
+    // names the action. A compact sticky tile has no action and keeps its
+    // title tip. Quick's hover shows exactly this text (quick-popup-menu's
+    // hoverTipsFollowThePointer covers the real hover).
+    void tabTipsNameTheTabOrItsAction_data()
+    {
+        QTest::addColumn<int>("rows"); QTest::addColumn<int>("sizing");
+        for (int rows = 0; rows < 4; ++rows)
+            for (const auto sizing : {StickyTabSizing::Normal, StickyTabSizing::Compact, StickyTabSizing::Shrink})
+                QTest::newRow(qPrintable(QString("rows-%1-size-%2").arg(rows).arg(int(sizing)))) << rows << int(sizing);
+    }
+
+    void tabTipsNameTheTabOrItsAction()
+    {
+        QFETCH(int, rows); QFETCH(int, sizing);
+        QQuickWindow window; window.resize(rows >= 2 ? 320 : 600, 250);
+        auto* group = new GroupItem(defaultTheme(), window.contentItem());
+        group->setSize(window.size());
+        TabAppearance appearance; appearance.showIcons = false; appearance.showNewTabButton = false;
+        appearance.stickySizing = StickyTabSizing(sizing);
+        appearance.stickyTabsOnSeparateRow = rows == 1 || rows == 3;
+        appearance.multiline = appearance.stickyMultiline = rows >= 2; appearance.wheelExpandRows = rows == 3;
+        group->setAppearance(appearance);
+        for (int index = 0; index < 8; ++index)
+            group->addTab(new QQuickItem, {}, QStringLiteral("Tab title %1").arg(index), QUuid::createUuid());
+        group->setStickyCount(2); group->setCurrentIndex(2);
+        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto& strip = group->tabBar()->controller();
+        QTRY_VERIFY(!strip.tabRect(2).isEmpty());
+        int shown = 0;
+        for (int index = 0; index < strip.count(); ++index) {
+            const auto rect = strip.tabRect(index);
+            if (rect.isEmpty()) continue;
+            ++shown;
+            QCOMPARE(strip.toolTipAt({rect.left() + 4, rect.center().y()}).text, strip.tabToolTip(index));
+        }
+        QVERIFY(shown >= 4);
+        for (const int index : {0, 2}) {
+            const auto action = strip.actionRect(index);
+            const bool compact = index == 0 && StickyTabSizing(sizing) == StickyTabSizing::Compact;
+            QCOMPARE(action.isEmpty(), compact);
+            const auto point = compact ? QPoint(strip.tabRect(0).right() - 4, strip.tabRect(0).center().y()) : action.center();
+            QCOMPARE(strip.toolTipAt(point).text, compact ? strip.tabToolTip(0)
+                : QCoreApplication::translate("WindowSystem", index == 0 ? "Unstick tab" : "Close tab"));
+        }
+        QCOMPARE(group->currentIndex(), 2);
     }
 
     void onlyTheCurrentPageIsShownAndPagesAreCreatedWhenShown()

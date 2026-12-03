@@ -122,8 +122,6 @@ private slots:
     void closeProtectionFollowsTheSetting();
     void blockedCloseShortcutShowsAnotherGroupsTab();
     void tabListMarksStickyTabs();
-    void tabActionTooltipsDescribeTheAction_data();
-    void tabActionTooltipsDescribeTheAction();
     void tabListCanUnstickWithoutActivatingOrClosing_data();
     void tabListCanUnstickWithoutActivatingOrClosing();
     void tabListUnstickResolvesItsTargetAfterPopupCallbacks();
@@ -571,41 +569,6 @@ void StickyTabsTest::tabListMarksStickyTabs()
     close->click(); QCOMPARE(closed, 0);
 }
 
-void StickyTabsTest::tabActionTooltipsDescribeTheAction_data()
-{
-    QTest::addColumn<int>("rows"); QTest::addColumn<int>("sizing");
-    for (int rows = 0; rows < 4; ++rows)
-        for (const auto sizing : {StickyTabSizing::Normal, StickyTabSizing::Compact, StickyTabSizing::Shrink})
-            QTest::newRow(qPrintable(QString("rows-%1-size-%2").arg(rows).arg(int(sizing)))) << rows << int(sizing);
-}
-void StickyTabsTest::tabActionTooltipsDescribeTheAction()
-{
-    QFETCH(int, rows); QFETCH(int, sizing);
-    const auto hideTip = qScopeGuard([] { QToolTip::hideText(); });
-    auto appearance = sized(StickyTabSizing(sizing));
-    appearance.stickyTabsOnSeparateRow = rows == 1 || rows == 3;
-    appearance.multiline = rows >= 2; appearance.wheelExpandRows = rows == 3;
-    GroupTabs tabs(defaultTheme(), nullptr); populate(tabs, 6, 2, appearance);
-    tabs.setCurrentIndex(2); tabs.resize(600, 250); tabs.show(); QVERIFY(QTest::qWaitForWindowExposed(&tabs));
-    auto* bar = tabs.tabBar();
-    const auto showTip = [&](QPoint point) {
-        sendBarMouse(bar, QEvent::MouseMove, point, Qt::NoButton, Qt::NoButton);
-        QHelpEvent help(QEvent::ToolTip, point, bar->mapToGlobal(point));
-        QApplication::sendEvent(bar, &help);
-    };
-    for (const int index : {0, 2}) {
-        const auto label = bar->displayTabRect(index); QVERIFY(!label.isEmpty());
-        const auto action = tabBarCloseRect(label, bar->layoutDirection());
-        const auto title = tabBarLabelArea(label, bar->layoutDirection()).center();
-        showTip(title); QCOMPARE(QToolTip::text(), bar->tabToolTip(index));
-        showTip(action.center());
-        const auto expected = index == 0 && StickyTabSizing(sizing) == StickyTabSizing::Compact ? bar->tabToolTip(index)
-            : QCoreApplication::translate("WindowSystem", index == 0 ? "Unstick tab" : "Close tab");
-        QCOMPARE(QToolTip::text(), expected);
-        showTip(title); QCOMPARE(QToolTip::text(), bar->tabToolTip(index));
-    }
-    QCOMPARE(tabs.currentIndex(), 2);
-}
 void StickyTabsTest::tabListCanUnstickWithoutActivatingOrClosing_data()
 {
     QTest::addColumn<bool>("active"); QTest::newRow("active") << true; QTest::newRow("inactive") << false;

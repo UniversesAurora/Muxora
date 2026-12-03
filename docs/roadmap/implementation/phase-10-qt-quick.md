@@ -642,7 +642,7 @@
 | `WS/sticky_tabs_test.cpp` | `shrunkStickyTitlesUseTheirOwnLimit` | C | 补入 quick-group/quick-workspace-drag。Quick未测置顶缩短标题限制与普通裁剪独立，以及置顶段插入预览采用同一尺寸。固定宽度/相邻部分需Claude审定。 |
 | `WS/sticky_tabs_test.cpp` | `sizedStickyTabsStayInViewWhileOthersScroll` | C | 补入 quick-group/quick-workspace-drag。Quick缺紧凑/缩短置顶段冻结滚动、点击遮挡优先级和插入索引，以及普通置顶/多行不冻结的组合。 |
 | `WS/sticky_tabs_test.cpp` | `sizedStickyTabsUseTheirWidths` | C | 补入 quick-group/quick-workspace-drag。断言主要为三种置顶尺寸、相邻关系和解除置顶后的固定宽度，未确认独立功能契约。先列C交Claude按静态外观规范审定，本步保留。 |
-| `WS/sticky_tabs_test.cpp` | `tabActionTooltipsDescribeTheAction` | C | 补入 quick-popup-menu/quick-tab-bar-input。Quick的hoverTipsFollowThePointer只检查普通标签标题和新建按钮，缺置顶尺寸/行模式组合中关闭与解除置顶操作提示。 |
+| `WS/sticky_tabs_test.cpp` | `tabActionTooltipsDescribeTheAction` | C | 3.4 并入 quick-group 的 `tabTipsNameTheTabOrItsAction`，原 12 行数据保留，经 Quick 悬停所用的共享提示逻辑检查标题、解除置顶和关闭提示；真实悬停由 quick-popup-menu 的 `hoverTipsFollowThePointer` 覆盖，见 [记录](../../development/verification-log/2026-11.md#标签提示与重命名后的标签栏2026-12-03)。 |
 | `WS/sticky_tabs_test.cpp` | `tabListCanUnstickWithoutActivatingOrClosing` | C | 补入 quick-popup-menu。Quick的tabListActionsFollowTheTabAcrossReordering仅检查取消置顶结果，缺活动/非活动两分支的选择、邻标签置顶状态、最终顺序、内容身份及重新打开列表。 |
 | `WS/sticky_tabs_test.cpp` | `tabListMarksStickyTabs` | C | 补入 quick-popup-menu。Quick未完整检查列表每行是否提供解除置顶操作、提示/无障碍名称以及独立关闭仍关闭原标签。固定尺寸和对齐需Claude审定。 |
 | `WS/sticky_tabs_test.cpp` | `tabListUnstickResolvesItsTargetAfterPopupCallbacks` | C | 补入 quick-popup-menu。Quick对应列表用例在unstick分支不重排，未覆盖弹窗关闭回调同步删除前项后仍按原稳定ID解除置顶且不误关闭。 |
@@ -764,7 +764,7 @@
 | `WS/tab_strip_layout_test.cpp` | `placementPutsTheStripOnItsSide` | C | 补入 quick-group/quick-tab-bar-input。Quick的stripJoinsTheCardInEveryPlacement只设置centralPlacement，缺centralPlacement与pinnedPlacement相反时两组各选对应方向，尚未确认原独立策略完整覆盖。 |
 | `WS/tab_strip_layout_test.cpp` | `stickyTabsAlwaysShowTheirAction` | C | 补入 quick-group/quick-tab-bar-input。Quick尚未覆盖置顶标签左键操作请求解除置顶、普通标签左键请求关闭，且两类动作互不串用。 |
 | `WS/tab_strip_layout_test.cpp` | `titleWidthChangesKeepTheActiveTabInPlace` | C | 补入 quick-group/quick-tab-bar-input。Quick缺标题裁剪长度变化时活动标签保持位置、仅越过尾边界才调整、往返不漂移及活动项不可见时保留前沿锚点。 |
-| `WS/tab_strip_layout_test.cpp` | `tooltipsNameTheDisplayedTab` | C | 补入 quick-popup-menu。Quick的hoverTipsFollowThePointer只有一行普通标签，缺多行所有显示标签按各自命中位置返回正确提示。 |
+| `WS/tab_strip_layout_test.cpp` | `tooltipsNameTheDisplayedTab` | C | 3.4 并入 quick-group 的 `tabTipsNameTheTabOrItsAction`：每行每个显示的标签在左缘取到自己的提示，见 [记录](../../development/verification-log/2026-11.md#标签提示与重命名后的标签栏2026-12-03)。 |
 | `WS/tab_strip_layout_test.cpp` | `verticalStripResizesAndFoldsToIcons` | C | 补入 quick-group/quick-tab-bar-input。Quick尚无竖栏拖动调宽/双击恢复、组名与折叠图标模式、悬停覆盖展开不改内容几何的完整交互用例。固定尺寸部分需Claude审定。 |
 | `WS/tab_strip_layout_test.cpp` | `wheelExpandedRowsSurviveRebuildsUntilCollapsed` | C | 补入 quick-workspace。Quick尚未验证展开后增标签/改图标仍保持展开及内容身份，手动收起后再增标签保持收起。 |
 | `WS/tab_strip_layout_test.cpp` | `wheelExpandsAndCollapsesRows` | C | 补入 quick-group/quick-tab-bar-input。Quick缺真实滚轮展开/收起多行、收起保持当前项可见，以及关闭设置后滚轮不改变展开状态。 |

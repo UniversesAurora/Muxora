@@ -112,7 +112,6 @@ private slots:
     void closeTargetShowsHoverAndPressFeedback();
     void stickyTabsAlwaysShowTheirAction();
     void titleWidthChangesKeepTheActiveTabInPlace();
-    void tooltipsNameTheDisplayedTab();
     void middleClickClosesTheTabUnderThePointer();
     void middleClickClosesManagedStripAndRailTabs();
     void newTabButtonsShareTheRowAndOpenTheTypeMenu();
@@ -707,22 +706,6 @@ void TabStripLayoutTest::titleWidthChangesKeepTheActiveTabInPlace()
     QVERIFY(screenLeft(15) >= viewport.width());
     apply(60); QCOMPARE(screenLeft(3), 0);
     apply(200); QCOMPARE(screenLeft(3), 0);
-}
-
-void TabStripLayoutTest::tooltipsNameTheDisplayedTab()
-{
-    TabAppearance appearance; appearance.showNewTabButton = false; appearance.multiline = true; appearance.stickyMultiline = true;
-    GroupTabs tabs(defaultTheme(), nullptr); tabs.setAppearance(appearance); populate(tabs, 8);
-    for (int index = 0; index < 8; ++index) tabs.tabBar()->setTabToolTip(index, QStringLiteral("Tip %1").arg(index));
-    tabs.resize(320, 300); tabs.show(); QVERIFY(QTest::qWaitForWindowExposed(&tabs));
-    auto* bar = tabs.tabBar(); QTRY_VERIFY(shownRows(bar).size() > 2);
-    const auto hideTip = qScopeGuard([] { QToolTip::hideText(); });
-    for (int index = 0; index < bar->count(); ++index) {
-        const auto point = QPoint(bar->displayTabRect(index).left() + 4, bar->displayTabRect(index).center().y());
-        QHelpEvent help(QEvent::ToolTip, point, bar->mapToGlobal(point));
-        QApplication::sendEvent(bar, &help);
-        QTRY_COMPARE(QToolTip::text(), bar->tabToolTip(index));
-    }
 }
 
 void TabStripLayoutTest::middleClickClosesTheTabUnderThePointer()
