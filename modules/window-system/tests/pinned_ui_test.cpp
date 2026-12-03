@@ -24,13 +24,6 @@ namespace {
 const QVector<Edge> sides{Edge::Left, Edge::Right, Edge::Top, Edge::Bottom};
 const QVector<Placement> directions{Placement::Left, Placement::Right, Placement::Top, Placement::Bottom};
 
-QString suffix(Placement placement)
-{
-    if (placement == Placement::Left) return "left";
-    if (placement == Placement::Right) return "right";
-    return placement == Placement::Top ? "up" : "down";
-}
-
 void edgeDirectionRows()
 {
     QTest::addColumn<int>("edge"); QTest::addColumn<int>("direction");
@@ -125,8 +118,6 @@ class PinnedUiTest final : public QObject {
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { test::authoredMouseInput().finish(); settle(); }
-    void createCommandsSplitPinnedGroupsInEveryDirection_data() { edgeDirectionRows(); }
-    void createCommandsSplitPinnedGroupsInEveryDirection();
     void dragGuidesSplitPinnedGroupsAndRemainReachableAfterAvoidance_data() { edgeDirectionRows(); }
     void dragGuidesSplitPinnedGroupsAndRemainReachableAfterAvoidance();
     void resizingANestedPinnedBoundaryLeavesOtherRegionsUnchanged_data();
@@ -137,35 +128,6 @@ private slots:
     void restoringPinnedExtentsMayReplaceUiFromContentResize_data();
     void restoringPinnedExtentsMayReplaceUiFromContentResize();
 };
-
-void PinnedUiTest::createCommandsSplitPinnedGroupsInEveryDirection()
-{
-    QFETCH(int, edge); QFETCH(int, direction);
-    const auto side = Edge(edge); const auto placement = Placement(direction);
-    WindowManager manager;
-    manager.setContentFactory([](const TabOptions& options, PaneId) { return label(options.title); });
-    const auto id = manager.createWindow();
-    const auto central = manager.addTab(id, label("Central"), {"Central", "label", {}});
-    auto* original = label("Pinned source");
-    const auto target = manager.addTab(id, original, {"Pinned source", "label", {}});
-    const auto pane = manager.model().tab(target)->activePane;
-    QVERIFY(manager.moveTabToEdge(target, side, true));
-    const auto group = manager.model().groupForTab(target);
-    showFixture(manager, id); auto* window = static_cast<WorkspaceWindow*>(manager.windowWidget(id));
-    QVERIFY(QTest::qWaitForWindowExposed(window)); QVERIFY(manager.activateTab(target));
-    QVERIFY(manager.execute("workspace.splitGroup." + suffix(placement), {}, id));
-    const auto tree = manager.model().pinnedLayout(id, side); QVERIFY(tree); QVERIFY(!tree->isLeaf());
-    GroupId created;
-    for (const auto candidate : manager.model().window(id)->edgeGroups)
-        if (candidate != group && manager.model().group(candidate)->location == GroupLocation::Pinned) created = candidate;
-    QVERIFY(!created.isNull()); QCOMPARE(manager.model().group(created)->edge, side);
-    QCOMPARE(manager.model().centralGroups(id), QVector<GroupId>{manager.model().groupForTab(central)});
-    QTRY_VERIFY(groupView(window, created)); QTRY_VERIFY(groupView(window, group));
-    const auto bounds = window->surface()->groupRects();
-    comparePosition(bounds.value(created), bounds.value(group), placement);
-    QCOMPARE(manager.paneWidget(pane), original); QVERIFY(original->isVisible());
-    QCOMPARE(manager.model().tab(target)->activePane, pane); QVERIFY(manager.model().validate());
-}
 
 void PinnedUiTest::dragGuidesSplitPinnedGroupsAndRemainReachableAfterAvoidance()
 {

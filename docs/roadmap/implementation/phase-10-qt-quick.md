@@ -555,7 +555,7 @@
 | `WS/peek_size_test.cpp` | `shortcutOpensAKeyboardEditableSizeDialog` | C | 补 WS/quick_workspace_test.cpp 的侧栏尺寸行为。从内容快捷键开对话框，初始双轴默认文字、Tab/Enter 改双轴并实际显示。Quick panelSizeAcceptsOnlyUsableSizes 仅宽度，缺快捷键/双轴键盘。 |
 | `WS/peek_size_test.cpp` | `shortenedPanelsFollowTheirTriggerAndClampToTheViewport` | C | 补 WS/quick_workspace_test.cpp 的侧栏尺寸行为。四边短面板跟随实际标签/滚轮并夹在视口、保持面板/内容。Quick 底边默认例无触发跟随。 |
 | `WS/peek_size_test.cpp` | `viewportClampingPreservesTheRequestedSize` | C | 补 WS/quick_workspace_test.cpp 的侧栏尺寸行为。大请求只夹显示不改保存，缩放往返后从可见边缘拖动且只改活动轴。Quick 缺请求/显示分离覆盖。 |
-| `WS/pinned_ui_test.cpp` | `createCommandsSplitPinnedGroupsInEveryDirection` | C | workspace.splitGroup.* 仍调用 Widgets 内容工厂及专用建组入口，与已确认的交接 Q2 相同；保留原四边×四方向数据及全部断言，待命令入口修复后重试。 |
+| `WS/pinned_ui_test.cpp` | `createCommandsSplitPinnedGroupsInEveryDirection` | C | 3.4 迁为 `quick-workspace/splitGroupCommandsSplitPinnedGroups`，保留四边×四方向数据和全部断言，组位置由 Quick 停靠区给出，见 [记录](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)。 |
 | `WS/pinned_ui_test.cpp` | `dragGuidesSplitPinnedGroupsAndRemainReachableAfterAvoidance` | C | 补入 quick-workspace-drag。Quick普通组导向用例缺四边×四方向窄固定组避让后仍可达、中央组保持及原内容身份。 |
 | `WS/pinned_ui_test.cpp` | `resizeCommandUsesCapturedPinnedGroup` | A | 迁至 Presentation::External。只执行捕获上下文的尺寸命令并比较模型固定树比例、中央树和当前标签，无实际控件交互。改建内容入口即可保留断言。 |
 | `WS/pinned_ui_test.cpp` | `resizingANestedPinnedBoundaryLeavesOtherRegionsUnchanged` | C | 补入 quick-workspace。Quick的pinnedRegionsSitAroundTheCenterAndKeepTheirExtent只改外部分区尺寸，缺固定区内部嵌套分割比例变化时中央及相对侧区域不变。 |
@@ -588,7 +588,7 @@
 | `WS/shortcut_dispatch_test.cpp` | `compositeFailureAndDisabledCommandsStopTheSequence` | A | 原套件保留，纯注册表原位，管理器迁 External，按键/空间焦点按需接 QuickWorkspace。失败/禁用/缺失中间命令停止后续，检查执行顺序。 |
 | `WS/shortcut_dispatch_test.cpp` | `compositeFirstStepRespectsItsCapturedContext` | A | 原套件保留，纯注册表原位，管理器迁 External，按键/空间焦点按需接 QuickWorkspace。首步用捕获标签，后续用同窗新活动内容，纯上下文结果保持。 |
 | `WS/shortcut_dispatch_test.cpp` | `compositesCloseTheNewlyFocusedGroup` | A | 原套件保留，纯注册表原位，管理器迁 External，按键/空间焦点按需接 QuickWorkspace。空间焦点后关闭新组标签，QuickWorkspace 承载几何，目标模型断言保持。 |
-| `WS/shortcut_dispatch_test.cpp` | `compositesUseNewActiveContentWithinTheirOriginalWindow` | C | External 下 pane.split.* 内置命令仍调用 QWidget 工厂，组合命令在分割步骤失败。原 Widgets 夹具与断言保留，产品缺陷交 Claude，见 [交接 Q2](../../development/handoff.md#请下一位回答)。 |
+| `WS/shortcut_dispatch_test.cpp` | `compositesUseNewActiveContentWithinTheirOriginalWindow` | A | 命令修复后迁到 External，原断言保留，另检查新窗格由 Quick 工厂建出内容，见 [记录](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)。 |
 | `WS/shortcut_dispatch_test.cpp` | `directTabCommandsKeepTheirOwnContextContract` | A | 原套件保留，纯注册表原位，管理器迁 External，按键/空间焦点按需接 QuickWorkspace。直接标签级命令与 executeInContext 完整目标验证各保留其契约。 |
 | `WS/shortcut_dispatch_test.cpp` | `disabledBindingsDoNotReserveNativeShortcutInput` | A | 原套件保留，纯注册表原位，管理器迁 External，按键/空间焦点按需接 QuickWorkspace。禁用命令不接受 ShortcutOverride、不启等待计时器，换 Quick 接收目标可保留 accepted/计时器状态。 |
 | `WS/shortcut_dispatch_test.cpp` | `dispatchFollowsCatalogAndBindingChanges` | C | 补 WS/quick_workspace_content_test.cpp 的组合键/可编辑内容路由。增删目录/改绑/共享首键与删除后字符透传验证索引失效。Quick 单键/二击成功例无动态目录和编辑结果。 |
@@ -707,8 +707,8 @@
 | `WS/tab_creation_test.cpp` | `positionFollowsActiveTab` | A | External，保留标签位置规则。按描述建标签即可核对插入位置、活动标签与模型有效性 |
 | `WS/tab_creation_test.cpp` | `settingRoundTripsAndOmissionDefaultsToAfterActive` | A | External，保留当前格式存取断言。插入策略存取、缺省值及恢复后插入位置不依赖控件 |
 | `WS/tab_creation_test.cpp` | `staleTargetFromEnabledCallbackCannotCreateElsewhere` | A | External，保留回调撤销目标的原子性。查询期间删除目标组后拒绝执行，不依赖窗口控件 |
-| `WS/tab_group_test.cpp` | `adjacentCommandDoesNotDeleteContentTwice` | C | 3.4 原函数与数据保留，等待交接 Q2 的 Quick 分割／相邻新组入口。稳定 ID、命令回调释放及不重复销毁不能用未接通的命令迁移，见 3.4 进度。 |
-| `WS/tab_group_test.cpp` | `adjacentCommitReturnsItsStableIdAfterNotification` | C | 3.4 原函数与数据保留，等待交接 Q2 的 Quick 分割／相邻新组入口。稳定 ID、命令回调释放及不重复销毁不能用未接通的命令迁移，见 3.4 进度。 |
+| `WS/tab_group_test.cpp` | `adjacentCommandDoesNotDeleteContentTwice` | C | 退役：重入点是 QWidget 接管属性通知，Quick 命令不再接管内容（条件 1）；内容只释放一次由 `quick-content-host` 的所有权用例覆盖（条件 2），见 [记录](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)。 |
+| `WS/tab_group_test.cpp` | `adjacentCommitReturnsItsStableIdAfterNotification` | C | 改用新增的 External `addTabToNewGroup`，原两行数据和稳定 ID、关闭与销毁断言保留，内容计数随 QWidget 接管退役，见 [记录](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)。 |
 | `WS/tab_group_test.cpp` | `adjacentPreparationHonorsParticipantLifetimes` | C | 3.4 按退役条件 1 删除：旧 QWidget 接管属性回调发生在候选事务提交前，Quick 内容在模型提交后创建，没有同一准备阶段。实际 Quick 所有者释放与工厂捕获生命周期已有覆盖，见 3.4 进度。 |
 | `WS/tab_group_test.cpp` | `adjacentPreparationPreservesARestoredModelWithTheSameRevision` | C | 3.4 按退役条件 1 删除：旧 QWidget 接管属性回调发生在候选事务提交前，Quick 内容在模型提交后创建，没有同一准备阶段。实际 Quick 所有者释放与工厂捕获生命周期已有覆盖，见 3.4 进度。 |
 | `WS/tab_group_test.cpp` | `adjacentPreparationPreservesReentrantModelChanges` | C | 3.4 按退役条件 1 删除：旧 QWidget 接管属性回调发生在候选事务提交前，Quick 内容在模型提交后创建，没有同一准备阶段。实际 Quick 所有者释放与工厂捕获生命周期已有覆盖，见 3.4 进度。 |
@@ -732,7 +732,7 @@
 | `WS/tab_group_test.cpp` | `newWindowCreationChecksFactoryLifetime` | A | 迁至 Presentation::External。命令回调中销毁管理器后的返回值/弱指针为管理器生命周期契约，可改用无Widgets内容描述保留全部断言。 |
 | `WS/tab_group_test.cpp` | `pinnedTabBarsAcceptAllSixSortCommands` | A | 迁至 Presentation::External + QuickWorkspace。管理器排序命令覆盖四边固定组，观测组序、活动项、窗格和内容身份，不向控件发送输入，Quick替换内容工厂即可保留。 |
 | `WS/tab_group_test.cpp` | `sortCommandsUseAllSixRecordedOrders` | A | 迁至 Presentation::External + QuickWorkspace。六种排序、活动项和原内容身份属管理器契约，Quick内容工厂/身份查询可替代QWidget供给，保留六个固定顺序预期。 |
-| `WS/tab_group_test.cpp` | `splitFactoriesCanDestroyTheirManagerBeforeReturning` | C | 3.4 原函数与数据保留，等待交接 Q2 的 Quick 分割／相邻新组入口。稳定 ID、命令回调释放及不重复销毁不能用未接通的命令迁移，见 3.4 进度。 |
+| `WS/tab_group_test.cpp` | `splitFactoriesCanDestroyTheirManagerBeforeReturning` | C | 改为 `splitCommandsSurviveListenersThatDestroyTheManager`：Quick 命令不再调用工厂，重入点改为布局通知里销毁管理器，两行命令数据保留；工厂释放工作区由 `quick-workspace-content/contentFactoryMayReleaseItsWorkspace` 覆盖，见 [记录](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)。 |
 | `WS/tab_group_test.cpp` | `stickyTabsLeadTheirStripAndSurviveRangeCloses` | C | 3.4 已迁到 quick-tab-bar-input 的 `stickyTabsSurviveRangeClosesAndUnpinFromTheirQuickAction`，保留置顶顺序、范围关闭、恢复与实际图标取消置顶，见 3.4 进度。 |
 | `WS/tab_group_test.cpp` | `validColorIdMatchingOldCancelMarkerWorksThroughCommand` | A | 迁至 Presentation::External。显式颜色参数允许__cancel__作为合法预设ID且清除有效，直接用External保留命令和模型检查。 |
 | `WS/tab_group_test.cpp` | `wholeGroupExchangeIncludesPinnedNeighbors` | A | 已按审定要求试迁 External，四向交换包含固定组，使用实际 Quick 停靠区几何，保留中央／固定位置和内容身份断言。 |
@@ -1004,7 +1004,7 @@
 | `Lua/script_host_test.cpp` | 39 项 A 已迁，工具栏卸载保存缺陷对应的一项改 C，等待 Claude 处理；原三项 C 保留 | [记录](../../development/verification-log/2026-11.md#lua-宿主的-a-类测试迁到-external2026-11-07) |
 | `WS/workspace_test.cpp` | 22 项 A 已迁，13 项 C 保留 | [记录](../../development/verification-log/2026-11.md#工作区的-a-类测试迁到-external2026-11-07) |
 | `WS/view_state_test.cpp` | 18 项 A 已迁，两个 C 主用例保留 | [记录](../../development/verification-log/2026-11.md#视图状态的-a-类测试迁到-external2026-11-07) |
-| `WS/shortcut_dispatch_test.cpp` | 16 项 A 已迁，内置分割命令依赖 Widgets 的一项改 C，等待 Claude 处理；原九项 C 保留 | [记录](../../development/verification-log/2026-11.md#快捷键分发的-a-类测试迁到-external2026-11-07) |
+| `WS/shortcut_dispatch_test.cpp` | 17 项 A 已迁（分割命令那项在 Claude 修复 Q2 后迁移）；原九项 C 保留 | [记录](../../development/verification-log/2026-11.md#快捷键分发的-a-类测试迁到-external2026-11-07) |
 | `WS/tab_group_test.cpp` | 原 16 项 A 及三个审定允许试迁的方向用例已迁，十项 C 保留 | [记录](../../development/verification-log/2026-11.md#标签组的-a-类测试迁到-external2026-11-07) |
 | `WS/custom_chrome_test.cpp` | 两项管理器 A 已迁，两项纯注册表 A 原样保留，五项 C 保留 | [记录](../../development/verification-log/2026-11.md#自定义工具栏源码的-a-类测试迁到-external2026-11-07) |
 | `WS/drag_presentation_test.cpp` | 四项 A 已是纯共用算法，无呈现依赖，原样保留并定向验证；其余 C 保留 | [记录](../../development/verification-log/2026-11.md#拖动导向的-a-类无需呈现迁移2026-11-07) |
@@ -1019,7 +1019,7 @@
 | `WS/movement_test.cpp` | 原三项 A 及三个方向试迁用例已迁；T 形鼠标焦点通知试迁失败，保持 C，七项 C 正文保留 | [记录](../../development/verification-log/2026-11.md#移动命令的-a-类测试迁到-external2026-11-07) |
 | `WS/pane_bar_policy_test.cpp` | 唯一 A 已迁 External 模型标签，其余 C 保留 | [记录](../../development/verification-log/2026-11.md#栏共享策略的-a-类测试迁到-external2026-11-07) |
 | `WS/peek_size_test.cpp` | 两项 A 已迁 External，原参数数据及 C 保留 | [记录](../../development/verification-log/2026-11.md#临时面板尺寸的-a-类测试迁到-external2026-11-07) |
-| `WS/pinned_ui_test.cpp` | 一项 A 已迁；固定组创建依赖同一分割命令缺陷，改 C 并保留原用例，其余 C 保留 | [记录](../../development/verification-log/2026-11.md#固定组尺寸命令的-a-类测试迁到-external2026-11-07) |
+| `WS/pinned_ui_test.cpp` | 一项 A 已迁；固定组创建那项在 Q2 修复后迁到 `quick-workspace`，其余 C 保留 | [记录](../../development/verification-log/2026-11.md#固定组尺寸命令的-a-类测试迁到-external2026-11-07) |
 | `WS/popup_menu_test.cpp` | 唯一 A 已是纯定位逻辑，原样保留并定向验证；其余 C 保留 | [记录](../../development/verification-log/2026-11.md#弹窗定位的-a-类无需控件夹具2026-11-07) |
 | `WS/sidebar_presentation_test.cpp` | 两项 A 已迁，显隐快照及实际侧栏查询接入 Quick，三个 C 保留 | [记录](../../development/verification-log/2026-11.md#侧栏显隐的-a-类测试迁到-external2026-11-07) |
 | `WS/status_bar_test.cpp` | 两项 A 已迁，逐窗口偏好快照接入 Quick，其余 C 保留 | [记录](../../development/verification-log/2026-11.md#状态栏偏好的-a-类测试迁到-external2026-11-07) |
@@ -1035,7 +1035,7 @@
 
 #### 3.4 内容与生命周期进度
 
-第一组已逐项整理，等待 Claude 审查写法及处理缺口，尚未完成全部 C 迁移。原 42 项中 32 项已合并到 Quick 或按规则退役，10 项原函数／数据／断言保留待决定或修复：workspace 三项（Q7／Q8），tab-group 四项（Q2／Q10），view-reuse 三项（Q7／Q9／Q11）。各次证据与统计见[收尾记录](../../development/verification-log/2026-11.md#动态菜单资源的-c-类合并及第一组整理收尾2026-11-07)。按交接要求停在此节点，不开始后续组或 3.5。
+第一组已逐项整理，等待 Claude 审查写法及处理缺口，尚未完成全部 C 迁移。原 42 项中 32 项已合并到 Quick 或按规则退役，10 项原函数／数据／断言保留待决定或修复：workspace 三项（Q7／Q8），tab-group 四项（Q2／Q10，其中 Q2 的三项已由 Claude 处理，见[记录](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)），view-reuse 三项（Q7／Q9／Q11）。各次证据与统计见[收尾记录](../../development/verification-log/2026-11.md#动态菜单资源的-c-类合并及第一组整理收尾2026-11-07)。按交接要求停在此节点，不开始后续组或 3.5。
 
 3.2 清单保留原用例名和类别作为对应关系，分类数不是剩余活用例数。已合并的行更新去向，不再计作仍待补的缺口。
 
@@ -1049,7 +1049,7 @@
 | 内容复用 | 六项 C 合为一个五行 Quick 行为用例；两项旧框架／静态尺寸检查退役，非默认编辑器导航策略仍保留 | [记录](../../development/verification-log/2026-11.md#内容复用的-c-类合并与旧机制退役2026-11-07) |
 | 选择器取消 | tab-group 两项 C 合为四行 Quick 菜单取消行为，保存状态不变且不发布布局通知 | [记录](../../development/verification-log/2026-11.md#选择器取消的-c-类合并到-quick2026-11-07) |
 | 置顶范围关闭 | tab-group 一项 C 接到 Quick 标签实际动作入口，原命令、顺序及恢复契约保留 | [记录](../../development/verification-log/2026-11.md#置顶范围关闭的-c-类迁到-quick2026-11-07) |
-| 相邻创建准备与命令重入 | 三项旧 QWidget 准备机制退役；另三项保留，等待 Q2 的真实 Quick 命令／创建入口 | [记录](../../development/verification-log/2026-11.md#相邻创建的-widgets-准备机制退役2026-11-07) |
+| 相邻创建准备与命令重入 | 三项旧 QWidget 准备机制退役；Q2 修复后另两项迁到 External、一项退役 | [记录](../../development/verification-log/2026-11.md#相邻创建的-widgets-准备机制退役2026-11-07)、[Q2 修复](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03) |
 | 内容尺寸回调重入 | view-reuse 一项 C 的四种组合迁到 quick-workspace-lifecycle，保留管理器重入、幸存内容及后续可用性 | [记录](../../development/verification-log/2026-11.md#内容尺寸回调重入的-c-类迁到-quick2026-11-07) |
 | 内容与窗口资源 | memory-lifecycle 两项 C 合为 28 轮 Quick 资源用例，原生窗口、内容、栏释放及预热后窗口对象树有界 | [记录](../../development/verification-log/2026-11.md#内容与窗口资源循环的-c-类合并到-quick2026-11-07) |
 | 子编辑器导航策略 | view-reuse 一项 C 保留，默认子项与记住子项的返回策略不同，待 Claude 决定 | [记录](../../development/verification-log/2026-11.md#子编辑器返回焦点的-c-类差异2026-11-07)、[交接 Q11](../../development/handoff.md#quick-缺的行为34-源码核对) |

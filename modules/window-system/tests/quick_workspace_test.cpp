@@ -23,6 +23,7 @@
 #include <QWidget>
 #include <QJsonObject>
 #include <QPointer>
+#include <QSet>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
@@ -686,6 +687,97 @@ private slots:
         QCOMPARE(manager.model().panes(left), (QVector<PaneId>{lower, upper}));
         QVERIFY(manager.execute(QStringLiteral("group.swap.right"), {}, window));
         QCOMPARE(manager.model().centralGroups(window), (QVector<GroupId>{rightGroup, leftGroup}));
+    }
+
+    // The built-in split commands create their pane's content through the
+    // Quick content factory, from their shortcuts as from any other entry.
+    void splitShortcutsBuildQuickContent()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto tab = manager.addTab(window, named(QStringLiteral("Only")));
+        const auto first = manager.model().tab(tab)->activePane;
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        quickWindow->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(quickWindow));
+        QTRY_VERIFY(shownIn(workspace.content(first), quickWindow));
+        const QPointer<QQuickItem> original = workspace.content(first);
+        QSet<PaneId> known{first};
+        for (const auto key : {Qt::Key_E, Qt::Key_O}) {
+            QTest::keyClick(quickWindow, key, Qt::ControlModifier | Qt::ShiftModifier);
+            const auto panes = manager.model().panes(tab);
+            QCOMPARE(panes.size(), known.size() + 1);
+            PaneId added;
+            for (const auto pane : panes) if (!known.contains(pane)) added = pane;
+            QCOMPARE(manager.model().tab(tab)->activePane, added);
+            QTRY_VERIFY(shownIn(workspace.content(added), quickWindow));
+            known.insert(added);
+        }
+        QCOMPARE(workspace.content(first), original.data());
+    }
+
+    void splitGroupCommandsSplitPinnedGroups_data()
+    {
+        QTest::addColumn<int>("edge");
+        QTest::addColumn<int>("direction");
+        for (const auto edge : {Edge::Left, Edge::Top, Edge::Right, Edge::Bottom})
+            for (const auto placement : {Placement::Left, Placement::Top, Placement::Right, Placement::Bottom})
+                QTest::addRow("edge-%d-split-%d", int(edge), int(placement)) << int(edge) << int(placement);
+    }
+
+    // A new group beside a pinned one stays pinned at the same edge, sits on
+    // the requested side, and leaves the source's content in place.
+    void splitGroupCommandsSplitPinnedGroups()
+    {
+        QFETCH(int, edge); QFETCH(int, direction);
+        const auto side = Edge(edge); const auto placement = Placement(direction);
+        const QString suffix = placement == Placement::Left ? QStringLiteral("left") : placement == Placement::Right ? QStringLiteral("right")
+            : placement == Placement::Top ? QStringLiteral("up") : QStringLiteral("down");
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto central = manager.addTab(window, named(QStringLiteral("Central")));
+        const auto target = manager.addTab(window, named(QStringLiteral("Pinned source")));
+        const auto pane = manager.model().tab(target)->activePane;
+        QVERIFY(manager.moveTabToEdge(target, side, true));
+        const auto group = manager.model().groupForTab(target);
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        quickWindow->resize(1100, 740);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        QTRY_VERIFY(shownIn(workspace.content(pane), quickWindow));
+        const QPointer<QQuickItem> original = workspace.content(pane);
+        QVERIFY(manager.activateTab(target));
+        QVERIFY(manager.execute(QStringLiteral("workspace.splitGroup.") + suffix, {}, window));
+        const auto tree = manager.model().pinnedLayout(window, side);
+        QVERIFY(tree); QVERIFY(!tree->isLeaf());
+        GroupId created;
+        for (const auto candidate : manager.model().window(window)->edgeGroups)
+            if (candidate != group && manager.model().group(candidate)->location == GroupLocation::Pinned) created = candidate;
+        QVERIFY(!created.isNull());
+        QCOMPARE(manager.model().group(created)->edge, side);
+        QCOMPARE(manager.model().centralGroups(window), QVector<GroupId>{manager.model().groupForTab(central)});
+        const auto newPane = manager.model().tab(manager.model().group(created)->tabs.constFirst())->activePane;
+        QTRY_VERIFY(shownIn(workspace.content(newPane), quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        QTRY_VERIFY(!dock->groupRect(created).isEmpty() && !dock->groupRect(group).isEmpty());
+        const auto moved = dock->groupRect(created), source = dock->groupRect(group);
+        switch (placement) {
+        case Placement::Left: QVERIFY(moved.right() < source.left()); QCOMPARE(moved.top(), source.top()); QCOMPARE(moved.bottom(), source.bottom()); break;
+        case Placement::Right: QVERIFY(moved.left() > source.right()); QCOMPARE(moved.top(), source.top()); QCOMPARE(moved.bottom(), source.bottom()); break;
+        case Placement::Top: QVERIFY(moved.bottom() < source.top()); QCOMPARE(moved.left(), source.left()); QCOMPARE(moved.right(), source.right()); break;
+        case Placement::Bottom: QVERIFY(moved.top() > source.bottom()); QCOMPARE(moved.left(), source.left()); QCOMPARE(moved.right(), source.right()); break;
+        case Placement::Center: QFAIL("This test needs an explicit split direction.");
+        }
+        QCOMPARE(workspace.content(pane), original.data());
+        QVERIFY(shownIn(original, quickWindow));
+        QCOMPARE(manager.model().tab(target)->activePane, pane);
+        QVERIFY(manager.model().validate());
     }
 
     void closingAWindowAsksTheManager()

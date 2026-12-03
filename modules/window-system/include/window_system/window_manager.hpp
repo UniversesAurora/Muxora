@@ -135,6 +135,8 @@ public:
     // is returned even if a synchronous callback closes it or destroys us.
     TabId addTabToNewGroup(WindowId window, QWidget* content, const TabOptions& options,
                           GroupId reference, Placement placement);
+    // External presentation only: the presentation creates the content.
+    TabId addTabToNewGroup(WindowId window, const TabOptions& options, GroupId reference, Placement placement);
     // Host command IDs define available content types. Creation always uses
     // the same command handlers as menus, keyboard and the command palette.
     bool setTabCreationCommands(QString defaultCommand, QStringList choices);

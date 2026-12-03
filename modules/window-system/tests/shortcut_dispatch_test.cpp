@@ -370,18 +370,22 @@ void ShortcutDispatchTest::additionalBindingArgumentsDriveCompositeCommands()
 
 void ShortcutDispatchTest::compositesUseNewActiveContentWithinTheirOriginalWindow()
 {
-    WindowManager manager;
-    const auto fixture = createFixture(manager);
-    manager.setContentFactory([](const TabOptions&, PaneId) { return new QPlainTextEdit; });
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    QSet<PaneId> built;
+    workspace.setContentFactory([&built](const TabOptions&, PaneId pane) { built.insert(pane); return new QQuickItem; });
+    const auto fixture = createModelFixture(manager);
     TabId created;
     QVERIFY(manager.commands().add({"host.new", "New", "Test", {}, {}, [&](const CommandContext& target) {
-        created = manager.addTab(target.window, new QPlainTextEdit, {"New", "test.editor", {}}, target.group);
+        created = manager.addTab(target.window, {"New", "test.editor", {}}, target.group);
         return !created.isNull();
     }}));
     QVERIFY(manager.execute("runCommands", batch({"host.new", "pane.split.right"}), fixture.window));
     QVERIFY(!created.isNull());
     QCOMPARE(manager.model().panes(created).size(), 2);
     QCOMPARE(manager.model().panes(fixture.tab).size(), 1);
+    // The Quick workspace builds the split pane's content.
+    QTRY_VERIFY(built.contains(manager.model().panes(created).last()));
 }
 
 void ShortcutDispatchTest::compositesCloseTheNewlyFocusedGroup()

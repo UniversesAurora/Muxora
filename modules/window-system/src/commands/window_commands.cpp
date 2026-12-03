@@ -529,6 +529,7 @@ void WindowManager::registerWindowCommands()
                 const auto* target = d->model.group(c.group);
                 if (!target || target->location == GroupLocation::AutoHide) return false;
                 auto options = d->descriptors.value(c.pane); options.title += QCoreApplication::translate("WindowSystem", " · New group");
+                if (d->presentation == Presentation::External) return !addTabToNewGroup(c.window, options, c.group, direction.second).isNull();
                 const QPointer<WindowManager> self(this);
                 auto* created = createContent(options, {});
                 // A factory that destroys its manager may return a child that
@@ -542,6 +543,7 @@ void WindowManager::registerWindowCommands()
         add("pane.split." + direction.first, title(directionTitles.splitPane), "layout",
             direction.second == Placement::Right ? QKeySequence("Ctrl+Shift+E") : direction.second == Placement::Bottom ? QKeySequence("Ctrl+Shift+O") : QKeySequence{},
             [this, direction](const CommandContext& c) {
+                if (d->presentation == Presentation::External) return !splitPane(c.tab, c.pane, direction.second).isNull();
                 const QPointer<WindowManager> self(this);
                 auto* created = createContent(d->descriptors.value(c.pane), {});
                 if (!self) return false;

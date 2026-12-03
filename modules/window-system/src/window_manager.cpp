@@ -153,7 +153,10 @@ TabId WindowManager::addTab(WindowId window, const TabOptions& options, GroupId 
     if (d->presentation != Presentation::External) return {};
     const auto id = addTabRecord(window, options, group, insertionIndex);
     if (id.isNull()) return {};
-    refresh(); activateTab(id); return id;
+    const QPointer<WindowManager> self(this);
+    refresh();
+    if (self && d->model.tab(id)) activateTab(id);
+    return id;
 }
 TabOptions WindowManager::paneOptions(PaneId pane) const { return d->descriptors.value(pane); }
 // Adds the tab to the model with its descriptor; the caller supplies content.
@@ -312,6 +315,21 @@ TabId WindowManager::addTabToNewGroup(WindowId window, QWidget* content, const T
     if (self) activateTab(id);
     // Ownership transferred before notifying the host, even if a synchronous
     // listener closes the tab or destroys its manager during refresh.
+    return id;
+}
+TabId WindowManager::addTabToNewGroup(WindowId window, const TabOptions& options, GroupId reference, Placement placement)
+{
+    if (d->presentation != Presentation::External
+        || (options.topBarSharing != PaneBarSharing::Shared && options.topBarSharing != PaneBarSharing::PerPane)
+        || (options.bottomBarSharing != PaneBarSharing::Shared && options.bottomBarSharing != PaneBarSharing::PerPane)) return {};
+    const auto id = d->model.addTabToNewGroup(window, options.title, reference, placement);
+    if (id.isNull()) return {};
+    d->descriptors.insert(d->model.tab(id)->activePane, options);
+    // The ID stays valid for the caller even if a layoutChanged listener
+    // closes the tab or destroys the manager.
+    const QPointer<WindowManager> self(this);
+    refresh();
+    if (self && d->model.tab(id)) activateTab(id);
     return id;
 }
 bool WindowManager::setTabCreationCommands(QString defaultCommand, QStringList choices)
@@ -500,7 +518,12 @@ PaneId WindowManager::splitPane(TabId tab, PaneId pane, Placement placement)
     const auto id = d->model.splitPane(tab, pane, placement);
     if (id.isNull()) return {};
     auto descriptor = d->descriptors.value(pane); descriptor.title = d->model.tab(tab)->title;
-    d->descriptors.insert(id, descriptor); refresh(); focusPane(tab, id); return id;
+    d->descriptors.insert(id, descriptor);
+    // A layoutChanged listener may close the pane or destroy the manager.
+    const QPointer<WindowManager> self(this);
+    refresh();
+    if (self) focusPane(tab, id);
+    return id;
 }
 PaneId WindowManager::splitPane(TabId tab, PaneId pane, QWidget* content, Placement placement)
 {

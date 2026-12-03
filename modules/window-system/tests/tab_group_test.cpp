@@ -3,7 +3,6 @@
 #include <window_system/quick_workspace.hpp>
 #include "quick/dock_surface_item.hpp"
 #include <QApplication>
-#include <QDynamicPropertyChangeEvent>
 #include <QLabel>
 #include <QPointer>
 #include <QQuickItem>
@@ -14,23 +13,6 @@
 #include <functional>
 using namespace window_system;
 
-namespace {
-class ContentPropertyHook final : public QObject {
-public:
-    QByteArray property;
-    std::function<void(QObject*)> callback;
-    int calls = 0;
-    bool eventFilter(QObject* watched, QEvent* event) override
-    {
-        if (calls || event->type() != QEvent::DynamicPropertyChange
-            || static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() != property) return false;
-        ++calls;
-        const QPointer<QObject> observed(watched);
-        callback(watched);
-        return observed.isNull();
-    }
-};
-}
 
 class TabGroupTest final : public QObject {
     Q_OBJECT
@@ -64,63 +46,40 @@ private slots:
     void adjacentCommitReturnsItsStableIdAfterNotification()
     {
         QFETCH(bool, destroyManager);
-        auto manager = std::make_unique<WindowManager>(); const auto window = manager->createWindow();
-        const auto original = manager->addTab(window, new QLabel("original"), {"original", "label", {}});
+        auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+        const auto window = manager->createWindow();
+        const auto original = manager->addTab(window, {"original", "label", {}});
         const auto group = manager->model().groupForTab(original);
-        QPointer<WindowManager> owner(manager.get()); QPointer<QWidget> content = new QLabel("accepted content");
-        int destroyed = 0; connect(content.data(), &QObject::destroyed, qApp, [&] { ++destroyed; });
+        QPointer<WindowManager> owner(manager.get());
         TabId committed; bool handled = false, closed = false;
         connect(manager.get(), &WindowManager::layoutChanged, qApp, [&] {
             if (handled) return;
-            handled = true; committed = manager->model().tabForPane(content->property("paneId").toUuid());
+            handled = true;
+            for (const auto tab : manager->model().orderedTabs(window)) if (tab != original) committed = tab;
             if (destroyManager) manager.reset(); else closed = manager->closeTab(committed);
         });
-        const auto result = manager->addTabToNewGroup(window, content.data(), {"new", "label", {}}, group, Placement::Right);
+        const auto result = manager->addTabToNewGroup(window, {"new", "label", {}}, group, Placement::Right);
         QVERIFY(handled); QVERIFY(!result.isNull()); QCOMPARE(result, committed);
-        if (destroyManager) { QVERIFY(!owner); QVERIFY(!content); QCOMPARE(destroyed, 1); }
-        else {
-            QVERIFY(owner); QVERIFY(closed); QVERIFY(!manager->model().tab(result));
-            QVERIFY(manager->model().tab(original)); QVERIFY(manager->model().validate());
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            QVERIFY(!content); QCOMPARE(destroyed, 1);
-        }
+        if (destroyManager) { QVERIFY(!owner); return; }
+        QVERIFY(owner); QVERIFY(closed); QVERIFY(!manager->model().tab(result));
+        QVERIFY(manager->model().tab(original)); QVERIFY(manager->model().validate());
     }
-    void splitFactoriesCanDestroyTheirManagerBeforeReturning_data()
+    void splitCommandsSurviveListenersThatDestroyTheManager_data()
     {
         QTest::addColumn<QString>("command");
         QTest::newRow("adjacent-group") << QString("workspace.splitGroup.right");
         QTest::newRow("pane") << QString("pane.split.right");
     }
-    void splitFactoriesCanDestroyTheirManagerBeforeReturning()
+    void splitCommandsSurviveListenersThatDestroyTheManager()
     {
         QFETCH(QString, command);
-        auto manager = std::make_unique<WindowManager>(); const auto window = manager->createWindow();
-        manager->addTab(window, new QLabel("original"), {"original", "label", {}});
-        QPointer<WindowManager> owner(manager.get()); QPointer<QWidget> created; int destroyed = 0;
-        manager->setContentFactory([&](const TabOptions&, PaneId) -> QWidget* {
-            auto* result = new QLabel("factory child", manager->windowWidget(window)); created = result;
-            connect(result, &QObject::destroyed, qApp, [&] { ++destroyed; });
-            manager.reset(); return result;
-        });
+        auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+        const auto window = manager->createWindow();
+        manager->addTab(window, {"original", "label", {}});
+        QPointer<WindowManager> owner(manager.get());
+        connect(manager.get(), &WindowManager::layoutChanged, qApp, [&] { manager.reset(); });
         auto* raw = manager.get(); QVERIFY(!raw->execute(command, {}, window));
-        QVERIFY(!owner); QVERIFY(!created); QCOMPARE(destroyed, 1);
-    }
-    void adjacentCommandDoesNotDeleteContentTwice()
-    {
-        WindowManager manager; const auto window = manager.createWindow();
-        manager.addTab(window, new QLabel("original"), {"original", "label", {}});
-        const auto before = manager.saveLayout(); const auto revision = manager.model().revision();
-        ContentPropertyHook hook; hook.property = "windowSystemManaged";
-        hook.callback = [](QObject* content) { delete content; };
-        QPointer<QWidget> created; int destroyed = 0;
-        manager.setContentFactory([&](const TabOptions&, PaneId) {
-            auto* result = new QLabel("self-closing content"); created = result;
-            connect(result, &QObject::destroyed, qApp, [&] { ++destroyed; });
-            result->installEventFilter(&hook); return result;
-        });
-        QVERIFY(!manager.execute("workspace.splitGroup.right", {}, window));
-        QCOMPARE(hook.calls, 1); QVERIFY(!created); QCOMPARE(destroyed, 1);
-        QCOMPARE(manager.saveLayout(), before); QCOMPARE(manager.model().revision(), revision);
+        QVERIFY(!owner);
     }
     void colorCommandsRejectUnknownPresetsAndPersistSelections()
     {
