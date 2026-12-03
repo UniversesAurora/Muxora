@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Quick tab-strip adapter: actual input and frame clock use the shared state.
-// Dimensions: horizontal/right placement x click/key/close x timed activation.
+// Dimensions: horizontal/right placement x click/key/close x timed activation;
+// sticky close protection x shortcut/middle click.
 // No static appearance checks.
 #include "quick/tab_bar_item.hpp"
 #include "quick/dock_surface_item.hpp"
@@ -211,6 +212,94 @@ private slots:
         QTRY_VERIFY(!manager.model().tab(closing));
         QVERIFY(!selected.contains(closing));
         QCOMPARE(manager.context(window).tab, keep);
+    }
+
+    // The sticky close protection setting decides which inputs a sticky tab
+    // ignores: the close-tab and close-pane shortcuts (the tab's only pane)
+    // keep it and show the first regular tab instead, and a middle click
+    // leaves it. Regular tabs still close by shortcut, and commands close
+    // sticky tabs whatever the setting.
+    void stickyCloseProtectionFollowsTheSetting_data()
+    {
+        QTest::addColumn<StickyTabCloseGuard>("guard");
+        QTest::newRow("keyboardAndMouse") << StickyTabCloseGuard::KeyboardAndMouse;
+        QTest::newRow("keyboard") << StickyTabCloseGuard::Keyboard;
+        QTest::newRow("mouse") << StickyTabCloseGuard::Mouse;
+        QTest::newRow("never") << StickyTabCloseGuard::Never;
+    }
+    void stickyCloseProtectionFollowsTheSetting()
+    {
+        QFETCH(StickyTabCloseGuard, guard);
+        const bool keyboard = guard == StickyTabCloseGuard::KeyboardAndMouse || guard == StickyTabCloseGuard::Keyboard;
+        const bool mouse = guard == StickyTabCloseGuard::KeyboardAndMouse || guard == StickyTabCloseGuard::Mouse;
+        WindowManager manager(WindowManager::Presentation::External);
+        auto appearance = manager.tabAppearance(); appearance.preventStickyClose = guard;
+        QVERIFY(manager.setTabAppearance(appearance));
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Close protection"), QSize(900, 400)});
+        QVector<TabId> ids;
+        for (int index = 0; index < 5; ++index) ids << manager.addTab(window, {QStringLiteral("Tab %1").arg(index)});
+        for (const int index : {0, 1, 2}) QVERIFY(manager.setTabSticky(ids[index], true)); // [0 1 2 | 3 4]
+        const auto group = manager.model().groupForTab(ids[0]);
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        const auto press = [&](int index, Qt::KeyboardModifiers modifiers) {
+            QVERIFY(manager.focusPane(ids[index], manager.model().tab(ids[index])->activePane));
+            QTest::keyClick(view, Qt::Key_W, modifiers);
+        };
+        press(0, Qt::ControlModifier);
+        QCOMPARE(bool(manager.model().tab(ids[0])), keyboard);
+        if (keyboard) QCOMPARE(manager.model().group(group)->activeTab, ids[3]);
+        press(1, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(bool(manager.model().tab(ids[1])), keyboard);
+
+        auto* dock = view->contentItem()->findChild<DockSurfaceItem*>(); QVERIFY(dock);
+        QPointer<TabBarItem> bar = dock->group(group)->tabBar();
+        QTRY_COMPARE(bar->controller().count(), int(manager.model().group(group)->tabs.size()));
+        const int middle = int(manager.model().group(group)->tabs.indexOf(ids[2]));
+        QTest::mouseClick(view, Qt::MiddleButton, Qt::NoModifier,
+            bar->mapToScene(QPointF(bar->controller().tabRect(middle).center())).toPoint());
+        QTRY_COMPARE(bool(manager.model().tab(ids[2])), mouse);
+
+        press(3, Qt::ControlModifier);
+        QVERIFY(!manager.model().tab(ids[3]));
+        for (const auto tab : {ids[0], ids[1], ids[2]}) if (manager.model().tab(tab)) {
+            auto context = manager.context(window); context.group = group; context.tab = tab;
+            context.pane = manager.model().tab(tab)->activePane;
+            QVERIFY(manager.executeInContext(QStringLiteral("workspace.closeTab"), context));
+            QVERIFY(!manager.model().tab(tab));
+        }
+    }
+
+    // A protected sticky tab's close shortcut shows the first regular tab of
+    // another group when its own has none; with no regular tab anywhere, it
+    // changes nothing.
+    void aBlockedCloseShortcutShowsAnotherGroupsTab()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Close protection groups"), QSize(900, 400)});
+        const auto sticky = manager.addTab(window, {QStringLiteral("Sticky")});
+        const auto other = manager.addTab(window, {QStringLiteral("Other")});
+        QVERIFY(manager.setTabSticky(sticky, true));
+        QVERIFY(manager.moveTab(other, manager.model().groupForTab(sticky), Placement::Right));
+        QVERIFY(manager.model().groupForTab(other) != manager.model().groupForTab(sticky));
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        QVERIFY(manager.focusPane(sticky, manager.model().tab(sticky)->activePane));
+        QCOMPARE(manager.context(window).tab, sticky);
+        QTest::keyClick(view, Qt::Key_W, Qt::ControlModifier);
+        QVERIFY(manager.model().tab(sticky));
+        QCOMPARE(manager.context(window).tab, other);
+        QVERIFY(manager.setTabSticky(other, true));
+        QVERIFY(manager.focusPane(sticky, manager.model().tab(sticky)->activePane));
+        QTest::keyClick(view, Qt::Key_W, Qt::ControlModifier);
+        QVERIFY(manager.model().tab(sticky)); QVERIFY(manager.model().tab(other));
+        QCOMPARE(manager.context(window).tab, sticky);
     }
 };
 

@@ -631,8 +631,8 @@
 | `WS/status_bar_test.cpp` | `removedCommandItemsCancelQueuedClicks` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）的状态栏用例。缺少状态按钮点击排队后删除再用同一ID/命令注册新项不会复活旧点击，及管理器销毁取消排队命令的 Quick 覆盖。 |
 | `WS/status_bar_test.cpp` | `statusContentReflectsMessagesAndCurrentTabs` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）的状态栏用例。Quick 已验证初始标题含 tab 名和消息文本，但未验证切换两个活动标签后完整中文标签数量文本随之更新。 |
 | `WS/sticky_tabs_test.cpp` | `activatingAScrolledTabRevealsItPastTheStickyTabs` | C | 补入 quick-group/quick-workspace-drag。Quick未验证激活被置顶冻结区遮住的标签后完整显示、保留清晰范围，以及选择置顶标签不引发滚动。 |
-| `WS/sticky_tabs_test.cpp` | `blockedCloseShortcutShowsAnotherGroupsTab` | C | 补入 quick-workspace-content。Quick未验证关闭受保护置顶标签的快捷键改激活另一组普通标签，以及全为置顶时保持原选择。 |
-| `WS/sticky_tabs_test.cpp` | `closeProtectionFollowsTheSetting` | C | 补入 quick-workspace-content/quick-tab-bar-input。Quick未覆盖四种置顶关闭保护、关闭标签/关闭窗格快捷键、中键关闭及显式命令可关闭的组合。 |
+| `WS/sticky_tabs_test.cpp` | `blockedCloseShortcutShowsAnotherGroupsTab` | C | 3.4 迁入 quick-tab-bar-input 的 `aBlockedCloseShortcutShowsAnotherGroupsTab`，见 [记录](../../development/verification-log/2026-11.md#置顶标签的关闭保护和标签列表迁到-quick2026-12-03)。 |
+| `WS/sticky_tabs_test.cpp` | `closeProtectionFollowsTheSetting` | C | 3.4 迁入 quick-tab-bar-input 的 `stickyCloseProtectionFollowsTheSetting`，四种设置 × Ctrl+W、Ctrl+Shift+W、中键，命令照常关闭，见 [记录](../../development/verification-log/2026-11.md#置顶标签的关闭保护和标签列表迁到-quick2026-12-03)。 |
 | `WS/sticky_tabs_test.cpp` | `collapsedRowsKeepTheStickyRowShown` | C | 补入 quick-group/quick-workspace-drag。Quick未覆盖收起模式仍显示置顶行与活动普通行、选择置顶保留普通行，以及滚轮展开所有标签。 |
 | `WS/sticky_tabs_test.cpp` | `compactStickyTabsShowTheirIconOrInitialWithoutAPin` | C | 补入 quick-group/quick-workspace-drag。Quick缺紧凑置顶尾端点击只选择、不误触解除置顶。图标颜色、居中、16像素及首字母像素检查需Claude审定。 |
 | `WS/sticky_tabs_test.cpp` | `draggingBetweenRowsSticksAndUnsticks` | C | 补入 quick-group/quick-workspace-drag。Quick拖动缺在独立置顶行和普通行之间拖放改变置顶状态与最终索引的覆盖。 |
@@ -643,9 +643,9 @@
 | `WS/sticky_tabs_test.cpp` | `sizedStickyTabsStayInViewWhileOthersScroll` | C | 补入 quick-group/quick-workspace-drag。Quick缺紧凑/缩短置顶段冻结滚动、点击遮挡优先级和插入索引，以及普通置顶/多行不冻结的组合。 |
 | `WS/sticky_tabs_test.cpp` | `sizedStickyTabsUseTheirWidths` | C | 补入 quick-group/quick-workspace-drag。断言主要为三种置顶尺寸、相邻关系和解除置顶后的固定宽度，未确认独立功能契约。先列C交Claude按静态外观规范审定，本步保留。 |
 | `WS/sticky_tabs_test.cpp` | `tabActionTooltipsDescribeTheAction` | C | 3.4 并入 quick-group 的 `tabTipsNameTheTabOrItsAction`，原 12 行数据保留，经 Quick 悬停所用的共享提示逻辑检查标题、解除置顶和关闭提示；真实悬停由 quick-popup-menu 的 `hoverTipsFollowThePointer` 覆盖，见 [记录](../../development/verification-log/2026-11.md#标签提示与重命名后的标签栏2026-12-03)。 |
-| `WS/sticky_tabs_test.cpp` | `tabListCanUnstickWithoutActivatingOrClosing` | C | 补入 quick-popup-menu。Quick的tabListActionsFollowTheTabAcrossReordering仅检查取消置顶结果，缺活动/非活动两分支的选择、邻标签置顶状态、最终顺序、内容身份及重新打开列表。 |
-| `WS/sticky_tabs_test.cpp` | `tabListMarksStickyTabs` | C | 补入 quick-popup-menu。Quick未完整检查列表每行是否提供解除置顶操作、提示/无障碍名称以及独立关闭仍关闭原标签。固定尺寸和对齐需Claude审定。 |
-| `WS/sticky_tabs_test.cpp` | `tabListUnstickResolvesItsTargetAfterPopupCallbacks` | C | 补入 quick-popup-menu。Quick对应列表用例在unstick分支不重排，未覆盖弹窗关闭回调同步删除前项后仍按原稳定ID解除置顶且不误关闭。 |
+| `WS/sticky_tabs_test.cpp` | `tabListCanUnstickWithoutActivatingOrClosing` | C | 3.4 迁入 quick-popup-menu 的 `tabListUnsticksWithoutActivatingOrClosing`（激活、未激活两行），另查重新打开后的行和置顶行的关闭，见 [记录](../../development/verification-log/2026-11.md#置顶标签的关闭保护和标签列表迁到-quick2026-12-03)。 |
+| `WS/sticky_tabs_test.cpp` | `tabListMarksStickyTabs` | C | 3.4 并入 quick-popup-menu 的 `tabListUnsticksWithoutActivatingOrClosing`：只有置顶行有解除置顶，提示和无障碍名称一致，置顶行的关闭关掉自己的标签；按钮尺寸、间距按规则 1 退役，见 [记录](../../development/verification-log/2026-11.md#置顶标签的关闭保护和标签列表迁到-quick2026-12-03)。 |
+| `WS/sticky_tabs_test.cpp` | `tabListUnstickResolvesItsTargetAfterPopupCallbacks` | C | 3.4 迁入 quick-popup-menu 的 `tabListUnstickKeepsItsTargetWhenTheListCloses`，列表隐藏时删掉前面的标签，解除置顶仍落在原标签，见 [记录](../../development/verification-log/2026-11.md#置顶标签的关闭保护和标签列表迁到-quick2026-12-03)。 |
 | `WS/strip_drag_test.cpp` | `authoredMouseStreamPreservesInputButtonsKeyboardAndTimers` | C | 补入 quick-tab-bar-input，夹具契约待Claude审定。用例直接依赖Widgets authoredMouseInput过滤来源，Quick未有同等屏蔽/恢复QPA移动同时保留按钮、键盘和计时器的检查。 |
 | `WS/strip_drag_test.cpp` | `capturedDragWheelScrollsTheHoveredStrip` | C | 补入 quick-workspace-drag。Quick的aDragScrollsTheStripUnderThePointer只有中央栏单次滚动，缺未拆出/已拆出×固定/侧栏分支、像素与角度输入、选择/捕获保持及取消后视口恢复。 |
 | `WS/strip_drag_test.cpp` | `capturedWheelMayDestroyTheManager` | C | 补入 quick-workspace-drag。Quick滚轮拖动只检查偏移，缺滚动通知中销毁管理器后释放鼠标捕获和拖动预览的重入场景。 |

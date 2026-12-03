@@ -16,6 +16,7 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <window_system/interface_appearance.hpp>
+#include <QAccessible>
 #include <QContextMenuEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -46,6 +47,28 @@ public:
 protected:
     void mousePressEvent(QMouseEvent* event) override { ++presses; event->accept(); }
 };
+// Opens the tab list of `tab`'s group.
+QQuickWindow* openTabList(const WindowManager& manager, QuickWorkspace& workspace, WindowId window, TabId tab)
+{
+    auto* view = workspace.window(window);
+    auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
+    auto* button = dock->group(manager.model().groupForTab(tab))->findChild<quick::ButtonItem*>("TabListButton");
+    if (!button) return nullptr;
+    QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+    if (!QTest::qWaitFor([&] { return popup(view); }) || !QTest::qWaitForWindowExposed(popup(view))) return nullptr;
+    return popup(view);
+}
+// Hovers `tab`'s row and clicks its `action`.
+bool clickRowAction(QQuickWindow* menu, TabId tab, const QString& action)
+{
+    auto* row = namedItem(menu->contentItem(), tab.toString(QUuid::WithoutBraces));
+    if (!row) return false;
+    native_input::mouse(menu, row->mapToScene(row->boundingRect().center()).toPoint());
+    auto* button = namedItem(row, action);
+    if (!button || !QTest::qWaitFor([&] { return button->isVisible(); })) return false;
+    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+    return true;
+}
 }
 
 class QuickPopupMenuTest final : public QObject {
@@ -383,6 +406,94 @@ private slots:
         else if (operation == "unstick") QTRY_VERIFY(!manager.isTabSticky(target));
         else QTRY_COMPARE(manager.context().tab, target);
         QVERIFY(manager.model().tab(first));
+    }
+
+    // Only sticky rows offer to unstick, named as the action. Unsticking a
+    // tab from the list keeps the selection, the tab's content and the other
+    // sticky tab, and moves the tab to the start of the regular run. A
+    // sticky row's close action closes its own tab.
+    void tabListUnsticksWithoutActivatingOrClosing_data()
+    {
+        QTest::addColumn<bool>("active"); QTest::newRow("active") << true; QTest::newRow("inactive") << false;
+    }
+    void tabListUnsticksWithoutActivatingOrClosing()
+    {
+        QFETCH(bool, active);
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto moving = manager.addTab(window, {QStringLiteral("First")});
+        const auto other = manager.addTab(window, {QStringLiteral("Second")});
+        const auto plain = manager.addTab(window, {QStringLiteral("Third")});
+        QVERIFY(manager.setTabSticky(moving, true)); QVERIFY(manager.setTabSticky(other, true));
+        const auto group = manager.model().groupForTab(moving);
+        QVERIFY(manager.activateTab(moving));
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        // The tab's content exists once it has shown.
+        const auto pane = manager.model().tab(moving)->activePane;
+        QTRY_VERIFY(workspace.content(pane));
+        const QPointer<QQuickItem> content = workspace.content(pane);
+        const auto selected = active ? moving : plain; QVERIFY(manager.activateTab(selected));
+
+        auto* menu = openTabList(manager, workspace, window, moving); QVERIFY(menu);
+        const auto unstick = QCoreApplication::translate("WindowSystem", "Unstick tab");
+        for (const auto tab : {moving, other, plain}) {
+            auto* row = namedItem(menu->contentItem(), tab.toString(QUuid::WithoutBraces)); QVERIFY(row);
+            auto* button = qobject_cast<quick::ButtonItem*>(namedItem(row, QStringLiteral("unstick")));
+            QCOMPARE(bool(button), tab != plain);
+            if (!button) continue;
+            QVERIFY(button->isVisible()); QCOMPARE(button->toolTip(), unstick);
+            QCOMPARE(QAccessible::queryAccessibleInterface(button)->text(QAccessible::Name), unstick);
+        }
+        QVERIFY(clickRowAction(menu, moving, QStringLiteral("unstick")));
+        QTRY_VERIFY(!popup(view));
+        QTRY_VERIFY(!manager.isTabSticky(moving)); QVERIFY(manager.isTabSticky(other));
+        QCOMPARE(manager.model().group(group)->activeTab, selected);
+        QCOMPARE(manager.model().group(group)->tabs, (QVector<TabId>{other, moving, plain}));
+        QVERIFY(content); QCOMPARE(workspace.content(pane), content.data());
+
+        // As a hand coming from the list button: a list that opens under a
+        // resting pointer shows no row hover until the pointer leaves it.
+        native_input::mouse(view, QPoint(view->width() / 2, view->height() / 2));
+        menu = openTabList(manager, workspace, window, moving); QVERIFY(menu);
+        for (const auto tab : {moving, other, plain}) {
+            auto* row = namedItem(menu->contentItem(), tab.toString(QUuid::WithoutBraces)); QVERIFY(row);
+            QCOMPARE(bool(namedItem(row, QStringLiteral("unstick"))), tab == other);
+        }
+        QVERIFY(clickRowAction(menu, other, QStringLiteral("close")));
+        QTRY_VERIFY(!manager.model().tab(other));
+        QVERIFY(manager.model().tab(moving)); QVERIFY(manager.model().tab(plain));
+        QVERIFY(manager.model().validate());
+    }
+
+    // The list's actions name their tab, not its row: when the popup's
+    // closing makes the host remove a tab before it, unsticking still
+    // reaches the chosen tab and closes nothing else.
+    void tabListUnstickKeepsItsTargetWhenTheListCloses()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        QVector<TabId> tabs;
+        for (int index = 0; index < 5; ++index) tabs << manager.addTab(window, {QStringLiteral("Entry %1").arg(index)});
+        QVERIFY(manager.setTabSticky(tabs[0], true)); QVERIFY(manager.setTabSticky(tabs[1], true));
+        QVERIFY(manager.activateTab(tabs[2]));
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        auto* menu = openTabList(manager, workspace, window, tabs[1]); QVERIFY(menu);
+        connect(menu, &QWindow::visibleChanged, &manager, [&](bool visible) { if (!visible) manager.closeTab(tabs[0]); });
+        QVERIFY(clickRowAction(menu, tabs[1], QStringLiteral("unstick")));
+        QTRY_VERIFY(!popup(view));
+        QTRY_VERIFY(!manager.isTabSticky(tabs[1]));
+        QVERIFY(!manager.model().tab(tabs[0]));
+        const auto* group = manager.model().group(manager.model().groupForTab(tabs[1]));
+        QCOMPARE(group->tabs, (QVector<TabId>{tabs[1], tabs[2], tabs[3], tabs[4]}));
+        QCOMPARE(group->activeTab, tabs[2]);
     }
 
     // The tab list checks the active tab's row; hovering another row moves
