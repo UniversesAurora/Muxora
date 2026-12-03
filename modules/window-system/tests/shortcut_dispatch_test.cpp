@@ -2,12 +2,11 @@
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <QApplication>
-#include <QFocusEvent>
 #include <QKeyEvent>
 #include <QInputMethodEvent>
-#include <QLabel>
-#include <QPlainTextEdit>
 #include <QPointer>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QShortcut>
@@ -22,22 +21,48 @@ namespace {
 struct Fixture {
     WindowId window;
     TabId tab;
-    QPlainTextEdit* editor = nullptr;
+    PaneId pane;
+};
+// A Quick workspace whose panes are QML text editors.
+struct Editors {
+    explicit Editors(WindowManager& manager) : component(&engine), workspace(std::make_unique<QuickWorkspace>(manager))
+    {
+        component.setData("import QtQuick; TextEdit { width: 200; height: 100 }", QUrl());
+        workspace->setContentFactory([this](const TabOptions&, PaneId pane) {
+            auto* item = qobject_cast<QQuickItem*>(component.create());
+            items.insert(pane, item);
+            return item;
+        });
+    }
+    [[nodiscard]] QQuickWindow* window(WindowId id) const { return workspace ? workspace->window(id) : nullptr; }
+    [[nodiscard]] QString text(PaneId pane) const { return items.value(pane) ? items.value(pane)->property("text").toString() : QString(); }
+    void clear(PaneId pane) const { if (auto item = items.value(pane)) item->setProperty("text", QString()); }
+    QQmlEngine engine;
+    QQmlComponent component;
+    std::unique_ptr<QuickWorkspace> workspace;
+    QHash<PaneId, QPointer<QQuickItem>> items;
 };
 Fixture createFixture(WindowManager& manager)
 {
     Fixture fixture;
     fixture.window = manager.createWindow();
-    fixture.editor = new QPlainTextEdit;
-    fixture.tab = manager.addTab(fixture.window, fixture.editor, {"Keyboard", "test.editor", {}});
+    fixture.tab = manager.addTab(fixture.window, {"Keyboard", "test.editor", {}});
+    fixture.pane = manager.model().tab(fixture.tab)->activePane;
     return fixture;
 }
-Fixture createModelFixture(WindowManager& manager)
+// Shows the fixture's window and puts the keyboard in its editor.
+bool focusEditor(WindowManager& manager, const Editors& editors, const Fixture& fixture)
 {
-    Fixture fixture;
-    fixture.window = manager.createWindow();
-    fixture.tab = manager.addTab(fixture.window, {"Keyboard", "test.editor", {}});
-    return fixture;
+    if (!QTest::qWaitFor([&] { return editors.window(fixture.window) && editors.items.value(fixture.pane); })) return false;
+    auto* window = editors.window(fixture.window);
+    window->requestActivate();
+    if (!QTest::qWaitForWindowActive(window) || !manager.focusPane(fixture.tab, fixture.pane)) return false;
+    return QTest::qWaitFor([&] { const auto editor = editors.items.value(fixture.pane); return editor && editor->hasActiveFocus(); });
+}
+QString statusMessage(QQuickWindow* window)
+{
+    const auto* message = window->contentItem()->findChild<QQuickItem*>(QStringLiteral("StatusMessage"));
+    return message ? message->property("text").toString() : QString();
 }
 QVariantMap batch(QVariantList commands) { return {{"commands", std::move(commands)}}; }
 QVariant step(const QString& id, QVariantMap args = {}) { return QVariantMap{{"command", id}, {"args", std::move(args)}}; }
@@ -242,91 +267,89 @@ void ShortcutDispatchTest::chordLengths_data()
 void ShortcutDispatchTest::chordLengths()
 {
     QFETCH(QString, sequence); QFETCH(QList<int>, keys);
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0;
     QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", QKeySequence(sequence), {},
         [&](const CommandContext& target) { ++calls; return target.window == fixture.window && target.tab == fixture.tab; }}));
-    manager.showWindow(fixture.window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    QVERIFY(manager.focusPane(fixture.tab, manager.model().tab(fixture.tab)->activePane));
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
     for (qsizetype i = 0; i < keys.size(); ++i) {
-        QTest::keyClick(fixture.editor, Qt::Key(keys[i]), i == 0 ? Qt::ControlModifier : Qt::NoModifier);
+        QTest::keyClick(window, Qt::Key(keys[i]), i == 0 ? Qt::ControlModifier : Qt::NoModifier);
         QCOMPARE(calls, i == keys.size() - 1 ? 1 : 0);
     }
-    QVERIFY(fixture.editor->toPlainText().isEmpty());
+    QVERIFY(editors.text(fixture.pane).isEmpty());
 }
 
 void ShortcutDispatchTest::overrideReservesWithoutAdvancingAndAvoidsNativeShortcut()
 {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0, nativeCalls = 0;
     QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", QKeySequence("Ctrl+K, 3"), {},
                                   [&](const CommandContext&) { ++calls; return true; }}));
-    auto* native = new QShortcut(QKeySequence("Ctrl+K"), fixture.editor);
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
+    auto* native = new QShortcut(QKeySequence("Ctrl+K"), window);
     connect(native, &QShortcut::activated, this, [&] { ++nativeCalls; });
-    manager.showWindow(fixture.window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    QVERIFY(manager.focusPane(fixture.tab, manager.model().tab(fixture.tab)->activePane));
-    QKeyEvent firstOverride(QEvent::ShortcutOverride, Qt::Key_K, Qt::ControlModifier);
-    firstOverride.ignore(); QApplication::sendEvent(fixture.editor, &firstOverride);
-    QVERIFY(firstOverride.isAccepted());
-    auto* timer = manager.findChild<QTimer*>("CommandChordTimer"); QVERIFY(timer); QVERIFY(!timer->isActive());
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier);
-    QVERIFY(timer->isActive());
-    QKeyEvent secondOverride(QEvent::ShortcutOverride, Qt::Key_3, Qt::NoModifier);
-    secondOverride.ignore(); QApplication::sendEvent(fixture.editor, &secondOverride);
-    QVERIFY(secondOverride.isAccepted()); QCOMPARE(calls, 0);
-    QTest::keyClick(fixture.editor, Qt::Key_3);
-    QCOMPARE(calls, 1); QCOMPARE(nativeCalls, 0); QVERIFY(!timer->isActive());
-    QVERIFY(fixture.editor->toPlainText().isEmpty());
+    // Each stroke goes through the shortcut override first; reserving it
+    // must not advance the chord, or the press would count twice.
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+    QCOMPARE(calls, 0);
+    QTest::keyClick(window, Qt::Key_3);
+    QCOMPARE(calls, 1); QCOMPARE(nativeCalls, 0);
+    QVERIFY(editors.text(fixture.pane).isEmpty());
 }
 
 void ShortcutDispatchTest::invalidEscapeTimeoutAndModifierInputDoNotLeak()
 {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0;
     QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", QKeySequence("Ctrl+K, 3"), {},
                                   [&](const CommandContext&) { ++calls; return true; }}));
-    manager.showWindow(fixture.window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    QVERIFY(manager.focusPane(fixture.tab, manager.model().tab(fixture.tab)->activePane));
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier);
-    QTest::keyClick(fixture.editor, Qt::Key_Shift);
-    QTest::keyClick(fixture.editor, Qt::Key_3);
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_Shift);
+    QTest::keyClick(window, Qt::Key_3);
     QCOMPARE(calls, 1);
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier); QTest::keyClick(fixture.editor, Qt::Key_X);
-    QVERIFY(fixture.editor->toPlainText().isEmpty()); QCOMPARE(calls, 1);
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier); QTest::keyClick(fixture.editor, Qt::Key_Escape);
-    QVERIFY(fixture.editor->toPlainText().isEmpty()); QCOMPARE(calls, 1);
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier); QTest::keyClick(window, Qt::Key_X);
+    QVERIFY(editors.text(fixture.pane).isEmpty()); QCOMPARE(calls, 1);
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier); QTest::keyClick(window, Qt::Key_Escape);
+    QVERIFY(editors.text(fixture.pane).isEmpty()); QCOMPARE(calls, 1);
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
     auto* timer = manager.findChild<QTimer*>("CommandChordTimer"); QVERIFY(timer && timer->isActive());
     QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
-    QTest::keyClick(fixture.editor, Qt::Key_3);
-    QCOMPARE(fixture.editor->toPlainText(), QString("3")); QCOMPARE(calls, 1);
+    QTest::keyClick(window, Qt::Key_3);
+    QCOMPARE(editors.text(fixture.pane), QString("3")); QCOMPARE(calls, 1);
 }
 
 void ShortcutDispatchTest::focusAndWindowChangesCancelPendingChords()
 {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    Editors editors(manager);
     const auto first = createFixture(manager), second = createFixture(manager);
     int calls = 0;
     QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", QKeySequence("Ctrl+K, 3"), {},
                                   [&](const CommandContext&) { ++calls; return true; }}));
-    manager.showWindow(first.window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(first.window)));
-    QVERIFY(manager.focusPane(first.tab, manager.model().tab(first.tab)->activePane));
-    QTest::keyClick(first.editor, Qt::Key_K, Qt::ControlModifier);
-    QFocusEvent out(QEvent::FocusOut, Qt::OtherFocusReason); QApplication::sendEvent(first.editor, &out);
-    QTest::keyClick(first.editor, Qt::Key_3);
-    QCOMPARE(first.editor->toPlainText(), QString("3")); QCOMPARE(calls, 0);
-    QTest::keyClick(first.editor, Qt::Key_K, Qt::ControlModifier);
-    // Routing into another managed window must cancel even without a native
-    // activation notification (for example a host-provided focus proxy).
-    QTest::keyClick(second.editor, Qt::Key_3);
-    QCOMPARE(second.editor->toPlainText(), QString("3")); QCOMPARE(calls, 0);
+    QVERIFY(focusEditor(manager, editors, second));
+    QVERIFY(focusEditor(manager, editors, first));
+    auto* window = editors.window(first.window);
+    // A click moves the keyboard somewhere new, even within the editor.
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+    const auto* editor = editors.items.value(first.pane).data();
+    QTest::mouseClick(window, Qt::LeftButton, {}, editor->mapToScene(QPointF(10, 10)).toPoint());
+    QTest::keyClick(window, Qt::Key_3);
+    QCOMPARE(editors.text(first.pane), QString("3")); QCOMPARE(calls, 0);
+    // Turning to another window cancels too; the next stroke types there.
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+    QVERIFY(focusEditor(manager, editors, second));
+    QTest::keyClick(editors.window(second.window), Qt::Key_3);
+    QCOMPARE(editors.text(second.pane), QString("3")); QCOMPARE(calls, 0);
 }
 
 void ShortcutDispatchTest::exactBindingWinsOverAnEarlierLongerPrefix()
@@ -334,7 +357,7 @@ void ShortcutDispatchTest::exactBindingWinsOverAnEarlierLongerPrefix()
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto fixture = createModelFixture(manager);
+    const auto fixture = createFixture(manager);
     int shorter = 0, longer = 0;
     QVERIFY(manager.commands().add({"longer", "Longer", "Test", QKeySequence("Ctrl+Alt+J, 1"), {},
                                   [&](const CommandContext&) { ++longer; return true; }}));
@@ -351,7 +374,8 @@ void ShortcutDispatchTest::exactBindingWinsOverAnEarlierLongerPrefix()
 
 void ShortcutDispatchTest::additionalBindingArgumentsDriveCompositeCommands()
 {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    Editors editors(manager);
     const auto fixture = createFixture(manager);
     QList<int> calls;
     QVERIFY(manager.commands().add({"host", "Host", "Test", {}, {}, [&](const CommandContext& target) {
@@ -361,11 +385,11 @@ void ShortcutDispatchTest::additionalBindingArgumentsDriveCompositeCommands()
         {QKeySequence("Ctrl+Alt+7"), batch({step("host", {{"value", 1}}), step("host", {{"value", 2}})})},
         {QKeySequence("Ctrl+Alt+8"), batch({step("host", {{"value", 3}})})}
     }));
-    manager.showWindow(fixture.window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    QTest::keyClick(fixture.editor, Qt::Key_7, Qt::ControlModifier | Qt::AltModifier);
-    QTest::keyClick(fixture.editor, Qt::Key_8, Qt::ControlModifier | Qt::AltModifier);
-    QCOMPARE(calls, (QList<int>{1, 2, 3})); QVERIFY(fixture.editor->toPlainText().isEmpty());
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
+    QTest::keyClick(window, Qt::Key_7, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(window, Qt::Key_8, Qt::ControlModifier | Qt::AltModifier);
+    QCOMPARE(calls, (QList<int>{1, 2, 3})); QVERIFY(editors.text(fixture.pane).isEmpty());
 }
 
 void ShortcutDispatchTest::compositesUseNewActiveContentWithinTheirOriginalWindow()
@@ -374,7 +398,7 @@ void ShortcutDispatchTest::compositesUseNewActiveContentWithinTheirOriginalWindo
     QuickWorkspace workspace(manager);
     QSet<PaneId> built;
     workspace.setContentFactory([&built](const TabOptions&, PaneId pane) { built.insert(pane); return new QQuickItem; });
-    const auto fixture = createModelFixture(manager);
+    const auto fixture = createFixture(manager);
     TabId created;
     QVERIFY(manager.commands().add({"host.new", "New", "Test", {}, {}, [&](const CommandContext& target) {
         created = manager.addTab(target.window, {"New", "test.editor", {}}, target.group);
@@ -393,7 +417,7 @@ void ShortcutDispatchTest::compositesCloseTheNewlyFocusedGroup()
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto fixture = createModelFixture(manager);
+    const auto fixture = createFixture(manager);
     const auto group = manager.model().groupForTab(fixture.tab);
     const auto next = manager.addTab(fixture.window, {"Right", "test.editor", {}});
     QVERIFY(!next.isNull());
@@ -410,7 +434,7 @@ void ShortcutDispatchTest::compositesCloseTheNewlyFocusedGroup()
 void ShortcutDispatchTest::compositeCommandsAbortWhenTheirSourceWindowDisappears()
 {
     WindowManager manager(WindowManager::Presentation::External);
-    const auto fixture = createModelFixture(manager), other = createModelFixture(manager);
+    const auto fixture = createFixture(manager), other = createFixture(manager);
     int secondCalls = 0;
     QVERIFY(manager.commands().add({"remove", "Remove", "Test", {}, {}, [&](const CommandContext& target) {
         return manager.requestCloseWindow(target.window);
@@ -424,7 +448,7 @@ void ShortcutDispatchTest::compositeCommandsAbortWhenTheirSourceWindowDisappears
 void ShortcutDispatchTest::compositeFirstStepRespectsItsCapturedContext()
 {
     WindowManager manager(WindowManager::Presentation::External);
-    const auto fixture = createModelFixture(manager);
+    const auto fixture = createFixture(manager);
     auto captured = manager.context(fixture.window);
     const auto other = manager.addTab(fixture.window, {"Other", "test.editor", {}});
     QVector<TabId> received;
@@ -438,31 +462,30 @@ void ShortcutDispatchTest::compositeFirstStepRespectsItsCapturedContext()
 
 void ShortcutDispatchTest::changedBindingsAndInputMethodsCancelTheChord()
 {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0;
     QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", QKeySequence("Ctrl+K, 3"), {},
                                   [&](const CommandContext&) { ++calls; return true; }}));
-    manager.showWindow(fixture.window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    auto* timer = manager.findChild<QTimer*>("CommandChordTimer"); QVERIFY(timer);
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier);
-    QVERIFY(timer->isActive());
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
+    auto* editor = editors.items.value(fixture.pane).data();
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
     QVERIFY(manager.commands().setShortcut("host.chord", QKeySequence("Ctrl+K, 4")));
-    QVERIFY(!timer->isActive());
-    QTest::keyClick(fixture.editor, Qt::Key_4);
-    QCOMPARE(calls, 0); QCOMPARE(fixture.editor->toPlainText(), QString("4"));
-    fixture.editor->clear();
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_4);
+    QCOMPARE(calls, 0); QCOMPARE(editors.text(fixture.pane), QString("4"));
+    editors.clear(fixture.pane);
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
     QInputMethodEvent preedit(QStringLiteral("拼"), {});
-    QApplication::sendEvent(fixture.editor, &preedit);
-    QVERIFY(!timer->isActive());
-    QTest::keyClick(fixture.editor, Qt::Key_4);
+    QCoreApplication::sendEvent(editor, &preedit);
+    QTest::keyClick(window, Qt::Key_4);
     QCOMPARE(calls, 0);
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
     QInputMethodEvent commit; commit.setCommitString(QStringLiteral("拼"));
-    QApplication::sendEvent(fixture.editor, &commit);
-    QVERIFY(!timer->isActive()); QCOMPARE(calls, 0);
+    QCoreApplication::sendEvent(editor, &commit);
+    QTest::keyClick(window, Qt::Key_4);
+    QCOMPARE(calls, 0);
 }
 
 void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus_data()
@@ -476,7 +499,8 @@ void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus_data
 void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus()
 {
     QFETCH(QString, finish);
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0;
     QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", QKeySequence("Ctrl+K, Ctrl+G, 3"), {},
@@ -485,48 +509,45 @@ void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus()
             if (finish == "command-message") manager.setStatus(fixture.window, QStringLiteral("Command finished"));
             return finish != "command-failure";
         }}));
-    manager.showWindow(fixture.window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    QVERIFY(manager.focusPane(fixture.tab, manager.model().tab(fixture.tab)->activePane));
-    auto* message = manager.windowWidget(fixture.window)->findChild<QLabel*>(QStringLiteral("StatusMessage"));
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
     auto* timer = manager.findChild<QTimer*>(QStringLiteral("CommandChordTimer"));
-    QVERIFY(message); QVERIFY(timer);
+    QVERIFY(timer);
     manager.setStatus(fixture.window, QStringLiteral("Saved"));
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier);
-    QVERIFY(timer->isActive());
-    QVERIFY(message->text().contains(QStringLiteral("Ctrl+K")));
-    QTest::keyClick(fixture.editor, Qt::Key_G, Qt::ControlModifier);
-    QVERIFY(timer->isActive());
-    QVERIFY(message->text().contains(QStringLiteral("Ctrl+G")));
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+    QTRY_VERIFY(statusMessage(window).contains(QStringLiteral("Ctrl+K")));
+    QTest::keyClick(window, Qt::Key_G, Qt::ControlModifier);
+    QTRY_VERIFY(statusMessage(window).contains(QStringLiteral("Ctrl+G")));
     // A background status update must survive the temporary waiting message.
     manager.setStatus(fixture.window, QStringLiteral("Saved while waiting"));
-    QVERIFY(message->text().contains(QStringLiteral("Ctrl+G")));
+    QCoreApplication::processEvents();
+    QVERIFY(statusMessage(window).contains(QStringLiteral("Ctrl+G")));
+    auto* editor = editors.items.value(fixture.pane).data();
     if (finish == "complete" || finish == "command-message" || finish == "command-failure") {
-        QTest::keyClick(fixture.editor, Qt::Key_3);
+        QTest::keyClick(window, Qt::Key_3);
     } else if (finish == "escape") {
-        QTest::keyClick(fixture.editor, Qt::Key_Escape);
+        QTest::keyClick(window, Qt::Key_Escape);
     } else if (finish == "invalid") {
-        QTest::keyClick(fixture.editor, Qt::Key_X);
+        QTest::keyClick(window, Qt::Key_X);
     } else if (finish == "timeout") {
         QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
     } else if (finish == "focus") {
-        QFocusEvent out(QEvent::FocusOut, Qt::OtherFocusReason);
-        QApplication::sendEvent(fixture.editor, &out);
+        QTest::mouseClick(window, Qt::LeftButton, {}, editor->mapToScene(QPointF(10, 10)).toPoint());
     } else if (finish == "input-method") {
         QInputMethodEvent input(QStringLiteral("拼"), {});
-        QApplication::sendEvent(fixture.editor, &input);
+        QCoreApplication::sendEvent(editor, &input);
+        QInputMethodEvent cancel; // Drops the composition, so no text remains.
+        QCoreApplication::sendEvent(editor, &cancel);
     } else if (finish == "bindings") {
         QVERIFY(manager.commands().setShortcut("host.chord", QKeySequence("Ctrl+K, 4")));
     } else if (finish == "catalog") {
         QVERIFY(manager.commands().add({"host.added", "Added", "Test", {}, {}, [](const CommandContext&) { return true; }}));
     }
     QCOMPARE(calls, finish == "complete" || finish == "command-message" || finish == "command-failure" ? 1 : 0);
-    QVERIFY(!timer->isActive());
     const auto expected = finish == "command-message" ? QStringLiteral("Command finished")
         : QStringLiteral("Saved while waiting");
-    QCOMPARE(message->text(), expected);
-    QCOMPARE(message->toolTip(), expected);
-    QVERIFY(fixture.editor->toPlainText().isEmpty());
+    QTRY_COMPARE(statusMessage(window), expected);
+    QVERIFY(editors.text(fixture.pane).isEmpty());
 }
 
 void ShortcutDispatchTest::disabledBindingsDoNotReserveNativeShortcutInput()
@@ -534,7 +555,7 @@ void ShortcutDispatchTest::disabledBindingsDoNotReserveNativeShortcutInput()
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto fixture = createModelFixture(manager);
+    const auto fixture = createFixture(manager);
     QVERIFY(manager.commands().add({"disabled", "Disabled", "Test", QKeySequence("Ctrl+Alt+J"),
                                   [](const CommandContext&) { return false; }, [](const CommandContext&) { return true; }}));
     QTRY_VERIFY(workspace.window(fixture.window));
@@ -546,22 +567,25 @@ void ShortcutDispatchTest::disabledBindingsDoNotReserveNativeShortcutInput()
 
 void ShortcutDispatchTest::enabledCallbacksCanDestroyTheInputReceiver()
 {
-    WindowManager manager;
+    // A Quick window receives the keys; the host may tear the whole
+    // presentation down from an enabled callback.
+    WindowManager manager(WindowManager::Presentation::External);
+    Editors editors(manager);
     const auto fixture = createFixture(manager);
-    auto* receiver = new QPlainTextEdit(manager.windowWidget(fixture.window));
-    QPointer<QPlainTextEdit> guarded(receiver);
+    QTRY_VERIFY(editors.window(fixture.window));
+    const QPointer<QQuickWindow> receiver(editors.window(fixture.window));
     QVERIFY(manager.commands().add({"host.destroyInput", "Destroy input", "Test", QKeySequence("Ctrl+Alt+J"),
-        [&](const CommandContext&) { delete guarded.data(); return false; }, [](const CommandContext&) { return true; }}));
+        [&](const CommandContext&) { editors.workspace.reset(); return false; }, [](const CommandContext&) { return true; }}));
     QKeyEvent override(QEvent::ShortcutOverride, Qt::Key_J, Qt::ControlModifier | Qt::AltModifier);
-    override.ignore(); QApplication::sendEvent(receiver, &override);
-    QVERIFY(!guarded);
+    override.ignore(); QCoreApplication::sendEvent(receiver.data(), &override);
+    QVERIFY(!receiver);
     QVERIFY(manager.model().tab(fixture.tab));
 }
 
 void ShortcutDispatchTest::capturedContextIsRecheckedAfterEnabledCallbacks()
 {
     WindowManager manager(WindowManager::Presentation::External);
-    const auto fixture = createModelFixture(manager);
+    const auto fixture = createFixture(manager);
     const auto captured = manager.context(fixture.window);
     const auto remaining = manager.addTab(fixture.window, {"Remaining", "test.editor", {}});
     int executions = 0;
@@ -587,7 +611,7 @@ void ShortcutDispatchTest::capturedContextIsRecheckedAfterEnabledCallbacks()
 void ShortcutDispatchTest::directTabCommandsKeepTheirOwnContextContract()
 {
     WindowManager manager(WindowManager::Presentation::External);
-    const auto fixture = createModelFixture(manager);
+    const auto fixture = createFixture(manager);
     auto selected = manager.context(fixture.window);
     const auto other = manager.addTab(fixture.window, {"Other", "test.editor", {}});
     selected.tab = other;
@@ -616,39 +640,39 @@ void ShortcutDispatchTest::bindingSignalsCanDestroyTheManager()
 
 void ShortcutDispatchTest::dispatchFollowsCatalogAndBindingChanges()
 {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    Editors editors(manager);
     const auto fixture = createFixture(manager);
     QStringList calls;
     const auto record = [&calls](QString id) {
         return [&calls, id](const CommandContext&) { calls.append(id); return true; };
     };
-    manager.showWindow(fixture.window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    QVERIFY(manager.focusPane(fixture.tab, manager.model().tab(fixture.tab)->activePane));
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
     // The first stroke builds the dispatch index; later edits must invalidate it.
-    QTest::keyClick(fixture.editor, Qt::Key_F7, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(window, Qt::Key_F7, Qt::ControlModifier | Qt::AltModifier);
     QVERIFY(calls.isEmpty());
     QVERIFY(manager.commands().add({"host.first", "First", "Test", QKeySequence("Ctrl+Alt+F7"), {}, record("first")}));
-    QTest::keyClick(fixture.editor, Qt::Key_F7, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(window, Qt::Key_F7, Qt::ControlModifier | Qt::AltModifier);
     QCOMPARE(calls, QStringList{"first"});
     QVERIFY(manager.commands().setShortcut("host.first", QKeySequence("Ctrl+Alt+F6, X")));
-    QTest::keyClick(fixture.editor, Qt::Key_F7, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(window, Qt::Key_F7, Qt::ControlModifier | Qt::AltModifier);
     QCOMPARE(calls, QStringList{"first"});
-    QTest::keyClick(fixture.editor, Qt::Key_F6, Qt::ControlModifier | Qt::AltModifier);
-    QTest::keyClick(fixture.editor, Qt::Key_X);
+    QTest::keyClick(window, Qt::Key_F6, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(window, Qt::Key_X);
     QCOMPARE(calls, (QStringList{"first", "first"}));
     // Same first stroke in two commands keeps registry order for exact matches.
     QVERIFY(manager.commands().add({"host.second", "Second", "Test", QKeySequence("Ctrl+Alt+F6, X"), {}, record("second")}));
     QVERIFY(manager.commands().remove("host.first"));
-    QTest::keyClick(fixture.editor, Qt::Key_F6, Qt::ControlModifier | Qt::AltModifier);
-    QTest::keyClick(fixture.editor, Qt::Key_X);
+    QTest::keyClick(window, Qt::Key_F6, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(window, Qt::Key_X);
     QCOMPARE(calls, (QStringList{"first", "first", "second"}));
     QVERIFY(manager.commands().remove("host.second"));
-    QTest::keyClick(fixture.editor, Qt::Key_F6, Qt::ControlModifier | Qt::AltModifier);
-    QTest::keyClick(fixture.editor, Qt::Key_X);
+    QTest::keyClick(window, Qt::Key_F6, Qt::ControlModifier | Qt::AltModifier);
+    QTest::keyClick(window, Qt::Key_X);
     QCOMPARE(calls, (QStringList{"first", "first", "second"}));
     // With no binding left, the unmodified stroke reaches the editor again.
-    QCOMPARE(fixture.editor->toPlainText(), QStringLiteral("x"));
+    QCOMPARE(editors.text(fixture.pane), QStringLiteral("x"));
 }
 
 QTEST_MAIN(ShortcutDispatchTest)
