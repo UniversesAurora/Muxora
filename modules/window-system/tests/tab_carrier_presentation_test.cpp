@@ -2,9 +2,12 @@
 // Carrier descriptors own their data; the raster adapter reuses styles and
 // bounded text caches across movement and frame samples. All drawing targets
 // are in-memory images, without exposed windows or fixed visual baselines.
+// A strip's carrier frames are shared while nothing changes, keep their
+// content across sample-only changes and stay as they were when published.
 // Dimensions: source lifetime, shared content/changed samples, font/content
 // replacement, multiple pieces, cache removal, explicit clear, painter state.
 #include "docking/tab_drag_visual.hpp"
+#include "docking/tab_strip_controller.hpp"
 #include "docking/tab_incoming_state.hpp"
 #include "style/tab_carrier_painter.hpp"
 #include "style/tab_painter.hpp"
@@ -13,6 +16,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QPainter>
+#include <QSet>
 #include <QTest>
 
 using namespace window_system;
@@ -288,6 +292,72 @@ private slots:
         QVERIFY(content->labels[0].label.state.outerRight);
         QCOMPARE(content->labels[0].label.direction, Qt::RightToLeft);
         QCOMPARE(geometry.anchor.topLeft(), QPointF(0, 0));
+    }
+
+    // A strip's carrier frame is the same object until something changes. A
+    // reveal change only replaces the samples: the content is shared and the
+    // earlier frame keeps its values, and two frame buffers take turns while
+    // a reveal animates. The tab's identity, title, selection and font each
+    // replace the content and leave the earlier content as it was.
+    void stripCarrierFramesAreSharedImmutableAndInvalidated()
+    {
+        TabStripController strip(defaultTheme());
+        strip.setAppearance({}, TabBarPlacement::Left);
+        for (int index = 0; index < 5; ++index)
+            strip.setTabData(strip.addTab({}, QStringLiteral("Workspace %1").arg(index)), QUuid::createUuid());
+        strip.setAvailableSize({180, 500});
+        auto environment = strip.environment();
+        environment.size = strip.displaySize({180, 500}); environment.font = QGuiApplication::font();
+        environment.animations = false;
+        strip.setEnvironment(environment);
+        strip.setCurrentIndex(0); strip.setCarriedDisplay(true);
+
+        {
+            const auto first = strip.carrierFrame();
+            QCOMPARE(first->samples.size(), 5);
+            for (int query = 0; query < 100; ++query) QCOMPARE(strip.carrierFrame().get(), first.get());
+            strip.setColumnReveal(0.5);
+            const auto revealed = strip.carrierFrame();
+            QVERIFY(revealed != first);
+            QCOMPARE(revealed->content.get(), first->content.get());
+            QCOMPARE(first->samples[0].titleOpacity, qreal(1));
+            QCOMPARE(revealed->samples[0].titleOpacity, qreal(0.5));
+            QCOMPARE(first->content->labels[0].label.state.titleOpacity, qreal(1));
+        }
+        // Only frames nobody holds are reused.
+        std::shared_ptr<const TabCarrierFrame> current;
+        QSet<const TabCarrierFrame*> buffers;
+        for (int step = 1; step <= 100; ++step) {
+            strip.setColumnReveal(step % 2 ? 0.4 : 0.6);
+            auto next = strip.carrierFrame();
+            buffers.insert(next.get());
+            if (current) QCOMPARE(current->samples[0].titleOpacity, step % 2 ? qreal(0.6) : qreal(0.4));
+            current = std::move(next);
+        }
+        QCOMPARE(buffers.size(), 2);
+        current.reset();
+        strip.setColumnReveal(1);
+
+        const auto before = strip.carrierFrame();
+        const auto original = before->content->labels[0].id, replacement = QUuid::createUuid();
+        strip.setTabData(0, replacement);
+        const auto renamed = strip.carrierFrame();
+        QVERIFY(renamed->content != before->content);
+        QCOMPARE(renamed->content->labels[0].id, replacement);
+        QCOMPARE(before->content->labels[0].id, original);
+        strip.setTabText(0, QStringLiteral("Changed title"));
+        QCOMPARE(strip.carrierFrame()->content->labels[0].label.state.title, QStringLiteral("Changed title"));
+        strip.setCurrentIndex(1);
+        const auto selected = strip.carrierFrame();
+        QVERIFY(!selected->content->labels[0].label.state.selected);
+        QVERIFY(selected->content->labels[1].label.state.selected);
+        environment.font.setPixelSize(21); strip.setEnvironment(environment);
+        const auto resized = strip.carrierFrame();
+        QCOMPARE(resized->content->labels[0].label.font.pixelSize(), 21);
+        QVERIFY(resized->samples[0].parts.tab.height() >= selected->samples[0].parts.tab.height());
+        QCOMPARE(selected->content->labels[0].label.font.pixelSize(), QGuiApplication::font().pixelSize());
+        strip.setColumnReveal(0);
+        QVERIFY(strip.carrierFrame()->content != resized->content);
     }
 };
 
