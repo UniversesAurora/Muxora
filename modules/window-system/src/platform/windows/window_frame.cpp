@@ -8,6 +8,7 @@
 #include <QScopeGuard>
 #include <QVariant>
 #include <QWindow>
+#include <QtGui/private/qhighdpiscaling_p.h>
 
 #include <algorithm>
 #include <bit>
@@ -493,6 +494,35 @@ bool hasNormalNativePlacement(const QWindow* window)
 #else
     Q_UNUSED(window)
     return true;
+#endif
+}
+
+QRect nativeNormalGeometry(const QWindow* window)
+{
+#ifdef Q_OS_WIN
+    // The system's own record, which no queued move or resize event can
+    // miss. Qt's QPlatformWindow::normalGeometry() subtracts the frame of
+    // the current state; a normal window of ours keeps only sizingFrame().
+    const auto handle = window ? reinterpret_cast<HWND>(existingWinId(window)) : nullptr;
+    if (!handle || !GetPropW(handle, frameAppliedProperty)) return {};
+    WINDOWPLACEMENT placement{};
+    placement.length = sizeof(placement);
+    if (!GetWindowPlacement(handle, &placement)) return {};
+    RECT frame = placement.rcNormalPosition;
+    // Workspace coordinates, as in Qt's windowPlacementOffset().
+    if (!(GetWindowLongPtrW(handle, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) {
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
+        if (GetMonitorInfoW(MonitorFromRect(&frame, MONITOR_DEFAULTTONEAREST), &monitor))
+            OffsetRect(&frame, monitor.rcWork.left - monitor.rcMonitor.left, monitor.rcWork.top - monitor.rcMonitor.top);
+    }
+    const RECT border = sizingFrame(handle, const_cast<QWindow*>(window));
+    const QRect client(QPoint(frame.left + border.left, frame.top + border.top),
+                       QPoint(frame.right - border.right - 1, frame.bottom - border.bottom - 1));
+    return QHighDpi::fromNativePixels(client, window);
+#else
+    Q_UNUSED(window)
+    return {};
 #endif
 }
 

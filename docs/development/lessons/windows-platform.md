@@ -44,6 +44,14 @@
 - **验证**：`compactPreviewHasNoFrameAcrossItsTransparentGap` 检查六种预览的原生客户区、外框和透明缺口像素；旧实现六行均因客户区仍有外侧边距而失败。原有捕获、内容身份和往返位置断言保留。
 - **出处**：2026-10-25，见 [验证记录](../verification-log/2026-10.md#81-紧凑拖拽预览的白边2026-10-25)。
 
+### 自绘边框的窗口不能用 Qt 的 normalGeometry
+
+- **现象**：Quick 窗口设好位置后立刻最大化，保存的普通位置是窗口创建时的尺寸；改用 Qt 的平台普通位置后，又比实际位置偏下 7 像素、矮 6 像素。
+- **原因**：`QWindow` 的移动和尺寸事件经窗口系统队列异步到达，`showMaximized()` 却立刻改掉 `windowStates()`，所以按“当前是普通状态”过滤事件的缓存会错过最大化前的位置（`QWidget` 的 `setGeometry` 同步发事件，没有这个问题）。Qt 6.12 的 `QWindowsWindow::normalGeometry()` 从 `GetWindowPlacement` 的外框里减去当前状态的边距，而本项目的普通窗口只在左、右、下留系统缩放边框，顶部没有。
+- **做法**：读 `GetWindowPlacement` 的 `rcNormalPosition`，按工作区偏移换成屏幕坐标，减去 `sizingFrame()`，再从物理像素换成逻辑坐标（`nativeNormalGeometry()`）。
+- **验证**：`WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement` 的两行“先最大化再最小化”；只用缓存或只用 Qt 的换算时都失败。
+- **出处**：2026-12-03，见 [验证记录](../verification-log/2026-11.md#quick-窗口位置的保存与通知2026-12-03)。
+
 ### 全屏切换中途按原生样式判断是否全屏
 
 - **现象**：浮动窗口进入全屏后高度占满，左右两边却各留一道缝；退出全屏后窗口比原来小一圈（`Unable to set geometry` 警告）。

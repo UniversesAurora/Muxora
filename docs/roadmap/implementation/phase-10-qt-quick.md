@@ -795,7 +795,7 @@
 | `WS/toolbar_profile_test.cpp` | `incompleteSnapshotsDoNotReconstructProfiles` | A | 原 toolbar-profile 套件改用 External + QuickWorkspace，以公开工具栏API布置并从保存窗口记录取布局，保留JSON/身份断言。管理器预校验缺少档案或混合窗口类型的快照时零内容工厂调用、模型/内容身份和快照原子保持，Quick 内容工厂可保留全部断言。 |
 | `WS/toolbar_profile_test.cpp` | `latestEditSurvivesSavingOlderWindows` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）的档案与拖动用例。依赖旧视图 restoreStripLayout 只改本地显示且不发布为编辑，Quick 无公开等价入口。现有新窗口继承测试未覆盖旧窗口恢复/几何/保存不倒灌，以及后来局部编辑只更新一维，先列C。 |
 | `WS/toolbar_profile_test.cpp` | `malformedProfilesLeaveTheManagerUntouched` | A | 原 toolbar-profile 套件改用 External + QuickWorkspace，以公开工具栏API布置并从保存窗口记录取布局，保留JSON/身份断言。所有数据行都检查非法档案恢复前置拒绝、零内容创建且原窗口/内容身份和快照保持。初始宽度用公开工具栏API，External 配 QuickWorkspace 保留行为。 |
-| `WS/toolbar_profile_test.cpp` | `synchronousSavingObservesOnlyTheCompletedRestore` | C | External 恢复完成通知内立即保存时，Quick 窗口尚未投影，saveViewLayout 因缺正常几何跳过全部窗口记录；原当前／休眠工具栏布局断言失败。原 Widgets 函数及全部断言保留，见交接 Q4。 |
+| `WS/toolbar_profile_test.cpp` | `synchronousSavingObservesOnlyTheCompletedRestore` | A | Claude 修复 Q4 后迁到 External，原断言保留，见 [记录](../../development/verification-log/2026-11.md#quick-窗口位置的保存与通知2026-12-03)。 |
 | `WS/toolbar_profile_test.cpp` | `unrelatedEditsInOlderWindowsKeepTheNewestOrder` | A | 原 toolbar-profile 套件改用 External + QuickWorkspace，以公开工具栏API布置并从保存窗口记录取布局，保留JSON/身份断言。断言档案各字段合并语义，旧窗口修改锁定/排除项不覆盖新顺序和新宽度，显式移动只替换顺序。用管理器公开工具栏API布置，保存窗口记录替代 Widgets 取值，可保留原JSON预期。 |
 | `WS/toolbar_profile_test.cpp` | `windowKindsRestoreTheirOwnLayoutAndLiveContent` | A | 原 toolbar-profile 套件改用 External + QuickWorkspace，以公开工具栏API布置并从保存窗口记录取布局，保留JSON/身份断言。断言窗口升降级保留各类型独立工具栏档案、当前布局、休眠布局和内容身份。External 配 QuickWorkspace，内容/窗口记录换等价查询后保留语义。 |
 | `WS/toolbar_reset_test.cpp` | `closingTheWindowAfterThePickerIsDismissedFails` | C | 拟补 WS/quick_toolbar_test.cpp（quick-toolbar）的宽度重置选择器用例。Widgets 命令为阻塞选择器，Quick 弹窗异步完成，窗口关闭时 execute 的同步返回语义无法照搬。需 Claude 核定对应完成结果与晚到回调拒绝的契约并补 Quick 用例。 |
@@ -869,9 +869,9 @@
 | `WS/window_placement_test.cpp` | `closeAllSurvivesManagerDeletionWhileCancellingDrag` | C | 补 quick-workspace-drag 的取消时管理器销毁。旧例直接断言 QWidget::mouseGrabber，Quick 的捕获与取消重入需独立验证 |
 | `WS/window_placement_test.cpp` | `firstFullscreenHasAVisibleRestorePlacement` | C | 补 quick-workspace 的首次显示即全屏及还原位置。旧例先获取已创建且隐藏的 QWidget，Quick 默认投影即显示，前置条件不能原样迁移 |
 | `WS/window_placement_test.cpp` | `freshManagerRestoresNormalPlacement` | A | External + QuickWorkspace，位置与状态取 QQuickWindow。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |
-| `WS/window_placement_test.cpp` | `maximizeStateChangeNotifiesTheHost` | C | Quick 的移动／尺寸／最大化状态未向管理器发布位置变更通知，原 layoutChanged 断言在两种窗口类型下失败；原 Widgets 函数及数据保留，见交接 Q5。 |
-| `WS/window_placement_test.cpp` | `maximizedAndMinimizedPreserveNormalPlacement` | C | Quick 窗口最大化后 normalGeometry 缓存为空，保存时跳过该窗口记录，原普通几何持久化断言失败；原全部数据及 Widgets 函数保留，见交接 Q6。 |
-| `WS/window_placement_test.cpp` | `movingAndResizingNotifyTheHost` | C | Quick 的移动／尺寸／最大化状态未向管理器发布位置变更通知，原 layoutChanged 断言在两种窗口类型下失败；原 Widgets 函数及数据保留，见交接 Q5。 |
+| `WS/window_placement_test.cpp` | `maximizeStateChangeNotifiesTheHost` | A | Claude 修复 Q5／Q6 后迁到 Quick，原数据和断言保留，见 [记录](../../development/verification-log/2026-11.md#quick-窗口位置的保存与通知2026-12-03)。 |
+| `WS/window_placement_test.cpp` | `maximizedAndMinimizedPreserveNormalPlacement` | A | Claude 修复 Q5／Q6 后迁到 Quick，原数据和断言保留，见 [记录](../../development/verification-log/2026-11.md#quick-窗口位置的保存与通知2026-12-03)。 |
+| `WS/window_placement_test.cpp` | `movingAndResizingNotifyTheHost` | A | Claude 修复 Q5／Q6 后迁到 Quick，原数据和断言保留，见 [记录](../../development/verification-log/2026-11.md#quick-窗口位置的保存与通知2026-12-03)。 |
 | `WS/window_placement_test.cpp` | `newWorkbenchesFitTheirInitialScreen` | C | 旧夹具在首次 show 前取得 QWidget 并设置屏外位置；Quick 投影时已自动显示，取得 QQuickWindow 后改位置属于后续用户移动，不能平迁这项初始放置输入。保留原函数与数据，3.4 按新窗口可达性的实际入口整理，不增加测试专用显示钩子。 |
 | `WS/window_placement_test.cpp` | `normalizationUsesAllLogicalScreenAreas` | A | 保留 normalizeWindowPlacement 纯逻辑检查。虚拟屏幕、可用区域和可恢复几何不依赖控件 |
 | `WS/window_placement_test.cpp` | `partiallyOffscreenSnapshotsBecomeReachable` | A | External + QuickWorkspace，位置与状态取 QQuickWindow。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |
@@ -1027,11 +1027,11 @@
 | `WS/tab_appearance_test.cpp` | 八项配置／命令 A 已迁 External，六项 C 保留 | [记录](../../development/verification-log/2026-11.md#标签配置的-a-类测试迁到-external2026-11-07) |
 | `WS/tab_bar_presentation_test.cpp` | 唯一 A 已迁 Quick，关闭前几何保存断言保留，其余 C 保留 | [记录](../../development/verification-log/2026-11.md#最后关闭保存几何的-a-类测试迁到-quick2026-11-07) |
 | `WS/tab_creation_test.cpp` | 九项 A 已迁，非法恢复的工厂检查接入 Quick，三个 C 保留 | [记录](../../development/verification-log/2026-11.md#新建标签的-a-类测试迁到-external2026-11-07) |
-| `WS/toolbar_profile_test.cpp` | 六项 A 已迁；完成通知内同步保存缺窗口记录的一项改 C，等待 Claude 处理，三个 C 正文保留 | [记录](../../development/verification-log/2026-11.md#工具栏档案的-a-类测试迁到-external2026-11-07) |
+| `WS/toolbar_profile_test.cpp` | 七项 A 已迁（恢复完成时同步保存那项在 Claude 修复 Q4 后迁移），三个 C 正文保留 | [记录](../../development/verification-log/2026-11.md#工具栏档案的-a-类测试迁到-external2026-11-07) |
 | `WS/toolbar_reset_test.cpp` | 唯一 A 已迁 External，其余 C 保留 | [记录](../../development/verification-log/2026-11.md#工具栏重置的-a-类测试迁到-external2026-11-07) |
 | `WS/view_commands_test.cpp` | 唯一 A 已迁 External 模型夹具，其余 C 正文保留 | [记录](../../development/verification-log/2026-11.md#命令-enabled-重入的-a-类测试迁到-external2026-11-07) |
 | `WS/view_reuse_test.cpp` | 唯一 A 已迁 Quick，显隐快照与合并批次断言保留，其余 C 正文保留 | [记录](../../development/verification-log/2026-11.md#内容显隐批次的-a-类测试迁到-quick2026-11-07) |
-| `WS/window_placement_test.cpp` | 五项 A 已迁或保持纯逻辑；初次显示夹具的一项及三项暴露位置通知／缓存缺陷的用例改 C，七项 C 正文保留 | [记录](../../development/verification-log/2026-11.md#窗口位置的-a-类测试迁到-quick2026-11-07) |
+| `WS/window_placement_test.cpp` | 八项 A 已迁或保持纯逻辑（位置通知与缓存的三项在 Claude 修复 Q5／Q6 后迁移）；初次显示夹具的一项改 C，七项 C 正文保留 | [记录](../../development/verification-log/2026-11.md#窗口位置的-a-类测试迁到-quick2026-11-07) |
 
 #### 3.4 内容与生命周期进度
 

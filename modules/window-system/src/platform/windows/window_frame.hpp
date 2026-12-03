@@ -3,6 +3,7 @@
 
 #include <QtGlobal>
 #include <QPointF>
+#include <QRect>
 #include <QSize>
 #include "window_menu.hpp"
 #include <functional>
@@ -35,6 +36,9 @@ void applyNativeFrame(QWindow* window);
 void setNativeDropCommit(QWindow* window, bool committing);
 bool handleNativeFrame(QWindow* window, void* message, qintptr* result);
 [[nodiscard]] bool hasNormalNativePlacement(const QWindow* window);
+// The rectangle the system restores a maximized or minimized window to, as
+// QWindow::geometry() would give it; invalid before the window is created.
+[[nodiscard]] QRect nativeNormalGeometry(const QWindow* window);
 
 // Call once while the completed top-level widget is still hidden. Preparing its
 // HWND before the first show lets DWM own native window transitions; subsequent

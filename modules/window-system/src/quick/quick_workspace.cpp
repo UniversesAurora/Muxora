@@ -54,9 +54,11 @@ class WorkspaceQuickWindow final : public QQuickWindow {
 public:
     WorkspaceQuickWindow(WindowManager& manager, quick::ContentHost& host, quick::ContentBars& bars,
                          quick::TabDrag& drag, WindowId id, const QVector<MenuItemDescription>& menuItems)
-        : manager_(manager), id_(id)
+        : manager_(manager), drag_(drag), id_(id)
     {
         const auto options = manager.windowOptions(id);
+        placementTimer_.setSingleShot(true);
+        connect(&placementTimer_, &QTimer::timeout, this, [this] { notifyPlacementChanged(); });
         const auto theme = manager.interfaceTheme();
         setFlags(Qt::Window | Qt::WindowMinMaxButtonsHint | Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint);
         // Joined tab shapes and shoulders meet edges in cusps; they are drawn
@@ -176,7 +178,13 @@ public:
     // full screen, else the last one it had then.
     QRect normalGeometry() const
     {
-        return windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized) ? normalGeometry_ : geometry();
+        if (!(windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized))) return geometry();
+#ifdef Q_OS_WIN
+        // A window placed and maximized at once is maximized before its
+        // move and resize events arrive, so the cache can miss that place.
+        if (const auto native = nativeNormalGeometry(this); native.isValid()) return native;
+#endif
+        return normalGeometry_;
     }
     bool normallyMaximized() const
     {
@@ -189,6 +197,9 @@ public:
         setGeometry(normal);
         normalGeometry_ = normal;
         if (maximized) showMaximized(); else showNormal();
+        // The host asked for this placement; it needs no notification.
+        notifiedPlacement_ = normalGeometry();
+        notifiedMaximized_ = normallyMaximized();
     }
 
     // As the Widgets window: the active tab before the window's title, and
@@ -271,11 +282,16 @@ protected:
             if (!menus_ || !menus_->isOpen()) keyboardMenu_ = false;
             updateMnemonics();
         }
+        // Also before the first show: a window placed then maximized at
+        // once gets no move or resize while it is normal and visible.
         if ((event->type() == QEvent::Resize || event->type() == QEvent::Move)
-            && !(windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized)) && isVisible())
+            && !(windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized)))
             normalGeometry_ = geometry();
         if (event->type() == QEvent::WindowStateChange && (windowStates() & Qt::WindowMinimized))
             maximizedBeforeMinimized_ = static_cast<QWindowStateChangeEvent*>(event)->oldState() & Qt::WindowMaximized;
+        if (event->type() == QEvent::Resize || event->type() == QEvent::Move
+            || event->type() == QEvent::WindowStateChange || event->type() == QEvent::Show)
+            queuePlacementNotification();
         return QQuickWindow::event(event);
     }
 #ifdef Q_OS_WIN
@@ -287,6 +303,25 @@ protected:
 #endif
 
 private:
+    // As the Widgets window: once the native events of a move, resize or
+    // state change have arrived, tell the host if the placement it saves
+    // changed, so that it can save it.
+    void queuePlacementNotification()
+    {
+        if (isVisible() && !placementTimer_.isActive()) placementTimer_.start(0);
+    }
+    void notifyPlacementChanged()
+    {
+        if (!isVisible() || !manager_.model().window(id_)) return;
+        // A carried window moves with every mouse move; publish where it lands.
+        if (drag_.active()) { placementTimer_.start(50); return; }
+        const auto placement = normalGeometry();
+        const bool maximized = normallyMaximized();
+        if (placement == notifiedPlacement_ && maximized == notifiedMaximized_) return;
+        notifiedPlacement_ = placement;
+        notifiedMaximized_ = maximized;
+        emit manager_.layoutChanged();
+    }
     void createMenus(const Theme& theme, const QVector<MenuItemDescription>& menuItems)
     {
         menus_ = new quick::PopupMenu(theme, this);
@@ -402,6 +437,7 @@ private:
         return result;
     }
     WindowManager& manager_;
+    quick::TabDrag& drag_;
     WindowId id_;
     quick::WindowChromeItem* chrome_;
     quick::CommandStripHostItem* toolbars_;
@@ -415,6 +451,9 @@ private:
     bool applyingViewState_ = false;
     QRect normalGeometry_;
     bool maximizedBeforeMinimized_ = false;
+    QTimer placementTimer_;
+    QRect notifiedPlacement_;
+    bool notifiedMaximized_ = false;
 };
 
 } // namespace
@@ -459,15 +498,17 @@ struct QuickWorkspace::Private final : WindowPresenter {
         const auto* window = windows.value(id).data();
         return !window || !window->isVisible() || (window->windowStates() & Qt::WindowMinimized);
     }
+    // A restored window not built yet reports the placement it will get, so
+    // that a save right after restoring keeps it.
     QRect normalGeometry(WindowId id) const override
     {
         const auto* window = windows.value(id).data();
-        return window ? window->normalGeometry() : QRect{};
+        return window ? window->normalGeometry() : placements.value(id).first;
     }
     bool isWindowMaximized(WindowId id) const override
     {
         const auto* window = windows.value(id).data();
-        return window && window->normallyMaximized();
+        return window ? window->normallyMaximized() : placements.value(id).second;
     }
     void restorePlacement(WindowId id, QRect normal, bool maximized) override
     {

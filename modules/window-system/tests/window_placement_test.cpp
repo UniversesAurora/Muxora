@@ -211,21 +211,26 @@ void WindowPlacementTest::firstFullscreenHasAVisibleRestorePlacement()
 void WindowPlacementTest::movingAndResizingNotifyTheHost()
 {
     QFETCH(bool, floating);
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    useContentFactory(workspace);
     const auto id = createFixture(manager, floating);
-    auto* window = manager.windowWidget(id); QVERIFY(window);
+    QTRY_VERIFY(workspace.window(id));
+    auto* window = workspace.window(id);
     const auto first = visibleFixtureGeometry(qApp->primaryScreen());
     window->setGeometry(first); manager.showWindow(id);
     QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTRY_COMPARE(window->geometry(), first);
     QCoreApplication::processEvents();
     QSignalSpy changed(&manager, &WindowManager::layoutChanged);
-    window->move(first.topLeft() + QPoint(21, 17));
+    window->setPosition(first.topLeft() + QPoint(21, 17));
     QTRY_VERIFY(!changed.isEmpty());
     QCOMPARE(recordGeometry(windowRecord(manager.saveLayout(), id)), window->geometry());
     changed.clear();
     window->resize(first.size() - QSize(31, 23));
     QTRY_VERIFY(!changed.isEmpty());
     QCOMPARE(recordGeometry(windowRecord(manager.saveLayout(), id)), window->geometry());
+    QCoreApplication::processEvents();
     changed.clear();
     // Qt may emit synthetic events with unchanged coordinates. They must not
     // restart the host's persistence debounce indefinitely.
@@ -276,18 +281,21 @@ void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement_data()
 void WindowPlacementTest::maximizeStateChangeNotifiesTheHost()
 {
     QFETCH(bool, floating);
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    useContentFactory(workspace);
     const auto id = createFixture(manager, floating);
-    auto* window = manager.windowWidget(id); QVERIFY(window);
+    QTRY_VERIFY(workspace.window(id));
+    auto* window = workspace.window(id);
     window->setGeometry(visibleFixtureGeometry(qApp->primaryScreen()));
     manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(window));
     QCoreApplication::processEvents();
     QSignalSpy changed(&manager, &WindowManager::layoutChanged);
-    window->showMaximized(); QTRY_VERIFY(window->isMaximized());
+    window->showMaximized(); QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowMaximized));
     QTRY_VERIFY(!changed.isEmpty());
     QVERIFY(windowRecord(manager.saveLayout(), id).value("maximized").toBool());
     changed.clear();
-    window->showNormal(); QTRY_VERIFY(!window->isMaximized());
+    window->showNormal(); QTRY_VERIFY(!window->windowStates().testFlag(Qt::WindowMaximized));
     QTRY_VERIFY(!changed.isEmpty());
     QVERIFY(!windowRecord(manager.saveLayout(), id).value("maximized").toBool());
 }
@@ -295,29 +303,35 @@ void WindowPlacementTest::maximizeStateChangeNotifiesTheHost()
 void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement()
 {
     QFETCH(bool, floating); QFETCH(bool, maximized);
-    WindowManager original;
+    WindowManager original(WindowManager::Presentation::External);
+    QuickWorkspace originalWorkspace(original);
+    useContentFactory(originalWorkspace);
     const auto id = createFixture(original, floating);
-    auto* window = original.windowWidget(id); QVERIFY(window);
+    QTRY_VERIFY(originalWorkspace.window(id));
+    auto* window = originalWorkspace.window(id);
     const auto expected = visibleFixtureGeometry(qApp->primaryScreen());
     window->setGeometry(expected); original.showWindow(id);
     QVERIFY(QTest::qWaitForWindowExposed(window));
     QTRY_COMPARE(window->geometry(), expected);
     if (maximized) {
-        window->showMaximized(); QTRY_VERIFY(window->isMaximized());
+        window->showMaximized(); QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowMaximized));
         QTRY_COMPARE(recordGeometry(windowRecord(original.saveLayout(), id)), expected);
         QVERIFY(windowRecord(original.saveLayout(), id).value("maximized").toBool());
     }
-    window->showMinimized(); QTRY_VERIFY(window->isMinimized());
+    window->showMinimized(); QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowMinimized));
     const auto snapshot = original.saveLayout();
     QCOMPARE(recordGeometry(windowRecord(snapshot, id)), expected);
     QCOMPARE(windowRecord(snapshot, id).value("maximized").toBool(), maximized);
     window->hide();
-    WindowManager restored; useContentFactory(restored);
+    WindowManager restored(WindowManager::Presentation::External);
+    QuickWorkspace restoredWorkspace(restored);
+    useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
-    auto* result = restored.windowWidget(id); QVERIFY(result);
+    QTRY_VERIFY(restoredWorkspace.window(id));
+    auto* result = restoredWorkspace.window(id);
     QVERIFY(QTest::qWaitForWindowExposed(result));
-    QTRY_COMPARE(result->isMaximized(), maximized);
-    QVERIFY(!result->isMinimized());
+    QTRY_COMPARE(result->windowStates().testFlag(Qt::WindowMaximized), maximized);
+    QVERIFY(!result->windowStates().testFlag(Qt::WindowMinimized));
     QCOMPARE(recordGeometry(windowRecord(restored.saveLayout(), id)), expected);
     result->showNormal();
     QTRY_COMPARE(result->geometry(), expected);

@@ -443,16 +443,21 @@ void ToolbarProfileTest::exclusionsMergePerButton()
 
 void ToolbarProfileTest::synchronousSavingObservesOnlyTheCompletedRestore()
 {
-    WindowManager original; const auto root = original.createWindow(); const auto second = original.createWindow();
-    auto* first = view(original, root); auto* other = view(original, second);
-    QVERIFY(first->strips()->moveStrip("menu", CommandStripHost::Area::Bottom, 0, 0));
-    const auto complete = first->saveStripLayout();
+    WindowManager original(WindowManager::Presentation::External);
+    QuickWorkspace originalWorkspace(original);
+    const auto root = original.createWindow(); const auto second = original.createWindow();
+    QVERIFY(initializeQuickToolbars(original, originalWorkspace));
+    QVERIFY(original.moveToolbar(root, "menu", ToolbarArea::Bottom, 0, 0));
+    const auto complete = quickLayout(original, originalWorkspace, root);
     QVERIFY(original.demoteWindow(root, second));
-    QVERIFY(first->strips()->moveStrip("title", 0, 0));
-    const auto floating = first->saveStripLayout();
-    QVERIFY(other->strips()->moveStrip("caption-controls", 0, 0));
+    QCoreApplication::sendPostedEvents(&originalWorkspace, QEvent::MetaCall);
+    QVERIFY(original.moveToolbar(root, "title", ToolbarArea::Top, 0, 0));
+    const auto floating = quickLayout(original, originalWorkspace, root);
+    QVERIFY(original.moveToolbar(second, "caption-controls", ToolbarArea::Top, 0, 0));
     const auto snapshot = original.saveLayout();
-    WindowManager restored; QVector<QJsonObject> saves;
+    WindowManager restored(WindowManager::Presentation::External);
+    QuickWorkspace restoredWorkspace(restored);
+    QVector<QJsonObject> saves;
     connect(&restored, &WindowManager::layoutChanged, this, [&] { saves.append(restored.saveLayout()); });
     QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(saves.size(), 1);
