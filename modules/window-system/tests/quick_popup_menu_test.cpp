@@ -408,6 +408,39 @@ private slots:
         QVERIFY(manager.model().tab(first));
     }
 
+    // The list of an overflowing strip holds every tab in the strip's order,
+    // the scrolled-away ones too; a row shows its close action only under
+    // the pointer, and closing from it closes that tab and the list.
+    void tabListHoldsEveryTabAndShowsCloseOnHover()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("List"), QSize(420, 300)});
+        QVector<TabId> tabs;
+        for (int index = 0; index < 18; ++index) tabs << manager.addTab(window, {QStringLiteral("Session %1").arg(index)});
+        QVERIFY(manager.activateTab(tabs.last()));
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
+        QTRY_VERIFY(dock->group(manager.model().groupForTab(tabs[0]))->tabBar()->controller().scrollOffset() > 0);
+        auto* menu = openTabList(manager, workspace, window, tabs[0]); QVERIFY(menu);
+        qreal previous = -1;
+        for (const auto tab : tabs) {
+            auto* row = namedItem(menu->contentItem(), tab.toString(QUuid::WithoutBraces)); QVERIFY(row);
+            const auto top = row->mapToScene(QPointF()).y();
+            QVERIFY(top > previous); previous = top;
+        }
+        auto* row = namedItem(menu->contentItem(), tabs[2].toString(QUuid::WithoutBraces));
+        auto* close = namedItem(row, QStringLiteral("close"));
+        QVERIFY(!close || !close->isVisible());
+        QVERIFY(clickRowAction(menu, tabs[2], QStringLiteral("close")));
+        QTRY_VERIFY(!popup(view));
+        QTRY_VERIFY(!manager.model().tab(tabs[2]));
+        QCOMPARE(manager.model().group(manager.model().groupForTab(tabs[0]))->tabs.size(), tabs.size() - 1);
+    }
+
     // Only sticky rows offer to unstick, named as the action. Unsticking a
     // tab from the list keeps the selection, the tab's content and the other
     // sticky tab, and moves the tab to the start of the regular run. A

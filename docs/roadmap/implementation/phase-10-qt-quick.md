@@ -324,10 +324,10 @@
 | `WS/edge_tab_interaction_test.cpp` | `appearanceChangesRelabelRailsInPlace` | C | 补入 quick-workspace。Quick尚未验证修改侧栏标题/编号设置保持既有按钮与打开的预览、内容可见且保存新配置，不能仅按静态宽度退役。 |
 | `WS/edge_tab_interaction_test.cpp` | `autoHidePresentationUsesIndependentFlagsAndPerTabIconOverrides` | C | 补入 quick-workspace。Quick未验证中央/侧栏编号与图标开关相互独立、每标签图标覆盖、跨内部组编号和重排后内容身份。 |
 | `WS/edge_tab_interaction_test.cpp` | `clippedRailLabelsUseTheSameInsertionExtent` | C | 补入 quick-rail/quick-workspace-drag。缺裁剪侧栏文字后实际标签、拖动载荷和插入空位长度一致以及空位索引稳定，完整标题应保留。 |
-| `WS/edge_tab_interaction_test.cpp` | `dragHoverScrollsAtViewportEdges` | C | 补入 quick-group。Quick仅有拖动中滚轮，没有标签栏边缘悬停滚动及清除悬停后停止。 |
+| `WS/edge_tab_interaction_test.cpp` | `dragHoverScrollsAtViewportEdges` | C | 3.4 已由 quick-workspace-drag 的 `aDragRestingNearAScrollingEdgeScrollsIt` 覆盖：真实拖动停在本窗口和另一窗口标签栏末端时持续滚动，离开或取消后停止，见 [记录](../../development/verification-log/2026-11.md#edge-tab-interaction-的-c-类迁到-quick2026-12-03)。 |
 | `WS/edge_tab_interaction_test.cpp` | `edgeBarCornerOwnership` | C | 补入 quick-workspace。Quick仅检查底边铺满，缺16种四边组合互不遮挡、尾控件可达和内容边界。像素颜色、固定间距、等距内缩部分需Claude审定。 |
 | `WS/edge_tab_interaction_test.cpp` | `independentTitleLimitsFollowActualDragPresentations` | C | 补入 quick-workspace-drag。缺普通栏与侧栏来源、交换两种宽度限制后实际拖动预览/空位遵循目标策略，以及模型/内容/取消恢复。 |
-| `WS/edge_tab_interaction_test.cpp` | `insertionIndexAccountsForTheScrolledViewport` | C | 补入 quick-group。Quick现有用例没有滚动后的第9项前后半区插入索引与全局坐标转换检查。 |
+| `WS/edge_tab_interaction_test.cpp` | `insertionIndexAccountsForTheScrolledViewport` | C | 3.4 迁为 quick-tab-strip 的 `insertionFollowsTheScrolledStrip`：滚到第 10 个标签开头后，它的前半和后半分别落在 9 和 10，按指针在屏幕上的位置换算，见 [记录](../../development/verification-log/2026-11.md#edge-tab-interaction-的-c-类迁到-quick2026-12-03)。 |
 | `WS/edge_tab_interaction_test.cpp` | `oversizedUnclippedTitleStaysWithinTheWidgetSizeLimit` | C | 补入 quick-rail。断言绑定QWIDGETSIZE_MAX及EdgeTabButton，Quick无此Widgets上限契约，需Claude审定保留的超长标题安全边界及其预期。 |
 | `WS/edge_tab_interaction_test.cpp` | `peekShowsOnlyTheChosenTabAndPinsOnlyThatTab` | C | 补入 quick-workspace。Quick的sidebarTabsOpenInAPanelOverTheWindow用分离侧栏组，缺同组仅当前标签的内容可见、点击固定当前标签只移走一项及预览关闭检查。 |
 | `WS/edge_tab_interaction_test.cpp` | `peekShowsTheRealContentAndSharedBars` | C | 补入 quick-workspace-content。现有栏共享用例未覆盖四边预览内的实际编辑输入、共享上下栏、关闭重开后内容及文字保持、随后固定。 |
@@ -337,8 +337,8 @@
 | `WS/edge_tab_interaction_test.cpp` | `sideBarInsertionUsesTheAppropriateAxis` | C | 补入 quick-rail。现有dropsFollowThePointerAndTheDraggedTabLeavesAGap只有左边部分点位，缺四边各项前后半区命中及插入标记。 |
 | `WS/edge_tab_interaction_test.cpp` | `sideBarReorderCommandsKeepLiveContent` | A | 迁至 Presentation::External + QuickWorkspace。管理器重排命令、循环顺序及快捷键接线，使用Quick窗口发键与Quick内容身份查询，保留全部预期顺序和快捷键断言。 |
 | `WS/edge_tab_interaction_test.cpp` | `tabIconVisibilityUsesTheHostApi` | C | 补入 quick-workspace。Quick尚无管理器setTabIconVisible切换后实际标签图标同步，同时保留每标签showIcon配置的用例。 |
-| `WS/edge_tab_interaction_test.cpp` | `tabListUsesHoverCloseAndIncludesEveryTab` | C | 补入 quick-popup-menu。现有tabListActionsFollowTheTabAcrossReordering未检查所有溢出标签进入列表、悬停显隐关闭按钮及关闭弹窗。 |
-| `WS/edge_tab_interaction_test.cpp` | `tabWheelScrollsWithoutChangingSelection` | C | 补入 quick-tab-bar-input。现有inputsAndFramesDriveTheSharedController未发送滚轮，缺实际标签栏滚轮滚动且当前选择不变的接线。 |
+| `WS/edge_tab_interaction_test.cpp` | `tabListUsesHoverCloseAndIncludesEveryTab` | C | 3.4 迁为 quick-popup-menu 的 `tabListHoldsEveryTabAndShowsCloseOnHover`：18 个标签溢出时列表按标签栏顺序列出全部标签（含滚出视野的），关闭按钮只在悬停的行上出现，点它关闭该标签并收起列表。`SH_Menu_Scrollable` 是 Widgets 样式提示（规则 3），见 [记录](../../development/verification-log/2026-11.md#edge-tab-interaction-的-c-类迁到-quick2026-12-03)。 |
+| `WS/edge_tab_interaction_test.cpp` | `tabWheelScrollsWithoutChangingSelection` | C | 3.4 并入 quick-tab-strip 的 `wheelScrollsAOneRowStrip`：真实滚轮经窗口滚动单行标签栏，来回滚动后当前标签不变，见 [记录](../../development/verification-log/2026-11.md#edge-tab-interaction-的-c-类迁到-quick2026-12-03)。 |
 | `WS/edge_tab_interaction_test.cpp` | `titleClippingUsesTheTextAxisAndMatchesTheDragPreview` | C | 补入 quick-rail/quick-workspace-drag。缺四边裁剪轴、完整标题/提示/无障碍名称及拖动预览一致的行为。像素截取、固定宽度及字体尺寸部分需Claude审定。 |
 | `WS/edge_tab_interaction_test.cpp` | `unpinRepinRestoresTheOriginalGroupAndContentPointers` | A | 迁至 Presentation::External + QuickWorkspace。只通过管理器固定/取消固定API检查原组、标签顺序和内容身份，换内容工厂及查询为Quick即可保留语义。 |
 | `WS/extension_api_test.cpp` | `bindingBatchesExposeOnlyTheCommittedState` | A | 保留 CommandRegistry 逻辑检查。批量绑定的原子提交与一次通知不依赖窗口呈现 |

@@ -337,11 +337,28 @@ private slots:
         QVERIFY(s.show());
         const auto& strip = s.strip();
         QCOMPARE(s.rows().size(), 1);
+        const int current = s.group->currentIndex();
         const auto over = strip.tabRect(0).center();
         s.wheel(over, -120);
         QTRY_VERIFY(strip.scrollOffset() > 0);
         s.wheel(over, 120);
         QTRY_COMPARE(strip.scrollOffset(), 0);
+        QCOMPARE(s.group->currentIndex(), current);
+    }
+
+    // Scrolled, the halves of a tab still give the slots before and after
+    // it, at the pointer's place on screen.
+    void insertionFollowsTheScrolledStrip()
+    {
+        TabAppearance appearance; appearance.showNewTabButton = false;
+        Strip s(appearance, {400, 200}, 18);
+        QVERIFY(s.show());
+        s.bar()->edit([&] { s.bar()->controller().setScrollOffset(s.strip().contentTabRect(9).left()); });
+        QVERIFY(s.strip().scrollOffset() > 0);
+        const auto ninth = s.strip().tabRect(9);
+        QVERIFY(s.barRect().contains(ninth.center()));
+        QCOMPARE(s.group->insertionIndex(s.global(ninth.center() - QPoint(8, 0)), oneTab), 9);
+        QCOMPARE(s.group->insertionIndex(s.global(ninth.center() + QPoint(8, 0)), oneTab), 10);
     }
 
     // Icons and numbers change the labels' width; the new-tab setting shows

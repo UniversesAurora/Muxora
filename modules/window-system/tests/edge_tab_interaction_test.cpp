@@ -108,10 +108,6 @@ private slots:
     void edgeBarCornerOwnership();
     void allPinActionsHaveDistinctIconsAndFollowTheEdgeTabs();
     void unpinRepinRestoresTheOriginalGroupAndContentPointers();
-    void tabWheelScrollsWithoutChangingSelection();
-    void tabListUsesHoverCloseAndIncludesEveryTab();
-    void insertionIndexAccountsForTheScrolledViewport();
-    void dragHoverScrollsAtViewportEdges();
     void tabIconVisibilityUsesTheHostApi();
     void pinnedExtentSurvivesRefreshAndUnpinRepin();
     void sideBarInsertionUsesTheAppropriateAxis_data();
@@ -354,62 +350,6 @@ void EdgeTabInteractionTest::unpinRepinRestoresTheOriginalGroupAndContentPointer
     QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
     QCOMPARE(workspace.content(aPane), aContent); QCOMPARE(workspace.content(bPane), bContent);
     QVERIFY(manager.model().validate().ok);
-}
-void EdgeTabInteractionTest::tabWheelScrollsWithoutChangingSelection()
-{
-    GroupTabs tabs(Theme{}, nullptr); tabs.resize(420, 240);
-    for (int i = 0; i < 18; ++i) tabs.addTab(content(QString::number(i)), {}, QStringLiteral("Session number %1").arg(i), QUuid::createUuid());
-    showTestWindow(&tabs); QVERIFY(QTest::qWaitForWindowExposed(&tabs));
-    QTRY_VERIFY(tabs.tabBar()->isOverflowing());
-    const auto active = tabs.currentIndex();
-    const auto point = tabs.tabBar()->displayTabRect(0).center();
-    QWheelEvent wheel(QPointF(point), tabs.tabBar()->mapToGlobal(QPointF(point)), {}, QPoint(0, -120),
-                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-    QApplication::sendEvent(tabs.tabBar(), &wheel);
-    QTRY_VERIFY(tabs.scrollOffset() > 0); QCOMPARE(tabs.currentIndex(), active);
-}
-void EdgeTabInteractionTest::tabListUsesHoverCloseAndIncludesEveryTab()
-{
-    GroupTabs tabs(Theme{}, nullptr); tabs.resize(420, 240);
-    QVector<TabId> ids;
-    for (int i = 0; i < 18; ++i) {
-        ids << QUuid::createUuid(); tabs.addTab(content(QString::number(i)), {}, QStringLiteral("Session %1").arg(i), ids.last());
-    }
-    showTestWindow(&tabs); QVERIFY(QTest::qWaitForWindowExposed(&tabs));
-    int closed = -1; tabs.closeRequested = [&](int index) { closed = index; };
-    auto* list = tabs.findChild<QToolButton*>("TabListButton"); QVERIFY(list); list->click();
-    auto* menu = tabs.findChild<QMenu*>(); QVERIFY(menu); QTRY_VERIFY(menu->isVisible());
-    QVERIFY(menu->style()->styleHint(QStyle::SH_Menu_Scrollable, nullptr, menu));
-    QCOMPARE(menu->actions().size(), ids.size());
-    const auto rows = menu->findChildren<QWidget*>("TabListRow"); QCOMPARE(rows.size(), ids.size());
-    auto* row = rows.first(); QCOMPARE(row->property("tabId").toUuid(), ids.first());
-    auto* close = row->findChild<QToolButton*>(); QVERIFY(close);
-    QEvent leave(QEvent::Leave); QApplication::sendEvent(row, &leave); QVERIFY(close->isHidden());
-    QEnterEvent enter(QPointF(8, 8), QPointF(8, 8), row->mapToGlobal(QPoint(8, 8)));
-    QApplication::sendEvent(row, &enter); QVERIFY(!close->isHidden());
-    close->click(); QCOMPARE(closed, 0); QVERIFY(!menu->isVisible());
-}
-void EdgeTabInteractionTest::insertionIndexAccountsForTheScrolledViewport()
-{
-    GroupTabs tabs(Theme{}, nullptr); tabs.resize(400, 240);
-    for (int i = 0; i < 18; ++i) tabs.addTab(content(QString::number(i)), {}, QStringLiteral("Session number %1").arg(i), QUuid::createUuid());
-    showTestWindow(&tabs); QVERIFY(QTest::qWaitForWindowExposed(&tabs));
-    QTRY_VERIFY(tabs.tabBar()->isOverflowing());
-    tabs.tabBar()->setScrollOffset(tabs.tabBar()->contentTabRect(9).left());
-    const auto ninth = tabs.tabBar()->displayTabRect(9); QVERIFY(!ninth.isEmpty());
-    const auto ninthPosition = tabs.tabBar()->mapToGlobal(ninth.center() - QPoint(8, 0));
-    QVERIFY(tabs.viewportRectGlobal().contains(ninthPosition)); QCOMPARE(tabs.insertionIndex(ninthPosition), 9);
-    QCOMPARE(tabs.insertionIndex(tabs.tabBar()->mapToGlobal(ninth.center() + QPoint(8, 0))), 10);
-}
-void EdgeTabInteractionTest::dragHoverScrollsAtViewportEdges()
-{
-    GroupTabs tabs(Theme{}, nullptr); tabs.resize(400, 240);
-    for (int i = 0; i < 18; ++i) tabs.addTab(content(QString::number(i)), {}, QStringLiteral("Session number %1").arg(i), QUuid::createUuid());
-    showTestWindow(&tabs); QVERIFY(QTest::qWaitForWindowExposed(&tabs));
-    QTRY_VERIFY(tabs.tabBar()->isOverflowing());
-    const auto viewport = tabs.viewportRectGlobal(); tabs.setDragHover(QPoint(viewport.right() - 2, viewport.center().y()));
-    QTRY_VERIFY(tabs.scrollOffset() > 0);
-    tabs.setDragHover({}); const auto position = tabs.scrollOffset(); QTest::qWait(100); QCOMPARE(tabs.scrollOffset(), position);
 }
 void EdgeTabInteractionTest::tabIconVisibilityUsesTheHostApi()
 {
