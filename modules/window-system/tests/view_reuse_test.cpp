@@ -32,10 +32,6 @@ QWidget* ancestorNamed(QWidget* widget, const QString& name)
         if (widget->objectName() == name) return widget;
     return nullptr;
 }
-QWidget* frameOf(const WindowManager& manager, PaneId pane)
-{
-    return ancestorNamed(manager.paneWidget(pane), QStringLiteral("PaneHost"));
-}
 QWidget* pageOf(const WindowManager& manager, TabId tab)
 {
     return ancestorNamed(manager.paneWidget(activePane(manager, tab)), QStringLiteral("TabPage"));
@@ -122,7 +118,6 @@ private slots:
     void cleanup() { settle(); }
     void contentVisibilityNotificationsAreCoalesced();
     void crossWindowMoveReportsHiddenBeforeReparent();
-    void mountedRebuildIsVisibleImmediately();
     void unrelatedRefreshKeepsTheFocusedChildWhilePaneNavigationStillWorks();
 };
 
@@ -230,26 +225,6 @@ void ViewReuseTest::crossWindowMoveReportsHiddenBeforeReparent()
     QVERIFY(manager.moveTabToWindow(tab, target));
     QVERIFY(probe.changes > 0);
     QVERIFY(probe.firstChangeHadVisibilityNotification);
-}
-
-void ViewReuseTest::mountedRebuildIsVisibleImmediately()
-{
-    WindowManager manager;
-    const auto window = manager.createWindow();
-    const auto tab = add(manager, window, "tab");
-    add(manager, window, "other", manager.model().groupForTab(tab));
-    QVERIFY(manager.activateTab(tab));
-    manager.showWindow(window);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(window)));
-    settle();
-    const auto original = manager.paneWidget(activePane(manager, tab));
-    QVERIFY(original->isVisible());
-    // Without returning to the event loop, the rebuilt tree is shown.
-    const auto created = manager.splitPane(tab, activePane(manager, tab), new QLabel("split"), Placement::Right);
-    QVERIFY(!created.isNull());
-    QVERIFY(manager.paneWidget(created)->isVisible());
-    QVERIFY(original->isVisible());
-    QVERIFY(frameOf(manager, created)->isVisible());
 }
 
 QTEST_MAIN(ViewReuseTest)

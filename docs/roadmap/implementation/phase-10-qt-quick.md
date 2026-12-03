@@ -827,7 +827,7 @@
 | `WS/view_reuse_test.cpp` | `crossWindowMoveReparentsOnlyTheMovedTab` | C | 3.4 已合并为 quick-workspace-content 的 `unrelatedLayoutsPreserveLiveEditors`；旧框架／父项重建检查退役，身份、正文、选区与相关焦点保留，见 3.4 进度。 |
 | `WS/view_reuse_test.cpp` | `crossWindowMoveReportsHiddenBeforeReparent` | B | 随单元4退役，由 WS/quick_content_host_test.cpp::movingContent_preservesIdentityAndReportsHiddenBeforeWindowChange 覆盖。已读 Quick 实际断言。跨窗 mount 先报 hidden，回调内确认仍属源窗，再记录 windowChanged 并确认首事件 hidden，内容/编辑器身份、目标窗焦点保持。覆盖旧页跨窗前先隐藏通知的功能语义。 |
 | `WS/view_reuse_test.cpp` | `deferredRootDeletionKeepsCarriedPages` | C | 3.4 已合并为 quick-workspace-content 的 `unrelatedLayoutsPreserveLiveEditors`；旧框架／父项重建检查退役，身份、正文、选区与相关焦点保留，见 3.4 进度。 |
-| `WS/view_reuse_test.cpp` | `mountedRebuildIsVisibleImmediately` | C | 3.4 已核对，待 Claude 决定。Q9：Quick 排队投影与旧同步可见契约不一致；原函数及断言保留，见交接“Quick 缺的行为”。 |
+| `WS/view_reuse_test.cpp` | `mountedRebuildIsVisibleImmediately` | C | Q9 决定后按退役条件 1 删除：Quick 把一轮改动合并成一次投影，“接口返回时已显示”是 Widgets 同步重建的机制，用户看不出差别；分割后新旧内容都显示由 `quick-workspace/splitShortcutsBuildQuickContent` 覆盖，见 [记录](../../development/verification-log/2026-11.md#quick-投影不要求接口返回时已显示2026-12-03)。 |
 | `WS/view_reuse_test.cpp` | `mutationFromSplitterLayoutKeepsReusedStrip` | C | 3.4 已迁为 quick-workspace-lifecycle 的 `contentResizeMayRemoveAnotherTabOrGroup`，保留比例／实际几何回调关闭标签或整组的四种组合，旧 strip 重建机制退役，见 3.4 进度。 |
 | `WS/view_reuse_test.cpp` | `pendingTabBarsFollowLazyActivationAndRemoval` | C | 3.4 已合并到 quick-workspace-content 的 `inactiveBarsFollowTheirOwnerAndReleaseReplacements`；Widgets Storage／TabPage 机制退役，映射见 3.4 进度。 |
 | `WS/view_reuse_test.cpp` | `pendingTabBarsSurviveHierarchyConversion` | C | 3.4 已合并到 quick-workspace-content 的 `inactiveBarsFollowTheirOwnerAndReleaseReplacements`；Widgets Storage／TabPage 机制退役，映射见 3.4 进度。 |
@@ -1044,7 +1044,7 @@
 | 编辑内容的身份、状态与输入 | 六项 workspace C 合并为两个 Quick 行为用例，原用例退役 | [记录](../../development/verification-log/2026-11.md#内容状态与转移的-c-类合并到-quick2026-11-07) |
 | 内容所有权与工厂重入 | 三项 workspace C 整理到 ContentHost 边界与 Quick 工作区工厂；旧同步恢复机制不移植 | [记录](../../development/verification-log/2026-11.md#内容所有权与工厂重入的-c-类整理2026-11-07) |
 | 非活动标签的上下栏 | workspace 一项与 view-reuse 两项 C 合并为一个三行 Quick 行为用例 | [记录](../../development/verification-log/2026-11.md#非活动上下栏的-c-类合并到-quick2026-11-07) |
-| 恢复事务与同步投影 | Q7／Q8 修复后四项合并为一个三行 Quick 恢复用例；同步投影一项（Q9）仍保留待决定 | [记录](../../development/verification-log/2026-11.md#内容恢复与同步投影的-c-类差异2026-11-07)、[交接 Q7–Q9](../../development/handoff.md#quick-缺的行为34-源码核对)、[Q7／Q8 修复](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03) |
+| 恢复事务与同步投影 | Q7／Q8 修复后四项合并为一个三行 Quick 恢复用例；同步投影一项按 Q9 决定退役 | [记录](../../development/verification-log/2026-11.md#内容恢复与同步投影的-c-类差异2026-11-07)、[交接 Q7–Q9](../../development/handoff.md#quick-缺的行为34-源码核对)、[Q7／Q8 修复](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03)、[Q9 决定](../../development/verification-log/2026-11.md#quick-投影不要求接口返回时已显示2026-12-03) |
 | 面板显隐与组激活 | view-reuse 一项 C 迁为实际面板／最小化通知；组收拢后激活面板的一项在 Q10 修复后迁到 Quick | [记录](../../development/verification-log/2026-11.md#面板显隐的-c-类与激活入口缺口2026-11-07)、[Q10 修复](../../development/verification-log/2026-11.md#明确激活时打开侧栏标签的临时面板2026-12-03) |
 | 内容复用 | 六项 C 合为一个五行 Quick 行为用例；两项旧框架／静态尺寸检查退役，非默认编辑器导航策略仍保留 | [记录](../../development/verification-log/2026-11.md#内容复用的-c-类合并与旧机制退役2026-11-07) |
 | 选择器取消 | tab-group 两项 C 合为四行 Quick 菜单取消行为，保存状态不变且不发布布局通知 | [记录](../../development/verification-log/2026-11.md#选择器取消的-c-类合并到-quick2026-11-07) |

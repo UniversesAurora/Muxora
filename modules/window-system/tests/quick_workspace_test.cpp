@@ -714,6 +714,7 @@ private slots:
             for (const auto pane : panes) if (!known.contains(pane)) added = pane;
             QCOMPARE(manager.model().tab(tab)->activePane, added);
             QTRY_VERIFY(shownIn(workspace.content(added), quickWindow));
+            QVERIFY(shownIn(workspace.content(first), quickWindow));
             known.insert(added);
         }
         QCOMPARE(workspace.content(first), original.data());
