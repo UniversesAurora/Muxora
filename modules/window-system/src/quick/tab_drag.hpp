@@ -78,6 +78,9 @@ private:
     void selectTarget();
     void track(QPoint global);
     void queueSystemMove();
+    // Once per event-loop turn, at the pointer's last place; after a window
+    // moved or resized, without the guides on screen.
+    void queueUpdate(bool layoutMoved = false);
     void enterSystemMove();
     void systemMoveEnded(quint64 generation);
     bool detach(QPoint global);
@@ -134,6 +137,7 @@ private:
     // The carried content, taken as the window turns compact over a strip.
     QImage contentPicture_;
     bool updateQueued_ = false;
+    bool layoutMoved_ = false;
     // The target window waiting to come to the front, and the last one that
     // did; a window comes forward once per stay.
     QTimer revealTimer_;

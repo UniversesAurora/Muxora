@@ -486,6 +486,8 @@ private slots:
     {
         QFETCH(int, kindValue); QFETCH(bool, resize);
         Fixture f{StripKind(kindValue), Edge::Top};
+        // No reveal either, which would look again at the pointer's place.
+        auto behavior = f.manager.behavior(); behavior.revealDuringDrag = false; f.manager.setBehavior(behavior);
         QVERIFY(f.show());
         const auto moving = f.tabs[1];
         QVERIFY(f.manager.activateTab(moving));

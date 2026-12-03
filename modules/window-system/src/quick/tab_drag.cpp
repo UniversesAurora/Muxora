@@ -211,11 +211,7 @@ bool TabDrag::nativeEventFilter(const QByteArray&, void* message, qintptr*)
     if (leavingSystemMove_ && msg->message != WM_EXITSIZEMOVE) return false;
     if (msg->message == WM_MOVING || msg->message == WM_MOVE) {
         // Targets and their presentation change outside the system's handler.
-        if (std::exchange(updateQueued_, true)) return false;
-        QTimer::singleShot(0, this, [this, generation = moveGeneration_] {
-            updateQueued_ = false;
-            if (generation == moveGeneration_ && active_) update(QCursor::pos());
-        });
+        queueUpdate();
     } else if (msg->message == WM_EXITSIZEMOVE) {
         QTimer::singleShot(0, this, [this, generation = moveGeneration_] { systemMoveEnded(generation); });
     }
@@ -223,6 +219,19 @@ bool TabDrag::nativeEventFilter(const QByteArray&, void* message, qintptr*)
     Q_UNUSED(message);
 #endif
     return false;
+}
+
+void TabDrag::queueUpdate(bool layoutMoved)
+{
+    layoutMoved_ = layoutMoved_ || layoutMoved;
+    if (std::exchange(updateQueued_, true)) return;
+    QTimer::singleShot(0, this, [this, generation = moveGeneration_] {
+        updateQueued_ = false;
+        if (generation != moveGeneration_ || !active_) return;
+        // Guides placed for the old layout no longer hold the pointer.
+        if (std::exchange(layoutMoved_, false)) target_ = {};
+        update(realInput_ ? QCursor::pos() : lastGlobal_);
+    });
 }
 
 void TabDrag::selectTarget()
@@ -284,7 +293,7 @@ void TabDrag::stop(bool restoreCarrier)
 {
     active_ = false;
     ++moveGeneration_;
-    updateQueued_ = false;
+    updateQueued_ = layoutMoved_ = false;
     leavingSystemMove_ = false;
 #ifdef Q_OS_WIN
     // A drag ended from elsewhere also ends the system's move loop.
@@ -604,6 +613,12 @@ bool TabDrag::eventFilter(QObject* watched, QEvent* event)
         if (active_) update(lastGlobal_);
         return true;
     }
+    case QEvent::Move:
+    case QEvent::Resize:
+        // As the Widgets drag: a window that moves or resizes under a still
+        // pointer changes what lies under it.
+        if (watched != moving_.data() && surfaces_(watched->property("windowId").toUuid())) queueUpdate(true);
+        return QObject::eventFilter(watched, event);
     case QEvent::KeyPress:
         if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Tab) selectTarget();
         else if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) cancel();
