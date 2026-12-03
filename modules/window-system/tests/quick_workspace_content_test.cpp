@@ -701,6 +701,10 @@ private slots:
         workspace.setContentFactory([&](const TabOptions&, PaneId pane) {
             auto* content = new QQuickItem;
             content->setFlag(QQuickItem::ItemIsFocusScope);
+            // The child that has focus first, as a form's first field does.
+            auto* initial = new QQuickItem(content);
+            initial->setFocusPolicy(Qt::StrongFocus);
+            initial->setFocus(true);
             auto* editor = new QQuickItem(content);
             editor->setFocusPolicy(Qt::StrongFocus);
             editors.insert(pane, editor);
@@ -720,6 +724,8 @@ private slots:
         QTRY_COMPARE(manager.context().pane, left);
         editors[right]->forceActiveFocus();
         QTRY_COMPARE(manager.context().pane, right);
+        // Returning to a pane goes back to the child last used there, not
+        // the one the content focuses first (user decision, 2026-12-03).
         QVERIFY(manager.focusPane(tab, left));
         QTRY_VERIFY(editors[left]->hasActiveFocus());
         const QPointer<QQuickItem> editor = editors[left];

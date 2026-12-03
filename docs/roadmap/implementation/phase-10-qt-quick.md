@@ -162,7 +162,7 @@
 | 3.1 | Lua 的 `tabs.set_bar`／`panes.set_bar` 改用与呈现无关的文字栏：管理器加文字栏描述（文字、提示），Quick 工作区画成一条文字栏，外观照 Widgets 的 `QLabel`（左右各 6 像素边距、界面字体和文字颜色）。Quick 下这两个接口现在不显示（见 [记录](../../development/verification-log/2026-11.md#lua-的窗口位置尺寸和状态在-quick-下失效2026-11-07)） | Claude（新界面元素） | Quick 下 Lua 设置、替换、清除两种栏，有 `quick-*` 用例。**已完成**（2026-11-07），见 [记录](../../development/verification-log/2026-11.md#lua-文字栏在-quick-下显示2026-11-07) |
 | 3.2 | 测试清单：上面 57 个源码逐个用例分三类，写成表格放进本节（每行：源码、用例、类别、去向）。A：测管理器或模型行为，不依赖 Widgets 控件，换成 `Presentation::External`（要窗口时加 `QuickWorkspace`）就能测；B：测 Widgets 控件本身，Quick 已有等价用例（写出是哪个 `quick-*` 用例），随单元 4 删除；C：行为 Quick 还没有用例，要补到 `quick-*` 套件。只写表，不改代码 | 执行者 | 表格完整，每个用例都有类别；拿不准的标 C。Claude 审过表再做 3.3 |
 | 3.3 | 按表把 A 类迁到 External：一个源码一个提交，断言不改，只换建窗口的方式和取控件的方式（例如 `windowWidget` 换成 `QuickWorkspace::window`）。改不动的（断言依赖 Widgets 控件）改标 C，写明原因 | 执行者 | 迁过的套件在 External 下通过；不删断言、不放宽时限。**A 类已完成**，见[迁移进度](#33-迁移进度) |
-| 3.4 | C 类补到对应 `quick-*` 套件，按 [测试的分量](../../development/testing-design.md#测试的分量) 合并成行为用例，不逐条照搬。Quick 行为和 Widgets 不一致的，先写进交接记录问 Claude，不改预期迁就 | 执行者 | 每个 C 类都有 Quick 用例或写明的放弃理由。**第一组已整理，待 Claude 审查**，其余组未开始，见[本组进度](#34-内容与生命周期进度) |
+| 3.4 | C 类补到对应 `quick-*` 套件，按 [测试的分量](../../development/testing-design.md#测试的分量) 合并成行为用例，不逐条照搬。Quick 行为和 Widgets 不一致的，先写进交接记录问 Claude，不改预期迁就 | 执行者 | 每个 C 类都有 Quick 用例或写明的放弃理由。**第一组已完成**，其余组未开始，见[本组进度](#34-内容与生命周期进度) |
 | 3.5 | 删除单元 2 的内容：命令里的 Widgets 分支（`tab_group_commands`、`tab_folder_commands`、`window_commands`、`peek_size_command`、`command_dialogs` 里 `presentation == External` 之外的分支）、`WidgetDialogs`、`QMenu` 选择器、Widgets 设置页和快捷键页、`floating_panel`、`chrome/status_bar`、`chrome/command_strip`，以及表里只测它们的 B 类用例 | 执行者 | 全模块构建通过，剩下的 Widgets 呈现只在管理器内部 |
 | 3.6 | 管理器只留外部呈现：删除 `Presentation` 枚举和构造参数、`refresh()` 的建视图部分、`ensureTabView`、`storage`、`TabContent`／`WorkspaceWindow`／`DragController` 的使用、`QApplication::focusChanged` 监听、`windowWidget`／`paneWidget`、`QWidget` 内容工厂和带 `QWidget*` 的重载（`addTab`、`addTabToNewGroup`、`splitPane`、`setTab*Bar`／`setPane*Bar`、拆出时的 `beforeShow`）、`createTabCreationMenu`。`layout_persistence`、`view_state`、`custom_chrome`、`hierarchy_api` 里的 Widgets 分支一起删。Lua 和 Muxora 跟着改 | 执行者 | 公开头文件不出现 `QWidget`；所有剩余套件通过 |
 | 3.7 | 库拆分：与呈现无关的源码（管理器、命令、设置描述、工具栏描述、布局保存、主题、本地化等）移到只依赖 Qt Gui 的新库，`WindowSystemQuick` 和 Lua 模块链接它，不再链接 `WindowSystemWidgets`；`WindowSystemWidgets` 只剩单元 4 要删的控件 | 执行者 | Quick 套件和 Muxora 不链接 Qt Widgets 之外的 Widgets 库；构建通过 |
@@ -836,7 +836,7 @@
 | `WS/view_reuse_test.cpp` | `reusedStripFollowsMetadataAndTheme` | C | 3.4 已合并为 quick-workspace-content 的 `unrelatedLayoutsPreserveLiveEditors`；旧框架／父项重建检查退役，身份、正文、选区与相关焦点保留，见 3.4 进度。 |
 | `WS/view_reuse_test.cpp` | `tabViewsStayInTheirWindow` | C | 3.4 已合并为 quick-workspace-content 的 `unrelatedLayoutsPreserveLiveEditors`；旧框架／父项重建检查退役，身份、正文、选区与相关焦点保留，见 3.4 进度。 |
 | `WS/view_reuse_test.cpp` | `themeMetricChangeRebuilds` | C | 3.4 按静态外观规则与退役条件 1／4 删除。仅断言旧 QSplitter handleWidth 和重建机制，不另造 Quick 尺寸用例。 |
-| `WS/view_reuse_test.cpp` | `unrelatedRefreshKeepsTheFocusedChildWhilePaneNavigationStillWorks` | C | 3.4 原函数及断言保留。无关刷新中的非默认编辑器状态已有 Quick 覆盖，但同窗离开再返回时，Quick 记住旧子项，原契约使用默认代理；策略差异待 Claude 决定，见交接 Q11。 |
+| `WS/view_reuse_test.cpp` | `unrelatedRefreshKeepsTheFocusedChildWhilePaneNavigationStillWorks` | C | Q11 由用户决定回到上次的子编辑器，原用例最后一步的“回到默认子项”不再是要求，删除。无关刷新保持焦点和选区由 `quick-workspace-content/unrelatedLayoutsPreserveLiveEditors` 覆盖，同窗离开再回来回到上次的子编辑器由 `focusTracksThePaneAndPreservesItsEditorAcrossWindows` 覆盖，见 [记录](../../development/verification-log/2026-11.md#回到窗格时焦点回到上次的子编辑器2026-12-03)。 |
 | `WS/view_reuse_test.cpp` | `unrelatedTabsKeepTheirViewWidgets` | C | 3.4 已合并为 quick-workspace-content 的 `unrelatedLayoutsPreserveLiveEditors`；旧框架／父项重建检查退役，身份、正文、选区与相关焦点保留，见 3.4 进度。 |
 | `WS/view_state_test.cpp` | `arbitraryToolbarRowsRestoreAndMalformedUnknownItemsFail` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。任意行/未知项配置回读，重复项非法保持快照，为共用布局格式。 |
 | `WS/view_state_test.cpp` | `changingScopeRetainsContentAndExitingRestoresNormalBars` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。三范围切换保持模型/内容身份，普通模式恢复偏好并清空目标，可接 QuickWorkspace。 |
@@ -1035,7 +1035,7 @@
 
 #### 3.4 内容与生命周期进度
 
-第一组已逐项整理，等待 Claude 审查写法及处理缺口，尚未完成全部 C 迁移。原 42 项中 32 项已合并到 Quick 或按规则退役，10 项原函数／数据／断言保留待决定或修复：workspace 三项（Q7／Q8），tab-group 四项（Q2／Q10），view-reuse 三项（Q7／Q9／Q11）。其中 Q2 的三项和 Q7／Q8 的四项已由 Claude 处理，见[分割命令](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03)与[恢复内容](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03)记录。各次证据与统计见[收尾记录](../../development/verification-log/2026-11.md#动态菜单资源的-c-类合并及第一组整理收尾2026-11-07)。按交接要求停在此节点，不开始后续组或 3.5。
+第一组已完成：Claude 审查后处理了全部缺口。原 42 项中 32 项已合并到 Quick 或按规则退役，10 项原函数／数据／断言当时保留待决定或修复：workspace 三项（Q7／Q8），tab-group 四项（Q2／Q10），view-reuse 三项（Q7／Q9／Q11）。Claude 已全部处理（2026-12-03），见验证日志同日各节。各次证据与统计见[收尾记录](../../development/verification-log/2026-11.md#动态菜单资源的-c-类合并及第一组整理收尾2026-11-07)。后续组未开始。
 
 3.2 清单保留原用例名和类别作为对应关系，分类数不是剩余活用例数。已合并的行更新去向，不再计作仍待补的缺口。
 
@@ -1052,7 +1052,7 @@
 | 相邻创建准备与命令重入 | 三项旧 QWidget 准备机制退役；Q2 修复后另两项迁到 External、一项退役 | [记录](../../development/verification-log/2026-11.md#相邻创建的-widgets-准备机制退役2026-11-07)、[Q2 修复](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03) |
 | 内容尺寸回调重入 | view-reuse 一项 C 的四种组合迁到 quick-workspace-lifecycle，保留管理器重入、幸存内容及后续可用性 | [记录](../../development/verification-log/2026-11.md#内容尺寸回调重入的-c-类迁到-quick2026-11-07) |
 | 内容与窗口资源 | memory-lifecycle 两项 C 合为 28 轮 Quick 资源用例，原生窗口、内容、栏释放及预热后窗口对象树有界 | [记录](../../development/verification-log/2026-11.md#内容与窗口资源循环的-c-类合并到-quick2026-11-07) |
-| 子编辑器导航策略 | view-reuse 一项 C 保留，默认子项与记住子项的返回策略不同，待 Claude 决定 | [记录](../../development/verification-log/2026-11.md#子编辑器返回焦点的-c-类差异2026-11-07)、[交接 Q11](../../development/handoff.md#quick-缺的行为34-源码核对) |
+| 子编辑器导航策略 | 用户决定回到上次的子编辑器（Q11），view-reuse 一项退役，Quick 用例补上同窗返回的断言 | [记录](../../development/verification-log/2026-11.md#子编辑器返回焦点的-c-类差异2026-11-07)、[交接 Q11](../../development/handoff.md#quick-缺的行为34-源码核对)、[Q11 决定](../../development/verification-log/2026-11.md#回到窗格时焦点回到上次的子编辑器2026-12-03) |
 | 动态菜单资源 | memory-lifecycle 两项 C 合入既有 Quick 菜单栏用例：100 轮不同 ID／路径、共享菜单和查询时自卸载，两种窗口实际释放 | [记录](../../development/verification-log/2026-11.md#动态菜单资源的-c-类合并及第一组整理收尾2026-11-07) |
 
 收尾（Claude）：核对 [浮窗设计](../../design/floating-window-design.md)、[窗口交互细则](../../design/window-interaction-design.md) 和标签栏设计里的行为在 Quick 版都有；用户试用；全量测试先取得单独授权；更新设计文档里关于 Widgets 的描述和预览说明。未完成全界面迁移、试用与帧测量时，不宣称整体 GPU 化或达到 GPUI 同级性能。
