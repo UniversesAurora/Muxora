@@ -404,7 +404,8 @@ void TabDrag::update(QPoint global)
             target_.window = sourceWindow_; target_.accepted = true;
             target_.toEdge = target_.toEdgeBar = true; target_.edge = *sourceRail_;
             target_.windowRect = source->globalRect();
-            target_.insertionIndex = sourceRail->insertionIndex(global);
+            // The gap follows the carried button's edges, as in a strip.
+            target_.insertionIndex = sourceRail->insertionIndex(global, QRect(global - grab_.offset, grab_.sourceSize));
         } else {
             if (!detach(global)) return cancel();
             target_ = hit(global);
@@ -498,6 +499,8 @@ void TabDrag::finish(QPoint global)
     // Commands run in the window that holds the tab now.
     const auto source = detached_ ? movingWindow_ : sourceWindow_;
     const bool detached = detached_;
+    // As the Widgets drag, reordering a rail opens nothing.
+    const bool withinRail = !detached && sourceRail_.has_value();
     // A carrier hidden over the strip or rail stays hidden while its tabs
     // move out and the emptied window closes.
     const bool hidden = carrierHidden_;
@@ -516,6 +519,10 @@ void TabDrag::finish(QPoint global)
         if (detached && !tab.isNull() && manager_.behavior().dragOutsideKind == WindowKind::Workbench) manager_.promoteWindow(source);
         return;
     }
+    // Released where it was on its rail: nothing moves.
+    if (withinRail && target.toEdgeBar && target.window == sourceWindow_ && target.edge == *sourceRail_
+        && target.insertionIndex == sourceIndex_)
+        return;
     bool success = false;
     const bool inserting = target.insertionIndex >= 0;
     if (!folder.isNull() && inserting && !target.toEdgeBar)
@@ -553,7 +560,7 @@ void TabDrag::finish(QPoint global)
     carrierCompact_ = carrierHidden_ = false;
     if (!success) return;
     manager_.showWindow(target.window);
-    if (!tab.isNull()) manager_.activateTab(tab);
+    if (!tab.isNull() && !withinRail) manager_.activateTab(tab);
     // As the Widgets drop, the target keeps the picture until the real page
     // is there. The workspace rebuilds the strips and mounts pages on its
     // queued sync; this runs after it, and the tabs slide in from there.

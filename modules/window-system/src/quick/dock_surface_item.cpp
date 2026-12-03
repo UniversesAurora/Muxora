@@ -17,6 +17,7 @@
 #include <window_system/ui_scale.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <algorithm>
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -98,8 +99,14 @@ void DockSurfaceItem::syncRails()
         auto& rail = rails_[size_t(edge)];
         if (tabs != railTabs_[size_t(edge)]) {
             // Buttons keep no state worth carrying; the scroll position does.
+            // Tabs added, closed or moved keep the offset; changed titles
+            // keep the anchor tab in place (tab strip design 3.1).
             std::optional<RailItem::ScrollAnchor> anchor;
             if (rail) { anchor = rail->scrollAnchor(); delete rail.data(); }
+            const auto& before = railTabs_[size_t(edge)];
+            if (anchor && !std::equal(tabs.cbegin(), tabs.cend(), before.cbegin(), before.cend(),
+                                      [](const auto& now, const auto& was) { return now.first == was.first; }))
+                anchor->tab = {};
             railTabs_[size_t(edge)] = tabs;
             if (!tabs.isEmpty()) {
                 rail = new RailItem(edge, theme, this);
