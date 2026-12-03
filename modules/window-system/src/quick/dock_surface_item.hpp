@@ -135,7 +135,9 @@ private:
     };
     GroupItem* ensureGroup(GroupId id, const GroupRecord& record);
     void releaseGroup(GroupId id);
-    void syncGroup(GroupItem& view, const GroupRecord& record);
+    // How the strip looked before its tabs changed, to play the change from
+    // once the groups are laid out; nothing when they did not change.
+    [[nodiscard]] std::optional<TabVisualState> syncGroup(GroupItem& view, const GroupRecord& record);
     TabContentItem* page(TabId tab);
     void layoutCenter();
     void syncRails();

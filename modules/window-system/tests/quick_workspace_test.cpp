@@ -13,10 +13,12 @@
 #include "quick/rail_item.hpp"
 #include "quick/tab_bar_item.hpp"
 #include "quick/window_chrome_item.hpp"
+#include "style/frame_motion.hpp"
 #include <window_system/interface_appearance.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <algorithm>
 #include <QMenuBar>
@@ -779,6 +781,55 @@ private slots:
         QVERIFY(shownIn(original, quickWindow));
         QCOMPARE(manager.model().tab(target)->activePane, pane);
         QVERIFY(manager.model().validate());
+    }
+
+    // A closed tab leaves its strip as a label that fades out, in every
+    // placement: it starts as the strip showed it, a selected tab with its
+    // own anchor and no card body. The published frame keeps the label after
+    // the strip itself is gone.
+    void closedTabsLeaveTheirStripVisibly_data()
+    {
+        QTest::addColumn<TabBarPlacement>("placement");
+        for (const auto side : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right})
+            QTest::newRow(qPrintable(QString::number(int(side)))) << side;
+    }
+    void closedTabsLeaveTheirStripVisibly()
+    {
+        QFETCH(TabBarPlacement, placement);
+        if (!motionAnimationsEnabled()) QSKIP("System client-area animations are disabled");
+        WindowManager manager(WindowManager::Presentation::External);
+        auto appearance = manager.tabAppearance(); appearance.centralPlacement = placement;
+        QVERIFY(manager.setTabAppearance(appearance));
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(700, 500)});
+        const auto removed = manager.addTab(window, named(QStringLiteral("Removed label")));
+        manager.addTab(window, named(QStringLiteral("Remaining label")));
+        manager.activateTab(removed);
+        QTRY_VERIFY(workspace.window(window));
+        QVERIFY(QTest::qWaitForWindowExposed(workspace.window(window)));
+        QPointer<quick::GroupItem> group = groupOf(workspace.window(window));
+        QVERIFY(group);
+        auto& strip = group->tabBar()->controller();
+        QTRY_COMPARE(strip.count(), 2);
+        const auto frame = [&] { return strip.captureStripFrame(QGuiApplication::font(), Qt::LeftToRight); };
+        QVERIFY(frame()->departures.isEmpty());
+
+        QVERIFY(manager.closeTab(removed));
+        // The workspace rebuilds the strip on its queued sync; run just that.
+        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+        QCOMPARE(strip.count(), 1);
+        const auto departed = frame();
+        QCOMPARE(departed->departures.size(), 1); QCOMPARE(departed->departures.first().id, removed);
+        const auto& label = departed->departures.first().label;
+        QCOMPARE(label.state.title, QStringLiteral("Removed label"));
+        QVERIFY(label.surface); QVERIFY(!label.surface->joined); QVERIFY(label.surface->body.isEmpty());
+        QVERIFY(!label.state.elevationManaged); QCOMPARE(label.presence.opacity, qreal(1));
+        QTRY_VERIFY_WITH_TIMEOUT(frame()->departures.isEmpty(), 1000);
+
+        QVERIFY(manager.requestCloseWindow(window));
+        QTRY_VERIFY(!group);
+        QCOMPARE(label.state.title, QStringLiteral("Removed label")); QVERIFY(!label.parts.title.isEmpty());
     }
 
     void closingAWindowAsksTheManager()

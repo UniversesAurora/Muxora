@@ -539,20 +539,28 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id, const GroupRecord& record)
     return view;
 }
 
-void DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record)
+std::optional<TabVisualState> DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record)
 {
     const auto& model = manager_.model();
     const auto shownTab = view.currentTab();
+    auto& strip = view.tabBar()->controller();
     std::optional<TabViewportState> viewport;
+    std::optional<TabVisualState> previous;
+    // As the Widgets surface: when tabs come, go or move between the sticky
+    // and regular runs, the strip plays the change from how it looked. A
+    // drag shows its own motion.
+    const bool built = builtTabs_.contains(record.id);
+    if (built && (builtTabs_.value(record.id) != record.tabs || strip.stickyCount() != record.stickyTabs)
+        && !(drag_ && drag_->active()))
+        previous = strip.captureVisualState();
     if (builtTabs_.value(record.id) != record.tabs) {
         // Pages keep their identity; only the strip's entries are replaced,
         // and the tabs keep their place on screen (tab strip design 3.5).
-        if (builtTabs_.contains(record.id)) viewport = view.captureViewportState();
+        if (built) viewport = view.captureViewportState();
         for (const auto tab : builtTabs_.value(record.id)) view.takePage(tab);
         for (const auto tab : record.tabs) view.addTab(nullptr, {}, model.tab(tab)->title, tab);
         builtTabs_.insert(record.id, record.tabs);
     }
-    auto& strip = view.tabBar()->controller();
     view.tabBar()->edit([&] {
         for (int index = 0; index < record.tabs.size(); ++index) {
             const auto& tab = *model.tab(record.tabs.at(index));
@@ -576,6 +584,7 @@ void DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record)
     if (auto* page = pages_.value(record.activeTab).data()) page->sync();
     const auto* windowRecord = model.window(window_);
     view.setGroupFocused(window() && window()->isActive() && windowRecord && windowRecord->activeGroup == record.id);
+    return previous;
 }
 
 void DockSurfaceItem::sync()
@@ -599,11 +608,12 @@ void DockSurfaceItem::sync()
     const bool centralStrips = state.effective.tabBars && !manager_.singleTabHidesTabBar(window_);
     QHash<QUuid, QPointer<QQuickItem>> leaves;
     QHash<QUuid, QSize> minima;
+    QHash<GroupId, TabVisualState> transitions;
     for (const auto& group : model.groups()) {
         if (group.windowId != window_) continue;
         if (focusGroup_.isNull() ? group.location == GroupLocation::AutoHide : group.id != focusGroup_) continue;
         auto* view = ensureGroup(group.id, group);
-        syncGroup(*view, group);
+        if (auto previous = syncGroup(*view, group)) transitions.insert(group.id, std::move(*previous));
         view->setTabBarVisible(!state.zen && (group.location != GroupLocation::Central || centralStrips));
         leaves.insert(group.id, view);
         if (auto* page = pages_.value(group.activeTab).data()) view->setContentMinimum(page->minimumSize());
@@ -631,6 +641,8 @@ void DockSurfaceItem::sync()
     center_->setLeafItems(leaves);
     center_->setMinimumSizes(minima);
     layoutCenter();
+    for (auto it = transitions.begin(); it != transitions.end(); ++it) if (auto* view = groups_.value(it.key()).data())
+        view->tabBar()->edit([&] { view->tabBar()->controller().transitionFrom(std::move(it.value())); });
     syncing_ = false;
 }
 
