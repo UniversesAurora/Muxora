@@ -945,7 +945,7 @@
 | `Lua/script_host_test.cpp` | `registrationObserversCanDestroyTheScriptHost` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。注册通知中销毁宿主后撤销命令并保持模型有效。 |
 | `Lua/script_host_test.cpp` | `rejectedRegistrationsReleaseFunctionReferences` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。非法命令/定时器注册循环须释放 Lua 函数引用与资源。 |
 | `Lua/script_host_test.cpp` | `reloadReplacesFunctionsAndRestoresUnderlyingBindings` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。各代重载的函数值、绑定增长与卸载恢复属于宿主契约。 |
-| `Lua/script_host_test.cpp` | `reloadingToolbarsPreservesPerWindowAndKindLayouts` | C | External 下撤下脚本工具栏后保存布局仍包含已移除的工具栏，3.3 首次运行保留原断言失败。原 Widgets 夹具保留，产品缺陷交 Claude 处理，见 [交接 Q1](../../development/handoff.md#请下一位回答)。 |
+| `Lua/script_host_test.cpp` | `reloadingToolbarsPreservesPerWindowAndKindLayouts` | C | Q1 修复后迁到 External 加 Quick 工作区，原断言全部保留并通过：撤下脚本工具栏时同时清掉各窗口各种类的布局；升降窗口后工具栏立即换成新种类的布局，见 [记录](../../development/verification-log/2026-11.md#脚本工具栏卸载与浮窗升降后的工具栏布局2026-12-03)。 |
 | `Lua/script_host_test.cpp` | `sameCommandPrefixBindingsAreAtomicAndRestoreOnUnload` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。保留短长前缀冲突、replace 原子性、按键实参及卸载恢复断言，改向 Quick 窗口送键。 |
 | `Lua/script_host_test.cpp` | `scriptEffectsRespectCloseGuard` | A | 原套件保留，迁 External，内容身份及真实窗口按需接 QuickWorkspace。Lua 关闭标签/窗口遵守许可，只检查返回值与模型存活。 |
 | `Lua/script_host_test.cpp` | `sharedShortcutContinuationsRemainReachable` | C | 补 WS/quick_workspace_content_test.cpp，并保留 Lua 宿主集成入口。共享续键四条路径与字符不泄漏到 QPlainTextEdit 需换 Quick 可编辑内容重建断言，现有二击例未覆盖分支可达性。 |

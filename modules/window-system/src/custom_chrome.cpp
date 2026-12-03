@@ -147,6 +147,12 @@ bool WindowManager::removeToolbar(const QString &id) {
     }
     for (auto &profile : d->toolbarProfiles)
         profile = withoutToolbar(profile, id);
+    // The external presentation's per-window layouts, current and inactive
+    // kinds alike; an empty one still means the defaults.
+    for (auto &layouts : d->toolbarLayouts)
+        for (auto &layout : layouts)
+            if (!layout.isEmpty())
+                layout = withoutToolbar(layout, id);
     emit layoutChanged();
     return !self.isNull();
 }

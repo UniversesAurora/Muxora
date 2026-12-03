@@ -1513,11 +1513,14 @@ void ScriptHostTest::rejectedRegistrationsReleaseFunctionReferences() {
     QCOMPARE(host.resourceCounts()["timers"].toInt(), 0);
 }
 void ScriptHostTest::reloadingToolbarsPreservesPerWindowAndKindLayouts() {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto main = manager.createWindow();
-    addEditor(manager, main);
+    addModelTab(manager, main);
     const auto floating = manager.createWindow(WindowKind::Floating, {}, main);
-    addEditor(manager, floating);
+    addModelTab(manager, floating);
+    QTRY_VERIFY(workspace.window(main) && workspace.window(floating));
     ScriptHost host(&manager);
     const auto source = [](bool extra) {
         return QString(R"(
