@@ -765,7 +765,7 @@
 | `WS/tab_strip_layout_test.cpp` | `stickyTabsAlwaysShowTheirAction` | C | 补入 quick-group/quick-tab-bar-input。Quick尚未覆盖置顶标签左键操作请求解除置顶、普通标签左键请求关闭，且两类动作互不串用。 |
 | `WS/tab_strip_layout_test.cpp` | `titleWidthChangesKeepTheActiveTabInPlace` | C | 补入 quick-group/quick-tab-bar-input。Quick缺标题裁剪长度变化时活动标签保持位置、仅越过尾边界才调整、往返不漂移及活动项不可见时保留前沿锚点。 |
 | `WS/tab_strip_layout_test.cpp` | `tooltipsNameTheDisplayedTab` | C | 3.4 并入 quick-group 的 `tabTipsNameTheTabOrItsAction`：每行每个显示的标签在左缘取到自己的提示，见 [记录](../../development/verification-log/2026-11.md#标签提示与重命名后的标签栏2026-12-03)。 |
-| `WS/tab_strip_layout_test.cpp` | `verticalStripResizesAndFoldsToIcons` | C | 补入 quick-group/quick-tab-bar-input。Quick尚无竖栏拖动调宽/双击恢复、组名与折叠图标模式、悬停覆盖展开不改内容几何的完整交互用例。固定尺寸部分需Claude审定。 |
+| `WS/tab_strip_layout_test.cpp` | `verticalStripResizesAndFoldsToIcons` | C | 3.4 迁为 quick-group 的 `verticalStripResizesFoldsAndPeeksOverItsPanel`，用真实指针：拖内侧边调宽、双击恢复、组名在列上方、收成图标后组名随宽度淡出；悬停只在栏面板（含底栏按钮）上展开、盖在页面上不改内容，移到页面或离开窗口收回。迁移时修正了 Quick 在页面上悬停也会展开的问题，见 [记录](../../development/verification-log/2026-11.md#quick-图标模式竖栏只在栏面板上悬停展开2026-12-03)。 |
 | `WS/tab_strip_layout_test.cpp` | `wheelExpandedRowsSurviveRebuildsUntilCollapsed` | C | 补入 quick-workspace。Quick尚未验证展开后增标签/改图标仍保持展开及内容身份，手动收起后再增标签保持收起。 |
 | `WS/tab_strip_layout_test.cpp` | `wheelExpandsAndCollapsesRows` | C | 补入 quick-group/quick-tab-bar-input。Quick缺真实滚轮展开/收起多行、收起保持当前项可见，以及关闭设置后滚轮不改变展开状态。 |
 | `WS/tab_strip_layout_test.cpp` | `wheelScrollsAOneRowStrip` | C | 补入 quick-group/quick-tab-bar-input。Quick输入用例没有单行标签栏滚轮双向滚动并回零的验证，不能用侧栏滚轮用例代替。 |

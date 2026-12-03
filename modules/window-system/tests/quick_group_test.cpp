@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Phase 10.3, Quick tab group: the strip beside its card in every placement,
-// one shown page, pages created on first show and handed back on removal.
-// Placement rules themselves are covered with the shared controller.
+// one shown page, pages created on first show and handed back on removal,
+// and a vertical column resized, folded and peeked. Placement rules
+// themselves are covered with the shared controller.
 #include "quick/group_item.hpp"
 #include "quick/tab_bar_item.hpp"
 
 #include <QCoreApplication>
+#include <QMouseEvent>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
+#include <optional>
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -146,6 +149,84 @@ private slots:
         delete group;
         QVERIFY(page); QVERIFY(!page->parentItem());
         delete page.data();
+    }
+
+    void verticalStripResizesFoldsAndPeeksOverItsPanel()
+    {
+        // Tab strip design 11: the column's inner edge resizes it and a
+        // double click restores the default. Folded to icons, the column
+        // peeks at full width over the pages while the pointer is over its
+        // panel, the footer included, and not while it is over the pages.
+        QQuickWindow window; window.resize(900, 400);
+        auto* group = new GroupItem(defaultTheme(), window.contentItem());
+        group->setSize(window.size());
+        for (int index = 0; index < 6; ++index) group->addTab(new QQuickItem, {}, QStringLiteral("Tab %1").arg(index), QUuid::createUuid());
+        TabAppearance appearance; appearance.centralPlacement = TabBarPlacement::Left;
+        group->setAppearance(appearance);
+        int width = -1; std::optional<bool> icons;
+        group->verticalStateChanged = [&](int value, bool iconMode) { width = value; icons = iconMode; };
+        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* bar = group->tabBar();
+        const auto& strip = bar->controller();
+        const int expanded = int(bar->width());
+        // Tabs are rows across the column.
+        for (int index = 0; index < 6; ++index) QCOMPARE(strip.tabRect(index).width(), expanded - 2 * strip.metrics().verticalInset);
+
+        auto* handle = group->findChild<QQuickItem*>(QStringLiteral("TabStripResizeHandle"));
+        QVERIFY(handle && handle->isVisible());
+        const auto edge = handle->mapToScene(QPointF(handle->width() / 2, handle->height() / 2)).toPoint();
+        QTest::mousePress(&window, Qt::LeftButton, {}, edge);
+        QTest::mouseMove(&window, edge + QPoint(40, 0));
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, edge + QPoint(40, 0));
+        QCOMPARE(width, defaultVerticalTabWidth + 40);
+        QTRY_COMPARE(int(bar->width()), expanded + 40);
+        const auto local = QPointF(handle->width() / 2, handle->height() / 2);
+        QMouseEvent twice(QEvent::MouseButtonDblClick, local, handle->mapToScene(local), handle->mapToGlobal(local),
+                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(handle, &twice);
+        QCOMPARE(width, 0);
+        QTRY_COMPARE(int(bar->width()), expanded);
+
+        // A named group's name titles the column (tab strip design 13).
+        group->setGroupName(QStringLiteral("Servers"));
+        auto* title = group->findChild<QQuickItem*>(QStringLiteral("TabGroupTitle"));
+        QVERIFY(title && title->isVisible());
+        QVERIFY(title->y() + title->height() <= bar->y());
+
+        auto* fold = group->findChild<QQuickItem*>(QStringLiteral("TabStripIconModeButton"));
+        QVERIFY(fold && fold->isVisible());
+        QTest::mouseClick(&window, Qt::LeftButton, {}, fold->mapToScene(QPointF(fold->width() / 2, fold->height() / 2)).toPoint());
+        QCOMPARE(icons, std::optional<bool>(true));
+        QVERIFY(strip.iconMode());
+        // The title fades with the column's width.
+        QTRY_COMPARE(int(bar->width()), strip.metrics().verticalIconWidth);
+        QTRY_VERIFY(!title->isVisible());
+        const auto content = group->contentRect();
+        const auto pages = content.center();
+        const auto panel = [&] { return window.mapFromGlobal(group->stripPanelRectGlobal().center()); };
+
+        QTest::mouseMove(&window, pages);
+        QTest::qWait(300);
+        QVERIFY(!strip.peeking());
+        QTest::mouseMove(&window, panel());
+        QTRY_VERIFY(strip.peeking());
+        QTRY_VERIFY(bar->width() > strip.metrics().verticalIconWidth);
+        QCOMPARE(group->contentRect(), content);
+        auto* create = group->findChild<QQuickItem*>(QStringLiteral("NewTabButton"));
+        QVERIFY(create && create->isVisible());
+        QTest::mouseMove(&window, create->mapToScene(QPointF(create->width() / 2, create->height() / 2)).toPoint());
+        QTest::qWait(300);
+        QVERIFY(strip.peeking());
+        QTest::mouseMove(&window, pages);
+        QTRY_VERIFY(!strip.peeking());
+        QTRY_COMPARE(int(bar->width()), strip.metrics().verticalIconWidth);
+
+        // Leaving the window from the strip ends the peek too.
+        QTest::mouseMove(&window, panel());
+        QTRY_VERIFY(strip.peeking());
+        QEvent leave(QEvent::Leave);
+        QCoreApplication::sendEvent(&window, &leave);
+        QTRY_VERIFY(!strip.peeking());
     }
 };
 

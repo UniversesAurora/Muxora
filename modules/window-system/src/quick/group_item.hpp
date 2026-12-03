@@ -141,6 +141,7 @@ protected:
     void geometryChange(const QRectF& now, const QRectF& previous) override;
     void itemChange(ItemChange change, const ItemChangeData& data) override;
     void hoverEnterEvent(QHoverEvent* event) override;
+    void hoverMoveEvent(QHoverEvent* event) override;
     void hoverLeaveEvent(QHoverEvent* event) override;
 
 private:
@@ -158,6 +159,9 @@ private:
     void showCurrentPage();
     void attachWindow(QQuickWindow* window);
     [[nodiscard]] bool vertical() const;
+    // A vertical strip's panel body, footer included; empty otherwise.
+    [[nodiscard]] QRect columnPanelRect() const;
+    void setColumnHovered(bool hovered);
     [[nodiscard]] QRect globalRect(const QQuickItem* item) const;
 
     Theme theme_;
@@ -191,6 +195,7 @@ private:
     bool layingOut_ = false;
     bool reflowQueued_ = false;
     bool createsHovered_ = false;
+    bool columnHovered_ = false;
     bool newTabMenuOpen_ = false;
     QObject* accessibility_;
 };

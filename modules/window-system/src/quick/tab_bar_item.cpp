@@ -228,9 +228,16 @@ void TabBarItem::mouseUngrabEvent()
     synchronize();
 }
 
-void TabBarItem::hoverEnterEvent(QHoverEvent* event) { prepare(); controller_.enter(event->position().toPoint()); synchronize(); }
+// Hover passes on to the group, which peeks a folded column while the
+// pointer is anywhere over its panel.
+void TabBarItem::hoverEnterEvent(QHoverEvent* event)
+{
+    event->ignore();
+    prepare(); controller_.enter(event->position().toPoint()); synchronize();
+}
 void TabBarItem::hoverMoveEvent(QHoverEvent* event)
 {
+    event->ignore();
     prepare();
     const auto local = event->position().toPoint();
     (void)controller_.pointerMove(Qt::NoButton, local, mapToGlobal(event->position()).toPoint(),
@@ -239,7 +246,11 @@ void TabBarItem::hoverMoveEvent(QHoverEvent* event)
     showToolTip(this, controller_.theme(), text, area);
     synchronize();
 }
-void TabBarItem::hoverLeaveEvent(QHoverEvent*) { hideToolTip(this); prepare(); controller_.leave(); synchronize(); }
+void TabBarItem::hoverLeaveEvent(QHoverEvent* event)
+{
+    event->ignore();
+    hideToolTip(this); prepare(); controller_.leave(); synchronize();
+}
 
 void TabBarItem::wheelEvent(QWheelEvent* event)
 {

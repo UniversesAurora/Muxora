@@ -95,6 +95,8 @@ GroupItem::GroupItem(const Theme& theme, QQuickItem* parent)
         else autoScroll_.setInterval(35);
     });
     group_ = std::make_unique<TabGroupController>(theme, bar_->controller());
+    // The group, not the strip, decides when a folded column stops peeking.
+    bar_->controller().setColumnManaged(true);
     clock_.start();
     surface_->setZ(0); card_->setZ(1); content_->setZ(2); content_->setClip(true); corners_->setZ(2.5);
     bar_->setZ(3);
@@ -103,6 +105,9 @@ GroupItem::GroupItem(const Theme& theme, QQuickItem* parent)
     create_->setShape(ButtonItem::Shape::SplitStart); types_->setShape(ButtonItem::Shape::SplitEnd);
     create_->setIcon(iconFor(QStringLiteral("add"), theme));
     create_->setObjectName(QStringLiteral("NewTabButton"));
+    iconMode_->setObjectName(QStringLiteral("TabStripIconModeButton"));
+    resizeHandle_->setObjectName(QStringLiteral("TabStripResizeHandle"));
+    title_->setObjectName(QStringLiteral("TabGroupTitle"));
     create_->setToolTip(QCoreApplication::translate("WindowSystem", "New tab"));
     types_->setIcon(iconFor(QStringLiteral("chevron-down"), theme));
     types_->setObjectName(QStringLiteral("NewTabTypeButton"));
@@ -411,12 +416,18 @@ QRect GroupItem::stripRectGlobal() const
     return strip.isEmpty() ? QRect{} : QRect(mapToGlobal(QPointF(strip.topLeft())).toPoint(), strip.size());
 }
 
+QRect GroupItem::columnPanelRect() const
+{
+    if (stripRect().isEmpty() || !vertical()) return {};
+    const auto& geometry = group_->placement().geometry;
+    return geometry.panelBody.translated(geometry.panel.topLeft());
+}
+
 QRect GroupItem::stripPanelRectGlobal() const
 {
-    if (stripRect().isEmpty() || !vertical()) return stripRectGlobal();
-    const auto& geometry = group_->placement().geometry;
-    const auto body = geometry.panelBody.translated(geometry.panel.topLeft());
-    return QRect(mapToGlobal(QPointF(body.topLeft())).toPoint(), body.size());
+    const auto panel = columnPanelRect();
+    if (panel.isEmpty()) return stripRectGlobal();
+    return QRect(mapToGlobal(QPointF(panel.topLeft())).toPoint(), panel.size());
 }
 
 Edge GroupItem::stripEdge() const
@@ -563,6 +574,7 @@ void GroupItem::clearDragHover(QPoint global)
     const bool hovered = vertical() && stripPanelRectGlobal().contains(global);
     scrollDirection_ = {};
     autoScroll_.stop();
+    columnHovered_ = hovered;
     bar_->edit([&] { group_->clearDragHover(hovered); });
 }
 
@@ -608,14 +620,17 @@ void GroupItem::itemChange(ItemChange change, const ItemChangeData& data)
     if (change == ItemSceneChange || change == ItemVisibleHasChanged) edit([] {});
 }
 
-void GroupItem::hoverEnterEvent(QHoverEvent*)
-{
-    if (vertical()) bar_->edit([&] { bar_->controller().setColumnHovered(true); });
-}
+// As the Widgets column panel: only the panel, its footer included, peeks a
+// folded column; the pages beside it do not.
+void GroupItem::hoverEnterEvent(QHoverEvent* event) { setColumnHovered(columnPanelRect().contains(event->position().toPoint())); }
+void GroupItem::hoverMoveEvent(QHoverEvent* event) { setColumnHovered(columnPanelRect().contains(event->position().toPoint())); }
+void GroupItem::hoverLeaveEvent(QHoverEvent*) { setColumnHovered(false); }
 
-void GroupItem::hoverLeaveEvent(QHoverEvent*)
+void GroupItem::setColumnHovered(bool hovered)
 {
-    if (vertical()) bar_->edit([&] { bar_->controller().setColumnHovered(false); });
+    if (hovered == columnHovered_) return;
+    columnHovered_ = hovered;
+    bar_->edit([&] { bar_->controller().setColumnHovered(hovered); });
 }
 
 void GroupItem::applyStripControls()

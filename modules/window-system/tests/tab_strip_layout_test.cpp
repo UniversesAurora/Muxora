@@ -16,7 +16,6 @@
 #include "docking/edge_tab_button.hpp"
 #include "style/tab_label_geometry.hpp"
 #include "authored_mouse_input.hpp"
-#include "native_input.hpp"
 #include <window_system/window_manager.hpp>
 
 #include <QAccessible>
@@ -128,7 +127,6 @@ private slots:
     void incomingVisualMatchesTheInStripLiftAndAxis();
     void multilineDragReordersAndTearsOffOnlyPastEveryRow_data();
     void multilineDragReordersAndTearsOffOnlyPastEveryRow();
-    void verticalStripResizesAndFoldsToIcons();
     void folderHeadersToggleOpenMenusAndCarry_data();
     void folderHeadersToggleOpenMenusAndCarry();
     void accessibilityListsTabsAndFolders();
@@ -975,54 +973,6 @@ void TabStripLayoutTest::multilineDragReordersAndTearsOffOnlyPastEveryRow()
     QCOMPARE(manager.model().windows().size(), 1); QCOMPARE(manager.model().group(group)->tabs, ids);
     QCOMPARE(manager.paneWidget(manager.model().tab(source)->activePane), contents[1].data());
     QVERIFY(!QWidget::mouseGrabber());
-}
-
-void TabStripLayoutTest::verticalStripResizesAndFoldsToIcons()
-{
-    TabAppearance appearance; appearance.centralPlacement = TabBarPlacement::Left;
-    GroupTabs tabs(defaultTheme(), nullptr); tabs.setAppearance(appearance); populate(tabs, 6);
-    int width = -1; std::optional<bool> icons;
-    tabs.verticalStateChanged = [&width, &icons](int value, bool iconMode) { width = value; icons = iconMode; };
-    tabs.resize(900, 400); tabs.show(); QVERIFY(QTest::qWaitForWindowExposed(&tabs));
-    auto* bar = tabs.tabBar(); QVERIFY(bar->vertical());
-    QCOMPARE(bar->width(), defaultVerticalTabWidth);
-    // Tabs are rows across the column.
-    for (int index = 0; index < 6; ++index) QCOMPARE(bar->displayTabRect(index).width(), bar->width() - 2 * bar->metrics().verticalInset);
-    QCOMPARE(bar->displayTabRect(1).top(), bar->displayTabRect(0).bottom() + 1 + bar->metrics().rowGap);
-    // Dragging the inner edge resizes; a double click restores the default.
-    auto* handle = tabs.findChild<QWidget*>("TabStripResizeHandle"); QVERIFY(handle && handle->isVisible());
-    const auto center = handle->rect().center();
-    sendBarMouse(handle, QEvent::MouseButtonPress, center, Qt::LeftButton, Qt::LeftButton);
-    sendBarMouse(handle, QEvent::MouseMove, center + QPoint(40, 0), Qt::NoButton, Qt::LeftButton);
-    sendBarMouse(handle, QEvent::MouseButtonRelease, center + QPoint(40, 0), Qt::LeftButton, Qt::NoButton);
-    QCOMPARE(width, defaultVerticalTabWidth + 40); QCOMPARE(bar->width(), defaultVerticalTabWidth + 40);
-    QMouseEvent twice(QEvent::MouseButtonDblClick, QPointF(center), handle->mapToGlobal(QPointF(center)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(handle, &twice);
-    QCOMPARE(width, 0); QCOMPARE(bar->width(), defaultVerticalTabWidth);
-    // A named group's name titles the column (tab strip design 13).
-    tabs.setGroupName(QStringLiteral("Servers"));
-    auto* title = tabs.findChild<QLabel*>("TabGroupTitle"); QVERIFY(title && title->isVisible());
-    QVERIFY(title->geometry().bottom() < bar->geometry().top());
-    QVERIFY(!tabs.findChild<QLabel*>("TabGroupName")->isVisible());
-    // Folded to icons: a narrow column that peeks at full width on hover.
-    auto* fold = tabs.findChild<QToolButton*>("TabStripIconModeButton"); QVERIFY(fold && fold->isVisible());
-    fold->click();
-    QCOMPARE(icons, std::optional<bool>(true)); QVERIFY(bar->iconMode()); QVERIFY(!title->isVisible());
-    QCOMPARE(bar->width(), bar->metrics().verticalIconWidth);
-    auto* pages = tabs.findChild<QStackedWidget*>(); QVERIFY(pages);
-    const auto content = pages->geometry();
-    // Startup reconciliation also reads the real cursor; authored enter/leave
-    // events alone must not disagree with that physical hover precondition.
-    native_input::mouse(bar, QPoint(5, 5));
-    QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), bar->mapToGlobal(QPointF(5, 5)));
-    QApplication::sendEvent(bar, &enter);
-    QTRY_VERIFY(bar->overlayActive());
-    QVERIFY(bar->width() > bar->metrics().verticalIconWidth);
-    QCOMPARE(tabs.findChild<QStackedWidget*>()->geometry(), content);
-    native_input::mouse(pages, pages->rect().center());
-    QEvent leave(QEvent::Leave); QApplication::sendEvent(bar, &leave);
-    QTRY_VERIFY(!bar->overlayActive());
-    QCOMPARE(bar->width(), bar->metrics().verticalIconWidth);
 }
 
 void TabStripLayoutTest::folderHeadersToggleOpenMenusAndCarry_data()
