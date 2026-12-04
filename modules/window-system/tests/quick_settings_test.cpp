@@ -732,6 +732,74 @@ private slots:
         QCOMPARE(area->property("text").toString(), QStringLiteral("{}"));
     }
 
+    // As the Widgets controls: Space toggles a check box, a number box's up
+    // arrow adds one step, and a drop-down opens and closes its list, whose
+    // rows read their labels and the default row says so.
+    void formControlsAnswerKeysArrowsAndTheirList()
+    {
+        quick::SettingsStyle style(defaultTheme());
+        auto controls = createControls(style, R"(
+            SettingCheckBox { objectName: "check"; style: root.style; text: "Reveal target" }
+            SettingSpinBox { objectName: "spin"; style: root.style; minimum: 200; maximum: 2000; step: 100; number: 500 }
+            SettingComboBox {
+                objectName: "combo"; style: root.style; width: 200; currentChoice: 0
+                model: [{label: "Top", value: 0}, {label: "Bottom", value: 1, isDefault: true}]
+            })");
+        QVERIFY(controls);
+        QQuickWindow window;
+        window.resize(400, 300);
+        controls->setParentItem(window.contentItem());
+        window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+
+        auto* check = namedItem(controls.get(), QStringLiteral("check"));
+        check->forceActiveFocus(Qt::TabFocusReason); QTRY_VERIFY(check->hasActiveFocus());
+        QTest::keyClick(&window, Qt::Key_Space); QVERIFY(check->property("checked").toBool());
+        QTest::keyClick(&window, Qt::Key_Space); QVERIFY(!check->property("checked").toBool());
+
+        auto* spin = namedItem(controls.get(), QStringLiteral("spin"));
+        spin->forceActiveFocus(Qt::TabFocusReason); QTRY_VERIFY(spin->hasActiveFocus());
+        auto* up = spin->property("up").value<QObject*>()->property("indicator").value<QQuickItem*>();
+        QTRY_VERIFY(up && up->isVisible());
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, centre(up));
+        QCOMPARE(spin->property("value").toInt(), 600);
+
+        auto* combo = namedItem(controls.get(), QStringLiteral("combo"));
+        auto* list = combo->property("popup").value<QObject*>();
+        const auto rows = [] {
+            QHash<QString, QQuickItem*> found;
+            for (auto* candidate : QGuiApplication::topLevelWindows()) {
+                auto* shown = qobject_cast<QQuickWindow*>(candidate);
+                if (!shown || !shown->isVisible()) continue;
+                for (QList<QQuickItem*> items{shown->contentItem()}; !items.isEmpty();) {
+                    auto* item = items.takeFirst();
+                    if (QByteArray(item->metaObject()->className()).contains("ItemDelegate")) found.insert(item->property("text").toString(), item);
+                    items += item->childItems();
+                }
+            }
+            return found;
+        };
+        const auto description = [](QQuickItem* row) {
+            auto* accessible = QAccessible::queryAccessibleInterface(row);
+            return accessible ? accessible->text(QAccessible::Description) : QStringLiteral("?");
+        };
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, centre(combo));
+        QTRY_VERIFY(list->property("visible").toBool());
+        QTRY_COMPARE(rows().size(), 2);
+        QCOMPARE(description(rows().value(QStringLiteral("Bottom"))), style.defaultText());
+        QVERIFY(description(rows().value(QStringLiteral("Top"))).isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(list, "close"));
+        QTRY_VERIFY(!list->property("visible").toBool());
+        QTRY_VERIFY(!popup(&window));
+        // Without a default, no row says it is one.
+        combo->setProperty("model", QVariantList{QVariantMap{{"label", "Top"}, {"value", 0}}, QVariantMap{{"label", "Bottom"}, {"value", 1}}});
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, centre(combo));
+        QTRY_COMPARE(rows().size(), 2);
+        QVERIFY(description(rows().value(QStringLiteral("Bottom"))).isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(list, "close"));
+        QTRY_VERIFY(!list->property("visible").toBool());
+    }
+
     // Settings and shortcuts open as one tab each; opening again finds that
     // tab, also once it has moved to a window of its own. The host's factory
     // makes neither page.

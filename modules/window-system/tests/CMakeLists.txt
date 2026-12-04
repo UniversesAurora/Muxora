@@ -122,7 +122,7 @@ set(window_system_model_suites pinned-layout pinned-positions tab-layout)
 set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout shortcut-settings localization input-method-scope
     interface-appearance tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
-set(window_system_desktop_suites pane-minimum toolbar-popup sidebar-menu presentation drag-presentation popup-menu
+set(window_system_desktop_suites pane-minimum toolbar-popup sidebar-menu drag-presentation popup-menu
     integer-slider input-method-native)
 
 foreach(label model widget desktop)

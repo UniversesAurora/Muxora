@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // A strip that must be elastic owns its row's spare width: the API, the
 // options menu, moves, drags and saved layouts cannot take it away or put
-// a second owner in its row, and a window's title is such a strip.
+// a second owner in its row, and a window's title is such a strip. The
+// sizing command changes only the strip it names.
 #include "quick_toolbar_test_support.hpp"
+#include "quick_menu_test_support.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -32,6 +34,7 @@ private slots:
     void savedContentTitleRecoversMenuResetAndRightAnchoring();
     void windowTitlePolicyCannotBeChanged_data();
     void windowTitlePolicyCannotBeChanged();
+    void sizingCommandChangesOnlyTheRequestedStrip();
 };
 
 // The required strip is elastic whatever it was registered with; neither it
@@ -248,6 +251,50 @@ void ToolbarPolicyTest::windowTitlePolicyCannotBeChanged()
     QVERIFY(manager.moveToolbar(id, "menu", ToolbarArea::Top, 1, 0));
     QVERIFY(manager.execute("window.toolbar.setSizing", {{"strip", "menu"}, {"sizing", "elastic"}}, id));
     QVERIFY(manager.toolbarState(id, "menu")->elastic);
+}
+
+// The sizing command changes only the strip it names and rejects unknown
+// strips and sizings without a change; without a strip it offers the
+// strips whose sizing can change, and the one chosen with the keyboard
+// toggles.
+void ToolbarPolicyTest::sizingCommandChangesOnlyTheRequestedStrip()
+{
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto id = manager.createWindow();
+    manager.addTab(id, {QStringLiteral("Content")});
+    QTRY_VERIFY(workspace.window(id) && manager.toolbarState(id, "workspace"));
+    auto* view = workspace.window(id);
+    view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+    const auto strips = [&] { return windowRecord(manager.saveLayout(), id).value("strips"); };
+    const auto before = strips();
+    QVERIFY(!manager.execute("window.toolbar.setSizing", {{"strip", "missing"}, {"sizing", "elastic"}}, id));
+    QVERIFY(!manager.execute("window.toolbar.setSizing", {{"strip", "title"}, {"sizing", "invalid"}}, id));
+    QVERIFY(!manager.execute("window.toolbar.setSizing", {{"strip", "title"}, {"sizing", "content"}}, id));
+    QCOMPARE(strips(), before);
+    QVERIFY(manager.execute("window.toolbar.setSizing", {{"strip", "workspace"}, {"sizing", "elastic"}}, id));
+    QVERIFY(manager.toolbarState(id, "workspace")->elastic);
+    QVERIFY(manager.toolbarState(id, "title")->elastic);
+    QVERIFY(!manager.toolbarState(id, "menu")->elastic);
+    QVERIFY(manager.execute("window.toolbar.setSizing", {{"strip", "workspace"}, {"sizing", "content"}}, id));
+    QVERIFY(!manager.toolbarState(id, "workspace")->elastic);
+    QVERIFY(manager.execute("window.toolbar.setSizing", {}, id));
+    QQuickWindow* menu = nullptr;
+    QTRY_VERIFY((menu = quick_menu_test::popup(view)));
+    QVERIFY(QTest::qWaitForWindowExposed(menu));
+    // One row: only the workspace strip's sizing can change.
+    int rows = 0;
+    for (QList<QQuickItem*> items{menu->contentItem()}; !items.isEmpty();) {
+        auto* item = items.takeFirst();
+        if (item->property("highlighted").isValid() && item->isVisible()) ++rows;
+        items += item->childItems();
+    }
+    QCOMPARE(rows, 1);
+    QTest::keyClick(menu, Qt::Key_Down); QTest::keyClick(menu, Qt::Key_Return);
+    QTRY_VERIFY(manager.toolbarState(id, "workspace")->elastic);
+    QVERIFY(manager.toolbarState(id, "title")->elastic);
+    QVERIFY(!manager.toolbarState(id, "menu")->elastic);
 }
 
 QTEST_MAIN(ToolbarPolicyTest)

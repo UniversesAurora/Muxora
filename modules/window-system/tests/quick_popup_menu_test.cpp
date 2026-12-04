@@ -542,6 +542,37 @@ private slots:
         QCOMPARE(group->activeTab, tabs[2]);
     }
 
+    // The tab list button opens its list, a press on it while the list is
+    // open only closes the list, and the next click opens it again; Esc
+    // closes it.
+    void tabListButtonTogglesItsList()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto tab = manager.addTab(window, {QStringLiteral("One")});
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
+        quick::GroupItem* group = nullptr;
+        QTRY_VERIFY((group = dock->group(manager.model().groupForTab(tab))));
+        auto* button = group->findChild<quick::ButtonItem*>("TabListButton"); QVERIFY(button);
+        const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
+        native_input::mouse(view, point, true);
+        QTRY_VERIFY(popup(view));
+        QVERIFY(!popup(view)->geometry().contains(view->mapToGlobal(point)));
+        native_input::mouse(view, point, true);
+        QTRY_VERIFY(!popup(view));
+        QTest::qWait(200);
+        QVERIFY(!popup(view));
+        native_input::mouse(view, point, true);
+        QTRY_VERIFY(popup(view));
+        QTest::keyClick(popup(view), Qt::Key_Escape);
+        QTRY_VERIFY(!popup(view));
+    }
+
     // The tab list checks the active tab's row; hovering another row moves
     // no mark and selects nothing.
     void tabListMarksTheActiveTabWithoutChangingSelection()
