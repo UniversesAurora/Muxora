@@ -62,6 +62,7 @@ window_system_add_suite(tab-group desktop LINK WindowSystemQuick)
 window_system_add_suite(hierarchy-conversion desktop LINK WindowSystemQuick)
 window_system_add_suite(memory-lifecycle desktop LINK WindowSystemQuick)
 window_system_add_suite(movement desktop LINK WindowSystemQuick)
+window_system_add_suite(extension-api desktop LINK WindowSystemQuick)
 window_system_add_suite(sidebar-presentation desktop LINK WindowSystemQuick)
 window_system_add_suite(chrome-interaction desktop LINK WindowSystemQuick)
 window_system_add_suite(toolbar-policy desktop LINK WindowSystemQuick)
@@ -93,13 +94,6 @@ add_test(NAME window-system.widgets COMMAND window-system-widget-test
     -o ${CMAKE_CURRENT_BINARY_DIR}/widget-results.txt,txt)
 set_tests_properties(window-system.widgets PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE LABELS desktop)
 
-qt_add_executable(window-system-extension-api-test extension_api_test.cpp)
-target_link_libraries(window-system-extension-api-test PRIVATE WindowSystem::Widgets Qt6::Test)
-target_include_directories(window-system-extension-api-test PRIVATE ../src)
-set_target_properties(window-system-extension-api-test PROPERTIES AUTOMOC ON)
-add_test(NAME window-system.extension-api COMMAND window-system-extension-api-test
-    -o ${CMAKE_CURRENT_BINARY_DIR}/extension-api-results.txt,txt)
-set_tests_properties(window-system.extension-api PROPERTIES TIMEOUT 60 LABELS widget)
 
 qt_add_executable(window-system-overlay-fixture fixtures/clickthrough-overlay/main.cpp)
 target_link_libraries(window-system-overlay-fixture PRIVATE Qt6::Widgets)
