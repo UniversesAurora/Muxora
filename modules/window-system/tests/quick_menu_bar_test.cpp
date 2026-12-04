@@ -201,6 +201,9 @@ private slots:
         QTest::newRow("workbench") << false;
         QTest::newRow("floating") << true;
     }
+    // A late command runs once from the menu and once from its shortcut,
+    // in the window, tab and pane of the bar's own window; a floating
+    // window's split pane keeps the focus. Unavailable, it does not run.
     void menuBarUsesLateCommandsAndItsOwnWindow()
     {
         QFETCH(bool, floating);
@@ -212,17 +215,21 @@ private slots:
         manager.addTab(owner, {QStringLiteral("Owner")});
         const auto window = floating ? manager.createWindow(WindowKind::Floating, {}, owner) : owner;
         const auto tab = floating ? manager.addTab(window, {QStringLiteral("Floating")}) : manager.context(owner).tab;
+        const auto pane = floating ? manager.splitPane(tab, manager.model().tab(tab)->activePane, Placement::Right)
+                                   : manager.model().tab(tab)->activePane;
+        QVERIFY(manager.focusPane(tab, pane));
         QTRY_VERIFY(workspace.window(window));
         auto* view = workspace.window(window);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        workspace.content(manager.model().tab(tab)->activePane)->forceActiveFocus();
+        workspace.content(pane)->forceActiveFocus();
         auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
         bool enabled = false;
+        int runs = 0;
         CommandContext invoked;
         Command command;
         command.id = "test.menuBar"; command.title = "Run late command"; command.menuPath = {"tools"};
         command.enabled = [&](const CommandContext&) { return enabled; };
-        command.execute = [&](const CommandContext& context) { invoked = context; return true; };
+        command.execute = [&](const CommandContext& context) { invoked = context; ++runs; return true; };
         QVERIFY(manager.commands().add(std::move(command)));
         auto changed = appearance.appearance(); changed.fontSize += 2; changed.zoomLevel = 0.5;
         QVERIFY(appearance.setAppearance(changed));
@@ -241,9 +248,24 @@ private slots:
         QVERIFY(manager.commands().setShortcut("test.menuBar", QKeySequence("Ctrl+Alt+M")));
         QTRY_VERIFY(action->isEnabled());
         QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
-        QTRY_COMPARE(invoked.window, window); QCOMPARE(invoked.tab, tab);
+        QTRY_COMPARE(runs, 1);
+        QCOMPARE(invoked.window, window); QCOMPARE(invoked.tab, tab); QCOMPARE(invoked.pane, pane);
+        QCOMPARE(invoked.group, manager.model().groupForTab(tab));
         QTRY_VERIFY(!popup(view));
-        QTRY_VERIFY(workspace.content(manager.model().tab(tab)->activePane)->hasActiveFocus());
+        QTRY_VERIFY(workspace.content(pane)->hasActiveFocus());
+        QCOMPARE(describeCommandAction(&manager, "test.menuBar", manager.context(window))->shortcut,
+                 QKeySequence("Ctrl+Alt+M").toString(QKeySequence::NativeText));
+        QTest::keyClick(view, Qt::Key_M, Qt::ControlModifier | Qt::AltModifier);
+        QCOMPARE(runs, 2); QCOMPARE(invoked.pane, pane);
+        enabled = false;
+        QTest::keyClick(view, Qt::Key_T, Qt::AltModifier);
+        QTRY_VERIFY(popup(view));
+        menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
+        QTRY_VERIFY((action = namedItem(menu->contentItem(), QStringLiteral("test.menuBar"))) && !action->isEnabled());
+        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
+        QTest::keyClick(menu, Qt::Key_Escape);
+        QTRY_VERIFY(!popup(view));
+        QCOMPARE(runs, 2);
         const auto point = bar->mapToScene(bar->boundingRect().center()).toPoint();
         QContextMenuEvent context(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
         QCoreApplication::sendEvent(view, &context);
@@ -254,6 +276,9 @@ private slots:
         QTRY_VERIFY(manager.tabAppearance().showNumbers);
     }
 
+    // The window list follows windows opened and closed after the bar. The
+    // chosen window comes back from minimized with its tab, and the list then
+    // checks it; an unknown target is refused.
     void menuBarWindowListTracksWindowsCreatedAfterItsBar()
     {
         WindowManager manager(WindowManager::Presentation::External);
@@ -263,7 +288,11 @@ private slots:
         QTRY_VERIFY(workspace.window(first));
         const auto retired = manager.createWindow(); manager.addTab(retired, {QStringLiteral("Retired")});
         const auto target = manager.createWindow(); manager.addTab(target, {QStringLiteral("Target")});
+        const auto targetTab = manager.addTab(target, {QStringLiteral("Kept")});
         QTRY_VERIFY(workspace.window(target));
+        QVERIFY(QTest::qWaitForWindowExposed(workspace.window(target)));
+        workspace.window(target)->showMinimized();
+        QTRY_VERIFY(workspace.window(target)->windowStates() & Qt::WindowMinimized);
         auto* view = workspace.window(first);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
         auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
@@ -280,6 +309,22 @@ private slots:
         QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, activate->mapToScene(activate->boundingRect().center()).toPoint());
         QTRY_COMPARE(manager.context().window, target);
         QTRY_VERIFY(workspace.window(target)->isActive());
+        QVERIFY(!(workspace.window(target)->windowStates() & Qt::WindowMinimized));
+        QCOMPARE(manager.context(target).tab, targetTab);
+        view = workspace.window(target);
+        bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
+        button = namedItem(bar, QStringLiteral("window")); QVERIFY(button);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+        QTRY_VERIFY(popup(view));
+        menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
+        QQuickItem* chosen = nullptr;
+        QTRY_VERIFY((chosen = namedItem(menu->contentItem(), target.toString(QUuid::WithoutBraces))));
+        QVERIFY(chosen->property("checked").toBool());
+        QVERIFY(!namedItem(menu->contentItem(), first.toString(QUuid::WithoutBraces))->property("checked").toBool());
+        QTest::keyClick(menu, Qt::Key_Escape);
+        QTRY_VERIFY(!popup(view));
+        QVERIFY(!manager.execute("window.activate", {{"targetWindow", QUuid::createUuid()}}, first));
+        QCOMPARE(manager.context().window, target);
     }
 
     void menuBarReleasesRemovedRootContributions_data()
