@@ -46,6 +46,10 @@ Basic.ComboBox {
         required property int index
         required property var modelData
         readonly property bool selected: control.highlightedIndex === index
+        // As the Widgets list: the row reads its label, and the default
+        // entry says so.
+        text: modelData.label
+        Accessible.description: modelData.isDefault === true ? control.style.defaultText : ""
         width: ListView.view ? ListView.view.width : implicitWidth
         height: control.style.controlHeight
         padding: 0
