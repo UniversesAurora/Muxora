@@ -313,10 +313,13 @@ protected:
         if (released_) return QWindow::event(event);
         ++delivering_;
         const auto delivered = qScopeGuard([this] { --delivering_; });
-        // Qt posts font and DPR changes to QWindows. Invalidate header metrics
-        // at that boundary, without filtering every application input event.
-        if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::DevicePixelRatioChange)
+        // Qt posts font and DPR changes to QWindows. Invalidate header and
+        // status bar metrics at that boundary, without filtering every
+        // application input event.
+        if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::DevicePixelRatioChange) {
             QCoreApplication::sendEvent(chrome_, event);
+            QCoreApplication::sendEvent(status_, event);
+        }
         if (event->type() == QEvent::Close) {
             // If the manager agrees, the next sync deletes this window.
             event->ignore();

@@ -216,6 +216,11 @@ void StatusBarItem::geometryChange(const QRectF& now, const QRectF& previous)
 
 bool StatusBarItem::event(QEvent* event)
 {
+    // A larger font expands the bar instead of clipping its text.
+    if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::DevicePixelRatioChange) {
+        setTheme(theme_);
+        return true;
+    }
     if (event->type() == QEvent::ContextMenu) if (const auto callback = menuRequested) {
         const auto* menu = static_cast<QContextMenuEvent*>(event);
         event->accept();
