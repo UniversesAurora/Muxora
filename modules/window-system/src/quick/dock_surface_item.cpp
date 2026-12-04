@@ -164,6 +164,8 @@ void DockSurfaceItem::configureRailButton(RailButtonItem& button, int ordinal) c
 void DockSurfaceItem::showPeek(GroupId group, TabId tab)
 {
     closePeek();
+    // A panel the host opened while the old one closed is the newer request.
+    if (peek_) return;
     const auto* record = manager_.model().tab(tab);
     if (!record) return;
     peekGroup_ = group; peekTab_ = tab;
@@ -198,14 +200,18 @@ void DockSurfaceItem::showPeek(GroupId group, TabId tab)
 void DockSurfaceItem::closePeek()
 {
     if (!peek_) return;
-    // A group that took the page while the panel was open, as a pin does,
-    // keeps it.
-    if (auto* page = peek_->page(); page && page->parentItem() == peek_) { page->setVisible(false); page->setParentItem(nullptr); }
-    delete peek_.data();
+    // Parking the page tells the host, which may open another panel; the
+    // closing one is no longer the current panel by then.
+    const QPointer<PeekItem> closing = std::exchange(peek_, nullptr);
     if (window()) window()->removeEventFilter(this);
     peekGroup_ = {}; peekTab_ = {};
     for (const auto& rail : rails_)
         if (rail) for (auto* button : rail->buttons()) button->setChecked(false);
+    const QPointer<DockSurfaceItem> self(this);
+    // A group that took the page while the panel was open, as a pin does,
+    // keeps it.
+    if (auto* page = closing->page(); page && page->parentItem() == closing) { page->setVisible(false); page->setParentItem(nullptr); }
+    if (self) delete closing.data();
 }
 
 // The Widgets panel's size and placement: a requested or default extent
