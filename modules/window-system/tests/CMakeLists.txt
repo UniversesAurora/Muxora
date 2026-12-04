@@ -56,6 +56,9 @@ window_system_add_suite(memory-lifecycle desktop LINK WindowSystemQuick)
 window_system_add_suite(movement desktop LINK WindowSystemQuick)
 window_system_add_suite(sidebar-presentation desktop LINK WindowSystemQuick)
 window_system_add_suite(chrome-interaction desktop LINK WindowSystemQuick)
+window_system_add_suite(toolbar-policy desktop LINK WindowSystemQuick)
+window_system_add_suite(toolbar-reset desktop LINK WindowSystemQuick)
+window_system_add_suite(multirow-toolbar desktop LINK WindowSystemQuick)
 window_system_add_suite(status-bar desktop LINK WindowSystemQuick)
 window_system_add_suite(surface-transfer desktop LINK WindowSystemQuick)
 window_system_add_suite(tab-bar-presentation desktop LINK WindowSystemQuick)
@@ -110,7 +113,7 @@ set(window_system_model_suites pinned-layout pinned-positions tab-layout)
 set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout shortcut-settings localization input-method-scope
     interface-appearance tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
-set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum caption-strip toolbar-popup toolbar-reset toolbar-policy sidebar-menu presentation compact-ui drag-presentation menu-structure focus-mode multirow-toolbar view-commands peek-size floating-panel popup-menu
+set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum caption-strip toolbar-popup sidebar-menu presentation compact-ui drag-presentation menu-structure focus-mode view-commands peek-size floating-panel popup-menu
     integer-slider input-method-native)
 
 foreach(label model widget desktop)

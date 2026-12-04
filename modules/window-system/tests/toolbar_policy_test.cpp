@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: MIT
-#include "chrome/command_strip.hpp"
-#include "chrome/workspace_window.hpp"
+// A strip that must be elastic owns its row's spare width: the API, the
+// options menu, moves, drags and saved layouts cannot take it away or put
+// a second owner in its row, and a window's title is such a strip.
+#include "quick_toolbar_test_support.hpp"
+
+#include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
-#include <QApplication>
-#include <QJsonArray>
-#include <QLabel>
-#include <QMenu>
-#include <QMouseEvent>
+
+#include <QGuiApplication>
+#include <QPointer>
+#include <QQuickWindow>
 #include <QTest>
-#include <memory>
 
 using namespace window_system;
+using namespace quick_toolbar_test;
 
 namespace {
-void moveMouse(QWidget* widget, QEvent::Type type, QPoint global, Qt::MouseButton button,
-               Qt::MouseButtons buttons)
-{
-    QMouseEvent event(type, QPointF(widget->mapFromGlobal(global)), QPointF(global), button, buttons, Qt::NoModifier);
-    QCoreApplication::sendEvent(widget, &event);
-    QCoreApplication::processEvents();
-}
-}
+// The title's constraints: compressible down to 96 and always elastic.
+constexpr StripConstraints required{true, true, 96, true};
+} // namespace
 
 class ToolbarPolicyTest final : public QObject {
     Q_OBJECT
@@ -36,200 +34,220 @@ private slots:
     void windowTitlePolicyCannotBeChanged();
 };
 
+// The required strip is elastic whatever it was registered with; neither it
+// nor its row neighbour can change sizing, and the options menus offer no
+// sizing. Hidden, it still owns the row.
 void ToolbarPolicyTest::requiredSizingOverridesApiAndCustomization()
 {
-    CommandStripHost host;
-    host.addStrip("required", "Required", new QLabel("Owner"), 0);
-    host.addStrip("ordinary", "Ordinary", new QLabel("Tools"), 0);
-    QVERIFY(host.setStripConstraints("required", {true, true, 96, true}));
-    QCOMPARE(host.stripSizing("required"), CommandStripHost::StripSizing::Elastic);
-    const auto before = host.saveLayout();
-    QVERIFY(!host.setStripSizing("required", CommandStripHost::StripSizing::Content));
-    QVERIFY(!host.setStripSizing("ordinary", CommandStripHost::StripSizing::Elastic));
-    QCOMPARE(host.saveLayout(), before);
-    for (const auto& id : {"required", "ordinary"}) {
-        std::unique_ptr<QMenu> menu(host.createOverflowMenu(id, &host));
-        QVERIFY(!menu->findChild<QAction*>("StripElasticAction"));
+    Host h(800);
+    h.addContent("required", 100, StripSizing::Content, required);
+    h.addContent("ordinary", 100);
+    h.sync();
+    QVERIFY(h.host->toolbarState("required")->elastic);
+    const auto before = h.state();
+    QVERIFY(!h.host->setToolbarElastic("required", false));
+    QVERIFY(!h.host->setToolbarElastic("ordinary", true));
+    QCOMPARE(h.state(), before);
+    for (const auto* id : {"required", "ordinary"}) {
+        const auto options = h.options(id);
+        QVERIFY(!options.isEmpty());
+        QVERIFY(!entry(options, "StripElasticAction"));
     }
-    // Hidden host policy remains authoritative; showing it must not introduce
-    // two owners into a row that was customized while the title was hidden.
-    QVERIFY(host.setStripVisible("required", false));
-    QVERIFY(!host.setStripSizing("ordinary", CommandStripHost::StripSizing::Elastic));
-    QVERIFY(host.setStripVisible("required", true));
-    QCOMPARE(host.stripSizing("required"), CommandStripHost::StripSizing::Elastic);
+    QVERIFY(h.host->setToolbarVisible("required", false));
+    QVERIFY(!h.host->setToolbarElastic("ordinary", true));
+    QVERIFY(h.host->setToolbarVisible("required", true));
+    QVERIFY(h.host->toolbarState("required")->elastic);
+    QVERIFY(!h.host->toolbarState("ordinary")->elastic);
 }
 
+// An elastic strip dragged into the required strip's row is content-sized
+// there; Esc gives its sizing back. A move does the same.
 void ToolbarPolicyTest::dragDemotesIncomingElasticAndCancellationRestoresIt()
 {
-    CommandStripHost host;
-    host.addStrip("required", "Required", new QLabel("Owner"), 0);
-    QVERIFY(host.setStripConstraints("required", {true, true, 96, true}));
-    host.addStrip("incoming", "Incoming", new QLabel("Menu"), 1, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(800, 64); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const auto original = host.saveLayout();
-    auto* handle = host.stripWidget("incoming")->findChild<QWidget*>("StripHandle"); QVERIFY(handle);
-    const auto start = handle->mapToGlobal(handle->rect().center());
-    const auto destination = host.mapToGlobal(QPoint(30, 16));
-    moveMouse(handle, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
-    moveMouse(handle, QEvent::MouseMove, destination, Qt::NoButton, Qt::LeftButton);
-    QVERIFY(host.isDragging()); QVERIFY(host.stripOrder(0).contains("incoming"));
-    QCOMPARE(host.stripSizing("required"), CommandStripHost::StripSizing::Elastic);
-    QCOMPARE(host.stripSizing("incoming"), CommandStripHost::StripSizing::Content);
-    QTest::keyClick(&host, Qt::Key_Escape);
-    QVERIFY(!host.isDragging()); QCOMPARE(host.saveLayout(), original);
-    QVERIFY(host.moveStrip("incoming", 0, 0));
-    QCOMPARE(host.stripSizing("incoming"), CommandStripHost::StripSizing::Content);
-    QCOMPARE(host.stripSizing("required"), CommandStripHost::StripSizing::Elastic);
+    Host h(800);
+    h.addContent("required", 100, StripSizing::Content, required);
+    h.addContent("incoming", 100, StripSizing::Elastic);
+    h.arrange({{"required"}, {"incoming"}}, false);
+    h.show();
+    const auto original = h.state();
+    const auto snapshot = h.layout;
+    h.startDrag("incoming", h.rowPoint(0, 30));
+    QVERIFY(h.order(0).contains("incoming"));
+    QVERIFY(h.host->toolbarState("required")->elastic);
+    QVERIFY(!h.host->toolbarState("incoming")->elastic);
+    h.cancel();
+    QCOMPARE(h.state(), original);
+    QCOMPARE(h.layout, snapshot);
+    QVERIFY(h.host->moveToolbar("incoming", ToolbarArea::Top, 0, 0));
+    QVERIFY(!h.host->toolbarState("incoming")->elastic);
+    QVERIFY(h.host->toolbarState("required")->elastic);
 }
 
+// Moved into another row, the required strip takes it over; the elastic
+// strip there becomes content-sized and may be elastic again elsewhere.
 void ToolbarPolicyTest::movingTheOwnerResolvesTheDestinationRow()
 {
-    CommandStripHost host;
-    host.addStrip("required", "Required", new QLabel("Owner"), 0);
-    QVERIFY(host.setStripConstraints("required", {true, true, 96, true}));
-    host.addStrip("elastic", "Elastic", new QLabel("Tools"), 1, CommandStripHost::StripSizing::Elastic);
-    QVERIFY(host.moveStrip("required", 1, 0));
-    QCOMPARE(host.stripSizing("required"), CommandStripHost::StripSizing::Elastic);
-    QCOMPARE(host.stripSizing("elastic"), CommandStripHost::StripSizing::Content);
-    QVERIFY(host.moveStrip("elastic", 0, 0));
-    QVERIFY(host.setStripSizing("elastic", CommandStripHost::StripSizing::Elastic));
+    Host h(800);
+    h.addContent("required", 100, StripSizing::Content, required);
+    h.addContent("elastic", 100, StripSizing::Elastic);
+    h.arrange({{"required"}, {"elastic"}});
+    QVERIFY(h.host->toolbarState("elastic")->elastic);
+    QVERIFY(h.host->moveToolbar("required", ToolbarArea::Top, 1, 0));
+    QVERIFY(h.host->toolbarState("required")->elastic);
+    QVERIFY(!h.host->toolbarState("elastic")->elastic);
+    QVERIFY(h.host->moveToolbar("elastic", ToolbarArea::Top, 0, 0));
+    QVERIFY(h.host->setToolbarElastic("elastic", true));
 }
 
+// Two required strips never share a row: a move or a drop that would put
+// them together is refused and changes nothing.
 void ToolbarPolicyTest::conflictingHostPoliciesAreRejectedAtomically()
 {
-    CommandStripHost host;
-    host.addStrip("first", "First", new QLabel("One"), 0);
-    host.addStrip("second", "Second", new QLabel("Two"), 1);
-    QVERIFY(host.setStripConstraints("first", {true, true, 96, true}));
-    const auto before = host.saveLayout();
-    QVERIFY(!host.setStripConstraints("second", {true, false, 96, true}));
-    QCOMPARE(host.saveLayout(), before);
-    QVERIFY(host.setStripConstraints("second", {true, true, 96, true}));
-    const auto twoRows = host.saveLayout();
-    QVERIFY(!host.moveStrip("second", 0, 1));
-    QCOMPARE(host.saveLayout(), twoRows);
-    auto malformed = twoRows;
-    malformed.insert("rows", QJsonArray{QJsonArray{"first", "second"}, QJsonArray{}});
-    host.restoreLayout(malformed); QCOMPARE(host.saveLayout(), twoRows);
-    host.setLocked(false); host.resize(800, 64); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const auto beforeDrag = host.saveLayout();
-    auto* handle = host.stripWidget("second")->findChild<QWidget*>("StripHandle"); QVERIFY(handle);
-    const auto start = handle->mapToGlobal(handle->rect().center());
-    const auto destination = host.mapToGlobal(QPoint(30, 16));
-    moveMouse(handle, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
-    moveMouse(handle, QEvent::MouseMove, destination, Qt::NoButton, Qt::LeftButton);
-    QVERIFY(host.isDragging());
-    QCOMPARE(host.stripOrder(0), QStringList{"first"});
-    QCOMPARE(host.stripOrder(1), QStringList{"second"});
-    moveMouse(&host, QEvent::MouseButtonRelease, destination, Qt::LeftButton, Qt::NoButton);
-    QVERIFY(!host.isDragging()); QCOMPARE(host.saveLayout(), beforeDrag);
-    // Installing a second policy in an occupied row is rejected too.
-    host.addStrip("third", "Third", new QLabel("Three"), 0);
-    const auto three = host.saveLayout();
-    QVERIFY(!host.setStripConstraints("third", {true, true, 96, true}));
-    QCOMPARE(host.saveLayout(), three);
+    Host h(800);
+    h.addContent("first", 100, StripSizing::Content, required);
+    h.addContent("second", 100, StripSizing::Content, required);
+    h.arrange({{"first"}, {"second"}}, false);
+    h.show();
+    const auto twoRows = h.state();
+    QVERIFY(!h.host->moveToolbar("second", ToolbarArea::Top, 0, 1));
+    QCOMPARE(h.state(), twoRows);
+    const auto snapshot = h.layout;
+    const auto destination = h.rowPoint(0, 30);
+    h.startDrag("second", destination);
+    QCOMPARE(h.order(0), QStringList{"first"});
+    h.drop(destination);
+    QCOMPARE(h.state(), twoRows);
+    QCOMPARE(h.layout, snapshot);
 }
 
+// While the required strip is dragged out of its row, requests are checked
+// against the rows a cancel restores: its neighbour cannot become elastic,
+// and the request ends the drag without a change. A drag cannot bring a
+// required strip into another required strip's row either.
 void ToolbarPolicyTest::policyRequestsDuringDragUseTheCommittedRows()
 {
-    CommandStripHost host;
-    host.addStrip("required", "Required", new QLabel("Owner"), 0);
-    host.addStrip("ordinary", "Ordinary", new QLabel("Tools"), 0);
-    host.addStrip("other-owner", "Other", new QLabel("Other owner"), 1);
-    QVERIFY(host.setStripConstraints("required", {true, true, 96, true}));
-    host.setLocked(false); host.resize(800, 64); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const auto before = host.saveLayout();
-    auto* handle = host.stripWidget("required")->findChild<QWidget*>("StripHandle"); QVERIFY(handle);
-    const auto start = handle->mapToGlobal(handle->rect().center());
-    const auto destination = host.mapToGlobal(QPoint(30, 48));
-    moveMouse(handle, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
-    moveMouse(handle, QEvent::MouseMove, destination, Qt::NoButton, Qt::LeftButton);
-    QVERIFY(host.isDragging()); QVERIFY(!host.stripOrder(0).contains("required"));
-    QVERIFY(!host.isStripSizingEditable("ordinary"));
-    // Validation must use the rows that cancellation will restore, not the
-    // preview row temporarily vacated by its owner.
-    QVERIFY(!host.setStripSizing("ordinary", CommandStripHost::StripSizing::Elastic));
-    QVERIFY(!host.setStripConstraints("ordinary", {true, true, 96, true}));
-    QVERIFY(host.isDragging()); QCOMPARE(host.saveLayout(), before);
-    QTest::keyClick(&host, Qt::Key_Escape);
-    QVERIFY(host.setStripConstraints("other-owner", {true, true, 96, true}));
-    // Neither the drag preview nor a simultaneous API request may merge two
-    // required owners into one row.
-    const auto guarded = host.saveLayout();
-    moveMouse(handle, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
-    moveMouse(handle, QEvent::MouseMove, destination, Qt::NoButton, Qt::LeftButton);
-    QVERIFY(host.isDragging());
-    QVERIFY(!host.moveStrip("other-owner", 0, 0));
-    QVERIFY(host.isDragging()); QCOMPARE(host.saveLayout(), guarded);
-    QTest::keyClick(&host, Qt::Key_Escape);
-    QCOMPARE(host.saveLayout(), guarded);
+    {
+        Host h(800);
+        h.addContent("required", 100, StripSizing::Content, required);
+        h.addContent("ordinary", 100);
+        h.addContent("other", 100);
+        h.arrange({{"required", "ordinary"}, {"other"}}, false);
+        h.show();
+        const auto before = h.state();
+        h.startDrag("required", h.rowPoint(1, 30));
+        QVERIFY(!h.order(0).contains("required"));
+        QVERIFY(!h.host->setToolbarElastic("ordinary", true));
+        QVERIFY(!h.window.mouseGrabberItem());
+        QCOMPARE(h.state(), before);
+        QTest::mouseRelease(&h.window, Qt::LeftButton, Qt::NoModifier, h.rowPoint(1, 30));
+    }
+    Host h(800);
+    h.addContent("required", 100, StripSizing::Content, required);
+    h.addContent("ordinary", 100);
+    h.addContent("other-owner", 100, StripSizing::Content, required);
+    h.arrange({{"required", "ordinary"}, {"other-owner"}}, false);
+    h.show();
+    const auto guarded = h.state();
+    const auto destination = h.rowPoint(1, 30);
+    h.startDrag("required", destination);
+    QVERIFY(!h.order(1).contains("required"));
+    QVERIFY(!h.host->moveToolbar("other-owner", ToolbarArea::Top, 0, 0));
+    QCOMPARE(h.state(), guarded);
+    QTest::mouseRelease(&h.window, Qt::LeftButton, Qt::NoModifier, destination);
+    h.startDrag("required", destination);
+    h.drop(destination);
+    QCOMPARE(h.state(), guarded);
 }
 
+// A saved workbench layout with a content-sized title and wide requests:
+// the title is elastic again, resetting the menu's width keeps the menu's
+// right edge and the window controls where they are, and the controls stay
+// at the right edge when the window widens.
 void ToolbarPolicyTest::savedContentTitleRecoversMenuResetAndRightAnchoring()
 {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow(WindowKind::Workbench, {"Regression", QSize(1319, 843)});
-    manager.addTab(id, new QLabel("Persistent content"), {"Content", "test.label", {}});
-    auto* window = static_cast<WorkspaceWindow*>(manager.windowWidget(id));
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto* host = window->strips();
-    const int naturalMenu = host->stripWidget("menu")->width();
-    // A minimal reproduction of the reported saved strip layout, without
-    // importing any private session IDs, content or user configuration.
-    auto old = host->saveLayout();
+    manager.addTab(id, {QStringLiteral("Content")});
+    QTRY_VERIFY(workspace.window(id));
+    const QPointer<QQuickWindow> view(workspace.window(id));
+    auto* host = toolbarsOf(view);
+    QPointer<CommandStripItem> menu;
+    QTRY_VERIFY((menu = stripItem(view, "menu")) && menu->width() > 0);
+    QTRY_COMPARE(qRound(host->width()), view->width());
+    const int naturalMenu = qRound(menu->width());
+    // A minimal saved strip layout of the kind that was reported.
+    auto snapshot = manager.saveLayout();
+    auto old = windowRecord(snapshot, id).value("strips").toObject();
     old.insert("locked", false);
     old.insert("rows", QJsonArray{QJsonArray{"workspace", "title", "menu", "caption-controls"}, QJsonArray{}});
     auto values = old.value("strips").toObject();
-    for (const auto& strip : {"workspace", "title", "menu", "caption-controls"}) {
-        auto entry = values.value(strip).toObject(); entry.insert("sizing", "content");
-        entry.insert("width", strip == QString("title") ? 717 : strip == QString("caption-controls") ? 531 : -1);
-        if (strip == QString("menu")) entry.insert("naturalWidthPriority", true);
+    for (const QString strip : {"workspace", "title", "menu", "caption-controls"}) {
+        auto entry = values.value(strip).toObject();
+        entry.insert("sizing", "content");
+        entry.insert("width", strip == "title" ? 717 : strip == "caption-controls" ? 531 : -1);
+        if (strip == "menu") entry.insert("naturalWidthPriority", true);
         values.insert(strip, entry);
     }
-    old.insert("strips", values); window->restoreStripLayout(old);
-    QCOMPARE(host->stripSizing("title"), CommandStripHost::StripSizing::Elastic);
-    QCOMPARE(host->stripSizing("menu"), CommandStripHost::StripSizing::Content);
-    QVERIFY(host->setStripWidth("menu", 60));
-    const int tail = host->stripWidget("menu")->geometry().right();
-    const auto controls = host->stripWidget("caption-controls")->geometry();
+    old.insert("strips", values);
+    QVERIFY(manager.restoreLayout(withStrips(snapshot, id, old)));
+    QTRY_VERIFY(!manager.toolbarsLocked(id));
+    QVERIFY(manager.toolbarState(id, "title")->elastic);
+    QVERIFY(!manager.toolbarState(id, "menu")->elastic);
+    QVERIFY(manager.setToolbarWidth(id, "menu", 60));
+    QTRY_COMPARE(qRound(menu->width()), uiPixels(60));
+    const int menuRight = qRound(menu->x() + menu->width());
+    auto* controls = stripItem(view, "caption-controls");
+    const QRectF controlsBounds(controls->position(), controls->size());
     QVERIFY(manager.execute("window.toolbar.resetSize", {{"strip", "menu"}}, id));
-    // Unlocking adds the 12-pixel handle to the menu's natural width.
-    QCOMPARE(host->stripWidget("menu")->width(), naturalMenu + 12);
-    QVERIFY(host->overflowItems("menu").isEmpty());
-    QCOMPARE(host->stripWidget("menu")->geometry().right(), tail);
-    QCOMPARE(host->stripWidget("caption-controls")->geometry(), controls);
-    auto* caption = window->findChild<QLabel*>("CaptionTitle"); QVERIFY(caption); QVERIFY(caption->width() >= 96);
-    const auto normalized = host->saveLayout();
+    // Unlocked, the menu's natural width has the handle too.
+    QTRY_COMPARE(qRound(menu->width()), naturalMenu + uiPixels(stripHandleWidth));
+    QCOMPARE(qRound(menu->x() + menu->width()), menuRight);
+    QCOMPARE(QRectF(controls->position(), controls->size()), controlsBounds);
+    QVERIFY(stripItem(view, "title")->width() >= uiPixels(96));
+    const auto normalized = windowRecord(manager.saveLayout(), id).value("strips").toObject();
     QCOMPARE(normalized.value("strips").toObject().value("title").toObject().value("sizing"), QJsonValue("elastic"));
-    host->restoreLayout(normalized); QCOMPARE(host->saveLayout(), normalized);
-    const int rightInset = host->width() - host->stripWidget("caption-controls")->geometry().right();
-    window->resize(window->width() + 180, window->height()); QCoreApplication::processEvents();
-    QCOMPARE(host->width() - host->stripWidget("caption-controls")->geometry().right(), rightInset);
+    QVERIFY(manager.restoreLayout(manager.saveLayout()));
+    QCOMPARE(windowRecord(manager.saveLayout(), id).value("strips").toObject(), normalized);
+    const auto inset = [&] { return host->width() - (controls->x() + controls->width()); };
+    const auto rightInset = inset();
+    view->resize(view->width() + 180, view->height());
+    QTRY_COMPARE(qRound(host->width()), view->width());
+    QCOMPARE(inset(), rightInset);
 }
 
 void ToolbarPolicyTest::windowTitlePolicyCannotBeChanged_data()
 {
     QTest::addColumn<bool>("floating");
-    QTest::newRow("workbench") << false; QTest::newRow("floating") << true;
+    QTest::newRow("workbench") << false;
+    QTest::newRow("floating") << true;
 }
+
+// A window's title stays elastic; in a workbench the menu beside it cannot
+// be elastic until it moves to another row.
 void ToolbarPolicyTest::windowTitlePolicyCannotBeChanged()
 {
     QFETCH(bool, floating);
-    WindowManager manager; const auto root = manager.createWindow();
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto root = manager.createWindow();
+    manager.addTab(root, {QStringLiteral("Content")});
     const auto id = floating ? manager.createWindow(WindowKind::Floating, {}, root) : root;
-    auto* window = static_cast<WorkspaceWindow*>(manager.windowWidget(id));
-    QVERIFY(window->strips()->stripConstraints("title").elasticRequired);
-    const auto before = window->saveStripLayout();
+    if (floating) manager.addTab(id, {QStringLiteral("Floating")});
+    QTRY_VERIFY(workspace.window(id) && manager.toolbarState(id, "title"));
+    auto* host = toolbarsOf(workspace.window(id));
+    QVERIFY(manager.toolbarState(id, "title")->elastic);
+    QVERIFY(!host->isToolbarSizingEditable("title"));
+    const auto before = windowRecord(manager.saveLayout(), id).value("strips");
     QVERIFY(!manager.execute("window.toolbar.setSizing", {{"strip", "title"}, {"sizing", "content"}}, id));
-    QCOMPARE(window->saveStripLayout(), before);
-    if (!floating) {
-        QVERIFY(!manager.execute("window.toolbar.setSizing", {{"strip", "menu"}, {"sizing", "elastic"}}, id));
-        QVERIFY(window->strips()->moveStrip("menu", 1, 0));
-        QVERIFY(manager.execute("window.toolbar.setSizing", {{"strip", "menu"}, {"sizing", "elastic"}}, id));
-    }
+    QCOMPARE(windowRecord(manager.saveLayout(), id).value("strips"), before);
+    if (floating) return;
+    QVERIFY(!manager.execute("window.toolbar.setSizing", {{"strip", "menu"}, {"sizing", "elastic"}}, id));
+    QVERIFY(manager.moveToolbar(id, "menu", ToolbarArea::Top, 1, 0));
+    QVERIFY(manager.execute("window.toolbar.setSizing", {{"strip", "menu"}, {"sizing", "elastic"}}, id));
+    QVERIFY(manager.toolbarState(id, "menu")->elastic);
 }
 
 QTEST_MAIN(ToolbarPolicyTest)

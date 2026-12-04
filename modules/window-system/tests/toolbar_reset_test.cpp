@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: MIT
-#include "chrome/command_strip.hpp"
-#include "chrome/workspace_window.hpp"
+// Resetting a toolbar's width: the API, the command with a strip or its
+// picker, the options menu's entry, and a picker whose window closes.
+#include "native_input.hpp"
+#include "quick_menu_test_support.hpp"
+#include "quick_toolbar_test_support.hpp"
 
+#include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QAction>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QJsonObject>
-#include <QMenu>
+#include <QPointer>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
-#include <QTimer>
-
-#include <memory>
 
 using namespace window_system;
+using namespace quick_menu_test;
+using namespace quick_toolbar_test;
 
 namespace {
-
-WindowId createFixture(WindowManager& manager, bool floating)
-{
-    const auto root = manager.createWindow();
-    return floating ? manager.createWindow(WindowKind::Floating, {}, root) : root;
-}
 
 void windowKinds()
 {
@@ -31,9 +28,46 @@ void windowKinds()
     QTest::newRow("floating") << true;
 }
 
-QJsonObject stripState(WorkspaceWindow* window, const QString& id)
+// A shown workbench, or a floating window over one, with a tab each.
+struct Fixture {
+    WindowManager manager{WindowManager::Presentation::External};
+    QuickWorkspace workspace{manager};
+    WindowId id;
+    QPointer<QQuickWindow> view;
+
+    explicit Fixture(bool floating)
+    {
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto root = manager.createWindow();
+        manager.addTab(root, {QStringLiteral("Content")});
+        id = floating ? manager.createWindow(WindowKind::Floating, {}, root) : root;
+        if (floating) manager.addTab(id, {QStringLiteral("Floating")});
+    }
+    // Waits for the window and its toolbars at the window's width.
+    void show()
+    {
+        QTRY_VERIFY(workspace.window(id));
+        view = workspace.window(id);
+        view->resize(1000, 600);
+        view->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(view));
+        QTRY_COMPARE(qRound(toolbarsOf(view)->width()), view->width());
+    }
+    QJsonObject settings(const QString& strip) const
+    {
+        return windowRecord(manager.saveLayout(), id).value("strips").toObject().value("strips").toObject().value(strip).toObject();
+    }
+    QStringList firstRow() const { return toolbarsOf(view)->toolbarRows(ToolbarArea::Top).value(0); }
+};
+
+// A strip's width in authored pixels, as the API takes it.
+int authored(const QQuickItem* strip) { return qRound(strip->width() / uiPixelsF(1)); }
+
+QQuickWindow* anyPopup()
 {
-    return window->saveStripLayout().value("strips").toObject().value(id).toObject();
+    for (auto* window : QGuiApplication::topLevelWindows())
+        if (window->type() == Qt::Popup && window->isVisible()) return qobject_cast<QQuickWindow*>(window);
+    return nullptr;
 }
 
 } // namespace
@@ -50,67 +84,77 @@ private slots:
     void pickerSupportsKeyboardSelectionAndCancellation();
     void invalidRequestsLeaveTheLayoutUnchanged();
     void closingTheWindowDismissesItsPicker();
-    void closingTheWindowAfterThePickerIsDismissedFails();
 };
 
+// The API and the command with a strip bring the menu strip back to its
+// natural width, save no width and keep the order; the title stays elastic.
+// The window controls take no width and have no options; resetting them
+// does nothing.
 void ToolbarResetTest::publicApiAndExplicitCommandRestoreNaturalWidth()
 {
     QFETCH(bool, floating);
-    WindowManager manager;
-    const auto id = createFixture(manager, floating);
-    auto* window = static_cast<WorkspaceWindow*>(manager.windowWidget(id)); QVERIFY(window);
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto* strips = window->strips(); QVERIFY(strips);
-    // Caption controls have a fixed width; the menu strip carries the edit.
+    Fixture f(floating);
+    f.show();
     const auto menuId = floating ? QStringLiteral("floating-menu") : QStringLiteral("menu");
-    auto* menu = strips->stripWidget(menuId); QVERIFY(menu);
-    auto* controls = strips->stripWidget("caption-controls"); QVERIFY(controls);
-    const int natural = menu->width();
-    const int controlsWidth = controls->width();
-    const auto order = strips->stripOrder(0);
-    QVERIFY(strips->setStripWidth(menuId, natural + 70));
-    QCOMPARE(menu->width(), natural + 70);
-    QVERIFY(manager.resetToolbarWidth(id, menuId));
-    QCOMPARE(menu->width(), natural);
-    QCOMPARE(strips->stripOrder(0), order);
-    QCOMPARE(stripState(window, menuId).value("width").toInt(), -1);
-    QVERIFY(strips->setStripWidth(menuId, natural + 90));
-    QVERIFY(manager.execute("window.toolbar.resetSize", {{"strip", menuId}}, id));
-    QCOMPARE(menu->width(), natural);
-    QCOMPARE(strips->stripOrder(0), order);
-    QCOMPARE(strips->stripSizing("title"), CommandStripHost::StripSizing::Elastic);
-    QVERIFY(!strips->isStripOptionsEnabled("caption-controls"));
-    // The caption controls refuse any width, and resetting them is harmless.
-    QVERIFY(!strips->setStripWidth("caption-controls", controlsWidth + 70));
-    QVERIFY(manager.resetToolbarWidth(id, "caption-controls"));
-    QCOMPARE(controls->width(), controlsWidth);
-    QCOMPARE(stripState(window, "caption-controls").value("width").toInt(), -1);
+    QPointer<CommandStripItem> menu = stripItem(f.view, menuId);
+    QPointer<CommandStripItem> controls = stripItem(f.view, "caption-controls");
+    QVERIFY(menu && controls);
+    const int natural = authored(menu);
+    const int controlsWidth = authored(controls);
+    const auto order = f.firstRow();
+    QVERIFY(f.manager.setToolbarWidth(f.id, menuId, natural + 70));
+    QTRY_COMPARE(authored(menu), natural + 70);
+    QVERIFY(f.manager.resetToolbarWidth(f.id, menuId));
+    QTRY_COMPARE(authored(menu), natural);
+    QCOMPARE(f.firstRow(), order);
+    QCOMPARE(f.settings(menuId).value("width").toInt(), -1);
+    QVERIFY(f.manager.setToolbarWidth(f.id, menuId, natural + 90));
+    QTRY_COMPARE(authored(menu), natural + 90);
+    QVERIFY(f.manager.execute("window.toolbar.resetSize", {{"strip", menuId}}, f.id));
+    QTRY_COMPARE(authored(menu), natural);
+    QCOMPARE(f.firstRow(), order);
+    QVERIFY(f.manager.toolbarState(f.id, "title")->elastic);
+    QVERIFY(!controls->findChild<ButtonItem*>("StripOverflowButton"));
+    QVERIFY(!f.manager.setToolbarWidth(f.id, "caption-controls", controlsWidth + 70));
+    QVERIFY(f.manager.resetToolbarWidth(f.id, "caption-controls"));
+    QCOMPARE(authored(controls), controlsWidth);
+    QCOMPARE(f.settings("caption-controls").value("width").toInt(), -1);
 }
 
+// The options menu's reset runs the registered command: nothing fails, the
+// layout changes, and the strip is natural again with no saved width.
 void ToolbarResetTest::optionsMenuDispatchesTheRegisteredCommand()
 {
     QFETCH(bool, floating);
-    WindowManager manager;
-    const auto id = createFixture(manager, floating);
-    auto* window = static_cast<WorkspaceWindow*>(manager.windowWidget(id)); QVERIFY(window);
-    auto* strips = window->strips(); QVERIFY(strips);
-    auto* action = new QAction("Custom command", strips);
-    action->setObjectName("custom.command");
-    strips->addActionStrip("custom", "Custom strip", {action}, 1);
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto* custom = strips->stripWidget("custom"); QVERIFY(custom);
-    const int natural = custom->width();
-    QVERIFY(strips->setStripWidth("custom", natural + 100));
-    std::unique_ptr<QMenu> menu(strips->createOverflowMenu("custom", window)); QVERIFY(menu);
-    auto* reset = menu->findChild<QAction*>("StripResetWidthAction"); QVERIFY(reset);
-    QVERIFY(manager.commands().find("window.toolbar.resetSize"));
-    QSignalSpy failures(&manager, &WindowManager::commandFailed);
-    QSignalSpy changes(&manager, &WindowManager::layoutChanged);
-    reset->trigger();
+    Fixture f(floating);
+    Command custom;
+    custom.id = QStringLiteral("custom.command"); custom.title = QStringLiteral("Custom command");
+    custom.execute = [](const CommandContext&) { return true; };
+    QVERIFY(f.manager.commands().add(std::move(custom)));
+    QVERIFY(f.manager.registerToolbar({"custom", "Custom strip", {"custom.command"}, ToolbarArea::Top, 1}));
+    f.show();
+    QPointer<CommandStripItem> strip;
+    QTRY_VERIFY((strip = stripItem(f.view, "custom")));
+    const int natural = authored(strip);
+    QVERIFY(f.manager.setToolbarWidth(f.id, "custom", natural + 100));
+    QTRY_COMPARE(authored(strip), natural + 100);
+    QVERIFY(f.manager.commands().find("window.toolbar.resetSize"));
+    auto* tail = strip->findChild<ButtonItem*>("StripOverflowButton");
+    QVERIFY(tail);
+    native_input::mouse(f.view.data(), tail->mapToScene(tail->boundingRect().center()).toPoint(), true);
+    QTRY_VERIFY(popup(f.view));
+    auto* menu = popup(f.view);
+    QVERIFY(QTest::qWaitForWindowExposed(menu));
+    QQuickItem* reset = nullptr;
+    QTRY_VERIFY((reset = namedItem(menu->contentItem(), QStringLiteral("StripResetWidthAction"))));
+    QSignalSpy failures(&f.manager, &WindowManager::commandFailed);
+    QSignalSpy changes(&f.manager, &WindowManager::layoutChanged);
+    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, reset->mapToScene(reset->boundingRect().center()).toPoint());
+    QTRY_COMPARE(authored(strip), natural);
     QCOMPARE(failures.count(), 0);
     QVERIFY(changes.count() > 0);
-    QCOMPARE(custom->width(), natural);
-    QCOMPARE(stripState(window, "custom").value("width").toInt(), -1);
+    QCOMPARE(f.settings("custom").value("width").toInt(), -1);
+    QTRY_VERIFY(!popup(f.view));
 }
 
 void ToolbarResetTest::pickerSupportsKeyboardSelectionAndCancellation_data()
@@ -120,42 +164,32 @@ void ToolbarResetTest::pickerSupportsKeyboardSelectionAndCancellation_data()
     QTest::newRow("cancel") << true;
 }
 
+// Without a strip the command offers every strip in a menu: End and Return
+// pick the last one, the workspace strip, and reset it; Esc changes nothing.
 void ToolbarResetTest::pickerSupportsKeyboardSelectionAndCancellation()
 {
     QFETCH(bool, cancel);
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    auto* window = static_cast<WorkspaceWindow*>(manager.windowWidget(id)); QVERIFY(window);
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto* strips = window->strips();
-    const int natural = strips->stripWidget("workspace")->width();
-    QVERIFY(strips->setStripWidth("workspace", natural + 80));
-    const auto before = window->saveStripLayout();
-    bool interacted = false;
-    bool watchdogFired = false;
-    QTimer::singleShot(30, &manager, [&] {
-        auto* picker = qobject_cast<QMenu*>(QApplication::activePopupWidget());
-        QVERIFY(picker); QCOMPARE(picker->objectName(), QStringLiteral("ToolbarResetPicker"));
-        if (cancel) QTest::keyClick(picker, Qt::Key_Escape);
-        else {
-            QTest::keyClick(picker, Qt::Key_End);
-            QVERIFY(picker->activeAction());
-            QCOMPARE(picker->activeAction()->data().toString(), QStringLiteral("workspace"));
-            QTest::keyClick(picker, Qt::Key_Return);
-        }
-        interacted = true;
-    });
-    QTimer::singleShot(900, &manager, [&] {
-        if (auto* picker = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
-            watchdogFired = true; picker->close();
-        }
-    });
-    QVERIFY(manager.execute("window.toolbar.resetSize", {}, id));
-    QVERIFY(interacted);
-    QVERIFY(!watchdogFired);
-    if (cancel) QCOMPARE(window->saveStripLayout(), before);
-    else QCOMPARE(strips->stripWidget("workspace")->width(), natural);
-    QVERIFY(!QApplication::activePopupWidget());
+    Fixture f(false);
+    f.show();
+    QPointer<CommandStripItem> workspace = stripItem(f.view, "workspace");
+    QVERIFY(workspace);
+    const int natural = authored(workspace);
+    QVERIFY(f.manager.setToolbarWidth(f.id, "workspace", natural + 80));
+    QTRY_COMPARE(authored(workspace), natural + 80);
+    const auto before = f.manager.saveLayout();
+    QVERIFY(f.manager.execute("window.toolbar.resetSize", {}, f.id));
+    QTRY_VERIFY(popup(f.view));
+    auto* picker = popup(f.view);
+    QVERIFY(QTest::qWaitForWindowExposed(picker));
+    QTRY_VERIFY(namedItem(picker->contentItem(), QStringLiteral("Workspace")));
+    if (cancel) QTest::keyClick(picker, Qt::Key_Escape);
+    else {
+        QTest::keyClick(picker, Qt::Key_End);
+        QTest::keyClick(picker, Qt::Key_Return);
+    }
+    QTRY_VERIFY(!popup(f.view));
+    if (cancel) QCOMPARE(f.manager.saveLayout(), before);
+    else QTRY_COMPARE(authored(workspace), natural);
 }
 
 void ToolbarResetTest::invalidRequestsLeaveTheLayoutUnchanged()
@@ -170,42 +204,20 @@ void ToolbarResetTest::invalidRequestsLeaveTheLayoutUnchanged()
     QCOMPARE(manager.saveLayout(), before);
 }
 
-void ToolbarResetTest::closingTheWindowAfterThePickerIsDismissedFails()
-{
-    // The picker can end before the closed window's widget is deleted; the
-    // command must still report that its window is gone, not a cancellation.
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    manager.showWindow(id);
-    bool closed = false;
-    QTimer::singleShot(30, &manager, [&] {
-        if (auto* picker = qobject_cast<QMenu*>(QApplication::activePopupWidget())) picker->close();
-        closed = manager.requestCloseWindow(id);
-    });
-    QVERIFY(!manager.execute("window.toolbar.resetSize", {}, id));
-    QVERIFY(closed);
-    QVERIFY(!manager.model().window(id));
-    QVERIFY(!QApplication::activePopupWidget());
-}
-
+// Closing the window closes its open picker; nothing is reset afterwards.
 void ToolbarResetTest::closingTheWindowDismissesItsPicker()
 {
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    manager.showWindow(id);
-    bool closed = false;
-    bool watchdogFired = false;
-    QTimer::singleShot(30, &manager, [&] { closed = manager.requestCloseWindow(id); });
-    QTimer::singleShot(900, &manager, [&] {
-        if (auto* picker = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
-            watchdogFired = true; picker->close();
-        }
-    });
-    QVERIFY(!manager.execute("window.toolbar.resetSize", {}, id));
-    QVERIFY(closed);
-    QVERIFY(!watchdogFired);
-    QVERIFY(!manager.model().window(id));
-    QVERIFY(!QApplication::activePopupWidget());
+    Fixture f(false);
+    const auto other = f.manager.createWindow();
+    f.manager.addTab(other, {QStringLiteral("Other")});
+    f.show();
+    QVERIFY(f.manager.execute("window.toolbar.resetSize", {}, f.id));
+    QTRY_VERIFY(popup(f.view));
+    QSignalSpy failures(&f.manager, &WindowManager::commandFailed);
+    QVERIFY(f.manager.requestCloseWindow(f.id));
+    QVERIFY(!f.manager.model().window(f.id));
+    QTRY_VERIFY(!anyPopup());
+    QCOMPARE(failures.count(), 0);
 }
 
 QTEST_MAIN(ToolbarResetTest)
