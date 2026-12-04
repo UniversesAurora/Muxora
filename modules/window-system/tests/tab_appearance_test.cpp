@@ -298,7 +298,7 @@ void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
 
 void TabAppearanceTest::sidebarFlagsHaveIndependentDefaultsPersistenceAndCommands()
 {
-    WindowManager manager;
+    WindowManager manager(WindowManager::Presentation::External);
     QVERIFY(manager.tabAppearance().showIcons);
     QVERIFY(!manager.tabAppearance().showSidebarIcons);
     QVERIFY(!manager.tabAppearance().showSidebarNumbers);
@@ -313,7 +313,7 @@ void TabAppearanceTest::sidebarFlagsHaveIndependentDefaultsPersistenceAndCommand
     const auto saved = snapshot.value("tabAppearance").toObject();
     QCOMPARE(saved.value("showSidebarIcons"), QJsonValue(true));
     QCOMPARE(saved.value("showSidebarNumbers"), QJsonValue(true));
-    WindowManager restored; QVERIFY(restored.restoreLayout(snapshot));
+    WindowManager restored(WindowManager::Presentation::External); QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(restored.tabAppearance(), manager.tabAppearance());
     auto omittedSidebarFlags = snapshot; auto flags = saved; flags.remove("showSidebarIcons"); flags.remove("showSidebarNumbers");
     omittedSidebarFlags.insert("tabAppearance", flags); QVERIFY(restored.restoreLayout(omittedSidebarFlags));
