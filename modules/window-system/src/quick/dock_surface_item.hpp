@@ -45,6 +45,8 @@ public:
     DockSurfaceItem(WindowManager& manager, ContentHost& host, ContentBars& bars, WindowId window, QQuickItem* parent = nullptr);
     [[nodiscard]] WindowId windowId() const { return window_; }
     void sync();
+    // A theme set while the window is open, a zoom among them.
+    void setTheme(const Theme& theme);
     [[nodiscard]] QSize minimumSize() const;
     [[nodiscard]] GroupItem* group(GroupId id) const;
     // In this item's coordinates.

@@ -517,6 +517,50 @@ private slots:
         QTRY_COMPARE(invoked, tab);
     }
 
+    void menusUseTheInterfaceFont_data()
+    {
+        QTest::addColumn<bool>("startup");
+        QTest::newRow("startup") << true;
+        QTest::newRow("live") << false;
+    }
+    // The bar and its menus use the interface font, set before the window
+    // opens or while it is open; a menu opened afterwards uses it too, and
+    // the titles grow with it.
+    void menusUseTheInterfaceFont()
+    {
+        QFETCH(bool, startup);
+        InterfaceAppearanceController controller;
+        auto value = controller.appearance(); value.fontFamily = "serif"; value.fontSize = 26;
+        if (startup) QVERIFY(controller.setAppearance(value));
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1400, 600)});
+        manager.addTab(window, {QStringLiteral("Content")});
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
+        auto* file = namedItem(bar, QStringLiteral("file")); QVERIFY(file);
+        const auto width = file->width();
+        if (!startup) {
+            QVERIFY(controller.setAppearance(value));
+            QTRY_VERIFY(file->width() > width);
+        }
+        const auto matches = [&](const QFont& font) {
+            return font.families() == controller.font().families() && font.pointSizeF() == controller.font().pointSizeF();
+        };
+        QTRY_VERIFY(matches(bar->property("font").value<QFont>()));
+        QTest::keyClick(view, Qt::Key_F, Qt::AltModifier);
+        QTRY_VERIFY(popup(view));
+        auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
+        QQuickItem* row = nullptr;
+        QTRY_VERIFY((row = namedItem(menu->contentItem(), QStringLiteral("window.new"))));
+        QVERIFY(matches(row->property("font").value<QFont>()));
+        QTest::keyClick(menu, Qt::Key_Escape);
+        QTRY_VERIFY(!popup(view));
+    }
+
     void menuTitlesFollowTheInstalledCatalog_data()
     {
         QTest::addColumn<bool>("chinese");

@@ -423,3 +423,11 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **做法**：从触发区弹出的菜单用 `PopupMenu::open` 的矩形重载，下拉列表用 `SettingsStyle::dropDownPosition`，两者都按 `popupMenuPosition` 算位置，弹出层尺寸变化时重算；列表宽度按各行的 `implicitWidth` 算。
 - **验证**：`QuickPopupMenuTest::droppedMenusKeepToTheirTrigger`、`QuickSettingsTest::dropDownListsKeepToTheirControl`，去掉定位后都失败。
 - **出处**：2026-12-04，3.4 迁移 `popup_menu_test.cpp`，见 [记录](../verification-log/2026-11.md#popup_menu-迁到-quick2026-12-04)。
+
+### 主题变化要传到每个已建的项，且只用管理器当前的主题
+
+- **现象**：Quick 窗口打开后调缩放，标签栏的图标、标签尺寸都不变，侧栏粗细也不变；新开的窗口却是新缩放。Widgets 版的已有窗口会立即跟着变。
+- **原因**：两处。一是 Quick 窗口在主题版本变化时只重设了标题栏和状态栏，停靠区里的标签组和侧栏只在创建时拿一次主题。二是菜单收到外观变化后用自己手里的旧主题（缩放前的尺寸）发出 `presentationChanged`，窗口再把这份旧主题应用一遍，覆盖掉刚换上的新主题。
+- **做法**：`DockSurfaceItem::setTheme` 让标签组就地换主题、侧栏按新粗细重建；窗口响应菜单的外观变化时应用 `WindowManager::interfaceTheme()`，不用菜单的主题。
+- **验证**：`QuickWorkspaceTest::zoomReachesOpenAndLaterWindowsKeepingTheirContent` 四行，修之前都失败在标签图标没有变大。
+- **出处**：2026-12-05，3.4 迁移 `interface_appearance_test.cpp`，见 [记录](../verification-log/2026-11.md#interface_appearance-迁到-quick2026-12-05)。

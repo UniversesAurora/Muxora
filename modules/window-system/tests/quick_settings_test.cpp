@@ -19,6 +19,8 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <window_system/localization.hpp>
+#include <window_system/interface_appearance.hpp>
+#include <window_system/ui_scale.hpp>
 #include <QAccessible>
 #include <QElapsedTimer>
 #include <QFontMetricsF>
@@ -103,7 +105,7 @@ QVariant shownValue(QQuickItem* control, const QString& kind)
     if (kind == QStringLiteral("toggle")) return control->property("checked");
     if (kind == QStringLiteral("choice")) return control->property("currentValue");
     auto* field = numberField(control);
-    return field ? field->property("value") : QVariant();
+    return field ? field->property("number") : QVariant();
 }
 
 // A workbench, with tabs of the host's content, whose settings page opens.
@@ -544,6 +546,35 @@ private slots:
         QVERIFY(!QJsonDocument(layout).toJson().contains("workbench.language"));
         QVERIFY(!layout.contains(QStringLiteral("language")));
         QVERIFY(!layout.value(QStringLiteral("behavior")).toObject().contains(QStringLiteral("language")));
+    }
+
+    // The font size and zoom have one state: the commands, the page's
+    // controls and the controller all show the same values.
+    void fontSizeAndZoomShareOneStateWithTheirCommands()
+    {
+        InterfaceAppearanceController controller;
+        SettingsFixture f;
+        auto* page = f.open(); QVERIFY(page);
+        auto* size = namedItem(page, QStringLiteral("SettingControl/workbench.fontSize"));
+        auto* zoom = namedItem(page, QStringLiteral("SettingControl/window.zoomLevel"));
+        QVERIFY(size && zoom);
+        const auto sizeKind = settingEntry(pageModel(page), QStringLiteral("workbench.fontSize")).value("kind").toString();
+        const auto zoomKind = settingEntry(pageModel(page), QStringLiteral("window.zoomLevel")).value("kind").toString();
+        const int original = controller.appearance().fontSize;
+        QCOMPARE(shownValue(size, sizeKind).toInt(), original);
+        QVERIFY(f.manager->execute("workbench.action.increaseInterfaceFontSize", {}, f.window));
+        QTRY_COMPARE(shownValue(size, sizeKind).toInt(), original + 1);
+        QVERIFY(QMetaObject::invokeMethod(size, "edited", Q_ARG(double, original + 2)));
+        QTRY_COMPARE(controller.appearance().fontSize, original + 2);
+        QVERIFY(f.manager->execute("workbench.action.zoomIn", {}, f.window));
+        QCOMPARE(controller.appearance().zoomLevel, 1);
+        QTRY_COMPARE(shownValue(zoom, zoomKind).toDouble(), interfaceScaleForZoom(1) * 100);
+        QVERIFY(f.manager->execute("workbench.action.zoomReset", {}, f.window));
+        QCOMPARE(interfaceScale(), 1);
+        QTRY_COMPARE(shownValue(zoom, zoomKind).toDouble(), 100.0);
+        QVERIFY(f.manager->execute("workbench.action.resetInterfaceFontSize", {}, f.window));
+        QTRY_COMPARE(shownValue(size, sizeKind).toInt(), original);
+        QCOMPARE(controller.appearance().fontSize, original);
     }
 
     void shortcutKeySearchKeepsCommandsInactive()

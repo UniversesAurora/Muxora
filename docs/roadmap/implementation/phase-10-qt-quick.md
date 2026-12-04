@@ -399,11 +399,11 @@
 | `WS/input_method_scope_test.cpp` | `temporaryUiAndSameRangeNeverCallBackend` | C | 3.4 改为不用控件的用例，留在 input-method-scope：Quick 的焦点入口按窗格和窗口报告，临时界面和其他程序报告空窗格；对它们以及同一范围再次聚焦，都不读也不恢复输入法状态。原例按 QWidget 祖先找窗格的部分是 Widgets 机制，按规则退役，见 [记录](../../development/verification-log/2026-11.md#输入法工具栏档案和层级转换的-c-类迁到-quick2026-12-04)。 |
 | `WS/interface_appearance_test.cpp` | `familyAliasesPreserveFallbacks` | A | 保留字体别名与 fallback 逻辑检查。别名查询去重及 fallback 顺序不依赖控件 |
 | `WS/interface_appearance_test.cpp` | `familyListsAndValidation` | A | 保留 InterfaceAppearance 逻辑检查。字体链解析、非法配置和范围约束为共用规则 |
-| `WS/interface_appearance_test.cpp` | `menusFollowFontChanges` | C | 补 quick-menu-bar / quick-popup-menu 的字体热更新。启动前后修改界面字体需传到实际菜单，Widgets 的 WA_SetFont 断言需审定 |
-| `WS/interface_appearance_test.cpp` | `railsFollowFontChanges` | C | 补 quick-rail 的字体更新接线。四边轨道在启动前后字体变化的传递尚无已确认的对应 Quick 用例 |
-| `WS/interface_appearance_test.cpp` | `savedToolbarWidthsRemainValidAtAnotherZoom` | C | 补 quick-toolbar / toolbar-layout 的跨缩放恢复。原例依赖 CommandStripHost，需确认新的布局入口覆盖最小宽度跨缩放读写 |
-| `WS/interface_appearance_test.cpp` | `settingsAndCommandsShareOneState` | C | 补 quick-settings 的字体字号与缩放双向同步。需保留字号增减重置命令、设置控件和缩放控制器的同步 |
-| `WS/interface_appearance_test.cpp` | `zoomUpdatesExistingAndFutureWindowsWithoutReplacingContent` | C | 补 quick-workspace 的即时缩放与内容身份。旧例同时测现有及未来窗口、四边布局和恢复缩放，Quick 未确认等价覆盖 |
+| `WS/interface_appearance_test.cpp` | `menusFollowFontChanges` | C | 3.4 改为 quick-menu-bar 的 `menusUseTheInterfaceFont`（启动前、打开后两行）：菜单栏和之后打开的菜单都用界面字体，打开后改字体时菜单标题随之变宽。`WA_SetFont` 是 Widgets 的字体继承机制，按规则 3 退役。见 [记录](../../development/verification-log/2026-11.md#interface_appearance-迁到-quick2026-12-05)。 |
+| `WS/interface_appearance_test.cpp` | `railsFollowFontChanges` | C | 3.4 改为 quick-rail 的 `buttonsFollowTheInterfaceFont`（四边 × 启动前、打开后）：侧栏按钮按界面字体和缩放量出序号、图标和标题，打开后改字体时按钮随之变长。见 [记录](../../development/verification-log/2026-11.md#interface_appearance-迁到-quick2026-12-05)。 |
+| `WS/interface_appearance_test.cpp` | `savedToolbarWidthsRemainValidAtAnotherZoom` | C | 3.4 改为 quick-toolbar 的 `savedWidthsRestoreAtAnotherZoom`：工具栏按可保存的最小宽度保存，换到 4 级缩放后恢复，宽度和锁定都不变，显示宽度按新缩放换算。见 [记录](../../development/verification-log/2026-11.md#interface_appearance-迁到-quick2026-12-05)。 |
+| `WS/interface_appearance_test.cpp` | `settingsAndCommandsShareOneState` | C | 3.4 改为 quick-settings 的 `fontSizeAndZoomShareOneStateWithTheirCommands`：字号增减、重置和缩放命令与设置页的字号、缩放控件及控制器显示同一个值。见 [记录](../../development/verification-log/2026-11.md#interface_appearance-迁到-quick2026-12-05)。 |
+| `WS/interface_appearance_test.cpp` | `zoomUpdatesExistingAndFutureWindowsWithoutReplacingContent` | C | 3.4 改为 quick-workspace 的 `zoomReachesOpenAndLaterWindowsKeepingTheirContent`（四种标签栏位置）：缩放时已打开窗口的标签立即变大，窗口和内容不换；之后打开的窗口用同一缩放，来回缩放后回到原尺寸。迁移时发现 Quick 主题变化到不了已有的标签组和侧栏，已修。见 [记录](../../development/verification-log/2026-11.md#interface_appearance-迁到-quick2026-12-05)。 |
 | `WS/localization_test.cpp` | `catalogsHaveNoUnfinishedMessages` | A | 保留翻译目录与嵌入目录行为检查。原文、译文、复数和嵌入资源校验不依赖 Widgets |
 | `WS/localization_test.cpp` | `customColorNamesRemainContent` | A | 保留配色名称翻译逻辑检查。预设译名与用户原文边界不依赖控件 |
 | `WS/localization_test.cpp` | `dynamicMenuTextIsTranslated` | C | 3.4 并入 quick-menu-bar 的 `menuTitlesFollowTheInstalledCatalog`（中英两行）：宿主挂在已知键下的子菜单显示译名，自己起的菜单名和命令标题保持原文；置顶类命令的标题按语言区分。见 [记录](../../development/verification-log/2026-11.md#localization-迁到-quick2026-12-05)。 |

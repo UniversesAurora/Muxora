@@ -1406,6 +1406,59 @@ private slots:
         QTRY_VERIFY(!window);
         QVERIFY(workspace.window(kept));
     }
+    void zoomReachesOpenAndLaterWindowsKeepingTheirContent_data()
+    {
+        QTest::addColumn<int>("placement");
+        QTest::newRow("top") << int(TabBarPlacement::Top);
+        QTest::newRow("bottom") << int(TabBarPlacement::Bottom);
+        QTest::newRow("left") << int(TabBarPlacement::Left);
+        QTest::newRow("right") << int(TabBarPlacement::Right);
+    }
+    // Zooming rescales the open window's tabs at once, in the same window
+    // with the same content; a window opened afterwards starts at that zoom,
+    // and zooming back and forth returns to the first sizes.
+    void zoomReachesOpenAndLaterWindowsKeepingTheirContent()
+    {
+        QFETCH(int, placement);
+        InterfaceAppearanceController controller;
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        auto appearance = manager.tabAppearance(); appearance.centralPlacement = TabBarPlacement(placement);
+        QVERIFY(manager.setTabAppearance(appearance));
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Test"), QSize(900, 600)});
+        const auto tab = manager.addTab(window, named(QStringLiteral("A long enough tab")));
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(view));
+        const auto pane = manager.model().tab(tab)->activePane;
+        QPointer<QQuickItem> content = workspace.content(pane); QVERIFY(content);
+        quick::TabBarItem* bar = nullptr;
+        QTRY_VERIFY((bar = view->contentItem()->findChild<quick::TabBarItem*>()));
+        const auto icon = bar->controller().metrics().iconSize;
+        const auto size = bar->controller().tabRect(0).size();
+        auto value = controller.appearance(); value.zoomLevel = 1;
+        QVERIFY(controller.setAppearance(value));
+        QCOMPARE(workspace.window(window), view);
+        QCOMPARE(workspace.content(pane), content.data());
+        QTRY_VERIFY(bar->controller().metrics().iconSize > icon);
+        const auto area = [](QSize value) { return value.width() * value.height(); };
+        QTRY_VERIFY(area(bar->controller().tabRect(0).size()) > area(size));
+        const auto second = manager.createWindow(WindowKind::Floating, {QStringLiteral("Second"), QSize(600, 400)}, window);
+        manager.addTab(second, named(QStringLiteral("Second tab")));
+        QTRY_VERIFY(workspace.window(second));
+        quick::TabBarItem* secondBar = nullptr;
+        QTRY_VERIFY((secondBar = workspace.window(second)->contentItem()->findChild<quick::TabBarItem*>()));
+        QTRY_COMPARE(secondBar->controller().metrics().iconSize, bar->controller().metrics().iconSize);
+        for (int step = 0; step < 8; ++step) {
+            value.zoomLevel = 0.5; QVERIFY(controller.setAppearance(value));
+            value.zoomLevel = 0; QVERIFY(controller.setAppearance(value));
+        }
+        QTRY_COMPARE(bar->controller().metrics().iconSize, icon);
+        QTRY_COMPARE(bar->controller().tabRect(0).size(), size);
+        QCOMPARE(workspace.window(window), view);
+        QCOMPARE(workspace.content(pane), content.data());
+    }
 };
 
 QTEST_MAIN(QuickWorkspaceTest)

@@ -411,7 +411,9 @@ private:
         menus_->setRefreshHandler([owner, id = id_] { return windowMenus(owner, id); });
         connect(&manager_, &WindowManager::commandsChanged, menus_, &quick::PopupMenu::requestCatalogRefresh);
         connect(&manager_, &WindowManager::layoutChanged, menus_, &quick::PopupMenu::requestRefresh);
-        connect(menus_, &quick::PopupMenu::presentationChanged, chrome_, [this] { applyTheme(menus_->theme()); }, Qt::QueuedConnection);
+        // The menus follow the interface font on their own and may still hold
+        // the theme from before a zoom; the window takes the manager's.
+        connect(menus_, &quick::PopupMenu::presentationChanged, chrome_, [this] { applyTheme(manager_.interfaceTheme()); }, Qt::QueuedConnection);
         // A menu opened from the keyboard underlines access keys until it closes.
         connect(menus_, &quick::PopupMenu::closed, this, [this] {
             keyboardMenu_ = false;
@@ -511,6 +513,7 @@ private:
         if (!self) return;
         chrome_->setTheme(theme);
         status_->setTheme(theme);
+        dock->setTheme(theme);
         frameLine_->setFill(theme.border);
         layoutChildren();
     }

@@ -85,6 +85,18 @@ void DockSurfaceItem::layoutCenter()
     placePeek();
 }
 
+void DockSurfaceItem::setTheme(const Theme& theme)
+{
+    // Groups restyle in place; the rails rebuild at the new thickness, as
+    // they do when their tabs change.
+    divider_ = std::max(1, theme.metrics.groupSplitterWidth);
+    center_->setDividerMetrics(divider_, TabMetrics{}.resizeBand);
+    for (const auto& view : std::as_const(groups_)) if (view) view->setTheme(theme);
+    for (auto& tabs : railTabs_) tabs.clear();
+    syncRails();
+    layoutCenter();
+}
+
 void DockSurfaceItem::syncRails()
 {
     const auto& model = manager_.model();

@@ -15,6 +15,7 @@
 #include "style/tab_label_geometry.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
+#include <window_system/interface_appearance.hpp>
 
 #include <QAccessible>
 #include <QCoreApplication>
@@ -750,6 +751,42 @@ private slots:
         QVERIFY(bar->isVisible());
         QTest::mouseMove(&fixture.window, QPoint(fixture.window.width() - 10, onButton.y()));
         QVERIFY(!bar->isVisible());
+    }
+    void buttonsFollowTheInterfaceFont_data()
+    {
+        QTest::addColumn<int>("edge"); QTest::addColumn<bool>("startup");
+        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
+            for (const bool startup : {false, true})
+                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(int(edge)).arg(startup ? "startup" : "live")))
+                    << int(edge) << startup;
+    }
+    // A sidebar button measures its number, icon and title in the interface
+    // font and scale, set before the window opens or while it is open.
+    void buttonsFollowTheInterfaceFont()
+    {
+        QFETCH(bool, startup);
+        const auto edge = rowEdge();
+        InterfaceAppearanceController controller;
+        auto value = controller.appearance(); value.fontFamily = "serif"; value.fontSize = 26; value.zoomLevel = 0.5;
+        if (startup) QVERIFY(controller.setAppearance(value));
+        Workspace w;
+        auto appearance = w.manager.tabAppearance();
+        appearance.showSidebarIcons = true; appearance.showSidebarNumbers = true; appearance.clipSidebarTitles = false;
+        QVERIFY(w.manager.setTabAppearance(appearance));
+        const auto title = QStringLiteral("A wide sidebar label");
+        const auto side = w.addSide(edge, title);
+        QVERIFY(w.show());
+        QTRY_VERIFY(w.button(edge, side));
+        const auto natural = [&] { return RailButtonItem::extent(title, true, 1, w.rail(edge)->thickness(), false, 0); };
+        QTRY_COMPARE(along(edge, w.button(edge, side)->size()), natural());
+        const int before = natural();
+        if (!startup) {
+            QVERIFY(controller.setAppearance(value));
+            QVERIFY(natural() > before);
+            QTRY_COMPARE(along(edge, w.button(edge, side)->size()), natural());
+        }
+        QCOMPARE(QGuiApplication::font().families(), controller.font().families());
+        QCOMPARE(w.dock()->railExtent(edge, {side}), natural());
     }
 };
 

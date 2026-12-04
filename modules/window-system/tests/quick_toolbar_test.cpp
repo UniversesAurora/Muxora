@@ -7,6 +7,7 @@
 #include "quick/command_strip_host_item.hpp"
 #include "quick/picture_item.hpp"
 #include "chrome/strip_constraints.hpp"
+#include "chrome/strip_layout_state.hpp"
 #include "quick/button_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "quick/status_bar_item.hpp"
@@ -16,6 +17,7 @@
 #include <window_system/window_manager.hpp>
 #include <window_system/ui_scale.hpp>
 #include <window_system/localization.hpp>
+#include <window_system/interface_appearance.hpp>
 #include <QContextMenuEvent>
 #include <QJsonArray>
 #include <QTest>
@@ -441,6 +443,52 @@ private slots:
         // The drop is saved with the layout; a cancelled drag saves nothing.
         QCOMPARE(savedStrips() == before, drop == "cancel");
     }
+    // A toolbar saved at its narrowest width restores at another zoom with
+    // that width and still locked: widths are kept in unscaled units.
+    void savedWidthsRestoreAtAnotherZoom()
+    {
+        InterfaceAppearanceController controller;
+        QJsonObject saved;
+        int width = 0;
+        for (const bool restoring : {false, true}) {
+            WindowManager manager(WindowManager::Presentation::External);
+            QuickWorkspace workspace(manager);
+            workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+            Command command;
+            command.id = "test.a"; command.title = "test.a";
+            command.execute = [](const CommandContext&) { return true; };
+            QVERIFY(manager.commands().add(std::move(command)));
+            QVERIFY(manager.registerToolbar({"test.bar", "Commands", {"test.a"}}));
+            WindowId window;
+            if (restoring) {
+                auto value = controller.appearance(); value.zoomLevel = 4;
+                QVERIFY(controller.setAppearance(value));
+                const auto restored = manager.restoreLayout(saved);
+                QVERIFY2(restored, qPrintable(restored.error));
+                window = manager.model().windowOrder().constFirst();
+            } else {
+                window = manager.createWindow();
+                manager.addTab(window, {QStringLiteral("Content")});
+            }
+            QTRY_VERIFY(workspace.window(window));
+            auto* view = workspace.window(window);
+            view->resize(1400, 600);
+            QVERIFY(QTest::qWaitForWindowExposed(view));
+            QPointer<quick::CommandStripItem> strip;
+            QTRY_VERIFY((strip = stripItem(view, "test.bar")));
+            if (!restoring) {
+                width = minimumStripSavedWidth(true, true);
+                QVERIFY(manager.setToolbarWidth(window, "test.bar", width));
+                saved = manager.saveLayout();
+            }
+            QVERIFY(manager.toolbarsLocked(window));
+            const auto state = manager.toolbarState(window, "test.bar"); QVERIFY(state);
+            QCOMPARE(state->width, width);
+            QVERIFY(state->locked);
+            QTRY_COMPARE(qRound(strip->width()), uiPixels(width));
+        }
+    }
+
     // The workbench status bar, as the Widgets one: the message, the
     // workspace information, a host item whose click runs its command, and
     // its menu hiding an entry. A floating window has none.
