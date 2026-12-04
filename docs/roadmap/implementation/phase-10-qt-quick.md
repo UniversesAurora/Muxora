@@ -442,16 +442,16 @@
 | `WS/menu_structure_test.cpp` | `windowListGroupsFamiliesAtTheEndAndRefreshesStableItems` | C | 3.4 改为 Quick 用例，留在 menu-structure：`windowListGroupsFamiliesAtTheEnd`，窗口列表在一条分隔符之后、在窗口菜单末尾，按家族分组、浮窗缩进一级，改家族和关窗口后跟着变。打开的列表中关掉窗口只移除那一行由 quick-menu-bar 的 `menuBarWindowListTracksWindowsCreatedAfterItsBar` 覆盖。见 [记录](../../development/verification-log/2026-11.md#menu_structure-迁到-quick2026-12-04)。 |
 | `WS/movement_test.cpp` | `commandParametersAndInvalidCallsAreAtomic` | A | External，内容由 QuickWorkspace 工厂创建。参数执行、零关闭检查及非法调用的快照原子性为管理器契约 |
 | `WS/movement_test.cpp` | `directionalGroupTransfersWrapByVisibleGeometry` | A | 已按审定要求试迁 External，实际 Quick 组几何驱动四方向标签／窗格循环移动，保留目标、隐藏侧栏不介入及内容身份断言。 |
-| `WS/movement_test.cpp` | `directionalTiesFollowStableModelOrder` | C | 补 quick-workspace 的方向距离相等选择。原例手工设置 QWidget 全局几何并验证模型稳定顺序，需 Quick 几何入口 |
-| `WS/movement_test.cpp` | `emptyWindowReceivesSamePaneAndSourceSharing` | C | 补 quick-workspace-content 的移入空窗口。需覆盖拆出 pane 的新标签策略、原内容及栏位重挂载和源窗口释放 |
+| `WS/movement_test.cpp` | `directionalTiesFollowStableModelOrder` | C | 3.4 改为同名的 External 用例：测试用的呈现层给出固定的组矩形，距离完全相同时按模型顺序选上方的组，重复 8 次不受 UUID 和哈希顺序影响。原来手工设置 QWidget 几何，按规则 3 退役。见 [记录](../../development/verification-log/2026-11.md#movement-迁到-quick2026-12-05)。 |
+| `WS/movement_test.cpp` | `emptyWindowReceivesSamePaneAndSourceSharing` | C | 3.4 改为同名的 Quick 用例：窗格移进空窗口后来源窗口和标签消失，内容项不变，新标签沿用来源的每窗格栏策略，窗格栏挂到目标窗口、显示在内容上方。见 [记录](../../development/verification-log/2026-11.md#movement-迁到-quick2026-12-05)。 |
 | `WS/movement_test.cpp` | `existingWindowMovementIncludesBothKindsAndWraps` | A | External + QuickWorkspace 和栏位工厂。目标窗口选择、原内容及栏位 window 身份无需 Widgets 控件内部结构 |
 | `WS/movement_test.cpp` | `groupFocusWrapsWithoutEnteringHiddenRail` | A | 已按审定要求试迁 External，实际 Quick 布局驱动四方向焦点循环，保留活动标签及排除隐藏侧栏的原断言。 |
 | `WS/movement_test.cpp` | `paneSwapAndFocusWrapWithinCurrentTab` | A | 已按审定要求试迁 External，实际 Quick 窗格几何驱动四方向焦点及交换，保留交换后的矩形、栏归属及内容身份断言。 |
-| `WS/movement_test.cpp` | `paneTransfersToAdjacentTabKeepBarsAndAdoptTargetPolicy` | C | 补 quick-workspace-content 的相邻标签转移。需保留顶部底部独立策略、栏父项、活动栏显隐与来源标签循环 |
-| `WS/movement_test.cpp` | `ratioCommandUpdatesExistingSplitterWithoutRebuilding` | C | 补 quick-workspace 的 layout.setRatio 接线。quick-split-tree 仅直连 LayoutModel，未覆盖管理器命令及已有分割项身份 |
-| `WS/movement_test.cpp` | `ratioCommandUpdatesOnlyTheOwningSplitter` | C | 补 quick-workspace 的分割比例局部更新。需确认中央与固定区域命令仅改变所属分割树及保留其他几何 |
+| `WS/movement_test.cpp` | `paneTransfersToAdjacentTabKeepBarsAndAdoptTargetPolicy` | C | 3.4 改为同名的 Quick 用例（左右两行，循环）：窗格移到相邻标签后内容项不变，带着自己的上下栏，目标标签的栏策略不变，每窗格上栏只盖这个窗格；来源标签的栏留在来源标签，切回时才显示。见 [记录](../../development/verification-log/2026-11.md#movement-迁到-quick2026-12-05)。 |
+| `WS/movement_test.cpp` | `ratioCommandUpdatesExistingSplitterWithoutRebuilding` | C | 3.4 与下一行合并为 movement 的 `ratioCommandMovesOnlyItsOwnSplit`（groups、panes 两行）：layout.setRatio 在原分割项上改比例，分割项、窗格框和内容都不重建；非法比例不改布局。见 [记录](../../development/verification-log/2026-11.md#movement-迁到-quick2026-12-05)。 |
+| `WS/movement_test.cpp` | `ratioCommandUpdatesOnlyTheOwningSplitter` | C | 3.4 与上一行合并为 movement 的 `ratioCommandMovesOnlyItsOwnSplit`（tab-among-splits、central-among-splits 两行）：只动命令指定的分割，其他分割的分隔线位置和比例不变。见 [记录](../../development/verification-log/2026-11.md#movement-迁到-quick2026-12-05)。 |
 | `WS/movement_test.cpp` | `reorderingWrapsWithinItsOwnSequence` | A | External + QuickWorkspace 内容身份查询。保留中央、固定和自动隐藏序列的首尾循环及内容身份 |
-| `WS/movement_test.cpp` | `splitterGapSelectsNearestProjection` | C | 补 quick-workspace 的分割间隙方向命中。原例手工注入组和 PaneHost 几何，Quick 尚缺最近投影选择覆盖 |
+| `WS/movement_test.cpp` | `splitterGapSelectsNearestProjection` | C | 3.4 改为同名的 External 用例（窗格、组各两行）：固定矩形让右侧那个正对左侧两者之间的缝，离下方近一点时选下方，正好居中时选上方。见 [记录](../../development/verification-log/2026-11.md#movement-迁到-quick2026-12-05)。 |
 | `WS/movement_test.cpp` | `tLayoutNavigationRetainsOrthogonalAnchor` | A | Q3 修复后迁到 Quick：原数据和断言保留，最后一步改为真实点击已聚焦的高窗格，见 [记录](../../development/verification-log/2026-11.md#点击后重新开始方向导航2026-12-03)。 |
 | `WS/multirow_toolbar_test.cpp` | `aNewRowCanBeCommittedBeyondTheFormerSecondRow` | C | 3.4 改为 Quick 用例，留在 multirow-toolbar，原两行数据保留：已有四行时拖到最内一行之外放下，栏在第五行，显示五行，保存五行。见 [记录](../../development/verification-log/2026-11.md#工具栏行策略和重置迁到-quick2026-12-04)。 |
 | `WS/multirow_toolbar_test.cpp` | `arbitraryRowsGrowFromTheOuterEdge` | C | 3.4 改为 Quick 用例，留在 multirow-toolbar，原两行数据保留：上区或下区六行都显示，每行一条栏，另一区高度为 0。见 [记录](../../development/verification-log/2026-11.md#工具栏行策略和重置迁到-quick2026-12-04)。 |
