@@ -7,6 +7,7 @@
 // would then cancel its work). Every helper therefore refuses, and fails the
 // test, unless that window belongs to this test process.
 
+#include <QAbstractNativeEventFilter>
 #include <QTest>
 #include <QWindow>
 #include <type_traits>
@@ -43,6 +44,18 @@ inline QByteArray describeWindow(HWND handle)
     }
     return QStringLiteral("class %1 of %2 (process %3)").arg(QString::fromWCharArray(name), program).arg(process).toUtf8();
 }
+
+// Notes when Windows delivers a pointer move to `point` to this thread.
+struct MoveWatch final : QAbstractNativeEventFilter {
+    POINT point{};
+    bool seen = false;
+    bool nativeEventFilter(const QByteArray&, void* message, qintptr*) override
+    {
+        const auto* msg = static_cast<const MSG*>(message);
+        seen = seen || (msg->message == WM_MOUSEMOVE && msg->pt.x == point.x && msg->pt.y == point.y);
+        return false;
+    }
+};
 #endif
 
 // Hold or release the real left button for native drag loops. A release is
@@ -80,6 +93,20 @@ void mouse(Target* target, QPoint local, bool click = false)
     const qreal ratio = window->devicePixelRatio();
     POINT point{qRound(client.x() * ratio), qRound(client.y() * ratio)};
     QVERIFY(ClientToScreen(reinterpret_cast<HWND>(window->winId()), &point));
+    // Qt takes the first move that brings the pointer into its windows only
+    // as an entry and drops it, and Windows merges moves this thread has not
+    // received yet. A hovering pointer arrives from a neighbouring point once
+    // its move is here; a held button is a drag already under way.
+    if (!(GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
+        POINT current{};
+        QVERIFY(GetCursorPos(&current));
+        MoveWatch watch;
+        watch.point = {current.x == point.x - 1 && current.y == point.y ? point.x + 1 : point.x - 1, point.y};
+        QCoreApplication::instance()->installNativeEventFilter(&watch);
+        QVERIFY(SetCursorPos(watch.point.x, watch.point.y));
+        QTest::qWaitFor([&] { return watch.seen; }, 1000);
+        QCoreApplication::instance()->removeNativeEventFilter(&watch);
+    }
     QVERIFY(SetCursorPos(point.x, point.y));
     if (click) {
         const HWND under = GetAncestor(WindowFromPoint(point), GA_ROOT);
