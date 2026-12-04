@@ -195,7 +195,10 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event)
     }
     if (!options_.dismissOnOutsidePress || watched == window_) return false;
     if (event->type() == QEvent::ApplicationDeactivate) reject();
-    else if (event->type() == QEvent::MouseButtonPress && qobject_cast<QWindow*>(watched) && watched != window_) {
+    else if (auto* target = qobject_cast<QWindow*>(watched); target && event->type() == QEvent::MouseButtonPress) {
+        // A popup the panel opened, as a field's menu, is part of it.
+        for (auto* owner = target; owner; owner = owner->transientParent())
+            if (owner == window_) return false;
         // The press still reaches its own target; only the panel goes.
         const auto* mouse = static_cast<QMouseEvent*>(event);
         if (!window_->geometry().contains(mouse->globalPosition().toPoint())) reject();
