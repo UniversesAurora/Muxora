@@ -1,59 +1,85 @@
 // SPDX-License-Identifier: MIT
-#include "translation_checks.hpp"
+// View commands in the Quick workspace: the full screen and zen keys with
+// their chord and Esc, the visibility keys, the View menu's state, moving a
+// toolbar through its command and its choice menus, and the room the bottom
+// toolbar and hidden chrome leave to the dock.
+#include "commands/menu_description.hpp"
+#include "quick/command_strip_host_item.hpp"
+#include "quick/command_strip_item.hpp"
+#include "quick/dock_surface_item.hpp"
+#include "quick/status_bar_item.hpp"
+#include "quick_menu_test_support.hpp"
+#include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
-#include "chrome/command_strip.hpp"
-#include "chrome/workspace_window.hpp"
-#include "docking/dock_surface.hpp"
-#include "settings/settings_page.hpp"
-
-#include <QAction>
-#include <QApplication>
 #include <QJsonArray>
-#include <QCheckBox>
-#include <QComboBox>
-#include <QLabel>
-#include <QLayout>
-#include <QLineEdit>
-#include <QMenu>
-#include <QMenuBar>
-#include <QPlainTextEdit>
 #include <QPointer>
-#include <QScrollArea>
-#include <QSet>
 #include <QSignalSpy>
 #include <QTest>
-#include <QTimer>
 #include <memory>
 #include <utility>
 
 using namespace window_system;
+using namespace quick_menu_test;
 
 namespace {
 
-struct Fixture {
+// Content that takes the text it is typed, to show no command key reaches it.
+class Editor final : public QQuickItem {
+public:
+    Editor() { setFlag(ItemAcceptsInputMethod); setActiveFocusOnTab(true); }
+    QString text;
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (event->text().isEmpty() || !event->text().front().isPrint()) return event->ignore();
+        text += event->text();
+        event->accept();
+    }
+};
+
+struct Target {
     WindowId window;
     TabId tab;
     PaneId pane;
-    QPlainTextEdit* editor;
 };
 
-Fixture createFixture(WindowManager& manager)
-{
-    const auto window = manager.createWindow();
-    if (manager.presentation() == WindowManager::Presentation::External) {
-        const auto tab = manager.addTab(window, {"Keyboard target", "test.edit", {}});
-        const auto pane = manager.model().tab(tab)->activePane;
-        manager.splitPane(tab, pane, Placement::Right);
-        manager.focusPane(tab, pane);
-        return {window, tab, pane, nullptr};
+struct Fixture {
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
+    Target first;
+
+    Fixture()
+    {
+        workspace->setContentFactory([](const TabOptions&, PaneId) { return new Editor; });
+        first = add();
     }
-    auto* editor = new QPlainTextEdit(QStringLiteral("Keyboard content remains unchanged"));
-    const auto tab = manager.addTab(window, editor, {"Keyboard target", "test.edit", {}});
-    const auto pane = manager.model().tab(tab)->activePane;
-    manager.splitPane(tab, pane, new QPlainTextEdit("Other pane"), Placement::Right);
-    manager.focusPane(tab, pane);
-    return {window, tab, pane, editor};
-}
+    ~Fixture() { workspace.reset(); }
+    // A window whose tab is split, with the keys going to its first pane.
+    Target add()
+    {
+        Target target;
+        target.window = manager->createWindow(WindowKind::Workbench, {QStringLiteral("View"), QSize(900, 600)});
+        target.tab = manager->addTab(target.window, {QStringLiteral("Keyboard target")});
+        target.pane = manager->model().tab(target.tab)->activePane;
+        manager->splitPane(target.tab, target.pane, Placement::Right);
+        manager->focusPane(target.tab, target.pane);
+        return target;
+    }
+    QQuickWindow* view(WindowId window) const { return workspace->window(window); }
+    Editor* editor(PaneId pane) const { return static_cast<Editor*>(workspace->content(pane)); }
+    bool focus(const Target& target) const
+    {
+        QQuickWindow* shown = nullptr;
+        if (!QTest::qWaitFor([&] { return (shown = view(target.window)) && editor(target.pane); })) return false;
+        shown->requestActivate();
+        if (!QTest::qWaitForWindowActive(shown)) return false;
+        editor(target.pane)->forceActiveFocus();
+        return QTest::qWaitFor([&] { return editor(target.pane)->hasActiveFocus(); });
+    }
+};
+
+bool fullScreen(QQuickWindow* view) { return view->windowStates() & Qt::WindowFullScreen; }
 
 void modeRows()
 {
@@ -69,42 +95,6 @@ QString modeCommand(ViewMode mode)
         : mode == ViewMode::PaneFullscreen ? "window.fullscreen.pane" : "window.fullscreen.toggle";
 }
 
-QAction* actionFor(QWidget* window, const QString& id)
-{
-    auto* bar = window->findChild<QMenuBar*>("MenuStrip");
-    if (!bar) return nullptr;
-    for (auto* action : bar->findChildren<QAction*>())
-        if (action->data().toString() == id) return action;
-    return nullptr;
-}
-
-SettingsPage* settingsPage(WindowManager& manager)
-{
-    for (const auto& tab : manager.model().tabs()) for (const auto pane : manager.model().panes(tab.id))
-        if (auto* page = dynamic_cast<SettingsPage*>(manager.paneWidget(pane))) return page;
-    return nullptr;
-}
-
-TabId tabFor(WindowManager& manager, QWidget* page)
-{
-    for (const auto& tab : manager.model().tabs()) for (const auto pane : manager.model().panes(tab.id))
-        if (manager.paneWidget(pane) == page) return tab.id;
-    return {};
-}
-
-QRect globalRect(QWidget* widget) { return {widget->mapToGlobal(QPoint()), widget->size()}; }
-
-QString visibilityKey(WindowBar bar)
-{
-    switch (bar) {
-    case WindowBar::Toolbars: return "window.visibility.toolbars";
-    case WindowBar::StatusBar: return "window.visibility.statusBar";
-    case WindowBar::TabBars: return "window.visibility.tabBars";
-    case WindowBar::SideBars: return "window.visibility.sideBars";
-    }
-    return {};
-}
-
 bool shown(const BarVisibility& bars, WindowBar bar)
 {
     switch (bar) {
@@ -116,572 +106,462 @@ bool shown(const BarVisibility& bars, WindowBar bar)
     return false;
 }
 
-BarVisibility withShown(BarVisibility bars, WindowBar bar)
-{
-    switch (bar) {
-    case WindowBar::Toolbars: bars.toolbars = true; break;
-    case WindowBar::StatusBar: bars.statusBar = true; break;
-    case WindowBar::TabBars: bars.tabBars = true; break;
-    case WindowBar::SideBars: bars.sideBars = true; break;
-    }
-    return bars;
-}
-
 void setPreferences(WindowManager& manager, WindowId window, const BarVisibility& bars)
 {
     manager.setToolbarsVisible(window, bars.toolbars); manager.setStatusBarVisible(window, bars.statusBar);
     manager.setTabBarsVisible(window, bars.tabBars); manager.setSideBarsVisible(window, bars.sideBars);
 }
 
-enum class PickerAction { Choose, CancelStrip, CancelTarget, CloseStrip, CloseTarget, DestroyStrip, DestroyTarget };
-struct PickerResult {
-    bool executed = false;
-    bool interacted = false;
-    bool timedOut = false;
-    bool aborted = false;
-    QStringList visited;
-};
-
-PickerResult toolbarPicker(WindowManager& manager, WindowId window, PickerAction action,
-                           int targetRow = 0, const std::function<void()>& destroy = {})
+// The command's row in the window's application menu, as its menu bar shows it.
+std::optional<CommandActionDescription> menuAction(WindowManager& manager, WindowId window, const QString& id)
 {
-    PickerResult result;
-    int stage = 0;
-    QTimer navigation, watchdog;
-    navigation.setInterval(20); watchdog.setSingleShot(true);
-    QObject::connect(&navigation, &QTimer::timeout, qApp, [&] {
-        auto* picker = qobject_cast<QMenu*>(QApplication::activePopupWidget());
-        if (!picker) return;
-        const bool first = stage == 0;
-        if ((first && picker->objectName() != "ToolbarMovePicker")
-            || (stage == 1 && picker->objectName() != "ToolbarMoveTargetPicker")) return;
-        if (stage < 2 && !result.visited.contains(picker->objectName())) result.visited.append(picker->objectName());
-        if ((first && action == PickerAction::CancelStrip) || (stage == 1 && action == PickerAction::CancelTarget)) {
-            navigation.stop(); result.interacted = true; QTest::keyClick(picker, Qt::Key_Escape); return;
+    const auto find = [&](auto&& self, const QVector<MenuItemDescription>& items) -> std::optional<CommandActionDescription> {
+        for (const auto& item : items) {
+            if (item.commandId == id) return item.action;
+            if (auto found = self(self, item.children)) return found;
         }
-        if ((first && action == PickerAction::CloseStrip) || (stage == 1 && action == PickerAction::CloseTarget)) {
-            navigation.stop(); result.interacted = true; result.aborted = manager.requestCloseWindow(window); return;
-        }
-        if ((first && action == PickerAction::DestroyStrip) || (stage == 1 && action == PickerAction::DestroyTarget)) {
-            navigation.stop(); result.interacted = true; result.aborted = true; destroy(); return;
-        }
-        if (first) {
-            for (auto* candidate : picker->actions()) if (candidate->data().toString() == "workspace") {
-                picker->setActiveAction(candidate); ++stage; QTest::keyClick(picker, Qt::Key_Return); return;
-            }
-        } else if (stage == 1) {
-            for (auto* candidate : picker->actions()) if (candidate->menu() && candidate->text() == QStringLiteral("底部")) {
-                picker->setActiveAction(candidate); ++stage; QTest::keyClick(picker, Qt::Key_Right); return;
-            }
-        } else {
-            for (auto* candidate : picker->actions()) {
-                const auto target = candidate->data().toMap();
-                if (target.value("area").toString() != "bottom" || target.value("row").toInt() != targetRow) continue;
-                navigation.stop(); result.interacted = true; picker->setActiveAction(candidate);
-                QTest::keyClick(picker, Qt::Key_Return); return;
-            }
-        }
-    });
-    QObject::connect(&watchdog, &QTimer::timeout, qApp, [&] {
-        result.timedOut = true; navigation.stop();
-        for (auto* widget : QApplication::topLevelWidgets())
-            if (auto* picker = qobject_cast<QMenu*>(widget); picker && picker->isVisible()) picker->close();
-    });
-    navigation.start(); watchdog.start(2000);
-    result.executed = manager.execute("window.toolbar.move", {}, window);
-    navigation.stop(); watchdog.stop();
+        return std::nullopt;
+    };
+    return find(find, describeApplicationMenu(CommandMenuSurface::Application, &manager, window));
+}
+
+bool anyPopup()
+{
+    for (auto* window : QGuiApplication::topLevelWindows())
+        if (window->type() == Qt::Popup && window->isVisible()) return true;
+    return false;
+}
+
+// Moves the keyboard to the menu's row named `id`, from its first row.
+bool highlight(QQuickWindow* menu, const QString& id)
+{
+    QQuickItem* row = nullptr;
+    if (!QTest::qWaitForWindowExposed(menu)
+        || !QTest::qWaitFor([&] { return (row = namedItem(menu->contentItem(), id)); })) return false;
+    QTest::keyClick(menu, Qt::Key_Home);
+    for (int step = 0; step < 20 && !row->property("highlighted").toBool(); ++step) QTest::keyClick(menu, Qt::Key_Down);
+    return row->property("highlighted").toBool();
+}
+
+QJsonObject savedStrips(WindowManager& manager)
+{
+    return manager.saveLayout().value("windows").toArray().first().toObject().value("strips").toObject();
+}
+
+// An area's rows of strips, as saved.
+QVector<QStringList> savedRows(WindowManager& manager, ToolbarArea area)
+{
+    QVector<QStringList> result;
+    for (const auto& row : savedStrips(manager).value(area == ToolbarArea::Top ? "rows" : "bottomRows").toArray()) {
+        QStringList ids;
+        for (const auto& id : row.toArray()) ids.append(id.toString());
+        result.append(ids);
+    }
     return result;
+}
+
+quick::CommandStripItem* stripItem(QQuickWindow* view, const QString& id)
+{
+    for (auto* item : view->contentItem()->findChildren<quick::CommandStripItem*>())
+        if (item->property("stripId").toString() == id) return item;
+    return nullptr;
+}
+
+// Where the item's top or bottom edge lies in its window.
+int edge(QQuickItem* item, bool bottom)
+{
+    const auto rect = item->mapRectToScene(item->boundingRect());
+    return qRound(bottom ? rect.bottom() : rect.top());
 }
 
 } // namespace
 
 class ViewCommandsTest final : public QObject {
     Q_OBJECT
-    translation_test::ChineseUiCatalog chineseUi_;
 private slots:
-    void initTestCase() { QVERIFY(chineseUi_.install()); qApp->setQuitOnLastWindowClosed(false); }
+    void init() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
-    void functionKeysToggleTheirActualFullscreenScope_data() { modeRows(); }
-    void functionKeysToggleTheirActualFullscreenScope();
-    void escapeExitsFullscreenAndItsZenProjection_data() { modeRows(); }
-    void escapeExitsFullscreenAndItsZenProjection();
-    void chordEscapeCancelsThePrefixBeforeExitingFullscreen();
-    void visibilityShortcutsChangeOnlyTheirOwnWindowPreferences();
-    void viewMenuReflectsFullscreenZenAndAllFourVisibilityPreferences();
-    void settingsShowRestoresZenPreferences_data();
-    void settingsShowRestoresZenPreferences();
-    void movedSettingsEditTheirCurrentWindow();
-    void displaySettingsSearchKeepsExactRowsAndSectionHeadings();
-    void bottomToolbarAndHiddenChromeUseNoExtraLayoutSpace_data();
-    void bottomToolbarAndHiddenChromeUseNoExtraLayoutSpace();
-    void toolbarMoveCommandPreservesIdentityAndRejectsInvalidArguments();
-    void toolbarMovePickersChooseExistingAndNewBottomRows();
-    void toolbarMoveCancellationInEitherPhaseKeepsTheSnapshot();
-    void closingTheWindowSafelyDismissesEitherToolbarMovePicker();
-    void registryEnabledCanRegisterCommandsWithoutInvalidatingItsHandler();
-    void commandAndToolbarPickerCanDestroyTheirManagerSafely();
-    void zenChordStartsTheConfiguredScopeFromNormal_data() { modeRows(); }
-    void zenChordStartsTheConfiguredScopeFromNormal();
-    void settingsChooseTheZenDefaultAndEnableItFromNormal_data() { modeRows(); }
-    void settingsChooseTheZenDefaultAndEnableItFromNormal();
-};
 
-void ViewCommandsTest::functionKeysToggleTheirActualFullscreenScope()
-{
-    QFETCH(ViewMode, mode); QFETCH(Qt::KeyboardModifiers, modifiers);
-    WindowManager manager;
-    const auto fixture = createFixture(manager);
-    auto* window = manager.windowWidget(fixture.window);
-    manager.showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(window));
-    QVERIFY(manager.focusPane(fixture.tab, fixture.pane));
-    const auto text = fixture.editor->toPlainText();
-    const auto model = manager.model().toJson();
-    const auto* command = manager.commands().find(modeCommand(mode)); QVERIFY(command);
-    QCOMPARE(command->shortcut, QKeySequence(QKeyCombination(modifiers, Qt::Key_F11)));
-    QTest::keyClick(fixture.editor, Qt::Key_F11, modifiers);
-    QTRY_COMPARE(manager.viewMode(fixture.window), mode); QTRY_VERIFY(window->isFullScreen());
-    QCOMPARE(manager.model().toJson(), model); QCOMPARE(manager.paneWidget(fixture.pane), fixture.editor);
-    QCOMPARE(fixture.editor->toPlainText(), text);
-    QTest::keyClick(fixture.editor, Qt::Key_F11, modifiers);
-    QTRY_COMPARE(manager.viewMode(fixture.window), ViewMode::Normal); QTRY_VERIFY(!window->isFullScreen());
-    QCOMPARE(fixture.editor->toPlainText(), text);
-}
+    // Each F11 key enters its full screen and leaves it again. In full
+    // screen, Esc after Ctrl+K only ends the chord; zen hides every bar and
+    // keeps the preferences, and Esc leaves both. From normal, the zen chord
+    // starts the full screen the settings choose. No key reaches the content
+    // or changes the layout.
+    void viewKeysEnterAndLeaveEachFullscreenScope_data() { modeRows(); }
+    void viewKeysEnterAndLeaveEachFullscreenScope()
+    {
+        QFETCH(ViewMode, mode); QFETCH(Qt::KeyboardModifiers, modifiers);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto window = f.first.window;
+        QVERIFY(f.focus(f.first));
+        auto* view = f.view(window);
+        const QPointer<Editor> editor = f.editor(f.first.pane);
+        const auto* command = manager.commands().find(modeCommand(mode)); QVERIFY(command);
+        QCOMPARE(command->shortcut, QKeySequence(QKeyCombination(modifiers, Qt::Key_F11)));
+        setPreferences(manager, window, {false, true, false, true});
+        const auto preferred = manager.preferredBarVisibility(window);
+        const auto model = manager.model().toJson();
 
-void ViewCommandsTest::escapeExitsFullscreenAndItsZenProjection()
-{
-    QFETCH(ViewMode, mode); QFETCH(Qt::KeyboardModifiers, modifiers);
-    WindowManager manager;
-    const auto fixture = createFixture(manager);
-    manager.showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    setPreferences(manager, fixture.window, {false, true, false, true});
-    const auto preferences = manager.preferredBarVisibility(fixture.window);
-    const auto text = fixture.editor->toPlainText();
-    QTest::keyClick(fixture.editor, Qt::Key_F11, modifiers);
-    QTRY_COMPARE(manager.viewMode(fixture.window), mode);
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier);
-    QVERIFY(!manager.zenMode(fixture.window));
-    QTest::keyClick(fixture.editor, Qt::Key_Z);
-    QTRY_VERIFY(manager.zenMode(fixture.window));
-    QCOMPARE(manager.barVisibility(fixture.window), (BarVisibility{false, false, false, false}));
-    QCOMPARE(manager.preferredBarVisibility(fixture.window), preferences);
-    QTest::keyClick(fixture.editor, Qt::Key_Escape);
-    QTRY_COMPARE(manager.viewMode(fixture.window), ViewMode::Normal);
-    QVERIFY(!manager.zenMode(fixture.window)); QCOMPARE(manager.barVisibility(fixture.window), preferences);
-    QCOMPARE(fixture.editor->toPlainText(), text);
-}
+        QTest::keyClick(view, Qt::Key_F11, modifiers);
+        QTRY_COMPARE(manager.viewMode(window), mode); QTRY_VERIFY(fullScreen(view));
+        QCOMPARE(manager.model().toJson(), model);
+        QTest::keyClick(view, Qt::Key_F11, modifiers);
+        QTRY_COMPARE(manager.viewMode(window), ViewMode::Normal); QTRY_VERIFY(!fullScreen(view));
 
-void ViewCommandsTest::chordEscapeCancelsThePrefixBeforeExitingFullscreen()
-{
-    WindowManager manager;
-    const auto fixture = createFixture(manager);
-    manager.showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    QTest::keyClick(fixture.editor, Qt::Key_F11);
-    QTRY_COMPARE(manager.viewMode(fixture.window), ViewMode::WindowFullscreen);
-    const auto text = fixture.editor->toPlainText();
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier);
-    QTest::keyClick(fixture.editor, Qt::Key_Escape);
-    QCOMPARE(manager.viewMode(fixture.window), ViewMode::WindowFullscreen); QVERIFY(!manager.zenMode(fixture.window));
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier); QTest::keyClick(fixture.editor, Qt::Key_Z);
-    QTRY_VERIFY(manager.zenMode(fixture.window));
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier); QTest::keyClick(fixture.editor, Qt::Key_Z);
-    QTRY_VERIFY(!manager.zenMode(fixture.window));
-    QTest::keyClick(fixture.editor, Qt::Key_Escape); QTRY_COMPARE(manager.viewMode(fixture.window), ViewMode::Normal);
-    QCOMPARE(fixture.editor->toPlainText(), text);
-}
+        QTest::keyClick(view, Qt::Key_F11, modifiers);
+        QTRY_COMPARE(manager.viewMode(window), mode);
+        QTest::keyClick(view, Qt::Key_K, Qt::ControlModifier);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QCOMPARE(manager.viewMode(window), mode); QVERIFY(!manager.zenMode(window));
+        QTest::keyClick(view, Qt::Key_K, Qt::ControlModifier);
+        QVERIFY(!manager.zenMode(window));
+        QTest::keyClick(view, Qt::Key_Z);
+        QTRY_VERIFY(manager.zenMode(window));
+        QCOMPARE(manager.barVisibility(window), (BarVisibility{false, false, false, false}));
+        QCOMPARE(manager.preferredBarVisibility(window), preferred);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_COMPARE(manager.viewMode(window), ViewMode::Normal); QTRY_VERIFY(!fullScreen(view));
+        QVERIFY(!manager.zenMode(window)); QCOMPARE(manager.barVisibility(window), preferred);
 
-void ViewCommandsTest::visibilityShortcutsChangeOnlyTheirOwnWindowPreferences()
-{
-    WindowManager manager;
-    const auto fixture = createFixture(manager), other = createFixture(manager);
-    manager.showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    const auto otherPreferences = manager.preferredBarVisibility(other.window);
-    const auto text = fixture.editor->toPlainText();
-    for (const auto& action : {std::pair{Qt::Key_H, WindowBar::Toolbars}, std::pair{Qt::Key_S, WindowBar::StatusBar},
-                               std::pair{Qt::Key_T, WindowBar::TabBars}, std::pair{Qt::Key_B, WindowBar::SideBars}}) {
-        QTest::keyClick(fixture.editor, action.first, Qt::ControlModifier | Qt::AltModifier);
-        QVERIFY(!shown(manager.barVisibility(fixture.window), action.second));
-        QTest::keyClick(fixture.editor, Qt::Key_F11); QTRY_VERIFY(manager.windowWidget(fixture.window)->isFullScreen());
-        QVERIFY(!shown(manager.barVisibility(fixture.window), action.second));
-        QTest::keyClick(fixture.editor, action.first, Qt::ControlModifier | Qt::AltModifier);
-        QVERIFY(shown(manager.barVisibility(fixture.window), action.second));
-        QTest::keyClick(fixture.editor, Qt::Key_Escape); QTRY_COMPARE(manager.viewMode(fixture.window), ViewMode::Normal);
-        QVERIFY(shown(manager.barVisibility(fixture.window), action.second));
-        QCOMPARE(manager.preferredBarVisibility(other.window), otherPreferences);
+        auto behavior = manager.behavior(); behavior.zenFullscreenMode = mode; manager.setBehavior(behavior);
+        QVERIFY(menuAction(manager, window, "window.zen.toggle")->enabled);
+        QTest::keyClick(view, Qt::Key_K, Qt::ControlModifier); QTest::keyClick(view, Qt::Key_Z);
+        QTRY_VERIFY(manager.zenMode(window)); QCOMPARE(manager.viewMode(window), mode);
+        QTRY_VERIFY(fullScreen(view));
+        QCOMPARE(manager.barVisibility(window), (BarVisibility{false, false, false, false}));
+        QCOMPARE(manager.preferredBarVisibility(window), preferred);
+        QTest::keyClick(view, Qt::Key_K, Qt::ControlModifier); QTest::keyClick(view, Qt::Key_Z);
+        QTRY_VERIFY(!manager.zenMode(window)); QCOMPARE(manager.viewMode(window), mode);
+        QCOMPARE(manager.barVisibility(window), preferred);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_COMPARE(manager.viewMode(window), ViewMode::Normal); QTRY_VERIFY(!fullScreen(view));
+
+        QCOMPARE(manager.model().toJson(), model);
+        QCOMPARE(f.editor(f.first.pane), editor.data());
+        QCOMPARE(editor->text, QString());
+        QVERIFY(editor->hasActiveFocus());
     }
-    QCOMPARE(fixture.editor->toPlainText(), text);
-}
 
-void ViewCommandsTest::viewMenuReflectsFullscreenZenAndAllFourVisibilityPreferences()
-{
-    WindowManager manager;
-    const auto fixture = createFixture(manager);
-    auto* window = manager.windowWidget(fixture.window);
-    const QStringList bars{"window.toolbars.toggle", "window.statusBar.toggle", "window.tabBars.toggle", "window.sideBars.toggle"};
-    for (const auto& id : bars) {
-        auto* action = actionFor(window, id); QVERIFY(action); QVERIFY(action->isCheckable()); QVERIFY(action->isChecked());
-        QVERIFY(action->shortcut().isEmpty());
-    }
-    auto* zen = actionFor(window, "window.zen.toggle"); auto* exit = actionFor(window, "window.fullscreen.exit");
-    QVERIFY(zen && exit); QVERIFY(zen->isEnabled()); QVERIFY(!zen->isChecked()); QVERIFY(!exit->isEnabled());
-    setPreferences(manager, fixture.window, {false, true, false, true});
-    for (const auto mode : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen}) {
-        QVERIFY(manager.setViewMode(fixture.window, mode));
-        for (const auto candidate : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen}) {
-            auto* action = actionFor(window, modeCommand(candidate)); QVERIFY(action);
-            QTRY_COMPARE(action->isChecked(), mode == candidate);
+    // Each visibility key changes its bar in its own window only, in normal
+    // view and in full screen alike, and the change outlasts the full screen.
+    void visibilityKeysChangeOnlyTheirOwnWindow()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto window = f.first.window;
+        const auto other = f.add();
+        QVERIFY(f.focus(f.first));
+        auto* view = f.view(window);
+        const auto otherPreferences = manager.preferredBarVisibility(other.window);
+        for (const auto& [key, bar] : {std::pair{Qt::Key_H, WindowBar::Toolbars}, std::pair{Qt::Key_S, WindowBar::StatusBar},
+                                       std::pair{Qt::Key_T, WindowBar::TabBars}, std::pair{Qt::Key_B, WindowBar::SideBars}}) {
+            QTest::keyClick(view, key, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(!shown(manager.barVisibility(window), bar));
+            QTest::keyClick(view, Qt::Key_F11);
+            QTRY_VERIFY(fullScreen(view));
+            QVERIFY(!shown(manager.barVisibility(window), bar));
+            QTest::keyClick(view, key, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(shown(manager.barVisibility(window), bar));
+            QTest::keyClick(view, Qt::Key_Escape);
+            QTRY_COMPARE(manager.viewMode(window), ViewMode::Normal); QTRY_VERIFY(!fullScreen(view));
+            QVERIFY(shown(manager.barVisibility(window), bar));
+            QCOMPARE(manager.preferredBarVisibility(other.window), otherPreferences);
         }
-        QVERIFY(zen->isEnabled()); QVERIFY(exit->isEnabled());
+        QCOMPARE(f.editor(f.first.pane)->text, QString());
     }
-    QVERIFY(!actionFor(window, bars[0])->isChecked()); QVERIFY(actionFor(window, bars[1])->isChecked());
-    QVERIFY(!actionFor(window, bars[2])->isChecked()); QVERIFY(actionFor(window, bars[3])->isChecked());
-    QVERIFY(manager.setZenMode(fixture.window, true));
-    QTRY_VERIFY(zen->isChecked()); for (const auto& id : bars) QTRY_VERIFY(!actionFor(window, id)->isChecked());
-    actionFor(window, bars[0])->trigger();
-    QTRY_VERIFY(!manager.zenMode(fixture.window));
-    QCOMPARE(manager.barVisibility(fixture.window), (BarVisibility{true, true, false, true}));
-    QVERIFY(actionFor(window, bars[0])->isChecked()); QVERIFY(actionFor(window, bars[1])->isChecked());
-    QVERIFY(!actionFor(window, bars[2])->isChecked()); QVERIFY(actionFor(window, bars[3])->isChecked());
-    QVERIFY(!zen->isChecked());
-}
 
-void ViewCommandsTest::settingsShowRestoresZenPreferences_data()
-{
-    QTest::addColumn<WindowBar>("bar");
-    QTest::newRow("toolbars") << WindowBar::Toolbars; QTest::newRow("status") << WindowBar::StatusBar;
-    QTest::newRow("tabs") << WindowBar::TabBars; QTest::newRow("sidebars") << WindowBar::SideBars;
-}
-
-void ViewCommandsTest::settingsShowRestoresZenPreferences()
-{
-    QFETCH(WindowBar, bar);
-    WindowManager manager;
-    const auto fixture = createFixture(manager);
-    manager.showSettings(fixture.window);
-    auto* page = settingsPage(manager); QVERIFY(page);
-    QVERIFY(!page->findChild<QCheckBox*>("WindowZenMode"));
-    QVERIFY(!page->findChild<QComboBox*>("WindowViewMode"));
-    QCOMPARE(manager.viewMode(fixture.window), ViewMode::Normal); QVERIFY(!manager.zenMode(fixture.window));
-    QSet<QString> visibilityIds;
-    for (auto* box : page->findChildren<QCheckBox*>()) if (box->objectName().startsWith("window.visibility.")) visibilityIds.insert(box->objectName());
-    QCOMPARE(visibilityIds, (QSet<QString>{"window.visibility.toolbars", "window.visibility.statusBar", "window.visibility.tabBars", "window.visibility.sideBars"}));
-    const BarVisibility preferences{false, true, false, true}; setPreferences(manager, fixture.window, preferences);
-    QVERIFY(manager.execute("window.fullscreen.toggle", {}, fixture.window));
-    QVERIFY(manager.execute("window.zen.toggle", {}, fixture.window));
-    QTRY_VERIFY(manager.zenMode(fixture.window));
-    QCOMPARE(manager.viewMode(fixture.window), ViewMode::WindowFullscreen);
-    for (const auto& id : visibilityIds) { auto* box = page->findChild<QCheckBox*>(id); QVERIFY(box); QVERIFY(!box->isChecked()); }
-    auto* control = page->findChild<QCheckBox*>(visibilityKey(bar)); QVERIFY(control);
-    auto* scroll = page->findChild<QScrollArea*>("SettingsScrollArea"); QVERIFY(scroll);
-    scroll->ensureWidgetVisible(control); QTRY_VERIFY(control->isVisible());
-    QTest::mouseClick(control, Qt::LeftButton, Qt::NoModifier, QPoint(8, control->height() / 2));
-    QTRY_VERIFY(!manager.zenMode(fixture.window));
-    QCOMPARE(manager.viewMode(fixture.window), ViewMode::WindowFullscreen);
-    QCOMPARE(manager.preferredBarVisibility(fixture.window), withShown(preferences, bar));
-    QCOMPARE(manager.barVisibility(fixture.window), withShown(preferences, bar));
-    for (const auto candidate : {WindowBar::Toolbars, WindowBar::StatusBar, WindowBar::TabBars, WindowBar::SideBars})
-        QCOMPARE(page->findChild<QCheckBox*>(visibilityKey(candidate))->isChecked(), shown(withShown(preferences, bar), candidate));
-}
-
-void ViewCommandsTest::movedSettingsEditTheirCurrentWindow()
-{
-    WindowManager manager;
-    const auto first = createFixture(manager), second = createFixture(manager);
-    const BarVisibility sourcePreferences{true, true, false, false}, targetPreferences{false, false, true, true};
-    setPreferences(manager, first.window, sourcePreferences); setPreferences(manager, second.window, targetPreferences);
-    manager.showSettings(first.window);
-    QPointer<SettingsPage> page = settingsPage(manager); QVERIFY(page);
-    const auto tab = tabFor(manager, page); QVERIFY(!tab.isNull());
-    const auto pane = manager.model().tab(tab)->activePane;
-    QVERIFY(manager.moveTabToWindow(tab, second.window));
-    QCOMPARE(manager.paneWidget(pane), page.data()); QCOMPARE(page->window(), manager.windowWidget(second.window));
-    for (const auto bar : {WindowBar::Toolbars, WindowBar::StatusBar, WindowBar::TabBars, WindowBar::SideBars})
-        QTRY_COMPARE(page->findChild<QCheckBox*>(visibilityKey(bar))->isChecked(), shown(targetPreferences, bar));
-    QVERIFY(!page->findChild<QComboBox*>("WindowViewMode"));
-    QVERIFY(!page->findChild<QCheckBox*>("WindowZenMode"));
-    const auto currentWindow = page->window()->property("windowId").toUuid(); QCOMPARE(currentWindow, second.window);
-    QVERIFY(manager.execute("window.fullscreen.toggle", {}, currentWindow));
-    QTRY_COMPARE(manager.viewMode(second.window), ViewMode::WindowFullscreen);
-    QCOMPARE(manager.viewMode(first.window), ViewMode::Normal);
-    QVERIFY(manager.execute("window.zen.toggle", {}, currentWindow)); QTRY_VERIFY(manager.zenMode(second.window));
-    QVERIFY(!manager.zenMode(first.window));
-    auto* toolbar = page->findChild<QCheckBox*>("window.visibility.toolbars"); QVERIFY(toolbar); toolbar->click();
-    QTRY_VERIFY(!manager.zenMode(second.window));
-    QCOMPARE(manager.viewMode(second.window), ViewMode::WindowFullscreen);
-    QCOMPARE(manager.preferredBarVisibility(second.window), (BarVisibility{true, false, true, true}));
-    QCOMPARE(manager.preferredBarVisibility(first.window), sourcePreferences);
-    QCOMPARE(manager.paneWidget(pane), page.data()); QCOMPARE(manager.model().groupForTab(tab), manager.context(second.window).group);
-}
-
-void ViewCommandsTest::displaySettingsSearchKeepsExactRowsAndSectionHeadings()
-{
-    WindowManager manager;
-    const auto fixture = createFixture(manager); manager.showSettings(fixture.window);
-    auto* page = settingsPage(manager); QVERIFY(page);
-    auto* search = page->findChild<QLineEdit*>("SettingsSearch"); QVERIFY(search);
-    QSet<QString> allRows;
-    for (auto* row : page->findChildren<QWidget*>("SettingRow")) allRows.insert(row->property("settingId").toString());
-    QCOMPARE(allRows, (QSet<QString>{"window.inputMethodScope", "window.newTabPosition", "window.dragOutsideKind", "window.closeEmptyWorkbench",
-        "window.revealDuringDrag", "window.revealDelayMs", "window.zenFullscreenMode", "window.hideToolbarOptionsWhenLocked",
-        "window.captionButtonOrder",
-        "window.visibility.toolbars", "window.visibility.statusBar", "window.visibility.tabBars", "window.visibility.sideBars",
-        "window.hideSingleTabWorkbench", "window.hideSingleTabFloating", "tabs.centralPlacement", "tabs.pinnedPlacement",
-        "tabs.multiline", "tabs.showAllRows", "tabs.stickyMultiline", "tabs.stickyShowAllRows", "tabs.rowExpansion", "tabs.wheelExpandRows", "tabs.verticalTabWidth", "tabs.showGroupNames", "tabs.showIcons", "tabs.showNewTabButton", "tabs.showNumbers",
-        "tabs.showSidebarIcons", "tabs.showSidebarNumbers", "tabs.colors", "tabs.clipTitles", "tabs.maximumTitleWidth",
-        "tabs.clipSidebarTitles", "tabs.maximumSidebarTitleWidth", "tabs.stickySizing", "tabs.shrinkStickyTitleWidth", "tabs.stickyTabsOnSeparateRow", "tabs.preventStickyClose"}));
-    search->setText("window.visibility.");
-    QSet<QString> visibleRows, visibleSections;
-    for (auto* row : page->findChildren<QWidget*>("SettingRow")) if (!row->isHidden()) visibleRows.insert(row->property("settingId").toString());
-    for (auto* heading : page->findChildren<QLabel*>("SettingsCategoryHeading")) if (!heading->isHidden()) visibleSections.insert(heading->property("categoryId").toString());
-    QCOMPARE(visibleRows, (QSet<QString>{"window.visibility.toolbars", "window.visibility.statusBar", "window.visibility.tabBars", "window.visibility.sideBars"}));
-    QCOMPARE(visibleSections, (QSet<QString>{"window", "window/display"}));
-    for (const auto* removed : {"window.zenMode", "window.viewMode"}) {
-        search->setText(QString::fromLatin1(removed)); visibleRows.clear(); visibleSections.clear();
-        for (auto* row : page->findChildren<QWidget*>("SettingRow")) if (!row->isHidden()) visibleRows.insert(row->property("settingId").toString());
-        for (auto* heading : page->findChildren<QLabel*>("SettingsCategoryHeading")) if (!heading->isHidden()) visibleSections.insert(heading->property("categoryId").toString());
-        QCOMPARE(visibleRows, QSet<QString>{}); QCOMPARE(visibleSections, QSet<QString>{});
+    // The View menu checks the current full screen, zen and the four bars;
+    // zen and Exit are offered in full screen, and a bar chosen in zen
+    // leaves zen with the preferences and that bar shown.
+    void viewMenuFollowsFullscreenZenAndTheFourBars()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto window = f.first.window;
+        const auto item = [&](const QString& id) { return menuAction(manager, window, id).value_or(CommandActionDescription{}); };
+        const auto checked = [&](const QString& id) { return item(id).checked.value_or(false); };
+        const QStringList bars{"window.toolbars.toggle", "window.statusBar.toggle", "window.tabBars.toggle", "window.sideBars.toggle"};
+        for (const auto& id : bars) { QVERIFY(item(id).checkable); QVERIFY(checked(id)); }
+        QVERIFY(item("window.zen.toggle").enabled); QVERIFY(!checked("window.zen.toggle"));
+        QVERIFY(!item("window.fullscreen.exit").enabled);
+        setPreferences(manager, window, {false, true, false, true});
+        for (const auto mode : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen}) {
+            QVERIFY(manager.setViewMode(window, mode));
+            for (const auto candidate : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen})
+                QCOMPARE(checked(modeCommand(candidate)), mode == candidate);
+            QVERIFY(item("window.zen.toggle").enabled); QVERIFY(item("window.fullscreen.exit").enabled);
+        }
+        QVERIFY(!checked(bars[0])); QVERIFY(checked(bars[1])); QVERIFY(!checked(bars[2])); QVERIFY(checked(bars[3]));
+        QVERIFY(manager.setZenMode(window, true));
+        QVERIFY(checked("window.zen.toggle"));
+        for (const auto& id : bars) QVERIFY(!checked(id));
+        QVERIFY(manager.execute(bars[0], {}, window));
+        QVERIFY(!manager.zenMode(window));
+        QCOMPARE(manager.barVisibility(window), (BarVisibility{true, true, false, true}));
+        QVERIFY(checked(bars[0])); QVERIFY(checked(bars[1])); QVERIFY(!checked(bars[2])); QVERIFY(checked(bars[3]));
+        QVERIFY(!checked("window.zen.toggle"));
     }
-    search->setText("window.zenFullscreenMode"); visibleRows.clear(); visibleSections.clear();
-    for (auto* row : page->findChildren<QWidget*>("SettingRow")) if (!row->isHidden()) visibleRows.insert(row->property("settingId").toString());
-    for (auto* heading : page->findChildren<QLabel*>("SettingsCategoryHeading")) if (!heading->isHidden()) visibleSections.insert(heading->property("categoryId").toString());
-    QCOMPARE(visibleRows, (QSet<QString>{"window.zenFullscreenMode"}));
-    QCOMPARE(visibleSections, (QSet<QString>{"window", "window/display"}));
-}
 
-void ViewCommandsTest::bottomToolbarAndHiddenChromeUseNoExtraLayoutSpace_data()
-{
-    QTest::addColumn<bool>("fullscreen"); QTest::newRow("normal") << false; QTest::newRow("fullscreen") << true;
-}
-
-void ViewCommandsTest::bottomToolbarAndHiddenChromeUseNoExtraLayoutSpace()
-{
-    QFETCH(bool, fullscreen);
-    WindowManager manager;
-    const auto fixture = createFixture(manager);
-    const auto pinned = manager.addTab(fixture.window, new QLabel("Bottom fixed panel"), {"Pinned bottom", "test.label", {}});
-    QVERIFY(manager.moveTabToEdge(pinned, Edge::Bottom, true));
-    const auto hidden = manager.addTab(fixture.window, new QLabel("Bottom rail content"), {"Bottom rail", "test.label", {}});
-    QVERIFY(manager.moveTabToEdge(hidden, Edge::Bottom, false));
-    QVERIFY(manager.activateTab(fixture.tab));
-    auto* window = dynamic_cast<WorkspaceWindow*>(manager.windowWidget(fixture.window)); QVERIFY(window);
-    auto* host = window->strips(); QVERIFY(host);
-    QVERIFY(host->moveStrip("workspace", CommandStripHost::Area::Bottom, 0, 0));
-    manager.showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(window));
-    if (fullscreen) QVERIFY(manager.setViewMode(fixture.window, ViewMode::WindowFullscreen));
-    auto* status = window->findChild<QLabel*>("StatusBar"); auto* top = window->findChild<QWidget*>("WindowHeader");
-    auto* bottom = host->bottomArea(); auto* surface = window->surface(); QVERIFY(status && top && bottom && surface);
-    QTRY_VERIFY(top->isVisible() && bottom->isVisible() && status->isVisible());
-    QTRY_COMPARE(globalRect(surface).bottom() + 1, globalRect(bottom).top());
-    QTRY_COMPARE(globalRect(bottom).bottom() + 1, globalRect(status).top());
-    const auto rail = surface->edgeBarRects().value(Edge::Bottom); QVERIFY(!rail.isEmpty());
-    QVERIFY(rail.bottom() < globalRect(bottom).top());
-    QVERIFY(manager.setToolbarsVisible(fixture.window, false));
-    QTRY_VERIFY(top->isHidden() && bottom->isHidden());
-    QTRY_COMPARE(globalRect(surface).top(), window->mapToGlobal(window->layout()->contentsRect().topLeft()).y());
-    QTRY_COMPARE(globalRect(surface).bottom() + 1, globalRect(status).top());
-    QVERIFY(manager.setStatusBarVisible(fixture.window, false)); QTRY_VERIFY(status->isHidden());
-    QTRY_COMPARE(globalRect(surface), QRect(window->mapToGlobal(window->layout()->contentsRect().topLeft()), window->layout()->contentsRect().size()));
-    QVERIFY(manager.setStatusBarVisible(fixture.window, true)); QTRY_COMPARE(globalRect(surface).bottom() + 1, globalRect(status).top());
-    QVERIFY(manager.setToolbarsVisible(fixture.window, true));
-    QTRY_VERIFY(top->isVisible() && bottom->isVisible());
-    QTRY_COMPARE(globalRect(top).bottom() + 1, globalRect(surface).top());
-    QTRY_COMPARE(globalRect(surface).bottom() + 1, globalRect(bottom).top());
-    QTRY_COMPARE(globalRect(bottom).bottom() + 1, globalRect(status).top());
-}
-
-void ViewCommandsTest::toolbarMoveCommandPreservesIdentityAndRejectsInvalidArguments()
-{
-    WindowManager manager;
-    const auto fixture = createFixture(manager);
-    auto* window = dynamic_cast<WorkspaceWindow*>(manager.windowWidget(fixture.window)); QVERIFY(window);
-    auto* host = window->strips(); QVERIFY(host);
-    QPointer<QWidget> strip = host->stripWidget("workspace"); QVERIFY(strip);
-    QPointer<QWidget> viewport = strip->findChild<QWidget*>("StripViewport"); QVERIFY(viewport);
-    const auto settings = host->saveLayout().value("strips").toObject().value("workspace");
-    QVERIFY(manager.execute("window.toolbar.move", {{"strip", "workspace"}, {"area", "bottom"}, {"row", 0}, {"index", 0}}, fixture.window));
-    QCOMPARE(host->stripOrder(CommandStripHost::Area::Bottom, 0), QStringList{"workspace"});
-    QVERIFY(manager.execute("window.toolbar.move", {{"strip", "menu"}, {"area", "bottom"}, {"row", 0}, {"index", 0}}, fixture.window));
-    QCOMPARE(host->stripOrder(CommandStripHost::Area::Bottom, 0), (QStringList{"menu", "workspace"}));
-    const auto newTopRow = host->rowCount(CommandStripHost::Area::Top);
-    QVERIFY(manager.execute("window.toolbar.move", {{"strip", "workspace"}, {"area", "top"}, {"row", newTopRow}, {"index", 0}}, fixture.window));
-    QVERIFY(manager.execute("window.toolbar.move", {{"strip", "menu"}, {"area", "top"}, {"row", newTopRow}, {"index", 0}}, fixture.window));
-    QCOMPARE(host->stripOrder(CommandStripHost::Area::Top, newTopRow), (QStringList{"menu", "workspace"}));
-    QCOMPARE(host->stripWidget("workspace"), strip.data()); QCOMPARE(strip->findChild<QWidget*>("StripViewport"), viewport.data());
-    QCOMPARE(host->saveLayout().value("strips").toObject().value("workspace"), settings);
-    QCOMPARE(manager.paneWidget(fixture.pane), fixture.editor);
-    const auto before = manager.saveLayout();
-    const QVector<QVariantMap> invalid{
-        {{"strip", "missing"}, {"area", "top"}}, {{"strip", "workspace"}, {"area", "left"}},
-        {{"strip", "workspace"}, {"area", "bottom"}, {"row", -1}},
-        {{"strip", "workspace"}, {"area", "top"}, {"row", 1.5}},
-        {{"strip", "workspace"}, {"area", "top"}, {"row", "invalid"}},
-        {{"strip", "workspace"}, {"area", "top"}, {"row", true}},
-        {{"strip", "workspace"}, {"area", "bottom"}, {"row", 100000}},
-        {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", -2}},
-        {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", 0.5}},
-        {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", "invalid"}},
-        {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", true}},
-        {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", 100000}}};
-    QSignalSpy changes(&manager, &WindowManager::layoutChanged);
-    for (const auto& args : invalid) {
-        QVERIFY(!manager.execute("window.toolbar.move", args, fixture.window));
-        QCOMPARE(manager.saveLayout(), before); QCOMPARE(changes.count(), 0);
+    // In normal view and in full screen, the bottom toolbar sits between the
+    // dock and the status bar, below the bottom rail; hiding the toolbars
+    // or the status bar gives their room to the dock.
+    void bottomToolbarAndHiddenChromeLeaveNoGaps_data()
+    {
+        QTest::addColumn<bool>("fullscreen"); QTest::newRow("normal") << false; QTest::newRow("fullscreen") << true;
     }
-}
+    void bottomToolbarAndHiddenChromeLeaveNoGaps()
+    {
+        QFETCH(bool, fullscreen);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto window = f.first.window;
+        const auto pinned = manager.addTab(window, {QStringLiteral("Pinned bottom")});
+        QVERIFY(manager.moveTabToEdge(pinned, Edge::Bottom, true));
+        const auto hidden = manager.addTab(window, {QStringLiteral("Bottom rail")});
+        QVERIFY(manager.moveTabToEdge(hidden, Edge::Bottom, false));
+        QVERIFY(manager.activateTab(f.first.tab));
+        QVERIFY(f.focus(f.first));
+        auto* view = f.view(window);
+        QVERIFY(manager.moveToolbar(window, "workspace", ToolbarArea::Bottom, 0, 0));
+        if (fullscreen) {
+            QVERIFY(manager.setViewMode(window, ViewMode::WindowFullscreen));
+            QTRY_VERIFY(fullScreen(view));
+        }
+        auto* top = view->contentItem()->findChild<quick::CommandStripHostItem*>();
+        auto* bottom = top ? top->bottomArea() : nullptr;
+        auto* status = view->contentItem()->findChild<quick::StatusBarItem*>();
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(top && bottom && status && dock);
+        QTRY_VERIFY(top->isVisible() && bottom->isVisible() && status->isVisible());
+        QTRY_VERIFY(edge(bottom, true) > edge(bottom, false));
+        QTRY_COMPARE(edge(top, true), edge(dock, false));
+        QTRY_COMPARE(edge(dock, true), edge(bottom, false));
+        QTRY_COMPARE(edge(bottom, true), edge(status, false));
+        QTRY_COMPARE(edge(status, true), view->height());
+        const auto rail = dock->edgeBarRects().value(Edge::Bottom);
+        QVERIFY(!rail.isEmpty());
+        QVERIFY(rail.bottom() < view->mapToGlobal(QPoint(0, edge(bottom, false))).y());
 
-void ViewCommandsTest::toolbarMovePickersChooseExistingAndNewBottomRows()
-{
-    for (const int targetRow : {0, 1}) {
-        WindowManager manager;
-        const auto fixture = createFixture(manager);
-        auto* window = dynamic_cast<WorkspaceWindow*>(manager.windowWidget(fixture.window)); QVERIFY(window);
-        auto* host = window->strips(); QVERIFY(host);
-        host->addStrip("bottom-existing", new QLabel("Existing bottom strip"), 1);
-        QVERIFY(manager.moveToolbar(fixture.window, "bottom-existing", ToolbarArea::Bottom, 0));
-        QPointer<QWidget> strip = host->stripWidget("workspace"); QVERIFY(strip);
-        manager.showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(window));
-        const auto result = toolbarPicker(manager, fixture.window, PickerAction::Choose, targetRow);
-        QVERIFY(result.executed && result.interacted && !result.timedOut);
-        QCOMPARE(result.visited, (QStringList{"ToolbarMovePicker", "ToolbarMoveTargetPicker"}));
-        QCOMPARE(host->stripArea("workspace"), CommandStripHost::Area::Bottom);
-        QCOMPARE(host->stripOrder(CommandStripHost::Area::Bottom, targetRow),
-            (targetRow ? QStringList{"workspace"} : QStringList{"bottom-existing", "workspace"}));
-        QCOMPARE(host->stripWidget("workspace"), strip.data()); QCOMPARE(manager.paneWidget(fixture.pane), fixture.editor);
-        QVERIFY(!QApplication::activePopupWidget());
+        QVERIFY(manager.setToolbarsVisible(window, false));
+        QTRY_VERIFY(!top->isVisible() && !bottom->isVisible());
+        QTRY_COMPARE(edge(dock, false), qRound(top->y()));
+        QTRY_COMPARE(edge(dock, true), edge(status, false));
+        QVERIFY(manager.setStatusBarVisible(window, false));
+        QTRY_VERIFY(!status->isVisible());
+        QTRY_COMPARE(edge(dock, true), view->height());
+        QVERIFY(manager.setStatusBarVisible(window, true));
+        QTRY_COMPARE(edge(dock, true), edge(status, false));
+        QVERIFY(manager.setToolbarsVisible(window, true));
+        QTRY_VERIFY(top->isVisible() && bottom->isVisible());
+        QTRY_COMPARE(edge(top, true), edge(dock, false));
+        QTRY_COMPARE(edge(dock, true), edge(bottom, false));
+        QTRY_COMPARE(edge(bottom, true), edge(status, false));
     }
-}
 
-void ViewCommandsTest::toolbarMoveCancellationInEitherPhaseKeepsTheSnapshot()
-{
-    for (const auto phase : {PickerAction::CancelStrip, PickerAction::CancelTarget}) {
-        WindowManager manager;
-        const auto fixture = createFixture(manager);
-        manager.showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
+    // Moving strips across areas and onto new rows keeps the strip, its
+    // settings and the content; every malformed argument changes nothing.
+    void toolbarMoveKeepsIdentityAndRejectsInvalidArguments()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto window = f.first.window;
+        QVERIFY(f.focus(f.first));
+        auto* view = f.view(window);
+        const QPointer<Editor> editor = f.editor(f.first.pane);
+        QPointer<quick::CommandStripItem> strip;
+        QTRY_VERIFY((strip = stripItem(view, "workspace")));
+        const auto move = [&](const QString& id, const QString& area, int row) {
+            return manager.execute("window.toolbar.move", {{"strip", id}, {"area", area}, {"row", row}, {"index", 0}}, window);
+        };
+        QVERIFY(move("workspace", "bottom", 0));
+        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), QStringList{"workspace"});
+        const auto settings = savedStrips(manager).value("strips").toObject().value("workspace");
+        QVERIFY(settings.isObject());
+        QVERIFY(move("menu", "bottom", 0));
+        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), (QStringList{"menu", "workspace"}));
+        const int newTopRow = int(savedRows(manager, ToolbarArea::Top).size());
+        QVERIFY(move("workspace", "top", newTopRow));
+        QVERIFY(move("menu", "top", newTopRow));
+        QCOMPARE(savedRows(manager, ToolbarArea::Top).value(newTopRow), (QStringList{"menu", "workspace"}));
+        QCOMPARE(stripItem(view, "workspace"), strip.data());
+        QCOMPARE(savedStrips(manager).value("strips").toObject().value("workspace"), settings);
+        QCOMPARE(f.editor(f.first.pane), editor.data());
+
         const auto before = manager.saveLayout();
-        const auto result = toolbarPicker(manager, fixture.window, phase);
-        QVERIFY(result.executed && result.interacted && !result.timedOut);
-        QCOMPARE(result.visited, (phase == PickerAction::CancelStrip ? QStringList{"ToolbarMovePicker"}
-            : QStringList{"ToolbarMovePicker", "ToolbarMoveTargetPicker"}));
-        QCOMPARE(manager.saveLayout(), before); QVERIFY(!QApplication::activePopupWidget());
+        const QVector<QVariantMap> invalid{
+            {{"strip", "missing"}, {"area", "top"}}, {{"strip", "workspace"}, {"area", "left"}},
+            {{"strip", "workspace"}, {"area", "bottom"}, {"row", -1}},
+            {{"strip", "workspace"}, {"area", "top"}, {"row", 1.5}},
+            {{"strip", "workspace"}, {"area", "top"}, {"row", "invalid"}},
+            {{"strip", "workspace"}, {"area", "top"}, {"row", true}},
+            {{"strip", "workspace"}, {"area", "bottom"}, {"row", 100000}},
+            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", -2}},
+            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", 0.5}},
+            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", "invalid"}},
+            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", true}},
+            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", 100000}}};
+        QSignalSpy changes(&manager, &WindowManager::layoutChanged);
+        for (const auto& args : invalid) {
+            QVERIFY(!manager.execute("window.toolbar.move", args, window));
+            QCOMPARE(manager.saveLayout(), before); QCOMPARE(changes.count(), 0);
+        }
+        QVERIFY(!anyPopup());
     }
-}
 
-void ViewCommandsTest::closingTheWindowSafelyDismissesEitherToolbarMovePicker()
-{
-    for (const auto phase : {PickerAction::CloseStrip, PickerAction::CloseTarget}) {
-        WindowManager manager;
-        const auto fixture = createFixture(manager);
-        manager.showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-        const auto result = toolbarPicker(manager, fixture.window, phase);
-        QVERIFY(!result.executed && result.interacted && result.aborted && !result.timedOut);
-        QVERIFY(!manager.model().window(fixture.window)); QVERIFY(!QApplication::activePopupWidget());
-    }
-}
-
-void ViewCommandsTest::registryEnabledCanRegisterCommandsWithoutInvalidatingItsHandler()
-{
-    WindowManager manager(WindowManager::Presentation::External);
-    const auto fixture = createFixture(manager);
-    int enabled = 0, executed = 0; bool registered = true;
-    QVERIFY(manager.commands().add({"test.reentrant-enabled", "Reentrant command", "test", {},
-        [&](const CommandContext&) {
-            ++enabled;
-            for (int index = 0; index < 100; ++index)
-                registered = manager.commands().add({QString("test.contribution.%1").arg(index), QString::number(index), "test", {}, {},
-                    [](const CommandContext&) { return true; }}) && registered;
-            return true;
-        }, [&](const CommandContext& context) { ++executed; return context.window == fixture.window; }}));
-    const auto before = manager.commands().commands().size();
-    QVERIFY(manager.commands().execute("test.reentrant-enabled", manager.context(fixture.window)));
-    QVERIFY(registered); QCOMPARE(enabled, 1); QCOMPARE(executed, 1);
-    QCOMPARE(manager.commands().commands().size(), before + 100);
-}
-
-void ViewCommandsTest::commandAndToolbarPickerCanDestroyTheirManagerSafely()
-{
+    // From the keyboard, the move command's menus put a strip on an
+    // existing bottom row or a new one; the strip and the content stay.
+    void toolbarMoveMenusChooseExistingAndNewBottomRows_data()
     {
-        auto manager = std::make_unique<WindowManager>();
-        const auto fixture = createFixture(*manager);
-        QPointer<WindowManager> observer(manager.get());
-        int executed = 0;
-        QVERIFY(manager->commands().add({"test.destroy-enabled-owner", "Destroy enabled owner", "test", {},
-            [&](const CommandContext&) { manager.reset(); return true; },
-            [&](const CommandContext&) { ++executed; return true; }}));
-        auto* raw = manager.get();
-        QVERIFY(!raw->execute("test.destroy-enabled-owner", {}, fixture.window));
-        QVERIFY(!observer); QCOMPARE(executed, 0);
+        QTest::addColumn<QString>("row");
+        QTest::newRow("existing") << QStringLiteral("Bottom/Row 1");
+        QTest::newRow("new") << QStringLiteral("Bottom/New row");
     }
+    void toolbarMoveMenusChooseExistingAndNewBottomRows()
     {
-        auto manager = std::make_unique<WindowManager>();
-        const auto fixture = createFixture(*manager);
-        QPointer<WindowManager> observer(manager.get());
-        QVERIFY(manager->commands().add({"test.destroy-owner", "Destroy command owner", "test", {}, {},
-            [&](const CommandContext&) { manager.reset(); return false; }}));
-        auto* raw = manager.get();
-        QVERIFY(!raw->execute("test.destroy-owner", {}, fixture.window)); QVERIFY(!observer);
+        QFETCH(QString, row);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto window = f.first.window;
+        QVERIFY(manager.registerToolbar({"test.bottom", "Existing bottom", {"window.settings"}, ToolbarArea::Bottom, 0}));
+        QVERIFY(f.focus(f.first));
+        auto* view = f.view(window);
+        const QPointer<Editor> editor = f.editor(f.first.pane);
+        QPointer<quick::CommandStripItem> strip;
+        QTRY_VERIFY((strip = stripItem(view, "workspace")));
+        QTRY_COMPARE(manager.toolbarState(window, "test.bottom")->area, ToolbarArea::Bottom);
+        QVERIFY(manager.execute("window.toolbar.move", {}, window));
+        QTRY_VERIFY(popup(view));
+        auto* strips = popup(view);
+        QVERIFY(highlight(strips, QStringLiteral("Workspace")));
+        QTest::keyClick(strips, Qt::Key_Return);
+        QTRY_VERIFY(popup(view) && popup(view) != strips);
+        auto* destinations = popup(view);
+        QVERIFY(highlight(destinations, QStringLiteral("Bottom")));
+        QTest::keyClick(destinations, Qt::Key_Right);
+        QTRY_VERIFY(popup(destinations));
+        auto* rows = popup(destinations);
+        QVERIFY(highlight(rows, row));
+        QTest::keyClick(rows, Qt::Key_Return);
+        QTRY_COMPARE(manager.toolbarState(window, "workspace")->area, ToolbarArea::Bottom);
+        QCOMPARE(savedRows(manager, ToolbarArea::Bottom),
+            (row.endsWith(QStringLiteral("Row 1")) ? QVector<QStringList>{{"test.bottom", "workspace"}}
+                                                   : QVector<QStringList>{{"test.bottom"}, {"workspace"}}));
+        QCOMPARE(stripItem(view, "workspace"), strip.data());
+        QCOMPARE(f.editor(f.first.pane), editor.data());
+        QTRY_VERIFY(!anyPopup());
     }
-    for (const auto phase : {PickerAction::DestroyStrip, PickerAction::DestroyTarget}) {
-        auto manager = std::make_unique<WindowManager>();
-        const auto fixture = createFixture(*manager);
-        manager->showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(manager->windowWidget(fixture.window)));
-        QPointer<WindowManager> observer(manager.get());
-        const auto result = toolbarPicker(*manager, fixture.window, phase, 0, [&] { manager.reset(); });
-        QVERIFY(!result.executed && result.interacted && result.aborted && !result.timedOut);
-        QVERIFY(!observer); QVERIFY(!QApplication::activePopupWidget());
+
+    // Esc in either of the move command's menus closes them all and leaves
+    // the layout as it was.
+    void toolbarMoveCancelledInEitherMenuKeepsTheLayout_data()
+    {
+        QTest::addColumn<bool>("destination");
+        QTest::newRow("strip") << false; QTest::newRow("destination") << true;
     }
-}
+    void toolbarMoveCancelledInEitherMenuKeepsTheLayout()
+    {
+        QFETCH(bool, destination);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto window = f.first.window;
+        QVERIFY(f.focus(f.first));
+        auto* view = f.view(window);
+        const auto before = manager.saveLayout();
+        QVERIFY(manager.execute("window.toolbar.move", {}, window));
+        QTRY_VERIFY(popup(view));
+        auto* menu = popup(view);
+        if (destination) {
+            QVERIFY(highlight(menu, QStringLiteral("Workspace")));
+            QTest::keyClick(menu, Qt::Key_Return);
+            QTRY_VERIFY(popup(view) && popup(view) != menu);
+            menu = popup(view);
+            QVERIFY(QTest::qWaitForWindowExposed(menu));
+            QTRY_VERIFY(namedItem(menu->contentItem(), QStringLiteral("Bottom")));
+        }
+        QTest::keyClick(menu, Qt::Key_Escape);
+        QTRY_VERIFY(!anyPopup());
+        QCOMPARE(manager.saveLayout(), before);
+    }
 
-void ViewCommandsTest::zenChordStartsTheConfiguredScopeFromNormal()
-{
-    QFETCH(ViewMode, mode);
-    WindowManager manager; const auto fixture = createFixture(manager);
-    auto behavior = manager.behavior(); behavior.zenFullscreenMode = mode; manager.setBehavior(behavior);
-    manager.showWindow(fixture.window); QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(fixture.window)));
-    QVERIFY(manager.focusPane(fixture.tab, fixture.pane));
-    setPreferences(manager, fixture.window, {false, true, false, true});
-    const auto preferred = manager.preferredBarVisibility(fixture.window);
-    const auto text = fixture.editor->toPlainText(); const auto model = manager.model().toJson();
-    const auto* command = manager.commands().find("window.zen.toggle"); QVERIFY(command && command->enabled(manager.context(fixture.window)));
-    auto* menuAction = actionFor(manager.windowWidget(fixture.window), "window.zen.toggle"); QVERIFY(menuAction && menuAction->isEnabled());
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier); QVERIFY(!manager.zenMode(fixture.window));
-    QTest::keyClick(fixture.editor, Qt::Key_Z);
-    QTRY_VERIFY(manager.zenMode(fixture.window)); QCOMPARE(manager.viewMode(fixture.window), mode);
-    QTRY_VERIFY(manager.windowWidget(fixture.window)->isFullScreen());
-    QCOMPARE(manager.barVisibility(fixture.window), (BarVisibility{false, false, false, false}));
-    QCOMPARE(manager.preferredBarVisibility(fixture.window), preferred);
-    QCOMPARE(manager.model().toJson(), model); QCOMPARE(fixture.editor->toPlainText(), text);
-    QTest::keyClick(fixture.editor, Qt::Key_K, Qt::ControlModifier); QTest::keyClick(fixture.editor, Qt::Key_Z);
-    QTRY_VERIFY(!manager.zenMode(fixture.window)); QCOMPARE(manager.viewMode(fixture.window), mode);
-    QCOMPARE(manager.barVisibility(fixture.window), preferred);
-    QTest::keyClick(fixture.editor, Qt::Key_Escape); QTRY_COMPARE(manager.viewMode(fixture.window), ViewMode::Normal);
-    QCOMPARE(fixture.editor->toPlainText(), text);
-}
+    // Closing the window, or deleting the workspace and its manager, while
+    // either menu is open takes the menus with them.
+    void toolbarMoveMenusEndWithTheirWindowOrManager_data()
+    {
+        QTest::addColumn<bool>("destination"); QTest::addColumn<bool>("destroy");
+        QTest::newRow("close-strip") << false << false; QTest::newRow("close-destination") << true << false;
+        QTest::newRow("destroy-strip") << false << true; QTest::newRow("destroy-destination") << true << true;
+    }
+    void toolbarMoveMenusEndWithTheirWindowOrManager()
+    {
+        QFETCH(bool, destination); QFETCH(bool, destroy);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto window = f.first.window;
+        QVERIFY(f.focus(f.first));
+        const QPointer<QQuickWindow> view = f.view(window);
+        QVERIFY(manager.execute("window.toolbar.move", destination ? QVariantMap{{"strip", "workspace"}} : QVariantMap{}, window));
+        QTRY_VERIFY(popup(view));
+        QVERIFY(QTest::qWaitForWindowExposed(popup(view)));
+        if (destroy) {
+            const QPointer<WindowManager> owner = f.manager.get();
+            f.workspace.reset(); f.manager.reset();
+            QVERIFY(!owner);
+        } else {
+            QVERIFY(manager.requestCloseWindow(window));
+            QVERIFY(!manager.model().window(window));
+        }
+        QTRY_VERIFY(!anyPopup());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTRY_VERIFY(!view);
+    }
 
-void ViewCommandsTest::settingsChooseTheZenDefaultAndEnableItFromNormal()
-{
-    QFETCH(ViewMode, mode);
-    WindowManager manager; const auto fixture = createFixture(manager); manager.showSettings(fixture.window);
-    auto* page = settingsPage(manager); QVERIFY(page);
-    auto* choice = page->findChild<QComboBox*>("ZenFullscreenMode");
-    QVERIFY(choice); QVERIFY(!page->findChild<QCheckBox*>("WindowZenMode"));
-    QVERIFY(!page->findChild<QComboBox*>("WindowViewMode"));
-    QCOMPARE(choice->count(), 3); QVERIFY(choice->findData(int(ViewMode::Normal)) < 0);
-    QCOMPARE(choice->currentData().toInt(), int(ViewMode::WindowFullscreen));
-    choice->setCurrentIndex(choice->findData(int(mode))); QCOMPARE(manager.behavior().zenFullscreenMode, mode);
-    QCOMPARE(manager.viewMode(fixture.window), ViewMode::Normal); QVERIFY(!manager.zenMode(fixture.window));
-    const auto preferred = manager.preferredBarVisibility(fixture.window);
-    const auto model = manager.model().toJson(); const auto text = fixture.editor->toPlainText();
-    QVERIFY(manager.execute("window.zen.toggle", {}, fixture.window));
-    QTRY_VERIFY(manager.zenMode(fixture.window)); QCOMPARE(manager.viewMode(fixture.window), mode);
-    QTRY_VERIFY(manager.windowWidget(fixture.window)->isFullScreen());
-    QCOMPARE(manager.barVisibility(fixture.window), (BarVisibility{false, false, false, false}));
-    for (const auto& entry : manager.saveLayout().value("windows").toArray()) QVERIFY(!entry.toObject().contains("viewState"));
-    QVERIFY(manager.execute("window.zen.toggle", {}, fixture.window)); QTRY_VERIFY(!manager.zenMode(fixture.window));
-    QCOMPARE(manager.viewMode(fixture.window), mode); QCOMPARE(manager.barVisibility(fixture.window), preferred);
-    QCOMPARE(manager.model().toJson(), model); QCOMPARE(manager.paneWidget(fixture.pane), fixture.editor);
-    QCOMPARE(fixture.editor->toPlainText(), text);
-    auto behavior = manager.behavior(); behavior.zenFullscreenMode = ViewMode::WindowFullscreen; manager.setBehavior(behavior);
-    QCOMPARE(choice->currentData().toInt(), int(ViewMode::WindowFullscreen));
-}
+    void registryEnabledCanRegisterCommandsWithoutInvalidatingItsHandler()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        const auto window = manager.createWindow();
+        int enabled = 0, executed = 0; bool registered = true;
+        QVERIFY(manager.commands().add({"test.reentrant-enabled", "Reentrant command", "test", {},
+            [&](const CommandContext&) {
+                ++enabled;
+                for (int index = 0; index < 100; ++index)
+                    registered = manager.commands().add({QString("test.contribution.%1").arg(index), QString::number(index), "test", {}, {},
+                        [](const CommandContext&) { return true; }}) && registered;
+                return true;
+            }, [&](const CommandContext& context) { ++executed; return context.window == window; }}));
+        const auto before = manager.commands().commands().size();
+        QVERIFY(manager.commands().execute("test.reentrant-enabled", manager.context(window)));
+        QVERIFY(registered); QCOMPARE(enabled, 1); QCOMPARE(executed, 1);
+        QCOMPARE(manager.commands().commands().size(), before + 100);
+    }
+
+    // A command's enabled check or its handler may delete the manager; the
+    // command then fails without running further.
+    void commandsCanDestroyTheirManager()
+    {
+        {
+            auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+            const auto window = manager->createWindow();
+            const QPointer<WindowManager> observer(manager.get());
+            int executed = 0;
+            QVERIFY(manager->commands().add({"test.destroy-enabled-owner", "Destroy enabled owner", "test", {},
+                [&](const CommandContext&) { manager.reset(); return true; },
+                [&](const CommandContext&) { ++executed; return true; }}));
+            auto* raw = manager.get();
+            QVERIFY(!raw->execute("test.destroy-enabled-owner", {}, window));
+            QVERIFY(!observer); QCOMPARE(executed, 0);
+        }
+        {
+            auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+            const auto window = manager->createWindow();
+            const QPointer<WindowManager> observer(manager.get());
+            QVERIFY(manager->commands().add({"test.destroy-owner", "Destroy command owner", "test", {}, {},
+                [&](const CommandContext&) { manager.reset(); return false; }}));
+            auto* raw = manager.get();
+            QVERIFY(!raw->execute("test.destroy-owner", {}, window)); QVERIFY(!observer);
+        }
+    }
+};
 
 QTEST_MAIN(ViewCommandsTest)
 #include "view_commands_test.moc"

@@ -121,7 +121,7 @@ struct SettingsFixture {
     QQuickItem* page() const
     {
         QQuickItem* found = nullptr;
-        QTest::qWaitFor([&] {
+        static_cast<void>(QTest::qWaitFor([&] {
             for (const auto& id : manager->model().windows().keys())
                 if (auto* view = workspace->window(id))
                     if (auto* item = namedItem(view->contentItem(), QStringLiteral("SettingsPage")); item && item->isVisible() && item->width() > 0) {
@@ -129,7 +129,7 @@ struct SettingsFixture {
                         return true;
                     }
             return false;
-        });
+        }));
         return found;
     }
     TabId tab(QQuickItem* page) const { return manager->model().tabForPane(page->property("paneId").toUuid()); }
@@ -803,6 +803,19 @@ private slots:
         find(dragTitle);
         QTRY_VERIFY(shownRows(page).contains(QStringLiteral("window.revealDelayMs")));
         QVERIFY(shownRows(page).contains(QStringLiteral("window.revealDuringDrag")));
+        find(QStringLiteral("window.visibility."));
+        QTRY_COMPARE(shownRows(page), (QSet<QString>{"window.visibility.toolbars", "window.visibility.statusBar",
+                                                     "window.visibility.tabBars", "window.visibility.sideBars"}));
+        QCOMPARE(shownHeadings(page), (QSet<QString>{"window", "window/display"}));
+        find(QStringLiteral("window.zenFullscreenMode"));
+        QTRY_COMPARE(shownRows(page), QSet<QString>{"window.zenFullscreenMode"});
+        QCOMPARE(shownHeadings(page), (QSet<QString>{"window", "window/display"}));
+        // The view mode and zen are commands: no setting answers to them.
+        for (const auto* removed : {"window.zenMode", "window.viewMode"}) {
+            find(QString::fromLatin1(removed));
+            QTRY_VERIFY(shownRows(page).isEmpty());
+            QVERIFY(shownHeadings(page).isEmpty());
+        }
         find(QStringLiteral("no-such-setting"));
         QTRY_VERIFY(shownRows(page).isEmpty());
         QVERIFY(shownHeadings(page).isEmpty());
@@ -1321,10 +1334,19 @@ private slots:
     }
 
     // Full screen and zen are commands, not settings: the page sets only
-    // which full screen zen uses, which enters nothing and is not saved as
-    // a window state.
+    // which full screen zen starts from a normal window, from the keyboard,
+    // and shows the value set elsewhere. Zen enters the actual full screen,
+    // is not saved as a window state and leaves the layout and page alone.
+    void fullscreenAndZenAreCommandsNotSettings_data()
+    {
+        QTest::addColumn<ViewMode>("mode"); QTest::addColumn<int>("steps");
+        QTest::newRow("window") << ViewMode::WindowFullscreen << 0;
+        QTest::newRow("group") << ViewMode::GroupFullscreen << 1;
+        QTest::newRow("pane") << ViewMode::PaneFullscreen << 2;
+    }
     void fullscreenAndZenAreCommandsNotSettings()
     {
+        QFETCH(ViewMode, mode); QFETCH(int, steps);
         SettingsFixture f;
         auto& manager = *f.manager;
         auto* page = f.open(); QVERIFY(page);
@@ -1332,20 +1354,103 @@ private slots:
         auto* model = pageModel(page);
         QVERIFY(settingEntry(model, QStringLiteral("window.viewMode")).isEmpty());
         QVERIFY(settingEntry(model, QStringLiteral("window.zenMode")).isEmpty());
+        QList<int> values;
+        for (const auto& choice : settingEntry(model, QStringLiteral("window.zenFullscreenMode")).value("choices").toList())
+            values.append(choice.toMap().value("value").toInt());
+        QCOMPARE(values, (QList<int>{int(ViewMode::WindowFullscreen), int(ViewMode::GroupFullscreen), int(ViewMode::PaneFullscreen)}));
         auto* zen = namedItem(page, QStringLiteral("SettingControl/window.zenFullscreenMode")); QVERIFY(zen);
+        QCOMPARE(zen->property("currentIndex").toInt(), 0);
         scrollTo(page, zen);
         zen->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(zen->hasActiveFocus());
         QTest::keyClick(view, Qt::Key_End);
         QTRY_COMPARE(manager.behavior().zenFullscreenMode, ViewMode::PaneFullscreen);
+        QTest::keyClick(view, Qt::Key_Home);
+        QTRY_COMPARE(manager.behavior().zenFullscreenMode, ViewMode::WindowFullscreen);
+        for (int step = 1; step <= steps; ++step) {
+            QTest::keyClick(view, Qt::Key_Down);
+            QTRY_COMPARE(int(manager.behavior().zenFullscreenMode), int(ViewMode::WindowFullscreen) + step);
+        }
+        QCOMPARE(manager.behavior().zenFullscreenMode, mode);
         QCOMPARE(manager.viewMode(f.window), ViewMode::Normal); QVERIFY(!manager.zenMode(f.window));
+        const auto preferred = manager.preferredBarVisibility(f.window);
+        const auto layout = manager.model().toJson();
+        const auto pane = page->property("paneId").toUuid();
         QVERIFY(manager.execute(QStringLiteral("window.zen.toggle"), {}, f.window));
-        QCOMPARE(manager.viewMode(f.window), ViewMode::PaneFullscreen); QVERIFY(manager.zenMode(f.window));
+        QCOMPARE(manager.viewMode(f.window), mode); QVERIFY(manager.zenMode(f.window));
+        QTRY_VERIFY(view->windowStates() & Qt::WindowFullScreen);
+        QCOMPARE(manager.barVisibility(f.window), (BarVisibility{false, false, false, false}));
         QVERIFY(!manager.saveLayout().value("windows").toArray().first().toObject().contains("viewState"));
+        QVERIFY(manager.execute(QStringLiteral("window.zen.toggle"), {}, f.window));
+        QVERIFY(!manager.zenMode(f.window)); QCOMPARE(manager.viewMode(f.window), mode);
+        QCOMPARE(manager.barVisibility(f.window), preferred);
         QVERIFY(manager.execute(QStringLiteral("window.fullscreen.exit"), {}, f.window));
-        QCOMPARE(manager.viewMode(f.window), ViewMode::Normal); QVERIFY(!manager.zenMode(f.window));
-        QCOMPARE(manager.behavior().zenFullscreenMode, ViewMode::PaneFullscreen);
+        QCOMPARE(manager.viewMode(f.window), ViewMode::Normal);
+        QTRY_VERIFY(!(view->windowStates() & Qt::WindowFullScreen));
+        QCOMPARE(manager.model().toJson(), layout);
+        QCOMPARE(f.workspace->content(pane), page);
+        QCOMPARE(manager.behavior().zenFullscreenMode, mode);
+        auto behavior = manager.behavior();
+        behavior.zenFullscreenMode = ViewMode::WindowFullscreen;
+        manager.setBehavior(behavior);
+        QTRY_COMPARE(zen->property("currentIndex").toInt(), 0);
         QTRY_COMPARE(shownRows(page), allSettingKeys());
+    }
+
+    // In zen every bar control shows its bar hidden. Choosing one, on a page
+    // moved to another window, leaves zen in that window only: full screen
+    // stays, and the window's preferences return with that bar shown.
+    void visibilityControlsLeaveZenInTheirCurrentWindow_data()
+    {
+        QTest::addColumn<int>("bar");
+        QTest::newRow("toolbars") << 0; QTest::newRow("status") << 1;
+        QTest::newRow("tabs") << 2; QTest::newRow("sidebars") << 3;
+    }
+    void visibilityControlsLeaveZenInTheirCurrentWindow()
+    {
+        QFETCH(int, bar);
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        const auto second = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Second"), QSize(1000, 900)});
+        manager.addTab(second, {QStringLiteral("Other")});
+        const auto prefer = [&](WindowId window, const BarVisibility& bars) {
+            manager.setToolbarsVisible(window, bars.toolbars); manager.setStatusBarVisible(window, bars.statusBar);
+            manager.setTabBarsVisible(window, bars.tabBars); manager.setSideBarsVisible(window, bars.sideBars);
+        };
+        const BarVisibility source{true, true, false, false}, target{false, false, true, true};
+        prefer(f.window, source); prefer(second, target);
+        auto* page = f.open(); QVERIFY(page);
+        const auto pane = page->property("paneId").toUuid();
+        QVERIFY(manager.moveTabToWindow(f.tab(page), second));
+        auto* view = f.workspace->window(second);
+        QTRY_COMPARE(page->window(), view);
+        const QStringList ids{"window.visibility.toolbars", "window.visibility.statusBar", "window.visibility.tabBars", "window.visibility.sideBars"};
+        const auto shows = [&](const BarVisibility& bars) {
+            const bool values[]{bars.toolbars, bars.statusBar, bars.tabBars, bars.sideBars};
+            for (int index = 0; index < ids.size(); ++index)
+                if (namedItem(page, QStringLiteral("SettingControl/") + ids.at(index))->property("checked").toBool() != values[index]) return false;
+            return true;
+        };
+        QTRY_VERIFY(shows(target));
+        QVERIFY(manager.execute(QStringLiteral("window.fullscreen.toggle"), {}, second));
+        QVERIFY(manager.execute(QStringLiteral("window.zen.toggle"), {}, second));
+        QVERIFY(manager.zenMode(second)); QCOMPARE(manager.viewMode(second), ViewMode::WindowFullscreen);
+        QVERIFY(!manager.zenMode(f.window)); QCOMPARE(manager.viewMode(f.window), ViewMode::Normal);
+        QTRY_VERIFY(shows({false, false, false, false}));
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        auto* control = namedItem(page, QStringLiteral("SettingControl/") + ids.at(bar));
+        scrollTo(page, control);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(control));
+        QTRY_VERIFY(!manager.zenMode(second));
+        QCOMPARE(manager.viewMode(second), ViewMode::WindowFullscreen);
+        auto expected = target;
+        bool* fields[]{&expected.toolbars, &expected.statusBar, &expected.tabBars, &expected.sideBars};
+        *fields[bar] = true;
+        QCOMPARE(manager.preferredBarVisibility(second), expected);
+        QCOMPARE(manager.barVisibility(second), expected);
+        QTRY_VERIFY(shows(expected));
+        QCOMPARE(manager.preferredBarVisibility(f.window), source);
+        QCOMPARE(f.workspace->content(pane), page);
     }
 
     // Splitting the settings tab makes a second built-in page, not one from
