@@ -362,6 +362,38 @@ private slots:
         QCOMPARE(group->count(), 22);
     }
 
+    // The strip's scrollbar is drawn over its tabs: neither hovering the
+    // strip, which shows it, nor scrolling moves the page or changes the
+    // current tab. The page stays below the strip at any width and takes the
+    // strip's place while the strip is hidden.
+    void theScrollbarOverlaysTheTabsWithoutMovingThePage()
+    {
+        LoneGroup lone(12, QStringLiteral("Long workspace tab %1"));
+        lone.place(QRect(20, 20, 380, 240));
+        QVERIFY(lone.show());
+        auto* group = lone.group;
+        QVERIFY(lone.strip().maximumScrollOffset() > 0);
+        const auto strip = group->stripRect(), page = group->contentRect();
+        QVERIFY(page.top() > strip.bottom());
+        QTest::mouseMove(&lone.window, group->mapToScene(QPointF(strip.center())).toPoint());
+        settle();
+        QCOMPARE(group->stripRect(), strip); QCOMPARE(group->contentRect(), page);
+        const int current = group->currentIndex();
+        setOffset(group, lone.strip().maximumScrollOffset() / 2);
+        settle();
+        QVERIFY(lone.strip().scrollOffset() > 0);
+        QCOMPARE(group->currentIndex(), current);
+        QCOMPARE(group->contentRect(), page);
+        for (const int width : {520, 280}) {
+            lone.place(QRect(20, 20, width, 240));
+            QVERIFY(group->contentRect().top() > group->stripRect().bottom());
+        }
+        group->setTabBarVisible(false); settle();
+        QVERIFY(group->contentRect().top() < strip.bottom());
+        group->setTabBarVisible(true); settle();
+        QVERIFY(group->contentRect().top() > group->stripRect().bottom());
+    }
+
     void underfilledStripNeverScrolls()
     {
         LoneGroup lone(3, QStringLiteral("%1")); lone.window.resize(940, 400); lone.place({450, 20, 460, 300}); QVERIFY(lone.show());

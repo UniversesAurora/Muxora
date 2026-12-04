@@ -419,10 +419,21 @@ private slots:
         QTRY_VERIFY(!dock->rail(Edge::Bottom));
     }
 
-    // A sidebar panel shows only its chosen tab, without a strip; its pin
-    // button pins that tab alone and closes the panel.
+    // A sidebar panel on any edge shows only its chosen tab, without a
+    // strip; its pin button pins that tab alone with the same content and
+    // closes the panel. The pinned group offers its tab list and unpin
+    // actions.
+    void aPanelShowsOnlyItsTabAndPinsOnlyThatTab_data()
+    {
+        QTest::addColumn<int>("edge");
+        QTest::newRow("left") << int(Edge::Left);
+        QTest::newRow("right") << int(Edge::Right);
+        QTest::newRow("top") << int(Edge::Top);
+        QTest::newRow("bottom") << int(Edge::Bottom);
+    }
     void aPanelShowsOnlyItsTabAndPinsOnlyThatTab()
     {
+        QFETCH(int, edge); const auto side = Edge(edge);
         WindowManager manager(WindowManager::Presentation::External);
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -430,7 +441,7 @@ private slots:
         manager.addTab(window, named(QStringLiteral("Center")));
         const auto a = manager.addTab(window, named(QStringLiteral("A")));
         const auto b = manager.addTab(window, named(QStringLiteral("B")));
-        QVERIFY(manager.moveTabToEdge(a, Edge::Left));
+        QVERIFY(manager.moveTabToEdge(a, side));
         QVERIFY(manager.moveTab(b, manager.model().groupForTab(a)));
         QTRY_VERIFY(workspace.window(window));
         auto* quickWindow = workspace.window(window);
@@ -453,8 +464,18 @@ private slots:
         QTRY_COMPARE(manager.model().group(manager.model().groupForTab(a))->location, GroupLocation::Pinned);
         QCOMPARE(manager.model().group(manager.model().groupForTab(b))->location, GroupLocation::AutoHide);
         QTRY_VERIFY(!dock->peek());
-        QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 1);
-        QCOMPARE(dock->rail(Edge::Left)->buttons().first()->tab(), b);
+        QTRY_VERIFY(dock->rail(side) && dock->rail(side)->buttons().size() == 1);
+        QCOMPARE(dock->rail(side)->buttons().first()->tab(), b);
+        QCOMPARE(workspace.content(manager.model().tab(a)->activePane), aContent);
+        QTRY_VERIFY(shownIn(aContent, quickWindow));
+        auto* pinned = dock->group(manager.model().groupForTab(a)); QVERIFY(pinned);
+        QVERIFY(pinned->findChild<quick::ButtonItem*>(QStringLiteral("TabListButton")));
+        for (const auto* tip : {"Unpin current tab", "Unpin all sidebar tabs"}) {
+            bool found = false;
+            for (auto* button : pinned->findChildren<quick::ButtonItem*>())
+                found |= button->isVisible() && button->toolTip() == QCoreApplication::translate("WindowSystem", tip);
+            QVERIFY2(found, tip);
+        }
         QVERIFY(manager.model().validate().ok);
     }
 
@@ -595,6 +616,75 @@ private slots:
         QCOMPARE(dock->groupRect(otherGroup), otherRect);
         const auto saved = model.pinnedLayout(window, side);
         QCOMPARE(saved->id, tree->id); QVERIFY(saved->ratio > tree->ratio);
+        QVERIFY(model.validate());
+    }
+
+    // Dragging the divider between central groups, and the one between two
+    // panes of a tab, changes the ratio of that same split and keeps every
+    // content; resizing the window in between replaces nothing.
+    void centralAndPaneDividersKeepTheirSplitsAndContent_data()
+    {
+        QTest::addColumn<bool>("stacked");
+        QTest::newRow("side-by-side") << false;
+        QTest::newRow("stacked") << true;
+    }
+    void centralAndPaneDividersKeepTheirSplitsAndContent()
+    {
+        QFETCH(bool, stacked);
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Dividers"), QSize(1100, 760)});
+        const auto first = manager.addTab(window, named(QStringLiteral("First")));
+        const auto firstPane = manager.model().tab(first)->activePane;
+        const auto secondPane = manager.splitPane(first, firstPane, Placement::Right);
+        QVERIFY(!secondPane.isNull());
+        const auto second = manager.addTab(window, named(QStringLiteral("Second")));
+        QVERIFY(manager.moveTab(second, manager.model().groupForTab(first), stacked ? Placement::Bottom : Placement::Right));
+        QVERIFY(manager.activateTab(first));
+        QTRY_VERIFY(workspace.window(window));
+        auto* quickWindow = workspace.window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
+        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QVERIFY(dock);
+        const QPointer<QQuickItem> firstContent = workspace.content(firstPane), paneContent = workspace.content(secondPane);
+        const QPointer<QQuickItem> secondContent = workspace.content(manager.model().tab(second)->activePane);
+        QTRY_VERIFY(shownIn(firstContent, quickWindow) && shownIn(paneContent, quickWindow) && shownIn(secondContent, quickWindow));
+        const auto& model = manager.model();
+        const auto drag = [&](QUuid node, QPoint delta) {
+            for (auto* splits : dock->findChildren<quick::SplitTreeItem*>()) {
+                const auto divider = splits->dividerRect(node);
+                if (divider.isEmpty()) continue;
+                const QPoint grab = splits->mapToScene(QPointF(divider.center())).toPoint();
+                QTest::mousePress(quickWindow, Qt::LeftButton, Qt::NoModifier, grab);
+                QTest::mouseMove(quickWindow, grab + delta);
+                QTest::mouseRelease(quickWindow, Qt::LeftButton, Qt::NoModifier, grab + delta);
+                return true;
+            }
+            return false;
+        };
+        const auto keepsContent = [&] {
+            return workspace.content(firstPane) == firstContent && workspace.content(secondPane) == paneContent
+                && workspace.content(model.tab(second)->activePane) == secondContent
+                && shownIn(firstContent, quickWindow) && shownIn(paneContent, quickWindow) && shownIn(secondContent, quickWindow);
+        };
+        const auto central = model.window(window)->central;
+        QVERIFY(central && !central->isLeaf());
+        const auto centralRatio = central->ratio;
+        QVERIFY(drag(central->id, stacked ? QPoint(0, 45) : QPoint(45, 0)));
+        QTRY_VERIFY(model.window(window)->central->ratio > centralRatio);
+        QCOMPARE(model.window(window)->central->id, central->id);
+        QVERIFY(keepsContent());
+        quickWindow->resize(quickWindow->width() - 100, quickWindow->height() - 80);
+        QTRY_COMPARE(quickWindow->width(), 1000);
+        QVERIFY(keepsContent());
+        const auto panes = model.tab(first)->panes;
+        QVERIFY(panes && !panes->isLeaf());
+        const auto paneRatio = panes->ratio;
+        QVERIFY(drag(panes->id, QPoint(30, 0)));
+        QTRY_VERIFY(model.tab(first)->panes->ratio > paneRatio);
+        QCOMPARE(model.tab(first)->panes->id, panes->id);
+        QVERIFY(keepsContent());
         QVERIFY(model.validate());
     }
 

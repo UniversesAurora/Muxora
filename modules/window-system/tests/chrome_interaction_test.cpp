@@ -62,6 +62,7 @@ private slots:
     void insertionRightOfElasticSpansToTheRightNeighbour();
     void removalRightOfElasticKeepsTheStripsBeforeInPlace();
     void stripConstraintsProtectContentThroughSizingAndRestore();
+    void flexibleSpaceIsOfferedOnlyWhereTheUserCanChangeIt();
     void partialRestoreIgnoresUnavailableStripsButRejectsMalformedKnownRows();
     void extremeRequestedWidthsRemainBoundedAndRestorable();
     void resettingWidthsKeepsTheCorrectAnchorAndOtherRequests_data();
@@ -1310,6 +1311,36 @@ void ChromeInteractionTest::stripCustomizationsSurviveWindowKindConversions()
     QTRY_VERIFY(manager.toolbarState(id, "floating-menu"));
     QCOMPARE(windowRecord(manager.saveLayout(), id).value("strips").toObject(), floating);
     QCOMPARE(windowRecord(manager.saveLayout(), id).value("stripLayouts").toObject().value("workbench").toObject(), workbench);
+}
+
+// "Flexible space" sits after "Reset size", outside the customize submenu,
+// and turns the strip's sizing on and off through its command. A strip that
+// must be elastic, and the strips sharing its row, do not offer it.
+void ChromeInteractionTest::flexibleSpaceIsOfferedOnlyWhereTheUserCanChangeIt()
+{
+    Host h(800);
+    StripConstraints required; required.elasticRequired = true;
+    h.addContent("required", 96, StripSizing::Elastic, required);
+    h.addContent("ordinary", 100);
+    h.addContent("other", 100);
+    h.arrange({{"required", "ordinary"}, {"other"}}, false);
+    for (const auto* id : {"required", "ordinary"}) {
+        const auto options = h.options(id);
+        QCOMPARE(options.size(), 2);
+        QCOMPARE(options[0].id, QStringLiteral("StripResetWidthAction"));
+        QCOMPARE(options[1].id, QStringLiteral("StripCustomizeMenu"));
+        QVERIFY(!entry(options, "StripElasticAction"));
+    }
+    for (const bool elastic : {true, false}) {
+        const auto options = h.options("other");
+        QCOMPARE(options.size(), 3);
+        QCOMPARE(options[0].id, QStringLiteral("StripResetWidthAction"));
+        QCOMPARE(options[1].id, QStringLiteral("StripElasticAction"));
+        QCOMPARE(options[1].action.checked, std::optional<bool>(!elastic));
+        QVERIFY(!entry(options[2].children, "StripElasticAction"));
+        h.run(options[1].commandId, options[1].arguments);
+        QCOMPARE(h.host->toolbarState("other")->elastic, elastic);
+    }
 }
 
 QTEST_MAIN(ChromeInteractionTest)
