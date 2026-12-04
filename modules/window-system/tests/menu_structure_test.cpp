@@ -167,6 +167,9 @@ private slots:
     void tabAppearanceTogglesAreClassifiedAndChecked();
     void wheelRowsRequireMultilineAndResetWithIt_data();
     void wheelRowsRequireMultilineAndResetWithIt();
+    void cascadingMenusKeepTheParentMenu();
+    void tabBarMenusOfferTheirOwnKindOfBar_data();
+    void tabBarMenusOfferTheirOwnKindOfBar();
     void contextMenusMoveTheClickedTabOrPane_data();
     void contextMenusMoveTheClickedTabOrPane();
     void floatingChromeHasOnlyItsLocalStrips();
@@ -560,6 +563,119 @@ void MenuStructureTest::wheelRowsRequireMultilineAndResetWithIt()
     QVERIFY(state(wheel).visible && !state(wheel).enabled);
     QCoreApplication::processEvents(); QCOMPARE(changes.count(), 4);
     QVERIFY(manager.model().tab(tab)); QVERIFY(manager.model().validate().ok);
+}
+
+// Opening a submenu refreshes the commands' state. Done again and again, it
+// keeps the parent menu as it was: the same rows, none of them changed,
+// the parent's row still highlighted and the menu in its place.
+void MenuStructureTest::cascadingMenusKeepTheParentMenu()
+{
+    QuickFixture f;
+    auto& manager = *f.manager;
+    const auto first = manager.createWindow(); manager.addTab(first, TabOptions{"A", "label", {}});
+    const auto second = manager.createWindow(); manager.addTab(second, TabOptions{"B", "label", {}});
+    const auto floating = manager.createWindow(WindowKind::Floating, {}, first); manager.addTab(floating, TabOptions{"C", "label", {}});
+    auto* view = f.show(first); QVERIFY(view);
+    auto* parent = openRoot(view, QStringLiteral("window")); QVERIFY(parent);
+    const auto rows = [&] {
+        QList<QQuickItem*> found, pending{parent->contentItem()};
+        while (!pending.isEmpty()) {
+            auto* item = pending.takeFirst();
+            if (item->property("entry").value<QObject*>()) found.append(item);
+            pending += item->childItems();
+        }
+        return found;
+    };
+    for (const auto window : {first, second, floating})
+        QTRY_VERIFY(namedItem(parent->contentItem(), window.toString(QUuid::WithoutBraces)));
+    const auto before = rows();
+    std::vector<std::unique_ptr<QSignalSpy>> changes;
+    for (auto* row : before) changes.push_back(std::make_unique<QSignalSpy>(row->property("entry").value<QObject*>(), SIGNAL(changed())));
+    const auto geometry = parent->geometry();
+    const auto opened = [](QQuickWindow* owner) {
+        QQuickWindow* menu = nullptr;
+        return QTest::qWaitFor([&] { return (menu = popup(owner)); }) && QTest::qWaitForWindowExposed(menu) ? menu : nullptr;
+    };
+    for (int iteration = 0; iteration < 3; ++iteration) {
+        QVERIFY(highlight(parent, QStringLiteral("window.cycle")));
+        QTest::keyClick(parent, Qt::Key_Right);
+        auto* child = opened(parent); QVERIFY(child);
+        QVERIFY(highlight(child, QStringLiteral("window.cycle.family")));
+        QTest::keyClick(child, Qt::Key_Right);
+        auto* grandchild = opened(child); QVERIFY(grandchild);
+        QCOMPARE(rows(), before);
+        QCOMPARE(parent->geometry(), geometry);
+        QVERIFY(namedItem(parent->contentItem(), QStringLiteral("window.cycle"))->property("highlighted").toBool());
+        QTest::keyClick(grandchild, Qt::Key_Left);
+        QTRY_VERIFY(!popup(child));
+        QTest::keyClick(child, Qt::Key_Left);
+        QTRY_VERIFY(!popup(parent));
+    }
+    for (const auto& spy : changes) QCOMPARE(spy->count(), 0);
+    QTest::keyClick(parent, Qt::Key_Escape);
+    QTRY_VERIFY(!popup(view));
+    QVERIFY(manager.model().validate().ok);
+}
+
+void MenuStructureTest::tabBarMenusOfferTheirOwnKindOfBar_data()
+{
+    QTest::addColumn<bool>("pinned");
+    QTest::newRow("central") << false; QTest::newRow("pinned") << true;
+}
+
+// A tab bar's menu has the icon and number toggles and the placement of its
+// own kind of bar, central or pinned sidebar. Row options follow multiline,
+// and the wheel needs rows that fold (tab strip design 3.4).
+void MenuStructureTest::tabBarMenusOfferTheirOwnKindOfBar()
+{
+    QFETCH(bool, pinned);
+    WindowManager manager(WindowManager::Presentation::External);
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, TabOptions{"Target", "label", {}});
+    if (pinned) QVERIFY(manager.moveTabToEdge(tab, Edge::Left, true));
+    const auto group = manager.model().groupForTab(tab);
+    auto context = manager.context(window);
+    context.group = group; context.tab = tab;
+    QVector<MenuItemDescription> menu;
+    const auto row = [&](const QString& id) -> const MenuItemDescription* {
+        menu = describeTabPresentationMenu(&manager, context);
+        const auto* item = itemWithId(menu, id);
+        return item && item->action.visible ? item : nullptr;
+    };
+    const auto choose = [&](const QString& id) {
+        const auto* item = row(id);
+        if (!item || !item->action.enabled) return false;
+        auto chosen = context; chosen.args = item->arguments;
+        return manager.executeInContext(item->commandId, chosen);
+    };
+    const QString icons = pinned ? "presentation.toggleSidebarIcons" : "presentation.toggleIcons";
+    const QString numbers = pinned ? "presentation.toggleSidebarNumbers" : "presentation.toggleNumbers";
+    QVERIFY(row(icons) && row(numbers));
+    QCOMPARE(row(icons)->action.checked, std::optional<bool>(!pinned));
+    QCOMPARE(row(numbers)->action.checked, std::optional<bool>(false));
+    QVERIFY(!row(pinned ? "presentation.toggleIcons" : "presentation.toggleSidebarIcons"));
+    QVERIFY(!row(pinned ? "presentation.toggleNumbers" : "presentation.toggleSidebarNumbers"));
+    QVERIFY(row("presentation.toggleMultiline"));
+    QCOMPARE(row("presentation.toggleMultiline")->action.checked, std::optional<bool>(false));
+    QVERIFY(!row("presentation.toggleWheelExpandRows"));
+    QVERIFY(choose("presentation.toggleMultiline"));
+    QVERIFY(manager.tabAppearance().multiline);
+    QVERIFY(row("presentation.toggleWheelExpandRows") && !row("presentation.toggleWheelExpandRows")->action.enabled);
+    QVERIFY(choose("presentation.setRowExpansion.push"));
+    QCOMPARE(manager.tabAppearance().rowExpansion, TabRowExpansion::Push);
+    QCOMPARE(row("presentation.toggleAllRows")->action.checked, std::optional<bool>(true));
+    QVERIFY(choose("presentation.toggleAllRows"));
+    QVERIFY(!manager.tabAppearance().showAllRows);
+    QVERIFY(choose("presentation.toggleWheelExpandRows"));
+    QVERIFY(manager.tabAppearance().wheelExpandRows);
+    const QString placement = pinned ? "presentation.setPinnedPlacement" : "presentation.setCentralPlacement";
+    QVERIFY(!row(pinned ? "presentation.setCentralPlacement.top" : "presentation.setPinnedPlacement.top"));
+    QCOMPARE(row(placement + ".top")->action.checked, std::optional<bool>(true));
+    QCOMPARE(row(placement + ".bottom")->action.checked, std::optional<bool>(false));
+    QVERIFY(choose(placement + ".bottom"));
+    QCOMPARE(pinned ? manager.tabAppearance().pinnedPlacement : manager.tabAppearance().centralPlacement, TabBarPlacement::Bottom);
+    QCOMPARE(pinned ? manager.tabAppearance().centralPlacement : manager.tabAppearance().pinnedPlacement, TabBarPlacement::Top);
+    QCOMPARE(manager.model().groupForTab(tab), group); QVERIFY(manager.model().validate().ok);
 }
 
 void MenuStructureTest::contextMenusMoveTheClickedTabOrPane_data()

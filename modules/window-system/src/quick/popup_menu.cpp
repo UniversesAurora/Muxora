@@ -10,6 +10,7 @@
 #include <window_system/ui_scale.hpp>
 #include <window_system/interface_appearance.hpp>
 #include <QFontMetrics>
+#include <QtMath>
 #include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -535,6 +536,30 @@ bool PopupMenu::open(QQuickItem* anchor, QPoint globalPosition, const QVector<Me
     syncMenu(menu_.get(), rows_, items);
     const auto position = anchor->mapFromGlobal(globalPosition);
     return QMetaObject::invokeMethod(menu_.get(), "showAt", Q_ARG(QQuickItem*, anchor), Q_ARG(QPointF, position));
+}
+
+bool PopupMenu::open(QQuickItem* anchor, const QRect& trigger, const QVector<MenuItemDescription>& items)
+{
+    if (!open(anchor, trigger.bottomLeft() + QPoint(0, 1), items)) return false;
+    trigger_ = trigger;
+    anchor_ = anchor;
+    // The rows settle the menu's size after it opens; Qt alone would shift
+    // the menu onto the screen and over the trigger.
+    connect(menu_.get(), SIGNAL(widthChanged()), this, SLOT(placeDropDown()));
+    connect(menu_.get(), SIGNAL(heightChanged()), this, SLOT(placeDropDown()));
+    placeDropDown();
+    return true;
+}
+
+void PopupMenu::placeDropDown()
+{
+    if (!menu_ || !anchor_ || !anchor_->window()) return;
+    const auto* screen = QGuiApplication::screenAt(trigger_.center());
+    if (!screen) screen = anchor_->window()->screen();
+    const QSize size(qCeil(menu_->property("width").toReal()), qCeil(menu_->property("height").toReal()));
+    const auto position = anchor_->mapFromGlobal(popupMenuPosition(trigger_, size, screen->availableGeometry()));
+    menu_->setProperty("x", position.x());
+    menu_->setProperty("y", position.y());
 }
 
 QQuickItem* PopupMenu::createMenuBar(QQuickItem* parent, const QVector<MenuItemDescription>& items)

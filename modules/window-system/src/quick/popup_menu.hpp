@@ -79,6 +79,10 @@ public:
     explicit PopupMenu(const Theme& theme, QObject* parent = nullptr);
     ~PopupMenu() override;
     bool open(QQuickItem* anchor, QPoint globalPosition, const QVector<MenuItemDescription>& items);
+    // Drops the menu from a trigger rectangle in global coordinates, as the
+    // Widgets menus do: left edges below it, or right edges above it where
+    // the trigger's screen has no room.
+    bool open(QQuickItem* anchor, const QRect& trigger, const QVector<MenuItemDescription>& items);
     QQuickItem* createMenuBar(QQuickItem* parent, const QVector<MenuItemDescription>& items);
     void setExcludedRoots(const QStringList& excluded);
     [[nodiscard]] const QVector<MenuItemDescription>& menuBarItems() const { return barItems_; }
@@ -111,6 +115,8 @@ signals:
     void closed();
 protected:
     bool eventFilter(QObject* object, QEvent* event) override;
+private slots:
+    void placeDropDown();
 private:
     friend class MenuBarOverflow;
     struct Row {
@@ -136,6 +142,8 @@ private:
     qreal scale_ = 1;
     bool mnemonicsShown_ = keyboardCuesAlwaysShown();
     QSize maximumSize_;
+    QRect trigger_;
+    QPointer<QQuickItem> anchor_;
     std::unique_ptr<QObject> menu_;
     QHash<QObject*, QPointer<QObject>> menuWindows_;
     QVector<Row> rows_;

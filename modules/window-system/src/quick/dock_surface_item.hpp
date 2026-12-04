@@ -122,6 +122,8 @@ public:
     // Runs a chosen command item in the given context; tab, text editing
     // and new-tab items act on their targets.
     PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, QPoint global, TabBarItem* strip = nullptr, QQuickItem* editor = nullptr);
+    // A menu dropped from a trigger rectangle in global coordinates.
+    PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, const QRect& trigger, TabBarItem* strip);
 signals:
     void paneMenuRequested(TabId tab, PaneId pane, QPoint global, QQuickItem* source);
 
@@ -141,6 +143,8 @@ private:
         int available = 0;
         std::optional<int> dragged;
     };
+    // A themed menu wired to run its rows in the context, not yet open.
+    PopupMenu* createMenu(const CommandContext& context, TabBarItem* strip, QQuickItem* editor);
     GroupItem* ensureGroup(GroupId id, const GroupRecord& record);
     void releaseGroup(GroupId id);
     // How the strip looked before its tabs changed, to play the change from

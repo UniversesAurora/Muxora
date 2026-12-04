@@ -81,13 +81,23 @@ Basic.ComboBox {
         background: Rectangle { color: row.selected ? control.style.colors.selection : "transparent" }
     }
     popup: Basic.Popup {
-        y: control.height
-        width: Math.max(control.width, list.contentItem.childrenRect.width)
+        // Below the control, or above it where the screen has no room, and
+        // a wide list keeps its right edge on the control's, as the menus.
+        readonly property point place: visible ? control.style.dropDownPosition(control, width, height) : Qt.point(0, control.height)
+        x: place.x
+        y: place.y
+        // Rows take the list's width, so measure what their text needs.
+        width: Math.max(control.width, list.widestRow + leftPadding + rightPadding)
         implicitHeight: Math.min(list.contentHeight + 2 * padding, 360 * control.unit)
         padding: 3 * control.unit
         popupType: Basic.Popup.Window
         contentItem: ListView {
             id: list
+            readonly property real widestRow: {
+                let widest = 0
+                for (const row of contentItem.children) widest = Math.max(widest, row.implicitWidth)
+                return widest
+            }
             clip: true
             implicitHeight: contentHeight
             model: control.popup.visible ? control.delegateModel : null

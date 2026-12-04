@@ -4,6 +4,7 @@
 #include <window_system/theme.hpp>
 #include <QFont>
 #include <QObject>
+#include <QPointF>
 #include <QVariantMap>
 #include <qqmlintegration.h>
 
@@ -46,6 +47,9 @@ public:
     // Hover tips for the controls, as the other Quick controls show them.
     Q_INVOKABLE void showToolTip(QQuickItem* anchor, const QString& text) const;
     Q_INVOKABLE void hideToolTip(QQuickItem* anchor) const;
+    // Where a drop-down list of this size goes, in its control's coordinates:
+    // the anchored policy of the menus (popupMenuPosition).
+    Q_INVOKABLE QPointF dropDownPosition(QQuickItem* control, qreal width, qreal height) const;
 
 signals:
     void changed();

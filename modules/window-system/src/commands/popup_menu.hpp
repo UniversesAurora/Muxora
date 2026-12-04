@@ -5,13 +5,10 @@
 #include <QMouseEvent>
 #include <QKeyEvent>
 #include <QRect>
+#include "platform/popup_frame.hpp"
 
 namespace window_system {
 
-// Anchor geometry is global and uses the trigger's screen, including monitors
-// left of the primary screen. Prefer matching left edges below the trigger;
-// fall back to matching right edges above it before clamping to the work area.
-[[nodiscard]] QPoint popupMenuPosition(const QRect& anchor, QSize menuSize, const QRect& available);
 void setPopupAnchor(QMenu* menu, const QRect& globalTriggerRect);
 // Menu and combo-popup clients share the same square native frame policy.
 void preparePopupFrame(QWidget* popup);

@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MIT
 #include "settings_style.hpp"
 #include "tool_tip.hpp"
+#include "platform/popup_frame.hpp"
 
 #include <window_system/ui_scale.hpp>
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QGuiApplication>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QScreen>
+#include <QtMath>
 #include <algorithm>
 
 namespace window_system::quick {
@@ -52,5 +57,14 @@ void SettingsStyle::setTheme(const Theme& theme)
 
 void SettingsStyle::showToolTip(QQuickItem* anchor, const QString& text) const { quick::showToolTip(anchor, theme_, text); }
 void SettingsStyle::hideToolTip(QQuickItem* anchor) const { quick::hideToolTip(anchor); }
+
+QPointF SettingsStyle::dropDownPosition(QQuickItem* control, qreal width, qreal height) const
+{
+    if (!control->window()) return {0, control->height()};
+    const QRect trigger(control->mapToGlobal(QPointF()).toPoint(), QSize(qCeil(control->width()), qCeil(control->height())));
+    const auto* screen = QGuiApplication::screenAt(trigger.center());
+    if (!screen) screen = control->window()->screen();
+    return control->mapFromGlobal(popupMenuPosition(trigger, QSize(qCeil(width), qCeil(height)), screen->availableGeometry()));
+}
 
 } // namespace window_system::quick

@@ -272,8 +272,19 @@ private slots:
         QTRY_VERIFY(popup(view));
         menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
         action = namedItem(menu->contentItem(), QStringLiteral("presentation.toggleNumbers")); QVERIFY(action);
+        // The strip's menu acts on the window's group: the global toggles show
+        // their values and the group can close; a toggle leaves the group.
+        auto* icons = namedItem(menu->contentItem(), QStringLiteral("presentation.toggleIcons"));
+        auto* plus = namedItem(menu->contentItem(), QStringLiteral("presentation.toggleNewTabButton"));
+        auto* close = namedItem(menu->contentItem(), QStringLiteral("group.close"));
+        QVERIFY(icons && plus && close);
+        QVERIFY(icons->property("checked").toBool() && plus->property("checked").toBool() && !action->property("checked").toBool());
+        QVERIFY(close->isEnabled());
+        const auto group = manager.model().groupForTab(tab);
         QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
         QTRY_VERIFY(manager.tabAppearance().showNumbers);
+        QVERIFY(manager.model().group(group));
+        QCOMPARE(manager.model().groupForTab(tab), group);
     }
 
     // The window list follows windows opened and closed after the bar. The

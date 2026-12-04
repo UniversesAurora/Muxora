@@ -359,6 +359,21 @@ void DockSurfaceItem::releaseGroup(GroupId id)
 PopupMenu* DockSurfaceItem::showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context,
                                QPoint global, TabBarItem* strip, QQuickItem* editor)
 {
+    auto* menu = createMenu(context, strip, editor);
+    if (!menu->open(this, global, items)) { delete menu; return nullptr; }
+    return menu;
+}
+
+PopupMenu* DockSurfaceItem::showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context,
+                               const QRect& trigger, TabBarItem* strip)
+{
+    auto* menu = createMenu(context, strip, nullptr);
+    if (!menu->open(this, trigger, items)) { delete menu; return nullptr; }
+    return menu;
+}
+
+PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, TabBarItem* strip, QQuickItem* editor)
+{
     // Finish the previous hold before opening another menu on the same strip.
     // Its later closed notification must not collapse the new menu's strip.
     delete menu_.data();
@@ -398,7 +413,6 @@ PopupMenu* DockSurfaceItem::showMenu(const QVector<MenuItemDescription>& items, 
         for (auto it = item.arguments.cbegin(); it != item.arguments.cend(); ++it) captured.args.insert(it.key(), it.value());
         owner->executeInContext(item.commandId, captured);
     });
-    if (!menu->open(this, global, items)) { delete menu; return nullptr; }
     return menu;
 }
 
@@ -532,7 +546,7 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id, const GroupRecord& record)
         };
         const auto items = describe();
         if (!self || !group || !owner) return;
-        auto* menu = showMenu(items, captured, trigger.bottomLeft() + QPoint(0, 1), bar);
+        auto* menu = showMenu(items, captured, trigger, bar);
         if (!menu) return;
         menu->setRefreshHandler(describe);
         connect(owner, &WindowManager::commandsChanged, menu, &PopupMenu::requestRefresh);
@@ -545,8 +559,7 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id, const GroupRecord& record)
     view->tabListRequested = [this, view, id](QRect trigger) {
         if (menu_ && menu_->isOpen() && tabListGroup_ == id) { menu_->dismiss(); return; }
         auto captured = manager_.context(window_); captured.group = id;
-        auto* menu = showMenu(describeTabListMenu(&manager_, id), captured,
-            trigger.bottomLeft() + QPoint(0, 1), view->tabBar());
+        auto* menu = showMenu(describeTabListMenu(&manager_, id), captured, trigger, view->tabBar());
         if (!menu) return;
         tabListGroup_ = id;
         view->setTabListOpen(true);

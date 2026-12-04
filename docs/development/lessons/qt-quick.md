@@ -415,3 +415,11 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **原因**：`QWheelEvent` 构造后时间戳是 0。`QQuickFlickable::wheelEvent` 用本次与上次事件的时间差算速度，差值不大于 0 时记下时间就返回，事件被丢掉。
 - **做法**：测试发滚轮事件时用 `setTimestamp` 给出递增的时间，两次之间留一点间隔。
 - **出处**：2026-12-04，pane_settings 迁到 Quick 时的 `wheelScrollsThePageWithoutEditing`，见 [记录](../verification-log/2026-11.md#pane_settings-迁到-quick2026-12-04)。
+
+### 从触发区弹出的菜单和下拉列表要自己定位
+
+- **现象**：窗口靠近屏幕底部时，标签列表和新建标签菜单被往上平移，盖住了触发它们的按钮；设置页的下拉列表比控件宽时，右边贴到屏幕边缘，而不是与控件右对齐。Widgets 版在这两种情况下都翻到触发区上方、右边对齐触发区。
+- **原因**：Qt 6.12 的 `QQuickPopupPositioner` 对窗口类弹出层只在 `allowVerticalFlip`／`allowHorizontalFlip` 打开时翻转，否则只把它平移进屏幕。`QQuickMenu` 只给级联子菜单开横向翻转，`QQuickComboBox` 只开纵向翻转（`qquickcombobox.cpp`、`qquickmenu.cpp`）。另外下拉列表的宽度原来取行的 `childrenRect`，而每行的宽度又绑定到列表宽度，所以列表从不比控件宽。
+- **做法**：从触发区弹出的菜单用 `PopupMenu::open` 的矩形重载，下拉列表用 `SettingsStyle::dropDownPosition`，两者都按 `popupMenuPosition` 算位置，弹出层尺寸变化时重算；列表宽度按各行的 `implicitWidth` 算。
+- **验证**：`QuickPopupMenuTest::droppedMenusKeepToTheirTrigger`、`QuickSettingsTest::dropDownListsKeepToTheirControl`，去掉定位后都失败。
+- **出处**：2026-12-04，3.4 迁移 `popup_menu_test.cpp`，见 [记录](../verification-log/2026-11.md#popup_menu-迁到-quick2026-12-04)。

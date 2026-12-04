@@ -904,6 +904,53 @@ private slots:
         QTRY_VERIFY(!list->property("visible").toBool());
     }
 
+    // A drop-down list wider than its control and with no room below opens
+    // above it with the right edges together, as the menus do; with room it
+    // opens below with the left edges together. Neither changes the choice.
+    void dropDownListsKeepToTheirControl()
+    {
+        quick::SettingsStyle style(defaultTheme());
+        auto controls = createControls(style, R"(
+            SettingComboBox {
+                objectName: "combo"; style: root.style; width: 80; currentChoice: 0
+                model: [{label: "A first choice with a long label", value: 0}, {label: "Second", value: 1},
+                        {label: "Third", value: 2}, {label: "Fourth", value: 3}]
+            })");
+        QVERIFY(controls);
+        QQuickWindow window;
+        window.setFlags(Qt::Tool | Qt::FramelessWindowHint);
+        window.resize(320, 200);
+        controls->setParentItem(window.contentItem());
+        auto* combo = namedItem(controls.get(), QStringLiteral("combo"));
+        auto* list = combo->property("popup").value<QObject*>();
+        const auto area = window.screen()->availableGeometry();
+        for (const bool corner : {true, false}) {
+            if (corner) {
+                window.setPosition(area.right() + 1 - window.width(), area.bottom() + 1 - window.height());
+                controls->setPosition({230, 170});
+            } else {
+                window.setPosition(area.topLeft() + QPoint(20, 20));
+                controls->setPosition({});
+            }
+            window.show(); window.requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(&window));
+            const QRect trigger(combo->mapToGlobal(QPointF()).toPoint(), combo->size().toSize());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, centre(combo));
+            QTRY_VERIFY(popup(&window));
+            auto* shown = popup(&window);
+            QVERIFY(QTest::qWaitForWindowExposed(shown));
+            QVERIFY(shown->width() > trigger.width());
+            const auto expected = corner
+                ? QPoint(trigger.right() + 1 - shown->width(), trigger.top() - shown->height())
+                : trigger.bottomLeft() + QPoint(0, 1);
+            QTRY_COMPARE(shown->position(), expected);
+            QVERIFY(area.contains(shown->geometry()));
+            QVERIFY(QMetaObject::invokeMethod(list, "close"));
+            QTRY_VERIFY(!popup(&window));
+            QCOMPARE(combo->property("currentIndex").toInt(), 0);
+        }
+    }
+
     // Settings and shortcuts open as one tab each; opening again finds that
     // tab, also once it has moved to a window of its own. The host's factory
     // makes neither page.

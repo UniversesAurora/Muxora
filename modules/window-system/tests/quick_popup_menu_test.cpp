@@ -12,6 +12,7 @@
 #include "quick/tab_bar_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "native_input.hpp"
+#include "platform/popup_frame.hpp"
 #include "quick_menu_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -247,6 +248,53 @@ private slots:
         QTRY_COMPARE(closed.count(), 1);
     }
 
+    void positionPrefersLeftBelowAndFallsBackRightAbove_data()
+    {
+        QTest::addColumn<QRect>("anchor"); QTest::addColumn<QSize>("size");
+        QTest::addColumn<QRect>("available"); QTest::addColumn<QPoint>("expected");
+        const QRect screen(0, 0, 1000, 800);
+        QTest::newRow("left-below") << QRect(120, 90, 80, 24) << QSize(240, 170) << screen << QPoint(120, 114);
+        QTest::newRow("right-below") << QRect(950, 90, 40, 24) << QSize(240, 170) << screen << QPoint(750, 114);
+        QTest::newRow("left-above") << QRect(120, 740, 80, 24) << QSize(240, 170) << screen << QPoint(120, 570);
+        QTest::newRow("right-above") << QRect(950, 740, 40, 24) << QSize(240, 170) << screen << QPoint(750, 570);
+        QTest::newRow("negative-monitor") << QRect(-1900, -720, 80, 24) << QSize(240, 170)
+            << QRect(-1920, -800, 1920, 800) << QPoint(-1900, -696);
+        QTest::newRow("oversize-clamp") << QRect(120, 90, 80, 24) << QSize(1240, 1170) << screen << QPoint(0, 0);
+        QTest::newRow("trigger-outside-workarea") << QRect(-10, -10, 5, 5) << QSize(240, 170) << screen << QPoint(0, 0);
+    }
+    void positionPrefersLeftBelowAndFallsBackRightAbove()
+    {
+        QFETCH(QRect, anchor); QFETCH(QSize, size); QFETCH(QRect, available); QFETCH(QPoint, expected);
+        QCOMPARE(popupMenuPosition(anchor, size, available), expected);
+    }
+
+    // A menu dropped from a trigger keeps to it on the trigger's screen: in
+    // the work area's corner its right edge meets the trigger's above it,
+    // elsewhere its left edge does below it.
+    void droppedMenusKeepToTheirTrigger()
+    {
+        QQuickWindow window;
+        window.resize(320, 200); window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        const auto area = window.screen()->availableGeometry();
+        const QRect corner(area.right() - 32, area.bottom() - 30, 30, 24);
+        const QRect open(area.left() + 20, area.top() + 20, 30, 24);
+        for (const auto& trigger : {corner, open}) {
+            PopupMenu menu(defaultTheme());
+            QVERIFY(menu.open(window.contentItem(), trigger, {action("First command"), action("Second command")}));
+            QTRY_VERIFY(popup(&window));
+            auto* shown = popup(&window);
+            QVERIFY(QTest::qWaitForWindowExposed(shown));
+            const auto expected = trigger == corner
+                ? QPoint(trigger.right() + 1 - shown->width(), trigger.top() - shown->height())
+                : trigger.bottomLeft() + QPoint(0, 1);
+            QTRY_COMPARE(shown->position(), expected);
+            QVERIFY(area.contains(shown->geometry()));
+            menu.dismiss();
+            QTRY_VERIFY(!popup(&window));
+        }
+    }
+
     void screenEdgeAndScrollingKeepTheLastCommandReachable()
     {
         QQuickWindow window;
@@ -272,7 +320,10 @@ private slots:
         QTest::newRow("tab-strip") << 0;
         QTest::newRow("sidebar") << 1;
         QTest::newRow("peek-header") << 2;
+        QTest::newRow("pinned-strip") << 3;
     }
+    // A menu on an inactive tab acts on that tab without activating it; the
+    // close guard gets that tab alone.
     void workspaceMenusKeepSelectionAndCloseTheCapturedTab()
     {
         QFETCH(int, source);
@@ -282,8 +333,13 @@ private slots:
         const auto window = manager.createWindow();
         const auto first = manager.addTab(window, {QStringLiteral("First")});
         const auto target = manager.addTab(window, {QStringLiteral("Target")});
-        if (source) QVERIFY(manager.moveTabToEdgeBar(target, window, Edge::Left));
+        if (source == 3) {
+            QVERIFY(manager.moveTabToEdge(first, Edge::Left, true));
+            QVERIFY(manager.moveTab(target, manager.model().groupForTab(first)));
+        } else if (source) QVERIFY(manager.moveTabToEdgeBar(target, window, Edge::Left));
         QVERIFY(manager.activateTab(first));
+        QVector<TabId> closed;
+        manager.setCloseGuard([&](const QVector<TabId>& ids) { closed = ids; return true; });
         QTRY_VERIFY(workspace.window(window));
         auto* view = workspace.window(window);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
@@ -314,15 +370,19 @@ private slots:
         }
         QTRY_VERIFY(popup(view));
         QCOMPARE(manager.context().tab, source == 2 ? target : first);
+        if (source != 2) QCOMPARE(manager.model().group(manager.model().groupForTab(first))->activeTab, first);
         auto* menu = popup(view);
         QVERIFY(QTest::qWaitForWindowExposed(menu));
         auto* close = namedItem(menu->contentItem(), QStringLiteral("workspace.closeTab")); QVERIFY(close);
         QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
             close->mapToScene(close->boundingRect().center()).toPoint());
         QTRY_VERIFY(!manager.model().tab(target));
+        QCOMPARE(closed, QVector<TabId>{target});
         QCOMPARE(manager.context().tab, first);
         QVERIFY(manager.model().tab(first));
+        QCOMPARE(manager.model().group(manager.model().groupForTab(first))->activeTab, first);
         QTRY_VERIFY(!popup(view));
+        manager.setCloseGuard({});
     }
 
     void paneMenuTargetsThePaneUnderThePointer()
