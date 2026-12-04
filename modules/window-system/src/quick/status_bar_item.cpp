@@ -163,9 +163,11 @@ void StatusBarItem::setItems(const QVector<StatusItem>& items, const QStringList
             entry = new StatusEntryItem(this, item.id, command);
             entry->setObjectName(command ? QStringLiteral("CustomStatusCommandItem") : QStringLiteral("CustomStatusItem"));
         }
-        // The definition may change before a queued click runs.
-        entry->activated = [this, id = item.id, command = item.command] {
-            QTimer::singleShot(0, this, [this, id, command] { if (const auto callback = triggered) callback(id, command); });
+        // The definition may change before a queued click runs; a removed
+        // entry takes its click with it, even when an item of the same ID
+        // and command replaces it.
+        entry->activated = [this, target = entry.data(), id = item.id, command = item.command] {
+            QTimer::singleShot(0, target, [this, id, command] { if (const auto callback = triggered) callback(id, command); });
         };
         entry->set(item.text, item.tooltip, theme_, font_);
         next.append(entry);
