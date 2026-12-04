@@ -58,6 +58,9 @@ public:
     [[nodiscard]] TabContentItem* existingPage(TabId tab) const;
     void showPeek(GroupId group, TabId tab);
     void closePeek();
+    // The workspace went during a layout pass that called host code, as a
+    // content resize does: the rest of that pass does nothing.
+    void release() { released_ = true; }
     void showContextMenu(CommandMenuSurface surface, const CommandContext& context, QPoint global, TabBarItem* strip = nullptr, QQuickItem* source = nullptr);
     // The workspace's drag, which the strips start.
     void setTabDrag(TabDrag* drag) { drag_ = drag; }
@@ -193,6 +196,7 @@ private:
     // Group or pane fullscreen: only this group fills the surface.
     GroupId focusGroup_;
     bool syncing_ = false;
+    bool released_ = false;
     bool dragPresentation_ = false;
 };
 

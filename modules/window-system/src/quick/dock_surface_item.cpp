@@ -79,6 +79,7 @@ void DockSurfaceItem::layoutCenter()
     center_->setTree(composedTree(area));
     center_->setPosition(inner_.topLeft() + QPointF(margin, margin));
     center_->setSize(area);
+    if (released_) return;
     foreground_->setSize(size());
     guides_->setSize(size());
     placePeek();
@@ -211,7 +212,7 @@ void DockSurfaceItem::closePeek()
 // across the edge, following its own rail button along it.
 void DockSurfaceItem::placePeek()
 {
-    if (!peek_) return;
+    if (!peek_ || released_) return;
     const auto* group = manager_.model().group(peekGroup_);
     if (!group) return;
     const auto edge = group->edge;
@@ -658,6 +659,7 @@ void DockSurfaceItem::sync()
     center_->setLeafItems(leaves);
     center_->setMinimumSizes(minima);
     layoutCenter();
+    if (released_) return;
     for (auto it = transitions.begin(); it != transitions.end(); ++it) if (auto* view = groups_.value(it.key()).data())
         view->tabBar()->edit([&] { view->tabBar()->controller().transitionFrom(std::move(it.value())); });
     syncing_ = false;

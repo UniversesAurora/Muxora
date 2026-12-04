@@ -278,8 +278,9 @@ public:
     }
 
     // The workspace may go while this window handles an event, as when a
-    // dragged divider saves its extent or content resizes in a layout pass:
-    // Qt must finish that event first. Until then the window does nothing.
+    // dragged divider saves its extent, or during a sync, as when content
+    // resizes in a layout pass: Qt and the sync must finish first. Until
+    // then the window does nothing.
     bool delivering() const { return delivering_ > 0; }
     void release()
     {
@@ -291,6 +292,7 @@ public:
         for (auto* source : std::initializer_list<QObject*>{toolbars_, toolbars_->bottomArea(), status_})
             disconnect(source, nullptr, this, nullptr);
         QCoreApplication::removePostedEvents(this, QEvent::MetaCall);
+        dock->release();
         hide();
         deleteLater();
     }
@@ -837,7 +839,7 @@ QuickWorkspace::~QuickWorkspace()
     d->manager.d->drag = d->manager.d->widgetsDrag;
     const auto windows = std::exchange(d->ownedWindows, {});
     for (auto* window : windows) {
-        if (window->delivering()) window->release();
+        if (window->delivering() || d->projecting) window->release();
         else delete window;
     }
 }
@@ -960,6 +962,7 @@ void QuickWorkspace::sync()
         // returns to the fitted rectangle.
         if (creating && !placement.first.isValid()) window->fitToScreen();
         window->dock->sync();
+        if (!self) return; // Content resized in the layout may release the workspace.
         window->updateCaption();
         window->applyViewState();
         // A new window shows once its groups are laid out, as a widget window
