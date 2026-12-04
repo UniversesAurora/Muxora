@@ -3,39 +3,16 @@
 #include <window_system/quick_workspace.hpp>
 
 #include <QCoreApplication>
-#include <QApplication>
 #include <QJsonArray>
-#include <QLabel>
-#include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
 #include <algorithm>
-#include <memory>
 
 using namespace window_system;
 
 namespace {
-TabId add(WindowManager& manager, WindowId window, const QString& title, GroupId group = {})
-{
-    return manager.addTab(window, new QLabel(title), {title, "test.text", {}}, group);
-}
-PaneId activePane(const WindowManager& manager, TabId tab)
-{
-    return manager.model().tab(tab)->activePane;
-}
-QWidget* ancestorNamed(QWidget* widget, const QString& name)
-{
-    for (; widget; widget = widget->parentWidget())
-        if (widget->objectName() == name) return widget;
-    return nullptr;
-}
-QWidget* pageOf(const WindowManager& manager, TabId tab)
-{
-    return ancestorNamed(manager.paneWidget(activePane(manager, tab)), QStringLiteral("TabPage"));
-}
-QJsonObject snapshotWithInactiveTabs(int count,
-                                    WindowManager::Presentation presentation = WindowManager::Presentation::Widgets)
+QJsonObject snapshotWithInactiveTabs(int count)
 {
     LayoutModel model;
     const auto window = model.createWindow();
@@ -49,12 +26,10 @@ QJsonObject snapshotWithInactiveTabs(int count,
         group = model.groupForTab(tab);
         tabs.append(tab);
     }
-    WindowManager seed(presentation);
-    std::unique_ptr<QuickWorkspace> workspace;
-    if (presentation == WindowManager::Presentation::External)
-        workspace = std::make_unique<QuickWorkspace>(seed);
+    WindowManager seed(WindowManager::Presentation::External);
+    QuickWorkspace workspace(seed);
     seed.createWindow(WindowKind::Workbench);
-    if (workspace) QCoreApplication::sendPostedEvents(workspace.get(), QEvent::MetaCall);
+    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
     auto snapshot = seed.saveLayout();
     snapshot.insert(QStringLiteral("model"), model.toJson());
     QJsonArray panes;
@@ -73,40 +48,12 @@ QJsonObject snapshotWithInactiveTabs(int count,
     snapshot.insert(QStringLiteral("windows"), windows);
     return snapshot;
 }
-bool restoreTabs(WindowManager& manager, const QJsonObject& snapshot)
-{
-    manager.setContentFactory([](const TabOptions& options, PaneId) {
-        return new QLabel(options.title);
-    });
-    return manager.restoreLayout(snapshot).ok;
-}
 void settle()
 {
     QCoreApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCoreApplication::processEvents();
 }
-class ParentChangeProbe final : public QObject {
-public:
-    ParentChangeProbe(QWidget* watched, const bool& notified)
-        : watched_(watched), notified_(notified)
-    {
-        watched->installEventFilter(this);
-    }
-    bool firstChangeHadVisibilityNotification = false;
-    int changes = 0;
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override
-    {
-        if (watched == watched_ && event->type() == QEvent::ParentChange) {
-            if (changes++ == 0) firstChangeHadVisibilityNotification = notified_;
-        }
-        return false;
-    }
-private:
-    QPointer<QWidget> watched_;
-    const bool& notified_;
-};
 } // namespace
 
 class ViewReuseTest final : public QObject {
@@ -115,12 +62,11 @@ class ViewReuseTest final : public QObject {
 private slots:
     void cleanup() { settle(); }
     void contentVisibilityNotificationsAreCoalesced();
-    void crossWindowMoveReportsHiddenBeforeReparent();
 };
 
 void ViewReuseTest::contentVisibilityNotificationsAreCoalesced()
 {
-    const auto snapshot = snapshotWithInactiveTabs(3, WindowManager::Presentation::External);
+    const auto snapshot = snapshotWithInactiveTabs(3);
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -154,35 +100,6 @@ void ViewReuseTest::contentVisibilityNotificationsAreCoalesced()
     QVERIFY(std::any_of(last.cbegin(), last.cend(), [current](const auto& change) {
         return change.pane == current && change.visible;
     }));
-}
-
-void ViewReuseTest::crossWindowMoveReportsHiddenBeforeReparent()
-{
-    WindowManager manager;
-    const auto source = manager.createWindow();
-    const auto target = manager.createWindow();
-    const auto tab = add(manager, source, "moving");
-    QVERIFY(!add(manager, target, "target").isNull());
-    manager.showWindow(source);
-    manager.showWindow(target);
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(source)));
-    QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(target)));
-    settle();
-    const auto pane = activePane(manager, tab);
-    QPointer<QWidget> page = pageOf(manager, tab);
-    QVERIFY(page);
-    bool notifiedHidden = false;
-    manager.setContentVisibilityHandler([&](const QVector<ContentVisibilityChange>& changes) {
-        if (std::any_of(changes.cbegin(), changes.cend(), [pane](const auto& change) {
-                return change.pane == pane && !change.visible;
-            })) notifiedHidden = true;
-    });
-    settle();
-    notifiedHidden = false;
-    ParentChangeProbe probe(page, notifiedHidden);
-    QVERIFY(manager.moveTabToWindow(tab, target));
-    QVERIFY(probe.changes > 0);
-    QVERIFY(probe.firstChangeHadVisibilityNotification);
 }
 
 QTEST_MAIN(ViewReuseTest)

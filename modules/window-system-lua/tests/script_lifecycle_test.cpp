@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 #include <window_system_lua/script_host.hpp>
+#include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
-#include <QApplication>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLabel>
 #include <QPointer>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
@@ -18,6 +20,7 @@
 #include <psapi.h>
 #endif
 
+using window_system::QuickWorkspace;
 using window_system::WindowManager;
 using window_system_lua::ScriptHost;
 namespace {
@@ -27,7 +30,7 @@ void settle() {
     QCoreApplication::processEvents();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
-QHash<QString, int> ownedTypes(WindowManager &windows, ScriptHost *scripts = nullptr) {
+QHash<QString, int> ownedTypes(WindowManager &windows, QuickWorkspace &workspace, ScriptHost *scripts = nullptr) {
     QSet<QObject *> visited;
     const auto visit = [&](auto &&recurse, QObject *object) -> void {
         if (!object || visited.contains(object))
@@ -37,12 +40,11 @@ QHash<QString, int> ownedTypes(WindowManager &windows, ScriptHost *scripts = nul
             recurse(recurse, child);
     };
     visit(visit, &windows);
+    visit(visit, &workspace);
     visit(visit, scripts);
     for (const auto id : windows.model().windowOrder())
-        visit(visit, windows.windowWidget(id));
-    for (auto *widget : QApplication::topLevelWidgets())
-        if (widget->objectName() == "WindowSystemStorage")
-            visit(visit, widget);
+        if (auto *window = workspace.window(id))
+            visit(visit, window->contentItem());
     QHash<QString, int> types;
     for (auto *object : visited)
         ++types[QString::fromLatin1(object->metaObject()->className())];
@@ -88,19 +90,23 @@ class ScriptLifecycleTest final : public QObject {
 };
 
 void ScriptLifecycleTest::reloadingLiveComponentsReclaimsVmAndPresentationResources() {
-    WindowManager windows;
+    WindowManager windows(WindowManager::Presentation::External);
+    QuickWorkspace workspace(windows);
+    workspace.setContentFactory([](const window_system::TabOptions &, window_system::PaneId) { return new QQuickItem; });
     const auto root = windows.createWindow();
-    auto *content = new QLabel("Retained content");
-    const auto tab = windows.addTab(root, content, {"Retained", "fixture", {}});
+    const auto tab = windows.addTab(root, {"Retained", "fixture", {}});
     const auto floating = windows.createWindow(window_system::WindowKind::Floating, {}, root);
-    windows.addTab(floating, new QLabel("Other content"), {"Other", "fixture", {}});
+    windows.addTab(floating, {"Other", "fixture", {}});
+    QTRY_VERIFY(workspace.window(root) && workspace.window(floating));
+    const auto pane = windows.model().tab(tab)->activePane;
+    QTRY_VERIFY(workspace.content(pane));
+    const QPointer<QQuickItem> content = workspace.content(pane);
     settle();
-    const auto originalTypes = ownedTypes(windows);
+    const auto originalTypes = ownedTypes(windows, workspace);
     const auto originalCommands = windows.commands().commands().size();
     auto scripts = std::make_unique<ScriptHost>(&windows);
     QSignalSpy errors(scripts.get(), &ScriptHost::scriptError);
     QHash<QString, int> activeTypes;
-    const auto pane = windows.model().tab(tab)->activePane;
     const QString source = R"lua(
 local retained=string.rep('x',128*1024)
 muxora.commands.register({id='user.lifecycle',title='Lifecycle'},function()
@@ -140,13 +146,13 @@ end)
         QCOMPARE(windows.commands().commands().size(), originalCommands + 1);
         QCOMPARE(windows.toolbarState(root, "user.lifecycle_tools")->width, 137);
         QCOMPARE(windows.toolbarState(floating, "user.lifecycle_tools")->width, 159);
-        QCOMPARE(windows.paneWidget(pane), content);
+        QCOMPARE(workspace.content(pane), content.data());
         QVERIFY(scripts->runtime()->memoryBytes() > 128 * 1024);
         QVERIFY(scripts->runtime()->peakMemoryBytes() >= scripts->runtime()->memoryBytes());
         if (generation == 4)
-            activeTypes = ownedTypes(windows, scripts.get());
+            activeTypes = ownedTypes(windows, workspace, scripts.get());
         else if (generation > 4)
-            QCOMPARE(ownedTypes(windows, scripts.get()), activeTypes);
+            QCOMPARE(ownedTypes(windows, workspace, scripts.get()), activeTypes);
         if (generation == 4 || generation == 12 || generation == 24)
             sample(*scripts, generation);
     }
@@ -162,9 +168,9 @@ end)
     sample(*scripts, 0);
     scripts.reset();
     settle();
-    QCOMPARE(ownedTypes(windows), originalTypes);
+    QCOMPARE(ownedTypes(windows, workspace), originalTypes);
     QCOMPARE(windows.commands().commands().size(), originalCommands);
-    QCOMPARE(windows.paneWidget(pane), content);
+    QCOMPARE(workspace.content(pane), content.data());
 }
 QTEST_MAIN(ScriptLifecycleTest)
 #include "script_lifecycle_test.moc"

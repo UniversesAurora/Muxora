@@ -3,7 +3,7 @@
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
 qt_add_executable(window-system-layout-benchmark layout_scale_benchmark.cpp benchmark_support.cpp)
-target_link_libraries(window-system-layout-benchmark PRIVATE WindowSystem::Widgets Qt6::Test)
+target_link_libraries(window-system-layout-benchmark PRIVATE WindowSystemQuick Qt6::Test)
 target_include_directories(window-system-layout-benchmark PRIVATE ../src)
 target_compile_features(window-system-layout-benchmark PRIVATE cxx_std_20)
 if(WIN32)
@@ -14,11 +14,6 @@ qt_add_executable(window-system-title-benchmark title_rendering_benchmark.cpp)
 target_link_libraries(window-system-title-benchmark PRIVATE WindowSystem::Widgets)
 target_include_directories(window-system-title-benchmark PRIVATE ../src)
 target_compile_features(window-system-title-benchmark PRIVATE cxx_std_20)
-
-qt_add_executable(window-system-resize-benchmark splitter_resize_benchmark.cpp)
-target_link_libraries(window-system-resize-benchmark PRIVATE WindowSystem::Widgets)
-target_include_directories(window-system-resize-benchmark PRIVATE ../src)
-target_compile_features(window-system-resize-benchmark PRIVATE cxx_std_20)
 
 qt_add_executable(window-system-tab-input-benchmark tab_input_benchmark.cpp)
 target_link_libraries(window-system-tab-input-benchmark PRIVATE WindowSystem::Widgets)

@@ -2,19 +2,18 @@
 #include <window_system_lua/script_host.hpp>
 #include <window_system/window_manager.hpp>
 #include <QApplication>
-#include <QLabel>
-#include <QJsonArray>
 #include <QTimer>
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
-    window_system::WindowManager windows;
+    // The installed package has no presentation; the manager runs alone.
+    window_system::WindowManager windows(window_system::WindowManager::Presentation::External);
     const auto window = windows.createWindow();
-    auto *content = new QLabel("External content");
-    const auto tab = windows.addTab(window, content, {"External", "contract", {}});
+    const auto tab = windows.addTab(window, {"External", "contract", {}});
     if (tab.isNull())
         return 1;
+    const auto pane = windows.model().tab(tab)->activePane;
     window_system_lua::ScriptHost host(&windows);
     QObject provider;
     if (!host.registerService(
@@ -53,10 +52,10 @@ int main(int argc, char **argv) {
                          const bool valid =
                              result.ok &&
                              result.values.value(0).toString() == tab.toString(QUuid::WithoutBraces) &&
-            windows.windowWidget(window)->windowTitle() == QStringLiteral("Retained content — External Lua") &&
-            windows.saveLayout().value("windows").toArray().first().toObject().value("title").toString() == "External Lua" &&
+            windows.windowCaption(window) == QStringLiteral("Retained content — External Lua") &&
+            windows.windowOptions(window).title == "External Lua" &&
                              windows.model().tab(tab)->title == "Retained content" &&
-                             windows.paneWidget(windows.model().tab(tab)->activePane) == content &&
+                             windows.model().tab(tab)->activePane == pane &&
                              windows.toolbars().size() == 1 &&
                              windows.statusItemIds().contains("user.status");
                          if (!valid)

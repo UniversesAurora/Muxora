@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "benchmark_support.hpp"
 
-#include <QApplication>
 #include <QCoreApplication>
 #include <QEvent>
 
@@ -55,11 +54,6 @@ void drainDeferredDeletes()
 {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCoreApplication::processEvents();
-}
-
-int liveWidgetCount()
-{
-    return int(QApplication::allWidgets().size());
 }
 
 } // namespace window_system::benchmark

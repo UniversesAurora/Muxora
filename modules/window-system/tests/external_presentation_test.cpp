@@ -4,9 +4,7 @@
 // manager builds no Widgets view and adopts no widget content.
 #include <window_system/window_manager.hpp>
 
-#include <QApplication>
-#include <QLabel>
-#include <QPointer>
+#include <QGuiApplication>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -26,7 +24,7 @@ private slots:
         const auto first = manager.addTab(window, terminal);
         const auto second = manager.addTab(window, {QStringLiteral("Files"), QStringLiteral("files"), {}});
         QVERIFY(!first.isNull()); QVERIFY(!second.isNull());
-        QVERIFY(!manager.windowWidget(window)); QVERIFY(QApplication::topLevelWidgets().isEmpty());
+        QVERIFY(QGuiApplication::topLevelWindows().isEmpty());
         QVERIFY(changed.count() >= 3);
         const auto pane = manager.model().tab(first)->activePane;
         QCOMPARE(manager.paneOptions(pane).contentType, QStringLiteral("terminal"));
@@ -48,24 +46,7 @@ private slots:
         QVERIFY(manager.paneOptions(split).title.isEmpty());
         QVERIFY(manager.closeTab(second));
         QVERIFY(!manager.model().tab(second)); QVERIFY(manager.model().validate());
-        QVERIFY(!manager.windowWidget(window));
-    }
-
-    void widgetContentIsRefused()
-    {
-        WindowManager manager(WindowManager::Presentation::External);
-        const auto window = manager.createWindow();
-        QPointer<QLabel> label = new QLabel;
-        QVERIFY(manager.addTab(window, label, {QStringLiteral("Widget"), {}, {}}).isNull());
-        QVERIFY(label); QVERIFY(!label->parent());
-        const auto tab = manager.addTab(window, {QStringLiteral("Quick"), {}, {}});
-        QVERIFY(manager.splitPane(tab, manager.model().tab(tab)->activePane, label, Placement::Right).isNull());
-        QVERIFY(label); QVERIFY(!label->parent());
-        delete label.data();
-        // And the Widgets presentation keeps requiring its widget content.
-        WindowManager widgets;
-        const auto host = widgets.createWindow();
-        QVERIFY(widgets.addTab(host, {QStringLiteral("No widget"), {}, {}}).isNull());
+        QVERIFY(QGuiApplication::topLevelWindows().isEmpty());
     }
 
     // A size command run in a captured context resizes that context's pinned

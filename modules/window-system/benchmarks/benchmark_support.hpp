@@ -29,7 +29,4 @@ quint64 privateBytes();
 // Deliver pending deleteLater() requests, then let the event loop settle.
 void drainDeferredDeletes();
 
-// Number of QWidget instances alive in the application.
-int liveWidgetCount();
-
 } // namespace window_system::benchmark

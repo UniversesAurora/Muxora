@@ -3,9 +3,9 @@
 // prints timing and memory samples as JSON for before/after comparisons.
 #include "benchmark_support.hpp"
 
+#include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QSaveFile>
@@ -13,7 +13,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLabel>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QSet>
 #include <QSysInfo>
 #include <QTest>
@@ -58,11 +59,13 @@ struct Report {
 
 struct Workspace {
     std::unique_ptr<WindowManager> manager;
+    std::unique_ptr<QuickWorkspace> view;
     WindowId window;
     QVector<GroupId> groups; // Creation order; each new group splits the previous one.
     QVector<TabId> tabs;
     ~Workspace()
     {
+        view.reset();
         manager.reset();
         drainDeferredDeletes();
     }
@@ -110,9 +113,29 @@ TabOptions benchTab(int index)
     return options;
 }
 
-QLabel* benchContent(int index)
+// Items in the window's scene, the Quick counterpart of live widgets.
+int liveItemCount(const QQuickItem* item)
 {
-    return new QLabel(QString::number(index));
+    int count = 1;
+    for (const auto* child : item->childItems()) count += liveItemCount(child);
+    return count;
+}
+
+int liveItemCount(const Workspace& workspace)
+{
+    return liveItemCount(workspace.view->window(workspace.window)->contentItem());
+}
+
+// The view builds its windows from queued notifications.
+void waitForExposure(Workspace& workspace, const char* what)
+{
+    QElapsedTimer started;
+    started.start();
+    while (!workspace.view->window(workspace.window)) {
+        require(started.elapsed() < 10000, what);
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    }
+    require(QTest::qWaitForWindowExposed(workspace.view->window(workspace.window)), what);
 }
 
 QVector<int> parseTabs(const QString& text)
@@ -189,15 +212,16 @@ void addResult(Report& report, const QString& scenario, int tabs, const QVector<
 std::unique_ptr<Workspace> openWorkspace()
 {
     auto workspace = std::make_unique<Workspace>();
-    workspace->manager = std::make_unique<WindowManager>();
+    workspace->manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    workspace->view = std::make_unique<QuickWorkspace>(*workspace->manager);
+    workspace->view->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     WindowOptions options;
     options.title = QStringLiteral("Layout benchmark");
     options.size = QSize(1600, 1000);
     workspace->window = workspace->manager->createWindow(WindowKind::Workbench, options);
     require(!workspace->window.isNull(), "createWindow");
     workspace->manager->showWindow(workspace->window);
-    require(QTest::qWaitForWindowExposed(workspace->manager->windowWidget(workspace->window)),
-            "window exposure");
+    waitForExposure(*workspace, "window exposure");
     drainDeferredDeletes();
     return workspace;
 }
@@ -221,11 +245,9 @@ QJsonObject restoreSnapshot(int tabs)
         ids.append(tab);
     }
 
-    WindowManager seed;
-    WindowOptions options;
-    options.title = QStringLiteral("Restored layout benchmark");
-    options.size = QSize(1600, 1000);
-    require(!seed.createWindow(WindowKind::Workbench, options).isNull(), "restore: seed window");
+    // A manager without a presentation saves no window placement; the
+    // snapshot gives the restored window its own.
+    WindowManager seed(WindowManager::Presentation::External);
     auto snapshot = seed.saveLayout();
     snapshot.insert(QStringLiteral("model"), model.toJson());
     QJsonArray panes;
@@ -236,12 +258,9 @@ QJsonObject restoreSnapshot(int tabs)
             {"showIcon", true}, {"topBarSharing", "shared"}, {"bottomBarSharing", "shared"}});
     }
     snapshot.insert(QStringLiteral("panes"), panes);
-    auto windows = snapshot.value("windows").toArray();
-    auto metadata = windows.first().toObject();
-    metadata.insert("id", window.toString(QUuid::WithoutBraces));
-    metadata.insert("title", "Restored layout benchmark");
-    windows.replace(0, metadata);
-    snapshot.insert(QStringLiteral("windows"), windows);
+    snapshot.insert(QStringLiteral("windows"), QJsonArray{QJsonObject{
+        {"id", window.toString(QUuid::WithoutBraces)}, {"title", "Restored layout benchmark"},
+        {"x", 100}, {"y", 100}, {"width", 1600}, {"height", 1000}, {"maximized", false}}});
     return snapshot;
 }
 
@@ -249,18 +268,15 @@ struct RestoreMeasurement {
     std::unique_ptr<Workspace> workspace;
     double elapsedMs = 0;
     quint64 emptyBytes = 0;
-    int emptyWidgets = 0;
+    int emptyItems = 0;
 };
 
 RestoreMeasurement openRestoredWorkspace(int tabs)
 {
     RestoreMeasurement result{openWorkspace()};
     result.emptyBytes = privateBytes();
-    result.emptyWidgets = liveWidgetCount();
+    result.emptyItems = liveItemCount(*result.workspace);
     auto& manager = *result.workspace->manager;
-    manager.setContentFactory([](const TabOptions& options, PaneId) {
-        return new QLabel(options.title);
-    });
     QElapsedTimer timer;
     timer.start();
     const auto restored = manager.restoreLayout(restoreSnapshot(tabs));
@@ -271,8 +287,7 @@ RestoreMeasurement openRestoredWorkspace(int tabs)
     result.workspace->groups = manager.model().centralGroups(result.workspace->window);
     result.workspace->tabs = manager.model().orderedTabs(result.workspace->window);
     manager.showWindow(result.workspace->window);
-    require(QTest::qWaitForWindowExposed(manager.windowWidget(result.workspace->window)),
-            "restored window exposure");
+    waitForExposure(*result.workspace, "restored window exposure");
     settleEventLoop();
     return result;
 }
@@ -284,13 +299,13 @@ void appendTab(Workspace& workspace, int index)
     auto& manager = *workspace.manager;
     TabId tab;
     if (workspace.groups.isEmpty()) {
-        tab = manager.addTab(workspace.window, benchContent(index), benchTab(index));
+        tab = manager.addTab(workspace.window, benchTab(index));
     } else if (index % kTabsPerGroup == 0) {
         const auto placement = workspace.groups.size() % 2 == 1 ? Placement::Right : Placement::Bottom;
-        tab = manager.addTabToNewGroup(workspace.window, benchContent(index), benchTab(index),
+        tab = manager.addTabToNewGroup(workspace.window, benchTab(index),
                                        workspace.groups.last(), placement);
     } else {
-        tab = manager.addTab(workspace.window, benchContent(index), benchTab(index), workspace.groups.last());
+        tab = manager.addTab(workspace.window, benchTab(index), workspace.groups.last());
     }
     require(!tab.isNull(), "addTab while building the workspace");
     if (workspace.groups.isEmpty() || index % kTabsPerGroup == 0)
@@ -314,18 +329,18 @@ void buildWorkspace(Workspace& workspace, int tabs, Report& report, bool record)
     if (record) addResult(report, QStringLiteral("create"), tabs, {elapsed});
 }
 
-void recordMemory(Report& report, int tabs, quint64 emptyBytes, int emptyWidgets,
+void recordMemory(Report& report, const Workspace& space, int tabs, quint64 emptyBytes, int emptyItems,
                   const QString& workspace)
 {
     drainDeferredDeletes();
     const quint64 bytes = privateBytes();
-    const int widgets = liveWidgetCount();
+    const int items = liveItemCount(space);
     report.memory.append(QJsonObject{
         {QStringLiteral("workspace"), workspace}, {QStringLiteral("tabs"), tabs},
         {QStringLiteral("privateBytes"), qint64(bytes)},
-        {QStringLiteral("widgets"), widgets},
+        {QStringLiteral("items"), items},
         {QStringLiteral("bytesPerTab"), (double(bytes) - double(emptyBytes)) / tabs},
-        {QStringLiteral("widgetsPerTab"), double(widgets - emptyWidgets) / tabs}});
+        {QStringLiteral("itemsPerTab"), double(items - emptyItems) / tabs}});
 }
 
 int middleIndex(const Workspace& workspace)
@@ -345,7 +360,7 @@ QVector<double> measureClose(Workspace& workspace, int repeat)
         require(record != nullptr, "close: group lookup");
         const int index = int(record->tabs.indexOf(tab));
         samples.append(timed([&] { require(manager.closeTab(tab), "closeTab"); }));
-        const TabId restored = manager.addTab(workspace.window, benchContent(middle), benchTab(middle), group, index);
+        const TabId restored = manager.addTab(workspace.window, benchTab(middle), group, index);
         require(!restored.isNull(), "close: restore tab");
         workspace.tabs[middle] = restored;
         drainDeferredDeletes();
@@ -381,7 +396,7 @@ QVector<double> measureSplit(Workspace& workspace, int repeat)
         const PaneId pane = record->activePane;
         PaneId created;
         samples.append(timed([&] {
-            created = manager.splitPane(tab, pane, new QLabel(QStringLiteral("split")), Placement::Right);
+            created = manager.splitPane(tab, pane, Placement::Right);
             require(!created.isNull(), "splitPane");
         }));
         require(manager.closePane(tab, created), "split: closePane");
@@ -413,16 +428,17 @@ QVector<double> measureKeys(Workspace& workspace, int repeat)
     require(manager.activateTab(tab), "keys: activateTab");
     const auto* record = manager.model().tab(tab);
     require(record != nullptr, "keys: tab lookup");
-    QWidget* content = manager.paneWidget(record->activePane);
-    require(content != nullptr, "keys: pane widget");
+    settleEventLoop();
+    QQuickItem* content = workspace.view->content(record->activePane);
+    require(content != nullptr, "keys: pane content");
+    QQuickWindow* window = workspace.view->window(workspace.window);
     manager.activateWindow(workspace.window);
-    content->setFocusPolicy(Qt::StrongFocus);
-    content->setFocus(Qt::OtherFocusReason);
+    content->forceActiveFocus(Qt::OtherFocusReason);
     settleEventLoop();
     QVector<double> samples;
     for (int sample = 0; sample < repeat; ++sample) {
         const double total = timed([&] {
-            for (int click = 0; click < kKeyClicksPerSample; ++click) QTest::keyClick(content, Qt::Key_X);
+            for (int click = 0; click < kKeyClicksPerSample; ++click) QTest::keyClick(window, Qt::Key_X);
         });
         samples.append(total / kKeyClicksPerSample);
     }
@@ -440,13 +456,13 @@ QVector<double> measureSave(Workspace& workspace, int repeat, Report& report, in
     return samples;
 }
 
-void recordCycle(Report& report, int tabs, int iteration)
+void recordCycle(Report& report, const Workspace& workspace, int tabs, int iteration)
 {
     drainDeferredDeletes();
     report.cycle.append(QJsonObject{
         {QStringLiteral("tabs"), tabs}, {QStringLiteral("iteration"), iteration},
         {QStringLiteral("privateBytes"), qint64(privateBytes())},
-        {QStringLiteral("widgets"), liveWidgetCount()}});
+        {QStringLiteral("items"), liveItemCount(workspace)}});
 }
 
 QVector<double> measureCycle(Workspace& workspace, Report& report, int tabs)
@@ -454,14 +470,14 @@ QVector<double> measureCycle(Workspace& workspace, Report& report, int tabs)
     auto& manager = *workspace.manager;
     const GroupId group = manager.model().groupForTab(workspace.tabs.at(middleIndex(workspace)));
     QVector<double> samples;
-    recordCycle(report, tabs, 0);
+    recordCycle(report, workspace, tabs, 0);
     for (int iteration = 1; iteration <= kCycleIterations; ++iteration) {
         samples.append(timed([&] {
-            const TabId tab = manager.addTab(workspace.window, benchContent(iteration), benchTab(iteration), group);
+            const TabId tab = manager.addTab(workspace.window, benchTab(iteration), group);
             require(!tab.isNull(), "cycle: addTab");
             require(manager.closeTab(tab), "cycle: closeTab");
         }));
-        if (iteration % kCycleSampleStep == 0) recordCycle(report, tabs, iteration);
+        if (iteration % kCycleSampleStep == 0) recordCycle(report, workspace, tabs, iteration);
     }
     return samples;
 }
@@ -480,11 +496,11 @@ void runScale(const Options& options, int tabs, Report& report)
     if (needsBuiltWorkspace) {
         auto workspace = openWorkspace();
         const quint64 emptyBytes = privateBytes();
-        const int emptyWidgets = liveWidgetCount();
+        const int emptyItems = liveItemCount(*workspace);
         progress(QStringLiteral("create"), tabs);
         buildWorkspace(*workspace, tabs, report, has("create"));
         if (has("create"))
-            recordMemory(report, tabs, emptyBytes, emptyWidgets, QStringLiteral("create"));
+            recordMemory(report, *workspace, tabs, emptyBytes, emptyItems, QStringLiteral("create"));
         const auto run = [&](const char* name, auto&& measure) {
             if (!has(name)) return;
             progress(QLatin1String(name), tabs);
@@ -502,7 +518,7 @@ void runScale(const Options& options, int tabs, Report& report)
         progress(QStringLiteral("restore"), tabs);
         RestoreMeasurement restored = openRestoredWorkspace(tabs);
         addResult(report, QStringLiteral("restore"), tabs, {restored.elapsedMs});
-        recordMemory(report, tabs, restored.emptyBytes, restored.emptyWidgets, QStringLiteral("restore"));
+        recordMemory(report, *restored.workspace, tabs, restored.emptyBytes, restored.emptyItems, QStringLiteral("restore"));
         restored.workspace.reset();
         drainDeferredDeletes();
     }
@@ -550,8 +566,8 @@ void writeReport(const Options& options, const QByteArray& json)
 
 int main(int argc, char* argv[])
 {
-    QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("window-system-layout-benchmark"));
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setApplicationName(QStringLiteral("window-system-layout-benchmark"));
     const auto options = parseOptions(app);
     Report report;
     for (const int tabs : options.tabs) {

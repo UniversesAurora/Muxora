@@ -4,11 +4,6 @@
 #include <window_system/toolbar_layout.hpp>
 #include <QApplication>
 #include <QEvent>
-#include <QLabel>
-#include <QAction>
-#include <QMenu>
-#include <QMenuBar>
-#include <QPointer>
 #include <QJsonArray>
 
 int main(int argc, char** argv)
@@ -21,27 +16,16 @@ int main(int argc, char** argv)
     if (!translations.installLanguage(window_system::UiLanguage::SimplifiedChinese)) return 122;
     if (QCoreApplication::translate("WindowSystem", "Settings") != QStringLiteral("设置")) return 123;
     if (!translations.installLanguage(window_system::UiLanguage::English)) return 124;
-    window_system::WindowManager windows;
+    // The installed package has no presentation: the manager runs the model,
+    // commands and notifications for a host that draws the windows itself.
+    window_system::WindowManager windows(window_system::WindowManager::Presentation::External);
     const auto root = windows.createWindow();
-    int visibilityNotifications = 0;
-    windows.setContentVisibilityHandler([&visibilityNotifications](
-        const QVector<window_system::ContentVisibilityChange>&) {
-        ++visibilityNotifications;
-    });
-    {
-        window_system::FloatingPanel panel(windows.windowWidget(root), {false, false});
-        if (panel.options().dismissOnOutsidePress || panel.isModal()) return 101;
-        panel.setOptions({true, true});
-        if (!panel.options().dismissOnOutsidePress || !panel.isModal()) return 102;
-    }
     if (!windows.setStatusItemVisible(root, "workspace", false)
         || windows.statusItemVisible(root, "workspace")
         || !windows.setStatusItemVisible(root, "workspace", true)) return 103;
     if (!windows.commands().add({"external.new", "External new content", "Host", {}, {},
         [&windows](const window_system::CommandContext& context) {
-            auto* content = new QLabel("Created through installed API");
-            if (!windows.addTab(context.window, content, {"New", "contract.text", {}}, context.group).isNull()) return true;
-            delete content; return false;
+            return !windows.addTab(context.window, {"New", "contract.text", {}}, context.group).isNull();
         }}) || !windows.setTabCreationCommands("external.new", {"external.new"})) return 104;
     auto behavior = windows.behavior(); behavior.newTabPosition = window_system::NewTabPosition::Beginning;
     const auto scope = window_system::inputMethodScopeFromKey(QStringLiteral("tab"));
@@ -50,7 +34,6 @@ int main(int argc, char** argv)
     windows.setBehavior(behavior);
     if (!windows.requestNewTab(root)) return 105;
     QCoreApplication::processEvents();
-    if (visibilityNotifications == 0) return 126;
     const auto firstCreated = windows.context(root).tab;
     if (!windows.requestNewTab(root)) return 106;
     const auto nextCreated = windows.context(root).tab;
@@ -58,35 +41,15 @@ int main(int argc, char** argv)
         || !windows.closeTabs({firstCreated, nextCreated})) return 107;
     behavior.newTabPosition = window_system::NewTabPosition::AfterActive; windows.setBehavior(behavior);
     if (!windows.setTabCreationCommands({}, {})) return 108;
-    auto findToolbar = [&windows](window_system::WindowId id) -> QWidget* {
-        for (auto* widget : windows.windowWidget(id)->findChildren<QWidget*>("CommandStrip"))
-            if (widget->property("stripId").toString() == "workspace") return widget;
-        return nullptr;
-    };
-    QPointer<QWidget> toolbar = findToolbar(root);
-    if (!toolbar || !windows.moveToolbar(root, "workspace", window_system::ToolbarArea::Bottom, 0)) return 90;
-    if (!toolbar || findToolbar(root) != toolbar.data()
-        || toolbar->parentWidget()->parentWidget()->property("toolbarArea").toString() != "bottom") return 91;
     int menuExecutions = 0;
     if (!windows.commands().add({"external.menu", "External menu action", "Host", {}, {},
         [&menuExecutions](const window_system::CommandContext&) { ++menuExecutions; return true; }, {"tools", "外部宿主"}, 20})) return 80;
-    auto* menuBar = windows.windowWidget(root)->findChild<QMenuBar*>("MenuStrip");
-    if (!menuBar) return 81;
-    auto* fileMenu = menuBar->findChild<QMenu*>("file");
-    if (!fileMenu || !QMetaObject::invokeMethod(fileMenu, "aboutToShow")) return 82;
-    auto* externalAction = menuBar->findChild<QAction*>("external.menu");
-    if (!externalAction || !externalAction->isVisible() || !externalAction->shortcut().isEmpty()) return 83;
-    externalAction->trigger(); QCoreApplication::processEvents();
-    if (menuExecutions != 1) return 84;
-    if (!windows.registerToolbar({"external.tools", "External tools", {"external.menu"}}) ||
-        !windows.setToolbarWidth(root, "external.tools", 137) ||
-        !windows.setToolbarVisible(root, "external.tools", false))
-        return 160;
-    const auto customToolbar = windows.toolbarState(root, "external.tools");
-    if (!customToolbar || customToolbar->width != 137 || customToolbar->visible ||
-        !windows.updateToolbar({"external.tools", "Updated tools", {"external.menu"}}) ||
-        windows.toolbarState(root, "external.tools")->width != 137)
-        return 161;
+    const auto* menuCommand = windows.commands().find("external.menu");
+    if (!menuCommand || menuCommand->menuPath != QStringList{"tools", "外部宿主"} || !menuCommand->shortcut.isEmpty()) return 83;
+    if (!windows.execute("external.menu", {}, root) || menuExecutions != 1) return 84;
+    if (!windows.registerToolbar({"external.tools", "External tools", {"external.menu"}})) return 160;
+    if (!windows.updateToolbar({"external.tools", "Updated tools", {"external.menu"}})
+        || windows.toolbars().constLast().title != "Updated tools") return 161;
     if (!windows.registerStatusItem({"external.status", "Ready", "External provider"}) ||
         !windows.setStatusItemText("external.status", "Updated") ||
         !windows.statusItemIds().contains("external.status") ||
@@ -102,16 +65,12 @@ int main(int argc, char** argv)
         !windows.commands().remove("external.context") || !windows.removeToolbar("external.tools") ||
         !windows.removeStatusItem("external.status"))
         return 163;
-    if (!windows.resetToolbarWidth(root, "title")
-        || !windows.execute("window.toolbar.resetSize", {{"strip", "caption-controls"}}, root)
-        || windows.resetToolbarWidth(root, "missing")) return 12;
-    auto* text = new QLabel("External installed-package contract");
-    QPointer<QLabel> observer(text);
-    const auto tab = windows.addTab(root, text, {"External content", "contract.text", {}});
-    if (tab.isNull()) { delete text; return 1; }
+    const auto tab = windows.addTab(root, {"External content", "contract.text", {}});
+    if (tab.isNull()) return 1;
+    const auto pane = windows.model().tab(tab)->activePane;
     if (!windows.setTabColor(tab, "red") || windows.setTabColor(tab, "missing")) return 110;
-    const auto alpha = windows.addTab(root, new QLabel("Alpha"), {"Alpha", "contract.text", {}});
-    const auto omega = windows.addTab(root, new QLabel("Omega"), {"Omega", "contract.text", {}});
+    const auto alpha = windows.addTab(root, {"Alpha", "contract.text", {}});
+    const auto omega = windows.addTab(root, {"Omega", "contract.text", {}});
     const auto originalGroup = windows.model().groupForTab(tab);
     if (alpha.isNull() || omega.isNull() || !windows.sortTabs(originalGroup, window_system::TabSortOrder::AlphabeticalAscending)
         || windows.model().group(originalGroup)->tabs != QVector<window_system::TabId>{alpha, tab, omega}) return 111;
@@ -119,22 +78,22 @@ int main(int argc, char** argv)
         || windows.model().group(originalGroup)->tabs.first() != omega || windows.model().group(originalGroup)->stickyTabs != 1
         || !windows.setTabSticky(omega, false) || windows.isTabSticky(omega)) return 195;
     const auto staging = windows.createWindow();
-    if (!windows.moveGroupToWindow(originalGroup, staging) || windows.paneWidget(windows.model().tab(tab)->activePane) != text
+    if (!windows.moveGroupToWindow(originalGroup, staging) || windows.model().tab(tab)->activePane != pane
         || windows.model().group(originalGroup)->windowId != staging
         || !windows.moveGroupToWindow(originalGroup, root) || windows.model().groupForTab(tab) != originalGroup
         || !windows.requestCloseWindow(staging) || !windows.closeTabs({alpha, omega})) return 112;
     if (windows.model().tab(tab)->colorId != "red" || !windows.setTabColor(tab, {})) return 113;
-    const auto splitTab = windows.addTabToNewGroup(root, new QLabel("Atomic group"),
+    const auto splitTab = windows.addTabToNewGroup(root,
         {"Atomic group", "contract.text", {}}, originalGroup, window_system::Placement::Right);
     if (splitTab.isNull() || windows.model().group(originalGroup)->activeTab != tab) return 150;
     const auto splitGroup = windows.model().groupForTab(splitTab);
     if (!windows.moveGroupToEdge(splitGroup, root, window_system::Edge::Left, true)
         || !windows.swapGroups(splitGroup, originalGroup)
         || windows.model().group(originalGroup)->location != window_system::GroupLocation::Pinned
-        || windows.paneWidget(windows.model().tab(tab)->activePane) != text) return 151;
+        || windows.model().tab(tab)->activePane != pane) return 151;
     if (!windows.swapGroups(splitGroup, originalGroup) || !windows.mergeGroups(splitGroup, originalGroup)
         || windows.model().group(splitGroup) || windows.model().groupForTab(splitTab) != originalGroup
-        || !windows.closeTab(splitTab) || windows.paneWidget(windows.model().tab(tab)->activePane) != text) return 152;
+        || !windows.closeTab(splitTab) || windows.model().tab(tab)->activePane != pane) return 152;
     if (windows.tabAppearance().showSidebarIcons || windows.tabAppearance().showSidebarNumbers) return 153;
     const auto originalAppearance = windows.tabAppearance();
     if (originalAppearance.clipSidebarTitles
@@ -163,11 +122,10 @@ int main(int argc, char** argv)
     if (!windows.setSideBarsVisible(root, false) || windows.sideBarsVisible(root)
         || !windows.execute("window.sideBars.toggle", {}, root) || !windows.sideBarsVisible(root)) return 14;
     const auto floating = windows.detachTab(tab);
-    if (floating.isNull() || !observer || !windows.promoteWindow(floating)) return 2;
+    if (floating.isNull() || !windows.promoteWindow(floating)) return 2;
     if (!windows.demoteWindow(floating, root)) return 3;
-    const auto pane = windows.model().tab(tab)->activePane;
     if (!windows.moveTabToEdgeBar(tab, root, window_system::Edge::Right, 0)) return 7;
-    if (windows.paneWidget(pane) != text || windows.model().autoHiddenTabs(root, window_system::Edge::Right)
+    if (windows.model().tabForPane(pane) != tab || windows.model().autoHiddenTabs(root, window_system::Edge::Right)
         != QVector<window_system::TabId>{tab}) return 8;
     if (windows.peekSize(tab, window_system::Edge::Right) != QSize(250, 170)
         || !windows.setPeekSize(tab, window_system::Edge::Right, QSize(360, 210))
@@ -180,36 +138,26 @@ int main(int argc, char** argv)
         || windows.peekSizePolicy(tab, window_system::Edge::Bottom).width != std::optional<int>(510)
         || windows.peekSizePolicy(tab, window_system::Edge::Bottom).height.has_value()) return 109;
     const auto secondFloating = windows.createWindow(window_system::WindowKind::Floating, {}, root);
-    auto* secondText = new QLabel("Whole-window side insertion");
-    QPointer<QLabel> secondObserver(secondText);
-    const auto secondTab = windows.addTab(secondFloating, secondText, {"Second", "contract.text", {}});
-    if (secondTab.isNull()) { delete secondText; return 9; }
+    const auto secondTab = windows.addTab(secondFloating, {"Second", "contract.text", {}});
+    if (secondTab.isNull()) return 9;
     if (!windows.moveAllTabsToEdgeBar(secondFloating, root, window_system::Edge::Right, 0)) return 10;
     if (windows.model().autoHiddenTabs(root, window_system::Edge::Right) != QVector<window_system::TabId>{secondTab, tab}
-        || windows.paneWidget(pane) != text) return 11;
+        || windows.model().tabForPane(pane) != tab) return 11;
     const auto secondPane = windows.model().tab(secondTab)->activePane;
     if (!windows.movePane(secondTab, secondPane, tab)
         || windows.model().tab(secondTab) || windows.model().tabForPane(secondPane) != tab
-        || windows.paneWidget(secondPane) != secondText
         || !windows.swapPanes(tab, pane, secondPane)) return 15;
     const auto movementTarget = windows.createWindow();
     if (!windows.movePaneToWindow(tab, secondPane, movementTarget)
-        || windows.model().tabForPane(secondPane) == tab || windows.paneWidget(secondPane) != secondText
+        || windows.model().tabForPane(secondPane) == tab
         || !windows.execute("workspace.moveTabToWindow", {{"targetWindow", root}}, movementTarget)) return 16;
     if (!windows.requestCloseWindow(movementTarget)) return 17;
     if (!windows.model().validate()) return 4;
     const auto saved = windows.saveLayout();
     const auto stateBeforeRestore = windows.model().stateId();
-    QPointer<QLabel> restoredFirst, restoredSecond;
-    windows.setContentFactory([&](const window_system::TabOptions& options, window_system::PaneId id) -> QWidget* {
-        auto* label = new QLabel(options.title);
-        if (id == pane) restoredFirst = label;
-        if (id == secondPane) restoredSecond = label;
-        return label;
-    });
-    if (!windows.restoreLayout(saved) || !toolbar || !restoredFirst || !restoredSecond
-        || findToolbar(root) != toolbar.data() || windows.paneWidget(pane) != restoredFirst.data()
-        || windows.paneWidget(secondPane) != restoredSecond.data()) return 92;
+    if (!windows.restoreLayout(saved) || windows.model().tabForPane(pane).isNull()
+        || windows.model().tabForPane(secondPane).isNull()
+        || windows.paneOptions(pane).contentType != "contract.text") return 92;
     // Restoring installs new records even when the content is identical.
     if (windows.model().stateId() == 0 || windows.model().stateId() == stateBeforeRestore) return 97;
     // Split nodes resolve to the layout tree that holds them.
@@ -225,7 +173,6 @@ int main(int argc, char** argv)
             const auto owner = windows.model().ownerOfNode(record.panes->id);
             if (!owner || owner->kind != NodeOwner::Kind::Tab || owner->owner != record.id) return 99;
         }
-    if (toolbar->parentWidget()->parentWidget()->property("toolbarArea").toString() != "bottom") return 93;
     auto toolbarLayout = [](const QJsonObject& snapshot, window_system::WindowId id) {
         for (const auto& entry : snapshot.value("windows").toArray()) {
             const auto object = entry.toObject();
@@ -238,37 +185,30 @@ int main(int argc, char** argv)
         || windows.peekSizePolicy(tab, window_system::Edge::Bottom).width != std::optional<int>(510)
         || !windows.resetPeekSize(tab, window_system::Edge::Right)
         || windows.peekSize(tab, window_system::Edge::Right) != QSize(250, 170)
-        || windows.peekSizePolicy(tab, window_system::Edge::Top).width != std::optional<int>(510)
-        || windows.paneWidget(pane) != restoredFirst.data()) return 96;
+        || windows.peekSizePolicy(tab, window_system::Edge::Top).width != std::optional<int>(510)) return 96;
     {
         const auto conversionWindow = windows.createWindow();
-        auto* first = new QLabel("First conversion content");
-        auto* second = new QLabel("Second conversion content");
-        const auto firstTab = windows.addTab(conversionWindow, first, {"First", "contract.text", {}});
-        const auto secondTab = windows.addTab(conversionWindow, second, {"Second", "contract.text", {}});
+        const auto firstTab = windows.addTab(conversionWindow, {"First", "contract.text", {}});
+        const auto secondTab = windows.addTab(conversionWindow, {"Second", "contract.text", {}});
         const auto firstPane = windows.model().tab(firstTab)->activePane;
         const auto secondPane = windows.model().tab(secondTab)->activePane;
         const auto collapsed = windows.convertGroupToTab(windows.model().groupForTab(firstTab));
-        if (collapsed.isNull() || windows.model().panes(collapsed).size() != 2
-            || windows.paneWidget(firstPane) != first || windows.paneWidget(secondPane) != second) return 170;
+        if (collapsed.isNull() || windows.model().panes(collapsed) != QVector<window_system::PaneId>{firstPane, secondPane}) return 170;
         const auto expanded = windows.convertTabToGroup(collapsed);
         if (expanded.isNull() || windows.model().group(expanded)->tabs.size() != 2) return 171;
         const auto target = windows.model().tabForPane(secondPane);
         if (!windows.moveTabIntoTab(windows.model().tabForPane(firstPane), target, secondPane)
             || windows.model().tabForPane(firstPane) != target
             || windows.extractPaneToTab(target, firstPane).isNull()) return 172;
-        auto* third = new QLabel("Group conversion content");
-        const auto thirdTab = windows.addTabToNewGroup(conversionWindow, third,
+        const auto thirdTab = windows.addTabToNewGroup(conversionWindow,
             {"Third", "contract.text", {}}, expanded, window_system::Placement::Right);
         if (thirdTab.isNull()) return 173;
         const auto thirdPane = windows.model().tab(thirdTab)->activePane;
         if (!windows.moveGroupIntoTab(windows.model().groupForTab(thirdTab), target, secondPane)
-            || windows.model().tabForPane(thirdPane) != target || windows.paneWidget(thirdPane) != third
-            || windows.paneWidget(firstPane) != first || windows.paneWidget(secondPane) != second
+            || windows.model().tabForPane(thirdPane) != target
             || !windows.model().validate() || !windows.requestCloseWindow(conversionWindow)) return 173;
     }
     if (!windows.requestCloseWindow(root)) return 5;
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    return observer.isNull() && secondObserver.isNull() && restoredFirst.isNull() && restoredSecond.isNull()
-        && toolbar.isNull() && windows.model().windows().isEmpty() ? 0 : 6;
+    return windows.model().windows().isEmpty() ? 0 : 6;
 }
