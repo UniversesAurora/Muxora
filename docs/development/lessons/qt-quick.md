@@ -342,6 +342,17 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 
 - **现象**：从最大化的 Quick 工作台拖出标签，再按 Esc 取消，工作台变回普通大小。
 - **原因**：Qt 6 的 `QWindow::show()` 对顶层窗口按平台默认状态显示，Windows 上就是 `showNormal()`。取消拖动后管理器要把源窗口显示到前面，Quick 工作区的 `showWindow` 调了 `show()`，最大化的窗口就被还原了。`QWidget::show()` 不改窗口状态，所以 Widgets 版没这个问题。
-- **做法**：把已有窗口显示出来、保持它的状态，用 `setVisible(true)`；最小化的先去掉最小化标记。只有新建的窗口用 `show()` 或按保存的位置和状态显示。
+- **做法**：显示窗口而要保持它的状态，用 `setVisible(true)`；最小化的先去掉最小化标记。新建的窗口也一样：视图模式可能在它第一次显示前就让它全屏了，只有按保存的位置和状态显示时才指定状态。
 - **验证**：quick-drag-drops 的 `escapeKeepsAMaximizedSourceAndItsNormalPlace(workbench-tab)` 修正前失败，修正后通过。
 - **出处**：2026-12-03，3.4 迁移 drag-interaction 时发现，见 [记录](../verification-log/2026-11.md#drag-interaction-的-c-类迁到-quick退役-drag-interaction2026-12-03)。
+- **复发**：2026-12-04，新建的工作台在第一次显示前就进了全屏视图，Quick 工作区建窗时调的 `show()` 又把它改回普通，视图模式随之结束。window-placement 的 `firstFullscreenHasAVisibleRestorePlacement` 修正前 6 行都失败，见 [记录](../verification-log/2026-11.md#窗口放置和全屏位置迁到-quick2026-12-04)。
+
+### Windows 全屏期间不能读系统记的普通位置
+
+- **现象**：Quick 窗口进入全屏视图后保存布局，存下的普通位置是整块屏幕；刚最大化、紧接着进全屏，全屏被取消。
+- **原因**：
+  - Qt 在 Windows 上用改样式加 `SetWindowPos` 模拟全屏，窗口没有最大化时，系统把这次移动记成普通位置（`GetWindowPlacement` 的 `rcNormalPosition`）。Quick 窗口最大化和最小化时读这个记录，全屏时也读了。
+  - `QWindow::showMaximized()` 同步发出 `windowStateChanged`。Quick 窗口在状态变化时排一个下一轮执行的检查：窗口不全屏而视图模式还在，就结束视图模式。测试最大化后没处理事件就进全屏，这个检查在全屏真正应用之前执行，把视图模式结束了。
+- **做法**：进入全屏前记下当时的普通位置，全屏期间保存它。“离开全屏就结束视图模式”的检查只在状态变化时已处于全屏视图才排。延迟执行的检查，排的时候先确认它的前提成立，不要只在执行时看当时的状态。
+- **验证**：view-state 的 `fullscreenAndZenRestartPreserveNormalPlacement` 修正前普通行在保存位置处失败、最大化行在等待全屏处失败，修正后 12 行都通过。
+- **出处**：2026-12-04，3.4 迁移 view_state 的全屏位置用例时发现，见 [记录](../verification-log/2026-11.md#窗口放置和全屏位置迁到-quick2026-12-04)。原 Widgets 用例只检查保存的位置，没有检查窗口真的进了全屏。

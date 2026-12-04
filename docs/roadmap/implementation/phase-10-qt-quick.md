@@ -842,14 +842,14 @@
 | `WS/view_state_test.cpp` | `changingScopeRetainsContentAndExitingRestoresNormalBars` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。三范围切换保持模型/内容身份，普通模式恢复偏好并清空目标，可接 QuickWorkspace。 |
 | `WS/view_state_test.cpp` | `explicitBarChangesApplyAcrossScopesOnlyInThisWindow` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。三范围×四栏只改本窗并跨范围保留偏好，无控件断言。 |
 | `WS/view_state_test.cpp` | `focusedTargetNavigationLeavesOnlyTheFocusedScope` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。导航范围外退窗口全屏，同窗格保留原范围，只检查状态。 |
-| `WS/view_state_test.cpp` | `fullscreenAndZenRestartPreserveNormalPlacement` | C | 补 WS/quick_workspace_test.cpp 或 quick_native_frame_test.cpp 的恢复放置。直接用 WorkspaceWindow::restorePlacement/normalPlacementGeometry，三范围×禅×最大化12组合保存普通位置并恢复状态。Quick 普通恢复例缺完整矩阵，要换 Quick 放置入口保留几何契约。 |
+| `WS/view_state_test.cpp` | `fullscreenAndZenRestartPreserveNormalPlacement` | C | 3.4 改为 Quick 用例，留在 view-state，原 12 行数据和断言保留，另加“确实进入全屏”的检查：普通或最大化的窗口进入三种全屏范围或禅模式后，保存的仍是普通位置和最大化标记，新管理器恢复后是普通视图、位置和栏偏好不变。迁移中修正了 Quick 的两处缺陷：全屏期间保存的普通位置变成整块屏幕；刚最大化就进全屏时，全屏被取消，见 [记录](../../development/verification-log/2026-11.md#窗口放置和全屏位置迁到-quick2026-12-04)。 |
 | `WS/view_state_test.cpp` | `fullscreenScopesPreserveWindowVisibility` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。三范围保存栏偏好、模型和退出状态，只查询管理器值。 |
 | `WS/view_state_test.cpp` | `groupScopeFollowsItsSelectedTab` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。同组选另一标签，组范围持续并更新目标 tab，纯模型/状态。 |
 | `WS/view_state_test.cpp` | `invalidOperationsLeaveStateUnchanged` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。无效模式/窗口/显隐调用保持快照且不发信号。 |
 | `WS/view_state_test.cpp` | `malformedDisplaySnapshotsFailBeforeCreatingContent` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。所有错误类型/目标/工具栏布局在工厂前拒绝，快照/内容身份保持。Quick 工厂仅确认零创建，不要求旧成功恢复预制语义。 |
 | `WS/view_state_test.cpp` | `nonPersistentWindowFieldsAreRejected` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。全部范围/禅/最大化数据行的临时 viewState 拒绝恢复，工厂零调用且快照不变，当前格式逻辑保留。 |
 | `WS/view_state_test.cpp` | `omittedOptionalDisplayFlagsUseDefaults` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。省略工具栏/状态字段恢复默认及普通/非禅，无控件依赖。 |
-| `WS/view_state_test.cpp` | `oversizedFullscreenSnapshotsRestoreVisibleNormalPlacement` | C | 补 WS/quick_workspace_test.cpp 或 quick_native_frame_test.cpp 的恢复放置。超整个桌面快照在三范围/禅/最大化恢复后修复到最大可用屏幕，模型/偏好保持。Quick 缺超屏修复回归，不能按外观删。 |
+| `WS/view_state_test.cpp` | `oversizedFullscreenSnapshotsRestoreVisibleNormalPlacement` | C | 3.4 改为 Quick 用例，留在 view-state，原 12 行数据和断言保留：快照里的普通位置超出整个桌面时，恢复后修到最大的屏幕上，最大化标记、栏偏好和模型不变，再存一次仍是修好的位置，见 [记录](../../development/verification-log/2026-11.md#窗口放置和全屏位置迁到-quick2026-12-04)。 |
 | `WS/view_state_test.cpp` | `paneScopeFollowsItsStablePaneWithinTheWindow` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。窗格移入另一标签后范围跟稳定 PaneId，更新组/标签/上下文且保留内容身份。 |
 | `WS/view_state_test.cpp` | `removingFocusedTargetsRestoresNormalView` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。关窗格/标签数据行，目标移除后退出禅模式恢复偏好，只管理器查询。 |
 | `WS/view_state_test.cpp` | `viewNotificationAllowsManagerDestruction` | A | 原套件保留，管理器迁 External，内容身份按需接 QuickWorkspace。状态通知同步销毁管理器仍安全返回，纯生命周期。 |
@@ -867,12 +867,12 @@
 | `WS/visibility_profile_test.cpp` | `zenDoesNotOverwritePreferences` | A | External 管理器，保留原行为断言。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |
 | `WS/window_placement_test.cpp` | `closeAllCancelsDragBeforeApprovalAndSaving` | C | 3.4 迁为 quick-drag-drops 的 `closingAllWindowsEndsADragFirst`（approved / refused 两行）：关闭全部先取消拖动，批准时看到的和保存的布局都是拖动前的；拒绝时布局、页面都回到拖动前，载体关闭，没有鼠标抓取，见 [记录](../../development/verification-log/2026-11.md#剩余拖动-c-类迁到-quick退役-native-drag2026-12-04) |
 | `WS/window_placement_test.cpp` | `closeAllSurvivesManagerDeletionWhileCancellingDrag` | C | 3.4 迁为 quick-strip-drag 的 `theManagerMayGoDuringADrag`（close-all-destroys-manager 行）：关闭全部取消拖动时，布局变化通知里销毁管理器，调用安全返回，见 [记录](../../development/verification-log/2026-11.md#剩余拖动-c-类迁到-quick退役-native-drag2026-12-04) |
-| `WS/window_placement_test.cpp` | `firstFullscreenHasAVisibleRestorePlacement` | C | 补 quick-workspace 的首次显示即全屏及还原位置。旧例先获取已创建且隐藏的 QWidget，Quick 默认投影即显示，前置条件不能原样迁移 |
+| `WS/window_placement_test.cpp` | `firstFullscreenHasAVisibleRestorePlacement` | C | 3.4 改为 Quick 用例，留在 window-placement：比屏幕大的新工作台在第一次显示前就进三种全屏范围或禅模式（6 行），回到普通后窗口和保存的位置都在屏幕可用区内。原来的“屏外位置”6 行在 Quick 没有对应输入：新窗口建好就显示，宿主没法在第一次显示前移动它。迁移中修正了 Quick 的两处缺陷：新工作台不收进屏幕；第一次显示时 `show()` 把视图模式已设的全屏改回普通，见 [记录](../../development/verification-log/2026-11.md#窗口放置和全屏位置迁到-quick2026-12-04)。 |
 | `WS/window_placement_test.cpp` | `freshManagerRestoresNormalPlacement` | A | External + QuickWorkspace，位置与状态取 QQuickWindow。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |
 | `WS/window_placement_test.cpp` | `maximizeStateChangeNotifiesTheHost` | A | Claude 修复 Q5／Q6 后迁到 Quick，原数据和断言保留，见 [记录](../../development/verification-log/2026-11.md#quick-窗口位置的保存与通知2026-12-03)。 |
 | `WS/window_placement_test.cpp` | `maximizedAndMinimizedPreserveNormalPlacement` | A | Claude 修复 Q5／Q6 后迁到 Quick，原数据和断言保留，见 [记录](../../development/verification-log/2026-11.md#quick-窗口位置的保存与通知2026-12-03)。 |
 | `WS/window_placement_test.cpp` | `movingAndResizingNotifyTheHost` | A | Claude 修复 Q5／Q6 后迁到 Quick，原数据和断言保留，见 [记录](../../development/verification-log/2026-11.md#quick-窗口位置的保存与通知2026-12-03)。 |
-| `WS/window_placement_test.cpp` | `newWorkbenchesFitTheirInitialScreen` | C | 旧夹具在首次 show 前取得 QWidget 并设置屏外位置；Quick 投影时已自动显示，取得 QQuickWindow 后改位置属于后续用户移动，不能平迁这项初始放置输入。保留原函数与数据，3.4 按新窗口可达性的实际入口整理，不增加测试专用显示钩子。 |
+| `WS/window_placement_test.cpp` | `newWorkbenchesFitTheirInitialScreen` | C | 3.4 改为 Quick 用例，留在 window-placement：比屏幕大的新工作台第一次显示时收进屏幕可用区；之后用户移动它、隐藏再显示，都保持用户放的位置。“屏外层叠”那行在 Quick 没有对应输入，原因同 `firstFullscreenHasAVisibleRestorePlacement`。迁移中给 Quick 补上了首次显示时收进屏幕，见 [记录](../../development/verification-log/2026-11.md#窗口放置和全屏位置迁到-quick2026-12-04)。 |
 | `WS/window_placement_test.cpp` | `normalizationUsesAllLogicalScreenAreas` | A | 保留 normalizeWindowPlacement 纯逻辑检查。虚拟屏幕、可用区域和可恢复几何不依赖控件 |
 | `WS/window_placement_test.cpp` | `partiallyOffscreenSnapshotsBecomeReachable` | A | External + QuickWorkspace，位置与状态取 QQuickWindow。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |
 | `WS/window_placement_test.cpp` | `queuedNotificationDoesNotOutliveAClosedWindow` | A | External + QuickWorkspace，位置与状态取 QQuickWindow。保留现有偏好／几何／状态／通知断言，替换内容及窗口获取入口 |

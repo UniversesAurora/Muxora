@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
-#include "chrome/workspace_window.hpp"
 
 #include <QApplication>
 #include <QJsonArray>
-#include <QLabel>
-#include <QPlainTextEdit>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -28,19 +25,6 @@ struct Fixture {
     PaneId otherPane;
     TabId otherTab;
 };
-
-Fixture createFixture(WindowManager& manager, const WindowOptions& options = {})
-{
-    Fixture result;
-    result.window = manager.createWindow(WindowKind::Workbench, options);
-    result.tab = manager.addTab(result.window, new QPlainTextEdit("Retained first content"), {"First", "test.edit", {}});
-    result.pane = manager.model().tab(result.tab)->activePane;
-    result.otherPane = manager.splitPane(result.tab, result.pane, new QPlainTextEdit("Retained second content"), Placement::Right);
-    result.otherTab = manager.addTab(result.window, new QPlainTextEdit("Retained other content"), {"Other", "test.edit", {}});
-    manager.moveTab(result.otherTab, manager.model().groupForTab(result.tab), Placement::Right);
-    manager.focusPane(result.tab, result.pane);
-    return result;
-}
 
 Fixture createModelFixture(WindowManager& manager, const WindowOptions& options = {})
 {
@@ -125,12 +109,9 @@ void changeWindowRecord(QJsonObject& snapshot, WindowId id, const std::function<
     snapshot.insert("windows", windows);
 }
 
-void factory(WindowManager& manager, int* calls = nullptr)
+void useContentFactory(QuickWorkspace& workspace)
 {
-    manager.setContentFactory([calls](const TabOptions&, PaneId) -> QWidget* {
-        if (calls) ++*calls;
-        return new QPlainTextEdit("Restored content");
-    });
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
 }
 
 } // namespace
@@ -259,7 +240,7 @@ void ViewStateTest::changingScopeRetainsContentAndExitingRestoresNormalBars()
 {
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
     QTRY_VERIFY(workspace.content(fixture.pane));
     QVERIFY(manager.setToolbarsVisible(fixture.window, false));
@@ -310,7 +291,7 @@ void ViewStateTest::paneScopeFollowsItsStablePaneWithinTheWindow()
 {
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
     QTRY_VERIFY(workspace.content(fixture.pane));
     auto* content = workspace.content(fixture.pane);
@@ -346,7 +327,7 @@ void ViewStateTest::invalidOperationsLeaveStateUnchanged()
 {
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
     QTRY_VERIFY(workspace.content(fixture.pane));
     const auto before = manager.saveLayout();
@@ -370,38 +351,48 @@ void ViewStateTest::fullscreenAndZenRestartPreserveNormalPlacement_data()
 void ViewStateTest::fullscreenAndZenRestartPreserveNormalPlacement()
 {
     QFETCH(ViewMode, mode); QFETCH(bool, zen); QFETCH(bool, maximized);
-    WindowManager original;
-    const auto fixture = createFixture(original);
-    auto* source = dynamic_cast<WorkspaceWindow*>(original.windowWidget(fixture.window)); QVERIFY(source);
+    WindowManager original(WindowManager::Presentation::External);
+    QuickWorkspace workspace(original);
+    useContentFactory(workspace);
+    const auto fixture = createModelFixture(original);
+    QTRY_VERIFY(workspace.window(fixture.window));
+    auto* source = workspace.window(fixture.window);
+    QVERIFY(QTest::qWaitForWindowExposed(source));
     const auto available = qApp->primaryScreen()->availableGeometry();
     const auto normal = visibleFixtureGeometry(available);
     QVERIFY(available.contains(normal));
-    source->restorePlacement(normal, maximized);
-    QTRY_COMPARE(source->isMaximized(), maximized);
+    source->setGeometry(normal); QTRY_COMPARE(source->geometry(), normal);
+    if (maximized) source->showMaximized();
+    QTRY_COMPARE(bool(source->windowStates() & Qt::WindowMaximized), maximized);
     QVERIFY(original.setToolbarsVisible(fixture.window, false));
     const auto preferred = original.preferredBarVisibility(fixture.window);
     QVERIFY(original.setViewMode(fixture.window, mode));
     QVERIFY(original.setZenMode(fixture.window, zen));
+    QTRY_VERIFY(source->windowStates() & Qt::WindowFullScreen);
     const auto snapshot = original.saveLayout();
     const auto saved = windowRecord(snapshot, fixture.window);
     QVERIFY(!saved.contains("viewState"));
     QCOMPARE(saved.value("maximized").toBool(), maximized);
-    QCOMPARE(QRect(saved.value("x").toInt(), saved.value("y").toInt(), saved.value("width").toInt(), saved.value("height").toInt()), normal);
+    QCOMPARE(savedPlacement(saved), normal);
     QVERIFY(!saved.value("toolbarsVisible").toBool());
     source->hide();
-    WindowManager restored; factory(restored);
+    WindowManager restored(WindowManager::Presentation::External);
+    QuickWorkspace restoredWorkspace(restored);
+    useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(restored.viewMode(fixture.window), ViewMode::Normal); QVERIFY(!restored.zenMode(fixture.window));
     QCOMPARE(restored.preferredBarVisibility(fixture.window), preferred);
     QCOMPARE(restored.barVisibility(fixture.window), preferred);
     QCOMPARE(original.viewMode(fixture.window), mode); QCOMPARE(original.zenMode(fixture.window), zen);
-    auto* target = dynamic_cast<WorkspaceWindow*>(restored.windowWidget(fixture.window)); QVERIFY(target);
-    QVERIFY(!target->isFullScreen());
-    QTRY_COMPARE(target->isMaximized(), maximized);
-    QCOMPARE(target->normalPlacementGeometry(), normal);
+    QTRY_VERIFY(restoredWorkspace.window(fixture.window));
+    auto* target = restoredWorkspace.window(fixture.window);
+    QVERIFY(QTest::qWaitForWindowExposed(target));
+    QVERIFY(!(target->windowStates() & Qt::WindowFullScreen));
+    QTRY_COMPARE(bool(target->windowStates() & Qt::WindowMaximized), maximized);
+    QCOMPARE(savedPlacement(windowRecord(restored.saveLayout(), fixture.window)), normal);
     QVERIFY(restored.setViewMode(fixture.window, ViewMode::Normal));
     if (!maximized) QTRY_COMPARE(target->geometry(), normal);
-    QVERIFY(!target->isFullScreen());
+    QVERIFY(!(target->windowStates() & Qt::WindowFullScreen));
     QCOMPARE(restored.barVisibility(fixture.window), preferred);
 }
 
@@ -410,7 +401,7 @@ void ViewStateTest::nonPersistentWindowFieldsAreRejected()
     QFETCH(ViewMode, mode); QFETCH(bool, zen); QFETCH(bool, maximized);
     WindowManager original(WindowManager::Presentation::External);
     QuickWorkspace workspace(original);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(workspace);
     const auto fixture = createModelFixture(original);
     QTRY_VERIFY(workspace.content(fixture.pane));
     auto snapshot = original.saveLayout();
@@ -457,19 +448,27 @@ void ViewStateTest::oversizedFullscreenSnapshotsRestoreVisibleNormalPlacement()
     QVERIFY(available.contains(visible));
     const QRect outside(desktopBounds.topLeft() - QPoint(128, 128), desktopBounds.size() + QSize(256, 256));
     QVERIFY(!available.contains(outside));
-    QVERIFY(outside.width() <= QWIDGETSIZE_MAX && outside.height() <= QWIDGETSIZE_MAX);
-    QVERIFY(qAbs(qint64(outside.x())) <= QWIDGETSIZE_MAX && qAbs(qint64(outside.y())) <= QWIDGETSIZE_MAX);
-    WindowManager original;
-    const auto fixture = createFixture(original);
-    auto* source = dynamic_cast<WorkspaceWindow*>(original.windowWidget(fixture.window)); QVERIFY(source);
-    const auto minimum = source->minimumSize().expandedTo(source->minimumSizeHint());
+    // As QWINDOWSIZE_MAX, which Qt keeps private.
+    constexpr int maximumWindowSize = (1 << 24) - 1;
+    QVERIFY(outside.width() <= maximumWindowSize && outside.height() <= maximumWindowSize);
+    QVERIFY(qAbs(qint64(outside.x())) <= maximumWindowSize && qAbs(qint64(outside.y())) <= maximumWindowSize);
+    WindowManager original(WindowManager::Presentation::External);
+    QuickWorkspace workspace(original);
+    useContentFactory(workspace);
+    const auto fixture = createModelFixture(original);
+    QTRY_VERIFY(workspace.window(fixture.window));
+    auto* source = workspace.window(fixture.window);
+    QVERIFY(QTest::qWaitForWindowExposed(source));
+    const auto minimum = source->minimumSize();
     QVERIFY(available.width() >= minimum.width() && available.height() >= minimum.height());
-    source->restorePlacement(visible, maximized);
-    QTRY_COMPARE(source->isMaximized(), maximized);
+    source->setGeometry(visible); QTRY_COMPARE(source->geometry(), visible);
+    if (maximized) source->showMaximized();
+    QTRY_COMPARE(bool(source->windowStates() & Qt::WindowMaximized), maximized);
     QVERIFY(original.setToolbarsVisible(fixture.window, false));
     QVERIFY(original.setTabBarsVisible(fixture.window, false));
     const auto preferences = original.preferredBarVisibility(fixture.window);
     QVERIFY(original.setViewMode(fixture.window, mode)); QVERIFY(original.setZenMode(fixture.window, zen));
+    QTRY_VERIFY(source->windowStates() & Qt::WindowFullScreen);
     auto snapshot = original.saveLayout();
     const auto model = original.model().toJson();
     QCOMPARE(savedPlacement(windowRecord(snapshot, fixture.window)), visible);
@@ -479,23 +478,27 @@ void ViewStateTest::oversizedFullscreenSnapshotsRestoreVisibleNormalPlacement()
     });
     QCOMPARE(savedPlacement(windowRecord(snapshot, fixture.window)), outside);
     source->hide();
-    WindowManager restored; factory(restored);
+    WindowManager restored(WindowManager::Presentation::External);
+    QuickWorkspace restoredWorkspace(restored);
+    useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(savedPlacement(windowRecord(snapshot, fixture.window)), outside);
     QCOMPARE(restored.viewMode(fixture.window), ViewMode::Normal); QVERIFY(!restored.zenMode(fixture.window));
     QCOMPARE(restored.preferredBarVisibility(fixture.window), preferences);
     QCOMPARE(restored.model().toJson(), model);
     QCOMPARE(restored.model().panes(fixture.tab), original.model().panes(fixture.tab));
-    auto* target = dynamic_cast<WorkspaceWindow*>(restored.windowWidget(fixture.window)); QVERIFY(target);
-    QVERIFY(!target->isFullScreen()); QTRY_COMPARE(target->isMaximized(), maximized);
-    QCOMPARE(target->normalPlacementGeometry(), available);
+    QTRY_VERIFY(restoredWorkspace.window(fixture.window));
+    auto* target = restoredWorkspace.window(fixture.window);
+    QVERIFY(QTest::qWaitForWindowExposed(target));
+    QVERIFY(!(target->windowStates() & Qt::WindowFullScreen));
+    QTRY_COMPARE(bool(target->windowStates() & Qt::WindowMaximized), maximized);
     const auto repaired = windowRecord(restored.saveLayout(), fixture.window);
     QCOMPARE(savedPlacement(repaired), available); QCOMPARE(repaired.value("maximized").toBool(), maximized);
     QVERIFY(!repaired.contains("viewState"));
     QVERIFY(restored.setViewMode(fixture.window, ViewMode::Normal));
     if (!maximized) QTRY_COMPARE(target->geometry(), available);
-    QVERIFY(!target->isFullScreen()); QTRY_COMPARE(target->isMaximized(), maximized);
-    QCOMPARE(target->normalPlacementGeometry(), available);
+    QVERIFY(!(target->windowStates() & Qt::WindowFullScreen));
+    QTRY_COMPARE(bool(target->windowStates() & Qt::WindowMaximized), maximized);
     QCOMPARE(restored.preferredBarVisibility(fixture.window), preferences);
     QCOMPARE(restored.barVisibility(fixture.window), preferences);
     QCOMPARE(restored.model().toJson(), model);
@@ -507,7 +510,7 @@ void ViewStateTest::omittedOptionalDisplayFlagsUseDefaults()
 {
     WindowManager original(WindowManager::Presentation::External);
     QuickWorkspace workspace(original);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(workspace);
     const auto fixture = createModelFixture(original);
     QTRY_VERIFY(workspace.content(fixture.pane));
     auto snapshot = original.saveLayout();
@@ -516,7 +519,7 @@ void ViewStateTest::omittedOptionalDisplayFlagsUseDefaults()
     });
     WindowManager restored(WindowManager::Presentation::External);
     QuickWorkspace restoredWorkspace(restored);
-    restoredWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
     QCoreApplication::sendPostedEvents(&restoredWorkspace, QEvent::MetaCall);
     QCOMPARE(restored.viewMode(fixture.window), ViewMode::Normal); QVERIFY(!restored.zenMode(fixture.window));
@@ -588,7 +591,7 @@ void ViewStateTest::arbitraryToolbarRowsRestoreAndMalformedUnknownItemsFail()
 {
     WindowManager original(WindowManager::Presentation::External);
     QuickWorkspace workspace(original);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(workspace);
     const auto fixture = createModelFixture(original);
     QTRY_VERIFY(workspace.content(fixture.pane));
     // Materialize the live defaults before editing a complete toolbar record.
@@ -605,7 +608,7 @@ void ViewStateTest::arbitraryToolbarRowsRestoreAndMalformedUnknownItemsFail()
     });
     WindowManager restored(WindowManager::Presentation::External);
     QuickWorkspace restoredWorkspace(restored);
-    restoredWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
     QCoreApplication::sendPostedEvents(&restoredWorkspace, QEvent::MetaCall);
     const auto saved = windowRecord(restored.saveLayout(), fixture.window).value("strips").toObject();
@@ -639,7 +642,7 @@ void ViewStateTest::zenFromNormalEntersTheConfiguredScopeAtomically()
     QFETCH(ViewMode, mode);
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
     QTRY_VERIFY(workspace.content(fixture.pane));
     auto behavior = manager.behavior(); behavior.zenFullscreenMode = mode; manager.setBehavior(behavior);
@@ -668,7 +671,7 @@ void ViewStateTest::zenKeepsAnExistingScopeAndRequiresValidContent()
 {
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
     QTRY_VERIFY(workspace.content(fixture.pane));
     auto behavior = manager.behavior(); behavior.zenFullscreenMode = ViewMode::PaneFullscreen; manager.setBehavior(behavior);
@@ -687,7 +690,7 @@ void ViewStateTest::zenDefaultScopePersistsAndRejectsInvalidValues()
 {
     WindowManager manager(WindowManager::Presentation::External);
     QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
     QTRY_VERIFY(workspace.content(fixture.pane));
     QCOMPARE(manager.behavior().zenFullscreenMode, ViewMode::WindowFullscreen);

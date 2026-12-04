@@ -17,6 +17,7 @@
 #include "settings_page_model.hpp"
 #include "path_item.hpp"
 #include "platform/keyboard_cues.hpp"
+#include "platform/window_placement.hpp"
 #include "dialog_window.hpp"
 #include "commands/command_dialogs.hpp"
 #include "window_manager_p.hpp"
@@ -29,6 +30,7 @@
 #include <QGuiApplication>
 #include <QPointer>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSet>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -133,8 +135,10 @@ public:
             chrome_->setExpanded(state == Qt::WindowMaximized || state == Qt::WindowFullScreen);
             layoutChildren();
             // As the Widgets window: leaving full screen some other way ends
-            // the view mode.
-            if (applyingViewState_ || state == Qt::WindowFullScreen || state == Qt::WindowMinimized) return;
+            // the view mode. A change before the view mode began, such as
+            // maximizing just before it, ends nothing.
+            if (applyingViewState_ || state == Qt::WindowFullScreen || state == Qt::WindowMinimized
+                || manager_.viewMode(id_) == ViewMode::Normal) return;
             QTimer::singleShot(0, this, [this] {
                 if (manager_.viewMode(id_) != ViewMode::Normal && !(windowStates() & (Qt::WindowFullScreen | Qt::WindowMinimized)))
                     manager_.setViewMode(id_, ViewMode::Normal);
@@ -189,7 +193,10 @@ public:
     // full screen, else the last one it had then.
     QRect normalGeometry() const
     {
-        if (!(windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized))) return geometry();
+        // Qt emulates full screen on Windows by moving a normal window, which
+        // the system then records as its normal place.
+        if (windowStates() & Qt::WindowFullScreen) return fullScreenNormal_;
+        if (!(windowStates() & (Qt::WindowMaximized | Qt::WindowMinimized))) return geometry();
 #ifdef Q_OS_WIN
         // A window placed and maximized at once is maximized before its
         // move and resize events arrive, so the cache can miss that place.
@@ -201,6 +208,16 @@ public:
     {
         return windowStates() & Qt::WindowFullScreen ? bool(normalStates_ & Qt::WindowMaximized)
             : windowStates() & Qt::WindowMinimized ? maximizedBeforeMinimized_ : bool(windowStates() & Qt::WindowMaximized);
+    }
+    // As the Widgets window: a new workbench fits the screen it opens on.
+    // Restored places were fitted to the whole desktop, and a floating
+    // window follows the pointer that tore it off.
+    void fitToScreen()
+    {
+        if (manager_.model().window(id_)->kind != WindowKind::Workbench || !screen()) return;
+        const auto original = geometry();
+        const auto fitted = normalizeWindowPlacement(original, {screen()->availableGeometry()}, minimumSize());
+        if (fitted != original) setGeometry(fitted);
     }
     // Shows the window at a restored place.
     void place(QRect normal, bool maximized)
@@ -249,6 +266,7 @@ public:
         applyingViewState_ = true;
         if (fullscreen) {
             normalStates_ = windowStates() & Qt::WindowMaximized;
+            fullScreenNormal_ = normalGeometry();
             showFullScreen();
         } else {
             setWindowStates(normalStates_);
@@ -490,6 +508,8 @@ private:
     bool maximizedBeforeMinimized_ = false;
     QTimer placementTimer_;
     QRect notifiedPlacement_;
+    // The normal place the window had when its view mode made it full screen.
+    QRect fullScreenNormal_;
     bool notifiedMaximized_ = false;
 };
 
@@ -928,6 +948,10 @@ void QuickWorkspace::sync()
         }
         if (!creating) window->syncToolbars(toolbars, d->manager.toolbarLayout(id));
         if (!self) return;
+        const auto placement = creating ? d->placements.take(id) : std::pair<QRect, bool>{};
+        // Before the view state: a window full screen from the start
+        // returns to the fitted rectangle.
+        if (creating && !placement.first.isValid()) window->fitToScreen();
         window->dock->sync();
         window->updateCaption();
         window->applyViewState();
@@ -936,9 +960,10 @@ void QuickWorkspace::sync()
         // on some platforms; before the groups exist it would be a layout in
         // progress, which later changes would then animate away from.
         if (creating && window) {
-            if (const auto placement = d->placements.take(id); placement.first.isValid())
-                window->place(placement.first, placement.second);
-            else window->show();
+            if (placement.first.isValid()) window->place(placement.first, placement.second);
+            // Not show(), which is showNormal(): a view mode may have made
+            // the window full screen already.
+            else window->setVisible(true);
         }
     }
     for (auto it = d->panes.begin(); it != d->panes.end();) {

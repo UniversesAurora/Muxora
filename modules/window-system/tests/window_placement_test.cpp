@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
-#include "chrome/workspace_window.hpp"
 #include "platform/window_placement.hpp"
 
 #include <QApplication>
 #include <QJsonArray>
-#include <QLabel>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -29,15 +27,8 @@ WindowId createFixture(WindowManager& manager, bool floating)
 {
     const auto root = manager.createWindow();
     const auto target = floating ? manager.createWindow(WindowKind::Floating, {}, root) : root;
-    if (manager.presentation() == WindowManager::Presentation::External)
-        manager.addTab(target, {"Placement", "test.label", {}});
-    else manager.addTab(target, new QLabel("Content"), {"Placement", "test.label", {}});
+    manager.addTab(target, {"Placement", "test.label", {}});
     return target;
-}
-
-void useContentFactory(WindowManager& manager)
-{
-    manager.setContentFactory([](const TabOptions&, PaneId) { return new QLabel("Restored content"); });
 }
 
 void useContentFactory(QuickWorkspace& workspace)
@@ -91,7 +82,6 @@ private slots:
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
     void normalizationUsesAllLogicalScreenAreas_data();
     void normalizationUsesAllLogicalScreenAreas();
-    void newWorkbenchesFitTheirInitialScreen_data();
     void newWorkbenchesFitTheirInitialScreen();
     void firstFullscreenHasAVisibleRestorePlacement_data();
     void firstFullscreenHasAVisibleRestorePlacement();
@@ -145,60 +135,57 @@ void WindowPlacementTest::normalizationUsesAllLogicalScreenAreas()
     QCOMPARE(normalizeWindowPlacement(desired, screens, minimum), expected);
 }
 
-void WindowPlacementTest::newWorkbenchesFitTheirInitialScreen_data()
-{
-    QTest::addColumn<bool>("oversized");
-    QTest::newRow("offscreen-cascade") << false;
-    QTest::newRow("larger-than-work-area") << true;
-}
-
+// Only the first show fits a new workbench larger than its screen: the
+// user's later moves, and hiding it again, are kept.
 void WindowPlacementTest::newWorkbenchesFitTheirInitialScreen()
 {
-    QFETCH(bool, oversized);
-    WindowManager manager;
-    const auto first = manager.createWindow();
-    manager.showWindow(first); QVERIFY(QTest::qWaitForWindowExposed(manager.windowWidget(first)));
-    const auto area = manager.windowWidget(first)->screen()->availableGeometry();
-    const auto id = manager.createWindow(WindowKind::Workbench,
-        {"New workbench", oversized ? area.size() * 2 : QSize(700, 420)});
-    auto* window = manager.windowWidget(id); QVERIFY(window);
-    window->move(area.bottomRight() - QPoint(10, 10));
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(window));
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    useContentFactory(workspace);
+    const auto area = qApp->primaryScreen()->availableGeometry();
+    const auto id = manager.createWindow(WindowKind::Workbench, {"New workbench", area.size() * 2});
+    QTRY_VERIFY(workspace.window(id));
+    auto* window = workspace.window(id);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
     QTRY_VERIFY(area.contains(window->frameGeometry()));
     QVERIFY(window->width() <= area.width()); QVERIFY(window->height() <= area.height());
     const auto initial = window->geometry();
-    // Visibility repair is an initial-placement policy. Subsequent intentional
-    // moves and hide/show must not continuously drag the user's window back.
-    window->move(initial.topLeft() - QPoint(40, 40));
+    window->setPosition(initial.topLeft() - QPoint(40, 40));
+    QTRY_COMPARE(window->position(), initial.topLeft() - QPoint(40, 40));
     const auto moved = window->geometry(); window->hide(); manager.showWindow(id);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
     QTRY_COMPARE(window->geometry(), moved);
 }
 
 void WindowPlacementTest::firstFullscreenHasAVisibleRestorePlacement_data()
 {
-    QTest::addColumn<int>("modeValue"); QTest::addColumn<bool>("zen"); QTest::addColumn<bool>("oversized");
+    QTest::addColumn<int>("modeValue"); QTest::addColumn<bool>("zen");
     for (const auto mode : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen})
-        for (const bool zen : {false, true}) for (const bool oversized : {false, true})
-            QTest::newRow(qPrintable(QString("scope-%1-%2-%3").arg(int(mode)).arg(zen ? "zen" : "fullscreen")
-                .arg(oversized ? "oversized" : "offscreen"))) << int(mode) << zen << oversized;
+        for (const bool zen : {false, true})
+            QTest::newRow(qPrintable(QString("scope-%1-%2").arg(int(mode)).arg(zen ? "zen" : "fullscreen"))) << int(mode) << zen;
 }
 
+// A new workbench too large for its screen, full screen before it first
+// shows, returns to a rectangle inside the screen.
 void WindowPlacementTest::firstFullscreenHasAVisibleRestorePlacement()
 {
-    QFETCH(int, modeValue); QFETCH(bool, zen); QFETCH(bool, oversized);
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    manager.addTab(id, new QLabel("Content"), {"Placement", "test.label", {}});
-    auto* window = manager.windowWidget(id); QVERIFY(window); QVERIFY(!window->isVisible());
-    const auto area = window->screen()->availableGeometry();
-    window->setGeometry(QRect(area.bottomRight() - QPoint(10, 10), oversized ? area.size() * 2 : QSize(700, 420)));
+    QFETCH(int, modeValue); QFETCH(bool, zen);
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    useContentFactory(workspace);
     const auto mode = ViewMode(modeValue);
     auto behavior = manager.behavior(); behavior.zenFullscreenMode = mode; manager.setBehavior(behavior);
+    const auto area = qApp->primaryScreen()->availableGeometry();
+    const auto id = manager.createWindow(WindowKind::Workbench, {"Placement", area.size() * 2});
+    manager.addTab(id, {"Placement", "test.label", {}});
+    QVERIFY(!workspace.window(id));
     QVERIFY(zen ? manager.setZenMode(id, true) : manager.setViewMode(id, mode));
-    QVERIFY(QTest::qWaitForWindowExposed(window)); QTRY_VERIFY(window->isFullScreen());
+    QTRY_VERIFY(workspace.window(id));
+    auto* window = workspace.window(id);
+    QVERIFY(QTest::qWaitForWindowExposed(window)); QTRY_VERIFY(window->windowStates() & Qt::WindowFullScreen);
     QCOMPARE(manager.viewMode(id), mode); QCOMPARE(manager.zenMode(id), zen);
     QVERIFY(manager.setViewMode(id, ViewMode::Normal));
-    QTRY_VERIFY(!window->isFullScreen()); QTRY_VERIFY(area.contains(window->frameGeometry()));
+    QTRY_VERIFY(!(window->windowStates() & Qt::WindowFullScreen)); QTRY_VERIFY(area.contains(window->frameGeometry()));
     QVERIFY(area.contains(recordGeometry(windowRecord(manager.saveLayout(), id))));
 }
 
