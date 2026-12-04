@@ -74,6 +74,7 @@ if(WIN32)
     window_system_add_suite(font-fallback widget LINK WindowSystem::Widgets Qt6::GuiPrivate)
     window_system_add_suite(quick-native-frame desktop LINK WindowSystemQuick WindowSystemPlatform user32)
     window_system_add_suite(quick-native-drag desktop LINK WindowSystemQuick user32)
+    window_system_add_suite(native-frame desktop LINK WindowSystemQuick WindowSystemPlatform user32 dwmapi)
     target_link_libraries(window-system-caption-strip-test PRIVATE user32 dwmapi)
 endif()
 
@@ -155,13 +156,6 @@ set_tests_properties(window-system.movement-model PROPERTIES LABELS model)
 if(WIN32)
     target_link_libraries(window-system-memory-lifecycle-test PRIVATE psapi user32)
     target_link_libraries(window-system-input-method-native-test PRIVATE user32 imm32 ole32 uuid)
-    qt_add_executable(window-system-native-frame-test native_frame_test.cpp)
-    target_link_libraries(window-system-native-frame-test PRIVATE WindowSystem::Widgets Qt6::Test)
-    target_include_directories(window-system-native-frame-test PRIVATE ../src)
-    set_target_properties(window-system-native-frame-test PROPERTIES AUTOMOC ON)
-    add_test(NAME window-system.native-frame COMMAND window-system-native-frame-test
-        -o ${CMAKE_CURRENT_BINARY_DIR}/native-frame-results.txt,txt)
-    set_tests_properties(window-system.native-frame PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE LABELS desktop)
 endif()
 
 # This matrix constructs a real Qt window for each drag/geometry scenario.
@@ -170,13 +164,9 @@ endif()
 # performance targets. See docs/development/testing-design.md, CTest limits.
 if(MSVC)
     set_tests_properties(
-        window-system.pane-settings window-system.caption-strip
+        window-system.pane-settings window-system.caption-strip window-system.native-frame
         window-system.quick-strip-drag window-system.quick-drag-presentation window-system.quick-drag-drops
         PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,300,60>")
-    if(TEST window-system.native-frame)
-        set_tests_properties(window-system.native-frame
-            PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,300,60>")
-    endif()
 endif()
 
 # Benchmark statistics only exist when the opt-in benchmark build is enabled.
