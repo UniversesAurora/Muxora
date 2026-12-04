@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
-#include "panes/tab_content.hpp"
-#include <QAction>
-#include <QApplication>
+#include "quick_menu_test_support.hpp"
+#include <QGuiApplication>
 #include <QEvent>
 #include <QJsonObject>
-#include <QLabel>
-#include <QMenu>
 #include <QPointer>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
 #include <functional>
 #include <utility>
 
 using namespace window_system;
+using namespace quick_menu_test;
 namespace {
 LayoutTree nodeById(LayoutTree tree, QUuid id) {
     if (!tree || tree->id == id)
@@ -31,24 +30,16 @@ QSet<PaneId> paneSet(const LayoutModel &model) {
             panes.insert(pane);
     return panes;
 }
-TabContent *page(QWidget *content) {
-    for (auto *widget = content->parentWidget(); widget; widget = widget->parentWidget())
-        if (auto *found = dynamic_cast<TabContent *>(widget))
-            return found;
+// A visible menu row with this title.
+QQuickItem *shownEntry(QQuickWindow *menu, const QString &text) {
+    QList<QQuickItem *> items{menu->contentItem()};
+    while (!items.isEmpty()) {
+        auto *item = items.takeFirst();
+        if (item->property("text").toString() == text && item->isVisible()) return item;
+        items += item->childItems();
+    }
     return nullptr;
 }
-class ReparentProbe final : public QObject {
-  public:
-    std::function<void()> action;
-    bool eventFilter(QObject *, QEvent *event) override {
-        if (event->type() == QEvent::ParentChange && action) {
-            const auto callback = std::exchange(action, {});
-            callback();
-            return true;
-        }
-        return false;
-    }
-};
 } // namespace
 class HierarchyConversionTest final : public QObject {
     Q_OBJECT
@@ -63,8 +54,6 @@ class HierarchyConversionTest final : public QObject {
     void extractingPaneCreatesATabInTheCurrentGroup();
     void commandsUseExplicitSourceAndTargetWithoutChangingSelectionFirst();
     void targetPickerOffersEveryPaneAndKeepsCapturedSource();
-    void reparentCallbacksCannotRestoreStaleLayoutOrBars_data();
-    void reparentCallbacksCannotRestoreStaleLayoutOrBars();
 };
 
 void HierarchyConversionTest::groupToTabKeepsIdentityAndEveryOriginalPaneSubtree() {
@@ -240,170 +229,63 @@ void HierarchyConversionTest::commandsUseExplicitSourceAndTargetWithoutChangingS
 }
 
 void HierarchyConversionTest::targetPickerOffersEveryPaneAndKeepsCapturedSource() {
-    WindowManager manager;
-    const auto window = manager.createWindow();
-    const auto source = manager.addTab(window, new QLabel("Source"), {"Source", "test", {}});
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
+    const auto window = manager.createWindow(WindowKind::Workbench, {"Main", QSize(1000, 700)});
+    const auto source = manager.addTab(window, {"Source", "test", {}});
     const auto sourcePane = manager.model().tab(source)->activePane;
-    const auto target = manager.addTab(window, new QLabel("Target"), {"Target", "test", {}});
+    const auto target = manager.addTab(window, {"Target", "test", {}});
     const auto firstPane = manager.model().tab(target)->activePane;
-    const auto secondPane = manager.splitPane(target, firstPane, new QLabel("Other pane"), Placement::Bottom);
+    const auto secondPane = manager.splitPane(target, firstPane, Placement::Bottom);
+    QTRY_VERIFY(workspace.window(window));
+    auto *view = workspace.window(window);
+    view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
     auto context = manager.context(window);
     context.tab = source;
     context.pane = sourcePane;
+    const auto group = manager.groupDisplayName(manager.model().groupForTab(target));
     QVERIFY(manager.executeInContext("tab.moveIntoTab", context));
-    QPointer<QMenu> picker = manager.windowWidget(window)->findChild<QMenu *>("HierarchyTargetPicker");
-    QVERIFY(picker);
     QCOMPARE(manager.model().tab(target)->activePane, secondPane);
-    QHash<PaneId, QSet<int>> offered;
-    QPointer<QAction> selected;
-    for (auto *action : picker->findChildren<QAction *>()) {
-        if (action->property("targetTab").toUuid() != target)
+    // Opens the row's submenu, or runs it, and returns the cascade.
+    const auto open = [&](QQuickWindow *menu, const QString &title) -> QQuickWindow * {
+        QQuickItem *item = nullptr;
+        if (!QTest::qWaitFor([&] { return (item = shownEntry(menu, title)); })) return nullptr;
+        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, item->mapToScene(item->boundingRect().center()).toPoint());
+        QQuickWindow *cascade = nullptr;
+        QTest::qWaitFor([&] { return (cascade = popup(menu)) && cascade->isExposed(); });
+        return cascade;
+    };
+    QQuickWindow *menu = nullptr;
+    QTRY_VERIFY((menu = popup(view)));
+    QVERIFY(QTest::qWaitForWindowExposed(menu));
+    auto *groups = open(menu, manager.windowCaption(window)); QVERIFY(groups);
+    auto *tabs = open(groups, group); QVERIFY(tabs);
+    QVERIFY(!shownEntry(tabs, "Source"));
+    auto *panes = open(tabs, "Target"); QVERIFY(panes);
+    const QStringList directions{"Left of target pane", "Right of target pane", "Above target pane", "Below target pane"};
+    for (const auto *pane : {"Pane 2: Target", "Pane 1: Target"}) {
+        auto *choices = open(panes, pane); QVERIFY(choices);
+        for (const auto &direction : directions) QTRY_VERIFY2(shownEntry(choices, direction), qPrintable(direction));
+        if (QLatin1StringView(pane) == QLatin1StringView("Pane 2: Target")) {
+            QTest::keyClick(choices, Qt::Key_Left);
+            QTRY_VERIFY(!popup(panes));
             continue;
-        const auto pane = action->property("targetPane").toUuid();
-        const auto direction = action->property("placement").toInt();
-        offered[pane].insert(direction);
-        if (pane == firstPane && direction == int(Placement::Top))
-            selected = action;
+        }
+        // Selection changes after opening the picker must not replace its source.
+        QVERIFY(manager.activateTab(target));
+        QQuickItem *above = nullptr;
+        QTRY_VERIFY((above = shownEntry(choices, "Above target pane")));
+        QTest::mouseClick(choices, Qt::LeftButton, Qt::NoModifier, above->mapToScene(above->boundingRect().center()).toPoint());
     }
-    const QSet<int> directions{int(Placement::Left), int(Placement::Right), int(Placement::Top),
-                               int(Placement::Bottom)};
-    QCOMPARE(offered.size(), 2);
-    QCOMPARE(offered.value(firstPane), directions);
-    QCOMPARE(offered.value(secondPane), directions);
-    QVERIFY(selected);
-    // Selection changes after opening the picker must not replace its source.
-    QVERIFY(manager.activateTab(target));
-    selected->trigger();
-    QVERIFY(!manager.model().tab(source));
+    QTRY_VERIFY(!manager.model().tab(source));
     QCOMPARE(manager.model().panes(target).size(), 3);
     auto originalSlot = manager.model().tab(target)->panes->first;
     QVERIFY(!originalSlot->isLeaf());
     QCOMPARE(originalSlot->orientation, Qt::Vertical);
     QCOMPARE(originalSlot->first->itemId, sourcePane);
     QCOMPARE(originalSlot->second->itemId, firstPane);
-    if (picker)
-        picker->close();
-}
-
-void HierarchyConversionTest::reparentCallbacksCannotRestoreStaleLayoutOrBars_data() {
-    QTest::addColumn<QString>("operation");
-    QTest::addColumn<QString>("mutation");
-    QTest::addColumn<bool>("duringCombination");
-    for (const auto *operation : {"move-tab", "move-group", "convert-group"})
-        for (const auto *mutation :
-             {"destroy-manager", "close-target", "close-carried-pane", "close-other-source", "restore-layout",
-              "replace-pane-bar", "delete-existing-bar", "delete-outer"})
-            for (const bool combined : {false, true}) {
-                // Delete a different bar from the widget currently delivering
-                // ParentChange; deleting QWidget inside its own setParent is
-                // outside Qt's ownership contract.
-                if ((combined && QLatin1StringView(mutation) == QLatin1StringView("delete-existing-bar")) ||
-                    (!combined && QLatin1StringView(mutation) == QLatin1StringView("delete-outer")))
-                    continue;
-                QTest::newRow(qPrintable(QStringLiteral("%1-%2-%3").arg(operation, mutation).arg(combined)))
-                    << QString::fromLatin1(operation) << QString::fromLatin1(mutation) << combined;
-            }
-}
-void HierarchyConversionTest::reparentCallbacksCannotRestoreStaleLayoutOrBars() {
-    QFETCH(QString, operation);
-    QFETCH(QString, mutation);
-    QFETCH(bool, duringCombination);
-    QPointer<WindowManager> manager = new WindowManager;
-    manager->setContentFactory([](const TabOptions &options, PaneId) { return new QLabel(options.title); });
-    const auto window = manager->createWindow();
-    const auto source = manager->addTab(window, new QLabel("Source"), {"Source", "test", {}});
-    const auto sourcePane = manager->model().tab(source)->activePane;
-    const auto sourceGroup = manager->model().groupForTab(source);
-    const auto otherSource =
-        manager->addTab(window, new QLabel("Other source"), {"Other source", "test", {}});
-    const auto otherPane = manager->model().tab(otherSource)->activePane;
-    const auto target = operation == "convert-group"
-                            ? otherSource
-                            : manager->addTabToNewGroup(window, new QLabel("Target"), {"Target", "test", {}},
-                                                        sourceGroup, Placement::Right);
-    const auto before = manager->saveLayout();
-    QPointer<QWidget> outer = new QLabel("Outer");
-    QVERIFY(manager->setTabTopBar(source, outer));
-    QPointer<QWidget> previous;
-    if (duringCombination || mutation == "delete-existing-bar") {
-        previous = new QLabel("Previous");
-        QVERIFY(manager->setPaneTopBar(sourcePane, previous));
-    }
-    QPointer<QWidget> replacement;
-    ReparentProbe probe;
-    (duringCombination ? previous : outer)->installEventFilter(&probe);
-    bool invoked = false;
-    probe.action = [&] {
-        invoked = true;
-        if (mutation == "destroy-manager") {
-            delete manager.data();
-            return;
-        }
-        if (mutation == "close-target") {
-            QVERIFY(manager->closeTab(target));
-            return;
-        }
-        if (mutation == "close-carried-pane") {
-            QVERIFY(manager->closePane(target, sourcePane));
-            return;
-        }
-        if (mutation == "close-other-source") {
-            const auto owner = manager->model().tabForPane(otherPane);
-            QVERIFY(manager->closePane(owner, otherPane));
-            return;
-        }
-        if (mutation == "replace-pane-bar") {
-            replacement = new QLabel("Replacement");
-            QVERIFY(manager->setPaneTopBar(sourcePane, replacement));
-            return;
-        }
-        if (mutation == "delete-existing-bar") {
-            delete previous.data();
-            return;
-        }
-        if (mutation == "delete-outer") {
-            delete outer.data();
-            return;
-        }
-        QVERIFY(manager->restoreLayout(before));
-    };
-    const bool result = operation == "convert-group" ? !manager->convertGroupToTab(sourceGroup).isNull()
-                        : operation == "move-group"  ? manager->moveGroupIntoTab(sourceGroup, target)
-                                                     : manager->moveTabIntoTab(source, target);
-    QVERIFY(invoked);
-    if (mutation == "destroy-manager") {
-        QVERIFY(!manager);
-        QVERIFY(!result);
-    } else {
-        QVERIFY(manager);
-        QVERIFY(manager->model().validate());
-        if (mutation == "close-target") {
-            QVERIFY(!manager->model().tab(target));
-            QVERIFY(!result);
-        } else if (mutation == "close-carried-pane") {
-            QVERIFY(manager->model().tabForPane(sourcePane).isNull());
-            QVERIFY(result);
-        } else if (mutation == "close-other-source") {
-            QVERIFY(manager->model().tabForPane(otherPane).isNull());
-            QVERIFY(result);
-        } else if (mutation == "restore-layout")
-            QCOMPARE(manager->model().toJson(), before.value("model").toObject());
-        else
-            QVERIFY(result);
-    }
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    if (mutation == "close-other-source" || mutation == "delete-existing-bar") {
-        QVERIFY(outer);
-        QVERIFY(manager->model().tabForPane(sourcePane) == target);
-        QVERIFY(outer->parentWidget());
-        QVERIFY(page(manager->paneWidget(sourcePane)));
-    } else
-        QVERIFY(outer.isNull());
-    if (mutation == "replace-pane-bar") {
-        QVERIFY(replacement);
-        QVERIFY(page(manager->paneWidget(sourcePane))->isAncestorOf(replacement));
-    }
-    delete manager.data();
+    QTRY_VERIFY(!popup(view));
 }
 
 QTEST_MAIN(HierarchyConversionTest)

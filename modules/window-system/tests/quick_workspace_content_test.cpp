@@ -1001,6 +1001,93 @@ private slots:
         QVERIFY(!content);
         manager.setContentVisibilityHandler({});
     }
+    void barReparentCallbacksMayChangeTheLayout_data()
+    {
+        QTest::addColumn<QString>("operation");
+        QTest::addColumn<QString>("mutation");
+        QTest::addColumn<bool>("onPaneBar");
+        for (const auto* operation : {"move-tab", "move-group", "convert-group"})
+            for (const auto* mutation : {"close-destination", "close-carried-pane", "close-other-source",
+                                         "restore-layout", "replace-pane-bar", "delete-other-bar"})
+                for (const bool onPaneBar : {false, true}) {
+                    // Qt reads the item and its new parent after parentChanged,
+                    // so replacing the bar that reports it is outside Qt's
+                    // contract (QQuickItem::setParentItem), as deleting it is.
+                    if (onPaneBar && QLatin1StringView(mutation) == QLatin1StringView("replace-pane-bar")) continue;
+                    QTest::newRow(qPrintable(QStringLiteral("%1-%2-%3").arg(operation, mutation).arg(onPaneBar ? "pane-bar" : "tab-bar")))
+                        << QString::fromLatin1(operation) << QString::fromLatin1(mutation) << onPaneBar;
+                }
+    }
+    // A host bar that moves with a converted tab or group tells its owner
+    // through parentChanged, inside the conversion. The owner may close tabs
+    // and panes, replace or delete the other bar, or restore an older layout
+    // there; the conversion still completes, the layout stays valid and each
+    // bar ends shown or released.
+    void barReparentCallbacksMayChangeTheLayout()
+    {
+        QFETCH(QString, operation);
+        QFETCH(QString, mutation);
+        QFETCH(bool, onPaneBar);
+        WindowManager manager(WindowManager::Presentation::External);
+        auto workspace = std::make_unique<QuickWorkspace>(manager);
+        workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        TabOptions options{QStringLiteral("Source")};
+        options.topBarSharing = options.bottomBarSharing = PaneBarSharing::PerPane;
+        const auto source = manager.addTab(window, options);
+        const auto sourcePane = manager.model().tab(source)->activePane;
+        const auto sourceGroup = manager.model().groupForTab(source);
+        const auto otherSource = manager.addTab(window, {QStringLiteral("Other source")}, sourceGroup);
+        const auto otherPane = manager.model().tab(otherSource)->activePane;
+        const auto target = operation == "convert-group" ? otherSource
+            : manager.addTabToNewGroup(window, {QStringLiteral("Target")}, sourceGroup, Placement::Right);
+        const auto before = manager.saveLayout();
+        QPointer<InputBar> outer = new InputBar, inner = new InputBar, replacement;
+        QVERIFY(workspace->setTabBar(source, outer, true));
+        QVERIFY(workspace->setPaneBar(sourcePane, inner, true));
+        QVERIFY(manager.activateTab(source));
+        QTRY_VERIFY(outer->isVisible() && inner->isVisible());
+        QPointer<QuickWorkspace> owner(workspace.get());
+        QPointer<InputBar> watched = onPaneBar ? inner : outer, other = onPaneBar ? outer : inner;
+        bool invoked = false;
+        const auto reentry = connect(watched, &QQuickItem::parentChanged, this, [&] {
+            if (std::exchange(invoked, true)) return;
+            if (mutation == "close-destination") QVERIFY(manager.closeTab(manager.model().tabForPane(sourcePane)));
+            else if (mutation == "close-carried-pane") QVERIFY(manager.closePane(manager.model().tabForPane(sourcePane), sourcePane));
+            else if (mutation == "close-other-source") QVERIFY(manager.closePane(manager.model().tabForPane(otherPane), otherPane));
+            else if (mutation == "restore-layout") QVERIFY(manager.restoreLayout(before));
+            else if (mutation == "replace-pane-bar") {
+                replacement = new InputBar;
+                QVERIFY(workspace->setPaneBar(sourcePane, replacement, true));
+            } else delete other.data();
+        });
+        const bool result = operation == "convert-group" ? !manager.convertGroupToTab(sourceGroup).isNull()
+                          : operation == "move-group" ? manager.moveGroupIntoTab(sourceGroup, target)
+                                                      : manager.moveTabIntoTab(source, target);
+        QVERIFY(invoked);
+        // A conversion whose destination closed meanwhile reports failure.
+        QCOMPARE(result, mutation != "close-destination");
+        disconnect(reentry);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(manager.model().validate());
+        QVERIFY(owner);
+        const auto shown = [](const QPointer<InputBar>& bar) { return bar && bar->window() && bar->isVisible(); };
+        if (mutation == "close-destination" || mutation == "close-carried-pane") {
+            QVERIFY(manager.model().tabForPane(sourcePane).isNull());
+            QTRY_VERIFY(!outer && !inner);
+        } else if (mutation == "restore-layout") {
+            QCOMPARE(manager.model().toJson(), before.value("model").toObject());
+            QTRY_VERIFY(!outer && !inner);
+        } else {
+            if (mutation == "close-other-source") QVERIFY(manager.model().tabForPane(otherPane).isNull());
+            QVERIFY(!manager.model().tabForPane(sourcePane).isNull());
+            QVERIFY(manager.focusPane(manager.model().tabForPane(sourcePane), sourcePane));
+            // The replacement takes the pane's place, with what was moving there.
+            if (mutation == "replace-pane-bar") QTRY_VERIFY(!outer && !inner && shown(replacement));
+            else if (mutation == "delete-other-bar") QTRY_VERIFY(!other && shown(watched));
+            else QTRY_VERIFY(shown(outer) && shown(inner));
+        }
+    }
 };
 
 QTEST_MAIN(QuickWorkspaceContentTest)

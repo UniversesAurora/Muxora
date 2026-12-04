@@ -379,9 +379,9 @@
 | `WS/hierarchy_conversion_test.cpp` | `extractingPaneCreatesATabInTheCurrentGroup` | A | External + QuickWorkspace 内容工厂与 content 查询。保留提取后组归属、窗格身份与重复提取返回值 |
 | `WS/hierarchy_conversion_test.cpp` | `groupToTabKeepsIdentityAndEveryOriginalPaneSubtree` | A | 保留 LayoutModel 逻辑用例。子树身份、修订号、活动窗格及序列化为纯模型契约 |
 | `WS/hierarchy_conversion_test.cpp` | `invalidConversionsAreAtomic` | A | 保留 LayoutModel 逻辑用例。非法转换的原子性与修订号不依赖 Widgets |
-| `WS/hierarchy_conversion_test.cpp` | `reparentCallbacksCannotRestoreStaleLayoutOrBars` | C | 补 quick-workspace-content 的栏重挂载重入。原例在 ParentChange 回调关闭、替换、恢复和销毁管理器，现有 Quick 可见性回调不是相同入口 |
+| `WS/hierarchy_conversion_test.cpp` | `reparentCallbacksCannotRestoreStaleLayoutOrBars` | C | 3.4 改为 quick-workspace-content 的 `barReparentCallbacksMayChangeTheLayout`：移动标签、移动组、转换组三种操作，在栏的 parentChanged 回调里关闭目标或携带的窗格、关闭别的来源、恢复布局、替换窗格栏、删除另一个栏，操作结果、布局和栏都符合原用例要求。回调里释放整个工作区的行不迁：Qt 在发出 parentChanged 后还要访问发出信号的项和新父项，在回调里删掉它们违反 Qt 的约定。见 [记录](../../development/verification-log/2026-11.md#hierarchy_conversion-迁到-quick2026-12-05)。 |
 | `WS/hierarchy_conversion_test.cpp` | `tabToGroupKeepsItsSideAndTheOriginalActiveTab` | A | 保留 LayoutModel 逻辑用例。中央和四边固定转换的归属及活动状态为纯模型契约 |
-| `WS/hierarchy_conversion_test.cpp` | `targetPickerOffersEveryPaneAndKeepsCapturedSource` | C | 补 quick-dialogs / quick-popup-menu 的层级目标选择。需核对每个窗格全部方向、捕获来源及切换活动标签后选择仍正确 |
+| `WS/hierarchy_conversion_test.cpp` | `targetPickerOffersEveryPaneAndKeepsCapturedSource` | C | 3.4 改为 External + QuickWorkspace 用例，留在原套件：命令弹出 Quick 选择菜单，按窗口、组、标签逐级列出目标，来源标签不在其中；两个窗格各有四个方向；先切换活动标签再选“目标窗格上方”，仍移动捕获的来源，结果为纵向排列。见 [记录](../../development/verification-log/2026-11.md#hierarchy_conversion-迁到-quick2026-12-05)。 |
 | `WS/hierarchy_conversion_test.cpp` | `wholeGroupAndTabMoveIntoTargetPane` | A | 保留 LayoutModel 逻辑用例。整组及标签转换的子树与方向无需界面 |
 | `WS/hierarchy_conversion_test.cpp` | `widgetConversionKeepsContentBarsAndNeverClosesConnections` | C | 3.4 迁为 quick-workspace-content 的 `conversionBothWaysKeepsContentAndBars`：组转为标签再转回组，内容对象和输入栏都不换，关闭检查一次也不调用，见 [记录](../../development/verification-log/2026-11.md#输入法工具栏档案和层级转换的-c-类迁到-quick2026-12-04)。 |
 | `WS/input_method_native_test.cpp` | `inputProcessorModeFollowsTabScope` | C | 补 WS/quick_content_host_test.cpp 或 Quick 原生输入法定向套件。真实 TSF/IMM 配置、实际点击标签/编辑器后按标签恢复转换模式。Quick 假后端跨窗例不能覆盖真实输入法。 |
