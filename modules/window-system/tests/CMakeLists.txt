@@ -58,6 +58,7 @@ window_system_add_suite(sidebar-presentation desktop LINK WindowSystemQuick)
 window_system_add_suite(chrome-interaction desktop LINK WindowSystemQuick)
 window_system_add_suite(toolbar-policy desktop LINK WindowSystemQuick)
 window_system_add_suite(toolbar-reset desktop LINK WindowSystemQuick)
+window_system_add_suite(caption-strip desktop LINK WindowSystemQuick)
 window_system_add_suite(multirow-toolbar desktop LINK WindowSystemQuick)
 window_system_add_suite(status-bar desktop LINK WindowSystemQuick)
 window_system_add_suite(surface-transfer desktop LINK WindowSystemQuick)
@@ -73,6 +74,7 @@ if(WIN32)
     window_system_add_suite(font-fallback widget LINK WindowSystem::Widgets Qt6::GuiPrivate)
     window_system_add_suite(quick-native-frame desktop LINK WindowSystemQuick WindowSystemPlatform user32)
     window_system_add_suite(quick-native-drag desktop LINK WindowSystemQuick user32)
+    target_link_libraries(window-system-caption-strip-test PRIVATE user32 dwmapi)
 endif()
 
 qt_add_executable(window-system-widget-test workspace_test.cpp)
@@ -113,7 +115,7 @@ set(window_system_model_suites pinned-layout pinned-positions tab-layout)
 set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout shortcut-settings localization input-method-scope
     interface-appearance tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
-set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum caption-strip toolbar-popup sidebar-menu presentation compact-ui drag-presentation menu-structure focus-mode view-commands peek-size floating-panel popup-menu
+set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum toolbar-popup sidebar-menu presentation compact-ui drag-presentation menu-structure focus-mode view-commands peek-size floating-panel popup-menu
     integer-slider input-method-native)
 
 foreach(label model widget desktop)
@@ -125,7 +127,7 @@ endforeach()
 # a 200 % monitor into 1.5 (the last physical column maps to x.33 instead of
 # x.5), as on a 150 % laptop panel.
 add_test(NAME window-system.caption-strip-scaled COMMAND window-system-caption-strip-test
-    expandedCaptionControlsReachEveryScreenCorner maximizedCaptionControlsOwnTheActualScreenEdge
+    expandedCloseReachesEveryScreenCorner maximizedControlsOwnTheTopEdge
     -o ${CMAKE_CURRENT_BINARY_DIR}/caption-strip-scaled-results.txt,txt)
 set_tests_properties(window-system.caption-strip-scaled PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE LABELS desktop
     ENVIRONMENT QT_SCALE_FACTOR=0.75)
