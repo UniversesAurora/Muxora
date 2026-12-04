@@ -166,6 +166,7 @@ if(MSVC)
     set_tests_properties(
         window-system.pane-settings window-system.caption-strip window-system.native-frame
         window-system.quick-strip-drag window-system.quick-drag-presentation window-system.quick-drag-drops
+        window-system.quick-workspace window-system.quick-tab-viewport
         PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,300,60>")
 endif()
 
