@@ -899,7 +899,8 @@ bool WindowManager::activateTab(TabId tab)
     if (!d->model.tab(tab)) return false;
     const QPointer<WindowManager> self(this);
     if (d->presentation == Presentation::External) {
-        if (!activateWithoutViews(tab, {}) || !self) return false;
+        // The host may close the tab from the layout notice.
+        if (!activateWithoutViews(tab, {}) || !self || !d->model.tab(tab)) return false;
         if (d->presenter) d->presenter->revealTab(tab);
         return true;
     }
