@@ -138,6 +138,8 @@ void CommandStripHostItem::normalizeLayout(const QHash<QString, StripLayoutPrefe
         for (const auto& id : row) {
             auto preference = layout_.strips.find(id);
             if (preference == layout_.strips.end()) preference = layout_.strips.insert(id, defaults.value(id));
+            // A saved strip without sizing takes the registered one.
+            else if (!preference->elastic) preference->elastic = defaults.value(id).elastic;
             // Content with items hides them one by one; the switch for the
             // whole content is only for content without items.
             if (const auto* found = content(id); found && found->items) preference->contentVisible = true;
@@ -240,6 +242,8 @@ std::optional<ToolbarState> CommandStripHostItem::toolbarState(const QString& id
     result.elastic = preference.elastic.value_or(false);
     result.locked = layout_.locked;
     result.hiddenItems = preference.excluded;
+    // Content without items hides as one item.
+    if (!preference.contentVisible) result.hiddenItems.append(QStringLiteral("content"));
     return result;
 }
 
@@ -329,6 +333,8 @@ bool CommandStripHostItem::setToolbarWidth(const QString& id, int width)
     finishDrag(false);
     const int row = rowOf(id);
     if (row < 0 || constraintsFor(id).fixedWidth || width < minimumSavedWidth(id)) return false;
+    // Content that may not shrink keeps at least its natural width.
+    if (const auto* strip = strips_.value(id).data(); strip && uiPixels(width) < strip->minimumWidth()) return false;
     clearWidthPriority(row);
     layout_.strips[id].width = width;
     commit();

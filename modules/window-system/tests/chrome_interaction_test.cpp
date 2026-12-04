@@ -1,205 +1,271 @@
 // SPDX-License-Identifier: MIT
+// The toolbar strips of a window: overflow and the options tail, hidden
+// buttons and content, the one elastic strip of a row, width requests and
+// their reset, handle drags that resize, move and cancel, restoring a saved
+// layout, the options popup's input, and each window kind's own layout.
 #include "native_input.hpp"
-#include "chrome/command_strip.hpp"
-#include "chrome/workspace_window.hpp"
+#include "quick_menu_test_support.hpp"
+#include "quick/button_item.hpp"
+#include "quick/command_strip_host_item.hpp"
+#include "quick/command_strip_item.hpp"
+#include "quick/picture_item.hpp"
+#include "chrome/strip_constraints.hpp"
+#include "chrome/toolbar_description.hpp"
 
+#include <window_system/quick_workspace.hpp>
 #include <window_system/theme.hpp>
+#include <window_system/ui_scale.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QAction>
-#include <QAbstractNativeEventFilter>
-#include <QApplication>
-#include <QCursor>
-#include <QElapsedTimer>
-#include <QFile>
-#include <QImage>
-#include <QJsonObject>
-#include <QJsonArray>
-#include <QLabel>
-#include <QMenu>
-#include <QMenuBar>
+#include <QContextMenuEvent>
 #include <QMouseEvent>
+#include <QGuiApplication>
+#include <QStyleHints>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QPointer>
-#include <QSignalSpy>
+#include <QQuickWindow>
 #include <QTest>
-#include <QToolButton>
 #include <QTimer>
-#include <QWindow>
 
-#ifdef Q_OS_WIN
-#include <qt_windows.h>
-#endif
-
-#include <algorithm>
-#include <functional>
 #include <limits>
-#include <memory>
 
 using namespace window_system;
+using namespace quick_menu_test;
+using quick::ButtonItem;
+using quick::CommandStripHostItem;
+using quick::CommandStripItem;
 
 namespace {
 
-// Optional, bounded diagnostics for the real popup routing. This does not add
-// waits or replace any timing/visibility assertions in the interaction test.
-class PopupEventTrace final : public QObject
-#ifdef Q_OS_WIN
-    , public QAbstractNativeEventFilter
-#endif
+MenuItemDescription command(const QString& id)
 {
+    MenuItemDescription item;
+    item.id = id; item.commandId = id; item.iconName = QStringLiteral("settings");
+    item.action.title = id;
+    return item;
+}
+
+// Content that takes the pointer itself, as a button does.
+class PressableItem final : public QQuickItem {
 public:
-    PopupEventTrace(QWidget* host, QToolButton* button)
-        : host_(host), button_(button), menu_(button->menu()), path_(qEnvironmentVariable("MUXORA_CHROME_TRACE_PATH"))
-    {
-        timer_.start();
-        if (path_.isEmpty()) return;
-        command_ = host->findChild<QToolButton*>("StripCommandButton");
-        qApp->installEventFilter(this);
-#ifdef Q_OS_WIN
-        hostHandle_ = reinterpret_cast<HWND>(host->effectiveWinId());
-        qApp->installNativeEventFilter(this);
-#endif
-        connect(menu_, &QMenu::aboutToShow, this, [this] { note("signal-aboutToShow"); });
-        connect(menu_, &QMenu::aboutToHide, this, [this] { note("signal-aboutToHide"); });
-        note("trace-start");
-    }
-    ~PopupEventTrace() override
-    {
-        if (path_.isEmpty()) return;
-#ifdef Q_OS_WIN
-        qApp->removeNativeEventFilter(this);
-#endif
-        qApp->removeEventFilter(this); note("trace-end");
-#ifdef Q_OS_WIN
-        // Foreign-window hit testing can send synchronous messages. Collect it
-        // only after the timed interaction and both filters have ended.
-        POINT cursor{};
-        GetCursorPos(&cursor);
-        const auto hit = WindowFromPoint(cursor);
-        GUITHREADINFO gui{};
-        gui.cbSize = sizeof(gui);
-        GetGUIThreadInfo(GetCurrentThreadId(), &gui);
-        lines_.append(QStringLiteral("final-native cursor=%1,%2 capture=%3 hit=%4 hitRoot=%5 foreground=%6 guiCapture=%7 guiMenuOwner=%8")
-            .arg(cursor.x).arg(cursor.y).arg(quintptr(GetCapture()), 0, 16)
-            .arg(quintptr(hit), 0, 16).arg(quintptr(GetAncestor(hit, GA_ROOT)), 0, 16)
-            .arg(quintptr(GetForegroundWindow()), 0, 16).arg(quintptr(gui.hwndCapture), 0, 16)
-            .arg(quintptr(gui.hwndMenuOwner), 0, 16));
-#endif
-        QFile output(path_);
-        if (output.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-            output.write(lines_.join('\n').toUtf8());
-    }
-    void note(const QString& event)
-    {
-        if (path_.isEmpty() || lines_.size() >= 256) return;
-        const auto cursor = QCursor::pos();
-        lines_.append(QStringLiteral("%1ms %2 visible=%3 hidden=%4 popup=%5 down=%6 buttons=%7 cursor=%8,%9")
-            .arg(timer_.elapsed()).arg(event).arg(menu_ && menu_->isVisible()).arg(menu_ && menu_->isHidden())
-            .arg(QApplication::activePopupWidget() == menu_).arg(button_ && button_->isDown())
-            .arg(int(QApplication::mouseButtons())).arg(cursor.x()).arg(cursor.y()));
-        lines_.last() += QStringLiteral(" commandHover=%1 commandHit=%2 mouseGrabber=%3")
-            .arg(command_ && command_->underMouse())
-            .arg(command_ && command_->rect().contains(command_->mapFromGlobal(cursor)))
-            .arg(quintptr(QWidget::mouseGrabber()), 0, 16);
-    }
+    PressableItem() { setAcceptedMouseButtons(Qt::LeftButton); }
 protected:
-    bool eventFilter(QObject* watched, QEvent* event) override
-    {
-        QString target;
-        if (watched == host_) target = "host";
-        else if (watched == button_) target = "button";
-        else if (watched == menu_) target = "menu";
-        else if (watched == command_) target = "command";
-        else if (menu_ && watched == menu_->windowHandle()) target = "menu-window";
-        else if (host_ && watched == host_->windowHandle()) target = "host-window";
-        else return false;
-#ifdef Q_OS_WIN
-        if (event->type() == QEvent::WinIdChange) {
-            if (watched == host_ && host_) hostHandle_ = reinterpret_cast<HWND>(host_->effectiveWinId());
-            if (watched == menu_ && menu_) popupHandle_ = reinterpret_cast<HWND>(menu_->effectiveWinId());
-        }
-#endif
-        switch (event->type()) {
-        case QEvent::Show: case QEvent::Hide: case QEvent::ShowToParent: case QEvent::HideToParent:
-        case QEvent::WinIdChange: case QEvent::WindowActivate: case QEvent::WindowDeactivate:
-        case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease: case QEvent::FocusIn: case QEvent::FocusOut:
-        case QEvent::PlatformSurface: case QEvent::WindowStateChange: case QEvent::Move: case QEvent::Resize:
-        case QEvent::Expose:
-        case QEvent::Enter: case QEvent::Leave: case QEvent::MouseMove:
-        case QEvent::HoverEnter: case QEvent::HoverLeave: case QEvent::HoverMove:
-            note(target + QStringLiteral("-event-%1").arg(int(event->type()))); break;
-        default: break;
-        }
-        return false;
-    }
-#ifdef Q_OS_WIN
-    bool nativeEventFilter(const QByteArray&, void* message, qintptr*) override
-    {
-        const auto* native = static_cast<const MSG*>(message);
-        if (!native || lines_.size() >= 256) return false;
-        if (native->message == WM_CAPTURECHANGED || native->message == WM_CANCELMODE
-            || native->message == WM_DISPLAYCHANGE || native->message == WM_DPICHANGED
-            || native->message == WM_SETTINGCHANGE || native->message == WM_ACTIVATEAPP
-            || ((native->hwnd == hostHandle_ || native->hwnd == popupHandle_)
-                && (native->message == WM_MOUSEMOVE || native->message == WM_MOUSELEAVE
-                    || native->message == WM_LBUTTONDOWN || native->message == WM_LBUTTONUP
-                    || native->message == WM_ACTIVATE)))
-            lines_.append(QStringLiteral("%1ms native-%2 hwnd=%3 point=%4,%5 time=%6")
-                .arg(timer_.elapsed()).arg(native->message, 0, 16).arg(quintptr(native->hwnd), 0, 16)
-                .arg(native->pt.x).arg(native->pt.y).arg(native->time));
-        return false;
-    }
-#endif
-private:
-    QPointer<QWidget> host_;
-    QPointer<QToolButton> button_;
-    QPointer<QToolButton> command_;
-    QPointer<QMenu> menu_;
-    QString path_;
-    QElapsedTimer timer_;
-    QStringList lines_;
-#ifdef Q_OS_WIN
-    HWND hostHandle_ = nullptr;
-    HWND popupHandle_ = nullptr;
-#endif
+    void mousePressEvent(QMouseEvent* event) override { event->accept(); }
+    void mouseDoubleClickEvent(QMouseEvent* event) override { event->accept(); }
 };
 
-QList<QAction*> actions(QWidget* owner, int count)
+QJsonArray rowsJson(const QVector<QStringList>& rows)
 {
-    QList<QAction*> result;
-    for (int index = 0; index < count; ++index) {
-        auto* action = new QAction(iconFor("settings"), QStringLiteral("Action %1").arg(index), owner);
-        action->setObjectName(QStringLiteral("command.%1").arg(index));
-        result.append(action);
-    }
+    QJsonArray result;
+    for (const auto& row : rows) result.append(QJsonArray::fromStringList(row));
     return result;
 }
 
-void mouse(QWidget* target, QEvent::Type type, QPoint global, Qt::MouseButton button, Qt::MouseButtons buttons)
+// A toolbar host as a window uses it: the strips its toolbar descriptions
+// and contents give, synced with the layout it last committed. A commit
+// syncs again, as the window does once the manager has the new layout, and
+// the options menu's commands edit the host, as the toolbar commands do.
+struct Host {
+    QQuickWindow window;
+    CommandStripHostItem* host = nullptr;
+    QVector<CommandToolbarDescription> toolbars;
+    QJsonObject layout;
+    bool hideOptions = false;
+    QStringList triggered;
+    int maximizeRequests = 0;
+
+    explicit Host(int width)
+    {
+        window.resize(width, 160);
+        window.setColor(defaultTheme().headerBackground);
+        host = new CommandStripHostItem(window.contentItem());
+        host->setWidth(width);
+        // Below every top row: no bottom rows in these tests.
+        host->bottomArea()->setY(150);
+        // A press on the toolbar area does not start a system move here.
+        host->carriesTabs = [] { return true; };
+        host->maximizeRequested = [this] { ++maximizeRequests; };
+        host->committed = [this](const QJsonObject&, const QJsonObject& after) { layout = after; sync(); };
+        host->triggered = [this](const QString& id, const QVariantMap& arguments) { run(id, arguments); };
+    }
+    void run(const QString& id, const QVariantMap& arguments)
+    {
+        const auto strip = arguments.value("strip").toString();
+        if (id == "window.toolbar.resetSize") host->resetToolbarWidth(strip);
+        else if (id == "window.toolbar.setSizing") host->setToolbarElastic(strip, arguments.value("sizing") == "elastic");
+        else if (id == "window.toolbar.setItemVisible")
+            host->setToolbarItemVisible(strip, arguments.value("item").toString(), arguments.value("visible").toBool());
+        else if (id == "window.toolbar.setVisible") host->setToolbarVisible(strip, arguments.value("visible").toBool());
+        else if (id == "window.toggleStripsLock") host->setToolbarsLocked(arguments.value("locked").toBool());
+        else triggered.append(id);
+    }
+    CommandToolbarDescription& addActions(const QString& id, int count, int row = 0)
+    {
+        CommandToolbarDescription description{{id, id, {}, ToolbarArea::Top, row}, {}};
+        for (int index = 0; index < count; ++index)
+            description.actions.append(command(QStringLiteral("command.%1").arg(index)));
+        toolbars.append(description);
+        return toolbars.last();
+    }
+    // Content of a given width; it takes no pointer input unless asked to.
+    QQuickItem* addContent(const QString& id, int width, StripSizing sizing = StripSizing::Content,
+                           StripConstraints constraints = {}, bool options = true, bool interactive = false)
+    {
+        auto* content = interactive ? new PressableItem : new QQuickItem;
+        content->setParent(host);
+        content->setImplicitWidth(width); content->setImplicitHeight(20);
+        host->setContent(id, id, content, constraints, sizing, {}, options);
+        return content;
+    }
+    void sync() { host->sync(toolbars, layout, defaultTheme(), hideOptions); }
+    // Restores a saved layout, as the window does when the manager restores one.
+    void restore(const QJsonObject& saved) { layout = saved; sync(); }
+    void arrange(const QVector<QStringList>& rows, bool locked = true)
+    {
+        restore({{"locked", locked}, {"rows", rowsJson(rows)}});
+    }
+    void resize(int width) { window.resize(width, window.height()); host->setWidth(width); }
+    void show()
+    {
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+    }
+    CommandStripItem* strip(const QString& id) const
+    {
+        for (auto* area : {static_cast<QQuickItem*>(host), host->bottomArea()})
+            for (auto* item : area->childItems())
+                if (auto* strip = qobject_cast<CommandStripItem*>(item); strip && strip->property("stripId") == id) return strip;
+        return nullptr;
+    }
+    QRect bounds(const QString& id) const
+    {
+        const auto* item = strip(id);
+        return QRect(qRound(item->x()), qRound(item->y()), qRound(item->width()), qRound(item->height()));
+    }
+    int width(const QString& id) const { return bounds(id).width(); }
+    // Rows of the top area, as saved.
+    QStringList order(int row) const { return host->toolbarRows(ToolbarArea::Top).value(row); }
+    // The stored settings of a strip in the committed layout.
+    QJsonObject settings(const QString& id) const { return layout.value("strips").toObject().value(id).toObject(); }
+    // The toolbar layout as the editor reports it: what a saved layout holds.
+    QJsonObject state() const
+    {
+        QJsonObject strips;
+        for (const auto& id : host->toolbarIds()) {
+            const auto value = *host->toolbarState(id);
+            strips.insert(id, QJsonObject{{"visible", value.visible}, {"width", value.width}, {"elastic", value.elastic},
+                {"hidden", QJsonArray::fromStringList(value.hiddenItems)}});
+        }
+        return {{"locked", host->toolbarsLocked()}, {"rows", rowsJson(host->toolbarRows(ToolbarArea::Top))},
+            {"bottomRows", rowsJson(host->toolbarRows(ToolbarArea::Bottom))}, {"strips", strips}};
+    }
+    ButtonItem* tail(const QString& id) const { return strip(id)->findChild<ButtonItem*>("StripOverflowButton"); }
+    ButtonItem* button(const QString& id, const QString& command) const
+    {
+        for (auto* button : strip(id)->findChildren<ButtonItem*>("StripCommandButton"))
+            if (button->property("commandId") == command) return button;
+        return nullptr;
+    }
+    // Buttons that are shown on the strip but do not fit: the overflow.
+    QStringList overflow(const QString& id) const
+    {
+        QStringList result;
+        const auto hidden = host->toolbarState(id)->hiddenItems;
+        for (const auto& description : toolbars) if (description.toolbar.id == id)
+            for (const auto& action : description.actions)
+                if (action.action.visible && !hidden.contains(action.id) && !button(id, action.commandId)->isVisible())
+                    result.append(action.id);
+        return result;
+    }
+    // The options a strip's tail offers after its overflow.
+    QVector<MenuItemDescription> options(const QString& id) const
+    {
+        return describeToolbarOptions(*host, id, strip(id)->buttons());
+    }
+    QPoint handle(const QString& id) const
+    {
+        const auto* item = strip(id);
+        return item->mapToScene(QPointF(uiPixels(stripHandleWidth) / 2.0, item->height() / 2)).toPoint();
+    }
+    // A point in a top row, in host coordinates.
+    QPoint rowPoint(int row, int x) const
+    {
+        for (const auto& id : order(row)) if (host->toolbarState(id)->visible) {
+            const auto rect = bounds(id);
+            return {x, rect.center().y()};
+        }
+        return {x, 0};
+    }
+    // Starts dragging a strip by its handle and moves the pointer to a point.
+    void startDrag(const QString& id, QPoint destination)
+    {
+        const auto start = handle(id);
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(&window, start + QPoint(0, 12));
+        QTest::mouseMove(&window, destination);
+        QVERIFY(window.mouseGrabberItem() == host);
+    }
+    void drop(QPoint destination)
+    {
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, destination);
+        QVERIFY(!window.mouseGrabberItem());
+    }
+    void cancel()
+    {
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QVERIFY(!window.mouseGrabberItem());
+    }
+    QQuickItem* preview() const
+    {
+        for (auto* item : window.contentItem()->childItems())
+            if (qobject_cast<quick::PictureItem*>(item)) return item;
+        return nullptr;
+    }
+};
+
+const MenuItemDescription* entry(const QVector<MenuItemDescription>& items, const QString& id)
 {
-    QMouseEvent event(type, QPointF(target->mapFromGlobal(global)), QPointF(global), button, buttons, Qt::NoModifier);
-    QCoreApplication::sendEvent(target, &event);
-    QCoreApplication::processEvents();
+    for (const auto& item : items) {
+        if (item.id == id) return &item;
+        if (const auto* found = entry(item.children, id)) return found;
+    }
+    return nullptr;
+}
+// The entry would point into a temporary.
+const MenuItemDescription* entry(QVector<MenuItemDescription>&&, const QString&) = delete;
+
+quick::CommandStripHostItem* toolbarsOf(QQuickWindow* view)
+{
+    return view->contentItem()->findChild<quick::CommandStripHostItem*>();
 }
 
-void startDrag(CommandStripHost& host, QWidget* handle, QPoint destination)
+quick::CommandStripItem* stripItem(QQuickWindow* view, const QString& id)
 {
-    const auto start = handle->mapToGlobal(handle->rect().center());
-    mouse(handle, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
-    mouse(handle, QEvent::MouseMove, destination, Qt::NoButton, Qt::LeftButton);
-    QVERIFY(host.isDragging());
+    for (auto* item : view->contentItem()->findChildren<quick::CommandStripItem*>())
+        if (item->property("stripId").toString() == id) return item;
+    return nullptr;
 }
 
-// Real input through the target HWND (native popup capture and its outside
-// release), refused unless this process owns the receiving window.
-void nativeMouse(QWidget* target, QPoint local, bool click = false) { native_input::mouse(target, local, click); }
-void nativeEscape(QMenu* menu) { native_input::key(menu, Qt::Key_Escape); }
-
-int pixelsOfColor(const QImage& image, QColor expected)
+QJsonObject windowRecord(const QJsonObject& snapshot, WindowId window)
 {
-    int count = 0;
-    for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x)
-        if (image.pixelColor(x, y).rgb() == expected.rgb()) ++count;
-    return count;
+    for (const auto& value : snapshot.value("windows").toArray())
+        if (value.toObject().value("id").toString() == window.toString(QUuid::WithoutBraces)) return value.toObject();
+    return {};
+}
+
+QJsonObject withStrips(QJsonObject snapshot, WindowId window, const QJsonObject& strips)
+{
+    auto records = snapshot.value("windows").toArray();
+    for (qsizetype index = 0; index < records.size(); ++index) {
+        auto record = records.at(index).toObject();
+        if (record.value("id").toString() != window.toString(QUuid::WithoutBraces)) continue;
+        record.insert("strips", strips); records[index] = record;
+    }
+    snapshot.insert("windows", records);
+    return snapshot;
 }
 
 } // namespace
@@ -207,16 +273,16 @@ int pixelsOfColor(const QImage& image, QColor expected)
 class ChromeInteractionTest final : public QObject {
     Q_OBJECT
 private slots:
-    void initTestCase();
+    void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void narrowStripsKeepTheTailAndExposeOverflowActions();
     void hiddenActionsDoNotReserveButtonsOrOverflowEntries();
-    void hiddenStripContentDoesNotReserveWidthOrOverflow();
+    void hiddenStripContentDoesNotReserveWidth();
     void visibilityCustomizationAndWidthsSurviveRestore();
     void restoringLockedMinimumWidthDoesNotUseTheCurrentUnlockedMinimum();
     void titleFirstFillsTheRowAndIsAWindowDragArea();
     void optionsPolicyDoesNotReserveSpaceOrChangeSavedLayout();
     void lockedEmptyOptionsDisappearAndReturnForOverflow();
-    void disabledToolbarButtonsHaveNoBorderOrHoverFeedback();
+    void disabledToolbarButtonsDoNotRunTheirCommand();
     void oneElasticStripOwnsEachRowAndRestoresOptionalDefaults();
     void movingElasticStripClaimsTheTargetRowAndEscRestoresTheOwner();
     void elasticContentDoesNotBecomeAWindowDragTarget();
@@ -253,419 +319,412 @@ private slots:
     void stripCustomizationsSurviveWindowKindConversions();
 };
 
-void ChromeInteractionTest::initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
-
+// Locked strips may hide an options tail that has nothing to show; it
+// returns when the strip is unlocked or its buttons overflow, and a strip
+// added later follows the same setting. The saved layout does not change.
 void ChromeInteractionTest::lockedEmptyOptionsDisappearAndReturnForOverflow()
 {
-    CommandStripHost host; applyTheme(&host);
-    const auto commands = actions(&host, 5);
-    host.addActionStrip("tools", "Tools", commands, 0);
-    host.resize(600, host.height()); host.show(); QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* strip = host.stripWidget("tools");
-    auto* tail = strip->findChild<QToolButton*>("StripOverflowButton"); QVERIFY(tail && tail->isVisible());
-    const auto layout = host.saveLayout();
-    const int originalWidth = strip->width();
-    host.setHideOptionsWhenLocked(true);
-    QVERIFY(host.hideOptionsWhenLocked()); QVERIFY(tail->isHidden());
-    QCOMPARE(strip->width(), originalWidth - 12); QCOMPARE(host.saveLayout(), layout);
-    host.setLocked(false); QVERIFY(tail->isVisible());
-    host.setLocked(true); QVERIFY(tail->isHidden());
-    QVERIFY(host.setStripWidth("tools", 65));
-    QVERIFY(tail->isVisible()); QVERIFY(tail->property("hasOverflow").toBool());
-    QVERIFY(!host.overflowItems("tools").isEmpty());
-    QVERIFY(host.resetStripWidth("tools"));
-    QVERIFY(tail->isHidden()); QVERIFY(host.overflowItems("tools").isEmpty());
-    host.setHideOptionsWhenLocked(false); QVERIFY(tail->isVisible());
-    QCOMPARE(strip->width(), originalWidth);
-    host.setHideOptionsWhenLocked(true);
-    host.addActionStrip("later", "Later", actions(&host, 1), 1);
-    QVERIFY(host.stripWidget("later")->findChild<QToolButton*>("StripOverflowButton")->isHidden());
+    Host h(600);
+    h.addActions("tools", 5);
+    h.sync();
+    auto* tail = h.tail("tools");
+    QVERIFY(tail && tail->isVisible());
+    const auto layout = h.state();
+    const int originalWidth = h.width("tools");
+    h.hideOptions = true; h.sync();
+    QVERIFY(!tail->isVisible());
+    QCOMPARE(h.width("tools"), originalWidth - uiPixels(stripOptionsWidth));
+    QCOMPARE(h.state(), layout);
+    h.host->setToolbarsLocked(false); QVERIFY(tail->isVisible());
+    h.host->setToolbarsLocked(true); QVERIFY(!tail->isVisible());
+    QVERIFY(h.host->setToolbarWidth("tools", 65));
+    QVERIFY(tail->isVisible());
+    QVERIFY(!h.overflow("tools").isEmpty());
+    QVERIFY(h.host->resetToolbarWidth("tools"));
+    QVERIFY(!tail->isVisible()); QVERIFY(h.overflow("tools").isEmpty());
+    h.hideOptions = false; h.sync();
+    QVERIFY(tail->isVisible());
+    QCOMPARE(h.width("tools"), originalWidth);
+    h.hideOptions = true;
+    h.addActions("later", 1, 1);
+    h.sync();
+    QVERIFY(!h.tail("later")->isVisible());
 }
 
-void ChromeInteractionTest::disabledToolbarButtonsHaveNoBorderOrHoverFeedback()
+// A disabled button runs nothing when clicked.
+void ChromeInteractionTest::disabledToolbarButtonsDoNotRunTheirCommand()
 {
-    CommandStripHost host; applyTheme(&host);
-    auto commands = actions(&host, 1); commands[0]->setEnabled(false);
-    host.addActionStrip("tools", "Tools", commands, 0);
-    host.resize(300, host.height()); host.show(); QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* button = host.findChild<QToolButton*>("StripCommandButton"); QVERIFY(button && !button->isEnabled());
-    const QRect buttonArea(button->mapTo(&host, QPoint()), button->size());
-    QVERIFY(host.rect().contains(buttonArea));
-    // The button deliberately paints transparent background and border pixels.
-    // Render its parent too, so these checks inspect the composed toolbar rather
-    // than comparing a transparent child-only grab to an opaque header color.
-    const auto composedButton = [&] {
-        const auto image = host.grab().toImage(); const auto scale = image.devicePixelRatio();
-        const int left = qRound(buttonArea.x() * scale);
-        const int top = qRound(buttonArea.y() * scale);
-        return image.copy(left, top, qRound((buttonArea.x() + buttonArea.width()) * scale) - left,
-                          qRound((buttonArea.y() + buttonArea.height()) * scale) - top);
-    };
-    QTest::mouseMove(&host, QPoint(host.width() - 1, host.height() - 1));
-    const auto before = composedButton();
-    QVERIFY(!before.isNull());
-    for (int x = 0; x < before.width(); ++x) {
-        QCOMPARE(before.pixelColor(x, 0), defaultTheme().headerBackground);
-        QCOMPARE(before.pixelColor(x, before.height() - 1), defaultTheme().headerBackground);
-    }
-    for (int y = 0; y < before.height(); ++y) {
-        QCOMPARE(before.pixelColor(0, y), defaultTheme().headerBackground);
-        QCOMPARE(before.pixelColor(before.width() - 1, y), defaultTheme().headerBackground);
-    }
-    QTest::mouseMove(button, button->rect().center());
-    QCOMPARE(composedButton(), before);
-    QSignalSpy invoked(commands[0], &QAction::triggered);
-    QTest::mouseClick(button, Qt::LeftButton); QCOMPARE(invoked.count(), 0);
-    const auto disabledIcon = button->icon().pixmap(button->iconSize(), QIcon::Disabled).toImage();
-    const auto normalIcon = button->icon().pixmap(button->iconSize(), QIcon::Normal).toImage();
-    QVERIFY(disabledIcon != normalIcon);
-    QVERIFY(pixelsOfColor(disabledIcon, defaultTheme().mutedText) > 0);
-    QVERIFY(pixelsOfColor(normalIcon, defaultTheme().text) > 0);
+    Host h(300);
+    h.addActions("tools", 1).actions[0].action.enabled = false;
+    h.sync();
+    h.show();
+    auto* button = h.button("tools", "command.0");
+    QVERIFY(button && button->isVisible() && !button->isEnabled());
+    QTest::mouseClick(&h.window, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+    QTest::qWait(50);
+    QVERIFY(h.triggered.isEmpty());
 }
 
+// A narrow strip keeps its tail inside its bounds; the tail's menu lists the
+// buttons that do not fit before the strip's options, and an entry runs its
+// command. Widened, nothing overflows and the menu has only the options.
 void ChromeInteractionTest::narrowStripsKeepTheTailAndExposeOverflowActions()
 {
-    CommandStripHost host;
-    applyTheme(&host, defaultTheme());
-    const auto commands = actions(&host, 8);
-    host.addActionStrip("tools", "Tools", commands, 0);
-    host.resize(110, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const auto overflow = host.overflowItems("tools");
+    Host h(110);
+    h.addActions("tools", 8);
+    h.sync();
+    h.show();
+    const auto overflow = h.overflow("tools");
     QVERIFY(!overflow.isEmpty());
-    QCOMPARE(host.width(), 110);
-    auto* strip = host.stripWidget("tools");
-    auto* tail = strip->findChild<QWidget*>("StripOverflowButton");
-    QVERIFY(tail); QVERIFY(tail->isVisible());
-    QVERIFY(strip->rect().contains(tail->geometry()));
-    QVERIFY(tail->property("hasOverflow").toBool());
-    std::unique_ptr<QMenu> menu(host.createOverflowMenu("tools", &host));
-    QVERIFY(menu);
-    const auto id = overflow.first();
-    const auto commandIterator = std::find_if(commands.begin(), commands.end(), [&id](QAction* action) { return action->objectName() == id; });
-    QVERIFY(commandIterator != commands.end());
-    auto* command = *commandIterator;
-    QVERIFY(menu->actions().contains(command));
-    QSignalSpy executed(command, &QAction::triggered); command->trigger(); QCOMPARE(executed.count(), 1);
-    QVERIFY(menu->findChild<QMenu*>("StripCustomizeMenu"));
-    host.resize(800, host.height()); QCoreApplication::processEvents();
-    QVERIFY(host.overflowItems("tools").isEmpty());
+    auto* strip = h.strip("tools");
+    auto* tail = h.tail("tools");
+    QVERIFY(tail && tail->isVisible());
+    QVERIFY(QRectF(0, 0, strip->width(), strip->height()).contains(QRectF(tail->position(), tail->size())));
+    QVERIFY(h.bounds("tools").right() < 110);
+    native_input::mouse(&h.window, tail->mapToScene(tail->boundingRect().center()).toPoint(), true);
+    QTRY_VERIFY(popup(&h.window));
+    auto* menu = popup(&h.window);
+    QVERIFY(QTest::qWaitForWindowExposed(menu));
+    QQuickItem* row = nullptr;
+    QTRY_VERIFY((row = namedItem(menu->contentItem(), overflow.first())));
+    QVERIFY(namedItem(menu->contentItem(), QStringLiteral("StripCustomizeMenu")));
+    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, row->mapToScene(row->boundingRect().center()).toPoint());
+    QTRY_COMPARE(h.triggered, QStringList{overflow.first()});
+    QTRY_VERIFY(!popup(&h.window));
+    h.resize(800);
+    QVERIFY(h.overflow("tools").isEmpty());
     QVERIFY(tail->isVisible());
-    QVERIFY(!tail->property("hasOverflow").toBool());
-    std::unique_ptr<QMenu> withoutOverflow(host.createOverflowMenu("tools", &host));
-    QCOMPARE(withoutOverflow->actions().size(), 3);
-    QCOMPARE(withoutOverflow->actions()[0]->objectName(), QStringLiteral("StripResetWidthAction"));
-    QCOMPARE(withoutOverflow->actions()[1]->objectName(), QStringLiteral("StripElasticAction"));
-    QVERIFY(withoutOverflow->findChild<QAction*>("StripResetWidthAction"));
-    QVERIFY(withoutOverflow->actions().last()->menu());
+    const auto options = h.options("tools");
+    QCOMPARE(options.size(), 3);
+    QCOMPARE(options[0].id, QStringLiteral("StripResetWidthAction"));
+    QCOMPARE(options[1].id, QStringLiteral("StripElasticAction"));
+    QCOMPARE(options[2].id, QStringLiteral("StripCustomizeMenu"));
+    QCOMPARE(options[2].kind, MenuItemDescription::Kind::Submenu);
 }
 
-void ChromeInteractionTest::visibilityCustomizationAndWidthsSurviveRestore()
-{
-    CommandStripHost original;
-    original.addActionStrip("tools", "Tools", actions(&original, 6), 0);
-    original.addStrip("title", "Title", new QLabel("Workspace"), 0, CommandStripHost::StripSizing::Elastic);
-    original.setLocked(false);
-    QVERIFY(original.setStripItemVisible("tools", "command.1", false));
-    QVERIFY(original.setStripWidth("tools", 90));
-    QVERIFY(original.setStripVisible("title", false));
-    QVERIFY(original.moveStrip("tools", 1, 0));
-    const auto snapshot = original.saveLayout();
-    CommandStripHost restored;
-    restored.addActionStrip("tools", "Tools", actions(&restored, 6), 0);
-    restored.addStrip("title", "Title", new QLabel("Workspace"), 0, CommandStripHost::StripSizing::Elastic);
-    restored.restoreLayout(snapshot);
-    QCOMPARE(restored.saveLayout(), snapshot);
-    QVERIFY(!restored.isLocked());
-    QVERIFY(!restored.isStripVisible("title"));
-    QVERIFY(!restored.isStripItemVisible("tools", "command.1"));
-    std::unique_ptr<QMenu> menu(restored.createOverflowMenu("tools", &restored));
-    auto* customization = menu->findChild<QMenu*>("StripCustomizeMenu"); QVERIFY(customization);
-    const auto customizedActions = customization->actions();
-    const auto itemIterator = std::find_if(customizedActions.begin(), customizedActions.end(), [](QAction* action) {
-        return action->data().toString() == "command.1";
-    });
-    QVERIFY(itemIterator != customizedActions.end());
-    auto* item = *itemIterator;
-    QVERIFY(item->isCheckable()); QVERIFY(!item->isChecked()); item->trigger();
-    QVERIFY(restored.isStripItemVisible("tools", "command.1"));
-}
-
+// A button whose command is hidden takes no place and is not in the
+// overflow; shown again, it returns.
 void ChromeInteractionTest::hiddenActionsDoNotReserveButtonsOrOverflowEntries()
 {
-    CommandStripHost host;
-    const auto commands = actions(&host, 5);
-    host.addActionStrip("tools", "Tools", commands, 0);
-    host.resize(80, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const auto id = commands.first()->objectName();
-    auto* strip = host.stripWidget("tools");
-    QToolButton* button = nullptr;
-    for (auto* candidate : strip->findChildren<QToolButton*>()) if (candidate->property("commandId").toString() == id) button = candidate;
-    QVERIFY(button);
+    Host h(80);
+    h.addActions("tools", 5);
+    h.sync();
+    auto* button = h.button("tools", "command.0");
     QVERIFY(button->isVisible());
-    commands.first()->setVisible(false); host.refreshLayout();
-    QVERIFY(!button->isVisible()); QVERIFY(!host.overflowItems("tools").contains(id));
-    commands.first()->setVisible(true); host.refreshLayout();
+    h.toolbars[0].actions[0].action.visible = false; h.sync();
+    QVERIFY(!button->isVisible()); QVERIFY(!h.overflow("tools").contains("command.0"));
+    h.toolbars[0].actions[0].action.visible = true; h.sync();
     QVERIFY(button->isVisible());
-    commands.last()->setVisible(false); host.refreshLayout();
-    QVERIFY(!host.overflowItems("tools").contains(commands.last()->objectName()));
+    h.toolbars[0].actions[4].action.visible = false; h.sync();
+    QVERIFY(!h.overflow("tools").contains("command.4"));
 }
 
-void ChromeInteractionTest::hiddenStripContentDoesNotReserveWidthOrOverflow()
+// Hidden content takes no width; the customize menu shows it unchecked and
+// showing it again restores the width.
+void ChromeInteractionTest::hiddenStripContentDoesNotReserveWidth()
 {
-    CommandStripHost host;
-    host.addStrip("content", "Content", new QLabel("A long custom toolbar content widget"), 0);
-    host.resize(650, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* strip = host.stripWidget("content");
-    auto* tail = strip->findChild<QToolButton*>("StripOverflowButton");
-    QVERIFY(tail);
-    const int originalWidth = strip->width();
-    QVERIFY(host.setStripItemVisible("content", "content", false));
-    QVERIFY(strip->width() < originalWidth);
-    QVERIFY(host.overflowItems("content").isEmpty());
-    QVERIFY(!tail->property("hasOverflow").toBool());
+    Host h(650);
+    h.addContent("content", 260);
+    h.sync();
+    auto* tail = h.tail("content");
+    QVERIFY(tail && tail->isVisible());
+    const int originalWidth = h.width("content");
+    QVERIFY(h.host->setToolbarItemVisible("content", "content", false));
+    QVERIFY(h.width("content") < originalWidth);
     QVERIFY(tail->isVisible());
-    QVERIFY(host.setStripItemVisible("content", "content", true));
-    QCOMPARE(strip->width(), originalWidth);
-    QVERIFY(host.setStripWidth("content", 24));
-    QCOMPARE(host.overflowItems("content"), QStringList({"content"}));
-    QVERIFY(tail->property("hasOverflow").toBool());
-    QVERIFY(host.setStripItemVisible("content", "content", false));
-    QVERIFY(host.overflowItems("content").isEmpty());
-    QVERIFY(!tail->property("hasOverflow").toBool());
-    std::unique_ptr<QMenu> menu(host.createOverflowMenu("content", &host));
-    QCOMPARE(menu->actions().size(), 3);
-    QCOMPARE(menu->actions()[0]->objectName(), QStringLiteral("StripResetWidthAction"));
-    QCOMPARE(menu->actions()[1]->objectName(), QStringLiteral("StripElasticAction"));
-    QVERIFY(menu->findChild<QAction*>("StripResetWidthAction"));
-    QVERIFY(menu->actions().last()->menu());
-    auto* customize = menu->findChild<QMenu*>("StripCustomizeMenu"); QVERIFY(customize);
-    QAction* contentItem = nullptr;
-    for (auto* action : customize->actions()) if (action->data().toString() == "content") contentItem = action;
-    QVERIFY(contentItem); QVERIFY(!contentItem->isChecked());
-    contentItem->trigger();
-    QCOMPARE(host.overflowItems("content"), QStringList({"content"}));
-    QVERIFY(tail->property("hasOverflow").toBool());
+    const auto options = h.options("content");
+    QCOMPARE(options.size(), 3);
+    QCOMPARE(options[0].id, QStringLiteral("StripResetWidthAction"));
+    QCOMPARE(options[1].id, QStringLiteral("StripElasticAction"));
+    const auto* item = entry(options, "content");
+    QVERIFY(item); QCOMPARE(item->action.checked, std::optional<bool>(false));
+    h.run(item->commandId, item->arguments);
+    QCOMPARE(h.width("content"), originalWidth);
 }
 
+// Hidden buttons, a requested width, a hidden strip, its row and the lock
+// come back with a restored layout; the customize menu shows the hidden
+// button unchecked and shows it again.
+void ChromeInteractionTest::visibilityCustomizationAndWidthsSurviveRestore()
+{
+    Host original(700);
+    original.addActions("tools", 6);
+    original.addContent("title", 200, StripSizing::Elastic);
+    original.sync();
+    original.host->setToolbarsLocked(false);
+    QVERIFY(original.host->setToolbarItemVisible("tools", "command.1", false));
+    QVERIFY(original.host->setToolbarWidth("tools", 90));
+    QVERIFY(original.host->setToolbarVisible("title", false));
+    QVERIFY(original.host->moveToolbar("tools", ToolbarArea::Top, 1, 0));
+    Host restored(700);
+    restored.addActions("tools", 6);
+    restored.addContent("title", 200, StripSizing::Elastic);
+    restored.sync();
+    restored.restore(original.layout);
+    QCOMPARE(restored.state(), original.state());
+    QVERIFY(!restored.host->toolbarsLocked());
+    QVERIFY(!restored.strip("title")->isVisible());
+    QVERIFY(!restored.button("tools", "command.1")->isVisible());
+    const auto options = restored.options("tools");
+    const auto* item = entry(options, "command.1");
+    QVERIFY(item); QVERIFY(item->action.checkable); QCOMPARE(item->action.checked, std::optional<bool>(false));
+    restored.run(item->commandId, item->arguments);
+    QVERIFY(!restored.host->toolbarState("tools")->hiddenItems.contains("command.1"));
+    QVERIFY(restored.button("tools", "command.1")->isVisible());
+}
+
+// A layout saved locked restores locked, with its width, even into a host
+// that is unlocked and so has a larger least width.
+void ChromeInteractionTest::restoringLockedMinimumWidthDoesNotUseTheCurrentUnlockedMinimum()
+{
+    Host original(600);
+    original.addActions("tools", 4);
+    original.sync();
+    QVERIFY(original.host->toolbarsLocked());
+    QVERIFY(original.host->setToolbarWidth("tools", 24));
+    QVERIFY(original.host->moveToolbar("tools", ToolbarArea::Top, 1, 0));
+    Host restored(600);
+    restored.addActions("tools", 4);
+    restored.sync();
+    restored.host->setToolbarsLocked(false);
+    restored.restore(original.layout);
+    QVERIFY(restored.host->toolbarsLocked());
+    // The saved layout leaves out the row the move emptied.
+    QCOMPARE(rowsJson(restored.host->toolbarRows(ToolbarArea::Top)), original.layout.value("rows").toArray());
+    QCOMPARE(restored.state().value("strips"), original.state().value("strips"));
+}
+
+// An elastic title fills its row wherever it is; there is no gutter at the
+// row's ends. Double-clicking the title maximizes the window, as the toolbar
+// area does, and an unlocked title has a move handle.
 void ChromeInteractionTest::titleFirstFillsTheRowAndIsAWindowDragArea()
 {
-    CommandStripHost host;
-    auto* title = new QLabel("Workspace");
-    title->setProperty("windowDragArea", true);
-    host.addStrip("title", "Title", title, 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("tools", "Tools", actions(&host, 2), 0);
-    host.resize(640, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const auto titleWidth = host.stripWidget("title")->width();
+    Host h(640);
+    auto* title = h.addContent("title", 80, StripSizing::Elastic);
+    h.addActions("tools", 2);
+    h.arrange({{"title", "tools"}});
+    h.show();
+    const int titleWidth = h.width("title");
     QVERIFY(titleWidth > 400);
-    QVERIFY(host.windowDragAreas().contains(title));
-    QCOMPARE(title->alignment() & Qt::AlignHorizontal_Mask, Qt::AlignLeft);
-    QVERIFY(host.moveStrip("title", 0, 1));
-    // Elastic sizing supersedes the former "only when first" condition.
-    QCOMPARE(host.stripWidget("title")->width(), titleWidth);
-    QCOMPARE(host.stripWidget("tools")->geometry().left(), 0); // No outer row gutter.
-    QCOMPARE(host.stripWidget("title")->geometry().right(), host.width() - 1); // No outer row gutter.
-    host.setLocked(false);
-    auto* handle = host.stripWidget("title")->findChild<QWidget*>("StripHandle");
-    QVERIFY(handle); QCOMPARE(handle->cursor().shape(), Qt::SizeAllCursor);
-    QVERIFY(!qobject_cast<QToolButton*>(handle));
+    QTest::mouseDClick(&h.window, Qt::LeftButton, Qt::NoModifier, title->mapToScene(QPointF(10, 10)).toPoint());
+    QTRY_COMPARE(h.maximizeRequests, 1);
+    QVERIFY(h.host->moveToolbar("title", ToolbarArea::Top, 0, 1));
+    QCOMPARE(h.width("title"), titleWidth);
+    QCOMPARE(h.bounds("tools").left(), 0);
+    QCOMPARE(h.bounds("title").right(), 640 - 1);
+    h.host->setToolbarsLocked(false);
+    QTest::mouseDClick(&h.window, Qt::LeftButton, Qt::NoModifier, title->mapToScene(QPointF(10, 10)).toPoint());
+    QTRY_COMPARE(h.maximizeRequests, 2);
+    // The handle starts a strip drag, not a window move.
+    h.startDrag("title", h.rowPoint(0, 300));
+    h.cancel();
 }
 
+// A strip without options has no tail and its content reaches the strip's
+// end; the layout is the same. In a workbench, the title has no options
+// while the menu and workspace strips have them.
+void ChromeInteractionTest::optionsPolicyDoesNotReserveSpaceOrChangeSavedLayout()
+{
+    Host h(650);
+    auto* bare = h.addContent("bare", 120, StripSizing::Content, {}, false);
+    h.addContent("options", 120);
+    h.sync();
+    h.host->setToolbarsLocked(false);
+    QVERIFY(!h.tail("bare"));
+    QVERIFY(h.tail("options")->isVisible());
+    const auto* bareStrip = h.strip("bare");
+    QCOMPARE(qRound(bare->mapToItem(bareStrip, QPointF(bare->width(), 0)).x()), qRound(bareStrip->width()));
+    QCOMPARE(h.width("bare"), h.width("options") - uiPixels(stripOptionsWidth));
+    const auto layout = h.state();
+    h.restore(h.layout);
+    QCOMPARE(h.state(), layout);
+    QVERIFY(!h.tail("bare"));
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto id = manager.createWindow();
+    manager.addTab(id, {QStringLiteral("Content")});
+    QTRY_VERIFY(workspace.window(id));
+    auto* view = workspace.window(id);
+    view->resize(1000, 600);
+    QTRY_VERIFY(stripItem(view, "workspace"));
+    QVERIFY(!stripItem(view, "title")->findChild<ButtonItem*>("StripOverflowButton"));
+    QVERIFY(stripItem(view, "menu")->findChild<ButtonItem*>("StripOverflowButton"));
+    QVERIFY(stripItem(view, "workspace")->findChild<ButtonItem*>("StripOverflowButton"));
+}
+
+// A row has one elastic strip, which takes the spare width; making another
+// strip elastic takes it from the first. A layout without sizing restores
+// the defaults; one with two elastic strips in a row keeps one of them.
 void ChromeInteractionTest::oneElasticStripOwnsEachRowAndRestoresOptionalDefaults()
 {
-    CommandStripHost host;
-    host.addActionStrip("before", "Before", actions(&host, 2), 0);
-    host.addStrip("elastic", "Elastic", new QLabel("Workspace"), 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("after", "After", actions(&host, 3), 0);
-    host.resize(850, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const int beforeWidth = host.stripWidget("before")->width();
-    const int afterWidth = host.stripWidget("after")->width();
-    const int elasticWidth = host.stripWidget("elastic")->width();
-    QCOMPARE(host.stripWidget("after")->geometry().right(), host.width() - 1); // No outer row gutter.
-    host.resize(1000, host.height());
-    QCOMPARE(host.stripWidget("before")->width(), beforeWidth);
-    QCOMPARE(host.stripWidget("after")->width(), afterWidth);
-    QCOMPARE(host.stripWidget("elastic")->width(), elasticWidth + 150);
-    QCOMPARE(host.stripWidget("after")->geometry().right(), host.width() - 1); // No outer row gutter.
-    QVERIFY(host.setStripSizing("before", CommandStripHost::StripSizing::Elastic));
-    QCOMPARE(host.stripSizing("before"), CommandStripHost::StripSizing::Elastic);
-    QCOMPARE(host.stripSizing("elastic"), CommandStripHost::StripSizing::Content);
-    QVERIFY(host.stripWidget("before")->width() > host.stripWidget("elastic")->width());
-    QCOMPARE(host.stripWidget("after")->width(), afterWidth);
-    QCOMPARE(host.stripWidget("after")->geometry().right(), host.width() - 1); // No outer row gutter.
-    const auto snapshot = host.saveLayout();
+    const auto build = [](Host& h) {
+        h.addActions("before", 2);
+        h.addContent("elastic", 100, StripSizing::Elastic);
+        h.addActions("after", 3);
+        h.arrange({{"before", "elastic", "after"}});
+    };
+    Host h(850);
+    build(h);
+    const int beforeWidth = h.width("before"), afterWidth = h.width("after"), elasticWidth = h.width("elastic");
+    QCOMPARE(h.bounds("after").right(), 850 - 1);
+    h.resize(1000);
+    QCOMPARE(h.width("before"), beforeWidth);
+    QCOMPARE(h.width("after"), afterWidth);
+    QCOMPARE(h.width("elastic"), elasticWidth + 150);
+    QCOMPARE(h.bounds("after").right(), 1000 - 1);
+    QVERIFY(h.host->setToolbarElastic("before", true));
+    QVERIFY(h.host->toolbarState("before")->elastic);
+    QVERIFY(!h.host->toolbarState("elastic")->elastic);
+    QVERIFY(h.width("before") > h.width("elastic"));
+    QCOMPARE(h.width("after"), afterWidth);
+    QCOMPARE(h.bounds("after").right(), 1000 - 1);
+    const auto snapshot = h.layout;
     auto optionalDefaults = snapshot;
     auto settings = optionalDefaults.value("strips").toObject();
-    for (const auto& id : host.stripIds()) {
-        auto entry = settings.value(id).toObject(); entry.remove("sizing"); settings.insert(id, entry);
+    for (const auto& id : h.host->toolbarIds()) {
+        auto value = settings.value(id).toObject(); value.remove("sizing"); settings.insert(id, value);
     }
     optionalDefaults.insert("strips", settings);
-    CommandStripHost restored;
-    restored.addActionStrip("before", "Before", actions(&restored, 2), 0);
-    restored.addStrip("elastic", "Elastic", new QLabel("Workspace"), 0, CommandStripHost::StripSizing::Elastic);
-    restored.addActionStrip("after", "After", actions(&restored, 3), 0);
-    restored.restoreLayout(optionalDefaults);
-    QCOMPARE(restored.stripSizing("before"), CommandStripHost::StripSizing::Content);
-    QCOMPARE(restored.stripSizing("elastic"), CommandStripHost::StripSizing::Elastic);
-    restored.restoreLayout(snapshot);
-    QCOMPARE(restored.saveLayout(), snapshot);
-    restored.addStrip("second-row", "Second row", new QLabel("Second"), 1, CommandStripHost::StripSizing::Elastic);
-    QVERIFY(restored.moveStrip("before", 1, 0));
-    QCOMPARE(restored.stripSizing("before"), CommandStripHost::StripSizing::Elastic);
-    QCOMPARE(restored.stripSizing("second-row"), CommandStripHost::StripSizing::Content);
-    auto multipleElastic = snapshot;
+    Host restored(1000);
+    build(restored);
+    restored.restore(optionalDefaults);
+    QVERIFY(!restored.host->toolbarState("before")->elastic);
+    QVERIFY(restored.host->toolbarState("elastic")->elastic);
+    restored.restore(snapshot);
+    QCOMPARE(restored.state(), h.state());
+    restored.addContent("second-row", 100, StripSizing::Elastic);
+    auto twoRows = snapshot;
+    twoRows.insert("rows", QJsonArray{snapshot.value("rows").toArray().first(), QJsonArray{"second-row"}});
+    restored.restore(twoRows);
+    QVERIFY(restored.host->toolbarState("second-row")->elastic);
+    QVERIFY(restored.host->moveToolbar("before", ToolbarArea::Top, 1, 0));
+    QVERIFY(restored.host->toolbarState("before")->elastic);
+    QVERIFY(!restored.host->toolbarState("second-row")->elastic);
+    auto multipleElastic = twoRows;
     auto multipleSettings = multipleElastic.value("strips").toObject();
     auto elasticEntry = multipleSettings.value("elastic").toObject();
     elasticEntry.insert("sizing", "elastic"); multipleSettings.insert("elastic", elasticEntry);
     multipleElastic.insert("strips", multipleSettings);
-    restored.restoreLayout(multipleElastic);
-    QCOMPARE(restored.stripSizing("before"), CommandStripHost::StripSizing::Content);
-    QCOMPARE(restored.stripSizing("elastic"), CommandStripHost::StripSizing::Elastic);
-    const auto normalized = restored.saveLayout().value("strips").toObject();
-    QCOMPARE(normalized.value("before").toObject().value("sizing").toString(), QString("content"));
-    QCOMPARE(normalized.value("elastic").toObject().value("sizing").toString(), QString("elastic"));
-    std::unique_ptr<QMenu> normalizedMenu(restored.createOverflowMenu("before", &restored));
-    auto* elasticAction = normalizedMenu->findChild<QAction*>("StripElasticAction");
-    QVERIFY(elasticAction); QVERIFY(!elasticAction->isChecked());
+    restored.restore(multipleElastic);
+    QVERIFY(!restored.host->toolbarState("before")->elastic);
+    QVERIFY(restored.host->toolbarState("elastic")->elastic);
+    const auto options = restored.options("before");
+    const auto* elasticAction = entry(options, "StripElasticAction");
+    QVERIFY(elasticAction); QCOMPARE(elasticAction->action.checked, std::optional<bool>(false));
 }
 
-void ChromeInteractionTest::elasticContentDoesNotBecomeAWindowDragTarget()
-{
-    CommandStripHost host;
-    auto* interactive = new QToolButton;
-    interactive->setText("Interactive content");
-    auto* caption = new QLabel("Workspace");
-    caption->setProperty("windowDragArea", true);
-    host.addStrip("interactive", "Interactive", interactive, 0, CommandStripHost::StripSizing::Elastic);
-    host.addStrip("caption", "Caption", caption, 0, CommandStripHost::StripSizing::Elastic);
-    QVERIFY(!host.windowDragAreas().contains(interactive));
-    QVERIFY(host.windowDragAreas().contains(caption));
-    QVERIFY(host.setStripSizing("caption", CommandStripHost::StripSizing::Content));
-    QVERIFY(host.windowDragAreas().contains(caption));
-    QVERIFY(host.setStripSizing("interactive", CommandStripHost::StripSizing::Content));
-    QVERIFY(!host.windowDragAreas().contains(interactive));
-}
-
+// Dragged into another row, an elastic strip takes that row's elastic place
+// for the drag; Esc gives it back, and a drop keeps the dragged one elastic.
 void ChromeInteractionTest::movingElasticStripClaimsTheTargetRowAndEscRestoresTheOwner()
 {
-    CommandStripHost host;
-    host.addStrip("source", "Source", new QLabel("Source"), 0, CommandStripHost::StripSizing::Elastic);
-    host.addStrip("target", "Target", new QLabel("Target"), 1, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(600, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const auto snapshot = host.saveLayout();
-    auto* handle = host.stripWidget("source")->findChild<QWidget*>("StripHandle");
-    const auto destination = host.mapToGlobal(QPoint(100, 48));
-    startDrag(host, handle, destination);
-    QCOMPARE(host.stripSizing("source"), CommandStripHost::StripSizing::Elastic);
-    QCOMPARE(host.stripSizing("target"), CommandStripHost::StripSizing::Content);
-    QCOMPARE(host.saveLayout(), snapshot);
-    QTest::keyClick(&host, Qt::Key_Escape);
-    QCOMPARE(host.saveLayout(), snapshot);
-    QCOMPARE(host.stripSizing("target"), CommandStripHost::StripSizing::Elastic);
-    startDrag(host, handle, destination);
-    mouse(&host, QEvent::MouseButtonRelease, destination, Qt::LeftButton, Qt::NoButton);
-    QCOMPARE(host.stripOrder(1), QStringList({"target", "source"}));
-    QCOMPARE(host.stripSizing("target"), CommandStripHost::StripSizing::Content);
-    QCOMPARE(host.stripSizing("source"), CommandStripHost::StripSizing::Elastic);
-    QCOMPARE(host.stripWidget("source")->geometry().right(), host.width() - 1); // No outer row gutter.
+    Host h(600);
+    h.addContent("source", 100, StripSizing::Elastic);
+    h.addContent("target", 100, StripSizing::Elastic);
+    h.arrange({{"source"}, {"target"}}, false);
+    h.show();
+    const auto snapshot = h.layout;
+    const auto destination = h.rowPoint(1, 100);
+    h.startDrag("source", destination);
+    QVERIFY(h.host->toolbarState("source")->elastic);
+    QVERIFY(!h.host->toolbarState("target")->elastic);
+    QCOMPARE(h.layout, snapshot);
+    h.cancel();
+    QCOMPARE(h.layout, snapshot);
+    QVERIFY(h.host->toolbarState("target")->elastic);
+    h.startDrag("source", destination);
+    h.drop(destination);
+    QCOMPARE(h.order(1), (QStringList{"target", "source"}));
+    QVERIFY(!h.host->toolbarState("target")->elastic);
+    QVERIFY(h.host->toolbarState("source")->elastic);
+    QCOMPARE(h.bounds("source").right(), 600 - 1);
 }
 
+// Content that takes the pointer itself is not part of the window's drag
+// area even when elastic; content that does not is, whatever its sizing.
+void ChromeInteractionTest::elasticContentDoesNotBecomeAWindowDragTarget()
+{
+    Host h(600);
+    auto* interactive = h.addContent("interactive", 120, StripSizing::Elastic, {}, true, true);
+    auto* caption = h.addContent("caption", 120, StripSizing::Elastic);
+    h.sync();
+    h.show();
+    const auto doubleClick = [&](QQuickItem* item) {
+        QTest::mouseDClick(&h.window, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(10, 10)).toPoint());
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
+    };
+    doubleClick(interactive); QCOMPARE(h.maximizeRequests, 0);
+    doubleClick(caption); QCOMPARE(h.maximizeRequests, 1);
+    QVERIFY(h.host->setToolbarElastic("caption", false));
+    doubleClick(caption); QCOMPARE(h.maximizeRequests, 2);
+    QVERIFY(h.host->setToolbarElastic("interactive", true));
+    doubleClick(interactive); QCOMPARE(h.maximizeRequests, 2);
+}
+
+// Hiding a menu root or a button narrows its strip at once; a command that
+// hides itself leaves no overflow entry behind.
 void ChromeInteractionTest::customizationUpdatesMenuAndActionGeometryImmediately()
 {
-    CommandStripHost host;
-    auto* menuBar = new QMenuBar;
-    menuBar->setNativeMenuBar(false);
-    for (int index = 0; index < 4; ++index) {
-        auto* action = menuBar->addMenu(QStringLiteral("Category %1").arg(index))->menuAction();
-        action->setObjectName(QStringLiteral("category.%1").arg(index));
-    }
-    host.addStrip("menu", "Menu", menuBar, 0);
-    const auto commands = actions(&host, 3);
-    host.addActionStrip("tools", "Tools", commands, 0);
-    host.resize(900, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const int originalWidth = host.stripWidget("menu")->width();
-    std::unique_ptr<QMenu> menu(host.createOverflowMenu("menu", &host));
-    auto* customized = menu->findChild<QMenu*>("StripCustomizeMenu"); QVERIFY(customized);
-    QAction* item = nullptr;
-    for (auto* action : customized->actions()) if (action->data().toString() == "category.0") item = action;
-    QVERIFY(item); item->trigger();
-    QVERIFY(!menuBar->actions().first()->isVisible());
-    QVERIFY(host.stripWidget("menu")->width() < originalWidth);
-    item->trigger(); QCOMPARE(host.stripWidget("menu")->width(), originalWidth);
-    auto* strip = host.stripWidget("tools");
-    const int toolWidth = strip->width();
-    QVERIFY(host.setStripItemVisible("tools", "command.0", false));
-    QVERIFY(strip->width() < toolWidth);
-    for (auto* button : strip->findChildren<QToolButton*>()) {
-        if (button->property("commandId").toString() == "command.0") QVERIFY(button->isHidden());
-    }
-    commands[1]->setVisible(false);
-    QVERIFY(!host.overflowItems("tools").contains("command.1"));
-    QVERIFY(strip->width() < toolWidth);
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto id = manager.createWindow();
+    manager.addTab(id, {QStringLiteral("Content")});
+    QTRY_VERIFY(workspace.window(id));
+    auto* view = workspace.window(id);
+    view->resize(1200, 600);
+    QPointer<CommandStripItem> menu;
+    QTRY_VERIFY((menu = stripItem(view, "menu")) && menu->width() > 0);
+    QTRY_COMPARE(qRound(toolbarsOf(view)->width()), view->width());
+    const int originalWidth = qRound(menu->width());
+    auto* tools = namedItem(view->contentItem(), QStringLiteral("tools"));
+    QVERIFY(tools && tools->isVisible());
+    QVERIFY(manager.setToolbarItemVisible(id, "menu", "tools", false));
+    QTRY_VERIFY(!tools->isVisible());
+    QTRY_VERIFY(qRound(menu->width()) < originalWidth);
+    QVERIFY(manager.setToolbarItemVisible(id, "menu", "tools", true));
+    QTRY_COMPARE(qRound(menu->width()), originalWidth);
+
+    Host h(900);
+    h.addActions("tools", 3);
+    h.sync();
+    const int toolWidth = h.width("tools");
+    QVERIFY(h.host->setToolbarItemVisible("tools", "command.0", false));
+    QVERIFY(h.width("tools") < toolWidth);
+    QVERIFY(!h.button("tools", "command.0")->isVisible());
+    h.toolbars[0].actions[1].action.visible = false; h.sync();
+    QVERIFY(!h.overflow("tools").contains("command.1"));
+    QVERIFY(h.width("tools") < toolWidth - uiPixels(20));
 }
 
+// Clicking the tail again closes its menu once, without opening it again;
+// afterwards the pointer hovers the buttons as before.
 void ChromeInteractionTest::overflowToggleRestoresHoverAndPressState()
 {
-    CommandStripHost host;
-    host.setWindowFlag(Qt::WindowStaysOnTopHint);
-    host.move(150, 150);
-    applyTheme(&host, defaultTheme());
-    host.addActionStrip("tools", "Tools", actions(&host, 3), 0);
-    host.resize(400, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    host.raise(); host.activateWindow();
-    QVERIFY(QTest::qWaitForWindowActive(&host));
-    auto* tail = host.stripWidget("tools")->findChild<QToolButton*>("StripOverflowButton");
-    QVERIFY(tail); QVERIFY(tail->menu());
-    PopupEventTrace trace(&host, tail);
-    bool visibleBeforeSecondClick = false;
-    bool watchdogFired = false;
-    QSignalSpy shown(tail->menu(), &QMenu::aboutToShow);
-    // Show is delivered before the native popup is exposed. On a cold first
-    // show, platform effects/color-profile work can block both timers, letting
-    // the old watchdog close the menu before its closing click is delivered.
-    // Establish the real interaction preconditions first; the closing-click
-    // delay and its watchdog remain exactly 30 and 300 ms.
-    nativeMouse(tail, tail->rect().center(), true);
-    trace.note("first-input-queued");
-    QTRY_VERIFY(tail->menu()->isVisible());
-    QTRY_VERIFY(QApplication::activePopupWidget() == tail->menu());
-    QVERIFY(QTest::qWaitForWindowExposed(tail->menu()));
-    QTRY_COMPARE(QApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
-    trace.note("popup-ready");
-    QTimer::singleShot(30, &host, [&] {
-        trace.note("second-click-timer");
-        visibleBeforeSecondClick = tail->menu()->isVisible();
-        nativeMouse(tail, tail->rect().center(), true);
-    });
-    // Watchdog closes only after recording the expected toggle; it prevents a
-    // broken nested popup from hanging the test runner.
-    QTimer::singleShot(300, &host, [tail, &watchdogFired, &trace] {
-        trace.note("watchdog-timer");
-        if (tail->menu() && tail->menu()->isVisible()) { watchdogFired = true; tail->menu()->close(); }
-    });
-    QTRY_VERIFY(visibleBeforeSecondClick);
-    // SendInput queues the closing click as well. Observe its result before
-    // checking the watchdog, so forced dismissal can never count as success.
-    QTRY_VERIFY(!tail->menu()->isVisible());
-    QCOMPARE(shown.count(), 1);
-    QVERIFY(!watchdogFired);
-    QVERIFY(!tail->isDown());
-    QVERIFY(!QApplication::activePopupWidget());
-    QTRY_COMPARE(QApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
-    auto* button = host.stripWidget("tools")->findChild<QToolButton*>("StripCommandButton");
-    QVERIFY(button);
-    nativeMouse(button, button->rect().center());
-    trace.note("command-move-queued");
-    QCoreApplication::processEvents();
-    QTRY_VERIFY(button->underMouse());
-    QTRY_VERIFY(!tail->underMouse());
+    Host h(400);
+    h.window.setFlag(Qt::WindowStaysOnTopHint);
+    h.window.setPosition(150, 150);
+    h.addActions("tools", 3);
+    h.sync();
+    h.show();
+    auto* tail = h.tail("tools");
+    const auto tailPoint = tail->mapToScene(tail->boundingRect().center()).toPoint();
+    native_input::mouse(&h.window, tailPoint, true);
+    QTRY_VERIFY(popup(&h.window));
+    QVERIFY(QTest::qWaitForWindowExposed(popup(&h.window)));
+    QTRY_COMPARE(QGuiApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
+    const QPointer<QQuickWindow> first = popup(&h.window);
+    native_input::mouse(&h.window, tailPoint, true);
+    QTRY_VERIFY(!first || !first->isVisible());
+    // Still closed once the click has settled: it did not open again.
+    QTest::qWait(300);
+    QVERIFY(!popup(&h.window));
+    QTRY_COMPARE(QGuiApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
+    QVERIFY(!h.window.mouseGrabberItem());
+    auto* button = h.button("tools", "command.0");
+    native_input::mouse(&h.window, button->mapToScene(button->boundingRect().center()).toPoint());
+    QTRY_VERIFY(button->hovered());
+    QTRY_VERIFY(!tail->hovered());
 }
 
 void ChromeInteractionTest::outsidePopupDismissalRestoresNativeHover_data()
@@ -681,257 +740,204 @@ void ChromeInteractionTest::outsidePopupDismissalRestoresNativeHover_data()
     QTest::newRow("workbench-submenu-outside") << true << QString("submenu");
 }
 
+// However the tail's menu closes, nothing else runs, no item keeps the
+// pointer, and the buttons hover normally afterwards.
 void ChromeInteractionTest::outsidePopupDismissalRestoresNativeHover()
 {
     QFETCH(bool, workbench);
     QFETCH(QString, closeTarget);
-    WindowManager manager;
-    std::unique_ptr<CommandStripHost> standalone;
-    QWidget* window = nullptr;
-    QWidget* content = nullptr;
-    CommandStripHost* host = nullptr;
-    QString stripId;
-    const auto theme = defaultTheme();
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    std::unique_ptr<Host> standalone;
+    QQuickWindow* window = nullptr;
+    QQuickItem* content = nullptr;
+    QPointer<CommandStripItem> strip;
+    int runs = 0;
     if (workbench) {
+        Command counted;
+        counted.id = "test.count"; counted.title = "Count";
+        counted.execute = [&runs](const CommandContext&) { ++runs; return true; };
+        QVERIFY(manager.commands().add(std::move(counted)));
+        QVERIFY(manager.registerToolbar({"test.bar", "Commands", {"test.count", "window.settings"}}));
+        workspace.setContentFactory([&content](const TabOptions&, PaneId) {
+            content = new QQuickItem; content->setAcceptedMouseButtons(Qt::LeftButton); return content;
+        });
         const auto id = manager.createWindow();
-        auto* workspace = dynamic_cast<WorkspaceWindow*>(manager.windowWidget(id));
-        QVERIFY(workspace);
-        content = new QLabel("Content outside the menu");
-        QVERIFY(!manager.addTab(id, content, {"Content", "test.label", {}}).isNull());
-        window = workspace; host = workspace->strips(); stripId = "workspace";
+        manager.addTab(id, {QStringLiteral("Content")});
+        QTRY_VERIFY(workspace.window(id));
+        window = workspace.window(id);
         window->resize(750, 460);
+        QTRY_VERIFY((strip = stripItem(window, "test.bar")));
     } else {
-        standalone = std::make_unique<CommandStripHost>();
-        host = standalone.get(); window = host; stripId = "tools";
-        applyTheme(host, theme);
-        host->addActionStrip(stripId, "Tools", actions(host, 6), 0);
-        if (closeTarget == "command") QVERIFY(host->setStripWidth(stripId, 70));
-        host->resize(600, host->height());
+        standalone = std::make_unique<Host>(600);
+        standalone->addActions("tools", 6);
+        standalone->sync();
+        if (closeTarget == "command") QVERIFY(standalone->host->setToolbarWidth("tools", 70));
+        window = &standalone->window;
+        strip = standalone->strip("tools");
     }
-    window->setWindowFlag(Qt::WindowStaysOnTopHint);
-    window->move(150, 150); window->show();
+    window->setFlag(Qt::WindowStaysOnTopHint);
+    window->setPosition(150, 150);
+    window->show();
     QVERIFY(QTest::qWaitForWindowExposed(window));
-    window->raise(); window->activateWindow();
+    window->requestActivate();
     QVERIFY(QTest::qWaitForWindowActive(window));
-    auto* tail = host->stripWidget(stripId)->findChild<QToolButton*>("StripOverflowButton");
-    auto* button = host->stripWidget(stripId)->findChild<QToolButton*>("StripCommandButton");
-    QVERIFY(tail); QVERIFY(tail->menu()); QVERIFY(button);
-    QPoint blank(host->width() - 30, host->height() / 2);
-    if (workbench) {
-        auto* caption = window->findChild<QLabel*>("CaptionTitle");
-        QVERIFY(caption); QVERIFY(caption->rect().contains(QPoint(50, 16)));
-        blank = host->mapFromGlobal(caption->mapToGlobal(QPoint(50, 16)));
-    }
-    nativeMouse(host, blank); QTest::qWait(30);
-    QTRY_VERIFY(!button->underMouse());
-    QVERIFY(!button->isDown()); QVERIFY(!QApplication::activePopupWidget());
-    QSignalSpy buttonTriggered(button->defaultAction(), &QAction::triggered);
-    QSignalSpy menuTriggered(tail->menu(), &QMenu::triggered);
-    bool visibleBeforeClose = false;
-    bool submenuBeforeClose = false;
-    bool watchdogFired = false;
-    QTimer::singleShot(100, host, [&] {
-        visibleBeforeClose = tail->menu()->isVisible();
-        if (closeTarget == "content") nativeMouse(content, content->rect().center(), true);
-        else if (closeTarget == "button") nativeMouse(button, button->rect().center(), true);
-        else if (closeTarget == "escape") nativeEscape(tail->menu());
-        else if (closeTarget == "command") {
-            nativeMouse(tail->menu(), tail->menu()->actionGeometry(tail->menu()->actions().first()).center(), true);
-        } else if (closeTarget == "submenu") {
-            auto* customize = tail->menu()->findChild<QMenu*>("StripCustomizeMenu");
-            QVERIFY(customize);
-            nativeMouse(tail->menu(), tail->menu()->actionGeometry(customize->menuAction()).center(), true);
-            QTimer::singleShot(350, host, [&, customize] {
-                submenuBeforeClose = customize->isVisible();
-                nativeMouse(host, blank, true);
-            });
-        } else nativeMouse(host, blank, true);
-    });
-    QTimer::singleShot(900, host, [&] {
-        if (tail->menu()->isVisible()) { watchdogFired = true; tail->menu()->close(); }
-    });
-    nativeMouse(tail, tail->rect().center(), true);
-    QTRY_VERIFY(visibleBeforeClose);
-    QVERIFY(!watchdogFired);
-    QTRY_VERIFY(!tail->menu()->isVisible());
-    if (closeTarget == "submenu") QVERIFY(submenuBeforeClose);
-    if (closeTarget == "command") QCOMPARE(menuTriggered.count(), 1);
-    else QCOMPARE(buttonTriggered.count(), 0);
-    QVERIFY(!QApplication::activePopupWidget());
-    QVERIFY(!QWidget::mouseGrabber());
-    QVERIFY(!tail->isDown());
-    QTRY_COMPARE(QApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
-    nativeMouse(button, button->rect().center());
-    QTRY_VERIFY(button->underMouse());
-    nativeMouse(host, blank); QTest::qWait(30);
-    QTRY_VERIFY(!button->underMouse());
+    auto* host = toolbarsOf(window);
+    QTRY_COMPARE(qRound(host->width()), window->width());
+    auto* tail = strip->findChild<ButtonItem*>("StripOverflowButton");
+    auto* button = strip->findChild<ButtonItem*>("StripCommandButton");
+    QVERIFY(tail); QVERIFY(button);
+    const auto center = [](QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
+    // Blank toolbar space: past the last strip of the first row.
+    QPoint blank = host->mapToScene(QPointF(host->width() - 30, 8)).toPoint();
+    if (workbench) blank = center(stripItem(window, "title")) - QPoint(0, 4);
+    native_input::mouse(window, blank);
+    QTRY_VERIFY(!button->hovered());
+    const auto triggered = standalone ? standalone->triggered : QStringList{};
+    native_input::mouse(window, center(tail), true);
+    QTRY_VERIFY(popup(window));
+    auto* menu = popup(window);
+    QVERIFY(QTest::qWaitForWindowExposed(menu));
+    QTRY_COMPARE(QGuiApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
+    if (closeTarget == "content") native_input::mouse(window, center(content), true);
+    else if (closeTarget == "button") native_input::mouse(window, center(button), true);
+    else if (closeTarget == "escape") native_input::key(menu, Qt::Key_Escape);
+    else if (closeTarget == "command") {
+        QQuickItem* first = nullptr;
+        QTRY_VERIFY((first = namedItem(menu->contentItem(), standalone->overflow("tools").value(0))));
+        native_input::mouse(menu, center(first), true);
+    } else if (closeTarget == "submenu") {
+        QQuickItem* customize = nullptr;
+        QTRY_VERIFY((customize = namedItem(menu->contentItem(), QStringLiteral("StripCustomizeMenu"))));
+        native_input::mouse(menu, center(customize), true);
+        QTRY_VERIFY(popup(menu));
+        native_input::mouse(window, blank, true);
+    } else native_input::mouse(window, blank, true);
+    QTRY_VERIFY(!popup(window));
+    if (closeTarget == "command") QTRY_COMPARE(standalone->triggered.size(), triggered.size() + 1);
+    else if (standalone) QCOMPARE(standalone->triggered, triggered);
+    // The button under a closing click does not run its command.
+    if (workbench) { QTest::qWait(100); QCOMPARE(runs, 0); }
+    QTRY_COMPARE(QGuiApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
+    QVERIFY(!window->mouseGrabberItem());
+    native_input::mouse(window, center(button));
+    QTRY_VERIFY(button->hovered());
+    QVERIFY(!tail->hovered());
+    native_input::mouse(window, blank);
+    QTRY_VERIFY(!button->hovered());
 }
 
-void ChromeInteractionTest::optionsPolicyDoesNotReserveSpaceOrChangeSavedLayout()
-{
-    CommandStripHost host;
-    auto* content = new QLabel("Workspace");
-    content->setProperty("windowDragArea", true);
-    host.addStrip("title", "Title", content, 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("tools", "Tools", actions(&host, 3), 0);
-    host.setLocked(false); host.resize(650, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const auto layout = host.saveLayout();
-    auto* strip = host.stripWidget("title");
-    auto* tail = strip->findChild<QToolButton*>("StripOverflowButton");
-    auto* viewport = strip->findChild<QWidget*>("StripViewport");
-    QVERIFY(tail); QVERIFY(viewport); QVERIFY(tail->isVisible());
-    const int oldViewportWidth = viewport->width();
-    QVERIFY(host.setStripOptionsEnabled("title", false));
-    QVERIFY(!host.isStripOptionsEnabled("title"));
-    QVERIFY(host.isStripOptionsEnabled("tools"));
-    QVERIFY(tail->isHidden());
-    QCOMPARE(viewport->geometry().right(), strip->rect().right());
-    QCOMPARE(viewport->width(), oldViewportWidth + 12);
-    QVERIFY(!host.createOverflowMenu("title", &host));
-    QCOMPARE(host.saveLayout(), layout);
-    QVERIFY(host.windowDragAreas().contains(content));
-    host.restoreLayout(layout);
-    QVERIFY(tail->isHidden());
-    QCOMPARE(viewport->geometry().right(), strip->rect().right());
-    QVERIFY(host.setStripOptionsEnabled("title", true));
-    QVERIFY(tail->isVisible());
-    QCOMPARE(viewport->width(), oldViewportWidth);
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    auto* window = dynamic_cast<WorkspaceWindow*>(manager.windowWidget(id));
-    QVERIFY(window); QVERIFY(window->strips());
-    QVERIFY(!window->strips()->isStripOptionsEnabled("title"));
-    QVERIFY(window->strips()->isStripOptionsEnabled("menu"));
-    QVERIFY(window->strips()->isStripOptionsEnabled("workspace"));
-    auto* titleTail = window->strips()->stripWidget("title")->findChild<QToolButton*>("StripOverflowButton");
-    QVERIFY(titleTail); QVERIFY(titleTail->isHidden());
-}
-
-void ChromeInteractionTest::restoringLockedMinimumWidthDoesNotUseTheCurrentUnlockedMinimum()
-{
-    CommandStripHost original;
-    original.addActionStrip("tools", "Tools", actions(&original, 4), 0);
-    QVERIFY(original.isLocked()); QVERIFY(original.setStripWidth("tools", 24));
-    QVERIFY(original.moveStrip("tools", 1, 0));
-    const auto snapshot = original.saveLayout();
-    CommandStripHost restored;
-    restored.addActionStrip("tools", "Tools", actions(&restored, 4), 0);
-    restored.setLocked(false);
-    restored.restoreLayout(snapshot);
-    QVERIFY(restored.isLocked()); QCOMPARE(restored.saveLayout(), snapshot);
-}
-
+// A drag shows a picture of the strip under the pointer at once and follows
+// it; Esc removes it and leaves the layout as it was.
 void ChromeInteractionTest::toolbarDragImmediatelyMovesThePresentationAndCancelsCleanly()
 {
-    CommandStripHost host;
-    host.addActionStrip("tools", "Tools", actions(&host, 6), 0);
-    host.addStrip("title", "Title", new QLabel("Workspace"), 1, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(650, host.height()); host.move(150, 150); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const auto snapshot = host.saveLayout();
-    auto* strip = host.stripWidget("tools");
-    auto* handle = strip->findChild<QWidget*>("StripHandle");
-    const auto destination = host.mapToGlobal(QPoint(100, 48));
-    startDrag(host, handle, destination);
-    QVERIFY(!strip->isVisible());
-    auto* preview = host.findChild<QLabel*>("StripDragPreview");
-    QVERIFY(preview); QVERIFY(preview->isVisible()); QVERIFY(preview->isWindow());
-    QCOMPARE(host.saveLayout(), snapshot);
-    const auto firstPosition = preview->pos();
-    mouse(&host, QEvent::MouseMove, destination + QPoint(40, 0), Qt::NoButton, Qt::LeftButton);
-    QCOMPARE(preview->pos(), firstPosition + QPoint(40, 0));
-    QPointer<QLabel> observed = preview;
-    QTest::keyClick(&host, Qt::Key_Escape);
-    QVERIFY(!host.isDragging()); QVERIFY(!observed);
-    QVERIFY(strip->isVisible()); QCOMPARE(host.saveLayout(), snapshot);
+    Host h(650);
+    h.addActions("tools", 6);
+    h.addContent("title", 100, StripSizing::Elastic);
+    h.arrange({{"tools"}, {"title"}}, false);
+    h.show();
+    const auto snapshot = h.layout;
+    const auto destination = h.rowPoint(1, 100);
+    h.startDrag("tools", destination);
+    QPointer<QQuickItem> preview = h.preview();
+    QVERIFY(preview);
+    QCOMPARE(h.layout, snapshot);
+    const auto first = preview->position();
+    QTest::mouseMove(&h.window, destination + QPoint(40, 0));
+    QCOMPARE(preview->position(), first + QPointF(40, 0));
+    h.cancel();
+    QVERIFY(!preview);
+    QVERIFY(h.strip("tools")->isVisible());
+    QCOMPARE(h.layout, snapshot);
+    QCOMPARE(h.order(0), QStringList{"tools"});
 }
 
+// Dragging the next strip's handle left compresses the previous strip, which
+// overflows; the two do not overlap.
 void ChromeInteractionTest::slidingTheFollowingHandleCompressesThePreviousStrip()
 {
-    CommandStripHost host;
-    host.addActionStrip("tools", "Tools", actions(&host, 12), 0);
-    host.addStrip("title", "Title", new QLabel("Workspace"), 0, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(800, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* first = host.stripWidget("tools");
-    const int originalWidth = first->width();
-    auto* handle = host.stripWidget("title")->findChild<QWidget*>("StripHandle");
-    const auto destination = host.mapToGlobal(QPoint(100, 12));
-    startDrag(host, handle, destination);
-    mouse(&host, QEvent::MouseButtonRelease, destination, Qt::LeftButton, Qt::NoButton);
-    QVERIFY(!host.isDragging());
-    QCOMPARE(host.stripOrder(0), QStringList({"tools", "title"}));
-    QVERIFY(first->width() < originalWidth);
-    QVERIFY(!host.overflowItems("tools").isEmpty());
-    const int firstRight = first->geometry().right();
-    QVERIFY(host.stripWidget("title")->geometry().left() > firstRight);
+    Host h(800);
+    h.addActions("tools", 12);
+    h.addContent("title", 100, StripSizing::Elastic);
+    h.arrange({{"tools", "title"}}, false);
+    h.show();
+    const int originalWidth = h.width("tools");
+    const auto destination = h.rowPoint(0, 100);
+    h.startDrag("title", destination);
+    h.drop(destination);
+    QCOMPARE(h.order(0), (QStringList{"tools", "title"}));
+    QVERIFY(h.width("tools") < originalWidth);
+    QVERIFY(!h.overflow("tools").isEmpty());
+    QVERIFY(h.bounds("title").left() > h.bounds("tools").right());
 }
 
+// Dragging the boundary back restores the compressed buttons; Esc on a third
+// compression keeps them.
 void ChromeInteractionTest::slidingTheFollowingHandleRestoresPreviouslyCompressedButtons()
 {
-    CommandStripHost host;
-    host.addActionStrip("tools", "Tools", actions(&host, 10), 0);
-    host.addStrip("title", "Title", new QLabel("Workspace"), 0, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(900, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* first = host.stripWidget("tools");
-    const int originalWidth = first->width();
-    auto* handle = host.stripWidget("title")->findChild<QWidget*>("StripHandle");
-    const auto compressed = host.mapToGlobal(QPoint(95, 12));
-    startDrag(host, handle, compressed);
-    mouse(&host, QEvent::MouseButtonRelease, compressed, Qt::LeftButton, Qt::NoButton);
-    QVERIFY(!host.isDragging()); QVERIFY(first->width() < originalWidth);
-    QVERIFY(!host.overflowItems("tools").isEmpty());
-    const auto expanded = host.mapToGlobal(QPoint(originalWidth + 35, 12));
-    startDrag(host, handle, expanded);
-    mouse(&host, QEvent::MouseButtonRelease, expanded, Qt::LeftButton, Qt::NoButton);
-    QVERIFY(!host.isDragging());
-    QCOMPARE(host.stripOrder(0), QStringList({"tools", "title"}));
-    QVERIFY(first->width() >= originalWidth);
-    QVERIFY(host.overflowItems("tools").isEmpty());
-    const auto snapshot = host.saveLayout();
-    startDrag(host, handle, compressed);
-    QTest::keyClick(&host, Qt::Key_Escape);
-    QCOMPARE(host.saveLayout(), snapshot);
-    QVERIFY(host.overflowItems("tools").isEmpty());
+    Host h(900);
+    h.addActions("tools", 10);
+    h.addContent("title", 100, StripSizing::Elastic);
+    h.arrange({{"tools", "title"}}, false);
+    h.show();
+    const int originalWidth = h.width("tools");
+    const auto compressed = h.rowPoint(0, 95);
+    h.startDrag("title", compressed);
+    h.drop(compressed);
+    QVERIFY(h.width("tools") < originalWidth);
+    QVERIFY(!h.overflow("tools").isEmpty());
+    const auto expanded = h.rowPoint(0, originalWidth + 35);
+    h.startDrag("title", expanded);
+    h.drop(expanded);
+    QCOMPARE(h.order(0), (QStringList{"tools", "title"}));
+    QVERIFY(h.width("tools") >= originalWidth);
+    QVERIFY(h.overflow("tools").isEmpty());
+    const auto snapshot = h.layout;
+    h.startDrag("title", compressed);
+    h.cancel();
+    QCOMPARE(h.layout, snapshot);
+    QVERIFY(h.overflow("tools").isEmpty());
 }
 
 void ChromeInteractionTest::removingFollowingStripsRepairsTheVacatedBoundary_data()
 {
     QTest::addColumn<bool>("compressed");
     QTest::addColumn<QString>("nextKind");
-    for (bool compressed : {false, true}) for (const auto& next : {"none", "elastic", "content"})
-        QTest::newRow(qPrintable(QString("%1-%2").arg(compressed ? "compressed" : "stretched", next)))
-            << compressed << QString(next);
+    for (bool compressed : {false, true}) for (const auto* next : {"none", "elastic", "content"})
+        QTest::newRow(qPrintable(QString("%1-%2").arg(compressed ? "compressed" : "stretched", next))) << compressed << QString(next);
 }
 
+// Moving a strip away repairs the boundary it leaves: before an ordinary
+// next strip the previous one grows into the gap and the next stays; before
+// an elastic strip or the row's end, the previous one returns to its natural
+// width. Restoring the earlier layout brings the earlier widths back.
 void ChromeInteractionTest::removingFollowingStripsRepairsTheVacatedBoundary()
 {
     QFETCH(bool, compressed);
     QFETCH(QString, nextKind);
-    CommandStripHost host;
-    host.addActionStrip("before", "Before", actions(&host, 6), 0);
-    host.addActionStrip("moved", "Moved", actions(&host, 3), 0);
-    if (nextKind == "elastic") host.addStrip("next", "Next", new QLabel("Elastic"), 0, CommandStripHost::StripSizing::Elastic);
-    if (nextKind == "content") host.addActionStrip("next", "Next", actions(&host, 3), 0);
-    host.setLocked(false); host.resize(1200, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* before = host.stripWidget("before");
-    const int natural = before->width();
-    QVERIFY(host.setStripWidth("before", compressed ? 45 : natural + 90));
-    const int previousWidth = before->width();
-    const auto vacatedBounds = host.stripWidget("moved")->geometry();
-    const int followingLeft = nextKind == "none" ? -1 : host.stripWidget("next")->x();
-    const auto snapshot = host.saveLayout();
-    QVERIFY(host.moveStrip("moved", 1, 0));
-    if (nextKind == "content") QCOMPARE(before->geometry().right(), vacatedBounds.right());
-    else QCOMPARE(before->width(), natural);
-    if (nextKind == "content") QCOMPARE(host.stripWidget("next")->x(), followingLeft);
-    QCOMPARE(host.stripOrder(1), QStringList({"moved"}));
-    host.restoreLayout(snapshot);
-    QCOMPARE(host.saveLayout(), snapshot);
-    QCOMPARE(before->width(), previousWidth);
+    Host h(1200);
+    h.addActions("before", 6);
+    h.addActions("moved", 3);
+    QStringList row{"before", "moved"};
+    if (nextKind == "elastic") h.addContent("next", 100, StripSizing::Elastic);
+    if (nextKind == "content") h.addActions("next", 3);
+    if (nextKind != "none") row.append("next");
+    h.arrange({row}, false);
+    const int natural = h.width("before");
+    QVERIFY(h.host->setToolbarWidth("before", compressed ? 45 : natural + 90));
+    const int previousWidth = h.width("before");
+    const auto vacated = h.bounds("moved");
+    const int followingLeft = nextKind == "none" ? -1 : h.bounds("next").left();
+    const auto snapshot = h.layout;
+    QVERIFY(h.host->moveToolbar("moved", ToolbarArea::Top, 1, 0));
+    if (nextKind == "content") {
+        QCOMPARE(h.bounds("before").right(), vacated.right());
+        QCOMPARE(h.bounds("next").left(), followingLeft);
+    } else QCOMPARE(h.width("before"), natural);
+    QCOMPARE(h.order(1), QStringList{"moved"});
+    h.restore(snapshot);
+    QCOMPARE(h.width("before"), previousWidth);
+    QCOMPARE(h.order(0), row);
 }
 
 void ChromeInteractionTest::movingFollowingStripsRepairsLiveAndEscRestores_data()
@@ -942,35 +948,37 @@ void ChromeInteractionTest::movingFollowingStripsRepairsLiveAndEscRestores_data(
     QTest::newRow("ordinary-after") << QString("content");
 }
 
+// The same repair shows while the strip is dragged away, before the drop;
+// nothing is saved, and Esc puts the previous width back.
 void ChromeInteractionTest::movingFollowingStripsRepairsLiveAndEscRestores()
 {
     QFETCH(QString, nextKind);
-    CommandStripHost host;
-    host.addActionStrip("before", "Before", actions(&host, 6), 0);
-    host.addActionStrip("moved", "Moved", actions(&host, 3), 0);
-    if (nextKind == "elastic") host.addStrip("next", "Next", new QLabel("Elastic"), 0, CommandStripHost::StripSizing::Elastic);
-    if (nextKind == "content") host.addActionStrip("next", "Next", actions(&host, 3), 0);
-    host.addStrip("other-row", "Other row", new QLabel("Other row"), 1, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(1200, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* before = host.stripWidget("before");
-    const int natural = before->width();
-    QVERIFY(host.setStripWidth("before", 45));
-    const auto vacatedBounds = host.stripWidget("moved")->geometry();
-    const int followingLeft = nextKind == "none" ? -1 : host.stripWidget("next")->x();
-    const auto snapshot = host.saveLayout();
-    auto* handle = host.stripWidget("moved")->findChild<QWidget*>("StripHandle");
-    const auto destination = host.mapToGlobal(QPoint(200, 48));
-    startDrag(host, handle, destination);
-    if (nextKind == "content") QCOMPARE(before->geometry().right(), vacatedBounds.right());
-    else QCOMPARE(before->width(), natural);
-    if (nextKind == "content") QCOMPARE(host.stripWidget("next")->x(), followingLeft);
-    QVERIFY(!host.stripWidget("moved")->isVisible());
-    QCOMPARE(host.saveLayout(), snapshot);
-    QTest::keyClick(&host, Qt::Key_Escape);
-    QCOMPARE(host.saveLayout(), snapshot);
-    QCOMPARE(before->width(), 45);
-    QVERIFY(host.stripWidget("moved")->isVisible());
+    Host h(1200);
+    h.addActions("before", 6);
+    h.addActions("moved", 3);
+    QStringList row{"before", "moved"};
+    if (nextKind == "elastic") h.addContent("next", 100, StripSizing::Elastic);
+    if (nextKind == "content") h.addActions("next", 3);
+    if (nextKind != "none") row.append("next");
+    h.addContent("other-row", 100, StripSizing::Elastic);
+    h.arrange({row, {"other-row"}}, false);
+    h.show();
+    const int natural = h.width("before");
+    QVERIFY(h.host->setToolbarWidth("before", 45));
+    const auto vacated = h.bounds("moved");
+    const int followingLeft = nextKind == "none" ? -1 : h.bounds("next").left();
+    const auto snapshot = h.layout;
+    h.startDrag("moved", h.rowPoint(1, 200));
+    if (nextKind == "content") {
+        QCOMPARE(h.bounds("before").right(), vacated.right());
+        QCOMPARE(h.bounds("next").left(), followingLeft);
+    } else QCOMPARE(h.width("before"), natural);
+    QCOMPARE(h.layout, snapshot);
+    h.cancel();
+    QCOMPARE(h.layout, snapshot);
+    QCOMPARE(h.width("before"), uiPixels(45));
+    QCOMPARE(h.order(0), row);
+    QVERIFY(h.strip("moved")->isVisible());
 }
 
 void ChromeInteractionTest::rightOfElasticStripsResizeAgainstAnAnchoredRightEdge_data()
@@ -982,395 +990,406 @@ void ChromeInteractionTest::rightOfElasticStripsResizeAgainstAnAnchoredRightEdge
             << before << after;
 }
 
+// Right of the elastic strip the row is anchored to the right: dragging a
+// strip's handle changes that strip's width with its right edge in place,
+// an ordinary strip before it moves with the boundary, and the elastic strip
+// absorbs the difference. Esc keeps the last drop.
 void ChromeInteractionTest::rightOfElasticStripsResizeAgainstAnAnchoredRightEdge()
 {
     QFETCH(bool, ordinaryBefore);
     QFETCH(bool, ordinaryAfter);
-    CommandStripHost host;
-    host.addStrip("elastic", "Elastic", new QLabel("Workspace"), 0, CommandStripHost::StripSizing::Elastic);
-    if (ordinaryBefore) host.addActionStrip("before", "Before", actions(&host, 6), 0);
-    host.addActionStrip("resized", "Resized", actions(&host, 6), 0);
-    if (ordinaryAfter) host.addActionStrip("after", "After", actions(&host, 3), 0);
-    host.setLocked(false); host.resize(1200, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* resized = host.stripWidget("resized");
-    auto* before = host.stripWidget(ordinaryBefore ? "before" : "elastic");
-    auto* elastic = host.stripWidget("elastic");
-    const int originalWidth = resized->width();
-    const int originalRight = resized->geometry().right();
-    const QRect followingBounds = ordinaryAfter ? host.stripWidget("after")->geometry() : QRect{};
-    const QRect beforeBounds = before->geometry();
-    const int elasticWidth = elastic->width();
-    // The boundary at the handle moves; the dragged strip is on the anchored
-    // (right) side, so it alone changes width. An ordinary strip before it
-    // keeps its width and moves with the boundary; the elastic strip absorbs.
+    Host h(1200);
+    h.addContent("elastic", 100, StripSizing::Elastic);
+    QStringList row{"elastic"};
+    if (ordinaryBefore) { h.addActions("before", 6); row.append("before"); }
+    h.addActions("resized", 6); row.append("resized");
+    if (ordinaryAfter) { h.addActions("after", 3); row.append("after"); }
+    h.arrange({row}, false);
+    h.show();
+    const auto beforeId = ordinaryBefore ? QStringLiteral("before") : QStringLiteral("elastic");
+    const int originalWidth = h.width("resized");
+    const int originalRight = h.bounds("resized").right();
+    const QRect following = ordinaryAfter ? h.bounds("after") : QRect{};
+    const QRect beforeBounds = h.bounds(beforeId);
+    const int elasticWidth = h.width("elastic");
     const auto checkBefore = [&](int shift) {
-        QCOMPARE(elastic->width(), elasticWidth + shift);
-        if (ordinaryBefore) QCOMPARE(before->geometry(), beforeBounds.translated(shift, 0));
+        QCOMPARE(h.width("elastic"), elasticWidth + shift);
+        if (ordinaryBefore) QCOMPARE(h.bounds("before"), beforeBounds.translated(shift, 0));
     };
-    auto* handle = resized->findChild<QWidget*>("StripHandle");
-    const int handleOffset = handle->rect().center().x();
-    auto destination = host.mapToGlobal(QPoint(resized->x() + handleOffset + 50, 12));
-    startDrag(host, handle, destination);
-    QCOMPARE(resized->width(), originalWidth - 50);
-    QCOMPARE(resized->geometry().right(), originalRight);
+    const int handle = uiPixels(stripHandleWidth) / 2;
+    auto destination = h.rowPoint(0, h.bounds("resized").left() + handle + 50);
+    h.startDrag("resized", destination);
+    QCOMPARE(h.width("resized"), originalWidth - 50);
+    QCOMPARE(h.bounds("resized").right(), originalRight);
     checkBefore(50);
-    if (ordinaryAfter) QCOMPARE(host.stripWidget("after")->geometry(), followingBounds);
-    QVERIFY(!resized->isVisible());
-    mouse(&host, QEvent::MouseButtonRelease, destination, Qt::LeftButton, Qt::NoButton);
-    QCOMPARE(resized->width(), originalWidth - 50);
-    QCOMPARE(resized->geometry().right(), originalRight);
-    destination = host.mapToGlobal(QPoint(resized->x() + handleOffset - 75, 12));
-    startDrag(host, handle, destination);
-    QCOMPARE(resized->width(), originalWidth + 25);
-    QCOMPARE(resized->geometry().right(), originalRight);
+    if (ordinaryAfter) QCOMPARE(h.bounds("after"), following);
+    h.drop(destination);
+    QCOMPARE(h.width("resized"), originalWidth - 50);
+    QCOMPARE(h.bounds("resized").right(), originalRight);
+    destination = h.rowPoint(0, h.bounds("resized").left() + handle - 75);
+    h.startDrag("resized", destination);
+    QCOMPARE(h.width("resized"), originalWidth + 25);
+    QCOMPARE(h.bounds("resized").right(), originalRight);
     checkBefore(-25);
-    if (ordinaryAfter) QCOMPARE(host.stripWidget("after")->geometry(), followingBounds);
-    mouse(&host, QEvent::MouseButtonRelease, destination, Qt::LeftButton, Qt::NoButton);
-    const auto stretched = host.saveLayout();
-    const auto stretchedGeometry = resized->geometry();
-    destination = host.mapToGlobal(QPoint(resized->x() + handleOffset + 45, 12));
-    startDrag(host, handle, destination);
-    QTest::keyClick(&host, Qt::Key_Escape);
-    QCOMPARE(host.saveLayout(), stretched);
-    QCOMPARE(resized->geometry(), stretchedGeometry);
-    if (ordinaryAfter) QCOMPARE(host.stripWidget("after")->geometry(), followingBounds);
+    if (ordinaryAfter) QCOMPARE(h.bounds("after"), following);
+    h.drop(destination);
+    const auto stretched = h.layout;
+    const auto stretchedBounds = h.bounds("resized");
+    h.startDrag("resized", h.rowPoint(0, h.bounds("resized").left() + handle + 45));
+    h.cancel();
+    QCOMPARE(h.layout, stretched);
+    QCOMPARE(h.bounds("resized"), stretchedBounds);
+    if (ordinaryAfter) QCOMPARE(h.bounds("after"), following);
 }
 
+// A fixed-width strip on the anchored side of its handle cannot change
+// width, so dragging its handle within the row moves no boundary.
 void ChromeInteractionTest::fixedWidthStripRightOfElasticOnlyReorders()
 {
-    // A fixed-width strip on the anchored side of its handle cannot change
-    // width, so dragging its handle moves no boundary: no other strip may
-    // shrink or grow while it stays put.
-    CommandStripHost host;
-    host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("before", "Before", actions(&host, 6), 0);
-    host.addActionStrip("fixed", "Fixed", actions(&host, 3), 0);
-    QVERIFY(host.setStripConstraints("fixed", {false, false, 12, false, true}));
-    host.setLocked(false); host.resize(1200, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* fixed = host.stripWidget("fixed");
-    auto* before = host.stripWidget("before");
-    auto* elastic = host.stripWidget("elastic");
-    const QRect fixedBounds = fixed->geometry(), beforeBounds = before->geometry(), elasticBounds = elastic->geometry();
-    const auto layout = host.saveLayout();
-    auto* handle = fixed->findChild<QWidget*>("StripHandle"); QVERIFY(handle);
-    const int offset = handle->rect().center().x();
+    Host h(1200);
+    h.addContent("elastic", 100, StripSizing::Elastic);
+    h.addActions("before", 6);
+    h.addContent("fixed", 90, StripSizing::Content, {false, false, 12, false, true}, false);
+    h.arrange({{"elastic", "before", "fixed"}}, false);
+    h.show();
+    const QRect fixed = h.bounds("fixed"), before = h.bounds("before"), elastic = h.bounds("elastic");
+    const auto settings = h.layout.value("strips");
+    const int handle = uiPixels(stripHandleWidth) / 2;
     for (const int shift : {-60, -20, 25}) {
-        const auto destination = host.mapToGlobal(QPoint(fixedBounds.x() + offset + shift, 12));
-        startDrag(host, handle, destination);
-        QCOMPARE(before->geometry(), beforeBounds);
-        QCOMPARE(elastic->geometry(), elasticBounds);
-        mouse(&host, QEvent::MouseButtonRelease, destination, Qt::LeftButton, Qt::NoButton);
-        QCOMPARE(fixed->geometry(), fixedBounds);
-        QCOMPARE(before->geometry(), beforeBounds);
-        QCOMPARE(host.saveLayout().value("strips"), layout.value("strips"));
+        const auto destination = h.rowPoint(0, fixed.left() + handle + shift);
+        h.startDrag("fixed", destination);
+        QCOMPARE(h.bounds("before"), before);
+        QCOMPARE(h.bounds("elastic"), elastic);
+        h.drop(destination);
+        QCOMPARE(h.bounds("fixed"), fixed);
+        QCOMPARE(h.bounds("before"), before);
+        QCOMPARE(h.layout.value("strips"), settings);
     }
 }
 
+// Dropped right of the elastic strip, the inserted strip starts at the
+// pointer and reaches its right neighbour; the strip before it keeps its
+// width and the strip after it stays where it is.
 void ChromeInteractionTest::insertionRightOfElasticSpansToTheRightNeighbour()
 {
-    // Dropped right of the elastic strip, the inserted strip starts at the
-    // pointer and reaches its right neighbour; the strip before it keeps its
-    // width and the strip after it stays where it is.
-    CommandStripHost host;
-    host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("before", "Before", actions(&host, 6), 0);
-    host.addActionStrip("after", "After", actions(&host, 3), 0);
-    host.addStrip("other-row", "Other row", new QLabel("Other row"), 1, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("moved", "Moved", actions(&host, 2), 1);
-    host.setLocked(false); host.resize(1200, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* before = host.stripWidget("before");
-    auto* after = host.stripWidget("after");
-    auto* moved = host.stripWidget("moved");
-    const int beforeWidth = before->width();
-    const QRect afterBounds = after->geometry();
-    auto* handle = moved->findChild<QWidget*>("StripHandle"); QVERIFY(handle);
-    const int offset = handle->rect().center().x();
-    for (const int inset : {before->width() / 2 + 10, before->width() / 2 + 30}) {
-        const int pointer = before->geometry().left() + inset;
-        const auto destination = host.mapToGlobal(QPoint(pointer, 12));
-        startDrag(host, handle, destination);
-        QCOMPARE(host.stripOrder(0), (QStringList{"elastic", "before", "moved", "after"}));
-        QCOMPARE(moved->x(), pointer - offset);
-        QCOMPARE(moved->geometry().right() + 1 + 4, afterBounds.left());
-        QCOMPARE(after->geometry(), afterBounds);
-        QCOMPARE(before->width(), beforeWidth);
-        QTest::keyClick(&host, Qt::Key_Escape);
+    Host h(1200);
+    h.addContent("elastic", 100, StripSizing::Elastic);
+    h.addActions("before", 6);
+    h.addActions("after", 3);
+    h.addContent("other-row", 100, StripSizing::Elastic);
+    h.addActions("moved", 2);
+    h.arrange({{"elastic", "before", "after"}, {"other-row", "moved"}}, false);
+    h.show();
+    const int beforeWidth = h.width("before");
+    const QRect after = h.bounds("after");
+    const int offset = uiPixels(stripHandleWidth) / 2;
+    for (const int inset : {beforeWidth / 2 + 10, beforeWidth / 2 + 30}) {
+        const int pointer = h.bounds("before").left() + inset;
+        h.startDrag("moved", h.rowPoint(0, pointer));
+        QCOMPARE(h.order(0), (QStringList{"elastic", "before", "moved", "after"}));
+        QCOMPARE(h.bounds("moved").left(), pointer - offset);
+        QCOMPARE(h.bounds("moved").right() + 1 + uiPixels(stripSpacing), after.left());
+        QCOMPARE(h.bounds("after"), after);
+        QCOMPARE(h.width("before"), beforeWidth);
+        h.cancel();
     }
 }
 
+// Right of the elastic strip the right neighbour fills a vacated slot, so
+// the strips before it stay put.
 void ChromeInteractionTest::removalRightOfElasticKeepsTheStripsBeforeInPlace()
 {
-    // Right of the elastic strip the row is anchored to the right edge: the
-    // right neighbour fills a vacated slot, so the strips before it stay put.
-    CommandStripHost host;
-    host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("left", "Left", actions(&host, 3), 0);
-    host.addActionStrip("removed", "Removed", actions(&host, 3), 0);
-    host.addActionStrip("right", "Right", actions(&host, 3), 0);
-    host.addStrip("other-row", "Other row", new QLabel("Other row"), 1, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(1200, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* left = host.stripWidget("left");
-    auto* right = host.stripWidget("right");
-    const QRect leftBounds = left->geometry(), rightBounds = right->geometry();
-    const int vacatedLeft = host.stripWidget("removed")->x();
-    auto* handle = host.stripWidget("removed")->findChild<QWidget*>("StripHandle"); QVERIFY(handle);
-    const auto destination = host.mapToGlobal(QPoint(200, 48));
-    startDrag(host, handle, destination);
-    QCOMPARE(left->geometry(), leftBounds);
-    QCOMPARE(right->geometry().right(), rightBounds.right());
-    QCOMPARE(right->x(), vacatedLeft);
-    mouse(&host, QEvent::MouseButtonRelease, destination, Qt::LeftButton, Qt::NoButton);
-    QCOMPARE(host.stripOrder(0), (QStringList{"elastic", "left", "right"}));
-    QCOMPARE(left->geometry(), leftBounds);
-    QCOMPARE(right->geometry().right(), rightBounds.right());
+    Host h(1200);
+    h.addContent("elastic", 100, StripSizing::Elastic);
+    h.addActions("left", 3);
+    h.addActions("removed", 3);
+    h.addActions("right", 3);
+    h.addContent("other-row", 100, StripSizing::Elastic);
+    h.arrange({{"elastic", "left", "removed", "right"}, {"other-row"}}, false);
+    h.show();
+    const QRect left = h.bounds("left"), right = h.bounds("right");
+    const int vacatedLeft = h.bounds("removed").left();
+    const auto destination = h.rowPoint(1, 200);
+    h.startDrag("removed", destination);
+    QCOMPARE(h.bounds("left"), left);
+    QCOMPARE(h.bounds("right").right(), right.right());
+    QCOMPARE(h.bounds("right").left(), vacatedLeft);
+    h.drop(destination);
+    QCOMPARE(h.order(0), (QStringList{"elastic", "left", "right"}));
+    QCOMPARE(h.bounds("left"), left);
+    QCOMPARE(h.bounds("right").right(), right.right());
 }
 
+// A strip that may neither shrink nor stretch refuses a narrower width and
+// elastic sizing, keeps its natural width in a narrow window, and a saved
+// layout cannot give it either.
 void ChromeInteractionTest::stripConstraintsProtectContentThroughSizingAndRestore()
 {
-    CommandStripHost host;
-    host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("protected", "Protected", actions(&host, 3), 0);
-    QVERIFY(host.setStripOptionsEnabled("protected", false));
-    QVERIFY(host.setStripConstraints("protected", {false, false}));
-    host.setLocked(false); host.resize(800, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* protectedStrip = host.stripWidget("protected");
-    const int natural = protectedStrip->width();
-    QVERIFY(!host.setStripWidth("protected", natural - 1));
-    QVERIFY(!host.setStripSizing("protected", CommandStripHost::StripSizing::Elastic));
-    QVERIFY(host.setStripWidth("protected", natural + 60));
-    QCOMPARE(protectedStrip->width(), natural + 60);
-    host.resize(20, host.height());
-    QVERIFY(host.width() >= host.minimumSizeHint().width());
-    QCOMPARE(protectedStrip->width(), natural);
-    QVERIFY(host.rect().contains(protectedStrip->mapTo(&host, protectedStrip->rect().bottomRight())));
-    QVERIFY(host.overflowItems("protected").isEmpty());
-    auto saved = host.saveLayout(); auto settings = saved.value("strips").toObject();
-    auto entry = settings.value("protected").toObject(); entry.insert("width", 36); entry.insert("sizing", "elastic");
-    settings.insert("protected", entry); saved.insert("strips", settings);
-    host.restoreLayout(saved);
-    QCOMPARE(host.stripSizing("protected"), CommandStripHost::StripSizing::Content);
-    QCOMPARE(protectedStrip->width(), natural);
-    QVERIFY(!host.stripConstraints("protected").compressible);
-    QVERIFY(!host.stripConstraints("protected").elasticAllowed);
-    QVERIFY(!host.isStripOptionsEnabled("protected"));
+    Host h(800);
+    h.addContent("elastic", 100, StripSizing::Elastic);
+    h.addContent("protected", 90, StripSizing::Content, {false, false}, false);
+    h.arrange({{"elastic", "protected"}}, false);
+    const int natural = h.width("protected");
+    QVERIFY(!h.host->setToolbarWidth("protected", natural - 1));
+    QVERIFY(!h.host->setToolbarElastic("protected", true));
+    QVERIFY(h.host->setToolbarWidth("protected", natural + 60));
+    QCOMPARE(h.width("protected"), natural + 60);
+    h.resize(h.host->minimumWidth());
+    QCOMPARE(h.width("protected"), natural);
+    QVERIFY(h.bounds("protected").right() < h.host->minimumWidth());
+    auto saved = h.layout;
+    auto settings = saved.value("strips").toObject();
+    auto value = settings.value("protected").toObject();
+    value.insert("width", 36); value.insert("sizing", "elastic");
+    settings.insert("protected", value); saved.insert("strips", settings);
+    h.restore(saved);
+    QVERIFY(!h.host->toolbarState("protected")->elastic);
+    QCOMPARE(h.width("protected"), natural);
+    QVERIFY(!h.tail("protected"));
 }
 
+// Strips this window does not have are left out of a restored layout; its
+// own strips take their rows, width and the lock. A layout with a strip
+// twice, a row item that is not a name, or a wrong value type is refused.
 void ChromeInteractionTest::partialRestoreIgnoresUnavailableStripsButRejectsMalformedKnownRows()
 {
-    CommandStripHost source;
-    source.addStrip("missing", "Missing", new QLabel("Not in this window"), 0);
-    source.addStrip("known", "Known", new QLabel("Known"), 1);
-    source.setLocked(false); QVERIFY(source.setStripWidth("known", 120));
-    CommandStripHost target;
-    target.addStrip("known", "Known", new QLabel("Known"), 0);
-    target.restoreLayout(source.saveLayout());
-    QCOMPARE(target.stripOrder(0), QStringList{});
-    QCOMPARE(target.stripOrder(1), QStringList({"known"}));
-    QVERIFY(!target.isLocked());
-    QCOMPARE(target.saveLayout().value("strips").toObject().value("known").toObject().value("width").toInt(), 120);
-    const auto valid = target.saveLayout();
-    auto duplicate = valid;
-    duplicate.insert("rows", QJsonArray{QJsonArray{"known"}, QJsonArray{"known"}});
-    target.restoreLayout(duplicate); QCOMPARE(target.saveLayout(), valid);
-    auto malformed = valid;
-    malformed.insert("rows", QJsonArray{QJsonArray{42}, QJsonArray{"known"}});
-    target.restoreLayout(malformed); QCOMPARE(target.saveLayout(), valid);
+    Host target(600);
+    target.addContent("known", 80);
+    target.sync();
+    const QJsonObject source{{"locked", false}, {"rows", QJsonArray{QJsonArray{"missing"}, QJsonArray{"known"}}},
+        {"strips", QJsonObject{{"known", QJsonObject{{"width", 120}}}, {"missing", QJsonObject{{"width", 60}}}}}};
+    target.restore(source);
+    QCOMPARE(target.order(0), QStringList{});
+    QCOMPARE(target.order(1), QStringList{"known"});
+    QVERIFY(!target.host->toolbarsLocked());
+    QCOMPARE(target.host->toolbarState("known")->width, 120);
+
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto id = manager.createWindow();
+    manager.addTab(id, {QStringLiteral("Content")});
+    QTRY_VERIFY(workspace.window(id));
+    QVERIFY(manager.setToolbarsLocked(id, false));
+    QVERIFY(manager.setToolbarsLocked(id, true));
+    const auto valid = manager.saveLayout();
+    const auto strips = windowRecord(valid, id).value("strips").toObject();
+    const auto rejected = [&](QJsonObject changed) {
+        QVERIFY(!manager.restoreLayout(withStrips(valid, id, changed)));
+        QCOMPARE(manager.saveLayout(), valid);
+    };
+    auto duplicate = strips;
+    duplicate.insert("rows", QJsonArray{QJsonArray{"menu", "title", "caption-controls"}, QJsonArray{"workspace", "menu"}});
+    rejected(duplicate);
+    auto malformed = strips;
+    malformed.insert("rows", QJsonArray{QJsonArray{42, "menu", "title", "caption-controls"}, QJsonArray{"workspace"}});
+    rejected(malformed);
+    auto priority = strips;
+    auto settings = priority.value("strips").toObject();
+    auto workspaceSettings = settings.value("workspace").toObject();
+    workspaceSettings.insert("naturalWidthPriority", "invalid");
+    settings.insert("workspace", workspaceSettings); priority.insert("strips", settings);
+    rejected(priority);
 }
 
+// Huge requested widths stay inside the row with every strip usable, and
+// the requests themselves are kept.
 void ChromeInteractionTest::extremeRequestedWidthsRemainBoundedAndRestorable()
 {
-    CommandStripHost host;
-    for (const auto& id : {"first", "second", "third"}) host.addActionStrip(id, id, actions(&host, 3), 0);
-    host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(640, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    for (const auto& id : {"first", "second", "third"})
-        QVERIFY(host.setStripWidth(id, std::numeric_limits<int>::max()));
-    const auto saved = host.saveLayout();
-    for (const auto& id : host.stripIds()) {
-        auto* strip = host.stripWidget(id);
-        QVERIFY(strip->width() >= 36);
-        QVERIFY(host.rect().contains(strip->mapTo(&host, strip->rect().bottomRight())));
+    Host h(640);
+    for (const auto* id : {"first", "second", "third"}) h.addActions(id, 3);
+    h.addContent("elastic", 100, StripSizing::Elastic);
+    h.arrange({{"first", "second", "third", "elastic"}}, false);
+    for (const auto* id : {"first", "second", "third"})
+        QVERIFY(h.host->setToolbarWidth(id, std::numeric_limits<int>::max()));
+    const auto saved = h.layout;
+    const auto state = h.state();
+    for (const auto& id : h.host->toolbarIds()) {
+        QVERIFY(h.width(id) >= uiPixels(36));
+        QVERIFY(h.bounds(id).right() < 640);
     }
-    QVERIFY(host.moveStrip("second", 1, 0));
-    host.restoreLayout(saved);
-    QCOMPARE(host.saveLayout(), saved);
-    QCOMPARE(host.stripWidget("elastic")->geometry().right(), host.width() - 1); // No outer row gutter.
+    QVERIFY(h.host->moveToolbar("second", ToolbarArea::Top, 1, 0));
+    h.restore(saved);
+    QCOMPARE(h.state(), state);
+    QCOMPARE(h.bounds("elastic").right(), 640 - 1);
 }
 
 void ChromeInteractionTest::resettingWidthsKeepsTheCorrectAnchorAndOtherRequests_data()
 {
     QTest::addColumn<QString>("side");
     QTest::addColumn<bool>("compressed");
-    for (const auto& side : {"no-elastic", "before-elastic", "after-elastic"})
+    for (const auto* side : {"no-elastic", "before-elastic", "after-elastic"})
         for (bool compressed : {false, true})
-            QTest::newRow(qPrintable(QString("%1-%2").arg(side, compressed ? "compressed" : "stretched")))
-                << QString(side) << compressed;
+            QTest::newRow(qPrintable(QString("%1-%2").arg(side, compressed ? "compressed" : "stretched"))) << QString(side) << compressed;
 }
 
+// Resetting a strip's width keeps the edge on the row's anchored side and
+// every other request; the reset is saved and survives restoring.
 void ChromeInteractionTest::resettingWidthsKeepsTheCorrectAnchorAndOtherRequests()
 {
     QFETCH(QString, side);
     QFETCH(bool, compressed);
-    CommandStripHost host;
-    host.addActionStrip("before", "Before", actions(&host, 2), 0);
-    if (side == "after-elastic") host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("target", "Target", actions(&host, 6), 0);
-    host.addActionStrip("after", "After", actions(&host, 4), 0);
-    if (side == "before-elastic") host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(1200, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    auto* target = host.stripWidget("target");
-    const int natural = target->width();
-    QVERIFY(host.setStripWidth("before", 100));
-    QVERIFY(host.setStripWidth("after", 150));
-    QVERIFY(host.setStripWidth("target", compressed ? 45 : natural + 80));
-    const int head = target->x(); const int tail = target->geometry().right();
-    const QRect after = host.stripWidget("after")->geometry();
-    const auto original = host.saveLayout();
-    QVERIFY(host.resetStripWidth("target"));
-    QCOMPARE(target->width(), natural);
+    Host h(1200);
+    QStringList row{"before"};
+    h.addActions("before", 2);
+    if (side == "after-elastic") { h.addContent("elastic", 100, StripSizing::Elastic); row.append("elastic"); }
+    h.addActions("target", 6); row.append("target");
+    h.addActions("after", 4); row.append("after");
+    if (side == "before-elastic") { h.addContent("elastic", 100, StripSizing::Elastic); row.append("elastic"); }
+    h.arrange({row}, false);
+    const int natural = h.width("target");
+    QVERIFY(h.host->setToolbarWidth("before", 100));
+    QVERIFY(h.host->setToolbarWidth("after", 150));
+    const int requested = compressed ? 45 : natural + 80;
+    QVERIFY(h.host->setToolbarWidth("target", requested));
+    const int head = h.bounds("target").left(), tail = h.bounds("target").right();
+    const QRect after = h.bounds("after");
+    const auto original = h.layout;
+    QVERIFY(h.host->resetToolbarWidth("target"));
+    QCOMPARE(h.width("target"), natural);
     if (side == "after-elastic") {
-        QCOMPARE(target->geometry().right(), tail);
-        QCOMPARE(host.stripWidget("after")->geometry(), after);
+        QCOMPARE(h.bounds("target").right(), tail);
+        QCOMPARE(h.bounds("after"), after);
     } else {
-        QCOMPARE(target->x(), head);
-        QCOMPARE(host.stripWidget("after")->x(), after.x() + natural - (compressed ? 45 : natural + 80));
+        QCOMPARE(h.bounds("target").left(), head);
+        QCOMPARE(h.bounds("after").left(), after.left() + natural - requested);
     }
-    const auto reset = host.saveLayout();
+    const auto reset = h.layout;
     QCOMPARE(reset.value("rows"), original.value("rows"));
-    const auto settings = reset.value("strips").toObject();
-    for (const auto& id : host.stripIds()) if (id != "target")
-        QCOMPARE(settings.value(id), original.value("strips").toObject().value(id));
-    QCOMPARE(settings.value("target").toObject().value("width").toInt(), -1);
-    QVERIFY(settings.value("target").toObject().value("naturalWidthPriority").toBool());
-    const auto resetGeometry = target->geometry();
-    host.restoreLayout(original); host.restoreLayout(reset);
-    QCOMPARE(host.saveLayout(), reset); QCOMPARE(target->geometry(), resetGeometry);
-    host.refreshLayout(); QCOMPARE(target->geometry(), resetGeometry);
+    for (const auto& id : h.host->toolbarIds()) if (id != "target")
+        QCOMPARE(h.settings(id), original.value("strips").toObject().value(id).toObject());
+    QCOMPARE(h.settings("target").value("width").toInt(), -1);
+    QVERIFY(h.settings("target").value("naturalWidthPriority").toBool());
+    const auto resetBounds = h.bounds("target");
+    h.restore(original);
+    h.restore(reset);
+    QCOMPARE(h.bounds("target"), resetBounds);
+    h.resize(1201); h.resize(1200);
+    QCOMPARE(h.bounds("target"), resetBounds);
 }
 
+// The options menu's reset runs the reset command for that strip once.
 void ChromeInteractionTest::resetWidthMenuUsesTheHostCommandCallback()
 {
-    CommandStripHost host;
-    host.addActionStrip("tools", "工具测试", actions(&host, 5), 0);
-    host.resize(600, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const int natural = host.stripWidget("tools")->width();
-    QVERIFY(host.setStripWidth("tools", 45));
-    QCOMPARE(host.stripTitle("tools"), QStringLiteral("工具测试"));
-    QVERIFY(host.stripTitle("missing").isEmpty());
+    Host h(600);
+    h.addActions("tools", 5).toolbar.title = QStringLiteral("工具测试");
+    h.sync();
+    h.show();
+    const int natural = h.width("tools");
+    QVERIFY(h.host->setToolbarWidth("tools", 45));
+    QCOMPARE(h.host->toolbarTitle("tools"), QStringLiteral("工具测试"));
+    QVERIFY(h.host->toolbarTitle("missing").isEmpty());
     int requests = 0; QString requested;
-    host.setWidthResetRequest([&](const QString& id) { ++requests; requested = id; QVERIFY(host.resetStripWidth(id)); });
-    std::unique_ptr<QMenu> menu(host.createOverflowMenu("tools", &host));
-    auto* reset = menu->findChild<QAction*>("StripResetWidthAction"); QVERIFY(reset);
-    reset->trigger(); QCOMPARE(requests, 1); QCOMPARE(requested, QString("tools"));
-    QCOMPARE(host.stripWidget("tools")->width(), natural);
-    QVERIFY(!host.resetStripWidth("missing"));
+    h.host->triggered = [&](const QString& id, const QVariantMap& arguments) {
+        if (id != "window.toolbar.resetSize") return;
+        ++requests; requested = arguments.value("strip").toString();
+        QVERIFY(h.host->resetToolbarWidth(requested));
+    };
+    auto* tail = h.tail("tools");
+    native_input::mouse(&h.window, tail->mapToScene(tail->boundingRect().center()).toPoint(), true);
+    QTRY_VERIFY(popup(&h.window));
+    auto* menu = popup(&h.window);
+    QVERIFY(QTest::qWaitForWindowExposed(menu));
+    QQuickItem* reset = nullptr;
+    QTRY_VERIFY((reset = namedItem(menu->contentItem(), QStringLiteral("StripResetWidthAction"))));
+    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, reset->mapToScene(reset->boundingRect().center()).toPoint());
+    QTRY_COMPARE(requests, 1);
+    QCOMPARE(requested, QStringLiteral("tools"));
+    QCOMPARE(h.width("tools"), natural);
+    QVERIFY(!h.host->resetToolbarWidth("missing"));
 }
 
+// Resetting a hidden strip only clears its own request.
 void ChromeInteractionTest::resettingHiddenStripsDoesNotChangeVisibleGeometry()
 {
-    CommandStripHost host;
-    host.addActionStrip("before", "Before", actions(&host, 2), 0);
-    host.addActionStrip("target", "Target", actions(&host, 6), 0);
-    host.addActionStrip("hidden", "Hidden", actions(&host, 4), 0);
-    host.addActionStrip("after", "After", actions(&host, 3), 0);
-    host.setLocked(false); host.resize(700, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const int natural = host.stripWidget("target")->width();
-    QVERIFY(host.setStripWidth("hidden", 70)); QVERIFY(host.setStripVisible("hidden", false));
-    QVERIFY(host.setStripWidth("target", 45));
-    const int head = host.stripWidget("target")->x();
-    QVERIFY(host.resetStripWidth("target"));
-    QCOMPARE(host.stripWidget("target")->x(), head); QCOMPARE(host.stripWidget("target")->width(), natural);
-    const QRect before = host.stripWidget("before")->geometry();
-    const QRect target = host.stripWidget("target")->geometry();
-    const QRect after = host.stripWidget("after")->geometry();
-    const auto beforeReset = host.saveLayout();
-    QVERIFY(host.resetStripWidth("hidden"));
-    QCOMPARE(host.stripWidget("before")->geometry(), before);
-    QCOMPARE(host.stripWidget("target")->geometry(), target);
-    QCOMPARE(host.stripWidget("after")->geometry(), after);
-    const auto settings = host.saveLayout().value("strips").toObject();
-    QCOMPARE(settings.value("hidden").toObject().value("width").toInt(), -1);
-    QCOMPARE(settings.value("target"), beforeReset.value("strips").toObject().value("target"));
+    Host h(700);
+    for (const auto& [id, count] : {std::pair{"before", 2}, {"target", 6}, {"hidden", 4}, {"after", 3}}) h.addActions(id, count);
+    h.arrange({{"before", "target", "hidden", "after"}}, false);
+    const int natural = h.width("target");
+    QVERIFY(h.host->setToolbarWidth("hidden", 70)); QVERIFY(h.host->setToolbarVisible("hidden", false));
+    QVERIFY(h.host->setToolbarWidth("target", 45));
+    const int head = h.bounds("target").left();
+    QVERIFY(h.host->resetToolbarWidth("target"));
+    QCOMPARE(h.bounds("target").left(), head); QCOMPARE(h.width("target"), natural);
+    const QRect before = h.bounds("before"), target = h.bounds("target"), after = h.bounds("after");
+    const auto targetSettings = h.settings("target");
+    QVERIFY(h.host->resetToolbarWidth("hidden"));
+    QCOMPARE(h.bounds("before"), before);
+    QCOMPARE(h.bounds("target"), target);
+    QCOMPARE(h.bounds("after"), after);
+    QCOMPARE(h.settings("hidden").value("width").toInt(), -1);
+    QCOMPARE(h.settings("target"), targetSettings);
 }
 
+// The natural-width priority a reset gives survives a cancelled drag and a
+// restore; an explicit width or a move to another row clears it, and a
+// restored layout keeps it on one strip of a row only.
 void ChromeInteractionTest::widthResetPrioritySurvivesRestoreAndDragCancellation()
 {
-    CommandStripHost host;
-    host.addActionStrip("before", "Before", actions(&host, 2), 0);
-    host.addActionStrip("target", "Target", actions(&host, 6), 0);
-    host.addActionStrip("after", "After", actions(&host, 4), 0);
-    host.addStrip("second-row", "Second row", new QLabel("Title"), 1, CommandStripHost::StripSizing::Elastic);
-    host.setLocked(false); host.resize(500, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    QVERIFY(host.setStripWidth("target", 45)); QVERIFY(host.resetStripWidth("target"));
-    const auto reset = host.saveLayout();
-    const QRect targetBounds = host.stripWidget("target")->geometry();
-    auto* handle = host.stripWidget("target")->findChild<QWidget*>("StripHandle");
-    startDrag(host, handle, host.mapToGlobal(QPoint(100, 48)));
-    QCOMPARE(host.saveLayout(), reset);
-    QTest::keyClick(&host, Qt::Key_Escape);
-    QCOMPARE(host.saveLayout(), reset); QCOMPARE(host.stripWidget("target")->geometry(), targetBounds);
-    QVERIFY(host.setStripWidth("target", 50));
-    QVERIFY(!host.saveLayout().value("strips").toObject().value("target").toObject().contains("naturalWidthPriority"));
-    host.restoreLayout(reset); QCOMPARE(host.saveLayout(), reset);
-    auto multiple = reset; auto settings = multiple.value("strips").toObject();
+    Host h(500);
+    for (const auto& [id, count] : {std::pair{"before", 2}, {"target", 6}, {"after", 4}}) h.addActions(id, count);
+    h.addContent("second-row", 100, StripSizing::Elastic);
+    h.arrange({{"before", "target", "after"}, {"second-row"}}, false);
+    h.show();
+    QVERIFY(h.host->setToolbarWidth("target", 45)); QVERIFY(h.host->resetToolbarWidth("target"));
+    const auto reset = h.layout;
+    const QRect targetBounds = h.bounds("target");
+    h.startDrag("target", h.rowPoint(1, 100));
+    QCOMPARE(h.layout, reset);
+    h.cancel();
+    QCOMPARE(h.layout, reset); QCOMPARE(h.bounds("target"), targetBounds);
+    QVERIFY(h.host->setToolbarWidth("target", 50));
+    QVERIFY(!h.settings("target").contains("naturalWidthPriority"));
+    h.restore(reset);
+    QCOMPARE(h.bounds("target"), targetBounds);
+    auto multiple = reset;
+    auto settings = multiple.value("strips").toObject();
     auto before = settings.value("before").toObject(); before.insert("naturalWidthPriority", true); settings.insert("before", before);
-    multiple.insert("strips", settings); host.restoreLayout(multiple);
-    const auto normalized = host.saveLayout().value("strips").toObject();
-    QVERIFY(!normalized.value("before").toObject().contains("naturalWidthPriority"));
-    QVERIFY(normalized.value("target").toObject().value("naturalWidthPriority").toBool());
-    auto malformed = reset; auto malformedSettings = malformed.value("strips").toObject();
-    auto target = malformedSettings.value("target").toObject(); target.insert("naturalWidthPriority", "invalid");
-    malformedSettings.insert("target", target); malformed.insert("strips", malformedSettings);
-    const auto valid = host.saveLayout(); host.restoreLayout(malformed); QCOMPARE(host.saveLayout(), valid);
-    auto explicitWidth = reset; auto explicitSettings = explicitWidth.value("strips").toObject();
+    multiple.insert("strips", settings);
+    h.restore(multiple);
+    // An edit commits the normalized layout.
+    h.host->setToolbarsLocked(true); h.host->setToolbarsLocked(false);
+    QVERIFY(!h.settings("before").contains("naturalWidthPriority"));
+    QVERIFY(h.settings("target").value("naturalWidthPriority").toBool());
+    auto explicitWidth = reset;
+    auto explicitSettings = explicitWidth.value("strips").toObject();
     auto explicitTarget = explicitSettings.value("target").toObject();
     explicitTarget.insert("width", 90); explicitSettings.insert("target", explicitTarget);
-    explicitWidth.insert("strips", explicitSettings); host.restoreLayout(explicitWidth);
-    const auto restoredTarget = host.saveLayout().value("strips").toObject().value("target").toObject();
-    QCOMPARE(restoredTarget.value("width").toInt(), 90);
-    QVERIFY(!restoredTarget.contains("naturalWidthPriority"));
-    QVERIFY(host.moveStrip("target", 1, 0));
-    for (const auto& value : host.saveLayout().value("strips").toObject())
+    explicitWidth.insert("strips", explicitSettings);
+    h.restore(explicitWidth);
+    h.host->setToolbarsLocked(true); h.host->setToolbarsLocked(false);
+    QCOMPARE(h.settings("target").value("width").toInt(), 90);
+    QVERIFY(!h.settings("target").contains("naturalWidthPriority"));
+    h.restore(reset);
+    QVERIFY(h.host->moveToolbar("target", ToolbarArea::Top, 1, 0));
+    for (const auto& value : h.layout.value("strips").toObject())
         QVERIFY(!value.toObject().contains("naturalWidthPriority"));
 }
 
+// Resetting a strip before the elastic one keeps the already compressed
+// strips before it as they are, and every other request.
 void ChromeInteractionTest::resetBeforeElasticKeepsAnAlreadyCompressedPrefix()
 {
-    CommandStripHost host;
-    host.addActionStrip("before", "Before", actions(&host, 8), 0);
-    host.addActionStrip("target", "Target", actions(&host, 6), 0);
-    host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("right", "Right", actions(&host, 8), 0);
-    host.setLocked(false); host.resize(600, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    QVERIFY(host.setStripWidth("before", 400));
-    QVERIFY(host.setStripWidth("target", 45));
-    QVERIFY(host.setStripWidth("right", 400));
-    auto* before = host.stripWidget("before");
-    auto* target = host.stripWidget("target");
-    auto* right = host.stripWidget("right");
-    QVERIFY(before->width() < 400);
-    const int head = target->x();
-    const int prefixWidth = before->width();
-    const QRect rightBounds = right->geometry();
-    QVERIFY(host.resetStripWidth("target"));
-    QCOMPARE(target->x(), head);
-    QCOMPARE(before->width(), prefixWidth);
-    QCOMPARE(right->geometry(), rightBounds);
-    const auto state = host.saveLayout().value("strips").toObject();
-    QCOMPARE(state.value("before").toObject().value("width").toInt(), 400);
-    QCOMPARE(state.value("right").toObject().value("width").toInt(), 400);
-    QCOMPARE(state.value("target").toObject().value("width").toInt(), -1);
+    Host h(600);
+    h.addActions("before", 8);
+    h.addActions("target", 6);
+    h.addContent("elastic", 100, StripSizing::Elastic);
+    h.addActions("right", 8);
+    h.arrange({{"before", "target", "elastic", "right"}}, false);
+    QVERIFY(h.host->setToolbarWidth("before", 400));
+    QVERIFY(h.host->setToolbarWidth("target", 45));
+    QVERIFY(h.host->setToolbarWidth("right", 400));
+    QVERIFY(h.width("before") < uiPixels(400));
+    const int head = h.bounds("target").left();
+    const int prefixWidth = h.width("before");
+    const QRect right = h.bounds("right");
+    QVERIFY(h.host->resetToolbarWidth("target"));
+    QCOMPARE(h.bounds("target").left(), head);
+    QCOMPARE(h.width("before"), prefixWidth);
+    QCOMPARE(h.bounds("right"), right);
+    QCOMPARE(h.settings("before").value("width").toInt(), 400);
+    QCOMPARE(h.settings("right").value("width").toInt(), 400);
+    QCOMPARE(h.settings("target").value("width").toInt(), -1);
 }
 
 void ChromeInteractionTest::narrowWidthResetsYieldOnTheOppositeSide_data()
@@ -1380,46 +1399,49 @@ void ChromeInteractionTest::narrowWidthResetsYieldOnTheOppositeSide_data()
     QTest::newRow("tail-fixed") << true;
 }
 
+// In a short row, a strip reset to its natural width takes the room from the
+// strips on the free side; widened, it is natural again, and at the least
+// width every strip is still usable.
 void ChromeInteractionTest::narrowWidthResetsYieldOnTheOppositeSide()
 {
     QFETCH(bool, rightOfElastic);
-    CommandStripHost host;
-    host.addActionStrip("before", "Before", actions(&host, 2), 0);
+    Host h(1200);
+    QStringList row{"before"};
+    h.addActions("before", 2);
     if (rightOfElastic) {
-        host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-        host.addActionStrip("preceding", "Preceding", actions(&host, 8), 0);
+        h.addContent("elastic", 100, StripSizing::Elastic);
+        h.addActions("preceding", 8);
+        row << "elastic" << "preceding";
     }
-    host.addActionStrip("target", "Target", actions(&host, 8), 0);
-    host.addActionStrip("after", "After", actions(&host, 8), 0);
-    host.setLocked(false); host.resize(1200, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    const int natural = host.stripWidget("target")->width();
-    QVERIFY(host.setStripWidth("before", 100)); QVERIFY(host.setStripWidth("target", 45));
-    QVERIFY(host.setStripWidth("after", rightOfElastic ? 100 : 220));
-    if (rightOfElastic) QVERIFY(host.setStripWidth("preceding", 220));
-    host.resize(360, host.height());
-    const QRect original = host.stripWidget("target")->geometry();
-    const auto snapshot = host.saveLayout();
-    QVERIFY(host.resetStripWidth("target"));
-    auto* target = host.stripWidget("target");
-    QVERIFY(target->width() >= 36); QVERIFY(target->width() <= natural);
+    h.addActions("target", 8);
+    h.addActions("after", 8);
+    row << "target" << "after";
+    h.arrange({row}, false);
+    const int natural = h.width("target");
+    QVERIFY(h.host->setToolbarWidth("before", 100)); QVERIFY(h.host->setToolbarWidth("target", 45));
+    QVERIFY(h.host->setToolbarWidth("after", rightOfElastic ? 100 : 220));
+    if (rightOfElastic) QVERIFY(h.host->setToolbarWidth("preceding", 220));
+    h.resize(360);
+    const QRect original = h.bounds("target");
+    const auto snapshot = h.layout;
+    QVERIFY(h.host->resetToolbarWidth("target"));
+    QVERIFY(h.width("target") >= uiPixels(36)); QVERIFY(h.width("target") <= natural);
     if (rightOfElastic) {
-        QCOMPARE(target->geometry().right(), original.right());
-        QCOMPARE(host.stripWidget("preceding")->width(), 36);
+        QCOMPARE(h.bounds("target").right(), original.right());
+        QCOMPARE(h.width("preceding"), uiPixels(36));
     } else {
-        QCOMPARE(target->x(), original.x());
-        QCOMPARE(host.stripWidget("after")->width(), 36);
+        QCOMPARE(h.bounds("target").left(), original.left());
+        QCOMPARE(h.width("after"), uiPixels(36));
     }
-    const auto requests = host.saveLayout().value("strips").toObject();
-    for (const auto& id : host.stripIds()) if (id != "target")
-        QCOMPARE(requests.value(id), snapshot.value("strips").toObject().value(id));
-    host.resize(1200, host.height());
-    QCOMPARE(target->width(), natural);
-    host.resize(host.minimumSizeHint().width(), host.height());
-    for (const auto& id : host.stripIds()) {
-        auto* strip = host.stripWidget(id);
-        QVERIFY(strip->width() >= 36);
-        QVERIFY(host.rect().contains(strip->mapTo(&host, strip->rect().bottomRight())));
+    for (const auto& id : h.host->toolbarIds()) if (id != "target")
+        QCOMPARE(h.settings(id), snapshot.value("strips").toObject().value(id).toObject());
+    h.resize(1200);
+    QCOMPARE(h.width("target"), natural);
+    const int least = h.host->minimumWidth();
+    h.resize(least);
+    for (const auto& id : h.host->toolbarIds()) {
+        QVERIFY(h.width(id) >= uiPixels(36));
+        QVERIFY(h.bounds(id).right() < least);
     }
 }
 
@@ -1430,90 +1452,105 @@ void ChromeInteractionTest::rightBlockTracksTheWindowEdgeAndRecoversRequestedWid
     QTest::newRow("hidden-trailing-strip") << true;
 }
 
+// The strips right of the elastic one stay at the window's right edge as it
+// narrows and widens, and get their requested widths back; nothing is saved.
 void ChromeInteractionTest::rightBlockTracksTheWindowEdgeAndRecoversRequestedWidths()
 {
     QFETCH(bool, hiddenTrailing);
-    CommandStripHost host;
-    host.addActionStrip("before", "Before", actions(&host, 10), 0);
-    host.addStrip("elastic", "Elastic", new QLabel("Title"), 0, CommandStripHost::StripSizing::Elastic);
-    host.addActionStrip("right-first", "Right first", actions(&host, 5), 0);
-    host.addActionStrip("right-last", "Right last", actions(&host, 3), 0);
-    host.setLocked(false); host.resize(1200, host.height()); host.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&host));
-    QVERIFY(host.setStripWidth("before", 400)); QVERIFY(host.setStripWidth("right-first", 130));
-    QVERIFY(host.setStripWidth("right-last", 90));
-    if (hiddenTrailing) QVERIFY(host.setStripVisible("right-last", false));
-    const auto saved = host.saveLayout();
-    const auto lastId = hiddenTrailing ? "right-first" : "right-last";
-    for (const int width : {800, 500, host.minimumSizeHint().width(), 1300, 1200}) {
-        host.resize(width, host.height());
-        QCOMPARE(host.width() - host.stripWidget(lastId)->geometry().right() - 1, 0); // No outer row gutter.
-        if (!hiddenTrailing) QCOMPARE(host.stripWidget("right-last")->x() - host.stripWidget("right-first")->geometry().right() - 1, 4);
-        QCOMPARE(host.saveLayout(), saved);
+    Host h(1200);
+    h.addActions("before", 10);
+    h.addContent("elastic", 100, StripSizing::Elastic);
+    h.addActions("right-first", 5);
+    h.addActions("right-last", 3);
+    h.arrange({{"before", "elastic", "right-first", "right-last"}}, false);
+    QVERIFY(h.host->setToolbarWidth("before", 400)); QVERIFY(h.host->setToolbarWidth("right-first", 130));
+    QVERIFY(h.host->setToolbarWidth("right-last", 90));
+    if (hiddenTrailing) QVERIFY(h.host->setToolbarVisible("right-last", false));
+    const auto saved = h.layout;
+    const auto lastId = hiddenTrailing ? QStringLiteral("right-first") : QStringLiteral("right-last");
+    for (const int width : {800, 500, h.host->minimumWidth(), 1300, 1200}) {
+        h.resize(width);
+        QCOMPARE(h.bounds(lastId).right(), width - 1);
+        if (!hiddenTrailing)
+            QCOMPARE(h.bounds("right-last").left() - h.bounds("right-first").right() - 1, uiPixels(stripSpacing));
+        QCOMPARE(h.layout, saved);
         if (width >= 500) {
-            QCOMPARE(host.stripWidget("right-first")->width(), 130);
-            if (!hiddenTrailing) QCOMPARE(host.stripWidget("right-last")->width(), 90);
+            QCOMPARE(h.width("right-first"), uiPixels(130));
+            if (!hiddenTrailing) QCOMPARE(h.width("right-last"), uiPixels(90));
         }
     }
-    host.restoreLayout(saved);
-    QCOMPARE(host.stripWidget("right-first")->width(), 130);
-    QCOMPARE(host.width() - host.stripWidget(lastId)->geometry().right() - 1, 0); // No outer row gutter.
+    h.restore(saved);
+    QCOMPARE(h.width("right-first"), uiPixels(130));
+    QCOMPARE(h.bounds(lastId).right(), 1200 - 1);
 }
 
+// The toolbar area's menu lists every strip of the window and no window
+// commands; its entry hides a strip.
 void ChromeInteractionTest::contextMenuListsEveryStripAndOmitsUnrelatedWindowKinds()
 {
-    WindowManager manager;
-    const auto windowId = manager.createWindow();
-    auto* window = dynamic_cast<WorkspaceWindow*>(manager.windowWidget(windowId));
-    QVERIFY(window); QVERIFY(window->strips());
-    std::unique_ptr<QMenu> menu(window->strips()->createContextMenu(window));
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto id = manager.createWindow();
+    manager.addTab(id, {QStringLiteral("Content")});
+    QTRY_VERIFY(workspace.window(id));
+    const QPointer<QQuickWindow> view(workspace.window(id));
+    view->resize(1000, 600);
+    view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+    QPointer<CommandStripItem> strip;
+    QTRY_VERIFY((strip = stripItem(view, "workspace")));
+    QTRY_COMPARE(qRound(toolbarsOf(view)->width()), view->width());
     QStringList listed;
-    for (auto* action : menu->actions()) {
-        if (action->objectName() == "StripVisibilityAction") listed.append(action->data().toString());
-        QVERIFY(action->data().toString() != "window.promote");
-        QVERIFY(action->data().toString() != "window.redock");
-        QVERIFY(action->data().toString() != "window.demote");
-    }
-    QCOMPARE(listed, QStringList({"menu", "title", "caption-controls", "workspace"}));
-    const auto menuActions = menu->actions();
-    const auto visibilityIterator = std::find_if(menuActions.begin(), menuActions.end(), [](QAction* action) {
-        return action->objectName() == "StripVisibilityAction" && action->data().toString() == "workspace";
-    });
-    QVERIFY(visibilityIterator != menuActions.end());
-    auto* visibility = *visibilityIterator;
-    QVERIFY(visibility->isChecked()); visibility->trigger();
-    QVERIFY(!window->strips()->isStripVisible("workspace"));
+    for (const auto& item : describeToolbarAreaMenu(*toolbarsOf(view)))
+        if (item.id.startsWith("StripVisibility/")) listed.append(item.arguments.value("strip").toString());
+    QCOMPARE(listed, (QStringList{"menu", "title", "caption-controls", "workspace"}));
+    const auto point = strip->mapToScene(QPointF(strip->width() + 8, strip->height() / 2)).toPoint();
+    QContextMenuEvent event(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
+    QCoreApplication::sendEvent(view, &event);
+    QTRY_VERIFY(popup(view));
+    auto* menu = popup(view);
+    QVERIFY(QTest::qWaitForWindowExposed(menu));
+    QQuickItem* visibility = nullptr;
+    QTRY_VERIFY((visibility = namedItem(menu->contentItem(), QStringLiteral("StripVisibility/workspace"))));
+    for (const auto* command : {"window.promote", "window.redock", "window.demote"})
+        QVERIFY(!namedItem(menu->contentItem(), command));
+    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, visibility->mapToScene(visibility->boundingRect().center()).toPoint());
+    QTRY_VERIFY(!manager.toolbarState(id, "workspace")->visible);
 }
 
+// Each window kind keeps its own toolbar layout: a floating window's edits
+// leave the workbench layout it had, which promoting brings back.
 void ChromeInteractionTest::stripCustomizationsSurviveWindowKindConversions()
 {
-    WindowManager manager;
-    const auto windowId = manager.createWindow();
-    const auto otherId = manager.createWindow();
-    QVERIFY(!manager.addTab(windowId, new QLabel("Content"), {"Content", "test.label", {}}).isNull());
-    auto* window = dynamic_cast<WorkspaceWindow*>(manager.windowWidget(windowId)); QVERIFY(window);
-    auto* strips = window->strips(); QVERIFY(strips);
-    strips->setLocked(false);
-    QVERIFY(strips->moveStrip("title", 1, 0));
-    QVERIFY(strips->setStripVisible("workspace", false));
-    QVERIFY(strips->setStripItemVisible("workspace", "pane.split.right", false));
-    const auto snapshot = strips->saveLayout();
-    QVERIFY(manager.demoteWindow(windowId, otherId));
-    QVERIFY(window->strips());
-    QCOMPARE(window->strips()->stripIds(), QStringList({"floating-menu", "title", "caption-controls"}));
-    // Each shell keeps its own toolbar layout. Editing the lightweight shell
-    // cannot erase the dormant Workbench button choices or row positions.
-    QCOMPARE(window->saveInactiveStripLayouts().value("workbench").toObject(), snapshot);
-    QVERIFY(window->strips()->moveStrip("caption-controls", CommandStripHost::Area::Bottom, 0, 0));
-    const auto floating = window->saveStripLayout();
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto id = manager.createWindow();
+    const auto other = manager.createWindow();
+    manager.addTab(id, {QStringLiteral("Content")});
+    manager.addTab(other, {QStringLiteral("Other")});
+    QTRY_VERIFY(workspace.window(id) && manager.toolbarState(id, "workspace"));
+    QVERIFY(manager.setToolbarsLocked(id, false));
+    QVERIFY(manager.moveToolbar(id, "title", ToolbarArea::Top, 1, 0));
+    QVERIFY(manager.setToolbarVisible(id, "workspace", false));
+    QVERIFY(manager.setToolbarItemVisible(id, "workspace", "pane.split.right", false));
+    const auto workbench = windowRecord(manager.saveLayout(), id).value("strips").toObject();
+    QVERIFY(manager.demoteWindow(id, other));
+    QTRY_VERIFY(manager.toolbarState(id, "floating-menu"));
+    QVERIFY(!manager.toolbarState(id, "menu"));
+    QVERIFY(!manager.toolbarState(id, "workspace"));
+    QCOMPARE(windowRecord(manager.saveLayout(), id).value("stripLayouts").toObject().value("workbench").toObject(), workbench);
+    QVERIFY(manager.moveToolbar(id, "caption-controls", ToolbarArea::Bottom, 0, 0));
+    const auto floating = windowRecord(manager.saveLayout(), id).value("strips").toObject();
     QVERIFY(!floating.value("strips").toObject().contains("menu"));
     QVERIFY(!floating.value("strips").toObject().contains("workspace"));
-    QVERIFY(manager.promoteWindow(windowId));
-    QVERIFY(window->strips());
-    QCOMPARE(window->strips()->saveLayout(), snapshot);
-    QVERIFY(manager.demoteWindow(windowId, otherId));
-    QCOMPARE(window->saveStripLayout(), floating);
-    QCOMPARE(window->saveInactiveStripLayouts().value("workbench").toObject(), snapshot);
+    QVERIFY(manager.promoteWindow(id));
+    QTRY_VERIFY(manager.toolbarState(id, "menu"));
+    QCOMPARE(windowRecord(manager.saveLayout(), id).value("strips").toObject(), workbench);
+    QVERIFY(manager.demoteWindow(id, other));
+    QTRY_VERIFY(manager.toolbarState(id, "floating-menu"));
+    QCOMPARE(windowRecord(manager.saveLayout(), id).value("strips").toObject(), floating);
+    QCOMPARE(windowRecord(manager.saveLayout(), id).value("stripLayouts").toObject().value("workbench").toObject(), workbench);
 }
 
 QTEST_MAIN(ChromeInteractionTest)

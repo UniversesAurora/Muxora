@@ -165,7 +165,6 @@ public:
 
     void syncToolbars(const QVector<CommandToolbarDescription>& descriptions, const QJsonObject& layout)
     {
-        toolbarDescriptions_ = descriptions;
         toolbarKind_ = manager_.model().window(id_)->kind;
         const auto menuId = setMenuContent();
         toolbars_->sync(descriptions, layout, manager_.interfaceTheme(), manager_.behavior().hideToolbarOptionsWhenLocked);
@@ -179,7 +178,6 @@ public:
         const auto* record = manager_.model().window(id_);
         return record && record->kind != toolbarKind_;
     }
-    [[nodiscard]] const QVector<CommandToolbarDescription>& toolbarDescriptions() const { return toolbarDescriptions_; }
     ToolbarEditor* toolbarEditor() const { return toolbars_; }
     void setToolbarCommit(std::function<void(const QJsonObject&, const QJsonObject&)> commit)
     {
@@ -494,7 +492,6 @@ private:
     WindowId id_;
     quick::WindowChromeItem* chrome_;
     quick::CommandStripHostItem* toolbars_;
-    QVector<CommandToolbarDescription> toolbarDescriptions_;
     WindowKind toolbarKind_ = WindowKind::Workbench;
     quick::StatusBarItem* status_;
     quick::PathItem* frameLine_ = nullptr;
@@ -753,8 +750,13 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
         const auto view = d->windows.value(window);
         if (!view) return nullptr;
         // Switch layouts at once, so an edit right after promoting or
-        // demoting lands in the new kind's layout.
-        if (view->toolbarKindChanged()) view->syncToolbars(view->toolbarDescriptions(), d->manager.toolbarLayout(window));
+        // demoting lands in the new kind's layout. Describe the toolbars
+        // again: only a workbench has the workspace strip.
+        if (view->toolbarKindChanged()) {
+            const auto toolbars = describeCommandToolbars(&d->manager, window);
+            if (!view) return nullptr;
+            view->syncToolbars(toolbars, d->manager.toolbarLayout(window));
+        }
         return view->toolbarEditor();
     };
     // Choices for a command run without arguments: picking one runs it again
