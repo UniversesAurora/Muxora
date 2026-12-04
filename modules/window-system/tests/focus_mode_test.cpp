@@ -1,72 +1,62 @@
 // SPDX-License-Identifier: MIT
-#include "chrome/workspace_window.hpp"
-#include "docking/dock_surface.hpp"
-#include "docking/tab_strip.hpp"
-#include "panes/tab_content.hpp"
+// Group and pane fullscreen and zen on a Quick workbench. Dimensions: the
+// target's place (central, pinned, auto-hide, each edge, floating window),
+// nested splits and shared bars, every content bar, two windows, changes
+// inside a scope (another tab, a moved pane, a closed target, a sidebar
+// click), hidden headers, the focus when bars hide, and a host changing the
+// layout while a sidebar panel opens.
+#include "quick/dock_surface_item.hpp"
+#include "quick/group_item.hpp"
+#include "quick/peek_item.hpp"
+#include "quick/rail_button_item.hpp"
+#include "quick/rail_item.hpp"
+#include "quick/tab_bar_item.hpp"
+#include "quick/tab_content_item.hpp"
+#include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QApplication>
-#include <QAbstractButton>
-#include <QLabel>
-#include <QLineEdit>
-#include <QPlainTextEdit>
+#include <QGuiApplication>
 #include <QPointer>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QSet>
-#include <QSplitter>
 #include <QTest>
-#include <QTreeWidget>
-#include <QVBoxLayout>
-#include <functional>
 #include <memory>
 
 using namespace window_system;
 
 namespace {
 
-class ParentChangeCallback final : public QObject {
+// Host content that takes the keyboard.
+class Editor final : public QQuickItem {
 public:
-    std::function<void()> changed;
-protected:
-    bool eventFilter(QObject*, QEvent* event) override
-    {
-        if (event->type() == QEvent::ParentChange) {
-            const auto callback = changed;
-            if (callback) callback();
-        }
-        return false;
-    }
+    Editor() { setFlag(ItemAcceptsInputMethod); setActiveFocusOnTab(true); }
 };
 
-WorkspaceWindow* workspace(WindowManager& manager, WindowId id)
+// A content bar of a fixed height.
+QQuickItem* bar()
 {
-    return static_cast<WorkspaceWindow*>(manager.windowWidget(id));
+    auto* item = new QQuickItem;
+    item->setImplicitHeight(22);
+    item->setActiveFocusOnTab(true);
+    return item;
 }
 
-TabContent* tabView(QWidget* content)
+bool shown(const QQuickItem* item)
 {
-    for (auto* parent = content->parentWidget(); parent; parent = parent->parentWidget())
-        if (auto* tab = dynamic_cast<TabContent*>(parent)) return tab;
-    return nullptr;
+    if (!item || !item->window() || item->width() <= 0 || item->height() <= 0) return false;
+    for (auto* ancestor = item; ancestor; ancestor = ancestor->parentItem())
+        if (!ancestor->isVisible()) return false;
+    return true;
 }
 
-QRect globalBounds(QWidget* widget)
-{
-    return {widget->mapToGlobal(QPoint()), widget->size()};
-}
+QRect globalArea(const QQuickItem* item) { return {item->mapToGlobal(QPointF()).toPoint(), item->size().toSize()}; }
 
-// `inner` lies inside `outer`, the same few pixels (the workspace margin
-// around group cards) from each side.
-bool insetEqually(QRect inner, QRect outer)
+// The dock inside its shown rails, in global coordinates.
+QRect room(const quick::DockSurfaceItem* dock)
 {
-    const int margin = inner.left() - outer.left();
-    return margin >= 0 && margin <= 8 && inner == outer.adjusted(margin, margin, -margin, -margin);
-}
-QRect contentBounds(DockSurface* surface)
-{
-    auto available = globalBounds(surface);
-    const auto rails = surface->edgeBarRects();
-    // Content stays flush with each rail; only perpendicular rail junctions
-    // expose spacing. Missing or hidden rails consume no workspace area.
+    auto available = globalArea(dock);
+    const auto rails = dock->edgeBarRects();
     if (rails.contains(Edge::Left)) available.setLeft(rails.value(Edge::Left).right() + 1);
     if (rails.contains(Edge::Right)) available.setRight(rails.value(Edge::Right).left() - 1);
     if (rails.contains(Edge::Top)) available.setTop(rails.value(Edge::Top).bottom() + 1);
@@ -74,12 +64,45 @@ QRect contentBounds(DockSurface* surface)
     return available;
 }
 
-QLabel* bar(const QString& text)
+// `inner` lies inside `outer`, the same few pixels (the margin around group
+// cards) from each side.
+bool insetEqually(QRect inner, QRect outer)
 {
-    auto* result = new QLabel(text);
-    result->setFixedHeight(22);
-    return result;
+    const int margin = inner.left() - outer.left();
+    return margin >= 0 && margin <= 8 && inner == outer.adjusted(margin, margin, -margin, -margin);
 }
+
+struct Fixture {
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
+    Fixture() { workspace->setContentFactory([](const TabOptions&, PaneId) { return new Editor; }); }
+    ~Fixture() { workspace.reset(); }
+    WindowId window(WindowKind kind = WindowKind::Workbench, WindowId owner = {})
+    {
+        return manager->createWindow(kind, {QStringLiteral("Focus"), QSize(900, 640)}, owner);
+    }
+    QQuickWindow* view(WindowId id) const { return workspace->window(id); }
+    bool show(WindowId id) const
+    {
+        QQuickWindow* shownWindow = nullptr;
+        if (!QTest::qWaitFor([&] { return (shownWindow = view(id)); })) return false;
+        shownWindow->requestActivate();
+        return QTest::qWaitForWindowActive(shownWindow);
+    }
+    quick::DockSurfaceItem* dock(WindowId id) const
+    {
+        auto* shownWindow = view(id);
+        return shownWindow ? shownWindow->contentItem()->findChild<quick::DockSurfaceItem*>() : nullptr;
+    }
+    PaneId pane(TabId tab) const { return manager->model().tab(tab)->activePane; }
+    QQuickItem* content(TabId tab) const { return workspace->content(pane(tab)); }
+    quick::RailButtonItem* railButton(WindowId id, TabId tab) const
+    {
+        for (auto* button : view(id)->contentItem()->findChildren<quick::RailButtonItem*>())
+            if (button->tab() == tab && shown(button)) return button;
+        return nullptr;
+    }
+};
 
 void settle()
 {
@@ -95,558 +118,564 @@ class FocusModeTest final : public QObject {
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { settle(); }
-    void groupScopeProjectsTheSameWidgets_data();
-    void groupScopeProjectsTheSameWidgets();
-    void paneScopePreservesNestedSplitsAndBars_data();
-    void paneScopePreservesNestedSplitsAndBars();
-    void zenHidesAndRestoresEveryContentBar_data();
-    void zenHidesAndRestoresEveryContentBar();
-    void contentScopesAreIndependentAcrossWindows();
-    void groupScopeSurvivesSelectingAnotherTab();
-    void paneScopeFollowsSameWindowMovement();
-    void closingTheTargetRestoresRemainingContent();
-    void activatingRailOutsideScopeRestoresWindowScope_data();
-    void activatingRailOutsideScopeRestoresWindowScope();
-    void headerHidingKeepsLocationSemantics_data();
-    void headerHidingKeepsLocationSemantics();
-    void hidingFocusedBarsPreservesTheActiveContent_data();
-    void hidingFocusedBarsPreservesTheActiveContent();
-    void inactiveWindowKeepsItsContentFocusWithoutStealingTheOtherWindow();
-    void autoHideActivationRevalidatesAfterHostNotification_data();
-    void autoHideActivationRevalidatesAfterHostNotification();
-    void closingAnExistingPeekPreservesTheNewerRequest();
-};
 
-void FocusModeTest::groupScopeProjectsTheSameWidgets_data()
-{
-    QTest::addColumn<int>("location");
-    QTest::addColumn<int>("edge");
-    QTest::newRow("central") << int(GroupLocation::Central) << int(Edge::Left);
-    for (const auto location : {GroupLocation::Pinned, GroupLocation::AutoHide})
-        for (int edge = 0; edge < 4; ++edge)
-            QTest::newRow(qPrintable(QString("location-%1-edge-%2").arg(int(location)).arg(edge))) << int(location) << edge;
-}
-
-void FocusModeTest::groupScopeProjectsTheSameWidgets()
-{
-    QFETCH(int, location); QFETCH(int, edge);
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    auto* first = new QPlainTextEdit("first retained content");
-    auto* target = new QPlainTextEdit("target retained content");
-    auto* third = new QPlainTextEdit("third retained content");
-    const auto firstTab = manager.addTab(id, first, {"first", "test.editor", {}});
-    const auto targetTab = manager.addTab(id, target, {"target", "test.editor", {}});
-    const auto thirdTab = manager.addTab(id, third, {"third", "test.editor", {}});
-    QVERIFY(manager.moveTab(thirdTab, manager.model().groupForTab(firstTab), Placement::Bottom));
-    if (GroupLocation(location) == GroupLocation::Central)
-        QVERIFY(manager.moveTab(targetTab, manager.model().groupForTab(firstTab), Placement::Right));
-    else
-        QVERIFY(manager.moveTabToEdge(targetTab, Edge(edge), GroupLocation(location) == GroupLocation::Pinned));
-    const auto railTab = manager.addTab(id, new QLabel("unrelated rail"), {"rail", {}, {}});
-    QVERIFY(manager.moveTabToEdge(railTab, Edge::Bottom));
-    const auto targetPane = manager.model().tab(targetTab)->activePane;
-    manager.showWindow(id);
-    QVERIFY(QTest::qWaitForWindowExposed(workspace(manager, id)));
-    QVERIFY(manager.activateTab(targetTab)); settle();
-    const auto model = manager.model().toJson();
-    const auto group = manager.model().groupForTab(targetTab);
-    const auto railEdges = workspace(manager, id)->surface()->edgeBarRects().keys();
-    auto* page = tabView(target); QVERIFY(page);
-    QPointer<TabContent> originalPage(page);
-    QVERIFY(manager.setViewMode(id, ViewMode::GroupFullscreen)); settle();
-    auto* surface = workspace(manager, id)->surface();
-    QCOMPARE(surface->groupRects().size(), 1);
-    QVERIFY(insetEqually(surface->groupRects().value(group), contentBounds(surface)));
-    const auto focusedRailEdges = surface->edgeBarRects().keys();
-    QCOMPARE(QSet<Edge>(focusedRailEdges.cbegin(), focusedRailEdges.cend()),
-        QSet<Edge>(railEdges.cbegin(), railEdges.cend()));
-    QCOMPARE(surface->tabBarRects().size(), 1);
-    QVERIFY(target->isVisible()); QVERIFY(!first->isVisible()); QVERIFY(!third->isVisible());
-    QCOMPARE(manager.paneWidget(targetPane), target); QCOMPARE(tabView(target), originalPage.data());
-    QCOMPARE(target->toPlainText(), QStringLiteral("target retained content"));
-    QCOMPARE(manager.model().toJson(), model);
-    QVERIFY(manager.setSideBarsVisible(id, false)); settle();
-    QVERIFY(surface->edgeBarRects().isEmpty());
-    QVERIFY(insetEqually(surface->groupRects().value(group), globalBounds(surface)));
-    QCOMPARE(manager.viewMode(id), ViewMode::GroupFullscreen);
-    QVERIFY(manager.setSideBarsVisible(id, true)); settle();
-    QVERIFY(insetEqually(surface->groupRects().value(group), contentBounds(surface)));
-    QVERIFY(manager.setTabBarsVisible(id, false)); settle();
-    QCOMPARE(surface->tabBarRects().size(), GroupLocation(location) == GroupLocation::Central ? 0 : 1);
-    QVERIFY(target->isVisible());
-    QCOMPARE(manager.viewMode(id), ViewMode::GroupFullscreen);
-    QVERIFY(manager.setTabBarsVisible(id, true)); settle();
-    QCOMPARE(surface->tabBarRects().size(), 1);
-    target->appendPlainText("still editable in focused scope");
-    QVERIFY(manager.setViewMode(id, ViewMode::Normal)); settle();
-    QCOMPARE(manager.paneWidget(targetPane), target); QCOMPARE(tabView(target), originalPage.data());
-    QVERIFY(first->isVisible()); QVERIFY(third->isVisible());
-    if (GroupLocation(location) == GroupLocation::AutoHide) {
-        QVERIFY(manager.activateTab(targetTab)); settle();
+    void groupScopeShowsOnlyItsGroupWithTheSameContent_data()
+    {
+        QTest::addColumn<int>("location"); QTest::addColumn<int>("edge");
+        QTest::newRow("central") << int(GroupLocation::Central) << int(Edge::Left);
+        for (const auto location : {GroupLocation::Pinned, GroupLocation::AutoHide})
+            for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
+                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(location == GroupLocation::Pinned ? "pinned" : "autohide").arg(int(edge))))
+                    << int(location) << int(edge);
     }
-    QVERIFY(target->isVisible());
-    QCOMPARE(manager.model().toJson(), model);
-    QCOMPARE(target->toPlainText(), QStringLiteral("target retained content\nstill editable in focused scope"));
-}
-
-void FocusModeTest::paneScopePreservesNestedSplitsAndBars_data()
-{
-    QTest::addColumn<bool>("sharedTop"); QTest::addColumn<bool>("sharedBottom");
-    for (bool top : {false, true}) for (bool bottom : {false, true})
-        QTest::newRow(qPrintable(QString("top-%1-bottom-%2").arg(top).arg(bottom))) << top << bottom;
-}
-
-void FocusModeTest::paneScopePreservesNestedSplitsAndBars()
-{
-    QFETCH(bool, sharedTop); QFETCH(bool, sharedBottom);
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    TabOptions options{"nested", "test.editor", {}};
-    options.topBarSharing = sharedTop ? PaneBarSharing::Shared : PaneBarSharing::PerPane;
-    options.bottomBarSharing = sharedBottom ? PaneBarSharing::Shared : PaneBarSharing::PerPane;
-    auto* first = new QPlainTextEdit("first");
-    const auto tab = manager.addTab(id, first, options);
-    const auto firstPane = manager.model().tab(tab)->activePane;
-    auto* target = new QPlainTextEdit("focused pane");
-    const auto targetPane = manager.splitPane(tab, firstPane, target, Placement::Right);
-    auto* third = new QPlainTextEdit("third");
-    const auto thirdPane = manager.splitPane(tab, firstPane, third, Placement::Bottom);
-    auto* firstTop = bar("first top"); auto* targetTop = bar("target top");
-    auto* firstBottom = bar("first bottom"); auto* targetBottom = bar("target bottom");
-    QVERIFY(manager.setPaneTopBar(firstPane, firstTop)); QVERIFY(manager.setPaneTopBar(targetPane, targetTop));
-    QVERIFY(manager.setPaneBottomBar(firstPane, firstBottom)); QVERIFY(manager.setPaneBottomBar(targetPane, targetBottom));
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(workspace(manager, id)));
-    QVERIFY(manager.focusPane(tab, targetPane)); settle();
-    const auto model = manager.model().toJson();
-    auto* page = tabView(target); QVERIFY(page);
-    const auto frames = page->paneFrames();
-    QHash<PaneId, QRect> originalFrames;
-    for (auto iterator = frames.cbegin(); iterator != frames.cend(); ++iterator)
-        originalFrames.insert(iterator.key(), globalBounds(iterator.value()));
-    const auto topParent = targetTop->parentWidget(); const auto bottomParent = targetBottom->parentWidget();
-    QVERIFY(manager.setViewMode(id, ViewMode::PaneFullscreen)); settle();
-    QVERIFY(target->isVisible()); QVERIFY(!first->isVisible()); QVERIFY(!third->isVisible());
-    QCOMPARE(page->paneFrames(), frames);
-    QCOMPARE(targetTop->parentWidget(), topParent); QCOMPARE(targetBottom->parentWidget(), bottomParent);
-    QVERIFY(targetTop->isVisible()); QVERIFY(targetBottom->isVisible());
-    QVERIFY(!firstTop->isVisible()); QVERIFY(!firstBottom->isVisible());
-    QCOMPARE(manager.paneWidget(firstPane), first); QCOMPARE(manager.paneWidget(targetPane), target);
-    QCOMPARE(manager.paneWidget(thirdPane), third); QCOMPARE(manager.model().toJson(), model);
-    const auto targetFrame = globalBounds(frames.value(targetPane));
-    QCOMPARE(targetFrame.width(), page->width());
-    QCOMPARE(targetFrame.height(), page->height() - (sharedTop ? 22 : 0) - (sharedBottom ? 22 : 0));
-    QCOMPARE(workspace(manager, id)->surface()->tabBarRects().size(), 1);
-    QVERIFY(manager.setTabBarsVisible(id, false)); settle();
-    QVERIFY(workspace(manager, id)->surface()->tabBarRects().isEmpty());
-    QCOMPARE(manager.viewMode(id), ViewMode::PaneFullscreen); QVERIFY(target->isVisible());
-    QVERIFY(manager.setTabBarsVisible(id, true)); settle();
-    QVERIFY(manager.setViewMode(id, ViewMode::Normal)); settle();
-    QVERIFY(first->isVisible()); QVERIFY(target->isVisible()); QVERIFY(third->isVisible());
-    QCOMPARE(page->paneFrames(), frames);
-    for (auto iterator = frames.cbegin(); iterator != frames.cend(); ++iterator)
-        QCOMPARE(globalBounds(iterator.value()), originalFrames.value(iterator.key()));
-    QCOMPARE(firstTop->isVisible(), !sharedTop); QCOMPARE(firstBottom->isVisible(), !sharedBottom);
-    QVERIFY(targetTop->isVisible()); QVERIFY(targetBottom->isVisible());
-    QCOMPARE(manager.model().toJson(), model);
-}
-
-void FocusModeTest::zenHidesAndRestoresEveryContentBar_data()
-{
-    QTest::addColumn<int>("mode");
-    for (const auto mode : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen})
-        QTest::newRow(qPrintable(QString("mode-%1").arg(int(mode)))) << int(mode);
-}
-
-void FocusModeTest::zenHidesAndRestoresEveryContentBar()
-{
-    QFETCH(int, mode);
-    WindowManager manager; const auto id = manager.createWindow();
-    auto* first = new QPlainTextEdit("first");
-    const auto tab = manager.addTab(id, first, {"bars", "test.editor", {}});
-    const auto firstPane = manager.model().tab(tab)->activePane;
-    auto* second = new QPlainTextEdit("second");
-    const auto secondPane = manager.splitPane(tab, firstPane, second, Placement::Bottom);
-    auto* explicitTop = bar("tab top"); auto* explicitBottom = bar("tab bottom");
-    auto* firstTop = bar("pane top"); auto* firstBottom = bar("pane bottom");
-    auto* secondTop = bar("second top"); auto* secondBottom = bar("second bottom");
-    QVERIFY(manager.setTabTopBar(tab, explicitTop)); QVERIFY(manager.setTabBottomBar(tab, explicitBottom));
-    QVERIFY(manager.setPaneTopBar(firstPane, firstTop)); QVERIFY(manager.setPaneBottomBar(firstPane, firstBottom));
-    QVERIFY(manager.setPaneTopBar(secondPane, secondTop)); QVERIFY(manager.setPaneBottomBar(secondPane, secondBottom));
-    QVERIFY(manager.setTabTopBarSharing(tab, PaneBarSharing::PerPane));
-    QVERIFY(manager.setTabBottomBarSharing(tab, PaneBarSharing::PerPane));
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(workspace(manager, id)));
-    QVERIFY(manager.focusPane(tab, firstPane));
-    QVERIFY(manager.setViewMode(id, ViewMode(mode))); settle();
-    const auto model = manager.model().toJson();
-    const QList<QWidget*> bars{explicitTop, explicitBottom, firstTop, firstBottom, secondTop, secondBottom};
-    QList<bool> visibility; QList<QWidget*> parents;
-    for (auto* widget : bars) { visibility.append(widget->isVisible()); parents.append(widget->parentWidget()); }
-    QVERIFY(manager.setZenMode(id, true)); settle();
-    for (auto* widget : bars) QVERIFY(!widget->isVisible());
-    auto* page = tabView(first); QVERIFY(page);
-    const auto visibleFrame = page->paneFrames().value(firstPane); QVERIFY(visibleFrame);
-    QCOMPARE(first->geometry(), visibleFrame->rect());
-    QVERIFY(manager.setZenMode(id, false)); settle();
-    for (int index = 0; index < bars.size(); ++index) {
-        QCOMPARE(bars[index]->isVisible(), visibility[index]); QCOMPARE(bars[index]->parentWidget(), parents[index]);
+    // Group fullscreen shows the target group alone, central or from a
+    // sidebar, filling the room inside the rails; the rails stay, and hide
+    // and return with the sidebars. Hiding tab bars keeps a sidebar
+    // group's header. The content stays the same item, and back in normal
+    // the other groups return with the layout unchanged.
+    void groupScopeShowsOnlyItsGroupWithTheSameContent()
+    {
+        QFETCH(int, location); QFETCH(int, edge);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        const auto firstTab = manager.addTab(id, {QStringLiteral("first")});
+        const auto targetTab = manager.addTab(id, {QStringLiteral("target")});
+        const auto thirdTab = manager.addTab(id, {QStringLiteral("third")});
+        QVERIFY(manager.moveTab(thirdTab, manager.model().groupForTab(firstTab), Placement::Bottom));
+        if (GroupLocation(location) == GroupLocation::Central)
+            QVERIFY(manager.moveTab(targetTab, manager.model().groupForTab(firstTab), Placement::Right));
+        else
+            QVERIFY(manager.moveTabToEdge(targetTab, Edge(edge), GroupLocation(location) == GroupLocation::Pinned));
+        const auto railTab = manager.addTab(id, {QStringLiteral("rail")});
+        QVERIFY(manager.moveTabToEdge(railTab, Edge::Bottom));
+        QVERIFY(f.show(id));
+        QVERIFY(manager.activateTab(targetTab));
+        auto* dock = f.dock(id);
+        QPointer<QQuickItem> first = f.content(firstTab), target = f.content(targetTab), third = f.content(thirdTab);
+        QTRY_VERIFY(shown(target));
+        const auto model = manager.model().toJson();
+        const auto group = manager.model().groupForTab(targetTab);
+        const auto railEdges = dock->edgeBarRects().keys();
+        QVERIFY(manager.setViewMode(id, ViewMode::GroupFullscreen));
+        QTRY_COMPARE(dock->groupRects().keys(), QList<GroupId>{group});
+        QTRY_VERIFY(insetEqually(dock->groupRects().value(group), room(dock)));
+        const auto scopedEdges = dock->edgeBarRects().keys();
+        QCOMPARE(QSet<Edge>(scopedEdges.cbegin(), scopedEdges.cend()), QSet<Edge>(railEdges.cbegin(), railEdges.cend()));
+        QCOMPARE(dock->tabBarRects().size(), 1);
+        QVERIFY(shown(target)); QVERIFY(!shown(first)); QVERIFY(!shown(third));
+        QCOMPARE(f.content(targetTab), target.data());
+        QCOMPARE(manager.model().toJson(), model);
+        QVERIFY(manager.setSideBarsVisible(id, false));
+        QTRY_VERIFY(dock->edgeBarRects().isEmpty());
+        QTRY_VERIFY(insetEqually(dock->groupRects().value(group), globalArea(dock)));
+        QCOMPARE(manager.viewMode(id), ViewMode::GroupFullscreen);
+        QVERIFY(manager.setSideBarsVisible(id, true));
+        QTRY_VERIFY(insetEqually(dock->groupRects().value(group), room(dock)));
+        QVERIFY(manager.setTabBarsVisible(id, false));
+        QTRY_COMPARE(dock->tabBarRects().size(), GroupLocation(location) == GroupLocation::Central ? 0 : 1);
+        QVERIFY(shown(target));
+        QCOMPARE(manager.viewMode(id), ViewMode::GroupFullscreen);
+        QVERIFY(manager.setTabBarsVisible(id, true));
+        QTRY_COMPARE(dock->tabBarRects().size(), 1);
+        QVERIFY(manager.setViewMode(id, ViewMode::Normal));
+        QTRY_VERIFY(shown(first) && shown(third));
+        if (GroupLocation(location) == GroupLocation::AutoHide) QVERIFY(manager.activateTab(targetTab));
+        QTRY_VERIFY(shown(target));
+        QCOMPARE(f.content(targetTab), target.data()); QCOMPARE(f.content(firstTab), first.data());
+        QCOMPARE(manager.model().toJson(), model);
     }
-    QCOMPARE(manager.paneWidget(firstPane), first); QCOMPARE(manager.paneWidget(secondPane), second);
-    QCOMPARE(manager.model().toJson(), model);
-}
 
-void FocusModeTest::contentScopesAreIndependentAcrossWindows()
-{
-    WindowManager manager; const auto firstWindow = manager.createWindow(); const auto secondWindow = manager.createWindow();
-    auto* first = new QPlainTextEdit("first"); auto* second = new QPlainTextEdit("second");
-    const auto firstTab = manager.addTab(firstWindow, first, {"first", {}, {}});
-    const auto secondTab = manager.addTab(secondWindow, second, {"second", {}, {}});
-    const auto firstPane = manager.model().tab(firstTab)->activePane;
-    const auto secondPane = manager.model().tab(secondTab)->activePane;
-    auto* firstBar = bar("first bar"); auto* secondBar = bar("second bar");
-    QVERIFY(manager.setTabTopBar(firstTab, firstBar)); QVERIFY(manager.setTabTopBar(secondTab, secondBar));
-    manager.showWindow(firstWindow); manager.showWindow(secondWindow); settle();
-    QVERIFY(manager.activateTab(firstTab)); QVERIFY(manager.setViewMode(firstWindow, ViewMode::GroupFullscreen));
-    QVERIFY(manager.setZenMode(firstWindow, true));
-    QVERIFY(manager.activateTab(secondTab)); QVERIFY(manager.setViewMode(secondWindow, ViewMode::PaneFullscreen)); settle();
-    QVERIFY(!firstBar->isVisible()); QVERIFY(secondBar->isVisible());
-    QVERIFY(manager.setViewMode(secondWindow, ViewMode::Normal)); settle();
-    QVERIFY(!firstBar->isVisible()); QVERIFY(secondBar->isVisible());
-    QVERIFY(manager.setZenMode(firstWindow, false)); settle();
-    QVERIFY(firstBar->isVisible()); QVERIFY(secondBar->isVisible());
-    QCOMPARE(manager.paneWidget(firstPane), first); QCOMPARE(manager.paneWidget(secondPane), second);
-}
-
-void FocusModeTest::groupScopeSurvivesSelectingAnotherTab()
-{
-    WindowManager manager; const auto id = manager.createWindow();
-    auto* first = new QPlainTextEdit("first"); auto* second = new QPlainTextEdit("second");
-    const auto firstTab = manager.addTab(id, first, {"first", {}, {}});
-    const auto secondTab = manager.addTab(id, second, {"second", {}, {}});
-    manager.showWindow(id); QVERIFY(manager.activateTab(firstTab));
-    QVERIFY(manager.setViewMode(id, ViewMode::GroupFullscreen));
-    QVERIFY(manager.activateTab(secondTab)); settle();
-    QCOMPARE(manager.viewMode(id), ViewMode::GroupFullscreen);
-    QVERIFY(!first->isVisible()); QVERIFY(second->isVisible());
-    QCOMPARE(workspace(manager, id)->surface()->groupRects().size(), 1);
-}
-
-void FocusModeTest::paneScopeFollowsSameWindowMovement()
-{
-    WindowManager manager; const auto id = manager.createWindow();
-    const auto firstTab = manager.addTab(id, new QPlainTextEdit("source"), {"source", {}, {}});
-    const auto firstPane = manager.model().tab(firstTab)->activePane;
-    auto* target = new QPlainTextEdit("target");
-    const auto pane = manager.splitPane(firstTab, firstPane, target, Placement::Right);
-    const auto secondTab = manager.addTab(id, new QPlainTextEdit("destination"), {"destination", {}, {}});
-    QVERIFY(manager.moveTab(secondTab, manager.model().groupForTab(firstTab), Placement::Bottom));
-    manager.showWindow(id); QVERIFY(manager.activateTab(firstTab)); QVERIFY(manager.focusPane(firstTab, pane));
-    QVERIFY(manager.setViewMode(id, ViewMode::PaneFullscreen));
-    QVERIFY(manager.movePane(firstTab, pane, secondTab)); settle();
-    QCOMPARE(manager.viewMode(id), ViewMode::PaneFullscreen);
-    QCOMPARE(manager.windowViewState(id).pane, pane);
-    QCOMPARE(manager.windowViewState(id).tab, secondTab);
-    QCOMPARE(manager.paneWidget(pane), target); QVERIFY(target->isVisible());
-    QCOMPARE(workspace(manager, id)->surface()->groupRects().size(), 1);
-}
-
-void FocusModeTest::closingTheTargetRestoresRemainingContent()
-{
-    WindowManager manager; const auto id = manager.createWindow();
-    auto* remaining = new QPlainTextEdit("remaining");
-    const auto remainingTab = manager.addTab(id, remaining, {"remaining", {}, {}});
-    const auto targetTab = manager.addTab(id, new QPlainTextEdit("target"), {"target", {}, {}});
-    QVERIFY(manager.moveTab(targetTab, manager.model().groupForTab(remainingTab), Placement::Right));
-    manager.showWindow(id); QVERIFY(manager.activateTab(targetTab));
-    QVERIFY(manager.setViewMode(id, ViewMode::PaneFullscreen));
-    QVERIFY(manager.closeTab(targetTab)); settle();
-    QCOMPARE(manager.viewMode(id), ViewMode::Normal);
-    QVERIFY(remaining->isVisible());
-    QCOMPARE(workspace(manager, id)->surface()->groupRects().size(), 1);
-}
-
-void FocusModeTest::activatingRailOutsideScopeRestoresWindowScope_data()
-{
-    QTest::addColumn<int>("mode");
-    QTest::newRow("group") << int(ViewMode::GroupFullscreen);
-    QTest::newRow("pane") << int(ViewMode::PaneFullscreen);
-}
-
-void FocusModeTest::activatingRailOutsideScopeRestoresWindowScope()
-{
-    QFETCH(int, mode);
-    WindowManager manager; const auto id = manager.createWindow();
-    const auto center = manager.addTab(id, new QPlainTextEdit("center"), {"center", {}, {}});
-    auto* railContent = new QPlainTextEdit("rail content");
-    const auto rail = manager.addTab(id, railContent, {"rail", {}, {}});
-    QVERIFY(manager.moveTabToEdge(rail, Edge::Left));
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(workspace(manager, id)));
-    QVERIFY(manager.activateTab(center)); QVERIFY(manager.setViewMode(id, ViewMode(mode))); settle();
-    QAbstractButton* railButton = nullptr;
-    for (auto* button : workspace(manager, id)->findChildren<QAbstractButton*>())
-        if (button->property("tabId").toUuid() == rail && button->isVisible()) { railButton = button; break; }
-    QVERIFY(railButton);
-    QTest::mouseClick(railButton, Qt::LeftButton); settle();
-    QCOMPARE(manager.viewMode(id), ViewMode::WindowFullscreen);
-    QVERIFY(railContent->isVisible());
-    QCOMPARE(manager.model().groupForTab(rail), manager.context(id).group);
-    QVERIFY(workspace(manager, id)->findChild<QWidget*>("PeekPanel"));
-}
-
-void FocusModeTest::headerHidingKeepsLocationSemantics_data()
-{
-    QTest::addColumn<int>("location"); QTest::addColumn<bool>("floating"); QTest::addColumn<int>("mode");
-    for (const auto mode : {ViewMode::GroupFullscreen, ViewMode::PaneFullscreen}) {
-        QTest::newRow(qPrintable(QString("central-%1").arg(int(mode)))) << int(GroupLocation::Central) << false << int(mode);
-        QTest::newRow(qPrintable(QString("floating-central-%1").arg(int(mode)))) << int(GroupLocation::Central) << true << int(mode);
-        QTest::newRow(qPrintable(QString("pinned-%1").arg(int(mode)))) << int(GroupLocation::Pinned) << false << int(mode);
-        QTest::newRow(qPrintable(QString("autohide-%1").arg(int(mode)))) << int(GroupLocation::AutoHide) << false << int(mode);
+    void paneScopeKeepsNestedSplitsAndBars_data()
+    {
+        QTest::addColumn<bool>("sharedTop"); QTest::addColumn<bool>("sharedBottom");
+        for (const bool top : {false, true}) for (const bool bottom : {false, true})
+            QTest::newRow(qPrintable(QStringLiteral("top-%1-bottom-%2").arg(top ? "shared" : "per-pane", bottom ? "shared" : "per-pane")))
+                << top << bottom;
     }
-}
-
-void FocusModeTest::headerHidingKeepsLocationSemantics()
-{
-    QFETCH(int, location); QFETCH(bool, floating); QFETCH(int, mode);
-    WindowManager manager; const auto owner = manager.createWindow();
-    const auto id = floating ? manager.createWindow(WindowKind::Floating, {}, owner) : owner;
-    auto* content = new QPlainTextEdit("same live content");
-    const auto tab = manager.addTab(id, content, {"header policy", {}, {}});
-    if (GroupLocation(location) != GroupLocation::Central)
-        QVERIFY(manager.moveTabToEdge(tab, Edge::Left, GroupLocation(location) == GroupLocation::Pinned));
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(workspace(manager, id)));
-    QVERIFY(manager.activateTab(tab));
-    QVERIFY(manager.setTabBarsVisible(id, false)); settle();
-    auto* surface = workspace(manager, id)->surface();
-    if (GroupLocation(location) == GroupLocation::Pinned)
-        QCOMPARE(surface->tabBarRects().size(), 1);
-    else
-        QVERIFY(surface->tabBarRects().isEmpty());
-    if (GroupLocation(location) == GroupLocation::AutoHide) {
-        auto* title = workspace(manager, id)->findChild<QWidget*>("PeekTitleBar");
-        QVERIFY(title && title->isVisible());
+    // Pane fullscreen of one pane in a nested split shows that pane and its
+    // bars, filling the page apart from shared bars; the other panes and
+    // their bars hide. Hiding tab bars keeps the scope. Back in normal every
+    // pane returns where it was, with its bars as their sharing says.
+    void paneScopeKeepsNestedSplitsAndBars()
+    {
+        QFETCH(bool, sharedTop); QFETCH(bool, sharedBottom);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        TabOptions options{QStringLiteral("nested")};
+        options.topBarSharing = sharedTop ? PaneBarSharing::Shared : PaneBarSharing::PerPane;
+        options.bottomBarSharing = sharedBottom ? PaneBarSharing::Shared : PaneBarSharing::PerPane;
+        const auto tab = manager.addTab(id, options);
+        const auto firstPane = f.pane(tab);
+        const auto targetPane = manager.splitPane(tab, firstPane, Placement::Right);
+        const auto thirdPane = manager.splitPane(tab, firstPane, Placement::Bottom);
+        QVERIFY(f.show(id));
+        QTRY_VERIFY(f.workspace->content(thirdPane));
+        QPointer<QQuickItem> first = f.workspace->content(firstPane), target = f.workspace->content(targetPane),
+                             third = f.workspace->content(thirdPane);
+        auto* firstTop = bar(); auto* targetTop = bar(); auto* firstBottom = bar(); auto* targetBottom = bar();
+        QVERIFY(f.workspace->setPaneBar(firstPane, firstTop, true)); QVERIFY(f.workspace->setPaneBar(targetPane, targetTop, true));
+        QVERIFY(f.workspace->setPaneBar(firstPane, firstBottom, false)); QVERIFY(f.workspace->setPaneBar(targetPane, targetBottom, false));
+        QVERIFY(manager.focusPane(tab, targetPane));
+        QTRY_VERIFY(shown(targetTop) && shown(targetBottom));
+        auto* page = f.dock(id)->existingPage(tab); QVERIFY(page);
+        QTRY_COMPARE(page->paneRects().size(), 3);
+        const auto frames = page->paneRects();
+        const auto model = manager.model().toJson();
+        const auto topParent = targetTop->parentItem(), bottomParent = targetBottom->parentItem();
+        QVERIFY(manager.setViewMode(id, ViewMode::PaneFullscreen));
+        QTRY_VERIFY(shown(target) && !shown(first) && !shown(third));
+        QCOMPARE(page->paneRects().keys(), QList<PaneId>{targetPane});
+        QCOMPARE(targetTop->parentItem(), topParent); QCOMPARE(targetBottom->parentItem(), bottomParent);
+        QVERIFY(shown(targetTop)); QVERIFY(shown(targetBottom));
+        QVERIFY(!shown(firstTop)); QVERIFY(!shown(firstBottom));
+        const auto targetFrame = page->paneRects().value(targetPane);
+        QCOMPARE(targetFrame.width(), qRound(page->width()));
+        QCOMPARE(targetFrame.height(), qRound(page->height()) - (sharedTop ? 22 : 0) - (sharedBottom ? 22 : 0));
+        QCOMPARE(f.dock(id)->tabBarRects().size(), 1);
+        QVERIFY(manager.setTabBarsVisible(id, false));
+        QTRY_VERIFY(f.dock(id)->tabBarRects().isEmpty());
+        QCOMPARE(manager.viewMode(id), ViewMode::PaneFullscreen); QVERIFY(shown(target));
+        QVERIFY(manager.setTabBarsVisible(id, true));
+        QVERIFY(manager.setViewMode(id, ViewMode::Normal));
+        QTRY_VERIFY(shown(first) && shown(target) && shown(third));
+        QTRY_COMPARE(page->paneRects(), frames);
+        QCOMPARE(shown(firstTop), !sharedTop); QCOMPARE(shown(firstBottom), !sharedBottom);
+        QVERIFY(shown(targetTop)); QVERIFY(shown(targetBottom));
+        QCOMPARE(f.workspace->content(firstPane), first.data()); QCOMPARE(f.workspace->content(targetPane), target.data());
+        QCOMPARE(f.workspace->content(thirdPane), third.data());
+        QCOMPARE(manager.model().toJson(), model);
     }
-    const auto pane = manager.model().tab(tab)->activePane;
-    const auto model = manager.model().toJson();
-    QVERIFY(manager.setViewMode(id, ViewMode(mode))); settle();
-    QCOMPARE(surface->tabBarRects().size(), GroupLocation(location) == GroupLocation::Central ? 0 : 1);
-    QVERIFY(content->isVisible()); QVERIFY(!manager.tabBarsVisible(id));
-    QVERIFY(manager.setZenMode(id, true)); settle();
-    QVERIFY(surface->tabBarRects().isEmpty()); QVERIFY(content->isVisible());
-    QVERIFY(manager.setZenMode(id, false)); settle();
-    QCOMPARE(surface->tabBarRects().size(), GroupLocation(location) == GroupLocation::Central ? 0 : 1);
-    QVERIFY(!manager.tabBarsVisible(id));
-    QVERIFY(manager.setViewMode(id, ViewMode::Normal)); settle();
-    QCOMPARE(surface->tabBarRects().size(), GroupLocation(location) == GroupLocation::Pinned ? 1 : 0);
-    if (GroupLocation(location) == GroupLocation::AutoHide) {
-        auto* title = workspace(manager, id)->findChild<QWidget*>("PeekTitleBar");
-        QVERIFY(title && title->isVisible());
+
+    void zenHidesAndRestoresEveryContentBar_data()
+    {
+        QTest::addColumn<int>("mode");
+        QTest::newRow("window") << int(ViewMode::WindowFullscreen);
+        QTest::newRow("group") << int(ViewMode::GroupFullscreen);
+        QTest::newRow("pane") << int(ViewMode::PaneFullscreen);
     }
-    QVERIFY(content->isVisible()); QCOMPARE(manager.paneWidget(pane), content);
-    QCOMPARE(manager.model().toJson(), model);
-}
-
-void FocusModeTest::hidingFocusedBarsPreservesTheActiveContent_data()
-{
-    QTest::addColumn<bool>("attached");
-    QTest::newRow("tab-header") << false;
-    QTest::newRow("attached-input") << true;
-}
-
-void FocusModeTest::hidingFocusedBarsPreservesTheActiveContent()
-{
-    QFETCH(bool, attached);
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    auto* page = new QWidget;
-    auto* layout = new QVBoxLayout(page); layout->addWidget(new QLabel("Passive content", page));
-    const auto tab = manager.addTab(id, page, {"Passive central content", "test.passive", {}});
-    auto* navigation = new QLineEdit("Attached navigation");
-    auto* pinned = new QTreeWidget;
-    pinned->addTopLevelItem(new QTreeWidgetItem(QStringList{"Pinned content"}));
-    const auto side = manager.addTab(id, pinned, {"Pinned focus target", "test.tree", {}});
-    QVERIFY(manager.setTabTopBar(side, navigation));
-    QVERIFY(manager.moveTabToEdge(side, Edge::Left, true));
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(workspace(manager, id)));
-    QVERIFY(manager.activateTab(tab));
-    QVERIFY(manager.setViewMode(id, ViewMode::WindowFullscreen)); settle();
-    QWidget* focus = navigation;
-    if (!attached) {
-        focus = nullptr;
-        for (auto* widget : workspace(manager, id)->findChildren<QWidget*>("TabGroup"))
-            if (auto* group = dynamic_cast<GroupTabs*>(widget);
-                group && group->property("groupId").toUuid() == manager.model().groupForTab(side)) focus = group->tabBar();
+    // In each fullscreen scope zen hides the tab's and both panes' bars and
+    // the content takes their room; leaving zen shows the same bars again
+    // where they were.
+    void zenHidesAndRestoresEveryContentBar()
+    {
+        QFETCH(int, mode);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        TabOptions options{QStringLiteral("bars")};
+        options.topBarSharing = options.bottomBarSharing = PaneBarSharing::PerPane;
+        const auto tab = manager.addTab(id, options);
+        const auto firstPane = f.pane(tab);
+        const auto secondPane = manager.splitPane(tab, firstPane, Placement::Bottom);
+        QVERIFY(f.show(id));
+        QTRY_VERIFY(f.workspace->content(secondPane));
+        QPointer<QQuickItem> first = f.workspace->content(firstPane), second = f.workspace->content(secondPane);
+        const QList<QQuickItem*> bars{bar(), bar(), bar(), bar(), bar(), bar()};
+        QVERIFY(f.workspace->setTabBar(tab, bars[0], true)); QVERIFY(f.workspace->setTabBar(tab, bars[1], false));
+        QVERIFY(f.workspace->setPaneBar(firstPane, bars[2], true)); QVERIFY(f.workspace->setPaneBar(firstPane, bars[3], false));
+        QVERIFY(f.workspace->setPaneBar(secondPane, bars[4], true)); QVERIFY(f.workspace->setPaneBar(secondPane, bars[5], false));
+        QVERIFY(manager.focusPane(tab, firstPane));
+        QVERIFY(manager.setViewMode(id, ViewMode(mode)));
+        QTRY_VERIFY(shown(bars[2]) && shown(bars[3]));
+        const auto model = manager.model().toJson();
+        QList<bool> visibility; QList<QQuickItem*> parents;
+        for (auto* item : bars) { visibility.append(shown(item)); parents.append(item->parentItem()); }
+        QVERIFY(manager.setZenMode(id, true));
+        QTRY_VERIFY(std::none_of(bars.cbegin(), bars.cend(), [](auto* item) { return shown(item); }));
+        QTRY_COMPARE(globalArea(first), f.dock(id)->existingPage(tab)->paneRects().value(firstPane));
+        QVERIFY(manager.setZenMode(id, false));
+        for (int index = 0; index < bars.size(); ++index) {
+            QTRY_COMPARE(shown(bars[index]), visibility[index]);
+            QCOMPARE(bars[index]->parentItem(), parents[index]);
+        }
+        QCOMPARE(f.workspace->content(firstPane), first.data()); QCOMPARE(f.workspace->content(secondPane), second.data());
+        QCOMPARE(manager.model().toJson(), model);
     }
-    QVERIFY(focus); focus->setFocus(); QTRY_COMPARE(QApplication::focusWidget(), focus);
-    QCOMPARE(manager.context(id).tab, tab);
-    const auto before = manager.model().toJson();
-    QVERIFY(manager.setZenMode(id, true)); settle();
-    QCOMPARE(manager.model().toJson(), before);
-    QCOMPARE(manager.context(id).tab, tab);
-    QVERIFY(!pinned->hasFocus());
-    QVERIFY(QApplication::focusWidget() == page || page->isAncestorOf(QApplication::focusWidget()));
-    QVERIFY(manager.setZenMode(id, false)); settle();
-    QCOMPARE(manager.model().toJson(), before);
-    QCOMPARE(manager.context(id).tab, tab);
-}
 
-void FocusModeTest::inactiveWindowKeepsItsContentFocusWithoutStealingTheOtherWindow()
-{
-    WindowManager manager;
-    const auto first = manager.createWindow();
-    auto* editor = new QPlainTextEdit("First window active content");
-    const auto tab = manager.addTab(first, editor, {"First", "test.editor", {}});
-    auto* pinned = new QTreeWidget;
-    const auto side = manager.addTab(first, pinned, {"Pinned", "test.tree", {}});
-    QVERIFY(manager.moveTabToEdge(side, Edge::Left, true));
-    const auto second = manager.createWindow();
-    auto* other = new QPlainTextEdit("Other window focus");
-    const auto otherTab = manager.addTab(second, other, {"Second", "test.editor", {}});
-    manager.showWindow(first); QVERIFY(QTest::qWaitForWindowExposed(workspace(manager, first)));
-    QVERIFY(manager.activateTab(tab)); QVERIFY(manager.setViewMode(first, ViewMode::WindowFullscreen)); settle();
-    QWidget* header = nullptr;
-    for (auto* widget : workspace(manager, first)->findChildren<QWidget*>("TabGroup"))
-        if (auto* group = dynamic_cast<GroupTabs*>(widget);
-            group && group->property("groupId").toUuid() == manager.model().groupForTab(side)) header = group->tabBar();
-    QVERIFY(header); header->setFocus(); QTRY_COMPARE(QApplication::focusWidget(), header);
-    QCOMPARE(manager.context(first).tab, tab);
-    manager.showWindow(second); QVERIFY(QTest::qWaitForWindowExposed(workspace(manager, second)));
-    QVERIFY(manager.focusPane(otherTab, manager.model().tab(otherTab)->activePane));
-    QTRY_COMPARE(QApplication::focusWidget(), other);
-    const auto before = manager.model().toJson();
-    QVERIFY(manager.setZenMode(first, true)); settle();
-    QCOMPARE(QApplication::focusWidget(), other);
-    QCOMPARE(manager.model().toJson(), before);
-    manager.showWindow(first);
-    QTRY_VERIFY(workspace(manager, first)->isActiveWindow());
-    QTRY_COMPARE(QApplication::focusWidget(), editor);
-    QCOMPARE(manager.model().toJson(), before);
-    QCOMPARE(manager.context(first).tab, tab);
-}
-
-void FocusModeTest::autoHideActivationRevalidatesAfterHostNotification_data()
-{
-    QTest::addColumn<QString>("mutation");
-    for (const auto* mutation : {"move-target", "pin-target", "close-target", "destroy-manager",
-                                 "open-other-tab", "cancel-peek"})
-        QTest::newRow(mutation) << QString::fromLatin1(mutation);
-}
-
-void FocusModeTest::autoHideActivationRevalidatesAfterHostNotification()
-{
-    QFETCH(QString, mutation);
-    auto manager = std::make_unique<WindowManager>();
-    const auto id = manager->createWindow();
-    const auto keeper = manager->addTab(id, new QPlainTextEdit("Keeper"), {"Keeper", "test.editor", {}});
-    QPointer<QPlainTextEdit> content = new QPlainTextEdit("Target retains its widget");
-    const auto tab = manager->addTab(id, content, {"Target", "test.editor", {}});
-    QVERIFY(manager->moveTabToEdge(tab, Edge::Left));
-    const auto group = manager->model().groupForTab(tab);
-    const auto pane = manager->model().tab(tab)->activePane;
-    auto* otherContent = new QPlainTextEdit("The newer peek owns this content");
-    const auto other = manager->addTab(id, otherContent, {"Other", "test.editor", {}});
-    QVERIFY(manager->moveTabToEdge(other, Edge::Right));
-    const auto otherGroup = manager->model().groupForTab(other);
-    manager->showWindow(id);
-    QVERIFY(QTest::qWaitForWindowExposed(workspace(*manager, id)));
-    QVERIFY(manager->activateTab(keeper)); settle();
-    QPointer<WindowManager> owner(manager.get());
-    QPointer<WorkspaceWindow> window(workspace(*manager, id));
-    QPointer<DockSurface> surface(window->surface());
-    bool notified = false;
-    bool mutationSucceeded = false;
-    connect(manager.get(), &WindowManager::layoutChanged, this, [&] {
-        if (notified) return;
-        notified = true;
-        if (mutation == "move-target") mutationSucceeded = manager->moveTabToEdge(tab, Edge::Top);
-        else if (mutation == "pin-target") mutationSucceeded = manager->pinTab(tab, true);
-        else if (mutation == "close-target") mutationSucceeded = manager->closeTab(tab);
-        else if (mutation == "destroy-manager") { manager.reset(); mutationSucceeded = true; }
-        else if (mutation == "open-other-tab") { surface->showEdgeGroup(otherGroup, other); mutationSucceeded = true; }
-        else { surface->closePeek(); mutationSucceeded = true; }
-    });
-    // Activating an auto-hide tab calls updateActive, whose model transaction
-    // replaces the borrowed GroupRecord before notifying this host. Every
-    // mutation below must take effect before the original peek can continue.
-    bool activated = false;
-    if (mutation == "open-other-tab" || mutation == "cancel-peek") surface->showEdgeGroup(group, tab);
-    else activated = manager->activateTab(tab);
-    QVERIFY(notified); QVERIFY(mutationSucceeded);
-    if (mutation == "destroy-manager") {
-        QVERIFY(!activated); QVERIFY(!owner); QVERIFY(!window); QVERIFY(!surface); QVERIFY(!content);
-        settle();
-        return;
+    // Two windows keep their own scope and zen: one window's zen hides its
+    // bar while the other enters and leaves pane fullscreen with its bar shown.
+    void contentScopesAreIndependentAcrossWindows()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto firstWindow = f.window(), secondWindow = f.window();
+        const auto firstTab = manager.addTab(firstWindow, {QStringLiteral("first")});
+        const auto secondTab = manager.addTab(secondWindow, {QStringLiteral("second")});
+        QVERIFY(f.show(firstWindow)); QVERIFY(f.show(secondWindow));
+        QPointer<QQuickItem> first = f.content(firstTab), second = f.content(secondTab);
+        auto* firstBar = bar(); auto* secondBar = bar();
+        QVERIFY(f.workspace->setTabBar(firstTab, firstBar, true)); QVERIFY(f.workspace->setTabBar(secondTab, secondBar, true));
+        QTRY_VERIFY(shown(firstBar) && shown(secondBar));
+        QVERIFY(manager.activateTab(firstTab)); QVERIFY(manager.setViewMode(firstWindow, ViewMode::GroupFullscreen));
+        QVERIFY(manager.setZenMode(firstWindow, true));
+        QVERIFY(manager.activateTab(secondTab)); QVERIFY(manager.setViewMode(secondWindow, ViewMode::PaneFullscreen));
+        QTRY_VERIFY(!shown(firstBar)); QTRY_VERIFY(shown(secondBar));
+        QVERIFY(manager.setViewMode(secondWindow, ViewMode::Normal));
+        QTRY_VERIFY(shown(secondBar)); QVERIFY(!shown(firstBar));
+        QVERIFY(manager.setZenMode(firstWindow, false));
+        QTRY_VERIFY(shown(firstBar)); QVERIFY(shown(secondBar));
+        QCOMPARE(f.content(firstTab), first.data()); QCOMPARE(f.content(secondTab), second.data());
     }
-    QVERIFY(owner); QVERIFY(window); QVERIFY(surface);
-    if (mutation == "close-target") {
-        QVERIFY(!activated); QVERIFY(!manager->model().tab(tab));
-        QVERIFY(!surface->findChild<QWidget*>("PeekPanel"));
-        settle(); QVERIFY(!content);
-    } else if (mutation == "open-other-tab") {
-        auto* panel = surface->findChild<QWidget*>("PeekPanel"); QVERIFY(panel);
-        QVERIFY(panel->isAncestorOf(otherContent)); QVERIFY(otherContent->isVisible());
-        QVERIFY(!panel->isAncestorOf(content)); QCOMPARE(manager->context(id).tab, other);
-        QCOMPARE(manager->paneWidget(pane), content.data());
-    } else {
-        QVERIFY(!surface->findChild<QWidget*>("PeekPanel"));
-        QCOMPARE(manager->paneWidget(pane), content.data());
-        if (mutation == "pin-target") {
-            QVERIFY(activated);
-            QCOMPARE(manager->model().group(manager->model().groupForTab(tab))->location, GroupLocation::Pinned);
-            QVERIFY(content->isVisible());
-        } else if (mutation == "move-target") {
-            QVERIFY(activated);
-            QCOMPARE(manager->model().group(manager->model().groupForTab(tab))->edge, Edge::Top);
-            // The obsolete left-edge request was canceled by the rebuild. A
-            // subsequent activation must create the newly located top peek.
-            QVERIFY(manager->activateTab(tab));
-            auto* panel = surface->findChild<QWidget*>("PeekPanel"); QVERIFY(panel);
-            QVERIFY(panel->isAncestorOf(content)); QVERIFY(content->isVisible());
-            auto* handle = panel->findChild<QWidget*>("PeekResizeHandle"); QVERIFY(handle);
-            QCOMPARE(handle->property("edge").toInt(), int(Edge::Top));
+
+    // Selecting another tab of the group keeps group fullscreen and shows
+    // that tab's content in the one group.
+    void groupScopeSurvivesSelectingAnotherTab()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        const auto firstTab = manager.addTab(id, {QStringLiteral("first")});
+        const auto secondTab = manager.addTab(id, {QStringLiteral("second")});
+        const auto other = manager.addTab(id, {QStringLiteral("other")});
+        QVERIFY(manager.moveTab(other, manager.model().groupForTab(firstTab), Placement::Right));
+        QVERIFY(f.show(id));
+        QVERIFY(manager.activateTab(firstTab));
+        QVERIFY(manager.setViewMode(id, ViewMode::GroupFullscreen));
+        QVERIFY(manager.activateTab(secondTab));
+        QCOMPARE(manager.viewMode(id), ViewMode::GroupFullscreen);
+        QTRY_VERIFY(shown(f.content(secondTab)));
+        QTRY_VERIFY(!shown(f.content(other))); QVERIFY(!shown(f.content(firstTab)));
+        QCOMPARE(f.dock(id)->groupRects().keys(), QList<GroupId>{manager.model().groupForTab(secondTab)});
+    }
+
+    // Pane fullscreen follows its pane to another tab of the window: the
+    // same content shows, in that tab's group alone.
+    void paneScopeFollowsSameWindowMovement()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        const auto firstTab = manager.addTab(id, {QStringLiteral("source")});
+        const auto pane = manager.splitPane(firstTab, f.pane(firstTab), Placement::Right);
+        const auto secondTab = manager.addTab(id, {QStringLiteral("destination")});
+        QVERIFY(manager.moveTab(secondTab, manager.model().groupForTab(firstTab), Placement::Bottom));
+        QVERIFY(f.show(id));
+        QVERIFY(manager.activateTab(firstTab)); QVERIFY(manager.focusPane(firstTab, pane));
+        QTRY_VERIFY(f.workspace->content(pane));
+        QPointer<QQuickItem> target = f.workspace->content(pane);
+        QVERIFY(manager.setViewMode(id, ViewMode::PaneFullscreen));
+        QVERIFY(manager.movePane(firstTab, pane, secondTab));
+        QCOMPARE(manager.viewMode(id), ViewMode::PaneFullscreen);
+        QCOMPARE(manager.windowViewState(id).pane, pane);
+        QCOMPARE(manager.windowViewState(id).tab, secondTab);
+        QCOMPARE(f.workspace->content(pane), target.data());
+        QTRY_VERIFY(shown(target));
+        QTRY_COMPARE(f.dock(id)->groupRects().keys(), QList<GroupId>{manager.model().groupForTab(secondTab)});
+    }
+
+    // Closing the scope's target leaves the scope and shows what remains.
+    void closingTheTargetRestoresRemainingContent()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        const auto remainingTab = manager.addTab(id, {QStringLiteral("remaining")});
+        const auto targetTab = manager.addTab(id, {QStringLiteral("target")});
+        QVERIFY(manager.moveTab(targetTab, manager.model().groupForTab(remainingTab), Placement::Right));
+        QVERIFY(f.show(id));
+        QVERIFY(manager.activateTab(targetTab));
+        QVERIFY(manager.setViewMode(id, ViewMode::PaneFullscreen));
+        QTRY_VERIFY(!shown(f.content(remainingTab)));
+        QVERIFY(manager.closeTab(targetTab));
+        QCOMPARE(manager.viewMode(id), ViewMode::Normal);
+        QTRY_VERIFY(shown(f.content(remainingTab)));
+        QCOMPARE(f.dock(id)->groupRects().size(), 1);
+    }
+
+    void clickingASidebarTabLeavesTheScope_data()
+    {
+        QTest::addColumn<int>("mode");
+        QTest::newRow("group") << int(ViewMode::GroupFullscreen);
+        QTest::newRow("pane") << int(ViewMode::PaneFullscreen);
+    }
+    // Clicking a sidebar tab outside a group or pane scope goes back to
+    // window fullscreen and opens that tab's panel.
+    void clickingASidebarTabLeavesTheScope()
+    {
+        QFETCH(int, mode);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        const auto center = manager.addTab(id, {QStringLiteral("center")});
+        const auto rail = manager.addTab(id, {QStringLiteral("rail")});
+        QVERIFY(manager.moveTabToEdge(rail, Edge::Left));
+        QVERIFY(f.show(id));
+        QVERIFY(manager.activateTab(center)); QVERIFY(manager.setViewMode(id, ViewMode(mode)));
+        quick::RailButtonItem* button = nullptr;
+        QTRY_VERIFY((button = f.railButton(id, rail)));
+        QTRY_VERIFY(f.dock(id)->groupRects().size() == 1);
+        QTest::mouseClick(f.view(id), Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+        QTRY_COMPARE(manager.viewMode(id), ViewMode::WindowFullscreen);
+        QTRY_VERIFY(shown(f.content(rail)));
+        QCOMPARE(manager.model().groupForTab(rail), manager.context(id).group);
+        QVERIFY(f.dock(id)->peek()); QCOMPARE(f.dock(id)->peekTab(), rail);
+    }
+
+    void hiddenHeadersKeepTheirPlace_data()
+    {
+        QTest::addColumn<int>("location"); QTest::addColumn<bool>("floating"); QTest::addColumn<int>("mode");
+        for (const auto mode : {ViewMode::GroupFullscreen, ViewMode::PaneFullscreen}) {
+            const auto suffix = mode == ViewMode::GroupFullscreen ? QStringLiteral("group") : QStringLiteral("pane");
+            QTest::newRow(qPrintable("central-" + suffix)) << int(GroupLocation::Central) << false << int(mode);
+            QTest::newRow(qPrintable("floating-" + suffix)) << int(GroupLocation::Central) << true << int(mode);
+            QTest::newRow(qPrintable("pinned-" + suffix)) << int(GroupLocation::Pinned) << false << int(mode);
+            QTest::newRow(qPrintable("autohide-" + suffix)) << int(GroupLocation::AutoHide) << false << int(mode);
         }
     }
-    QVERIFY(manager->model().validate());
-}
+    // With tab bars hidden, a pinned group keeps its header and an open
+    // sidebar panel its title, in a normal window and in either scope; zen
+    // hides every header, and leaving it brings back the same ones. The
+    // content and layout stay.
+    void hiddenHeadersKeepTheirPlace()
+    {
+        QFETCH(int, location); QFETCH(bool, floating); QFETCH(int, mode);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto owner = f.window();
+        manager.addTab(owner, {QStringLiteral("owner")});
+        const auto id = floating ? f.window(WindowKind::Floating, owner) : owner;
+        const auto tab = manager.addTab(id, {QStringLiteral("header policy")});
+        if (GroupLocation(location) != GroupLocation::Central)
+            QVERIFY(manager.moveTabToEdge(tab, Edge::Left, GroupLocation(location) == GroupLocation::Pinned));
+        QVERIFY(f.show(id));
+        QVERIFY(manager.activateTab(tab));
+        QTRY_VERIFY(shown(f.content(tab)));
+        QPointer<QQuickItem> content = f.content(tab);
+        QVERIFY(manager.setTabBarsVisible(id, false));
+        auto* dock = f.dock(id);
+        const auto pinned = GroupLocation(location) == GroupLocation::Pinned ? 1 : 0;
+        QTRY_COMPARE(dock->tabBarRects().size(), pinned);
+        const auto peekTitled = [&] { return GroupLocation(location) != GroupLocation::AutoHide || (shown(dock->peek()) && dock->peek()->page()
+            && dock->peek()->page()->y() > 1); };
+        QVERIFY(peekTitled());
+        const auto model = manager.model().toJson();
+        QVERIFY(manager.setViewMode(id, ViewMode(mode)));
+        QTRY_COMPARE(dock->tabBarRects().size(), GroupLocation(location) == GroupLocation::Central ? 0 : 1);
+        QTRY_VERIFY(shown(content)); QVERIFY(!manager.tabBarsVisible(id));
+        QVERIFY(manager.setZenMode(id, true));
+        QTRY_VERIFY(dock->tabBarRects().isEmpty()); QVERIFY(shown(content));
+        QVERIFY(manager.setZenMode(id, false));
+        QTRY_COMPARE(dock->tabBarRects().size(), GroupLocation(location) == GroupLocation::Central ? 0 : 1);
+        QVERIFY(!manager.tabBarsVisible(id));
+        QVERIFY(manager.setViewMode(id, ViewMode::Normal));
+        QTRY_COMPARE(dock->tabBarRects().size(), pinned);
+        if (GroupLocation(location) == GroupLocation::AutoHide) QVERIFY(manager.activateTab(tab));
+        QTRY_VERIFY(shown(content)); QVERIFY(peekTitled());
+        QCOMPARE(f.content(tab), content.data());
+        QCOMPARE(manager.model().toJson(), model);
+    }
 
-void FocusModeTest::closingAnExistingPeekPreservesTheNewerRequest()
-{
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    manager.addTab(id, new QPlainTextEdit("Keeper"), {"Keeper", "test.editor", {}});
-    auto* first = new QPlainTextEdit("The old peek must return this content safely");
-    const auto firstTab = manager.addTab(id, first, {"First peek", "test.editor", {}});
-    QVERIFY(manager.moveTabToEdge(firstTab, Edge::Left));
-    auto* newer = new QPlainTextEdit("The newer peek must remain open");
-    const auto newerTab = manager.addTab(id, newer, {"Newer peek", "test.editor", {}});
-    QVERIFY(manager.moveTabToEdge(newerTab, Edge::Right));
-    manager.showWindow(id); QVERIFY(QTest::qWaitForWindowExposed(workspace(manager, id)));
-    QVERIFY(manager.activateTab(firstTab));
-    auto* surface = workspace(manager, id)->surface();
-    QPointer<QWidget> oldPanel = surface->findChild<QWidget*>("PeekPanel"); QVERIFY(oldPanel);
-    QPointer<TabContent> firstPage = tabView(first); QVERIFY(firstPage);
-    const auto firstGroup = manager.model().groupForTab(firstTab);
-    const auto newerGroup = manager.model().groupForTab(newerTab);
-    ParentChangeCallback callback;
-    bool reopened = false;
-    callback.changed = [&] {
-        if (reopened || firstPage->parentWidget() != surface) return;
-        reopened = true;
-        surface->showEdgeGroup(newerGroup, newerTab);
-    };
-    firstPage->installEventFilter(&callback);
-    // Parking the old page emits ParentChange synchronously inside closePeek.
-    // A newly opened panel there must invalidate the outer replacement request.
-    surface->showEdgeGroup(firstGroup, firstTab);
-    QVERIFY(reopened); QVERIFY(!oldPanel); QVERIFY(firstPage);
-    auto* panel = surface->findChild<QWidget*>("PeekPanel"); QVERIFY(panel);
-    QCOMPARE(surface->findChildren<QWidget*>("PeekPanel").size(), 1);
-    QVERIFY(panel->isAncestorOf(newer)); QVERIFY(newer->isVisible());
-    QVERIFY(!panel->isAncestorOf(first)); QVERIFY(!first->isVisible());
-    QCOMPARE(manager.context(id).tab, newerTab);
-    QCOMPARE(manager.paneWidget(manager.model().tab(firstTab)->activePane), first);
-    QCOMPARE(manager.paneWidget(manager.model().tab(newerTab)->activePane), newer);
-    QVERIFY(manager.model().validate());
-}
+    void zenMovesTheFocusFromHiddenBarsToTheActiveContent_data()
+    {
+        QTest::addColumn<bool>("attached");
+        QTest::newRow("tab-header") << false;
+        QTest::newRow("attached-input") << true;
+    }
+    // Entering zen moves the focus out of the bars it hides. From a pinned
+    // group's header it goes to the current central content, not to the
+    // pinned one. A bar is part of its tab: focusing it makes that tab
+    // current, and the focus goes to its content. The layout stays.
+    void zenMovesTheFocusFromHiddenBarsToTheActiveContent()
+    {
+        QFETCH(bool, attached);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        const auto tab = manager.addTab(id, {QStringLiteral("Central content")});
+        const auto side = manager.addTab(id, {QStringLiteral("Pinned focus target")});
+        QVERIFY(manager.moveTabToEdge(side, Edge::Left, true));
+        QVERIFY(f.show(id));
+        auto* navigation = bar();
+        QVERIFY(f.workspace->setTabBar(side, navigation, true));
+        QVERIFY(manager.activateTab(tab));
+        QVERIFY(manager.setViewMode(id, ViewMode::WindowFullscreen));
+        QQuickItem* focus = navigation;
+        if (!attached) {
+            QTRY_VERIFY(f.dock(id)->group(manager.model().groupForTab(side)));
+            focus = f.dock(id)->group(manager.model().groupForTab(side))->tabBar();
+        }
+        QTRY_VERIFY(shown(focus));
+        focus->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(focus->hasActiveFocus());
+        const auto current = attached ? side : tab, other = attached ? tab : side;
+        QTRY_COMPARE(manager.context(id).tab, current);
+        const auto before = manager.model().toJson();
+        QVERIFY(manager.setZenMode(id, true));
+        QTRY_VERIFY(f.content(current)->hasActiveFocus());
+        QVERIFY(!f.content(other)->hasActiveFocus());
+        QCOMPARE(manager.model().toJson(), before);
+        QCOMPARE(manager.context(id).tab, current);
+        QVERIFY(manager.setZenMode(id, false));
+        QCOMPARE(manager.model().toJson(), before);
+        QCOMPARE(manager.context(id).tab, current);
+    }
+
+    // Zen in a window that is not active leaves the other window's focus
+    // alone, even with the window's own focus in a header that zen hides;
+    // activating the window again gives its central content the focus.
+    void inactiveWindowKeepsItsContentFocusWithoutStealingTheOtherWindow()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto first = f.window();
+        const auto tab = manager.addTab(first, {QStringLiteral("First")});
+        const auto side = manager.addTab(first, {QStringLiteral("Pinned")});
+        QVERIFY(manager.moveTabToEdge(side, Edge::Left, true));
+        QVERIFY(manager.activateTab(tab));
+        QVERIFY(f.show(first));
+        QVERIFY(manager.setViewMode(first, ViewMode::WindowFullscreen));
+        QTRY_VERIFY(f.view(first)->windowStates() & Qt::WindowFullScreen);
+        QTRY_VERIFY(f.dock(first)->group(manager.model().groupForTab(side)));
+        auto* header = f.dock(first)->group(manager.model().groupForTab(side))->tabBar();
+        header->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(header->hasActiveFocus());
+        QCOMPARE(manager.context(first).tab, tab);
+        // A window opened now comes to the front over the full screen one.
+        const auto second = f.window();
+        const auto otherTab = manager.addTab(second, {QStringLiteral("Second")});
+        QVERIFY(f.show(second));
+        QVERIFY(manager.focusPane(otherTab, f.pane(otherTab)));
+        QTRY_VERIFY(f.content(otherTab)->hasActiveFocus());
+        const auto before = manager.model().toJson();
+        QVERIFY(manager.setZenMode(first, true));
+        settle();
+        QCOMPARE(QGuiApplication::focusWindow(), f.view(second));
+        QVERIFY(f.content(otherTab)->hasActiveFocus());
+        QCOMPARE(manager.model().toJson(), before);
+        QVERIFY(f.show(first));
+        QTRY_VERIFY(f.content(tab)->hasActiveFocus());
+        QCOMPARE(manager.model().toJson(), before);
+        QCOMPARE(manager.context(first).tab, tab);
+    }
+
+    void sidebarPanelFollowsChangesMadeWhileItOpens_data()
+    {
+        QTest::addColumn<QString>("change");
+        for (const auto* change : {"move-target", "pin-target", "close-target", "destroy-manager", "open-other-tab", "cancel-panel"})
+            QTest::newRow(change) << QString::fromLatin1(change);
+    }
+    // Opening a sidebar tab notifies the host, which can change the layout
+    // right there. The opening then follows the newest state: a moved or
+    // pinned tab shows where it went, a closed one or a deleted workspace
+    // leaves nothing, and a panel the host opened or closed stays so.
+    void sidebarPanelFollowsChangesMadeWhileItOpens()
+    {
+        QFETCH(QString, change);
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        const auto keeper = manager.addTab(id, {QStringLiteral("Keeper")});
+        const auto tab = manager.addTab(id, {QStringLiteral("Target")});
+        QVERIFY(manager.moveTabToEdge(tab, Edge::Left));
+        const auto group = manager.model().groupForTab(tab);
+        const auto pane = f.pane(tab);
+        const auto other = manager.addTab(id, {QStringLiteral("Other")});
+        QVERIFY(manager.moveTabToEdge(other, Edge::Right));
+        const auto otherGroup = manager.model().groupForTab(other);
+        QVERIFY(manager.activateTab(keeper));
+        QVERIFY(f.show(id));
+        QTRY_VERIFY(f.content(tab) && f.content(other));
+        QVERIFY(!f.dock(id)->peek());
+        QPointer<QQuickItem> content = f.content(tab), otherContent = f.content(other);
+        QPointer<WindowManager> owner(f.manager.get());
+        QPointer<QQuickWindow> window(f.view(id));
+        QPointer<quick::DockSurfaceItem> dock(f.dock(id));
+        bool notified = false, changed = false;
+        connect(f.manager.get(), &WindowManager::layoutChanged, this, [&] {
+            if (notified) return;
+            notified = true;
+            if (change == "move-target") changed = f.manager->moveTabToEdge(tab, Edge::Top);
+            else if (change == "pin-target") changed = f.manager->pinTab(tab, true);
+            else if (change == "close-target") changed = f.manager->closeTab(tab);
+            else if (change == "destroy-manager") { f.workspace.reset(); f.manager.reset(); changed = true; }
+            else if (change == "open-other-tab") { dock->showPeek(otherGroup, other); changed = true; }
+            else { dock->closePeek(); changed = true; }
+        });
+        bool activated = false;
+        if (change == "open-other-tab" || change == "cancel-panel") dock->showPeek(group, tab);
+        else activated = manager.activateTab(tab);
+        QVERIFY(notified); QVERIFY(changed);
+        if (change == "destroy-manager") {
+            QVERIFY(!activated); QVERIFY(!owner); QVERIFY(!window); QVERIFY(!dock);
+            settle(); QVERIFY(!content);
+            return;
+        }
+        QVERIFY(owner); QVERIFY(window); QVERIFY(dock);
+        if (change == "close-target") {
+            QVERIFY(!activated); QVERIFY(!manager.model().tab(tab));
+            QVERIFY(!shown(dock->peek()));
+            settle(); QVERIFY(!content);
+        } else if (change == "open-other-tab") {
+            QCOMPARE(dock->peekTab(), other);
+            QTRY_VERIFY(shown(otherContent)); QVERIFY(!shown(content));
+            QCOMPARE(manager.context(id).tab, other);
+            QCOMPARE(f.workspace->content(pane), content.data());
+        } else {
+            QCOMPARE(f.workspace->content(pane), content.data());
+            if (change == "pin-target") {
+                QVERIFY(activated);
+                QCOMPARE(manager.model().group(manager.model().groupForTab(tab))->location, GroupLocation::Pinned);
+                QVERIFY(!shown(dock->peek()));
+                QTRY_VERIFY(shown(content));
+            } else if (change == "move-target") {
+                QVERIFY(activated);
+                QCOMPARE(manager.model().group(manager.model().groupForTab(tab))->edge, Edge::Top);
+                // The left request went with the move; opening it again
+                // opens the top panel.
+                QVERIFY(manager.activateTab(tab));
+                QTRY_COMPARE(dock->peekTab(), tab);
+                QTRY_VERIFY(shown(content));
+                QVERIFY(dock->peek()->y() < dock->height() / 2 && dock->peek()->width() > dock->peek()->height());
+            } else {
+                QVERIFY(!shown(dock->peek())); QVERIFY(!shown(content));
+            }
+        }
+        QVERIFY(manager.model().validate());
+    }
+
+    // Closing the old panel parks its page; if the host opens another panel
+    // from that change, the newer panel wins over the one being replaced.
+    void closingAnExistingPanelKeepsTheNewerRequest()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        manager.addTab(id, {QStringLiteral("Keeper")});
+        const auto firstTab = manager.addTab(id, {QStringLiteral("First panel")});
+        QVERIFY(manager.moveTabToEdge(firstTab, Edge::Left));
+        const auto newerTab = manager.addTab(id, {QStringLiteral("Newer panel")});
+        QVERIFY(manager.moveTabToEdge(newerTab, Edge::Right));
+        QVERIFY(f.show(id));
+        QVERIFY(manager.activateTab(firstTab));
+        auto* dock = f.dock(id);
+        QTRY_COMPARE(dock->peekTab(), firstTab);
+        QTRY_VERIFY(shown(f.content(firstTab)));
+        QPointer<QQuickItem> first = f.content(firstTab);
+        QTRY_VERIFY(f.content(newerTab));
+        QPointer<QQuickItem> newer = f.content(newerTab);
+        QPointer<quick::TabContentItem> firstPage = dock->existingPage(firstTab); QVERIFY(firstPage);
+        QPointer<QQuickItem> panel = dock->peek();
+        const auto firstGroup = manager.model().groupForTab(firstTab);
+        const auto newerGroup = manager.model().groupForTab(newerTab);
+        bool reopened = false;
+        connect(firstPage.data(), &QQuickItem::parentChanged, this, [&] {
+            // The old panel parks the page: the host opens another one.
+            if (reopened || firstPage->parentItem()) return;
+            reopened = true;
+            dock->showPeek(newerGroup, newerTab);
+        });
+        dock->showPeek(firstGroup, firstTab);
+        QVERIFY(reopened); QVERIFY(firstPage); QVERIFY(!panel);
+        QCOMPARE(dock->peekTab(), newerTab);
+        QCOMPARE(dock->findChildren<quick::PeekItem*>().size(), 1);
+        QTRY_VERIFY(shown(newer)); QVERIFY(!shown(first));
+        QCOMPARE(manager.context(id).tab, newerTab);
+        QCOMPARE(f.content(firstTab), first.data()); QCOMPARE(f.content(newerTab), newer.data());
+        QVERIFY(manager.model().validate());
+    }
+};
 
 QTEST_MAIN(FocusModeTest)
 #include "focus_mode_test.moc"
