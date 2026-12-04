@@ -643,16 +643,19 @@ private slots:
         QTRY_VERIFY(!bottom);
     }
 
-    // An extracted pane takes its content and its own bars to its new
-    // window; the tab it left keeps its bar, and closing the new tab
-    // releases the bars that moved.
+    // An extracted pane takes its content, its own bars and its tab's bar
+    // policies to its new window, from a floating one too; the tab it left
+    // keeps its bar. Moved back, the new tab takes its bars along, and
+    // closing it releases the bars that moved.
     void anExtractedPaneTakesItsOwnBars()
     {
         WindowManager manager(WindowManager::Presentation::External);
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
-        const auto tab = manager.addTab(window, {QStringLiteral("Source")});
+        const auto root = manager.createWindow();
+        TabOptions options{QStringLiteral("Source")};
+        options.topBarSharing = PaneBarSharing::PerPane;
+        const auto tab = manager.addTab(root, options);
         const auto first = manager.model().tab(tab)->activePane;
         const auto second = manager.splitPane(tab, first, Placement::Right);
         QTRY_VERIFY(workspace.content(second));
@@ -661,8 +664,16 @@ private slots:
         QVERIFY(workspace.setTabBar(tab, fallback, true));
         QVERIFY(workspace.setPaneBar(second, top, true));
         QVERIFY(workspace.setPaneBar(second, bottom, false));
+        // The tab and its bars float first.
+        const auto window = manager.detachTab(tab);
+        QVERIFY(!window.isNull());
+        QTRY_VERIFY(workspace.window(window));
+        QTRY_COMPARE(top->window(), workspace.window(window));
+        QCOMPARE(manager.tabOptions(tab).topBarSharing, PaneBarSharing::PerPane);
         const auto extracted = manager.extractPane(tab, second);
         QVERIFY(!extracted.isNull() && extracted != tab);
+        QCOMPARE(manager.tabOptions(extracted).topBarSharing, PaneBarSharing::PerPane);
+        QCOMPARE(manager.tabOptions(extracted).bottomBarSharing, PaneBarSharing::Shared);
         const auto target = manager.model().group(manager.model().groupForTab(extracted))->windowId;
         QVERIFY(target != window);
         QTRY_VERIFY(workspace.window(target));
@@ -672,6 +683,12 @@ private slots:
         QCOMPARE(bottom->window(), workspace.window(target));
         QTRY_VERIFY(fallback->isVisible());
         QCOMPARE(fallback->window(), workspace.window(window));
+        // Moved back beside its source, the tab takes its bars along.
+        QVERIFY(manager.moveTab(extracted, manager.model().groupForTab(tab)));
+        QVERIFY(manager.activateTab(extracted));
+        QTRY_COMPARE(top->window(), workspace.window(window));
+        QCOMPARE(manager.tabOptions(extracted).topBarSharing, PaneBarSharing::PerPane);
+        QCOMPARE(workspace.content(second), content.data());
         QVERIFY(manager.closeTab(extracted));
         QTRY_VERIFY(!top && !bottom);
         QVERIFY(fallback);
@@ -680,19 +697,26 @@ private slots:
     void barsFollowTheirSharingPolicy_data()
     {
         QTest::addColumn<bool>("perPane");
-        QTest::newRow("shared") << false;
-        QTest::newRow("per-pane") << true;
+        QTest::addColumn<bool>("bottomPerPane");
+        QTest::newRow("shared") << false << false;
+        QTest::newRow("top-per-pane") << true << false;
+        QTest::newRow("bottom-per-pane") << false << true;
+        QTest::newRow("per-pane") << true << true;
     }
 
+    // The top and bottom policies apply on their own: a shared bar shows the
+    // focused pane's bar once, per-pane bars show in every pane. Focusing
+    // another pane changes the bars, not the panes' places.
     void barsFollowTheirSharingPolicy()
     {
-        QFETCH(bool, perPane);
+        QFETCH(bool, perPane); QFETCH(bool, bottomPerPane);
         WindowManager manager(WindowManager::Presentation::External);
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
         TabOptions options{QStringLiteral("Bars")};
-        options.topBarSharing = options.bottomBarSharing = perPane ? PaneBarSharing::PerPane : PaneBarSharing::Shared;
+        options.topBarSharing = perPane ? PaneBarSharing::PerPane : PaneBarSharing::Shared;
+        options.bottomBarSharing = bottomPerPane ? PaneBarSharing::PerPane : PaneBarSharing::Shared;
         const auto tab = manager.addTab(window, options);
         const auto left = manager.model().tab(tab)->activePane;
         const auto right = manager.splitPane(tab, left, Placement::Right);
@@ -715,12 +739,15 @@ private slots:
         QTRY_VERIFY(rightTop->isVisible() && rightBottom->isVisible());
         QTRY_VERIFY(dock->minimumSize().height() > minimum.height());
         QCOMPARE(leftTop->isVisible(), perPane);
-        QCOMPARE(leftBottom->isVisible(), perPane);
+        QCOMPARE(leftBottom->isVisible(), bottomPerPane);
         QCOMPARE(tabTop->isVisible(), perPane);
-        QCOMPARE(tabBottom->isVisible(), perPane);
+        QCOMPARE(tabBottom->isVisible(), bottomPerPane);
         for (const auto pane : {left, right}) {
+            // A shared bar is the focused pane's, which clicking a bar changes.
+            const auto shown = bottomPerPane ? pane : manager.model().tab(tab)->activePane;
             auto* top = perPane && pane == left ? leftTop : rightTop;
-            auto* bottom = perPane && pane == left ? leftBottom : rightBottom;
+            auto* bottom = shown == left ? leftBottom : rightBottom;
+            QTRY_VERIFY(top->isVisible() && bottom->isVisible());
             QVERIFY(!area(top).intersects(area(workspace.content(pane))));
             QVERIFY(!area(bottom).intersects(area(workspace.content(pane))));
             const QPoint point(qRound(area(workspace.content(pane)).center().x()), qRound(area(top).center().y()));
@@ -732,9 +759,18 @@ private slots:
         const int beforeGrowth = dock->minimumSize().height();
         rightBottom->setImplicitHeight(rightBottom->implicitHeight() + 40);
         QTRY_VERIFY(dock->minimumSize().height() > beforeGrowth);
+        rightBottom->setImplicitHeight(leftBottom->implicitHeight());
+        QTRY_VERIFY(dock->minimumSize().height() == beforeGrowth);
+        QVERIFY(manager.focusPane(tab, right));
+        QTRY_VERIFY(rightTop->isVisible() && rightBottom->isVisible());
+        QTRY_COMPARE(area(workspace.content(right)).bottom(), area(rightBottom).top());
+        const auto places = std::pair(area(workspace.content(left)), area(workspace.content(right)));
+        QVERIFY(manager.focusPane(tab, left));
+        QTRY_VERIFY(leftTop->isVisible() && leftBottom->isVisible());
+        QTRY_COMPARE(rightTop->isVisible(), perPane);
+        QTRY_COMPARE(rightBottom->isVisible(), bottomPerPane);
+        QCOMPARE(std::pair(area(workspace.content(left)), area(workspace.content(right))), places);
         if (!perPane) {
-            QVERIFY(manager.focusPane(tab, left));
-            QTRY_VERIFY(leftTop->isVisible() && !rightTop->isVisible());
             QVERIFY(workspace.setPaneBar(left, nullptr, true));
             QTRY_VERIFY(tabTop->isVisible()); // Fall back to the tab's own bar.
         } else {
@@ -801,11 +837,15 @@ private slots:
         const auto second = manager.createWindow();
         const auto other = manager.addTab(second, {QStringLiteral("Other")});
         QTRY_VERIFY(workspace.content(right));
-        QPointer<QQuickItem> tabBar = new InputBar, leftBar = new InputBar, rightBar = new InputBar;
+        QPointer<QQuickItem> tabBar = new InputBar, leftBar = new InputBar, rightBar = new InputBar, rightBottom = new InputBar;
         QVERIFY(workspace.setTabBar(moving, tabBar, true));
         QVERIFY(workspace.setPaneBar(left, leftBar, true));
         QVERIFY(workspace.setPaneBar(right, rightBar, true));
+        // A bar has one owner and one side.
         QVERIFY(!workspace.setPaneBar(left, tabBar, false));
+        QVERIFY(!workspace.setTabBar(moving, tabBar, false));
+        QVERIFY(!workspace.setTabBar(other, tabBar, true));
+        QVERIFY(!workspace.setPaneBar(manager.model().tab(other)->activePane, tabBar, true));
         QVERIFY(!workspace.setTabBar(other, workspace.content(right), true));
         auto rejected = std::make_unique<InputBar>();
         QVERIFY(!workspace.setTabBar(QUuid::createUuid(), rejected.get(), true));
@@ -826,8 +866,9 @@ private slots:
         QVERIFY(manager.movePane(moving, right, other, manager.model().tab(other)->activePane, Placement::Right));
         QVERIFY(manager.activateTab(other));
         QTRY_VERIFY(rightBar->isVisible());
+        QVERIFY(workspace.setPaneBar(right, rightBottom, false));
         QVERIFY(manager.closePane(other, right));
-        QTRY_VERIFY(!rightBar);
+        QTRY_VERIFY(!rightBar && !rightBottom);
         QVERIFY(tabBar && leftBar);
         QVERIFY(manager.closeTab(moving));
         QTRY_VERIFY(!tabBar && !leftBar && !successor);
