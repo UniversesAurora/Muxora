@@ -133,6 +133,11 @@ public:
         });
         connect(this, &QWindow::windowStateChanged, this, [this](Qt::WindowState state) {
             chrome_->setExpanded(state == Qt::WindowMaximized || state == Qt::WindowFullScreen);
+#ifdef Q_OS_WIN
+            // Maximized and full screen have square corners and no border;
+            // Qt's emulated full screen is a normal window to Windows.
+            applyNativeFrame(this);
+#endif
             layoutChildren();
             // As the Widgets window: leaving full screen some other way ends
             // the view mode. A change before the view mode began, such as

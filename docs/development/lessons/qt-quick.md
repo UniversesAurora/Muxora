@@ -373,3 +373,4 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **原因**：原生边框问回调“这一点是不是标题按钮”，回答是就返回 `HTMAXBUTTON`。Widgets 的回调只对可用的最大化（还原）按钮回答是；Quick 的回调直接用了“这一点下面是哪个标题按钮”的查找，三个按钮都算，也不看是否可用。
 - **做法**：给共用的平台层写新呈现的回调时，先读旧回调里的每个条件，逐条确认新回调也有；回调的名字说明不了它的筛选条件，注释里写清楚。
 - **出处**：2026-12-04，3.4 迁移 caption_strip 时发现；回归用例是 `CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit` 和 `unavailableCaptionButtonsLeaveTheNativeHit`。
+- **复发**：2026-12-04，迁移 native_frame 时发现 Quick 窗口状态变化后没有重新应用原生框架：Widgets 窗口在 `changeEvent` 的状态变化里调用 `applyNativeFrame`，Quick 窗口只在构造时调用一次，最大化和全屏时仍是圆角、带边框。移植一个平台调用时，把旧窗口里所有调用它的位置都找出来。回归用例是 `NativeFrameTest::expandedModesFillNativeClientWithoutFrameOrRoundCorners`。
