@@ -542,6 +542,48 @@ private slots:
         QTRY_VERIFY(!top && !bottom && !innerTop && !innerBottom && !extraBar);
     }
 
+    // Converting a group into one tab's panes and back keeps every page and
+    // bar, and closes nothing, so no close check is asked.
+    void conversionBothWaysKeepsContentAndBars()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto first = manager.addTab(window, {QStringLiteral("First")});
+        const auto firstPane = manager.model().tab(first)->activePane;
+        const auto second = manager.addTab(window, {QStringLiteral("Second")});
+        const auto secondPane = manager.model().tab(second)->activePane;
+        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+        const QPointer<QQuickItem> firstContent = workspace.content(firstPane), secondContent = workspace.content(secondPane);
+        QVERIFY(firstContent && secondContent);
+        const QPointer<QQuickItem> outerTop = new InputBar, paneTop = new InputBar, outerBottom = new InputBar;
+        QVERIFY(workspace.setTabBar(first, outerTop, true));
+        QVERIFY(workspace.setPaneBar(firstPane, paneTop, true));
+        QVERIFY(workspace.setTabBar(first, outerBottom, false));
+        int closeChecks = 0;
+        manager.setCloseGuard([&](const QVector<TabId>&) { ++closeChecks; return false; });
+
+        QCOMPARE(manager.convertGroupToTab(manager.model().groupForTab(second)), second);
+        QCOMPARE(manager.model().tabForPane(firstPane), second);
+        QCOMPARE(manager.model().tabForPane(secondPane), second);
+        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+        QCOMPARE(workspace.content(firstPane), firstContent.data());
+        QCOMPARE(workspace.content(secondPane), secondContent.data());
+        QVERIFY(outerTop && paneTop && outerBottom);
+        QTRY_VERIFY(outerTop->isVisible() && paneTop->isVisible() && outerBottom->isVisible());
+        QCOMPARE(closeChecks, 0);
+
+        const auto converted = manager.convertTabToGroup(second);
+        QVERIFY(!converted.isNull());
+        QCOMPARE(manager.model().group(converted)->tabs.size(), 2);
+        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+        QCOMPARE(workspace.content(firstPane), firstContent.data());
+        QCOMPARE(workspace.content(secondPane), secondContent.data());
+        QVERIFY(outerTop && paneTop && outerBottom);
+        QCOMPARE(closeChecks, 0);
+    }
+
     void inactiveBarsFollowTheirOwnerAndReleaseReplacements_data()
     {
         QTest::addColumn<int>("route");

@@ -5,22 +5,28 @@
 #include <QApplication>
 #include <QPointer>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QTest>
-#include <QWidget>
 using namespace window_system;
 class SurfaceTransferTest final : public QObject {
     Q_OBJECT
 private slots:
+    // Moving a floating window's last tab away closes the window and
+    // releases it.
     void aFloatingWindowCanTransferItsLastTabAndBeReleased()
     {
-        WindowManager manager;
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto root = manager.createWindow();
-        manager.addTab(root, new QWidget, {"Root"});
+        manager.addTab(root, {"Root"});
         const auto floating = manager.createWindow(WindowKind::Floating, {}, root);
-        const auto tab = manager.addTab(floating, new QWidget, {"Moving"});
-        QPointer<QWidget> source = manager.windowWidget(floating);
-        QVERIFY(source && !source->isVisible());
+        const auto tab = manager.addTab(floating, {"Moving"});
+        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+        QPointer<QQuickWindow> source = workspace.window(floating);
+        QVERIFY(source);
         QVERIFY(manager.moveTabToWindow(tab, root));
+        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!source);
         QCOMPARE(manager.model().group(manager.model().groupForTab(tab))->windowId, root);

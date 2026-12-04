@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include "input_method_scopes.hpp"
-#include "settings/settings_page.hpp"
+#include "settings/setting_description.hpp"
+#include <window_system/window_manager.hpp>
 #include <QApplication>
-#include <QComboBox>
-#include <QDialog>
 #include <QJsonObject>
-#include <QLineEdit>
 #include <QTest>
+#include <QWindow>
+#include <algorithm>
 
 using namespace window_system;
 namespace {
@@ -29,15 +29,6 @@ struct ModelFixture {
     PaneId secondPane = model.tab(second)->activePane;
     FakeBackend* backend = new FakeBackend;
     InputMethodScopes scopes{std::unique_ptr<InputMethodBackend>(backend)};
-};
-struct Fixture : ModelFixture {
-    QWidget top;
-    QLineEdit a{&top};
-    QLineEdit b{&top};
-    Fixture() {
-        top.setProperty("windowId", window);
-        a.setProperty("paneId", firstPane); b.setProperty("paneId", secondPane);
-    }
 };
 }
 class InputMethodScopeTest final : public QObject {
@@ -79,13 +70,16 @@ private slots:
         QCOMPARE(f.backend->current, 42);
         QCOMPARE(f.backend->restored, QVector<int>({1, 17, 42}));
     }
+    // Temporary UI and other applications report no pane; focusing the
+    // active range again in the same window changes nothing.
     void temporaryUiAndSameRangeNeverCallBackend() {
-        Fixture f;
-        f.scopes.synchronize(f.model); f.scopes.focus(f.model, &f.a);
+        ModelFixture f;
+        QWindow window, dialog;
+        f.scopes.synchronize(f.model); f.scopes.focus(f.model, f.firstPane, &window);
         const auto reads = f.backend->reads;
-        QLineEdit child(&f.a); QDialog dialog(&f.a); QLineEdit input(&dialog); QWidget external;
-        f.scopes.focus(f.model, &child); f.scopes.focus(f.model, &input);
-        f.scopes.focus(f.model, nullptr); f.scopes.focus(f.model, &external); f.scopes.focus(f.model, &f.a);
+        f.scopes.focus(f.model, f.firstPane, &window);
+        f.scopes.focus(f.model, {}, &dialog); f.scopes.focus(f.model, {}, nullptr);
+        f.scopes.focus(f.model, f.firstPane, &window);
         QCOMPARE(f.backend->reads, reads);
         QVERIFY(f.backend->restored.isEmpty());
     }
@@ -169,26 +163,34 @@ private slots:
         QCOMPARE(manager.behavior().inputMethodScope, InputMethodScope::Tab);
         QVERIFY(!manager.behavior().closeEmptyWorkbench);
     }
+    // The settings page offers all six values with Tab marked as the
+    // default; each one applies, is saved and restored, and the page reads
+    // a change made elsewhere. Invalid saved values change nothing.
     void settingsAndPersistenceShareAllSixValues() {
-        WindowManager manager;
+        WindowManager manager(WindowManager::Presentation::External);
         const auto window = manager.createWindow();
-        manager.addTab(window, new QLineEdit, {"Editor", "test.input", {}});
-        SettingsPage page(&manager);
-        auto* combo = page.findChild<QComboBox*>("InputMethodScope");
-        QVERIFY(combo); QCOMPARE(combo->count(), 6);
-        QCOMPARE(combo->currentData().toInt(), int(InputMethodScope::Tab));
+        manager.addTab(window, {"Editor", "test.input", {}});
+        const auto settings = describeSettings(&manager, [window] { return window; });
+        const auto found = std::find_if(settings.cbegin(), settings.cend(),
+            [](const SettingDescription& setting) { return setting.id == QStringLiteral("window.inputMethodScope"); });
+        QVERIFY(found != settings.cend());
+        const auto& setting = *found;
+        QCOMPARE(setting.kind, SettingDescription::Kind::Choice);
+        QCOMPARE(setting.choices.size(), 6);
+        for (int index = 0; index != 6; ++index) QCOMPARE(setting.choices.at(index).value.toInt(), index);
+        QCOMPARE(setting.defaultValue.toInt(), int(InputMethodScope::Tab));
+        QCOMPARE(setting.read().toInt(), int(InputMethodScope::Tab));
         for (int index = 0; index != 6; ++index) {
-            combo->setCurrentIndex(combo->findData(index));
+            QVERIFY(setting.write(index));
             QCOMPARE(manager.behavior().inputMethodScope, InputMethodScope(index));
             auto saved = manager.saveLayout();
             QCOMPARE(saved["behavior"].toObject()["inputMethodScope"].toString(), inputMethodScopeKey(InputMethodScope(index)));
-            WindowManager restored;
-            restored.setContentFactory([](const TabOptions&, PaneId) { return new QLineEdit; });
+            WindowManager restored(WindowManager::Presentation::External);
             QVERIFY(restored.restoreLayout(saved));
             QCOMPARE(restored.behavior().inputMethodScope, InputMethodScope(index));
             auto behavior = manager.behavior(); behavior.inputMethodScope = InputMethodScope((index + 1) % 6);
             manager.setBehavior(behavior);
-            QCOMPARE(combo->currentData().toInt(), (index + 1) % 6);
+            QCOMPARE(setting.read().toInt(), (index + 1) % 6);
         }
         for (const auto& invalid : {QJsonValue("invalid"), QJsonValue(4), QJsonValue(true), QJsonValue(QJsonObject{})}) {
             auto saved = manager.saveLayout(); auto behavior = saved["behavior"].toObject();

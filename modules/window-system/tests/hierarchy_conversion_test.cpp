@@ -7,7 +7,6 @@
 #include <QEvent>
 #include <QJsonObject>
 #include <QLabel>
-#include <QLineEdit>
 #include <QMenu>
 #include <QPointer>
 #include <QQuickItem>
@@ -61,7 +60,6 @@ class HierarchyConversionTest final : public QObject {
     void tabToGroupKeepsItsSideAndTheOriginalActiveTab_data();
     void tabToGroupKeepsItsSideAndTheOriginalActiveTab();
     void invalidConversionsAreAtomic();
-    void widgetConversionKeepsContentBarsAndNeverClosesConnections();
     void extractingPaneCreatesATabInTheCurrentGroup();
     void commandsUseExplicitSourceAndTargetWithoutChangingSelectionFirst();
     void targetPickerOffersEveryPaneAndKeepsCapturedSource();
@@ -198,46 +196,6 @@ void HierarchyConversionTest::invalidConversionsAreAtomic() {
     QVERIFY(model.convertTabToGroup(first, Placement::Center).isNull());
     QCOMPARE(model.toJson(), before);
     QCOMPARE(model.revision(), revision);
-}
-
-void HierarchyConversionTest::widgetConversionKeepsContentBarsAndNeverClosesConnections() {
-    WindowManager manager;
-    const auto window = manager.createWindow();
-    auto *firstContent = new QLineEdit("Retained text");
-    const auto first = manager.addTab(window, firstContent, {"First", "test", {}});
-    const auto firstPane = manager.model().tab(first)->activePane;
-    auto *secondContent = new QLineEdit("Second text");
-    const auto second = manager.addTab(window, secondContent, {"Second", "test", {}});
-    const auto secondPane = manager.model().tab(second)->activePane;
-    const QPointer<QWidget> outerTop = new QLabel("Outer top"), paneTop = new QLabel("Pane top"),
-                            outerBottom = new QLabel("Outer bottom");
-    QVERIFY(manager.setTabTopBar(first, outerTop));
-    QVERIFY(manager.setPaneTopBar(firstPane, paneTop));
-    QVERIFY(manager.setTabBottomBar(first, outerBottom));
-    int closeChecks = 0;
-    manager.setCloseGuard([&](const QVector<TabId> &) {
-        ++closeChecks;
-        return false;
-    });
-    const auto group = manager.model().groupForTab(second);
-    QCOMPARE(manager.convertGroupToTab(group), second);
-    QCOMPARE(closeChecks, 0);
-    QCOMPARE(manager.paneWidget(firstPane), firstContent);
-    QCOMPARE(manager.paneWidget(secondPane), secondContent);
-    QCOMPARE(firstContent->text(), QStringLiteral("Retained text"));
-    QCOMPARE(secondContent->text(), QStringLiteral("Second text"));
-    QVERIFY(outerTop && paneTop && outerBottom);
-    QCOMPARE(outerTop->parentWidget(), paneTop->parentWidget());
-    QCOMPARE(outerTop->parentWidget()->objectName(), QStringLiteral("ConvertedPaneBars"));
-    QVERIFY(page(firstContent));
-    QCOMPARE(page(firstContent), page(secondContent));
-    const auto converted = manager.convertTabToGroup(second);
-    QVERIFY(!converted.isNull());
-    QCOMPARE(manager.model().group(converted)->tabs.size(), 2);
-    QCOMPARE(manager.paneWidget(firstPane), firstContent);
-    QCOMPARE(manager.paneWidget(secondPane), secondContent);
-    QVERIFY(outerTop && paneTop && outerBottom);
-    QCOMPARE(closeChecks, 0);
 }
 
 void HierarchyConversionTest::extractingPaneCreatesATabInTheCurrentGroup() {

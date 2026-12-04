@@ -2,7 +2,6 @@
 #include "platform/input_method_state.hpp"
 #include <window_system/window_manager.hpp>
 #include <QApplication>
-#include <QComboBox>
 #include <QLineEdit>
 #include <QScopeGuard>
 #include "docking/tab_bar.hpp"
@@ -225,25 +224,6 @@ private slots:
         QTRY_VERIFY(ImmGetConversionStatus(context, &restoredConversion, &restoredSentence)
             && restoredConversion == native);
 #endif
-    }
-    void settingsComboUsesExistingKeyboardPath() {
-        WindowManager manager;
-        const auto window = manager.createWindow();
-        manager.showSettings(window);
-        manager.showWindow(window);
-        auto* host = manager.windowWidget(window);
-        QVERIFY(QTest::qWaitForWindowActive(host));
-        auto* combo = host->findChild<QComboBox*>("InputMethodScope");
-        QVERIFY(combo);
-        combo->setFocus();
-        QTRY_COMPARE(QApplication::focusWidget(), combo);
-        QTest::keyClick(combo, Qt::Key_Home);
-        QCOMPARE(manager.behavior().inputMethodScope, InputMethodScope::Application);
-        QTest::keyClick(combo, Qt::Key_End);
-        QCOMPARE(manager.behavior().inputMethodScope, InputMethodScope::Pane);
-        QCOMPARE(QApplication::focusWidget(), combo);
-        QTest::keyClick(combo, Qt::Key_Tab);
-        QVERIFY(QApplication::focusWidget() != combo);
     }
 };
 QTEST_MAIN(InputMethodNativeTest)

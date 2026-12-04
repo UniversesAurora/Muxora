@@ -145,6 +145,35 @@ private slots:
         QCOMPARE(namedItem(page, QStringLiteral("SettingsResultCount"))->property("text").toString(), QStringLiteral("1 settings"));
     }
 
+    // The input method drop-down takes the keyboard as any drop-down: Home
+    // and End pick the first and last value and keep the focus; Tab moves on.
+    void dropDownKeysPickTheInputMethodScope()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1000, 900)});
+        manager.addTab(window, {QStringLiteral("Content")});
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        manager.showSettings(window);
+        QQuickItem* page = nullptr;
+        QTRY_VERIFY((page = namedItem(view->contentItem(), QStringLiteral("SettingsPage"))) && page->isVisible() && page->width() > 0);
+        auto* scope = namedItem(page, QStringLiteral("SettingControl/window.inputMethodScope"));
+        QVERIFY(scope);
+        scrollTo(page, scope);
+        scope->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(scope->hasActiveFocus());
+        QTest::keyClick(view, Qt::Key_Home);
+        QTRY_COMPARE(manager.behavior().inputMethodScope, InputMethodScope::Application);
+        QTest::keyClick(view, Qt::Key_End);
+        QTRY_COMPARE(manager.behavior().inputMethodScope, InputMethodScope::Pane);
+        QVERIFY(scope->hasActiveFocus());
+        QTest::keyClick(view, Qt::Key_Tab);
+        QTRY_VERIFY(!scope->hasActiveFocus());
+    }
+
     void visibilityEditsFollowTheSettingsPage()
     {
         WindowManager manager(WindowManager::Presentation::External);
