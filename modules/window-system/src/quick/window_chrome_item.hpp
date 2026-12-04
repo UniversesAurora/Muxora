@@ -30,7 +30,9 @@ public:
     void setButtonOrder(CaptionButtonOrder order);
     // Maximized or full screen: the middle button restores.
     void setExpanded(bool expanded);
-    // The caption button under a point in window coordinates, for the frame.
+    // The native frame's caption button under a point in window coordinates:
+    // maximize (restore), for the Win11 Snap flyout, while it can be used.
+    // Minimize and close stay Qt hits, so Windows shows no caption tooltip.
     [[nodiscard]] ButtonItem* captionButtonAt(QPointF position) const;
     std::function<void()> minimizeRequested;
     std::function<void()> closeRequested;

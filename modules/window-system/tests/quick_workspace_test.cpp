@@ -887,11 +887,16 @@ private slots:
         };
         QTRY_VERIFY(dockFillsTheBody());
         // The buttons sit at the right edge: minimize, maximize, close.
-        const QPointF row(quickWindow->width() - 1, chrome->height() / 2);
-        auto* close = chrome->captionButtonAt(row - QPointF(4, 0));
-        auto* maximize = chrome->captionButtonAt(row - QPointF(4 + close->width(), 0));
-        QVERIFY(close && maximize && close != maximize);
-        QVERIFY(!chrome->captionButtonAt(QPointF(quickWindow->width() / 2, row.y())));
+        const auto button = [chrome](const QString& role) -> QQuickItem* {
+            for (auto* item : chrome->captionContent()->childItems())
+                if (item->property("role").toString() == role) return item;
+            return nullptr;
+        };
+        auto* close = button(QStringLiteral("close"));
+        auto* maximize = button(QStringLiteral("maximize"));
+        QVERIFY(close && maximize);
+        QCOMPARE(qRound(close->mapToScene(close->boundingRect().topRight()).x()), quickWindow->width());
+        QCOMPARE(qRound(maximize->mapToScene(maximize->boundingRect().topRight()).x()), qRound(close->mapToScene({}).x()));
         const auto click = [&](const QQuickItem* item) {
             QTest::mouseClick(quickWindow, Qt::LeftButton, Qt::NoModifier, item->mapToScene(item->boundingRect().center()).toPoint());
         };

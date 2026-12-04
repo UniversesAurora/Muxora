@@ -94,9 +94,8 @@ void WindowChromeItem::setExpanded(bool expanded)
 
 ButtonItem* WindowChromeItem::captionButtonAt(QPointF position) const
 {
-    for (auto* button : {minimize_, maximize_, close_})
-        if (button->isVisible() && button->contains(button->mapFromScene(position))) return button;
-    return nullptr;
+    return maximize_->isVisible() && maximize_->isEnabled() && maximize_->contains(maximize_->mapFromScene(position))
+        ? maximize_ : nullptr;
 }
 
 void WindowChromeItem::geometryChange(const QRectF& now, const QRectF& previous)
