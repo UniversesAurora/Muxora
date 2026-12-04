@@ -1044,6 +1044,8 @@ void WindowManager::setTheme(const Theme& theme)
         for (auto* frame : widget->findChildren<QFrame*>("TabGroup"))
             if (auto* tabs = dynamic_cast<GroupTabs*>(frame)) tabs->setTheme(d->theme);
     }
+    // A host's windows read the theme when they sync.
+    if (d->presentation == Presentation::External) emit layoutChanged();
 }
 Theme WindowManager::theme() const { return d->authoredTheme; }
 Theme WindowManager::interfaceTheme() const { return d->theme; }

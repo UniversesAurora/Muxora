@@ -247,6 +247,15 @@ public:
         status_->setWorkspace(tab ? tab->title : QString(), int(manager_.model().orderedTabs(id_).size()));
     }
 
+    // A theme the host set since the last sync, including one that changes
+    // only metrics, which the menus' presentation does not report.
+    void followTheme(quint64 revision)
+    {
+        if (revision == themeRevision_) return;
+        themeRevision_ = revision;
+        applyTheme(manager_.interfaceTheme());
+    }
+
     void syncStatus(const QString& message, const QString& transient)
     {
         status_->setMessage(message, transient);
@@ -394,15 +403,7 @@ private:
         menus_->setRefreshHandler([owner, id = id_] { return windowMenus(owner, id); });
         connect(&manager_, &WindowManager::commandsChanged, menus_, &quick::PopupMenu::requestCatalogRefresh);
         connect(&manager_, &WindowManager::layoutChanged, menus_, &quick::PopupMenu::requestRefresh);
-        connect(menus_, &quick::PopupMenu::presentationChanged, chrome_, [this] {
-            const QPointer<WorkspaceQuickWindow> self(this);
-            setColor(menus_->theme().headerBackground);
-            if (!self) return;
-            chrome_->setTheme(menus_->theme());
-            status_->setTheme(menus_->theme());
-            frameLine_->setFill(menus_->theme().border);
-            layoutChildren();
-        }, Qt::QueuedConnection);
+        connect(menus_, &quick::PopupMenu::presentationChanged, chrome_, [this] { applyTheme(menus_->theme()); }, Qt::QueuedConnection);
         // A menu opened from the keyboard underlines access keys until it closes.
         connect(menus_, &quick::PopupMenu::closed, this, [this] {
             keyboardMenu_ = false;
@@ -494,8 +495,19 @@ private:
         }
         return result;
     }
+    void applyTheme(const Theme& theme)
+    {
+        const QPointer<WorkspaceQuickWindow> self(this);
+        setColor(theme.headerBackground);
+        if (!self) return;
+        chrome_->setTheme(theme);
+        status_->setTheme(theme);
+        frameLine_->setFill(theme.border);
+        layoutChildren();
+    }
     WindowManager& manager_;
     quick::TabDrag& drag_;
+    quint64 themeRevision_ = 0;
     WindowId id_;
     quick::WindowChromeItem* chrome_;
     quick::CommandStripHostItem* toolbars_;
@@ -963,6 +975,8 @@ void QuickWorkspace::sync()
         if (creating && !placement.first.isValid()) window->fitToScreen();
         window->dock->sync();
         if (!self) return; // Content resized in the layout may release the workspace.
+        window->followTheme(d->manager.d->themeRevision);
+        if (!self) return;
         window->updateCaption();
         window->applyViewState();
         // A new window shows once its groups are laid out, as a widget window
