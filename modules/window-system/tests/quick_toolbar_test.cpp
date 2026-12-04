@@ -9,11 +9,13 @@
 #include "chrome/strip_constraints.hpp"
 #include "quick/button_item.hpp"
 #include "quick/window_chrome_item.hpp"
+#include "quick/status_bar_item.hpp"
 #include "native_input.hpp"
 #include "quick_menu_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <window_system/ui_scale.hpp>
+#include <window_system/localization.hpp>
 #include <QContextMenuEvent>
 #include <QJsonArray>
 #include <QTest>
@@ -488,6 +490,32 @@ private slots:
         auto* floatingBar = workspace.window(floating)->contentItem()->findChild<QQuickItem*>(QStringLiteral("StatusBar"));
         QVERIFY(floatingBar);
         QVERIFY(!floatingBar->isVisible());
+    }
+
+    void statusBarCountsTabsInEachLanguage_data()
+    {
+        QTest::addColumn<bool>("chinese"); QTest::addColumn<int>("count");
+        for (const bool chinese : {false, true}) for (const int count : {0, 1, 2})
+            QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(chinese ? "zh" : "en").arg(count))) << chinese << count;
+    }
+    // The workspace entry uses each language's plural form, after the tab's
+    // own title as its user wrote it, or alone without one.
+    void statusBarCountsTabsInEachLanguage()
+    {
+        QFETCH(bool, chinese); QFETCH(int, count);
+        TranslationManager translations;
+        QVERIFY(translations.installLanguage(chinese ? UiLanguage::SimplifiedChinese : UiLanguage::English));
+        quick::StatusBarItem status;
+        auto* workspace = status.findChild<QQuickItem*>(QStringLiteral("StatusWorkspace")); QVERIFY(workspace);
+        const auto tabs = chinese ? QStringLiteral("%1 个标签").arg(count)
+            : QStringLiteral("%1 %2").arg(count).arg(count == 1 ? "tab" : "tabs");
+        status.setWorkspace(QStringLiteral("User title"), count);
+        QCOMPARE(workspace->property("text").toString(), QStringLiteral("User title  ·  ") + tabs);
+        status.setWorkspace({}, count);
+        QCOMPARE(workspace->property("text").toString(), tabs);
+        QCOMPARE(QCoreApplication::translate("WindowSystem", "Insert %n tabs", nullptr, count),
+            chinese ? QStringLiteral("插入 %1 个标签").arg(count)
+                    : QStringLiteral("Insert %1 %2").arg(count).arg(count == 1 ? "tab" : "tabs"));
     }
 };
 

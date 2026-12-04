@@ -406,15 +406,15 @@
 | `WS/interface_appearance_test.cpp` | `zoomUpdatesExistingAndFutureWindowsWithoutReplacingContent` | C | 补 quick-workspace 的即时缩放与内容身份。旧例同时测现有及未来窗口、四边布局和恢复缩放，Quick 未确认等价覆盖 |
 | `WS/localization_test.cpp` | `catalogsHaveNoUnfinishedMessages` | A | 保留翻译目录与嵌入目录行为检查。原文、译文、复数和嵌入资源校验不依赖 Widgets |
 | `WS/localization_test.cpp` | `customColorNamesRemainContent` | A | 保留配色名称翻译逻辑检查。预设译名与用户原文边界不依赖控件 |
-| `WS/localization_test.cpp` | `dynamicMenuTextIsTranslated` | C | 补 quick-menu-bar 的动态路径与用户原文。需保留动态菜单路径翻译、自定义标题原文及多语言命令名称组合 |
-| `WS/localization_test.cpp` | `embeddedCatalogsTranslateCommandsAndMenus` | C | 补 quick-menu-bar 的完整目录接线。旧例混合命令定义原文与实际菜单译文，不能只用标题裁切用例替代 |
-| `WS/localization_test.cpp` | `languageSettingsStaySynchronizedAndSeparateFromLayout` | C | 补 quick-settings 的跨管理器语言设置同步。需核对两个设置页、请求语言和布局不写全局语言字段 |
+| `WS/localization_test.cpp` | `dynamicMenuTextIsTranslated` | C | 3.4 并入 quick-menu-bar 的 `menuTitlesFollowTheInstalledCatalog`（中英两行）：宿主挂在已知键下的子菜单显示译名，自己起的菜单名和命令标题保持原文；置顶类命令的标题按语言区分。见 [记录](../../development/verification-log/2026-11.md#localization-迁到-quick2026-12-05)。 |
+| `WS/localization_test.cpp` | `embeddedCatalogsTranslateCommandsAndMenus` | C | 3.4 并入 quick-menu-bar 的 `menuTitlesFollowTheInstalledCatalog`：菜单栏第一个根菜单的标题、命令标题来自已装的目录，英文命令标题不含中文，分类保留原键。见 [记录](../../development/verification-log/2026-11.md#localization-迁到-quick2026-12-05)。 |
+| `WS/localization_test.cpp` | `languageSettingsStaySynchronizedAndSeparateFromLayout` | C | 3.4 改为 quick-settings 的 `displayLanguageIsSharedAndStaysOutOfTheLayout`：两个管理器各开一个设置页，在一页选英文，另一页立即跟着变；请求语言变了、当前语言不变、需要重启，布局里没有语言字段。见 [记录](../../development/verification-log/2026-11.md#localization-迁到-quick2026-12-05)。 |
 | `WS/localization_test.cpp` | `missingHostCatalogDoesNotInstallPartialLanguage` | A | 保留 TranslationManager 逻辑检查。缺失目录的原子安装不依赖控件 |
-| `WS/localization_test.cpp` | `pluralMessagesUseCorrectForms` | C | 补 quick-toolbar 状态栏的双语言复数。原例通过实际 WorkspaceStatusBar 同时核对用户标题、空标题和标签计数复数 |
+| `WS/localization_test.cpp` | `pluralMessagesUseCorrectForms` | C | 3.4 改为 quick-toolbar 的 `statusBarCountsTabsInEachLanguage`（中英各 0、1、2 个标签）：Quick 状态栏的工作区一项带用户标题和不带时都用对应语言的复数形式。见 [记录](../../development/verification-log/2026-11.md#localization-迁到-quick2026-12-05)。 |
 | `WS/localization_test.cpp` | `requestedLanguageNeedsRestart` | A | 保留 TranslationManager 逻辑检查。请求语言、当前语言和重启状态不依赖窗口 |
 | `WS/localization_test.cpp` | `sourceLanguageIsEnglish` | A | 保留源语言及目录行为检查。源语言和命令原文字段为翻译契约 |
 | `WS/localization_test.cpp` | `stableLanguageIds` | A | 保留翻译 ID 逻辑检查。稳定 ID、别名和语言名不依赖控件 |
-| `WS/localization_test.cpp` | `standardQtDialogsUseEmbeddedChineseCatalog` | C | 由 Claude 审定 Qt Widgets 标准对话框覆盖的归属。该例仅测试 QMessageBox 按钮译文，去 Widgets 后需审定旧功能退役及 Quick 对话框译文对应范围 |
+| `WS/localization_test.cpp` | `standardQtDialogsUseEmbeddedChineseCatalog` | C | 3.4 按规则 3 退役：`QDialogButtonBox` 的按钮文字来自 Qt 自带目录，只有 Widgets 对话框用。Quick 对话框的默认按钮用本模块目录，由 quick-dialogs 新增的 `defaultButtonsFollowTheInstalledLanguage`（中英两行）检查“确定”“取消”。见 [记录](../../development/verification-log/2026-11.md#localization-迁到-quick2026-12-05)。 |
 | `WS/memory_lifecycle_test.cpp` | `closedLayoutsReleaseTheirPaneTrees` | A | 原套件保留，External+QuickWorkspace，更新对象遍历入口。每次恢复新稳定 ID 后旧模型树和内容释放、窗口/标签数有界，可保留 weak_ptr/QPointer 断言。 |
 | `WS/memory_lifecycle_test.cpp` | `commandMayUnloadWhileItsMenuIsBeingCreated` | C | 3.4 已合并到 quick-menu-bar 的 `menuBarReleasesRemovedRootContributions`：工作台与浮窗、100 个不同命令及根／普通子菜单／共享子菜单路径、查询时自卸载、实际菜单释放与共享项保留，见 3.4 进度。 |
 | `WS/memory_lifecycle_test.cpp` | `kindChangesKeepOneCommandSubscriptionPerWindow` | C | 3.4 已整理到 quick-workspace-lifecycle 的 `repeatedMovesReleaseContentBarsAndNativeWindows`。28 轮检查窗口身份、内容与栏释放、原生句柄和有界窗口对象树；旧 chrome 每通知一次查询／Widgets 类型与 storage 计数按条件 1 退役，见 3.4 进度。 |

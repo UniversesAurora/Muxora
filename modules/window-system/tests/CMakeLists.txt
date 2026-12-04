@@ -64,6 +64,7 @@ window_system_add_suite(memory-lifecycle desktop LINK WindowSystemQuick)
 window_system_add_suite(movement desktop LINK WindowSystemQuick)
 window_system_add_suite(extension-api desktop LINK WindowSystemQuick)
 window_system_add_suite(sidebar-menu desktop LINK WindowSystemQuick)
+window_system_add_suite(localization widget LINK WindowSystemQuick)
 window_system_add_suite(sidebar-presentation desktop LINK WindowSystemQuick)
 window_system_add_suite(chrome-interaction desktop LINK WindowSystemQuick)
 window_system_add_suite(toolbar-policy desktop LINK WindowSystemQuick)
@@ -116,7 +117,7 @@ set_tests_properties(window-system.custom-chrome PROPERTIES TIMEOUT 60 RUN_SERIA
 # windows or drive native input and run serially; model and widget suites
 # create no visible window and may run in parallel.
 set(window_system_model_suites pinned-layout pinned-positions tab-layout)
-set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout localization input-method-scope
+set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout input-method-scope
     interface-appearance tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
 set(window_system_desktop_suites toolbar-popup drag-presentation

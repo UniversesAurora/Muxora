@@ -7,6 +7,7 @@
 #include "quick_menu_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
+#include <window_system/localization.hpp>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -266,6 +267,39 @@ private slots:
         QTRY_COMPARE(finished, 2);
         // No window, no dialog.
         QCOMPARE(w.manager.openDialog(WindowId::createUuid(), notice), quint64(0));
+    }
+
+    void defaultButtonsFollowTheInstalledLanguage_data()
+    {
+        QTest::addColumn<bool>("chinese");
+        QTest::newRow("english") << false;
+        QTest::newRow("chinese") << true;
+    }
+    // A dialog that names no buttons gets the standard ones in the
+    // installed language, as Qt's standard dialogs do.
+    void defaultButtonsFollowTheInstalledLanguage()
+    {
+        QFETCH(bool, chinese);
+        TranslationManager translations;
+        QVERIFY(translations.installLanguage(chinese ? UiLanguage::SimplifiedChinese : UiLanguage::English));
+        Workspace w;
+        QVERIFY(w.show());
+        int finished = 0;
+        DialogRequest request;
+        request.name = QStringLiteral("PlainDialog");
+        request.title = QStringLiteral("Plain");
+        request.text = QStringLiteral("Text");
+        request.finished = [&] { ++finished; };
+        QVERIFY(w.manager.openDialog(w.window, request));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("PlainDialog"))));
+        QCOMPARE(namedItem(dialog->contentItem(), QStringLiteral("DialogAccept"))->property("text").toString(),
+            chinese ? QStringLiteral("确定") : QStringLiteral("OK"));
+        QCOMPARE(namedItem(dialog->contentItem(), QStringLiteral("DialogCancel"))->property("text").toString(),
+            chinese ? QStringLiteral("取消") : QStringLiteral("Cancel"));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QTRY_COMPARE(finished, 1);
     }
 };
 

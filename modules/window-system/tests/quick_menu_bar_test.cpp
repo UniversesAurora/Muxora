@@ -4,6 +4,7 @@
 // and owner destruction. Popup command trees are in quick_popup_menu_test.
 #include "quick/popup_menu.hpp"
 #include "quick/menu_bar_overflow.hpp"
+#include "localization/display_names.hpp"
 #include "platform/keyboard_cues.hpp"
 #include "native_input.hpp"
 #include "quick_menu_test_support.hpp"
@@ -16,7 +17,10 @@
 #include <QScreen>
 #include <QQuickWindow>
 #include <QTest>
+#include <QRegularExpression>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 using namespace window_system;
@@ -511,6 +515,76 @@ private slots:
         action = namedItem(menu->contentItem(), QStringLiteral("test.folded")); QVERIFY(action);
         QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
         QTRY_COMPARE(invoked, tab);
+    }
+
+    void menuTitlesFollowTheInstalledCatalog_data()
+    {
+        QTest::addColumn<bool>("chinese");
+        QTest::newRow("english") << false;
+        QTest::newRow("chinese") << true;
+    }
+    // The bar's titles come from the installed catalog: the built-in roots,
+    // a host submenu under a known key, and command titles; a host's own
+    // menu names and titles stay as it wrote them. English titles carry no
+    // Chinese, and categories keep their source keys.
+    void menuTitlesFollowTheInstalledCatalog()
+    {
+        QFETCH(bool, chinese);
+        TranslationManager translations;
+        QVERIFY(translations.installLanguage(chinese ? UiLanguage::SimplifiedChinese : UiLanguage::English));
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Host title"), QSize(1000, 600)});
+        manager.addTab(window, {QStringLiteral("Content")});
+        QTRY_VERIFY(workspace.window(window));
+        auto* bar = namedItem(workspace.window(window)->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
+        auto* session = qobject_cast<quick::PopupMenu*>(bar->property("session").value<QObject*>()); QVERIFY(session);
+        QVERIFY(manager.commands().add({"host.dynamic", "User command", "tools", {}, {},
+            [](const CommandContext&) { return true; }, {"tools", "newTab"}}));
+        QVERIFY(manager.commands().add({"host.custom", "自定义 command", "Settings", {}, {},
+            [](const CommandContext&) { return true; }, {"用户菜单", "Settings"}}));
+        const auto submenu = [&](const QStringList& path) -> std::optional<MenuItemDescription> {
+            std::function<std::optional<MenuItemDescription>(const QVector<MenuItemDescription>&)> find;
+            find = [&](const QVector<MenuItemDescription>& items) -> std::optional<MenuItemDescription> {
+                for (const auto& item : items) {
+                    if (item.kind == MenuItemDescription::Kind::Submenu && item.path == path) return item;
+                    if (auto found = find(item.children)) return found;
+                }
+                return std::nullopt;
+            };
+            return find(session->menuBarItems());
+        };
+        QTRY_VERIFY(submenu({QStringLiteral("tools"), QStringLiteral("newTab")}));
+        QCOMPARE(submenu({QStringLiteral("tools"), QStringLiteral("newTab")})->action.title,
+            chinese ? QStringLiteral("新建标签") : QStringLiteral("New tab"));
+        QTRY_VERIFY(submenu({QStringLiteral("用户菜单")}));
+        QCOMPARE(submenu({QStringLiteral("用户菜单")})->action.title, QStringLiteral("用户菜单"));
+        QCOMPARE(submenu({QStringLiteral("用户菜单"), QStringLiteral("Settings")})->action.title, QStringLiteral("Settings"));
+        QVERIFY(!session->menuBarItems().isEmpty());
+        QCOMPARE(session->menuBarItems().first().action.title, chinese ? QStringLiteral("文件(&F)") : QStringLiteral("&File"));
+        QCOMPARE(commandCategoryDisplayName(QStringLiteral("tools")), chinese ? QStringLiteral("工具") : QStringLiteral("Tools"));
+        QCOMPARE(commandCategoryDisplayName(QStringLiteral("Settings")), QStringLiteral("Settings"));
+        const auto* settings = manager.commands().find(QStringLiteral("window.settings")); QVERIFY(settings);
+        QCOMPARE(settings->title, chinese ? QStringLiteral("设置") : QStringLiteral("Settings"));
+        QCOMPARE(settings->category, QStringLiteral("tools"));
+        QCOMPARE(manager.commands().find(QStringLiteral("host.dynamic"))->menuPath,
+            QStringList({QStringLiteral("tools"), QStringLiteral("newTab")}));
+        QCOMPARE(manager.commands().find(QStringLiteral("host.custom"))->title, QStringLiteral("自定义 command"));
+        if (!chinese)
+            for (const auto& definition : manager.commands().commands())
+                if (definition.id != QStringLiteral("host.custom"))
+                    QVERIFY2(!definition.title.contains(QRegularExpression(QStringLiteral("[\\x{4E00}-\\x{9FFF}]"))),
+                        qPrintable(definition.id + QStringLiteral(": ") + definition.title));
+        // Keeping a tab at the front is distinct from docking it in a sidebar.
+        QCOMPARE(manager.commands().find(QStringLiteral("tab.stick"))->title,
+            chinese ? QStringLiteral("置顶标签") : QStringLiteral("Stick tab to front"));
+        QCOMPARE(manager.commands().find(QStringLiteral("tab.unstick"))->title,
+            chinese ? QStringLiteral("取消置顶") : QStringLiteral("Unstick tab"));
+        QCOMPARE(manager.commands().find(QStringLiteral("tab.toggleSticky"))->title,
+            chinese ? QStringLiteral("置顶或取消置顶标签") : QStringLiteral("Stick or unstick tab"));
+        QCOMPARE(QCoreApplication::translate("WindowSystem", "Sticky tabs"),
+            chinese ? QStringLiteral("置顶标签") : QStringLiteral("Sticky tabs"));
     }
 };
 

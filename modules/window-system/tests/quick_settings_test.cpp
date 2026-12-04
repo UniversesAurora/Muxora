@@ -18,10 +18,12 @@
 #include "translation_checks.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
+#include <window_system/localization.hpp>
 #include <QAccessible>
 #include <QElapsedTimer>
 #include <QFontMetricsF>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
 #include <QSet>
@@ -510,6 +512,38 @@ private slots:
             for (int other = 0; other < now.size(); ++other)
                 QVERIFY2(other == index || now.at(other) == before.at(other), qPrintable(QString::number(other)));
         }
+    }
+
+    // The display language is the application's: chosen on one manager's
+    // page, the other manager's page shows it at once. It waits for a
+    // restart, and no window layout records it.
+    void displayLanguageIsSharedAndStaysOutOfTheLayout()
+    {
+        TranslationManager translations;
+        QVERIFY(translations.installLanguage(UiLanguage::SimplifiedChinese));
+        SettingsFixture first, second;
+        auto* page = first.open(); QVERIFY(page);
+        auto* otherPage = second.open(); QVERIFY(otherPage);
+        auto* control = namedItem(page, QStringLiteral("SettingControl/workbench.language"));
+        auto* other = namedItem(otherPage, QStringLiteral("SettingControl/workbench.language"));
+        QVERIFY(control && other);
+        QCOMPARE(shownValue(control, QStringLiteral("choice")).toString(), QStringLiteral("zh_CN"));
+        QCOMPARE(shownValue(other, QStringLiteral("choice")).toString(), QStringLiteral("zh_CN"));
+        const auto choices = settingEntry(pageModel(page), QStringLiteral("workbench.language")).value("choices").toList();
+        const auto english = std::find_if(choices.cbegin(), choices.cend(), [](const QVariant& choice) {
+            return choice.toMap().value("value") == QStringLiteral("en");
+        });
+        QVERIFY(english != choices.cend());
+        QVERIFY(QMetaObject::invokeMethod(control, "activated", Q_ARG(int, int(english - choices.cbegin()))));
+        QTRY_COMPARE(translations.requestedLanguage(), UiLanguage::English);
+        QCOMPARE(translations.activeLanguage(), UiLanguage::SimplifiedChinese);
+        QVERIFY(translations.restartRequired());
+        QTRY_COMPARE(shownValue(other, QStringLiteral("choice")).toString(), QStringLiteral("en"));
+        QCOMPARE(shownValue(control, QStringLiteral("choice")).toString(), QStringLiteral("en"));
+        const auto layout = first.manager->saveLayout();
+        QVERIFY(!QJsonDocument(layout).toJson().contains("workbench.language"));
+        QVERIFY(!layout.contains(QStringLiteral("language")));
+        QVERIFY(!layout.value(QStringLiteral("behavior")).toObject().contains(QStringLiteral("language")));
     }
 
     void shortcutKeySearchKeepsCommandsInactive()
