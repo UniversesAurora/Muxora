@@ -226,9 +226,9 @@ target_sources(WindowSystemWidgets PRIVATE ${window_system_translation_resource}
 add_dependencies(WindowSystemWidgets window_system_lrelease)
 set(QT_I18N_SOURCE_LANGUAGE en)
 # Extract public defaults, model errors, and the Lua adapter's diagnostics as
-# well as widget text. LuaRuntime keeps its own catalog.
+# well as interface text. LuaRuntime keeps its own catalog.
 file(GLOB_RECURSE window_system_i18n_sources CONFIGURE_DEPENDS
-    "include/*.hpp" "src/*.hpp" "src/*.cpp"
+    "include/*.hpp" "src/*.hpp" "src/*.cpp" "src/*.qml"
     "../window-system-lua/include/*.hpp" "../window-system-lua/src/*.hpp" "../window-system-lua/src/*.cpp")
 qt_add_lupdate(SOURCE_TARGETS WindowSystemWidgets WindowSystemModel
     SOURCES ${window_system_i18n_sources}
