@@ -56,6 +56,7 @@ window_system_add_suite(focus-mode desktop LINK WindowSystemQuick)
 window_system_add_suite(floating-panel desktop LINK WindowSystemQuick)
 window_system_add_suite(pane-bar-policy desktop LINK WindowSystemQuick)
 window_system_add_suite(pane-minimum desktop LINK WindowSystemQuick)
+window_system_add_suite(shortcut-settings desktop LINK WindowSystemQuick)
 window_system_add_suite(shortcut-dispatch desktop LINK WindowSystemQuick)
 window_system_add_suite(tab-group desktop LINK WindowSystemQuick)
 window_system_add_suite(hierarchy-conversion desktop LINK WindowSystemQuick)
@@ -120,7 +121,7 @@ set_tests_properties(window-system.custom-chrome PROPERTIES TIMEOUT 60 RUN_SERIA
 # windows or drive native input and run serially; model and widget suites
 # create no visible window and may run in parallel.
 set(window_system_model_suites pinned-layout pinned-positions tab-layout)
-set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout shortcut-settings localization input-method-scope
+set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout localization input-method-scope
     interface-appearance tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
 set(window_system_desktop_suites toolbar-popup sidebar-menu drag-presentation popup-menu
