@@ -508,6 +508,14 @@ private slots:
         auto* row = namedItem(menu->contentItem(), tabs[2].toString(QUuid::WithoutBraces));
         auto* close = namedItem(row, QStringLiteral("close"));
         QVERIFY(!close || !close->isVisible());
+        // Hovering a row shows its close action; moving to the next row
+        // hides it again. Neither changes the selection.
+        auto* next = namedItem(menu->contentItem(), tabs[3].toString(QUuid::WithoutBraces)); QVERIFY(next);
+        native_input::mouse(menu, row->mapToScene(QPointF(3, row->height() / 2)).toPoint());
+        QTRY_VERIFY((close = namedItem(row, QStringLiteral("close"))) && close->isVisible());
+        native_input::mouse(menu, next->mapToScene(QPointF(3, next->height() / 2)).toPoint());
+        QTRY_VERIFY(!close->isVisible());
+        QCOMPARE(manager.context().tab, tabs.last());
         QVERIFY(clickRowAction(menu, tabs[2], QStringLiteral("close")));
         QTRY_VERIFY(!popup(view));
         QTRY_VERIFY(!manager.model().tab(tabs[2]));
