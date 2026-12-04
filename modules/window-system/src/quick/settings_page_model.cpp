@@ -124,9 +124,16 @@ void SettingsPageModel::write(int setting, const QVariant& value)
     const auto& description = settings_.at(setting);
     if (description.enabled && !description.enabled()) return;
     if (value == values_.value(setting)) return;
-    // The write may change other settings; their controls follow.
-    if (description.write) description.write(value);
-    refresh();
+    if (!description.write) return refresh();
+    // The host may close the page, or take the whole workspace away, in the
+    // notice of the change. QML cannot delete a control inside its own signal
+    // handler, so the write waits until the handler has returned.
+    QMetaObject::invokeMethod(this, [this, write = description.write, value] {
+        const QPointer<SettingsPageModel> self(this);
+        write(value);
+        // The write may change other settings; their controls follow.
+        if (self) refresh();
+    }, Qt::QueuedConnection);
 }
 
 QVariantMap SettingsPageModel::apply(int setting, const QString& text)
