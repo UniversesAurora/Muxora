@@ -11,9 +11,20 @@
 #include "quick/settings_style.hpp"
 #include "settings/setting_description.hpp"
 #include "quick_menu_test_support.hpp"
+#include "quick/dock_surface_item.hpp"
+#include "quick/group_item.hpp"
+#include "quick/tab_bar_item.hpp"
+#include "translation_checks.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
+#include <QAccessible>
+#include <QElapsedTimer>
 #include <QFontMetricsF>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QPointer>
+#include <QSet>
+#include <QWheelEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QSignalSpy>
@@ -21,6 +32,7 @@
 #include <QQuickWindow>
 #include <QTest>
 #include <algorithm>
+#include <memory>
 
 using namespace window_system;
 using namespace quick_menu_test;
@@ -53,6 +65,116 @@ void typeInto(QQuickWindow* window, QQuickItem* field, const QString& text)
     QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
     for (const auto letter : text) QTest::keyClick(window, letter.toLatin1());
     QTest::keyClick(window, Qt::Key_Return);
+}
+
+// Every setting the built-in page shows.
+QSet<QString> allSettingKeys()
+{
+    return {"window.inputMethodScope", "window.newTabPosition", "window.dragOutsideKind", "window.closeEmptyWorkbench", "window.revealDuringDrag", "window.revealDelayMs",
+            "window.zenFullscreenMode", "window.hideToolbarOptionsWhenLocked", "window.captionButtonOrder", "window.visibility.toolbars", "window.visibility.statusBar",
+            "window.visibility.tabBars", "window.visibility.sideBars", "window.hideSingleTabWorkbench", "window.hideSingleTabFloating",
+            "tabs.centralPlacement", "tabs.pinnedPlacement", "tabs.multiline", "tabs.showAllRows", "tabs.stickyMultiline", "tabs.stickyShowAllRows", "tabs.rowExpansion", "tabs.wheelExpandRows", "tabs.verticalTabWidth", "tabs.showGroupNames", "tabs.showIcons", "tabs.showNewTabButton", "tabs.showNumbers", "tabs.showSidebarIcons", "tabs.showSidebarNumbers", "tabs.clipTitles", "tabs.maximumTitleWidth", "tabs.clipSidebarTitles", "tabs.maximumSidebarTitleWidth", "tabs.colors", "tabs.stickySizing", "tabs.shrinkStickyTitleWidth", "tabs.stickyTabsOnSeparateRow", "tabs.preventStickyClose"};
+}
+
+quick::SettingsPageModel* pageModel(QQuickItem* page) { return page->property("page").value<quick::SettingsPageModel*>(); }
+
+// A setting's entry on the page: its index, kind, choices and range.
+QVariantMap settingEntry(quick::SettingsPageModel* model, const QString& id)
+{
+    for (const auto& value : model->entries())
+        if (const auto entry = value.toMap(); entry.value("type") == QStringLiteral("setting") && entry.value("id") == id) return entry;
+    return {};
+}
+
+// The number field of a number or slider control.
+QQuickItem* numberField(QQuickItem* control)
+{
+    if (control->property("displayText").isValid()) return control;
+    for (auto* child : control->childItems()) if (child->property("displayText").isValid()) return child;
+    return nullptr;
+}
+
+// A workbench, with tabs of the host's content, whose settings page opens.
+// The host's factory counts what it makes: the built-in pages are never its.
+struct SettingsFixture {
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
+    WindowId window;
+    int creations = 0;
+
+    explicit SettingsFixture(QSize size = QSize(1000, 900), int tabs = 1)
+    {
+        workspace->setContentFactory([this](const TabOptions&, PaneId) { ++creations; return new QQuickItem; });
+        window = manager->createWindow(WindowKind::Workbench, {QStringLiteral("Main"), size});
+        for (int index = 0; index < tabs; ++index) manager->addTab(window, {QStringLiteral("Content %1").arg(index)});
+    }
+    ~SettingsFixture() { workspace.reset(); }
+    // Opens the page and returns it once it is laid out in an active window.
+    QQuickItem* open()
+    {
+        manager->showSettings(window);
+        auto* shown = page();
+        if (!shown) return nullptr;
+        shown->window()->requestActivate();
+        return QTest::qWaitForWindowActive(shown->window()) ? shown : nullptr;
+    }
+    QQuickItem* page() const
+    {
+        QQuickItem* found = nullptr;
+        QTest::qWaitFor([&] {
+            for (const auto& id : manager->model().windows().keys())
+                if (auto* view = workspace->window(id))
+                    if (auto* item = namedItem(view->contentItem(), QStringLiteral("SettingsPage")); item && item->isVisible() && item->width() > 0) {
+                        found = item;
+                        return true;
+                    }
+            return false;
+        });
+        return found;
+    }
+    TabId tab(QQuickItem* page) const { return manager->model().tabForPane(page->property("paneId").toUuid()); }
+};
+
+QSet<QString> shownRows(QQuickItem* page)
+{
+    QSet<QString> result;
+    for (const auto& id : allSettingKeys())
+        if (auto* row = namedItem(page, QStringLiteral("SettingRow/") + id); row && row->isVisible()) result.insert(id);
+    return result;
+}
+QSet<QString> shownHeadings(QQuickItem* page)
+{
+    QSet<QString> result;
+    for (const auto& value : pageModel(page)->categories()) {
+        const auto id = value.toMap().value("id").toString();
+        if (namedItem(page, QStringLiteral("SettingsCategoryHeading/") + id)->isVisible()) result.insert(id);
+    }
+    return result;
+}
+QSet<QString> shownCategories(QQuickItem* page)
+{
+    QSet<QString> result;
+    for (const auto& value : pageModel(page)->categories())
+        if (value.toMap().value("shown").toBool()) result.insert(value.toMap().value("id").toString());
+    return result;
+}
+QQuickItem* categoryRow(QQuickItem* page, int index)
+{
+    auto* list = namedItem(page, QStringLiteral("SettingsCategories"));
+    QQuickItem* row = nullptr;
+    QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, row), Q_ARG(int, index));
+    return row;
+}
+// A mouse wheel turn; Flickable ignores one stamped no later than the last.
+void wheel(QQuickWindow* window, QPoint position, int notches)
+{
+    static QElapsedTimer clock;
+    if (!clock.isValid()) clock.start();
+    QTest::qWait(20);
+    QWheelEvent event(QPointF(position), QPointF(window->mapToGlobal(position)), QPoint(), QPoint(0, 120 * notches),
+                      Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    event.setTimestamp(quint64(clock.elapsed()) + 1);
+    QGuiApplication::sendEvent(window, &event);
 }
 } // namespace
 
@@ -608,6 +730,695 @@ private slots:
         QTest::keyClick(&window, '{');
         QTest::keyClick(&window, '}');
         QCOMPARE(area->property("text").toString(), QStringLiteral("{}"));
+    }
+
+    // Settings and shortcuts open as one tab each; opening again finds that
+    // tab, also once it has moved to a window of its own. The host's factory
+    // makes neither page.
+    void settingsAndShortcutsOpenAsOneMovableTabEach()
+    {
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        const auto tabs = manager.model().tabs().size();
+        auto* page = f.open(); QVERIFY(page);
+        QCOMPARE(manager.model().tabs().size(), tabs + 1);
+        const auto tab = f.tab(page); QVERIFY(!tab.isNull());
+        manager.showSettings(f.window);
+        QCOMPARE(manager.model().tabs().size(), tabs + 1);
+        QCOMPARE(f.page(), page);
+        const auto floating = manager.detachTab(tab);
+        QVERIFY(!floating.isNull());
+        QTRY_VERIFY(f.workspace->window(floating));
+        manager.showSettings(f.window);
+        QCOMPARE(manager.model().tabs().size(), tabs + 1);
+        QTRY_COMPARE(page->window(), f.workspace->window(floating));
+        QCOMPARE(manager.context().tab, tab);
+        for (int time = 0; time < 2; ++time)
+            QVERIFY(manager.execute(QStringLiteral("preferences.openKeyboardShortcuts"), {}, f.window));
+        QCOMPARE(manager.model().tabs().size(), tabs + 2);
+        QCOMPARE(f.creations, int(tabs));
+    }
+
+    // The page holds every setting under its translated categories. Choosing
+    // a category filters nothing; a search keeps the matching settings with
+    // their categories and those categories' parents, also by a category's
+    // name; no match hides them all and clearing the search brings back all.
+    void searchKeepsEverySettingAndItsCategories()
+    {
+        translation_test::ChineseUiCatalog chinese;
+        QVERIFY(chinese.install());
+        SettingsFixture f;
+        auto* page = f.open(); QVERIFY(page);
+        auto* model = pageModel(page);
+        QSet<QString> ids;
+        for (const auto& value : model->entries())
+            if (value.toMap().value("type") == QStringLiteral("setting")) ids.insert(value.toMap().value("id").toString());
+        QCOMPARE(ids, allSettingKeys());
+        const QSet<QString> everyCategory{"window", "window/drag", "window/display", "window/tabs", "window/tabs/sticky"};
+        QSet<QString> categoryIds;
+        for (const auto& value : model->categories()) categoryIds.insert(value.toMap().value("id").toString());
+        QCOMPARE(categoryIds, everyCategory);
+        QCOMPARE(model->categories().first().toMap().value("title").toString(), QStringLiteral("窗口"));
+        QTRY_COMPARE(shownRows(page), allSettingKeys());
+        auto* view = page->window();
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 1)));
+        QTRY_COMPARE(model->current(), QStringLiteral("window/drag"));
+        QCOMPARE(shownRows(page), allSettingKeys());
+        auto* search = namedItem(page, QStringLiteral("SettingsSearch"));
+        const auto find = [&](const QString& text) { search->setProperty("text", text); };
+        find(QStringLiteral("window.revealDelayMs"));
+        QTRY_COMPARE(shownRows(page), QSet<QString>{"window.revealDelayMs"});
+        QCOMPARE(shownHeadings(page), (QSet<QString>{"window", "window/drag"}));
+        QCOMPARE(shownCategories(page), (QSet<QString>{"window", "window/drag"}));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 0)));
+        QCOMPARE(shownRows(page), QSet<QString>{"window.revealDelayMs"});
+        find(QStringLiteral("tabs.stickySizing"));
+        QTRY_COMPARE(shownRows(page), QSet<QString>{"tabs.stickySizing"});
+        QCOMPARE(shownHeadings(page), (QSet<QString>{"window", "window/tabs", "window/tabs/sticky"}));
+        find(QStringLiteral("window.closeEmptyWorkbench"));
+        QTRY_COMPARE(shownRows(page), QSet<QString>{"window.closeEmptyWorkbench"});
+        QCOMPARE(shownHeadings(page), QSet<QString>{"window"});
+        QCOMPARE(shownCategories(page), QSet<QString>{"window"});
+        const auto dragTitle = model->categories().at(1).toMap().value("title").toString();
+        find(dragTitle);
+        QTRY_VERIFY(shownRows(page).contains(QStringLiteral("window.revealDelayMs")));
+        QVERIFY(shownRows(page).contains(QStringLiteral("window.revealDuringDrag")));
+        find(QStringLiteral("no-such-setting"));
+        QTRY_VERIFY(shownRows(page).isEmpty());
+        QVERIFY(shownHeadings(page).isEmpty());
+        QVERIFY(shownCategories(page).isEmpty());
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(search));
+        QTest::keyClick(view, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(view, Qt::Key_Backspace);
+        QTRY_COMPARE(shownRows(page), allSettingKeys());
+        QCOMPARE(shownHeadings(page), everyCategory);
+        QCOMPARE(shownCategories(page), everyCategory);
+        QCOMPARE(f.page(), page);
+    }
+
+    // A category takes the page to its heading; scrolling the page makes the
+    // category at the top current, at the end the last one.
+    void categoryNavigationFollowsThePage()
+    {
+        SettingsFixture f(QSize(780, 480));
+        auto* page = f.open(); QVERIFY(page);
+        auto* model = pageModel(page);
+        auto* view = page->window();
+        auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
+        const auto end = [rows] { return rows->property("contentHeight").toReal() - rows->height(); };
+        QTRY_VERIFY(end() > 0);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 1)));
+        QTRY_VERIFY(rows->property("contentY").toReal() > 0);
+        QCOMPARE(model->current(), QStringLiteral("window/drag"));
+        QCOMPARE(shownRows(page), allSettingKeys());
+        rows->setProperty("contentY", 0);
+        QTRY_COMPARE(model->current(), QStringLiteral("window"));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 2)));
+        QTRY_COMPARE(model->current(), model->categories().at(2).toMap().value("id").toString());
+        rows->setProperty("contentY", end());
+        QTRY_COMPARE(model->current(), model->categories().last().toMap().value("id").toString());
+    }
+
+    // Each drop-down marks its default, the current value on a fresh
+    // manager, instead of naming it in the options.
+    void choiceSettingsMarkTheirDefaults()
+    {
+        SettingsFixture f;
+        auto* page = f.open(); QVERIFY(page);
+        auto* model = pageModel(page);
+        int choices = 0;
+        for (const auto& value : model->entries()) {
+            const auto entry = value.toMap();
+            if (entry.value("kind") != QStringLiteral("choice")) continue;
+            ++choices;
+            int marked = 0;
+            for (const auto& option : entry.value("choices").toList()) {
+                const auto choice = option.toMap();
+                QVERIFY2(!choice.value("label").toString().contains(QStringLiteral("default"), Qt::CaseInsensitive),
+                         qPrintable(choice.value("label").toString()));
+                if (!choice.value("isDefault").toBool()) continue;
+                ++marked;
+                QCOMPARE(choice.value("value"), model->values().at(entry.value("setting").toInt()));
+            }
+            QVERIFY2(marked == 1, qPrintable(entry.value("id").toString()));
+        }
+        QVERIFY(choices >= 8);
+    }
+
+    // Controls write at once and show changes made elsewhere, with the
+    // controls that depend on them.
+    void controlsWriteAndFollowChangesMadeElsewhere()
+    {
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        auto* page = f.open(); QVERIFY(page);
+        auto* view = page->window();
+        const auto control = [&](const char* id) { return namedItem(page, QStringLiteral("SettingControl/") + QLatin1String(id)); };
+        const auto pick = [&](const char* id, QVector<Qt::Key> keys) {
+            auto* box = control(id);
+            scrollTo(page, box);
+            box->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(box->hasActiveFocus());
+            for (const auto key : keys) QTest::keyClick(view, key);
+        };
+        QSignalSpy changes(&manager, &WindowManager::layoutChanged);
+        pick("window.dragOutsideKind", {Qt::Key_End});
+        QTRY_COMPARE(manager.behavior().dragOutsideKind, WindowKind::Workbench);
+        pick("window.closeEmptyWorkbench", {Qt::Key_End});
+        QTRY_VERIFY(manager.behavior().closeEmptyWorkbench);
+        pick("window.newTabPosition", {Qt::Key_Home, Qt::Key_Down});
+        QTRY_COMPARE(manager.behavior().newTabPosition, NewTabPosition::BeforeActive);
+        auto* delay = control("window.revealDelayMs");
+        scrollTo(page, delay);
+        typeInto(view, delay, QStringLiteral("900"));
+        QTRY_COMPARE(manager.behavior().revealDelayMs, 900);
+        auto* reveal = control("window.revealDuringDrag");
+        scrollTo(page, reveal);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(reveal));
+        QTRY_VERIFY(!manager.behavior().revealDuringDrag);
+        QTRY_VERIFY(!delay->isEnabled());
+        QVERIFY(changes.count() >= 5);
+        auto behavior = manager.behavior();
+        behavior.dragOutsideKind = WindowKind::Floating;
+        behavior.closeEmptyWorkbench = false;
+        behavior.revealDuringDrag = true;
+        behavior.revealDelayMs = 700;
+        behavior.newTabPosition = NewTabPosition::End;
+        manager.setBehavior(behavior);
+        auto* model = pageModel(page);
+        for (const auto* id : {"window.dragOutsideKind", "window.closeEmptyWorkbench", "window.newTabPosition"}) {
+            const auto entry = settingEntry(model, QLatin1String(id));
+            const auto current = model->values().at(entry.value("setting").toInt());
+            QString label;
+            for (const auto& option : entry.value("choices").toList())
+                if (option.toMap().value("value") == current) label = option.toMap().value("label").toString();
+            QTRY_COMPARE(control(id)->property("currentText").toString(), label);
+        }
+        QTRY_VERIFY(reveal->property("checked").toBool());
+        QTRY_COMPARE(delay->property("displayText").toString(), QStringLiteral("700 ms"));
+        QVERIFY(delay->isEnabled());
+        // The shrunk width shows a change made elsewhere while it cannot be edited.
+        auto appearance = manager.tabAppearance();
+        appearance.shrinkStickyTitleWidth = 64;
+        appearance.stickySizing = StickyTabSizing::Compact;
+        QVERIFY(manager.setTabAppearance(appearance));
+        auto* shrink = numberField(control("tabs.shrinkStickyTitleWidth"));
+        QVERIFY(shrink);
+        QTRY_COMPARE(shrink->property("displayText").toString(), QStringLiteral("64 px"));
+        QVERIFY(!shrink->isEnabled());
+    }
+
+    void numberFieldsKeepFocusWhileTyping_data()
+    {
+        QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("sidebar");
+        QTest::newRow("workbench-regular") << false << false;
+        QTest::newRow("workbench-sidebar") << false << true;
+        QTest::newRow("floating-regular") << true << false;
+        QTest::newRow("floating-sidebar") << true << true;
+    }
+    // Typing a title width keeps the focus and the search at every key, in a
+    // workbench and in a floating window; Return applies it, a step applies
+    // at once, and a change to another setting keeps the text and cursor.
+    // Widgets applied each key; Quick applies on Return (see the plan).
+    void numberFieldsKeepFocusWhileTyping()
+    {
+        QFETCH(bool, floating); QFETCH(bool, sidebar);
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        auto appearance = manager.tabAppearance();
+        appearance.clipTitles = appearance.clipSidebarTitles = true;
+        QVERIFY(manager.setTabAppearance(appearance));
+        auto* page = f.open(); QVERIFY(page);
+        if (floating) {
+            const auto window = manager.detachTab(f.tab(page));
+            QVERIFY(!window.isNull());
+            QTRY_VERIFY(f.workspace->window(window) && page->window() == f.workspace->window(window));
+            page->window()->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(page->window()));
+        }
+        auto* view = page->window();
+        auto* control = namedItem(page, sidebar ? QStringLiteral("SettingControl/tabs.maximumSidebarTitleWidth")
+                                                : QStringLiteral("SettingControl/tabs.maximumTitleWidth"));
+        auto* field = control ? numberField(control) : nullptr;
+        auto* search = namedItem(page, QStringLiteral("SettingsSearch"));
+        QVERIFY(field && search);
+        const auto width = [&](bool own) {
+            return own == sidebar ? manager.tabAppearance().maximumSidebarTitleWidth : manager.tabAppearance().maximumTitleWidth;
+        };
+        const int other = width(false);
+        scrollTo(page, control);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(field));
+        QTRY_VERIFY(field->hasActiveFocus());
+        const auto query = search->property("text").toString();
+        QTest::keyClick(view, Qt::Key_A, Qt::ControlModifier);
+        for (const auto digit : QStringLiteral("1732")) {
+            QTest::keyClick(view, digit.toLatin1());
+            QCoreApplication::processEvents();
+            QVERIFY(field->hasActiveFocus());
+            QCOMPARE(search->property("text").toString(), query);
+        }
+        QTest::keyClick(view, Qt::Key_Return);
+        QTRY_COMPARE(width(true), 1732);
+        QCOMPARE(width(false), other);
+        QVERIFY(field->hasActiveFocus());
+        QTest::keyClick(view, Qt::Key_Up);
+        QTRY_COMPARE(width(true), 1733);
+        QVERIFY(field->hasActiveFocus());
+        auto* input = field->property("contentItem").value<QQuickItem*>();
+        QVERIFY(input);
+        const auto text = input->property("text").toString();
+        const int cursor = input->property("cursorPosition").toInt();
+        appearance = manager.tabAppearance();
+        appearance.showNumbers = !appearance.showNumbers;
+        QVERIFY(manager.setTabAppearance(appearance));
+        QCoreApplication::processEvents();
+        QVERIFY(field->hasActiveFocus());
+        QCOMPARE(input->property("text").toString(), text);
+        QCOMPARE(input->property("cursorPosition").toInt(), cursor);
+        QCOMPARE(search->property("text").toString(), query);
+    }
+
+    void titleWidthEditsKeepThePageAndItsPlace_data()
+    {
+        QTest::addColumn<bool>("sidebar");
+        QTest::newRow("regular") << false;
+        QTest::newRow("sidebar") << true;
+    }
+    // Typing, stepping or dragging a title width keeps the same page in its
+    // group, does not scroll it, and keeps its tab fully shown in a strip of
+    // many tabs whose widths change.
+    void titleWidthEditsKeepThePageAndItsPlace()
+    {
+        QFETCH(bool, sidebar);
+        SettingsFixture f(QSize(900, 650), 30);
+        auto& manager = *f.manager;
+        auto appearance = manager.tabAppearance();
+        appearance.clipTitles = appearance.clipSidebarTitles = true;
+        QVERIFY(manager.setTabAppearance(appearance));
+        QPointer<QQuickItem> page = f.open(); QVERIFY(page);
+        auto* view = page->window();
+        const auto tab = f.tab(page);
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
+        auto* control = namedItem(page, sidebar ? QStringLiteral("SettingControl/tabs.maximumSidebarTitleWidth")
+                                                : QStringLiteral("SettingControl/tabs.maximumTitleWidth"));
+        auto* field = control ? numberField(control) : nullptr;
+        QQuickItem* slider = nullptr;
+        if (control) for (auto* child : control->childItems()) if (child->property("visualPosition").isValid()) slider = child;
+        QVERIFY(field && slider);
+        auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
+        auto* content = rows->property("contentItem").value<QQuickItem*>();
+        rows->setProperty("contentY", control->mapToItem(content, QPointF()).y() - 30);
+        const qreal offset = rows->property("contentY").toReal();
+        QVERIFY(offset > 0 && offset < rows->property("contentHeight").toReal() - rows->height());
+        const auto settingsShown = [&] {
+            auto* group = dock->group(manager.model().groupForTab(tab));
+            if (!group || group->currentTab() != tab) return false;
+            const auto& strip = group->tabBar()->controller();
+            const auto shown = strip.tabRect(strip.currentIndex());
+            return !shown.isEmpty() && strip.scrollViewport().contains(shown);
+        };
+        QTRY_VERIFY(settingsShown());
+        const auto unchanged = [&](const char* step) {
+            QVERIFY2(page && f.page() == page.data(), step);
+            QVERIFY2(qFuzzyCompare(rows->property("contentY").toReal(), offset), step);
+            QVERIFY2(settingsShown(), step);
+        };
+        const auto width = [&] {
+            return sidebar ? manager.tabAppearance().maximumSidebarTitleWidth : manager.tabAppearance().maximumTitleWidth;
+        };
+        typeInto(view, field, QStringLiteral("300"));
+        QTRY_COMPARE(width(), 300);
+        unchanged("typing");
+        QTest::keyClick(view, Qt::Key_Up);
+        QTRY_COMPARE(width(), 301);
+        unchanged("step");
+        auto* handle = slider->property("handle").value<QQuickItem*>(); QVERIFY(handle);
+        const QPoint start = centre(handle);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, start);
+        int last = width();
+        for (const int distance : {20, 60, 120}) {
+            QTest::mouseMove(view, start + QPoint(distance, 0));
+            QTRY_VERIFY(width() > last);
+            last = width();
+            QVERIFY(slider->property("pressed").toBool());
+            unchanged("dragging");
+        }
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, start + QPoint(120, 0));
+        QTRY_VERIFY(!slider->property("pressed").toBool());
+        unchanged("release");
+        QCOMPARE(field->property("value").toInt(), width());
+    }
+
+    void newTabPositionKeysSaveAndRestore_data()
+    {
+        QTest::addColumn<int>("choice"); QTest::addColumn<int>("policy");
+        QTest::newRow("after-active-default") << 0 << int(NewTabPosition::AfterActive);
+        QTest::newRow("before-active") << 1 << int(NewTabPosition::BeforeActive);
+        QTest::newRow("beginning") << 2 << int(NewTabPosition::Beginning);
+        QTest::newRow("end") << 3 << int(NewTabPosition::End);
+    }
+    // The new tab position drop-down, named after its setting, takes each
+    // value from the keyboard and leaves the other settings alone; the
+    // value is saved and restored, and a change made elsewhere shows
+    // without being written back.
+    void newTabPositionKeysSaveAndRestore()
+    {
+        QFETCH(int, choice); QFETCH(int, policy);
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        QCOMPARE(manager.behavior().newTabPosition, NewTabPosition::AfterActive);
+        auto behavior = manager.behavior();
+        behavior.dragOutsideKind = WindowKind::Workbench; behavior.closeEmptyWorkbench = true;
+        behavior.revealDuringDrag = false; behavior.revealDelayMs = 1100;
+        manager.setBehavior(behavior);
+        auto* page = f.open(); QVERIFY(page);
+        auto* view = page->window();
+        auto* model = pageModel(page);
+        const auto entry = settingEntry(model, QStringLiteral("window.newTabPosition"));
+        auto* combo = namedItem(page, QStringLiteral("SettingControl/window.newTabPosition")); QVERIFY(combo);
+        const QVector<int> ordered{int(NewTabPosition::AfterActive), int(NewTabPosition::BeforeActive),
+                                   int(NewTabPosition::Beginning), int(NewTabPosition::End)};
+        const auto options = entry.value("choices").toList();
+        QCOMPARE(options.size(), ordered.size());
+        for (int index = 0; index < ordered.size(); ++index) {
+            QCOMPARE(options.at(index).toMap().value("value").toInt(), ordered.at(index));
+            QVERIFY(!options.at(index).toMap().value("label").toString().isEmpty());
+        }
+        auto* accessible = QAccessible::queryAccessibleInterface(combo); QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), entry.value("title").toString());
+        scrollTo(page, combo);
+        combo->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(combo->hasActiveFocus());
+        QSignalSpy changes(&manager, &WindowManager::layoutChanged);
+        QTest::keyClick(view, Qt::Key_End);
+        QTest::keyClick(view, Qt::Key_Home);
+        for (int index = 0; index < choice; ++index) QTest::keyClick(view, Qt::Key_Down);
+        QTRY_COMPARE(int(manager.behavior().newTabPosition), policy);
+        QTRY_COMPARE(combo->property("currentValue").toInt(), policy);
+        QVERIFY(changes.count() >= 2);
+        QCOMPARE(manager.behavior().dragOutsideKind, WindowKind::Workbench);
+        QVERIFY(manager.behavior().closeEmptyWorkbench); QVERIFY(!manager.behavior().revealDuringDrag);
+        QCOMPARE(manager.behavior().revealDelayMs, 1100);
+        const auto snapshot = manager.saveLayout();
+        {
+            WindowManager restored(WindowManager::Presentation::External);
+            QuickWorkspace workspace(restored);
+            workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+            QVERIFY(restored.restoreLayout(snapshot));
+            QCOMPARE(int(restored.behavior().newTabPosition), policy);
+            QQuickItem* restoredCombo = nullptr;
+            QTRY_VERIFY(workspace.window(f.window)
+                && (restoredCombo = namedItem(workspace.window(f.window)->contentItem(), QStringLiteral("SettingControl/window.newTabPosition"))));
+            QTRY_COMPARE(restoredCombo->property("currentValue").toInt(), policy);
+        }
+        changes.clear();
+        const auto next = policy == int(NewTabPosition::Beginning) ? NewTabPosition::End : NewTabPosition::Beginning;
+        behavior = manager.behavior(); behavior.newTabPosition = next; manager.setBehavior(behavior);
+        QTRY_COMPARE(combo->property("currentValue").toInt(), int(next));
+        QCoreApplication::processEvents();
+        QCOMPARE(manager.behavior().newTabPosition, next);
+        QCOMPARE(changes.count(), 1);
+        QCOMPARE(manager.behavior().revealDelayMs, 1100);
+    }
+
+    void restoredPageShowsTheSavedValues_data()
+    {
+        QTest::addColumn<bool>("omitted");
+        QTest::newRow("saved") << false;
+        QTest::newRow("omitted-new-tab-position") << true;
+    }
+    // A restored layout brings back the built-in page, without the host's
+    // factory, with the saved values; an omitted value is its default.
+    // Opening the settings again finds that page.
+    void restoredPageShowsTheSavedValues()
+    {
+        QFETCH(bool, omitted);
+        WindowManager original(WindowManager::Presentation::External);
+        const auto window = original.createWindow();
+        original.showSettings(window);
+        auto behavior = original.behavior();
+        behavior.revealDelayMs = 1100;
+        behavior.newTabPosition = NewTabPosition::Beginning;
+        original.setBehavior(behavior);
+        auto snapshot = original.saveLayout();
+        if (omitted) {
+            auto settings = snapshot.value("behavior").toObject();
+            QVERIFY(settings.contains("newTabPosition"));
+            settings.remove("newTabPosition");
+            snapshot.insert("behavior", settings);
+        }
+        WindowManager restored(WindowManager::Presentation::External);
+        QuickWorkspace workspace(restored);
+        int creations = 0;
+        workspace.setContentFactory([&](const TabOptions&, PaneId) { ++creations; return new QQuickItem; });
+        QVERIFY(restored.restoreLayout(snapshot));
+        QQuickItem* page = nullptr;
+        QTRY_VERIFY(workspace.window(window) && (page = namedItem(workspace.window(window)->contentItem(), QStringLiteral("SettingsPage"))));
+        QCOMPARE(restored.model().tabs().size(), 1);
+        const auto expected = omitted ? NewTabPosition::AfterActive : NewTabPosition::Beginning;
+        QCOMPARE(restored.behavior().newTabPosition, expected);
+        QCOMPARE(restored.behavior().revealDelayMs, 1100);
+        QTRY_COMPARE(namedItem(page, QStringLiteral("SettingControl/window.newTabPosition"))->property("currentValue").toInt(), int(expected));
+        QTRY_COMPARE(namedItem(page, QStringLiteral("SettingControl/window.revealDelayMs"))->property("displayText").toString(),
+                     QStringLiteral("1100 ms"));
+        QTRY_COMPARE(shownRows(page), allSettingKeys());
+        restored.showSettings(window);
+        QCOMPARE(restored.model().tabs().size(), 1);
+        QCOMPARE(namedItem(workspace.window(window)->contentItem(), QStringLiteral("SettingsPage")), page);
+        QCOMPARE(creations, 0);
+    }
+
+    void settingNotificationsMayCloseThePageOrTheHost_data()
+    {
+        QTest::addColumn<QString>("setting"); QTest::addColumn<bool>("host");
+        auto ids = allSettingKeys().values();
+        std::sort(ids.begin(), ids.end());
+        for (const auto& id : std::as_const(ids)) {
+            if (id == QStringLiteral("tabs.colors")) continue;
+            for (const bool host : {false, true})
+                QTest::newRow(qPrintable(id + (host ? QStringLiteral("-host") : QStringLiteral("-tab")))) << id << host;
+        }
+    }
+    // The host may close the page's tab, or take the whole workspace and
+    // manager away, inside the notice of a setting edited on the page. The
+    // value is written once and the page goes without a crash.
+    void settingNotificationsMayCloseThePageOrTheHost()
+    {
+        QFETCH(QString, setting); QFETCH(bool, host);
+        SettingsFixture f;
+        auto appearance = f.manager->tabAppearance();
+        appearance.clipTitles = appearance.clipSidebarTitles = true;
+        appearance.multiline = appearance.stickyMultiline = appearance.stickyTabsOnSeparateRow = true;
+        appearance.showAllRows = appearance.stickyShowAllRows = false;
+        appearance.stickySizing = StickyTabSizing::Shrink;
+        QVERIFY(f.manager->setTabAppearance(appearance));
+        auto behavior = f.manager->behavior();
+        behavior.revealDuringDrag = true;
+        f.manager->setBehavior(behavior);
+        QPointer<QQuickItem> page = f.open(); QVERIFY(page);
+        QPointer<QQuickWindow> view = page->window();
+        QPointer<quick::SettingsPageModel> model = pageModel(page);
+        const auto entry = settingEntry(model, setting);
+        const int index = entry.value("setting").toInt();
+        QVERIFY2(model->editable().at(index).toBool(), qPrintable(setting));
+        QPointer<QQuickItem> control = namedItem(page, QStringLiteral("SettingControl/") + setting); QVERIFY(control);
+        const auto current = model->values().at(index);
+        const auto kind = entry.value("kind").toString();
+        QVariant target;
+        int choice = -1;
+        if (kind == QStringLiteral("toggle")) target = !current.toBool();
+        else if (kind == QStringLiteral("choice")) {
+            const auto options = entry.value("choices").toList();
+            for (int option = options.size() - 1; option >= 0 && choice < 0; --option)
+                if (options.at(option).toMap().value("value") != current) choice = option;
+            QVERIFY(choice >= 0);
+            target = options.at(choice).toMap().value("value");
+        } else {
+            QVERIFY2(kind == QStringLiteral("integer") || kind == QStringLiteral("slider"), qPrintable(kind));
+            const double step = entry.value("step").toDouble() > 0 ? entry.value("step").toDouble() : 1;
+            double number = current.toDouble() + step;
+            if (number > entry.value("maximum").toDouble()) number = current.toDouble() - step;
+            target = number;
+        }
+        const auto tab = f.tab(page);
+        QPointer<WindowManager> owner = f.manager.get();
+        int notices = 0;
+        QVariant written;
+        // Other notices may come first; the one that matters carries the
+        // write, which the page has already followed.
+        connect(f.manager.get(), &WindowManager::layoutChanged, this, [&] {
+            if (notices || !model || model->values().at(index) == current) return;
+            ++notices;
+            written = model->values().at(index);
+            if (host) { f.workspace.reset(); f.manager.reset(); }
+            else f.manager->closeTab(tab);
+        });
+        if (kind == QStringLiteral("toggle")) {
+            control->setProperty("checked", target);
+            QVERIFY(QMetaObject::invokeMethod(control, "toggled"));
+        } else if (kind == QStringLiteral("choice")) {
+            QVERIFY(QMetaObject::invokeMethod(control, "activated", Q_ARG(int, choice)));
+        } else {
+            QVERIFY(QMetaObject::invokeMethod(control, "edited", Q_ARG(double, target.toDouble())));
+        }
+        QTRY_VERIFY(notices > 0);
+        if (kind == QStringLiteral("integer") || kind == QStringLiteral("slider")) QCOMPARE(written.toDouble(), target.toDouble());
+        else QCOMPARE(written, target);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        if (host) {
+            QVERIFY(!owner);
+            QTRY_VERIFY(!page && !view && !model);
+        } else {
+            QVERIFY(owner);
+            QVERIFY(!f.manager->model().tab(tab));
+            QTRY_VERIFY(!page && !model);
+        }
+    }
+
+    // A window type's single-tab setting hides or shows the strip of that
+    // type's windows only; a change made elsewhere shows on both check
+    // boxes without being written back, and the content stays.
+    void singleTabSettingsEditTheirOwnWindows()
+    {
+        SettingsFixture f(QSize(1000, 900), 0);
+        auto& manager = *f.manager;
+        const auto floating = manager.createWindow(WindowKind::Floating, {QStringLiteral("Floating"), QSize(600, 400)}, f.window);
+        const auto tab = manager.addTab(floating, {QStringLiteral("Floating")});
+        const auto pane = manager.model().tab(tab)->activePane;
+        QTRY_VERIFY(f.workspace->content(pane));
+        const QPointer<QQuickItem> content = f.workspace->content(pane);
+        auto* page = f.open(); QVERIFY(page);
+        auto* view = page->window();
+        auto* workbenchPolicy = namedItem(page, QStringLiteral("SettingControl/window.hideSingleTabWorkbench"));
+        auto* floatingPolicy = namedItem(page, QStringLiteral("SettingControl/window.hideSingleTabFloating"));
+        QVERIFY(workbenchPolicy && floatingPolicy);
+        QVERIFY(!workbenchPolicy->property("checked").toBool()); QVERIFY(floatingPolicy->property("checked").toBool());
+        const auto stripShown = [&](WindowId window, TabId shown) {
+            auto* dock = f.workspace->window(window)->contentItem()->findChild<quick::DockSurfaceItem*>();
+            auto* group = dock ? dock->group(manager.model().groupForTab(shown)) : nullptr;
+            return group && group->tabBar()->isVisible();
+        };
+        const auto settingsTab = f.tab(page);
+        QTRY_VERIFY(stripShown(f.window, settingsTab)); QTRY_VERIFY(!stripShown(floating, tab));
+        scrollTo(page, workbenchPolicy);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(workbenchPolicy));
+        QTRY_VERIFY(manager.behavior().hideSingleTabWorkbench); QVERIFY(manager.behavior().hideSingleTabFloating);
+        QTRY_VERIFY(!stripShown(f.window, settingsTab)); QVERIFY(!stripShown(floating, tab));
+        scrollTo(page, floatingPolicy);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(floatingPolicy));
+        QTRY_VERIFY(!manager.behavior().hideSingleTabFloating); QVERIFY(manager.behavior().hideSingleTabWorkbench);
+        QTRY_VERIFY(stripShown(floating, tab)); QVERIFY(!stripShown(f.window, settingsTab));
+        QSignalSpy changes(&manager, &WindowManager::layoutChanged);
+        auto behavior = manager.behavior();
+        behavior.hideSingleTabWorkbench = false; behavior.hideSingleTabFloating = true;
+        manager.setBehavior(behavior);
+        QTRY_VERIFY(!workbenchPolicy->property("checked").toBool()); QTRY_VERIFY(floatingPolicy->property("checked").toBool());
+        QTRY_VERIFY(stripShown(f.window, settingsTab)); QTRY_VERIFY(!stripShown(floating, tab));
+        QCoreApplication::processEvents();
+        QCOMPARE(changes.count(), 1);
+        QCOMPARE(f.workspace->content(pane), content.data());
+        QCOMPARE(shownRows(page), allSettingKeys());
+    }
+
+    // Full screen and zen are commands, not settings: the page sets only
+    // which full screen zen uses, which enters nothing and is not saved as
+    // a window state.
+    void fullscreenAndZenAreCommandsNotSettings()
+    {
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        auto* page = f.open(); QVERIFY(page);
+        auto* view = page->window();
+        auto* model = pageModel(page);
+        QVERIFY(settingEntry(model, QStringLiteral("window.viewMode")).isEmpty());
+        QVERIFY(settingEntry(model, QStringLiteral("window.zenMode")).isEmpty());
+        auto* zen = namedItem(page, QStringLiteral("SettingControl/window.zenFullscreenMode")); QVERIFY(zen);
+        scrollTo(page, zen);
+        zen->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(zen->hasActiveFocus());
+        QTest::keyClick(view, Qt::Key_End);
+        QTRY_COMPARE(manager.behavior().zenFullscreenMode, ViewMode::PaneFullscreen);
+        QCOMPARE(manager.viewMode(f.window), ViewMode::Normal); QVERIFY(!manager.zenMode(f.window));
+        QVERIFY(manager.execute(QStringLiteral("window.zen.toggle"), {}, f.window));
+        QCOMPARE(manager.viewMode(f.window), ViewMode::PaneFullscreen); QVERIFY(manager.zenMode(f.window));
+        QVERIFY(!manager.saveLayout().value("windows").toArray().first().toObject().contains("viewState"));
+        QVERIFY(manager.execute(QStringLiteral("window.fullscreen.exit"), {}, f.window));
+        QCOMPARE(manager.viewMode(f.window), ViewMode::Normal); QVERIFY(!manager.zenMode(f.window));
+        QCOMPARE(manager.behavior().zenFullscreenMode, ViewMode::PaneFullscreen);
+        QTRY_COMPARE(shownRows(page), allSettingKeys());
+    }
+
+    // Splitting the settings tab makes a second built-in page, not one from
+    // the host's factory; extracting that pane keeps both pages.
+    void settingsPagesSplitAndExtractWithoutTheHost()
+    {
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        auto* page = f.open(); QVERIFY(page);
+        const auto tab = f.tab(page);
+        const auto first = manager.model().tab(tab)->activePane;
+        const int creations = f.creations;
+        QVERIFY(manager.execute(QStringLiteral("pane.split.right"), {}, f.window));
+        QCOMPARE(manager.model().panes(tab).size(), 2);
+        const auto second = manager.model().tab(tab)->activePane;
+        QVERIFY(second != first);
+        QTRY_VERIFY(f.workspace->content(second));
+        const QPointer<QQuickItem> created = f.workspace->content(second);
+        QCOMPARE(created->objectName(), QStringLiteral("SettingsPage"));
+        QVERIFY(created != page);
+        const auto extracted = manager.extractPane(tab, second);
+        QVERIFY(!extracted.isNull());
+        QTRY_COMPARE(f.workspace->content(second), created.data());
+        QCOMPARE(f.workspace->content(first), page);
+        QCOMPARE(f.creations, creations);
+    }
+
+    // The wheel over a drop-down, number, slider or check box scrolls the
+    // page both ways and neither edits nor focuses the control; the keyboard
+    // still edits it.
+    void wheelScrollsThePageWithoutEditing()
+    {
+        SettingsFixture f(QSize(780, 480));
+        auto& manager = *f.manager;
+        auto appearance = manager.tabAppearance();
+        appearance.clipTitles = true;
+        QVERIFY(manager.setTabAppearance(appearance));
+        auto* page = f.open(); QVERIFY(page);
+        auto* view = page->window();
+        auto* model = pageModel(page);
+        auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
+        QTRY_VERIFY(rows->property("contentHeight").toReal() > rows->height());
+        const auto values = model->values();
+        for (const auto* id : {"window.zenFullscreenMode", "window.revealDelayMs", "tabs.maximumTitleWidth", "window.revealDuringDrag"}) {
+            auto* control = namedItem(page, QStringLiteral("SettingControl/") + QLatin1String(id)); QVERIFY(control);
+            // The control sits mid-page, so one notch either way keeps it under the pointer.
+            auto* content = rows->property("contentItem").value<QQuickItem*>();
+            const qreal middle = control->mapToItem(content, QPointF()).y() - rows->height() / 2;
+            const qreal end = rows->property("contentHeight").toReal() - rows->height();
+            rows->setProperty("contentY", std::clamp(middle, 0.0, end));
+            auto* target = numberField(control) ? numberField(control) : control;
+            const qreal start = rows->property("contentY").toReal();
+            const int first = start > 0 ? 1 : -1;
+            const auto moved = [&](int notches, qreal from) {
+                const qreal now = rows->property("contentY").toReal();
+                return notches > 0 ? now < from : now > from;
+            };
+            wheel(view, centre(target), first);
+            QTRY_VERIFY2(moved(first, start), id);
+            QTRY_VERIFY(!rows->property("moving").toBool());
+            const qreal after = rows->property("contentY").toReal();
+            wheel(view, centre(target), -first);
+            QTRY_VERIFY2(moved(-first, after), id);
+            QCOMPARE(model->values(), values);
+            QVERIFY2(!target->hasActiveFocus(), id);
+        }
+        auto* delay = namedItem(page, QStringLiteral("SettingControl/window.revealDelayMs"));
+        scrollTo(page, delay);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(delay));
+        QTRY_VERIFY(delay->hasActiveFocus());
+        const int before = manager.behavior().revealDelayMs;
+        QTest::keyClick(view, Qt::Key_Up);
+        QTRY_VERIFY(manager.behavior().revealDelayMs > before);
     }
 };
 

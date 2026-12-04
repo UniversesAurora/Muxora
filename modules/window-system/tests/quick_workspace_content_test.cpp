@@ -643,6 +643,40 @@ private slots:
         QTRY_VERIFY(!bottom);
     }
 
+    // An extracted pane takes its content and its own bars to its new
+    // window; the tab it left keeps its bar, and closing the new tab
+    // releases the bars that moved.
+    void anExtractedPaneTakesItsOwnBars()
+    {
+        WindowManager manager(WindowManager::Presentation::External);
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto tab = manager.addTab(window, {QStringLiteral("Source")});
+        const auto first = manager.model().tab(tab)->activePane;
+        const auto second = manager.splitPane(tab, first, Placement::Right);
+        QTRY_VERIFY(workspace.content(second));
+        const QPointer<QQuickItem> content = workspace.content(second);
+        const QPointer<InputBar> top = new InputBar, bottom = new InputBar, fallback = new InputBar;
+        QVERIFY(workspace.setTabBar(tab, fallback, true));
+        QVERIFY(workspace.setPaneBar(second, top, true));
+        QVERIFY(workspace.setPaneBar(second, bottom, false));
+        const auto extracted = manager.extractPane(tab, second);
+        QVERIFY(!extracted.isNull() && extracted != tab);
+        const auto target = manager.model().group(manager.model().groupForTab(extracted))->windowId;
+        QVERIFY(target != window);
+        QTRY_VERIFY(workspace.window(target));
+        QTRY_COMPARE(workspace.content(second), content.data());
+        QTRY_VERIFY(top && bottom && top->isVisible() && bottom->isVisible());
+        QCOMPARE(top->window(), workspace.window(target));
+        QCOMPARE(bottom->window(), workspace.window(target));
+        QTRY_VERIFY(fallback->isVisible());
+        QCOMPARE(fallback->window(), workspace.window(window));
+        QVERIFY(manager.closeTab(extracted));
+        QTRY_VERIFY(!top && !bottom);
+        QVERIFY(fallback);
+    }
+
     void barsFollowTheirSharingPolicy_data()
     {
         QTest::addColumn<bool>("perPane");

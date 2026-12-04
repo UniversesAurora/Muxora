@@ -116,7 +116,7 @@ set(window_system_model_suites pinned-layout pinned-positions tab-layout)
 set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout shortcut-settings localization input-method-scope
     interface-appearance tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
-set(window_system_desktop_suites pane-settings pane-bar-policy pane-minimum toolbar-popup sidebar-menu presentation drag-presentation menu-structure focus-mode view-commands peek-size floating-panel popup-menu
+set(window_system_desktop_suites pane-bar-policy pane-minimum toolbar-popup sidebar-menu presentation drag-presentation menu-structure focus-mode view-commands peek-size floating-panel popup-menu
     integer-slider input-method-native)
 
 foreach(label model widget desktop)
@@ -164,7 +164,7 @@ endif()
 # performance targets. See docs/development/testing-design.md, CTest limits.
 if(MSVC)
     set_tests_properties(
-        window-system.pane-settings window-system.caption-strip window-system.native-frame
+        window-system.caption-strip window-system.native-frame window-system.quick-settings
         window-system.quick-strip-drag window-system.quick-drag-presentation window-system.quick-drag-drops
         window-system.quick-workspace window-system.quick-tab-viewport
         PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,300,60>")

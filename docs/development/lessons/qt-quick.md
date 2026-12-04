@@ -65,6 +65,8 @@ Menu 同时维护当前项指针与索引。ListView 再跟随索引控制当前
 
 子菜单关闭时，内容可能暂时回挂父弹窗；不能因此覆盖该窗口原有的菜单登记。每个原生弹窗只登记一次，菜单销毁时移除对应过滤器与映射。未打开菜单的有效可见性也不能用于预先测量，应按描述中的逻辑显隐决定内容大小。两处问题都通过真实点击、键盘和释放检查暴露，见 [增量同步记录](../verification-log/2026-11.md#quick-菜单树增量同步2026-11-05)。
 
+复发：设置页的下拉框在 `onActivated` 里写设置，管理器同步发出布局通知，宿主在通知里删掉工作区，连带删掉还在处理信号的下拉框，QML 报致命错误。设置页改为等控件的处理返回后再写值，见 [设置页记录](../verification-log/2026-11.md#pane_settings-迁到-quick2026-12-04)。
+
 ### 菜单打开信号不能直接运行可能销毁宿主的查询
 
 Qt 的弹出进入处理发出 aboutToShow 后，还会继续使用菜单的私有对象。此时调用宿主的 enabled 查询，若回调关闭整个工作区，即使查询方使用 QPointer，Qt 仍可能继续访问已释放的菜单。菜单状态查询排到当前弹出处理返回后，返回时再检查会话存活；保留输入对象，只更新状态。源码依据与实际销毁路径检查见 [状态刷新记录](../verification-log/2026-11.md#quick-上下文菜单保留对象并刷新状态2026-11-05)。
@@ -374,3 +376,10 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **做法**：给共用的平台层写新呈现的回调时，先读旧回调里的每个条件，逐条确认新回调也有；回调的名字说明不了它的筛选条件，注释里写清楚。
 - **出处**：2026-12-04，3.4 迁移 caption_strip 时发现；回归用例是 `CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit` 和 `unavailableCaptionButtonsLeaveTheNativeHit`。
 - **复发**：2026-12-04，迁移 native_frame 时发现 Quick 窗口状态变化后没有重新应用原生框架：Widgets 窗口在 `changeEvent` 的状态变化里调用 `applyNativeFrame`，Quick 窗口只在构造时调用一次，最大化和全屏时仍是圆角、带边框。移植一个平台调用时，把旧窗口里所有调用它的位置都找出来。回归用例是 `NativeFrameTest::expandedModesFillNativeClientWithoutFrameOrRoundCorners`。
+
+### 合成滚轮事件要带递增的时间戳
+
+- **现象**：测试里先向下再向上滚一格，第二次没有滚动；同一位置真实滚轮正常。
+- **原因**：`QWheelEvent` 构造后时间戳是 0。`QQuickFlickable::wheelEvent` 用本次与上次事件的时间差算速度，差值不大于 0 时记下时间就返回，事件被丢掉。
+- **做法**：测试发滚轮事件时用 `setTimestamp` 给出递增的时间，两次之间留一点间隔。
+- **出处**：2026-12-04，pane_settings 迁到 Quick 时的 `wheelScrollsThePageWithoutEditing`，见 [记录](../verification-log/2026-11.md#pane_settings-迁到-quick2026-12-04)。
