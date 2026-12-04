@@ -49,6 +49,7 @@ foreach(suite IN ITEMS quick-tab-bar-input quick-text-resources quick-label-reso
 endforeach()
 window_system_add_suite(visibility-profile desktop LINK WindowSystemQuick)
 window_system_add_suite(view-state desktop LINK WindowSystemQuick)
+window_system_add_suite(peek-size desktop LINK WindowSystemQuick)
 window_system_add_suite(shortcut-dispatch desktop LINK WindowSystemQuick)
 window_system_add_suite(tab-group desktop LINK WindowSystemQuick)
 window_system_add_suite(hierarchy-conversion desktop LINK WindowSystemQuick)
@@ -116,7 +117,7 @@ set(window_system_model_suites pinned-layout pinned-positions tab-layout)
 set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixed-tab-rows tab-appearance tab-title-layout shortcut-settings localization input-method-scope
     interface-appearance tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
-set(window_system_desktop_suites pane-bar-policy pane-minimum toolbar-popup sidebar-menu presentation drag-presentation menu-structure focus-mode view-commands peek-size floating-panel popup-menu
+set(window_system_desktop_suites pane-bar-policy pane-minimum toolbar-popup sidebar-menu presentation drag-presentation menu-structure focus-mode view-commands floating-panel popup-menu
     integer-slider input-method-native)
 
 foreach(label model widget desktop)
