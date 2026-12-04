@@ -122,13 +122,14 @@ set(window_system_widget_suites smooth-scroll surface-lifecycle surface-bar mixe
     tab-label-presentation tab-presentation-source tab-reorder-wiring edge-reorder
     external-presentation)
 set(window_system_desktop_suites toolbar-popup drag-presentation
-    integer-slider input-method-native)
+    integer-slider)
 
 foreach(label model widget desktop)
     foreach(suite IN LISTS window_system_${label}_suites)
         window_system_add_suite(${suite} ${label})
     endforeach()
 endforeach()
+window_system_add_suite(input-method-native desktop LINK WindowSystemQuick)
 # Screen-edge pixels at a second, fractional scale: QT_SCALE_FACTOR=0.75 turns
 # a 200 % monitor into 1.5 (the last physical column maps to x.33 instead of
 # x.5), as on a 150 % laptop panel.

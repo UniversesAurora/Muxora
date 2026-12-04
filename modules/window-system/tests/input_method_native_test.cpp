@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: MIT
 #include "platform/input_method_state.hpp"
+#include "quick/dock_surface_item.hpp"
+#include "quick/group_item.hpp"
+#include "quick/tab_bar_item.hpp"
+#include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
-#include <QApplication>
-#include <QLineEdit>
+#include <QGuiApplication>
+#include <QHash>
+#include <QPointer>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QScopeGuard>
-#include "docking/tab_bar.hpp"
 #include <QTest>
 #include <iterator>
+#include <memory>
 #ifdef Q_OS_WIN
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -100,26 +109,58 @@ private:
 } // namespace
 #endif
 
+// Two tabs of QML text editors in one Quick window, driven by real clicks.
+struct Editors {
+    Editors() : component(&engine), workspace(std::make_unique<QuickWorkspace>(manager))
+    {
+        component.setData("import QtQuick; TextEdit { width: 200; height: 100 }", QUrl());
+        workspace->setContentFactory([this](const TabOptions&, PaneId pane) {
+            auto* item = qobject_cast<QQuickItem*>(component.create());
+            items.insert(pane, item);
+            return item;
+        });
+        window = manager.createWindow();
+        first = manager.addTab(window, {"First", "test.input", {}});
+        second = manager.addTab(window, {"Second", "test.input", {}});
+        manager.showWindow(window);
+    }
+    [[nodiscard]] QQuickWindow* view() const { return workspace->window(window); }
+    [[nodiscard]] QQuickItem* editor(TabId tab) const { return items.value(manager.model().tab(tab)->activePane); }
+    // Clicks the tab's title, then its editor, as a user would.
+    bool select(TabId tab)
+    {
+        auto* dock = view()->contentItem()->findChild<quick::DockSurfaceItem*>();
+        auto* group = dock ? dock->group(manager.model().groupForTab(tab)) : nullptr;
+        if (!group) return false;
+        auto* bar = group->tabBar();
+        const auto title = bar->controller().tabRect(bar->controller().indexOf(tab)).center();
+        QTest::mouseClick(view(), Qt::LeftButton, {}, bar->mapToScene(title).toPoint());
+        if (!QTest::qWaitFor([&] { return editor(tab) && editor(tab)->isVisible(); })) return false;
+        QTest::mouseClick(view(), Qt::LeftButton, {}, editor(tab)->mapToScene(QPointF(10, 10)).toPoint());
+        return QTest::qWaitFor([&] { return editor(tab)->hasActiveFocus(); });
+    }
+    WindowManager manager{WindowManager::Presentation::External};
+    QQmlEngine engine;
+    QQmlComponent component;
+    std::unique_ptr<QuickWorkspace> workspace;
+    QHash<PaneId, QPointer<QQuickItem>> items;
+    WindowId window;
+    TabId first, second;
+};
+
 class InputMethodNativeTest final : public QObject {
     Q_OBJECT
 private slots:
     void installedLayoutsRoundTripAndTabsRestore() {
 #ifdef Q_OS_WIN
-        WindowManager manager;
-        const auto window = manager.createWindow();
-        auto* first = new QLineEdit;
-        const auto tab = manager.addTab(window, first, {"First", "test.input", {}});
-        auto* second = new QLineEdit;
-        const auto other = manager.addTab(window, second, {"Second", "test.input", {}});
-        manager.showWindow(window);
-        QVERIFY(QTest::qWaitForWindowActive(manager.windowWidget(window)));
-        manager.activateTab(tab);
-        QTRY_COMPARE(QApplication::focusWidget(), first);
+        Editors editors;
+        QTRY_VERIFY(editors.view());
+        QVERIFY(QTest::qWaitForWindowActive(editors.view()));
+        QVERIFY(editors.select(editors.first));
         auto backend = createInputMethodBackend();
-        QVERIFY(!first->testAttribute(Qt::WA_NativeWindow));
-        const auto original = backend->capture(first);
-        QVERIFY(!first->testAttribute(Qt::WA_NativeWindow));
-        const auto restore = qScopeGuard([&] { backend->restore(original, QApplication::focusWidget()); });
+        auto* window = editors.view();
+        const auto original = backend->capture(window);
+        const auto restore = qScopeGuard([&] { backend->restore(original, window); });
         const auto count = GetKeyboardLayoutList(0, nullptr);
         QVERIFY(count > 0);
         QVector<HKL> layouts(count);
@@ -128,25 +169,19 @@ private slots:
         for (const auto layout : layouts) {
             QVERIFY(ActivateKeyboardLayout(layout, 0));
             QCOMPARE(GetKeyboardLayout(0), layout);
-            const auto saved = backend->capture(first);
-            backend->restore(original, first);
-            backend->restore(saved, first);
+            const auto saved = backend->capture(window);
+            backend->restore(original, window);
+            backend->restore(saved, window);
             QCOMPARE(GetKeyboardLayout(0), layout);
         }
 #endif
     }
     void inputProcessorModeFollowsTabScope() {
 #ifdef Q_OS_WIN
-        WindowManager manager;
-        const auto window = manager.createWindow();
-        auto* first = new QLineEdit;
-        const auto firstTab = manager.addTab(window, first, {"First", "test.input", {}});
-        auto* second = new QLineEdit;
-        const auto secondTab = manager.addTab(window, second, {"Second", "test.input", {}});
-        manager.showWindow(window);
-        QVERIFY(QTest::qWaitForWindowActive(manager.windowWidget(window)));
-        manager.activateTab(firstTab);
-        QTRY_COMPARE(QApplication::focusWidget(), first);
+        Editors editors;
+        QTRY_VERIFY(editors.view());
+        QVERIFY(QTest::qWaitForWindowActive(editors.view()));
+        QVERIFY(editors.select(editors.first));
 
         TsfTestSession tsf;
         QVERIFY(tsf.open());
@@ -155,7 +190,7 @@ private slots:
         const auto profileRestore = qScopeGuard([&] {
             if (hadOriginalProfile) tsf.activate(originalProfile);
         });
-        const auto windowHandle = reinterpret_cast<HWND>(first->window()->effectiveWinId());
+        const auto windowHandle = reinterpret_cast<HWND>(editors.view()->winId());
         const auto context = ImmGetContext(windowHandle);
         QVERIFY(context);
         const auto releaseContext = qScopeGuard([&] { ImmReleaseContext(windowHandle, context); });
@@ -191,36 +226,16 @@ private slots:
         const auto native = testedConversion | DWORD(IME_CMODE_NATIVE);
         QVERIFY(ImmSetConversionStatus(context, alpha, testedSentence));
 
-        auto* tabs = manager.windowWidget(window)->findChild<TabBar*>("TabBar");
-        QVERIFY(tabs);
-        const auto clickTab = [tabs](TabId id) {
-            for (int index = 0; index < tabs->count(); ++index) {
-                if (tabs->tabData(index).toUuid() == id) {
-                    QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(index).center());
-                    return true;
-                }
-            }
-            return false;
-        };
-        QVERIFY(clickTab(secondTab));
-        QTRY_VERIFY(second->isVisible());
-        QTest::mouseClick(second, Qt::LeftButton);
-        QTRY_COMPARE(QApplication::focusWidget(), second);
+        QVERIFY(editors.select(editors.second));
         QVERIFY(ImmSetConversionStatus(context, native, testedSentence));
 
-        QVERIFY(clickTab(firstTab));
-        QTRY_VERIFY(first->isVisible());
-        QTest::mouseClick(first, Qt::LeftButton);
-        QTRY_COMPARE(QApplication::focusWidget(), first);
+        QVERIFY(editors.select(editors.first));
         DWORD restoredConversion = 0;
         DWORD restoredSentence = 0;
         QTRY_VERIFY(ImmGetConversionStatus(context, &restoredConversion, &restoredSentence)
             && restoredConversion == alpha);
 
-        QVERIFY(clickTab(secondTab));
-        QTRY_VERIFY(second->isVisible());
-        QTest::mouseClick(second, Qt::LeftButton);
-        QTRY_COMPARE(QApplication::focusWidget(), second);
+        QVERIFY(editors.select(editors.second));
         QTRY_VERIFY(ImmGetConversionStatus(context, &restoredConversion, &restoredSentence)
             && restoredConversion == native);
 #endif
