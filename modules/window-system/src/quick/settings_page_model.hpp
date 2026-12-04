@@ -54,13 +54,16 @@ public:
     Q_INVOKABLE void search(const QString& query);
     // A control's value for one setting, by its index in the settings.
     Q_INVOKABLE void write(int setting, const QVariant& value);
-    // Applies a JSON setting's edited text: {applied, message}.
-    Q_INVOKABLE QVariantMap apply(int setting, const QString& text);
+    // Applies a JSON setting's edited text once the caller's handler has
+    // returned, as write() does, and reports it with applied().
+    Q_INVOKABLE void apply(int setting, const QString& text);
     // Reads every setting again, after a change made elsewhere.
     Q_INVOKABLE void refresh();
 
 signals:
     void valuesChanged();
+    // Whether apply() took the text, and what to tell the user about it.
+    void applied(int setting, bool applied, const QString& message);
     void filterChanged();
     void currentChanged();
 

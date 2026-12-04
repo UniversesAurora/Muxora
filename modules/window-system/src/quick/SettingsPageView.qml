@@ -277,6 +277,14 @@ Rectangle {
                             function show() { jsonText.text = control.value ?? ""; edited = false }
                             Component.onCompleted: show()
                             Connections { target: control; function onValueChanged() { if (!editor.edited) editor.show() } }
+                            Connections {
+                                target: root.page
+                                function onApplied(setting, applied, message) {
+                                    if (setting !== entry.setting) return
+                                    editor.message = message
+                                    if (applied) editor.show()
+                                }
+                            }
                             SettingTextArea {
                                 id: jsonText
                                 objectName: "SettingJson/" + entry.modelData.id
@@ -301,11 +309,7 @@ Rectangle {
                                 style: root.style
                                 text: entry.modelData.applyLabel
                                 enabled: control.editable
-                                onClicked: {
-                                    const result = root.page.apply(entry.setting, jsonText.text)
-                                    editor.message = result.message ?? ""
-                                    if (result.applied) editor.show()
-                                }
+                                onClicked: root.page.apply(entry.setting, jsonText.text)
                             }
                         }
                     }

@@ -10,6 +10,7 @@
 #include "quick/qml_scene_component.hpp"
 #include "quick/settings_style.hpp"
 #include "settings/setting_description.hpp"
+#include "style/tab_appearance_p.hpp"
 #include "quick_menu_test_support.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
@@ -92,6 +93,15 @@ QQuickItem* numberField(QQuickItem* control)
     if (control->property("displayText").isValid()) return control;
     for (auto* child : control->childItems()) if (child->property("displayText").isValid()) return child;
     return nullptr;
+}
+
+// The value a setting's control shows.
+QVariant shownValue(QQuickItem* control, const QString& kind)
+{
+    if (kind == QStringLiteral("toggle")) return control->property("checked");
+    if (kind == QStringLiteral("choice")) return control->property("currentValue");
+    auto* field = numberField(control);
+    return field ? field->property("value") : QVariant();
 }
 
 // A workbench, with tabs of the host's content, whose settings page opens.
@@ -416,6 +426,92 @@ private slots:
         QCOMPARE(manager.tabAppearance().maximumTitleWidth, 420);
     }
 
+    void dependentControlsFollowOnlyTheirOwnSwitches_data()
+    {
+        QTest::addColumn<QString>("setting"); QTest::addColumn<QJsonObject>("appearance"); QTest::addColumn<bool>("enabled");
+        const auto row = [](const char* name, const char* setting, const QJsonObject& appearance, bool enabled) {
+            QTest::newRow(name) << QString::fromLatin1(setting) << appearance << enabled;
+        };
+        const auto* wheel = "tabs.wheelExpandRows";
+        row("wheel-one-row", wheel, {{"multiline", false}}, false);
+        row("wheel-all-rows-shown", wheel, {{"multiline", true}, {"showAllRows", true}}, false);
+        row("wheel-rows-folded", wheel, {{"multiline", true}, {"showAllRows", false}}, true);
+        row("wheel-sticky-rows-folded", wheel, {{"multiline", false}, {"stickyTabsOnSeparateRow", true},
+            {"stickyMultiline", true}, {"stickyShowAllRows", false}}, true);
+        row("wheel-vertical-bars", wheel, {{"multiline", true}, {"showAllRows", false},
+            {"centralPlacement", "left"}, {"pinnedPlacement", "right"}}, false);
+        row("title-width-clipped", "tabs.maximumTitleWidth", {{"clipTitles", true}, {"clipSidebarTitles", false}}, true);
+        row("title-width-sidebar-clipped", "tabs.maximumTitleWidth", {{"clipTitles", false}, {"clipSidebarTitles", true}}, false);
+        row("sidebar-width-clipped", "tabs.maximumSidebarTitleWidth", {{"clipTitles", false}, {"clipSidebarTitles", true}}, true);
+        row("sidebar-width-title-clipped", "tabs.maximumSidebarTitleWidth", {{"clipTitles", true}, {"clipSidebarTitles", false}}, false);
+    }
+    // A control that applies only with another setting is disabled without
+    // it and keeps its value; the neighbouring switch does not enable it.
+    // The wheel expands rows only where some rows are folded away.
+    void dependentControlsFollowOnlyTheirOwnSwitches()
+    {
+        QFETCH(QString, setting); QFETCH(QJsonObject, appearance); QFETCH(bool, enabled);
+        SettingsFixture f;
+        auto json = tabAppearanceToJson(f.manager->tabAppearance());
+        json.insert("wheelExpandRows", true);
+        json.insert("maximumTitleWidth", 137);
+        json.insert("maximumSidebarTitleWidth", 211);
+        for (auto it = appearance.begin(); it != appearance.end(); ++it) json.insert(it.key(), it.value());
+        TabAppearance next;
+        QVERIFY(parseTabAppearance(json, next));
+        QVERIFY(f.manager->setTabAppearance(next));
+        auto* page = f.open(); QVERIFY(page);
+        auto* control = namedItem(page, QStringLiteral("SettingControl/") + setting); QVERIFY(control);
+        QCOMPARE(control->isEnabled(), enabled);
+        const auto kind = settingEntry(pageModel(page), setting).value("kind").toString();
+        const auto kept = json.value(setting.mid(setting.indexOf('.') + 1)).toVariant();
+        QCOMPARE(shownValue(control, kind).toString(), kept.toString());
+    }
+
+    void everyControlFollowsAChangeMadeElsewhere_data()
+    {
+        QTest::addColumn<QString>("setting");
+        auto ids = allSettingKeys().values();
+        std::sort(ids.begin(), ids.end());
+        for (const auto& id : std::as_const(ids))
+            if (id != QStringLiteral("tabs.colors")) QTest::newRow(qPrintable(id)) << id;
+    }
+    // A value written elsewhere, as a command or another page does, shows on
+    // the setting's control, at both ends of a number's range, and changes
+    // no other setting.
+    void everyControlFollowsAChangeMadeElsewhere()
+    {
+        QFETCH(QString, setting);
+        SettingsFixture f;
+        auto* page = f.open(); QVERIFY(page);
+        auto* model = pageModel(page);
+        const auto entry = settingEntry(model, setting);
+        const int index = entry.value("setting").toInt();
+        const auto kind = entry.value("kind").toString();
+        auto* control = namedItem(page, QStringLiteral("SettingControl/") + setting); QVERIFY(control);
+        const auto settings = describeSettings(f.manager.get(), [&] { return f.window; });
+        const auto described = std::find_if(settings.cbegin(), settings.cend(), [&](const auto& value) { return value.id == setting; });
+        QVERIFY(described != settings.cend());
+        const auto current = model->values().at(index);
+        QVariantList targets;
+        if (kind == QStringLiteral("toggle")) targets = {!current.toBool(), current};
+        else if (kind == QStringLiteral("choice")) {
+            for (const auto& option : entry.value("choices").toList())
+                if (option.toMap().value("value") != current) targets.append(option.toMap().value("value"));
+            targets.append(current);
+        } else targets = {entry.value("minimum"), entry.value("maximum"), current};
+        const auto before = model->values();
+        for (const auto& target : std::as_const(targets)) {
+            QVERIFY2(described->write(target), qPrintable(target.toString()));
+            if (kind == QStringLiteral("toggle") || kind == QStringLiteral("choice"))
+                QTRY_COMPARE(shownValue(control, kind).toString(), target.toString());
+            else QTRY_COMPARE(shownValue(control, kind).toDouble(), target.toDouble());
+            const auto now = model->values();
+            for (int other = 0; other < now.size(); ++other)
+                QVERIFY2(other == index || now.at(other) == before.at(other), qPrintable(QString::number(other)));
+        }
+    }
+
     void shortcutKeySearchKeepsCommandsInactive()
     {
         WindowManager manager(WindowManager::Presentation::External);
@@ -615,6 +711,7 @@ private slots:
         // A change made elsewhere leaves the edited text.
         auto other = original;
         other.colors.first().name = QStringLiteral("Elsewhere");
+        other.showNumbers = !original.showNumbers;
         QVERIFY(manager.setTabAppearance(other));
         QCOMPARE(text->property("text").toString(), QStringLiteral("x"));
         scrollTo(page, apply);
@@ -623,12 +720,19 @@ private slots:
         QCOMPARE(message->property("text").toString(), QStringLiteral("Color list unchanged: enter a valid JSON array."));
         QCOMPARE(manager.tabAppearance(), other);
 
-        auto renamed = original;
-        renamed.colors.first().name = QStringLiteral("Renamed");
-        text->setProperty("text", tabColorsText(renamed));
+        // The applied list replaces the colors and only them.
+        auto local = original;
+        local.colors = {original.colors.first()};
+        local.colors.first().id = QStringLiteral("local");
+        local.colors.first().name = QStringLiteral("Renamed");
+        text->setProperty("text", tabColorsText(local));
         scrollTo(page, apply);
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(apply));
-        QTRY_COMPARE(manager.tabAppearance().colors.first().name, QStringLiteral("Renamed"));
+        QTRY_VERIFY(manager.tabColorPreset(QStringLiteral("local")));
+        QCOMPARE(manager.tabAppearance().colors.size(), 1);
+        QCOMPARE(manager.tabAppearance().colors.first().name, QStringLiteral("Renamed"));
+        QVERIFY(!manager.tabColorPreset(original.colors.first().id));
+        QCOMPARE(manager.tabAppearance().showNumbers, other.showNumbers);
         QCOMPARE(message->property("text").toString(), QStringLiteral("Color list applied."));
         // Unedited again, it follows changes made elsewhere.
         QVERIFY(manager.setTabAppearance(original));
@@ -1275,14 +1379,14 @@ private slots:
         auto ids = allSettingKeys().values();
         std::sort(ids.begin(), ids.end());
         for (const auto& id : std::as_const(ids)) {
-            if (id == QStringLiteral("tabs.colors")) continue;
             for (const bool host : {false, true})
                 QTest::newRow(qPrintable(id + (host ? QStringLiteral("-host") : QStringLiteral("-tab")))) << id << host;
         }
     }
     // The host may close the page's tab, or take the whole workspace and
-    // manager away, inside the notice of a setting edited on the page. The
-    // value is written once and the page goes without a crash.
+    // manager away, inside the notice of a setting edited on the page, the
+    // color list's apply included. The value is written once and the page
+    // goes without a crash.
     void settingNotificationsMayCloseThePageOrTheHost()
     {
         QFETCH(QString, setting); QFETCH(bool, host);
@@ -1302,12 +1406,21 @@ private slots:
         const auto entry = settingEntry(model, setting);
         const int index = entry.value("setting").toInt();
         QVERIFY2(model->editable().at(index).toBool(), qPrintable(setting));
-        QPointer<QQuickItem> control = namedItem(page, QStringLiteral("SettingControl/") + setting); QVERIFY(control);
-        const auto current = model->values().at(index);
         const auto kind = entry.value("kind").toString();
+        QPointer<QQuickItem> control = namedItem(page, (kind == QStringLiteral("json") ? QStringLiteral("SettingApply/")
+            : QStringLiteral("SettingControl/")) + setting);
+        QVERIFY(control);
+        const auto current = model->values().at(index);
         QVariant target;
         int choice = -1;
         if (kind == QStringLiteral("toggle")) target = !current.toBool();
+        else if (kind == QStringLiteral("json")) {
+            auto colors = f.manager->tabAppearance();
+            colors.colors = {colors.colors.first()};
+            colors.colors.first().id = QStringLiteral("safe-callback");
+            target = tabColorsText(colors);
+            QVERIFY(namedItem(page, QStringLiteral("SettingJson/") + setting)->setProperty("text", target));
+        }
         else if (kind == QStringLiteral("choice")) {
             const auto options = entry.value("choices").toList();
             for (int option = options.size() - 1; option >= 0 && choice < 0; --option)
@@ -1337,6 +1450,8 @@ private slots:
         if (kind == QStringLiteral("toggle")) {
             control->setProperty("checked", target);
             QVERIFY(QMetaObject::invokeMethod(control, "toggled"));
+        } else if (kind == QStringLiteral("json")) {
+            QVERIFY(QMetaObject::invokeMethod(control, "clicked"));
         } else if (kind == QStringLiteral("choice")) {
             QVERIFY(QMetaObject::invokeMethod(control, "activated", Q_ARG(int, choice)));
         } else {

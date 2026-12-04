@@ -1,20 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/window_manager.hpp>
-#include "settings/settings_page.hpp"
 #include "style/tab_appearance_p.hpp"
 
-#include <QCheckBox>
-#include <QComboBox>
 #include <QJsonArray>
-#include <QJsonDocument>
-#include <QLabel>
-#include <QPlainTextEdit>
-#include <QPointer>
-#include <QPushButton>
 #include <QSignalSpy>
-#include <QSpinBox>
 #include <QTest>
-#include <memory>
 #include <limits>
 
 using namespace window_system;
@@ -30,14 +20,9 @@ private slots:
     void invalidAppearanceIsAtomic_data();
     void invalidAppearanceIsAtomic();
     void flagCommandsUseSameAppearanceAndValidateArguments();
-    void settingsExposeEachFlagAndOnlyEnableWheelExpansionInMultiline();
-    void settingsPaletteEditorValidatesBeforeApplyingAndKeepsDraft();
-    void paletteApplyAllowsSynchronousHostDestruction_data();
-    void paletteApplyAllowsSynchronousHostDestruction();
-    void sidebarFlagsHaveIndependentDefaultsPersistenceCommandsAndControls();
+    void sidebarFlagsHaveIndependentDefaultsPersistenceAndCommands();
     void titleClippingRetainsWidthAndDefaultsOmittedFields();
     void sidebarTitleClippingIsIndependentInLayoutSnapshots();
-    void sidebarTitleClippingControlsStayIndependent();
     void stickySizingRoundTripsThroughJsonAndLayout();
 };
 
@@ -311,113 +296,17 @@ void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
     QVERIFY(!manager.execute("presentation.setPinnedPlacement", {{"position", "middle"}}));
 }
 
-void TabAppearanceTest::settingsExposeEachFlagAndOnlyEnableWheelExpansionInMultiline()
-{
-    WindowManager manager; SettingsPage page(&manager);
-    auto* central = page.findChild<QComboBox*>("CentralTabPlacement");
-    auto* pinned = page.findChild<QComboBox*>("PinnedTabPlacement");
-    auto* multiline = page.findChild<QCheckBox*>("MultilineTabs");
-    auto* wheel = page.findChild<QCheckBox*>("WheelExpandTabRows");
-    QVERIFY(central && pinned && multiline && wheel);
-    QVERIFY(!wheel->isEnabled()); QVERIFY(!wheel->isChecked());
-    central->setCurrentIndex(1); QCOMPARE(manager.tabAppearance().centralPlacement, TabBarPlacement::Bottom);
-    QCOMPARE(manager.tabAppearance().pinnedPlacement, TabBarPlacement::Top);
-    pinned->setCurrentIndex(1); QCOMPARE(manager.tabAppearance().pinnedPlacement, TabBarPlacement::Bottom);
-    multiline->setChecked(true); QVERIFY(!wheel->isEnabled());
-    auto* collapse = page.findChild<QComboBox*>("TabRowExpansion"); QVERIFY(collapse);
-    collapse->setCurrentIndex(collapse->findData(int(TabRowExpansion::Push))); QVERIFY(!wheel->isEnabled());
-    auto* showAll = page.findChild<QCheckBox*>("ShowAllTabRows"); QVERIFY(showAll && showAll->isChecked());
-    showAll->setChecked(false); QVERIFY(wheel->isEnabled());
-    wheel->setChecked(true); QVERIFY(manager.tabAppearance().wheelExpandRows);
-    // Off with a single row, but kept and restored with several.
-    multiline->setChecked(false); QVERIFY(!wheel->isEnabled()); QVERIFY(wheel->isChecked());
-    QVERIFY(manager.tabAppearance().wheelExpandRows);
-    multiline->setChecked(true); QVERIFY(wheel->isEnabled()); QVERIFY(wheel->isChecked());
-    multiline->setChecked(false);
-    for (const auto& item : {std::pair{"ShowTabIcons", &TabAppearance::showIcons},
-        std::pair{"ShowNewTabButton", &TabAppearance::showNewTabButton}, std::pair{"ShowTabNumbers", &TabAppearance::showNumbers}}) {
-        auto* control = page.findChild<QCheckBox*>(QString::fromLatin1(item.first)); QVERIFY(control);
-        control->setChecked(false); QVERIFY(!(manager.tabAppearance().*item.second));
-        auto next = manager.tabAppearance(); next.*item.second = true;
-        QVERIFY(manager.setTabAppearance(next)); QVERIFY(control->isChecked());
-    }
-}
-
-void TabAppearanceTest::settingsPaletteEditorValidatesBeforeApplyingAndKeepsDraft()
-{
-    WindowManager manager; SettingsPage page(&manager);
-    auto* editor = page.findChild<QPlainTextEdit*>("TabColorPresetsJson");
-    auto* apply = page.findChild<QPushButton*>("ApplyTabColorPresets");
-    auto* diagnostic = page.findChild<QLabel*>("TabColorPresetsDiagnostic");
-    QVERIFY(editor && apply && diagnostic);
-    const auto before = manager.tabAppearance();
-    editor->setPlainText("[{broken]"); apply->click();
-    QCOMPARE(manager.tabAppearance(), before); QVERIFY(!diagnostic->text().isEmpty());
-    auto external = before; external.showNumbers = true; QVERIFY(manager.setTabAppearance(external));
-    QCOMPARE(editor->toPlainText(), QString("[{broken]"));
-    auto palette = tabAppearanceToJson(external).value("colors").toArray();
-    auto preset = palette.at(0).toObject(); preset.insert("id", "local"); preset.insert("name", "本地");
-    editor->setPlainText(QString::fromUtf8(QJsonDocument(QJsonArray{preset}).toJson())); apply->click();
-    QCOMPARE(manager.tabAppearance().colors.size(), 1);
-    QVERIFY(manager.tabColorPreset("local")); QVERIFY(!manager.tabColorPreset("gray"));
-    QVERIFY(manager.tabAppearance().showNumbers);
-}
-
-void TabAppearanceTest::paletteApplyAllowsSynchronousHostDestruction_data()
-{
-    QTest::addColumn<bool>("deleteManager");
-    QTest::newRow("page") << false;
-    QTest::newRow("manager") << true;
-}
-
-void TabAppearanceTest::paletteApplyAllowsSynchronousHostDestruction()
-{
-    QFETCH(bool, deleteManager);
-    auto manager = std::make_unique<WindowManager>(); const QPointer<WindowManager> owner(manager.get());
-    const auto window = manager->createWindow(); manager->showSettings(window);
-    QPointer<SettingsPage> page;
-    for (const auto& tab : manager->model().tabs()) for (const auto pane : manager->model().panes(tab.id)) {
-        auto* content = manager->paneWidget(pane);
-        if (content && content->property("windowSystemSettingsKind") == "window_system.settings")
-            page = static_cast<SettingsPage*>(content);
-    }
-    QVERIFY(page);
-    auto* editor = page->findChild<QPlainTextEdit*>("TabColorPresetsJson");
-    QPointer<QPushButton> apply = page->findChild<QPushButton*>("ApplyTabColorPresets"); QVERIFY(editor && apply);
-    auto palette = tabAppearanceToJson(manager->tabAppearance()).value("colors").toArray();
-    auto preset = palette.at(0).toObject(); preset.insert("id", "safe-callback");
-    editor->setPlainText(QString::fromUtf8(QJsonDocument(QJsonArray{preset}).toJson()));
-    int callbacks = 0; QJsonObject saved;
-    connect(manager.get(), &WindowManager::layoutChanged, this, [&] {
-        ++callbacks; saved = manager->saveLayout();
-        if (deleteManager) manager.reset();
-        else delete page.data();
-    });
-    // Emitting the actual signal directly tests this callback's lifetime
-    // contract without deleting QPushButton inside its own click() setter.
-    QVERIFY(QMetaObject::invokeMethod(apply, "clicked", Qt::DirectConnection, Q_ARG(bool, false)));
-    QCOMPARE(callbacks, 1);
-    const auto savedPalette = saved.value("tabAppearance").toObject().value("colors").toArray();
-    QCOMPARE(savedPalette.size(), 1); QCOMPARE(savedPalette.first().toObject().value("id").toString(), QStringLiteral("safe-callback"));
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    QVERIFY(!page); QVERIFY(!apply);
-    QCOMPARE(bool(owner), !deleteManager);
-}
-
-void TabAppearanceTest::sidebarFlagsHaveIndependentDefaultsPersistenceCommandsAndControls()
+void TabAppearanceTest::sidebarFlagsHaveIndependentDefaultsPersistenceAndCommands()
 {
     WindowManager manager;
     QVERIFY(manager.tabAppearance().showIcons);
     QVERIFY(!manager.tabAppearance().showSidebarIcons);
     QVERIFY(!manager.tabAppearance().showSidebarNumbers);
-    SettingsPage page(&manager);
-    auto* icons = page.findChild<QCheckBox*>("ShowSidebarTabIcons");
-    auto* numbers = page.findChild<QCheckBox*>("ShowSidebarTabNumbers");
-    QVERIFY(icons && numbers); QVERIFY(!icons->isChecked()); QVERIFY(!numbers->isChecked());
     QVERIFY(manager.execute("presentation.toggleIcons", {{"visible", false}}));
     QVERIFY(manager.execute("presentation.toggleNumbers", {{"visible", true}}));
     QVERIFY(!manager.tabAppearance().showSidebarIcons); QVERIFY(!manager.tabAppearance().showSidebarNumbers);
-    icons->setChecked(true); numbers->setChecked(true);
+    QVERIFY(manager.execute("presentation.toggleSidebarIcons", {{"visible", true}}));
+    QVERIFY(manager.execute("presentation.toggleSidebarNumbers", {{"visible", true}}));
     QVERIFY(manager.tabAppearance().showSidebarIcons); QVERIFY(manager.tabAppearance().showSidebarNumbers);
     QVERIFY(!manager.tabAppearance().showIcons); QVERIFY(manager.tabAppearance().showNumbers);
     const auto snapshot = manager.saveLayout();
@@ -445,31 +334,21 @@ void TabAppearanceTest::sidebarFlagsHaveIndependentDefaultsPersistenceCommandsAn
 
 void TabAppearanceTest::titleClippingRetainsWidthAndDefaultsOmittedFields()
 {
-    WindowManager manager; SettingsPage page(&manager);
-    auto* clipped = page.findChild<QCheckBox*>("ClipTabTitles");
-    auto* width = page.findChild<QSpinBox*>("MaximumTabTitleWidth");
-    QVERIFY(clipped && width);
-    QVERIFY(!clipped->isChecked()); QVERIFY(!width->isEnabled());
-    QCOMPARE(width->minimum(), minimumTabTitleWidth); QCOMPARE(width->maximum(), maximumTabTitleWidth);
-    QCOMPARE(width->value(), defaultTabTitleWidth);
-    clipped->setChecked(true); QVERIFY(width->isEnabled());
-    width->setValue(137); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 137);
+    WindowManager manager(WindowManager::Presentation::External);
+    QVERIFY(!manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, defaultTabTitleWidth);
+    auto next = manager.tabAppearance(); next.clipTitles = true; next.maximumTitleWidth = 137;
+    QVERIFY(manager.setTabAppearance(next));
     QVERIFY(manager.execute("presentation.toggleTitleClipping", {{"visible", false}}));
-    QVERIFY(!clipped->isChecked()); QVERIFY(!width->isEnabled()); QCOMPARE(width->value(), 137);
+    QVERIFY(!manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 137);
     const auto saved = manager.saveLayout();
-    WindowManager restored; QVERIFY(restored.restoreLayout(saved));
+    WindowManager restored(WindowManager::Presentation::External); QVERIFY(restored.restoreLayout(saved));
     QVERIFY(!restored.tabAppearance().clipTitles); QCOMPARE(restored.tabAppearance().maximumTitleWidth, 137);
     QVERIFY(manager.execute("presentation.toggleTitleClipping"));
-    QVERIFY(clipped->isChecked()); QVERIFY(width->isEnabled()); QCOMPARE(width->value(), 137);
-    for (const int boundary : {minimumTabTitleWidth, maximumTabTitleWidth}) {
-        auto next = manager.tabAppearance(); next.maximumTitleWidth = boundary;
-        QVERIFY(manager.setTabAppearance(next)); QCOMPARE(width->value(), boundary);
-    }
+    QVERIFY(manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 137);
     auto omittedClippingSettings = saved; auto appearance = omittedClippingSettings.value("tabAppearance").toObject();
     appearance.remove("clipTitles"); appearance.remove("maximumTitleWidth"); omittedClippingSettings.insert("tabAppearance", appearance);
     QVERIFY(manager.restoreLayout(omittedClippingSettings));
     QVERIFY(!manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, defaultTabTitleWidth);
-    QVERIFY(!clipped->isChecked()); QVERIFY(!width->isEnabled()); QCOMPARE(width->value(), defaultTabTitleWidth);
 }
 
 void TabAppearanceTest::sidebarTitleClippingIsIndependentInLayoutSnapshots()
@@ -501,6 +380,17 @@ void TabAppearanceTest::sidebarTitleClippingIsIndependentInLayoutSnapshots()
         QCOMPARE(manager.tabAppearance().maximumTitleWidth, 111);
     }
 
+    // The sidebar command leaves the regular policy; an invalid argument changes nothing.
+    appearance.clipTitles = true;
+    QVERIFY(manager.setTabAppearance(appearance));
+    QVERIFY(manager.execute("presentation.toggleSidebarTitleClipping", {{"visible", false}}));
+    QVERIFY(!manager.tabAppearance().clipSidebarTitles); QVERIFY(manager.tabAppearance().clipTitles);
+    QCOMPARE(manager.tabAppearance().maximumSidebarTitleWidth, maximumTabTitleWidth);
+    QCOMPARE(manager.tabAppearance().maximumTitleWidth, 111);
+    const auto unchanged = manager.saveLayout();
+    QVERIFY(!manager.execute("presentation.toggleSidebarTitleClipping", {{"visible", "false"}}));
+    QCOMPARE(manager.saveLayout(), unchanged);
+
     // Missing optional fields use their own defaults, never another policy.
     TabAppearance parsed;
     auto missingFlag = json; missingFlag.remove("clipSidebarTitles");
@@ -511,36 +401,6 @@ void TabAppearanceTest::sidebarTitleClippingIsIndependentInLayoutSnapshots()
     QVERIFY(!parsed.clipSidebarTitles); QCOMPARE(parsed.maximumSidebarTitleWidth, defaultTabTitleWidth);
     QVERIFY(parseTabAppearance(QJsonObject{}, parsed));
     QCOMPARE(parsed, TabAppearance{});
-}
-
-void TabAppearanceTest::sidebarTitleClippingControlsStayIndependent()
-{
-    WindowManager manager; SettingsPage page(&manager);
-    auto* regular = page.findChild<QCheckBox*>("ClipTabTitles");
-    auto* regularWidth = page.findChild<QSpinBox*>("MaximumTabTitleWidth");
-    auto* sidebar = page.findChild<QCheckBox*>("ClipSidebarTabTitles");
-    auto* sidebarWidth = page.findChild<QSpinBox*>("MaximumSidebarTabTitleWidth");
-    QVERIFY(regular && regularWidth && sidebar && sidebarWidth);
-    QVERIFY(!regular->isChecked() && !sidebar->isChecked());
-    QVERIFY(!regularWidth->isEnabled() && !sidebarWidth->isEnabled());
-    QCOMPARE(sidebarWidth->minimum(), minimumTabTitleWidth);
-    QCOMPARE(sidebarWidth->maximum(), maximumTabTitleWidth);
-    regular->setChecked(true); regularWidth->setValue(73);
-    QVERIFY(!sidebar->isChecked() && !sidebarWidth->isEnabled());
-    sidebar->setChecked(true); sidebarWidth->setValue(137);
-    QVERIFY(regular->isChecked() && regularWidth->isEnabled()); QCOMPARE(regularWidth->value(), 73);
-    QVERIFY(manager.execute("presentation.toggleSidebarTitleClipping", {{"visible", false}}));
-    QVERIFY(!sidebar->isChecked() && !sidebarWidth->isEnabled()); QCOMPARE(sidebarWidth->value(), 137);
-    QVERIFY(regular->isChecked()); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 73);
-    auto next = manager.tabAppearance(); next.clipTitles = false; next.clipSidebarTitles = true;
-    next.maximumSidebarTitleWidth = 211; QVERIFY(manager.setTabAppearance(next));
-    QVERIFY(!regular->isChecked() && !regularWidth->isEnabled()); QCOMPARE(regularWidth->value(), 73);
-    QVERIFY(sidebar->isChecked() && sidebarWidth->isEnabled()); QCOMPARE(sidebarWidth->value(), 211);
-    const auto saved = manager.saveLayout();
-    WindowManager restored; QVERIFY(restored.restoreLayout(saved));
-    QCOMPARE(restored.tabAppearance(), manager.tabAppearance());
-    QVERIFY(!manager.execute("presentation.toggleSidebarTitleClipping", {{"visible", "false"}}));
-    QCOMPARE(manager.saveLayout(), saved);
 }
 
 QTEST_MAIN(TabAppearanceTest)

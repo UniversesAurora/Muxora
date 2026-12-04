@@ -136,15 +136,20 @@ void SettingsPageModel::write(int setting, const QVariant& value)
     }, Qt::QueuedConnection);
 }
 
-QVariantMap SettingsPageModel::apply(int setting, const QString& text)
+void SettingsPageModel::apply(int setting, const QString& text)
 {
-    if (setting < 0 || setting >= settings_.size() || !settings_.at(setting).apply) return {};
+    if (setting < 0 || setting >= settings_.size() || !settings_.at(setting).apply) return;
     const auto& description = settings_.at(setting);
-    if (description.enabled && !description.enabled()) return {};
-    QString message;
-    const bool applied = description.apply(text, message);
-    refresh();
-    return {{"applied", applied}, {"message", message}};
+    if (description.enabled && !description.enabled()) return;
+    // As write(): the host may take the page away in the notice.
+    QMetaObject::invokeMethod(this, [this, setting, apply = description.apply, text] {
+        const QPointer<SettingsPageModel> self(this);
+        QString message;
+        const bool done = apply(text, message);
+        if (!self) return;
+        refresh();
+        emit applied(setting, done, message);
+    }, Qt::QueuedConnection);
 }
 
 void SettingsPageModel::refresh()
