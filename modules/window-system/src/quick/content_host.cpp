@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "content_host.hpp"
 
+#include <window_system/ui_scale.hpp>
+#include <QMetaType>
+#include <QtMath>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -8,6 +11,17 @@
 #include <utility>
 
 namespace window_system::quick {
+namespace {
+// The Qt Quick Layouts attachment of an item, when it declared one. Read
+// through QML's public type lookup: the window system does not link the
+// layouts module, and content without a declaration has no attachment.
+QObject* layoutAttachment(QQuickItem* item)
+{
+    const auto type = QMetaType::fromName("QQuickLayout*");
+    const auto* layout = type.isValid() ? type.metaObject() : nullptr;
+    return layout ? qmlAttachedPropertiesObject(item, qmlAttachedPropertiesFunction(item, layout), false) : nullptr;
+}
+}
 
 ContentHost::ContentHost(QObject* parent) : QObject(parent) {}
 
@@ -60,6 +74,10 @@ bool ContentHost::adopt(PaneId pane, QQuickItem* content)
     owners_.insert(content, pane);
     order_.append(pane);
     connect(content, &QQuickItem::visibleChanged, this, &ContentHost::scheduleVisibility);
+    if (auto* layout = layoutAttachment(content)) {
+        connect(layout, SIGNAL(minimumWidthChanged()), this, SIGNAL(minimumChanged()));
+        connect(layout, SIGNAL(minimumHeightChanged()), this, SIGNAL(minimumChanged()));
+    }
     connect(content, &QQuickItem::windowChanged, this, [this](QQuickWindow* window) {
         if (destroying_) return;
         watchWindow(window);
@@ -157,6 +175,15 @@ bool ContentHost::visible(PaneId pane) const
     const auto* window = content ? content->window() : nullptr;
     return content && content->isVisible() && window && window->isVisible()
         && !(window->windowStates() & Qt::WindowMinimized);
+}
+
+QSize ContentHost::minimum(PaneId pane) const
+{
+    // As a widget pane's default, on each axis the content leaves open.
+    QSize declared;
+    if (auto* content = item(pane)) if (const auto* layout = layoutAttachment(content))
+        declared = QSize(qCeil(layout->property("minimumWidth").toReal()), qCeil(layout->property("minimumHeight").toReal()));
+    return QSize(declared.width() > 0 ? declared.width() : uiPixels(140), declared.height() > 0 ? declared.height() : uiPixels(85));
 }
 
 PaneId ContentHost::paneForItem(QQuickItem* content) const

@@ -25,6 +25,8 @@
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QPointer>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
@@ -48,6 +50,15 @@ public:
 protected:
     void keyPressEvent(QKeyEvent* event) override { ++keys; event->accept(); }
 };
+
+// Content declaring a small minimum, as a narrow tool page does.
+QQuickItem* narrowContent()
+{
+    static auto* engine = new QQmlEngine(qApp);
+    QQmlComponent component(engine);
+    component.setData("import QtQuick\nimport QtQuick.Layouts\nItem { Layout.minimumWidth: 40; Layout.minimumHeight: 40 }", {});
+    return qobject_cast<QQuickItem*>(component.create());
+}
 
 QVector<QRect> guideRects(const DropTarget& target)
 {
@@ -285,6 +296,8 @@ private slots:
         QFETCH(int, edgeValue); QFETCH(bool, leave);
         const auto side = Edge(edgeValue);
         Windows w(WindowKind::Workbench, {780, 560});
+        // The pinned group is narrower than its cross.
+        w.workspace.setContentFactory([](const TabOptions&, PaneId) { return narrowContent(); });
         const auto central = w.manager.addTab(w.target, named(QStringLiteral("Central")));
         const auto pinned = w.manager.addTab(w.target, named(QStringLiteral("Pinned")));
         QVERIFY(w.manager.moveTabToEdge(pinned, side, true));
@@ -345,6 +358,8 @@ private slots:
         QFETCH(int, edgeValue);
         const auto side = Edge(edgeValue);
         Windows w(WindowKind::Workbench, {780, 560});
+        // The pinned group is narrower than its cross.
+        w.workspace.setContentFactory([](const TabOptions&, PaneId) { return narrowContent(); });
         const auto central = w.manager.addTab(w.target, named(QStringLiteral("Central")));
         const auto pinned = w.manager.addTab(w.target, named(QStringLiteral("Pinned")));
         QVERIFY(w.manager.moveTabToEdge(pinned, side, true));

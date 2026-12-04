@@ -1,290 +1,319 @@
 // SPDX-License-Identifier: MIT
+// Pane content minimums on a Quick workbench. Content declares its minimum
+// with Qt Quick Layouts (Layout.minimumWidth and Layout.minimumHeight); a
+// pane without one takes a default. Splits add their panes' minimums along
+// their axis, bars add theirs, and the window never shrinks below the page,
+// also when the content needs more than the screen. Changes propagate
+// without remounting the content, and content resized by the layout may
+// release the workspace and its manager.
+#include "quick/tab_content_item.hpp"
+
+#include <window_system/quick_workspace.hpp>
+#include <window_system/ui_scale.hpp>
 #include <window_system/window_manager.hpp>
 
-#include "panes/tab_content.hpp"
-
-#include <QApplication>
-#include <QLabel>
-#include <QLayout>
-#include <QScreen>
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QHash>
 #include <QPointer>
-#include <QResizeEvent>
-#include <QSplitter>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QScreen>
 #include <QTest>
-#include <functional>
 #include <memory>
-#include <utility>
 
 using namespace window_system;
 
 namespace {
-class MinimumContent final : public QWidget {
-public:
-    MinimumContent(QSize explicitMinimum, QSize hintedMinimum = {}) : hint_(hintedMinimum)
+QRectF area(const QQuickItem* item) { return item->mapRectToScene(item->boundingRect()); }
+
+// A Quick workbench whose panes get the content given for them.
+struct Fixture {
+    QQmlEngine& engine;
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
+    QHash<PaneId, QQuickItem*> given;
+    explicit Fixture(QQmlEngine& engine) : engine(engine)
     {
-        setMinimumSize(explicitMinimum.expandedTo(QSize(0, 0)));
+        workspace->setContentFactory([this](const TabOptions&, PaneId pane) { return given.contains(pane) ? given.take(pane) : new QQuickItem; });
     }
-    QSize minimumSizeHint() const override { return hint_; }
-    QSize sizeHint() const override { return hint_.expandedTo(QSize(240, 180)); }
-    void setHint(QSize size) { hint_ = size; updateGeometry(); }
-    std::function<void()> resized;
-protected:
-    void resizeEvent(QResizeEvent* event) override
+    ~Fixture() { workspace.reset(); qDeleteAll(given); }
+    // Content declaring a minimum through its `minimumWidth` and `minimumHeight`.
+    QQuickItem* declaring(QSize minimum)
     {
-        QWidget::resizeEvent(event);
-        if (resized) { const auto callback = std::exchange(resized, {}); callback(); }
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Layouts\n"
+                          "Item { property int minimumWidth; property int minimumHeight;"
+                          " Layout.minimumWidth: minimumWidth; Layout.minimumHeight: minimumHeight }", {});
+        auto* item = qobject_cast<QQuickItem*>(component.create());
+        if (!item) qWarning() << component.errors();
+        else { item->setProperty("minimumWidth", minimum.width()); item->setProperty("minimumHeight", minimum.height()); }
+        return item;
     }
-private:
-    QSize hint_;
+    // The content the next sync creates for the pane.
+    QQuickItem* give(PaneId pane, QQuickItem* item) { given.insert(pane, item); return item; }
+    PaneId active(TabId tab) const { return manager->model().tab(tab)->activePane; }
+    QQuickWindow* show(WindowId window) const
+    {
+        QQuickWindow* view = nullptr;
+        if (!QTest::qWaitFor([&] { return (view = workspace->window(window)); })) return nullptr;
+        return QTest::qWaitForWindowExposed(view) ? view : nullptr;
+    }
+    quick::TabContentItem* page(QQuickWindow* view, TabId tab) const
+    {
+        for (auto* item : view->contentItem()->findChildren<quick::TabContentItem*>()) if (item->tab() == tab) return item;
+        return nullptr;
+    }
+    int separator() const { return std::max(1, manager->theme().metrics.splitterWidth); }
 };
 
-QWidget* paneFrame(QWidget* content)
+void declare(QQuickItem* content, QSize minimum)
 {
-    for (auto* parent = content->parentWidget(); parent; parent = parent->parentWidget())
-        if (parent->objectName() == "PaneHost") return parent;
-    return nullptr;
+    content->setProperty("minimumWidth", minimum.width());
+    content->setProperty("minimumHeight", minimum.height());
 }
 
-TabContent* tabPage(QWidget* content)
+// Shrinks the window as far as it goes.
+void shrink(QQuickWindow* view)
 {
-    for (auto* parent = content->parentWidget(); parent; parent = parent->parentWidget())
-        if (auto* page = dynamic_cast<TabContent*>(parent)) return page;
-    return nullptr;
+    view->resize(1, 1);
+    QTest::qWait(50);
+    QCoreApplication::processEvents();
 }
 
-void verifyContentFits(QWidget* content, QSize minimum)
+void verifyFits(QQuickWindow* view, const QList<std::pair<QQuickItem*, QSize>>& contents)
 {
-    auto* frame = paneFrame(content); QVERIFY(frame);
-    QVERIFY(frame->width() >= minimum.width()); QVERIFY(frame->height() >= minimum.height());
-    QVERIFY(frame->rect().contains(content->geometry()));
-    QVERIFY(content->width() >= minimum.width()); QVERIFY(content->height() >= minimum.height());
+    const QRectF scene(QPointF(), QSizeF(view->size()));
+    for (int i = 0; i < contents.size(); ++i) {
+        const auto [content, minimum] = contents[i];
+        const auto bounds = area(content);
+        QVERIFY2(bounds.width() >= minimum.width() && bounds.height() >= minimum.height(),
+                 qPrintable(QStringLiteral("content %1 is %2x%3").arg(i).arg(bounds.width()).arg(bounds.height())));
+        QVERIFY(scene.contains(bounds));
+        for (int j = i + 1; j < contents.size(); ++j) QVERIFY(!bounds.intersects(area(contents[j].first)));
+    }
 }
-}
+} // namespace
 
 class PaneMinimumTest final : public QObject {
     Q_OBJECT
+    QQmlEngine engine_;
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
-    void splittersAndWindowHonorContentMinimums_data();
-    void splittersAndWindowHonorContentMinimums();
-    void nestedSplittersPropagateBothAxes();
-    void fallbackDoesNotOverrideExplicitOrHintedSmallMinimums();
-    void dynamicMinimumChangesPropagateWithoutRebuildingContent();
+    void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
+    void splitsAndWindowHonorContentMinimums_data();
+    void splitsAndWindowHonorContentMinimums();
+    void nestedSplitsPropagateBothAxes();
+    void aPaneWithoutADeclarationTakesTheDefault();
+    void minimumChangesPropagateWithoutRemountingContent();
     void sharedAndPerPaneBarsContributeTheirOwnMinimums();
     void initialPlacementDoesNotLowerContentMinimum();
-    void sharingResizeMayDestroyTheManager();
+    void contentResizedByTheLayoutMayReleaseTheWorkspace();
 };
 
-void PaneMinimumTest::splittersAndWindowHonorContentMinimums_data()
+void PaneMinimumTest::splitsAndWindowHonorContentMinimums_data()
 {
-    QTest::addColumn<int>("placement");
-    QTest::addColumn<bool>("hintOnly");
-    for (auto direction : {Placement::Left, Placement::Right, Placement::Top, Placement::Bottom})
-        for (bool hintOnly : {false, true})
-            QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(int(direction)).arg(hintOnly)))
-                << int(direction) << hintOnly;
+    QTest::addColumn<Placement>("placement");
+    QTest::newRow("left") << Placement::Left;
+    QTest::newRow("right") << Placement::Right;
+    QTest::newRow("top") << Placement::Top;
+    QTest::newRow("bottom") << Placement::Bottom;
 }
 
-void PaneMinimumTest::splittersAndWindowHonorContentMinimums()
+void PaneMinimumTest::splitsAndWindowHonorContentMinimums()
 {
-    QFETCH(int, placement); QFETCH(bool, hintOnly);
-    WindowManager manager; const auto window = manager.createWindow();
+    QFETCH(Placement, placement);
+    Fixture f(engine_);
+    auto& manager = *f.manager;
     const QSize firstMinimum(210, 170), secondMinimum(160, 130);
-    auto* first = new MinimumContent(hintOnly ? QSize(0, 0) : firstMinimum, hintOnly ? firstMinimum : QSize());
-    auto* second = new MinimumContent(hintOnly ? QSize(0, 0) : secondMinimum, hintOnly ? secondMinimum : QSize());
-    const auto tab = manager.addTab(window, first, {"Content minimum", "test", {}});
-    const auto pane = manager.model().tab(tab)->activePane;
-    QVERIFY(!manager.splitPane(tab, pane, second, Placement(placement)).isNull());
-    manager.showWindow(window); auto* widget = manager.windowWidget(window);
-    QVERIFY(QTest::qWaitForWindowExposed(widget));
-    auto* splitter = widget->findChild<QSplitter*>("PaneSplitter"); QVERIFY(splitter);
-    const bool horizontal = placement == int(Placement::Left) || placement == int(Placement::Right);
-    const QSize expected(horizontal ? firstMinimum.width() + secondMinimum.width() + splitter->handleWidth()
-                                    : qMax(firstMinimum.width(), secondMinimum.width()),
-                         horizontal ? qMax(firstMinimum.height(), secondMinimum.height())
-                                    : firstMinimum.height() + secondMinimum.height() + splitter->handleWidth());
-    auto* page = tabPage(first); QVERIFY(page);
-    QTRY_COMPARE(page->minimumSizeHint(), expected);
-    QTRY_VERIFY(widget->minimumWidth() >= expected.width());
-    QTRY_VERIFY(widget->minimumHeight() >= expected.height());
-    widget->resize(1, 1);
-    QCoreApplication::processEvents();
-    QVERIFY(widget->width() >= expected.width()); QVERIFY(widget->height() >= expected.height());
-    for (const auto sizes : {QList<int>{1, 10000}, QList<int>{10000, 1}}) {
-        splitter->setSizes(sizes); QCoreApplication::processEvents();
-        verifyContentFits(first, firstMinimum); verifyContentFits(second, secondMinimum);
-        const auto firstBounds = QRect(first->mapTo(page, QPoint()), first->size());
-        const auto secondBounds = QRect(second->mapTo(page, QPoint()), second->size());
-        QVERIFY(!firstBounds.intersects(secondBounds));
-    }
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, {QStringLiteral("Content minimum")});
+    auto* first = f.give(f.active(tab), f.declaring(firstMinimum));
+    const auto split = manager.splitPane(tab, f.active(tab), placement);
+    QVERIFY(!split.isNull());
+    auto* second = f.give(split, f.declaring(secondMinimum));
+    auto* view = f.show(window); QVERIFY(view);
+    const bool horizontal = placement == Placement::Left || placement == Placement::Right;
+    const QSize expected(horizontal ? firstMinimum.width() + secondMinimum.width() + f.separator()
+                                    : std::max(firstMinimum.width(), secondMinimum.width()),
+                         horizontal ? std::max(firstMinimum.height(), secondMinimum.height())
+                                    : firstMinimum.height() + secondMinimum.height() + f.separator());
+    auto* page = f.page(view, tab); QVERIFY(page);
+    QTRY_COMPARE(page->minimumSize(), expected);
+    QTRY_VERIFY(view->minimumWidth() >= expected.width() && view->minimumHeight() >= expected.height());
+    shrink(view);
+    QVERIFY(view->width() >= expected.width() && view->height() >= expected.height());
+    verifyFits(view, {{first, firstMinimum}, {second, secondMinimum}});
 }
 
-void PaneMinimumTest::nestedSplittersPropagateBothAxes()
+void PaneMinimumTest::nestedSplitsPropagateBothAxes()
 {
-    WindowManager manager; const auto window = manager.createWindow();
-    auto* first = new MinimumContent({190, 120});
-    const auto tab = manager.addTab(window, first, {"Nested", "test", {}});
-    const auto firstPane = manager.model().tab(tab)->activePane;
-    auto* second = new MinimumContent({170, 140});
-    const auto secondPane = manager.splitPane(tab, firstPane, second, Placement::Right); QVERIFY(!secondPane.isNull());
-    auto* third = new MinimumContent({220, 100});
-    QVERIFY(!manager.splitPane(tab, secondPane, third, Placement::Bottom).isNull());
-    manager.showWindow(window); auto* widget = manager.windowWidget(window);
-    QVERIFY(QTest::qWaitForWindowExposed(widget));
-    const int separator = qMax(1, manager.theme().metrics.splitterWidth);
-    const QSize expected(190 + separator + 220, 140 + separator + 100);
-    auto* page = tabPage(first); QVERIFY(page);
-    QTRY_COMPARE(page->minimumSizeHint(), expected);
-    widget->resize(1, 1); QCoreApplication::processEvents();
-    verifyContentFits(first, {190, 120}); verifyContentFits(second, {170, 140}); verifyContentFits(third, {220, 100});
-    const auto contents = QList<QWidget*>{first, second, third};
-    for (int i = 0; i < contents.size(); ++i) for (int j = i + 1; j < contents.size(); ++j)
-        QVERIFY(!QRect(contents[i]->mapTo(page, QPoint()), contents[i]->size())
-            .intersects(QRect(contents[j]->mapTo(page, QPoint()), contents[j]->size())));
+    Fixture f(engine_);
+    auto& manager = *f.manager;
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, {QStringLiteral("Nested")});
+    auto* first = f.give(f.active(tab), f.declaring({190, 120}));
+    const auto secondPane = manager.splitPane(tab, f.active(tab), Placement::Right);
+    auto* second = f.give(secondPane, f.declaring({170, 140}));
+    const auto thirdPane = manager.splitPane(tab, secondPane, Placement::Bottom);
+    QVERIFY(!thirdPane.isNull());
+    auto* third = f.give(thirdPane, f.declaring({220, 100}));
+    auto* view = f.show(window); QVERIFY(view);
+    auto* page = f.page(view, tab); QVERIFY(page);
+    QTRY_COMPARE(page->minimumSize(), QSize(190 + f.separator() + 220, 140 + f.separator() + 100));
+    shrink(view);
+    verifyFits(view, {{first, {190, 120}}, {second, {170, 140}}, {third, {220, 100}}});
 }
 
-void PaneMinimumTest::fallbackDoesNotOverrideExplicitOrHintedSmallMinimums()
+// A declaration smaller than the default stands; an axis left open takes it.
+void PaneMinimumTest::aPaneWithoutADeclarationTakesTheDefault()
 {
-    WindowManager manager; const auto window = manager.createWindow();
-    auto* content = new MinimumContent({0, 0});
-    manager.addTab(window, content, {"Fallback", "test", {}});
-    auto* frame = paneFrame(content); QVERIFY(frame);
-    QCOMPARE(frame->minimumSizeHint(), QSize(140, 85));
-    content->setMinimumSize(28, 19); QCoreApplication::processEvents();
-    QCOMPARE(frame->minimumSizeHint(), QSize(28, 19));
-    content->setMinimumSize(0, 0); content->setHint({33, 22}); QCoreApplication::processEvents();
-    QCOMPARE(frame->minimumSizeHint(), QSize(33, 22));
+    Fixture f(engine_);
+    auto& manager = *f.manager;
+    const QSize fallback(uiPixels(140), uiPixels(85));
+    const auto window = manager.createWindow();
+    const auto plain = manager.addTab(window, {QStringLiteral("Plain")});
+    const auto declared = manager.addTab(window, {QStringLiteral("Declared")});
+    auto* content = f.give(f.active(declared), f.declaring({}));
+    auto* view = f.show(window); QVERIFY(view);
+    auto* page = f.page(view, plain); QVERIFY(page);
+    QTRY_COMPARE(page->minimumSize(), fallback);
+    QVERIFY(manager.activateTab(declared));
+    QTRY_VERIFY((page = f.page(view, declared)));
+    QTRY_COMPARE(page->minimumSize(), fallback);
+    declare(content, {28, 19});
+    QTRY_COMPARE(page->minimumSize(), QSize(28, 19));
+    declare(content, {0, 22});
+    QTRY_COMPARE(page->minimumSize(), QSize(fallback.width(), 22));
 }
 
-void PaneMinimumTest::dynamicMinimumChangesPropagateWithoutRebuildingContent()
+void PaneMinimumTest::minimumChangesPropagateWithoutRemountingContent()
 {
-    WindowManager manager; const auto window = manager.createWindow();
-    auto* first = new MinimumContent({0, 0}, {170, 95});
-    const auto tab = manager.addTab(window, first, {"Dynamic", "test", {}});
-    const auto pane = manager.model().tab(tab)->activePane;
-    auto* second = new MinimumContent({130, 90});
-    QVERIFY(!manager.splitPane(tab, pane, second, Placement::Right).isNull());
-    manager.showWindow(window); auto* widget = manager.windowWidget(window);
-    QVERIFY(QTest::qWaitForWindowExposed(widget));
-    const auto frame = paneFrame(first); const auto page = tabPage(first); QVERIFY(frame && page);
-    const int separator = qMax(1, manager.theme().metrics.splitterWidth);
-    first->setHint({390, 210});
-    QTRY_COMPARE(page->minimumSizeHint(), QSize(390 + separator + 130, 210));
-    QTRY_VERIFY(widget->minimumWidth() >= 390 + separator + 130);
-    widget->resize(1, 1); QCoreApplication::processEvents();
-    verifyContentFits(first, {390, 210}); verifyContentFits(second, {130, 90});
-    first->setMinimumSize(450, 240);
-    QTRY_COMPARE(page->minimumSizeHint(), QSize(450 + separator + 130, 240));
-    QTRY_VERIFY(widget->minimumWidth() >= 450 + separator + 130);
-    const int expandedMinimum = widget->minimumWidth();
-    first->setMinimumSize(45, 30); first->setHint({45, 30});
-    QTRY_COMPARE(page->minimumSizeHint(), QSize(45 + separator + 130, 90));
-    QTRY_VERIFY(widget->minimumWidth() < expandedMinimum);
-    QCOMPARE(paneFrame(first), frame); QCOMPARE(tabPage(first), page);
-    QCOMPARE(manager.paneWidget(pane), first);
+    Fixture f(engine_);
+    auto& manager = *f.manager;
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, {QStringLiteral("Dynamic")});
+    const auto pane = f.active(tab);
+    auto* first = f.give(pane, f.declaring({170, 95}));
+    const auto split = manager.splitPane(tab, pane, Placement::Right);
+    QVERIFY(!split.isNull());
+    auto* second = f.give(split, f.declaring({130, 90}));
+    auto* view = f.show(window); QVERIFY(view);
+    auto* page = f.page(view, tab); QVERIFY(page);
+    const QPointer<QQuickItem> frame = first->parentItem();
+    const int separator = f.separator();
+    QTRY_COMPARE(page->minimumSize(), QSize(170 + separator + 130, 95));
+    declare(first, {390, 210});
+    QTRY_COMPARE(page->minimumSize(), QSize(390 + separator + 130, 210));
+    QTRY_VERIFY(view->minimumWidth() >= 390 + separator + 130);
+    shrink(view);
+    verifyFits(view, {{first, {390, 210}}, {second, {130, 90}}});
+    declare(first, {450, 240});
+    QTRY_COMPARE(page->minimumSize(), QSize(450 + separator + 130, 240));
+    QTRY_VERIFY(view->minimumWidth() >= 450 + separator + 130);
+    const int expanded = view->minimumWidth();
+    declare(first, {45, 30});
+    QTRY_COMPARE(page->minimumSize(), QSize(45 + separator + 130, 90));
+    QTRY_VERIFY(view->minimumWidth() < expanded);
+    QCOMPARE(f.page(view, tab), page);
+    QCOMPARE(first->parentItem(), frame.data());
+    QCOMPARE(f.workspace->content(pane), first);
 }
 
 void PaneMinimumTest::sharedAndPerPaneBarsContributeTheirOwnMinimums()
 {
-    WindowManager manager; const auto window = manager.createWindow();
-    auto* first = new MinimumContent({120, 100});
-    const auto tab = manager.addTab(window, first, {"Bars", "test", {}});
-    const auto firstPane = manager.model().tab(tab)->activePane;
-    auto* second = new MinimumContent({90, 80});
-    const auto secondPane = manager.splitPane(tab, firstPane, second, Placement::Right); QVERIFY(!secondPane.isNull());
-    auto* top = new QWidget; top->setMinimumSize(300, 24);
-    auto* bottom = new QWidget; bottom->setMinimumSize(200, 17);
-    QVERIFY(manager.setPaneTopBar(firstPane, top)); QVERIFY(manager.setPaneBottomBar(firstPane, bottom));
+    Fixture f(engine_);
+    auto& manager = *f.manager;
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, {QStringLiteral("Bars")});
+    const auto firstPane = f.active(tab);
+    auto* first = f.give(firstPane, f.declaring({120, 100}));
+    const auto secondPane = manager.splitPane(tab, firstPane, Placement::Right);
+    QVERIFY(!secondPane.isNull());
+    auto* second = f.give(secondPane, f.declaring({90, 80}));
+    QPointer<QQuickItem> top = new QQuickItem, bottom = new QQuickItem;
+    top->setImplicitWidth(300); top->setImplicitHeight(24);
+    bottom->setImplicitWidth(200); bottom->setImplicitHeight(17);
+    QVERIFY(f.workspace->setPaneBar(firstPane, top, true));
+    QVERIFY(f.workspace->setPaneBar(firstPane, bottom, false));
     QVERIFY(manager.focusPane(tab, firstPane));
-    manager.showWindow(window); auto* widget = manager.windowWidget(window);
-    QVERIFY(QTest::qWaitForWindowExposed(widget));
-    const int separator = qMax(1, manager.theme().metrics.splitterWidth);
-    auto* page = tabPage(first); QVERIFY(page);
-    QTRY_COMPARE(page->minimumSizeHint(), QSize(300, 100 + 24 + 17));
+    auto* view = f.show(window); QVERIFY(view);
+    const int separator = f.separator();
+    auto* page = f.page(view, tab); QVERIFY(page);
+    QTRY_COMPARE(page->minimumSize(), QSize(300, 100 + 24 + 17));
     QVERIFY(manager.setTabTopBarSharing(tab, PaneBarSharing::PerPane));
     QVERIFY(manager.setTabBottomBarSharing(tab, PaneBarSharing::PerPane));
-    page = tabPage(first); QVERIFY(page);
-    QTRY_COMPARE(page->minimumSizeHint(), QSize(300 + separator + 90, 100 + 24 + 17));
-    widget->resize(1, 1); QCoreApplication::processEvents();
-    verifyContentFits(first, {120, 100}); verifyContentFits(second, {90, 80});
-    const auto* frame = paneFrame(first);
-    QCOMPARE(top->parentWidget(), frame); QCOMPARE(bottom->parentWidget(), frame);
-    const auto bounds = [](const QWidget* value) {
-        const auto geometry = value->geometry();
-        return QStringLiteral("(%1,%2 %3x%4) min=%5x%6 hint=%7x%8 max=%9x%10")
-            .arg(geometry.x()).arg(geometry.y()).arg(geometry.width()).arg(geometry.height())
-            .arg(value->minimumWidth()).arg(value->minimumHeight())
-            .arg(value->minimumSizeHint().width()).arg(value->minimumSizeHint().height())
-            .arg(value->maximumWidth()).arg(value->maximumHeight());
-    };
-    const auto diagnostic = QStringLiteral("frame %1; top %2; bottom %3; page %4; window %5")
-        .arg(bounds(frame), bounds(top), bounds(bottom), bounds(page), bounds(widget));
-    QStringList chain;
-    for (QWidget* parent = page; parent; parent = parent->parentWidget()) {
-        const auto minimum = parent->layout() ? parent->layout()->minimumSize() : QSize();
-        chain.append(QStringLiteral("%1/%2 %3 layoutMin=%4x%5 policy=%6/%7 hidden=%8")
-            .arg(parent->metaObject()->className(), parent->objectName(), bounds(parent))
-            .arg(minimum.width()).arg(minimum.height())
-            .arg(int(parent->sizePolicy().horizontalPolicy())).arg(int(parent->sizePolicy().verticalPolicy()))
-            .arg(parent->isHidden()));
-    }
-    QVERIFY2(frame->rect().contains(top->geometry()), qPrintable(diagnostic + "\n" + chain.join('\n')));
-    QVERIFY2(frame->rect().contains(bottom->geometry()), qPrintable(diagnostic));
-    top->setMinimumWidth(420);
-    QTRY_COMPARE(page->minimumSizeHint().width(), 420 + separator + 90);
-    QTRY_VERIFY(widget->minimumWidth() >= 420 + separator + 90);
-    const auto perPaneWindowMinimum = widget->minimumWidth();
+    QTRY_COMPARE(page->minimumSize(), QSize(300 + separator + 90, 100 + 24 + 17));
+    shrink(view);
+    verifyFits(view, {{first, {120, 100}}, {second, {90, 80}}});
+    // Per pane, the bars sit in the first pane's column, beside the second.
+    const auto column = area(first->parentItem());
+    QVERIFY(column.contains(area(top)) && column.contains(area(bottom)));
+    QVERIFY(!area(top).intersects(area(second)));
+    top->setImplicitWidth(420);
+    QTRY_COMPARE(page->minimumSize().width(), 420 + separator + 90);
+    QTRY_VERIFY(view->minimumWidth() >= 420 + separator + 90);
+    const int perPane = view->minimumWidth();
     QVERIFY(manager.setTabTopBarSharing(tab, PaneBarSharing::Shared));
     QVERIFY(manager.setTabBottomBarSharing(tab, PaneBarSharing::Shared));
-    QTRY_COMPARE(page->minimumSizeHint(), QSize(420, 100 + 24 + 17));
-    widget->resize(1, 1); QCoreApplication::processEvents();
-    QCOMPARE(top->parentWidget(), page); QCOMPARE(bottom->parentWidget(), page);
-    QVERIFY(page->rect().contains(top->geometry())); QVERIFY(page->rect().contains(bottom->geometry()));
-    verifyContentFits(first, {120, 100}); verifyContentFits(second, {90, 80});
-    QVERIFY(widget->minimumWidth() < perPaneWindowMinimum);
+    QTRY_COMPARE(page->minimumSize(), QSize(420, 100 + 24 + 17));
+    QTRY_VERIFY(view->minimumWidth() < perPane);
+    shrink(view);
+    verifyFits(view, {{first, {120, 100}}, {second, {90, 80}}});
+    // Shared, they span the page above and below both panes.
+    QTRY_VERIFY(area(top).bottom() <= area(second).top() && area(bottom).top() >= area(second).bottom());
 }
 
 void PaneMinimumTest::initialPlacementDoesNotLowerContentMinimum()
 {
-    WindowManager manager; const auto window = manager.createWindow();
-    const QSize minimum(qApp->primaryScreen()->availableGeometry().width() + 80, 160);
-    auto* content = new MinimumContent(minimum);
-    const auto tab = manager.addTab(window, content, {"Oversized content", "test", {}});
-    manager.showWindow(window); auto* widget = manager.windowWidget(window);
-    QVERIFY(QTest::qWaitForWindowExposed(widget));
-    QVERIFY(widget->minimumWidth() >= minimum.width());
-    QVERIFY(widget->width() >= minimum.width());
-    verifyContentFits(content, minimum);
-    widget->resize(1, 1); QCoreApplication::processEvents();
-    QVERIFY(widget->width() >= minimum.width());
-    verifyContentFits(content, minimum);
-    QCOMPARE(manager.paneWidget(manager.model().tab(tab)->activePane), content);
+    Fixture f(engine_);
+    auto& manager = *f.manager;
+    const QSize minimum(QGuiApplication::primaryScreen()->availableGeometry().width() + 80, 160);
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, {QStringLiteral("Oversized content")});
+    auto* content = f.give(f.active(tab), f.declaring(minimum));
+    auto* view = f.show(window); QVERIFY(view);
+    QVERIFY(view->minimumWidth() >= minimum.width());
+    QVERIFY(view->width() >= minimum.width());
+    verifyFits(view, {{content, minimum}});
+    shrink(view);
+    QVERIFY(view->width() >= minimum.width());
+    verifyFits(view, {{content, minimum}});
+    QCOMPARE(f.workspace->content(f.active(tab)), content);
 }
 
-void PaneMinimumTest::sharingResizeMayDestroyTheManager()
+// Content resized when a policy change lays the page out again may release
+// the workspace and its manager; the content then goes with them.
+void PaneMinimumTest::contentResizedByTheLayoutMayReleaseTheWorkspace()
 {
-    auto manager = std::make_unique<WindowManager>();
-    const QPointer<WindowManager> owner(manager.get());
-    const auto window = manager->createWindow();
-    auto* first = new MinimumContent({120, 100}); QPointer<QWidget> content(first);
-    const auto tab = manager->addTab(window, first, {"Resize lifetime", "test", {}});
-    const auto pane = manager->model().tab(tab)->activePane;
-    QVERIFY(!manager->splitPane(tab, pane, new MinimumContent({90, 80}), Placement::Right).isNull());
-    auto* top = new QWidget; top->setMinimumSize(300, 24);
-    QVERIFY(manager->setPaneTopBar(pane, top));
-    QVERIFY(manager->focusPane(tab, pane));
-    manager->showWindow(window); QPointer<QWidget> widget(manager->windowWidget(window));
-    QVERIFY(QTest::qWaitForWindowExposed(widget));
-    widget->resize(1, 1); QCoreApplication::processEvents();
-    bool invoked = false, aliveInCallback = false;
-    first->resized = [&] {
-        invoked = true; manager.reset(); aliveInCallback = widget && content;
-    };
-    QVERIFY(!manager->setTabTopBarSharing(tab, PaneBarSharing::PerPane));
-    QVERIFY(invoked); QVERIFY(aliveInCallback); QVERIFY(!owner);
-    QVERIFY(widget); QVERIFY(content);
+    Fixture f(engine_);
+    auto& manager = *f.manager;
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, {QStringLiteral("Resize lifetime")});
+    const auto pane = f.active(tab);
+    QPointer<QQuickItem> content = f.give(pane, f.declaring({120, 100}));
+    const auto split = manager.splitPane(tab, pane, Placement::Right);
+    QVERIFY(!split.isNull());
+    f.give(split, f.declaring({90, 80}));
+    auto* top = new QQuickItem;
+    top->setImplicitWidth(300); top->setImplicitHeight(24);
+    QVERIFY(f.workspace->setPaneBar(pane, top, true));
+    QVERIFY(manager.focusPane(tab, pane));
+    QPointer<QQuickWindow> view = f.show(window); QVERIFY(view);
+    shrink(view);
+    bool released = false;
+    connect(content, &QQuickItem::heightChanged, this, [&] {
+        if (std::exchange(released, true)) return;
+        f.workspace.reset();
+        f.manager.reset();
+    });
+    QVERIFY(manager.setTabTopBarSharing(tab, PaneBarSharing::PerPane));
+    QTRY_VERIFY(released);
+    QVERIFY(!f.workspace && !f.manager);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    QVERIFY(!widget); QVERIFY(!content);
+    QTRY_VERIFY(!view && !content);
 }
 
 QTEST_MAIN(PaneMinimumTest)

@@ -151,12 +151,6 @@ public:
         });
 #ifdef Q_OS_WIN
         NativeFrameClient client;
-        client.minimumSize = [this] {
-            const auto body = dock->minimumSize();
-            const int tools = toolbars_->isVisible() ? qCeil(toolbars_->implicitHeight() + toolbars_->bottomArea()->implicitHeight()) : 0;
-            const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
-            return QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools + status);
-        };
         client.captionButtonAt = [this](QPointF position) -> QObject* { return chrome_->captionButtonAt(position); };
         client.setCaptionHovered = [](QObject* button, bool hovered, QPointF) { static_cast<quick::ButtonItem*>(button)->setHovered(hovered); };
         client.setCaptionPressed = [](QObject* button, bool pressed) { static_cast<quick::ButtonItem*>(button)->setPressed(pressed); };
@@ -211,6 +205,17 @@ public:
     {
         return windowStates() & Qt::WindowFullScreen ? bool(normalStates_ & Qt::WindowMaximized)
             : windowStates() & Qt::WindowMinimized ? maximizedBeforeMinimized_ : bool(windowStates() & Qt::WindowMaximized);
+    }
+    // As a widget window: the window is never smaller than its content,
+    // toolbars and status bar need, and grows when they need more. A carried
+    // window has no minimum so its compact presentation can shrink.
+    void applyMinimum()
+    {
+        if (dock->dragPresentation()) { setMinimumSize({}); return; }
+        const auto body = dock->minimumSize();
+        const int tools = toolbars_->isVisible() ? qCeil(toolbars_->implicitHeight() + toolbars_->bottomArea()->implicitHeight()) : 0;
+        const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
+        setMinimumSize(QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools + status));
     }
     // As the Widgets window: a new workbench fits the screen it opens on.
     // Restored places were fitted to the whole desktop, and a floating
@@ -470,6 +475,7 @@ private:
         status_->setSize({qreal(width()), qreal(status)});
         dock->setPosition(QPointF(0, inset + top));
         dock->setSize(QSizeF(width(), std::max(0, height() - inset - top - bottom - status)));
+        applyMinimum();
     }
 
     // Each status entry with whether it shows, as the Widgets bar's menu.
@@ -823,6 +829,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
     connect(&manager, &WindowManager::layoutChanged, this, &QuickWorkspace::requestSync);
     connect(&manager, &WindowManager::commandsChanged, this, &QuickWorkspace::requestSync);
     connect(&d->bars, &quick::ContentBars::changed, this, &QuickWorkspace::requestSync);
+    connect(&d->host, &quick::ContentHost::minimumChanged, this, &QuickWorkspace::requestSync);
     connect(&manager, &WindowManager::hierarchyBarsRequested, this, [this](const QVector<QPair<TabId, PaneId>>& sources) {
         const QPointer<QuickWorkspace> self(this);
         const bool outerProjection = std::exchange(d->projecting, true);
@@ -973,13 +980,15 @@ void QuickWorkspace::sync()
         if (!creating) window->syncToolbars(toolbars, d->manager.toolbarLayout(id));
         if (!self) return;
         const auto placement = creating ? d->placements.take(id) : std::pair<QRect, bool>{};
-        // Before the view state: a window full screen from the start
-        // returns to the fitted rectangle.
-        if (creating && !placement.first.isValid()) window->fitToScreen();
         window->dock->sync();
         if (!self) return; // Content resized in the layout may release the workspace.
         window->followTheme(d->manager.d->themeRevision);
         if (!self) return;
+        window->applyMinimum();
+        if (!self) return;
+        // With its minimum known, and before the view state: a window full
+        // screen from the start returns to the fitted rectangle.
+        if (creating && !placement.first.isValid()) window->fitToScreen();
         window->updateCaption();
         window->applyViewState();
         // A new window shows once its groups are laid out, as a widget window

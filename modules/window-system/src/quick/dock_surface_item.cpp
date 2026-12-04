@@ -604,8 +604,10 @@ std::optional<TabVisualState> DockSurfaceItem::syncGroup(GroupItem& view, const 
     const int active = int(record.tabs.indexOf(record.activeTab));
     // Only a newly active tab is revealed; a rebuilt strip keeps its place.
     if (active >= 0 && active != view.currentIndex()) view.setCurrentIndex(active, record.activeTab != shownTab);
+    if (released_) return previous; // The new page's content may have resized.
     if (viewport) view.restoreViewportState(*viewport);
     if (auto* page = pages_.value(record.activeTab).data()) page->sync();
+    if (released_) return previous;
     const auto* windowRecord = model.window(window_);
     view.setGroupFocused(window() && window()->isActive() && windowRecord && windowRecord->activeGroup == record.id);
     return previous;
@@ -638,6 +640,7 @@ void DockSurfaceItem::sync()
         if (focusGroup_.isNull() ? group.location == GroupLocation::AutoHide : group.id != focusGroup_) continue;
         auto* view = ensureGroup(group.id, group);
         if (auto previous = syncGroup(*view, group)) transitions.insert(group.id, std::move(*previous));
+        if (released_) return;
         view->setTabBarVisible(!state.zen && (group.location != GroupLocation::Central || centralStrips));
         leaves.insert(group.id, view);
         if (auto* page = pages_.value(group.activeTab).data()) view->setContentMinimum(page->minimumSize());
@@ -653,6 +656,7 @@ void DockSurfaceItem::sync()
         else {
             peek_->setTitle(model.tab(peekTab_)->title, QGuiApplication::font());
             if (auto* page = pages_.value(peekTab_).data()) page->sync();
+            if (released_) return;
         }
     }
     // Pages of tabs that left this window or closed release their content.
@@ -669,6 +673,12 @@ void DockSurfaceItem::sync()
     for (auto it = transitions.begin(); it != transitions.end(); ++it) if (auto* view = groups_.value(it.key()).data())
         view->tabBar()->edit([&] { view->tabBar()->controller().transitionFrom(std::move(it.value())); });
     syncing_ = false;
+}
+
+void DockSurfaceItem::release()
+{
+    released_ = true;
+    for (const auto& page : std::as_const(pages_)) if (page) page->release();
 }
 
 QRect DockSurfaceItem::globalRect() const { return QRect(mapToGlobal(QPointF()).toPoint(), size().toSize()); }

@@ -129,6 +129,7 @@ TabContentItem::TabContentItem(WindowManager& manager, ContentHost& host, Conten
 TabContentItem::~TabContentItem()
 {
     // Content outlives this page; leave it to the host, unparented.
+    if (released_) return;
     for (auto it = frames_.cbegin(); it != frames_.cend(); ++it)
         if (it.value() && host_.item(it.key()) && host_.item(it.key())->parentItem() == it.value()) host_.unmount(it.key());
 }
@@ -154,7 +155,9 @@ ContentColumnItem* TabContentItem::frame(PaneId pane)
 
 void TabContentItem::sync()
 {
+    if (released_) return;
     const QPointer<TabContentItem> self(this);
+    const auto gone = [&] { return !self || released_; };
     const auto* record = manager_.model().tab(tab_);
     if (!record) return;
     const auto tree = record->panes;
@@ -170,10 +173,11 @@ void TabContentItem::sync()
         const QPointer<ContentColumnItem> target(frame(pane));
         leaves.insert(pane, target);
         if (host_.item(pane) && host_.item(pane)->parentItem() != target) host_.mount(pane, target);
-        if (!self || !target) return;
+        if (gone() || !target) return;
         target->configure(!state.zen && options.topBarSharing == PaneBarSharing::PerPane ? bars_.pane(pane, true) : nullptr,
-            host_.item(pane), !state.zen && options.bottomBarSharing == PaneBarSharing::PerPane ? bars_.pane(pane, false) : nullptr);
-        if (!self || !target) return;
+            host_.item(pane), !state.zen && options.bottomBarSharing == PaneBarSharing::PerPane ? bars_.pane(pane, false) : nullptr,
+            host_.minimum(pane));
+        if (gone() || !target) return;
         minima.insert(pane, target->minimumSize());
     }
     for (auto it = frames_.begin(); it != frames_.end();) {
@@ -182,13 +186,13 @@ void TabContentItem::sync()
         it = frames_.erase(it);
     }
     split_->setTree(tree);
-    if (!self) return;
+    if (gone()) return;
     split_->setMinimumSizes(minima);
-    if (!self) return;
+    if (gone()) return;
     split_->setLeafItems(leaves);
-    if (!self) return;
+    if (gone()) return;
     split_->setFocusedItem(focused);
-    if (!self) return;
+    if (gone()) return;
     const auto shared = [&](bool top) -> QQuickItem* {
         if (state.zen) return nullptr;
         const auto sharing = top ? options.topBarSharing : options.bottomBarSharing;
@@ -196,7 +200,7 @@ void TabContentItem::sync()
         return paneBar ? paneBar : bars_.tab(tab_, top);
     };
     column_->configure(shared(true), split_, shared(false), split_->minimumSize());
-    if (self) column_->setSize(size());
+    if (!gone()) column_->setSize(size());
 }
 
 QSize TabContentItem::minimumSize() const { return column_->minimumSize(); }

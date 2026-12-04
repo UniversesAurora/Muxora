@@ -59,8 +59,9 @@ public:
     void showPeek(GroupId group, TabId tab);
     void closePeek();
     // The workspace went during a layout pass that called host code, as a
-    // content resize does: the rest of that pass does nothing.
-    void release() { released_ = true; }
+    // content resize does: the rest of that pass, here and in the pages,
+    // does nothing.
+    void release();
     void showContextMenu(CommandMenuSurface surface, const CommandContext& context, QPoint global, TabBarItem* strip = nullptr, QQuickItem* source = nullptr);
     // The workspace's drag, which the strips start.
     void setTabDrag(TabDrag* drag) { drag_ = drag; }

@@ -41,6 +41,10 @@ public:
     [[nodiscard]] QQuickItem* item(PaneId pane) const;
     [[nodiscard]] bool visible(PaneId pane) const;
     [[nodiscard]] PaneId paneForItem(QQuickItem* item) const;
+    // The smallest size the pane's content takes: the Qt Quick Layouts
+    // minimum it declared (Layout.minimumWidth and Layout.minimumHeight),
+    // or a default on an axis without one.
+    [[nodiscard]] QSize minimum(PaneId pane) const;
     // The last surviving focus descendant, or the pane root. Focusing does
     // not activate another native window; the workspace controls activation.
     [[nodiscard]] QQuickItem* focusItem(PaneId pane) const;
@@ -51,6 +55,8 @@ public:
 
 signals:
     void paneFocused(PaneId pane, QWindow* window);
+    // A content changed its declared minimum.
+    void minimumChanged();
 
 private:
     struct Entry {

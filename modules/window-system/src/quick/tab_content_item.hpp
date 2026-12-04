@@ -29,6 +29,9 @@ public:
     [[nodiscard]] TabId tab() const { return tab_; }
     // Rebuilds the pane tree from the model and mounts present content.
     void sync();
+    // The workspace went while content resized in a sync: the rest of that
+    // sync, and this page's teardown, leave the host and manager alone.
+    void release() { released_ = true; }
     [[nodiscard]] QSize minimumSize() const;
     // Global rectangles of the visible panes.
     [[nodiscard]] QHash<PaneId, QRect> paneRects() const;
@@ -46,6 +49,7 @@ private:
     ContentColumnItem* column_;
     SplitTreeItem* split_;
     QHash<PaneId, QPointer<ContentColumnItem>> frames_;
+    bool released_ = false;
 };
 
 } // namespace window_system::quick
