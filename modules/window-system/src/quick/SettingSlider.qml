@@ -15,10 +15,13 @@ Row {
     property alias step: box.step
     property alias suffix: box.suffix
     property real number: 0
+    // Both parts are named after the setting, as its other controls are.
+    property string accessibleName
     signal edited(real number)
     spacing: 8 * unit
     Basic.Slider {
         id: slider
+        Accessible.name: control.accessibleName
         anchors.verticalCenter: parent.verticalCenter
         width: 200 * control.unit
         from: Math.max(0, box.minimum)
@@ -53,6 +56,7 @@ Row {
     }
     SettingSpinBox {
         id: box
+        Accessible.name: control.accessibleName
         anchors.verticalCenter: parent.verticalCenter
         style: control.style
         enabled: control.enabled

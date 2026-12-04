@@ -221,6 +221,7 @@ Rectangle {
                         id: choice
                         SettingComboBox {
                             objectName: "SettingControl/" + entry.modelData.id
+                            Accessible.name: entry.modelData.title
                             style: root.style
                             model: entry.modelData.choices
                             currentChoice: control.value
@@ -233,6 +234,7 @@ Rectangle {
                         id: textField
                         SettingTextField {
                             objectName: "SettingControl/" + entry.modelData.id
+                            Accessible.name: entry.modelData.title
                             style: root.style
                             width: Math.min(440 * root.unit, body.width)
                             enabled: control.editable
@@ -248,6 +250,7 @@ Rectangle {
                         id: number
                         SettingSpinBox {
                             objectName: "SettingControl/" + entry.modelData.id
+                            Accessible.name: entry.modelData.title
                             style: root.style
                             enabled: control.editable
                             minimum: entry.modelData.minimum
@@ -310,6 +313,7 @@ Rectangle {
                         id: slider
                         SettingSlider {
                             objectName: "SettingControl/" + entry.modelData.id
+                            accessibleName: entry.modelData.title
                             style: root.style
                             enabled: control.editable
                             sliderMaximum: entry.modelData.sliderMaximum
