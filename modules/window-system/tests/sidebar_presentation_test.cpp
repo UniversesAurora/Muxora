@@ -1,24 +1,39 @@
 // SPDX-License-Identifier: MIT
-#include "chrome/workspace_window.hpp"
-#include "chrome/command_strip.hpp"
-#include "docking/dock_surface.hpp"
-#include "docking/tab_strip.hpp"
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 #include "quick/dock_surface_item.hpp"
-#include <QAction>
+#include "quick/button_item.hpp"
+#include "quick/peek_item.hpp"
+#include "commands/menu_definition.hpp"
+#include "commands/menu_description.hpp"
 #include <QApplication>
 #include <QJsonArray>
-#include <QLabel>
-#include <QMenu>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
-#include <QToolButton>
+#include <optional>
 
 using namespace window_system;
+
+namespace {
+quick::DockSurfaceItem* surfaceOf(QuickWorkspace& workspace, WindowId id)
+{
+    auto* window = workspace.window(id);
+    return window ? window->contentItem()->findChild<quick::DockSurfaceItem*>() : nullptr;
+}
+
+// The window menu entry of a command, as its menu bar shows it.
+std::optional<MenuItemDescription> menuEntry(const QVector<MenuItemDescription>& items, const QString& command)
+{
+    for (const auto& item : items) {
+        if (item.commandId == command) return item;
+        if (auto found = menuEntry(item.children, command)) return found;
+    }
+    return std::nullopt;
+}
+} // namespace
 
 class SidebarPresentationTest final : public QObject {
     Q_OBJECT
@@ -40,51 +55,60 @@ void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs_data()
     for (int edge = 0; edge < 4; ++edge) for (bool floating : {false, true})
         QTest::newRow(qPrintable(QString("edge-%1-%2").arg(edge).arg(floating))) << edge << floating;
 }
+// Hiding the sidebars of one window closes its open panel and keeps its
+// pinned content and central tab bars; new rails follow the setting.
 void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs()
 {
     QFETCH(int, edge); QFETCH(bool, floating);
-    WindowManager manager; const auto root = manager.createWindow();
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto root = manager.createWindow();
     const auto id = floating ? manager.createWindow(WindowKind::Floating, {}, root) : root;
-    const auto central = manager.addTab(id, new QLabel("central"), {"central", "label", {}});
-    auto* pinnedContent = new QLabel("pinned");
-    const auto pinned = manager.addTab(id, pinnedContent, {"pinned", "label", {}});
+    const auto central = manager.addTab(id, {"central", "label", {}});
+    const auto pinned = manager.addTab(id, {"pinned", "label", {}});
     QVERIFY(manager.moveTabToEdge(pinned, Edge(edge), true));
-    auto* hiddenContent = new QLabel("hidden");
-    const auto hidden = manager.addTab(id, hiddenContent, {"hidden", "label", {}});
+    const auto hidden = manager.addTab(id, {"hidden", "label", {}});
     QVERIFY(manager.moveTabToEdge(hidden, Edge(edge)));
-    manager.showWindow(id); auto* window = static_cast<WorkspaceWindow*>(manager.windowWidget(id));
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    QVERIFY(manager.activateTab(hidden)); QVERIFY(window->findChild<QWidget*>("PeekPanel"));
+    QTRY_VERIFY(workspace.window(id));
+    auto* window = workspace.window(id);
+    window->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(window));
+    auto* surface = surfaceOf(workspace, id); QVERIFY(surface);
+    const QPointer<QQuickItem> pinnedContent = workspace.content(manager.model().tab(pinned)->activePane);
+    QVERIFY(manager.activateTab(hidden));
+    QTRY_VERIFY(surface->peek() && surface->peek()->isVisible());
+    const QPointer<QQuickItem> hiddenContent = workspace.content(manager.model().tab(hidden)->activePane);
     const auto model = manager.model().toJson();
     QSignalSpy changes(&manager, &WindowManager::layoutChanged);
     QVERIFY(manager.execute("window.sideBars.toggle", {}, id));
     QVERIFY(!manager.sideBarsVisible(id)); QVERIFY(manager.tabBarsVisible(id));
-    QVERIFY(window->surface()->edgeBarRects().isEmpty());
-    QVERIFY(!window->findChild<QWidget*>("PeekPanel"));
-    QCOMPARE(window->surface()->tabBarRects().size(), 2);
-    QVERIFY(pinnedContent->isVisible()); QVERIFY(!hiddenContent->isVisible());
+    QTRY_VERIFY(surface->edgeBarRects().isEmpty());
+    QTRY_VERIFY(!surface->peek());
+    QCOMPARE(surface->tabBarRects().size(), 2);
+    QVERIFY(pinnedContent && pinnedContent->isVisible());
+    QVERIFY(hiddenContent); QVERIFY(!hiddenContent->isVisible() || hiddenContent->window() != window);
     QCOMPARE(manager.model().toJson(), model); QVERIFY(!changes.isEmpty());
     const auto* command = manager.commands().find("window.sideBars.toggle"); QVERIFY(command);
     QCOMPARE(command->shortcut, QKeySequence("Ctrl+Alt+B")); QVERIFY(command->enabled(manager.context(id)));
-    // Both window kinds expose a menu action bound to their own display state.
-    auto* toggle = window->findChild<QAction*>("window.sideBars.toggle"); QVERIFY(toggle);
-    QVERIFY(toggle->isCheckable()); auto* menu = qobject_cast<QMenu*>(toggle->parent()); QVERIFY(menu);
-    QMetaObject::invokeMethod(menu, "aboutToShow"); QVERIFY(!toggle->isChecked());
-    if (floating) QCOMPARE(window->strips()->stripIds(), (QStringList{"floating-menu", "title", "caption-controls"}));
-    // Rebuild while hidden: new rails inherit the preference, pinned content
-    // and its identity survive, and tab-bar visibility remains independent.
-    const auto extra = manager.addTab(id, new QLabel("extra"), {"extra", "label", {}});
+    // Both window kinds have the menu entry, checked by their own setting.
+    const auto entry = menuEntry(describeApplicationMenu(floating ? CommandMenuSurface::FloatingApplication
+        : CommandMenuSurface::Application, &manager, id), "window.sideBars.toggle");
+    QVERIFY(entry); QVERIFY(entry->action.checkable); QCOMPARE(entry->action.checked, std::optional<bool>(false));
+    // Rebuild while hidden: new rails follow the setting, pinned content
+    // stays, and the tab bars' setting is separate.
+    const auto extra = manager.addTab(id, {"extra", "label", {}});
     QVERIFY(manager.moveTabToEdge(extra, Edge(edge)));
-    QVERIFY(window->surface()->edgeBarRects().isEmpty());
-    QCOMPARE(manager.paneWidget(manager.model().tab(pinned)->activePane), pinnedContent);
+    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+    QVERIFY(surface->edgeBarRects().isEmpty());
+    QCOMPARE(workspace.content(manager.model().tab(pinned)->activePane), pinnedContent.data());
     QVERIFY(manager.setTabBarsVisible(id, false));
-    QCOMPARE(window->surface()->tabBarRects().size(), 1);
+    QTRY_COMPARE(surface->tabBarRects().size(), 1);
     QVERIFY(manager.setSideBarsVisible(id, true));
-    QCOMPARE(window->surface()->edgeBarRects().size(), 1);
-    QCOMPARE(window->surface()->tabBarRects().size(), 1);
+    QTRY_COMPARE(surface->edgeBarRects().size(), 1);
+    QCOMPARE(surface->tabBarRects().size(), 1);
     QVERIFY(manager.activateTab(central));
     QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier | Qt::AltModifier);
-    QVERIFY(!manager.sideBarsVisible(id)); QVERIFY(!manager.tabBarsVisible(id));
+    QTRY_VERIFY(!manager.sideBarsVisible(id)); QVERIFY(!manager.tabBarsVisible(id));
     if (floating) QVERIFY(manager.sideBarsVisible(root));
 }
 
@@ -94,27 +118,41 @@ void SidebarPresentationTest::firstPinUsesTheOuterPartition_data()
     for (int edge = 0; edge < 4; ++edge) for (const auto& method : {"peek", "group", "all", "multi"})
         QTest::newRow(qPrintable(QString("%1-%2").arg(edge).arg(method))) << edge << QString(method);
 }
+// A group pinned first goes to the outer side of the pinned ones there,
+// by any way of pinning; pinning again keeps an inner group's place.
 void SidebarPresentationTest::firstPinUsesTheOuterPartition()
 {
     QFETCH(int, edge); QFETCH(QString, method);
-    WindowManager manager; const auto id = manager.createWindow();
-    manager.addTab(id, new QLabel("central"), {"central", "label", {}});
-    const auto existing = manager.addTab(id, new QLabel("existing"), {"existing", "label", {}});
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto id = manager.createWindow();
+    manager.addTab(id, {"central", "label", {}});
+    const auto existing = manager.addTab(id, {"existing", "label", {}});
     QVERIFY(manager.moveTabToEdge(existing, Edge(edge), true));
-    const auto tab = manager.addTab(id, new QLabel("new"), {"new", "label", {}});
+    const auto tab = manager.addTab(id, {"new", "label", {}});
     const auto pane = manager.model().tab(tab)->activePane;
-    auto* content = manager.paneWidget(pane);
     QVERIFY(manager.moveTabToEdge(tab, Edge(edge)));
     TabId peer;
     if (method == "multi") {
-        peer = manager.addTab(id, new QLabel("peer"), {"peer", "label", {}});
+        peer = manager.addTab(id, {"peer", "label", {}});
         QVERIFY(manager.moveTab(peer, manager.model().groupForTab(tab)));
     }
-    manager.showWindow(id); auto* window = static_cast<WorkspaceWindow*>(manager.windowWidget(id));
+    QTRY_VERIFY(workspace.window(id));
+    auto* window = workspace.window(id);
     QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto* surface = surfaceOf(workspace, id); QVERIFY(surface);
+    const QPointer<QQuickItem> content = workspace.content(pane);
+    QVERIFY(content);
     if (method == "peek") {
         QVERIFY(manager.activateTab(tab));
-        auto* pin = window->findChild<QToolButton*>("PinPeekTabButton"); QVERIFY(pin); pin->click();
+        QTRY_VERIFY(surface->peek() && surface->peek()->isVisible());
+        quick::ButtonItem* pin = nullptr;
+        for (auto* button : surface->peek()->findChildren<quick::ButtonItem*>())
+            if (button->toolTip() == QCoreApplication::translate("WindowSystem", "Pin and reserve layout space")) pin = button;
+        QVERIFY(pin);
+        QTest::mouseClick(window, Qt::LeftButton, {}, pin->mapToScene(pin->boundingRect().center()).toPoint());
+        QTRY_COMPARE(manager.model().group(manager.model().groupForTab(tab))->location, GroupLocation::Pinned);
     } else if (method == "group") QVERIFY(manager.pinGroup(manager.model().groupForTab(tab), true));
     else if (method == "all") QVERIFY(manager.pinEdge(id, Edge(edge), true));
     else QVERIFY(manager.pinTab(tab, true));
@@ -123,14 +161,15 @@ void SidebarPresentationTest::firstPinUsesTheOuterPartition()
     QCOMPARE(manager.model().group(group)->location, GroupLocation::Pinned);
     const auto order = manager.model().window(id)->edgeGroups;
     QVERIFY(order.indexOf(group) < order.indexOf(previous));
-    const auto bounds = window->surface()->groupRects();
+    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
+    const auto bounds = surface->groupRects();
     const auto current = bounds.value(group); const auto other = bounds.value(previous);
     QVERIFY(!current.isEmpty()); QVERIFY(!other.isEmpty());
     if (Edge(edge) == Edge::Left) QVERIFY(current.right() < other.left());
     if (Edge(edge) == Edge::Right) QVERIFY(current.left() > other.right());
     if (Edge(edge) == Edge::Top) QVERIFY(current.bottom() < other.top());
     if (Edge(edge) == Edge::Bottom) QVERIFY(current.top() > other.bottom());
-    QCOMPARE(manager.paneWidget(pane), content);
+    QCOMPARE(workspace.content(pane), content.data());
     if (!peer.isNull()) QCOMPARE(manager.model().group(manager.model().groupForTab(peer))->location, GroupLocation::AutoHide);
     // An existing inner partition must return to its old rank, not jump out.
     QVERIFY(manager.pinTab(existing, false)); QVERIFY(manager.pinTab(existing, true));
@@ -195,16 +234,23 @@ void SidebarPresentationTest::visibilityRestoresAndRejectsMalformedSnapshots()
     QCoreApplication::sendPostedEvents(&restoredWorkspace, QEvent::MetaCall);
     QCOMPARE(surface->edgeBarRects().size(), 1);
 }
+// With the sidebars hidden, a sidebar tab opened by command shows its panel
+// from the surface's own edge: no space is kept for the hidden rail.
 void SidebarPresentationTest::hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningATab()
 {
-    WindowManager manager; const auto id = manager.createWindow();
-    const auto tab = manager.addTab(id, new QLabel("side"), {"side", "label", {}});
-    QVERIFY(manager.moveTabToEdge(tab, Edge::Left)); manager.showWindow(id);
-    auto* window = static_cast<WorkspaceWindow*>(manager.windowWidget(id));
-    QVERIFY(QTest::qWaitForWindowExposed(window));
+    WindowManager manager(WindowManager::Presentation::External);
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto id = manager.createWindow();
+    const auto tab = manager.addTab(id, {"side", "label", {}});
+    QVERIFY(manager.moveTabToEdge(tab, Edge::Left));
+    QTRY_VERIFY(workspace.window(id));
+    QVERIFY(QTest::qWaitForWindowExposed(workspace.window(id)));
+    auto* surface = surfaceOf(workspace, id); QVERIFY(surface);
     QVERIFY(manager.setSideBarsVisible(id, false)); QVERIFY(manager.activateTab(tab));
-    auto* peek = window->findChild<QWidget*>("PeekPanel"); QVERIFY(peek); QVERIFY(peek->isVisible());
-    QCOMPARE(peek->geometry().left(), 0); QVERIFY(window->surface()->edgeBarRects().isEmpty());
+    QTRY_VERIFY(surface->peek() && surface->peek()->isVisible());
+    QCOMPARE(qRound(surface->peek()->mapToItem(surface, QPointF()).x()), 0);
+    QVERIFY(surface->edgeBarRects().isEmpty());
 }
 QTEST_MAIN(SidebarPresentationTest)
 #include "sidebar_presentation_test.moc"

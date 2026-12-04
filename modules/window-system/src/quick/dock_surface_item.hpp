@@ -182,6 +182,7 @@ private:
     std::array<QPointer<RailItem>, 4> rails_;
     // The tabs and titles each rail was built from; a change rebuilds it.
     std::array<QVector<QPair<TabId, QString>>, 4> railTabs_;
+    bool railsShown_ = true;
     QPointer<PeekItem> peek_;
     GroupId peekGroup_;
     TabId peekTab_;

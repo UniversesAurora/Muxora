@@ -90,6 +90,10 @@ void DockSurfaceItem::syncRails()
     const auto* window = model.window(window_);
     const auto theme = manager_.interfaceTheme();
     const bool shown = manager_.sideBarsVisible(window_);
+    // As the Widgets surface: hiding the sidebars closes the open panel;
+    // one opened by command while they are hidden stays.
+    if (railsShown_ && !shown) closePeek();
+    railsShown_ = shown;
     for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom}) {
         QVector<QPair<TabId, QString>> tabs;
         QHash<TabId, GroupId> groups;

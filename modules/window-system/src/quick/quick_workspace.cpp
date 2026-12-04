@@ -971,14 +971,16 @@ void QuickWorkspace::sync()
         d->host.remove(*it);
         it = d->panes.erase(it);
     }
-    // Opening the panel activates its tab again, which reveals it again;
-    // the open panel ends that.
     if (const auto tab = std::exchange(d->revealing, {}); !tab.isNull()) {
         const auto* group = model.group(model.groupForTab(tab));
         const auto window = group && group->location == GroupLocation::AutoHide ? d->windows.value(group->windowId) : nullptr;
         if (window && window->dock->peekTab() != tab) {
             window->dock->showPeek(group->id, tab);
             if (!self) return;
+            // Opening the panel activates its tab again, which asks to
+            // reveal it again. Left pending, a later sync would reopen the
+            // panel after something else closed it.
+            if (d->revealing == tab) d->revealing = {};
         }
     }
     finishProjection();
