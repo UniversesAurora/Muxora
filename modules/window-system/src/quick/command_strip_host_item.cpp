@@ -51,7 +51,7 @@ void CommandStripHostItem::watchStrip(CommandStripItem* strip)
 }
 
 void CommandStripHostItem::setContent(QString id, QString title, QQuickItem* content, StripConstraints constraints,
-                                      StripSizing sizing, std::function<QStringList()> items, bool options)
+                                      StripSizing sizing, std::function<QVector<MenuItemDescription>()> items, bool options)
 {
     for (auto& existing : contents_) if (existing.item == content) {
         if (existing.id != id) {
@@ -66,6 +66,19 @@ void CommandStripHostItem::setContent(QString id, QString title, QQuickItem* con
     auto* strip = new CommandStripItem(this, options);
     strip->setProperty("stripId", id);
     strip->setContent(content, constraints);
+    if (options) {
+        strip->triggered = [this](const QString& command, const QVariantMap& arguments) {
+            if (const auto callback = triggered) callback(command, arguments);
+        };
+        // The ID follows the window kind; the items are asked for when the
+        // menu opens.
+        strip->options = [this, view = QPointer<CommandStripItem>(strip)] {
+            if (!view) return QVector<MenuItemDescription>{};
+            const auto id = view->property("stripId").toString();
+            const auto* found = this->content(id);
+            return describeToolbarOptions(*this, id, found && found->items ? found->items() : QVector<MenuItemDescription>{});
+        };
+    }
     strips_.insert(id, strip); contents_.append({std::move(id), content, constraints, sizing, std::move(items), options});
     watchStrip(strip);
 }
@@ -382,7 +395,9 @@ bool CommandStripHostItem::setToolbarItemVisible(const QString& id, const QStrin
         if (item != QStringLiteral("content")) return false;
         preference.contentVisible = visible;
     } else {
-        const auto items = found ? found->items() : strips_.value(id)->itemIds();
+        QStringList items;
+        if (found) for (const auto& root : found->items()) items.append(root.id);
+        else items = strips_.value(id)->itemIds();
         if (!items.contains(item)) return false;
         preference.excluded.removeAll(item);
         if (!visible) preference.excluded.append(item);
