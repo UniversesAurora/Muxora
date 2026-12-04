@@ -249,6 +249,14 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **做法**：拖动中打开的菜单挂在源窗口这类不会被拖动改变的窗口上，由拖动控制器持有；结束拖动时只请求关闭，让菜单按关闭流程自己删除，不直接 `delete`。
 - **出处**：2026-11-05，10.4g，`QuickWorkspaceTest::tabDuringADragChoosesTheTargetWindow`，见 [记录](../verification-log/2026-11.md#quick-拖动中按-tab-选目标窗口2026-11-05)。
 
+### 菜单要在宿主窗口隐藏时关闭
+
+- **现象**：一个 Quick 菜单开着时宿主窗口被删掉，之后打开的菜单都关不掉：点菜单外面没有反应，宿主窗口也收不到点击。整套测试里，前面的用例这样删了窗口，后面的用例跟着失败，单独跑却通过。
+- **原因**：Qt 6.12 的 `QQuickPopupWindow` 用静态变量记录“已经为弹窗抓住了鼠标”。最后一个弹窗关闭时，只有被抓取的宿主窗口（用 `QPointer` 保存）还在，才会复位这条记录。菜单跟着宿主一起析构时 `QPointer` 已经清空，记录一直停在“已抓取”，之后的弹窗就不再抓鼠标。Quick 菜单是模态的，打开时宿主窗口被禁用（`WS_DISABLED`），Windows 直接丢掉落在禁用窗口上的点击，Qt 一条消息也收不到。也不能等宿主析构到一半再关：`~QQuickWindow` 先拆内容树，这时关闭菜单会碰到正在删除的覆盖层而崩溃。
+- **做法**：菜单在宿主窗口隐藏时关闭（`visibleChanged(false)`，且锚点项还在窗口里）；工作区删除窗口前本来就先隐藏它。查“点击没反应”时先看目标窗口有没有 `WS_DISABLED`，再看 `QGuiApplication::modalWindow()` 和 `GetCapture()`，用原生事件过滤器确认消息有没有到。
+- **验证**：quick-popup-menu 的 `ownerClosingReleasesPopupWindows` 关掉宿主后再开一个菜单并点外面，旧代码上菜单关不掉；`tabListButtonTogglesItsList` 在整套里不再失败。
+- **出处**：2026-12-04，迁移 `presentation_test.cpp` 时新写的 `tabListButtonTogglesItsList` 只在整套里失败，见 [记录](../verification-log/2026-11.md#quick-菜单在宿主窗口删除后失去鼠标抓取2026-12-04)。
+
 ### 判断平台宏前先包含 Qt 头文件
 
 - **现象**：新写的读取 Windows 系统设置的函数在 Windows 上总是返回非 Windows 分支的结果。

@@ -106,7 +106,7 @@
 - **原因**：Qt 6.12 的 QWidget 版 `QTest::mouseMove` 调用 `QCursor::setPos` 后只处理当前队列，系统产生的 Enter/Leave 可能尚未到达。紧接着再次移动会错过被检查的状态。
 - **做法**：确实检查原生悬停路由时，用现有 `native_input` 入口移动，等待目标的 `underMouse()` 再继续。先从弹窗外开始，避免上一数据行留下相同位置；弹出捕获期间不要要求弹窗外的控件收到 Enter。
 - **出处**：2026-11-04，`SidebarMenuTest::tabListHoverExposesCloseWithoutChangingSelection`，失败尝试与最终结果见 [记录](../verification-log/2026-11.md#菜单行悬停检查等待原生输入到达2026-11-04)。
-- **复发**：2026-12-04，Quick 菜单行在 `native_input::mouse` 一步移到目标后不进入悬停（quick-popup-menu 的 `tabListHoldsEveryTabAndShowsCloseOnHover`、`floatingTitleMenuTargetsItsOwnWindow`）。指针从窗口外进来时，Qt 把第一条 `WM_MOUSEMOVE` 只当作进入，不转成移动事件；两次 `SetCursorPos` 之间本线程还没收到消息，Windows 只送来一条合并后的移动。现在 `native_input::mouse` 在没按住鼠标键时先移到相邻点，等这条消息到达后再移到目标；按住鼠标键是拖动途中，照旧一步移动。
+- **复发**：2026-12-04，Quick 菜单行在 `native_input::mouse` 一步移到目标后不进入悬停（quick-popup-menu 的 `tabListHoldsEveryTabAndShowsCloseOnHover`、`floatingTitleMenuTargetsItsOwnWindow`）。指针从窗口外进来时，Qt 把第一条 `WM_MOUSEMOVE` 只当作进入，不转成移动事件；两次 `SetCursorPos` 之间本线程还没收到消息，Windows 只送来一条合并后的移动。现在 `native_input::mouse` 在没按住鼠标键时先移到相邻点，等这条消息到达后再移到目标；按住鼠标键是拖动途中，照旧一步移动。这两个用例以前能过，是因为前面的用例让 Qt 的弹窗抓取失效了，见 [Qt Quick 经验](qt-quick.md#菜单要在宿主窗口隐藏时关闭)和 [记录](../verification-log/2026-11.md#quick-菜单在宿主窗口删除后失去鼠标抓取2026-12-04)。
 
 ### 用 `setActiveAction()` 驱动菜单悬停，不用合成的鼠标移动
 

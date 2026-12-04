@@ -219,6 +219,9 @@ private slots:
         QTRY_COMPARE(input.presses, 1);
     }
 
+    // Closing the owner with its menu open releases the popup windows and
+    // leaves later menus their mouse grab. Owners hide before they are
+    // deleted, as workspace windows do.
     void ownerClosingReleasesPopupWindows()
     {
         auto window = std::make_unique<QQuickWindow>();
@@ -229,9 +232,19 @@ private slots:
         QTRY_VERIFY(popup(window.get()));
         const QPointer<QQuickWindow> view(popup(window.get()));
         const QPointer<PopupMenu> session(menu);
+        window->hide();
         window.reset();
         QVERIFY(!session);
         QTRY_VERIFY(!view);
+        // Later menus still take the mouse: an outside click closes them.
+        QQuickWindow next;
+        next.resize(600, 400); next.show(); next.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&next));
+        PopupMenu later(defaultTheme()); QSignalSpy closed(&later, &PopupMenu::closed);
+        QVERIFY(later.open(next.contentItem(), next.mapToGlobal(QPoint(30, 40)), {action("item")}));
+        QTRY_VERIFY(popup(&next));
+        native_input::mouse(&next, {400, 330}, true);
+        QTRY_COMPARE(closed.count(), 1);
     }
 
     void screenEdgeAndScrollingKeepTheLastCommandReachable()

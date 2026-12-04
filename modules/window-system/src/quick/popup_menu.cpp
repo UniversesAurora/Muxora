@@ -531,6 +531,7 @@ bool PopupMenu::open(QQuickItem* anchor, QPoint globalPosition, const QVector<Me
     if (!screen) screen = anchor->window()->screen();
     maximumSize_ = screen->availableGeometry().size();
     menu_.reset(buildMenu(nullptr, this));
+    closeWithWindow(anchor);
     syncMenu(menu_.get(), rows_, items);
     const auto position = anchor->mapFromGlobal(globalPosition);
     return QMetaObject::invokeMethod(menu_.get(), "showAt", Q_ARG(QQuickItem*, anchor), Q_ARG(QPointF, position));
@@ -546,6 +547,7 @@ QQuickItem* PopupMenu::createMenuBar(QQuickItem* parent, const QVector<MenuItemD
     menu_.reset(bar);
     bar->installEventFilter(this);
     bar->setParentItem(parent);
+    closeWithWindow(bar);
     overflow_->attach(bar);
     barItems_ = items;
     syncMenuBar();
@@ -567,6 +569,19 @@ void PopupMenu::syncMenuBar()
     syncMenu(menu_.get(), rows_, effective, true);
     for (const auto& row : rows_)
         if (row.submenu && (!row.entry->visible() || !row.entry->enabled())) QMetaObject::invokeMethod(row.submenu, "close");
+}
+
+// Qt Quick releases its popup mouse grab only while the window that took it
+// exists. A menu closed after that window began its destruction leaves the
+// grab marked as taken: later popups open without one, their modal windows
+// disable their owners, and outside clicks go nowhere. Close the menu when its
+// window hides, which windows do before they are deleted; once the window
+// has dropped the item it is too late to close.
+void PopupMenu::closeWithWindow(QQuickItem* item)
+{
+    connect(item->window(), &QWindow::visibleChanged, menu_.get(), [this, item = QPointer<QQuickItem>(item)](bool visible) {
+        if (!visible && item && item->window()) dismiss();
+    });
 }
 
 void PopupMenu::dismiss()

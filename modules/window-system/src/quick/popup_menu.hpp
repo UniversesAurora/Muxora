@@ -127,6 +127,7 @@ private:
     void syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuItemDescription>& items, bool menuBar = false);
     void removeRow(QObject* menu, const Row& row);
     void watchWindow(QObject* menu, QQuickItem* content);
+    void closeWithWindow(QQuickItem* item);
     void refresh();
     void queueRefresh(bool force);
     void syncMenuBar();
