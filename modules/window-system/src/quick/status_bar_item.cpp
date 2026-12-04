@@ -37,6 +37,7 @@ public:
     {
         value_ = text; tip_ = tip; theme_ = theme; font_ = font;
         setProperty("text", value_); // For accessibility and inspection.
+        setProperty("toolTip", tip_);
         naturalWidth_ = QFontMetrics(font_).horizontalAdvance(value_);
         refresh();
     }
