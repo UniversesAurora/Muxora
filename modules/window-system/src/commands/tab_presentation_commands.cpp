@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include <QCoreApplication>
 #include "tab_presentation_commands.hpp"
-#include "command_menus.hpp"
 #include "menu_description.hpp"
 #include "style/tab_appearance_p.hpp"
 #include <window_system/window_manager.hpp>
-#include <QMenu>
 #include <QPointer>
 
 namespace window_system {
@@ -71,15 +69,6 @@ void registerTabPresentationCommands(WindowManager* manager)
             auto next = retained->tabAppearance(); next.rowExpansion = TabRowExpansion(mode);
             return retained->setTabAppearance(next);
         }});
-}
-
-void appendTabPresentationActions(QMenu* menu, WindowManager* manager, const CommandContext& captured, bool autoHide)
-{
-    if (!menu || !manager) return;
-    const QPointer<QMenu> retainedMenu(menu);
-    const QPointer<WindowManager> owner(manager);
-    const auto description = describeTabPresentationMenu(manager, captured, autoHide);
-    if (retainedMenu && owner) appendDescribedMenuItems(menu, description, manager, captured, nullptr, true);
 }
 
 } // namespace window_system

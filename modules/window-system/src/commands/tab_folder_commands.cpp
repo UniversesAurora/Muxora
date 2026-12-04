@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include <QCoreApplication>
 #include "window_manager_p.hpp"
-#include "commands/popup_menu.hpp"
-#include "commands/command_menus.hpp"
+#include "commands/menu_definition.hpp"
 #include "commands/tab_presentation_commands.hpp"
-#include <QCursor>
-#include <QInputDialog>
 #include "dialogs.hpp"
 #include <QPointer>
 
@@ -39,8 +36,8 @@ void WindowManager::registerTabFolderCommands()
         auto changed = *record; change(changed);
         return updateTabFolder(changed);
     };
-    // Other presentations list the strip's other folders in their own menu;
-    // each runs the command again with its targetFolder.
+    // Offers the strip's other folders; each runs the command again with its
+    // targetFolder.
     const auto offerFolders = [this](const CommandContext& c, const QString& command, GroupId groupId, FolderId except) {
         CommandChoices choices;
         if (const auto* group = d->model.group(groupId))
@@ -49,19 +46,6 @@ void WindowManager::registerTabFolderCommands()
         offerChoices(c, command, choices);
         return !choices.isEmpty();
     };
-    // Picks one of the strip's folders other than `except`.
-    const auto chooseFolder = [this](GroupId groupId, FolderId except) -> std::optional<FolderId> {
-        const auto* group = d->model.group(groupId);
-        if (!group) return std::nullopt;
-        DismissOnlyMenu menu; menu.setObjectName(QStringLiteral("TabFolderPicker")); applyTheme(&menu, interfaceTheme());
-        for (const auto& folder : group->folders) if (folder.id != except)
-            menu.addAction(tabFolderDisplayName(folder.id))->setData(folder.id);
-        if (menu.isEmpty()) return std::nullopt;
-        const QPointer<WindowManager> self(this);
-        const auto* selected = menu.exec(QCursor::pos());
-        return self && selected ? std::optional<FolderId>(selected->data().toUuid()) : std::nullopt;
-    };
-
     // Making and editing.
     add("tabFolder.new", QCoreApplication::translate("WindowSystem", "Add tab to new tab folder"), [this](const CommandContext& c) {
         QVector<TabId> tabs;
@@ -69,14 +53,11 @@ void WindowManager::registerTabFolderCommands()
         else tabs.append(c.tab);
         return !createTabFolder(tabs, c.args.value("name").toString(), c.args.value("color").toString()).isNull();
     }, foldable);
-    add("tabFolder.addTab", QCoreApplication::translate("WindowSystem", "Add tab to a tab folder…"), [this, chooseFolder, offerFolders](const CommandContext& c) {
+    add("tabFolder.addTab", QCoreApplication::translate("WindowSystem", "Add tab to a tab folder…"), [this, offerFolders](const CommandContext& c) {
         const auto* tab = d->model.tab(c.tab);
         if (!tab) return false;
         if (c.args.contains("targetFolder")) return addTabToFolder(c.tab, c.args.value("targetFolder").toUuid());
-        if (d->presentation == Presentation::External) return offerFolders(c, "tabFolder.addTab", d->model.groupForTab(c.tab), tab->folder);
-        const QPointer<WindowManager> self(this);
-        const auto target = chooseFolder(d->model.groupForTab(c.tab), tab->folder);
-        return self && target && addTabToFolder(c.tab, *target);
+        return offerFolders(c, "tabFolder.addTab", d->model.groupForTab(c.tab), tab->folder);
     }, [this, foldable](const CommandContext& c) {
         const auto* group = d->model.group(d->model.groupForTab(c.tab));
         const auto* tab = d->model.tab(c.tab);
@@ -93,34 +74,21 @@ void WindowManager::registerTabFolderCommands()
             const auto name = c.args.value("name").toString();
             return changeFolder(c, [&](TabFolderRecord& folder) { folder.name = name; });
         }
-        if (d->presentation == Presentation::External) {
-            const QPointer<WindowManager> owner(this);
-            return askForText(*this, c.window, QStringLiteral("RenameFolderDialog"), QCoreApplication::translate("WindowSystem", "Rename tab folder…"),
-                QCoreApplication::translate("WindowSystem", "Tab folder name (empty for none)"), record->name,
-                [owner, folderOf, c] { return owner && owner->model().folder(folderOf(c)); },
-                [owner, changeFolder, c](const QString& name) {
-                    if (owner) changeFolder(c, [&](TabFolderRecord& folder) { folder.name = name; });
-                });
-        }
-        const QPointer<WindowManager> self(this);
-        bool accepted = false;
-        const auto name = QInputDialog::getText(windowWidget(c.window), QCoreApplication::translate("WindowSystem", "Rename tab folder…"),
-            QCoreApplication::translate("WindowSystem", "Tab folder name (empty for none)"), QLineEdit::Normal, record->name, &accepted);
-        if (!self) return false;
-        return !accepted || changeFolder(c, [&](TabFolderRecord& folder) { folder.name = name; });
+        const QPointer<WindowManager> owner(this);
+        return askForText(*this, c.window, QStringLiteral("RenameFolderDialog"), QCoreApplication::translate("WindowSystem", "Rename tab folder…"),
+            QCoreApplication::translate("WindowSystem", "Tab folder name (empty for none)"), record->name,
+            [owner, folderOf, c] { return owner && owner->model().folder(folderOf(c)); },
+            [owner, changeFolder, c](const QString& name) {
+                if (owner) changeFolder(c, [&](TabFolderRecord& folder) { folder.name = name; });
+            });
     }, inFolder);
     add("tabFolder.setColor", QCoreApplication::translate("WindowSystem", "Set tab folder color…"), [this, changeFolder](const CommandContext& c) {
-        std::optional<QString> color;
-        if (c.args.contains("color")) color = c.args.value("color").toString();
-        else if (d->presentation == Presentation::External) {
+        if (!c.args.contains("color")) {
             offerChoices(c, "tabFolder.setColor", tabColorChoices(this, QCoreApplication::translate("WindowSystem", "Automatic color")));
             return true;
-        } else {
-            const QPointer<WindowManager> self(this);
-            color = pickTabColor(this, QCoreApplication::translate("WindowSystem", "Automatic color"));
-            if (!self) return false;
         }
-        return color && changeFolder(c, [&](TabFolderRecord& folder) { folder.colorId = *color; });
+        const auto color = c.args.value("color").toString();
+        return changeFolder(c, [&](TabFolderRecord& folder) { folder.colorId = color; });
     }, inFolder);
     add("tabFolder.toggleCollapsed", QCoreApplication::translate("WindowSystem", "Collapse or expand tab folder"), [changeFolder](const CommandContext& c) {
         return changeFolder(c, [](TabFolderRecord& folder) { folder.collapsed = !folder.collapsed; });
@@ -193,16 +161,10 @@ void WindowManager::registerTabFolderCommands()
         if (c.args.contains("targetWindow")) return moveTabFolderToWindow(folderOf(c), c.args.value("targetWindow").toUuid());
         const auto* group = d->model.group(d->model.groupForFolder(folderOf(c)));
         if (!group) return false;
-        if (d->presentation == Presentation::External) {
-            CommandChoices choices;
-            for (const auto id : d->model.windowOrder()) if (id != group->windowId) choices.append({{windowCaption(id)}, {{"targetWindow", id}}});
-            offerChoices(c, "tabFolder.moveWindow", choices);
-            return !choices.isEmpty();
-        }
-        DismissOnlyMenu menu; applyTheme(&menu, interfaceTheme());
-        for (const auto id : d->model.windowOrder()) if (id != group->windowId) menu.addAction(windowCaption(id))->setData(id);
-        const QPointer<WindowManager> self(this); const auto* action = menu.exec(QCursor::pos());
-        return self && action && moveTabFolderToWindow(folderOf(c), action->data().toUuid());
+        CommandChoices choices;
+        for (const auto id : d->model.windowOrder()) if (id != group->windowId) choices.append({{windowCaption(id)}, {{"targetWindow", id}}});
+        offerChoices(c, "tabFolder.moveWindow", choices);
+        return !choices.isEmpty();
     }, hasWindow);
     for (const bool floating : {true, false})
         add(floating ? "tabFolder.detachFloating" : "tabFolder.detachWorkbench",
@@ -217,13 +179,9 @@ void WindowManager::registerTabFolderCommands()
                 const auto target = adjacentTabFolder(folderOf(c), forward);
                 return !target.isNull() && mergeTabFolders(folderOf(c), target);
             }, hasOther);
-    add("tabFolder.merge", QCoreApplication::translate("WindowSystem", "Merge into a selected tab folder…"), [this, folderOf, chooseFolder, offerFolders](const CommandContext& c) {
+    add("tabFolder.merge", QCoreApplication::translate("WindowSystem", "Merge into a selected tab folder…"), [this, folderOf, offerFolders](const CommandContext& c) {
         if (c.args.contains("targetFolder")) return mergeTabFolders(folderOf(c), c.args.value("targetFolder").toUuid());
-        if (d->presentation == Presentation::External)
-            return offerFolders(c, "tabFolder.merge", d->model.groupForFolder(folderOf(c)), folderOf(c));
-        const QPointer<WindowManager> self(this);
-        const auto target = chooseFolder(d->model.groupForFolder(folderOf(c)), folderOf(c));
-        return self && target && mergeTabFolders(folderOf(c), *target);
+        return offerFolders(c, "tabFolder.merge", d->model.groupForFolder(folderOf(c)), folderOf(c));
     }, hasOther);
     // Switching: the first tab of the next or previous folder, expanded.
     for (const bool forward : {false, true})
@@ -249,20 +207,12 @@ void WindowManager::registerTabFolderCommands()
     add("group.convertToFolder", QCoreApplication::translate("WindowSystem", "Convert tab group to a tab folder of a selected group…"), [this, groupOf](const CommandContext& c) {
         const auto source = groupOf(c);
         if (c.args.contains("targetGroup")) return !convertGroupToFolder(source, c.args.value("targetGroup").toUuid()).isNull();
-        if (d->presentation == Presentation::External) {
-            CommandChoices choices;
-            for (const auto windowId : d->model.windowOrder())
-                for (const auto id : d->model.centralGroups(windowId)) if (id != source)
-                    choices.append({{groupDisplayName(id)}, {{"targetGroup", id}}});
-            offerChoices(c, "group.convertToFolder", choices);
-            return !choices.isEmpty();
-        }
-        DismissOnlyMenu menu; menu.setObjectName(QStringLiteral("GroupTargetPicker")); applyTheme(&menu, interfaceTheme());
+        CommandChoices choices;
         for (const auto windowId : d->model.windowOrder())
-            for (const auto id : d->model.centralGroups(windowId)) if (id != source) menu.addAction(groupDisplayName(id))->setData(id);
-        const QPointer<WindowManager> self(this);
-        const auto* selected = menu.exec(QCursor::pos());
-        return self && selected && !convertGroupToFolder(source, selected->data().toUuid()).isNull();
+            for (const auto id : d->model.centralGroups(windowId)) if (id != source)
+                choices.append({{groupDisplayName(id)}, {{"targetGroup", id}}});
+        offerChoices(c, "group.convertToFolder", choices);
+        return !choices.isEmpty();
     }, [this, groupOf](const CommandContext& c) {
         for (const auto& group : d->model.groups()) if (group.id != groupOf(c) && group.location != GroupLocation::AutoHide) return true;
         return false;
@@ -286,9 +236,6 @@ void WindowManager::showTabFolderMenu(FolderId folder, QPoint position)
     // The current tab when it is in the folder, else the folder's first.
     captured.tab = tabs.contains(record->activeTab) ? record->activeTab : tabs.first();
     captured.pane = d->model.tab(captured.tab)->activePane;
-    if (d->presentation == Presentation::External) { emit contextMenuRequested(CommandMenuSurface::TabFolder, captured, position); return; }
-    auto* menu = new DismissOnlyMenu(windowWidget(record->windowId)); menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->setObjectName(QStringLiteral("TabFolderContextMenu")); applyTheme(menu, interfaceTheme());
-    populateContextMenu(menu, CommandMenuSurface::TabFolder, this, captured); menu->popup(position);
+    emit contextMenuRequested(CommandMenuSurface::TabFolder, captured, position);
 }
 } // namespace window_system

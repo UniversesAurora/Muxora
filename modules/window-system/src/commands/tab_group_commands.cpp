@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include <QCoreApplication>
 #include "window_manager_p.hpp"
-#include "commands/popup_menu.hpp"
-#include "commands/command_menus.hpp"
+#include "commands/menu_definition.hpp"
 #include "commands/tab_presentation_commands.hpp"
 #include "style/tab_appearance_p.hpp"
-#include <QCursor>
-#include <QInputDialog>
 #include "dialogs.hpp"
-#include <QMenu>
 #include <QPointer>
 #include <cmath>
 #include <limits>
@@ -29,15 +25,6 @@ std::optional<int> integerArgument(const QVariant& value, int minimum, int maxim
         return std::nullopt;
     return int(number);
 }
-}
-std::optional<QString> pickTabColor(WindowManager* manager, const QString& reset)
-{
-    DismissOnlyMenu menu; menu.setObjectName(QStringLiteral("TabColorPicker")); applyTheme(&menu, manager->interfaceTheme());
-    menu.addAction(reset)->setData(QString());
-    for (const auto& preset : manager->tabAppearance().colors) menu.addAction(tabColorDisplayName(preset))->setData(preset.id);
-    const QPointer<WindowManager> self(manager);
-    const auto* selected = menu.exec(QCursor::pos());
-    return self && selected ? std::optional<QString>(selected->data().toString()) : std::nullopt;
 }
 QVector<QPair<QStringList, QVariantMap>> tabColorChoices(const WindowManager* manager, const QString& reset)
 {
@@ -67,17 +54,10 @@ void WindowManager::registerTabGroupCommands()
         const auto* group = d->model.group(c.group);
         return group && group->location != GroupLocation::AutoHide;
     };
-    const auto chooseColor = [this](const CommandContext& c) -> std::optional<QString> {
-        if (c.args.contains("color")) return c.args.value("color").toString();
-        return pickTabColor(this, QCoreApplication::translate("WindowSystem", "Default color"));
-    };
-    add("tab.color.set", QCoreApplication::translate("WindowSystem", "Set tab color…"), {"layout", "tabAppearance"}, [this, chooseColor](const CommandContext& c) {
-        if (d->presentation == Presentation::External && !c.args.contains("color")) {
-            offerChoices(c, "tab.color.set", tabColorChoices(this, QCoreApplication::translate("WindowSystem", "Default color")));
-            return true;
-        }
-        const QPointer<WindowManager> self(this); const auto color = chooseColor(c);
-        return self && color && setTabColor(c.tab, *color);
+    add("tab.color.set", QCoreApplication::translate("WindowSystem", "Set tab color…"), {"layout", "tabAppearance"}, [this](const CommandContext& c) {
+        if (c.args.contains("color")) return setTabColor(c.tab, c.args.value("color").toString());
+        offerChoices(c, "tab.color.set", tabColorChoices(this, QCoreApplication::translate("WindowSystem", "Default color")));
+        return true;
     }, [this](const CommandContext& c) { return d->model.tab(c.tab); });
     const char* sortIds[] = {"alphabeticalAscending", "alphabeticalDescending", "openedAscending", "openedDescending", "visitedAscending", "visitedDescending"};
     const char* sortTitles[] = {QT_TRANSLATE_NOOP("WindowSystem", "Name: A to Z"), QT_TRANSLATE_NOOP("WindowSystem", "Name: Z to A"),
@@ -92,71 +72,28 @@ void WindowManager::registerTabGroupCommands()
             if (c.args.value("name").metaType().id() != QMetaType::QString) return false;
             return renameGroup(c.group, c.args.value("name").toString());
         }
-        if (d->presentation == Presentation::External) {
-            const QPointer<WindowManager> owner(this);
-            const auto group = c.group;
-            return askForText(*this, c.window, QStringLiteral("RenameGroupDialog"), QCoreApplication::translate("WindowSystem", "Rename tab group…"),
-                QCoreApplication::translate("WindowSystem", "Tab group name (empty for none)"), d->model.group(group)->name,
-                [owner, group] { return owner && owner->model().group(group); },
-                [owner, group](const QString& name) { if (owner) owner->renameGroup(group, name); });
-        }
-        const QPointer<WindowManager> self(this);
-        bool accepted = false;
-        const auto name = QInputDialog::getText(windowWidget(c.window), QCoreApplication::translate("WindowSystem", "Rename tab group…"),
-            QCoreApplication::translate("WindowSystem", "Tab group name (empty for none)"), QLineEdit::Normal, d->model.group(c.group)->name, &accepted);
-        if (!self) return false;
-        return !accepted || renameGroup(c.group, name);
+        const QPointer<WindowManager> owner(this);
+        const auto group = c.group;
+        return askForText(*this, c.window, QStringLiteral("RenameGroupDialog"), QCoreApplication::translate("WindowSystem", "Rename tab group…"),
+            QCoreApplication::translate("WindowSystem", "Tab group name (empty for none)"), d->model.group(group)->name,
+            [owner, group] { return owner && owner->model().group(group); },
+            [owner, group](const QString& name) { if (owner) owner->renameGroup(group, name); });
     }, [this](const CommandContext& c) { return d->model.group(c.group); });
     add("group.close", QCoreApplication::translate("WindowSystem", "Close this tab group"), {"layout", "tabGroup"}, [this](const CommandContext& c) { return closeGroup(c.group); },
         [this](const CommandContext& c) { return d->model.group(c.group); });
-    // The picker captures stable IDs, never widget pointers. Closing the menu
-    // or deleting its source during its nested event loop changes no layout.
-    const auto chooseTarget = [this](const CommandContext& c, bool choosePlacement) -> std::optional<QPair<GroupId, Placement>> {
+    // A target named in the arguments, with the side to move to; without
+    // one the command offers every target instead.
+    const auto chosenTarget = [](const CommandContext& c, bool choosePlacement) -> std::optional<QPair<GroupId, Placement>> {
         Placement placement = choosePlacement ? Placement::Right : Placement::Center;
         if (choosePlacement && c.args.contains("placement")) {
             const auto parsed = integerArgument(c.args.value("placement"), int(Placement::Left), int(Placement::Bottom));
             if (!parsed) return std::nullopt;
             placement = Placement(*parsed);
         }
-        if (c.args.contains("targetGroup")) {
-            const auto target = c.args.value("targetGroup").toUuid();
-            return QPair{target, placement};
-        }
-        if (d->presentation == Presentation::External) return std::nullopt; // offerTargets lists them.
-        DismissOnlyMenu menu; menu.setObjectName(QStringLiteral("GroupTargetPicker")); applyTheme(&menu, interfaceTheme());
-        for (const auto windowId : d->model.windowOrder()) {
-            const auto* window = d->model.window(windowId);
-            if (!window) continue;
-            auto order = d->model.centralGroups(windowId); order += window->edgeGroups;
-            const auto* widget = windowWidget(windowId);
-            auto* windowMenu = new DismissOnlyMenu(widget ? widget->windowTitle() : QCoreApplication::translate("WindowSystem", "Window"), &menu);
-            menu.addMenu(windowMenu);
-            for (const auto id : order) {
-                const auto* group = d->model.group(id);
-                if (!group || id == c.group || group->location == GroupLocation::AutoHide) continue;
-                const QString label = groupDisplayName(id)
-                    + QCoreApplication::translate("WindowSystem", "(%n tabs)", nullptr, int(group->tabs.size()));
-                if (!choosePlacement) {
-                    auto* action = windowMenu->addAction(label); action->setData(id);
-                    continue;
-                }
-                auto* positions = new DismissOnlyMenu(label, windowMenu); windowMenu->addMenu(positions);
-                const QStringList names{QCoreApplication::translate("WindowSystem", "Left"), QCoreApplication::translate("WindowSystem", "Right"), QCoreApplication::translate("WindowSystem", "Above"), QCoreApplication::translate("WindowSystem", "Below")};
-                for (int i = 0; i < 4; ++i) {
-                    auto* action = positions->addAction(names[i]); action->setData(id);
-                    action->setProperty("groupPlacement", i + int(Placement::Left));
-                }
-            }
-            if (windowMenu->isEmpty()) menu.removeAction(windowMenu->menuAction());
-        }
-        const QPointer<WindowManager> self(this);
-        const auto* selected = menu.exec(QCursor::pos());
-        if (!self || !selected) return std::nullopt;
-        return QPair{selected->data().toUuid(), choosePlacement
-            ? Placement(selected->property("groupPlacement").toInt()) : Placement::Center};
+        return QPair{c.args.value("targetGroup").toUuid(), placement};
     };
-    // Other presentations list the target groups by window in their own
-    // menu, with the side to move to when it is chosen too.
+    // The target groups by window, with the side to move to when it is
+    // chosen too.
     const auto offerTargets = [this](const CommandContext& c, const QString& command, bool choosePlacement) {
         const QStringList sides{QCoreApplication::translate("WindowSystem", "Left"), QCoreApplication::translate("WindowSystem", "Right"),
             QCoreApplication::translate("WindowSystem", "Above"), QCoreApplication::translate("WindowSystem", "Below")};
@@ -208,13 +145,13 @@ void WindowManager::registerTabGroupCommands()
         add(QStringLiteral("group.hideEdge.") + direction.id, title(groupTitles.hide), {"layout", "moveGroups"},
             [this, edge](const CommandContext& c) { return moveGroupToEdge(c.group, c.window, edge, false); }, visible);
     }
-    const auto offering = [this](const CommandContext& c) { return d->presentation == Presentation::External && !c.args.contains("targetGroup"); };
-    add("group.swap", QCoreApplication::translate("WindowSystem", "Swap with a selected tab group…"), {"layout", "swapGroups"}, [this, chooseTarget, offerTargets, offering](const CommandContext& c) {
+    const auto offering = [](const CommandContext& c) { return !c.args.contains("targetGroup"); };
+    add("group.swap", QCoreApplication::translate("WindowSystem", "Swap with a selected tab group…"), {"layout", "swapGroups"}, [this, chosenTarget, offerTargets, offering](const CommandContext& c) {
         if (offering(c)) return offerTargets(c, "group.swap", false);
-        const QPointer<WindowManager> self(this); const auto target = chooseTarget(c, false);
-        return self && target && swapGroups(c.group, target->first);
+        const auto target = chosenTarget(c, false);
+        return target && swapGroups(c.group, target->first);
     }, hasTarget);
-    add("group.merge", QCoreApplication::translate("WindowSystem", "Merge into a selected tab group…"), {"layout", "mergeGroups"}, [this, chooseTarget, offerTargets, offering](const CommandContext& c) {
+    add("group.merge", QCoreApplication::translate("WindowSystem", "Merge into a selected tab group…"), {"layout", "mergeGroups"}, [this, chosenTarget, offerTargets, offering](const CommandContext& c) {
         if (offering(c)) return offerTargets(c, "group.merge", false);
         int insertionIndex = -1;
         if (c.args.contains("insertionIndex")) {
@@ -222,31 +159,23 @@ void WindowManager::registerTabGroupCommands()
             if (!parsed) return false;
             insertionIndex = *parsed;
         }
-        const QPointer<WindowManager> self(this); const auto target = chooseTarget(c, false);
-        return self && target && mergeGroups(c.group, target->first, insertionIndex);
+        const auto target = chosenTarget(c, false);
+        return target && mergeGroups(c.group, target->first, insertionIndex);
     }, hasTarget);
-    add("group.moveToGroup", QCoreApplication::translate("WindowSystem", "Move beside a selected tab group…"), {"layout", "moveGroups"}, [this, chooseTarget, offerTargets, offering](const CommandContext& c) {
+    add("group.moveToGroup", QCoreApplication::translate("WindowSystem", "Move beside a selected tab group…"), {"layout", "moveGroups"}, [this, chosenTarget, offerTargets, offering](const CommandContext& c) {
         if (offering(c)) return offerTargets(c, "group.moveToGroup", true);
-        const QPointer<WindowManager> self(this); const auto target = chooseTarget(c, true);
-        return self && target && moveGroup(c.group, target->first, target->second);
+        const auto target = chosenTarget(c, true);
+        return target && moveGroup(c.group, target->first, target->second);
     }, hasTarget);
     for (bool forward : {false, true})
         add(forward ? "group.moveWindow.next" : "group.moveWindow.previous", forward ? QCoreApplication::translate("WindowSystem", "Move tab group to next window") : QCoreApplication::translate("WindowSystem", "Move tab group to previous window"),
             {"layout", "moveGroups"}, [this, forward](const CommandContext& c) { return moveGroupToWindowCycle(c.group, forward); }, hasWindow);
     add("group.moveWindow", QCoreApplication::translate("WindowSystem", "Move tab group to a selected window…"), {"layout", "moveGroups"}, [this](const CommandContext& c) {
         if (c.args.contains("targetWindow")) return moveGroupToWindow(c.group, c.args.value("targetWindow").toUuid());
-        if (d->presentation == Presentation::External) {
-            CommandChoices choices;
-            for (const auto id : d->model.windowOrder()) if (id != c.window) choices.append({{windowCaption(id)}, {{"targetWindow", id}}});
-            offerChoices(c, "group.moveWindow", choices);
-            return !choices.isEmpty();
-        }
-        DismissOnlyMenu menu; applyTheme(&menu, interfaceTheme());
-        for (const auto id : d->model.windowOrder()) if (id != c.window) {
-            auto* action = menu.addAction(windowCaption(id)); action->setData(id);
-        }
-        const QPointer<WindowManager> self(this); const auto* action = menu.exec(QCursor::pos());
-        return self && action && moveGroupToWindow(c.group, action->data().toUuid());
+        CommandChoices choices;
+        for (const auto id : d->model.windowOrder()) if (id != c.window) choices.append({{windowCaption(id)}, {{"targetWindow", id}}});
+        offerChoices(c, "group.moveWindow", choices);
+        return !choices.isEmpty();
     }, hasWindow);
     for (const bool floating : {true, false})
         add(floating ? "group.detachFloating" : "group.detachWorkbench", floating ? QCoreApplication::translate("WindowSystem", "Move tab group to a new floating window") : QCoreApplication::translate("WindowSystem", "Move tab group to a new workbench window"),
@@ -260,10 +189,6 @@ void WindowManager::showGroupMenu(GroupId group, QPoint position)
     auto captured = context(record->windowId); captured.group = group; captured.tab = record->activeTab;
     const auto* active = d->model.tab(record->activeTab);
     captured.pane = active ? active->activePane : PaneId{};
-    if (d->presentation == Presentation::External) { emit contextMenuRequested(CommandMenuSurface::Group, captured, position); return; }
-    auto* menu = new DismissOnlyMenu(windowWidget(record->windowId)); menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->setObjectName(QStringLiteral("TabBarContextMenu")); applyTheme(menu, interfaceTheme());
-    appendTabPresentationActions(menu, this, captured);
-    populateContextMenu(menu, CommandMenuSurface::Group, this, captured); menu->popup(position);
+    emit contextMenuRequested(CommandMenuSurface::Group, captured, position);
 }
 } // namespace window_system

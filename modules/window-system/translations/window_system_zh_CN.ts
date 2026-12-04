@@ -1265,20 +1265,12 @@
         <translation>输入命令名称、分类或命令 ID…</translation>
     </message>
     <message>
-        <source>Search commands</source>
-        <translation>搜索命令</translation>
-    </message>
-    <message>
         <source>Category</source>
         <translation>分类</translation>
     </message>
     <message>
         <source>Shortcut</source>
         <translation>快捷键</translation>
-    </message>
-    <message>
-        <source>↑ ↓ Select  ·  Enter Run  ·  Esc Close</source>
-        <translation>↑ ↓ 选择  ·  Enter 执行  ·  Esc 关闭</translation>
     </message>
     <message>
         <source>Run</source>
@@ -1502,14 +1494,6 @@ Ctrl+Shift+P 打开命令面板</translation>
         <translation>搜索设置名称、说明或设置 ID…</translation>
     </message>
     <message>
-        <source>Search settings</source>
-        <translation>搜索设置</translation>
-    </message>
-    <message>
-        <source>Setting categories</source>
-        <translation>设置分类</translation>
-    </message>
-    <message>
         <source>Application</source>
         <translation>应用</translation>
     </message>
@@ -1546,10 +1530,6 @@ Ctrl+Shift+P 打开命令面板</translation>
         <translation>适用于加号、类型菜单和命令创建的标签。</translation>
     </message>
     <message>
-        <source>Detached tab window type</source>
-        <translation>拖出标签的窗口形态</translation>
-    </message>
-    <message>
         <source>Floating window (keeps its owner)</source>
         <translation>轻量浮窗（保留所属窗口）</translation>
     </message>
@@ -1564,10 +1544,6 @@ Ctrl+Shift+P 打开命令面板</translation>
     <message>
         <source>Choose a floating or workbench window when detaching a tab.</source>
         <translation>将标签拖出时使用轻量浮窗或完整工作窗口。</translation>
-    </message>
-    <message>
-        <source>When a workbench window becomes empty</source>
-        <translation>完整窗口移空后的行为</translation>
     </message>
     <message>
         <source>Keep the empty workbench window</source>
@@ -1600,10 +1576,6 @@ Ctrl+Shift+P 打开命令面板</translation>
     <message>
         <source>Hover a dragged tab over a target window to bring it forward for dropping.</source>
         <translation>拖动标签停留在目标窗口位置时，显示该窗口以便投放。</translation>
-    </message>
-    <message>
-        <source>Target window hover delay</source>
-        <translation>显示拖拽目标的悬停时间</translation>
     </message>
     <message>
         <source> ms</source>
@@ -1894,10 +1866,6 @@ Ctrl+Shift+P 打开命令面板</translation>
     <message>
         <source>Maximum auto-hide sidebar tab title length</source>
         <translation>非固定收纳条标签标题最大显示长度</translation>
-    </message>
-    <message>
-        <source>Tab color definitions JSON</source>
-        <translation>标签颜色定义 JSON</translation>
     </message>
     <message>
         <source>Apply color list</source>

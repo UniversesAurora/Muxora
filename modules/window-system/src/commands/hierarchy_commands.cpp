@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "window_manager_p.hpp"
-#include "commands/popup_menu.hpp"
 #include <QCoreApplication>
-#include <QAction>
-#include <QCursor>
-#include <QMenu>
 #include <cmath>
 
 namespace window_system {
@@ -86,34 +82,7 @@ void WindowManager::registerHierarchyCommands() {
         if (choices.isEmpty())
             return false;
         const auto command = wholeGroup ? QStringLiteral("group.moveIntoTab") : QStringLiteral("tab.moveIntoTab");
-        if (d->presentation == Presentation::External) {
-            offerChoices(context, command, choices);
-            return true;
-        }
-        auto *menu = new DismissOnlyMenu(windowWidget(context.window));
-        menu->setObjectName("HierarchyTargetPicker");
-        menu->setAttribute(Qt::WA_DeleteOnClose);
-        applyTheme(menu, interfaceTheme());
-        const QPointer<WindowManager> self(this);
-        for (const auto &[path, arguments] : std::as_const(choices)) {
-            QMenu *level = menu;
-            for (int depth = 0; depth + 1 < path.size(); ++depth) {
-                QMenu *found = nullptr;
-                for (auto *action : level->actions())
-                    if (action->menu() && action->text() == path.at(depth)) found = action->menu();
-                level = found ? found : level->addMenu(path.at(depth));
-            }
-            auto *action = level->addAction(path.constLast());
-            for (auto it = arguments.cbegin(); it != arguments.cend(); ++it) action->setProperty(qPrintable(it.key()), it.value());
-            QObject::connect(action, &QAction::triggered, this, [self, context, command, arguments] {
-                if (!self)
-                    return;
-                auto chosen = context;
-                chosen.args = arguments;
-                self->executeInContext(command, chosen);
-            });
-        }
-        menu->popup(QCursor::pos());
+        offerChoices(context, command, choices);
         return true;
     };
     add(

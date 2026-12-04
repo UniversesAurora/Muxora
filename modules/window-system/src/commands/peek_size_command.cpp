@@ -3,14 +3,8 @@
 #include "peek_size_command.hpp"
 #include <window_system/window_manager.hpp>
 
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QFormLayout>
 #include <QMetaType>
 #include <QPointer>
-#include <QPushButton>
-#include <QSpinBox>
-#include <QWindow>
 #include <cmath>
 
 namespace window_system {
@@ -55,74 +49,29 @@ bool acceptableSize(int width, int height) { return (width == 0 || width >= 140)
 bool chooseSize(WindowManager* manager, const CommandContext& context, TabId tab)
 {
     const QPointer<WindowManager> owner(manager);
-    if (manager->presentation() == WindowManager::Presentation::External) {
-        const auto edge = targetEdge(manager, tab);
-        const bool vertical = edge == Edge::Left || edge == Edge::Right;
-        const auto current = manager->peekSizePolicy(tab, edge);
-        DialogRequest request;
-        request.name = QStringLiteral("PeekSizeDialog");
-        request.title = QCoreApplication::translate("WindowSystem", "Auto-hide panel size");
-        const auto suffix = QCoreApplication::translate("WindowSystem", " px");
-        request.fields = {
-            {QStringLiteral("PeekWidthInput"), QCoreApplication::translate("WindowSystem", "&Width"), DialogField::Kind::Integer,
-             current.width.value_or(0), 0, QWIDGETSIZE_MAX, suffix,
-             vertical ? QCoreApplication::translate("WindowSystem", "Default width") : QCoreApplication::translate("WindowSystem", "Fill width")},
-            {QStringLiteral("PeekHeightInput"), QCoreApplication::translate("WindowSystem", "&Height"), DialogField::Kind::Integer,
-             current.height.value_or(0), 0, QWIDGETSIZE_MAX, suffix,
-             vertical ? QCoreApplication::translate("WindowSystem", "Fill height") : QCoreApplication::translate("WindowSystem", "Default height")}};
-        request.acceptable = [](const QVariantMap& values) {
-            return acceptableSize(values.value("PeekWidthInput").toInt(), values.value("PeekHeightInput").toInt());
-        };
-        request.applies = [owner, tab] { return owner && isAutoHideTab(owner, tab); };
-        request.accepted = [owner, tab, edge](const QVariantMap& values) {
-            const auto optional = [](int value) { return value == 0 ? std::optional<int>{} : std::optional<int>{value}; };
-            if (owner) owner->setPeekSizePolicy(tab, edge, {optional(values.value("PeekWidthInput").toInt()), optional(values.value("PeekHeightInput").toInt())});
-        };
-        return manager->openDialog(context.window, std::move(request)) != 0;
-    }
-    const QPointer<QWidget> window(manager->windowWidget(context.window));
-    if (!window) return false;
     const auto edge = targetEdge(manager, tab);
     const bool vertical = edge == Edge::Left || edge == Edge::Right;
-    // Keep the stack dialog out of Qt parent ownership. Closing its window or
-    // manager rejects it without deleting a stack object during the modal loop.
-    QDialog dialog;
-    dialog.setObjectName("PeekSizeDialog");
-    dialog.setWindowTitle(QCoreApplication::translate("WindowSystem", "Auto-hide panel size"));
-    dialog.setWindowModality(Qt::WindowModal);
-    dialog.winId();
-    if (window->windowHandle()) dialog.windowHandle()->setTransientParent(window->windowHandle());
-    auto* form = new QFormLayout(&dialog);
-    auto* width = new QSpinBox(&dialog); width->setObjectName("PeekWidthInput");
-    auto* height = new QSpinBox(&dialog); height->setObjectName("PeekHeightInput");
-    width->setRange(0, QWIDGETSIZE_MAX); height->setRange(0, QWIDGETSIZE_MAX);
-    width->setSpecialValueText(vertical ? QCoreApplication::translate("WindowSystem", "Default width") : QCoreApplication::translate("WindowSystem", "Fill width"));
-    height->setSpecialValueText(vertical ? QCoreApplication::translate("WindowSystem", "Fill height") : QCoreApplication::translate("WindowSystem", "Default height"));
     const auto current = manager->peekSizePolicy(tab, edge);
-    width->setValue(current.width.value_or(0)); height->setValue(current.height.value_or(0));
-    width->setSuffix(QCoreApplication::translate("WindowSystem", " px")); height->setSuffix(QCoreApplication::translate("WindowSystem", " px"));
-    form->addRow(QCoreApplication::translate("WindowSystem", "&Width"), width); form->addRow(QCoreApplication::translate("WindowSystem", "&Height"), height);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    buttons->setObjectName("PeekSizeButtons"); form->addRow(buttons);
-    const auto updateValidity = [width, height, buttons] {
-        buttons->button(QDialogButtonBox::Ok)->setEnabled(acceptableSize(width->value(), height->value()));
+    DialogRequest request;
+    request.name = QStringLiteral("PeekSizeDialog");
+    request.title = QCoreApplication::translate("WindowSystem", "Auto-hide panel size");
+    const auto suffix = QCoreApplication::translate("WindowSystem", " px");
+    request.fields = {
+        {QStringLiteral("PeekWidthInput"), QCoreApplication::translate("WindowSystem", "&Width"), DialogField::Kind::Integer,
+         current.width.value_or(0), 0, QWIDGETSIZE_MAX, suffix,
+         vertical ? QCoreApplication::translate("WindowSystem", "Default width") : QCoreApplication::translate("WindowSystem", "Fill width")},
+        {QStringLiteral("PeekHeightInput"), QCoreApplication::translate("WindowSystem", "&Height"), DialogField::Kind::Integer,
+         current.height.value_or(0), 0, QWIDGETSIZE_MAX, suffix,
+         vertical ? QCoreApplication::translate("WindowSystem", "Fill height") : QCoreApplication::translate("WindowSystem", "Default height")}};
+    request.acceptable = [](const QVariantMap& values) {
+        return acceptableSize(values.value("PeekWidthInput").toInt(), values.value("PeekHeightInput").toInt());
     };
-    QObject::connect(width, &QSpinBox::valueChanged, &dialog, updateValidity);
-    QObject::connect(height, &QSpinBox::valueChanged, &dialog, updateValidity);
-    updateValidity();
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    QObject::connect(window, &QObject::destroyed, &dialog, &QDialog::reject);
-    QObject::connect(manager, &QObject::destroyed, &dialog, &QDialog::reject);
-    QObject::connect(manager, &WindowManager::layoutChanged, &dialog, [&] {
-        if (!owner || !isAutoHideTab(owner, tab)) dialog.reject();
-    });
-    applyTheme(&dialog, manager->interfaceTheme()); width->setFocus(); width->selectAll();
-    const auto accepted = dialog.exec() == QDialog::Accepted;
-    if (!owner || !window || !isAutoHideTab(owner, tab)) return false;
-    if (!accepted) return true;
-    const auto optionalDimension = [](int value) { return value == 0 ? std::optional<int>{} : std::optional<int>{value}; };
-    return owner->setPeekSizePolicy(tab, edge, {optionalDimension(width->value()), optionalDimension(height->value())});
+    request.applies = [owner, tab] { return owner && isAutoHideTab(owner, tab); };
+    request.accepted = [owner, tab, edge](const QVariantMap& values) {
+        const auto optional = [](int value) { return value == 0 ? std::optional<int>{} : std::optional<int>{value}; };
+        if (owner) owner->setPeekSizePolicy(tab, edge, {optional(values.value("PeekWidthInput").toInt()), optional(values.value("PeekHeightInput").toInt())});
+    };
+    return manager->openDialog(context.window, std::move(request)) != 0;
 }
 
 bool setSize(WindowManager* manager, const CommandContext& context)

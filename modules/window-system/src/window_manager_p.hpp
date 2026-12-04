@@ -62,7 +62,6 @@ struct WindowManager::Private {
     // The presentation's dialogs (External), or the Widgets ones; the open
     // ones by ID with what makes them close as the layout changes.
     DialogPresenter* dialogPresenter = nullptr;
-    std::unique_ptr<DialogPresenter> widgetDialogs;
     QHash<quint64, std::function<bool()>> openDialogs;
     quint64 nextDialog = 0;
     bool watchingDialogs = false;

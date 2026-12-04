@@ -122,11 +122,6 @@ add_library(WindowSystemWidgets STATIC
     src/style/wheel_guard.cpp
     src/style/smooth_scroll.cpp
     src/style/tooltip_layout.cpp
-    src/settings/settings_page.cpp
-    src/settings/settings_interface_appearance.cpp
-    src/settings/shortcuts_page.cpp
-    src/settings/settings_view_options.cpp
-    src/settings/settings_tab_appearance.cpp
     include/window_system/window_manager.hpp
     include/window_system/localization.hpp
     include/window_system/interface_appearance.hpp

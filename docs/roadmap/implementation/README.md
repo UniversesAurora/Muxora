@@ -47,7 +47,7 @@
 | 2.2–2.5 + 3.2 | 主题目录与表达式解析器不重叠；两者都改 `window_manager.hpp` 时要先合并一方再开始另一方 |
 | 8.1 + 2.1 + 1.1 | 原生帧、颜色注册表、模型索引，文件不重叠 |
 
-**容易冲突的文件**（同一时间只允许一个步骤修改）：`window_manager.hpp`、`window_manager.cpp`、`window_manager_p.hpp`、`window_commands.cpp`、`command_menus.cpp`、`settings_page.cpp`、`modules/window-system/CMakeLists.txt`、`modules/window-system/tests/CMakeLists.txt`、两个 `.ts` 翻译文件、`docs/development/window-system-preview.md`。
+**容易冲突的文件**（同一时间只允许一个步骤修改）：`window_manager.hpp`、`window_manager.cpp`、`window_manager_p.hpp`、`window_commands.cpp`、`command_menus.cpp`、`modules/window-system/CMakeLists.txt`、`modules/window-system/tests/CMakeLists.txt`、两个 `.ts` 翻译文件、`docs/development/window-system-preview.md`。
 
 ## 推荐执行顺序
 

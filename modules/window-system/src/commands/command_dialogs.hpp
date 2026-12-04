@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include <window_system/command_registry.hpp>
-#include <window_system/floating_panel.hpp>
+#include <QUuid>
 
-class QWidget;
+class QString;
 
 namespace window_system {
+using WindowId = QUuid;
 
 class WindowManager;
-struct TabOptions;
 
-void openCommandPalette(WindowManager* manager, const CommandContext& context, QWidget* parent,
-                        const FloatingPanelOptions& options = {});
-void openWindowSelector(WindowManager* manager, WindowId source, QWidget* parent,
-                        const FloatingPanelOptions& options = {});
-// In the Widgets presentation the parent's window receives the tab; other
-// presentations use `window`, or the current window.
-void openBehaviorSettings(WindowManager* manager, QWidget* parent, WindowId window = {});
-void openShortcutEditor(WindowManager* manager, QWidget* parent, WindowId window = {});
+// Opens the built-in page as a tab in `window`, or the current window; an
+// open page comes forward instead of a second one.
+void openBehaviorSettings(WindowManager* manager, WindowId window = {});
+void openShortcutEditor(WindowManager* manager, WindowId window = {});
 [[nodiscard]] bool isInternalSettingsContentType(const QString& type);
-[[nodiscard]] QWidget* createInternalSettingsContent(WindowManager* manager, const TabOptions& options);
 
 } // namespace window_system

@@ -5,39 +5,20 @@
 #include "interface_appearance_commands.hpp"
 #include <window_system/window_manager.hpp>
 #include "chrome/workspace_window.hpp"
-#include "chrome/command_strip.hpp"
 #include "commands/command_dialogs.hpp"
-#include "commands/command_menus.hpp"
-#include "commands/popup_menu.hpp"
+#include "commands/menu_definition.hpp"
 #include "commands/peek_size_command.hpp"
 #include "commands/toolbar_move_command.hpp"
 #include "docking/dock_surface.hpp"
 #include "docking/drag_controller.hpp"
 #include "panes/tab_content.hpp"
-#include <QApplication>
-#include <QEvent>
-#include <QCursor>
-#include <QGuiApplication>
-#include <QJsonArray>
-#include <QKeyEvent>
-#include <QKeySequenceEdit>
-#include <QLineEdit>
-#include <QMenu>
 #include <QPointer>
-#include <QScreen>
-#include <QSet>
-#include <QStyle>
-#include <QTimer>
-#include <QPlainTextEdit>
-#include <QTextEdit>
-#include <QLineEdit>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <algorithm>
 #include <limits>
 
 namespace window_system {
-using StripSizing = CommandStripHost::StripSizing;
 void WindowManager::registerWindowCommands()
 {
     registerTabPresentationCommands(this);
@@ -52,28 +33,12 @@ void WindowManager::registerWindowCommands()
     auto hasPane = [this](const CommandContext& c) {
         return d->model.panes(c.args.value("tab", c.tab).toUuid()).contains(c.args.value("pane", c.pane).toUuid());
     };
-    // Other presentations list the windows in their own menu; each runs the
-    // command again with its targetWindow.
+    // Offers the windows; each runs the command again with its targetWindow.
     const auto offerWindows = [this](const CommandContext& c, const QString& command, const std::function<bool(WindowId)>& eligible) {
         CommandChoices choices;
         for (const auto id : d->model.windowOrder()) if (eligible(id)) choices.append({{windowCaption(id)}, {{"targetWindow", id}}});
         offerChoices(c, command, choices);
         return !choices.isEmpty();
-    };
-    auto chooseWindow = [this](WindowId source, const CommandContext& c) -> WindowId {
-        if (c.args.contains("targetWindow")) return c.args.value("targetWindow").toUuid();
-        QPointer<QWidget> owner(windowWidget(c.window));
-        DismissOnlyMenu picker;
-        picker.setObjectName(QStringLiteral("ContentWindowPicker"));
-        applyTheme(&picker, interfaceTheme());
-        for (const auto id : d->model.windowOrder()) if (id != source) {
-            auto* action = picker.addAction(windowCaption(id));
-            action->setData(id);
-        }
-        if (picker.actions().isEmpty()) return {};
-        if (owner) connect(owner, &QObject::destroyed, &picker, &QMenu::close);
-        if (const auto* selected = picker.exec(QCursor::pos()); owner && selected) return selected->data().toUuid();
-        return {};
     };
     add("window.tabBars.toggle", QCoreApplication::translate("WindowSystem", "Show tab bars"), "view", QKeySequence("Ctrl+Alt+T"),
         [this](const CommandContext& c) {
@@ -140,7 +105,7 @@ void WindowManager::registerWindowCommands()
     add("window.settings", QCoreApplication::translate("WindowSystem", "Settings"), "tools", QKeySequence("Ctrl+,"),
         [this](const CommandContext& c) { showSettings(c.window); return true; });
     add("preferences.openKeyboardShortcuts", QCoreApplication::translate("WindowSystem", "Keyboard shortcut settings"), "tools", QKeySequence("Ctrl+K, Ctrl+S"),
-        [this](const CommandContext& c) { openShortcutEditor(this, windowWidget(c.window), c.window); return true; });
+        [this](const CommandContext& c) { openShortcutEditor(this, c.window); return true; });
     registerToolbarMoveCommand(this);
     registerPeekSizeCommands(this);
     registerTabGroupCommands();
@@ -151,50 +116,22 @@ void WindowManager::registerWindowCommands()
         [this](const CommandContext& c) {
             const auto value = c.args.value("sizing").toString();
             if (!value.isEmpty() && value != "elastic" && value != "content") return false;
-            if (d->presentation == Presentation::External) {
-                auto* editor = toolbarEditor(c.window);
-                if (!editor) return false;
-                const auto id = c.args.value("strip").toString();
-                if (!c.args.contains("strip")) {
-                    CommandChoices choices;
-                    for (const auto& strip : editor->toolbarIds()) if (editor->isToolbarSizingEditable(strip)) {
-                        QVariantMap args{{"strip", strip}};
-                        if (!value.isEmpty()) args.insert("sizing", value);
-                        choices.append({{editor->toolbarTitle(strip)}, args});
-                    }
-                    if (choices.isEmpty()) return false;
-                    offerChoices(c, "window.toolbar.setSizing", choices);
-                    return true;
-                }
-                const auto state = editor->toolbarState(id);
-                return state && editor->setToolbarElastic(id, value.isEmpty() ? !state->elastic : value == "elastic");
-            }
-            auto* window = static_cast<WorkspaceWindow*>(windowWidget(c.window));
-            auto* strips = window ? window->strips() : nullptr;
-            if (!strips) return false;
-            QString id = c.args.value("strip").toString();
+            auto* editor = toolbarEditor(c.window);
+            if (!editor) return false;
+            const auto id = c.args.value("strip").toString();
             if (!c.args.contains("strip")) {
-                QPointer<WorkspaceWindow> observed(window);
-                DismissOnlyMenu picker;
-                picker.setObjectName(QStringLiteral("ToolbarSizingPicker"));
-                applyTheme(&picker, interfaceTheme());
-                for (const auto& stripId : strips->stripIds()) if (strips->isStripSizingEditable(stripId)) {
-                    auto* action = picker.addAction(strips->stripTitle(stripId));
-                    action->setData(stripId);
+                CommandChoices choices;
+                for (const auto& strip : editor->toolbarIds()) if (editor->isToolbarSizingEditable(strip)) {
+                    QVariantMap args{{"strip", strip}};
+                    if (!value.isEmpty()) args.insert("sizing", value);
+                    choices.append({{editor->toolbarTitle(strip)}, args});
                 }
-                if (picker.actions().isEmpty()) return false;
-                connect(window, &QObject::destroyed, &picker, &QMenu::close);
-                const auto* chosen = picker.exec(QCursor::pos());
-                if (!observed) return false;
-                if (!chosen) return true;
-                id = chosen->data().toString();
-                strips = observed->strips();
+                if (choices.isEmpty()) return false;
+                offerChoices(c, "window.toolbar.setSizing", choices);
+                return true;
             }
-            if (!strips || !strips->stripIds().contains(id)) return false;
-            const auto sizing = value.isEmpty()
-                ? (strips->stripSizing(id) == StripSizing::Elastic ? StripSizing::Content : StripSizing::Elastic)
-                : (value == "elastic" ? StripSizing::Elastic : StripSizing::Content);
-            return strips->setStripSizing(id, sizing);
+            const auto state = editor->toolbarState(id);
+            return state && editor->setToolbarElastic(id, value.isEmpty() ? !state->elastic : value == "elastic");
         }, [this](const CommandContext& c) {
             const auto* editor = toolbarEditor(c.window);
             if (!editor) return false;
@@ -206,31 +143,12 @@ void WindowManager::registerWindowCommands()
     add("window.toolbar.resetSize", QCoreApplication::translate("WindowSystem", "Reset toolbar size…"), "layout", {},
         [this](const CommandContext& c) {
             if (c.args.contains("strip")) return resetToolbarWidth(c.window, c.args.value("strip").toString());
-            if (d->presentation == Presentation::External) {
-                const auto* editor = toolbarEditor(c.window);
-                if (!editor) return false;
-                CommandChoices choices;
-                for (const auto& id : editor->toolbarIds()) choices.append({{editor->toolbarTitle(id)}, {{"strip", id}}});
-                offerChoices(c, "window.toolbar.resetSize", choices);
-                return true;
-            }
-            QPointer<WorkspaceWindow> window = d->windows.value(c.window);
-            if (!window || !window->strips()) return false;
-            // Keep the picker independent of QWidget parent ownership: its
-            // window may close while the menu's event loop is running.
-            DismissOnlyMenu picker;
-            picker.setObjectName(QStringLiteral("ToolbarResetPicker"));
-            applyTheme(&picker, interfaceTheme());
-            for (const auto& id : window->strips()->stripIds()) {
-                auto* action = picker.addAction(window->strips()->stripTitle(id));
-                action->setData(id);
-            }
-            connect(window, &QObject::destroyed, &picker, &QMenu::close);
-            const auto* chosen = picker.exec(QCursor::pos());
-            // Closing the window can dismiss the picker before the widget is
-            // deleted from the event loop; the model already knows it closed.
-            if (!window || !d->model.window(c.window)) return false;
-            return !chosen || resetToolbarWidth(c.window, chosen->data().toString());
+            const auto* editor = toolbarEditor(c.window);
+            if (!editor) return false;
+            CommandChoices choices;
+            for (const auto& id : editor->toolbarIds()) choices.append({{editor->toolbarTitle(id)}, {{"strip", id}}});
+            offerChoices(c, "window.toolbar.resetSize", choices);
+            return true;
         }, [this](const CommandContext& c) { return toolbarEditor(c.window) != nullptr; });
     // VS Code's preventPinnedEditorClose: the close shortcut leaves a sticky
     // tab open and shows the first tab that is not sticky instead, in its
@@ -255,18 +173,12 @@ void WindowManager::registerWindowCommands()
         [this](const CommandContext& c) { return requestCloseWindow(c.window); }, hasWindow);
     const auto setDisplayState = [this](const CommandContext& c, Qt::WindowState state) {
         const QPointer<WindowManager> owner(this);
-        const bool external = d->presentation == Presentation::External;
-        const QPointer<WorkspaceWindow> window(d->windows.value(c.window));
-        if (external ? !d->presenter || !d->model.window(c.window) : !window) return false;
+        if (!d->presenter || !d->model.window(c.window)) return false;
         if (state != Qt::WindowMinimized && viewMode(c.window) != ViewMode::Normal) {
             if (!setViewMode(c.window, ViewMode::Normal)) return false;
-            if (!owner || !(external || window) || !owner->model().window(c.window)) return false;
+            if (!owner || !owner->model().window(c.window)) return false;
         }
-        if (external) return d->presenter && d->presenter->setWindowState(c.window, state);
-        if (state == Qt::WindowMinimized) window->showMinimized();
-        else if (state == Qt::WindowMaximized) window->showMaximized();
-        else window->showNormal();
-        return owner && window && owner->model().window(c.window);
+        return d->presenter && d->presenter->setWindowState(c.window, state);
     };
     add("window.minimize", QCoreApplication::translate("WindowSystem", "Minimize window"), "window", {},
         [setDisplayState](const CommandContext& c) { return setDisplayState(c, Qt::WindowMinimized); }, hasWindow);
@@ -301,31 +213,21 @@ void WindowManager::registerWindowCommands()
     add("window.promote", QCoreApplication::translate("WindowSystem", "Convert floating window to workbench window"), "window", {},
         [this](const CommandContext& c) { return promoteWindow(c.window); },
         [this](const CommandContext& c) { const auto* w = d->model.window(c.window); return w && w->kind == WindowKind::Floating; });
-    auto chooseWorkbench = [this](const CommandContext& c) -> WindowId {
-        if (const auto target = c.args.value("targetWindow").toUuid(); !target.isNull()) return target;
-        DismissOnlyMenu menu(windowWidget(c.window)); applyTheme(&menu, interfaceTheme());
-        for (const auto id : d->model.windowOrder()) {
-            if (id == c.window || d->model.window(id)->kind != WindowKind::Workbench) continue;
-            auto* action = menu.addAction(windowCaption(id)); action->setData(id);
-        }
-        if (auto* action = menu.exec(QCursor::pos())) return action->data().toUuid();
-        return {};
-    };
     const auto otherWorkbench = [this](const CommandContext& c) {
         return [this, c](WindowId id) { return id != c.window && d->model.window(id)->kind == WindowKind::Workbench; };
     };
     add("window.demote", QCoreApplication::translate("WindowSystem", "Convert to another window's floating window…"), "window", {},
-        [this, chooseWorkbench, offerWindows, otherWorkbench](const CommandContext& c) {
-            if (d->presentation == Presentation::External && c.args.value("targetWindow").toUuid().isNull())
-                return offerWindows(c, "window.demote", otherWorkbench(c));
-            const auto target = chooseWorkbench(c); return !target.isNull() && demoteWindow(c.window, target);
+        [this, offerWindows, otherWorkbench](const CommandContext& c) {
+            const auto target = c.args.value("targetWindow").toUuid();
+            if (target.isNull()) return offerWindows(c, "window.demote", otherWorkbench(c));
+            return demoteWindow(c.window, target);
         },
         [this](const CommandContext& c) { const auto* w = d->model.window(c.window); return w && w->kind == WindowKind::Workbench && d->model.windowOrder().size() > 1; });
     add("window.reassignFamily", QCoreApplication::translate("WindowSystem", "Change the floating window's owner…"), "window", {},
-        [this, chooseWorkbench, offerWindows, otherWorkbench](const CommandContext& c) {
-            if (d->presentation == Presentation::External && c.args.value("targetWindow").toUuid().isNull())
-                return offerWindows(c, "window.reassignFamily", otherWorkbench(c));
-            const auto target = chooseWorkbench(c); return !target.isNull() && reassignFamily(c.window, target);
+        [this, offerWindows, otherWorkbench](const CommandContext& c) {
+            const auto target = c.args.value("targetWindow").toUuid();
+            if (target.isNull()) return offerWindows(c, "window.reassignFamily", otherWorkbench(c));
+            return reassignFamily(c.window, target);
         },
         [this](const CommandContext& c) { const auto* w = d->model.window(c.window); return w && w->kind == WindowKind::Floating; });
     add("window.focusOwner", QCoreApplication::translate("WindowSystem", "Return to owner workbench"), "window", QKeySequence("Ctrl+Alt+Home"),
@@ -355,15 +257,9 @@ void WindowManager::registerWindowCommands()
     add("window.moveAllTabs", QCoreApplication::translate("WindowSystem", "Move all tabs in this window…"), "window", {},
         [this, offerWindows](const CommandContext& c) {
             const auto source = c.args.value("source", c.window).toUuid();
-            auto target = c.args.value("targetWindow").toUuid();
-            if (target.isNull() && d->presentation == Presentation::External)
+            const auto target = c.args.value("targetWindow").toUuid();
+            if (target.isNull())
                 return offerWindows(c, "window.moveAllTabs", [source](WindowId id) { return id != source; });
-            if (target.isNull()) {
-                DismissOnlyMenu menu(windowWidget(c.window)); applyTheme(&menu, interfaceTheme());
-                for (const auto id : d->model.windowOrder()) if (id != source) { auto* action = menu.addAction(windowCaption(id)); action->setData(id); }
-                if (auto* action = menu.exec(QCursor::pos())) target = action->data().toUuid();
-            }
-            if (target.isNull()) return false;
             const auto group = c.args.value("group").toUuid();
             const auto place = static_cast<Placement>(c.args.value("placement", int(Placement::Center)).toInt());
             // A drop passes whether the tabs land among the sticky tabs.
@@ -377,26 +273,26 @@ void WindowManager::registerWindowCommands()
             return true;
         }, hasWindow);
     add("workspace.moveTabToWindow", QCoreApplication::translate("WindowSystem", "Move current tab to another window…"), "window", {},
-        [this, chooseWindow, offerWindows](const CommandContext& c) {
+        [this, offerWindows](const CommandContext& c) {
             const auto tab = c.args.value("tab", c.tab).toUuid();
             const auto* source = d->model.group(d->model.groupForTab(tab));
             if (!source) return false;
-            if (d->presentation == Presentation::External && !c.args.contains("targetWindow"))
+            if (!c.args.contains("targetWindow"))
                 return offerWindows(c, "workspace.moveTabToWindow", [from = source->windowId](WindowId id) { return id != from; });
-            const auto target = chooseWindow(source->windowId, c);
+            const auto target = c.args.value("targetWindow").toUuid();
             if (target.isNull()) return false;
             const auto place = static_cast<Placement>(c.args.value("placement", int(Placement::Center)).toInt());
             return moveTabToWindow(tab, target, place);
         }, hasTab);
     add("pane.moveToWindow", QCoreApplication::translate("WindowSystem", "Merge current pane into active tab of a selected window…"), "window", {},
-        [this, chooseWindow, offerWindows](const CommandContext& c) {
+        [this, offerWindows](const CommandContext& c) {
             const auto tab = c.args.value("tab", c.tab).toUuid();
             const auto pane = c.args.value("pane", c.pane).toUuid();
             const auto* source = d->model.group(d->model.groupForTab(tab));
             if (!source) return false;
-            if (d->presentation == Presentation::External && !c.args.contains("targetWindow"))
+            if (!c.args.contains("targetWindow"))
                 return offerWindows(c, "pane.moveToWindow", [from = source->windowId](WindowId id) { return id != from; });
-            const auto target = chooseWindow(source->windowId, c);
+            const auto target = c.args.value("targetWindow").toUuid();
             return !target.isNull() && movePaneToWindow(tab, pane, target,
                 static_cast<Placement>(c.args.value("placement", int(Placement::Right)).toInt()));
         }, hasPane);
@@ -404,8 +300,7 @@ void WindowManager::registerWindowCommands()
         [this](const CommandContext& c) {
             const auto sourceTab = c.args.value("tab", c.tab).toUuid();
             const auto sourcePane = c.args.value("pane", c.pane).toUuid();
-            auto target = c.args.value("targetTab").toUuid();
-            if (!c.args.contains("targetTab") && d->presentation == Presentation::External) {
+            if (!c.args.contains("targetTab")) {
                 CommandChoices choices;
                 for (const auto window : d->model.windowOrder())
                     for (const auto tab : d->model.orderedTabs(window)) if (tab != sourceTab)
@@ -413,20 +308,7 @@ void WindowManager::registerWindowCommands()
                 offerChoices(c, "pane.moveToTab", choices);
                 return !choices.isEmpty();
             }
-            if (!c.args.contains("targetTab")) {
-                QPointer<QWidget> owner(windowWidget(c.window));
-                DismissOnlyMenu picker;
-                picker.setObjectName(QStringLiteral("PaneTabPicker"));
-                applyTheme(&picker, interfaceTheme());
-                for (const auto window : d->model.windowOrder())
-                    for (const auto tab : d->model.orderedTabs(window)) if (tab != sourceTab) {
-                        auto* action = picker.addAction(QStringLiteral("%1 — %2").arg(d->model.tab(tab)->title, windowCaption(window)));
-                        action->setData(tab);
-                    }
-                if (picker.actions().isEmpty()) return false;
-                if (owner) connect(owner, &QObject::destroyed, &picker, &QMenu::close);
-                if (const auto* selected = picker.exec(QCursor::pos()); owner && selected) target = selected->data().toUuid();
-            }
+            const auto target = c.args.value("targetTab").toUuid();
             return !target.isNull() && movePane(sourceTab, sourcePane, target, c.args.value("targetPane").toUuid(),
                 static_cast<Placement>(c.args.value("placement", int(Placement::Right)).toInt()));
         }, hasPane);
@@ -529,27 +411,12 @@ void WindowManager::registerWindowCommands()
                 const auto* target = d->model.group(c.group);
                 if (!target || target->location == GroupLocation::AutoHide) return false;
                 auto options = d->descriptors.value(c.pane); options.title += QCoreApplication::translate("WindowSystem", " · New group");
-                if (d->presentation == Presentation::External) return !addTabToNewGroup(c.window, options, c.group, direction.second).isNull();
-                const QPointer<WindowManager> self(this);
-                auto* created = createContent(options, {});
-                // A factory that destroys its manager may return a child that
-                // was already deleted with it. Do not inspect that raw result.
-                if (!self) return false;
-                const QPointer<QWidget> content(created); if (!content) return false;
-                const auto tab = addTabToNewGroup(c.window, content.data(), options, c.group, direction.second);
-                if (tab.isNull()) { delete content.data(); return false; }
-                return !self.isNull();
+                return !addTabToNewGroup(c.window, options, c.group, direction.second).isNull();
             }, [this](const CommandContext& c) { const auto* group = d->model.group(c.group); return d->model.tab(c.tab) && group && group->location != GroupLocation::AutoHide; });
         add("pane.split." + direction.first, title(directionTitles.splitPane), "layout",
             direction.second == Placement::Right ? QKeySequence("Ctrl+Shift+E") : direction.second == Placement::Bottom ? QKeySequence("Ctrl+Shift+O") : QKeySequence{},
             [this, direction](const CommandContext& c) {
-                if (d->presentation == Presentation::External) return !splitPane(c.tab, c.pane, direction.second).isNull();
-                const QPointer<WindowManager> self(this);
-                auto* created = createContent(d->descriptors.value(c.pane), {});
-                if (!self) return false;
-                const QPointer<QWidget> content(created); if (!content) return false;
-                const auto pane = splitPane(c.tab, c.pane, content.data(), direction.second);
-                if (pane.isNull()) { delete content.data(); return false; } return !self.isNull();
+                return !splitPane(c.tab, c.pane, direction.second).isNull();
             }, hasTab);
         const auto edge = direction.second == Placement::Left ? Edge::Left : direction.second == Placement::Right ? Edge::Right : direction.second == Placement::Top ? Edge::Top : Edge::Bottom;
         add("workspace.hideToEdge." + direction.first, title(directionTitles.hideTab), "layout", {},
@@ -670,21 +537,13 @@ void WindowManager::showTabMenu(TabId tab, QPoint global)
     // A context menu targets the clicked label without navigating away from
     // the content the user is currently reading (including an open peek).
     captured.group = group; captured.tab = tab; captured.pane = d->model.tab(tab)->activePane;
-    if (d->presentation == Presentation::External) { emit contextMenuRequested(CommandMenuSurface::Tab, captured, global); return; }
-    const QPointer<WindowManager> self(this);
-    DismissOnlyMenu menu(windowWidget(window)); applyTheme(&menu, interfaceTheme());
-    appendTabPresentationActions(&menu, this, captured);
-    populateContextMenu(&menu, CommandMenuSurface::Tab, this, captured);
-    menu.exec(global);
+    emit contextMenuRequested(CommandMenuSurface::Tab, captured, global);
 }
 void WindowManager::showWindowMenu(WindowId window, QPoint global)
 {
     const auto* record = d->model.window(window); if (!record) return;
     const auto captured = context(window);
-    if (d->presentation == Presentation::External) { emit contextMenuRequested(CommandMenuSurface::Window, captured, global); return; }
-    DismissOnlyMenu menu(windowWidget(window)); applyTheme(&menu, interfaceTheme());
-    populateContextMenu(&menu, CommandMenuSurface::Window, this, captured);
-    menu.exec(global);
+    emit contextMenuRequested(CommandMenuSurface::Window, captured, global);
 }
 void WindowManager::showPaneMenu(TabId tab, PaneId pane, QPoint global, QObject* content)
 {
@@ -693,18 +552,6 @@ void WindowManager::showPaneMenu(TabId tab, PaneId pane, QPoint global, QObject*
     activateTab(tab); focusPane(tab, pane);
     const auto group = d->model.groupForTab(tab); const auto window = d->model.group(group)->windowId;
     const auto captured = context(window);
-    if (d->presentation == Presentation::External) { emit contextMenuRequested(CommandMenuSurface::Pane, captured, global, source); return; }
-    QMenu* menu = nullptr;
-    for (auto* editor = qobject_cast<QWidget*>(source.data()); editor; editor = editor->parentWidget()) {
-        if (auto* plain = qobject_cast<QPlainTextEdit*>(editor)) { menu = plain->createStandardContextMenu(); break; }
-        if (auto* rich = qobject_cast<QTextEdit*>(editor)) { menu = rich->createStandardContextMenu(); break; }
-        if (auto* input = qobject_cast<QLineEdit*>(editor)) { menu = input->createStandardContextMenu(); break; }
-        if (editor->property("paneId").toUuid() == pane) break;
-    }
-    if (!menu) menu = new DismissOnlyMenu(windowWidget(window));
-    QPointer<QMenu> retained(menu); applyTheme(menu, interfaceTheme());
-    populateContextMenu(menu, CommandMenuSurface::Pane, this, captured);
-    menu->exec(global);
-    delete retained.data();
+    emit contextMenuRequested(CommandMenuSurface::Pane, captured, global, source);
 }
 } // namespace window_system

@@ -1268,20 +1268,12 @@
         <translation>Type a command name, category, or ID…</translation>
     </message>
     <message>
-        <source>Search commands</source>
-        <translation>Search commands</translation>
-    </message>
-    <message>
         <source>Category</source>
         <translation>Category</translation>
     </message>
     <message>
         <source>Shortcut</source>
         <translation>Shortcut</translation>
-    </message>
-    <message>
-        <source>↑ ↓ Select  ·  Enter Run  ·  Esc Close</source>
-        <translation>↑ ↓ Select  ·  Enter Run  ·  Esc Close</translation>
     </message>
     <message>
         <source>Run</source>
@@ -1508,14 +1500,6 @@ Ctrl+Shift+P opens the command palette</translation>
         <translation>Search setting names, descriptions, or IDs…</translation>
     </message>
     <message>
-        <source>Search settings</source>
-        <translation>Search settings</translation>
-    </message>
-    <message>
-        <source>Setting categories</source>
-        <translation>Setting categories</translation>
-    </message>
-    <message>
         <source>Application</source>
         <translation>Application</translation>
     </message>
@@ -1552,10 +1536,6 @@ Ctrl+Shift+P opens the command palette</translation>
         <translation>Applies to tabs created using the plus button, type menu, or commands.</translation>
     </message>
     <message>
-        <source>Detached tab window type</source>
-        <translation>Detached tab window type</translation>
-    </message>
-    <message>
         <source>Floating window (keeps its owner)</source>
         <translation>Floating window (keeps its owner)</translation>
     </message>
@@ -1570,10 +1550,6 @@ Ctrl+Shift+P opens the command palette</translation>
     <message>
         <source>Choose a floating or workbench window when detaching a tab.</source>
         <translation>Choose a floating or workbench window when detaching a tab.</translation>
-    </message>
-    <message>
-        <source>When a workbench window becomes empty</source>
-        <translation>When a workbench window becomes empty</translation>
     </message>
     <message>
         <source>Keep the empty workbench window</source>
@@ -1606,10 +1582,6 @@ Ctrl+Shift+P opens the command palette</translation>
     <message>
         <source>Hover a dragged tab over a target window to bring it forward for dropping.</source>
         <translation>Hover a dragged tab over a target window to bring it forward for dropping.</translation>
-    </message>
-    <message>
-        <source>Target window hover delay</source>
-        <translation>Target window hover delay</translation>
     </message>
     <message>
         <source> ms</source>
@@ -1901,10 +1873,6 @@ Ctrl+Shift+P opens the command palette</translation>
     <message>
         <source>Maximum auto-hide sidebar tab title length</source>
         <translation>Maximum auto-hide sidebar tab title length</translation>
-    </message>
-    <message>
-        <source>Tab color definitions JSON</source>
-        <translation>Tab color definitions JSON</translation>
     </message>
     <message>
         <source>Apply color list</source>

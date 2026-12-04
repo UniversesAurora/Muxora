@@ -383,7 +383,6 @@ QMenu* WindowManager::createTabCreationMenu(WindowId window, GroupId group, QWid
 }
 QWidget* WindowManager::createContent(const TabOptions& options, PaneId pane)
 {
-    if (isInternalSettingsContentType(options.contentType)) return createInternalSettingsContent(this, options);
     // A host factory may replace itself or destroy the manager synchronously.
     // Keep its callable and captures alive until this invocation has returned.
     const ContentFactory retained = d->factory;
@@ -1085,16 +1084,14 @@ bool WindowManager::executeResolved(const QString& command, CommandContext ctx, 
 void WindowManager::showCommandPalette(WindowId window, const FloatingPanelOptions& options)
 {
     const auto ctx = context(window);
-    if (d->presentation == Presentation::External) { emit commandPaletteRequested(ctx, options); return; }
-    openCommandPalette(this, ctx, windowWidget(ctx.window), options);
+    emit commandPaletteRequested(ctx, options);
 }
 void WindowManager::showWindowSelector(WindowId window, const FloatingPanelOptions& options)
 {
     const auto ctx = context(window);
-    if (d->presentation == Presentation::External) { emit windowSelectorRequested(ctx.window, options); return; }
-    openWindowSelector(this, ctx.window, windowWidget(ctx.window), options);
+    emit windowSelectorRequested(ctx.window, options);
 }
-void WindowManager::showSettings(WindowId window) { const auto ctx = context(window); openBehaviorSettings(this, windowWidget(ctx.window), ctx.window); }
+void WindowManager::showSettings(WindowId window) { const auto ctx = context(window); openBehaviorSettings(this, ctx.window); }
 void WindowManager::setStatus(WindowId window, const QString& text)
 {
     if (!d->model.window(window)) return;
