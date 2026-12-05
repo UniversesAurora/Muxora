@@ -123,7 +123,7 @@ struct Workspace {
         return nullptr;
     }
 
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId window;
     TabId center;

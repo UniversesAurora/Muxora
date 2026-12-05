@@ -188,7 +188,7 @@ void HierarchyConversionTest::invalidConversionsAreAtomic() {
 }
 
 void HierarchyConversionTest::extractingPaneCreatesATabInTheCurrentGroup() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -210,7 +210,7 @@ void HierarchyConversionTest::extractingPaneCreatesATabInTheCurrentGroup() {
 }
 
 void HierarchyConversionTest::commandsUseExplicitSourceAndTargetWithoutChangingSelectionFirst() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto source = manager.addTab(window, {"Source", "test", {}});
     const auto target = manager.addTab(window, {"Target", "test", {}});
@@ -229,7 +229,7 @@ void HierarchyConversionTest::commandsUseExplicitSourceAndTargetWithoutChangingS
 }
 
 void HierarchyConversionTest::targetPickerOffersEveryPaneAndKeepsCapturedSource() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow(WindowKind::Workbench, {"Main", QSize(1000, 700)});

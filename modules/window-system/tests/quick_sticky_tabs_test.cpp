@@ -68,7 +68,7 @@ struct Strip {
     bool scroll(QPoint local, int delta) const { return group->tabBar()->scrollAt(local, {0, delta}, false); }
     TabId active() const { return manager.model().group(groupId)->activeTab; }
 
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId window;
     GroupId groupId;

@@ -271,10 +271,6 @@
         <translation>内容恢复失败</translation>
     </message>
     <message>
-        <source>Restored content was destroyed during preparation</source>
-        <translation>恢复内容在准备时被销毁</translation>
-    </message>
-    <message>
         <source>The window manager was destroyed during restoration</source>
         <translation>窗口管理器在恢复时被销毁</translation>
     </message>
@@ -365,14 +361,6 @@
     <message>
         <source>Toolbar options</source>
         <translation>工具条选项</translation>
-    </message>
-    <message>
-        <source>Drag to move the toolbar or resize the preceding toolbar</source>
-        <translation>拖动以调整工具条位置或前一工具条宽度</translation>
-    </message>
-    <message>
-        <source>%1 toolbar drag handle</source>
-        <translation>%1工具条拖动把手</translation>
     </message>
     <message>
         <source>Lock toolbars</source>
@@ -1334,14 +1322,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Keyboard shortcuts</source>
         <translation>键盘快捷键</translation>
-    </message>
-    <message>
-        <source>This workspace has no tabs yet
-
-Ctrl+Shift+P opens the command palette</source>
-        <translation>这个工作区还没有标签
-
-Ctrl+Shift+P 打开命令面板</translation>
     </message>
     <message>
         <source>Pin all sidebar tabs</source>
@@ -2730,10 +2710,6 @@ Ctrl+Shift+P 打开命令面板</translation>
     <message>
         <source>Tab folder does not exist</source>
         <translation>标签夹不存在</translation>
-    </message>
-    <message>
-        <source>Resize auto-hide panel</source>
-        <translation>调整临时展开面板大小</translation>
     </message>
     <message>
         <source>&amp;Restore</source>

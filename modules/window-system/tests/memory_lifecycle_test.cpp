@@ -82,7 +82,7 @@ void recordSample(WindowManager &manager, const char *scenario, int iteration,
 }
 
 QJsonObject freshLayout() {
-    WindowManager source(WindowManager::Presentation::External);
+    WindowManager source;
     QuickWorkspace workspace(source);
     const auto window = source.createWindow();
     source.addTab(window, {QStringLiteral("Replacement"), QStringLiteral("test.label"), {}});
@@ -101,7 +101,7 @@ class MemoryLifecycleTest final : public QObject {
 };
 
 void MemoryLifecycleTest::closedLayoutsReleaseTheirPaneTrees() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     QVERIFY(manager.restoreLayout(freshLayout()));

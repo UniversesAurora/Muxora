@@ -299,7 +299,7 @@ void ChromeInteractionTest::optionsPolicyDoesNotReserveSpaceOrChangeSavedLayout(
     h.restore(h.layout);
     QCOMPARE(h.state(), layout);
     QVERIFY(!h.tail("bare"));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow();
@@ -425,7 +425,7 @@ void ChromeInteractionTest::elasticContentDoesNotBecomeAWindowDragTarget()
 // hides itself leaves no overflow entry behind.
 void ChromeInteractionTest::customizationUpdatesMenuAndActionGeometryImmediately()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow();
@@ -506,7 +506,7 @@ void ChromeInteractionTest::outsidePopupDismissalRestoresNativeHover()
 {
     QFETCH(bool, workbench);
     QFETCH(QString, closeTarget);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     std::unique_ptr<Host> standalone;
     QQuickWindow* window = nullptr;
@@ -924,7 +924,7 @@ void ChromeInteractionTest::partialRestoreIgnoresUnavailableStripsButRejectsMalf
     QVERIFY(!target.host->toolbarsLocked());
     QCOMPARE(target.host->toolbarState("known")->width, 120);
 
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow();
@@ -1248,7 +1248,7 @@ void ChromeInteractionTest::rightBlockTracksTheWindowEdgeAndRecoversRequestedWid
 // commands; its entry hides a strip.
 void ChromeInteractionTest::contextMenuListsEveryStripAndOmitsUnrelatedWindowKinds()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow();
@@ -1282,7 +1282,7 @@ void ChromeInteractionTest::contextMenuListsEveryStripAndOmitsUnrelatedWindowKin
 // leave the workbench layout it had, which promoting brings back.
 void ChromeInteractionTest::stripCustomizationsSurviveWindowKindConversions()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow();

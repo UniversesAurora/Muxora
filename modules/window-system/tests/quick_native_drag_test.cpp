@@ -104,7 +104,7 @@ private slots:
 
     void carriedWindowsMoveInTheSystemLoopAndDropIntoStrips()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto available = qApp->primaryScreen()->availableGeometry();
@@ -189,7 +189,7 @@ private slots:
     // tab drops there as a regular one with its page.
     void theGapFollowsThePointerEachTimeTheTabComesBack()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto appearance = manager.tabAppearance();
         appearance.multiline = true; appearance.stickyMultiline = true;
         appearance.stickyTabsOnSeparateRow = true; appearance.showNewTabButton = false;

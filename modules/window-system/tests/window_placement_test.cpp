@@ -139,7 +139,7 @@ void WindowPlacementTest::normalizationUsesAllLogicalScreenAreas()
 // user's later moves, and hiding it again, are kept.
 void WindowPlacementTest::newWorkbenchesFitTheirInitialScreen()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto area = qApp->primaryScreen()->availableGeometry();
@@ -170,7 +170,7 @@ void WindowPlacementTest::firstFullscreenHasAVisibleRestorePlacement_data()
 void WindowPlacementTest::firstFullscreenHasAVisibleRestorePlacement()
 {
     QFETCH(int, modeValue); QFETCH(bool, zen);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto mode = ViewMode(modeValue);
@@ -192,7 +192,7 @@ void WindowPlacementTest::firstFullscreenHasAVisibleRestorePlacement()
 void WindowPlacementTest::movingAndResizingNotifyTheHost()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto id = createFixture(manager, floating);
@@ -223,7 +223,7 @@ void WindowPlacementTest::movingAndResizingNotifyTheHost()
 void WindowPlacementTest::freshManagerRestoresNormalPlacement()
 {
     QFETCH(bool, floating);
-    WindowManager original(WindowManager::Presentation::External);
+    WindowManager original;
     QuickWorkspace originalWorkspace(original);
     useContentFactory(originalWorkspace);
     const auto id = createFixture(original, floating);
@@ -235,7 +235,7 @@ void WindowPlacementTest::freshManagerRestoresNormalPlacement()
     QTRY_COMPARE(window->geometry(), expected);
     const auto snapshot = original.saveLayout();
     originalWorkspace.window(id)->hide();
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     useContentFactory(restoredWorkspace);
 
@@ -262,7 +262,7 @@ void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement_data()
 void WindowPlacementTest::maximizeStateChangeNotifiesTheHost()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto id = createFixture(manager, floating);
@@ -284,7 +284,7 @@ void WindowPlacementTest::maximizeStateChangeNotifiesTheHost()
 void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement()
 {
     QFETCH(bool, floating); QFETCH(bool, maximized);
-    WindowManager original(WindowManager::Presentation::External);
+    WindowManager original;
     QuickWorkspace originalWorkspace(original);
     useContentFactory(originalWorkspace);
     const auto id = createFixture(original, floating);
@@ -304,7 +304,7 @@ void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement()
     QCOMPARE(recordGeometry(windowRecord(snapshot, id)), expected);
     QCOMPARE(windowRecord(snapshot, id).value("maximized").toBool(), maximized);
     window->hide();
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
@@ -321,7 +321,7 @@ void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement()
 void WindowPlacementTest::partiallyOffscreenSnapshotsBecomeReachable()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     useContentFactory(managerWorkspace);
     const auto id = createFixture(manager, floating);
@@ -344,7 +344,7 @@ void WindowPlacementTest::partiallyOffscreenSnapshotsBecomeReachable()
 void WindowPlacementTest::restoringOverAnExistingMaximizedWindowHonorsNormalState()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     useContentFactory(managerWorkspace);
     const auto id = createFixture(manager, floating);
@@ -364,7 +364,7 @@ void WindowPlacementTest::restoringOverAnExistingMaximizedWindowHonorsNormalStat
 
 void WindowPlacementTest::queuedNotificationDoesNotOutliveAClosedWindow()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     useContentFactory(managerWorkspace);
     const auto root = manager.createWindow();

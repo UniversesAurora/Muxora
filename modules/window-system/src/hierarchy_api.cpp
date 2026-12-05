@@ -1,125 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "window_manager_p.hpp"
-#include <QVBoxLayout>
 #include <QScopeGuard>
 
 namespace window_system {
+// The presentation moves each source tab's bars to its pane.
 bool WindowManager::prepareHierarchyBars(const QVector<QPair<TabId, PaneId>> &tabs) {
     const QPointer<WindowManager> self(this);
-    if (d->presentation == Presentation::External) {
-        emit hierarchyBarsRequested(tabs);
-        return bool(self);
-    }
-    ++d->geometryUpdateDepth;
-    const auto releaseGeometry = qScopeGuard([self] {
-        if (self)
-            --self->d->geometryUpdateDepth;
-    });
-    struct PendingBar {
-        PaneId pane;
-        bool top;
-        QPointer<QWidget> content, outer, previous;
-    };
-    QVector<PendingBar> pending;
-    for (const auto &[tab, pane] : tabs) {
-        const QPointer<TabContent> view = d->tabs.value(tab);
-        const auto content = d->panes.value(pane);
-        for (bool top : {true, false}) {
-            if ((view && d->tabs.value(tab) != view) || d->panes.value(pane) != content ||
-                d->model.tabForPane(pane).isNull())
-                break;
-            const auto previous = (top ? d->paneTopBars : d->paneBottomBars).value(pane);
-            QPointer<QWidget> outer;
-            if (view)
-                outer = top ? view->takeTopBar(d->storage) : view->takeBottomBar(d->storage);
-            else
-                outer = top ? d->pendingTabTopBars.take(tab) : d->pendingTabBottomBars.take(tab);
-            if (!self)
-                return false;
-            if (!outer)
-                continue;
-            // Take every outer bar before combining ownership. The handoff
-            // leaves the old pane presentations untouched until refresh.
-            pending.append({pane, top, content, outer, previous});
-        }
-    }
-    const auto discard = [this](const QPointer<QWidget> &bar) {
-        if (bar && (!bar->parentWidget() || bar->parentWidget() == d->storage))
-            bar->deleteLater();
-    };
-    for (const auto &item : pending) {
-        if (!self)
-            return false;
-        const auto pane = item.pane;
-        const bool top = item.top;
-        const auto outer = item.outer, previous = item.previous;
-        if (!outer)
-            continue;
-        auto current = [&] {
-            return item.content && !d->model.tabForPane(pane).isNull() &&
-                   d->panes.value(pane) == item.content &&
-                   (top ? d->paneTopBars : d->paneBottomBars).value(pane) == previous;
-        };
-        if (!current()) {
-            discard(outer);
-            continue;
-        }
-        auto &bars = top ? d->paneTopBars : d->paneBottomBars;
-        if (!previous) {
-            bars.insert(pane, outer);
-            outer->setParent(d->storage);
-            if (!self)
-                return false;
-            continue;
-        }
-        const QPointer<QWidget> combined = new QWidget(d->storage);
-        combined->setObjectName("ConvertedPaneBars");
-        combined->setProperty("windowSystemManaged", true);
-        auto *layout = new QVBoxLayout(combined);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(0);
-        bars.insert(pane, combined);
-        const auto stillOwned = [&] {
-            return combined && item.content && !d->model.tabForPane(pane).isNull() &&
-                   d->panes.value(pane) == item.content &&
-                   (top ? d->paneTopBars : d->paneBottomBars).value(pane) == combined;
-        };
-        if (top)
-            layout->addWidget(outer);
-        else
-            layout->addWidget(previous);
-        if (!self || !combined)
-            return false;
-        if (!stillOwned()) {
-            discard(combined);
-            discard(outer);
-            continue;
-        }
-        if (top) {
-            if (previous)
-                layout->addWidget(previous);
-        } else if (outer)
-            layout->addWidget(outer);
-        if (!self)
-            return false;
-        if (!stillOwned()) {
-            discard(combined);
-            continue;
-        }
-        if (outer)
-            outer->show();
-        if (!self)
-            return false;
-        if (!stillOwned()) {
-            discard(combined);
-            continue;
-        }
-        if (previous)
-            previous->show();
-        if (!self)
-            return false;
-    }
-    return true;
+    emit hierarchyBarsRequested(tabs);
+    return bool(self);
 }
 
 void WindowManager::usePerPaneBars(TabId tab) {

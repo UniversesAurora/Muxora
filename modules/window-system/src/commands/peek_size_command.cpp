@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <QCoreApplication>
 #include "peek_size_command.hpp"
+#include "size_limits.hpp"
 #include <window_system/window_manager.hpp>
 
 #include <QMetaType>
@@ -37,7 +38,7 @@ bool dimension(const QVariant& value, int minimum, int& result)
     }
     bool valid = false;
     const double number = value.toDouble(&valid);
-    if (!valid || !std::isfinite(number) || (number != 0 && number < minimum) || number > QWIDGETSIZE_MAX
+    if (!valid || !std::isfinite(number) || (number != 0 && number < minimum) || number > maximumSize
         || std::floor(number) != number) return false;
     result = int(number);
     return true;
@@ -58,10 +59,10 @@ bool chooseSize(WindowManager* manager, const CommandContext& context, TabId tab
     const auto suffix = QCoreApplication::translate("WindowSystem", " px");
     request.fields = {
         {QStringLiteral("PeekWidthInput"), QCoreApplication::translate("WindowSystem", "&Width"), DialogField::Kind::Integer,
-         current.width.value_or(0), 0, QWIDGETSIZE_MAX, suffix,
+         current.width.value_or(0), 0, maximumSize, suffix,
          vertical ? QCoreApplication::translate("WindowSystem", "Default width") : QCoreApplication::translate("WindowSystem", "Fill width")},
         {QStringLiteral("PeekHeightInput"), QCoreApplication::translate("WindowSystem", "&Height"), DialogField::Kind::Integer,
-         current.height.value_or(0), 0, QWIDGETSIZE_MAX, suffix,
+         current.height.value_or(0), 0, maximumSize, suffix,
          vertical ? QCoreApplication::translate("WindowSystem", "Fill height") : QCoreApplication::translate("WindowSystem", "Default height")}};
     request.acceptable = [](const QVariantMap& values) {
         return acceptableSize(values.value("PeekWidthInput").toInt(), values.value("PeekHeightInput").toInt());

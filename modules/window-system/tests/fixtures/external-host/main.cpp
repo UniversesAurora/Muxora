@@ -18,7 +18,7 @@ int main(int argc, char** argv)
     if (!translations.installLanguage(window_system::UiLanguage::English)) return 124;
     // The installed package has no presentation: the manager runs the model,
     // commands and notifications for a host that draws the windows itself.
-    window_system::WindowManager windows(window_system::WindowManager::Presentation::External);
+    window_system::WindowManager windows;
     const auto root = windows.createWindow();
     if (!windows.setStatusItemVisible(root, "workspace", false)
         || windows.statusItemVisible(root, "workspace")

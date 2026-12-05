@@ -19,7 +19,7 @@ private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void newCompleteWindowStartsItsHostTabBeforeCloseEmptyPolicy()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto original=manager.createWindow(); manager.addTab(original,{"old","notes",{}});
@@ -33,7 +33,7 @@ private slots:
     }
     void newWindowCreationChecksFactoryLifetime()
     {
-        auto manager=std::make_unique<WindowManager>(WindowManager::Presentation::External); const auto w=manager->createWindow(); manager->addTab(w,{"a","notes",{}});
+        auto manager=std::make_unique<WindowManager>(); const auto w=manager->createWindow(); manager->addTab(w,{"a","notes",{}});
         QPointer<WindowManager> observed(manager.get()); QVERIFY(manager->commands().add({"host.new","new","file",{},{},[&](const CommandContext&){manager.reset();return true;}}));
         QVERIFY(manager->setTabCreationCommands("host.new",{"host.new"})); QVERIFY(!manager->execute("window.new",{},w)); QVERIFY(!observed);
     }
@@ -45,7 +45,7 @@ private slots:
     void adjacentCommitReturnsItsStableIdAfterNotification()
     {
         QFETCH(bool, destroyManager);
-        auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+        auto manager = std::make_unique<WindowManager>();
         const auto window = manager->createWindow();
         const auto original = manager->addTab(window, {"original", "label", {}});
         const auto group = manager->model().groupForTab(original);
@@ -72,7 +72,7 @@ private slots:
     void splitCommandsSurviveListenersThatDestroyTheManager()
     {
         QFETCH(QString, command);
-        auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+        auto manager = std::make_unique<WindowManager>();
         const auto window = manager->createWindow();
         manager->addTab(window, {"original", "label", {}});
         QPointer<WindowManager> owner(manager.get());
@@ -82,7 +82,7 @@ private slots:
     }
     void colorCommandsRejectUnknownPresetsAndPersistSelections()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto w=manager.createWindow();const auto a=manager.addTab(w,{"a","notes",{}});
@@ -93,7 +93,7 @@ private slots:
     }
     void groupMovementAndCloseUseTheCapturedGroup()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         const auto first=manager.createWindow(),second=manager.createWindow();
         const auto a=manager.addTab(first,{"a","notes",{}}),b=manager.addTab(first,{"b","notes",{}});
         manager.addTab(second,{"target","notes",{}}); const auto group=manager.model().groupForTab(a);
@@ -110,7 +110,7 @@ private slots:
     void sortCommandsUseAllSixRecordedOrders()
     {
         QFETCH(QString, command); QFETCH(int, sorting);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -132,7 +132,7 @@ private slots:
     }
     void groupMovesPreserveAllLiveWidgets()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto first = manager.createWindow(), second = manager.createWindow();
@@ -153,7 +153,7 @@ private slots:
     }
     void groupCloseRespectsGuardAndCopiedMembership()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -169,7 +169,7 @@ private slots:
     }
     void colorSelectionSurvivesLayoutRestart()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -178,7 +178,7 @@ private slots:
         QVERIFY(manager.setTabColor(tab, "green"));
         QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
         const auto snapshot = manager.saveLayout();
-        WindowManager restored(WindowManager::Presentation::External);
+        WindowManager restored;
         int calls = 0;
         QuickWorkspace restoredWorkspace(restored);
         restoredWorkspace.setContentFactory([&](const TabOptions&, PaneId) { ++calls; return new QQuickItem; });
@@ -189,7 +189,7 @@ private slots:
     }
     void validColorIdMatchingOldCancelMarkerWorksThroughCommand()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         const auto window = manager.createWindow(); const auto tab = manager.addTab(window,{"a","notes",{}});
         auto appearance = manager.tabAppearance(); auto preset = appearance.colors.first(); preset.id = "__cancel__"; preset.name = "Custom";
         appearance.colors.append(preset); QVERIFY(manager.setTabAppearance(appearance));
@@ -205,7 +205,7 @@ private slots:
     void pinnedTabBarsAcceptAllSixSortCommands()
     {
         QFETCH(int,edge); QFETCH(int,sorting);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -232,7 +232,7 @@ private slots:
     }
     void autoHideRailDoesNotAdvertiseHiddenInternalGroupSort()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(); const auto tab = manager.addTab(window,{"a","notes",{}});
@@ -249,7 +249,7 @@ private slots:
     void wholeGroupExchangeIncludesPinnedNeighbors()
     {
         QFETCH(int,direction);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -293,7 +293,7 @@ private slots:
     }
     void exchangeAndMergeCommandsUseExplicitTargetWithoutRecreatingContent()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto first = manager.createWindow(), second = manager.createWindow();
@@ -322,7 +322,7 @@ private slots:
     void directionalMergeIncludesPinnedGroupsAndAppendsInStableOrder()
     {
         QFETCH(int,direction);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -351,7 +351,7 @@ private slots:
     }
     void fixedGroupsParticipateInExplicitReparentAndDetachCommands()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto root = manager.createWindow(), targetWindow = manager.createWindow();
@@ -399,7 +399,7 @@ private slots:
     void collectingGroupsLeavesThePeekClosed()
     {
         QFETCH(int, edge); QFETCH(bool, floating); QFETCH(bool, pinned);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto owner = manager.createWindow();
@@ -434,7 +434,7 @@ private slots:
     void detachedGroupsInheritTheDestinationKindVisibilityDefaults()
     {
         QFETCH(bool, floating);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto source = manager.createWindow();
@@ -471,7 +471,7 @@ private slots:
     void directionalGroupExchangeWrapsWithinTheVisibleGroupLayer()
     {
         QFETCH(int,direction);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -492,7 +492,7 @@ private slots:
     }
     void canceledNamedCollectionLayerRegistersNoCommandsOrStorage()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         const auto window = manager.createWindow(); manager.addTab(window,{"a","notes",{}});
         for (const auto& command : manager.commands().commands()) QVERIFY(!command.id.startsWith("collection."));
         const auto snapshot = manager.saveLayout(); QVERIFY(!snapshot.contains("savedCollections"));
@@ -513,7 +513,7 @@ private slots:
     void groupTargetArgumentsRejectInvalidNumbersAtomically()
     {
         QFETCH(QString, command); QFETCH(QString, argument); QFETCH(QVariant, invalid);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();

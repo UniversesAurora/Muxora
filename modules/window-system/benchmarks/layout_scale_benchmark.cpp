@@ -212,7 +212,7 @@ void addResult(Report& report, const QString& scenario, int tabs, const QVector<
 std::unique_ptr<Workspace> openWorkspace()
 {
     auto workspace = std::make_unique<Workspace>();
-    workspace->manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    workspace->manager = std::make_unique<WindowManager>();
     workspace->view = std::make_unique<QuickWorkspace>(*workspace->manager);
     workspace->view->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     WindowOptions options;
@@ -247,7 +247,7 @@ QJsonObject restoreSnapshot(int tabs)
 
     // A manager without a presentation saves no window placement; the
     // snapshot gives the restored window its own.
-    WindowManager seed(WindowManager::Presentation::External);
+    WindowManager seed;
     auto snapshot = seed.saveLayout();
     snapshot.insert(QStringLiteral("model"), model.toJson());
     QJsonArray panes;

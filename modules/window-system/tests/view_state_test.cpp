@@ -155,7 +155,7 @@ private slots:
 void ViewStateTest::fullscreenScopesPreserveWindowVisibility()
 {
     QFETCH(ViewMode, mode);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     WindowOptions options; options.toolbarsVisible = options.statusBarVisible = options.tabBarsVisible = options.sideBarsVisible = false;
     const auto fixture = createModelFixture(manager, options);
     const BarVisibility hidden{false, false, false, false};
@@ -174,7 +174,7 @@ void ViewStateTest::fullscreenScopesPreserveWindowVisibility()
 void ViewStateTest::explicitBarChangesApplyAcrossScopesOnlyInThisWindow()
 {
     QFETCH(ViewMode, mode); QFETCH(WindowBar, bar);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto first = createModelFixture(manager);
     const auto second = createModelFixture(manager);
     const auto preferences = manager.preferredBarVisibility(first.window);
@@ -201,7 +201,7 @@ void ViewStateTest::explicitBarChangesApplyAcrossScopesOnlyInThisWindow()
 void ViewStateTest::zenPreservesPreferencesAndShowRestoresThem()
 {
     QFETCH(ViewMode, mode); QFETCH(WindowBar, bar);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto first = createModelFixture(manager);
     const auto second = createModelFixture(manager);
     QVERIFY(manager.setViewMode(first.window, mode));
@@ -238,7 +238,7 @@ void ViewStateTest::zenPreservesPreferencesAndShowRestoresThem()
 
 void ViewStateTest::changingScopeRetainsContentAndExitingRestoresNormalBars()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
@@ -262,7 +262,7 @@ void ViewStateTest::changingScopeRetainsContentAndExitingRestoresNormalBars()
 
 void ViewStateTest::focusedTargetNavigationLeavesOnlyTheFocusedScope()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto fixture = createModelFixture(manager);
     QVERIFY(manager.setViewMode(fixture.window, ViewMode::GroupFullscreen));
     QVERIFY(manager.activateTab(fixture.otherTab));
@@ -277,7 +277,7 @@ void ViewStateTest::focusedTargetNavigationLeavesOnlyTheFocusedScope()
 
 void ViewStateTest::groupScopeFollowsItsSelectedTab()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto fixture = createModelFixture(manager);
     QVERIFY(manager.moveTab(fixture.otherTab, manager.model().groupForTab(fixture.tab)));
     QVERIFY(manager.activateTab(fixture.tab));
@@ -289,7 +289,7 @@ void ViewStateTest::groupScopeFollowsItsSelectedTab()
 
 void ViewStateTest::paneScopeFollowsItsStablePaneWithinTheWindow()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
@@ -313,7 +313,7 @@ void ViewStateTest::removingFocusedTargetsRestoresNormalView_data()
 void ViewStateTest::removingFocusedTargetsRestoresNormalView()
 {
     QFETCH(bool, pane);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto fixture = createModelFixture(manager);
     QVERIFY(manager.setViewMode(fixture.window, pane ? ViewMode::PaneFullscreen : ViewMode::GroupFullscreen));
     QVERIFY(manager.setZenMode(fixture.window, true));
@@ -325,7 +325,7 @@ void ViewStateTest::removingFocusedTargetsRestoresNormalView()
 
 void ViewStateTest::invalidOperationsLeaveStateUnchanged()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
@@ -351,7 +351,7 @@ void ViewStateTest::fullscreenAndZenRestartPreserveNormalPlacement_data()
 void ViewStateTest::fullscreenAndZenRestartPreserveNormalPlacement()
 {
     QFETCH(ViewMode, mode); QFETCH(bool, zen); QFETCH(bool, maximized);
-    WindowManager original(WindowManager::Presentation::External);
+    WindowManager original;
     QuickWorkspace workspace(original);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(original);
@@ -376,7 +376,7 @@ void ViewStateTest::fullscreenAndZenRestartPreserveNormalPlacement()
     QCOMPARE(savedPlacement(saved), normal);
     QVERIFY(!saved.value("toolbarsVisible").toBool());
     source->hide();
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
@@ -399,7 +399,7 @@ void ViewStateTest::fullscreenAndZenRestartPreserveNormalPlacement()
 void ViewStateTest::nonPersistentWindowFieldsAreRejected()
 {
     QFETCH(ViewMode, mode); QFETCH(bool, zen); QFETCH(bool, maximized);
-    WindowManager original(WindowManager::Presentation::External);
+    WindowManager original;
     QuickWorkspace workspace(original);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(original);
@@ -417,7 +417,7 @@ void ViewStateTest::nonPersistentWindowFieldsAreRejected()
         }
         record.insert("viewState", state);
     });
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     int created = 0;
     QuickWorkspace restoredWorkspace(restored);
     restoredWorkspace.setContentFactory([&](const TabOptions&, PaneId) { ++created; return new QQuickItem; });
@@ -452,7 +452,7 @@ void ViewStateTest::oversizedFullscreenSnapshotsRestoreVisibleNormalPlacement()
     constexpr int maximumWindowSize = (1 << 24) - 1;
     QVERIFY(outside.width() <= maximumWindowSize && outside.height() <= maximumWindowSize);
     QVERIFY(qAbs(qint64(outside.x())) <= maximumWindowSize && qAbs(qint64(outside.y())) <= maximumWindowSize);
-    WindowManager original(WindowManager::Presentation::External);
+    WindowManager original;
     QuickWorkspace workspace(original);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(original);
@@ -478,7 +478,7 @@ void ViewStateTest::oversizedFullscreenSnapshotsRestoreVisibleNormalPlacement()
     });
     QCOMPARE(savedPlacement(windowRecord(snapshot, fixture.window)), outside);
     source->hide();
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
@@ -508,7 +508,7 @@ void ViewStateTest::oversizedFullscreenSnapshotsRestoreVisibleNormalPlacement()
 
 void ViewStateTest::omittedOptionalDisplayFlagsUseDefaults()
 {
-    WindowManager original(WindowManager::Presentation::External);
+    WindowManager original;
     QuickWorkspace workspace(original);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(original);
@@ -517,7 +517,7 @@ void ViewStateTest::omittedOptionalDisplayFlagsUseDefaults()
     changeWindowRecord(snapshot, fixture.window, [](QJsonObject& record) {
         record.remove("toolbarsVisible"); record.remove("statusBarVisible");
     });
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
@@ -539,7 +539,7 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeCreatingContent_data()
 void ViewStateTest::malformedDisplaySnapshotsFailBeforeCreatingContent()
 {
     QFETCH(QString, kind);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     int created = 0;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([&](const TabOptions&, PaneId) { ++created; return new QQuickItem; });
@@ -589,7 +589,7 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeCreatingContent()
 
 void ViewStateTest::arbitraryToolbarRowsRestoreAndMalformedUnknownItemsFail()
 {
-    WindowManager original(WindowManager::Presentation::External);
+    WindowManager original;
     QuickWorkspace workspace(original);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(original);
@@ -606,7 +606,7 @@ void ViewStateTest::arbitraryToolbarRowsRestoreAndMalformedUnknownItemsFail()
         settings.insert("future-one", QJsonObject{{"visible", true}, {"width", -1}, {"excluded", QJsonArray{"future-action"}}});
         strips.insert("strips", settings); record.insert("strips", strips);
     });
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
@@ -628,7 +628,7 @@ void ViewStateTest::arbitraryToolbarRowsRestoreAndMalformedUnknownItemsFail()
 
 void ViewStateTest::viewNotificationAllowsManagerDestruction()
 {
-    auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    auto manager = std::make_unique<WindowManager>();
     const auto fixture = createModelFixture(*manager);
     QPointer<WindowManager> observer(manager.get());
     QObject::connect(manager.get(), &WindowManager::layoutChanged, qApp, [&] { manager.reset(); });
@@ -640,7 +640,7 @@ void ViewStateTest::viewNotificationAllowsManagerDestruction()
 void ViewStateTest::zenFromNormalEntersTheConfiguredScopeAtomically()
 {
     QFETCH(ViewMode, mode);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
@@ -669,7 +669,7 @@ void ViewStateTest::zenFromNormalEntersTheConfiguredScopeAtomically()
 
 void ViewStateTest::zenKeepsAnExistingScopeAndRequiresValidContent()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
@@ -688,7 +688,7 @@ void ViewStateTest::zenKeepsAnExistingScopeAndRequiresValidContent()
 
 void ViewStateTest::zenDefaultScopePersistsAndRejectsInvalidValues()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
     const auto fixture = createModelFixture(manager);
@@ -697,7 +697,7 @@ void ViewStateTest::zenDefaultScopePersistsAndRejectsInvalidValues()
     auto behavior = manager.behavior(); behavior.zenFullscreenMode = ViewMode::PaneFullscreen; manager.setBehavior(behavior);
     auto snapshot = manager.saveLayout();
     QCOMPARE(snapshot.value("behavior").toObject().value("zenFullscreenMode"), QJsonValue(int(ViewMode::PaneFullscreen)));
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     int created = 0;
     QuickWorkspace restoredWorkspace(restored);
     restoredWorkspace.setContentFactory([&](const TabOptions&, PaneId) { ++created; return new QQuickItem; });
@@ -725,7 +725,7 @@ void ViewStateTest::zenDefaultScopePersistsAndRejectsInvalidValues()
 
 void ViewStateTest::zenEntryNotificationAllowsManagerDestruction()
 {
-    auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External); const auto fixture = createModelFixture(*manager);
+    auto manager = std::make_unique<WindowManager>(); const auto fixture = createModelFixture(*manager);
     QPointer<WindowManager> retained(manager.get());
     connect(manager.get(), &WindowManager::layoutChanged, qApp, [&] { manager.reset(); });
     auto* raw = manager.get(); QVERIFY(raw->setZenMode(fixture.window, true)); QVERIFY(!retained);

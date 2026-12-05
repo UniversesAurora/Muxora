@@ -168,7 +168,7 @@ void ToolbarPolicyTest::policyRequestsDuringDragUseTheCommittedRows()
 // at the right edge when the window widens.
 void ToolbarPolicyTest::savedContentTitleRecoversMenuResetAndRightAnchoring()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow(WindowKind::Workbench, {"Regression", QSize(1319, 843)});
@@ -232,7 +232,7 @@ void ToolbarPolicyTest::windowTitlePolicyCannotBeChanged_data()
 void ToolbarPolicyTest::windowTitlePolicyCannotBeChanged()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -259,7 +259,7 @@ void ToolbarPolicyTest::windowTitlePolicyCannotBeChanged()
 // toggles.
 void ToolbarPolicyTest::sizingCommandChangesOnlyTheRequestedStrip()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow();

@@ -42,7 +42,7 @@ struct Workspace {
         return true;
     }
 
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     int created = 0;
 };

@@ -37,7 +37,7 @@ void windowKinds()
 
 // A shown workbench, or a floating window over one, with a tab.
 struct Fixture {
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId id;
     TabId tab;
@@ -304,7 +304,7 @@ void CaptionStripTest::captionButtonsFollowTheOrderAndAct()
 // unknown values are rejected, and a layout without it keeps the default.
 void CaptionStripTest::captionButtonOrderIsSavedWithTheBehavior()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     manager.createWindow();
     QCOMPARE(manager.behavior().captionButtonOrder, CaptionButtonOrder::Windows);
     const struct { CaptionButtonOrder order; const char* key; } orders[] = {
@@ -313,19 +313,19 @@ void CaptionStripTest::captionButtonOrderIsSavedWithTheBehavior()
         auto behavior = manager.behavior(); behavior.captionButtonOrder = expected.order; manager.setBehavior(behavior);
         const auto snapshot = manager.saveLayout();
         QCOMPARE(snapshot.value("behavior").toObject().value("captionButtonOrder").toString(), QString::fromLatin1(expected.key));
-        WindowManager restored(WindowManager::Presentation::External);
+        WindowManager restored;
         QVERIFY(restored.restoreLayout(snapshot).ok);
         QCOMPARE(restored.behavior().captionButtonOrder, expected.order);
     }
     for (const QJsonValue& value : {QJsonValue("mac"), QJsonValue(true), QJsonValue(2)}) {
         auto invalid = manager.saveLayout(); auto settings = invalid.value("behavior").toObject();
         settings.insert("captionButtonOrder", value); invalid.insert("behavior", settings);
-        WindowManager rejected(WindowManager::Presentation::External);
+        WindowManager rejected;
         QVERIFY(!rejected.restoreLayout(invalid).ok);
     }
     auto missing = manager.saveLayout(); auto settings = missing.value("behavior").toObject();
     settings.remove("captionButtonOrder"); missing.insert("behavior", settings);
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QVERIFY(restored.restoreLayout(missing).ok);
     QCOMPARE(restored.behavior().captionButtonOrder, CaptionButtonOrder::Windows);
 }

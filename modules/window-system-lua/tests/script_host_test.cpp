@@ -134,7 +134,7 @@ class ScriptHostTest final : public QObject {
 };
 void ScriptHostTest::foldersApiFollowsTheModel() {
     // Tab folders (tab strip design 12) through the Lua adapter.
-    WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow();
+    WindowManager manager; const auto window = manager.createWindow();
     const auto a = addModelTab(manager, window, "A"), b = addModelTab(manager, window, "B"), c = addModelTab(manager, window, "C");
     const auto group = manager.model().groupForTab(a);
     const auto id = [](QUuid value) { return value.toString(QUuid::WithoutBraces); };
@@ -165,7 +165,7 @@ void ScriptHostTest::foldersApiFollowsTheModel() {
     QVERIFY(manager.model().validate());
 }
 void ScriptHostTest::hierarchyConversionsKeepTheSamePaneObjects() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -197,7 +197,7 @@ void ScriptHostTest::hierarchyConversionsKeepTheSamePaneObjects() {
     QVERIFY(manager.model().validate());
 }
 void ScriptHostTest::stateAndLiveQueriesUseValuesOnly() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -217,7 +217,7 @@ void ScriptHostTest::stateAndLiveQueriesUseValuesOnly() {
     QVERIFY(manager.tabAppearance().showNumbers);
 }
 void ScriptHostTest::luaCommandsSupportMultipleChordBindings() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickEditors editors(manager);
     auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window);
@@ -261,7 +261,7 @@ void ScriptHostTest::sameCommandPrefixBindingsAreAtomicAndRestoreOnUnload_data()
 void ScriptHostTest::sameCommandPrefixBindingsAreAtomicAndRestoreOnUnload() {
     QFETCH(bool, oldIsShort);
     QFETCH(bool, replace);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -325,7 +325,7 @@ void ScriptHostTest::internalShortcutPrefixAliasesAreRejected_data() {
 void ScriptHostTest::internalShortcutPrefixAliasesAreRejected() {
     QFETCH(bool, shortFirst);
     QFETCH(bool, replace);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     Command target;
@@ -358,7 +358,7 @@ void ScriptHostTest::internalShortcutPrefixAliasesAreRejected() {
     QCOMPARE(host.resourceCounts()["bindings"].toInt(), 0);
 }
 void ScriptHostTest::exactShortcutAliasesUpdateArgumentsWithoutDuplicates() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -394,7 +394,7 @@ void ScriptHostTest::exactShortcutAliasesUpdateArgumentsWithoutDuplicates() {
     QCOMPARE(manager.commands().bindings("fixture.arguments"), original);
 }
 void ScriptHostTest::sharedShortcutContinuationsRemainReachable() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickEditors editors(manager);
     const auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window);
@@ -428,7 +428,7 @@ void ScriptHostTest::sharedShortcutContinuationsRemainReachable() {
     QVERIFY(editor->property("text").toString().isEmpty());
 }
 void ScriptHostTest::explicitCommandContextDoesNotFollowLaterFocus() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     const auto original = addModelTab(manager, window, "Original");
     const auto captured = manager.context(window);
@@ -447,7 +447,7 @@ void ScriptHostTest::explicitCommandContextDoesNotFollowLaterFocus() {
     QVERIFY(manager.model().tab(other));
 }
 void ScriptHostTest::layoutOperationsKeepContentIdentity() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     auto window = manager.createWindow();
@@ -474,7 +474,7 @@ void ScriptHostTest::layoutOperationsKeepContentIdentity() {
     QVERIFY(manager.model().validate());
 }
 void ScriptHostTest::stickyTabsAreScriptable() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     addModelTab(manager, window, "First");
     const auto second = addModelTab(manager, window, "Second");
@@ -497,7 +497,7 @@ void ScriptHostTest::stickyTabsAreScriptable() {
     QVERIFY(!reply.values[0].toBool());
 }
 void ScriptHostTest::customChromeIsReleasedWithItsScriptGeneration() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     auto window = manager.createWindow();
@@ -522,7 +522,7 @@ void ScriptHostTest::customChromeIsReleasedWithItsScriptGeneration() {
         QCOMPARE(count.toInt(), 0);
 }
 void ScriptHostTest::initializationFailureReleasesPartialRegistrations() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -539,7 +539,7 @@ void ScriptHostTest::initializationFailureReleasesPartialRegistrations() {
     QVERIFY(run(host, "return 2+2").ok);
 }
 void ScriptHostTest::reloadReplacesFunctionsAndRestoresUnderlyingBindings() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     addModelTab(manager, window);
     const auto original = manager.commands().bindings("workspace.closeTab");
@@ -562,7 +562,7 @@ void ScriptHostTest::reloadReplacesFunctionsAndRestoresUnderlyingBindings() {
     QCOMPARE(manager.commands().bindings("workspace.closeTab"), original);
 }
 void ScriptHostTest::eventCallbacksAreBoundedAndCanUnsubscribe() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -586,7 +586,7 @@ void ScriptHostTest::eventCallbacksAreBoundedAndCanUnsubscribe() {
     QTRY_COMPARE(host.runtime()->retainedCallbacks(), 0);
 }
 void ScriptHostTest::eventCallbacksPreserveOrderAndReleaseQueuedValues() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -609,7 +609,7 @@ void ScriptHostTest::eventCallbacksPreserveOrderAndReleaseQueuedValues() {
     QTRY_COMPARE(host.runtime()->retainedCallbacks(), 0);
 }
 void ScriptHostTest::overloadedRuntimeDoesNotStrandEventResources() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -630,7 +630,7 @@ void ScriptHostTest::overloadedRuntimeDoesNotStrandEventResources() {
     QTRY_COMPARE(host.runtime()->pendingRejections(), 0);
 }
 void ScriptHostTest::timersAreCancelledOnUnloadAndOneShotsReleaseCallbacks() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -660,7 +660,7 @@ void ScriptHostTest::standardModulesCanCallTheHostAtTopLevel_data() {
 }
 void ScriptHostTest::standardModulesCanCallTheHostAtTopLevel() {
     QFETCH(bool, duringInitialization);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window, "Before loading");
     ScriptHost host(&manager);
@@ -881,7 +881,7 @@ void ScriptHostTest::standardModuleLoadingPreservesLuaSemantics_data() {
 }
 void ScriptHostTest::standardModuleLoadingPreservesLuaSemantics() {
     QFETCH(QString, source);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -897,7 +897,7 @@ void ScriptHostTest::standardModuleLoadingPreservesLuaSemantics() {
     QCOMPARE(reply.values, QVariantList{true});
 }
 void ScriptHostTest::nestedModuleLoadingCanYieldThroughUserCoroutines() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -936,7 +936,7 @@ void ScriptHostTest::nestedModuleLoadingCanYieldThroughUserCoroutines() {
     QCOMPARE(manager.model().tab(tab)->title, QStringLiteral("Nested module"));
 }
 void ScriptHostTest::cancellingModuleLoadingDoesNotCacheOrContinueTheModule() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window, "Unchanged");
     ScriptHost host(&manager);
@@ -987,7 +987,7 @@ void ScriptHostTest::nonyieldableModuleLoadingHasNoHostSideEffects_data() {
 }
 void ScriptHostTest::nonyieldableModuleLoadingHasNoHostSideEffects() {
     QFETCH(QString, source);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1023,7 +1023,7 @@ void ScriptHostTest::nonyieldableModuleLoadingHasNoHostSideEffects() {
     QCOMPARE(calls, 1);
 }
 void ScriptHostTest::standardModulesUseUserPathsAndPackageLoaded() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1065,7 +1065,7 @@ void ScriptHostTest::standardModulesUseUserPathsAndPackageLoaded() {
     QCOMPARE(reply.values, (QVariantList{qlonglong(42), qlonglong(1)}));
 }
 void ScriptHostTest::standardModulesAllowUserSearchersAndBinaryChunks() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1107,7 +1107,7 @@ void ScriptHostTest::standardModulesAllowUserSearchersAndBinaryChunks() {
     QCOMPARE(reply.values, QVariantList{true});
 }
 void ScriptHostTest::standardModulesReportMissingFilesAndUnavailableCLibraries() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1127,7 +1127,7 @@ void ScriptHostTest::standardModulesReportMissingFilesAndUnavailableCLibraries()
     QCOMPARE(reply.values, QVariantList{true});
 }
 void ScriptHostTest::nestedCoroutinesCanCallTheWindowHost() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1159,7 +1159,7 @@ void ScriptHostTest::nestedCoroutinesCanCallTheWindowHost() {
     QCOMPARE(manager.model().tab(tab)->title, QStringLiteral("Nested rename"));
 }
 void ScriptHostTest::cancellingANestedHostCallRejectsStaleReplies() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window, "Unchanged");
     ScriptHost host(&manager);
@@ -1188,7 +1188,7 @@ void ScriptHostTest::cancellingANestedHostCallRejectsStaleReplies() {
     QCOMPARE(recovered.values, QVariantList{tab.toString(QUuid::WithoutBraces)});
 }
 void ScriptHostTest::osExitUsesTheHostAndDoesNotTerminateAnExternalHost() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1220,7 +1220,7 @@ void ScriptHostTest::windowDisplayStateUsesSharedCommands_data() {
 }
 void ScriptHostTest::windowDisplayStateUsesSharedCommands() {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -1250,7 +1250,7 @@ void ScriptHostTest::windowDisplayStateUsesSharedCommands() {
     QCOMPARE(manager.model().tab(tab)->activePane, pane);
 }
 void ScriptHostTest::panelPoliciesCanBeConfiguredWithoutNestedExecution() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -1299,7 +1299,7 @@ void ScriptHostTest::panelPoliciesCanBeConfiguredWithoutNestedExecution() {
     QVERIFY(!panel("CommandPalette"));
 }
 void ScriptHostTest::invalidArgumentsDoNotPartiallyReplaceBindings() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1313,7 +1313,7 @@ void ScriptHostTest::invalidArgumentsDoNotPartiallyReplaceBindings() {
     QVERIFY(manager.tabBarsVisible(window));
 }
 void ScriptHostTest::scriptEffectsRespectCloseGuard() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     const auto tab = addModelTab(manager, window);
     manager.setCloseGuard([](const QVector<TabId> &) { return false; });
@@ -1325,7 +1325,7 @@ void ScriptHostTest::scriptEffectsRespectCloseGuard() {
     QVERIFY(manager.model().tab(tab));
 }
 void ScriptHostTest::registrationObserversCanDestroyTheScriptHost() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     addModelTab(manager, window);
     auto host = std::make_unique<ScriptHost>(&manager);
@@ -1341,7 +1341,7 @@ void ScriptHostTest::registrationObserversCanDestroyTheScriptHost() {
     QVERIFY(manager.model().validate());
 }
 void ScriptHostTest::layoutSnapshotsPreserveEmptyArrays() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -1357,7 +1357,7 @@ void ScriptHostTest::layoutSnapshotsPreserveEmptyArrays() {
     QVERIFY(manager.model().tab(tab));
 }
 void ScriptHostTest::appearanceAndComponentBarsUseTypedDescriptions() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -1393,7 +1393,7 @@ void ScriptHostTest::appearanceAndComponentBarsUseTypedDescriptions() {
     QCOMPARE(workspace.content(pane), originalContent.data());
 }
 void ScriptHostTest::titleClippingSettingsAreTypedAtomicAndPersistent() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     ScriptHost host(&manager);
     QVERIFY(initialize(host));
     auto reply = run(host, R"(
@@ -1453,7 +1453,7 @@ void ScriptHostTest::titleClippingSettingsAreTypedAtomicAndPersistent() {
     QVERIFY(manager.tabAppearance().clipSidebarTitles); QCOMPARE(manager.tabAppearance().maximumSidebarTitleWidth, 113);
 }
 void ScriptHostTest::inputMethodScopeSettingsAreTypedAndAtomic() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1476,7 +1476,7 @@ void ScriptHostTest::inputMethodScopeSettingsAreTypedAndAtomic() {
 }
 
 void ScriptHostTest::stickyTabSettingsAreTypedAndAtomic() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     ScriptHost host(&manager);
     QVERIFY(initialize(host));
     auto reply = run(host, R"(
@@ -1518,7 +1518,7 @@ void ScriptHostTest::stickyTabSettingsAreTypedAndAtomic() {
     QCOMPARE(manager.tabAppearance().shrinkStickyTitleWidth, 120);
 }
 void ScriptHostTest::componentServicesFollowProviderLifetime() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1541,7 +1541,7 @@ void ScriptHostTest::componentServicesFollowProviderLifetime() {
     QVERIFY(!reply.ok);
 }
 void ScriptHostTest::rejectedRegistrationsReleaseFunctionReferences() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);
@@ -1564,7 +1564,7 @@ void ScriptHostTest::rejectedRegistrationsReleaseFunctionReferences() {
     QCOMPARE(host.resourceCounts()["timers"].toInt(), 0);
 }
 void ScriptHostTest::reloadingToolbarsPreservesPerWindowAndKindLayouts() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto main = manager.createWindow();
@@ -1608,7 +1608,7 @@ void ScriptHostTest::reloadingToolbarsPreservesPerWindowAndKindLayouts() {
     QVERIFY(!QJsonDocument(manager.saveLayout()).toJson().contains("user.tools"));
 }
 void ScriptHostTest::failingPeriodicCallbacksStopAndReleaseTheirReferences() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     addModelTab(manager, window);
     ScriptHost host(&manager);

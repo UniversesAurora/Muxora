@@ -23,7 +23,7 @@ class QuickTabBarInputTest final : public QObject {
 private slots:
     void stickyTabsSurviveRangeClosesAndUnpinFromTheirQuickAction()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         auto behavior = manager.behavior();
@@ -58,7 +58,7 @@ private slots:
         QVERIFY(!manager.commands().find("workspace.closeTabs.all")->enabled(contextFor(tabs[2])));
         const auto restoredTab = manager.addTab(window, {QStringLiteral("F")});
         QTRY_VERIFY(workspace.window(window));
-        WindowManager restored(WindowManager::Presentation::External);
+        WindowManager restored;
         QuickWorkspace restoredWorkspace(restored);
         restoredWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         QVERIFY(restored.restoreLayout(manager.saveLayout()));
@@ -153,7 +153,7 @@ private slots:
     // hidden strip takes no wheel.
     void scrollbarDragScrollsWithoutSelecting()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Scrollbar"), QSize(380, 240)});
@@ -186,7 +186,7 @@ private slots:
     // A tab's close target closes it without selecting it first.
     void leftClickOnTheCloseTargetClosesWithoutSelecting()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -232,7 +232,7 @@ private slots:
         QFETCH(StickyTabCloseGuard, guard);
         const bool keyboard = guard == StickyTabCloseGuard::KeyboardAndMouse || guard == StickyTabCloseGuard::Keyboard;
         const bool mouse = guard == StickyTabCloseGuard::KeyboardAndMouse || guard == StickyTabCloseGuard::Mouse;
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto appearance = manager.tabAppearance(); appearance.preventStickyClose = guard;
         QVERIFY(manager.setTabAppearance(appearance));
         QuickWorkspace workspace(manager);
@@ -278,7 +278,7 @@ private slots:
     // changes nothing.
     void aBlockedCloseShortcutShowsAnotherGroupsTab()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Close protection groups"), QSize(900, 400)});

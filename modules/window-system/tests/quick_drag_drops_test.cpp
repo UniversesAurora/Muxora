@@ -107,7 +107,7 @@ struct Desk {
         return {};
     }
 
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
 };
 

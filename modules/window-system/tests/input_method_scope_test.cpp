@@ -156,7 +156,7 @@ private slots:
         QCOMPARE(f.backend->current, 64);
         QVERIFY(!inputMethodScopeFromKey("unknown"));
         QVERIFY(inputMethodScopeKey(InputMethodScope(-1)).isEmpty());
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto behavior = manager.behavior();
         behavior.inputMethodScope = InputMethodScope(99); behavior.closeEmptyWorkbench = true;
         manager.setBehavior(behavior);
@@ -167,7 +167,7 @@ private slots:
     // default; each one applies, is saved and restored, and the page reads
     // a change made elsewhere. Invalid saved values change nothing.
     void settingsAndPersistenceShareAllSixValues() {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         const auto window = manager.createWindow();
         manager.addTab(window, {"Editor", "test.input", {}});
         const auto settings = describeSettings(&manager, [window] { return window; });
@@ -185,7 +185,7 @@ private slots:
             QCOMPARE(manager.behavior().inputMethodScope, InputMethodScope(index));
             auto saved = manager.saveLayout();
             QCOMPARE(saved["behavior"].toObject()["inputMethodScope"].toString(), inputMethodScopeKey(InputMethodScope(index)));
-            WindowManager restored(WindowManager::Presentation::External);
+            WindowManager restored;
             QVERIFY(restored.restoreLayout(saved));
             QCOMPARE(restored.behavior().inputMethodScope, InputMethodScope(index));
             auto behavior = manager.behavior(); behavior.inputMethodScope = InputMethodScope((index + 1) % 6);

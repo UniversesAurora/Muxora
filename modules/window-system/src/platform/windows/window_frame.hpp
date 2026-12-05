@@ -10,7 +10,6 @@
 
 class QObject;
 class QWindow;
-class QWidget;
 
 namespace window_system {
 
@@ -32,26 +31,19 @@ void setNativeFrameClient(QWindow* window, NativeFrameClient client);
 // Compact carriers supply their client shape through QWindow::setMask(). The
 // same HWND keeps input/capture; only the native frame presentation changes.
 void setNativeFrameCompact(QWindow* window, bool compact);
+// Call once while the window is still hidden. Preparing its HWND before the
+// first show lets DWM own native window transitions; later calls do not start
+// an animation. Other platforms keep their ordinary Qt behavior.
 void applyNativeFrame(QWindow* window);
+// A compact carrier disappears into a tab group, rather than closing as a
+// separate window. Limit transition suppression to this commit.
 void setNativeDropCommit(QWindow* window, bool committing);
 bool handleNativeFrame(QWindow* window, void* message, qintptr* result);
+// Native state can change before Qt delivers its queued state/geometry events.
 [[nodiscard]] bool hasNormalNativePlacement(const QWindow* window);
 // The rectangle the system restores a maximized or minimized window to, as
 // QWindow::geometry() would give it; invalid before the window is created.
 [[nodiscard]] QRect nativeNormalGeometry(const QWindow* window);
-
-// Call once while the completed top-level widget is still hidden. Preparing its
-// HWND before the first show lets DWM own native window transitions; subsequent
-// calls are idempotent and do not start an animation. Qt continues to own window
-// visibility and state. Other platforms keep their ordinary Qt behavior.
-void applyNativeFrame(QWidget* window);
-// A compact carrier disappears into a tab group, rather than closing as a
-// separate window. Limit transition suppression to this commit; restore it
-// if the drop fails and the carrier survives.
-void setNativeDropCommit(QWidget* window, bool committing);
-bool handleNativeFrame(QWidget* window, void* message, qintptr* result);
-// Native state can change before Qt delivers its queued state/geometry events.
-[[nodiscard]] bool hasNormalNativePlacement(const QWidget* window);
 
 // Internal diagnostic for the write-only DWM transition attribute. This records
 // the actual native call for the current HWND, not an inferred animation state.
@@ -60,7 +52,6 @@ struct NativeTransitionConfiguration {
     qint32 result = 0;
     bool forcedDisabled = false;
 };
-[[nodiscard]] NativeTransitionConfiguration nativeTransitionConfiguration(QWidget* window);
 [[nodiscard]] NativeTransitionConfiguration nativeTransitionConfiguration(QWindow* window);
 
 // Diagnostics describe the attributes actually written for this HWND. A cached
@@ -79,7 +70,6 @@ struct NativeFrameConfiguration {
     quint32 borderColor = 0xffffffff;
     qint32 borderResult = 0;
 };
-[[nodiscard]] NativeFrameConfiguration nativeFrameConfiguration(QWidget* window);
 [[nodiscard]] NativeFrameConfiguration nativeFrameConfiguration(QWindow* window);
 
 // Counts the custom-frame paint guards reached by real native messages. The
@@ -90,7 +80,6 @@ struct NativePaintGuardActivity {
     quint64 themedPaintsSuppressed = 0;
     quint64 clientRecalculations = 0;
 };
-[[nodiscard]] NativePaintGuardActivity nativePaintGuardActivity(QWidget* window);
 [[nodiscard]] NativePaintGuardActivity nativePaintGuardActivity(QWindow* window);
 
 } // namespace window_system

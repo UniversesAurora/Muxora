@@ -62,20 +62,11 @@ QUuid spatialNeighbor(const QHash<QUuid, QRect>& rectangles, const QVector<QUuid
 }
 QHash<GroupId, QRect> WindowManager::Private::groupRects(WindowId window) const
 {
-    if (presentation == Presentation::External) return presenter ? presenter->groupRects(window) : QHash<GroupId, QRect>{};
-    const auto view = windows.value(window);
-    return view ? view->surface()->groupRects() : QHash<GroupId, QRect>{};
+    return presenter ? presenter->groupRects(window) : QHash<GroupId, QRect>{};
 }
 QHash<PaneId, QRect> WindowManager::Private::paneRects(TabId tab) const
 {
-    if (presentation == Presentation::External) return presenter ? presenter->paneRects(tab) : QHash<PaneId, QRect>{};
-    QHash<PaneId, QRect> rectangles;
-    if (const auto view = tabs.value(tab)) {
-        const auto frames = view->paneFrames();
-        for (auto it = frames.cbegin(); it != frames.cend(); ++it)
-            if (it.value()->isVisible()) rectangles.insert(it.key(), QRect(it.value()->mapToGlobal(QPoint()), it.value()->size()));
-    }
-    return rectangles;
+    return presenter ? presenter->paneRects(tab) : QHash<PaneId, QRect>{};
 }
 bool WindowManager::moveTabToWindow(TabId tab, WindowId target, Placement placement)
 {

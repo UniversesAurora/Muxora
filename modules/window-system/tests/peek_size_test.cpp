@@ -103,7 +103,7 @@ QSize windowSize()
 
 // A workbench with a central tab; side tabs are added per test.
 struct Fixture {
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     WindowId window;
     int creations = 0;
@@ -291,7 +291,7 @@ private slots:
         QCOMPARE(f.content(tab), content.data());
 
         const auto saved = manager.saveLayout();
-        WindowManager restored(WindowManager::Presentation::External);
+        WindowManager restored;
         QuickWorkspace workspace(restored);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new Content; });
         QVERIFY(restored.restoreLayout(saved));
@@ -448,7 +448,7 @@ private slots:
         QTRY_COMPARE(f.content(tab), content.data());
         const auto saved = manager.saveLayout();
 
-        WindowManager restored(WindowManager::Presentation::External);
+        WindowManager restored;
         QuickWorkspace workspace(restored);
         int creations = 0;
         workspace.setContentFactory([&](const TabOptions&, PaneId) { ++creations; return new Content; });
@@ -541,7 +541,7 @@ private slots:
     void invalidCommandArgumentsAreAtomic()
     {
         QFETCH(QVariantMap, args);
-        WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow();
+        WindowManager manager; const auto window = manager.createWindow();
         const auto tab = manager.addTab(window, {"Side", "label", {}});
         QVERIFY(manager.moveTabToEdge(tab, Edge::Right)); QVERIFY(manager.activateTab(tab));
         const auto before = manager.saveLayout(); QSignalSpy changes(&manager, &WindowManager::layoutChanged);
@@ -645,7 +645,7 @@ private slots:
 
     void aSynchronousSaverCanDeleteTheManager()
     {
-        auto* manager = new WindowManager(WindowManager::Presentation::External); QPointer<WindowManager> retained(manager);
+        auto* manager = new WindowManager; QPointer<WindowManager> retained(manager);
         const auto window = manager->createWindow();
         const auto tab = manager->addTab(window, {"Side", "label", {}});
         QVERIFY(manager->moveTabToEdge(tab, Edge::Left));
@@ -705,7 +705,7 @@ private slots:
         QCOMPARE(manager.peekSize(tab, Edge::Bottom), QSize(730, 185));
         QTRY_COMPARE(f.peek()->size().toSize(), QSize(250, available(f.dock()).height()));
         const auto saved = manager.saveLayout();
-        WindowManager restored(WindowManager::Presentation::External);
+        WindowManager restored;
         QVERIFY(restored.restoreLayout(saved));
         QCOMPARE(restored.peekSizePolicy(tab, Edge::Right), PeekSizePolicy{});
         QCOMPARE(restored.peekSize(tab, Edge::Top), QSize(730, 185));

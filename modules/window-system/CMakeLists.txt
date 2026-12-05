@@ -70,19 +70,11 @@ endif()
 add_library(WindowSystemWidgets STATIC
     src/localization/localization.cpp
     src/window_manager.cpp
-    src/input_method_scopes_widgets.cpp
     src/view_state.cpp
     src/navigation/workspace_navigation.cpp
     src/layout_persistence.cpp
-    src/chrome/workspace_window.cpp
-    src/chrome/status_bar.cpp
-    src/chrome/workspace_view.cpp
-    src/chrome/command_strip.cpp
-    src/chrome/toolbar_api.cpp
     src/custom_chrome.cpp
-    src/floating_panel.cpp
     src/commands/command_registry.cpp
-    src/commands/command_menus.cpp
     src/commands/menu_definition.cpp
     src/commands/menu_description.cpp
     src/commands/panel_rows.cpp
@@ -105,15 +97,8 @@ add_library(WindowSystemWidgets STATIC
     src/commands/toolbar_move_command.cpp
     src/commands/peek_size_command.cpp
     src/commands/command_dialogs.cpp
-    src/docking/dock_surface.cpp
-    src/docking/tab_strip.cpp
     src/docking/tab_bar.cpp
     src/docking/tab_presentation_frame.cpp
-    src/docking/edge_strip.cpp
-    src/docking/drag_presentation.cpp
-    src/docking/edge_tab_button.cpp
-    src/docking/drag_controller.cpp
-    src/panes/tab_content.cpp
     src/style/theme.cpp
     src/style/interface_appearance.cpp
     src/style/tab_appearance.cpp
@@ -230,7 +215,7 @@ qt_add_lupdate(SOURCE_TARGETS WindowSystemWidgets WindowSystemModel
     TS_FILES ${window_system_translation_sources}
     LUPDATE_TARGET window_system_lupdate OPTIONS -no-obsolete -locations none -source-language en)
 if(WIN32)
-    target_sources(WindowSystemWidgets PRIVATE src/platform/windows/window_frame_widgets.cpp src/platform/windows/window_menu_widgets.cpp src/platform/windows/font_families.cpp)
+    target_sources(WindowSystemWidgets PRIVATE src/platform/windows/font_families.cpp)
     target_link_libraries(WindowSystemWidgets PRIVATE dwmapi user32 imm32 ole32 uuid dwrite Qt6::GuiPrivate)
 endif()
 set(window_system_compile_targets WindowSystemModel WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform WindowSystemWidgets

@@ -36,7 +36,7 @@ QQuickItem* entry(QQuickWindow* menu, const QString& text)
 }
 
 struct Workspace {
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId window;
     TabId tab;

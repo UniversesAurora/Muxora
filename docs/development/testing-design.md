@@ -383,7 +383,7 @@ Qt 事件模拟与离屏渲染用于快速组件检查；真实桌面测试另�
 
 改动热路径（脚本运行时、布局刷新、绘制、按键分发等每次操作都会经过的代码）时，在同一台机器上对比改动前后的耗时，把数字写进验证日志；不能只验证功能。
 
-长标题绘制定向基准为可选目标 `window-system-title-benchmark`，负载和输出字段定义在 [基准源码](../../modules/window-system/benchmarks/title_rendering_benchmark.cpp)。它只把真实标签控件绘制到固定大小的离屏图像，不显示窗口、不发输入，也不设置依赖机器的性能阈值。首帧单列，重复绘制均值不包含控件构造和初次尺寸计算；不能据此宣称首次排版开销消失。
+定向基准都是可选目标，打开 `WINDOW_SYSTEM_BUILD_BENCHMARKS` 后才构建，不注册 CTest，也不设置依赖机器的性能阈值；构建和运行方式见本节末尾的示例。
 
 Quick 图元基准 `window-system-quick-frame-benchmark` 还需要开启 Quick 构建目标。`--scene joined-fills` 测接合表面的填充，`--scene body-resize` 测两个卡片主体的填充和保留阴影，`--scene joined-resize` 加入接合轮廓、原接合补片和主体阴影挖空，`--scene group-resize` 通过自有背板帧驱动完整保留合成，`--scene group-peek` 另测出现姿态与列透明度；其他参数与字段见 [源码](../../modules/window-system/benchmarks/quick_frame_benchmark.cpp)。它显示真实窗口，须经桌面隔离并保持屏幕工作；分别记录 GUI 准备、渲染提交墙钟、提交间隔和资源更新。`--scene split-resize` 使用真实模型比例事务与 Quick 分割布局驱动两个背板，含阴影但不含标签/宿主内容。`--scene tab-strip` 含三行标签、文字和基础装饰；`--scene tab-foreground` 含外部载荷、提起/落位、文件夹和独立阴影，显式请求四样本 MSAA。两种标签场景固定静态元数据，报告中的准备时间只含帧值更新和保留项同步；不与历史逐帧造字符串的准备时间直接比较。各场景均不含宿主内容和原生输入，不是完整应用的帧率验收。完整工作区切换标签用 `window-system-quick-workspace-benchmark`（场景见 [模块说明](../../modules/window-system/README.md)），同样须经桌面隔离；它报告提交间隔和阴影图片的生成耗时，不含宿主内容、原生输入和 GPU 执行时间。
 
@@ -397,16 +397,16 @@ $tc = Enter-Toolchain (Resolve-QtKit "" (Get-Location).Path)
 $priorPlatform = $env:QT_QPA_PLATFORM
 try {
     & $tc.Cmake --preset dev-release -DWINDOW_SYSTEM_BUILD_BENCHMARKS=ON
-    & $tc.Cmake --build out/build/dev-release --parallel 4 --target window-system-title-benchmark
+    & $tc.Cmake --build out/build/dev-release --parallel 4 --target window-system-layout-benchmark
     $env:QT_QPA_PLATFORM = "offscreen"
-    ./out/build/dev-release/modules/window-system/benchmarks/window-system-title-benchmark.exe --commit <源码版本> --out <报告文件>
+    ./out/build/dev-release/modules/window-system/benchmarks/window-system-layout-benchmark.exe --tabs 100 --commit <源码版本> --out <报告文件>
 } finally {
     $env:QT_QPA_PLATFORM = $priorPlatform
     Exit-Toolchain $tc
 }
 ```
 
-前后使用相同的标题、字体、平台、画布和迭代参数；具体数字只写进验证日志。基准目标默认关闭，普通构建和 CTest 不执行它。
+前后使用相同的参数、平台和机器；具体数字只写进验证日志。基准目标默认关闭，普通构建和 CTest 不执行它。
 
 依据工程文档的资源预算和响应目标，在固定参考机器、构建、数据量及负载下测量。首个原型建立经审阅的基线与容差，后续变更保留前后数据；失败不能通过重新定义基线解决。本地操作初始 p95 50 ms 目标和网络往返分别统计。
 

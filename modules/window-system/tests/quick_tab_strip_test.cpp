@@ -132,7 +132,7 @@ struct Managed {
         return group->tabBar()->mapToScene(QPointF(local)).toPoint();
     }
 
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId window;
     DockSurfaceItem* dock = nullptr;

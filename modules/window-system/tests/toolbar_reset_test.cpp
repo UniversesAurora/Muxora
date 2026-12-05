@@ -30,7 +30,7 @@ void windowKinds()
 
 // A shown workbench, or a floating window over one, with a tab each.
 struct Fixture {
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId id;
     QPointer<QQuickWindow> view;
@@ -194,7 +194,7 @@ void ToolbarResetTest::pickerSupportsKeyboardSelectionAndCancellation()
 
 void ToolbarResetTest::invalidRequestsLeaveTheLayoutUnchanged()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto id = manager.createWindow();
     const auto before = manager.saveLayout();
     QVERIFY(!manager.resetToolbarWidth({}, "title"));

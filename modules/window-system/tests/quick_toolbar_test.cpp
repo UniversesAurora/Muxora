@@ -73,7 +73,7 @@ private slots:
     void commandToolbarsRetainContextStateAndLifetime()
     {
         QFETCH(int, mode);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto workspace = std::make_unique<QuickWorkspace>(manager);
         workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         bool enabled = false;
@@ -155,7 +155,7 @@ private slots:
     void restoredChromeKeepsCaptionInputAndSkipsExcludedMenus()
     {
         QFETCH(bool, bottom);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         bool invoked = false;
@@ -214,7 +214,7 @@ private slots:
         QFETCH(QString, edit);
         QJsonObject saved;
         for (const bool restoring : {false, true}) {
-            WindowManager manager(WindowManager::Presentation::External);
+            WindowManager manager;
             QuickWorkspace workspace(manager);
             workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
             for (const auto* id : {"test.a", "test.b"}) {
@@ -278,7 +278,7 @@ private slots:
     // which a window created afterwards starts from.
     void aNewWindowStartsFromTheEditedLayout()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto first = manager.createWindow();
@@ -299,7 +299,7 @@ private slots:
     // menu; each choice runs the command again with its arguments.
     void toolbarCommandsOfferTheirChoicesInQuickMenus()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -330,7 +330,7 @@ private slots:
     // each choice changes the layout through the toolbar commands.
     void toolbarMenusChangeTheLayout()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -390,7 +390,7 @@ private slots:
     void handleDragsMoveStrips()
     {
         QFETCH(QString, drop);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         QVERIFY(manager.registerToolbar({"test.bar", "Commands", {"window.settings"}}));
@@ -451,7 +451,7 @@ private slots:
         QJsonObject saved;
         int width = 0;
         for (const bool restoring : {false, true}) {
-            WindowManager manager(WindowManager::Presentation::External);
+            WindowManager manager;
             QuickWorkspace workspace(manager);
             workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
             Command command;
@@ -494,7 +494,7 @@ private slots:
     // its menu hiding an entry. A floating window has none.
     void statusBarShowsMessagesItemsAndItsMenu()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         int runs = 0;

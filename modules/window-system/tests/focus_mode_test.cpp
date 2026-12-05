@@ -73,7 +73,7 @@ bool insetEqually(QRect inner, QRect outer)
 }
 
 struct Fixture {
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     Fixture() { workspace->setContentFactory([](const TabOptions&, PaneId) { return new Editor; }); }
     ~Fixture() { workspace.reset(); }

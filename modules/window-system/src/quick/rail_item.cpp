@@ -4,6 +4,7 @@
 #include "button_item.hpp"
 #include "path_item.hpp"
 #include "rail_button_item.hpp"
+#include "size_limits.hpp"
 #include "style/frame_motion.hpp"
 #include <window_system/ui_scale.hpp>
 
@@ -18,8 +19,6 @@ namespace {
 constexpr int spacing = 2;
 constexpr int scrollbarThickness = 4;
 constexpr int hoverMargin = 24;
-// The same bound as maximumExtent, without depending on Widgets.
-constexpr int maximumExtent = (1 << 24) - 1;
 } // namespace
 
 RailItem::RailItem(Edge edge, const Theme& theme, QQuickItem* parent)
@@ -101,7 +100,7 @@ void RailItem::layoutTrack()
             advance(previewExtent_);
         }
         const auto preferred = button->preferredSize();
-        const int extent = std::clamp(vertical_ ? preferred.height() : preferred.width(), 1, maximumExtent);
+        const int extent = std::clamp(vertical_ ? preferred.height() : preferred.width(), 1, maximumSize);
         button->setThickness(thickness);
         button->setPosition(vertical_ ? QPointF(0, position) : QPointF(position, 0));
         button->setSize(vertical_ ? QSizeF(thickness, extent) : QSizeF(extent, thickness));
@@ -207,7 +206,7 @@ void RailItem::setInsertionPreview(int index, int extent)
     int shown = 0;
     for (auto* button : std::as_const(buttons_)) if (button != dragged_) ++shown;
     const bool valid = index >= 0 && index <= shown && extent > 0;
-    const int nextIndex = valid ? index : -1, nextExtent = valid ? std::min(extent, maximumExtent) : 0;
+    const int nextIndex = valid ? index : -1, nextExtent = valid ? std::min(extent, maximumSize) : 0;
     if (nextIndex == previewIndex_ && nextExtent == previewExtent_) return;
     previewIndex_ = nextIndex; previewExtent_ = nextExtent;
     layoutTrack();
@@ -293,7 +292,7 @@ void RailItem::relayout(const ScrollAnchor& anchor)
     for (auto* button : std::as_const(buttons_)) {
         const auto preferred = button->preferredSize();
         thickness = std::max(thickness, vertical_ ? preferred.width() : preferred.height());
-        const int extent = std::clamp(vertical_ ? preferred.height() : preferred.width(), 1, maximumExtent);
+        const int extent = std::clamp(vertical_ ? preferred.height() : preferred.width(), 1, maximumSize);
         changed = changed || (button != dragged_ && extent != int(vertical_ ? button->height() : button->width()));
     }
     if (changed || thickness != thickness_) restoreScrollAnchor(anchor);

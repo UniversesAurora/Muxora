@@ -271,10 +271,6 @@
         <translation>Content restoration failed</translation>
     </message>
     <message>
-        <source>Restored content was destroyed during preparation</source>
-        <translation>Restored content was destroyed during preparation</translation>
-    </message>
-    <message>
         <source>The window manager was destroyed during restoration</source>
         <translation>The window manager was destroyed during restoration</translation>
     </message>
@@ -367,14 +363,6 @@
     <message>
         <source>Toolbar options</source>
         <translation>Toolbar options</translation>
-    </message>
-    <message>
-        <source>Drag to move the toolbar or resize the preceding toolbar</source>
-        <translation>Drag to move the toolbar or resize the preceding toolbar</translation>
-    </message>
-    <message>
-        <source>%1 toolbar drag handle</source>
-        <translation>%1 toolbar drag handle</translation>
     </message>
     <message>
         <source>Lock toolbars</source>
@@ -1337,14 +1325,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Keyboard shortcuts</source>
         <translation>Keyboard shortcuts</translation>
-    </message>
-    <message>
-        <source>This workspace has no tabs yet
-
-Ctrl+Shift+P opens the command palette</source>
-        <translation>This workspace has no tabs yet
-
-Ctrl+Shift+P opens the command palette</translation>
     </message>
     <message>
         <source>Pin all sidebar tabs</source>
@@ -2737,10 +2717,6 @@ Ctrl+Shift+P opens the command palette</translation>
     <message>
         <source>Tab folder does not exist</source>
         <translation>Tab folder does not exist</translation>
-    </message>
-    <message>
-        <source>Resize auto-hide panel</source>
-        <translation>Resize auto-hide panel</translation>
     </message>
     <message>
         <source>&amp;Restore</source>

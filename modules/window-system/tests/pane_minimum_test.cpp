@@ -32,7 +32,7 @@ QRectF area(const QQuickItem* item) { return item->mapRectToScene(item->bounding
 // A Quick workbench whose panes get the content given for them.
 struct Fixture {
     QQmlEngine& engine;
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     QHash<PaneId, QQuickItem*> given;
     explicit Fixture(QQmlEngine& engine) : engine(engine)

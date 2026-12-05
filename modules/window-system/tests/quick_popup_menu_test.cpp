@@ -327,7 +327,7 @@ private slots:
     void workspaceMenusKeepSelectionAndCloseTheCapturedTab()
     {
         QFETCH(int, source);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -387,7 +387,7 @@ private slots:
 
     void paneMenuTargetsThePaneUnderThePointer()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -413,7 +413,7 @@ private slots:
 
     void managerMenuRequestsUseTheQuickWindow()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -447,7 +447,7 @@ private slots:
     void tabListActionsFollowTheTabAcrossReordering()
     {
         QFETCH(QString, operation);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -486,7 +486,7 @@ private slots:
     // the pointer, and closing from it closes that tab and the list.
     void tabListHoldsEveryTabAndShowsCloseOnHover()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("List"), QSize(420, 300)});
@@ -533,7 +533,7 @@ private slots:
     void tabListUnsticksWithoutActivatingOrClosing()
     {
         QFETCH(bool, active);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -588,7 +588,7 @@ private slots:
     // reaches the chosen tab and closes nothing else.
     void tabListUnstickKeepsItsTargetWhenTheListCloses()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -615,7 +615,7 @@ private slots:
     // closes it.
     void tabListButtonTogglesItsList()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -645,7 +645,7 @@ private slots:
     // no mark and selects nothing.
     void tabListMarksTheActiveTabWithoutChangingSelection()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -698,7 +698,7 @@ private slots:
         QQmlComponent component(&engine);
         component.setData("import QtQuick; " + type + " { text: 'Alpha Beta'; selectByMouse: true }", QUrl());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([&](const TabOptions&, PaneId) { return qobject_cast<QQuickItem*>(component.create()); });
         const auto window = manager.createWindow();
@@ -756,7 +756,7 @@ private slots:
     void aCommandQueryCanReleaseTheWorkspace()
     {
         QFETCH(bool, initial);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto workspace = std::make_unique<QuickWorkspace>(manager);
         workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -787,7 +787,7 @@ private slots:
 
     void floatingTitleMenuTargetsItsOwnWindow()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto main = manager.createWindow();
@@ -825,7 +825,7 @@ private slots:
     void submenuQueriesCurrentStateWithoutLosingItsTarget()
     {
         QFETCH(bool, release);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto workspace = std::make_unique<QuickWorkspace>(manager);
         workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -873,7 +873,7 @@ private slots:
 
     void newTabTypesRefreshAndUseTheirButtonGroup()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -994,7 +994,7 @@ private slots:
     // pointer leaves.
     void hoverTipsFollowThePointer()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -1043,7 +1043,7 @@ private slots:
     // the selector starts on its own window.
     void palettesRunTheirChoiceFromTheKeyboard()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         int runs = 0;

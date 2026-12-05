@@ -53,12 +53,6 @@ WindowViewState WindowManager::windowViewState(WindowId window) const
     return state;
 }
 
-// The External presentation shows every model window.
-bool WindowManager::presented(WindowId window) const
-{
-    return d->presentation == Presentation::External || d->windows.value(window);
-}
-
 QString WindowManager::windowCaption(WindowId window) const
 {
     const auto* record = d->model.window(window);
@@ -91,7 +85,7 @@ bool WindowManager::setStatusBarVisible(WindowId window, bool visible) { return 
 
 bool WindowManager::setBarVisible(WindowId window, WindowBar bar, bool visible)
 {
-    if (!d->model.window(window) || !presented(window)) return false;
+    if (!d->model.window(window)) return false;
     auto& state = d->viewStates[window];
     // Zen is a projection, not a second preference store. Hiding an already
     // hidden bar leaves the pre-Zen settings untouched, including other windows.
@@ -137,7 +131,7 @@ void WindowManager::syncVisibilityKind(WindowId window)
 
 bool WindowManager::setViewMode(WindowId window, ViewMode mode)
 {
-    if (!validViewMode(mode) || !d->model.window(window) || !presented(window)
+    if (!validViewMode(mode) || !d->model.window(window)
         || (d->drag && d->drag->isActive())) return false;
     auto state = d->viewStates.value(window);
     if (state.mode == mode) return true;
@@ -159,7 +153,7 @@ bool WindowManager::setViewMode(WindowId window, ViewMode mode)
 
 bool WindowManager::setZenMode(WindowId window, bool enabled)
 {
-    if (!d->model.window(window) || !presented(window)) return false;
+    if (!d->model.window(window)) return false;
     auto state = d->viewStates.value(window);
     if (state.zen == enabled) return true;
     if (enabled && state.mode == ViewMode::Normal) {
@@ -209,10 +203,6 @@ void WindowManager::applyWindowViewState(WindowId id)
 {
     if (!d->model.window(id)) return;
     reconcileWindowViewState(id);
-    if (auto window = d->windows.value(id)) {
-        window->setOptions(d->options.value(id));
-        window->applyViewState(windowViewState(id));
-    }
 }
 
 void WindowManager::applyWindowViewStates()

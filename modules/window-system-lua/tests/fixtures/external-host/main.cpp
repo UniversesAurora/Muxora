@@ -8,7 +8,7 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     // The installed package has no presentation; the manager runs alone.
-    window_system::WindowManager windows(window_system::WindowManager::Presentation::External);
+    window_system::WindowManager windows;
     const auto window = windows.createWindow();
     const auto tab = windows.addTab(window, {"External", "contract", {}});
     if (tab.isNull())

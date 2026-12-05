@@ -16,8 +16,6 @@
 #include <optional>
 
 class QKeyEvent;
-class QWidget;
-class QMenu;
 class QWindow;
 
 namespace window_system {
@@ -65,8 +63,8 @@ struct TextBar {
     QString toolTip;
 };
 
-// The windows of a Presentation::External view, as the manager's window
-// requests reach them; the Quick workspace registers itself.
+// The windows of the presentation, as the manager's window requests reach
+// them; the Quick workspace registers itself.
 class WindowPresenter {
 public:
     virtual ~WindowPresenter() = default;
@@ -98,29 +96,18 @@ public:
     virtual void commitRestoredContent() = 0;
 };
 
-class WorkspaceWindow;
-class DragController;
-class DockSurface;
-class TabContent;
-
-// All UI methods are called on the application's GUI thread. A successful add
-// adopts the widget. Failed calls leave caller ownership unchanged. IDs survive
-// movement and window-kind changes; view widgets never enter the layout snapshot.
+// All UI methods are called on the application's GUI thread. IDs survive
+// movement and window-kind changes. The manager builds no views: a separate
+// presentation (the Quick workspace) builds windows and content from
+// layoutChanged and paneOptions().
 class WindowManager final : public QObject {
     Q_OBJECT
 public:
-    using ContentFactory = std::function<QWidget*(const TabOptions&, PaneId)>;
     using CloseGuard = std::function<bool(const QVector<TabId>&)>;
-    // Widgets builds the manager's own windows. External builds no views:
-    // the model, commands and notifications work as usual, and a separate
-    // presentation (the Quick workspace) builds windows from layoutChanged.
-    enum class Presentation { Widgets, External };
 
     explicit WindowManager(QObject* parent = nullptr);
-    explicit WindowManager(Presentation presentation, QObject* parent = nullptr);
     ~WindowManager() override;
-    [[nodiscard]] Presentation presentation() const;
-    // External only; null removes it.
+    // Null removes it.
     void setPresenter(WindowPresenter* presenter);
     // A window's system title: its active tab before its own title, and a
     // floating window says so. Empty for an unknown window.
@@ -130,20 +117,13 @@ public:
 
     WindowId createWindow(WindowKind kind = WindowKind::Workbench,
                           const WindowOptions& options = {}, WindowId owner = {});
-    TabId addTab(WindowId window, QWidget* content, const TabOptions& options,
-                 GroupId group = {}, int insertionIndex = -1);
-    // External presentation only: the presentation creates the pane's
-    // content from paneOptions(). Fails in the Widgets presentation.
+    // The presentation creates the pane's content from paneOptions().
     TabId addTab(WindowId window, const TabOptions& options, GroupId group = {}, int insertionIndex = -1);
     PaneId splitPane(TabId tab, PaneId pane, Placement placement);
     [[nodiscard]] TabOptions paneOptions(PaneId pane) const;
     // Creates the sibling group without activating a temporary tab in the
-    // original group. Preparation failure returns null without adopting any
-    // surviving content or changing the model. Once committed, the stable ID
-    // is returned even if a synchronous callback closes it or destroys us.
-    TabId addTabToNewGroup(WindowId window, QWidget* content, const TabOptions& options,
-                          GroupId reference, Placement placement);
-    // External presentation only: the presentation creates the content.
+    // original group. The stable ID is returned even if a synchronous
+    // callback closes it or destroys us.
     TabId addTabToNewGroup(WindowId window, const TabOptions& options, GroupId reference, Placement placement);
     // Host command IDs define available content types. Creation always uses
     // the same command handlers as menus, keyboard and the command palette.
@@ -151,7 +131,6 @@ public:
     [[nodiscard]] QStringList tabCreationCommands() const;
     // With `folder`, the tab the command opens joins that tab folder.
     bool requestNewTab(WindowId window, GroupId group = {}, QString command = {}, QUuid folder = {});
-    void setContentFactory(ContentFactory factory);
     void setCloseGuard(CloseGuard guard);
     // A dialog over the window, shown without blocking; the request says what
     // accepting it does. Returns its ID, or 0 for an unknown window or when
@@ -164,13 +143,6 @@ public:
     // is installed. Later changes are coalesced once per event-loop turn.
     // Cross-window moves report affected panes as hidden before reparenting.
     void setContentVisibilityHandler(std::function<void(const QVector<ContentVisibilityChange>&)> handler);
-    // The manager owns a bar it accepts. Replacing or clearing one hides the
-    // previous bar and deletes it from the event loop, so a host may replace a
-    // bar from that bar's own signal.
-    bool setTabTopBar(TabId tab, QWidget* bar);
-    bool setTabBottomBar(TabId tab, QWidget* bar);
-    bool setPaneTopBar(PaneId pane, QWidget* bar);
-    bool setPaneBottomBar(PaneId pane, QWidget* bar);
     // A text bar on one side of a tab or pane, replacing the bar there;
     // nullopt removes it. False when the owner does not exist.
     bool setTabTextBar(TabId tab, bool top, const std::optional<TextBar>& bar);
@@ -251,7 +223,6 @@ public:
     [[nodiscard]] TabOptions tabOptions(TabId tab) const;
     // The title, size and bar choices a window was created or restored with.
     [[nodiscard]] WindowOptions windowOptions(WindowId window) const;
-    PaneId splitPane(TabId tab, PaneId pane, QWidget* content, Placement placement);
     bool closeTab(TabId tab);
     bool renameTab(TabId tab, QString title);
     bool closePane(TabId tab, PaneId pane);
@@ -302,7 +273,7 @@ public:
 
     void showWindow(WindowId window);
     bool activateWindow(WindowId window);
-    // A window's frame position and content size, in either presentation.
+    // A window's frame position and content size.
     bool moveWindow(WindowId window, QPoint position);
     bool resizeWindow(WindowId window, QSize size);
     [[nodiscard]] bool isWindowMinimized(WindowId window) const;
@@ -310,8 +281,6 @@ public:
     bool setWindowTitle(WindowId window, QString title);
     bool activateTab(TabId tab);
     bool focusPane(TabId tab, PaneId pane);
-    [[nodiscard]] QWidget* windowWidget(WindowId window) const;
-    [[nodiscard]] QWidget* paneWidget(PaneId pane) const;
     [[nodiscard]] const LayoutModel& model() const;
     [[nodiscard]] CommandContext context(WindowId window = {}) const;
     [[nodiscard]] WindowBehavior behavior() const;
@@ -365,7 +334,7 @@ public:
     [[nodiscard]] bool statusItemVisible(WindowId window, const QString& item) const;
 
 signals:
-    // External presentations draw a requested text bar, or remove it.
+    // The presentation draws a requested text bar, or removes it.
     void textBarRequested(QUuid owner, bool pane, bool top, const std::optional<window_system::TextBar>& bar);
     void commandsChanged();
     void layoutChanged();
@@ -381,24 +350,16 @@ protected:
 private:
     friend class QuickWorkspace;
     friend bool offerToolbarMoveChoices(WindowManager* manager, const CommandContext& context);
-    [[nodiscard]] bool presented(WindowId window) const;
-    friend class WorkspaceWindow;
-    friend class DockSurface;
-    friend class DragController;
-    friend class TabContent;
     struct Private;
     std::unique_ptr<Private> d;
-    void refresh(bool preserveDrag = false);
-    void refreshModelState();
-    void finishRefresh();
-    bool activateWithoutViews(TabId tab, PaneId pane);
+    void refresh();
+    bool activate(TabId tab, PaneId pane);
     void contentFocused(PaneId pane, QWindow* window, bool fromInput = true);
     void contentVisibilityChanged(const QVector<ContentVisibilityChange>& changes);
     Q_SIGNAL void contentVisibilityRequested(bool enabled);
     Q_SIGNAL void hierarchyBarsRequested(const QVector<QPair<TabId, PaneId>>& sources);
     Q_SIGNAL void contextMenuRequested(CommandMenuSurface surface, const CommandContext& context, QPoint global, QObject* source = nullptr);
-    // A command run without its arguments, in a presentation without modal
-    // pickers: each choice runs the same command in the same context with
+    // A command run without its arguments: each choice runs the same command in the same context with
     // its arguments added. Its path holds the submenu titles, then its own.
     using CommandChoices = QVector<QPair<QStringList, QVariantMap>>;
     void offerChoices(const CommandContext& context, const QString& command, const CommandChoices& choices);
@@ -406,11 +367,11 @@ private:
     // A window's status message, its transient message (a pending key chord)
     // or the status items changed; a null window means every window.
     Q_SIGNAL void statusChanged(WindowId window);
-    // The command palette and window selector of other presentations.
+    // The command palette and window selector.
     Q_SIGNAL void commandPaletteRequested(const window_system::CommandContext& context, const window_system::FloatingPanelOptions& options);
     Q_SIGNAL void windowSelectorRequested(window_system::WindowId window, const window_system::FloatingPanelOptions& options);
     void setTransientStatus(WindowId window, const QString& text);
-    // The presentation's dialogs; none in an External presentation without them.
+    // The presentation's dialogs; none without a presentation.
     DialogPresenter* dialogPresenter();
     TabId addTabRecord(WindowId window, const TabOptions& options, GroupId group, int insertionIndex);
     // saveLayout() without the model: window placement, options, toolbars,
@@ -424,20 +385,14 @@ private:
     void usePerPaneBars(TabId tab);
     void registerCustomChromeCommands();
     // The toolbar layout a window shows: its own for its current kind, or the
-    // kind's profile, which the window keeps from then on (External).
+    // kind's profile, which the window keeps from then on.
     QJsonObject toolbarLayout(WindowId window);
     // A presentation's edit, as the layout before and after it.
     void commitToolbarLayout(WindowId window, const QJsonObject& before, const QJsonObject& after);
     [[nodiscard]] ToolbarEditor* toolbarEditor(WindowId window) const;
     bool applyResult(const OperationResult& result);
-    TabContent* ensureTabView(TabId tab);
-    void scheduleContentVisibilityNotification();
-    void reportPanesHiddenBeforeReparent(const QVector<PaneId>& panes);
     bool approveClose(const QVector<TabId>& tabs);
-    bool setPaneBar(PaneId pane, QWidget* bar, bool top);
-    bool setTabBar(TabId tab, QWidget* bar, bool top);
     bool setTabBarSharing(TabId tab, PaneBarSharing sharing, bool top);
-    QWidget* createContent(const TabOptions& options, PaneId pane);
     bool focusGroup(GroupId group);
     bool navigate(Placement direction, bool panes, const CommandContext& source);
     GroupId adjacentGroup(TabId tab, Placement direction, std::optional<int> anchor = {}) const;
@@ -448,18 +403,11 @@ private:
     void focusWindowCycle(bool forward, const QString& scope);
     void cancelPendingShortcut();
     bool dispatchShortcutKey(QKeyEvent* key, WindowId window, QObject* receiver);
-    void beginTabDrag(TabId tab, QPoint globalPosition);
-    void beginTabFolderDrag(FolderId folder, QPoint globalPosition);
-    WindowId detachTabImpl(TabId tab, WindowKind kind, const std::function<void(QWidget*)>& beforeShow, bool preserveDrag = false);
-    WindowId detachFolderImpl(FolderId folder, WindowKind kind, const std::function<void(QWidget*)>& beforeShow, bool preserveDrag = false);
     // Gives a window just made from `source`'s tabs its options, then shows it.
-    WindowId adoptDetachedWindow(WindowId created, WindowId source, WindowKind kind, TabId activate,
-                                 const std::function<void(QWidget*)>& beforeShow, bool preserveDrag);
-    void beginWindowDrag(WindowId window, QPoint globalPosition);
+    WindowId adoptDetachedWindow(WindowId created, WindowId source, WindowKind kind, TabId activate);
     void showTabMenu(TabId tab, QPoint globalPosition);
     void showPaneMenu(TabId tab, PaneId pane, QPoint globalPosition, QObject* content);
     void showWindowMenu(WindowId window, QPoint globalPosition);
-    void updateActive(WindowId window, GroupId group, TabId tab);
     bool setBarVisible(WindowId window, WindowBar bar, bool visible);
     void applyWindowViewState(WindowId window);
     void applyWindowViewStates();
@@ -468,7 +416,6 @@ private:
     void leaveFocusScopeFor(TabId tab, PaneId pane);
     bool executeResolved(const QString& commandId, CommandContext context, bool requireGroup = false);
     bool validCommandContext(const CommandContext& context) const;
-    QMenu* createTabCreationMenu(WindowId window, GroupId group, QWidget* parent);
 };
 
 } // namespace window_system

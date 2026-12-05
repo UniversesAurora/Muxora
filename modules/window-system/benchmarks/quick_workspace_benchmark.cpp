@@ -55,7 +55,7 @@ int main(int argc, char** argv)
     if (!valid || count < 30 || count > 10000 || parser.value("commit").isEmpty()
         || (scene != "far" && scene != "near") || (placement != "top" && placement != "left")) return 2;
 
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto appearance = manager.tabAppearance();
     appearance.centralPlacement = placement == "top" ? TabBarPlacement::Top : TabBarPlacement::Left;
     manager.setTabAppearance(appearance);

@@ -35,7 +35,7 @@ QRectF area(const QQuickItem* item) { return item->mapRectToScene(item->bounding
 
 // A Quick workbench whose content items stay with their panes.
 struct Fixture {
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     Fixture() { workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); }
     ~Fixture() { workspace.reset(); }
@@ -234,7 +234,7 @@ void PaneBarPolicyTest::aRestoredLayoutKeepsThePoliciesAndTakesNewBars()
 
 void PaneBarPolicyTest::invalidCallsLeaveThePoliciesUnchanged()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto tab = manager.addTab(window, {QStringLiteral("invalid"), {}, {}});
     const auto snapshot = manager.saveLayout();

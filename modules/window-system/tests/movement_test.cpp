@@ -127,7 +127,7 @@ void MovementTest::reorderingWrapsWithinItsOwnSequence()
 {
     QFETCH(int, location);
     QFETCH(bool, forward);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -165,7 +165,7 @@ void MovementTest::paneTransfersToAdjacentTabKeepBarsAndAdoptTargetPolicy_data()
 void MovementTest::paneTransfersToAdjacentTabKeepBarsAndAdoptTargetPolicy()
 {
     QFETCH(bool, forward);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -221,7 +221,7 @@ void MovementTest::directionalGroupTransfersWrapByVisibleGeometry()
 {
     QFETCH(int, direction);
     QFETCH(bool, paneTransfer);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -269,7 +269,7 @@ void MovementTest::paneSwapAndFocusWrapWithinCurrentTab()
 {
     QFETCH(int, direction);
     const auto placement = static_cast<Placement>(direction);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -323,7 +323,7 @@ void MovementTest::groupFocusWrapsWithoutEnteringHiddenRail_data()
 void MovementTest::groupFocusWrapsWithoutEnteringHiddenRail()
 {
     QFETCH(int, direction);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -354,7 +354,7 @@ void MovementTest::existingWindowMovementIncludesBothKindsAndWraps()
     QFETCH(bool, paneTransfer);
     QFETCH(bool, floating);
     QFETCH(bool, forward);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto first = manager.createWindow();
@@ -392,7 +392,7 @@ void MovementTest::existingWindowMovementIncludesBothKindsAndWraps()
 
 void MovementTest::emptyWindowReceivesSamePaneAndSourceSharing()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -422,7 +422,7 @@ void MovementTest::emptyWindowReceivesSamePaneAndSourceSharing()
 
 void MovementTest::commandParametersAndInvalidCallsAreAtomic()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -466,7 +466,7 @@ void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor_data()
 void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor()
 {
     QFETCH(bool, panes);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -528,7 +528,7 @@ void MovementTest::directionalTiesFollowStableModelOrder()
     // Use an exact geometric tie so random UUID/QHash ordering cannot choose
     // the target. The layout's top group precedes its bottom group.
     for (int attempt = 0; attempt < 8; ++attempt) {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         FixedGeometry geometry;
         manager.setPresenter(&geometry);
         const auto window = manager.createWindow();
@@ -563,7 +563,7 @@ void MovementTest::ratioCommandMovesOnlyItsOwnSplit_data()
 void MovementTest::ratioCommandMovesOnlyItsOwnSplit()
 {
     QFETCH(int, layout);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -634,7 +634,7 @@ void MovementTest::splitterGapSelectsNearestProjection()
 {
     QFETCH(bool, panes);
     QFETCH(bool, bottom);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     FixedGeometry geometry;
     manager.setPresenter(&geometry);
     const auto window = manager.createWindow();

@@ -33,7 +33,7 @@ QPoint centre(const QQuickItem* item) { return item->mapToScene(item->boundingRe
 
 // A shown workspace window and its dock.
 struct Shown {
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId window = manager.createWindow();
     QQuickWindow* view = nullptr;

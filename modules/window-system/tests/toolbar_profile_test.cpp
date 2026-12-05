@@ -96,7 +96,7 @@ private slots:
 void ToolbarProfileTest::latestEditSurvivesSavingOlderWindows()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     const auto root = manager.createWindow();
     const auto first = floating ? manager.createWindow(WindowKind::Floating, {}, root) : root;
@@ -128,7 +128,7 @@ void ToolbarProfileTest::latestEditSurvivesSavingOlderWindows()
     QCOMPARE(quickLayout(manager, managerWorkspace, third), newestEdit);
     QCOMPARE(quickLayout(manager, managerWorkspace, first), firstEdit);
 
-    WindowManager restarted(WindowManager::Presentation::External);
+    WindowManager restarted;
     QuickWorkspace restartedWorkspace(restarted);
     QVERIFY(restarted.restoreLayout(snapshot));
     QCOMPARE(quickLayout(restarted, restartedWorkspace, first), firstEdit);
@@ -149,7 +149,7 @@ void ToolbarProfileTest::latestEditSurvivesSavingOlderWindows()
 void ToolbarProfileTest::unrelatedEditsInOlderWindowsKeepTheNewestOrder()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     const auto owner = manager.createWindow();
     const auto first = floating ? manager.createWindow(WindowKind::Floating, {}, owner) : owner;
@@ -172,7 +172,7 @@ void ToolbarProfileTest::unrelatedEditsInOlderWindowsKeepTheNewestOrder()
     QVERIFY(settings.value(menu).toObject().value("excluded").toArray().contains(QStringLiteral("view")));
     // The old window can keep its displayed order without publishing it.
     QCOMPARE(quickLayout(manager, managerWorkspace, second).value("rows"), oldOrder);
-    WindowManager restarted(WindowManager::Presentation::External);
+    WindowManager restarted;
     QuickWorkspace restartedWorkspace(restarted);
     QVERIFY(restarted.restoreLayout(manager.saveLayout()));
     const auto fresh = restarted.createWindow(floating ? WindowKind::Floating : WindowKind::Workbench, {}, owner);
@@ -192,7 +192,7 @@ void ToolbarProfileTest::unrelatedEditsInOlderWindowsKeepTheNewestOrder()
 
 void ToolbarProfileTest::windowKindsRestoreTheirOwnLayoutAndLiveContent()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     const auto root = manager.createWindow(); const auto owner = manager.createWindow();
     managerWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -222,7 +222,7 @@ void ToolbarProfileTest::windowKindsRestoreTheirOwnLayoutAndLiveContent()
         QCOMPARE(managerWorkspace.content(pane), content.data());
     }
     const auto snapshot = manager.saveLayout();
-    WindowManager restarted(WindowManager::Presentation::External);
+    WindowManager restarted;
     QuickWorkspace restartedWorkspace(restarted);
     restartedWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     QVERIFY(restarted.restoreLayout(snapshot));
@@ -235,7 +235,7 @@ void ToolbarProfileTest::windowKindsRestoreTheirOwnLayoutAndLiveContent()
 
 void ToolbarProfileTest::closingEveryFloatingWindowKeepsItsDefault()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     const auto root = manager.createWindow();
     const auto floating = manager.createWindow(WindowKind::Floating, {}, root);
@@ -247,7 +247,7 @@ void ToolbarProfileTest::closingEveryFloatingWindowKeepsItsDefault()
     QVERIFY(!manager.model().window(floating));
     const auto snapshot = manager.saveLayout();
     QCOMPARE(profile(snapshot, true), customized);
-    WindowManager restarted(WindowManager::Presentation::External);
+    WindowManager restarted;
     QuickWorkspace restartedWorkspace(restarted);
     QVERIFY(restarted.restoreLayout(snapshot));
     const auto next = restarted.createWindow(WindowKind::Floating, {}, root);
@@ -257,7 +257,7 @@ void ToolbarProfileTest::closingEveryFloatingWindowKeepsItsDefault()
 
 void ToolbarProfileTest::incompleteSnapshotsDoNotReconstructProfiles()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     const auto owner = manager.createWindow();
     const auto floating = manager.createWindow(WindowKind::Floating, {}, owner);
@@ -310,7 +310,7 @@ void ToolbarProfileTest::malformedProfilesLeaveTheManagerUntouched_data()
 void ToolbarProfileTest::malformedProfilesLeaveTheManagerUntouched()
 {
     QFETCH(QString, mutation);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     const auto root = manager.createWindow();
     int created = 0;
@@ -401,7 +401,7 @@ void ToolbarProfileTest::malformedProfilesLeaveTheManagerUntouched()
 void ToolbarProfileTest::cancellingToolbarDragDoesNotPublish()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto owner = manager.createWindow();
@@ -443,7 +443,7 @@ void ToolbarProfileTest::cancellingToolbarDragDoesNotPublish()
 void ToolbarProfileTest::exclusionsMergePerButton()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     const auto root = manager.createWindow();
     const auto first = floating ? manager.createWindow(WindowKind::Floating, {}, root) : root;
@@ -465,7 +465,7 @@ void ToolbarProfileTest::exclusionsMergePerButton()
 
 void ToolbarProfileTest::synchronousSavingObservesOnlyTheCompletedRestore()
 {
-    WindowManager original(WindowManager::Presentation::External);
+    WindowManager original;
     QuickWorkspace originalWorkspace(original);
     const auto root = original.createWindow(); const auto second = original.createWindow();
     QVERIFY(initializeQuickToolbars(original, originalWorkspace));
@@ -477,7 +477,7 @@ void ToolbarProfileTest::synchronousSavingObservesOnlyTheCompletedRestore()
     const auto floating = quickLayout(original, originalWorkspace, root);
     QVERIFY(original.moveToolbar(second, "caption-controls", ToolbarArea::Top, 0, 0));
     const auto snapshot = original.saveLayout();
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     QVector<QJsonObject> saves;
     connect(&restored, &WindowManager::layoutChanged, this, [&] { saves.append(restored.saveLayout()); });

@@ -31,7 +31,7 @@ std::optional<MenuItemDescription> find(const QVector<MenuItemDescription>& item
 }
 // A workspace showing one window, with the window active.
 struct Shown {
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(manager);
     WindowId window = manager.createWindow();
     Shown() { workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); }

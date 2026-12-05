@@ -60,7 +60,7 @@ int main(int argc, char* argv[])
     parser.process(app);
     // The windows are Qt Quick windows (phase 10). The layout file keeps the
     // toolbar layouts they do not show yet.
-    window_system::WindowManager windows(window_system::WindowManager::Presentation::External);
+    window_system::WindowManager windows;
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
     workspace.setContentFactory(muxora::quickPlaceholderFactory(windows, qml, &workspace));

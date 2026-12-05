@@ -690,8 +690,7 @@ struct QuickWorkspace::Private final : WindowPresenter {
 QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
     : QObject(parent), d(std::make_unique<Private>(*this, manager))
 {
-    Q_ASSERT(manager.presentation() == WindowManager::Presentation::External);
-    // The manager asks this drag, not its Widgets one, about the layout.
+    // The manager asks this drag about the layout.
     manager.d->drag = &d->drag;
     d->drag.setCheckpoint([this] {
         const auto& state = *d->manager.d;
@@ -861,7 +860,7 @@ QuickWorkspace::~QuickWorkspace()
     d->manager.setPresenter(nullptr);
     d->discardRestoredContent();
     d->drag.cancel();
-    d->manager.d->drag = d->manager.d->widgetsDrag;
+    d->manager.d->drag = &d->manager.d->noDrag;
     const auto windows = std::exchange(d->ownedWindows, {});
     for (auto* window : windows) {
         if (window->delivering() || d->projecting) window->release();

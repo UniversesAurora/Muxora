@@ -74,7 +74,7 @@ void AppLocalizationTest::englishHostContentAndInitialTitles()
     TranslationManager translations;
     translations.addCatalog(QStringLiteral(":/muxora/i18n/muxora"));
     QVERIFY(translations.installLanguage(UiLanguage::English));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QQmlEngine engine;
     const auto factory = muxora::quickPlaceholderFactory(manager, engine);
     std::unique_ptr<QQuickItem> notes(factory({QStringLiteral("User title"), "notes", {}}, {}));
@@ -120,7 +120,7 @@ void AppLocalizationTest::filePagesShowTheirBars()
     TranslationManager translations;
     translations.addCatalog(QStringLiteral(":/muxora/i18n/muxora"));
     QVERIFY(translations.installLanguage(UiLanguage::SimplifiedChinese));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     QQmlEngine engine;
     workspace.setContentFactory(muxora::quickPlaceholderFactory(manager, engine, &workspace));
@@ -204,7 +204,7 @@ void AppLocalizationTest::multilineHostTextMatchesExactCatalogKeys()
     TranslationManager translations;
     translations.addCatalog(QStringLiteral(":/muxora/i18n/muxora"));
     QVERIFY(translations.installLanguage(UiLanguage::SimplifiedChinese));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QQmlEngine engine;
     const auto factory = muxora::quickPlaceholderFactory(manager, engine);
     const TabOptions options{QStringLiteral("User title"), contentType, {}};
@@ -296,7 +296,7 @@ void AppLocalizationTest::scriptDiagnosticsPreserveUserText()
     TranslationManager translations;
     translations.addCatalog(QStringLiteral(":/muxora/i18n/muxora"));
     QVERIFY(translations.installLanguage(UiLanguage::SimplifiedChinese));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     manager.createWindow();
     window_system_lua::ScriptHost scripts(&manager);
     QSignalSpy initialized(&scripts, &window_system_lua::ScriptHost::initialized);

@@ -60,7 +60,7 @@ void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs_data()
 void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs()
 {
     QFETCH(int, edge); QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -123,7 +123,7 @@ void SidebarPresentationTest::firstPinUsesTheOuterPartition_data()
 void SidebarPresentationTest::firstPinUsesTheOuterPartition()
 {
     QFETCH(int, edge); QFETCH(QString, method);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow();
@@ -192,7 +192,7 @@ void SidebarPresentationTest::bulkFirstPinPreservesTheNewGroupOrder_data()
 void SidebarPresentationTest::bulkFirstPinPreservesTheNewGroupOrder()
 {
     QFETCH(int, edge);
-    WindowManager manager(WindowManager::Presentation::External); const auto id = manager.createWindow();
+    WindowManager manager; const auto id = manager.createWindow();
     const auto existing = manager.addTab(id, {"existing", "label", {}});
     QVERIFY(manager.moveTabToEdge(existing, Edge(edge), true));
     const auto a = manager.addTab(id, {"a", "label", {}});
@@ -209,14 +209,14 @@ void SidebarPresentationTest::bulkFirstPinPreservesTheNewGroupOrder()
 
 void SidebarPresentationTest::visibilityRestoresAndRejectsMalformedSnapshots()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     const auto id = manager.createWindow(WindowKind::Workbench, {"Hidden", {900, 600}, true, false});
     const auto tab = manager.addTab(id, {"side", "label", {}});
     QVERIFY(manager.moveTabToEdge(tab, Edge::Right));
     QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
     auto snapshot = manager.saveLayout();
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     restoredWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     QVERIFY(restored.restoreLayout(snapshot)); QVERIFY(!restored.sideBarsVisible(id));
@@ -238,7 +238,7 @@ void SidebarPresentationTest::visibilityRestoresAndRejectsMalformedSnapshots()
 // from the surface's own edge: no space is kept for the hidden rail.
 void SidebarPresentationTest::hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningATab()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto id = manager.createWindow();

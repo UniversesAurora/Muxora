@@ -99,7 +99,7 @@ CommandActionDescription stateOf(WindowManager& manager, const QString& id, Wind
 
 // A Quick workbench whose content items stay with their panes.
 struct QuickFixture {
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     QuickFixture() { workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); }
     ~QuickFixture() { workspace.reset(); }
@@ -181,7 +181,7 @@ private slots:
 
 void MenuStructureTest::applicationTreeUsesSemanticGroupsAndCoversEveryCommand()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto builtins = manager.commands().commands();
     contributeApplicationCommands(manager);
     const auto window = manager.createWindow(); manager.addTab(window, TabOptions{"One", "label", {}});
@@ -210,7 +210,7 @@ void MenuStructureTest::applicationTreeUsesSemanticGroupsAndCoversEveryCommand()
 
 void MenuStructureTest::directionalFamiliesHaveAConsistentOrder()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow();
+    WindowManager manager; const auto window = manager.createWindow();
     manager.addTab(window, TabOptions{"One", "label", {}});
     const auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
     const QList<QPair<QStringList, QString>> families{
@@ -232,7 +232,7 @@ void MenuStructureTest::directionalFamiliesHaveAConsistentOrder()
 
 void MenuStructureTest::layoutMenusIdentifyTheSourceObjectAndConversionTarget()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow();
+    WindowManager manager; const auto window = manager.createWindow();
     manager.addTab(window, TabOptions{"One", "label", {}});
     const auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
     const auto* layout = menuAt(tree, {"layout"}); QVERIFY(layout);
@@ -278,7 +278,7 @@ void MenuStructureTest::layoutMenusIdentifyTheSourceObjectAndConversionTarget()
 
 void MenuStructureTest::groupContextMenusDoNotPretendToOperateOnASingleTab()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow();
+    WindowManager manager; const auto window = manager.createWindow();
     const auto first = manager.addTab(window, TabOptions{"First", "label", {}});
     manager.addTab(window, TabOptions{"Second", "label", {}});
     const auto menu = describeContextMenu(CommandMenuSurface::Group, &manager, manager.context(window));
@@ -300,7 +300,7 @@ void MenuStructureTest::groupContextMenusDoNotPretendToOperateOnASingleTab()
 // sorted by title. Built-in rows stay, and each contribution shows once.
 void MenuStructureTest::contributionsFollowTheirPathOrderAndCategory()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow(); manager.addTab(window, TabOptions{"One", "label", {}});
     const auto before = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
     const auto run = [](const CommandContext&) { return true; };
@@ -329,7 +329,7 @@ void MenuStructureTest::contributionsFollowTheirPathOrderAndCategory()
 // tab is, and promoting is offered to floating windows only.
 void MenuStructureTest::rowsFollowChecksPinsAndTheirOwnWindow()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto first = manager.createWindow(); const auto second = manager.createWindow();
     const auto tab = manager.addTab(first, TabOptions{"One", "label", {}});
     manager.addTab(second, TabOptions{"Two", "label", {}});
@@ -351,7 +351,7 @@ void MenuStructureTest::rowsFollowChecksPinsAndTheirOwnWindow()
 // its state. Every declared context command shows exactly once.
 void MenuStructureTest::tabAndPaneMenusKeepTheirScopeAndGroups()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow();
+    WindowManager manager; const auto window = manager.createWindow();
     const auto tab = manager.addTab(window, TabOptions{"One", "label", {}});
     const auto pane = manager.model().tab(tab)->activePane; const auto captured = manager.context(window);
     const auto tabMenu = describeContextMenu(CommandMenuSurface::Tab, &manager, captured);
@@ -391,7 +391,7 @@ void MenuStructureTest::tabAndPaneMenusKeepTheirScopeAndGroups()
 // whole-application operations stay out.
 void MenuStructureTest::floatingMenusAreLocalAndStayClassified()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto owner = manager.createWindow();
     manager.addTab(owner, TabOptions{"owner", {}, {}});
     const auto floating = manager.createWindow(WindowKind::Floating, {}, owner);
@@ -419,7 +419,7 @@ void MenuStructureTest::floatingMenusAreLocalAndStayClassified()
 // changes of family and closed windows.
 void MenuStructureTest::windowListGroupsFamiliesAtTheEnd()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     WindowOptions firstOptions; firstOptions.title = "First family";
     WindowOptions secondOptions; secondOptions.title = "Second family";
     const auto first = manager.createWindow(WindowKind::Workbench, firstOptions);
@@ -474,7 +474,7 @@ void MenuStructureTest::tabAppearanceTogglesAreClassifiedAndChecked_data()
 void MenuStructureTest::tabAppearanceTogglesAreClassifiedAndChecked()
 {
     QFETCH(bool, floating); QFETCH(QString, id);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     if (id == "presentation.toggleWheelExpandRows") {
         auto appearance = manager.tabAppearance(); appearance.multiline = true; appearance.stickyMultiline = true; appearance.showAllRows = false; appearance.stickyShowAllRows = false; appearance.rowExpansion = TabRowExpansion::Push;
         QVERIFY(manager.setTabAppearance(appearance));
@@ -535,7 +535,7 @@ void MenuStructureTest::wheelRowsRequireMultilineAndResetWithIt_data()
 void MenuStructureTest::wheelRowsRequireMultilineAndResetWithIt()
 {
     QFETCH(bool, floating);
-    WindowManager manager(WindowManager::Presentation::External); const auto owner = manager.createWindow();
+    WindowManager manager; const auto owner = manager.createWindow();
     const auto window = floating ? manager.createWindow(WindowKind::Floating, {}, owner) : owner;
     const auto tab = manager.addTab(window, TabOptions{"Retained", "label", {}});
     const QString multiline = "presentation.toggleMultiline", wheel = "presentation.toggleWheelExpandRows";
@@ -629,7 +629,7 @@ void MenuStructureTest::tabBarMenusOfferTheirOwnKindOfBar_data()
 void MenuStructureTest::tabBarMenusOfferTheirOwnKindOfBar()
 {
     QFETCH(bool, pinned);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto tab = manager.addTab(window, TabOptions{"Target", "label", {}});
     if (pinned) QVERIFY(manager.moveTabToEdge(tab, Edge::Left, true));

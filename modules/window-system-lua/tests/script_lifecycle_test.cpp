@@ -90,7 +90,7 @@ class ScriptLifecycleTest final : public QObject {
 };
 
 void ScriptLifecycleTest::reloadingLiveComponentsReclaimsVmAndPresentationResources() {
-    WindowManager windows(WindowManager::Presentation::External);
+    WindowManager windows;
     QuickWorkspace workspace(windows);
     workspace.setContentFactory([](const window_system::TabOptions &, window_system::PaneId) { return new QQuickItem; });
     const auto root = windows.createWindow();

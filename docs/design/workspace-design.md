@@ -283,7 +283,7 @@ Windows Terminal 的窗格分割、方向聚焦和大小调整可作为内层交
 - PaneTree：标签内轻量递归分割，不为每个窗格创建完整停靠引擎。
 - 导航与恢复：基于实际几何的焦点路由、当前结构快照和资源生命周期。
 
-`EdgeRegionHost` 控制独立边缘区域；`WorkspaceWindow` 的两种壳共用 DockSurface，WindowFamily 记录归属。模型、视图和输入处理分开，拖拽只在提交时改变归属；预览和取消不能重新连接、重建业务内容或丢失焦点。
+`EdgeRegionHost` 控制独立边缘区域；工作区窗口的两种壳共用同一套停靠布局，WindowFamily 记录归属。模型、视图和输入处理分开，拖拽只在提交时改变归属；预览和取消不能重新连接、重建业务内容或丢失焦点。
 
 KDDockWidgets 的既有调查保留为参考：它支持分割、标签、四边自动隐藏、跨窗口和自定义投放指示，并非由于缺少基本能力而排除。其 auto-hide 恢复原停靠位置的语义与本设计的独立固定边缘区需要额外适配；普通 FloatingWindow 也不自动等于完整 WorkspaceWindow。深层视图定制可能涉及私有 API，开源版 GPL 会改变发行许可条件。[官方功能](https://kdab.github.io/KDDockWidgets/)、[主窗口实现](https://github.com/KDAB/KDDockWidgets/blob/v2.4.1/src/core/MainWindow.cpp)、[私有 API](https://kdab.github.io/KDDockWidgets/private_api.html)、[许可](https://kdab.github.io/KDDockWidgets/licensing.html)
 

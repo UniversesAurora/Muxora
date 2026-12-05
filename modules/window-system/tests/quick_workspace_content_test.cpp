@@ -54,7 +54,7 @@ private slots:
         QQmlComponent component(&engine);
         component.setData("import QtQuick; FocusScope { TextEdit { focus: true } TextEdit { objectName: 'editor'; text: 'editing'; persistentSelection: true; y: 40 } }", QUrl());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([&](const TabOptions&, PaneId) { return qobject_cast<QQuickItem*>(component.create()); });
         const auto window = manager.createWindow();
@@ -124,7 +124,7 @@ private slots:
     void peekAndMinimizeReportActualContentVisibility()
     {
         QHash<PaneId, bool> visibility;
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         manager.setContentVisibilityHandler([&](const QVector<ContentVisibilityChange>& changes) {
@@ -177,7 +177,7 @@ private slots:
         QQmlComponent component(&engine);
         component.setData("import QtQuick; TextEdit { text: 'Persistent editor content' }", QUrl());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([&](const TabOptions&, PaneId) { return qobject_cast<QQuickItem*>(component.create()); });
         const auto window = manager.createWindow();
@@ -232,7 +232,7 @@ private slots:
     void contentFactoryMayReleaseItsWorkspace()
     {
         QFETCH(int, releaseOnCall);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto workspace = std::make_unique<QuickWorkspace>(manager);
         int calls = 0, destroyed = 0;
         QVector<QPointer<QQuickItem>> created;
@@ -270,7 +270,7 @@ private slots:
         // Like the original editor, the host keeps its selection on focus loss.
         component.setData("import QtQuick; TextEdit { text: 'A live, editable document'; persistentSelection: true }", QUrl());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         int creations = 0;
         workspace.setContentFactory([&](const TabOptions&, PaneId) {
@@ -369,7 +369,7 @@ private slots:
         QQmlComponent component(&engine);
         component.setData("import QtQuick; TextEdit {}", QUrl());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         QVector<PaneId> made;
         bool failSecond = false;
@@ -438,7 +438,7 @@ private slots:
         QQmlComponent component(&engine);
         component.setData("import QtQuick; TextEdit { text: 'Keyboard content' }", QUrl());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         int creations = 0;
         workspace.setContentFactory([&](const TabOptions&, PaneId) {
@@ -487,7 +487,7 @@ private slots:
     {
         QFETCH(bool, wholeGroup);
         QFETCH(bool, paneBars);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -546,7 +546,7 @@ private slots:
     // bar, and closes nothing, so no close check is asked.
     void conversionBothWaysKeepsContentAndBars()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -595,7 +595,7 @@ private slots:
     void inactiveBarsFollowTheirOwnerAndReleaseReplacements()
     {
         QFETCH(int, route);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -649,7 +649,7 @@ private slots:
     // closing it releases the bars that moved.
     void anExtractedPaneTakesItsOwnBars()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto root = manager.createWindow();
@@ -710,7 +710,7 @@ private slots:
     void barsFollowTheirSharingPolicy()
     {
         QFETCH(bool, perPane); QFETCH(bool, bottomPerPane);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -792,7 +792,7 @@ private slots:
     // above or below the content, replaces and removes them.
     void textBarsShowAroundTheContent()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -824,7 +824,7 @@ private slots:
 
     void barOwnershipFollowsTabsAndPanesRatherThanPages()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto first = manager.createWindow();
@@ -876,7 +876,7 @@ private slots:
 
     void focusTracksThePaneAndPreservesItsEditorAcrossWindows()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         QHash<PaneId, QPointer<QQuickItem>> editors;
         workspace.setContentFactory([&](const TabOptions&, PaneId pane) {
@@ -931,7 +931,7 @@ private slots:
 
     void visibilityReportsActualContentAndResendsALateSnapshot()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QHash<PaneId, bool> visibility;
         const auto observe = [&](const QVector<ContentVisibilityChange>& changes) {
             for (const auto& change : changes) visibility.insert(change.pane, change.visible);
@@ -969,7 +969,7 @@ private slots:
 
     void aVisibilityObserverCanReleaseTheWorkspaceDuringAWindowMove()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto workspace = std::make_unique<QuickWorkspace>(manager);
         workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto first = manager.createWindow();
@@ -1028,7 +1028,7 @@ private slots:
         QFETCH(QString, operation);
         QFETCH(QString, mutation);
         QFETCH(bool, onPaneBar);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto workspace = std::make_unique<QuickWorkspace>(manager);
         workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();

@@ -24,7 +24,7 @@ QPoint centre(const QQuickItem* item) { return item->mapToScene(item->boundingRe
 
 // A workbench with the shortcuts page open in an active window.
 struct ShortcutsFixture {
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace;
     WindowId window;
     QQuickWindow* view = nullptr;

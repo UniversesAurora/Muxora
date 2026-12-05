@@ -118,7 +118,7 @@ private slots:
     // later steps (a selected tab joining its card) would then animate.
     void windowsShowWithTheirGroupsLaidOut()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         ShowProbe probe;
@@ -139,7 +139,7 @@ private slots:
     void rowsSitBelowTheTopBorderOfANormalWindow()
     {
         InterfaceAppearanceController appearance;
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Quick"), QSize(900, 700)});
@@ -157,7 +157,7 @@ private slots:
 
     void activeTabsShowTheirPanes()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions& options, PaneId) {
             auto* item = new QQuickItem; item->setObjectName(options.title); return item;
@@ -205,7 +205,7 @@ private slots:
 
     void contentKeepsItsIdentityAcrossWindows()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto first = manager.createWindow();
@@ -228,7 +228,7 @@ private slots:
 
     void pinnedRegionsSitAroundTheCenterAndKeepTheirExtent()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -274,7 +274,7 @@ private slots:
 
     void sidebarTabsOpenInAPanelOverTheWindow()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -390,7 +390,7 @@ private slots:
     void aPanelShowsOnlyItsTabAndPinsOnlyThatTab()
     {
         QFETCH(int, edge); const auto side = Edge(edge);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -439,7 +439,7 @@ private slots:
     // unpin current returns only the active tab and unpin all every tab.
     void pinAndUnpinActionsReachTheirTabs()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -492,7 +492,7 @@ private slots:
     // pinned again, when another group changes and when the window resizes.
     void aPinnedRegionKeepsTheExtentItWasGiven()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Extent"), QSize(1100, 760)});
@@ -533,7 +533,7 @@ private slots:
         const bool across = side == Edge::Left || side == Edge::Right;
         const auto opposite = side == Edge::Left ? Edge::Right : side == Edge::Right ? Edge::Left
             : side == Edge::Top ? Edge::Bottom : Edge::Top;
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Nested"), QSize(1100, 760)});
@@ -587,7 +587,7 @@ private slots:
     void centralAndPaneDividersKeepTheirSplitsAndContent()
     {
         QFETCH(bool, stacked);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Dividers"), QSize(1100, 760)});
@@ -664,7 +664,7 @@ private slots:
     {
         QFETCH(QString, trigger); QFETCH(int, edge); QFETCH(QString, mutation);
         const auto side = Edge(edge);
-        auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+        auto manager = std::make_unique<WindowManager>();
         auto workspace = std::make_unique<QuickWorkspace>(*manager);
         QPointer<WindowManager> owner(manager.get());
         QPointer<ResizeCallbackItem> watched;
@@ -766,7 +766,7 @@ private slots:
     void railsShareTheCornersInEveryCombination()
     {
         QFETCH(int, edges);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -833,7 +833,7 @@ private slots:
 
     void unpinRepinRestoresTheOriginalGroupAndContentPointers()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -858,7 +858,7 @@ private slots:
 
     void sideBarReorderCommandsKeepLiveContent()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -902,7 +902,7 @@ private slots:
 
     void theHeaderRowControlsItsWindow()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto kept = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Kept"), QSize(640, 420)});
@@ -959,7 +959,7 @@ private slots:
 
     void windowRequestsReachTheQuickWindows()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto first = manager.createWindow(WindowKind::Workbench, {QStringLiteral("First"), QSize(420, 300)});
@@ -1021,7 +1021,7 @@ private slots:
 
     void viewModesShapeTheQuickWindow()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("View"), QSize(640, 420)});
@@ -1108,7 +1108,7 @@ private slots:
         TabId first, second;
         QRect placed;
         {
-            WindowManager manager(WindowManager::Presentation::External);
+            WindowManager manager;
             QuickWorkspace workspace(manager);
             workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
             window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Saved"), QSize(560, 380)});
@@ -1134,7 +1134,7 @@ private slots:
         record.insert("strips", strips);
         saved.insert("windows", QJsonArray{record});
 
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         int created = 0;
         workspace.setContentFactory([&created](const TabOptions&, PaneId) { ++created; return new QQuickItem; });
@@ -1151,7 +1151,7 @@ private slots:
 
     void shortcutsRunInTheirQuickWindow()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -1171,7 +1171,7 @@ private slots:
     // Directional commands pick neighbours from the Quick window's geometry.
     void directionalCommandsReachTheNeighbourOnScreen()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -1207,7 +1207,7 @@ private slots:
     // Quick content factory, from their shortcuts as from any other entry.
     void splitShortcutsBuildQuickContent()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -1251,7 +1251,7 @@ private slots:
         const auto side = Edge(edge); const auto placement = Placement(direction);
         const QString suffix = placement == Placement::Left ? QStringLiteral("left") : placement == Placement::Right ? QStringLiteral("right")
             : placement == Placement::Top ? QStringLiteral("up") : QStringLiteral("down");
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
@@ -1309,7 +1309,7 @@ private slots:
     {
         QFETCH(TabBarPlacement, placement);
         if (!motionAnimationsEnabled()) QSKIP("System client-area animations are disabled");
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto appearance = manager.tabAppearance(); appearance.centralPlacement = placement;
         QVERIFY(manager.setTabAppearance(appearance));
         QuickWorkspace workspace(manager);
@@ -1346,7 +1346,7 @@ private slots:
 
     void closingAWindowAsksTheManager()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto kept = manager.createWindow();
@@ -1377,7 +1377,7 @@ private slots:
     {
         QFETCH(int, placement);
         InterfaceAppearanceController controller;
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         auto appearance = manager.tabAppearance(); appearance.centralPlacement = TabBarPlacement(placement);

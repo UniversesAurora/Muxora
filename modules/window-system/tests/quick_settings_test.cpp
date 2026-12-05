@@ -111,7 +111,7 @@ QVariant shownValue(QQuickItem* control, const QString& kind)
 // A workbench, with tabs of the host's content, whose settings page opens.
 // The host's factory counts what it makes: the built-in pages are never its.
 struct SettingsFixture {
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     WindowId window;
     int creations = 0;
@@ -202,7 +202,7 @@ private slots:
 
     void windowSettingsEditTheBehavior()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1000, 900)});
@@ -285,7 +285,7 @@ private slots:
     // and End pick the first and last value and keep the focus; Tab moves on.
     void dropDownKeysPickTheInputMethodScope()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1000, 900)});
@@ -312,7 +312,7 @@ private slots:
 
     void visibilityEditsFollowTheSettingsPage()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto first = manager.createWindow(WindowKind::Workbench, {QStringLiteral("First"), QSize(1000, 900)});
@@ -359,7 +359,7 @@ private slots:
 
     void tabSettingsKeepDependentValues()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1000, 900)});
@@ -579,7 +579,7 @@ private slots:
 
     void shortcutKeySearchKeepsCommandsInactive()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         int executed = 0;
         const QString id = QStringLiteral("test.recorded");
         const QKeySequence keys(QStringLiteral("Ctrl+Alt+F10, Ctrl+Alt+F11"));
@@ -621,7 +621,7 @@ private slots:
 
     void shortcutBindingsValidateAndPreserveDrafts()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         const QString id = QStringLiteral("test.editable");
         QVERIFY(manager.commands().add({id, QStringLiteral("Editable"), {}, {}, {}, [](const CommandContext&) { return true; }}));
         QVERIFY(manager.commands().add({QStringLiteral("test.conflict"), QStringLiteral("Conflict"), {},
@@ -747,7 +747,7 @@ private slots:
     // changes nothing, an applied one shows as saved.
     void tabColorsApplyEditedJson()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1000, 900)});
@@ -808,7 +808,7 @@ private slots:
     // and run nothing; elsewhere they run their command.
     void keyRecorderKeepsBoundKeys()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(800, 600)});
@@ -1418,7 +1418,7 @@ private slots:
         QCOMPARE(manager.behavior().revealDelayMs, 1100);
         const auto snapshot = manager.saveLayout();
         {
-            WindowManager restored(WindowManager::Presentation::External);
+            WindowManager restored;
             QuickWorkspace workspace(restored);
             workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
             QVERIFY(restored.restoreLayout(snapshot));
@@ -1450,7 +1450,7 @@ private slots:
     void restoredPageShowsTheSavedValues()
     {
         QFETCH(bool, omitted);
-        WindowManager original(WindowManager::Presentation::External);
+        WindowManager original;
         const auto window = original.createWindow();
         original.showSettings(window);
         auto behavior = original.behavior();
@@ -1464,7 +1464,7 @@ private slots:
             settings.remove("newTabPosition");
             snapshot.insert("behavior", settings);
         }
-        WindowManager restored(WindowManager::Presentation::External);
+        WindowManager restored;
         QuickWorkspace workspace(restored);
         int creations = 0;
         workspace.setContentFactory([&](const TabOptions&, PaneId) { ++creations; return new QQuickItem; });

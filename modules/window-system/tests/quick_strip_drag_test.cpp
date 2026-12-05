@@ -169,7 +169,7 @@ struct Fixture {
         return group && group->windowId != id ? workspace.window(group->windowId) : nullptr;
     }
 
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     StripKind kind;
     Edge edge;
@@ -488,7 +488,7 @@ private slots:
     void theManagerMayGoDuringADrag()
     {
         QFETCH(QString, when);
-        auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+        auto manager = std::make_unique<WindowManager>();
         auto workspace = std::make_unique<QuickWorkspace>(*manager);
         workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto source = manager->createWindow(WindowKind::Workbench, {QStringLiteral("Lifetime"), QSize(600, 360)});

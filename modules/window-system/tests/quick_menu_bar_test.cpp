@@ -42,7 +42,7 @@ private slots:
     // for them always.
     void menuAccessKeysShowWithTheKeyboard()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1000, 600)});
@@ -79,7 +79,7 @@ private slots:
 
     void menuBarNavigationCanReleaseTheWorkspace()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto workspace = std::make_unique<QuickWorkspace>(manager);
         workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1000, 600)});
@@ -112,7 +112,7 @@ private slots:
     void menuBarKeyboardNavigation()
     {
         QFETCH(int, width);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(width, 600)});
@@ -175,7 +175,7 @@ private slots:
     {
         TranslationManager translations;
         QVERIFY(translations.installLanguage(UiLanguage::SimplifiedChinese));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1200, 600)});
@@ -212,7 +212,7 @@ private slots:
     {
         QFETCH(bool, floating);
         InterfaceAppearanceController appearance;
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto owner = manager.createWindow();
@@ -296,7 +296,7 @@ private slots:
     // checks it; an unknown target is refused.
     void menuBarWindowListTracksWindowsCreatedAfterItsBar()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto first = manager.createWindow(); manager.addTab(first, {QStringLiteral("First")});
@@ -353,7 +353,7 @@ private slots:
     {
         QFETCH(bool, selfUnloading);
         bool removeOnCheck = selfUnloading;
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto root = manager.createWindow();
@@ -462,7 +462,7 @@ private slots:
     void foldedMenusKeepMouseMnemonicAndOwnerLifetime()
     {
         QFETCH(int, mode);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto workspace = std::make_unique<QuickWorkspace>(manager);
         workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         TabId invoked;
@@ -532,7 +532,7 @@ private slots:
         InterfaceAppearanceController controller;
         auto value = controller.appearance(); value.fontFamily = "serif"; value.fontSize = 26;
         if (startup) QVERIFY(controller.setAppearance(value));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1400, 600)});
@@ -576,7 +576,7 @@ private slots:
         QFETCH(bool, chinese);
         TranslationManager translations;
         QVERIFY(translations.installLanguage(chinese ? UiLanguage::SimplifiedChinese : UiLanguage::English));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Host title"), QSize(1000, 600)});

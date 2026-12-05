@@ -71,7 +71,7 @@ bool WindowManager::moveGroupToAdjacentGroup(GroupId group, Placement direction)
     const auto* record = d->model.group(group); if (!record || record->location == GroupLocation::AutoHide) return false;
     const auto target = adjacentVisibleGroup(group, direction, true);
     if (target.isNull()) return false;
-    const auto rectangles = d->windows.value(record->windowId)->surface()->groupRects();
+    const auto rectangles = d->groupRects(record->windowId);
     const auto sourceCenter = rectangles.value(group).center();
     const auto targetCenter = rectangles.value(target).center();
     // At an outer edge the neighbor is across the cyclic boundary. Insert

@@ -1,29 +1,19 @@
 #include <QCoreApplication>
 #include "window_manager_p.hpp"
 #include <window_system/window_manager.hpp>
-#include "chrome/workspace_window.hpp"
-#include "chrome/command_strip.hpp"
 #include "commands/command_dialogs.hpp"
-#include "docking/dock_surface.hpp"
-#include "docking/drag_controller.hpp"
-#include "panes/tab_content.hpp"
 #include "platform/window_placement.hpp"
+#include "chrome/strip_layout_state.hpp"
+#include "size_limits.hpp"
 #include "view_state_p.hpp"
 #include "style/tab_appearance_p.hpp"
-#include <QApplication>
 #include <QEvent>
-#include <QCursor>
 #include <QGuiApplication>
 #include <QJsonArray>
-#include <QKeyEvent>
-#include <QKeySequenceEdit>
-#include <QLineEdit>
-#include <QMenu>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QSet>
-#include <QStyle>
 #include <QTimer>
 #include <algorithm>
 #include <limits>
@@ -65,10 +55,10 @@ QRect savedWindowGeometry(const QJsonObject& object)
 {
     // Bound untrusted JSON before QRect arithmetic. Qt's widget size limit is
     // large enough for desktop layouts.
-    return {qBound(-QWIDGETSIZE_MAX, object.value("x").toInt(), QWIDGETSIZE_MAX),
-            qBound(-QWIDGETSIZE_MAX, object.value("y").toInt(), QWIDGETSIZE_MAX),
-            qBound(480, object.value("width").toInt(1000), QWIDGETSIZE_MAX),
-            qBound(320, object.value("height").toInt(700), QWIDGETSIZE_MAX)};
+    return {qBound(-maximumSize, object.value("x").toInt(), maximumSize),
+            qBound(-maximumSize, object.value("y").toInt(), maximumSize),
+            qBound(480, object.value("width").toInt(1000), maximumSize),
+            qBound(320, object.value("height").toInt(700), maximumSize)};
 }
 
 QList<QRect> availableScreenGeometries()
@@ -111,10 +101,10 @@ OperationResult validateStripLayout(const QJsonValue& value)
             if (strip.contains(flag) && !strip.value(flag).isBool()) return {false, QCoreApplication::translate("WindowSystem", "Invalid toolbar visibility setting")};
         const auto width = strip.value("width");
         if (!width.isUndefined() && (!width.isDouble() || width.toDouble() != width.toInt(-2)
-            || width.toInt(-2) < -1 || width.toInt(-2) > QWIDGETSIZE_MAX)) return {false, QCoreApplication::translate("WindowSystem", "Invalid toolbar width")};
+            || width.toInt(-2) < -1 || width.toInt(-2) > maximumSize)) return {false, QCoreApplication::translate("WindowSystem", "Invalid toolbar width")};
         const bool options = it.key() != "title" && it.key() != "caption-controls";
         if (!width.isUndefined() && width.toInt() != -1
-            && width.toInt() < CommandStripHost::minimumSavedWidth(options, object.value("locked").toBool(true)))
+            && width.toInt() < minimumStripSavedWidth(options, object.value("locked").toBool(true)))
             return {false, QCoreApplication::translate("WindowSystem", "Toolbar width is below the recoverable minimum")};
         const auto sizing = strip.value("sizing");
         if (!sizing.isUndefined() && sizing != "elastic" && sizing != "content") return {false, QCoreApplication::translate("WindowSystem", "Invalid toolbar sizing setting")};
@@ -204,7 +194,7 @@ QJsonObject WindowManager::saveLayout() const
 {
     // Persist the last committed view during a drag, never its carrier,
     // insertion gaps or transient edge presentation coordinates.
-    if (d->drag && d->drag->hasStableLayout()) return d->drag->stableLayout();
+    if (d->drag->hasStableLayout()) return d->drag->stableLayout();
     auto layout = saveViewLayout();
     layout.insert("model", d->model.toJson());
     return layout;
@@ -212,14 +202,12 @@ QJsonObject WindowManager::saveLayout() const
 QJsonObject WindowManager::saveViewLayout() const
 {
     QJsonArray windows, panes;
-    const bool external = d->presentation == Presentation::External;
     for (const auto id : d->model.windowOrder()) {
-        const auto widget = d->windows.value(id);
-        if (external ? !d->presenter || !d->presenter->normalGeometry(id).isValid() : !widget) continue;
-        const auto geometry = external ? d->presenter->normalGeometry(id) : widget->normalPlacementGeometry();
+        if (!d->presenter || !d->presenter->normalGeometry(id).isValid()) continue;
+        const auto geometry = d->presenter->normalGeometry(id);
         QJsonObject record{{"id", id.toString(QUuid::WithoutBraces)}, {"title", d->options.value(id).title},
             {"x", geometry.x()}, {"y", geometry.y()}, {"width", geometry.width()}, {"height", geometry.height()},
-            {"maximized", external ? d->presenter->isWindowMaximized(id) : widget->placementMaximized()},
+            {"maximized", d->presenter->isWindowMaximized(id)},
             {"tabBarsVisible", d->options.value(id).tabBarsVisible},
             {"sideBarsVisible", d->options.value(id).sideBarsVisible},
             {"toolbarsVisible", d->options.value(id).toolbarsVisible},
@@ -229,12 +217,10 @@ QJsonObject WindowManager::saveViewLayout() const
         // which restoring rebuilds; an empty layout cannot be restored.
         const auto kind = d->model.window(id)->kind;
         const auto layouts = d->toolbarLayouts.value(id);
-        if (!external) record.insert("strips", widget->saveStripLayout());
-        else if (!layouts.value(kind).isEmpty()) record.insert("strips", layouts.value(kind));
+        if (!layouts.value(kind).isEmpty()) record.insert("strips", layouts.value(kind));
         record.insert("barLayouts", visibilityProfilesToJson(d->windowVisibility.value(id)));
         QJsonObject inactive;
-        if (!external) inactive = widget->saveInactiveStripLayouts();
-        else for (auto layout = layouts.cbegin(); layout != layouts.cend(); ++layout)
+        for (auto layout = layouts.cbegin(); layout != layouts.cend(); ++layout)
             if (layout.key() != kind && !layout.value().isEmpty()) inactive.insert(toolbarKindKey(layout.key()), layout.value());
         if (!inactive.isEmpty()) record.insert("stripLayouts", inactive);
 #ifndef QT_NO_DEBUG
@@ -392,32 +378,13 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
                 return {false, QCoreApplication::translate("WindowSystem", "Inconsistent pane bar sharing settings within one tab")};
         }
     }
-    QHash<PaneId, QPointer<QWidget>> created;
-    auto cleanup = [&] { for (auto widget : created) delete widget; };
+    // The presentation creates content from the descriptors.
     QHash<PaneId, TabOptions> restoredPanes;
     for (const auto& tab : candidate.tabs()) for (const auto id : candidate.panes(tab.id)) {
-        if (!descriptors.contains(id)) { cleanup(); return {false, QCoreApplication::translate("WindowSystem", "Missing content restoration descriptor")}; }
-        // The External presentation creates content from the descriptors.
-        if (d->presentation == Presentation::External) { restoredPanes.insert(id, descriptors.value(id)); continue; }
-        const QPointer<QWidget> content(createContent(descriptors.value(id), id));
-        if (!self) {
-            // Previously prepared content has not entered the manager's pane
-            // map yet. The final factory return is also caller-owned unless
-            // it is a widget the host already registered with another manager.
-            if (content && !content->property("windowSystemManaged").toBool()) delete content.data();
-            cleanup();
-            return {false, QCoreApplication::translate("WindowSystem", "The window manager was destroyed while preparing content restoration")};
-        }
-        if (!content || content->property("windowSystemManaged").toBool()) { cleanup(); return {false, QCoreApplication::translate("WindowSystem", "Content restoration failed")}; }
-        created.insert(id, content);
-        content->setProperty("windowSystemManaged", true);
-        if (!self || !content) { cleanup(); return {false, QCoreApplication::translate("WindowSystem", "Restored content was destroyed during preparation")}; }
-        content->setProperty("paneId", id);
-        if (!self || !content) { cleanup(); return {false, QCoreApplication::translate("WindowSystem", "Restored content was destroyed during preparation")}; }
-        if (content->focusPolicy() == Qt::NoFocus) content->setFocusPolicy(Qt::StrongFocus);
-        if (!self || !content) { cleanup(); return {false, QCoreApplication::translate("WindowSystem", "Restored content was destroyed during preparation")}; }
+        if (!descriptors.contains(id)) return {false, QCoreApplication::translate("WindowSystem", "Missing content restoration descriptor")};
+        restoredPanes.insert(id, descriptors.value(id));
     }
-    WindowPresenter* const presenter = d->presentation == Presentation::External ? d->presenter : nullptr;
+    WindowPresenter* const presenter = d->presenter;
     if (presenter) {
         const bool prepared = presenter->prepareRestoredContent(restoredPanes);
         if (!self) return {false, QCoreApplication::translate("WindowSystem", "The window manager was destroyed while preparing content restoration")};
@@ -426,18 +393,7 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     const bool previouslyBlocked = blockSignals(true);
     auto unblock = qScopeGuard([self, previouslyBlocked] { if (self) self->blockSignals(previouslyBlocked); });
     d->drag->releaseForMutation();
-    for (auto window : d->windows) if (window) window->surface()->closePeek();
-    for (auto pane : d->panes) if (pane) { pane->setParent(d->storage); pane->hide(); pane->deleteLater(); }
-    for (auto* bars : {&d->paneTopBars, &d->paneBottomBars}) {
-        for (auto bar : *bars) if (bar) { bar->setParent(d->storage); bar->hide(); bar->deleteLater(); }
-        bars->clear();
-    }
-    for (auto* bars : {&d->pendingTabTopBars, &d->pendingTabBottomBars}) {
-        for (auto bar : *bars) if (bar) { bar->setParent(d->storage); bar->hide(); bar->deleteLater(); }
-        bars->clear();
-    }
-    for (auto tab : d->tabs) if (tab) { tab->setParent(d->storage); tab->deleteLater(); }
-    d->tabs.clear(); d->panes = created; d->descriptors = descriptors; d->model = std::move(candidate);
+    d->descriptors = descriptors; d->model = std::move(candidate);
     d->options.clear(); d->viewStates.clear(); d->behavior = restoredBehavior;
     d->inputMethods.reset();
     d->inputMethods.setScope(restoredBehavior.inputMethodScope);
@@ -463,33 +419,22 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
         const auto bars = preferredBarVisibility(id);
         d->windowVisibility[id].insert(kind, bars); d->visibilityKinds.insert(id, kind);
     }
-    for (auto content : d->panes) if (content) content->setParent(d->storage);
     if (presenter) { presenter->commitRestoredContent(); ++d->restoredContent; }
-    if (d->presentation == Presentation::External) {
-        d->toolbarLayouts.clear();
-        for (auto it = restoredCurrentStrips.cbegin(); it != restoredCurrentStrips.cend(); ++it) {
-            auto& layouts = d->toolbarLayouts[it.key()];
-            if (!it.value().isEmpty()) layouts.insert(d->model.window(it.key())->kind, it.value());
-            const auto inactive = restoredInactiveStrips.value(it.key());
-            for (const auto kind : {WindowKind::Workbench, WindowKind::Floating})
-                if (inactive.contains(toolbarKindKey(kind))) layouts.insert(kind, inactive.value(toolbarKindKey(kind)).toObject());
-        }
+    d->toolbarLayouts.clear();
+    for (auto it = restoredCurrentStrips.cbegin(); it != restoredCurrentStrips.cend(); ++it) {
+        auto& layouts = d->toolbarLayouts[it.key()];
+        if (!it.value().isEmpty()) layouts.insert(d->model.window(it.key())->kind, it.value());
+        const auto inactive = restoredInactiveStrips.value(it.key());
+        for (const auto kind : {WindowKind::Workbench, WindowKind::Floating})
+            if (inactive.contains(toolbarKindKey(kind))) layouts.insert(kind, inactive.value(toolbarKindKey(kind)).toObject());
     }
     refresh();
     if (!self) return {false, QCoreApplication::translate("WindowSystem", "The window manager was destroyed during restoration")};
     for (const auto& entry : snapshot.value("windows").toArray()) {
         const auto object = entry.toObject(); const WindowId id(object.value("id").toString());
-        if (d->presentation == Presentation::External && d->presenter && d->model.window(id)) {
+        if (d->presenter && d->model.window(id))
             d->presenter->restorePlacement(id, normalizeWindowPlacement(savedWindowGeometry(object), available, {480, 320}),
                                            object.value("maximized").toBool());
-            continue;
-        }
-        auto widget = d->windows.value(id); if (!widget) continue;
-        widget->restoreStripLayouts(restoredInactiveStrips.value(id), restoredCurrentStrips.value(id));
-        const auto minimum = widget->minimumSize().expandedTo(widget->minimumSizeHint());
-        const auto desired = normalizeWindowPlacement(savedWindowGeometry(object), available, minimum);
-        widget->restorePlacement(desired, object.value("maximized").toBool());
-        if (!self) return {false, QCoreApplication::translate("WindowSystem", "The window manager was destroyed during restoration")};
     }
     // Normal/maximized placement and bar preferences survive restart;
     // fullscreen and Zen are confined to the current running window.

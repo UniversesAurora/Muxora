@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_appearance_p.hpp"
 #include "../window_manager_p.hpp"
-#include "../chrome/workspace_window.hpp"
-#include "../docking/dock_surface.hpp"
 #include <algorithm>
 
 namespace window_system {
@@ -14,13 +12,7 @@ bool WindowManager::setTabAppearance(const TabAppearance& appearance)
     if (!validTabAppearance(appearance)) return false;
     if (d->appearance == appearance) return true;
     d->appearance = appearance;
-    // Relabel the built strips in place when they still match the model; a
-    // full refresh would also close peeks and revisit every tab's view.
-    bool inPlace = !d->refreshing && !d->destroying;
-    for (auto window : std::as_const(d->windows))
-        if (inPlace && window) inPlace = window->surface()->updateTabAppearance();
-    if (!inPlace) { refresh(); return true; }
-    emit layoutChanged();
+    if (!d->refreshing && !d->destroying) emit layoutChanged();
     return true;
 }
 

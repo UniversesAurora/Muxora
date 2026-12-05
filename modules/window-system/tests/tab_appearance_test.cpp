@@ -28,7 +28,7 @@ private slots:
 
 void TabAppearanceTest::defaultsHaveSeparatePlacementAndConservativeFlags()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto appearance = manager.tabAppearance();
     QCOMPARE(appearance.centralPlacement, TabBarPlacement::Top);
     QCOMPARE(appearance.pinnedPlacement, TabBarPlacement::Top);
@@ -75,10 +75,10 @@ void TabAppearanceTest::stickySizingRoundTripsThroughJsonAndLayout()
     TabAppearance parsed; parsed.stickySizing = StickyTabSizing::Shrink; parsed.shrinkStickyTitleWidth = 200;
     QVERIFY(parseTabAppearance(json, parsed)); QCOMPARE(parsed.stickySizing, StickyTabSizing::Normal);
     QCOMPARE(parsed.shrinkStickyTitleWidth, defaultShrinkStickyTitleWidth); QCOMPARE(defaultShrinkStickyTitleWidth, 40);
-    WindowManager manager(WindowManager::Presentation::External); manager.createWindow();
+    WindowManager manager; manager.createWindow();
     auto appearance = manager.tabAppearance(); appearance.stickySizing = StickyTabSizing::Compact;
     QVERIFY(manager.setTabAppearance(appearance));
-    WindowManager restored(WindowManager::Presentation::External); QVERIFY(restored.restoreLayout(manager.saveLayout()));
+    WindowManager restored; QVERIFY(restored.restoreLayout(manager.saveLayout()));
     QCOMPARE(restored.tabAppearance().stickySizing, StickyTabSizing::Compact);
     appearance.stickySizing = StickyTabSizing(7);
     QVERIFY(!manager.setTabAppearance(appearance)); QCOMPARE(manager.tabAppearance().stickySizing, StickyTabSizing::Compact);
@@ -101,10 +101,10 @@ void TabAppearanceTest::explicitPaletteValuesRoundTripWithBuiltinIds()
     QCOMPARE(restored, saved);
     TabAppearance again;
     QVERIFY(parseTabAppearance(tabAppearanceToJson(restored), again)); QCOMPARE(again, restored);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QVERIFY(manager.setTabAppearance(saved));
     const auto snapshot = manager.saveLayout();
-    WindowManager restoredManager(WindowManager::Presentation::External);
+    WindowManager restoredManager;
     QVERIFY(restoredManager.restoreLayout(snapshot));
     QCOMPARE(restoredManager.tabAppearance(), saved);
     QCOMPARE(restoredManager.saveLayout().value("tabAppearance"), snapshot.value("tabAppearance"));
@@ -112,7 +112,7 @@ void TabAppearanceTest::explicitPaletteValuesRoundTripWithBuiltinIds()
 
 void TabAppearanceTest::appearanceAndEveryPaletteStateRoundTrip()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto appearance = manager.tabAppearance();
     appearance.centralPlacement = TabBarPlacement::Bottom;
     appearance.pinnedPlacement = TabBarPlacement::Top;
@@ -139,7 +139,7 @@ void TabAppearanceTest::appearanceAndEveryPaletteStateRoundTrip()
         for (const auto* channel : {"background", "text", "line", "icon"})
             QVERIFY(QColor(colors.value(channel).toString()).isValid());
     }
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QVERIFY(restored.restoreLayout(snapshot)); QCOMPARE(restored.tabAppearance(), appearance);
     QCOMPARE(restored.saveLayout().value("tabAppearance"), snapshot.value("tabAppearance"));
     auto omittedAppearance = snapshot; omittedAppearance.remove("tabAppearance");
@@ -168,7 +168,7 @@ void TabAppearanceTest::invalidPublicAppearanceDoesNotEmitOrMutate_data()
 void TabAppearanceTest::invalidPublicAppearanceDoesNotEmitOrMutate()
 {
     QFETCH(int, fault);
-    WindowManager manager(WindowManager::Presentation::External); const auto before = manager.saveLayout();
+    WindowManager manager; const auto before = manager.saveLayout();
     auto candidate = manager.tabAppearance();
     switch (fault) {
     case 0: candidate.centralPlacement = static_cast<TabBarPlacement>(-1); break;
@@ -256,7 +256,7 @@ void TabAppearanceTest::invalidAppearanceIsAtomic_data()
 void TabAppearanceTest::invalidAppearanceIsAtomic()
 {
     QFETCH(QString, field); QFETCH(QJsonValue, value);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto before = manager.saveLayout(); auto invalid = before;
     if (field.isEmpty()) invalid.insert("tabAppearance", value);
     else { auto appearance = invalid.value("tabAppearance").toObject(); appearance.insert(field, value); invalid.insert("tabAppearance", appearance); }
@@ -266,7 +266,7 @@ void TabAppearanceTest::invalidAppearanceIsAtomic()
 
 void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     for (const auto& item : {std::pair{"presentation.toggleIcons", &TabAppearance::showIcons},
         std::pair{"presentation.toggleNewTabButton", &TabAppearance::showNewTabButton},
         std::pair{"presentation.toggleNumbers", &TabAppearance::showNumbers},
@@ -298,7 +298,7 @@ void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
 
 void TabAppearanceTest::sidebarFlagsHaveIndependentDefaultsPersistenceAndCommands()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QVERIFY(manager.tabAppearance().showIcons);
     QVERIFY(!manager.tabAppearance().showSidebarIcons);
     QVERIFY(!manager.tabAppearance().showSidebarNumbers);
@@ -313,7 +313,7 @@ void TabAppearanceTest::sidebarFlagsHaveIndependentDefaultsPersistenceAndCommand
     const auto saved = snapshot.value("tabAppearance").toObject();
     QCOMPARE(saved.value("showSidebarIcons"), QJsonValue(true));
     QCOMPARE(saved.value("showSidebarNumbers"), QJsonValue(true));
-    WindowManager restored(WindowManager::Presentation::External); QVERIFY(restored.restoreLayout(snapshot));
+    WindowManager restored; QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(restored.tabAppearance(), manager.tabAppearance());
     auto omittedSidebarFlags = snapshot; auto flags = saved; flags.remove("showSidebarIcons"); flags.remove("showSidebarNumbers");
     omittedSidebarFlags.insert("tabAppearance", flags); QVERIFY(restored.restoreLayout(omittedSidebarFlags));
@@ -334,14 +334,14 @@ void TabAppearanceTest::sidebarFlagsHaveIndependentDefaultsPersistenceAndCommand
 
 void TabAppearanceTest::titleClippingRetainsWidthAndDefaultsOmittedFields()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QVERIFY(!manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, defaultTabTitleWidth);
     auto next = manager.tabAppearance(); next.clipTitles = true; next.maximumTitleWidth = 137;
     QVERIFY(manager.setTabAppearance(next));
     QVERIFY(manager.execute("presentation.toggleTitleClipping", {{"visible", false}}));
     QVERIFY(!manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 137);
     const auto saved = manager.saveLayout();
-    WindowManager restored(WindowManager::Presentation::External); QVERIFY(restored.restoreLayout(saved));
+    WindowManager restored; QVERIFY(restored.restoreLayout(saved));
     QVERIFY(!restored.tabAppearance().clipTitles); QCOMPARE(restored.tabAppearance().maximumTitleWidth, 137);
     QVERIFY(manager.execute("presentation.toggleTitleClipping"));
     QVERIFY(manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 137);
@@ -353,13 +353,13 @@ void TabAppearanceTest::titleClippingRetainsWidthAndDefaultsOmittedFields()
 
 void TabAppearanceTest::sidebarTitleClippingIsIndependentInLayoutSnapshots()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto appearance = manager.tabAppearance();
     appearance.clipTitles = true; appearance.maximumTitleWidth = 91;
     appearance.clipSidebarTitles = false; appearance.maximumSidebarTitleWidth = 243;
     QVERIFY(manager.setTabAppearance(appearance));
     const auto snapshot = manager.saveLayout();
-    WindowManager restored(WindowManager::Presentation::External); QVERIFY(restored.restoreLayout(snapshot));
+    WindowManager restored; QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(restored.tabAppearance(), appearance);
     const auto json = snapshot.value("tabAppearance").toObject();
     QCOMPARE(json.value("clipSidebarTitles"), QJsonValue(false));

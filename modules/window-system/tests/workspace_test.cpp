@@ -94,7 +94,7 @@ void WorkspaceTest::cleanup()
 
 void WorkspaceTest::refusedFamilyCloseLeavesEveryWindowAndContentAlive()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -138,7 +138,7 @@ void WorkspaceTest::closeWindowRejectsContentAddedDuringConfirmation_data()
 void WorkspaceTest::closeWindowRejectsContentAddedDuringConfirmation()
 {
     QFETCH(bool, newFloatingWindow);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -185,7 +185,7 @@ void WorkspaceTest::closeRejectsPanesAddedDuringConfirmation_data()
 void WorkspaceTest::closeRejectsPanesAddedDuringConfirmation()
 {
     QFETCH(bool, closeOnePane);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -218,7 +218,7 @@ void WorkspaceTest::closeRejectsPanesAddedDuringConfirmation()
 
 void WorkspaceTest::recursiveCloseCannotBypassConfirmation()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -250,7 +250,7 @@ void WorkspaceTest::recursiveCloseCannotBypassConfirmation()
 
 void WorkspaceTest::closingFloatingWindowOnlyReleasesItsOwnContent()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -276,7 +276,7 @@ void WorkspaceTest::closingFloatingWindowOnlyReleasesItsOwnContent()
 
 void WorkspaceTest::closingAnUnrelatedPaneCannotCloseTheTab()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -294,7 +294,7 @@ void WorkspaceTest::closingAnUnrelatedPaneCannotCloseTheTab()
 
 void WorkspaceTest::allCommandsCanBeBoundAndDefaultsHaveNoCollisions()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto catalog = manager.commands().commands();
     QVERIFY(!catalog.isEmpty());
     QSet<QString> identifiers;
@@ -322,7 +322,7 @@ void WorkspaceTest::allCommandsCanBeBoundAndDefaultsHaveNoCollisions()
 
 void WorkspaceTest::customCommandsReceiveArgumentsAndRespectTheirPrecondition()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto root = manager.createWindow();
     const auto tab = manager.addTab(root, editorOptions("Context", "Context"));
     int calls = 0;
@@ -344,7 +344,7 @@ void WorkspaceTest::customCommandsReceiveArgumentsAndRespectTheirPrecondition()
 
 void WorkspaceTest::invalidTabArgumentCannotChangeEdgeLayout()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto source = manager.createWindow();
@@ -372,7 +372,7 @@ void WorkspaceTest::restoredWindowTitlesSurviveFreshAndExistingHosts()
     WindowId root;
     WindowId floating;
     {
-        WindowManager source(WindowManager::Presentation::External);
+        WindowManager source;
         QuickWorkspace sourceWorkspace(source);
         sourceWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         root = source.createWindow(WindowKind::Workbench, {"Saved host", QSize(980, 640)});
@@ -383,7 +383,7 @@ void WorkspaceTest::restoredWindowTitlesSurviveFreshAndExistingHosts()
         snapshot = source.saveLayout();
     }
     deliverDeferredDeletes();
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     restoredWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     QVERIFY(restored.restoreLayout(snapshot).ok);
@@ -411,7 +411,7 @@ void WorkspaceTest::restoredWindowTitlesSurviveFreshAndExistingHosts()
 
 void WorkspaceTest::emptyRootWithFloatingContentSurvivesAutomaticClosePolicy()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -441,7 +441,7 @@ void WorkspaceTest::bulkCloseCommandsRespectTheSelectedTabAndGroup_data()
 void WorkspaceTest::bulkCloseCommandsRespectTheSelectedTabAndGroup()
 {
     QFETCH(QString, scope); QFETCH(QVector<int>, surviving);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -467,7 +467,7 @@ void WorkspaceTest::bulkCloseCommandsRespectTheSelectedTabAndGroup()
 }
 void WorkspaceTest::refusedBulkCloseIsAtomicAndDoesNotCloseNewTabs()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow();
+    WindowManager manager; const auto window = manager.createWindow();
     const auto a = manager.addTab(window, editorOptions("A", "A"));
     const auto b = manager.addTab(window, editorOptions("B", "B"));
     int requests = 0;
@@ -488,7 +488,7 @@ void WorkspaceTest::refusedBulkCloseIsAtomicAndDoesNotCloseNewTabs()
 
 void WorkspaceTest::closeAllApprovesOnceAndSavesTheCompleteWorkspace()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto first = manager.createWindow();
@@ -526,7 +526,7 @@ void WorkspaceTest::closeAllApprovesOnceAndSavesTheCompleteWorkspace()
 
 void WorkspaceTest::refusedCloseAllPreservesEveryFamily()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto first = manager.createWindow(); const auto second = manager.createWindow();
@@ -565,7 +565,7 @@ void WorkspaceTest::closeAllRejectsChangesDuringCallbacks_data()
 void WorkspaceTest::closeAllRejectsChangesDuringCallbacks()
 {
     QFETCH(bool, notification); QFETCH(QString, mutation);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto first = manager.createWindow(); const auto second = manager.createWindow();
@@ -604,7 +604,7 @@ void WorkspaceTest::closeAllRejectsChangesDuringCallbacks()
 
 void WorkspaceTest::recursiveCloseAllCannotBypassConfirmation()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -637,7 +637,7 @@ void WorkspaceTest::closeAllHandlesManagerDestruction_data()
 void WorkspaceTest::closeAllHandlesManagerDestruction()
 {
     QFETCH(QString, stage);
-    auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External); const auto root = manager->createWindow();
+    auto manager = std::make_unique<WindowManager>(); const auto root = manager->createWindow();
     manager->addTab(root, editorOptions("Original", "Original"));
     QPointer<WindowManager> observed(manager.get());
     if (stage == "approval") manager->setCloseGuard([&](const QVector<TabId>&) { manager.reset(); return true; });
@@ -649,7 +649,7 @@ void WorkspaceTest::closeAllHandlesManagerDestruction()
 
 void WorkspaceTest::closeAllFromLayoutNotificationEmitsClosedOnce()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto root = manager.createWindow();
+    WindowManager manager; const auto root = manager.createWindow();
     const auto tab = manager.addTab(root, editorOptions("Original", "Original"));
     QSignalSpy closed(&manager, &WindowManager::allWindowsClosed);
     QSignalSpy finalSave(&manager, &WindowManager::lastWindowAboutToClose);
@@ -662,7 +662,7 @@ void WorkspaceTest::closeAllFromLayoutNotificationEmitsClosedOnce()
 }
 void WorkspaceTest::closeAllAllowsUnchangedFocusAfterApproval()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -684,7 +684,7 @@ void WorkspaceTest::closeAllRejectsModelChangeFromGuard_data()
 void WorkspaceTest::closeAllRejectsModelChangeFromGuard()
 {
     QFETCH(bool, notification);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();
@@ -710,7 +710,7 @@ void WorkspaceTest::closeAllRejectsModelChangeFromGuard()
 void WorkspaceTest::closeAllRejectsToolbarEditFromGuard()
 {
     // The model-free view comparison still covers toolbar state.
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();

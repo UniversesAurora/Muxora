@@ -109,7 +109,7 @@ void ScriptingTest::startupLoadsScriptCommandsBeforeUserBindings() {
     const QByteArray rules =
         R"([{"key":"ctrl+alt+f7","command":"-user.action"},{"key":"ctrl+alt+f6","command":"user.action"}])";
     QVERIFY(write(dir.filePath("keybindings.json"), rules));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     manager.addTab(window, {"Editor", "notes", {}});
     muxora::UserPreferences prefs(dir.path());
@@ -138,7 +138,7 @@ void ScriptingTest::reloadRetainsUserOverridesWithoutWritingIntermediateState() 
             .toUtf8();
     };
     QVERIFY(write(path, source(1)));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     manager.addTab(window, {"Editor", "notes", {}});
     muxora::UserPreferences prefs(dir.path());
@@ -166,7 +166,7 @@ void ScriptingTest::reloadRetainsUserOverridesWithoutWritingIntermediateState() 
 void ScriptingTest::missingConfigurationDoesNotCreateUserFiles() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     manager.createWindow();
     muxora::UserPreferences prefs(dir.path());
     muxora::AppScriptingSetup setup(&manager, prefs);
@@ -191,7 +191,7 @@ void ScriptingTest::generatedConfigurationUsesRequestedLanguage() {
     QVERIFY(translations.installLanguage(chinese ? UiLanguage::SimplifiedChinese : UiLanguage::English));
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     manager.createWindow();
     muxora::UserPreferences preferences(directory.path());
     muxora::AppScriptingSetup setup(&manager, preferences);
@@ -221,7 +221,7 @@ void ScriptingTest::malformedConfigurationKeepsBuiltinCommandsAndUserFiles() {
     QVERIFY(write(dir.filePath("init.lua"), invalid));
     const QByteArray bindings = R"([{"key":"ctrl+alt+f4","command":"window.close"}])";
     QVERIFY(write(dir.filePath("keybindings.json"), bindings));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     manager.createWindow();
     muxora::UserPreferences prefs(dir.path());
     muxora::AppScriptingSetup setup(&manager, prefs);
@@ -237,7 +237,7 @@ void ScriptingTest::malformedConfigurationKeepsBuiltinCommandsAndUserFiles() {
 void ScriptingTest::runCommandAcceptsInlineAndFileScripts() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     auto window = manager.createWindow();
     manager.addTab(window, {"Editor", "notes", {}});
     muxora::UserPreferences prefs(dir.path());
@@ -272,7 +272,7 @@ void ScriptingTest::invalidUtf8ScriptsAreRejected() {
     const auto fileName = startup ? QStringLiteral("init.lua") : QStringLiteral("invalid.lua");
     const QByteArray source = QByteArray("rejected_execution=true ") + invalidTail;
     QVERIFY(write(dir.filePath(fileName), source));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     manager.addTab(window, {"Editor", "notes", {}});
     muxora::UserPreferences prefs(dir.path());
@@ -323,7 +323,7 @@ void ScriptingTest::removedCommandDefaultsDoNotAccumulate() {
     QCOMPARE(prefs.trackedDefaultCommandCount(), base);
 }
 void ScriptingTest::notificationsHaveBoundedLifetimeAndPlainText() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -342,7 +342,7 @@ void ScriptingTest::externalProgramArgumentsAreNotShellText() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const auto output = dir.filePath("参数 with spaces.json");
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     manager.createWindow();
     muxora::AppScriptServices services(&manager);
     QSignalSpy launched(&services, &muxora::AppScriptServices::launchCompleted);
@@ -362,7 +362,7 @@ void ScriptingTest::launchCompletedObserverMayDestroyServices() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const auto output = dir.filePath("launch-observer.json");
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     manager.createWindow();
     auto services = std::make_unique<muxora::AppScriptServices>(&manager);
     const QPointer<muxora::AppScriptServices> retained(services.get());
@@ -425,7 +425,7 @@ void ScriptingTest::standardLibraryHandlesChinesePathsAndEnvironment() {
             qunsetenv(variable);
     });
     QVERIFY(qputenv(variable, QStringLiteral("中文环境值").toUtf8()));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     manager.createWindow();
     muxora::UserPreferences preferences(directory);
     muxora::AppScriptingSetup setup(&manager, preferences);
@@ -460,7 +460,7 @@ void ScriptingTest::directScriptTransportAllowsFilesLargerThanOneMiB() {
     source += QByteArray(1024 * 1024 + 32, ' ');
     source += "\nlarge_script_ran=true";
     QVERIFY(write(directory.filePath("large.lua"), source));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     muxora::UserPreferences preferences(directory.path());
     muxora::AppScriptingSetup setup(&manager, preferences);
@@ -475,7 +475,7 @@ void ScriptingTest::directScriptTransportAllowsFilesLargerThanOneMiB() {
 void ScriptingTest::osExitUsesApplicationCommandAndHonorsClosePermission() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     const auto tab = manager.addTab(window, {"Editor", "notes", {}});
     QVERIFY(!tab.isNull());
@@ -526,7 +526,7 @@ void ScriptingTest::applicationRestorePreservesExplicitWindowTitle() {
     QVERIFY(directory.isValid());
     QVERIFY(QDir().mkpath(directory.filePath("User")));
     QVERIFY(write(directory.filePath("User/init.lua"), "os.exit(0,true)"));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow(WindowKind::Workbench, {"WindowSystem", QSize(900, 600)});
@@ -556,7 +556,7 @@ void ScriptingTest::applicationRestorePreservesExplicitWindowTitle() {
 void ScriptingTest::longRunningStatusOffersStopAndClearsAfterwards() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto window = manager.createWindow();
     muxora::UserPreferences preferences(directory.path());
     muxora::AppScriptingSetup setup(&manager, preferences);
@@ -591,7 +591,7 @@ void ScriptingTest::longRunningStatusOffersStopAndClearsAfterwards() {
 void ScriptingTest::blockedReloadReportsThePendingStop() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     manager.createWindow();
     muxora::UserPreferences preferences(directory.path());
     muxora::AppScriptingSetup setup(&manager, preferences);

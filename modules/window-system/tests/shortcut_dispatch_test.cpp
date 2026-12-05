@@ -267,7 +267,7 @@ void ShortcutDispatchTest::chordLengths_data()
 void ShortcutDispatchTest::chordLengths()
 {
     QFETCH(QString, sequence); QFETCH(QList<int>, keys);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0;
@@ -284,7 +284,7 @@ void ShortcutDispatchTest::chordLengths()
 
 void ShortcutDispatchTest::overrideReservesWithoutAdvancingAndAvoidsNativeShortcut()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0, nativeCalls = 0;
@@ -305,7 +305,7 @@ void ShortcutDispatchTest::overrideReservesWithoutAdvancingAndAvoidsNativeShortc
 
 void ShortcutDispatchTest::invalidEscapeTimeoutAndModifierInputDoNotLeak()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0;
@@ -330,7 +330,7 @@ void ShortcutDispatchTest::invalidEscapeTimeoutAndModifierInputDoNotLeak()
 
 void ShortcutDispatchTest::focusAndWindowChangesCancelPendingChords()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     Editors editors(manager);
     const auto first = createFixture(manager), second = createFixture(manager);
     int calls = 0;
@@ -354,7 +354,7 @@ void ShortcutDispatchTest::focusAndWindowChangesCancelPendingChords()
 
 void ShortcutDispatchTest::exactBindingWinsOverAnEarlierLongerPrefix()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto fixture = createFixture(manager);
@@ -374,7 +374,7 @@ void ShortcutDispatchTest::exactBindingWinsOverAnEarlierLongerPrefix()
 
 void ShortcutDispatchTest::additionalBindingArgumentsDriveCompositeCommands()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
     QList<int> calls;
@@ -394,7 +394,7 @@ void ShortcutDispatchTest::additionalBindingArgumentsDriveCompositeCommands()
 
 void ShortcutDispatchTest::compositesUseNewActiveContentWithinTheirOriginalWindow()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     QSet<PaneId> built;
     workspace.setContentFactory([&built](const TabOptions&, PaneId pane) { built.insert(pane); return new QQuickItem; });
@@ -414,7 +414,7 @@ void ShortcutDispatchTest::compositesUseNewActiveContentWithinTheirOriginalWindo
 
 void ShortcutDispatchTest::compositesCloseTheNewlyFocusedGroup()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto fixture = createFixture(manager);
@@ -433,7 +433,7 @@ void ShortcutDispatchTest::compositesCloseTheNewlyFocusedGroup()
 
 void ShortcutDispatchTest::compositeCommandsAbortWhenTheirSourceWindowDisappears()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto fixture = createFixture(manager), other = createFixture(manager);
     int secondCalls = 0;
     QVERIFY(manager.commands().add({"remove", "Remove", "Test", {}, {}, [&](const CommandContext& target) {
@@ -447,7 +447,7 @@ void ShortcutDispatchTest::compositeCommandsAbortWhenTheirSourceWindowDisappears
 
 void ShortcutDispatchTest::compositeFirstStepRespectsItsCapturedContext()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto fixture = createFixture(manager);
     auto captured = manager.context(fixture.window);
     const auto other = manager.addTab(fixture.window, {"Other", "test.editor", {}});
@@ -462,7 +462,7 @@ void ShortcutDispatchTest::compositeFirstStepRespectsItsCapturedContext()
 
 void ShortcutDispatchTest::changedBindingsAndInputMethodsCancelTheChord()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0;
@@ -499,7 +499,7 @@ void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus_data
 void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus()
 {
     QFETCH(QString, finish);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0;
@@ -552,7 +552,7 @@ void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus()
 
 void ShortcutDispatchTest::disabledBindingsDoNotReserveNativeShortcutInput()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto fixture = createFixture(manager);
@@ -569,7 +569,7 @@ void ShortcutDispatchTest::enabledCallbacksCanDestroyTheInputReceiver()
 {
     // A Quick window receives the keys; the host may tear the whole
     // presentation down from an enabled callback.
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
     QTRY_VERIFY(editors.window(fixture.window));
@@ -584,7 +584,7 @@ void ShortcutDispatchTest::enabledCallbacksCanDestroyTheInputReceiver()
 
 void ShortcutDispatchTest::capturedContextIsRecheckedAfterEnabledCallbacks()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto fixture = createFixture(manager);
     const auto captured = manager.context(fixture.window);
     const auto remaining = manager.addTab(fixture.window, {"Remaining", "test.editor", {}});
@@ -610,7 +610,7 @@ void ShortcutDispatchTest::capturedContextIsRecheckedAfterEnabledCallbacks()
 
 void ShortcutDispatchTest::directTabCommandsKeepTheirOwnContextContract()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto fixture = createFixture(manager);
     auto selected = manager.context(fixture.window);
     const auto other = manager.addTab(fixture.window, {"Other", "test.editor", {}});
@@ -631,7 +631,7 @@ void ShortcutDispatchTest::directTabCommandsKeepTheirOwnContextContract()
 
 void ShortcutDispatchTest::bindingSignalsCanDestroyTheManager()
 {
-    auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    auto manager = std::make_unique<WindowManager>();
     QPointer<WindowManager> guarded(manager.get());
     connect(manager.get(), &WindowManager::commandsChanged, this, [&] { manager.reset(); });
     QVERIFY(!manager->commands().setShortcut("runCommands", QKeySequence("Ctrl+Alt+7")));
@@ -640,7 +640,7 @@ void ShortcutDispatchTest::bindingSignalsCanDestroyTheManager()
 
 void ShortcutDispatchTest::dispatchFollowsCatalogAndBindingChanges()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
     QStringList calls;

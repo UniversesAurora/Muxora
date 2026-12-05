@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include <window_system/layout_model.hpp>
 #include <window_system/tab_strip_limits.hpp>
+#include "../size_limits.hpp"
 
 #include <QJsonArray>
 #include <QJsonValue>
@@ -153,13 +154,11 @@ constexpr int maximumTreeDepth = 64;
 constexpr int maximumRecords = 10000;
 constexpr int minimumPeekWidth = 140;
 constexpr int minimumPeekHeight = 100;
-// Keep the model independent of Qt Widgets while respecting QWIDGETSIZE_MAX.
-constexpr int maximumPeekDimension = 16777215;
 
 bool validPeekPolicy(const PeekSizePolicy& size)
 {
-    return (!size.width || (*size.width >= minimumPeekWidth && *size.width <= maximumPeekDimension))
-        && (!size.height || (*size.height >= minimumPeekHeight && *size.height <= maximumPeekDimension));
+    return (!size.width || (*size.width >= minimumPeekWidth && *size.width <= maximumSize))
+        && (!size.height || (*size.height >= minimumPeekHeight && *size.height <= maximumSize));
 }
 
 QJsonObject peekPolicyJson(const PeekSizePolicy& size)
@@ -182,7 +181,7 @@ OperationResult readPeekPolicy(const QJsonValue& value, PeekSizePolicy& policy)
         const auto number = dimension.toDouble();
         const auto minimum = QLatin1String(key) == QLatin1String("width") ? minimumPeekWidth : minimumPeekHeight;
         if (!dimension.isDouble() || !std::isfinite(number) || number < minimum
-            || number > maximumPeekDimension || std::floor(number) != number)
+            || number > maximumSize || std::floor(number) != number)
             return failure(QCoreApplication::translate("WindowSystem", "Directional peek dimensions must be bounded integers."));
         if (QLatin1String(key) == QLatin1String("width")) policy.width = int(number);
         else policy.height = int(number);

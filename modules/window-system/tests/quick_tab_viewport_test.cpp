@@ -75,7 +75,7 @@ struct Workspace {
     }
     QQuickItem* content(TabId tab) const { return workspace.content(manager.model().tab(tab)->activePane); }
 
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
 };
 

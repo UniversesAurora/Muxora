@@ -15,7 +15,7 @@ private slots:
     // releases it.
     void aFloatingWindowCanTransferItsLastTabAndBeReleased()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto root = manager.createWindow();
@@ -33,7 +33,7 @@ private slots:
     }
     void edgeTransfersLeaveNoCallbacksIntoReleasedSurfaces()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto root = manager.createWindow();

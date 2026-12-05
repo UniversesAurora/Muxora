@@ -85,7 +85,7 @@ QVector<QStringList> oneEach(int count, const QStringList& first = {})
 
 // A shown Quick workbench with a tab whose content is known.
 struct Workbench {
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId id;
     QPointer<QQuickItem> content;

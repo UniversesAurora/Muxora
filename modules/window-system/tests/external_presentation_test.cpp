@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Phase 10.3: a manager whose windows are built elsewhere (the Quick
-// workspace). The model, commands and notifications work as usual; the
-// manager builds no Widgets view and adopts no widget content.
+// A manager whose windows are built elsewhere (the Quick workspace). The
+// model, commands and notifications work without any presentation.
 #include <window_system/window_manager.hpp>
 
 #include <QGuiApplication>
@@ -15,8 +14,7 @@ class ExternalPresentationTest final : public QObject {
 private slots:
     void tabsAndPanesChangeTheModelWithoutViews()
     {
-        WindowManager manager(WindowManager::Presentation::External);
-        QCOMPARE(manager.presentation(), WindowManager::Presentation::External);
+        WindowManager manager;
         QSignalSpy changed(&manager, &WindowManager::layoutChanged);
         const auto window = manager.createWindow();
         QVERIFY(!window.isNull());
@@ -53,7 +51,7 @@ private slots:
     // group, even after another tab became current.
     void resizeCommandsUseTheCapturedPinnedGroup()
     {
-        WindowManager manager(WindowManager::Presentation::External); const auto id = manager.createWindow();
+        WindowManager manager; const auto id = manager.createWindow();
         const auto central = manager.addTab(id, {"Central", "label", {}});
         const auto first = manager.addTab(id, {"First", "label", {}});
         const auto second = manager.addTab(id, {"Second", "label", {}});
@@ -72,7 +70,7 @@ private slots:
 
     void closingTheLastWindowStillNotifiesTheHost()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         const auto window = manager.createWindow();
         manager.addTab(window, {QStringLiteral("Only"), {}, {}});
         QSignalSpy closed(&manager, &WindowManager::allWindowsClosed);

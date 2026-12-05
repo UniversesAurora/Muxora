@@ -4,17 +4,12 @@
 #include "tab_presentation_commands.hpp"
 #include "interface_appearance_commands.hpp"
 #include <window_system/window_manager.hpp>
-#include "chrome/workspace_window.hpp"
+#include "chrome/toolbar_editor.hpp"
 #include "commands/command_dialogs.hpp"
 #include "commands/menu_definition.hpp"
 #include "commands/peek_size_command.hpp"
 #include "commands/toolbar_move_command.hpp"
-#include "docking/dock_surface.hpp"
-#include "docking/drag_controller.hpp"
-#include "panes/tab_content.hpp"
 #include <QPointer>
-#include <QSignalBlocker>
-#include <QSplitter>
 #include <algorithm>
 #include <limits>
 
@@ -505,24 +500,6 @@ void WindowManager::registerWindowCommands()
             if (!d->model.setSplitRatio(node, ratio)) return false;
             d->drag->releaseForMutation();
             d->navigationAnchor.reset();
-            // The model names the tree that holds the node; only that tab view
-            // or window surface can have built its splitter.
-            QWidget* owner = nullptr;
-            QSplitter* splitter = nullptr;
-            if (const auto tree = d->model.ownerOfNode(node)) {
-                if (tree->kind == LayoutModel::NodeOwner::Kind::Tab) {
-                    if (auto* view = d->tabs.value(tree->owner).data()) { owner = view; splitter = view->splitterFor(node); }
-                } else if (auto* window = d->windows.value(tree->owner).data()) {
-                    owner = window->surface(); splitter = window->surface()->splitterFor(node);
-                }
-            }
-            if (splitter && splitter->isVisibleTo(owner)) {
-                const auto sizes = splitter->sizes();
-                const int available = qMax(1000, sizes.value(0) + sizes.value(1));
-                const QSignalBlocker suppressFeedback(splitter);
-                const SplitterLayoutPass pass;
-                splitter->setSizes({qRound(available * ratio), qRound(available * (1. - ratio))});
-            }
             emit layoutChanged();
             return true;
         });

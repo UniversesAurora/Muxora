@@ -138,7 +138,7 @@ struct Windows {
         return dockGuides(surface->globalRect(), group, true, surface->dockStrips(), surface->edgeBarRects());
     }
 
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId source, target;
     TabId moving, staying;

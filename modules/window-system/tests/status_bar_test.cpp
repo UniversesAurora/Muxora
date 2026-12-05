@@ -30,7 +30,7 @@ using namespace quick_menu_test;
 namespace {
 // A Quick workbench whose content items stay with their panes.
 struct Fixture {
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     Fixture() { workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); }
     ~Fixture() { workspace.reset(); }
@@ -190,7 +190,7 @@ void StatusBarTest::optionsAndWindowKindChangesKeepTheSamePreference()
 
 void StatusBarTest::preferencesRoundTripWithoutChangingOtherWindows()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     const auto first = manager.createWindow(); const auto second = manager.createWindow();
     manager.addTab(first, {"One", "label", {}});
@@ -198,7 +198,7 @@ void StatusBarTest::preferencesRoundTripWithoutChangingOtherWindows()
     QVERIFY(manager.setStatusItemVisible(first, "message", false));
     QVERIFY(manager.setStatusItemVisible(second, "workspace", false));
     QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    const auto snapshot = manager.saveLayout(); WindowManager restored(WindowManager::Presentation::External);
+    const auto snapshot = manager.saveLayout(); WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     restoredWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     QVERIFY(restored.restoreLayout(snapshot));
@@ -209,7 +209,7 @@ void StatusBarTest::preferencesRoundTripWithoutChangingOtherWindows()
 
 void StatusBarTest::invalidIdsAndTypesDoNotMutatePreferences()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto window = manager.createWindow();
+    WindowManager manager; const auto window = manager.createWindow();
     const auto before = manager.saveLayout();
     QVERIFY(!manager.setStatusItemVisible(window, "unknown", false));
     QVERIFY(!manager.setStatusItemVisible(QUuid::createUuid(), "message", false));

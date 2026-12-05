@@ -139,7 +139,7 @@ struct Editors {
         QTest::mouseClick(view(), Qt::LeftButton, {}, editor(tab)->mapToScene(QPointF(10, 10)).toPoint());
         return QTest::qWaitFor([&] { return editor(tab)->hasActiveFocus(); });
     }
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QQmlEngine engine;
     QQmlComponent component;
     std::unique_ptr<QuickWorkspace> workspace;

@@ -26,7 +26,7 @@ QJsonObject snapshotWithInactiveTabs(int count)
         group = model.groupForTab(tab);
         tabs.append(tab);
     }
-    WindowManager seed(WindowManager::Presentation::External);
+    WindowManager seed;
     QuickWorkspace workspace(seed);
     seed.createWindow(WindowKind::Workbench);
     QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
@@ -67,7 +67,7 @@ private slots:
 void ViewReuseTest::contentVisibilityNotificationsAreCoalesced()
 {
     const auto snapshot = snapshotWithInactiveTabs(3);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     QVERIFY(manager.restoreLayout(snapshot));

@@ -59,7 +59,7 @@ class QuickWorkspaceDragTest final : public QObject {
 private slots:
     void tabsDragWithinAndAcrossGroups()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Drag"), QSize(900, 560)});
@@ -149,7 +149,7 @@ private slots:
 
     void tabsDragIntoAnotherWindow()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
@@ -204,7 +204,7 @@ private slots:
     // taskbar to receive the drop. Esc then returns the tab.
     void tabDuringADragChoosesTheTargetWindow()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
@@ -266,7 +266,7 @@ private slots:
     void stickyDropsFollowTheSegmentTheyLandIn()
     {
         QFETCH(bool, separateRow);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto appearance = manager.tabAppearance();
         appearance.showIcons = false; appearance.showNewTabButton = false;
         if (separateRow) appearance.stickyTabsOnSeparateRow = true;
@@ -330,7 +330,7 @@ private slots:
 
     void aDragScrollsTheStripUnderThePointer()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
@@ -384,7 +384,7 @@ private slots:
         // Every row takes drops while a drag is over a collapsed strip, over
         // the pages rather than pushing them; the rows fold again once the
         // pointer leaves or the drag ends (tab strip design 3.4).
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto appearance = manager.tabAppearance();
         appearance.multiline = true; appearance.showAllRows = false; appearance.rowExpansion = TabRowExpansion::Push;
         QVERIFY(manager.setTabAppearance(appearance));
@@ -453,7 +453,7 @@ private slots:
         QFETCH(bool, otherWindow);
         const bool rail = edgeValue >= 0;
         const auto edge = Edge(std::max(edgeValue, 0));
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Scrolling"), QSize(560, 400)});
@@ -545,7 +545,7 @@ private slots:
     void aMultilineDragTearsOffOnlyPastEveryRow()
     {
         QFETCH(bool, bottom);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         auto appearance = manager.tabAppearance();
         appearance.multiline = true; appearance.stickyMultiline = true; appearance.showNewTabButton = false;
         appearance.centralPlacement = bottom ? TabBarPlacement::Bottom : TabBarPlacement::Top;
@@ -599,7 +599,7 @@ private slots:
 
     void aTabDraggedOutBecomesAFloatingWindow()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
@@ -655,7 +655,7 @@ private slots:
 
     void railsTakeAndGiveDraggedTabs()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Rails"), QSize(560, 400)});
@@ -748,7 +748,7 @@ private slots:
     void eachTitleLimitShapesTheDragInItsOwnPlace()
     {
         QFETCH(bool, railSource);
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         auto appearance = manager.tabAppearance();
@@ -855,7 +855,7 @@ private slots:
 
     void aFolderTearsOutWithItsTabs()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
@@ -968,7 +968,7 @@ private slots:
 
     void aFloatingWindowDraggedByItsTitleJoinsAStrip()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto target = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Target"), QSize(520, 380)});

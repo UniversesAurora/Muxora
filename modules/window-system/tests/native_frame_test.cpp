@@ -100,7 +100,7 @@ void verifyMaximizedWorkArea(QWindow* window)
 // A workbench, or a floating window over one, with a tab; shown at a fixed
 // size unless a case shows it itself.
 struct Fixture {
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     WindowId id;
     TabId tab;
@@ -521,7 +521,7 @@ void NativeFrameTest::restoredMaximizedWindowFillsTheWorkAreaAndKeepsItsNormalPl
     }
     snapshot.insert("windows", windows);
     f.view->hide();
-    WindowManager manager{WindowManager::Presentation::External};
+    WindowManager manager;
     QuickWorkspace workspace{manager};
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     QVERIFY(manager.restoreLayout(snapshot));

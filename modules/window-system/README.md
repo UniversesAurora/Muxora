@@ -1,6 +1,6 @@
 # WindowSystem
 
-可独立构建的 Qt Widgets 工作区模块。Muxora 通过公开 API 使用它；其他项目也可通过 CMake package 接入，模块不依赖 SSH、终端、文件业务或 Muxora 配置。
+可独立构建的 Qt 工作区模块，界面用 Qt Quick 呈现。Muxora 通过公开 API 使用它；其他项目也可通过 CMake package 接入，模块不依赖 SSH、终端、文件业务或 Muxora 配置。
 
 当前提供两种窗口壳、逻辑窗口族、中央标签组、标签内窗格、四边自动隐藏／固定、单标签、整组与整窗移动、组／标签／窗格层级转换、标签颜色和六种排序、顶部／底部工具区、独立栏显隐、三种全屏范围与禅模式、命令面板、快捷键入口和布局快照。本文说明构建与公开 API；交互行为的具体规则见 [窗口交互细则](../../docs/design/window-interaction-design.md)，实际验证与待完善项见 [预览说明](../../docs/development/window-system-preview.md)。
 
@@ -41,17 +41,17 @@ Quick 宿主用 `QuickWorkspace::setTabBar(tab, item, top)` 和 `setPaneBar(pane
 
 `LayoutModel::revision()` 统计同一个模型的已提交修改；宿主整体替换模型（恢复快照、回退到副本）后数值可能重复。需要判断“模型是否还是原来那份”时使用 `stateId()`：副本共享同一个值，每次成功修改或 `fromJson()` 都换成进程内的新值，默认构造的模型为 0。它不写入快照。
 
-标题裁切的两套长度通过 `TabAppearance` 设置；有效范围和零值含义见 [标签外观设置](../../docs/design/settings-and-commands-design.md#31-标签外观与颜色)。设置页复用内部 `IntegerSlider` 组合 Qt 滑条与数字框，组合不解释单位；`UnitSpinBox` 独立处理显示后缀，宿主配置的数值类型仍严格校验。
+标题裁切的两套长度通过 `TabAppearance` 设置；有效范围和零值含义见 [标签外观设置](../../docs/design/settings-and-commands-design.md#31-标签外观与颜色)。宿主配置的数值类型严格校验。
 
 `LayoutModel::ownerOfNode(node)` 返回分割节点所在的布局树：窗口的中央树、某一侧的固定树，或某个标签的窗格树。已提交的模型上为 O(1)；叶节点、未知 ID 和固定侧的恢复骨架返回空。它只描述模型，不涉及宿主为这棵树创建的控件。
 
-成功添加内容后模块接管 QWidget parent；添加失败保持调用者所有权。观察内容用稳定 ID 或 QPointer。移动、拆出及窗口形态转换保留原内容实例；关闭许可由宿主回调控制，完整根关闭先检查整个窗口族。
+内容由 [QuickWorkspace](include/window_system/quick_workspace.hpp) 的内容工厂创建并归工作区所有；附加栏用 `setTabBar` / `setPaneBar` 接入，接入成功归工作区，被拒绝的仍归调用者。观察内容用稳定 ID 或 QPointer。移动、拆出及窗口形态转换保留原内容实例；关闭许可由宿主回调控制，完整根关闭先检查整个窗口族。
 
-标签页视图（`TabContent`）在标签第一次显示时才创建，显示过的保留。宿主内容照常在添加或恢复时创建，未显示时留在隐藏的存储控件里。`setTabTopBar()` / `setTabBottomBar()` 在视图创建前也可以调用。
+窗格内容在第一次显示时才由内容工厂创建，显示过的保留；附加栏可在内容工厂里设置，随页面一起显示。只要文字的栏用管理器的 `setTabTextBar()` / `setPaneTextBar()`，不必自己建界面。
 
 `setContentVisibilityHandler()` 报告每个 Pane 的内容是否实际可见，供宿主释放 GPU 缓存这类只在显示时需要的资源。安装后先收到一次完整快照，之后每个事件循环最多一批；跨顶层窗口移动时在改挂前同步报告隐藏。哪些情况算显示、回调里能做什么，见 [通用窗口系统设计 §3.1](../../docs/design/window-system-design.md#31-标签视图与内容可见性)。
 
-`setPaneTopBar()` / `setPaneBottomBar()` 为 Pane 设置专属附加栏，焦点变化时显示在 Tab 的共用上下位置；`setTabTopBar()` / `setTabBottomBar()` 作为默认栏。`pinTab()` 只处理当前标签，`pinEdge()` 明确处理该侧全部标签。`setTabSticky()` 把标签置于本组标签栏最前面（与固定到侧栏无关），`isTabSticky()` 查询，尺寸由 `TabAppearance::stickySizing` 和 `shrinkStickyTitleWidth` 决定；模型中 `GroupRecord::stickyTabs` 是开头连续置顶的标签数，规则见 [标签栏设计 · 置顶标签](../../docs/design/tab-strip-design.md#5-置顶标签)。标签图标可通过 `TabOptions::showIcon` 或 `setTabIconVisible()` 控制；中央栏使用 `TabAppearance::showIcons`，固定和非固定侧栏使用 `showSidebarIcons`，开启时仍尊重单标签设置。
+Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用上下位置；Tab 的附加栏作为默认栏。`pinTab()` 只处理当前标签，`pinEdge()` 明确处理该侧全部标签。`setTabSticky()` 把标签置于本组标签栏最前面（与固定到侧栏无关），`isTabSticky()` 查询，尺寸由 `TabAppearance::stickySizing` 和 `shrinkStickyTitleWidth` 决定；模型中 `GroupRecord::stickyTabs` 是开头连续置顶的标签数，规则见 [标签栏设计 · 置顶标签](../../docs/design/tab-strip-design.md#5-置顶标签)。标签图标可通过 `TabOptions::showIcon` 或 `setTabIconVisible()` 控制；中央栏使用 `TabAppearance::showIcons`，固定和非固定侧栏使用 `showSidebarIcons`，开启时仍尊重单标签设置。
 
 达到拖动阈值后，鼠标仍在原标签条或收纳条内时只显示标签预览，内容留在原处。首次离条才移入真实轻量窗口并清理空组，Esc 恢复原布局和控件实例。标签条按释放位置插入，内容区不隐式合并。详见 [交互细则](../../docs/design/window-interaction-design.md)。
 
@@ -189,15 +189,15 @@ Quick 宿主用 `QuickWorkspace::setTabBar(tab, item, top)` 和 `setPaneBar(pane
 
 空 `targetPane` 使用目标活动窗格。组来源必须可见；转换保留 Pane ID、内容与专属栏，跨窗口也不重建业务实例。组转标签和并入标签时，来源 Tab 栏迁移到其活动 Pane，与已有栏组合，目标使用逐窗格附加栏。中央和固定来源保留所在区域规则，自动隐藏条带内部组不作为组转换来源。带目标的命令接受 `targetTab`、可选 `targetPane` 和整数 `placement`；缺参时提供窗口→组→标签→窗格→方向选择器。布局菜单与右键菜单按当前组、标签、窗格区分来源，单纯交换和合并仍使用各自命令。
 
-窗格内容的显式最小尺寸或 `minimumSizeHint()` 逐层约束分割、标签组和窗口，动态变化会更新，不能把内容压到相邻窗格上。内容最小尺寸大于屏幕时无法同时满足全窗可见；模块保留内容最小尺寸，超出轴从可用屏幕左侧或上侧起始，不再压低最小尺寸换取全窗显示。
+窗格内容声明的最小尺寸（`Layout.minimumWidth`、`Layout.minimumHeight`）逐层约束分割、标签组和窗口，动态变化会更新，不能把内容压到相邻窗格上。内容最小尺寸大于屏幕时无法同时满足全窗可见；模块保留内容最小尺寸，超出轴从可用屏幕左侧或上侧起始，不再压低最小尺寸换取全窗显示。
 
-`FloatingPanel` 是可独立使用的临时面板 API。`FloatingPanelOptions.dismissOnOutsidePress` 与 `modal` 分别控制外点关闭和模态，默认自动关闭、非模态；`show()` 立即返回。命令面板和窗口选择器采用这一默认值，宿主也可通过 `showCommandPalette` / `showWindowSelector` 的选项参数修改。非模态外点关闭不会吞掉或合成原点击，面板内打开的菜单仍视为其内部。
+`FloatingPanelOptions.dismissOnOutsidePress` 与 `modal` 分别控制临时面板的外点关闭和模态，默认自动关闭、非模态。命令面板和窗口选择器采用这一默认值，宿主也可通过 `showCommandPalette` / `showWindowSelector` 的选项参数修改；两者立即返回。非模态外点关闭不会吞掉或合成原点击，面板内打开的菜单仍视为其内部。
 
 窗口菜单末尾按完整窗口与其轻量浮窗列出窗口，可通过 `activateWindow(window)` 或 `window.activate`（`targetWindow`）切换。状态栏右键独立切换 `message`、`workspace` 控件；`setStatusItemVisible` / `statusItemVisible` 和 `window.statusItem.setVisible`（`item`、`visible`）共用偏好。单个控件显隐与整个状态栏显隐独立，保存在各窗口的 `hiddenStatusItems`，不互相覆盖。
 
-窗格上下栏分别使用 `PaneBarSharing::Shared` / `PerPane`，默认共享。创建标签时设置 `TabOptions.topBarSharing` / `bottomBarSharing`，运行中可调用 `setTabTopBarSharing` / `setTabBottomBarSharing`。各 Pane 栏继续由 `setPaneTopBar` / `setPaneBottomBar` 接入；显式 Tab 栏不会因逐窗格模式而复制。对应统一命令为 `tab.topBar.setSharing` / `tab.bottomBar.setSharing`，接受 `sharing: "shared"` 或 `"perPane"`，无参数时切换当前策略。
+窗格上下栏分别使用 `PaneBarSharing::Shared` / `PerPane`，默认共享。创建标签时设置 `TabOptions.topBarSharing` / `bottomBarSharing`，运行中可调用 `setTabTopBarSharing` / `setTabBottomBarSharing`。各 Pane 栏继续由 `QuickWorkspace::setPaneBar` 接入；显式 Tab 栏不会因逐窗格模式而复制。对应统一命令为 `tab.topBar.setSharing` / `tab.bottomBar.setSharing`，接受 `sharing: "shared"` 或 `"perPane"`，无参数时切换当前策略。
 
-共享策略进入布局快照；栏控件本身由宿主重建和接入，窗口模块不序列化任意 `QWidget`。
+共享策略进入布局快照；栏本身由宿主重建和接入，窗口模块不序列化宿主的界面项。
 
 窗口位置、正常尺寸和最大化状态随布局保存，最小化不覆盖正常位置。恢复时按全部屏幕的逻辑可用区域调整越界位置，保留有效的负坐标和跨屏位置。宿主收到 `lastWindowAboutToClose` 时可同步保存仍有效的快照，避免立即关闭最后一个窗口而错过异步保存；该通知中不得修改布局。
 

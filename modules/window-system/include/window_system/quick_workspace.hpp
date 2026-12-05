@@ -14,8 +14,7 @@ namespace window_system {
 
 class WindowManager;
 
-/// The Qt Quick presentation of a WindowManager created with
-/// Presentation::External. It builds a Quick window for every model window
+/// The Qt Quick presentation of a WindowManager. It builds a Quick window for every model window
 /// from layoutChanged and turns user input into calls on the manager.
 /// Pane content is created once per pane by the content factory and keeps
 /// its identity while the pane moves between groups and windows.

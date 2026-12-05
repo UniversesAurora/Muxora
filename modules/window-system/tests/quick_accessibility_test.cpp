@@ -160,7 +160,7 @@ private slots:
     {
         QAccessible::Id listId = 0, folderNodeId = 0;
         {
-            WindowManager manager(WindowManager::Presentation::External);
+            WindowManager manager;
             QuickWorkspace workspace(manager);
             workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
             const auto window = manager.createWindow();

@@ -28,7 +28,7 @@ private slots:
         component.setData("import QtQuick; TextEdit {}", QUrl());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         int creations = 0;
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([&](const TabOptions& options, PaneId) {
             ++creations;
@@ -127,7 +127,7 @@ private slots:
         QFETCH(bool, command);
         QFETCH(bool, removeGroup);
         bool fired = false;
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();

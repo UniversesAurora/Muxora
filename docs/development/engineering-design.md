@@ -52,7 +52,7 @@ SSH session、channel、SFTP handle、Ghostty terminal、render state、文件�
 
 关闭实例按明确顺序进行：禁止新请求、取消任务、让旧回调失效、清理通道与状态、释放视图及最后不再被引用的连接。跨窗口移动仅转移归属，不能走“关闭旧实例再打开新实例”的路径。
 
-两种窗口共用 DockSurface；WindowFamily 是逻辑归属，不能交给 Qt parent 或原生 owner 级联销毁。完整根关闭先汇总全族关闭许可，再提交资源关闭；升级／降级、单标签及整窗移动走可回滚布局事务，成功后才清理源空壳。轻量窗口不创建隐藏的完整工具条控件，不复制配置服务或终端缓存。[双窗口与拖拽契约](../design/floating-window-design.md)
+两种窗口共用同一套停靠布局；WindowFamily 是逻辑归属，不能交给 Qt parent 或原生 owner 级联销毁。完整根关闭先汇总全族关闭许可，再提交资源关闭；升级／降级、单标签及整窗移动走可回滚布局事务，成功后才清理源空壳。轻量窗口不创建隐藏的完整工具条控件，不复制配置服务或终端缓存。[双窗口与拖拽契约](../design/floating-window-design.md)
 
 ### 2.3 线程与异步
 

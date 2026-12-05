@@ -19,7 +19,7 @@ namespace {
 // A saved workspace with two tabs and a non-default title width.
 QJsonObject savedLayout()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
@@ -65,7 +65,7 @@ void LayoutFileTest::validFileRestoresWithoutCopy()
     QTemporaryDir directory; QVERIFY(directory.isValid());
     const auto path = directory.filePath("window-layout.json");
     QVERIFY(write(path, QJsonDocument(savedLayout()).toJson()));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto result = muxora::restoreLayoutFile(manager, path);
     QVERIFY(result.restored); QVERIFY(result.message.isEmpty());
     QCOMPARE(manager.model().tabs().size(), 2); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 321);
@@ -75,7 +75,7 @@ void LayoutFileTest::validFileRestoresWithoutCopy()
 void LayoutFileTest::missingFileIsNotAnError()
 {
     QTemporaryDir directory; QVERIFY(directory.isValid());
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto result = muxora::restoreLayoutFile(manager, directory.filePath("window-layout.json"));
     QVERIFY(!result.restored); QVERIFY(result.message.isEmpty()); QVERIFY(copies(directory).isEmpty());
 }
@@ -98,7 +98,7 @@ void LayoutFileTest::invalidSettingResetsOnlyItsSection()
     auto object = layout.value(section).toObject(); object.insert(field, value); layout.insert(section, object);
     const auto original = QJsonDocument(layout).toJson();
     QVERIFY(write(path, original));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto result = muxora::restoreLayoutFile(manager, path);
     // The windows and tabs come back; only the broken section is reset.
     QVERIFY(result.restored);
@@ -117,7 +117,7 @@ void LayoutFileTest::invalidStructureKeepsTheFile()
     auto layout = savedLayout(); layout.insert("schemaVersion", 99);
     const auto original = QJsonDocument(layout).toJson();
     QVERIFY(write(path, original));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto result = muxora::restoreLayoutFile(manager, path);
     QVERIFY(!result.restored); QVERIFY(manager.model().windows().isEmpty()); QVERIFY(!result.message.isEmpty());
     const auto kept = copies(directory);
@@ -129,7 +129,7 @@ void LayoutFileTest::unreadableFileKeepsTheFile()
     QTemporaryDir directory; QVERIFY(directory.isValid());
     const auto path = directory.filePath("window-layout.json");
     QVERIFY(write(path, "{ not json"));
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     const auto result = muxora::restoreLayoutFile(manager, path);
     QVERIFY(!result.restored); QVERIFY(!result.message.isEmpty());
     const auto kept = copies(directory);

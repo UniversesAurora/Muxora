@@ -46,7 +46,15 @@ bool WindowManager::moveTabFolderToWindow(FolderId folder, WindowId window)
     }
     return !target.isNull() && moveTabFolderToGroup(folder, target);
 }
-WindowId WindowManager::detachTabFolder(FolderId folder, WindowKind kind) { return detachFolderImpl(folder, kind, {}); }
+WindowId WindowManager::detachTabFolder(FolderId folder, WindowKind kind)
+{
+    const auto* group = d->model.group(d->model.groupForFolder(folder));
+    const auto tabs = d->model.folderTabs(folder);
+    if (!group || tabs.isEmpty()) return {};
+    const auto source = group->windowId;
+    const auto active = tabs.contains(group->activeTab) ? group->activeTab : tabs.first();
+    return adoptDetachedWindow(d->model.detachFolder(folder, kind), source, kind, active);
+}
 bool WindowManager::mergeTabFolders(FolderId source, FolderId target) { return applyResult(d->model.mergeFolder(source, target)); }
 GroupId WindowManager::convertTabFolderToGroup(FolderId folder, Placement placement)
 {

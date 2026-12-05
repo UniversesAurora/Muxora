@@ -45,7 +45,7 @@ struct Target {
 };
 
 struct Fixture {
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     Target first;
 
@@ -518,7 +518,7 @@ private slots:
 
     void registryEnabledCanRegisterCommandsWithoutInvalidatingItsHandler()
     {
-        WindowManager manager(WindowManager::Presentation::External);
+        WindowManager manager;
         const auto window = manager.createWindow();
         int enabled = 0, executed = 0; bool registered = true;
         QVERIFY(manager.commands().add({"test.reentrant-enabled", "Reentrant command", "test", {},
@@ -540,7 +540,7 @@ private slots:
     void commandsCanDestroyTheirManager()
     {
         {
-            auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+            auto manager = std::make_unique<WindowManager>();
             const auto window = manager->createWindow();
             const QPointer<WindowManager> observer(manager.get());
             int executed = 0;
@@ -552,7 +552,7 @@ private slots:
             QVERIFY(!observer); QCOMPARE(executed, 0);
         }
         {
-            auto manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+            auto manager = std::make_unique<WindowManager>();
             const auto window = manager->createWindow();
             const QPointer<WindowManager> observer(manager.get());
             QVERIFY(manager->commands().add({"test.destroy-owner", "Destroy command owner", "test", {}, {},

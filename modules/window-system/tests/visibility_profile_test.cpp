@@ -61,7 +61,7 @@ void VisibilityProfileTest::latestEditSurvivesOlderWindowsAndRestart_data()
 void VisibilityProfileTest::latestEditSurvivesOlderWindowsAndRestart()
 {
     QFETCH(WindowBar, bar); QFETCH(WindowKind, kind);
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); const auto owner = manager.createWindow(); addContent(manager, owner);
     const auto old = manager.createWindow(kind, {}, owner), recent = manager.createWindow(kind, {}, owner);
@@ -70,7 +70,7 @@ void VisibilityProfileTest::latestEditSurvivesOlderWindowsAndRestart()
     QTRY_VERIFY(workspace.window(recent));
     const auto snapshot = manager.saveLayout();
     QVERIFY(manager.requestCloseWindow(old));
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QVERIFY(restored.restoreLayout(snapshot)); QVERIFY(preference(restored, old, bar)); QVERIFY(!preference(restored, recent, bar));
     const auto fresh = restored.createWindow(kind, {}, owner); QVERIFY(!preference(restored, fresh, bar));
     const auto otherKind = kind == WindowKind::Workbench ? WindowKind::Floating : WindowKind::Workbench;
@@ -81,7 +81,7 @@ void VisibilityProfileTest::latestEditSurvivesOlderWindowsAndRestart()
 }
 void VisibilityProfileTest::kindChangesKeepTheirOwnHistory()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); const auto owner = manager.createWindow(); addContent(manager, owner);
     const auto floating = manager.createWindow(WindowKind::Floating, {}, owner); addContent(manager, floating);
@@ -92,7 +92,7 @@ void VisibilityProfileTest::kindChangesKeepTheirOwnHistory()
     QVERIFY(manager.preferredBarVisibility(floating).statusBar); QVERIFY(!manager.preferredBarVisibility(floating).sideBars);
     QTRY_VERIFY(workspace.window(floating));
     const auto snapshot = manager.saveLayout();
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QVERIFY(restored.restoreLayout(snapshot)); QVERIFY(restored.promoteWindow(floating));
     QVERIFY(restored.preferredBarVisibility(floating).toolbars); QVERIFY(!restored.preferredBarVisibility(floating).statusBar);
     QVERIFY(restored.demoteWindow(floating, owner)); QVERIFY(!restored.preferredBarVisibility(floating).toolbars);
@@ -100,7 +100,7 @@ void VisibilityProfileTest::kindChangesKeepTheirOwnHistory()
 }
 void VisibilityProfileTest::hostMayExplicitlyBypassProfiles()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto first = manager.createWindow(); QVERIFY(manager.setTabBarsVisible(first, false));
+    WindowManager manager; const auto first = manager.createWindow(); QVERIFY(manager.setTabBarsVisible(first, false));
     QVERIFY(!manager.preferredBarVisibility(manager.createWindow()).tabBars);
     WindowOptions options; options.inheritVisibilityProfile = false;
     const auto explicitWindow = manager.createWindow(WindowKind::Workbench, options); QVERIFY(manager.preferredBarVisibility(explicitWindow).tabBars);
@@ -108,7 +108,7 @@ void VisibilityProfileTest::hostMayExplicitlyBypassProfiles()
 }
 void VisibilityProfileTest::newWindowCommandUsesLatestDefaultsAfterRestart()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); const auto old = manager.createWindow(); addContent(manager, old);
     const auto recent = manager.createWindow(); addContent(manager, recent);
@@ -116,7 +116,7 @@ void VisibilityProfileTest::newWindowCommandUsesLatestDefaultsAfterRestart()
         QVERIFY(setBar(manager, old, bar, false)); QVERIFY(setBar(manager, recent, bar, true));
     }
     QTRY_VERIFY(workspace.window(recent));
-    WindowManager restored(WindowManager::Presentation::External);
+    WindowManager restored;
     QVERIFY(restored.restoreLayout(manager.saveLayout()));
     const auto before = restored.model().windowOrder(); QVERIFY(restored.execute("window.new", {}, old));
     const auto after = restored.model().windowOrder(); QCOMPARE(after.size(), before.size() + 1);
@@ -128,7 +128,7 @@ void VisibilityProfileTest::newWindowCommandUsesLatestDefaultsAfterRestart()
 }
 void VisibilityProfileTest::detachedTabsAndExtractedPanesUseTargetKind()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto root = manager.createWindow();
+    WindowManager manager; const auto root = manager.createWindow();
     const auto first = manager.addTab(root, {"First", "label", {}});
     const auto second = manager.addTab(root, {"Second", "label", {}});
     const auto third = manager.addTab(root, {"Third", "label", {}});
@@ -143,7 +143,7 @@ void VisibilityProfileTest::detachedTabsAndExtractedPanesUseTargetKind()
 }
 void VisibilityProfileTest::zenDoesNotOverwritePreferences()
 {
-    WindowManager manager(WindowManager::Presentation::External); const auto root = manager.createWindow(); addContent(manager, root);
+    WindowManager manager; const auto root = manager.createWindow(); addContent(manager, root);
     QVERIFY(manager.setViewMode(root, ViewMode::WindowFullscreen)); QVERIFY(manager.setZenMode(root, true));
     QVERIFY(manager.setToolbarsVisible(root, false));
     const auto next = manager.createWindow(); QVERIFY(manager.preferredBarVisibility(next).toolbars);
@@ -160,7 +160,7 @@ void VisibilityProfileTest::invalidProfileRejectedAtomically_data()
 }
 void VisibilityProfileTest::invalidProfileRejectedAtomically()
 {
-    QFETCH(QJsonValue, profile); WindowManager manager(WindowManager::Presentation::External); const auto root = manager.createWindow(); addContent(manager, root);
+    QFETCH(QJsonValue, profile); WindowManager manager; const auto root = manager.createWindow(); addContent(manager, root);
     int calls = 0;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([&](const TabOptions&, PaneId) { ++calls; return new QQuickItem; });

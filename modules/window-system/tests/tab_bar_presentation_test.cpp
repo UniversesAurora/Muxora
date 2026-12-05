@@ -1,34 +1,11 @@
 // SPDX-License-Identifier: MIT
-#include "chrome/workspace_window.hpp"
-#include "docking/dock_surface.hpp"
-#include "docking/tab_strip.hpp"
-#include "style/tab_label_geometry.hpp"
-#include "docking/edge_strip.hpp"
-#include "commands/popup_menu.hpp"
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <QApplication>
-#include <QLabel>
-#include <QEnterEvent>
 #include <QJsonArray>
-#include <QMenuBar>
-#include <QPainter>
-#include <QPlainTextEdit>
-#include <QPushButton>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QScrollArea>
-#include <QScrollBar>
-#include <QSignalSpy>
-#include <QScopeGuard>
-#include <QStackedWidget>
-#include <QStyleOptionSlider>
 #include <QTest>
-#include <QToolButton>
-#include <QWheelEvent>
-#include <QVBoxLayout>
-#include <QWidgetAction>
-#include <algorithm>
 
 using namespace window_system;
 
@@ -41,7 +18,7 @@ private slots:
 
 void TabBarPresentationTest::lastClosePublishesTheFinalGeometryBeforeRemoval()
 {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto root = manager.createWindow();

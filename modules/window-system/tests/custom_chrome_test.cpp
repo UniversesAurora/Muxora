@@ -23,7 +23,7 @@ using namespace quick_menu_test;
 namespace {
 // A manager presented by a Quick workspace whose tabs hold empty items.
 struct QuickFixture {
-    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>(WindowManager::Presentation::External);
+    std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     QuickFixture() { workspace->setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; }); }
     ~QuickFixture() { workspace.reset(); }
@@ -224,7 +224,7 @@ void CustomChromeTest::toolbarsSurviveKindChangesAndReleaseEveryPresentation() {
 }
 
 void CustomChromeTest::dynamicDefinitionsRejectInvalidAndReservedIds() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     addCommand(manager, "custom.execute", [](const CommandContext &) { return true; });
     const auto window = manager.createWindow();
@@ -308,7 +308,7 @@ void CustomChromeTest::statusItemsUpdateInPlaceAndParticipateInVisibilityAndRest
 }
 
 void CustomChromeTest::renamingPreservesContentAndTheFactoryDescriptor() {
-    WindowManager manager(WindowManager::Presentation::External);
+    WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
