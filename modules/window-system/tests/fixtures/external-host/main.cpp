@@ -2,6 +2,10 @@
 #include <window_system/window_manager.hpp>
 #include <window_system/localization.hpp>
 #include <window_system/toolbar_layout.hpp>
+#include <window_system/quick_workspace.hpp>
+#include <QElapsedTimer>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QGuiApplication>
 #include <QEvent>
 #include <QJsonArray>
@@ -16,8 +20,31 @@ int main(int argc, char** argv)
     if (!translations.installLanguage(window_system::UiLanguage::SimplifiedChinese)) return 122;
     if (QCoreApplication::translate("WindowSystem", "Settings") != QStringLiteral("设置")) return 123;
     if (!translations.installLanguage(window_system::UiLanguage::English)) return 124;
-    // The installed package has no presentation: the manager runs the model,
-    // commands and notifications for a host that draws the windows itself.
+    // The Qt Quick presentation from the package: a window with host content,
+    // and the settings page from the library's compiled QML.
+    {
+        window_system::WindowManager shown;
+        window_system::QuickWorkspace workspace(shown);
+        workspace.setContentFactory([](const window_system::TabOptions&, window_system::PaneId) { return new QQuickItem; });
+        const auto window = shown.createWindow();
+        const auto tab = shown.addTab(window, {"Shown", "contract.text", {}});
+        if (tab.isNull()) return 180;
+        shown.showWindow(window);
+        shown.showSettings(window);
+        const auto settings = shown.model().tab(shown.context(window).tab);
+        if (!settings || shown.context(window).tab == tab) return 181;
+        QElapsedTimer clock; clock.start();
+        const auto ready = [&] {
+            return workspace.window(window) && workspace.window(window)->isVisible()
+                && workspace.content(shown.model().tab(tab)->activePane) && workspace.content(settings->activePane);
+        };
+        while (!ready() && clock.elapsed() < 10000) QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        if (!ready()) return 182;
+        if (!shown.requestCloseWindow(window)) return 183;
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+    // Without a presentation the manager runs the model, commands and
+    // notifications for a host that draws the windows itself.
     window_system::WindowManager windows;
     const auto root = windows.createWindow();
     if (!windows.setStatusItemVisible(root, "workspace", false)

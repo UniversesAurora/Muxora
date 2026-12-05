@@ -241,7 +241,7 @@ V0 只要求 Windows 客户端构建与验收。测试服务可以使用专用 L
 
 ## 5. WindowSystem 必需用例
 
-模块测试位于 `modules/window-system/tests/`，其中 `fixtures/external-host/` 只使用公开接口和普通 QWidget。除 Muxora 接入测试外，必须验证外部宿主夹具通过安装后的 CMake package 使用模块，防止根项目路径、资源或依赖隐式渗入。夹具用于自动化验证，用户试用的应用始终是 Muxora。
+模块测试位于 `modules/window-system/tests/`，其中 `fixtures/external-host/` 只使用公开接口和安装包里的 Qt Quick 呈现。除 Muxora 接入测试外，必须验证外部宿主夹具通过安装后的 CMake package 使用模块，防止根项目路径、资源或依赖隐式渗入。夹具用于自动化验证，用户试用的应用始终是 Muxora。
 
 - 中央标签组与标签内窗格分别递归分割、调整大小、方向导航；组内标签前后切换独立生效。
 - 四边条带为空时隐藏；点击覆盖展开；固定占独立边缘空间，不在中央新建分割。检查原中央空组收缩规则。

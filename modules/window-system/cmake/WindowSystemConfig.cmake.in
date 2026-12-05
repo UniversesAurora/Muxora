@@ -1,6 +1,8 @@
 @PACKAGE_INIT@
 include(CMakeFindDependencyMacro)
 find_dependency(Qt6 6.9 COMPONENTS Core Gui)
+# WindowSystem::Quick, the Qt Quick presentation.
+find_dependency(Qt6 6.10 COMPONENTS Quick QuickControls2)
 if(WIN32)
     # The static library prefills Qt's font fallback cache (ADR 0014).
     find_dependency(Qt6 COMPONENTS GuiPrivate)

@@ -10,7 +10,7 @@
 | --- | --- |
 | `WindowSystem::Model` | 布局模型、稳定 ID、窗口族、事务和严格 JSON 校验；只依赖 Qt Core。 |
 | `WindowSystem::Core` | 窗口管理器、命令、设置与工具栏描述、布局保存、主题和本地化；与呈现无关，依赖 Model 和 Qt Gui。 |
-| `WindowSystem::Quick` | Qt Quick 呈现（`QuickWorkspace`）；依赖 Core 和 Qt Quick，尚未随安装包导出。 |
+| `WindowSystem::Quick` | Qt Quick 呈现（`QuickWorkspace`）；依赖 Core 和 Qt Quick。QML 文件编译进库的资源，安装时连同资源对象库一起导出。 |
 
 内部 `WindowSystemPresentation` 只依赖 Qt Core，包含纯标签布局与槽位几何、输入/悬停决策、列展开、多行展开会话与帧值、标签出现退出、动作按钮淡入淡出、本地提起与换位落位状态、滚轮控制器、平滑滚动冲量状态、滚动条捕获/透明度、活动/提起/接合表面状态、标签组展开/焦点、拖动限位和按帧取样的动画；Quick 目标链接它。安装时作为 `WindowSystem::Presentation` 依赖导出，没有供宿主直接调用的公开头文件。它不拥有窗口、输入设备或 GPU 资源。
 
