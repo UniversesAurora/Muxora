@@ -120,8 +120,9 @@ void ButtonItem::refresh()
     else if (split) fill = pressed ? theme_.selection : emphasized_ || hovered_ ? theme_.buttonHover : theme_.raisedSurface;
     else if (pressed) fill = theme_.selection;
     else if (hovered_) fill = theme_.buttonHover;
-    fill_->setVisible(fill.isValid() && !area.isEmpty());
-    if (fill_->isVisible()) {
+    const bool filled = fill.isValid() && !area.isEmpty();
+    fill_->setVisible(filled);
+    if (filled) {
         fill_->setSize(size()); fill_->setFill(fill);
         fill_->setPath(outline(area, shape_, uiPixelsF(splitRadius)));
     }
@@ -156,13 +157,17 @@ void ButtonItem::refresh()
     }
     if (label_.isEmpty() || area.isEmpty()) { text_->clearLabel(); return; }
     const bool right = iconRail_ && iconEdge_ == Qt::RightEdge;
-    const QRect textArea = right ? QRect(2, 0, std::max(0, glyph.left() - 8), int(area.height()))
+    const int natural = QFontMetrics(font_).horizontalAdvance(label_);
+    // Text alone is centred; next to an icon it starts after the glyph.
+    const QRect textArea = icon.isNull()
+        ? QRect(std::max(0, (int(area.width()) - natural) / 2), 0, std::min(natural, int(area.width())), int(area.height()))
+        : right ? QRect(2, 0, std::max(0, glyph.left() - 8), int(area.height()))
         : QRect(glyph.right() + 7, 0, std::max(0, int(area.width()) - glyph.right() - 9), int(area.height()));
     TabLabelPresentation label;
     label.parts.tab = textArea; label.parts.title = textArea;
     label.state.shape = TabShape::Row; label.state.selected = true; label.state.title = label_;
     label.font = font_; label.direction = right ? Qt::RightToLeft : Qt::LeftToRight;
-    label.naturalWidth = QFontMetrics(font_).horizontalAdvance(label_);
+    label.naturalWidth = natural;
     TabStripLabelStyle style;
     style.palette.text = isEnabled() ? theme_.text : theme_.mutedText;
     text_->setLabel(label, style, TabTextRole::Literal);

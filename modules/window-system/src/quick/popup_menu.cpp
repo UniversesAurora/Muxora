@@ -200,13 +200,16 @@ private:
         const int extent = uiPixels(14), y = (h - extent) / 2;
         const bool checked = item_.action.checkable && item_.action.checked.value_or(false);
         text(check_, checked ? QString(QChar(0x2713)) : QString{}, checkWidth_, {uiPixels(3), 0, extent, h}, ink, TabTextRole::Literal);
-        icon_->setVisible(!checked && !item_.iconName.isEmpty());
-        if (icon_->isVisible()) {
+        // Read the flag, not isVisible(): a closed menu still lays its rows out.
+        const bool iconShown = !checked && !item_.iconName.isEmpty();
+        icon_->setVisible(iconShown);
+        if (iconShown) {
             icon_->setPosition({qreal(uiPixels(3)), qreal(y)});
             icon_->setIcon(iconSource_, {extent, extent}, {}, item_.action.enabled, selected_);
         }
-        arrow_->setVisible(item_.kind == MenuItemDescription::Kind::Submenu);
-        if (arrow_->isVisible()) {
+        const bool submenu = item_.kind == MenuItemDescription::Kind::Submenu;
+        arrow_->setVisible(submenu);
+        if (submenu) {
             arrow_->setPosition({qreal(qRound(width()) - uiPixels(18)), qreal(y)});
             arrow_->setIcon(arrowSource_, {extent, extent}, {}, item_.action.enabled, selected_);
         }
@@ -218,8 +221,9 @@ private:
         const int h = qRound(height()), extent = uiPixels(16), button = uiPixels(18);
         int start = uiPixels(8), end = qRound(width()) - uiPixels(4);
         shortcut_->clearLabel(); check_->clearLabel(); arrow_->setVisible(false);
-        icon_->setVisible(!item_.iconName.isEmpty());
-        if (icon_->isVisible()) {
+        const bool iconShown = !item_.iconName.isEmpty();
+        icon_->setVisible(iconShown);
+        if (iconShown) {
             icon_->setPosition({qreal(start), qreal((h - extent) / 2)});
             icon_->setIcon(iconSource_, {extent, extent}, {}, true, selected);
             start += extent + uiPixels(7);

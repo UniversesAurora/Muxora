@@ -131,8 +131,9 @@ void RailButtonItem::refresh()
     };
     text(numberText_, rects.number, number_ > 0 ? QString::number(number_) : QString());
     text(titleText_, rects.title, title_);
-    iconItem_->setVisible(!rects.icon.isEmpty() && !icon_.isNull());
-    if (iconItem_->isVisible()) {
+    const bool iconShown = !rects.icon.isEmpty() && !icon_.isNull();
+    iconItem_->setVisible(iconShown);
+    if (iconShown) {
         iconItem_->setPosition(rects.icon.topLeft());
         iconItem_->setIcon(icon_, rects.icon.size(), colors ? colors->icon : theme_.edgeTabText, true, checked_);
     }

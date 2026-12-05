@@ -193,10 +193,11 @@ void StatusBarItem::relayout()
         entry->setSize({qreal(width), height()});
         right -= width + spacing;
     };
-    if (workspace_->isVisible()) place(workspace_, std::min(workspace_->naturalWidth(), uiPixels(320)));
+    if (shown(workspace_)) place(workspace_, std::min(workspace_->naturalWidth(), uiPixels(320)));
     for (auto it = custom_.crbegin(); it != custom_.crend(); ++it) if (auto* entry = it->data()) {
-        entry->setVisible(shown(entry));
-        if (entry->isVisible()) place(entry, entry->naturalWidth());
+        const bool entryShown = shown(entry);
+        entry->setVisible(entryShown);
+        if (entryShown) place(entry, entry->naturalWidth());
     }
     message_->setPosition({qreal(margin), 0});
     message_->setSize({qreal(std::max(0, right - margin)), height()});

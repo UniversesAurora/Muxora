@@ -706,8 +706,11 @@ void GroupItem::placeControls(const TabGroupPlacement& placement)
     const auto place = [](QQuickItem* item, QRect area) {
         item->setPosition(area.topLeft()); item->setSize(area.size()); item->setVisible(!area.isEmpty());
     };
-    count_->setVisible(shown && state.countShown);
-    if (count_->isVisible()) {
+    // Placement reads the flags it set, not isVisible(): a hidden group still
+    // lays out its controls for when it is shown.
+    const bool counting = shown && state.countShown;
+    count_->setVisible(counting);
+    if (counting) {
         place(count_, state.rects.count.isNull() ? QRect{} : QRect(bar + state.rects.count.topLeft(), countSize_));
         count_->setText(state.countText, QGuiApplication::font());
         count_->setToolTip(!bar_->controller().expanded()
@@ -721,8 +724,9 @@ void GroupItem::placeControls(const TabGroupPlacement& placement)
         const QRect trailing = state.rects.trailing.isNull() ? QRect{} : state.rects.trailing.translated(bar);
         const QSize split(metrics.newTabWidth, std::max(1, row - uiPixels(4)));
         const int top = trailing.top() + (row - split.height()) / 2;
-        create_->setVisible(creating && !trailing.isEmpty()); types_->setVisible(create_->isVisible());
-        if (create_->isVisible()) {
+        const bool splitShown = creating && !trailing.isEmpty();
+        create_->setVisible(splitShown); types_->setVisible(splitShown);
+        if (splitShown) {
             place(create_, QRect(QPoint(trailing.left() + uiPixels(4), top), split));
             place(types_, QRect(QPoint(create_->x() + split.width() + metrics.controlGap, top), QSize(metrics.typeWidth, split.height())));
         }
@@ -767,27 +771,29 @@ void GroupItem::placeControls(const TabGroupPlacement& placement)
         const QRect area = left ? QRect(QPoint(end - size.width(), top), size) : QRect(QPoint(end, top), size);
         place(item, area); end += left ? -(size.width() + 2) : size.width() + 2;
     };
-    create_->setVisible(footerShown && creating);
-    types_->setVisible(footerShown && creating && controls.types);
+    const bool splitShown = footerShown && creating, typesShown = splitShown && controls.types;
+    create_->setVisible(splitShown);
+    types_->setVisible(typesShown);
     create_->setShape(left ? ButtonItem::Shape::SplitStart : ButtonItem::Shape::SplitEnd);
     types_->setShape(left ? ButtonItem::Shape::SplitEnd : ButtonItem::Shape::SplitStart);
     create_->setText(controls.text ? newTab : QString(), QGuiApplication::font());
     create_->setIconRail(metrics.verticalIconWidth / 2 - inset, left ? Qt::LeftEdge : Qt::RightEdge);
-    if (create_->isVisible()) {
+    if (splitShown) {
         fromStart(create_, controls.primary);
-        if (types_->isVisible()) {
+        if (typesShown) {
             start += left ? metrics.controlGap - 2 : -(metrics.controlGap - 2);
             fromStart(types_, QSize(metrics.typeWidth, controls.primary.height()));
         }
-    } else types_->setVisible(false);
-    iconMode_->setVisible(footerShown && controls.toggle);
+    }
+    const bool toggleShown = footerShown && controls.toggle;
+    iconMode_->setVisible(toggleShown);
     iconMode_->setIcon(iconFor(group_->iconMode() == left ? QStringLiteral("chevron-right") : QStringLiteral("chevron-left"), theme_));
     iconMode_->setToolTip(group_->iconMode() ? QCoreApplication::translate("WindowSystem", "Show tab titles")
                                               : QCoreApplication::translate("WindowSystem", "Show only tab icons"));
-    if (iconMode_->isVisible()) fromEnd(iconMode_, QSize(uiPixels(26), row));
+    if (toggleShown) fromEnd(iconMode_, QSize(uiPixels(26), row));
     for (auto it = sidebar_.rbegin(); it != sidebar_.rend(); ++it) {
         (*it)->setVisible(footerShown && controls.actions);
-        if ((*it)->isVisible()) fromEnd(*it, QSize(uiPixels(20), row));
+        if (footerShown && controls.actions) fromEnd(*it, QSize(uiPixels(20), row));
     }
     if (geometry.titleVisible)
         setText(title_, geometry.title.translated(geometry.panel.topLeft()), group_->groupName(), nameFont(), theme_.mutedText);

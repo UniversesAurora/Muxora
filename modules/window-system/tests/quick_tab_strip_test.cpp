@@ -19,6 +19,7 @@
 #include "quick/rail_item.hpp"
 #include "quick/tab_bar_item.hpp"
 #include "quick/tab_foreground_item.hpp"
+#include "quick/tab_label_text_item.hpp"
 #include "style/tab_label_geometry.hpp"
 #include "style/tab_painter.hpp"
 #include <window_system/quick_workspace.hpp>
@@ -276,6 +277,12 @@ private slots:
         QVERIFY(count && count->isVisible());
         QVERIFY(strip.hiddenTabs() > 0);
         QCOMPARE(strip.controlState().countText, QStringLiteral("+%1").arg(strip.hiddenTabs()));
+        // The count has no icon; its text sits whole inside the button.
+        quick::TabLabelTextItem* countText = nullptr;
+        for (auto* child : count->childItems()) if (auto* text = dynamic_cast<quick::TabLabelTextItem*>(child)) countText = text;
+        QVERIFY(countText);
+        const int textWidth = QFontMetrics(QGuiApplication::font()).horizontalAdvance(strip.controlState().countText);
+        QVERIFY(countText->x() >= 0 && countText->x() + textWidth <= count->width());
         QVERIFY(count->toolTip().contains(QString::number(strip.hiddenTabs())));
         const auto content = s.group->contentRect();
         QTest::mouseClick(&s.window, Qt::LeftButton, {}, s.sceneRect(count).center());

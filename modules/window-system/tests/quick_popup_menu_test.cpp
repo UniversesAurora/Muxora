@@ -10,6 +10,8 @@
 #include "quick/rail_item.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/tab_bar_item.hpp"
+#include "quick/tab_icon_item.hpp"
+#include "quick/tab_label_text_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "native_input.hpp"
 #include "platform/popup_frame.hpp"
@@ -58,6 +60,12 @@ QQuickWindow* openTabList(const WindowManager& manager, QuickWorkspace& workspac
     QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
     if (!QTest::qWaitFor([&] { return popup(view); }) || !QTest::qWaitForWindowExposed(popup(view))) return nullptr;
     return popup(view);
+}
+// The first child item of `parent` that is a `T`.
+template<typename T> T* childOfType(const QQuickItem* parent)
+{
+    for (auto* child : parent->childItems()) if (auto* found = dynamic_cast<T*>(child)) return found;
+    return nullptr;
 }
 // Hovers `tab`'s row and clicks its `action`.
 bool clickRowAction(QQuickWindow* menu, TabId tab, const QString& action)
@@ -482,8 +490,9 @@ private slots:
     }
 
     // The list of an overflowing strip holds every tab in the strip's order,
-    // the scrolled-away ones too; a row shows its close action only under
-    // the pointer, and closing from it closes that tab and the list.
+    // the scrolled-away ones too, each title after its icon; a row shows its
+    // close action only under the pointer, and closing from it closes that
+    // tab and the list.
     void tabListHoldsEveryTabAndShowsCloseOnHover()
     {
         WindowManager manager;
@@ -504,6 +513,12 @@ private slots:
             auto* row = namedItem(menu->contentItem(), tab.toString(QUuid::WithoutBraces)); QVERIFY(row);
             const auto top = row->mapToScene(QPointF()).y();
             QVERIFY(top > previous); previous = top;
+            // The rows are laid out before the menu shows.
+            auto* label = row->property("contentItem").value<QQuickItem*>(); QVERIFY(label);
+            auto* icon = childOfType<quick::TabIconItem>(label); QVERIFY(icon && icon->isVisible());
+            auto* title = childOfType<quick::TabLabelTextItem>(label); QVERIFY(title);
+            QVERIFY2(title->mapToScene(QPointF()).x() >= icon->mapToScene(QPointF(icon->width(), 0)).x(),
+                qPrintable(manager.model().tab(tab)->title));
         }
         auto* row = namedItem(menu->contentItem(), tabs[2].toString(QUuid::WithoutBraces));
         auto* close = namedItem(row, QStringLiteral("close"));
