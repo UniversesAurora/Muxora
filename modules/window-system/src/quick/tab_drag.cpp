@@ -203,6 +203,9 @@ void TabDrag::systemMoveEnded(quint64 generation)
     if (!handingBack) return cancel();
     if (moving_) moving_->setMouseGrabEnabled(true);
     update(QCursor::pos());
+    // A move made while the capture changed hands reaches no window; read
+    // the pointer again once it has settled.
+    queueUpdate();
 }
 
 bool TabDrag::nativeEventFilter(const QByteArray&, void* message, qintptr*)
