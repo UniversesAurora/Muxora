@@ -439,3 +439,11 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **做法**：自己拦截 `QEvent::Close` 的窗口，只在它还代表模型里的窗口时拦截，否则交给 `QWindow` 默认处理。应用退出前不要假设隐藏的窗口已经销毁。
 - **验证**：`ScriptingTest::osExitSavesTheActualApplicationLayout` 和 `applicationRestorePreservesExplicitWindowTitle`，修之前子进程 10 秒内不退出，两项失败。
 - **出处**：2026-12-05，10.6 单元 5，见 [记录](../verification-log/2026-11.md#37-库拆分和单元-5不再链接-qt-widgets2026-12-05)。
+
+### 按内容设置窗口最小尺寸时，保留宿主自己设的下限
+
+- **现象**：宿主对 Quick 工作区窗口调 `setMinimumSize(650, 480)`，系统给的最小拖动尺寸只按内容算出约 266 像素宽，宿主的下限不生效。
+- **原因**：工作区窗口每次布局都用 `QWindow::setMinimumSize()` 写入内容、工具栏和状态栏需要的最小尺寸，把宿主设的值直接覆盖。`setMinimumSize` 不是虚函数，窗口分不出是谁设的。
+- **做法**：窗口记下自己上次设的值；最小尺寸变化而值不等于它时，就是宿主设的，记为下限。内容的最小尺寸只在这个下限之上取较大值。
+- **验证**：`NativeFrameTest::publicSizeLimitsRemainEffective`，修之前 Debug 和 Release 都失败（期望 1326，实际 558）。
+- **出处**：2026-12-05，10.6 收尾的全量测试，见 [记录](../verification-log/2026-11.md#全量测试和它查出的三个问题2026-12-05)。

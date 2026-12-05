@@ -125,6 +125,14 @@ public:
             dock->showMenu(items, context, global);
         };
         toolbars_->menuRequested = chrome_->menuRequested;
+        // A minimum the host sets stays a floor under the content's.
+        const auto hostMinimum = [this] {
+            if (minimumSize() == appliedMinimum_) return;
+            hostMinimum_ = minimumSize();
+            applyMinimum();
+        };
+        connect(this, &QWindow::minimumWidthChanged, this, hostMinimum);
+        connect(this, &QWindow::minimumHeightChanged, this, hostMinimum);
         // The window the user turns to becomes the manager's current one.
         connect(this, &QWindow::activeChanged, this, [this] {
             if (!isActive() || manager_.context().window == id_) return;
@@ -203,16 +211,21 @@ public:
         return windowStates() & Qt::WindowFullScreen ? bool(normalStates_ & Qt::WindowMaximized)
             : windowStates() & Qt::WindowMinimized ? maximizedBeforeMinimized_ : bool(windowStates() & Qt::WindowMaximized);
     }
-    // As a widget window: the window is never smaller than its content,
-    // toolbars and status bar need, and grows when they need more. A carried
-    // window has no minimum so its compact presentation can shrink.
+    // The window is never smaller than its content, toolbars and status bar
+    // need, nor than a minimum the host set, and grows when they need more.
+    // A carried window has no minimum so its compact presentation can shrink.
     void applyMinimum()
     {
-        if (dock->dragPresentation()) { setMinimumSize({}); return; }
-        const auto body = dock->minimumSize();
-        const int tools = toolbars_->isVisible() ? qCeil(toolbars_->implicitHeight() + toolbars_->bottomArea()->implicitHeight()) : 0;
-        const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
-        setMinimumSize(QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools + status));
+        QSize minimum;
+        if (!dock->dragPresentation()) {
+            const auto body = dock->minimumSize();
+            const int tools = toolbars_->isVisible() ? qCeil(toolbars_->implicitHeight() + toolbars_->bottomArea()->implicitHeight()) : 0;
+            const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
+            minimum = QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools + status)
+                .expandedTo(hostMinimum_);
+        }
+        appliedMinimum_ = minimum;
+        setMinimumSize(minimum);
     }
     // A new workbench fits the screen it opens on.
     // Restored places were fitted to the whole desktop, and a floating
@@ -525,6 +538,8 @@ private:
     quick::StatusBarItem* status_;
     quick::PathItem* frameLine_ = nullptr;
     bool altHeld_ = false;
+    // The minimum the host set, and the one applyMinimum() last set.
+    QSize hostMinimum_, appliedMinimum_;
     bool keyboardMenu_ = false;
     quick::PopupMenu* menus_ = nullptr;
     QPointer<QQuickItem> menuBar_;
