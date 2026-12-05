@@ -55,6 +55,7 @@ private slots:
     void customCommandsReceiveArgumentsAndRespectTheirPrecondition();
     void invalidTabArgumentCannotChangeEdgeLayout();
     void restoredWindowTitlesSurviveFreshAndExistingHosts();
+    void windowsWithoutAPresentationKeepTheirRecords();
     void emptyRootWithFloatingContentSurvivesAutomaticClosePolicy();
     void bulkCloseCommandsRespectTheSelectedTabAndGroup_data();
     void bulkCloseCommandsRespectTheSelectedTabAndGroup();
@@ -398,6 +399,34 @@ void WorkspaceTest::restoredWindowTitlesSurviveFreshAndExistingHosts()
     QTRY_VERIFY(restoredWorkspace.window(newWindow));
     QVERIFY(newWindow != root && newWindow != floating);
     QCOMPARE(restoredWorkspace.window(newWindow)->title(), QStringLiteral("Updated host"));
+}
+
+// A manager no presentation shows still saves each window, without a
+// position; a presentation restoring it places it as a new window.
+void WorkspaceTest::windowsWithoutAPresentationKeepTheirRecords()
+{
+    WindowManager manager;
+    WindowOptions options{"Headless host", QSize(900, 640)};
+    options.statusBarVisible = false;
+    const auto window = manager.createWindow(WindowKind::Workbench, options);
+    QVERIFY(!manager.addTab(window, editorOptions("Notes", "Kept")).isNull());
+    const auto snapshot = manager.saveLayout();
+    const auto records = snapshot.value("windows").toArray();
+    QCOMPARE(records.size(), 1);
+    const auto record = records.first().toObject();
+    QCOMPARE(record.value("title").toString(), QStringLiteral("Headless host"));
+    QCOMPARE(record.value("width").toInt(), 900);
+    QCOMPARE(record.value("height").toInt(), 640);
+    QVERIFY(!record.value("statusBarVisible").toBool());
+    QVERIFY(!record.contains("x") && !record.contains("y"));
+    WindowManager restored;
+    QuickWorkspace workspace(restored);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    QVERIFY(restored.restoreLayout(snapshot).ok);
+    QTRY_VERIFY(workspace.window(window));
+    QVERIFY(workspace.window(window)->title().contains("Headless host"));
+    QCOMPARE(workspace.window(window)->size(), QSize(900, 640));
+    QVERIFY(!restored.saveLayout().value("windows").toArray().first().toObject().value("statusBarVisible").toBool());
 }
 
 void WorkspaceTest::emptyRootWithFloatingContentSurvivesAutomaticClosePolicy()

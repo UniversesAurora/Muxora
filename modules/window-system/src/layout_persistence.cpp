@@ -203,11 +203,13 @@ QJsonObject WindowManager::saveViewLayout() const
 {
     QJsonArray windows, panes;
     for (const auto id : d->model.windowOrder()) {
-        if (!d->presenter || !d->presenter->normalGeometry(id).isValid()) continue;
-        const auto geometry = d->presenter->normalGeometry(id);
+        // A window no presentation has placed keeps everything but its
+        // position, which restoring then chooses.
+        const auto placed = d->presenter ? d->presenter->normalGeometry(id) : QRect();
+        const auto size = placed.isValid() ? placed.size() : d->options.value(id).size;
         QJsonObject record{{"id", id.toString(QUuid::WithoutBraces)}, {"title", d->options.value(id).title},
-            {"x", geometry.x()}, {"y", geometry.y()}, {"width", geometry.width()}, {"height", geometry.height()},
-            {"maximized", d->presenter->isWindowMaximized(id)},
+            {"width", size.width()}, {"height", size.height()},
+            {"maximized", placed.isValid() && d->presenter->isWindowMaximized(id)},
             {"tabBarsVisible", d->options.value(id).tabBarsVisible},
             {"sideBarsVisible", d->options.value(id).sideBarsVisible},
             {"toolbarsVisible", d->options.value(id).toolbarsVisible},
@@ -223,6 +225,7 @@ QJsonObject WindowManager::saveViewLayout() const
         for (auto layout = layouts.cbegin(); layout != layouts.cend(); ++layout)
             if (layout.key() != kind && !layout.value().isEmpty()) inactive.insert(toolbarKindKey(layout.key()), layout.value());
         if (!inactive.isEmpty()) record.insert("stripLayouts", inactive);
+        if (placed.isValid()) { record.insert("x", placed.x()); record.insert("y", placed.y()); }
 #ifndef QT_NO_DEBUG
         for (auto field = record.constBegin(); field != record.constEnd(); ++field)
             Q_ASSERT_X(windowRecordFields().contains(field.key()), "saveViewLayout", "add the field to windowRecordFields()");
@@ -432,7 +435,8 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     if (!self) return {false, QCoreApplication::translate("WindowSystem", "The window manager was destroyed during restoration")};
     for (const auto& entry : snapshot.value("windows").toArray()) {
         const auto object = entry.toObject(); const WindowId id(object.value("id").toString());
-        if (d->presenter && d->model.window(id))
+        // Without a saved position the presentation places it as a new one.
+        if (d->presenter && d->model.window(id) && object.contains("x"))
             d->presenter->restorePlacement(id, normalizeWindowPlacement(savedWindowGeometry(object), available, {480, 320}),
                                            object.value("maximized").toBool());
     }
