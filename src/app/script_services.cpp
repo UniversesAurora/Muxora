@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "script_services.hpp"
 #include <window_system/window_manager.hpp>
-#include <QApplication>
+#include <QGuiApplication>
+#include <QtGui/private/qguiapplication_p.h>
+#include <QtGui/qpa/qplatformintegration.h>
 #include <QFileInfo>
 #include <QPointer>
 #include <QProcess>
@@ -206,7 +208,8 @@ lua_runtime::ScriptResult AppScriptServices::invoke(QString method, QVariantList
     }
     if (method == QStringLiteral("app.play_sound")) {
         if (args.isEmpty() || args[0].toString() == QStringLiteral("beep")) {
-            QApplication::beep();
+            // What QApplication::beep() does, without Qt Widgets.
+            QGuiApplicationPrivate::platformIntegration()->beep();
             return success();
         }
         if (args[0].metaType().id() != QMetaType::QString)

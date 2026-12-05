@@ -16,7 +16,7 @@ macOS、Linux 是确定的后续目标，但 V0 不要求编译它们，也不�
 
 ## 2. C++ 与 Qt 编码规范
 
-采用 C++20 和传统头文件／源文件。当前预览使用 Qt Widgets；按 [ADR 0013](../adr/0013-qt-quick-rendering.md) 逐步迁移到 Qt Quick，呈现和帧预算见 [Quick 呈现设计](../design/quick-rendering-design.md)。工程模块与 CMake target 按职责拆分；V0 不要求使用 C++20 Modules。
+采用 C++20 和传统头文件／源文件。界面用 Qt Quick 呈现，不链接 Qt Widgets（[ADR 0013](../adr/0013-qt-quick-rendering.md)），呈现和帧预算见 [Quick 呈现设计](../design/quick-rendering-design.md)。工程模块与 CMake target 按职责拆分；V0 不要求使用 C++20 Modules。
 
 窗口系统是 `modules/window-system/` 中的独立公开 API 模块，可独立配置并用于其他宿主；`src/workspace_host/` 只承担 Muxora 接入。V0 采用自有窗口、停靠与拖拽实现，复用合适的 Qt 基础组件，不引入 KDDockWidgets（[ADR 0001](../adr/0001-own-docking-implementation.md)）；具体 Qt 控件不属于强制依赖。
 

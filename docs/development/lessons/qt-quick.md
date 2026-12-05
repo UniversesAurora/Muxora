@@ -431,3 +431,11 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **做法**：`DockSurfaceItem::setTheme` 让标签组就地换主题、侧栏按新粗细重建；窗口响应菜单的外观变化时应用 `WindowManager::interfaceTheme()`，不用菜单的主题。
 - **验证**：`QuickWorkspaceTest::zoomReachesOpenAndLaterWindowsKeepingTheirContent` 四行，修之前都失败在标签图标没有变大。
 - **出处**：2026-12-05，3.4 迁移 `interface_appearance_test.cpp`，见 [记录](../verification-log/2026-11.md#interface_appearance-迁到-quick2026-12-05)。
+
+### 拦截关闭事件的窗口在它的模型窗口删掉后要接受关闭
+
+- **现象**：应用从 `QApplication` 换成 `QGuiApplication` 后，`os.exit` 和“退出”命令保存了布局，进程却不退出。
+- **原因**：Qt 6.12 的 `QGuiApplication::event` 处理退出事件时，逐个关闭还有平台窗口的顶层 `QWindow`，任何一个的 `close()` 返回 false 就忽略退出（`qguiapplication.cpp`）。`QApplication` 只关 Widgets 窗口，然后直接交给 `QCoreApplication`，不碰 `QWindow`，所以以前没出问题。工作区窗口把关闭事件转给管理器并忽略它；模型已删掉、但下一次同步还没删除的窗口也这样拦截，管理器找不到这个窗口，退出被取消。排查时用临时输出确认退出时只剩一个隐藏的工作区窗口。
+- **做法**：自己拦截 `QEvent::Close` 的窗口，只在它还代表模型里的窗口时拦截，否则交给 `QWindow` 默认处理。应用退出前不要假设隐藏的窗口已经销毁。
+- **验证**：`ScriptingTest::osExitSavesTheActualApplicationLayout` 和 `applicationRestorePreservesExplicitWindowTitle`，修之前子进程 10 秒内不退出，两项失败。
+- **出处**：2026-12-05，10.6 单元 5，见 [记录](../verification-log/2026-11.md#37-库拆分和单元-5不再链接-qt-widgets2026-12-05)。

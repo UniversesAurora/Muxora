@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-#include <QApplication>
+#include <QGuiApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
 #include <QSaveFile>
+#include <QRasterWindow>
 #include <QTimer>
-#include <QWidget>
-#include <QWindow>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -16,23 +15,27 @@
 
 namespace {
 
-class Overlay final : public QWidget {
+class Overlay final : public QRasterWindow {
 public:
-    explicit Overlay(bool opaque)
-        : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint
-              | Qt::WindowDoesNotAcceptFocus
-              | (opaque ? Qt::WindowFlags{} : Qt::WindowTransparentForInput)), opaque_(opaque)
+    explicit Overlay(bool opaque) : opaque_(opaque)
     {
-        setAttribute(Qt::WA_ShowWithoutActivating);
-        setAttribute(Qt::WA_TranslucentBackground, !opaque);
-        setWindowTitle(QStringLiteral("WindowSystem test overlay"));
+        setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint
+            | Qt::WindowDoesNotAcceptFocus
+            | (opaque ? Qt::WindowFlags{} : Qt::WindowTransparentForInput));
+        if (!opaque) {
+            auto format = this->format();
+            format.setAlphaBufferSize(8);
+            setFormat(format);
+        }
+        setTitle(QStringLiteral("WindowSystem test overlay"));
     }
 
 protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        painter.fillRect(rect(), opaque_ ? QColor(70, 45, 100) : QColor(130, 90, 180, 40));
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.fillRect(QRect(QPoint(), size()), opaque_ ? QColor(70, 45, 100) : QColor(130, 90, 180, 40));
     }
 
 private:
@@ -43,7 +46,7 @@ private:
 
 int main(int argc, char** argv)
 {
-    QApplication application(argc, argv);
+    QGuiApplication application(argc, argv);
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOptions({
@@ -75,7 +78,7 @@ int main(int argc, char** argv)
             application.exit(3);
             return;
         }
-        if (!overlay.windowHandle() || !overlay.windowHandle()->isExposed()) return;
+        if (!overlay.isExposed()) return;
         QJsonObject report{{"pid", qint64(QCoreApplication::applicationPid())},
                            {"opaque", parser.isSet("opaque")}};
 #ifdef Q_OS_WIN

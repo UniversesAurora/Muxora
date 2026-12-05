@@ -2,7 +2,7 @@
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QPointer>
 #include <QQuickItem>

@@ -3,7 +3,7 @@
 #include <window_system/quick_workspace.hpp>
 #include "platform/window_placement.hpp"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QPointer>
 #include <QQuickItem>

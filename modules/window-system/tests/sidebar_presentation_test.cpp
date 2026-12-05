@@ -6,7 +6,7 @@
 #include "quick/peek_item.hpp"
 #include "commands/menu_definition.hpp"
 #include "commands/menu_description.hpp"
-#include <QApplication>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QPointer>
 #include <QQuickItem>

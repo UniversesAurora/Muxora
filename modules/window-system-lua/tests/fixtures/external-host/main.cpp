@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include <window_system_lua/script_host.hpp>
 #include <window_system/window_manager.hpp>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QTimer>
 
 int main(int argc, char **argv) {
-    QApplication app(argc, argv);
+    QGuiApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     // The installed package has no presentation; the manager runs alone.
     window_system::WindowManager windows;

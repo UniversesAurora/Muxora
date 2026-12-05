@@ -325,7 +325,9 @@ protected:
             QCoreApplication::sendEvent(chrome_, event);
             QCoreApplication::sendEvent(status_, event);
         }
-        if (event->type() == QEvent::Close) {
+        // Quitting closes every top-level window, also one whose window the
+        // model already removed before the next sync deletes it.
+        if (event->type() == QEvent::Close && manager_.model().window(id_)) {
             // If the manager agrees, the next sync deletes this window.
             event->ignore();
             manager_.requestCloseWindow(id_);

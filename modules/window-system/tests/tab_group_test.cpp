@@ -2,7 +2,7 @@
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 #include "quick/dock_surface_item.hpp"
-#include <QApplication>
+#include <QGuiApplication>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>

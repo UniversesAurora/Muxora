@@ -9,13 +9,14 @@
 | Target | 职责 |
 | --- | --- |
 | `WindowSystem::Model` | 布局模型、稳定 ID、窗口族、事务和严格 JSON 校验；只依赖 Qt Core。 |
-| `WindowSystem::Widgets` | 原生窗口、停靠视图、窗格、命令、主题与平台适配；依赖 Model 和 Qt Widgets。 |
+| `WindowSystem::Core` | 窗口管理器、命令、设置与工具栏描述、布局保存、主题和本地化；与呈现无关，依赖 Model 和 Qt Gui。 |
+| `WindowSystem::Quick` | Qt Quick 呈现（`QuickWorkspace`）；依赖 Core 和 Qt Quick，尚未随安装包导出。 |
 
-内部 `WindowSystemPresentation` 只依赖 Qt Core，包含纯标签布局与槽位几何、输入/悬停决策、列展开、多行展开会话与帧值、标签出现退出、动作按钮淡入淡出、本地提起与换位落位状态、滚轮控制器、平滑滚动冲量状态、滚动条捕获/透明度、活动/提起/接合表面状态、标签组展开/焦点、拖动限位和按帧取样的动画；Widgets 与开发中的 Quick 目标共同链接它。安装时作为 `WindowSystem::Presentation` 依赖导出，没有供宿主直接调用的公开头文件。它不拥有窗口、输入设备或 GPU 资源。
+内部 `WindowSystemPresentation` 只依赖 Qt Core，包含纯标签布局与槽位几何、输入/悬停决策、列展开、多行展开会话与帧值、标签出现退出、动作按钮淡入淡出、本地提起与换位落位状态、滚轮控制器、平滑滚动冲量状态、滚动条捕获/透明度、活动/提起/接合表面状态、标签组展开/焦点、拖动限位和按帧取样的动画；Quick 目标链接它。安装时作为 `WindowSystem::Presentation` 依赖导出，没有供宿主直接调用的公开头文件。它不拥有窗口、输入设备或 GPU 资源。
 
-内部 `WindowSystemSurfaces` 使用 Qt Gui 和上述呈现层，提供共用的接合几何、阴影缓存、有界小图、标签绘制值、外部载荷状态、标签数据/测量存储、条带布局与控件占位编排、标签组外壳/内容/底栏布局、背板/竖栏外壳自有帧及栅格适配、文字缓存、默认主题与矢量图标。Widgets 仍按原规则合成；Quick 可保留同一主体九宫格和接合处局部图像及裁剪范围，不链接 Widgets。静态标签内容与样式用不可变值共享，活动、悬停和几何单独取样；栏内基础层、退出层与窗口级拖动前景使用自有分层帧，文字缓存归各绘制适配器持有。`TabStripController` 持有真实标签状态与帧，按外部单调时间推进；Widgets 门面只适配平台输入、控件及通知，不再保留另一份状态。它随静态库依赖导出为 `WindowSystem::Surfaces`，没有新的宿主头文件。
+内部 `WindowSystemSurfaces` 使用 Qt Gui 和上述呈现层，提供共用的接合几何、阴影缓存、有界小图、标签绘制值、外部载荷状态、标签数据/测量存储、条带布局与控件占位编排、标签组外壳/内容/底栏布局、背板/竖栏外壳自有帧及栅格适配、文字缓存、默认主题与矢量图标。Quick 保留同一主体九宫格和接合处局部图像及裁剪范围。静态标签内容与样式用不可变值共享，活动、悬停和几何单独取样；栏内基础层、退出层与窗口级拖动前景使用自有分层帧，文字缓存归各绘制适配器持有。`TabStripController` 持有真实标签状态与帧，按外部单调时间推进；Quick 的 `TabBarItem` 只适配输入、控件及通知，不另存一份状态。它随静态库依赖导出为 `WindowSystem::Surfaces`，没有新的宿主头文件。
 
-内部 `WindowSystemPlatform` 以 Qt Gui 和模型身份承载 QWindow 原生框架、系统菜单与输入法状态，Widgets 只保留桥接；安装时随静态依赖导出，不提供新的宿主头文件。内容和输入法值类型集中在 `content_options.hpp`，现有 WindowManager 头继续包含它。
+内部 `WindowSystemPlatform` 以 Qt Gui 和模型身份承载 QWindow 原生框架、系统菜单与输入法状态；安装时随静态依赖导出，不提供新的宿主头文件。内容和输入法值类型集中在 `content_options.hpp`，现有 WindowManager 头继续包含它。
 
 可通过 `add_subdirectory()` 嵌入，也可安装后使用 `find_package(WindowSystem CONFIG REQUIRED)`。独立模块构建不探测 Muxora 或远程业务依赖；安装后接入由 `tests/fixtures/external-host/` 验证，不额外交付示例产品。
 
@@ -67,7 +68,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 组件批量修改绑定时可使用 `setBindingsBatch()`：先校验整批绑定，再提交并通知一次，观察者不会看到部分更新。动态添加和移除命令同样通知 `commandsChanged`，菜单回收已移除命令及不再使用的动态分类。
 
-[TranslationManager](include/window_system/localization.hpp) 由宿主在创建界面前构造、安装语言并保留生命周期，提供 `System`、`SimplifiedChinese` 和 `English`。宿主可通过 `addCatalog` 增加自己的翻译目录，通过 `requestedLanguageChanged` 持久化重启偏好。语言切换不会重建业务内容或修改用户名称。目录维护入口为 CMake 的 `window_system_lupdate`、`window_system_lrelease`；应用目录使用 `muxora_lupdate`、`muxora_lrelease`。源文本使用英文，中文由目录提供；未安装目录时显示英文。新增文本更新两种语言的 `.ts` 后，运行 [翻译覆盖检查](../../docs/development/testing-design.md#翻译覆盖) 再构建和测试。模型及 Lua 适配诊断沿用 `WindowSystem` 上下文，不为翻译增加 Widgets 链接依赖。内置菜单的显示文字与持久化路径分开，宿主提供的标题、类别和用户路径不按文字内容二次翻译。
+[TranslationManager](include/window_system/localization.hpp) 由宿主在创建界面前构造、安装语言并保留生命周期，提供 `System`、`SimplifiedChinese` 和 `English`。宿主可通过 `addCatalog` 增加自己的翻译目录，通过 `requestedLanguageChanged` 持久化重启偏好。语言切换不会重建业务内容或修改用户名称。目录维护入口为 CMake 的 `window_system_lupdate`、`window_system_lrelease`；应用目录使用 `muxora_lupdate`、`muxora_lrelease`。源文本使用英文，中文由目录提供；未安装目录时显示英文。新增文本更新两种语言的 `.ts` 后，运行 [翻译覆盖检查](../../docs/development/testing-design.md#翻译覆盖) 再构建和测试。模型及 Lua 适配诊断沿用 `WindowSystem` 上下文，不为翻译另加链接依赖。内置菜单的显示文字与持久化路径分开，宿主提供的标题、类别和用户路径不按文字内容二次翻译。
 
 默认主题的配色和形状见 [交互细则 · 默认视觉](../../docs/design/window-interaction-design.md#默认视觉)；宿主通过 [Theme](include/window_system/theme.hpp) 令牌取色，例如普通按钮悬停用 `Theme.buttonHover`。
 

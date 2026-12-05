@@ -1,12 +1,10 @@
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QJsonArray>
-#include <QLabel>
-#include <QPlainTextEdit>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -23,13 +21,6 @@ namespace {
 TabOptions editorOptions(const QString& title, const QString& text)
 {
     return {title, QStringLiteral("test.editor"), {{QStringLiteral("text"), text}}};
-}
-
-QPlainTextEdit* editor(const QString& text)
-{
-    auto* result = new QPlainTextEdit;
-    result->setPlainText(text);
-    return result;
 }
 
 void deliverDeferredDeletes()

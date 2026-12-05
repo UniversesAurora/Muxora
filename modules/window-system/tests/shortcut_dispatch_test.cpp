@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QInputMethodEvent>
 #include <QPointer>
@@ -560,7 +560,7 @@ void ShortcutDispatchTest::disabledBindingsDoNotReserveNativeShortcutInput()
                                   [](const CommandContext&) { return false; }, [](const CommandContext&) { return true; }}));
     QTRY_VERIFY(workspace.window(fixture.window));
     QKeyEvent override(QEvent::ShortcutOverride, Qt::Key_J, Qt::ControlModifier | Qt::AltModifier);
-    override.ignore(); QApplication::sendEvent(workspace.window(fixture.window), &override);
+    override.ignore(); QGuiApplication::sendEvent(workspace.window(fixture.window), &override);
     QVERIFY(!override.isAccepted());
     auto* timer = manager.findChild<QTimer*>("CommandChordTimer"); QVERIFY(timer && !timer->isActive());
 }

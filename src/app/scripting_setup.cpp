@@ -5,7 +5,7 @@
 #include "user_preferences.hpp"
 #include <window_system/window_manager.hpp>
 #include <window_system_lua/script_host.hpp>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>

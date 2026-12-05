@@ -3,7 +3,7 @@
 // checked by the Quick suites that show them.
 #include <window_system/interface_appearance.hpp>
 #include "platform/font_families.hpp"
-#include <QApplication>
+#include <QGuiApplication>
 #include <QTest>
 #include <limits>
 

@@ -2,7 +2,7 @@
 // Transfer commands activate the destination; this is a desktop suite.
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>

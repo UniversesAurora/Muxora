@@ -29,7 +29,7 @@ flowchart TD
     B --> W
     C --> W
     W --> M[窗口 标签组 窗格 布局模型]
-    W --> V[Qt Widgets 宿主]
+    W --> V[Qt Quick 呈现]
     V --> D[自有停靠与拖拽实现]
     V --> S[顶部命令区与状态栏]
     V --> T[统一控件样式]
@@ -126,7 +126,7 @@ modules/window-system/
 └── docs/                      # 模块接口和决定记录
 ```
 
-建议目标为 `WindowSystem::Model`、`WindowSystem::Widgets`，统一控件样式可另提供 `WindowSystem::Style`。它们是构建边界，不要求一律成为独立 DLL。
+目标为 `WindowSystem::Model`（模型）、`WindowSystem::Core`（管理器、命令、设置、主题，只依赖 Qt Gui）和 `WindowSystem::Quick`（Qt Quick 呈现）。它们是构建边界，不要求一律成为独立 DLL。
 
 支持根工程以 `add_subdirectory()` 引入；也支持直接配置模块目录。需要时安装公开头文件和 CMake package，其他项目用 `find_package(WindowSystem CONFIG)` 接入。
 
@@ -296,7 +296,7 @@ C++ 用工厂函数提供面板内容（每次打开时创建，关闭后销毁�
 
 采用 QStyle 方案时统一处理 `drawPrimitive`、`drawControl`、`drawComplexControl`、`pixelMetric`、`sizeFromContents`、`subControlRect` 与必要 `styleHint`；其他实现也要覆盖对应的状态、尺寸和命中。不能只换背景色后保留混杂的默认控件外观。[Qt 样式参考](https://doc.qt.io/qt-6/style-reference.html)
 
-模块默认只为自己管理的窗口与附属弹层应用样式，不擅自修改宿主的 QApplication 全局样式。宿主内容和应用内对话框通过明确的主题入口接入；Muxora 可显式选择全应用采用同一风格。弹出菜单、提示等也要在对应样式作用域内创建，避免脱离窗口后回到默认皮肤。
+模块默认只为自己管理的窗口与附属弹层应用样式，不擅自修改宿主的应用全局样式。宿主内容和应用内对话框通过明确的主题入口接入；Muxora 可显式选择全应用采用同一风格。弹出菜单、提示等也要在对应样式作用域内创建，避免脱离窗口后回到默认皮肤。
 
 覆盖范围包括菜单、工具条、按钮、输入框、组合框、复选框、单选框、树、列表、表格、标签、滚动条、分隔条、提示、应用内对话框、状态栏和窗口壳。检查普通、悬停、按下、选中、禁用、焦点及窗口非激活状态。
 

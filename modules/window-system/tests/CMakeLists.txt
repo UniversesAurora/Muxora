@@ -7,11 +7,11 @@ set_tests_properties(window-system.model PROPERTIES LABELS model)
 
 # One test executable per suite: <suite>_test.cpp, its label from
 # docs/development/testing-design.md (desktop suites run serially). LINK
-# defaults to the Widgets library; SOURCES adds sources compiled into it.
+# defaults to WindowSystem::Core; SOURCES adds sources compiled into it.
 function(window_system_add_suite suite label)
     cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "LINK;SOURCES")
     if(NOT arg_LINK)
-        set(arg_LINK WindowSystem::Widgets)
+        set(arg_LINK WindowSystem::Core)
     endif()
     string(REPLACE "-" "_" source_name ${suite})
     qt_add_executable(window-system-${suite}-test ${source_name}_test.cpp ${arg_SOURCES})
@@ -36,8 +36,8 @@ window_system_add_suite(toolbar-layout model LINK WindowSystemPresentation)
 window_system_add_suite(dock-guides-geometry model LINK WindowSystem::Model)
 window_system_add_suite(quick-path model LINK Qt6::Gui
     SOURCES ../src/quick/path_geometry.cpp ../src/docking/surface_geometry.cpp)
-# The surface geometry, renderer and shared raster resources link without
-# Widgets, just as the Quick adapter prepares GUI-thread resources.
+# The surface geometry, renderer and shared raster resources link only to
+# Qt Gui, just as the Quick adapter prepares GUI-thread resources.
 foreach(suite IN ITEMS surface-elevation tab-carrier-presentation tab-label-store tab-strip-arrangement)
     window_system_add_suite(${suite} widget LINK WindowSystemSurfaces)
 endforeach()
@@ -81,9 +81,9 @@ window_system_add_suite(view-reuse desktop LINK WindowSystemQuick)
 window_system_add_suite(window-placement desktop LINK WindowSystemQuick)
 window_system_add_suite(quick-content-host desktop LINK WindowSystemQuick WindowSystemPlatform WindowSystem::Model)
 window_system_add_suite(quick-split-tree desktop LINK WindowSystemQuick WindowSystem::Model)
-window_system_add_suite(quick-tab-presentation desktop LINK WindowSystemQuick WindowSystem::Widgets)
+window_system_add_suite(quick-tab-presentation desktop LINK WindowSystemQuick WindowSystem::Core)
 if(WIN32)
-    window_system_add_suite(font-fallback widget LINK WindowSystem::Widgets Qt6::GuiPrivate)
+    window_system_add_suite(font-fallback widget LINK WindowSystem::Core Qt6::GuiPrivate)
     window_system_add_suite(quick-native-frame desktop LINK WindowSystemQuick WindowSystemPlatform user32)
     window_system_add_suite(quick-native-drag desktop LINK WindowSystemQuick user32)
     window_system_add_suite(native-frame desktop LINK WindowSystemQuick WindowSystemPlatform user32 dwmapi)
@@ -99,7 +99,7 @@ set_tests_properties(window-system.widgets PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
 
 
 qt_add_executable(window-system-overlay-fixture fixtures/clickthrough-overlay/main.cpp)
-target_link_libraries(window-system-overlay-fixture PRIVATE Qt6::Widgets)
+target_link_libraries(window-system-overlay-fixture PRIVATE Qt6::Gui)
 target_compile_features(window-system-overlay-fixture PRIVATE cxx_std_20)
 if(WIN32)
     target_link_libraries(window-system-overlay-fixture PRIVATE user32)
@@ -178,7 +178,7 @@ endif()
 if(WINDOW_SYSTEM_BUILD_BENCHMARKS)
     qt_add_executable(window-system-benchmark-support-test benchmark_support_test.cpp
         ../benchmarks/benchmark_support.cpp)
-    target_link_libraries(window-system-benchmark-support-test PRIVATE Qt6::Widgets Qt6::Test)
+    target_link_libraries(window-system-benchmark-support-test PRIVATE Qt6::Gui Qt6::Test)
     target_include_directories(window-system-benchmark-support-test PRIVATE ../benchmarks)
     target_compile_features(window-system-benchmark-support-test PRIVATE cxx_std_20)
     set_target_properties(window-system-benchmark-support-test PROPERTIES AUTOMOC ON)

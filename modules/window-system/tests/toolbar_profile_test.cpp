@@ -7,7 +7,7 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/ui_scale.hpp>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QPointer>
 #include <QQuickItem>

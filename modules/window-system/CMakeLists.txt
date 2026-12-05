@@ -9,7 +9,7 @@ endif()
 option(WINDOW_SYSTEM_BUILD_TESTS "Build WindowSystem automated tests" ${BUILD_TESTING})
 option(WINDOW_SYSTEM_BUILD_BENCHMARKS "Build WindowSystem scale benchmarks" OFF)
 
-find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui Widgets LinguistTools)
+find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui LinguistTools)
 if(WIN32)
     # The font fallback cache (src/platform/windows/font_families.cpp).
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
@@ -67,7 +67,9 @@ if(WIN32)
     target_link_libraries(WindowSystemPlatform PRIVATE dwmapi user32 imm32 ole32 uuid Qt6::GuiPrivate)
 endif()
 
-add_library(WindowSystemWidgets STATIC
+# The manager, commands, settings and toolbar descriptions, layout saving,
+# themes and localization: everything that does not depend on a presentation.
+add_library(WindowSystemCore STATIC
     src/localization/localization.cpp
     src/window_manager.cpp
     src/view_state.cpp
@@ -103,17 +105,17 @@ add_library(WindowSystemWidgets STATIC
     include/window_system/localization.hpp
     include/window_system/interface_appearance.hpp
     include/window_system/floating_panel.hpp)
-add_library(WindowSystem::Widgets ALIAS WindowSystemWidgets)
-set_target_properties(WindowSystemWidgets PROPERTIES EXPORT_NAME Widgets AUTOMOC ON)
-target_compile_features(WindowSystemWidgets PUBLIC cxx_std_20)
-target_include_directories(WindowSystemWidgets PUBLIC
+add_library(WindowSystem::Core ALIAS WindowSystemCore)
+set_target_properties(WindowSystemCore PROPERTIES EXPORT_NAME Core AUTOMOC ON)
+target_compile_features(WindowSystemCore PUBLIC cxx_std_20)
+target_include_directories(WindowSystemCore PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(WindowSystemWidgets PUBLIC WindowSystem::Model Qt6::Widgets PRIVATE WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
+target_link_libraries(WindowSystemCore PUBLIC WindowSystem::Model Qt6::Gui PRIVATE WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
 
 find_package(Qt6 6.10 REQUIRED GLOBAL COMPONENTS Quick QuickControls2 QuickShapes ShaderTools)
-# The Quick presentation; it replaces the Widgets views by 10.6.
+# The Qt Quick presentation of the manager.
 add_library(WindowSystemQuick STATIC
     src/quick/path_geometry.cpp src/quick/path_item.cpp src/quick/window_motion.cpp
     src/quick/body_shadow_item.cpp src/quick/anchor_shadow_item.cpp
@@ -156,8 +158,7 @@ qt_add_qml_module(WindowSystemQuick URI WindowSystem.Internal VERSION 1.0 NO_PLU
         src/quick/SettingSpinBox.qml src/quick/SettingTextField.qml src/quick/SettingSlider.qml
         src/quick/SettingKeySequenceField.qml src/quick/SettingButton.qml src/quick/SettingTextArea.qml src/quick/SettingTable.qml
         src/quick/DialogView.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml)
-# WindowManager still lives in the Widgets library; 10.6 moves it out.
-target_link_libraries(WindowSystemQuick PUBLIC Qt6::Quick WindowSystem::Widgets PRIVATE Qt6::QuickControls2 WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
+target_link_libraries(WindowSystemQuick PUBLIC Qt6::Quick WindowSystem::Core PRIVATE Qt6::QuickControls2 WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
 qt_add_resources(window_system_masks src/quick/window_system_masks.qrc)
 target_sources(WindowSystemQuick PRIVATE ${window_system_masks})
 qt_add_shaders(WindowSystemQuick window_system_mask_shaders
@@ -194,23 +195,23 @@ configure_file(cmake/window_system_translations.qrc.in
     "${CMAKE_CURRENT_BINARY_DIR}/window_system_translations.qrc" @ONLY)
 qt_add_resources(window_system_translation_resource
     "${CMAKE_CURRENT_BINARY_DIR}/window_system_translations.qrc")
-target_sources(WindowSystemWidgets PRIVATE ${window_system_translation_resource})
-add_dependencies(WindowSystemWidgets window_system_lrelease)
+target_sources(WindowSystemCore PRIVATE ${window_system_translation_resource})
+add_dependencies(WindowSystemCore window_system_lrelease)
 set(QT_I18N_SOURCE_LANGUAGE en)
 # Extract public defaults, model errors, and the Lua adapter's diagnostics as
 # well as interface text. LuaRuntime keeps its own catalog.
 file(GLOB_RECURSE window_system_i18n_sources CONFIGURE_DEPENDS
     "include/*.hpp" "src/*.hpp" "src/*.cpp" "src/*.qml"
     "../window-system-lua/include/*.hpp" "../window-system-lua/src/*.hpp" "../window-system-lua/src/*.cpp")
-qt_add_lupdate(SOURCE_TARGETS WindowSystemWidgets WindowSystemModel
+qt_add_lupdate(SOURCE_TARGETS WindowSystemCore WindowSystemModel
     SOURCES ${window_system_i18n_sources}
     TS_FILES ${window_system_translation_sources}
     LUPDATE_TARGET window_system_lupdate OPTIONS -no-obsolete -locations none -source-language en)
 if(WIN32)
-    target_sources(WindowSystemWidgets PRIVATE src/platform/windows/font_families.cpp)
-    target_link_libraries(WindowSystemWidgets PRIVATE dwmapi user32 imm32 ole32 uuid dwrite Qt6::GuiPrivate)
+    target_sources(WindowSystemCore PRIVATE src/platform/windows/font_families.cpp)
+    target_link_libraries(WindowSystemCore PRIVATE dwmapi user32 imm32 ole32 uuid dwrite Qt6::GuiPrivate)
 endif()
-set(window_system_compile_targets WindowSystemModel WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform WindowSystemWidgets
+set(window_system_compile_targets WindowSystemModel WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform WindowSystemCore
     WindowSystemQuick)
 foreach(target IN LISTS window_system_compile_targets)
     if(MSVC)
@@ -230,7 +231,7 @@ if(WINDOW_SYSTEM_BUILD_BENCHMARKS)
     add_subdirectory(benchmarks)
 endif()
 
-install(TARGETS WindowSystemModel WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform WindowSystemWidgets EXPORT WindowSystemTargets
+install(TARGETS WindowSystemModel WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform WindowSystemCore EXPORT WindowSystemTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

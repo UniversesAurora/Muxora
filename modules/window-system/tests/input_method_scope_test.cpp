@@ -2,7 +2,7 @@
 #include "input_method_scopes.hpp"
 #include "settings/setting_description.hpp"
 #include <window_system/window_manager.hpp>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QJsonObject>
 #include <QTest>
 #include <QWindow>

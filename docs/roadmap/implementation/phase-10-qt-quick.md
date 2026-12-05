@@ -141,7 +141,7 @@
 
 ## 10.6 分块删除 Widgets 与收尾
 
-**状态**：进行中。Widgets 不再是默认，按下面的单元分块删除，不等到最后一次删光；删除前确认 Quick 一侧已有等价行为和用例，缺的用例补到 `quick-*` 套件（按 [测试的分量](../../development/testing-design.md#测试的分量)，不逐条照搬）。
+**状态**：删除单元 1–5 已完成（2026-12-05），模块和应用都不再链接 Qt Widgets；剩下第 14 项收尾（用户试用、经授权的全量测试、部署和文档）。Widgets 不再是默认，按下面的单元分块删除，不等到最后一次删光；删除前确认 Quick 一侧已有等价行为和用例，缺的用例补到 `quick-*` 套件（按 [测试的分量](../../development/testing-design.md#测试的分量)，不逐条照搬）。
 
 删除单元 1 已完成：Muxora 只保留 Quick 占位页，本地化套件检查同一份编译后的 QML 和文字函数，见 [验证记录](../../development/verification-log/2026-11.md#删除-muxora-的-widgets-占位内容2026-11-04)。单元 3 已由 Claude 拆成下面“单元 3 的步骤”（2026-11-07），单元 2 在其中的 3.5 执行。
 
@@ -151,7 +151,7 @@
 | 2 | 10.4 各项替换掉的 Widgets 代码：`commands/popup_menu.cpp` 和 `command_menus.cpp` 的 `QMenu` 部分、`chrome/status_bar.cpp`、`chrome/command_strip.cpp`、`floating_panel.cpp`、`commands/command_dialogs.cpp`、`settings/*`、`peek_size_command.cpp` 和各命令里 Widgets 分支的对话框与 `QMenu` 选择器、`commands/dialogs.cpp` 的 `WidgetDialogs`，以及只测它们的 Widgets 套件 | 并入单元 3：管理器的 Widgets 呈现还在用这些代码，删掉 Widgets 呈现时一起删（2026-11-06 改） |
 | 3 | 管理器去掉 Widgets 呈现：删除 `Presentation` 里的 Widgets 和 `refresh()` 的建视图部分；公开接口去掉 `QWidget`（`addTab(QWidget*)`、`addTabToNewGroup(QWidget*)`、`splitPane(…, QWidget*, …)`、`setTab*Bar(QWidget*)`／`setPane*Bar(QWidget*)`、`windowWidget`、`paneWidget`、`QWidget` 内容工厂）；`WindowManager` 移出 `WindowSystemWidgets`，只依赖 Qt Gui。Lua 模块（`window-system-lua/src/window_api.cpp`）和 Muxora 跟着改 | 按下面“单元 3 的步骤”（2026-11-07 拆） |
 | 4 | Widgets 停靠区与窗口：`docking/dock_surface`、`tab_strip`、`tab_bar`、`edge_strip`、`edge_tab_button`、`drag_controller`、`drag_presentation`、`panes/tab_content`、`chrome/workspace_window`、`workspace_view`、`style` 里只给控件用的部分（`themed_controls`、`integer_slider`、`wheel_guard`、`smooth_scroll`、`tooltip_layout`、`applyTheme`）、`input_method_scopes_widgets.cpp`，以及剩下的 Widgets 套件 | 单元 3 之后。**已完成**（Claude，2026-12-05）：停靠区、窗口和拖动的 Widgets 类随 3.6 删除；其余（`TabBar`、`style` 里的控件、`popup_menu`、`applyTheme` 和样式表、`scrolling.hpp`、`interface_appearance` 的 `QStyle` 缩放代理）单独删除，测标签栏控制器的三个套件改为直接驱动 `TabStripController`，见 [记录](../../development/verification-log/2026-11.md#单元-4删除剩下的-widgets-控件2026-12-05) |
-| 5 | 构建与部署：模块和应用不再链接 Qt Widgets（应用改用 `QGuiApplication`），`deployment-files.json` 和 [第三方声明](../../../THIRD_PARTY_NOTICES.md) 去掉 Widgets 的文件和插件 | 单元 4 之后 |
+| 5 | 构建与部署：模块和应用不再链接 Qt Widgets（应用改用 `QGuiApplication`），`deployment-files.json` 和 [第三方声明](../../../THIRD_PARTY_NOTICES.md) 去掉 Widgets 的文件和插件 | 单元 4 之后。**已完成**（Claude，2026-12-05）：应用和测试改用 `QGuiApplication`，提示音改走平台接口；部署清单由部署脚本生成，重新部署后没有 Widgets 的库和样式插件；第三方声明已改。退出时 Qt Quick 会关闭所有顶层窗口，模型已删掉的窗口不再拦截关闭 |
 
 ### 单元 3 的步骤（Claude 2026-11-07 拆）
 
@@ -165,7 +165,7 @@
 | 3.4 | C 类补到对应 `quick-*` 套件，按 [测试的分量](../../development/testing-design.md#测试的分量) 合并成行为用例，不逐条照搬。Quick 行为和 Widgets 不一致的，先写进交接记录问 Claude，不改预期迁就 | 执行者 | 每个 C 类都有 Quick 用例或写明的放弃理由。**已完成**（2026-12-05）：第一组和快捷键组见[本组进度](#34-内容与生命周期进度)，其余按源码文件逐个处理，每项的 Quick 用例或退役理由写在[清单](#窗口系统)各行 |
 | 3.5 | 删除单元 2 的内容：命令里的 Widgets 分支（`tab_group_commands`、`tab_folder_commands`、`window_commands`、`peek_size_command`、`command_dialogs` 里 `presentation == External` 之外的分支）、`WidgetDialogs`、`QMenu` 选择器、Widgets 设置页和快捷键页、`floating_panel`、`chrome/status_bar`、`chrome/command_strip`，以及表里只测它们的 B 类用例 | 执行者 | 全模块构建通过，剩下的 Widgets 呈现只在管理器内部。**已完成**（Claude，2026-12-05）：命令里的 Widgets 分支、`WidgetDialogs`、`QMenu` 选择器、Widgets 命令面板和窗口选择器、设置页和快捷键页已删，见 [记录](../../development/verification-log/2026-11.md#35-删除命令里的-widgets-选择器对话框和设置页2026-12-05)；`floating_panel`、`chrome/status_bar`、`chrome/command_strip` 还被 Widgets 窗口使用，随 3.6 删除 |
 | 3.6 | 管理器只留外部呈现：删除 `Presentation` 枚举和构造参数、`refresh()` 的建视图部分、`ensureTabView`、`storage`、`TabContent`／`WorkspaceWindow`／`DragController` 的使用、`QApplication::focusChanged` 监听、`windowWidget`／`paneWidget`、`QWidget` 内容工厂和带 `QWidget*` 的重载（`addTab`、`addTabToNewGroup`、`splitPane`、`setTab*Bar`／`setPane*Bar`、拆出时的 `beforeShow`）、`createTabCreationMenu`。`layout_persistence`、`view_state`、`custom_chrome`、`hierarchy_api` 里的 Widgets 分支一起删。Lua 和 Muxora 跟着改 | 执行者 | 公开头文件不出现 `QWidget`；所有剩余套件通过。**已完成**（Claude，2026-12-05），见 [记录](../../development/verification-log/2026-11.md#36-管理器只留外部呈现2026-12-05)。与计划的差别：Widgets 的窗口、停靠区、拖动、标签页视图、标签条、侧栏条、拖动预览、Widgets 窗框和系统菜单适配离开管理器内部就编不过，在本步一起删，单元 4 只剩 `TabBar`、`style` 里的控件、`popup_menu`、`scrolling.hpp` 和 `applyTheme`；公开头文件里只剩这两处还有 `QWidget`，随单元 4 删除。只测已删控件的 `surface-lifecycle`、`surface-bar`、`edge-reorder`、`tab-reorder-wiring`、`toolbar-popup` 一起删，行为由 `quick-*` 套件覆盖。没有 `QuickWorkspace` 的管理器不保存窗口位置，也不发内容显隐通知，安装包里还没有 Quick 呈现，3.7 决定是否安装 |
-| 3.7 | 库拆分：与呈现无关的源码（管理器、命令、设置描述、工具栏描述、布局保存、主题、本地化等）移到只依赖 Qt Gui 的新库，`WindowSystemQuick` 和 Lua 模块链接它，不再链接 `WindowSystemWidgets`；`WindowSystemWidgets` 只剩单元 4 要删的控件 | 执行者 | Quick 套件和 Muxora 不链接 Qt Widgets 之外的 Widgets 库；构建通过 |
+| 3.7 | 库拆分：与呈现无关的源码（管理器、命令、设置描述、工具栏描述、布局保存、主题、本地化等）移到只依赖 Qt Gui 的新库，`WindowSystemQuick` 和 Lua 模块链接它，不再链接 `WindowSystemWidgets`；`WindowSystemWidgets` 只剩单元 4 要删的控件 | 执行者 | Quick 套件和 Muxora 不链接 Qt Widgets 之外的 Widgets 库；构建通过。**已完成**（Claude，2026-12-05），与单元 5 一起提交，见 [记录](../../development/verification-log/2026-11.md#37-库拆分和单元-5不再链接-qt-widgets2026-12-05)。与计划的差别：单元 4 做完后 `WindowSystemWidgets` 里只剩与呈现无关的代码，所以没有另建新库，而是把它改名为只依赖 Qt Gui 的 `WindowSystem::Core`；`WindowSystemQuick` 仍不安装，安装包里没有呈现，外部宿主要用 Quick 呈现时再决定 |
 
 每步完成都更新本节状态、验证日志和预览说明；3.2 的表审完之前不删任何用例。遇到新界面或新外观停下交给 Claude。
 

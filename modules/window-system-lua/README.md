@@ -9,7 +9,7 @@
 | Target | 依赖与职责 |
 | --- | --- |
 | `LuaRuntime::Runtime` | Qt Core 与静态 Lua；解释器线程、保护调用、值转换、队列上限及请求停止。 |
-| `WindowSystemLua::Host` | `WindowSystem::Widgets` 与 `LuaRuntime::Runtime`；公开窗口 API 适配和脚本资源生命周期。 |
+| `WindowSystemLua::Host` | `WindowSystem::Core` 与 `LuaRuntime::Runtime`；公开窗口 API 适配和脚本资源生命周期。 |
 
 源码宿主先添加 `modules/window-system`、`modules/lua-runtime`，再添加本目录，链接 `WindowSystemLua::Host`。当前两个 Lua 模块通过源码 target 接入，尚未提供安装后的 `find_package` 导出；WindowSystem 自身的安装包保持独立。需要 C++20、CMake 3.25 和 Qt 6.9 以上；窗口模块从源码构建还需要 LinguistTools。
 

@@ -9,7 +9,7 @@
 #include "user_preferences.hpp"
 #include "layout_file.hpp"
 #include "scripting_setup.hpp"
-#include <QApplication>
+#include <QGuiApplication>
 #include <QCommandLineParser>
 #include <QDebug>
 #include <QDir>
@@ -24,8 +24,8 @@
 
 int main(int argc, char* argv[])
 {
-    QApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
-    QApplication app(argc, argv);
+    QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
+    QGuiApplication app(argc, argv);
     app.setApplicationName("Muxora"); app.setOrganizationName("Muxora"); app.setApplicationVersion("0.1.0");
     app.setQuitOnLastWindowClosed(false);
     // Locate user preferences before constructing localized CLI/UI descriptions.

@@ -6,8 +6,7 @@
 #include "style/tab_painter.hpp"
 #include "tab_strip_harness.hpp"
 
-#include <QApplication>
-#include <QStyle>
+#include <QGuiApplication>
 #include <QImage>
 #include <QPainter>
 #include <QPixmap>
@@ -196,7 +195,7 @@ private slots:
         TabLabelPresentation captured;
         QPainterPath expectedPath;
         expectedPath.addRoundedRect(QRectF(2, 2, 230, 36), 6, 6);
-        QFont expectedFont = QApplication::font(); expectedFont.setPixelSize(19);
+        QFont expectedFont = QGuiApplication::font(); expectedFont.setPixelSize(19);
         {
             TabStripController source(defaultTheme(), stripEnvironment());
             QPixmap glyph(16, 16); glyph.fill(Qt::magenta);
@@ -247,7 +246,7 @@ private slots:
         QFETCH(bool, matchingTextState);
         auto style = labelPainter();
         QImage image(250, 48, QImage::Format_ARGB32_Premultiplied); image.fill(Qt::transparent);
-        QFont font = QApplication::font(); font.setPixelSize(18);
+        QFont font = QGuiApplication::font(); font.setPixelSize(18);
         TabTitleLayout capturedCache;
         TabPaintState state; state.title = QStringLiteral("Cached label title");
         state.titleLayout = &capturedCache; state.elevationManaged = true;
@@ -255,7 +254,7 @@ private slots:
         TabTitleLayout targetCache;
         targetCache.prepare(captured.state.title, captured.font, captured.direction, true, &image);
         QPainter painter(&image);
-        auto originalFont = matchingTextState ? font : QApplication::font();
+        auto originalFont = matchingTextState ? font : QGuiApplication::font();
         if (!matchingTextState) originalFont.setPixelSize(11);
         const auto originalDirection = matchingTextState ? Qt::RightToLeft : Qt::LeftToRight;
         painter.setFont(originalFont); painter.setLayoutDirection(originalDirection);
@@ -281,7 +280,7 @@ private slots:
         TabTitleLayout sourceCache;
         TabPaintState state; state.title = QStringLiteral("No implicit shaping");
         state.titleLayout = &sourceCache; state.elevationManaged = true;
-        const auto captured = TabPainter::captureLabel(labelParts(), state, QApplication::font(), Qt::LeftToRight);
+        const auto captured = TabPainter::captureLabel(labelParts(), state, QGuiApplication::font(), Qt::LeftToRight);
         QPainter painter(&image);
         style.paintLabel(painter, captured, nullptr);
         QCOMPARE(sourceCache.shapingCount(), quint64(0));

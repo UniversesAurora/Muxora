@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "style/tab_title_layout.hpp"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QColor>
 #include <QFontMetrics>
 #include <QImage>

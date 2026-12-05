@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QDebug>
 #include <QEvent>
 #include <QPointer>

@@ -3,7 +3,7 @@
 #include "user_preferences.hpp"
 #include <window_system/window_manager.hpp>
 #include <window_system_lua/script_host.hpp>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -12,7 +12,7 @@
 #include <QTimer>
 
 int main(int argc, char **argv) {
-    QApplication app(argc, argv);
+    QGuiApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     const auto arguments = app.arguments();
     if (arguments.size() != 2)
