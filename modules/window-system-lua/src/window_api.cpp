@@ -2,9 +2,7 @@
 #include <QCoreApplication>
 #include "script_host_p.hpp"
 #include <window_system/localization.hpp>
-#include <QApplication>
 #include <QJsonArray>
-#include <QLabel>
 
 namespace window_system_lua {
 using namespace window_system;

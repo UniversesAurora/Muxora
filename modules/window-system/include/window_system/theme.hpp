@@ -6,7 +6,6 @@
 #include <QSize>
 #include <QString>
 
-class QWidget;
 
 namespace window_system {
 
@@ -65,11 +64,6 @@ struct Theme {
 [[nodiscard]] Theme defaultTheme();
 /// Resolves authored dimensions for the application interface zoom.
 [[nodiscard]] Theme scaledInterfaceTheme(const Theme& theme);
-[[nodiscard]] QString styleSheet(const Theme& theme = defaultTheme());
-
-/// Styles this root and its descendants without changing QApplication style.
-/// Must be called on the GUI thread, after QApplication has been constructed.
-void applyTheme(QWidget* root, const Theme& theme = defaultTheme());
 
 /// Vector icons render at the exact requested device pixel ratio.
 /// Names: app, close, minimize, maximize, restore, add, terminal, files, settings,

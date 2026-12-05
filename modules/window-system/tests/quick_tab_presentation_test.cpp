@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-// Quick rendering design sections 2 and 4: an actual, non-painting TabBar
-// publishes both planes; the Quick consumer outlives its source safely.
+// Quick rendering design sections 2 and 4: a tab strip controller publishes
+// both planes; the Quick consumer outlives its source safely.
 // Dimensions: horizontal/right placement x base/lift x source lifetime.
-#include "docking/tab_bar.hpp"
+#include "tab_strip_harness.hpp"
 #include "quick/tab_foreground_item.hpp"
 #include "quick/tab_label_item.hpp"
 #include "quick/tab_label_text_item.hpp"
 #include "quick/tab_strip_item.hpp"
-#include <QPointer>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
@@ -18,16 +17,14 @@ using namespace window_system::quick;
 class QuickTabPresentationTest final : public QObject {
     Q_OBJECT
 private slots:
-    void initTestCase() { TabBar::setAnimationsEnabled(false); }
-
-    void stoppedWidgetPublishesToQuickAndCanBeDestroyed_data()
+    void publishedFramesOutliveTheirSource_data()
     {
         QTest::addColumn<TabBarPlacement>("placement");
         QTest::newRow("horizontal") << TabBarPlacement::Top;
         QTest::newRow("right-mirrored") << TabBarPlacement::Right;
     }
 
-    void stoppedWidgetPublishesToQuickAndCanBeDestroyed()
+    void publishedFramesOutliveTheirSource()
     {
         QFETCH(TabBarPlacement, placement);
         QTest::failOnWarning(QRegularExpression(QStringLiteral(".*(ShaderEffect|QML|shader|texture).*")));
@@ -40,39 +37,31 @@ private slots:
         auto* foreground = new TabForegroundItem(window.contentItem());
         foreground->setZ(1);
 
-        auto source = std::make_unique<TabBar>(defaultTheme(), nullptr);
+        auto source = std::make_unique<TabStripController>(defaultTheme(), stripEnvironment());
         source->setAppearance({}, placement);
         for (int index = 0; index < 3; ++index) {
             const auto tab = source->addTab({}, QStringLiteral("Workspace %1").arg(index));
             source->setTabData(tab, QUuid::createUuid());
         }
         source->setAvailableSize({600, 420});
-        source->resize(source->displaySize({600, 420}));
+        resize(*source, source->displaySize({600, 420}));
         source->setSurfaceContext(placement == TabBarPlacement::Top
-            ? QRectF(0, source->height(), 600, 300) : QRectF(-400, 0, 400, 420), 1);
+            ? QRectF(0, source->environment().size.height(), 600, 300) : QRectF(-400, 0, 400, 420), 1);
         source->setCurrentIndex(0);
-        source->setUpdatesEnabled(false);
-        const QPointer<TabBar> lifetime = source.get();
         std::shared_ptr<const TabPresentationFrame> published;
-        bool accepted = true;
-        connect(source.get(), &TabBar::presentationInvalidated, &window, [&] {
-            published = lifetime->presentationFrame();
+        const auto publish = [&] {
+            published = source->presentationFrame();
             strip->setSize(published->size);
-            const bool baseAccepted = strip->setFrame(published->base);
-            const bool foregroundAccepted = foreground->setFrame(published->foreground);
-            accepted = accepted && baseAccepted && foregroundAccepted;
-        });
-        source->setPresentationPublishing(true);
-        QCoreApplication::sendPostedEvents(source.get(), QEvent::MetaCall);
-        QVERIFY(accepted);
+            return strip->setFrame(published->base) && foreground->setFrame(published->foreground);
+        };
+        QVERIFY(publish());
         QCOMPARE(strip->labelCount(), 3);
         const auto initial = published;
         source->setTabText(0, QStringLiteral("Updated before lift العربية"));
         const auto id = source->tabData(0).toUuid();
         source->setDraggedTab(id);
         source->setLiftedWithAnchor(QPoint(80, 100), DragAnchor{{10, 8}, source->displayTabRect(0).size()});
-        QCoreApplication::sendPostedEvents(source.get(), QEvent::MetaCall);
-        QVERIFY(accepted);
+        QVERIFY(publish());
         QVERIFY(published != initial);
         QVERIFY(initial->foreground->carried.isEmpty());
         QCOMPARE(published->foreground->carried.size(), 1);
@@ -83,18 +72,15 @@ private slots:
         for (auto* item : foreground->childItems())
             if (auto* label = dynamic_cast<TabLabelItem*>(item)) lifted = label;
         QVERIFY(lifted);
-        QVERIFY(!source->updatesEnabled());
-        QVERIFY(!source->isVisible());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         QTRY_VERIFY(lifted->textItem()->renderStats().nativeTextBuilds > 0);
         QTRY_VERIFY(foreground->shadowStats().textureUploads > 0);
 
-        // Destruction cancels a queued update, but does not invalidate the
-        // already published values or their window-owned native resources.
-        source->setTabText(0, QStringLiteral("Never delivered"));
+        // Destroying the source does not invalidate the already published
+        // values or their window-owned native resources.
+        source->setTabText(0, QStringLiteral("Never published"));
         source.reset();
-        QVERIFY(lifetime.isNull());
         QSignalSpy rendered(&window, &QQuickWindow::frameSwapped);
         window.requestUpdate();
         QTRY_VERIFY(!rendered.isEmpty());

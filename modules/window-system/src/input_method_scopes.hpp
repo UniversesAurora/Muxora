@@ -7,7 +7,6 @@
 #include <QPointer>
 #include <QSet>
 
-class QWidget;
 class QWindow;
 
 namespace window_system {
@@ -21,8 +20,6 @@ public:
     void reset();
     void synchronize(const LayoutModel& model);
     void focus(const LayoutModel& model, PaneId pane, QWindow* window);
-    // Widgets resolves its ancestor identity, then uses the same native target.
-    void focus(const LayoutModel& model, QWidget* widget);
     [[nodiscard]] QUuid key(const LayoutModel& model, PaneId pane) const;
     [[nodiscard]] int count() const { return int(states_.size()); }
 

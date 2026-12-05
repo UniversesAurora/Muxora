@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Tab strip design: independent sections in one expansion surface.
 // In-memory widgets only; no show(), native input or visual assertions.
-#include "docking/tab_bar.hpp"
+#include "tab_strip_harness.hpp"
 #include "style/tab_appearance_p.hpp"
 #include <QTest>
 
@@ -10,7 +10,6 @@ using namespace window_system;
 class MixedTabRowsTest final : public QObject {
     Q_OBJECT
 private slots:
-    void initTestCase() { TabBar::setAnimationsEnabled(false); }
     void horizontalScrollingWinsOverSharedExpansion_data();
     void horizontalScrollingWinsOverSharedExpansion();
     void oneExpansionOpensBothCollapsingSections_data();
@@ -28,8 +27,8 @@ void MixedTabRowsTest::horizontalScrollingWinsOverSharedExpansion_data()
 void MixedTabRowsTest::horizontalScrollingWinsOverSharedExpansion()
 {
     QFETCH(bool, bottom); QFETCH(bool, stickyWraps);
-    TabBar bar(defaultTheme(), nullptr);
-    bar.setAvailableSize({340, 500}); bar.resize(340, 500);
+    TabStripController bar(defaultTheme(), stripEnvironment());
+    bar.setAvailableSize({340, 500}); resize(bar, QSize(340, 500));
     for (int i = 0; i < 36; ++i) { const int n = bar.addTab({}, QString("Workspace %1").arg(i)); bar.setTabData(n, QUuid::createUuid()); }
     bar.setStickyCount(9);
     TabAppearance policy;
@@ -40,13 +39,13 @@ void MixedTabRowsTest::horizontalScrollingWinsOverSharedExpansion()
     for (int i = 0; i < bar.tabLayout().laneList.size(); ++i) if (!bar.tabLayout().laneList[i].vertical) horizontal = i;
     QVERIFY(horizontal >= 0);
     const auto lane = bar.tabLayout().laneList[horizontal]; QVERIFY(lane.maximumOffset() > 0);
-    QVERIFY(bar.scrollAt(lane.viewport.center() + bar.tabOrigin(), {0, -120}));
+    QVERIFY(scrollAt(bar, lane.viewport.center() + bar.tabOrigin(), {0, -120}));
     QVERIFY(!bar.expanded()); QVERIFY(bar.tabLayout().laneList[horizontal].offset > lane.offset);
     const int preserved = bar.tabLayout().laneList[horizontal].offset;
     const int outer = bar.tabLayout().rowScrollLane; QVERIFY(outer >= 0);
     const auto bounds = bar.tabLayout().laneList[outer].viewport;
     const int y = stickyWraps ? bounds.top() + 2 : bounds.bottom() - 2;
-    QVERIFY(bar.scrollAt(QPoint(bounds.left() + 3, y) + bar.tabOrigin(), {0, bottom ? 120 : -120}));
+    QVERIFY(scrollAt(bar, QPoint(bounds.left() + 3, y) + bar.tabOrigin(), {0, bottom ? 120 : -120}));
     QVERIFY(bar.expanded());
     QCOMPARE(bar.tabLayout().laneList[horizontal].offset, preserved);
 }
@@ -59,8 +58,8 @@ void MixedTabRowsTest::oneExpansionOpensBothCollapsingSections_data()
 void MixedTabRowsTest::oneExpansionOpensBothCollapsingSections()
 {
     QFETCH(bool, overlay);
-    TabBar bar(defaultTheme(), nullptr);
-    bar.setAvailableSize({340, 600}); bar.resize(340, 600);
+    TabStripController bar(defaultTheme(), stripEnvironment());
+    bar.setAvailableSize({340, 600}); resize(bar, QSize(340, 600));
     for (int i = 0; i < 36; ++i) { const int n = bar.addTab({}, QString("Workspace %1").arg(i)); bar.setTabData(n, QUuid::createUuid()); }
     bar.setStickyCount(9);
     TabAppearance policy;

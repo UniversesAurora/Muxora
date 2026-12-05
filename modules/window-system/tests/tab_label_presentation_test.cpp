@@ -4,7 +4,7 @@
 // and presets, explicit text caches, painter font/direction state restoration.
 // No exposed windows, native input, or fixed visual baselines.
 #include "style/tab_painter.hpp"
-#include "docking/tab_bar.hpp"
+#include "tab_strip_harness.hpp"
 
 #include <QApplication>
 #include <QStyle>
@@ -33,18 +33,16 @@ class TabLabelPresentationTest final : public QObject {
 private slots:
     void foregroundFramesOwnLocalAndIncomingDragData()
     {
-        const bool animations = TabBar::animationsAllowed(); TabBar::setAnimationsEnabled(false);
-        const auto restore = qScopeGuard([=] { TabBar::setAnimationsEnabled(animations); });
         for (auto side : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right}) {
-            auto bar = std::make_unique<TabBar>(defaultTheme(), nullptr);
+            auto bar = std::make_unique<TabStripController>(defaultTheme(), stripEnvironment());
             bar->setAppearance(TabAppearance{}, side);
-            bar->resize(bar->vertical() ? QSize(220, 300) : QSize(700, 80)); bar->setAvailableSize(bar->size());
+            resize(*bar, bar->vertical() ? QSize(220, 300) : QSize(700, 80)); bar->setAvailableSize(bar->environment().size);
             for (int index = 0; index < 4; ++index) { bar->addTab({}, QStringLiteral("Workspace %1").arg(index)); bar->setTabData(index, QUuid::createUuid()); }
             bar->setCurrentIndex(1);
             const auto id = bar->tabData(1).toUuid(); const auto area = bar->tabRect(1);
             const auto point = area.center(), grab = area.center() - area.topLeft();
             bar->setDraggedTab(id); bar->setDropPreview(1, false, {bar->tabExtent(1, false)}); bar->setLifted(point, grab);
-            const auto local = bar->captureForegroundFrame(bar->font(), bar->layoutDirection());
+            const auto local = bar->captureForegroundFrame(bar->environment().font, bar->environment().direction);
             QCOMPARE(local->carried.size(), 1); QCOMPARE(local->carried.first().id, id);
             QCOMPARE(local->carried.first().label.parts.tab, bar->liftedRect());
             QVERIFY(local->carried.first().label.state.lifted);
@@ -55,7 +53,7 @@ private slots:
             visual.identity = id; visual.size = bounds.size(); visual.active = area.translated(-bounds.topLeft());
             visual.anchor = point - bounds.topLeft(); visual.pieces.append({-bounds.topLeft(), bar->carrierFrame()});
             bar->setIncomingVisual(std::move(visual), point);
-            const auto incoming = bar->captureForegroundFrame(bar->font(), bar->layoutDirection());
+            const auto incoming = bar->captureForegroundFrame(bar->environment().font, bar->environment().direction);
             QVERIFY(incoming->incoming); QCOMPARE(incoming->incoming->origin, bar->incomingRect().topLeft());
             bar.reset();
             QCOMPARE(local->carried.first().label.parts.tab, original.tab);
@@ -66,17 +64,15 @@ private slots:
 
     void foregroundFolderFramesRetainTheHeaderIdentity()
     {
-        const bool animations = TabBar::animationsAllowed(); TabBar::setAnimationsEnabled(false);
-        const auto restore = qScopeGuard([=] { TabBar::setAnimationsEnabled(animations); });
-        auto bar = std::make_unique<TabBar>(defaultTheme(), nullptr);
-        bar->setAppearance(TabAppearance{}, TabBarPlacement::Left); bar->resize(220, 300); bar->setAvailableSize(bar->size());
+        auto bar = std::make_unique<TabStripController>(defaultTheme(), stripEnvironment());
+        bar->setAppearance(TabAppearance{}, TabBarPlacement::Left); resize(*bar, QSize(220, 300)); bar->setAvailableSize(bar->environment().size);
         for (int index = 0; index < 4; ++index) { bar->addTab({}, QStringLiteral("Workspace %1").arg(index)); bar->setTabData(index, QUuid::createUuid()); }
         TabStripFolder folder{QUuid::createUuid(), QStringLiteral("Folder"), {}, false, 1, 3};
         bar->setFolders({folder}); const auto header = bar->folderHeaderRect(0);
-        const auto base = bar->captureStripFrame(bar->font(), bar->layoutDirection());
+        const auto base = bar->captureStripFrame(bar->environment().font, bar->environment().direction);
         QCOMPARE(base->lanes.first().folders.first().id, folder.id);
         bar->setDraggedFolder(folder.id); bar->setLifted(header.center(), header.center() - header.topLeft());
-        const auto carried = bar->captureForegroundFrame(bar->font(), bar->layoutDirection());
+        const auto carried = bar->captureForegroundFrame(bar->environment().font, bar->environment().direction);
         QVERIFY(carried->folder); QCOMPARE(carried->carried.size(), 3); QVERIFY(carried->folderLine);
         bar.reset();
         QCOMPARE(carried->folder->id, folder.id); QCOMPARE(carried->folder->state.name, folder.name);
@@ -85,17 +81,15 @@ private slots:
 
     void stripFramesOwnTheirLabelsAndKeepFrozenLayersSeparate()
     {
-        const bool animations = TabBar::animationsAllowed(); TabBar::setAnimationsEnabled(false);
-        const auto restore = qScopeGuard([=] { TabBar::setAnimationsEnabled(animations); });
-        auto bar = std::make_unique<TabBar>(defaultTheme(), nullptr);
+        auto bar = std::make_unique<TabStripController>(defaultTheme(), stripEnvironment());
         TabAppearance policy; policy.stickySizing = StickyTabSizing::Compact;
         policy.showNewTabButton = false; bar->setAppearance(policy, TabBarPlacement::Top);
-        bar->resize(500, 40); bar->setAvailableSize(bar->size());
+        resize(*bar, QSize(500, 40)); bar->setAvailableSize(bar->environment().size);
         for (int index = 0; index < 10; ++index) {
             bar->addTab({}, QStringLiteral("Workspace %1").arg(index)); bar->setTabData(index, QUuid::createUuid());
         }
         bar->setStickyCount(2); bar->setCurrentIndex(1);
-        const auto original = bar->captureStripFrame(bar->font(), bar->layoutDirection());
+        const auto original = bar->captureStripFrame(bar->environment().font, bar->environment().direction);
         QCOMPARE(original->lanes.size(), 1);
         const auto& lane = original->lanes.first();
         QCOMPARE(lane.frozen.size(), 2); QCOMPARE(lane.frozen.last().sourceIndex, 1);
@@ -108,11 +102,11 @@ private slots:
         const auto id = lane.frozen.last().id;
         bar->setTabText(1, QStringLiteral("Changed")); bar->setCurrentIndex(5);
         bar->ensureVisible(5);
-        const auto changed = bar->captureStripFrame(bar->font(), bar->layoutDirection());
+        const auto changed = bar->captureStripFrame(bar->environment().font, bar->environment().direction);
         QCOMPARE(changed->lanes.first().regular.last().sourceIndex, 5);
         QVERIFY(changed->lanes.first().regular.last().label.state.selected);
         bar->setScrollOffset(bar->maximumScrollOffset());
-        const auto scrolled = bar->captureStripFrame(bar->font(), bar->layoutDirection());
+        const auto scrolled = bar->captureStripFrame(bar->environment().font, bar->environment().direction);
         QVERIFY(!scrolled->lanes.first().fades.isEmpty());
         bar.reset();
         QCOMPARE(lane.frozen.last().id, id);
@@ -124,16 +118,14 @@ private slots:
 
     void stripFramesDescribeAllSidesWithoutWidgetPainting()
     {
-        const bool animations = TabBar::animationsAllowed(); TabBar::setAnimationsEnabled(false);
-        const auto restore = qScopeGuard([=] { TabBar::setAnimationsEnabled(animations); });
         for (auto side : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right}) {
-            TabBar bar(defaultTheme(), nullptr); TabAppearance policy;
+            TabStripController bar(defaultTheme(), stripEnvironment()); TabAppearance policy;
             policy.showNewTabButton = false; policy.multiline = true;
-            bar.setAppearance(policy, side); bar.resize(bar.vertical() ? QSize(220, 240) : QSize(500, 140));
-            bar.setAvailableSize(bar.size());
+            bar.setAppearance(policy, side); resize(bar, bar.vertical() ? QSize(220, 240) : QSize(500, 140));
+            bar.setAvailableSize(bar.environment().size);
             for (int index = 0; index < 7; ++index) { bar.addTab({}, QStringLiteral("Workspace %1").arg(index)); bar.setTabData(index, QUuid::createUuid()); }
-            bar.setCurrentIndex(3); bar.setUpdatesEnabled(false);
-            const auto frame = bar.captureStripFrame(bar.font(), bar.layoutDirection());
+            bar.setCurrentIndex(3);
+            const auto frame = bar.captureStripFrame(bar.environment().font, bar.environment().direction);
             QCOMPARE(frame->vertical, bar.vertical()); QVERIFY(!frame->lanes.isEmpty());
             int active = 0;
             for (const auto& lane : frame->lanes) for (const auto& sample : lane.regular) {
@@ -148,7 +140,7 @@ private slots:
 
     void sharedContentChangesOnlyWithItsSourceAndOutlivesTheBar()
     {
-        auto bar = std::make_unique<TabBar>(defaultTheme(), nullptr);
+        auto bar = std::make_unique<TabStripController>(defaultTheme(), stripEnvironment());
         TabAppearance policy; policy.showNumbers = true;
         TabColorPreset preset; preset.id = QStringLiteral("custom"); policy.colors = {preset};
         bar->setAppearance(policy, TabBarPlacement::Top);
@@ -175,7 +167,7 @@ private slots:
 
     void contentTracksIndexFontDirectionAndPlacement()
     {
-        TabBar bar(defaultTheme(), nullptr);
+        TabStripController bar(defaultTheme(), stripEnvironment());
         TabAppearance policy; policy.showNumbers = true;
         bar.setAppearance(policy, TabBarPlacement::Top);
         for (int index = 0; index < 12; ++index) bar.addTab({}, QStringLiteral("Title %1").arg(index));
@@ -184,13 +176,13 @@ private slots:
         bar.removeTab(0);
         const auto shifted = bar.labelContent(9);
         QCOMPARE(shifted->title, original->title); QCOMPARE(shifted->number, QStringLiteral("10"));
-        QCOMPARE(shifted->numberExtent, bar.fontMetrics().horizontalAdvance(QStringLiteral("10")));
+        QCOMPARE(shifted->numberExtent, QFontMetrics(bar.environment().font).horizontalAdvance(QStringLiteral("10")));
         QCOMPARE(original->number, QStringLiteral("11"));
-        auto font = bar.font(); font.setPixelSize(21); bar.setFont(font);
+        auto font = bar.environment().font; font.setPixelSize(21); setFont(bar, font);
         const auto resized = bar.labelContent(9);
         QVERIFY(resized->style != shifted->style); QCOMPARE(resized->style->font, font);
-        QCOMPARE(resized->numberExtent, bar.fontMetrics().horizontalAdvance(QStringLiteral("10")));
-        bar.setLayoutDirection(Qt::RightToLeft);
+        QCOMPARE(resized->numberExtent, QFontMetrics(bar.environment().font).horizontalAdvance(QStringLiteral("10")));
+        setLayoutDirection(bar, Qt::RightToLeft);
         QCOMPARE(bar.labelContent(9)->style->direction, Qt::RightToLeft);
         bar.setAppearance(policy, TabBarPlacement::Right);
         QCOMPARE(bar.labelContent(9)->style->stickyIcon.name(), QStringLiteral("sticky-vertical"));
@@ -206,10 +198,10 @@ private slots:
         expectedPath.addRoundedRect(QRectF(2, 2, 230, 36), 6, 6);
         QFont expectedFont = QApplication::font(); expectedFont.setPixelSize(19);
         {
-            TabBar source(defaultTheme(), nullptr);
+            TabStripController source(defaultTheme(), stripEnvironment());
             QPixmap glyph(16, 16); glyph.fill(Qt::magenta);
             source.addTab(QIcon(glyph), QStringLiteral("Owned label"));
-            source.setFont(expectedFont); source.setLayoutDirection(Qt::RightToLeft);
+            setFont(source, expectedFont); setLayoutDirection(source, Qt::RightToLeft);
             std::optional<SurfaceGeometry> geometry{SurfaceGeometry{}};
             geometry->anchorPath = expectedPath;
             std::optional<ElevationProfile> profile{elevationProfile(ElevationLevel::Lifted)};
@@ -223,7 +215,7 @@ private slots:
             state.selected = true; state.outerRight = true; state.actionOpacity = 0.4;
             state.surface = &*geometry; state.bodyElevation = &*profile;
             state.preset = &*preset; state.titleLayout = &title;
-            captured = TabPainter::captureLabel(labelParts(), state, source.font(), source.layoutDirection());
+            captured = TabPainter::captureLabel(labelParts(), state, source.environment().font, source.environment().direction);
             state.title = QStringLiteral("Changed source"); state.number.clear(); state.icon = {};
             state.selected = false; state.actionOpacity = 1;
             geometry.reset(); profile.reset(); preset.reset();

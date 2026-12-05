@@ -10,11 +10,6 @@ if(WIN32)
     target_link_libraries(window-system-layout-benchmark PRIVATE psapi)
 endif()
 
-qt_add_executable(window-system-tab-input-benchmark tab_input_benchmark.cpp)
-target_link_libraries(window-system-tab-input-benchmark PRIVATE WindowSystem::Widgets)
-target_include_directories(window-system-tab-input-benchmark PRIVATE ../src)
-target_compile_features(window-system-tab-input-benchmark PRIVATE cxx_std_20)
-
 qt_add_executable(window-system-quick-frame-benchmark quick_frame_benchmark.cpp tab_frame_scenes.cpp
     ../src/docking/surface_geometry.cpp)
 target_link_libraries(window-system-quick-frame-benchmark PRIVATE WindowSystemQuick WindowSystem::Model)

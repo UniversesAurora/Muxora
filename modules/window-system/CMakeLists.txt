@@ -84,7 +84,6 @@ add_library(WindowSystemWidgets STATIC
     src/settings/setting_tab_description.cpp
     src/settings/shortcut_edit.cpp
     src/chrome/toolbar_description.cpp
-    src/commands/popup_menu.cpp
     src/commands/tab_group_commands.cpp
     src/commands/tab_folder_commands.cpp
     src/tab_group_api.cpp
@@ -97,16 +96,9 @@ add_library(WindowSystemWidgets STATIC
     src/commands/toolbar_move_command.cpp
     src/commands/peek_size_command.cpp
     src/commands/command_dialogs.cpp
-    src/docking/tab_bar.cpp
-    src/docking/tab_presentation_frame.cpp
     src/style/theme.cpp
     src/style/interface_appearance.cpp
     src/style/tab_appearance.cpp
-    src/style/themed_controls.cpp
-    src/style/integer_slider.cpp
-    src/style/wheel_guard.cpp
-    src/style/smooth_scroll.cpp
-    src/style/tooltip_layout.cpp
     include/window_system/window_manager.hpp
     include/window_system/localization.hpp
     include/window_system/interface_appearance.hpp

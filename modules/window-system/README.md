@@ -27,9 +27,9 @@ Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[A
 
 `WindowSystemQuick` 目标（别名 `WindowSystem::Quick`）总是构建，额外依赖 Qt Quick、Qt Quick Controls、Qt Quick Shapes 及构建期 Qt ShaderTools。它提供保留路径节点、主体与接合阴影纹理、自有标签组背板合成、完整整形后的原生标题/编号文字节点、表面/文字/主图标/动作图标组合项、按稳定 ID 复用的分栏标签容器、背景/分隔线/滚动条装饰、文件夹头、运行段边缘渐隐、展开边缘阴影、外部载荷与窗口级拖动前景、组/窗格分割布局和窗口帧驱动，不创建另一套窗口管理器，也尚未作为安装后的公开 API 导出。内部遮罩通过公开 QML 层和预编译着色器合成，只在需要时分配有界 GPU 目标；描边使用 Qt 的曲线渲染器。很长的标题只把可见部分交给文字节点。迁移状态见 [阶段 10](../../docs/roadmap/implementation/phase-10-qt-quick.md)。
 
-内部 `TabBarItem` 将 Quick 输入和窗口帧时钟直接交给共用控制器；`ContentHost` 按 PaneId 持有真实 QQuickItem，换窗挂载保留内容身份和焦点。公开头文件 `quick_workspace.hpp` 的 `QuickWorkspace` 接在以 `Presentation::External` 构造的 `WindowManager` 上，按模型为每个窗口建 Quick 窗口、中央停靠区和窗格内容，内容由宿主的工厂按窗格创建，焦点、输入法作用域和显隐回调接到同一管理器。固定区域、侧栏、窗口框架、拖动和上下栏已接入。现有菜单使用 Quick Controls 与同一命令描述；菜单栏常规布局、窄窗口收纳和对应键盘入口已接入，命令工具栏也已接入上下区域、保存布局读取及鼠标／键盘命令执行；菜单、标题及窗口按钮共用同一工具栏注册表与保存布局读取，窗口按钮可独立于标题显隐并在底部命中。布局编辑、写回与其余界面继续按阶段 10 迁移。
+内部 `TabBarItem` 将 Quick 输入和窗口帧时钟直接交给共用控制器；`ContentHost` 按 PaneId 持有真实 QQuickItem，换窗挂载保留内容身份和焦点。公开头文件 `quick_workspace.hpp` 的 `QuickWorkspace` 接在 `WindowManager` 上，按模型为每个窗口建 Quick 窗口、中央停靠区和窗格内容，内容由宿主的工厂按窗格创建，焦点、输入法作用域和显隐回调接到同一管理器。固定区域、侧栏、窗口框架、拖动和上下栏已接入。现有菜单使用 Quick Controls 与同一命令描述；菜单栏常规布局、窄窗口收纳和对应键盘入口已接入，命令工具栏也已接入上下区域、保存布局读取及鼠标／键盘命令执行；菜单、标题及窗口按钮共用同一工具栏注册表与保存布局读取，窗口按钮可独立于标题显隐并在底部命中。布局编辑、写回与其余界面继续按阶段 10 迁移。
 
-内部 `TabBar::setPresentationPublishing()` 启用按需状态通知，`presentationFrame()` 在 GUI 线程捕获基础与前景两个只读层；不依赖 QWidget 绘制，不在渲染线程回调来源。`TabStripItem` 与 `TabForegroundItem` 分别消费两层，前景由调用方放到窗口级层序。该接线仍在迁移中，不是新的宿主公开接口。
+内部 `TabStripController::presentationFrame()` 在 GUI 线程捕获基础与前景两个只读层，交出后不再改变，也不在渲染线程回调来源。`TabStripItem` 与 `TabForegroundItem` 分别消费两层，前景由调用方放到窗口级层序。这不是宿主公开接口。
 
 Quick 宿主用 `QuickWorkspace::setTabBar(tab, item, top)` 和 `setPaneBar(pane, item, top)` 设置附加栏，`top` 区分上下栏，传空移除。成功时工作区接管项，失败时仍由调用者持有；栏高取隐含高度。共享方式与显隐规则见 [附加栏设计](../../docs/design/window-system-design.md#71-标签自己的上下附加栏)。
 
@@ -221,9 +221,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 ## 组件滚动策略
 
-包含 `<window_system/scrolling.hpp>` 后，可调用 `setSmoothScrollingEnabled(widget, false)` 关闭该组件及其子控件的平滑滚动，例如交给终端自身处理滚动；传 `true` 恢复该组件的默认策略，祖先关闭时仍保持关闭。`isSmoothScrollingEnabled(widget)` 查询有效策略。这是运行期行为，不随布局保存。
-
-标准 Qt 滚动区域在模块的事件入口接入，自绘标签栏和收纳条共用同一个滚动驱动。触控板、业务子控件及中断规则见 [界面设计](../../docs/design/ui-design-system.md#48-滚动条)。宿主自己管理的滚动容器可设置 `windowSystemOwnWheelScrolling` 属性，由自己的事件逻辑消费滚轮。
+平滑滚动只用于模块自己的标签栏、收纳条和列表，它们共用同一个滚动驱动。宿主内容自己处理滚轮，模块不截取，所以没有按组件关闭的接口。触控板及中断规则见 [界面设计](../../docs/design/ui-design-system.md#48-滚动条)。
 
 ## 规范与验证
 
