@@ -1136,6 +1136,45 @@ private slots:
         QTRY_COMPARE(model->current(), model->categories().last().toMap().value("id").toString());
     }
 
+    // As a tree view: Left folds a category or goes to its parent,
+    // Right unfolds it, Down moves to the next listed category, and the
+    // disclosure glyph folds on a click. Folding leaves the settings in place;
+    // a folded category's parent marks where the page is.
+    void categoryTreeFoldsFromTheKeyboard()
+    {
+        SettingsFixture f(QSize(780, 480));
+        auto* page = f.open(); QVERIFY(page);
+        auto* model = pageModel(page);
+        auto* view = page->window();
+        auto* list = namedItem(page, QStringLiteral("SettingsCategories"));
+        auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
+        QCOMPARE(model->categories().at(1).toMap().value("id"), QVariant(QStringLiteral("window/drag")));
+        const auto listed = [&] { auto* row = categoryRow(page, 1); return row && row->isVisible(); };
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 0)));
+        QTRY_VERIFY(list->hasActiveFocus());
+        QCOMPARE(model->current(), QStringLiteral("window"));
+        QVERIFY(listed());
+        QTest::keyClick(view, Qt::Key_Left);
+        QTRY_VERIFY(!listed());
+        QCOMPARE(shownRows(page), allSettingKeys());
+        QTest::keyClick(view, Qt::Key_Right);
+        QTRY_VERIFY(listed());
+        QTest::keyClick(view, Qt::Key_Down);
+        QTRY_COMPARE(model->current(), QStringLiteral("window/drag"));
+        QVERIFY(categoryRow(page, 1)->property("current").toBool());
+        QTest::keyClick(view, Qt::Key_Left);
+        QTRY_COMPARE(model->current(), QStringLiteral("window"));
+        auto* glyph = namedItem(page, QStringLiteral("SettingsCategoryDisclosure/window"));
+        QVERIFY(glyph && glyph->isVisible());
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(glyph));
+        QTRY_VERIFY(!listed());
+        QCOMPARE(model->current(), QStringLiteral("window"));
+        QCOMPARE(shownRows(page), allSettingKeys());
+        rows->setProperty("contentY", namedItem(page, QStringLiteral("SettingsCategoryHeading/window/drag"))->y());
+        QTRY_COMPARE(model->current(), QStringLiteral("window/drag"));
+        QVERIFY(categoryRow(page, 0)->property("current").toBool());
+    }
+
     // Each drop-down marks its default, the current value on a fresh
     // manager, instead of naming it in the options.
     void choiceSettingsMarkTheirDefaults()
@@ -1234,9 +1273,10 @@ private slots:
         QTest::newRow("floating-sidebar") << true << true;
     }
     // Typing a title width keeps the focus and the search at every key, in a
-    // workbench and in a floating window; Return applies it, a step applies
-    // at once, and a change to another setting keeps the text and cursor.
-    // Widgets applied each key; Quick applies on Return (see the plan).
+    // workbench and in a floating window, and applies each number in range
+    // as it is typed without rewriting the text; Return shows the unit again,
+    // a step applies at once, and a change to another setting keeps the text
+    // and cursor.
     void numberFieldsKeepFocusWhileTyping()
     {
         QFETCH(bool, floating); QFETCH(bool, sidebar);
@@ -1274,15 +1314,19 @@ private slots:
             QVERIFY(field->hasActiveFocus());
             QCOMPARE(search->property("text").toString(), query);
         }
-        QTest::keyClick(view, Qt::Key_Return);
+        auto* input = field->property("contentItem").value<QQuickItem*>();
+        QVERIFY(input);
         QTRY_COMPARE(width(true), 1732);
+        QCOMPARE(input->property("text").toString(), QStringLiteral("1732"));
+        QCOMPARE(input->property("cursorPosition").toInt(), 4);
+        QTest::keyClick(view, Qt::Key_Return);
+        QTRY_VERIFY(input->property("text").toString() != QStringLiteral("1732"));
+        QCOMPARE(width(true), 1732);
         QCOMPARE(width(false), other);
         QVERIFY(field->hasActiveFocus());
         QTest::keyClick(view, Qt::Key_Up);
         QTRY_COMPARE(width(true), 1733);
         QVERIFY(field->hasActiveFocus());
-        auto* input = field->property("contentItem").value<QQuickItem*>();
-        QVERIFY(input);
         const auto text = input->property("text").toString();
         const int cursor = input->property("cursorPosition").toInt();
         appearance = manager.tabAppearance();

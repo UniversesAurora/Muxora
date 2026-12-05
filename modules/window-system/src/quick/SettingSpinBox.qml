@@ -2,10 +2,11 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-// A number box as the Widgets style draws it, for whole or decimal numbers
-// with an optional unit. The unit is only shown: typing reads the leading
-// number and finishing restores the unit; text without a number keeps the
-// last valid value. Its arrows show while hovered or focused.
+// A number box for whole or decimal numbers with an optional unit. The unit
+// is only shown: typing reads the leading number and applies it at each key
+// while it is in range, as QSpinBox's keyboard tracking does; finishing
+// restores the unit, and text without a number keeps the last valid value.
+// Its arrows show while hovered or focused.
 Basic.SpinBox {
     id: control
     required property SettingsStyle style
@@ -38,10 +39,25 @@ Basic.SpinBox {
         const parsed = parseFloat(text)
         return isNaN(parsed) ? value : Math.round(Math.min(maximum, Math.max(minimum, parsed)) * factor)
     }
-    onValueModified: edited(value / factor)
+    // A step or a finished edit shows the value again.
+    onValueModified: { typing = false; edited(value / factor) }
+    // Set while the text is the user's: a value applied from it must not
+    // rewrite the text under the cursor.
+    property bool typing: false
+    function typed(text) {
+        typing = true
+        if (emptyText && text === emptyText) { edited(minimum); return }
+        const parsed = parseFloat(text)
+        if (!isNaN(parsed) && parsed >= minimum && parsed <= maximum
+                && Math.round(parsed * factor) !== value) edited(Math.round(parsed * factor) / factor)
+    }
+    onActiveFocusChanged: if (!activeFocus) typing = false
     function selectAll() { contentItem.selectAll() }
     contentItem: TextInput {
-        text: control.displayText
+        Binding on text { value: control.displayText; when: !control.typing; restoreMode: Binding.RestoreNone }
+        onTextEdited: control.typed(text)
+        // After the box has read the text, which it clamps into range.
+        onEditingFinished: Qt.callLater(() => { control.typing = false })
         font: control.font
         color: control.enabled ? control.style.colors.text : control.style.colors.muted
         selectionColor: control.style.colors.selection

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Shapes
 
-// The settings page, laid out as the Widgets one: a heading and note, the
-// search field, the category tree beside a divider, and the settings under
-// their category headings. Each setting shows its title, description,
+// The settings page: a heading and note, the search field, the category
+// tree beside a divider, and the settings under their category headings. Each setting shows its title, description,
 // control and ID; the control follows the setting's kind.
 Rectangle {
     id: root
@@ -17,6 +17,48 @@ Rectangle {
     function categoryShown(id) {
         for (const category of page.categories) if (category.id === id) return category.shown
         return false
+    }
+    // Folded categories by ID. Folding changes only the tree; the settings
+    // beside it stay in place.
+    property var folded: ({})
+    function parentOf(id) { const slash = id.lastIndexOf("/"); return slash < 0 ? "" : id.slice(0, slash) }
+    function hasChildren(id) {
+        for (const category of page.categories) if (category.shown && parentOf(category.id) === id) return true
+        return false
+    }
+    function listed(id) {
+        for (let ancestor = parentOf(id); ancestor; ancestor = parentOf(ancestor)) if (folded[ancestor]) return false
+        return true
+    }
+    // The row that marks the page's category: the category, or its nearest
+    // listed ancestor while it is folded away.
+    readonly property string marked: {
+        let id = page.current
+        while (id && !listed(id)) id = parentOf(id)
+        return id
+    }
+    function fold(id, on) {
+        if (!hasChildren(id) || !!folded[id] === on) return
+        const next = Object.assign({}, folded)
+        if (on) next[id] = true; else delete next[id]
+        folded = next
+    }
+    // As a tree view: Up and Down move between listed rows, Left folds or
+    // goes to the parent, Right unfolds or goes to the first child.
+    function navigate(key) {
+        const rows = page.categories.filter(category => category.shown && listed(category.id)).map(category => category.id)
+        const at = rows.indexOf(marked)
+        if (key === Qt.Key_Up || key === Qt.Key_Down) {
+            const next = at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + (key === Qt.Key_Down ? 1 : -1)))
+            if (rows.length) scrollTo(rows[next])
+        } else if (key === Qt.Key_Left && at >= 0) {
+            if (hasChildren(marked) && !folded[marked]) fold(marked, true)
+            else if (parentOf(marked)) scrollTo(parentOf(marked))
+        } else if (key === Qt.Key_Right && at >= 0) {
+            if (folded[marked]) fold(marked, false)
+            else if (hasChildren(marked) && rows[at + 1] && parentOf(rows[at + 1]) === marked) scrollTo(rows[at + 1])
+        } else return false
+        return true
     }
     function scrollTo(id) {
         for (let index = 0; index < entries.count; ++index) {
@@ -78,14 +120,17 @@ Rectangle {
         height: root.height - y - 16 * root.unit
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        activeFocusOnTab: true
+        Keys.onPressed: event => { event.accepted = root.navigate(event.key) }
         model: root.page.categories
         delegate: Item {
             id: category
             required property var modelData
-            readonly property bool current: modelData.id === root.page.current
+            readonly property bool current: modelData.id === root.marked
+            readonly property bool parentRow: root.hasChildren(modelData.id)
             width: categories.width
-            height: modelData.shown ? root.style.controlHeight : 0
-            visible: modelData.shown
+            height: visible ? root.style.controlHeight : 0
+            visible: modelData.shown && root.listed(modelData.id)
             Rectangle {
                 x: 2 * root.unit
                 y: 4 * root.unit
@@ -95,7 +140,7 @@ Rectangle {
                 visible: category.current
             }
             Text {
-                x: (12 + 16 * category.modelData.depth) * root.unit
+                x: (24 + 16 * category.modelData.depth) * root.unit
                 width: parent.width - x
                 height: parent.height
                 text: category.modelData.title
@@ -104,7 +149,47 @@ Rectangle {
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
             }
-            MouseArea { anchors.fill: parent; onClicked: root.scrollTo(category.modelData.id) }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: { categories.forceActiveFocus(); root.scrollTo(category.modelData.id) }
+            }
+            // The disclosure glyph alone, without a hover plate; it brightens
+            // under the pointer.
+            Item {
+                id: disclosure
+                objectName: "SettingsCategoryDisclosure/" + category.modelData.id
+                visible: category.parentRow
+                x: (8 + 16 * category.modelData.depth) * root.unit
+                y: (parent.height - height) / 2
+                width: 12 * root.unit
+                height: 12 * root.unit
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: pointer.containsMouse ? root.colors.text : root.colors.muted
+                        strokeWidth: 1.5 * root.unit
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+                        PathPolyline {
+                            readonly property real u: root.unit
+                            readonly property real c: 6 * root.unit
+                            path: root.folded[category.modelData.id]
+                                ? [Qt.point(c - 1.5 * u, c - 3 * u), Qt.point(c + 1.5 * u, c), Qt.point(c - 1.5 * u, c + 3 * u)]
+                                : [Qt.point(c - 3 * u, c - 1.5 * u), Qt.point(c, c + 1.5 * u), Qt.point(c + 3 * u, c - 1.5 * u)]
+                        }
+                    }
+                }
+                // Above the row's own area, so a click folds without moving.
+                MouseArea {
+                    id: pointer
+                    anchors.fill: parent
+                    anchors.margins: -2 * root.unit
+                    hoverEnabled: true
+                    onClicked: { categories.forceActiveFocus(); root.fold(category.modelData.id, !root.folded[category.modelData.id]) }
+                }
+            }
         }
     }
 
@@ -264,9 +349,9 @@ Rectangle {
                     }
                     Component {
                         id: json
-                        // The text, a message under it and the apply button,
-                        // as the Widgets editor. Edited text stays until it is
-                        // applied; a change made elsewhere shows while unedited.
+                        // The text, a message under it and the apply button.
+                        // Edited text stays until it is applied; a change made
+                        // elsewhere shows while unedited.
                         Column {
                             id: editor
                             objectName: "SettingControl/" + entry.modelData.id
