@@ -54,7 +54,7 @@ CommandPanel::CommandPanel(QWindow* owner, const Theme& theme, const FloatingPan
     window->installEventFilter(this);
     window->show();
     window->requestActivate();
-    // Typing starts in the search field, as in the Widgets panel.
+    // Typing starts in the search field.
     if (auto* search = content->findChild<QQuickItem*>(QStringLiteral("PanelSearch"))) search->forceActiveFocus(Qt::PopupFocusReason);
     if (options_.dismissOnOutsidePress) qApp->installEventFilter(this);
 }
@@ -183,7 +183,7 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event)
 {
     if (closing_ || !window_ || !window_->isVisible()) return false;
     // Esc closes and the list keys move the selection from any control of
-    // the panel, as the Widgets search field forwards them.
+    // the panel.
     if (watched == window_ && event->type() == QEvent::KeyPress) {
         const auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Escape) { reject(); return true; }

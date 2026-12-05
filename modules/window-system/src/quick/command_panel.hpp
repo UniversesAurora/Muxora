@@ -19,7 +19,7 @@ class QWindow;
 namespace window_system::quick {
 class TabIconItem;
 
-// A search panel over a list, as the Widgets command palette and window
+// A search panel over a list, for the command palette and window
 // selector: a frameless window centred on its owner, a search field, a
 // list with column headers, a hint and two buttons. Up, Down, Page Up and
 // Page Down move over the enabled rows; Enter or a double click accepts,
@@ -105,8 +105,8 @@ private:
     bool closing_ = false;
 };
 
-// A row's icon in the panel list. As in the Widgets list, the selected row
-// draws it in the selection text color.
+// A row's icon in the panel list. The selected row draws it in the
+// selection text color.
 class PanelIcon : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT

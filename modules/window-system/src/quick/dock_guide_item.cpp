@@ -46,7 +46,7 @@ void DockGuideItem::setTarget(const DropTarget& target, int count, bool whole)
     if (target.accepted && !target.preview.isEmpty()) {
         const auto rect = target.preview.translated(-origin);
         preview.addRect(rect);
-        // The Widgets pen runs a pixel inside the preview's edge.
+        // The border runs a pixel inside the preview's edge.
         previewEdge.addRect(QRectF(rect).adjusted(1, 1, -1, -1));
     }
     show(previewFill_, preview);

@@ -14,7 +14,7 @@
 namespace window_system {
 namespace {
 
-// Changes one field of the window behavior, as the Widgets page does.
+// Changes one field of the window behavior.
 template <class Apply>
 std::function<bool(const QVariant&)> behaviorWriter(QPointer<WindowManager> manager, Apply apply)
 {

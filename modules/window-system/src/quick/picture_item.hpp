@@ -7,8 +7,7 @@
 
 namespace window_system::quick {
 
-// A still picture of content, as the Widgets content preview draws it (tab
-// strip design 6.4): at its own size from the top left, the rest of the
+// A still picture of content (tab strip design 6.4): at its own size from the top left, the rest of the
 // item filled with the picture's bottom-right color. A null picture draws
 // nothing.
 class PictureItem final : public QQuickItem {

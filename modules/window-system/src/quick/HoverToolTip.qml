@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-// The hover tip of Quick controls, drawn as the Widgets tooltip style.
+// The hover tip of Quick controls.
 Basic.ToolTip {
     id: control
     required property color fill

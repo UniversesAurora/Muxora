@@ -13,7 +13,6 @@
 
 namespace window_system::quick {
 namespace {
-// As the Widgets caption buttons.
 constexpr int captionButtonWidth = 42;
 constexpr int titleMargin = 7;
 } // namespace

@@ -23,7 +23,7 @@ public:
     [[nodiscard]] const TabStripController& controller() const { return controller_; }
     void synchronize();
     // Changes the strip in one batch: the environment is refreshed first,
-    // notifications are applied after, as with the Widgets bar.
+    // notifications are applied after.
     template <class Apply> void edit(Apply&& apply)
     {
         prepare();

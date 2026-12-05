@@ -18,8 +18,7 @@ class ButtonItem;
 class PathItem;
 class TabLabelTextItem;
 
-// The panel an auto-hide tab opens over its window, as the Widgets
-// PeekPanel: an accent frame, a title row with pin and close actions, and
+// The panel an auto-hide tab opens over its window: an accent frame, a title row with pin and close actions, and
 // the tab's page below it. The page stays owned by the dock surface. Thin
 // handles inside its free edges resize it, and the title row drags the tab.
 class PeekItem final : public QQuickItem {

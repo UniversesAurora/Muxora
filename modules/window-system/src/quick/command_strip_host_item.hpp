@@ -28,7 +28,7 @@ public:
     void sync(const QVector<CommandToolbarDescription>& descriptions, const QJsonObject& saved, const Theme& theme, bool hideOptionsWhenLocked);
     // Content with items (a menu bar's roots) hides them one by one; other
     // content shows or hides as a whole. With options, the strip keeps its
-    // options tail and menu, as the Widgets menu strip does.
+    // options tail and menu.
     void setContent(QString id, QString title, QQuickItem* content, StripConstraints constraints,
                     StripSizing sizing = StripSizing::Content, std::function<QVector<MenuItemDescription>()> items = {},
                     bool options = false);

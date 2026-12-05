@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-// A push button as the Widgets style draws it: the raised fill, an accent
+// A push button: the raised fill, an accent
 // border and tint while hovered, the selection while pressed or checked,
 // the focus border while focused. A tip shows while hovered.
 Basic.Button {

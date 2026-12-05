@@ -111,7 +111,7 @@ public:
         };
         status_->menuRequested = [this](QPoint global) { dock->showMenu(statusMenu(), manager_.context(id_), global); };
         createMenus(theme, menuItems);
-        // As the Widgets header: the toolbar area's menu, then the window's.
+        // The header's menu: the toolbar area's, then the window's.
         chrome_->menuRequested = [this](QPoint global) {
             auto items = describeToolbarAreaMenu(*toolbars_);
             const auto context = manager_.context(id_);
@@ -125,8 +125,7 @@ public:
             dock->showMenu(items, context, global);
         };
         toolbars_->menuRequested = chrome_->menuRequested;
-        // As focus in a Widgets window does: the window the user turns to
-        // becomes the manager's current one.
+        // The window the user turns to becomes the manager's current one.
         connect(this, &QWindow::activeChanged, this, [this] {
             if (!isActive() || manager_.context().window == id_) return;
             if (const auto tab = manager_.context(id_).tab; !tab.isNull()) manager_.activateTab(tab);
@@ -139,8 +138,7 @@ public:
             applyNativeFrame(this);
 #endif
             layoutChildren();
-            // As the Widgets window: leaving full screen some other way ends
-            // the view mode. A change before the view mode began, such as
+            // Leaving full screen some other way ends the view mode. A change before the view mode began, such as
             // maximizing just before it, ends nothing.
             if (applyingViewState_ || state == Qt::WindowFullScreen || state == Qt::WindowMinimized
                 || manager_.viewMode(id_) == ViewMode::Normal) return;
@@ -183,8 +181,7 @@ public:
         toolbars_->committed = std::move(commit);
     }
 
-    // As the Widgets window applies its view state: any view mode is full
-    // screen, and the header row, which holds the toolbars there, follows
+    // Applying the view state: any view mode is full screen, and the header row, which holds the toolbars there, follows
     // the toolbars' visibility.
     // The rectangle to save: the window's own while neither maximized nor
     // full screen, else the last one it had then.
@@ -217,7 +214,7 @@ public:
         const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
         setMinimumSize(QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools + status));
     }
-    // As the Widgets window: a new workbench fits the screen it opens on.
+    // A new workbench fits the screen it opens on.
     // Restored places were fitted to the whole desktop, and a floating
     // window follows the pointer that tore it off.
     void fitToScreen()
@@ -238,7 +235,7 @@ public:
         notifiedMaximized_ = normallyMaximized();
     }
 
-    // As the Widgets window: the active tab before the window's title, and
+    // The active tab before the window's title, and
     // a floating window says so, also in its header.
     void updateCaption()
     {
@@ -380,8 +377,8 @@ protected:
 private:
     int delivering_ = 0;
     bool released_ = false;
-    // As the Widgets window: once the native events of a move, resize or
-    // state change have arrived, tell the host if the placement it saves
+    // Once the native events of a move, resize or state change have
+    // arrived, tell the host if the placement it saves
     // changed, so that it can save it.
     void queuePlacementNotification()
     {
@@ -445,8 +442,6 @@ private:
         return menuId;
     }
 
-    // As the Widgets column: toolbars, the dock, the bottom toolbars, then
-    // the status bar along the window's bottom edge.
     void updateMnemonics()
     {
         if (!menus_) return;
@@ -454,11 +449,12 @@ private:
         menus_->setMnemonicsShown(keyboardCuesAlwaysShown() || altHeld_ || keyboardMenu_ || menus_->overflow()->keyboardItem());
     }
 
+    // The column: toolbars, the dock, the bottom toolbars, then the status
+    // bar along the window's bottom edge.
     void layoutChildren()
     {
-        // As the Widgets window: inside the native frame a normal window
-        // keeps a border line along its top; an expanded or carried window
-        // has none.
+        // Inside the native frame a normal window keeps a border line along
+        // its top; an expanded or carried window has none.
         const bool framed = !(windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen))
             && manager_.viewMode(id_) == ViewMode::Normal && !dock->dragPresentation();
         const int inset = framed ? 1 : 0;
@@ -482,7 +478,7 @@ private:
         applyMinimum();
     }
 
-    // Each status entry with whether it shows, as the Widgets bar's menu.
+    // Each status entry with whether it shows.
     QVector<MenuItemDescription> statusMenu() const
     {
         QVector<QPair<QString, QString>> entries{
@@ -570,15 +566,15 @@ struct QuickWorkspace::Private final : WindowPresenter {
     QPointer<QQuickWindow> focusedWindow;
     std::unique_ptr<quick::QuickDialogs> dialogs;
 
-    // As the Widgets manager shows its windows; a minimized window comes
-    // back in the state it had, maximized or full screen.
+    // A minimized window comes back in the state it had, maximized or full
+    // screen.
     void showWindow(WindowId id) override
     {
         auto* window = windows.value(id).data();
         if (!window) return;
         if (window->windowStates() & Qt::WindowMinimized) window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
         // Not show(), which is showNormal() and would restore a maximized
-        // window; a Widgets window keeps its state.
+        // window.
         window->setVisible(true);
         window->raise();
         window->requestActivate();
@@ -792,7 +788,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
         return view->toolbarEditor();
     };
     // Choices for a command run without arguments: picking one runs it again
-    // with the choice's arguments, as the Widgets pickers do.
+    // with the choice's arguments.
     connect(&manager, &WindowManager::choicesOffered, this,
         [this](const CommandContext& context, const QString& command, const WindowManager::CommandChoices& choices) {
             const auto view = d->windows.value(context.window);

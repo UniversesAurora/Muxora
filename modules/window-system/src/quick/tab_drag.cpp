@@ -49,8 +49,7 @@ void bringToFront(QWindow& window)
 TabDrag::TabDrag(WindowManager& manager, SurfaceLookup surfaces, Realize realize, QObject* parent)
     : QObject(parent), manager_(manager), surfaces_(std::move(surfaces)), realize_(std::move(realize))
 {
-    // As the Widgets drag: the target comes forward and the carried window
-    // stays above it.
+    // The target comes forward and the carried window stays above it.
     revealTimer_.setSingleShot(true);
     connect(&revealTimer_, &QTimer::timeout, this, [this] {
         auto* surface = surfaces_(revealCandidate_);
@@ -112,8 +111,8 @@ void TabDrag::begin(WindowId window, GroupId group, const DragStart& start)
     track(start.currentGlobal);
 }
 
-// As the Widgets drag: the window keeps its place under the pointer, or a
-// maximized one restores under it.
+// The window keeps its place under the pointer, or a maximized one
+// restores under it.
 void TabDrag::beginWindow(WindowId window, QPoint pressGlobal)
 {
     const auto* record = manager_.model().window(window);
@@ -173,8 +172,7 @@ void TabDrag::enterSystemMove()
     moving_->setMouseGrabEnabled(true);
 }
 
-// As the Widgets drag: the system checks for losing the capture after a
-// message returns, so the loop ends by a release once it holds the capture.
+// The system checks for losing the capture after a message returns, so the loop ends by a release once it holds the capture.
 // Windows enters the loop before it takes the capture, so the release is
 // retried as the loop reports.
 void TabDrag::leaveSystemMove()
@@ -244,7 +242,7 @@ void TabDrag::queueUpdate(bool layoutMoved)
 void TabDrag::selectTarget()
 {
     if (!active_ || chooser_) return;
-    // A tab still on its strip tears out first, as in the Widgets drag.
+    // A tab still on its strip tears out first.
     const QPointer<TabDrag> self(this);
     if (!detached_ && !detach(lastGlobal_)) { if (self) cancel(); return; }
     QVector<MenuItemDescription> items;
@@ -290,7 +288,7 @@ void TabDrag::cancel()
         return;
     }
     if (!detached || !carriedExists() || !undo) return;
-    // As the Widgets drag: the layout from before the tear-out comes back
+    // The layout from before the tear-out comes back
     // whole, an emptied group or window with its id and place included; the
     // pages follow their panes.
     const auto source = sourceWindow_;
@@ -335,8 +333,8 @@ void TabDrag::stop(bool restoreCarrier)
 
 void TabDrag::releaseForMutation()
 {
-    // As the Widgets drag: the drag ends and the change applies to the
-    // layout as it is, carried window included.
+    // The drag ends and the change applies to the layout as it is,
+    // carried window included.
     if (active_ && !mutating_) stop();
 }
 
@@ -347,7 +345,7 @@ void TabDrag::showCarrier()
     if (moving_) moving_->setOpacity(1);
 }
 
-// As the Widgets drag: the tab or folder moves into a new floating window,
+// The tab or folder moves into a new floating window,
 // which then follows the pointer by its title. Nothing else changes in the
 // model. A folder still drops only into strips, and keeps its folder.
 bool TabDrag::detach(QPoint global)
@@ -378,8 +376,7 @@ bool TabDrag::carriedExists() const
     return tab_.isNull() ? manager_.model().window(movingWindow_) != nullptr : manager_.model().tab(tab_) != nullptr;
 }
 
-// As the Widgets drag: the tab leaves its strip only some way past it, a
-// tab height across a horizontal strip and 24 beside a vertical one.
+// The tab leaves its strip only some way past it, a tab height across a horizontal strip and 24 beside a vertical one.
 bool TabDrag::overSourceStrip(QPoint global) const
 {
     const auto* surface = surfaces_(sourceWindow_);
@@ -391,7 +388,7 @@ bool TabDrag::overSourceStrip(QPoint global) const
 
 WindowId TabDrag::windowAt(QPoint global) const
 {
-    // A window chosen with Tab stays the target, as in the Widgets drag.
+    // A window chosen with Tab stays the target.
     if (!forcedWindow_.isNull() && forcedWindow_ != movingWindow_ && surfaces_(forcedWindow_)) return forcedWindow_;
     // The moving window is under the pointer; the target is below it.
     const auto* moving = moving_.data();
@@ -431,7 +428,7 @@ void TabDrag::update(QPoint global)
         target_ = hit(global);
     } else if (sourceRail_) {
         if (!sourceRail) return cancel();
-        // As the Widgets drag: the tab stays on its rail while over it.
+        // The tab stays on its rail while over it.
         if (sourceRail->viewportRectGlobal().contains(global)) {
             target_ = {};
             target_.window = sourceWindow_; target_.accepted = true;
@@ -479,7 +476,7 @@ void TabDrag::update(QPoint global)
         surface->showRailCarrier(detached_ ? rail : std::nullopt, carriedTabs(), global);
         if (rail) target_.preview = surface->railInsertionRectGlobal(target_.edge);
         surface->setDragHover(here ? global : QPoint(-100000, -100000));
-        // As the Widgets overlay: no guides while the tabs have a place.
+        // No guides while the tabs have a place.
         if (here && !placing) surface->showGuides(target_, carriedCount(), carried() == TabLayoutInput::Carried::Tabs);
         else surface->clearGuides();
     }
@@ -498,15 +495,14 @@ void TabDrag::update(QPoint global)
     else if (!placing && detached_ && !systemMoving_) queueSystemMove();
 }
 
-// As the Widgets carrier: the window's strips show only their tabs, in the
-// target strip's look, and that picture is what the target paints.
+// The carrier: the window's strips show only their tabs, in the target
+// strip's look, and that picture is what the target paints.
 TabDragVisual TabDrag::carriedLabel(DockSurfaceItem& target)
 {
     auto* carrier = surfaces_(movingWindow_);
     if (!carrier) return {};
     if (!std::exchange(carrierCompact_, true)) {
-        // As the Widgets drag: the target shows this picture as if its tab
-        // were already there; it is taken once, before the window shrinks.
+        // The target shows this picture as if its tab were already there; it is taken once, before the window shrinks.
         contentPicture_ = carrier->activeContentPicture();
         carrier->setDragPresentation(true);
     }
@@ -532,14 +528,13 @@ void TabDrag::finish(QPoint global)
     // Commands run in the window that holds the tab now.
     const auto source = detached_ ? movingWindow_ : sourceWindow_;
     const bool detached = detached_;
-    // As the Widgets drag, reordering a rail opens nothing.
+    // Reordering a rail opens nothing.
     const bool withinRail = !detached && sourceRail_.has_value();
     // A carrier hidden over the strip or rail stays hidden while its tabs
     // move out and the emptied window closes.
     const bool hidden = carrierHidden_;
     const auto picture = contentPicture_;
-    // As the Widgets drop: the tabs slide in from where the drag showed
-    // them, the lifted tab or the label the strip painted for the carrier.
+    // The tabs slide in from where the drag showed them, the lifted tab or the label the strip painted for the carrier.
     LabelPositions landing;
     if (target.accepted && target.insertionIndex >= 0 && !target.toEdgeBar)
         if (auto* surface = surfaces_(target.window)) if (auto* view = surface->group(target.group)) {
@@ -561,8 +556,7 @@ void TabDrag::finish(QPoint global)
     if (!folder.isNull() && inserting && !target.toEdgeBar)
         success = manager_.moveTabFolderToGroup(folder, target.group, target.insertionIndex);
     else if (tab.isNull()) {
-        // A carried window, or a torn-out folder's, as the Widgets drag:
-        // all its tabs go. A folder keeps its group by the guides; a rail
+        // A carried window, or a torn-out folder's: all its tabs go. A folder keeps its group by the guides; a rail
         // holds no folders and takes its tabs one by one.
         if (target.toEdgeBar) success = manager_.execute(QStringLiteral("window.moveAllToEdgeBar"),
             {{"source", source}, {"targetWindow", target.window}, {"edge", int(target.edge)}, {"index", target.insertionIndex}}, source);
@@ -594,7 +588,7 @@ void TabDrag::finish(QPoint global)
     if (!success) return;
     manager_.showWindow(target.window);
     if (!tab.isNull() && !withinRail) manager_.activateTab(tab);
-    // As the Widgets drop, the target keeps the picture until the real page
+    // The target keeps the picture until the real page
     // is there. The workspace rebuilds the strips and mounts pages on its
     // queued sync; this runs after it, and the tabs slide in from there.
     if (auto* surface = surfaces_(target.window); surface && !picture.isNull()) surface->showContentPreview(target.group, picture);
@@ -623,7 +617,7 @@ bool TabDrag::eventFilter(QObject* watched, QEvent* event)
             finish(static_cast<QMouseEvent*>(event)->globalPosition().toPoint());
         return false;
     case QEvent::Wheel: {
-        // As the Widgets drag: the strip or rail under the pointer scrolls,
+        // The strip or rail under the pointer scrolls,
         // whichever window holds the mouse.
         const auto* wheel = static_cast<QWheelEvent*>(event);
         const auto global = wheel->globalPosition().toPoint();
@@ -636,7 +630,7 @@ bool TabDrag::eventFilter(QObject* watched, QEvent* event)
     }
     case QEvent::Move:
     case QEvent::Resize:
-        // As the Widgets drag: a window that moves or resizes under a still
+        // A window that moves or resizes under a still
         // pointer changes what lies under it.
         if (watched != moving_.data() && surfaces_(watched->property("windowId").toUuid())) queueUpdate(true);
         return QObject::eventFilter(watched, event);

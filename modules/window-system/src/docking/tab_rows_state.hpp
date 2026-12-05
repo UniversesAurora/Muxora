@@ -6,8 +6,8 @@
 namespace window_system {
 
 // One expansion session serves ordinary and separately pinned rows. The
-// adapter supplies input and clock ticks; Quick can advance at window cadence
-// while Widgets keeps using Qt's shared animation driver.
+// adapter supplies input and clock ticks; Quick advances it at window
+// cadence.
 class TabRowsState final {
 public:
     static constexpr int collapseDelayMs = 400;

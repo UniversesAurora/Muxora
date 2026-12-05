@@ -70,7 +70,7 @@ public:
     [[nodiscard]] QRect contentRect() const;
     [[nodiscard]] QRect stripRect() const;
 
-    // Dragging, in global coordinates, as the Widgets GroupTabs.
+    // Dragging, in global coordinates.
     [[nodiscard]] QRect contentRectGlobal() const;
     [[nodiscard]] QRect stripRectGlobal() const;
     // A column's panel body; the strip otherwise.
@@ -88,7 +88,7 @@ public:
     [[nodiscard]] FolderId insertionFolder() const;
     [[nodiscard]] QRect insertionPreviewRectGlobal() const;
     // A carried window's strip shows only its tabs and takes the target
-    // strip's look (Widgets GroupTabs); the target then paints its label.
+    // strip's look; the target then paints its label.
     // Leaving the compact presentation restores the strip's own look.
     void setDragPresentation(bool compact);
     bool setDragTabStyle(const GroupItem& target, bool sticky);
@@ -109,7 +109,7 @@ public:
     void setContentPreview(QImage picture);
     // A wheel step over the strip during a drag, as the strip takes one.
     bool scrollStripAt(QPoint global, QPoint delta, bool smooth);
-    // A drag over the strip, as the Widgets GroupTabs: collapsed rows show
+    // A drag over the strip: collapsed rows show
     // in full and the pointer near a scrolling edge scrolls the strip. The
     // clear keeps a column open while the pointer is still over its panel.
     void setDragHover(QPoint global);

@@ -10,8 +10,8 @@ namespace window_system::quick {
 
 class TabLabelTextItem;
 
-// A manager's text bar in a Quick page, as the Widgets presentation shows it
-// with a plain-text QLabel: the interface font and text color, 6 pixels on
+// A manager's text bar in a Quick page, shown as plain text: the interface
+// font and text color, 6 pixels on
 // either side, as tall as a line, its tooltip on hover.
 class TextBarItem final : public QQuickItem {
     Q_OBJECT

@@ -13,8 +13,8 @@ class QQuickItem;
 namespace window_system::quick {
 
 // The look the Quick settings and shortcut pages share with their form
-// controls: theme colors, the interface font in the sizes the Widgets pages
-// use, the unit for one logical pixel and the control height.
+// controls: theme colors, the interface font in the sizes the pages use,
+// the unit for one logical pixel and the control height.
 class SettingsStyle final : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -22,7 +22,7 @@ class SettingsStyle final : public QObject {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(QFont font READ font NOTIFY changed)
     // The page title, category headings, setting titles and the current
-    // category, as the Widgets page sizes and weights them.
+    // category, each in its own size and weight.
     Q_PROPERTY(QFont titleFont READ titleFont NOTIFY changed)
     Q_PROPERTY(QFont headingFont READ headingFont NOTIFY changed)
     Q_PROPERTY(QFont strongFont READ strongFont NOTIFY changed)
@@ -55,7 +55,7 @@ signals:
     void changed();
 
 private:
-    // The page font grown by points, as the Widgets pages' uiFontDelta.
+    // The page font grown by points.
     QFont sized(int points, QFont::Weight weight) const;
     Theme theme_;
     QFont font_;

@@ -37,8 +37,8 @@ struct TabGroupPlacement {
 // One tab group's own state beside its strip: appearance and placement of
 // the strip, the card and focus motion, the vertical column (width, icon
 // mode, resizing), viewport anchoring across layout changes, and the
-// strip-side half of dragging. Widgets and Quick views pass their
-// environment and apply the placement; neither keeps a copy of these rules.
+// strip-side half of dragging. The view passes its environment and
+// applies the placement; it keeps no copy of these rules.
 // Calls that change the strip must run between the strip view's prepare and
 // synchronize steps.
 class TabGroupController final {

@@ -53,7 +53,6 @@ struct SettingCategory {
 };
 
 // The categories and settings the Quick settings page shows, in page order.
-// Sections are added here as they move from the Widgets page (10.4h).
 [[nodiscard]] QVector<SettingCategory> settingCategories(WindowManager* manager);
 // Resolve the page's current window when reading or editing visibility, so a
 // page moved to another window follows that window without being recreated.

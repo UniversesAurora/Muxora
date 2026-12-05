@@ -9,7 +9,7 @@ namespace window_system {
 
 // Manager-owned definitions are recreated for every window kind. Per-window
 // visibility, sizing and position remain part of the ordinary layout snapshot.
-// Buttons invoke registered commands; definitions never retain QWidget pointers.
+// Buttons invoke registered commands; definitions never retain view pointers.
 struct CommandToolbar {
     QString id;
     QString title;

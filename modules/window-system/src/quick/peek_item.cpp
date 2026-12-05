@@ -20,8 +20,7 @@
 namespace window_system::quick {
 namespace {
 
-// As the Widgets PeekResizeHandle: the panel's size follows the pointer
-// from the press, no smaller than 140 by 100.
+// A resize handle: the panel's size follows the pointer from the press, no smaller than 140 by 100.
 class ResizeHandle final : public QQuickItem {
 public:
     ResizeHandle(PeekItem& panel, Qt::Edges edges) : QQuickItem(&panel), panel_(panel), edges_(edges)
@@ -203,7 +202,7 @@ void PeekItem::relayout()
         page_->setPosition(QPointF(1, 1 + header));
         page_->setSize(QSizeF(std::max(0.0, width() - 2), std::max(0.0, height() - 2 - header)));
     }
-    // The Widgets handles: four pixels inside the frame.
+    // The handles: four pixels inside the frame.
     const qreal w = width(), h = height();
     for (auto* item : std::as_const(handles_)) {
         const auto edges = static_cast<ResizeHandle*>(item)->edges();

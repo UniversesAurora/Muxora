@@ -26,8 +26,8 @@ namespace window_system::quick {
 
 class DockSurfaceItem;
 
-// A tab or folder carried with the mouse across the Quick windows, with the
-// Widgets DragController's rules. Within its own strip the tab is lifted and
+// A tab or folder carried with the mouse across the Quick windows. Within
+// its own strip the tab is lifted and
 // follows the pointer. Leaving the strip tears it out into a floating window
 // that follows the pointer; over a strip or rail the target opens its gap,
 // over content the dock shows its guides. Targets come from the shared
@@ -65,7 +65,7 @@ public:
     void beginWindow(WindowId window, QPoint pressGlobal);
     void cancel() override;
     // Tab during a drag: a list of the other windows, the chosen one becomes
-    // the target window and comes forward, as in the Widgets drag.
+    // the target window and comes forward.
     void selectTarget() override;
     [[nodiscard]] bool isActive() const override { return active_; }
     // Once the tab tore out, a save gets the layout from before.

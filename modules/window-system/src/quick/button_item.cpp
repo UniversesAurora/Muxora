@@ -242,8 +242,8 @@ void ButtonItem::itemChange(ItemChange change, const ItemChangeData& data)
     }
 }
 
-// Hover passes on to the parent, as a Widgets child does not end its
-// parent's hover: a group's column stays peeked over its footer buttons.
+// Hover passes on to the parent, so a child does not end its parent's
+// hover: a group's column stays peeked over its footer buttons.
 void ButtonItem::hoverEnterEvent(QHoverEvent* event) { event->ignore(); setHovered(true); }
 
 void ButtonItem::hoverLeaveEvent(QHoverEvent* event) { event->ignore(); setHovered(false); }

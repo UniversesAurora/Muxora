@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-// A text field as the Widgets style draws it: the surface, a border that
+// A text field: the surface, a border that
 // takes the focus color, muted placeholder text.
 Basic.TextField {
     id: control

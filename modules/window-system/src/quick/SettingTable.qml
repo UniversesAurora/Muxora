@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-// Rows under column headers, as the Widgets item views draw them:
+// Rows under column headers:
 // alternating row colors, a hover tint, the current row selected, arrow keys
 // to move and Enter or a double click to activate. `columns` are
 // {title, role, fit}: a fit column is as wide as its widest text, the others

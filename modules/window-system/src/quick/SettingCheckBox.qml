@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Shapes
 
-// A check box as the Widgets style draws it: a square box, the accent fill
+// A check box: a square box, the accent fill
 // and a light mark when checked, an accent border while hovered.
 Basic.CheckBox {
     id: control

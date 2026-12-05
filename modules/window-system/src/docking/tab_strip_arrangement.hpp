@@ -73,8 +73,8 @@ struct TabStripControls {
 };
 
 // The adapter measures labels, headers and controls. Arrangement owns no
-// controls, callbacks, timers or paint devices; its result is also usable
-// by a non-Widgets renderer.
+// controls, callbacks, timers or paint devices; any renderer can use its
+// result.
 struct TabStripArrangementInput {
     TabStripGeometry geometry;
     TabLayoutInput labels;

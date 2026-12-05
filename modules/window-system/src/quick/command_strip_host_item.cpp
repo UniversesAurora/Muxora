@@ -285,8 +285,8 @@ void CommandStripHostItem::clearWidthPriority(int row)
     for (const auto& id : layout_.rows.at(row)) layout_.strips[id].naturalWidthPriority = false;
 }
 
-// As the Widgets host: one owner of a row's spare space, the preferred
-// strip when the row's constraints allow it.
+// One owner of a row's spare space, the preferred strip when the row's
+// constraints allow it.
 void CommandStripHostItem::normalizeElastic(int row, const QString& preferred)
 {
     const auto& entries = layout_.rows.at(row);
@@ -455,7 +455,7 @@ void CommandStripHostItem::beginDrag(const QString& id, QPoint global, QPoint of
     grabMouse();
     forceActiveFocus(Qt::MouseFocusReason);
     setCursor(QCursor(Qt::SizeAllCursor));
-    // As the Widgets preview: a picture of the strip under the pointer.
+    // The preview: a picture of the strip under the pointer.
     if (auto* scene = window() ? window()->contentItem() : nullptr) {
         dragPreview_ = new PictureItem(scene);
         dragPreview_->setZ(1000);
@@ -535,8 +535,7 @@ void CommandStripHostItem::updateDrag(QPoint global)
     dropMarker_->setVisible(true);
 }
 
-// As the Widgets host: dragging a handle moves the boundary at the strip's
-// left edge. The strip on the row's anchored side of that boundary changes
+// Dragging a handle moves the boundary at the strip's left edge. The strip on the row's anchored side of that boundary changes
 // width; the strips on the free side keep theirs and move, and the elastic
 // strip absorbs the difference. Left of the elastic strip that is the
 // previous strip; right of it, the dragged strip itself. A fixed-width strip
@@ -669,8 +668,8 @@ void CommandStripHostItem::mouseReleaseEvent(QMouseEvent* event)
 {
     if (!drag_) return WindowDragAreaItem::mouseReleaseEvent(event);
     event->accept();
-    // As in Widgets: removing an emptied source row can move the rows under
-    // a still pointer, so a release keeps the last preview; a drop outside
+    // Removing an emptied source row can move the rows under a still
+    // pointer, so a release keeps the last preview; a drop outside
     // every row cancels.
     const auto global = event->globalPosition().toPoint();
     if (global != drag_->last) updateDrag(global);
@@ -688,7 +687,7 @@ void CommandStripHostItem::keyPressEvent(QKeyEvent* event)
 
 bool CommandStripHostItem::event(QEvent* event)
 {
-    // No toolbar menu in the middle of a drag, as in Widgets.
+    // No toolbar menu in the middle of a drag.
     if (drag_ && event->type() == QEvent::ContextMenu) { event->accept(); return true; }
     return WindowDragAreaItem::event(event);
 }

@@ -12,7 +12,7 @@ class PathStrokeItem;
 class TabLabelTextItem;
 
 // The drag's guide squares and drop preview over one window's dock, with
-// the look of the Widgets overlay. Fills, outlines and marks each take one
+// the dock_overlay look. Fills, outlines and marks each take one
 // path for all guides, so a pointer move rebuilds a few paths at most.
 class DockGuideItem final : public QQuickItem {
     Q_OBJECT

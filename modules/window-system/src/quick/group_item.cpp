@@ -48,7 +48,7 @@ protected:
 
 QFont nameFont()
 {
-    // As the Widgets label: one point smaller at the interface zoom, demibold.
+    // One point smaller at the interface zoom, demibold.
     auto font = QGuiApplication::font();
     font.setPointSizeF(font.pointSizeF() - interfaceScale());
     font.setWeight(QFont::DemiBold);
@@ -84,7 +84,7 @@ GroupItem::GroupItem(const Theme& theme, QQuickItem* parent)
 {
     accessibility_ = attachAccessibility(this, QAccessible::Grouping, QCoreApplication::translate("WindowSystem", "Tab group"));
     // The focus chain follows child order; Z determines the painting order.
-    // Visit the strip controls before its page, as in the Widgets layout.
+    // Visit the strip controls before its page.
     count_->stackAfter(bar_);
     content_->stackAfter(resizeHandle_);
     setAcceptHoverEvents(true);
@@ -529,7 +529,7 @@ void GroupItem::setIncomingVisual(TabDragVisual visual, QPoint global)
     bar_->edit([&] { bar_->controller().setIncomingVisual(std::move(visual), bar_->mapFromGlobal(QPointF(global)).toPoint()); });
 }
 
-// As the Widgets surface grabs the page widget: what the window shows there.
+// A picture of what the window shows in the page area.
 QImage GroupItem::pagePicture() const
 {
     if (!shownPage_ || !shownPage_->isVisible() || !window_) return {};
@@ -622,8 +622,7 @@ void GroupItem::itemChange(ItemChange change, const ItemChangeData& data)
     if (change == ItemSceneChange || change == ItemVisibleHasChanged) edit([] {});
 }
 
-// As the Widgets column panel: only the panel, its footer included, peeks a
-// folded column; the pages beside it do not.
+// Only the column panel, its footer included, peeks a folded column; the pages beside it do not.
 void GroupItem::hoverEnterEvent(QHoverEvent* event) { setColumnHovered(columnPanelRect().contains(event->position().toPoint())); }
 void GroupItem::hoverMoveEvent(QHoverEvent* event) { setColumnHovered(columnPanelRect().contains(event->position().toPoint())); }
 void GroupItem::hoverLeaveEvent(QHoverEvent*) { setColumnHovered(false); }

@@ -19,8 +19,8 @@
 
 namespace window_system::quick {
 
-// As a QToolButton under the Widgets style sheet: the 16-pixel icon, 4-pixel
-// side padding, 1-pixel borders and the style's 3-pixel button margin.
+// The 16-pixel icon, 4-pixel side padding, 1-pixel borders and a 3-pixel
+// button margin.
 constexpr int commandButtonWidth = 29;
 namespace {
 // Everything iconFor() reads: a sync that changes none of it keeps the
@@ -184,7 +184,7 @@ void CommandStripItem::relayout()
             x += buttonWidth;
         } else if (included) { full = true; overflow_.append(action.description); }
     }
-    // The tail also holds the strip's options, as the Widgets tail does.
+    // The tail also holds the strip's options.
     more_->setEnabled(!overflow_.isEmpty() || bool(options));
     updateArrows();
 }

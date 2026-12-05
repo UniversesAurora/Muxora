@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-// A drop-down as the Widgets style draws it. Choices are {label, value,
+// A drop-down. Choices are {label, value,
 // isDefault}; the list marks the default entry at the row's end, as VS Code
 // settings do (ui design §4.7).
 Basic.ComboBox {
@@ -46,8 +46,7 @@ Basic.ComboBox {
         required property int index
         required property var modelData
         readonly property bool selected: control.highlightedIndex === index
-        // As the Widgets list: the row reads its label, and the default
-        // entry says so.
+        // The row reads its label, and the default entry says so.
         text: modelData.label
         Accessible.description: modelData.isDefault === true ? control.style.defaultText : ""
         width: ListView.view ? ListView.view.width : implicitWidth

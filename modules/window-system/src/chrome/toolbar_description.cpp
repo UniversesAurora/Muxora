@@ -49,7 +49,7 @@ QVector<CommandToolbarDescription> describeCommandToolbars(WindowManager* manage
 }
 
 namespace {
-// Each choice runs a toolbar command with its arguments, as in Widgets.
+// Each choice runs a toolbar command with its arguments.
 MenuItemDescription toolbarCommand(QString id, QString title, QString command, QVariantMap arguments,
                                    std::optional<bool> checked = std::nullopt)
 {

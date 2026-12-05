@@ -8,7 +8,7 @@
 
 namespace window_system::quick {
 
-// Records a key sequence while focused, as the Widgets shortcut editor does.
+// Records a key sequence while focused.
 // The workspace does not run shortcuts while it has the focus: it is marked
 // as a key capture (WindowManager checks the property).
 class KeySequenceCapture : public QQuickItem {

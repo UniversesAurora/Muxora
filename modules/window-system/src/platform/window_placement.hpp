@@ -10,7 +10,7 @@
 
 namespace window_system {
 
-// QWidget and QScreen geometries are already in logical coordinates. A union
+// Window and screen geometries are already in logical coordinates. A union
 // preserves placements spanning adjacent monitors, including negative origins.
 inline QRect normalizeWindowPlacement(QRect desired, const QList<QRect>& available,
                                      QSize minimumSize)

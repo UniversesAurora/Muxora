@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-// The command palette and window selector, drawn with the Widgets rules:
+// The command palette and window selector:
 // the panel's accent border, a search field, a list with column headers
 // and alternating rows, a muted hint and two buttons.
 Rectangle {

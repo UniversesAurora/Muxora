@@ -50,8 +50,8 @@ void DockSurfaceItem::geometryChange(const QRectF& now, const QRectF& previous)
 
 void DockSurfaceItem::layoutCenter()
 {
-    // As the Widgets surface's grid: the bottom rail owns both lower corners,
-    // the side rails the upper ones. Only perpendicular rails are separated;
+    // The bottom rail owns both lower corners, the side rails the upper
+    // ones. Only perpendicular rails are separated;
     // the workspace stays flush with each rail.
     const auto shown = [this](Edge edge) { const auto& rail = rails_[size_t(edge)]; return rail && rail->isVisible(); };
     const auto thickness = [&](Edge edge) { return shown(edge) ? rails_[size_t(edge)]->thickness() : 0; };
@@ -103,7 +103,7 @@ void DockSurfaceItem::syncRails()
     const auto* window = model.window(window_);
     const auto theme = manager_.interfaceTheme();
     const bool shown = manager_.sideBarsVisible(window_);
-    // As the Widgets surface: hiding the sidebars closes the open panel;
+    // Hiding the sidebars closes the open panel;
     // one opened by command while they are hidden stays.
     if (railsShown_ && !shown) closePeek();
     railsShown_ = shown;
@@ -194,8 +194,7 @@ void DockSurfaceItem::showPeek(GroupId group, TabId tab)
         panel->resizeRequested = [this, tab, edge](PeekSizePolicy size) {
             if (manager_.setPeekSizePolicy(tab, edge, size)) placePeek();
         };
-        // As the Widgets panel header: the title drags the tab, as its rail
-        // button does.
+        // The panel's title drags the tab, as its rail button does.
         panel->dragRequested = [this, tab, edge](DragStart start) { if (drag_) drag_->beginRailTab(window_, edge, tab, start); };
     }
     panel->contextMenuRequested = [this, group, tab](QPoint global) {
@@ -226,7 +225,7 @@ void DockSurfaceItem::closePeek()
     if (self) delete closing.data();
 }
 
-// The Widgets panel's size and placement: a requested or default extent
+// The panel's size and placement: a requested or default extent
 // across the edge, following its own rail button along it.
 void DockSurfaceItem::placePeek()
 {
@@ -277,8 +276,8 @@ bool DockSurfaceItem::eventFilter(QObject* watched, QEvent* event)
     return QQuickItem::eventFilter(watched, event);
 }
 
-// As the Widgets surface nests its splitters: the top and bottom regions
-// span the window, the left and right regions sit beside the center.
+// The top and bottom regions span the window, the left and right regions
+// sit beside the center.
 LayoutTree DockSurfaceItem::composedTree(QSize area)
 {
     if (!focusGroup_.isNull()) {
@@ -317,7 +316,7 @@ LayoutTree DockSurfaceItem::composedTree(QSize area)
 }
 
 // A dragged region keeps the dragged extent until the model holds it: each
-// pinned group saves its new size, as the Widgets surface does.
+// pinned group saves its new size.
 void DockSurfaceItem::resizePinned(Edge edge, double ratio)
 {
     auto& region = pinned_[size_t(edge)];
@@ -595,8 +594,7 @@ std::optional<TabVisualState> DockSurfaceItem::syncGroup(GroupItem& view, const 
     auto& strip = view.tabBar()->controller();
     std::optional<TabViewportState> viewport;
     std::optional<TabVisualState> previous;
-    // As the Widgets surface: when tabs come, go or move between the sticky
-    // and regular runs, the strip plays the change from how it looked. A
+    // When tabs come, go or move between the sticky and regular runs, the strip plays the change from how it looked. A
     // drag shows its own motion.
     const bool built = builtTabs_.contains(record.id);
     if (built && (builtTabs_.value(record.id) != record.tabs || strip.stickyCount() != record.stickyTabs)
@@ -649,8 +647,7 @@ void DockSurfaceItem::sync()
         pinned_[size_t(edge)].tree = model.pinnedLayout(window_, edge);
         pinned_[size_t(edge)].dragged.reset();
     }
-    // As the Widgets surface's focus scope: in group or pane fullscreen only
-    // that group shows, a sidebar one included; zen hides every strip.
+    // In group or pane fullscreen only that group shows, a sidebar one included; zen hides every strip.
     const auto state = manager_.windowViewState(window_);
     const auto* focused = model.group(state.group);
     focusGroup_ = (state.mode == ViewMode::GroupFullscreen || state.mode == ViewMode::PaneFullscreen)
@@ -815,8 +812,7 @@ bool DockSurfaceItem::setDragTabStyle(const DockSurfaceItem& target, GroupId gro
     return changed;
 }
 
-// As the Widgets DockSurface: every visible strip's tabs, in this item's
-// coordinates, with the first strip's anchor and current tab.
+// Every visible strip's tabs, in this item's coordinates, with the first strip's anchor and current tab.
 TabDragVisual DockSurfaceItem::dragLabelVisual() const
 {
     TabDragVisual visual;
@@ -885,8 +881,8 @@ void DockSurfaceItem::showRailInsertion(std::optional<Edge> edge, int index, int
     if (edge) if (const auto& rail = rails_[size_t(*edge)]) rail->setInsertionPreview(index, extent);
 }
 
-// As the Widgets DockSurface: the buttons the tabs would get there, with
-// the number the next button would show.
+// The buttons the tabs would get there, with the number the next button
+// would show.
 int DockSurfaceItem::railExtent(Edge edge, const QVector<TabId>& tabs) const
 {
     const auto appearance = manager_.tabAppearance();
@@ -902,8 +898,7 @@ int DockSurfaceItem::railExtent(Edge edge, const QVector<TabId>& tabs) const
     return extent;
 }
 
-// As the Widgets carrier over a rail (tab strip design 6.7), but painted
-// by the target as the strips paint theirs: the buttons the tabs would get
+// The carrier over a rail (tab strip design 6.7), painted by the target as the strips paint theirs: the buttons the tabs would get
 // there, numbered as railExtent() measures them, the first one centered on
 // the pointer.
 void DockSurfaceItem::showRailCarrier(std::optional<Edge> edge, const QVector<TabId>& tabs, QPoint global)

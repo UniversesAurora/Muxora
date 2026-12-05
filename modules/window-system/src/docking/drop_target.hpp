@@ -38,8 +38,8 @@ struct DropTarget {
 };
 
 // What a window's docking area tells a drag about itself, in global
-// coordinates. The Widgets and Quick surfaces both answer these, so drop
-// targets follow one rule set.
+// coordinates. Every surface answers these, so drop targets follow one
+// rule set.
 class DropSurface {
 public:
     virtual ~DropSurface() = default;
@@ -70,7 +70,7 @@ struct DropQuery {
     int edgeThickness = 0;
 };
 
-// The guide overlay's look, shared by the Widgets and Quick overlays.
+// The guide overlay's look.
 namespace dock_overlay {
 inline constexpr QRgb previewFill = qRgba(138, 82, 199, 62);
 inline constexpr QRgb accent = qRgb(0x8A, 0x52, 0xC7);

@@ -115,8 +115,8 @@ struct TabStripControlState {
     bool countMeasured = false;
 };
 
-// The shared tab presentation and interaction owner. Widgets and Quick pass
-// their environment and input to this same state; neither view owns a copy.
+// The shared tab presentation and interaction owner. The view passes its
+// environment and input to this state and owns no copy.
 class TabStripController final {
 public:
     explicit TabStripController(const Theme& theme, TabStripEnvironment environment = {});

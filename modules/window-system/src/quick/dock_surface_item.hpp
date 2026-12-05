@@ -118,7 +118,7 @@ public:
     void setDragHover(QPoint global);
     void clearDragHover(QPoint global);
     // A wheel step during a drag goes to the strip or rail under the
-    // pointer, as the Widgets surface routes it; false when none scrolls.
+    // pointer; false when none scrolls.
     bool scrollStripAt(QPoint global, QPoint delta, bool smooth);
 
     // Runs a chosen command item in the given context; tab, text editing

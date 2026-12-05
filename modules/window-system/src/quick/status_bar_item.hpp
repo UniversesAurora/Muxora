@@ -12,7 +12,7 @@ namespace window_system::quick {
 
 class StatusEntryItem;
 
-// The workbench's global status bar, as the Widgets one: the message (or a
+// The workbench's global status bar: the message (or a
 // transient one) on the left, host and script items, then the workspace
 // information on the right. Items with a command act when clicked.
 class StatusBarItem final : public QQuickItem {

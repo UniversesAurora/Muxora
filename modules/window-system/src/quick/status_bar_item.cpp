@@ -17,7 +17,7 @@
 namespace window_system::quick {
 
 // One text entry of the bar. A command entry is a flat button: the soft
-// accent fills it while hovered or focused, as the Widgets style does.
+// accent fills it while hovered or focused.
 class StatusEntryItem final : public QQuickItem {
 public:
     StatusEntryItem(QQuickItem* parent, QString id, bool command)

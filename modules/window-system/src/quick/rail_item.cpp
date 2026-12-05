@@ -137,7 +137,7 @@ void RailItem::syncScrollbar()
     thumb_->setVisible(shown);
     if (!shown || trackExtent_ <= 0) return;
     const int bar = uiPixels(scrollbarThickness);
-    // As the Widgets overlay scrollbar: a square gray thumb, at least 18 long.
+    // An overlay scrollbar: a square gray thumb, at least 18 long.
     const qreal length = std::min<qreal>(extent, std::max<qreal>(uiPixels(18), qreal(extent) * extent / trackExtent_));
     const qreal start = (extent - length) * offset_ / maximum;
     QPainterPath path;
@@ -324,7 +324,7 @@ void RailItem::geometryChange(const QRectF& now, const QRectF& previous)
     if (now.size() != previous.size()) layoutTrack();
 }
 
-// A hidden rail stops scrolling for a drag, as the Widgets rail does.
+// A hidden rail stops scrolling for a drag.
 void RailItem::itemChange(ItemChange change, const ItemChangeData& value)
 {
     QQuickItem::itemChange(change, value);

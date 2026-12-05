@@ -2,8 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-// Several lines of text, as the Widgets plain text editor draws them: the
-// text field's look, wrapping, scrolling once the text is taller.
+// Several lines of text: the text field's look, wrapping, scrolling once the text is taller.
 Basic.ScrollView {
     id: control
     required property SettingsStyle style

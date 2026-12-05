@@ -12,7 +12,7 @@ class PathItem;
 class TabIconItem;
 class TabLabelTextItem;
 
-// A compact tool button, drawn as the Widgets theme draws QToolButton:
+// A compact tool button:
 // transparent at rest; hover fill with an accent border on hover; the
 // selection fill with an accent border while pressed or checked. A split
 // part instead has a raised fill and rounds only its outer side, without a
