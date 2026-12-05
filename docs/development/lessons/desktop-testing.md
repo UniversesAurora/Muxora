@@ -146,3 +146,10 @@
 - **原因**：推测是 Qt 收到鼠标移动后用 `TrackMouseEvent` 跟踪离开，系统按真实指针判断，发来的消息不改变真实指针，跟踪随即报告离开。没有进一步证实。
 - **做法**：用发消息只测命中、按下和点击，这些不依赖指针跟踪。原生非客户区悬停（`WM_NCMOUSEMOVE`）由原生边框直接设置，可以照常测。客户区悬停在桌面套件里改用 `QTest::mouseMove` 也偶尔收不到，找不到稳定办法时不测，在验证记录里写明。
 - **出处**：2026-12-04，`CaptionStripTest::maximizedControlsOwnTheTopEdge`，见 [记录](../verification-log/2026-11.md#标题按钮和标题迁到-quick2026-12-04)。
+
+### 动画结束后才成立的状态用 `QTRY_*` 检查
+
+- **现象**：`aDragOverACollapsedStripShowsEveryRow` 在 Debug 下通过，Release 下稳定失败在 `!strip.overlayActive()`。
+- **原因**：标签行折回是动画，动画走完前覆盖层仍算打开。Debug 跑得慢，八步移动做完时动画已经结束；Release 太快，还没结束。
+- **做法**：检查动画的终点状态用 `QTRY_*` 等待，不要假设前面的输入耗时足够让动画结束；改成等待不改变期望本身。只在 Debug 下跑过的桌面用例，收尾前至少在 Release 下跑一次。
+- **出处**：2026-12-05，10.6 收尾的全量测试，见 [记录](../verification-log/2026-11.md#全量测试和它查出的三个问题2026-12-05)。

@@ -421,7 +421,8 @@ private slots:
         moveHeld(quickWindow, over, away);
         QVERIFY(manager.model().group(manager.model().groupForTab(tabs[0]))->windowId != window);
         QVERIFY(strip.hiddenTabs() > 0);
-        QVERIFY(!strip.overlayActive());
+        // The rows fold back with an animation; the overlay ends with it.
+        QTRY_VERIFY(!strip.overlayActive());
 
         for (int step = 1; step <= 8; ++step)
             if (!quickWindow->geometry().contains(quickWindow->mapToGlobal(away + (over - away) * step / 8)))
@@ -432,7 +433,7 @@ private slots:
         QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, over);
         QTRY_COMPARE(manager.model().groupForTab(tabs[0]), group);
         QVERIFY(strip.hiddenTabs() > 0);
-        QVERIFY(!strip.overlayActive());
+        QTRY_VERIFY(!strip.overlayActive());
         QCOMPARE(view->contentRect(), content);
     }
 
