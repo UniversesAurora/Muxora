@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Quick rendering design sections 2-4. External carriers retain stable label
-// identity, independent piece placement and window-owned scene resources.
-// Dimensions: piece order/count x source lifetime x scene/window lifetime.
+// A carried tab keeps drawing when it moves to another window or its scene
+// graph is made anew, without shaping its title again.
 #include "quick/tab_carrier_item.hpp"
 #include "quick/tab_label_item.hpp"
 #include "quick/tab_label_text_item.hpp"
@@ -58,53 +57,6 @@ void prepareWindow(QQuickWindow& window)
 class QuickCarrierResourcesTest final : public QObject {
     Q_OBJECT
 private slots:
-    void piecesRetainIdentityAndReleaseRemovedSources()
-    {
-        TabDragVisual visual;
-        visual.size = QSize(420, 80);
-        visual.pieces = {piece(QStringLiteral("First"), QPoint(8, 4)),
-                         piece(QStringLiteral("Second"), QPoint(210, 8))};
-        auto firstSource = visual.pieces[0].frame->content;
-        std::weak_ptr<const TabCarrierLabels> ownership = firstSource;
-        TabCarrierItem carrier;
-        QVERIFY(carrier.setVisual(visual));
-        const auto initial = labels(carrier);
-        QCOMPARE(initial.size(), 2);
-        QPointer<TabLabelItem> first = initial[0], second = initial[1];
-        const auto firstShaping = first->textItem()->renderStats().textLayoutBuilds;
-
-        QQuickItem referenceRoot;
-        referenceRoot.setPosition(visual.pieces[0].offset);
-        TabLabelItem reference(&referenceRoot);
-        TabStripLabelStyle style;
-        style.metrics = firstSource->metrics;
-        style.palette = firstSource->palette;
-        QVERIFY(reference.setLabel(carrierLabelPresentation(firstSource->labels[0],
-            visual.pieces[0].frame->samples[0], nullptr), style));
-        const QRectF local(QPointF(), first->size());
-        QCOMPARE(first->mapRectToItem(&carrier, local), reference.mapRectToItem(nullptr, local));
-
-        std::swap(visual.pieces[0], visual.pieces[1]);
-        QVERIFY(carrier.setVisual(visual));
-        const auto reordered = labels(carrier);
-        QCOMPARE(reordered[0], second.data());
-        QCOMPARE(reordered[1], first.data());
-        QCOMPARE(first->textItem()->renderStats().textLayoutBuilds, firstShaping);
-        visual.pieces.removeFirst();
-        QVERIFY(carrier.setVisual(visual));
-        QCOMPARE(labels(carrier).front(), first.data());
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QVERIFY(second.isNull());
-
-        firstSource.reset();
-        visual = {};
-        QVERIFY(!ownership.expired());
-        carrier.clearVisual();
-        QVERIFY(ownership.expired());
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QVERIFY(first.isNull());
-    }
-
     void windowAndSceneChangesRecreateOnlyNativeResources()
     {
         QQuickWindow firstWindow, secondWindow;

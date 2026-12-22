@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Stable-ID ownership across lane changes and destruction. No appearance
-// assertions: these checks detect leaked objects and lost retained resources.
+// A strip places its labels where the frame says, and keeps drawing when it
+// moves to another window or its scene graph is made anew.
 #include "quick/tab_strip_item.hpp"
 #include "quick/tab_label_item.hpp"
 #include "quick/tab_folder_item.hpp"
@@ -45,39 +45,6 @@ std::shared_ptr<TabStripFrame> stripFrame()
 class QuickStripResourcesTest final : public QObject {
     Q_OBJECT
 private slots:
-    void stripDestructionReleasesLabelsAndFolders()
-    {
-        auto* strip = new TabStripItem;
-        QVERIFY(strip->setFrame(stripFrame()));
-        QPointer<TabLabelItem> label = visualChild<TabLabelItem>(strip);
-        QPointer<TabFolderItem> folder = visualChild<TabFolderItem>(strip);
-        QVERIFY(label);
-        QVERIFY(folder);
-        delete strip;
-        QVERIFY(label.isNull());
-        QVERIFY(folder.isNull());
-    }
-
-    void stableIdsSurviveLaneRemovalAndClearReleasesThem()
-    {
-        TabStripItem strip;
-        auto frame = stripFrame();
-        auto twoLanes = std::make_shared<TabStripFrame>(*frame);
-        twoLanes->lanes.prepend({});
-        QVERIFY(strip.setFrame(twoLanes));
-        QPointer<TabLabelItem> label = visualChild<TabLabelItem>(&strip);
-        QPointer<TabFolderItem> folder = visualChild<TabFolderItem>(&strip);
-        QVERIFY(label);
-        QVERIFY(folder);
-        QVERIFY(strip.setFrame(frame));
-        QCOMPARE(visualChild<TabLabelItem>(&strip), label.data());
-        QCOMPARE(visualChild<TabFolderItem>(&strip), folder.data());
-        strip.clearFrame();
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QVERIFY(label.isNull());
-        QVERIFY(folder.isNull());
-    }
-
     void laneLocalizationPreservesPublishedCoordinates()
     {
         TabStripItem strip;

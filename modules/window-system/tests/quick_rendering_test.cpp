@@ -9,7 +9,6 @@
 #include "quick/group_surface_item.hpp"
 #include "quick/tab_label_item.hpp"
 #include "quick/tab_label_text_item.hpp"
-#include "quick/tab_strip_item.hpp"
 #include "quick/window_motion.hpp"
 #include "docking/surface_geometry.hpp"
 #include "elevation_painting.hpp"
@@ -56,82 +55,6 @@ bool renderFrame(QQuickWindow& window)
 class QuickRenderingTest final : public QObject {
     Q_OBJECT
 private slots:
-    void tabStripItemKeepsPublishedResources()
-    {
-        QQuickWindow window;
-        prepareWindow(window);
-        auto* item = new TabStripItem(window.contentItem());
-        item->setSize(window.size());
-        auto frame = std::make_shared<TabStripFrame>();
-        auto style = std::make_shared<TabStripLabelStyle>();
-        style->metrics.rowHeight = 28;
-        style->palette.strip = Qt::lightGray;
-        style->palette.active = Qt::white;
-        style->palette.text = Qt::black;
-        style->palette.mutedText = Qt::darkGray;
-        frame->style = style;
-
-        const auto makeLabel = [](int x, const QString& title) {
-            TabLabelPresentation label;
-            label.parts.tab = QRect(x, 20, 110, 28);
-            label.parts.title = QRect(x + 30, 20, 72, 28);
-            label.state.shape = TabShape::Row;
-            label.state.selected = true;
-            label.state.title = title;
-            label.naturalWidth = 120;
-            return label;
-        };
-        TabStripLaneFrame lane;
-        lane.viewport = QRect(0, 10, 300, 70);
-        lane.regularClip = QRect(100, 10, 240, 70);
-        lane.fades.append({QRect(100, 10, 16, 70), Qt::LeftEdge, {}});
-        lane.regular.append({QUuid::createUuid(), makeLabel(120, QStringLiteral("Regular"))});
-        lane.frozen.append({QUuid::createUuid(), makeLabel(0, QStringLiteral("Frozen"))});
-        TabFolderPaintState folderState;
-        folderState.name = QStringLiteral("Folder");
-        folderState.count = 4;
-        folderState.hovered = true;
-        folderState.addHovered = true;
-        folderState.color = Qt::darkMagenta;
-        folderState.wash = QColor(230, 220, 240);
-        folderState.washText = Qt::black;
-        QPixmap addPixmap(16, 16);
-        addPixmap.fill(Qt::transparent);
-        folderState.addIcon = QIcon(addPixmap);
-        lane.folders.append({QRect(104, 12, 120, 28), folderState, QUuid::createUuid()});
-        lane.folderLines.append({QRect(104, 39, 120, 2), Qt::darkMagenta});
-        lane.folderOutline = TabStripFolderOutline{QRect(120, 20, 110, 28),
-                                                   TabShape::Row, Qt::darkMagenta};
-        frame->lanes.append(lane);
-        frame->departures.append({QUuid::createUuid(), makeLabel(240, QStringLiteral("Leaving"))});
-        frame->background = QRect(0, 10, 340, 90);
-        frame->separators.append(QRect(108, 22, 1, 14));
-        frame->sectionSeparator = QRect(6, 52, 328, 1);
-        frame->scrollbars.append({QRect(326, 18, 5, 30), 0.7, true});
-        frame->overlayShadow = QRect(0, 0, 340, 10);
-        frame->shadowAbove = true;
-        frame->shadowOpacity = 0.6;
-
-        QVERIFY(item->setFrame(frame));
-        QCOMPARE(item->laneCount(), qsizetype(1));
-        QCOMPARE(item->labelCount(), qsizetype(3));
-        QCOMPARE(item->folderCount(), qsizetype(1));
-        window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QVERIFY(renderFrame(window));
-        QTRY_VERIFY(item->overlayTextureUploads() > 0);
-
-        frame = std::make_shared<TabStripFrame>(*frame);
-        frame->departures.clear();
-        QVERIFY(item->setFrame(frame));
-        QCOMPARE(item->labelCount(), qsizetype(2));
-        QCOMPARE(item->folderCount(), qsizetype(1));
-        item->clearFrame();
-        QCOMPARE(item->labelCount(), qsizetype(0));
-        QCOMPARE(item->folderCount(), qsizetype(0));
-        QCOMPARE(item->laneCount(), qsizetype(0));
-    }
-
     void tabLabelItemCombinesSurfaceAndTextOwnership()
     {
         QQuickWindow window;

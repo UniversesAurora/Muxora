@@ -31,8 +31,6 @@ public:
     bool setFrame(std::shared_ptr<const TabStripFrame> frame);
     void clearFrame();
     [[nodiscard]] qsizetype labelCount() const;
-    [[nodiscard]] qsizetype folderCount() const;
-    [[nodiscard]] quint64 overlayTextureUploads() const;
     [[nodiscard]] qsizetype laneCount() const;
 
 private:

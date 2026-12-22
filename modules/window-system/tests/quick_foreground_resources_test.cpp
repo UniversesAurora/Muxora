@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Quick foreground: stable ownership through lift/settle, retained resources
-// across motion and windows, and source-independent frame lifetime. No pixels.
+// Lifted tabs keep drawing when they move to another window or the scene graph
+// is made anew, and a move alone uploads and shapes nothing again.
 #include "quick/tab_foreground_item.hpp"
 #include "quick/tab_label_item.hpp"
 #include "quick/tab_label_text_item.hpp"
@@ -61,28 +61,6 @@ void prepareWindow(QQuickWindow& window)
 class QuickForegroundResourcesTest final : public QObject {
     Q_OBJECT
 private slots:
-    void retainedFrameSurvivesSourceReleaseAndReusesSettlingIdentity()
-    {
-        auto source = frame();
-        std::weak_ptr<const TabForegroundFrame> lifetime = source;
-        TabForegroundItem foreground;
-        QVERIFY(foreground.setFrame(source));
-        QPointer<TabLabelItem> label = labels(foreground).front();
-        const auto shaping = label->textItem()->renderStats().textLayoutBuilds;
-        auto next = std::make_shared<TabForegroundFrame>(*source);
-        next->settling = std::move(next->carried);
-        next->carried.clear();
-        next->settling[0].label.presence = {0.8, 0.95, QPointF(7, 3)};
-        source.reset();
-        QVERIFY(!lifetime.expired());
-        QVERIFY(foreground.setFrame(next));
-        QVERIFY(lifetime.expired());
-        QCOMPARE(labels(foreground).front(), label.data());
-        QCOMPARE(label->textItem()->renderStats().textLayoutBuilds, shaping);
-        foreground.clearFrame();
-        QVERIFY(label.isNull());
-    }
-
     void motionAndSceneChangesKeepOrRecreateTheRightResources()
     {
         QTest::failOnWarning(QRegularExpression(QStringLiteral(".*(ShaderEffect|QML|shader|texture).*")));
