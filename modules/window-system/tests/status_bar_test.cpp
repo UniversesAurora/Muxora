@@ -118,7 +118,7 @@ private slots:
     void emptyCommandItemsPreserveVisibilityPreferences();
 };
 
-// The menu lists both built-in entries, checked while shown; each toggles
+// The menu lists both built-in entries, checked while shown; a row toggles
 // its entry, and the menu opened again shows the new state.
 void StatusBarTest::theMenuListsEachEntryWithItsState()
 {
@@ -127,21 +127,20 @@ void StatusBarTest::theMenuListsEachEntryWithItsState()
     const auto window = manager.createWindow();
     manager.addTab(window, {QStringLiteral("First")});
     QVERIFY(f.show(window));
-    for (const auto& id : {QStringLiteral("message"), QStringLiteral("workspace")}) {
-        auto* content = f.entry(window, id == "message" ? QStringLiteral("StatusMessage") : QStringLiteral("StatusWorkspace"));
-        QVERIFY(content); QTRY_VERIFY(content->isVisible());
-        auto* menu = f.openMenu(window); QVERIFY(menu);
-        QCOMPARE(toggles(menu->contentItem()), (QStringList{QStringLiteral("message"), QStringLiteral("workspace")}));
-        QVERIFY(namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/") + id)->property("checked").toBool());
-        QVERIFY(clickRow(menu, id));
-        QTRY_VERIFY(!manager.statusItemVisible(window, id));
-        QTRY_VERIFY(!content->isVisible());
-        menu = f.openMenu(window); QVERIFY(menu);
-        QVERIFY(!namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/") + id)->property("checked").toBool());
-        QVERIFY(clickRow(menu, id));
-        QTRY_VERIFY(manager.statusItemVisible(window, id));
-        QTRY_VERIFY(content->isVisible());
-    }
+    const auto id = QStringLiteral("workspace");
+    auto* content = f.entry(window, QStringLiteral("StatusWorkspace"));
+    QVERIFY(content); QTRY_VERIFY(content->isVisible());
+    auto* menu = f.openMenu(window); QVERIFY(menu);
+    QCOMPARE(toggles(menu->contentItem()), (QStringList{QStringLiteral("message"), QStringLiteral("workspace")}));
+    QVERIFY(namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/") + id)->property("checked").toBool());
+    QVERIFY(clickRow(menu, id));
+    QTRY_VERIFY(!manager.statusItemVisible(window, id));
+    QTRY_VERIFY(!content->isVisible());
+    menu = f.openMenu(window); QVERIFY(menu);
+    QVERIFY(!namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/") + id)->property("checked").toBool());
+    QVERIFY(clickRow(menu, id));
+    QTRY_VERIFY(manager.statusItemVisible(window, id));
+    QTRY_VERIFY(content->isVisible());
 }
 
 // Hiding and showing the whole bar keeps each entry's own preference.

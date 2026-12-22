@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Phase 10.3: content ownership, window-bound resources and input identity.
+// Phase 10.3: content ownership, window-bound resources and focus.
 // Dimensions: same/cross-window mounting, visible/hidden, accepted/rejected
-// ownership, and switching tab-scoped IME state after a window move.
+// ownership.
 #include "quick/content_host.hpp"
-#include "input_method_scopes.hpp"
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -12,18 +11,6 @@
 
 using namespace window_system;
 using namespace window_system::quick;
-
-namespace {
-class WindowInputBackend final : public InputMethodBackend {
-public:
-    int state = 7;
-    QPointer<QWindow> captured, restored;
-    InputMethodState capture(QWindow* window) override { captured = window; return state; }
-    void restore(const InputMethodState& value, QWindow* window) override {
-        state = std::any_cast<int>(value); restored = window;
-    }
-};
-}
 
 class QuickContentHostTest final : public QObject {
     Q_OBJECT
@@ -169,43 +156,6 @@ private slots:
         QCOMPARE(replacementCalls, 1);
         QCOMPARE(host.item(first)->objectName(), QStringLiteral("Original factory return"));
         QCOMPARE(host.item(second)->objectName(), QStringLiteral("Replacement factory return"));
-    }
-
-
-    void imeState_windowMoveKeepsTabIdentityAndUsesDestinationNativeTarget()
-    {
-        LayoutModel model;
-        const auto firstWindow = model.createWindow();
-        const auto firstTab = model.addTab(firstWindow, QStringLiteral("First"));
-        const auto secondTab = model.addTab(firstWindow, QStringLiteral("Second"));
-        const auto firstPane = model.tab(firstTab)->activePane;
-        const auto secondPane = model.tab(secondTab)->activePane;
-        const auto destination = model.createWindow();
-        QWindow first;
-        QWindow second;
-        auto backend = std::make_unique<WindowInputBackend>();
-        auto* observed = backend.get();
-        InputMethodScopes scopes(std::move(backend));
-        scopes.synchronize(model);
-        scopes.focus(model, firstPane, &first);
-        observed->state = 77;
-        QVERIFY(model.moveTabToWindow(firstTab, destination));
-        scopes.synchronize(model);
-        scopes.focus(model, firstPane, &second);
-        QCOMPARE(observed->state, 77);
-        QCOMPARE(observed->captured.data(), &first);
-        QCOMPARE(observed->restored.data(), &second);
-        scopes.focus(model, secondPane, &first);
-        QCOMPARE(observed->state, 7);
-        observed->state = 42;
-        scopes.focus(model, firstPane, &second);
-        QCOMPARE(observed->state, 77);
-        QCOMPARE(observed->captured.data(), &first);
-        QCOMPARE(observed->restored.data(), &second);
-        scopes.focus(model, secondPane, &first);
-        QCOMPARE(observed->state, 42);
-        QCOMPARE(observed->captured.data(), &second);
-        QCOMPARE(observed->restored.data(), &first);
     }
 };
 

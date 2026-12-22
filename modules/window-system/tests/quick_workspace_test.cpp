@@ -1307,24 +1307,71 @@ private slots:
         QCOMPARE(label.state.title, QStringLiteral("Removed label")); QVERIFY(!label.parts.title.isEmpty());
     }
 
+    // Closing a window from its frame asks the manager. Refused, every window
+    // and page of its family stays; approved, they all go, and others stay.
     void closingAWindowAsksTheManager()
     {
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto kept = manager.createWindow();
-        manager.addTab(kept, named(QStringLiteral("Kept")));
+        const auto keptTab = manager.addTab(kept, named(QStringLiteral("Kept")));
         const auto closed = manager.createWindow();
-        manager.addTab(closed, named(QStringLiteral("Closed")));
-        QTRY_VERIFY(workspace.window(closed));
-        QPointer<QQuickWindow> window = workspace.window(closed);
+        const auto tab = manager.addTab(closed, named(QStringLiteral("Closed")));
+        const auto floatingTab = manager.addTab(closed, named(QStringLiteral("Floating")));
+        const auto floating = manager.detachTab(floatingTab);
+        const auto contentOf = [&](TabId id) { return workspace.content(manager.model().tab(id)->activePane); };
+        QTRY_VERIFY(workspace.window(floating) && contentOf(floatingTab));
+        const QPointer<QQuickWindow> window = workspace.window(closed), floatingWindow = workspace.window(floating);
+        const QPointer<QQuickItem> content = contentOf(tab), floatingContent = contentOf(floatingTab), keptContent = contentOf(keptTab);
         QVERIFY(QTest::qWaitForWindowExposed(window.data()));
 
+        bool answer = false;
+        manager.setCloseGuard([&](const QVector<TabId>&) { return answer; });
+        window->close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(window && window->isVisible() && floatingWindow && content && floatingContent);
+        answer = true;
         window->close();
         QVERIFY(!manager.model().window(closed));
-        QTRY_VERIFY(!window);
-        QVERIFY(workspace.window(kept));
+        QTRY_VERIFY(!window && !floatingWindow && !content && !floatingContent);
+        QVERIFY(workspace.window(kept) && keptContent);
     }
+
+    // Saved window titles name restored windows, also those already open, and
+    // new windows made from them. A manager nothing shows saves its windows
+    // too, without a place.
+    void savedTitlesNameRestoredWindows()
+    {
+        WindowManager source;
+        const auto root = source.createWindow(WindowKind::Workbench, {QStringLiteral("Saved host"), QSize(980, 640)});
+        source.addTab(root, named(QStringLiteral("Root")));
+        const auto floating = source.detachTab(source.addTab(root, named(QStringLiteral("Float"))));
+        auto snapshot = source.saveLayout();
+        for (const auto& record : snapshot.value("windows").toArray()) QVERIFY(!record.toObject().contains("x"));
+
+        WindowManager manager;
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        for (const auto& title : {QStringLiteral("Saved host"), QStringLiteral("Updated host")}) {
+            auto records = snapshot.value("windows").toArray();
+            for (qsizetype i = 0; i < records.size(); ++i) {
+                auto record = records.at(i).toObject(); record.insert("title", title); records[i] = record;
+            }
+            snapshot.insert("windows", records);
+            QVERIFY(manager.restoreLayout(snapshot).ok);
+            QTRY_VERIFY(workspace.window(root) && workspace.window(floating));
+            QTRY_VERIFY(workspace.window(root)->title().endsWith(QStringLiteral(" — ") + title));
+            QTRY_VERIFY(workspace.window(floating)->title().contains(title));
+            QCOMPARE(workspace.window(root)->size(), QSize(980, 640));
+            for (const auto& record : manager.saveLayout().value("windows").toArray()) QCOMPARE(record.toObject().value("title").toString(), title);
+        }
+        QVERIFY(manager.execute("window.new", {}, root));
+        const auto created = manager.model().windowOrder().last();
+        QTRY_VERIFY(workspace.window(created));
+        QCOMPARE(workspace.window(created)->title(), QStringLiteral("Updated host"));
+    }
+
     void zoomReachesOpenAndLaterWindowsKeepingTheirContent_data()
     {
         QTest::addColumn<int>("placement");

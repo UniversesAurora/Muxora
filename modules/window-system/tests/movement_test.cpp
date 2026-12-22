@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
+// What moving panes, tabs and splits shows: bars, places and panels with
+// their live content, and direction commands over real rectangles. The
+// commands themselves are in tab-group and directional-navigation.
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
+#include "quick/dock_surface_item.hpp"
+#include "quick/peek_item.hpp"
 #include "quick/split_tree_item.hpp"
 
 #include <QCoreApplication>
@@ -17,21 +22,6 @@ namespace {
 TabId add(WindowManager& manager, WindowId window, const QString& title, GroupId group = {})
 {
     return manager.addTab(window, {title, "test.text", {}}, group);
-}
-struct Grid {
-    TabId topLeft, topRight, bottomLeft, bottomRight;
-};
-Grid createGrid(WindowManager& manager, WindowId window)
-{
-    Grid result;
-    result.topLeft = add(manager, window, "top-left");
-    result.topRight = add(manager, window, "top-right");
-    manager.moveTab(result.topRight, manager.model().groupForTab(result.topLeft), Placement::Right);
-    result.bottomLeft = add(manager, window, "bottom-left", manager.model().groupForTab(result.topLeft));
-    manager.moveTab(result.bottomLeft, manager.model().groupForTab(result.topLeft), Placement::Bottom);
-    result.bottomRight = add(manager, window, "bottom-right", manager.model().groupForTab(result.topRight));
-    manager.moveTab(result.bottomRight, manager.model().groupForTab(result.topRight), Placement::Bottom);
-    return result;
 }
 QQuickItem* frameFor(QQuickItem* content)
 {
@@ -60,60 +50,15 @@ class MovementTest final : public QObject {
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { settle(); }
-    void reorderingWrapsWithinItsOwnSequence_data();
-    void reorderingWrapsWithinItsOwnSequence();
     void paneTransfersToAdjacentTabKeepBarsAndAdoptTargetPolicy();
     void paneSwapAndFocusWrapWithinCurrentTab();
-    void groupFocusWrapsWithoutEnteringHiddenRail();
-    void existingWindowMovementIncludesBothKindsAndWraps_data();
-    void existingWindowMovementIncludesBothKindsAndWraps();
     void emptyWindowReceivesSamePaneAndSourceSharing();
-    void commandParametersAndInvalidCallsAreAtomic();
     void tLayoutNavigationRetainsOrthogonalAnchor_data();
     void tLayoutNavigationRetainsOrthogonalAnchor();
     void ratioCommandMovesOnlyItsOwnSplit_data();
     void ratioCommandMovesOnlyItsOwnSplit();
+    void hidingAShownGroupLeavesItsPanelClosed();
 };
-
-void MovementTest::reorderingWrapsWithinItsOwnSequence_data()
-{
-    QTest::addColumn<int>("location");
-    QTest::addColumn<bool>("forward");
-    QTest::newRow("central-next") << int(GroupLocation::Central) << true;
-    QTest::newRow("rail-previous") << int(GroupLocation::AutoHide) << false;
-}
-void MovementTest::reorderingWrapsWithinItsOwnSequence()
-{
-    QFETCH(int, location);
-    QFETCH(bool, forward);
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto window = manager.createWindow();
-    const auto a = add(manager, window, "a");
-    const auto b = add(manager, window, "b");
-    const auto c = add(manager, window, "c");
-    if (location == int(GroupLocation::AutoHide)) {
-        QVERIFY(manager.moveTabToEdge(a, Edge::Left));
-        const auto group = manager.model().groupForTab(a);
-        QVERIFY(manager.moveTab(b, group));
-        QVERIFY(manager.moveTab(c, group));
-    }
-    const auto source = forward ? c : a;
-    const auto pane = manager.model().tab(source)->activePane;
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    const auto content = workspace.content(pane);
-    const auto group = manager.model().groupForTab(source);
-    QVERIFY(manager.activateTab(source));
-    const auto command = forward ? "workspace.reorderTab.next" : "workspace.reorderTab.previous";
-    QVERIFY(manager.execute(command, {}, window));
-    const auto expected = forward ? QVector<TabId>{c, a, b} : QVector<TabId>{b, c, a};
-    QCOMPARE(manager.model().group(group)->tabs, expected);
-    QCOMPARE(manager.model().tab(source)->activePane, pane);
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    QCOMPARE(workspace.content(pane), content);
-    QVERIFY(manager.model().validate());
-}
 
 void MovementTest::paneTransfersToAdjacentTabKeepBarsAndAdoptTargetPolicy()
 {
@@ -210,75 +155,6 @@ void MovementTest::paneSwapAndFocusWrapWithinCurrentTab()
     QVERIFY(manager.model().validate());
 }
 
-void MovementTest::groupFocusWrapsWithoutEnteringHiddenRail()
-{
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto window = manager.createWindow();
-    const auto grid = createGrid(manager, window);
-    const auto source = grid.topLeft, target = grid.topRight;
-    const auto hidden = add(manager, window, "hidden");
-    QVERIFY(manager.moveTabToEdge(hidden, Edge::Left));
-    QTRY_VERIFY(workspace.window(window));
-    manager.showWindow(window);
-    QVERIFY(QTest::qWaitForWindowExposed(workspace.window(window)));
-    settle();
-    QVERIFY(manager.activateTab(source));
-    QVERIFY(manager.execute("workspace.focusGroup.left", {}, window));
-    QCOMPARE(manager.context(window).tab, target);
-    QVERIFY(manager.context(window).tab != hidden);
-}
-
-void MovementTest::existingWindowMovementIncludesBothKindsAndWraps_data()
-{
-    QTest::addColumn<bool>("paneTransfer");
-    QTest::addColumn<bool>("floating");
-    QTest::addColumn<bool>("forward");
-    QTest::newRow("tab-from-floating-next") << false << true << true;
-    QTest::newRow("pane-to-workbench-previous") << true << false << false;
-}
-void MovementTest::existingWindowMovementIncludesBothKindsAndWraps()
-{
-    QFETCH(bool, paneTransfer);
-    QFETCH(bool, floating);
-    QFETCH(bool, forward);
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto first = manager.createWindow();
-    const auto middle = manager.createWindow();
-    const auto last = manager.createWindow(floating ? WindowKind::Floating : WindowKind::Workbench, {}, first);
-    const auto sourceWindow = forward ? last : first;
-    const auto targetWindow = forward ? first : last;
-    add(manager, middle, "middle");
-    const auto targetTab = add(manager, targetWindow, "target");
-    const auto source = add(manager, sourceWindow, "source");
-    const auto pane = manager.model().tab(source)->activePane;
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    QPointer<QQuickItem> content = workspace.content(pane);
-    QPointer<QQuickItem> bar = new QQuickItem;
-    bar->setImplicitHeight(20);
-    QVERIFY(workspace.setPaneBar(pane, bar, true));
-    if (paneTransfer) QVERIFY(!manager.splitPane(source, pane, Placement::Right).isNull());
-    manager.showWindow(sourceWindow);
-    QVERIFY(manager.activateTab(source));
-    QVERIFY(manager.focusPane(source, pane));
-    const auto command = QString(paneTransfer ? "pane.moveToWindow." : "workspace.moveTabToWindow.") + (forward ? "next" : "previous");
-    QVERIFY(manager.execute(command, {}, sourceWindow));
-    settle();
-    const auto destination = manager.model().tabForPane(pane);
-    QCOMPARE(manager.model().group(manager.model().groupForTab(destination))->windowId, targetWindow);
-    QCOMPARE(destination, paneTransfer ? targetTab : source);
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    QCOMPARE(workspace.content(pane), content.data());
-    QVERIFY(bar);
-    QCOMPARE(bar->window(), workspace.window(targetWindow));
-    QCOMPARE(manager.model().tab(destination)->activePane, pane);
-    if (floating && forward && !paneTransfer) QVERIFY(!manager.model().window(sourceWindow));
-    QVERIFY(manager.model().validate());
-}
-
 void MovementTest::emptyWindowReceivesSamePaneAndSourceSharing()
 {
     WindowManager manager;
@@ -307,43 +183,6 @@ void MovementTest::emptyWindowReceivesSamePaneAndSourceSharing()
     QTRY_VERIFY(paneBar->isVisible());
     QTRY_COMPARE(area(paneBar).left(), area(content).left());
     QVERIFY(area(paneBar).bottom() <= area(content).top());
-}
-
-void MovementTest::commandParametersAndInvalidCallsAreAtomic()
-{
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto root = manager.createWindow();
-    const auto source = add(manager, root, "source");
-    const auto pane = manager.model().tab(source)->activePane;
-    const auto retained = manager.splitPane(source, pane, Placement::Right);
-    const auto targetWindow = manager.createWindow(WindowKind::Floating, {}, root);
-    const auto target = add(manager, targetWindow, "target");
-    const auto targetPane = manager.model().tab(target)->activePane;
-    int closeCalls = 0;
-    manager.setCloseGuard([&](const QVector<TabId>&) { ++closeCalls; return false; });
-    QVERIFY(manager.activateTab(source));
-    QVERIFY(manager.focusPane(source, pane));
-    QVERIFY(manager.execute("pane.moveToTab", {{"targetTab", target}, {"targetPane", targetPane}, {"placement", int(Placement::Bottom)}}, root));
-    QCOMPARE(manager.model().tabForPane(pane), target);
-    QCOMPARE(manager.model().panes(source), QVector<PaneId>{retained});
-    QCOMPARE(closeCalls, 0);
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    const auto snapshot = manager.saveLayout();
-    QVERIFY(!manager.movePane(source, retained, source));
-    QVERIFY(!manager.movePaneToWindow(source, retained, root));
-    QVERIFY(!manager.moveTabToAdjacentGroup(source, Placement::Center));
-    QVERIFY(!manager.swapPanes(target, pane, retained));
-    QVERIFY(!manager.movePane(source, retained, target, {}, static_cast<Placement>(99)));
-    QCOMPARE(manager.saveLayout(), snapshot);
-    QVERIFY(manager.execute("pane.moveToWindow", {{"tab", source}, {"pane", retained}, {"targetWindow", targetWindow}}, root));
-    QCOMPARE(manager.model().tabForPane(retained), target);
-    QVERIFY(!manager.model().tab(source));
-    QCOMPARE(closeCalls, 0);
-    QVERIFY(manager.execute("workspace.moveTabToWindow", {{"tab", target}, {"targetWindow", root}}, targetWindow));
-    QCOMPARE(manager.model().group(manager.model().groupForTab(target))->windowId, root);
-    QVERIFY(manager.model().validate());
 }
 
 void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor_data()
@@ -378,6 +217,8 @@ void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor()
         verticalSplit = manager.model().window(window)->central->first->id;
     }
     QVERIFY(manager.execute("layout.setRatio", {{"node", verticalSplit}, {"ratio", .3}}, window));
+    // A rail is not a neighbor.
+    QVERIFY(manager.moveTabToEdge(add(manager, window, "hidden"), Edge::Left));
     QTRY_VERIFY(workspace.window(window));
     QVERIFY(QTest::qWaitForWindowExposed(workspace.window(window)));
     settle();
@@ -389,6 +230,8 @@ void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor()
     QCOMPARE(active(), panes ? rightPane : rightTab);
     QVERIFY(manager.execute(prefix + "left", {}, window));
     QCOMPARE(active(), panes ? topPane : firstTab);
+    QVERIFY(manager.execute(prefix + "left", {}, window));
+    QCOMPARE(active(), panes ? rightPane : rightTab);
     // The same full-height target must return to the originating row.
     focus(bottomTab, bottomPane);
     QVERIFY(manager.execute(prefix + "right", {}, window));
@@ -477,6 +320,30 @@ void MovementTest::ratioCommandMovesOnlyItsOwnSplit()
     settle();
     QCOMPARE(split->leafRect(node->first->itemId), first);
     QCOMPARE(manager.saveLayout(), snapshot);
+}
+
+// A group moved into a rail does not open there; choosing its tab does, with
+// the same content.
+void MovementTest::hidingAShownGroupLeavesItsPanelClosed()
+{
+    WindowManager manager;
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    const auto window = manager.createWindow();
+    const auto kept = add(manager, window, "kept"), tab = add(manager, window, "a");
+    QVERIFY(manager.moveTab(tab, manager.model().groupForTab(kept), Placement::Right));
+    const auto pane = manager.model().tab(tab)->activePane;
+    QTRY_VERIFY(workspace.window(window));
+    QVERIFY(QTest::qWaitForWindowExposed(workspace.window(window)));
+    QTRY_VERIFY(workspace.content(pane) && workspace.content(pane)->isVisible());
+    const QPointer<QQuickItem> content(workspace.content(pane));
+    auto* dock = workspace.window(window)->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
+    QVERIFY(manager.execute("group.hideEdge.left", {}, window));
+    QTRY_VERIFY(!content->isVisible());
+    QVERIFY(!dock->peek());
+    QVERIFY(manager.activateTab(tab));
+    QTRY_VERIFY(dock->peek() && content->isVisible());
+    QCOMPARE(dock->peekTab(), tab); QCOMPARE(workspace.content(pane), content.data());
 }
 
 QTEST_MAIN(MovementTest)

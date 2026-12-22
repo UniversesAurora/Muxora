@@ -2,6 +2,7 @@
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 #include "commands/menu_description.hpp"
+#include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/popup_menu.hpp"
@@ -61,10 +62,11 @@ class ExtensionApiTest final : public QObject {
     void componentCommandsContributeToMatchingContextMenus();
     void contextActionsExecuteOnceAfterTheirMenuIsDeleted();
     void closedContextTargetsCannotAffectAnotherTab();
-    void bindingBatchesExposeOnlyTheCommittedState();
     void toolbarWindowMenuActionsExecuteOnlyOnce();
     void commandStateCallbacksMayDestroyTheWindowHost();
     void catalogRegistrationDefersEnabledCallbacksAndCoalescesRefresh();
+    void theNewTabButtonCreatesInItsOwnGroup();
+    void aCreationQueryMayDestroyTheWindowHost();
 };
 
 // A contribution shows in the menus of its target and content type, under
@@ -156,28 +158,6 @@ void ExtensionApiTest::closedContextTargetsCannotAffectAnotherTab() {
     QCoreApplication::processEvents();
     QVERIFY(manager.model().tab(second));
 }
-void ExtensionApiTest::bindingBatchesExposeOnlyTheCommittedState() {
-    CommandRegistry registry;
-    QVERIFY(registry.add(
-        {"one", "One", "Test", QKeySequence("Ctrl+1"), {}, [](const CommandContext &) { return true; }}));
-    QVERIFY(registry.add(
-        {"two", "Two", "Test", QKeySequence("Ctrl+2"), {}, [](const CommandContext &) { return true; }}));
-    int notifications = 0;
-    bool complete = false;
-    registry.setBindingsChangedHandler([&] {
-        ++notifications;
-        complete = registry.bindings("one")[0].sequence == QKeySequence("Ctrl+3") &&
-                   registry.bindings("two")[0].sequence == QKeySequence("Ctrl+4");
-    });
-    QVERIFY(!registry.setBindingsBatch(
-        {{"one", {{QKeySequence("Ctrl+3"), {}}}}, {"two", {{QKeySequence("Ctrl"), {}}}}}));
-    QCOMPARE(notifications, 0);
-    QCOMPARE(registry.bindings("one")[0].sequence, QKeySequence("Ctrl+1"));
-    QVERIFY(registry.setBindingsBatch(
-        {{"one", {{QKeySequence("Ctrl+3"), {}}}}, {"two", {{QKeySequence("Ctrl+4"), {}}}}}));
-    QCOMPARE(notifications, 1);
-    QVERIFY(complete);
-}
 // A window menu contribution, from the title's menu, runs once even as it
 // changes the window's bars.
 void ExtensionApiTest::toolbarWindowMenuActionsExecuteOnlyOnce() {
@@ -259,6 +239,47 @@ void ExtensionApiTest::catalogRegistrationDefersEnabledCallbacksAndCoalescesRefr
     const auto bar = describeApplicationMenu(CommandMenuSurface::Application, &manager, s.window);
     QVERIFY(find(bar, "component.deferred"));
     QVERIFY(!find(bar, "component.transient"));
+}
+// The new tab button of an unfocused group asks the host for a tab there.
+void ExtensionApiTest::theNewTabButtonCreatesInItsOwnGroup() {
+    Shown s;
+    auto& manager = s.manager;
+    const auto left = manager.addTab(s.window, {"Left", "test", {}}), right = manager.addTab(s.window, {"Right", "test", {}});
+    const auto group = manager.model().groupForTab(left);
+    QVERIFY(manager.moveTab(right, group, Placement::Right));
+    QVector<CommandContext> received;
+    QVERIFY(manager.commands().add({"test.new", "New", "Test", {}, {}, [&](const CommandContext& context) {
+        received.append(context);
+        return !manager.addTab(context.window, {"Created", "test", {}}, context.group).isNull();
+    }}));
+    QVERIFY(manager.setTabCreationCommands("test.new", {"test.new"}));
+    QVERIFY(manager.activateTab(right));
+    auto* view = s.show(); QVERIFY(view);
+    auto* button = s.dock()->group(group)->findChild<quick::ButtonItem*>("NewTabButton"); QVERIFY(button);
+    QTest::mouseClick(view, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+    QTRY_COMPARE(received.size(), 1);
+    QCOMPARE(received.first().group, group); QCOMPARE(received.first().tab, left);
+    QCOMPARE(manager.model().group(group)->tabs.size(), 2);
+    QCOMPARE(manager.model().group(manager.model().groupForTab(right))->tabs.size(), 1);
+}
+// Opening the menu of tab types asks each command for its state, which may
+// delete the manager with the button's window.
+void ExtensionApiTest::aCreationQueryMayDestroyTheWindowHost() {
+    auto s = std::make_unique<Shown>();
+    const auto tab = s->manager.addTab(s->window, {"A", "test", {}});
+    // Armed only for the menu: the workspace also asks as it syncs.
+    bool armed = false;
+    QVERIFY(s->manager.commands().add({"test.destroy", "Destroy", "Test", {},
+        [&](const CommandContext&) { if (armed) s.reset(); return true; }, [](const CommandContext&) { return true; }}));
+    QVERIFY(s->manager.setTabCreationCommands("test.destroy", {"test.destroy"}));
+    QVERIFY(s->show());
+    QPointer<quick::GroupItem> group = s->dock()->group(s->manager.model().groupForTab(tab)); QVERIFY(group);
+    const auto* button = group->findChild<quick::ButtonItem*>("NewTabTypeButton"); QVERIFY(button);
+    const auto open = group->newTabMenuRequested;
+    const QRect anchor(button->mapToGlobal(QPointF()).toPoint(), button->size().toSize());
+    armed = true;
+    open(anchor);
+    QVERIFY(!s); QVERIFY(!group);
 }
 QTEST_MAIN(ExtensionApiTest)
 #include "extension_api_test.moc"

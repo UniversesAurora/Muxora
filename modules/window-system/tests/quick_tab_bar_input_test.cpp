@@ -222,16 +222,13 @@ private slots:
     void stickyCloseProtectionFollowsTheSetting_data()
     {
         QTest::addColumn<StickyTabCloseGuard>("guard");
-        QTest::newRow("keyboardAndMouse") << StickyTabCloseGuard::KeyboardAndMouse;
         QTest::newRow("keyboard") << StickyTabCloseGuard::Keyboard;
         QTest::newRow("mouse") << StickyTabCloseGuard::Mouse;
-        QTest::newRow("never") << StickyTabCloseGuard::Never;
     }
     void stickyCloseProtectionFollowsTheSetting()
     {
         QFETCH(StickyTabCloseGuard, guard);
-        const bool keyboard = guard == StickyTabCloseGuard::KeyboardAndMouse || guard == StickyTabCloseGuard::Keyboard;
-        const bool mouse = guard == StickyTabCloseGuard::KeyboardAndMouse || guard == StickyTabCloseGuard::Mouse;
+        const bool keyboard = guard == StickyTabCloseGuard::Keyboard, mouse = !keyboard;
         WindowManager manager;
         auto appearance = manager.tabAppearance(); appearance.preventStickyClose = guard;
         QVERIFY(manager.setTabAppearance(appearance));

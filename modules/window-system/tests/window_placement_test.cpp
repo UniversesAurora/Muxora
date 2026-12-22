@@ -91,6 +91,7 @@ private slots:
     void partiallyOffscreenSnapshotsBecomeReachable();
     void restoringOverAnExistingMaximizedWindowHonorsNormalState();
     void queuedNotificationDoesNotOutliveAClosedWindow();
+    void closingTheLastWindowSavesWhereItJustMoved();
 };
 
 void WindowPlacementTest::normalizationUsesAllLogicalScreenAreas_data()
@@ -406,6 +407,23 @@ void WindowPlacementTest::queuedNotificationDoesNotOutliveAClosedWindow()
     QCoreApplication::processEvents();
     QVERIFY(!window);
     QVERIFY(manager.model().window(root));
+}
+
+void WindowPlacementTest::closingTheLastWindowSavesWhereItJustMoved()
+{
+    WindowManager manager;
+    QuickWorkspace managerWorkspace(manager);
+    useContentFactory(managerWorkspace);
+    const auto id = manager.createWindow();
+    manager.addTab(id, {"one", "label", {}});
+    QTRY_VERIFY(managerWorkspace.window(id));
+    auto* window = managerWorkspace.window(id);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QJsonObject saved;
+    connect(&manager, &WindowManager::lastWindowAboutToClose, this, [&] { saved = manager.saveLayout(); });
+    window->setGeometry(100, 120, 640, 480);
+    QVERIFY(manager.requestCloseWindow(id));
+    QCOMPARE(recordGeometry(windowRecord(saved, id)), QRect(100, 120, 640, 480));
 }
 
 QTEST_MAIN(WindowPlacementTest)

@@ -383,6 +383,7 @@ private slots:
         QVERIFY(workspace.setTabBar(tabA, bar, true));
         const auto snapshot = manager.saveLayout();
         const auto before = manager.model().toJson();
+        const std::weak_ptr<const LayoutNode> oldTree = manager.model().tab(tabA)->panes;
         made.clear();
 
         if (restore == QStringLiteral("factory-fails")) {
@@ -418,6 +419,7 @@ private slots:
         QTRY_COMPARE(workspace.content(paneB)->window(), workspace.window(floating));
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!oldA); QVERIFY(!oldB); QVERIFY(!oldBar);
+        QVERIFY(oldTree.expired()); // Nothing cached keeps the replaced layout.
     }
 
     void editorStateSurvivesCommandsAndRejectedRestore()
@@ -940,6 +942,15 @@ private slots:
         workspace.window(window)->hide();
         QTRY_VERIFY(!visibility.value(firstPane));
         workspace.window(window)->show();
+        QTRY_VERIFY(visibility.value(firstPane));
+        // Changes within one turn arrive together, as their outcome.
+        int batches = 0;
+        manager.setContentVisibilityHandler([&](const QVector<ContentVisibilityChange>& changes) { ++batches; observe(changes); });
+        QTRY_COMPARE(batches, 1);
+        QVERIFY(manager.activateTab(second)); QVERIFY(manager.activateTab(first)); QVERIFY(manager.activateTab(second));
+        QTRY_COMPARE(batches, 2);
+        QVERIFY(!visibility.value(firstPane) && visibility.value(secondPane));
+        QVERIFY(manager.activateTab(first));
         QTRY_VERIFY(visibility.value(firstPane));
         // Replacing the observer must receive all panes even without a delta.
         visibility.clear();

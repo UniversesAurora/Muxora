@@ -1,20 +1,12 @@
 // SPDX-License-Identifier: MIT
+// Turning groups into tabs, tabs into groups and panes into tabs, without
+// windows. Live content and bars through them are in quick-workspace-content,
+// and the picker for a target in quick-dialogs.
 #include <window_system/window_manager.hpp>
-#include <window_system/quick_workspace.hpp>
-#include "quick_menu_test_support.hpp"
-#include <QGuiApplication>
-#include <QEvent>
 #include <QJsonObject>
-#include <QPointer>
-#include <QQuickItem>
-#include <QQuickWindow>
-#include <QSignalSpy>
 #include <QTest>
-#include <functional>
-#include <utility>
 
 using namespace window_system;
-using namespace quick_menu_test;
 namespace {
 LayoutTree nodeById(LayoutTree tree, QUuid id) {
     if (!tree || tree->id == id)
@@ -30,21 +22,10 @@ QSet<PaneId> paneSet(const LayoutModel &model) {
             panes.insert(pane);
     return panes;
 }
-// A visible menu row with this title.
-QQuickItem *shownEntry(QQuickWindow *menu, const QString &text) {
-    QList<QQuickItem *> items{menu->contentItem()};
-    while (!items.isEmpty()) {
-        auto *item = items.takeFirst();
-        if (item->property("text").toString() == text && item->isVisible()) return item;
-        items += item->childItems();
-    }
-    return nullptr;
-}
 } // namespace
 class HierarchyConversionTest final : public QObject {
     Q_OBJECT
   private slots:
-    void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void groupToTabKeepsIdentityAndEveryOriginalPaneSubtree();
     void wholeGroupAndTabMoveIntoTargetPane_data();
     void wholeGroupAndTabMoveIntoTargetPane();
@@ -53,7 +34,6 @@ class HierarchyConversionTest final : public QObject {
     void invalidConversionsAreAtomic();
     void extractingPaneCreatesATabInTheCurrentGroup();
     void commandsUseExplicitSourceAndTargetWithoutChangingSelectionFirst();
-    void targetPickerOffersEveryPaneAndKeepsCapturedSource();
 };
 
 void HierarchyConversionTest::groupToTabKeepsIdentityAndEveryOriginalPaneSubtree() {
@@ -189,23 +169,15 @@ void HierarchyConversionTest::invalidConversionsAreAtomic() {
 
 void HierarchyConversionTest::extractingPaneCreatesATabInTheCurrentGroup() {
     WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
     const auto tab = manager.addTab(window, {"Source", "test", {}});
     const auto firstPane = manager.model().tab(tab)->activePane;
     const auto secondPane = manager.splitPane(tab, firstPane, Placement::Bottom);
-    QTRY_VERIFY(workspace.content(firstPane) && workspace.content(secondPane));
-    auto *first = workspace.content(firstPane);
-    auto *second = workspace.content(secondPane);
     const auto group = manager.model().groupForTab(tab);
     const auto extracted = manager.extractPaneToTab(tab, secondPane);
     QVERIFY(!extracted.isNull());
     QCOMPARE(manager.model().groupForTab(extracted), group);
     QCOMPARE(manager.model().panes(extracted), QVector<PaneId>{secondPane});
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    QCOMPARE(workspace.content(secondPane), second);
-    QCOMPARE(workspace.content(firstPane), first);
     QCOMPARE(manager.extractPaneToTab(extracted, secondPane), extracted);
 }
 
@@ -226,66 +198,6 @@ void HierarchyConversionTest::commandsUseExplicitSourceAndTargetWithoutChangingS
     QVERIFY(manager.commands().find("group.moveIntoTab"));
     QVERIFY(manager.commands().find("tab.convertToGroup"));
     QVERIFY(manager.commands().find("pane.extractToTab"));
-}
-
-void HierarchyConversionTest::targetPickerOffersEveryPaneAndKeepsCapturedSource() {
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
-    const auto window = manager.createWindow(WindowKind::Workbench, {"Main", QSize(1000, 700)});
-    const auto source = manager.addTab(window, {"Source", "test", {}});
-    const auto sourcePane = manager.model().tab(source)->activePane;
-    const auto target = manager.addTab(window, {"Target", "test", {}});
-    const auto firstPane = manager.model().tab(target)->activePane;
-    const auto secondPane = manager.splitPane(target, firstPane, Placement::Bottom);
-    QTRY_VERIFY(workspace.window(window));
-    auto *view = workspace.window(window);
-    view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-    auto context = manager.context(window);
-    context.tab = source;
-    context.pane = sourcePane;
-    const auto group = manager.groupDisplayName(manager.model().groupForTab(target));
-    QVERIFY(manager.executeInContext("tab.moveIntoTab", context));
-    QCOMPARE(manager.model().tab(target)->activePane, secondPane);
-    // Opens the row's submenu, or runs it, and returns the cascade.
-    const auto open = [&](QQuickWindow *menu, const QString &title) -> QQuickWindow * {
-        QQuickItem *item = nullptr;
-        if (!QTest::qWaitFor([&] { return (item = shownEntry(menu, title)); })) return nullptr;
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, item->mapToScene(item->boundingRect().center()).toPoint());
-        QQuickWindow *cascade = nullptr;
-        QTest::qWaitFor([&] { return (cascade = popup(menu)) && cascade->isExposed(); });
-        return cascade;
-    };
-    QQuickWindow *menu = nullptr;
-    QTRY_VERIFY((menu = popup(view)));
-    QVERIFY(QTest::qWaitForWindowExposed(menu));
-    auto *groups = open(menu, manager.windowCaption(window)); QVERIFY(groups);
-    auto *tabs = open(groups, group); QVERIFY(tabs);
-    QVERIFY(!shownEntry(tabs, "Source"));
-    auto *panes = open(tabs, "Target"); QVERIFY(panes);
-    const QStringList directions{"Left of target pane", "Right of target pane", "Above target pane", "Below target pane"};
-    for (const auto *pane : {"Pane 2: Target", "Pane 1: Target"}) {
-        auto *choices = open(panes, pane); QVERIFY(choices);
-        for (const auto &direction : directions) QTRY_VERIFY2(shownEntry(choices, direction), qPrintable(direction));
-        if (QLatin1StringView(pane) == QLatin1StringView("Pane 2: Target")) {
-            QTest::keyClick(choices, Qt::Key_Left);
-            QTRY_VERIFY(!popup(panes));
-            continue;
-        }
-        // Selection changes after opening the picker must not replace its source.
-        QVERIFY(manager.activateTab(target));
-        QQuickItem *above = nullptr;
-        QTRY_VERIFY((above = shownEntry(choices, "Above target pane")));
-        QTest::mouseClick(choices, Qt::LeftButton, Qt::NoModifier, above->mapToScene(above->boundingRect().center()).toPoint());
-    }
-    QTRY_VERIFY(!manager.model().tab(source));
-    QCOMPARE(manager.model().panes(target).size(), 3);
-    auto originalSlot = manager.model().tab(target)->panes->first;
-    QVERIFY(!originalSlot->isLeaf());
-    QCOMPARE(originalSlot->orientation, Qt::Vertical);
-    QCOMPARE(originalSlot->first->itemId, sourcePane);
-    QCOMPARE(originalSlot->second->itemId, firstPane);
-    QTRY_VERIFY(!popup(view));
 }
 
 QTEST_MAIN(HierarchyConversionTest)

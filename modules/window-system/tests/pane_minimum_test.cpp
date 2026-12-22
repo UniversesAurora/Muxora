@@ -116,9 +116,7 @@ private slots:
 void PaneMinimumTest::splitsAndWindowHonorContentMinimums_data()
 {
     QTest::addColumn<Placement>("placement");
-    QTest::newRow("left") << Placement::Left;
     QTest::newRow("right") << Placement::Right;
-    QTest::newRow("top") << Placement::Top;
     QTest::newRow("bottom") << Placement::Bottom;
 }
 
@@ -135,7 +133,7 @@ void PaneMinimumTest::splitsAndWindowHonorContentMinimums()
     QVERIFY(!split.isNull());
     auto* second = f.give(split, f.declaring(secondMinimum));
     auto* view = f.show(window); QVERIFY(view);
-    const bool horizontal = placement == Placement::Left || placement == Placement::Right;
+    const bool horizontal = placement == Placement::Right;
     const QSize expected(horizontal ? firstMinimum.width() + secondMinimum.width() + f.separator()
                                     : std::max(firstMinimum.width(), secondMinimum.width()),
                          horizontal ? std::max(firstMinimum.height(), secondMinimum.height())

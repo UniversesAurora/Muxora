@@ -7,11 +7,12 @@
 struct FakeWindowPresenter final : window_system::WindowPresenter {
     QHash<window_system::GroupId, QRect> groups;
     QHash<window_system::PaneId, QRect> panes;
+    QRect normal;
     int restores = 0;
 
     void showWindow(window_system::WindowId) override {}
     bool isWindowMinimized(window_system::WindowId) const override { return false; }
-    QRect normalGeometry(window_system::WindowId) const override { return {}; }
+    QRect normalGeometry(window_system::WindowId) const override { return normal; }
     bool isWindowMaximized(window_system::WindowId) const override { return false; }
     void restorePlacement(window_system::WindowId, QRect, bool) override {}
     bool moveWindow(window_system::WindowId, QPoint) override { return false; }

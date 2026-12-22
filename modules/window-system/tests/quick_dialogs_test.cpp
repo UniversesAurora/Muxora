@@ -236,6 +236,68 @@ private slots:
         QVERIFY(w.manager.model().tab(active)->colorId.isEmpty());
     }
 
+    // The picker for a tab's target goes through windows, groups and tabs to
+    // every pane but its own, and moves the tab it was opened for.
+    void theTargetPickerOffersEveryPaneAndKeepsItsSource()
+    {
+        WindowManager manager;
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {"Main", QSize(1000, 700)});
+        const auto source = manager.addTab(window, {"Source", "test", {}});
+        const auto sourcePane = manager.model().tab(source)->activePane;
+        const auto target = manager.addTab(window, {"Target", "test", {}});
+        const auto firstPane = manager.model().tab(target)->activePane;
+        const auto secondPane = manager.splitPane(target, firstPane, Placement::Bottom);
+        QTRY_VERIFY(workspace.window(window));
+        auto *view = workspace.window(window);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        auto context = manager.context(window);
+        context.tab = source;
+        context.pane = sourcePane;
+        const auto group = manager.groupDisplayName(manager.model().groupForTab(target));
+        QVERIFY(manager.executeInContext("tab.moveIntoTab", context));
+        QCOMPARE(manager.model().tab(target)->activePane, secondPane);
+        // Opens the row's submenu, or runs it, and returns the cascade.
+        const auto open = [&](QQuickWindow *menu, const QString &title) -> QQuickWindow * {
+            QQuickItem *item = nullptr;
+            if (!QTest::qWaitFor([&] { return (item = entry(menu, title)); })) return nullptr;
+            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, item->mapToScene(item->boundingRect().center()).toPoint());
+            QQuickWindow *cascade = nullptr;
+            return QTest::qWaitFor([&] { return (cascade = popup(menu)) && cascade->isExposed(); }) ? cascade : nullptr;
+        };
+        QQuickWindow *menu = nullptr;
+        QTRY_VERIFY((menu = popup(view)));
+        QVERIFY(QTest::qWaitForWindowExposed(menu));
+        auto *groups = open(menu, manager.windowCaption(window)); QVERIFY(groups);
+        auto *tabs = open(groups, group); QVERIFY(tabs);
+        QVERIFY(!entry(tabs, "Source"));
+        auto *panes = open(tabs, "Target"); QVERIFY(panes);
+        const QStringList directions{"Left of target pane", "Right of target pane", "Above target pane", "Below target pane"};
+        for (const auto *pane : {"Pane 2: Target", "Pane 1: Target"}) {
+            auto *choices = open(panes, pane); QVERIFY(choices);
+            for (const auto &direction : directions) QTRY_VERIFY2(entry(choices, direction), qPrintable(direction));
+            if (QLatin1StringView(pane) == QLatin1StringView("Pane 2: Target")) {
+                QTest::keyClick(choices, Qt::Key_Left);
+                QTRY_VERIFY(!popup(panes));
+                continue;
+            }
+            // Selection changes after opening the picker must not replace its source.
+            QVERIFY(manager.activateTab(target));
+            QQuickItem *above = nullptr;
+            QTRY_VERIFY((above = entry(choices, "Above target pane")));
+            QTest::mouseClick(choices, Qt::LeftButton, Qt::NoModifier, above->mapToScene(above->boundingRect().center()).toPoint());
+        }
+        QTRY_VERIFY(!manager.model().tab(source));
+        QCOMPARE(manager.model().panes(target).size(), 3);
+        auto originalSlot = manager.model().tab(target)->panes->first;
+        QVERIFY(!originalSlot->isLeaf());
+        QCOMPARE(originalSlot->orientation, Qt::Vertical);
+        QCOMPARE(originalSlot->first->itemId, sourcePane);
+        QCOMPARE(originalSlot->second->itemId, firstPane);
+        QTRY_VERIFY(!popup(view));
+    }
+
     // A notice without a cancel button closes by itself or with Esc, and
     // does not block its window.
     void aNoticeClosesByItself()

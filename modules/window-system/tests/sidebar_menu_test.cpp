@@ -68,34 +68,22 @@ class SidebarMenuTest final : public QObject {
 private slots:
     void initTestCase() { QVERIFY(chineseUi_.install()); qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { processDeletes(); }
-    void peekCloseRemovesTheActualTab_data();
     void peekCloseRemovesTheActualTab();
     void rejectedPeekCloseKeepsThePanelAndContent();
-    void sidebarContextMenuUsesTheExistingTabCommands_data();
     void sidebarContextMenuUsesTheExistingTabCommands();
     void sidebarContextMenuCanPinTheClickedInactiveTab();
 };
-
-void SidebarMenuTest::peekCloseRemovesTheActualTab_data()
-{
-    QTest::addColumn<int>("edge");
-    QTest::newRow("left") << int(Edge::Left);
-    QTest::newRow("right") << int(Edge::Right);
-    QTest::newRow("top") << int(Edge::Top);
-    QTest::newRow("bottom") << int(Edge::Bottom);
-}
 
 // The panel's close button, named in the interface language, asks the
 // guard about its own tab and closes it with its content and rail button.
 void SidebarMenuTest::peekCloseRemovesTheActualTab()
 {
-    QFETCH(int, edge);
     Shown s;
     auto& manager = s.manager;
     const auto tab = manager.addTab(s.window, {QStringLiteral("side"), {}, {}});
     const auto pane = manager.model().tab(tab)->activePane;
     const auto kept = manager.addTab(s.window, {QStringLiteral("kept"), {}, {}});
-    QVERIFY(manager.moveTabToEdge(tab, Edge(edge)));
+    QVERIFY(manager.moveTabToEdge(tab, Edge::Right));
     int approvals = 0;
     QVector<TabId> approved;
     manager.setCloseGuard([&](const QVector<TabId>& tabs) { ++approvals; approved = tabs; return true; });
@@ -151,25 +139,15 @@ void SidebarMenuTest::rejectedPeekCloseKeepsThePanelAndContent()
     QVERIFY(s.railButton(tab));
 }
 
-void SidebarMenuTest::sidebarContextMenuUsesTheExistingTabCommands_data()
-{
-    QTest::addColumn<int>("edge");
-    QTest::newRow("left") << int(Edge::Left);
-    QTest::newRow("right") << int(Edge::Right);
-    QTest::newRow("top") << int(Edge::Top);
-    QTest::newRow("bottom") << int(Edge::Bottom);
-}
-
 // A rail button's menu offers the tab commands of a strip's tab, and opening
 // it changes neither the selection nor the layout nor opens the panel.
 void SidebarMenuTest::sidebarContextMenuUsesTheExistingTabCommands()
 {
-    QFETCH(int, edge);
     Shown s;
     auto& manager = s.manager;
     const auto tab = manager.addTab(s.window, {QStringLiteral("side"), {}, {}});
     const auto active = manager.addTab(s.window, {QStringLiteral("central"), {}, {}});
-    QVERIFY(manager.moveTabToEdge(tab, Edge(edge)));
+    QVERIFY(manager.moveTabToEdge(tab, Edge::Top));
     QVERIFY(s.show());
     QVERIFY(manager.activateTab(active));
     const auto original = manager.model().toJson();

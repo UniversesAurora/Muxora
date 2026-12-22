@@ -1,33 +1,17 @@
 // SPDX-License-Identifier: MIT
+// Where new tabs go and the commands that make them, without windows. The
+// strip's new tab buttons are in extension-api.
 #include <window_system/window_manager.hpp>
-#include <window_system/quick_workspace.hpp>
 #include "commands/menu_description.hpp"
-#include "quick/button_item.hpp"
-#include "quick/dock_surface_item.hpp"
-#include "quick/group_item.hpp"
 
-#include <QGuiApplication>
-#include <QJsonArray>
+#include <QJsonObject>
 #include <QPointer>
-#include <QQuickItem>
-#include <QQuickWindow>
 #include <QTest>
 #include <memory>
 
 using namespace window_system;
 
 namespace {
-// Shows the window and returns a button of the group's strip.
-quick::ButtonItem* groupButton(QuickWorkspace& workspace, WindowId window, GroupId group, const char* name)
-{
-    if (!QTest::qWaitFor([&] { return workspace.window(window); })) return nullptr;
-    auto* view = workspace.window(window);
-    view->requestActivate();
-    if (!QTest::qWaitForWindowActive(view)) return nullptr;
-    auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
-    auto* item = dock ? dock->group(group) : nullptr;
-    return item ? item->findChild<quick::ButtonItem*>(QLatin1String(name)) : nullptr;
-}
 TabId add(WindowManager& manager, WindowId window, const QString& title, GroupId group = {}, int index = -1)
 {
     return manager.addTab(window, {title, "test.label", {}}, group, index);
@@ -44,22 +28,15 @@ void registerCreation(WindowManager& manager, const QString& id, QVector<Command
 class TabCreationTest final : public QObject {
     Q_OBJECT
 private slots:
-    void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
-    void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
     void positionFollowsActiveTab_data();
     void positionFollowsActiveTab();
     void explicitIndexOverridesBehaviorAndModelStillAppends();
     void invalidInsertionLeavesTheLayoutUnchanged();
     void settingRoundTripsAndOmissionDefaultsToAfterActive();
-    void invalidSettingRejectedBeforeFactory_data();
-    void invalidSettingRejectedBeforeFactory();
-    void creationUsesClickedGroupInsteadOfFocusedGroup();
     void creationCanStartInAnEmptyWindow();
     void catalogValidationIsAtomicAndDisabledCommandsDoNotCreate();
     void staleTargetFromEnabledCallbackCannotCreateElsewhere();
-    void enabledCallbackMayDestroyManagerAndPopupParent();
     void executionMayDestroyManager();
-    void explicitContextRejectsStaleTargetsAndDeletionDuringQuery();
 };
 
 void TabCreationTest::positionFollowsActiveTab_data()
@@ -127,59 +104,17 @@ void TabCreationTest::settingRoundTripsAndOmissionDefaultsToAfterActive()
     auto snapshot = manager.saveLayout();
     WindowManager restored;
     QVERIFY(restored.restoreLayout(snapshot)); QCOMPARE(restored.behavior().newTabPosition, NewTabPosition::BeforeActive);
+    for (const auto& wrong : {QJsonValue(-1), QJsonValue(4), QJsonValue(1.5), QJsonValue(true), QJsonValue("after"), QJsonValue(QJsonValue::Null)}) {
+        auto malformed = snapshot; auto behaviorRecord = malformed.value("behavior").toObject();
+        behaviorRecord.insert("newTabPosition", wrong); malformed.insert("behavior", behaviorRecord);
+        QVERIFY(!restored.restoreLayout(malformed)); QCOMPARE(restored.behavior().newTabPosition, NewTabPosition::BeforeActive);
+    }
     auto settings = snapshot.value("behavior").toObject(); settings.remove("newTabPosition"); snapshot.insert("behavior", settings);
     QVERIFY(restored.restoreLayout(snapshot)); QCOMPARE(restored.behavior().newTabPosition, NewTabPosition::AfterActive);
     const auto first = restored.context(window).tab; const auto second = add(restored, window, "Second");
     QVERIFY(restored.activateTab(first)); const auto inserted = add(restored, window, "After first");
     QCOMPARE(restored.model().group(restored.model().groupForTab(first))->tabs, (QVector<TabId>{first, inserted, second}));
 }
-void TabCreationTest::invalidSettingRejectedBeforeFactory_data()
-{
-    QTest::addColumn<QJsonValue>("value");
-    QTest::newRow("negative") << QJsonValue(-1);
-    QTest::newRow("out-of-range") << QJsonValue(4);
-    QTest::newRow("fraction") << QJsonValue(1.5);
-    QTest::newRow("bool") << QJsonValue(true);
-    QTest::newRow("string") << QJsonValue("after");
-    QTest::newRow("null") << QJsonValue(QJsonValue::Null);
-}
-void TabCreationTest::invalidSettingRejectedBeforeFactory()
-{
-    QFETCH(QJsonValue, value);
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    int factoryCalls = 0;
-    workspace.setContentFactory([&](const TabOptions&, PaneId) { ++factoryCalls; return new QQuickItem; });
-    const auto window = manager.createWindow(); const auto tab = add(manager, window, "Original");
-    QTRY_VERIFY(workspace.content(manager.model().tab(tab)->activePane));
-    factoryCalls = 0;
-    const auto before = manager.saveLayout(); auto malformed = before;
-    auto settings = malformed.value("behavior").toObject(); settings.insert("newTabPosition", value); malformed.insert("behavior", settings);
-    QVERIFY(!manager.restoreLayout(malformed));
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    QCOMPARE(factoryCalls, 0); QCOMPARE(manager.saveLayout(), before);
-}
-void TabCreationTest::creationUsesClickedGroupInsteadOfFocusedGroup()
-{
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto window = manager.createWindow();
-    const auto left = add(manager, window, "Left"); const auto right = add(manager, window, "Right");
-    QVERIFY(manager.moveTab(right, manager.model().groupForTab(left), Placement::Right));
-    const auto leftGroup = manager.model().groupForTab(left), rightGroup = manager.model().groupForTab(right);
-    QVector<CommandContext> received;
-    registerCreation(manager, "test.new", received);
-    QVERIFY(manager.setTabCreationCommands("test.new", {"test.new"}));
-    QVERIFY(manager.activateTab(right));
-    auto* button = groupButton(workspace, window, leftGroup, "NewTabButton"); QVERIFY(button);
-    auto* view = workspace.window(window);
-    QTest::mouseClick(view, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
-    QTRY_COMPARE(received.size(), 1); QCOMPARE(received.last().group, leftGroup); QCOMPARE(received.last().tab, left);
-    QCOMPARE(manager.model().group(leftGroup)->tabs.size(), 2); QCOMPARE(manager.model().group(rightGroup)->tabs.size(), 1);
-    QVERIFY(manager.model().validate());
-}
-
 void TabCreationTest::catalogValidationIsAtomicAndDisabledCommandsDoNotCreate()
 {
     WindowManager manager; const auto window = manager.createWindow(); const auto tab = add(manager, window, "Original");
@@ -224,26 +159,6 @@ void TabCreationTest::staleTargetFromEnabledCallbackCannotCreateElsewhere()
     QVERIFY(!manager.requestNewTab(window, target)); QCOMPARE(executions, 0);
     QVERIFY(!manager.model().group(target)); QVERIFY(manager.model().tab(original));
 }
-void TabCreationTest::enabledCallbackMayDestroyManagerAndPopupParent()
-{
-    auto manager = std::make_unique<WindowManager>();
-    auto workspace = std::make_unique<QuickWorkspace>(*manager);
-    workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto window = manager->createWindow();
-    const auto tab = add(*manager, window, "Original"); const auto group = manager->model().groupForTab(tab);
-    // Armed only for the menu: the workspace also asks commands for their state while it syncs.
-    bool armed = false;
-    manager->commands().add({"test.destroy", "Destroy", "Test", {}, [&](const CommandContext&) {
-        if (armed) { workspace.reset(); manager.reset(); } return true; }, [](const CommandContext&) { return true; }});
-    QVERIFY(manager->setTabCreationCommands("test.destroy", {"test.destroy"}));
-    auto* button = groupButton(*workspace, window, group, "NewTabTypeButton"); QVERIFY(button);
-    QPointer<QQuickItem> groupItem = button->parentItem(); QPointer<WindowManager> guard = manager.get();
-    const auto callback = static_cast<quick::GroupItem*>(groupItem.data())->newTabMenuRequested;
-    armed = true;
-    callback(QRect(button->mapToGlobal(QPointF()).toPoint(), button->size().toSize()));
-    QVERIFY(!guard); QVERIFY(!groupItem);
-}
-
 void TabCreationTest::executionMayDestroyManager()
 {
     auto manager = std::make_unique<WindowManager>(); const auto window = manager->createWindow();
@@ -254,20 +169,5 @@ void TabCreationTest::executionMayDestroyManager()
     QPointer<WindowManager> guard = manager.get(); auto* raw = manager.get();
     QVERIFY(!raw->requestNewTab(window, group)); QVERIFY(!guard);
 }
-void TabCreationTest::explicitContextRejectsStaleTargetsAndDeletionDuringQuery()
-{
-    auto manager = std::make_unique<WindowManager>(); const auto window = manager->createWindow();
-    add(*manager, window, "Original"); const auto target = manager->context(window); int executions = 0;
-    manager->commands().add({"test.context", "Context", "Test", {}, {}, [&](const CommandContext&) { ++executions; return true; }});
-    auto invalid = target; invalid.pane = QUuid::createUuid(); QVERIFY(!manager->executeInContext("test.context", invalid));
-    invalid = target; invalid.window = manager->createWindow(); QVERIFY(!manager->executeInContext("test.context", invalid));
-    invalid.group = GroupId{}; QVERIFY(!manager->executeInContext("test.context", invalid)); QCOMPARE(executions, 0);
-    QVERIFY(manager->executeInContext("test.context", target)); QCOMPARE(executions, 1);
-    manager->commands().add({"test.destroyQuery", "Destroy query", "Test", {},
-        [&](const CommandContext&) { manager.reset(); return true; }, [&](const CommandContext&) { ++executions; return true; }});
-    auto* raw = manager.get(); QVERIFY(!raw->executeInContext("test.destroyQuery", target));
-    QVERIFY(!manager); QCOMPARE(executions, 1);
-}
-
 QTEST_MAIN(TabCreationTest)
 #include "tab_creation_test.moc"

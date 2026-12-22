@@ -325,7 +325,7 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent_data()
 {
     QTest::addColumn<QString>("kind");
     for (const auto* kind : {"toolbar-flag", "status-flag", "unknown-field", "toolbar-rows", "duplicate-toolbar",
-                            "bottom-rows", "unknown-toolbar-item", "width-priority"})
+                            "bottom-rows", "unknown-toolbar-item", "width-priority", "too-narrow", "missing-caption-controls", "unplaced-title"})
         QTest::newRow(kind) << QString::fromLatin1(kind);
 }
 
@@ -358,6 +358,10 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent()
         if (kind == "bottom-rows") strips.insert("bottomRows", "invalid");
         if (kind == "unknown-toolbar-item") settings.insert("future-tool", QJsonObject{{"excluded", QJsonArray{42}}});
         if (kind == "width-priority") settings.insert("workspace", QJsonObject{{"naturalWidthPriority", "invalid"}});
+        // Toolbars a user could not find or grab again.
+        if (kind == "too-narrow") settings.insert("title", QJsonObject{{"width", 11}});
+        if (kind == "missing-caption-controls") settings.remove("caption-controls");
+        if (kind == "unplaced-title") strips.insert("rows", QJsonArray{QJsonArray{"menu", "caption-controls"}, QJsonArray{"workspace"}});
         strips.insert("strips", settings);
         record.insert("strips", strips);
     });

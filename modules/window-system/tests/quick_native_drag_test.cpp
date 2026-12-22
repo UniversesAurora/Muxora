@@ -102,7 +102,7 @@ class QuickNativeDragTest final : public QObject {
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
 
-    void carriedWindowsMoveInTheSystemLoopAndDropIntoStrips()
+    void aWindowDraggedByItsTitleDropsIntoAStrip()
     {
         WindowManager manager;
         QuickWorkspace workspace(manager);
@@ -110,10 +110,10 @@ private slots:
         const auto available = qApp->primaryScreen()->availableGeometry();
         const auto window = manager.createWindow(WindowKind::Workbench,
             {QStringLiteral("Native drag"), QSize(std::min(900, available.width() - 24), std::min(560, available.height() - 24))});
-        const auto torn = manager.addTab(window, named(QStringLiteral("Torn")));
         const auto floated = manager.addTab(window, named(QStringLiteral("Floated")));
+        manager.addTab(window, named(QStringLiteral("Stays")));
         const auto kept = manager.addTab(window, named(QStringLiteral("Kept")));
-        const auto left = manager.model().groupForTab(torn);
+        const auto left = manager.model().groupForTab(floated);
         QVERIFY(manager.moveTab(kept, left, Placement::Right));
         const auto right = manager.model().groupForTab(kept);
         QTRY_VERIFY(workspace.window(window));
@@ -123,62 +123,27 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(host));
         auto* dock = host->contentItem()->findChild<quick::DockSurfaceItem*>();
         QTRY_VERIFY(dock->group(left) && dock->group(right) && dock->group(left)->count() == 2);
-        const auto windowOf = [&](TabId tab) { return manager.model().group(manager.model().groupForTab(tab))->windowId; };
 
-        // Torn out of its strip, the tab's window moves in the system's loop
-        // under the pointer; over the other strip the gap opens, and the tab
-        // drops there.
-        const auto start = tabPoint(dock->group(left), torn);
-        const auto below = start + QPoint(40, 200);
-        QQuickWindow* carrier = nullptr;
-        const auto onStrip = [&] { return tabPoint(dock->group(right), kept) + QPoint(30, 0); };
-        // Over the strip the drag holds the mouse, the window hides and the
-        // strip paints the tab at the pointer, beside its gap.
-        const auto overStrip = [&] {
-            auto* view = dock->group(right);
-            return !inSystemMove() && carrier->opacity() == 0.0 && !view->insertionPreviewRectGlobal().isEmpty()
-                && view->incomingRectGlobal().contains(QCursor::pos());
-        };
-        auto error = drive(host, {
-            {"press", [] { return true; }, [&] { pointer(host, start); native_input::leftButton(host, true); }},
-            {"lift", [] { return QGuiApplication::mouseButtons().testFlag(Qt::LeftButton); },
-             [&] { pointer(host, start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 4, 0)); }},
-            {"tear out", [] { return true; }, [&] { pointer(host, below); }},
-            {"system loop", [&] { return windowOf(torn) != window && inSystemMove(); },
-             [&] { carrier = workspace.window(windowOf(torn)); pointer(host, below + QPoint(60, 30)); }},
-            {"follow", [&] { return carrier && (titlePoint(carrier) - QCursor::pos()).manhattanLength() <= 2; },
-             [&] { pointer(host, onStrip()); }},
-            {"strip", overStrip, [&] { pointer(host, below); }},
-            {"system loop again", [&] { return inSystemMove() && carrier->opacity() == 1.0
-                                            && dock->group(right)->incomingRectGlobal().isEmpty(); },
-             [&] { pointer(host, onStrip()); }},
-            {"strip again", overStrip, [&] { native_input::leftButton(host, false); }},
-        });
-        QVERIFY2(error.isEmpty(), qPrintable(error));
-        QTRY_COMPARE(manager.model().group(right)->tabs, (QVector<TabId>{kept, torn}));
-        QTRY_COMPARE(manager.model().windowOrder().size(), 1);
-        QVERIFY(!inSystemMove());
-
-        // A floating window dragged by its title does the same with its tabs.
+        // The window moves in the system's loop until the strip opens a gap.
         const auto floating = manager.detachTab(floated, WindowKind::Floating);
         QTRY_VERIFY(workspace.window(floating));
         auto* carried = workspace.window(floating);
         carried->setPosition(host->position() + QPoint(80, 220));
         QVERIFY(QTest::qWaitForWindowExposed(carried));
-        QTRY_VERIFY(dock->group(right) && dock->group(right)->count() == 2);
+        QTRY_VERIFY(dock->group(right) && dock->group(right)->count() == 1);
         auto* title = carried->contentItem()->findChild<quick::WindowChromeItem*>(); QVERIFY(title);
         const auto grip = title->mapToGlobal(title->boundingRect().center()).toPoint();
-        error = drive(carried, {
+        const auto error = drive(carried, {
             {"press", [] { return true; }, [&] { pointer(carried, grip); native_input::leftButton(carried, true); }},
             {"carry", [] { return QGuiApplication::mouseButtons().testFlag(Qt::LeftButton); },
              [&] { pointer(carried, grip + QPoint(0, 40)); }},
             {"system loop", [] { return inSystemMove(); },
-             [&] { pointer(host, tabPoint(dock->group(right), torn) + QPoint(30, 0)); }},
+             [&] { pointer(host, tabPoint(dock->group(right), kept) + QPoint(30, 0)); }},
             {"gap", [&] { return !dock->group(right)->insertionPreviewRectGlobal().isEmpty(); },
              [&] { native_input::leftButton(carried, false); }},
         });
         QVERIFY2(error.isEmpty(), qPrintable(error));
-        QTRY_COMPARE(manager.model().group(right)->tabs, (QVector<TabId>{kept, torn, floated}));
+        QTRY_COMPARE(manager.model().group(right)->tabs, (QVector<TabId>{kept, floated}));
         QTRY_VERIFY(!manager.model().window(floating));
         QVERIFY(!inSystemMove());
     }
@@ -241,7 +206,9 @@ private slots:
              [&] { pointer(host, start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 4, 0)); }},
             {"tear out", [] { return true; }, [&] { pointer(host, outside); }},
             {"system loop", [&] { return windowOf(moving) != window && inSystemMove(); },
-             [&] { carrier = workspace.window(windowOf(moving)); pointer(host, atFirst()); }},
+             [&] { carrier = workspace.window(windowOf(moving)); pointer(host, outside + QPoint(60, 30)); }},
+            {"follow", [&] { return carrier && (titlePoint(carrier) - QCursor::pos()).manhattanLength() <= 2; },
+             [&] { pointer(host, atFirst()); }},
             {"strip", overStrip, [&] { firstGap = gap(); pointer(host, atLast()); }},
             {"gap follows", [&] { return overStrip() && gap() != firstGap; }, [&] { pointer(host, outside); }},
             {"system loop again", inLoop, [&] { pointer(host, atFirst()); }},

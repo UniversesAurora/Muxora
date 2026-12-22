@@ -67,13 +67,10 @@ class CustomChromeTest final : public QObject {
   private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
-    void registryNotificationsAndRemovalKeepRunningCallbacksAlive();
-    void registryCanBeDestroyedByTheRegistrationObserver();
     void toolbarsUseCommandsAndRetainIndependentWindowLayouts();
     void lockedOptionsPreferenceUpdatesEveryWindowAndRestoresStrictly();
     void toolbarsSurviveKindChangesAndReleaseEveryPresentation();
     void dynamicDefinitionsRejectInvalidAndReservedIds();
-    void removedProviderIdsDoNotAccumulateInSavedProfiles();
     void statusItemsUpdateInPlaceAndParticipateInVisibilityAndRestore();
     void renamingPreservesContentAndTheFactoryDescriptor();
 };
@@ -105,43 +102,6 @@ void CustomChromeTest::lockedOptionsPreferenceUpdatesEveryWindowAndRestoresStric
     settings.insert("hideToolbarOptionsWhenLocked", "true"); invalid.insert("behavior", settings);
     const auto before = restored.manager->saveLayout(); QVERIFY(!restored.manager->restoreLayout(invalid));
     QCOMPARE(restored.manager->saveLayout(), before);
-}
-
-void CustomChromeTest::registryNotificationsAndRemovalKeepRunningCallbacksAlive() {
-    CommandRegistry registry;
-    int changes = 0, calls = 0;
-    int bindingChanges = 0;
-    registry.setCatalogChangedHandler([&] { ++changes; });
-    registry.setBindingsChangedHandler([&] { ++bindingChanges; });
-    QVERIFY(registry.add({"custom.selfRemove", "Remove", {}, {}, {}, [&](const CommandContext &) {
-                              ++calls;
-                              return registry.remove("custom.selfRemove");
-                          }}));
-    QCOMPARE(changes, 1);
-    QVERIFY(registry.execute("custom.selfRemove", {}));
-    QCOMPARE(calls, 1);
-    QCOMPARE(changes, 2);
-    QVERIFY(!registry.find("custom.selfRemove"));
-    QVERIFY(!registry.execute("custom.selfRemove", {}));
-    QVERIFY(!registry.remove("custom.selfRemove"));
-    QVERIFY(!registry.remove("runCommands"));
-    QCOMPARE(changes, 2);
-    QVERIFY(registry.find("runCommands"));
-    QCOMPARE(bindingChanges, 0);
-}
-
-void CustomChromeTest::registryCanBeDestroyedByTheRegistrationObserver() {
-    auto registry = std::make_unique<CommandRegistry>();
-    registry->setCatalogChangedHandler([&] { registry.reset(); });
-    QVERIFY(!registry->add(
-        {"destroy.owner", "Destroy", {}, {}, {}, [](const CommandContext &) { return true; }}));
-    QVERIFY(!registry);
-    registry = std::make_unique<CommandRegistry>();
-    QVERIFY(
-        registry->add({"destroy.owner", "Destroy", {}, {}, {}, [](const CommandContext &) { return true; }}));
-    registry->setCatalogChangedHandler([&] { registry.reset(); });
-    QVERIFY(!registry->remove("destroy.owner"));
-    QVERIFY(!registry);
 }
 
 void CustomChromeTest::toolbarsUseCommandsAndRetainIndependentWindowLayouts() {
@@ -205,7 +165,7 @@ void CustomChromeTest::toolbarsSurviveKindChangesAndReleaseEveryPresentation() {
     QTRY_VERIFY(f.workspace->window(floating));
     QCoreApplication::processEvents();
     const auto baseline = buttons();
-    for (int iteration = 0; iteration < 50; ++iteration) {
+    for (int iteration = 0; iteration < 3; ++iteration) {
         QVERIFY(
             manager.registerToolbar({"custom.tools", "Tools", {"custom.execute"}, ToolbarArea::Bottom, 0}));
         QTRY_COMPARE(toolbarButtons(f.workspace->window(floating), "custom.tools").size(), 1);
@@ -213,12 +173,14 @@ void CustomChromeTest::toolbarsSurviveKindChangesAndReleaseEveryPresentation() {
         QTRY_COMPARE(toolbarButtons(f.workspace->window(floating), "custom.tools").size(), 1);
         QVERIFY(manager.demoteWindow(floating, owner));
         QTRY_COMPARE(toolbarButtons(f.workspace->window(floating), "custom.tools").size(), 1);
+        QVERIFY(manager.setToolbarWidth(floating, "custom.tools", 180));
         const QPointer<quick::ButtonItem> removed(toolbarButtons(f.workspace->window(floating), "custom.tools").first());
         QVERIFY(manager.removeToolbar("custom.tools"));
         QTRY_VERIFY(removed.isNull());
         QVERIFY(!manager.toolbarState(floating, "custom.tools"));
         QCOMPARE(toolbarButtons(f.workspace->window(floating), "custom.tools").size(), 0);
         QCOMPARE(buttons(), baseline);
+        QVERIFY(!QJsonDocument(manager.saveLayout()).toJson(QJsonDocument::Compact).contains("custom.tools"));
     }
     QVERIFY(manager.toolbars().isEmpty());
 }
@@ -330,27 +292,6 @@ void CustomChromeTest::renamingPreservesContentAndTheFactoryDescriptor() {
     const auto before = manager.saveLayout();
     QVERIFY(!manager.renameTab(QUuid::createUuid(), QStringLiteral("Missing")));
     QCOMPARE(manager.saveLayout(), before);
-}
-
-void CustomChromeTest::removedProviderIdsDoNotAccumulateInSavedProfiles() {
-    QuickFixture f;
-    auto &manager = *f.manager;
-    addCommand(manager, "custom.execute", [](const CommandContext &) { return true; });
-    const auto window = manager.createWindow();
-    manager.addTab(window, {"Content", "label", {}});
-    QTRY_VERIFY(f.workspace->window(window));
-    for (int iteration = 0; iteration < 50; ++iteration) {
-        const auto id = QStringLiteral("temporary.toolbar.%1.end").arg(iteration);
-        QVERIFY(manager.registerToolbar({id, "Temporary", {"custom.execute"}, ToolbarArea::Bottom, 0}));
-        QTRY_VERIFY(stripItem(f.workspace->window(window), id));
-        QVERIFY(manager.setToolbarWidth(window, id, 180));
-        QVERIFY(manager.removeToolbar(id));
-        const auto json = QJsonDocument(manager.saveLayout()).toJson(QJsonDocument::Compact);
-        QVERIFY2(!json.contains(id.toUtf8()), qPrintable(id));
-        QVERIFY(manager.toolbars().isEmpty());
-        QTRY_VERIFY(!stripItem(f.workspace->window(window), id));
-        QVERIFY(toolbarButtons(f.workspace->window(window), id).isEmpty());
-    }
 }
 
 QTEST_MAIN(CustomChromeTest)

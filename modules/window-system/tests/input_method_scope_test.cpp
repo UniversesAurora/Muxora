@@ -15,9 +15,11 @@ public:
     int current = 1;
     int reads = 0;
     QVector<int> restored;
-    InputMethodState capture(QWindow*) override { ++reads; return current; }
-    void restore(const InputMethodState& value, QWindow*) override {
-        current = std::any_cast<int>(value); restored.append(current);
+    QWindow* capturedFrom = nullptr;
+    QWindow* restoredTo = nullptr;
+    InputMethodState capture(QWindow* window) override { ++reads; capturedFrom = window; return current; }
+    void restore(const InputMethodState& value, QWindow* window) override {
+        current = std::any_cast<int>(value); restored.append(current); restoredTo = window;
     }
 };
 struct ModelFixture {
@@ -109,6 +111,21 @@ private slots:
         f.scopes.focus(f.model, f.firstPane, nullptr);
         const auto current = f.backend->current;
         QCOMPARE(current, scope >= int(InputMethodScope::Tab) || scope == 0 ? 80 : 70);
+    }
+    // A tab moved to another window takes its state there, and leaving it
+    // reads that window.
+    void aMovedTabsStateFollowsItToItsWindow() {
+        ModelFixture f;
+        QWindow first, second;
+        f.scopes.synchronize(f.model); f.scopes.focus(f.model, f.firstPane, &first);
+        f.backend->current = 77;
+        QVERIFY(f.model.moveTabToWindow(f.first, f.model.createWindow()));
+        f.scopes.synchronize(f.model); f.scopes.focus(f.model, f.firstPane, &second);
+        QCOMPARE(f.backend->current, 77);
+        QCOMPARE(f.backend->capturedFrom, &first); QCOMPARE(f.backend->restoredTo, &second);
+        f.scopes.focus(f.model, f.secondPane, &first);
+        QCOMPARE(f.backend->current, 1);
+        QCOMPARE(f.backend->capturedFrom, &second); QCOMPARE(f.backend->restoredTo, &first);
     }
     void deletedActiveRangeRestoresSurvivingRange() {
         ModelFixture f;
