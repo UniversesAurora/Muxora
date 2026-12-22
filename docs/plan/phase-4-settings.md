@@ -4,7 +4,7 @@
 
 **阶段约束**：
 
-- 每类数据放在哪个文件按 [设置设计 §2](../design/settings-and-commands-design.md#2-文件划分) 的表格。
+- 每类数据放在哪个文件按 [数据存放](../design/data-storage-design.md#现有数据) 的表格。
 - 设置 ID 沿用现有设置页已经显示的 ID，不改名：
 
   | 现有 ID | 对应字段 |

@@ -26,7 +26,8 @@
 | [Quick 呈现](design/quick-rendering-design.md) | 场景图、帧驱动、资源预算 |
 | [界面设计规范](design/ui-design-system.md) | 尺寸、字体、交互规则和组件规格 |
 | [主题系统](design/theme-system-design.md) | 颜色注册表、主题定义和切换 |
-| [设置与命令](design/settings-and-commands-design.md) | 设置文件、命令、快捷键、翻译、启动参数 |
+| [数据存放](design/data-storage-design.md) | 有哪些文件，新增的数据该放哪个文件 |
+| [设置与命令](design/settings-and-commands-design.md) | 设置项、命令、快捷键、翻译、启动参数 |
 | [窗格活动](design/pane-activity-design.md) | 通知、进度和运行状态的记录与显示 |
 | [启动时恢复会话](design/session-restore-design.md) | 恢复布局、连接和终端历史 |
 | [本地终端](design/local-terminal-design.md) | 本机 shell 的来源、启动和目录跟随 |
