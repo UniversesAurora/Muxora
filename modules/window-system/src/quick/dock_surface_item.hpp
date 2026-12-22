@@ -105,6 +105,7 @@ public:
     // The active group's page as a picture, and a picture shown over one
     // group's pages (tab strip design 6.4); a null group clears it.
     [[nodiscard]] QImage activeContentPicture() const;
+    void takeActiveContentPicture(std::function<void(QImage)> taken) const;
     void showContentPreview(GroupId group, const QImage& picture);
     // The gap in one rail; no edge closes it. The extent is the carried
     // tabs' length along that rail.

@@ -29,6 +29,8 @@
 #include <QRegularExpression>
 #include <QTest>
 #include <QWheelEvent>
+#include <QQmlEngine>
+#include <QQmlComponent>
 #include <algorithm>
 
 using namespace window_system;
@@ -965,6 +967,52 @@ private slots:
         QTest::mouseRelease(from, Qt::LeftButton, {}, onRail);
         QTRY_COMPARE(manager.model().autoHiddenTabs(source, Edge::Left), (QVector<TabId>{railed, first, second}));
         QVERIFY(!manager.model().folder(folder));
+    }
+
+    // The picture taken for a drag, shown over the page it was taken from,
+    // changes nothing: the card shows through where the page is transparent.
+    void aCarriedPictureLooksLikeThePage()
+    {
+        WindowManager manager;
+        QuickWorkspace workspace(manager);
+        QQmlEngine engine;
+        workspace.setContentFactory([&engine](const TabOptions&, PaneId) {
+            QQmlComponent component(&engine);
+            component.setData("import QtQuick\nItem { Rectangle { x: 20; y: 20; width: 80; height: 60; color: '#c03020' }\n"
+                              "Rectangle { x: 60; y: 50; width: 90; height: 70; color: '#6020a0ff' } }", {});
+            return qobject_cast<QQuickItem*>(component.create());
+        });
+        const auto id = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Page"), QSize(520, 380)});
+        const auto tab = manager.addTab(id, named(QStringLiteral("Page")));
+        QTRY_VERIFY(workspace.window(id));
+        auto* window = workspace.window(id);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* dock = window->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QTRY_VERIFY(dock && dock->group(manager.model().groupForTab(tab)));
+        auto* group = dock->group(manager.model().groupForTab(tab));
+        // Once the group's shadow has settled on the window's focus.
+        QTRY_VERIFY(window->isActive());
+        QImage page;
+        QTRY_VERIFY([&] {
+            const auto previous = std::exchange(page, group->pagePicture().convertToFormat(QImage::Format_RGB32));
+            return previous == page;
+        }());
+        QImage taken;
+        group->takePagePicture([&](QImage picture) { taken = std::move(picture); });
+        QTRY_VERIFY(!taken.isNull());
+        QCOMPARE(taken.size(), page.size());
+        QCOMPARE(taken.devicePixelRatio(), page.devicePixelRatio());
+        workspace.content(manager.model().tab(tab)->activePane)->setOpacity(0);
+        QVERIFY(group->pagePicture().convertToFormat(QImage::Format_RGB32) != page);
+        group->setContentPreview(taken);
+        const auto shown = group->pagePicture().convertToFormat(QImage::Format_RGB32);
+        int difference = 0;
+        for (int y = 0; y < page.height(); ++y) for (int x = 0; x < page.width(); ++x) {
+            const auto a = page.pixel(x, y), b = shown.pixel(x, y);
+            difference = std::max({difference, std::abs(qRed(a) - qRed(b)), std::abs(qGreen(a) - qGreen(b)), std::abs(qBlue(a) - qBlue(b))});
+        }
+        // Translucent parts blend once more through the picture, which rounds.
+        QVERIFY2(difference <= 2, qPrintable(QString::number(difference)));
     }
 
     void aFloatingWindowDraggedByItsTitleJoinsAStrip()

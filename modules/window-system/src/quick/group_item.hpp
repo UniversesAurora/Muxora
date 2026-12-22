@@ -105,6 +105,9 @@ public:
     // The shown page as a picture, global device pixels at the window's
     // ratio; null without a page.
     [[nodiscard]] QImage pagePicture() const;
+    // The same with the next frame, without holding the GUI thread for it;
+    // the page's transparent parts stay so.
+    void takePagePicture(std::function<void(QImage)> taken) const;
     // A picture over the pages while a carried tab is over the strip; a
     // null one shows the pages again.
     void setContentPreview(QImage picture);
@@ -174,6 +177,7 @@ private:
     PathItem* card_;
     PathItem* corners_;
     QQuickItem* content_;
+    QQuickItem* pageLayer_;
     PictureItem* preview_ = nullptr;
     ButtonItem* create_;
     ButtonItem* types_;

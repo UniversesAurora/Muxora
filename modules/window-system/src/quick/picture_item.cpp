@@ -4,6 +4,7 @@
 #include <QQuickWindow>
 #include <QSGImageNode>
 #include <QSGRectangleNode>
+#include <algorithm>
 
 namespace window_system::quick {
 namespace {
@@ -11,13 +12,14 @@ namespace {
 class PictureNode final : public QSGNode {
 public:
     explicit PictureNode(QQuickWindow& window)
-        : fill(window.createRectangleNode()), image(window.createImageNode())
+        : right(window.createRectangleNode()), below(window.createRectangleNode()), image(window.createImageNode())
     {
-        appendChildNode(fill); appendChildNode(image);
+        appendChildNode(right); appendChildNode(below); appendChildNode(image);
         image->setOwnsTexture(true);
         image->setFiltering(QSGTexture::Nearest);
     }
-    QSGRectangleNode* fill;
+    QSGRectangleNode* right;
+    QSGRectangleNode* below;
     QSGImageNode* image;
 };
 
@@ -50,11 +52,14 @@ QSGNode* PictureItem::updatePaintNode(QSGNode* previous, UpdatePaintNodeData*)
         return nullptr;
     }
     auto* node = previous ? static_cast<PictureNode*>(previous) : new PictureNode(*window());
-    node->fill->setRect(boundingRect());
-    node->fill->setColor(fill_);
+    // Beside the picture only: it may be transparent.
+    const auto size = picture_.deviceIndependentSize();
+    const auto beside = [&](QSGRectangleNode* fill, const QRectF& rect) { fill->setRect(rect.isValid() ? rect : QRectF()); fill->setColor(fill_); };
+    beside(node->right, QRectF(size.width(), 0, width() - size.width(), std::min(size.height(), height())));
+    beside(node->below, QRectF(0, size.height(), width(), height() - size.height()));
     if (std::exchange(pictureChanged_, false)) {
         node->image->setTexture(window()->createTextureFromImage(picture_));
-        node->image->setRect(QRectF(QPointF(), picture_.deviceIndependentSize()));
+        node->image->setRect(QRectF(QPointF(), size));
     }
     return node;
 }

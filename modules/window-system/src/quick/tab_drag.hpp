@@ -148,7 +148,11 @@ private:
     bool carrierCompact_ = false;
     // Over a strip or a rail the target paints the tabs; the window hides.
     bool carrierHidden_ = false;
-    // The carried content, taken as the window turns compact over a strip.
+    // The carried content, taken while the window is carried in the open and
+    // shown by the target once it is over a strip.
+    void takeCarriedPicture();
+    QImage carriedPicture_;
+    quint64 pictureRequest_ = 0;
     QImage contentPicture_;
     bool updateQueued_ = false;
     bool layoutMoved_ = false;

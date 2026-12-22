@@ -17,6 +17,7 @@
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainterPath>
+#include <QQuickItemGrabResult>
 #include <QQuickWindow>
 #include <QTimer>
 #include <algorithm>
@@ -76,7 +77,7 @@ void setText(TabLabelTextItem* item, const QRect& area, const QString& text, con
 GroupItem::GroupItem(const Theme& theme, QQuickItem* parent)
     : QQuickItem(parent), theme_(theme), bar_(new TabBarItem(theme, this)),
       surface_(new GroupSurfaceItem(this)), card_(new PathItem(this)), corners_(new PathItem(this)),
-      content_(new QQuickItem(this)),
+      content_(new QQuickItem(this)), pageLayer_(new QQuickItem(content_)),
       create_(new ButtonItem(theme, this)), types_(new ButtonItem(theme, this)),
       list_(new ButtonItem(theme, this)), count_(new ButtonItem(theme, this)),
       iconMode_(new ButtonItem(theme, this)), name_(new TabLabelTextItem(this)),
@@ -277,7 +278,7 @@ void GroupItem::setForegroundLayer(QQuickItem* layer) { bar_->setForegroundLayer
 void GroupItem::addTab(QQuickItem* page, const QIcon& icon, const QString& title, TabId id)
 {
     pages_.insert(id, page);
-    if (page) { page->setParentItem(content_); page->setVisible(false); }
+    if (page) { page->setParentItem(pageLayer_); page->setVisible(false); }
     bar_->edit([&] {
         auto& strip = bar_->controller();
         const int index = strip.addTab(icon, title);
@@ -317,7 +318,7 @@ void GroupItem::resolvePage(TabId tab)
     QPointer<QQuickItem> page = pageRequested(tab);
     if (!alive || !page || !pages_.contains(tab)) return;
     pages_.insert(tab, page);
-    page->setParentItem(content_);
+    page->setParentItem(pageLayer_);
 }
 
 void GroupItem::showCurrentPage()
@@ -330,7 +331,7 @@ void GroupItem::showCurrentPage()
     if (shownPage_) shownPage_->setVisible(false);
     shownPage_ = page;
     if (page) {
-        page->setParentItem(content_);
+        page->setParentItem(pageLayer_);
         page->setPosition({}); page->setSize(content_->size());
         page->setVisible(true);
     }
@@ -551,15 +552,23 @@ QImage GroupItem::pagePicture() const
     return picture;
 }
 
+void GroupItem::takePagePicture(std::function<void(QImage)> taken) const
+{
+    if (!shownPage_ || !shownPage_->isVisible() || !window_ || !window_->isVisible()) return;
+    const auto grab = content_->grabToImage();
+    // Kept until the render thread is done with it.
+    if (grab) connect(grab.data(), &QQuickItemGrabResult::ready, content_, [grab, taken = std::move(taken)] { taken(grab->image()); },
+                      Qt::SingleShotConnection);
+}
+
 void GroupItem::setContentPreview(QImage picture)
 {
+    // The page is not drawn under its stand-in; the card shows through both.
+    pageLayer_->setOpacity(picture.isNull() ? 1 : 0);
     if (picture.isNull()) { if (preview_) preview_->setVisible(false); return; }
     // Shown on every move; the same picture uploads once.
     if (preview_ && preview_->isVisible() && preview_->picture().cacheKey() == picture.cacheKey()) return;
-    if (!preview_) {
-        preview_ = new PictureItem(content_);
-        preview_->setZ(1);
-    }
+    if (!preview_) preview_ = new PictureItem(content_);
     preview_->setPicture(std::move(picture));
     preview_->setSize(content_->size());
     preview_->setVisible(true);

@@ -872,6 +872,12 @@ QImage DockSurfaceItem::activeContentPicture() const
     return view ? view->pagePicture() : QImage{};
 }
 
+void DockSurfaceItem::takeActiveContentPicture(std::function<void(QImage)> taken) const
+{
+    const auto* window = manager_.model().window(window_);
+    if (const auto view = window ? groups_.value(window->activeGroup) : QPointer<GroupItem>{}) view->takePagePicture(std::move(taken));
+}
+
 void DockSurfaceItem::showContentPreview(GroupId group, const QImage& picture)
 {
     if (previewGroup_ != group)

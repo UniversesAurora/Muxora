@@ -8,8 +8,8 @@
 namespace window_system::quick {
 
 // A still picture of content (tab strip design 6.4): at its own size from the top left, the rest of the
-// item filled with the picture's bottom-right color. A null picture draws
-// nothing.
+// item filled with the picture's bottom-right color. A picture may be
+// transparent; a null one draws nothing.
 class PictureItem final : public QQuickItem {
     Q_OBJECT
 public:

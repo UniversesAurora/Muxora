@@ -135,6 +135,7 @@ void TabDrag::beginWindow(WindowId window, QPoint pressGlobal)
         offset_ = QPoint(quickWindow->width() / 2, WindowChromeItem::rowHeight() / 2);
     }
     quickWindow->setMouseGrabEnabled(true);
+    takeCarriedPicture();
     track(pressGlobal);
     queueSystemMove();
 }
@@ -314,7 +315,8 @@ void TabDrag::stop(bool restoreCarrier)
 #endif
     revealTimer_.stop();
     revealCandidate_ = revealedWindow_ = {};
-    contentPicture_ = {};
+    contentPicture_ = carriedPicture_ = {};
+    ++pictureRequest_;
     qApp->removeNativeEventFilter(this);
     qApp->removeEventFilter(this);
     QGuiApplication::restoreOverrideCursor();
@@ -369,6 +371,7 @@ bool TabDrag::detach(QPoint global)
     offset_ = QPoint(window->width() / 2, WindowChromeItem::rowHeight() / 2);
     window->setPosition(global - offset_);
     window->setMouseGrabEnabled(true);
+    takeCarriedPicture();
     queueSystemMove();
     return true;
 }
@@ -505,8 +508,11 @@ TabDragVisual TabDrag::carriedLabel(DockSurfaceItem& target)
     auto* carrier = surfaces_(movingWindow_);
     if (!carrier) return {};
     if (!std::exchange(carrierCompact_, true)) {
-        // The target shows this picture as if its tab were already there; it is taken once, before the window shrinks.
-        contentPicture_ = carrier->activeContentPicture();
+        // The target shows this picture as if its tab were already there. Without one from this screen, as when the
+        // strip is reached before the window's first frame, it is taken now, before the window shrinks.
+        const bool ready = !carriedPicture_.isNull() && moving_ && carriedPicture_.devicePixelRatio() == moving_->effectiveDevicePixelRatio();
+        contentPicture_ = ready ? std::exchange(carriedPicture_, {}) : carrier->activeContentPicture();
+        ++pictureRequest_;
         carrier->setDragPresentation(true);
     }
     carrier->setDragTabStyle(target, target_.group, target_.insertionSticky);
@@ -520,6 +526,17 @@ void TabDrag::restoreCarrier()
     contentPicture_ = {};
     if (!std::exchange(carrierCompact_, false)) return;
     if (auto* carrier = surfaces_(movingWindow_)) carrier->setDragPresentation(false);
+    if (active_) takeCarriedPicture();
+}
+
+void TabDrag::takeCarriedPicture()
+{
+    carriedPicture_ = {};
+    const auto* carrier = surfaces_(movingWindow_);
+    if (!carrier) return;
+    carrier->takeActiveContentPicture([self = QPointer<TabDrag>(this), request = ++pictureRequest_](QImage picture) {
+        if (self && self->pictureRequest_ == request) self->carriedPicture_ = std::move(picture);
+    });
 }
 
 void TabDrag::finish(QPoint global)
