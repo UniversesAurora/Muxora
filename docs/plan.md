@@ -50,6 +50,7 @@
 - 用户报告过悬停最大化按钮时没有出现贴靠布局，没能复现。
 - 测试偶发失败，原因没查明：工具栏原生菜单的“第二次点击”；`window-system.lua` 的 `panelPoliciesCanBeConfiguredWithoutNestedExecution`；`chrome-interaction` 按 Esc 时崩溃过一次。
 - 展开多行标签和相邻标签切换时，每轮还有 1–2 帧约 30 毫秒。
+- 主题尺寸里的 `tabHeight`（Lua 里是 `tab_height`）已经没有作用，标签行高由 `TabMetrics::rowHeight` 决定。要么接上，要么从公开 API 和 Lua 里删掉。
 - 高对比度主题下，没有焦点的卡片在圆角处的边线略细。
 - 5.2 内置编辑器的方案和现状冲突：Scintilla 的 Qt 控件 `ScintillaEditBase` 是 `QWidget`，而程序已经不链接 Qt Widgets。开工前重选做法，并改 [编辑器设计](design/text-editor-design.md)。7.2 的终端显示方案同样要按 Quick 重写。
 - 从没验证过：多块不同缩放的屏幕、ASan 和长时间运行、Windows 10。
@@ -66,4 +67,4 @@
 
 - 参照 Visual Studio 和 VS Code，遵守 [界面设计规范](design/ui-design-system.md)。颜色用 [主题系统](design/theme-system-design.md) 的颜色 ID（2.3 之前用 `Theme` 令牌），不写具体颜色值。
 - 同一类界面只用一种组件：选择和单值输入用快速输入（8.4），确认用统一对话框（8.6），通知用系统通知（8.7）。不开阻塞的事件循环。
-- 完成时在浅色、深色、黑色下各看一遍尺寸、状态、键盘路径、焦点返回和 `Esc`。自动化测试覆盖键盘和焦点，外观由用户试用。
+- 完成时按 [评审与验收](design/ui-design-system.md#6-评审与验收) 检查，外观由用户试用。

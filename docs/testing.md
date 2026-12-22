@@ -66,10 +66,11 @@ pwsh tools/tests/quiet-desktop.ps1 -Elevate pwsh tools/verify.ps1               
 pwsh tools/test-summary.ps1 -BuildDirectory out/build/dev-release -Output out/test-results/summary.json          # 统计用例数
 ```
 
-只跑几个套件时直接用 CTest：
+只跑几个套件时加 `-TestName <正则>`，匹配 CTest 里的套件全名，例如 `window-system.tab-layout`：
 
 ```powershell
-. ./tools/toolchain.ps1; $tc = Enter-Toolchain (Resolve-QtKit "" (Get-Location).Path); try { & $tc.Ctest --test-dir out/build/dev-debug -R "tab-layout|pinned-layout" -LE desktop --no-tests=error --output-on-failure } finally { Exit-Toolchain $tc }
+pwsh tools/build.ps1 -Configuration Debug -Test -TestName "tab-layout|pinned-layout"                                                  # 不占用桌面的套件
+pwsh tools/tests/quiet-desktop.ps1 -Elevate pwsh tools/build.ps1 -Configuration Debug -Test -TestName "quick-tab-strip"  # 桌面套件
 ```
 
 - `desktop` 套件一律经 `quiet-desktop.ps1 -Elevate` 整批运行：它收起已打开的窗口，等测试和子进程全部结束后恢复，全程保持屏幕亮着。脚本自己的选项写在被测命令前面。恢复失败时用 `-Restore`。

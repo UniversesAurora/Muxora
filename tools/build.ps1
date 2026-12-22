@@ -5,6 +5,8 @@ param(
     [switch]$Test,
     # CTest label regex for -Test: model, widget, desktop or a combination such as 'model|widget'.
     [string]$TestLabel,
+    # CTest name regex for -Test, for example 'tab-layout|pinned-layout'.
+    [string]$TestName,
     [switch]$Run,
     # Passed to Muxora by -Run.
     [string[]]$RunArguments,
@@ -57,9 +59,11 @@ try {
             New-Item -ItemType Directory -Path $taskTestOutput -Force | Out-Null
             $taskCtestArguments = @('--test-dir', $taskBuild, '--output-on-failure', '--no-tests=error')
             $taskJunitName = $taskPreset
-            if ($TestLabel) {
-                $taskCtestArguments += @('-L', $TestLabel)
-                $taskJunitName += '-' + ($TestLabel -replace '[^A-Za-z0-9_-]+', '-')
+            foreach ($taskFilter in @(@('-L', 'label', $TestLabel), @('-R', 'name', $TestName))) {
+                $taskOption, $taskKind, $taskPattern = $taskFilter
+                if (-not $taskPattern) { continue }
+                $taskCtestArguments += @($taskOption, $taskPattern)
+                $taskJunitName += "-$taskKind-" + ($taskPattern -replace '[^A-Za-z0-9_-]+', '-')
             }
             $taskCtestArguments += @('--output-junit', (Join-Path $taskTestOutput "$taskJunitName.xml"))
             Invoke-Checked $taskCtest $taskCtestArguments

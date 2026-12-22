@@ -140,7 +140,7 @@ Muxora 的 `src/workspace_host/` 只提供业务内容工厂、命令、状态�
 
 ## 5. V0 外观基准
 
-**V0 以用户提供的 Visual Studio 2019 之后的截图为直接参考，使用紫罗兰色系。** 参考对象是 Visual Studio，不是 Visual Studio Code。此前讨论的 Aero 作为未来主题扩展，当前不作为默认外观。
+**V0 以用户提供的 Visual Studio 2019 之后的截图为直接参考，使用紫罗兰色系。** 参考对象是 Visual Studio，不是 Visual Studio Code。截图不在仓库里，各设计文档的文字就是验收依据，写不到的外观问用户。此前讨论的 Aero 作为未来主题扩展，当前不作为默认外观。
 
 首个预览暂不设计或添加应用 logo；顶部先提供菜单、工具与标题按钮。后续应用标识通过宿主接口接入，不把固定 logo 放入通用窗口模块。
 
