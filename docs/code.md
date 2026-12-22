@@ -59,11 +59,24 @@
 
 ## 用好 Qt
 
-- 先查当前版本的文档有没有现成的类，不用标为过时的接口。
-- 阴影和模糊用自己缓存的图或 `QtQuick.Effects`，不用 `Qt5Compat.GraphicalEffects`；自定义 GPU 内容用 RHI，不用 `QOpenGLWidget`。
-- 异步用 `QThreadPool`、`QtConcurrent`、`QFuture::then`，不继承 `QThread` 重写 `run`。
-- QML 用带类型的属性、`required property` 和 `QML_ELEMENT`，不用 `var` 属性和运行时绑定。
-- 注意容器隐式共享，循环里不要意外 detach。
+写新功能前先查当前版本的文档有没有现成的类。有下面任一情况就不用老的，换成新的；改到的代码里有老写法也顺手换掉：
+
+- 文档标了 deprecated 或 obsolete；
+- 文档推荐了别的类或写法来做同一件事；
+- 没有标过时，但有更新的类做同一件事，而且更快或效果更好。用在热路径上时先实测，确实更好才换。
+
+已经定下的：
+
+| 不用 | 改用 | 原因 |
+| --- | --- | --- |
+| Qt Widgets、样式表 | Qt Quick、主题颜色 | 见 [Qt Quick 呈现](decisions.md#qt-quick-呈现) |
+| `QGraphicsEffect`、`Qt5Compat.GraphicalEffects` | 自己缓存的图，或 `QtQuick.Effects` 的 `MultiEffect`、`RectangularShadow` | 老的每次重绘都重新计算，或者要多次绘制 |
+| `QOpenGLWidget`、直接调用 OpenGL | 场景图节点、`QQuickRhiItem` | 走 Qt 的 RHI，Windows 上用 Direct3D |
+| 继承 `QThread` 重写 `run` | `QThreadPool`、`QtConcurrent`、`QFuture::then` | 线程复用，结果和取消有现成的通路 |
+| `SIGNAL()`、`SLOT()` 字符串连接 | 函数指针写法，绑定 context 对象 | 编译时检查，对象销毁后自动断开。对方是没有公开 C++ 头文件的 QML 类型时除外 |
+| QML 的 `var` 属性、运行时 `Qt.binding` | 带类型的属性、`required property`、`QML_ELEMENT` | 能编译成 C++，绑定更快 |
+
+容器是隐式共享的，循环里不要意外 detach。
 
 ## 目录和模块边界
 
@@ -84,5 +97,5 @@
 
 - 固定版本；一次只升级一个主要依赖，升级后跑受影响的测试并比较性能和内存。每个供应方只经一个适配层接入，不写第三方库缺少的协议、加密或字体整形。
 - Qt 用官方预编译 SDK，装在仓库外，见 [开发环境](development.md#工具链)。libssh 等走 vcpkg manifest；Ghostty 固定官方提交，用它的 CMake wrapper 构建 DLL，Zig 只是开发工具。
-- 自有代码 MIT。Qt 等 LGPL 库动态链接，主程序不链接 GPL-only 的库。新增依赖时更新 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
+- 自有代码 MIT。Qt 等 LGPL 库动态链接，主程序不链接 GPL-only 的库。新增依赖按这条自行判断许可是否合适，更新 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)，并在汇报里告诉用户加了什么、是什么许可。
 - 参考了 `reference/` 里哪个项目的做法，在设计文档里注明来源和许可证。
