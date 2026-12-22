@@ -184,6 +184,7 @@ bool WindowManager::setTabCreationCommands(QString defaultCommand, QStringList c
     return true;
 }
 QStringList WindowManager::tabCreationCommands() const { return d->tabCreationCommands; }
+QString WindowManager::defaultTabCommand() const { return d->defaultTabCommand; }
 bool WindowManager::requestNewTab(WindowId window, GroupId group, QString command, QUuid folder)
 {
     if (!d->model.window(window)) return false;

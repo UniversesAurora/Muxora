@@ -132,6 +132,7 @@ public:
     // the same command handlers as menus, keyboard and the command palette.
     bool setTabCreationCommands(QString defaultCommand, QStringList choices);
     [[nodiscard]] QStringList tabCreationCommands() const;
+    [[nodiscard]] QString defaultTabCommand() const;
     // With `folder`, the tab the command opens joins that tab folder.
     bool requestNewTab(WindowId window, GroupId group = {}, QString command = {}, QUuid folder = {});
     // Asked before anything closes, with every tab that would go.

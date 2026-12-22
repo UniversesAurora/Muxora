@@ -6,24 +6,28 @@
 
 namespace window_system {
 
-const QVector<QPair<QString, QString>>& workspaceToolbarCommands()
+namespace {
+// The commands of the built-in toolbar with their icons.
+QVector<QPair<QString, QString>> workspaceToolbarCommands(const WindowManager& manager)
 {
-    static const QVector<QPair<QString, QString>> commands{
-        {"host.newTab", "add"}, {"workspace.splitGroup.right", "split-horizontal"},
+    QVector<QPair<QString, QString>> commands{{"workspace.splitGroup.right", "split-horizontal"},
         {"pane.split.right", "split-vertical"}, {"workspace.detachFloating", "detach"},
         {"workbench.showCommandPalette", "command"}, {"window.settings", "settings"}, {"layout.save", "save"}};
+    if (const auto newTab = manager.defaultTabCommand(); !newTab.isEmpty()) commands.prepend({newTab, "add"});
     return commands;
 }
+} // namespace
 
 QVector<CommandToolbarDescription> describeCommandToolbars(WindowManager* manager, WindowId window)
 {
     const auto* record = manager->model().window(window);
     if (!record) return {};
     const auto context = manager->context(window);
+    const auto workspaceCommands = workspaceToolbarCommands(*manager);
     auto definitions = manager->toolbars();
     if (record->kind == WindowKind::Workbench) {
         CommandToolbar workspace{"workspace", QCoreApplication::translate("WindowSystem", "Workspace"), {}};
-        for (const auto& command : workspaceToolbarCommands()) workspace.commands.append(command.first);
+        for (const auto& command : workspaceCommands) workspace.commands.append(command.first);
         definitions.prepend(std::move(workspace));
     }
     const QPointer<WindowManager> owner(manager);
@@ -39,7 +43,7 @@ QVector<CommandToolbarDescription> describeCommandToolbars(WindowManager* manage
             item.action = *state;
             item.iconName = QStringLiteral("command");
             if (strip.toolbar.id == QStringLiteral("workspace"))
-                for (const auto& command : workspaceToolbarCommands()) if (command.first == id) { item.iconName = command.second; break; }
+                for (const auto& command : workspaceCommands) if (command.first == id) { item.iconName = command.second; break; }
             item.tooltip = item.action.title + (item.action.shortcut.isEmpty() ? QString() : QStringLiteral("  ") + item.action.shortcut);
             strip.actions.append(std::move(item));
         }

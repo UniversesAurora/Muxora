@@ -12,7 +12,6 @@ struct CommandToolbarDescription {
     QVector<MenuItemDescription> actions;
 };
 
-[[nodiscard]] const QVector<QPair<QString, QString>>& workspaceToolbarCommands();
 [[nodiscard]] QVector<CommandToolbarDescription> describeCommandToolbars(WindowManager* manager, WindowId window);
 // The toolbar area's menu: lock the toolbars, then show or hide each strip.
 [[nodiscard]] QVector<MenuItemDescription> describeToolbarAreaMenu(const ToolbarEditor& editor);
