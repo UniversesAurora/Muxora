@@ -1,0 +1,142 @@
+#pragma once
+
+#include <terminal_core/frame.hpp>
+#include <terminal_core/input.hpp>
+
+#include <QByteArray>
+#include <QByteArrayView>
+#include <array>
+#include <functional>
+#include <memory>
+#include <optional>
+
+namespace terminal_core {
+
+struct Size {
+    int columns = 80;
+    int rows = 24;
+    int cellWidth = 8; // Pixels.
+    int cellHeight = 16;
+
+    friend bool operator==(const Size&, const Size&) = default;
+};
+
+struct Colors {
+    Rgb foreground = 0xffcccccc;
+    Rgb background = 0xff0c0c0c;
+    Rgb cursor = 0; // Zero lets the view choose.
+    // The first 16 of the palette; the rest is the standard colour cube.
+    std::array<Rgb, 16> palette{0xff0c0c0c, 0xffc50f1f, 0xff13a10e, 0xffc19c00, 0xff0037da, 0xff881798, 0xff3a96dd,
+                                0xffcccccc, 0xff767676, 0xffe74856, 0xff16c60c, 0xfff9f1a5, 0xff3b78ff, 0xffb4009e,
+                                0xff61d6d6, 0xfff2f2f2};
+};
+
+struct Options {
+    Size size;
+    Colors colors;
+    // History ends at whichever limit is reached first. It is dropped in
+    // blocks of some hundred lines, so the limits are approximate.
+    qsizetype historyLines = 10'000;
+    qsizetype historyBytes = 64 * 1024 * 1024;
+    // Whether growing the terminal brings lines back from the history. Windows
+    // pseudo consoles redraw their own screen instead and need this off.
+    bool resizeRevealsHistory = true;
+};
+
+struct Progress {
+    enum class State : quint8 { None, Normal, Error, Indeterminate, Paused };
+
+    State state = State::None;
+    int percent = -1; // -1 when not reported.
+};
+
+// A step of a command, reported by the shell's integration (OSC 133).
+struct CommandMark {
+    enum class Kind : quint8 { PromptStart, InputStart, OutputStart, CommandEnd };
+
+    Kind kind = Kind::PromptStart;
+    std::optional<int> exitCode; // CommandEnd only, when reported.
+    QString commandLine;         // OutputStart only, when reported.
+};
+
+// What a terminal tells its owner. Called while the terminal processes output
+// or input, on that thread: they must not call the terminal back, and should
+// only store or post what they are given. Unset ones are skipped.
+struct Events {
+    // Bytes for the program: encoded input and answers to its queries, in the
+    // order in which they have to be sent.
+    std::function<void(QByteArrayView)> output;
+    std::function<void(const QString& title)> titleChanged;
+    // As reported: a file URL (OSC 7) or a plain path (OSC 9;9).
+    std::function<void(const QString& location)> workingDirectoryChanged;
+    std::function<void()> bell;
+    std::function<void(const QString& title, const QString& body)> notification;
+    std::function<void(const Progress&)> progressChanged;
+    std::function<void(const CommandMark&)> commandMark;
+    // The program wants to replace the clipboard (OSC 52). Returns whether
+    // that is allowed. Programs can never read the clipboard.
+    std::function<bool(const QString& text)> clipboardWrite;
+};
+
+enum class PasteResult : quint8 {
+    Sent,
+    // The text could run commands by itself, for example because it has line
+    // breaks and the program did not ask for marked pastes. Nothing was sent.
+    NeedsConfirmation,
+};
+
+// A terminal: takes what a program writes, keeps screen and history, and turns
+// input into what the program expects. It knows nothing of where the bytes
+// come from or how a frame is drawn.
+//
+// Not thread-safe. Its owner uses it from one thread at a time.
+class Terminal final {
+public:
+    explicit Terminal(const Options& options, Events events = {});
+    ~Terminal();
+    Terminal(const Terminal&) = delete;
+    Terminal& operator=(const Terminal&) = delete;
+
+    void write(QByteArrayView bytes);
+
+    void sendKey(const KeyInput& input);
+    // Text from an input method, which is neither a key nor a paste.
+    void sendText(const QString& text);
+    [[nodiscard]] PasteResult paste(const QString& text, bool confirmed = false);
+    void sendFocus(bool focused);
+    // Returns false when the program does not want this event; the view then
+    // selects or scrolls instead.
+    bool sendMouse(const MouseInput& input);
+    [[nodiscard]] bool wantsMouse() const;
+
+    void resize(const Size& size);
+    void setColors(const Colors& colors);
+    // Forgets screen, history and modes, as after a new start.
+    void reset();
+
+    // Rows up are negative.
+    void scroll(int rows);
+    void scrollToRow(qint64 firstRow);
+    void scrollToBottom();
+
+    // The picture to show now. While a program holds its output back to draw
+    // a complete screen, this stays at the last finished one, for a second at
+    // most.
+    [[nodiscard]] Frame frame();
+    // Whether frame() is such a held picture. The program may never finish the
+    // next one, so ask again later even when no more output arrives.
+    [[nodiscard]] bool holdsFrame() const;
+
+    [[nodiscard]] QString title() const;
+    [[nodiscard]] QString workingDirectory() const;
+    [[nodiscard]] bool alternateScreen() const;
+    // Address of the link in a cell of the shown frame; empty without one.
+    [[nodiscard]] QString hyperlinkAt(int column, int row) const;
+    [[nodiscard]] qsizetype memoryBytes() const;
+
+private:
+    class Private;
+    std::unique_ptr<Private> d;
+};
+
+} // namespace terminal_core

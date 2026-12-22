@@ -1,0 +1,40 @@
+cmake_minimum_required(VERSION 3.25)
+project(TerminalCore VERSION 0.1.0 LANGUAGES CXX)
+
+if(PROJECT_IS_TOP_LEVEL)
+    include(CTest)
+endif()
+option(TERMINAL_CORE_BUILD_TESTS "Build terminal core automated tests" ${BUILD_TESTING})
+find_package(Qt6 6.9 REQUIRED COMPONENTS Core)
+
+if(NOT TARGET Muxora::GhosttyVt)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/ghostty"
+        "${CMAKE_CURRENT_BINARY_DIR}/third_party/ghostty")
+endif()
+
+add_library(TerminalCore STATIC
+    include/terminal_core/frame.hpp
+    include/terminal_core/input.hpp
+    include/terminal_core/terminal.hpp
+    src/frame_reader.cpp
+    src/frame_reader.hpp
+    src/handles.hpp
+    src/input_encoder.cpp
+    src/input_encoder.hpp
+    src/terminal.cpp)
+add_library(TerminalCore::Core ALIAS TerminalCore)
+target_compile_features(TerminalCore PUBLIC cxx_std_20)
+target_include_directories(TerminalCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(TerminalCore PUBLIC Qt6::Core PRIVATE Muxora::GhosttyVt)
+
+if(MSVC)
+    target_compile_options(TerminalCore PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(TerminalCore PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(TERMINAL_CORE_BUILD_TESTS)
+    enable_testing()
+    find_package(Qt6 6.9 REQUIRED COMPONENTS Test)
+    add_subdirectory(tests)
+endif()

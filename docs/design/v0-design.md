@@ -361,7 +361,7 @@ Ghostty 当前不支持 Sixel；iTerm2 文件图片序列的解析不等于图�
 
 核心写入字节后，不会自动把应答发送到 SSH。必须接入 `WRITE_PTY` 回调，将回复和输入按顺序送入同一发送队列；标题、响铃、尺寸、剪贴板等副作用也要分别接入。普通 UI 副作用在同步回调中复制或投递；尺寸、设备能力等查询同步返回已准备的数据。回调不做阻塞网络操作，不重入 VT 写入；同步输出的状态捕获按下面的专门规则处理。[终端宿主接口](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/terminal.h)
 
-键盘、鼠标、焦点、粘贴使用上游编码器，并同步当前终端模式。危险粘贴确认时使用固定文本快照；IME 提交作为文本输入处理，不能当成剪贴板粘贴或同时再发送一次按键。[输入编码](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/key/encoder.h)、[粘贴接口](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/paste.h)
+键盘、鼠标、焦点、粘贴使用上游编码器，并同步当前终端模式。程序没有协商扩展键盘协议时，`Ctrl` 组合键按 xterm 的传统控制字符发送（例如 `Ctrl+[` 发 ESC），不用上游默认的 `CSI u`，因为多数程序不认识它。危险粘贴确认时使用固定文本快照；IME 提交作为文本输入处理，不能当成剪贴板粘贴或同时再发送一次按键。[输入编码](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/key/encoder.h)、[粘贴接口](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/paste.h)
 
 渲染读取稳定快照与 dirty rows，避免 UI 同时访问正在变动的状态。收到同步输出开始的 `RENDER_HOLD` 回调时，立即捕获该时点的完整显示状态，不能延后到 UI 再读取。随后继续接收、解析数据，显示保留捕获的画面，结束时提交新画面。宿主设置超时，必要时解除同步输出模式，防止画面永久冻结。具体处理遵循固定版本的 API。[增量渲染接口](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/render.h)、[同步输出宿主规则](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/terminal.h#L1545)
 

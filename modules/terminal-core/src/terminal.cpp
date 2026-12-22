@@ -1,0 +1,384 @@
+#include <terminal_core/terminal.hpp>
+
+#include "frame_reader.hpp"
+#include "handles.hpp"
+#include "input_encoder.hpp"
+
+#include <QElapsedTimer>
+#include <algorithm>
+#include <span>
+
+namespace terminal_core {
+namespace {
+
+using namespace detail;
+
+// The library's advice for how long a program may hold its output back.
+constexpr qint64 longestHoldMs = 1000;
+
+QString text(GhosttyString string)
+{
+    return QString::fromUtf8(reinterpret_cast<const char*>(string.ptr), qsizetype(string.len));
+}
+
+GhosttyString borrowed(QByteArrayView bytes)
+{
+    return {reinterpret_cast<const uint8_t*>(bytes.data()), size_t(bytes.size())};
+}
+
+GhosttyColorRgb color(Rgb rgb)
+{
+    return {uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb)};
+}
+
+template <typename T>
+T get(GhosttyTerminal terminal, GhosttyTerminalData data)
+{
+    T value{};
+    ghostty_terminal_get(terminal, data, &value);
+    return value;
+}
+
+// Callbacks and strings are passed as themselves, everything else by address.
+template <typename T>
+void set(GhosttyTerminal terminal, GhosttyTerminalOption option, const T& value)
+{
+    if constexpr (std::is_pointer_v<T>)
+        ghostty_terminal_set(terminal, option, reinterpret_cast<const void*>(value));
+    else
+        ghostty_terminal_set(terminal, option, &value);
+}
+
+GhosttyTerminal newTerminal(const Size& size)
+{
+    GhosttyTerminal terminal = nullptr;
+    if (ghostty_terminal_new(nullptr, &terminal, uint16_t(size.columns), uint16_t(size.rows)) != GHOSTTY_SUCCESS)
+        throw std::bad_alloc();
+    return terminal;
+}
+
+} // namespace
+
+class Terminal::Private {
+public:
+    Private(const Options& options, Events events)
+        : events(std::move(events))
+        , size(options.size)
+        , terminal(newTerminal(options.size))
+    {
+        GhosttyTerminal t = terminal.get();
+        set(t, GHOSTTY_TERMINAL_OPT_USERDATA, this);
+        set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, size_t(options.historyLines));
+        // Only the limit in bytes can turn the history off altogether.
+        set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES,
+            size_t(options.historyLines > 0 ? options.historyBytes : 0));
+        set(t, GHOSTTY_TERMINAL_OPT_RESIZE_PULL_SCROLLBACK, options.resizeRevealsHistory);
+        // Nothing draws images yet, so programs must not be told they can use them.
+        set(t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, uint64_t(0));
+        resize(options.size);
+        setColors(options.colors);
+        connectEvents();
+    }
+
+    void resize(const Size& newSize)
+    {
+        size = newSize;
+        ghostty_terminal_resize(terminal.get(), uint16_t(size.columns), uint16_t(size.rows), uint32_t(size.cellWidth),
+                                uint32_t(size.cellHeight));
+    }
+
+    void setColors(const Colors& colors)
+    {
+        const bool wasDark = dark;
+        GhosttyTerminal t = terminal.get();
+        const GhosttyColorRgb background = color(colors.background);
+        dark = ghostty_color_perceived_luminance(&background) <= 0.5;
+        set(t, GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, background);
+        set(t, GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, color(colors.foreground));
+        const GhosttyColorRgb cursor = color(colors.cursor);
+        ghostty_terminal_set(t, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, colors.cursor != 0 ? &cursor : nullptr);
+        std::array<GhosttyColorRgb, 256> palette;
+        ghostty_color_palette_default(palette.data());
+        std::ranges::transform(colors.palette, palette.begin(), color);
+        ghostty_terminal_set(t, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, palette.data());
+        if (dark != wasDark && mode(t, GHOSTTY_MODE_REPORT_COLOR_SCHEME))
+            send(dark ? "\x1b[?997;1n" : "\x1b[?997;2n");
+    }
+
+    void send(QByteArrayView bytes) const
+    {
+        if (events.output && !bytes.isEmpty())
+            events.output(bytes);
+    }
+
+    void connectEvents();
+
+    Events events;
+    Size size;
+    bool dark = true;
+    TerminalHandle terminal;
+    FrameReader reader;
+    InputEncoder input;
+    // The finished picture shown while the program draws the next one.
+    std::optional<Frame> held;
+    QElapsedTimer heldSince;
+};
+
+void Terminal::Private::connectEvents()
+{
+    GhosttyTerminal t = terminal.get();
+    set(t, GHOSTTY_TERMINAL_OPT_WRITE_PTY,
+        GhosttyTerminalWritePtyFn([](GhosttyTerminal, void* userdata, const uint8_t* data, size_t length) {
+            static_cast<Private*>(userdata)->send({data, qsizetype(length)});
+        }));
+    set(t, GHOSTTY_TERMINAL_OPT_SIZE,
+        GhosttyTerminalSizeFn([](GhosttyTerminal, void* userdata, GhosttySizeReportSize* out) {
+            const Size& size = static_cast<Private*>(userdata)->size;
+            *out = {uint16_t(size.rows), uint16_t(size.columns), uint32_t(size.cellWidth), uint32_t(size.cellHeight)};
+            return true;
+        }));
+    set(t, GHOSTTY_TERMINAL_OPT_COLOR_SCHEME,
+        GhosttyTerminalColorSchemeFn([](GhosttyTerminal, void* userdata, GhosttyColorScheme* out) {
+            *out = static_cast<Private*>(userdata)->dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT;
+            return true;
+        }));
+    set(t, GHOSTTY_TERMINAL_OPT_RENDER_HOLD,
+        GhosttyTerminalRenderHoldFn([](GhosttyTerminal terminal, void* userdata, bool begins) {
+            auto* d = static_cast<Private*>(userdata);
+            if (!begins) {
+                d->held.reset();
+                return;
+            }
+            d->held = d->reader.read(terminal);
+            d->heldSince.start();
+        }));
+    if (events.titleChanged)
+        set(t, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED,
+            GhosttyTerminalTitleChangedFn([](GhosttyTerminal terminal, void* userdata) {
+                static_cast<Private*>(userdata)->events.titleChanged(
+                    text(get<GhosttyString>(terminal, GHOSTTY_TERMINAL_DATA_TITLE)));
+            }));
+    if (events.workingDirectoryChanged)
+        set(t, GHOSTTY_TERMINAL_OPT_PWD_CHANGED,
+            GhosttyTerminalPwdChangedFn([](GhosttyTerminal terminal, void* userdata) {
+                static_cast<Private*>(userdata)->events.workingDirectoryChanged(
+                    text(get<GhosttyString>(terminal, GHOSTTY_TERMINAL_DATA_PWD)));
+            }));
+    if (events.bell)
+        set(t, GHOSTTY_TERMINAL_OPT_BELL, GhosttyTerminalBellFn([](GhosttyTerminal, void* userdata) {
+                static_cast<Private*>(userdata)->events.bell();
+            }));
+    if (events.notification)
+        set(t, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION,
+            GhosttyTerminalDesktopNotificationFn(
+                [](GhosttyTerminal, void* userdata, const GhosttyTerminalDesktopNotification* notification) {
+                    static_cast<Private*>(userdata)->events.notification(text(notification->title),
+                                                                         text(notification->body));
+                }));
+    if (events.progressChanged)
+        set(t, GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT,
+            GhosttyTerminalProgressReportFn(
+                [](GhosttyTerminal, void* userdata, const GhosttyTerminalProgressReport* report) {
+                    static_assert(int(Progress::State::Paused) == GHOSTTY_TERMINAL_PROGRESS_STATE_PAUSE);
+                    static_cast<Private*>(userdata)->events.progressChanged(
+                        {Progress::State(report->state), report->progress});
+                }));
+    if (events.commandMark)
+        set(t, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT,
+            GhosttyTerminalSemanticPromptFn(
+                [](GhosttyTerminal, void* userdata, const GhosttyTerminalSemanticPrompt* event) {
+                    static_assert(int(CommandMark::Kind::CommandEnd) + 1 == GHOSTTY_SEMANTIC_PROMPT_COMMAND_END);
+                    CommandMark mark{CommandMark::Kind(event->kind - GHOSTTY_SEMANTIC_PROMPT_PROMPT_START), {},
+                                     text(event->command)};
+                    if (event->has_exit_code)
+                        mark.exitCode = event->exit_code;
+                    static_cast<Private*>(userdata)->events.commandMark(mark);
+                }));
+    if (events.clipboardWrite)
+        set(t, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE,
+            GhosttyTerminalClipboardWriteFn(
+                [](GhosttyTerminal, void* userdata, const GhosttyClipboardWrite* request) {
+                    const std::span contents(request->contents, request->contents_len);
+                    const auto plain = std::ranges::find_if(contents, [](const GhosttyClipboardContent& content) {
+                        return text(content.mime).startsWith(QLatin1String("text/plain"));
+                    });
+                    auto reply = GHOSTTY_INIT_SIZED(GhosttyClipboardWriteReply);
+                    reply.result = plain == contents.end() ? GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED
+                        : static_cast<Private*>(userdata)->events.clipboardWrite(text(plain->data))
+                        ? GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS
+                        : GHOSTTY_CLIPBOARD_WRITE_RESULT_DENIED;
+                    request->reply(request, &reply);
+                }));
+}
+
+Terminal::Terminal(const Options& options, Events events)
+    : d(std::make_unique<Private>(options, std::move(events)))
+{
+}
+
+Terminal::~Terminal() = default;
+
+void Terminal::write(QByteArrayView bytes)
+{
+    ghostty_terminal_vt_write(d->terminal.get(), reinterpret_cast<const uint8_t*>(bytes.data()), size_t(bytes.size()));
+}
+
+void Terminal::sendKey(const KeyInput& input)
+{
+    d->send(d->input.key(d->terminal.get(), input));
+}
+
+void Terminal::sendText(const QString& text)
+{
+    d->send(text.toUtf8());
+}
+
+PasteResult Terminal::paste(const QString& text, bool confirmed)
+{
+    const QByteArray utf8 = text.toUtf8();
+    const GhosttyString mime = borrowed("text/plain");
+    auto request = GHOSTTY_INIT_SIZED(GhosttyPaste);
+    request.location = GHOSTTY_CLIPBOARD_LOCATION_STANDARD;
+    request.source = GHOSTTY_PASTE_SOURCE_CLIPBOARD;
+    request.mimes = &mime;
+    request.mimes_len = 1;
+    request.allow_unsafe = confirmed;
+    request.reader.userdata = const_cast<QByteArray*>(&utf8);
+    request.reader.read = [](void* userdata, GhosttyString, GhosttyWriter writer) {
+        const auto& bytes = *static_cast<const QByteArray*>(userdata);
+        return writer.write(writer.userdata, reinterpret_cast<const uint8_t*>(bytes.constData()), size_t(bytes.size()));
+    };
+    bool pasted = false;
+    return ghostty_terminal_paste(d->terminal.get(), &request, &pasted) == GHOSTTY_REJECTED
+        ? PasteResult::NeedsConfirmation
+        : PasteResult::Sent;
+}
+
+void Terminal::sendFocus(bool focused)
+{
+    if (mode(d->terminal.get(), GHOSTTY_MODE_FOCUS_EVENT))
+        d->send(focused ? "\x1b[I" : "\x1b[O");
+}
+
+bool Terminal::wantsMouse() const
+{
+    return get<bool>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING);
+}
+
+bool Terminal::sendMouse(const MouseInput& input)
+{
+    if (wantsMouse()) {
+        d->send(d->input.mouse(d->terminal.get(), d->size, input));
+        return true;
+    }
+    // Full-screen programs without mouse support have no history to scroll;
+    // the wheel moves inside them with the arrow keys.
+    const bool up = input.button == MouseInput::Button::WheelUp;
+    const bool down = input.button == MouseInput::Button::WheelDown;
+    if ((!up && !down) || !alternateScreen()
+        || !mode(d->terminal.get(), GHOSTTY_MODE_MOUSE_ALTERNATE_SCROLL))
+        return false;
+    KeyInput key;
+    key.key = up ? Qt::Key_Up : Qt::Key_Down;
+    sendKey(key);
+    return true;
+}
+
+void Terminal::resize(const Size& size)
+{
+    d->resize(size);
+}
+
+void Terminal::setColors(const Colors& colors)
+{
+    d->setColors(colors);
+}
+
+void Terminal::reset()
+{
+    ghostty_terminal_reset(d->terminal.get());
+    d->held.reset();
+}
+
+void Terminal::scroll(int rows)
+{
+    GhosttyTerminalScrollViewport request{};
+    request.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA;
+    request.value.delta = rows;
+    ghostty_terminal_scroll_viewport(d->terminal.get(), request);
+    d->held.reset();
+}
+
+void Terminal::scrollToRow(qint64 firstRow)
+{
+    GhosttyTerminalScrollViewport request{};
+    request.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW;
+    request.value.row = size_t(std::max<qint64>(firstRow, 0));
+    ghostty_terminal_scroll_viewport(d->terminal.get(), request);
+    d->held.reset();
+}
+
+void Terminal::scrollToBottom()
+{
+    GhosttyTerminalScrollViewport request{};
+    request.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM;
+    ghostty_terminal_scroll_viewport(d->terminal.get(), request);
+    d->held.reset();
+}
+
+Frame Terminal::frame()
+{
+    if (d->held && d->heldSince.hasExpired(longestHoldMs)) {
+        const GhosttyTerminalModeConfig release{GHOSTTY_MODE_SYNCHRONIZED_OUTPUT, false};
+        ghostty_terminal_set(d->terminal.get(), GHOSTTY_TERMINAL_OPT_MODE, &release);
+        d->held.reset();
+    }
+    return d->held ? *d->held : d->reader.read(d->terminal.get());
+}
+
+bool Terminal::holdsFrame() const
+{
+    return d->held.has_value();
+}
+
+QString Terminal::title() const
+{
+    return text(get<GhosttyString>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_TITLE));
+}
+
+QString Terminal::workingDirectory() const
+{
+    return text(get<GhosttyString>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_PWD));
+}
+
+bool Terminal::alternateScreen() const
+{
+    return get<GhosttyTerminalScreen>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN)
+        == GHOSTTY_TERMINAL_SCREEN_ALTERNATE;
+}
+
+QString Terminal::hyperlinkAt(int column, int row) const
+{
+    GhosttyPoint point{};
+    point.tag = GHOSTTY_POINT_TAG_VIEWPORT;
+    point.value.coordinate = {uint16_t(column), uint32_t(row)};
+    GhosttyGridRef cell{};
+    if (ghostty_terminal_grid_ref(d->terminal.get(), point, &cell) != GHOSTTY_SUCCESS)
+        return {};
+    size_t length = 0;
+    ghostty_grid_ref_hyperlink_uri(&cell, nullptr, 0, &length);
+    QByteArray address(qsizetype(length), Qt::Uninitialized);
+    if (ghostty_grid_ref_hyperlink_uri(&cell, reinterpret_cast<uint8_t*>(address.data()), length, &length)
+        != GHOSTTY_SUCCESS)
+        return {};
+    return QString::fromUtf8(address);
+}
+
+qsizetype Terminal::memoryBytes() const
+{
+    auto usage = GHOSTTY_INIT_SIZED(GhosttyTerminalMemoryUsage);
+    ghostty_terminal_get(d->terminal.get(), GHOSTTY_TERMINAL_DATA_MEMORY_USAGE, &usage);
+    return qsizetype(usage.primary_resident_bytes + usage.alternate_resident_bytes);
+}
+
+} // namespace terminal_core

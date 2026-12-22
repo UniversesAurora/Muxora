@@ -6,6 +6,7 @@ find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui)
 add_subdirectory(modules/window-system)
 add_subdirectory(modules/lua-runtime)
 add_subdirectory(modules/window-system-lua)
+add_subdirectory(modules/terminal-core)
 add_subdirectory(src/app)
 
 if(BUILD_TESTING)

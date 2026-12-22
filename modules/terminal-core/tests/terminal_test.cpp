@@ -1,0 +1,494 @@
+#include <terminal_core/terminal.hpp>
+
+#include <QtTest>
+
+using namespace terminal_core;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+Options screen(int columns, int rows)
+{
+    Options options;
+    options.size = {columns, rows, 10, 20};
+    return options;
+}
+
+QString rowText(const Frame& frame, int row)
+{
+    QString text;
+    const Row& content = *frame.rows.at(row);
+    for (int column = 0; column < content.cells.size(); ++column) {
+        const Cell& cell = content.cells.at(column);
+        if (cell.columns == 0)
+            continue;
+        if (content.clusters.contains(column))
+            text += content.clusters.value(column);
+        else
+            text += cell.character ? QString::fromUcs4(&cell.character, 1) : u" "_s;
+    }
+    while (text.endsWith(u' '))
+        text.chop(1);
+    return text;
+}
+
+QStringList screenText(Terminal& terminal)
+{
+    const Frame frame = terminal.frame();
+    QStringList lines;
+    for (int row = 0; row < frame.rows.size(); ++row)
+        lines.append(rowText(frame, row));
+    return lines;
+}
+
+KeyInput press(Qt::Key key, Qt::KeyboardModifiers modifiers = {}, const QString& text = {}, quint32 scanCode = 0,
+               quint32 virtualKey = 0)
+{
+    return {KeyInput::Action::Press, key, modifiers, text, scanCode, virtualKey};
+}
+
+} // namespace
+
+class TerminalTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void showsOutput_data();
+    void showsOutput();
+    void reportsColoursAndAttributes();
+    void appliesPaletteToPrintedText();
+    void joinsCombiningCharactersAndWideCells();
+    void keepsUnchangedRowObjects();
+    void reportsCursor();
+    void dropsHistoryAtItsLimit();
+    void scrollsThroughHistory();
+    void rewrapsLinesOnResize();
+    void reportsEvents();
+    void asksBeforeReplacingClipboard();
+    void answersQueries();
+    void encodesKeys_data();
+    void encodesKeys();
+    void recordsKeysForWindowsConsoles();
+    void sendsPastes();
+    void sendsMouseOnlyWhenWanted();
+    void turnsWheelIntoArrowsOnAlternateScreen();
+    void sendsFocusOnlyWhenWanted();
+    void holdsUnfinishedScreens();
+    void findsHyperlinks();
+};
+
+void TerminalTest::showsOutput_data()
+{
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<QStringList>("expected");
+    QTest::newRow("text") << "one\r\ntwo"_ba << QStringList{u"one"_s, u"two"_s, {}, {}};
+    QTest::newRow("wraps") << "0123456789ab"_ba << QStringList{u"0123456789"_s, u"ab"_s, {}, {}};
+    QTest::newRow("cursor-movement") << "\x1b[3;4Hx\x1b[1;1Hy\x1b[2Bz"_ba << QStringList{u"y"_s, {}, u" z x"_s, {}};
+    QTest::newRow("erases") << "abcdef\x1b[3D\x1b[K\r\nxx\x1b[1K"_ba << QStringList{u"abc"_s, {}, {}, {}};
+    QTest::newRow("scrolls-region") << "a\r\nb\r\nc\r\nd\x1b[2;3r\x1b[3;1H\ne"_ba
+                                    << QStringList{u"a"_s, u"c"_s, u"e"_s, u"d"_s};
+    QTest::newRow("alternate-screen") << "shell\x1b[?1049h\x1b[Heditor"_ba << QStringList{u"editor"_s, {}, {}, {}};
+    QTest::newRow("leaves-alternate-screen")
+        << "shell\x1b[?1049h\x1b[Heditor\x1b[?1049l"_ba << QStringList{u"shell"_s, {}, {}, {}};
+    QTest::newRow("invalid-utf-8") << "a\xff\x62"_ba << QStringList{u"a\ufffdb"_s, {}, {}, {}};
+}
+
+void TerminalTest::showsOutput()
+{
+    QFETCH(QByteArray, output);
+    QFETCH(QStringList, expected);
+    Terminal whole(screen(10, 4));
+    whole.write(output);
+    QCOMPARE(screenText(whole), expected);
+
+    // Networks and pipes cut the stream anywhere.
+    Terminal bytewise(screen(10, 4));
+    for (const char byte : output)
+        bytewise.write({&byte, 1});
+    QCOMPARE(screenText(bytewise), expected);
+}
+
+void TerminalTest::reportsColoursAndAttributes()
+{
+    Terminal terminal(screen(10, 2));
+    terminal.write("n\x1b[1;3;31;48;2;1;2;3mb\x1b[0;4:3;58;5;4;7;9mu\x1b[0m\x1b[44m\x1b[K");
+    const Frame frame = terminal.frame();
+    const Colors colors;
+    QCOMPARE(frame.foreground, colors.foreground);
+    QCOMPARE(frame.background, colors.background);
+
+    const QList<Cell>& cells = frame.rows.at(0)->cells;
+    QCOMPARE(cells.at(0), (Cell{.character = U'n'}));
+    QCOMPARE(cells.at(1), (Cell{.character = U'b', .foreground = colors.palette[1], .background = 0xff010203,
+                                .attributes = Cell::Bold | Cell::Italic}));
+    QCOMPARE(cells.at(2), (Cell{.character = U'u', .underlineColor = colors.palette[4],
+                                .attributes = Cell::Inverse | Cell::StrikeOut, .underline = Underline::Curly}));
+    // Erasing with a background leaves cells without text but with a colour.
+    QCOMPARE(cells.at(9), (Cell{.background = colors.palette[4]}));
+}
+
+void TerminalTest::appliesPaletteToPrintedText()
+{
+    Terminal terminal(screen(10, 2));
+    terminal.write("\x1b[31mred");
+    (void)terminal.frame();
+    Colors colors;
+    colors.palette[1] = 0xffabcdef;
+    colors.background = 0xffffffff;
+    terminal.setColors(colors);
+    const Frame frame = terminal.frame();
+    QCOMPARE(frame.rows.at(0)->cells.at(0).foreground, 0xffabcdef);
+    QCOMPARE(frame.background, 0xffffffff);
+}
+
+void TerminalTest::joinsCombiningCharactersAndWideCells()
+{
+    Terminal terminal(screen(10, 2));
+    terminal.write("e\u0301\u4e2d\U0001f600x"_ba);
+    const Frame frame = terminal.frame();
+    const Row& row = *frame.rows.at(0);
+    QCOMPARE(row.clusters.value(0), u"e\u0301"_s);
+    QCOMPARE(row.cells.at(1).character, U'\u4e2d');
+    QCOMPARE(row.cells.at(1).columns, 2);
+    QCOMPARE(row.cells.at(2).columns, 0);
+    QCOMPARE(row.cells.at(3).character, U'\U0001f600');
+    QCOMPARE(row.cells.at(5).character, U'x');
+}
+
+void TerminalTest::keepsUnchangedRowObjects()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("a\r\nb\r\nc");
+    const Frame first = terminal.frame();
+    terminal.write("!");
+    const Frame second = terminal.frame();
+    QCOMPARE(second.rows.at(0), first.rows.at(0));
+    QCOMPARE(second.rows.at(1), first.rows.at(1));
+    QVERIFY(second.rows.at(2) != first.rows.at(2));
+
+    terminal.write("\r\nd");
+    const Frame scrolled = terminal.frame();
+    QCOMPARE(scrolled.rows.at(0), second.rows.at(1));
+    QCOMPARE(scrolled.rows.at(1), second.rows.at(2));
+    QCOMPARE(rowText(scrolled, 2), u"d"_s);
+    QCOMPARE(rowText(first, 0), u"a"_s);
+}
+
+void TerminalTest::reportsCursor()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("ab\r\n\u4e2d\x1b[2;2H\x1b[5 q");
+    Cursor cursor = terminal.frame().cursor;
+    QCOMPARE(cursor, (Cursor{.column = 0, .row = 1, .shape = CursorShape::Bar, .visible = true, .blinking = true,
+                             .wide = true}));
+    terminal.write("\x1b[?25l");
+    QVERIFY(!terminal.frame().cursor.visible);
+}
+
+void TerminalTest::dropsHistoryAtItsLimit()
+{
+    Options options = screen(80, 24);
+    options.historyLines = 1000;
+    Terminal terminal(options);
+    const QByteArray lines = QByteArray(60, 'x').append("\r\n").repeated(1000);
+    for (int i = 0; i < 5; ++i)
+        terminal.write(lines);
+    const qint64 rows = terminal.frame().totalRows;
+    const qsizetype memory = terminal.memoryBytes();
+    QVERIFY2(rows > 500 && rows < 1500, qPrintable(QString::number(rows)));
+    for (int i = 0; i < 20; ++i)
+        terminal.write(lines);
+    QVERIFY(terminal.frame().totalRows < 1500);
+    QVERIFY(terminal.memoryBytes() <= memory * 2);
+
+    options.historyLines = 0;
+    Terminal none(options);
+    none.write(lines);
+    QCOMPARE(none.frame().totalRows, 24);
+}
+
+void TerminalTest::scrollsThroughHistory()
+{
+    Terminal terminal(screen(10, 2));
+    terminal.write("1\r\n2\r\n3\r\n4\r\n5");
+    QCOMPARE(screenText(terminal), (QStringList{u"4"_s, u"5"_s}));
+    QCOMPARE(terminal.frame().firstRow, 3);
+    terminal.scroll(-2);
+    QCOMPARE(screenText(terminal), (QStringList{u"2"_s, u"3"_s}));
+    QVERIFY(!terminal.frame().cursor.visible);
+    // New output does not move what the user is reading.
+    terminal.write("\r\n6");
+    QCOMPARE(screenText(terminal), (QStringList{u"2"_s, u"3"_s}));
+    QCOMPARE(terminal.frame().totalRows, 6);
+    terminal.scrollToRow(0);
+    QCOMPARE(screenText(terminal), (QStringList{u"1"_s, u"2"_s}));
+    terminal.scrollToBottom();
+    QCOMPARE(screenText(terminal), (QStringList{u"5"_s, u"6"_s}));
+}
+
+void TerminalTest::rewrapsLinesOnResize()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("0123456789ab");
+    terminal.resize({6, 3, 10, 20});
+    QCOMPARE(screenText(terminal), (QStringList{u"012345"_s, u"6789ab"_s, {}}));
+    terminal.resize({12, 3, 10, 20});
+    QCOMPARE(screenText(terminal), (QStringList{u"0123456789ab"_s, {}, {}}));
+}
+
+void TerminalTest::reportsEvents()
+{
+    QStringList seen;
+    Events events;
+    events.titleChanged = [&](const QString& title) { seen.append(u"title "_s + title); };
+    events.workingDirectoryChanged = [&](const QString& location) { seen.append(u"directory "_s + location); };
+    events.bell = [&] { seen.append(u"bell"_s); };
+    events.notification = [&](const QString& title, const QString& body) {
+        seen.append(u"notification %1|%2"_s.arg(title, body));
+    };
+    events.progressChanged = [&](const Progress& progress) {
+        seen.append(u"progress %1 %2"_s.arg(int(progress.state)).arg(progress.percent));
+    };
+    events.commandMark = [&](const CommandMark& mark) {
+        seen.append(u"mark %1 %2"_s.arg(int(mark.kind)).arg(mark.exitCode.value_or(-1)));
+    };
+    Terminal terminal(screen(20, 3), events);
+    terminal.write("\x1b]0;caf\u00e9\x07");
+    terminal.write("\x1b]7;file://host/home/u%20x\x1b\\");
+    terminal.write("\x1b]9;9;C:\\work\x1b\\");
+    terminal.write("\x07\x1b]9;done\x07\x1b]777;notify;build;ok\x07");
+    terminal.write("\x1b]9;4;1;40\x07\x1b]9;4;0\x07");
+    terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07ls\x1b]133;C\x07\x1b]133;D;3\x07");
+    QCOMPARE(seen, (QStringList{u"title caf\u00e9"_s, u"directory file://host/home/u%20x"_s, u"directory C:\\work"_s,
+                                u"bell"_s, u"notification |done"_s, u"notification build|ok"_s, u"progress 1 40"_s,
+                                u"progress 0 -1"_s, u"mark 0 -1"_s, u"mark 1 -1"_s, u"mark 2 -1"_s, u"mark 3 3"_s}));
+    QCOMPARE(terminal.title(), u"caf\u00e9"_s);
+    QCOMPARE(terminal.workingDirectory(), u"C:\\work"_s);
+}
+
+void TerminalTest::asksBeforeReplacingClipboard()
+{
+    QStringList requested;
+    QByteArray sent;
+    Events events;
+    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.clipboardWrite = [&](const QString& text) {
+        requested.append(text);
+        return false;
+    };
+    Terminal terminal(screen(20, 3), events);
+    terminal.write("\x1b]52;c;aGVsbG8=\x07");
+    QCOMPARE(requested, QStringList{u"hello"_s});
+    // A program that asks for the clipboard's content gets no part of it.
+    sent.clear();
+    terminal.write("\x1b]52;c;?\x07");
+    QCOMPARE(requested.size(), 1);
+    QCOMPARE(sent, QByteArray());
+}
+
+void TerminalTest::answersQueries()
+{
+    QByteArray sent;
+    Events events;
+    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    Terminal terminal(screen(20, 3), events);
+    const auto answer = [&](QByteArrayView query) {
+        sent.clear();
+        terminal.write(query);
+        return sent;
+    };
+    QCOMPARE(answer("ab\x1b[6n"), "\x1b[1;3R"_ba);
+    QCOMPARE(answer("\x1b[18t"), "\x1b[8;3;20t"_ba);
+    QCOMPARE(answer("\x1b[14t"), "\x1b[4;60;200t"_ba);
+    QCOMPARE(answer("\x1b[?996n"), "\x1b[?997;1n"_ba);
+    // A title a program sets must not come back as if it had been typed.
+    QCOMPARE(answer("\x1b]0;rm -rf\x07\x1b[21t"), QByteArray());
+    // Images are not drawn, so asking for them must not be answered with yes.
+    QVERIFY(!answer("\x1b_Gi=1,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\").contains("OK"));
+
+    terminal.write("\x1b[?2031h");
+    sent.clear();
+    Colors light;
+    light.background = 0xffffffff;
+    terminal.setColors(light);
+    QCOMPARE(sent, "\x1b[?997;2n"_ba);
+}
+
+void TerminalTest::encodesKeys_data()
+{
+    QTest::addColumn<QByteArray>("modes");
+    QTest::addColumn<KeyInput>("input");
+    QTest::addColumn<QByteArray>("expected");
+    const auto ctrl = Qt::ControlModifier;
+    const auto shift = Qt::ShiftModifier;
+    const auto alt = Qt::AltModifier;
+    const QByteArray none;
+    QTest::newRow("letter") << none << press(Qt::Key_A, {}, u"a"_s, 0x1e) << "a"_ba;
+    QTest::newRow("shifted-letter") << none << press(Qt::Key_A, shift, u"A"_s, 0x1e) << "A"_ba;
+    QTest::newRow("non-latin-letter") << none << press(Qt::Key(0x0424), {}, u"\u0444"_s, 0x1e) << "\u0444"_ba;
+    QTest::newRow("shifted-digit") << none << press(Qt::Key_Exclam, shift, u"!"_s, 0x02) << "!"_ba;
+    QTest::newRow("ctrl-c") << none << press(Qt::Key_C, ctrl, u"\x03"_s, 0x2e) << "\x03"_ba;
+    QTest::newRow("ctrl-c-without-text") << none << press(Qt::Key_C, ctrl) << "\x03"_ba;
+    QTest::newRow("ctrl-c-on-russian-layout") << none << press(Qt::Key(0x0421), ctrl, {}, 0x2e) << "\x03"_ba;
+    // The letter counts, not the place it has on a US keyboard.
+    QTest::newRow("ctrl-c-on-dvorak-layout") << none << press(Qt::Key_C, ctrl, u"\x03"_s, 0x17) << "\x03"_ba;
+    QTest::newRow("ctrl-space") << none << press(Qt::Key_Space, ctrl, u" "_s, 0x39) << QByteArray(1, '\0');
+    QTest::newRow("ctrl-bracket") << none << press(Qt::Key_BracketLeft, ctrl, u"\x1b"_s, 0x1a) << "\x1b"_ba;
+    // Combinations the classic encoding has no own code for.
+    QTest::newRow("ctrl-i") << none << press(Qt::Key_I, ctrl, u"\t"_s, 0x17) << "\t"_ba;
+    QTest::newRow("ctrl-i-on-russian-layout") << none << press(Qt::Key(0x0428), ctrl, {}, 0x17) << "\t"_ba;
+    QTest::newRow("ctrl-shift-c") << none << press(Qt::Key_C, ctrl | shift, u"\x03"_s, 0x2e) << "\x03"_ba;
+    QTest::newRow("ctrl-semicolon") << none << press(Qt::Key_Semicolon, ctrl, {}, 0x27) << ";"_ba;
+    QTest::newRow("ctrl-shift-minus") << none << press(Qt::Key_Underscore, ctrl | shift, {}, 0x0c) << "\x1f"_ba;
+    QTest::newRow("ctrl-alt-bracket") << none << press(Qt::Key_BracketLeft, ctrl | alt, {}, 0x1a) << "\x1b\x1b"_ba;
+    QTest::newRow("alt-letter") << none << press(Qt::Key_B, alt, u"b"_s, 0x30) << "\x1b\x62"_ba;
+    QTest::newRow("altgr-symbol") << none << press(Qt::Key_At, ctrl | alt, u"@"_s, 0x10) << "@"_ba;
+    QTest::newRow("enter") << none << press(Qt::Key_Return, {}, u"\r"_s, 0x1c) << "\r"_ba;
+    QTest::newRow("tab") << none << press(Qt::Key_Tab, {}, u"\t"_s, 0x0f) << "\t"_ba;
+    QTest::newRow("back-tab") << none << press(Qt::Key_Backtab, shift, {}, 0x0f) << "\x1b[Z"_ba;
+    QTest::newRow("escape") << none << press(Qt::Key_Escape, {}, u"\x1b"_s, 0x01) << "\x1b"_ba;
+    QTest::newRow("backspace") << none << press(Qt::Key_Backspace, {}, u"\b"_s, 0x0e) << "\x7f"_ba;
+    QTest::newRow("up") << none << press(Qt::Key_Up, {}, {}, 0x148) << "\x1b[A"_ba;
+    QTest::newRow("up-in-application-mode") << "\x1b[?1h"_ba << press(Qt::Key_Up, {}, {}, 0x148) << "\x1bOA"_ba;
+    QTest::newRow("ctrl-right") << none << press(Qt::Key_Right, ctrl, {}, 0x14d) << "\x1b[1;5C"_ba;
+    QTest::newRow("delete") << none << press(Qt::Key_Delete, {}, u"\x7f"_s, 0x153) << "\x1b[3~"_ba;
+    QTest::newRow("f5") << none << press(Qt::Key_F5, {}, {}, 0x3f) << "\x1b[15~"_ba;
+    QTest::newRow("keypad-digit") << none << press(Qt::Key_7, Qt::KeypadModifier, u"7"_s, 0x47) << "7"_ba;
+    QTest::newRow("keypad-home") << none << press(Qt::Key_Home, Qt::KeypadModifier, {}, 0x47) << "\x1b[H"_ba;
+    QTest::newRow("shift-alone") << none << press(Qt::Key_Shift, shift, {}, 0x2a) << none;
+    QTest::newRow("kitty-ctrl-shift-c")
+        << "\x1b[>1u"_ba << press(Qt::Key_C, ctrl | shift, u"\x03"_s, 0x2e) << "\x1b[99;6u"_ba;
+    QTest::newRow("release") << none << KeyInput{KeyInput::Action::Release, Qt::Key_A, {}, u"a"_s, 0x1e, 0} << none;
+}
+
+void TerminalTest::encodesKeys()
+{
+    QFETCH(QByteArray, modes);
+    QFETCH(KeyInput, input);
+    QFETCH(QByteArray, expected);
+    QByteArray sent;
+    Events events;
+    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    Terminal terminal(screen(20, 3), events);
+    terminal.write(modes);
+    terminal.sendKey(input);
+    QCOMPARE(sent, expected);
+}
+
+void TerminalTest::recordsKeysForWindowsConsoles()
+{
+    QByteArray sent;
+    Events events;
+    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    Terminal terminal(screen(20, 3), events);
+    terminal.write("\x1b[?9001h");
+    KeyInput key = press(Qt::Key_C, Qt::ControlModifier, u"\x03"_s, 0x2e, 0x43);
+    terminal.sendKey(key);
+    QCOMPARE(sent, "\x1b[67;46;3;1;8;1_"_ba);
+    sent.clear();
+    key.action = KeyInput::Action::Release;
+    terminal.sendKey(key);
+    QCOMPARE(sent, "\x1b[67;46;3;0;8;1_"_ba);
+}
+
+void TerminalTest::sendsPastes()
+{
+    QByteArray sent;
+    Events events;
+    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    Terminal terminal(screen(20, 3), events);
+    QCOMPARE(terminal.paste(u"caf\u00e9"_s), PasteResult::Sent);
+    QCOMPARE(sent, "caf\u00e9"_ba);
+    sent.clear();
+    QCOMPARE(terminal.paste(u"a\nb"_s), PasteResult::NeedsConfirmation);
+    QCOMPARE(sent, QByteArray());
+    QCOMPARE(terminal.paste(u"a\nb"_s, true), PasteResult::Sent);
+    QCOMPARE(sent, "a\rb"_ba);
+    sent.clear();
+    terminal.write("\x1b[?2004h");
+    QCOMPARE(terminal.paste(u"a\nb"_s), PasteResult::Sent);
+    QCOMPARE(sent, "\x1b[200~a\nb\x1b[201~"_ba);
+}
+
+void TerminalTest::sendsMouseOnlyWhenWanted()
+{
+    QByteArray sent;
+    Events events;
+    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    Terminal terminal(screen(20, 5), events);
+    const MouseInput click{MouseInput::Action::Press, MouseInput::Button::Left, {}, {25, 45}};
+    QVERIFY(!terminal.sendMouse(click));
+    terminal.write("\x1b[?1002h\x1b[?1006h");
+    QVERIFY(terminal.wantsMouse());
+    QVERIFY(terminal.sendMouse(click));
+    QCOMPARE(sent, "\x1b[<0;3;3M"_ba);
+    sent.clear();
+    QVERIFY(terminal.sendMouse({MouseInput::Action::Move, MouseInput::Button::Left, {}, {35, 45}}));
+    QCOMPARE(sent, "\x1b[<32;4;3M"_ba);
+    sent.clear();
+    QVERIFY(terminal.sendMouse({MouseInput::Action::Release, MouseInput::Button::Left, {}, {35, 45}}));
+    QCOMPARE(sent, "\x1b[<0;4;3m"_ba);
+    sent.clear();
+    QVERIFY(terminal.sendMouse({MouseInput::Action::Press, MouseInput::Button::WheelDown, Qt::ControlModifier, {5, 5}}));
+    QCOMPARE(sent, "\x1b[<81;1;1M"_ba);
+}
+
+void TerminalTest::turnsWheelIntoArrowsOnAlternateScreen()
+{
+    QByteArray sent;
+    Events events;
+    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    Terminal terminal(screen(20, 5), events);
+    const MouseInput wheel{MouseInput::Action::Press, MouseInput::Button::WheelUp, {}, {5, 5}};
+    QVERIFY(!terminal.sendMouse(wheel));
+    terminal.write("\x1b[?1049h");
+    QVERIFY(terminal.alternateScreen());
+    QVERIFY(terminal.sendMouse(wheel));
+    QCOMPARE(sent, "\x1b[A"_ba);
+}
+
+void TerminalTest::sendsFocusOnlyWhenWanted()
+{
+    QByteArray sent;
+    Events events;
+    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    Terminal terminal(screen(20, 5), events);
+    terminal.sendFocus(true);
+    QCOMPARE(sent, QByteArray());
+    terminal.write("\x1b[?1004h");
+    sent.clear();
+    terminal.sendFocus(true);
+    terminal.sendFocus(false);
+    QCOMPARE(sent, "\x1b[I\x1b[O"_ba);
+}
+
+void TerminalTest::holdsUnfinishedScreens()
+{
+    Terminal terminal(screen(10, 2));
+    terminal.write("old\x1b[?2026h\x1b[2J\x1b[Hhalf");
+    QVERIFY(terminal.holdsFrame());
+    QCOMPARE(rowText(terminal.frame(), 0), u"old"_s);
+    terminal.write(" done\x1b[?2026l");
+    QVERIFY(!terminal.holdsFrame());
+    QCOMPARE(rowText(terminal.frame(), 0), u"half done"_s);
+
+    // A program that never finishes must not freeze the picture for good.
+    terminal.write("\x1b[?2026h\x1b[2J\x1b[Hstuck");
+    QCOMPARE(rowText(terminal.frame(), 0), u"half done"_s);
+    QTRY_COMPARE(rowText(terminal.frame(), 0), u"stuck"_s);
+    QVERIFY(!terminal.holdsFrame());
+}
+
+void TerminalTest::findsHyperlinks()
+{
+    Terminal terminal(screen(20, 2));
+    terminal.write("a\x1b]8;;https://example.com/\xc3\xa9\x1b\\link\x1b]8;;\x1b\\");
+    const Frame frame = terminal.frame();
+    QVERIFY(!frame.rows.at(0)->cells.at(0).hyperlink);
+    QVERIFY(frame.rows.at(0)->cells.at(1).hyperlink);
+    QCOMPARE(terminal.hyperlinkAt(1, 0), u"https://example.com/\u00e9"_s);
+    QCOMPARE(terminal.hyperlinkAt(0, 0), QString());
+}
+
+QTEST_GUILESS_MAIN(TerminalTest)
+#include "terminal_test.moc"

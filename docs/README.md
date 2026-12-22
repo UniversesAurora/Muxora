@@ -52,3 +52,4 @@
 - [WindowSystem](../modules/window-system/README.md)
 - [LuaRuntime](../modules/lua-runtime/README.md)
 - [WindowSystemLua](../modules/window-system-lua/README.md)
+- [TerminalCore](../modules/terminal-core/README.md)

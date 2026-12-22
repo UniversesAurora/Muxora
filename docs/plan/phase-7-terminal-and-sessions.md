@@ -13,40 +13,6 @@
 
 ---
 
-## 7.1 终端核心适配（libghostty-vt）
-
-**产出**：`third_party/ghostty/`（获取与构建）、`modules/terminal-core/`（适配层，只依赖 Qt Core）。
-
-**获取**：`FetchContent` 下载官方发布的 Windows x64 包，固定版本和 `URL_HASH`（与 `third_party/lua` 的做法一致），用包里的 CMake 配置链接 DLL。DLL、PDB 与许可证随部署目录分发，`deployment-files.json` 和 `THIRD_PARTY_NOTICES.md` 同步更新。
-
-**适配层接口草案**：
-
-```cpp
-namespace terminal_core {
-struct Size { int columns; int rows; int cellWidthPx; int cellHeightPx; };
-struct DirtyRows { QVector<int> rows; bool full = false; };
-class TerminalCore {             // 单线程使用；由所属会话的工作线程调用
-public:
-    explicit TerminalCore(const TerminalLimits& limits);   // 历史行数、字节上限
-    void feed(QByteArrayView bytes);                        // 远端输出
-    QByteArray encodeKey(const KeyInput& key);             // 本地按键 → 发给远端的字节
-    QByteArray encodePaste(QStringView text, bool bracketed);
-    void resize(Size size);
-    DirtyRows takeDirtyRows();
-    RenderSnapshot snapshot(const DirtyRows& rows) const;   // 只复制可见区域的脏行
-    // 回调：标题（OSC 0/2）、当前目录（OSC 7）、铃声、剪贴板请求（OSC 52，需用户策略）、通知（OSC 9/777）、提示符标记（OSC 133）
-};
-}
-```
-
-`RenderSnapshot` 是值类型，只包含可见行的单元格（码点或字形簇、属性、颜色），可以跨线程传递；不持有 Ghostty 内部指针。
-
-**验证**：适配层单元测试使用固定字节序列（光标移动、SGR 颜色、宽字符与组合字符、备用屏幕、滚动区域、OSC 7／8／133）断言快照内容；历史上限测试（灌入超过上限的行，内存回落）；`vttest` 的可自动化部分作为参考。
-
-**完成标准**：Windows Release 构建与部署通过；适配层测试通过。
-
----
-
 ## 7.2 终端显示模块与渲染选型
 
 **产出**：`modules/terminal-view/`（依赖 Qt Quick、`terminal-core`；不依赖 SSH），以及一个基准程序。
@@ -78,7 +44,9 @@ public:
 
 **为什么先做本地终端**：不依赖网络和服务器，就能在真实应用中验证终端显示、输入、选区、复制粘贴、标题、链接、搜索，以及窗口系统的按键优先级、可见性通知、跨窗口移动不重建会话。SSH 终端（7.6）复用这里的终端内容控件，只替换传输层。
 
-**前置**：7.1、7.2；阶段 1.5–1.7、3.1–3.5。
+**前置**：7.2。
+
+**部署**：主程序一链接 `TerminalCore::Core`，`tools/build.ps1 -Package` 就要把 `ghostty-vt.dll` 和 PDB 一起带上，并加进 `tools/deployment.ps1` 的管理清单；`muxora.exe` 所在的构建目录也要有这个 DLL。
 
 ### 7.3a 传输接口与 ConPTY 传输
 
