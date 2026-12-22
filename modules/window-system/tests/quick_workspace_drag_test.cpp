@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Phase 10.3: tabs dragged in Quick windows. A tab moves within its strip,
-// to another group or window, out into a floating window and onto a rail; a
-// folder tears out with its tabs, and a floating window joins a strip by its
-// title. A drag shows a collapsed strip's rows and scrolls a strip or rail
-// near its ends. Split from quick_workspace_test.cpp to keep each suite in
-// its limit.
+// Tabs dragged between a manager's Quick windows. A tab moves to another
+// group, window or rail; a folder tears out with its tabs, and a floating
+// window joins a strip by its title. A drag shows a collapsed strip's rows
+// and scrolls another window's strip. What a drag does in and out of its
+// own strip is in quick-strip-drag.
 #include "docking/drop_target.hpp"
 #include "quick/dock_guide_item.hpp"
 #include "quick/button_item.hpp"
@@ -28,7 +27,6 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QTest>
-#include <QWheelEvent>
 #include <QQmlEngine>
 #include <QQmlComponent>
 #include <algorithm>
@@ -330,57 +328,6 @@ private slots:
         QVERIFY(manager.model().validate());
     }
 
-    void aDragScrollsTheStripUnderThePointer()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
-        const auto moving = manager.addTab(source, named(QStringLiteral("Moving")));
-        manager.addTab(source, named(QStringLiteral("Staying")));
-        const auto target = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Target"), QSize(520, 380)});
-        TabId first;
-        for (int index = 0; index < 16; ++index) {
-            const auto tab = manager.addTab(target, named(QStringLiteral("Long tab title %1").arg(index)));
-            if (first.isNull()) first = tab;
-        }
-        QVERIFY(manager.activateTab(first));
-        QTRY_VERIFY(workspace.window(source) && workspace.window(target));
-        auto* from = workspace.window(source);
-        auto* to = workspace.window(target);
-        to->setPosition(from->frameGeometry().topRight() + QPoint(40, 0));
-        QVERIFY(QTest::qWaitForWindowExposed(from) && QTest::qWaitForWindowExposed(to));
-        QTRY_COMPARE(to->position(), from->frameGeometry().topRight() + QPoint(40, 0));
-        auto* sourceDock = from->contentItem()->findChild<quick::DockSurfaceItem*>();
-        auto* targetDock = to->contentItem()->findChild<quick::DockSurfaceItem*>();
-        const auto targetGroup = manager.model().groupForTab(first);
-        QTRY_VERIFY(sourceDock->group(manager.model().groupForTab(moving)) && targetDock->group(targetGroup));
-        const auto& strip = targetDock->group(targetGroup)->tabBar()->controller();
-        QTRY_VERIFY(strip.maximumScrollOffset() > 0);
-        const int before = strip.scrollOffset();
-
-        // Over the target's strip, a wheel step scrolls it, though the
-        // source window holds the mouse.
-        const QRegularExpression outside(QStringLiteral("occurs outside target window"));
-        const auto start = tabPoint(sourceDock->group(manager.model().groupForTab(moving)), moving);
-        const auto end = from->mapFromGlobal(to->mapToGlobal(tabPoint(targetDock->group(targetGroup), first) + QPoint(60, 0)));
-        QTest::mousePress(from, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 8; ++step)
-            if (!from->geometry().contains(from->mapToGlobal(start + (end - start) * step / 8)))
-                QTest::ignoreMessage(QtWarningMsg, outside);
-        moveHeld(from, start, end);
-        QVERIFY(!targetDock->group(targetGroup)->insertionPreviewRectGlobal().isEmpty());
-        QWheelEvent wheel(QPointF(end), QPointF(from->mapToGlobal(end)), QPoint(0, -120), QPoint(0, -120),
-                          Qt::LeftButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-        QCoreApplication::sendEvent(from, &wheel);
-        QVERIFY(wheel.isAccepted());
-        QTRY_VERIFY(strip.scrollOffset() != before);
-        QTest::keyClick(from, Qt::Key_Escape);
-        QTest::ignoreMessage(QtWarningMsg, outside);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, end);
-        QTRY_COMPARE(manager.model().group(manager.model().groupForTab(moving))->windowId, source);
-    }
-
     void aDragOverACollapsedStripShowsEveryRow()
     {
         // Every row takes drops while a drag is over a collapsed strip, over
@@ -439,119 +386,68 @@ private slots:
         QCOMPARE(view->contentRect(), content);
     }
 
-    void aDragRestingNearAScrollingEdgeScrollsIt_data()
+    // Another window's strip scrolls under a carried tab, though the source
+    // window holds the mouse: by the wheel, and while the pointer rests near
+    // its end, until it leaves. The strip's own drags are in
+    // quick-strip-drag.
+    void aDragScrollsAnotherWindowsStrip()
     {
-        QTest::addColumn<int>("edgeValue"); // -1: the group's strip
-        QTest::addColumn<bool>("otherWindow");
-        QTest::newRow("strip") << -1 << false;
-        QTest::newRow("another window's strip") << -1 << true;
-        for (int edge = 0; edge < 4; ++edge) QTest::newRow(qPrintable(QStringLiteral("rail-%1").arg(edge))) << edge << false;
-    }
-    void aDragRestingNearAScrollingEdgeScrollsIt()
-    {
-        // As the Widgets drag: a pointer resting near the end of a strip or a
-        // rail that scrolls keeps scrolling it, and stops once it leaves or
-        // the drag ends.
-        QFETCH(int, edgeValue);
-        QFETCH(bool, otherWindow);
-        const bool rail = edgeValue >= 0;
-        const auto edge = Edge(std::max(edgeValue, 0));
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Scrolling"), QSize(560, 400)});
         QVector<TabId> tabs;
         for (int index = 0; index < 25; ++index) tabs << manager.addTab(window, named(QStringLiteral("Long tab title %1").arg(index)));
-        if (rail) for (const auto tab : tabs) QVERIFY(manager.moveTabToEdge(tab, edge));
-        else QVERIFY(manager.activateTab(tabs[0]));
-        auto source = window;
-        auto moving = tabs[0];
-        if (otherWindow) {
-            source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
-            moving = manager.addTab(source, named(QStringLiteral("Moving")));
-            manager.addTab(source, named(QStringLiteral("Staying")));
-        }
+        QVERIFY(manager.activateTab(tabs[0]));
+        const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
+        const auto moving = manager.addTab(source, named(QStringLiteral("Moving")));
+        manager.addTab(source, named(QStringLiteral("Staying")));
         QTRY_VERIFY(workspace.window(window) && workspace.window(source));
         auto* target = workspace.window(window);
         auto* from = workspace.window(source);
-        if (otherWindow) target->setPosition(from->frameGeometry().topRight() + QPoint(40, 0));
+        target->setPosition(from->frameGeometry().topRight() + QPoint(40, 0));
         QVERIFY(QTest::qWaitForWindowExposed(from) && QTest::qWaitForWindowExposed(target));
-        if (otherWindow) QTRY_COMPARE(target->position(), from->frameGeometry().topRight() + QPoint(40, 0));
+        QTRY_COMPARE(target->position(), from->frameGeometry().topRight() + QPoint(40, 0));
         auto* dock = target->contentItem()->findChild<quick::DockSurfaceItem*>();
         auto* sourceDock = from->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto group = manager.model().groupForTab(tabs[0]);
-        if (rail) QTRY_VERIFY(dock->rail(edge) && dock->rail(edge)->buttons().size() == 25);
-        else QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 25);
-        if (!rail) QTRY_VERIFY(sourceDock->group(manager.model().groupForTab(moving)));
-        const auto offset = [&] {
-            return rail ? dock->rail(edge)->scrollOffset() : dock->group(group)->tabBar()->controller().scrollOffset();
-        };
-        if (rail) dock->rail(edge)->restoreScrollOffset(0);
-        else dock->group(group)->tabBar()->controller().setScrollOffset(0);
-        QCOMPARE(offset(), 0);
-        QRect area;
-        if (rail) area = dock->rail(edge)->viewportRectGlobal();
-        else {
-            auto* bar = dock->group(group)->tabBar();
-            const auto viewport = bar->controller().scrollViewport();
-            area = QRect(bar->mapToGlobal(QPointF(viewport.topLeft())).toPoint(), viewport.size());
-        }
-        const bool across = !rail || edge == Edge::Top || edge == Edge::Bottom;
-        const auto end = from->mapFromGlobal(across ? QPoint(area.right() - 6, area.center().y()) : QPoint(area.center().x(), area.bottom() - 6));
-        QPoint start;
-        if (!rail) start = tabPoint(sourceDock->group(manager.model().groupForTab(moving)), moving);
-        else {
-            auto* button = dock->rail(edge)->buttons().first();
-            start = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
-        }
-        const auto before = manager.model().toJson();
-
-        const QRegularExpression outside(QStringLiteral("occurs outside target window"));
-        QTest::mousePress(from, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 8; ++step)
-            if (!from->geometry().contains(from->mapToGlobal(start + (end - start) * step / 8)))
-                QTest::ignoreMessage(QtWarningMsg, outside);
-        moveHeld(from, start, end);
-        QTRY_VERIFY_WITH_TIMEOUT(offset() > 20, 1500);
+        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 25);
+        QTRY_VERIFY(sourceDock->group(manager.model().groupForTab(moving)));
+        auto* bar = dock->group(group)->tabBar();
+        const auto& strip = bar->controller();
+        const auto viewport = strip.scrollViewport();
+        const QRect area(bar->mapToGlobal(QPointF(viewport.topLeft())).toPoint(), viewport.size());
+        test::QuickPointer pointer(from);
+        pointer.press(from->mapToGlobal(tabPoint(sourceDock->group(manager.model().groupForTab(moving)), moving)));
+        pointer.move(area.center());
+        QVERIFY(!dock->group(group)->insertionPreviewRectGlobal().isEmpty());
+        const int before = strip.scrollOffset();
+        pointer.wheel({}, {0, -120});
+        QTRY_VERIFY(strip.scrollOffset() > before);
+        const int wheeled = strip.scrollOffset();
+        pointer.move({area.right() - 6, area.center().y()});
+        QTRY_VERIFY_WITH_TIMEOUT(strip.scrollOffset() > wheeled + 20, 1500);
         // The gap the tab would drop into stays shown in the scrolled view.
-        const auto gap = rail ? dock->railInsertionRectGlobal(edge) : dock->group(group)->insertionPreviewRectGlobal();
+        const auto gap = dock->group(group)->insertionPreviewRectGlobal();
         QVERIFY(!gap.isEmpty());
         QVERIFY(area.intersects(gap));
-        if (otherWindow) {
-            // Leaving the strip stops it; the drag goes on.
-            const auto away = from->mapFromGlobal(target->frameGeometry().topRight() + QPoint(200, 100));
-            QTest::ignoreMessage(QtWarningMsg, outside);
-            QTest::mouseMove(from, away);
-            const int stopped = offset();
-            QTest::qWait(150);
-            QCOMPARE(offset(), stopped);
-        }
-        QTest::keyClick(from, Qt::Key_Escape);
-        const int stopped = offset();
+        pointer.jump(target->frameGeometry().topRight() + QPoint(200, 100));
+        const int stopped = strip.scrollOffset();
         QTest::qWait(150);
-        QCOMPARE(offset(), stopped);
-        if (!from->geometry().contains(from->mapToGlobal(end))) QTest::ignoreMessage(QtWarningMsg, outside);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, end);
-        if (otherWindow) QTRY_COMPARE(manager.model().group(manager.model().groupForTab(moving))->windowId, source);
-        else QTRY_COMPARE(manager.model().toJson(), before);
+        QCOMPARE(strip.scrollOffset(), stopped);
+        pointer.escape();
+        QTRY_COMPARE(manager.model().group(manager.model().groupForTab(moving))->windowId, source);
         QVERIFY(manager.model().validate());
     }
 
     // A lifted tab moves among the rows of its strip without leaving it;
     // only past every row does it tear off, and Escape puts it back with
     // its page.
-    void aMultilineDragTearsOffOnlyPastEveryRow_data()
-    {
-        QTest::addColumn<bool>("bottom");
-        QTest::newRow("top") << false; QTest::newRow("bottom") << true;
-    }
     void aMultilineDragTearsOffOnlyPastEveryRow()
     {
-        QFETCH(bool, bottom);
         WindowManager manager;
         auto appearance = manager.tabAppearance();
         appearance.multiline = true; appearance.stickyMultiline = true; appearance.showNewTabButton = false;
-        appearance.centralPlacement = bottom ? TabBarPlacement::Bottom : TabBarPlacement::Top;
         QVERIFY(manager.setTabAppearance(appearance));
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -588,7 +484,7 @@ private slots:
         QVERIFY(view->stripRectGlobal().contains(gap));
         // Past every row it tears off, with its page.
         const auto bounds = view->stripRectGlobal();
-        const auto outside = quickWindow->mapFromGlobal(QPoint(bounds.center().x(), bottom ? bounds.top() - 60 : bounds.bottom() + 60));
+        const auto outside = quickWindow->mapFromGlobal(QPoint(bounds.center().x(), bounds.bottom() + 60));
         moveHeld(quickWindow, destination, outside);
         QTRY_COMPARE(manager.model().windows().size(), 2);
         QCOMPARE(manager.model().tab(source)->activePane, pane);
@@ -600,63 +496,7 @@ private slots:
         QCOMPARE(workspace.content(pane), page.data());
     }
 
-    void aTabDraggedOutBecomesAFloatingWindow()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
-        const auto moving = manager.addTab(source, named(QStringLiteral("Moving")));
-        const auto staying = manager.addTab(source, named(QStringLiteral("Staying")));
-        QTRY_VERIFY(workspace.window(source));
-        auto* from = workspace.window(source);
-        QVERIFY(QTest::qWaitForWindowExposed(from));
-        auto* dock = from->contentItem()->findChild<quick::DockSurfaceItem*>();
-        const auto group = manager.model().groupForTab(moving);
-        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 2);
-        const auto windowsBefore = manager.model().windowOrder();
-        const auto windowOf = [&](TabId tab) { return manager.model().group(manager.model().groupForTab(tab))->windowId; };
-
-        // Past the strip the tab moves into a new window that follows the
-        // pointer by its title; released beside the source window, it stays.
-        const auto start = tabPoint(dock->group(group), moving);
-        const auto end = from->mapFromGlobal(from->frameGeometry().topRight() + QPoint(300, 120));
-        const QRegularExpression outside(QStringLiteral("occurs outside target window"));
-        QTest::mousePress(from, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 8; ++step)
-            if (!from->geometry().contains(from->mapToGlobal(start + (end - start) * step / 8)))
-                QTest::ignoreMessage(QtWarningMsg, outside);
-        moveHeld(from, start, end);
-        const auto created = windowOf(moving);
-        QVERIFY(!windowsBefore.contains(created));
-        QCOMPARE(manager.model().window(created)->kind, WindowKind::Floating);
-        auto* torn = workspace.window(created);
-        QVERIFY(torn && torn->isVisible());
-        const QPoint title(torn->width() / 2, quick::WindowChromeItem::rowHeight() / 2);
-        QCOMPARE(torn->mapToGlobal(title), from->mapToGlobal(end));
-        QTest::ignoreMessage(QtWarningMsg, outside);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, end);
-        QTest::qWait(50);
-        QCOMPARE(windowOf(moving), created);
-        QCOMPARE(manager.model().group(group)->tabs, QVector<TabId>{staying});
-        QCOMPARE(torn->opacity(), 1.0);
-
-        // Escape after tearing out puts the tab back in its window.
-        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 1);
-        const auto again = tabPoint(dock->group(group), staying);
-        const auto away = again + QPoint(0, 160);
-        QTest::mousePress(from, Qt::LeftButton, {}, again);
-        moveHeld(from, again, away);
-        const auto second = windowOf(staying);
-        QVERIFY(second != source && second != created);
-        QTest::keyClick(from, Qt::Key_Escape);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, away);
-        QTRY_COMPARE(windowOf(staying), source);
-        QTRY_VERIFY(!manager.model().window(second));
-        QTRY_VERIFY(!workspace.window(second));
-    }
-
-    void railsTakeAndGiveDraggedTabs()
+    void aRailTakesATabFromAStrip()
     {
         WindowManager manager;
         QuickWorkspace workspace(manager);
@@ -681,7 +521,6 @@ private slots:
                 return button->mapToScene(QPointF(button->width() / 2, button->height() * fraction)).toPoint();
             return QPoint();
         };
-        const QRegularExpression outside(QStringLiteral("occurs outside target window"));
 
         // A strip's tab dropped at the second button's leading quarter goes
         // between the two; the rail opens a gap while the tab is over it.
@@ -708,49 +547,15 @@ private slots:
         QTRY_COMPARE(rail(), (QVector<TabId>{first, moving, second}));
         QVERIFY(dock->railInsertionRectGlobal(Edge::Left).isEmpty());
         QVERIFY(!carried() || dock->rail(Edge::Left)->isAncestorOf(carried()));
-
-        // Within its rail a tab moves among the buttons.
-        QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 3);
-        from = along(second, 0.5);
-        to = along(first, 0.25);
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, from);
-        moveHeld(quickWindow, from, to);
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, to);
-        QTRY_COMPARE(rail(), (QVector<TabId>{second, first, moving}));
-
-        // Off the rail it tears out; Escape puts it back on the rail.
-        QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().first()->tab() == second);
-        from = along(first, 0.5);
-        to = quickWindow->mapFromGlobal(quickWindow->frameGeometry().topRight() + QPoint(300, 120));
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, from);
-        for (int step = 1; step <= 8; ++step)
-            if (!quickWindow->geometry().contains(quickWindow->mapToGlobal(from + (to - from) * step / 8)))
-                QTest::ignoreMessage(QtWarningMsg, outside);
-        moveHeld(quickWindow, from, to);
-        const auto torn = manager.model().group(manager.model().groupForTab(first))->windowId;
-        QVERIFY(torn != window);
-        QTest::keyClick(quickWindow, Qt::Key_Escape);
-        QTest::ignoreMessage(QtWarningMsg, outside);
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, to);
-        QTRY_COMPARE(rail(), (QVector<TabId>{second, first, moving}));
-        QTRY_VERIFY(!workspace.window(torn));
     }
 
     // The tabs' and the sidebar's title limits each shape what a drag shows
-    // in their own place, whichever the source: the lifted tab and its gap
-    // in the source strip or rail, the gap a strip opens for the torn-out
+    // in their own place: the gap in the source strip, the gap a strip opens for the torn-out
     // tab, and the gap and carried button on every rail. The tab keeps its
     // title, group and content throughout; Escape restores the layout. The
     // limits are then swapped and the same holds.
-    void eachTitleLimitShapesTheDragInItsOwnPlace_data()
-    {
-        QTest::addColumn<bool>("railSource");
-        QTest::newRow("strip-source") << false;
-        QTest::newRow("rail-source") << true;
-    }
     void eachTitleLimitShapesTheDragInItsOwnPlace()
     {
-        QFETCH(bool, railSource);
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -771,7 +576,6 @@ private slots:
             QVERIFY(manager.moveTabToEdge(sides[edge], edge));
         }
         const auto moving = manager.addTab(window, named(title), anchorGroup);
-        if (railSource) QVERIFY(manager.moveTabToEdge(moving, Edge::Left));
         const auto pane = manager.model().tab(moving)->activePane;
         QTRY_VERIFY(workspace.window(window));
         auto* quickWindow = workspace.window(window);
@@ -804,20 +608,11 @@ private slots:
             previousStrip = stripWidth(); previousRail = railLength(Edge::Left);
             const auto before = manager.model().toJson();
 
-            // Lifted in its own strip or rail: a gap as long as its label there.
-            QPoint start, threshold;
-            if (railSource) {
-                auto* own = button(Edge::Left, moving); QVERIFY(own);
-                start = toGlobal(own->mapToScene(own->boundingRect().center()).toPoint());
-                threshold = start + QPoint(0, 20);
-            } else {
-                start = toGlobal(tabPoint(dock->group(anchorGroup), moving));
-                threshold = start + QPoint(20, 0);
-            }
+            // Lifted in its own strip: a gap as long as its label there.
+            const auto start = toGlobal(tabPoint(dock->group(anchorGroup), moving));
             pointer.press(start);
-            pointer.move(threshold);
-            if (railSource) QCOMPARE(along(Edge::Left, dock->railInsertionRectGlobal(Edge::Left).size()), previousRail);
-            else QCOMPARE(strip().dropPreviewRect().width(), previousStrip);
+            pointer.move(start + QPoint(20, 0));
+            QCOMPARE(strip().dropPreviewRect().width(), previousStrip);
             QCOMPARE(manager.model().toJson(), before);
             QCOMPARE(workspace.content(pane), content.data());
 

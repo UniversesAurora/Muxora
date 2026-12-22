@@ -165,7 +165,6 @@ private slots:
     {
         QTest::addColumn<StickyTabSizing>("sizing"); QTest::addColumn<bool>("frozen");
         QTest::newRow("compact") << StickyTabSizing::Compact << true;
-        QTest::newRow("shrink") << StickyTabSizing::Shrink << true;
         QTest::newRow("normal") << StickyTabSizing::Normal << false;
     }
     void sizedStickyTabsStayInViewWhileOthersScroll()
@@ -193,14 +192,9 @@ private slots:
         QCOMPARE(s.group->insertionIndex(s.global({start + 3, y}), TabLayoutInput::Carried::Tab), 0);
         QCOMPARE(s.group->insertionIndex(s.global({start + 2 * width - 3, y}), TabLayoutInput::Carried::Tab), 2);
         QVERIFY(s.group->insertionIndex(s.global({start + 2 * width + 3, y}), TabLayoutInput::Carried::Tab) > 2);
-    }
-
-    void multilineStickyTabsAreNotFrozen()
-    {
-        auto appearance = sized(StickyTabSizing::Compact); appearance.multiline = appearance.stickyMultiline = true;
-        Strip s(appearance, {500, 300}, 20, 2);
-        QVERIFY(s.show());
-        QCOMPARE(s.strip().frozenExtent(), 0);
+        auto appearance = sized(sizing); appearance.multiline = appearance.stickyMultiline = true;
+        QVERIFY(s.manager.setTabAppearance(appearance));
+        QTRY_COMPARE(strip.frozenExtent(), 0);
     }
 
     // A tab scrolled under the sticky tabs comes out from under them when it

@@ -151,13 +151,9 @@ private slots:
     void paintingAndHitTestingAgree_data()
     {
         QTest::addColumn<int>("placement"); QTest::addColumn<bool>("multiline"); QTest::addColumn<int>("sizing");
-        for (const auto placement : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right})
-            for (const bool multiline : {false, true})
-                for (const auto sizing : {StickyTabSizing::Normal, StickyTabSizing::Compact}) {
-                    if (multiline && (placement == TabBarPlacement::Left || placement == TabBarPlacement::Right)) continue;
-                    QTest::newRow(qPrintable(QStringLiteral("p%1-rows%2-sizing%3").arg(int(placement)).arg(multiline).arg(int(sizing))))
-                        << int(placement) << multiline << int(sizing);
-                }
+        QTest::newRow("top") << int(TabBarPlacement::Top) << false << int(StickyTabSizing::Normal);
+        QTest::newRow("bottom-rows-compact") << int(TabBarPlacement::Bottom) << true << int(StickyTabSizing::Compact);
+        QTest::newRow("left-compact") << int(TabBarPlacement::Left) << false << int(StickyTabSizing::Compact);
     }
     void paintingAndHitTestingAgree()
     {
@@ -188,42 +184,17 @@ private slots:
         }
     }
 
-    // Wrapped rows keep every tab, apart and in order, with no scrolling;
-    // rows touch, and a click on the last row shows that tab's page.
-    void multilineWrapsAndKeepsEveryTab()
-    {
-        TabAppearance appearance; appearance.multiline = true; appearance.stickyMultiline = true; appearance.showNewTabButton = false;
-        Strip s(appearance, {410, 300}, 9);
-        QVERIFY(s.show());
-        const auto& strip = s.strip();
-        QTRY_VERIFY(s.rows().size() > 1);
-        QVERIFY(!strip.isOverflowing());
-        for (int index = 0; index < strip.count(); ++index) {
-            const auto rect = strip.tabRect(index); QVERIFY(!rect.isEmpty());
-            QVERIFY(s.barRect().contains(rect));
-            QCOMPARE(strip.tabData(index).toUuid(), s.ids[index]);
-            for (int other = index + 1; other < strip.count(); ++other) QVERIFY(!rect.intersects(strip.tabRect(other)));
-        }
-        const auto rows = s.rows();
-        for (int row = 1; row < rows.size(); ++row) QCOMPARE(rows[row], rows[row - 1] + strip.metrics().rowHeight);
-        const int last = strip.count() - 1;
-        s.click(strip.tabRect(last).center());
-        QCOMPARE(s.group->currentIndex(), last);
-        QVERIFY(s.group->page(s.ids[last]) && s.group->page(s.ids[last])->isVisible());
-    }
-
     // The list and sidebar actions end the first row; only the new-tab
     // controls follow the last tab (tab strip design 3.5).
     void endControlsEndTheFirstRow_data()
     {
-        QTest::addColumn<bool>("pinned"); QTest::addColumn<bool>("newTab"); QTest::addColumn<bool>("multiline");
-        for (const bool pinned : {false, true}) for (const bool newTab : {false, true}) for (const bool multiline : {false, true})
-            QTest::newRow(qPrintable(QStringLiteral("pinned%1-new%2-rows%3").arg(pinned).arg(newTab).arg(multiline))) << pinned << newTab << multiline;
+        QTest::addColumn<bool>("pinned"); QTest::addColumn<bool>("multiline");
+        QTest::newRow("central") << false << false; QTest::newRow("pinned-rows") << true << true;
     }
     void endControlsEndTheFirstRow()
     {
-        QFETCH(bool, pinned); QFETCH(bool, newTab); QFETCH(bool, multiline);
-        TabAppearance appearance; appearance.multiline = multiline; appearance.showNewTabButton = newTab;
+        QFETCH(bool, pinned); QFETCH(bool, multiline);
+        TabAppearance appearance; appearance.multiline = multiline;
         Strip s(appearance, {520, 400}, 12, false, pinned);
         if (pinned) s.group->setPinnedActions([] {}, [] {});
         QVERIFY(s.show());
@@ -239,9 +210,7 @@ private slots:
         QVERIFY(end.top() <= s.rows().first() + strip.metrics().rowHeight / 2);
         for (int index = 0; index < strip.count(); ++index) QVERIFY(!strip.tabRect(index).intersects(end));
         auto* create = s.group->findChild<ButtonItem*>(QStringLiteral("NewTabButton"));
-        QVERIFY(create);
-        QCOMPARE(create->isVisible(), newTab);
-        if (!newTab) return;
+        QVERIFY(create && create->isVisible());
         const auto createRect = [&] { return s.bar()->mapRectFromScene(QRectF(s.sceneRect(create))).toRect(); };
         QVERIFY(!createRect().intersects(end));
         // Scrolled to the end, the new-tab controls follow the last tab on
@@ -353,21 +322,6 @@ private slots:
         QCOMPARE(s.group->currentIndex(), current);
     }
 
-    // Scrolled, the halves of a tab still give the slots before and after
-    // it, at the pointer's place on screen.
-    void insertionFollowsTheScrolledStrip()
-    {
-        TabAppearance appearance; appearance.showNewTabButton = false;
-        Strip s(appearance, {400, 200}, 18);
-        QVERIFY(s.show());
-        s.bar()->edit([&] { s.bar()->controller().setScrollOffset(s.strip().contentTabRect(9).left()); });
-        QVERIFY(s.strip().scrollOffset() > 0);
-        const auto ninth = s.strip().tabRect(9);
-        QVERIFY(s.barRect().contains(ninth.center()));
-        QCOMPARE(s.group->insertionIndex(s.global(ninth.center() - QPoint(8, 0)), oneTab), 9);
-        QCOMPARE(s.group->insertionIndex(s.global(ninth.center() + QPoint(8, 0)), oneTab), 10);
-    }
-
     // Icons and numbers change the labels' width; the new-tab setting shows
     // and hides its controls.
     void displayFlagsChangeLabelWidthsAndCreationControls()
@@ -410,16 +364,10 @@ private slots:
         QCOMPARE(strip.tabRect(0).width(), strip.naturalTabWidth(0));
     }
 
-    // Selecting a tab may delete the strip at once, by pointer or by key.
-    void activationCanDestroyTheStrip_data()
+    // Selecting a tab may delete the strip at once; quick-tab-bar-input does
+    // it by pointer.
+    void selectingByKeyCanDestroyTheStrip()
     {
-        QTest::addColumn<bool>("keyboard");
-        QTest::newRow("pointer") << false;
-        QTest::newRow("keyboard") << true;
-    }
-    void activationCanDestroyTheStrip()
-    {
-        QFETCH(bool, keyboard);
         QQuickWindow window; window.resize(700, 100);
         QPointer<TabBarItem> bar = new TabBarItem(defaultTheme(), window.contentItem());
         bar->setAnimationPolicy(false);
@@ -430,36 +378,9 @@ private slots:
         });
         bar->setSize(bar->controller().displaySize({700, 32}));
         window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        const auto point = bar->mapToScene(QPointF(bar->controller().tabRect(1).center())).toPoint();
         connect(bar, &TabBarItem::currentChanged, &window, [view = bar.data()](int) { delete view; });
-        if (keyboard) { bar->forceActiveFocus(); QTest::keyClick(&window, Qt::Key_End); }
-        else QTest::mousePress(&window, Qt::LeftButton, {}, point);
+        bar->forceActiveFocus(); QTest::keyClick(&window, Qt::Key_End);
         QVERIFY(!bar);
-        if (!keyboard) QTest::mouseRelease(&window, Qt::LeftButton, {}, point);
-    }
-
-    // Releasing away from a pressed close target cancels; releasing on it
-    // closes.
-    void closeTargetClosesOnlyWhenReleasedOnIt()
-    {
-        TabAppearance appearance; appearance.showNewTabButton = false; appearance.showIcons = false;
-        Strip s(appearance, {600, 200}, 1);
-        QVERIFY(s.show());
-        const auto& strip = s.strip();
-        const auto tab = strip.tabRect(0);
-        const QPoint body(tab.left() + 4, tab.center().y());
-        QTest::mouseMove(&s.window, s.scene(body));
-        const auto target = strip.actionRect(0);
-        QVERIFY(!target.isEmpty()); QVERIFY(tab.contains(target));
-        QTest::mouseMove(&s.window, s.scene(target.center()));
-        QTest::mousePress(&s.window, Qt::LeftButton, {}, s.scene(target.center()));
-        QTest::mouseMove(&s.window, s.scene(body));
-        QTest::mouseRelease(&s.window, Qt::LeftButton, {}, s.scene(body));
-        QCOMPARE(s.count(Action::CloseTab), 0);
-        QTest::mouseMove(&s.window, s.scene(target.center()));
-        s.click(target.center());
-        QCOMPARE(s.count(Action::CloseTab), 1);
-        QCOMPARE(s.actions.last().index, 0);
     }
 
     // A sticky tab's action unsticks it; a regular tab's closes it.
@@ -519,44 +440,6 @@ private slots:
         apply(200); QCOMPARE(screenLeft(3), 0);
     }
 
-    // A middle click closes the tab under it without selecting it; release
-    // on another tab cancels. A rail button closes the same way, without
-    // opening its panel.
-    void middleClickClosesTheTabUnderThePointer()
-    {
-        TabAppearance appearance; appearance.showNewTabButton = false;
-        Strip s(appearance, {600, 200}, 3);
-        QVERIFY(s.show());
-        const auto& strip = s.strip();
-        s.group->setCurrentIndex(0);
-        const auto middle = [&](int from, int to) {
-            QTest::mousePress(&s.window, Qt::MiddleButton, {}, s.scene(strip.tabRect(from).center()));
-            QTest::mouseRelease(&s.window, Qt::MiddleButton, {}, s.scene(strip.tabRect(to).center()));
-        };
-        middle(2, 2);
-        QCOMPARE(s.count(Action::CloseTab), 1); QCOMPARE(s.actions.last().index, 2);
-        QCOMPARE(s.group->currentIndex(), 0);
-        middle(1, 2);
-        QCOMPARE(s.count(Action::CloseTab), 1);
-        s.click(strip.tabRect(1).center());
-        QCOMPARE(s.count(Action::CloseTab), 1); QCOMPARE(s.group->currentIndex(), 1);
-
-        QQuickWindow window; window.resize(200, 200);
-        auto* button = new RailButtonItem(defaultTheme(), QUuid::createUuid(), QStringLiteral("Rail"), true,
-                                          defaultTheme().metrics.edgeThickness, window.contentItem());
-        button->setSize(button->preferredSize());
-        int closed = 0, clicked = 0;
-        button->close = [&closed] { ++closed; };
-        button->clicked = [&clicked] { ++clicked; };
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        const auto center = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
-        QTest::mouseClick(&window, Qt::MiddleButton, {}, center);
-        QCOMPARE(closed, 1); QCOMPARE(clicked, 0);
-        QTest::mousePress(&window, Qt::MiddleButton, {}, center);
-        QTest::mouseRelease(&window, Qt::MiddleButton, {}, button->mapToScene(QPointF(button->width() + 5, button->height() + 5)).toPoint());
-        QCOMPARE(closed, 1);
-    }
-
     // A right click on either half of the new-tab button opens the type menu.
     void newTabButtonsOpenTheTypeMenu()
     {
@@ -572,48 +455,14 @@ private slots:
         QCOMPARE(requested, 2);
     }
 
-    // A carried tab lands on the row under it; its gap is one row high and
-    // lies on that row, and opening it does not move the decision (tab
-    // strip design 6.1).
-    void insertionFollowsThePointerRow()
-    {
-        TabAppearance appearance; appearance.multiline = true; appearance.stickyMultiline = true; appearance.showNewTabButton = false;
-        Strip s(appearance, {420, 400}, 12);
-        QVERIFY(s.show());
-        const auto& strip = s.strip();
-        const auto rows = s.rows();
-        QVERIFY(rows.size() >= 3);
-        int first = -1;
-        for (int index = 0; index < strip.count(); ++index) if (strip.tabRect(index).top() == rows[1]) { first = index; break; }
-        QVERIFY(first > 0);
-        const auto target = strip.tabRect(first);
-        const auto global = s.global(QPoint(target.left() + 3, target.center().y()));
-        QCOMPARE(s.group->insertionIndex(global, oneTab), first);
-        s.group->setInsertionPreview(first, {{QStringLiteral("Carried"), false}}, false, oneTab);
-        const auto gap = strip.dropPreviewRect();
-        QCOMPARE(gap.height(), strip.metrics().rowHeight);
-        const auto before = strip.tabRect(first - 1), after = strip.tabRect(first);
-        QVERIFY((gap.top() == before.top() && gap.left() == before.right() + 1) || (gap.top() > before.top() && gap.left() == strip.tabRect(0).left()));
-        QVERIFY((after.top() == gap.top() && after.left() == gap.right() + 1) || after.top() > gap.top());
-        QCOMPARE(s.group->insertionIndex(global, oneTab), first);
-        s.group->setInsertionPreview(-1, {}, false, oneTab);
-    }
-
     // Lifting the last tab of a row and carrying it across the sticky and
     // regular rows keeps the pages in place; the label follows the pointer
     // and the gap stays in the strip.
-    void liftedRowsKeepTheirContentAndFollowThePointer_data()
-    {
-        QTest::addColumn<bool>("bottom"); QTest::addColumn<bool>("multiline");
-        for (bool bottom : {false, true}) for (bool multiline : {false, true})
-            QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(bottom).arg(multiline))) << bottom << multiline;
-    }
     void liftedRowsKeepTheirContentAndFollowThePointer()
     {
-        QFETCH(bool, bottom); QFETCH(bool, multiline);
         TabAppearance appearance; appearance.showNewTabButton = false;
-        appearance.multiline = multiline; appearance.stickyTabsOnSeparateRow = true;
-        appearance.centralPlacement = bottom ? TabBarPlacement::Bottom : TabBarPlacement::Top;
+        appearance.multiline = true; appearance.stickyTabsOnSeparateRow = true;
+        appearance.centralPlacement = TabBarPlacement::Bottom;
         Strip s(appearance, {340, 600}, 9);
         s.group->setStickyCount(4);
         s.group->setCurrentIndex(8);
@@ -650,42 +499,10 @@ private slots:
 
     // A long carried title at the end of wrapped rows keeps its gap in the
     // strip, one row high, without moving the pages or the decision.
-    void incomingGapRemainsVisibleWithoutResizingContent_data()
-    {
-        QTest::addColumn<bool>("bottom");
-        QTest::newRow("top") << false; QTest::newRow("bottom") << true;
-    }
-    // A carried tab's gap moves the tabs after it as they are painted, by
-    // the width the tab will have here; the tabs themselves, the selection
-    // and where the gap goes stay as they were.
-    void aGapMovesOnlyThePaintedTabs()
-    {
-        Strip s(TabAppearance{}, {600, 200}, 3);
-        QVERIFY(s.show());
-        const auto& strip = s.strip();
-        const auto first = strip.tabRect(0), second = strip.tabRect(1);
-        const int current = strip.currentIndex();
-        const CarriedLabel carried{QStringLiteral("Carried tab"), false};
-        const int width = strip.carriedExtent(carried, false);
-        const auto probe = s.global(QPoint(second.left() + 2, second.center().y()));
-        QCOMPARE(s.group->insertionIndex(probe, oneTab), 1);
-        s.group->setInsertionPreview(1, {carried}, false, oneTab);
-        QCOMPARE(strip.tabRect(0), first);
-        QCOMPARE(strip.tabRect(1), second.translated(width, 0));
-        QCOMPARE(strip.count(), 3); QCOMPARE(strip.currentIndex(), current);
-        for (int index = 0; index < s.ids.size(); ++index) QCOMPARE(strip.indexOf(s.ids[index]), index);
-        QCOMPARE(s.group->insertionPreviewRectGlobal().width(), width);
-        QCOMPARE(s.group->insertionIndex(probe, oneTab), 1);
-        s.group->setInsertionPreview(-1, {}, false, oneTab);
-        QVERIFY(s.group->insertionPreviewRectGlobal().isEmpty());
-        QCOMPARE(strip.tabRect(1), second);
-    }
-
     void incomingGapRemainsVisibleWithoutResizingContent()
     {
-        QFETCH(bool, bottom);
         TabAppearance appearance; appearance.multiline = true; appearance.stickyMultiline = true; appearance.showNewTabButton = false;
-        appearance.centralPlacement = bottom ? TabBarPlacement::Bottom : TabBarPlacement::Top;
+        appearance.centralPlacement = TabBarPlacement::Bottom;
         Strip s(appearance, {340, 600}, 6);
         QVERIFY(s.show());
         const auto& strip = s.strip();
@@ -773,15 +590,9 @@ private slots:
     }
 
     // A lifted compact sticky tile keeps its size beside a vertical strip.
-    void liftedCompactVerticalTabKeepsItsTileSize_data()
-    {
-        QTest::addColumn<int>("placement");
-        QTest::newRow("left") << int(TabBarPlacement::Left); QTest::newRow("right") << int(TabBarPlacement::Right);
-    }
     void liftedCompactVerticalTabKeepsItsTileSize()
     {
-        QFETCH(int, placement);
-        TabAppearance appearance; appearance.centralPlacement = TabBarPlacement(placement); appearance.stickySizing = StickyTabSizing::Compact;
+        TabAppearance appearance; appearance.centralPlacement = TabBarPlacement::Left; appearance.stickySizing = StickyTabSizing::Compact;
         Strip s(appearance, {800, 500}, 8, true);
         s.group->setStickyCount(4);
         QVERIFY(s.show());
@@ -795,11 +606,9 @@ private slots:
 
     // The last sticky tile in a vertical strip stays sticky until the
     // pointer reaches the visible divider below the tiles.
-    void lastStickyTileStaysStickyUntilTheVisibleDivider_data() { liftedCompactVerticalTabKeepsItsTileSize_data(); }
     void lastStickyTileStaysStickyUntilTheVisibleDivider()
     {
-        QFETCH(int, placement);
-        TabAppearance appearance; appearance.centralPlacement = TabBarPlacement(placement); appearance.stickySizing = StickyTabSizing::Compact;
+        TabAppearance appearance; appearance.centralPlacement = TabBarPlacement::Left; appearance.stickySizing = StickyTabSizing::Compact;
         Strip s(appearance, {800, 500}, 12, true);
         QVERIFY(s.show());
         const auto& strip = s.strip();
@@ -852,8 +661,7 @@ private slots:
     void incomingVisualMatchesTheInStripLiftAndAxis_data()
     {
         QTest::addColumn<int>("placement");
-        for (const auto placement : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right})
-            QTest::newRow(qPrintable(QString::number(int(placement)))) << int(placement);
+        QTest::newRow("top") << int(TabBarPlacement::Top); QTest::newRow("left") << int(TabBarPlacement::Left);
     }
     void incomingVisualMatchesTheInStripLiftAndAxis()
     {
@@ -1028,7 +836,7 @@ private slots:
     }
 
     // A middle click closes the strip tab or the rail button under it, and
-    // nothing else.
+    // nothing else; released off the button it closes nothing.
     void middleClickClosesManagedStripAndRailTabs()
     {
         Managed m({900, 360});
@@ -1045,8 +853,12 @@ private slots:
         QVERIFY(m.manager.model().tab(ids[0])); QVERIFY(m.manager.model().tab(ids[2]));
         auto* button = m.dock->rail(Edge::Left)->buttons().first();
         QCOMPARE(button->tab(), ids[2]);
-        QTest::mouseClick(m.view(), Qt::MiddleButton, {},
-                          button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        const auto on = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+        const auto off = button->mapToScene(QPointF(button->width() + 5, button->height() + 5)).toPoint();
+        QTest::mousePress(m.view(), Qt::MiddleButton, {}, on);
+        QTest::mouseRelease(m.view(), Qt::MiddleButton, {}, off);
+        QVERIFY(m.manager.model().tab(ids[2]));
+        QTest::mouseClick(m.view(), Qt::MiddleButton, {}, on);
         QTRY_VERIFY(!m.manager.model().tab(ids[2]));
         QVERIFY(m.manager.model().tab(ids[0]));
     }

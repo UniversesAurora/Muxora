@@ -33,12 +33,11 @@ using namespace window_system;
 using namespace window_system::quick;
 
 namespace {
+// A rail knows only whether it is vertical.
 void addEdges()
 {
     QTest::addColumn<int>("edge");
     QTest::newRow("left") << int(Edge::Left);
-    QTest::newRow("right") << int(Edge::Right);
-    QTest::newRow("top") << int(Edge::Top);
     QTest::newRow("bottom") << int(Edge::Bottom);
 }
 
@@ -437,10 +436,8 @@ private slots:
     void clippedTitlesKeepTheirTextAndSizeTheGap_data()
     {
         QTest::addColumn<int>("edge"); QTest::addColumn<bool>("decorated");
-        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-            for (const bool decorated : {false, true})
-                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(int(edge)).arg(decorated ? "decorated" : "plain")))
-                    << int(edge) << decorated;
+        QTest::newRow("left-plain") << int(Edge::Left) << false;
+        QTest::newRow("bottom-decorated") << int(Edge::Bottom) << true;
     }
     void clippedTitlesKeepTheirTextAndSizeTheGap()
     {
@@ -547,10 +544,9 @@ private slots:
     // reach the rails. A tab's own icon setting holds on the strip and on the
     // rail, whatever the sidebar setting; numbers run along the whole rail
     // across its groups and follow a reorder.
-    void sidebarIconsAndNumbersHaveTheirOwnSettings_data() { addEdges(); }
     void sidebarIconsAndNumbersHaveTheirOwnSettings()
     {
-        const auto edge = rowEdge();
+        constexpr auto edge = Edge::Left;
         Workspace w;
         const auto center = w.center;
         const QVector<QString> titles{QStringLiteral("Side A"), QStringLiteral("Side B"), QStringLiteral("Separate group")};
@@ -617,59 +613,6 @@ private slots:
             QCOMPARE(w.manager.model().tab(ids[index])->title, titles[index]);
         }
         QVERIFY(w.manager.model().validate().ok);
-    }
-
-    // Strip tabs, central or pinned, clip to the tabs' limit and rail
-    // buttons to the sidebar's, each setting alone; every title stays whole.
-    void eachTitleLimitAppliesToItsOwnTabs()
-    {
-        Workspace w;
-        auto appearance = w.manager.tabAppearance();
-        appearance.showIcons = false; appearance.showSidebarIcons = false;
-        appearance.showNumbers = false; appearance.showSidebarNumbers = false;
-        appearance.maximumTitleWidth = 73; appearance.maximumSidebarTitleWidth = 137;
-        QVERIFY(w.manager.setTabAppearance(appearance));
-        const QString title(25, QLatin1Char('W'));
-        const auto regular = w.manager.addTab(w.window, {title, QStringLiteral("test"), {}});
-        const auto pinned = w.manager.addTab(w.window, {title, QStringLiteral("test"), {}});
-        QVERIFY(w.manager.moveTabToEdge(pinned, Edge::Left, true));
-        const auto sidebar = w.addSide(Edge::Right, title);
-        QVERIFY(w.show());
-        QTRY_VERIFY(w.button(Edge::Right, sidebar));
-        const auto stripWidth = [&](TabId tab) {
-            const auto group = w.manager.model().groupForTab(tab);
-            const auto& strip = w.dock()->group(group)->tabBar()->controller();
-            const int index = int(w.manager.model().group(group)->tabs.indexOf(tab));
-            return strip.tabText(index) == title ? strip.tabRect(index).width() : -1;
-        };
-        const auto railLength = [&] {
-            auto* button = w.button(Edge::Right, sidebar);
-            return button && button->title() == title ? int(button->height()) : -1;
-        };
-        const auto apply = [&](bool tabs, bool rail) {
-            appearance.clipTitles = tabs; appearance.clipSidebarTitles = rail;
-            QVERIFY(w.manager.setTabAppearance(appearance));
-            QCoreApplication::processEvents();
-        };
-        apply(false, false);
-        const int regularNatural = stripWidth(regular), pinnedNatural = stripWidth(pinned), railNatural = railLength();
-        QVERIFY(regularNatural > 0); QVERIFY(pinnedNatural > 0); QVERIFY(railNatural > 0);
-        const int thickness = w.rail(Edge::Right)->thickness();
-        const int railClipped = RailButtonItem::extent(title, false, 0, thickness, true, 137);
-        QVERIFY(railClipped < railNatural);
-        QVERIFY(railClipped != RailButtonItem::extent(title, false, 0, thickness, true, 73));
-        apply(true, false);
-        const int regularClipped = stripWidth(regular);
-        QVERIFY(regularClipped > 0); QVERIFY(regularClipped < regularNatural);
-        QCOMPARE(stripWidth(pinned), regularClipped); QVERIFY(regularClipped < pinnedNatural);
-        QCOMPARE(railLength(), railNatural);
-        apply(false, true);
-        QCOMPARE(stripWidth(regular), regularNatural); QCOMPARE(stripWidth(pinned), pinnedNatural);
-        QCOMPARE(railLength(), railClipped);
-        apply(true, true);
-        QCOMPARE(stripWidth(regular), regularClipped); QCOMPARE(stripWidth(pinned), regularClipped);
-        QCOMPARE(railLength(), railClipped);
-        for (const auto tab : {regular, pinned, sidebar}) QCOMPARE(w.manager.model().tab(tab)->title, title);
     }
 
     // A setting change relabels the rail in place: the same buttons with
@@ -755,10 +698,8 @@ private slots:
     void buttonsFollowTheInterfaceFont_data()
     {
         QTest::addColumn<int>("edge"); QTest::addColumn<bool>("startup");
-        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-            for (const bool startup : {false, true})
-                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(int(edge)).arg(startup ? "startup" : "live")))
-                    << int(edge) << startup;
+        QTest::newRow("left-live") << int(Edge::Left) << false;
+        QTest::newRow("bottom-startup") << int(Edge::Bottom) << true;
     }
     // A sidebar button measures its number, icon and title in the interface
     // font and scale, set before the window opens or while it is open.

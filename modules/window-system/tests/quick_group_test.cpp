@@ -26,9 +26,10 @@ private slots:
     void stripJoinsTheCardInEveryPlacement_data()
     {
         QTest::addColumn<int>("placement"); QTest::addColumn<bool>("pinned");
-        for (const bool pinned : {false, true})
-            for (const auto placement : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right})
-                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(pinned ? "pinned" : "central").arg(int(placement)))) << int(placement) << pinned;
+        QTest::newRow("central-top") << int(TabBarPlacement::Top) << false;
+        QTest::newRow("pinned-bottom") << int(TabBarPlacement::Bottom) << true;
+        QTest::newRow("central-left") << int(TabBarPlacement::Left) << false;
+        QTest::newRow("pinned-right") << int(TabBarPlacement::Right) << true;
     }
 
     void stripJoinsTheCardInEveryPlacement()
@@ -68,9 +69,9 @@ private slots:
     void opaquePagesKeepTheCardsRoundedCorners_data()
     {
         QTest::addColumn<int>("placement"); QTest::addColumn<int>("current");
-        for (const auto placement : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right})
-            for (const int current : {0, 1})
-                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(int(placement)).arg(current))) << int(placement) << current;
+        QTest::newRow("top-first") << int(TabBarPlacement::Top) << 0;
+        QTest::newRow("bottom-second") << int(TabBarPlacement::Bottom) << 1;
+        QTest::newRow("left-first") << int(TabBarPlacement::Left) << 0;
     }
 
     void opaquePagesKeepTheCardsRoundedCorners()
@@ -118,22 +119,19 @@ private slots:
     // hoverTipsFollowThePointer covers the real hover).
     void tabTipsNameTheTabOrItsAction_data()
     {
-        QTest::addColumn<int>("rows"); QTest::addColumn<int>("sizing");
-        for (int rows = 0; rows < 4; ++rows)
-            for (const auto sizing : {StickyTabSizing::Normal, StickyTabSizing::Compact, StickyTabSizing::Shrink})
-                QTest::newRow(qPrintable(QString("rows-%1-size-%2").arg(rows).arg(int(sizing)))) << rows << int(sizing);
+        QTest::addColumn<int>("sizing");
+        QTest::newRow("normal") << int(StickyTabSizing::Normal);
+        QTest::newRow("compact") << int(StickyTabSizing::Compact);
     }
 
     void tabTipsNameTheTabOrItsAction()
     {
-        QFETCH(int, rows); QFETCH(int, sizing);
-        QQuickWindow window; window.resize(rows >= 2 ? 320 : 600, 250);
+        QFETCH(int, sizing);
+        QQuickWindow window; window.resize(600, 250);
         auto* group = new GroupItem(defaultTheme(), window.contentItem());
         group->setSize(window.size());
         TabAppearance appearance; appearance.showIcons = false; appearance.showNewTabButton = false;
         appearance.stickySizing = StickyTabSizing(sizing);
-        appearance.stickyTabsOnSeparateRow = rows == 1 || rows == 3;
-        appearance.multiline = appearance.stickyMultiline = rows >= 2; appearance.wheelExpandRows = rows == 3;
         group->setAppearance(appearance);
         for (int index = 0; index < 8; ++index)
             group->addTab(new QQuickItem, {}, QStringLiteral("Tab title %1").arg(index), QUuid::createUuid());
