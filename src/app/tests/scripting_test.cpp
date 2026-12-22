@@ -244,7 +244,7 @@ void ScriptingTest::runCommandAcceptsInlineAndFileScripts() {
     QTRY_COMPARE(initialized.size(), 1);
     QVERIFY(initialized[0][0].toBool());
     QVERIFY(manager.execute("lua.run", {{"code", "answer=20"}}, window));
-    QVERIFY(write(dir.filePath("more.lua"), "answer=answer+22"));
+    QVERIFY(write(dir.filePath("more.lua"), "--" + QByteArray(1024 * 1024 + 1, 'x') + "\nanswer=answer+22"));
     QVERIFY(manager.execute("lua.run", {{"file", "more.lua"}}, window));
     auto reply = evaluate(setup.host(), "return answer");
     QVERIFY2(reply.ok, qPrintable(reply.error));

@@ -773,6 +773,9 @@ void ScriptHostTest::standardModulesUseUserPathsAndPackageLoaded() {
         QFile file(root.filePath(name));
         return file.open(QIODevice::WriteOnly) && file.write(source) == source.size();
     };
+    // The file searcher takes what Lua takes: any size, any bytes, compiled chunks.
+    QVERIFY(write("large.lua", "--" + QByteArray(1024 * 1024 + 1, 'x') + "\nreturn 73"));
+    QVERIFY(write("bytes.lua", "return '\xff'"));
     QVERIFY(write("a.lua", "loaded=(loaded or 0)+1;return {value=42}"));
     QVERIFY(write("a/b.lua", "return {nested=71}"));
     QVERIFY(write("folder/init.lua", "return {directory=93}"));
@@ -787,6 +790,10 @@ void ScriptHostTest::standardModulesUseUserPathsAndPackageLoaded() {
       assert(require('a.b').nested==71 and require('folder').directory==93)
       assert(require('empty')==true and require('empty')==true and emptyLoads==1)
       assert(require('false_value')==false and require('false_value')==false and falseLoads==2)
+      assert(require('large')==73 and require('bytes'):byte()==255)
+      local binary=assert(io.open((filename:gsub('a%.lua$','binary.lua')),'wb'))
+      binary:write(string.dump(function() return 42 end)); binary:close()
+      assert(require('binary')==42)
       package.loaded.a={value=52}
       assert(require('a').value==52)
       package.loaded.a=nil
@@ -940,6 +947,8 @@ void ScriptHostTest::settingsRejectWrongValuesAndChangeNothing() {
         {'clip_sidebar_titles',{true,false},{'true',1},true},
         {'maximum_tab_title_width',{0,1000000,137},{-1,1000001,160.5,'160',false,math.huge,0/0},true},
         {'maximum_sidebar_title_width',{0,1000000,113},{-1,1000001,160.5,'160',false,math.huge,0/0},true},
+        {'row_expansion',{'overlay','push'},{'unfold',1},true},
+        {'vertical_tab_width',{67,480,201},{66,481,'201'},true},
         {'sticky_tab_sizing',{'normal','compact','shrink'},{'tiny','Compact',1,true},true},
         {'sticky_tabs_on_separate_row',{true},{'false',0},true},
         {'shrink_sticky_title_width',{120},{-1,1000001,'120',true},true},
@@ -953,7 +962,11 @@ void ScriptHostTest::settingsRejectWrongValuesAndChangeNothing() {
         if appearance then writers[2]=muxora.tabs.set_appearance end
         for _,write in ipairs(writers) do
           for _,value in ipairs(good) do
+            local before=muxora.settings.get()
             assert(write({[name]=value}),name)
+            for other,kept in pairs(before) do
+              assert(other==name or type(kept)=='table' or muxora.settings.get()[other]==kept,name..' changed '..other)
+            end
             assert(muxora.settings.get()[name]==value,name)
             assert(not appearance or muxora.tabs.appearance()[name]==value,name)
           end
