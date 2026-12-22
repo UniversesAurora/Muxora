@@ -1,6 +1,6 @@
 # Qt Quick 呈现与高刷新率
 
-已实现，Muxora 只有 Quick 呈现。采用理由见 [现行决定：Qt Quick 呈现](../decisions.md#qt-quick-呈现)。
+Muxora 只有 Quick 呈现。采用理由见 [现行决定：Qt Quick 呈现](../decisions.md#qt-quick-呈现)。
 
 ## 1. 外观与交互
 

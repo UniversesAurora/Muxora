@@ -1,6 +1,6 @@
 # 本地终端设计
 
-状态：设计稿，2026-10-19。实现步骤见 [阶段 7.3](../plan/phase-7-terminal-and-sessions.md#73-本地终端conpty)。
+实现步骤见 [阶段 7.3](../plan/phase-7-terminal-and-sessions.md#73-本地终端conpty)。
 
 Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shell：Windows PowerShell、PowerShell 7、命令提示符（cmd）、WSL 各发行版、Git Bash，以及 Visual Studio 开发者命令行等。这些都**不是 SSH 连接**：它们是本机进程，通过 Windows 伪控制台（ConPTY）与终端交换字节。WSL 也是这样：`wsl.exe` 在本机通过 ConPTY 运行，由 WSL 自己把输入输出转到 Linux 发行版里，不经过 SSH。
 

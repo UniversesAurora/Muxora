@@ -63,7 +63,7 @@ public:
 
 **必须具备的显示能力**：字形回退链与宽字符；可选连字（默认关闭）；光标样式；选区；超链接下划线；按 DPR 渲染（每个屏幕各自的 DPR，不按主屏处理）；不可见时（1.7 可见性通知）释放渲染资源。
 
-**抗锯齿方式**（2026-10-20 加入，参照 Windows Terminal 的 `antialiasingMode`）：设置项 `terminal.antialiasingMode`，取值 `grayscale`（默认，与 Windows Terminal 一致）、`cleartype`、`aliased`，可按会话或配置覆盖，切换后立即重绘，不重建连接。两种渲染方案都要从设计上支持三种方式：
+**抗锯齿方式**（参照 Windows Terminal 的 `antialiasingMode`）：设置项 `terminal.antialiasingMode`，取值 `grayscale`（默认，与 Windows Terminal 一致）、`cleartype`、`aliased`，可按会话或配置覆盖，切换后立即重绘，不重建连接。两种渲染方案都要从设计上支持三种方式：
 
 - 对照：Xshell 的“字体质量”列出 GDI 的七个 `lfQuality` 值（Default、Draft、Proof、NonAntiAliased、AntiAliased、ClearType、Natural ClearType）。其中 Default 跟随系统；Draft、Proof 只影响旧式点阵字体，对 TrueType 字体与 Default 相同；其余四个归并为这里的三种方式。ClearType 与 Natural ClearType 的区别是字宽：前者按整像素对齐字宽（与老程序兼容），后者保留字体设计的字宽。这里的 `cleartype` 用 DirectWrite 的自然模式（`DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC`），相当于 Natural ClearType；终端是等宽网格，不需要另设整像素字宽的 GDI 兼容模式。
 - 字形光栅化用 DirectWrite（`IDWriteGlyphRunAnalysis`：灰度用 `DWRITE_TEXTURE_ALIASED_1x1` 配合抗锯齿渲染模式；ClearType 用 `DWRITE_TEXTURE_CLEARTYPE_3x1`），遵守系统的 ClearType 伽马、对比度和像素排列（RGB／BGR）设置，不自己猜。
@@ -509,7 +509,7 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 ## 7.13 私钥存放与密钥管理
 
-**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §2–4、§6，用户 2026-10-24 确认。
+**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §2–4、§6。
 
 **前置**：7.5（认证能用私钥登录）、7.4l（同步写入 `IdentityFile`）；设置项在 4.1 之后按注册表声明，之前按现有方式加入。
 
@@ -523,7 +523,7 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 ## 7.14 Muxora SSH 代理
 
-**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5、§7，用户 2026-10-24 确认：照 1Password 等工具的做法，代理是不带界面的独立程序，主程序没开也能用。
+**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5、§7：照 1Password 等工具的做法，代理是不带界面的独立程序，主程序没开也能用。
 
 **前置**：7.13。开工前先完成设计 §7 的验证（自定义管道的 `IdentityAgent` 写法、`Match exec` 按需启动），再定管道方案和 `onDemand` 是否提供。
 

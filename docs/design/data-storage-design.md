@@ -55,6 +55,6 @@ Windows 用户配置目录建议为 `%APPDATA%\Muxora\User`，机器状态目录
 | 每种窗口新开时各栏的默认显隐，以及每个窗口自己的显隐 | `window-layout.json` | 随窗口形态变化，属于布局，见 [设置与命令](settings-and-commands-design.md) |
 | 工具条排布：有哪些工具条、在哪一行、宽度、锁定、隐藏的菜单项和状态项 | `window-layout.json` | 由拖动和右键菜单产生，结构复杂且和窗口形态绑定；和 VS Code 的视图位置一样存为状态 |
 
-当前预览中窗口行为和标签外观还随布局保存，按 [阶段 4.4](../plan/phase-4-settings.md#44-应用持久化) 迁到 `settings.json`，迁移时不读取旧布局里的这些值。
+窗口行为和标签外观随布局保存，按 [阶段 4.4](../plan/phase-4-settings.md#44-应用持久化) 迁到 `settings.json`，迁移时不读取旧布局里的这些值。
 
 SSH config 仍是外部只读、动态来源，不复制到 `sessions/items/`。这些目录是安装后的用户数据位置，与源码中的 `src/sessions/` 等模块目录不同。

@@ -17,7 +17,7 @@
 
 **目标**：恢复布局时，窗口系统把全部标签的内容描述一次性交给宿主，宿主据此立即创建全部会话对象；每个窗格的 Quick 内容项在第一次显示时才通过工厂创建。
 
-**现状**（2026-12 核对）：标签页的外壳已按需创建，但内容项没有。恢复时 `QuickWorkspace` 的 `prepareRestoredContent()` 为快照里的每个窗格调用工厂，任何一个失败就整体回滚；之后 `sync()` 也为模型里每个还没有内容的窗格调用工厂。
+**现状**：标签页的外壳已按需创建，但内容项没有。恢复时 `QuickWorkspace` 的 `prepareRestoredContent()` 为快照里的每个窗格调用工厂，任何一个失败就整体回滚；之后 `sync()` 也为模型里每个还没有内容的窗格调用工厂。
 
 **涉及文件**：`window_manager.hpp`、`layout_persistence.cpp`（`restoreLayout`）、`quick_workspace.{hpp,cpp}`（`prepareRestoredContent`、`commitRestoredContent`、`sync`）、`quick/content_host.*`、`src/app/layout_file.cpp`（启用）、`src/workspace_host/`（占位内容拆成“对象 + 视图”，用来验证路径）、外部宿主夹具。
 
