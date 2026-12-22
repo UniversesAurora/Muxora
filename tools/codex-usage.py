@@ -1,11 +1,16 @@
-"""Prints how much of the Codex plan is used and when each window resets."""
+"""Prints how much of the Codex plan is used and when each window resets.
+
+Needs the Codex CLI on PATH, signed in with a ChatGPT plan."""
 import datetime
 import json
 import shutil
 import subprocess
 import threading
 
-server = subprocess.Popen([shutil.which('codex'), 'app-server'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+codex = shutil.which('codex')
+if not codex:
+    raise SystemExit('Codex CLI not found on PATH')
+server = subprocess.Popen([codex, 'app-server'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, text=True, encoding='utf-8')
 timer = threading.Timer(30, server.kill)
 timer.start()
