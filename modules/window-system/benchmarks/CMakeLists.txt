@@ -21,6 +21,10 @@ target_link_libraries(window-system-quick-workspace-benchmark PRIVATE WindowSyst
 target_include_directories(window-system-quick-workspace-benchmark PRIVATE ../src ../src/quick)
 target_compile_features(window-system-quick-workspace-benchmark PRIVATE cxx_std_20)
 
+if(WIN32)
+    target_link_libraries(window-system-quick-workspace-benchmark PRIVATE powrprof)
+endif()
+
 # MSVC reads sources in the system code page unless told otherwise; these
 # sources are UTF-8 (Chinese interface text and test data).
 if(MSVC)

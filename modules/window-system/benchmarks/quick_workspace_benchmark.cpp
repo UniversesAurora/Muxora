@@ -21,12 +21,19 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QScreen>
 #include <QTimer>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <numeric>
 #include <vector>
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#include <windows.h>
+#include <powrprof.h>
+#endif
 
 using namespace window_system;
 
@@ -47,6 +54,22 @@ bool write(const QJsonObject& report, const QString& path)
     QSaveFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(json) == json.size() && file.commit();
 }
+
+#ifdef Q_OS_WIN
+bool displayOn()
+{
+    DWORD state = 0;
+    DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS receiver{[](void* context, ULONG, void* setting) -> ULONG {
+        *static_cast<DWORD*>(context) = *reinterpret_cast<DWORD*>(static_cast<POWERBROADCAST_SETTING*>(setting)->Data);
+        return 0;
+    }, &state};
+    // Reports the current state before it returns.
+    HPOWERNOTIFY registration = nullptr;
+    if (PowerSettingRegisterNotification(&GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_CALLBACK, &receiver, &registration)) return false;
+    PowerSettingUnregisterNotification(registration);
+    return state == 1;
+}
+#endif
 
 // How long the GUI thread is held by the move that brings a carried window
 // over a strip, where the strip takes over its tabs and its content's picture.
@@ -112,7 +135,7 @@ int main(int argc, char** argv)
     parser.addOption({"out", "Output JSON path", "file"});
     parser.addOption({"frames", "Measured submission intervals after 30 warm-up frames", "count", "240"});
     parser.addOption({"scene", "far: 30 tabs, first and last alternate (the strip scrolls); near: 6 visible tabs, first and third alternate; "
-        "rows: 30 tabs in rows that expand and collapse; two: a divider moves every frame in one window while another alternates its first and last of 30 tabs; "
+        "rows: 30 tabs in rows that expand and collapse; divider: a divider moves every frame; drag: the first of 30 tabs follows the pointer every frame; resize: the window changes size every frame; two: a divider moves every frame in one window while another alternates its first and last of 30 tabs; "
         "carry: a floating window dragged by its title into and out of a strip", "name", "far"});
     parser.addOption({"placement", "Central tab bar placement: top or left", "name", "top"});
     parser.process(app);
@@ -120,7 +143,16 @@ int main(int argc, char** argv)
     const int count = parser.value("frames").toInt(&valid);
     const auto scene = parser.value("scene"), placement = parser.value("placement");
     if (!valid || count < 30 || count > 10000 || parser.value("commit").isEmpty()
-        || !QStringList{"far", "near", "rows", "two", "carry"}.contains(scene) || (placement != "top" && placement != "left")) return 2;
+        || !QStringList{"far", "near", "rows", "divider", "drag", "resize", "two", "carry"}.contains(scene) || (placement != "top" && placement != "left")) return 2;
+
+#ifdef Q_OS_WIN
+    // Windows stops the refresh signal and slows programs down while the display
+    // is off; nothing measured then says how the application runs in use.
+    if (!displayOn()) return 4;
+    // The timer window-system-test-desktop sets instead of the signal keeps one
+    // busy window at the display's rate, but not two.
+    qunsetenv("QT_D3D_NO_VBLANK_THREAD");
+#endif
 
     WindowManager manager;
     auto appearance = manager.tabAppearance();
@@ -130,7 +162,7 @@ int main(int argc, char** argv)
     QuickWorkspace workspace(manager);
     if (scene == "carry") return runCarry(app, manager, workspace, parser);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const bool two = scene == "two";
+    const bool two = scene == "two", divided = two || scene == "divider";
     const QSize size(two ? 945 : 1600, 900);
     const auto windowId = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Benchmark"), size});
     QVector<TabId> tabs;
@@ -139,9 +171,9 @@ int main(int argc, char** argv)
         tabs.append(manager.addTab(windowId, {QStringLiteral("Document %1").arg(index + 1), QStringLiteral("benchmark"), {}}));
     const TabId first = tabs.first(), second = scene == "near" ? tabs.at(2) : tabs.last();
     manager.activateTab(first);
-    WindowId dividedId;
-    if (two) {
-        dividedId = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Divided"), size});
+    WindowId dividedId = windowId;
+    if (two) dividedId = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Divided"), size});
+    if (divided) {
         const auto left = manager.addTab(dividedId, {QStringLiteral("Left"), QStringLiteral("benchmark"), {}});
         manager.addTabToNewGroup(dividedId, {QStringLiteral("Right"), QStringLiteral("benchmark"), {}},
                                  manager.model().groupForTab(left), Placement::Right);
@@ -164,7 +196,21 @@ int main(int argc, char** argv)
     if (scene == "rows") for (auto* item : windows.first()->contentItem()->findChildren<quick::TabBarItem*>())
         if (item->controller().collapsible()) bar = item;
     if (scene == "rows" && !bar) return 3;
-    const auto split = two ? manager.model().window(dividedId)->central->id : QUuid{};
+    // Pressed on the first tab once the strip is laid out.
+    const bool dragging = scene == "drag", everyFrame = divided || dragging || scene == "resize";
+    QPoint pressed;
+    const auto pointer = [&](QEvent::Type type, QPoint local) {
+        QMouseEvent event(type, QPointF(local), QPointF(windows.first()->mapToGlobal(local)), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+            type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(windows.first(), &event);
+    };
+    if (dragging) {
+        for (auto* item : windows.first()->contentItem()->findChildren<quick::TabBarItem*>())
+            if (item->isVisible() && item->width() > item->height()) pressed = item->mapToScene(QPointF(60, item->height() / 2)).toPoint();
+        if (pressed.isNull()) return 3;
+        pointer(QEvent::MouseButtonPress, pressed);
+    }
+    const auto split = divided ? manager.model().window(dividedId)->central->id : QUuid{};
 
     constexpr int warmUp = 30;
     struct Track { QList<double> swaps; qint64 previous = 0; int seen = 0; };
@@ -186,6 +232,7 @@ int main(int argc, char** argv)
         }, Qt::DirectConnection);
     bool failed = false;
     int frame = 0;
+    bool stepping = false;
     QObject::connect(windows.first(), &QQuickWindow::frameSwapped, windows.first(), [&] {
         bool complete;
         {
@@ -196,12 +243,18 @@ int main(int argc, char** argv)
         // quit() asks the windows to close first; the workspace hands closing to
         // the manager and refuses, which would cancel quitting.
         if (complete) { app.exit(0); return; }
+        // A step sends queued events, a finished frame among them; it asks for
+        // the next frame itself.
+        if (stepping) return;
+        const QScopedValueRollback guard(stepping, true);
         const bool turn = ++frame % 30 == 0;
-        if (turn || two) {
+        if (turn || everyFrame) {
             QElapsedTimer spent; spent.start();
-            if (two) manager.execute(QStringLiteral("layout.setRatio"), {{"node", split}, {"ratio", 0.5 + 0.2 * std::sin(frame / 20.)}}, dividedId);
-            if (turn && bar) bar->edit([&] { bar->controller().setExpanded(!bar->controller().expanded()); });
-            else if (turn) manager.activateTab(frame / 30 % 2 ? second : first);
+            if (divided) manager.execute(QStringLiteral("layout.setRatio"), {{"node", split}, {"ratio", 0.5 + 0.2 * std::sin(frame / 20.)}}, dividedId);
+            if (dragging) pointer(QEvent::MouseMove, pressed + QPoint(qRound(300 * (1 - std::cos(frame / 40.))), 0));
+            else if (scene == "resize") windows.first()->resize(size - QSize(qRound(150 * (1 - std::cos(frame / 40.))), qRound(100 * (1 - std::cos(frame / 40.)))));
+            else if (turn && bar) bar->edit([&] { bar->controller().setExpanded(!bar->controller().expanded()); });
+            else if (turn && scene != "divider") manager.activateTab(frame / 30 % 2 ? second : first);
             QCoreApplication::sendPostedEvents();
             if (warmed) steps.append(spent.nsecsElapsed() / 1.e6);
         }
@@ -220,19 +273,28 @@ int main(int argc, char** argv)
     const auto overTwo = [&](const Track& track) {
         return qint64(std::count_if(track.swaps.cbegin(), track.swaps.cend(), [&](double interval) { return cycle > 0 && interval > 2 * cycle; }));
     };
+    // Refreshes that passed without new content. A resize submits the same
+    // content more than once, so where every frame has a step, steps count.
+    const auto shown = everyFrame ? std::min(steps.size(), tracks.front().swaps.size()) : tracks.front().swaps.size();
+    const auto missed = [&](const Track& track, qsizetype frames) {
+        const double total = std::accumulate(track.swaps.cbegin(), track.swaps.cend(), 0.);
+        return cycle > 0 ? std::max<qint64>(0, qRound64(total / cycle) - frames) : 0;
+    };
     QJsonObject report{
         {"commit", parser.value("commit")}, {"qt", qVersion()}, {"complete", complete}, {"exitCode", result}, {"timedOut", failed},
         {"scene", scene}, {"placement", placement}, {"tabs", tabCount},
-        {"scope", "WindowManager and QuickWorkspace with menus, toolbars, status bar and plain QQuickItem content; the scene's step runs every 30 submissions (the divider of 'two' every submission) while every frame is requested"},
+        {"scope", "WindowManager and QuickWorkspace with menus, toolbars, status bar and plain QQuickItem content; the scene's step runs every 30 submissions (a divider, a drag or a resize every submission) while every frame is requested"},
         {"timing", "frameSwapped submission intervals, wall time of a step with its first queued work, and shadow image generation on the GUI thread; not compositor presentation, GPU execution or input latency"},
         {"refreshHz", refresh}, {"dpr", windows.first()->effectiveDevicePixelRatio()},
         {"logicalSize", QJsonArray{windows.first()->width(), windows.first()->height()}},
         {"submissionInterval", summary(tracks.front().swaps)}, {"overTwoRefreshCycles", overTwo(tracks.front())},
+        {"shownFrames", shown}, {"missedRefreshes", missed(tracks.front(), shown)},
         {"stepWork", summary(steps)},
         {"warmGeneratedShadowImages", qint64(shadowCache.cacheStats().generatedImages - warm.generatedImages)},
         {"warmShadowGenerationMs", (shadowCache.cacheStats().generationNs - warm.generationNs) / 1.e6}};
     if (two) {
         report.insert("otherSubmissionInterval", summary(tracks.back().swaps));
+        report.insert("otherMissedRefreshes", missed(tracks.back(), tracks.back().swaps.size()));
         report.insert("otherOverTwoRefreshCycles", overTwo(tracks.back()));
     }
     lock.unlock();

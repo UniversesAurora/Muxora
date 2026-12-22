@@ -9,11 +9,6 @@ set_tests_properties(window-system.model PROPERTIES LABELS model)
 # on Windows. The label says what it needs: "desktop" only the windows, "render"
 # also what they draw, "input" the real pointer, and with it the screen, one
 # such test at a time. Further arguments go to the executable.
-if(WIN32)
-    qt_add_executable(window-system-test-desktop test_desktop/main.cpp)
-    target_link_libraries(window-system-test-desktop PRIVATE user32)
-    target_link_options(window-system-test-desktop PRIVATE $<$<CXX_COMPILER_ID:GNU>:-municode>)
-endif()
 function(window_system_add_desktop_test name target label)
     set(command ${target})
     if(WIN32)
