@@ -53,7 +53,7 @@
 
 ## 6.2 测试运行器合并
 
-**目标**：约 50 个窗口模块测试程序合并为三个运行器（对应 model、widget、desktop 三层），每次增量构建只链接三次；CTest 中的套件名称和结果文件名不变。
+**目标**：约 50 个窗口模块测试程序合并为三个运行器（model、widget 各一个，显示窗口的 desktop 和 input 共用一个），每次增量构建只链接三次；CTest 中的套件名称和结果文件名不变。
 
 **涉及文件**：新建 `modules/window-system/tests/support/test_main.hpp`、`support/test_runner_main.cpp`；全部 `*_test.cpp` 的最后一行宏；`modules/window-system/tests/CMakeLists.txt`。
 
@@ -83,7 +83,7 @@
 
 3. `test_runner_main.cpp`：读取第一个参数 `--suite <name>`，找到注册项，按 `AppKind` 创建 `QApplication`／`QCoreApplication`／不创建，复制 `QTEST_MAIN` 展开后的初始化（`QTEST_SET_MAIN_SOURCE_PATH`、`app.setAttribute(Qt::AA_Use96Dpi, true)` 等——以 Qt 6.12 的 `qtest.h` 实际展开为准，逐条照抄），然后 `QTest::qExec(object, 剩余参数)`。未知套件返回非零并列出可用名称。
 4. 每个测试文件把 `QTEST_MAIN(X)` 改为 `WINDOW_SYSTEM_TEST_MAIN(X, "<套件名>", Gui)`，其余不变；`#include "<文件>.moc"` 保留。
-5. `CMakeLists.txt`：三个运行器目标 `window-system-model-tests`、`window-system-widget-tests`、`window-system-desktop-tests`，各自 `target_compile_definitions(... PRIVATE WINDOW_SYSTEM_COMBINED_TESTS)` 并包含该层的全部测试源文件；`add_test(NAME window-system.<suite> COMMAND <runner> --suite <suite> -o <原结果文件>,txt)`，属性（`LABELS`、`TIMEOUT`、`RUN_SERIAL`）与之前相同。
+5. `CMakeLists.txt`：三个运行器目标 `window-system-model-tests`、`window-system-widget-tests`、`window-system-desktop-tests`，各自 `target_compile_definitions(... PRIVATE WINDOW_SYSTEM_COMBINED_TESTS)` 并包含该层的全部测试源文件；`add_test(NAME window-system.<suite> COMMAND <runner> --suite <suite> -o <原结果文件>,txt)`，属性（`LABELS`、`TIMEOUT`、`RESOURCE_LOCK`）和经独立桌面启动的方式与之前相同。
 6. 同一运行器中的测试文件可能有同名的匿名命名空间辅助函数或同名的 `struct Fixture`——它们在各自的编译单元中，不冲突；但同名的非静态全局函数会在链接时冲突。逐个处理链接错误：改成 `static` 或放进匿名命名空间，不改函数内容。
 7. 外部宿主夹具和点击穿透夹具（`fixtures/`）保持独立程序。
 8. 保留一个开关 `WINDOW_SYSTEM_SEPARATE_TEST_EXECUTABLES`（默认 OFF）恢复逐文件程序，便于定位单个套件的构建问题。

@@ -32,6 +32,8 @@ function Invoke-Verification([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Verification failed ($LASTEXITCODE): $Program" }
 }
+# Programs that show windows run on a desktop of their own, see docs/testing.md.
+$taskTestDesktop = Join-Path $taskRepository 'out/build/dev-release/modules/window-system/tests/window-system-test-desktop.exe'
 try {
     $taskStandalone = Join-Path $taskRepository 'out/build/standalone'
     $taskInstall = Join-Path $taskRepository 'out/install/window-system'
@@ -54,41 +56,37 @@ try {
     Invoke-Verification $taskCmake (@('-S', (Join-Path $taskRepository 'modules/window-system/tests/fixtures/external-host'),
         '-B', $taskExternal, "-DCMAKE_PREFIX_PATH=$taskInstall;$taskQt") + $taskCommon)
     Invoke-Verification $taskCmake @('--build', $taskExternal, '--parallel', '4')
-    Invoke-Verification $taskCtest @('--test-dir', $taskExternal, '--output-on-failure', '--no-tests=error',
+    Invoke-Verification $taskTestDesktop @($taskCtest, '--test-dir', $taskExternal, '--output-on-failure', '--no-tests=error',
         '--output-junit', (Join-Path $taskRepository 'out/test-results/external-host.xml'))
     # The Lua bridge against the installed WindowSystem, without the Muxora application.
     Invoke-Verification $taskCmake (@('-S', (Join-Path $taskRepository 'modules/window-system-lua/tests/fixtures/external-host'),
         '-B', $taskExternalLua, "-DCMAKE_PREFIX_PATH=$taskInstall;$taskQt") + $taskCommon)
     Invoke-Verification $taskCmake @('--build', $taskExternalLua, '--parallel', '4')
-    Invoke-Verification $taskCtest @('--test-dir', $taskExternalLua, '--output-on-failure', '--no-tests=error',
+    Invoke-Verification $taskTestDesktop @($taskCtest, '--test-dir', $taskExternalLua, '--output-on-failure', '--no-tests=error',
         '--output-junit', (Join-Path $taskRepository 'out/test-results/external-lua-host.xml'))
     # The packaged application must start without SDK or compiler directories on
     # PATH; its deployment directory is the only source of Qt/runtime DLLs.
+    $taskPwsh = Join-Path $PSHOME 'pwsh.exe'
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
     $taskSmokeState = Join-Path $taskRepository 'out/package smoke checks'
-    $taskLaunch = @{
-        FilePath = Join-Path $taskPackage 'muxora.exe'
-        ArgumentList = @('--fresh', '--smoke', '--state-dir', ('"' + $taskSmokeState + '"'))
-        WorkingDirectory = $taskPackage
-        Wait = $true
-        PassThru = $true
-        WindowStyle = 'Hidden'
-    }
-    $taskProcess = Start-Process @taskLaunch
-    if ($taskProcess.ExitCode -ne 0) { throw "Packaged application smoke failed: $($taskProcess.ExitCode)" }
+    Push-Location $taskPackage
+    try {
+        Invoke-Verification $taskTestDesktop @((Join-Path $taskPackage 'muxora.exe'),
+            '--fresh', '--smoke', '--state-dir', $taskSmokeState)
+    } finally { Pop-Location }
     $taskSmokeLayout = Join-Path $taskSmokeState 'window-layout.json'
     if (-not (Test-Path -LiteralPath $taskSmokeLayout)) { throw 'Packaged application did not save its smoke layout.' }
     $taskSmokeSnapshot = Get-Content -LiteralPath $taskSmokeLayout -Raw | ConvertFrom-Json
     if (-not $taskSmokeSnapshot.model) { throw 'Packaged application saved an invalid smoke layout.' }
     # Kept above for inspection when a check fails; a passed check leaves nothing.
     Remove-OutputItem $taskSmokeState (Join-Path $taskRepository 'out')
-    @{ checkedAtUtc = [DateTime]::UtcNow.ToString('o'); exitCode = $taskProcess.ExitCode;
+    @{ checkedAtUtc = [DateTime]::UtcNow.ToString('o'); exitCode = 0;
        sdkRemovedFromPath = $true; statePathWithSpaces = $true } |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $taskRepository 'out/test-results/package-smoke.json') -Encoding utf8NoBOM
-    & (Join-Path $PSScriptRoot 'tests/application-language-test.ps1') -PackageDirectory $taskPackage
-    & (Join-Path $PSScriptRoot 'tests/application-exit-test.ps1') -PackageDirectory $taskPackage
-    & (Join-Path $PSScriptRoot 'tests/application-view-test.ps1') -PackageDirectory $taskPackage
-    & (Join-Path $PSScriptRoot 'tests/lua-deployment-test.ps1') -PackageDirectory $taskPackage
+    foreach ($taskCheck in @('application-language-test', 'application-exit-test', 'application-view-test', 'lua-deployment-test')) {
+        Invoke-Verification $taskTestDesktop @($taskPwsh, '-NoProfile', '-File',
+            (Join-Path $PSScriptRoot "tests/$taskCheck.ps1"), '-PackageDirectory', $taskPackage)
+    }
     $taskConfigurations = if ($ReleaseOnly) { 'release' } else { 'debug, release' }
     Write-Host "Verification passed: translations, $taskConfigurations, standalone, installed API and Lua host, deployed application, exit/restart, view-state restart and Lua deployment."
 } finally { Exit-Toolchain $taskToolchain }

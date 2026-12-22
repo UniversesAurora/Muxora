@@ -99,7 +99,7 @@ void mouse(Target* target, QPoint local, bool click = false)
     // its move is here; a held button is a drag already under way.
     if (!(GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
         POINT current{};
-        QVERIFY(GetCursorPos(&current));
+        QVERIFY2(GetCursorPos(&current), "This desktop has no real pointer: label the suite \"input\", see docs/testing.md");
         MoveWatch watch;
         watch.point = {current.x == point.x - 1 && current.y == point.y ? point.x + 1 : point.x - 1, point.y};
         QCoreApplication::instance()->installNativeEventFilter(&watch);

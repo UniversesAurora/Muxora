@@ -5,9 +5,35 @@ add_test(NAME window-system.model COMMAND window-system-model-test
     -o ${CMAKE_CURRENT_BINARY_DIR}/model-results.txt,txt)
 set_tests_properties(window-system.model PROPERTIES LABELS model)
 
+# Registers a test executable whose windows must show. On Windows it gets a
+# desktop of its own; label "input" also puts that desktop on the screen for
+# real pointer and keyboard input, one such test at a time. Further arguments
+# go to the executable.
+if(WIN32)
+    qt_add_executable(window-system-test-desktop test_desktop/main.cpp)
+    target_link_libraries(window-system-test-desktop PRIVATE user32)
+    target_link_options(window-system-test-desktop PRIVATE $<$<CXX_COMPILER_ID:GNU>:-municode>)
+endif()
+function(window_system_add_desktop_test name target label)
+    set(command ${target})
+    if(WIN32)
+        set(command window-system-test-desktop $<TARGET_FILE:${target}>)
+        if(label STREQUAL "input")
+            list(INSERT command 1 --input)
+        endif()
+    endif()
+    add_test(NAME ${name} COMMAND ${command} ${ARGN})
+    # Guards against a hang, not performance targets: running side by side the
+    # slowest suite takes 70 s in Debug and 44 s in Release.
+    set_tests_properties(${name} PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,300,120>" LABELS ${label})
+    if(NOT WIN32 OR label STREQUAL "input")
+        set_tests_properties(${name} PROPERTIES RESOURCE_LOCK screen)
+    endif()
+endfunction()
+
 # One test executable per suite: <suite>_test.cpp, its label from
-# docs/testing.md (desktop suites run serially). LINK
-# defaults to WindowSystem::Core; SOURCES adds sources compiled into it.
+# docs/testing.md. LINK defaults to WindowSystem::Core; SOURCES adds sources
+# compiled into it.
 function(window_system_add_suite suite label)
     cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "LINK;SOURCES")
     if(NOT arg_LINK)
@@ -19,11 +45,12 @@ function(window_system_add_suite suite label)
     target_compile_features(window-system-${suite}-test PRIVATE cxx_std_20)
     target_include_directories(window-system-${suite}-test PRIVATE ../src ../include)
     set_target_properties(window-system-${suite}-test PROPERTIES AUTOMOC ON)
-    add_test(NAME window-system.${suite} COMMAND window-system-${suite}-test
-        -o ${CMAKE_CURRENT_BINARY_DIR}/${suite}-results.txt,txt)
-    set_tests_properties(window-system.${suite} PROPERTIES TIMEOUT 60 LABELS ${label})
-    if(label STREQUAL "desktop")
-        set_tests_properties(window-system.${suite} PROPERTIES RUN_SERIAL TRUE)
+    set(results -o ${CMAKE_CURRENT_BINARY_DIR}/${suite}-results.txt,txt)
+    if(label MATCHES "^(desktop|input)$")
+        window_system_add_desktop_test(window-system.${suite} window-system-${suite}-test ${label} ${results})
+    else()
+        add_test(NAME window-system.${suite} COMMAND window-system-${suite}-test ${results})
+        set_tests_properties(window-system.${suite} PROPERTIES TIMEOUT 60 LABELS ${label})
     endif()
 endfunction()
 
@@ -44,8 +71,11 @@ endforeach()
 
 foreach(suite IN ITEMS quick-tab-bar-input quick-text-resources quick-label-resources quick-carrier-resources
         quick-foreground-resources quick-strip-resources quick-rendering quick-group quick-rail quick-tab-bars quick-tab-viewport quick-sticky-tabs quick-tab-strip quick-strip-drag quick-drag-presentation quick-drag-drops quick-workspace
-        quick-workspace-drag quick-workspace-content quick-workspace-lifecycle quick-popup-menu quick-menu-bar quick-toolbar quick-settings quick-dialogs quick-accessibility)
+        quick-workspace-drag quick-workspace-content quick-workspace-lifecycle quick-toolbar quick-settings quick-dialogs quick-accessibility)
     window_system_add_suite(${suite} desktop LINK WindowSystemQuick)
+endforeach()
+foreach(suite IN ITEMS quick-popup-menu quick-menu-bar)
+    window_system_add_suite(${suite} input LINK WindowSystemQuick)
 endforeach()
 window_system_add_suite(visibility-profile widget)
 window_system_add_suite(view-state widget)
@@ -71,10 +101,10 @@ window_system_add_suite(setting-descriptions widget)
 window_system_add_suite(drop-target model)
 window_system_add_suite(directional-navigation widget)
 window_system_add_suite(sidebar-presentation desktop LINK WindowSystemQuick)
-window_system_add_suite(chrome-interaction desktop LINK WindowSystemQuick)
+window_system_add_suite(chrome-interaction input LINK WindowSystemQuick)
 window_system_add_suite(toolbar-policy desktop LINK WindowSystemQuick)
 window_system_add_suite(toolbar-reset desktop LINK WindowSystemQuick)
-window_system_add_suite(caption-strip desktop LINK WindowSystemQuick)
+window_system_add_suite(caption-strip input LINK WindowSystemQuick)
 window_system_add_suite(multirow-toolbar desktop LINK WindowSystemQuick)
 window_system_add_suite(status-bar desktop LINK WindowSystemQuick)
 window_system_add_suite(tab-creation widget)
@@ -86,8 +116,8 @@ window_system_add_suite(quick-tab-presentation desktop LINK WindowSystemQuick Wi
 if(WIN32)
     window_system_add_suite(font-fallback widget LINK WindowSystem::Core Qt6::GuiPrivate)
     window_system_add_suite(quick-native-frame desktop LINK WindowSystemQuick WindowSystemPlatform user32)
-    window_system_add_suite(quick-native-drag desktop LINK WindowSystemQuick user32)
-    window_system_add_suite(native-frame desktop LINK WindowSystemQuick WindowSystemPlatform user32 dwmapi)
+    window_system_add_suite(quick-native-drag input LINK WindowSystemQuick user32)
+    window_system_add_suite(native-frame input LINK WindowSystemQuick WindowSystemPlatform user32 dwmapi)
     target_link_libraries(window-system-caption-strip-test PRIVATE user32 dwmapi)
 endif()
 
@@ -103,9 +133,8 @@ qt_add_executable(window-system-custom-chrome-test custom_chrome_test.cpp)
 target_link_libraries(window-system-custom-chrome-test PRIVATE WindowSystemQuick Qt6::Test)
 target_include_directories(window-system-custom-chrome-test PRIVATE ../src)
 set_target_properties(window-system-custom-chrome-test PROPERTIES AUTOMOC ON)
-add_test(NAME window-system.custom-chrome COMMAND window-system-custom-chrome-test
+window_system_add_desktop_test(window-system.custom-chrome window-system-custom-chrome-test desktop
     -o ${CMAKE_CURRENT_BINARY_DIR}/custom-chrome-results.txt,txt)
-set_tests_properties(window-system.custom-chrome PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE LABELS desktop)
 
 # Layers follow docs/testing.md: desktop suites show
 # windows or drive native input and run serially; model and widget suites
@@ -123,10 +152,10 @@ window_system_add_suite(input-method-native desktop LINK WindowSystemQuick)
 # Screen-edge pixels at a second, fractional scale: QT_SCALE_FACTOR=0.75 turns
 # a 200 % monitor into 1.5 (the last physical column maps to x.33 instead of
 # x.5), as on a 150 % laptop panel.
-add_test(NAME window-system.caption-strip-scaled COMMAND window-system-caption-strip-test
+window_system_add_desktop_test(window-system.caption-strip-scaled window-system-caption-strip-test input
     expandedCloseReachesEveryScreenCorner maximizedControlsOwnTheTopEdge
     -o ${CMAKE_CURRENT_BINARY_DIR}/caption-strip-scaled-results.txt,txt)
-set_tests_properties(window-system.caption-strip-scaled PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE LABELS desktop
+set_tests_properties(window-system.caption-strip-scaled PROPERTIES
     ENVIRONMENT QT_SCALE_FACTOR=0.75)
 qt_add_executable(window-system-tab-ordering-model-test tab_ordering_model_test.cpp)
 target_link_libraries(window-system-tab-ordering-model-test PRIVATE WindowSystem::Model Qt6::Test)
@@ -151,18 +180,6 @@ set_tests_properties(window-system.movement-model PROPERTIES LABELS model)
 
 if(WIN32)
     target_link_libraries(window-system-input-method-native-test PRIVATE user32 imm32 ole32 uuid)
-endif()
-
-# This matrix constructs a real Qt window for each drag/geometry scenario.
-
-# Suite-total hang guards for measured MSVC Debug workloads, not product
-# performance targets. See docs/testing.md.
-if(MSVC)
-    set_tests_properties(
-        window-system.caption-strip window-system.native-frame window-system.quick-settings
-        window-system.quick-strip-drag window-system.quick-drag-presentation window-system.quick-drag-drops
-        window-system.quick-workspace window-system.quick-tab-viewport
-        PROPERTIES TIMEOUT "$<IF:$<CONFIG:Debug>,300,60>")
 endif()
 
 # Benchmark statistics only exist when the opt-in benchmark build is enabled.

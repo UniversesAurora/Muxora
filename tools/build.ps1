@@ -3,7 +3,7 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
     [string]$QtRoot,
     [switch]$Test,
-    # CTest label regex for -Test: model, widget, desktop or a combination such as 'model|widget'.
+    # CTest label regex for -Test: model, widget, desktop, input or a combination such as 'model|widget'.
     [string]$TestLabel,
     # CTest name regex for -Test, for example 'tab-layout|pinned-layout'.
     [string]$TestName,
@@ -57,7 +57,10 @@ try {
         if ($Test) {
             $taskTestOutput = Join-Path $taskRepository 'out/test-results'
             New-Item -ItemType Directory -Path $taskTestOutput -Force | Out-Null
-            $taskCtestArguments = @('--test-dir', $taskBuild, '--output-on-failure', '--no-tests=error')
+            # Suites with windows draw at the display's rate; the other half
+            # of the processors keeps them from missing frames.
+            $taskJobs = [Math]::Max(1, [Math]::Floor([Environment]::ProcessorCount / 2))
+            $taskCtestArguments = @('--test-dir', $taskBuild, '--output-on-failure', '--no-tests=error', '--parallel', $taskJobs)
             if ($TestLabel) { $taskCtestArguments += @('-L', $TestLabel) }
             if ($TestName) { $taskCtestArguments += @('-R', $TestName) }
             $taskCtestArguments += @('--output-junit', (Join-Path $taskTestOutput "$taskPreset.xml"))

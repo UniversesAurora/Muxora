@@ -17,7 +17,6 @@
 #include "quick/popup_menu.hpp"
 #include "quick/status_bar_item.hpp"
 #include "quick/tab_bar_item.hpp"
-#include "native_input.hpp"
 #include "quick_menu_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -772,7 +771,7 @@ void MenuStructureTest::lateRootMenusJoinTheMenuStripCustomization()
     QTRY_VERIFY((strip = stripItem(view, "menu")));
     auto* more = strip->findChild<quick::ButtonItem*>("StripOverflowButton"); QVERIFY(more);
     QTRY_VERIFY(more->isVisible() && qRound(more->x() + more->width()) == qRound(strip->width()));
-    native_input::mouse(view, more->mapToScene(more->boundingRect().center()).toPoint(), true);
+    QTest::mouseClick(view, Qt::LeftButton, {}, more->mapToScene(more->boundingRect().center()).toPoint());
     QTRY_VERIFY(popup(view));
     auto* options = popup(view);
     QVERIFY(highlight(options, QStringLiteral("StripCustomizeMenu")));

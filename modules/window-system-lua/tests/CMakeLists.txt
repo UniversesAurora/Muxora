@@ -11,10 +11,9 @@ set_target_properties(window-system-lua-lifecycle-test PROPERTIES AUTOMOC ON)
 if(WIN32)
     target_link_libraries(window-system-lua-lifecycle-test PRIVATE psapi)
 endif()
-add_test(NAME window-system.lua-lifecycle COMMAND window-system-lua-lifecycle-test
-    -o ${CMAKE_CURRENT_BINARY_DIR}/script-lifecycle-results.txt,txt)
 # Scripts with real windows: reload resources, keyboard, window state and panels.
-set_tests_properties(window-system.lua-lifecycle PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE LABELS desktop)
+window_system_add_desktop_test(window-system.lua-lifecycle window-system-lua-lifecycle-test desktop
+    -o ${CMAKE_CURRENT_BINARY_DIR}/script-lifecycle-results.txt,txt)
 
 # MSVC reads sources in the system code page unless told otherwise; these
 # sources are UTF-8 (Chinese interface text and test data).

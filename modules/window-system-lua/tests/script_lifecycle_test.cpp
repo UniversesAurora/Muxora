@@ -66,7 +66,9 @@ lua_runtime::ScriptResult run(ScriptHost &host, QString source, CommandContext c
         return {false, {}, "Host was not initialized"};
     QElapsedTimer clock;
     clock.start();
-    while (clock.elapsed() < 10000) {
+    // Only a guard against a hang: a script of many host calls takes seconds
+    // when other suites keep the processors busy.
+    while (clock.elapsed() < 50000) {
         for (const auto &item : finished)
             if (item[0].toULongLong() == job)
                 return qvariant_cast<lua_runtime::ScriptResult>(item[1]);

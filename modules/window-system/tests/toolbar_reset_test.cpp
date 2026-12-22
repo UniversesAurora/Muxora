@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Resetting a toolbar's width: the API, the command with a strip or its
 // picker, the options menu's entry, and a picker whose window closes.
-#include "native_input.hpp"
 #include "quick_menu_test_support.hpp"
 #include "quick_toolbar_test_support.hpp"
 
@@ -141,7 +140,7 @@ void ToolbarResetTest::optionsMenuDispatchesTheRegisteredCommand()
     QVERIFY(f.manager.commands().find("window.toolbar.resetSize"));
     auto* tail = strip->findChild<ButtonItem*>("StripOverflowButton");
     QVERIFY(tail);
-    native_input::mouse(f.view.data(), tail->mapToScene(tail->boundingRect().center()).toPoint(), true);
+    QTest::mouseClick(f.view.data(), Qt::LeftButton, {}, tail->mapToScene(tail->boundingRect().center()).toPoint());
     QTRY_VERIFY(popup(f.view));
     auto* menu = popup(f.view);
     QVERIFY(QTest::qWaitForWindowExposed(menu));

@@ -84,9 +84,8 @@ if(BUILD_TESTING)
     target_compile_features(muxora-layout-file-test PRIVATE cxx_std_20)
     target_include_directories(muxora-layout-file-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(muxora-layout-file-test PROPERTIES AUTOMOC ON)
-    add_test(NAME muxora.layout-file COMMAND muxora-layout-file-test
+    window_system_add_desktop_test(muxora.layout-file muxora-layout-file-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/layout-file-results.txt,txt)
-    set_tests_properties(muxora.layout-file PROPERTIES TIMEOUT 60 LABELS desktop RUN_SERIAL TRUE)
 
     qt_add_executable(muxora-user-preferences-test tests/user_preferences_test.cpp user_preferences.cpp)
     target_link_libraries(muxora-user-preferences-test PRIVATE WindowSystem::Core Qt6::Test)
@@ -124,9 +123,8 @@ if(BUILD_TESTING)
     target_include_directories(muxora-scripting-exit-child PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(muxora-scripting-exit-child PROPERTIES AUTOMOC ON)
     add_dependencies(muxora-scripting-test muxora-script-child muxora-scripting-exit-child muxora)
-    add_test(NAME muxora.scripting COMMAND muxora-scripting-test
+    window_system_add_desktop_test(muxora.scripting muxora-scripting-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/scripting-results.txt,txt)
-    set_tests_properties(muxora.scripting PROPERTIES TIMEOUT 60 LABELS desktop RUN_SERIAL TRUE)
 endif()
 
 # MSVC reads sources in the system code page unless told otherwise; these

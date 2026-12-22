@@ -11,7 +11,6 @@
 #include "quick/button_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "quick/status_bar_item.hpp"
-#include "native_input.hpp"
 #include "quick_menu_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -125,7 +124,7 @@ private slots:
         QPointer<QQuickWindow> menu;
         if (mode == 1) {
             auto* more = strip->findChild<quick::ButtonItem*>("StripOverflowButton"); QVERIFY(more);
-            native_input::mouse(view.data(), more->mapToScene(more->boundingRect().center()).toPoint(), true);
+            QTest::mouseClick(view.data(), Qt::LeftButton, {}, more->mapToScene(more->boundingRect().center()).toPoint());
             QTRY_VERIFY(popup(view)); menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
             auto* action = namedItem(menu->contentItem(), QStringLiteral("test.toolbarTarget")); QVERIFY(action);
             QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
@@ -353,7 +352,7 @@ private slots:
         QVERIFY(more);
         // The unlocked strip gains its handle; click once its tail settles.
         QTRY_VERIFY(more->isVisible() && qRound(more->x() + more->width()) == qRound(strip->width()));
-        native_input::mouse(view.data(), more->mapToScene(more->boundingRect().center()).toPoint(), true);
+        QTest::mouseClick(view.data(), Qt::LeftButton, {}, more->mapToScene(more->boundingRect().center()).toPoint());
         QTRY_VERIFY(popup(view));
         auto* options = popup(view);
         QVERIFY(QTest::qWaitForWindowExposed(options));
