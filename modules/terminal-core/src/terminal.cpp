@@ -3,6 +3,7 @@
 #include "frame_reader.hpp"
 #include "handles.hpp"
 #include "input_encoder.hpp"
+#include "selection.hpp"
 
 #include <QElapsedTimer>
 #include <algorithm>
@@ -65,6 +66,7 @@ public:
         : events(std::move(events))
         , size(options.size)
         , terminal(newTerminal(options.size))
+        , selection(terminal.get())
     {
         GhosttyTerminal t = terminal.get();
         set(t, GHOSTTY_TERMINAL_OPT_USERDATA, this);
@@ -119,6 +121,7 @@ public:
     TerminalHandle terminal;
     FrameReader reader;
     InputEncoder input;
+    Selection selection;
     // The finished picture shown while the program draws the next one.
     std::optional<Frame> held;
     QElapsedTimer heldSince;
@@ -326,6 +329,54 @@ void Terminal::scrollToBottom()
     d->held.reset();
 }
 
+void Terminal::pressSelection(QPointF position, qint64 timeNs, qint64 repeatIntervalNs)
+{
+    d->selection.press(d->size, position, timeNs, repeatIntervalNs);
+    d->held.reset();
+}
+
+void Terminal::dragSelection(QPointF position, bool rectangle)
+{
+    d->selection.drag(d->size, position, rectangle);
+    d->held.reset();
+}
+
+void Terminal::releaseSelection()
+{
+    d->selection.release();
+}
+
+int Terminal::selectionScroll() const
+{
+    return d->selection.scrollDirection();
+}
+
+void Terminal::scrollSelection(QPointF position, bool rectangle)
+{
+    d->selection.scroll(d->size, position, rectangle);
+    d->held.reset();
+}
+
+void Terminal::selectAll()
+{
+    d->selection.selectAll();
+}
+
+void Terminal::clearSelection()
+{
+    d->selection.clear();
+}
+
+bool Terminal::hasSelection() const
+{
+    return d->selection.exists();
+}
+
+QString Terminal::selectedText() const
+{
+    return d->selection.text();
+}
+
 Frame Terminal::frame()
 {
     if (d->held && d->heldSince.hasExpired(longestHoldMs)) {
@@ -379,6 +430,11 @@ qsizetype Terminal::memoryBytes() const
     auto usage = GHOSTTY_INIT_SIZED(GhosttyTerminalMemoryUsage);
     ghostty_terminal_get(d->terminal.get(), GHOSTTY_TERMINAL_DATA_MEMORY_USAGE, &usage);
     return qsizetype(usage.primary_resident_bytes + usage.alternate_resident_bytes);
+}
+
+int columnsOf(char32_t character)
+{
+    return ghostty_unicode_codepoint_width(character);
 }
 
 } // namespace terminal_core

@@ -119,6 +119,20 @@ public:
     void scrollToRow(qint64 firstRow);
     void scrollToBottom();
 
+    // Selecting with a pointer, at pixels from the corner of the first cell.
+    // Presses that follow each other within the interval select words, then
+    // lines. A drag past the top or bottom wants to scroll on: while
+    // selectionScroll() is not zero, call scrollSelection() from a timer.
+    void pressSelection(QPointF position, qint64 timeNs, qint64 repeatIntervalNs);
+    void dragSelection(QPointF position, bool rectangle = false);
+    void releaseSelection();
+    [[nodiscard]] int selectionScroll() const; // -1 up, 1 down.
+    void scrollSelection(QPointF position, bool rectangle = false);
+    void selectAll();
+    void clearSelection();
+    [[nodiscard]] bool hasSelection() const;
+    [[nodiscard]] QString selectedText() const;
+
     // The picture to show now. While a program holds its output back to draw
     // a complete screen, this stays at the last finished one, for a second at
     // most.
@@ -138,5 +152,8 @@ private:
     class Private;
     std::unique_ptr<Private> d;
 };
+
+// How many cells a character covers: 0 when it joins the one before.
+[[nodiscard]] int columnsOf(char32_t character);
 
 } // namespace terminal_core

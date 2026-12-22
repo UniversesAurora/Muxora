@@ -1,5 +1,8 @@
 #include <terminal_core/terminal.hpp>
 
+#include <terminal_core/shared_terminal.hpp>
+
+#include <QThreadPool>
 #include <QtTest>
 
 using namespace terminal_core;
@@ -75,6 +78,9 @@ private slots:
     void sendsFocusOnlyWhenWanted();
     void holdsUnfinishedScreens();
     void findsHyperlinks();
+    void selectsWithPointer();
+    void scrollsWhileSelecting();
+    void sharesTerminalBetweenThreads();
 };
 
 void TerminalTest::showsOutput_data()
@@ -488,6 +494,90 @@ void TerminalTest::findsHyperlinks()
     QVERIFY(frame.rows.at(0)->cells.at(1).hyperlink);
     QCOMPARE(terminal.hyperlinkAt(1, 0), u"https://example.com/\u00e9"_s);
     QCOMPARE(terminal.hyperlinkAt(0, 0), QString());
+}
+
+void TerminalTest::selectsWithPointer()
+{
+    constexpr qint64 interval = 500'000'000;
+    Terminal terminal(screen(10, 3));
+    terminal.write("one two\r\n0123456789ab");
+    QVERIFY(!terminal.hasSelection());
+
+    // From the left half of "n" to the right half of the "0" below.
+    terminal.pressSelection({11, 5}, 0, interval);
+    QVERIFY(!terminal.hasSelection());
+    terminal.dragSelection({8, 25});
+    terminal.releaseSelection();
+    QCOMPARE(terminal.selectedText(), u"ne two\n0"_s);
+    const Frame frame = terminal.frame();
+    QCOMPARE(frame.rows.at(0)->selectionStart, 1);
+    QCOMPARE(frame.rows.at(1)->selectionEnd, 0);
+    QCOMPARE(frame.rows.at(2)->selectionStart, -1);
+
+    // Two more clicks in one place: the word, then the line it wraps over.
+    const qint64 later = 10 * interval;
+    terminal.pressSelection({45, 5}, later, interval);
+    terminal.releaseSelection();
+    QVERIFY(!terminal.hasSelection());
+    terminal.pressSelection({45, 5}, later + interval / 2, interval);
+    terminal.releaseSelection();
+    QCOMPARE(terminal.selectedText(), u"two"_s);
+    terminal.pressSelection({5, 25}, 2 * later, interval);
+    terminal.pressSelection({5, 25}, 2 * later + 1, interval);
+    terminal.pressSelection({5, 25}, 2 * later + 2, interval);
+    QCOMPARE(terminal.selectedText(), u"0123456789ab"_s);
+
+    terminal.pressSelection({1, 5}, 4 * later, interval);
+    terminal.dragSelection({19, 25}, true);
+    QCOMPARE(terminal.selectedText(), u"on\n01"_s);
+    terminal.selectAll();
+    QCOMPARE(terminal.selectedText(), u"one two\n0123456789ab"_s);
+    terminal.clearSelection();
+    QCOMPARE(terminal.selectedText(), QString());
+    QCOMPARE(terminal.frame().rows.at(0)->selectionStart, -1);
+}
+
+void TerminalTest::scrollsWhileSelecting()
+{
+    Terminal terminal(screen(10, 2));
+    terminal.write("1\r\n2\r\n3\r\n4");
+    terminal.pressSelection({9, 25}, 0, 1);
+    terminal.dragSelection({1, 15});
+    QCOMPARE(terminal.selectionScroll(), 0);
+    terminal.dragSelection({1, -5});
+    QCOMPARE(terminal.selectionScroll(), -1);
+    terminal.scrollSelection({1, -5});
+    terminal.scrollSelection({1, -5});
+    QCOMPARE(terminal.frame().firstRow, 0);
+    QCOMPARE(terminal.selectedText(), u"1\n2\n3\n4"_s);
+    terminal.releaseSelection();
+    QCOMPARE(terminal.selectionScroll(), 0);
+}
+
+void TerminalTest::sharesTerminalBetweenThreads()
+{
+    Options options = screen(20, 5);
+    SharedTerminal shared(options);
+    int announced = 0;
+    connect(&shared, &SharedTerminal::changed, this, [&] { ++announced; });
+    QThreadPool pool;
+    pool.start([&] {
+        for (int i = 0; i < 200; ++i)
+            shared.write(QByteArray("line\r\n").repeated(1000));
+        shared.write("end");
+    });
+    QTRY_VERIFY(rowText(shared.takeFrame(), 4) == u"end"_s);
+    pool.waitForDone();
+    QCoreApplication::processEvents();
+    // However much arrives, there is one announcement for each frame taken.
+    (void)shared.takeFrame();
+    announced = 0;
+    shared.write("a");
+    shared.write("b");
+    QCOMPARE(announced, 1);
+    (void)shared.takeFrame();
+    shared.write("c");
+    QCOMPARE(announced, 2);
 }
 
 QTEST_GUILESS_MAIN(TerminalTest)

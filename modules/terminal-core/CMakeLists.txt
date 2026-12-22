@@ -15,14 +15,19 @@ endif()
 add_library(TerminalCore STATIC
     include/terminal_core/frame.hpp
     include/terminal_core/input.hpp
+    include/terminal_core/shared_terminal.hpp
     include/terminal_core/terminal.hpp
     src/frame_reader.cpp
     src/frame_reader.hpp
     src/handles.hpp
     src/input_encoder.cpp
     src/input_encoder.hpp
+    src/selection.cpp
+    src/selection.hpp
+    src/shared_terminal.cpp
     src/terminal.cpp)
 add_library(TerminalCore::Core ALIAS TerminalCore)
+set_target_properties(TerminalCore PROPERTIES AUTOMOC ON)
 target_compile_features(TerminalCore PUBLIC cxx_std_20)
 target_include_directories(TerminalCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(TerminalCore PUBLIC Qt6::Core PRIVATE Muxora::GhosttyVt)
