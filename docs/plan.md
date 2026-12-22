@@ -34,7 +34,6 @@
 
 - 按 [审查](review.md) 找缺陷：`modules/window-system/src/` 下的 `docking`、`quick`、`platform`、`settings` 等逐个查，再查 `modules/lua-runtime` 和 `src/`
 - 设计和代码是否一致：`design/` 里已实现的每一份
-- 8.20 的准备：逐个套件给出保留、合并、下移或删除的建议和依据
 - 计划里引用的文件、类和做法是否还成立：`plan/` 每个阶段
 
 ## 等用户
