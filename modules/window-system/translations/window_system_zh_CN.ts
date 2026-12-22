@@ -407,6 +407,10 @@
         <translation>标签名称</translation>
     </message>
     <message>
+        <source>Condition, position %1: %2</source>
+        <translation>条件第 %1 个字符：%2</translation>
+    </message>
+    <message>
         <source>Run commands</source>
         <translation>运行组合命令</translation>
     </message>
@@ -3364,6 +3368,62 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>OK</source>
         <translation>确定</translation>
+    </message>
+    <message>
+        <source>The condition is too long.</source>
+        <translation>条件太长。</translation>
+    </message>
+    <message>
+        <source>Expected &amp;&amp; or ||.</source>
+        <translation>此处应为 &amp;&amp; 或 ||。</translation>
+    </message>
+    <message>
+        <source>The condition is nested too deeply.</source>
+        <translation>条件的括号嵌套太深。</translation>
+    </message>
+    <message>
+        <source>The condition has too many parts.</source>
+        <translation>条件的组成部分太多。</translation>
+    </message>
+    <message>
+        <source>Expected a closing parenthesis.</source>
+        <translation>缺少右括号。</translation>
+    </message>
+    <message>
+        <source>Expected a context key.</source>
+        <translation>此处应为上下文键。</translation>
+    </message>
+    <message>
+        <source>Expected a number.</source>
+        <translation>此处应为数字。</translation>
+    </message>
+    <message>
+        <source>Expected a regular expression between slashes.</source>
+        <translation>此处应为写在两个斜杠之间的正则表达式。</translation>
+    </message>
+    <message>
+        <source>The regular expression is not closed.</source>
+        <translation>正则表达式缺少结尾的斜杠。</translation>
+    </message>
+    <message>
+        <source>The regular expression is too long.</source>
+        <translation>正则表达式太长。</translation>
+    </message>
+    <message>
+        <source>Only the regular expression flag i is supported.</source>
+        <translation>正则表达式只支持标志 i。</translation>
+    </message>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation>正则表达式无效：%1</translation>
+    </message>
+    <message>
+        <source>The quoted text is not closed.</source>
+        <translation>文字缺少结尾的引号。</translation>
+    </message>
+    <message>
+        <source>Expected a value.</source>
+        <translation>此处应为值。</translation>
     </message>
 </context>
 </TS>

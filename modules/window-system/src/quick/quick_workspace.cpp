@@ -5,6 +5,7 @@
 #include "content_host.hpp"
 #include "content_bars.hpp"
 #include "text_bar_item.hpp"
+#include "text_edit_menu.hpp"
 #include "dock_surface_item.hpp"
 #include "tab_content_item.hpp"
 #include "popup_menu.hpp"
@@ -657,6 +658,19 @@ struct QuickWorkspace::Private final : WindowPresenter {
         else if (state == Qt::WindowMaximized) window->showMaximized();
         else window->showNormal();
         return true;
+    }
+    QVariantMap focusContextKeys(WindowId id) const override
+    {
+        const auto* window = windows.value(id).data();
+        auto* focus = window ? window->activeFocusItem() : nullptr;
+        if (!focus) return {};
+        QVariantMap keys{{QStringLiteral("textInputFocus"),
+                          quick::textEditorFor(focus) == focus && !focus->property("readOnly").toBool()}};
+        QVector<QVariantMap> declared; // From the focused item outwards.
+        for (auto* item = focus; item; item = item->parentItem())
+            if (const auto value = item->property("windowSystemContextKeys"); value.isValid()) declared.append(value.toMap());
+        for (auto map = declared.crbegin(); map != declared.crend(); ++map) keys.insert(*map);
+        return keys;
     }
     QHash<GroupId, QRect> groupRects(WindowId id) const override
     {

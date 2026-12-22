@@ -77,6 +77,8 @@ add_library(WindowSystemCore STATIC
     src/layout_persistence.cpp
     src/custom_chrome.cpp
     src/commands/command_registry.cpp
+    src/commands/context_keys.cpp
+    src/commands/when_expression.cpp
     src/commands/menu_definition.cpp
     src/commands/menu_description.cpp
     src/commands/panel_rows.cpp

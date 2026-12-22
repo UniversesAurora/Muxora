@@ -386,7 +386,8 @@ void WindowManager::registerWindowCommands()
         add("workspace.focusGroup." + direction.first, title(directionTitles.focusGroup), "layout", QKeySequence("Ctrl+Alt+" + QString(keyName)),
             [this, direction](const CommandContext& c) { return navigate(direction.second, false, c); });
         add("pane.focus." + direction.first, title(directionTitles.focusPane), "layout", QKeySequence("Alt+" + QString(keyName)),
-            [this, direction](const CommandContext& c) { return navigate(direction.second, true, c); });
+            [this, direction](const CommandContext& c) { return navigate(direction.second, true, c); },
+            [this](const CommandContext& c) { return d->model.panes(c.tab).size() > 1; });
         add("workspace.moveTabToGroup." + direction.first, title(directionTitles.moveTab), "layout", {},
             [this, direction](const CommandContext& c) { return moveTabToAdjacentGroup(c.tab, direction.second); },
             [this, direction](const CommandContext& c) { return !adjacentGroup(c.tab, direction.second).isNull(); });
@@ -505,6 +506,15 @@ void WindowManager::registerWindowCommands()
         });
     add("layout.setEdgeExtent", QCoreApplication::translate("WindowSystem", "Set pinned sidebar region size"), "layout", {},
         [this](const CommandContext& c) { const auto result = d->model.setEdgeGroupExtent(c.args.value("group").toUuid(), c.args.value("extent").toInt()); if (result) { d->drag->releaseForMutation(); emit layoutChanged(); } return result.ok; });
+    // What stays within reach from a terminal: moving between places, and
+    // the keys programs in a terminal have no use for.
+    QStringList skipping{"workbench.showCommandPalette", "window.select", "window.settings", "window.new", "window.close",
+        "window.focusOwner", "window.fullscreen.toggle", "window.fullscreen.group", "window.fullscreen.pane",
+        "workspace.nextTab", "workspace.previousTab", "pane.close", "pane.split.right", "pane.split.down"};
+    for (const auto& command : d->commands.commands())
+        for (const auto* prefix : {"window.focusNext.", "window.focusPrevious.", "workspace.focusGroup.", "pane.focus."})
+            if (command.id.startsWith(QLatin1String(prefix))) skipping << command.id;
+    setCommandsToSkipContent(skipping);
 }
 void WindowManager::showPaneMenu(TabId tab, PaneId pane, QPoint global, QObject* content)
 {

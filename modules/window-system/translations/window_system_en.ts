@@ -409,6 +409,10 @@
         <translation>Tab name</translation>
     </message>
     <message>
+        <source>Condition, position %1: %2</source>
+        <translation>Condition, position %1: %2</translation>
+    </message>
+    <message>
         <source>Run commands</source>
         <translation>Run commands</translation>
     </message>
@@ -3374,6 +3378,62 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>OK</source>
         <translation>OK</translation>
+    </message>
+    <message>
+        <source>The condition is too long.</source>
+        <translation>The condition is too long.</translation>
+    </message>
+    <message>
+        <source>Expected &amp;&amp; or ||.</source>
+        <translation>Expected &amp;&amp; or ||.</translation>
+    </message>
+    <message>
+        <source>The condition is nested too deeply.</source>
+        <translation>The condition is nested too deeply.</translation>
+    </message>
+    <message>
+        <source>The condition has too many parts.</source>
+        <translation>The condition has too many parts.</translation>
+    </message>
+    <message>
+        <source>Expected a closing parenthesis.</source>
+        <translation>Expected a closing parenthesis.</translation>
+    </message>
+    <message>
+        <source>Expected a context key.</source>
+        <translation>Expected a context key.</translation>
+    </message>
+    <message>
+        <source>Expected a number.</source>
+        <translation>Expected a number.</translation>
+    </message>
+    <message>
+        <source>Expected a regular expression between slashes.</source>
+        <translation>Expected a regular expression between slashes.</translation>
+    </message>
+    <message>
+        <source>The regular expression is not closed.</source>
+        <translation>The regular expression is not closed.</translation>
+    </message>
+    <message>
+        <source>The regular expression is too long.</source>
+        <translation>The regular expression is too long.</translation>
+    </message>
+    <message>
+        <source>Only the regular expression flag i is supported.</source>
+        <translation>Only the regular expression flag i is supported.</translation>
+    </message>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation>Invalid regular expression: %1</translation>
+    </message>
+    <message>
+        <source>The quoted text is not closed.</source>
+        <translation>The quoted text is not closed.</translation>
+    </message>
+    <message>
+        <source>Expected a value.</source>
+        <translation>Expected a value.</translation>
     </message>
 </context>
 </TS>

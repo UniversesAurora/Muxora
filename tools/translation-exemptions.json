@@ -22,6 +22,7 @@
   {"file": "modules/window-system-lua/src/script_host.cpp", "text": "snapshot restore", "count": 1, "reason": "Space-separated Lua API method identifiers used to build callable tables, not display text."},
   {"file": "modules/window-system-lua/src/window_api.cpp", "text": "Muxora", "count": 1, "reason": "Product name; also used as a host default title and notification title."},
   {"file": "modules/window-system/include/window_system/theme.hpp", "text": "Violet Light", "count": 1, "reason": "Stored theme name; a host-supplied theme name is content, not a translation lookup key."},
+  {"file": "modules/window-system/src/commands/when_expression.cpp", "text": " not in ", "count": 1, "reason": "Operator of the condition syntax."},
   {"file": "modules/window-system/src/commands/window_commands.cpp", "text": "Ctrl+K, Ctrl+S", "count": 1, "reason": "Portable QKeySequence key name or sequence; never translated as UI prose."},
   {"file": "modules/window-system/src/commands/window_commands.cpp", "text": "Ctrl+K, Z", "count": 1, "reason": "Portable QKeySequence key name or sequence; never translated as UI prose."},
   {"file": "modules/window-system/src/commands/window_commands.cpp", "text": "Down", "count": 1, "reason": "Portable QKeySequence key name or sequence; never translated as UI prose."},

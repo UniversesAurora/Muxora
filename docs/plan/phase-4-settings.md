@@ -160,7 +160,7 @@
 
 1. Lua 新增 `muxora.settings.register{ id=..., type=..., default=..., title=..., description=..., enum={...} }`。ID 必须以 `user.` 或脚本名前缀开头，不能覆盖内置设置；脚本卸载时注销定义，值保留在未知值表中。
 2. `settings.get`／`settings.update` 改为读写注册表，使用当前设置 ID，并同步更新脚本调用方和指南。
-3. 应用自己的设置（例如以后的 `terminal.*`、`ssh.*`）在 `main.cpp` 或对应业务模块中声明，所有者为 `muxora`。
+3. 应用自己的设置（例如以后的 `terminal.*`、`ssh.*`）在应用入口或对应业务模块中声明，所有者为 `muxora`。`keyboard.commandsToSkipContent`（字符串数组）接到 `WindowManager::setCommandsToSkipContent`。
 
 **测试**：`window-system.lua` 中新增注册、读取、更新、卸载后值保留；非法定义被拒绝。
 

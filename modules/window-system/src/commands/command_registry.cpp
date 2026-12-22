@@ -1,5 +1,6 @@
 #include <QCoreApplication>
 #include <window_system/command_registry.hpp>
+#include "commands/when_expression.hpp"
 #include <QMetaType>
 #include <QScopeGuard>
 #include <algorithm>
@@ -12,7 +13,10 @@ constexpr int maximumCommandSteps = 256;
 bool normalizeBindings(QVector<CommandBinding>& bindings)
 {
     QVector<CommandBinding> normalized;
-    for (const auto& binding : bindings) {
+    for (auto& binding : bindings) {
+        const auto when = normalizedWhen(binding.when);
+        if (!when) return false;
+        binding.when = *when;
         if (binding.sequence.isEmpty() || binding.sequence.count() > 4) return false;
         for (int i = 0; i < binding.sequence.count(); ++i) {
             const auto key = binding.sequence[i].key();
@@ -20,7 +24,7 @@ bool normalizeBindings(QVector<CommandBinding>& bindings)
                 || key == Qt::Key_Alt || key == Qt::Key_Meta || key == Qt::Key_AltGr) return false;
         }
         const auto existing = std::find_if(normalized.cbegin(), normalized.cend(), [&](const auto& item) {
-            return item.sequence == binding.sequence;
+            return item.sequence == binding.sequence && item.when == binding.when;
         });
         if (existing != normalized.cend()) {
             if (existing->args != binding.args) return false;
@@ -68,6 +72,17 @@ bool parseSteps(const QVariantMap& args, QVector<CommandStep>& steps, int depth 
     }
     return true;
 }
+}
+
+std::optional<QString> normalizedWhen(const QString& when, QString* error)
+{
+    if (when.trimmed().isEmpty()) return QString();
+    const auto parsed = WhenExpression::parse(when);
+    if (const auto* problem = std::get_if<WhenError>(&parsed)) {
+        if (error) *error = QCoreApplication::translate("WindowSystem", "Condition, position %1: %2").arg(problem->offset + 1).arg(problem->message);
+        return std::nullopt;
+    }
+    return std::get<WhenExpression>(parsed).normalized();
 }
 
 struct CommandRegistry::State {

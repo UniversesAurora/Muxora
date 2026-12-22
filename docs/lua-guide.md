@@ -78,7 +78,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 
 每个序列最多四段，可混用组合键与普通字母／数字。后续按键可以与独立快捷键相同；例如 `ctrl+k x`、`ctrl+j x`、`ctrl+k y` 和独立的 `x` 可以同时存在。
 
-`keymap.set` 默认拒绝完整序列重复占用，以及短序列恰好是长序列开头的冲突，同一命令的多个绑定也检查后者。传入 `{ replace = true }` 会移除冲突的旧绑定，卸载脚本会还原。一次提供的按键列表内部不能包含前缀冲突，开启替换也会整次拒绝，不部分修改其他命令。同一命令再次设置完全相同的序列可更新其 `args`，不会增加重复绑定。
+`keymap.set` 默认拒绝完整序列重复占用，以及短序列恰好是长序列开头的冲突，同一命令的多个绑定也检查后者。传入 `{ replace = true }` 会移除冲突的旧绑定，卸载脚本会还原。一次提供的按键列表内部不能包含前缀冲突，开启替换也会整次拒绝，不部分修改其他命令。同一命令再次设置完全相同的序列可更新其 `args`，不会增加重复绑定。`{ when = "contentType == 'notes'" }` 让绑定只在条件成立时生效，写法见 [快捷键设计](design/settings-and-commands-design.md#8-vs-code-风格快捷键)；条件不同的绑定之间不算冲突。
 
 命令描述可用 `menu = { 'tools', 'Lua' }`（内置菜单用英文 ID：`file`、`view`、`layout`、`window`、`tools`、`help`） 和 `order` 指定主菜单路径与顺序。`context_menus` 接受 `tab`、`pane`、`group`、`window` 目标、子菜单 `path`、`order` 和可选 `content_type` 过滤条件。脚本提供的标题、菜单名和通知文字按原文显示，不会自动翻译。
 

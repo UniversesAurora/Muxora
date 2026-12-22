@@ -102,6 +102,8 @@ ShortcutEditCheck checkShortcutEdit(const CommandRegistry& registry, const Short
         for (int index = 0; index < bindings.size(); ++index) {
             const auto& binding = bindings[index];
             if ((command.id == edit.command && index == edit.binding) || edit.sequence.isEmpty()) continue;
+            // Under another condition the same keys are no conflict.
+            if (binding.when != edit.original.when) continue;
             const auto forward = edit.sequence.matches(binding.sequence);
             const auto backward = binding.sequence.matches(edit.sequence);
             if (forward == QKeySequence::ExactMatch) duplicates.push_back(titleFor(command));

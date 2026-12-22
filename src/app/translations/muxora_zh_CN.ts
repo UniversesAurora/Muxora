@@ -487,6 +487,10 @@ Sessions, files, and transfers are layout placeholders. Remote operations will f
         <translation>args 必须是对象。</translation>
     </message>
     <message>
+        <source>when must be a string.</source>
+        <translation>when 必须是字符串。</translation>
+    </message>
+    <message>
         <source>The keybinding rules exceed command binding limits. Existing bindings were kept.</source>
         <translation>快捷键规则不符合命令绑定限制，已保留原绑定。</translation>
     </message>

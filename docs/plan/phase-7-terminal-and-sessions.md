@@ -9,7 +9,7 @@
 - 遵守 [代码规范](../code.md)：协议与解析不占 GUI 线程；所有队列、缓存、历史有上限；异步结果携带实例 ID 和代次；跨窗口移动只转移归属，不重建连接。
 - 每个第三方库通过一个适配层接入，第三方类型不出现在适配层之外的头文件中。
 - 未完成真实协议验证的功能，不对用户说成“支持”。
-- 前置：阶段 1.5–1.7（内容不再因无关操作改挂、可见性通知）、阶段 3.1–3.5（上下文键、内容优先按键）。阶段 2 和 4 不是硬性前置，但终端配色和终端设置项依赖它们。
+- 前置：阶段 1.5–1.7（内容不再因无关操作改挂、可见性通知）。阶段 2 和 4 不是硬性前置，但终端配色和终端设置项依赖它们。
 
 ---
 
@@ -147,7 +147,7 @@ public:
 
 **实现**：
 
-1. 内容控件：持有 `TerminalView`（7.2）和会话指针；设置 `windowSystemCapturesKeys = true`、上下文键 `terminalFocus`、`terminalMode`；内容类型 `terminal.local`。
+1. 内容控件：持有 `TerminalView`（7.2）和会话指针；声明上下文键 `contentCapturesKeys`、`terminalFocus`、`terminalMode`；内容类型 `terminal.local`。
 2. PuTTY 风格操作：选中即复制（`terminal.copyOnSelect`）、右键行为（`terminal.rightClickBehavior`：`paste`／`menu`）、中键粘贴、多行粘贴确认（`terminal.confirmMultilinePaste`）、括号粘贴。
 3. 退出行为：`terminal.closeOnExit`（`graceful`／`always`／`never`）；不关闭时显示退出提示，`Enter` 用同一配置重启，标签和窗格位置不变、内容 ID 不变。
 4. 关闭许可：在应用的 `CloseGuard` 中合并判断：Job 中仍有 shell 以外的进程时询问（统一对话框，8.6）；`terminal.confirmOnKill` 为假时不询问。

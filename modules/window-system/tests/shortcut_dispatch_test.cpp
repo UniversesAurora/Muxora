@@ -98,7 +98,135 @@ private slots:
     void directTabCommandsKeepTheirOwnContextContract();
     void bindingSignalsCanDestroyTheManager();
     void dispatchFollowsCatalogAndBindingChanges();
+    void conditionsAreCheckedAndStoredInOneSpelling();
+    void conditionsChooseBetweenBindingsOfOneKey();
+    void sourceThenConditionThenOrderDecide();
+    void aFalseConditionDoesNotReserveAPrefix();
+    void capturingContentGetsAllButTheSkippingCommands();
+    void aPendingChordYieldsToCapturingContent();
 };
+
+void ShortcutDispatchTest::conditionsAreCheckedAndStoredInOneSpelling()
+{
+    CommandRegistry registry;
+    for (const auto& id : {QStringLiteral("one"), QStringLiteral("two")})
+        QVERIFY(registry.add({id, id, "Test", {}, {}, [](const CommandContext&) { return true; }}));
+    const QKeySequence key("Ctrl+K");
+    QVERIFY(!registry.setBindingsBatch({{"one", {{key}}}, {"two", {{key, {}, "a &&"}}}}));
+    QVERIFY(registry.bindings("one").isEmpty());
+    QString error;
+    QVERIFY(!normalizedWhen("a &&", &error));
+    QVERIFY(!error.isEmpty());
+    // The same keys under another condition are another binding; the same
+    // condition written differently is not.
+    QVERIFY(registry.setBindings("one", {{key, {}, "a&&b"}, {key, {}, " (a) &&  b"}, {key, {}, "c"}}));
+    QCOMPARE(registry.bindings("one").size(), 2);
+    QCOMPARE(registry.bindings("one").first().when, QString("a && b"));
+    QVERIFY(!registry.setBindings("one", {{key, {}, "a"}, {key, {{"n", 1}}, "a"}}));
+}
+
+void ShortcutDispatchTest::conditionsChooseBetweenBindingsOfOneKey()
+{
+    WindowManager manager;
+    Editors editors(manager);
+    const auto fixture = createFixture(manager);
+    QStringList ran;
+    const auto add = [&](const QString& id, const QString& when) {
+        QVERIFY(manager.commands().add({id, id, "Test", {}, {}, [&ran, id](const CommandContext&) { ran << id; return true; }}));
+        QVERIFY(manager.commands().setBindings(id, {{QKeySequence("Ctrl+J"), {}, when}}));
+    };
+    add("a", "contentType == 'test.editor' && mode == 'a'");
+    add("b", "mode == 'b'");
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
+    QTest::keyClick(window, Qt::Key_J, Qt::ControlModifier);
+    QVERIFY(ran.isEmpty());
+    QVERIFY(manager.setPaneContextKey(fixture.pane, "mode", "a"));
+    QTest::keyClick(window, Qt::Key_J, Qt::ControlModifier);
+    QCOMPARE(ran, QStringList{"a"});
+    // What the focused item declares is nearer than its pane.
+    editors.items.value(fixture.pane)->setProperty("windowSystemContextKeys", QVariantMap{{"mode", "b"}});
+    QTest::keyClick(window, Qt::Key_J, Qt::ControlModifier);
+    QCOMPARE(ran, (QStringList{"a", "b"}));
+}
+
+void ShortcutDispatchTest::sourceThenConditionThenOrderDecide()
+{
+    WindowManager manager;
+    Editors editors(manager);
+    const auto fixture = createFixture(manager);
+    QString ran;
+    const QKeySequence key("Ctrl+J");
+    for (const auto& id : {QStringLiteral("first"), QStringLiteral("second"), QStringLiteral("conditional"), QStringLiteral("extension"), QStringLiteral("user")})
+        QVERIFY(manager.commands().add({id, id, "Test", {}, {}, [&ran, id](const CommandContext&) { ran = id; return true; }}));
+    QVERIFY(focusEditor(manager, editors, fixture));
+    const auto press = [&] { ran.clear(); QTest::keyClick(editors.window(fixture.window), Qt::Key_J, Qt::ControlModifier); return ran; };
+    QVERIFY(manager.commands().setBindingsBatch({{"first", {{key}}}, {"second", {{key}}}}));
+    QCOMPARE(press(), QString("first"));
+    QVERIFY(manager.commands().setBindings("conditional", {{key, {}, "textInputFocus"}}));
+    QCOMPARE(press(), QString("conditional"));
+    QVERIFY(manager.commands().setBindings("extension", {{key, {}, {}, BindingSource::Extension}}));
+    QCOMPARE(press(), QString("extension"));
+    QVERIFY(manager.commands().setBindings("user", {{key, {}, {}, BindingSource::User}}));
+    QCOMPARE(press(), QString("user"));
+}
+
+void ShortcutDispatchTest::aFalseConditionDoesNotReserveAPrefix()
+{
+    WindowManager manager;
+    Editors editors(manager);
+    const auto fixture = createFixture(manager);
+    int calls = 0;
+    QVERIFY(manager.commands().add({"chord", "Chord", "Test", {}, {}, [&](const CommandContext&) { ++calls; return true; }}));
+    QVERIFY(manager.commands().setBindings("chord", {{QKeySequence("Ctrl+J, X"), {}, "absent"}}));
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
+    QTest::keyClick(window, Qt::Key_J, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_X);
+    QCOMPARE(calls, 0);
+    QCOMPARE(editors.text(fixture.pane), QString("x"));
+}
+
+void ShortcutDispatchTest::capturingContentGetsAllButTheSkippingCommands()
+{
+    WindowManager manager;
+    Editors editors(manager);
+    const auto fixture = createFixture(manager);
+    int ordinary = 0, skipping = 0;
+    QVERIFY(manager.commands().add({"ordinary", "Ordinary", "Test", QKeySequence("X"), {}, [&](const CommandContext&) { ++ordinary; return true; }}));
+    QVERIFY(manager.commands().add({"skipping", "Skipping", "Test", QKeySequence("Y"), {}, [&](const CommandContext&) { ++skipping; return true; }}));
+    manager.setCommandsToSkipContent({"skipping"});
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
+    auto* editor = editors.items.value(fixture.pane).data();
+    editor->setProperty("windowSystemContextKeys", QVariantMap{{"contentCapturesKeys", true}});
+    QTest::keyClick(window, Qt::Key_X);
+    QTest::keyClick(window, Qt::Key_Y);
+    QCOMPARE(ordinary, 0); QCOMPARE(skipping, 1);
+    QCOMPARE(editors.text(fixture.pane), QString("x"));
+    editor->setProperty("windowSystemContextKeys", {});
+    QTest::keyClick(window, Qt::Key_X);
+    QCOMPARE(ordinary, 1);
+}
+
+void ShortcutDispatchTest::aPendingChordYieldsToCapturingContent()
+{
+    WindowManager manager;
+    Editors editors(manager);
+    const auto fixture = createFixture(manager);
+    int calls = 0;
+    QVERIFY(manager.commands().add({"chord", "Chord", "Test", QKeySequence("Ctrl+K, Z"), {}, [&](const CommandContext&) { ++calls; return true; }}));
+    QVERIFY(focusEditor(manager, editors, fixture));
+    auto* window = editors.window(fixture.window);
+    const auto status = statusMessage(window);
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+    QVERIFY(statusMessage(window) != status);
+    editors.items.value(fixture.pane)->setProperty("windowSystemContextKeys", QVariantMap{{"contentCapturesKeys", true}});
+    QTest::keyClick(window, Qt::Key_Z);
+    QCOMPARE(calls, 0);
+    QCOMPARE(editors.text(fixture.pane), QString("z"));
+    QCOMPARE(statusMessage(window), status);
+}
 
 void ShortcutDispatchTest::findSurvivesRemovalInTheMiddle()
 {

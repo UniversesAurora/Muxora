@@ -91,7 +91,7 @@ QString portableSequence(const QKeySequence& sequence)
 
 bool sameBinding(const CommandBinding& left, const CommandBinding& right)
 {
-    return left.sequence == right.sequence && left.args == right.args;
+    return left.sequence == right.sequence && left.args == right.args && left.when == right.when;
 }
 
 bool sameBindings(const Bindings& left, const Bindings& right)
@@ -204,7 +204,7 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
         };
         if (!value.isObject()) return reject(QCoreApplication::translate("WindowSystem", "The rule must be an object."));
         const auto rule = value.toObject();
-        for (const auto& key : rule.keys()) if (key != QStringLiteral("key") && key != QStringLiteral("command") && key != QStringLiteral("args"))
+        for (const auto& key : rule.keys()) if (key != QStringLiteral("key") && key != QStringLiteral("command") && key != QStringLiteral("args") && key != QStringLiteral("when"))
             return reject(QCoreApplication::translate("WindowSystem", "Unsupported field: %1").arg(key));
         if (!rule.value(QStringLiteral("command")).isString() || !rule.value(QStringLiteral("key")).isString())
             return reject(QCoreApplication::translate("WindowSystem", "command and key must be strings."));
@@ -217,16 +217,27 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
             return reject(QCoreApplication::translate("WindowSystem", "Invalid command ID or shortcut."));
         if (rule.contains(QStringLiteral("args")) && !rule.value(QStringLiteral("args")).isObject())
             return reject(QCoreApplication::translate("WindowSystem", "args must be an object."));
+        if (rule.contains(QStringLiteral("when")) && !rule.value(QStringLiteral("when")).isString())
+            return reject(QCoreApplication::translate("WindowSystem", "when must be a string."));
+        QString problem;
+        const auto when = window_system::normalizedWhen(rule.value(QStringLiteral("when")).toString(), &problem);
+        if (!when) return reject(problem);
         if (!commands.find(command)) continue;
         if (remove) {
             auto& values = bindings[command];
             const bool matchArguments = rule.contains(QStringLiteral("args"));
             const auto arguments = rule.value(QStringLiteral("args")).toObject().toVariantMap();
             values.erase(std::remove_if(values.begin(), values.end(), [&](const CommandBinding& binding) {
-                return binding.sequence == sequence && (!matchArguments || binding.args == arguments);
+                return binding.sequence == sequence && (!matchArguments || binding.args == arguments)
+                    && (!rule.contains(QStringLiteral("when")) || binding.when == *when);
             }), values.end());
         } else {
-            const CommandBinding binding{sequence, rule.value(QStringLiteral("args")).toObject().toVariantMap()};
+            CommandBinding binding{sequence, rule.value(QStringLiteral("args")).toObject().toVariantMap(), *when};
+            // Editing one of a command's bindings saves all of them, so a rule
+            // that repeats a default is still that default.
+            const auto defaults = defaults_.value(command);
+            if (std::none_of(defaults.cbegin(), defaults.cend(), [&](const CommandBinding& item) { return sameBinding(item, binding); }))
+                binding.source = window_system::BindingSource::User;
             auto& values = bindings[command];
             if (std::none_of(values.cbegin(), values.cend(), [&binding](const CommandBinding& existing) { return sameBinding(existing, binding); }))
                 values.append(binding);
@@ -289,6 +300,7 @@ bool UserPreferences::stageKeybindings(const window_system::CommandRegistry& com
                 {QStringLiteral("command"), QLatin1Char('-') + id}});
         for (const auto& binding : effective) {
             QJsonObject rule{{QStringLiteral("key"), portableSequence(binding.sequence)}, {QStringLiteral("command"), id}};
+            if (!binding.when.isEmpty()) rule.insert(QStringLiteral("when"), binding.when);
             if (!binding.args.isEmpty()) rule.insert(QStringLiteral("args"), QJsonObject::fromVariantMap(binding.args));
             rules.append(rule);
         }

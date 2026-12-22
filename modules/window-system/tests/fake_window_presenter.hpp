@@ -18,6 +18,7 @@ struct FakeWindowPresenter final : window_system::WindowPresenter {
     bool moveWindow(window_system::WindowId, QPoint) override { return false; }
     bool resizeWindow(window_system::WindowId, QSize) override { return false; }
     bool setWindowState(window_system::WindowId, Qt::WindowState) override { return false; }
+    QVariantMap focusContextKeys(window_system::WindowId) const override { return {}; }
     QHash<window_system::GroupId, QRect> groupRects(window_system::WindowId) const override { return groups; }
     QHash<window_system::PaneId, QRect> paneRects(window_system::TabId) const override { return panes; }
     void revealTab(window_system::TabId) override {}

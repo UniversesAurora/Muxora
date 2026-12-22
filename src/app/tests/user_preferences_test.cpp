@@ -108,13 +108,14 @@ void UserPreferencesTest::bindingsAndCompositeArgumentsSurviveRestart()
     muxora::UserPreferences preferences(root.path());
     CommandRegistry commands; registerCommands(commands);
     QVERIFY(preferences.loadKeybindings(commands));
-    const QVector<CommandBinding> first{{QKeySequence("Ctrl+K, 1"), {{"value", 7}}}, {QKeySequence("Ctrl+Alt+F9"), {}}};
+    const auto user = window_system::BindingSource::User; // What the shortcut page writes.
+    const QVector<CommandBinding> first{{QKeySequence("Ctrl+K, 1"), {{"value", 7}}, {}, user}, {QKeySequence("Ctrl+Alt+F9"), {}, "a && b == 'c'", user}};
     QVERIFY(commands.setBindings("test.first", first));
     QVERIFY(commands.setBindings("test.second", {}));
     const QVariantMap composite{{"commands", QVariantList{QString("test.first"), QVariantMap{{"command", "test.second"}, {"args", QVariantMap{{"enabled", true}}}}}}};
-    QVERIFY(commands.addBinding("runCommands", {QKeySequence("Ctrl+K, R"), composite}));
+    QVERIFY(commands.addBinding("runCommands", {QKeySequence("Ctrl+K, R"), composite, {}, user}));
     const QVariantMap secondComposite{{"commands", QVariantList{QVariantMap{{"command", "test.first"}, {"args", QVariantMap{{"value", 42}}}}, QString("test.second")}}};
-    QVERIFY(commands.addBinding("runCommands", {QKeySequence("Ctrl+K, S"), secondComposite}));
+    QVERIFY(commands.addBinding("runCommands", {QKeySequence("Ctrl+K, S"), secondComposite, {}, user}));
     const auto compositeBindings = commands.bindings("runCommands");
     QVERIFY(preferences.saveKeybindings(commands));
     QVERIFY(!read(root.filePath("keybindings.json")).contains("window-layout"));
@@ -134,9 +135,10 @@ void UserPreferencesTest::invalidRulesKeepAllBindings_data()
     QTest::newRow("syntax") << QByteArray("[{invalid]");
     QTest::newRow("root") << QByteArray("{}");
     QTest::newRow("item") << QByteArray("[1]");
-    QTest::newRow("unknown-key") << QByteArray(R"([{"command":"test.first","key":"ctrl+k z","when":"editorTextFocus"}])");
+    QTest::newRow("unknown-key") << QByteArray(R"([{"command":"test.first","key":"ctrl+k z","where":"editor"}])");
     QTest::newRow("bad-key") << QByteArray(R"([{"command":"test.first","key":"NoSuchKey"}])");
     QTest::newRow("too-many-strokes") << QByteArray(R"([{"command":"test.first","key":"Ctrl+K, A, B, C, D"}])");
+    QTest::newRow("bad-when") << QByteArray(R"([{"command":"test.first","key":"ctrl+k z","when":"a &&"}])");
     QTest::newRow("bad-args") << QByteArray(R"([{"command":"test.first","key":"ctrl+k z","args":false}])");
     QTest::newRow("partly-valid") << QByteArray(R"([{"command":"-test.first","key":"ctrl+alt+a"},{"command":"test.second","key":"NoSuchKey"}])");
     QTest::newRow("oversized") << QByteArray(1024 * 1024 + 1, ' ');

@@ -104,7 +104,7 @@ void ScriptHost::Private::installWindowApi() {
             QVariantList bindings;
             for (const auto &b : command.bindings)
                 bindings.append(
-                    QVariantMap{{"key", b.sequence.toString(QKeySequence::PortableText)}, {"args", b.args}});
+                    QVariantMap{{"key", b.sequence.toString(QKeySequence::PortableText)}, {"args", b.args}, {"when", b.when}});
             items.append(QVariantMap{{"id", command.id},
                                      {"title", command.title},
                                      {"category", command.category},

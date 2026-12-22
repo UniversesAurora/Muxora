@@ -9,8 +9,6 @@
 - 编辑器使用 Scintilla + Lexilla（宽松许可，见 [内置编辑器设计](../design/text-editor-design.md)），编译为按需加载的插件 DLL；不引入 QScintilla（GPL）和 QtWebEngine。
 - 运行时的沙箱和预算不因编辑器而放宽。语法检查只编译、不执行。
 
-**依赖**：5.2 的编辑器快捷键（`Ctrl+S` 保存文件等）与全局 `Ctrl+S` 冲突，必须在 [3.5](phase-3-keybindings.md#35-内容优先按键与默认绑定调整) 之后进行，或者编辑器暂时在自己的 `event()` 中处理 `ShortcutOverride` 抢先接收这些键（现有 `ShortcutCapture` 用的就是这种方式）。推荐等 3.5 完成。
-
 ---
 
 ## 5.1 运行结果信号与 Lua 控制台
@@ -72,7 +70,7 @@
 1. 设计 §4 的全部基础功能，使用 Scintilla 自带能力：行号边栏、折叠边栏、括号匹配、缩进参考线、多选区、按行移动、注释切换（按语言的注释符号）。
 2. 颜色：从主题颜色 ID 设置 Scintilla 样式（`SCI_STYLESETFORE`／`SETBACK` 等）；主题变化时重新设置。阶段 2 完成前先用 `Theme` 令牌。
 3. 文件：UTF-8（无状态解码校验，沿用 `scripting_setup.cpp` 中 `readScript()` 的规则）；`QSaveFile` 保存；`QFileSystemWatcher` 检测外部修改并提示重新加载；自己保存引起的通知忽略。
-4. 快捷键：控件声明 `windowSystemCapturesKeys = true` 和上下文键 `editorFocus`、`editorLanguage`；编辑器命令（保存、查找、替换、转到行等）以 `when: editorFocus` 注册到命令注册表，因而出现在命令面板和快捷键编辑器中。阶段 3.5 完成前，先在控件的 `ShortcutOverride` 中抢先接收这些键。
+4. 快捷键：控件声明上下文键 `contentCapturesKeys`、`editorFocus`、`editorLanguage`；编辑器命令（保存、查找、替换、转到行等）以 `when: editorFocus` 注册到命令注册表，因而出现在命令面板和快捷键编辑器中。
 
 ### 5.2c 查找与替换
 

@@ -22,9 +22,16 @@ QVector<WindowManager::Private::BindingCandidate> WindowManager::Private::shortc
     if (bindingIndexRevision != bindingsRevision) {
         bindingIndex.clear();
         for (const auto& command : commands.commands())
-            for (const auto& binding : command.bindings)
+            for (const auto& binding : command.bindings) {
+                std::optional<WhenExpression> when;
+                if (!binding.when.isEmpty()) when = std::get<WhenExpression>(WhenExpression::parse(binding.when));
                 bindingIndex[binding.sequence[0].toCombined()].append(
-                    {command.id, binding.sequence, binding.args, command.enabled});
+                    {command.id, binding.sequence, binding.args, command.enabled, std::move(when), binding.source});
+            }
+        for (auto& candidates : bindingIndex)
+            std::stable_sort(candidates.begin(), candidates.end(), [](const BindingCandidate& left, const BindingCandidate& right) {
+                return std::pair(left.source, left.when.has_value()) > std::pair(right.source, right.when.has_value());
+            });
         bindingIndexRevision = bindingsRevision;
     }
     return bindingIndex.value(first.toCombined());
@@ -694,6 +701,7 @@ void WindowManager::refresh()
         for (const auto pane : d->model.panes(it.key())) livePanes.insert(pane);
     for (auto it = d->descriptors.begin(); it != d->descriptors.end();)
         it = livePanes.contains(it.key()) ? std::next(it) : d->descriptors.erase(it);
+    d->paneContextKeys.removeIf([&](const auto& entry) { return !livePanes.contains(entry.key()); });
     for (const auto id : d->options.keys()) if (!d->model.window(id)) {
         d->options.remove(id); d->viewStates.remove(id);
         d->windowVisibility.remove(id); d->visibilityKinds.remove(id);
@@ -770,6 +778,14 @@ void WindowManager::cancelPendingShortcut()
     setTransientStatus(window, {});
 }
 
+void WindowManager::setCommandsToSkipContent(const QStringList& ids) { d->commandsToSkipContent = {ids.cbegin(), ids.cend()}; }
+QStringList WindowManager::commandsToSkipContent() const
+{
+    auto ids = d->commandsToSkipContent.values();
+    ids.sort();
+    return ids;
+}
+
 bool WindowManager::eventFilter(QObject* watched, QEvent* event)
 {
     if (d->destroying || d->refreshing) return false;
@@ -823,6 +839,13 @@ bool WindowManager::dispatchShortcutKey(QKeyEvent* key, WindowId windowId, QObje
     // Only bindings sharing the first stroke can match. The retained copy keeps
     // enabled callbacks alive even if one of them changes the registry.
     const auto candidates = d->shortcutCandidates(combinations.first());
+    // Looked up at most once per stroke, and only for a key that has bindings.
+    std::optional<QVariantMap> keys;
+    const auto lookup = [&](const QString& name) {
+        if (!keys) keys = contextKeys(ctx);
+        return keys->value(name);
+    };
+    const bool contentCaptures = !candidates.isEmpty() && lookup(QStringLiteral("contentCapturesKeys")).toBool();
     const QPointer<WindowManager> self(this);
     const QPointer<QObject> alive(receiver);
     const auto bindingRevision = d->bindingsRevision;
@@ -832,6 +855,8 @@ bool WindowManager::dispatchShortcutKey(QKeyEvent* key, WindowId windowId, QObje
     for (const auto& candidate : candidates) {
         const auto match = sequence.matches(candidate.sequence);
         if (match == QKeySequence::NoMatch) continue;
+        if (contentCaptures && !d->commandsToSkipContent.contains(candidate.command)) continue;
+        if (candidate.when && !candidate.when->evaluate(lookup)) continue;
         auto target = ctx; target.args = candidate.args;
         const bool enabled = !candidate.enabled || candidate.enabled(target);
         if (!self || !alive) return true;
@@ -843,6 +868,8 @@ bool WindowManager::dispatchShortcutKey(QKeyEvent* key, WindowId windowId, QObje
         }
         partial = true;
     }
+    // Content that takes the keyboard while a chord waits gets its keys.
+    if (continuing && contentCaptures && exact.isEmpty() && !partial) { cancelChord(); return false; }
     // Override events reserve only the input. Advancing the chord here would
     // process the same physical stroke twice when KeyPress follows it.
     if (key->type() == QEvent::ShortcutOverride) {

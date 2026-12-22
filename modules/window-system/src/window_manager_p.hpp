@@ -1,5 +1,6 @@
 #pragma once
 #include <window_system/window_manager.hpp>
+#include "commands/when_expression.hpp"
 #include "docking/drag_transaction.hpp"
 #include "input_method_scopes.hpp"
 #include <QPointer>
@@ -30,6 +31,8 @@ struct WindowManager::Private {
     QHash<WindowId, QHash<WindowKind, BarVisibility>> windowVisibility;
     QHash<WindowId, WindowKind> visibilityKinds;
     QHash<PaneId, TabOptions> descriptors;
+    QVariantMap contextKeys;
+    QHash<PaneId, QVariantMap> paneContextKeys;
     // The presentation's drag, or none.
     NoDrag noDrag;
     DragTransaction* drag = &noDrag;
@@ -80,16 +83,20 @@ struct WindowManager::Private {
     CommandContext keyContext;
     quint64 bindingsRevision = 0;
     // Keyboard dispatch reads candidates by first stroke instead of copying the
-    // whole catalog per key event. Rebuilt lazily after binding/catalog edits.
+    // whole catalog per key event, the ones that win first. Rebuilt lazily
+    // after binding/catalog edits.
     struct BindingCandidate {
         QString command;
         QKeySequence sequence;
         QVariantMap args;
         std::function<bool(const CommandContext&)> enabled;
+        std::optional<WhenExpression> when;
+        BindingSource source;
     };
     QHash<int, QVector<BindingCandidate>> bindingIndex;
     std::optional<quint64> bindingIndexRevision;
     QVector<BindingCandidate> shortcutCandidates(QKeyCombination first);
+    QSet<QString> commandsToSkipContent;
     bool catalogRefreshPending = false;
     QTimer* keyTimer = nullptr;
     struct NavigationAnchor {

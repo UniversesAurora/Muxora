@@ -488,6 +488,10 @@ Sessions, files, and transfers are layout placeholders. Remote operations will f
         <translation>args must be an object.</translation>
     </message>
     <message>
+        <source>when must be a string.</source>
+        <translation>when must be a string.</translation>
+    </message>
+    <message>
         <source>The keybinding rules exceed command binding limits. Existing bindings were kept.</source>
         <translation>The keybinding rules exceed command binding limits. Existing bindings were kept.</translation>
     </message>

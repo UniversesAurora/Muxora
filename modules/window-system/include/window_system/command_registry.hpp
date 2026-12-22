@@ -20,11 +20,21 @@ struct CommandContext {
     QVariantMap args;
 };
 
+// Where a binding comes from; of two that match a key, the later source wins.
+enum class BindingSource { Default, Extension, User };
 struct CommandBinding {
     QKeySequence sequence;
-    QVariantMap args;
+    QVariantMap args = {};
+    // The condition over WindowManager::contextKeys() under which the binding
+    // applies; empty for always. The registry stores it as normalizedWhen().
+    QString when = {};
+    BindingSource source = BindingSource::Default;
     bool operator==(const CommandBinding&) const = default;
 };
+
+// The one spelling of a condition, so that equal conditions compare equal;
+// nullopt, with the reason in `error`, when it is invalid.
+[[nodiscard]] std::optional<QString> normalizedWhen(const QString& when, QString* error = nullptr);
 
 enum class ContextMenuTarget { Tab, Pane, Group, Window };
 struct ContextMenuPlacement {

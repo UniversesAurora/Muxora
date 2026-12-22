@@ -57,6 +57,7 @@ class ScriptHostTest final : public QObject {
     void sameCommandPrefixBindingsAreAtomicAndRestoreOnUnload();
     void internalShortcutPrefixAliasesAreRejected_data();
     void internalShortcutPrefixAliasesAreRejected();
+    void shortcutsUnderAnotherConditionDoNotConflict();
     void exactShortcutAliasesUpdateArgumentsWithoutDuplicates();
     void explicitCommandContextDoesNotFollowLaterFocus();
     void layoutOperationsKeepContentIdentity();
@@ -204,8 +205,8 @@ void ScriptHostTest::sameCommandPrefixBindingsAreAtomicAndRestoreOnUnload() {
         QVERIFY2(reply.ok, qPrintable(reply.error));
         QCOMPARE(reply.values, QVariantList{true});
         const QVector<CommandBinding> expected{original[1],
-                                               {QKeySequence("Ctrl+Alt+F10"), {{"value", "replacement"}}},
-                                               {QKeySequence(requested), {{"value", "replacement"}}}};
+                                               {QKeySequence("Ctrl+Alt+F10"), {{"value", "replacement"}}, {}, BindingSource::Extension},
+                                               {QKeySequence(requested), {{"value", "replacement"}}, {}, BindingSource::Extension}};
         QCOMPARE(manager.commands().bindings("fixture.prefix"), expected);
         QCOMPARE(host.resourceCounts()["bindings"].toInt(), 1);
     } else {
@@ -258,6 +259,24 @@ void ScriptHostTest::internalShortcutPrefixAliasesAreRejected() {
     QCOMPARE(manager.commands().bindings("fixture.other"), otherBindings);
     QCOMPARE(host.resourceCounts()["bindings"].toInt(), 0);
 }
+void ScriptHostTest::shortcutsUnderAnotherConditionDoNotConflict() {
+    WindowManager manager;
+    addModelTab(manager, manager.createWindow());
+    ScriptHost host(&manager);
+    QVERIFY(initialize(host));
+    const auto reply = run(host, R"lua(
+        assert(not muxora.keymap.set('ctrl+alt+f9', 'window.new', {when='a &&'}))
+    )lua");
+    QVERIFY(!reply.ok);
+    const auto set = run(host, R"lua(
+        muxora.keymap.set('ctrl+alt+f9', 'window.new', {when="mode=='a'"})
+        muxora.keymap.set('ctrl+alt+f9 x', 'window.settings', {when="mode=='b'"})
+        return muxora.keymap.set('ctrl+alt+f9', 'window.settings')
+    )lua");
+    QVERIFY2(set.ok, qPrintable(set.error));
+    QCOMPARE(manager.commands().bindings("window.new").last().when, QString("mode == 'a'"));
+    QCOMPARE(manager.commands().bindings("window.settings").last().when, QString());
+}
 void ScriptHostTest::exactShortcutAliasesUpdateArgumentsWithoutDuplicates() {
     WindowManager manager;
     const auto window = manager.createWindow();
@@ -277,7 +296,7 @@ void ScriptHostTest::exactShortcutAliasesUpdateArgumentsWithoutDuplicates() {
     )lua");
     QVERIFY2(reply.ok, qPrintable(reply.error));
     const QVector<CommandBinding> expected{original[0],
-                                           {QKeySequence("Ctrl+Alt+F9"), {{"value", "updated"}}}};
+                                           {QKeySequence("Ctrl+Alt+F9"), {{"value", "updated"}}, {}, BindingSource::Extension}};
     QCOMPARE(manager.commands().bindings("fixture.arguments"), expected);
     host.unload();
     QCOMPARE(manager.commands().bindings("fixture.arguments"), original);

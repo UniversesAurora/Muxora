@@ -23,6 +23,10 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
             const window_system::TabOptions options{QCoreApplication::translate("Muxora", "Workspace %1").arg(++count), "notes", {}};
             return !addPlaceholderTab(windows, ctx.window, options, ctx.group).isNull();
         }, {"file", "newTab"}, 10});
+    // A terminal needs Ctrl+T itself; Ctrl+Shift+T works everywhere.
+    windows.commands().setBindings("host.newTab",
+        {{QKeySequence("Ctrl+T"), {}, "!contentCapturesKeys"}, {QKeySequence("Ctrl+Shift+T")}});
+    windows.setCommandsToSkipContent(windows.commandsToSkipContent() << "host.newTab");
     struct TabKind { const char* command; const char* type; const char* title; };
     const TabKind previewKinds[] = {
         {"host.newFilesTab", "files", QT_TRANSLATE_NOOP("Muxora", "Files")},

@@ -116,7 +116,7 @@ void ScriptingTest::startupLoadsScriptCommandsBeforeUserBindings() {
     QTRY_COMPARE(initialized.size(), 1);
     QVERIFY2(initialized[0][0].toBool(), qPrintable(initialized[0][1].toString()));
     QCOMPARE(manager.commands().bindings("user.action"),
-             (QVector<CommandBinding>{{QKeySequence("Ctrl+Alt+F6"), {}}}));
+             (QVector<CommandBinding>{{QKeySequence("Ctrl+Alt+F6"), {}, {}, BindingSource::User}}));
     QVERIFY(manager.execute("user.action", {}, window));
     auto reply = evaluate(setup.host(), "return count");
     QVERIFY2(reply.ok, qPrintable(reply.error));

@@ -82,6 +82,9 @@ public:
     virtual bool resizeWindow(WindowId window, QSize size) = 0;
     // Minimizes, maximizes or restores (Qt::WindowNoState) the window.
     virtual bool setWindowState(WindowId window, Qt::WindowState state) = 0;
+    // The context keys the focused item and the items around it declare, see
+    // WindowManager::contextKeys(); empty while the window has no focus.
+    [[nodiscard]] virtual QVariantMap focusContextKeys(WindowId window) const = 0;
     // Global rectangles of the window's visible groups and of the tab's
     // visible panes, which directional navigation picks neighbours from.
     [[nodiscard]] virtual QHash<GroupId, QRect> groupRects(WindowId window) const = 0;
@@ -281,6 +284,22 @@ public:
     bool focusPane(TabId tab, PaneId pane);
     [[nodiscard]] const LayoutModel& model() const;
     [[nodiscard]] CommandContext context(WindowId window = {}) const;
+    // Named values that conditions of key bindings test. Global keys apply
+    // everywhere, pane keys while that pane is the target; a null value
+    // removes a key. Names are letters, digits, _ and . after a letter, up
+    // to 64 characters; values are bool, numbers, QString or QStringList.
+    // False when either is not, or beyond 256 keys.
+    bool setContextKey(const QString& key, const QVariant& value);
+    bool setPaneContextKey(PaneId pane, const QString& key, const QVariant& value);
+    // All keys as they apply to a target. Later sources replace earlier ones:
+    // built-in, global, the pane's, then the property windowSystemContextKeys
+    // (a map) of the focused item and the items around it, innermost last.
+    [[nodiscard]] QVariantMap contextKeys(const CommandContext& target) const;
+    // Content such as a terminal declares the context key contentCapturesKeys
+    // to get every key while it has the focus, except for the bindings of
+    // these commands.
+    void setCommandsToSkipContent(const QStringList& ids);
+    [[nodiscard]] QStringList commandsToSkipContent() const;
     [[nodiscard]] WindowBehavior behavior() const;
     void setBehavior(const WindowBehavior& behavior);
     void setTheme(const Theme& theme);

@@ -166,6 +166,10 @@ void ScriptHost::Private::installScriptApi() {
         const auto keys = stringList(a.value(0));
         const bool replace = boolean({options.value("replace", false)}, 0);
         const auto arguments = object({options.value("args")}, 0);
+        QString problem;
+        const auto when = normalizedWhen(text({options.value("when")}, 0), &problem);
+        if (!when)
+            return failure(problem);
         if (keys.isEmpty() || keys.size() > 32)
             return failure(QCoreApplication::translate("WindowSystem", "Too many script bindings"));
         const auto strictPrefix = [](const QKeySequence &first, const QKeySequence &second) {
@@ -183,7 +187,7 @@ void ScriptHost::Private::installScriptApi() {
             if (std::any_of(additions.cbegin(), additions.cend(),
                             [&](const CommandBinding &binding) { return binding.sequence == parsed; }))
                 continue;
-            additions.append({parsed, arguments});
+            additions.append({parsed, arguments, *when, BindingSource::Extension});
         }
         auto replacement = manager->commands().bindings(command);
         QHash<QString, QVector<CommandBinding>> conflicts;
@@ -192,8 +196,9 @@ void ScriptHost::Private::installScriptApi() {
                 auto bindings = other.bindings;
                 for (const auto &addition : additions) {
                     for (auto it = bindings.begin(); it != bindings.end();) {
-                        if (it->sequence.matches(addition.sequence) != QKeySequence::NoMatch ||
-                            addition.sequence.matches(it->sequence) != QKeySequence::NoMatch) {
+                        if (it->when == addition.when &&
+                            (it->sequence.matches(addition.sequence) != QKeySequence::NoMatch ||
+                             addition.sequence.matches(it->sequence) != QKeySequence::NoMatch)) {
                             if (!replace)
                                 return failure(QCoreApplication::translate("WindowSystem", "Shortcut conflicts with %1").arg(other.id));
                             it = bindings.erase(it);
@@ -207,13 +212,14 @@ void ScriptHost::Private::installScriptApi() {
         for (const auto &addition : additions) {
             if (!replace &&
                 std::any_of(replacement.cbegin(), replacement.cend(), [&](const CommandBinding &binding) {
-                    return strictPrefix(binding.sequence, addition.sequence);
+                    return binding.when == addition.when && strictPrefix(binding.sequence, addition.sequence);
                 }))
                 return failure(QCoreApplication::translate("WindowSystem", "Shortcut has a prefix conflict with %1").arg(command));
             replacement.erase(std::remove_if(replacement.begin(), replacement.end(),
                                              [&](const CommandBinding &binding) {
-                                                 return binding.sequence == addition.sequence ||
-                                                        strictPrefix(binding.sequence, addition.sequence);
+                                                 return binding.when == addition.when &&
+                                                        (binding.sequence == addition.sequence ||
+                                                         strictPrefix(binding.sequence, addition.sequence));
                                              }),
                               replacement.end());
             replacement.append(addition);

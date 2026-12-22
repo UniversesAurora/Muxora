@@ -163,8 +163,8 @@ void ShortcutsPageModel::apply()
     auto bindings = manager_->commands().bindings(edit_.command);
     int preferred = edit_.binding;
     if (edit_.sequence.isEmpty()) bindings.removeAt(edit_.binding);
-    else if (edit_.binding >= 0) bindings[edit_.binding] = {edit_.sequence, check.arguments};
-    else { bindings.append({edit_.sequence, check.arguments}); preferred = int(bindings.size()) - 1; }
+    else if (edit_.binding >= 0) bindings[edit_.binding] = {edit_.sequence, check.arguments, edit_.original.when, BindingSource::User};
+    else { bindings.append({edit_.sequence, check.arguments, {}, BindingSource::User}); preferred = int(bindings.size()) - 1; }
     commit(std::move(bindings), preferred);
 }
 
