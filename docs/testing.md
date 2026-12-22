@@ -27,17 +27,18 @@
 
 ## 放在哪一层
 
-放在能发现问题的最低一层，上一层只检查接线，不重复组合。
+按用例**需要什么**分层，放在能发现问题的最低一层，上一层只检查接线，不重复组合。前四层都在后台并行，用户用着电脑、睡着、屏幕关着都能跑。
 
 | CTest 标签 | 测什么 | 数量 |
 | --- | --- | --- |
 | `model` | 布局计算、模型操作、命中、状态机、解析。不创建界面对象 | 最多，组合和边界都放这里 |
 | `widget` | 事件、命令和设置接到了实际界面对象上。不显示窗口，可以并行 | 每条接线几个代表情况 |
-| `desktop` | 原生窗口、焦点、输入法、DPI、需要显示窗口的场景图，用合成事件操作。每个套件有自己的独立桌面，并行 | 少 |
-| `input` | 只有真实鼠标、真实键盘或读屏幕像素才能验证的行为：系统拖动、按下后的捕获、点菜单外面、标题栏命中。占用屏幕，逐个运行 | 最少 |
+| `desktop` | 需要真的窗口：原生窗口、焦点、菜单、输入法、DPI、标题栏命中。每个套件有自己的独立桌面，不用显卡，什么也不画 | 少 |
+| `render` | 还要看画出来的内容：读像素、图片，或检查显卡资源在换窗口后重建。同样在独立桌面上，用显卡 | 很少 |
+| `input` | 只有真实鼠标能驱动的行为：拖着标题或拉出标签时 Windows 自己的移动循环，会去问鼠标在哪的悬停提示。占用并点亮屏幕，逐个运行 | 最少，都在 `native_pointer_test.cpp` |
 
 - 复杂逻辑先抽成纯函数或模型，再测。状态维度多时用数据表覆盖两两组合，加上边界（空、一个、刚好放下、超出一个像素、极长），再用有界的随机操作序列检查不变量，失败时输出种子和操作。
-- 一个套件只带一个标签。显示窗口、发鼠标事件或调用 Win32 的至少是 `desktop`。只是点一下按钮来打开菜单，用 `QTest::mouseClick`，不为它升到 `input`。并行时失败、单独跑通过，先查套件之间共用了什么（文件、剪贴板、端口）。
+- 一个套件只带一个标签，需要不同的用例分到不同的套件。只是点按钮用 `QTest::mouseClick`；要经过 Windows 的消息分发（点菜单外面、跨窗口悬停、捕获）用 `native_input.hpp`，它把鼠标消息直接发给窗口，不动真实鼠标。并行时失败、单独跑通过，先查套件之间共用了什么（文件、剪贴板、端口）。
 - 一个测试源码对应一个功能。混了几件不相干的事才拆，只是长不用拆，不看行数。用例名写行为，例如 `dropIntoStickySection_makesWholeBlockSticky`。
 
 ## 修缺陷
@@ -58,12 +59,11 @@
 
 ## 怎么跑
 
-平时跑相关套件。**全量测试要用户单独授权**；没有实质代码变化时沿用上一次的结果。
+平时跑相关套件。后台各层随时可以全跑；`input` 层和发布前的完整验证要用户对这一次单独同意，没有实质代码变化时沿用上一次的结果。脚本不点名就不跑 `input`。
 
 ```powershell
-pwsh tools/build.ps1 -Configuration Debug -Test -TestLabel "model|widget|desktop"  # 不占用屏幕
-pwsh tools/build.ps1 -Configuration Release -Test -TestLabel input                 # 占用屏幕，先告诉用户
-pwsh tools/build.ps1 -Configuration Release -Test                                  # 全量
+pwsh tools/build.ps1 -Configuration Release -Test                                  # 后台各层，随时可跑
+pwsh tools/build.ps1 -Configuration Release -Test -TestLabel input                 # 占用屏幕，用户同意这一次才跑
 pwsh tools/verify.ps1                                                              # 发布前的完整验证
 pwsh tools/test-summary.ps1 -BuildDirectory out/build/dev-release -Output out/test-results/summary.json  # 统计用例数
 ```
@@ -74,12 +74,13 @@ pwsh tools/test-summary.ps1 -BuildDirectory out/build/dev-release -Output out/te
 pwsh tools/build.ps1 -Configuration Debug -Test -TestName "tab-layout|quick-tab-strip"
 ```
 
-- `desktop` 和 `input` 套件由 CTest 经 `window-system-test-desktop` 启动，它给每个套件新建一个 Windows 桌面（`CreateDesktop`，不是任务视图里的虚拟桌面）。窗口不出现在用户的桌面上，别的程序抢不走焦点；屏幕关着也按显示器的刷新率绘制。新套件用 `window_system_add_suite` 或 `window_system_add_desktop_test` 登记，就会这样运行。
+- `desktop`、`render` 和 `input` 套件由 CTest 经 `window-system-test-desktop` 启动，它给每个套件新建一个 Windows 桌面（`CreateDesktop`，不是任务视图里的虚拟桌面）。窗口不出现在用户的桌面上，别的程序抢不走焦点；屏幕关着也按显示器的刷新率绘制。新套件用 `window_system_add_suite` 或 `window_system_add_desktop_test` 登记，就会这样运行。
 - `input` 套件运行时，它的桌面会切到屏幕上，结束、超时或被中止后自动切回，用户的窗口不动。期间不碰鼠标键盘。它会点亮屏幕；锁屏时不能运行。
 - 单独运行一个程序，或临时脚本要显示窗口时，也经它启动：`out/build/dev-release/modules/window-system/tests/window-system-test-desktop.exe <程序> [参数]`。Qt 的 `bin` 目录要在 `PATH` 里。
-- 真实输入只经 `modules/window-system/tests/native_input.hpp` 发送，它会先确认目标窗口属于测试进程。
+- `desktop` 层用 Qt 的空渲染后端（`QSG_RHI_BACKEND=null`）：窗口、场景图和事件照常，只是不画。读像素会得到空白，这样的用例放 `render`。
 - 等待具体的状态或事件，不用固定时长；要证明某件事没有发生时除外，等一小段再检查。动画默认关闭，专门测动画的用例除外。
-- 各套件的 `TIMEOUT` 只防挂死，值在各测试目录的 `CMakeLists.txt` 里。套件并行时比单独跑慢，要调整先按整层并行实测。
+- 出错、崩溃会立刻报告，只有卡死不会：等一件永远不来的事，程序自己分不出来，只能靠时限。时限按单个用例算，每过一条重新计时，超出时报出是哪一条，所以整套跑得慢不会被当成卡死。值在 `tools/build.ps1` 里，新套件不另设 `TIMEOUT`。
+- 测试和编译用低优先级运行，并行数也在 `tools/build.ps1` 里：建窗口在 Windows 里要排队，开得再多也快不了多少，用户的桌面却会变卡。
 - 界面文字由 `python tools/check-translations.py` 检查，提交钩子在源码或翻译有改动时会自动跑。翻译目录只由 lupdate 目标生成，人只改译文；不是界面文字的候选写进 `tools/translation-exemptions.json`。
 
 ## 结果和证据

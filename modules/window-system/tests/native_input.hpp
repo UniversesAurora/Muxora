@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Real Windows input for tests that need native popup routing, capture and
-// focus restoration. SendInput goes to whatever window has the foreground or
-// lies under the pointer, which may belong to another application (an Escape
-// would then cancel its work). Every helper therefore refuses, and fails the
-// test, unless that window belongs to this test process.
+// A pointer for tests that need Windows' own routing of mouse messages:
+// popup windows, capture and hover across windows. The messages go straight
+// to the test's windows, so the user's pointer never moves and the test runs
+// on a desktop nobody sees. They cannot drive the system's move loop or
+// anything that asks where the pointer is, such as QCursor::pos(); such cases
+// belong in native_pointer_test.cpp.
 
 #include <QAbstractNativeEventFilter>
 #include <QTest>
 #include <QWindow>
-#include <type_traits>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -19,129 +19,56 @@
 namespace native_input {
 
 #ifdef Q_OS_WIN
-inline bool ownsWindow(HWND handle)
-{
-    DWORD process = 0;
-    return handle && GetWindowThreadProcessId(handle, &process) && process == GetCurrentProcessId();
-}
-
-// Names a window that refused input by its class and program, so a failure
-// says which application took the foreground or covered the point.
-inline QByteArray describeWindow(HWND handle)
-{
-    if (!handle) return "no window";
-    wchar_t name[256]{};
-    GetClassNameW(handle, name, 256);
-    QString program = QStringLiteral("?");
-    DWORD process = 0;
-    GetWindowThreadProcessId(handle, &process);
-    if (HANDLE query = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process)) {
-        wchar_t path[MAX_PATH]{};
-        DWORD size = MAX_PATH;
-        if (QueryFullProcessImageNameW(query, 0, path, &size))
-            program = QString::fromWCharArray(path, int(size)).section(u'\\', -1);
-        CloseHandle(query);
-    }
-    return QStringLiteral("class %1 of %2 (process %3)").arg(QString::fromWCharArray(name), program).arg(process).toUtf8();
-}
-
-// Notes when Windows delivers a pointer move to `point` to this thread.
-struct MoveWatch final : QAbstractNativeEventFilter {
-    POINT point{};
-    bool seen = false;
+// Windows reports that the user's pointer is not in a window as soon as Qt
+// asks to be told when it leaves. Only the leaves of this pointer count.
+struct LeaveFilter final : QAbstractNativeEventFilter {
+    static constexpr WPARAM own = 1;
+    LeaveFilter() { QCoreApplication::instance()->installNativeEventFilter(this); }
     bool nativeEventFilter(const QByteArray&, void* message, qintptr*) override
     {
         const auto* msg = static_cast<const MSG*>(message);
-        seen = seen || (msg->message == WM_MOUSEMOVE && msg->pt.x == point.x && msg->pt.y == point.y);
-        return false;
+        return msg->message == WM_MOUSELEAVE && msg->wParam != own;
     }
 };
 #endif
 
-// Hold or release the real left button for native drag loops. A release is
-// still allowed after an assertion failed, so cleanup cannot leave it held.
-// Targets are widgets or Quick windows.
-template <typename Target>
-void leftButton(Target* target, bool pressed)
-{
-    if (pressed && QTest::currentTestFailed()) return;
-#ifdef Q_OS_WIN
-    Q_UNUSED(target);
-    POINT point{}; QVERIFY(GetCursorPos(&point));
-    const HWND recipient = GetCapture() ? GetCapture() : GetAncestor(WindowFromPoint(point), GA_ROOT);
-    QVERIFY2(ownsWindow(recipient), (QByteArray("Refusing a button event outside the test process: ")
-        + describeWindow(recipient)).constData());
-    INPUT event{}; event.type = INPUT_MOUSE;
-    event.mi.dwFlags = pressed ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;
-    QCOMPARE(SendInput(1, &event, sizeof(INPUT)), UINT(1));
-#else
-    if (pressed) QTest::mousePress(target, Qt::LeftButton);
-    else QTest::mouseRelease(target, Qt::LeftButton);
-#endif
-}
-
-// Moves the real pointer to a point of the target and optionally clicks it.
-template <typename Target>
-void mouse(Target* target, QPoint local, bool click = false)
+// Moves the pointer to a point of the window and optionally clicks it.
+inline void mouse(QWindow* window, QPoint local, bool click = false)
 {
     if (QTest::currentTestFailed()) return;
 #ifdef Q_OS_WIN
-    QWindow* window = nullptr;
-    QPoint client = local;
-    if constexpr (std::is_base_of_v<QWindow, Target>) window = target;
-    else { window = target->window()->windowHandle(); client = target->mapTo(target->window(), local); }
+    static HWND hovered = nullptr;
+    static LeaveFilter leaves;
     const qreal ratio = window->devicePixelRatio();
-    POINT point{qRound(client.x() * ratio), qRound(client.y() * ratio)};
+    POINT point{qRound(local.x() * ratio), qRound(local.y() * ratio)};
     QVERIFY(ClientToScreen(reinterpret_cast<HWND>(window->winId()), &point));
+    // Windows picks the receiver of each message only once the ones before it
+    // are handled: a press may close a popup or take the capture.
+    const auto send = [&](UINT message, WPARAM buttons, int offset = 0) {
+        const POINT at{point.x + offset, point.y};
+        const HWND receiver = GetCapture() ? GetCapture() : WindowFromPoint(at);
+        DWORD process = 0;
+        QVERIFY2(receiver && GetWindowThreadProcessId(receiver, &process) && process == GetCurrentProcessId(),
+            "No window of this test lies under the pointer");
+        POINT client = at;
+        QVERIFY(ScreenToClient(receiver, &client));
+        QVERIFY2(GetCapture() || SendMessageW(receiver, WM_NCHITTEST, 0, MAKELPARAM(at.x, at.y)) == HTCLIENT,
+            "The pointer is on a part of the window that the system handles");
+        QVERIFY(PostMessageW(receiver, message, buttons, MAKELPARAM(client.x, client.y)));
+        if (hovered && hovered != receiver && IsWindow(hovered)) QVERIFY(PostMessageW(hovered, WM_MOUSELEAVE, LeaveFilter::own, 0));
+        hovered = receiver;
+        QCoreApplication::processEvents();
+    };
     // Qt takes the first move that brings the pointer into its windows only
-    // as an entry and drops it, and Windows merges moves this thread has not
-    // received yet. A hovering pointer arrives from a neighbouring point once
-    // its move is here; a held button is a drag already under way.
-    if (!(GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
-        POINT current{};
-        QVERIFY2(GetCursorPos(&current), "This desktop has no real pointer: label the suite \"input\", see docs/testing.md");
-        MoveWatch watch;
-        watch.point = {current.x == point.x - 1 && current.y == point.y ? point.x + 1 : point.x - 1, point.y};
-        QCoreApplication::instance()->installNativeEventFilter(&watch);
-        QVERIFY(SetCursorPos(watch.point.x, watch.point.y));
-        (void)QTest::qWaitFor([&] { return watch.seen; }, 1000);
-        QCoreApplication::instance()->removeNativeEventFilter(&watch);
-    }
-    QVERIFY(SetCursorPos(point.x, point.y));
-    if (click) {
-        const HWND under = GetAncestor(WindowFromPoint(point), GA_ROOT);
-        QVERIFY2(ownsWindow(under), (QByteArray("Another application's window lies under the click point; refusing to click it: ")
-            + describeWindow(under)).constData());
-        INPUT events[2]{};
-        events[0].type = events[1].type = INPUT_MOUSE;
-        events[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
-        events[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
-        QCOMPARE(SendInput(2, events, sizeof(INPUT)), UINT(2));
-    }
+    // as an entry and drops it, so the pointer arrives from the point beside.
+    send(WM_MOUSEMOVE, 0, -1);
+    send(WM_MOUSEMOVE, 0);
+    if (!click) return;
+    send(WM_LBUTTONDOWN, MK_LBUTTON);
+    send(WM_LBUTTONUP, 0);
 #else
-    if (click) QTest::mouseClick(target, Qt::LeftButton, Qt::NoModifier, local);
-    else QTest::mouseMove(target, local);
-#endif
-}
-
-// Presses and releases Escape, Tab or Space in the foreground window.
-template <typename Target>
-void key(Target* target, Qt::Key key)
-{
-    if (QTest::currentTestFailed()) return;
-#ifdef Q_OS_WIN
-    Q_UNUSED(target);
-    const HWND foreground = GetForegroundWindow();
-    QVERIFY2(ownsWindow(foreground), (QByteArray("Another application has the foreground; refusing to send it a key: ")
-        + describeWindow(foreground)).constData());
-    const WORD virtualKey = key == Qt::Key_Escape ? VK_ESCAPE : key == Qt::Key_Tab ? VK_TAB : VK_SPACE;
-    INPUT events[2]{};
-    events[0].type = events[1].type = INPUT_KEYBOARD;
-    events[0].ki.wVk = events[1].ki.wVk = virtualKey;
-    events[1].ki.dwFlags = KEYEVENTF_KEYUP;
-    QCOMPARE(SendInput(2, events, sizeof(INPUT)), UINT(2));
-#else
-    QTest::keyClick(target, key);
+    if (click) QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, local);
+    else QTest::mouseMove(window, local);
 #endif
 }
 

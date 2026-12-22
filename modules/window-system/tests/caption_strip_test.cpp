@@ -137,14 +137,6 @@ bool containsScreenPixel(const QQuickItem* item, POINT pixel)
     const qreal ratio = item->window()->devicePixelRatio();
     return item->contains(item->mapFromScene(QPointF(pixel.x / ratio, pixel.y / ratio)));
 }
-
-// The visible tip of an anchor with its text.
-bool showsToolTip(const QQuickItem* anchor, const QString& text)
-{
-    for (auto* child : anchor->findChildren<QObject*>())
-        if (child->property("text").toString() == text && child->property("visible").toBool()) return true;
-    return false;
-}
 #endif
 
 } // namespace
@@ -513,7 +505,7 @@ void CaptionStripTest::maximizedControlsOwnTheTopEdge_data()
 }
 
 // Maximized, the last physical row of the work area belongs to the caption
-// buttons. Restore is the native hit there, showing its themed tip, and
+// buttons. Restore is the native hit there and
 // minimize a Qt hit; each acts, keeping the window's handle and content.
 void CaptionStripTest::maximizedControlsOwnTheTopEdge()
 {
@@ -542,12 +534,9 @@ void CaptionStripTest::maximizedControlsOwnTheTopEdge()
     int clicks = 0;
     connect(button, &quick::ButtonItem::clicked, f.view, [&clicks] { ++clicks; });
     if (role == "maximize") {
-        // The tip shows only while the pointer is really there.
-        SetCursorPos(edge.x, edge.y);
         QCOMPARE(hitTest(f.view, position), LRESULT(HTMAXBUTTON));
         SendMessageW(handle, WM_NCMOUSEMOVE, WPARAM(HTMAXBUTTON), position);
         QVERIFY(button->hovered());
-        QTRY_VERIFY(showsToolTip(button, button->toolTip()));
         SendMessageW(handle, WM_NCMOUSELEAVE, 0, 0);
         QVERIFY(!button->hovered());
         SendMessageW(handle, WM_NCLBUTTONDOWN, WPARAM(HTMAXBUTTON), position);

@@ -3,7 +3,7 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
     [string]$QtRoot,
     [switch]$Test,
-    # CTest label regex for -Test: model, widget, desktop, input or a combination such as 'model|widget'.
+    # CTest label regex for -Test: model, widget, desktop, render, input or a combination such as 'model|widget'.
     [string]$TestLabel,
     # CTest name regex for -Test, for example 'tab-layout|pinned-layout'.
     [string]$TestName,
@@ -50,6 +50,10 @@ try {
         Write-Host "Build directory is stale: $taskStale; clearing $taskBuild"
         Remove-OutputItem $taskBuild (Join-Path $taskRepository 'out')
     }
+    # Everything started below gives way to the programs the user works with.
+    $taskSelf = Get-Process -Id $PID
+    $taskPriority = $taskSelf.PriorityClass
+    $taskSelf.PriorityClass = 'BelowNormal'
     Push-Location $taskRepository
     try {
         Invoke-Checked $taskCmake @('--preset', $taskPreset)
@@ -57,11 +61,23 @@ try {
         if ($Test) {
             $taskTestOutput = Join-Path $taskRepository 'out/test-results'
             New-Item -ItemType Directory -Path $taskTestOutput -Force | Out-Null
-            # Suites with windows draw at the display's rate; the other half
-            # of the processors keeps them from missing frames.
-            $taskJobs = [Math]::Max(1, [Math]::Floor([Environment]::ProcessorCount / 2))
-            $taskCtestArguments = @('--test-dir', $taskBuild, '--output-on-failure', '--no-tests=error', '--parallel', $taskJobs)
+            # Creating windows is serialized by Windows for the whole session:
+            # beyond six at a time the suites mostly wait for each other, and
+            # so do the user's own programs.
+            $taskJobs = [Math]::Clamp([int][Math]::Floor([Environment]::ProcessorCount / 4), 1, 6)
+            $taskCtestArguments = @('--test-dir', $taskBuild, '--output-on-failure', '--no-tests=error', '--parallel', $taskJobs,
+                # Only for a suite that hangs outside its cases.
+                '--timeout', '600')
+            # Qt stops a suite once a single case or data row takes this long,
+            # and names it. Every passed case starts the time again, so slow
+            # is not mistaken for stuck; the longest takes a few seconds.
+            $env:QTEST_FUNCTION_TIMEOUT = 60000
             if ($TestLabel) { $taskCtestArguments += @('-L', $TestLabel) }
+            # These light up the screen and move the real pointer.
+            if ($TestLabel -notmatch 'input') {
+                $taskCtestArguments += @('-LE', '^input$')
+                Write-Host 'Not running the input suites: they take the screen, ask the user first (-TestLabel input).'
+            }
             if ($TestName) { $taskCtestArguments += @('-R', $TestName) }
             $taskCtestArguments += @('--output-junit', (Join-Path $taskTestOutput "$taskPreset.xml"))
             Invoke-Checked $taskCtest $taskCtestArguments
@@ -115,6 +131,7 @@ try {
             Write-DeploymentInventory $taskPackageDirectory
         }
         if ($Run) {
+            $taskSelf.PriorityClass = $taskPriority
             $taskStart = @{ FilePath = $taskExecutable; WorkingDirectory = (Split-Path -Parent $taskExecutable) }
             if ($RunArguments) { $taskStart.ArgumentList = $RunArguments }
             Start-Process @taskStart

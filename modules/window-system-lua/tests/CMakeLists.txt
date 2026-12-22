@@ -3,7 +3,7 @@ target_link_libraries(window-system-lua-test PRIVATE WindowSystemLua::Host Qt6::
 set_target_properties(window-system-lua-test PROPERTIES AUTOMOC ON)
 add_test(NAME window-system.lua COMMAND window-system-lua-test
     -o ${CMAKE_CURRENT_BINARY_DIR}/script-host-results.txt,txt)
-set_tests_properties(window-system.lua PROPERTIES TIMEOUT 60 LABELS widget)
+set_tests_properties(window-system.lua PROPERTIES LABELS widget)
 
 qt_add_executable(window-system-lua-lifecycle-test script_lifecycle_test.cpp)
 target_link_libraries(window-system-lua-lifecycle-test PRIVATE WindowSystemLua::Host WindowSystemQuick Qt6::Test)

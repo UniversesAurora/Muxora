@@ -142,20 +142,27 @@ public:
     }
 };
 
-bool readScreenPixels(QWindow* window, const QVector<QPoint>& positions, QVector<COLORREF>& pixels)
+// What the compositor holds for the window, frame included; unlike the
+// screen it can be read on a desktop that is not shown.
+bool readWindowPixels(QWindow* window, const QVector<QPoint>& positions, QVector<COLORREF>& pixels)
 {
-    const auto dc = GetDC(nullptr);
-    if (!dc) return false;
-    const auto release = qScopeGuard([dc] { ReleaseDC(nullptr, dc); });
     const auto handle = nativeHandle(window);
+    RECT frame{};
+    if (!GetWindowRect(handle, &frame)) return false;
+    const auto dc = CreateCompatibleDC(nullptr);
+    BITMAPINFO format{};
+    format.bmiHeader = {sizeof(BITMAPINFOHEADER), frame.right - frame.left, frame.bottom - frame.top, 1, 32, BI_RGB};
+    void* bits = nullptr;
+    const auto bitmap = CreateDIBSection(dc, &format, DIB_RGB_COLORS, &bits, nullptr, 0);
+    const auto previous = SelectObject(dc, bitmap);
+    const auto release = qScopeGuard([&] { SelectObject(dc, previous); DeleteObject(bitmap); DeleteDC(dc); });
+    if (!bitmap || !PrintWindow(handle, dc, PW_RENDERFULLCONTENT)) return false;
     const qreal ratio = window->devicePixelRatio();
     pixels.clear();
     for (const auto logical : positions) {
         POINT native{qRound(logical.x() * ratio), qRound(logical.y() * ratio)};
-        if (!ClientToScreen(handle, &native) || GetAncestor(WindowFromPoint(native), GA_ROOT) != handle) return false;
-        const auto color = GetPixel(dc, native.x, native.y);
-        if (color == CLR_INVALID) return false;
-        pixels.append(color);
+        if (!ClientToScreen(handle, &native)) return false;
+        pixels.append(GetPixel(dc, native.x - frame.left, native.y - frame.top));
     }
     return true;
 }
@@ -655,13 +662,15 @@ void NativeFrameTest::nativePaintMessagesCannotReplaceTheCustomClient()
     QTimer sampler;
     sampler.setInterval(50);
     QObject::connect(&sampler, &QTimer::timeout, &sampler, [&] {
-        const bool read = readScreenPixels(f.view, samples, reading);
+        const bool read = readWindowPixels(f.view, samples, reading);
         stable = read && reading == before ? stable + 1 : 0;
         before = reading;
         if (stable == 3) sampler.stop();
     });
     sampler.start();
     QTRY_COMPARE(stable, 3);
+    // The caption and the content differ: this is the window, not an empty picture.
+    QVERIFY(before.first() != before.at(before.size() - 2));
     const auto guards = nativePaintGuardActivity(f.view);
     QCOMPARE(SendMessageW(handle, WM_NCPAINT, WPARAM(1), 0), LRESULT(0));
     // A normal window stays eligible for DWM's own frame.
@@ -675,7 +684,7 @@ void NativeFrameTest::nativePaintMessagesCannotReplaceTheCustomClient()
     QCOMPARE(nativePaintGuardActivity(f.view).themedPaintsSuppressed, guards.themedPaintsSuppressed + 2);
     QCOMPARE(DwmFlush(), S_OK);
     QVector<COLORREF> after;
-    QVERIFY(readScreenPixels(f.view, samples, after)); QCOMPARE(after, before);
+    QVERIFY(readWindowPixels(f.view, samples, after)); QCOMPARE(after, before);
     QCOMPARE(nativeHandle(f.view), handle); verifyNativeStyle(f.view);
     const auto configuration = nativeFrameConfiguration(f.view);
     QVERIFY(configuration.nonClientEnabled); QCOMPARE(configuration.nonClientResult, qint32(S_OK));

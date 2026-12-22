@@ -51,6 +51,7 @@ try {
         '-B', $taskStandalone, "-DCMAKE_PREFIX_PATH=$taskQt", '-DWINDOW_SYSTEM_BUILD_TESTS=ON') + $taskCommon)
     Invoke-Verification $taskCmake @('--build', $taskStandalone, '--parallel', '4')
     Invoke-Verification $taskCtest @('--test-dir', $taskStandalone, '--output-on-failure', '--no-tests=error',
+        '--parallel', '4', '-LE', '^input$',
         '--output-junit', (Join-Path $taskRepository 'out/test-results/standalone.xml'))
     Invoke-Verification $taskCmake @('--install', $taskStandalone, '--prefix', $taskInstall)
     Invoke-Verification $taskCmake (@('-S', (Join-Path $taskRepository 'modules/window-system/tests/fixtures/external-host'),
@@ -89,4 +90,5 @@ try {
     }
     $taskConfigurations = if ($ReleaseOnly) { 'release' } else { 'debug, release' }
     Write-Host "Verification passed: translations, $taskConfigurations, standalone, installed API and Lua host, deployed application, exit/restart, view-state restart and Lua deployment."
+    Write-Host 'The input suites were not run: they take the screen, see docs/testing.md.'
 } finally { Exit-Toolchain $taskToolchain }

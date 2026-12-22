@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Phase 10.3: real held input drives the Quick drag through Windows' modal
-// move loop, which authored events cannot exercise. A torn-out tab's window
-// and a floating window dragged by its title both move in the system's loop,
-// keep the pointer where it took them, and drop into a strip. Over a strip
-// the drag takes the mouse back and the loop resumes once it leaves; in a
-// strip of several rows, sticky tabs on their own, the gap follows the
-// pointer each time the tab comes back.
-#include "native_input.hpp"
+// The cases that need the real pointer, gathered here because they take the
+// screen: hover tips ask Windows where the pointer is, and a window dragged
+// by its title or torn out of a strip moves in the system's modal loop, which
+// follows only the real button. Anything a message can drive belongs in the
+// other suites, see native_input.hpp.
+#include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/tab_bar_item.hpp"
@@ -22,8 +20,10 @@
 #include <QScopeGuard>
 #include <QScreen>
 #include <QStyleHints>
+#include <QTest>
 #include <QTimer>
 #include <functional>
+#include <qt_windows.h>
 
 using namespace window_system;
 
@@ -35,6 +35,37 @@ bool inSystemMove()
 {
     GUITHREADINFO info{}; info.cbSize = sizeof(info);
     return GetGUIThreadInfo(GetCurrentThreadId(), &info) && (info.flags & GUI_INMOVESIZE);
+}
+
+// Sends the button only to this test's own windows. A release is still
+// allowed after an assertion failed, so that nothing leaves it held.
+void leftButton(bool pressed)
+{
+    if (pressed && QTest::currentTestFailed()) return;
+    POINT point{}; QVERIFY(GetCursorPos(&point));
+    const HWND receiver = GetCapture() ? GetCapture() : WindowFromPoint(point);
+    DWORD process = 0;
+    QVERIFY(receiver && GetWindowThreadProcessId(receiver, &process) && process == GetCurrentProcessId());
+    INPUT event{}; event.type = INPUT_MOUSE;
+    event.mi.dwFlags = pressed ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;
+    QCOMPARE(SendInput(1, &event, sizeof(INPUT)), UINT(1));
+}
+
+// Moves the pointer to a point given in Qt's global coordinates.
+void pointer(QWindow* window, QPointF global)
+{
+    if (QTest::currentTestFailed()) return;
+    const QPointF client = window->mapFromGlobal(global) * window->devicePixelRatio();
+    POINT point{qRound(client.x()), qRound(client.y())};
+    QVERIFY(ClientToScreen(reinterpret_cast<HWND>(window->winId()), &point));
+    // Qt takes the first move that brings the pointer into its windows only
+    // as an entry and drops it, and Windows merges moves not received yet. A
+    // hovering pointer arrives from the point beside once that move is here.
+    if (!(GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
+        QVERIFY2(SetCursorPos(point.x - 1, point.y), "Only the desktop on the screen has the real pointer");
+        QTest::qWait(20);
+    }
+    QVERIFY(SetCursorPos(point.x, point.y));
 }
 
 // A tab's label center, in global coordinates.
@@ -69,7 +100,7 @@ struct Step {
     std::function<void()> act;
 };
 
-QString drive(QWindow* host, const QVector<Step>& steps)
+QString drive(const QVector<Step>& steps)
 {
     int index = 0;
     QString error;
@@ -77,7 +108,7 @@ QString drive(QWindow* host, const QVector<Step>& steps)
     QTimer timer;
     timer.setInterval(10);
     QElapsedTimer clock; clock.start();
-    const auto release = [&] { if (std::exchange(held, false)) native_input::leftButton(host, false); };
+    const auto release = [&] { if (std::exchange(held, false)) leftButton(false); };
     const auto cleanup = qScopeGuard(release);
     QObject::connect(&timer, &QTimer::timeout, [&] {
         if (index == steps.size() || !error.isEmpty()) return;
@@ -93,15 +124,70 @@ QString drive(QWindow* host, const QVector<Step>& steps)
     return error;
 }
 
-void pointer(QQuickWindow* window, QPoint global) { native_input::mouse(window, window->mapFromGlobal(global)); }
-
 } // namespace
 
-class QuickNativeDragTest final : public QObject {
+class NativePointerTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
 
+    // Hover tips, as QToolTip shows them: a button's after the wake-up
+    // delay, a tab's title at once while tips are awake, and none once the
+    // pointer leaves.
+    void hoverTipsFollowThePointer()
+    {
+        WindowManager manager;
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        manager.addTab(window, {QStringLiteral("First tab")});
+        const auto second = manager.addTab(window, {QStringLiteral("Second tab")});
+        QTRY_VERIFY(workspace.window(window));
+        const QPointer<QQuickWindow> view(workspace.window(window));
+        view->resize(900, 500);
+        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        const auto shownTip = [&]() -> QString {
+            for (auto* candidate : QGuiApplication::topLevelWindows()) {
+                auto* tip = qobject_cast<QQuickWindow*>(candidate);
+                if (!tip || tip == view || !tip->isVisible() || tip->transientParent() != view) continue;
+                QList<QQuickItem*> items{tip->contentItem()};
+                while (!items.isEmpty()) {
+                    auto* item = items.takeFirst();
+                    if (const auto text = item->property("text"); text.isValid() && !text.toString().isEmpty()) return text.toString();
+                    items += item->childItems();
+                }
+            }
+            return {};
+        };
+        auto* create = view->contentItem()->findChild<quick::ButtonItem*>(QStringLiteral("NewTabButton"));
+        QVERIFY(create);
+        pointer(view, create->mapToGlobal(create->boundingRect().center()).toPoint());
+        QTRY_COMPARE(shownTip(), QStringLiteral("New tab"));
+        QPointer<quick::TabBarItem> bar;
+        for (auto* item : view->contentItem()->findChildren<quick::TabBarItem*>()) if (item->isVisible()) bar = item;
+        QVERIFY(bar);
+        const auto title = bar->controller().tabRect(1).center();
+        pointer(view, bar->mapToGlobal(QPointF(title)).toPoint());
+        QTRY_COMPARE(shownTip(), QStringLiteral("Second tab"));
+        // The dock below the strips has no tip.
+        pointer(view, view->mapToGlobal(QPoint(view->width() / 2, view->height() - 40)));
+        QTRY_VERIFY(shownTip().isEmpty());
+        // The maximize button lies in the frame, where Windows sends other messages.
+        QQuickItem* maximize = nullptr;
+        for (auto* item : view->contentItem()->findChildren<QQuickItem*>())
+            if (item->property("role").toString() == QStringLiteral("maximize")) maximize = item;
+        QVERIFY(maximize);
+        pointer(view, maximize->mapToGlobal(maximize->boundingRect().center()).toPoint());
+        QTRY_COMPARE(shownTip(), static_cast<quick::ButtonItem*>(maximize)->toolTip());
+
+        // A renamed tab's tip and a hidden icon reach the built strip.
+        QVERIFY(bar->controller().labelContent(1)->icon.isNull() == false);
+        QVERIFY(manager.renameTab(second, QStringLiteral("Renamed tab")));
+        QVERIFY(manager.setTabIconVisible(second, false));
+        QTRY_VERIFY(bar->controller().labelContent(1)->icon.isNull());
+        pointer(view, bar->mapToGlobal(QPointF(bar->controller().titleRect(1).center())).toPoint());
+        QTRY_COMPARE(shownTip(), QStringLiteral("Renamed tab"));
+    }
     void aWindowDraggedByItsTitleDropsIntoAStrip()
     {
         WindowManager manager;
@@ -133,14 +219,14 @@ private slots:
         QTRY_VERIFY(dock->group(right) && dock->group(right)->count() == 1);
         auto* title = carried->contentItem()->findChild<quick::WindowChromeItem*>(); QVERIFY(title);
         const auto grip = title->mapToGlobal(title->boundingRect().center()).toPoint();
-        const auto error = drive(carried, {
-            {"press", [] { return true; }, [&] { pointer(carried, grip); native_input::leftButton(carried, true); }},
+        const auto error = drive({
+            {"press", [] { return true; }, [&] { pointer(carried, grip); leftButton(true); }},
             {"carry", [] { return QGuiApplication::mouseButtons().testFlag(Qt::LeftButton); },
              [&] { pointer(carried, grip + QPoint(0, 40)); }},
             {"system loop", [] { return inSystemMove(); },
              [&] { pointer(host, tabPoint(dock->group(right), kept) + QPoint(30, 0)); }},
             {"gap", [&] { return !dock->group(right)->insertionPreviewRectGlobal().isEmpty(); },
-             [&] { native_input::leftButton(carried, false); }},
+             [&] { leftButton(false); }},
         });
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QTRY_COMPARE(manager.model().group(right)->tabs, (QVector<TabId>{kept, floated}));
@@ -200,8 +286,8 @@ private slots:
         const auto inLoop = [&] {
             return inSystemMove() && carrier && carrier->opacity() == 1.0 && dock->group(target)->incomingRectGlobal().isEmpty();
         };
-        const auto error = drive(host, {
-            {"press", [] { return true; }, [&] { pointer(host, start); native_input::leftButton(host, true); }},
+        const auto error = drive({
+            {"press", [] { return true; }, [&] { pointer(host, start); leftButton(true); }},
             {"lift", [] { return QGuiApplication::mouseButtons().testFlag(Qt::LeftButton); },
              [&] { pointer(host, start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 4, 0)); }},
             {"tear out", [] { return true; }, [&] { pointer(host, outside); }},
@@ -213,7 +299,7 @@ private slots:
             {"gap follows", [&] { return overStrip() && gap() != firstGap; }, [&] { pointer(host, outside); }},
             {"system loop again", inLoop, [&] { pointer(host, atFirst()); }},
             {"strip again", overStrip, [&] { firstGap = gap(); pointer(host, atLast()); }},
-            {"gap follows again", [&] { return overStrip() && gap() != firstGap; }, [&] { native_input::leftButton(host, false); }},
+            {"gap follows again", [&] { return overStrip() && gap() != firstGap; }, [&] { leftButton(false); }},
         });
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QTRY_COMPARE(manager.model().groupForTab(moving), target);
@@ -226,5 +312,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickNativeDragTest)
-#include "quick_native_drag_test.moc"
+QTEST_MAIN(NativePointerTest)
+#include "native_pointer_test.moc"

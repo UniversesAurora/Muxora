@@ -26,8 +26,7 @@
 
 ```powershell
 pwsh tools/build.ps1 -Configuration Debug -Run                                                  # 构建并启动
-pwsh tools/build.ps1 -Configuration Debug -Test -TestLabel "model|widget|desktop"                # 不占用屏幕的测试，随时可跑
-pwsh tools/build.ps1 -Configuration Release -Test                                               # 全量测试，要用户单独授权
+pwsh tools/build.ps1 -Configuration Debug -Test                                                 # 后台测试，不占用屏幕，随时可跑
 python tools/check-docs.py                                                                      # 检查文档，提交钩子会自动跑
 git config core.hooksPath tools/hooks                                                           # 新克隆的仓库执行一次，启用钩子
 ```
@@ -71,8 +70,8 @@ git config core.hooksPath tools/hooks                                           
 
 - **问用户**：会改变用户看得到的界面、交互或默认设置，又没有写在设计里的，先问；实现达不到设计要求时也要问，不能把限制写成“用法”。推翻 [现行决定](docs/decisions.md)、改变模块边界、改变计划步骤的目标或范围也要先问。其他内部实现自行决定。用用户能理解的说法。用户不在时写进计划的“等用户”，先做别的。
 - **如实报告**：没执行、失败、跳过的检查不能写成通过。不为通过测试而删用例、改预期、放宽阈值或屏蔽诊断。
-- **测试范围**：平时只跑相关套件。全量测试或大回归必须取得用户对这一次的单独授权，不能拆成多批绕过。
-- **占用屏幕的测试**：只有 `input` 层会占用屏幕，跑之前先告诉用户；其余各层在后台并行，随时可跑。能用程序验证的不用 computer use。
+- **测试范围**：平时只跑相关套件，后台各层随时可以全跑。`tools/verify.ps1` 必须取得用户对这一次的单独授权，不能拆成多批绕过。
+- **占用屏幕的测试**：只有 `input` 层会点亮屏幕、动真实鼠标，用户同意这一次才跑，不能只是告知；其余各层在后台并行。能用程序验证的不用 computer use。
 - **提交**：一个提交只做一件事，格式见 [参与开发](CONTRIBUTING.md)。只用 rebase 或快进，禁止 merge；改写已推送的历史要用户明确同意；只推送 `main`；不丢弃用户的改动。
 - **公开仓库**：文档、注释、提交说明里不写本机路径、用户名、已装软件等具体信息。用户电脑自身的问题在对话里说明怎么改，不在仓库里加规避代码。
 - **代码**：只写当前需要的最直接的实现；校验只放在外部输入的边界；先找现成的复用；热路径改动前后要实测。宁可少写。发现结构不好就大胆重构，不用先问，见 [随时重构](docs/code.md#随时重构)。
