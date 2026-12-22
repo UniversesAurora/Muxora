@@ -213,11 +213,21 @@ void GroupItem::applyGroupChanges()
     scheduleMotion();
     if (changes.reflow && !reflowQueued_) {
         reflowQueued_ = true;
-        QTimer::singleShot(0, this, [this] { reflowQueued_ = false; edit([&] { group_->applyViewportReflow(); }); });
+        // Before the next frame shows the new size, or without waiting for a
+        // frame in a window that draws none.
+        polish();
+        QTimer::singleShot(0, this, &GroupItem::applyReflow);
     }
     if (changes.scrollRestore) QTimer::singleShot(0, this, [this] { edit([&] { group_->finishScrollOffsetRestore(); }); });
     if (changes.columnState) if (const auto callback = verticalStateChanged) callback(changes.columnState->first, changes.columnState->second);
 }
+
+void GroupItem::applyReflow()
+{
+    if (std::exchange(reflowQueued_, false)) edit([&] { group_->applyViewportReflow(); });
+}
+
+void GroupItem::updatePolish() { applyReflow(); }
 
 void GroupItem::attachWindow(QQuickWindow* window)
 {
@@ -395,6 +405,7 @@ QSize GroupItem::minimumSize() const { return group_->minimumSize(contentMinimum
 QSize GroupItem::preferredSize() const { return group_->preferredSize(contentMinimum_); }
 
 TabViewportState GroupItem::captureViewportState() const { return group_->captureViewportState(); }
+void GroupItem::setResizing(bool resizing) { edit([&] { group_->setResizing(resizing); }); }
 void GroupItem::restoreViewportState(TabViewportState state) { edit([&] { group_->restoreViewportState(std::move(state)); }); }
 void GroupItem::restoreScrollOffset(int offset) { edit([&] { group_->restoreScrollOffset(offset); }); }
 

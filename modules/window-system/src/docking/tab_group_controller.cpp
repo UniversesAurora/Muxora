@@ -142,6 +142,12 @@ QSize TabGroupController::preferredSize(QSize contentPreferred) const
 
 void TabGroupController::setAppearance(const TabAppearance& appearance, bool pinned)
 {
+    auto next = appearance;
+    if (pinned) { next.showIcons = appearance.showSidebarIcons; next.showNumbers = appearance.showSidebarNumbers; }
+    const auto placement = pinned ? next.pinnedPlacement : next.centralPlacement;
+    // Every layout change repeats the appearance to every group, each step of
+    // a divider drag among them.
+    if (next == appearance_ && pinned == pinned_ && placement == strip_.placement()) return;
     // Label widths may change, which moves every tab after the first. Keep a
     // fully shown active tab where it is on screen and let the others resize
     // around it; once it reaches a viewport edge it is pushed only as far as
@@ -152,11 +158,8 @@ void TabGroupController::setAppearance(const TabAppearance& appearance, bool pin
     std::optional<Anchor> anchor;
     // Settle a queued reflow first, so the anchor is taken from what is shown.
     if (pendingViewportState_ && !pendingScrollOffset_ && applyPendingViewportState()) {
-        pendingViewportState_.reset(); settledViewport_ = currentViewportState();
+        pendingViewportState_.reset(); settleViewport();
     }
-    auto next = appearance;
-    if (pinned) { next.showIcons = appearance.showSidebarIcons; next.showNumbers = appearance.showSidebarNumbers; }
-    const auto placement = pinned ? next.pinnedPlacement : next.centralPlacement;
     const bool sameRow = strip_.scrollsHorizontally() && !next.multiline
         && (placement == TabBarPlacement::Top || placement == TabBarPlacement::Bottom);
     if (environment_.visible && barVisible_ && sameRow && !pendingViewportState_ && !pendingScrollOffset_ && strip_.count()) {
@@ -193,7 +196,7 @@ void TabGroupController::setAppearance(const TabAppearance& appearance, bool pin
     // queued by the resize above still holds the old widths; this replaces it.
     strip_.setScrollOffset(offset);
     pendingViewportState_.reset();
-    settledViewport_ = currentViewportState();
+    settleViewport();
 }
 
 void TabGroupController::setGroupName(const QString& name)
@@ -333,6 +336,7 @@ void TabGroupController::restoreViewportState(TabViewportState state)
 {
     if (strip_.collapsible() && state.rowsExpanded) strip_.setExpanded(*state.rowsExpanded, false, false);
     pendingScrollOffset_.reset();
+    if (resizeStart_) resizeStart_ = state;
     pendingViewportState_ = std::move(state);
     applyPendingViewportState();
     queueViewportReflow();
@@ -341,25 +345,43 @@ void TabGroupController::restoreViewportState(TabViewportState state)
 void TabGroupController::cancelViewportReflow()
 {
     pendingViewportState_.reset(); pendingScrollOffset_.reset(); revealWhenShown_ = false;
+    settleViewport();
+}
+
+void TabGroupController::settleViewport()
+{
     settledViewport_ = currentViewportState();
+    if (resizeStart_) resizeStart_ = settledViewport_;
+}
+
+void TabGroupController::setResizing(bool resizing)
+{
+    if (resizing == resizeStart_.has_value()) return;
+    if (resizing) resizeStart_ = pendingViewportState_ ? pendingViewportState_ : settledViewport_ ? settledViewport_ : currentViewportState();
+    else resizeStart_.reset();
 }
 
 void TabGroupController::queueViewportReflow()
 {
     if (!pendingViewportState_ && settledViewport_ && !pendingScrollOffset_)
-        pendingViewportState_ = settledViewport_;
+        pendingViewportState_ = resizeStart_ ? resizeStart_ : settledViewport_;
     changes_.reflow = true;
 }
 
 void TabGroupController::applyViewportReflow()
 {
     if (applyPendingViewportState()) {
+        const bool activeKept = pendingViewportState_ && pendingViewportState_->activeFullyVisible;
+        const auto keptTab = pendingViewportState_ ? pendingViewportState_->activeTab : TabId{};
         pendingViewportState_.reset();
         if (revealWhenShown_ && !currentViewportState().bounds.isEmpty()) {
             revealWhenShown_ = false;
             strip_.ensureVisible(strip_.currentIndex());
         }
         settledViewport_ = currentViewportState();
+        // A strip too narrow for the active tab shows its start; it is shown
+        // in full again once there is room.
+        if (activeKept && settledViewport_->activeTab == keptTab) settledViewport_->activeFullyVisible = true;
     }
 }
 
@@ -393,12 +415,20 @@ void TabGroupController::restoreScrollOffset(int offset)
 void TabGroupController::finishScrollOffsetRestore()
 {
     if (pendingScrollOffset_) strip_.setScrollOffset(*pendingScrollOffset_);
-    pendingScrollOffset_.reset(); settledViewport_ = currentViewportState();
+    pendingScrollOffset_.reset(); settleViewport();
 }
 
 void TabGroupController::viewChanged()
 {
-    if (!applyingViewportState_ && !pendingViewportState_ && !pendingScrollOffset_) settledViewport_ = currentViewportState();
+    if (!applyingViewportState_ && !pendingViewportState_ && !pendingScrollOffset_) {
+        // A reflow reports its own change here too; only another one, such as
+        // a scroll, replaces what it settled.
+        const auto now = currentViewportState();
+        if (!settledViewport_ || settledViewport_->bounds != now.bounds || settledViewport_->activeTab != now.activeTab
+            || settledViewport_->offset != now.offset || settledViewport_->stickyOffset != now.stickyOffset
+            || settledViewport_->rowsOffset != now.rowsOffset)
+            settleViewport();
+    }
     updateCardJoin();
 }
 

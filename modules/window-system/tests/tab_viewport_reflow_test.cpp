@@ -35,6 +35,12 @@ private slots:
         QTest::newRow("active-reaches-left-edge") << window << QRect(330, 0, 170, 30) << true << active << 0 << 400;
         QTest::newRow("both-edges-shrink") << window << QRect(140, 0, 240, 30) << true << active << 0 << 260;
         QTest::newRow("reverse-expansion") << window << QRect(60, 0, 450, 30) << true << active << 0 << 160;
+        // A group carried along by both edges keeps its strip; only what it
+        // loses on the left scrolls.
+        QTest::newRow("group-carried-right") << window << QRect(160, 0, 400, 30) << false << QRect{} << 0 << 200;
+        QTest::newRow("group-carried-left") << window << QRect(40, 0, 400, 30) << false << QRect{} << 0 << 200;
+        QTest::newRow("carried-right-and-narrowed") << window << QRect(160, 0, 370, 30) << false << QRect{} << 0 << 230;
+        QTest::newRow("carried-left-and-widened") << window << QRect(40, 0, 430, 30) << false << QRect{} << 0 << 170;
         QTest::newRow("oversized-active-shows-start") << window << QRect(100, 0, 80, 30) << true << active << 0 << 400;
         QTest::newRow("frozen-prefix-shows-active-start") << window << QRect(100, 0, 160, 30) << true << active << 80 << 320;
     }

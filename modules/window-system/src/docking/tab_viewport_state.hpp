@@ -3,6 +3,7 @@
 
 #include <window_system/layout_model.hpp>
 #include <QRect>
+#include <algorithm>
 #include <optional>
 
 namespace window_system {
@@ -48,7 +49,12 @@ struct TabViewportReflow {
     // Desktop translation alone is unrelated to strip scrolling.
     const int windowLeftShift = current.windowClientBounds.width() != old.windowClientBounds.width()
         ? current.windowClientBounds.left() - old.windowClientBounds.left() : 0;
-    result.offset += current.bounds.left() - old.bounds.left() + windowLeftShift;
+    int left = current.bounds.left() - old.bounds.left() + windowLeftShift;
+    const int right = left + current.bounds.width() - old.bounds.width();
+    // The part both edges share carries the strip along and scrolls nothing.
+    if (left > 0 && right > 0) left -= std::min(left, right);
+    else if (left < 0 && right < 0) left -= std::max(left, right);
+    result.offset += left;
     if (old.activeFullyVisible && old.activeTab == current.activeTab && !activeContentRect.isEmpty()) {
         const int rightLimit = activeContentRect.right() - current.bounds.width() + 1;
         result.offset = current.bounds.width() - stickyInset >= activeContentRect.width()

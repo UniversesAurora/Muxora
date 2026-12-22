@@ -35,6 +35,7 @@ protected:
         const auto point = mapToItem(tree_, event->position());
         grabOffset_ = orientation_ == Qt::Horizontal ? point.x() - divider_.left() : point.y() - divider_.top();
         event->accept();
+        tree_->setDragged(node_);
     }
     void mouseMoveEvent(QMouseEvent* event) override
     {
@@ -45,8 +46,11 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override
     {
         event->accept();
+        const QPointer<SplitHandleItem> alive(this);
         tree_->requestRatio(node_, mapToItem(tree_, event->position()), grabOffset_);
+        if (alive) tree_->setDragged({});
     }
+    void mouseUngrabEvent() override { tree_->setDragged({}); }
 
 private:
     SplitTreeItem* tree_;
@@ -162,6 +166,12 @@ void SplitTreeItem::relayout()
             else ++it;
     } while (layoutPending_);
     layingOut_ = false;
+    if (!dragged_.isNull() && !handles_.contains(dragged_)) setDragged({});
+}
+
+void SplitTreeItem::setDragged(QUuid node)
+{
+    if (std::exchange(dragged_, node).isNull() != node.isNull()) emit dividerDragged(!node.isNull());
 }
 
 void SplitTreeItem::requestRatio(QUuid id, QPointF position, qreal grabOffset)

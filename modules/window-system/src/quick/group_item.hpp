@@ -65,6 +65,7 @@ public:
 
     [[nodiscard]] TabViewportState captureViewportState() const;
     void restoreViewportState(TabViewportState state);
+    void setResizing(bool resizing);
     void restoreScrollOffset(int offset);
     // In this item's coordinates.
     [[nodiscard]] QRect contentRect() const;
@@ -139,6 +140,7 @@ public:
 
 protected:
     void geometryChange(const QRectF& now, const QRectF& previous) override;
+    void updatePolish() override;
     void itemChange(ItemChange change, const ItemChangeData& data) override;
     void hoverEnterEvent(QHoverEvent* event) override;
     void hoverMoveEvent(QHoverEvent* event) override;
@@ -193,6 +195,7 @@ private:
     QSize contentMinimum_;
     QSize countSize_;
     bool layingOut_ = false;
+    void applyReflow();
     bool reflowQueued_ = false;
     bool createsHovered_ = false;
     bool columnHovered_ = false;

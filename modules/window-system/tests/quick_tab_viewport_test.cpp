@@ -6,6 +6,7 @@
 // tab-viewport-reflow; these cases drive it through Quick windows and input.
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
+#include "quick/split_tree_item.hpp"
 #include "quick/tab_bar_item.hpp"
 #include "tab_reveal.hpp"
 #include <window_system/quick_workspace.hpp>
@@ -17,6 +18,10 @@
 #include <QTest>
 #include <QWheelEvent>
 #include <algorithm>
+#include <array>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -360,6 +365,90 @@ private slots:
         }
         const int stable = current.offset; settle(); QCOMPARE(lone.strip().scrollOffset(), stable);
         QCOMPARE(group->count(), 22);
+    }
+
+    // While an edge is dragged the strips follow it in the same frame, and
+    // where they stand depends on where the edge is, not on how it got there.
+    void draggedEdgeCarriesTheStrips_data()
+    {
+        QTest::addColumn<bool>("divider");
+        QTest::newRow("divider") << true;
+#ifdef Q_OS_WIN
+        QTest::newRow("window-left-edge") << false;
+#endif
+    }
+    void draggedEdgeCarriesTheStrips()
+    {
+        QFETCH(bool, divider);
+        Workspace w;
+        const auto window = w.manager.createWindow(WindowKind::Workbench, {"Dragged edge", {1300, 680}});
+        const auto left = w.addTabs(window, 12);
+        auto* view = w.view(window); QVERIFY(view);
+        QVERIFY(w.manager.execute("workspace.splitGroup.right", {}, window)); settle();
+        const auto right = w.addTabs(window, 12);
+        QVERIFY(w.manager.activateTab(left.at(6))); settle();
+        QVERIFY(w.manager.activateTab(right.at(3))); settle();
+        const std::array groups{w.group(window, w.manager.model().groupForTab(left.at(6))),
+                                w.group(window, w.manager.model().groupForTab(right.at(3)))};
+        QVERIFY(groups[0] && groups[1] && groups[0] != groups[1]);
+        const auto place = [&](int side) {
+            const auto* bar = groups[size_t(side)]->tabBar();
+            const auto& strip = bar->controller();
+            return qRound(bar->mapToScene(QPointF()).x()) + strip.tabOrigin().x()
+                + strip.tabLayout().tabs.at(strip.currentIndex()).left();
+        };
+        auto* split = view->contentItem()->findChild<DockSurfaceItem*>()->findChild<SplitTreeItem*>(); QVERIFY(split);
+        const auto grab = split->mapToScene(QPointF(split->dividerRect(w.manager.model().window(window)->central->id).center())).toPoint();
+        const auto geometry = view->geometry();
+        const auto native = [&](unsigned message) {
+#ifdef Q_OS_WIN
+            RECT area{}; const auto handle = HWND(view->winId());
+            GetWindowRect(handle, &area);
+            SendMessageW(handle, message, message == WM_SIZING ? WMSZ_LEFT : 0, message == WM_SIZING ? LPARAM(&area) : 0);
+#else
+            Q_UNUSED(message);
+#endif
+        };
+        // Where each step left the tabs, by the edge's distance from its start.
+        QHash<int, std::array<int, 2>> settled;
+        std::array<int, 2> before{place(0), place(1)};
+        const auto start = before;
+        if (divider) QTest::mousePress(view, Qt::LeftButton, {}, grab);
+        QVector<std::array<int, 2>> frames;
+        connect(view, &QQuickWindow::beforeSynchronizing, this, [&] { frames.append({place(0), place(1)}); }, Qt::DirectConnection);
+        const auto step = [&](int distance) {
+            frames.clear();
+            if (divider) QTest::mouseMove(view, grab + QPoint(distance, 0));
+            else {
+#ifdef Q_OS_WIN
+                native(WM_SIZING);
+#endif
+                view->setGeometry(geometry.adjusted(distance, 0, 0, 0));
+            }
+            QTest::qWait(20);
+        };
+        int distance = 0;
+        for (const int leg : {240, -240, 0}) {
+            while (distance != leg) {
+                distance += leg > distance ? 20 : -20;
+                step(distance);
+                const std::array now{place(0), place(1)};
+                for (const auto& frame : std::as_const(frames)) for (size_t side = 0; side < 2; ++side)
+                    QVERIFY2(frame[side] >= std::min(before[side], now[side]) && frame[side] <= std::max(before[side], now[side]),
+                        qPrintable(QStringLiteral("side %1 at %2 drew %3 between %4 and %5").arg(side).arg(distance).arg(frame[side]).arg(before[side]).arg(now[side])));
+                if (settled.contains(distance)) QCOMPARE(now, settled.value(distance));
+                settled.insert(distance, now);
+                before = now;
+            }
+        }
+        QCOMPARE(before, start);
+        disconnect(view, &QQuickWindow::beforeSynchronizing, this, nullptr);
+        if (divider) QTest::mouseRelease(view, Qt::LeftButton, {}, grab);
+#ifdef Q_OS_WIN
+        else native(WM_EXITSIZEMOVE);
+#endif
+        settle();
+        QCOMPARE((std::array{place(0), place(1)}), start);
     }
 
     // The strip's scrollbar is drawn over its tabs: neither hovering the

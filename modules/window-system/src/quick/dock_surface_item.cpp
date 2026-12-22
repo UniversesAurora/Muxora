@@ -35,6 +35,7 @@ DockSurfaceItem::DockSurfaceItem(WindowManager& manager, ContentHost& host, Cont
     guides_->setZ(20);
     divider_ = std::max(1, manager.interfaceTheme().metrics.groupSplitterWidth);
     center_->setDividerMetrics(divider_, TabMetrics{}.resizeBand);
+    connect(center_, &SplitTreeItem::dividerDragged, this, &DockSurfaceItem::setResizing);
     connect(center_, &SplitTreeItem::ratioRequested, this, [this](QUuid node, double ratio) {
         for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
             if (pinned_[size_t(edge)].split == node) return resizePinned(edge, ratio);
@@ -46,6 +47,11 @@ void DockSurfaceItem::geometryChange(const QRectF& now, const QRectF& previous)
 {
     QQuickItem::geometryChange(now, previous);
     if (now.size() != previous.size()) layoutCenter();
+}
+
+void DockSurfaceItem::setResizing(bool resizing)
+{
+    for (const auto& view : std::as_const(groups_)) if (view) view->setResizing(resizing);
 }
 
 void DockSurfaceItem::layoutCenter()

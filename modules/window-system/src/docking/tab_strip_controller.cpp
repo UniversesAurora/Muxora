@@ -467,9 +467,10 @@ void TabStripController::advance(qint64 timestampNs)
     if (surfaceMotion_.advance(timestampNs_)) surfaceFrameChanged();
     if (scrollbars_.advance(timestampNs_)) requestRepaint();
     if (scrollMotion_.advance(timestampNs_) && smoothLane_ >= 0 && smoothLane_ < layout_.laneList.size()) {
-        const int lane = smoothLane_;
+        const int lane = smoothLane_, from = layout_.laneList.at(lane).offset;
         applyingScrollMotion_ = true; setLaneOffset(lane, qRound(scrollMotion_.value())); applyingScrollMotion_ = false;
-        wheelController_.observeRowScroll(layout_, lane, rowsState_.expanded(), placement_ == TabBarPlacement::Bottom,
+        // The motion's last frames no longer move the rows by a pixel.
+        if (layout_.laneList.at(lane).offset != from) wheelController_.observeRowScroll(layout_, lane, rowsState_.expanded(), placement_ == TabBarPlacement::Bottom,
             timestampNs_ / 1'000'000);
     }
     const bool positionsRunning = positions_.needsFrame();

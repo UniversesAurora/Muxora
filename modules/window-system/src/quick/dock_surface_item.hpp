@@ -58,6 +58,8 @@ public:
     [[nodiscard]] TabId peekTab() const { return peekTab_; }
     // The tab's page when this surface built one.
     [[nodiscard]] TabContentItem* existingPage(TabId tab) const;
+    // A divider or window edge is being dragged.
+    void setResizing(bool resizing);
     void showPeek(GroupId group, TabId tab);
     void closePeek();
     // The workspace went during a layout pass that called host code, as a

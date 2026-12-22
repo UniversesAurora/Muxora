@@ -27,6 +27,8 @@ public:
 
 signals:
     void ratioRequested(QUuid node, double ratio);
+    // A divider was grabbed or let go.
+    void dividerDragged(bool dragging);
 
 protected:
     void geometryChange(const QRectF& now, const QRectF& previous) override;
@@ -35,9 +37,11 @@ private:
     friend class SplitHandleItem;
     void relayout();
     void requestRatio(QUuid node, QPointF position, qreal grabOffset);
+    void setDragged(QUuid node);
     SplitTreeLayout layout_;
     QHash<QUuid, QPointer<QQuickItem>> leaves_;
     QHash<QUuid, SplitHandleItem*> handles_;
+    QUuid dragged_;
     int hitWidth_ = 6;
     bool layingOut_ = false;
     bool layoutPending_ = false;

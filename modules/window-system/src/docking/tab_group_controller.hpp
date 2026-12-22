@@ -118,6 +118,9 @@ public:
     void queueViewportReflow();
     void cancelViewportReflow();
     void applyViewportReflow();
+    // While a divider or window edge is dragged, every size is measured from
+    // the strip as the drag found it, so dragging back brings it back.
+    void setResizing(bool resizing);
     // The strip's offsets or layout changed outside a reflow.
     void viewChanged();
     void setCurrentIndex(int index, bool reveal);
@@ -151,6 +154,8 @@ private:
     [[nodiscard]] int stickyInset(int index) const;
     [[nodiscard]] TabViewportState currentViewportState() const;
     bool applyPendingViewportState();
+    // What the strip shows now is what later size changes keep.
+    void settleViewport();
     [[nodiscard]] QPoint toStrip(QPoint global) const { return global - strip_.environment().globalOrigin; }
     void syncMotion(bool restarted);
 
@@ -187,6 +192,7 @@ private:
     std::optional<int> pendingScrollOffset_;
     std::optional<TabViewportState> settledViewport_;
     std::optional<TabViewportState> pendingViewportState_;
+    std::optional<TabViewportState> resizeStart_;
     bool applyingViewportState_ = false;
     bool revealWhenShown_ = false;
 };

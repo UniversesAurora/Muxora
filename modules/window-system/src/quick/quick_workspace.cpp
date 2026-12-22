@@ -38,6 +38,9 @@
 #include <QtMath>
 #include <algorithm>
 #include <utility>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 namespace window_system {
 namespace {
@@ -382,6 +385,10 @@ protected:
 #ifdef Q_OS_WIN
     bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override
     {
+        // Only sizing sends WM_SIZING; a move ends with the same message.
+        const auto id = static_cast<const MSG*>(message)->message;
+        if (dock && id == WM_SIZING) dock->setResizing(true);
+        else if (dock && id == WM_EXITSIZEMOVE) dock->setResizing(false);
         if (handleNativeFrame(this, message, result)) return true;
         return QQuickWindow::nativeEvent(type, message, result);
     }
