@@ -60,7 +60,7 @@ private slots:
         source->setTabText(0, QStringLiteral("Updated before lift العربية"));
         const auto id = source->tabData(0).toUuid();
         source->setDraggedTab(id);
-        source->setLiftedWithAnchor(QPoint(80, 100), DragAnchor{{10, 8}, source->displayTabRect(0).size()});
+        source->setLiftedWithAnchor(QPoint(80, 100), DragAnchor{{10, 8}, source->tabRect(0).size()});
         QVERIFY(publish());
         QVERIFY(published != initial);
         QVERIFY(initial->foreground->carried.isEmpty());

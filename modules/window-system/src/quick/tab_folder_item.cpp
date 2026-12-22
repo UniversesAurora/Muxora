@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_folder_item.hpp"
+#include "style/tab_outline.hpp"
 #include "style/rounded_path.hpp"
 
 #include "path_item.hpp"
@@ -69,7 +70,6 @@ void TabFolderItem::setText(TabLabelTextItem* item, const QRect& area, const QSt
 bool TabFolderItem::setFolder(const TabFolderPaintState& state, const TabStripLabelStyle& style,
                               bool vertical)
 {
-    const TabPainter painter(style.metrics, style.palette);
     const QRect area(QPoint(), size().toSize());
     const QFontMetrics metrics(style.font);
     auto bold = style.font;
@@ -84,7 +84,7 @@ bool TabFolderItem::setFolder(const TabFolderPaintState& state, const TabStripLa
     dot_->setVisible(false);
 
     if (!vertical) {
-        const QRect chip = painter.folderChipRect(area);
+        const QRect chip = folderChipRect(style.metrics, area);
         if (state.name.isEmpty() && !state.collapsed) {
             background_->setVisible(false);
             const QRect dot(QPoint(), QSize(style.metrics.folderDot, style.metrics.folderDot));
@@ -107,7 +107,7 @@ bool TabFolderItem::setFolder(const TabFolderPaintState& state, const TabStripLa
             ? (state.name.isEmpty() ? count : state.name + QStringLiteral("  ") + count)
             : state.name;
         setText(label_, textArea, elidedText(text, style.font, textArea.width()),
-                style.font, painter.textOn(fill), style);
+                style.font, textOn(fill), style);
         return background_->geometryError() == PathGeometryError::None;
     }
 
@@ -119,7 +119,7 @@ bool TabFolderItem::setFolder(const TabFolderPaintState& state, const TabStripLa
 
     const int size = style.metrics.folderButton;
     const QRect chevron(area.right() - size - 2, area.center().y() - size / 2, size, size);
-    const QRect add = painter.folderAddRect(area);
+    const QRect add = folderAddRect(style.metrics, area);
     int x = area.left() + 10;
     const int end = (state.hovered ? add.left() : chevron.left()) - 4;
     const QString count = QString::number(state.count);

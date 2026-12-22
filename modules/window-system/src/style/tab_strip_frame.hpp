@@ -2,7 +2,6 @@
 #pragma once
 
 #include "edge_fade.hpp"
-#include "tab_painter.hpp"
 #include "tab_label_content.hpp"
 #include "tab_departure.hpp"
 #include <QUuid>
@@ -12,11 +11,24 @@ namespace window_system {
 
 struct TabStripLabelSample {
     QUuid id;
-    // A synchronous raster adapter may bind its source's title cache by index.
-    // Retained consumers use the ID and owned presentation, never this index.
-    int sourceIndex = -1;
     std::shared_ptr<const TabLabelContent> content;
     TabLabelPresentation label;
+};
+
+// A tab folder header as painted (tab strip design 12).
+struct TabFolderPaintState {
+    QString name;
+    int count = 0;
+    bool collapsed = false;
+    bool hovered = false;
+    bool pressed = false;
+    // Vertical: the hovered header's "new tab in folder" button.
+    bool addHovered = false;
+    // The folder color, its light wash and the text on each.
+    QColor color;
+    QColor wash;
+    QColor washText;
+    QIcon addIcon;
 };
 
 struct TabStripFolderSample { QRect area; TabFolderPaintState state; QUuid id; };

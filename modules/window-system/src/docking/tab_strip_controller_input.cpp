@@ -31,7 +31,7 @@ TabStripController::ToolTip TabStripController::toolTipAt(QPoint local) const
     if (const int folder = index < 0 ? folderAt(local) : -1; folder >= 0) {
         result.area = folderHeaderRect(folder);
         const auto& record = folders().at(folder);
-        if (vertical() && painter().folderAddRect(result.area).contains(local))
+        if (vertical() && folderAddRect(metrics_, result.area).contains(local))
             result.text = QCoreApplication::translate("WindowSystem", "New tab in this tab folder");
         else {
             const auto count = QCoreApplication::translate("WindowSystem", "%n tab(s)", nullptr, record.count);
@@ -138,14 +138,6 @@ bool TabStripController::fullyVisible(int index) const
         || layout_.laneList.at(layout_.rowScrollLane).readableViewport(metrics_.edgeFade).contains(layout_.tabs.at(index));
 }
 
-void TabStripController::inheritHover(const TabStripController& previous, QPoint local)
-{
-    if (!previous.hover_.hasSession() || !rect().contains(local)) return;
-    hover_.beginSession();
-    updateHover(local);
-    if (hover_.hit().tab >= 0) { applyActionFade(TabHoverTransition::Fade::Show, hover_.hit().tab); requestRepaint(); }
-}
-
 void TabStripController::applyActionFade(TabHoverTransition::Fade fade, int index)
 {
     if (fade == TabHoverTransition::Fade::None) return;
@@ -162,7 +154,7 @@ void TabStripController::updateHover(QPoint local)
         && (hit.tab < stickyCount_ ? !isCompactSticky(hit.tab) : true);
     hit.lane = layout_.laneList.isEmpty() || !rect().contains(local) ? -1 : laneAt(local);
     hit.folder = rect().contains(local) ? folderAt(local) : -1;
-    hit.folderAdd = hit.folder >= 0 && vertical() && painter_.folderAddRect(folderHeaderRect(hit.folder)).contains(local);
+    hit.folderAdd = hit.folder >= 0 && vertical() && folderAddRect(metrics_, folderHeaderRect(hit.folder)).contains(local);
     const auto transition = hover_.move(hit);
     applyActionFade(transition.fade, hit.tab);
     if (transition.changed) requestRepaint();
@@ -177,7 +169,7 @@ TabPointerHit TabStripController::pointerHit(QPoint local, bool releasing) const
     if (action >= 0 && actionRect(action).contains(local)
         && (releasing || !(isCompactSticky(action) && !vertical()))) hit.action = action;
     hit.folderAdd = releasing && vertical() && hit.folder >= 0
-        && painter_.folderAddRect(folderHeaderRect(hit.folder)).contains(local);
+        && folderAddRect(metrics_, folderHeaderRect(hit.folder)).contains(local);
     return hit;
 }
 
@@ -287,11 +279,6 @@ void TabStripController::leave()
     if (rowsState_.collapseOnLeave())
         collapseDeadlineNs_ = timestampNs_ + qint64(TabRowsState::collapseDelayMs) * 1'000'000;
     requestRepaint();
-}
-
-void TabStripController::controlsEntered()
-{
-    updateHover(QPoint(-1, -1)); hover_.endSession();
 }
 
 void TabStripController::setPopupOpen(bool open)

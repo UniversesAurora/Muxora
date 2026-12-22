@@ -60,26 +60,32 @@ void RailButtonItem::setChecked(bool checked)
 }
 
 namespace {
-QSize measure(TabTitleLayout& layout, const QString& title, bool icon, int number, int thickness, bool clip, int maximumTitleWidth)
+QSize buttonSize(QSize title, const QFont& font, bool icon, int number, int thickness, bool clip, int maximumTitleWidth)
 {
-    const auto font = QGuiApplication::font();
-    layout.prepare(title, font, QGuiApplication::layoutDirection(), false);
-    const auto fitted = layout.fittedMetrics().size;
-    const int across = std::max(thickness, fitted.height() + uiPixels(4));
-    return {edgeTabExtent(QFontMetrics(font), fitted.width(), icon, number, across, clip, maximumTitleWidth), across};
+    const int across = std::max(thickness, title.height() + uiPixels(4));
+    return {edgeTabExtent(QFontMetrics(font), title.width(), icon, number, across, clip, maximumTitleWidth), across};
 }
 } // namespace
 
+QSize RailButtonItem::titleSize() const
+{
+    const auto font = QGuiApplication::font();
+    const auto direction = QGuiApplication::layoutDirection();
+    if (!titleSize_ || titleSize_->font != font || titleSize_->direction != direction)
+        titleSize_ = TitleSize{font, direction, edgeTabTitleSize(title_, font, direction)};
+    return titleSize_->size;
+}
+
 QSize RailButtonItem::preferredSize() const
 {
-    const auto size = measure(titleLayout_, title_, !icon_.isNull(), number_, thickness_, clipTitles_, maximumTitleWidth_);
+    const auto size = buttonSize(titleSize(), QGuiApplication::font(), !icon_.isNull(), number_, thickness_, clipTitles_, maximumTitleWidth_);
     return vertical_ ? size.transposed() : size;
 }
 
 int RailButtonItem::extent(const QString& title, bool icon, int number, int thickness, bool clip, int maximumTitleWidth)
 {
-    TabTitleLayout layout;
-    return measure(layout, title, icon, number, thickness, clip, maximumTitleWidth).width();
+    const auto font = QGuiApplication::font();
+    return buttonSize(edgeTabTitleSize(title, font, QGuiApplication::layoutDirection()), font, icon, number, thickness, clip, maximumTitleWidth).width();
 }
 
 void RailButtonItem::geometryChange(const QRectF& now, const QRectF& previous)
@@ -109,9 +115,8 @@ void RailButtonItem::refresh()
     content_->setSize(frame);
     const auto font = QGuiApplication::font();
     const auto direction = QGuiApplication::layoutDirection();
-    titleLayout_.prepare(title_, font, direction, false);
     const QFontMetrics metrics(font);
-    const auto parts = edgeTabParts(metrics, titleLayout_.fittedMetrics().size.width(), !icon_.isNull(), number_,
+    const auto parts = edgeTabParts(metrics, titleSize().width(), !icon_.isNull(), number_,
                                     clipTitles_, maximumTitleWidth_);
     // The extent matches the label exactly; a longer button centers it and
     // a shorter one cuts the title.

@@ -132,8 +132,6 @@ void TabBarItem::synchronize()
             renderingAccepted_ = foreground_->setFrame(frame->foreground) && accepted;
             if (!renderingAccepted_) {
                 base_->clearFrame(); foreground_->clearFrame();
-                emit renderingRejected();
-                if (!alive) return;
             }
         }
         if (foregroundLayer_) foreground_->setPosition(mapToItem(foregroundLayer_, QPointF()));

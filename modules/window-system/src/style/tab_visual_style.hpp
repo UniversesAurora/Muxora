@@ -83,5 +83,7 @@ struct TabPalette {
 };
 
 [[nodiscard]] ElevationStyle elevationStyleForTheme(const Theme& theme);
+// A title's full width; & marks an access key and takes no room.
+[[nodiscard]] int tabTitleWidth(const QString& title, const QFont& font);
 
 } // namespace window_system

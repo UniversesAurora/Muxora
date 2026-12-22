@@ -45,12 +45,9 @@ bool TabLabelStore::setColor(int index, const QString& value)
     record.colorId = value; return true;
 }
 
-void TabLabelStore::measureTitles(const QFont& font, Qt::LayoutDirection direction, const QPaintDevice* device, bool all)
+void TabLabelStore::measureTitles(const QFont& font, bool all)
 {
-    for (auto& record : records_) if (all || record.titleWidth < 0) {
-        record.titleLayout.prepare(record.title, font, direction, true, device);
-        record.titleWidth = record.titleLayout.naturalWidth();
-    }
+    for (auto& record : records_) if (all || record.titleWidth < 0) record.titleWidth = tabTitleWidth(record.title, font);
 }
 
 std::shared_ptr<const TabLabelContent> TabLabelStore::createContent(int index, std::shared_ptr<const TabStripLabelStyle> style) const

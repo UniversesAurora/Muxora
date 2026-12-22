@@ -83,7 +83,7 @@ std::shared_ptr<const TabStripLabelStyle> TabStripController::labelStyle() const
 {
     if (!labelStyle_ || labelStyle_->logicalDpiX != logicalDpiX() || labelStyle_->logicalDpiY != logicalDpiY()) {
         auto style = std::make_shared<TabStripLabelStyle>();
-        style->metrics = metrics_; style->palette = painter_.palette();
+        style->metrics = metrics_; style->palette = palette_;
         style->font = font(); style->direction = layoutDirection();
         style->logicalDpiX = logicalDpiX(); style->logicalDpiY = logicalDpiY();
         style->closeIcon = iconFor(QStringLiteral("close"), theme_);
@@ -127,7 +127,7 @@ void TabStripController::setTheme(const Theme& theme)
 {
     theme_ = theme;
     metrics_ = TabMetrics::forTheme(theme, font());
-    painter_ = TabPainter(metrics_, TabPalette::forTheme(theme));
+    palette_ = TabPalette::forTheme(theme);
     updateTitleWidths();
     relayout(false);
 }
@@ -227,15 +227,6 @@ void TabStripController::setGroupFocused(bool focused)
     groupFocused_ = focused; invalidateCarrier(true); requestRepaint();
 }
 
-void TabStripController::refreshTrailing()
-{
-    // Only the controls were remeasured. Their room changes the rows, but
-    // the tabs are as they were: a wheel scroll in progress continues.
-    rowMeasure_.reset();
-    relayout(false, false);
-    changes_.reservedSize = true;
-}
-
 void TabStripController::setCarriedDisplay(bool carried)
 {
     if (carriedDisplay_ == carried) return;
@@ -289,13 +280,13 @@ std::shared_ptr<const TabCarrierFrame> TabStripController::carrierFrame()
     (void)carrierBounds();
     if (!carrierContent_ || carrierContentDirty_) {
         auto content = std::make_shared<TabCarrierLabels>();
-        content->metrics = metrics_; content->palette = painter_.palette();
+        content->metrics = metrics_; content->palette = palette_;
         content->labels.reserve(carrierTabs_.size());
         for (const auto index : std::as_const(carrierTabs_)) {
-            auto state = paintState(index);
-            state.selected = index == current_; state.lifted = false;
-            state.elevationManaged = true;
-            content->labels.append({tabData(index).toUuid(), TabPainter::captureLabel({}, state, font(), layoutDirection())});
+            auto label = currentLabel(index);
+            label.state.selected = index == current_; label.state.lifted = false;
+            label.state.elevationManaged = true;
+            content->labels.append({tabData(index).toUuid(), std::move(label)});
         }
         carrierContent_ = std::move(content); carrierContentDirty_ = false;
     }
@@ -325,11 +316,25 @@ QPoint TabStripController::carrierAnchor() const
     return carrierTabs_.isEmpty() ? QPoint{} : tabRect(carrierTabs_.first()).center();
 }
 
-TabPaintState TabStripController::paintState(int index)
+TabLabelPresentation TabStripController::plainLabel(int index) const
 {
     const auto content = labelContent(index);
-    TabPaintState state;
-    state.shape = shapeOf(index);
+    TabLabelPresentation label;
+    label.font = font(); label.direction = layoutDirection();
+    label.naturalWidth = tabs_.at(index).titleWidth;
+    label.preset = content->preset;
+    label.state.shape = shapeOf(index);
+    label.state.outerRight = placement_ == TabBarPlacement::Right;
+    label.state.number = content->number;
+    label.state.icon = content->icon;
+    label.state.title = content->title;
+    return label;
+}
+
+TabLabelPresentation TabStripController::currentLabel(int index) const
+{
+    auto label = plainLabel(index);
+    auto& state = label.state;
     state.selected = index == current_ && incoming_.visual().empty();
     state.hovered = !carriedDisplay_ && index == hover_.hit().tab;
     state.pressed = !carriedDisplay_ && index == pointer_.pressedTab();
@@ -340,12 +345,6 @@ TabPaintState TabStripController::paintState(int index)
     state.compactSticky = state.shape == TabShape::Tile;
     state.iconOnly = (vertical() && iconsOnly() && columnReveal_ <= 0) || (!vertical() && isCompactSticky(index));
     state.titleOpacity = vertical() && state.shape == TabShape::Row && !state.iconOnly ? columnReveal_ : 1.0;
-    state.outerRight = placement_ == TabBarPlacement::Right;
-    state.preset = content->preset ? &*content->preset : nullptr;
-    state.number = content->number;
-    state.icon = content->icon;
-    state.title = content->title;
-    state.titleLayout = &tabs_.textLayout(index);
     // A sticky tab always shows its action; the others on hover.
     state.actionShown = hasLabelAction(index) && (state.sticky || (!carriedDisplay_ && (index == pointer_.pressedAction()
         || (index == actionMotion_.index() && actionMotion_.opacity() > 0))));
@@ -353,8 +352,9 @@ TabPaintState TabStripController::paintState(int index)
     state.actionPressed = !carriedDisplay_ && index == pointer_.pressedAction();
     state.actionReserved = state.sticky;
     state.actionOpacity = state.sticky || index == pointer_.pressedAction() ? 1.0 : actionMotion_.opacity();
-    state.actionIcon = state.sticky ? content->style->stickyIcon : content->style->closeIcon;
-    return state;
+    const auto style = labelStyle();
+    state.actionIcon = state.sticky ? style->stickyIcon : style->closeIcon;
+    return label;
 }
 
 TabFolderPaintState TabStripController::folderPaintState(int folder) const
@@ -367,14 +367,14 @@ TabFolderPaintState TabStripController::folderPaintState(int folder) const
     if (const auto* preset = folderPreset(folder)) {
         state.color = preset->groupActive.line;
         state.wash = preset->groupInactive.background; state.washText = preset->groupInactive.text;
-    } else { state.color = painter_.palette().accent; state.wash = painter_.palette().hover; state.washText = painter_.palette().text; }
+    } else { state.color = palette_.accent; state.wash = palette_.hover; state.washText = palette_.text; }
     state.addIcon = labelStyle()->addIcon;
     return state;
 }
 
 TabStripController::TabStripController(const Theme& theme, TabStripEnvironment environment)
     : environment_(std::move(environment)), theme_(theme),
-      metrics_(TabMetrics::forTheme(theme, font())), painter_(metrics_, TabPalette::forTheme(theme))
+      metrics_(TabMetrics::forTheme(theme, font())), palette_(TabPalette::forTheme(theme))
 {
     relayout(false);
 }
@@ -412,7 +412,7 @@ void TabStripController::setEnvironment(TabStripEnvironment next)
 void TabStripController::refreshStyle()
 {
     metrics_ = TabMetrics::forTheme(theme_, font());
-    painter_ = TabPainter(metrics_, TabPalette::forTheme(theme_));
+    palette_ = TabPalette::forTheme(theme_);
     updateTitleWidths(); relayout(false);
     changes_.reservedSize = true;
 }
@@ -493,11 +493,6 @@ void TabStripController::invalidatePresentation()
     presentationFrame_.reset(); changes_.presentation = true;
 }
 
-void TabStripController::refreshPresentationLayers()
-{
-    invalidatePresentation();
-}
-
 std::shared_ptr<const TabPresentationFrame> TabStripController::presentationFrame()
 {
     if (presentationFrame_) return presentationFrame_;
@@ -508,8 +503,8 @@ std::shared_ptr<const TabPresentationFrame> TabStripController::presentationFram
     }
     if (!next) next = std::make_shared<TabPresentationFrame>();
     next->base.reset(); next->foreground.reset(); next->size = size();
-    next->base = captureStripFrame(font(), layoutDirection());
-    next->foreground = captureForegroundFrame(font(), layoutDirection());
+    next->base = captureStripFrame();
+    next->foreground = captureForegroundFrame();
     presentationFrame_ = std::move(next);
     return presentationFrame_;
 }

@@ -92,13 +92,11 @@ struct ElevationAnchorPatch {
 inline constexpr int elevationAnchorQuads = 3;
 
 [[nodiscard]] ElevationProfile elevationProfile(ElevationLevel level);
-[[nodiscard]] int elevationStep(qreal progress);
-[[nodiscard]] qreal quantizedElevation(qreal progress);
 [[nodiscard]] ElevationProfile interpolateElevation(const ElevationProfile& from,
                                                     const ElevationProfile& to, qreal progress);
 [[nodiscard]] QMarginsF elevationMargins(const ElevationProfile& profile);
 [[nodiscard]] std::optional<QLinearGradient> anchorCoverageGradient(const SurfaceGeometry& geometry,
-    const ElevationStyle& style, qreal progress = 1);
+    const ElevationStyle& style);
 
 // Small rounded-rectangle sprites are stretched as nine patches. Joined
 // anchors use a bounded local image, never a body-sized intermediate.
@@ -109,11 +107,10 @@ public:
     ElevationRenderer(const ElevationRenderer&) = delete;
     ElevationRenderer& operator=(const ElevationRenderer&) = delete;
 
-    void paintBody(QPainter& painter, const QRectF& body, qreal radius,
-                   const ElevationProfile& elevation, const ElevationStyle& style,
-                   const QRectF& excluded = {});
     [[nodiscard]] ElevationBodyPatch bodyPatch(qreal radius, const ElevationProfile& elevation,
                                              const ElevationStyle& style, qreal devicePixelRatio);
+    // An incremental patch holds only the opacity missing above an already
+    // drawn body shadow, rather than adding two shadows.
     [[nodiscard]] ElevationAnchorPatch anchorPatch(const SurfaceGeometry& geometry,
         const ElevationProfile& bodyElevation, const ElevationProfile& anchorElevation,
         const ElevationStyle& style, qreal devicePixelRatio, bool incremental = false);
@@ -122,22 +119,10 @@ public:
     [[nodiscard]] QImage outsideCorner(const SurfaceGeometry& geometry, const QRectF& area,
         const ElevationProfile& bodyElevation, const ElevationProfile& anchorElevation,
         const ElevationStyle& style, qreal devicePixelRatio, const QColor& background);
-    // When incremental, source-over contributes only the opacity missing
-    // above an already painted body shadow, rather than adding two shadows.
-    void paintAnchor(QPainter& painter, const SurfaceGeometry& geometry,
-                     const ElevationProfile& bodyElevation,
-                     const ElevationProfile& anchorElevation,
-                     const ElevationStyle& style, bool incremental = false);
-    void paintAnchors(QPainter& painter, const QVector<ElevatedAnchor>& anchors,
-                      const ElevationProfile& bodyElevation, const ElevationStyle& style);
     // Multiple anchors share merged local bands, preserving the max-alpha
     // composition without a body-sized image or source-over darkening.
     [[nodiscard]] QVector<ElevationAnchorPatch> anchorPatches(const QVector<ElevatedAnchor>& anchors,
         const ElevationProfile& bodyElevation, const ElevationStyle& style, qreal devicePixelRatio);
-    void paintCoverage(QPainter& painter, const SurfaceGeometry& geometry,
-                       const ElevationStyle& style, qreal progress = 1);
-    void paintOverlayBand(QPainter& painter, const QRect& band, bool above,
-                          const ElevationStyle& style, qreal progress);
     void clear();
     [[nodiscard]] ElevationCacheStats cacheStats() const;
 

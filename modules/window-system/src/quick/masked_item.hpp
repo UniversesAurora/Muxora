@@ -2,6 +2,7 @@
 #pragma once
 
 #include "style/edge_fade.hpp"
+#include <QPainterPath>
 #include <QQuickItem>
 
 namespace window_system::quick {

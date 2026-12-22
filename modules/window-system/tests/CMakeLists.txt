@@ -111,7 +111,7 @@ set_tests_properties(window-system.custom-chrome PROPERTIES TIMEOUT 60 RUN_SERIA
 # windows or drive native input and run serially; model and widget suites
 # create no visible window and may run in parallel.
 set(window_system_model_suites pinned-layout pinned-positions tab-layout)
-set(window_system_widget_suites mixed-tab-rows tab-appearance tab-title-layout input-method-scope
+set(window_system_widget_suites mixed-tab-rows tab-appearance edge-tab-label input-method-scope
     tab-label-presentation tab-presentation-source external-presentation)
 
 foreach(label model widget)

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_departure.hpp"
-#include "tab_painter.hpp"
 #include "label_presence.hpp"
-#include <QPainter>
 
 namespace window_system {
 
@@ -30,22 +28,6 @@ void sampleTabDepartures(const TabVisualState& labels, QPoint globalOrigin, qrea
         } else presentation.presence = labelPresencePose(parts.tab, visibility * retired.visibility);
         samples.append({it.key(), std::move(presentation)});
     }
-}
-
-void TabDeparturePainter::paint(QPainter& painter, const TabPainter& style, const QVector<TabDepartureSample>& samples)
-{
-    ++pass_;
-    for (const auto& sample : samples) {
-        auto& text = texts_[sample.id];
-        text.used = pass_;
-        text.layout.prepare(sample.label.state.title, sample.label.font, sample.label.direction, true, painter.device());
-        const auto before = text.layout.shapingCount();
-        style.paintLabel(painter, sample.label, &text.layout);
-        shapingCount_ += text.layout.shapingCount() - before;
-    }
-    for (auto it = texts_.begin(); it != texts_.end();)
-        if (it->used != pass_) it = texts_.erase(it);
-        else ++it;
 }
 
 } // namespace window_system

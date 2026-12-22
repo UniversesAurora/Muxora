@@ -28,8 +28,8 @@ namespace window_system {
     return {};
 }
 
-// Text color is shared by raster and scene-graph adapters. Preset colors own
-// the selected/inactive split; otherwise emphasis follows interaction state.
+// Preset colors own the selected/inactive split; otherwise emphasis follows
+// interaction state.
 [[nodiscard]] inline QColor tabLabelTextColor(const TabLabelPresentation& label,
                                                const TabPalette& palette)
 {

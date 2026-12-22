@@ -25,7 +25,7 @@ target_include_directories(WindowSystemModel PUBLIC
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(WindowSystemModel PUBLIC Qt6::Core)
 
-# Presentation state and layout are shared by both rendering adapters. This
+# Presentation state and layout, apart from how they are drawn. This
 # target has no widget, scene graph or platform-window dependency.
 add_library(WindowSystemPresentation STATIC
     src/docking/tab_layout.cpp src/docking/tab_wheel_controller.cpp
@@ -38,10 +38,10 @@ target_compile_features(WindowSystemPresentation PUBLIC cxx_std_20)
 target_include_directories(WindowSystemPresentation PRIVATE src include)
 target_link_libraries(WindowSystemPresentation PRIVATE Qt6::Core)
 
-# GUI values and bounded surface resources shared by both drawing adapters.
+# GUI values and bounded surface resources the Quick items draw from.
 add_library(WindowSystemSurfaces STATIC
     src/style/elevation.cpp src/style/rounded_path.cpp src/docking/surface_geometry.cpp
-    src/style/tab_painter.cpp src/style/tab_title_layout.cpp src/style/tab_carrier_painter.cpp
+    src/style/tab_visual_style.cpp src/style/tab_outline.cpp src/style/edge_tab_label.cpp
     src/style/theme_resources.cpp src/style/tab_departure.cpp
     src/style/tab_appearance_values.cpp
     src/docking/tab_incoming_state.cpp src/docking/tab_label_store.cpp

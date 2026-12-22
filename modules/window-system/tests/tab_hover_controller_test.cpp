@@ -63,11 +63,9 @@ private slots:
         QCOMPARE(hover.move({2}).fade, Fade::In);
         QCOMPARE(hover.move({3}).fade, Fade::Show);
         QCOMPARE(hover.move({}).fade, Fade::Out);
-        QVERIFY(hover.hasSession());
         QCOMPARE(hover.move({5}).fade, Fade::Show);
         hover.leave();
         QCOMPARE(hover.hit(), TabHoverHit{});
-        QVERIFY(!hover.hasSession());
         QCOMPARE(hover.move({5}).fade, Fade::In);
     }
 
@@ -84,18 +82,14 @@ private slots:
         QCOMPARE(hover.move({-1, false, 1, 3, false}).fade, Fade::None);
     }
 
-    void reconstructionAndRemovalKeepSessionIdentity()
+    void removingTabsKeepsTheSession()
     {
         TabHoverController hover;
-        hover.beginSession();
-        QCOMPARE(hover.move({4, true, 0}).fade, Fade::Show);
+        (void)hover.move({4, true, 0});
         hover.removedTab(2);
         QCOMPARE(hover.hit().tab, -1);
         QCOMPARE(hover.move({3}).fade, Fade::Show);
         hover.removedTab(5); QCOMPARE(hover.hit().tab, 3);
-        hover.endSession();
-        (void)hover.move({});
-        QCOMPARE(hover.move({3}).fade, Fade::In);
     }
 };
 

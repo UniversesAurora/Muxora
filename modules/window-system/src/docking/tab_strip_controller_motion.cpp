@@ -149,12 +149,6 @@ void TabStripController::setSurfaceContext(QRectF body, qreal focus, qreal join)
     syncAttachment(); surfaceFrameChanged();
 }
 
-LabelPresencePose TabStripController::labelPresence(int index) const
-{
-    if (index < 0 || index >= count()) return {};
-    return presenceFor(index, animatedRect(index));
-}
-
 LabelPresencePose TabStripController::presenceFor(int index, QRect area) const
 {
     if (index < 0 || index >= count()) return {};
@@ -265,7 +259,7 @@ TabVisualState TabStripController::captureVisualState()
         std::shared_ptr<TabRetiredLabel> retired;
         if (isVisible() && !tabRect(index).isEmpty()) {
             retired = std::make_shared<TabRetiredLabel>();
-            retired->label = TabPainter::captureLabel(parts, paintState(index), font(), layoutDirection());
+            retired->label = currentLabel(index); retired->label.parts = parts;
             if (retired->label.state.selected) {
                 auto geometry = anchorGeometry(rect, rect.intersected(this->rect()), shapeOf(index) == TabShape::Tile, false);
                 geometry.body = {}; geometry.bodyPath = {}; geometry.mergedPath = geometry.anchorPath;
@@ -309,22 +303,6 @@ bool TabStripController::usesPlanarReflow(const TabVisualState& previous) const
         ++oldTiles; reversing |= label.collapse.has_value();
     }
     return oldTiles > 0 && (oldTiles != stickyCount_ || reversing);
-}
-
-TabVisualState TabStripController::takeSeparateDepartures(TabVisualState& previous) const
-{
-    TabVisualState separate;
-    const bool planar = usesPlanarReflow(previous);
-    QHash<QUuid, int> indexes;
-    for (int index = 0; index < count(); ++index) indexes.insert(tabData(index).toUuid(), index);
-    for (auto label = previous.begin(); label != previous.end(); ++label) {
-        const int index = indexes.value(label.key(), -1);
-        if (label->retired && (index < 0 || label->sticky != (index < stickyCount_))
-            && !(planar && label->shape == TabShape::Tile)) {
-            separate.insert(label.key(), *label); label->retired.reset();
-        }
-    }
-    return separate;
 }
 
 void TabStripController::transitionFrom(TabVisualState previous, Motion motion)
@@ -550,28 +528,5 @@ void TabStripController::setDropPreview(int index, bool sticky, QVector<int> blo
 }
 
 qreal TabStripController::liftProgress() const { return surfaceMotion_.liftProgress(); }
-
-QRegion TabStripController::foregroundRegion() const
-{
-    const bool shown = !positions_.settling().isEmpty() || (lifted_.active() && (dragged_ >= 0 || draggedFolder_ >= 0))
-        || !incoming_.visual().empty() || (current_ >= 0 && (surfaceMotion_.liftProgress() > 0
-            || overlayActive() || vertical() && surfaceJoin_ < 1));
-    if (!shown) return {};
-    const auto labelMargins = elevationMargins(elevationProfile(ElevationLevel::Lifted));
-    const auto bodyMargins = elevationMargins(elevationProfile(ElevationLevel::BodyRaised));
-    const QMarginsF margins(std::max(labelMargins.left(), bodyMargins.left()), std::max(labelMargins.top(), bodyMargins.top()),
-        std::max(labelMargins.right(), bodyMargins.right()), std::max(labelMargins.bottom(), bodyMargins.bottom()));
-    QRegion region;
-    const auto include = [&](QRect area) {
-        if (!area.isEmpty()) region |= QRectF(area).marginsAdded(margins).toAlignedRect().adjusted(-1, -1, 1, 1);
-    };
-    include(liftedRect()); include(incomingRect());
-    for (auto it = positions_.settling().cbegin(); it != positions_.settling().cend(); ++it)
-        if (it.value() >= 0 && it.value() < count()) include(animatedRect(it.value()));
-    for (const auto& anchor : surfaceAnchors()) if (anchor.lifted || anchor.foreground)
-        region |= anchor.presence.mapRect(anchor.geometry.anchorPath.boundingRect().marginsAdded(margins))
-            .toAlignedRect().adjusted(-1, -1, 1, 1);
-    return region & environment_.windowArea;
-}
 
 } // namespace window_system

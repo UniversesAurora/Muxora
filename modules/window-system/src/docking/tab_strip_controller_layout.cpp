@@ -15,8 +15,6 @@ bool TabStripController::isCompactSticky(int index) const
     return index >= 0 && index < stickyCount_ && appearance_.stickySizing == StickyTabSizing::Compact;
 }
 
-bool TabStripController::rowShape() const { return vertical(); }
-
 TabLabelParts TabStripController::labelParts(int index, bool sticky) const
 {
     const auto& tab = tabs_.at(index);
@@ -42,11 +40,9 @@ int TabStripController::carriedExtent(const CarriedLabel& label, bool sticky) co
 {
     if (label.folderHeader) return folderHeaderExtent({{}, label.title, {}, label.collapsed, 0, label.count});
     if (sticky && appearance_.stickySizing == StickyTabSizing::Compact) return uiPixels(compactStickyTabWidth);
-    TabTitleLayout title;
-    title.prepare(label.title, font(), layoutDirection(), true);
     TabLabelParts parts;
     parts.icon = appearance_.showIcons && label.icon ? metrics_.iconSize : 0;
-    const int natural = title.naturalWidth();
+    const int natural = tabTitleWidth(label.title, font());
     if (sticky && appearance_.stickySizing == StickyTabSizing::Shrink) parts.title = std::min(natural, uiPixels(appearance_.shrinkStickyTitleWidth));
     else parts.title = appearance_.clipTitles ? std::min(natural, uiPixels(appearance_.maximumTitleWidth)) : natural;
     // The number it gets is unknown until it lands; one digit approximates it.
@@ -59,7 +55,7 @@ int TabStripController::naturalTabWidth(int index) const { return index >= 0 && 
 void TabStripController::updateTitleWidths()
 {
     labelStyle_.reset();
-    tabs_.measureTitles(font(), layoutDirection(), nullptr, true);
+    tabs_.measureTitles(font(), true);
 }
 
 bool TabStripController::wrappedRows() const
@@ -193,7 +189,7 @@ void TabStripController::relayout(bool animate, bool measureChanged)
             before.insert(id, animatedRect(index));
             if (positions_.resizesWidth(id)) resizing.insert(id);
         }
-    tabs_.measureTitles(font(), layoutDirection(), nullptr);
+    tabs_.measureTitles(font());
     auto arranged = arrangeTabStrip(arrangementInput(), size());
     arrangedInput_ = std::move(arranged.input); layout_ = std::move(arranged.layout);
     environment_.controls.countShown = arranged.controls.countShown;
@@ -245,13 +241,6 @@ QRect TabStripController::tabRect(int index) const
     if (index < 0 || index >= layout_.tabs.size()) return {};
     const auto visible = layout_.visibleRect(index).intersected(rect().translated(-tabOrigin()));
     return visible.isEmpty() ? QRect{} : visible.translated(tabOrigin());
-}
-
-QRegion TabStripController::tabRegion(int index) const
-{
-    if (index < 0 || index >= layout_.tabs.size() || layout_.lanes.at(index) < 0) return {};
-    const auto contour = painter_.outline(QRectF(layout_.tabs.at(index).translated(tabOrigin())), shapeOf(index), carriedDisplay_ || index == current_, carriedDisplay_);
-    return QRegion(contour.toFillPolygon().toPolygon()).intersected(tabRect(index));
 }
 
 int TabStripController::tabAt(QPoint local) const { return layout_.tabAt(local - tabOrigin()); }

@@ -75,7 +75,6 @@ public:
     void releaseForMutation() override;
     [[nodiscard]] const DropTarget& target() const { return target_; }
     // The torn-out window while it follows the pointer.
-    [[nodiscard]] WindowId movingWindow() const { return detached_ ? movingWindow_ : WindowId{}; }
 
 protected:
     // Mouse moves and the release reach the window holding the mouse; they

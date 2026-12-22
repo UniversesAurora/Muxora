@@ -119,7 +119,6 @@ StatusBarItem::StatusBarItem(QQuickItem* parent)
     setMessage(QCoreApplication::translate("WindowSystem", "Ready"), {});
 }
 
-QStringList StatusBarItem::builtinItemIds() { return {QStringLiteral("message"), QStringLiteral("workspace")}; }
 
 void StatusBarItem::setTheme(const Theme& theme)
 {

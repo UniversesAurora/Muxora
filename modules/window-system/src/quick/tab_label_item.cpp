@@ -9,7 +9,7 @@
 #include "tab_icon_item.hpp"
 #include "tab_label_text_item.hpp"
 #include "style/tab_label_text.hpp"
-#include "style/tab_painter.hpp"
+#include "style/tab_outline.hpp"
 
 #include <QPainterPath>
 #include <QQuickWindow>
@@ -186,9 +186,8 @@ bool TabLabelItem::syncSurface(const TabLabelPresentation& label, const TabLabel
             style.metrics.radius, style.metrics.controlRadius, label.state.selected, label.state.lifted);
         if (outlineKey_ != key) {
             outlineKey_ = key;
-            const TabPainter painter(style.metrics, style.palette);
-            outlinePath_ = painter.outline(QRectF(local.parts.tab), label.state.shape,
-                                          label.state.selected, label.state.lifted);
+            outlinePath_ = tabOutline(style.metrics, QRectF(local.parts.tab), label.state.shape,
+                                      label.state.selected, label.state.lifted);
         }
         contour = outlinePath_;
     }

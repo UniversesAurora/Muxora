@@ -12,9 +12,9 @@
 #include "quick/tab_strip_item.hpp"
 #include "quick/window_motion.hpp"
 #include "docking/surface_geometry.hpp"
+#include "elevation_painting.hpp"
 
 #include <QGuiApplication>
-#include <QPainter>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
@@ -85,8 +85,8 @@ private slots:
         lane.viewport = QRect(0, 10, 300, 70);
         lane.regularClip = QRect(100, 10, 240, 70);
         lane.fades.append({QRect(100, 10, 16, 70), Qt::LeftEdge, {}});
-        lane.regular.append({QUuid::createUuid(), 0, {}, makeLabel(120, QStringLiteral("Regular"))});
-        lane.frozen.append({QUuid::createUuid(), 1, {}, makeLabel(0, QStringLiteral("Frozen"))});
+        lane.regular.append({QUuid::createUuid(), {}, makeLabel(120, QStringLiteral("Regular"))});
+        lane.frozen.append({QUuid::createUuid(), {}, makeLabel(0, QStringLiteral("Frozen"))});
         TabFolderPaintState folderState;
         folderState.name = QStringLiteral("Folder");
         folderState.count = 4;
@@ -397,9 +397,9 @@ private slots:
         QImage expected(image.size(), QImage::Format_RGB32); expected.fill(Qt::white);
         expected.setDevicePixelRatio(window.effectiveDevicePixelRatio());
         ElevationRenderer renderer; QPainter painter(&expected);
-        renderer.paintBody(painter, geometry.body, geometry.bodyRadius, bodyProfile, {}, incremental ? QRectF{} : anchor->patchClip());
+        drawBody(painter, renderer, geometry.body, geometry.bodyRadius, bodyProfile, {}, incremental ? QRectF{} : anchor->patchClip());
         painter.setOpacity(incremental ? 0.5 : 1);
-        renderer.paintAnchor(painter, geometry, bodyProfile, anchorProfile, {}, incremental); painter.end();
+        drawAnchor(painter, renderer, geometry, bodyProfile, anchorProfile, {}, incremental); painter.end();
         // Samples across the connection and both perimeters detect additive
         // darkening or a missing body segment, independently of fill AA.
         for (const auto point : {QPointF(83, 36), QPointF(20, 37), QPointF(130, 7),

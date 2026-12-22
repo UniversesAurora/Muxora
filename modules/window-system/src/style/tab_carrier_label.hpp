@@ -5,7 +5,7 @@
 
 namespace window_system {
 
-// Both adapters consume the same source metadata and per-frame sample. The
+// A carried label from its shared source and its per-frame sample. The
 // supplied attachment geometry is already in this carrier piece's coordinates.
 [[nodiscard]] inline TabLabelPresentation carrierLabelPresentation(
     const TabCarrierLabel& source, const TabCarrierSample& sample,

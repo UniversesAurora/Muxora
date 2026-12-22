@@ -367,11 +367,10 @@ ElevationProfile elevationProfile(ElevationLevel level)
     return profile;
 }
 
-int elevationStep(qreal progress) { return qRound(std::clamp(progress, qreal(0), qreal(1)) * (progressSteps - 1)); }
-qreal quantizedElevation(qreal progress) { return qreal(elevationStep(progress)) / (progressSteps - 1); }
 ElevationProfile interpolateElevation(const ElevationProfile& from, const ElevationProfile& to, qreal progress)
 {
-    const qreal amount = quantizedElevation(progress);
+    // Steps keep the number of cached images bounded.
+    const qreal amount = qreal(qRound(std::clamp(progress, qreal(0), qreal(1)) * (progressSteps - 1))) / (progressSteps - 1);
     return {mix(from.key, to.key, amount), mix(from.ambient, to.ambient, amount), mix(from.edgeOpacity, to.edgeOpacity, amount)};
 }
 
@@ -414,33 +413,6 @@ ElevationCacheStats ElevationRenderer::cacheStats() const
 {
     return {int(cache_->patches.size()), qsizetype(cache_->patches.totalCost()) * 1024,
             cache_->generatedImages, cache_->largestImageBytes, cache_->generationNs};
-}
-
-void ElevationRenderer::paintBody(QPainter& painter, const QRectF& body, qreal radius,
-                                  const ElevationProfile& elevation, const ElevationStyle& style,
-                                  const QRectF& excluded)
-{
-    if (body.isEmpty()) return;
-    if (elevation.edgeOpacity <= 0 && elevation.key.opacity <= 0 && elevation.ambient.opacity <= 0) return;
-    radius = std::max(qreal(0), std::min({radius, body.width() / 2, body.height() / 2}));
-    painter.save();
-    if (!excluded.isEmpty()) {
-        const auto margins = elevationMargins(elevation);
-        QPainterPath surrounding, local;
-        surrounding.addRect(body.marginsAdded(margins));
-        local.addRect(excluded);
-        painter.setClipPath(surrounding.subtracted(local), Qt::IntersectClip);
-    }
-    if (style.highContrast) {
-        highContrast(painter, roundedRectangle(body, radius), style);
-        painter.restore();
-        return;
-    }
-    const auto patch = bodyPatch(radius, elevation, style, painter.device()->devicePixelRatioF());
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    for (const auto& quad : patch.quads(body, radius))
-        painter.drawImage(quad.target, patch.image, quad.sourcePixels);
-    painter.restore();
 }
 
 ElevationBodyPatch ElevationRenderer::bodyPatch(qreal radius, const ElevationProfile& elevation,
@@ -539,26 +511,6 @@ std::array<ElevationPatchQuad, 8> ElevationBodyPatch::quads(const QRectF& body, 
                        QRectF(sx[x] * ratio, sy[y] * ratio, (sx[x + 1] - sx[x]) * ratio, (sy[y + 1] - sy[y]) * ratio)};
     }
     return result;
-}
-
-void ElevationRenderer::paintAnchor(QPainter& painter, const SurfaceGeometry& geometry,
-                                    const ElevationProfile& bodyElevation, const ElevationProfile& anchorElevation,
-                                    const ElevationStyle& style, bool incremental)
-{
-    if (geometry.anchorPath.isEmpty() || (geometry.compact && anchorElevation.key.opacity <= 0)) return;
-    if (style.highContrast) {
-        const qreal extent = anchorExtent(bodyElevation, anchorElevation);
-        const auto clip = surfaceShadowClip(geometry, extent);
-        painter.save(); painter.setClipRect(clip, Qt::IntersectClip);
-        anchorBorder(painter, geometry, style, clip);
-        painter.restore();
-        return;
-    }
-    const auto patch = anchorPatch(geometry, bodyElevation, anchorElevation, style,
-                                   painter.device()->devicePixelRatioF(), incremental);
-    painter.save(); painter.setClipRect(patch.clip, Qt::IntersectClip);
-    for (const auto& quad : patch.quads()) painter.drawImage(quad.target, patch.image, quad.sourcePixels);
-    painter.restore();
 }
 
 ElevationAnchorPatch ElevationRenderer::anchorPatch(const SurfaceGeometry& placed,
@@ -705,20 +657,6 @@ QImage ElevationRenderer::outsideCorner(const SurfaceGeometry& geometry, const Q
     return image;
 }
 
-void ElevationRenderer::paintAnchors(QPainter& painter, const QVector<ElevatedAnchor>& anchors,
-                                      const ElevationProfile& bodyElevation, const ElevationStyle& style)
-{
-    if (anchors.isEmpty()) return;
-    if (anchors.size() == 1) {
-        paintAnchor(painter, anchors.front().geometry, bodyElevation, anchors.front().elevation, style);
-        return;
-    }
-    for (const auto& patch : anchorPatches(anchors, bodyElevation, style, painter.device()->devicePixelRatioF())) {
-        painter.save(); painter.setClipRect(patch.clip, Qt::IntersectClip);
-        painter.drawImage(patch.bounds.topLeft(), patch.image); painter.restore();
-    }
-}
-
 QVector<ElevationAnchorPatch> ElevationRenderer::anchorPatches(const QVector<ElevatedAnchor>& anchors,
     const ElevationProfile& bodyElevation, const ElevationStyle& style, qreal ratio)
 {
@@ -749,7 +687,8 @@ QVector<ElevationAnchorPatch> ElevationRenderer::anchorPatches(const QVector<Ele
             if (!bounds.at(index).intersects(band)) continue;
             layer.fill(Qt::transparent);
             QPainter local(&layer); local.translate(-band.topLeft());
-            paintAnchor(local, anchors.at(index).geometry, bodyElevation, anchors.at(index).elevation, style);
+            const auto patch = anchorPatch(anchors.at(index).geometry, bodyElevation, anchors.at(index).elevation, style, ratio);
+            for (const auto& quad : patch.quads()) local.drawImage(quad.target, patch.image, quad.sourcePixels);
             local.end();
             for (int y = 0; y < pixels.height(); ++y) {
                 auto* output = reinterpret_cast<QRgb*>(merged.scanLine(y));
@@ -764,27 +703,14 @@ QVector<ElevationAnchorPatch> ElevationRenderer::anchorPatches(const QVector<Ele
     return patches;
 }
 
-void ElevationRenderer::paintOverlayBand(QPainter& painter, const QRect& band, bool above,
-                                          const ElevationStyle& style, qreal progress)
-{
-    if (band.isEmpty() || progress <= 0 || style.highContrast) return;
-    QLinearGradient shade(above ? band.bottomLeft() : band.topLeft(), above ? band.topLeft() : band.bottomLeft());
-    auto edge = style.shadow;
-    edge.setAlphaF(edge.alphaF() * elevationProfile(ElevationLevel::RowsOverlay).key.opacity * std::clamp(progress, qreal(0), qreal(1)));
-    auto clear = edge; clear.setAlpha(0);
-    shade.setColorAt(0, edge); shade.setColorAt(1, clear);
-    painter.fillRect(band, shade);
-}
-
 std::optional<QLinearGradient> anchorCoverageGradient(const SurfaceGeometry& geometry,
-    const ElevationStyle& style, qreal progress)
+    const ElevationStyle& style)
 {
-    if (!geometry.covered || style.highContrast || progress <= 0
+    if (!geometry.covered || style.highContrast
         || (geometry.edge != SurfaceEdge::Top && geometry.edge != SurfaceEdge::Bottom)) return {};
     const bool upperCover = geometry.edge == SurfaceEdge::Bottom;
     const qreal depth = upperCover ? 3 : 2;
-    const qreal opacity = (upperCover ? 0.10 : 0.05) * style.shadowMultiplier * geometry.coveredProgress
-        * std::clamp(progress, qreal(0), qreal(1));
+    const qreal opacity = (upperCover ? 0.10 : 0.05) * style.shadowMultiplier * geometry.coveredProgress;
     const auto& rect = geometry.anchor;
     const QPointF start(rect.center().x(), upperCover ? rect.top() : rect.bottom());
     const QPointF end = start + QPointF(0, upperCover ? depth : -depth);
@@ -796,15 +722,6 @@ std::optional<QLinearGradient> anchorCoverageGradient(const SurfaceGeometry& geo
         gradient.setColorAt(distance, color);
     }
     return gradient;
-}
-
-void ElevationRenderer::paintCoverage(QPainter& painter, const SurfaceGeometry& geometry,
-                                      const ElevationStyle& style, qreal progress)
-{
-    const auto gradient = anchorCoverageGradient(geometry, style, progress);
-    if (!gradient) return;
-    painter.save(); painter.setClipPath(geometry.anchorPath, Qt::IntersectClip);
-    painter.fillRect(geometry.anchor, *gradient); painter.restore();
 }
 
 } // namespace window_system

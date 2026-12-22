@@ -52,7 +52,6 @@ signals:
     void scrollInputStarted();
     void actionRequested(window_system::TabPointerDecision decision);
     void contextMenuRequested(int tab, int folder, QPoint global);
-    void renderingRejected();
 
 protected:
     void itemChange(ItemChange change, const ItemChangeData& data) override;

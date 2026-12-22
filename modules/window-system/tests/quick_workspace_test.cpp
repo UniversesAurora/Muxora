@@ -1287,7 +1287,7 @@ private slots:
         QVERIFY(group);
         auto& strip = group->tabBar()->controller();
         QTRY_COMPARE(strip.count(), 2);
-        const auto frame = [&] { return strip.captureStripFrame(QGuiApplication::font(), Qt::LeftToRight); };
+        const auto frame = [&] { return strip.captureStripFrame(); };
         QVERIFY(frame()->departures.isEmpty());
 
         QVERIFY(manager.closeTab(removed));

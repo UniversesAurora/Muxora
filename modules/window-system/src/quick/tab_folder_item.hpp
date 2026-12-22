@@ -2,7 +2,7 @@
 #pragma once
 
 #include "style/tab_label_content.hpp"
-#include "style/tab_painter.hpp"
+#include "style/tab_strip_frame.hpp"
 
 #include <QQuickItem>
 

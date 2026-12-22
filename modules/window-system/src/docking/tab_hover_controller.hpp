@@ -33,12 +33,9 @@ public:
         return {changed, fade};
     }
     void leave() { hit_ = {}; session_ = false; }
-    void beginSession() { session_ = true; }
-    void endSession() { session_ = false; }
     void removedTab(int index) { if (hit_.tab >= index) hit_.tab = -1; }
     void clearFolder() { hit_.folder = -1; }
     [[nodiscard]] const TabHoverHit& hit() const { return hit_; }
-    [[nodiscard]] bool hasSession() const { return session_; }
 
 private:
     TabHoverHit hit_;

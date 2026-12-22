@@ -12,8 +12,6 @@
 #include <QVector>
 #include <optional>
 
-class QPainter;
-
 namespace window_system {
 
 struct TabSurfaceAnchor {
@@ -56,9 +54,5 @@ struct TabGroupSurfaceFrame {
 };
 
 void prepareTabGroupSurfaceFrame(TabGroupSurfaceFrame& frame);
-void paintTabColumnSurface(QPainter& painter, ElevationRenderer& renderer,
-                           const TabColumnSurface& column, QPoint offset = {});
-void paintTabGroupSurface(QPainter& painter, ElevationRenderer& renderer,
-                         const TabGroupSurfaceFrame& frame, QPoint offset, const QRegion& exposed);
 
 } // namespace window_system

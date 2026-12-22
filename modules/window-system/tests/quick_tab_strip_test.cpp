@@ -21,7 +21,7 @@
 #include "quick/tab_foreground_item.hpp"
 #include "quick/tab_label_text_item.hpp"
 #include "style/tab_label_geometry.hpp"
-#include "style/tab_painter.hpp"
+#include "style/tab_outline.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/tab_strip_limits.hpp>
 #include <window_system/window_manager.hpp>
@@ -736,7 +736,7 @@ private slots:
         QCOMPARE(s.group->currentIndex(), 0);
         if (vertical) {
             QTest::mouseMove(&s.window, s.scene(header.center()));
-            const auto add = TabPainter(strip.metrics(), TabPalette::forTheme(defaultTheme())).folderAddRect(header);
+            const auto add = folderAddRect(strip.metrics(), header);
             s.click(add.center());
             QCOMPARE(s.count(Action::AddTabToFolder), 1); QCOMPARE(s.count(Action::ToggleFolder), 1);
         }

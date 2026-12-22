@@ -67,8 +67,6 @@ public:
     [[nodiscard]] bool needsFrame() const { return motion_.needsFrame(); }
     [[nodiscard]] bool layoutRunning() const { return motion_.layoutRunning(); }
     // How far an icon column's hover overlay is shown, 0 to 1.
-    [[nodiscard]] qreal columnPeek() const { return motion_.peek(); }
-    [[nodiscard]] int motionDurationMs() const { return motion_.durationMs(); }
 
     // Configuration.
     void setAppearance(const TabAppearance& appearance, bool pinned);

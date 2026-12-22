@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Label storage, immutable publication and bounded GUI text preparation.
-// No Widgets dependency, exposed windows, or native input.
+// Label storage, immutable publication and title widths.
 #include "docking/tab_label_store.hpp"
+#include <QFontMetrics>
 #include <QGuiApplication>
-#include <QImage>
-#include <QPainter>
 #include <QTest>
 
 using namespace window_system;
@@ -41,29 +39,21 @@ private slots:
         QCOMPARE(changed->title, QStringLiteral("Changed"));
     }
 
-    void dirtyTitlesReuseOtherTextCachesAndFontChangesRemeasureAll()
+    void changedTitlesAreMeasuredAloneAndAFontChangeMeasuresAll()
     {
-        TabLabelStore store; store.append({}, QStringLiteral("First 标题")); store.append({}, QStringLiteral("Second"));
-        store.append({}, QStringLiteral("&Mnemonic 标题"));
-        QImage image(400, 100, QImage::Format_RGB32); image.fill(Qt::white);
-        image.setDotsPerMeterX(qRound(144 / 0.0254)); image.setDotsPerMeterY(qRound(144 / 0.0254));
-        QFont font = QGuiApplication::font(); font.setPointSizeF(11);
-        store.measureTitles(font, Qt::LeftToRight, &image);
-        const QFontMetrics metrics(font, &image);
-        QCOMPARE(store.at(0).titleWidth, metrics.size(Qt::TextShowMnemonic | Qt::TextSingleLine, store.title(0)).width());
-        QCOMPARE(store.at(2).titleWidth, metrics.size(Qt::TextShowMnemonic | Qt::TextSingleLine, store.title(2)).width());
-        const int previousWidth = store.at(0).titleWidth;
-        QPainter painter(&image); const QRect viewport(0, 0, 180, 40);
-        store.textLayout(0).draw(painter, viewport); store.textLayout(1).draw(painter, viewport);
-        const auto firstShapes = store.textLayout(0).shapingCount(), secondShapes = store.textLayout(1).shapingCount();
-        QVERIFY(firstShapes > 0); QVERIFY(secondShapes > 0);
+        TabLabelStore store;
+        for (const auto& title : {QStringLiteral("First 标题"), QStringLiteral("Second"), QStringLiteral("&Mnemonic 标题")}) store.append({}, title);
+        QFont font = QGuiApplication::font(); font.setPixelSize(15);
+        const auto width = [&](int index) { return QFontMetrics(font).size(Qt::TextShowMnemonic | Qt::TextSingleLine, store.title(index)).width(); };
+        store.measureTitles(font);
+        for (int index = 0; index < 3; ++index) QCOMPARE(store.at(index).titleWidth, width(index));
+        const int first = store.at(0).titleWidth;
+        font.setPixelSize(23);
         QVERIFY(store.setTitle(1, QStringLiteral("Changed 第二个标题")));
-        store.measureTitles(font, Qt::LeftToRight, &image);
-        store.textLayout(0).draw(painter, viewport); store.textLayout(1).draw(painter, viewport);
-        QCOMPARE(store.textLayout(0).shapingCount(), firstShapes);
-        QVERIFY(store.textLayout(1).shapingCount() > secondShapes);
-        font.setPointSizeF(17); store.measureTitles(font, Qt::LeftToRight, &image, true);
-        QVERIFY(store.at(0).titleWidth > previousWidth);
+        store.measureTitles(font);
+        QCOMPARE(store.at(0).titleWidth, first); QCOMPARE(store.at(1).titleWidth, width(1));
+        store.measureTitles(font, true);
+        QVERIFY(store.at(0).titleWidth > first); QCOMPARE(store.at(0).titleWidth, width(0));
         QVERIFY(!store.setTitle(-1, QStringLiteral("Invalid"))); QCOMPARE(store.size(), 3);
     }
 };

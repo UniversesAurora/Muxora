@@ -33,7 +33,7 @@ std::shared_ptr<TabForegroundFrame> frame()
     label.state.lifted = true;
     label.state.elevationManaged = true;
     label.surface = geometry;
-    result->carried.append({QUuid::createUuid(), 0, {}, label});
+    result->carried.append({QUuid::createUuid(), {}, label});
     result->shadows.append({geometry, elevationProfile(ElevationLevel::Flat),
         elevationProfile(ElevationLevel::Lifted), {}, false});
     return result;

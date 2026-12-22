@@ -24,7 +24,6 @@ public:
     void setWorkspace(const QString& title, int tabCount);
     void setItems(const QVector<StatusItem>& items, const QStringList& hidden);
     // The IDs of the built-in items, in the order the menu lists them.
-    [[nodiscard]] static QStringList builtinItemIds();
     std::function<void(const QString& item, const QString& command)> triggered;
     std::function<void(QPoint global)> menuRequested;
 

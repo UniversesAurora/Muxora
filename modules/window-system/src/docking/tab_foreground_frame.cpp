@@ -18,24 +18,18 @@ void TabStripController::captureCarriedFolder(TabForegroundFrame& frame, QRect l
         const QRect area = vertical() ? QRect(lifted.left() + metrics_.folderIndent, y, lifted.width() - metrics_.folderIndent, metrics_.rowHeight)
             : QRect(x, lifted.top(), tabExtent(index, false), metrics_.rowHeight);
         if (area.intersects(windowArea)) {
-            TabPaintState tab;
-            tab.shape = shapeOf(index); tab.selected = index == current_; tab.groupFocused = true;
-            tab.outerRight = placement_ == TabBarPlacement::Right; tab.preset = tabPreset(index);
-            tab.icon = appearance_.showIcons ? tabs_.at(index).icon : QIcon{};
-            tab.title = tabs_.at(index).title;
-            tab.titleLayout = &tabs_.textLayout(index);
-            std::optional<SurfaceGeometry> geometry;
-            if (tab.selected) geometry = anchorGeometry(area, area.intersected(rect()), false, true);
-            tab.elevationManaged = true; tab.surface = geometry ? &*geometry : nullptr;
-            auto label = TabPainter::captureLabel(labelGeometry(area, tab.shape, labelParts(index, false), false, false, false),
-                tab, frame.font, frame.direction);
-            frame.carried.append({tabData(index).toUuid(), index, labelContent(index), std::move(label)});
+            auto label = plainLabel(index);
+            label.state.selected = index == current_; label.state.groupFocused = true;
+            label.state.elevationManaged = true;
+            if (label.state.selected) label.surface = anchorGeometry(area, area.intersected(rect()), false, true);
+            label.parts = labelGeometry(area, label.state.shape, labelParts(index, false), false, false, false);
+            frame.carried.append({tabData(index).toUuid(), labelContent(index), std::move(label)});
         }
         x = area.right() + 1; y += pitch;
     }
     if (count && !vertical()) {
         const int line = placement_ == TabBarPlacement::Bottom ? lifted.top() : lifted.bottom() + 1 - metrics_.folderLine;
-        const int start = painter_.folderChipRect(header).left();
+        const int start = folderChipRect(metrics_, header).left();
         frame.folderLine = TabStripFolderLine{QRect(start, line, lifted.right() + 1 - start, metrics_.folderLine), state.color};
     } else if (count) {
         const int x0 = lifted.left() + metrics_.folderIndent / 2 - metrics_.folderLine / 2;
@@ -44,34 +38,27 @@ void TabStripController::captureCarriedFolder(TabForegroundFrame& frame, QRect l
     }
 }
 
-TabStripLabelSample TabStripController::captureLiftedLabel(QRect area, const QFont& font, Qt::LayoutDirection direction)
+TabStripLabelSample TabStripController::captureLiftedLabel(QRect area) const
 {
-    TabPaintState state;
-    state.shape = shapeOf(dragged_);
+    auto label = plainLabel(dragged_);
+    auto& state = label.state;
     state.lifted = true; state.selected = true; state.groupFocused = true;
     state.shadowOpacity = liftProgress();
     state.sticky = dropIndex_ >= 0 ? dropSticky_ : dragged_ < stickyCount_;
     if (vertical()) state.shape = state.sticky && compactStickyTiles() ? TabShape::Tile : TabShape::Row;
-    state.outerRight = placement_ == TabBarPlacement::Right;
-    state.preset = tabPreset(dragged_);
-    state.number = labelContent(dragged_)->number;
-    state.icon = appearance_.showIcons ? tabs_.at(dragged_).icon : QIcon{};
-    state.title = tabs_.at(dragged_).title;
-    state.titleLayout = &tabs_.textLayout(dragged_);
     state.iconOnly = state.shape == TabShape::Tile || (vertical() && iconsOnly() && columnReveal_ <= 0)
         || (!vertical() && state.sticky && appearance_.stickySizing == StickyTabSizing::Compact);
     state.actionShown = state.sticky && !state.iconOnly; state.actionReserved = true;
     state.actionIcon = labelStyle()->stickyIcon;
-    const auto geometry = anchorGeometry(area, area.intersected(rect()), state.shape == TabShape::Tile, true);
-    const auto body = interpolateElevation(elevationProfile(ElevationLevel::BodyRest),
+    state.elevationManaged = true;
+    label.surface = anchorGeometry(area, area.intersected(rect()), state.shape == TabShape::Tile, true);
+    label.bodyElevation = interpolateElevation(elevationProfile(ElevationLevel::BodyRest),
         elevationProfile(ElevationLevel::BodyRaised), surfaceFocus_);
-    state.surface = &geometry; state.elevationManaged = true; state.bodyElevation = &body;
-    auto label = TabPainter::captureLabel(labelGeometry(area, state.shape, labelParts(dragged_, state.sticky),
-        state.iconOnly, state.actionShown, state.sticky), state, font, direction);
-    return {tabData(dragged_).toUuid(), dragged_, labelContent(dragged_), std::move(label)};
+    label.parts = labelGeometry(area, state.shape, labelParts(dragged_, state.sticky), state.iconOnly, state.actionShown, state.sticky);
+    return {tabData(dragged_).toUuid(), labelContent(dragged_), std::move(label)};
 }
 
-std::shared_ptr<const TabForegroundFrame> TabStripController::captureForegroundFrame(const QFont& font, Qt::LayoutDirection direction)
+std::shared_ptr<const TabForegroundFrame> TabStripController::captureForegroundFrame()
 {
     std::shared_ptr<TabForegroundFrame> frame;
     for (auto& buffer : foregroundBuffers_) if (!buffer || buffer.use_count() == 1) {
@@ -79,8 +66,8 @@ std::shared_ptr<const TabForegroundFrame> TabStripController::captureForegroundF
         frame = buffer; break;
     }
     if (!frame) frame = std::make_shared<TabForegroundFrame>();
-    frame->style = labelStyle(); frame->font = font; frame->direction = direction; frame->vertical = vertical();
-    frame->elevation = painter_.palette().elevation;
+    frame->style = labelStyle(); frame->font = font(); frame->direction = layoutDirection(); frame->vertical = vertical();
+    frame->elevation = palette_.elevation;
     frame->elevation.focused = groupFocused_ && environment_.windowActive;
     frame->shadows.clear(); frame->incoming.reset(); frame->folder.reset(); frame->folderLine.reset();
     frame->carried.clear(); frame->settling.clear();
@@ -95,11 +82,11 @@ std::shared_ptr<const TabForegroundFrame> TabStripController::captureForegroundF
             : translatedSurfaceGeometry(anchors.first().geometry, -incoming.topLeft())};
     if (const auto lifted = liftedRect(); !lifted.isEmpty()) {
         if (draggedFolder_ >= 0) captureCarriedFolder(*frame, lifted);
-        else frame->carried.append(captureLiftedLabel(lifted, font, direction));
+        else frame->carried.append(captureLiftedLabel(lifted));
     }
     for (auto it = positions_.settling().cbegin(); it != positions_.settling().cend(); ++it)
         if (it.value() >= 0 && it.value() < count() && tabData(it.value()).toUuid() == it.key())
-            if (auto label = labelSample(it.value(), animatedRect(it.value()), font, direction, true))
+            if (auto label = labelSample(it.value(), animatedRect(it.value()), true))
                 frame->settling.append(std::move(*label));
     return frame;
 }

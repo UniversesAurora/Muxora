@@ -21,16 +21,12 @@
 #include "tab_drag_visual.hpp"
 #include "tab_foreground_frame.hpp"
 #include "tab_presentation_frame.hpp"
-
-
 #include "tab_layout.hpp"
 #include "tab_drag_geometry.hpp"
 #include "tab_wheel_controller.hpp"
-#include "style/tab_painter.hpp"
-#include "style/tab_title_layout.hpp"
+#include "style/tab_outline.hpp"
 #include "style/tab_label_content.hpp"
 #include "style/tab_strip_frame.hpp"
-#include "style/motion.hpp"
 #include "style/elevation.hpp"
 #include <window_system/layout_model.hpp>
 #include <window_system/tab_appearance.hpp>
@@ -128,20 +124,13 @@ public:
     [[nodiscard]] TabStripChanges takeChanges() { return std::exchange(changes_, {}); }
     [[nodiscard]] const TabStripControlState& controlState() const { return controls_; }
     [[nodiscard]] const TabStripEnvironment& environment() const { return environment_; }
-    [[nodiscard]] const TabPainter& painter() const { return painter_; }
-    [[nodiscard]] TabTitleLayout& titleLayout(int index) { return tabs_.textLayout(index); }
-    [[nodiscard]] QRegion foregroundRegion() const;
     [[nodiscard]] QRect scrollbarHitRect() const;
-    [[nodiscard]] bool scrollbarDragging() const { return scrollbars_.dragging(); }
     [[nodiscard]] bool dismissesOutsideInput() const;
     [[nodiscard]] bool watchesOutsideInput() const;
     void refreshStyle();
-    void refreshTrailing();
-    void refreshPresentationLayers();
     void setPopupOpen(bool open);
     void enter(QPoint local);
     void leave();
-    void controlsEntered();
     [[nodiscard]] bool scrollbarHit(QPoint local) const;
     // Activation is applied before returning; other actions belong to the host.
     [[nodiscard]] TabPointerDecision pointerPress(Qt::MouseButton button, QPoint local, QPoint global);
@@ -199,7 +188,6 @@ public:
     [[nodiscard]] SurfaceState captureSurfaceState() const;
     void inheritSurface(const SurfaceState& previous, bool animate);
     [[nodiscard]] QVector<TabSurfaceAnchor> surfaceAnchors(QPointF offset = {}) const;
-    [[nodiscard]] LabelPresencePose labelPresence(int index) const;
     [[nodiscard]] TabSurfaceExtension surfaceExtension(QPointF offset = {}) const;
     void setCarriedDisplay(bool carried);
     void setCarriedTileColumns(int columns);
@@ -220,13 +208,10 @@ public:
     [[nodiscard]] bool compactStickyTiles() const { return vertical() && verticalPresentation() == VerticalPresentation::Tiles; }
     void setColumnReveal(qreal reveal, bool modeTransition = false);
     void setColumnManaged(bool managed) { columnManaged_ = managed; }
-    [[nodiscard]] bool columnManaged() const { return columnManaged_; }
     void setColumnHovered(bool hovered);
     void restoreColumnPeek(bool peeked);
-    void inheritHover(const TabStripController& previous, QPoint local);
     [[nodiscard]] TabVisualState captureVisualState();
     void transitionFrom(TabVisualState state, Motion motion = Motion::Relocate);
-    [[nodiscard]] TabVisualState takeSeparateDepartures(TabVisualState& previous) const;
     [[nodiscard]] LabelPositions captureDropPositions(std::optional<LabelPositions> carrierPositions = {}) const;
     void settleFrom(const LabelPositions& globalPositions);
     // Reused by any operation that makes existing labels appear or disappear.
@@ -243,16 +228,13 @@ public:
     void setAvailableSize(QSize available);
     [[nodiscard]] QSize availableSize() const { return available_; }
     [[nodiscard]] const TabLayout& tabLayout() const { return layout_; }
-    [[nodiscard]] std::shared_ptr<const TabStripFrame> captureStripFrame(const QFont& font, Qt::LayoutDirection direction);
-    [[nodiscard]] std::shared_ptr<const TabForegroundFrame> captureForegroundFrame(const QFont& font, Qt::LayoutDirection direction);
+    [[nodiscard]] std::shared_ptr<const TabStripFrame> captureStripFrame();
+    [[nodiscard]] std::shared_ptr<const TabForegroundFrame> captureForegroundFrame();
     [[nodiscard]] std::shared_ptr<const TabPresentationFrame> presentationFrame();
     // Where tab coordinates of the layout start inside the widget.
     [[nodiscard]] QPoint tabOrigin() const;
     // Displayed and visible: what a click on it hits.
     [[nodiscard]] QRect tabRect(int index) const;
-    // The painted contour, clipped to the displayed part of the tab.
-    [[nodiscard]] QRegion tabRegion(int index) const;
-    [[nodiscard]] QRect displayTabRect(int index) const { return tabRect(index); }
     [[nodiscard]] int tabAt(QPoint local) const;
     // The title slot, for an inline editor (8.5) and tests.
     [[nodiscard]] QRect titleRect(int index) const;
@@ -344,19 +326,20 @@ private:
     void applyControlRects(const TabStripControlRects& controls);
     [[nodiscard]] TabLabelParts labelParts(int index, bool sticky) const;
     [[nodiscard]] bool isCompactSticky(int index) const;
-    [[nodiscard]] bool rowShape() const;
     [[nodiscard]] TabShape shapeOf(int index) const;
     [[nodiscard]] TabParts partsOf(int index, const QRect& rect) const;
     [[nodiscard]] TabParts labelGeometry(const QRect& rect, TabShape shape, TabLabelParts label,
                                          bool iconOnly, bool action, bool sticky) const;
     [[nodiscard]] QRect animatedRect(int index) const;
-    [[nodiscard]] std::optional<TabStripLabelSample> labelSample(int index, QRect area, const QFont& font,
-        Qt::LayoutDirection direction, bool settling = false);
-    [[nodiscard]] TabPaintState paintState(int index);
-    void captureLaneFrame(TabStripLaneFrame& frame, int lane, const QFont& font, Qt::LayoutDirection direction);
+    [[nodiscard]] std::optional<TabStripLabelSample> labelSample(int index, QRect area, bool settling = false) const;
+    // A tab's label without parts or interaction state.
+    [[nodiscard]] TabLabelPresentation plainLabel(int index) const;
+    // The same as the strip shows it now, still without parts.
+    [[nodiscard]] TabLabelPresentation currentLabel(int index) const;
+    void captureLaneFrame(TabStripLaneFrame& frame, int lane);
     void captureFolderFrame(TabStripLaneFrame& frame, int lane);
     void captureCarriedFolder(TabForegroundFrame& frame, QRect area);
-    [[nodiscard]] TabStripLabelSample captureLiftedLabel(QRect area, const QFont& font, Qt::LayoutDirection direction);
+    [[nodiscard]] TabStripLabelSample captureLiftedLabel(QRect area) const;
     [[nodiscard]] TabFolderPaintState folderPaintState(int folder) const;
     [[nodiscard]] int laneAt(QPoint local) const;
     [[nodiscard]] std::optional<int> stickyBoundary() const;
@@ -389,7 +372,7 @@ private:
     TabStripEnvironment environment_;
     Theme theme_;
     TabMetrics metrics_;
-    TabPainter painter_;
+    TabPalette palette_;
     mutable std::shared_ptr<const TabStripLabelStyle> labelStyle_;
     TabAppearance appearance_;
     TabBarPlacement placement_ = TabBarPlacement::Top;

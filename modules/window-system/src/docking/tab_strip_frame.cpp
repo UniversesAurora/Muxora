@@ -4,24 +4,22 @@
 
 namespace window_system {
 
-std::optional<TabStripLabelSample> TabStripController::labelSample(int index, QRect area, const QFont& font,
-    Qt::LayoutDirection direction, bool settling)
+std::optional<TabStripLabelSample> TabStripController::labelSample(int index, QRect area, bool settling) const
 {
     if (area.isEmpty() || (!settling && positions_.isSettling(tabData(index).toUuid()))) return {};
-    auto state = paintState(index);
+    auto label = currentLabel(index);
     const int lane = layout_.lanes.value(index, -1);
     const auto visible = settling ? area : lane < 0 ? QRect{}
         : area.intersected(layout_.laneList.at(lane).viewport.translated(tabOrigin())).intersected(rect());
-    std::optional<SurfaceGeometry> geometry;
-    if (state.selected && !visible.isEmpty()) geometry = anchorGeometry(area, visible, state.shape == TabShape::Tile, false);
-    state.surface = geometry ? &*geometry : nullptr;
-    state.elevationManaged = !surfaceBody_.isEmpty();
-    auto label = TabPainter::captureLabel(partsOf(index, area), state, font, direction);
+    if (label.state.selected && !visible.isEmpty())
+        label.surface = anchorGeometry(area, visible, label.state.shape == TabShape::Tile, false);
+    label.state.elevationManaged = !surfaceBody_.isEmpty();
+    label.parts = partsOf(index, area);
     label.presence = presenceFor(index, area);
-    return TabStripLabelSample{tabData(index).toUuid(), index, labelContent(index), std::move(label)};
+    return TabStripLabelSample{tabData(index).toUuid(), labelContent(index), std::move(label)};
 }
 
-void TabStripController::captureLaneFrame(TabStripLaneFrame& frame, int laneIndex, const QFont& font, Qt::LayoutDirection direction)
+void TabStripController::captureLaneFrame(TabStripLaneFrame& frame, int laneIndex)
 {
     const auto& lane = layout_.laneList.at(laneIndex);
     const auto origin = tabOrigin();
@@ -64,7 +62,7 @@ void TabStripController::captureLaneFrame(TabStripLaneFrame& frame, int laneInde
             if (layout_.lanes.at(index) != laneIndex) return;
             const auto area = animatedRect(index);
             if (!clip.intersects(area.adjusted(-metrics_.controlRadius, 0, metrics_.controlRadius, 0))) return;
-            if (auto label = labelSample(index, area, font, direction)) labels.append(std::move(*label));
+            if (auto label = labelSample(index, area)) labels.append(std::move(*label));
         };
         for (int index = first; index < last; ++index) if (index != current_) append(index);
         if (current_ >= first && current_ < last) append(current_);
@@ -111,7 +109,7 @@ void TabStripController::captureFolderFrame(TabStripLaneFrame& frame, int laneIn
                 addLine(QRect(x, span.top(), metrics_.folderLine, span.height()), state.color);
             } else {
                 const int start = headerHere && row.left() == layout_.headers.at(folder).translated(origin).left()
-                    ? painter_.folderChipRect(layout_.headers.at(folder).translated(origin)).left() : row.left();
+                    ? folderChipRect(metrics_, layout_.headers.at(folder).translated(origin)).left() : row.left();
                 const int y = bottom ? row.top() : row.bottom() + 1 - metrics_.folderLine;
                 QRect line(start, y, row.right() + 1 - start, metrics_.folderLine);
                 const auto current = folderOf(current_) == folder && layout_.lanes.value(current_, -1) == laneIndex ? animatedRect(current_) : QRect{};
@@ -129,7 +127,7 @@ void TabStripController::captureFolderFrame(TabStripLaneFrame& frame, int laneIn
     }
 }
 
-std::shared_ptr<const TabStripFrame> TabStripController::captureStripFrame(const QFont& font, Qt::LayoutDirection direction)
+std::shared_ptr<const TabStripFrame> TabStripController::captureStripFrame()
 {
     std::shared_ptr<TabStripFrame> frame;
     for (auto& buffer : stripBuffers_) if (!buffer || buffer.use_count() == 1) {
@@ -137,7 +135,7 @@ std::shared_ptr<const TabStripFrame> TabStripController::captureStripFrame(const
         frame = buffer; break;
     }
     if (!frame) frame = std::make_shared<TabStripFrame>();
-    frame->style = labelStyle(); frame->font = font; frame->direction = direction;
+    frame->style = labelStyle(); frame->font = font(); frame->direction = layoutDirection();
     frame->vertical = vertical(); frame->windowActive = environment_.windowActive;
     frame->background = {}; frame->separators.clear(); frame->scrollbars.clear(); frame->overlayShadow = {};
     if (overlayActive() && !vertical()) {
@@ -162,7 +160,7 @@ std::shared_ptr<const TabStripFrame> TabStripController::captureStripFrame(const
     }
     frame->lanes.resize(layout_.laneList.size());
     for (int lane = 0; lane < layout_.laneList.size(); ++lane) {
-        captureLaneFrame(frame->lanes[lane], lane, font, direction);
+        captureLaneFrame(frame->lanes[lane], lane);
         if (layout_.laneList.at(lane).maximumOffset() > 0 && lane == scrollbars_.shownLane() && scrollbars_.opacity() > 0)
             frame->scrollbars.append({scrollThumb(lane), scrollbars_.opacity(), lane == scrollbars_.dragLane()});
     }

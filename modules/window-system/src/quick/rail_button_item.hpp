@@ -2,11 +2,11 @@
 #pragma once
 
 #include "docking/drag_start.hpp"
-#include "style/tab_title_layout.hpp"
 #include <window_system/layout_model.hpp>
 #include <window_system/tab_appearance.hpp>
 #include <window_system/theme.hpp>
 
+#include <QFont>
 #include <QIcon>
 #include <QQuickItem>
 #include <functional>
@@ -63,6 +63,7 @@ protected:
 
 private:
     void refresh();
+    [[nodiscard]] QSize titleSize() const;
 
     Theme theme_;
     TabId tab_;
@@ -81,7 +82,8 @@ private:
     bool keyboardPressed_ = false;
     QObject* accessibility_;
     DragStart start_;
-    mutable TabTitleLayout titleLayout_;
+    struct TitleSize { QFont font; Qt::LayoutDirection direction; QSize size; };
+    mutable std::optional<TitleSize> titleSize_;
     PathItem* fill_;
     PathItem* line_;
     QQuickItem* content_;

@@ -45,7 +45,7 @@ TabBenchmarkFrames::TabBenchmarkFrames(const QColor& background, Scene scene)
         label.state.title = QStringLiteral("Workspace %1").arg(index + 1);
         label.font = style_->font;
         label.naturalWidth = 105;
-        labels_.append({QUuid::createUuid(), index, {}, std::move(label)});
+        labels_.append({QUuid::createUuid(), {}, std::move(label)});
     }
     if (scene == Scene::Strip) initializeStrip();
     else initializeForeground();

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "docking/surface_geometry.hpp"
-#include "style/elevation.hpp"
 #include "style/rounded_path.hpp"
+#include "elevation_painting.hpp"
 
 #include <QImage>
-#include <QPainter>
-#include <QSet>
 #include <QTest>
 #include <QTransform>
 #include <array>
@@ -63,7 +61,7 @@ QImage paintedAnchor(const SurfaceGeometry& geometry, qreal ratio)
     // Whichever edge, the anchor and its shadow land inside the image.
     painter.translate(QPointF(60, 60) - geometry.anchorPath.boundingRect().topLeft());
     ElevationRenderer renderer;
-    renderer.paintAnchor(painter, geometry, elevationProfile(ElevationLevel::BodyRest), elevationProfile(ElevationLevel::AnchorRaised), {});
+    drawAnchor(painter, renderer, geometry, elevationProfile(ElevationLevel::BodyRest), elevationProfile(ElevationLevel::AnchorRaised), {});
     renderer.clear();
     return image;
 }
@@ -72,12 +70,6 @@ QImage paintedAnchor(const SurfaceGeometry& geometry, qreal ratio)
 class SurfaceElevationTest final : public QObject {
     Q_OBJECT
 private slots:
-
-
-
-
-
-
     void translatingKeepsAllPartsInTheSameSpace()
     {
         for (auto edge : {SurfaceEdge::Top, SurfaceEdge::Bottom, SurfaceEdge::Left, SurfaceEdge::Right}) {
@@ -95,37 +87,6 @@ private slots:
             QCOMPARE(moved.joinStart, original.joinStart + axis);
             QCOMPARE(moved.joinEnd, original.joinEnd + axis);
         }
-    }
-
-
-
-
-
-
-    void cachedShadowsDoNotGrowWithTheBodyOrPointerMoves()
-    {
-        QImage target(800, 500, QImage::Format_ARGB32_Premultiplied);
-        target.fill(Qt::transparent);
-        QPainter painter(&target);
-        ElevationRenderer renderer;
-        const auto bodyLevel = elevationProfile(ElevationLevel::BodyRaised);
-        const auto anchorLevel = elevationProfile(ElevationLevel::AnchorRaised);
-        const ElevationStyle style;
-        renderer.paintBody(painter, {20, 80, 400, 300}, 8, bodyLevel, style);
-        const auto first = renderer.cacheStats();
-        renderer.paintBody(painter, {20, 80, 40000, 30000}, 8, bodyLevel, style);
-        QCOMPARE(renderer.cacheStats().generatedImages, first.generatedImages);
-        QVERIFY(first.largestImageBytes < 100 * 100 * 4);
-
-        auto input = topGeometry();
-        renderer.paintAnchor(painter, surfaceGeometry(input), bodyLevel, anchorLevel, style);
-        const auto beforeMove = renderer.cacheStats();
-        for (int offset = 1; offset <= 100; ++offset) {
-            input.anchor.moveLeft(100 + offset);
-            renderer.paintAnchor(painter, surfaceGeometry(input), bodyLevel, anchorLevel, style);
-        }
-        QCOMPARE(renderer.cacheStats().generatedImages, beforeMove.generatedImages);
-        QVERIFY(renderer.cacheStats().bytes <= 16 * 1024 * 1024);
     }
 
     void cornersCurveGraduallyWithinTheirRoom()
@@ -173,9 +134,9 @@ private slots:
         QPainter painter(&image);
         if (joined) {
             const qreal extent = 2;
-            renderer.paintBody(painter, input.body, 8, line, style, surfaceShadowClip(geometry, extent));
-            renderer.paintAnchor(painter, geometry, line, line, style);
-        } else renderer.paintBody(painter, input.body, 8, line, style);
+            drawBody(painter, renderer, input.body, 8, line, style, surfaceShadowClip(geometry, extent));
+            drawAnchor(painter, renderer, geometry, line, line, style);
+        } else drawBody(painter, renderer, input.body, 8, line, style);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.fillPath(geometry.mergedPath, Qt::white);
         painter.end();

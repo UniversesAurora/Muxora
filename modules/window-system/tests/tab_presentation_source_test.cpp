@@ -62,7 +62,7 @@ private slots:
         const auto before = strip.presentationFrame();
         QVERIFY(before->foreground->carried.isEmpty());
         strip.setDraggedTab(id);
-        strip.setLiftedWithAnchor(QPoint(80, 100), DragAnchor{{10, 8}, strip.displayTabRect(0).size()});
+        strip.setLiftedWithAnchor(QPoint(80, 100), DragAnchor{{10, 8}, strip.tabRect(0).size()});
         const auto lifted = strip.presentationFrame();
         QCOMPARE(lifted->foreground->carried.size(), 1);
         QCOMPARE(lifted->foreground->carried.first().id, id);

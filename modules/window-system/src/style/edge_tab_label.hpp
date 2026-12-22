@@ -6,11 +6,15 @@
 #include <window_system/ui_scale.hpp>
 
 #include <QFontMetrics>
+#include <QSize>
+#include <QString>
 #include <algorithm>
 
 namespace window_system {
 
 inline constexpr int edgeTabIconSize = 16;
+// The room of an unrotated title, all of its visible ink included.
+[[nodiscard]] QSize edgeTabTitleSize(QString title, const QFont& font, Qt::LayoutDirection direction);
 // The rail label: ordinal, icon and title along the rail's text direction.
 inline TabLabelParts edgeTabParts(const QFontMetrics& metrics, int natural, bool icon, int number,
                                   bool clipTitles = false, int maximumTitleWidth = defaultTabTitleWidth)

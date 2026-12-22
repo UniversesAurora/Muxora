@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "tab_strip_item.hpp"
 #include "style/rounded_path.hpp"
+#include "style/tab_outline.hpp"
 
 #include "docking/surface_geometry.hpp"
 #include "masked_item.hpp"
@@ -198,10 +199,9 @@ bool TabStripItem::syncLaneDecorations(LaneNode& lane, const TabStripLaneFrame& 
     lane.outline->setVisible(bool(source.folderOutline));
     if (source.folderOutline) {
         const auto& outline = *source.folderOutline;
-        const TabPainter painter(frame_->style->metrics, frame_->style->palette);
         lane.outline->setSize(source.regularClip.size());
         accepted = lane.outline->setStroke(
-            painter.folderOutlinePath(outline.area.translated(-origin), outline.shape),
+            folderOutlinePath(frame_->style->metrics, outline.area.translated(-origin), outline.shape),
             outline.color, frame_->style->metrics.folderOutline);
     }
     auto fades = source.fades;
