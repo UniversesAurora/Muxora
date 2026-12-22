@@ -2,7 +2,7 @@
 add_library(MuxoraSessions STATIC ssh_hosts.cpp ssh_hosts.hpp)
 target_compile_features(MuxoraSessions PUBLIC cxx_std_20)
 target_include_directories(MuxoraSessions PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(MuxoraSessions PUBLIC Qt6::Core)
+target_link_libraries(MuxoraSessions PUBLIC MuxoraCommon)
 set_target_properties(MuxoraSessions PROPERTIES AUTOMOC ON)
 
 if(MSVC)

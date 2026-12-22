@@ -1,9 +1,9 @@
 #pragma once
 
-#include <QFileSystemWatcher>
+#include "common/watched_files.hpp"
+
 #include <QObject>
 #include <QStringList>
-#include <QTimer>
 
 namespace muxora {
 
@@ -34,8 +34,7 @@ private:
 
     QString configFile_;
     SshConfigIndex index_;
-    QFileSystemWatcher watcher_;
-    QTimer settle_;
+    WatchedFiles watched_;
 };
 
 } // namespace muxora

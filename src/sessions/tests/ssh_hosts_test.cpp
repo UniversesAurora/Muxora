@@ -55,6 +55,19 @@ private slots:
         QVERIFY(index.files.contains(path(u"missing"_s)));
     }
 
+    // Each on the way to the other, more ways than could ever be gone.
+    void readsEachFileOnce()
+    {
+        QByteArray all;
+        for (int i = 0; i < 30; ++i)
+            all += "Include ../" + QFileInfo(directory_->path()).fileName().toUtf8() + "/f" + QByteArray::number(i) + "\n";
+        for (int i = 0; i < 30; ++i)
+            write(u"f%1"_s.arg(i), "Host h" + QByteArray::number(i) + "\n" + all);
+        const auto index = SshConfigIndex::read(path(u"f0"_s));
+        QCOMPARE(index.hosts.size(), 30);
+        QCOMPARE(index.files.size(), 30);
+    }
+
     // A command in the configuration would leave a file behind.
     void runsNothing()
     {
