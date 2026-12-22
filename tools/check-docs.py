@@ -10,8 +10,8 @@ Without arguments, reports and exits with 1 when any is found:
   a machine's local layout in this public repository;
 - repository paths in backticks that do not exist, except in designs and
   plans, which name files that are still to be written;
-- documents over their size limit. Remove what no longer helps instead of
-  raising a limit: agents read these files in full at the start of a task.
+- AGENTS.md or another rule document over its size limit. Remove what no
+  longer helps, or move or split what does; do not cut useful rules to fit.
 
 With --staged, checks what is about to be committed instead of the working
 tree. With --commit-message, checks the message's title and machine paths;
@@ -33,17 +33,11 @@ REPOSITORY = pathlib.Path(__file__).resolve().parent.parent
 UNINDEXED = {'CLAUDE.md'}
 UNINDEXED_PREFIXES = ('third_party/licenses/',)
 PLANNED_PREFIXES = ('docs/design/', 'docs/plan/')
-# Characters, by document or directory.
-SIZE_LIMITS = {
-    'AGENTS.md': 5000,
-    'docs/plan.md': 4000,
-    'docs/decisions.md': 3000,
-    'docs/code.md': 4500,
-    'docs/testing.md': 3500,
-    'docs/collaboration.md': 2500,
-    'docs/review.md': 1500,
-    'docs/notes/': 4000,
-}
+# In characters. Every session reads AGENTS.md in full, so it stays short. The
+# other rules are read when needed; their limit only catches runaway growth.
+AGENTS_LIMIT = 5000
+RULES_LIMIT = 10000
+RULES = re.compile(r'docs/(?:notes/)?(?!lua-guide)[^/]+\.md')  # The Lua guide is a manual.
 REPOSITORY_PATH = re.compile(r'`((?:modules|src|tools|docs|third_party)/[A-Za-z0-9_./-]+)`')
 TITLE = re.compile(r'^(?:(?:fixup|squash)! )?([^\s:,]+)(?:, ([^\s:,]+))?: \S')
 LINK = re.compile(r'\]\((?!https?:|mailto:)([^)\s]+)\)')
@@ -125,7 +119,9 @@ def resolve(origin, target):
 
 
 def size_limit(name):
-    return SIZE_LIMITS.get(name) or SIZE_LIMITS.get(name.rpartition('/')[0] + '/')
+    if name == 'AGENTS.md':
+        return AGENTS_LIMIT
+    return RULES_LIMIT if RULES.fullmatch(name) else None
 
 
 def allowed_scopes():
