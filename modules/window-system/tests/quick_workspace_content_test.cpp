@@ -347,7 +347,7 @@ private slots:
         QTest::newRow("from-close-approval") << QStringLiteral("from-close-approval");
     }
 
-    // As in the Widgets presentation: a restore makes new content for every
+    // A restore makes new content for every
     // pane, even one whose ID is unchanged, and retires the old content and
     // bars; when making any of it fails, nothing changes.
     void restoringReplacesContentAndBarsAsAWhole()

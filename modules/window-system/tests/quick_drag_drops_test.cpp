@@ -379,7 +379,7 @@ private slots:
         const auto carrier = desk.windowOf(a);
         pointer.move(area.center());
         // A short pinned group's cross lies over its neighbour: the pointer
-        // gets there in one move, as in the Widgets case; moving in steps it
+        // gets there in one move; moving in steps it
         // would cross the neighbour's strip, which then takes the guides.
         if (kind == QLatin1String("pinned")) pointer.jump(drop); else pointer.move(drop);
         pointer.release(drop);

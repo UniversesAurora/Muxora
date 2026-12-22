@@ -894,7 +894,7 @@ private slots:
         QTRY_VERIFY(workspace.window(window));
         QPointer<QQuickWindow> quickWindow = workspace.window(window);
         QVERIFY(QTest::qWaitForWindowExposed(quickWindow.data()));
-        // As the Widgets window: the system title leads with the active tab.
+        // The system title leads with the active tab.
         QTRY_COMPARE(quickWindow->title(), QStringLiteral("Only — Header"));
         // Joined tab shapes are drawn aliased and rely on multisampling.
         QCOMPARE(quickWindow->format().samples(), 4);
@@ -983,8 +983,8 @@ private slots:
         QVERIFY(one->windowStates() & Qt::WindowMinimized);
         QVERIFY(manager.isWindowMinimized(first));
 
-        // Scripts move, resize and read the state of a Quick window as they
-        // did a Widgets one: the frame's position, the content's size.
+        // Scripts move, resize and read the state of a Quick window:
+        // the frame's position, the content's size.
         QVERIFY(manager.resizeWindow(second, QSize(500, 360)));
         QTRY_COMPARE(two->size(), QSize(500, 360));
         const QPoint place = two->frameGeometry().topLeft() + QPoint(30, 20);

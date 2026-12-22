@@ -382,8 +382,8 @@ private slots:
         QTRY_COMPARE(width, 999);
     }
 
-    // The tab color list is JSON applied with a button, as on the Widgets
-    // page: edited text stays until applied, an invalid text is reported and
+    // The tab color list is JSON applied with its
+    // button: edited text stays until applied, an invalid text is reported and
     // changes nothing, an applied one shows as saved.
     void tabColorsApplyEditedJson()
     {
@@ -436,7 +436,7 @@ private slots:
         QTRY_COMPARE(text->property("text").toString(), tabColorsText(original));
     }
 
-    // As the Widgets controls: Space toggles a check box, a number box's up
+    // Space toggles a check box, a number box's up
     // arrow adds one step, and a drop-down opens and closes its list, whose
     // rows read their labels and the default row says so.
     void formControlsAnswerKeysArrowsAndTheirList()

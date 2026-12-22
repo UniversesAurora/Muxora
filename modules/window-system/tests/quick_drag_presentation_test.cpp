@@ -309,7 +309,7 @@ private slots:
         if (side == Edge::Bottom) gap = {center.center().x(), center.top() - 2};
         QVERIFY(cross.contains(gap));
         for (const auto& guide : w.guidesOver(groupRect)) if (!guide.toEdge) QVERIFY(!guide.rect.contains(gap));
-        // Straight onto the guides, as the Widgets case: a slower path over
+        // Straight onto the guides: a slower path over
         // the neighbour's strip would hand the drag to that strip.
         w.pointer->jump(center.center()); w.pointer->jump(gap); w.pointer->jump(arm.center());
         auto destination = arm.center();

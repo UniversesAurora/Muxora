@@ -264,7 +264,7 @@ private slots:
         }
     }
 
-    // As the Widgets windows do, an edit becomes the window kind's profile,
+    // An edit becomes the window kind's profile,
     // which a window created afterwards starts from.
     void aNewWindowStartsFromTheEditedLayout()
     {
@@ -316,7 +316,7 @@ private slots:
         QTRY_COMPARE(manager.toolbarState(window, "workspace")->area, ToolbarArea::Bottom);
         QTRY_VERIFY(!popup(view));
     }
-    // The toolbar area's menu and a strip's options menu, as in Widgets:
+    // The toolbar area's menu and a strip's options menu:
     // each choice changes the layout through the toolbar commands.
     void toolbarMenusChangeTheLayout()
     {
@@ -369,7 +369,7 @@ private slots:
         QTRY_VERIFY(!manager.toolbarState(window, "workspace")->visible);
         QTRY_VERIFY(!strip->isVisible());
     }
-    // Dragging an unlocked strip's handle, as in Widgets: a drop on the band
+    // Dragging an unlocked strip's handle: a drop on the band
     // past the last bottom row makes a new row, and Esc puts everything back.
     void handleDragsMoveStrips_data()
     {
@@ -475,7 +475,7 @@ private slots:
         }
     }
 
-    // The workbench status bar, as the Widgets one: the message, the
+    // The workbench status bar: the message, the
     // workspace information, a host item whose click runs its command, and
     // its menu hiding an entry. A floating window has none.
     void statusBarShowsMessagesItemsAndItsMenu()

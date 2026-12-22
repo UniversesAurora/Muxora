@@ -89,7 +89,7 @@ private slots:
         QVERIFY(second != first);
         QTRY_VERIFY(dock->group(second) && dock->group(second)->count() == 1 && dock->group(first)->count() == 2);
         // The strip paints the carried label at the pointer and places the gap
-        // by the label's edges, as the Widgets strip does: a tab's width past
+        // by the label's edges: a tab's width past
         // the last tab's middle puts it after that tab.
         from = tabPoint(dock->group(first), a);
         const auto& secondStrip = dock->group(second)->tabBar()->controller();
@@ -199,7 +199,7 @@ private slots:
         QTRY_COMPARE(targetDock->group(targetGroup)->count(), 2);
     }
 
-    // Tab during a drag, as in the Widgets drag: the tab tears out, a list of
+    // Tab during a drag: the tab tears out, a list of
     // the other windows opens, and the chosen one comes back from the
     // taskbar to receive the drop. Esc then returns the tab.
     void tabDuringADragChoosesTheTargetWindow()

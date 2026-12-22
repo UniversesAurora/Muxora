@@ -43,8 +43,7 @@ namespace {
 using Action = TabPointerDecision::Action;
 constexpr auto oneTab = TabLayoutInput::Carried::Tab;
 
-// One group of `count` tabs alone in a window, as the Widgets GroupTabs
-// fixture: the group reports what the strip decides and changes nothing.
+// One group of `count` tabs alone in a window: the group reports what the strip decides and changes nothing.
 struct Strip {
     Strip(const TabAppearance& appearance, QSize size, int count, bool icons = false, bool pinned = false)
     {

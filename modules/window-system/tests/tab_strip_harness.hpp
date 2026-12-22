@@ -2,7 +2,7 @@
 #pragma once
 // Drives a tab strip controller directly, as the Quick tab bar does: a fixed
 // size, font and direction, not shown, without animations. The strip fills
-// its window, as a top-level Widgets tab bar did.
+// its window.
 #include "docking/tab_strip_controller.hpp"
 #include <QGuiApplication>
 

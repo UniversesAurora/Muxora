@@ -681,8 +681,8 @@ private slots:
 
     void theScrollBarShowsWhileThePointerIsOverTheRail()
     {
-        // As the Widgets rail: its buttons do not end the rail's hover, so
-        // the bar shows as soon as the pointer reaches one.
+        // The rail's buttons do not end its hover, so the bar shows as soon
+        // as the pointer reaches one.
         Fixture fixture(Edge::Left, 14, QSize(600, 300));
         QVERIFY(QTest::qWaitForWindowExposed(&fixture.window));
         auto* bar = fixture.bar();

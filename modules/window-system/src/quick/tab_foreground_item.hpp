@@ -16,7 +16,7 @@ class TabLabelItem;
 
 // The window-level plane consumes owned strip coordinates. There is no strip
 // viewport clip here: lifted shadows and labels can extend over neighbouring
-// surfaces, exactly as in the raster foreground.
+// surfaces.
 class TabForegroundItem final : public QQuickItem {
 public:
     explicit TabForegroundItem(QQuickItem* parent = nullptr);

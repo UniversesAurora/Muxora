@@ -130,8 +130,8 @@ private slots:
     void publicMovementRejectsUnboundedAndInvalidRequestsWithoutMutation();
     void bothAreasRoundTrip();
     void savedLayoutsContainOnlyOccupiedTrailingRows();
-    void sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyWidgets_data();
-    void sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyWidgets();
+    void sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyItems_data();
+    void sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyItems();
     void draggingOverEarlierRowsDoesNotReserveAPlaceholder_data() { addAreas(); }
     void draggingOverEarlierRowsDoesNotReserveAPlaceholder();
     void emptyBottomIsDiscoveredWithoutPreallocatingSpace();
@@ -307,7 +307,7 @@ void MultirowToolbarTest::savedLayoutsContainOnlyOccupiedTrailingRows()
     QVERIFY(w.strips().value("rows").toArray().isEmpty());
 }
 
-void MultirowToolbarTest::sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyWidgets_data()
+void MultirowToolbarTest::sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyItems_data()
 {
     QTest::addColumn<bool>("bottom");
     QTest::addColumn<bool>("unknown");
@@ -318,7 +318,7 @@ void MultirowToolbarTest::sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyWidg
 // A layout with 100,000 empty rows, or rows of strips this host does not
 // have, keeps the strips' row numbers without an item per row, through
 // moves, hiding, a drag and its cancel.
-void MultirowToolbarTest::sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyWidgets()
+void MultirowToolbarTest::sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyItems()
 {
     QFETCH(bool, bottom);
     QFETCH(bool, unknown);
