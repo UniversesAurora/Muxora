@@ -58,14 +58,9 @@ try {
             $taskTestOutput = Join-Path $taskRepository 'out/test-results'
             New-Item -ItemType Directory -Path $taskTestOutput -Force | Out-Null
             $taskCtestArguments = @('--test-dir', $taskBuild, '--output-on-failure', '--no-tests=error')
-            $taskJunitName = $taskPreset
-            foreach ($taskFilter in @(@('-L', 'label', $TestLabel), @('-R', 'name', $TestName))) {
-                $taskOption, $taskKind, $taskPattern = $taskFilter
-                if (-not $taskPattern) { continue }
-                $taskCtestArguments += @($taskOption, $taskPattern)
-                $taskJunitName += "-$taskKind-" + ($taskPattern -replace '[^A-Za-z0-9_-]+', '-')
-            }
-            $taskCtestArguments += @('--output-junit', (Join-Path $taskTestOutput "$taskJunitName.xml"))
+            if ($TestLabel) { $taskCtestArguments += @('-L', $TestLabel) }
+            if ($TestName) { $taskCtestArguments += @('-R', $TestName) }
+            $taskCtestArguments += @('--output-junit', (Join-Path $taskTestOutput "$taskPreset.xml"))
             Invoke-Checked $taskCtest $taskCtestArguments
         }
         $taskExecutable = Join-Path $taskBuild 'bin/muxora.exe'
