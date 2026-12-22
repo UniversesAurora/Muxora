@@ -79,13 +79,13 @@ do
   -- The standard require cannot yield, so a module that calls the host while
   -- it loads needs this one. It keeps the standard searchers and cache.
   local modulePackage, loaded = package, package.loaded
-  local kind, raise, concat = type, error, table.concat
+  local kind, raw, raise, concat = type, rawget, error, table.concat
   local function findLoader(name)
     local searchers = modulePackage.searchers
     if kind(searchers) ~= 'table' then raise("'package.searchers' must be a table",3) end
     local messages, index = {}, 1
     while true do
-      local searcher = searchers[index]
+      local searcher = raw(searchers,index) -- As the standard loader reads it.
       if searcher == nil then
         raise("module '"..name.."' not found:"..concat(messages),3)
       end
@@ -103,12 +103,14 @@ do
     if kind(name) ~= 'string' then
       raise("bad argument #1 to 'require' (string expected, got "..kind(name)..")",2)
     end
-    if loaded[name] then return loaded[name] end
+    local value = loaded[name]
+    if value then return value end
     local loader, data = findLoader(name)
     local result = loader(name,data)
-    if result ~= nil then loaded[name] = result
-    elseif loaded[name] == nil then loaded[name] = true end
-    return loaded[name],data
+    if result ~= nil then loaded[name] = result end
+    value = loaded[name]
+    if value == nil then value = true; loaded[name] = value end
+    return value,data
   end
 end
 os.exit = function() return host('app.exit') end
