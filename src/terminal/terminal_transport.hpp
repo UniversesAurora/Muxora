@@ -2,7 +2,9 @@
 
 #include <terminal_core/terminal.hpp>
 
+#include <QByteArray>
 #include <QByteArrayView>
+#include <QString>
 #include <QStringList>
 #include <functional>
 #include <optional>
@@ -41,5 +43,19 @@ public:
     // side can tell. The shell itself does not count.
     [[nodiscard]] virtual QStringList runningPrograms() const { return {}; }
 };
+
+// Text for the user to read among the output of a program. Whatever in it a
+// terminal would obey is left out, since it may come from a server.
+[[nodiscard]] inline QByteArray plainOutput(const QString& text)
+{
+    QString plain;
+    for (const QChar c : text) {
+        if (c == u'\n')
+            plain += u"\r\n";
+        else if (c.category() != QChar::Other_Control)
+            plain += c;
+    }
+    return plain.toUtf8();
+}
 
 } // namespace muxora

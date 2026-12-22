@@ -38,6 +38,7 @@ signals:
 
 private:
     void send(QByteArrayView bytes);
+    void requestClipboard();
     void finish(int connection, const TransportEnd& end);
 
     Connect connect_;
@@ -46,6 +47,8 @@ private:
     // first output waits until there is something to send it with.
     std::mutex transportMutex_;
     std::unique_ptr<TerminalTransport> transport_;
+    std::mutex clipboardMutex_;
+    std::optional<QString> clipboardText_; // Not requested yet.
     int connection_ = 0;
     bool running_ = false;
 };

@@ -173,6 +173,23 @@ private slots:
         show();
         output("\x1b]52;c;aGVsbG8=\x07");
         QTRY_COMPARE(QGuiApplication::clipboard()->text(), u"hello"_s);
+        // But not while the user is elsewhere.
+        QSignalSpy requested(&pane_->session(), &TerminalSession::clipboardRequested);
+        QQuickItem elsewhere(window_->contentItem());
+        elsewhere.forceActiveFocus();
+        output("\x1b]52;c;b25l\x07\x1b]52;c;dHdv\x07");
+        QTRY_COMPARE(requested.count(), 1);
+        QCOMPARE(requested.first().first().toString(), u"two"_s);
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"hello"_s);
+    }
+
+    void doesNotObeyErrors()
+    {
+        show();
+        output("before");
+        end({std::nullopt, u"KILL\x1b[2J\x9b" "2J\x1b]52;c;aGVsbG8=\x07\nwhy"_s});
+        QTRY_VERIFY(text().contains(u"KILL[2J2J]52;c;aGVsbG8=\nwhy"_s));
+        QVERIFY(text().contains(u"before"_s));
     }
 
 private:

@@ -15,7 +15,10 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
     terminal_core::Events events;
     events.output = [this](QByteArrayView bytes) { send(bytes); };
     events.clipboardWrite = [this](const QString& text) {
-        QMetaObject::invokeMethod(this, [this, text] { emit clipboardRequested(text); }, Qt::QueuedConnection);
+        const std::lock_guard lock(clipboardMutex_);
+        // Only the last of many counts.
+        if (!std::exchange(clipboardText_, text))
+            QMetaObject::invokeMethod(this, &TerminalSession::requestClipboard, Qt::QueuedConnection);
         return true;
     };
     terminal_ = std::make_shared<SharedTerminal>(options, std::move(events));
@@ -69,6 +72,16 @@ void TerminalSession::send(QByteArrayView bytes)
     const std::lock_guard lock(transportMutex_);
     if (transport_)
         transport_->write(bytes);
+}
+
+void TerminalSession::requestClipboard()
+{
+    std::optional<QString> text;
+    {
+        const std::lock_guard lock(clipboardMutex_);
+        text.swap(clipboardText_);
+    }
+    emit clipboardRequested(*text);
 }
 
 void TerminalSession::finish(int connection, const TransportEnd& end)

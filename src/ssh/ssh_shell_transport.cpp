@@ -165,8 +165,11 @@ private:
                 break;
             sent += written;
         }
-        if (sent > 0)
+        if (sent > 0) {
             outgoing_.remove(0, sent);
+            const std::lock_guard lock(queueMutex_);
+            unsent_ = outgoing_.size();
+        }
     }
 
     // With the queue locked.
@@ -184,11 +187,7 @@ private:
 
     void say(const QString& text)
     {
-        QString line = text;
-        line.replace(u'\n', u"\r\n"_s);
-        // It may come from the server, and is not for the terminal to obey.
-        line.remove(QChar(0x1b));
-        receive((line + u"\r\n"_s).toUtf8());
+        receive(plainOutput(text + u'\n'));
     }
 
     void receive(QByteArrayView bytes)
@@ -212,7 +211,7 @@ private:
     std::mutex queueMutex_;
     Size size_;
     QByteArray queued_;
-    qsizetype unsent_ = 0; // What the loop has taken from the queue.
+    qsizetype unsent_ = 0; // Of what the loop has taken from the queue.
 
     // Held during a callback.
     std::mutex callbacksMutex_;

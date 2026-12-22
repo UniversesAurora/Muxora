@@ -46,8 +46,12 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
             paste();
     });
     connect(session_.get(), &TerminalSession::ended, this, &TerminalPane::showEnd);
-    connect(session_.get(), &TerminalSession::clipboardRequested, this,
-            [](const QString& text) { QGuiApplication::clipboard()->setText(text); });
+    // Only while the user works with it: no program in the background gets to
+    // replace what was copied elsewhere.
+    connect(session_.get(), &TerminalSession::clipboardRequested, this, [this](const QString& text) {
+        if (view_->hasActiveFocus())
+            QGuiApplication::clipboard()->setText(text);
+    });
 }
 
 TerminalPane::~TerminalPane()
@@ -119,9 +123,9 @@ void TerminalPane::showEnd(const TransportEnd& end)
     }
     const QString what = end.error.isEmpty()
         ? QCoreApplication::translate("Muxora", "The program ended with code %1.").arg(end.exitCode.value_or(0))
-        : end.error.trimmed().replace(u'\n', QStringLiteral("\r\n"));
+        : end.error.trimmed();
     const QString next = QCoreApplication::translate("Muxora", "Press Enter to open it again.");
-    session_->terminal()->write(QStringLiteral("\r\n%1\r\n%2\r\n").arg(what, next).toUtf8());
+    session_->terminal()->write(plainOutput(QStringLiteral("\n%1\n%2\n").arg(what, next)));
 }
 
 } // namespace muxora
