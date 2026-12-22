@@ -127,11 +127,11 @@ void TerminalSetup::registerCommands()
 
 bool TerminalSetup::mayClose()
 {
-    if (closeApproved_)
-        return true;
     QStringList programs;
     const auto pending = windows_.pendingClose();
     for (const PaneId pane : pending.panes) {
+        if (closeApproved_.contains(pane))
+            continue;
         if (const auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane)))
             programs += terminal->session().runningPrograms();
     }
@@ -144,10 +144,10 @@ bool TerminalSetup::mayClose()
     question.text = QCoreApplication::translate("Muxora", "Still running: %1\n\nClosing ends these programs.")
                         .arg(programs.join(u", "_s));
     question.acceptText = QCoreApplication::translate("Muxora", "Close");
-    question.accepted = [this, again = pending.repeat](const QVariantMap&) {
-        closeApproved_ = true;
-        again();
-        closeApproved_ = false;
+    question.accepted = [this, pending](const QVariantMap&) {
+        closeApproved_ = pending.panes;
+        pending.repeat();
+        closeApproved_.clear();
     };
     // Without a dialog there is nobody to ask.
     return windows_.openDialog(windows_.context().window, std::move(question)) == 0;

@@ -36,7 +36,7 @@ private:
     window_system::QuickWorkspace& workspace_;
     QList<TerminalProfile> profiles_;
     QStringList creationCommands_;
-    bool closeApproved_ = false;
+    QVector<window_system::PaneId> closeApproved_;
 };
 
 } // namespace muxora
