@@ -83,7 +83,6 @@ private slots:
     void everyMutationKeepsPinnedTreesFreeOfOrphans();
     void explicitTreesRoundTripWithoutReconstruction_data();
     void explicitTreesRoundTripWithoutReconstruction();
-    void emptyPinnedSidesStillRequireExplicitTrees();
     void malformedExplicitTreesAreRejectedAtomically_data();
     void malformedExplicitTreesAreRejectedAtomically();
 };
@@ -270,22 +269,6 @@ void PinnedLayoutTest::malformedExplicitTreesAreRejectedAtomically_data()
     for (const auto* problem : {"duplicate-leaf", "wrong-edge", "missing-leaf", "auto-hide-leaf",
                                 "central-leaf", "unknown-leaf", "wrong-count", "not-array", "missing"})
         QTest::newRow(problem) << QString(problem);
-}
-
-void PinnedLayoutTest::emptyPinnedSidesStillRequireExplicitTrees()
-{
-    LayoutModel model; const auto root = model.createWindow(); model.addTab(root, "Central");
-    const auto before = model.toJson();
-    auto windows = before.value("windows").toArray(); auto window = windows[0].toObject();
-    const auto trees = window.value("pinnedLayouts").toArray();
-    QCOMPARE(trees.size(), 4);
-    for (const auto& tree : trees) QVERIFY(tree.isNull());
-    LayoutModel restored; QVERIFY(restored.fromJson(before)); QCOMPARE(restored.toJson(), before);
-    const auto revision = restored.revision(); const auto state = restored.stateId();
-    window.remove("pinnedLayouts"); windows[0] = window;
-    auto incomplete = before; incomplete.insert("windows", windows);
-    QVERIFY(!restored.fromJson(incomplete)); QCOMPARE(restored.toJson(), before);
-    QCOMPARE(restored.revision(), revision); QCOMPARE(restored.stateId(), state);
 }
 
 void PinnedLayoutTest::malformedExplicitTreesAreRejectedAtomically()

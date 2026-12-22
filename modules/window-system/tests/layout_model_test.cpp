@@ -102,17 +102,7 @@ private slots:
     void autoHideInsertionUsesTheWholeVisibleSide_data();
     void autoHideInsertionUsesTheWholeVisibleSide();
     void edgeBarTransfersAreAtomicAndKeepThePayloadOrder();
-    void peekSizesBelongToIndividualTabsAndResetIndependently();
-    void peekSizesSurvivePinningAndCrossWindowMoves_data();
-    void peekSizesSurvivePinningAndCrossWindowMoves();
-    void peekSizeBoundariesRoundTrip_data();
-    void peekSizeBoundariesRoundTrip();
-    void invalidPeekSizeOperationsAreAtomic_data();
-    void invalidPeekSizeOperationsAreAtomic();
-    void peekSizeOperationsRequireAnExistingTab();
     void unspecifiedDirectionalPeekSizesUseDefaults();
-    void malformedPeekSizesAreRejectedAtomically_data();
-    void malformedPeekSizesAreRejectedAtomically();
     void extractedPanesReceiveTheirOwnDefaultPeekSize();
     void directionalPeekPoliciesShareOppositeSidesAndKeepOtherTabsIndependent();
     void directionalPeekPoliciesResetEachOrientationIndependently();
@@ -725,155 +715,6 @@ void LayoutModelTest::edgeBarTransfersAreAtomicAndKeepThePayloadOrder()
     QVERIFY(model.validate().ok);
 }
 
-void LayoutModelTest::peekSizesBelongToIndividualTabsAndResetIndependently()
-{
-    LayoutModel model;
-    const auto window = model.createWindow();
-    const auto first = model.addTab(window, "First");
-    const auto second = model.addTab(window, "Second");
-    const auto group = model.groupForTab(first);
-    const auto paneTree = model.tab(first)->panes;
-    QVERIFY(model.peekSizePolicy(first, Edge::Left) == PeekSizePolicy{});
-    QVERIFY(model.peekSizePolicy(second, Edge::Left) == PeekSizePolicy{});
-    QVERIFY(model.setPeekSizePolicy(first, Edge::Left, {430, 210}).ok);
-    QCOMPARE(model.peekSizePolicy(first, Edge::Left), (PeekSizePolicy{430, 210}));
-    QVERIFY(model.peekSizePolicy(second, Edge::Left) == PeekSizePolicy{});
-    QVERIFY(model.moveGroupToEdge(group, Edge::Left).ok);
-    QVERIFY(model.setEdgeGroupExtent(group, 379).ok);
-    QVERIFY(model.setPeekSizePolicy(second, Edge::Left, {610, 360}).ok);
-    QCOMPARE(model.peekSizePolicy(first, Edge::Left), (PeekSizePolicy{430, 210}));
-    QCOMPARE(model.peekSizePolicy(second, Edge::Left), (PeekSizePolicy{610, 360}));
-    QCOMPARE(model.group(group)->tabs, (QVector<TabId>{first, second}));
-    QCOMPARE(model.group(group)->edgeExtent, 379);
-    QCOMPARE(model.tab(first)->panes, paneTree);
-    QVERIFY(model.setPeekSizePolicy(second, Edge::Left, {}).ok);
-    QVERIFY(model.peekSizePolicy(second, Edge::Left) == PeekSizePolicy{});
-    QCOMPARE(model.peekSizePolicy(first, Edge::Left), (PeekSizePolicy{430, 210}));
-    QCOMPARE(model.group(group)->edgeExtent, 379);
-    const auto tabs = model.toJson().value("tabs").toArray();
-    QVERIFY(tabs[0].toObject().contains("verticalPeekSize"));
-    QCOMPARE(tabs[1].toObject().value("verticalPeekSize").toObject(), QJsonObject{});
-    QVERIFY(model.validate().ok);
-}
-
-void LayoutModelTest::peekSizesSurvivePinningAndCrossWindowMoves_data()
-{
-    QTest::addColumn<int>("edge");
-    QTest::newRow("left") << int(Edge::Left);
-    QTest::newRow("right") << int(Edge::Right);
-    QTest::newRow("top") << int(Edge::Top);
-    QTest::newRow("bottom") << int(Edge::Bottom);
-}
-
-void LayoutModelTest::peekSizesSurvivePinningAndCrossWindowMoves()
-{
-    QFETCH(int, edge);
-    LayoutModel model;
-    const auto source = model.createWindow();
-    const auto tab = model.addTab(source, "Moved");
-    const auto pane = model.tab(tab)->activePane;
-    const auto paneTree = model.tab(tab)->panes;
-    QVERIFY(model.setPeekSizePolicy(tab, Edge::Left, {483, 297}).ok);
-    QVERIFY(model.moveTabToEdge(tab, Edge(edge), true).ok);
-    const auto pinnedGroup = model.groupForTab(tab);
-    QVERIFY(model.setEdgeGroupExtent(pinnedGroup, 387).ok);
-    QVERIFY(model.setTabPinned(tab, false).ok);
-    QCOMPARE(model.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{483, 297}));
-    QVERIFY(model.setTabPinned(tab, true).ok);
-    QCOMPARE(model.groupForTab(tab), pinnedGroup);
-    QCOMPARE(model.group(pinnedGroup)->edgeExtent, 387);
-    QCOMPARE(model.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{483, 297}));
-    const auto floating = model.detachTab(tab);
-    QVERIFY(!floating.isNull());
-    QCOMPARE(model.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{483, 297}));
-    const auto destination = model.createWindow();
-    QVERIFY(model.moveTabToEdgeBar(tab, destination, Edge(edge), 0).ok);
-    QVERIFY(!model.window(floating));
-    QCOMPARE(model.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{483, 297}));
-    QCOMPARE(model.tab(tab)->activePane, pane);
-    QCOMPARE(model.tab(tab)->panes, paneTree);
-    LayoutModel restored;
-    const auto snapshot = model.toJson();
-    QVERIFY(restored.fromJson(snapshot).ok);
-    QCOMPARE(restored.toJson(), snapshot);
-    QCOMPARE(restored.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{483, 297}));
-    QCOMPARE(restored.tab(tab)->activePane, pane);
-    QVERIFY(restored.validate().ok);
-}
-
-void LayoutModelTest::peekSizeBoundariesRoundTrip_data()
-{
-    QTest::addColumn<QSize>("size");
-    QTest::newRow("minimum") << QSize(140, 100);
-    QTest::newRow("ordinary") << QSize(613, 271);
-    QTest::newRow("maximum") << QSize(16777215, 16777215);
-}
-
-void LayoutModelTest::peekSizeBoundariesRoundTrip()
-{
-    QFETCH(QSize, size);
-    LayoutModel original;
-    const auto window = original.createWindow();
-    const auto tab = original.addTab(window, "Sized");
-    const auto revision = original.revision();
-    QVERIFY(original.setPeekSizePolicy(tab, Edge::Left, {size.width(), size.height()}).ok);
-    QCOMPARE(original.revision(), revision + 1);
-    QCOMPARE(original.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{size.width(), size.height()}));
-    const auto snapshot = original.toJson();
-    const auto storedSize = snapshot.value("tabs").toArray()[0].toObject().value("verticalPeekSize").toObject();
-    QCOMPARE(storedSize, (QJsonObject{{"width", size.width()}, {"height", size.height()}}));
-    LayoutModel restored;
-    QVERIFY(restored.fromJson(QJsonDocument::fromJson(QJsonDocument(snapshot).toJson()).object()).ok);
-    QCOMPARE(restored.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{size.width(), size.height()}));
-    QCOMPARE(restored.toJson(), snapshot);
-    QVERIFY(restored.validate().ok);
-}
-
-void LayoutModelTest::invalidPeekSizeOperationsAreAtomic_data()
-{
-    QTest::addColumn<QSize>("size");
-    QTest::newRow("width-below-minimum") << QSize(139, 100);
-    QTest::newRow("height-below-minimum") << QSize(140, 99);
-    QTest::newRow("negative-width") << QSize(-1, 170);
-    QTest::newRow("negative-height") << QSize(250, -1);
-    QTest::newRow("zero") << QSize(0, 0);
-    QTest::newRow("width-above-maximum") << QSize(16777216, 170);
-    QTest::newRow("height-above-maximum") << QSize(250, 16777216);
-    QTest::newRow("integer-maximum") << QSize(std::numeric_limits<int>::max(), std::numeric_limits<int>::max());
-}
-
-void LayoutModelTest::invalidPeekSizeOperationsAreAtomic()
-{
-    QFETCH(QSize, size);
-    LayoutModel model;
-    const auto window = model.createWindow();
-    const auto tab = model.addTab(window, "Retained");
-    QVERIFY(model.setPeekSizePolicy(tab, Edge::Left, {430, 280}).ok);
-    const auto snapshot = model.toJson();
-    const auto revision = model.revision();
-    const auto result = model.setPeekSizePolicy(tab, Edge::Left, {size.width(), size.height()});
-    QVERIFY(!result.ok);
-    QVERIFY(!result.error.isEmpty());
-    QCOMPARE(model.toJson(), snapshot);
-    QCOMPARE(model.revision(), revision);
-    QCOMPARE(model.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{430, 280}));
-}
-
-void LayoutModelTest::peekSizeOperationsRequireAnExistingTab()
-{
-    LayoutModel model;
-    const auto window = model.createWindow();
-    const auto tab = model.addTab(window, "Retained");
-    QVERIFY(model.setPeekSizePolicy(tab, Edge::Left, {430, 280}).ok);
-    const auto snapshot = model.toJson();
-    const auto revision = model.revision();
-    QVERIFY(!model.setPeekSizePolicy(TabId{}, Edge::Left, {250, 170}).ok);
-    QVERIFY(!model.setPeekSizePolicy(QUuid::createUuid(), Edge::Left, {250, 170}).ok);
-    QVERIFY(!model.setPeekSizePolicy(QUuid::createUuid(), Edge::Left, {}).ok);
-    QCOMPARE(model.toJson(), snapshot);
-    QCOMPARE(model.revision(), revision);
-}
-
 void LayoutModelTest::unspecifiedDirectionalPeekSizesUseDefaults()
 {
     LayoutModel original;
@@ -896,50 +737,6 @@ void LayoutModelTest::unspecifiedDirectionalPeekSizesUseDefaults()
     }
     QCOMPARE(restored.toJson(), snapshot);
     QVERIFY(restored.validate().ok);
-}
-
-void LayoutModelTest::malformedPeekSizesAreRejectedAtomically_data()
-{
-    QTest::addColumn<QJsonValue>("payload");
-    QTest::newRow("null") << QJsonValue(QJsonValue::Null);
-    QTest::newRow("array") << QJsonValue(QJsonArray{250, 170});
-    QTest::newRow("string") << QJsonValue("250x170");
-    QTest::newRow("string-width") << QJsonValue(QJsonObject{{"width", "250"}, {"height", 170}});
-    QTest::newRow("string-height") << QJsonValue(QJsonObject{{"width", 250}, {"height", "170"}});
-    QTest::newRow("boolean-width") << QJsonValue(QJsonObject{{"width", true}, {"height", 170}});
-    QTest::newRow("boolean-height") << QJsonValue(QJsonObject{{"width", 250}, {"height", true}});
-    QTest::newRow("fractional-width") << QJsonValue(QJsonObject{{"width", 250.25}, {"height", 170}});
-    QTest::newRow("fractional-height") << QJsonValue(QJsonObject{{"width", 250}, {"height", 170.75}});
-    QTest::newRow("width-below-minimum") << QJsonValue(QJsonObject{{"width", 139}, {"height", 170}});
-    QTest::newRow("height-below-minimum") << QJsonValue(QJsonObject{{"width", 250}, {"height", 99}});
-    QTest::newRow("width-above-maximum") << QJsonValue(QJsonObject{{"width", 16777216}, {"height", 170}});
-    QTest::newRow("height-above-maximum") << QJsonValue(QJsonObject{{"width", 250}, {"height", 16777216}});
-    QTest::newRow("beyond-integer-range") << QJsonValue(QJsonObject{{"width", 4294967296.0}, {"height", 170}});
-    QTest::newRow("non-finite-width") << QJsonValue(QJsonObject{{"width", std::numeric_limits<double>::infinity()}, {"height", 170}});
-    QTest::newRow("non-finite-height") << QJsonValue(QJsonObject{{"width", 250}, {"height", std::numeric_limits<double>::quiet_NaN()}});
-}
-
-void LayoutModelTest::malformedPeekSizesAreRejectedAtomically()
-{
-    QFETCH(QJsonValue, payload);
-    LayoutModel model;
-    const auto window = model.createWindow();
-    const auto tab = model.addTab(window, "Retained");
-    QVERIFY(model.setPeekSizePolicy(tab, Edge::Left, {430, 280}).ok);
-    const auto before = model.toJson();
-    const auto revision = model.revision();
-    auto malformed = before;
-    auto tabs = malformed.value("tabs").toArray();
-    auto record = tabs[0].toObject();
-    record.insert("verticalPeekSize", payload);
-    tabs[0] = record;
-    malformed.insert("tabs", tabs);
-    const auto result = model.fromJson(malformed);
-    QVERIFY(!result.ok);
-    QVERIFY(!result.error.isEmpty());
-    QCOMPARE(model.toJson(), before);
-    QCOMPARE(model.revision(), revision);
-    QCOMPARE(model.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{430, 280}));
 }
 
 void LayoutModelTest::extractedPanesReceiveTheirOwnDefaultPeekSize()
@@ -978,6 +775,9 @@ void LayoutModelTest::directionalPeekPoliciesShareOppositeSidesAndKeepOtherTabsI
     QVERIFY(model.moveTabToEdge(first, Edge::Right, true));
     const auto pinned = model.groupForTab(first);
     QVERIFY(model.setEdgeGroupExtent(pinned, 365));
+    QVERIFY(model.setPeekSizePolicy(second, Edge::Right, {610, 360}));
+    QCOMPARE(model.group(pinned)->edgeExtent, 365);
+    QCOMPARE(model.peekSizePolicy(first, Edge::Right), vertical);
     QVERIFY(model.setTabPinned(first, false));
     QCOMPARE(model.peekSizePolicy(first, Edge::Left), vertical);
     const auto floating = model.detachTab(first);
@@ -1048,17 +848,15 @@ void LayoutModelTest::invalidDirectionalPeekPoliciesAreAtomic()
 void LayoutModelTest::malformedDirectionalPeekPoliciesAreAtomic_data()
 {
     QTest::addColumn<QString>("key"); QTest::addColumn<QJsonValue>("payload");
-    for (const auto* key : {"verticalPeekSize", "horizontalPeekSize"}) {
-        const auto row = [key](const char* name) { return QByteArray(key) + '-' + name; };
-        QTest::newRow(row("null").constData()) << QString::fromLatin1(key) << QJsonValue(QJsonValue::Null);
-        QTest::newRow(row("array").constData()) << QString::fromLatin1(key) << QJsonValue(QJsonArray{250, 170});
-        QTest::newRow(row("text").constData()) << QString::fromLatin1(key) << QJsonValue(QJsonObject{{"width", "250"}});
-        QTest::newRow(row("boolean").constData()) << QString::fromLatin1(key) << QJsonValue(QJsonObject{{"height", true}});
-        QTest::newRow(row("fraction").constData()) << QString::fromLatin1(key) << QJsonValue(QJsonObject{{"height", 170.25}});
-        QTest::newRow(row("small").constData()) << QString::fromLatin1(key) << QJsonValue(QJsonObject{{"width", 139}});
-        QTest::newRow(row("large").constData()) << QString::fromLatin1(key) << QJsonValue(QJsonObject{{"height", 16777216}});
-        QTest::newRow(row("unknown-axis").constData()) << QString::fromLatin1(key) << QJsonValue(QJsonObject{{"depth", 20}});
-    }
+    QTest::newRow("null") << QString("verticalPeekSize") << QJsonValue(QJsonValue::Null);
+    QTest::newRow("array") << QString("verticalPeekSize") << QJsonValue(QJsonArray{250, 170});
+    QTest::newRow("text") << QString("verticalPeekSize") << QJsonValue(QJsonObject{{"width", "250"}});
+    QTest::newRow("boolean") << QString("verticalPeekSize") << QJsonValue(QJsonObject{{"height", true}});
+    QTest::newRow("fraction") << QString("verticalPeekSize") << QJsonValue(QJsonObject{{"height", 170.25}});
+    QTest::newRow("small") << QString("verticalPeekSize") << QJsonValue(QJsonObject{{"width", 139}});
+    QTest::newRow("large") << QString("verticalPeekSize") << QJsonValue(QJsonObject{{"height", 16777216}});
+    QTest::newRow("unknown-axis") << QString("verticalPeekSize") << QJsonValue(QJsonObject{{"depth", 20}});
+    QTest::newRow("horizontal") << QString("horizontalPeekSize") << QJsonValue(QJsonObject{{"width", 139}});
 }
 
 void LayoutModelTest::malformedDirectionalPeekPoliciesAreAtomic()

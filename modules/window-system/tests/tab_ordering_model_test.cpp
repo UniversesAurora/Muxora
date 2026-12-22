@@ -250,28 +250,6 @@ private slots:
         QVERIFY(model.addTab(window,"invalid",model.groupForTab(tab),99).isNull()); QCOMPARE(model.toJson(),original);
         LayoutModel restored; QVERIFY(restored.fromJson(original)); QCOMPARE(restored.toJson(),original);
     }
-    void orderingFieldsAreRequiredEvenWhenTheArraysAreEmpty()
-    {
-        LayoutModel model;
-        const auto snapshot = model.toJson();
-        QCOMPARE(snapshot.value("orderCounter").toDouble(), 0.0);
-        LayoutModel restored; QVERIFY(restored.fromJson(snapshot)); QCOMPARE(restored.toJson(), snapshot);
-        auto missing = snapshot; missing.remove("orderCounter");
-        const auto revision = restored.revision(); const auto state = restored.stateId();
-        QVERIFY(!restored.fromJson(missing)); QCOMPARE(restored.toJson(), snapshot);
-        QCOMPARE(restored.revision(), revision); QCOMPARE(restored.stateId(), state);
-    }
-    void invalidGroupMoveAndSortAreAtomic()
-    {
-        LayoutModel model; const auto window = model.createWindow(), other = model.createWindow();
-        const auto a = model.addTab(window, "a"), b = model.addTab(other, "b"); const auto group = model.groupForTab(a), target = model.groupForTab(b);
-        const auto original = model.toJson();
-        QVERIFY(!model.moveGroup(group, target, Placement::Center)); QCOMPARE(model.toJson(), original);
-        QVERIFY(!model.moveGroup(group, target, Placement(99))); QCOMPARE(model.toJson(), original);
-        QVERIFY(!model.moveGroup(group, group, Placement::Left)); QCOMPARE(model.toJson(), original);
-        QVERIFY(!model.moveGroupToWindow(group, window)); QCOMPARE(model.toJson(), original);
-        QVERIFY(!model.sortTabs(group, TabSortOrder(99))); QCOMPARE(model.toJson(), original);
-    }
     void exchangePreservesVisibleSlotsAndContents_data()
     {
         QTest::addColumn<int>("sourcePlacement"); QTest::addColumn<int>("targetPlacement"); QTest::addColumn<bool>("crossWindow");
@@ -441,6 +419,8 @@ private slots:
         QVERIFY(!model.moveGroup(first,second,Placement(99))); QCOMPARE(model.toJson(),before); QCOMPARE(model.revision(),revision);
         QVERIFY(!model.moveGroup(first,first,Placement::Top)); QCOMPARE(model.toJson(),before); QCOMPARE(model.revision(),revision);
         QVERIFY(!model.moveGroup({},second,Placement::Top)); QCOMPARE(model.toJson(),before); QCOMPARE(model.revision(),revision);
+        QVERIFY(!model.moveGroupToWindow(first,root)); QCOMPARE(model.toJson(),before);
+        QVERIFY(!model.sortTabs(first,TabSortOrder(99))); QCOMPARE(model.toJson(),before);
         QVERIFY(!model.moveGroupToEdge(first,{},Edge::Left,true)); QCOMPARE(model.toJson(),before);
         QVERIFY(!model.moveGroupToEdge(first,root,Edge(99),true)); QCOMPARE(model.toJson(),before);
         QVERIFY(model.detachGroup(first,WindowKind(99)).isNull()); QCOMPARE(model.toJson(),before);

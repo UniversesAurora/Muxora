@@ -89,15 +89,13 @@ class PinnedPositionsTest final : public QObject {
   private slots:
     void tabGroupAndSidePinningRestoreTwoDimensionalSlots_data();
     void tabGroupAndSidePinningRestoreTwoDimensionalSlots();
-    void differentRemovalAndPinOrdersKeepTheOriginalTopology_data();
-    void differentRemovalAndPinOrdersKeepTheOriginalTopology();
     void aReturningSlotDoesNotReplaceNewLiveEdits_data() { edgeRows(); }
     void aReturningSlotDoesNotReplaceNewLiveEdits();
     void aNewSlotCanBeRememberedWhileAnotherSlotIsDormant_data() { edgeRows(); }
     void aNewSlotCanBeRememberedWhileAnotherSlotIsDormant();
     void laterLiveRatiosSurviveWhenAllGroupsBecomeDormant_data() { edgeRows(); }
     void laterLiveRatiosSurviveWhenAllGroupsBecomeDormant();
-    void everyRemovalAndRestorePermutationPreservesTheTree_data() { edgeRows(); }
+    void everyRemovalAndRestorePermutationPreservesTheTree_data();
     void everyRemovalAndRestorePermutationPreservesTheTree();
     void dormantTreesRoundTrip_data() { edgeRows(); }
     void dormantTreesRoundTrip();
@@ -147,43 +145,6 @@ void PinnedPositionsTest::tabGroupAndSidePinningRestoreTwoDimensionalSlots() {
     QCOMPARE(model.panes(f.b), panes);
     QVERIFY(!model.window(f.window)->pinnedRestoreLayouts[size_t(side)]);
     QVERIFY(model.validate());
-}
-
-void PinnedPositionsTest::differentRemovalAndPinOrdersKeepTheOriginalTopology_data() {
-    QTest::addColumn<int>("edge");
-    QTest::addColumn<bool>("wholeGroup");
-    QTest::addColumn<bool>("reverse");
-    for (const auto edge : sides)
-        for (const bool whole : {false, true})
-            for (const bool reverse : {false, true})
-                QTest::newRow(
-                    qPrintable(QString("%1-group-%2-reverse-%3").arg(int(edge)).arg(whole).arg(reverse)))
-                    << int(edge) << whole << reverse;
-}
-
-void PinnedPositionsTest::differentRemovalAndPinOrdersKeepTheOriginalTopology() {
-    QFETCH(int, edge);
-    QFETCH(bool, wholeGroup);
-    QFETCH(bool, reverse);
-    const auto side = Edge(edge);
-    LayoutModel model;
-    const auto f = create(model, side);
-    QVERIFY(!f.window.isNull());
-    const auto before = shape(model.pinnedLayout(f.window, side));
-    const QVector<TabId> tabs{f.b, f.c, f.a};
-    const QVector<GroupId> groups{f.bGroup, f.cGroup, f.aGroup};
-    for (int index = 0; index < tabs.size(); ++index)
-        QVERIFY(wholeGroup ? model.setGroupPinned(groups[index], false)
-                           : model.setTabPinned(tabs[index], false));
-    QVERIFY(!model.pinnedLayout(f.window, side));
-    for (int count = 0; count < tabs.size(); ++count) {
-        const int index = reverse ? int(tabs.size()) - count - 1 : count;
-        QVERIFY(wholeGroup ? model.setGroupPinned(groups[index], true)
-                           : model.setTabPinned(tabs[index], true));
-        QVERIFY(model.validate());
-    }
-    QCOMPARE(shape(model.pinnedLayout(f.window, side)), before);
-    QVERIFY(!model.window(f.window)->pinnedRestoreLayouts[size_t(side)]);
 }
 
 void PinnedPositionsTest::aReturningSlotDoesNotReplaceNewLiveEdits() {
@@ -282,8 +243,17 @@ void PinnedPositionsTest::laterLiveRatiosSurviveWhenAllGroupsBecomeDormant() {
     QVERIFY(model.validate());
 }
 
+void PinnedPositionsTest::everyRemovalAndRestorePermutationPreservesTheTree_data() {
+    QTest::addColumn<int>("edge");
+    QTest::addColumn<bool>("wholeGroup");
+    for (const auto edge : sides)
+        for (const bool whole : {false, true})
+            QTest::newRow(qPrintable(QString("%1-group-%2").arg(int(edge)).arg(whole))) << int(edge) << whole;
+}
+
 void PinnedPositionsTest::everyRemovalAndRestorePermutationPreservesTheTree() {
     QFETCH(int, edge);
+    QFETCH(bool, wholeGroup);
     const auto side = Edge(edge);
     QVector<int> removal{0, 1, 2};
     do {
@@ -294,10 +264,15 @@ void PinnedPositionsTest::everyRemovalAndRestorePermutationPreservesTheTree() {
             QVERIFY(!f.window.isNull());
             const auto expected = shape(model.pinnedLayout(f.window, side));
             const QVector<TabId> tabs{f.a, f.b, f.c};
+            const QVector<GroupId> groups{f.aGroup, f.bGroup, f.cGroup};
+            const auto setPinned = [&](int index, bool pinned) {
+                return wholeGroup ? model.setGroupPinned(groups[index], pinned) : model.setTabPinned(tabs[index], pinned);
+            };
             for (const auto index : removal)
-                QVERIFY(model.setTabPinned(tabs[index], false));
+                QVERIFY(setPinned(index, false));
+            QVERIFY(!model.pinnedLayout(f.window, side));
             for (const auto index : restore)
-                QVERIFY(model.setTabPinned(tabs[index], true));
+                QVERIFY(setPinned(index, true));
             QCOMPARE(shape(model.pinnedLayout(f.window, side)), expected);
             QVERIFY(model.validate());
             QVERIFY(!model.window(f.window)->pinnedRestoreLayouts[size_t(side)]);

@@ -2,7 +2,6 @@
 // Tab strip design: independent sections in one expansion surface.
 // In-memory widgets only; no show(), native input or visual assertions.
 #include "tab_strip_harness.hpp"
-#include "style/tab_appearance_p.hpp"
 #include <QTest>
 
 using namespace window_system;
@@ -14,7 +13,6 @@ private slots:
     void horizontalScrollingWinsOverSharedExpansion();
     void oneExpansionOpensBothCollapsingSections_data();
     void oneExpansionOpensBothCollapsingSections();
-    void policiesRoundTripIndependently();
     void overflowingRowsNeedAFreshWheelGestureAtTheBoundary();
 };
 
@@ -79,17 +77,6 @@ void MixedTabRowsTest::oneExpansionOpensBothCollapsingSections()
     QCOMPARE(bar.hiddenTabs(), 0); QCOMPARE(bar.reservedSize({340, 600}).height(), closed);
     QVERIFY(bar.displaySize({340, 600}).height() > closed);
     bar.setDragExpanded(false); QCOMPARE(bar.reservedSize({340, 600}).height(), closed);
-}
-
-void MixedTabRowsTest::policiesRoundTripIndependently()
-{
-    TabAppearance policy;
-    policy.multiline = true; policy.stickyMultiline = false;
-    policy.showAllRows = false; policy.stickyShowAllRows = true;
-    policy.rowExpansion = TabRowExpansion::Push;
-    TabAppearance restored;
-    QVERIFY(parseTabAppearance(tabAppearanceToJson(policy), restored));
-    QVERIFY(restored == policy);
 }
 
 void MixedTabRowsTest::overflowingRowsNeedAFreshWheelGestureAtTheBoundary()

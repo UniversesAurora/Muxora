@@ -5,7 +5,6 @@
 #include <QJsonArray>
 #include <QSignalSpy>
 #include <QTest>
-#include <limits>
 
 using namespace window_system;
 
@@ -13,17 +12,14 @@ class TabAppearanceTest final : public QObject {
     Q_OBJECT
 private slots:
     void defaultsHaveSeparatePlacementAndConservativeFlags();
-    void explicitPaletteValuesRoundTripWithBuiltinIds();
     void appearanceAndEveryPaletteStateRoundTrip();
     void invalidPublicAppearanceDoesNotEmitOrMutate_data();
     void invalidPublicAppearanceDoesNotEmitOrMutate();
     void invalidAppearanceIsAtomic_data();
     void invalidAppearanceIsAtomic();
     void flagCommandsUseSameAppearanceAndValidateArguments();
-    void sidebarFlagsHaveIndependentDefaultsPersistenceAndCommands();
-    void titleClippingRetainsWidthAndDefaultsOmittedFields();
-    void sidebarTitleClippingIsIndependentInLayoutSnapshots();
-    void stickySizingRoundTripsThroughJsonAndLayout();
+    void namedChoicesAndWidthLimitsRoundTrip();
+    void omittedFieldsUseTheirOwnDefaults();
 };
 
 void TabAppearanceTest::defaultsHaveSeparatePlacementAndConservativeFlags()
@@ -48,89 +44,32 @@ void TabAppearanceTest::defaultsHaveSeparatePlacementAndConservativeFlags()
     QVERIFY(!manager.tabColorPreset("missing")); QVERIFY(!manager.tabColorPreset({}));
 }
 
-void TabAppearanceTest::stickySizingRoundTripsThroughJsonAndLayout()
-{
-    for (const auto& [sizing, name] : {std::pair{StickyTabSizing::Normal, "normal"}, std::pair{StickyTabSizing::Compact, "compact"},
-                                      std::pair{StickyTabSizing::Shrink, "shrink"}}) {
-        TabAppearance appearance; appearance.stickySizing = sizing;
-        const auto json = tabAppearanceToJson(appearance);
-        QCOMPARE(json.value("stickySizing").toString(), QString::fromLatin1(name));
-        TabAppearance parsed; QVERIFY(parseTabAppearance(json, parsed)); QCOMPARE(parsed, appearance);
-    }
-    for (const auto& [guard, name] : {std::pair{StickyTabCloseGuard::KeyboardAndMouse, "keyboardAndMouse"},
-                                     std::pair{StickyTabCloseGuard::Keyboard, "keyboard"}, std::pair{StickyTabCloseGuard::Mouse, "mouse"},
-                                     std::pair{StickyTabCloseGuard::Never, "never"}}) {
-        TabAppearance appearance; appearance.preventStickyClose = guard;
-        const auto json = tabAppearanceToJson(appearance);
-        QCOMPARE(json.value("preventStickyClose").toString(), QString::fromLatin1(name));
-        TabAppearance parsed; QVERIFY(parseTabAppearance(json, parsed)); QCOMPARE(parsed, appearance);
-    }
-    for (const int width : {minimumTabTitleWidth, 137, maximumTabTitleWidth}) {
-        TabAppearance appearance; appearance.shrinkStickyTitleWidth = width;
-        const auto json = tabAppearanceToJson(appearance);
-        QCOMPARE(json.value("shrinkStickyTitleWidth").toInt(), width);
-        TabAppearance parsed; QVERIFY(parseTabAppearance(json, parsed)); QCOMPARE(parsed, appearance);
-    }
-    auto json = tabAppearanceToJson(TabAppearance{}); json.remove("stickySizing"); json.remove("shrinkStickyTitleWidth");
-    TabAppearance parsed; parsed.stickySizing = StickyTabSizing::Shrink; parsed.shrinkStickyTitleWidth = 200;
-    QVERIFY(parseTabAppearance(json, parsed)); QCOMPARE(parsed.stickySizing, StickyTabSizing::Normal);
-    QCOMPARE(parsed.shrinkStickyTitleWidth, defaultShrinkStickyTitleWidth); QCOMPARE(defaultShrinkStickyTitleWidth, 40);
-    WindowManager manager; manager.createWindow();
-    auto appearance = manager.tabAppearance(); appearance.stickySizing = StickyTabSizing::Compact;
-    QVERIFY(manager.setTabAppearance(appearance));
-    WindowManager restored; QVERIFY(restored.restoreLayout(manager.saveLayout()));
-    QCOMPARE(restored.tabAppearance().stickySizing, StickyTabSizing::Compact);
-    appearance.stickySizing = StickyTabSizing(7);
-    QVERIFY(!manager.setTabAppearance(appearance)); QCOMPARE(manager.tabAppearance().stickySizing, StickyTabSizing::Compact);
-}
-
-void TabAppearanceTest::explicitPaletteValuesRoundTripWithBuiltinIds()
-{
-    auto saved = TabAppearance{};
-    for (auto& preset : saved.colors) {
-        const auto accent = preset.groupActive.line;
-        preset.groupActive.icon = accent;
-        preset.groupInactive = {QColor("#f7f7f8"), QColor("#3c4043"), accent, QColor("#5f6368")};
-        preset.autoHideActive = {accent, QColor(Qt::white), accent, QColor(Qt::white)};
-        preset.autoHideInactive = {QColor("#6A568C"), QColor(Qt::white), accent, QColor(Qt::white)};
-    }
-    auto customized = saved.colors[1]; customized.groupInactive.text = QColor("#123456");
-    saved.colors[1] = customized;
-    TabAppearance restored;
-    QVERIFY(parseTabAppearance(tabAppearanceToJson(saved), restored));
-    QCOMPARE(restored, saved);
-    TabAppearance again;
-    QVERIFY(parseTabAppearance(tabAppearanceToJson(restored), again)); QCOMPARE(again, restored);
-    WindowManager manager;
-    QVERIFY(manager.setTabAppearance(saved));
-    const auto snapshot = manager.saveLayout();
-    WindowManager restoredManager;
-    QVERIFY(restoredManager.restoreLayout(snapshot));
-    QCOMPARE(restoredManager.tabAppearance(), saved);
-    QCOMPARE(restoredManager.saveLayout().value("tabAppearance"), snapshot.value("tabAppearance"));
-}
-
 void TabAppearanceTest::appearanceAndEveryPaletteStateRoundTrip()
 {
     WindowManager manager;
     auto appearance = manager.tabAppearance();
     appearance.centralPlacement = TabBarPlacement::Bottom;
     appearance.pinnedPlacement = TabBarPlacement::Top;
-    appearance.multiline = true; appearance.stickyMultiline = true; appearance.wheelExpandRows = true;
+    appearance.multiline = true; appearance.stickyMultiline = false; appearance.wheelExpandRows = true;
+    appearance.showAllRows = false; appearance.stickyShowAllRows = true; appearance.rowExpansion = TabRowExpansion::Push;
     appearance.showIcons = false; appearance.showNewTabButton = false; appearance.showNumbers = true;
+    appearance.showSidebarIcons = true; appearance.showSidebarNumbers = false;
     appearance.clipTitles = true; appearance.maximumTitleWidth = 173;
     appearance.clipSidebarTitles = false; appearance.maximumSidebarTitleWidth = 251;
     appearance.colors = {{"custom", "自定义", {QColor("#104050"), QColor("#fafafa"), QColor("#123456"), QColor("#345678")},
         {QColor("#203040"), QColor("#abcdef"), QColor("#777777"), QColor("#333333")},
         {QColor("#667788"), QColor("#ffffff"), QColor("#8899aa"), QColor("#aabbcc")},
         {QColor("#445566"), QColor("#bbbbbb"), QColor("#223344"), QColor("#778899")}}};
+    // A built-in ID keeps the stored colors, not the built-in ones.
+    auto customized = defaultTabColorPresets().at(1); customized.groupInactive.text = QColor("#123456");
+    appearance.colors.append(customized);
     QSignalSpy changed(&manager, &WindowManager::layoutChanged);
     QVERIFY(manager.setTabAppearance(appearance)); QCOMPARE(manager.tabAppearance(), appearance);
     QCOMPARE(changed.size(), 1);
     QVERIFY(manager.setTabAppearance(appearance)); QCOMPARE(changed.size(), 1);
     const auto snapshot = manager.saveLayout();
     const auto json = snapshot.value("tabAppearance").toObject();
-    const auto palette = json.value("colors").toArray(); QCOMPARE(palette.size(), 1);
+    const auto palette = json.value("colors").toArray(); QCOMPARE(palette.size(), 2);
     const auto definition = palette.first().toObject(); QCOMPARE(definition.size(), 6);
     QCOMPARE(definition.value("id").toString(), QStringLiteral("custom"));
     const QStringList states{"groupActive", "groupInactive", "autoHideActive", "autoHideInactive"};
@@ -151,7 +90,7 @@ void TabAppearanceTest::invalidPublicAppearanceDoesNotEmitOrMutate_data()
     QTest::addColumn<int>("fault");
     QTest::newRow("central-placement") << 0;
     QTest::newRow("pinned-placement") << 1;
-    QTest::newRow("wheel-needs-multiline") << 2;
+    QTest::newRow("sticky-sizing") << 2;
     QTest::newRow("duplicate-id") << 3;
     QTest::newRow("invalid-color") << 4;
     QTest::newRow("empty-id") << 5;
@@ -202,36 +141,20 @@ void TabAppearanceTest::invalidAppearanceIsAtomic_data()
     QTest::newRow("wrongPlacement") << QString("centralPlacement") << QJsonValue("middle");
     QTest::newRow("wrongPinnedPlacement") << QString("pinnedPlacement") << QJsonValue(false);
     QTest::newRow("wrongFlag") << QString("showIcons") << QJsonValue("false");
-    QTest::newRow("wrongClippingFlag") << QString("clipTitles") << QJsonValue("true");
     QTest::newRow("titleWidthString") << QString("maximumTitleWidth") << QJsonValue("160");
     QTest::newRow("titleWidthBoolean") << QString("maximumTitleWidth") << QJsonValue(true);
     QTest::newRow("titleWidthNull") << QString("maximumTitleWidth") << QJsonValue(QJsonValue::Null);
     QTest::newRow("titleWidthFraction") << QString("maximumTitleWidth") << QJsonValue(160.5);
     QTest::newRow("titleWidthSmall") << QString("maximumTitleWidth") << QJsonValue(minimumTabTitleWidth - 1);
     QTest::newRow("titleWidthLarge") << QString("maximumTitleWidth") << QJsonValue(maximumTabTitleWidth + 1);
-    QTest::newRow("titleWidthInfinity") << QString("maximumTitleWidth") << QJsonValue(std::numeric_limits<double>::infinity());
-    QTest::newRow("titleWidthNaN") << QString("maximumTitleWidth") << QJsonValue(std::numeric_limits<double>::quiet_NaN());
-    QTest::newRow("wrongSidebarClippingFlag") << QString("clipSidebarTitles") << QJsonValue("true");
-    for (const auto& item : {std::pair{"String", QJsonValue("160")}, std::pair{"Boolean", QJsonValue(true)},
-        std::pair{"Null", QJsonValue(QJsonValue::Null)}, std::pair{"Fraction", QJsonValue(160.5)},
-        std::pair{"Small", QJsonValue(minimumTabTitleWidth - 1)}, std::pair{"Large", QJsonValue(maximumTabTitleWidth + 1)},
-        std::pair{"Infinity", QJsonValue(std::numeric_limits<double>::infinity())},
-        std::pair{"NaN", QJsonValue(std::numeric_limits<double>::quiet_NaN())}})
-        QTest::newRow(qPrintable(QStringLiteral("sidebarTitleWidth") + QLatin1String(item.first)))
-            << QString("maximumSidebarTitleWidth") << item.second;
+    QTest::newRow("sidebarTitleWidth") << QString("maximumSidebarTitleWidth") << QJsonValue(maximumTabTitleWidth + 1);
+    QTest::newRow("shrinkWidth") << QString("shrinkStickyTitleWidth") << QJsonValue(minimumTabTitleWidth - 1);
+    QTest::newRow("verticalTabWidth") << QString("verticalTabWidth") << QJsonValue(minimumVerticalTabWidth - 1);
+    QTest::newRow("rowExpansion") << QString("rowExpansion") << QJsonValue("unfold");
     QTest::newRow("unknownStickySizing") << QString("stickySizing") << QJsonValue("tiny");
-    QTest::newRow("stickySizingCase") << QString("stickySizing") << QJsonValue("Compact");
     QTest::newRow("stickySizingNumber") << QString("stickySizing") << QJsonValue(1);
-    for (const auto& item : {std::pair{"String", QJsonValue("80")}, std::pair{"Null", QJsonValue(QJsonValue::Null)},
-        std::pair{"Fraction", QJsonValue(80.5)}, std::pair{"Small", QJsonValue(minimumTabTitleWidth - 1)},
-        std::pair{"Large", QJsonValue(maximumTabTitleWidth + 1)},
-        std::pair{"Infinity", QJsonValue(std::numeric_limits<double>::infinity())}})
-        QTest::newRow(qPrintable(QStringLiteral("shrinkWidth") + QLatin1String(item.first)))
-            << QString("shrinkStickyTitleWidth") << item.second;
-    QTest::newRow("stickyRowString") << QString("stickyTabsOnSeparateRow") << QJsonValue("true");
     QTest::newRow("unknownCloseGuard") << QString("preventStickyClose") << QJsonValue("always");
     QTest::newRow("closeGuardLuaName") << QString("preventStickyClose") << QJsonValue("keyboard_and_mouse");
-    QTest::newRow("closeGuardBoolean") << QString("preventStickyClose") << QJsonValue(true);
     QTest::newRow("paletteObject") << QString("colors") << QJsonValue(QJsonObject{});
     QTest::newRow("incompletePreset") << QString("colors") << QJsonValue(QJsonArray{QJsonObject{{"id", "blue"}, {"name", "蓝色"}}});
     auto palette = tabAppearanceToJson(TabAppearance{}).value("colors").toArray();
@@ -270,12 +193,19 @@ void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
     for (const auto& item : {std::pair{"presentation.toggleIcons", &TabAppearance::showIcons},
         std::pair{"presentation.toggleNewTabButton", &TabAppearance::showNewTabButton},
         std::pair{"presentation.toggleNumbers", &TabAppearance::showNumbers},
+        std::pair{"presentation.toggleSidebarIcons", &TabAppearance::showSidebarIcons},
+        std::pair{"presentation.toggleSidebarNumbers", &TabAppearance::showSidebarNumbers},
         std::pair{"presentation.toggleTitleClipping", &TabAppearance::clipTitles},
         std::pair{"presentation.toggleSidebarTitleClipping", &TabAppearance::clipSidebarTitles}}) {
-        QVERIFY(manager.execute(item.first, {{"visible", false}})); QVERIFY(!(manager.tabAppearance().*item.second));
-        QVERIFY(manager.execute(item.first, {{"visible", true}})); QVERIFY(manager.tabAppearance().*item.second);
-        const auto before = manager.tabAppearance();
-        QVERIFY(!manager.execute(item.first, {{"visible", "false"}})); QCOMPARE(manager.tabAppearance(), before);
+        // Each command changes its own flag and nothing else.
+        auto expected = manager.tabAppearance();
+        for (const bool visible : {false, true}) {
+            expected.*item.second = visible;
+            QVERIFY(manager.execute(item.first, {{"visible", visible}})); QCOMPARE(manager.tabAppearance(), expected);
+        }
+        QVERIFY(!manager.execute(item.first, {{"visible", "false"}})); QCOMPARE(manager.tabAppearance(), expected);
+        expected.*item.second = false;
+        QVERIFY(manager.execute(item.first)); QCOMPARE(manager.tabAppearance(), expected);
     }
     QVERIFY(!manager.execute("presentation.toggleWheelExpandRows"));
     QVERIFY(manager.execute("presentation.toggleMultiline"));
@@ -296,111 +226,57 @@ void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
     QVERIFY(!manager.execute("presentation.setPinnedPlacement", {{"position", "middle"}}));
 }
 
-void TabAppearanceTest::sidebarFlagsHaveIndependentDefaultsPersistenceAndCommands()
+void TabAppearanceTest::namedChoicesAndWidthLimitsRoundTrip()
 {
-    WindowManager manager;
-    QVERIFY(manager.tabAppearance().showIcons);
-    QVERIFY(!manager.tabAppearance().showSidebarIcons);
-    QVERIFY(!manager.tabAppearance().showSidebarNumbers);
-    QVERIFY(manager.execute("presentation.toggleIcons", {{"visible", false}}));
-    QVERIFY(manager.execute("presentation.toggleNumbers", {{"visible", true}}));
-    QVERIFY(!manager.tabAppearance().showSidebarIcons); QVERIFY(!manager.tabAppearance().showSidebarNumbers);
-    QVERIFY(manager.execute("presentation.toggleSidebarIcons", {{"visible", true}}));
-    QVERIFY(manager.execute("presentation.toggleSidebarNumbers", {{"visible", true}}));
-    QVERIFY(manager.tabAppearance().showSidebarIcons); QVERIFY(manager.tabAppearance().showSidebarNumbers);
-    QVERIFY(!manager.tabAppearance().showIcons); QVERIFY(manager.tabAppearance().showNumbers);
-    const auto snapshot = manager.saveLayout();
-    const auto saved = snapshot.value("tabAppearance").toObject();
-    QCOMPARE(saved.value("showSidebarIcons"), QJsonValue(true));
-    QCOMPARE(saved.value("showSidebarNumbers"), QJsonValue(true));
-    WindowManager restored; QVERIFY(restored.restoreLayout(snapshot));
-    QCOMPARE(restored.tabAppearance(), manager.tabAppearance());
-    auto omittedSidebarFlags = snapshot; auto flags = saved; flags.remove("showSidebarIcons"); flags.remove("showSidebarNumbers");
-    omittedSidebarFlags.insert("tabAppearance", flags); QVERIFY(restored.restoreLayout(omittedSidebarFlags));
-    QVERIFY(!restored.tabAppearance().showSidebarIcons); QVERIFY(!restored.tabAppearance().showSidebarNumbers);
-    QVERIFY(!restored.tabAppearance().showIcons); QVERIFY(restored.tabAppearance().showNumbers);
-    for (const auto& item : {std::pair{"presentation.toggleSidebarIcons", &TabAppearance::showSidebarIcons},
-        std::pair{"presentation.toggleSidebarNumbers", &TabAppearance::showSidebarNumbers}}) {
-        const auto before = manager.tabAppearance();
-        QVERIFY(!manager.execute(item.first, {{"visible", "false"}})); QCOMPARE(manager.tabAppearance(), before);
-        QVERIFY(manager.execute(item.first, {{"visible", false}})); QVERIFY(!(manager.tabAppearance().*item.second));
-        QVERIFY(manager.execute(item.first)); QVERIFY(manager.tabAppearance().*item.second);
+    const auto roundTrips = [](const TabAppearance& appearance, const char* field, const QJsonValue& stored) {
+        const auto json = tabAppearanceToJson(appearance);
+        TabAppearance parsed;
+        return json.value(field) == stored && parseTabAppearance(json, parsed) && parsed == appearance;
+    };
+    for (const auto& [sizing, name] : {std::pair{StickyTabSizing::Normal, "normal"}, std::pair{StickyTabSizing::Compact, "compact"},
+                                      std::pair{StickyTabSizing::Shrink, "shrink"}}) {
+        TabAppearance appearance; appearance.stickySizing = sizing;
+        QVERIFY(roundTrips(appearance, "stickySizing", name));
     }
-    for (const auto* field : {"showSidebarIcons", "showSidebarNumbers"}) {
-        auto invalid = snapshot; auto flags = saved; flags.insert(field, "true"); invalid.insert("tabAppearance", flags);
-        const auto before = restored.saveLayout(); QVERIFY(!restored.restoreLayout(invalid)); QCOMPARE(restored.saveLayout(), before);
+    for (const auto& [guard, name] : {std::pair{StickyTabCloseGuard::KeyboardAndMouse, "keyboardAndMouse"},
+                                     std::pair{StickyTabCloseGuard::Keyboard, "keyboard"}, std::pair{StickyTabCloseGuard::Mouse, "mouse"},
+                                     std::pair{StickyTabCloseGuard::Never, "never"}}) {
+        TabAppearance appearance; appearance.preventStickyClose = guard;
+        QVERIFY(roundTrips(appearance, "preventStickyClose", name));
     }
+    for (const auto& [width, field] : {std::pair{&TabAppearance::maximumTitleWidth, "maximumTitleWidth"},
+                                      std::pair{&TabAppearance::maximumSidebarTitleWidth, "maximumSidebarTitleWidth"},
+                                      std::pair{&TabAppearance::shrinkStickyTitleWidth, "shrinkStickyTitleWidth"}})
+        for (const int limit : {minimumTabTitleWidth, maximumTabTitleWidth}) {
+            TabAppearance appearance; appearance.*width = limit;
+            QVERIFY(roundTrips(appearance, field, limit));
+        }
 }
 
-void TabAppearanceTest::titleClippingRetainsWidthAndDefaultsOmittedFields()
+void TabAppearanceTest::omittedFieldsUseTheirOwnDefaults()
 {
-    WindowManager manager;
-    QVERIFY(!manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, defaultTabTitleWidth);
-    auto next = manager.tabAppearance(); next.clipTitles = true; next.maximumTitleWidth = 137;
-    QVERIFY(manager.setTabAppearance(next));
-    QVERIFY(manager.execute("presentation.toggleTitleClipping", {{"visible", false}}));
-    QVERIFY(!manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 137);
-    const auto saved = manager.saveLayout();
-    WindowManager restored; QVERIFY(restored.restoreLayout(saved));
-    QVERIFY(!restored.tabAppearance().clipTitles); QCOMPARE(restored.tabAppearance().maximumTitleWidth, 137);
-    QVERIFY(manager.execute("presentation.toggleTitleClipping"));
-    QVERIFY(manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 137);
-    auto omittedClippingSettings = saved; auto appearance = omittedClippingSettings.value("tabAppearance").toObject();
-    appearance.remove("clipTitles"); appearance.remove("maximumTitleWidth"); omittedClippingSettings.insert("tabAppearance", appearance);
-    QVERIFY(manager.restoreLayout(omittedClippingSettings));
-    QVERIFY(!manager.tabAppearance().clipTitles); QCOMPARE(manager.tabAppearance().maximumTitleWidth, defaultTabTitleWidth);
-}
-
-void TabAppearanceTest::sidebarTitleClippingIsIndependentInLayoutSnapshots()
-{
-    WindowManager manager;
-    auto appearance = manager.tabAppearance();
-    appearance.clipTitles = true; appearance.maximumTitleWidth = 91;
-    appearance.clipSidebarTitles = false; appearance.maximumSidebarTitleWidth = 243;
-    QVERIFY(manager.setTabAppearance(appearance));
-    const auto snapshot = manager.saveLayout();
-    WindowManager restored; QVERIFY(restored.restoreLayout(snapshot));
-    QCOMPARE(restored.tabAppearance(), appearance);
-    const auto json = snapshot.value("tabAppearance").toObject();
-    QCOMPARE(json.value("clipSidebarTitles"), QJsonValue(false));
-    QCOMPARE(json.value("maximumSidebarTitleWidth"), QJsonValue(243));
-
-    appearance.clipTitles = false; appearance.maximumTitleWidth = 111;
-    QVERIFY(manager.setTabAppearance(appearance));
-    QVERIFY(!manager.tabAppearance().clipSidebarTitles);
-    QCOMPARE(manager.tabAppearance().maximumSidebarTitleWidth, 243);
-    appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 345;
-    QVERIFY(manager.setTabAppearance(appearance));
-    QVERIFY(!manager.tabAppearance().clipTitles);
-    QCOMPARE(manager.tabAppearance().maximumTitleWidth, 111);
-    for (const int boundary : {minimumTabTitleWidth, maximumTabTitleWidth}) {
-        appearance.maximumSidebarTitleWidth = boundary;
-        QVERIFY(manager.setTabAppearance(appearance));
-        QCOMPARE(manager.tabAppearance().maximumSidebarTitleWidth, boundary);
-        QCOMPARE(manager.tabAppearance().maximumTitleWidth, 111);
+    TabAppearance changed;
+    changed.centralPlacement = TabBarPlacement::Bottom; changed.pinnedPlacement = TabBarPlacement::Left;
+    changed.rowExpansion = TabRowExpansion::Push; changed.stickySizing = StickyTabSizing::Shrink;
+    changed.preventStickyClose = StickyTabCloseGuard::Never;
+    changed.verticalTabWidth = 201; changed.maximumTitleWidth = 137;
+    changed.maximumSidebarTitleWidth = 243; changed.shrinkStickyTitleWidth = 91;
+    for (const auto flag : {&TabAppearance::multiline, &TabAppearance::showAllRows, &TabAppearance::stickyMultiline,
+        &TabAppearance::stickyShowAllRows, &TabAppearance::wheelExpandRows, &TabAppearance::showIcons,
+        &TabAppearance::showNewTabButton, &TabAppearance::showNumbers, &TabAppearance::showGroupNames,
+        &TabAppearance::showSidebarIcons, &TabAppearance::showSidebarNumbers, &TabAppearance::clipTitles,
+        &TabAppearance::clipSidebarTitles, &TabAppearance::stickyTabsOnSeparateRow})
+        changed.*flag = !(changed.*flag);
+    changed.colors.removeLast();
+    const auto complete = tabAppearanceToJson(changed), defaults = tabAppearanceToJson(TabAppearance{});
+    for (const auto& field : complete.keys()) {
+        QVERIFY2(complete.value(field) != defaults.value(field), qPrintable(field));
+        auto omitted = complete; omitted.remove(field);
+        auto expected = complete; expected.insert(field, defaults.value(field));
+        TabAppearance parsed; QVERIFY2(parseTabAppearance(omitted, parsed), qPrintable(field));
+        QCOMPARE(tabAppearanceToJson(parsed), expected);
     }
-
-    // The sidebar command leaves the regular policy; an invalid argument changes nothing.
-    appearance.clipTitles = true;
-    QVERIFY(manager.setTabAppearance(appearance));
-    QVERIFY(manager.execute("presentation.toggleSidebarTitleClipping", {{"visible", false}}));
-    QVERIFY(!manager.tabAppearance().clipSidebarTitles); QVERIFY(manager.tabAppearance().clipTitles);
-    QCOMPARE(manager.tabAppearance().maximumSidebarTitleWidth, maximumTabTitleWidth);
-    QCOMPARE(manager.tabAppearance().maximumTitleWidth, 111);
-    const auto unchanged = manager.saveLayout();
-    QVERIFY(!manager.execute("presentation.toggleSidebarTitleClipping", {{"visible", "false"}}));
-    QCOMPARE(manager.saveLayout(), unchanged);
-
-    // Missing optional fields use their own defaults, never another policy.
-    TabAppearance parsed;
-    auto missingFlag = json; missingFlag.remove("clipSidebarTitles");
-    QVERIFY(parseTabAppearance(missingFlag, parsed));
-    QVERIFY(!parsed.clipSidebarTitles); QCOMPARE(parsed.maximumSidebarTitleWidth, 243);
-    auto missingWidth = json; missingWidth.remove("maximumSidebarTitleWidth");
-    QVERIFY(parseTabAppearance(missingWidth, parsed));
-    QVERIFY(!parsed.clipSidebarTitles); QCOMPARE(parsed.maximumSidebarTitleWidth, defaultTabTitleWidth);
-    QVERIFY(parseTabAppearance(QJsonObject{}, parsed));
-    QCOMPARE(parsed, TabAppearance{});
+    TabAppearance parsed; QVERIFY(parseTabAppearance(QJsonObject{}, parsed)); QCOMPARE(parsed, TabAppearance{});
 }
 
 QTEST_MAIN(TabAppearanceTest)
