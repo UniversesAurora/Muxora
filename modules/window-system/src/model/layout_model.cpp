@@ -307,6 +307,18 @@ QVector<GroupId> LayoutModel::centralGroups(WindowId id) const
     if (const auto* record = window(id)) collect(record->central, result);
     return result;
 }
+GroupId LayoutModel::groupForNewTab(WindowId id) const
+{
+    const auto* record = window(id);
+    if (!record) return {};
+    const auto groups = centralGroups(id);
+    return groups.contains(record->recentCentralGroup) ? record->recentCentralGroup : groups.value(0);
+}
+void LayoutModel::rememberCentralGroup(WindowRecord& record) const
+{
+    if (const auto* active = group(record.activeGroup); active && active->location == GroupLocation::Central)
+        record.recentCentralGroup = active->id;
+}
 QVector<TabId> LayoutModel::orderedTabs(WindowId id) const
 {
     QVector<TabId> result;
@@ -412,6 +424,7 @@ OperationResult LayoutModel::transact(const std::function<OperationResult(Layout
     candidate.synchronizePinnedLayouts();
     candidate.reconcilePinnedRestoreLayouts();
     candidate.rebuildIndex();
+    for (auto& window : candidate.windows_) candidate.rememberCentralGroup(window);
     result = candidate.validate();
     if (!result) return result;
     candidate.revision_ = revision_ + 1;
@@ -471,7 +484,7 @@ TabId LayoutModel::addTab(WindowId windowId, QString title, GroupId targetGroup,
             if (!record || record->windowId != windowId)
                 return failure(QCoreApplication::translate("WindowSystem", "The target group does not belong to the window."));
         } else {
-            target = model.windows_[windowId].activeGroup;
+            target = model.groupForNewTab(windowId);
             if (target.isNull()) target = model.createGroupUnchecked(windowId);
         }
         created = QUuid::createUuid();
@@ -541,7 +554,9 @@ bool LayoutModel::activateIndexed(TabId tabId, GroupId groupId, PaneId paneId)
     if (!paneId.isNull()) tab.activePane = paneId;
     if (visit) tab.visitedOrder = nextTabOrder();
     group.activeTab = tabId;
-    windows_[group.windowId].activeGroup = groupId;
+    auto& window = windows_[group.windowId];
+    window.activeGroup = groupId;
+    rememberCentralGroup(window);
     ++revision_;
     stateId_ = nextStateId();
     return true;

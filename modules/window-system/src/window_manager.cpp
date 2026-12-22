@@ -117,7 +117,7 @@ TabId WindowManager::addTabRecord(WindowId window, const TabOptions& options, Gr
         || (options.bottomBarSharing != PaneBarSharing::Shared && options.bottomBarSharing != PaneBarSharing::PerPane)) return {};
     const auto* owner = d->model.window(window);
     if (!owner || insertionIndex < -1) return {};
-    auto target = group.isNull() ? owner->activeGroup : group;
+    auto target = group.isNull() ? d->model.groupForNewTab(window) : group;
     FolderId folder = options.folder.isNull() ? std::exchange(d->newTabFolder, {}) : options.folder;
     if (!folder.isNull() && d->model.groupForFolder(folder).isNull()) folder = {};
     if (!folder.isNull()) {
@@ -139,7 +139,7 @@ TabId WindowManager::addTabRecord(WindowId window, const TabOptions& options, Gr
         case NewTabPosition::End: insertionIndex = count; break;
         }
     }
-    const auto id = d->model.addTab(window, options.title, target == owner->activeGroup && group.isNull() ? GroupId{} : target, insertionIndex, folder);
+    const auto id = d->model.addTab(window, options.title, target, insertionIndex, folder);
     if (id.isNull()) return {};
     d->descriptors.insert(d->model.tab(id)->activePane, options);
     return id;

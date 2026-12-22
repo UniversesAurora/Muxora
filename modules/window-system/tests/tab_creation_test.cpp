@@ -34,6 +34,7 @@ private slots:
     void invalidInsertionLeavesTheLayoutUnchanged();
     void settingRoundTripsAndOmissionDefaultsToAfterActive();
     void creationCanStartInAnEmptyWindow();
+    void aTabOpenedFromAnEdgeGoesToTheCentre();
     void catalogValidationIsAtomicAndDisabledCommandsDoNotCreate();
     void staleTargetFromEnabledCallbackCannotCreateElsewhere();
     void executionMayDestroyManager();
@@ -114,6 +115,28 @@ void TabCreationTest::settingRoundTripsAndOmissionDefaultsToAfterActive()
     const auto first = restored.context(window).tab; const auto second = add(restored, window, "Second");
     QVERIFY(restored.activateTab(first)); const auto inserted = add(restored, window, "After first");
     QCOMPARE(restored.model().group(restored.model().groupForTab(first))->tabs, (QVector<TabId>{first, inserted, second}));
+}
+// As from a list docked at an edge: into the centre, and there into the group
+// used last.
+void TabCreationTest::aTabOpenedFromAnEdgeGoesToTheCentre()
+{
+    WindowManager manager; const auto window = manager.createWindow();
+    const auto list = add(manager, window, "List");
+    QVERIFY(manager.moveTabToEdge(list, Edge::Left, true));
+    QVERIFY(manager.activateTab(list));
+    const auto first = add(manager, window, "First");
+    const auto centre = manager.model().groupForTab(first);
+    QCOMPARE(manager.model().centralGroups(window), QVector<GroupId>{centre});
+    const auto second = manager.addTabToNewGroup(window, {"Second", "test.label", {}}, centre, Placement::Right);
+    QVERIFY(manager.activateTab(first));
+    QVERIFY(manager.activateTab(list));
+    QCOMPARE(manager.model().groupForTab(add(manager, window, "Third")), centre);
+    QVERIFY(manager.activateTab(second));
+    QVERIFY(manager.activateTab(list));
+    QCOMPARE(manager.model().groupForTab(add(manager, window, "Fourth")), manager.model().groupForTab(second));
+    // Named, the group at the edge is as good as any.
+    QCOMPARE(manager.model().groupForTab(add(manager, window, "Fifth", manager.model().groupForTab(list))),
+             manager.model().groupForTab(list));
 }
 void TabCreationTest::catalogValidationIsAtomicAndDisabledCommandsDoNotCreate()
 {

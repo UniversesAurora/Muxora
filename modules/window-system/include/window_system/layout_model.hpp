@@ -62,6 +62,7 @@ struct WindowRecord {
     // independent identities; it never stores tab contents or a layout history.
     std::array<LayoutTree, 4> pinnedRestoreLayouts;
     GroupId activeGroup;
+    GroupId recentCentralGroup; // The last active one in the centre; it may be gone.
 };
 
 // Tab folders (tab strip design 12) gather adjacent tabs of one strip: a
@@ -142,6 +143,10 @@ public:
     [[nodiscard]] GroupId groupForTab(TabId id) const;
     [[nodiscard]] WindowId familyRoot(FamilyId id) const;
     [[nodiscard]] QVector<GroupId> centralGroups(WindowId id) const;
+    // Where a new tab goes that names no group: the active group, or the one
+    // in the centre used last when the active group is at an edge. Null
+    // without a group in the centre; addTab() then creates one.
+    [[nodiscard]] GroupId groupForNewTab(WindowId id) const;
     [[nodiscard]] LayoutTree pinnedLayout(WindowId window, Edge edge) const;
     [[nodiscard]] QVector<TabId> orderedTabs(WindowId id) const;
     [[nodiscard]] QVector<TabId> autoHiddenTabs(WindowId windowId, Edge edge) const;
@@ -299,6 +304,7 @@ public:
 private:
     // Model tests inspect and invalidate the lookup index; hosts never define it.
     friend struct LayoutModelTestAccess;
+    void rememberCentralGroup(WindowRecord& record) const;
     OperationResult transact(const std::function<OperationResult(LayoutModel&)>& operation);
     void rebuildIndex();
     void scanIndex(QHash<TabId, GroupId>& tabGroup, QHash<PaneId, TabId>& paneTab,
