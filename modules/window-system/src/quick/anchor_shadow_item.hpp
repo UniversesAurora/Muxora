@@ -8,15 +8,14 @@
 
 namespace window_system::quick {
 
-// One anchor's bounded contribution. The owning surface excludes patchClip()
-// from its body shadow, or uses incremental pixels during presence animation.
+// One anchor's bounded contribution. The owning surface leaves this region out
+// of its body shadow, or uses incremental pixels during presence animation.
 class AnchorShadowItem final : public QQuickItem {
     Q_OBJECT
 public:
     explicit AnchorShadowItem(QQuickItem* parent = nullptr);
     void setShadow(const SurfaceGeometry& geometry, const ElevationProfile& body,
                    const ElevationProfile& anchor, const ElevationStyle& style, bool incremental = false);
-    [[nodiscard]] QRectF patchClip() const { return patch_.clip; }
     [[nodiscard]] ShadowRenderStats renderStats() const;
 
 protected:

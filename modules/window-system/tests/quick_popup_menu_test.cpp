@@ -436,32 +436,6 @@ private slots:
         QCOMPARE(manager.model().panes(tab), QVector<PaneId>{first});
     }
 
-    void managerMenuRequestsUseTheQuickWindow()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
-        const auto first = manager.addTab(window, {QStringLiteral("First")});
-        const auto second = manager.addTab(window, {QStringLiteral("Second")});
-        const auto folder = manager.createTabFolder({first, second}, QStringLiteral("Folder")); QVERIFY(!folder.isNull());
-        QTRY_VERIFY(workspace.window(window));
-        auto* view = workspace.window(window);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        const auto global = view->mapToGlobal(QPoint(80, 80));
-        manager.showTabFolderMenu(folder, global);
-        QTRY_VERIFY(popup(view));
-        auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        auto* ungroup = namedItem(menu->contentItem(), QStringLiteral("tabFolder.ungroup")); QVERIFY(ungroup);
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, ungroup->mapToScene(ungroup->boundingRect().center()).toPoint());
-        QTRY_VERIFY(!manager.model().folder(folder));
-        QVERIFY(manager.model().tab(first)); QVERIFY(manager.model().tab(second));
-        manager.showGroupMenu(manager.model().groupForTab(first), global);
-        QTRY_VERIFY(popup(view));
-        QTest::keyClick(popup(view), Qt::Key_Escape);
-        QTRY_VERIFY(!popup(view));
-    }
-
     void tabListActionsFollowTheTabAcrossReordering_data()
     {
         QTest::addColumn<QString>("operation");

@@ -5,33 +5,6 @@
 #include <algorithm>
 
 namespace window_system::quick {
-namespace {
-// Subtract an axis-aligned hole from each perimeter quad. At most four
-// pieces remain; texture coordinates still refer to the original sprite.
-std::span<const ElevationPatchQuad> bodyQuads(const ElevationBodyPatch& patch, QSizeF size,
-    qreal radius, const QRectF& excluded, std::array<ElevationPatchQuad, 32>& storage)
-{
-    int count = 0;
-    for (const auto& quad : patch.quads(QRectF(QPointF(), size), radius)) {
-        const auto append = [&](const QRectF& area) {
-            if (area.isEmpty()) return;
-            const auto& d = quad.target; const auto& s = quad.sourcePixels;
-            storage[count++] = {area, {s.x() + (area.x() - d.x()) * s.width() / d.width(),
-                s.y() + (area.y() - d.y()) * s.height() / d.height(),
-                area.width() * s.width() / d.width(), area.height() * s.height() / d.height()}};
-        };
-        const auto cut = quad.target.intersected(excluded);
-        const auto& d = quad.target;
-        if (cut.isEmpty()) { storage[count++] = quad; continue; }
-        append({d.left(), d.top(), d.width(), cut.top() - d.top()});
-        append({d.left(), cut.bottom(), d.width(), d.bottom() - cut.bottom()});
-        append({d.left(), cut.top(), cut.left() - d.left(), cut.height()});
-        append({cut.right(), cut.top(), d.right() - cut.right(), cut.height()});
-    }
-    return {storage.data(), size_t(count)};
-}
-}
-
 BodyShadowItem::BodyShadowItem(QQuickItem* parent) : QQuickItem(parent)
 {
     setFlag(ItemHasContents);
@@ -43,12 +16,6 @@ void BodyShadowItem::setShadow(qreal radius, const ElevationProfile& profile, co
     radius_ = radius; profile_ = profile; style_ = style;
     resourceDirty_ = true;
     prepareResource();
-}
-
-void BodyShadowItem::setExcluded(const QRectF& area)
-{
-    if (excluded_ == area) return;
-    excluded_ = area; ++geometryRevision_; update();
 }
 
 void BodyShadowItem::prepareResource()
@@ -88,13 +55,13 @@ ShadowRenderStats BodyShadowItem::renderStats() const
 QSGNode* BodyShadowItem::updatePaintNode(QSGNode* previous, UpdatePaintNodeData*)
 {
     if (patch_.image.isNull() || width() <= 0 || height() <= 0) { delete previous; return nullptr; }
-    auto* node = previous ? static_cast<ShadowNode*>(previous) : new ShadowNode(32);
+    auto* node = previous ? static_cast<ShadowNode*>(previous) : new ShadowNode(8);
     if (node->syncResource(*window(), patch_.image, resourceRevision_)) {
         textureUploads_.fetch_add(1, std::memory_order_relaxed);
         imageBytesUploaded_.fetch_add(quint64(patch_.image.sizeInBytes()), std::memory_order_relaxed);
     }
-    std::array<ElevationPatchQuad, 32> quads;
-    if (node->syncGeometry(bodyQuads(patch_, size(), preparedRadius_, excluded_, quads), geometryRevision_))
+    const auto quads = patch_.quads(QRectF(QPointF(), size()), preparedRadius_);
+    if (node->syncGeometry(quads, geometryRevision_))
         geometryUpdates_.fetch_add(1, std::memory_order_relaxed);
     return node;
 }

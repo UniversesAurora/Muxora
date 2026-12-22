@@ -326,6 +326,5 @@ void TabStripItem::clearFrame()
 }
 
 qsizetype TabStripItem::labelCount() const { return labels_.size() + departures_.size(); }
-qsizetype TabStripItem::laneCount() const { return lanes_.size(); }
 
 } // namespace window_system::quick

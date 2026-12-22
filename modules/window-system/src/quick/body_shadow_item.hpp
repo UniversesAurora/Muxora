@@ -15,8 +15,6 @@ class BodyShadowItem final : public QQuickItem {
 public:
     explicit BodyShadowItem(QQuickItem* parent = nullptr);
     void setShadow(qreal radius, const ElevationProfile& profile, const ElevationStyle& style);
-    // In local coordinates. An anchor patch contributes this region instead.
-    void setExcluded(const QRectF& area);
     [[nodiscard]] ShadowRenderStats renderStats() const;
 
 protected:
@@ -35,7 +33,6 @@ private:
     bool resourceDirty_ = true;
     quint64 resourceRevision_ = 0;
     quint64 geometryRevision_ = 0;
-    QRectF excluded_;
     std::atomic<quint64> textureUploads_{0};
     std::atomic<quint64> imageBytesUploaded_{0};
     std::atomic<quint64> geometryUpdates_{0};

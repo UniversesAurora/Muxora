@@ -117,7 +117,7 @@ target_link_libraries(WindowSystemCore PUBLIC WindowSystem::Model Qt6::Gui PRIVA
 find_package(Qt6 6.10 REQUIRED GLOBAL COMPONENTS Quick QuickControls2 QuickShapes ShaderTools)
 # The Qt Quick presentation of the manager.
 add_library(WindowSystemQuick STATIC
-    src/quick/path_geometry.cpp src/quick/path_item.cpp src/quick/window_motion.cpp
+    src/quick/path_geometry.cpp src/quick/path_item.cpp
     src/quick/body_shadow_item.cpp src/quick/anchor_shadow_item.cpp
     src/quick/group_surface_item.cpp src/quick/tab_label_text_item.cpp
     src/quick/tab_icon_item.cpp src/quick/tab_label_item.cpp

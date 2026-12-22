@@ -77,16 +77,6 @@ struct TabTitleFade {
                                     : (x - actionEnd + actionFade) / actionFade;
         return std::clamp(cover, 0.0, 1.0);
     }
-
-    [[nodiscard]] qreal coverOpacityAt(qreal x) const
-    {
-        return 1 - std::clamp(actionOpacity, 0.0, 1.0) * coverFactorAt(x);
-    }
-
-    [[nodiscard]] qreal opacityAt(qreal x) const
-    {
-        return cutOpacityAt(x) * coverOpacityAt(x);
-    }
 };
 
 [[nodiscard]] inline TabTitleFade tabLabelTitleFade(const TabLabelPresentation& label,

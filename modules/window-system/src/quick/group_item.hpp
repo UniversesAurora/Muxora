@@ -202,7 +202,6 @@ private:
     bool layingOut_ = false;
     void applyReflow();
     bool reflowQueued_ = false;
-    bool createsHovered_ = false;
     bool columnHovered_ = false;
     bool newTabMenuOpen_ = false;
     QObject* accessibility_;

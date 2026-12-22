@@ -183,12 +183,4 @@ void WindowManager::registerTabGroupCommands()
                 return !detachGroup(c.group, floating ? WindowKind::Floating : WindowKind::Workbench).isNull();
             }, visible);
 }
-void WindowManager::showGroupMenu(GroupId group, QPoint position)
-{
-    const auto* record = d->model.group(group); if (!record) return;
-    auto captured = context(record->windowId); captured.group = group; captured.tab = record->activeTab;
-    const auto* active = d->model.tab(record->activeTab);
-    captured.pane = active ? active->activePane : PaneId{};
-    emit contextMenuRequested(CommandMenuSurface::Group, captured, position);
-}
 } // namespace window_system

@@ -9,7 +9,6 @@
 #include "quick/group_surface_item.hpp"
 #include "quick/tab_label_item.hpp"
 #include "quick/tab_label_text_item.hpp"
-#include "quick/window_motion.hpp"
 #include "docking/surface_geometry.hpp"
 #include "elevation_painting.hpp"
 
@@ -314,13 +313,14 @@ private slots:
         body->setShadow(geometry.bodyRadius, bodyProfile, {});
         anchor->setShadow(geometry, bodyProfile, anchorProfile, {}, incremental);
         anchor->setOpacity(incremental ? 0.5 : 1);
-        body->setExcluded(incremental ? QRectF{} : anchor->patchClip().translated(-geometry.body.topLeft()));
+        // Only an incremental anchor lies over a complete body shadow.
+        body->setVisible(incremental);
         window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
         const auto image = window.grabWindow(); QVERIFY(!image.isNull());
         QImage expected(image.size(), QImage::Format_RGB32); expected.fill(Qt::white);
         expected.setDevicePixelRatio(window.effectiveDevicePixelRatio());
         ElevationRenderer renderer; QPainter painter(&expected);
-        drawBody(painter, renderer, geometry.body, geometry.bodyRadius, bodyProfile, {}, incremental ? QRectF{} : anchor->patchClip());
+        if (incremental) drawBody(painter, renderer, geometry.body, geometry.bodyRadius, bodyProfile, {});
         painter.setOpacity(incremental ? 0.5 : 1);
         drawAnchor(painter, renderer, geometry, bodyProfile, anchorProfile, {}, incremental); painter.end();
         // Samples across the connection and both perimeters detect additive
@@ -337,12 +337,10 @@ private slots:
         input.anchor.translate(shift);
         geometry = translatedSurfaceGeometry(surfaceGeometry(input), delta);
         anchor->setShadow(geometry, bodyProfile, anchorProfile, {}, incremental);
-        body->setExcluded(incremental ? QRectF{} : anchor->patchClip().translated(-geometry.body.topLeft()));
         QVERIFY(!window.grabWindow().isNull());
         QCOMPARE(anchor->renderStats().textureUploads, warmAnchor.textureUploads);
         QCOMPARE(body->renderStats().textureUploads, warmBody.textureUploads);
         QCOMPARE(renderer.cacheStats().generatedImages, images);
-        if (!incremental) QVERIFY(body->renderStats().geometryUpdates > warmBody.geometryUpdates);
         QVERIFY(anchor->renderStats().geometryUpdates > warmAnchor.geometryUpdates);
     }
 
@@ -529,42 +527,6 @@ private slots:
         QCOMPARE(pixelAt(first.grabWindow(), first, {60, 60}), QColor(Qt::black));
     }
 
-    void frameMotion_drivesItemsAndStopsAtRest()
-    {
-        QQuickWindow window;
-        prepareWindow(window);
-        auto* item = new PathItem(window.contentItem()); item->setSize(QSizeF(360, 240));
-        item->setFill(Qt::red);
-        QVERIFY(item->setPath(rectangle({20, 20, 30, 30})));
-        WindowMotion motion;
-        motion.setWindow(&window);
-        connect(&motion, &WindowMotion::valueChanged, item, [item](qreal progress) { item->setX(100 * progress); });
-        QSignalSpy values(&motion, &WindowMotion::valueChanged);
-        QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
-        QSignalSpy animationFrames(&window, &QQuickWindow::afterAnimating);
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        motion.animateTo(1, Motion::Reveal, true);
-        QTRY_VERIFY2_WITH_TIMEOUT(!motion.running(), qPrintable(QStringLiteral("value=%1 values=%2 swaps=%3 animate=%4 visible=%5 exposed=%6 initialized=%7")
-            .arg(motion.value()).arg(values.count()).arg(frames.count()).arg(animationFrames.count())
-            .arg(window.isVisible()).arg(window.isExposed()).arg(window.isSceneGraphInitialized())), 3000);
-        QCOMPARE(motion.value(), qreal(1));
-        QVERIFY(values.count() > 2);
-        QCOMPARE(pixelAt(window.grabWindow(), window, {130, 30}), QColor(Qt::red));
-        QCOMPARE(pixelAt(window.grabWindow(), window, {30, 30}), QColor(Qt::black));
-        // OS expose messages may still request one frame; an idle animation
-        // must not leave a self-sustaining render loop behind.
-        QTest::qWait(100);
-        const auto atRest = frames.count();
-        QTest::qWait(100);
-        QVERIFY(frames.count() - atRest <= 1);
-
-        window.hide();
-        motion.animateTo(0, Motion::Reveal, true);
-        QTest::qWait(motionDuration(Motion::Reveal) + 20);
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QTRY_VERIFY_WITH_TIMEOUT(!motion.running(), 3000);
-        QCOMPARE(motion.value(), qreal(0));
-    }
 };
 
 QTEST_MAIN(QuickRenderingTest)

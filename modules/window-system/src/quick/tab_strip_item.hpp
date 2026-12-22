@@ -31,7 +31,6 @@ public:
     bool setFrame(std::shared_ptr<const TabStripFrame> frame);
     void clearFrame();
     [[nodiscard]] qsizetype labelCount() const;
-    [[nodiscard]] qsizetype laneCount() const;
 
 private:
     struct LaneNode {

@@ -218,8 +218,6 @@ public:
     bool moveTabIntoTab(TabId sourceTab, TabId targetTab, PaneId targetPane = {}, Placement placement = Placement::Right);
     GroupId convertTabToGroup(TabId tab, Placement placement = Placement::Right);
     TabId extractPaneToTab(TabId tab, PaneId pane);
-    void showGroupMenu(GroupId group, QPoint globalPosition);
-    void showTabFolderMenu(FolderId folder, QPoint globalPosition);
     [[nodiscard]] TabOptions tabOptions(TabId tab) const;
     // The title, size and bar choices a window was created or restored with.
     [[nodiscard]] WindowOptions windowOptions(WindowId window) const;
@@ -405,9 +403,7 @@ private:
     bool dispatchShortcutKey(QKeyEvent* key, WindowId window, QObject* receiver);
     // Gives a window just made from `source`'s tabs its options, then shows it.
     WindowId adoptDetachedWindow(WindowId created, WindowId source, WindowKind kind, TabId activate);
-    void showTabMenu(TabId tab, QPoint globalPosition);
     void showPaneMenu(TabId tab, PaneId pane, QPoint globalPosition, QObject* content);
-    void showWindowMenu(WindowId window, QPoint globalPosition);
     bool setBarVisible(WindowId window, WindowBar bar, bool visible);
     void applyWindowViewState(WindowId window);
     void applyWindowViewStates();

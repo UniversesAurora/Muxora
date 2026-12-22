@@ -227,15 +227,4 @@ QString WindowManager::tabFolderDisplayName(FolderId folder) const
     return QCoreApplication::translate("WindowSystem", "Tab folder: %1 (%n tabs)", nullptr, int(tabs.size()))
         .arg(tabs.isEmpty() ? QString() : d->model.tab(tabs.first())->title);
 }
-void WindowManager::showTabFolderMenu(FolderId folder, QPoint position)
-{
-    const auto tabs = d->model.folderTabs(folder);
-    const auto* record = d->model.group(d->model.groupForFolder(folder));
-    if (tabs.isEmpty() || !record) return;
-    auto captured = context(record->windowId); captured.group = record->id;
-    // The current tab when it is in the folder, else the folder's first.
-    captured.tab = tabs.contains(record->activeTab) ? record->activeTab : tabs.first();
-    captured.pane = d->model.tab(captured.tab)->activePane;
-    emit contextMenuRequested(CommandMenuSurface::TabFolder, captured, position);
-}
 } // namespace window_system

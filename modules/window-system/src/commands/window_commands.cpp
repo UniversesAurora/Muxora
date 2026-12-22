@@ -506,22 +506,6 @@ void WindowManager::registerWindowCommands()
     add("layout.setEdgeExtent", QCoreApplication::translate("WindowSystem", "Set pinned sidebar region size"), "layout", {},
         [this](const CommandContext& c) { const auto result = d->model.setEdgeGroupExtent(c.args.value("group").toUuid(), c.args.value("extent").toInt()); if (result) { d->drag->releaseForMutation(); emit layoutChanged(); } return result.ok; });
 }
-void WindowManager::showTabMenu(TabId tab, QPoint global)
-{
-    if (!d->model.tab(tab)) return;
-    const auto group = d->model.groupForTab(tab); const auto window = d->model.group(group)->windowId;
-    auto captured = context(window);
-    // A context menu targets the clicked label without navigating away from
-    // the content the user is currently reading (including an open peek).
-    captured.group = group; captured.tab = tab; captured.pane = d->model.tab(tab)->activePane;
-    emit contextMenuRequested(CommandMenuSurface::Tab, captured, global);
-}
-void WindowManager::showWindowMenu(WindowId window, QPoint global)
-{
-    const auto* record = d->model.window(window); if (!record) return;
-    const auto captured = context(window);
-    emit contextMenuRequested(CommandMenuSurface::Window, captured, global);
-}
 void WindowManager::showPaneMenu(TabId tab, PaneId pane, QPoint global, QObject* content)
 {
     if (!d->model.panes(tab).contains(pane)) return;
