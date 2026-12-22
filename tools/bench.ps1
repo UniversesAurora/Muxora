@@ -39,7 +39,7 @@ try {
         Remove-OutputItem $taskBuild (Join-Path $taskRepository 'out')
     }
     Invoke-Checked $taskCmake @('-S', $taskRepository, '-B', $taskBuild, '-G', 'Ninja',
-        '-DCMAKE_BUILD_TYPE=Release', "-DCMAKE_PREFIX_PATH=$taskQt",
+        '-DCMAKE_BUILD_TYPE=Release', "-DCMAKE_PREFIX_PATH=$taskQt;$(Install-Packages $taskToolchain $taskRepository)",
         "-DCMAKE_CXX_COMPILER=$($taskToolchain.Compiler)", "-DCMAKE_MAKE_PROGRAM=$taskNinja",
         '-DBUILD_TESTING=OFF', '-DWINDOW_SYSTEM_BUILD_BENCHMARKS=ON', '-DTERMINAL_VIEW_BUILD_BENCHMARKS=ON')
     if ($Terminal) {

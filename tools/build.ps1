@@ -31,15 +31,16 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 }
 try {
     New-Item -ItemType Directory -Path (Split-Path -Parent $taskLocalFile) -Force | Out-Null
+    $taskPrefixPath = "$QtRoot;$(Install-Packages $taskToolchain $taskRepository)"
     @{ qtRoot = $QtRoot; compiler = $taskCompiler; toolchain = $taskToolchain.Kind } | ConvertTo-Json |
         Set-Content -LiteralPath $taskLocalFile -Encoding utf8NoBOM
     $taskUserPresets = @{
         version = 6
         configurePresets = @(
             @{ name = 'dev-debug'; inherits = 'debug'; cacheVariables = @{
-                CMAKE_PREFIX_PATH = $QtRoot; CMAKE_CXX_COMPILER = $taskCompiler; CMAKE_MAKE_PROGRAM = $taskNinja } },
+                CMAKE_PREFIX_PATH = $taskPrefixPath; CMAKE_CXX_COMPILER = $taskCompiler; CMAKE_MAKE_PROGRAM = $taskNinja } },
             @{ name = 'dev-release'; inherits = 'release'; cacheVariables = @{
-                CMAKE_PREFIX_PATH = $QtRoot; CMAKE_CXX_COMPILER = $taskCompiler; CMAKE_MAKE_PROGRAM = $taskNinja } }
+                CMAKE_PREFIX_PATH = $taskPrefixPath; CMAKE_CXX_COMPILER = $taskCompiler; CMAKE_MAKE_PROGRAM = $taskNinja } }
         )
     }
     $taskUserPresets | ConvertTo-Json -Depth 8 |
@@ -92,7 +93,9 @@ try {
             Reset-ManagedDeployment $taskPackageDirectory (Join-Path $taskRepository 'out')
             Copy-Item -LiteralPath $taskExecutable -Destination $taskPackageDirectory -Force
             $taskPackagedExe = Join-Path $taskPackageDirectory 'muxora.exe'
-            Copy-Item -LiteralPath (Join-Path $taskBuild 'bin/ghostty-vt.dll') -Destination $taskPackageDirectory -Force
+            foreach ($taskLibrary in $taskLibraries) {
+                Copy-Item -LiteralPath (Join-Path $taskBuild "bin/$taskLibrary") -Destination $taskPackageDirectory -Force
+            }
             Invoke-Checked (Join-Path $QtRoot 'bin/windeployqt.exe') @(
                 '--dir', $taskPackageDirectory, '--no-translations',
                 # The Visual C++ runtime is copied below from Visual Studio's redist directory.

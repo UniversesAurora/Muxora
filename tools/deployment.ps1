@@ -1,4 +1,8 @@
 # Shared deployment operations. All recursive mutations stay within out/.
+
+# Libraries of the application besides Qt, which the build puts beside it.
+$taskLibraries = @('ghostty-vt.dll')
+
 function Assert-OutputPath([string]$Path, [string]$OutputRoot) {
     $taskRoot = [IO.Path]::GetFullPath($OutputRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
     $taskTarget = [IO.Path]::GetFullPath($Path)
@@ -42,7 +46,8 @@ function Get-ManagedDeploymentItems([string]$Directory) {
                 $taskItem.Name -like 'Qt6*.dll' -or $taskItem.Name -like 'libgcc_s_*.dll' -or
                 # Visual C++ runtime copied app-local by an MSVC build.
                 $taskItem.Name -like 'msvcp140*.dll' -or $taskItem.Name -like 'vcruntime140*.dll' -or
-                $taskItem.Name -in @('concrt140.dll', 'vccorlib140.dll', 'dxcompiler.dll', 'dxil.dll', 'ghostty-vt.dll')))) {
+                $taskItem.Name -in @('concrt140.dll', 'vccorlib140.dll', 'dxcompiler.dll', 'dxil.dll') -or
+                $taskItem.Name -in $taskLibraries))) {
             $taskItem
         }
     }

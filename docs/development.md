@@ -12,7 +12,9 @@ $qtKit = "换成 Qt 安装目录/6.12.0/msvc2022_64"
 pwsh tools/build.ps1 -Configuration Debug -QtRoot $qtKit -Test -TestLabel "model|widget"
 ```
 
-`tools/toolchain.ps1` 供各脚本共用。它按 `-QtRoot` 参数、环境变量 `QT_ROOT`、仓库旁的 `../sdk/Qt/<版本>/msvc2022_64`、不提交的 `.local/sdk.json` 的顺序找套件，载入 Visual Studio 环境，核对编译器版本，编译器换了会先清空构建目录。首次配置会下载固定版本的 Lua 源码。找到工具后，脚本把位置写进 `.local/sdk.json`。
+`tools/toolchain.ps1` 供各脚本共用。它按 `-QtRoot` 参数、环境变量 `QT_ROOT`、仓库旁的 `../sdk/Qt/<版本>/msvc2022_64`、不提交的 `.local/sdk.json` 的顺序找套件，载入 Visual Studio 环境，核对编译器版本，编译器换了会先清空构建目录。首次配置会下载固定版本的 Lua 源码和 libghostty-vt。找到工具后，脚本把位置写进 `.local/sdk.json`。
+
+libssh 由 vcpkg 按 `vcpkg.json` 编译，装在 `out/vcpkg/`，各构建目录共用。脚本用 Visual Studio 自带的 vcpkg（安装时勾选“vcpkg 包管理器”），设了 `VCPKG_ROOT` 就用那一份。第一次要几分钟，之后只在 `vcpkg.json`、`vcpkg-configuration.json` 或 `third_party/vcpkg-ports/` 改动后重编。
 
 升级 Qt 时与旧版本并行安装，用单独的构建目录验证，通过后再切换。
 

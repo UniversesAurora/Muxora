@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "dependencies": [
+    {
+      "name": "libssh",
+      "default-features": false,
+      "features": [
+        "server"
+      ]
+    }
+  ],
+  "builtin-baseline": "d0ea64a3e4df914ed4c7338015edfee54def1a87"
+}

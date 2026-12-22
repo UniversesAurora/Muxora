@@ -178,6 +178,29 @@ function Enter-Toolchain([string]$QtRoot) {
     return [pscustomobject]$taskState
 }
 
+# Builds the libraries vcpkg.json names, unless that was done since it changed,
+# and returns where find_package finds them. Uses VCPKG_ROOT or the vcpkg that
+# comes with Visual Studio.
+function Install-Packages($Toolchain, [string]$Repository) {
+    $taskInstalled = Join-Path $Repository 'out/vcpkg'
+    $taskStamp = Join-Path $taskInstalled 'installed.txt'
+    $taskInputs = @(Get-Item -LiteralPath (Join-Path $Repository 'vcpkg.json'), (Join-Path $Repository 'vcpkg-configuration.json')) +
+        @(Get-ChildItem -LiteralPath (Join-Path $Repository 'third_party/vcpkg-ports') -File -Recurse)
+    $taskNewest = ($taskInputs.LastWriteTimeUtc | Measure-Object -Maximum).Maximum
+    if (-not (Test-Path -LiteralPath $taskStamp) -or (Get-Item -LiteralPath $taskStamp).LastWriteTimeUtc -lt $taskNewest) {
+        $taskRoot = @($env:VCPKG_ROOT, (Join-Path "$env:VSINSTALLDIR" 'VC/vcpkg')) |
+            Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'vcpkg.exe')) } | Select-Object -First 1
+        if (-not $taskRoot) { throw 'vcpkg was not found. Add the vcpkg component to Visual Studio or set VCPKG_ROOT.' }
+        Push-Location -LiteralPath $Repository
+        try {
+            & (Join-Path $taskRoot 'vcpkg.exe') install --vcpkg-root $taskRoot --triplet x64-windows "--x-install-root=$taskInstalled" | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "vcpkg failed with exit code $LASTEXITCODE" }
+        } finally { Pop-Location }
+        Set-Content -LiteralPath $taskStamp -Value $Toolchain.Description -Encoding utf8NoBOM
+    }
+    return Join-Path $taskInstalled 'x64-windows'
+}
+
 function Exit-Toolchain($Toolchain) {
     if (-not $Toolchain) { return }
     foreach ($taskName in $Toolchain.SavedEnvironment.Keys) {
