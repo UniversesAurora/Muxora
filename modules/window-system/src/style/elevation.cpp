@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT
 #include "elevation.hpp"
+#include "rounded_path.hpp"
 #include <window_system/ui_scale.hpp>
 
 #include <QCache>
 #include <QImage>
 #include <QElapsedTimer>
 #include <QPainter>
-#include <QPainterPathStroker>
 #include <QRegion>
 #include <QString>
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <utility>
 
 namespace window_system {
@@ -30,20 +31,26 @@ struct Patch : ElevationBodyPatch {
     int cost() const { return std::max(1, int((image.sizeInBytes() + 1023) / 1024)); }
 };
 
-QImage mask(const QPainterPath& path, const QRectF& bounds, qreal ratio, bool contour = false)
+// The fill drawn above antialiases its own edge. Shadow and edge line must
+// lie under all of those pixels at full strength: with a complementary edge
+// both would cover a curve's pixels only partly, the background would show
+// through, and the line would look thinner there than along straight edges.
+constexpr qreal underlapPixels = 1.5;
+
+// The path's coverage, grown (or shrunk) by `grow` logical pixels.
+QImage mask(const QPainterPath& path, const QRectF& bounds, qreal ratio, qreal grow = 0)
 {
-    QImage result(QSize(qCeil(bounds.width() * ratio), qCeil(bounds.height() * ratio)), QImage::Format_ARGB32_Premultiplied);
+    QImage result(QSize(qCeil(bounds.width() * ratio - 1e-6), qCeil(bounds.height() * ratio - 1e-6)), QImage::Format_ARGB32_Premultiplied);
     result.fill(Qt::transparent);
     QPainter painter(&result);
     painter.scale(ratio, ratio);
     painter.translate(-bounds.topLeft());
     painter.setRenderHint(QPainter::Antialiasing);
-    if (contour) {
-        QPainterPathStroker stroker;
-        stroker.setWidth(2);
-        stroker.setJoinStyle(Qt::RoundJoin);
-        painter.fillPath(stroker.createStroke(path).subtracted(path), Qt::white);
-    } else painter.fillPath(path, Qt::white);
+    painter.fillPath(path, Qt::white);
+    if (grow != 0) {
+        if (grow < 0) painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+        painter.strokePath(path, QPen(Qt::white, 2 * std::abs(grow), Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin));
+    }
     return result;
 }
 
@@ -117,32 +124,33 @@ QVector<float> gaussian(const QVector<float>& source, QSize size, qreal blur)
     return result;
 }
 
-struct Coverage {
-    QVector<float> inside;
-    QVector<float> shadow;
-    QVector<float> edge;
-};
-
-Coverage coverage(const QPainterPath& path, const QRectF& bounds, qreal ratio,
-                  const ElevationProfile& profile, const ElevationStyle& style)
+// Where the fill hides everything below it.
+QVector<float> coveredBy(const QPainterPath& path, const QRectF& bounds, qreal ratio)
 {
-    Coverage result;
-    if (path.isEmpty()) {
-        const int count = qCeil(bounds.width() * ratio) * qCeil(bounds.height() * ratio);
-        result.inside.resize(count); result.shadow.resize(count); result.edge.resize(count);
-        return result;
-    }
-    const QImage silhouette = mask(path, bounds, ratio);
-    result.inside = alpha(silhouette);
-    result.shadow.resize(result.inside.size());
-    result.edge = alpha(mask(path, bounds, ratio, true));
-    for (auto& value : result.edge) value *= float(profile.edgeOpacity);
+    return alpha(mask(path, bounds, ratio, -underlapPixels / ratio));
+}
+
+// The one-pixel line around the path, reaching under the fill as well.
+QVector<float> edgeLine(const QPainterPath& path, const QRectF& bounds, qreal ratio, const QVector<float>& covered)
+{
+    auto result = alpha(mask(path, bounds, ratio, 1));
+    for (qsizetype index = 0; index < result.size(); ++index) result[index] = std::max(0.0f, result[index] - covered[index]);
+    return result;
+}
+
+// The shadow the path casts, also below the path itself.
+QVector<float> castShadow(const QPainterPath& path, const QRectF& bounds, qreal ratio,
+                          const ElevationProfile& profile, const ElevationStyle& style)
+{
+    const QSize size(qCeil(bounds.width() * ratio - 1e-6), qCeil(bounds.height() * ratio - 1e-6));
+    QVector<float> result(size.width() * size.height());
+    if (path.isEmpty()) return result;
     const qreal influence = std::max(profile.key.blur + std::abs(profile.key.offset),
                                      profile.ambient.blur + std::abs(profile.ambient.offset));
     const int padding = qCeil(influence * ratio) + 1;
     const QRectF paddedBounds(bounds.topLeft() - QPointF(padding / ratio, padding / ratio),
-                             QSizeF((silhouette.width() + 2 * padding) / ratio,
-                                    (silhouette.height() + 2 * padding) / ratio));
+                             QSizeF((size.width() + 2 * padding) / ratio,
+                                    (size.height() + 2 * padding) / ratio));
     // A large body's edge crosses this local image. Keep convolution input
     // beyond its crop so the crop does not create an artificial shadow edge.
     const auto paddedMask = mask(path, paddedBounds, ratio);
@@ -153,9 +161,9 @@ Coverage coverage(const QPainterPath& path, const QRectF& bounds, qreal ratio,
         const qreal opacity = std::min(qreal(0.5), layer.opacity * style.shadowMultiplier);
         // The offset is vertical: each output row interpolates the same two
         // blurred rows by the same fraction.
-        const int width = silhouette.width(), stride = paddedMask.width(), rows = paddedMask.height();
-        float* shadow = result.shadow.data();
-        for (int y = 0; y < silhouette.height(); ++y) {
+        const int width = size.width(), stride = paddedMask.width(), rows = paddedMask.height();
+        float* shadow = result.data();
+        for (int y = 0; y < size.height(); ++y) {
             const qreal position = y + padding - layer.offset * ratio;
             const int first = qFloor(position);
             const qreal fraction = position - first;
@@ -201,6 +209,15 @@ QRgb missing(QRgb desired, QRgb existing)
     return qRgba(channel(target[0], base[0]), channel(target[1], base[1]), channel(target[2], base[2]), qRound(255 * addedAlpha));
 }
 
+// Adds coordinates to a key. Written as text they took longer than the lookup.
+void appendCoordinates(QString& key, std::initializer_list<qreal> values)
+{
+    for (const qreal value : values) {
+        const auto steps = quint32(qRound(value * 1024));
+        key += QChar(ushort(steps >> 16)); key += QChar(ushort(steps));
+    }
+}
+
 QString keyFor(const ElevationProfile& profile, const ElevationStyle& style, qreal ratio)
 {
     return QStringLiteral("%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11")
@@ -216,6 +233,20 @@ void highContrast(QPainter& painter, const QPainterPath& path, const ElevationSt
     painter.setBrush(Qt::NoBrush);
     painter.setPen(QPen(style.focused ? style.focusBorder : style.contrastBorder, style.focused ? 2 : 1));
     painter.drawPath(path);
+}
+
+// Images start and end on whole device pixels from the edges they surround.
+// Off by a fraction, filtering would smear the one-pixel line.
+qreal wholePixels(qreal length, qreal ratio) { return std::ceil(length * ratio - 1e-6) / ratio; }
+
+// The anchor with its shoulders and `extent` around them.
+QRectF anchorBounds(const SurfaceGeometry& geometry, qreal extent, qreal ratio)
+{
+    const auto path = geometry.anchorPath.boundingRect();
+    const auto& anchor = geometry.anchor;
+    const auto around = [extent, ratio](qreal overhang) { return wholePixels(std::ceil(overhang - 1e-6) + extent, ratio); };
+    return anchor.adjusted(-around(anchor.left() - path.left()), -around(anchor.top() - path.top()),
+                           around(path.right() - anchor.right()), around(path.bottom() - anchor.bottom()));
 }
 
 qreal anchorExtent(const ElevationProfile& body, const ElevationProfile& anchor)
@@ -242,11 +273,13 @@ UniformRun uniformRun(const SurfaceGeometry& geometry, const QRectF& bounds, qre
     std::sort(features.begin(), features.end());
     const qreal start = horizontal ? bounds.left() : bounds.top();
     const int lines = qCeil((horizontal ? bounds.width() : bounds.height()) * ratio);
+    // The same shape elsewhere differs in its last digits, not in its lines.
+    constexpr qreal rounding = 1e-6;
     int first = 0, last = -1;
     for (qsizetype index = 0; index + 1 < features.size(); ++index) {
         // Line centers at least `reach` from the features on both sides.
-        const int from = std::max(0, qCeil((features[index] + reach - start) * ratio - 0.5));
-        const int to = std::min(lines - 1, qFloor((features[index + 1] - reach - start) * ratio - 0.5));
+        const int from = std::max(0, qCeil((features[index] + reach - start) * ratio - 0.5 - rounding));
+        const int to = std::min(lines - 1, qFloor((features[index + 1] - reach - start) * ratio - 0.5 + rounding));
         if (to - from > last - first) { first = from; last = to; }
     }
     // Keep a uniform line on each side of the repeated one, for filtering.
@@ -399,9 +432,7 @@ void ElevationRenderer::paintBody(QPainter& painter, const QRectF& body, qreal r
         painter.setClipPath(surrounding.subtracted(local), Qt::IntersectClip);
     }
     if (style.highContrast) {
-        QPainterPath path;
-        path.addRoundedRect(body, radius, radius);
-        highContrast(painter, path, style);
+        highContrast(painter, roundedRectangle(body, radius), style);
         painter.restore();
         return;
     }
@@ -424,27 +455,27 @@ ElevationBodyPatch ElevationRenderer::bodyPatch(qreal radius, const ElevationPro
     if (!patch) {
         QElapsedTimer started; started.start();
         const auto margins = elevationMargins(elevation);
-        const qreal spread = qCeil(std::max({margins.left(), margins.top(), margins.bottom()})) + 1;
-        const qreal inset = qCeil(radius + spread);
-        const QRectF spriteBody(spread, spread, 2 * inset + 1, 2 * inset + 1);
+        const qreal spread = wholePixels(qCeil(std::max({margins.left(), margins.top(), margins.bottom()})) + 1, ratio);
+        const qreal side = 2 * (wholePixels(cornerReach(radius), ratio) + spread) + wholePixels(1, ratio);
+        const QRectF spriteBody(spread, spread, side, side);
         const QRectF bounds(0, 0, spriteBody.width() + 2 * spread, spriteBody.height() + 2 * spread);
-        QPainterPath path;
-        path.addRoundedRect(spriteBody, radius, radius);
+        const auto path = roundedRectangle(spriteBody, radius);
         owned = std::make_unique<Patch>();
         owned->bounds = bounds; owned->bodyInset = spread; owned->devicePixelRatio = ratio;
-        owned->image = QImage(QSize(qCeil(bounds.width() * ratio), qCeil(bounds.height() * ratio)), QImage::Format_ARGB32_Premultiplied);
+        owned->image = QImage(QSize(qCeil(bounds.width() * ratio - 1e-6), qCeil(bounds.height() * ratio - 1e-6)), QImage::Format_ARGB32_Premultiplied);
         if (style.highContrast) {
             owned->image.fill(Qt::transparent);
             QPainter painter(&owned->image);
             painter.scale(ratio, ratio);
             highContrast(painter, path, style);
         } else {
-            const auto values = coverage(path, bounds, ratio, elevation, style);
+            const auto shadow = castShadow(path, bounds, ratio, elevation, style);
+            const auto covered = coveredBy(path, bounds, ratio), edge = edgeLine(path, bounds, ratio, covered);
             for (int y = 0; y < owned->image.height(); ++y) {
                 auto* row = reinterpret_cast<QRgb*>(owned->image.scanLine(y));
                 for (int x = 0; x < owned->image.width(); ++x) {
                     const int at = y * owned->image.width() + x;
-                    row[x] = colored(values.shadow[at] * (1 - values.inside[at]), values.edge[at], style);
+                    row[x] = colored(shadow[at] * (1 - covered[at]), edge[at] * elevation.edgeOpacity, style);
                 }
             }
         }
@@ -494,8 +525,8 @@ std::array<ElevationPatchQuad, 8> ElevationBodyPatch::quads(const QRectF& body, 
 {
     const qreal ratio = devicePixelRatio;
     const qreal margin = bodyInset;
-    const qreal edge = std::min({radius + margin, body.width() / 2, body.height() / 2});
-    const qreal sourceEdge = radius + margin;
+    const qreal sourceEdge = wholePixels(cornerReach(radius), ratio) + margin;
+    const qreal edge = std::min({sourceEdge, body.width() / 2, body.height() / 2});
     const std::array<qreal, 4> sx{0, margin + sourceEdge, bounds.width() - margin - sourceEdge, bounds.width()};
     const std::array<qreal, 4> sy{0, margin + sourceEdge, bounds.height() - margin - sourceEdge, bounds.height()};
     const std::array<qreal, 4> dx{body.left() - margin, body.left() + edge, body.right() - edge, body.right() + margin};
@@ -536,7 +567,7 @@ ElevationAnchorPatch ElevationRenderer::anchorPatch(const SurfaceGeometry& place
 {
     if (placed.anchorPath.isEmpty() || (placed.compact && anchorElevation.key.opacity <= 0)) return {};
     const qreal extent = anchorExtent(bodyElevation, anchorElevation);
-    const QRectF placedBounds = placed.anchorPath.boundingRect().adjusted(-extent, -extent, extent, extent);
+    const QRectF placedBounds = anchorBounds(placed, extent, ratio);
     const QRectF clip = surfaceShadowClip(placed, extent);
     // Rasterize the anchor without its middle, where every line is the same;
     // its length then does not change the image. The blur and the edge
@@ -564,19 +595,20 @@ ElevationAnchorPatch ElevationRenderer::anchorPatch(const SurfaceGeometry& place
     // reuses its sprite instead of blurring on every pointer move.
     QRectF localBody = geometry.body.isEmpty() ? QRectF{} : geometry.body.translated(-origin);
     if (!geometry.body.isEmpty()) {
-        if (localBody.left() + geometry.bodyRadius < -extent) localBody.setLeft(-extent - geometry.bodyRadius - 1);
-        if (localBody.right() - geometry.bodyRadius > bounds.width() + extent)
-            localBody.setRight(bounds.width() + extent + geometry.bodyRadius + 1);
-        if (localBody.top() + geometry.bodyRadius < -extent) localBody.setTop(-extent - geometry.bodyRadius - 1);
-        if (localBody.bottom() - geometry.bodyRadius > bounds.height() + extent)
-            localBody.setBottom(bounds.height() + extent + geometry.bodyRadius + 1);
+        const qreal reach = cornerReach(geometry.bodyRadius);
+        if (localBody.left() + reach < -extent) localBody.setLeft(-extent - reach - 1);
+        if (localBody.right() - reach > bounds.width() + extent)
+            localBody.setRight(bounds.width() + extent + reach + 1);
+        if (localBody.top() + reach < -extent) localBody.setTop(-extent - reach - 1);
+        if (localBody.bottom() - reach > bounds.height() + extent)
+            localBody.setBottom(bounds.height() + extent + reach + 1);
     }
     for (const auto& rect : {localBody, bounds.translated(-origin)})
-        key += QStringLiteral(":%1,%2,%3,%4").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
-    key += QStringLiteral(":%1").arg(geometry.bodyRadius);
+        appendCoordinates(key, {rect.x(), rect.y(), rect.width(), rect.height()});
+    appendCoordinates(key, {geometry.bodyRadius});
     for (int index = 0; index < localPath.elementCount(); ++index) {
         const auto element = localPath.elementAt(index);
-        key += QStringLiteral(":%1,%2,%3").arg(element.type).arg(element.x).arg(element.y);
+        appendCoordinates(key, {qreal(element.type), element.x, element.y});
     }
     const Patch* patch = cache_->patches.object(key);
     std::unique_ptr<Patch> owned;
@@ -584,25 +616,30 @@ ElevationAnchorPatch ElevationRenderer::anchorPatch(const SurfaceGeometry& place
         QElapsedTimer started; started.start();
         owned = std::make_unique<Patch>();
         owned->bounds = bounds.translated(-origin);
-        owned->image = QImage(QSize(qCeil(bounds.width() * ratio), qCeil(bounds.height() * ratio)), QImage::Format_ARGB32_Premultiplied);
+        owned->image = QImage(QSize(qCeil(bounds.width() * ratio - 1e-6), qCeil(bounds.height() * ratio - 1e-6)), QImage::Format_ARGB32_Premultiplied);
         if (style.highContrast) {
             owned->image.fill(Qt::transparent);
             QPainter painter(&owned->image);
             painter.scale(ratio, ratio); painter.translate(-origin);
             anchorBorder(painter, geometry, style, clip);
         } else {
-            const auto body = coverage(geometry.bodyPath, bounds, ratio, bodyElevation, style);
-            const auto anchor = coverage(geometry.anchorPath, bounds, ratio, anchorElevation, style);
-            const auto mergedInside = alpha(mask(geometry.mergedPath, bounds, ratio));
-            const auto mergedEdge = alpha(mask(geometry.mergedPath, bounds, ratio, true));
+            const auto bodyShadow = castShadow(geometry.bodyPath, bounds, ratio, bodyElevation, style);
+            const auto anchorShadow = castShadow(geometry.anchorPath, bounds, ratio, anchorElevation, style);
+            const auto mergedCovered = coveredBy(geometry.mergedPath, bounds, ratio);
+            const auto mergedEdge = edgeLine(geometry.mergedPath, bounds, ratio, mergedCovered);
+            QVector<float> bodyCovered, bodyEdge;
+            if (incremental) {
+                bodyCovered = coveredBy(geometry.bodyPath, bounds, ratio);
+                bodyEdge = edgeLine(geometry.bodyPath, bounds, ratio, bodyCovered);
+            }
             for (int y = 0; y < owned->image.height(); ++y) {
                 auto* row = reinterpret_cast<QRgb*>(owned->image.scanLine(y));
                 for (int x = 0; x < owned->image.width(); ++x) {
                     const int at = y * owned->image.width() + x;
-                    const qreal shadow = std::max(body.shadow[at], anchor.shadow[at]) * (1 - mergedInside[at]);
+                    const qreal shadow = std::max(bodyShadow[at], anchorShadow[at]) * (1 - mergedCovered[at]);
                     const qreal edge = mergedEdge[at] * std::max(bodyElevation.edgeOpacity, anchorElevation.edgeOpacity);
                     const QRgb desired = colored(shadow, edge, style);
-                    row[x] = incremental ? missing(desired, colored(body.shadow[at] * (1 - body.inside[at]), body.edge[at], style)) : desired;
+                    row[x] = incremental ? missing(desired, colored(bodyShadow[at] * (1 - bodyCovered[at]), bodyEdge[at] * bodyElevation.edgeOpacity, style)) : desired;
                 }
             }
         }
@@ -611,6 +648,61 @@ ElevationAnchorPatch ElevationRenderer::anchorPatch(const SurfaceGeometry& place
         if (owned->cost() <= cacheBudgetKiB) cache_->patches.insert(key, owned.release(), patch->cost());
     }
     return {patch->image, placedBounds, clip, horizontal ? Qt::Horizontal : Qt::Vertical, run.at, run.count};
+}
+
+QImage ElevationRenderer::outsideCorner(const SurfaceGeometry& geometry, const QRectF& area,
+    const ElevationProfile& bodyElevation, const ElevationProfile& anchorElevation,
+    const ElevationStyle& style, qreal ratio, const QColor& background)
+{
+    // Only what is near the corner matters, whatever the size of the body.
+    const qreal extent = anchorExtent(bodyElevation, anchorElevation);
+    QString key = QStringLiteral("corner:%1:%2:%3:%4:%5:%6:").arg(qRound(area.width() * ratio)).arg(qRound(area.height() * ratio)).arg(background.rgba())
+        .arg(style.highContrast).arg(style.focused).arg((style.focused ? style.focusBorder : style.contrastBorder).rgba())
+        + keyFor(bodyElevation, style, ratio) + QLatin1Char(':') + keyFor(anchorElevation, style, ratio);
+    const auto near = [&](qreal value, qreal from, qreal to) { return std::clamp(value - from, -4 * extent, to - from + 4 * extent); };
+    for (const auto* path : {&geometry.bodyPath, &geometry.anchorPath, &geometry.mergedPath}) {
+        key += QLatin1Char('|');
+        for (int index = 0; index < path->elementCount(); ++index) {
+            const auto element = path->elementAt(index);
+            appendCoordinates(key, {qreal(element.type), near(element.x, area.left(), area.right()),
+                                    near(element.y, area.top(), area.bottom())});
+        }
+    }
+    if (const auto* cached = cache_->patches.object(key)) return cached->image;
+    QElapsedTimer started; started.start();
+    auto owned = std::make_unique<Patch>();
+    QImage image(QSize(qRound(area.width() * ratio), qRound(area.height() * ratio)), QImage::Format_ARGB32_Premultiplied);
+    image.fill(background);
+    if (style.highContrast) {
+        QPainter painter(&image);
+        painter.scale(ratio, ratio); painter.translate(-area.topLeft());
+        highContrast(painter, geometry.mergedPath, style);
+    } else {
+        const auto body = castShadow(geometry.bodyPath, area, ratio, bodyElevation, style);
+        const auto anchor = castShadow(geometry.anchorPath, area, ratio, anchorElevation, style);
+        const auto line = edgeLine(geometry.mergedPath, area, ratio, coveredBy(geometry.mergedPath, area, ratio));
+        const qreal edgeOpacity = std::max(bodyElevation.edgeOpacity, anchorElevation.edgeOpacity);
+        QImage shadow(image.size(), QImage::Format_ARGB32_Premultiplied);
+        for (int y = 0; y < shadow.height(); ++y) {
+            auto* row = reinterpret_cast<QRgb*>(shadow.scanLine(y));
+            for (int x = 0; x < shadow.width(); ++x) {
+                const int at = y * shadow.width() + x;
+                row[x] = colored(std::max(body[at], anchor[at]), line[at] * edgeOpacity, style);
+            }
+        }
+        QPainter(&image).drawImage(0, 0, shadow);
+    }
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.scale(ratio, ratio); painter.translate(-area.topLeft());
+    painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+    painter.fillPath(geometry.mergedPath, Qt::white);
+    painter.end();
+    owned->image = image;
+    cache_->generated(image, started);
+    const int cost = owned->cost();
+    if (cost <= cacheBudgetKiB) cache_->patches.insert(key, owned.release(), cost);
+    return image;
 }
 
 void ElevationRenderer::paintAnchors(QPainter& painter, const QVector<ElevatedAnchor>& anchors,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_strip_item.hpp"
+#include "style/rounded_path.hpp"
 
 #include "docking/surface_geometry.hpp"
 #include "masked_item.hpp"
@@ -165,7 +166,7 @@ bool TabStripItem::syncDecorations()
         const auto& source = frame_->scrollbars[index];
         const qreal radius = std::min(source.thumb.width(), source.thumb.height()) / 2.0;
         QPainterPath path;
-        path.addRoundedRect(QRectF(source.thumb), radius, radius);
+        path.addPath(roundedRectangle(QRectF(source.thumb), radius));
         auto color = frame_->style->palette.text;
         color.setAlphaF(color.alphaF() * (source.emphasized ? 0.38 : 0.22));
         accepted = syncPath(scrollbars_[index], scrollbarPaths_[index], path, color) && accepted;
@@ -191,7 +192,7 @@ bool TabStripItem::syncLaneDecorations(LaneNode& lane, const TabStripLaneFrame& 
         const auto& line = source.folderLines[index];
         const qreal radius = std::min(line.area.width(), line.area.height()) / 2.0;
         QPainterPath path;
-        path.addRoundedRect(QRectF(line.area.translated(-origin)), radius, radius);
+        path.addPath(roundedRectangle(QRectF(line.area.translated(-origin)), radius));
         accepted = syncPath(lane.lines[index], lane.linePaths[index], path, line.color) && accepted;
     }
     lane.outline->setVisible(bool(source.folderOutline));

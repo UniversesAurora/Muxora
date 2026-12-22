@@ -35,6 +35,7 @@ private:
                      const TabStripLabelStyle& style, bool mainIconVisible);
     void syncElevation(const TabLabelPresentation& label, const TabLabelPresentation& local,
                        const TabStripLabelStyle& style);
+    bool syncFill(const TabLabelPresentation& label, const QPainterPath& contour);
     bool syncAction(const TabLabelPresentation& label, const TabLabelPresentation& local,
                     const TabStripLabelStyle& style);
     std::tuple<QSize, TabShape, int, int, bool, bool> outlineKey_;
@@ -44,6 +45,7 @@ private:
     bool needsContentClip_ = false;
     AnchorShadowItem* shadow_ = nullptr;
     BodyShadowItem* border_ = nullptr;
+    QQuickItem* surfaceArea_ = nullptr;
     PathItem* surface_ = nullptr;
     MaskedItem* content_ = nullptr;
     TabCoverageItem* coverage_ = nullptr;

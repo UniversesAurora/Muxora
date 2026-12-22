@@ -4,6 +4,7 @@
 // and a vertical column resized, folded and peeked. Placement rules
 // themselves are covered with the shared controller.
 #include "quick/group_item.hpp"
+#include "quick/path_item.hpp"
 #include "quick/tab_bar_item.hpp"
 
 #include <QCoreApplication>
@@ -12,6 +13,7 @@
 #include <QQuickWindow>
 #include <QTest>
 #include <optional>
+#include <utility>
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -61,6 +63,53 @@ private slots:
         case TabBarPlacement::Left: QVERIFY(strip.right() < content.left()); break;
         case TabBarPlacement::Right: QVERIFY(strip.left() > content.right()); break;
         }
+    }
+
+    void opaquePagesKeepTheCardsRoundedCorners_data()
+    {
+        QTest::addColumn<int>("placement"); QTest::addColumn<int>("current");
+        for (const auto placement : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right})
+            for (const int current : {0, 1})
+                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(int(placement)).arg(current))) << int(placement) << current;
+    }
+
+    void opaquePagesKeepTheCardsRoundedCorners()
+    {
+        QFETCH(int, placement); QFETCH(int, current);
+        QQuickWindow window; window.resize(420, 260);
+        window.setColor(defaultTheme().headerBackground);
+        auto* group = new GroupItem(defaultTheme(), window.contentItem());
+        group->setSize(window.size());
+        QVector<PathItem*> covers;
+        for (const auto title : {"First", "Second"}) {
+            auto* page = new QQuickItem;
+            auto* cover = new PathItem(page);
+            QPainterPath whole; whole.addRect(0, 0, 1000, 1000);
+            cover->setPath(whole); covers.append(cover);
+            group->addTab(page, {}, title, QUuid::createUuid());
+        }
+        TabAppearance appearance; appearance.centralPlacement = TabBarPlacement(placement);
+        group->setAppearance(appearance); group->setCurrentIndex(current);
+        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto paint = [&](const QColor& color) {
+            for (auto* cover : covers) cover->setFill(color);
+            return window.grabWindow().convertToFormat(QImage::Format_RGB32);
+        };
+        // Until the group's own transitions have settled.
+        QImage plain;
+        QTRY_VERIFY([&] { const auto last = std::exchange(plain, paint(Qt::transparent)); return last == plain; }());
+        QCOMPARE(paint(defaultTheme().surface), plain);
+        const auto opaque = paint(Qt::red);
+        const qreal ratio = window.effectiveDevicePixelRatio();
+        const QRectF content(group->contentRect());
+        int rounded = 0;
+        for (const auto& corner : {content.topLeft(), content.topRight(), content.bottomLeft(), content.bottomRight()}) {
+            const QPointF inside = corner + QPointF(corner.x() == content.left() ? 0.5 : -0.5, corner.y() == content.top() ? 0.5 : -0.5);
+            const auto pixel = [&](const QImage& image) { return image.pixel(int(inside.x() * ratio), int(inside.y() * ratio)); };
+            if (pixel(opaque) == pixel(plain)) ++rounded;
+        }
+        // The first tab may be flush with the card and then fills one corner.
+        QVERIFY2(rounded >= 3, qPrintable(QString::number(rounded)));
     }
 
     // Every shown tab's tip is its own title, and over a tab's action the tip

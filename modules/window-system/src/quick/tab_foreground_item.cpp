@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_foreground_item.hpp"
+#include "style/rounded_path.hpp"
 
 #include "anchor_shadow_item.hpp"
 #include "path_item.hpp"
@@ -76,7 +77,7 @@ bool TabForegroundItem::syncFolder()
             folderLineSize_ = line.area.size();
             const qreal radius = std::min(line.area.width(), line.area.height()) / 2.0;
             QPainterPath path;
-            path.addRoundedRect(QRectF(QPointF(), line.area.size()), radius, radius);
+            path.addPath(roundedRectangle(QRectF(QPointF(), line.area.size()), radius));
             accepted = folderLine_->setPath(path) && accepted;
         }
         folderLine_->setFill(line.color);

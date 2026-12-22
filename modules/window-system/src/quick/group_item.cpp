@@ -3,6 +3,7 @@
 #include "accessibility.hpp"
 #include "button_item.hpp"
 #include "group_surface_item.hpp"
+#include "card_corners_item.hpp"
 #include "path_item.hpp"
 #include "picture_item.hpp"
 #include "tab_bar_item.hpp"
@@ -76,7 +77,7 @@ void setText(TabLabelTextItem* item, const QRect& area, const QString& text, con
 
 GroupItem::GroupItem(const Theme& theme, QQuickItem* parent)
     : QQuickItem(parent), theme_(theme), bar_(new TabBarItem(theme, this)),
-      surface_(new GroupSurfaceItem(this)), card_(new PathItem(this)), corners_(new PathItem(this)),
+      surface_(new GroupSurfaceItem(this)), card_(new PathItem(this)), corners_(new CardCornersItem(this)),
       content_(new QQuickItem(this)), pageLayer_(new QQuickItem(content_)),
       create_(new ButtonItem(theme, this)), types_(new ButtonItem(theme, this)),
       list_(new ButtonItem(theme, this)), count_(new ButtonItem(theme, this)),
@@ -827,32 +828,18 @@ void GroupItem::syncCard(const TabGroupGeometry& geometry)
     card_->setVisible(shown); corners_->setVisible(shown);
     if (!shown) return;
     const QRectF body(geometry.content);
-    const qreal radius = std::min({qreal(bar_->controller().metrics().cardRadius), body.width() / 2, body.height() / 2});
     QPainterPath card;
-    card.addRoundedRect(body, radius, radius);
+    card.addRect(body); // corners_ rounds it together with the page.
     card_->setSize(size()); card_->setFill(theme_.surface); card_->setPath(card);
-    // Pages are clipped to the card's rectangle; the dock's color covers
-    // what lies outside its rounded corners.
-    QPainterPath corners;
-    const qreal diameter = 2 * radius;
-    const auto corner = [&](QPointF square, qreal start) {
-        QPainterPath piece;
-        piece.moveTo(square);
-        piece.arcTo(QRectF(start == 90 || start == 180 ? body.left() : body.right() - diameter,
-                           start == 90 || start == 0 ? body.top() : body.bottom() - diameter, diameter, diameter), start, 90);
-        piece.closeSubpath();
-        corners.addPath(piece);
-    };
-    corner(body.topLeft(), 90); corner(body.topRight(), 0);
-    corner(body.bottomLeft(), 180); corner(body.bottomRight(), 270);
-    corners_->setSize(size()); corners_->setFill(theme_.headerBackground); corners_->setPath(corners);
 }
 
 void GroupItem::syncSurface()
 {
     surface_->setPosition({});
     surface_->setSize(size());
-    surface_->setFrame(group_->surfaceFrame(true));
+    const auto frame = group_->surfaceFrame(true);
+    surface_->setFrame(frame);
+    corners_->setFrame(frame, theme_.headerBackground);
 }
 
 } // namespace window_system::quick

@@ -117,6 +117,11 @@ public:
     [[nodiscard]] ElevationAnchorPatch anchorPatch(const SurfaceGeometry& geometry,
         const ElevationProfile& bodyElevation, const ElevationProfile& anchorElevation,
         const ElevationStyle& style, qreal devicePixelRatio, bool incremental = false);
+    // What shows around the surface within `area`, one of the body's corners:
+    // the background with edge and shadow, transparent where the surface is.
+    [[nodiscard]] QImage outsideCorner(const SurfaceGeometry& geometry, const QRectF& area,
+        const ElevationProfile& bodyElevation, const ElevationProfile& anchorElevation,
+        const ElevationStyle& style, qreal devicePixelRatio, const QColor& background);
     // When incremental, source-over contributes only the opacity missing
     // above an already painted body shadow, rather than adding two shadows.
     void paintAnchor(QPainter& painter, const SurfaceGeometry& geometry,

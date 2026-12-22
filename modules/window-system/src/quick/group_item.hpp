@@ -18,6 +18,7 @@ namespace window_system::quick {
 class ButtonItem;
 class GroupSurfaceItem;
 class PathItem;
+class CardCornersItem;
 class PictureItem;
 class TabBarItem;
 class TabLabelTextItem;
@@ -175,7 +176,7 @@ private:
     GroupSurfaceItem* surface_;
     // The card under the pages, and its rounded corners over them.
     PathItem* card_;
-    PathItem* corners_;
+    CardCornersItem* corners_;
     QQuickItem* content_;
     QQuickItem* pageLayer_;
     PictureItem* preview_ = nullptr;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_painter.hpp"
+#include "rounded_path.hpp"
 #include "tab_label_text.hpp"
 #include <window_system/interface_appearance.hpp>
 
@@ -23,20 +24,26 @@ QColor withAlpha(QColor color, qreal alpha)
 // A rectangle with its two outer corners rounded. Selected tabs also flare
 // into the content with small concave corners, so tab and content read as
 // one surface.
-QPainterPath tabPath(const QRectF& rect, qreal radius, bool top, qreal flare)
+QPainterPath openTabPath(qreal left, qreal right, qreal outer, qreal inner, qreal radius, qreal flare)
 {
     QPainterPath path;
-    const qreal left = rect.left(), right = rect.right(), outer = top ? rect.top() : rect.bottom();
-    const qreal inner = top ? rect.bottom() : rect.top();
-    const qreal toward = top ? 1 : -1;
-    path.moveTo(left - flare, inner);
-    if (flare > 0) path.quadTo(left, inner, left, inner - toward * flare);
-    path.lineTo(left, outer + toward * radius);
-    path.quadTo(left, outer, left + radius, outer);
-    path.lineTo(right - radius, outer);
-    path.quadTo(right, outer, right, outer + toward * radius);
-    path.lineTo(right, inner - toward * flare);
-    if (flare > 0) path.quadTo(right, inner, right + flare, inner);
+    const qreal toward = inner > outer ? 1 : -1, half = std::min(right - left, std::abs(inner - outer)) / 2;
+    radius = std::min(radius, half);
+    const qreal reach = cornerReach(radius, half) * toward, flareReach = cornerReach(flare, half) * toward;
+    path.moveTo(left - std::abs(flareReach), inner);
+    cornerTo(path, {left, inner}, {left, inner - flareReach}, flare, std::abs(flareReach));
+    path.lineTo(left, outer + reach);
+    cornerTo(path, {left, outer}, {left + std::abs(reach), outer}, radius, std::abs(reach));
+    path.lineTo(right - std::abs(reach), outer);
+    cornerTo(path, {right, outer}, {right, outer + reach}, radius, std::abs(reach));
+    path.lineTo(right, inner - flareReach);
+    cornerTo(path, {right, inner}, {right + std::abs(flareReach), inner}, flare, std::abs(flareReach));
+    return path;
+}
+
+QPainterPath tabPath(const QRectF& rect, qreal radius, bool top, qreal flare)
+{
+    auto path = openTabPath(rect.left(), rect.right(), top ? rect.top() : rect.bottom(), top ? rect.bottom() : rect.top(), radius, flare);
     path.closeSubpath();
     return path;
 }
@@ -120,11 +127,7 @@ QPainterPath TabPainter::outline(const QRectF& tab, TabShape shape, bool selecte
 {
     if (shape == TabShape::Top || shape == TabShape::Bottom)
         return tabPath(tab, metrics_.radius, shape == TabShape::Top, selected && !lifted ? metrics_.controlRadius : 0);
-    QPainterPath path;
-    const qreal radius = shape == TabShape::Tile
-        ? std::min({qreal(metrics_.radius), tab.width() / 2, tab.height() / 2}) : metrics_.radius;
-    path.addRoundedRect(tab, radius, radius);
-    return path;
+    return roundedRectangle(tab, metrics_.radius);
 }
 
 TabLabelPresentation TabPainter::captureLabel(const TabParts& parts, const TabPaintState& state,
@@ -395,26 +398,11 @@ QPainterPath TabPainter::folderOutlinePath(const QRect& tab, TabShape shape) con
 {
     const qreal half = metrics_.folderOutline / 2;
     const QRectF rect = QRectF(tab).adjusted(half, shape == TabShape::Top ? half : 0, -half, shape == TabShape::Bottom ? -half : 0);
-    if (shape == TabShape::Row || shape == TabShape::Tile) {
-        QPainterPath path;
-        path.addRoundedRect(rect, metrics_.radius, metrics_.radius);
-        return path;
-    }
+    if (shape == TabShape::Row || shape == TabShape::Tile) return roundedRectangle(rect, metrics_.radius);
     // The tab's outline without its open edge, flaring into the folder line.
     const bool top = shape == TabShape::Top;
-    const qreal left = rect.left(), right = rect.right(), outer = top ? rect.top() : rect.bottom();
     const qreal inner = top ? rect.bottom() + half - metrics_.folderLine / 2.0 : rect.top() - half + metrics_.folderLine / 2.0;
-    const qreal toward = top ? 1 : -1, radius = metrics_.radius, flare = metrics_.controlRadius;
-    QPainterPath path;
-    path.moveTo(left - flare, inner);
-    path.quadTo(left, inner, left, inner - toward * flare);
-    path.lineTo(left, outer + toward * radius);
-    path.quadTo(left, outer, left + radius, outer);
-    path.lineTo(right - radius, outer);
-    path.quadTo(right, outer, right, outer + toward * radius);
-    path.lineTo(right, inner - toward * flare);
-    path.quadTo(right, inner, right + flare, inner);
-    return path;
+    return openTabPath(rect.left(), rect.right(), top ? rect.top() : rect.bottom(), inner, metrics_.radius, metrics_.controlRadius);
 }
 void TabPainter::paintFolderOutline(QPainter& painter, const QRect& tab, TabShape shape, const QColor& color) const
 {

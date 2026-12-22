@@ -40,7 +40,7 @@ target_link_libraries(WindowSystemPresentation PRIVATE Qt6::Core)
 
 # GUI values and bounded surface resources shared by both drawing adapters.
 add_library(WindowSystemSurfaces STATIC
-    src/style/elevation.cpp src/docking/surface_geometry.cpp
+    src/style/elevation.cpp src/style/rounded_path.cpp src/docking/surface_geometry.cpp
     src/style/tab_painter.cpp src/style/tab_title_layout.cpp src/style/tab_carrier_painter.cpp
     src/style/theme_resources.cpp src/style/tab_departure.cpp
     src/style/tab_appearance_values.cpp
@@ -137,7 +137,7 @@ add_library(WindowSystemQuick STATIC
       src/quick/settings_page_model.cpp src/quick/shortcuts_page_model.cpp src/quick/settings_style.cpp src/quick/key_sequence_capture.cpp
       src/quick/accessibility.cpp src/quick/tab_accessibility.cpp
     src/quick/dialog_window.cpp
-    src/quick/rail_button_item.cpp src/quick/rail_item.cpp src/quick/picture_item.cpp
+    src/quick/rail_button_item.cpp src/quick/rail_item.cpp src/quick/picture_item.cpp src/quick/card_corners_item.cpp
     src/quick/tab_content_item.cpp src/quick/peek_item.cpp src/quick/window_chrome_item.cpp src/quick/dock_guide_item.cpp src/quick/tab_drag.cpp src/quick/dock_surface_item.cpp src/quick/quick_workspace.cpp
     include/window_system/quick_workspace.hpp)
 add_library(WindowSystem::Quick ALIAS WindowSystemQuick)

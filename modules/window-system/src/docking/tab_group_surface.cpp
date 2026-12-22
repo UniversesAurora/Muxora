@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_group_surface.hpp"
+#include "style/rounded_path.hpp"
 
 #include <QPainter>
 #include <QPen>
@@ -29,7 +30,7 @@ void paintTabColumnSurface(QPainter& painter, ElevationRenderer& renderer,
 {
     if (column.opacity <= 0) return;
     painter.save(); painter.translate(offset); painter.setRenderHint(QPainter::Antialiasing);
-    QPainterPath outline; outline.addRoundedRect(column.body, column.radius, column.radius);
+    const auto outline = roundedRectangle(column.body, column.radius);
     QPainterPath outside; outside.addRect(column.bounds);
     painter.save(); painter.setClipPath(outside.subtracted(outline), Qt::IntersectClip);
     painter.setOpacity(column.opacity);
@@ -37,7 +38,7 @@ void paintTabColumnSurface(QPainter& painter, ElevationRenderer& renderer,
     painter.restore();
     painter.setBrush(column.fill);
     painter.setPen(QPen(column.line, 1));
-    painter.drawRoundedRect(column.body.adjusted(0.5, 0.5, -0.5, -0.5), column.radius, column.radius);
+    painter.drawPath(roundedRectangle(column.body.adjusted(0.5, 0.5, -0.5, -0.5), column.radius));
     painter.restore();
 }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_label_item.hpp"
+#include "style/rounded_path.hpp"
 
 #include "path_item.hpp"
 #include "anchor_shadow_item.hpp"
@@ -11,9 +12,11 @@
 #include "style/tab_painter.hpp"
 
 #include <QPainterPath>
+#include <QQuickWindow>
 #include <QSGGeometryNode>
 #include <QSGVertexColorMaterial>
 #include <algorithm>
+#include <cmath>
 
 namespace window_system::quick {
 
@@ -97,7 +100,8 @@ TabLabelItem::TabLabelItem(QQuickItem* parent)
     : QQuickItem(parent),
       shadow_(new AnchorShadowItem(this)),
       border_(new BodyShadowItem(this)),
-      surface_(new PathItem(this, PathAntialiasing::Multisample)),
+      surfaceArea_(new QQuickItem(this)),
+      surface_(new PathItem(surfaceArea_)),
       content_(new MaskedItem(this)),
       coverage_(new TabCoverageItem(content_->contentItem())),
       actionBackground_(new PathItem(content_->contentItem())),
@@ -108,7 +112,7 @@ TabLabelItem::TabLabelItem(QQuickItem* parent)
 {
     setTransformOrigin(QQuickItem::TopLeft);
     shadow_->setZ(-1);
-    surface_->setZ(0);
+    surfaceArea_->setZ(0);
     border_->setZ(1);
     content_->setZ(2);
     coverage_->setZ(-1);
@@ -153,8 +157,6 @@ bool TabLabelItem::setLabel(const TabLabelPresentation& label, const TabStripLab
         numberText_->setLabel(number, style, TabTextRole::Number);
         numberText_->setPosition({});
     } else numberText_->clearLabel();
-    surface_->setPosition({});
-    surface_->setSize(local.parts.tab.size());
     const auto tint = tabLabelIconTint(label);
     const bool mainIconVisible = !label.state.icon.isNull() && !local.parts.icon.isEmpty();
     mainIcon_->setVisible(mainIconVisible);
@@ -212,17 +214,49 @@ bool TabLabelItem::syncSurface(const TabLabelPresentation& label, const TabLabel
         && label.surface->covered && !style.palette.elevation.highContrast;
     accepted = content_->setContour(needsContentClip_ || covered ? contour : QPainterPath{}) && accepted;
     if (hasBackground) {
-        // Rounded rows/tiles retain coverage AA on ordinary targets. Joined
-        // shoulders use the explicitly MSAA-capable path, as the backplate
-        // does; their window must be configured for MSAA before creation.
-        surface_->setAntialiasingMode(label.surface || label.state.shape == TabShape::Top
-            || label.state.shape == TabShape::Bottom ? PathAntialiasing::Multisample
-                                                    : PathAntialiasing::Coverage);
         surface_->setFill(background);
-        accepted = surface_->setPath(contour) && accepted;
+        accepted = syncFill(label, contour) && accepted;
     }
 
     return accepted;
+}
+
+// Coverage gives a curve every shade between the two colors, the window's
+// multisampling only a few. It has no room at the tips of the shoulders,
+// where the label alone ends in a cusp. The outline of label and card
+// together has none, so a joined label draws that and cuts it at the card.
+bool TabLabelItem::syncFill(const TabLabelPresentation& label, const QPainterPath& contour)
+{
+    const auto* joined = label.surface && label.surface->joined ? &*label.surface : nullptr;
+    if (joined && joined->joinProgress >= 1) {
+        const QPointF origin = label.parts.tab.topLeft();
+        const auto body = joined->body.translated(-origin);
+        auto area = contour.boundingRect().adjusted(-1, -1, 1, 1);
+        // Clips end on whole pixels. A card's edge within a pixel leaves that
+        // pixel to the label, not to the background behind both.
+        const qreal ratio = window() ? window()->effectiveDevicePixelRatio() : 1;
+        const qreal into = ratio == std::floor(ratio) ? 0 : 0.5 / ratio;
+        switch (joined->edge) {
+        case SurfaceEdge::Top: area.setBottom(body.top() + into); break;
+        case SurfaceEdge::Bottom: area.setTop(body.bottom() - into); break;
+        case SurfaceEdge::Left: area.setRight(body.left() + into); break;
+        case SurfaceEdge::Right: area.setLeft(body.right() - into); break;
+        }
+        surface_->setAntialiasingMode(PathAntialiasing::Coverage);
+        if (area.isValid() && surface_->setPath(joined->mergedPath.translated(-origin))) {
+            surfaceArea_->setClip(true);
+            surfaceArea_->setPosition(area.topLeft()); surfaceArea_->setSize(area.size());
+            surface_->setPosition(-area.topLeft());
+            return true;
+        }
+    }
+    surfaceArea_->setClip(false);
+    surfaceArea_->setPosition({}); surface_->setPosition({});
+    // Partly joined, the label meets the card in a sharp inner corner.
+    surface_->setAntialiasingMode(joined ? PathAntialiasing::Multisample : PathAntialiasing::Coverage);
+    if (surface_->setPath(contour)) return true;
+    surface_->setAntialiasingMode(PathAntialiasing::Multisample);
+    return surface_->setPath(contour);
 }
 
 void TabLabelItem::syncElevation(const TabLabelPresentation& label, const TabLabelPresentation& local,
@@ -295,10 +329,7 @@ bool TabLabelItem::syncAction(const TabLabelPresentation& label, const TabLabelP
         auto wash = tabLabelTextColor(label, style.palette);
         wash.setAlphaF(wash.alphaF() * (label.state.actionPressed && label.state.actionHovered ? 0.24 : 0.14));
         actionBackground_->setFill(wash);
-        QPainterPath rounded;
-        rounded.addRoundedRect(QRectF(local.parts.action), style.metrics.controlRadius,
-                               style.metrics.controlRadius);
-        accepted = actionBackground_->setPath(rounded) && accepted;
+        accepted = actionBackground_->setPath(roundedRectangle(QRectF(local.parts.action), style.metrics.controlRadius)) && accepted;
     }
     return accepted;
 }

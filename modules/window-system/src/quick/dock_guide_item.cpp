@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "dock_guide_item.hpp"
+#include "style/rounded_path.hpp"
 #include "path_item.hpp"
 #include "path_stroke_item.hpp"
 #include "tab_label_text_item.hpp"
@@ -55,8 +56,8 @@ void DockGuideItem::setTarget(const DropTarget& target, int count, bool whole)
     QPainterPath plain, selected, edges, marks;
     for (const auto& guide : target.guides) {
         const auto square = QRectF(guide.rect.translated(-origin));
-        (selectsGuide(target, guide) ? selected : plain).addRoundedRect(square, dock_overlay::guideRadius, dock_overlay::guideRadius);
-        edges.addRoundedRect(square, dock_overlay::guideRadius, dock_overlay::guideRadius);
+        (selectsGuide(target, guide) ? selected : plain).addPath(roundedRectangle(square, dock_overlay::guideRadius));
+        edges.addPath(roundedRectangle(square, dock_overlay::guideRadius));
         marks.addRect(guideMark(guide).translated(-origin));
     }
     show(guideFill_, plain);

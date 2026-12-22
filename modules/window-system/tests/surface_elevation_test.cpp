@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "docking/surface_geometry.hpp"
 #include "style/elevation.hpp"
+#include "style/rounded_path.hpp"
 
 #include <QImage>
 #include <QPainter>
@@ -125,6 +126,65 @@ private slots:
         }
         QCOMPARE(renderer.cacheStats().generatedImages, beforeMove.generatedImages);
         QVERIFY(renderer.cacheStats().bytes <= 16 * 1024 * 1024);
+    }
+
+    void cornersCurveGraduallyWithinTheirRoom()
+    {
+        // Bends less than an arc where it leaves the edge, stays symmetric,
+        // and is a plain circle when the sides leave no room for more.
+        const auto path = roundedRectangle({0, 0, 60, 40}, 8);
+        QCOMPARE(path.boundingRect(), QRectF(0, 0, 60, 40));
+        QPainterPath arc; arc.addRoundedRect(QRectF(0, 0, 60, 40), 8, 8);
+        const auto depth = [](const QPainterPath& shape, qreal x) {
+            qreal y = 0; while (!shape.contains(QPointF(x, y))) y += 0.001; return y;
+        };
+        QVERIFY(depth(path, 9) > depth(arc, 9));
+        QVERIFY(depth(path, 9) < 0.05);
+        for (const qreal at : {0.5, 1.0, 2.0, 5.0}) QVERIFY(std::abs(depth(path, at) - depth(path, 60 - at)) < 0.01);
+        QVERIFY(std::abs(depth(path, 2.343) - 2.343) < 0.35);
+        const auto pill = roundedRectangle({0, 0, 20, 20}, 30);
+        for (qreal at = 0; at < 1; at += 0.05)
+            QVERIFY(std::abs(QLineF({10, 10}, pill.pointAtPercent(at)).length() - 10) < 0.01);
+    }
+
+    // The one-pixel line around a surface has the same width along curves as
+    // along straight edges once the antialiased fill lies above it.
+    void edgeLineKeepsItsWidthAroundCorners_data()
+    {
+        QTest::addColumn<qreal>("ratio"); QTest::addColumn<bool>("joined");
+        // QPainter moves clipped images to whole pixels, so the joined shape
+        // is only exact here at whole ratios.
+        for (const qreal ratio : {1.0, 1.5, 2.0}) for (const bool joined : {false, true})
+            if (!joined || ratio != 1.5) QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(ratio).arg(joined ? "joined" : "body"))) << ratio << joined;
+    }
+
+    void edgeLineKeepsItsWidthAroundCorners()
+    {
+        QFETCH(qreal, ratio); QFETCH(bool, joined);
+        SurfaceGeometryInput input;
+        input.body = {20, 60, 64, 40};
+        if (joined) input.anchor = {36, 32, 30, 28};
+        const auto geometry = surfaceGeometry(input);
+        const ElevationProfile line{{}, {}, 1};
+        ElevationStyle style; style.edge = Qt::black;
+        QImage image(QSize(110, 120) * ratio, QImage::Format_ARGB32_Premultiplied);
+        image.setDevicePixelRatio(ratio); image.fill(Qt::white);
+        ElevationRenderer renderer;
+        QPainter painter(&image);
+        if (joined) {
+            const qreal extent = 2;
+            renderer.paintBody(painter, input.body, 8, line, style, surfaceShadowClip(geometry, extent));
+            renderer.paintAnchor(painter, geometry, line, line, style);
+        } else renderer.paintBody(painter, input.body, 8, line, style);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.fillPath(geometry.mergedPath, Qt::white);
+        painter.end();
+        qreal ink = 0;
+        for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x)
+            ink += (255 - qGray(image.pixel(x, y))) / 255.0 / (ratio * ratio);
+        // A band of width 1 outside a closed outline that turns once around.
+        const qreal expected = geometry.mergedPath.length() + 3.14159;
+        QVERIFY2(std::abs(ink / expected - 1) < 0.025, qPrintable(QStringLiteral("%1 of %2").arg(ink).arg(expected)));
     }
 
     void bodyResourcesOutliveTheirCacheWithoutCopyingPixels()

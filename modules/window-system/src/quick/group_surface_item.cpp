@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "group_surface_item.hpp"
+#include "style/rounded_path.hpp"
 
 #include "shadow_node.hpp"
 #include <QMatrix4x4>
@@ -174,9 +175,10 @@ struct ColumnShadowClip {
         QVector<ElevationPatchQuad> outside;
         subtractQuad({QRectF(bounds), QRectF(bounds)}, body, outside);
         for (const auto& quad : outside) appendRect(mesh, quad.target);
-        const qreal rx = std::min(radius, body.width() / 2), ry = std::min(radius, body.height() / 2);
+        const qreal room = std::min(body.width(), body.height()) / 2;
+        const qreal rx = cornerReach(std::min(radius, room), room), ry = rx;
         if (rx > 0 && ry > 0) {
-            QPainterPath outline; outline.addRoundedRect(body, radius, radius);
+            const auto outline = roundedRectangle(body, radius);
             const std::array<QRectF, 4> boxes{{{body.left(), body.top(), rx, ry},
                 {body.right() - rx, body.top(), rx, ry}, {body.left(), body.bottom() - ry, rx, ry},
                 {body.right() - rx, body.bottom() - ry, rx, ry}}};
@@ -408,8 +410,7 @@ bool GroupSurfaceItem::prepareFrame()
         out.columnShadow.update(out.columnResource.patch.image,
             QVector<ElevationPatchQuad>(shadowQuads.cbegin(), shadowQuads.cend()), out.revision);
         const auto insetBody = column.body.adjusted(0.5, 0.5, -0.5, -0.5);
-        QPainterPath fill; fill.addRoundedRect(insetBody, column.radius, column.radius);
-        out.columnFill.update(fill, options);
+        out.columnFill.update(roundedRectangle(insetBody, column.radius), options);
         if (!out.columnFill.geometry().valid()) { out.error = out.columnFill.geometry().error; return false; }
         // The existing cold stroke rasterizer supplies the exact 1px pen.
         // Keep dynamic alpha on its retained opacity node, not in the image.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "button_item.hpp"
+#include "style/rounded_path.hpp"
 #include "accessibility.hpp"
 #include "tool_tip.hpp"
 #include "path_item.hpp"
@@ -25,19 +26,20 @@ QPainterPath outline(QRectF area, ButtonItem::Shape shape, qreal radius)
     // Rounded only on the outer side; the side facing the other part is square.
     const bool start = shape == ButtonItem::Shape::SplitStart;
     radius = std::min({radius, area.width() / 2, area.height() / 2});
-    const qreal d = 2 * radius;
+    const qreal reach = cornerReach(radius, std::min(area.width(), area.height()) / 2);
+    const QPointF along(reach, 0), down(0, reach);
     path.moveTo(start ? area.right() : area.left(), area.top());
     if (start) {
-        path.lineTo(area.left() + radius, area.top());
-        path.arcTo(QRectF(area.left(), area.top(), d, d), 90, 90);
-        path.lineTo(area.left(), area.bottom() - radius);
-        path.arcTo(QRectF(area.left(), area.bottom() - d, d, d), 180, 90);
+        path.lineTo(area.topLeft() + along);
+        cornerTo(path, area.topLeft(), area.topLeft() + down, radius, reach);
+        path.lineTo(area.bottomLeft() - down);
+        cornerTo(path, area.bottomLeft(), area.bottomLeft() + along, radius, reach);
         path.lineTo(area.right(), area.bottom());
     } else {
-        path.lineTo(area.right() - radius, area.top());
-        path.arcTo(QRectF(area.right() - d, area.top(), d, d), 90, -90);
-        path.lineTo(area.right(), area.bottom() - radius);
-        path.arcTo(QRectF(area.right() - d, area.bottom() - d, d, d), 0, -90);
+        path.lineTo(area.topRight() - along);
+        cornerTo(path, area.topRight(), area.topRight() + down, radius, reach);
+        path.lineTo(area.bottomRight() - down);
+        cornerTo(path, area.bottomRight(), area.bottomRight() - along, radius, reach);
         path.lineTo(area.left(), area.bottom());
     }
     path.closeSubpath();

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "surface_geometry.hpp"
+#include "style/rounded_path.hpp"
 
 #include <QTransform>
 #include <algorithm>
@@ -20,6 +21,7 @@ QTransform toTop(SurfaceEdge edge)
 
 QPainterPath anchorOutline(const QRectF& rect, qreal outerRadius, qreal inwardRadius,
                            qreal leftShoulder, qreal rightShoulder,
+                           qreal leftReach, qreal rightReach,
                            bool clippedLeft, bool clippedRight)
 {
     const qreal left = rect.left(), right = rect.right();
@@ -27,17 +29,28 @@ QPainterPath anchorOutline(const QRectF& rect, qreal outerRadius, qreal inwardRa
     const qreal radius = std::min({outerRadius, rect.width() / 2, rect.height() / 2});
     const qreal topLeft = clippedLeft ? 0 : radius;
     const qreal topRight = clippedRight ? 0 : radius;
-    const qreal bottomLeft = clippedLeft ? 0 : std::min(inwardRadius, radius);
-    const qreal bottomRight = clippedRight ? 0 : std::min(inwardRadius, radius);
+    const qreal reach = cornerReach(radius, std::min(rect.width(), rect.height()) / 2);
+    const qreal reachLeft = clippedLeft ? 0 : reach, reachRight = clippedRight ? 0 : reach;
+    // While a label joins, its lower corners turn from round into shoulders:
+    // positive is round, negative reaches outwards.
+    struct Lower { qreal radius, along, up; };
+    const auto lower = [&](bool clipped, qreal shoulder, qreal shoulderReach) -> Lower {
+        const qreal turn = (clipped ? 0 : std::min(inwardRadius, radius)) - shoulder;
+        const qreal room = turn > 0 ? rect.width() / 2 : shoulderReach;
+        const qreal size = std::min(std::abs(turn), rect.height() / 2);
+        const qreal extent = cornerReach(size, std::min(room, rect.height() / 2));
+        return {size, turn > 0 ? extent : -extent, extent};
+    };
+    const auto lowerLeft = lower(clippedLeft, leftShoulder, leftReach), lowerRight = lower(clippedRight, rightShoulder, rightReach);
     QPainterPath path;
-    path.moveTo(left + bottomLeft - leftShoulder, bottom);
-    path.quadTo(left, bottom, left, bottom - bottomLeft - leftShoulder);
-    path.lineTo(left, top + topLeft);
-    path.quadTo(left, top, left + topLeft, top);
-    path.lineTo(right - topRight, top);
-    path.quadTo(right, top, right, top + topRight);
-    path.lineTo(right, bottom - bottomRight - rightShoulder);
-    path.quadTo(right, bottom, right - bottomRight + rightShoulder, bottom);
+    path.moveTo(left + lowerLeft.along, bottom);
+    cornerTo(path, {left, bottom}, {left, bottom - lowerLeft.up}, lowerLeft.radius, lowerLeft.up);
+    path.lineTo(left, top + reachLeft);
+    cornerTo(path, {left, top}, {left + reachLeft, top}, topLeft, reachLeft);
+    path.lineTo(right - reachRight, top);
+    cornerTo(path, {right, top}, {right, top + reachRight}, topRight, reachRight);
+    path.lineTo(right, bottom - lowerRight.up);
+    cornerTo(path, {right, bottom}, {right + -lowerRight.along, bottom}, lowerRight.radius, lowerRight.up);
     path.closeSubpath();
     return path;
 }
@@ -52,7 +65,7 @@ SurfaceGeometry surfaceGeometry(const SurfaceGeometryInput& input)
     result.covered = input.covered && !input.overlay && !input.compact;
     result.coveredProgress = result.covered ? std::clamp(input.coveredProgress, qreal(0), qreal(1)) : 0;
     result.compact = input.compact;
-    if (!input.body.isEmpty()) result.bodyPath.addRoundedRect(input.body, result.bodyRadius, result.bodyRadius);
+    if (!input.body.isEmpty()) result.bodyPath = roundedRectangle(input.body, result.bodyRadius);
     result.mergedPath = result.bodyPath;
     if (input.anchor.isEmpty()) return result;
 
@@ -76,35 +89,41 @@ SurfaceGeometry surfaceGeometry(const SurfaceGeometryInput& input)
     const bool flushLeft = std::abs(visible.left() - body.left()) < 0.01;
     const bool flushRight = std::abs(visible.right() - body.right()) < 0.01;
     qreal leftShoulder = 0, rightShoulder = 0;
+    qreal leftReach = 0, rightReach = 0; // How far each shoulder extends along the body.
+    const qreal bodyReach = cornerReach(result.bodyRadius, std::min(body.width(), body.height()) / 2);
     // A flush side covers the body's rounded corner below it. Only that
     // corner: the other side still meets the body's edge with a shoulder.
     QPainterPath flushPieces;
     if (result.joined) {
         anchor.setBottom(visible.bottom() + (body.top() - visible.bottom()) * result.joinProgress);
-        const qreal depth = visible.bottom() + (body.top() + result.bodyRadius - visible.bottom()) * result.joinProgress;
-        const qreal width = std::min(result.bodyRadius, visible.width());
+        const qreal depth = visible.bottom() + (body.top() + bodyReach - visible.bottom()) * result.joinProgress;
+        const qreal width = std::min(bodyReach, visible.width());
         if (flushLeft) flushPieces.addRect(QRectF(visible.left(), visible.top(), width, depth - visible.top()));
         if (flushRight) flushPieces.addRect(QRectF(visible.right() - width, visible.top(), width, depth - visible.top()));
         const qreal shoulder = input.shoulderRadius * result.joinProgress;
-        if (!clippedLeft && visible.left() - shoulder >= body.left() + result.bodyRadius)
+        if (!clippedLeft && visible.left() - shoulder >= body.left() + result.bodyRadius) {
             leftShoulder = shoulder;
-        if (!clippedRight && visible.right() + shoulder <= body.right() - result.bodyRadius)
+            leftReach = cornerReach(shoulder, visible.left() - body.left() - bodyReach);
+        }
+        if (!clippedRight && visible.right() + shoulder <= body.right() - result.bodyRadius) {
             rightShoulder = shoulder;
+            rightReach = cornerReach(shoulder, body.right() - bodyReach - visible.right());
+        }
     }
     const qreal inward = input.anchorRadius * (1 - result.joinProgress) * (1 - result.coveredProgress);
     QPainterPath outline;
     if (input.compact) {
-        // Tiles keep the same circular corners as their resting fill and
+        // Tiles keep the same corners as their resting fill and
         // outline. Clipping cuts that shape; it never creates new corners.
         const qreal radius = std::min({input.anchorRadius, original.width() / 2, original.height() / 2});
-        outline.addRoundedRect(original, radius, radius);
+        outline = roundedRectangle(original, radius);
         if (visible != original) {
             QPainterPath clip; clip.addRect(visible);
             outline = outline.intersected(clip);
         }
     } else {
         outline = anchorOutline(anchor, input.anchorRadius, inward, leftShoulder,
-                                rightShoulder, clippedLeft, clippedRight);
+                                rightShoulder, leftReach, rightReach, clippedLeft, clippedRight);
     }
     QPainterPath cornerBridges;
     if (result.joined) {
@@ -119,9 +138,9 @@ SurfaceGeometry surfaceGeometry(const SurfaceGeometryInput& input)
             const qreal progress = result.joinProgress;
             const qreal bend = std::min(input.anchorRadius, visible.height() / 2) * progress;
             const qreal endX = labelEdge + (bodyEdge - labelEdge) * progress;
-            const qreal endY = visible.bottom() + (body.top() + result.bodyRadius - visible.bottom()) * progress;
+            const qreal endY = visible.bottom() + (body.top() + bodyReach - visible.bottom()) * progress;
             const qreal middle = (visible.bottom() - bend + endY) / 2;
-            const qreal inner = left ? body.left() + result.bodyRadius : body.right() - result.bodyRadius;
+            const qreal inner = left ? body.left() + bodyReach : body.right() - bodyReach;
             QPainterPath bridge;
             bridge.moveTo(labelEdge, visible.bottom() - bend);
             bridge.cubicTo(labelEdge, middle, endX, middle, endX, endY);
@@ -148,8 +167,8 @@ SurfaceGeometry surfaceGeometry(const SurfaceGeometryInput& input)
         QPainterPath allowed, extension;
         allowed.addRect(QRectF(bounds.left() - 1, bounds.top() - 1,
                                bounds.width() + 2, std::min(leftTop, rightTop) - bounds.top() + 1));
-        const qreal extensionStart = flushLeft || leftShoulder > 0 ? visible.left() - leftShoulder : start;
-        const qreal extensionEnd = flushRight || rightShoulder > 0 ? visible.right() + rightShoulder : end;
+        const qreal extensionStart = flushLeft || leftShoulder > 0 ? visible.left() - leftReach : start;
+        const qreal extensionEnd = flushRight || rightShoulder > 0 ? visible.right() + rightReach : end;
         extension.moveTo(bounds.left(), leftTop - 0.01);
         if (leftTaper > 0)
             extension.quadTo(visible.left(), anchor.bottom(), extensionStart, anchor.bottom());
@@ -183,8 +202,8 @@ SurfaceGeometry surfaceGeometry(const SurfaceGeometryInput& input)
         // An exactly aligned anchor turns this corner into an internal
         // junction. Let its fill meet the body's outer straight edge.
         QPainterPath flushCorners;
-        if (flushLeft) flushCorners.addRect(QRectF(body.left(), body.top(), result.bodyRadius, result.bodyRadius));
-        if (flushRight) flushCorners.addRect(QRectF(body.right() - result.bodyRadius, body.top(), result.bodyRadius, result.bodyRadius));
+        if (flushLeft) flushCorners.addRect(QRectF(body.left(), body.top(), bodyReach, bodyReach));
+        if (flushRight) flushCorners.addRect(QRectF(body.right() - bodyReach, body.top(), bodyReach, bodyReach));
         protectedCorners = protectedCorners.subtracted(inverse.map(flushCorners.united(cornerBridges)));
         result.anchorPath = result.anchorPath.subtracted(protectedCorners);
     }
@@ -215,7 +234,12 @@ SurfaceGeometry translatedSurfaceGeometry(const SurfaceGeometry& geometry, QPoin
 
 QRectF surfaceShadowClip(const SurfaceGeometry& geometry, qreal extent)
 {
-    QRectF clip = geometry.anchorPath.boundingRect().adjusted(-extent, -extent, extent, extent);
+    // Whole units from the anchor, so that clipped images keep their pixels.
+    const auto path = geometry.anchorPath.boundingRect();
+    const auto& anchor = geometry.anchor;
+    const auto around = [extent](qreal overhang) { return std::ceil(overhang - 1e-6) + extent; };
+    QRectF clip = anchor.adjusted(-around(anchor.left() - path.left()), -around(anchor.top() - path.top()),
+                                  around(path.right() - anchor.right()), around(path.bottom() - anchor.bottom()));
     if (!geometry.covered || geometry.coveredProgress <= 0) return clip;
     const qreal outside = extent * (1 - geometry.coveredProgress);
     switch (geometry.edge) {

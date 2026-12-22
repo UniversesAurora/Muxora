@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_folder_item.hpp"
+#include "style/rounded_path.hpp"
 
 #include "path_item.hpp"
 #include "path_stroke_item.hpp"
@@ -96,9 +97,7 @@ bool TabFolderItem::setFolder(const TabFolderPaintState& state, const TabStripLa
         }
         auto fill = state.color;
         if (state.hovered || state.pressed) fill = fill.darker(state.pressed ? 118 : 108);
-        QPainterPath chipPath;
-        chipPath.addRoundedRect(QRectF(chip), style.metrics.radius, style.metrics.radius);
-        background_->setPath(chipPath);
+        background_->setPath(roundedRectangle(QRectF(chip), style.metrics.radius));
         background_->setFill(fill);
         background_->setVisible(true);
         const auto textArea = chip.adjusted(style.metrics.folderChipPadding, 0,
@@ -114,9 +113,7 @@ bool TabFolderItem::setFolder(const TabFolderPaintState& state, const TabStripLa
 
     auto wash = state.wash;
     if (state.hovered || state.pressed) wash = wash.darker(state.pressed ? 112 : 105);
-    QPainterPath areaPath;
-    areaPath.addRoundedRect(QRectF(area), style.metrics.radius, style.metrics.radius);
-    background_->setPath(areaPath);
+    background_->setPath(roundedRectangle(QRectF(area), style.metrics.radius));
     background_->setFill(wash);
     background_->setVisible(true);
 
@@ -156,10 +153,7 @@ bool TabFolderItem::setFolder(const TabFolderPaintState& state, const TabStripLa
         addIcon_->setIcon(state.addIcon, glyph.size(), state.washText, true, false);
         addIcon_->setVisible(true);
         if (state.addHovered) {
-            QPainterPath addPath;
-            addPath.addRoundedRect(QRectF(add), style.metrics.controlRadius,
-                                   style.metrics.controlRadius);
-            addBackground_->setPath(addPath);
+            addBackground_->setPath(roundedRectangle(QRectF(add), style.metrics.controlRadius));
             auto washColor = state.washText;
             washColor.setAlphaF(washColor.alphaF() * 0.14);
             addBackground_->setFill(washColor);

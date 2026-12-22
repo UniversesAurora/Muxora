@@ -35,7 +35,7 @@ window_system_add_suite(tab-viewport-reflow model LINK WindowSystem::Model)
 window_system_add_suite(toolbar-layout model LINK WindowSystemPresentation)
 window_system_add_suite(dock-guides-geometry model LINK WindowSystem::Model)
 window_system_add_suite(quick-path model LINK Qt6::Gui
-    SOURCES ../src/quick/path_geometry.cpp ../src/docking/surface_geometry.cpp)
+    SOURCES ../src/quick/path_geometry.cpp ../src/docking/surface_geometry.cpp ../src/style/rounded_path.cpp)
 # The surface geometry, renderer and shared raster resources link only to
 # Qt Gui, just as the Quick adapter prepares GUI-thread resources.
 foreach(suite IN ITEMS surface-elevation tab-carrier-presentation tab-label-store tab-strip-arrangement)
