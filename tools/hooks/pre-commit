@@ -4,6 +4,7 @@
 if ! git diff --cached --quiet -- 'src/*' 'modules/*/src/*' '*.ts' tools/translation-exemptions.json; then
     python tools/check-translations.py || exit 1
 fi
+python tools/check-unused.py || exit 1
 # Documents: Markdown changed, or a file that they may mention was deleted or
 # renamed.
 if git diff --cached --quiet -- '*.md' && git diff --cached --quiet --diff-filter=DR; then

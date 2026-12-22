@@ -16,7 +16,7 @@
 
 内部 `WindowSystemSurfaces` 使用 Qt Gui 和上述呈现层，提供共用的接合几何、阴影缓存、有界小图、标签绘制值、外部载荷状态、标签数据/测量存储、条带布局与控件占位编排、标签组外壳/内容/底栏布局、背板/竖栏外壳自有帧及栅格适配、文字缓存、默认主题与矢量图标。Quick 保留同一主体九宫格和接合处局部图像及裁剪范围。静态标签内容与样式用不可变值共享，活动、悬停和几何单独取样；栏内基础层、退出层与窗口级拖动前景使用自有分层帧，文字缓存归各绘制适配器持有。`TabStripController` 持有真实标签状态与帧，按外部单调时间推进；Quick 的 `TabBarItem` 只适配输入、控件及通知，不另存一份状态。它随静态库依赖导出为 `WindowSystem::Surfaces`，没有新的宿主头文件。
 
-内部 `WindowSystemPlatform` 以 Qt Gui 和模型身份承载 QWindow 原生框架、系统菜单与输入法状态；安装时随静态依赖导出，不提供新的宿主头文件。内容和输入法值类型集中在 `content_options.hpp`，现有 WindowManager 头继续包含它。
+内部 `WindowSystemPlatform` 以 Qt Gui 和模型身份承载 QWindow 原生框架、系统菜单与输入法状态；安装时随静态依赖导出，不提供新的宿主头文件。内容和输入法值类型集中在 `content_options.hpp`，`window_manager.hpp` 包含它。
 
 可通过 `add_subdirectory()` 嵌入，也可安装后使用 `find_package(WindowSystem CONFIG REQUIRED)`。独立模块构建不探测 Muxora 或远程业务依赖；安装后接入由 `tests/fixtures/external-host/` 验证，不额外交付示例产品。
 
@@ -24,17 +24,15 @@
 
 Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[现行决定：预填字体后备表](../../docs/decisions.md#预填字体后备表)），这要用 Qt Gui 的私有接口，构建和安装后的使用者都需要 Qt 的 `GuiPrivate` 组件；升级 Qt 时先核对这处。
 
-### 开发中的 Quick 呈现
+### Quick 呈现
 
-`WindowSystemQuick` 目标（别名 `WindowSystem::Quick`）总是构建，额外依赖 Qt Quick、Qt Quick Controls、Qt Quick Shapes 及构建期 Qt ShaderTools。它提供保留路径节点、主体与接合阴影纹理、自有标签组背板合成、完整整形后的原生标题/编号文字节点、表面/文字/主图标/动作图标组合项、按稳定 ID 复用的分栏标签容器、背景/分隔线/滚动条装饰、文件夹头、运行段边缘渐隐、展开边缘阴影、外部载荷与窗口级拖动前景、组/窗格分割布局和窗口帧驱动，不创建另一套窗口管理器。内部遮罩通过公开 QML 层和预编译着色器合成，只在需要时分配有界 GPU 目标；描边使用 Qt 的曲线渲染器。很长的标题只把可见部分交给文字节点。
+`WindowSystem::Quick` 额外依赖 Qt Quick、Qt Quick Controls、Qt Quick Shapes 和构建期的 Qt ShaderTools。宿主只用公开头文件 `quick_workspace.hpp`：`QuickWorkspace` 接在 `WindowManager` 上，按模型为每个窗口建 Quick 窗口，窗格内容由宿主的工厂创建，换窗口时保留同一个内容实例。
 
-内部 `TabBarItem` 将 Quick 输入和窗口帧时钟直接交给共用控制器；`ContentHost` 按 PaneId 持有真实 QQuickItem，换窗挂载保留内容身份和焦点。公开头文件 `quick_workspace.hpp` 的 `QuickWorkspace` 接在 `WindowManager` 上，按模型为每个窗口建 Quick 窗口、中央停靠区和窗格内容，内容由宿主的工厂按窗格创建，焦点、输入法作用域和显隐回调接到同一管理器。固定区域、侧栏、窗口框架、拖动和上下栏已接入。现有菜单使用 Quick Controls 与同一命令描述；菜单栏常规布局、窄窗口收纳和对应键盘入口已接入，命令工具栏也已接入上下区域、保存布局读取及鼠标／键盘命令执行；菜单、标题及窗口按钮共用同一工具栏注册表与保存布局读取，窗口按钮可独立于标题显隐并在底部命中。
+标签栏的状态和动画由 `TabStripController` 持有，它在 GUI 线程捕获只读的基础层和前景层，交出后不再改变；`TabBarItem` 只转交输入和窗口帧时钟，`TabStripItem` 与 `TabForegroundItem` 分别绘制两层，前景放在窗口最上面。
 
-内部 `TabStripController::presentationFrame()` 在 GUI 线程捕获基础与前景两个只读层，交出后不再改变，也不在渲染线程回调来源。`TabStripItem` 与 `TabForegroundItem` 分别消费两层，前景由调用方放到窗口级层序。这不是宿主公开接口。
+附加栏用 `QuickWorkspace::setTabBar(tab, item, top)` 和 `setPaneBar(pane, item, top)` 设置，`top` 区分上下栏，传空移除。成功时工作区接管项，失败时仍由调用者持有；栏高取隐含高度。共享方式与显隐规则见 [附加栏设计](../../docs/design/window-system-design.md#71-标签自己的上下附加栏)。
 
-Quick 宿主用 `QuickWorkspace::setTabBar(tab, item, top)` 和 `setPaneBar(pane, item, top)` 设置附加栏，`top` 区分上下栏，传空移除。成功时工作区接管项，失败时仍由调用者持有；栏高取隐含高度。共享方式与显隐规则见 [附加栏设计](../../docs/design/window-system-design.md#71-标签自己的上下附加栏)。
-
-同时启用 `WINDOW_SYSTEM_BUILD_BENCHMARKS` 后可构建 `window-system-quick-frame-benchmark`。经 [独立桌面](../../docs/testing.md#怎么跑) 运行，使用 `--commit <revision> --out <report.json>`，可用 `--frames <count>` 指定提交间隔样本数。可选择填充、保留阴影、标签组背板缩放、展开、30 标签整栏或 28 标签拖动前景场景；`split-resize` 额外包含真实模型比例事务和 Quick 分割布局；参数见 [测试](../../docs/testing.md)。`tab-strip` 含文字和基础表面；`tab-foreground` 含外部载荷、提起/落位、文件夹及独立阴影，显式请求四样本 MSAA。两者仍不含宿主内容、输入或完整窗口交互，不能与完整 Widgets 窗口直接计算性能提升比例。`window-system-quick-workspace-benchmark` 运行完整的管理器和 Quick 工作区（菜单、工具栏、状态栏、标签组，内容为空白项），用 `--scene` 选操作：`far` 和 `near` 每 30 次提交切换一次标签，前者在 30 个标签的首尾之间（标签栏要滚动），后者在 6 个可见标签之间；`rows` 每 30 次提交展开或收起 30 个标签的多行；`divider`、`drag`、`resize` 每次提交分别移动分隔条、拖动 30 个标签中的第一个、改变窗口大小；`two` 开两个窗口，一个每次提交都移动分隔条，另一个切换 30 个标签的首尾；`carry` 把浮窗反复拖进、拖出标签栏。`--placement top|left` 选标签栏位置。除 `carry` 外都报告提交间隔、有新内容的帧数和漏掉的刷新次数、每步操作连同首轮排队工作的耗时，以及 GUI 线程生成阴影图片的次数与耗时；`carry` 报告进入标签栏的那次鼠标移动占用 GUI 线程的时间。
+`WINDOW_SYSTEM_BUILD_BENCHMARKS` 构建两个测速程序，由 `tools/bench.ps1` 运行，见 [测量性能](../../docs/development.md#测量性能)。
 
 ## 公开 API
 

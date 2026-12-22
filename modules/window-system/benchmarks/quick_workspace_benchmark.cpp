@@ -3,6 +3,17 @@
 // toolbars, status bar and tab surfaces, with plain host content.
 // Measures submission cadence and the GUI thread's shadow rasterization;
 // not display photons, GPU execution time or input latency.
+//
+// Every submission is one step of the scene, except where noted:
+//   far, near  activate another tab every 30 submissions: the first and last of
+//              30 (the strip scrolls), or two of 6 visible ones
+//   rows       expand or collapse the rows of 30 tabs every 30 submissions
+//   divider    move a divider
+//   drag       drag the first of 30 tabs
+//   resize     change the window's size
+//   two        two windows: one moves a divider, the other works like far
+//   carry      take a floating window into and out of a strip; reports how long
+//              the mouse move that enters the strip keeps the GUI thread
 #include "quick/tab_bar_item.hpp"
 #include "style/elevation.hpp"
 #include <window_system/quick_workspace.hpp>

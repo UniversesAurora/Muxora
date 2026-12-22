@@ -10,12 +10,6 @@ if(WIN32)
     target_link_libraries(window-system-layout-benchmark PRIVATE psapi)
 endif()
 
-qt_add_executable(window-system-quick-frame-benchmark quick_frame_benchmark.cpp tab_frame_scenes.cpp
-    ../src/docking/surface_geometry.cpp ../src/style/rounded_path.cpp)
-target_link_libraries(window-system-quick-frame-benchmark PRIVATE WindowSystemQuick WindowSystem::Model)
-target_include_directories(window-system-quick-frame-benchmark PRIVATE ../src)
-target_compile_features(window-system-quick-frame-benchmark PRIVATE cxx_std_20)
-
 qt_add_executable(window-system-quick-workspace-benchmark quick_workspace_benchmark.cpp)
 target_link_libraries(window-system-quick-workspace-benchmark PRIVATE WindowSystemQuick)
 target_include_directories(window-system-quick-workspace-benchmark PRIVATE ../src ../src/quick)
