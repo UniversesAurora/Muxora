@@ -7,11 +7,10 @@
 暂停的步骤在这里简短写明：做到哪、下一步、卡在哪、最近的提交。
 
 - **等屏幕亮着就测帧率**：`pwsh tools/bench.ps1 -Frames` 还没完整跑过，重点看拖标签和拉窗口大小。
-- **1.11 暂停，等用户说继续**：测速程序已加 `group` 和 `batch-close` 两个场景。下一步：在 100、500、1000 个标签下各测一遍，再按步骤里的标准决定改不改。
 
 ## 接下来
 
-整个界面的外观要由用户重新设计（[8.27](plan/phase-8-ui-quality.md#827-整体外观重做)），用户暂时没空。所以先做外观怎么改都用得上的部分，按顺序：
+整个界面的外观要重新设计（[8.27](plan/phase-8-ui-quality.md#827-整体外观重做)）。定下来之前先做不受外观影响的部分，按顺序：
 
 1. [1.11 结构变化与批量关闭的成本](plan/phase-1-layout-performance.md#111-结构变化与同步批量关闭的成本先测量)、[1.9 布局保存移出 GUI 线程](plan/phase-1-layout-performance.md#19-布局保存移出-gui-线程应用侧)、[6.1 应用入口拆分](plan/phase-6-engineering.md#61-应用入口拆分)
 2. [3.1 → 3.3、3.5](plan/phase-3-keybindings.md)：快捷键的条件和优先级，终端要先有它；3.6、3.7 快捷键文件
@@ -37,7 +36,7 @@
 ## 等用户
 
 - **试用**：Quick 版整体；窗口外侧缩放边框（四边四角、贴靠、不同缩放的屏幕之间移动）；标签栏的拖动、竖向、标签夹、卡片和阴影；平滑滚动；界面字体和缩放；真实输入法切换；读屏软件。
-- **选外观**：[8.27 整体外观重做](plan/phase-8-ui-quality.md#827-整体外观重做) 先画出几套完整的样子，用户只要挑一套、说哪里不满意。
+- **选外观**：[8.27 整体外观重做](plan/phase-8-ui-quality.md#827-整体外观重做)，从画好的几套样子里挑。
 - **确认**：[8.10 尺寸规格统一](plan/phase-8-ui-quality.md#810-尺寸规格统一)。
 
 ## 已知问题
@@ -47,7 +46,7 @@
 - 用户报告过悬停最大化按钮时没有出现贴靠布局，没能复现。
 - 展开多行标签和相邻标签切换时，每轮还有 1–2 帧约 30 毫秒。
 - 高对比度主题下，没有焦点的卡片在圆角处的边线略细。
-- 5.2 内置编辑器的方案和现状冲突：Scintilla 的 Qt 控件 `ScintillaEditBase` 是 `QWidget`，而程序已经不链接 Qt Widgets。开工前重选做法，并改 [编辑器设计](design/text-editor-design.md)。7.2 的终端显示方案同样要按 Quick 重写。
+- 5.2 内置编辑器的方案和现状冲突：Scintilla 的 Qt 控件 `ScintillaEditBase` 是 `QWidget`，而程序已经不链接 Qt Widgets。开工前重选做法，并改 [编辑器设计](design/text-editor-design.md)。
 - 从没验证过：多块不同缩放的屏幕、ASan 和长时间运行、Windows 10。
 
 ## 步骤的共同要求
@@ -70,6 +69,6 @@
 
 ### 界面标准
 
-- 参照 Visual Studio 和 VS Code，遵守 [界面设计规范](design/ui-design-system.md)。颜色用 [主题系统](design/theme-system-design.md) 的颜色 ID（2.3 之前用 `Theme` 令牌），不写具体颜色值。
+- 遵守 [界面设计规范](design/ui-design-system.md)。颜色用 [主题系统](design/theme-system-design.md) 的颜色 ID（2.3 之前用 `Theme` 令牌），不写具体颜色值。
 - 同一类界面只用一种组件：选择和单值输入用快速输入（8.4），确认用统一对话框（8.6），通知用系统通知（8.7）。不开阻塞的事件循环。
 - 完成时按 [评审与验收](design/ui-design-system.md#6-评审与验收) 检查，外观由用户试用。
