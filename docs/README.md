@@ -10,8 +10,6 @@
 - [助手协作](collaboration.md)、[审查](review.md)
 - [Lua 使用说明](lua-guide.md)：给写脚本的用户看
 
-早期的验证日志、交接记录、决定记录和已完成步骤的计划已从仓库移除，需要时从历史里看，例如 `git show 423e86a:docs/development/handoff.md`。
-
 ## 产品设计
 
 | 文档 | 内容 |

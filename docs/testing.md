@@ -27,7 +27,7 @@
 
 ## 放在哪一层
 
-按用例**需要什么**分层，放在能发现问题的最低一层，上一层只检查接线，不重复组合。前四层都在后台并行，用户用着电脑、睡着、屏幕关着都能跑。
+按用例**需要什么**分层，放在能发现问题的最低一层，上一层只检查接线，不重复组合。前四层在后台并行，不占用用户的屏幕和鼠标。
 
 | CTest 标签 | 测什么 | 数量 |
 | --- | --- | --- |
@@ -59,11 +59,11 @@
 
 ## 怎么跑
 
-平时跑相关套件。后台各层随时可以全跑。`input` 层约 20 秒：用户睡觉或离开时直接跑，在用电脑时先说一声，等停手再跑；脚本不点名就不跑它。改完的代码通过一次就够，不为求安心反复跑；只有查偶发失败时才重复。发布前的完整验证要用户对这一次单独同意，没有实质代码变化时沿用上一次的结果。
+什么时候能跑哪些，见 [必须遵守](../AGENTS.md#必须遵守)。`input` 层约 20 秒，脚本不点名就不跑它。改完的代码通过一次就够，只有查偶发失败时才重复。没有实质代码变化时，发布前的完整验证沿用上一次的结果。
 
 ```powershell
 pwsh tools/build.ps1 -Configuration Release -Test                                  # 后台各层，随时可跑
-pwsh tools/build.ps1 -Configuration Release -Test -TestLabel input                 # 用真实鼠标，用户不在用电脑时跑
+pwsh tools/build.ps1 -Configuration Release -Test -TestLabel input                 # 用真实鼠标
 pwsh tools/verify.ps1                                                              # 发布前的完整验证
 pwsh tools/test-summary.ps1 -BuildDirectory out/build/dev-release -Output out/test-results/summary.json  # 统计用例数
 ```
@@ -79,8 +79,7 @@ pwsh tools/build.ps1 -Configuration Debug -Test -TestName "tab-layout|quick-tab-
 - 单独运行一个程序，或临时脚本要显示窗口时，也经它启动：`out/build/dev-release/modules/window-system/tests/window-system-test-desktop.exe <程序> [参数]`。Qt 的 `bin` 目录要在 `PATH` 里。
 - `desktop` 层用 Qt 的空渲染后端（`QSG_RHI_BACKEND=null`）：窗口、场景图和事件照常，只是不画。读像素会得到空白，这样的用例放 `render`。
 - 等待具体的状态或事件，不用固定时长；要证明某件事没有发生时除外，等一小段再检查。动画默认关闭，专门测动画的用例除外。
-- 出错、崩溃会立刻报告，只有卡死不会：等一件永远不来的事，程序自己分不出来，只能靠时限。时限按单个用例算，每过一条重新计时，超出时报出是哪一条，所以整套跑得慢不会被当成卡死。值在 `tools/build.ps1` 里，新套件不另设 `TIMEOUT`。
-- 测试和编译用低优先级运行，并行数也在 `tools/build.ps1` 里：建窗口在 Windows 里要排队，开得再多也不会更快，只会让用户的桌面变卡。
+- 卡死靠时限发现。时限按单个用例算，超出时报出是哪一条；值和并行数都在 `tools/build.ps1` 里，新套件不另设 `TIMEOUT`。
 - 界面文字由 `python tools/check-translations.py` 检查，提交钩子在源码或翻译有改动时会自动跑。翻译目录只由 lupdate 目标生成，人只改译文；不是界面文字的候选写进 `tools/translation-exemptions.json`。
 
 ## 结果和证据
