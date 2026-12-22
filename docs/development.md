@@ -52,7 +52,7 @@ pwsh tools/build.ps1 -Configuration Release -Package
 
 - `pwsh tools/bench.ps1 -Name <名字> -Scenario <场景>`：大量标签下的布局操作，结果在 `out/test-results/bench-<名字>.json`。
 - `window-system-quick-workspace-benchmark`：完整工作区的帧间隔，场景见 [模块说明](../modules/window-system/README.md)。要显示窗口，经 `quiet-desktop.ps1 -Elevate` 运行。
-- 用 Release，同一台机器，改动前后各三轮，期间不编译。
+- 用 Release，同一台机器，改动前后交替各跑几轮，期间不编译。轮与轮之间的波动比要比较的差别还大时，结果不算数，加轮次或加大负载。
 - 看哪一帧慢、慢在哪：`QT_LOGGING_RULES=qt.scenegraph.time.*=true`。先分开记录命令、同步、资源准备和提交间隔，再下结论。
 
 ## 排查

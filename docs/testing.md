@@ -76,7 +76,7 @@ pwsh tools/tests/quiet-desktop.ps1 -Elevate pwsh tools/build.ps1 -Configuration 
 - `desktop` 套件一律经 `quiet-desktop.ps1 -Elevate` 整批运行：它收起已打开的窗口，等测试和子进程全部结束后恢复，全程保持屏幕亮着。脚本自己的选项写在被测命令前面。恢复失败时用 `-Restore`。
 - 真实输入只经 `modules/window-system/tests/native_input.hpp` 发送，它会先确认目标窗口属于测试进程。
 - 等待具体的状态或事件，不用固定时长；要证明某件事没有发生时除外，等一小段再检查。动画默认关闭，专门测动画的用例除外。
-- 各套件的 `TIMEOUT` 只防挂死，默认 60 秒；Debug 下较慢的套件在 `modules/window-system/tests/CMakeLists.txt` 里单独放宽。要调整先实测。
+- 各套件的 `TIMEOUT` 只防挂死，值在各测试目录的 `CMakeLists.txt` 里，Debug 下较慢的套件单独放宽。要调整先实测。
 - 界面文字由 `python tools/check-translations.py` 检查，提交钩子在源码或翻译有改动时会自动跑。翻译目录只由 lupdate 目标生成，人只改译文；不是界面文字的候选写进 `tools/translation-exemptions.json`。
 
 ## 结果和证据

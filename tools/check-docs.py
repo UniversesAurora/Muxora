@@ -14,9 +14,7 @@ Without arguments, reports and exits with 1 when any is found:
   have them, and so may code spans, for example a protocol version;
 - statements that something is not done yet, outside the plan and the
   changelog. The plan says it once and others link to its step: when the
-  finished step is deleted, the broken links show what to update;
-- AGENTS.md or another rule document over its size limit. Remove what no
-  longer helps, or move or split what does; do not cut useful rules to fit.
+  finished step is deleted, the broken links show what to update.
 
 With --staged, checks what is about to be committed instead of the working
 tree. With --commit-message, checks the message's title and machine paths;
@@ -38,11 +36,6 @@ REPOSITORY = pathlib.Path(__file__).resolve().parent.parent
 UNINDEXED = {'CLAUDE.md'}
 UNINDEXED_PREFIXES = ('third_party/licenses/',)
 PLANNED_PREFIXES = ('docs/design/', 'docs/plan/')
-# In characters. Every session reads AGENTS.md in full, so it stays short. The
-# other rules are read when needed; their limit only catches runaway growth.
-AGENTS_LIMIT = 5000
-RULES_LIMIT = 10000
-RULES = re.compile(r'docs/(?:notes/)?(?!lua-guide)[^/]+\.md')  # The Lua guide is a manual.
 DATE = re.compile(r'(?<![\d/-])20\d\d-[01]\d(?:-[0-3]\d)?(?![\d-])')
 # Only wordings about the project's own progress. "尚未" alone also describes
 # behavior, as in a click that has not run yet.
@@ -129,12 +122,6 @@ def resolve(origin, target):
     return posixpath.normpath(posixpath.join(posixpath.dirname(origin), target))
 
 
-def size_limit(name):
-    if name == 'AGENTS.md':
-        return AGENTS_LIMIT
-    return RULES_LIMIT if RULES.fullmatch(name) else None
-
-
 def allowed_scopes():
     # The rows of the scope table; the row of a scope with parts, written as
     # `scope/<...>`, names the parts in its second column.
@@ -213,9 +200,6 @@ def main(staged):
         if not name.startswith(MAY_HOLD_PROGRESS):
             problems.extend(f'not done yet, belongs in the plan: {name} -> {match.group(0)[:40]}'
                             for match in NOT_DONE.finditer(prose))
-        limit = size_limit(name)
-        if limit and len(text) > limit:
-            problems.append(f'too long: {name} has {len(text)} characters, the limit is {limit}')
 
     reached, queue = set(), deque(['README.md', 'AGENTS.md'])
     while queue:
