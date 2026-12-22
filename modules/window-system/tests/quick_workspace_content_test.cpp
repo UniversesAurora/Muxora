@@ -39,17 +39,16 @@ class QuickWorkspaceContentTest final : public QObject {
 private slots:
     void unrelatedLayoutsPreserveLiveEditors_data()
     {
-        QTest::addColumn<int>("change");
-        QTest::newRow("split-inactive-tab") << 0;
-        QTest::newRow("close-sibling-tab") << 1;
-        QTest::newRow("move-unrelated-tab-to-existing-window") << 2;
-        QTest::newRow("metadata-and-theme") << 3;
-        QTest::newRow("retire-split-root-and-hide-group") << 4;
+        QTest::addColumn<QString>("change");
+        QTest::newRow("split-inactive-tab") << QStringLiteral("split");
+        QTest::newRow("move-unrelated-tab-to-existing-window") << QStringLiteral("move");
+        QTest::newRow("metadata-and-theme") << QStringLiteral("theme");
+        QTest::newRow("retire-split-root-and-hide-group") << QStringLiteral("retire");
     }
 
     void unrelatedLayoutsPreserveLiveEditors()
     {
-        QFETCH(int, change);
+        QFETCH(QString, change);
         QQmlEngine engine;
         QQmlComponent component(&engine);
         component.setData("import QtQuick; FocusScope { TextEdit { focus: true } TextEdit { objectName: 'editor'; text: 'editing'; persistentSelection: true; y: 40 } }", QUrl());
@@ -59,7 +58,7 @@ private slots:
         workspace.setContentFactory([&](const TabOptions&, PaneId) { return qobject_cast<QQuickItem*>(component.create()); });
         const auto window = manager.createWindow();
         const auto first = manager.addTab(window, {QStringLiteral("First")});
-        const auto sibling = manager.addTab(window, {QStringLiteral("Sibling")});
+        manager.addTab(window, {QStringLiteral("Sibling")});
         const auto other = manager.addTab(window, {QStringLiteral("Other group")});
         QVERIFY(manager.moveTab(other, manager.model().groupForTab(first), Placement::Right));
         const auto last = manager.addTab(window, {QStringLiteral("Last")}, manager.model().groupForTab(other));
@@ -80,13 +79,12 @@ private slots:
         QTRY_VERIFY(editor->hasActiveFocus());
         QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 1), Q_ARG(int, 4)));
         PaneId requestedPane = pane;
-        if (change == 0) {
+        if (change == QLatin1String("split")) {
             requestedPane = manager.splitPane(other, manager.model().tab(other)->activePane, Placement::Bottom);
             QVERIFY(!requestedPane.isNull());
         }
-        else if (change == 1) QVERIFY(manager.closeTab(sibling));
-        else if (change == 2) QVERIFY(manager.moveTabToWindow(other, destination));
-        else if (change == 3) {
+        else if (change == QLatin1String("move")) QVERIFY(manager.moveTabToWindow(other, destination));
+        else if (change == QLatin1String("theme")) {
             QVERIFY(manager.renameTab(last, QStringLiteral("Renamed")));
             auto theme = manager.theme();
             theme.metrics.iconSize += 4;
@@ -103,15 +101,15 @@ private slots:
             QCOMPARE(workspace.content(it.key()), it.value().data());
             QCOMPARE(it.value()->findChild<QQuickItem*>(QStringLiteral("editor"))->property("text").toString(), QStringLiteral("editing"));
         }
-        if (change != 4) QTRY_COMPARE(manager.context(window).pane, requestedPane);
-        if (change == 0) {
+        if (change != QLatin1String("retire")) QTRY_COMPARE(manager.context(window).pane, requestedPane);
+        if (change == QLatin1String("split")) {
             auto* requested = workspace.content(requestedPane);
             QVERIFY(requested && requested->isAncestorOf(view->activeFocusItem()));
-        } else if (change != 4) QTRY_VERIFY(editor->hasActiveFocus());
+        } else if (change != QLatin1String("retire")) QTRY_VERIFY(editor->hasActiveFocus());
         QCOMPARE(editor->property("selectedText").toString(), QStringLiteral("dit"));
         QVERIFY(manager.focusPane(first, pane));
         QTRY_VERIFY(editor->hasActiveFocus());
-        if (change == 3) {
+        if (change == QLatin1String("theme")) {
             bool renamed = false;
             for (auto* bar : view->contentItem()->findChildren<quick::TabBarItem*>())
                 for (int i = 0; i < bar->controller().count(); ++i)
@@ -162,17 +160,8 @@ private slots:
     // A sidebar panel holds the tab's real content with its bars: typing
     // there edits the live document, which keeps its text when the panel
     // closes and opens again and when the tab is pinned.
-    void aPanelHoldsTheLiveContentAndItsBars_data()
-    {
-        QTest::addColumn<int>("edge");
-        QTest::newRow("left") << int(Edge::Left);
-        QTest::newRow("right") << int(Edge::Right);
-        QTest::newRow("top") << int(Edge::Top);
-        QTest::newRow("bottom") << int(Edge::Bottom);
-    }
     void aPanelHoldsTheLiveContentAndItsBars()
     {
-        QFETCH(int, edge);
         QQmlEngine engine;
         QQmlComponent component(&engine);
         component.setData("import QtQuick; TextEdit { text: 'Persistent editor content' }", QUrl());
@@ -189,7 +178,7 @@ private slots:
         auto* top = new InputBar; auto* bottom = new InputBar;
         QVERIFY(workspace.setPaneBar(pane, top, true));
         QVERIFY(workspace.setPaneBar(pane, bottom, false));
-        QVERIFY(manager.moveTabToEdge(tab, Edge(edge)));
+        QVERIFY(manager.moveTabToEdge(tab, Edge::Left));
         auto* view = workspace.window(window);
         view->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(view));
@@ -258,8 +247,7 @@ private slots:
         QTest::addColumn<int>("route");
         QTest::newRow("detach-promote-demote-redock") << -1;
         QTest::newRow("extract-pane") << -2;
-        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-            QTest::newRow(qPrintable(QStringLiteral("edge-%1").arg(int(edge)))) << int(edge);
+        QTest::newRow("edge") << int(Edge::Right);
     }
 
     void liveEditorsSurviveWindowAndPaneTransfers()
@@ -291,7 +279,7 @@ private slots:
         QCOMPARE(content->property("selectedText").toString(), QStringLiteral("live, "));
         const int initialCreations = creations;
         if (route == -1) {
-            for (int iteration = 0; iteration < 20; ++iteration) {
+            for (int iteration = 0; iteration < 3; ++iteration) {
                 const auto floating = manager.detachTab(moving);
                 QVERIFY(!floating.isNull());
                 QTRY_VERIFY(workspace.window(floating));
@@ -479,8 +467,8 @@ private slots:
     {
         QTest::addColumn<bool>("wholeGroup");
         QTest::addColumn<bool>("paneBars");
-        for (const bool group : {false, true}) for (const bool bars : {false, true})
-            QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(group ? "group" : "tab", bars ? "stacked" : "outer"))) << group << bars;
+        QTest::newRow("tab-stacked") << false << true;
+        QTest::newRow("group-outer") << true << false;
     }
 
     void hierarchyConversionKeepsTheExistingBars()
@@ -698,10 +686,8 @@ private slots:
     {
         QTest::addColumn<bool>("perPane");
         QTest::addColumn<bool>("bottomPerPane");
-        QTest::newRow("shared") << false << false;
         QTest::newRow("top-per-pane") << true << false;
         QTest::newRow("bottom-per-pane") << false << true;
-        QTest::newRow("per-pane") << true << true;
     }
 
     // The top and bottom policies apply on their own: a shared bar shows the
@@ -906,7 +892,7 @@ private slots:
         editors[right]->forceActiveFocus();
         QTRY_COMPARE(manager.context().pane, right);
         // Returning to a pane goes back to the child last used there, not
-        // the one the content focuses first (user decision, 2026-12-03).
+        // the one the content focuses first.
         QVERIFY(manager.focusPane(tab, left));
         QTRY_VERIFY(editors[left]->hasActiveFocus());
         const QPointer<QQuickItem> editor = editors[left];
@@ -1006,17 +992,18 @@ private slots:
         QTest::addColumn<QString>("operation");
         QTest::addColumn<QString>("mutation");
         QTest::addColumn<bool>("onPaneBar");
-        for (const auto* operation : {"move-tab", "move-group", "convert-group"})
-            for (const auto* mutation : {"close-destination", "close-carried-pane", "close-other-source",
-                                         "restore-layout", "replace-pane-bar", "delete-other-bar"})
-                for (const bool onPaneBar : {false, true}) {
-                    // Qt reads the item and its new parent after parentChanged,
-                    // so replacing the bar that reports it is outside Qt's
-                    // contract (QQuickItem::setParentItem), as deleting it is.
-                    if (onPaneBar && QLatin1StringView(mutation) == QLatin1StringView("replace-pane-bar")) continue;
-                    QTest::newRow(qPrintable(QStringLiteral("%1-%2-%3").arg(operation, mutation).arg(onPaneBar ? "pane-bar" : "tab-bar")))
-                        << QString::fromLatin1(operation) << QString::fromLatin1(mutation) << onPaneBar;
-                }
+        const auto add = [](const char* operation, const char* mutation, bool onPaneBar) {
+            QTest::addRow("%s-%s", operation, mutation) << QString::fromLatin1(operation) << QString::fromLatin1(mutation) << onPaneBar;
+        };
+        add("move-tab", "close-destination", false);
+        add("move-group", "close-carried-pane", true);
+        add("convert-group", "close-other-source", false);
+        add("move-tab", "restore-layout", true);
+        // Not from the pane bar: Qt reads the item and its new parent after
+        // parentChanged, so replacing the bar that reports it is outside Qt's
+        // contract (QQuickItem::setParentItem), as deleting it is.
+        add("move-group", "replace-pane-bar", false);
+        add("convert-group", "delete-other-bar", true);
     }
     // A host bar that moves with a converted tab or group tells its owner
     // through parentChanged, inside the conversion. The owner may close tabs

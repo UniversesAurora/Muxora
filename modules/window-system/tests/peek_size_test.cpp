@@ -57,6 +57,13 @@ void edgeRows()
     QTest::newRow("top") << int(Edge::Top); QTest::newRow("bottom") << int(Edge::Bottom);
 }
 
+// One edge for each axis a panel is sized across.
+void axisRows()
+{
+    QTest::addColumn<int>("edge");
+    QTest::newRow("left") << int(Edge::Left); QTest::newRow("top") << int(Edge::Top);
+}
+
 bool horizontal(Edge edge) { return edge == Edge::Left || edge == Edge::Right; }
 int extent(QSize size, Edge edge) { return horizontal(edge) ? size.width() : size.height(); }
 QRect area(const QQuickItem* item) { return QRectF(item->position(), item->size()).toRect(); }
@@ -140,7 +147,7 @@ struct Fixture {
     {
         if (!manager->activateTab(tab)) return nullptr;
         const auto opened = [&] { auto* panel = peek(id); return panel && dock(id)->peekTab() == tab && panel->width() > 0 ? panel : nullptr; };
-        QTest::qWaitFor([&] { return opened() != nullptr; });
+        (void)QTest::qWaitFor([&] { return opened() != nullptr; });
         return opened();
     }
     Content* content(TabId tab) const
@@ -158,7 +165,7 @@ private slots:
     void initTestCase() { QVERIFY(chineseUi_.install()); }
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
 
-    void eachTabKeepsItsSizeInTheLivePanel_data() { edgeRows(); }
+    void eachTabKeepsItsSizeInTheLivePanel_data() { axisRows(); }
     // Two tabs of one sidebar group keep their own sizes. Changing or
     // resetting a size changes the open panel in place: the same panel,
     // content and focus, one notice, and the pinned extent untouched.
@@ -200,18 +207,15 @@ private slots:
         QCOMPARE(f.content(first), content.data());
     }
 
-    void resizeCallbacksMayChangeTheModel_data() { edgeRows(); }
     // The content's resize, inside the panel's layout, may change the model;
     // the new size still applies to the same panel and content.
     void resizeCallbacksMayChangeTheModel()
     {
-        QFETCH(int, edge); const auto direction = Edge(edge);
         Fixture f;
         auto& manager = *f.manager;
-        const auto tab = f.side(direction, QStringLiteral("Reentrant resize"));
+        const auto tab = f.side(Edge::Left, QStringLiteral("Reentrant resize"));
         const auto pane = manager.model().tab(tab)->activePane;
-        QVERIFY(manager.setPeekSizePolicy(tab, direction,
-            horizontal(direction) ? PeekSizePolicy{300, std::nullopt} : PeekSizePolicy{std::nullopt, 190}));
+        QVERIFY(manager.setPeekSizePolicy(tab, Edge::Left, {300, std::nullopt}));
         QVERIFY(f.show());
         QPointer<quick::PeekItem> panel = f.open(tab); QVERIFY(panel);
         const QPointer<Content> content = f.content(tab); QVERIFY(content);
@@ -221,13 +225,12 @@ private slots:
             activated = manager.focusPane(tab, pane);
         };
         const auto revision = manager.model().revision();
-        QVERIFY(manager.setPeekSizePolicy(tab, direction,
-            horizontal(direction) ? PeekSizePolicy{345, std::nullopt} : PeekSizePolicy{std::nullopt, 235}));
+        QVERIFY(manager.setPeekSizePolicy(tab, Edge::Left, {345, std::nullopt}));
         QTRY_VERIFY(ran); QVERIFY(activated);
         QVERIFY(manager.model().revision() >= revision + 2);
         QCOMPARE(f.peek(), panel.data()); QCOMPARE(f.content(tab), content.data());
-        QCOMPARE(manager.peekSize(tab, direction), horizontal(direction) ? QSize(345, 170) : QSize(250, 235));
-        QTRY_COMPARE(extent(panel->size().toSize(), direction), extent(QSize(345, 235), direction));
+        QCOMPARE(manager.peekSize(tab, Edge::Left), QSize(345, 170));
+        QTRY_COMPARE(int(panel->width()), 345);
         QVERIFY(content->isVisible()); QVERIFY(manager.model().validate());
         content->resized = {};
     }
@@ -303,7 +306,7 @@ private slots:
         QTRY_COMPARE(dock->peek()->size().toSize(), afterCorner);
     }
 
-    void pinnedAndPanelSizesStayApart_data() { edgeRows(); }
+    void pinnedAndPanelSizesStayApart_data() { axisRows(); }
     // A pinned group's extent and the tab's panel size are separate: each
     // keeps its value through pinning, unpinning and resetting the other.
     void pinnedAndPanelSizesStayApart()
@@ -345,7 +348,7 @@ private slots:
         QCOMPARE(f.content(tab), content.data());
     }
 
-    void largeSizesShowClampedAndStaySaved_data() { edgeRows(); }
+    void largeSizesShowClampedAndStaySaved_data() { axisRows(); }
     // A size larger than the window fills the room inside the rails and
     // stays saved as asked, also while the window shrinks and grows. A drag
     // starts from what is shown and saves only its axis.
@@ -381,7 +384,7 @@ private slots:
         QTRY_COMPARE(extent(panel->size().toSize(), direction), shown - 30);
     }
 
-    void shortPanelsFollowTheirTabAndStayInside_data() { edgeRows(); }
+    void shortPanelsFollowTheirTabAndStayInside_data() { axisRows(); }
     // A panel shorter than its rail starts at its tab's button, follows it
     // when the rail scrolls, and stays inside the room; a full one fills it.
     void shortPanelsFollowTheirTabAndStayInside()

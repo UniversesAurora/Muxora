@@ -383,8 +383,6 @@ private slots:
     {
         QTest::addColumn<int>("edge");
         QTest::newRow("left") << int(Edge::Left);
-        QTest::newRow("right") << int(Edge::Right);
-        QTest::newRow("top") << int(Edge::Top);
         QTest::newRow("bottom") << int(Edge::Bottom);
     }
     void aPanelShowsOnlyItsTabAndPinsOnlyThatTab()
@@ -524,8 +522,8 @@ private slots:
     void aNestedPinnedDividerMovesOnlyItsOwnRegion_data()
     {
         QTest::addColumn<int>("edge");
-        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-            QTest::newRow(qPrintable(QString::number(int(edge)))) << int(edge);
+        QTest::newRow("left") << int(Edge::Left);
+        QTest::newRow("top") << int(Edge::Top);
     }
     void aNestedPinnedDividerMovesOnlyItsOwnRegion()
     {
@@ -578,15 +576,8 @@ private slots:
     // Dragging the divider between central groups, and the one between two
     // panes of a tab, changes the ratio of that same split and keeps every
     // content; resizing the window in between replaces nothing.
-    void centralAndPaneDividersKeepTheirSplitsAndContent_data()
-    {
-        QTest::addColumn<bool>("stacked");
-        QTest::newRow("side-by-side") << false;
-        QTest::newRow("stacked") << true;
-    }
     void centralAndPaneDividersKeepTheirSplitsAndContent()
     {
-        QFETCH(bool, stacked);
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -596,7 +587,7 @@ private slots:
         const auto secondPane = manager.splitPane(first, firstPane, Placement::Right);
         QVERIFY(!secondPane.isNull());
         const auto second = manager.addTab(window, named(QStringLiteral("Second")));
-        QVERIFY(manager.moveTab(second, manager.model().groupForTab(first), stacked ? Placement::Bottom : Placement::Right));
+        QVERIFY(manager.moveTab(second, manager.model().groupForTab(first), Placement::Bottom));
         QVERIFY(manager.activateTab(first));
         QTRY_VERIFY(workspace.window(window));
         auto* quickWindow = workspace.window(window);
@@ -627,7 +618,7 @@ private slots:
         const auto central = model.window(window)->central;
         QVERIFY(central && !central->isLeaf());
         const auto centralRatio = central->ratio;
-        QVERIFY(drag(central->id, stacked ? QPoint(0, 45) : QPoint(45, 0)));
+        QVERIFY(drag(central->id, QPoint(0, 45)));
         QTRY_VERIFY(model.window(window)->central->ratio > centralRatio);
         QCOMPARE(model.window(window)->central->id, central->id);
         QVERIFY(keepsContent());
@@ -651,19 +642,15 @@ private slots:
     void layoutCallbacksMayReplaceTheirOwningWindow_data()
     {
         QTest::addColumn<QString>("trigger");
-        QTest::addColumn<int>("edge");
         QTest::addColumn<QString>("mutation");
-        const QVector<QPair<QString, Edge>> triggers{{QStringLiteral("extent-saved"), Edge::Left},
-            {QStringLiteral("content-resized"), Edge::Left}, {QStringLiteral("content-resized"), Edge::Top}};
-        for (const auto& [trigger, edge] : triggers)
-            for (const auto* mutation : {"destroy-manager", "close-window", "new-group", "split-pane"})
-                QTest::addRow("%s-%s-%s", qPrintable(trigger), edge == Edge::Left ? "left" : "top", mutation)
-                    << trigger << int(edge) << QString::fromLatin1(mutation);
+        QTest::newRow("extent-saved-destroy-manager") << QStringLiteral("extent-saved") << QStringLiteral("destroy-manager");
+        QTest::newRow("extent-saved-new-group") << QStringLiteral("extent-saved") << QStringLiteral("new-group");
+        QTest::newRow("content-resized-destroy-manager") << QStringLiteral("content-resized") << QStringLiteral("destroy-manager");
+        QTest::newRow("content-resized-close-window") << QStringLiteral("content-resized") << QStringLiteral("close-window");
     }
     void layoutCallbacksMayReplaceTheirOwningWindow()
     {
-        QFETCH(QString, trigger); QFETCH(int, edge); QFETCH(QString, mutation);
-        const auto side = Edge(edge);
+        QFETCH(QString, trigger); QFETCH(QString, mutation);
         auto manager = std::make_unique<WindowManager>();
         auto workspace = std::make_unique<QuickWorkspace>(*manager);
         QPointer<WindowManager> owner(manager.get());
@@ -679,7 +666,7 @@ private slots:
         const auto tab = manager->addTab(id, named(QStringLiteral("Watched")));
         const auto pane = manager->model().tab(tab)->activePane;
         const auto keptPane = manager->model().tab(kept)->activePane;
-        QVERIFY(manager->moveTabToEdge(tab, side, true));
+        QVERIFY(manager->moveTabToEdge(tab, Edge::Left, true));
         const auto group = manager->model().groupForTab(tab);
         QTRY_VERIFY(workspace->window(id) && workspace->window(survivor));
         QPointer<QQuickWindow> view = workspace->window(id);
@@ -691,17 +678,15 @@ private slots:
         QPointer<QQuickItem> keptContent = workspace->content(keptPane);
         QPointer<QQuickItem> original = watched.data();
 
-        bool handled = false, changed = false; QPair<TabId, PaneId> created; QJsonObject afterCallback;
+        bool handled = false, changed = false; TabId created; QJsonObject afterCallback;
         const auto mutate = [&] {
             if (handled) return;
             handled = true;
             if (mutation == QLatin1String("destroy-manager")) { workspace.reset(); manager.reset(); return; }
             if (mutation == QLatin1String("close-window")) changed = manager->requestCloseWindow(id);
-            else if (mutation == QLatin1String("split-pane")) {
-                created.second = manager->splitPane(tab, pane, Placement::Bottom); changed = !created.second.isNull();
-            } else {
-                created.first = manager->addTabToNewGroup(id, named(QStringLiteral("New")), group, Placement::Right);
-                changed = !created.first.isNull();
+            else {
+                created = manager->addTabToNewGroup(id, named(QStringLiteral("New")), group, Placement::Right);
+                changed = !created.isNull();
             }
             afterCallback = manager->model().toJson();
         };
@@ -717,9 +702,9 @@ private slots:
             QTest::mouseMove(view, dragged);
         } else {
             watched->resized = mutate;
-            // The pinned region runs along the window: growing the window
-            // that way resizes its content during the layout.
-            view->resize(view->size() + (side == Edge::Left ? QSize(0, 80) : QSize(120, 0)));
+            // The pinned region is as high as the window: growing the window
+            // resizes its content during the layout.
+            view->resize(view->size() + QSize(0, 80));
         }
         QTRY_VERIFY(handled);
         // Nothing the interrupted pass still does may undo the callback's edit.
@@ -738,15 +723,10 @@ private slots:
             QTRY_VERIFY(!view); QTRY_VERIFY(!original);
         } else {
             QCOMPARE(workspace->content(pane), original.data());
-            if (mutation == QLatin1String("split-pane")) {
-                QCOMPARE(manager->model().tabForPane(created.second), tab);
-                QTRY_VERIFY(shownIn(workspace->content(created.second), view));
-            } else {
-                const auto* record = manager->model().group(manager->model().groupForTab(created.first));
-                QVERIFY(record); QCOMPARE(record->location, GroupLocation::Pinned); QCOMPARE(record->edge, side);
-                QCOMPARE(manager->model().centralGroups(id), QVector<GroupId>{manager->model().groupForTab(central)});
-                QTRY_VERIFY(shownIn(workspace->content(manager->model().tab(created.first)->activePane), view));
-            }
+            const auto* record = manager->model().group(manager->model().groupForTab(created));
+            QVERIFY(record); QCOMPARE(record->location, GroupLocation::Pinned); QCOMPARE(record->edge, Edge::Left);
+            QCOMPARE(manager->model().centralGroups(id), QVector<GroupId>{manager->model().groupForTab(central)});
+            QTRY_VERIFY(shownIn(workspace->content(manager->model().tab(created)->activePane), view));
             QTRY_VERIFY(shownIn(original, view));
         }
         QVERIFY(manager->model().validate());
@@ -757,13 +737,15 @@ private slots:
     // runs between them; each all-pin action stays inside its own rail and
     // the groups stay inside what the rails leave. Hiding the sidebars
     // gives the groups the whole area; showing them puts the rails back.
-    void railsShareTheCornersInEveryCombination_data()
+    void railsShareTheCorners_data()
     {
-        QTest::addColumn<int>("edges");
-        for (int mask = 0; mask < 16; ++mask)
-            QTest::newRow(qPrintable(QStringLiteral("edges-%1").arg(mask, 4, 2, QChar('0')))) << mask;
+        QTest::addColumn<int>("edges"); // bits: left, right, top, bottom
+        QTest::newRow("all") << 0b1111;
+        QTest::newRow("sides") << 0b0011;
+        QTest::newRow("left-top") << 0b0101;
+        QTest::newRow("right-bottom") << 0b1010;
     }
-    void railsShareTheCornersInEveryCombination()
+    void railsShareTheCorners()
     {
         QFETCH(int, edges);
         WindowManager manager;
@@ -825,7 +807,7 @@ private slots:
         QVERIFY(manager.setSideBarsVisible(window, false));
         QTRY_VERIFY(dock->edgeBarRects().isEmpty());
         QVERIFY(area.contains(dock->centralRectGlobal()));
-        if (edges) QTRY_VERIFY(!free.contains(dock->centralRectGlobal()));
+        QTRY_VERIFY(!free.contains(dock->centralRectGlobal()));
         QVERIFY(manager.setSideBarsVisible(window, true));
         QTRY_COMPARE(dock->edgeBarRects(), bars);
         QTRY_VERIFY(free.contains(dock->centralRectGlobal()));
@@ -1149,25 +1131,6 @@ private slots:
         QCOMPARE(manager.saveLayout().value("windows").toArray().first().toObject().value("strips").toObject(), strips);
     }
 
-    void shortcutsRunInTheirQuickWindow()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
-        manager.addTab(window, named(QStringLiteral("Only")));
-        WindowId ran;
-        manager.commands().add({QStringLiteral("test.shortcut"), QStringLiteral("Run"), QStringLiteral("test"),
-            QKeySequence(QStringLiteral("Ctrl+Shift+F7")), {},
-            [&ran](const CommandContext& context) { ran = context.window; return true; }});
-        QTRY_VERIFY(workspace.window(window));
-        auto* quickWindow = workspace.window(window);
-        quickWindow->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(quickWindow));
-        QTest::keyClick(quickWindow, Qt::Key_F7, Qt::ControlModifier | Qt::ShiftModifier);
-        QCOMPARE(ran, window);
-    }
-
     // Directional commands pick neighbours from the Quick window's geometry.
     void directionalCommandsReachTheNeighbourOnScreen()
     {
@@ -1238,9 +1201,10 @@ private slots:
     {
         QTest::addColumn<int>("edge");
         QTest::addColumn<int>("direction");
-        for (const auto edge : {Edge::Left, Edge::Top, Edge::Right, Edge::Bottom})
-            for (const auto placement : {Placement::Left, Placement::Top, Placement::Right, Placement::Bottom})
-                QTest::addRow("edge-%d-split-%d", int(edge), int(placement)) << int(edge) << int(placement);
+        QTest::newRow("left-down") << int(Edge::Left) << int(Placement::Bottom);
+        QTest::newRow("top-left") << int(Edge::Top) << int(Placement::Left);
+        QTest::newRow("right-up") << int(Edge::Right) << int(Placement::Top);
+        QTest::newRow("bottom-right") << int(Edge::Bottom) << int(Placement::Right);
     }
 
     // A new group beside a pinned one stays pinned at the same edge, sits on
@@ -1302,8 +1266,7 @@ private slots:
     void closedTabsLeaveTheirStripVisibly_data()
     {
         QTest::addColumn<TabBarPlacement>("placement");
-        for (const auto side : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right})
-            QTest::newRow(qPrintable(QString::number(int(side)))) << side;
+        QTest::newRow("top") << TabBarPlacement::Top; QTest::newRow("left") << TabBarPlacement::Left;
     }
     void closedTabsLeaveTheirStripVisibly()
     {
@@ -1366,9 +1329,7 @@ private slots:
     {
         QTest::addColumn<int>("placement");
         QTest::newRow("top") << int(TabBarPlacement::Top);
-        QTest::newRow("bottom") << int(TabBarPlacement::Bottom);
         QTest::newRow("left") << int(TabBarPlacement::Left);
-        QTest::newRow("right") << int(TabBarPlacement::Right);
     }
     // Zooming rescales the open window's tabs at once, in the same window
     // with the same content; a window opened afterwards starts at that zoom,

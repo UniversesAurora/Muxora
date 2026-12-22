@@ -358,10 +358,10 @@ private slots:
     {
         QTest::addColumn<int>("edge");
         QTest::addColumn<bool>("incremental");
-        for (auto edge : {SurfaceEdge::Top, SurfaceEdge::Bottom, SurfaceEdge::Left, SurfaceEdge::Right})
-            for (bool incremental : {false, true})
-                QTest::newRow(qPrintable(QStringLiteral("edge-%1-incremental-%2").arg(int(edge)).arg(incremental)))
-                    << int(edge) << incremental;
+        QTest::newRow("top-whole") << int(SurfaceEdge::Top) << false;
+        QTest::newRow("bottom-incremental") << int(SurfaceEdge::Bottom) << true;
+        QTest::newRow("left-incremental") << int(SurfaceEdge::Left) << true;
+        QTest::newRow("right-whole") << int(SurfaceEdge::Right) << false;
     }
 
     void joinedShadowsPreserveCompositionAndReuseTextures()

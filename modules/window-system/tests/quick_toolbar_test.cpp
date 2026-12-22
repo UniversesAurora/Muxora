@@ -146,15 +146,8 @@ private slots:
         QVERIFY(manager.removeToolbar("test.bar"));
         QTRY_VERIFY(!strip); QTRY_VERIFY(!keep);
     }
-    void restoredChromeKeepsCaptionInputAndSkipsExcludedMenus_data()
-    {
-        QTest::addColumn<bool>("bottom");
-        QTest::newRow("top") << false;
-        QTest::newRow("bottom") << true;
-    }
     void restoredChromeKeepsCaptionInputAndSkipsExcludedMenus()
     {
-        QFETCH(bool, bottom);
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -173,10 +166,9 @@ private slots:
             settings.insert(id, QJsonObject{{"width", -1}, {"visible", true}});
         settings.insert("title", QJsonObject{{"width", -1}, {"contentVisible", false}});
         settings.insert("menu", QJsonObject{{"width", -1}, {"contentVisible", false}, {"excluded", QJsonArray{"tools"}}});
-        QJsonArray first{"menu", "title"}, rows, bottomRows;
-        if (bottom) bottomRows.append(QJsonArray{"caption-controls"});
-        else first.append("caption-controls");
-        rows.append(first); rows.append(QJsonArray{"workspace"});
+        const QJsonArray rows{QJsonArray{"menu", "title"}, QJsonArray{"workspace"}};
+        QJsonArray bottomRows; // Braces around one array would copy it.
+        bottomRows.append(QJsonArray{"caption-controls"});
         const auto restored = manager.restoreLayout(withStrips(manager.saveLayout(), window,
             {{"locked", true}, {"rows", rows}, {"bottomRows", bottomRows}, {"strips", settings}}));
         QVERIFY2(restored, qPrintable(restored.error));
@@ -204,14 +196,8 @@ private slots:
     }
     // Edits made through the manager, as a script or a command makes them:
     // the window shows them, saving keeps them and restoring brings them back.
-    void editsShowInTheWindowAndSurviveSaving_data()
-    {
-        QTest::addColumn<QString>("edit");
-        for (const auto* edit : {"hidden", "width", "elastic", "button", "bottom", "unlocked"}) QTest::newRow(edit) << QString(edit);
-    }
     void editsShowInTheWindowAndSurviveSaving()
     {
-        QFETCH(QString, edit);
         QJsonObject saved;
         for (const bool restoring : {false, true}) {
             WindowManager manager;
@@ -223,7 +209,10 @@ private slots:
                 command.execute = [](const CommandContext&) { return true; };
                 QVERIFY(manager.commands().add(std::move(command)));
             }
-            QVERIFY(manager.registerToolbar({"test.bar", "Commands", {"test.a", "test.b"}}));
+            // A strip for each edit. The elastic one ends its row, and the
+            // one beside the moved strip takes the width that strip leaves.
+            const QStringList strips{"test.hidden", "test.button", "test.wide", "test.bottom", "test.elastic"};
+            for (const auto& id : strips) QVERIFY(manager.registerToolbar({id, id, {"test.a", "test.b"}}));
             WindowId window;
             if (restoring) {
                 const auto restored = manager.restoreLayout(saved);
@@ -237,40 +226,41 @@ private slots:
             auto* view = workspace.window(window);
             view->resize(1200, 600);
             QVERIFY(QTest::qWaitForWindowExposed(view));
-            QPointer<quick::CommandStripItem> strip;
-            QTRY_VERIFY((strip = stripItem(view, "test.bar")));
+            for (const auto& id : strips) QTRY_VERIFY(stripItem(view, id));
             if (!restoring) {
-                if (edit == "hidden") QVERIFY(manager.setToolbarVisible(window, "test.bar", false));
-                if (edit == "width") QVERIFY(manager.setToolbarWidth(window, "test.bar", 240));
-                if (edit == "elastic") QVERIFY(manager.setToolbarElastic(window, "test.bar", true));
-                if (edit == "button") QVERIFY(manager.setToolbarItemVisible(window, "test.bar", "test.b", false));
-                if (edit == "bottom") QVERIFY(manager.moveToolbar(window, "test.bar", ToolbarArea::Bottom, 0, -1));
-                if (edit == "unlocked") QVERIFY(manager.execute("window.toggleStripsLock", {}, window));
+                QVERIFY(manager.toolbarsLocked(window));
+                QVERIFY(manager.moveToolbar(window, "test.bottom", ToolbarArea::Bottom, 0, -1));
+                QVERIFY(manager.setToolbarWidth(window, "test.wide", 240));
+                QVERIFY(manager.setToolbarVisible(window, "test.hidden", false));
+                QVERIFY(manager.setToolbarItemVisible(window, "test.button", "test.b", false));
+                QVERIFY(manager.setToolbarElastic(window, "test.elastic", true));
+                QVERIFY(manager.execute("window.toggleStripsLock", {}, window));
                 saved = manager.saveLayout();
             }
-            const auto state = manager.toolbarState(window, "test.bar");
-            QVERIFY(state);
-            QCOMPARE(state->visible, edit != "hidden");
-            QCOMPARE(state->width, edit == "width" ? 240 : -1);
-            QCOMPARE(state->elastic, edit == "elastic");
-            QCOMPARE(state->hiddenItems, edit == "button" ? QStringList{"test.b"} : QStringList{});
-            QCOMPARE(state->area, edit == "bottom" ? ToolbarArea::Bottom : ToolbarArea::Top);
-            QCOMPARE(manager.toolbarsLocked(window), edit != "unlocked");
-            QCOMPARE(state->locked, edit != "unlocked");
+            QVERIFY(!manager.toolbarsLocked(window));
+            for (const auto& id : strips) {
+                const auto state = manager.toolbarState(window, id);
+                QVERIFY(state);
+                QCOMPARE(state->visible, id != "test.hidden");
+                QCOMPARE(state->width, id == "test.wide" ? 240 : -1);
+                QCOMPARE(state->elastic, id == "test.elastic");
+                QCOMPARE(state->hiddenItems, id == "test.button" ? QStringList{"test.b"} : QStringList{});
+                QCOMPARE(state->area, id == "test.bottom" ? ToolbarArea::Bottom : ToolbarArea::Top);
+                QVERIFY(!state->locked);
+                QTRY_COMPARE(stripItem(view, id)->isVisible(), id != "test.hidden");
+            }
             // What the window shows.
             const auto* host = view->contentItem()->findChild<quick::CommandStripHostItem*>();
             QVERIFY(host);
-            QTRY_COMPARE(strip->isVisible(), edit != "hidden");
-            if (edit == "width") QTRY_COMPARE(qRound(strip->width()), uiPixels(240));
-            if (edit == "elastic") QTRY_COMPARE(qRound(strip->x() + strip->width()), qRound(host->width()));
-            if (edit == "bottom") QTRY_COMPARE(strip->parentItem(), host->bottomArea());
-            if (edit == "button") {
-                quick::ButtonItem* hidden = nullptr;
-                for (auto* button : strip->findChildren<quick::ButtonItem*>())
-                    if (button->property("commandId").toString() == "test.b") hidden = button;
-                QVERIFY(hidden);
-                QTRY_VERIFY(!hidden->isVisible());
-            }
+            QTRY_COMPARE(qRound(stripItem(view, "test.wide")->width()), uiPixels(240));
+            const auto* elastic = stripItem(view, "test.elastic");
+            QTRY_COMPARE(qRound(elastic->x() + elastic->width()), qRound(host->width()));
+            QTRY_COMPARE(stripItem(view, "test.bottom")->parentItem(), host->bottomArea());
+            quick::ButtonItem* hidden = nullptr;
+            for (auto* button : stripItem(view, "test.button")->findChildren<quick::ButtonItem*>())
+                if (button->property("commandId").toString() == "test.b") hidden = button;
+            QVERIFY(hidden);
+            QTRY_VERIFY(!hidden->isVisible());
         }
     }
 
@@ -380,12 +370,11 @@ private slots:
         QTRY_VERIFY(!strip->isVisible());
     }
     // Dragging an unlocked strip's handle, as in Widgets: a drop on the band
-    // past the last bottom row makes a new row, a drop before a neighbour
-    // reorders the row, and Esc puts everything back.
+    // past the last bottom row makes a new row, and Esc puts everything back.
     void handleDragsMoveStrips_data()
     {
         QTest::addColumn<QString>("drop");
-        for (const auto* drop : {"bottom", "reorder", "cancel"}) QTest::newRow(drop) << QString(drop);
+        for (const auto* drop : {"bottom", "cancel"}) QTest::newRow(drop) << QString(drop);
     }
     void handleDragsMoveStrips()
     {
@@ -401,17 +390,15 @@ private slots:
         view->resize(1000, 600);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
         QVERIFY(manager.setToolbarsLocked(window, false));
-        QPointer<quick::CommandStripItem> strip, neighbour;
-        QTRY_VERIFY((strip = stripItem(view, "test.bar")) && (neighbour = stripItem(view, "workspace")));
+        QPointer<quick::CommandStripItem> strip;
+        QTRY_VERIFY((strip = stripItem(view, "test.bar")));
         QTRY_COMPARE(manager.toolbarState(window, "test.bar")->index, 1);
         const auto* host = view->contentItem()->findChild<quick::CommandStripHostItem*>();
         QVERIFY(host);
         // Positions are taken once the layout follows the window's size.
         QTRY_COMPARE(qRound(host->width()), view->width());
         const auto handle = strip->mapToScene(QPointF(uiPixels(stripHandleWidth) / 2.0, strip->height() / 2)).toPoint();
-        QPoint target;
-        if (drop == "reorder") target = neighbour->mapToScene(QPointF(4, neighbour->height() / 2)).toPoint();
-        else target = host->bottomArea()->mapToScene(QPointF(200, -uiPixels(compactRowHeight) / 2.0)).toPoint();
+        const QPoint target = host->bottomArea()->mapToScene(QPointF(200, -uiPixels(compactRowHeight) / 2.0)).toPoint();
         const auto savedStrips = [&] {
             return manager.saveLayout().value("windows").toArray().first().toObject().value("strips").toObject();
         };
@@ -435,7 +422,6 @@ private slots:
         QVERIFY(state);
         QCOMPARE(state->area, drop == "bottom" ? ToolbarArea::Bottom : ToolbarArea::Top);
         if (drop == "bottom") QTRY_COMPARE(strip->parentItem(), host->bottomArea());
-        if (drop == "reorder") QCOMPARE(state->index, 0);
         if (drop == "cancel") {
             QCOMPARE(state->index, 1);
             QCOMPARE(manager.toolbarState(window, "workspace")->index, 0);

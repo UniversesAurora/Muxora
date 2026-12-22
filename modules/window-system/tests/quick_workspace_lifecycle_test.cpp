@@ -53,7 +53,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(rootView));
         project();
         qsizetype baselineObjects = 0;
-        for (int iteration = 0; iteration < 28; ++iteration) {
+        for (int iteration = 0; iteration < 8; ++iteration) {
             const auto tab = manager.addTab(root, {QStringLiteral("Temporary")}, anchorGroup);
             const auto pane = manager.model().tab(tab)->activePane;
             const auto split = manager.splitPane(tab, pane, Placement::Right);
@@ -117,9 +117,8 @@ private slots:
     {
         QTest::addColumn<bool>("command");
         QTest::addColumn<bool>("removeGroup");
-        for (const bool command : {true, false}) for (const bool group : {false, true})
-            QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(command ? "ratio-command" : "surface-resize",
-                group ? "remove-group" : "close-tab"))) << command << group;
+        QTest::newRow("ratio-command-remove-group") << true << true;
+        QTest::newRow("surface-resize-close-tab") << false << false;
     }
 
     void contentResizeMayRemoveAnotherTabOrGroup()

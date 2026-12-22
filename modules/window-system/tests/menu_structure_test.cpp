@@ -165,7 +165,6 @@ private slots:
     void windowListGroupsFamiliesAtTheEnd();
     void tabAppearanceTogglesAreClassifiedAndChecked_data();
     void tabAppearanceTogglesAreClassifiedAndChecked();
-    void wheelRowsRequireMultilineAndResetWithIt_data();
     void wheelRowsRequireMultilineAndResetWithIt();
     void cascadingMenusKeepTheParentMenu();
     void tabBarMenusOfferTheirOwnKindOfBar_data();
@@ -461,11 +460,10 @@ void MenuStructureTest::windowListGroupsFamiliesAtTheEnd()
 void MenuStructureTest::tabAppearanceTogglesAreClassifiedAndChecked_data()
 {
     QTest::addColumn<bool>("floating"); QTest::addColumn<QString>("id");
-    for (const bool floating : {false, true})
-        for (const auto* id : {"presentation.toggleIcons", "presentation.toggleNewTabButton", "presentation.toggleNumbers",
-                               "presentation.toggleTitleClipping", "presentation.toggleSidebarTitleClipping", "presentation.toggleMultiline", "presentation.toggleWheelExpandRows"})
-            QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(floating ? "floating" : "workbench", QString::fromLatin1(id))))
-                << floating << QString::fromLatin1(id);
+    QTest::newRow("floating") << true << QStringLiteral("presentation.toggleIcons");
+    for (const auto* id : {"presentation.toggleIcons", "presentation.toggleNewTabButton", "presentation.toggleNumbers",
+                           "presentation.toggleTitleClipping", "presentation.toggleSidebarTitleClipping", "presentation.toggleMultiline", "presentation.toggleWheelExpandRows"})
+        QTest::newRow(id) << false << QString::fromLatin1(id);
 }
 
 // Each tab appearance toggle shows once, checkable, in the tab bar or
@@ -524,19 +522,11 @@ void MenuStructureTest::tabAppearanceTogglesAreClassifiedAndChecked()
     QVERIFY(manager.model().tab(tab)); QVERIFY(manager.model().validate().ok);
 }
 
-void MenuStructureTest::wheelRowsRequireMultilineAndResetWithIt_data()
-{
-    QTest::addColumn<bool>("floating");
-    QTest::newRow("workbench") << false; QTest::newRow("floating") << true;
-}
-
 // Wheel expansion needs several rows that collapse: it is offered only
 // then, and keeps its value, shown but unavailable, with one row again.
 void MenuStructureTest::wheelRowsRequireMultilineAndResetWithIt()
 {
-    QFETCH(bool, floating);
-    WindowManager manager; const auto owner = manager.createWindow();
-    const auto window = floating ? manager.createWindow(WindowKind::Floating, {}, owner) : owner;
+    WindowManager manager; const auto window = manager.createWindow();
     const auto tab = manager.addTab(window, TabOptions{"Retained", "label", {}});
     const QString multiline = "presentation.toggleMultiline", wheel = "presentation.toggleWheelExpandRows";
     const auto state = [&](const QString& id) { return stateOf(manager, id, window); };

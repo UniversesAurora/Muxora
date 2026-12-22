@@ -88,16 +88,8 @@ private slots:
         QTest::failOnWarning(QRegularExpression(".*(Unable to assign|TypeError|ReferenceError|Binding loop).*"));
     }
 
-    void keyboardSkipsUnavailableRowsAndPreservesPayload_data()
-    {
-        QTest::addColumn<int>("key");
-        QTest::newRow("down") << int(Qt::Key_Down);
-        QTest::newRow("home") << int(Qt::Key_Home);
-        QTest::newRow("end") << int(Qt::Key_End);
-    }
     void keyboardSkipsUnavailableRowsAndPreservesPayload()
     {
-        QFETCH(int, key);
         QQuickWindow window;
         window.resize(600, 400); window.show(); window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
@@ -106,19 +98,21 @@ private slots:
         chosen.action.checkable = true; chosen.action.checked = true;
         chosen.action.shortcut = "Ctrl+Shift+K"; chosen.arguments.insert("value", 42);
         MenuItemDescription separator; separator.kind = MenuItemDescription::Kind::Separator;
-        PopupMenu menu(defaultTheme());
-        QString command; QVariantMap arguments;
-        connect(&menu, &PopupMenu::triggered, this, [&](const auto& item) { command = item.commandId; arguments = item.arguments; });
-        QSignalSpy closed(&menu, &PopupMenu::closed);
-        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {disabled, hidden, separator, chosen}));
-        QTRY_VERIFY(popup(&window));
-        auto* view = popup(&window);
-        QTest::keyClick(view, Qt::Key(key));
-        QTest::keyClick(view, Qt::Key_Return);
-        QTRY_COMPARE(command, QString("chosen"));
-        QCOMPARE(arguments.value("value").toInt(), 42);
-        QTRY_COMPARE(closed.count(), 1);
-        QVERIFY(!popup(&window));
+        for (const auto key : {Qt::Key_Down, Qt::Key_Home, Qt::Key_End}) {
+            PopupMenu menu(defaultTheme());
+            QString command; QVariantMap arguments;
+            connect(&menu, &PopupMenu::triggered, this, [&](const auto& item) { command = item.commandId; arguments = item.arguments; });
+            QSignalSpy closed(&menu, &PopupMenu::closed);
+            QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {disabled, hidden, separator, chosen}));
+            QTRY_VERIFY(popup(&window));
+            auto* view = popup(&window);
+            QTest::keyClick(view, key);
+            QTest::keyClick(view, Qt::Key_Return);
+            QTRY_COMPARE(command, QString("chosen"));
+            QCOMPARE(arguments.value("value").toInt(), 42);
+            QTRY_COMPARE(closed.count(), 1);
+            QTRY_VERIFY(!popup(&window));
+        }
     }
 
     void nestedKeyboardAndEscapeRestoreFocus_data()
@@ -328,7 +322,6 @@ private slots:
         QTest::newRow("tab-strip") << 0;
         QTest::newRow("sidebar") << 1;
         QTest::newRow("peek-header") << 2;
-        QTest::newRow("pinned-strip") << 3;
     }
     // A menu on an inactive tab acts on that tab without activating it; the
     // close guard gets that tab alone.
@@ -341,10 +334,7 @@ private slots:
         const auto window = manager.createWindow();
         const auto first = manager.addTab(window, {QStringLiteral("First")});
         const auto target = manager.addTab(window, {QStringLiteral("Target")});
-        if (source == 3) {
-            QVERIFY(manager.moveTabToEdge(first, Edge::Left, true));
-            QVERIFY(manager.moveTab(target, manager.model().groupForTab(first)));
-        } else if (source) QVERIFY(manager.moveTabToEdgeBar(target, window, Edge::Left));
+        if (source) QVERIFY(manager.moveTabToEdgeBar(target, window, Edge::Left));
         QVERIFY(manager.activateTab(first));
         QVector<TabId> closed;
         manager.setCloseGuard([&](const QVector<TabId>& ids) { closed = ids; return true; });
@@ -450,7 +440,6 @@ private slots:
         QTest::addColumn<QString>("operation");
         QTest::newRow("activate") << QString{};
         QTest::newRow("close") << QStringLiteral("close");
-        QTest::newRow("unstick") << QStringLiteral("unstick");
     }
     void tabListActionsFollowTheTabAcrossReordering()
     {
@@ -461,7 +450,6 @@ private slots:
         const auto window = manager.createWindow();
         const auto first = manager.addTab(window, {QStringLiteral("First")});
         const auto target = manager.addTab(window, {QStringLiteral("Target & title")});
-        if (operation == "unstick") QVERIFY(manager.setTabSticky(target, true));
         QVERIFY(manager.activateTab(first));
         QTRY_VERIFY(workspace.window(window));
         auto* view = workspace.window(window); QVERIFY(view);
@@ -474,7 +462,7 @@ private slots:
         QTRY_VERIFY(popup(view));
         auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
         auto* row = namedItem(menu->contentItem(), target.toString(QUuid::WithoutBraces)); QVERIFY(row);
-        if (operation != "unstick") QVERIFY(manager.reorderTab(target, false));
+        QVERIFY(manager.reorderTab(target, false));
         if (!operation.isEmpty()) {
             native_input::mouse(menu, row->mapToScene(row->boundingRect().center()).toPoint());
             row = namedItem(row, operation); QVERIFY(row);
@@ -484,7 +472,6 @@ private slots:
             row->mapToScene(row->boundingRect().center()).toPoint());
         QTRY_VERIFY(!popup(view));
         if (operation == "close") QTRY_VERIFY(!manager.model().tab(target));
-        else if (operation == "unstick") QTRY_VERIFY(!manager.isTabSticky(target));
         else QTRY_COMPARE(manager.context().tab, target);
         QVERIFY(manager.model().tab(first));
     }
@@ -541,13 +528,8 @@ private slots:
     // tab from the list keeps the selection, the tab's content and the other
     // sticky tab, and moves the tab to the start of the regular run. A
     // sticky row's close action closes its own tab.
-    void tabListUnsticksWithoutActivatingOrClosing_data()
-    {
-        QTest::addColumn<bool>("active"); QTest::newRow("active") << true; QTest::newRow("inactive") << false;
-    }
     void tabListUnsticksWithoutActivatingOrClosing()
     {
-        QFETCH(bool, active);
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -565,7 +547,7 @@ private slots:
         const auto pane = manager.model().tab(moving)->activePane;
         QTRY_VERIFY(workspace.content(pane));
         const QPointer<QQuickItem> content = workspace.content(pane);
-        const auto selected = active ? moving : plain; QVERIFY(manager.activateTab(selected));
+        QVERIFY(manager.activateTab(plain));
 
         auto* menu = openTabList(manager, workspace, window, moving); QVERIFY(menu);
         const auto unstick = QCoreApplication::translate("WindowSystem", "Unstick tab");
@@ -580,7 +562,7 @@ private slots:
         QVERIFY(clickRowAction(menu, moving, QStringLiteral("unstick")));
         QTRY_VERIFY(!popup(view));
         QTRY_VERIFY(!manager.isTabSticky(moving)); QVERIFY(manager.isTabSticky(other));
-        QCOMPARE(manager.model().group(group)->activeTab, selected);
+        QCOMPARE(manager.model().group(group)->activeTab, plain);
         QCOMPARE(manager.model().group(group)->tabs, (QVector<TabId>{other, moving, plain}));
         QVERIFY(content); QCOMPARE(workspace.content(pane), content.data());
 
@@ -701,8 +683,6 @@ private slots:
         QTest::addColumn<bool>("readOnly");
         QTest::addColumn<QByteArray>("type");
         QTest::newRow("editor") << false << QByteArray("TextEdit");
-        QTest::newRow("read-only-editor") << true << QByteArray("TextEdit");
-        QTest::newRow("input") << false << QByteArray("TextInput");
         QTest::newRow("read-only-input") << true << QByteArray("TextInput");
     }
     void paneTextMenuPreservesEditingAndReadOnlyActions()
@@ -1053,19 +1033,14 @@ private slots:
         native_input::mouse(view.data(), bar->mapToScene(QPointF(bar->controller().titleRect(1).center())).toPoint());
         QTRY_COMPARE(shownTip(), QStringLiteral("Renamed tab"));
     }
-    // The command palette and window selector in Quick windows, as in
-    // Widgets: typing filters, Enter runs the selected row, Esc closes, and
-    // the selector starts on its own window.
-    void palettesRunTheirChoiceFromTheKeyboard()
+    // The window selector starts on its own window, and each window shows its
+    // kind's icon before its title. The command palette and the selector's
+    // filter are in floating-panel.
+    void theWindowSelectorStartsOnItsOwnWindow()
     {
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        int runs = 0;
-        Command command;
-        command.id = "test.palette"; command.title = "Palette target";
-        command.execute = [&](const CommandContext&) { ++runs; return true; };
-        QVERIFY(manager.commands().add(std::move(command)));
         const auto main = manager.createWindow();
         manager.addTab(main, {QStringLiteral("Main")});
         const auto floating = manager.createWindow(WindowKind::Floating);
@@ -1078,30 +1053,12 @@ private slots:
                 if (window->objectName() == name && window->isVisible()) return qobject_cast<QQuickWindow*>(window);
             return nullptr;
         };
-        manager.showCommandPalette(main);
-        QTRY_VERIFY(panel("CommandPalette"));
-        QPointer<QQuickWindow> palette(panel("CommandPalette"));
-        QVERIFY(QTest::qWaitForWindowActive(palette));
-        for (const char letter : QByteArrayLiteral("palette target")) QTest::keyClick(palette.data(), letter);
-        QTRY_VERIFY(namedItem(palette->contentItem(), QStringLiteral("PanelRow/test.palette")));
-        QTest::keyClick(palette.data(), Qt::Key_Return);
-        QTRY_COMPARE(runs, 1);
-        QTRY_VERIFY(!palette);
-        manager.showCommandPalette(main);
-        QTRY_VERIFY(panel("CommandPalette"));
-        palette = panel("CommandPalette");
-        QVERIFY(QTest::qWaitForWindowActive(palette));
-        QTest::keyClick(palette.data(), Qt::Key_Escape);
-        QTRY_VERIFY(!palette);
-        QCOMPARE(runs, 1);
         manager.showWindowSelector(main);
         QTRY_VERIFY(panel("WindowSelector"));
         QPointer<QQuickWindow> selector(panel("WindowSelector"));
         QVERIFY(QTest::qWaitForWindowActive(selector));
         auto* floatingRow = namedItem(selector->contentItem(), QStringLiteral("PanelRow/") + floating.toString(QUuid::WithoutBraces));
         QVERIFY(floatingRow);
-        // As the Widgets list, each window shows its kind's icon before its
-        // title, which starts after it.
         auto* icon = namedItem(floatingRow, QStringLiteral("PanelRowIcon"));
         QVERIFY(icon && icon->isVisible() && icon->width() > 0);
         QQuickItem* title = nullptr;

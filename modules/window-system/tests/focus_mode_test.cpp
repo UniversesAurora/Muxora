@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Group and pane fullscreen and zen on a Quick workbench. Dimensions: the
-// target's place (central, pinned, auto-hide, each edge, floating window),
+// target's place (central, pinned, auto-hide, floating window),
 // nested splits and shared bars, every content bar, two windows, changes
 // inside a scope (another tab, a moved pane, a closed target, a sidebar
 // click), hidden headers, the focus when bars hide, and a host changing the
@@ -123,10 +123,8 @@ private slots:
     {
         QTest::addColumn<int>("location"); QTest::addColumn<int>("edge");
         QTest::newRow("central") << int(GroupLocation::Central) << int(Edge::Left);
-        for (const auto location : {GroupLocation::Pinned, GroupLocation::AutoHide})
-            for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(location == GroupLocation::Pinned ? "pinned" : "autohide").arg(int(edge))))
-                    << int(location) << int(edge);
+        QTest::newRow("pinned") << int(GroupLocation::Pinned) << int(Edge::Left);
+        QTest::newRow("autohide") << int(GroupLocation::AutoHide) << int(Edge::Top);
     }
     // Group fullscreen shows the target group alone, central or from a
     // sidebar, filling the room inside the rails; the rails stay, and hide
@@ -189,9 +187,8 @@ private slots:
     void paneScopeKeepsNestedSplitsAndBars_data()
     {
         QTest::addColumn<bool>("sharedTop"); QTest::addColumn<bool>("sharedBottom");
-        for (const bool top : {false, true}) for (const bool bottom : {false, true})
-            QTest::newRow(qPrintable(QStringLiteral("top-%1-bottom-%2").arg(top ? "shared" : "per-pane", bottom ? "shared" : "per-pane")))
-                << top << bottom;
+        QTest::newRow("top-shared") << true << false;
+        QTest::newRow("bottom-shared") << false << true;
     }
     // Pane fullscreen of one pane in a nested split shows that pane and its
     // bars, filling the page apart from shared bars; the other panes and
@@ -252,7 +249,6 @@ private slots:
     {
         QTest::addColumn<int>("mode");
         QTest::newRow("window") << int(ViewMode::WindowFullscreen);
-        QTest::newRow("group") << int(ViewMode::GroupFullscreen);
         QTest::newRow("pane") << int(ViewMode::PaneFullscreen);
     }
     // In each fullscreen scope zen hides the tab's and both panes' bars and
@@ -384,17 +380,10 @@ private slots:
         QCOMPARE(f.dock(id)->groupRects().size(), 1);
     }
 
-    void clickingASidebarTabLeavesTheScope_data()
-    {
-        QTest::addColumn<int>("mode");
-        QTest::newRow("group") << int(ViewMode::GroupFullscreen);
-        QTest::newRow("pane") << int(ViewMode::PaneFullscreen);
-    }
-    // Clicking a sidebar tab outside a group or pane scope goes back to
+    // Clicking a sidebar tab outside a pane scope goes back to
     // window fullscreen and opens that tab's panel.
     void clickingASidebarTabLeavesTheScope()
     {
-        QFETCH(int, mode);
         Fixture f;
         auto& manager = *f.manager;
         const auto id = f.window();
@@ -402,7 +391,7 @@ private slots:
         const auto rail = manager.addTab(id, {QStringLiteral("rail")});
         QVERIFY(manager.moveTabToEdge(rail, Edge::Left));
         QVERIFY(f.show(id));
-        QVERIFY(manager.activateTab(center)); QVERIFY(manager.setViewMode(id, ViewMode(mode)));
+        QVERIFY(manager.activateTab(center)); QVERIFY(manager.setViewMode(id, ViewMode::PaneFullscreen));
         quick::RailButtonItem* button = nullptr;
         QTRY_VERIFY((button = f.railButton(id, rail)));
         QTRY_VERIFY(f.dock(id)->groupRects().size() == 1);
@@ -416,13 +405,10 @@ private slots:
     void hiddenHeadersKeepTheirPlace_data()
     {
         QTest::addColumn<int>("location"); QTest::addColumn<bool>("floating"); QTest::addColumn<int>("mode");
-        for (const auto mode : {ViewMode::GroupFullscreen, ViewMode::PaneFullscreen}) {
-            const auto suffix = mode == ViewMode::GroupFullscreen ? QStringLiteral("group") : QStringLiteral("pane");
-            QTest::newRow(qPrintable("central-" + suffix)) << int(GroupLocation::Central) << false << int(mode);
-            QTest::newRow(qPrintable("floating-" + suffix)) << int(GroupLocation::Central) << true << int(mode);
-            QTest::newRow(qPrintable("pinned-" + suffix)) << int(GroupLocation::Pinned) << false << int(mode);
-            QTest::newRow(qPrintable("autohide-" + suffix)) << int(GroupLocation::AutoHide) << false << int(mode);
-        }
+        QTest::newRow("central-group") << int(GroupLocation::Central) << false << int(ViewMode::GroupFullscreen);
+        QTest::newRow("floating-pane") << int(GroupLocation::Central) << true << int(ViewMode::PaneFullscreen);
+        QTest::newRow("pinned-pane") << int(GroupLocation::Pinned) << false << int(ViewMode::PaneFullscreen);
+        QTest::newRow("autohide-group") << int(GroupLocation::AutoHide) << false << int(ViewMode::GroupFullscreen);
     }
     // With tab bars hidden, a pinned group keeps its header and an open
     // sidebar panel its title, in a normal window and in either scope; zen

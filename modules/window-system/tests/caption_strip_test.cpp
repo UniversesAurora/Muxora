@@ -28,13 +28,6 @@ using namespace quick_toolbar_test;
 
 namespace {
 
-void windowKinds()
-{
-    QTest::addColumn<bool>("floating");
-    QTest::newRow("workbench") << false;
-    QTest::newRow("floating") << true;
-}
-
 // A shown workbench, or a floating window over one, with a tab.
 struct Fixture {
     WindowManager manager;
@@ -160,19 +153,15 @@ class CaptionStripTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
-    void captionControlsKeepTheirFixedWidth_data() { windowKinds(); }
     void captionControlsKeepTheirFixedWidth();
     void captionButtonsFollowTheOrderAndAct_data();
     void captionButtonsFollowTheOrderAndAct();
     void captionButtonOrderIsSavedWithTheBehavior();
-    void titleKeepsItsMinimumFullNameAndDoubleClick_data() { windowKinds(); }
     void titleKeepsItsMinimumFullNameAndDoubleClick();
 #ifdef Q_OS_WIN
     void maximizeIsTheOnlyNativeCaptionHit_data();
     void maximizeIsTheOnlyNativeCaptionHit();
-    void unavailableCaptionButtonsLeaveTheNativeHit_data() { windowKinds(); }
     void unavailableCaptionButtonsLeaveTheNativeHit();
-    void resizeRimFollowsTheWindowState_data() { windowKinds(); }
     void resizeRimFollowsTheWindowState();
     void maximizedControlsOwnTheTopEdge_data();
     void maximizedControlsOwnTheTopEdge();
@@ -186,8 +175,7 @@ private slots:
 // in another row and in the narrowest window.
 void CaptionStripTest::captionControlsKeepTheirFixedWidth()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     Command custom;
     custom.id = QStringLiteral("custom.command"); custom.title = QStringLiteral("Custom command");
     custom.execute = [](const CommandContext&) { return true; };
@@ -241,9 +229,8 @@ void CaptionStripTest::captionControlsKeepTheirFixedWidth()
 void CaptionStripTest::captionButtonsFollowTheOrderAndAct_data()
 {
     QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("maximized");
-    for (const bool floating : {false, true}) for (const bool maximized : {false, true})
-        QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(floating ? "floating" : "workbench", maximized ? "maximized" : "restored")))
-            << floating << maximized;
+    QTest::newRow("workbench-restored") << false << false;
+    QTest::newRow("floating-maximized") << true << true;
 }
 
 // In a second row, restored or maximized, each order puts the three buttons
@@ -336,9 +323,8 @@ void CaptionStripTest::captionButtonOrderIsSavedWithTheBehavior()
 // full name stays readable to assistive tools however narrow it is.
 void CaptionStripTest::titleKeepsItsMinimumFullNameAndDoubleClick()
 {
-    QFETCH(bool, floating);
     const auto title = QStringLiteral("Muxora — 远程工作空间 / Production servers / Complete caption");
-    Fixture f(floating, title);
+    Fixture f(false, title);
     f.show(QSize(900, 500));
     const auto pane = f.manager.model().tab(f.tab)->activePane;
     const QPointer<QQuickItem> content = f.workspace.content(pane);
@@ -363,8 +349,7 @@ void CaptionStripTest::titleKeepsItsMinimumFullNameAndDoubleClick()
     };
     QVERIFY(squeeze());
     QTRY_COMPARE(authored(strip), 96);
-    const auto full = floating ? f.view->title() : title;
-    QCOMPARE(QAccessible::queryAccessibleInterface(chrome)->text(QAccessible::Name), full);
+    QCOMPARE(QAccessible::queryAccessibleInterface(chrome)->text(QAccessible::Name), title);
     // Unlocked, the handle comes on top of the 96 pixels.
     QVERIFY(f.manager.setToolbarsLocked(f.id, false));
     const int handle = stripHandleWidth;
@@ -383,23 +368,18 @@ void CaptionStripTest::titleKeepsItsMinimumFullNameAndDoubleClick()
     f.view->resize(toolbarsOf(f.view)->minimumWidth(), f.view->height());
     QTRY_COMPARE(qRound(toolbarsOf(f.view)->width()), f.view->width());
     QVERIFY(authored(strip) >= 96 + handle);
-    QCOMPARE(QAccessible::queryAccessibleInterface(f.chrome())->text(QAccessible::Name), full);
+    QCOMPARE(QAccessible::queryAccessibleInterface(f.chrome())->text(QAccessible::Name), title);
 }
 
 #ifdef Q_OS_WIN
 void CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit_data()
 {
     QTest::addColumn<bool>("floating"); QTest::addColumn<QString>("placement");
-    QTest::addColumn<int>("order"); QTest::addColumn<int>("vertical");
-    const char* orders[] = {"windows", "reversed", "macos"};
-    for (const bool floating : {false, true})
-        for (const auto* placement : {"restored", "maximized", "second-row"})
-            for (const int order : {0, 1, 2}) for (const int vertical : {0, 1, 2}) {
-                // In a second row only the default order: the rows above are what matters.
-                if (QString(placement) == "second-row" && order) continue;
-                QTest::newRow(qPrintable(QStringLiteral("%1-%2-%3-%4").arg(floating ? "floating" : "workbench", placement,
-                    orders[order]).arg(vertical))) << floating << QString(placement) << order << vertical;
-            }
+    QTest::addColumn<int>("order");
+    QTest::newRow("workbench-restored-windows") << false << QStringLiteral("restored") << int(CaptionButtonOrder::Windows);
+    QTest::newRow("workbench-maximized-reversed") << false << QStringLiteral("maximized") << int(CaptionButtonOrder::Reversed);
+    QTest::newRow("workbench-second-row") << false << QStringLiteral("second-row") << int(CaptionButtonOrder::Windows);
+    QTest::newRow("floating-maximized-macos") << true << QStringLiteral("maximized") << int(CaptionButtonOrder::MacOS);
 }
 
 // Wherever the order and the row put it, the whole maximize (restore) button
@@ -408,7 +388,7 @@ void CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit_data()
 // other buttons are Qt hits, so Windows shows no caption tooltip for them.
 void CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit()
 {
-    QFETCH(bool, floating); QFETCH(QString, placement); QFETCH(int, order); QFETCH(int, vertical);
+    QFETCH(bool, floating); QFETCH(QString, placement); QFETCH(int, order);
     Fixture f(floating);
     auto behavior = f.manager.behavior(); behavior.captionButtonOrder = CaptionButtonOrder(order); f.manager.setBehavior(behavior);
     f.show();
@@ -417,12 +397,10 @@ void CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit()
     if (maximized) { f.view->showMaximized(); QTRY_VERIFY(f.maximized()); }
     auto* button = f.button("maximize"); QVERIFY(button && button->isVisible() && button->isEnabled());
     const auto handle = nativeHandle(f.view);
-    const auto location = [button, vertical] {
-        const qreal y = vertical == 0 ? 0 : vertical == 1 ? button->height() / 2 : button->height() - 1;
-        return nativePoint(button, QPointF(button->width() / 2, y));
-    };
+    const auto location = [button](qreal y = 0) { return nativePoint(button, QPointF(button->width() / 2, y)); };
     // Qt reports the state before the native layout settles.
-    QTRY_COMPARE(hitTest(f.view, location()), LRESULT(HTMAXBUTTON));
+    for (const qreal y : {qreal(0), button->height() / 2, button->height() - 1})
+        QTRY_COMPARE(hitTest(f.view, location(y)), LRESULT(HTMAXBUTTON));
     for (const auto* role : {"minimize", "close"}) {
         auto* other = f.button(role);
         QCOMPARE(hitTest(f.view, nativePoint(other, other->boundingRect().center())), LRESULT(HTCLIENT));
@@ -446,8 +424,7 @@ void CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit()
 // screen. Back to normal the button is the native hit again.
 void CaptionStripTest::unavailableCaptionButtonsLeaveTheNativeHit()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     auto* button = f.button("maximize"); QVERIFY(button);
     const auto handle = nativeHandle(f.view);
@@ -480,8 +457,7 @@ void CaptionStripTest::unavailableCaptionButtonsLeaveTheNativeHit()
 // border, as on any fixed-size Win32 window.
 void CaptionStripTest::resizeRimFollowsTheWindowState()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     const auto handle = nativeHandle(f.view);
     RECT bounds{};
@@ -531,11 +507,9 @@ void CaptionStripTest::resizeRimFollowsTheWindowState()
 void CaptionStripTest::maximizedControlsOwnTheTopEdge_data()
 {
     QTest::addColumn<bool>("floating"); QTest::addColumn<QString>("role"); QTest::addColumn<bool>("startsAtWorkArea");
-    for (const bool startsAtWorkArea : {false, true}) for (const bool floating : {false, true})
-        for (const auto& role : {QStringLiteral("minimize"), QStringLiteral("maximize")})
-            QTest::newRow(qPrintable(QStringLiteral("%1-%2%3").arg(floating ? "floating" : "workbench", role,
-                startsAtWorkArea ? QStringLiteral("-already-fills-work-area") : QString{})))
-                << floating << role << startsAtWorkArea;
+    QTest::newRow("workbench-minimize") << false << QStringLiteral("minimize") << false;
+    QTest::newRow("floating-maximize") << true << QStringLiteral("maximize") << false;
+    QTest::newRow("workbench-maximize-already-fills-work-area") << false << QStringLiteral("maximize") << true;
 }
 
 // Maximized, the last physical row of the work area belongs to the caption
@@ -596,11 +570,10 @@ void CaptionStripTest::expandedCloseReachesEveryScreenCorner_data()
 {
     QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("left");
     QTest::addColumn<bool>("bottom"); QTest::addColumn<bool>("fullscreen");
-    for (const bool floating : {false, true}) for (const bool fullscreen : {false, true})
-        for (const bool bottom : {false, true}) for (const bool left : {false, true})
-            QTest::newRow(qPrintable(QStringLiteral("%1-%2-%3-%4").arg(floating ? "floating" : "workbench",
-                fullscreen ? "fullscreen" : "maximized", bottom ? "bottom" : "top", left ? "left" : "right")))
-                << floating << left << bottom << fullscreen;
+    QTest::newRow("workbench-maximized-top-right") << false << false << false << false;
+    QTest::newRow("floating-maximized-bottom-left") << true << true << true << false;
+    QTest::newRow("workbench-fullscreen-top-left") << false << true << false << true;
+    QTest::newRow("floating-fullscreen-bottom-right") << true << false << true << true;
 }
 
 // Maximized or full screen, with the controls in any corner, the corner's

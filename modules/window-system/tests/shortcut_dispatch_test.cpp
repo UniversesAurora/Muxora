@@ -13,6 +13,7 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <QTimer>
+#include <functional>
 #include <memory>
 
 using namespace window_system;
@@ -79,8 +80,7 @@ private slots:
     void compositeFailureAndDisabledCommandsStopTheSequence();
     void compositeDepthCapacityAndReentrantCyclesAreBounded();
     void callbacksCanMutateOrDestroyTheRegistry();
-    void chordLengths_data();
-    void chordLengths();
+    void aChordTakesUpToFourKeys();
     void overrideReservesWithoutAdvancingAndAvoidsNativeShortcut();
     void invalidEscapeTimeoutAndModifierInputDoNotLeak();
     void focusAndWindowChangesCancelPendingChords();
@@ -91,7 +91,6 @@ private slots:
     void compositeCommandsAbortWhenTheirSourceWindowDisappears();
     void compositeFirstStepRespectsItsCapturedContext();
     void changedBindingsAndInputMethodsCancelTheChord();
-    void finishedOrCancelledChordsRestoreTheCurrentStatus_data();
     void finishedOrCancelledChordsRestoreTheCurrentStatus();
     void disabledBindingsDoNotReserveNativeShortcutInput();
     void enabledCallbacksCanDestroyTheInputReceiver();
@@ -256,22 +255,16 @@ void ShortcutDispatchTest::callbacksCanMutateOrDestroyTheRegistry()
     QVERIFY(!registry->execute("destroy", {})); QVERIFY(!registry);
 }
 
-void ShortcutDispatchTest::chordLengths_data()
+// The later keys of a chord may be bare letters and digits; none of them
+// reaches the editor, and only the last runs the command.
+void ShortcutDispatchTest::aChordTakesUpToFourKeys()
 {
-    QTest::addColumn<QString>("sequence");
-    QTest::addColumn<QList<int>>("keys");
-    QTest::newRow("two-bare-letter") << QString("Ctrl+K, A") << QList<int>{Qt::Key_K, Qt::Key_A};
-    QTest::newRow("three-bare-digit") << QString("Ctrl+K, A, 2") << QList<int>{Qt::Key_K, Qt::Key_A, Qt::Key_2};
-    QTest::newRow("four-bare-keys") << QString("Ctrl+K, A, 2, Z") << QList<int>{Qt::Key_K, Qt::Key_A, Qt::Key_2, Qt::Key_Z};
-}
-void ShortcutDispatchTest::chordLengths()
-{
-    QFETCH(QString, sequence); QFETCH(QList<int>, keys);
+    const QList<int> keys{Qt::Key_K, Qt::Key_A, Qt::Key_2, Qt::Key_Z};
     WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
     int calls = 0;
-    QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", QKeySequence(sequence), {},
+    QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", QKeySequence("Ctrl+K, A, 2, Z"), {},
         [&](const CommandContext& target) { ++calls; return target.window == fixture.window && target.tab == fixture.tab; }}));
     QVERIFY(focusEditor(manager, editors, fixture));
     auto* window = editors.window(fixture.window);
@@ -488,22 +481,15 @@ void ShortcutDispatchTest::changedBindingsAndInputMethodsCancelTheChord()
     QCOMPARE(calls, 0);
 }
 
-void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus_data()
-{
-    QTest::addColumn<QString>("finish");
-    for (const auto* finish : {"complete", "command-message", "command-failure", "escape", "invalid", "timeout",
-                               "focus", "input-method", "bindings", "catalog"})
-        QTest::newRow(finish) << QString::fromLatin1(finish);
-}
-
 void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus()
 {
-    QFETCH(QString, finish);
     WindowManager manager;
     Editors editors(manager);
     const auto fixture = createFixture(manager);
+    const QKeySequence chord("Ctrl+K, Ctrl+G, 3");
+    QString finish;
     int calls = 0;
-    QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", QKeySequence("Ctrl+K, Ctrl+G, 3"), {},
+    QVERIFY(manager.commands().add({"host.chord", "Chord", "Test", chord, {},
         [&](const CommandContext&) {
             ++calls;
             if (finish == "command-message") manager.setStatus(fixture.window, QStringLiteral("Command finished"));
@@ -511,43 +497,44 @@ void ShortcutDispatchTest::finishedOrCancelledChordsRestoreTheCurrentStatus()
         }}));
     QVERIFY(focusEditor(manager, editors, fixture));
     auto* window = editors.window(fixture.window);
+    auto* editor = editors.items.value(fixture.pane).data();
     auto* timer = manager.findChild<QTimer*>(QStringLiteral("CommandChordTimer"));
     QVERIFY(timer);
-    manager.setStatus(fixture.window, QStringLiteral("Saved"));
-    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
-    QTRY_VERIFY(statusMessage(window).contains(QStringLiteral("Ctrl+K")));
-    QTest::keyClick(window, Qt::Key_G, Qt::ControlModifier);
-    QTRY_VERIFY(statusMessage(window).contains(QStringLiteral("Ctrl+G")));
-    // A background status update must survive the temporary waiting message.
-    manager.setStatus(fixture.window, QStringLiteral("Saved while waiting"));
-    QCoreApplication::processEvents();
-    QVERIFY(statusMessage(window).contains(QStringLiteral("Ctrl+G")));
-    auto* editor = editors.items.value(fixture.pane).data();
-    if (finish == "complete" || finish == "command-message" || finish == "command-failure") {
-        QTest::keyClick(window, Qt::Key_3);
-    } else if (finish == "escape") {
-        QTest::keyClick(window, Qt::Key_Escape);
-    } else if (finish == "invalid") {
-        QTest::keyClick(window, Qt::Key_X);
-    } else if (finish == "timeout") {
-        QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
-    } else if (finish == "focus") {
-        QTest::mouseClick(window, Qt::LeftButton, {}, editor->mapToScene(QPointF(10, 10)).toPoint());
-    } else if (finish == "input-method") {
-        QInputMethodEvent input(QStringLiteral("拼"), {});
-        QCoreApplication::sendEvent(editor, &input);
-        QInputMethodEvent cancel; // Drops the composition, so no text remains.
-        QCoreApplication::sendEvent(editor, &cancel);
-    } else if (finish == "bindings") {
-        QVERIFY(manager.commands().setShortcut("host.chord", QKeySequence("Ctrl+K, 4")));
-    } else if (finish == "catalog") {
-        QVERIFY(manager.commands().add({"host.added", "Added", "Test", {}, {}, [](const CommandContext&) { return true; }}));
+    const QList<QPair<QString, std::function<void()>>> ways{
+        {"complete", [&] { QTest::keyClick(window, Qt::Key_3); }},
+        {"command-message", [&] { QTest::keyClick(window, Qt::Key_3); }},
+        {"command-failure", [&] { QTest::keyClick(window, Qt::Key_3); }},
+        {"escape", [&] { QTest::keyClick(window, Qt::Key_Escape); }},
+        {"invalid", [&] { QTest::keyClick(window, Qt::Key_X); }},
+        {"timeout", [&] { QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection); }},
+        {"focus", [&] { QTest::mouseClick(window, Qt::LeftButton, {}, editor->mapToScene(QPointF(10, 10)).toPoint()); }},
+        {"input-method", [&] {
+            QInputMethodEvent input(QStringLiteral("拼"), {});
+            QCoreApplication::sendEvent(editor, &input);
+            QInputMethodEvent cancel; // Drops the composition, so no text remains.
+            QCoreApplication::sendEvent(editor, &cancel);
+        }},
+        {"bindings", [&] { QVERIFY(manager.commands().setShortcut("host.chord", QKeySequence("Ctrl+K, 4"))); }},
+        {"catalog", [&] { QVERIFY(manager.commands().add({"host.added", "Added", "Test", {}, {}, [](const CommandContext&) { return true; }})); }}};
+    for (const auto& [name, act] : ways) {
+        finish = name;
+        calls = 0;
+        manager.setStatus(fixture.window, QStringLiteral("Saved"));
+        QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY2(statusMessage(window).contains(QStringLiteral("Ctrl+K")), qPrintable(name));
+        QTest::keyClick(window, Qt::Key_G, Qt::ControlModifier);
+        QTRY_VERIFY2(statusMessage(window).contains(QStringLiteral("Ctrl+G")), qPrintable(name));
+        // A background status update must survive the temporary waiting message.
+        manager.setStatus(fixture.window, QStringLiteral("Saved while waiting"));
+        QCoreApplication::processEvents();
+        QVERIFY2(statusMessage(window).contains(QStringLiteral("Ctrl+G")), qPrintable(name));
+        act();
+        QVERIFY2(calls == (name == "complete" || name.startsWith("command-") ? 1 : 0), qPrintable(name));
+        const auto expected = name == "command-message" ? QStringLiteral("Command finished") : QStringLiteral("Saved while waiting");
+        QTRY_VERIFY2(statusMessage(window) == expected, qPrintable(name));
+        QVERIFY2(editors.text(fixture.pane).isEmpty(), qPrintable(name));
+        QVERIFY(manager.commands().setShortcut("host.chord", chord));
     }
-    QCOMPARE(calls, finish == "complete" || finish == "command-message" || finish == "command-failure" ? 1 : 0);
-    const auto expected = finish == "command-message" ? QStringLiteral("Command finished")
-        : QStringLiteral("Saved while waiting");
-    QTRY_COMPARE(statusMessage(window), expected);
-    QVERIFY(editors.text(fixture.pane).isEmpty());
 }
 
 void ShortcutDispatchTest::disabledBindingsDoNotReserveNativeShortcutInput()

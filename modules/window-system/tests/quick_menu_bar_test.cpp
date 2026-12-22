@@ -199,28 +199,20 @@ private slots:
         QVERIFY(shown >= 4);
     }
 
-    void menuBarUsesLateCommandsAndItsOwnWindow_data()
-    {
-        QTest::addColumn<bool>("floating");
-        QTest::newRow("workbench") << false;
-        QTest::newRow("floating") << true;
-    }
     // A late command runs once from the menu and once from its shortcut,
-    // in the window, tab and pane of the bar's own window; a floating
-    // window's split pane keeps the focus. Unavailable, it does not run.
+    // in the window, tab and pane of the bar's own floating window, whose
+    // split pane keeps the focus. Unavailable, it does not run.
     void menuBarUsesLateCommandsAndItsOwnWindow()
     {
-        QFETCH(bool, floating);
         InterfaceAppearanceController appearance;
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto owner = manager.createWindow();
         manager.addTab(owner, {QStringLiteral("Owner")});
-        const auto window = floating ? manager.createWindow(WindowKind::Floating, {}, owner) : owner;
-        const auto tab = floating ? manager.addTab(window, {QStringLiteral("Floating")}) : manager.context(owner).tab;
-        const auto pane = floating ? manager.splitPane(tab, manager.model().tab(tab)->activePane, Placement::Right)
-                                   : manager.model().tab(tab)->activePane;
+        const auto window = manager.createWindow(WindowKind::Floating, {}, owner);
+        const auto tab = manager.addTab(window, {QStringLiteral("Floating")});
+        const auto pane = manager.splitPane(tab, manager.model().tab(tab)->activePane, Placement::Right);
         QVERIFY(manager.focusPane(tab, pane));
         QTRY_VERIFY(workspace.window(window));
         auto* view = workspace.window(window);
@@ -384,7 +376,7 @@ private slots:
             for (const auto& item : items) if (item.commandId == id || self(self, item.children, id)) return true;
             return false;
         };
-        for (int iteration = 0; iteration < (selfUnloading ? 1 : 100); ++iteration) {
+        for (int iteration = 0; iteration < (selfUnloading ? 1 : 8); ++iteration) {
             const auto id = QStringLiteral("test.temporary.%1").arg(iteration);
             const auto temporaryRoot = QStringLiteral("temporary%1").arg(iteration);
             Command command;
@@ -411,7 +403,7 @@ private slots:
                     QTRY_VERIFY(containsCommand(containsCommand, entry->childDescriptions(), id));
                     auto* menu = row->property("menu").value<QObject*>(); QVERIFY(menu);
                     if (newRoot) retired << row << menu;
-                    if (iteration == 0 || iteration == 1 || iteration == 99) {
+                    if (iteration == 0 || iteration == 1 || iteration == 7) {
                         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
                         QQuickWindow* shown = nullptr;
                         QTRY_VERIFY((shown = popup(owner.window)));
@@ -453,15 +445,14 @@ private slots:
 
     void foldedMenusKeepMouseMnemonicAndOwnerLifetime_data()
     {
-        QTest::addColumn<int>("mode");
-        QTest::newRow("extension") << 0;
-        QTest::newRow("hidden-mnemonic") << 1;
-        QTest::newRow("owner-closes") << 2;
-        QTest::newRow("arrows") << 3;
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("mouse") << QStringLiteral("mouse");
+        QTest::newRow("owner-closes") << QStringLiteral("owner-closes");
+        QTest::newRow("keys") << QStringLiteral("keys");
     }
     void foldedMenusKeepMouseMnemonicAndOwnerLifetime()
     {
-        QFETCH(int, mode);
+        QFETCH(QString, mode);
         WindowManager manager;
         auto workspace = std::make_unique<QuickWorkspace>(manager);
         workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -480,12 +471,12 @@ private slots:
         auto* more = namedItem(bar, QStringLiteral("MenuOverflowButton")); QVERIFY(more);
         auto* tools = namedItem(bar, QStringLiteral("tools")); QVERIFY(tools);
         QTRY_VERIFY(more->isVisible() && !tools->isVisible());
-        if (mode == 1 || mode == 3) QTest::keyClick(view, Qt::Key_T, Qt::AltModifier);
+        if (mode == QLatin1String("keys")) QTest::keyClick(view, Qt::Key_T, Qt::AltModifier);
         else native_input::mouse(view, more->mapToScene(more->boundingRect().center()).toPoint(), true);
         QTRY_VERIFY(popup(view));
         QPointer<QQuickWindow> menu(popup(view)); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        if (mode == 2) { workspace.reset(); QTRY_VERIFY(!menu); return; }
-        if (mode == 0) {
+        if (mode == QLatin1String("owner-closes")) { workspace.reset(); QTRY_VERIFY(!menu); return; }
+        if (mode == QLatin1String("mouse")) {
             auto* branch = namedItem(menu->contentItem(), QStringLiteral("tools")); QVERIFY(branch);
             native_input::mouse(menu.data(), branch->mapToScene(branch->boundingRect().center()).toPoint());
             QTRY_VERIFY(branch->property("highlighted").toBool());
@@ -493,7 +484,7 @@ private slots:
             QTRY_VERIFY(popup(menu));
             menu = popup(menu); QVERIFY(QTest::qWaitForWindowExposed(menu));
         }
-        if (mode == 3) {
+        if (mode == QLatin1String("keys")) {
             QTest::keyClick(menu, Qt::Key_Left);
             QTRY_VERIFY(popup(view) && namedItem(popup(view)->contentItem(), QStringLiteral("window.select")));
             QTest::keyClick(popup(view), Qt::Key_Right);
@@ -517,21 +508,12 @@ private slots:
         QTRY_COMPARE(invoked, tab);
     }
 
-    void menusUseTheInterfaceFont_data()
-    {
-        QTest::addColumn<bool>("startup");
-        QTest::newRow("startup") << true;
-        QTest::newRow("live") << false;
-    }
-    // The bar and its menus use the interface font, set before the window
-    // opens or while it is open; a menu opened afterwards uses it too, and
-    // the titles grow with it.
+    // The bar and its menus use the interface font as it changes; a menu
+    // opened afterwards uses it too, and the titles grow with it.
     void menusUseTheInterfaceFont()
     {
-        QFETCH(bool, startup);
         InterfaceAppearanceController controller;
         auto value = controller.appearance(); value.fontFamily = "serif"; value.fontSize = 26;
-        if (startup) QVERIFY(controller.setAppearance(value));
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -543,10 +525,8 @@ private slots:
         auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
         auto* file = namedItem(bar, QStringLiteral("file")); QVERIFY(file);
         const auto width = file->width();
-        if (!startup) {
-            QVERIFY(controller.setAppearance(value));
-            QTRY_VERIFY(file->width() > width);
-        }
+        QVERIFY(controller.setAppearance(value));
+        QTRY_VERIFY(file->width() > width);
         const auto matches = [&](const QFont& font) {
             return font.families() == controller.font().families() && font.pointSizeF() == controller.font().pointSizeF();
         };

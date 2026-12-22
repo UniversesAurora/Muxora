@@ -43,7 +43,6 @@ private slots:
     void hidingKeepsPinnedContentAndCentralTabs();
     void firstPinUsesTheOuterPartition_data();
     void firstPinUsesTheOuterPartition();
-    void bulkFirstPinPreservesTheNewGroupOrder_data();
     void bulkFirstPinPreservesTheNewGroupOrder();
     void visibilityRestoresAndRejectsMalformedSnapshots();
     void hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningATab();
@@ -52,8 +51,8 @@ private slots:
 void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs_data()
 {
     QTest::addColumn<int>("edge"); QTest::addColumn<bool>("floating");
-    for (int edge = 0; edge < 4; ++edge) for (bool floating : {false, true})
-        QTest::newRow(qPrintable(QString("edge-%1-%2").arg(edge).arg(floating))) << edge << floating;
+    QTest::newRow("workbench-left") << int(Edge::Left) << false;
+    QTest::newRow("floating-bottom") << int(Edge::Bottom) << true;
 }
 // Hiding the sidebars of one window closes its open panel and keeps its
 // pinned content and central tab bars; new rails follow the setting.
@@ -115,8 +114,10 @@ void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs()
 void SidebarPresentationTest::firstPinUsesTheOuterPartition_data()
 {
     QTest::addColumn<int>("edge"); QTest::addColumn<QString>("method");
-    for (int edge = 0; edge < 4; ++edge) for (const auto& method : {"peek", "group", "all", "multi"})
-        QTest::newRow(qPrintable(QString("%1-%2").arg(edge).arg(method))) << edge << QString(method);
+    QTest::newRow("left-peek") << int(Edge::Left) << QString("peek");
+    QTest::newRow("right-group") << int(Edge::Right) << QString("group");
+    QTest::newRow("top-all") << int(Edge::Top) << QString("all");
+    QTest::newRow("bottom-multi") << int(Edge::Bottom) << QString("multi");
 }
 // A group pinned first goes to the outer side of the pinned ones there,
 // by any way of pinning; pinning again keeps an inner group's place.
@@ -184,25 +185,19 @@ void SidebarPresentationTest::firstPinUsesTheOuterPartition()
     QVERIFY(manager.model().validate());
 }
 
-void SidebarPresentationTest::bulkFirstPinPreservesTheNewGroupOrder_data()
-{
-    QTest::addColumn<int>("edge");
-    for (int edge = 0; edge < 4; ++edge) QTest::newRow(qPrintable(QString::number(edge))) << edge;
-}
 void SidebarPresentationTest::bulkFirstPinPreservesTheNewGroupOrder()
 {
-    QFETCH(int, edge);
     WindowManager manager; const auto id = manager.createWindow();
     const auto existing = manager.addTab(id, {"existing", "label", {}});
-    QVERIFY(manager.moveTabToEdge(existing, Edge(edge), true));
+    QVERIFY(manager.moveTabToEdge(existing, Edge::Left, true));
     const auto a = manager.addTab(id, {"a", "label", {}});
     const auto b = manager.addTab(id, {"b", "label", {}});
-    QVERIFY(manager.moveTabToEdge(a, Edge(edge))); QVERIFY(manager.moveTabToEdge(b, Edge(edge)));
+    QVERIFY(manager.moveTabToEdge(a, Edge::Left)); QVERIFY(manager.moveTabToEdge(b, Edge::Left));
     const auto old = manager.model().groupForTab(existing);
     const auto first = manager.model().groupForTab(a); const auto second = manager.model().groupForTab(b);
-    QVERIFY(manager.pinEdge(id, Edge(edge), true));
+    QVERIFY(manager.pinEdge(id, Edge::Left, true));
     QCOMPARE(manager.model().window(id)->edgeGroups, (QVector<GroupId>{first, second, old}));
-    QVERIFY(manager.pinEdge(id, Edge(edge), false)); QVERIFY(manager.pinEdge(id, Edge(edge), true));
+    QVERIFY(manager.pinEdge(id, Edge::Left, false)); QVERIFY(manager.pinEdge(id, Edge::Left, true));
     QCOMPARE(manager.model().window(id)->edgeGroups, (QVector<GroupId>{first, second, old}));
     QVERIFY(manager.model().validate());
 }

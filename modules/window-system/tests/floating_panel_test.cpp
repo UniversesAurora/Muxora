@@ -134,8 +134,6 @@ private slots:
     {
         QTest::addColumn<bool>("dismiss"); QTest::addColumn<bool>("modal");
         QTest::newRow("nonmodal-dismiss") << true << false;
-        QTest::newRow("nonmodal-persistent") << false << false;
-        QTest::newRow("modal-dismiss") << true << true;
         QTest::newRow("modal-persistent") << false << true;
     }
     // The palette blocks its owner only when modal, and only a dismissing

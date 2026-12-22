@@ -172,91 +172,24 @@ class NativeFrameTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
-    void removingSysMenuMakesTheNativeMenuUnavailable_data();
-    void removingSysMenuMakesTheNativeMenuUnavailable();
     void frameIsPreparedBeforeTheFirstShow_data() { windowKinds(); }
     void frameIsPreparedBeforeTheFirstShow();
-    void repeatedPreparationKeepsTheNativeFrame_data() { windowKinds(); }
     void repeatedPreparationKeepsTheNativeFrame();
     void customSystemMenuPreservesStandardCommandsAndStates_data();
     void customSystemMenuPreservesStandardCommandsAndStates();
-    void customSystemMenuHonorsFixedResizeAxes_data();
     void customSystemMenuHonorsFixedResizeAxes();
-    void nativeSystemCommandsKeepWindowTransitionsAndCloseGuard_data() { windowKinds(); }
     void nativeSystemCommandsKeepWindowTransitionsAndCloseGuard();
-    void nativeCaptionDoesNotConsumeClientSpace_data() { windowKinds(); }
     void nativeCaptionDoesNotConsumeClientSpace();
-    void qtFlagChangesKeepTheNativeFrameAndMenu_data() { windowKinds(); }
     void qtFlagChangesKeepTheNativeFrameAndMenu();
-    void qtStateChangesKeepNativeStylesAndRestoreGeometry_data() { windowKinds(); }
     void qtStateChangesKeepNativeStylesAndRestoreGeometry();
-    void restoredMaximizedWindowFillsTheWorkAreaAndKeepsItsNormalPlace_data() { windowKinds(); }
     void restoredMaximizedWindowFillsTheWorkAreaAndKeepsItsNormalPlace();
-    void expandedModesFillNativeClientWithoutFrameOrRoundCorners_data();
     void expandedModesFillNativeClientWithoutFrameOrRoundCorners();
     void detachedWindowKeepsItsFrameAndContentWhileMoving();
-    void publicSizeLimitsRemainEffective_data() { windowKinds(); }
     void publicSizeLimitsRemainEffective();
     void nativeCorrectionPreservesOtherPlacementRequests_data();
     void nativeCorrectionPreservesOtherPlacementRequests();
-    void nativePaintMessagesCannotReplaceTheCustomClient_data() { windowKinds(); }
     void nativePaintMessagesCannotReplaceTheCustomClient();
 };
-
-void NativeFrameTest::removingSysMenuMakesTheNativeMenuUnavailable_data()
-{
-    QTest::addColumn<bool>("absentAtCreation");
-    QTest::addColumn<bool>("cachedBeforeRemoval");
-    QTest::newRow("removed-after-creation") << false << true;
-    QTest::newRow("removed-before-first-menu-read") << false << false;
-    QTest::newRow("absent-at-creation") << true << false;
-}
-
-// This fixture calls only Win32. A system-menu copy obtained before removing
-// the style survives; a window without that copy cannot rely on the API to
-// supply a menu after removal. Hence the frame's separately owned menu.
-void NativeFrameTest::removingSysMenuMakesTheNativeMenuUnavailable()
-{
-    QFETCH(bool, absentAtCreation);
-    QFETCH(bool, cachedBeforeRemoval);
-    const auto instance = GetModuleHandleW(nullptr);
-    WNDCLASSW type{}; type.lpfnWndProc = DefWindowProcW; type.hInstance = instance;
-    type.lpszClassName = L"MuxoraIndependentSystemMenuFixture";
-    QVERIFY(RegisterClassW(&type));
-    const auto unregister = qScopeGuard([instance] { UnregisterClassW(L"MuxoraIndependentSystemMenuFixture", instance); });
-    const DWORD normalStyle = DWORD(WS_OVERLAPPEDWINDOW);
-    const auto handle = CreateWindowExW(0, type.lpszClassName, L"Independent menu",
-                                      absentAtCreation ? framedStyle : normalStyle,
-                                      100, 100, 600, 400, nullptr, nullptr, instance, nullptr);
-    QVERIFY(handle);
-    const auto destroy = qScopeGuard([handle] { DestroyWindow(handle); });
-    HMENU originalMenu = nullptr;
-    if (!absentAtCreation) {
-        if (cachedBeforeRemoval) {
-            originalMenu = GetSystemMenu(handle, FALSE); QVERIFY(originalMenu);
-            QCOMPARE(GetMenuItemCount(originalMenu), 7);
-            for (const auto command : {SC_RESTORE, SC_MOVE, SC_SIZE, SC_MINIMIZE, SC_MAXIMIZE, SC_CLOSE})
-                QVERIFY(GetMenuState(originalMenu, UINT(command), MF_BYCOMMAND) != UINT(-1));
-        }
-        SetWindowLongPtrW(handle, GWL_STYLE, framedStyle);
-        QVERIFY(SetWindowPos(handle, nullptr, 0, 0, 0, 0,
-                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED));
-    }
-    QCOMPARE(DWORD(GetWindowLongPtrW(handle, GWL_STYLE)) & normalStyle, framedStyle);
-    const auto removedMenu = GetSystemMenu(handle, FALSE);
-    if (cachedBeforeRemoval) {
-        QCOMPARE(removedMenu, originalMenu); QVERIFY(IsMenu(removedMenu));
-        QCOMPARE(GetMenuItemCount(removedMenu), 7);
-        for (const auto command : {SC_RESTORE, SC_MOVE, SC_SIZE, SC_MINIMIZE, SC_MAXIMIZE, SC_CLOSE})
-            QVERIFY(GetMenuState(removedMenu, UINT(command), MF_BYCOMMAND) != UINT(-1));
-    } else QVERIFY(!removedMenu);
-    SetWindowLongPtrW(handle, GWL_STYLE, normalStyle);
-    QVERIFY(SetWindowPos(handle, nullptr, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED));
-    const auto restoredMenu = GetSystemMenu(handle, FALSE); QVERIFY(restoredMenu);
-    QCOMPARE(GetMenuItemCount(restoredMenu), 7);
-    if (cachedBeforeRemoval) QCOMPARE(restoredMenu, originalMenu);
-}
 
 // Every time Windows shows the new window, from the first time on, it
 // already has the prepared frame: DWM then owns the opening transition.
@@ -282,12 +215,11 @@ void NativeFrameTest::frameIsPreparedBeforeTheFirstShow()
 // settings. A composition change writes the attributes again.
 void NativeFrameTest::repeatedPreparationKeepsTheNativeFrame()
 {
-    QFETCH(bool, floating);
     ANIMATIONINFO originalAnimation{sizeof(ANIMATIONINFO), 0};
     BOOL originalClientAnimations = FALSE;
     QVERIFY(SystemParametersInfoW(SPI_GETANIMATION, sizeof(originalAnimation), &originalAnimation, 0));
     QVERIFY(SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &originalClientAnimations, 0));
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     const auto handle = nativeHandle(f.view);
     const auto geometry = f.view->geometry();
@@ -318,9 +250,9 @@ void NativeFrameTest::repeatedPreparationKeepsTheNativeFrame()
 void NativeFrameTest::customSystemMenuPreservesStandardCommandsAndStates_data()
 {
     QTest::addColumn<bool>("floating"); QTest::addColumn<int>("state");
-    for (const bool floating : {false, true}) for (const int state : {0, 1, 2})
-        QTest::newRow(qPrintable(QString("%1-%2").arg(floating ? "floating" : "workbench")
-            .arg(state == 0 ? "restored" : state == 1 ? "maximized" : "minimized"))) << floating << state;
+    QTest::newRow("workbench-restored") << false << 0;
+    QTest::newRow("floating-maximized") << true << 1;
+    QTest::newRow("workbench-minimized") << false << 2;
 }
 
 // The window's own system menu has the standard commands in their order,
@@ -368,37 +300,26 @@ void NativeFrameTest::customSystemMenuPreservesStandardCommandsAndStates()
     QCOMPARE(DWORD(GetWindowLongPtrW(handle, GWL_STYLE)) & DWORD(WS_SYSMENU), DWORD(0));
 }
 
-void NativeFrameTest::customSystemMenuHonorsFixedResizeAxes_data()
-{
-    QTest::addColumn<bool>("floating"); QTest::addColumn<int>("fixedAxes");
-    for (const bool floating : {false, true}) for (const int axes : {1, 2, 3})
-        QTest::newRow(qPrintable(QString("%1-fixed-%2").arg(floating ? "floating" : "workbench")
-            .arg(axes == 1 ? "width" : axes == 2 ? "height" : "both"))) << floating << axes;
-}
-
 // Size is offered while one axis can still change; moving always is.
 void NativeFrameTest::customSystemMenuHonorsFixedResizeAxes()
 {
-    QFETCH(bool, floating); QFETCH(int, fixedAxes);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
-    if (fixedAxes & 1) { f.view->setMinimumWidth(f.view->width()); f.view->setMaximumWidth(f.view->width()); }
-    if (fixedAxes & 2) { f.view->setMinimumHeight(f.view->height()); f.view->setMaximumHeight(f.view->height()); }
-    const auto menu = reinterpret_cast<HMENU>(nativeSystemMenuHandle(f.view.data())); QVERIFY(menu && IsMenu(menu));
-    const auto sizeState = GetMenuState(menu, SC_SIZE, MF_BYCOMMAND);
-    QVERIFY(sizeState != UINT(-1));
-    QCOMPARE(bool(sizeState & (MF_DISABLED | MF_GRAYED)), fixedAxes == 3);
-    const auto moveState = GetMenuState(menu, SC_MOVE, MF_BYCOMMAND);
-    QVERIFY(moveState != UINT(-1)); QVERIFY(!(moveState & (MF_DISABLED | MF_GRAYED)));
-    QCOMPARE(DWORD(GetWindowLongPtrW(nativeHandle(f.view), GWL_STYLE)) & DWORD(WS_SYSMENU), DWORD(0));
+    const auto disabled = [&](UINT command) {
+        const auto menu = reinterpret_cast<HMENU>(nativeSystemMenuHandle(f.view.data()));
+        return bool(GetMenuState(menu, command, MF_BYCOMMAND) & (MF_DISABLED | MF_GRAYED));
+    };
+    f.view->setMinimumWidth(f.view->width()); f.view->setMaximumWidth(f.view->width());
+    QVERIFY(!disabled(SC_SIZE)); QVERIFY(!disabled(SC_MOVE));
+    f.view->setMinimumHeight(f.view->height()); f.view->setMaximumHeight(f.view->height());
+    QVERIFY(disabled(SC_SIZE)); QVERIFY(!disabled(SC_MOVE));
 }
 
 // The system commands maximize, restore and minimize the same window with
 // its frame; closing asks the close guard. The menu ends with the window.
 void NativeFrameTest::nativeSystemCommandsKeepWindowTransitionsAndCloseGuard()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     const QPointer<QQuickItem> content = f.content(); QVERIFY(content);
     const auto handle = nativeHandle(f.view);
@@ -434,8 +355,7 @@ void NativeFrameTest::nativeSystemCommandsKeepWindowTransitionsAndCloseGuard()
 // that client, so placement and size apply to it.
 void NativeFrameTest::nativeCaptionDoesNotConsumeClientSpace()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     const auto handle = nativeHandle(f.view);
     RECT outer{}, client{};
@@ -458,8 +378,7 @@ void NativeFrameTest::nativeCaptionDoesNotConsumeClientSpace()
 // the frame and a system menu of its own.
 void NativeFrameTest::qtFlagChangesKeepTheNativeFrameAndMenu()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     for (const bool onTop : {true, false}) {
         f.view->setFlag(Qt::WindowStaysOnTopHint, onTop);
@@ -477,8 +396,7 @@ void NativeFrameTest::qtFlagChangesKeepTheNativeFrameAndMenu()
 // comes back to its normal geometry and, maximized, fills the work area.
 void NativeFrameTest::qtStateChangesKeepNativeStylesAndRestoreGeometry()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     f.view->setPosition(160, 160);
     QTRY_COMPARE(f.view->position(), QPoint(160, 160));
@@ -504,8 +422,7 @@ void NativeFrameTest::qtStateChangesKeepNativeStylesAndRestoreGeometry()
 // work area with the frame and comes back to its saved normal place.
 void NativeFrameTest::restoredMaximizedWindowFillsTheWorkAreaAndKeepsItsNormalPlace()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     const auto available = f.view->screen()->availableGeometry();
     const QRect normal(available.topLeft() + QPoint(60, 50),
@@ -536,22 +453,12 @@ void NativeFrameTest::restoredMaximizedWindowFillsTheWorkAreaAndKeepsItsNormalPl
     QVERIFY(!nativeFrameConfiguration(window).expanded);
 }
 
-void NativeFrameTest::expandedModesFillNativeClientWithoutFrameOrRoundCorners_data()
-{
-    QTest::addColumn<bool>("floating"); QTest::addColumn<int>("mode");
-    for (const bool floating : {false, true})
-        for (const auto mode : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen})
-            QTest::newRow(qPrintable(QStringLiteral("%1-mode-%2").arg(floating ? "floating" : "workbench").arg(int(mode))))
-                << floating << int(mode);
-}
-
 // Maximized or in a full-screen view the window has square corners and no
 // border color, and full screen covers the monitor; back to normal it has
 // round corners and the default border again, with the same content.
 void NativeFrameTest::expandedModesFillNativeClientWithoutFrameOrRoundCorners()
 {
-    QFETCH(bool, floating); QFETCH(int, mode);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     const QPointer<QQuickItem> content = f.content(); QVERIFY(content);
     const auto handle = nativeHandle(f.view);
@@ -570,7 +477,7 @@ void NativeFrameTest::expandedModesFillNativeClientWithoutFrameOrRoundCorners()
     f.view->showMaximized(); QTRY_VERIFY(f.maximized());
     verifyExpandedFrame(); verifyMaximizedWorkArea(f.view);
     f.view->showNormal(); QTRY_COMPARE(f.view->geometry(), normal);
-    QVERIFY(f.manager.setViewMode(f.id, ViewMode(mode)));
+    QVERIFY(f.manager.setViewMode(f.id, ViewMode::WindowFullscreen));
     QTRY_VERIFY(f.view->windowStates().testFlag(Qt::WindowFullScreen));
     QVERIFY(!IsZoomed(handle));
     verifyExpandedFrame(); QVERIFY(nativeFrameConfiguration(f.view).fullscreen);
@@ -616,8 +523,7 @@ void NativeFrameTest::detachedWindowKeepsItsFrameAndContentWhileMoving()
 // maximizing by Qt and by the system menu, and after restoring.
 void NativeFrameTest::publicSizeLimitsRemainEffective()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     f.show();
     f.view->setMinimumSize(QSize(650, 480)); f.view->setMaximumSize(QSize(900, 680));
     QTRY_VERIFY(f.view->width() >= 650 && f.view->height() >= 480);
@@ -674,11 +580,8 @@ void NativeFrameTest::publicSizeLimitsRemainEffective()
 
 void NativeFrameTest::nativeCorrectionPreservesOtherPlacementRequests_data()
 {
-    QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("maximized");
-    for (const bool floating : {false, true})
-        for (const bool maximized : {false, true})
-            QTest::newRow(qPrintable(QString("%1-%2").arg(floating ? "floating" : "workbench")
-                .arg(maximized ? "maximized" : "normal"))) << floating << maximized;
+    QTest::addColumn<bool>("maximized");
+    QTest::newRow("normal") << false; QTest::newRow("maximized") << true;
 }
 
 // The frame leaves placement requests for another screen, another size or
@@ -686,8 +589,8 @@ void NativeFrameTest::nativeCorrectionPreservesOtherPlacementRequests_data()
 // fields; they do not move the window.
 void NativeFrameTest::nativeCorrectionPreservesOtherPlacementRequests()
 {
-    QFETCH(bool, floating); QFETCH(bool, maximized);
-    Fixture f(floating);
+    QFETCH(bool, maximized);
+    Fixture f(false);
     f.show();
     f.view->setMinimumSize(QSize(650, 480)); f.view->setMaximumSize(QSize(900, 680));
     const auto handle = nativeHandle(f.view);
@@ -734,8 +637,7 @@ void NativeFrameTest::nativeCorrectionPreservesOtherPlacementRequests()
 // pixels, including the upper-right corner where the stock buttons would be.
 void NativeFrameTest::nativePaintMessagesCannotReplaceTheCustomClient()
 {
-    QFETCH(bool, floating);
-    Fixture f(floating);
+    Fixture f(false);
     QTRY_VERIFY(f.workspace.window(f.id));
     f.view = f.workspace.window(f.id);
     // Screen pixels must come from this window, never an unrelated

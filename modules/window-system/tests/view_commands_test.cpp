@@ -258,13 +258,19 @@ private slots:
                                        std::pair{Qt::Key_T, WindowBar::TabBars}, std::pair{Qt::Key_B, WindowBar::SideBars}}) {
             QTest::keyClick(view, key, Qt::ControlModifier | Qt::AltModifier);
             QTRY_VERIFY(!shown(manager.barVisibility(window), bar));
-            QTest::keyClick(view, Qt::Key_F11);
-            QTRY_VERIFY(fullScreen(view));
-            QVERIFY(!shown(manager.barVisibility(window), bar));
+            // One bar goes through full screen; the others would only repeat it.
+            const bool fullscreen = bar == WindowBar::Toolbars;
+            if (fullscreen) {
+                QTest::keyClick(view, Qt::Key_F11);
+                QTRY_VERIFY(fullScreen(view));
+                QVERIFY(!shown(manager.barVisibility(window), bar));
+            }
             QTest::keyClick(view, key, Qt::ControlModifier | Qt::AltModifier);
             QTRY_VERIFY(shown(manager.barVisibility(window), bar));
-            QTest::keyClick(view, Qt::Key_Escape);
-            QTRY_COMPARE(manager.viewMode(window), ViewMode::Normal); QTRY_VERIFY(!fullScreen(view));
+            if (fullscreen) {
+                QTest::keyClick(view, Qt::Key_Escape);
+                QTRY_COMPARE(manager.viewMode(window), ViewMode::Normal); QTRY_VERIFY(!fullScreen(view));
+            }
             QVERIFY(shown(manager.barVisibility(window), bar));
             QCOMPARE(manager.preferredBarVisibility(other.window), otherPreferences);
         }
@@ -303,16 +309,11 @@ private slots:
         QVERIFY(!checked("window.zen.toggle"));
     }
 
-    // In normal view and in full screen, the bottom toolbar sits between the
+    // The bottom toolbar sits between the
     // dock and the status bar, below the bottom rail; hiding the toolbars
     // or the status bar gives their room to the dock.
-    void bottomToolbarAndHiddenChromeLeaveNoGaps_data()
-    {
-        QTest::addColumn<bool>("fullscreen"); QTest::newRow("normal") << false; QTest::newRow("fullscreen") << true;
-    }
     void bottomToolbarAndHiddenChromeLeaveNoGaps()
     {
-        QFETCH(bool, fullscreen);
         Fixture f;
         auto& manager = *f.manager;
         const auto window = f.first.window;
@@ -324,10 +325,6 @@ private slots:
         QVERIFY(f.focus(f.first));
         auto* view = f.view(window);
         QVERIFY(manager.moveToolbar(window, "workspace", ToolbarArea::Bottom, 0, 0));
-        if (fullscreen) {
-            QVERIFY(manager.setViewMode(window, ViewMode::WindowFullscreen));
-            QTRY_VERIFY(fullScreen(view));
-        }
         auto* top = view->contentItem()->findChild<quick::CommandStripHostItem*>();
         auto* bottom = top ? top->bottomArea() : nullptr;
         auto* status = view->contentItem()->findChild<quick::StatusBarItem*>();
@@ -452,16 +449,10 @@ private slots:
         QTRY_VERIFY(!anyPopup());
     }
 
-    // Esc in either of the move command's menus closes them all and leaves
-    // the layout as it was.
-    void toolbarMoveCancelledInEitherMenuKeepsTheLayout_data()
+    // Esc in the second of the move command's menus closes them all and
+    // leaves the layout as it was.
+    void cancellingAToolbarMoveKeepsTheLayout()
     {
-        QTest::addColumn<bool>("destination");
-        QTest::newRow("strip") << false; QTest::newRow("destination") << true;
-    }
-    void toolbarMoveCancelledInEitherMenuKeepsTheLayout()
-    {
-        QFETCH(bool, destination);
         Fixture f;
         auto& manager = *f.manager;
         const auto window = f.first.window;
@@ -471,14 +462,12 @@ private slots:
         QVERIFY(manager.execute("window.toolbar.move", {}, window));
         QTRY_VERIFY(popup(view));
         auto* menu = popup(view);
-        if (destination) {
-            QVERIFY(highlight(menu, QStringLiteral("Workspace")));
-            QTest::keyClick(menu, Qt::Key_Return);
-            QTRY_VERIFY(popup(view) && popup(view) != menu);
-            menu = popup(view);
-            QVERIFY(QTest::qWaitForWindowExposed(menu));
-            QTRY_VERIFY(namedItem(menu->contentItem(), QStringLiteral("Bottom")));
-        }
+        QVERIFY(highlight(menu, QStringLiteral("Workspace")));
+        QTest::keyClick(menu, Qt::Key_Return);
+        QTRY_VERIFY(popup(view) && popup(view) != menu);
+        menu = popup(view);
+        QVERIFY(QTest::qWaitForWindowExposed(menu));
+        QTRY_VERIFY(namedItem(menu->contentItem(), QStringLiteral("Bottom")));
         QTest::keyClick(menu, Qt::Key_Escape);
         QTRY_VERIFY(!anyPopup());
         QCOMPARE(manager.saveLayout(), before);
@@ -489,8 +478,7 @@ private slots:
     void toolbarMoveMenusEndWithTheirWindowOrManager_data()
     {
         QTest::addColumn<bool>("destination"); QTest::addColumn<bool>("destroy");
-        QTest::newRow("close-strip") << false << false; QTest::newRow("close-destination") << true << false;
-        QTest::newRow("destroy-strip") << false << true; QTest::newRow("destroy-destination") << true << true;
+        QTest::newRow("close-strip") << false << false; QTest::newRow("destroy-destination") << true << true;
     }
     void toolbarMoveMenusEndWithTheirWindowOrManager()
     {

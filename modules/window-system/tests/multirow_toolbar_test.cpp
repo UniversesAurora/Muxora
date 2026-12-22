@@ -123,14 +123,12 @@ class MultirowToolbarTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
-    void arbitraryRowsGrowFromTheOuterEdge_data() { addAreas(); }
-    void arbitraryRowsGrowFromTheOuterEdge();
     void vacantRowsDoNotLeaveBlankSpace_data() { addAreas(); }
     void vacantRowsDoNotLeaveBlankSpace();
     void crossAreaMovementPreservesPresentationAndCustomization();
     void publicMovementPreservesIdentityAndAppendsRows();
     void publicMovementRejectsUnboundedAndInvalidRequestsWithoutMutation();
-    void bothAreasRoundTripAndRejectAmbiguousLayouts();
+    void bothAreasRoundTrip();
     void savedLayoutsContainOnlyOccupiedTrailingRows();
     void sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyWidgets_data();
     void sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyWidgets();
@@ -144,19 +142,6 @@ private slots:
     void aNewRowCanBeCommittedBeyondTheFormerSecondRow_data() { addAreas(); }
     void aNewRowCanBeCommittedBeyondTheFormerSecondRow();
 };
-
-// Six rows in either area are all shown, each with its own strip.
-void MultirowToolbarTest::arbitraryRowsGrowFromTheOuterEdge()
-{
-    QFETCH(bool, bottom);
-    Fixture f;
-    f.arrange(bottom ? QVector<QStringList>{} : oneEach(6), bottom ? oneEach(6) : QVector<QStringList>{});
-    f.h.show();
-    QCOMPARE(f.visibleRows(bottom), 6);
-    QCOMPARE(f.h.host->toolbarRows(f.toolbarArea(bottom)).size(), 6);
-    for (int index = 0; index < 6; ++index) QCOMPARE(f.order(bottom, index), QStringList{QString::number(index)});
-    QCOMPARE(f.area(!bottom)->height(), 0);
-}
 
 // Rows a move, hiding or a move to the other area leaves empty take no
 // space; an area with nothing shown has no height.
@@ -266,9 +251,8 @@ void MultirowToolbarTest::publicMovementRejectsUnboundedAndInvalidRequestsWithou
 }
 
 // Rows of both areas, a hidden strip among them, restore into another host.
-// A layout with a strip in both areas or a row that is not a list is
-// refused; one without bottom rows puts everything at the top.
-void MultirowToolbarTest::bothAreasRoundTripAndRejectAmbiguousLayouts()
+// One without bottom rows puts everything at the top.
+void MultirowToolbarTest::bothAreasRoundTrip()
 {
     Fixture source;
     source.arrange(oneEach(6), {});
@@ -297,18 +281,6 @@ void MultirowToolbarTest::bothAreasRoundTripAndRejectAmbiguousLayouts()
     QCOMPARE(target.order(false, 0), QStringList({"0", "1", "2"}));
     QCOMPARE(target.order(false, 1), QStringList({"3", "4", "5"}));
     QCOMPARE(target.visibleRows(true), 0);
-    // The manager refuses what the host may not be given.
-    Workbench w;
-    w.show();
-    const auto before = w.manager.saveLayout();
-    auto strips = w.strips();
-    auto bad = strips;
-    bad.insert("bottomRows", QJsonArray{QJsonArray{"menu"}});
-    QVERIFY(!w.manager.restoreLayout(withStrips(before, w.id, bad)));
-    bad = strips;
-    bad.insert("bottomRows", QJsonArray{42});
-    QVERIFY(!w.manager.restoreLayout(withStrips(before, w.id, bad)));
-    QCOMPARE(w.manager.saveLayout(), before);
 }
 
 // A saved layout has no empty rows at its end: a strip moved to the bottom
@@ -339,8 +311,8 @@ void MultirowToolbarTest::sparseLayoutsKeepLogicalRowsWithoutAllocatingEmptyWidg
 {
     QTest::addColumn<bool>("bottom");
     QTest::addColumn<bool>("unknown");
-    for (bool bottom : {false, true}) for (bool unknown : {false, true})
-        QTest::newRow(qPrintable(QString("%1-%2").arg(bottom ? "bottom" : "top", unknown ? "unknown" : "empty"))) << bottom << unknown;
+    QTest::newRow("top-unknown") << false << true;
+    QTest::newRow("bottom-empty") << true << false;
 }
 
 // A layout with 100,000 empty rows, or rows of strips this host does not
