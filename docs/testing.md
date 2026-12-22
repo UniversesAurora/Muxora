@@ -77,7 +77,7 @@ pwsh tools/tests/quiet-desktop.ps1 -Elevate pwsh tools/build.ps1 -Configuration 
 - 真实输入只经 `modules/window-system/tests/native_input.hpp` 发送，它会先确认目标窗口属于测试进程。
 - 等待具体的状态或事件，不用固定时长。动画默认关闭，专门测动画的用例除外。
 - 各套件的 `TIMEOUT` 只防挂死，默认 60 秒；Debug 下较慢的套件在 `modules/window-system/tests/CMakeLists.txt` 里单独放宽。要调整先实测。
-- 改了界面文字后跑 `python tools/check-translations.py`。翻译目录只由 lupdate 目标生成，人只改译文；不是界面文字的候选写进 `tools/translation-exemptions.json`。
+- 界面文字由 `python tools/check-translations.py` 检查，提交钩子在源码或翻译有改动时会自动跑。翻译目录只由 lupdate 目标生成，人只改译文；不是界面文字的候选写进 `tools/translation-exemptions.json`。
 
 ## 结果和证据
 

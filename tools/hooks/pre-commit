@@ -1,6 +1,11 @@
 #!/bin/sh
-# Checks the documents when a commit could have broken them: Markdown changed,
-# or a file that they may mention was deleted or renamed.
+# Quick checks of what a commit could have broken.
+# Interface text: sources, translations or the exemption list changed.
+if ! git diff --cached --quiet -- 'src/*' 'modules/*/src/*' '*.ts' tools/translation-exemptions.json; then
+    python tools/check-translations.py || exit 1
+fi
+# Documents: Markdown changed, or a file that they may mention was deleted or
+# renamed.
 if git diff --cached --quiet -- '*.md' && git diff --cached --quiet --diff-filter=DR; then
     exit 0
 fi
