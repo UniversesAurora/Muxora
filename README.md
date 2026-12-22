@@ -14,7 +14,7 @@ Qt 源码 ZIP 是可选的依赖源码，运行程序无需下载；自有代码
 
 ## 构建与运行
 
-需要 PowerShell 7、Python 3.10 或更新版本、Git、Visual Studio 2022 的 C++ 桌面开发工作负载，以及 Qt 6.12 的 MSVC 2022 64-bit 套件（含 Linguist）。Qt 装在仓库外。首次构建会下载固定版本的 Lua 源码并静态链接，不用另装 Lua。
+需要 PowerShell 7、Python 3.10 或更新版本、Git、Visual Studio 2022 的 C++ 桌面开发工作负载，以及 Qt 6.12 的 MSVC 2022 64-bit 套件（要勾选哪些组件、新电脑怎么第一次构建，见 [开发环境](docs/development.md#工具链)）。Qt 装在仓库外。首次构建会下载固定版本的 Lua 源码并静态链接，不用另装 Lua。
 
 ```powershell
 pwsh tools/build.ps1 -Configuration Debug -Run
