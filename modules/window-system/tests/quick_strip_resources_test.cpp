@@ -32,7 +32,7 @@ std::shared_ptr<TabStripFrame> stripFrame()
     label.parts.tab = QRect(8, 8, 130, 28);
     label.parts.title = QRect(30, 8, 90, 28);
     label.state.title = QStringLiteral("Owned label");
-    lane.regular.append({QUuid::createUuid(), {}, label});
+    lane.regular.append({QUuid::createUuid(), label});
     TabFolderPaintState folder;
     folder.name = QStringLiteral("Folder");
     folder.count = 2;

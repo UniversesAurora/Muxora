@@ -23,7 +23,7 @@ void TabStripController::captureCarriedFolder(TabForegroundFrame& frame, QRect l
             label.state.elevationManaged = true;
             if (label.state.selected) label.surface = anchorGeometry(area, area.intersected(rect()), false, true);
             label.parts = labelGeometry(area, label.state.shape, labelParts(index, false), false, false, false);
-            frame.carried.append({tabData(index).toUuid(), labelContent(index), std::move(label)});
+            frame.carried.append({tabData(index).toUuid(), std::move(label)});
         }
         x = area.right() + 1; y += pitch;
     }
@@ -55,7 +55,7 @@ TabStripLabelSample TabStripController::captureLiftedLabel(QRect area) const
     label.bodyElevation = interpolateElevation(elevationProfile(ElevationLevel::BodyRest),
         elevationProfile(ElevationLevel::BodyRaised), surfaceFocus_);
     label.parts = labelGeometry(area, state.shape, labelParts(dragged_, state.sticky), state.iconOnly, state.actionShown, state.sticky);
-    return {tabData(dragged_).toUuid(), labelContent(dragged_), std::move(label)};
+    return {tabData(dragged_).toUuid(), std::move(label)};
 }
 
 std::shared_ptr<const TabForegroundFrame> TabStripController::captureForegroundFrame()
@@ -66,7 +66,7 @@ std::shared_ptr<const TabForegroundFrame> TabStripController::captureForegroundF
         frame = buffer; break;
     }
     if (!frame) frame = std::make_shared<TabForegroundFrame>();
-    frame->style = labelStyle(); frame->font = font(); frame->direction = layoutDirection(); frame->vertical = vertical();
+    frame->style = labelStyle(); frame->vertical = vertical();
     frame->elevation = palette_.elevation;
     frame->elevation.focused = groupFocused_ && environment_.windowActive;
     frame->shadows.clear(); frame->incoming.reset(); frame->folder.reset(); frame->folderLine.reset();

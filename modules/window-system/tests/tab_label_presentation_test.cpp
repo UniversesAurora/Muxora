@@ -93,7 +93,6 @@ private slots:
         bar.reset();
         QCOMPARE(lane.frozen.last().id, id);
         QCOMPARE(lane.frozen.last().label.state.title, QStringLiteral("Workspace 1"));
-        QCOMPARE(lane.frozen.last().content->title, QStringLiteral("Workspace 1"));
         QCOMPARE(changed->lanes.first().frozen.last().label.state.title, QStringLiteral("Changed"));
         QVERIFY(!original->style->closeIcon.isNull());
     }

@@ -85,8 +85,8 @@ private slots:
         lane.viewport = QRect(0, 10, 300, 70);
         lane.regularClip = QRect(100, 10, 240, 70);
         lane.fades.append({QRect(100, 10, 16, 70), Qt::LeftEdge, {}});
-        lane.regular.append({QUuid::createUuid(), {}, makeLabel(120, QStringLiteral("Regular"))});
-        lane.frozen.append({QUuid::createUuid(), {}, makeLabel(0, QStringLiteral("Frozen"))});
+        lane.regular.append({QUuid::createUuid(), makeLabel(120, QStringLiteral("Regular"))});
+        lane.frozen.append({QUuid::createUuid(), makeLabel(0, QStringLiteral("Frozen"))});
         TabFolderPaintState folderState;
         folderState.name = QStringLiteral("Folder");
         folderState.count = 4;

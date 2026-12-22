@@ -45,7 +45,7 @@ TabBenchmarkFrames::TabBenchmarkFrames(const QColor& background, Scene scene)
         label.state.title = QStringLiteral("Workspace %1").arg(index + 1);
         label.font = style_->font;
         label.naturalWidth = 105;
-        labels_.append({QUuid::createUuid(), {}, std::move(label)});
+        labels_.append({QUuid::createUuid(), std::move(label)});
     }
     if (scene == Scene::Strip) initializeStrip();
     else initializeForeground();
@@ -56,7 +56,6 @@ void TabBenchmarkFrames::initializeStrip()
     for (auto& frame : strips_) {
         frame = std::make_shared<TabStripFrame>();
         frame->style = style_;
-        frame->font = style_->font;
         TabStripLaneFrame lane;
         lane.viewport = lane.regularClip = QRect(0, 0, 1600, 160);
         for (int index = 0; index < labels_.size(); ++index) {
@@ -150,7 +149,6 @@ void TabBenchmarkFrames::initializeForeground()
         buffer.frame = std::make_shared<TabForegroundFrame>();
         auto& frame = *buffer.frame;
         frame.style = style_;
-        frame.font = style_->font;
         frame.elevation = style_->palette.elevation;
         initializeIncoming(buffer, incomingGeometry);
         initializeLocalLabels(frame);

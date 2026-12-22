@@ -11,7 +11,6 @@ namespace window_system {
 
 struct TabStripLabelSample {
     QUuid id;
-    std::shared_ptr<const TabLabelContent> content;
     TabLabelPresentation label;
 };
 
@@ -53,8 +52,6 @@ struct TabStripLaneFrame {
 // and child controls. Published values own data, not widgets or text caches.
 struct TabStripFrame {
     std::shared_ptr<const TabStripLabelStyle> style;
-    QFont font;
-    Qt::LayoutDirection direction = Qt::LeftToRight;
     bool vertical = false;
     bool windowActive = true;
     QRect background;

@@ -16,7 +16,7 @@ std::optional<TabStripLabelSample> TabStripController::labelSample(int index, QR
     label.state.elevationManaged = !surfaceBody_.isEmpty();
     label.parts = partsOf(index, area);
     label.presence = presenceFor(index, area);
-    return TabStripLabelSample{tabData(index).toUuid(), labelContent(index), std::move(label)};
+    return TabStripLabelSample{tabData(index).toUuid(), std::move(label)};
 }
 
 void TabStripController::captureLaneFrame(TabStripLaneFrame& frame, int laneIndex)
@@ -135,7 +135,7 @@ std::shared_ptr<const TabStripFrame> TabStripController::captureStripFrame()
         frame = buffer; break;
     }
     if (!frame) frame = std::make_shared<TabStripFrame>();
-    frame->style = labelStyle(); frame->font = font(); frame->direction = layoutDirection();
+    frame->style = labelStyle();
     frame->vertical = vertical(); frame->windowActive = environment_.windowActive;
     frame->background = {}; frame->separators.clear(); frame->scrollbars.clear(); frame->overlayShadow = {};
     if (overlayActive() && !vertical()) {

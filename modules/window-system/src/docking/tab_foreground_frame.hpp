@@ -24,8 +24,6 @@ struct TabIncomingSample {
 // labels precede settling labels; shadows precede every label contribution.
 struct TabForegroundFrame {
     std::shared_ptr<const TabStripLabelStyle> style;
-    QFont font;
-    Qt::LayoutDirection direction = Qt::LeftToRight;
     bool vertical = false;
     ElevationStyle elevation;
     QVector<TabForegroundShadow> shadows;
