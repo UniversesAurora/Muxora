@@ -6,6 +6,7 @@
 // also when the content needs more than the screen. Changes propagate
 // without remounting the content, and content resized by the layout may
 // release the workspace and its manager.
+#include "quick_settle.hpp"
 #include "quick/tab_content_item.hpp"
 
 #include <window_system/quick_workspace.hpp>
@@ -79,8 +80,7 @@ void declare(QQuickItem* content, QSize minimum)
 void shrink(QQuickWindow* view)
 {
     view->resize(1, 1);
-    QTest::qWait(50);
-    QCoreApplication::processEvents();
+    quick_settle::settle();
 }
 
 void verifyFits(QQuickWindow* view, const QList<std::pair<QQuickItem*, QSize>>& contents)

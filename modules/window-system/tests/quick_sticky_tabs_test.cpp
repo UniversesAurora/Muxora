@@ -5,6 +5,7 @@
 // Exact widths, colors and the compact tile's icon are appearance and are
 // not checked here. Dimensions: sizing x single/separate row x one/several
 // rows.
+#include "quick_settle.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/button_item.hpp"
 #include "quick/group_item.hpp"
@@ -19,14 +20,9 @@
 
 using namespace window_system;
 using namespace window_system::quick;
+using quick_settle::settle;
 
 namespace {
-// Lets the workspace's queued sync and the strip's layout run.
-void settle()
-{
-    for (int round = 0; round < 3; ++round) { QCoreApplication::processEvents(); QTest::qWait(10); }
-}
-
 TabAppearance sized(StickyTabSizing sizing)
 {
     TabAppearance appearance;

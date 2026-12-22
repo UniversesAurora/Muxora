@@ -4,6 +4,7 @@
 // the least scrolling, otherwise the tabs keep their place on screen, and a
 // wheel or scrollbar step made meanwhile wins. The arithmetic is covered by
 // tab-viewport-reflow; these cases drive it through Quick windows and input.
+#include "quick_settle.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/split_tree_item.hpp"
@@ -25,12 +26,9 @@
 
 using namespace window_system;
 using namespace window_system::quick;
+using quick_settle::settle;
 
 namespace {
-void settle()
-{
-    for (int round = 0; round < 3; ++round) { QCoreApplication::processEvents(); QTest::qWait(10); }
-}
 void wheel(QQuickWindow* view, QPointF scene, QPoint pixels)
 {
     QWheelEvent event(scene, view->mapToGlobal(scene), pixels, {}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
@@ -368,7 +366,7 @@ private slots:
 #endif
                 view->setGeometry(geometry.adjusted(distance, 0, 0, 0));
             }
-            QTest::qWait(20);
+            settle();
         };
         int distance = 0;
         for (const int leg : {240, -240, 0}) {
