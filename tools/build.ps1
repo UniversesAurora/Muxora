@@ -73,10 +73,10 @@ try {
             # is not mistaken for stuck; the longest takes a few seconds.
             $env:QTEST_FUNCTION_TIMEOUT = 60000
             if ($TestLabel) { $taskCtestArguments += @('-L', $TestLabel) }
-            # These light up the screen and move the real pointer.
+            # These show windows on the user's desktop and move the real pointer.
             if ($TestLabel -notmatch 'input') {
                 $taskCtestArguments += @('-LE', '^input$')
-                Write-Host 'Not running the input suites: they take the screen, ask the user first (-TestLabel input).'
+                Write-Host 'Not running the input suites: they move the real pointer, run them while the user is away (-TestLabel input).'
             }
             if ($TestName) { $taskCtestArguments += @('-R', $TestName) }
             $taskCtestArguments += @('--output-junit', (Join-Path $taskTestOutput "$taskPreset.xml"))

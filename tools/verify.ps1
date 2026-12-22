@@ -90,5 +90,5 @@ try {
     }
     $taskConfigurations = if ($ReleaseOnly) { 'release' } else { 'debug, release' }
     Write-Host "Verification passed: translations, $taskConfigurations, standalone, installed API and Lua host, deployed application, exit/restart, view-state restart and Lua deployment."
-    Write-Host 'The input suites were not run: they take the screen, see docs/testing.md.'
+    Write-Host 'The input suites were not run: they move the real pointer, see docs/testing.md.'
 } finally { Exit-Toolchain $taskToolchain }

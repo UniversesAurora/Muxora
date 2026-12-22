@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-// The cases that need the real pointer, gathered here because they take the
-// screen: hover tips ask Windows where the pointer is, and a window dragged
-// by its title or torn out of a strip moves in the system's modal loop, which
-// follows only the real button. Anything a message can drive belongs in the
+// The cases that need the real pointer, gathered here because they run on the
+// user's desktop: hover tips ask Windows where the pointer is, and a window
+// dragged by its title or torn out of a strip moves in the system's modal
+// loop, which follows only the real pointer. Anything a message can drive belongs in the
 // other suites, see native_input.hpp.
 #include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
@@ -37,7 +37,38 @@ bool inSystemMove()
     return GetGUIThreadInfo(GetCurrentThreadId(), &info) && (info.flags & GUI_INMOVESIZE);
 }
 
-// Sends the button only to this test's own windows. A release is still
+// The left button as every query in this process sees it. Windows counts an
+// injected press as the user's and lights up a display that is off; a posted
+// press together with these states drives the same code, the system's move
+// loop included.
+bool leftHeld = false;
+decltype(&GetAsyncKeyState) systemKey = nullptr; // Called by name it would lead back to heldKey.
+
+SHORT WINAPI heldKey(int key)
+{
+    if (key == (GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON)) return leftHeld ? SHORT(0x8000) : SHORT(0);
+    return systemKey(key);
+}
+
+// Sends a module's calls of GetAsyncKeyState to heldKey.
+bool replaceKeyQuery(HMODULE module)
+{
+    const auto base = reinterpret_cast<char*>(module);
+    const auto* headers = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const auto& imports = headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IAT];
+    systemKey = reinterpret_cast<decltype(systemKey)>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetAsyncKeyState"));
+    auto* slot = reinterpret_cast<void**>(base + imports.VirtualAddress);
+    for (const auto* end = slot + imports.Size / sizeof(void*); slot < end; ++slot) {
+        if (*slot != reinterpret_cast<void*>(systemKey)) continue;
+        DWORD access = 0;
+        if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &access)) return false;
+        *slot = reinterpret_cast<void*>(heldKey);
+        return VirtualProtect(slot, sizeof(void*), access, &access);
+    }
+    return false;
+}
+
+// Presses or releases only over this test's own windows. A release is still
 // allowed after an assertion failed, so that nothing leaves it held.
 void leftButton(bool pressed)
 {
@@ -45,10 +76,16 @@ void leftButton(bool pressed)
     POINT point{}; QVERIFY(GetCursorPos(&point));
     const HWND receiver = GetCapture() ? GetCapture() : WindowFromPoint(point);
     DWORD process = 0;
-    QVERIFY(receiver && GetWindowThreadProcessId(receiver, &process) && process == GetCurrentProcessId());
-    INPUT event{}; event.type = INPUT_MOUSE;
-    event.mi.dwFlags = pressed ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;
-    QCOMPARE(SendInput(1, &event, sizeof(INPUT)), UINT(1));
+    QVERIFY2(receiver && GetWindowThreadProcessId(receiver, &process) && process == GetCurrentProcessId(),
+        "No window of this test lies under the pointer");
+    leftHeld = pressed;
+    BYTE keys[256]{};
+    QVERIFY(GetKeyboardState(keys));
+    keys[VK_LBUTTON] = pressed ? 0x80 : 0;
+    QVERIFY(SetKeyboardState(keys));
+    if (pressed) QCOMPARE(SendMessageW(receiver, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y)), LRESULT(HTCLIENT));
+    QVERIFY(ScreenToClient(receiver, &point));
+    QVERIFY(PostMessageW(receiver, pressed ? WM_LBUTTONDOWN : WM_LBUTTONUP, pressed ? MK_LBUTTON : 0, MAKELPARAM(point.x, point.y)));
 }
 
 // Moves the pointer to a point given in Qt's global coordinates.
@@ -61,8 +98,8 @@ void pointer(QWindow* window, QPointF global)
     // Qt takes the first move that brings the pointer into its windows only
     // as an entry and drops it, and Windows merges moves not received yet. A
     // hovering pointer arrives from the point beside once that move is here.
-    if (!(GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
-        QVERIFY2(SetCursorPos(point.x - 1, point.y), "Only the desktop on the screen has the real pointer");
+    if (!leftHeld) {
+        QVERIFY2(SetCursorPos(point.x - 1, point.y), "The session is locked");
         QTest::qWait(20);
     }
     QVERIFY(SetCursorPos(point.x, point.y));
@@ -129,7 +166,14 @@ QString drive(const QVector<Step>& steps)
 class NativePointerTest final : public QObject {
     Q_OBJECT
 private slots:
-    void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
+    void initTestCase()
+    {
+        qApp->setQuitOnLastWindowClosed(false);
+        // The product is linked into this program; Qt asks from its plugin.
+        QVERIFY(replaceKeyQuery(GetModuleHandleW(nullptr)));
+        const auto plugin = GetModuleHandleW(L"qwindows.dll") ? GetModuleHandleW(L"qwindows.dll") : GetModuleHandleW(L"qwindowsd.dll");
+        QVERIFY(plugin && replaceKeyQuery(plugin));
+    }
 
     // Hover tips, as QToolTip shows them: a button's after the wake-up
     // delay, a tab's title at once while tips are awake, and none once the

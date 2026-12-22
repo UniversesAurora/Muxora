@@ -35,7 +35,7 @@
 | `widget` | 事件、命令和设置接到了实际界面对象上。不显示窗口，可以并行 | 每条接线几个代表情况 |
 | `desktop` | 需要真的窗口：原生窗口、焦点、菜单、输入法、DPI、标题栏命中。每个套件有自己的独立桌面，不用显卡，什么也不画 | 少 |
 | `render` | 还要看画出来的内容：读像素、图片，或检查显卡资源在换窗口后重建。同样在独立桌面上，用显卡 | 很少 |
-| `input` | 只有真实鼠标能驱动的行为：拖着标题或拉出标签时 Windows 自己的移动循环，会去问鼠标在哪的悬停提示。占用并点亮屏幕，逐个运行 | 最少，都在 `native_pointer_test.cpp` |
+| `input` | 只有真实鼠标能驱动的行为：拖着标题或拉出标签时 Windows 自己的移动循环，会去问鼠标在哪的悬停提示。在用户的桌面上显示窗口、移动真实鼠标，逐个运行；不点亮屏幕，屏幕关着也能跑，锁屏时不能 | 最少，都在 `native_pointer_test.cpp` |
 
 - 复杂逻辑先抽成纯函数或模型，再测。状态维度多时用数据表覆盖两两组合，加上边界（空、一个、刚好放下、超出一个像素、极长），再用有界的随机操作序列检查不变量，失败时输出种子和操作。
 - 一个套件只带一个标签，需要不同的用例分到不同的套件。只是点按钮用 `QTest::mouseClick`；要经过 Windows 的消息分发（点菜单外面、跨窗口悬停、捕获）用 `native_input.hpp`，它把鼠标消息直接发给窗口，不动真实鼠标。并行时失败、单独跑通过，先查套件之间共用了什么（文件、剪贴板、端口）。
@@ -59,11 +59,11 @@
 
 ## 怎么跑
 
-平时跑相关套件。后台各层随时可以全跑；`input` 层和发布前的完整验证要用户对这一次单独同意，没有实质代码变化时沿用上一次的结果。脚本不点名就不跑 `input`。
+平时跑相关套件。后台各层随时可以全跑。`input` 层约 20 秒：用户睡觉或离开时直接跑，在用电脑时先说一声，等停手再跑；脚本不点名就不跑它。改完的代码通过一次就够，不为求安心反复跑；只有查偶发失败时才重复。发布前的完整验证要用户对这一次单独同意，没有实质代码变化时沿用上一次的结果。
 
 ```powershell
 pwsh tools/build.ps1 -Configuration Release -Test                                  # 后台各层，随时可跑
-pwsh tools/build.ps1 -Configuration Release -Test -TestLabel input                 # 占用屏幕，用户同意这一次才跑
+pwsh tools/build.ps1 -Configuration Release -Test -TestLabel input                 # 用真实鼠标，用户不在用电脑时跑
 pwsh tools/verify.ps1                                                              # 发布前的完整验证
 pwsh tools/test-summary.ps1 -BuildDirectory out/build/dev-release -Output out/test-results/summary.json  # 统计用例数
 ```
@@ -74,8 +74,8 @@ pwsh tools/test-summary.ps1 -BuildDirectory out/build/dev-release -Output out/te
 pwsh tools/build.ps1 -Configuration Debug -Test -TestName "tab-layout|quick-tab-strip"
 ```
 
-- `desktop`、`render` 和 `input` 套件由 CTest 经 `window-system-test-desktop` 启动，它给每个套件新建一个 Windows 桌面（`CreateDesktop`，不是任务视图里的虚拟桌面）。窗口不出现在用户的桌面上，别的程序抢不走焦点；屏幕关着也按显示器的刷新率绘制。新套件用 `window_system_add_suite` 或 `window_system_add_desktop_test` 登记，就会这样运行。
-- `input` 套件运行时，它的桌面会切到屏幕上，结束、超时或被中止后自动切回，用户的窗口不动。期间不碰鼠标键盘。它会点亮屏幕；锁屏时不能运行。
+- `desktop` 和 `render` 套件由 CTest 经 `window-system-test-desktop` 启动，它给每个套件新建一个 Windows 桌面（`CreateDesktop`，不是任务视图里的虚拟桌面）。窗口不出现在用户的桌面上，别的程序抢不走焦点；屏幕关着也按显示器的刷新率绘制。新套件用 `window_system_add_suite` 或 `window_system_add_desktop_test` 登记，就会这样运行。
+- `input` 套件也经它启动（加 `--input`），但留在用户的桌面上，因为真实鼠标只在那里；结束后指针放回原处。左键不用 `SendInput`：Windows 会当成有人在操作而点亮屏幕，所以直接发按键消息，并让进程里查询左键的地方都看到它按着。
 - 单独运行一个程序，或临时脚本要显示窗口时，也经它启动：`out/build/dev-release/modules/window-system/tests/window-system-test-desktop.exe <程序> [参数]`。Qt 的 `bin` 目录要在 `PATH` 里。
 - `desktop` 层用 Qt 的空渲染后端（`QSG_RHI_BACKEND=null`）：窗口、场景图和事件照常，只是不画。读像素会得到空白，这样的用例放 `render`。
 - 等待具体的状态或事件，不用固定时长；要证明某件事没有发生时除外，等一小段再检查。动画默认关闭，专门测动画的用例除外。
