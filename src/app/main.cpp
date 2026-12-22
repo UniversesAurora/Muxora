@@ -76,15 +76,16 @@ int main(int argc, char* argv[])
     }
     QObject::connect(&scripting, &muxora::AppScriptingSetup::initialized, &app, [&](bool ok, const QString&) {
         if (!options.command.isEmpty() && (!ok || !windows.execute(options.command))) app.exit(4);
+        // Only now, so that both see what the command did.
+        if (!options.screenshot.isEmpty()) QTimer::singleShot(700, &app, [&] {
+            auto* quickWindow = workspace.window(windows.context().window);
+            if (quickWindow && !quickWindow->grabWindow().save(options.screenshot)) app.exit(2);
+        });
+        if (options.smoke) QTimer::singleShot(1300, &app, [&] {
+            const auto valid = windows.model().validate(); app.exit(valid.ok && !windows.model().windows().isEmpty() ? 0 : 3);
+        });
     });
     scripting.start();
     layout.start();
-    if (!options.screenshot.isEmpty()) QTimer::singleShot(700, &app, [&] {
-        auto* quickWindow = workspace.window(windows.context().window);
-        if (quickWindow && !quickWindow->grabWindow().save(options.screenshot)) app.exit(2);
-    });
-    if (options.smoke) QTimer::singleShot(1300, &app, [&] {
-        const auto valid = windows.model().validate(); app.exit(valid.ok && !windows.model().windows().isEmpty() ? 0 : 3);
-    });
     return app.exec();
 }
