@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: MIT
+#include "ssh/ssh_shell_transport.hpp"
+#include "ssh_test_server.hpp"
+
+#include <QDir>
+#include <QTemporaryDir>
+#include <QTest>
+#include <deque>
+
+#include <libssh/libssh.h>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+
+namespace {
+
+// Someone at a terminal who answers questions from a list.
+class Client {
+public:
+    using Answer = std::optional<QStringList>;
+
+    explicit Client(const SshTarget& target, std::deque<Answer> answers = {}, terminal_core::Size size = {80, 24})
+        : answers_(std::move(answers))
+        , transport_(std::make_unique<SshShellTransport>(
+              target,
+              [this](const SshQuestion& question, std::function<void(Answer)> reply) {
+                  Answer answer;
+                  {
+                      const std::lock_guard lock(mutex_);
+                      questions_ << question;
+                      if (answers_.empty())
+                          return; // Still thinking.
+                      answer = answers_.front();
+                      answers_.pop_front();
+                  }
+                  reply(answer);
+              },
+              size,
+              TerminalTransport::Callbacks{[this](QByteArrayView bytes) {
+                                               const std::lock_guard lock(mutex_);
+                                               output_ += bytes;
+                                           },
+                                           [this](const TransportEnd& end) {
+                                               const std::lock_guard lock(mutex_);
+                                               ended_ = end;
+                                           }}))
+    {
+    }
+
+    [[nodiscard]] QByteArray output() const
+    {
+        const std::lock_guard lock(mutex_);
+        return output_;
+    }
+    [[nodiscard]] std::optional<TransportEnd> ended() const
+    {
+        const std::lock_guard lock(mutex_);
+        return ended_;
+    }
+    [[nodiscard]] QList<SshQuestion> questions() const
+    {
+        const std::lock_guard lock(mutex_);
+        return questions_;
+    }
+    SshShellTransport& transport() { return *transport_; }
+    void leave() { transport_.reset(); }
+
+private:
+    mutable std::mutex mutex_;
+    std::deque<Answer> answers_;
+    QList<SshQuestion> questions_;
+    QByteArray output_;
+    std::optional<TransportEnd> ended_;
+    std::unique_ptr<SshShellTransport> transport_;
+};
+
+const Client::Answer yes = QStringList();
+
+} // namespace
+
+class SshShellTransportTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { userKnownHosts_ = userKnownHosts(); }
+    void cleanupTestCase() { QCOMPARE(userKnownHosts(), userKnownHosts_); }
+    void init()
+    {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(directory_->isValid());
+        configure({});
+    }
+    void cleanup()
+    {
+        server_.reset();
+        directory_.reset();
+    }
+
+    void logsInWithAPassword()
+    {
+        serve({"secret"});
+        Client client(target(), {yes, QStringList{u"wrong"_s}, QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.output().contains("size 80x24"));
+        // The progress is cleared, but nothing the server wrote.
+        const QByteArray output = client.output();
+        QVERIFY(output.indexOf("\x1b[2J") >= 0 && output.lastIndexOf("\x1b[2J") < output.indexOf("welcome"));
+        const auto questions = client.questions();
+        QCOMPARE(questions.size(), 3);
+        QVERIFY(questions.at(0).text.contains(u"SHA256:"_s));
+        QVERIFY(questions.at(0).prompts.isEmpty());
+        QVERIFY(questions.at(1).prompts.first().hidden);
+        QVERIFY(questions.at(1).text.isEmpty());
+        QVERIFY(!questions.at(2).text.isEmpty()); // That the first was wrong.
+
+        client.transport().write("hello\r");
+        QTRY_VERIFY(client.output().contains("[hello]"));
+        client.transport().resize({132, 43});
+        QTRY_VERIFY(client.output().contains("size 132x43"));
+        client.transport().write("exit 7\r");
+        QTRY_VERIFY(client.ended());
+        QCOMPARE(client.ended()->exitCode, 7);
+        QVERIFY(client.ended()->error.isEmpty());
+    }
+
+    void remembersTheHostKey()
+    {
+        serve({"secret"});
+        Client first(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(first.output().contains("size"));
+        Client second(target(), {QStringList{u"secret"_s}});
+        QTRY_VERIFY(second.output().contains("size"));
+        QCOMPARE(second.questions().size(), 1);
+    }
+
+    void refusesAChangedHostKey()
+    {
+        serve({"secret"});
+        QFile known(directory_->filePath(u"known_hosts"_s));
+        QVERIFY(known.open(QIODevice::WriteOnly));
+        known.write("[127.0.0.1]:" + QByteArray::number(server_->port()) + " ssh-ed25519 " + makeKey(u"other"_s) + "\n");
+        known.close();
+        Client client(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.ended());
+        QVERIFY(client.questions().isEmpty());
+        QVERIFY(client.ended()->error.contains(u"known_hosts"_s));
+        QCOMPARE(server_->logins(), 0);
+    }
+
+    void sendsNothingToADistrustedServer()
+    {
+        serve({"secret"});
+        Client client(target(), {std::nullopt});
+        QTRY_VERIFY(client.ended());
+        QVERIFY(!client.ended()->error.isEmpty());
+        QVERIFY(!QFile::exists(directory_->filePath(u"known_hosts"_s)));
+    }
+
+    void logsInWithAKey()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        serve(accepts);
+        Client client(target(), {yes});
+        QTRY_VERIFY(client.output().contains("size"));
+        QCOMPARE(client.questions().size(), 1);
+    }
+
+    void asksForThePassphraseOfAKey()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s, "opensesame");
+        serve(accepts);
+        Client client(target(), {yes, QStringList{u"wrong"_s}, QStringList{u"opensesame"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+        QCOMPARE(client.questions().size(), 3);
+        QVERIFY(client.questions().at(1).text.contains(u"id_ed25519"_s));
+    }
+
+    void answersQuestionsOfTheServer()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.answers = {u"Rex"_s, u"123456"_s};
+        serve(accepts);
+        Client client(target(), {yes, QStringList{u"Rex"_s, u"0"_s}, QStringList{u"Rex"_s, u"123456"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+        const SshQuestion question = client.questions().at(1);
+        QCOMPARE(question.prompts.size(), 2);
+        QVERIFY(!question.prompts.at(0).hidden);
+        QVERIFY(question.prompts.at(1).hidden);
+        QVERIFY(question.text.contains(u"Answer them."_s));
+    }
+
+    void givesUpWhenTheUserDoes()
+    {
+        serve({"secret"});
+        Client client(target(), {yes, std::nullopt});
+        QTRY_VERIFY(client.ended());
+        QVERIFY(!client.ended()->error.isEmpty());
+        QCOMPARE(client.questions().size(), 2);
+    }
+
+    void takesTheConfiguration()
+    {
+        serve({"secret"});
+        configure("Host work\n  HostName 127.0.0.1\n  User somebody\n  Port " + QByteArray::number(server_->port()) + "\n");
+        SshTarget work;
+        work.host = u"work"_s;
+        work.directory = directory_->path();
+        Client client(work, {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+        QVERIFY(client.questions().at(1).title.contains(u"somebody@work"_s));
+    }
+
+    void goesThroughOtherServers_data()
+    {
+        QTest::addColumn<QByteArray>("option");
+        QTest::addColumn<int>("servers");
+        QTest::newRow("one") << QByteArray("ProxyJump near") << 1;
+        QTest::newRow("two") << QByteArray("ProxyJump near,middle") << 2;
+        QTest::newRow("as a command") << QByteArray("ProxyCommand ssh -W %h:%p near") << 1;
+    }
+    void goesThroughOtherServers()
+    {
+        QFETCH(QByteArray, option);
+        QFETCH(int, servers);
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        serve(accepts);
+        SshTestServer first(directory_->filePath(u"near_key"_s), accepts);
+        SshTestServer second(directory_->filePath(u"middle_key"_s), accepts);
+        const auto host = [](const char* name, int port) {
+            return QByteArray("Host ") + name + "\n  HostName 127.0.0.1\n  Port " + QByteArray::number(port) + "\n";
+        };
+        configure(host("near", first.port()) + host("middle", second.port()) + host("far", server_->port()) + "  "
+                  + option + "\n");
+        SshTarget behind;
+        behind.host = u"far"_s;
+        behind.directory = directory_->path();
+        {
+            Client client(behind, {yes, yes, yes});
+            QTRY_VERIFY(client.output().contains("size"));
+            QCOMPARE(first.forwards() + second.forwards(), servers);
+            QCOMPARE(first.logins() + second.logins() + server_->logins(), servers + 1);
+            client.transport().write("flood 3000000\r");
+            QTRY_VERIFY(client.output().contains("done"));
+            client.transport().write("exit 0\r");
+            QTRY_VERIFY(client.ended());
+            QCOMPARE(client.ended()->exitCode, 0);
+        }
+    }
+
+    void movesMuchData()
+    {
+        serve({"secret"});
+        Client client(target(), {yes, QStringList{u"secret"_s}});
+        // Written before there is anybody to read it.
+        const QByteArray line(3'000'000, 'y');
+        QVERIFY(client.transport().write(line + '\r'));
+        QTRY_VERIFY(client.output().contains("\r\n3000000\r\n"));
+        client.transport().write("flood 20000000\r");
+        QTRY_VERIFY_WITH_TIMEOUT(client.output().contains("done"), 20'000);
+        QVERIFY(client.output().count('x') >= 20'000'000);
+    }
+
+    void tellsWhenTheConnectionIsLost()
+    {
+        serve({"secret"});
+        Client client(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+        client.transport().write("drop\r");
+        QTRY_VERIFY(client.ended());
+        QVERIFY(!client.ended()->exitCode);
+        QVERIFY(client.ended()->error.contains(u"127.0.0.1"_s));
+    }
+
+    void tellsWhenNobodyListens()
+    {
+        serve({"secret"});
+        const SshTarget gone = target();
+        server_.reset();
+        Client client(gone);
+        QTRY_VERIFY(client.ended());
+        QVERIFY(client.ended()->error.contains(u"127.0.0.1"_s));
+    }
+
+    void endsAtAnyTime()
+    {
+        serve({"secret"});
+        for (const bool answered : {false, true}) {
+            Client client(target(), answered ? std::deque<Client::Answer>{QStringList{u"secret"_s}} : std::deque<Client::Answer>{yes});
+            QTRY_VERIFY(answered ? client.output().contains("size") : client.questions().size() == 2);
+            client.transport().close();
+            QTRY_VERIFY(client.ended());
+            const QByteArray before = client.output();
+            client.leave();
+            QCOMPARE(client.output(), before);
+        }
+        Client atOnce(target());
+        atOnce.leave();
+        QVERIFY(!atOnce.ended());
+    }
+
+    void servesManyAtOnce()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        serve(accepts);
+        configure("StrictHostKeyChecking no\n");
+        Client first(target(), {yes});
+        QTRY_VERIFY(first.output().contains("size"));
+        std::vector<std::unique_ptr<Client>> clients;
+        for (int i = 0; i < 150; ++i)
+            clients.push_back(std::make_unique<Client>(target()));
+        for (const auto& client : clients)
+            QTRY_VERIFY_WITH_TIMEOUT(client->output().contains("size"), 30'000);
+        for (size_t i = 0; i < clients.size(); ++i)
+            clients[i]->transport().write("number " + QByteArray::number(i) + '\r');
+        for (size_t i = 0; i < clients.size(); ++i)
+            QTRY_VERIFY(clients[i]->output().contains("[number " + QByteArray::number(i) + ']'));
+    }
+
+private:
+    static QByteArray userKnownHosts()
+    {
+        QFile file(QDir::homePath() + u"/.ssh/known_hosts"_s);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+    void serve(const SshTestServer::Accepts& accepts)
+    {
+        server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s), accepts);
+    }
+    SshTarget target() const
+    {
+        SshTarget target;
+        target.host = u"127.0.0.1"_s;
+        target.user = u"me"_s;
+        target.port = server_->port();
+        target.directory = directory_->path();
+        return target;
+    }
+    void configure(const QByteArray& text)
+    {
+        QFile file(directory_->filePath(u"config"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("IdentityAgent none\n" + text); // The user's keys are not for tests.
+    }
+    // Returns the public part.
+    QByteArray makeKey(const QString& name, const char* passphrase = nullptr)
+    {
+        ssh_key key = nullptr;
+        ssh_pki_generate(SSH_KEYTYPE_ED25519, 0, &key);
+        ssh_pki_export_privkey_file(key, passphrase, nullptr, nullptr, directory_->filePath(name).toLocal8Bit());
+        char* text = nullptr;
+        ssh_pki_export_pubkey_base64(key, &text);
+        const QByteArray result(text);
+        ssh_string_free_char(text);
+        ssh_key_free(key);
+        return result;
+    }
+
+    QByteArray userKnownHosts_;
+    std::unique_ptr<QTemporaryDir> directory_;
+    std::unique_ptr<SshTestServer> server_;
+};
+
+QTEST_GUILESS_MAIN(SshShellTransportTest)
+#include "ssh_shell_transport_test.moc"

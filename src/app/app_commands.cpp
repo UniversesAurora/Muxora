@@ -40,7 +40,7 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
             }, {"file", "newTab"}, creationOrder++});
     }
     windows.setTabCreationCommands("terminal.new",
-        terminals.creationCommands() + QStringList{"host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
+        terminals.creationCommands() + QStringList{"ssh.connect", "host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
     windows.commands().add({"layout.save", QCoreApplication::translate("Muxora", "Save workspace layout"), "file", QKeySequence("Ctrl+S"), {},
         [&windows, &layout](const window_system::CommandContext& ctx) { const auto ok = layout.save(); windows.setStatus(ctx.window, ok ? QCoreApplication::translate("Muxora", "Layout saved") : QCoreApplication::translate("Muxora", "Failed to save layout")); return ok; }, {"file"}, 40});
     windows.commands().add({"application.exit", QCoreApplication::translate("Muxora", "Exit"), "file", QKeySequence(QKeySequence::Quit),
@@ -62,7 +62,7 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
             window_system::DialogRequest about;
             about.name = QStringLiteral("AboutDialog");
             about.title = QStringLiteral("Muxora");
-            about.text = QCoreApplication::translate("Muxora", "Muxora 0.1.0\nPreview\n\nQt / Native C++, open source under MIT.\nRemote connections and file operations are not available yet.");
+            about.text = QCoreApplication::translate("Muxora", "Muxora 0.1.0\nPreview\n\nQt / Native C++, open source under MIT.\nFile operations are not available yet.");
             about.cancellable = false;
             return windows.openDialog(ctx.window, std::move(about)) != 0;
         }, {"help"}, 10});

@@ -1,6 +1,7 @@
 #include "app_commands.hpp"
 #include "layout_store.hpp"
 #include "scripting_setup.hpp"
+#include "ssh_setup.hpp"
 #include "startup_options.hpp"
 #include "state_paths.hpp"
 #include "terminal_setup.hpp"
@@ -44,10 +45,12 @@ int main(int argc, char* argv[])
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
     muxora::TerminalSetup terminals(windows, workspace);
-    workspace.setContentFactory([&terminals, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](
+    muxora::SshSetup ssh(windows, workspace, terminals, qml);
+    workspace.setContentFactory([&terminals, &ssh, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](
         const window_system::TabOptions& tab, window_system::PaneId pane) {
-        auto* terminal = terminals.create(tab, pane);
-        return terminal ? terminal : placeholder(tab, pane);
+        if (auto* terminal = terminals.create(tab, pane)) return terminal;
+        if (auto* session = ssh.create(tab, pane)) return session;
+        return placeholder(tab, pane);
     });
     QObject::connect(&interfaceAppearance, &window_system::InterfaceAppearanceController::appearanceChanged, &app, [&] {
         if (!preferences.saveInterfaceAppearance(interfaceAppearance.appearance())) {

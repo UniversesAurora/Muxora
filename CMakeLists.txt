@@ -9,6 +9,8 @@ add_subdirectory(modules/window-system-lua)
 add_subdirectory(modules/terminal-core)
 add_subdirectory(modules/terminal-view)
 add_subdirectory(src/terminal)
+add_subdirectory(src/ssh)
+add_subdirectory(src/sessions)
 add_subdirectory(src/app)
 
 if(BUILD_TESTING)

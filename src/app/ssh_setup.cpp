@@ -1,0 +1,155 @@
+#include "ssh_setup.hpp"
+
+#include "ssh/ssh_shell_transport.hpp"
+#include "terminal/terminal_pane.hpp"
+#include "terminal_setup.hpp"
+#include "workspace_host/quick_placeholder.hpp"
+
+#include <window_system/window_manager.hpp>
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QPointer>
+#include <utility>
+
+using namespace Qt::StringLiterals;
+
+namespace muxora {
+
+using namespace window_system;
+
+namespace {
+
+const auto terminalType = u"terminal.ssh"_s;
+const auto listType = u"sessions"_s;
+const auto targetKey = u"target"_s;
+
+} // namespace
+
+SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSetup& terminals, QQmlEngine& engine,
+                   const QString& directory)
+    : QObject(&workspace)
+    , windows_(windows)
+    , terminals_(terminals)
+    , engine_(engine)
+    , directory_(directory)
+    , hosts_((directory.isEmpty() ? QDir::homePath() + u"/.ssh"_s : directory) + u"/config"_s)
+{
+    connect(&hosts_, &SshHosts::changed, this, &SshSetup::hostsChanged);
+    windows_.commands().add({u"ssh.connect"_s, QCoreApplication::translate("Muxora", "Connect to a server…"), u"file"_s,
+                             {}, {}, [this](const CommandContext&) {
+                                 connectQuickly();
+                                 return true;
+                             },
+                             {u"file"_s, u"newTab"_s}, 9});
+}
+
+QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
+{
+    if (options.contentType == listType)
+        return createStyledPage(engine_, windows_, u"SessionsPage"_s, {{u"sessions"_s, QVariant::fromValue<QObject*>(this)},
+            {u"texts"_s, QVariantMap{
+                {u"connect"_s, QCoreApplication::translate("Muxora", "Connect to a server…")},
+                {u"empty"_s, QCoreApplication::translate("Muxora", "Hosts from the OpenSSH configuration (.ssh/config) appear here.")}}}});
+    if (options.contentType != terminalType)
+        return nullptr;
+    const QString text = options.state.value(targetKey).toString();
+    // Called on the thread that logs in.
+    const auto askUser = [self = QPointer(this), pane](const SshQuestion& question, const auto& reply) {
+        QMetaObject::invokeMethod(qApp, [self, pane, question, reply] {
+            if (self)
+                self->ask({pane, question, reply});
+        });
+    };
+    const auto connectTo = [text, askUser, directory = directory_](
+                               const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
+                               QString* error) -> std::unique_ptr<TerminalTransport> {
+        auto target = SshTarget::parse(text);
+        if (!target) {
+            *error = QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(text);
+            return nullptr;
+        }
+        target->directory = directory;
+        return std::make_unique<SshShellTransport>(*target, askUser, size, std::move(callbacks));
+    };
+    return terminals_.createPane({}, connectTo, pane);
+}
+
+bool SshSetup::open(const QString& target)
+{
+    return openTab(windows_.context().window, target);
+}
+
+bool SshSetup::openTab(WindowId window, const QString& target)
+{
+    return !windows_.addTab(window, {target, terminalType, {{targetKey, target}}}).isNull();
+}
+
+void SshSetup::connectQuickly()
+{
+    const WindowId window = windows_.context().window;
+    DialogRequest request;
+    request.name = u"ConnectDialog"_s;
+    request.title = QCoreApplication::translate("Muxora", "Connect to a server");
+    request.text = QCoreApplication::translate("Muxora", "user@host:port, or a name from the OpenSSH configuration");
+    request.fields = {{targetKey, {}, DialogField::Kind::Text, QString()}};
+    request.acceptText = QCoreApplication::translate("Muxora", "Connect");
+    request.minimumSize = QSize(380, 0);
+    request.acceptable = [](const QVariantMap& values) {
+        return SshTarget::parse(values.value(targetKey).toString()).has_value();
+    };
+    request.accepted = [this, window](const QVariantMap& values) {
+        openTab(window, SshTarget::parse(values.value(targetKey).toString())->text());
+    };
+    windows_.openDialog(window, std::move(request));
+}
+
+void SshSetup::ask(Question question)
+{
+    questions_.push_back(std::move(question));
+    if (!asking_)
+        askNext();
+}
+
+void SshSetup::askNext()
+{
+    asking_ = false;
+    while (!questions_.empty()) {
+        const Question next = std::move(questions_.front());
+        questions_.pop_front();
+        const TabId tab = windows_.model().tabForPane(next.pane);
+        const auto* group = windows_.model().group(windows_.model().groupForTab(tab));
+        if (!group)
+            continue; // Closed in the meantime, which ended the login.
+        DialogRequest request;
+        request.name = u"SshQuestionDialog"_s;
+        request.title = next.question.title;
+        request.text = next.question.text;
+        request.acceptText = next.question.acceptText;
+        request.minimumSize = QSize(380, 0);
+        for (const SshQuestion::Prompt& prompt : next.question.prompts)
+            request.fields << DialogField{QString::number(request.fields.size()), prompt.label,
+                                          prompt.hidden ? DialogField::Kind::Password : DialogField::Kind::Text, QString()};
+        request.applies = [this, pane = next.pane] { return !windows_.model().tabForPane(pane).isNull(); };
+        const auto answers = std::make_shared<std::optional<QStringList>>();
+        request.accepted = [answers, count = request.fields.size()](const QVariantMap& values) {
+            answers->emplace();
+            for (qsizetype i = 0; i < count; ++i)
+                (*answers)->append(values.value(QString::number(i)).toString());
+        };
+        // An open dialog goes with the workspace, after this object.
+        request.finished = [self = QPointer(this), answers, reply = next.reply] {
+            reply(*answers);
+            if (self)
+                QMetaObject::invokeMethod(self, &SshSetup::askNext, Qt::QueuedConnection);
+        };
+        windows_.activateTab(tab); // So that the user sees what asks.
+        asking_ = true;
+        if (windows_.openDialog(group->windowId, std::move(request)))
+            return;
+        asking_ = false;
+        next.reply(std::nullopt);
+    }
+}
+
+} // namespace muxora

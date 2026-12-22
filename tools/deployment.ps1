@@ -1,7 +1,7 @@
 # Shared deployment operations. All recursive mutations stay within out/.
 
 # Libraries of the application besides Qt, which the build puts beside it.
-$taskLibraries = @('ghostty-vt.dll')
+$taskLibraries = @('ghostty-vt.dll', 'ssh.dll', 'libcrypto-3-x64.dll')
 
 function Assert-OutputPath([string]$Path, [string]$OutputRoot) {
     $taskRoot = [IO.Path]::GetFullPath($OutputRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)

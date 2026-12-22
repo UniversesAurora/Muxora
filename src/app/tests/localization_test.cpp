@@ -85,10 +85,6 @@ void AppLocalizationTest::englishHostContentAndInitialTitles()
     QCOMPARE(muxora::fileRows().first().at(2), QStringLiteral("Directory"));
     QVERIFY(pageText(files.get()).contains(QStringLiteral("Name")));
     QVERIFY(pageText(files.get()).contains(QStringLiteral("Directory")));
-    std::unique_ptr<QQuickItem> sessions(factory({QStringLiteral("User sessions"), "sessions", {}}, {}));
-    QVERIFY(sessions);
-    QCOMPARE(muxora::sessionsHeading(), QStringLiteral("Sessions · Layout preview"));
-    QVERIFY(pageText(sessions.get()).contains(muxora::sessionsHeading()));
 
     const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Muxora"), QSize(800, 600)});
     muxora::populateInitialWorkspace(manager, window);

@@ -1,0 +1,26 @@
+# Shells on servers. libssh is dynamically linked, as its license asks.
+find_package(libssh 0.12 CONFIG REQUIRED GLOBAL)
+
+add_library(MuxoraSsh STATIC
+    socket.hpp socket_win.cpp ssh_connection.cpp ssh_connection.hpp ssh_loop.cpp ssh_loop.hpp
+    ssh_shell_transport.cpp ssh_shell_transport.hpp ssh_target.cpp ssh_target.hpp)
+target_compile_features(MuxoraSsh PUBLIC cxx_std_20)
+target_include_directories(MuxoraSsh PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(MuxoraSsh PUBLIC TerminalCore::Core Qt6::Core PRIVATE ssh ws2_32)
+target_compile_definitions(MuxoraSsh PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+
+if(MSVC)
+    target_compile_options(MuxoraSsh PRIVATE /W4 /permissive- /utf-8)
+endif()
+
+# Puts libssh and the library it uses beside an executable. Only those: with a
+# copy of Qt there, Qt would look for its plugins there as well.
+function(muxora_deploy_ssh target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:ssh>
+            "$<TARGET_FILE_DIR:ssh>/libcrypto-3-x64.dll" $<TARGET_FILE_DIR:${target}>)
+endfunction()
+
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()

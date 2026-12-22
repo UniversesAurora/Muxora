@@ -34,7 +34,7 @@ GROUPS = [
      'roots': ['modules/lua-runtime/include', 'modules/lua-runtime/src']},
     {'name': 'Muxora', 'stem': 'muxora', 'directory': 'src/app/translations',
      'target': 'muxora_lupdate',
-     'roots': ['src/app', 'src/terminal', 'src/workspace_host']},
+     'roots': ['src/app', 'src/sessions', 'src/ssh', 'src/terminal', 'src/workspace_host']},
 ]
 EXTENSIONS = {'.cpp', '.hpp', '.h', '.ui', '.qml', '.lua', '.json', '.html', '.qrc', '.in'}
 SCANNED = {'.cpp', '.hpp', '.h', '.lua'}

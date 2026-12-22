@@ -84,12 +84,12 @@
 Preview
 
 Qt / Native C++, open source under MIT.
-Remote connections and file operations are not available yet.</source>
+File operations are not available yet.</source>
         <translation>Muxora 0.1.0
 Preview
 
 Qt / Native C++, open source under MIT.
-Remote connections and file operations are not available yet.</translation>
+File operations are not available yet.</translation>
     </message>
     <message>
         <source>Application services were closed</source>
@@ -286,22 +286,6 @@ Ctrl+Shift+D     Move to floating window
         <translation>Open a terminal</translation>
     </message>
     <message>
-        <source>Sessions · Layout preview</source>
-        <translation>Sessions · Layout preview</translation>
-    </message>
-    <message>
-        <source>Development server</source>
-        <translation>Development server</translation>
-    </message>
-    <message>
-        <source>Test server</source>
-        <translation>Test server</translation>
-    </message>
-    <message>
-        <source>Personal host</source>
-        <translation>Personal host</translation>
-    </message>
-    <message>
         <source>Name</source>
         <translation>Name</translation>
     </message>
@@ -340,20 +324,6 @@ This tab uses the same docking and window operations as other tabs.</translation
         <translation>Arrange remote workspaces your way</translation>
     </message>
     <message>
-        <source>This is the first Muxora window system preview.
-
-Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
-Detach a floating window and dock it into another window.
-
-Sessions, files, and transfers are layout placeholders. Remote operations will follow later.</source>
-        <translation>This is the first Muxora window system preview.
-
-Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
-Detach a floating window and dock it into another window.
-
-Sessions, files, and transfers are layout placeholders. Remote operations will follow later.</translation>
-    </message>
-    <message>
         <source>Show all commands</source>
         <translation>Show all commands</translation>
     </message>
@@ -364,6 +334,20 @@ Sessions, files, and transfers are layout placeholders. Remote operations will f
     <message>
         <source>Right-click a tab or floating window title bar for more layout operations.</source>
         <translation>Right-click a tab or floating window title bar for more layout operations.</translation>
+    </message>
+    <message>
+        <source>This is the first Muxora window system preview.
+
+Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
+Detach a floating window and dock it into another window.
+
+Files and transfers are layout placeholders.</source>
+        <translation>This is the first Muxora window system preview.
+
+Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
+Detach a floating window and dock it into another window.
+
+Files and transfers are layout placeholders.</translation>
     </message>
     <message>
         <source>Welcome</source>
@@ -481,12 +465,140 @@ Closing ends these programs.</translation>
         <translation>The program ended with code %1.</translation>
     </message>
     <message>
+        <source>Press Enter to open it again.</source>
+        <translation>Press Enter to open it again.</translation>
+    </message>
+    <message>
         <source>The terminal could not be started: %1</source>
         <translation>The terminal could not be started: %1</translation>
     </message>
     <message>
-        <source>Press Enter to start it again.</source>
-        <translation>Press Enter to start it again.</translation>
+        <source>Connect to a server…</source>
+        <translation>Connect to a server…</translation>
+    </message>
+    <message>
+        <source>Hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
+        <translation>Hosts from the OpenSSH configuration (.ssh/config) appear here.</translation>
+    </message>
+    <message>
+        <source>This is not the address of a server: %1</source>
+        <translation>This is not the address of a server: %1</translation>
+    </message>
+    <message>
+        <source>Connect to a server</source>
+        <translation>Connect to a server</translation>
+    </message>
+    <message>
+        <source>user@host:port, or a name from the OpenSSH configuration</source>
+        <translation>user@host:port, or a name from the OpenSSH configuration</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Connect</translation>
+    </message>
+    <message>
+        <source>The login was cancelled.</source>
+        <translation>The login was cancelled.</translation>
+    </message>
+    <message>
+        <source>This ProxyCommand is not supported: %1</source>
+        <translation>This ProxyCommand is not supported: %1</translation>
+    </message>
+    <message>
+        <source>Connecting to %1…</source>
+        <translation>Connecting to %1…</translation>
+    </message>
+    <message>
+        <source>Could not connect to %1: %2</source>
+        <translation>Could not connect to %1: %2</translation>
+    </message>
+    <message>
+        <source>The servers to go through are not valid.</source>
+        <translation>The servers to go through are not valid.</translation>
+    </message>
+    <message>
+        <source>Connecting to %1 through %2…</source>
+        <translation>Connecting to %1 through %2…</translation>
+    </message>
+    <message>
+        <source>%1 did not answer.</source>
+        <translation>%1 did not answer.</translation>
+    </message>
+    <message>
+        <source>The host key of %1 is not the one it had before. Somebody could be pretending to be this server, so nothing was sent to it.
+The key now: %2
+If you know why it changed, remove the old key from %3 and connect again.</source>
+        <translation>The host key of %1 is not the one it had before. Somebody could be pretending to be this server, so nothing was sent to it.
+The key now: %2
+If you know why it changed, remove the old key from %3 and connect again.</translation>
+    </message>
+    <message>
+        <source>Trust %1?</source>
+        <translation>Trust %1?</translation>
+    </message>
+    <message>
+        <source>This is the first connection to this server. Its host key is:
+
+%1
+
+It is remembered, and you are warned should it ever change.</source>
+        <translation>This is the first connection to this server. Its host key is:
+
+%1
+
+It is remembered, and you are warned should it ever change.</translation>
+    </message>
+    <message>
+        <source>Trust and connect</source>
+        <translation>Trust and connect</translation>
+    </message>
+    <message>
+        <source>The host key could not be saved: %1</source>
+        <translation>The host key could not be saved: %1</translation>
+    </message>
+    <message>
+        <source>%1 did not accept the login.</source>
+        <translation>%1 did not accept the login.</translation>
+    </message>
+    <message>
+        <source>Passphrase of a private key</source>
+        <translation>Passphrase of a private key</translation>
+    </message>
+    <message>
+        <source>Passphrase</source>
+        <translation>Passphrase</translation>
+    </message>
+    <message>
+        <source>Log in</source>
+        <translation>Log in</translation>
+    </message>
+    <message>
+        <source>That was not right. Try again.</source>
+        <translation>That was not right. Try again.</translation>
+    </message>
+    <message>
+        <source>Log in as %1</source>
+        <translation>Log in as %1</translation>
+    </message>
+    <message>
+        <source>Password of %1</source>
+        <translation>Password of %1</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Password</translation>
+    </message>
+    <message>
+        <source>The shell was ended by signal %1.</source>
+        <translation>The shell was ended by signal %1.</translation>
+    </message>
+    <message>
+        <source>%1 did not open a shell: %2</source>
+        <translation>%1 did not open a shell: %2</translation>
+    </message>
+    <message>
+        <source>The connection to %1 was lost.</source>
+        <translation>The connection to %1 was lost.</translation>
     </message>
 </context>
 <context>

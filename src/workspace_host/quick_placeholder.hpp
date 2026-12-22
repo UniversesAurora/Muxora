@@ -11,4 +11,9 @@ namespace muxora {
 window_system::QuickWorkspace::ContentFactory quickPlaceholderFactory(window_system::WindowManager& windows,
                                                                       QQmlEngine& engine,
                                                                       window_system::QuickWorkspace* workspace = nullptr);
+
+// An item from a QML file of this module. It is given the colors and fonts of
+// the interface, now and whenever they change.
+QQuickItem* createStyledPage(QQmlEngine& engine, window_system::WindowManager& windows, const QString& name,
+                             const QVariantMap& properties);
 } // namespace muxora

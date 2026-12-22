@@ -119,8 +119,8 @@ void TerminalPane::showEnd(const TransportEnd& end)
     }
     const QString what = end.error.isEmpty()
         ? QCoreApplication::translate("Muxora", "The program ended with code %1.").arg(end.exitCode.value_or(0))
-        : QCoreApplication::translate("Muxora", "The terminal could not be started: %1").arg(end.error.trimmed());
-    const QString next = QCoreApplication::translate("Muxora", "Press Enter to start it again.");
+        : end.error.trimmed().replace(u'\n', QStringLiteral("\r\n"));
+    const QString next = QCoreApplication::translate("Muxora", "Press Enter to open it again.");
     session_->terminal()->write(QStringLiteral("\r\n%1\r\n%2\r\n").arg(what, next).toUtf8());
 }
 

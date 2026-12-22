@@ -1,0 +1,44 @@
+#pragma once
+
+#include <QString>
+#include <QtGlobal>
+#include <stop_token>
+#include <utility>
+
+namespace muxora {
+
+// Owns a socket of the system.
+class Socket {
+public:
+    using Handle = quintptr;
+    static constexpr Handle none = ~Handle(0);
+
+    Socket() = default;
+    explicit Socket(Handle handle) : handle_(handle) {}
+    Socket(Socket&& other) noexcept : handle_(other.release()) {}
+    Socket& operator=(Socket&& other) noexcept
+    {
+        std::swap(handle_, other.handle_);
+        return *this;
+    }
+    ~Socket();
+
+    [[nodiscard]] Handle get() const { return handle_; }
+    [[nodiscard]] explicit operator bool() const { return handle_ != none; }
+    [[nodiscard]] Handle release() { return std::exchange(handle_, none); }
+
+private:
+    Handle handle_ = none;
+};
+
+// Two sockets connected to each other, none of them blocking.
+[[nodiscard]] std::pair<Socket, Socket> socketPair();
+
+// Tries the addresses of a host one after the other. Waits, but not for long
+// once stopped.
+[[nodiscard]] Socket connectTcp(const QString& host, int port, const std::stop_token& stop, QString* error);
+
+// Waits until the socket can be read, or also written.
+void waitForSocket(Socket::Handle socket, bool write, int milliseconds);
+
+} // namespace muxora

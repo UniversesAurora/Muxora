@@ -22,7 +22,7 @@ QString welcomeSubtitle() { return QCoreApplication::translate("Muxora", "Arrang
 QString welcomeDescription()
 {
     return QCoreApplication::translate("Muxora",
-        "This is the first Muxora window system preview.\n\nDrag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.\nDetach a floating window and dock it into another window.\n\nSessions, files, and transfers are layout placeholders. Remote operations will follow later.");
+        "This is the first Muxora window system preview.\n\nDrag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.\nDetach a floating window and dock it into another window.\n\nFiles and transfers are layout placeholders.");
 }
 QString welcomeTip() { return QCoreApplication::translate("Muxora", "Right-click a tab or floating window title bar for more layout operations."); }
 QVector<QPair<QString, QString>> welcomeActions()
@@ -30,12 +30,6 @@ QVector<QPair<QString, QString>> welcomeActions()
     return {{QCoreApplication::translate("Muxora", "Open a terminal"), "terminal.new"},
         {QCoreApplication::translate("Muxora", "Show all commands"), "workbench.showCommandPalette"},
         {QCoreApplication::translate("Muxora", "Adjust window behavior"), "window.settings"}};
-}
-QString sessionsHeading() { return QCoreApplication::translate("Muxora", "Sessions · Layout preview"); }
-QStringList sessionNames()
-{
-    return {QCoreApplication::translate("Muxora", "Development server"), QCoreApplication::translate("Muxora", "Test server"),
-        QCoreApplication::translate("Muxora", "Personal host")};
 }
 QStringList fileColumns()
 {

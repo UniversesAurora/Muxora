@@ -1,0 +1,52 @@
+#pragma once
+
+#include <QByteArray>
+#include <QStringList>
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+struct ssh_bind_struct;
+struct ssh_channel_struct;
+struct ssh_message_struct;
+struct ssh_session_struct;
+
+// A server on this computer for tests. Its shell answers each line with
+// "<line>" in brackets, and knows "exit N", "drop" and "flood N".
+class SshTestServer {
+public:
+    struct Accepts {
+        QByteArray password;
+        QByteArray publicKey; // Base64, as in authorized_keys.
+        QStringList answers;  // To questions; the first is asked in the clear.
+    };
+
+    // The host key file is made when it is missing.
+    SshTestServer(const QString& hostKeyFile, const Accepts& accepts);
+    ~SshTestServer();
+
+    [[nodiscard]] int port() const { return port_; }
+    [[nodiscard]] int logins() const { return logins_; }
+    [[nodiscard]] int forwards() const { return forwards_; }
+
+private:
+    struct Screen {
+        int columns = 0;
+        int rows = 0;
+        bool changed = false;
+    };
+    void serve(ssh_session_struct* session);
+    bool authenticate(ssh_message_struct* message);
+    void runShell(ssh_session_struct* session, ssh_channel_struct* channel, Screen& screen);
+    void forward(ssh_session_struct* session, ssh_channel_struct* channel, const QString& host, int port);
+
+    Accepts accepts_;
+    ssh_bind_struct* bind_;
+    int port_ = 0;
+    std::atomic<bool> stopping_ = false;
+    std::atomic<int> logins_ = 0;
+    std::atomic<int> forwards_ = 0;
+    std::vector<std::thread> connections_;
+    std::thread listener_;
+};

@@ -64,5 +64,7 @@
   {"file": "src/terminal/profiles/local_profiles.cpp", "text": " -i -l", "count": 1, "reason": "Command line arguments, not UI text."},
   {"file": "src/terminal/terminal_pane.cpp", "text": "Cascadia Mono", "count": 1, "reason": "Font family identifier passed to Qt, not UI text."},
   {"file": "src/terminal/terminal_pane.cpp", "text": "Consolas", "count": 1, "reason": "Font family identifier passed to Qt, not UI text."},
-  {"file": "src/terminal/terminal_pane.cpp", "text": "Microsoft YaHei UI", "count": 1, "reason": "Font family identifier passed to Qt, not UI text."}
+  {"file": "src/terminal/terminal_pane.cpp", "text": "Microsoft YaHei UI", "count": 1, "reason": "Font family identifier passed to Qt, not UI text."},
+  {"file": "src/sessions/ssh_hosts.cpp", "text": "Host", "count": 1, "reason": "Keyword of the OpenSSH configuration, not UI text."},
+  {"file": "src/sessions/ssh_hosts.cpp", "text": "Include", "count": 1, "reason": "Keyword of the OpenSSH configuration, not UI text."}
 ]

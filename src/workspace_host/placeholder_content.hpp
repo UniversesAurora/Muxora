@@ -13,8 +13,6 @@ QString welcomeSubtitle();
 QString welcomeDescription();
 QString welcomeTip();
 QVector<QPair<QString, QString>> welcomeActions(); // Label, command.
-QString sessionsHeading();
-QStringList sessionNames();
 QStringList fileColumns();
 QVector<QStringList> fileRows(); // Directories first, by column.
 QString fileAddressText();

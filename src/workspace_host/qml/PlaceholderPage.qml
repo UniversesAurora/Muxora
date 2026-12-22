@@ -24,7 +24,6 @@ Item {
         anchors.fill: parent
         sourceComponent: root.kind === "notes" ? notes
             : root.kind === "files" ? files
-            : root.kind === "sessions" ? sessions
             : root.kind === "transfers" ? transfers : welcome
     }
 
@@ -136,19 +135,6 @@ Item {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    Component {
-        id: sessions
-        Column {
-            padding: 8 * root.scale
-            spacing: 6 * root.scale
-            Label { text: root.texts.heading; color: root.colors.mutedText }
-            Repeater {
-                model: root.texts.names
-                delegate: Label { required property string modelData; leftPadding: 16 * root.scale; text: modelData }
             }
         }
     }

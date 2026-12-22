@@ -1,0 +1,17 @@
+find_package(Qt6 REQUIRED COMPONENTS Test)
+
+function(muxora_add_ssh_test name)
+    set(target muxora-${name}-test)
+    string(REPLACE "-" "_" source ${name})
+    qt_add_executable(${target} ${source}_test.cpp ${ARGN})
+    target_link_libraries(${target} PRIVATE MuxoraSsh ssh ws2_32 Qt6::Test)
+    target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    set_target_properties(${target} PROPERTIES AUTOMOC ON)
+    target_compile_options(${target} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+    muxora_deploy_ssh(${target})
+    add_test(NAME muxora.${name} COMMAND ${target} -o ${CMAKE_CURRENT_BINARY_DIR}/${name}-results.txt,txt)
+    set_tests_properties(muxora.${name} PROPERTIES LABELS model)
+endfunction()
+
+muxora_add_ssh_test(ssh-target)
+muxora_add_ssh_test(ssh-shell-transport ssh_test_server.cpp ssh_test_server.hpp)

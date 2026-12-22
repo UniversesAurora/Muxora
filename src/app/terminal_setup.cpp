@@ -54,15 +54,24 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
                                                       TerminalTransport::Callbacks callbacks,
                                                       QString* error) -> std::unique_ptr<TerminalTransport> {
         for (const TerminalProfile& profile : profiles) {
-            if (profile.id == id)
-                return ConptyTransport::start(programFor(profile), size, std::move(callbacks), error);
+            if (profile.id != id)
+                continue;
+            auto transport = ConptyTransport::start(programFor(profile), size, std::move(callbacks), error);
+            if (!transport)
+                *error = QCoreApplication::translate("Muxora", "The terminal could not be started: %1").arg(*error);
+            return transport;
         }
         *error = QCoreApplication::translate("Muxora", "This shell is not installed any more.");
         return nullptr;
     };
     terminal_core::Options terminal;
     terminal.resizeRevealsHistory = false; // The pseudo console redraws its own screen.
-    auto* item = new TerminalPane(std::make_unique<TerminalSession>(terminal, connectTo));
+    return createPane(terminal, connectTo, pane);
+}
+
+TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo, PaneId pane)
+{
+    auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
     // Later: closing destroys the terminal that says so.
     connect(item, &TerminalPane::closeRequested, this,
             [this, pane] { windows_.closePane(windows_.model().tabForPane(pane), pane); }, Qt::QueuedConnection);
@@ -160,7 +169,7 @@ void TerminalSetup::askToPaste(PaneId pane, const QString& text)
     question.text = QCoreApplication::translate("Muxora", "The program may run each line as soon as it is pasted.")
         + u"\n\n"_s + shown.join(u'\n');
     question.acceptText = QCoreApplication::translate("Muxora", "Paste");
-    question.applies = [this, pane] { return workspace_.content(pane) != nullptr; };
+    question.applies = [this, pane] { return !windows_.model().tabForPane(pane).isNull(); };
     question.accepted = [this, pane, text](const QVariantMap&) {
         if (auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane)))
             terminal->pasteConfirmed(text);

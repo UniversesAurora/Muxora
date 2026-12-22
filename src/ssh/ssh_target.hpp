@@ -1,0 +1,43 @@
+#pragma once
+
+#include <QString>
+#include <QStringList>
+#include <functional>
+#include <optional>
+
+namespace muxora {
+
+// What the user wants to connect to. Everything left out comes from the
+// OpenSSH configuration, or else from its defaults.
+struct SshTarget {
+    QString host; // An address, or a name the configuration knows.
+    QString user;
+    int port = 0;
+    // Servers to go through, in order. Unset: as the configuration says.
+    std::optional<QStringList> jumps;
+    QString directory; // Holds config, known_hosts and keys; empty: ~/.ssh.
+
+    // "user@host:port", each but the host optional; IPv6 addresses with a
+    // port in brackets. Empty when it is not that.
+    [[nodiscard]] static std::optional<SshTarget> parse(const QString& text);
+    [[nodiscard]] QString text() const;
+};
+
+// Something only the user can decide while logging in.
+struct SshQuestion {
+    struct Prompt {
+        QString label;
+        bool hidden = true;
+    };
+    QString title;
+    QString text;
+    QList<Prompt> prompts; // Empty: only a yes is needed.
+    QString acceptText;
+};
+
+// Called on the thread that logs in, which waits until reply is called, from
+// whichever thread, with an answer for each prompt or with nothing for no.
+using SshAsk =
+    std::function<void(const SshQuestion& question, std::function<void(std::optional<QStringList>)> reply)>;
+
+} // namespace muxora

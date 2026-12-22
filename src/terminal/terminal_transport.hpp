@@ -12,12 +12,12 @@ namespace muxora {
 // Why a connection is over.
 struct TransportEnd {
     std::optional<int> exitCode; // When a program ended by itself or was ended.
-    QString error;               // When something failed instead.
+    QString error;               // When something failed instead, for the user to read.
 };
 
 // Where a terminal's bytes come from and go to: a program on this computer or
-// a server. write(), resize() and close()
-// may be called from any thread and never wait.
+// a server. write(), resize() and close() may be called from any thread and
+// never wait.
 class TerminalTransport {
 public:
     // Called on a thread of the transport's own, one at a time. Nothing comes

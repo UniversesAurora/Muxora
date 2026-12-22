@@ -27,7 +27,6 @@ private:
 QVariantMap texts(const QString& kind)
 {
     if (kind == "notes") return {{"notes", notesText()}};
-    if (kind == "sessions") return {{"heading", sessionsHeading()}, {"names", sessionNames()}};
     if (kind == "files") {
         QVariantList rows;
         for (const auto& row : fileRows()) rows.append(row);
@@ -56,7 +55,7 @@ QVariantMap style(const WindowManager& windows)
         {"monoFont", notesFont()}, {"scale", scale}};
 }
 
-std::shared_ptr<QQmlComponent> loadComponent(QQmlEngine& engine, const char* name)
+std::shared_ptr<QQmlComponent> loadComponent(QQmlEngine& engine, const QString& name)
 {
     auto component = std::make_shared<QQmlComponent>(&engine);
     component->loadFromModule("Muxora.WorkspaceHost", name, QQmlComponent::PreferSynchronous);
@@ -83,11 +82,16 @@ QQuickItem* createStyled(QQmlComponent& component, WindowManager& windows, QVari
 
 } // namespace
 
+QQuickItem* createStyledPage(QQmlEngine& engine, WindowManager& windows, const QString& name, const QVariantMap& properties)
+{
+    return createStyled(*loadComponent(engine, name), windows, properties);
+}
+
 QuickWorkspace::ContentFactory quickPlaceholderFactory(WindowManager& windows, QQmlEngine& engine, QuickWorkspace* workspace)
 {
-    auto page = loadComponent(engine, "PlaceholderPage");
-    auto address = loadComponent(engine, "FileAddressBar");
-    auto information = loadComponent(engine, "FileInformationBar");
+    auto page = loadComponent(engine, QStringLiteral("PlaceholderPage"));
+    auto address = loadComponent(engine, QStringLiteral("FileAddressBar"));
+    auto information = loadComponent(engine, QStringLiteral("FileInformationBar"));
     auto* actions = new PlaceholderActions(windows, &engine);
     return [&windows, workspace, page, address, information, actions](const TabOptions& options, PaneId pane) -> QQuickItem* {
         const auto pageTexts = texts(options.contentType);

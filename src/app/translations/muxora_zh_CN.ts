@@ -84,12 +84,12 @@
 Preview
 
 Qt / Native C++, open source under MIT.
-Remote connections and file operations are not available yet.</source>
+File operations are not available yet.</source>
         <translation>Muxora 0.1.0
 预览版
 
 Qt / 原生 C++，MIT 开源。
-远程连接与文件功能还不能用。</translation>
+文件功能还不能用。</translation>
     </message>
     <message>
         <source>Application services were closed</source>
@@ -286,22 +286,6 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>打开终端</translation>
     </message>
     <message>
-        <source>Sessions · Layout preview</source>
-        <translation>会话区域 · 布局预览</translation>
-    </message>
-    <message>
-        <source>Development server</source>
-        <translation>开发服务器</translation>
-    </message>
-    <message>
-        <source>Test server</source>
-        <translation>测试服务器</translation>
-    </message>
-    <message>
-        <source>Personal host</source>
-        <translation>个人主机</translation>
-    </message>
-    <message>
         <source>Name</source>
         <translation>名称</translation>
     </message>
@@ -340,20 +324,6 @@ This tab uses the same docking and window operations as other tabs.</source>
         <translation>让远程工作区按你的习惯排列</translation>
     </message>
     <message>
-        <source>This is the first Muxora window system preview.
-
-Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
-Detach a floating window and dock it into another window.
-
-Sessions, files, and transfers are layout placeholders. Remote operations will follow later.</source>
-        <translation>这是 Muxora 的首个窗口系统预览。
-
-可以拖动标签、自由分组、拆分窗格、收纳边栏，
-也可以拖出轻量浮窗，再合并到其他窗口。
-
-会话、文件和传输区域目前用于试用布局，实际远程功能将在后续接入。</translation>
-    </message>
-    <message>
         <source>Show all commands</source>
         <translation>查看所有命令</translation>
     </message>
@@ -364,6 +334,20 @@ Sessions, files, and transfers are layout placeholders. Remote operations will f
     <message>
         <source>Right-click a tab or floating window title bar for more layout operations.</source>
         <translation>右键标签或浮窗标题栏，可以找到更多布局操作。</translation>
+    </message>
+    <message>
+        <source>This is the first Muxora window system preview.
+
+Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
+Detach a floating window and dock it into another window.
+
+Files and transfers are layout placeholders.</source>
+        <translation>这是 Muxora 的首个窗口系统预览。
+
+可以拖动标签、自由分组、拆分窗格、收纳边栏，
+也可以拖出轻量浮窗，再合并到其他窗口。
+
+文件和传输区域目前只用于试用布局。</translation>
     </message>
     <message>
         <source>Welcome</source>
@@ -480,12 +464,140 @@ Closing ends these programs.</source>
         <translation>进程已退出，代码 %1。</translation>
     </message>
     <message>
+        <source>Press Enter to open it again.</source>
+        <translation>按 Enter 重新打开。</translation>
+    </message>
+    <message>
         <source>The terminal could not be started: %1</source>
         <translation>无法启动终端：%1</translation>
     </message>
     <message>
-        <source>Press Enter to start it again.</source>
-        <translation>按 Enter 重新启动。</translation>
+        <source>Connect to a server…</source>
+        <translation>连接服务器…</translation>
+    </message>
+    <message>
+        <source>Hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
+        <translation>OpenSSH 配置（.ssh/config）里的主机会显示在这里。</translation>
+    </message>
+    <message>
+        <source>This is not the address of a server: %1</source>
+        <translation>这不是服务器地址：%1</translation>
+    </message>
+    <message>
+        <source>Connect to a server</source>
+        <translation>连接服务器</translation>
+    </message>
+    <message>
+        <source>user@host:port, or a name from the OpenSSH configuration</source>
+        <translation>用户名@地址:端口，或者 OpenSSH 配置里的名称</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>连接</translation>
+    </message>
+    <message>
+        <source>The login was cancelled.</source>
+        <translation>已取消登录。</translation>
+    </message>
+    <message>
+        <source>This ProxyCommand is not supported: %1</source>
+        <translation>不支持这个 ProxyCommand：%1</translation>
+    </message>
+    <message>
+        <source>Connecting to %1…</source>
+        <translation>正在连接 %1…</translation>
+    </message>
+    <message>
+        <source>Could not connect to %1: %2</source>
+        <translation>连接不上 %1：%2</translation>
+    </message>
+    <message>
+        <source>The servers to go through are not valid.</source>
+        <translation>跳板服务器的写法不对。</translation>
+    </message>
+    <message>
+        <source>Connecting to %1 through %2…</source>
+        <translation>正在经过 %2 连接 %1…</translation>
+    </message>
+    <message>
+        <source>%1 did not answer.</source>
+        <translation>%1 没有响应。</translation>
+    </message>
+    <message>
+        <source>The host key of %1 is not the one it had before. Somebody could be pretending to be this server, so nothing was sent to it.
+The key now: %2
+If you know why it changed, remove the old key from %3 and connect again.</source>
+        <translation>%1 的主机密钥和以前不一样。可能有人在冒充这台服务器，所以没有向它发送任何内容。
+现在的密钥：%2
+如果知道密钥为什么变了，从 %3 里删掉旧密钥，再重新连接。</translation>
+    </message>
+    <message>
+        <source>Trust %1?</source>
+        <translation>信任 %1 吗？</translation>
+    </message>
+    <message>
+        <source>This is the first connection to this server. Its host key is:
+
+%1
+
+It is remembered, and you are warned should it ever change.</source>
+        <translation>第一次连接这台服务器。它的主机密钥是：
+
+%1
+
+密钥会被记住，以后变了会提醒。</translation>
+    </message>
+    <message>
+        <source>Trust and connect</source>
+        <translation>信任并连接</translation>
+    </message>
+    <message>
+        <source>The host key could not be saved: %1</source>
+        <translation>主机密钥没能保存：%1</translation>
+    </message>
+    <message>
+        <source>%1 did not accept the login.</source>
+        <translation>%1 拒绝了登录。</translation>
+    </message>
+    <message>
+        <source>Passphrase of a private key</source>
+        <translation>私钥的口令</translation>
+    </message>
+    <message>
+        <source>Passphrase</source>
+        <translation>口令</translation>
+    </message>
+    <message>
+        <source>Log in</source>
+        <translation>登录</translation>
+    </message>
+    <message>
+        <source>That was not right. Try again.</source>
+        <translation>输入不对，再试一次。</translation>
+    </message>
+    <message>
+        <source>Log in as %1</source>
+        <translation>登录 %1</translation>
+    </message>
+    <message>
+        <source>Password of %1</source>
+        <translation>%1 的密码</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密码</translation>
+    </message>
+    <message>
+        <source>The shell was ended by signal %1.</source>
+        <translation>Shell 被信号 %1 结束。</translation>
+    </message>
+    <message>
+        <source>%1 did not open a shell: %2</source>
+        <translation>%1 没有打开 Shell：%2</translation>
+    </message>
+    <message>
+        <source>The connection to %1 was lost.</source>
+        <translation>和 %1 的连接断开了。</translation>
     </message>
 </context>
 <context>

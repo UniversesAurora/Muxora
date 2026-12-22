@@ -115,7 +115,7 @@ U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用�
 
 **要求来源**：[V0 设计 §5](../design/v0-design.md#5-会话管理与-ssh-config) 与 §15，以及 [SSH config 修改与同步设计](../design/ssh-config-sync-design.md)。核心是：**SSH config 不是导入，而是动态读取的来源；默认只读**。7.4a–7.4f 实现默认的只读行为；7.4h–7.4m 实现两个可选开关 `ssh.config.allowEditing`、`ssh.config.syncAppSessions`。以下默认规则在两个开关都关闭时成立：Muxora 不修改 `.ssh/config` 及其 `Include` 文件，不提供任何修改入口，也不用自己的设置覆盖其中的地址、用户、端口、密钥、代理或认证参数；只能按“配置源 ID + 原始别名”在 Muxora 自己的目录中附加界面设置。
 
-**产出**：`src/sessions/`：`session_catalog`、`app_session_store`、`ssh_config_source`、`ssh_config_indexer`、`alias_overrides`、`session_tree_model`。
+**产出**：`src/sessions/`：`session_catalog`、`app_session_store`、`alias_overrides`、`session_tree_model`。
 
 ### 7.4a 应用自建会话存储
 
@@ -123,20 +123,11 @@ U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用�
 
 **测试**：读写、损坏文件隔离、并发修改检测、秘密不进入 JSON（扫描写出的文件内容）。
 
-### 7.4b SSH config 结构索引
+### 7.4c 来源错误
 
-1. 读取根配置（用户主目录下的 `.ssh/config`，不硬编码盘符）及其 `Include` 文件；`Include` 的相对路径、通配展开和顺序按 OpenSSH 规则（用户配置中相对 `~/.ssh`），不是相对当前文件。
-2. 只做结构索引，**不执行命令**：不运行 `Match exec`，不运行 `ssh -G`，不做 DNS 解析。
-3. 规则：`Host dev build` 产生两个入口；`Host *`、`Host *.example.com`、否定模式不产生入口；同一别名出现在多个块中只生成一个入口，参数由后端在连接时求值，索引不自己合并。
-4. 入口身份：“配置源 ID + 原始别名”，不用解析后的地址。
+`src/sessions/ssh_hosts` 已经读出并监听配置里的主机。还差：配置文件读不出来时，在会话列表里显示原因，而不是当成没有主机；读取期间文件又变了时重读。
 
-**测试**（固定样例放在 `tests/fixtures/ssh-config/`）：多别名、通配、否定、重复块、嵌套 `Include`、通配 `Include`、相对路径、`Match` 块（不展开、不执行——用一个 `Match exec` 指向会留下痕迹的命令，断言痕迹不存在）、CRLF 与 UTF-8 BOM。
-
-### 7.4c 监听与刷新
-
-监听根配置、已发现的 `Include` 文件及其父目录（Qt 在文件被重命名或删除后停止监听，需要监听父目录并重新登记）；事件去抖动后重建完整索引，一次性更新界面；读取期间文件变化时有界重试；读取失败显示来源错误，不用旧参数建立新连接。
-
-**测试**：原子替换保存、删除后重建、新增 `Include`、移除 `Include`、目录重命名、刷新期间连续修改。
+**测试**：文件被占用、没有权限、目录改名。
 
 ### 7.4d 别名附加设置与删除语义
 
@@ -148,13 +139,13 @@ U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用�
 
 ### 7.4e 只读保证
 
-1. 代码层面：`ssh_config_source` 只以只读方式打开文件；会话详情页只读显示来源文件、别名和有效连接信息（由后端求值得到，只在用户打开详情或连接时求值）。
+1. 代码层面：`ssh_hosts` 只以只读方式打开文件；会话详情页只读显示来源文件、别名和有效连接信息（由后端求值得到，只在用户打开详情或连接时求值）。
 2. 界面层面：SSH config 会话的设置页中没有地址、用户、端口、密钥、代理、认证字段的编辑控件；“复制为应用会话”可以生成一个可编辑的自建会话副本（与原文件从此无关）。
 3. **自动化检查**：在两个开关都关闭时，对样例配置目录执行全部会话操作（浏览、搜索、附加设置、隐藏、删除附加设置、连接尝试、刷新）后，比较每个文件的字节和修改时间，必须完全不变。打开开关后，这项检查改为：只有用户发起的修改涉及的文件发生变化，其余文件不变（7.4j）。
 
 ### 7.4f 会话树与快速连接
 
-会话树（文件夹、标签颜色、收藏、搜索、排序）作为侧栏内容，按来源分组：“应用会话”“SSH config”“本地”（7.3）；快速连接栏输入 `user@host:port` 或任意名称（可匹配通配规则），不会把已删除的别名恢复到会话树。
+现在的会话列表只按顺序列出 SSH config 里的主机。还差：文件夹、标签颜色、收藏、搜索、排序，以及按来源分组：“应用会话”“SSH config”“本地”（7.3）。快速连接记住最近用过的地址，但不会把已删除的别名恢复到会话树。
 
 ### 7.4g 一次性导入（后续）
 
@@ -254,21 +245,23 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 
 ## 7.5 SSH 连接层（libssh）
 
-**产出**：`src/ssh/`：`ConnectionManager`、`SshConnection`、`SshChannel`、认证与主机密钥、跳板链、代理、端口转发、保活与重连。
+`src/ssh/` 已经能登录（密钥代理、密钥、验证码、密码）、经过跳板、打开 Shell：每个连接在自己的线程里握手和登录，之后由少量共用线程收发。还差：
+
+- **7.5a 共用连接**：同一台服务器的多个终端、文件浏览共用一条连接，同一个跳板也只连一次；`MaxSessions` 用完时再开新连接。
+- **7.5b 断线重连**：网络断开后按退避自动重连，认证被拒绝不重试；和 [会话恢复](../design/session-restore-design.md#4-重新连接的顺序与限流) 的排队一起做。应用层保活跟随配置里的 `ServerAliveInterval`，现在只有 TCP 保活。
+- **7.5c 端口转发**：本地、远程、动态转发，包括配置里写的。
+- **7.5d 代理**：SOCKS、HTTP 代理，以及 `ProxyCommand` 任意命令；现在只认得 `ssh -W` 这种写法。
+- **7.5e 配置兼容**：libssh 不处理的选项，例如 `CertificateFile` 指定的证书、`HostKeyAlias`、`StrictHostKeyChecking accept-new`；需要时按 [V0 设计 §5.5](../design/v0-design.md#55-配置兼容策略) 改用 OpenSSH。
 
 **密钥代理**：libssh 0.12.2 在 Windows 上连不上系统的密钥代理（命名管道），上游主线已经支持。含这项改动的版本发布之前，把它作为 vcpkg 补丁带上。
 
-**线程模型**：固定数量的工作线程（例如 CPU 核数，最多 8 个），每个连接固定在一个线程上，所有 libssh 调用在该线程执行；GUI 线程通过有界队列发送请求，结果带连接 ID 和代次回到 GUI 线程。上千个会话不对应上千个线程。
-
-**要点**：认证顺序与用户提示（密码、私钥口令、keyboard-interactive）走异步对话，不阻塞工作线程以外的其他连接；`ProxyJump` 多级；SOCKS／HTTP 代理；本地／远程／动态转发；断线按退避重连；所有缓冲有上限并有背压。
-
-**验证**：按 [测试设计](../testing.md) 第 63、70 行的要求，使用可复现的 SSH 测试服务（Linux 虚拟机或容器，配置脚本放在 `tests/fixtures/`）；覆盖各种认证、主机密钥变化、跳板、代理、转发、断线重连、并发 200 个连接的资源占用。
+**验证**：测试里的服务器用 libssh 自己起（`src/ssh/tests/ssh_test_server`）。发布前再对着真实的 OpenSSH 服务器试一遍各种认证、跳板和断线。
 
 ---
 
 ## 7.6 SSH 终端内容
 
-**产出**：SSH 传输实现 `TerminalTransport` 接口（`src/terminal/terminal_transport.hpp`），复用终端窗格 `TerminalPane`（内容类型 `terminal.ssh`）；PTY 通道 ↔ `TerminalCore`；尺寸同步；环境变量（`TERM`、`COLORTERM`）按 V0 设计请求并显示远端是否接受。
+SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）。还差：标签标题跟随远端；远端拒绝 `COLORTERM` 时显示真实状态；记住密码（存进系统凭据库）；多个会话要输同一个密码时只问一次。
 
 **要点**：登录脚本（Lua，`session.expect`／`session.send`）；Shell 集成（OSC 133）带来的命令完成通知和提示符跳转；会话日志；触发器；广播输入（窗口模块的窗格选择集 + 内容层发送）。
 

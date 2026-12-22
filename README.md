@@ -2,7 +2,7 @@
 
 Muxora 是一款面向远程工作的原生桌面应用，计划整合 SSH 终端、会话管理、文件传输和远程图形应用。首发平台为 Windows，采用 C++20 与 Qt 6（Qt Quick）；后续支持 macOS 和 Linux。
 
-**现在能用的**有两部分。窗口系统：标签组与窗格分割、四边停靠、轻量和完整窗口、跨窗口拖拽、顶部／底部工具区、独立栏显隐、三种全屏与禅模式、命令面板和布局保存。本地终端：在标签或窗格里打开 PowerShell、cmd、WSL 和 Git Bash。会话、文件和传输标签里是试用布局的占位内容，不能连接远程主机。还没做的见 [计划](docs/plan.md)。
+**现在能用的**有三部分。窗口系统：标签组与窗格分割、四边停靠、轻量和完整窗口、跨窗口拖拽、顶部／底部工具区、独立栏显隐、三种全屏与禅模式、命令面板和布局保存。本地终端：在标签或窗格里打开 PowerShell、cmd、WSL 和 Git Bash。SSH 终端：从 `.ssh/config` 里的主机或手输的地址连接，支持密码、密钥、密钥代理、验证码和跳板。文件和传输标签里是试用布局的占位内容。还没做的见 [计划](docs/plan.md)。
 
 Lua 脚本可以调用窗口和布局 API、注册命令与快捷键、定制工具条和状态项，并接收宿主事件与计时回调。配置入口为“工具 → Lua”，用法见 [Lua 使用说明](docs/lua-guide.md)。
 
@@ -14,7 +14,7 @@ Qt 源码 ZIP 是可选的依赖源码，运行程序无需下载；自有代码
 
 ## 构建与运行
 
-需要 PowerShell 7、Python 3.10 或更新版本、Git、Visual Studio 2022 的 C++ 桌面开发工作负载，以及 Qt 6.12 的 MSVC 2022 64-bit 套件（要勾选哪些组件、新电脑怎么第一次构建，见 [开发环境](docs/development.md#工具链)）。Qt 装在仓库外。首次构建会下载固定版本的 Lua 源码并静态链接，不用另装 Lua。
+需要 PowerShell 7、Python 3.10 或更新版本、Git、Visual Studio 2022 的 C++ 桌面开发工作负载，以及 Qt 6.12 的 MSVC 2022 64-bit 套件（要勾选哪些组件、新电脑怎么第一次构建，见 [开发环境](docs/development.md#工具链)）。Qt 装在仓库外。首次构建会下载 Lua 和 libghostty-vt，并用 vcpkg 编译 libssh，都是固定版本，不用另装。
 
 ```powershell
 pwsh tools/build.ps1 -Configuration Debug -Run
@@ -31,7 +31,8 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 | [`modules/window-system-lua/`](modules/window-system-lua/README.md) | 窗口 API 的 Lua 适配 |
 | [`modules/terminal-core/`](modules/terminal-core/README.md) | 终端核心：屏幕、历史、输入编码 |
 | [`modules/terminal-view/`](modules/terminal-view/README.md) | 终端显示：画面、键盘、鼠标、选择 |
-| `src/app/`、`src/workspace_host/`、`src/terminal/` | Muxora 应用入口；内容接入；终端 |
+| `src/app/`、`src/workspace_host/` | Muxora 应用入口；内容接入 |
+| `src/terminal/`、`src/ssh/`、`src/sessions/` | 终端；和服务器的连接；会话 |
 | `tools/` | 构建、检查、部署脚本和提交钩子 |
 | [`docs/`](docs/README.md) | 计划、规范、产品设计和笔记 |
 | `third_party/` | 固定版本的依赖和许可证 |

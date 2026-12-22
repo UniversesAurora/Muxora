@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: MIT
+// Sessions on a test server, as the user sees them. Nothing here may copy:
+// the clipboard is the user's.
+#include "ssh_setup.hpp"
+
+#include "../../ssh/tests/ssh_test_server.hpp"
+#include "terminal/terminal_pane.hpp"
+#include "terminal_setup.hpp"
+
+#include <terminal_view/terminal_view.hpp>
+#include <window_system/window_manager.hpp>
+
+#include <QFile>
+#include <QQmlEngine>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+using namespace window_system;
+using terminal_core::Terminal;
+
+class SshSetupTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(directory_->isValid());
+        server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s), SshTestServer::Accepts{"secret"});
+        configure("Host box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\n");
+        manager_ = std::make_unique<WindowManager>();
+        workspace_ = std::make_unique<QuickWorkspace>(*manager_);
+        engine_ = std::make_unique<QQmlEngine>();
+        auto* terminals = new TerminalSetup(*manager_, *workspace_);
+        ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->path());
+        workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return ssh_->create(tab, pane); });
+        window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
+        list_ = manager_->addTab(window_, {u"Sessions"_s, u"sessions"_s, {}});
+        QTRY_VERIFY(content(list_));
+    }
+    void cleanup()
+    {
+        workspace_.reset();
+        manager_.reset();
+        engine_.reset();
+        server_.reset();
+        directory_.reset();
+    }
+
+    void opensAHostFromTheList()
+    {
+        auto* list = content(list_)->findChild<QQuickItem*>(u"SessionsList"_s);
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        configure("Host box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\nHost other\n");
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+
+        auto* view = workspace_->window(window_);
+        QVERIFY(QTest::qWaitForWindowActive(view));
+        const QPoint first = list->mapToScene(QPointF(list->width() / 2, 10)).toPoint();
+        QTest::mouseClick(view, Qt::LeftButton, {}, first);
+        QTest::keyClick(view, Qt::Key_Return);
+        answer({});
+        answer(u"wrong"_s);
+        QQuickWindow* again = nullptr;
+        QTRY_VERIFY((again = dialog(u"SshQuestionDialog"_s)));
+        auto* field = item(again->contentItem(), u"0"_s);
+        QVERIFY(field);
+        QCOMPARE(field->property("displayText").toString(), QString()); // Not what was typed before.
+        answer(u"secret"_s);
+        const TabId tab = manager_->context().tab;
+        QVERIFY(tab != list_);
+        QCOMPARE(manager_->model().tab(tab)->title, u"box"_s);
+        QTRY_VERIFY(text(tab).contains(u"size "_s));
+        for (const QChar c : u"hello\r"_s)
+            QTest::keyClick(view, c.toLatin1());
+        QTRY_VERIFY(text(tab).contains(u"[hello]"_s));
+        QVERIFY(!text(tab).contains(u"secret"_s));
+    }
+
+    void connectsToWhatIsTyped()
+    {
+        QVERIFY(manager_->execute(u"ssh.connect"_s));
+        QQuickWindow* connect = nullptr;
+        QTRY_VERIFY((connect = dialog(u"ConnectDialog"_s)));
+        QTRY_VERIFY(connect->activeFocusItem());
+        type(connect, u"a b"_s);
+        QTest::keyClick(connect, Qt::Key_Return);
+        QVERIFY(dialog(u"ConnectDialog"_s)); // That is no address.
+        QTest::keyClick(connect, Qt::Key_A, Qt::ControlModifier);
+        type(connect, u"you@127.0.0.1:%1"_s.arg(server_->port()));
+        QTest::keyClick(connect, Qt::Key_Return);
+        answer({});
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
+        QVERIFY(dialog(u"SshQuestionDialog"_s)->title().contains(u"you@127.0.0.1"_s));
+        answer(u"secret"_s);
+        const TabId tab = manager_->context().tab;
+        QTRY_VERIFY(text(tab).contains(u"size "_s));
+    }
+
+    void staysAfterACancelledLogin()
+    {
+        QVERIFY(ssh_->open(u"box"_s));
+        const TabId tab = manager_->context().tab;
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
+        QTest::keyClick(dialog(u"SshQuestionDialog"_s), Qt::Key_Escape);
+        QTRY_VERIFY(!terminal(tab)->session().running());
+        QTRY_VERIFY(text(tab).contains(u"Enter"_s));
+        QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
+        answer({});
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(tab).contains(u"size "_s));
+    }
+
+    // One question at a time, and none for a terminal that is gone.
+    void asksInTurn()
+    {
+        QVERIFY(ssh_->open(u"box"_s));
+        answer({});
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
+        const TabId first = manager_->context().tab;
+        QVERIFY(ssh_->open(u"box"_s));
+        const TabId second = manager_->context().tab;
+        QTRY_VERIFY(text(second).contains(u"127.0.0.1"_s));
+        QTest::qWait(300);
+        QCOMPARE(dialogs(), 1);
+        answered_ = dialog(u"SshQuestionDialog"_s);
+        QVERIFY(manager_->closeTab(first));
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(second).contains(u"size "_s));
+        QCOMPARE(server_->logins(), 1);
+    }
+
+private:
+    void configure(const QByteArray& text)
+    {
+        QFile file(directory_->filePath(u"config"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("IdentityAgent none\n" + text); // The user's keys are not for tests.
+    }
+    // Accepts the next question once it is there.
+    void answer(const QString& text)
+    {
+        QQuickWindow* question = nullptr;
+        QTRY_VERIFY((question = dialog(u"SshQuestionDialog"_s)) && question != answered_);
+        QTRY_VERIFY(question->activeFocusItem());
+        answered_ = question;
+        type(question, text);
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s) != answered_ || !answered_);
+    }
+    static QQuickItem* item(QQuickItem* parent, const QString& name)
+    {
+        if (parent->objectName() == name)
+            return parent;
+        for (QQuickItem* child : parent->childItems()) {
+            if (auto* found = item(child, name))
+                return found;
+        }
+        return nullptr;
+    }
+    static void type(QQuickWindow* window, const QString& text)
+    {
+        for (const QChar c : text)
+            QTest::keyClick(window, c.toLatin1());
+    }
+    static int dialogs()
+    {
+        int count = 0;
+        for (auto* window : QGuiApplication::topLevelWindows())
+            count += window->isVisible() && window->objectName().endsWith(u"Dialog"_s);
+        return count;
+    }
+    static QQuickWindow* dialog(const QString& name)
+    {
+        for (auto* window : QGuiApplication::topLevelWindows()) {
+            if (window->isVisible() && window->objectName() == name)
+                return qobject_cast<QQuickWindow*>(window);
+        }
+        return nullptr;
+    }
+    QQuickItem* content(TabId tab) const { return workspace_->content(manager_->model().panes(tab).first()); }
+    TerminalPane* terminal(TabId tab) const { return qobject_cast<TerminalPane*>(content(tab)); }
+    QString text(TabId tab) const
+    {
+        if (!terminal(tab))
+            return {};
+        return terminal(tab)->session().terminal()->access([](Terminal& terminal) {
+            terminal.selectAll();
+            const QString all = terminal.selectedText();
+            terminal.clearSelection();
+            return all;
+        });
+    }
+
+    std::unique_ptr<QTemporaryDir> directory_;
+    std::unique_ptr<SshTestServer> server_;
+    std::unique_ptr<WindowManager> manager_;
+    std::unique_ptr<QuickWorkspace> workspace_;
+    std::unique_ptr<QQmlEngine> engine_;
+    SshSetup* ssh_ = nullptr;
+    QPointer<QQuickWindow> answered_;
+    WindowId window_;
+    TabId list_;
+};
+
+QTEST_MAIN(SshSetupTest)
+#include "ssh_setup_test.moc"
