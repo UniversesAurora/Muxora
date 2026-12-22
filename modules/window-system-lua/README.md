@@ -2,7 +2,7 @@
 
 为 [WindowSystem](../window-system/README.md) 提供 Lua API 的可选适配模块。脚本使用值描述和稳定 ID 操作窗口、标签、窗格、停靠、工具条、状态项、设置和主题；命令、菜单、快捷键共用窗口模块的执行路径，关闭许可和布局校验仍然生效。
 
-模块不依赖 Muxora 的配置目录、SSH、终端或传输服务。用户配置、弹窗、启动程序和声音等应用服务由 `src/app/` 接入；真实远程业务和日历触发器尚未实现。
+模块不依赖 Muxora 的配置目录、SSH、终端或传输服务。用户配置、弹窗、启动程序和声音等应用服务由 `src/app/` 接入。
 
 ## 构建与接入
 
@@ -11,7 +11,7 @@
 | `LuaRuntime::Runtime` | Qt Core 与静态 Lua；解释器线程、保护调用、值转换、队列上限及请求停止。 |
 | `WindowSystemLua::Host` | `WindowSystem::Core` 与 `LuaRuntime::Runtime`；公开窗口 API 适配和脚本资源生命周期。 |
 
-源码宿主先添加 `modules/window-system`、`modules/lua-runtime`，再添加本目录，链接 `WindowSystemLua::Host`。当前两个 Lua 模块通过源码 target 接入，尚未提供安装后的 `find_package` 导出；WindowSystem 自身的安装包保持独立。需要 C++20、CMake 3.25 和 Qt 6.9 以上；窗口模块从源码构建还需要 LinguistTools。
+源码宿主先添加 `modules/window-system`、`modules/lua-runtime`，再添加本目录，链接 `WindowSystemLua::Host`。两个 Lua 模块只通过源码 target 接入，不支持安装后用 `find_package`；WindowSystem 自身的安装包保持独立。需要 C++20、CMake 3.25 和 Qt 6.9 以上；窗口模块从源码构建还需要 LinguistTools。
 
 首次构建下载固定的官方 Lua 5.5.1 源码并在构建目录编译，不要求系统安装 Lua。Lua 的许可和 `__gc` hook 构建适配见 [依赖说明](../../third_party/lua/README.md)。
 

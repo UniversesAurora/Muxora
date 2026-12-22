@@ -10,10 +10,11 @@ Without arguments, reports and exits with 1 when any is found:
   a machine's local layout in this public repository;
 - repository paths in backticks that do not exist, except in designs and
   plans, which name files that are still to be written;
-- dates, which mark a story instead of a present fact, except in the
-  changelog; and words in designs that say how far the work has come. The
-  plan holds that, and a design links to the plan's step: once the step is
-  done and deleted, the broken link shows what to update;
+- dates, which tell a story instead of a present fact. The changelog may
+  have them, and so may code spans, for example a protocol version;
+- statements that something is not done yet, outside the plan and the
+  changelog. The plan says it once and others link to its step: when the
+  finished step is deleted, the broken links show what to update;
 - AGENTS.md or another rule document over its size limit. Remove what no
   longer helps, or move or split what does; do not cut useful rules to fit.
 
@@ -43,7 +44,11 @@ AGENTS_LIMIT = 5000
 RULES_LIMIT = 10000
 RULES = re.compile(r'docs/(?:notes/)?(?!lua-guide)[^/]+\.md')  # The Lua guide is a manual.
 DATE = re.compile(r'(?<![\d/-])20\d\d-[01]\d(?:-[0-3]\d)?(?![\d-])')
-PROGRESS = re.compile(r'^(?:状态：|已实现).*|尚未实现|当前预览|目前的实现', re.MULTILINE)
+# Only wordings about the project's own progress. "尚未" alone also describes
+# behavior, as in a click that has not run yet.
+NOT_DONE = re.compile(r'(?:尚未|还没有?|还未|暂未|仍未)(?:实现|接入|提供|支持)|目前的实现|留待|^(?:状态：)?(?:设计稿|规划|草案|已实现|未开始)[，。].*', re.MULTILINE)
+CODE_SPAN = re.compile(r'```.*?```|`[^`\n]*`', re.DOTALL)
+MAY_HOLD_PROGRESS = ('docs/plan.md', 'docs/plan/', 'CHANGELOG.md', *UNINDEXED_PREFIXES)
 REPOSITORY_PATH = re.compile(r'`((?:modules|src|tools|docs|third_party)/[A-Za-z0-9_./-]+)`')
 TITLE = re.compile(r'^(?:(?:fixup|squash)! )?([^\s:,]+)(?:, ([^\s:,]+))?: \S')
 LINK = re.compile(r'\]\((?!https?:|mailto:)([^)\s]+)\)')
@@ -202,10 +207,12 @@ def main(staged):
             for match in REPOSITORY_PATH.finditer(text):
                 if match.group(1).rstrip('/') not in existing:
                     problems.append(f'missing repository path: {name} -> {match.group(1)}')
+        prose = CODE_SPAN.sub('', text)
         if name != 'CHANGELOG.md' and not name.startswith(UNINDEXED_PREFIXES):
-            problems.extend(f'date: {name} -> {match.group(0)}' for match in DATE.finditer(text))
-        if name.startswith('docs/design/'):
-            problems.extend(f'progress in a design: {name} -> {match.group(0)[:40]}' for match in PROGRESS.finditer(text))
+            problems.extend(f'date: {name} -> {match.group(0)}' for match in DATE.finditer(prose))
+        if not name.startswith(MAY_HOLD_PROGRESS):
+            problems.extend(f'not done yet, belongs in the plan: {name} -> {match.group(0)[:40]}'
+                            for match in NOT_DONE.finditer(prose))
         limit = size_limit(name)
         if limit and len(text) > limit:
             problems.append(f'too long: {name} has {len(text)} characters, the limit is {limit}')

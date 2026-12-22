@@ -253,7 +253,7 @@ muxora.toolbars.register({
 
 `toolbars.state(window_id, toolbar_id)` 查询窗口内的布局；`move`、`width`、`elastic`、`visible` 和 `item_visible` 修改布局与按钮。自定义状态项显示在完整窗口的全局状态栏，轻量浮窗沿用其无全局状态栏的设计。
 
-`after(ms, fn)` 运行一次，`every(ms, fn)` 按固定间隔运行；最短 10 ms。回调未完成时不会为同一个计时器排队积压。按月／年、时区和夏令时的日历规则尚未提供，不应把一天固定毫秒数当作日历重复。
+`after(ms, fn)` 运行一次，`every(ms, fn)` 按固定间隔运行；最短 10 ms。回调未完成时不会为同一个计时器排队积压。它不懂日历：按月／年、时区和夏令时的规则要脚本自己处理，不应把一天固定毫秒数当作日历重复。
 
 未捕获错误会停用对应计时器或事件订阅并报告一次，避免持续报错。需要重试的业务可以在回调内用 `pcall` 处理预期失败，再按自己的规则继续。
 
@@ -265,7 +265,7 @@ muxora.events.on('terminal.output', function(context, event)
 end)
 ```
 
-以上订阅需要真实终端组件发布 `terminal.output`；当前预览尚未提供终端后端。宿主可以用同一入口接入连接、传输和其他业务事件，不需要修改 Lua 解释器。
+`terminal.output` 由终端组件发布，见 [9.6](plan/phase-9-lua-extension-api.md#96-终端读取写入与订阅)。宿主可以用同一入口接入连接、传输和其他业务事件，不需要修改 Lua 解释器。
 
 `events.on` 返回订阅 ID，`events.off(id)` 撤销它；脚本可用 `events.emit('user.name', data)` 发布自己的事件。同一订阅串行处理；`layout.changed` 允许合并，其余事件按顺序有界排队。队列或数据超过传输上限会报告错误并撤销对应订阅，不会静默丢弃。高流量组件应按业务需要控制事件粒度。
 

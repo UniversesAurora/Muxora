@@ -2,9 +2,9 @@
 
 Muxora 是一款面向远程工作的原生桌面应用，计划整合 SSH 终端、会话管理、文件传输和远程图形应用。首发平台为 Windows，采用 C++20 与 Qt 6（Qt Quick）；后续支持 macOS 和 Linux。
 
-当前交付的是 **Muxora 应用的首个窗口系统预览**，后续功能继续在这套应用代码上开发。已接入标签组与窗格分割、四边停靠、轻量和完整窗口、跨窗口拖拽、顶部／底部工具区、独立栏显隐、三种全屏与禅模式、命令面板和布局保存。标签中的占位内容用于试用布局，SSH、SFTP 和终端协议尚未实现。
+**现在能用的**是窗口系统：标签组与窗格分割、四边停靠、轻量和完整窗口、跨窗口拖拽、顶部／底部工具区、独立栏显隐、三种全屏与禅模式、命令面板和布局保存。标签里是试用布局的占位内容，不能连接远程主机。还没做的见 [计划](docs/plan.md)。
 
-Lua 脚本可以调用窗口和布局 API、注册命令与快捷键、定制工具条和状态项，并接收宿主事件与计时回调。配置入口为“工具 → Lua”，用法见 [Lua 使用说明](docs/lua-guide.md)。真实终端输出源和按月／年的日历触发器留待业务接入。
+Lua 脚本可以调用窗口和布局 API、注册命令与快捷键、定制工具条和状态项，并接收宿主事件与计时回调。配置入口为“工具 → Lua”，用法见 [Lua 使用说明](docs/lua-guide.md)。
 
 ## 下载试用
 
@@ -29,7 +29,7 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 | [`modules/window-system/`](modules/window-system/README.md) | 独立的窗口系统、公开 API 和测试 |
 | [`modules/lua-runtime/`](modules/lua-runtime/README.md) | 在工作线程运行 Lua 的运行时 |
 | [`modules/window-system-lua/`](modules/window-system-lua/README.md) | 窗口 API 的 Lua 适配 |
-| `src/app/`、`src/workspace_host/` | Muxora 应用入口；内容接入，目前是试用布局的占位内容 |
+| `src/app/`、`src/workspace_host/` | Muxora 应用入口；内容接入 |
 | `tools/` | 构建、检查、部署脚本和提交钩子 |
 | [`docs/`](docs/README.md) | 计划、规范、产品设计和笔记 |
 | `third_party/` | 固定版本的依赖和许可证 |
