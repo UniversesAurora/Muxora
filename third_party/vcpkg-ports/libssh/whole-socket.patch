@@ -1,0 +1,15 @@
+SSH_OPTIONS_FD keeps the whole socket, which on Windows can be above 0xffff.
+
+diff --git a/src/options.c b/src/options.c
+index 1563c90..47635ca 100644
+--- a/src/options.c
++++ b/src/options.c
+@@ -923,7 +923,7 @@ int ssh_options_set(ssh_session session, enum ssh_options_e type,
+                     return -1;
+                 }
+ 
+-                session->opts.fd = *x & 0xffff;
++                session->opts.fd = *x;
+             }
+             break;
+         case SSH_OPTIONS_BINDADDR:

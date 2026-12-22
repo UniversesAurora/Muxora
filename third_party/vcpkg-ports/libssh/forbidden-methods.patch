@@ -1,0 +1,34 @@
+ssh_userauth_list() leaves out what the configuration forbids, such as
+PasswordAuthentication no. Otherwise only ssh_userauth_publickey_auto() obeys it.
+
+diff --git a/src/auth.c b/src/auth.c
+index b4b8fc4..f54734b 100644
+--- a/src/auth.c
++++ b/src/auth.c
+@@ -391,13 +391,25 @@ SSH_PACKET_CALLBACK(ssh_packet_userauth_pk_ok) {
+  */
+ int ssh_userauth_list(ssh_session session, const char *username)
+ {
++    int methods;
++
+     (void) username; /* unused */
+ 
+     if (session == NULL) {
+         return 0;
+     }
+ 
+-    return session->auth.supported_methods;
++    methods = session->auth.supported_methods;
++    if (!(session->opts.flags & SSH_OPT_FLAG_PASSWORD_AUTH)) {
++        methods &= ~SSH_AUTH_METHOD_PASSWORD;
++    }
++    if (!(session->opts.flags & SSH_OPT_FLAG_PUBKEY_AUTH)) {
++        methods &= ~SSH_AUTH_METHOD_PUBLICKEY;
++    }
++    if (!(session->opts.flags & SSH_OPT_FLAG_KBDINT_AUTH)) {
++        methods &= ~SSH_AUTH_METHOD_INTERACTIVE;
++    }
++    return methods;
+ }
+ 
+ /**

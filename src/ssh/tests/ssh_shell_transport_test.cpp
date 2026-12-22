@@ -8,6 +8,7 @@
 #include <deque>
 
 #include <libssh/libssh.h>
+#include <windows.h>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -132,8 +133,16 @@ private slots:
         QCOMPARE(second.questions().size(), 1);
     }
 
+    void refusesAChangedHostKey_data()
+    {
+        QTest::addColumn<QByteArray>("option");
+        QTest::newRow("usually") << QByteArray();
+        QTest::newRow("told not to check") << QByteArray("StrictHostKeyChecking no\n");
+    }
     void refusesAChangedHostKey()
     {
+        QFETCH(QByteArray, option);
+        configure(option);
         serve({"secret"});
         QFile known(directory_->filePath(u"known_hosts"_s));
         QVERIFY(known.open(QIODevice::WriteOnly));
@@ -211,6 +220,16 @@ private slots:
         QVERIFY(client.questions().at(1).title.contains(u"somebody@work"_s));
     }
 
+    void obeysForbiddenMethods()
+    {
+        serve({"secret"});
+        configure("PasswordAuthentication no\n");
+        Client client(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.ended());
+        QCOMPARE(client.questions().size(), 1); // Only about the host key.
+        QCOMPARE(server_->logins(), 0);
+    }
+
     void goesThroughOtherServers_data()
     {
         QTest::addColumn<QByteArray>("option");
@@ -249,15 +268,34 @@ private slots:
         }
     }
 
+    // Which stays connected to the one it goes through.
+    void tellsWhenAServerBehindAnotherIsLost()
+    {
+        serve({"secret"});
+        SshTestServer between(directory_->filePath(u"near_key"_s), {"secret"});
+        configure("Host far\n  HostName 127.0.0.1\n  Port " + QByteArray::number(server_->port())
+                  + "\n  ProxyJump 127.0.0.1:" + QByteArray::number(between.port()) + "\n");
+        SshTarget behind;
+        behind.host = u"far"_s;
+        behind.directory = directory_->path();
+        const QStringList password{u"secret"_s};
+        Client client(behind, {yes, password, yes, password});
+        QTRY_VERIFY(client.output().contains("size"));
+        client.transport().write("drop\r");
+        QTRY_VERIFY(client.ended());
+        QVERIFY(client.ended()->error.contains(u"far"_s));
+    }
+
     void movesMuchData()
     {
         serve({"secret"});
         Client client(target(), {yes, QStringList{u"secret"_s}});
         // Written before there is anybody to read it.
-        const QByteArray line(3'000'000, 'y');
+        const QByteArray line(17'000'000, 'y'); // More than is kept waiting.
         QVERIFY(client.transport().write(line + '\r'));
-        QTRY_VERIFY(client.output().contains("\r\n3000000\r\n"));
-        client.transport().write("flood 20000000\r");
+        QVERIFY(!client.transport().write("too much"));
+        QTRY_VERIFY_WITH_TIMEOUT(client.output().contains("\r\n17000000\r\n"), 20'000);
+        QVERIFY(client.transport().write("flood 20000000\r"));
         QTRY_VERIFY_WITH_TIMEOUT(client.output().contains("done"), 20'000);
         QVERIFY(client.output().count('x') >= 20'000'000);
     }
@@ -298,6 +336,26 @@ private slots:
         Client atOnce(target());
         atOnce.leave();
         QVERIFY(!atOnce.ended());
+    }
+
+    void leavesNoSocketsBehind()
+    {
+        serve({"secret"});
+        Client first(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(first.output().contains("size"));
+        const auto handles = [] {
+            DWORD count = 0;
+            GetProcessHandleCount(GetCurrentProcess(), &count);
+            return int(count);
+        };
+        const int before = handles();
+        constexpr int connections = 40;
+        for (int i = 0; i < connections; ++i) {
+            Client client(target(), {QStringList{u"secret"_s}});
+            QTRY_VERIFY(client.output().contains("size"));
+        }
+        // The server keeps one for the thread of each connection.
+        QTRY_VERIFY2(handles() - before < connections * 3 / 2, qPrintable(QString::number(handles() - before)));
     }
 
     void servesManyAtOnce()

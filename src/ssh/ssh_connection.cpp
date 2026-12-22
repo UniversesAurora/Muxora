@@ -76,8 +76,7 @@ SshConnection::Ptr SshConnection::openAt(int depth, const SshTarget& target, con
     Socket socket = connection->connectSocket(target, login, error);
     if (!socket)
         return nullptr;
-    // libssh closes it with the session.
-    const auto handle = socket_t(socket.release());
+    const auto handle = socket_t(socket.release()); // See ~SshConnection.
     ssh_options_set(connection->session_, SSH_OPTIONS_FD, &handle);
     if (connection->handshake(login, error) && connection->checkHostKey(login, error) && connection->logIn(login, error))
         return connection;
@@ -103,6 +102,9 @@ void SshConnection::End::operator()(SshConnection* connection) const
 
 SshConnection::~SshConnection()
 {
+    // libssh leaves a socket it was given open, unless writing to it failed:
+    // then it is closed already and this is none.
+    const Socket socket(ssh_get_fd(session_));
     ssh_disconnect(session_);
     ssh_free(session_); // With its channels.
 }
@@ -158,6 +160,9 @@ bool SshConnection::readConfiguration(const SshTarget& target, QString* error)
         if (valid && QFile::exists(file))
             valid = ssh_options_parse_config(session_, file.toUtf8().constData()) == SSH_OK;
     }
+    // Turned off, libssh accepts even a key that is not the one it knows.
+    const int strict = 1;
+    ssh_options_set(session_, SSH_OPTIONS_STRICTHOSTKEYCHECK, &strict);
     // After the configuration, which they override.
     if (!target.user.isEmpty())
         valid = valid && set(SSH_OPTIONS_USER, target.user);
@@ -242,9 +247,10 @@ void SshConnection::bridge(ssh_channel_struct* channel, Socket socket)
     fromChannel_ = ssh_connector_new(session_);
     ssh_connector_set_in_channel(fromChannel_, channel, SSH_CONNECTOR_STDINOUT);
     ssh_connector_set_out_fd(fromChannel_, bridgeSocket_.get());
-    // The one that goes through notices when the socket closes.
-    serve([this] {
-        if (!ssh_is_connected(session_))
+    // The one that goes through notices when the socket closes. The end of the
+    // channel counts once everything before it has gone through.
+    serve([this, channel] {
+        if (!ssh_is_connected(session_) || ssh_channel_is_eof(channel))
             endBridge();
     });
 }

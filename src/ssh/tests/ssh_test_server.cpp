@@ -187,8 +187,9 @@ void SshTestServer::runShell(ssh_session session, ssh_channel channel, Screen& s
         const int count = ssh_channel_read_timeout(channel, bytes, sizeof(bytes), 0, pollMs);
         if (count == SSH_ERROR)
             return;
+        qsizetype from = line.size();
         line.append(bytes, std::max(count, 0));
-        for (qsizetype end; (end = line.indexOf('\r')) >= 0; line.remove(0, end + 1)) {
+        for (qsizetype end; (end = line.indexOf('\r', std::exchange(from, 0))) >= 0; line.remove(0, end + 1)) {
             const QByteArray command = line.left(end);
             if (command.startsWith("exit ")) {
                 ssh_channel_request_send_exit_status(channel, command.mid(5).toInt());
@@ -221,7 +222,7 @@ void SshTestServer::forward(ssh_session session, ssh_channel channel, const QStr
         ssh_channel_close(channel);
         return;
     }
-    char bytes[16 * 1024];
+    char bytes[256 * 1024]; // Much at a time, since each wait takes a while.
     while (ssh_is_connected(session) && !ssh_channel_is_eof(channel) && !stopping_) {
         int count = ssh_channel_read_timeout(channel, bytes, sizeof(bytes), 0, 1);
         for (int sent = 0; sent < count;)
@@ -234,4 +235,11 @@ void SshTestServer::forward(ssh_session session, ssh_channel channel, const QStr
     }
     ssh_channel_send_eof(channel);
     ssh_channel_close(channel);
+    // The connection itself stays for as long as the client wants.
+    const ssh_event event = ssh_event_new();
+    ssh_event_add_session(event, session);
+    while (ssh_is_connected(session) && !stopping_)
+        ssh_event_dopoll(event, pollMs);
+    ssh_event_remove_session(event, session);
+    ssh_event_free(event);
 }

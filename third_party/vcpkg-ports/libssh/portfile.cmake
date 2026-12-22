@@ -1,6 +1,6 @@
-# vcpkg's own port plus windows-agent-pipe.patch, which lets libssh talk to the
-# agent of Windows. Drop this copy once a release of libssh has that change
-# (upstream commit ee5627aaf6).
+# vcpkg's own port plus three patches, each of which says what it is for. Drop
+# this copy once a release of libssh does without them; windows-agent-pipe.patch
+# is upstream commit ee5627aaf6.
 vcpkg_download_distfile(distfile
     URLS https://www.libssh.org/files/0.12/libssh-${VERSION}.tar.xz
     FILENAME libssh-${VERSION}.tar.xz
@@ -15,6 +15,8 @@ vcpkg_extract_source_archive(SOURCE_PATH
         0005-private-strndup.patch
         android-glob-tilde.diff
         windows-agent-pipe.patch
+        whole-socket.patch
+        forbidden-methods.patch
 )
 
 vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS
