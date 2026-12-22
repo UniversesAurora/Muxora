@@ -13,7 +13,7 @@ Theme scaledInterfaceTheme(const Theme& theme)
 {
     auto resolved = theme;
     auto& m = resolved.metrics;
-    for (auto* value : {&m.controlHeight, &m.headerHeight, &m.tabHeight, &m.statusHeight,
+    for (auto* value : {&m.controlHeight, &m.headerHeight, &m.statusHeight,
          &m.edgeThickness, &m.paneHeaderHeight, &m.splitterWidth, &m.cornerRadius,
          &m.padding, &m.spacing, &m.iconSize, &m.groupSplitterWidth}) *value = uiPixels(*value);
     // Font size is independent of interface zoom. Rails must fit the current

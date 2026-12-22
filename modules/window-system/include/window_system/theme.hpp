@@ -13,7 +13,6 @@ namespace window_system {
 struct ThemeMetrics {
     int controlHeight = 24;
     int headerHeight = 32;
-    int tabHeight = 27;
     int statusHeight = 22; // Minimum; larger fonts still expand the global status bar.
     int edgeThickness = 22;
     int paneHeaderHeight = 22;

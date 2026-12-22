@@ -61,7 +61,6 @@ struct Metric {
 };
 constexpr std::array metrics{Metric{"control_height", &ThemeMetrics::controlHeight, 8, 256},
                              Metric{"header_height", &ThemeMetrics::headerHeight, 8, 256},
-                             Metric{"tab_height", &ThemeMetrics::tabHeight, 8, 256},
                              Metric{"status_height", &ThemeMetrics::statusHeight, 8, 256},
                              Metric{"edge_thickness", &ThemeMetrics::edgeThickness, 8, 256},
                              Metric{"pane_header_height", &ThemeMetrics::paneHeaderHeight, 8, 256},
