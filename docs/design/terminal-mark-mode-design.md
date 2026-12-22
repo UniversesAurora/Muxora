@@ -129,13 +129,13 @@ Normal 查找定位只移动浏览光标；Visual 查找定位更新活动端点
 
 ## 9. libghostty-vt 适配依据
 
-截至本次核对，Ghostty `main` 的公开 C API 已包含选词、选行、矩形选择、端点调整、文本提取和可跟踪位置；核心选择与公开搜索可用于减少宿主自写逻辑。API 本身仍声明未稳定。实现前固定实际 commit、Zig 版本及构建选项，在小适配层验证行为，不能凭 `main` 的说明承诺所有未来版本直接可用。
+公开 C 接口包含选词、选行、矩形选择、端点调整、文本提取、可跟踪位置和搜索，能用的就不自己写。
 
 核心负责 VT、终端状态、字素／单元格语义、位置跟踪、选择与格式化的可用能力。宿主负责 Normal／Visual 状态、命令上下文、快捷键配置、本地浏览光标、视口策略、Qt 输入法、提示和系统剪贴板。需要补充的导航行为只在适配或交互层实现，不能重新编写 VT 解析器。
 
 特别注意 `gg/G` 的缓冲区边界与 API 的 screen home/end 不一定相同；需要根据当前屏幕可访问的 grid 范围定位，不能机械映射名称。选词 API 也不能自动证明 `w/b/e` 完全符合本设计，必须用边界样例验证。
 
-公开证据：[API 状态](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt.h)、[选择与文本提取](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/selection.h)、[终端选择状态](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/terminal.h)、[跟踪位置](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/grid_ref_tracked.h)、[文本格式化](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/formatter.h)、[搜索](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/search.h)。以上 `main` 链接用于设计核对；依赖清单必须另外记录最终选用的固定 commit。
+公开证据：[API 状态](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt.h)、[选择与文本提取](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/selection.h)、[终端选择状态](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/terminal.h)、[跟踪位置](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/grid_ref_tracked.h)、[文本格式化](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/formatter.h)、[搜索](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/search.h)。
 
 ## 10. 完整自动化覆盖
 

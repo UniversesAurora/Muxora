@@ -14,6 +14,14 @@
 
 标签栏自绘，布局是一份不依赖控件的纯函数，绘制、点击、提示、拖放和无障碍都读同一份结果；动画只改绘制位置，命中始终用最新布局。拖到标签栏上时，目标内容区显示被拖内容的静态画面，松手后才移动真实内容。
 
+## 终端核心用 libghostty-vt
+
+终端协议解析、屏幕状态、历史和按键编码用 Ghostty 的 `libghostty-vt`（MIT），不自己写。用官方发布的 Windows 包里的 DLL，固定版本，不自己编译，所以不需要 Zig；包里的静态库 MSVC 链接不了。它的 C 接口从 1.0 起保证兼容，升级时换版本号、跑适配层的测试。
+
+## SSH 用 libssh
+
+SSH 和 SFTP 用 libssh（LGPL，动态链接），经 vcpkg 固定版本。没有选 russh：功能相当，但要为它引入 Rust 工具链和一层 C 接口，而且仍是 0.x，接口还在变，安全公告也多。没有选 libssh2：很久没有新版本。
+
 ## MSVC 工具链
 
 用 Qt 的 MSVC 2022 64-bit 套件和 Visual Studio 2022 编译，编译器版本不能低于构建 Qt 所用的版本，`tools/toolchain.ps1` 会检查。这样 ASan、WinRT 和 vcpkg 都走标准路线。所有目标加 `/utf-8`，运行库随程序一起部署。Qt 支持更新的 Visual Studio 后再一起升级。

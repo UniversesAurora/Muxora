@@ -112,6 +112,6 @@
 ## 依赖
 
 - 固定版本；一次只升级一个主要依赖，升级后跑受影响的测试并比较性能和内存。每个供应方只经一个适配层接入，不写第三方库缺少的协议、加密或字体整形。
-- Qt 用官方预编译 SDK，装在仓库外，见 [开发环境](development.md#工具链)。libssh 等走 vcpkg manifest；Ghostty 固定官方提交，用它的 CMake wrapper 构建 DLL，Zig 只是开发工具。
+- Qt 用官方预编译 SDK，装在仓库外，见 [开发环境](development.md#工具链)。libssh 等走 vcpkg manifest；Ghostty 用官方发布的 Windows 包，见 [现行决定](decisions.md#终端核心用-libghostty-vt)。
 - 自有代码 MIT。Qt 等 LGPL 库动态链接，主程序不链接 GPL-only 的库。新增依赖按这条自行判断许可是否合适，更新 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)，并在汇报里告诉用户加了什么、是什么许可。
 - 参考了 `reference/` 里哪个项目的做法，在设计文档里注明来源和许可证。

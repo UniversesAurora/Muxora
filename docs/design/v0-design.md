@@ -68,14 +68,14 @@ V0 窗口壳与全部应用内控件的视觉以用户提供的 Visual Studio 20
 | OpenSSH 后端下的 SFTP | 外部字节流 SFTP 适配，优先评估 `pkg/sftp` 小型辅助程序 | 用 OpenSSH 建立 SFTP subsystem 字节流，再交给现成 SFTP 库；避免自己实现协议或解析 `sftp ls` 文本。此组合尚需验证。 |
 | 本地 X11 显示服务 | Windows：验收过的 VcXsrv 或 Cygwin/X；macOS：XQuartz；Linux：现有 Xorg/Xwayland | 图形窗口由系统桌面与本地 X server 管理。 |
 | 应用设置 | VS Code 风格 JSONC 用户文件、schema 与统一设置服务 | `settings.json` 和 `keybindings.json` 支持注释、校验及运行中更新；状态使用独立严格 JSON，秘密进入系统凭据库。 |
-| 构建与升级 | CMake、官方 Qt SDK、`tools/` 下的构建脚本、固定源码依赖与二进制缓存 | Qt 版本并行安装，项目固定使用版本；Ghostty 固定提交及 Zig，升级后重建、回归并发行。Go 仅在采用兼容 SFTP 辅助程序时需要。 |
+| 构建与升级 | CMake、官方 Qt SDK、`tools/` 下的构建脚本、固定源码依赖与二进制缓存 | Qt 版本并行安装，项目固定使用版本；第三方库固定版本，升级后重新跑相关测试再发行。Go 仅在采用兼容 SFTP 辅助程序时需要。 |
 | 自动化验证 | CTest、Qt Test、可复现服务与 Windows 桌面测试环境 | 覆盖独立窗口模块、真实 SSH／SFTP／X11、显示与输入、资源和最终包；失败不以删用例或放宽标准解决。 |
 
-**Ghostty 是当前首选，但其嵌入接口需要专门管理。** 官方明确说明 `libghostty-vt` 的 API 仍在开发，不能按稳定 SDK 对待。固定上游提交、头文件、构建选项和 Zig 版本，由一个适配层吸收变化。[libghostty-vt 状态](https://github.com/ghostty-org/ghostty#cross-platform-libghostty-for-embeddable-terminals)、[C API 声明](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt.h)
+终端核心和 SSH 库选了什么、为什么，见 [现行决定](../decisions.md#终端核心用-libghostty-vt)。终端核心只经一个适配层接入。[接口文档](https://lib.ghostty.org/vt/)、[兼容承诺](https://lib.ghostty.org/vt/stability.html)
 
 文档中的“支持”分为产品目标和已核实的上游能力。集成前不把“上游能解析”写成“Muxora 已经能正确显示和交互”。
 
-本稿继续以 libssh 作为常规 SSH／SFTP 的主方案。OpenSSH 用于已明确的配置兼容和 X11 场景，具体适用范围由集成验证确定；额外的 SFTP 字节流辅助程序也属于待验证方案，不预先扩大到所有连接。
+常规 SSH／SFTP 用 libssh。OpenSSH 用于已明确的配置兼容和 X11 场景，具体适用范围由集成验证确定；额外的 SFTP 字节流辅助程序也属于待验证方案，不预先扩大到所有连接。
 
 用户使用一套会话、终端和文件管理功能。后端差异集中在 `ConnectionManager` 及协议适配中，设置来源、目录跟随和文件界面不各自维护后端选择逻辑。是否保留两个 SSH 后端最终取决于它们解决的问题与实际成本，不因一次选型讨论就更换整套架构。
 

@@ -17,10 +17,7 @@
 
 **产出**：`third_party/ghostty/`（获取与构建）、`modules/terminal-core/`（适配层，只依赖 Qt Core）。
 
-**获取与构建**：
-
-- 按 V0 设计固定 Ghostty 上游提交和 Zig 版本；`FetchContent` 下载源码，带 `URL_HASH`（与 `third_party/lua` 的做法一致）。Zig 是开发工具，构建脚本检测其版本，不匹配时明确报错。
-- 先走 DLL 路线（V0 设计 §6）；DLL 与许可证随部署目录分发，`deployment-files.json` 和 `THIRD_PARTY_NOTICES.md` 同步更新。
+**获取**：`FetchContent` 下载官方发布的 Windows x64 包，固定版本和 `URL_HASH`（与 `third_party/lua` 的做法一致），用包里的 CMake 配置链接 DLL。DLL、PDB 与许可证随部署目录分发，`deployment-files.json` 和 `THIRD_PARTY_NOTICES.md` 同步更新。
 
 **适配层接口草案**：
 
@@ -46,32 +43,32 @@ public:
 
 **验证**：适配层单元测试使用固定字节序列（光标移动、SGR 颜色、宽字符与组合字符、备用屏幕、滚动区域、OSC 7／8／133）断言快照内容；历史上限测试（灌入超过上限的行，内存回落）；`vttest` 的可自动化部分作为参考。
 
-**完成标准**：Windows Release 构建与部署通过；适配层测试通过；DLL 加载失败时应用能给出明确错误而不是崩溃。
+**完成标准**：Windows Release 构建与部署通过；适配层测试通过。
 
 ---
 
 ## 7.2 终端显示模块与渲染选型
 
-**产出**：`modules/terminal-view/`（依赖 Qt Widgets、`terminal-core`；不依赖 SSH），以及一个基准程序。
+**产出**：`modules/terminal-view/`（依赖 Qt Quick、`terminal-core`；不依赖 SSH），以及一个基准程序。
 
-**选型方法**：V0 设计写的是“Qt 字体与绘制组件”。两种 Qt 方案都满足这一点，用测量决定：
+**做法**：一个 `QQuickItem`，用场景图绘制，遵守 [Quick 呈现设计](../design/quick-rendering-design.md)。文字有两种画法，用测量决定：
 
-- **方案 P**：`QWidget` + `QPainter`，按行缓存 `QGlyphRun`／`QTextLayout` 结果，只重绘脏行区域。
-- **方案 R**：`QRhiWidget`，字形图集纹理 + 实例化四边形；每个顶层窗口一个图集（纹理不能跨 `QRhi` 共享），按字节上限淘汰。
+- **字形图集**：自己用 DirectWrite 光栅化字形，放进每个窗口一张的图集纹理，每行一个几何节点，只重建脏行；图集按字节上限淘汰。
+- **`QSGTextNode`**：交给 Qt 排版和缓存，代码少，但要确认大量颜色变化和逐格对齐时够快，以及能否选择抗锯齿方式。
 
-两者实现同一个 `TerminalRenderer` 接口，基准程序（不依赖网络）用本地生成器以最大速度灌入：大量普通文本、带颜色文本、全屏刷新（类似 `cmatrix`）、长行换行、Unicode 混排，测量吞吐（MB/s）、帧时间 p95、CPU、GPU 内存、私有内存，以及 50 个终端同时可见时的帧时间。参照 vtebench 的场景设计负载。数字和落选的理由写进提交说明，选了哪个写进 [现行决定](../decisions.md)；默认采用胜出的方案，另一方案若无维护价值则删除。
+基准程序（不依赖网络）用本地生成器以最大速度灌入：大量普通文本、带颜色文本、全屏刷新（类似 `cmatrix`）、长行换行、Unicode 混排，测量吞吐（MB/s）、帧时间 p95、CPU、GPU 内存、私有内存，以及 50 个终端同时可见时的帧时间。参照 vtebench 的场景设计负载。数字和落选的理由写进提交说明，只留胜出的画法。
 
 **必须具备的显示能力**：字形回退链与宽字符；可选连字（默认关闭）；光标样式；选区；超链接下划线；按 DPR 渲染（每个屏幕各自的 DPR，不按主屏处理）；不可见时（1.7 可见性通知）释放渲染资源。
 
-**抗锯齿方式**（参照 Windows Terminal 的 `antialiasingMode`）：设置项 `terminal.antialiasingMode`，取值 `grayscale`（默认，与 Windows Terminal 一致）、`cleartype`、`aliased`，可按会话或配置覆盖，切换后立即重绘，不重建连接。两种渲染方案都要从设计上支持三种方式：
+**抗锯齿方式**（参照 Windows Terminal 的 `antialiasingMode`）：设置项 `terminal.antialiasingMode`，取值 `grayscale`（默认，与 Windows Terminal 一致）、`cleartype`、`aliased`，可按会话或配置覆盖，切换后立即重绘，不重建连接。要支持三种方式：
 
 - 对照：Xshell 的“字体质量”列出 GDI 的七个 `lfQuality` 值（Default、Draft、Proof、NonAntiAliased、AntiAliased、ClearType、Natural ClearType）。其中 Default 跟随系统；Draft、Proof 只影响旧式点阵字体，对 TrueType 字体与 Default 相同；其余四个归并为这里的三种方式。ClearType 与 Natural ClearType 的区别是字宽：前者按整像素对齐字宽（与老程序兼容），后者保留字体设计的字宽。这里的 `cleartype` 用 DirectWrite 的自然模式（`DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC`），相当于 Natural ClearType；终端是等宽网格，不需要另设整像素字宽的 GDI 兼容模式。
 - 字形光栅化用 DirectWrite（`IDWriteGlyphRunAnalysis`：灰度用 `DWRITE_TEXTURE_ALIASED_1x1` 配合抗锯齿渲染模式；ClearType 用 `DWRITE_TEXTURE_CLEARTYPE_3x1`），遵守系统的 ClearType 伽马、对比度和像素排列（RGB／BGR）设置，不自己猜。
-- 方案 R 的字形图集要能存放三通道覆盖率，ClearType 用双源混合（dual-source blending）或在已知不透明背景色上合成；方案 P 用 `QPainter` 时要确认 Qt 在目标上确实输出子像素结果。
+- 图集要能存放三通道覆盖率，ClearType 用双源混合（dual-source blending）或在已知不透明背景色上合成。
 - 背景透明或亚克力（7.9）时 ClearType 无法正确合成，自动退回灰度，与 Windows Terminal 的行为一致，并在设置说明中写明。
 - 基准程序对三种方式分别测吞吐和帧时间；像素测试分别检查三种方式的输出（灰度无彩色像素、ClearType 有子像素彩边、无抗锯齿只有前景和背景两种颜色）。
 
-**完成标准**：基准结果写进提交说明，选型写进 [现行决定](../decisions.md)；在 1.5 倍、2 倍缩放下像素对齐测试通过；三种抗锯齿方式都能切换并通过各自的像素检查。
+**完成标准**：基准结果写进提交说明；在 1.5 倍、2 倍缩放下像素对齐测试通过；三种抗锯齿方式都能切换并通过各自的像素检查。
 
 ---
 
@@ -186,7 +183,7 @@ public:
 
 ### 7.3f ConPTY 版本评估
 
-对比系统 ConPTY 与 Windows Terminal 随包的 OpenConsole（MIT）：在 WSL 中运行 `vim`、`htop`、`tmux`，以及宽字符、组合字符、Emoji、鼠标、真彩色样例，记录差异。决定是否随 Muxora 分发 OpenConsole（需要同时更新部署清单和第三方声明），结论写进 [现行决定](../decisions.md)。
+对比系统自带的 ConPTY 与微软单独发布的 `Microsoft.Windows.Console.ConPTY` 包（`conpty.dll` 和 `OpenConsole.exe`，MIT）：在 WSL 中运行 `vim`、`htop`、`tmux`，以及宽字符、组合字符、Emoji、鼠标、真彩色样例，记录差异。决定是否随 Muxora 分发它（需要同时更新部署清单和第三方声明），结论写进 [现行决定](../decisions.md)。
 
 ### 7.3g 管理员权限配置（后续）
 
@@ -338,6 +335,8 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 ## 7.5 SSH 连接层（libssh）
 
 **产出**：`src/ssh/`：`ConnectionManager`、`SshConnection`、`SshChannel`、认证与主机密钥、跳板链、代理、端口转发、保活与重连。
+
+**密钥代理**：libssh 0.12.2 在 Windows 上连不上系统的密钥代理（命名管道），上游主线已经支持。含这项改动的版本发布之前，把它作为 vcpkg 补丁带上。
 
 **线程模型**：固定数量的工作线程（例如 CPU 核数，最多 8 个），每个连接固定在一个线程上，所有 libssh 调用在该线程执行；GUI 线程通过有界队列发送请求，结果带连接 ID 和代次回到 GUI 线程。上千个会话不对应上千个线程。
 
