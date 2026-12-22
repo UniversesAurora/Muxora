@@ -60,7 +60,7 @@ class WorkspaceQuickWindow final : public QQuickWindow {
 public:
     WorkspaceQuickWindow(WindowManager& manager, quick::ContentHost& host, quick::ContentBars& bars,
                          quick::TabDrag& drag, WindowId id, const QVector<MenuItemDescription>& menuItems)
-        : manager_(manager), drag_(drag), id_(id)
+        : manager_(manager), host_(host), drag_(drag), id_(id)
     {
         const auto options = manager.windowOptions(id);
         placementTimer_.setSingleShot(true);
@@ -347,6 +347,7 @@ protected:
             return true;
         }
         if (event->type() == QEvent::Resize) layoutChildren();
+        if (event->type() == QEvent::FocusIn) followActivePane();
         // As Windows menus: access keys show while Alt is held, and in a menu
         // opened with it (keyboardCuesAlwaysShown() shows them always).
         if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)
@@ -395,6 +396,15 @@ protected:
 #endif
 
 private:
+    // Coming forward, a window returns the keyboard to the page that had it.
+    // Its active tab may have changed meanwhile; the page follows the model.
+    void followActivePane()
+    {
+        auto* item = contentItem();
+        while (item->isFocusScope() && item->scopedFocusItem()) item = item->scopedFocusItem();
+        const auto focused = host_.paneForItem(item), active = manager_.context(id_).pane;
+        if (!focused.isNull() && focused != active) host_.focus(active, Qt::ActiveWindowFocusReason);
+    }
     int delivering_ = 0;
     bool released_ = false;
     // Once the native events of a move, resize or state change have
@@ -536,6 +546,7 @@ private:
         layoutChildren();
     }
     WindowManager& manager_;
+    quick::ContentHost& host_;
     quick::TabDrag& drag_;
     quint64 themeRevision_ = 0;
     WindowId id_;
