@@ -1,7 +1,7 @@
 # Shared Qt kit and compiler discovery for the build, verification and
 # benchmark scripts. Dot-source this file; it only defines functions.
 #
-# The project builds with MSVC only (ADR 0009): the Qt kit must be an MSVC kit,
+# The project builds with MSVC only (docs/decisions.md): the Qt kit must be an MSVC kit,
 # used with the installed Visual Studio toolset loaded through vcvars64.
 
 function Resolve-QtKit([string]$QtRoot, [string]$Repository) {

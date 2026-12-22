@@ -6,7 +6,7 @@ add_test(NAME window-system.model COMMAND window-system-model-test
 set_tests_properties(window-system.model PROPERTIES LABELS model)
 
 # One test executable per suite: <suite>_test.cpp, its label from
-# docs/development/testing-design.md (desktop suites run serially). LINK
+# docs/testing.md (desktop suites run serially). LINK
 # defaults to WindowSystem::Core; SOURCES adds sources compiled into it.
 function(window_system_add_suite suite label)
     cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "LINK;SOURCES")
@@ -114,7 +114,7 @@ add_test(NAME window-system.custom-chrome COMMAND window-system-custom-chrome-te
     -o ${CMAKE_CURRENT_BINARY_DIR}/custom-chrome-results.txt,txt)
 set_tests_properties(window-system.custom-chrome PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE LABELS desktop)
 
-# Layers follow docs/development/testing-design.md: desktop suites show
+# Layers follow docs/testing.md: desktop suites show
 # windows or drive native input and run serially; model and widget suites
 # create no visible window and may run in parallel.
 set(window_system_model_suites pinned-layout pinned-positions tab-layout)
@@ -165,7 +165,7 @@ endif()
 # This matrix constructs a real Qt window for each drag/geometry scenario.
 
 # Suite-total hang guards for measured MSVC Debug workloads, not product
-# performance targets. See docs/development/testing-design.md, CTest limits.
+# performance targets. See docs/testing.md.
 if(MSVC)
     set_tests_properties(
         window-system.caption-strip window-system.native-frame window-system.quick-settings

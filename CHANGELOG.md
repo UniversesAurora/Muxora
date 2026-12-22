@@ -1,6 +1,6 @@
 # 变更记录
 
-只记录用户能感觉到的变化，按版本分节；每一轮的详细修订和验证见 [验证日志](docs/development/verification-log/2026-10.md)，当前功能范围见 [预览说明](docs/development/window-system-preview.md)。
+只记录用户能感觉到的变化，按版本分节，发布时从提交整理。
 
 ## 未发布
 

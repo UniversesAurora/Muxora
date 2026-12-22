@@ -1,6 +1,6 @@
 # 界面设计规范
 
-状态：设计稿，2026-10-19。适用于 WindowSystem 模块和 Muxora 应用的全部界面。颜色规则见 [主题系统设计](theme-system-design.md)；现有界面与本规范的差距见 [界面审查](../roadmap/review-2026-10/ui-audit.md)；实现步骤见 [阶段 8 实现计划](../roadmap/implementation/phase-8-ui-quality.md)。
+状态：设计稿，2026-10-19。适用于 WindowSystem 模块和 Muxora 应用的全部界面。颜色规则见 [主题系统设计](theme-system-design.md)；实现步骤见 [阶段 8 实现计划](../plan/phase-8-ui-quality.md)。
 
 ## 1. 原则
 
@@ -76,7 +76,7 @@ Windows 界面字体使用公开的 `QFont::PreferNoHinting`，让 DirectWrite �
 | 灰度 | 没有彩边，任何屏幕和背景都正确；高 DPI 下与 ClearType 差别很小 | 半透明窗口中的文字；终端默认 |
 | 无抗锯齿 | 不做平滑，像素字体或极小字号时锐利 | 终端可选 |
 
-终端的抗锯齿方式单独设置，见 [实现计划 7.2](../roadmap/implementation/phase-7-terminal-and-sessions.md#72-终端显示模块与渲染选型)。
+终端的抗锯齿方式单独设置，见 [实现计划 7.2](../plan/phase-7-terminal-and-sessions.md#72-终端显示模块与渲染选型)。
 
 ### 2.5 图标
 
@@ -149,7 +149,7 @@ Windows 界面字体使用公开的 `QFont::PreferNoHinting`，让 DirectWrite �
 
 ### 4.4 通知：使用 Windows 系统通知
 
-> 决定见 [ADR 0007](../adr/0007-windows-system-notifications.md)：不做通知中心，也不做程序内自绘的弹出提示。需要“弹一条带文字的消息”时，一律使用 Windows 系统自带的通知（屏幕右下角弹出，进入系统通知中心，遵守用户的“勿扰”设置）。
+> 决定见 [现行决定：使用 Windows 系统通知](../decisions.md#使用-windows-系统通知)：不做通知中心，也不做程序内自绘的弹出提示。需要“弹一条带文字的消息”时，一律使用 Windows 系统自带的通知（屏幕右下角弹出，进入系统通知中心，遵守用户的“勿扰”设置）。
 
 | 场景 | 呈现方式 |
 | --- | --- |
@@ -271,5 +271,5 @@ Windows 界面字体使用公开的 `QFont::PreferNoHinting`，让 DirectWrite �
 
 1. 在组件画廊（[主题设计 §6](theme-system-design.md#6-保证配色协调的机制)）中加入或更新对应组件，导出浅色、深色、黑色三套截图放到 `out/diagnostics/ui-review/<步骤>/`。
 2. 对照本文档逐条检查尺寸、间距、颜色 ID、状态、键盘行为、焦点返回、文案。
-3. 自动化测试至少覆盖：键盘操作路径、焦点返回、`Esc` 行为、关键几何（尺寸、位置）。像素级测试只用于有明确规格的部分（例如边框颜色、指示线粗细），不用整图对比。
-4. 截图和测试不能代替在真实桌面上的试用；预览说明中如实写明哪些经过了试用。
+3. 自动化测试至少覆盖：键盘操作路径、焦点返回、`Esc` 行为。外观不写自动化测试，由用户试用判断。
+4. 截图和测试不能代替在真实桌面上的试用。

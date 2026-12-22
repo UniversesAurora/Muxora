@@ -1,6 +1,6 @@
 # SSH 私钥存放与 Muxora 代理设计
 
-状态：设计稿，2026-10-24，用户确认方向。补充 [V0 设计 §15](v0-design.md#15-设置凭据与持久化) 的凭据规则，并与 [SSH config 修改与同步](ssh-config-sync-design.md) 配合。实现步骤见 [阶段 7.13、7.14](../roadmap/implementation/phase-7-terminal-and-sessions.md#713-私钥存放与密钥管理)。
+状态：设计稿，2026-10-24，用户确认方向。补充 [V0 设计 §15](v0-design.md#15-设置凭据与持久化) 的凭据规则，并与 [SSH config 修改与同步](ssh-config-sync-design.md) 配合。实现步骤见 [阶段 7.13、7.14](../plan/phase-7-terminal-and-sessions.md#713-私钥存放与密钥管理)。
 
 ## 1. 同类软件的做法
 

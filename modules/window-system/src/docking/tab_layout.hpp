@@ -11,7 +11,7 @@ namespace window_system {
 
 // The geometry of one tab strip, computed without widgets. Painting, clicks,
 // tooltips, drag targets and accessibility all read this one result
-// (docs/design/tab-strip-design.md, ADR 0011).
+// (docs/design/tab-strip-design.md).
 //
 // Coordinates belong to the tab area: the strip without its outer margin and,
 // for a vertical strip, without its footer. A lane is one scrolled region:

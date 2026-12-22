@@ -1,0 +1,331 @@
+# 阶段 8：界面质量
+
+**目的**：让所有临时界面、页面和窗口交互达到 [界面设计规范](../design/ui-design-system.md) 的标准，并实现侧栏临时面板的八向调整。
+
+**阶段约束**：
+
+- 每个步骤完成时按 [界面标准](../plan.md#界面标准) 检查。
+- 统一组件替换旧实现后，旧实现删除，不保留两套。
+- 现有测试按对象名查找控件的，新组件保留原对象名（例如 `CommandPalette`、`CommandPaletteSearch`）。依赖旧控件类型（如 `QTreeWidget` 接口）的断言，改成在新组件上检查同一行为。
+- 改变现有尺寸规格的步骤（8.10）要先得到用户确认。
+
+**前置关系**：8.3、8.8、8.18 需要 2.4；8.4、8.6、8.17 需要 8.3；8.5 需要 8.4；8.19 需要 8.17 和 8.18；8.11 需要 2.5；8.14 需要 2.9；8.9 最好在 3.4 之后；8.10 要用户确认；8.27 等用户补充要求。8.2、8.7、8.20 没有前置。
+
+设置页与快捷键页的界面按规范 §4.9、§4.10 分别在 [4.3](phase-4-settings.md#43-设置页由声明生成) 和 [3.8](phase-3-keybindings.md#38-快捷键编辑器重做) 中实现，本阶段不重复。
+
+---
+
+## 8.2 临时面板八向调整
+
+**目标**：临时展开面板的四条边、四个角都能调整大小；位置仍按现有对齐规则；面板贴窗口边缘时也能从外侧调整。
+
+**现状**（2026-12 核对）：Quick 的 `PeekItem` 有三个手柄：离侧栏远的一边、沿侧栏方向的一边和它们的夹角。手柄的尺寸计算已按方向写成通用形式。
+
+**涉及文件**：`modules/window-system/src/quick/peek_item.{hpp,cpp}`（`ResizeHandle`、`setEdge()`、`relayout()`）、`quick/dock_surface_item.cpp`（面板放置）、`tests/quick_rail_test.cpp`。
+
+**实现**：
+
+1. `setEdge()` 改为创建全部八个手柄。向远离面板中心的方向拖动为放大，贴边一侧同样适用；最小值沿用现有的 140×100。
+2. 位置规则不变（按触发标签对齐并限制在可用区域内），每次尺寸变化后重新放置。边的命中带宽 4，角 8×8，角优先于边，全部叠在面板边缘内侧，不增加留白。
+3. 悬停提示：悬停 300 毫秒后在对应的边画 2 像素高亮，拖动中保持，离开或松开后消失。属于新外观。
+4. 光标：上下边、左右边和两种对角各用对应的缩放光标，现有构造函数已有此逻辑。
+5. 键盘：现有“设置临时展开大小…”命令保留（8.4 后改为输入框模式）。
+
+**测试**（`quick-rail`，数据驱动 4 个侧栏 × 8 个手柄）：
+
+- 每个手柄向外拖 40 像素，对应维度增加 40（受最小值和可用区域限制），另一维度不变，向内拖则减小；拖动后位置符合对齐规则。
+- 左侧面板贴窗口左边缘时，面板左边的手柄可拖动且窗口宽度不变；在窗口可见边框外 2 像素处拖动，窗口宽度改变而面板宽度不变。
+- 原有三个手柄的断言保持通过。
+
+**状态**：未开始。2026-12 按 Quick 呈现改写。
+
+---
+
+## 8.3 浮层窗口基类
+
+**目标**：快速输入、菜单、下拉列表、工具提示、对话框共用同一种顶层窗口外观：圆角、系统阴影、主题颜色、深色边框、焦点返回。
+
+**涉及文件**：新建 `src/chrome/overlay_window.{hpp,cpp}`；`src/platform/windows/window_frame.{hpp,cpp}`（新增 `applyOverlayFrame(QWidget*)`）；`src/floating_panel.cpp`（改为基于新基类）；`src/commands/popup_menu.cpp`（`DismissOnlyMenu` 显示前调用平台函数）；测试 `tests/floating_panel_test.cpp`、新 `tests/overlay_window_test.cpp`。
+
+**实现**：
+
+1. `OverlayWindow : QWidget`，窗口标志 `Qt::Tool | Qt::FramelessWindowHint`（菜单仍是 `QMenu` 自己的 `Qt::Popup`），提供：
+   - `void showRelativeTo(QWidget* owner, OverlayAnchor anchor)`：`TopCenter`（快速输入）、`Center`（对话框）、`AtRect`（下拉、工具提示）；位置限制在所属窗口所在屏幕的可用区域内。
+   - 焦点返回：显示时记录 `QApplication::focusWidget()` 的 `QPointer`，隐藏时若该控件仍存在且可见则 `setFocus()`，否则把焦点交给所属窗口的当前窗格（调用 `WindowManager::focusPane`）。
+   - `Esc` 关闭；外部点击关闭的策略沿用 `FloatingPanelOptions`。
+2. `applyOverlayFrame()`（Windows）：
+   - `DwmSetWindowAttribute(handle, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, DWMWCP_ROUND)`；
+   - 系统阴影：先尝试 `DwmExtendFrameIntoClientArea` 设 1 像素边距（无边框窗口获得 DWM 阴影的常用做法），若在实测中无效，再改用窗口类样式 `CS_DROPSHADOW`；选定的方法和实测结果写进代码注释；
+   - 深色主题时设置沉浸式深色（2.7）。
+   - 非 Windows 平台空实现。
+3. `FloatingPanel` 改为继承 `OverlayWindow`（或组合），保留其公开 API 和“非模态、外部点击关闭且不吞掉点击”的契约；`FloatingPanelOptions` 不变。
+4. 菜单：`DismissOnlyMenu` 在 `showEvent` 中调用 `applyOverlayFrame()`；QSS 中菜单的圆角、内边距、行高按规范 §4.2。
+
+**测试**：`overlay_window_test`：各锚点的位置与屏幕边界限制；焦点返回到原控件、原控件已销毁时回到窗格内容；`Esc` 关闭。`floating_panel_test` 全部现有行通过。`desktop` 层另加一行读取 `DWMWA_WINDOW_CORNER_PREFERENCE` 确认已设置。
+
+---
+
+## 8.4 快速输入组件
+
+**目标**：实现规范 §4.1 的快速输入（列表选择与单值输入两种模式），并替换命令面板、窗口选择、标签组目标选择、临时展开大小输入、工具条移动等全部同类界面。
+
+**涉及文件**：新建 `src/quickinput/quick_input.{hpp,cpp}`、`quick_input_model.{hpp,cpp}`、`quick_input_delegate.{hpp,cpp}`、`fuzzy_match.{hpp,cpp}`、`command_history.{hpp,cpp}`；改写 `src/commands/command_dialogs.cpp`（命令面板、窗口选择）、`src/commands/tab_group_commands.cpp`（`chooseTarget` 约 77 行起）、`src/commands/peek_size_command.cpp`、`src/commands/toolbar_move_command.cpp`、`src/commands/hierarchy_commands.cpp` 中的目标选择；测试 `tests/view_commands_test.cpp`、`tests/floating_panel_test.cpp`、新 `tests/quick_input_test.cpp`、`tests/fuzzy_match_test.cpp`。
+
+**实现**：
+
+1. **模糊匹配**（`fuzzy_match`，纯函数）：
+
+   ```cpp
+   struct FuzzyMatch { int score = 0; QVector<QPair<int, int>> ranges; }; // 命中区间，用于高亮
+   std::optional<FuzzyMatch> fuzzyMatch(QStringView pattern, QStringView text);
+   ```
+
+   规则：模式中的字符按顺序出现在文本中即匹配（大小写不敏感）；得分：连续命中加分、词首（空格、`.`、`/`、大写字母、中文字符边界之后）命中加分、首字符命中加分、间隔减分。多个空格分隔的词分别匹配并合并区间。参照 VS Code `fuzzyScore` 的思路，但不追求完全相同的分数。
+
+2. **模型与绘制**：`QuickInputModel : QAbstractListModel`，条目为
+
+   ```cpp
+   struct QuickPickItem {
+       QString id; QString label; QString description; QIcon icon;
+       QVector<QKeySequence> keys; QString group; bool enabled = true;
+   };
+   ```
+
+   `QuickInputDelegate` 自绘一行：图标、标签（命中区间加粗并用 `list.highlightForeground`）、同行说明（`descriptionForeground`）、右侧按键方框（`keybindingLabel.*`，每个按键一个圆角 3 的小框，组合键之间用“+”，续键之间留空格）。分组标题行由模型插入为不可选的特殊行。不为每行创建控件。
+
+3. **QuickInput 控件**（基于 8.3 `OverlayWindow`，锚点 `TopCenter`）：
+
+   ```cpp
+   class QuickInput : public OverlayWindow {
+   public:
+       struct Step { QString title; QString placeholder; QVector<QuickPickItem> items; };
+       void showPick(Step step);                         // 列表模式
+       void showInput(QString title, QString prompt, QString value,
+                      std::function<QString(const QString&)> validate); // 输入框模式，返回错误文字
+       std::function<void(const QuickPickItem&)> activeChanged;  // 预览（例如主题）
+       std::function<void(const QuickPickItem&, Qt::KeyboardModifiers)> accepted;
+       std::function<void()> cancelled;
+   };
+   ```
+
+   每个窗口最多一个实例；打开新的替换旧的（旧的触发 `cancelled`）。多步流程由调用方在 `accepted` 中调用下一步 `showPick`，标题显示“（2/3）”，输入框为空时 `Backspace` 返回上一步。
+
+4. **命令面板**：
+   - 条目来自命令注册表；`menuWhen`（3.4）为假或 `enabled` 为假的命令默认不显示；设置 `commandPalette.showUnavailable` 为真时以禁用状态显示在最后。
+   - 分组：“最近使用”（最多 10 条）与“其他命令”。最近使用记录在 `CommandHistory`（容量 50，按执行时间）；`WindowManager` 提供 `commandHistory()`／`setCommandHistory()` 和变化信号，宿主随布局或状态文件保存。
+   - 说明列显示分类；按键显示全部绑定（最多 2 个，多余的在工具提示中）。
+   - 前缀：`>` 命令（默认）、`%` 已打开的标签（跨窗口，选中即激活）、`@` 当前标签的窗格。
+   - 保留对象名 `CommandPalette`、`CommandPaletteSearch`；列表对象名 `CommandPaletteCommands`。
+5. **窗口选择**：条目为窗口标题与类型、所属窗口族，说明列显示活动标签；对象名 `WindowSelector` 保留。
+6. **标签组目标选择**（替换三层菜单）：多步——①选择目标标签组（列出全部窗口的组，说明列为“窗口名 · n 个标签”；移动时当前组不列出）；②需要方向时选择方向（左、右、上、下，带图标）。在第①步移动选择时，在目标窗口中用 `muxora.dropTarget.*` 颜色高亮该组（复用拖拽覆盖层的绘制），关闭时清除。
+7. **输入框模式的使用**：临时展开大小（“宽 × 高”，如 `320 × 480`，留空表示该轴默认；校验范围与现有对话框相同）、移动工具条的行号、命令面板中执行带参数的重命名。
+8. 删除 `command_dialogs.cpp` 中旧的 `createDialog`、`QTreeWidget` 列表和按钮代码，删除 `peek_size_command.cpp` 中的 `QDialog::exec()`。
+
+**测试**：
+
+- `fuzzy_match_test`：匹配与不匹配、区间、得分次序（词首 > 连续 > 分散）、中英文混排、多词。
+- `quick_input_test`：键盘导航（含分组行跳过）、`Enter`／`Esc`、预览回调、多步前进与返回、输入框校验阻止提交、替换旧实例、焦点返回。
+- 现有 `view_commands_test`、`floating_panel_test` 中命令面板和窗口选择相关断言：按对象名的保持；依赖 `QTreeWidget` 的按约束修订。
+- 目标选择：键盘完成“与指定标签组交换”“移动到指定组的右侧”；高亮在选择时出现、关闭后消失。
+
+---
+
+## 8.5 标签行内重命名
+
+**涉及文件**：`src/docking/tab_strip.{hpp,cpp}`、`src/docking/edge_strip.cpp`、`src/custom_chrome.cpp`（`tab.rename` 约 390–405 行）、测试 `tests/tab_strip_layout_test.cpp` 或新 `tests/tab_rename_test.cpp`。
+
+**实现**：
+
+1. 中央与固定组的标签：`tab.rename` 无 `title` 参数时，在标签位置覆盖一个 `QLineEdit`（与标签同尺寸，选中全部文字），`Enter` 或失焦提交、`Esc` 取消；提交时调用 `renameTab`。标签条滚动或布局刷新时取消编辑。
+2. 收纳条标签（竖排）和命令面板入口：使用 8.4 的输入框模式。
+3. 双击标签不触发重命名（与 VS Code 一致）；右键菜单“重命名…”和 `F2`（`when: tabFocus`，阶段 3 之后）触发。
+4. 删除 `QInputDialog::getText` 调用。
+
+**测试**：行内编辑提交、取消、失焦提交、空标题处理（与现有 `renameTab` 规则一致）、编辑中关闭标签不崩溃、编辑中布局刷新取消编辑。
+
+---
+
+## 8.6 统一对话框
+
+**涉及文件**：新建 `src/chrome/message_dialog.{hpp,cpp}`；公开到 `include/window_system/`（宿主需要用于关闭确认）；`src/app/main.cpp`（关于对话框）。
+
+**实现**：
+
+```cpp
+struct DialogButton { QString text; QString id; bool primary = false; };
+struct MessageDialogOptions {
+    enum class Severity { Info, Warning, Error } severity = Severity::Info;
+    QString title; QString detail; QVector<DialogButton> buttons; // 按显示顺序；主要按钮在左
+    QString cancelId;                                             // Esc 返回的按钮
+};
+// 非阻塞：立即返回；结果通过回调。所属窗口关闭时以 cancelId 回调。
+void showMessageDialog(QWidget* owner, MessageDialogOptions options, std::function<void(QString buttonId)> done);
+```
+
+外观按规范 §4.3（基于 8.3 浮层，锚点 `Center`，对所属窗口模态）。“关于 Muxora”改用此组件。阶段 5.2 的未保存确认使用它。
+
+**测试**：按钮顺序与默认、`Enter`／`Esc`、所属窗口关闭时的回调、回调中销毁所属窗口不崩溃。
+
+---
+
+## 8.7 改用 Windows 系统通知
+
+> 不做通知中心，也不做程序内的自绘提示（[界面规范 §4.4](../design/ui-design-system.md#44-通知使用-windows-系统通知)）。
+
+**涉及文件**：`src/app/script_services.cpp`（`ui.notify` 现在用非模态 `QMessageBox`，约 104–136 行）；新建 `src/platform/windows/system_notification.{hpp,cpp}`；`src/app/tests/scripting_test.cpp`。
+
+**实现**：
+
+1. 平台层接口：
+
+   ```cpp
+   struct SystemNotification { QString title; QString text; QString tag; }; // tag 用于点击后定位窗口或标签
+   bool showSystemNotification(const SystemNotification& n, std::function<void(QString tag)> activated);
+   ```
+
+2. Windows 实现，按下面的顺序评估并在代码注释中记录选择：
+   - **首选 WinRT 通知**（`Windows.UI.Notifications.ToastNotificationManager`）：未打包的桌面程序需要应用标识：启动时调用 `SetCurrentProcessExplicitAppUserModelID(L"Muxora.Muxora")`，并在 `HKCU\Software\Classes\AppUserModelId\Muxora.Muxora` 下登记显示名（应用目前没有图标，按 AGENTS.md 暂不设计 logo，先不设图标）。项目使用 MSVC，可以直接用 Windows SDK 自带的 C++/WinRT 头文件；确实调用不通时用下一种。
+   - **备选**：`QSystemTrayIcon::showMessage`。Windows 10／11 会把它显示为系统通知，但需要一个托盘图标；只在有通知时显示托盘图标，通知消失后隐藏。
+3. 点击通知：激活 Muxora，按 `tag` 切到对应窗口或会话标签。
+4. `ui.notify` 改为调用 `showSystemNotification`；参数 `title`、`text` 保持兼容，`timeout_ms` 不再有意义（系统决定显示时长），接受但忽略，并在 `lua-guide.md` 中说明。删除程序内 `QMessageBox` 通知及其数量上限。
+5. 阶段 7 的“命令完成”“后台响铃”通知复用同一接口，只在 Muxora 不在前台时发出，并调用 `FlashWindowEx` 闪烁任务栏按钮；设置项 `terminal.notifications.enabled`。
+6. 系统“勿扰”或用户关闭了 Muxora 的通知时，系统会自行不显示，Muxora 不另做处理。
+
+**测试**：平台接口用可注入的实现做单元测试（参数、`tag` 回调、前后台判断）；`scripting_test` 中原来检查 `LuaNotification` 消息框的断言改为检查系统通知调用（参数、长度限制、非法参数报错保持不变）——这是用户要求的行为变化；真实系统通知的显示在桌面上试用确认，并在预览说明中如实记录。
+
+---
+
+## 8.8 空工作区
+
+**涉及文件**：`src/docking/dock_surface.cpp`（`EmptyWorkspace` 标签，约 106 行）。
+
+**实现**：中央显示若干常用命令（新建标签、命令面板、设置、键盘快捷方式；业务阶段加入“打开会话”），每行左侧是命令名（可点击执行）、右侧是按键方框；命令列表由宿主通过 `setEmptyWorkspaceCommands(QStringList)` 指定，默认包含模块内的三个。文字颜色 `descriptionForeground`，居中，不显示图标或插图。
+
+**测试**：点击执行命令；按键显示随绑定变化更新；宿主自定义列表。
+
+---
+
+## 8.9 菜单结构、右键菜单顺序与文案
+
+**涉及文件**：`src/commands/command_menus.cpp`、`src/app/main.cpp`（应用命令的菜单路径）、两个翻译文件、`tests/menu_structure_test.cpp`、`tests/sidebar_menu_test.cpp`。
+
+**实现**：
+
+1. 主菜单调整为：文件、编辑、视图、窗口（合并原“布局”和“窗口”）、工具、帮助；“会话”“终端”菜单在阶段 7 加入。
+2. “编辑”菜单的通用命令：`edit.undo`、`edit.redo`、`edit.cut`、`edit.copy`、`edit.paste`、`edit.selectAll`、`edit.find`。实现为“转发给当前焦点控件”：`QLineEdit`、`QTextEdit`、`QPlainTextEdit` 调用其同名槽；内容控件可以通过动态属性 `windowSystemEditActions` 声明支持的操作，或实现一个小接口（`EditTarget`）由模块查找。没有可用目标时命令禁用。
+3. 标签右键菜单按规范 §4.2 重新分组：关闭组 → 固定与颜色 → 移动与拆分 → 转换 → 所在标签组 → 复制标题。
+4. 文案检查：写一个测试遍历所有命令，检查：需要进一步输入的命令（打开快速输入或对话框的）标题以“…”结尾，其他命令不以“…”结尾；标题不以句号结尾；同一命令在菜单中显示的文字与命令标题一致。需要输入的命令在注册时用一个标志声明（`Command` 增加 `bool opensInput = false;`）。
+5. 菜单结构变化是用户可见的规格变化，`menu_structure_test` 的预期按新结构修订——这属于需求变化而不是放宽测试，在提交说明中引用本文档和用户要求。
+
+**测试**：菜单结构新预期；编辑命令对 `QLineEdit`、`QPlainTextEdit` 生效、无目标时禁用；文案检查。
+
+---
+
+## 8.10 尺寸规格统一
+
+**内容**：按规范 §2.2 统一菜单行高、输入控件高度等。现有测试中写明了部分尺寸（例如工具条、临时标题），修改它们属于规格变化。
+
+状态栏已单独完成（2026-10-19，用户确认按 VS Code 改为 22）：`ThemeMetrics::statusHeight` 默认值改为 22 并真正生效，字体更大时仍随字体撑高。之前该度量未被使用，实际高度为字体高度 + 6（默认字体下 21）。
+
+**做法**：先列出所有与规范不一致的尺寸及其测试位置（`grep -rn "23\b\|setFixedHeight" modules/window-system/src`，再逐个核对），整理成一张“现值 → 规范值 → 受影响测试”的表，提交给用户确认；确认后再改代码和测试预期。
+
+---
+
+## 8.11 界面字体渲染核查
+
+**目标**：界面文字按 [界面设计规范 §2.4](../design/ui-design-system.md#24-字体) 跟随系统 ClearType 设置，在常见缩放下清晰。
+
+**前置**：2.5（组件画廊，用于逐组件检查）。
+
+**实现**：
+
+1. 确认程序实际使用的字体引擎是 DirectWrite（Qt 6.12 在 Windows 上的默认），记录 `QFontDatabase`／平台插件报告的引擎，写进提交说明。
+2. 全仓库检查：没有 `QFont::NoSubpixelAntialias`、`QT_QPA_PLATFORM` 的 `fontengine` 参数或其他关闭子像素抗锯齿的设置；带文字的窗口、弹窗、面板没有设置 `WA_TranslucentBackground`（拖动预览等不带正文的半透明窗口除外，列出清单）。
+3. 组件画廊在 100%、150%、200% 缩放下，分别在系统 ClearType 开启和关闭时截图，逐组件检查发虚、彩边和截断。
+
+**测试**：自动测试检查带文字的主要窗口和弹窗没有半透明背景属性；在 ClearType 开启时对一个已知按钮文字截图，断言存在子像素彩色像素（说明 ClearType 生效），关闭时断言没有（测试中通过 `SystemParametersInfo` 读取当前设置，只读不改；当前设置不满足某一项时该项写明跳过原因，不改系统设置）。
+
+---
+
+## 8.14 可访问性核查
+
+**目标**：自绘控件在屏幕阅读器和键盘下可用。高对比主题由 2.9 负责。
+
+**前置**：2.9。
+
+**涉及文件**：`docking/tab_strip.cpp`、`docking/edge_tab_button.cpp`、`docking/edge_strip.cpp`、设置页和快捷键页的自绘控件。
+
+**做法**：用 Windows 讲述人逐个检查标签条、收纳条、临时面板、设置页：可访问名称和角色、选中与展开状态、焦点移动时的朗读；用 `QAccessible` 接口写自动化断言（名称、角色、状态、子项数），朗读效果的人工检查结果写进步骤状态。发现的问题在本步骤内修复。
+
+---
+
+## 8.17 状态项的点击与悬停
+
+**目标**：按 [通用窗口系统设计 §7.3](../design/window-system-design.md#73-状态项的点击与悬停) 让状态项像 VS Code 一样可点击、可定义悬停。用户 2026-10-24 提出。
+
+**前置**：8.3（浮层基类）。
+
+**涉及文件**：`include/window_system/custom_chrome.hpp`（`StatusItem` 增加图标、对齐、优先级、强调、点击和悬停行为）、`src/chrome/` 中的状态栏、`window-system-lua` 的状态项接口和 Lua 指南、新测试 `tests/status_item_test.cpp`。
+
+**实现**：
+
+1. `StatusItem` 增加字段；点击行为三选一（命令、弹出面板工厂、快速选择列表），悬停二选一（普通提示、富悬停面板工厂）。面板每次打开时创建、关闭后销毁。
+2. 弹出与富悬停面板用 8.3 的浮层：贴状态项上方，左对齐，屏幕边缘向内移；点外面或 Esc 关闭并恢复焦点；同一窗口只开一个；再次点击同一项关闭。富悬停延迟出现，指针在状态项和面板之间移动时不关闭。
+3. 空间不够时按优先级把低优先级项收进溢出按钮。
+4. Lua 用描述式内容（文字、列表、进度条、按钮）。
+
+**测试**：三种点击行为和两种悬停行为；面板位置（四个屏幕边缘、混合 DPI 下用缩放模拟）；Esc 与外部点击后焦点；重入（回调中删除状态项或关闭窗口）；溢出顺序。浅色、深色、黑色三套主题截图审查。
+
+---
+
+## 8.18 窗格活动：接口与标签显示
+
+**目标**：按 [窗格活动设计](../design/pane-activity-design.md) 在窗口模块里提供 `setPaneActivity()`、汇总查询和变化通知，并在标签、收纳条、标签列表和悬停提示上显示。不依赖终端，用测试和 Lua 驱动。
+
+**前置**：2.4（颜色 ID）。终端识别协议在 7.15。
+
+**涉及文件**：`include/window_system/`（新 `pane_activity.hpp`）、`window_manager.{hpp,cpp}`（按窗格保存、随窗格移动、汇总）、`docking/tab_strip.cpp`（图标位置的进度环和状态图标、关闭按钮位置的备用显示、底色、提示）、收纳条、主题颜色 ID、Lua 接口 `muxora.pane.report`／`notify`、新测试 `tests/pane_activity_test.cpp`。
+
+**实现**：
+
+1. 数据：状态、进度、命令时长、未读通知（设计 §2）；汇总按“最需要你”排序。
+2. 显示（设计 §4.1，用户 2026-10-24 确认）：标签显示图标时换图标；不显示图标时画在关闭按钮位置，悬停换回关闭按钮，标签宽度不变。只有等你处理、出错和未读通知改底色，活动标签不改。不确定进度的旋转动画在窗口隐藏或最小化时停止。
+3. 清除规则：用户看到并聚焦该窗格时清除完成、出错和未读通知。
+
+**测试**：汇总优先级；窗格移到别的标签、窗口、侧栏后状态跟随；从没显示过的标签也显示指示；清除规则；动画在隐藏时停止；三套主题截图。
+
+---
+
+## 8.19 状态栏活动项与跳转
+
+**目标**：状态栏“活动”项（未读数、进度汇总、点开后的窗格列表）和 `workspace.nextAttention` 命令，见 [窗格活动设计 §4.2](../design/pane-activity-design.md#42-状态栏)。系统通知、任务栏进度和闪烁在 [8.7](#87-改用-windows-系统通知) 里接入同一份汇总。
+
+**前置**：8.17、8.18。
+
+---
+
+## 8.20 测试审计
+
+**目标**：按 [测试](../testing.md) 的标准逐个检查现有套件，让测试代码变少、桌面层变少，而用户会遇到的错误仍有用例防住。现状：测试源码约 4.5 万行，和产品代码差不多；113 个套件，Release 全量约 11 分钟；多数套件要独占桌面。
+
+**做法**：
+
+1. 列一张临时的表：套件、对应的功能、标签、用时、行数、结论。结论四选一：**保留**；**合并**到同一功能的套件；**下移**到更低一层；**删除**。用途没查清的先标“待查”，查不清就保留。标签栏相关套件已随重做按标准写过，只检查有没有重复。
+2. 先处理收益最大的：用时最长的（`quick-settings`、`quick-strip-drag`、`quick-drag-presentation`、`quick-tab-viewport`、`quick-drag-drops`、`lua-lifecycle`），以及超过 1000 行的源码。
+3. 逐个用例问：防住哪种用户会遇到的错误？更低一层是不是已经有了？检查的是不是实现细节或静态外观？同一逻辑的一串相似用例能不能变成一张数据表？
+4. 需要界面对象才能测的规则，先抽成纯函数，再把组合移到 `model` 层，桌面层只留接线。
+5. 一组一个提交，说明里写删了什么、依据哪一条、由谁覆盖。不和修复混在一起。
+
+**完成标准**：每个套件都有结论并已执行；前后的用例数、行数、全量用时和桌面层用时写进最后一个提交；全量测试经用户授权后通过。
+
+---
+
+## 8.27 菜单与浮动面板重做
+
+**目标**：重新设计全部菜单（主菜单、右键菜单、下拉菜单）和各种浮动面板，带 iOS／macOS 那样能透出背后颜色的磨砂玻璃质感，风格与新的标签栏和卡片一致。用户 2026-10-25 提出，需求还要细化。
+
+**前置**：开始前先提醒用户补充需求，再写设计。会影响 8.3 浮层基类和 8.4 快速输入的外观部分。
+
+**状态**：未开始，等用户补充需求。
+
+---

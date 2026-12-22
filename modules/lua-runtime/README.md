@@ -6,7 +6,7 @@ Qt Core 与官方 Lua 5.5.1 的嵌入运行时。它不依赖窗口、终端、S
 
 本地脚本使用完整 Lua 标准库，没有时间、指令数或 Lua 堆内存预算。`cancelAll` 请求停止当前和已排队的任务；正常运行只保留计数检查和用户请求的钩子事件，停止后才加密检查，保护调用、嵌套协程和用户 debug 钩子不能吞掉停止请求。保留的用户协程在新任务中恢复后回到正常检查频率。用户协程内的宿主调用逐层转发私有让出标记，普通 `coroutine.yield` 仍保持标准的参数和返回值。`debug.sethook`／`gethook` 保存用户钩子的函数、事件和计数，不移除运行时的停止检查。
 
-宿主传输仍有边界，防止界面线程被队列和大量数据占满；默认上限及理由见 [Lua 使用说明](../../docs/development/lua-guide.md#队列传输与资源计数)，独立宿主可通过 `RuntimeLimits` 调整。这些边界不限制脚本内部的字符串、表、标准 `load` 或模块加载。`memoryBytes`、`peakMemoryBytes`、`pendingJobs`、`pendingRejections`、`retainedCallbacks` 提供实际计数。两条任务队列在回执发出前释放对应名额；排空后可以继续提交。
+宿主传输仍有边界，防止界面线程被队列和大量数据占满；默认上限及理由见 [Lua 使用说明](../../docs/lua-guide.md#队列传输与资源计数)，独立宿主可通过 `RuntimeLimits` 调整。这些边界不限制脚本内部的字符串、表、标准 `load` 或模块加载。`memoryBytes`、`peakMemoryBytes`、`pendingJobs`、`pendingRejections`、`retainedCallbacks` 提供实际计数。两条任务队列在回执发出前释放对应名额；排空后可以继续提交。
 
 传输保留 JSON `null` 与 Lua `nil` 的区别：显式空值在 Lua 中为不可变哨兵，可原样放回列表或对象；不会删除字段、缩短数组。无效 `QVariant` 仍对应 `nil`；其他 userdata、指针和稀疏／混合表继续拒绝。
 
@@ -16,4 +16,4 @@ Qt Core 与官方 Lua 5.5.1 的嵌入运行时。它不依赖窗口、终端、S
 
 Lua 标准库中的本地算法不能被指令 hook 强制抢占，这不是恶意代码的进程隔离。Lua 按 C++ 静态链接，不支持外部 C 模块；`package.cpath` 为空，`package.loadlib` 保留。垃圾回收钩子的嵌入适配见 [依赖说明](../../third_party/lua/README.md)。实际测试结果见项目预览记录，不能把存在测试入口当作已经通过。
 
-运行时自有诊断使用 Qt Core 的翻译接口和 `LuaRuntime` 上下文，中英文目录 `translations/lua_runtime_*.ts` 编进本库的资源。`lua_runtime::translationCatalog()` 返回目录前缀，宿主和自己的目录一起加载（窗口宿主用 `TranslationManager::addCatalog()`）；不加载时显示英文源文本。目录用 CMake 的 `lua_runtime_lupdate`、`lua_runtime_lrelease` 维护。用户脚本的 `print`、`error`、标准 Lua 错误和堆栈内容不按最终字符串匹配翻译；覆盖维护见 [翻译检查](../../docs/development/testing-design.md#翻译覆盖)。
+运行时自有诊断使用 Qt Core 的翻译接口和 `LuaRuntime` 上下文，中英文目录 `translations/lua_runtime_*.ts` 编进本库的资源。`lua_runtime::translationCatalog()` 返回目录前缀，宿主和自己的目录一起加载（窗口宿主用 `TranslationManager::addCatalog()`）；不加载时显示英文源文本。目录用 CMake 的 `lua_runtime_lupdate`、`lua_runtime_lrelease` 维护。用户脚本的 `print`、`error`、标准 Lua 错误和堆栈内容不按最终字符串匹配翻译；覆盖维护见 [翻译检查](../../docs/testing.md)。

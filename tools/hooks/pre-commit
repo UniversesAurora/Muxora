@@ -1,0 +1,7 @@
+#!/bin/sh
+# Checks the documents when a commit could have broken them: Markdown changed,
+# or a file that they may mention was deleted or renamed.
+if git diff --cached --quiet -- '*.md' && git diff --cached --quiet --diff-filter=DR; then
+    exit 0
+fi
+exec python tools/check-docs.py --staged

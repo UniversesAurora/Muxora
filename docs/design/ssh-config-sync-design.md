@@ -1,6 +1,6 @@
 # SSH config 修改与同步设计
 
-状态：设计稿，2026-10-19。修订 [V0 设计 §5](v0-design.md#5-会话管理与-ssh-config) 的只读规则：默认仍然只读，用户可以在设置中打开两个独立选项。实现步骤见 [阶段 7.4h–7.4m](../roadmap/implementation/phase-7-terminal-and-sessions.md#74-会话目录与-ssh-config)。
+状态：设计稿，2026-10-19。修订 [V0 设计 §5](v0-design.md#5-会话管理与-ssh-config) 的只读规则：默认仍然只读，用户可以在设置中打开两个独立选项。实现步骤见 [阶段 7.4h–7.4m](../plan/phase-7-terminal-and-sessions.md#74-会话目录与-ssh-config)。
 
 ## 1. 两个选项
 

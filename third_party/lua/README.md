@@ -15,4 +15,4 @@ file and fails configuration if the exact pinned adaptation site disappears.
 Lua upgrades must review the site and rerun the stop-request, finalizer, OOM and
 shutdown regressions. No test expectations or time limits are relaxed for this
 adaptation. Scripts have the full standard library, including `debug`; user hooks
-set with `debug.sethook` run alongside the runtime's own stop check (ADR 0008).
+set with `debug.sethook` run alongside the runtime's own stop check.

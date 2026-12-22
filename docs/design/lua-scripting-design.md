@@ -10,7 +10,7 @@ Lua 是应用的用户编程接口。快捷键、菜单、命令面板和工具�
 
 采用官方 Lua 5.5.1 与其嵌入 API，固定官方源码版本，在构建目录编译进程序；用户不必安装解释器。适配层只处理受控值转换、保护调用、回调引用和线程调度，不另写语言解析器。Lua 以 C++ 模式构建，避免 Lua 错误跳转跨过 C++ 对象析构。[Lua 下载与源码](https://www.lua.org/download.html)、[Lua 5.5 手册](https://www.lua.org/manual/5.5/)
 
-嵌入构建对垃圾回收有一处明确改动：`__gc` 执行期间保留指令 hook，防止无限终结函数阻塞取消或关闭 VM。CMake 只生成该文件的构建目录副本，并核验固定版本中的改动位置；上游压缩包不变。用户 debug 钩子的内部调度还依赖固定版本的 Lua 线程状态，升级时须复核钩子共存、请求停止、OOM、终结函数和关闭回归，详见 [依赖说明](../../third_party/lua/README.md)。决定的理由见 [ADR 0002](../adr/0002-lua-as-cxx-with-gc-hook.md)。
+嵌入构建对垃圾回收有一处明确改动：`__gc` 执行期间保留指令 hook，防止无限终结函数阻塞取消或关闭 VM。CMake 只生成该文件的构建目录副本，并核验固定版本中的改动位置；上游压缩包不变。用户 debug 钩子的内部调度还依赖固定版本的 Lua 线程状态，升级时须复核钩子共存、请求停止、OOM、终结函数和关闭回归，详见 [依赖说明](../../third_party/lua/README.md)。决定的理由见 [现行决定：Lua 按 C++ 编译](../decisions.md#lua-按-c-编译)。
 
 没有引入自动映射整个 Qt 对象图的绑定层。当前边界使用字符串、布尔、数值、数组、对象表及稳定 UUID，不让脚本保存窗口指针。这样窗口移动、关闭、恢复和脚本重载均能在调用时重新检查目标。
 
@@ -37,7 +37,7 @@ Neovim 的 Lua 接口采用命名空间组织、统一命令、用户配置和�
 
 任务连续执行超过 2 秒时，应用显示可点击停止的“Lua 脚本运行中”状态；任务结束后清除提示。标准库的阻塞 C 调用（例如 `os.execute` 等待子程序）不支持强制抢占，返回后才响应停止。期间其他脚本等待，GUI 继续处理事件。重载超过 2 秒未完成时报告“脚本仍在运行，已请求停止”；应用退出最多等待 Lua 线程约 2 秒，不强杀线程。
 
-跨线程传输、日志和宿主贡献仍有数量和字节上限，避免主线程暂时无法接收时无限积压，具体值及原因见 [Lua 使用说明](../development/lua-guide.md#队列传输与资源计数)。多任务挂起与交互调用在阶段 9.1 单独扩展。
+跨线程传输、日志和宿主贡献仍有数量和字节上限，避免主线程暂时无法接收时无限积压，具体值及原因见 [Lua 使用说明](../lua-guide.md#队列传输与资源计数)。多任务挂起与交互调用在阶段 9.1 单独扩展。
 
 宿主数据中的显式 JSON 空值与缺失值分别传输；列表中的空项和对象中的空字段往返后仍存在，不因 Lua `nil` 语义丢失。其他 userdata 和指针不作为普通宿主参数接受。
 
@@ -48,13 +48,13 @@ Neovim 的 Lua 接口采用命名空间组织、统一命令、用户配置和�
 
 ## 完整标准库与模块加载
 
-按 [ADR 0008](../adr/0008-full-standard-library-for-local-scripts.md)，`luaL_openlibs` 打开全部 Lua 标准库，包括 `io`、`os`、`debug`、`package`／`require`、`coroutine`、`load`、`string.dump` 和 `collectgarbage`。`load`、标准文件加载器支持 Lua 二进制块；不提供 `module.read` 宿主接口。文件读写、shell 命令和纯 Lua 模块使用标准加载与缓存规则，`muxora.*` 负责窗口和应用特有能力。
+按 [现行决定：本地脚本使用完整标准库](../decisions.md#本地脚本使用完整标准库)，`luaL_openlibs` 打开全部 Lua 标准库，包括 `io`、`os`、`debug`、`package`／`require`、`coroutine`、`load`、`string.dump` 和 `collectgarbage`。`load`、标准文件加载器支持 Lua 二进制块；不提供 `module.read` 宿主接口。文件读写、shell 命令和纯 Lua 模块使用标准加载与缓存规则，`muxora.*` 负责窗口和应用特有能力。
 
 初始化时，在默认 `package.path` 之前加入 `<用户Lua目录>/?.lua` 和 `<用户Lua目录>/?/init.lua`，使用标准搜索器与 `package.loaded` 缓存。脚本可以修改搜索路径和缓存；重载 VM 清除旧缓存。原来的目录边界、严格 UTF-8 和 1 MiB 模块大小检查取消，标准加载器按 Lua 自身规则处理文件。应用的 `init.lua`／运行文件入口仍通过 UTF-8 文本传输，受 64 MiB 直接源代码上限约束。
 
 `package.cpath` 初始为空；`package.loadlib` 保留并返回标准加载错误。Lua 以 C++ 静态链接，没有外部模块可链接的 Lua DLL，不支持 C 模块。这是构建与 ABI 约束，不是对本地脚本的权限限制。
 
-宿主调用让出使用私有标记，`coroutine.resume`／`wrap` 逐层转发标记，并保留普通让出的返回值。引导脚本用 Lua 实现 `require` 的调度，按顺序使用标准 `package.searchers` 并以模块名、加载器数据调用返回的加载器；模块顶层和自定义 Lua 搜索器可以调用 `muxora.*` 并等待宿主回执。缓存命中、`nil`／`false`、加载器数据返回值、缺失模块错误与循环加载均保持标准语义。真正不可让出的 C 回调位置仍须在提交宿主请求前拒绝，不能先产生副作用。用法见 [Lua 使用说明](../development/lua-guide.md#标准库与模块)。
+宿主调用让出使用私有标记，`coroutine.resume`／`wrap` 逐层转发标记，并保留普通让出的返回值。引导脚本用 Lua 实现 `require` 的调度，按顺序使用标准 `package.searchers` 并以模块名、加载器数据调用返回的加载器；模块顶层和自定义 Lua 搜索器可以调用 `muxora.*` 并等待宿主回执。缓存命中、`nil`／`false`、加载器数据返回值、缺失模块错误与循环加载均保持标准语义。真正不可让出的 C 回调位置仍须在提交宿主请求前拒绝，不能先产生副作用。用法见 [Lua 使用说明](../lua-guide.md#标准库与模块)。
 
 `os.exit` 替换为宿主 `app.exit` 调用，应用执行 `application.exit`，先保存工作区再申请窗口关闭许可。退出码与 `close` 参数忽略；关闭被拒绝时返回 `false`。独立宿主未提供该方法时返回未知方法错误，不能直接调用 C `exit()` 跳过保存与线程清理。
 
@@ -64,7 +64,7 @@ Windows 应用清单声明 UTF-8 进程代码页，使支持该声明的系统�
 
 Lua 的 `windows.set_state` 使用 `window.minimize`、`window.maximize`、`window.restore` 统一命令；`windows.state` 分别返回最小化、最大化状态和当前全屏范围。全屏范围继续由 `windows.set_mode` 管理，避免把最大化与全屏混为一种状态。
 
-`ui.command_palette` 与 `ui.window_selector` 接受 `modal`、`dismiss_on_outside` 布尔选项，默认非模态且外点关闭。面板策略沿用 WindowSystem 的 `FloatingPanelOptions`；打开面板不阻塞脚本，也不创建嵌套事件循环。当前 API 用法见 [Lua 使用说明](../development/lua-guide.md#窗口状态与浮动面板)。
+`ui.command_palette` 与 `ui.window_selector` 接受 `modal`、`dismiss_on_outside` 布尔选项，默认非模态且外点关闭。面板策略沿用 WindowSystem 的 `FloatingPanelOptions`；打开面板不阻塞脚本，也不创建嵌套事件循环。当前 API 用法见 [Lua 使用说明](../lua-guide.md#窗口状态与浮动面板)。
 
 ## 配置与键盘入口
 

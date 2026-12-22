@@ -1,0 +1,57 @@
+# 开发环境
+
+## 工具链
+
+需要 PowerShell 7、Python 3.10 以上、Git，Visual Studio 2022 的 C++ 桌面开发工作负载，以及 Qt 6.12 的 MSVC 2022 64-bit 套件（用 Qt Online Installer 安装，包含 Linguist，CMake 和 Ninja 用 Qt 自带的）。SDK 放在仓库外。
+
+`tools/toolchain.ps1` 供各脚本共用。它按 `-QtRoot` 参数、环境变量 `QT_ROOT`、仓库旁的 `../sdk/Qt/<版本>/msvc2022_64`、不提交的 `.local/sdk.json` 的顺序找套件，载入 Visual Studio 环境，核对编译器版本，编译器换了会先清空构建目录。首次配置会下载固定版本的 Lua 源码。
+
+升级 Qt 时与旧版本并行安装，用单独的构建目录验证，通过后再切换。
+
+`.local/environment.md` 写明本机的 Qt 源码、调试符号、离线文档、编译器、调试器和 `reference/` 里各项目的位置。没有这个文件时到 Qt 根目录下找：`<版本>/Src/`、`Docs/`、`Examples/`，套件的 `bin/*.pdb`。
+
+## 构建和运行
+
+```powershell
+pwsh tools/build.ps1 -Configuration Debug -Run
+```
+
+| 参数 | 作用 |
+| --- | --- |
+| `-Configuration Debug` / `Release` | 构建类型，产物在 `out/build/dev-debug`、`out/build/dev-release` |
+| `-QtRoot <path>` | 指定 Qt 套件 |
+| `-Test`、`-TestLabel <regex>` | 构建后跑测试；只跑某一层，见 [测试](testing.md#怎么跑) |
+| `-Run`、`-RunArguments <参数>` | 构建后启动并传参数。构建目录里的程序不带 Qt 运行库，要经 `-Run` 启动 |
+| `-Package` | 更新部署目录 |
+
+程序的启动参数：`--fresh` 从初始布局开始，`--state-dir <path>` 用单独的状态目录，`--command <id>` 执行一个命令。试新功能或排查时用单独的状态目录，不动用户的布局。
+
+`compile_commands.json` 和 `.pdb` 在构建目录里。
+
+## 部署和打包
+
+```powershell
+pwsh tools/build.ps1 -Configuration Release -Package
+```
+
+固定覆盖 `out/package/muxora-preview/`，保留 `data/` 和未知文件；程序正在运行时脚本会停下说明。用户从这里试用。
+
+需要交给别人时用 `tools/package-portable.ps1`，要装 7-Zip，产物是 `out/dist/Muxora-preview-windows-x64.7z`。默认包含全量测试和启动检查，要经桌面隔离运行；`-Validation Archive` 只检查压缩包，不能说成通过了验证。包里的空 `data/` 目录让程序把状态存在自己旁边。
+
+`tools/verify.ps1` 是发布前的完整验证：翻译检查、Debug 和 Release 测试、模块独立构建、安装后的 C++ 和 Lua 外部宿主、部署程序的启动、退出和恢复。`-ReleaseOnly` 省去 Debug。
+
+## 测量性能
+
+- `pwsh tools/bench.ps1 -Name <名字> -Scenario <场景>`：大量标签下的布局操作，结果在 `out/test-results/bench-<名字>.json`。
+- `window-system-quick-workspace-benchmark`：完整工作区的帧间隔，场景见 [模块说明](../modules/window-system/README.md)。要显示窗口，经 `quiet-desktop.ps1 -Elevate` 运行。
+- 用 Release，同一台机器，改动前后各三轮，期间不编译。
+- 看哪一帧慢、慢在哪：`QT_LOGGING_RULES=qt.scenegraph.time.*=true`。先分开记录命令、同步、资源准备和提交间隔，再下结论。
+
+## 排查
+
+- **测试崩溃**：不加 `-o`，把标准输出和标准错误都存到文件，末尾有异常地址和调用栈。
+- **谁触发了某个事件**：在临时代码里装应用级事件过滤器，遇到目标事件时 `DebugBreak()`，用 `cdb -g -c "k 40; q" <程序> <用例>` 看调用栈。装了 Qt 调试符号时能看到 Qt 内部的函数。
+- **悬停、命中或绘制异常，重启才恢复**：先用 `EnumChildWindows` 看有没有出现原生子窗口。正常只有一个顶层窗口。
+- **点击没反应**：先看窗口有没有 `WS_DISABLED`，再看 `QGuiApplication::modalWindow()` 和 `GetCapture()`。
+- **只能手动复现**：复现一次后，改写成用模块 API 按同样顺序操作的测试，再逐步删掉不必要的步骤。
+- **同一套件单独通过、整批失败**：保留整批的原始报告，围绕失败的边界记录状态，不加额外输入。

@@ -1,8 +1,8 @@
 # Muxora V0 设计文档
 
-状态：产品行为、技术选型和实现边界的设计基线。窗口系统首个预览开始开发；当前实现与验证范围见 [预览说明](../development/window-system-preview.md)。文中的远程业务及第三方能力仍需分别完成构建与集成验证。
+状态：产品行为、技术选型和实现边界的设计基线。窗口系统已有首个预览，远程业务还没接入。文中的远程业务及第三方能力仍需分别完成构建与集成验证。
 
-本文件保留产品与架构总览。详细规则见 [通用窗口系统设计](window-system-design.md)、[工作区与导航设计](workspace-design.md)、[设置与命令设计](settings-and-commands-design.md)、[终端 Normal 与选择模式](terminal-mark-mode-design.md)、[工程、资源与依赖设计](../development/engineering-design.md) 和 [自动化测试与质量要求](../development/testing-design.md)。
+本文件保留产品与架构总览。详细规则见 [通用窗口系统设计](window-system-design.md)、[工作区与导航设计](workspace-design.md)、[设置与命令设计](settings-and-commands-design.md)、[终端 Normal 与选择模式](terminal-mark-mode-design.md)、[工程、资源与依赖设计](../code.md) 和 [自动化测试与质量要求](../testing.md)。
 
 默认拖出轻量浮窗、转换完整窗口、整窗合并及拖拽唤起被遮挡目标的规则，见 [双窗口形态与跨窗口拖拽](floating-window-design.md)。
 
@@ -24,7 +24,7 @@ V0 窗口壳与全部应用内控件的视觉以用户提供的 Visual Studio 20
 - **操作迅速**：网络、目录扫描和传输不阻塞界面；标签组、组内标签与窗格有分别定义的键盘导航。
 - **键盘驱动**：公开操作统一为命令，全部可绑定快捷键；命令面板、上下文规则、多键序列与终端本地 Normal／Visual 模式共同覆盖主要工作流。
 - **节约资源**：不保存重复历史、不无限积累缓存或消息；已确认泄漏、无界增长和普通操作阻塞属于发布阻断项。
-- **采用原生桌面技术**：界面用 Qt Quick（[ADR 0013](../adr/0013-qt-quick-rendering.md)），不引入 Electron 或 Qt WebEngine 作为终端运行环境。
+- **采用原生桌面技术**：界面用 Qt Quick（[现行决定：Qt Quick 呈现](../decisions.md#qt-quick-呈现)），不引入 Electron 或 Qt WebEngine 作为终端运行环境。
 - **复用成熟底层**：SSH、加密、认证、SFTP、VT 解析、终端状态和输入协议交给第三方组件。
 - **统一功能**：终端和文件管理共享会话身份、连接上下文和操作入口。
 - **窗口系统可复用**：窗口、标签、窗格、条带与样式具有独立公开 API，不依赖 SSH、Ghostty 或 Muxora 业务。
@@ -56,7 +56,7 @@ V0 窗口壳与全部应用内控件的视觉以用户提供的 Visual Studio 20
 
 | 层次 | V0 建议 | 使用理由及边界 |
 | --- | --- | --- |
-| 桌面界面 | C++20、Qt 6、Qt Quick | 原生编译，平台集成成熟，便于自定义外观（[ADR 0013](../adr/0013-qt-quick-rendering.md)）。Qt 原生风格不表示每个控件都是操作系统原生控件。 |
+| 桌面界面 | C++20、Qt 6、Qt Quick | 原生编译，平台集成成熟，便于自定义外观（[现行决定：Qt Quick 呈现](../decisions.md#qt-quick-呈现)）。Qt 原生风格不表示每个控件都是操作系统原生控件。 |
 | 通用窗口系统 | 独立 WindowSystem 模块与公开 C++ API | 负责壳、统一标签、分割、导航、条带和状态栏；Muxora 只提供业务内容及操作。 |
 | 停靠与多窗口 | 自有布局模型与停靠／拖拽实现，复用合适的 Qt 基础组件 | V0 不引入 KDDockWidgets；两种窗口壳共用两层布局与四边能力，支持窗口族、整窗拖拽及遮挡唤起。 |
 | 标签内窗格 | 轻量 PaneTree，自研或合适的 Qt 分割组件 | 与外层标签组分割分开；选择不影响公开 API 和功能要求。 |
@@ -604,7 +604,7 @@ flowchart TD
 
 合并重绘和 resize，请求与传输使用背压和公平调度。拖拽预览不重建整个布局。大量输出或传输期间仍能输入、导航和取消。
 
-Windows 原型建立 Release 性能与内存基线，诊断构建检查内存访问与生命周期。已确认泄漏、无界增长与普通操作阻塞 GUI 均阻止发布；ASan 不能代替完整泄漏检查。具体预算、测量、编码规范、目录与依赖升级见 [工程设计](../development/engineering-design.md)。
+Windows 原型建立 Release 性能与内存基线，诊断构建检查内存访问与生命周期。已确认泄漏、无界增长与普通操作阻塞 GUI 均阻止发布；ASan 不能代替完整泄漏检查。具体预算、测量、编码规范、目录与依赖升级见 [代码规范](../code.md)。
 
 ## 14. 自定义与未来扩展
 
@@ -654,7 +654,7 @@ SSH config、Include、私钥和已存在的终端历史不上传。诊断日志
 
 Qt 只选用具有 LGPL 选项且满足需求的模块，优先动态链接；libssh 按 LGPL、Ghostty 按 MIT 履行各自条件。MIT 不替代依赖许可证。分发时保留声明，提供所用 LGPL 库的对应源码及修改，满足替换／重新链接要求。[Qt 模块许可](https://doc.qt.io/qt-6/licensing.html)、[LGPL 使用义务](https://www.qt.io/development/open-source-lgpl-obligations)
 
-KDDockWidgets 的免费开源许可为 GPL 2 或 GPL 3，另有商业许可。若未来重新考虑免费版，其链接组合程序的分发需要符合 GPL；独立目录、API 或 DLL 不能消除这一要求。引入会改变发行许可条件的依赖时，必须重新评审并取得用户对该变更的明确确认。[KDDockWidgets 许可](https://kdab.github.io/KDDockWidgets/licensing.html)
+KDDockWidgets 的免费开源许可为 GPL 2 或 GPL 3，另有商业许可。若未来重新考虑免费版，其链接组合程序的分发需要符合 GPL；独立目录、API 或 DLL 不能消除这一要求。引入会改变发行许可条件的依赖时，必须取得用户对该变更的明确确认。[KDDockWidgets 许可](https://kdab.github.io/KDDockWidgets/licensing.html)
 
 Qt、libssh、Ghostty、OpenSSH、SFTP 辅助库、字体及 X server 各自保留许可和 notice；分发前整理实际构建组件清单及源码对应关系。不要因主要项目是 MIT 或 LGPL，就认为其所有依赖也采用同一许可。[Ghostty 许可](https://github.com/ghostty-org/ghostty/blob/main/LICENSE)、[libssh 信息](https://www.libssh.org/)
 
@@ -662,38 +662,11 @@ X11 组件可以作为外部安装或单独可选包。VcXsrv、Cygwin runtime�
 
 ## 17. 实现顺序
 
-### 阶段 A：先验证风险最大的组合
-
-1. 只在 Windows 构建并接入固定版本 `libghostty-vt`，验证 C API、DLL、基础绘制与打包；记录以后可复用的平台边界。
-2. 用 SSH 字节流验证 TUI、输入法、字体链、网格、Normal／Visual 和尺寸变化；核对选择／跟踪接口及模式内零按键泄漏，不把本地 demo 当成远端兼容性结论。
-3. 验证 libssh 与 OpenSSH 后端的配置、认证、管道与终端模式差异。
-4. 验证 OpenSSH + 成熟 SFTP 字节流库，保证兼容后端下文件功能仍可用。
-5. 验证本地 X server + OpenSSH 图形程序，包括从同一启用转发的 shell 启动。
-6. 独立构建自有 WindowSystem 外部宿主夹具，验证公开 API；通过 Muxora 应用试用上下附加栏、统一标签、四边、两层分割、图形投放与导航，先建立模型不变量和生命周期自动化用例。
-7. 验证 VS 紫罗兰窗口壳、顶部条带锁定／移动、全局状态栏、全控件样式、原生窗口交互、混合 DPI 与恢复。
-8. 建立 Windows 资源预算、Release 响应基线与生命周期诊断；验证依赖源码／缓存与升级重建流程。
-
-从阶段 A 开始建立 CTest／Qt Test 与 CI 入口、需求用例映射、可复现服务和独立模块测试。各阶段随实现交付有效用例，真实桌面、压力与最终包检查逐步接入完整链路；发布前所有必需场景均须完成。测试失败先修复实现，不能通过删用例、改预期、放宽阈值或屏蔽诊断放行，详见 [测试规范](../development/testing-design.md)。
-
-验证记录写明 Windows 环境、工具版本、构建开关与结果。macOS、Linux 留作后续阶段，不作为当前 V0 的编译或发布条件。
-
-### 阶段 B：可用的 SSH 工作区
-
-完成会话来源、分文件存储、动态索引、只读设置边界、删除清理、SSH 连接、终端与统一工作区；同时交付 JSONC 设置、完整命令目录、快捷键及 Normal／Visual 模式。外层标签组、四边栏和内层窗格在同一模型中实现，避免以后追加第二套布局。
-
-### 阶段 C：统一文件工作流
-
-完成文件标签、单／双栏、终端侧栏、目录报告、上传下载、远程／远程复制、任务队列和失败恢复提示。
-
-### 阶段 D：图形与分发完善
-
-完成 X11 组件检测和配置引导、图形窗口生命周期、Windows 打包、统一紫罗兰 VS 风格、可选图片增强和长时间运行检查。
-
-V0 完整目标包含以上三块主要工作流；阶段划分只表示开发顺序，不把最终需求悄悄缩成只有终端。
+见 [计划](../plan.md)。
 
 ## 18. V0 验收场景
 
-下表每项都关联稳定需求 ID、自动化用例、环境和结果；系统相关人工检查只能补充自动化。未执行、跳过和环境阻塞不算通过。缺陷修复保留能复现原问题的回归用例，发布使用最终发行包完成检查。
+发布前下表每一项都要在最终发行包上验证过；没执行、跳过和环境阻塞不算通过。
 
 | 场景 | 合格行为 |
 | --- | --- |

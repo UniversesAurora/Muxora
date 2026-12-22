@@ -6,7 +6,7 @@ param(
     # CTest label regex for -Test: model, widget, desktop or a combination such as 'model|widget'.
     [string]$TestLabel,
     [switch]$Run,
-    # Passed to Muxora by -Run, for example '--quick'.
+    # Passed to Muxora by -Run.
     [string[]]$RunArguments,
     [switch]$Package,
     [string]$PackageDirectory

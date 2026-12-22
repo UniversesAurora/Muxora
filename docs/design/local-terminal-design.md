@@ -1,6 +1,6 @@
 # 本地终端设计
 
-状态：设计稿，2026-10-19。实现步骤见 [阶段 7.3](../roadmap/implementation/phase-7-terminal-and-sessions.md#73-本地终端conpty)。
+状态：设计稿，2026-10-19。实现步骤见 [阶段 7.3](../plan/phase-7-terminal-and-sessions.md#73-本地终端conpty)。
 
 Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shell：Windows PowerShell、PowerShell 7、命令提示符（cmd）、WSL 各发行版、Git Bash，以及 Visual Studio 开发者命令行等。这些都**不是 SSH 连接**：它们是本机进程，通过 Windows 伪控制台（ConPTY）与终端交换字节。WSL 也是这样：`wsl.exe` 在本机通过 ConPTY 运行，由 WSL 自己把输入输出转到 Linux 发行版里，不经过 SSH。
 
@@ -58,7 +58,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 ### 4.2 ConPTY 版本
 
-默认使用系统自带的 ConPTY。Windows Terminal 随包带有更新的 OpenConsole（MIT 许可，`microsoft/terminal`），终端序列的透传更完整。是否随 Muxora 分发 OpenConsole，在阶段 7.3 用同一组测试（Unicode 宽字符、鼠标、颜色、`vim`／`htop` 在 WSL 中的表现）对比后决定，结论写入 ADR。
+默认使用系统自带的 ConPTY。Windows Terminal 随包带有更新的 OpenConsole（MIT 许可，`microsoft/terminal`），终端序列的透传更完整。是否随 Muxora 分发 OpenConsole，在阶段 7.3 用同一组测试（Unicode 宽字符、鼠标、颜色、`vim`／`htop` 在 WSL 中的表现）对比后决定，结论写进 [现行决定](../decisions.md)。
 
 ## 5. 当前目录与文件面板
 
@@ -86,5 +86,5 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 本地终端也要支持同时打开数百个：
 
 - 每个终端的 ConPTY 输出读取不各占一个线程。ConPTY 要求用管道连接，`CreatePipe` 创建的匿名管道不支持重叠 I/O，因此改为自己创建一对命名管道（`CreateNamedPipeW` 加 `FILE_FLAG_OVERLAPPED`，客户端一端交给 ConPTY），用一个 I/O 完成端口加少量工作线程处理全部终端的读写。
-- 输出进入终端核心后按帧合并绘制；不可见的终端不生成渲染数据（[性能方案 §5](../roadmap/review-2026-10/performance-plan.md#5-gpu-渲染与终端视图契约)）。
+- 输出进入终端核心后按帧合并绘制；不可见的终端不生成渲染数据。
 - 输入写入使用有界队列；进程不读输入时施加背压，不无限缓存。

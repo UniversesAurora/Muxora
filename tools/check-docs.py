@@ -1,18 +1,26 @@
 #!/usr/bin/env python3
-"""Checks the repository's Markdown documents before a commit.
+"""Checks the Markdown documents, or one commit message.
 
-Reports, and exits with 1 when any is found:
-- relative links whose file or heading anchor does not exist;
+Without arguments, reports and exits with 1 when any is found:
+- relative links whose file or heading anchor does not exist. Only files
+  known to Git count, with the exact case, as in a fresh clone;
 - documents that cannot be reached by following links from README.md or
   AGENTS.md (the documentation index is reached from README.md);
 - absolute Windows paths with concrete directory names, which would expose
-  a machine's local layout in this public repository.
-The rules behind these checks are in docs/development/documentation.md.
+  a machine's local layout in this public repository;
+- repository paths in backticks that do not exist, except in designs and
+  plans, which name files that are still to be written;
+- documents over their size limit. Remove what no longer helps instead of
+  raising a limit: agents read these files in full at the start of a task.
 
-Usage: python tools/check-docs.py
+With --staged, checks what is about to be committed instead of the working
+tree. With --commit-message, checks the message's title and machine paths;
+the scopes come from the table in CONTRIBUTING.md. tools/hooks runs both.
+
+Usage: python tools/check-docs.py [--staged | --commit-message <file>]
 """
-import os
 import pathlib
+import posixpath
 import re
 import subprocess
 import sys
@@ -22,17 +30,60 @@ from collections import deque
 
 REPOSITORY = pathlib.Path(__file__).resolve().parent.parent
 # Not part of the documentation set: the Claude bridge file and license texts.
-UNINDEXED = {'claude.md'}
+UNINDEXED = {'CLAUDE.md'}
 UNINDEXED_PREFIXES = ('third_party/licenses/',)
+PLANNED_PREFIXES = ('docs/design/', 'docs/plan/')
+# Characters, by document or directory.
+SIZE_LIMITS = {
+    'AGENTS.md': 5000,
+    'docs/plan.md': 4000,
+    'docs/decisions.md': 3000,
+    'docs/code.md': 4500,
+    'docs/testing.md': 3500,
+    'docs/collaboration.md': 2500,
+    'docs/review.md': 1500,
+    'docs/notes/': 4000,
+}
+REPOSITORY_PATH = re.compile(r'`((?:modules|src|tools|docs|third_party)/[A-Za-z0-9_./-]+)`')
+TITLE = re.compile(r'^(?:(?:fixup|squash)! )?([^\s:,]+)(?:, ([^\s:,]+))?: \S')
 LINK = re.compile(r'\]\((?!https?:|mailto:)([^)\s]+)\)')
-MACHINE_PATH = re.compile(r'\b[A-Za-z]:[\\/](?!Users[\\/]u\b)[A-Za-z0-9_.-]+[\\/][A-Za-z0-9_.-]+')
+MACHINE_PATH = re.compile(r'(?<![A-Za-z0-9])[A-Za-z]:[\\/]+[^\s`"\'<>|*?，。；、（）()]+')
+# Placeholders in examples, and locations that are the same on every Windows machine.
+NEUTRAL_PATH = re.compile(r'[A-Za-z]:[\\/]+(?:path\b|\.\.\.|…|(?:Windows|Users[\\/]+u)[\\/`"])', re.IGNORECASE)
 HEADING = re.compile(r'^#{1,6}\s+(.*)$')
 SLUG_CATEGORIES = {'Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Nd', 'Nl', 'No'}
 
 
-def read(relative):
-    with open(REPOSITORY / relative, encoding='utf-8-sig') as file:
-        return file.read()
+staged_texts = None
+
+
+def git(*arguments, **options):
+    return subprocess.run(['git', *arguments], cwd=REPOSITORY, capture_output=True, check=True, **options).stdout
+
+
+def list_files(*options):
+    return [name for name in git('ls-files', '-z', *options).decode('utf-8').split('\0') if name]
+
+
+def load_staged(names):
+    output = git('cat-file', '--batch', input=''.join(f':{name}\n' for name in names).encode('utf-8'))
+    texts, position = {}, 0
+    for name in names:
+        end = output.index(b'\n', position)
+        size = int(output[position:end].split()[-1])
+        texts[name] = output[end + 1:end + 1 + size].decode('utf-8-sig')
+        position = end + size + 2
+    return texts
+
+
+def read(name):
+    if staged_texts is not None:
+        return staged_texts[name]
+    return (REPOSITORY / name).read_text(encoding='utf-8-sig')
+
+
+def machine_paths(text):
+    return [match.group(0) for match in MACHINE_PATH.finditer(text) if not NEUTRAL_PATH.match(text, match.start())]
 
 
 def slug(heading):
@@ -51,8 +102,8 @@ anchor_cache = {}
 
 
 def anchors(relative):
-    if relative.lower() in anchor_cache:
-        return anchor_cache[relative.lower()]
+    if relative in anchor_cache:
+        return anchor_cache[relative]
     found, counts, fence = set(), {}, False
     for line in read(relative).splitlines():
         if line.startswith('```'):
@@ -65,20 +116,70 @@ def anchors(relative):
         count = counts.get(name, 0)
         counts[name] = count + 1
         found.add(name if count == 0 else f'{name}-{count}')
-    anchor_cache[relative.lower()] = found
+    anchor_cache[relative] = found
     return found
 
 
 def resolve(origin, target):
-    full = os.path.normpath(os.path.join(REPOSITORY, os.path.dirname(origin), target))
-    return os.path.relpath(full, REPOSITORY).replace(os.sep, '/')
+    return posixpath.normpath(posixpath.join(posixpath.dirname(origin), target))
 
 
-def main():
-    listed = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '--', '*.md'],
-                            cwd=REPOSITORY, capture_output=True, text=True, encoding='utf-8', check=True).stdout
-    files = [name for name in listed.splitlines() if (REPOSITORY / name).is_file()]
-    known = {name.lower() for name in files}
+def size_limit(name):
+    return SIZE_LIMITS.get(name) or SIZE_LIMITS.get(name.rpartition('/')[0] + '/')
+
+
+def allowed_scopes():
+    # The rows of the scope table; the row of a scope with parts, written as
+    # `scope/<...>`, names the parts in its second column.
+    scopes = set()
+    for line in read('CONTRIBUTING.md').splitlines():
+        match = re.match(r'\| (`[^|]*)\|([^|]*)\|$', line)
+        if not match:
+            continue
+        first, second = match.groups()
+        for scope in re.findall(r'`([^`]+)`', first):
+            if '/<' in scope:
+                scopes.update(scope[:scope.index('<')] + part for part in re.findall(r'`([a-z0-9-]+)`（', second))
+            else:
+                scopes.add(scope)
+    return scopes
+
+
+def check_message(path):
+    global staged_texts
+    staged_texts = load_staged(['CONTRIBUTING.md'])
+    with open(path, encoding='utf-8-sig') as file:
+        lines = [line.rstrip() for line in file if not line.startswith('#')]
+    title = next((line for line in lines if line), '')
+    problems = [f'machine path: {found}' for found in machine_paths('\n'.join(lines))]
+    if not title.startswith('Revert "'):
+        match = TITLE.match(title)
+        if not match:
+            problems.append(f'the title needs a scope, as in "docs: Summary": {title}')
+        else:
+            allowed = allowed_scopes()
+            problems.extend(f'scope "{scope}" is not in the table of CONTRIBUTING.md'
+                            for scope in match.groups() if scope and scope not in allowed)
+        if len(title) > 75:
+            problems.append(f'the title has {len(title)} characters, the limit is 75: {title}')
+    for problem in problems:
+        print(problem)
+    return 1 if problems else 0
+
+
+def main(staged):
+    global staged_texts
+    if staged:
+        repository_files = list_files()
+    else:
+        repository_files = [name for name in list_files('--cached', '--others', '--exclude-standard')
+                            if (REPOSITORY / name).is_file()]
+    files = [name for name in repository_files if name.endswith('.md')]
+    if staged:
+        staged_texts = load_staged(files)
+    existing = {'.', *repository_files}
+    for name in repository_files:
+        existing.update(str(parent) for parent in pathlib.PurePosixPath(name).parents)
     problems, links = [], {}
 
     for name in files:
@@ -87,18 +188,23 @@ def main():
         for match in LINK.finditer(text):
             path, _, fragment = match.group(1).partition('#')
             target = resolve(name, urllib.parse.unquote(path)) if path else name
-            if not (REPOSITORY / target).exists():
+            if target not in existing:
                 problems.append(f'missing link target: {name} -> {match.group(1)}')
                 continue
-            if target.lower() in known:
-                targets.append(target.lower())
+            targets.append(target)
             if fragment and target.endswith('.md') and urllib.parse.unquote(fragment) not in anchors(target):
                 problems.append(f'missing anchor: {name} -> {match.group(1)}')
-        links[name.lower()] = targets
-        for match in MACHINE_PATH.finditer(text):
-            problems.append(f'machine path: {name} -> {match.group(0)}')
+        links[name] = targets
+        problems.extend(f'machine path: {name} -> {found}' for found in machine_paths(text))
+        if not name.startswith(PLANNED_PREFIXES):
+            for match in REPOSITORY_PATH.finditer(text):
+                if match.group(1).rstrip('/') not in existing:
+                    problems.append(f'missing repository path: {name} -> {match.group(1)}')
+        limit = size_limit(name)
+        if limit and len(text) > limit:
+            problems.append(f'too long: {name} has {len(text)} characters, the limit is {limit}')
 
-    reached, queue = set(), deque(['readme.md', 'agents.md'])
+    reached, queue = set(), deque(['README.md', 'AGENTS.md'])
     while queue:
         name = queue.popleft()
         if name in reached:
@@ -106,7 +212,7 @@ def main():
         reached.add(name)
         queue.extend(target for target in links.get(name, []) if target not in reached)
     for name in files:
-        if name.lower() in reached or name.lower() in UNINDEXED or name.startswith(UNINDEXED_PREFIXES):
+        if name in reached or name in UNINDEXED or name.startswith(UNINDEXED_PREFIXES):
             continue
         problems.append(f'not reachable from README.md or AGENTS.md: {name}')
 
@@ -121,4 +227,8 @@ def main():
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-    sys.exit(main())
+    if sys.argv[1:2] == ['--commit-message'] and len(sys.argv) == 3:
+        sys.exit(check_message(sys.argv[2]))
+    if sys.argv[1:] not in ([], ['--staged']):
+        sys.exit(__doc__)
+    sys.exit(main(staged=len(sys.argv) > 1))

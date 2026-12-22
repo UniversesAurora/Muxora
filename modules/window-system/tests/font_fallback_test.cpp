@@ -2,7 +2,7 @@
 // Interface font fallbacks on Windows (platform/windows/font_families.cpp):
 // prefilled lists still find each script's glyphs, without Qt loading every
 // installed family on the first text, which takes about a second with many
-// fonts. See docs/development/lessons/windows-platform.md.
+// fonts. See docs/notes/windows.md.
 #include "platform/font_families.hpp"
 
 #include <QtGui/private/qfontdatabase_p.h>

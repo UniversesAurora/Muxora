@@ -2,7 +2,7 @@
 
 可独立构建的 Qt 工作区模块，界面用 Qt Quick 呈现。Muxora 通过公开 API 使用它；其他项目也可通过 CMake package 接入，模块不依赖 SSH、终端、文件业务或 Muxora 配置。
 
-当前提供两种窗口壳、逻辑窗口族、中央标签组、标签内窗格、四边自动隐藏／固定、单标签、整组与整窗移动、组／标签／窗格层级转换、标签颜色和六种排序、顶部／底部工具区、独立栏显隐、三种全屏范围与禅模式、命令面板、快捷键入口和布局快照。本文说明构建与公开 API；交互行为的具体规则见 [窗口交互细则](../../docs/design/window-interaction-design.md)，实际验证与待完善项见 [预览说明](../../docs/development/window-system-preview.md)。
+当前提供两种窗口壳、逻辑窗口族、中央标签组、标签内窗格、四边自动隐藏／固定、单标签、整组与整窗移动、组／标签／窗格层级转换、标签颜色和六种排序、顶部／底部工具区、独立栏显隐、三种全屏范围与禅模式、命令面板、快捷键入口和布局快照。本文说明构建与公开 API；交互行为的具体规则见 [窗口交互细则](../../docs/design/window-interaction-design.md)。
 
 ## 构建边界
 
@@ -22,19 +22,19 @@
 
 从源码构建需要 Qt 的 LinguistTools；翻译目录在构建时编译并嵌入静态库，已安装的模块消费者不需要翻译工具或 SDK 目录中的 `.qm` 文件。
 
-Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[ADR 0014](../../docs/adr/0014-prefill-font-fallbacks.md)），这要用 Qt Gui 的私有接口，构建和安装后的使用者都需要 Qt 的 `GuiPrivate` 组件；升级 Qt 时先核对这处。
+Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[现行决定：预填字体后备表](../../docs/decisions.md#预填字体后备表)），这要用 Qt Gui 的私有接口，构建和安装后的使用者都需要 Qt 的 `GuiPrivate` 组件；升级 Qt 时先核对这处。
 
 ### 开发中的 Quick 呈现
 
-`WindowSystemQuick` 目标（别名 `WindowSystem::Quick`）总是构建，额外依赖 Qt Quick、Qt Quick Controls、Qt Quick Shapes 及构建期 Qt ShaderTools。它提供保留路径节点、主体与接合阴影纹理、自有标签组背板合成、完整整形后的原生标题/编号文字节点、表面/文字/主图标/动作图标组合项、按稳定 ID 复用的分栏标签容器、背景/分隔线/滚动条装饰、文件夹头、运行段边缘渐隐、展开边缘阴影、外部载荷与窗口级拖动前景、组/窗格分割布局和窗口帧驱动，不创建另一套窗口管理器，也尚未作为安装后的公开 API 导出。内部遮罩通过公开 QML 层和预编译着色器合成，只在需要时分配有界 GPU 目标；描边使用 Qt 的曲线渲染器。很长的标题只把可见部分交给文字节点。迁移状态见 [阶段 10](../../docs/roadmap/implementation/phase-10-qt-quick.md)。
+`WindowSystemQuick` 目标（别名 `WindowSystem::Quick`）总是构建，额外依赖 Qt Quick、Qt Quick Controls、Qt Quick Shapes 及构建期 Qt ShaderTools。它提供保留路径节点、主体与接合阴影纹理、自有标签组背板合成、完整整形后的原生标题/编号文字节点、表面/文字/主图标/动作图标组合项、按稳定 ID 复用的分栏标签容器、背景/分隔线/滚动条装饰、文件夹头、运行段边缘渐隐、展开边缘阴影、外部载荷与窗口级拖动前景、组/窗格分割布局和窗口帧驱动，不创建另一套窗口管理器，也尚未作为安装后的公开 API 导出。内部遮罩通过公开 QML 层和预编译着色器合成，只在需要时分配有界 GPU 目标；描边使用 Qt 的曲线渲染器。很长的标题只把可见部分交给文字节点。
 
-内部 `TabBarItem` 将 Quick 输入和窗口帧时钟直接交给共用控制器；`ContentHost` 按 PaneId 持有真实 QQuickItem，换窗挂载保留内容身份和焦点。公开头文件 `quick_workspace.hpp` 的 `QuickWorkspace` 接在 `WindowManager` 上，按模型为每个窗口建 Quick 窗口、中央停靠区和窗格内容，内容由宿主的工厂按窗格创建，焦点、输入法作用域和显隐回调接到同一管理器。固定区域、侧栏、窗口框架、拖动和上下栏已接入。现有菜单使用 Quick Controls 与同一命令描述；菜单栏常规布局、窄窗口收纳和对应键盘入口已接入，命令工具栏也已接入上下区域、保存布局读取及鼠标／键盘命令执行；菜单、标题及窗口按钮共用同一工具栏注册表与保存布局读取，窗口按钮可独立于标题显隐并在底部命中。布局编辑、写回与其余界面继续按阶段 10 迁移。
+内部 `TabBarItem` 将 Quick 输入和窗口帧时钟直接交给共用控制器；`ContentHost` 按 PaneId 持有真实 QQuickItem，换窗挂载保留内容身份和焦点。公开头文件 `quick_workspace.hpp` 的 `QuickWorkspace` 接在 `WindowManager` 上，按模型为每个窗口建 Quick 窗口、中央停靠区和窗格内容，内容由宿主的工厂按窗格创建，焦点、输入法作用域和显隐回调接到同一管理器。固定区域、侧栏、窗口框架、拖动和上下栏已接入。现有菜单使用 Quick Controls 与同一命令描述；菜单栏常规布局、窄窗口收纳和对应键盘入口已接入，命令工具栏也已接入上下区域、保存布局读取及鼠标／键盘命令执行；菜单、标题及窗口按钮共用同一工具栏注册表与保存布局读取，窗口按钮可独立于标题显隐并在底部命中。
 
 内部 `TabStripController::presentationFrame()` 在 GUI 线程捕获基础与前景两个只读层，交出后不再改变，也不在渲染线程回调来源。`TabStripItem` 与 `TabForegroundItem` 分别消费两层，前景由调用方放到窗口级层序。这不是宿主公开接口。
 
 Quick 宿主用 `QuickWorkspace::setTabBar(tab, item, top)` 和 `setPaneBar(pane, item, top)` 设置附加栏，`top` 区分上下栏，传空移除。成功时工作区接管项，失败时仍由调用者持有；栏高取隐含高度。共享方式与显隐规则见 [附加栏设计](../../docs/design/window-system-design.md#71-标签自己的上下附加栏)。
 
-同时启用 `WINDOW_SYSTEM_BUILD_BENCHMARKS` 后可构建 `window-system-quick-frame-benchmark`。在桌面隔离入口内运行，使用 `--commit <revision> --out <report.json>`，可用 `--frames <count>` 指定提交间隔样本数。可选择填充、保留阴影、标签组背板缩放、展开、30 标签整栏或 28 标签拖动前景场景；`split-resize` 额外包含真实模型比例事务和 Quick 分割布局；参数见 [测试要求](../../docs/development/testing-design.md#8-性能压力与内存)。`tab-strip` 含文字和基础表面；`tab-foreground` 含外部载荷、提起/落位、文件夹及独立阴影，显式请求四样本 MSAA。两者仍不含宿主内容、输入或完整窗口交互，不能与完整 Widgets 窗口直接计算性能提升比例。`window-system-quick-workspace-benchmark` 运行完整的管理器和 Quick 工作区（菜单、工具栏、状态栏、标签组，内容为空白项），用 `--scene` 选操作：`far` 和 `near` 每 30 次提交切换一次标签，前者在 30 个标签的首尾之间（标签栏要滚动），后者在 6 个可见标签之间；`rows` 每 30 次提交展开或收起 30 个标签的多行；`two` 开两个窗口，一个每次提交都移动分隔条，另一个切换 30 个标签的首尾；`carry` 把浮窗反复拖进、拖出标签栏。`--placement top|left` 选标签栏位置。前四个报告提交间隔、每步操作连同首轮排队工作的耗时，以及 GUI 线程生成阴影图片的次数与耗时；`carry` 报告进入标签栏的那次鼠标移动占用 GUI 线程的时间。
+同时启用 `WINDOW_SYSTEM_BUILD_BENCHMARKS` 后可构建 `window-system-quick-frame-benchmark`。在桌面隔离入口内运行，使用 `--commit <revision> --out <report.json>`，可用 `--frames <count>` 指定提交间隔样本数。可选择填充、保留阴影、标签组背板缩放、展开、30 标签整栏或 28 标签拖动前景场景；`split-resize` 额外包含真实模型比例事务和 Quick 分割布局；参数见 [测试](../../docs/testing.md)。`tab-strip` 含文字和基础表面；`tab-foreground` 含外部载荷、提起/落位、文件夹及独立阴影，显式请求四样本 MSAA。两者仍不含宿主内容、输入或完整窗口交互，不能与完整 Widgets 窗口直接计算性能提升比例。`window-system-quick-workspace-benchmark` 运行完整的管理器和 Quick 工作区（菜单、工具栏、状态栏、标签组，内容为空白项），用 `--scene` 选操作：`far` 和 `near` 每 30 次提交切换一次标签，前者在 30 个标签的首尾之间（标签栏要滚动），后者在 6 个可见标签之间；`rows` 每 30 次提交展开或收起 30 个标签的多行；`two` 开两个窗口，一个每次提交都移动分隔条，另一个切换 30 个标签的首尾；`carry` 把浮窗反复拖进、拖出标签栏。`--placement top|left` 选标签栏位置。前四个报告提交间隔、每步操作连同首轮排队工作的耗时，以及 GUI 线程生成阴影图片的次数与耗时；`carry` 报告进入标签栏的那次鼠标移动占用 GUI 线程的时间。
 
 ## 公开 API
 
@@ -68,7 +68,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 组件批量修改绑定时可使用 `setBindingsBatch()`：先校验整批绑定，再提交并通知一次，观察者不会看到部分更新。动态添加和移除命令同样通知 `commandsChanged`，菜单回收已移除命令及不再使用的动态分类。
 
-[TranslationManager](include/window_system/localization.hpp) 由宿主在创建界面前构造、安装语言并保留生命周期，提供 `System`、`SimplifiedChinese` 和 `English`。宿主可通过 `addCatalog` 增加自己的翻译目录，通过 `requestedLanguageChanged` 持久化重启偏好。语言切换不会重建业务内容或修改用户名称。目录维护入口为 CMake 的 `window_system_lupdate`、`window_system_lrelease`；应用目录使用 `muxora_lupdate`、`muxora_lrelease`。源文本使用英文，中文由目录提供；未安装目录时显示英文。新增文本更新两种语言的 `.ts` 后，运行 [翻译覆盖检查](../../docs/development/testing-design.md#翻译覆盖) 再构建和测试。模型及 Lua 适配诊断沿用 `WindowSystem` 上下文，不为翻译另加链接依赖。内置菜单的显示文字与持久化路径分开，宿主提供的标题、类别和用户路径不按文字内容二次翻译。
+[TranslationManager](include/window_system/localization.hpp) 由宿主在创建界面前构造、安装语言并保留生命周期，提供 `System`、`SimplifiedChinese` 和 `English`。宿主可通过 `addCatalog` 增加自己的翻译目录，通过 `requestedLanguageChanged` 持久化重启偏好。语言切换不会重建业务内容或修改用户名称。目录维护入口为 CMake 的 `window_system_lupdate`、`window_system_lrelease`；应用目录使用 `muxora_lupdate`、`muxora_lrelease`。源文本使用英文，中文由目录提供；未安装目录时显示英文。新增文本更新两种语言的 `.ts` 后，运行 [翻译覆盖检查](../../docs/testing.md) 再构建和测试。模型及 Lua 适配诊断沿用 `WindowSystem` 上下文，不为翻译另加链接依赖。内置菜单的显示文字与持久化路径分开，宿主提供的标题、类别和用户路径不按文字内容二次翻译。
 
 默认主题的配色和形状见 [交互细则 · 默认视觉](../../docs/design/window-interaction-design.md#默认视觉)；宿主通过 [Theme](include/window_system/theme.hpp) 令牌取色，例如普通按钮悬停用 `Theme.buttonHover`。
 
@@ -230,8 +230,8 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 - [工作区与导航](../../docs/design/workspace-design.md)
 - [双窗口与拖拽](../../docs/design/floating-window-design.md)
 - [窗口交互细则](../../docs/design/window-interaction-design.md)
-- [测试要求](../../docs/development/testing-design.md)
+- [测试](../../docs/testing.md)
 
-运行 `pwsh tools/tests/quiet-desktop.ps1 -Elevate pwsh tools/verify.ps1` 验证 Muxora、独立模块、安装后的外部接入及部署启动。用例由程序断言模型、几何、颜色、输入结果与内容身份，结果可自行运行复现；不依赖人工或模型阅读截图，不使用 computer use 执行测试。安装后的外部夹具还检查颜色、排序和整组跨窗移动。具体执行状态以预览说明及实际日志为准；失败须修复实现，不自行降低标准。
+运行 `pwsh tools/tests/quiet-desktop.ps1 -Elevate pwsh tools/verify.ps1` 验证 Muxora、独立模块、安装后的外部接入及部署启动。用例由程序断言模型、几何、颜色、输入结果与内容身份，结果可自行运行复现；不依赖人工或模型阅读截图，不使用 computer use 执行测试。安装后的外部夹具还检查颜色、排序和整组跨窗移动。
 
 表面阴影使用 `Theme::widgetShadow`、`surfaceEdge` 和 `surfaceShadowMultiplier`，`highContrast` 控制高对比绘制；接合几何、层级与缓存规则见 [表面与阴影设计](../../docs/design/surface-elevation-design.md)。

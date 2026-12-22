@@ -1,62 +1,55 @@
 # 文档入口
 
-Muxora 当前进入窗口系统开发阶段。首个预览就是 Muxora 应用，后续在同一套代码上继续开发；窗口模块的独立复用由测试夹具验证。设计文档描述最终行为与约束，不能据此判断功能已经完成；实际预览范围和验证结果见 [窗口系统预览说明](development/window-system-preview.md)。
+规则和工作方式在 [AGENTS.md](../AGENTS.md)。这里的文档只写现在成立的事实，改动经过和验证结果在提交说明里。
 
-## 设计
+- [计划](plan.md)：正在做什么、下一步、等用户的事、已知问题；未完成步骤的详细做法在 `plan/`
+- [代码规范](code.md)：怎么写代码、模块边界、资源上限、依赖和工具链
+- [测试](testing.md)：测什么、放在哪一层、怎么跑
+- [开发环境](development.md)：构建、运行、部署、打包和排查
+- [现行决定](decisions.md)：仍在约束后续工作的技术选择
+- [助手协作](collaboration.md)、[审查](review.md)
+- [Lua 使用说明](lua-guide.md)：给写脚本的用户看
 
-| 文档 | 内容 |
-| --- | --- |
-| [V0 总览](design/v0-design.md) | 产品范围、技术选型、业务流程与阶段验收 |
-| [通用窗口系统](design/window-system-design.md) | 独立模块、公开 API、窗口壳、主题与 DPI |
-| [工作区与导航](design/workspace-design.md) | 四边栏、中央标签组、标签内窗格与导航 |
-| [浮动与完整窗口](design/floating-window-design.md) | 两种窗口、窗口族、整窗拖拽与跨窗口合并 |
-| [窗口交互细则](design/window-interaction-design.md) | 拖拽各阶段与投放、边栏与临时面板、工具条、显隐与全屏、窗口缩放边框等具体规则和尺寸 |
-| [标签栏设计](design/tab-strip-design.md) | 标签栏的外观、横向与竖向排列、置顶标签、收起与展开、拖动和动画 |
-| [表面与阴影](design/surface-elevation-design.md) | 标签组卡片和活动标签接成一体、用阴影高度表示焦点、阴影等级与动画 |
-| [Quick 呈现](design/quick-rendering-design.md) | 保持现有外观与交互的 GPU 呈现、帧驱动、资源预算与测量 |
-| [设置与命令](design/settings-and-commands-design.md) | JSONC、图形设置、命令面板、快捷键、界面翻译与命令行启动 |
-| [终端命令补全](design/command-autocomplete-design.md) | 参考 Termius：输入命令时弹出历史、路径、命令参数和片段的补全列表；可选，默认关闭 |
-| [内置编辑器](design/text-editor-design.md) | Scintilla 编辑器：编辑 Lua 和 settings.json／keybindings.json，补全、悬停说明、诊断，标签页或弹窗打开，按需加载 |
-| [Lua 扩展 API](design/lua-extension-api-design.md) | 对话框与通知、自定义界面、终端读写、会话与文件等扩展接口，以及运行时的多任务挂起 |
-| [Lua 脚本与组件扩展](design/lua-scripting-design.md) | 运行时、脚本 API、停止与资源上限及未来组件扩展 |
-| [终端 Normal / Visual 模式](design/terminal-mark-mode-design.md) | 本地键盘浏览、选择、搜索与复制 |
-| [窗格活动](design/pane-activity-design.md) | 通知、进度和运行状态：以窗格为单位记录，显示在标签、状态栏、任务栏和 Windows 通知中 |
-| [SSH 私钥存放与代理](design/ssh-key-storage-design.md) | 私钥放 `~/.ssh` 或 Muxora 保管库；切换时的迁移；让外部工具使用保管库密钥的独立代理 |
-| [SSH config 修改与同步](design/ssh-config-sync-design.md) | 默认只读；可选的写回原文件与应用会话双向同步，无损解析、最小修改、`Include` 接入、冲突与开关切换 |
-| [启动时恢复会话](design/session-restore-design.md) | 恢复布局、连接目标与终端历史，重新连接的顺序、限流与登录处理，tmux 选项 |
-| [本地终端](design/local-terminal-design.md) | WSL、Git Bash、cmd、PowerShell 等本机 shell 的配置来源、ConPTY 启动、目录跟随与界面入口 |
-| [主题系统](design/theme-system-design.md) | 颜色注册表、主题定义、与 VS Code 相同的深浅色设置和切换逻辑、深色配色方法 |
-| [界面设计规范](design/ui-design-system.md) | 以 VS / VS Code 为标准的尺寸、字体、交互规则与组件规格 |
+2026-12-22 以前的验证日志、交接记录、决定记录和已完成步骤的计划已从仓库移除，需要时从历史里看，例如 `git show 423e86a:docs/development/handoff.md`。
 
-## 开发
+## 产品设计
 
 | 文档 | 内容 |
 | --- | --- |
-| [工程、资源与依赖](development/engineering-design.md) | 所有权、模块目录、资源约束、SDK 与依赖升级 |
-| [自动化测试要求](development/testing-design.md) | 测试链路、场景矩阵、证据与失败处理 |
-| [Muxora 窗口系统预览](development/window-system-preview.md) | 当前实现范围、构建、运行、快捷键试用与最近一次验证 |
-| [验证日志：12 月](development/verification-log/2026-12.md)、[11 月](development/verification-log/2026-11.md)、[10 月](development/verification-log/2026-10.md) | 每一轮修订说明与验证记录，按月分文件、按日期倒序 |
-| [Lua 使用说明](development/lua-guide.md) | 用户配置、脚本命令、API 分组、重载与宿主扩展 |
-| [交接记录](development/handoff.md) | 助手轮流开发时的交接入口：当前状态、进行中的工作、下一步、待用户决定的问题 |
-| [文档维护规范](development/documentation.md) | 每类信息的权威位置、索引规则、改动时要同步更新的文档、提交前检查 |
-| [开发经验](development/lessons/README.md) | Qt Widgets、Windows、Lua 运行时、构建、桌面测试及调试中的问题与排查方法 |
-| [WindowSystem 模块](../modules/window-system/README.md) | 窗口模块的构建、公开 API 与宿主接入 |
-| [LuaRuntime 模块](../modules/lua-runtime/README.md) | 在工作线程运行 Lua 的异步运行时 |
-| [WindowSystemLua 模块](../modules/window-system-lua/README.md) | 窗口 API 的 Lua 适配与宿主接入 |
+| [V0 总览](design/v0-design.md) | 产品范围、技术选型、业务流程和验收场景 |
+| [通用窗口系统](design/window-system-design.md) | 独立模块、公开 API、窗口外壳、DPI |
+| [工作区与导航](design/workspace-design.md) | 四边栏、中央标签组、标签内窗格 |
+| [浮动与完整窗口](design/floating-window-design.md) | 两种窗口、窗口族、整窗拖拽与合并 |
+| [窗口交互细则](design/window-interaction-design.md) | 拖拽、边栏、临时面板、工具条、全屏、缩放边框 |
+| [标签栏](design/tab-strip-design.md) | 外观、横竖排列、置顶、收起、拖动和动画 |
+| [表面与阴影](design/surface-elevation-design.md) | 卡片与活动标签接成一体、用阴影表示焦点 |
+| [Quick 呈现](design/quick-rendering-design.md) | 场景图、帧驱动、资源预算 |
+| [界面设计规范](design/ui-design-system.md) | 尺寸、字体、交互规则和组件规格 |
+| [主题系统](design/theme-system-design.md) | 颜色注册表、主题定义和切换 |
+| [设置与命令](design/settings-and-commands-design.md) | 设置文件、命令、快捷键、翻译、启动参数 |
+| [窗格活动](design/pane-activity-design.md) | 通知、进度和运行状态的记录与显示 |
+| [启动时恢复会话](design/session-restore-design.md) | 恢复布局、连接和终端历史 |
+| [本地终端](design/local-terminal-design.md) | 本机 shell 的来源、启动和目录跟随 |
+| [终端 Normal / Visual 模式](design/terminal-mark-mode-design.md) | 键盘浏览、选择、搜索和复制 |
+| [终端命令补全](design/command-autocomplete-design.md) | 历史、路径、参数和片段的补全列表 |
+| [SSH 私钥存放与代理](design/ssh-key-storage-design.md) | 私钥位置、迁移和独立代理 |
+| [SSH config 修改与同步](design/ssh-config-sync-design.md) | 默认只读；可选写回和双向同步 |
+| [内置编辑器](design/text-editor-design.md) | 按需加载的 Scintilla 编辑器 |
+| [Lua 脚本与组件扩展](design/lua-scripting-design.md) | 运行时、脚本 API 和停止规则 |
+| [Lua 扩展 API](design/lua-extension-api-design.md) | 对话框、自定义界面、终端和会话接口 |
 
-## 架构决定
+## 笔记
 
-| 文档 | 内容 |
-| --- | --- |
-| [架构决定记录](adr/README.md) | 自研停靠、Lua 编译方式与标准库范围、Windows 工具链、标题按钮命中、组件按需加载、系统通知等已做出决定的背景、取舍与后果 |
+代码里看不出来、容易再踩的坑。动手前按主题查，发现过时的当场删。
 
-## 路线
+- [Qt Quick](notes/qt-quick.md)：生命周期与重入、菜单、焦点、布局、绘制和帧
+- [Windows](notes/windows.md)：窗口框架、命中、DPI、输入法、字体
+- [测试](notes/desktop-testing.md)：桌面输入、等待条件、悬停和崩溃排查
+- [Lua](notes/lua.md)：钩子、协程、阻塞调用
+- [构建](notes/build.md)：MSVC、增量构建、翻译提取
 
-| 文档 | 内容 |
-| --- | --- |
-| [实现计划](roadmap/implementation/README.md) | 按阶段拆分的步骤、推荐执行顺序和当前位置 |
-| [业务功能对标](roadmap/feature-parity-plan.md) | 终端、SSH、SFTP、X11 的对标清单与接入顺序 |
-| [未来规划](roadmap/future-plans.md) | Windows 7 Aero 风格外观、AI 接入等以后要做的事项（只记录需求与约束） |
-| [2026-10 整体审查](roadmap/review-2026-10/README.md) | 当时的代码审查、界面审查和各方面方案（快照，不再更新） |
+## 模块
 
-每类信息放在哪份文档、改动时要同步更新什么、提交前怎么检查，见 [文档维护规范](development/documentation.md)。
+- [WindowSystem](../modules/window-system/README.md)
+- [LuaRuntime](../modules/lua-runtime/README.md)
+- [WindowSystemLua](../modules/window-system-lua/README.md)

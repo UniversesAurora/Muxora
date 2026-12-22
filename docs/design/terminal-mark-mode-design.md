@@ -2,7 +2,7 @@
 
 状态：行为、命令与适配要求；尚未实现、构建或运行测试。
 
-关联：[V0 设计](v0-design.md)、[工作区设计](workspace-design.md)、[设置与命令设计](settings-and-commands-design.md)、[工程设计](../development/engineering-design.md)、[自动化测试规范](../development/testing-design.md)。
+关联：[V0 设计](v0-design.md)、[工作区设计](workspace-design.md)、[设置与命令设计](settings-and-commands-design.md)、[代码规范](../code.md)、[测试](../testing.md)。
 
 ## 1. 使用目标
 
@@ -162,4 +162,4 @@ Normal 查找定位只移动浏览光标；Visual 查找定位更新活动端点
 
 适配层用真实固定版本核心测试引用失效、分配失败、取消和线程访问边界；桌面测试检查焦点、文本输入和视觉位置，真实 SSH 测试检查字节。随机操作保留 seed 与可重放序列；失败后修复问题并保留回归用例。
 
-所有测试遵守[自动化测试规范](../development/testing-design.md)：禁止删用例、改预期、跳过必需场景、放宽标准或反复重试掩盖失败。未执行、环境阻塞、不稳定和跳过均不算通过。本文件仅定义要求，不能作为已建立测试链路或已经通过验收的证据。
+所有测试遵守[测试](../testing.md)：禁止删用例、改预期、跳过必需场景、放宽标准或反复重试掩盖失败。未执行、环境阻塞、不稳定和跳过均不算通过。本文件仅定义要求，不能作为已建立测试链路或已经通过验收的证据。
