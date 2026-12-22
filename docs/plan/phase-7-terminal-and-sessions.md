@@ -56,7 +56,7 @@ U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用�
 
 ### 7.3b 自建配置、附加设置与 Windows Terminal 来源
 
-`src/terminal/profiles/` 能检测本机的 shell。这一步加上其余来源（设计 §3）。前置：3.6 的 JSONC 模块。
+`src/terminal/profiles/` 能检测本机的 shell。这一步加上其余来源（设计 §3）。JSONC 用 `modules/jsonc` 读。
 
 **实现**：
 

@@ -41,6 +41,9 @@ private slots:
     void invalidRulesKeepAllBindings();
     void unknownCommandsSurviveEditingKnownBindings();
     void externalChangesAreNotOverwritten();
+    void commentsSurviveSaving();
+    void newFileExplainsItself();
+    void errorsTellWhere();
     void writeFailureIsReported();
     void portableAndVsCodeChordSpellingsAreAccepted();
     void removalRulesMatchExplicitArguments_data();
@@ -190,6 +193,77 @@ void UserPreferencesTest::externalChangesAreNotOverwritten()
     QVERIFY(commands.setBindings("test.second", {}));
     QVERIFY(!preferences.saveKeybindings(commands));
     QCOMPARE(read(path), external);
+}
+
+void UserPreferencesTest::commentsSurviveSaving()
+{
+    QTemporaryDir root; QVERIFY(root.isValid());
+    const auto settings = root.filePath("settings.json");
+    QVERIFY(write(settings, "{\n  // Mine.\n  \"workbench.language\": \"en\", // for now\n  \"other\": [1, 2,],\n}\n"));
+    const auto path = root.filePath("keybindings.json");
+    QVERIFY(write(path, R"([
+    // The first one.
+    { "key": "ctrl+k a", "command": "test.first" }, // here
+    /* Not there yet. */
+    { "key": "ctrl+k x", "command": "extension.future", "args": {"value": 3} },
+    { "key": "ctrl+k b", "command": "test.second" }, // and there
+    // The end.
+]
+)"));
+    CommandRegistry commands; registerCommands(commands);
+    muxora::UserPreferences preferences(root.path());
+    QVERIFY(preferences.saveLanguage("zh_CN"));
+    QCOMPARE(read(settings), QByteArray("{\n  // Mine.\n  \"workbench.language\": \"zh_CN\", // for now\n  \"other\": [1, 2,],\n}\n"));
+
+    QVERIFY(preferences.loadKeybindings(commands));
+    const auto original = read(path);
+    QVERIFY(preferences.saveKeybindings(commands));
+    QCOMPARE(read(path), original);
+    auto bindings = commands.bindings("test.second");
+    bindings.last().sequence = QKeySequence("Ctrl+K, C");
+    QVERIFY(commands.setBindings("test.second", bindings));
+    QVERIFY(preferences.saveKeybindings(commands));
+    const auto saved = read(path);
+    // Everything up to the rule that changed.
+    const auto kept = original.indexOf("    { \"key\": \"ctrl+k b\"");
+    QCOMPARE(saved.first(kept), original.first(kept));
+    QVERIFY(saved.contains("// and there"));
+    QVERIFY(saved.contains("// The end."));
+    QVERIFY(!saved.contains("ctrl+k b"));
+    CommandRegistry restored; registerCommands(restored);
+    muxora::UserPreferences restarted(root.path());
+    QVERIFY2(restarted.loadKeybindings(restored), qPrintable(restarted.diagnostic()));
+    QCOMPARE(restored.bindings("test.second").last().sequence, QKeySequence("Ctrl+K, C"));
+    QCOMPARE(restored.bindings("test.first"), commands.bindings("test.first"));
+}
+
+void UserPreferencesTest::newFileExplainsItself()
+{
+    QTemporaryDir root; QVERIFY(root.isValid());
+    CommandRegistry commands; registerCommands(commands);
+    muxora::UserPreferences preferences(root.path());
+    QVERIFY(preferences.loadKeybindings(commands));
+    QVERIFY(commands.addBinding("test.first", {QKeySequence("Ctrl+K, A"), {}}));
+    QVERIFY(preferences.saveKeybindings(commands));
+    QVERIFY(read(root.filePath("keybindings.json")).startsWith("// "));
+    CommandRegistry restored; registerCommands(restored);
+    muxora::UserPreferences restarted(root.path());
+    QVERIFY(restarted.loadKeybindings(restored));
+    QCOMPARE(restored.bindings("test.first").last().sequence, QKeySequence("Ctrl+K, A"));
+}
+
+void UserPreferencesTest::errorsTellWhere()
+{
+    QTemporaryDir root; QVERIFY(root.isValid());
+    const auto path = root.filePath("keybindings.json");
+    CommandRegistry commands; registerCommands(commands);
+    muxora::UserPreferences preferences(root.path());
+    QVERIFY(write(path, "[\n  // A comment.\n  {\"key\" \"ctrl+a\"}\n]"));
+    QVERIFY(!preferences.loadKeybindings(commands));
+    QCOMPARE(preferences.diagnostic(), QString("Invalid JSON at line 3, column 10."));
+    QVERIFY(write(path, "[ /* \xff */ ]"));
+    QVERIFY(!preferences.loadKeybindings(commands));
+    QVERIFY(preferences.diagnostic().contains("UTF-8"));
 }
 
 void UserPreferencesTest::writeFailureIsReported()

@@ -608,8 +608,12 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>The configuration file exceeds the 1 MiB limit.</translation>
     </message>
     <message>
-        <source>Invalid JSON at position %1: %2</source>
-        <translation>Invalid JSON at position %1: %2</translation>
+        <source>The configuration file is not UTF-8 text.</source>
+        <translation>The configuration file is not UTF-8 text.</translation>
+    </message>
+    <message>
+        <source>Invalid JSON at line %1, column %2.</source>
+        <translation>Invalid JSON at line %1, column %2.</translation>
     </message>
     <message>
         <source>Cannot create the user configuration directory.</source>
@@ -618,6 +622,14 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>settings.json must contain a JSON object.</source>
         <translation>settings.json must contain a JSON object.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts. The rules here change the default ones as soon as this file is saved.
+A &quot;-&quot; before the command takes that shortcut away from it.
+Example:</source>
+        <translation>Keyboard shortcuts. The rules here change the default ones as soon as this file is saved.
+A &quot;-&quot; before the command takes that shortcut away from it.
+Example:</translation>
     </message>
     <message>
         <source>Invalid interface font or zoom setting.</source>
@@ -676,8 +688,8 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>The keybindings file has not been read successfully. The original file was kept.</translation>
     </message>
     <message>
-        <source>The keybindings file changed externally and was not overwritten. Restart to load the changes.</source>
-        <translation>The keybindings file changed externally and was not overwritten. Restart to load the changes.</translation>
+        <source>The keybindings file changed externally and was not overwritten.</source>
+        <translation>The keybindings file changed externally and was not overwritten.</translation>
     </message>
 </context>
 </TS>

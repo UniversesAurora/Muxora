@@ -136,13 +136,13 @@
 
 **实现**：
 
-1. `settings.json` 改用 `jsonc`（阶段 3.6）读取；写入时对每个变化的 ID 调用 `jsonc::setValue`／`remove`（值回到默认时删除该键），保留注释。
+1. `settings.json` 用 [`modules/jsonc`](../../modules/jsonc/README.md) 读取；写入时对每个变化的 ID 调用 `jsonc::setValue`／`remove`（值回到默认时删除该键），保留注释。
 2. 启动顺序（`main.cpp`）：创建 `WindowManager` → 读取 `settings.json` → `manager.settings().load(values, diagnostics)` → 恢复布局。诊断显示在状态栏，与现有语言设置的处理一致。
 3. 行为与标签外观值只由设置注册表及 `settings.json` 保存；同步从布局读写中移除对应字段，不导入旧布局或双写。
 4. 未指定的设置使用注册表默认值；布局恢复不修改全局设置。
 5. `window.visibility.*` 是逐窗口状态，继续随布局保存，不进入 `settings.json`；工具条排布同样留在布局里。
 5a. 布局文件不再带行为和标签外观后，`src/app/layout_file.cpp` 的分类恢复只剩各栏默认显隐和默认工具条排布两类，同步删掉另外两类。
-6. 外部修改监听：与 3.7 相同的 `QFileSystemWatcher` 加去抖动；重新加载时只应用变化的项。
+6. 外部修改监听：用 `src/common/` 的 `WatchedFiles`，和快捷键文件一样；重新加载时只应用变化的项。
 
 **测试**：
 
@@ -178,14 +178,14 @@
 
 **目标**：在内置编辑器中编辑 `settings.json`、`keybindings.json`、主题文件时，像 VS Code 一样补全键和值、悬停显示说明、标出未知或错误的设置（[内置编辑器设计 §5](../design/text-editor-design.md#5-编辑配置文件时的智能提示)）。
 
-**前置**：5.2（编辑器）、3.6（JSONC 解析，带节点位置）、4.1（设置注册表）、3.1（上下文键）、2.2（颜色主题与颜色注册表）。
+**前置**：5.2（编辑器）、`modules/jsonc`（要加上按位置查路径）、4.1（设置注册表）、3.1（上下文键）、2.2（颜色主题与颜色注册表）。
 
 **涉及文件**：新建 `src/editor/plugin/json_language_service.{hpp,cpp}`、`src/app/config_schemas.{hpp,cpp}`（从注册表生成结构描述）、测试 `src/app/tests/json_language_service_test.cpp`。
 
 **实现**：
 
 1. **结构描述**：JSON Schema 的一个子集（`type`、`properties`、`enum` 加 `enumDescriptions`、`default`、`description`、`deprecationMessage`、`items`、`additionalProperties`）。`config_schemas` 在第一次需要时从设置注册表、命令注册表（含参数说明）、上下文键列表、颜色注册表生成，并在注册表变化时失效。
-2. **定位**：用 3.6 的 JSONC 解析器得到光标所在的路径（例如 `["window.newTabPosition"]` 或 `[3, "command"]`）以及光标处于键、值还是空位置。
+2. **定位**：用 `modules/jsonc` 得到光标所在的路径（例如 `["window.newTabPosition"]` 或 `[3, "command"]`）以及光标处于键、值还是空位置。
 3. **补全**：按路径在结构描述中找到可用的键或值；插入完整的 `"键": 值`（值为默认值并选中）；`keybindings.json` 中 `command` 的值补全命令 ID（显示命令标题），`key` 的值补全按键名称，`when` 的值补全上下文键和运算符。
 4. **悬停说明**：键和值的标题、说明、类型、默认值、当前生效值、是否需要重启。
 5. **诊断**：未知设置 ID 以灰色样式加提示；类型或取值错误用波浪下划线；JSON 语法错误；废弃的设置用删除线并提示替代项。解析在停止输入 200 毫秒后进行，大文件在后台线程解析。

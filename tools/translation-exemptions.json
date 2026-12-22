@@ -66,5 +66,6 @@
   {"file": "src/terminal/terminal_pane.cpp", "text": "Consolas", "count": 1, "reason": "Font family identifier passed to Qt, not UI text."},
   {"file": "src/terminal/terminal_pane.cpp", "text": "Microsoft YaHei UI", "count": 1, "reason": "Font family identifier passed to Qt, not UI text."},
   {"file": "src/sessions/ssh_hosts.cpp", "text": "Host", "count": 1, "reason": "Keyword of the OpenSSH configuration, not UI text."},
-  {"file": "src/sessions/ssh_hosts.cpp", "text": "Include", "count": 1, "reason": "Keyword of the OpenSSH configuration, not UI text."}
+  {"file": "src/sessions/ssh_hosts.cpp", "text": "Include", "count": 1, "reason": "Keyword of the OpenSSH configuration, not UI text."},
+  {"file": "src/app/user_preferences.cpp", "text": "{ \"key\": \"ctrl+k ctrl+t\", \"command\": \"terminal.new\", \"when\": \"!terminalFocus\" }", "count": 1, "reason": "Example rule in the syntax of the keybindings file, not UI text."}
 ]

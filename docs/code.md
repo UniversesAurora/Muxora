@@ -100,12 +100,14 @@
 | --- | --- |
 | `modules/window-system/` | 通用窗口系统：公开 API 在 `include/window_system/`；`src/` 下 `docking` 是布局和交互逻辑，`quick` 是呈现，`platform/windows` 是原生窗口 |
 | `modules/lua-runtime/`、`modules/window-system-lua/` | Lua 运行时；窗口 API 的 Lua 适配 |
+| `modules/jsonc/` | 读写带注释的 JSON，只依赖 Qt Core |
 | `modules/terminal-core/` | 终端核心，只依赖 Qt Core |
 | `modules/terminal-view/` | 终端显示，依赖 Qt Quick 和终端核心 |
 | `src/app/`、`src/workspace_host/` | 应用入口；内容接入 |
 | `src/terminal/` | 终端内容，以及终端另一头的连接要实现的接口 `TerminalTransport` |
 | `src/ssh/` | 和服务器的连接：登录、跳板、远端 Shell。只有这里用 libssh |
 | `src/sessions/` | 会话从哪里来，例如 OpenSSH 配置里的主机 |
+| `src/common/` | 几处都要用的小工具，例如监视文件 |
 | `src/platform/windows/` | Muxora 自己用到的 Windows 功能，例如伪控制台 |
 | `third_party/` | 固定版本的依赖和许可证 |
 

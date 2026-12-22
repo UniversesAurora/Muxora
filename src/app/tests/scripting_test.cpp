@@ -77,6 +77,7 @@ class ScriptingTest final : public QObject {
   private slots:
     void startupLoadsScriptCommandsBeforeUserBindings();
     void reloadRetainsUserOverridesWithoutWritingIntermediateState();
+    void editedKeybindingsApplyAtOnce();
     void missingConfigurationDoesNotCreateUserFiles();
     void generatedConfigurationUsesRequestedLanguage_data();
     void generatedConfigurationUsesRequestedLanguage();
@@ -159,6 +160,37 @@ void ScriptingTest::reloadRetainsUserOverridesWithoutWritingIntermediateState() 
         QVERIFY(reply.ok);
         QCOMPARE(reply.values[0].toInt(), i);
     }
+}
+void ScriptingTest::editedKeybindingsApplyAtOnce() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath("keybindings.json");
+    WindowManager manager;
+    manager.createWindow();
+    auto& commands = manager.commands();
+    commands.add({"test.first", "First", "Tests", {}, {}, [](const CommandContext&) { return true; }});
+    muxora::UserPreferences prefs(dir.path());
+    muxora::AppScriptingSetup setup(&manager, prefs);
+    QSignalSpy initialized(&setup, &muxora::AppScriptingSetup::initialized);
+    setup.start();
+    QTRY_COMPARE(initialized.size(), 1);
+    const auto key = [&] {
+        const auto bindings = commands.bindings("test.first");
+        return bindings.isEmpty() ? QKeySequence() : bindings.last().sequence;
+    };
+    QVERIFY(write(path, R"([{"key":"ctrl+alt+f6","command":"test.first"}] // new)"));
+    QTRY_COMPARE(key(), QKeySequence("Ctrl+Alt+F6"));
+    // One that is not valid changes nothing.
+    QVERIFY(write(path, R"([{"key":"ctrl+alt+f7","command":"test.first"})"));
+    QTRY_VERIFY(!prefs.diagnostic().isEmpty());
+    QCOMPARE(key(), QKeySequence("Ctrl+Alt+F6"));
+    QVERIFY(write(path, R"([{"key":"ctrl+alt+f7","command":"test.first"}])"));
+    QTRY_COMPARE(key(), QKeySequence("Ctrl+Alt+F7"));
+    QVERIFY(commands.setBindings("test.first", {{QKeySequence("Ctrl+Alt+F8"), {}}}));
+    QVERIFY(setup.flushKeybindings());
+    QVERIFY(!prefs.keybindingsFileChanged());
+    QVERIFY(QFile::remove(path));
+    QTRY_VERIFY(key().isEmpty());
 }
 void ScriptingTest::missingConfigurationDoesNotCreateUserFiles() {
     QTemporaryDir dir;

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 #include "user_preferences.hpp"
 
+#include <jsonc/jsonc.hpp>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonDocument>
+#include <QHash>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QStringDecoder>
 
 #include <algorithm>
 
@@ -27,27 +30,34 @@ bool supportedLanguage(const QString& id)
     return id == QStringLiteral("system") || id == QStringLiteral("zh_CN") || id == QStringLiteral("en");
 }
 
-bool readDocument(const QString& path, QJsonDocument& document, QString& error, QByteArray* original = nullptr)
+// What a user file holds. One that does not exist has no bytes and an undefined value.
+struct UserFile {
+    QByteArray bytes;
+    QString text;
+    QJsonValue value{QJsonValue::Undefined};
+};
+
+bool readFile(const QString& path, UserFile& result, QString& error)
 {
-    if (!QFileInfo::exists(path)) { document = {}; return true; }
+    if (!QFileInfo::exists(path)) return true;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) { error = file.errorString(); return false; }
-    if (file.size() > maximumFileBytes) { error = QCoreApplication::translate("WindowSystem", "The configuration file exceeds the 1 MiB limit."); return false; }
-    QJsonParseError parseError;
-    const auto bytes = file.read(maximumFileBytes + 1);
-    if (bytes.size() > maximumFileBytes) { error = QCoreApplication::translate("WindowSystem", "The configuration file exceeds the 1 MiB limit."); return false; }
-    if (original) *original = bytes;
-    document = QJsonDocument::fromJson(bytes, &parseError);
-    if (parseError.error != QJsonParseError::NoError) {
-        error = QCoreApplication::translate("WindowSystem", "Invalid JSON at position %1: %2").arg(parseError.offset).arg(parseError.errorString());
+    result.bytes = file.read(maximumFileBytes + 1);
+    if (result.bytes.size() > maximumFileBytes) { error = QCoreApplication::translate("WindowSystem", "The configuration file exceeds the 1 MiB limit."); return false; }
+    QStringDecoder decode(QStringDecoder::Utf8);
+    result.text = decode(result.bytes);
+    if (decode.hasError()) { error = QCoreApplication::translate("WindowSystem", "The configuration file is not UTF-8 text."); return false; }
+    const auto parsed = jsonc::parse(result.text);
+    if (!parsed.ok()) {
+        error = QCoreApplication::translate("WindowSystem", "Invalid JSON at line %1, column %2.").arg(parsed.errorLine).arg(parsed.errorColumn);
         return false;
     }
+    result.value = parsed.value;
     return true;
 }
 
-bool writeDocument(const QString& path, const QJsonDocument& document, QString& error)
+bool writeFile(const QString& path, const QByteArray& bytes, QString& error)
 {
-    const auto bytes = document.toJson(QJsonDocument::Indented);
     if (bytes.size() > maximumFileBytes) { error = QCoreApplication::translate("WindowSystem", "The configuration file exceeds the 1 MiB limit."); return false; }
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
         error = QCoreApplication::translate("WindowSystem", "Cannot create the user configuration directory."); return false;
@@ -57,6 +67,59 @@ bool writeDocument(const QString& path, const QJsonDocument& document, QString& 
         error = file.errorString(); return false;
     }
     return true;
+}
+
+// Changes these settings and nothing else in the file.
+bool saveSettings(const QString& path, const QList<QPair<QString, QJsonValue>>& settings, QString& error)
+{
+    UserFile file;
+    if (!readFile(path, file, error)) return false;
+    if (!file.value.isUndefined() && !file.value.isObject()) {
+        error = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return false;
+    }
+    auto text = file.value.isUndefined() ? QStringLiteral("{}\n") : file.text;
+    for (const auto& [id, value] : settings) text = *jsonc::setValue(text, {id}, value);
+    return writeFile(path, text.toUtf8(), error);
+}
+
+QString ruleCommand(const QJsonValue& rule)
+{
+    const auto command = rule.toObject().value(QStringLiteral("command")).toString();
+    return command.startsWith(QLatin1Char('-')) ? command.sliced(1) : command;
+}
+
+// The text with its rules changed to the new ones. Order matters among the
+// rules of one command only, so a command keeps those it begins with and the
+// others stay where they are.
+QString withRules(QString text, const QJsonArray& before, const QJsonArray& after)
+{
+    QHash<QString, QJsonArray> wanted;
+    for (const auto& rule : after) wanted[ruleCommand(rule)].append(rule);
+    QHash<QString, qsizetype> kept;
+    QSet<QString> changed;
+    QList<qsizetype> removed;
+    for (qsizetype index = 0; index < before.size(); ++index) {
+        const auto id = ruleCommand(before.at(index));
+        auto& count = kept[id];
+        const auto rules = wanted.value(id);
+        if (!changed.contains(id) && count < rules.size() && rules.at(count) == before.at(index)) { ++count; continue; }
+        changed.insert(id);
+        removed.prepend(index);
+    }
+    for (const auto index : std::as_const(removed)) text = *jsonc::remove(text, {index});
+    QHash<QString, qsizetype> seen;
+    for (const auto& rule : after) {
+        const auto id = ruleCommand(rule);
+        if (seen[id]++ >= kept.value(id)) text = *jsonc::append(text, {}, rule);
+    }
+    return text;
+}
+
+QString keybindingsTemplate()
+{
+    auto lines = QCoreApplication::translate("WindowSystem", "Keyboard shortcuts. The rules here change the default ones as soon as this file is saved.\nA \"-\" before the command takes that shortcut away from it.\nExample:").split(QLatin1Char('\n'));
+    lines.append(QStringLiteral(R"({ "key": "ctrl+k ctrl+t", "command": "terminal.new", "when": "!terminalFocus" })"));
+    return QStringLiteral("// ") + lines.join(QStringLiteral("\n// ")) + QStringLiteral("\n[\n]\n");
 }
 
 QKeySequence parseSequence(const QString& value)
@@ -110,11 +173,11 @@ QString resolveUserDirectory(const QString& explicitStateDirectory, const QStrin
 
 UserPreferences::UserPreferences(QString directory) : directory_(std::move(directory))
 {
-    QJsonDocument document;
-    if (!readDocument(QDir(directory_).filePath(QStringLiteral("settings.json")), document, settingsDiagnostic_)) return;
-    if (document.isNull()) return;
-    if (!document.isObject()) { settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return; }
-    const auto settings = document.object();
+    UserFile file;
+    if (!readFile(QDir(directory_).filePath(QStringLiteral("settings.json")), file, settingsDiagnostic_)) return;
+    if (file.value.isUndefined()) return;
+    if (!file.value.isObject()) { settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return; }
+    const auto settings = file.value.toObject();
     auto appearance = interfaceAppearance_;
     const auto family = settings.value(QStringLiteral("workbench.fontFamily"));
     const auto size = settings.value(QStringLiteral("workbench.fontSize"));
@@ -129,7 +192,7 @@ UserPreferences::UserPreferences(QString directory) : directory_(std::move(direc
         if (window_system::validInterfaceAppearance(appearance)) interfaceAppearance_ = appearance;
         else settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "Invalid interface font or zoom setting.");
     }
-    const auto value = document.object().value(QStringLiteral("workbench.language"));
+    const auto value = settings.value(QStringLiteral("workbench.language"));
     if (value.isUndefined()) return;
     if (!value.isString() || !supportedLanguage(value.toString())) {
         settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "workbench.language supports only system, zh_CN, or en."); return;
@@ -141,18 +204,10 @@ QString UserPreferences::language() const { return language_; }
 bool UserPreferences::saveInterfaceAppearance(const window_system::InterfaceAppearance& value)
 {
     if (!window_system::validInterfaceAppearance(value)) return false;
-    const auto path = QDir(directory_).filePath(QStringLiteral("settings.json"));
-    QJsonDocument document;
     settingsDiagnostic_.clear();
-    if (!readDocument(path, document, settingsDiagnostic_)) return false;
-    if (!document.isNull() && !document.isObject()) {
-        settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return false;
-    }
-    auto settings = document.object();
-    settings.insert(QStringLiteral("workbench.fontFamily"), value.fontFamily);
-    settings.insert(QStringLiteral("workbench.fontSize"), value.fontSize);
-    settings.insert(QStringLiteral("window.zoomLevel"), value.zoomLevel);
-    if (!writeDocument(path, QJsonDocument(settings), settingsDiagnostic_)) return false;
+    if (!saveSettings(QDir(directory_).filePath(QStringLiteral("settings.json")),
+                      {{QStringLiteral("workbench.fontFamily"), value.fontFamily}, {QStringLiteral("workbench.fontSize"), value.fontSize},
+                       {QStringLiteral("window.zoomLevel"), value.zoomLevel}}, settingsDiagnostic_)) return false;
     interfaceAppearance_ = value;
     return true;
 }
@@ -167,14 +222,8 @@ QString UserPreferences::diagnostic() const
 bool UserPreferences::saveLanguage(const QString& language)
 {
     if (!supportedLanguage(language)) { settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "Unsupported display language."); return false; }
-    const auto path = QDir(directory_).filePath(QStringLiteral("settings.json"));
-    QJsonDocument document;
     settingsDiagnostic_.clear();
-    if (!readDocument(path, document, settingsDiagnostic_)) return false;
-    if (!document.isNull() && !document.isObject()) { settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return false; }
-    auto settings = document.object();
-    settings.insert(QStringLiteral("workbench.language"), language);
-    if (!writeDocument(path, QJsonDocument(settings), settingsDiagnostic_)) return false;
+    if (!saveSettings(QDir(directory_).filePath(QStringLiteral("settings.json")), {{QStringLiteral("workbench.language"), language}}, settingsDiagnostic_)) return false;
     language_ = language;
     return true;
 }
@@ -184,11 +233,13 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
     if (!defaultsCaptured_) captureDefaultBindings(commands);
     keybindingsDiagnostic_.clear();
     keybindingsWritable_ = false;
-    QJsonDocument document;
-    const auto path = QDir(directory_).filePath(QStringLiteral("keybindings.json"));
-    QByteArray original;
-    if (!readDocument(path, document, keybindingsDiagnostic_, &original)) return false;
-    if (!document.isNull() && (!document.isArray() || document.array().size() > maximumRules)) {
+    UserFile file;
+    // Remembered first: a file that is not valid need not be read again.
+    const bool read = readFile(keybindingsPath(), file, keybindingsDiagnostic_);
+    keybindingsBytes_ = file.bytes;
+    if (!read) return false;
+    const auto rules = file.value.toArray();
+    if (!file.value.isUndefined() && (!file.value.isArray() || rules.size() > maximumRules)) {
         keybindingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "keybindings.json must contain a JSON array with at most 4096 entries."); return false;
     }
     QMap<QString, Bindings> bindings;
@@ -197,7 +248,7 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
         bindings.insert(command.id, defaults_.value(command.id, command.bindings));
     }
     int index = 0;
-    for (const auto& value : document.array()) {
+    for (const auto& value : rules) {
         ++index;
         const auto reject = [this, index](const QString& reason) {
             keybindingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "Keybinding rule %1: %2").arg(index).arg(reason); return false;
@@ -250,11 +301,9 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
     if (!commands.setBindingsBatch(std::move(batch))) {
         keybindingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "The keybinding rules exceed command binding limits. Existing bindings were kept."); return false;
     }
-    userRules_ = document.array();
-    persistedRules_ = userRules_;
+    userRules_ = rules;
+    persistedRules_ = rules;
     observedBindings_ = std::move(bindings);
-    keybindingsFileExisted_ = QFileInfo::exists(path);
-    keybindingsBytes_ = original;
     keybindingsWritable_ = true;
     return true;
 }
@@ -284,15 +333,14 @@ bool UserPreferences::stageKeybindings(const window_system::CommandRegistry& com
     QMap<QString, Bindings> current;
     for (const auto& command : commands.commands()) current.insert(command.id, command.bindings);
     if (current == observedBindings_) return true;
+    // The rules of a command stay as they were written until its bindings
+    // change, also when an unloaded extension takes the command away.
+    const auto changed = [&](const QString& id) {
+        return current.contains(id) && observedBindings_.contains(id) && current.value(id) != observedBindings_.value(id);
+    };
     QJsonArray rules;
-    // Unknown rules remain useful when a temporarily unloaded extension comes
-    // back. For just-removed commands the last observed effective binding below
-    // replaces those rules, preserving an edit made before the deferred save.
-    for (const auto& value : userRules_) {
-        auto id = value.toObject().value(QStringLiteral("command")).toString();
-        if (id.startsWith(QLatin1Char('-'))) id.remove(0, 1);
-        if (!current.contains(id) && !observedBindings_.contains(id)) rules.append(value);
-    }
+    for (const auto& value : userRules_)
+        if (!changed(ruleCommand(value))) rules.append(value);
     const auto appendRules = [&rules](const QString& id, const Bindings& defaults, const Bindings& effective) {
         if (sameBindings(defaults, effective)) return;
         for (const auto& binding : defaults)
@@ -305,11 +353,9 @@ bool UserPreferences::stageKeybindings(const window_system::CommandRegistry& com
             rules.append(rule);
         }
     };
-    for (auto it = observedBindings_.cbegin(); it != observedBindings_.cend(); ++it)
-        if (!current.contains(it.key())) appendRules(it.key(), defaults_.value(it.key()), it.value());
     for (auto it = current.cbegin(); it != current.cend(); ++it) {
         if (!defaults_.contains(it.key())) defaults_.insert(it.key(), it.value());
-        appendRules(it.key(), defaults_.value(it.key()), it.value());
+        if (changed(it.key())) appendRules(it.key(), defaults_.value(it.key()), it.value());
     }
     if (rules.size() > maximumRules) {
         keybindingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "The keybinding rules exceed the 4096-entry limit.");
@@ -329,26 +375,26 @@ bool UserPreferences::saveKeybindings(const window_system::CommandRegistry& comm
         return false;
     }
     if (!stageKeybindings(commands)) return false;
-    // Do not overwrite an external editor's changes with an older UI snapshot.
-    // Files are bounded; compare the saved bytes rather than computing hashes.
-    const auto path = QDir(directory_).filePath(QStringLiteral("keybindings.json"));
-    QFile existing(path);
-    if (QFileInfo::exists(path) != keybindingsFileExisted_ ||
-        (keybindingsFileExisted_ && (!existing.open(QIODevice::ReadOnly) ||
-         existing.size() > maximumFileBytes || existing.read(maximumFileBytes + 1) != keybindingsBytes_))) {
-        keybindingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "The keybindings file changed externally and was not overwritten. Restart to load the changes.");
+    if (keybindingsFileChanged()) {
+        keybindingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "The keybindings file changed externally and was not overwritten.");
         return false;
     }
-    existing.close();
-    const QJsonArray rules = userRules_;
-    if (rules.size() > maximumRules) { keybindingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "The keybinding rules exceed the 4096-entry limit."); return false; }
     keybindingsDiagnostic_.clear();
-    const QJsonDocument document(rules);
-    if (!writeDocument(path, document, keybindingsDiagnostic_)) return false;
-    keybindingsBytes_ = document.toJson(QJsonDocument::Indented);
-    persistedRules_ = rules;
-    keybindingsFileExisted_ = true;
+    const auto text = withRules(keybindingsBytes_.isEmpty() ? keybindingsTemplate() : QString::fromUtf8(keybindingsBytes_), persistedRules_, userRules_);
+    const auto bytes = text.toUtf8();
+    if (!writeFile(keybindingsPath(), bytes, keybindingsDiagnostic_)) return false;
+    keybindingsBytes_ = bytes;
+    userRules_ = persistedRules_ = jsonc::parse(text).value.toArray();
     return true;
+}
+
+QString UserPreferences::keybindingsPath() const { return QDir(directory_).filePath(QStringLiteral("keybindings.json")); }
+
+bool UserPreferences::keybindingsFileChanged() const
+{
+    QFile file(keybindingsPath());
+    if (!file.open(QIODevice::ReadOnly)) return file.exists() || !keybindingsBytes_.isEmpty();
+    return file.read(maximumFileBytes + 1) != keybindingsBytes_;
 }
 
 } // namespace muxora

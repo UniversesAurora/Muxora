@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "common/watched_files.hpp"
 #include <window_system/command_registry.hpp>
 #include <QObject>
 #include <QPointer>
@@ -38,12 +39,14 @@ class AppScriptingSetup final : public QObject {
     bool readScript(QString path, QString &source, QString &error) const;
     void report(const QString &message);
     void stageBindings();
+    void reloadChangedKeybindings();
     void shutdown();
     QPointer<window_system::WindowManager> manager_;
     UserPreferences &preferences_;
     window_system_lua::ScriptHost *host_;
     AppScriptServices *services_;
     QTimer *saveTimer_;
+    WatchedFiles keybindingsFile_;
     quint64 input_ = 0; // The open script input, by its dialog ID.
     QString initializationError_;
     bool started_ = false;

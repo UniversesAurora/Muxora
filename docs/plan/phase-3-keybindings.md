@@ -1,6 +1,6 @@
-# 阶段 3：快捷键（菜单条件、JSONC、编辑器）
+# 阶段 3：快捷键（菜单条件、编辑器）
 
-**目的**：菜单能按条件显示；用户文件支持注释；编辑界面能看清来源、条件和冲突。语法和语义以 [设置与命令 §8](../design/settings-and-commands-design.md) 为准。
+**目的**：菜单能按条件显示；编辑界面能看清来源、条件和冲突。语法和语义以 [设置与命令 §8](../design/settings-and-commands-design.md) 为准。
 
 ---
 
@@ -17,52 +17,6 @@
 3. 右键贡献：`ContextMenuPlacement::when` 与现有 `contentType` 过滤同时生效。
 
 **测试**：`menuWhenHidesItemsButKeepsShortcut`；右键贡献按 `when` 出现与消失；命令面板过滤。
-
----
-
-## 3.6 JSONC 读写模块
-
-**目标**：读取带注释和尾逗号的 JSON；修改某个路径时保留其余文字（注释、空行、缩进）不变。阶段 4 的设置文件也使用它。
-
-**涉及文件**：新建 `modules/jsonc/`（只依赖 Qt Core，可独立测试）：`CMakeLists.txt`、`include/jsonc/jsonc.hpp`、`src/jsonc.cpp`、`tests/jsonc_test.cpp`；顶层 `CMakeLists.txt` 加 `add_subdirectory(modules/jsonc)`。
-
-**实现**：
-
-1. API：
-
-   ```cpp
-   namespace jsonc {
-   struct Error { qsizetype offset = -1; int line = 0; int column = 0; QString message; };
-   struct ParseResult { QJsonValue value; std::optional<Error> error; };
-   ParseResult parse(QStringView text);                    // 允许 //、/* */、尾逗号
-   using Path = QVector<std::variant<QString, int>>;       // 对象键或数组下标
-   struct EditResult { QString text; std::optional<Error> error; };
-   EditResult setValue(QStringView text, const Path& path, const QJsonValue& value);
-   EditResult remove(QStringView text, const Path& path);
-   EditResult append(QStringView text, const Path& arrayPath, const QJsonValue& value);
-   }
-   ```
-
-2. 实现方式：带位置的词法器（字符串、数字、字面量、标点、注释、空白），递归下降解析生成带偏移的节点树（类型、起止偏移、键、子节点）。编辑时只替换目标节点的文本区间；新增属性插入到对象的最后一个属性之后，补逗号，缩进取同级属性的缩进（没有同级时取父级缩进加 4 个空格）；删除时连带删除相邻的一个逗号，保留注释。
-3. 新值的文字用 `QJsonDocument` 的紧凑格式生成单行文本；对象或数组值按所在层级缩进展开。
-4. 上限：文本 ≤ 4 MiB，嵌套 ≤ 128 层。
-
-**测试**：解析（注释位置、尾逗号、错误行列号）；编辑（替换数字为对象、在空对象中新增、在有注释的对象末尾新增、删除第一个／中间／最后一个属性、数组追加、路径不存在时的错误）；每个编辑用例同时断言“解析编辑结果得到的值正确”和“非目标区域的文字逐字不变”。
-
----
-
-## 3.7 用户快捷键文件改为 JSONC 并监听修改
-
-**涉及文件**：`src/app/user_preferences.{hpp,cpp}`、`src/app/scripting_setup.cpp`（保存时机）、`src/app/CMakeLists.txt`（链接 `jsonc`）、`src/app/tests/user_preferences_test.cpp`。
-
-**实现**：
-
-1. 读取改用 `jsonc::parse()`。错误报告包含行列号。
-2. 写入：图形界面修改一条规则时，用 `jsonc::setValue`／`append`／`remove` 改动对应数组元素，保留用户注释。现有“检测外部修改，不覆盖”的机制（`keybindingsBytes_`）保持。
-3. 监听：`QFileSystemWatcher` 监听文件和所在目录（应对保存时替换文件），300 ms 去抖动后重新加载；内容与最近一次自己写入的字节相同则忽略。加载失败时保留当前有效绑定，报告错误。
-4. 新文件模板带注释说明格式与示例。
-
-**测试**：带注释文件的读取；图形修改后注释保留；外部修改触发重新加载；损坏文件不影响当前绑定；自己写入不触发重复加载。
 
 ---
 

@@ -60,6 +60,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
         preferences_.captureDefaultBindings(manager_->commands());
         if (!preferences_.loadKeybindings(manager_->commands()))
             report(preferences_.diagnostic());
+        keybindingsFile_.watch({preferences_.keybindingsPath()});
         loading_ = false;
         const auto diagnostic = initializationError_.isEmpty() ? error : initializationError_;
         if (!diagnostic.isEmpty())
@@ -70,6 +71,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
     saveTimer_->setSingleShot(true);
     saveTimer_->setInterval(300);
     connect(saveTimer_, &QTimer::timeout, this, [this] { flushKeybindings(); });
+    connect(&keybindingsFile_, &WatchedFiles::changed, this, &AppScriptingSetup::reloadChangedKeybindings);
     if (manager_) {
         manager_->registerStatusItem({QString::fromLatin1(runningStatusId), {},
             QCoreApplication::translate("Muxora", "Click to stop running Lua scripts"),
@@ -267,12 +269,26 @@ void AppScriptingSetup::stageBindings() {
         saveTimer_->stop();
 }
 
+// What is in the file wins over an edit that is not saved yet.
+void AppScriptingSetup::reloadChangedKeybindings() {
+    keybindingsFile_.watch({preferences_.keybindingsPath()});
+    if (loading_ || shuttingDown_ || !manager_ || !preferences_.keybindingsFileChanged())
+        return;
+    saveTimer_->stop();
+    loading_ = true;
+    if (!preferences_.loadKeybindings(manager_->commands()))
+        report(preferences_.diagnostic());
+    loading_ = false;
+}
+
 bool AppScriptingSetup::flushKeybindings() {
     saveTimer_->stop();
     if (!manager_ || loading_ || !preferences_.hasPendingKeybindingChanges())
         return true;
-    if (preferences_.saveKeybindings(manager_->commands()))
+    if (preferences_.saveKeybindings(manager_->commands())) {
+        keybindingsFile_.watch({preferences_.keybindingsPath()}); // It may be new.
         return true;
+    }
     report(preferences_.diagnostic());
     return false;
 }

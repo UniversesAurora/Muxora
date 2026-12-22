@@ -33,6 +33,9 @@ public:
     // user rules survive, but their defaults and observed bindings are released.
     bool stageKeybindings(const window_system::CommandRegistry& commands);
     bool saveKeybindings(const window_system::CommandRegistry& commands);
+    [[nodiscard]] QString keybindingsPath() const;
+    // Whether somebody else wrote it since it was read or saved here.
+    [[nodiscard]] bool keybindingsFileChanged() const;
     [[nodiscard]] qsizetype trackedDefaultCommandCount() const { return defaults_.size(); }
     [[nodiscard]] bool hasPendingKeybindingChanges() const { return userRules_ != persistedRules_; }
 
@@ -48,8 +51,7 @@ private:
     QJsonArray persistedRules_;
     bool defaultsCaptured_ = false;
     bool keybindingsWritable_ = false;
-    bool keybindingsFileExisted_ = false;
-    QByteArray keybindingsBytes_;
+    QByteArray keybindingsBytes_; // As read or saved last; empty without a file.
 };
 
 } // namespace muxora

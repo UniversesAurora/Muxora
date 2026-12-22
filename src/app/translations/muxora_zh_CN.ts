@@ -607,8 +607,12 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>配置文件超过 1 MiB 限制。</translation>
     </message>
     <message>
-        <source>Invalid JSON at position %1: %2</source>
-        <translation>JSON 格式错误（位置 %1）：%2</translation>
+        <source>The configuration file is not UTF-8 text.</source>
+        <translation>配置文件不是 UTF-8 文本。</translation>
+    </message>
+    <message>
+        <source>Invalid JSON at line %1, column %2.</source>
+        <translation>第 %1 行第 %2 列的 JSON 写法不对。</translation>
     </message>
     <message>
         <source>Cannot create the user configuration directory.</source>
@@ -617,6 +621,14 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>settings.json must contain a JSON object.</source>
         <translation>settings.json 必须是 JSON 对象。</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts. The rules here change the default ones as soon as this file is saved.
+A &quot;-&quot; before the command takes that shortcut away from it.
+Example:</source>
+        <translation>快捷键。这里的规则会改动默认快捷键，保存文件后马上生效。
+命令前面加“-”，表示去掉它的这个快捷键。
+例如：</translation>
     </message>
     <message>
         <source>Invalid interface font or zoom setting.</source>
@@ -675,8 +687,8 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>快捷键文件尚未成功读取，未覆盖原文件。</translation>
     </message>
     <message>
-        <source>The keybindings file changed externally and was not overwritten. Restart to load the changes.</source>
-        <translation>快捷键文件已被外部修改，未覆盖；请重新启动以加载修改。</translation>
+        <source>The keybindings file changed externally and was not overwritten.</source>
+        <translation>快捷键文件在别处改过，没有覆盖它。</translation>
     </message>
 </context>
 </TS>

@@ -12,11 +12,10 @@
 
 整个界面的外观要重新设计（[8.27](plan/phase-8-ui-quality.md#827-整体外观重做)）。定下来之前先做不受外观影响的部分，按顺序：
 
-1. [3.6、3.7](plan/phase-3-keybindings.md)：快捷键文件
-2. [7.3](plan/phase-7-terminal-and-sessions.md)：本地终端；7.2 剩下的各项穿插着做
-3. 7.4、7.5、7.6：会话数据、SSH 连接和 SSH 终端；7.13、7.14 密钥和代理
-4. [4.1、4.2、4.4、4.5](plan/phase-4-settings.md)：设置的注册、读写和声明；[2.1](plan/phase-2-themes.md) 颜色注册表
-5. [9.0、9.1](plan/phase-9-lua-extension-api.md)、[5.1 的运行结果信号、5.4](plan/phase-5-lua-tools.md)；[6.2 → 6.6](plan/phase-6-engineering.md)；[8.7 系统通知](plan/phase-8-ui-quality.md#87-改用-windows-系统通知)
+1. [7.3](plan/phase-7-terminal-and-sessions.md)：本地终端；7.2 剩下的各项穿插着做
+2. 7.4、7.5、7.6：会话数据、SSH 连接和 SSH 终端；7.13、7.14 密钥和代理
+3. [4.1、4.2、4.4、4.5](plan/phase-4-settings.md)：设置的注册、读写和声明；[2.1](plan/phase-2-themes.md) 颜色注册表
+4. [9.0、9.1](plan/phase-9-lua-extension-api.md)、[5.1 的运行结果信号、5.4](plan/phase-5-lua-tools.md)；[6.2 → 6.6](plan/phase-6-engineering.md)；[8.7 系统通知](plan/phase-8-ui-quality.md#87-改用-windows-系统通知)
 
 做到需要新界面的地方，只接上现有的控件和命令让功能能用、能测，不设计新外观。
 

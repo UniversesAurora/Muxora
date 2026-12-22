@@ -29,10 +29,11 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 | [`modules/window-system/`](modules/window-system/README.md) | 独立的窗口系统、公开 API 和测试 |
 | [`modules/lua-runtime/`](modules/lua-runtime/README.md) | 在工作线程运行 Lua 的运行时 |
 | [`modules/window-system-lua/`](modules/window-system-lua/README.md) | 窗口 API 的 Lua 适配 |
+| [`modules/jsonc/`](modules/jsonc/README.md) | 读写带注释的 JSON |
 | [`modules/terminal-core/`](modules/terminal-core/README.md) | 终端核心：屏幕、历史、输入编码 |
 | [`modules/terminal-view/`](modules/terminal-view/README.md) | 终端显示：画面、键盘、鼠标、选择 |
 | `src/app/`、`src/workspace_host/` | Muxora 应用入口；内容接入 |
-| `src/terminal/`、`src/ssh/`、`src/sessions/` | 终端；和服务器的连接；会话 |
+| `src/terminal/`、`src/ssh/`、`src/sessions/`、`src/common/` | 终端；和服务器的连接；会话；共用的小工具 |
 | `tools/` | 构建、检查、部署脚本和提交钩子 |
 | [`docs/`](docs/README.md) | 计划、规范、产品设计和笔记 |
 | `third_party/` | 固定版本的依赖和许可证 |
