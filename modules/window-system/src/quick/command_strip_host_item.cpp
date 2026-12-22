@@ -9,7 +9,6 @@
 #include <QSet>
 #include <QVarLengthArray>
 #include <QPainterPath>
-#include <QQuickItemGrabResult>
 #include <QQuickWindow>
 #include <QCursor>
 #include <QKeyEvent>
@@ -515,10 +514,8 @@ void CommandStripHostItem::updateDrag(QPoint global)
         // A new size, as at a boundary, takes a new picture.
         if (dragPreview_->size() != strip->size()) {
             dragPreview_->setSize(strip->size());
-            if (const auto grab = strip->grabToImage(strip->size().toSize())) {
-                connect(grab.data(), &QQuickItemGrabResult::ready, dragPreview_.data(),
-                    [preview = dragPreview_, grab] { if (preview) preview->setPicture(grab->image()); });
-            }
+            takePicture(*strip, strip->size().toSize(), dragPreview_,
+                [preview = dragPreview_.data()](QImage picture) { preview->setPicture(std::move(picture)); });
         }
         dragPreview_->setPosition(dragPreview_->parentItem()->mapFromGlobal(QPointF(global - drag_->offset)));
     }

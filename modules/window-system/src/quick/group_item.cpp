@@ -18,7 +18,6 @@
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainterPath>
-#include <QQuickItemGrabResult>
 #include <QQuickWindow>
 #include <QTimer>
 #include <algorithm>
@@ -556,10 +555,7 @@ QImage GroupItem::pagePicture() const
 void GroupItem::takePagePicture(std::function<void(QImage)> taken) const
 {
     if (!shownPage_ || !shownPage_->isVisible() || !window_ || !window_->isVisible()) return;
-    const auto grab = content_->grabToImage();
-    // Kept until the render thread is done with it.
-    if (grab) connect(grab.data(), &QQuickItemGrabResult::ready, content_, [grab, taken = std::move(taken)] { taken(grab->image()); },
-                      Qt::SingleShotConnection);
+    takePicture(*content_, {}, content_, std::move(taken));
 }
 
 void GroupItem::setContentPreview(QImage picture)

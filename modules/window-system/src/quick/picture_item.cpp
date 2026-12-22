@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "picture_item.hpp"
 
+#include <QCoreApplication>
+#include <QPointer>
+#include <QQuickItemGrabResult>
 #include <QQuickWindow>
 #include <QSGImageNode>
 #include <QSGRectangleNode>
@@ -24,6 +27,22 @@ public:
 };
 
 } // namespace
+
+void takePicture(QQuickItem& item, QSize size, QObject* context, std::function<void(QImage)> taken)
+{
+    const auto grab = item.grabToImage(size);
+    if (!grab) return;
+    // The render thread holds the grab while it draws, then posts ready() to
+    // this thread. Let go here before that has been delivered, as when the
+    // picture is no longer wanted, and the grab is destroyed over there while
+    // this thread handles its event. So the window holds it, which outlives
+    // its rendering, and it goes only after ready() has returned.
+    QObject::connect(grab.data(), &QQuickItemGrabResult::ready, item.window(),
+        [grab, context = QPointer<QObject>(context), taken = std::move(taken)] {
+            QMetaObject::invokeMethod(qApp, [grab] {}, Qt::QueuedConnection);
+            if (context) taken(grab->image());
+        }, Qt::SingleShotConnection);
+}
 
 PictureItem::PictureItem(QQuickItem* parent) : QQuickItem(parent)
 {
