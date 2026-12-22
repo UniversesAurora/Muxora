@@ -63,12 +63,6 @@ void verifyNativeStyle(QWindow* window)
     QCOMPARE(style & DWORD(WS_POPUP), DWORD(0));
     QCOMPARE(DWORD(GetWindowLongPtrW(handle, GWL_EXSTYLE)) & DWORD(WS_EX_LAYERED), DWORD(0));
     QCOMPARE(window->opacity(), qreal(1.0));
-    // This attribute is documented for Set, not Get; its getter returns
-    // E_INVALIDARG. Verify the actual write's HRESULT and argument instead.
-    const auto transitions = nativeTransitionConfiguration(window);
-    QVERIFY(transitions.attempted);
-    QCOMPARE(transitions.result, qint32(S_OK));
-    QVERIFY(!transitions.forcedDisabled);
     BOOL nonClientEnabled = FALSE;
     QCOMPARE(DwmGetWindowAttribute(handle, DWMWA_NCRENDERING_ENABLED, &nonClientEnabled, sizeof(nonClientEnabled)), S_OK);
     QVERIFY(nonClientEnabled);
@@ -224,7 +218,7 @@ void NativeFrameTest::repeatedPreparationKeepsTheNativeFrame()
     const auto handle = nativeHandle(f.view);
     const auto geometry = f.view->geometry();
     const auto before = nativeFrameConfiguration(f.view);
-    QVERIFY(before.attempted); QVERIFY(!before.compact);
+    QVERIFY(before.attempted);
     const auto recalculations = nativePaintGuardActivity(f.view).clientRecalculations;
     for (int index = 0; index < 4; ++index) {
         applyNativeFrame(f.view);
@@ -242,7 +236,7 @@ void NativeFrameTest::repeatedPreparationKeepsTheNativeFrame()
     QCOMPARE(clientAnimations, originalClientAnimations);
     SendMessageW(handle, WM_DWMCOMPOSITIONCHANGED, 0, 0);
     const auto refreshed = nativeFrameConfiguration(f.view);
-    QVERIFY(refreshed.revision > before.revision); QVERIFY(!refreshed.compact);
+    QVERIFY(refreshed.revision > before.revision);
     QCOMPARE(refreshed.nonClientResult, qint32(S_OK)); QCOMPARE(refreshed.marginsResult, qint32(S_OK));
     verifyNativeStyle(f.view); QCOMPARE(nativeHandle(f.view), handle);
 }

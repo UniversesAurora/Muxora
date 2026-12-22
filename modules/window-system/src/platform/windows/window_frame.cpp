@@ -59,18 +59,13 @@ bool fullScreenRequested(QWindow* window)
     return handle && isFullScreenStyle(DWORD(GetWindowLongPtrW(handle, GWL_STYLE)));
 }
 
-DWORD normalFrameStyle(DWORD style, bool compact = false)
+DWORD normalFrameStyle(DWORD style)
 {
     // Keep caption/resize/state styles for DWM, but omit the stock system-menu
     // caption buttons. Removing WS_SYSMENU restores the Win11 HTMAXBUTTON Snap
     // flyout in normal windows with a completely custom client frame.
     // Our separately owned popup still dispatches the normal system commands.
-    // Compact shapes also remove the caption to avoid a stock Basic frame.
-    // Without WS_DLGFRAME there is no caption. Keep the remaining style bits;
-    // sizingFrame() and NCCALCSIZE remove the preview's non-client border,
-    // while applyNativeFrame() preserves the client geometry.
-    const auto framed = (style | DWORD(WS_OVERLAPPEDWINDOW)) & ~DWORD(WS_POPUP | WS_SYSMENU);
-    return compact ? framed & ~DWORD(WS_DLGFRAME) : framed;
+    return (style | DWORD(WS_OVERLAPPEDWINDOW)) & ~DWORD(WS_POPUP | WS_SYSMENU);
 }
 
 class NativeFrameState final : public QObject {
@@ -119,14 +114,11 @@ public:
     bool trackingNonClient = false;
     HWND configuredHandle = nullptr;
     HWND recalculatedHandle = nullptr;
-    bool recalculatedCompact = false;
-    NativeTransitionConfiguration transitions;
     NativeFrameConfiguration configuration;
     NativePaintGuardActivity paintGuards;
     bool attributesReady = false;
     bool configuring = false;
     bool extending = false;
-    bool dropCommit = false;
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override
@@ -208,10 +200,6 @@ int resizeBorder(HWND handle, QWindow* window)
 // caption replaces the top.
 RECT sizingFrame(HWND handle, QWindow* window)
 {
-    // A shaped preview has no usable sizing border. Its complete HWND is
-    // client content, so the compositor cannot draw a rectangular frame
-    // across the transparent part of its tab row.
-    if (window->property("windowSystemDragPresentation").toBool()) return {};
     using AdjustFunction = BOOL(WINAPI*)(LPRECT, DWORD, BOOL, DWORD, UINT);
     static const auto adjustForDpi = std::bit_cast<AdjustFunction>(
         GetProcAddress(GetModuleHandleW(L"user32.dll"), "AdjustWindowRectExForDpi"));
@@ -247,7 +235,7 @@ QPointF logicalClientPosition(QWindow* window, HWND handle, POINT point, bool fr
 
 QObject* nativeCaptionButtonAt(QWindow* window, const QPointF& position)
 {
-    if (fullScreenRequested(window) || window->property("windowSystemDragPresentation").toBool()) return nullptr;
+    if (fullScreenRequested(window)) return nullptr;
     const auto callback = frameState(window)->client.captionButtonAt;
     return callback ? callback(position) : nullptr;
 }
@@ -275,16 +263,14 @@ bool isCaptionHit(WPARAM hit)
 void extendFrame(QWindow* window, HWND handle, bool force = false)
 {
     auto* state = frameState(window);
-    const bool compact = window->property("windowSystemDragPresentation").toBool();
     const bool fullscreen = fullScreenRequested(window);
     const bool expanded = fullscreen || IsZoomed(handle) || window->windowStates().testFlag(Qt::WindowMaximized);
     if (state->extending) return;
-    if (!force && state->attributesReady && state->configuredHandle == handle && state->configuration.compact == compact
+    if (!force && state->attributesReady && state->configuredHandle == handle
         && state->configuration.expanded == expanded && state->configuration.fullscreen == fullscreen) {
         BOOL enabled = FALSE;
-        // A full-caption HWND with a region can lose its DWM NC surface. The
-        // captionless transition used for compact previews retains composition;
-        // do not treat a successful policy write alone as the actual NC state.
+        // A window can lose its DWM NC surface: a successful policy write
+        // alone is not the actual state.
         if (SUCCEEDED(DwmGetWindowAttribute(handle, DWMWA_NCRENDERING_ENABLED, &enabled, sizeof(enabled)))
             && enabled) return;
     }
@@ -294,16 +280,8 @@ void extendFrame(QWindow* window, HWND handle, bool force = false)
     const auto revision = state->configuration.revision + 1;
     // Retain DWM composition in every presentation. Switching it off invalidates
     // the extended frame and allows an intermediate basic non-client frame.
-    // Compact previews change corners and border, never the compositor's policy.
     const DWMNCRENDERINGPOLICY policy = DWMNCRP_ENABLED;
     const HRESULT policyResult = DwmSetWindowAttribute(handle, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
-    if (!retained) return;
-    // Ordinary windows follow the compositor's transitions. Only a carrier
-    // being committed into a tab group suppresses its removal transition.
-    // Windows' global animation/accessibility preferences are never changed.
-    const BOOL forceDisableTransitions = state->dropCommit ? TRUE : FALSE;
-    const HRESULT transitionResult = DwmSetWindowAttribute(handle, DWMWA_TRANSITIONS_FORCEDISABLED,
-        &forceDisableTransitions, sizeof(forceDisableTransitions));
     if (!retained) return;
     // The real sizing frame gives the window its DWM shadow and border, so
     // nothing extends into the client.
@@ -313,17 +291,16 @@ void extendFrame(QWindow* window, HWND handle, bool force = false)
     // DWMWA_WINDOW_CORNER_PREFERENCE / DWMWCP_ROUND. Older Windows returns
     // E_INVALIDARG; its normal square corners and resize behavior remain valid.
     constexpr DWORD cornerPreferenceAttribute = 33;
-    const DWORD cornerPreference = compact || expanded ? 1 : 2;
+    const DWORD cornerPreference = expanded ? 1 : 2;
     const HRESULT cornerResult = DwmSetWindowAttribute(handle, cornerPreferenceAttribute, &cornerPreference, sizeof(cornerPreference));
     constexpr DWORD borderColorAttribute = 34;
-    const COLORREF borderColor = compact || expanded ? COLORREF(0xfffffffe) : COLORREF(0xffffffff);
+    const COLORREF borderColor = expanded ? COLORREF(0xfffffffe) : COLORREF(0xffffffff);
     const HRESULT borderResult = DwmSetWindowAttribute(handle, borderColorAttribute, &borderColor, sizeof(borderColor));
     if (!retained) return;
     state->configuredHandle = handle;
-    state->transitions = {true, qint32(transitionResult), forceDisableTransitions != FALSE};
-    state->configuration = {true, compact, true, qint32(policyResult), qint32(marginsResult), revision,
+    state->configuration = {true, true, qint32(policyResult), qint32(marginsResult), revision,
         expanded, fullscreen, quint32(cornerPreference), qint32(cornerResult), quint32(borderColor), qint32(borderResult)};
-    state->attributesReady = SUCCEEDED(policyResult) && SUCCEEDED(transitionResult) && SUCCEEDED(marginsResult);
+    state->attributesReady = SUCCEEDED(policyResult) && SUCCEEDED(marginsResult);
 }
 
 bool finishCaptionClick(QWindow* window, MSG* message, NativeFrameState* state, qintptr* result, bool fromScreen)
@@ -363,15 +340,6 @@ void setNativeFrameClient(QWindow* window, NativeFrameClient client)
 #endif
 }
 
-void setNativeFrameCompact(QWindow* window, bool compact)
-{
-    Q_ASSERT(window);
-    if (window->property("windowSystemDragPresentation").toBool() == compact) return;
-    const QPointer<QWindow> retained(window);
-    window->setProperty("windowSystemDragPresentation", compact);
-    if (retained && window->handle()) applyNativeFrame(window);
-}
-
 void applyNativeFrame(QWindow* window)
 {
 #ifdef Q_OS_WIN
@@ -392,10 +360,9 @@ void applyNativeFrame(QWindow* window)
     extendFrame(window, handle);
     if (!observed) return;
     if (!fullScreenRequested(window)) {
-        const bool compact = window->property("windowSystemDragPresentation").toBool();
-        const bool presentationChanged = state->recalculatedHandle != handle || state->recalculatedCompact != compact;
+        const bool newHandle = state->recalculatedHandle != handle;
         const LONG_PTR original = GetWindowLongPtrW(handle, GWL_STYLE);
-        const LONG_PTR desired = normalFrameStyle(DWORD(original), compact);
+        const LONG_PTR desired = normalFrameStyle(DWORD(original));
         if (desired != original) {
             SetWindowLongPtrW(handle, GWL_STYLE, desired);
             if (!observed) return;
@@ -403,10 +370,7 @@ void applyNativeFrame(QWindow* window)
             // Drop that copy: our own menu is the only system menu.
             if (original & WS_SYSMENU) GetSystemMenu(handle, TRUE);
         }
-        if (desired != original || presentationChanged) {
-            // Region removal does not change the style. Recalculate the
-            // custom client when leaving a compact presentation as well, so
-            // Windows cannot retain the shaped HWND's previous NC geometry.
+        if (desired != original || newHandle) {
             // The client never moves or resizes: a new HWND still has Qt's
             // standard caption frame, so place the outer rectangle around
             // the current client in the same call that removes it.
@@ -424,7 +388,7 @@ void applyNativeFrame(QWindow* window)
                 const auto callback = state->client.frameMarginsChanged;
                 if (callback) callback();
                 if (!observed || !retained) return;
-                state->recalculatedHandle = handle; state->recalculatedCompact = compact;
+                state->recalculatedHandle = handle;
                 ++state->paintGuards.clientRecalculations;
             } else state->recalculatedHandle = nullptr;
             window->requestUpdate();
@@ -433,35 +397,6 @@ void applyNativeFrame(QWindow* window)
 #else
     Q_UNUSED(window)
 #endif
-}
-
-void setNativeDropCommit(QWindow* window, bool committing)
-{
-#ifdef Q_OS_WIN
-    if (!window || !window->isTopLevel()) return;
-    const QPointer<NativeFrameState> state(frameState(window));
-    state->dropCommit = committing;
-    const auto handle = reinterpret_cast<HWND>(existingWinId(window));
-    if (!handle) return;
-    const BOOL disabled = committing ? TRUE : FALSE;
-    const HRESULT result = DwmSetWindowAttribute(handle, DWMWA_TRANSITIONS_FORCEDISABLED, &disabled, sizeof(disabled));
-    if (state) state->transitions = {true, qint32(result), committing};
-#else
-    Q_UNUSED(window)
-    Q_UNUSED(committing)
-#endif
-}
-
-NativeTransitionConfiguration nativeTransitionConfiguration(QWindow* window)
-{
-#ifdef Q_OS_WIN
-    if (window) if (const auto* state = findFrameState(window))
-        if (const auto handle = reinterpret_cast<HWND>(existingWinId(window)); handle && state->configuredHandle == handle)
-            return state->transitions;
-#else
-    Q_UNUSED(window)
-#endif
-    return {};
 }
 
 NativeFrameConfiguration nativeFrameConfiguration(QWindow* window)
@@ -537,7 +472,7 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
             // Leave Qt's full-screen style alone. Its state may still be stale.
             auto* styles = reinterpret_cast<STYLESTRUCT*>(msg->lParam);
             if (!(styles->styleNew & WS_CHILD) && !isFullScreenStyle(styles->styleNew))
-                styles->styleNew = normalFrameStyle(styles->styleNew, window->property("windowSystemDragPresentation").toBool());
+                styles->styleNew = normalFrameStyle(styles->styleNew);
         }
         // Keep Qt's window flags, state bookkeeping and style-change dispatch.
         return false;
@@ -624,14 +559,10 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
         }
         return false;
     case WM_NCPAINT:
-        // The complete frame is a Qt client. A native window region can make
-        // DWM NC rendering ineligible even with DWMNCRP_ENABLED, so letting
-        // DefWindowProc paint here would expose a basic caption while dragging.
-        if (!window->property("windowSystemDragPresentation").toBool()) {
-            BOOL enabled = FALSE;
-            if (SUCCEEDED(DwmGetWindowAttribute(msg->hwnd, DWMWA_NCRENDERING_ENABLED, &enabled, sizeof(enabled))) && enabled)
-                return false; // Preserve DWM's normal border, shadow and maximized frame.
-        }
+        // The complete frame is a Qt client. DWM NC rendering can be off even
+        // with DWMNCRP_ENABLED; DefWindowProc would then paint a basic caption.
+        if (BOOL enabled = FALSE; SUCCEEDED(DwmGetWindowAttribute(msg->hwnd, DWMWA_NCRENDERING_ENABLED, &enabled, sizeof(enabled))) && enabled)
+            return false; // Preserve DWM's normal border, shadow and maximized frame.
         ++frameState(window)->paintGuards.paintsSuppressed;
         *result = 0;
         return true;
@@ -659,8 +590,7 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
                                   : reinterpret_cast<RECT*>(msg->lParam);
         // Qt applies the new style before it updates its window state, so the
         // style is what tells a full-screen frame apart, in both directions.
-        if (isFullScreenStyle(DWORD(GetWindowLongPtrW(msg->hwnd, GWL_STYLE))) || IsIconic(msg->hwnd)
-            || window->property("windowSystemDragPresentation").toBool()) {
+        if (isFullScreenStyle(DWORD(GetWindowLongPtrW(msg->hwnd, GWL_STYLE))) || IsIconic(msg->hwnd)) {
             // The client covers the whole window.
         } else if (IsZoomed(msg->hwnd)) {
             MONITORINFO monitor{}; monitor.cbSize = sizeof(monitor);
@@ -678,8 +608,7 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
             // Keep Windows' sizing border outside the left, right and bottom
             // of the client, invisible like every Win32 window's, so the
             // client's edge pixels belong to its content. The custom caption
-            // reaches the top. Compact previews use the full client above;
-            // applyNativeFrame keeps that client fixed while changing borders.
+            // reaches the top.
             const RECT frame = sizingFrame(msg->hwnd, window);
             bounds->left += frame.left;
             bounds->right -= frame.right;
@@ -689,7 +618,6 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
         return true;
     }
     case WM_NCHITTEST: {
-        if (window->property("windowSystemDragPresentation").toBool()) { *result = HTCLIENT; return true; }
         const POINT point = screenPosition(msg->lParam);
         RECT bounds{};
         if (!GetWindowRect(msg->hwnd, &bounds)) return false;

@@ -28,16 +28,10 @@ struct NativeFrameClient {
 };
 
 void setNativeFrameClient(QWindow* window, NativeFrameClient client);
-// Compact carriers supply their client shape through QWindow::setMask(). The
-// same HWND keeps input/capture; only the native frame presentation changes.
-void setNativeFrameCompact(QWindow* window, bool compact);
 // Call once while the window is still hidden. Preparing its HWND before the
 // first show lets DWM own native window transitions; later calls do not start
 // an animation. Other platforms keep their ordinary Qt behavior.
 void applyNativeFrame(QWindow* window);
-// A compact carrier disappears into a tab group, rather than closing as a
-// separate window. Limit transition suppression to this commit.
-void setNativeDropCommit(QWindow* window, bool committing);
 bool handleNativeFrame(QWindow* window, void* message, qintptr* result);
 // Native state can change before Qt delivers its queued state/geometry events.
 [[nodiscard]] bool hasNormalNativePlacement(const QWindow* window);
@@ -45,20 +39,10 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result);
 // QWindow::geometry() would give it; invalid before the window is created.
 [[nodiscard]] QRect nativeNormalGeometry(const QWindow* window);
 
-// Internal diagnostic for the write-only DWM transition attribute. This records
-// the actual native call for the current HWND, not an inferred animation state.
-struct NativeTransitionConfiguration {
-    bool attempted = false;
-    qint32 result = 0;
-    bool forcedDisabled = false;
-};
-[[nodiscard]] NativeTransitionConfiguration nativeTransitionConfiguration(QWindow* window);
-
 // Diagnostics describe the attributes actually written for this HWND. A cached
 // repeated preparation has the same revision; composition changes refresh it.
 struct NativeFrameConfiguration {
     bool attempted = false;
-    bool compact = false;
     bool nonClientEnabled = false;
     qint32 nonClientResult = 0;
     qint32 marginsResult = 0;
@@ -72,8 +56,7 @@ struct NativeFrameConfiguration {
 };
 [[nodiscard]] NativeFrameConfiguration nativeFrameConfiguration(QWindow* window);
 
-// Counts the custom-frame paint guards reached by real native messages. The
-// requested DWM policy does not imply NC composition for a shaped HWND.
+// Counts the custom-frame paint guards reached by real native messages.
 struct NativePaintGuardActivity {
     quint64 paintsSuppressed = 0;
     quint64 activationsSuppressed = 0;
