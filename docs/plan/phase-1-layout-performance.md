@@ -37,27 +37,3 @@
 - 回调中修改布局时恢复失败、模型回到恢复前；回调中销毁管理器不崩溃。
 
 **验证**：上述套件、`view-state`、`tab-creation`、应用部署夹具（重启恢复）；基准 `restore` 场景前后对比。
-
----
-
-## 1.9 布局保存移出 GUI 线程（应用侧）
-
-**目标**：保存时 GUI 线程只生成快照；JSON 编码与写盘在工作线程完成。
-
-**先测**：看 `save` 场景的数据；若 2000 个标签时 `toJson` 加写盘仍低于 5 ms，可以只做紧凑格式，不做线程化，并在提交说明里写明理由。
-
-**涉及文件**：`src/app/layout_store.cpp`。
-
-**实现**：
-
-1. 编码改为 `QJsonDocument::Compact`。读取端不受影响。
-2. 新增 `LayoutStore` 类：`void saveAsync(QJsonObject snapshot)`、`bool saveNow(QJsonObject snapshot)`。
-   - `saveAsync`：递增序号，把快照交给 `QThreadPool::globalInstance()->start()`；工作线程中编码、`QSaveFile` 写入。写完通过 `QMetaObject::invokeMethod(store, ..., Qt::QueuedConnection)` 回到 GUI 线程报告结果。
-   - 序号保证新快照不会被旧任务覆盖：工作线程写入前检查 `latestSequence` 是否仍等于自己的序号，不是则放弃。用 `std::atomic<quint64>`。
-   - 同一时间最多一个写任务在运行，新的请求只记录“最新快照”，当前任务结束后再写（容量为 1 的队列）。
-   - `saveNow`：等待正在运行的任务结束（`QThreadPool::waitForDone` 不合适，因为线程池是全局的；用 `QFuture` 或自己的 `QMutex` + `QWaitCondition`，等待有超时），然后同步写入。
-3. 自动保存（700 ms 定时器）用 `saveAsync`；`lastWindowAboutToClose`、`aboutToQuit`、`application.exit`、`layout.save` 命令用 `saveNow`，保持“退出前保存完成”的现有保证。
-
-**测试**：应用侧新增 `muxora.layout-store`（model 层）：连续 100 次 `saveAsync` 后 `saveNow`，文件内容等于最后一次快照；模拟写入失败（只读目录）时报告失败且不崩溃；旧任务晚完成时不覆盖新内容（用可注入的延迟钩子）。
-
-**验证**：新套件、`application-exit-test.ps1`、`lua-deployment-test.ps1`。

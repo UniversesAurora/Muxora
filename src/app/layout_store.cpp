@@ -3,19 +3,23 @@
 
 #include <window_system/window_manager.hpp>
 
-#include <QDir>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QSaveFile>
+#include <QCoreApplication>
+#include <QDebug>
 #include <utility>
 
 namespace muxora {
 
 LayoutStore::LayoutStore(window_system::WindowManager& windows, QString path, QObject* parent)
-    : QObject(parent), windows_(windows), path_(std::move(path))
+    : QObject(parent), windows_(windows), path_(std::move(path)), writer_(path_)
 {
     timer_.setSingleShot(true); timer_.setInterval(700);
-    connect(&timer_, &QTimer::timeout, this, &LayoutStore::save);
+    connect(&timer_, &QTimer::timeout, this, [this] {
+        if (!windows_.model().windows().isEmpty()) writer_.writeLater(windows_.saveLayout());
+    });
+    connect(&writer_, &JsonFileWriter::failed, this, [this](const QString& error) {
+        qWarning().noquote() << path_ << error;
+        windows_.setStatus(windows_.context().window, QCoreApplication::translate("Muxora", "Failed to save layout"));
+    });
 }
 
 LayoutFileRestore LayoutStore::restore() { return restoreLayoutFile(windows_, path_); }
@@ -29,12 +33,7 @@ void LayoutStore::start()
 
 bool LayoutStore::save()
 {
-    if (windows_.model().windows().isEmpty()) return true;
-    QDir().mkpath(QFileInfo(path_).path());
-    QSaveFile file(path_);
-    if (!file.open(QIODevice::WriteOnly)) return false;
-    if (file.write(QJsonDocument(windows_.saveLayout()).toJson()) < 0) return false;
-    return file.commit();
+    return windows_.model().windows().isEmpty() || writer_.writeNow(windows_.saveLayout());
 }
 
 } // namespace muxora

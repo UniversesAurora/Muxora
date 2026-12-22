@@ -28,7 +28,7 @@ qt_add_qml_module(MuxoraWorkspaceHost URI Muxora.WorkspaceHost VERSION 1.0 RESOU
 target_link_libraries(MuxoraWorkspaceHost PUBLIC WindowSystem::Quick Qt6::Qml)
 target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
-qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp
+qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp json_file_writer.cpp json_file_writer.hpp
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp startup_options.cpp startup_options.hpp
     state_paths.cpp user_preferences.cpp
     scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp)
@@ -80,6 +80,15 @@ if(BUILD_TESTING)
     add_test(NAME muxora.state-paths COMMAND muxora-state-paths-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/state-paths-results.txt,txt)
     set_tests_properties(muxora.state-paths PROPERTIES LABELS model)
+
+    qt_add_executable(muxora-json-file-writer-test tests/json_file_writer_test.cpp json_file_writer.cpp json_file_writer.hpp)
+    target_link_libraries(muxora-json-file-writer-test PRIVATE Qt6::Core Qt6::Test)
+    target_compile_features(muxora-json-file-writer-test PRIVATE cxx_std_20)
+    target_include_directories(muxora-json-file-writer-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    set_target_properties(muxora-json-file-writer-test PROPERTIES AUTOMOC ON)
+    add_test(NAME muxora.json-file-writer COMMAND muxora-json-file-writer-test
+        -o ${CMAKE_CURRENT_BINARY_DIR}/json-file-writer-results.txt,txt)
+    set_tests_properties(muxora.json-file-writer PROPERTIES LABELS model)
 
     qt_add_executable(muxora-layout-file-test tests/layout_file_test.cpp layout_file.cpp layout_file.hpp)
     target_link_libraries(muxora-layout-file-test PRIVATE WindowSystemQuick Qt6::Test)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "json_file_writer.hpp"
 #include "layout_file.hpp"
 
 #include <QObject>
@@ -30,6 +31,7 @@ public:
 private:
     window_system::WindowManager& windows_;
     const QString path_;
+    JsonFileWriter writer_;
     QTimer timer_;
     bool kept_ = false;
 };

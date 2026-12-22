@@ -456,14 +456,20 @@ QVector<double> measureKeys(Workspace& workspace, int repeat)
     return samples;
 }
 
+// The snapshot, taken on the GUI thread. Hosts encode it wherever they like,
+// so that part is reported apart.
 QVector<double> measureSave(Workspace& workspace, int repeat, Report& report, int tabs)
 {
     auto& manager = *workspace.manager;
-    QVector<double> samples;
+    QVector<double> samples, encoding;
     qsizetype bytes = 0;
-    for (int sample = 0; sample < repeat; ++sample)
-        samples.append(timed([&] { bytes = QJsonDocument(manager.saveLayout()).toJson().size(); }));
-    report.save.append(QJsonObject{{QStringLiteral("tabs"), tabs}, {QStringLiteral("bytes"), qint64(bytes)}});
+    for (int sample = 0; sample < repeat; ++sample) {
+        QJsonObject layout;
+        samples.append(timed([&] { layout = manager.saveLayout(); }));
+        encoding.append(timed([&] { bytes = QJsonDocument(layout).toJson(QJsonDocument::Compact).size(); }));
+    }
+    report.save.append(QJsonObject{{QStringLiteral("tabs"), tabs}, {QStringLiteral("bytes"), qint64(bytes)},
+                                   {QStringLiteral("encodeP50Ms"), summarize(encoding).p50}});
     return samples;
 }
 
