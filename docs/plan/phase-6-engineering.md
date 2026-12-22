@@ -47,7 +47,7 @@
 
 **验证**：应用全部测试；`-Package` 后运行 `application-exit-test.ps1`、`application-view-test.ps1`、`lua-deployment-test.ps1`（三者覆盖启动参数、保存、恢复和退出）；`muxora.exe --smoke`、`--fresh` 手工各启动一次确认退出码。
 
-**完成标准**：`git diff` 中 `main.cpp` 只剩组装代码（约 60 行以内）；所有夹具通过。
+**完成标准**：`git diff` 中 `main.cpp` 只剩组装代码，没有业务逻辑；所有夹具通过。
 
 ---
 
@@ -179,15 +179,15 @@
 
 ---
 
-## 6.7 大文件拆分
+## 6.7 布局模型按职责拆开
 
-**目标**：在不改变行为的前提下，把超过 1000 行的文件拆成按职责划分的文件。
+**目标**：`model/layout_model.cpp` 同时管查询、窗口和标签组、标签夹、边栏与固定、一致性检查、JSON 读写。按职责分成几个文件，让改一件事时只读那一件。行为不变。
 
 **实现**（逐个文件、各自提交）：
 
-1. `model/layout_model.cpp`（约 1700 行）→ `layout_model.cpp`（查询与核心操作）、`layout_json.cpp`（`toJson`、`fromJson` 及 JSON 辅助）、`layout_validation.cpp`（`validate()` 及其辅助）、`layout_edges.cpp`（边栏与固定相关操作）。匿名命名空间中的共享辅助函数移到内部头文件 `model/layout_model_p.hpp`。
-2. `chrome/command_strip.cpp`（约 1500 行）→ 把纯几何计算（行分配、弹性宽度、压缩）提取为不依赖控件的函数，放到 `chrome/strip_layout.{hpp,cpp}`，并为它们补单元测试（输入条带尺寸，输出几何）。控件部分留在原文件。
-3. `window_manager.cpp`（约 1080 行）→ 已经有 `tab_group_api.cpp`、`hierarchy_api.cpp` 等拆分先例；把 `eventFilter` 及快捷键分发移到 `commands/shortcut_dispatch.cpp`，把 `refresh()` 及视图调和移到 `view_reconcile.cpp`（与阶段 1 的修改协调，阶段 1 完成后再做）。
+1. JSON 读写（`toJson`、`fromJson` 及其辅助）、`validate()` 及其辅助、标签夹操作、边栏与固定操作各成一个源文件，和已有的 `pinned_layout.cpp`、`tab_ordering.cpp` 并列；查询和核心操作留在原文件。
+2. 共用的匿名命名空间函数移到内部头文件 `model/layout_model_p.hpp`。
+3. 其他源文件只在也混了不相干的事时才拆，标准见 [代码规范](../code.md#写最直接的实现)。
 
 **验证**：每次拆分后全部相关套件通过；`toJson()` 输出不变；外部宿主夹具通过。
 
