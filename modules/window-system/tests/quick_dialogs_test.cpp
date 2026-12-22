@@ -143,6 +143,38 @@ private slots:
         QCOMPARE(w.manager.peekSizePolicy(w.tab, Edge::Left).height, std::optional<int>());
     }
 
+    // A password is not shown. Enter with a value that is not accepted leaves
+    // the field ready for more.
+    void aPasswordStaysHidden()
+    {
+        Workspace w;
+        QVERIFY(w.show());
+        QString accepted;
+        DialogRequest request;
+        request.name = QStringLiteral("PasswordDialog");
+        request.title = QStringLiteral("Password");
+        request.fields = {{QStringLiteral("secret"), QStringLiteral("Secret"), DialogField::Kind::Password, QString()}};
+        request.acceptable = [](const QVariantMap& values) { return values.value("secret").toString().size() > 2; };
+        request.accepted = [&](const QVariantMap& values) { accepted = values.value("secret").toString(); };
+        QVERIFY(w.manager.openDialog(w.window, request));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("PasswordDialog"))));
+        auto* field = namedItem(dialog->contentItem(), QStringLiteral("secret"));
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(dialog, 'a');
+        QTest::keyClick(dialog, 'b');
+        const QString shown = field->property("displayText").toString();
+        QCOMPARE(shown.size(), 2);
+        QVERIFY(!shown.contains(u'a') && !shown.contains(u'b'));
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QVERIFY(dialogWindow(QStringLiteral("PasswordDialog")));
+        QTest::keyClick(dialog, 'c');
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QTRY_VERIFY(!dialogWindow(QStringLiteral("PasswordDialog")));
+        QCOMPARE(accepted, QStringLiteral("abc"));
+    }
+
     // Several lines take the height left over; Enter starts a line and
     // Ctrl+Enter accepts. Raising works while it is open only.
     void severalLinesAndRaising()

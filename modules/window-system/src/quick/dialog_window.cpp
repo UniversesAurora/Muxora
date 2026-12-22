@@ -18,7 +18,7 @@ namespace window_system::quick {
 DialogWindow::DialogWindow(QWindow* owner, const Theme& theme, DialogRequest request, std::function<void()> finished, QObject* parent)
     : QObject(parent), request_(std::move(request)), finished_(std::move(finished)), style_(new SettingsStyle(theme, this))
 {
-    static const char* kinds[] = {"text", "lines", "integer"};
+    static const char* kinds[] = {"text", "password", "lines", "integer"};
     for (const auto& field : std::as_const(request_.fields)) {
         fields_.append(QVariantMap{{"id", field.id}, {"label", QString(field.label).remove(QLatin1Char('&'))},
             {"kind", kinds[int(field.kind)]}, {"value", field.value}, {"minimum", field.minimum}, {"maximum", field.maximum},
@@ -92,9 +92,11 @@ void DialogWindow::setValue(const QString& id, const QVariant& value)
 
 void DialogWindow::accept()
 {
+    const QPointer<QQuickItem> field = window_ ? window_->activeFocusItem() : nullptr;
     // A number being typed counts once its box gives up the focus.
     if (content_) content_->forceActiveFocus();
     if (acceptable()) finish(true);
+    else if (field) field->forceActiveFocus(); // To go on typing.
 }
 
 void DialogWindow::reject() { finish(false); }

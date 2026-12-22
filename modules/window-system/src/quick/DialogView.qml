@@ -70,6 +70,7 @@ Rectangle {
                             objectName: field.modelData.id
                             style: root.style
                             text: field.modelData.value ?? ""
+                            echoMode: field.modelData.kind === "password" ? TextInput.Password : TextInput.Normal
                             onTextEdited: root.dialog.setValue(field.modelData.id, text)
                             Component.onCompleted: root.takeFocus(this)
                         }
