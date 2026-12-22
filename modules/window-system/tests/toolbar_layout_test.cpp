@@ -92,11 +92,14 @@ void ToolbarLayoutTest::restoreKeepsNewStripsAndRejectsAmbiguousRows()
     QCOMPARE(restored->strips.value("menu").elastic, std::optional<bool>(false));
     QCOMPARE(restored->strips.value("menu").excluded, QStringList{"host.open"});
     QVERIFY(!restored->strips.contains("new"));
-    auto bad = storedLayout();
-    bad.insert("bottomRows", QJsonArray{QJsonArray{"menu", "tools"}});
-    QVERIFY(!decodeStripLayout(bad, rows, areas, policies));
-    bad = storedLayout(); bad.insert("bottomRows", QJsonArray{QJsonArray{"tools", "required"}});
-    QVERIFY(!decodeStripLayout(bad, rows, areas, policies));
+    // A strip in both areas, and two in one row that both need to be elastic.
+    for (const auto& row : {QJsonArray{"menu", "tools"}, QJsonArray{"tools", "required"}}) {
+        QJsonArray bottomRows;
+        bottomRows.append(row);
+        auto bad = storedLayout();
+        bad.insert("bottomRows", bottomRows);
+        QVERIFY(!decodeStripLayout(bad, rows, areas, policies));
+    }
     policies["required"].requiredInLayout = true;
     QVERIFY(!decodeStripLayout(storedLayout(), rows, areas, policies));
 }
