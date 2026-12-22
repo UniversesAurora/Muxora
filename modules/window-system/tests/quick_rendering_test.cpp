@@ -2,6 +2,7 @@
 // Quick presentation wiring: retained geometry/color updates, scene graph
 // resource recreation, frame-paced motion, visibility and window ownership.
 // This is not a visual baseline or a complete application performance test.
+#include "quick/masked_item.hpp"
 #include "quick/path_item.hpp"
 #include "quick/body_shadow_item.hpp"
 #include "quick/anchor_shadow_item.hpp"
@@ -209,6 +210,28 @@ private slots:
         label.parts.title.setRight(label.parts.tab.right() + 10);
         QVERIFY(item->setLabel(label, {}));
         QVERIFY(masked());
+    }
+
+    void maskedContentStaysOnThePixelsOfTheWindow()
+    {
+        // At fractional scales a strip starts within a pixel. Its layer must
+        // not: a box on whole pixels of the window keeps its sharp edges.
+        QQuickWindow window;
+        prepareWindow(window);
+        const qreal ratio = window.effectiveDevicePixelRatio();
+        auto* item = new MaskedItem(window.contentItem());
+        item->setPosition(QPointF(20.5, 20.5) / ratio);
+        item->setSize(QSizeF(60.5, 40.5) / ratio);
+        QVERIFY(item->setFades({{QRect(0, 0, 1, 1), Qt::LeftEdge, {}}}));
+        auto* box = new PathItem(item->contentItem());
+        box->setPosition(QPointF(9.5, 9.5) / ratio);
+        QPainterPath path; path.addRect(QRectF(QPointF(), QSizeF(20, 31) / ratio));
+        box->setSize(path.boundingRect().size()); box->setFill(Qt::white);
+        QVERIFY(box->setPath(path));
+        const auto image = window.grabWindow();
+        for (const int x : {30, 49}) for (const int y : {30, 60}) QCOMPARE(image.pixelColor(x, y), QColor(Qt::white));
+        for (const int x : {29, 50}) QCOMPARE(image.pixelColor(x, 45), QColor(Qt::black));
+        for (const int y : {29, 61}) QCOMPARE(image.pixelColor(40, y), QColor(Qt::black));
     }
 
     void tabLabelTextKeepsShapingAcrossFadeAndRecreatesSceneResources()

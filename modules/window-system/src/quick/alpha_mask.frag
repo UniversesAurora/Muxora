@@ -15,6 +15,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 fadeRamp1;
     vec4 fadeRamp2;
     vec4 fadeRamp3;
+    vec2 viewOrigin;
 };
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D maskTexture;
@@ -27,7 +28,7 @@ float fadeAt(vec2 p, vec4 area, vec4 ramp)
 
 void main()
 {
-    vec2 p = qt_TexCoord0 * viewSize;
+    vec2 p = viewOrigin + qt_TexCoord0 * viewSize;
     float alpha = fadeAt(p, fadeArea0, fadeRamp0) * fadeAt(p, fadeArea1, fadeRamp1)
                 * fadeAt(p, fadeArea2, fadeRamp2) * fadeAt(p, fadeArea3, fadeRamp3);
     if (hasContour > 0.5) alpha *= texture(maskTexture, qt_TexCoord0).a;

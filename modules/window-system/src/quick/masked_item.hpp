@@ -24,11 +24,13 @@ protected:
 
 private:
     bool updateMaskSize();
+    void alignPixels();
     QQuickItem* layer_ = nullptr;
     PathItem* contour_ = nullptr;
     QPainterPath contourPath_;
     bool contourValid_ = true;
     bool fadesValid_ = true;
+    bool masked_ = false;
 };
 
 } // namespace window_system::quick

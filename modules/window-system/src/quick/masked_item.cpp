@@ -97,6 +97,18 @@ void MaskedItem::geometryChange(const QRectF& next, const QRectF& previous)
     updateMaskSize();
 }
 
+// A layer that starts within a pixel is resampled when it is drawn: its text
+// blurs and its border pixels stay half covered.
+void MaskedItem::alignPixels()
+{
+    const qreal ratio = window() ? window()->effectiveDevicePixelRatio() : 1;
+    const QPointF origin = mapToScene({});
+    const auto before = [ratio](qreal value) { return std::floor(value * ratio + 1e-3) / ratio - value; };
+    // One more pixel than the size needs, so that moving never resizes it.
+    const auto length = [ratio](qreal value) { return (std::ceil(value * ratio - 1e-3) + 1) / ratio; };
+    layer_->setProperty("pixels", QRectF(before(origin.x()), before(origin.y()), length(width()), length(height())));
+}
+
 bool MaskedItem::updateMaskSize()
 {
     // Bound each GPU layer before Qt allocates its render target, including
@@ -104,19 +116,22 @@ bool MaskedItem::updateMaskSize()
     const qreal ratio = window() ? window()->effectiveDevicePixelRatio() : 1;
     const qreal physicalWidth = std::ceil(width() * ratio);
     const qreal physicalHeight = std::ceil(height() * ratio);
-    const bool masked = layer_->property("hasFades").toBool() || layer_->property("hasContour").toBool();
-    const bool valid = contourValid_ && fadesValid_ && (!masked || (physicalWidth >= 0 && physicalHeight >= 0
+    masked_ = layer_->property("hasFades").toBool() || layer_->property("hasContour").toBool();
+    const bool valid = contourValid_ && fadesValid_ && (!masked_ || (physicalWidth >= 0 && physicalHeight >= 0
         && physicalWidth <= 16384 && physicalHeight <= 16384
         && physicalWidth * physicalHeight <= 8 * 1024 * 1024));
     layer_->setProperty("maskValid", valid);
+    setFlag(ItemObservesViewport, masked_); // Reports when a parent moves.
+    if (masked_) alignPixels();
     return valid;
 }
 
 void MaskedItem::itemChange(ItemChange change, const ItemChangeData& data)
 {
     QQuickItem::itemChange(change, data);
-    if (layer_ && (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged))
-        updateMaskSize();
+    if (!layer_) return;
+    if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged) updateMaskSize();
+    if (change == ItemTransformHasChanged && masked_) alignPixels();
 }
 
 } // namespace window_system::quick
