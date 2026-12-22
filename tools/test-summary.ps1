@@ -69,20 +69,13 @@ $taskFiles = @{}
 foreach ($file in Get-ChildItem -LiteralPath $taskBuild -Recurse -Filter '*-results.txt' -File) {
     $taskFiles[(Get-NormalizedPath $file.FullName)] = $file
 }
-# Every registered suite appears once; result files that no registered suite
-# writes (for example from a removed suite) are still reported by path.
+# Only registered suites count: a removed suite leaves its last result file in
+# the build directory.
 $taskSuites = [Collections.Generic.List[object]]::new()
-$taskClaimed = [Collections.Generic.HashSet[string]]::new()
 foreach ($name in $taskRegistered.Keys) {
     $path = $taskRegistered[$name]
     $file = if ($path) { $taskFiles[(Get-NormalizedPath $path)] } else { $null }
-    if ($file) { [void]$taskClaimed.Add((Get-NormalizedPath $file.FullName)) }
     $taskSuites.Add([pscustomobject]@{ Name = $name; File = $file; ExpectedPath = $path })
-}
-foreach ($key in ($taskFiles.Keys | Sort-Object)) {
-    if ($taskClaimed.Contains($key)) { continue }
-    $file = $taskFiles[$key]
-    $taskSuites.Add([pscustomobject]@{ Name = [IO.Path]::GetRelativePath($taskBuild, $file.FullName).Replace('\', '/'); File = $file; ExpectedPath = $file.FullName })
 }
 
 $taskSuiteReports = [Collections.Generic.List[object]]::new()
