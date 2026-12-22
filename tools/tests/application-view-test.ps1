@@ -138,12 +138,10 @@ try {
     if ($taskNormalWindow.Contains('viewState')) { throw 'Visibility command persisted a runtime mode.' }
     $script:taskExpectedModel = ConvertTo-Json -InputObject $taskHidden.model -Depth 100 -Compress
     $script:taskExpectedPanes = @($taskHidden.panes.id | Sort-Object) -join '|'
-    # Change this isolated fixture only. Retain the strip ID, its settings and
-    # all other toolbar positions; restart must not duplicate or drop the strip.
-    $taskNormalWindow.strips['rows'] = @(
-        foreach ($taskRow in $taskNormalWindow.strips.rows) { ,@($taskRow | Where-Object { $_ -ne 'workspace' }) }
-    )
-    $taskNormalWindow.strips['bottomRows'] = @(,@('workspace'))
+    # A window saves its toolbar rows once they differ from the default ones:
+    # move one toolbar to the bottom. Restart must not duplicate or drop it.
+    $taskNormalWindow['strips'] = @{ locked = $true; strips = @{ menu = @{}; title = @{}; 'caption-controls' = @{}; workspace = @{} }
+        rows = @(, @('menu', 'title', 'caption-controls')); bottomRows = @(, @('workspace')) }
     Write-ViewSnapshot $taskHidden
     $taskBaseline = Invoke-ViewRun 'restore-bottom-toolbar-fixture'
     $taskNormalWindow = Get-ViewWindow $taskBaseline
