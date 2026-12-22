@@ -185,6 +185,32 @@ private slots:
         QCOMPARE(item->numberItem()->segmentCount(), 0);
     }
 
+    void tabContentIsMaskedOnlyWhereItLeavesTheTab()
+    {
+        QQuickWindow window;
+        prepareWindow(window);
+        auto* item = new TabLabelItem(window.contentItem());
+        const auto masked = [&] {
+            for (const auto* child : item->findChildren<QQuickItem*>())
+                if (child->property("hasContour").toBool()) return true;
+            return false;
+        };
+        TabLabelPresentation label;
+        label.parts.tab = QRect(24, 30, 180, 28);
+        label.parts.title = QRect(60, 30, 110, 28); // As high as the tab, like every title slot.
+        label.state.title = QStringLiteral("Title");
+        for (const auto shape : {TabShape::Top, TabShape::Bottom, TabShape::Row, TabShape::Tile})
+            for (const bool selected : {false, true}) {
+                label.state.shape = shape;
+                label.state.selected = selected;
+                QVERIFY(item->setLabel(label, {}));
+                QVERIFY2(!masked(), qPrintable(QStringLiteral("shape %1 selected %2").arg(int(shape)).arg(selected)));
+            }
+        label.parts.title.setRight(label.parts.tab.right() + 10);
+        QVERIFY(item->setLabel(label, {}));
+        QVERIFY(masked());
+    }
+
     void tabLabelTextKeepsShapingAcrossFadeAndRecreatesSceneResources()
     {
         QQuickWindow first, second;

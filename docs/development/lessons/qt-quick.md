@@ -456,6 +456,14 @@ Quick 内容收到几何变化后，宿主可能立即修改模型或关闭视�
 - **验证**：`QuickPopupMenuTest::tabListHoldsEveryTabAndShowsCloseOnHover` 检查每行标题都在图标右边，修之前失败。
 - **出处**：2026-12-05，用户试用，见 [记录](../verification-log/2026-11.md#标签列表压字和行数计数被截2026-12-05)。
 
+### 判断内容是否越出轮廓时让出贴边的部分
+
+- **现象**：切到远处标签、展开多行时每次掉一帧，那一帧渲染线程在画几十个离屏图层。
+- **原因**：只有内容越出标签轮廓时才需要遮罩图层，判断用的是 `QPainterPath::contains(QRectF)`。矩形的边贴着路径的边时，Qt 6.12 返回 false；标题区和标签一样高，所以每个标签都被判成越界。
+- **做法**：用路径判断“在里面”时，先把矩形四边各缩半个像素。离屏图层是否真的省下来，用 `QT_LOGGING_RULES=qt.scenegraph.time.*=true` 看每帧的 `time in renderer` 行数，不能只看代码里有没有条件。
+- **验证**：`QuickRenderingTest::tabContentIsMaskedOnlyWhereItLeavesTheTab`，修之前失败。
+- **出处**：2026-12-22，10.5 后续优化，见 [记录](../verification-log/2026-12.md#标签内容多余的遮罩图层2026-12-22)。
+
 ### 布局的修正在同一帧里做，不推迟到下一轮事件循环
 
 - **现象**：拖动分隔条时，右侧组的当前标签每一步都抖一下，停手后位置是对的。

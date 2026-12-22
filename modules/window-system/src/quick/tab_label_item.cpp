@@ -204,8 +204,9 @@ bool TabLabelItem::syncSurface(const TabLabelPresentation& label, const TabLabel
         clipContour_ = contour;
         contentBounds_ = bounds;
         needsContentClip_ = false;
+        // A slot as high as its tab touches the contour, which contains() does not count as inside.
         for (const auto& rect : bounds)
-            if (!rect.isEmpty() && !contour.contains(QRectF(rect))) { needsContentClip_ = true; break; }
+            if (!rect.isEmpty() && !contour.contains(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5))) { needsContentClip_ = true; break; }
     }
     const bool covered = label.surface && (label.state.selected || label.state.lifted)
         && label.surface->covered && !style.palette.elevation.highContrast;
