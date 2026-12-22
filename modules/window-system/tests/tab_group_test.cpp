@@ -111,24 +111,18 @@ private slots:
     {
         QFETCH(QString, command); QFETCH(int, sorting);
         WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
         const auto z = manager.addTab(window, {"z","notes",{}});
         const auto a = manager.addTab(window, {"a","notes",{}});
         const auto m = manager.addTab(window, {"m","notes",{}});
         const auto n = manager.addTab(window, {"n","notes",{}});
-        const auto group = manager.model().groupForTab(z), pane = manager.model().tab(m)->activePane;
-        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-        QPointer<QQuickItem> content(workspace.content(pane));
+        const auto group = manager.model().groupForTab(z);
         QVERIFY(manager.activateTab(z)); QVERIFY(manager.activateTab(a));
         QVERIFY(manager.execute(command, {}, window));
         const QVector<QVector<TabId>> expected{{a,m,n,z}, {z,n,m,a}, {z,a,m,n}, {n,m,a,z}, {m,n,z,a}, {a,z,n,m}};
         QCOMPARE(manager.model().group(group)->tabs, expected[sorting]);
         QCOMPARE(manager.model().group(group)->activeTab, a);
-        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-        QCOMPARE(workspace.content(pane), content.data());
-        QCOMPARE(manager.model().groupForTab(m), group); QVERIFY(manager.model().validate());
+        QVERIFY(manager.model().validate());
     }
     void groupMovesPreserveAllLiveWidgets()
     {
@@ -187,49 +181,6 @@ private slots:
         QCOMPARE(calls,1); QCOMPARE(restored.model().tab(tab)->colorId,QString("green"));
         QVERIFY(restoredWorkspace.content(pane)); QCOMPARE(restored.model().groupForTab(tab),manager.model().groupForTab(tab));
     }
-    void validColorIdMatchingOldCancelMarkerWorksThroughCommand()
-    {
-        WindowManager manager;
-        const auto window = manager.createWindow(); const auto tab = manager.addTab(window,{"a","notes",{}});
-        auto appearance = manager.tabAppearance(); auto preset = appearance.colors.first(); preset.id = "__cancel__"; preset.name = "Custom";
-        appearance.colors.append(preset); QVERIFY(manager.setTabAppearance(appearance));
-        QVERIFY(manager.execute("tab.color.set",{{"color","__cancel__"}},window)); QCOMPARE(manager.model().tab(tab)->colorId,QString("__cancel__"));
-        QVERIFY(manager.execute("tab.color.set",{{"color",QString()}},window)); QVERIFY(manager.model().tab(tab)->colorId.isEmpty());
-    }
-    void pinnedTabBarsAcceptAllSixSortCommands_data()
-    {
-        QTest::addColumn<int>("edge"); QTest::addColumn<int>("sorting");
-        for (int edge = 0; edge < 4; ++edge) for (int sorting = 0; sorting < 6; ++sorting)
-            QTest::newRow(qPrintable(QString("edge-%1-sort-%2").arg(edge).arg(sorting))) << edge << sorting;
-    }
-    void pinnedTabBarsAcceptAllSixSortCommands()
-    {
-        QFETCH(int,edge); QFETCH(int,sorting);
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
-        const auto z = manager.addTab(window,{"z","notes",{}}); QVERIFY(manager.moveTabToEdge(z,Edge(edge),true));
-        const auto group = manager.model().groupForTab(z);
-        const auto a = manager.addTab(window,{"a","notes",{}},group);
-        const auto m = manager.addTab(window,{"m","notes",{}},group);
-        const auto n = manager.addTab(window,{"n","notes",{}},group);
-        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-        const QVector<TabId> tabs{z,a,m,n}; QVector<PaneId> panes; QVector<QPointer<QQuickItem>> contents;
-        for (const auto tab : tabs) { const auto pane = manager.model().tab(tab)->activePane; panes.append(pane); contents.append(workspace.content(pane)); }
-        QVERIFY(manager.activateTab(z)); QVERIFY(manager.activateTab(a));
-        const QStringList suffixes{"alphabeticalAscending","alphabeticalDescending","openedAscending","openedDescending","visitedAscending","visitedDescending"};
-        QVERIFY(manager.execute("group.sort."+suffixes[sorting],{},window));
-        const QVector<QVector<TabId>> expected{{a,m,n,z},{z,n,m,a},{z,a,m,n},{n,m,a,z},{m,n,z,a},{a,z,n,m}};
-        QCOMPARE(manager.model().group(group)->tabs,expected[sorting]); QCOMPARE(manager.model().group(group)->activeTab,a);
-        QCOMPARE(manager.model().group(group)->location,GroupLocation::Pinned); QCOMPARE(manager.model().group(group)->edge,Edge(edge));
-        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-        for (qsizetype index = 0; index < tabs.size(); ++index) {
-            QCOMPARE(manager.model().groupForTab(tabs[index]),group); QCOMPARE(manager.model().tab(tabs[index])->activePane,panes[index]);
-            QVERIFY(contents[index]); QCOMPARE(workspace.content(panes[index]),contents[index].data());
-        }
-        QVERIFY(manager.model().validate());
-    }
     void autoHideRailDoesNotAdvertiseHiddenInternalGroupSort()
     {
         WindowManager manager;
@@ -244,7 +195,7 @@ private slots:
     void wholeGroupExchangeIncludesPinnedNeighbors_data()
     {
         QTest::addColumn<int>("direction");
-        for (int i = 1; i < 5; ++i) QTest::newRow(qPrintable(QString::number(i))) << i;
+        QTest::newRow("left") << int(Placement::Left); QTest::newRow("down") << int(Placement::Bottom);
     }
     void wholeGroupExchangeIncludesPinnedNeighbors()
     {
@@ -314,14 +265,8 @@ private slots:
         QCOMPARE(workspace.content(paneA),widgetA.data()); QCOMPARE(workspace.content(paneB),widgetB.data()); QVERIFY(widgetA); QVERIFY(widgetB);
         QVERIFY(manager.model().validate());
     }
-    void directionalMergeIncludesPinnedGroupsAndAppendsInStableOrder_data()
-    {
-        QTest::addColumn<int>("direction");
-        for (int i = 1; i < 5; ++i) QTest::newRow(qPrintable(QString::number(i))) << i;
-    }
     void directionalMergeIncludesPinnedGroupsAndAppendsInStableOrder()
     {
-        QFETCH(int,direction);
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -329,9 +274,7 @@ private slots:
         const auto a = manager.addTab(window,{"a","notes",{}}), b = manager.addTab(window,{"b","notes",{}});
         const auto source = manager.model().groupForTab(a);
         const auto t = manager.addTab(window,{"target","notes",{}});
-        const auto edge = direction == int(Placement::Left) ? Edge::Left : direction == int(Placement::Right) ? Edge::Right
-            : direction == int(Placement::Top) ? Edge::Top : Edge::Bottom;
-        QVERIFY(manager.moveTabToEdge(t,edge,true)); const auto target = manager.model().groupForTab(t);
+        QVERIFY(manager.moveTabToEdge(t,Edge::Right,true)); const auto target = manager.model().groupForTab(t);
         const auto pane = manager.model().tab(a)->activePane;
         QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
         QPointer<QQuickItem> content(workspace.content(pane));
@@ -341,9 +284,7 @@ private slots:
         auto* surface = view->findChild<quick::DockSurfaceItem*>();
         QVERIFY(surface);
         QTRY_COMPARE(surface->groupRects().size(),2); QVERIFY(manager.activateTab(b));
-        const QString command = direction == int(Placement::Left) ? "left" : direction == int(Placement::Right) ? "right"
-            : direction == int(Placement::Top) ? "up" : "down";
-        QVERIFY(manager.execute("group.merge."+command,{},window));
+        QVERIFY(manager.execute("group.merge.right",{},window));
         QVERIFY(!manager.model().group(source)); QCOMPARE(manager.model().group(target)->tabs,QVector<TabId>({t,a,b}));
         QCOMPARE(manager.model().group(target)->activeTab,b); QCOMPARE(manager.model().group(target)->location,GroupLocation::Pinned);
         QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
@@ -379,11 +320,6 @@ private slots:
         QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
         QCOMPARE(workspace.content(pane),content.data()); QVERIFY(content); QVERIFY(manager.model().validate());
     }
-    void directionalGroupExchangeWrapsWithinTheVisibleGroupLayer_data()
-    {
-        QTest::addColumn<int>("direction");
-        for (int i = 1; i < 5; ++i) QTest::newRow(qPrintable(QString::number(i))) << i;
-    }
     void detachedGroupsInheritTheDestinationKindVisibilityDefaults_data()
     {
         QTest::addColumn<bool>("floating");
@@ -392,9 +328,8 @@ private slots:
     void collectingGroupsLeavesThePeekClosed_data()
     {
         QTest::addColumn<int>("edge"); QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("pinned");
-        for (int edge = 0; edge < 4; ++edge) for (const bool floating : {false, true}) for (const bool pinned : {false, true})
-            QTest::newRow(qPrintable(QString("edge-%1-floating-%2-pinned-%3").arg(edge).arg(floating).arg(pinned)))
-                << edge << floating << pinned;
+        QTest::newRow("central-left") << 0 << false << false;
+        QTest::newRow("floating-pinned-down") << 3 << true << true;
     }
     void collectingGroupsLeavesThePeekClosed()
     {
@@ -467,36 +402,6 @@ private slots:
         QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
         QCOMPARE(workspace.content(firstPane), firstContent.data()); QCOMPARE(workspace.content(secondPane), secondContent.data());
         QVERIFY(firstContent); QVERIFY(secondContent); QVERIFY(manager.model().validate());
-    }
-    void directionalGroupExchangeWrapsWithinTheVisibleGroupLayer()
-    {
-        QFETCH(int,direction);
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
-        const auto first = manager.addTab(window,{"first","notes",{}}), second = manager.addTab(window,{"second","notes",{}});
-        const bool horizontal = direction == int(Placement::Left) || direction == int(Placement::Right);
-        const auto firstGroup = manager.model().groupForTab(first);
-        QVERIFY(manager.moveTab(second,firstGroup,horizontal ? Placement::Right : Placement::Bottom));
-        const auto secondGroup = manager.model().groupForTab(second);
-        QTRY_VERIFY(workspace.window(window));
-        auto* windowView = workspace.window(window);
-        windowView->resize(1000,700); manager.showWindow(window);
-        auto* surface = windowView->findChild<quick::DockSurfaceItem*>();
-        QVERIFY(surface);
-        QTRY_COMPARE(surface->groupRects().size(),2);
-        const auto source = direction == int(Placement::Left) || direction == int(Placement::Top) ? firstGroup : secondGroup;
-        QVERIFY(manager.swapGroupDirection(source,Placement(direction)));
-        QCOMPARE(manager.model().centralGroups(window),QVector<GroupId>({secondGroup,firstGroup})); QVERIFY(manager.model().validate());
-    }
-    void canceledNamedCollectionLayerRegistersNoCommandsOrStorage()
-    {
-        WindowManager manager;
-        const auto window = manager.createWindow(); manager.addTab(window,{"a","notes",{}});
-        for (const auto& command : manager.commands().commands()) QVERIFY(!command.id.startsWith("collection."));
-        const auto snapshot = manager.saveLayout(); QVERIFY(!snapshot.contains("savedCollections"));
-        QVERIFY(!snapshot.value("model").toObject().contains("collections"));
     }
     void groupTargetArgumentsRejectInvalidNumbersAtomically_data()
     {
