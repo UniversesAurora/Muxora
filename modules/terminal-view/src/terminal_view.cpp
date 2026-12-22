@@ -239,6 +239,11 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
             std::max(0, std::min(frame_.cursor.column, frame_.columns - int(picture.composition->cells.size())));
     }
     terminal->update(picture);
+    if (terminal->atlas()->full()) {
+        delete terminal;
+        terminal = new TerminalNode(GlyphAtlas::forWindow(window()));
+        terminal->update(picture);
+    }
     return terminal;
 }
 

@@ -29,7 +29,7 @@ private slots:
     void drawsText();
     void drawsWideAndColoredText();
     void keepsRowsWhenScrolling();
-    void rebuildsWhenAtlasIsEmptied();
+    void outlivesAFullAtlas();
     void drawsCursor();
     void drawsSelection();
     void sendsKeys();
@@ -207,23 +207,45 @@ void TerminalViewTest::keepsRowsWhenScrolling()
     QVERIFY(cells(after, 0, rows - 1, 10) != cells(before, 0, rows - 1, 10));
 }
 
-void TerminalViewTest::rebuildsWhenAtlasIsEmptied()
+void TerminalViewTest::outlivesAFullAtlas()
 {
+    TerminalView other(window_->contentItem());
+    Options options;
+    options.colors.background = paper;
+    options.colors.foreground = ink;
+    const auto quiet = std::make_shared<SharedTerminal>(options);
+    other.setFont(view_->font());
+    other.setTerminal(quiet);
+    other.setSize({200, 100});
+    other.setPosition({window_->width() - 200.0, window_->height() - 100.0});
+    quiet->write("\x1b[?25lquiet");
     write("\x1b[?25lABC");
-    const QImage before = cells(picture(), 0, 0, 3);
+    const QImage before = picture();
+    const auto shown = [&](const QImage& image) {
+        const qreal ratio = image.devicePixelRatio();
+        return image.copy(QRectF(other.position() * ratio, other.size() * ratio).toRect());
+    };
+    QVERIFY(count(shown(before), ink) > 0);
+
     // Fill it between two frames, while the render thread rests.
     const auto atlas = node()->atlas();
     QFont huge = view_->font();
     huge.setPixelSize(150);
     const auto face = atlas->face(huge, 1);
-    const int generation = atlas->generation();
-    for (char32_t character = 0x4e00; atlas->generation() == generation && character < 0x9000; ++character)
+    for (char32_t character = 0x4e00; !atlas->full() && character < 0x9000; ++character)
         (void)atlas->glyph(face, character, 0, 2);
-    QVERIFY(atlas->generation() != generation);
-    const qint64 built = node()->builtRows();
+    QVERIFY(atlas->full());
     write("\x1b[2;1Hmore");
-    QCOMPARE(cells(picture(), 0, 0, 3), before);
-    QVERIFY(node()->builtRows() > built + 1);
+    const QImage after = picture();
+    QVERIFY(node()->atlas() != atlas);
+    QCOMPARE(cells(after, 0, 0, 3), cells(before, 0, 0, 3));
+    QVERIFY(count(cells(after, 0, 1, 4), ink) > 0);
+    // The other one did not change, and is still right.
+    QCOMPARE(shown(after), shown(before));
+    quiet->write("!");
+    QVERIFY(shown(picture()) != shown(before));
+    QCOMPARE(static_cast<terminal_view::detail::TerminalNode*>(QQuickItemPrivate::get(&other)->paintNode)->atlas(),
+             node()->atlas());
 }
 
 void TerminalViewTest::drawsCursor()

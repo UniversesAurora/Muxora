@@ -58,7 +58,6 @@ private:
     CellMaterial material_;
     GlyphAtlas::Face face_;
     RowColors colors_;
-    int generation_ = 0;
     qint64 builtRows_ = 0;
     std::unique_ptr<Layer> background_;
     std::vector<std::unique_ptr<Layer>> rows_;

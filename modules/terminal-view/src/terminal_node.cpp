@@ -62,7 +62,7 @@ TerminalNode::TerminalNode(std::shared_ptr<GlyphAtlas> atlas)
 void TerminalNode::update(const Picture& picture)
 {
     const GlyphAtlas::Face face = atlas_->face(picture.font, picture.devicePixelRatio);
-    if (face.id != face_.id || !(picture.colors == colors_) || generation_ != atlas_->generation()) {
+    if (face.id != face_.id || !(picture.colors == colors_)) {
         for (const auto& row : rows_)
             row->row.reset();
     }
@@ -70,18 +70,6 @@ void TerminalNode::update(const Picture& picture)
     colors_ = picture.colors;
 
     updateRows(picture);
-    if (generation_ != atlas_->generation()) {
-        // The atlas ran full on the way, or this is the first time. What was
-        // built before that shows characters that have moved.
-        const bool first = generation_ == 0;
-        generation_ = atlas_->generation();
-        if (!first) {
-            for (const auto& row : rows_)
-                row->row.reset();
-            updateRows(picture);
-            generation_ = atlas_->generation();
-        }
-    }
     updateCursor(picture);
 
     RowBuilder background(*atlas_, face_, colors_);

@@ -12,7 +12,7 @@ namespace terminal_view::detail {
 namespace {
 
 // Four megabytes hold some three thousand characters, more than most sessions
-// ever show. It grows for others until the largest size and is then emptied.
+// ever show. It grows for others until the largest size.
 constexpr int initialSize = 1024;
 constexpr int largestSize = 4096;
 constexpr int gap = 1;
@@ -93,7 +93,7 @@ std::shared_ptr<GlyphAtlas> GlyphAtlas::forWindow(QQuickWindow* window)
     static QHash<QQuickWindow*, std::weak_ptr<GlyphAtlas>> atlases;
     atlases.removeIf([](const auto& entry) { return entry.value().expired(); });
     std::shared_ptr<GlyphAtlas> atlas = atlases.value(window).lock();
-    if (!atlas) {
+    if (!atlas || atlas->full()) {
         atlas.reset(new GlyphAtlas);
         atlases.insert(window, atlas);
     }
@@ -103,27 +103,15 @@ std::shared_ptr<GlyphAtlas> GlyphAtlas::forWindow(QQuickWindow* window)
 GlyphAtlas::GlyphAtlas()
 {
     setFiltering(QSGTexture::Nearest);
-    clear(initialSize);
+    image_ = canvas({initialSize, initialSize});
+    changed_ = image_.rect();
+    // The first pixel is the solid one; the shelf leaves it and a gap free.
+    image_.setPixel(0, 0, 0xffffffff);
+    shelfHeight_ = 1;
+    shelfRight_ = 1 + gap;
 }
 
 GlyphAtlas::~GlyphAtlas() = default;
-
-void GlyphAtlas::clear(int size)
-{
-    image_ = canvas({size, size});
-    for (const auto& cache : faces_) {
-        cache->common.fill({});
-        cache->characters.clear();
-        cache->clusters.clear();
-    }
-    // The first pixel is the solid one; the shelf leaves it and a gap free.
-    image_.setPixel(0, 0, 0xffffffff);
-    shelfTop_ = 0;
-    shelfHeight_ = 1;
-    shelfRight_ = 1 + gap;
-    changed_ = image_.rect();
-    ++generation_;
-}
 
 GlyphAtlas::Face GlyphAtlas::face(const QFont& font, qreal devicePixelRatio)
 {
@@ -207,7 +195,10 @@ Glyph GlyphAtlas::draw(const Face& face, const QString& text, int style, int col
     const QRect visible = visiblePixels(image);
     if (visible.isEmpty())
         return {};
-    const QPoint target = place(visible.size());
+    const auto place = this->place(visible.size());
+    if (!place)
+        return {};
+    const QPoint target = *place;
     for (int y = 0; y < visible.height(); ++y) {
         const auto* from = reinterpret_cast<const QRgb*>(image.constScanLine(visible.top() + y)) + visible.left();
         auto* to = reinterpret_cast<QRgb*>(image_.scanLine(target.y() + y)) + target.x();
@@ -218,7 +209,7 @@ Glyph GlyphAtlas::draw(const Face& face, const QString& text, int style, int col
     return {source, visible.topLeft() - QPoint(margin, 0), isColored(image, visible)};
 }
 
-QPoint GlyphAtlas::place(const QSize& size)
+std::optional<QPoint> GlyphAtlas::place(const QSize& size)
 {
     const auto fits = [&] {
         if (shelfRight_ + size.width() > image_.width()) {
@@ -228,19 +219,20 @@ QPoint GlyphAtlas::place(const QSize& size)
         }
         return shelfTop_ + size.height() <= image_.height();
     };
-    if (!fits()) {
-        if (image_.width() < largestSize) {
+    if (!full_ && !fits()) {
+        full_ = image_.width() == largestSize;
+        if (!full_) {
             // Places stay valid: the shader gets the size with every frame.
             const QImage previous = std::exchange(image_, canvas(image_.size() * 2));
             for (int y = 0; y < previous.height(); ++y)
                 std::copy_n(reinterpret_cast<const QRgb*>(previous.constScanLine(y)), previous.width(),
                             reinterpret_cast<QRgb*>(image_.scanLine(y)));
             changed_ = image_.rect();
-        } else {
-            clear(largestSize);
+            fits();
         }
-        fits();
     }
+    if (full_)
+        return std::nullopt;
     const QPoint position(shelfRight_, shelfTop_);
     shelfRight_ += size.width() + gap;
     shelfHeight_ = std::max(shelfHeight_, size.height());

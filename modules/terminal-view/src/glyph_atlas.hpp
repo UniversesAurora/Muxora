@@ -8,6 +8,7 @@
 #include <QSGTexture>
 #include <array>
 #include <memory>
+#include <optional>
 #include <vector>
 
 class QQuickWindow;
@@ -51,7 +52,8 @@ public:
         int id = 0;
     };
 
-    // The atlas shared by all terminals in a window.
+    // The atlas shared by all terminals in a window. Another one once it is
+    // full, while what was built from the full one still draws with that.
     [[nodiscard]] static std::shared_ptr<GlyphAtlas> forWindow(QQuickWindow* window);
     ~GlyphAtlas() override;
 
@@ -62,9 +64,8 @@ public:
     // A pixel that is fully set, for areas of plain colour.
     [[nodiscard]] QPoint solid() const { return {0, 0}; }
 
-    // Changes when the texture ran full and was emptied: what was built from
-    // earlier glyphs has to be built again.
-    [[nodiscard]] int generation() const { return generation_; }
+    // Further characters are left out; what needs them moves to a new atlas.
+    [[nodiscard]] bool full() const { return full_; }
 
     [[nodiscard]] qint64 comparisonKey() const override;
     [[nodiscard]] QRhiTexture* rhiTexture() const override;
@@ -75,9 +76,9 @@ public:
 
 private:
     GlyphAtlas();
-    void clear(int size);
     [[nodiscard]] Glyph draw(const Face& face, const QString& text, int style, int columns);
-    [[nodiscard]] QPoint place(const QSize& size);
+    // Nothing when it is full.
+    [[nodiscard]] std::optional<QPoint> place(const QSize& size);
 
     struct Entry {
         Glyph glyph;
@@ -99,7 +100,7 @@ private:
     int shelfTop_ = 0;
     int shelfHeight_ = 0;
     int shelfRight_ = 0;
-    int generation_ = 0;
+    bool full_ = false;
 };
 
 } // namespace terminal_view::detail
