@@ -14,11 +14,7 @@ Basic.Menu {
     title: entry ? entry.title : ""
     enabled: !entry || (entry.enabled && entry.visible)
     font: session.menuFont
-    palette.window: session.menuPalette.window
-    palette.windowText: session.menuPalette.windowText
-    palette.mid: session.menuPalette.mid
-    palette.highlight: session.menuPalette.highlight
-    palette.highlightedText: session.menuPalette.highlightedText
+    palette.text: session.text
     popupType: Basic.Popup.Window
     modal: true
     dim: false
@@ -93,8 +89,8 @@ Basic.Menu {
         Basic.ScrollIndicator.vertical: Basic.ScrollIndicator {}
     }
     background: Rectangle {
-        color: control.palette.window
-        border.color: control.palette.mid
+        color: control.session.surface
+        border.color: control.session.border
         border.width: 1
     }
 }

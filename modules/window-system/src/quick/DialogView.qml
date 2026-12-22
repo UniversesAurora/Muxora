@@ -13,6 +13,10 @@ Rectangle {
     readonly property var singleLine: dialog.fields.filter(field => field.kind !== "lines")
     readonly property var lines: dialog.fields.filter(field => field.kind === "lines")
     color: style.colors.surface
+    // The scroll bars draw with these; their defaults are the system's colors.
+    palette.mid: style.colors.border
+    palette.dark: style.colors.muted
+    palette.text: style.colors.text
     // The window sets the width; the text wraps to it.
     implicitWidth: buttons.implicitWidth + 2 * margin
     implicitHeight: header.height + (lines.length ? 8 * unit + lines.length * (100 * unit + labelHeight) : 0)

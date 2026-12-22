@@ -8,6 +8,10 @@ FocusScope {
     required property ShortcutsPageModel page
     readonly property SettingsStyle style: page.style
     readonly property real unit: style.unit
+    // The scroll bars draw with these; their defaults are the system's colors.
+    palette.mid: style.colors.border
+    palette.dark: style.colors.muted
+    palette.text: style.colors.text
     Rectangle { anchors.fill: parent; color: root.style.colors.surface }
     function syncSelection() {
         commands.currentIndex = page.commandIndex

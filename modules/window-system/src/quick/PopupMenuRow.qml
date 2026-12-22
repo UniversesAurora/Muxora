@@ -26,11 +26,8 @@ Basic.MenuItem {
     hoverEnabled: true
     onHoveredChanged: if (entry) entry.setHovered(hovered)
     onTriggered: if (entry) entry.activate()
-    Basic.ToolTip.visible: hovered && entry && entry.tooltip.length > 0
-    Basic.ToolTip.text: entry ? entry.tooltip : ""
-    Basic.ToolTip.delay: 700
     background: Rectangle {
         color: control.highlighted || (control.entry && control.entry.persistentHighlight)
-               ? control.session.menuPalette.highlight : "transparent"
+               ? control.session.selection : "transparent"
     }
 }

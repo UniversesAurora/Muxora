@@ -6,6 +6,7 @@
 #include "qml_scene_component.hpp"
 #include "tab_icon_item.hpp"
 #include "tab_label_text_item.hpp"
+#include "tool_tip.hpp"
 #include "platform/popup_frame.hpp"
 #include <window_system/ui_scale.hpp>
 #include <window_system/interface_appearance.hpp>
@@ -134,6 +135,7 @@ public:
     {
         hovered_ = hovered;
         refreshActions();
+        if (hovered) showToolTip(this, theme_, item_.tooltip); else hideToolTip(this);
     }
     void setMnemonicsShown(bool shown)
     {
@@ -303,16 +305,6 @@ PopupMenu::~PopupMenu()
     delete std::exchange(overflow_, nullptr);
 }
 qreal PopupMenu::scale() const { return scale_; }
-QPalette PopupMenu::menuPalette() const
-{
-    QPalette result;
-    result.setColor(QPalette::Window, theme_.surface);
-    result.setColor(QPalette::WindowText, theme_.text);
-    result.setColor(QPalette::Mid, theme_.border);
-    result.setColor(QPalette::Highlight, theme_.selection);
-    result.setColor(QPalette::HighlightedText, theme_.selectionText);
-    return result;
-}
 
 void PopupMenu::setMnemonicsShown(bool shown)
 {

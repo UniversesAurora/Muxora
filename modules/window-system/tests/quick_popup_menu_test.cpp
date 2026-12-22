@@ -24,6 +24,8 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QPalette>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTest>
@@ -115,6 +117,31 @@ private slots:
         }
     }
 
+    // A dark system leaves the menu in the theme's colors.
+    void menusKeepTheThemeOnADarkSystem()
+    {
+        const auto palette = QGuiApplication::palette();
+        const auto restore = qScopeGuard([&] { QGuiApplication::setPalette(palette); });
+        QGuiApplication::setPalette(QPalette(Qt::white, Qt::black, Qt::white, Qt::white, Qt::white, Qt::white, Qt::white, Qt::black, Qt::black));
+        QQuickWindow window;
+        window.resize(600, 400); window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        const auto theme = defaultTheme();
+        PopupMenu menu(theme);
+        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("chosen"), action("plain")}));
+        QTRY_VERIFY(popup(&window));
+        auto* root = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(root));
+        QTest::keyClick(root, Qt::Key_Home);
+        const auto image = root->grabWindow();
+        const auto pixel = [&](const char* row) {
+            auto* item = namedItem(root->contentItem(), QString::fromLatin1(row));
+            const auto at = item->mapToScene(QPointF(item->width() - 2, item->height() / 2)) * image.devicePixelRatio();
+            return image.pixelColor(at.toPoint());
+        };
+        QCOMPARE(image.pixelColor(0, image.height() / 2), theme.border);
+        QCOMPARE(pixel("plain"), theme.surface);
+        QCOMPARE(pixel("chosen"), theme.selection);
+    }
     void nestedKeyboardAndEscapeRestoreFocus_data()
     {
         QTest::addColumn<bool>("execute");

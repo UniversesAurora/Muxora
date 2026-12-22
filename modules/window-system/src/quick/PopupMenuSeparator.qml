@@ -14,6 +14,6 @@ Basic.MenuSeparator {
     contentItem: Rectangle {
         implicitWidth: 1
         implicitHeight: 1
-        color: control.session.menuPalette.mid
+        color: control.session.border
     }
 }

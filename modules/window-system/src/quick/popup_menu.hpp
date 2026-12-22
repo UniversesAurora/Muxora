@@ -9,7 +9,6 @@
 #include <QFont>
 #include <QHash>
 #include <QSet>
-#include <QPalette>
 #include <QPointer>
 #include <QQuickItem>
 #include <QtQml/qqmlregistration.h>
@@ -71,7 +70,12 @@ class PopupMenu final : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("Created by the window adapter")
     Q_PROPERTY(QFont menuFont READ menuFont NOTIFY presentationChanged)
-    Q_PROPERTY(QPalette menuPalette READ menuPalette NOTIFY presentationChanged)
+    // Single colors, not a QPalette: QML turns a QPalette property into its own
+    // Palette object, which reads the system's colors instead.
+    Q_PROPERTY(QColor surface READ surface NOTIFY presentationChanged)
+    Q_PROPERTY(QColor border READ border NOTIFY presentationChanged)
+    Q_PROPERTY(QColor text READ text NOTIFY presentationChanged)
+    Q_PROPERTY(QColor selection READ selection NOTIFY presentationChanged)
     Q_PROPERTY(QColor hoverFill READ hoverFill NOTIFY presentationChanged)
     Q_PROPERTY(qreal scale READ scale NOTIFY presentationChanged)
     Q_PROPERTY(MenuBarOverflow* overflow READ overflow CONSTANT)
@@ -94,7 +98,10 @@ public:
     void setMnemonicsShown(bool shown);
     [[nodiscard]] bool mnemonicsShown() const { return mnemonicsShown_; }
     QFont menuFont() const { return font_; }
-    QPalette menuPalette() const;
+    QColor surface() const { return theme_.surface; }
+    QColor border() const { return theme_.border; }
+    QColor text() const { return theme_.text; }
+    QColor selection() const { return theme_.selection; }
     qreal scale() const;
     QColor hoverFill() const { return theme_.accentSoft; }
     const Theme& theme() const { return theme_; }

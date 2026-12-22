@@ -92,7 +92,7 @@ Basic.MenuBar {
         contentItem: entry ? entry.content : null
         onHighlightedChanged: if (entry) entry.setHighlighted(highlighted)
         background: Rectangle {
-            color: button.down ? control.session.menuPalette.highlight
+            color: button.down ? control.session.selection
                  : (control.session.overflow.keyboardItem && !control.popupOpen ? button.keyboardSelected : button.highlighted)
                     ? control.session.hoverFill : "transparent"
         }
@@ -113,7 +113,7 @@ Basic.MenuBar {
             contentItem: control.session.overflow.entry.content
             onClicked: control.session.overflow.open()
             background: Rectangle {
-                color: more.down ? control.session.menuPalette.highlight
+                color: more.down ? control.session.selection
                      : (control.session.overflow.keyboardItem === more || more.hovered) ? control.session.hoverFill : "transparent"
             }
         }

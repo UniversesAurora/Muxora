@@ -11,6 +11,10 @@ Rectangle {
     readonly property real unit: panel.unit
     readonly property var colors: panel.colors
     color: colors.surface
+    // The scroll bars draw with these; their defaults are the system's colors.
+    palette.mid: colors.border
+    palette.dark: colors.muted
+    palette.text: colors.text
     border.color: colors.accent
     border.width: unit
 

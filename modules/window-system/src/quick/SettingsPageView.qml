@@ -13,6 +13,10 @@ Rectangle {
     readonly property real unit: style.unit
     readonly property var colors: style.colors
     color: colors.surface
+    // The scroll bars draw with these; their defaults are the system's colors.
+    palette.mid: colors.border
+    palette.dark: colors.muted
+    palette.text: colors.text
 
     function categoryShown(id) {
         for (const category of page.categories) if (category.id === id) return category.shown
