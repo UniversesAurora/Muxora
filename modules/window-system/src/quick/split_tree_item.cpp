@@ -73,7 +73,7 @@ void SplitTreeItem::setTree(LayoutTree tree)
     relayout();
 }
 
-void SplitTreeItem::setLeafItems(QHash<QUuid, QPointer<QQuickItem>> items)
+void SplitTreeItem::setLeaves(QHash<QUuid, QPointer<QQuickItem>> items, QHash<QUuid, QSize> minima)
 {
     const auto previous = leaves_;
     const QPointer<SplitTreeItem> alive(this);
@@ -88,13 +88,7 @@ void SplitTreeItem::setLeafItems(QHash<QUuid, QPointer<QQuickItem>> items)
         item->setParentItem(this);
         if (!alive) return;
     }
-    relayout();
-}
-
-void SplitTreeItem::setMinimumSizes(QHash<QUuid, QSize> minima)
-{
     layout_.setMinimumSizes(std::move(minima));
-    relayout();
 }
 
 void SplitTreeItem::setDividerMetrics(int width, int hitWidth)

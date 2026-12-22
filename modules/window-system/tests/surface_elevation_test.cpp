@@ -89,6 +89,21 @@ private slots:
         }
     }
 
+    // Inside, across a rounded corner, only over the corner, and hidden.
+    void anAnchorJoinsOnlyTheStraightPartOfAnEdge()
+    {
+        for (auto edge : {SurfaceEdge::Top, SurfaceEdge::Bottom, SurfaceEdge::Left, SurfaceEdge::Right})
+            for (const auto& [left, width, joins] : {std::tuple{100, 120, true}, {15, 40, true}, {20, 6, false}, {515, 40, false}}) {
+                auto input = topGeometry(); const auto transform = orientation(edge);
+                input.anchor.moveLeft(left); input.anchor.setWidth(width); input.joinProgress = 0.5;
+                input.body = transform.mapRect(input.body); input.anchor = transform.mapRect(input.anchor); input.edge = edge;
+                QCOMPARE(surfaceAttachment(input).joinProgress, joins ? 0.5 : 0);
+                input.covered = true; input.coveredProgress = 1;
+                QCOMPARE(surfaceAttachment(input).joinProgress, 0);
+                QCOMPARE(surfaceAttachment(input).coveredProgress, 1);
+            }
+    }
+
     void cornersCurveGraduallyWithinTheirRoom()
     {
         // Bends less than an arc where it leaves the edge, stays symmetric,

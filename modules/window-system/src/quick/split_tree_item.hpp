@@ -17,8 +17,9 @@ public:
     explicit SplitTreeItem(QQuickItem* parent = nullptr);
     ~SplitTreeItem() override;
     void setTree(LayoutTree tree);
-    void setLeafItems(QHash<QUuid, QPointer<QQuickItem>> items);
-    void setMinimumSizes(QHash<QUuid, QSize> minima);
+    // Laid out by the setTree() that must follow: arranging new leaves in the
+    // old tree would resize every one of them twice.
+    void setLeaves(QHash<QUuid, QPointer<QQuickItem>> items, QHash<QUuid, QSize> minima);
     void setDividerMetrics(int width, int hitWidth);
     void setFocusedItem(QUuid item);
     [[nodiscard]] QSize minimumSize() const { return layout_.minimumSize(); }

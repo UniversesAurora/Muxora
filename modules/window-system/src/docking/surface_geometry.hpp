@@ -55,6 +55,13 @@ struct SurfaceGeometry {
     bool operator==(const SurfaceGeometry&) const = default;
 };
 
+// How far the anchor joins the body and how far it is covered. The geometry
+// has the same values; asking for them alone builds no path.
+struct SurfaceAttachment {
+    qreal joinProgress = 0;
+    qreal coveredProgress = 0;
+};
+[[nodiscard]] SurfaceAttachment surfaceAttachment(const SurfaceGeometryInput& input);
 [[nodiscard]] SurfaceGeometry surfaceGeometry(const SurfaceGeometryInput& input);
 [[nodiscard]] SurfaceGeometry translatedSurfaceGeometry(const SurfaceGeometry& geometry, QPointF offset);
 [[nodiscard]] QRectF surfaceShadowClip(const SurfaceGeometry& geometry, qreal extent);

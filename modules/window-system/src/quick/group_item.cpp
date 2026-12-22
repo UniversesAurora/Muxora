@@ -19,6 +19,7 @@
 #include <QMouseEvent>
 #include <QPainterPath>
 #include <QQuickWindow>
+#include <QScopedValueRollback>
 #include <QTimer>
 #include <algorithm>
 
@@ -275,17 +276,26 @@ QRect GroupItem::globalRect(const QQuickItem* item) const
 
 void GroupItem::setForegroundLayer(QQuickItem* layer) { bar_->setForegroundLayer(layer); }
 
+void GroupItem::changeTabs(const std::function<void()>& change)
+{
+    if (changingTabs_) { change(); return; }
+    bar_->edit([&] {
+        const QScopedValueRollback changing(changingTabs_, true);
+        change();
+    });
+    showCurrentPage();
+    layoutChildren();
+}
+
 void GroupItem::addTab(QQuickItem* page, const QIcon& icon, const QString& title, TabId id)
 {
     pages_.insert(id, page);
     if (page) { page->setParentItem(pageLayer_); page->setVisible(false); }
-    bar_->edit([&] {
+    changeTabs([&] {
         auto& strip = bar_->controller();
         const int index = strip.addTab(icon, title);
         strip.setTabData(index, id); strip.setTabToolTip(index, title);
     });
-    showCurrentPage();
-    layoutChildren();
 }
 
 QQuickItem* GroupItem::takePage(TabId id)
@@ -293,18 +303,16 @@ QQuickItem* GroupItem::takePage(TabId id)
     QPointer<QQuickItem> page = pages_.take(id);
     if (page) { page->setVisible(false); page->setParentItem(nullptr); }
     if (shownPage_ == page) shownPage_ = nullptr;
-    bar_->edit([&] {
+    changeTabs([&] {
         auto& strip = bar_->controller();
         if (const int index = strip.indexOf(id); index >= 0) strip.removeTab(index);
     });
-    showCurrentPage();
-    layoutChildren();
     return page;
 }
 
-void GroupItem::setCurrentIndex(int index, bool reveal)
+void GroupItem::setCurrentIndex(int index)
 {
-    edit([&] { group_->setCurrentIndex(index, reveal); });
+    edit([&] { group_->setCurrentIndex(index); });
     showCurrentPage();
 }
 
@@ -691,6 +699,8 @@ void GroupItem::layoutChildren()
 {
     if (layingOut_) return;
     layingOut_ = true;
+    // Every step below changes the strip, and with it the surface.
+    const bool held = std::exchange(surfaceHeld_, true);
     TabGroupPlacement placement;
     bar_->edit([&] { prepareGroup(); placement = group_->place(); });
     const auto& geometry = placement.geometry;
@@ -707,6 +717,7 @@ void GroupItem::layoutChildren()
     bar_->edit([&] { prepareGroup(); group_->placed(); });
     layingOut_ = false;
     applyStripControls();
+    surfaceHeld_ = held;
     syncSurface();
     applyGroupChanges();
     if (const auto callback = minimumSizeChanged) callback();
@@ -831,6 +842,7 @@ void GroupItem::syncCard(const TabGroupGeometry& geometry)
 
 void GroupItem::syncSurface()
 {
+    if (surfaceHeld_) return;
     surface_->setPosition({});
     surface_->setSize(size());
     const auto frame = group_->surfaceFrame(true);

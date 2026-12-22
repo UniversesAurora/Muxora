@@ -121,7 +121,7 @@ public:
     void setResizing(bool resizing);
     // The strip's offsets or layout changed outside a reflow.
     void viewChanged();
-    void setCurrentIndex(int index, bool reveal);
+    void setCurrentIndex(int index);
 
     // The vertical column's resize gesture, in global x.
     void beginColumnResize(int globalX);

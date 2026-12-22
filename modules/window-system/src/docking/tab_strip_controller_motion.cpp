@@ -46,14 +46,12 @@ std::optional<QUuid> TabStripController::currentLabelId() const
 
 std::pair<qreal, qreal> TabStripController::attachmentValues() const { return surfaceMotion_.attachmentValues(); }
 
-SurfaceGeometry TabStripController::anchorGeometry(QRectF anchor, QRectF visible, bool compact, bool lifted, bool transitioning) const
+SurfaceGeometryInput TabStripController::anchorInput(QRectF anchor, QRectF visible, bool compact, bool lifted, bool transitioning) const
 {
-    if (visible.isEmpty()) return {};
     const auto edge = vertical() ? (placement_ == TabBarPlacement::Left ? SurfaceEdge::Left : SurfaceEdge::Right)
         : placement_ == TabBarPlacement::Top ? SurfaceEdge::Top : SurfaceEdge::Bottom;
     const bool columnOverlay = vertical() && surfaceJoin_ < 1;
     const bool rowOverlay = !vertical() && overlayActive() && !lifted;
-    const bool foreground = columnOverlay || rowOverlay;
     auto body = surfaceBody_;
     // A hovering column covers the card instead of narrowing the label back
     // towards the card's original edge. Its small shoulder retracts with the
@@ -78,6 +76,14 @@ SurfaceGeometry TabStripController::anchorGeometry(QRectF anchor, QRectF visible
     input.adjacent = adjacent && input.joinProgress > 0;
     input.covered = values.second * panel > 0; input.coveredProgress = values.second * panel;
     input.compact = compact;
+    return input;
+}
+
+SurfaceGeometry TabStripController::anchorGeometry(QRectF anchor, QRectF visible, bool compact, bool lifted, bool transitioning) const
+{
+    if (visible.isEmpty()) return {};
+    const auto input = anchorInput(anchor, visible, compact, lifted, transitioning);
+    const bool foreground = vertical() ? surfaceJoin_ < 1 : overlayActive() && !lifted;
     auto& cached = anchorGeometryCache_[transitioning ? 1 : 0];
     if (!cached || !(cached->first == input)) cached = std::pair{input, surfaceGeometry(input)};
     auto geometry = cached->second;
@@ -118,9 +124,10 @@ void TabStripController::syncAttachment()
         compact = shapeOf(current_) == TabShape::Tile;
         if (lifted_.active() && dragged_ == current_) compact = dropSticky_ && compactStickyTiles();
     }
-    const auto geometry = anchorGeometry(anchor, anchor.intersected(rect()), compact,
-        !incoming_.visual().empty() || lifted_.active(), false);
-    const std::pair<qreal, qreal> target{geometry.joinProgress, geometry.coveredProgress};
+    SurfaceAttachment attachment;
+    if (const auto visible = anchor.intersected(rect()); !visible.isEmpty())
+        attachment = surfaceAttachment(anchorInput(anchor, visible, compact, !incoming_.visual().empty() || lifted_.active(), false));
+    const std::pair<qreal, qreal> target{attachment.joinProgress, attachment.coveredProgress};
     const auto owner = !incoming_.visual().empty() ? incoming_.visual().identity : tabData(current_).toUuid();
     const auto timestamp = timestampNs_;
     (void)surfaceMotion_.syncAttachment(owner, target, isVisible() && animationsEnabled(), timestamp);

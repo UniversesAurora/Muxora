@@ -358,6 +358,7 @@ private:
     void updateHover(QPoint local);
     [[nodiscard]] TabPointerHit pointerHit(QPoint local, bool releasing) const;
     [[nodiscard]] qreal liftProgress() const;
+    [[nodiscard]] SurfaceGeometryInput anchorInput(QRectF anchor, QRectF visible, bool compact, bool lifted, bool transitioning) const;
     [[nodiscard]] SurfaceGeometry anchorGeometry(QRectF anchor, QRectF visible, bool compact, bool lifted, bool transitioning = true) const;
     [[nodiscard]] QRect activeDragRect() const;
     [[nodiscard]] std::pair<qreal, qreal> attachmentValues() const;
@@ -427,7 +428,7 @@ private:
     std::shared_ptr<const TabPresentationFrame> presentationFrame_;
     std::array<std::shared_ptr<TabPresentationFrame>, 2> presentationBuffers_;
     bool carrierContentDirty_ = true;
-    // Two bounded shape snapshots: attachment probing and displayed shape.
+    // Two bounded shape snapshots: a resting label's and the displayed one.
     // Full input keys cover resize, animation, scrolling, and theme metrics.
     mutable std::array<std::optional<std::pair<SurfaceGeometryInput, SurfaceGeometry>>, 2> anchorGeometryCache_;
     mutable QVector<int> carrierTabs_;

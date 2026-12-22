@@ -366,7 +366,7 @@ TabContentItem* DockSurfaceItem::page(TabId tab)
 void DockSurfaceItem::releaseGroup(GroupId id)
 {
     if (const auto view = groups_.take(id)) {
-        for (const auto tab : builtTabs_.value(id)) view->takePage(tab);
+        view->changeTabs([&] { for (const auto tab : builtTabs_.value(id)) view->takePage(tab); });
         view->deleteLater();
     }
     builtTabs_.remove(id);
@@ -603,6 +603,7 @@ std::optional<TabVisualState> DockSurfaceItem::syncGroup(GroupItem& view, const 
     // When tabs come, go or move between the sticky and regular runs, the strip plays the change from how it looked. A
     // drag shows its own motion.
     const bool built = builtTabs_.contains(record.id);
+    const int active = int(record.tabs.indexOf(record.activeTab));
     if (built && (builtTabs_.value(record.id) != record.tabs || strip.stickyCount() != record.stickyTabs)
         && !(drag_ && drag_->isActive()))
         previous = strip.captureVisualState();
@@ -610,8 +611,12 @@ std::optional<TabVisualState> DockSurfaceItem::syncGroup(GroupItem& view, const 
         // Pages keep their identity; only the strip's entries are replaced,
         // and the tabs keep their place on screen (tab strip design 3.5).
         if (built) viewport = view.captureViewportState();
-        for (const auto tab : builtTabs_.value(record.id)) view.takePage(tab);
-        for (const auto tab : record.tabs) view.addTab(nullptr, {}, model.tab(tab)->title, tab);
+        view.changeTabs([&] {
+            for (const auto tab : builtTabs_.value(record.id)) view.takePage(tab);
+            for (const auto tab : record.tabs) view.addTab(nullptr, {}, model.tab(tab)->title, tab);
+            // Otherwise the first tab would build and show its page.
+            strip.setCurrentIndex(active);
+        });
         builtTabs_.insert(record.id, record.tabs);
     }
     view.tabBar()->edit([&] {
@@ -630,9 +635,8 @@ std::optional<TabVisualState> DockSurfaceItem::syncGroup(GroupItem& view, const 
     view.setStickyCount(record.stickyTabs);
     view.setGroupName(record.name);
     view.setVerticalState(record.tabStripWidth, record.tabStripIconsOnly);
-    const int active = int(record.tabs.indexOf(record.activeTab));
     // Only a newly active tab is revealed; a rebuilt strip keeps its place.
-    if (active >= 0 && active != view.currentIndex()) view.setCurrentIndex(active, record.activeTab != shownTab);
+    if (active >= 0 && record.activeTab != shownTab) view.setCurrentIndex(active);
     if (released_) return previous; // The new page's content may have resized.
     if (viewport) view.restoreViewportState(*viewport);
     if (auto* page = pages_.value(record.activeTab).data()) page->sync();
@@ -694,8 +698,7 @@ void DockSurfaceItem::sync()
         if (it.value()) it.value()->deleteLater();
         it = pages_.erase(it);
     }
-    center_->setLeafItems(leaves);
-    center_->setMinimumSizes(minima);
+    center_->setLeaves(leaves, minima);
     layoutCenter();
     if (released_) return;
     for (auto it = transitions.begin(); it != transitions.end(); ++it) if (auto* view = groups_.value(it.key()).data())

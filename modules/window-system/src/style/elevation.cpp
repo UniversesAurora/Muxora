@@ -11,6 +11,7 @@
 #include <QString>
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <initializer_list>
 #include <utility>
@@ -218,13 +219,26 @@ void appendCoordinates(QString& key, std::initializer_list<qreal> values)
     }
 }
 
-QString keyFor(const ElevationProfile& profile, const ElevationStyle& style, qreal ratio)
+// Opacities differ by less than a coordinate step, so values keep all bits.
+void appendValues(QString& key, std::initializer_list<qreal> values)
 {
-    return QStringLiteral("%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11")
-        .arg(profile.key.offset).arg(profile.key.blur).arg(profile.key.opacity)
-        .arg(profile.ambient.offset).arg(profile.ambient.blur).arg(profile.ambient.opacity)
-        .arg(profile.edgeOpacity).arg(style.shadow.rgba()).arg(style.edge.rgba())
-        .arg(style.shadowMultiplier).arg(ratio);
+    for (const qreal value : values) {
+        const auto bits = std::bit_cast<std::array<QChar, sizeof(value) / sizeof(QChar)>>(value);
+        key.append(bits.data(), qsizetype(bits.size()));
+    }
+}
+
+void appendProfile(QString& key, const ElevationProfile& profile)
+{
+    appendValues(key, {profile.key.offset, profile.key.blur, profile.key.opacity,
+                       profile.ambient.offset, profile.ambient.blur, profile.ambient.opacity, profile.edgeOpacity});
+}
+
+void appendStyle(QString& key, const ElevationStyle& style, qreal ratio)
+{
+    const auto border = style.focused ? style.focusBorder : style.contrastBorder;
+    appendValues(key, {qreal(style.shadow.rgba()), qreal(style.edge.rgba()), style.shadowMultiplier, ratio,
+                       qreal(style.highContrast ? (style.focused ? 2 : 1) : 0), qreal(style.highContrast ? border.rgba() : 0)});
 }
 
 void highContrast(QPainter& painter, const QPainterPath& path, const ElevationStyle& style)
@@ -418,10 +432,10 @@ ElevationCacheStats ElevationRenderer::cacheStats() const
 ElevationBodyPatch ElevationRenderer::bodyPatch(qreal radius, const ElevationProfile& elevation,
                                                const ElevationStyle& style, qreal ratio)
 {
-    const QString key = QStringLiteral("body:%1:%2:%3:").arg(radius)
-        .arg(style.highContrast ? (style.focused ? 2 : 1) : 0)
-        .arg(style.highContrast ? (style.focused ? style.focusBorder : style.contrastBorder).rgba() : 0)
-        + keyFor(elevation, style, ratio);
+    QString key = QStringLiteral("body");
+    appendValues(key, {radius});
+    appendProfile(key, elevation);
+    appendStyle(key, style, ratio);
     const Patch* patch = cache_->patches.object(key);
     std::unique_ptr<Patch> owned;
     if (!patch) {
@@ -537,11 +551,11 @@ ElevationAnchorPatch ElevationRenderer::anchorPatch(const SurfaceGeometry& place
     else bounds.setHeight(bounds.height() - run.count / ratio);
     const QPointF origin = bounds.topLeft();
     const auto localPath = geometry.anchorPath.translated(-origin);
-    QString key = QStringLiteral("anchor:%1:%2:%3:%4:").arg(incremental).arg(geometry.joined).arg(geometry.covered).arg(geometry.compact)
-        + keyFor(bodyElevation, style, ratio) + QLatin1Char(':') + keyFor(anchorElevation, style, ratio);
-    if (style.highContrast) key += QStringLiteral(":contrast:%1:%2:%3:%4")
-        .arg(style.focused).arg((style.focused ? style.focusBorder : style.contrastBorder).rgba())
-        .arg(geometry.covered && geometry.coveredProgress >= 1).arg(int(geometry.edge));
+    QString key = QStringLiteral("anchor");
+    appendValues(key, {qreal(incremental), qreal(geometry.joined), qreal(geometry.covered), qreal(geometry.compact)});
+    appendProfile(key, bodyElevation); appendProfile(key, anchorElevation);
+    appendStyle(key, style, ratio);
+    if (style.highContrast) appendValues(key, {qreal(geometry.covered && geometry.coveredProgress >= 1), qreal(int(geometry.edge))});
     // Remote body corners cannot influence this small raster. Normalize
     // them out of the key so sliding an anchor along a straight body edge
     // reuses its sprite instead of blurring on every pointer move.
@@ -608,9 +622,10 @@ QImage ElevationRenderer::outsideCorner(const SurfaceGeometry& geometry, const Q
 {
     // Only what is near the corner matters, whatever the size of the body.
     const qreal extent = anchorExtent(bodyElevation, anchorElevation);
-    QString key = QStringLiteral("corner:%1:%2:%3:%4:%5:%6:").arg(qRound(area.width() * ratio)).arg(qRound(area.height() * ratio)).arg(background.rgba())
-        .arg(style.highContrast).arg(style.focused).arg((style.focused ? style.focusBorder : style.contrastBorder).rgba())
-        + keyFor(bodyElevation, style, ratio) + QLatin1Char(':') + keyFor(anchorElevation, style, ratio);
+    QString key = QStringLiteral("corner");
+    appendValues(key, {qreal(qRound(area.width() * ratio)), qreal(qRound(area.height() * ratio)), qreal(background.rgba())});
+    appendProfile(key, bodyElevation); appendProfile(key, anchorElevation);
+    appendStyle(key, style, ratio);
     const auto near = [&](qreal value, qreal from, qreal to) { return std::clamp(value - from, -4 * extent, to - from + 4 * extent); };
     for (const auto* path : {&geometry.bodyPath, &geometry.anchorPath, &geometry.mergedPath}) {
         key += QLatin1Char('|');

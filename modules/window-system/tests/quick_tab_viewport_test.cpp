@@ -441,7 +441,7 @@ private slots:
     void activeTabMovesOnlyAfterTheShrinkingEdgeReachesIt()
     {
         LoneGroup lone(18); lone.window.resize(940, 400); lone.place({20, 20, 780, 300}); QVERIFY(lone.show());
-        lone.group->setCurrentIndex(5, false); settle();
+        lone.group->setCurrentIndex(5); settle();
         const auto& strip = lone.strip();
         const auto active = strip.contentTabRect(5);
         constexpr int clearance = 40;

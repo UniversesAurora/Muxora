@@ -41,8 +41,7 @@ private slots:
         QPointer<QQuickItem> firstIdentity = first, secondIdentity = second;
         auto* view = new SplitTreeItem(window.contentItem());
         view->setSize({600, 480});
-        view->setMinimumSizes({{firstId, QSize(100, 80)}, {secondId, QSize(120, 90)}});
-        view->setLeafItems({{firstId, first}, {secondId, second}});
+        view->setLeaves({{firstId, first}, {secondId, second}}, {{firstId, QSize(100, 80)}, {secondId, QSize(120, 90)}});
         view->setTree(originalTree);
         bool committed = true;
         connect(view, &SplitTreeItem::ratioRequested, &window, [&](QUuid node, double ratio) {
@@ -93,7 +92,7 @@ private slots:
         split->id = QUuid::createUuid(); split->first = leaf; split->second = other;
         QQuickItem content, second;
         auto* view = new SplitTreeItem;
-        view->setLeafItems({{leaf->itemId, &content}, {other->itemId, &second}});
+        view->setLeaves({{leaf->itemId, &content}, {other->itemId, &second}}, {});
         view->setTree(split);
         bool replaced = false;
         connect(&content, &QQuickItem::widthChanged, &content, [&] {

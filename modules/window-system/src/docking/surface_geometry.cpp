@@ -54,16 +54,43 @@ QPainterPath anchorOutline(const QRectF& rect, qreal outerRadius, qreal inwardRa
     path.closeSubpath();
     return path;
 }
+qreal limitedBodyRadius(const SurfaceGeometryInput& input)
+{
+    return std::max(qreal(0), std::min({input.bodyRadius, input.body.width() / 2, input.body.height() / 2}));
+}
+
+QRectF visibleAnchor(const SurfaceGeometryInput& input)
+{
+    return input.visibleAnchor.isNull() ? input.anchor : input.anchor.intersected(input.visibleAnchor);
+}
 } // namespace
+
+SurfaceAttachment surfaceAttachment(const SurfaceGeometryInput& input)
+{
+    SurfaceAttachment result;
+    if (input.covered && !input.overlay && !input.compact) result.coveredProgress = std::clamp(input.coveredProgress, qreal(0), qreal(1));
+    if (!input.adjacent || input.overlay || input.compact || result.coveredProgress >= 1 || input.body.isEmpty()) return result;
+    const auto visible = visibleAnchor(input);
+    if (visible.isEmpty()) return result;
+    // The body's edge between its rounded corners is where an anchor joins.
+    const qreal radius = limitedBodyRadius(input);
+    const bool horizontal = input.edge == SurfaceEdge::Top || input.edge == SurfaceEdge::Bottom;
+    const bool meets = horizontal
+        ? std::min(visible.right(), input.body.right() - radius) > std::max(visible.left(), input.body.left() + radius)
+        : std::min(visible.bottom(), input.body.bottom() - radius) > std::max(visible.top(), input.body.top() + radius);
+    if (meets) result.joinProgress = std::clamp(input.joinProgress, qreal(0), qreal(1));
+    return result;
+}
 
 SurfaceGeometry surfaceGeometry(const SurfaceGeometryInput& input)
 {
+    const auto attachment = surfaceAttachment(input);
     SurfaceGeometry result;
     result.body = input.body;
-    result.bodyRadius = std::max(qreal(0), std::min({input.bodyRadius, input.body.width() / 2, input.body.height() / 2}));
+    result.bodyRadius = limitedBodyRadius(input);
     result.edge = input.edge;
     result.covered = input.covered && !input.overlay && !input.compact;
-    result.coveredProgress = result.covered ? std::clamp(input.coveredProgress, qreal(0), qreal(1)) : 0;
+    result.coveredProgress = attachment.coveredProgress;
     result.compact = input.compact;
     if (!input.body.isEmpty()) result.bodyPath = roundedRectangle(input.body, result.bodyRadius);
     result.mergedPath = result.bodyPath;
@@ -73,14 +100,12 @@ SurfaceGeometry surfaceGeometry(const SurfaceGeometryInput& input)
     const auto inverse = transform.inverted();
     const QRectF body = transform.mapRect(input.body);
     const QRectF original = transform.mapRect(input.anchor);
-    const QRectF visible = input.visibleAnchor.isNull() ? original : original.intersected(transform.mapRect(input.visibleAnchor));
+    const QRectF visible = transform.mapRect(visibleAnchor(input));
     if (visible.isEmpty()) return result;
     QRectF anchor = visible;
     const qreal start = std::max(visible.left(), body.left() + result.bodyRadius);
     const qreal end = std::min(visible.right(), body.right() - result.bodyRadius);
-    const bool eligible = input.adjacent && !input.overlay && result.coveredProgress < 1 && !input.compact
-        && !body.isEmpty() && end > start;
-    result.joinProgress = eligible ? std::clamp(input.joinProgress, qreal(0), qreal(1)) : 0;
+    result.joinProgress = attachment.joinProgress;
     result.joined = result.joinProgress > 0;
     result.joinStart = start;
     result.joinEnd = std::max(start, end);

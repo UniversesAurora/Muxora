@@ -42,7 +42,10 @@ public:
     void addTab(QQuickItem* page, const QIcon& icon, const QString& title, TabId id);
     // Removes the tab; returns its page, reparented to nothing, or null.
     QQuickItem* takePage(TabId id);
-    void setCurrentIndex(int index, bool reveal = true);
+    // Adds and removes any number of tabs, then shows the current page and
+    // lays out once.
+    void changeTabs(const std::function<void()>& change);
+    void setCurrentIndex(int index);
     [[nodiscard]] int currentIndex() const;
     [[nodiscard]] int count() const;
     [[nodiscard]] QQuickItem* page(TabId id) const { return pages_.value(id); }
@@ -200,6 +203,8 @@ private:
     QSize contentMinimum_;
     QSize countSize_;
     bool layingOut_ = false;
+    bool surfaceHeld_ = false;
+    bool changingTabs_ = false;
     void applyReflow();
     bool reflowQueued_ = false;
     bool columnHovered_ = false;

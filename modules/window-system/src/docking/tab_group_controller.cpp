@@ -432,10 +432,10 @@ void TabGroupController::viewChanged()
     updateCardJoin();
 }
 
-void TabGroupController::setCurrentIndex(int index, bool reveal)
+void TabGroupController::setCurrentIndex(int index)
 {
     strip_.setCurrentIndex(index);
-    if (reveal && index >= 0) {
+    if (index >= 0) {
         cancelViewportReflow();
         // A strip without a viewport yet reveals the tab once it shows.
         if (currentViewportState().bounds.isEmpty()) revealWhenShown_ = true;

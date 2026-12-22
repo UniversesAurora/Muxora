@@ -185,11 +185,9 @@ void TabContentItem::sync()
         if (it.value()) it.value()->deleteLater();
         it = frames_.erase(it);
     }
+    split_->setLeaves(leaves, minima);
+    if (gone()) return;
     split_->setTree(tree);
-    if (gone()) return;
-    split_->setMinimumSizes(minima);
-    if (gone()) return;
-    split_->setLeafItems(leaves);
     if (gone()) return;
     split_->setFocusedItem(focused);
     if (gone()) return;

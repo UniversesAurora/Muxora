@@ -13,6 +13,7 @@
 #include "quick/rail_item.hpp"
 #include "quick/split_tree_item.hpp"
 #include "quick/tab_bar_item.hpp"
+#include "quick/tab_content_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "style/frame_motion.hpp"
 #include <window_system/interface_appearance.hpp>
@@ -201,6 +202,43 @@ private slots:
         QTRY_VERIFY(!filesContent);
         QCOMPARE(group->count(), 1);
         QVERIFY(shownIn(shellContent, quickWindow));
+    }
+
+    // A group coming or going leaves the other groups their views, builds no
+    // page that does not show, and resizes shown content once.
+    void changingOneGroupTouchesOnlyWhatChanges()
+    {
+        WindowManager manager;
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(900, 700)});
+        QVector<TabId> tabs;
+        for (const auto* title : {"First", "Second", "Third", "Other"}) tabs.append(manager.addTab(window, named(QString::fromLatin1(title))));
+        const auto origin = manager.model().groupForTab(tabs.first());
+        QVERIFY(manager.moveTab(tabs.last(), origin, Placement::Right));
+        manager.activateTab(tabs.at(2));
+        QTRY_VERIFY(workspace.window(window) && workspace.window(window)->isVisible());
+        auto* view = workspace.window(window);
+        const auto contentOf = [&](TabId tab) { return workspace.content(manager.model().tab(tab)->activePane); };
+        QTRY_VERIFY(shownIn(contentOf(tabs.at(2)), view) && shownIn(contentOf(tabs.last()), view));
+        const auto groups = [&] {
+            const auto items = view->contentItem()->findChildren<quick::GroupItem*>();
+            return QSet<quick::GroupItem*>(items.cbegin(), items.cend());
+        };
+        const auto pages = [&] { return view->contentItem()->findChildren<quick::TabContentItem*>().size(); };
+        const auto before = groups();
+        QCOMPARE(before.size(), 2); QCOMPARE(pages(), 2);
+        int resized = 0;
+        connect(contentOf(tabs.at(2)), &QQuickItem::heightChanged, this, [&] { ++resized; });
+
+        QVERIFY(manager.moveTab(tabs.at(1), origin, Placement::Bottom));
+        QTRY_VERIFY(shownIn(contentOf(tabs.at(1)), view));
+        QCOMPARE(groups().size(), 3); QVERIFY(groups().contains(before));
+        QCOMPARE(pages(), 3); QCOMPARE(resized, 1);
+
+        QVERIFY(manager.moveTab(tabs.at(1), origin, Placement::Center));
+        QTRY_COMPARE(groups(), before);
+        QCOMPARE(pages(), 3);
     }
 
     void contentKeepsItsIdentityAcrossWindows()
