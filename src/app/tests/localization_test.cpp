@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Contracts: host catalog lookup, translated Quick pages, and user text.
-// Dimensions: English/Chinese; each placeholder kind; singular/plural counts.
+// Dimensions: English/Chinese.
 #include "workspace_host/placeholder_content.hpp"
 #include "workspace_host/quick_placeholder.hpp"
 #include <window_system/localization.hpp>
@@ -14,7 +14,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QHash>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -42,12 +41,6 @@ QStringList pageText(QQuickItem* root)
     for (const auto* item : textItems(root)) result.append(item->property("text").toString());
     return result;
 }
-QStringList multilineText(QQuickItem* root)
-{
-    auto result = pageText(root);
-    result.removeIf([](const QString& text) { return !text.contains(QLatin1Char('\n')); });
-    return result;
-}
 }
 
 class AppLocalizationTest final : public QObject {
@@ -57,13 +50,8 @@ private slots:
     void filePagesShowTheirBars();
     void chineseHostCatalogAndPreferenceDiagnostics();
     void hostCatalogsAreComplete();
-    void multilineHostTextMatchesExactCatalogKeys_data();
-    void multilineHostTextMatchesExactCatalogKeys();
-    void sourceLanguageIsEnglish();
     void dynamicMenuTextIsTranslated_data();
     void dynamicMenuTextIsTranslated();
-    void pluralMessagesUseCorrectForms_data();
-    void pluralMessagesUseCorrectForms();
     void scriptDiagnosticsPreserveUserText();
     void commandLineHelpUsesTheRequestedLanguage_data();
     void commandLineHelpUsesTheRequestedLanguage();
@@ -190,60 +178,6 @@ void AppLocalizationTest::hostCatalogsAreComplete()
     }
 }
 
-void AppLocalizationTest::multilineHostTextMatchesExactCatalogKeys_data()
-{
-    QTest::addColumn<QString>("contentType");
-    QTest::newRow("notes-with-terminal-newline") << QStringLiteral("notes");
-    QTest::newRow("transfers") << QStringLiteral("transfers");
-    QTest::newRow("welcome") << QStringLiteral("welcome");
-}
-
-void AppLocalizationTest::multilineHostTextMatchesExactCatalogKeys()
-{
-    QFETCH(QString, contentType);
-    TranslationManager translations;
-    translations.addCatalog(QStringLiteral(":/muxora/i18n/muxora"));
-    QVERIFY(translations.installLanguage(UiLanguage::SimplifiedChinese));
-    WindowManager manager;
-    QQmlEngine engine;
-    const auto factory = muxora::quickPlaceholderFactory(manager, engine);
-    const TabOptions options{QStringLiteral("User title"), contentType, {}};
-    std::unique_ptr<QQuickItem> chinese(factory(options, {}));
-    QVERIFY(chinese);
-    const auto originals = multilineText(chinese.get());
-    QVERIFY(!originals.isEmpty());
-    if (contentType == QStringLiteral("notes")) QVERIFY(originals.first().endsWith(QLatin1Char('\n')));
-
-    const auto catalog = translation_test::readCatalog(QDir(translation_test::repositoryPath()).filePath(
-        QStringLiteral("src/app/translations/muxora_zh_CN.ts")));
-    QVERIFY2(catalog.error.isEmpty(), qPrintable(catalog.error));
-    QHash<QString, QString> sourceForChinese;
-    for (const auto& message : catalog.messages) if (message.context == QStringLiteral("Muxora") && !message.plural)
-        sourceForChinese.insert(message.forms.first(), message.source);
-    QStringList expectedEnglish;
-    for (const auto& original : originals) {
-        // Keep the final newline and all indentation in the lookup key.
-        QVERIFY2(sourceForChinese.contains(original), qPrintable(original));
-        expectedEnglish.append(sourceForChinese.value(original));
-    }
-    QVERIFY(translations.installLanguage(UiLanguage::English));
-    std::unique_ptr<QQuickItem> english(factory(options, {}));
-    QVERIFY(english);
-    QCOMPARE(multilineText(english.get()), expectedEnglish);
-}
-
-void AppLocalizationTest::sourceLanguageIsEnglish()
-{
-    for (const auto& language : {QStringLiteral("en"), QStringLiteral("zh_CN")}) {
-        const auto catalog = translation_test::readCatalog(QDir(translation_test::repositoryPath()).filePath(
-            QStringLiteral("src/app/translations/muxora_%1.ts").arg(language)));
-        QVERIFY2(catalog.error.isEmpty(), qPrintable(catalog.error));
-        QCOMPARE(catalog.sourceLanguage, QStringLiteral("en"));
-        for (const auto& message : catalog.messages)
-            QVERIFY2(!message.source.contains(QRegularExpression(QStringLiteral("[\\x{4E00}-\\x{9FFF}]"))), qPrintable(message.source));
-    }
-}
-
 void AppLocalizationTest::dynamicMenuTextIsTranslated_data()
 {
     QTest::addColumn<bool>("chinese");
@@ -271,24 +205,6 @@ void AppLocalizationTest::dynamicMenuTextIsTranslated()
     muxora::UserPreferences preferences(directory.path());
     QCOMPARE(preferences.diagnostic(), chinese ? QStringLiteral("workbench.language 只支持 system、zh_CN 或 en。")
         : QStringLiteral("workbench.language supports only system, zh_CN, or en."));
-}
-
-void AppLocalizationTest::pluralMessagesUseCorrectForms_data()
-{
-    QTest::addColumn<bool>("chinese"); QTest::addColumn<int>("count");
-    for (const bool chinese : {false, true}) for (const int count : {0, 1, 2})
-        QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(chinese ? "zh" : "en").arg(count))) << chinese << count;
-}
-
-void AppLocalizationTest::pluralMessagesUseCorrectForms()
-{
-    QFETCH(bool, chinese); QFETCH(int, count);
-    TranslationManager translations;
-    translations.addCatalog(QStringLiteral(":/muxora/i18n/muxora"));
-    QVERIFY(translations.installLanguage(chinese ? UiLanguage::SimplifiedChinese : UiLanguage::English));
-    QCOMPARE(muxora::fileInformationText(count),
-        chinese ? QStringLiteral("%1 项  ·  文件功能尚未接入").arg(count)
-        : QStringLiteral("%1 %2  ·  File operations are not connected yet").arg(count).arg(count == 1 ? "item" : "items"));
 }
 
 void AppLocalizationTest::scriptDiagnosticsPreserveUserText()

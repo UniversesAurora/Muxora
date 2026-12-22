@@ -47,7 +47,7 @@
 修好就删掉这一行。
 
 - 用户报告过悬停最大化按钮时没有出现贴靠布局，没能复现。
-- 测试偶发失败，原因没查明：工具栏原生菜单的“第二次点击”；`window-system.lua` 的 `panelPoliciesCanBeConfiguredWithoutNestedExecution`；`chrome-interaction` 按 Esc 时崩溃过一次。
+- 测试偶发失败，原因没查明：工具栏原生菜单的“第二次点击”；`window-system.lua-lifecycle` 的 `panelPoliciesCanBeConfiguredWithoutNestedExecution`；`chrome-interaction` 按 Esc 时崩溃过一次。
 - 展开多行标签和相邻标签切换时，每轮还有 1–2 帧约 30 毫秒。
 - 高对比度主题下，没有焦点的卡片在圆角处的边线略细。
 - 5.2 内置编辑器的方案和现状冲突：Scintilla 的 Qt 控件 `ScintillaEditBase` 是 `QWidget`，而程序已经不链接 Qt Widgets。开工前重选做法，并改 [编辑器设计](design/text-editor-design.md)。7.2 的终端显示方案同样要按 Quick 重写。

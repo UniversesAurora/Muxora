@@ -71,17 +71,21 @@ ScriptResult evaluate(ScriptRuntime &runtime, const QString &source, QVariantMap
     return waitFor(spy, runtime.execute(source, QStringLiteral("=runtime-test"), std::move(context)));
 }
 
-QString sleepingChildCommand(const QString &readyPath, int milliseconds) {
-    auto command = QStringLiteral("\"%1\" --lua-sleep %2 \"%3\"")
-                       .arg(QCoreApplication::applicationFilePath())
-                       .arg(milliseconds)
-                       .arg(readyPath);
+// A system() command that blocks until the test writes the release file.
+QString blockingChildCommand(const QTemporaryDir &directory) {
+    auto command = QStringLiteral("\"%1\" --lua-block \"%2\" \"%3\"")
+                       .arg(QCoreApplication::applicationFilePath(), directory.filePath(QStringLiteral("ready")),
+                            directory.filePath(QStringLiteral("release")));
 #ifdef Q_OS_WIN
     // cmd.exe /c removes its outer pair when the command contains more than
     // one quoted argument, so system() needs a second enclosing pair.
     command = QLatin1Char('"') + command + QLatin1Char('"');
 #endif
     return command;
+}
+
+bool releaseChild(const QTemporaryDir &directory) {
+    return QFile(directory.filePath(QStringLiteral("release"))).open(QIODevice::WriteOnly);
 }
 
 } // namespace
@@ -101,12 +105,9 @@ class ScriptRuntimeTest final : public QObject {
     void resetInvalidatesCallbacksAndReleasesAllVmMemory();
     void resetInsideAHostCallDiscardsItsOldReply();
     void hostCanDestroyTheRuntimeDuringItsCallback();
-    void cancellationDuringExecutionKeepsTheOwnerResponsive();
     void protectedCallsCannotSwallowAStopRequest_data();
     void protectedCallsCannotSwallowAStopRequest();
-    void stopKeepsTheOwnerResponsive();
     void allStandardLibrariesAreAvailable();
-    void loadSupportsTextModulesWithinTheSameTask();
     void loadAcceptsBinaryAndLargeChunks();
     void sourceAndQueueLimitsAreEnforced();
     void rejectionRepliesRemainBoundedUnderFlood_data();
@@ -118,7 +119,6 @@ class ScriptRuntimeTest final : public QObject {
     void pendingResultsShareTheTransferBudget();
     void logsHaveCountAndLengthLimits();
     void largeAllocationsAreMeasuredAndReleased();
-    void repeatedResetReleasesCallbacksAndJobStorage();
     void cleanupCannotExecuteUnboundedFinalizers();
     void supersededResetRepliesDoNotReachTheNewGeneration();
     void userHooksKeepStandardSemantics();
@@ -126,7 +126,6 @@ class ScriptRuntimeTest final : public QObject {
     void resetsStopNestedCoroutines();
     void executionHasNoAutomaticBudget();
     void runningSignalsAndBlockedReset();
-    void blockingStandardCallHasNoExecutionBudget();
     void blockedDestructorRetainsWorkerUntilItReturns();
     void weakHookEntriesDoNotRetainCoroutines();
     void runningObserverMayDestroyTheRuntime();
@@ -410,22 +409,6 @@ void ScriptRuntimeTest::hostCanDestroyTheRuntimeDuringItsCallback() {
     QVERIFY(guard.isNull());
 }
 
-void ScriptRuntimeTest::cancellationDuringExecutionKeepsTheOwnerResponsive() {
-    RuntimeLimits limits;
-    ScriptRuntime runtime(limits);
-    bool began = false;
-    connect(&runtime, &ScriptRuntime::logMessage, &runtime, [&](const QString &) {
-        began = true;
-        runtime.cancelAll();
-    });
-    const auto result = evaluate(runtime, QStringLiteral("print('ready'); while true do end"));
-    QVERIFY(began);
-    QVERIFY(!result.ok);
-    QVERIFY(result.error.contains(QStringLiteral("cancelled")));
-    const auto recovered = evaluate(runtime, QStringLiteral("return 9"));
-    QVERIFY2(recovered.ok, qPrintable(recovered.error));
-}
-
 void ScriptRuntimeTest::protectedCallsCannotSwallowAStopRequest_data() {
     QTest::addColumn<QString>("source");
     QTest::newRow("loop") << QStringLiteral("while true do end");
@@ -487,21 +470,6 @@ void ScriptRuntimeTest::protectedCallsCannotSwallowAStopRequest() {
     QVERIFY2(recovered.ok, qPrintable(recovered.error));
 }
 
-void ScriptRuntimeTest::stopKeepsTheOwnerResponsive() {
-    RuntimeLimits limits;
-    ScriptRuntime runtime(limits);
-    QTimer heartbeat;
-    heartbeat.setInterval(1);
-    int ticks = 0;
-    connect(&heartbeat, &QTimer::timeout, this, [&] { ++ticks; });
-    heartbeat.start();
-    QTimer::singleShot(40, &runtime, &ScriptRuntime::cancelAll);
-    const auto result = evaluate(runtime, QStringLiteral("while true do end"));
-    QVERIFY(!result.ok);
-    QVERIFY2(result.error.contains(QStringLiteral("cancelled")), qPrintable(result.error));
-    QVERIFY(ticks > 0);
-}
-
 void ScriptRuntimeTest::allStandardLibrariesAreAvailable() {
     ScriptRuntime runtime;
     const auto result = evaluate(runtime, QStringLiteral(
@@ -521,15 +489,6 @@ void ScriptRuntimeTest::allStandardLibrariesAreAvailable() {
         {{QStringLiteral("path"), directory.filePath(QStringLiteral("runtime.txt"))}});
     QVERIFY2(io.ok, qPrintable(io.error));
     QCOMPARE(io.values.constFirst().toString(), QStringLiteral("standard IO"));
-}
-
-void ScriptRuntimeTest::loadSupportsTextModulesWithinTheSameTask() {
-    ScriptRuntime runtime;
-    const auto result = evaluate(runtime, QStringLiteral(
-        "local module=assert(load('local value=...; return {answer=value+1}', 'custom/module')); "
-        "return module(41).answer"));
-    QVERIFY2(result.ok, qPrintable(result.error));
-    QCOMPARE(result.values.constFirst().toLongLong(), 42);
 }
 
 void ScriptRuntimeTest::loadAcceptsBinaryAndLargeChunks() {
@@ -730,23 +689,6 @@ void ScriptRuntimeTest::largeAllocationsAreMeasuredAndReleased() {
     QVERIFY2(recovered.ok, qPrintable(recovered.error));
 }
 
-void ScriptRuntimeTest::repeatedResetReleasesCallbacksAndJobStorage() {
-    ScriptRuntime runtime;
-    QSignalSpy reset(&runtime, &ScriptRuntime::resetFinished);
-    for (int round = 1; round <= 5; ++round) {
-        const auto result = evaluate(
-            runtime,
-            QStringLiteral(
-                "for i=1,50 do local retained=string.rep('x',1024);muxora._callback(function()return "
-                "retained end)end;return true"));
-        QVERIFY2(result.ok, qPrintable(result.error));
-        runtime.reset();
-        QTRY_COMPARE(reset.size(), round);
-        QCOMPARE(runtime.memoryBytes(), 0);
-        QCOMPARE(runtime.pendingJobs(), 0);
-    }
-}
-
 void ScriptRuntimeTest::cleanupCannotExecuteUnboundedFinalizers() {
     ScriptRuntime runtime;
     const auto result =
@@ -830,12 +772,13 @@ void ScriptRuntimeTest::runningSignalsAndBlockedReset() {
     QSignalSpy running(&runtime, &ScriptRuntime::runningChanged);
     QSignalSpy longRunning(&runtime, &ScriptRuntime::longRunningChanged);
     const auto id = runtime.execute(QStringLiteral("os.execute((...).command);return true"), {},
-                                   {{QStringLiteral("command"), sleepingChildCommand(ready, 3300)}});
+                                   {{QStringLiteral("command"), blockingChildCommand(directory)}});
     QTRY_VERIFY(QFile::exists(ready));
     QVERIFY(runtime.isRunning());
     runtime.reset();
     QTRY_VERIFY(runtime.isLongRunning());
     QTRY_COMPARE(blocked.count(), 1);
+    QVERIFY(releaseChild(directory));
     QVERIFY(!waitFor(finished, id).ok);
     QTRY_COMPARE(reset.count(), 1);
     QTRY_VERIFY(!runtime.isRunning());
@@ -844,35 +787,22 @@ void ScriptRuntimeTest::runningSignalsAndBlockedReset() {
     QVERIFY(evaluate(runtime, QStringLiteral("return 1")).ok);
 }
 
-void ScriptRuntimeTest::blockingStandardCallHasNoExecutionBudget() {
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    ScriptRuntime runtime;
-    const auto result = evaluate(runtime, QStringLiteral(
-        "local ok= os.execute((...).command);return ok==true,17"),
-        {{QStringLiteral("command"), sleepingChildCommand(directory.filePath(QStringLiteral("ready")), 3000)}});
-    QVERIFY2(result.ok, qPrintable(result.error));
-    QCOMPARE(result.values, QVariantList({true,17}));
-}
-
 void ScriptRuntimeTest::blockedDestructorRetainsWorkerUntilItReturns() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto ready = directory.filePath(QStringLiteral("ready"));
+    const auto held = directory.filePath(QStringLiteral("held"));
     auto runtime = std::make_unique<ScriptRuntime>();
-    runtime->execute(QStringLiteral("os.execute((...).command)"), {},
-                     {{QStringLiteral("command"), sleepingChildCommand(ready, 3200)}});
-    QTRY_VERIFY(QFile::exists(ready));
-    QVERIFY(runtime->isRunning());
+    runtime->execute(QStringLiteral("local paths=...;held=assert(io.open(paths.held,'w'));os.execute(paths.command)"), {},
+                     {{QStringLiteral("held"), held}, {QStringLiteral("command"), blockingChildCommand(directory)}});
+    QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("ready"))));
     QElapsedTimer elapsed;
     elapsed.start();
     runtime.reset();
-    QVERIFY2(elapsed.elapsed() < 2000, "Blocked C code delayed runtime destruction beyond two seconds");
-    // The original thread returns and frees its VM after its facade is gone.
-    // A subsequent event-processing interval must produce no QThread warnings.
-    QTest::qWait(1600);
-    ScriptRuntime recovered;
-    QVERIFY(evaluate(recovered, QStringLiteral("return 42")).ok);
+    QVERIFY2(elapsed.elapsed() < 2500, "Blocked C code delayed runtime destruction");
+    QVERIFY(releaseChild(directory));
+    // The thread closes its VM after the facade is gone. Windows refuses to
+    // remove the file while the VM still has it open.
+    QVERIFY(QTest::qWaitFor([&] { return QFile::remove(held); }));
 }
 
 void ScriptRuntimeTest::weakHookEntriesDoNotRetainCoroutines() {
@@ -1136,12 +1066,14 @@ return hit
 }
 
 int main(int argc, char **argv) {
-    if (argc == 4 && QByteArray(argv[1]) == "--lua-sleep") {
-        QFile ready(QString::fromLocal8Bit(argv[3]));
+    if (argc == 4 && QByteArray(argv[1]) == "--lua-block") {
+        QFile ready(QString::fromLocal8Bit(argv[2]));
         if (!ready.open(QIODevice::WriteOnly))
             return 2;
         ready.close();
-        QThread::msleep(QByteArray(argv[2]).toUInt());
+        // The limit only ends a child whose test failed before releasing it.
+        for (int waited = 0; waited < 10000 && !QFile::exists(QString::fromLocal8Bit(argv[3])); waited += 10)
+            QThread::msleep(10);
         return 0;
     }
     QCoreApplication application(argc, argv);

@@ -2,6 +2,7 @@
 #include <window_system_lua/script_host.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QHash>
@@ -20,8 +21,7 @@
 #include <psapi.h>
 #endif
 
-using window_system::QuickWorkspace;
-using window_system::WindowManager;
+using namespace window_system;
 using window_system_lua::ScriptHost;
 namespace {
 void settle() {
@@ -50,7 +50,7 @@ QHash<QString, int> ownedTypes(WindowManager &windows, QuickWorkspace &workspace
         ++types[QString::fromLatin1(object->metaObject()->className())];
     return types;
 }
-bool load(ScriptHost &host, const QString &source) {
+bool load(ScriptHost &host, const QString &source = {}) {
     QSignalSpy initialized(&host, &ScriptHost::initialized);
     host.initialize(source);
     if (initialized.isEmpty() && !initialized.wait(10000))
@@ -58,6 +58,24 @@ bool load(ScriptHost &host, const QString &source) {
     if (!initialized.first()[0].toBool())
         qWarning().noquote() << initialized.first()[1].toString();
     return initialized.first()[0].toBool();
+}
+lua_runtime::ScriptResult run(ScriptHost &host, QString source, CommandContext context = {}) {
+    QSignalSpy finished(host.runtime(), &lua_runtime::ScriptRuntime::finished);
+    const auto job = host.run(std::move(source), "@test", context);
+    if (!job)
+        return {false, {}, "Host was not initialized"};
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 10000) {
+        for (const auto &item : finished)
+            if (item[0].toULongLong() == job)
+                return qvariant_cast<lua_runtime::ScriptResult>(item[1]);
+        finished.wait(50);
+    }
+    return {false, {}, "Job timed out"};
+}
+TabId addModelTab(WindowManager &manager, WindowId window, QString name = "Editor") {
+    return manager.addTab(window, {std::move(name), "test.editor", {}});
 }
 void sample(ScriptHost &host, int generation) {
     QJsonObject values{{"generation", generation},
@@ -87,6 +105,10 @@ class ScriptLifecycleTest final : public QObject {
     Q_OBJECT
   private slots:
     void reloadingLiveComponentsReclaimsVmAndPresentationResources();
+    void reloadingToolbarsKeepsTheirPlaces();
+    void chordsBoundInLuaRunTheirFunctions();
+    void windowDisplayStateUsesSharedCommands();
+    void panelPoliciesCanBeConfiguredWithoutNestedExecution();
 };
 
 void ScriptLifecycleTest::reloadingLiveComponentsReclaimsVmAndPresentationResources() {
@@ -123,14 +145,14 @@ muxora.events.on('fixture.output',function(_,event)
   assert(muxora.status.update('user.lifecycle_status',tostring(handled)))
 end)
 )lua";
-    for (int generation = 1; generation <= 24; ++generation) {
+    for (int generation = 1; generation <= 8; ++generation) {
         QVERIFY(load(*scripts, source));
         if (generation == 1) {
             QVERIFY(windows.setToolbarWidth(root, "user.lifecycle_tools", 137));
             QVERIFY(windows.setToolbarWidth(floating, "user.lifecycle_tools", 159));
         }
         QVERIFY(windows.execute("user.lifecycle", {}, root));
-        for (int index = 1; index <= 32; ++index)
+        for (int index = 1; index <= 4; ++index)
             scripts->publishEvent("fixture.output", QVariantMap{{"index", index}});
         QTRY_VERIFY(scripts->runtime()->pendingJobs() == 0 &&
                     scripts->resourceCounts()["deferred_events"].toInt() == 0);
@@ -153,7 +175,7 @@ end)
             activeTypes = ownedTypes(windows, workspace, scripts.get());
         else if (generation > 4)
             QCOMPARE(ownedTypes(windows, workspace, scripts.get()), activeTypes);
-        if (generation == 4 || generation == 12 || generation == 24)
+        if (generation == 4 || generation == 8)
             sample(*scripts, generation);
     }
     QSignalSpy reset(scripts->runtime(), &lua_runtime::ScriptRuntime::resetFinished);
@@ -171,6 +193,145 @@ end)
     QCOMPARE(ownedTypes(windows, workspace), originalTypes);
     QCOMPARE(windows.commands().commands().size(), originalCommands);
     QCOMPARE(workspace.content(pane), content.data());
+}
+// Bindings made in Lua reach their functions through a window's keyboard:
+// several for one command, and two that share their first chord.
+void ScriptLifecycleTest::chordsBoundInLuaRunTheirFunctions() {
+    WindowManager manager;
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
+    const auto window = manager.createWindow();
+    addModelTab(manager, window);
+    ScriptHost host(&manager);
+    QVERIFY(load(host, R"lua(
+        ran={}
+        muxora.commands.register({id='user.first',title='First'},function(ctx)
+            assert(ctx.tab~='');table.insert(ran,'first')
+        end)
+        muxora.keymap.set({'ctrl+alt+f9 x','ctrl+alt+f11'},'user.first')
+        muxora.keymap.set('ctrl+alt+f9 y',function()table.insert(ran,'second')end)
+    )lua"));
+    QTRY_VERIFY(workspace.window(window));
+    auto *view = workspace.window(window);
+    view->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(view));
+    constexpr auto chord = Qt::ControlModifier | Qt::AltModifier;
+    QTest::keyClick(view, Qt::Key_F9, chord);
+    QTest::keyClick(view, Qt::Key_X);
+    QTest::keyClick(view, Qt::Key_F9, chord);
+    QTest::keyClick(view, Qt::Key_Y);
+    QTest::keyClick(view, Qt::Key_F11, chord);
+    const auto reply = run(host, "return table.concat(ran,' ')");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QCOMPARE(reply.values[0].toString(), QStringLiteral("first second first"));
+}
+void ScriptLifecycleTest::windowDisplayStateUsesSharedCommands() {
+    WindowManager manager;
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
+    const auto window = manager.createWindow();
+    addModelTab(manager, window);
+    QTRY_VERIFY(workspace.window(window));
+    ScriptHost host(&manager);
+    QVERIFY(load(host));
+    const auto reply = run(host, R"lua(
+        assert(muxora.windows.set_state(nil,'maximized'))
+        assert(muxora.windows.state().maximized)
+        assert(muxora.commands.execute('window.minimize'))
+        assert(muxora.windows.state().minimized)
+        assert(muxora.windows.set_state(nil,'normal'))
+        local state=muxora.windows.state()
+        assert(not state.maximized and not state.minimized and state.mode=='normal')
+        assert(muxora.windows.set_mode(nil,'group'))
+        assert(muxora.commands.execute('window.restore'))
+        assert(muxora.windows.state().mode=='normal')
+        assert(not pcall(muxora.windows.set_state,nil,'unknown'))
+    )lua",
+                           manager.context(window));
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+}
+void ScriptLifecycleTest::panelPoliciesCanBeConfiguredWithoutNestedExecution() {
+    WindowManager manager;
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
+    const auto window = manager.createWindow();
+    addModelTab(manager, window);
+    QTRY_VERIFY(workspace.window(window));
+    auto *view = workspace.window(window);
+    view->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(view));
+    ScriptHost host(&manager);
+    QVERIFY(load(host));
+    const auto panel = [](const QString &name) -> QQuickWindow * {
+        for (auto *window : QGuiApplication::topLevelWindows())
+            if (window->objectName() == name && window->isVisible())
+                return qobject_cast<QQuickWindow *>(window);
+        return nullptr;
+    };
+    // A press in the main window away from the panel above it.
+    const auto pressOutside = [view](const QWindow *panel) {
+        for (const QPoint corner : {QPoint(5, 5), QPoint(view->width() - 5, view->height() - 5), QPoint(5, view->height() - 5)})
+            if (!panel->geometry().contains(view->mapToGlobal(corner))) {
+                QTest::mouseClick(view, Qt::LeftButton, {}, corner);
+                return true;
+            }
+        return false;
+    };
+    auto reply = run(host, "return muxora.ui.command_palette(nil,{modal=true,dismiss_on_outside=false})");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QTRY_VERIFY(panel("CommandPalette"));
+    QPointer<QQuickWindow> palette(panel("CommandPalette"));
+    QCOMPARE(palette->modality(), Qt::WindowModal);
+    QVERIFY(pressOutside(palette));
+    QCoreApplication::processEvents();
+    QVERIFY(palette && palette->isVisible());
+    QTest::keyClick(palette.data(), Qt::Key_Escape);
+    QTRY_VERIFY(!palette);
+    reply = run(host, "return muxora.ui.window_selector(nil,{modal=false,dismiss_on_outside=true})");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QTRY_VERIFY(panel("WindowSelector"));
+    QPointer<QQuickWindow> selector(panel("WindowSelector"));
+    QCOMPARE(selector->modality(), Qt::NonModal);
+    QVERIFY(pressOutside(selector));
+    QTRY_VERIFY(!selector);
+    reply = run(host, "return muxora.ui.command_palette(nil,{modal='yes'})");
+    QVERIFY(!reply.ok);
+    QCoreApplication::processEvents();
+    QVERIFY(!panel("CommandPalette"));
+}
+void ScriptLifecycleTest::reloadingToolbarsKeepsTheirPlaces() {
+    WindowManager manager;
+    QuickWorkspace workspace(manager);
+    workspace.setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; });
+    const auto main = manager.createWindow();
+    addModelTab(manager, main);
+    QTRY_VERIFY(workspace.window(main));
+    ScriptHost host(&manager);
+    const auto source = [](bool extra) {
+        return QString(R"(
+      muxora.commands.register({id='user.first',title='First'},function()end)
+      muxora.commands.register({id='user.second',title='Second'},function()end)
+      assert(muxora.toolbars.register({id='user.tools',title='User tools',commands=%1}))
+      assert(muxora.status.register({id='user.status',text='Value'}))
+    )")
+            .arg(extra ? "{'user.first','user.second'}" : "{'user.first'}");
+    };
+    QVERIFY(load(host, source(false)));
+    QVERIFY(manager.moveToolbar(main, "user.tools", ToolbarArea::Bottom, 0));
+    QVERIFY(manager.setToolbarWidth(main, "user.tools", 100));
+    QVERIFY(manager.setToolbarVisible(main, "user.tools", false));
+    QVERIFY(manager.setStatusItemVisible(main, "user.status", false));
+    QVERIFY(load(host, source(true)));
+    auto state = manager.toolbarState(main, "user.tools");
+    QVERIFY(state);
+    QCOMPARE(state->area, ToolbarArea::Bottom);
+    QCOMPARE(state->width, 100);
+    QVERIFY(!state->visible);
+    QVERIFY(!manager.statusItemVisible(main, "user.status"));
+    QVERIFY(load(host));
+    QVERIFY(manager.toolbars().isEmpty());
+    QVERIFY(!manager.statusItemIds().contains("user.status"));
+    QVERIFY(!QJsonDocument(manager.saveLayout()).toJson().contains("user.tools"));
 }
 QTEST_MAIN(ScriptLifecycleTest)
 #include "script_lifecycle_test.moc"

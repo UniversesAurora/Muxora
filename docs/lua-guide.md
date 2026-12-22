@@ -19,7 +19,7 @@ User/lua/?/init.lua
 
 例如 `require('workspace')` 查找 `workspace.lua` 或 `workspace/init.lua`，`require('workspace.tools')` 查找 `workspace/tools.lua` 或 `workspace/tools/init.lua`。脚本可以修改 `package.path`、使用 `package.preload`，或修改 `package.loaded` 缓存；重新加载配置会建立新 VM，旧缓存随之清除。
 
-标准 `require`、`loadfile` 和 `dofile` 按 Lua 自身规则读取文件，没有原来的目录边界、严格 UTF-8 检查或 1 MiB 上限。`init.lua` 和应用的一次性脚本入口仍是经过 UTF-8 解码的文本传输，默认上限为 64 MiB；这个上限不限制标准库在脚本内部加载文件。
+标准 `require`、`loadfile` 和 `dofile` 按 Lua 自身规则读取文件，不限目录、编码和大小。`init.lua` 和应用的一次性脚本入口仍是经过 UTF-8 解码的文本传输，默认上限为 64 MiB；这个上限不限制标准库在脚本内部加载文件。
 
 `package.cpath` 初始为空。当前 Lua 按 C++ 编译并静态链接，没有供外部模块链接的 Lua DLL，因此不支持 C 模块；这是构建与 ABI 条件，不是文件权限限制。`package.loadlib` 保留，加载失败时返回标准错误。纯 Lua 模块可使用文本或与嵌入版本匹配的字节码。
 
