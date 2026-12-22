@@ -1,0 +1,411 @@
+#include "terminal_node.hpp"
+
+#include <terminal_view/terminal_view.hpp>
+
+#include <QInputMethodEvent>
+#include <QQuickWindow>
+#include <QtTest>
+#include <private/qquickitem_p.h>
+
+using namespace Qt::StringLiterals;
+using namespace terminal_core;
+using terminal_view::TerminalView;
+
+namespace {
+
+constexpr QRgb paper = 0xff102030;
+constexpr QRgb ink = 0xffe0d0c0;
+
+} // namespace
+
+class TerminalViewTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+    void fitsGridToItem();
+    void drawsColors();
+    void drawsText();
+    void drawsWideAndColoredText();
+    void keepsRowsWhenScrolling();
+    void rebuildsWhenAtlasIsEmptied();
+    void drawsCursor();
+    void drawsSelection();
+    void sendsKeys();
+    void selectsWithMouse();
+    void leavesMouseToProgram();
+    void scrollsWithWheel();
+    void showsComposedText();
+    void dropsNodesWhenHidden();
+    void showsOutputFromAnotherThread();
+
+private:
+    void write(QByteArrayView bytes) { terminal_->write(bytes); }
+    QImage picture();
+    // Pixels of cells in the window's picture.
+    QImage cells(const QImage& image, int column, int row, int columns = 1) const;
+    static int count(const QImage& image, QRgb color);
+    QPoint cellCenter(int column, int row) const;
+    const terminal_view::detail::TerminalNode* node() const;
+
+    QByteArray sent_;
+    std::shared_ptr<SharedTerminal> terminal_;
+    std::unique_ptr<QQuickWindow> window_;
+    TerminalView* view_ = nullptr;
+};
+
+void TerminalViewTest::init()
+{
+    sent_.clear();
+    Options options;
+    options.colors.background = paper;
+    options.colors.foreground = ink;
+    Events events;
+    events.output = [this](QByteArrayView bytes) { sent_ += bytes; };
+    terminal_ = std::make_shared<SharedTerminal>(options, events);
+    window_ = std::make_unique<QQuickWindow>();
+    window_->setColor(Qt::black);
+    window_->resize(400, 200);
+    view_ = new TerminalView(window_->contentItem());
+    view_->setSize(QSizeF(400, 200));
+    view_->setTerminal(terminal_);
+    window_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window_.get()));
+}
+
+void TerminalViewTest::cleanup()
+{
+    window_.reset();
+    terminal_.reset();
+}
+
+QImage TerminalViewTest::picture()
+{
+    QCoreApplication::processEvents();
+    return window_->grabWindow().convertToFormat(QImage::Format_RGB32);
+}
+
+QImage TerminalViewTest::cells(const QImage& image, int column, int row, int columns) const
+{
+    const QRectF area = view_->cellRectangle(column, row, columns);
+    const qreal ratio = window_->effectiveDevicePixelRatio();
+    return image.copy(qRound(area.x() * ratio), qRound(area.y() * ratio), qRound(area.width() * ratio),
+                      qRound(area.height() * ratio));
+}
+
+int TerminalViewTest::count(const QImage& image, QRgb color)
+{
+    int found = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x)
+            found += image.pixel(x, y) == color;
+    }
+    return found;
+}
+
+QPoint TerminalViewTest::cellCenter(int column, int row) const
+{
+    return view_->cellRectangle(column, row).center().toPoint();
+}
+
+const terminal_view::detail::TerminalNode* TerminalViewTest::node() const
+{
+    return static_cast<terminal_view::detail::TerminalNode*>(QQuickItemPrivate::get(view_)->paintNode);
+}
+
+void TerminalViewTest::fitsGridToItem()
+{
+    const qreal ratio = window_->effectiveDevicePixelRatio();
+    const Size size = view_->gridSize();
+    QCOMPARE(size.columns, int(400 * ratio / size.cellWidth));
+    QCOMPARE(size.rows, int(200 * ratio / size.cellHeight));
+    QCOMPARE(terminal_->takeFrame().columns, size.columns);
+
+    QSignalSpy changes(view_, &TerminalView::gridSizeChanged);
+    view_->setSize(QSizeF(200, 200));
+    QCOMPARE(changes.count(), 1);
+    QCOMPARE(view_->gridSize().columns, int(200 * ratio / size.cellWidth));
+    // Less than a cell more changes nothing.
+    view_->setSize(QSizeF(200, 200 + 0.4 / ratio));
+    QCOMPARE(changes.count(), 1);
+    QFont larger = view_->font();
+    larger.setPointSizeF(larger.pointSizeF() * 2);
+    view_->setFont(larger);
+    QCOMPARE(changes.count(), 2);
+    QVERIFY(view_->gridSize().cellWidth > size.cellWidth);
+}
+
+void TerminalViewTest::drawsColors()
+{
+    write("\x1b[?25l\x1b[48;2;200;10;20m  \x1b[0m \x1b[7m \x1b[0m\x1b[38;2;0;255;0m\x1b[7m ");
+    const QImage image = picture();
+    const auto whole = [&](int column, QRgb color) {
+        const QImage cell = cells(image, column, 0);
+        return count(cell, color) == cell.width() * cell.height();
+    };
+    QVERIFY(whole(0, 0xffc80a14));
+    QVERIFY(whole(1, 0xffc80a14));
+    QVERIFY(whole(2, paper));
+    QVERIFY(whole(3, ink));
+    QVERIFY(whole(4, 0xff00ff00));
+    QCOMPARE(image.pixel(image.width() - 1, image.height() - 1), paper);
+}
+
+void TerminalViewTest::drawsText()
+{
+    write("\x1b[?25lH H\x1b[4m \x1b[0m\x1b[31mH\x1b[0m\x1b[8mH\x1b[0m\x1b[9m \x1b[0m\r\nH");
+    const QImage image = picture();
+    const QImage letter = cells(image, 0, 0);
+    // Stems are at least a pixel wide, so some pixels have the full colour,
+    // and nothing is smeared by drawing between pixels.
+    QVERIFY(count(letter, ink) > letter.height() / 3);
+    QCOMPARE(cells(image, 2, 0), letter);
+    QCOMPARE(cells(image, 0, 1), letter);
+    QVERIFY(count(cells(image, 3, 0), ink) >= letter.width());
+    QVERIFY(count(cells(image, 4, 0), 0xffc50f1f) > letter.height() / 3);
+    const auto empty = letter.width() * letter.height();
+    QCOMPARE(count(cells(image, 1, 0), paper), empty);
+    QCOMPARE(count(cells(image, 5, 0), paper), empty);
+    QVERIFY(count(cells(image, 6, 0), ink) >= letter.width());
+}
+
+void TerminalViewTest::drawsWideAndColoredText()
+{
+    write("\x1b[?25l");
+    write(u"中\U0001F600e\u0301"_s.toUtf8());
+    const QImage image = picture();
+    QVERIFY(count(cells(image, 0, 0), paper) < cells(image, 0, 0).sizeInBytes() / 4);
+    QVERIFY(count(cells(image, 1, 0), paper) < cells(image, 1, 0).sizeInBytes() / 4);
+    // The emoji keeps colours that are neither text nor background.
+    const QImage emoji = cells(image, 2, 0, 2);
+    int yellow = 0;
+    for (int y = 0; y < emoji.height(); ++y) {
+        for (int x = 0; x < emoji.width(); ++x) {
+            const QColor color = emoji.pixelColor(x, y);
+            yellow += color.red() > 200 && color.green() > 150 && color.blue() < 120;
+        }
+    }
+    QVERIFY(yellow > emoji.width());
+    write("\r\n\x1b[4Ce");
+    QVERIFY(cells(picture(), 4, 1) != cells(image, 4, 0));
+}
+
+void TerminalViewTest::keepsRowsWhenScrolling()
+{
+    write("\x1b[?25l");
+    const int rows = view_->gridSize().rows;
+    for (int i = 0; i < rows; ++i)
+        write("line " + QByteArray::number(i) + (i + 1 < rows ? "\r\n" : ""));
+    const QImage before = picture();
+    const qint64 built = node()->builtRows();
+    write("\r\nnew");
+    const QImage after = picture();
+    QCOMPARE(node()->builtRows(), built + 1);
+    QCOMPARE(cells(after, 0, 0, 10), cells(before, 0, 1, 10));
+    QCOMPARE(cells(after, 0, rows - 2, 10), cells(before, 0, rows - 1, 10));
+    QVERIFY(cells(after, 0, rows - 1, 10) != cells(before, 0, rows - 1, 10));
+}
+
+void TerminalViewTest::rebuildsWhenAtlasIsEmptied()
+{
+    write("\x1b[?25lABC");
+    const QImage before = cells(picture(), 0, 0, 3);
+    // Fill it between two frames, while the render thread rests.
+    const auto atlas = node()->atlas();
+    QFont huge = view_->font();
+    huge.setPixelSize(150);
+    const auto face = atlas->face(huge, 1);
+    const int generation = atlas->generation();
+    for (char32_t character = 0x4e00; atlas->generation() == generation && character < 0x9000; ++character)
+        (void)atlas->glyph(face, character, 0, 2);
+    QVERIFY(atlas->generation() != generation);
+    const qint64 built = node()->builtRows();
+    write("\x1b[2;1Hmore");
+    QCOMPARE(cells(picture(), 0, 0, 3), before);
+    QVERIFY(node()->builtRows() > built + 1);
+}
+
+void TerminalViewTest::drawsCursor()
+{
+    write("\x1b[2 q \r");
+    const auto all = [&](const QImage& image) { return image.width() * image.height(); };
+    // Without the focus only the outline shows.
+    QImage cell = cells(picture(), 0, 0);
+    QCOMPARE(cell.pixel(0, 0), ink);
+    QCOMPARE(cell.pixel(cell.width() / 2, cell.height() / 2), paper);
+
+    view_->forceActiveFocus();
+    if (!view_->hasActiveFocus() && !QTest::qWaitForWindowActive(window_.get()))
+        QSKIP("The window cannot get the focus here.");
+    write("H\r");
+    cell = cells(picture(), 0, 0);
+    // The letter is cut out of the block.
+    QVERIFY(count(cell, ink) > all(cell) / 2);
+    QVERIFY(count(cell, paper) > cell.height() / 3);
+    write("\x1b[6 q");
+    cell = cells(picture(), 0, 0);
+    QCOMPARE(cell.pixel(0, cell.height() / 2), ink);
+    QCOMPARE(cell.pixel(cell.width() - 1, 0), paper);
+    write("\x1b[4 q");
+    cell = cells(picture(), 0, 0);
+    QCOMPARE(cell.pixel(cell.width() - 1, cell.height() - 1), ink);
+    QCOMPARE(cell.pixel(0, 0), paper);
+    write("\x1b[?25l");
+    cell = cells(picture(), 0, 0);
+    QCOMPARE(cell.pixel(cell.width() - 1, cell.height() - 1), paper);
+}
+
+void TerminalViewTest::drawsSelection()
+{
+    write("\x1b[?25l     ");
+    view_->setSelectionColors(0xff405060, 0);
+    terminal_->access([](Terminal& terminal) { terminal.selectAll(); });
+    write("\r\nabc\x1b[A");
+    terminal_->access([this](Terminal& terminal) {
+        const Size size = view_->gridSize();
+        terminal.pressSelection(QPointF(0, size.cellHeight * 1.5), 0, 1);
+        terminal.dragSelection(QPointF(size.cellWidth * 1.9, size.cellHeight * 1.5));
+    });
+    terminal_->notifyChanged();
+    const QImage image = picture();
+    QVERIFY(count(cells(image, 0, 1), 0xff405060) > 0);
+    QCOMPARE(count(cells(image, 0, 1), paper), 0);
+    QCOMPARE(count(cells(image, 2, 1), 0xff405060), 0);
+}
+
+void TerminalViewTest::sendsKeys()
+{
+    view_->forceActiveFocus();
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, u"a"_s);
+    QCoreApplication::sendEvent(view_, &press);
+    QKeyEvent up(QEvent::KeyPress, Qt::Key_Up, Qt::NoModifier);
+    QCoreApplication::sendEvent(view_, &up);
+    QKeyEvent control(QEvent::KeyPress, Qt::Key_C, Qt::ControlModifier, u"\x03"_s);
+    QCoreApplication::sendEvent(view_, &control);
+    QVERIFY(control.isAccepted());
+    QCOMPARE(sent_, "a\x1b[A\x03");
+}
+
+void TerminalViewTest::selectsWithMouse()
+{
+    write("one two\r\nthree");
+    (void)picture();
+    QSignalSpy selections(view_, &TerminalView::selected);
+    QSignalSpy clicks(view_, &TerminalView::clicked);
+    const auto left = [this](int column, int row) {
+        return view_->cellRectangle(column, row).topLeft().toPoint() + QPoint(1, 3);
+    };
+    QTest::mousePress(window_.get(), Qt::LeftButton, {}, left(4, 0));
+    QTest::mouseMove(window_.get(), left(5, 1));
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, {}, left(5, 1));
+    QCOMPARE(selections.count(), 1);
+    QCOMPARE(terminal_->access([](Terminal& terminal) { return terminal.selectedText(); }), u"two\nthree"_s);
+    QCOMPARE(clicks.count(), 0);
+
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+    QTest::mouseClick(window_.get(), Qt::LeftButton, {}, cellCenter(1, 0));
+    QCOMPARE(clicks.count(), 1);
+    QVERIFY(!terminal_->access([](Terminal& terminal) { return terminal.hasSelection(); }));
+    QTest::mouseDClick(window_.get(), Qt::LeftButton, {}, cellCenter(1, 0));
+    QCOMPARE(terminal_->access([](Terminal& terminal) { return terminal.selectedText(); }), u"one"_s);
+    QTest::mouseClick(window_.get(), Qt::RightButton, {}, cellCenter(1, 0));
+    QCOMPARE(clicks.last().at(0).value<Qt::MouseButton>(), Qt::RightButton);
+    QVERIFY(terminal_->access([](Terminal& terminal) { return terminal.hasSelection(); }));
+}
+
+void TerminalViewTest::leavesMouseToProgram()
+{
+    write("\x1b[?1002h\x1b[?1006htext");
+    (void)picture();
+    QTest::mousePress(window_.get(), Qt::LeftButton, {}, cellCenter(1, 0));
+    QTest::mouseMove(window_.get(), cellCenter(3, 1));
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, {}, cellCenter(3, 1));
+    QCOMPARE(sent_, "\x1b[<0;2;1M\x1b[<32;4;2M\x1b[<0;4;2m");
+    sent_.clear();
+    QTest::mousePress(window_.get(), Qt::LeftButton, Qt::ShiftModifier, cellCenter(0, 0));
+    QTest::mouseMove(window_.get(), cellCenter(3, 0));
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, Qt::ShiftModifier, cellCenter(3, 0));
+    QCOMPARE(sent_, "");
+    QVERIFY(terminal_->access([](Terminal& terminal) { return terminal.hasSelection(); }));
+}
+
+void TerminalViewTest::scrollsWithWheel()
+{
+    for (int i = 0; i < 100; ++i)
+        write("line\r\n");
+    (void)picture();
+    const auto turn = [this](int angle) {
+        const QPointF position = cellCenter(1, 1);
+        QWheelEvent event(position, window_->mapToGlobal(position), {}, {0, angle}, Qt::NoButton, {},
+                          Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_, &event);
+    };
+    const qint64 bottom = terminal_->takeFrame().firstRow;
+    const int lines = QGuiApplication::styleHints()->wheelScrollLines();
+    turn(120);
+    QCOMPARE(terminal_->takeFrame().firstRow, bottom - lines);
+    // Finer wheels report parts of a step.
+    turn(-60);
+    QCOMPARE(terminal_->takeFrame().firstRow, bottom - lines);
+    turn(-60);
+    QCOMPARE(terminal_->takeFrame().firstRow, bottom);
+
+    turn(120);
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, u"a"_s);
+    QCoreApplication::sendEvent(view_, &press);
+    QCOMPARE(terminal_->takeFrame().firstRow, bottom);
+    // A full-screen program without the mouse gets arrow keys.
+    sent_.clear();
+    write("\x1b[?1049h");
+    turn(120);
+    QCOMPARE(sent_, QByteArray("\x1b[A").repeated(lines));
+}
+
+void TerminalViewTest::showsComposedText()
+{
+    view_->forceActiveFocus();
+    write("\x1b[?25lab");
+    const QImage before = picture();
+    QInputMethodEvent composing(u"中"_s, {});
+    QCoreApplication::sendEvent(view_, &composing);
+    const QImage during = picture();
+    QCOMPARE(cells(during, 0, 0, 2), cells(before, 0, 0, 2));
+    QVERIFY(count(cells(during, 2, 0, 2), ink) > 0);
+    QCOMPARE(sent_, "");
+    QInputMethodEvent committed;
+    committed.setCommitString(u"中"_s);
+    QCoreApplication::sendEvent(view_, &committed);
+    QCOMPARE(sent_, u"中"_s.toUtf8());
+    QCOMPARE(picture(), before);
+    QCOMPARE(view_->inputMethodQuery(Qt::ImCursorRectangle).toRectF(), view_->cellRectangle(2, 0));
+}
+
+void TerminalViewTest::dropsNodesWhenHidden()
+{
+    write("text");
+    (void)picture();
+    QVERIFY(node());
+    view_->setVisible(false);
+    (void)picture();
+    QVERIFY(!node());
+    write("\r\x1b[?25l\x1b[41m    ");
+    QCoreApplication::processEvents();
+    view_->setVisible(true);
+    QVERIFY(count(cells(picture(), 0, 0), 0xffc50f1f) > 0);
+}
+
+void TerminalViewTest::showsOutputFromAnotherThread()
+{
+    const std::unique_ptr<QThread> writer(QThread::create([this] {
+        for (int i = 0; i < 2000; ++i)
+            terminal_->write("some output that goes by\r\n");
+        terminal_->write("\x1b[?25l\x1b[H\x1b[42m    ");
+    }));
+    writer->start();
+    QTRY_VERIFY(writer->isFinished());
+    QVERIFY(count(cells(picture(), 1, 0), 0xff13a10e) > 0);
+}
+
+QTEST_MAIN(TerminalViewTest)
+#include "terminal_view_test.moc"

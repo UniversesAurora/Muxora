@@ -1,0 +1,99 @@
+#pragma once
+
+#include <terminal_core/shared_terminal.hpp>
+
+#include <QBasicTimer>
+#include <QFont>
+#include <QQuickItem>
+#include <memory>
+
+namespace terminal_view {
+
+// Shows a terminal and sends it what the user types, points at and scrolls.
+// Where output comes from, menus and the clipboard are up to its owner.
+class TerminalView : public QQuickItem {
+    Q_OBJECT
+
+public:
+    explicit TerminalView(QQuickItem* parent = nullptr);
+    ~TerminalView() override;
+
+    void setTerminal(std::shared_ptr<terminal_core::SharedTerminal> terminal);
+    [[nodiscard]] const std::shared_ptr<terminal_core::SharedTerminal>& terminal() const { return terminal_; }
+
+    void setFont(const QFont& font);
+    [[nodiscard]] const QFont& font() const { return font_; }
+    // A zero foreground keeps the text's own colours.
+    void setSelectionColors(terminal_core::Rgb background, terminal_core::Rgb foreground);
+    // Free space around the cells, in item units.
+    void setPadding(qreal padding);
+
+    // Cells that fit now; at least one.
+    [[nodiscard]] const terminal_core::Size& gridSize() const { return grid_; }
+    [[nodiscard]] QRectF cellRectangle(int column, int row, int columns = 1) const;
+
+    [[nodiscard]] QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
+
+signals:
+    // The terminal already has the new size; the program still needs it.
+    void gridSizeChanged(const terminal_core::Size& size);
+    // The user finished selecting something.
+    void selected();
+    // A click that neither the program nor selecting used, at item units.
+    void clicked(Qt::MouseButton button, QPointF position);
+
+protected:
+    bool event(QEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void keyReleaseEvent(QKeyEvent* event) override;
+    void inputMethodEvent(QInputMethodEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void mouseUngrabEvent() override;
+    void hoverMoveEvent(QHoverEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void focusInEvent(QFocusEvent* event) override;
+    void focusOutEvent(QFocusEvent* event) override;
+    void timerEvent(QTimerEvent* event) override;
+    void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
+    void itemChange(ItemChange change, const ItemChangeData& value) override;
+    void updatePolish() override;
+    QSGNode* updatePaintNode(QSGNode* node, UpdatePaintNodeData* data) override;
+
+private:
+    [[nodiscard]] qreal pixelRatio() const;
+    [[nodiscard]] QPointF origin() const;
+    [[nodiscard]] QPointF toTerminal(QPointF position) const;
+    void updateGrid();
+    void updateMetrics();
+    void requestFrame();
+    void restartCursor();
+    void sendKey(const QKeyEvent& event, terminal_core::KeyInput::Action action);
+    [[nodiscard]] bool sendMouse(terminal_core::MouseInput::Action action, Qt::MouseButton button,
+                                 Qt::KeyboardModifiers modifiers, QPointF position);
+
+    std::shared_ptr<terminal_core::SharedTerminal> terminal_;
+    terminal_core::Frame frame_;
+    terminal_core::Size grid_;
+    QFont font_;
+    qreal padding_ = 0;
+    terminal_core::Rgb selectionBackground_ = 0xff264f78;
+    terminal_core::Rgb selectionForeground_ = 0;
+    QString composition_;
+
+    bool frameWanted_ = true;
+    bool cursorOn_ = true;
+    QBasicTimer cursorTimer_;
+    QBasicTimer holdTimer_;
+    QBasicTimer selectionTimer_;
+    // What the pressed button does: the program gets it, or it selects.
+    enum class Drag : quint8 { None, Program, Selection };
+    Drag drag_ = Drag::None;
+    QPointF pointer_;
+    bool rectangle_ = false;
+    QPoint wheelRest_;
+};
+
+} // namespace terminal_view

@@ -77,7 +77,7 @@ Windows 界面字体使用公开的 `QFont::PreferNoHinting`，让 DirectWrite �
 | 灰度 | 没有彩边，任何屏幕和背景都正确；高 DPI 下与 ClearType 差别很小 | 半透明窗口中的文字；终端默认 |
 | 无抗锯齿 | 不做平滑，像素字体或极小字号时锐利 | 终端可选 |
 
-终端的抗锯齿方式单独设置，见 [实现计划 7.2](../plan/phase-7-terminal-and-sessions.md#72-终端显示模块与渲染选型)。
+终端的抗锯齿方式单独设置，见 [计划 7.2d](../plan/phase-7-terminal-and-sessions.md#72d-抗锯齿方式)。
 
 ### 2.5 图标
 

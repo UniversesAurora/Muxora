@@ -2,6 +2,8 @@
 param(
     # Measures how many of the display's refreshes a complete workspace has new content for.
     [Parameter(Mandatory, ParameterSetName = 'Frames')][switch]$Frames,
+    # Measures how long a terminal takes to draw a frame and to take a flood of output.
+    [Parameter(Mandatory, ParameterSetName = 'Terminal')][switch]$Terminal,
     [Parameter(Mandatory, ParameterSetName = 'Layout')][ValidatePattern('^[A-Za-z0-9._-]+$')][string]$Name,
     [string]$Tabs = '100,500,1000',
     [ValidateRange(1, 100000)][int]$Repeat = 30,
@@ -10,10 +12,10 @@ param(
     [switch]$Visible,
     [string]$QtRoot
 )
-# Builds the opt-in WindowSystem benchmarks in their own Release directory. -Name
+# Builds the opt-in benchmarks in their own Release directory. -Name
 # measures layout operations and writes out/test-results/bench-<Name>.json; -Frames
-# writes out/test-results/frames-<scene>.json and gives
-# no verdict. The default dev builds and the fixed deployment directory are
+# writes out/test-results/frames-<scene>.json; -Terminal writes
+# out/test-results/bench-terminal.json. They give no verdict. The default dev builds and the fixed deployment directory are
 # never touched.
 $ErrorActionPreference = 'Stop'
 $taskRepository = Split-Path -Parent $PSScriptRoot
@@ -39,7 +41,17 @@ try {
     Invoke-Checked $taskCmake @('-S', $taskRepository, '-B', $taskBuild, '-G', 'Ninja',
         '-DCMAKE_BUILD_TYPE=Release', "-DCMAKE_PREFIX_PATH=$taskQt",
         "-DCMAKE_CXX_COMPILER=$($taskToolchain.Compiler)", "-DCMAKE_MAKE_PROGRAM=$taskNinja",
-        '-DBUILD_TESTING=OFF', '-DWINDOW_SYSTEM_BUILD_BENCHMARKS=ON')
+        '-DBUILD_TESTING=OFF', '-DWINDOW_SYSTEM_BUILD_BENCHMARKS=ON', '-DTERMINAL_VIEW_BUILD_BENCHMARKS=ON')
+    if ($Terminal) {
+        Invoke-Checked $taskCmake @('--build', $taskBuild, '--parallel', '4', '--target', 'terminal-view-benchmark')
+        $env:QT_QPA_PLATFORM = 'windows'
+        New-Item -ItemType Directory -Path $taskResults -Force | Out-Null
+        $taskReport = & (Join-Path $taskBuild 'modules/terminal-view/benchmarks/terminal-view-benchmark.exe') |
+            Tee-Object -FilePath (Join-Path $taskResults 'bench-terminal.json')
+        if ($LASTEXITCODE -ne 0) { throw "The benchmark ended with $LASTEXITCODE." }
+        $taskReport
+        return
+    }
     Invoke-Checked $taskCmake @('--build', $taskBuild, '--parallel', '4', '--target',
         'window-system-layout-benchmark', 'window-system-quick-workspace-benchmark', 'window-system-test-desktop')
     $taskBenchmark = Join-Path $taskBuild 'modules/window-system/benchmarks/window-system-layout-benchmark.exe'

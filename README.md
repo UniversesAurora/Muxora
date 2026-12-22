@@ -30,6 +30,7 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 | [`modules/lua-runtime/`](modules/lua-runtime/README.md) | 在工作线程运行 Lua 的运行时 |
 | [`modules/window-system-lua/`](modules/window-system-lua/README.md) | 窗口 API 的 Lua 适配 |
 | [`modules/terminal-core/`](modules/terminal-core/README.md) | 终端核心：屏幕、历史、输入编码 |
+| [`modules/terminal-view/`](modules/terminal-view/README.md) | 终端显示：画面、键盘、鼠标、选择 |
 | `src/app/`、`src/workspace_host/` | Muxora 应用入口；内容接入 |
 | `tools/` | 构建、检查、部署脚本和提交钩子 |
 | [`docs/`](docs/README.md) | 计划、规范、产品设计和笔记 |

@@ -13,28 +13,38 @@
 
 ---
 
-## 7.2 终端显示模块与渲染选型
+## 7.2 终端显示
 
-**产出**：`modules/terminal-view/`（依赖 Qt Quick、`terminal-core`；不依赖 SSH），以及一个基准程序。
+显示模块 [`modules/terminal-view/`](../../modules/terminal-view/README.md) 已经能用，还差下面几项。每项单独做，都要在 1、1.5、2 倍缩放下检查像素，并用 `tools/bench.ps1 -Terminal` 确认没有变慢。
 
-**做法**：一个 `QQuickItem`，用场景图绘制，遵守 [Quick 呈现设计](../design/quick-rendering-design.md)。文字有两种画法，用测量决定：
+### 7.2a 链接
 
-- **字形图集**：自己用 DirectWrite 光栅化字形，放进每个窗口一张的图集纹理，每行一个几何节点，只重建脏行；图集按字节上限淘汰。
-- **`QSGTextNode`**：交给 Qt 排版和缓存，代码少，但要确认大量颜色变化和逐格对齐时够快，以及能否选择抗锯齿方式。
+程序给出的超链接（`Cell::hyperlink`）和文字里的网址：指针停在上面、按住 Ctrl 时加下划线并换成手形指针，Ctrl+单击打开。只打开 `http`、`https`、`mailto` 和 `file`，其他协议先问。
 
-基准程序（不依赖网络）用本地生成器以最大速度灌入：大量普通文本、带颜色文本、全屏刷新（类似 `cmatrix`）、长行换行、Unicode 混排，测量吞吐（MB/s）、帧时间 p95、CPU、GPU 内存、私有内存，以及 50 个终端同时可见时的帧时间。参照 vtebench 的场景设计负载。数字和落选的理由写进提交说明，只留胜出的画法。
+### 7.2b 制表符和方块字符
 
-**必须具备的显示能力**：字形回退链与宽字符；可选连字（默认关闭）；光标样式；选区；超链接下划线；按 DPR 渲染（每个屏幕各自的 DPR，不按主屏处理）；不可见时（1.7 可见性通知）释放渲染资源。
+U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用字体里的，行高改变后仍然接得上。
 
-**抗锯齿方式**（参照 Windows Terminal 的 `antialiasingMode`）：设置项 `terminal.antialiasingMode`，取值 `grayscale`（默认，与 Windows Terminal 一致）、`cleartype`、`aliased`，可按会话或配置覆盖，切换后立即重绘，不重建连接。要支持三种方式：
+### 7.2c 连字
 
-- 对照：Xshell 的“字体质量”列出 GDI 的七个 `lfQuality` 值（Default、Draft、Proof、NonAntiAliased、AntiAliased、ClearType、Natural ClearType）。其中 Default 跟随系统；Draft、Proof 只影响旧式点阵字体，对 TrueType 字体与 Default 相同；其余四个归并为这里的三种方式。ClearType 与 Natural ClearType 的区别是字宽：前者按整像素对齐字宽（与老程序兼容），后者保留字体设计的字宽。这里的 `cleartype` 用 DirectWrite 的自然模式（`DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC`），相当于 Natural ClearType；终端是等宽网格，不需要另设整像素字宽的 GDI 兼容模式。
-- 字形光栅化用 DirectWrite（`IDWriteGlyphRunAnalysis`：灰度用 `DWRITE_TEXTURE_ALIASED_1x1` 配合抗锯齿渲染模式；ClearType 用 `DWRITE_TEXTURE_CLEARTYPE_3x1`），遵守系统的 ClearType 伽马、对比度和像素排列（RGB／BGR）设置，不自己猜。
-- 图集要能存放三通道覆盖率，ClearType 用双源混合（dual-source blending）或在已知不透明背景色上合成。
+默认关闭。打开后，一行里字体和属性相同的连续单元格一起排版，再把字形分回各自的格子。光标所在的一段不连。
+
+### 7.2d 抗锯齿方式
+
+参照 Windows Terminal 的 `antialiasingMode`：设置项 `terminal.antialiasingMode`，取值 `grayscale`（默认，与 Windows Terminal 一致）、`cleartype`、`aliased`，可按会话或配置覆盖，切换后立即重绘，不重建连接。
+
+- 对照：Xshell 的“字体质量”列出 GDI 的七个 `lfQuality` 值（Default、Draft、Proof、NonAntiAliased、AntiAliased、ClearType、Natural ClearType）。其中 Default 跟随系统；Draft、Proof 只影响旧式点阵字体，对 TrueType 字体与 Default 相同；其余四个归并为这里的三种方式。ClearType 与 Natural ClearType 的区别是字宽，终端是等宽网格，只用后者的画法。
+- 图集存三通道覆盖率，在着色器里和已知的单元格背景色合成。遵守系统的 ClearType 伽马、对比度和像素排列（RGB／BGR）设置，不自己猜。
 - 背景透明或亚克力（7.9）时 ClearType 无法正确合成，自动退回灰度，与 Windows Terminal 的行为一致，并在设置说明中写明。
-- 基准程序对三种方式分别测吞吐和帧时间；像素测试分别检查三种方式的输出（灰度无彩色像素、ClearType 有子像素彩边、无抗锯齿只有前景和背景两种颜色）。
+- 像素测试分别检查三种方式：灰度无彩色像素、ClearType 有子像素彩边、无抗锯齿只有前景和背景两种颜色。
 
-**完成标准**：基准结果写进提交说明；在 1.5 倍、2 倍缩放下像素对齐测试通过；三种抗锯齿方式都能切换并通过各自的像素检查。
+### 7.2e 多个终端同时可见
+
+基准加一个场景：50 个终端同时可见并持续输出，测帧时间、CPU 和显存。慢的话先查节点合并。
+
+### 7.2f 闪烁的文字
+
+`Cell::Blink` 按系统的光标闪烁间隔亮灭，系统关掉闪烁时常亮。
 
 ---
 
@@ -43,8 +53,6 @@
 设计见 [本地终端设计](../design/local-terminal-design.md)。支持 Windows PowerShell、PowerShell 7、cmd、各 WSL 发行版、Git Bash，后续加入 VS 开发者命令行、MSYS2、Cygwin。WSL 通过 `wsl.exe` 在 ConPTY 中运行，**不经过 SSH**。
 
 **为什么先做本地终端**：不依赖网络和服务器，就能在真实应用中验证终端显示、输入、选区、复制粘贴、标题、链接、搜索，以及窗口系统的按键优先级、可见性通知、跨窗口移动不重建会话。SSH 终端（7.6）复用这里的终端内容控件，只替换传输层。
-
-**前置**：7.2。
 
 **部署**：主程序一链接 `TerminalCore::Core`，`tools/build.ps1 -Package` 就要把 `ghostty-vt.dll` 和 PDB 一起带上，并加进 `tools/deployment.ps1` 的管理清单；`muxora.exe` 所在的构建目录也要有这个 DLL。
 
@@ -115,7 +123,7 @@ public:
 
 **实现**：
 
-1. 内容控件：持有 `TerminalView`（7.2）和会话指针；声明上下文键 `contentCapturesKeys`、`terminalFocus`、`terminalMode`；内容类型 `terminal.local`。
+1. 内容控件：持有 `TerminalView`和会话指针；声明上下文键 `contentCapturesKeys`、`terminalFocus`、`terminalMode`；内容类型 `terminal.local`。
 2. PuTTY 风格操作：选中即复制（`terminal.copyOnSelect`）、右键行为（`terminal.rightClickBehavior`：`paste`／`menu`）、中键粘贴、多行粘贴确认（`terminal.confirmMultilinePaste`）、括号粘贴。
 3. 退出行为：`terminal.closeOnExit`（`graceful`／`always`／`never`）；不关闭时显示退出提示，`Enter` 用同一配置重启，标签和窗格位置不变、内容 ID 不变。
 4. 关闭许可：在应用的 `CloseGuard` 中合并判断：Job 中仍有 shell 以外的进程时询问（统一对话框，8.6）；`terminal.confirmOnKill` 为假时不询问。

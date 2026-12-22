@@ -1,0 +1,516 @@
+#include <terminal_view/terminal_view.hpp>
+
+#include "terminal_node.hpp"
+
+#include <QFontDatabase>
+#include <QGuiApplication>
+#include <QInputMethod>
+#include <QQuickWindow>
+#include <QStyleHints>
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace terminal_view {
+
+using namespace detail;
+using terminal_core::Frame;
+using terminal_core::KeyInput;
+using terminal_core::MouseInput;
+using terminal_core::SharedTerminal;
+using terminal_core::Size;
+using terminal_core::Terminal;
+
+namespace {
+
+constexpr int wheelStep = 120;
+// A row every tick, as quick as a drag past the edge should scroll.
+constexpr int selectionScrollMs = 15;
+// A program may keep a screen back; look again when it has to let go.
+constexpr int holdRetryMs = 1050;
+
+MouseInput::Button toInput(Qt::MouseButton button)
+{
+    switch (button) {
+    case Qt::LeftButton: return MouseInput::Button::Left;
+    case Qt::MiddleButton: return MouseInput::Button::Middle;
+    case Qt::RightButton: return MouseInput::Button::Right;
+    default: return MouseInput::Button::None;
+    }
+}
+
+// The composed text as a row of cells, underlined and covering what is below.
+std::shared_ptr<const terminal_core::Row> compositionRow(const QString& text, terminal_core::Rgb background)
+{
+    auto row = std::make_shared<terminal_core::Row>();
+    for (const char32_t character : text.toUcs4()) {
+        const int columns = terminal_core::columnsOf(character);
+        if (columns == 0) {
+            if (row->cells.isEmpty())
+                continue;
+            qsizetype base = row->cells.size() - 1;
+            if (row->cells.at(base).columns == 0)
+                --base;
+            QString& cluster = row->clusters[int(base)];
+            if (cluster.isEmpty())
+                cluster = QString::fromUcs4(&row->cells.at(base).character, 1);
+            cluster += QString::fromUcs4(&character, 1);
+            continue;
+        }
+        terminal_core::Cell cell;
+        cell.character = character;
+        cell.background = background;
+        cell.columns = quint8(columns);
+        cell.underline = terminal_core::Underline::Single;
+        row->cells.append(cell);
+        if (columns == 2) {
+            cell.character = 0;
+            cell.columns = 0;
+            row->cells.append(cell);
+        }
+    }
+    return row;
+}
+
+} // namespace
+
+TerminalView::TerminalView(QQuickItem* parent)
+    : QQuickItem(parent)
+    , font_(QFontDatabase::systemFont(QFontDatabase::FixedFont))
+{
+    setFlag(ItemHasContents);
+    setFlag(ItemAcceptsInputMethod);
+    setFlag(ItemIsFocusScope, false);
+    setActiveFocusOnTab(true);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
+    setAcceptHoverEvents(true);
+    setCursor(Qt::IBeamCursor);
+    updateMetrics();
+}
+
+TerminalView::~TerminalView() = default;
+
+void TerminalView::setTerminal(std::shared_ptr<SharedTerminal> terminal)
+{
+    if (terminal_ == terminal)
+        return;
+    if (terminal_)
+        disconnect(terminal_.get(), nullptr, this, nullptr);
+    terminal_ = std::move(terminal);
+    if (terminal_) {
+        connect(terminal_.get(), &SharedTerminal::changed, this, &TerminalView::requestFrame);
+        terminal_->access([this](Terminal& shown) { shown.resize(grid_); });
+    }
+    frame_ = {};
+    requestFrame();
+}
+
+void TerminalView::setFont(const QFont& font)
+{
+    if (font_ == font)
+        return;
+    font_ = font;
+    updateMetrics();
+}
+
+void TerminalView::setSelectionColors(terminal_core::Rgb background, terminal_core::Rgb foreground)
+{
+    selectionBackground_ = background;
+    selectionForeground_ = foreground;
+    update();
+}
+
+void TerminalView::setPadding(qreal padding)
+{
+    padding_ = padding;
+    updateGrid();
+}
+
+qreal TerminalView::pixelRatio() const
+{
+    return window() ? window()->effectiveDevicePixelRatio() : qGuiApp->devicePixelRatio();
+}
+
+// Whole device pixels in the scene, or characters would be blurred.
+QPointF TerminalView::origin() const
+{
+    const qreal ratio = pixelRatio();
+    const QPointF scene = mapToScene({padding_, padding_});
+    const QPointF whole(std::round(scene.x() * ratio) / ratio, std::round(scene.y() * ratio) / ratio);
+    return QPointF(padding_, padding_) + whole - scene;
+}
+
+QPointF TerminalView::toTerminal(QPointF position) const
+{
+    return (position - origin()) * pixelRatio();
+}
+
+QRectF TerminalView::cellRectangle(int column, int row, int columns) const
+{
+    const qreal ratio = pixelRatio();
+    return {origin() + QPointF(column * grid_.cellWidth, row * grid_.cellHeight) / ratio,
+            QSizeF(columns * grid_.cellWidth, grid_.cellHeight) / ratio};
+}
+
+void TerminalView::updateMetrics()
+{
+    const CellMetrics metrics = cellMetrics(font_, pixelRatio());
+    if (metrics.width != grid_.cellWidth || metrics.height != grid_.cellHeight) {
+        // Columns follow; setting them to none makes updateGrid() see a change.
+        grid_ = {0, 0, metrics.width, metrics.height};
+    }
+    updateGrid();
+    update();
+}
+
+void TerminalView::updateGrid()
+{
+    const qreal ratio = pixelRatio();
+    // A view that is not laid out yet keeps the size it has.
+    const bool laidOut = width() > 2 * padding_ && height() > 2 * padding_;
+    if (!laidOut && grid_.columns > 0)
+        return;
+    Size size = grid_;
+    size.columns = laidOut ? std::max(1, int((width() - 2 * padding_) * ratio / size.cellWidth)) : Size().columns;
+    size.rows = laidOut ? std::max(1, int((height() - 2 * padding_) * ratio / size.cellHeight)) : Size().rows;
+    if (size == grid_)
+        return;
+    grid_ = size;
+    if (terminal_) {
+        terminal_->access([&](Terminal& terminal) { terminal.resize(size); });
+        requestFrame();
+    }
+    emit gridSizeChanged(size);
+}
+
+void TerminalView::requestFrame()
+{
+    frameWanted_ = true;
+    // A hidden terminal keeps the announcement open: until its frame is taken
+    // the writing thread has nothing more to say.
+    if (isVisible())
+        polish();
+}
+
+void TerminalView::updatePolish()
+{
+    if (!terminal_ || !frameWanted_)
+        return;
+    frameWanted_ = false;
+    const terminal_core::Cursor previous = frame_.cursor;
+    frame_ = terminal_->takeFrame();
+    if (terminal_->access([](Terminal& terminal) { return terminal.holdsFrame(); }))
+        holdTimer_.start(holdRetryMs, this);
+    else
+        holdTimer_.stop();
+    if (!(previous == frame_.cursor)) {
+        restartCursor();
+        if (hasActiveFocus())
+            updateInputMethod(Qt::ImCursorRectangle);
+    }
+    update();
+}
+
+QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
+{
+    auto* terminal = static_cast<TerminalNode*>(node);
+    // Hidden terminals keep no graphics memory.
+    if (!terminal_ || frame_.rows.isEmpty() || !isVisible()) {
+        delete terminal;
+        return nullptr;
+    }
+    if (!terminal)
+        terminal = new TerminalNode(GlyphAtlas::forWindow(window()));
+
+    Picture picture;
+    picture.frame = frame_;
+    picture.font = font_;
+    picture.devicePixelRatio = pixelRatio();
+    picture.size = size();
+    picture.origin = origin();
+    picture.colors = {frame_.foreground, frame_.background, selectionBackground_, selectionForeground_};
+    picture.cursorColor = frame_.cursorColor;
+    const bool focused = hasActiveFocus();
+    picture.cursorShape = focused ? frame_.cursor.shape : terminal_core::CursorShape::HollowBlock;
+    picture.cursorShown = frame_.cursor.visible && (cursorOn_ || !focused) && composition_.isEmpty();
+    if (!composition_.isEmpty()) {
+        picture.composition = compositionRow(composition_, frame_.background);
+        picture.compositionColumn =
+            std::max(0, std::min(frame_.cursor.column, frame_.columns - int(picture.composition->cells.size())));
+    }
+    terminal->update(picture);
+    return terminal;
+}
+
+void TerminalView::restartCursor()
+{
+    cursorOn_ = true;
+    const int period = QGuiApplication::styleHints()->cursorFlashTime() / 2;
+    if (hasActiveFocus() && frame_.cursor.blinking && period > 0)
+        cursorTimer_.start(period, this);
+    else
+        cursorTimer_.stop();
+}
+
+void TerminalView::timerEvent(QTimerEvent* event)
+{
+    if (event->timerId() == cursorTimer_.timerId()) {
+        cursorOn_ = !cursorOn_;
+        update();
+    } else if (event->timerId() == holdTimer_.timerId()) {
+        holdTimer_.stop();
+        requestFrame();
+    } else if (event->timerId() == selectionTimer_.timerId()) {
+        const bool more = terminal_ && terminal_->access([this](Terminal& terminal) {
+            if (terminal.selectionScroll() == 0)
+                return false;
+            terminal.scrollSelection(toTerminal(pointer_), rectangle_);
+            return true;
+        });
+        if (more)
+            requestFrame();
+        else
+            selectionTimer_.stop();
+    } else {
+        QQuickItem::timerEvent(event);
+    }
+}
+
+bool TerminalView::event(QEvent* event)
+{
+    if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::DevicePixelRatioChange)
+        updateMetrics();
+    return QQuickItem::event(event);
+}
+
+void TerminalView::sendKey(const QKeyEvent& event, KeyInput::Action action)
+{
+    const KeyInput input{action,       Qt::Key(event.key()),     event.modifiers(),
+                         event.text(), event.nativeScanCode(), event.nativeVirtualKey()};
+    const bool modifierOnly = event.key() == Qt::Key_Shift || event.key() == Qt::Key_Control
+        || event.key() == Qt::Key_Alt || event.key() == Qt::Key_Meta || event.key() == Qt::Key_AltGr;
+    const bool typed = action != KeyInput::Action::Release && !modifierOnly;
+    terminal_->access([&](Terminal& terminal) {
+        terminal.sendKey(input);
+        if (typed) {
+            terminal.scrollToBottom();
+            terminal.clearSelection();
+        }
+    });
+    if (typed) {
+        restartCursor();
+        requestFrame();
+    }
+}
+
+void TerminalView::keyPressEvent(QKeyEvent* event)
+{
+    if (!terminal_)
+        return QQuickItem::keyPressEvent(event);
+    sendKey(*event, event->isAutoRepeat() ? KeyInput::Action::Repeat : KeyInput::Action::Press);
+    event->accept();
+}
+
+void TerminalView::keyReleaseEvent(QKeyEvent* event)
+{
+    if (!terminal_)
+        return QQuickItem::keyReleaseEvent(event);
+    // Qt reports a release before every repeat; the key is still down.
+    if (!event->isAutoRepeat())
+        sendKey(*event, KeyInput::Action::Release);
+    event->accept();
+}
+
+void TerminalView::inputMethodEvent(QInputMethodEvent* event)
+{
+    composition_ = event->preeditString();
+    if (terminal_ && !event->commitString().isEmpty()) {
+        terminal_->access([&](Terminal& terminal) {
+            terminal.sendText(event->commitString());
+            terminal.scrollToBottom();
+        });
+        requestFrame();
+    }
+    restartCursor();
+    update();
+    event->accept();
+}
+
+QVariant TerminalView::inputMethodQuery(Qt::InputMethodQuery query) const
+{
+    switch (query) {
+    case Qt::ImEnabled: return terminal_ != nullptr;
+    case Qt::ImCursorRectangle: return cellRectangle(frame_.cursor.column, frame_.cursor.row);
+    case Qt::ImFont: return font_;
+    case Qt::ImHints: return int(Qt::ImhNoPredictiveText | Qt::ImhNoAutoUppercase | Qt::ImhMultiLine);
+    default: return QQuickItem::inputMethodQuery(query);
+    }
+}
+
+bool TerminalView::sendMouse(MouseInput::Action action, Qt::MouseButton button, Qt::KeyboardModifiers modifiers,
+                             QPointF position)
+{
+    const MouseInput input{action, toInput(button), modifiers, toTerminal(position)};
+    return terminal_->access([&](Terminal& terminal) { return terminal.sendMouse(input); });
+}
+
+void TerminalView::mousePressEvent(QMouseEvent* event)
+{
+    forceActiveFocus(Qt::MouseFocusReason);
+    if (!terminal_)
+        return;
+    pointer_ = event->position();
+    // Shift takes the pointer back from a program that uses it itself.
+    if (!(event->modifiers() & Qt::ShiftModifier)
+        && sendMouse(MouseInput::Action::Press, event->button(), event->modifiers(), pointer_)) {
+        drag_ = Drag::Program;
+        return;
+    }
+    if (event->button() != Qt::LeftButton)
+        return;
+    drag_ = Drag::Selection;
+    const qint64 interval = QGuiApplication::styleHints()->mouseDoubleClickInterval();
+    terminal_->access([&](Terminal& terminal) {
+        terminal.pressSelection(toTerminal(pointer_), qint64(event->timestamp()) * 1'000'000, interval * 1'000'000);
+    });
+    requestFrame();
+}
+
+void TerminalView::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    // Qt sends this in addition to the second press; the terminal counts.
+    event->accept();
+}
+
+void TerminalView::mouseMoveEvent(QMouseEvent* event)
+{
+    pointer_ = event->position();
+    if (drag_ == Drag::Program) {
+        const auto button = event->buttons() & Qt::LeftButton ? Qt::LeftButton
+            : event->buttons() & Qt::MiddleButton             ? Qt::MiddleButton
+                                                              : Qt::RightButton;
+        (void)sendMouse(MouseInput::Action::Move, button, event->modifiers(), pointer_);
+    } else if (drag_ == Drag::Selection) {
+        rectangle_ = event->modifiers() & Qt::AltModifier;
+        const bool scrolls = terminal_->access([&](Terminal& terminal) {
+            terminal.dragSelection(toTerminal(pointer_), rectangle_);
+            return terminal.selectionScroll() != 0;
+        });
+        if (scrolls && !selectionTimer_.isActive())
+            selectionTimer_.start(selectionScrollMs, this);
+        requestFrame();
+    }
+}
+
+void TerminalView::mouseReleaseEvent(QMouseEvent* event)
+{
+    pointer_ = event->position();
+    const Drag drag = std::exchange(drag_, Drag::None);
+    selectionTimer_.stop();
+    if (!terminal_)
+        return;
+    if (drag == Drag::Program) {
+        (void)sendMouse(MouseInput::Action::Release, event->button(), event->modifiers(), pointer_);
+        return;
+    }
+    if (drag == Drag::Selection) {
+        const bool any = terminal_->access([](Terminal& terminal) {
+            terminal.releaseSelection();
+            return terminal.hasSelection();
+        });
+        if (any) {
+            emit selected();
+            return;
+        }
+    }
+    emit clicked(event->button(), pointer_);
+}
+
+void TerminalView::mouseUngrabEvent()
+{
+    if (terminal_ && drag_ == Drag::Selection)
+        terminal_->access([](Terminal& terminal) { terminal.releaseSelection(); });
+    drag_ = Drag::None;
+    selectionTimer_.stop();
+}
+
+void TerminalView::hoverMoveEvent(QHoverEvent* event)
+{
+    const bool programWants = terminal_ && !(event->modifiers() & Qt::ShiftModifier)
+        && terminal_->access([](Terminal& terminal) { return terminal.wantsMouse(); });
+    setCursor(programWants ? Qt::ArrowCursor : Qt::IBeamCursor);
+    if (programWants && event->position() != event->oldPosF())
+        (void)sendMouse(MouseInput::Action::Move, Qt::NoButton, event->modifiers(), event->position());
+}
+
+void TerminalView::wheelEvent(QWheelEvent* event)
+{
+    if (!terminal_)
+        return QQuickItem::wheelEvent(event);
+    event->accept();
+    wheelRest_ += event->angleDelta();
+    // Whole steps; dividing the point itself would round.
+    const QPoint steps(wheelRest_.x() / wheelStep, wheelRest_.y() / wheelStep);
+    wheelRest_ -= steps * wheelStep;
+    const int lines = QGuiApplication::styleHints()->wheelScrollLines();
+    MouseInput input{MouseInput::Action::Press, {}, event->modifiers(), toTerminal(event->position())};
+    terminal_->access([&](Terminal& terminal) {
+        const bool program = terminal.wantsMouse() && !(event->modifiers() & Qt::ShiftModifier);
+        if (steps.y() != 0) {
+            input.button = steps.y() > 0 ? MouseInput::Button::WheelUp : MouseInput::Button::WheelDown;
+            // A program with the mouse decides itself how far a step goes.
+            const int count = std::abs(steps.y()) * (program ? 1 : lines);
+            bool used = program || terminal.alternateScreen();
+            for (int i = 0; used && i < count; ++i)
+                used = terminal.sendMouse(input);
+            if (!used)
+                terminal.scroll(-steps.y() * lines);
+        }
+        if (steps.x() != 0 && program) {
+            input.button = steps.x() > 0 ? MouseInput::Button::WheelLeft : MouseInput::Button::WheelRight;
+            for (int i = 0; i < std::abs(steps.x()); ++i)
+                terminal.sendMouse(input);
+        }
+    });
+    requestFrame();
+}
+
+void TerminalView::focusInEvent(QFocusEvent* event)
+{
+    QQuickItem::focusInEvent(event);
+    if (terminal_)
+        terminal_->access([](Terminal& terminal) { terminal.sendFocus(true); });
+    restartCursor();
+    update();
+}
+
+void TerminalView::focusOutEvent(QFocusEvent* event)
+{
+    QQuickItem::focusOutEvent(event);
+    if (terminal_)
+        terminal_->access([](Terminal& terminal) { terminal.sendFocus(false); });
+    composition_.clear();
+    restartCursor();
+    update();
+}
+
+void TerminalView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry)
+{
+    QQuickItem::geometryChange(newGeometry, oldGeometry);
+    updateGrid();
+    update();
+}
+
+void TerminalView::itemChange(ItemChange change, const ItemChangeData& value)
+{
+    if (change == ItemDevicePixelRatioHasChanged || (change == ItemSceneChange && value.window))
+        updateMetrics();
+    if (change == ItemVisibleHasChanged) {
+        if (value.boolValue)
+            requestFrame();
+        update(); // Hidden, it gives up its nodes in updatePaintNode().
+    }
+    QQuickItem::itemChange(change, value);
+}
+
+} // namespace terminal_view

@@ -101,6 +101,7 @@
 | `modules/window-system/` | 通用窗口系统：公开 API 在 `include/window_system/`；`src/` 下 `docking` 是布局和交互逻辑，`quick` 是呈现，`platform/windows` 是原生窗口 |
 | `modules/lua-runtime/`、`modules/window-system-lua/` | Lua 运行时；窗口 API 的 Lua 适配 |
 | `modules/terminal-core/` | 终端核心，只依赖 Qt Core |
+| `modules/terminal-view/` | 终端显示，依赖 Qt Quick 和终端核心 |
 | `src/app/`、`src/workspace_host/` | 应用入口；内容接入 |
 | `third_party/` | 固定版本的依赖和许可证 |
 

@@ -7,6 +7,7 @@ add_subdirectory(modules/window-system)
 add_subdirectory(modules/lua-runtime)
 add_subdirectory(modules/window-system-lua)
 add_subdirectory(modules/terminal-core)
+add_subdirectory(modules/terminal-view)
 add_subdirectory(src/app)
 
 if(BUILD_TESTING)

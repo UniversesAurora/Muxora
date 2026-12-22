@@ -1,0 +1,21 @@
+qt_add_executable(terminal-view-test terminal_view_test.cpp)
+target_link_libraries(terminal-view-test PRIVATE TerminalView::View Qt6::QuickPrivate Qt6::Test)
+target_include_directories(terminal-view-test PRIVATE ../src)
+target_compile_features(terminal-view-test PRIVATE cxx_std_20)
+set_target_properties(terminal-view-test PROPERTIES AUTOMOC ON)
+if(MSVC)
+    target_compile_options(terminal-view-test PRIVATE /utf-8)
+endif()
+terminal_core_deploy(terminal-view-test)
+
+# Characters have to sit on whole pixels at every scale.
+foreach(scale IN ITEMS 1 1.5 2)
+    set(name terminal-view.view-${scale})
+    set(command terminal-view-test)
+    if(WIN32 AND TARGET window-system-test-desktop)
+        set(command window-system-test-desktop $<TARGET_FILE:terminal-view-test>)
+    endif()
+    add_test(NAME ${name} COMMAND ${command} -o ${CMAKE_CURRENT_BINARY_DIR}/view-${scale}-results.txt,txt)
+    set_tests_properties(${name} PROPERTIES LABELS render
+        ENVIRONMENT "QT_SCALE_FACTOR=${scale};QT_ENABLE_HIGHDPI_SCALING=0")
+endforeach()

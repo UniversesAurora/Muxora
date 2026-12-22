@@ -1,0 +1,7 @@
+qt_add_executable(terminal-view-benchmark terminal_view_benchmark.cpp)
+target_link_libraries(terminal-view-benchmark PRIVATE TerminalView::View Qt6::GuiPrivate)
+target_compile_features(terminal-view-benchmark PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(terminal-view-benchmark PRIVATE /utf-8)
+endif()
+terminal_core_deploy(terminal-view-benchmark)

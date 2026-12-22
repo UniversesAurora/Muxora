@@ -1,0 +1,15 @@
+# TerminalView
+
+终端显示：一个 `QQuickItem`，画出 `SharedTerminal` 的内容，把键盘、输入法、鼠标和滚轮交给它。依赖 Qt Quick 和 [TerminalCore](../terminal-core/README.md)，不知道输出从哪来，也不碰剪贴板和菜单。
+
+链接 `TerminalView::View`，创建 `TerminalView`，用 `setTerminal()` 换上要显示的终端。可执行文件要用 `terminal_core_deploy(<目标>)` 带上终端核心的 DLL。
+
+- 列数和行数由控件大小决定。变了之后终端已经是新大小，`gridSizeChanged` 用来通知另一头的程序。
+- 鼠标先给要用它的程序，按住 Shift 时留给选择文字。两边都不用的点击从 `clicked` 给出，由宿主决定粘贴还是开菜单。
+- 控件隐藏后不取画面、不留节点，终端继续接收输出。
+
+## 怎么画
+
+[自己画字形](../../docs/decisions.md#终端自己画字形)：每个窗口一张字形图集（`GlyphAtlas`），字符第一次出现时用 Qt 画进去；背景、下划线和光标也从图集里取一个纯色像素，所以整个终端只用一种材质。每行一个节点，行没变就只移动。位置都落在物理像素上，字形不经过缩放。
+
+量速度用 [`tools/bench.ps1 -Terminal`](../../docs/development.md#测量性能)。

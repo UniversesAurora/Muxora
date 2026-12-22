@@ -38,6 +38,14 @@ else()
     target_compile_options(TerminalCore PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# Puts the terminal library's DLL beside an executable that uses it. Only that
+# one: with a copy of Qt there, Qt would look for its plugins there as well.
+function(terminal_core_deploy target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:Muxora::GhosttyVt> $<TARGET_FILE_DIR:${target}>)
+endfunction()
+
 if(TERMINAL_CORE_BUILD_TESTS)
     enable_testing()
     find_package(Qt6 6.9 REQUIRED COMPONENTS Test)
