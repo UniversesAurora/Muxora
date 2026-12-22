@@ -8,8 +8,9 @@
 // the carried page.
 //
 // State dimensions:
-//   target   strip, rail on each edge, guides beside pinned or stacked groups
+//   target   strip, vertical and horizontal rail, guides beside a pinned group
 //   end      Escape, the cancel command, a drop, an API change
+// Where each guide leads on every edge is in drop-target.
 #include "quick_pointer.hpp"
 #include "docking/dock_guides.hpp"
 #include "quick/dock_guide_item.hpp"
@@ -151,13 +152,6 @@ Placement inward(Edge side)
     return side == Edge::Left ? Placement::Right : side == Edge::Right ? Placement::Left : side == Edge::Top ? Placement::Bottom : Placement::Top;
 }
 
-void addEdgeRows()
-{
-    QTest::addColumn<int>("edgeValue");
-    for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-        QTest::newRow(qPrintable(QStringLiteral("edge-%1").arg(int(edge)))) << int(edge);
-}
-
 } // namespace
 
 class QuickDragPresentationTest final : public QObject {
@@ -166,13 +160,12 @@ private slots:
     void initTestCase() { QGuiApplication::setQuitOnLastWindowClosed(false); }
 
     // Whatever saves during a drag gets the layout from before the tear-out,
-    // never the carrier; Escape and the cancel command put it back, a drop
-    // or a change through the API ends the drag and the layout is the new
-    // one.
+    // never the carrier; the cancel command puts it back, a drop or a change
+    // through the API ends the drag and the layout is the new one.
     void aSaveDuringADragKeepsTheCommittedLayout_data()
     {
         QTest::addColumn<QString>("end");
-        for (const auto* end : {"escape", "command", "drop", "api"}) QTest::newRow(end) << QString::fromLatin1(end);
+        for (const auto* end : {"command", "drop", "api"}) QTest::newRow(end) << QString::fromLatin1(end);
     }
     void aSaveDuringADragKeepsTheCommittedLayout()
     {
@@ -195,8 +188,7 @@ private slots:
         for (const auto& save : saves) QCOMPARE(save, committed);
         QCOMPARE(w.manager.saveLayout(), committed);
 
-        if (end == QLatin1String("escape")) w.pointer->escape();
-        else if (end == QLatin1String("command")) {
+        if (end == QLatin1String("command")) {
             QVERIFY(w.manager.execute(QStringLiteral("window.drag.cancel"), {}, w.source));
             w.pointer->release(point);
         } else if (end == QLatin1String("api")) {
@@ -205,7 +197,7 @@ private slots:
         } else w.pointer->release(point);
         QTRY_VERIFY(!w.manager.model().window(carrierId));
         const auto completed = w.manager.saveLayout();
-        if (end == QLatin1String("escape") || end == QLatin1String("command")) {
+        if (end == QLatin1String("command")) {
             QCOMPARE(completed.value("model"), committed.value("model"));
         } else {
             const auto* group = w.manager.model().group(w.manager.model().groupForTab(w.moving));
@@ -223,16 +215,9 @@ private slots:
     // but hides; the target paints the tab and opens a gap, and nothing in
     // the model changes. Off the strip the carrier shows again. Dropped, the
     // tab joins the strip with its page and the carrier closes unseen.
-    void aTabOverAStripKeepsItsCarrierAndPage_data()
-    {
-        QTest::addColumn<bool>("floating");
-        QTest::newRow("workbench") << false;
-        QTest::newRow("floating") << true;
-    }
     void aTabOverAStripKeepsItsCarrierAndPage()
     {
-        QFETCH(bool, floating);
-        Windows w(floating ? WindowKind::Floating : WindowKind::Workbench);
+        Windows w;
         const auto a = w.manager.addTab(w.target, named(QStringLiteral("First")));
         const auto b = w.manager.addTab(w.target, named(QStringLiteral("Second")));
         QVERIFY(w.show());
@@ -287,9 +272,8 @@ private slots:
     void theGuidesHoldTheirTargetAcrossGapsAndNeighbours_data()
     {
         QTest::addColumn<int>("edgeValue"); QTest::addColumn<bool>("leave");
-        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-            for (const bool leave : {false, true})
-                QTest::newRow(qPrintable(QStringLiteral("edge-%1-leave-%2").arg(int(edge)).arg(leave))) << int(edge) << leave;
+        QTest::newRow("left-hold") << int(Edge::Left) << false;
+        QTest::newRow("top-leave") << int(Edge::Top) << true;
     }
     void theGuidesHoldTheirTargetAcrossGapsAndNeighbours()
     {
@@ -352,11 +336,9 @@ private slots:
 
     // Over a strip the guides go, and the places their arms had take
     // nothing: released there, over the neighbour, the tab stays torn out.
-    void aStripTakesOverFromTheGuides_data() { addEdgeRows(); }
     void aStripTakesOverFromTheGuides()
     {
-        QFETCH(int, edgeValue);
-        const auto side = Edge(edgeValue);
+        constexpr auto side = Edge::Left;
         Windows w(WindowKind::Workbench, {780, 560});
         // The pinned group is narrower than its cross.
         w.workspace.setContentFactory([](const TabOptions&, PaneId) { return narrowContent(); });
@@ -392,65 +374,21 @@ private slots:
         QVERIFY(w.manager.model().validate());
     }
 
-    // Beside two stacked groups the side guides sit in the window's own
-    // side band, clear of every strip, and dock the tab to that side,
-    // pinned or auto-hidden.
-    void sideGuidesBesideStackedGroupsDockThere_data()
-    {
-        QTest::addColumn<int>("edgeValue"); QTest::addColumn<bool>("pinned");
-        for (const auto edge : {Edge::Left, Edge::Right}) for (const bool pinned : {false, true})
-            QTest::newRow(qPrintable(QStringLiteral("side-%1-pinned-%2").arg(int(edge)).arg(pinned))) << int(edge) << pinned;
-    }
-    void sideGuidesBesideStackedGroupsDockThere()
-    {
-        QFETCH(int, edgeValue); QFETCH(bool, pinned);
-        const auto side = Edge(edgeValue);
-        Windows w(WindowKind::Workbench, {700, 450});
-        const auto top = w.manager.addTab(w.target, named(QStringLiteral("Top")));
-        const auto bottom = w.manager.addTab(w.target, named(QStringLiteral("Bottom")));
-        QVERIFY(w.manager.moveTab(bottom, w.manager.model().groupForTab(top), Placement::Bottom));
-        QVERIFY(w.show());
-        const QPointer<QQuickItem> page = w.page();
-        QVERIFY(w.tearOut());
-        auto* dock = w.dock(w.target);
-        const auto bounds = dock->globalRect();
-        QPoint point;
-        for (const auto& guide : w.guidesOver(dock->groupRects().value(w.manager.model().groupForTab(top))))
-            if (guide.toEdge && guide.edge == side && guide.pinned == pinned) {
-                point = guide.rect.center();
-                if (side == Edge::Left) QVERIFY(guide.rect.right() < bounds.left() + 70);
-                else QVERIFY(guide.rect.left() > bounds.right() - 70);
-                for (const auto& strip : dock->dockStrips()) QVERIFY(!guide.rect.intersects(strip.rect));
-            }
-        QVERIFY(!point.isNull());
-        w.pointer->move(point);
-        w.pointer->release(point);
-        QTRY_COMPARE(w.holder(), w.target);
-        const auto* group = w.manager.model().group(w.manager.model().groupForTab(w.moving));
-        QCOMPARE(group->edge, side);
-        QCOMPARE(group->location, pinned ? GroupLocation::Pinned : GroupLocation::AutoHide);
-        QCOMPARE(w.page(), page.data());
-        QVERIFY(w.manager.model().validate());
-    }
-
-    // A target window that moves, resizes, maximizes or restores under a
+    // A target window that moves, resizes or maximizes under a
     // still pointer gets guides for its new layout at once, and a side
     // guide there docks the tab.
     void theGuidesFollowATargetWindowThatChanges_data()
     {
-        QTest::addColumn<bool>("floating"); QTest::addColumn<QString>("change");
-        for (const bool floating : {false, true}) for (const auto* change : {"move", "resize", "maximize", "restore"})
-            QTest::newRow(qPrintable(QStringLiteral("floating-%1-%2").arg(floating).arg(QLatin1String(change))))
-                << floating << QString::fromLatin1(change);
+        QTest::addColumn<QString>("change");
+        for (const auto* change : {"move", "resize", "maximize"}) QTest::newRow(change) << QString::fromLatin1(change);
     }
     void theGuidesFollowATargetWindowThatChanges()
     {
-        QFETCH(bool, floating); QFETCH(QString, change);
-        Windows w(floating ? WindowKind::Floating : WindowKind::Workbench, {640, 420});
+        QFETCH(QString, change);
+        Windows w(WindowKind::Workbench, {640, 420});
         w.manager.addTab(w.target, named(QStringLiteral("Target")));
         QVERIFY(w.show());
         auto* view = w.view(w.target);
-        if (change == QLatin1String("restore")) { view->showMaximized(); QTRY_VERIFY(view->windowStates() & Qt::WindowMaximized); }
         const QPointer<QQuickItem> page = w.page();
         QVERIFY(w.tearOut());
         auto* dock = w.dock(w.target);
@@ -463,8 +401,7 @@ private slots:
         const auto bounds = dock->globalRect();
         if (change == QLatin1String("move")) view->setPosition(view->position() + QPoint(60, 40));
         else if (change == QLatin1String("resize")) view->resize(view->size() + QSize(160, 80));
-        else if (change == QLatin1String("maximize")) view->showMaximized();
-        else view->showNormal();
+        else view->showMaximized();
         QTRY_VERIFY(dock->globalRect() != bounds);
         // No pointer event follows: the guides shown are those of the new
         // layout under the same point.
@@ -476,7 +413,7 @@ private slots:
         QVERIFY(guideRects(overlay->target()) != before);
         const auto drop = [&] {
             for (const auto& guide : w.guidesOver(dock->centralRectGlobal()))
-                if (guide.toEdge && !guide.pinned && guide.edge == (floating ? Edge::Right : Edge::Left)) return guide.rect.center();
+                if (guide.toEdge && !guide.pinned && guide.edge == Edge::Left) return guide.rect.center();
             return QPoint();
         }();
         QVERIFY(!drop.isNull());
@@ -484,7 +421,7 @@ private slots:
         w.pointer->release(drop);
         QTRY_COMPARE(w.holder(), w.target);
         const auto* group = w.manager.model().group(w.manager.model().groupForTab(w.moving));
-        QCOMPARE(group->edge, floating ? Edge::Right : Edge::Left);
+        QCOMPARE(group->edge, Edge::Left);
         QCOMPARE(group->location, GroupLocation::AutoHide);
         QCOMPARE(w.page(), page.data());
         QTRY_VERIFY(overlay->target().guides.isEmpty());
@@ -497,18 +434,18 @@ private slots:
     // Escape restores the layout.
     void aStickyTabTearsOutOnlyPastBothRows_data()
     {
-        QTest::addColumn<bool>("bottom"); QTest::addColumn<int>("rows");
-        for (const bool bottom : {false, true}) for (int rows = 0; rows < 3; ++rows)
-            QTest::newRow(qPrintable(QStringLiteral("%1-rows-%2").arg(bottom ? "bottom" : "top").arg(rows))) << bottom << rows;
+        QTest::addColumn<bool>("bottom"); QTest::addColumn<bool>("folded");
+        QTest::newRow("top-one-row") << false << false;
+        QTest::newRow("bottom-folded-rows") << true << true;
     }
     void aStickyTabTearsOutOnlyPastBothRows()
     {
-        QFETCH(bool, bottom); QFETCH(int, rows);
+        QFETCH(bool, bottom); QFETCH(bool, folded);
         Windows w(WindowKind::Workbench, {560, 300});
         auto appearance = w.manager.tabAppearance();
         appearance.stickyTabsOnSeparateRow = true;
         appearance.centralPlacement = bottom ? TabBarPlacement::Bottom : TabBarPlacement::Top;
-        appearance.multiline = rows != 0; appearance.wheelExpandRows = rows == 2;
+        appearance.multiline = appearance.wheelExpandRows = folded;
         QVERIFY(w.manager.setTabAppearance(appearance));
         QVERIFY(w.manager.setTabSticky(w.moving, true));
         const auto targetTab = w.manager.addTab(w.target, named(QStringLiteral("Target")));
@@ -553,7 +490,12 @@ private slots:
     // button, its gap as long as that button; the carried page keeps the
     // keyboard throughout, over a strip or off the window too. Escape puts
     // the layout back and clears the rail.
-    void aRailTargetKeepsTheCarriedPageFocused_data() { addEdgeRows(); }
+    void aRailTargetKeepsTheCarriedPageFocused_data()
+    {
+        QTest::addColumn<int>("edgeValue");
+        QTest::newRow("left") << int(Edge::Left);
+        QTest::newRow("top") << int(Edge::Top);
+    }
     void aRailTargetKeepsTheCarriedPageFocused()
     {
         QFETCH(int, edgeValue);

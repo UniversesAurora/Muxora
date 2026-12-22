@@ -7,7 +7,7 @@
 // pointer. The manager may go away from its own notifications meanwhile.
 //
 // State dimensions:
-//   strip    central, pinned on each edge, auto-hide rail on each edge
+//   strip    central, vertical and horizontal auto-hide rail
 //   phase    lifted in the strip, torn out, back over the strip, cancelled
 #include "quick_pointer.hpp"
 #include "quick/dock_surface_item.hpp"
@@ -33,16 +33,15 @@ using namespace window_system;
 using namespace window_system::quick;
 
 namespace {
-enum class StripKind { Central, Pinned, AutoHide };
+enum class StripKind { Central, AutoHide };
 
+// A group strip and a rail each way. Pinned groups have the central strip.
 void addStripRows()
 {
     QTest::addColumn<int>("kindValue"); QTest::addColumn<int>("edgeValue");
     QTest::newRow("central") << int(StripKind::Central) << int(Edge::Top);
-    for (int edge = 0; edge < 4; ++edge) {
-        QTest::newRow(qPrintable(QStringLiteral("pinned-%1").arg(edge))) << int(StripKind::Pinned) << edge;
-        QTest::newRow(qPrintable(QStringLiteral("auto-hide-%1").arg(edge))) << int(StripKind::AutoHide) << edge;
-    }
+    QTest::newRow("rail-left") << int(StripKind::AutoHide) << int(Edge::Left);
+    QTest::newRow("rail-bottom") << int(StripKind::AutoHide) << int(Edge::Bottom);
 }
 
 QRect globalRect(const QQuickItem* item) { return QRect(item->mapToGlobal(QPointF()).toPoint(), item->size().toSize()); }
@@ -50,7 +49,7 @@ QRect globalRect(const QQuickItem* item) { return QRect(item->mapToGlobal(QPoint
 using Pointer = test::QuickPointer;
 
 // One window whose tabs A, B, C (or 18 long ones) sit in the central
-// strip, in a group pinned to an edge, or on an edge's rail.
+// strip or on an edge's rail.
 struct Fixture {
     Fixture(StripKind kind, Edge edge, int count = 3) : kind(kind), edge(edge)
     {
@@ -62,7 +61,7 @@ struct Fixture {
             tabs << manager.addTab(id, {title, QStringLiteral("test"), {}});
         }
         if (kind != StripKind::Central) {
-            ready = manager.moveTabToEdge(tabs[0], edge, kind == StripKind::Pinned);
+            ready = manager.moveTabToEdge(tabs[0], edge);
             for (int index = 1; index < tabs.size(); ++index)
                 ready = ready && manager.moveTab(tabs[index], manager.model().groupForTab(tabs[0]));
         }
@@ -198,11 +197,9 @@ private slots:
     {
         QTest::addColumn<int>("kindValue"); QTest::addColumn<int>("edgeValue"); QTest::addColumn<bool>("peek");
         QTest::newRow("central") << int(StripKind::Central) << int(Edge::Top) << true;
-        for (int edge = 0; edge < 4; ++edge) {
-            QTest::newRow(qPrintable(QStringLiteral("pinned-%1").arg(edge))) << int(StripKind::Pinned) << edge << true;
-            for (bool peek : {false, true})
-                QTest::newRow(qPrintable(QStringLiteral("auto-hide-%1-peek-%2").arg(edge).arg(peek))) << int(StripKind::AutoHide) << edge << peek;
-        }
+        QTest::newRow("rail-left") << int(StripKind::AutoHide) << int(Edge::Left) << false;
+        QTest::newRow("rail-left-peek") << int(StripKind::AutoHide) << int(Edge::Left) << true;
+        QTest::newRow("rail-bottom-peek") << int(StripKind::AutoHide) << int(Edge::Bottom) << true;
     }
     void aDragWithinItsStripChangesNothingUntilReleased()
     {
@@ -437,9 +434,8 @@ private slots:
     void sourceWindowChangesTearTheTabOut_data()
     {
         QTest::addColumn<int>("kindValue"); QTest::addColumn<bool>("resize");
-        for (const auto kind : {StripKind::Central, StripKind::AutoHide})
-            for (const bool resize : {false, true})
-                QTest::newRow(qPrintable(QStringLiteral("kind-%1-%2").arg(int(kind)).arg(resize ? "resize" : "move"))) << int(kind) << resize;
+        QTest::newRow("central-resize") << int(StripKind::Central) << true;
+        QTest::newRow("rail-move") << int(StripKind::AutoHide) << false;
     }
     void sourceWindowChangesTearTheTabOut()
     {

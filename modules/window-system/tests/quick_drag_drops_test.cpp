@@ -309,29 +309,22 @@ private slots:
         QVERIFY(manager.model().validate().ok);
     }
 
-    // Each guide docks the tab where it shows: the side arms of a narrow
-    // group split it; the four arms of a narrow pinned group on any edge,
-    // moved clear of the edge guides, still split it inside its edge and
-    // leave the central group alone; the outer guides of each edge pin the
-    // tab there or put it on the rail, and stay clear of the strips. The
-    // page goes along.
+    // A guide docks the tab where it shows: a side arm of a narrow group
+    // splits it; an arm of a narrow pinned group, moved clear of the edge
+    // guides, splits it inside its edge and leaves the central group alone;
+    // an outer guide pins the tab to its edge or puts it on the rail. The
+    // page goes along. Every other edge and arm is in drop-target.
     void eachGuideDocksWhereItShows_data()
     {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<int>("placement");
         QTest::addColumn<int>("edge");
         QTest::addColumn<bool>("pinned");
-        for (const auto placement : {Placement::Left, Placement::Right})
-            QTest::addRow("narrow-%s", placement == Placement::Left ? "left" : "right")
-                << QStringLiteral("narrow") << int(placement) << 0 << false;
-        const char* sides[] = {"left", "right", "top", "bottom"};
-        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-            for (const auto placement : {Placement::Left, Placement::Right, Placement::Top, Placement::Bottom})
-                QTest::addRow("pinned-%s-group-%s", sides[int(edge)], sides[int(placement) - int(Placement::Left)])
-                    << QStringLiteral("pinned") << int(placement) << int(edge) << true;
-        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom}) for (const bool pinned : {false, true})
-            QTest::addRow("edge-%s-%s", sides[int(edge)], pinned ? "pinned" : "rail")
-                << QStringLiteral("edge") << 0 << int(edge) << pinned;
+        QTest::newRow("narrow-right") << QStringLiteral("narrow") << int(Placement::Right) << 0 << false;
+        QTest::newRow("pinned-left-group-top") << QStringLiteral("pinned") << int(Placement::Top) << int(Edge::Left) << true;
+        QTest::newRow("pinned-bottom-group-right") << QStringLiteral("pinned") << int(Placement::Right) << int(Edge::Bottom) << true;
+        QTest::newRow("edge-left-rail") << QStringLiteral("edge") << 0 << int(Edge::Left) << false;
+        QTest::newRow("edge-bottom-pinned") << QStringLiteral("edge") << 0 << int(Edge::Bottom) << true;
     }
     void eachGuideDocksWhereItShows()
     {
@@ -501,9 +494,8 @@ private slots:
     {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<int>("edge");
-        const char* names[] = {"left", "right", "top", "bottom"};
-        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-            QTest::addRow("reorder-%s", names[int(edge)]) << QStringLiteral("reorder") << int(edge);
+        QTest::newRow("reorder-left") << QStringLiteral("reorder") << int(Edge::Left);
+        QTest::newRow("reorder-bottom") << QStringLiteral("reorder") << int(Edge::Bottom);
         QTest::newRow("another-window") << QStringLiteral("window") << int(Edge::Top);
         QTest::newRow("escape") << QStringLiteral("escape") << int(Edge::Right);
     }

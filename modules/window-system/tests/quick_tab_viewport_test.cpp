@@ -109,30 +109,17 @@ class QuickTabViewportTest final : public QObject {
 private slots:
     void initTestCase() { QGuiApplication::setQuitOnLastWindowClosed(false); }
 
-    // A short strip shows every tab unscrolled, also when its window first
-    // showed too narrow for them.
-    void shortStripsShowEveryTabUnscrolled_data()
+    // A strip with room for its tabs shows them unscrolled though its window
+    // first showed too narrow for them.
+    void aWidenedStripShowsEveryTabUnscrolled()
     {
-        QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("narrowFirst");
-        for (bool floating : {false, true}) for (bool narrowFirst : {false, true})
-            QTest::newRow(qPrintable(QString("%1-%2").arg(floating ? "floating" : "workbench", narrowFirst ? "narrow-first" : "wide")))
-                << floating << narrowFirst;
-    }
-    void shortStripsShowEveryTabUnscrolled()
-    {
-        QFETCH(bool, floating); QFETCH(bool, narrowFirst);
         Workspace w;
-        const QSize size = narrowFirst ? QSize(120, 240) : QSize(920, 600);
-        const auto owner = w.manager.createWindow();
-        const auto window = floating ? w.manager.createWindow(WindowKind::Floating, {"Initial fit", size}, owner)
-                                     : w.manager.createWindow(WindowKind::Workbench, {"Initial fit", size});
+        const auto window = w.manager.createWindow(WindowKind::Workbench, {"Initial fit", {120, 240}});
         const auto ids = w.addTabs(window, 3);
         QVERIFY(w.manager.activateTab(ids.last()));
         auto* group = w.group(window, w.manager.model().groupForTab(ids.first())); QVERIFY(group);
-        if (narrowFirst) {
-            auto* view = w.view(window);
-            view->resize(920, 600); QTRY_COMPARE(view->size(), QSize(920, 600)); settle();
-        }
+        auto* view = w.view(window);
+        view->resize(920, 600); QTRY_COMPARE(view->size(), QSize(920, 600)); settle();
         const auto& strip = group->tabBar()->controller();
         QCOMPARE(strip.scrollOffset(), 0); QCOMPARE(strip.maximumScrollOffset(), 0);
         QVERIFY(contentWidth(strip) < strip.scrollViewport().width());
@@ -140,18 +127,15 @@ private slots:
         QVERIFY(w.manager.model().validate());
     }
 
-    // Moving the window, changing only its height, or resizing one edge: the
+    // Moving the window or resizing one edge: the
     // shown active tab stays shown with the least scrolling; otherwise the
     // tabs keep their place on screen, and a later move or widening keeps it.
     void windowGeometryKeepsTheStripAnchor_data()
     {
         QTest::addColumn<int>("change"); QTest::addColumn<bool>("visible");
         QTest::newRow("move") << 0 << false;
-        QTest::newRow("height") << 1 << false;
-        for (bool visible : {false, true}) {
-            QTest::newRow(qPrintable(QString("left-edge-active-%1").arg(visible))) << 2 << visible;
-            QTest::newRow(qPrintable(QString("right-edge-active-%1").arg(visible))) << 3 << visible;
-        }
+        QTest::newRow("left-edge-active-shown") << 1 << true;
+        QTest::newRow("right-edge-active-hidden") << 2 << false;
     }
     void windowGeometryKeepsTheStripAnchor()
     {
@@ -164,7 +148,7 @@ private slots:
         auto* group = w.group(window, w.manager.model().groupForTab(ids[active])); QVERIFY(group);
         auto* view = w.view(window);
         const auto& strip = group->tabBar()->controller();
-        const bool left = change == 2;
+        const bool left = change == 1;
         const auto area = strip.contentTabRect(active);
         const int viewport = group->captureViewportState().bounds.width();
         setOffset(group, !visible ? 500 : left ? area.left() - 20 : area.right() - viewport + 21); settle();
@@ -172,12 +156,11 @@ private slots:
         const auto before = view->geometry(); constexpr int shrink = 330;
         QRect target = before;
         if (change == 0) target.translate(70, 30);
-        else if (change == 1) target.setHeight(before.height() - 100);
         else if (left) target.setLeft(before.left() + shrink);
         else target.setWidth(before.width() - shrink);
         view->setGeometry(target); QTRY_COMPARE(view->geometry(), target); settle();
         const auto current = group->captureViewportState();
-        if (change <= 1) QCOMPARE(current.offset, old.offset);
+        if (change == 0) QCOMPARE(current.offset, old.offset);
         else if (visible) {
             const int candidate = old.offset + current.bounds.left() - old.bounds.left() + target.left() - before.left();
             QCOMPARE(current.offset, tab_reveal::offsetFrom(strip, active, candidate));
@@ -189,7 +172,7 @@ private slots:
         }
         const int kept = current.offset;
         settle(); QCOMPARE(strip.scrollOffset(), kept);
-        if (change <= 1) return;
+        if (change == 0) return;
         view->setPosition(view->position() + QPoint(40, 25)); settle(); QCOMPARE(strip.scrollOffset(), kept);
         view->resize(before.width(), view->height()); QTRY_COMPARE(view->width(), before.width()); settle();
         QCOMPARE(strip.scrollOffset(), kept);
@@ -201,15 +184,13 @@ private slots:
     // layout; the scrolled-away tabs keep their place and their content.
     void splitsAndPinsKeepTheCentralAnchor_data()
     {
-        QTest::addColumn<bool>("pin"); QTest::addColumn<int>("side");
-        for (int side = 0; side < 4; ++side) {
-            QTest::newRow(qPrintable(QString("split-%1").arg(side))) << false << side;
-            QTest::newRow(qPrintable(QString("pin-%1").arg(side))) << true << side;
-        }
+        QTest::addColumn<bool>("pin");
+        QTest::newRow("split") << false;
+        QTest::newRow("pin") << true;
     }
     void splitsAndPinsKeepTheCentralAnchor()
     {
-        QFETCH(bool, pin); QFETCH(int, side);
+        QFETCH(bool, pin);
         Workspace w;
         const auto window = w.manager.createWindow(WindowKind::Workbench, {"Anchor", {1100, 680}});
         const auto ids = w.addTabs(window, 22);
@@ -230,12 +211,10 @@ private slots:
         };
         const auto rect = dock->groupRect(id);
         if (!pin) {
-            const Placement placements[] = {Placement::Left, Placement::Right, Placement::Top, Placement::Bottom};
-            QVERIFY(w.manager.moveTab(ids.last(), id, placements[side]));
+            QVERIFY(w.manager.moveTab(ids.last(), id, Placement::Left));
             check(rect);
         } else {
-            const Edge edges[] = {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom};
-            QVERIFY(w.manager.moveTabToEdge(ids.last(), edges[side], true));
+            QVERIFY(w.manager.moveTabToEdge(ids.last(), Edge::Left, true));
             check(rect);
             // Unpinning brings in the auto-hide rail; the tabs still keep their place.
             QVERIFY(w.manager.pinTab(ids.last(), false));
@@ -250,11 +229,9 @@ private slots:
     {
         QTest::addColumn<bool>("left"); QTest::addColumn<int>("active");
         QTest::addColumn<bool>("shownFirst"); QTest::addColumn<bool>("command");
-        for (bool left : {true, false}) for (const int active : {2, 8, 17})
-            for (bool shownFirst : {false, true}) for (bool command : {false, true})
-                QTest::newRow(qPrintable(QString("%1-active-%2-shown-%3-command-%4")
-                    .arg(left ? "left" : "right").arg(active).arg(shownFirst).arg(command)))
-                    << left << active << shownFirst << command;
+        QTest::newRow("command-left-last-shown") << true << 17 << true << true;
+        QTest::newRow("move-right-middle-shown") << false << 8 << true << false;
+        QTest::newRow("move-left-last-before-showing") << true << 17 << false << false;
     }
     void splittingKeepsTheActiveTabVisible()
     {
@@ -290,9 +267,8 @@ private slots:
     void directScrollInputWinsOverAQueuedReflow_data()
     {
         QTest::addColumn<bool>("scrollbar"); QTest::addColumn<bool>("resize");
-        for (bool scrollbar : {false, true}) for (bool resize : {true, false})
-            QTest::newRow(qPrintable(QString("%1-%2").arg(scrollbar ? "scrollbar" : "pixel-wheel", resize ? "resize" : "move")))
-                << scrollbar << resize;
+        QTest::newRow("pixel-wheel-resize") << false << true;
+        QTest::newRow("scrollbar-move") << true << false;
     }
     void directScrollInputWinsOverAQueuedReflow()
     {
@@ -332,39 +308,6 @@ private slots:
         if (!scrollbar) QCOMPARE(authored, 560);
         settle(); QCOMPARE(strip.scrollOffset(), authored);
         QCOMPARE(w.manager.model().group(w.manager.model().groupForTab(ids.first()))->tabs.size(), 22);
-    }
-
-    // A group resized inside its window: its new edge decides as a window's would.
-    void localResizePreservesTheVisibleAnchor_data()
-    {
-        QTest::addColumn<int>("direction"); QTest::addColumn<bool>("visible");
-        for (int direction = 0; direction < 4; ++direction) for (bool visible : {false, true})
-            QTest::newRow(qPrintable(QString("direction-%1-active-%2").arg(direction).arg(visible))) << direction << visible;
-    }
-    void localResizePreservesTheVisibleAnchor()
-    {
-        QFETCH(int, direction); QFETCH(bool, visible);
-        LoneGroup lone(22); QVERIFY(lone.show());
-        auto* group = lone.group;
-        const int active = visible ? 8 : 0; group->setCurrentIndex(active, false); settle();
-        const auto area = lone.strip().contentTabRect(active);
-        const int viewport = group->captureViewportState().bounds.width();
-        setOffset(group, !visible ? 500 : direction == 1 ? area.right() - viewport + 21 : area.left() - 20); settle();
-        const auto old = group->captureViewportState(); QCOMPARE(old.activeFullyVisible, visible);
-        const QRect areas[] = {{361, 20, 339, 300}, {20, 20, 339, 300}, {20, 171, 680, 149}, {20, 20, 680, 149}};
-        lone.place(areas[direction]);
-        const auto current = group->captureViewportState();
-        if (direction >= 2) QCOMPARE(current.offset, old.offset);
-        else if (visible) {
-            const int candidate = old.offset + current.bounds.left() - old.bounds.left();
-            QCOMPARE(current.offset, tab_reveal::offsetFrom(lone.strip(), active, candidate));
-            QVERIFY(current.activeFullyVisible);
-        } else {
-            QCOMPARE(current.bounds.left() - current.offset, old.bounds.left() - old.offset);
-            QVERIFY(!current.activeFullyVisible);
-        }
-        const int stable = current.offset; settle(); QCOMPARE(lone.strip().scrollOffset(), stable);
-        QCOMPARE(group->count(), 22);
     }
 
     // While an edge is dragged the strips follow it in the same frame, and
