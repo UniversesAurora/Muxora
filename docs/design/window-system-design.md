@@ -69,7 +69,7 @@ windows.promoteToWorkbench(floating);
 | 类型转换／整窗移动 API | 保留稳定 ID，预检、预览并原子提交；取消和失败不关闭内容。 |
 | `TabOptions` | 标题、图标、内容类型和宿主状态引用；标签和窗格的 ID 稳定不变。 |
 | `QuickWorkspace::ContentFactory` | 宿主按内容类型创建 `QQuickItem`；移动现有内容不重新调用创建流程。 |
-| `setCloseGuard()`、`setContentVisibilityHandler()` | 关闭判断和内容可见性通知。 |
+| `setCloseGuard()`、`pendingClose()`、`setContentVisibilityHandler()` | 关闭判断和内容可见性通知。要先问用户的判断先拒绝，用户同意后用 `pendingClose()` 给的函数重做同一次关闭，不阻塞事件循环。 |
 | `CommandRegistry` | 通用窗口命令与宿主业务命令的同一入口。 |
 | `CommandToolbar`、`StatusItem` | 工具条、状态项、稳定 ID 与初始布局。 |
 | `setTabBar()`、`setPaneBar()` | 设置或移除某标签、某窗格的顶部与底部栏。 |

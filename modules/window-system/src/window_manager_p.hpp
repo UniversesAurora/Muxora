@@ -38,6 +38,7 @@ struct WindowManager::Private {
     DragTransaction* drag = &noDrag;
     CommandRegistry commands;
     CloseGuard closeGuard;
+    PendingClose pendingClose; // While the guard runs.
     WindowBehavior behavior;
     InputMethodScopes inputMethods;
     QString defaultTabCommand;

@@ -134,7 +134,17 @@ public:
     [[nodiscard]] QStringList tabCreationCommands() const;
     // With `folder`, the tab the command opens joins that tab folder.
     bool requestNewTab(WindowId window, GroupId group = {}, QString command = {}, QUuid folder = {});
+    // Asked before anything closes, with every tab that would go.
     void setCloseGuard(CloseGuard guard);
+    // What a close guard is being asked about; empty outside of a guard.
+    struct PendingClose {
+        // Fewer than its tab has when only a split of it closes.
+        QVector<PaneId> panes;
+        // Makes the same request again, for a guard that refuses for now
+        // because it has to ask the user first. It is asked again as well.
+        std::function<void()> repeat;
+    };
+    [[nodiscard]] PendingClose pendingClose() const;
     // A dialog over the window, shown without blocking; the request says what
     // accepting it does. Returns its ID, or 0 for an unknown window or when
     // the presentation shows no dialogs.
@@ -408,7 +418,8 @@ private:
     void commitToolbarLayout(WindowId window, const QJsonObject& before, const QJsonObject& after);
     [[nodiscard]] ToolbarEditor* toolbarEditor(WindowId window) const;
     bool applyResult(const OperationResult& result);
-    bool approveClose(const QVector<TabId>& tabs);
+    // Without panes, all of the tabs' close.
+    bool approveClose(const QVector<TabId>& tabs, std::function<void()> repeat, QVector<PaneId> panes = {});
     bool setTabBarSharing(TabId tab, PaneBarSharing sharing, bool top);
     bool focusGroup(GroupId group);
     bool navigate(Placement direction, bool panes, const CommandContext& source);

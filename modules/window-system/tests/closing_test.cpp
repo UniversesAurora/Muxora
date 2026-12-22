@@ -53,6 +53,46 @@ private slots:
         QVERIFY(manager.model().windows().isEmpty());
     }
 
+    // A guard that asks the user refuses first and repeats the request later.
+    void aRefusedCloseCanBeRepeated_data()
+    {
+        QTest::addColumn<QString>("request");
+        for (const char* request : {"tab", "pane", "tabs", "window", "all"}) QTest::newRow(request) << QString(request);
+    }
+    void aRefusedCloseCanBeRepeated()
+    {
+        QFETCH(QString, request);
+        WindowManager manager;
+        const auto window = manager.createWindow();
+        const auto first = add(manager, window, "First"), second = add(manager, window, "Second");
+        add(manager, manager.createWindow(), "Other");
+        const auto pane = manager.splitPane(first, manager.model().panes(first).first(), Placement::Right);
+        const auto otherPane = manager.model().panes(first).first();
+        const auto secondPane = manager.model().panes(second).first();
+        WindowManager::PendingClose pending;
+        bool answer = false;
+        manager.setCloseGuard([&](const QVector<TabId>&) { pending = manager.pendingClose(); return answer; });
+        const auto before = manager.model().toJson();
+        if (request == "tab") QVERIFY(!manager.closeTab(first));
+        if (request == "pane") QVERIFY(!manager.closePane(first, pane));
+        if (request == "tabs") QVERIFY(!manager.closeTabs({first, second}));
+        if (request == "window") QVERIFY(!manager.requestCloseWindow(window));
+        if (request == "all") QVERIFY(!manager.requestCloseAllWindows());
+        QCOMPARE(manager.model().toJson(), before);
+        QVERIFY(!manager.pendingClose().repeat);
+        QCOMPARE(pending.panes.contains(otherPane), request != "pane");
+        QVERIFY(pending.panes.contains(pane));
+        QCOMPARE(pending.panes.contains(secondPane), request != "tab" && request != "pane");
+        answer = true;
+        const auto repeat = pending.repeat;
+        QVERIFY(repeat);
+        repeat();
+        const auto& model = manager.model();
+        QCOMPARE(model.panes(first).size(), request == "pane" ? 1 : 0);
+        QCOMPARE(!model.tab(second), request != "tab" && request != "pane");
+        QCOMPARE(model.windows().size(), request == "all" ? 0 : request == "window" ? 1 : 2);
+    }
+
     void contentAddedDuringTheQuestionKeepsTheWindow_data()
     {
         QTest::addColumn<bool>("newFloatingWindow");

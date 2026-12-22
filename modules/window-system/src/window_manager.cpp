@@ -261,7 +261,7 @@ bool WindowManager::closeTab(TabId tab)
 {
     if (d->closeAllPending) return false;
     if (!d->model.tab(tab)) return false;
-    if (!approveClose({tab})) return false;
+    if (!approveClose({tab}, [this, tab] { closeTab(tab); })) return false;
     d->drag->releaseForMutation(); return applyResult(d->model.removeTab(tab));
 }
 bool WindowManager::closePane(TabId tab, PaneId pane)
@@ -269,14 +269,14 @@ bool WindowManager::closePane(TabId tab, PaneId pane)
     if (d->closeAllPending) return false;
     if (!d->model.panes(tab).contains(pane)) return false;
     if (d->model.panes(tab).size() == 1) return closeTab(tab);
-    if (!approveClose({tab})) return false;
+    if (!approveClose({tab}, [this, tab, pane] { closePane(tab, pane); }, {pane})) return false;
     return applyResult(d->model.removePane(tab, pane));
 }
 bool WindowManager::closeTabs(const QVector<TabId>& tabs)
 {
     if (d->closeAllPending) return false;
     if (tabs.isEmpty() || QSet<TabId>(tabs.cbegin(), tabs.cend()).size() != tabs.size()) return false;
-    if (!approveClose(tabs)) return false;
+    if (!approveClose(tabs, [this, tabs] { closeTabs(tabs); })) return false;
     d->drag->releaseForMutation();
     auto candidate = d->model;
     for (const auto tab : tabs) if (!candidate.removeTab(tab)) return false;
@@ -309,7 +309,7 @@ bool WindowManager::requestCloseWindow(WindowId window)
     };
     const auto originalScope = windowScope();
     const auto affected = collectTabs(originalScope);
-    if (!approveClose(affected) || !self) return false;
+    if (!approveClose(affected, [this, window] { requestCloseWindow(window); }) || !self) return false;
     record = d->model.window(window);
     if (!record || record->kind != kind || record->familyId != family || windowScope() != originalScope) return false;
     const auto currentTabs = collectTabs(originalScope);
@@ -356,7 +356,7 @@ bool WindowManager::requestCloseAllWindows()
     };
     QVector<TabId> affected;
     for (const auto id : d->model.windowOrder()) affected += d->model.orderedTabs(id);
-    if (!approveClose(affected) || !self || !unchanged()) return false;
+    if (!approveClose(affected, [this] { requestCloseAllWindows(); }) || !self || !unchanged()) return false;
 
     auto candidate = d->model;
     for (const auto id : d->model.windowOrder())
@@ -369,7 +369,8 @@ bool WindowManager::requestCloseAllWindows()
     refresh();
     return true;
 }
-bool WindowManager::approveClose(const QVector<TabId>& tabs)
+WindowManager::PendingClose WindowManager::pendingClose() const { return d->pendingClose; }
+bool WindowManager::approveClose(const QVector<TabId>& tabs, std::function<void()> repeat, QVector<PaneId> closing)
 {
     for (const auto tab : tabs)
         if (!d->model.tab(tab) || d->guardedTabs.contains(tab)) return false;
@@ -381,8 +382,14 @@ bool WindowManager::approveClose(const QVector<TabId>& tabs)
     }
     QPointer<WindowManager> self(this);
     for (const auto tab : tabs) d->guardedTabs.insert(tab);
-    const auto releaseGuard = qScopeGuard([self, tabs] {
-        if (self) for (const auto tab : tabs) self->d->guardedTabs.remove(tab);
+    // A guard may start another close, of other tabs, which then asks as well.
+    if (closing.isEmpty()) for (const auto tab : tabs) closing += d->model.panes(tab);
+    const auto outer = std::exchange(d->pendingClose,
+        PendingClose{std::move(closing), [self, repeat = std::move(repeat)] { if (self) repeat(); }});
+    const auto releaseGuard = qScopeGuard([self, tabs, outer] {
+        if (!self) return;
+        for (const auto tab : tabs) self->d->guardedTabs.remove(tab);
+        self->d->pendingClose = outer;
     });
     const auto guard = d->closeGuard;
     if (!guard(tabs) || !self) return false;
