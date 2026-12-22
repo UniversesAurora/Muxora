@@ -140,19 +140,19 @@ QVariantMap appearanceValue(const TabAppearance &value) {
     map["colors"] = colors;
     return map;
 }
-void readAppearance(const QVariantMap &map, TabAppearance &value, bool requireKnown = true) {
-    QSet<QString> known{"tab_position", "pinned_tab_position", "row_expansion", "vertical_tab_width",
+// Fields both tabs.set_appearance and settings.update take.
+QSet<QString> appearanceFields() {
+    QSet<QString> names{"tab_position", "pinned_tab_position", "row_expansion", "vertical_tab_width",
                         "maximum_tab_title_width", "maximum_sidebar_title_width",
-                        "sticky_tab_sizing", "shrink_sticky_title_width", "prevent_sticky_close", "colors"};
-    for (const auto &[name, field] : appearanceBooleans) {
-        known.insert(name);
+                        "sticky_tab_sizing", "shrink_sticky_title_width", "prevent_sticky_close"};
+    for (const auto &[name, field] : appearanceBooleans)
+        names.insert(name);
+    return names;
+}
+void readAppearance(const QVariantMap &map, TabAppearance &value) {
+    for (const auto &[name, field] : appearanceBooleans)
         if (map.contains(name))
             value.*field = boolean({map[name]}, 0);
-    }
-    if (requireKnown)
-        for (const auto &key : map.keys())
-            if (!known.contains(key))
-                throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Unknown tab appearance field").toUtf8().constData());
     if (map.contains("tab_position"))
         value.centralPlacement = tabPlacement(map["tab_position"]);
     if (map.contains("pinned_tab_position"))
@@ -237,23 +237,18 @@ void ScriptHost::Private::installAppearanceApi() {
         const auto map = object(a, 0);
         auto behavior = manager->behavior();
         auto appearance = manager->tabAppearance();
-        QSet<QString> known{"reveal_delay_ms", "zen_fullscreen", "drag_outside_kind",  "new_tab_position",
-                            "language",        "tab_position",   "pinned_tab_position", "caption_button_order",
-                            "maximum_tab_title_width", "maximum_sidebar_title_width", "sticky_tab_sizing", "prevent_sticky_close",
-                            "input_method_scope"};
+        auto known = appearanceFields();
+        known.unite({"reveal_delay_ms", "zen_fullscreen", "drag_outside_kind", "new_tab_position", "language",
+                     "caption_button_order", "input_method_scope"});
         for (const auto &[name, field] : behaviorBooleans) {
             known.insert(name);
             if (map.contains(name))
                 behavior.*field = boolean({map[name]}, 0);
         }
-        for (const auto &[name, field] : appearanceBooleans) {
-            Q_UNUSED(field);
-            known.insert(name);
-        }
         for (const auto &key : map.keys())
             if (!known.contains(key))
                 throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Unknown setting").toUtf8().constData());
-        readAppearance(map, appearance, false);
+        readAppearance(map, appearance);
         if (map.contains("input_method_scope")) {
             const auto parsed = inputMethodScopeFromKey(text({map["input_method_scope"]}, 0));
             if (!parsed)
@@ -305,8 +300,13 @@ void ScriptHost::Private::installAppearanceApi() {
         return result(appearanceValue(manager->tabAppearance()));
     };
     handlers["tabs.set_appearance"] = [this](const Args &a, const Context &) {
+        const auto map = object(a, 0);
+        const auto known = appearanceFields() << "colors";
+        for (const auto &key : map.keys())
+            if (!known.contains(key))
+                throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Unknown tab appearance field").toUtf8().constData());
         auto appearance = manager->tabAppearance();
-        readAppearance(object(a, 0), appearance);
+        readAppearance(map, appearance);
         return result(manager->setTabAppearance(appearance));
     };
     handlers["theme.get"] = [this](const Args &, const Context &) {
