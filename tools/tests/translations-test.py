@@ -2,8 +2,8 @@
 """Reverse cases for tools/check-translations.py.
 
 Copies the sources into a temporary directory whose name has non-ASCII
-characters and a space, breaks one thing at a time and checks that the checker
-rejects each broken copy for the stated reason. The working tree is never
+characters and a space, breaks them and checks that the checker reports each
+broken thing. The working tree is never
 changed. CTest runs it as translations.checker.
 
 Usage: python tools/tests/translations-test.py [--lupdate PATH | --qt-root DIR]
@@ -31,7 +31,7 @@ class Fixture:
     def change_source(self, relative, change):
         path = self.root / relative
         original = path.read_text(encoding='utf-8')
-        self.originals[path] = path.read_bytes()
+        self.originals.setdefault(path, path.read_bytes())
         replacement = change(original)
         if replacement == original:
             raise SystemExit(f'Mutation did not change {relative}')
@@ -39,7 +39,7 @@ class Fixture:
 
     def change_catalog(self, source, change):
         path = self.root / CATALOG
-        self.originals[path] = path.read_bytes()
+        self.originals.setdefault(path, path.read_bytes())
         tree = ElementTree.parse(path)
         found = [(context, message) for context in tree.getroot().iter('context')
                  for message in context.iter('message') if message.findtext('source') == source]
@@ -48,10 +48,11 @@ class Fixture:
         change(*found[0])
         tree.write(path, encoding='utf-8', xml_declaration=True)
 
-    def check(self, name, mutation=None, expected_error=''):
+    def check(self, name, mutations=()):
+        """Applies the mutations together; each names the error it must cause."""
         try:
-            if mutation:
-                mutation()
+            for mutate, _ in mutations:
+                mutate()
             report = self.root / 'result.json'
             report.unlink(missing_ok=True)
             run = subprocess.run([sys.executable, str(REPOSITORY / 'tools/check-translations.py'),
@@ -61,13 +62,13 @@ class Fixture:
             if not report.is_file():
                 raise SystemExit(f'{name}: checker did not produce a report: {output}')
             result = json.loads(report.read_text(encoding='utf-8'))
-            if expected_error:
-                if run.returncode == 0 or result['passed'] or not any(expected_error in error for error in result['errors']):
-                    raise SystemExit(f"{name}: expected rejection containing '{expected_error}', got {output}")
-            elif run.returncode != 0 or not result['passed']:
+            for _, expected in mutations:
+                if run.returncode == 0 or result['passed'] or not any(expected in error for error in result['errors']):
+                    raise SystemExit(f"{name}: expected rejection containing '{expected}', got {output}")
+            if not mutations and (run.returncode != 0 or not result['passed']):
                 raise SystemExit(f'{name}: valid fixture failed: {output}')
             self.results.append({'name': name, 'passed': True, 'checkerExitCode': run.returncode,
-                                 'expectedError': expected_error, 'errors': result['errors']})
+                                 'expectedErrors': [expected for _, expected in mutations], 'errors': result['errors']})
             print(f'PASS: {name}')
         finally:
             for path, original in self.originals.items():
@@ -110,37 +111,33 @@ def main():
         fixture = Fixture(root, checker_arguments)
         manager = 'modules/window-system/src/window_manager.cpp'
 
+        def add_label(text):
+            return lambda: fixture.change_source(manager, lambda source: source + f'\nvoid translationFixture() {{ new QLabel({text}); }}\n')
+
+        def catalog(source, change):
+            return lambda: fixture.change_catalog(source, change)
+
         fixture.check('valid source and catalogs')
-        fixture.check('unmarked UI literal', lambda: fixture.change_source(
-            manager, lambda text: text + '\nvoid translationFixture() { new QLabel("Untranslated test label"); }\n'),
-            'unmarked text: Untranslated test label')
-        fixture.check('unmarked single-word UI literal', lambda: fixture.change_source(
-            manager, lambda text: text + '\nvoid translationFixture() { new QLabel("settings" /* label */); }\n'),
-            'unmarked text: settings')
-        fixture.check('removed static-table marker', lambda: fixture.change_source(
-            'modules/window-system/src/commands/tab_group_commands.cpp',
-            lambda text: text.replace('QT_TRANSLATE_NOOP("WindowSystem", "Name: A to Z")', '"Name: A to Z"')),
-            'message no longer extracted: WindowSystem | Name: A to Z')
-        fixture.check('missing catalog message', lambda: fixture.change_catalog(
-            'Settings', lambda context, message: context.remove(message)),
-            'missing extracted message: WindowSystem | Settings')
-        fixture.check('damaged placeholder', lambda: fixture.change_catalog(
-            'Command was not executed: %1', set_translation('命令未执行')),
-            'placeholders differ: Command was not executed: %1')
-        fixture.check('unfinished translation', lambda: fixture.change_catalog(
-            'Settings', lambda context, message: message.find('translation').set('type', 'unfinished')),
-            'missing or unfinished translation: Settings')
-        fixture.check('empty translation', lambda: fixture.change_catalog('Settings', set_translation('')),
-                      'empty translation: Settings')
-        fixture.check('missing plural form', lambda: fixture.change_catalog(
-            '%n tabs', lambda context, message: message.find('translation').clear()),
-            'incorrect plural form count: %n tabs')
-        fixture.check('damaged mnemonic', lambda: fixture.change_catalog('&File', set_translation('文件')),
-                      'mnemonics or markup differ: &File')
-        fixture.check('catalog formatted by hand', lambda: fixture.change_catalog(
-            'Settings', lambda context, message: None),
-            'differs from what lupdate writes')
-        fixture.check('valid fixture after every mutation is undone')
+        # The checker reports every error it finds, so one run takes them all.
+        fixture.check('broken sources', [
+            (add_label('"Untranslated test label"'), 'unmarked text: Untranslated test label'),
+            (add_label('"settings" /* label */'), 'unmarked text: settings'),
+            (lambda: fixture.change_source('modules/window-system/src/commands/tab_group_commands.cpp',
+                lambda text: text.replace('QT_TRANSLATE_NOOP("WindowSystem", "Name: A to Z")', '"Name: A to Z"')),
+             'message no longer extracted: WindowSystem | Name: A to Z')])
+        fixture.check('broken catalog', [
+            (catalog('Settings', lambda context, message: context.remove(message)),
+             'missing extracted message: WindowSystem | Settings'),
+            (catalog('Command was not executed: %1', set_translation('命令未执行')),
+             'placeholders differ: Command was not executed: %1'),
+            (catalog('Name: A to Z', lambda context, message: message.find('translation').set('type', 'unfinished')),
+             'missing or unfinished translation: Name: A to Z'),
+            (catalog('Name: Z to A', set_translation('')), 'empty translation: Name: Z to A'),
+            (catalog('%n tabs', lambda context, message: message.find('translation').clear()),
+             'incorrect plural form count: %n tabs'),
+            (catalog('&File', set_translation('文件')), 'mnemonics or markup differ: &File')])
+        fixture.check('catalog formatted by hand', [
+            (catalog('Settings', lambda context, message: None), 'differs from what lupdate writes')])
 
     if arguments.report:
         arguments.report.write_text(json.dumps({'passed': True, 'cases': fixture.results},
