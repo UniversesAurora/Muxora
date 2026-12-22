@@ -20,6 +20,7 @@
 #include <QTest>
 #include <QThread>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -34,11 +35,13 @@ constexpr int kCreateProgressStep = 100;
 constexpr int kKeyClicksPerSample = 1000;
 constexpr int kCycleIterations = 1000;
 constexpr int kCycleSampleStep = 100;
+constexpr int kBatchCloseTabs = 200;
 
 const QStringList kScenarios = {
     QStringLiteral("restore"), QStringLiteral("create"), QStringLiteral("close"), QStringLiteral("move"),
     QStringLiteral("split"), QStringLiteral("ratio"), QStringLiteral("keys"),
-    QStringLiteral("save"), QStringLiteral("cycle")};
+    QStringLiteral("save"), QStringLiteral("cycle"),
+    QStringLiteral("group"), QStringLiteral("batch-close")};
 
 struct Options {
     QVector<int> tabs;
@@ -53,6 +56,7 @@ struct Report {
     QJsonArray memory;
     QJsonArray cycle;
     QJsonArray save;
+    QJsonArray batchClose;
     QJsonArray createProgress;
     QVector<int> completedTabs;
 };
@@ -112,6 +116,13 @@ TabOptions benchTab(int index)
     options.contentType = QStringLiteral("bench");
     return options;
 }
+
+// Counts the contents that exist, also those already waiting for deletion.
+struct BenchContent final : QQuickItem {
+    BenchContent() { ++live; }
+    ~BenchContent() override { --live; }
+    static inline int live = 0;
+};
 
 // Items in the window's scene, the Quick counterpart of live widgets.
 int liveItemCount(const QQuickItem* item)
@@ -179,7 +190,7 @@ Options parseOptions(const QCoreApplication& app)
     const QCommandLineOption repeat(QStringLiteral("repeat"), QStringLiteral("Samples per scenario."),
         QStringLiteral("count"), QStringLiteral("30"));
     const QCommandLineOption scenario(QStringLiteral("scenario"),
-        QStringLiteral("all|restore|create|close|move|split|ratio|keys|save|cycle; repeatable."),
+        QStringLiteral("all|restore|create|close|move|split|ratio|keys|save|cycle|group|batch-close; repeatable."),
         QStringLiteral("name"));
     const QCommandLineOption out(QStringLiteral("out"), QStringLiteral("JSON output path; stdout when omitted."),
         QStringLiteral("path"));
@@ -214,7 +225,7 @@ std::unique_ptr<Workspace> openWorkspace()
     auto workspace = std::make_unique<Workspace>();
     workspace->manager = std::make_unique<WindowManager>();
     workspace->view = std::make_unique<QuickWorkspace>(*workspace->manager);
-    workspace->view->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    workspace->view->setContentFactory([](const TabOptions&, PaneId) { return new BenchContent; });
     WindowOptions options;
     options.title = QStringLiteral("Layout benchmark");
     options.size = QSize(1600, 1000);
@@ -456,6 +467,47 @@ QVector<double> measureSave(Workspace& workspace, int repeat, Report& report, in
     return samples;
 }
 
+// Taking a tab into a group of its own and back changes the split tree both ways.
+void measureGroup(Workspace& workspace, int repeat, Report& report, int tabs)
+{
+    auto& manager = *workspace.manager;
+    const TabId tab = workspace.tabs.at(middleIndex(workspace));
+    const GroupId origin = manager.model().groupForTab(tab);
+    QVector<double> created, removed;
+    for (int sample = 0; sample < repeat; ++sample) {
+        created.append(timed([&] { require(manager.moveTab(tab, origin, Placement::Right), "group: new group"); }));
+        require(manager.model().groupForTab(tab) != origin, "group: tab left its group");
+        removed.append(timed([&] { require(manager.moveTab(tab, origin, Placement::Center), "group: move back"); }));
+    }
+    addResult(report, QStringLiteral("group-create"), tabs, created);
+    addResult(report, QStringLiteral("group-remove"), tabs, removed);
+}
+
+// Closes many tabs in one call, before any deleteLater() request is served.
+QVector<double> measureBatchClose(Workspace& workspace, Report& report, int tabs)
+{
+    auto& manager = *workspace.manager;
+    const auto record = [&](const char* moment) {
+        report.batchClose.append(QJsonObject{
+            {QStringLiteral("tabs"), tabs}, {QStringLiteral("moment"), QLatin1String(moment)},
+            {QStringLiteral("privateBytes"), qint64(privateBytes())},
+            {QStringLiteral("items"), liveItemCount(workspace)}, {QStringLiteral("contents"), BenchContent::live}});
+    };
+    settleEventLoop();
+    record("before");
+    const int count = std::min(kBatchCloseTabs, int(workspace.tabs.size()) / 2);
+    QElapsedTimer timer;
+    timer.start();
+    for (int index = 0; index < count; ++index) require(manager.closeTab(workspace.tabs.takeLast()), "batch close");
+    const double closed = double(timer.nsecsElapsed()) / 1.0e6;
+    record("closed");
+    timer.restart();
+    settleEventLoop();
+    const double settled = double(timer.nsecsElapsed()) / 1.0e6;
+    record("settled");
+    return {closed + settled};
+}
+
 void recordCycle(Report& report, const Workspace& workspace, int tabs, int iteration)
 {
     drainDeferredDeletes();
@@ -492,7 +544,8 @@ void runScale(const Options& options, int tabs, Report& report)
 {
     const auto has = [&](const char* name) { return options.scenarios.contains(QLatin1String(name)); };
     const bool needsBuiltWorkspace = has("create") || has("close") || has("move") || has("split")
-        || has("ratio") || has("keys") || has("save") || has("cycle");
+        || has("ratio") || has("keys") || has("save") || has("cycle")
+        || has("group") || has("batch-close");
     if (needsBuiltWorkspace) {
         auto workspace = openWorkspace();
         const quint64 emptyBytes = privateBytes();
@@ -513,6 +566,8 @@ void runScale(const Options& options, int tabs, Report& report)
         run("keys", [&] { return measureKeys(*workspace, options.repeat); });
         run("save", [&] { return measureSave(*workspace, options.repeat, report, tabs); });
         run("cycle", [&] { return measureCycle(*workspace, report, tabs); });
+        if (has("group")) { progress(QStringLiteral("group"), tabs); measureGroup(*workspace, options.repeat, report, tabs); }
+        run("batch-close", [&] { return measureBatchClose(*workspace, report, tabs); }); // Last: it empties the workspace.
     }
     if (has("restore")) {
         progress(QStringLiteral("restore"), tabs);
@@ -547,6 +602,7 @@ QJsonObject reportJson(const Options& options, const Report& report)
         {QStringLiteral("memory"), report.memory},
         {QStringLiteral("cycle"), report.cycle},
         {QStringLiteral("save"), report.save},
+        {QStringLiteral("batchClose"), report.batchClose},
         {QStringLiteral("createProgress"), report.createProgress}};
 }
 

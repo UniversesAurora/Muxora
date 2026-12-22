@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Layout')][ValidatePattern('^[A-Za-z0-9._-]+$')][string]$Name,
     [string]$Tabs = '100,500,1000',
     [ValidateRange(1, 100000)][int]$Repeat = 30,
-    [ValidateSet('all', 'restore', 'create', 'close', 'move', 'split', 'ratio', 'keys', 'save', 'cycle')]
+    [ValidateSet('all', 'restore', 'create', 'close', 'move', 'split', 'ratio', 'keys', 'save', 'cycle', 'group', 'batch-close')]
     [string[]]$Scenario = @(),
     [switch]$Visible,
     [string]$QtRoot
