@@ -9,7 +9,7 @@
 - 重入保护必须保留：宿主回调可能在任何 `emit` 或 `setFocus` 中同步销毁 `WindowManager`；每次回调后的 `QPointer` 检查不能删。
 - 模型的“候选副本 + 校验”原子性是正确性基础。快速路径只能用于不改变成员关系（哪个标签在哪个组、哪个窗格在哪个标签）的操作，并且要证明不变量不会被破坏。
 
-**步骤顺序**：1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.8；1.7 之后依次做 1.11、1.12（两者都改 `tab_content.cpp`／刷新路径，串行）；1.9、1.10 与其余步骤独立。
+**步骤顺序**：1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.8；1.7 之后做 1.11（1.12 已随 Quick 迁移满足）；1.9、1.10 与其余步骤独立。
 
 **基准的实际跑法（1.4–1.6）**：与 1.1–1.3 相同（`bench-release` 构建、offscreen、100／500／1000 档、每场景 30 次、不含 `cycle`），由临时脚本按 `bench.ps1` 的配置构建后运行。1.4-before 在合并后的 `main`（`151f752`）上重新测量：1.3-after 那次运行之后 `main` 又合入了状态栏高度改动，模块代码不完全相同。之后每一步的 before 就是上一步的 after（代码相同，没有重跑）。运行期间不编译，其他工作只读写文件。1.6b 的最终 after 用 `pwsh ./tools/bench.ps1 -Name 1.6b-after` 跑完整基准（含 `cycle`），这时一次只要 30 分钟左右。
 
@@ -478,53 +478,34 @@
 
 ## 1.8 启动时恢复会话对象，界面按需创建
 
-> 用户要求恢复后所有连接都在（[启动时恢复会话设计](../../design/session-restore-design.md) §3），所以：**会话对象（连接、终端状态）在恢复时为全部标签立即创建，只有界面控件按需创建。**
+> 用户要求恢复后所有连接都在（[启动时恢复会话设计](../../design/session-restore-design.md) §3），所以：**会话对象（连接、终端状态）在恢复时为全部标签立即创建，只有界面项按需创建。**
 
-**目标**：恢复布局时，窗口系统把全部标签的内容描述一次性交给宿主，宿主据此立即创建全部会话对象；每个窗格的界面控件在第一次显示时才通过工厂创建。
+**目标**：恢复布局时，窗口系统把全部标签的内容描述一次性交给宿主，宿主据此立即创建全部会话对象；每个窗格的 Quick 内容项在第一次显示时才通过工厂创建。
+
+**现状**（2026-12 核对）：标签页的外壳已按需创建，但内容项没有。恢复时 `QuickWorkspace` 的 `prepareRestoredContent()` 为快照里的每个窗格调用工厂，任何一个失败就整体回滚；之后 `sync()` 也为模型里每个还没有内容的窗格调用工厂。
 
 **前置**：1.7。
 
-**涉及文件**：`window_manager.hpp`（新类型与重载）、`layout_persistence.cpp`（`restoreLayout`）、`window_manager.cpp`（`createContent`、新增 `ensurePaneContent`）、`src/app/main.cpp`（启用）、`src/workspace_host/placeholder_content.cpp`（占位内容拆成“对象 + 视图”，用来验证路径）、外部宿主夹具。
+**涉及文件**：`window_manager.hpp`、`layout_persistence.cpp`（`restoreLayout`）、`quick_workspace.{hpp,cpp}`（`prepareRestoredContent`、`commitRestoredContent`、`sync`）、`quick/content_host.*`、`src/app/layout_file.cpp`（启用）、`src/workspace_host/`（占位内容拆成“对象 + 视图”，用来验证路径）、外部宿主夹具。
 
 **实现**：
 
-1. 新增：
+1. `restoreLayout` 增加一个选项参数，带 `contentRestored` 回调：模型提交后、创建任何内容项之前调用一次，列出全部窗格的 `TabId`、`PaneId`、`TabOptions` 和恢复后是否立即显示；可见的在前，其余按访问时间从近到远。不传选项时行为不变。
+2. 回调的约定写进头文件注释：宿主可以创建业务对象，但不能改布局，检测到 `stateId()` 变化时恢复失败并回滚；回调可能销毁管理器，按现有方式检查 `QPointer`。
+3. 宿主打开“按需创建”后，恢复准备和 `sync()` 只为将要显示的窗格调用工厂，其余在标签页第一次显示时创建，每个窗格只调用一次。宿主用 `PaneId` 找到恢复时已建好的会话对象，返回它的视图。
+4. 恢复的事务保证跟着变：可见内容创建失败仍整体回滚；之后按需创建失败时，窗格里显示“无法创建内容”，并通过 `commandFailed` 报告。
+5. 关闭从未显示的标签时不调用工厂，宿主在关闭通知里按 `PaneId` 释放会话对象。取内容项的接口对这类窗格返回空，宿主不能用它判断会话是否存在。
+6. 窗格第一次显示时，现有的内容可见性通知照常发出，宿主据此把该会话提到连接队列队首（阶段 7.10）。
 
-   ```cpp
-   struct RestoredContent {
-       TabId tab; PaneId pane; TabOptions options;
-       bool visible = false;          // 恢复后是否立即显示（各窗口的活动标签、可见窗格）
-   };
-   struct RestoreOptions {
-       bool deferWidgets = false;     // true：界面控件在第一次显示时才创建
-       // 模型提交后、创建任何控件之前调用一次。顺序：可见的在前，其余按 visitedOrder 从近到远。
-       std::function<void(const QVector<RestoredContent>&)> contentRestored;
-   };
-   OperationResult restoreLayout(const QJsonObject& snapshot, const RestoreOptions& options);
-   ```
+**测试**（加进 `quick-workspace-content`，恢复的事务用例放在原套件）：
 
-   原 `restoreLayout(snapshot)` 等价于 `deferWidgets = false` 且不调用 `contentRestored`，现有宿主行为不变。
+- 50 个标签、两个窗口的布局恢复时，回调只调用一次、包含全部窗格、顺序正确，工厂只为可见窗格调用；逐个激活后各调用一次，内容身份稳定。
+- 关闭从未显示的标签不调用工厂，关闭通知包含它的 `PaneId`。
+- 回调中修改布局时恢复失败、模型回到恢复前；回调中销毁管理器不崩溃。
 
-2. `contentRestored` 的契约（写入头文件注释）：只调用一次；回调中宿主可以创建业务对象，但不能修改布局（检测到 `stateId()` 变化时恢复失败并回滚）；回调可能销毁管理器，按现有方式检查 `QPointer`。
-3. 推迟的窗格：`d->descriptors` 保存描述，`d->panes` 中没有条目。私有 `QWidget* ensurePaneContent(PaneId)`：没有控件时调用工厂 `ContentFactory(options, pane)`——宿主用 `pane` 找到恢复时已经创建的会话对象并返回它的视图；然后按 `addTab` 中的方式设置属性、焦点策略、parent，插入 `d->panes`。工厂返回空指针时放一个“无法创建内容”的占位并通过 `commandFailed` 报告。
-4. `ensureTabView()`（1.7）在构建视图前，对该标签的每个窗格调用 `ensurePaneContent()`。
-5. `paneWidget(PaneId)`：启用 `deferWidgets` 时，从未显示过的窗格返回 `nullptr`。宿主不能用它判断会话是否存在。
-6. 关闭许可回调收到的标签可能包含没有控件的窗格；`approveClose()` 中 `contents` 记录为空指针，比较逻辑不变。关闭从未显示的标签时工厂不被调用；宿主在关闭通知中按 `PaneId` 释放会话对象。
-7. 宿主获得优先级变化：1.7 的内容可见性通知（`setContentVisibilityHandler`）在窗格第一次显示时发出，宿主据此把该会话提到连接队列队首（阶段 7.10）。
-8. 应用 `main.cpp`：恢复时传 `{.deferWidgets = true, .contentRestored = ...}`。占位内容拆成一个轻量对象（保存标题、类型、可编辑文字）和一个视图，用来验证“对象先建、视图后建、内容身份稳定”的整条路径。
+**验证**：上述套件、`view-state`、`tab-creation`、应用部署夹具（重启恢复）；基准 `restore` 场景前后对比。
 
-**测试**：
-
-- `restoredContentIsReportedOnceInPriorityOrder`：保存含 50 个标签、两个窗口的布局，恢复时 `contentRestored` 被调用一次，包含 50 项，可见项在前，其余按访问顺序。
-- `widgetsAreCreatedOnFirstShow`：工厂只为可见窗格调用；逐个激活其他标签后调用次数增加，同一窗格只调用一次，内容身份稳定。
-- `closingNeverShownTabsSkipsTheFactory`：关闭从未显示的标签，工厂不被调用，关闭通知包含其 `PaneId`。
-- `layoutChangesInsideContentRestoredAreRejected`：回调中修改布局，恢复失败且模型回到恢复前。
-- `managerDestroyedInsideContentRestored`：回调中销毁管理器，不崩溃。
-- 外部宿主夹具使用新重载一次。
-
-**验证**：`window-system.widgets`、`window-system.view-state`、`window-system.tab-creation`、新测试、应用部署夹具（重启恢复）；基准 create 场景前后对比。
-
-**状态**：未开始。
+**状态**：未开始。2026-12 按 Quick 呈现改写，原文写的是已删除的 Widgets 代码。
 
 ---
 
@@ -574,37 +555,25 @@
 
 **前置**：1.7（它改变哪些标签有视图，先做 1.7 再测才有意义）。
 
-**涉及文件**：`modules/window-system/benchmarks/layout_scale_benchmark.cpp`（`timed()`、`settleEventLoop()`、`recordCycle()`）、`tools/bench.ps1`；若决定优化，再加 `docking/dock_surface.cpp`（`updateInPlace()`、`rebuild()`）。
+**涉及文件**：`modules/window-system/benchmarks/layout_scale_benchmark.cpp`（`timed()`、`settleEventLoop()`、`recordCycle()`）、`tools/bench.ps1`；若决定优化，再加 `quick/dock_surface_item.cpp`（`sync()`、`syncGroup()`）和 `quick/quick_workspace.cpp`（`sync()`）。
 
 **实现**：
 
-1. 基准新增场景 `group`：100／500／1000 个标签时，把一个标签移到新组（新建组）再移回（删除组），各记录单次 `refresh()` 的 p50／p95。
-2. 基准新增场景 `batch-close`：在同一个函数调用里连续关闭 200 个标签，期间不调用 `processEvents()`，记录关闭前、全部关闭后（尚未处理延迟删除）、`settleEventLoop()` 之后三个时刻的私有提交和 `QObject`／`QWidget` 数。现有 `settleEventLoop()` 每次都会处理延迟删除，覆盖不到这种情况。
+1. 基准新增场景 `group`：100／500／1000 个标签时，把一个标签移到新组（新建组）再移回（删除组），各记录单次命令加工作区同步的 p50／p95。
+2. 基准新增场景 `batch-close`：在同一个函数调用里连续关闭 200 个标签，期间不调用 `processEvents()`，记录关闭前、全部关闭后（尚未处理延迟删除）、`settleEventLoop()` 之后三个时刻的私有提交和 `QObject`／`QQuickItem` 数。现有 `settleEventLoop()` 每次都会处理延迟删除，覆盖不到这种情况。
 3. 按 [工程设计 §4](../../development/engineering-design.md#4-响应速度与性能验收) 的 p95 ≤ 50 ms 判断：`group` 在 1000 个标签时超过就把就地更新扩展到结构变化（只替换变化的分割子树），先在本节补写子步骤再实现；`batch-close` 的峰值若明显高于关闭后的稳定值（写出倍数和绝对值），评估在没有嵌套刷新时直接删除，写明生命周期理由。都没有超标时只记录数字，不改实现。
 
 **测试**：基准场景本身；若改实现，按 1.6 的方式补“未变化的组和视图指针不变”的用例。
 
 **验证**：`pwsh tools/bench.ps1` 的前后两次结果，写进步骤状态和验证日志。
 
-**状态**：未开始。
+**状态**：未开始。2026-12 按 Quick 呈现核对：基准还没有 `group`、`batch-close` 两个场景，Quick 每次布局变化仍逐组同步，这一步仍需要做。
 
 ---
 
 ## 1.12 窗格分割器布局期间的重入
 
-**目标**：宿主在标签内部窗格分割器布局子控件期间（例如内容的 `resizeEvent`）同步修改同一标签的窗格树时，不删除正在布局的控件。来源：[1.4–1.6 发现](#发现1416) 中“布局过程中的重入”。
+**目标**：宿主在标签内部窗格分割器布局期间（例如内容尺寸变化的回调里）同步修改同一标签的窗格树时，不删除正在布局的对象。来源：[1.4–1.6 发现](#发现1416) 中“布局过程中的重入”。
 
-**前置**：1.11（都改刷新路径，串行）。
+**状态**：不需要单独做，已随 Quick 迁移满足（2026-12 核对）。标签组和窗格共用 `SplitTreeItem`：布局期间收到的修改只记下来，当前一轮在回调返回后用最新的树重新开始，分隔条在一轮结束后才删除，内容项由 `ContentHost` 持有。用例是 `quick-split-tree` 的 `geometryCallbacksCanReplaceOrDestroyTheView` 和 `quick-workspace-lifecycle` 的 `contentResizeMayRemoveAnotherTabOrGroup`。
 
-**涉及文件**：`panes/tab_content.cpp`（`rebuild()`）、`window_manager.cpp`（`geometryUpdateDepth`、`refresh()`）、组级分割器已有的 `SplitterLayoutPass`。
-
-**实现**：
-
-1. 先写失败用例：两个窗格的标签，内容在第一次 `resizeEvent` 里调用 `splitPane()` 或 `closePane()` 修改同一标签；在修复前确认它崩溃或在诊断构建（6.4）下报告释放后使用。
-2. 参照 `SplitterLayoutPass`，窗格分割器布局期间把旧树的删除推迟到布局结束（`deleteLater()` 或在 pass 结束后重建），保证正在布局的分割器和窗格框在本次调用返回前仍然有效。
-
-**测试**：`paneLayoutReentryKeepsWidgetsAlive`：上述场景在 Release 和 Debug 下都不崩溃，模型通过 `validate()`，最终窗格数正确。
-
-**验证**：新用例所在套件、`pane-settings`、`memory-lifecycle`。
-
-**状态**：未开始。

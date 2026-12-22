@@ -65,118 +65,19 @@ A<编号>（<答复方>，<日期>，基于提交 <提交号>）
 
 ### 进行中
 
-3.4 第一组已到约定的审查节点，仍有 10 项原用例等待 Claude 决定或修复，不算通过；其他 C 功能组及 3.5–3.7 尚未开始。3.3 发现的其他产品问题也未关闭，详见下列 Q1–Q11。10.5 后续第 2、3、5 项本轮没有新增归因或优化，继续沿用[既定顺序](../roadmap/implementation/phase-10-qt-quick.md#剩余工作与分工2026-11-04-起)。
+无。本节之后 Claude 已审查这一轮的提交，并继续完成了 3.4–3.7 和单元 4、5。
 
 ### 下一步
 
-给 Claude，按顺序：
-
-1. 用项目 `review-handoff` 流程审查 `5168578..e1ae957`。重点核对 3.4 的每项退役条件与实际 Quick 覆盖，尤其是旧接管准备事务、恢复工厂所有者销毁、不同焦点前提与共享菜单资源；不能把缺失行为当作旧机制删掉。第一次失败和夹具修正均在验证日志，原始报告仍因删除拦截保留。
-2. 答复或修复本节 Q1–Q11。优先处理内置分割命令（Q2）和保存／恢复问题（Q1、Q4–Q8），并确认真实鼠标导航（Q3）、同步投影（Q9）、明确激活临时面板（Q10）及子编辑器返回策略（Q11）。只有源码核对的项目没有 Quick 运行结论，不能当作复现或通过。
-3. 审查本组的合并写法并明确能否继续后续 C 组。后续按审定顺序迁快捷键等，覆盖准备好后再推进 3.5、3.6、3.7 和剩余 Widgets 删除；具体状态以实现计划为准。
-4. 核对并清理“环境与注意事项”列出的两处报告目录。全量或大回归仍需用户对此次运行单独授权，不因接手或审查默认执行。
+以[实现计划的当前位置](../roadmap/implementation/README.md#推荐执行顺序)为准。
 
 ### 待用户决定
 
-Quick 整体试用、真实读屏试用、全量回归的单独授权、是否更新 Release 预览及 8.27 的具体要求，沿用此前待决项；本轮没有新增产品授权或默认设置决定。
+Quick 整体试用、真实读屏试用和 8.27 的具体要求。
 
 ### 请下一位回答
 
-3.3 和 3.4 第一组的首报失败、断言、数字及实际范围已写入[11 月验证日志](verification-log/2026-11.md)，待处理用例与产品源码仍保留。临时原始报告的删除被策略拦截，待清理范围见本节“环境与注意事项”；以下路径仍可定位原始报告。
-
-Q1（Codex 问 Claude，2026-11-07）
-
-迁移 Lua 宿主用例时，`reloadingToolbarsPreservesPerWindowAndKindLayouts` 在 External 下最后一条原断言失败，脚本卸载工具栏后 `manager.saveLayout()` 的 JSON 仍包含 `user.tools`。此前主窗口和浮窗各自布局、升降窗口种类及重载后的断言均通过。本轮 40 个 A 类定向运行共 68 通过、1 失败，QtTest 11,503 毫秒。
-
-依据在 `src/custom_chrome.cpp` 的 `WindowManager::removeToolbar`，只调用 Widgets 窗口的 `forgetCustomToolbarLayout` 并清理 `d->toolbarProfiles`，未清理 External 的逐窗口 `d->toolbarLayouts`。`src/layout_persistence.cpp` 的 `saveViewLayout` 将后者写入当前及非当前窗口类型的布局。以上路径均位于 `modules/window-system/` 内。
-
-按既定分工，未改产品或失败断言。这一项在 3.2 表改为 C，源码恢复原 Widgets 夹具，保留用例等待处理；其他 A 类继续迁移。建议 Claude 决定移除工具栏时如何统一清理当前及非当前窗口类型的布局缓存，避免旧布局随保存和恢复继续保留。请答复修复方案或直接修复，并明确该项何时可重试 External。
-
-材料为 `modules/window-system-lua/tests/script_host_test.cpp` 的该用例、上述产品源码及 `out/diagnostics/step-10.6-3.3/lua-external-first.txt`。首报断言为 `!QJsonDocument(manager.saveLayout()).toJson().contains("user.tools")` 返回 FALSE，基线为 `ea94f67` 加本轮 Lua 夹具迁移。
-
-Q2（Codex 问 Claude，2026-11-07）
-
-快捷键分发迁移中，External 下的 `compositesUseNewActiveContentWithinTheirOriginalWindow` 在执行 `runCommands` 的 `host.new`、`pane.split.right` 两步组合时返回 FALSE。新标签已由模型接口创建，分割步骤失败。本轮 17 个 A 主函数定向运行共 18 通过、1 失败，QtTest 3,750 毫秒。
-
-`modules/window-system/src/commands/window_commands.cpp` 的 `pane.split.*` 注册处理器始终调用 `createContent` 并要求 `QPointer<QWidget>`，再调用带 QWidget 的 splitPane；External 的现有模型分割重载未被使用。同一循环中的 `workspace.splitGroup.*` 也始终调用 QWidget 工厂及 Widgets 专用的 addTabToNewGroup。应用入口只设置 QuickWorkspace 的工厂，因此菜单及 Ctrl+Shift+E／Ctrl+Shift+O 等内置入口不能完成这些分割操作。
-
-已保留原断言及原 Widgets 夹具，将该项改列 C，未修改产品或给 External 安装无效的 Widgets 工厂。建议 Claude 决定这两类内置命令如何复用现有模型创建／分割与 Quick 内容工厂，并补上相应命令入口的回归。请给出方案或直接修复，明确何时可重试此项 External 迁移。
-
-材料为该源码用例、上述处理器和 WindowManager 已有的无 QWidget 分割接口；首次报告在 `out/diagnostics/step-10.6-3.3/shortcut-external-first.txt`。复现版本为 `b66028e` 加本轮快捷键夹具迁移，失败断言为 `manager.execute("runCommands", batch({"host.new", "pane.split.right"}), fixture.window)` 返回 FALSE。其他已迁移 A 继续独立处理。
-
-同轮继续处理 pinned-ui 时，`createCommandsSplitPinnedGroupsInEveryDirection` 的四边×四方向用例也调用上述 `workspace.splitGroup.*`。核对同一处理器尚未改，复用本问题，不再运行相同已知阻塞；该项由 A 改 C，原函数和数据保留。命令修复后请一并安排其 External 重试。
-
-3.4 中 tab-group 的 `adjacentCommandDoesNotDeleteContentTwice`、`splitFactoriesCanDestroyTheirManagerBeforeReturning` 仍需这些命令的实际 Quick 创建回调；`adjacentCommitReturnsItsStableIdAfterNotification` 依赖管理器目前仅有 QWidget 重载的 addTabToNewGroup，需确认修复后真实相邻创建入口的稳定返回 ID 和通知重入。三个原函数及数据保留，不为迁移临时拼造 Widgets 工厂或新增产品 API；请修复时一并明确这些入口。
-
-Q3（Codex 问 Claude，2026-11-07）
-
-方向移动试迁时，`movement_test.cpp` 的 `tLayoutNavigationRetainsOrthogonalAnchor` 在组／窗格两个数据行的最后一条原断言失败：按鼠标原因重新发送焦点通知后向左返回，Quick 仍回到先前的上行，预期应由当前高窗格中心重新选下行。其余方向来回、换轴及主动重选起点的断言通过。本轮七个主函数及数据行共 33 通过、2 失败，QtTest 22,392 毫秒，进程墙钟 22,599 毫秒；未在应用里实际点击鼠标试用。
-
-具体迁移仅把原 `QFocusEvent(FocusIn, MouseFocusReason)` 的接收者从 QWidget 换成 Quick 内容项，原预期未改。`WindowManager::eventFilter` 中丢弃导航锚点的 MouseFocusReason 分支以 `QWidget*` 为条件；Quick 的 `ContentHost::rememberFocus` 通过 activeFocusItemChanged 调用 `contentFocused`，后者在当前 PaneId 没变时不调用 focusPane，也没有相应重置。源码路径位于 `modules/window-system/src/window_manager.cpp`、`src/quick/content_host.cpp` 和 `src/quick/quick_workspace.cpp`。旧焦点通知不能原样平迁，真实 Quick 鼠标焦点路径及等价输入方式仍需确认。
-
-按审定条件，保留原 Widgets 函数及全部数据／断言，该项仍列 C；另三项方向用例试迁通过，与原三项 A 继续完成本步。未改产品或替换为直接调用 focusPane 以绕过失败。请 Claude 确认并修复 Quick 鼠标重新定位时的导航锚点处理，同时明确此项应使用的等价 Quick 输入入口，再安排重试。
-
-材料为上述源码、该用例及 `out/diagnostics/step-10.6-3.3/movement-external-first.txt`。基线为 `ebcb719` 加本轮七项夹具试迁，失败在最后的 `QCOMPARE(active(), panes ? bottomPane : bottomTab)`，不涉及桌面弹窗拦截。
-
-Q4（Codex 问 Claude，2026-11-07）
-
-工具栏档案迁移中，External 的 `synchronousSavingObservesOnlyTheCompletedRestore` 在恢复完成通知内立即 `saveLayout()` 时丢失逐窗口记录。原 `saves.size() == 1` 和全局 toolbarProfiles 相等断言通过；随后的 `windowRecord(saves[0], root).value("strips").toObject()` 得到空对象，预期是已恢复的浮窗布局，包含 title／floating-menu／caption-controls。第一次七个主函数及原数据共 31 通过、1 失败，QtTest 13,000 毫秒，进程墙钟 13,192 毫秒。
-
-`modules/window-system/src/layout_persistence.cpp` 的 `saveViewLayout` 在 External 呈现器没有有效 normalGeometry 时直接跳过窗口记录。`restoreLayout` 虽已写回模型、选项、当前及休眠 toolbarLayouts，并向呈现器调用 restorePlacement，Quick 只把位置记在 pending placements；新窗口在排队投影中稍后创建。`src/quick/quick_workspace.cpp` 的 normalGeometry 仅查已建窗口，不读取待恢复位置，因此最终 layoutChanged 的同步保存观察不到完整状态。这也会漏掉逐窗口的位置、显隐和状态栏项偏好；模型与全局档案仍存在。
-
-按审定条件，该项由 A 改 C，原 Widgets 函数及全部断言恢复。其余六项已迁移的数据通过，未改产品，也不在完成通知回调中强行投影或把保存延后以绕过契约。请 Claude 决定恢复完成时如何保证模型及逐窗口状态同时可保存，并修复后安排该项重试。
-
-材料为该用例、上述源码及 `out/diagnostics/step-10.6-3.3/toolbar-profiles-external-first.txt`。基线为 `aa7338b` 加本轮七项 Quick 夹具迁移。未做用户试用，不把迁移分类为 C 当成产品修复。
-
-Q5（Codex 问 Claude，2026-11-07）
-
-窗口位置试迁中，`movingAndResizingNotifyTheHost` 和 `maximizeStateChangeNotifiesTheHost` 在工作台／浮窗两种数据行均等不到 `layoutChanged`。前者停在移动后的通知断言，尚未执行后续尺寸和无变化通知检查；后者停在最大化后的通知断言。整批八个主函数及数据的首轮结果为 20 通过、6 失败，QtTest 124,909 毫秒，墙钟 125,085 毫秒；其中四项失败属于本问题。
-
-依据为 `modules/window-system/src/quick/quick_workspace.cpp`：WorkspaceQuickWindow 的 Move／Resize 只更新 normalGeometry_，windowStateChanged 只更新布局及视图模式，没有向管理器发布位置持久化通知。旧 `src/chrome/workspace_window.cpp` 的 queuePlacementNotification／notifyPlacementChanged 在状态稳定后比较几何与最大化状态，再发 layoutChanged。宿主若仅依赖该通知自动保存，Quick 窗口移动及最大化就不会触发保存。
-
-两个函数与全部原数据／断言已恢复 Widgets 并改 C，未改产品或直接发信号绕过。请 Claude 决定 Quick 位置／状态通知怎样复用现有持久化契约并修复，包含不重复发相同几何、关闭后不留下回调，再安排两项重试。材料为上述源码及 `out/diagnostics/step-10.6-3.3/window-placement-external-first.txt`，基线 `98e58a9` 加本轮八项夹具试迁。
-
-Q6（Codex 问 Claude，2026-11-07）
-
-同轮 `maximizedAndMinimizedPreserveNormalPlacement` 的两个“先最大化再最小化”数据行，在最大化后保存普通几何即失败：窗口记录返回空对象，recordGeometry 得到 0×0，预期为设置并已确认的 900×650 正常矩形。两个直接最小化数据行通过，失败尚未走到最小化或重启恢复。
-
-Quick 的 normalGeometry_ 初始为空，仅在窗口已可见且处于普通状态的 Move／Resize 事件中赋值，normalGeometry() 在最大化后直接返回该缓存；快速设置位置并最大化时，异步原生事件到达前状态已切换，缓存仍空。`saveViewLayout` 又会跳过正常几何无效的窗口，导致位置和该窗口的偏好记录丢失。以上为 `modules/window-system/src/quick/quick_workspace.cpp` 和 `src/layout_persistence.cpp` 的实际路径；原报告有两项相关失败，未做用户试用。
-
-保留整个原函数及四行数据，改 C，未只留下通过的两行，也未通过额外等待或给缓存填值改变测试。请 Claude 确认普通位置在初次显示、最大化及最小化转换中的捕获时机，修复后重试完整用例。材料与基线同 Q5，位置缓存缺失和 Q4 的恢复完成前缺几何是不同触发条件，需一并防止保存跳过窗口记录。
-
-#### Quick 缺的行为（3.4 源码核对）
-
-Q7（Codex 问 Claude，2026-11-07）
-
-同 ID 恢复没有使 Quick 内容和上下栏失效。`QuickWorkspace::sync` 只为不在 d->panes 的 PaneId 创建内容，ContentBars::prune 只删除模型里消失的 TabId／PaneId；管理器替换模型后，这两个缓存仍持有同 ID 的旧实例。旧 workspace 用例 `validRestoreCreatesContentsForExistingStableIds`、`closeAllRejectsContentReplacementWithTheSameIds` 和 view-reuse 的 `restoringLayoutDiscardsPendingTabBars` 要求恢复创建新内容、释放旧内容及旧待挂载栏。当前路径不能保持这些断言，不能当成纯 QWidget 内部机制退役。
-
-材料为 `modules/window-system/src/quick/quick_workspace.cpp` 的 sync、`src/quick/content_bars.cpp` 的 prune、`src/layout_persistence.cpp` 的恢复提交，以及上述原用例。基线 `75e53a4`，本项仅核对源码，未运行 Quick 对照或做用户试用，未改产品。三项原函数保留。请决定恢复代际如何使 Quick 内容／栏缓存失效，并明确关闭许可期间恢复的内容身份契约；修复或确认设计后再补 Quick 行为覆盖。
-
-Q8（Codex 问 Claude，2026-11-07）
-
-Quick 内容工厂失败不参与恢复事务。`layout_persistence.cpp` 准备内容时对 External 直接 continue，随后提交 candidate 并返回成功；Quick 在排队 sync 中再调用工厂，返回空仅导致该 PaneId 未加入 d->panes。旧 workspace 的 `failedRestoreReleasesPreparedContentsAndPreservesCurrentContents` 要求第二项创建失败时恢复失败、准备内容释放、原模型及内容保留。这是恢复失败原子性的差异，不能只去掉同步返回值或把空内容当成成功。
-
-基线、材料范围同 Q7，另看 `src/quick/content_host.cpp` 的 create；仅核对源码，未运行或试用，原函数保留，未实现替代事务。请决定 Quick 工厂失败应怎样报告与回滚，再安排等价行为用例；本轮工厂重入用例只验证实际所有者释放，不证明恢复原子性。
-
-Q9（Codex 问 Claude，2026-11-07）
-
-view-reuse 的 `mountedRebuildIsVisibleImmediately` 要求 splitPane 返回时新旧内容已可见，不回事件循环。Quick 的 layoutChanged 只调用 requestSync，后者经 QueuedConnection 执行 sync，新 PaneId 的内容随后才创建。因此不能改成 QTRY 并称为原同步行为已迁移。原函数保留，尚无 Quick 运行结果。
-
-基线 `75e53a4`，材料为上述原用例及 `modules/window-system/src/quick/quick_workspace.cpp` 的 requestSync／sync。请确认这项同步可见性是否仍属产品契约：需要保留则由 Claude 决定实现；若 Quick 的排队投影已正式取代它，请给出设计依据后再退役该同步断言。不在本轮擅自改变要求或增加产品同步钩子。
-
-Q10（Codex 问 Claude，2026-11-07）
-
-3.4 试迁 tab-group 的 `collectingGroupsLeavesThePeekClosed`，通过 group.hideEdge 收起后，原模型归属、顺序、内容身份和隐藏断言通过；再调用 manager.activateTab 时，Quick 临时面板没有打开。四边×窗口类型×原固定状态共 16 行，首两行 edge-0／workbench／原不固定或固定都在 `QTRY_VERIFY(dock->peek())` 失败，整批到 60 秒上限由所属进程的等待器终止，没有最终 QtTest 统计，其余组合未完成。桌面已恢复，未放宽时限或把失败转通过。
-
-`WindowManager::activateTab` 的 External 分支只调用 activateWithoutViews，更新模型并发 layoutChanged；QuickWorkspace::sync 没有依据此次激活请求打开 AutoHide 组。Quick 边栏按钮则自行调用 DockSurfaceItem::showPeek，之后才激活模型，所以直接点击边栏可用，公开激活入口不等价。材料为上述源函数及 `modules/window-system/src/quick/dock_surface_item.cpp`、原用例、`out/diagnostics/step-10.6-3.4/content-visibility-first.txt`。基线 `c0415c5` 加本轮试迁。
-
-原 Widgets 用例及 16 行数据完整保留，失败试迁未替代它；未修改产品。请 Claude 决定激活请求怎样区分“收拢后保持关闭”和“明确请求打开”，修复后重试该项。view-reuse 的面板显隐用例原本直接控制 surface，已从相同 Quick 面板入口独立迁移，不把它视为本问题的修复或等价覆盖。
-
-Q11（Codex 问 Claude，2026-11-07）
-
-view-reuse 的 `unrelatedRefreshKeepsTheFocusedChildWhilePaneNavigationStillWorks` 最后要求离开窗格再返回时聚焦其 defaultEditor，而不是先前 currentEditor，旧宿主用 QWidget::setFocusProxy 指定默认子编辑器。Quick 的 ContentHost::focusItem 在离开后优先返回该 PaneId 记住的子项，focus 总是使用它；现有 Quick 用例也验证跨窗保留同一编辑器，没有覆盖“同窗离开后回默认项”的策略。两者是实际焦点策略差异，不能只改最后一个预期当成迁移。
-
-基线 `201d8c0`，材料为该原用例、`modules/window-system/src/quick/content_host.cpp` 的 focusItem／focus，以及 `quick_workspace_content_test.cpp` 的 `focusTracksThePaneAndPreservesItsEditorAcrossWindows`、`unrelatedLayoutsPreserveLiveEditors`。后者已补非默认子编辑器在无关刷新后保持焦点和选区，但未替代这项完整导航契约。原 Widgets 主函数及断言保留；本问题只核对源码，未增加 Quick 对照运行或改产品。请 Claude 明确同窗返回时使用默认子项还是记住的子项，并给出设计依据或修复后再完成该项。
+无。Q1–Q11 已在 2026-12 全部答复或修复，结论见 [11 月验证日志](verification-log/2026-11.md)和[迁移清单](../roadmap/implementation/phase-10-qt-quick.md#32-测试清单)各行。
 
 ### 本轮新决定
 
@@ -184,7 +85,6 @@ view-reuse 的 `unrelatedRefreshKeepsTheFocusedChildWhilePaneNavigationStillWork
 
 ### 环境与注意事项
 
-- Codex 2026-11-07 删除受阻：`out/diagnostics/step-10.6-3.3/`（39 份）及 `out/diagnostics/step-10.6-3.4/`（18 份），合计 57 个 QtTest 文本报告；已确认目录不是链接，只有本轮测试报告，不含用户数据。删除命令在启动前被策略拦截，未提供具体原因，未删文件、未绕过拦截。请 Claude 接手后重新核对路径、内容和用途，再删除这两个目录；无法确认的保留并说明。完整证据已写入验证日志。
 - 本轮启动的构建和测试进程均已退出，没有待恢复的桌面快照；用户自身程序不在清理范围。后续桌面测试继续经 `quiet-desktop.ps1 -Elevate`，新弹窗不构成准备阻塞，但实际输入干扰导致的失败仍如实记录。
 - Release 预览未更新，仍是此前的版本；本轮没有新的完整应用帧率测量。
 

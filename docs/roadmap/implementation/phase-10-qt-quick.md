@@ -1044,7 +1044,7 @@
 | 编辑内容的身份、状态与输入 | 六项 workspace C 合并为两个 Quick 行为用例，原用例退役 | [记录](../../development/verification-log/2026-11.md#内容状态与转移的-c-类合并到-quick2026-11-07) |
 | 内容所有权与工厂重入 | 三项 workspace C 整理到 ContentHost 边界与 Quick 工作区工厂；旧同步恢复机制不移植 | [记录](../../development/verification-log/2026-11.md#内容所有权与工厂重入的-c-类整理2026-11-07) |
 | 非活动标签的上下栏 | workspace 一项与 view-reuse 两项 C 合并为一个三行 Quick 行为用例 | [记录](../../development/verification-log/2026-11.md#非活动上下栏的-c-类合并到-quick2026-11-07) |
-| 恢复事务与同步投影 | Q7／Q8 修复后四项合并为一个三行 Quick 恢复用例；同步投影一项按 Q9 决定退役 | [记录](../../development/verification-log/2026-11.md#内容恢复与同步投影的-c-类差异2026-11-07)、[交接 Q7–Q9](../../development/handoff.md#quick-缺的行为34-源码核对)、[Q7／Q8 修复](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03)、[Q9 决定](../../development/verification-log/2026-11.md#quick-投影不要求接口返回时已显示2026-12-03) |
+| 恢复事务与同步投影 | Q7／Q8 修复后四项合并为一个三行 Quick 恢复用例；同步投影一项按 Q9 决定退役 | [记录](../../development/verification-log/2026-11.md#内容恢复与同步投影的-c-类差异2026-11-07)、交接 Q7–Q9、[Q7／Q8 修复](../../development/verification-log/2026-11.md#恢复布局整体替换-quick-内容2026-12-03)、[Q9 决定](../../development/verification-log/2026-11.md#quick-投影不要求接口返回时已显示2026-12-03) |
 | 面板显隐与组激活 | view-reuse 一项 C 迁为实际面板／最小化通知；组收拢后激活面板的一项在 Q10 修复后迁到 Quick | [记录](../../development/verification-log/2026-11.md#面板显隐的-c-类与激活入口缺口2026-11-07)、[Q10 修复](../../development/verification-log/2026-11.md#明确激活时打开侧栏标签的临时面板2026-12-03) |
 | 内容复用 | 六项 C 合为一个五行 Quick 行为用例；两项旧框架／静态尺寸检查退役，非默认编辑器导航策略仍保留 | [记录](../../development/verification-log/2026-11.md#内容复用的-c-类合并与旧机制退役2026-11-07) |
 | 选择器取消 | tab-group 两项 C 合为四行 Quick 菜单取消行为，保存状态不变且不发布布局通知 | [记录](../../development/verification-log/2026-11.md#选择器取消的-c-类合并到-quick2026-11-07) |
@@ -1052,7 +1052,7 @@
 | 相邻创建准备与命令重入 | 三项旧 QWidget 准备机制退役；Q2 修复后另两项迁到 External、一项退役 | [记录](../../development/verification-log/2026-11.md#相邻创建的-widgets-准备机制退役2026-11-07)、[Q2 修复](../../development/verification-log/2026-11.md#内置分割命令接到-quick2026-12-03) |
 | 内容尺寸回调重入 | view-reuse 一项 C 的四种组合迁到 quick-workspace-lifecycle，保留管理器重入、幸存内容及后续可用性 | [记录](../../development/verification-log/2026-11.md#内容尺寸回调重入的-c-类迁到-quick2026-11-07) |
 | 内容与窗口资源 | memory-lifecycle 两项 C 合为 28 轮 Quick 资源用例，原生窗口、内容、栏释放及预热后窗口对象树有界 | [记录](../../development/verification-log/2026-11.md#内容与窗口资源循环的-c-类合并到-quick2026-11-07) |
-| 子编辑器导航策略 | 用户决定回到上次的子编辑器（Q11），view-reuse 一项退役，Quick 用例补上同窗返回的断言 | [记录](../../development/verification-log/2026-11.md#子编辑器返回焦点的-c-类差异2026-11-07)、[交接 Q11](../../development/handoff.md#quick-缺的行为34-源码核对)、[Q11 决定](../../development/verification-log/2026-11.md#回到窗格时焦点回到上次的子编辑器2026-12-03) |
+| 子编辑器导航策略 | 用户决定回到上次的子编辑器（Q11），view-reuse 一项退役，Quick 用例补上同窗返回的断言 | [记录](../../development/verification-log/2026-11.md#子编辑器返回焦点的-c-类差异2026-11-07)、交接 Q11、[Q11 决定](../../development/verification-log/2026-11.md#回到窗格时焦点回到上次的子编辑器2026-12-03) |
 | 动态菜单资源 | memory-lifecycle 两项 C 合入既有 Quick 菜单栏用例：100 轮不同 ID／路径、共享菜单和查询时自卸载，两种窗口实际释放 | [记录](../../development/verification-log/2026-11.md#动态菜单资源的-c-类合并及第一组整理收尾2026-11-07) |
 
 收尾（Claude）：核对 [浮窗设计](../../design/floating-window-design.md)、[窗口交互细则](../../design/window-interaction-design.md) 和标签栏设计里的行为在 Quick 版都有；用户试用；全量测试先取得单独授权；更新设计文档里关于 Widgets 的描述和预览说明。未完成全界面迁移、试用与帧测量时，不宣称整体 GPU 化或达到 GPUI 同级性能。

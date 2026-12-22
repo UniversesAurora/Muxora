@@ -108,37 +108,27 @@
 
 **目标**：临时展开面板的四条边、四个角都能调整大小；位置仍按现有对齐规则；面板贴窗口边缘时也能从外侧调整。
 
+**现状**（2026-12 核对）：Quick 的 `PeekItem` 有三个手柄：离侧栏远的一边、沿侧栏方向的一边和它们的夹角。手柄的尺寸计算已按方向写成通用形式。
+
 **前置**：8.1。
 
-**涉及文件**：`src/docking/peek_resize_handle.hpp`、`src/docking/dock_surface.{hpp,cpp}`（`showEdgeGroup` 中创建手柄的部分约 655–690 行，`placePeek()` 约 855–925 行）、`tests/peek_size_test.cpp`。
+**涉及文件**：`modules/window-system/src/quick/peek_item.{hpp,cpp}`（`ResizeHandle`、`setEdge()`、`relayout()`）、`quick/dock_surface_item.cpp`（面板放置）、`tests/quick_rail_test.cpp`。
 
 **实现**：
 
-1. `DockSurface` 中三个手柄成员（`peekResizeHandle_`、`peekSecondaryResizeHandle_`、`peekCornerResizeHandle_`）替换为 `std::array<QPointer<QWidget>, 8> peekHandles_`，下标对应 `Qt::Edges` 的八种组合（上、下、左、右、左上、右上、左下、右下）。保留原有三个对象名（`PeekResizeHandle`、`PeekHeightResizeHandle`／`PeekWidthResizeHandle`、`PeekCornerResizeHandle`）给原来对应的那三个手柄，现有测试不受影响；新增的五个使用 `PeekResizeHandle.<方向>` 形式的对象名。
-2. 尺寸计算改为“方向符号”：
+1. `setEdge()` 改为创建全部八个手柄。向远离面板中心的方向拖动为放大，贴边一侧同样适用；最小值沿用现有的 140×100。
+2. 位置规则不变（按触发标签对齐并限制在可用区域内），每次尺寸变化后重新放置。边的命中带宽 4，角 8×8，角优先于边，全部叠在面板边缘内侧，不增加留白。
+3. 悬停提示：悬停 300 毫秒后在对应的边画 2 像素高亮，拖动中保持，离开或松开后消失。属于新外观，由 Claude 做。
+4. 光标：上下边、左右边和两种对角各用对应的缩放光标，现有构造函数已有此逻辑。
+5. 键盘：现有“设置临时展开大小…”命令保留（8.4 后改为输入框模式）。
 
-   ```cpp
-   // 向远离面板中心的方向拖动为放大。
-   const int sx = edges & Qt::RightEdge ? +1 : edges & Qt::LeftEdge ? -1 : 0;
-   const int sy = edges & Qt::BottomEdge ? +1 : edges & Qt::TopEdge ? -1 : 0;
-   size.width  = sx ? qBound(140, initial.width()  + sx * delta.x(), QWIDGETSIZE_MAX) : initialPolicy.width;
-   size.height = sy ? qBound(100, initial.height() + sy * delta.y(), QWIDGETSIZE_MAX) : initialPolicy.height;
-   ```
+**测试**（`quick-rail`，数据驱动 4 个侧栏 × 8 个手柄）：
 
-   这与现有 `PeekResizeHandle::mouseMoveEvent` 的写法一致，只是推广到全部方向。贴边一侧（例如左侧面板的左边）同样适用：向左（远离中心）拖为放大。
-3. 位置：`placePeek()` 不变（仍按触发标签对齐并限制在可用区域内），每次尺寸变化后重新放置。手柄几何按八个方向分别计算：边的命中带宽 4，长度为对应边长减去两端角区；角为 8×8；全部叠在面板边缘内侧，不增加留白（与现有设计“调整区域叠在面板边缘”的约束一致）。
-4. 悬停提示：手柄悬停 300 ms 后，在面板对应边绘制 2 像素 `sash.hoverBorder`（阶段 2 之前用 `focus` 令牌）；拖动中保持；离开或松开后消失。实现为手柄自身的 `paintEvent`（手柄就在边上，直接画）。
-5. 光标：上下边 `SizeVerCursor`，左右边 `SizeHorCursor`，左上／右下 `SizeFDiagCursor`，右上／左下 `SizeBDiagCursor`（现有构造函数已有此逻辑）。
-6. 键盘：现有“设置临时展开大小…”命令保留（8.4 后改为输入框模式）。
+- 每个手柄向外拖 40 像素，对应维度增加 40（受最小值和可用区域限制），另一维度不变，向内拖则减小；拖动后位置符合对齐规则。
+- 左侧面板贴窗口左边缘时，面板左边的手柄可拖动且窗口宽度不变；在窗口可见边框外 2 像素处拖动，窗口宽度改变而面板宽度不变。
+- 原有三个手柄的断言保持通过。
 
-**测试**（`peek_size_test.cpp` 新增，数据驱动 4 个边 × 8 个手柄）：
-
-- 每个手柄向外拖 40 像素，对应维度增加 40（受最小值和可用区域限制），另一维度不变；向内拖则减小。
-- 拖动后面板位置符合对齐规则（与 `placePeek()` 的计算一致）。
-- 隐藏侧边栏、窗口非最大化、左侧面板贴窗口左边缘时：面板左边的手柄可拖动且窗口宽度不变；在窗口可见边框外 2 像素处按下拖动，窗口宽度改变而面板宽度不变（依赖 8.1；该行属于 `desktop` 层）。
-- 原有三个手柄的全部断言保持通过。
-
-**状态**：未开始。
+**状态**：未开始。2026-12 按 Quick 呈现改写。
 
 ---
 
