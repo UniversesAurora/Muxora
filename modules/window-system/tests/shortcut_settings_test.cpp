@@ -4,8 +4,8 @@
 // one command added, edited and removed on their own (runCommands
 // included), runCommands arguments checked before they apply and run in
 // their order, secondary bindings found by text and in conflicts, and
-// searching by recorded keys without running or editing anything. Drafts
-// kept against outside changes are in quick-settings.
+// searching by recorded keys without running or editing anything, and
+// drafts kept against outside changes.
 #include "quick_menu_test_support.hpp"
 
 #include <window_system/quick_workspace.hpp>
@@ -114,6 +114,7 @@ private slots:
     void runCommandsArgumentsAreCheckedAndRunInOrder();
     void secondaryBindingsCountInSearchAndConflicts();
     void recordedKeysSearchWithoutRunningOrEditing();
+    void aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt();
 };
 
 // After a combination, plain letters, digits and Tab continue the sequence
@@ -131,6 +132,11 @@ void ShortcutSettingsTest::aSequenceContinuesWithPlainLettersDigitsAndTab()
     QTest::keyClick(f.view, Qt::Key_Tab);
     QCOMPARE(capture->property("sequence").toString(), QStringLiteral("Ctrl+Alt+K, G, 7, Tab"));
     QVERIFY(capture->hasActiveFocus());
+    // Four strokes are a whole sequence; Backspace clears it to start anew.
+    QTest::keyClick(f.view, Qt::Key_Backspace);
+    QCOMPARE(capture->property("sequence").toString(), QString());
+    QTest::keyClick(f.view, Qt::Key_K, Qt::ControlModifier | Qt::AltModifier);
+    for (const auto key : {Qt::Key_G, Qt::Key_7, Qt::Key_Tab}) QTest::keyClick(f.view, key);
     QVERIFY(f.apply());
     QTRY_COMPARE(f.manager->commands().bindings(id).size(), original.size() + 1);
     QCOMPARE(f.manager->commands().bindings(id).first(), original.first());
@@ -293,6 +299,7 @@ void ShortcutSettingsTest::recordedKeysSearchWithoutRunningOrEditing()
     QCOMPARE(f.commandAt(0), QStringLiteral("test.recorded"));
     f.click(record);
     QTRY_VERIFY(!capture->isVisible());
+    QTRY_VERIFY(f.item("ShortcutSearch")->hasActiveFocus());
     QCOMPARE(f.count("ShortcutCommands"), 1);
     f.click(record);
     QTRY_VERIFY(capture->hasActiveFocus());
@@ -307,6 +314,26 @@ void ShortcutSettingsTest::recordedKeysSearchWithoutRunningOrEditing()
     QTRY_VERIFY(f.count("ShortcutCommands") > 3);
     QCOMPARE(executions, 0);
     QCOMPARE(f.manager->commands().bindings(QStringLiteral("test.recorded")), original);
+}
+
+// Keys being edited stay when the binding changes elsewhere, and can neither
+// replace nor remove it; choosing the command again shows the new binding.
+void ShortcutSettingsTest::aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt()
+{
+    ShortcutsFixture f;
+    QVERIFY(f.open());
+    const QString id = QStringLiteral("workspace.closeTab");
+    QVERIFY(f.search(id));
+    auto* capture = f.item("ShortcutCapture");
+    f.click(capture);
+    QTest::keyClick(f.view, F11.first, F11.second);
+    QVERIFY(f.manager->commands().setShortcut(id, QKeySequence(QStringLiteral("Ctrl+Alt+F9"))));
+    QTRY_VERIFY(!f.item("ApplyShortcut")->isEnabled() && !f.item("ClearShortcut")->isEnabled());
+    QCOMPARE(capture->property("sequence").toString(), QStringLiteral("Ctrl+Alt+F11"));
+    f.type(f.item("ShortcutSearch"), QStringLiteral("workspace."));
+    QTRY_VERIFY(f.count("ShortcutCommands") > 1);
+    QVERIFY(f.search(id));
+    QTRY_COMPARE(capture->property("sequence").toString(), QStringLiteral("Ctrl+Alt+F9"));
 }
 
 QTEST_MAIN(ShortcutSettingsTest)
