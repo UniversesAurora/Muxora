@@ -6,7 +6,7 @@
 
 1. 按 [开发环境](docs/development.md) 建立构建，新克隆的仓库执行一次 `git config core.hooksPath tools/hooks`。
 2. 读 [代码规范](docs/code.md)、[测试](docs/testing.md) 和涉及的 [产品设计](docs/README.md#产品设计)。
-3. 修缺陷时先写能复现的用例。
+3. 先写用例还是先写功能，修缺陷怎么写用例，见 [测试](docs/testing.md#什么时候写)。
 
 ## 提交改动
 

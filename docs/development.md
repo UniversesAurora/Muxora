@@ -2,13 +2,21 @@
 
 ## 工具链
 
-需要 PowerShell 7、Python 3.10 以上、Git，Visual Studio 2022 的 C++ 桌面开发工作负载，以及 Qt 6.12 的 MSVC 2022 64-bit 套件（用 Qt Online Installer 安装，包含 Linguist，CMake 和 Ninja 用 Qt 自带的）。SDK 放在仓库外。
+需要 PowerShell 7、Python 3.10 以上、Git，Visual Studio 2022 的 C++ 桌面开发工作负载，以及 Qt 6.12 的 MSVC 2022 64-bit 套件。Qt 用 Qt Online Installer 装在仓库外，安装时勾选 Linguist，以及 Tools 下的 CMake（3.25 以上）和 Ninja：脚本只用 Qt 目录里的 `Tools/CMake_64` 和 `Tools/Ninja`。
 
-`tools/toolchain.ps1` 供各脚本共用。它按 `-QtRoot` 参数、环境变量 `QT_ROOT`、仓库旁的 `../sdk/Qt/<版本>/msvc2022_64`、不提交的 `.local/sdk.json` 的顺序找套件，载入 Visual Studio 环境，核对编译器版本，编译器换了会先清空构建目录。首次配置会下载固定版本的 Lua 源码。
+新电脑第一次构建时用 `-QtRoot` 指到套件目录，以后不用再写：
+
+```powershell
+git config core.hooksPath tools/hooks
+$qtKit = "换成 Qt 安装目录/6.12.0/msvc2022_64"
+pwsh tools/build.ps1 -Configuration Debug -QtRoot $qtKit -Test -TestLabel "model|widget"
+```
+
+`tools/toolchain.ps1` 供各脚本共用。它按 `-QtRoot` 参数、环境变量 `QT_ROOT`、仓库旁的 `../sdk/Qt/<版本>/msvc2022_64`、不提交的 `.local/sdk.json` 的顺序找套件，载入 Visual Studio 环境，核对编译器版本，编译器换了会先清空构建目录。首次配置会下载固定版本的 Lua 源码。找到工具后，脚本把位置写进 `.local/sdk.json`。
 
 升级 Qt 时与旧版本并行安装，用单独的构建目录验证，通过后再切换。
 
-`.local/environment.md` 写明本机的 Qt 源码、调试符号、离线文档、编译器、调试器和 `reference/` 里各项目的位置。没有这个文件时到 Qt 根目录下找：`<版本>/Src/`、`Docs/`、`Examples/`，套件的 `bin/*.pdb`。
+`.local/` 不提交，新克隆里没有，缺了也能构建和开发。`.local/environment.md` 由助手在每台电脑上自己写，写明本机的 Qt 源码、调试符号、离线文档、编译器、调试器和 `reference/` 里各项目的位置。没有这个文件时到 Qt 根目录下找：`<版本>/Src/`、`Docs/`、`Examples/`，套件的 `bin/*.pdb`；`reference/` 里的同类项目需要时再浅克隆。
 
 ## 构建和运行
 
@@ -20,7 +28,7 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 | --- | --- |
 | `-Configuration Debug` / `Release` | 构建类型，产物在 `out/build/dev-debug`、`out/build/dev-release` |
 | `-QtRoot <path>` | 指定 Qt 套件 |
-| `-Test`、`-TestLabel <regex>` | 构建后跑测试；只跑某一层，见 [测试](testing.md#怎么跑) |
+| `-Test`、`-TestLabel <正则>`、`-TestName <正则>` | 构建后跑测试；只跑某一层；只跑某几个套件，见 [测试](testing.md#怎么跑) |
 | `-Run`、`-RunArguments <参数>` | 构建后启动并传参数。构建目录里的程序不带 Qt 运行库，要经 `-Run` 启动 |
 | `-Package` | 更新部署目录 |
 

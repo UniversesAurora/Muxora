@@ -27,7 +27,7 @@
 | 提交前，文档写了不少关于程序行为的说法 | 对照代码核对 | 应该叫 |
 | 手上的事做完了，对方的额度快重置还剩很多 | [只查问题的任务](plan.md#只查问题的任务) | 有余量才叫 |
 
-不叫的情况：改错字、改名、调整文档结构这类小改动；几分钟就能做完的；需要用户决定的；要占用桌面的测试。
+不叫的情况（“必须”的那一行除外）：改错字、改名、调整文档结构这类小改动；几分钟就能做完的；需要用户决定的；要占用桌面的测试。
 
 ## 派给谁
 
@@ -35,9 +35,9 @@
 | --- | --- | --- |
 | Claude | 架构、难题、写代码、界面外观 | 当主导，也可以被调用 |
 | Antigravity（agy） | 文档、界面文案、翻译等给人看的文字；也能写代码 | 只当主导 |
-| Codex | 审查、找问题、查资料、批量核对 | 被调用 |
+| Codex | 审查、找问题、查资料、批量核对 | 主要被调用；用户直接找它时一样当主导 |
 
-Codex 在别家额度不够时也可以写代码，但容易过度防御和膨胀：任务说明里写“最直接的实现，不加防御层”，写完由另一家检查。新的界面外观不交给它。
+Codex 在别家额度不够时也可以写代码，但容易过度防御和膨胀：任务说明里写“最直接的实现，不加防御层”，写完按下面的规则找人审查。新的界面外观不交给它。
 
 被调用时用的模型（当主导的那个由用户在应用里选），没列出的模型用户没点名就不用：
 
@@ -50,7 +50,7 @@ Codex 在别家额度不够时也可以写代码，但容易过度防御和膨�
 | Codex：查资料、批量核对 | `gpt-6.2-sol` | medium |
 
 - 先按擅长选。擅长的那个额度不够时，谁都可以顶上。
-- 写的人不审查自己的改动，尽量换一家来审。
+- 写的人不审查自己的改动。最好换一家来审；只有一种工具时，用它开一个没看过实现过程的新会话或子代理也算。两样都没有，就先不提交，在计划的“进行中”写明等审查，告诉用户，去做别的。
 - 派活前查额度：Codex 用 `python tools/codex-usage.py`；Claude 在桌面应用里用 `get_usage` 工具；其他的问用户。五小时额度剩不到两成，不派大任务；查不到就当作不确定，只派小任务或问用户。几个都合适时，选每周额度剩得多、重置得早的。
 - 不为用掉额度而多写代码。
 
@@ -82,40 +82,44 @@ Codex 在别家额度不够时也可以写代码，但容易过度防御和膨�
 
 ## 命令
 
-任务说明写进临时文件，从标准输入传入，避免引号和中文出错。在 Git Bash 里运行，耗时的放后台。每次调用在系统临时目录里新建一个目录放输入和输出，不和别的任务共用。
+任务说明写进临时文件，从标准输入传入，避免引号和中文出错。在 Git Bash 里从仓库根目录运行，对方才读得到 `AGENTS.md`；耗时的放后台。输入和输出放在每次新建的临时目录里，用完删掉：
+
+```bash
+d=$(cygpath -m "$(mktemp -d)")   # 任务说明写到 "$d/task.txt"
+```
 
 **Codex**
 
 ```bash
 # 新会话。实现任务改成 -s workspace-write；-s 不能省，用户的默认设置可能是完全放开。--json 的第一行里有 thread_id
-codex exec -s read-only -m <模型> -c model_reasoning_effort=<强度> --json -o reply.txt - < task.txt > events.jsonl
+codex exec -s read-only -m <模型> -c model_reasoning_effort=<强度> --json -o "$d/reply.txt" - < "$d/task.txt" > "$d/events.jsonl"
 # 继续已有的对话，沿用原来的目录和沙箱
-codex exec resume <thread_id> -m <模型> -c model_reasoning_effort=<强度> --json -o reply.txt - < followup.txt > events.jsonl
+codex exec resume <thread_id> -m <模型> -c model_reasoning_effort=<强度> --json -o "$d/reply.txt" - < "$d/followup.txt" > "$d/events.jsonl"
 ```
 
 **Claude**
 
 ```bash
 # 新会话。结果 JSON 里有 session_id 和 result。plan 是只读；实现任务改成 acceptEdits
-claude -p --permission-mode plan --model <模型> --effort <强度> --output-format json < task.txt > reply.json
+claude -p --permission-mode plan --model <模型> --effort <强度> --output-format json < "$d/task.txt" > "$d/reply.json"
 # 继续已有的对话；加 --fork-session 则另开分支，不改动原对话
-claude -p --resume <session_id> --permission-mode plan --model <模型> --effort <强度> --output-format json < followup.txt > reply.json
+claude -p --resume <session_id> --permission-mode plan --model <模型> --effort <强度> --output-format json < "$d/followup.txt" > "$d/reply.json"
 ```
 
 - 继续同一件事用 `resume`，对方记得之前的内容；审查用新会话，免得带着实现时的想法。
 - 不往用户正开着的对话里插话。需要它的上下文时另开分支，或者读它的记录。
-- 找旧对话：Codex 用 `codex-history` skill 或 `codex resume` 的列表，Claude 用 `claude --resume` 的列表。
+- 找旧对话：Codex 用 `codex resume` 的列表，Claude 用 `claude --resume` 的列表。
 - 撞到限额时 Claude 的 JSON 里 `is_error` 为真，`subtype` 仍是 `success`；Codex 看事件里的 `turn.failed` 和 `error`。
 - 登录过期会报错退出。把登录命令告诉用户，其间由主导自己做。
 
 **Antigravity（agy）**
 
-不从别的工具后台调用 `agy -p`：条款允许，但有账号因此被停用。它只当主导，由用户直接对话。别的主导想让它做事时，把任务说明写到 `.local/task.md`，请用户在它的对话里说“做 .local/task.md”。
+不从别的工具后台调用 `agy -p`：条款允许，但有账号因此被停用。它只当主导，由用户直接对话。别的主导想让它做事时，把任务说明写到 `.local/task.md`（没有这个目录就新建），请用户在它的对话里说“做 .local/task.md”。
 
 ## 换一个助手接着做
 
 进度只在仓库里，不在对话里，所以换人不需要交接文件。提交说明、计划的“进行中”和代码就是全部依据，解释不了的再查上一位的对话记录。
 
-- **快到限额**（五小时或每周用到八成）：主导不再开始新的大步骤，做完手上这步就提交，在“进行中”写明做到哪、下一步。没通过检查的改动留在工作区，也写进去。
-- **接手**：用户说“接着做”时，按 [工作方式](../AGENTS.md#工作方式) 的“开始”看清现状，工作区里没提交的改动先核对再继续。换回来的助手也这样做，不凭自己对话里的旧印象。
+- **快到限额**（五小时或每周用到八成）：主导不再开始新的大步骤，做完手上这一小步就提交并推送。计划里的步骤整个做完了，按平时的做法删掉；只做了一部分，在“进行中”写明做到哪、下一步。没通过检查的改动留在工作区，也写进去。
+- **接手**：用户说“接着做”时，按 [工作方式](../AGENTS.md#工作方式) 的“开始”看清现状，工作区里没提交的改动先核对再继续；换了电脑或重新克隆的，只看得到推送过的内容。换回来的助手也这样做，不凭自己对话里的旧印象。
 - 用户换人时，默认原来的助手已经停下。工作区有刚改过、没提交的文件时，写文件前先问用户：它是不是还在运行，有没有开着限额重置后自动继续。
