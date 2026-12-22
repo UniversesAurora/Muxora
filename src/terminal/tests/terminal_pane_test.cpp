@@ -1,0 +1,202 @@
+// A pane with a made-up program at its other end. Runs without a desktop, so
+// that it has a clipboard of its own and leaves the user's alone.
+#include "terminal/terminal_pane.hpp"
+
+#include <terminal_view/terminal_view.hpp>
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+using terminal_core::Size;
+using terminal_core::Terminal;
+
+namespace {
+
+struct Program {
+    TerminalTransport::Callbacks callbacks;
+    Size size;
+    QByteArray received;
+};
+
+class FakeTransport final : public TerminalTransport {
+public:
+    explicit FakeTransport(std::shared_ptr<Program> program) : program_(std::move(program)) {}
+    bool write(QByteArrayView bytes) override
+    {
+        program_->received += bytes;
+        return true;
+    }
+    void resize(const Size& size) override { program_->size = size; }
+    void close() override {}
+
+private:
+    std::shared_ptr<Program> program_;
+};
+
+} // namespace
+
+class TerminalPaneTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        programs_.clear();
+        error_.clear();
+        auto connect = [this](const Size& size, TerminalTransport::Callbacks callbacks,
+                              QString* error) -> std::unique_ptr<TerminalTransport> {
+            if (!error_.isEmpty()) {
+                *error = error_;
+                return nullptr;
+            }
+            auto program = std::make_shared<Program>(Program{std::move(callbacks), size, {}});
+            programs_ << program;
+            return std::make_unique<FakeTransport>(program);
+        };
+        window_ = std::make_unique<QQuickWindow>();
+        window_->resize(800, 600);
+        pane_ = new TerminalPane(std::make_unique<TerminalSession>(terminal_core::Options(), connect),
+                                 window_->contentItem());
+        window_->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window_.get()));
+        pane_->forceActiveFocus();
+        QVERIFY(programs_.isEmpty()); // It has no size yet.
+    }
+    void cleanup() { window_.reset(); }
+
+    void startsOnceItHasASize()
+    {
+        show();
+        QCOMPARE(programs_.size(), 1);
+        QCOMPARE(programs_.first()->size.columns, pane_->view().gridSize().columns);
+        const int before = programs_.first()->size.columns;
+        pane_->setSize({400, 300});
+        QCOMPARE(programs_.size(), 1);
+        QVERIFY(programs_.first()->size.columns < before);
+    }
+
+    void talksToTheProgram()
+    {
+        show();
+        output("hello");
+        QVERIFY(text().contains(u"hello"_s));
+        QTest::keyClick(window_.get(), Qt::Key_A);
+        QCOMPARE(programs_.first()->received, "a");
+        // Answers to questions of the program go the same way.
+        programs_.first()->received.clear();
+        output("\x1b[6n");
+        QCOMPARE(programs_.first()->received, "\x1b[1;6R");
+    }
+
+    void aPlannedEndClosesThePane()
+    {
+        show();
+        QSignalSpy close(pane_, &TerminalPane::closeRequested);
+        end({0, {}});
+        QTRY_COMPARE(close.count(), 1);
+    }
+
+    void anUnplannedEndStaysAndCanStartAgain()
+    {
+        show();
+        QSignalSpy close(pane_, &TerminalPane::closeRequested);
+        output("before\x1b[?1000h\x1b[?25l");
+        end({3, {}});
+        QTRY_VERIFY(text().contains(u"3"_s));
+        QCOMPARE(close.count(), 0);
+        QVERIFY(text().contains(u"before"_s));
+        // What the program had turned on is over.
+        QVERIFY(!pane_->session().terminal()->access([](Terminal& terminal) { return terminal.wantsMouse(); }));
+        QTest::keyClick(window_.get(), Qt::Key_A);
+        QCOMPARE(programs_.size(), 1);
+        QTest::keyClick(window_.get(), Qt::Key_Return);
+        QCOMPARE(programs_.size(), 2);
+        QCOMPARE(programs_.last()->received, "");
+        // A late word from the first program ends nothing.
+        end({0, {}}, 0);
+        QCoreApplication::processEvents();
+        QVERIFY(pane_->session().running());
+        QCOMPARE(close.count(), 0);
+    }
+
+    void saysWhyItDidNotStart()
+    {
+        error_ = u"No such shell"_s;
+        show();
+        QVERIFY(text().contains(error_));
+        error_.clear();
+        QTest::keyClick(window_.get(), Qt::Key_Return);
+        QCOMPARE(programs_.size(), 1);
+    }
+
+    void pastes()
+    {
+        show();
+        QSignalSpy question(pane_, &TerminalPane::pasteNeedsConfirmation);
+        QGuiApplication::clipboard()->setText(u"one"_s);
+        pane_->paste();
+        QCOMPARE(programs_.first()->received, "one");
+        programs_.first()->received.clear();
+        QGuiApplication::clipboard()->setText(u"one\ntwo\n"_s);
+        pane_->paste();
+        QCOMPARE(programs_.first()->received, "");
+        QCOMPARE(question.count(), 1);
+        pane_->pasteConfirmed(question.first().first().toString());
+        QCOMPARE(programs_.first()->received, "one\rtwo\r");
+    }
+
+    void copiesTheSelection()
+    {
+        show();
+        QGuiApplication::clipboard()->setText(u"old"_s);
+        output("word");
+        QVERIFY(!pane_->copy());
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"old"_s);
+        // A double click selects a word, and that copies it.
+        const QPoint at = pane_->view().mapToScene(pane_->view().cellRectangle(1, 0).center()).toPoint();
+        QTest::mouseClick(window_.get(), Qt::LeftButton, {}, at);
+        QTest::mouseDClick(window_.get(), Qt::LeftButton, {}, at);
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"word"_s);
+        // The right button pastes.
+        programs_.first()->received.clear();
+        QTest::mouseClick(window_.get(), Qt::RightButton, {}, at);
+        QCOMPARE(programs_.first()->received, "word");
+    }
+
+    void programsReplaceTheClipboard()
+    {
+        show();
+        output("\x1b]52;c;aGVsbG8=\x07");
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), u"hello"_s);
+    }
+
+private:
+    void show() { pane_->setSize({800, 600}); }
+    void output(QByteArrayView bytes) { programs_.last()->callbacks.received(bytes); }
+    void end(const TransportEnd& how, int program = -1)
+    {
+        programs_.at(program < 0 ? programs_.size() - 1 : program)->callbacks.ended(how);
+    }
+    QString text() const
+    {
+        return pane_->session().terminal()->access([](Terminal& terminal) {
+            terminal.selectAll();
+            const QString all = terminal.selectedText();
+            terminal.clearSelection();
+            return all;
+        });
+    }
+
+    QList<std::shared_ptr<Program>> programs_;
+    QString error_;
+    std::unique_ptr<QQuickWindow> window_;
+    TerminalPane* pane_ = nullptr;
+};
+
+QTEST_MAIN(TerminalPaneTest)
+#include "terminal_pane_test.moc"

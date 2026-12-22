@@ -81,15 +81,15 @@
     </message>
     <message>
         <source>Muxora 0.1.0
-First window system preview
+Preview
 
 Qt / Native C++, open source under MIT.
-Remote connections and file operations will follow after the window system is ready.</source>
+Remote connections and file operations are not available yet.</source>
         <translation>Muxora 0.1.0
-窗口系统首个预览
+预览版
 
 Qt / 原生 C++，MIT 开源。
-远程连接与文件功能将在窗口系统确定后接入。</translation>
+远程连接与文件功能还不能用。</translation>
     </message>
     <message>
         <source>Application services were closed</source>
@@ -282,6 +282,10 @@ Ctrl+Shift+D     移到轻量浮窗
 </translation>
     </message>
     <message>
+        <source>Open a terminal</source>
+        <translation>打开终端</translation>
+    </message>
+    <message>
         <source>Sessions · Layout preview</source>
         <translation>会话区域 · 布局预览</translation>
     </message>
@@ -348,10 +352,6 @@ Sessions, files, and transfers are layout placeholders. Remote operations will f
 也可以拖出轻量浮窗，再合并到其他窗口。
 
 会话、文件和传输区域目前用于试用布局，实际远程功能将在后续接入。</translation>
-    </message>
-    <message>
-        <source>Open a workspace tab</source>
-        <translation>打开一个工作区标签</translation>
     </message>
     <message>
         <source>Show all commands</source>
@@ -426,6 +426,66 @@ Sessions, files, and transfers are layout placeholders. Remote operations will f
     <message>
         <source>The saved layout could not be restored (%1), so the default layout is shown.</source>
         <translation>无法恢复保存的布局（%1），已显示默认布局。</translation>
+    </message>
+    <message>
+        <source>This shell is not installed any more.</source>
+        <translation>这个 shell 已不在电脑上。</translation>
+    </message>
+    <message>
+        <source>New terminal</source>
+        <translation>新建终端</translation>
+    </message>
+    <message>
+        <source>New terminal: %1</source>
+        <translation>新建终端：%1</translation>
+    </message>
+    <message>
+        <source>Copy from the terminal</source>
+        <translation>从终端复制</translation>
+    </message>
+    <message>
+        <source>Paste into the terminal</source>
+        <translation>粘贴到终端</translation>
+    </message>
+    <message>
+        <source>Close terminals?</source>
+        <translation>关闭终端？</translation>
+    </message>
+    <message>
+        <source>Still running: %1
+
+Closing ends these programs.</source>
+        <translation>仍在运行：%1
+
+关闭会结束这些程序。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Paste several lines?</source>
+        <translation>粘贴多行内容？</translation>
+    </message>
+    <message>
+        <source>The program may run each line as soon as it is pasted.</source>
+        <translation>粘贴后，终端里的程序可能立即逐行执行这些内容。</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>粘贴</translation>
+    </message>
+    <message>
+        <source>The program ended with code %1.</source>
+        <translation>进程已退出，代码 %1。</translation>
+    </message>
+    <message>
+        <source>The terminal could not be started: %1</source>
+        <translation>无法启动终端：%1</translation>
+    </message>
+    <message>
+        <source>Press Enter to start it again.</source>
+        <translation>按 Enter 重新启动。</translation>
     </message>
 </context>
 <context>

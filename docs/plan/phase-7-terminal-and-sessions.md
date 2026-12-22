@@ -54,83 +54,28 @@ U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用�
 
 **为什么先做本地终端**：不依赖网络和服务器，就能在真实应用中验证终端显示、输入、选区、复制粘贴、标题、链接、搜索，以及窗口系统的按键优先级、可见性通知、跨窗口移动不重建会话。SSH 终端（7.6）复用这里的终端内容控件，只替换传输层。
 
-**部署**：主程序一链接 `TerminalCore::Core`，`tools/build.ps1 -Package` 就要把 `ghostty-vt.dll` 和 PDB 一起带上，并加进 `tools/deployment.ps1` 的管理清单；`muxora.exe` 所在的构建目录也要有这个 DLL。
+### 7.3b 自建配置、附加设置与 Windows Terminal 来源
 
-### 7.3a 传输接口与 ConPTY 传输
-
-**产出**：`src/terminal/terminal_transport.hpp`（SSH 与本地共用的接口）、`src/platform/windows/conpty_transport.{hpp,cpp}`、`src/platform/windows/io_completion_pool.{hpp,cpp}`。
-
-**接口**：
-
-```cpp
-class TerminalTransport {          // 线程安全约定见注释：write/resize/close 可在 GUI 线程调用
-public:
-    virtual ~TerminalTransport() = default;
-    virtual bool write(QByteArray bytes) = 0;          // 有界队列；满时返回 false 并发出 backpressure 信号
-    virtual void resize(terminal_core::Size size) = 0;
-    virtual void close(CloseMode mode) = 0;            // Graceful：关闭输入并等待；Kill：结束进程树
-    // 回调在 I/O 线程触发，接收方负责转到会话的工作线程
-    std::function<void(QByteArray)> received;
-    std::function<void(TransportExit)> exited;         // 退出码或连接关闭原因
-};
-```
-
-**ConPTY 实现要点**：
-
-1. 管道：用 `CreateNamedPipeW`（名称含进程 ID 与随机数，`PIPE_ACCESS_INBOUND/OUTBOUND | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE`，`PIPE_REJECT_REMOTE_CLIENTS`）创建服务端，`CreateFileW` 打开客户端一端交给 `CreatePseudoConsole`。不使用 `CreatePipe`：匿名管道不支持重叠 I/O，数百个终端会需要数百个阻塞读线程。
-2. 进程：`STARTUPINFOEXW` + `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE`；进程以挂起方式创建，先加入 Job 对象（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`）再恢复，保证关闭时能结束整棵进程树。
-3. I/O：`IoCompletionPool` 一个完成端口，工作线程数 `min(4, 逻辑核数)`；每个传输各有一个读缓冲（64 KiB）常驻投递读请求；写入使用有界队列（默认 1 MiB），超限时发出背压信号，由终端内容停止接受粘贴等大块输入。
-4. 退出检测：用 `RegisterWaitForSingleObject` 等待进程句柄，在线程池回调中读取退出码并触发 `exited`；随后排空管道剩余输出再关闭。
-5. 关闭顺序：`Graceful` 关闭写管道 → 等待进程退出（上限 2 秒）→ 超时则按 `Kill` 处理；`Kill` 结束 Job → `ClosePseudoConsole` → 关闭管道 → 取消未完成的 I/O 并等待其完成回调返回（完成回调持有传输的弱引用，传输销毁后的迟到回调直接丢弃）。
-6. 所有句柄用 RAII 包装（`UniqueHandle`、`UniquePseudoConsole`），不可复制。
-
-**测试**（`src/app/tests/conpty_transport_test.cpp`；不需要真实桌面，归入 model 层，只在 Windows 构建）：
-
-- 用测试辅助程序（仿照现有 `muxora-script-child`）：回显输入；按命令打印 `GetConsoleScreenBufferInfo` 得到的尺寸；按命令启动孙进程后自身退出或挂起。
-- 断言：写入的字节被回显；`resize(100×40)` 后辅助程序报告 100×40；退出码正确传出；`Kill` 后孙进程也被结束（用进程 ID 检查）；关闭后迟到回调不访问已销毁对象（在 ASan 诊断构建中再跑一次，阶段 6.4）。
-- 规模：同时启动 200 个回显会话，进程中线程数不超过“基线 + 完成端口线程数 + 常量”；全部关闭后句柄数回到基线（`GetProcessHandleCount`）。
-
-### 7.3b 本地终端配置模型与自动检测
-
-**产出**：`src/terminal/profiles/`：`terminal_profile.{hpp,cpp}`（模型与 JSON）、`profile_catalog.{hpp,cpp}`（汇总、去重、附加设置）、生成器 `powershell_generator`、`cmd_generator`、`wsl_generator`、`git_bash_generator`、`windows_terminal_source`；`system_probe.{hpp,cpp}`（注册表与文件系统访问的抽象）。
+`src/terminal/profiles/` 能检测本机的 shell。这一步加上其余来源（设计 §3）。前置：3.6 的 JSONC 模块。
 
 **实现**：
 
-1. 模型：
+1. `TerminalProfile` 加来源、起始目录、图标、环境变量和是否可编辑；配置 ID 不变，仍是附加设置和已保存标签的键。
+2. Windows Terminal 来源：读取设计 §3 中的路径，只取 `profiles.list` 中未隐藏的项；监听文件变化（与 SSH config 相同的父目录监听与去抖动）；**从不写入该文件**。
+3. 去重：按规范化后的命令行（小写、去掉多余空格和引号、展开环境变量）比较；保留优先级“应用自建 > Windows Terminal > 自动检测”的那一个，详情中列出所有来源。
+4. 附加设置：`User/terminal-profile-overrides.json`，键为配置 ID，值为显示名、分组、图标、隐藏、终端外观；配置消失时按设计 §3 删除对应附加设置（原子提交）。
+5. 自建配置：`User/terminals/<稳定 ID>.json`；“复制为新配置”从任意来源生成一个可编辑的副本。
 
-   ```cpp
-   struct TerminalProfile {
-       QString id;                // 来源 ID + ":" + 稳定键，例如 "wsl:{发行版 GUID}"
-       QString source;            // "user" / "generator:wsl" / "windowsTerminal"
-       QString name; QString commandLine; QString startingDirectory; QString icon;
-       QHash<QString, QString> environment; bool hidden = false;
-       bool editable = false;     // 只有 source == "user" 时为真
-   };
-   ```
+**测试**：Windows Terminal 来源的解析、隐藏项、文件变化、文件损坏（保留上次有效结果并报告）；去重优先级；附加设置随配置消失而删除；**只读保证**：对 Windows Terminal 设置文件执行全部操作（读取、刷新、隐藏、附加设置、删除附加设置）后，文件字节与修改时间不变。
 
-2. `SystemProbe` 接口提供读注册表值、枚举子键、判断文件存在、读取文件版本；生产实现调用 Win32 API，测试注入假实现。检测逻辑只依赖这个接口，因此可以在没有安装 WSL、Git 的机器上完整测试。
-3. 各生成器按设计 §2 的规则检测。WSL 读取注册表，不运行 `wsl.exe`；Git Bash 必须指向 `bin\bash.exe`。
-4. Windows Terminal 来源：读取设计 §3 中的路径（用阶段 3.6 的 JSONC 模块解析），只取 `profiles.list` 中未隐藏的项；监听文件变化（与 SSH config 相同的父目录监听与去抖动）；**从不写入该文件**。
-5. 去重：按规范化后的命令行（小写、去掉多余空格和引号、展开环境变量）比较；保留优先级“应用自建 > Windows Terminal > 自动检测”的那一个，详情中列出所有来源。
-6. 附加设置：`User/terminal-profile-overrides.json`，键为 `profile.id`，值为显示名、分组、图标、隐藏、终端外观；配置消失时按设计 §3 删除对应附加设置（原子提交）。
-7. 自建配置：`User/terminals/<稳定 ID>.json`；“复制为新配置”从任意来源生成一个可编辑的副本。
+### 7.3c 终端行为的设置项
 
-**测试**：每个生成器用假 `SystemProbe` 覆盖：没有安装、单个、多个版本（PowerShell 7 多版本只保留最高稳定版与预览版各一个）、WSL 中的 docker 发行版被跳过、Git 只在 `HKCU` 注册、路径带空格；Windows Terminal 来源的解析、隐藏项、文件变化、文件损坏（保留上次有效结果并报告）；去重优先级；附加设置随配置消失而删除；**只读保证**：对 Windows Terminal 设置文件执行全部操作（读取、刷新、隐藏、附加设置、删除附加设置）后，文件字节与修改时间不变。
+终端窗格（`src/terminal/terminal_pane.cpp`）按默认值工作：选中即复制，右键和中键粘贴，多行粘贴和关闭时询问，正常退出就关闭。这一步让它们可以改，前置：阶段 4 的设置注册表。
 
-### 7.3c 本地终端内容与生命周期
+1. `terminal.copyOnSelect`、`terminal.rightClickBehavior`（`paste`／`menu`）、`terminal.confirmMultilinePaste`、`terminal.closeOnExit`（`graceful`／`always`／`never`）、`terminal.confirmOnKill`、`terminal.defaultProfile`、`terminal.windowsTerminalProfiles.enabled`。
+2. 标签标题：`terminal.tabTitle` 模板，默认 `${profile}`；是否允许 OSC 0／2 修改标题由 `terminal.allowTitleChange` 决定。
 
-**产出**：`src/terminal/terminal_content.{hpp,cpp}`（SSH 与本地共用的工作区内容控件）、`src/terminal/local_terminal_session.{hpp,cpp}`。
-
-**实现**：
-
-1. 内容控件：持有 `TerminalView`和会话指针；声明上下文键 `contentCapturesKeys`、`terminalFocus`、`terminalMode`；内容类型 `terminal.local`。
-2. PuTTY 风格操作：选中即复制（`terminal.copyOnSelect`）、右键行为（`terminal.rightClickBehavior`：`paste`／`menu`）、中键粘贴、多行粘贴确认（`terminal.confirmMultilinePaste`）、括号粘贴。
-3. 退出行为：`terminal.closeOnExit`（`graceful`／`always`／`never`）；不关闭时显示退出提示，`Enter` 用同一配置重启，标签和窗格位置不变、内容 ID 不变。
-4. 关闭许可：在应用的 `CloseGuard` 中合并判断：Job 中仍有 shell 以外的进程时询问（统一对话框，8.6）；`terminal.confirmOnKill` 为假时不询问。
-5. 跨窗口移动不重启进程：测试中记录进程 ID，移动后不变。
-6. 标签标题：`terminal.tabTitle` 模板，默认 `${profile}`；是否允许 OSC 0／2 修改标题由 `terminal.allowTitleChange` 决定。
-
-**测试**（应用级）：驱动真实 `cmd.exe` 和 `powershell.exe`（两者在所有 Windows 上都存在）：输入命令读到输出；调整窗格大小后 shell 看到的尺寸正确；复制粘贴；`exit 0` 关闭、`exit 1` 保留并可重启；拖到另一窗口后进程 ID 不变；仍有子进程时关闭会询问。WSL 和 Git Bash 在测试机已安装时运行对应用例，未安装时该行报告“环境不具备”，不能写成通过。
+**测试**：每个设置项改变窗格的行为；默认配置变化后“+”跟随。
 
 ### 7.3d 当前目录与路径换算
 
@@ -149,13 +94,12 @@ public:
 
 **实现**：
 
-1. 标签栏“+”旁的下拉（窗口系统已有 `setTabCreationCommands` 和新建标签菜单）列出：本地配置（按“检测到的 shell”“自建”“Windows Terminal”分组）、最近的 SSH 会话（7.4 之后）、“设置…”。`terminal.new` 设为默认新建命令。
-2. 命令 `terminal.newWithProfile`（快速输入选择配置）、`terminal.openProfile.1` … `.9`（默认 `Ctrl+Shift+1` … `9`，按新建菜单顺序）。
+1. “+”旁的下拉按“检测到的 shell”“自建”“Windows Terminal”分组，加上最近的 SSH 会话（7.4 之后）和“设置…”。
+2. 命令 `terminal.newWithProfile`（快速输入选择配置）。
 3. 会话树“本地”分组（7.4 的会话树完成后）；右键菜单按设计 §6。
-4. 设置项通过阶段 4 的注册表声明：`terminal.defaultProfile`、`terminal.closeOnExit`、`terminal.confirmOnKill`、`terminal.copyOnSelect`、`terminal.rightClickBehavior`、`terminal.confirmMultilinePaste`、`terminal.tabTitle`、`terminal.allowTitleChange`、`terminal.windowsTerminalProfiles.enabled`。
-5. 每个配置的详情／设置页：自建配置可编辑全部字段；其他来源只读显示命令行与来源，只能编辑附加的界面设置。
+4. 每个配置的详情／设置页：自建配置可编辑全部字段；其他来源只读显示命令行与来源，只能编辑附加的界面设置。
 
-**测试**：菜单分组与顺序；`Ctrl+Shift+1` 打开第一个配置；默认配置变化后“+”跟随；只读配置的设置页没有可编辑的命令行字段。
+**测试**：菜单分组与顺序；只读配置的设置页没有可编辑的命令行字段。
 
 ### 7.3f ConPTY 版本评估
 
@@ -324,7 +268,7 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 
 ## 7.6 SSH 终端内容
 
-**产出**：SSH 传输实现 7.3a 的 `TerminalTransport` 接口，复用 7.3c 的 `terminal_content` 内容控件（内容类型 `terminal.ssh`）；PTY 通道 ↔ `TerminalCore`；尺寸同步；环境变量（`TERM`、`COLORTERM`）按 V0 设计请求并显示远端是否接受。
+**产出**：SSH 传输实现 `TerminalTransport` 接口（`src/terminal/terminal_transport.hpp`），复用终端窗格 `TerminalPane`（内容类型 `terminal.ssh`）；PTY 通道 ↔ `TerminalCore`；尺寸同步；环境变量（`TERM`、`COLORTERM`）按 V0 设计请求并显示远端是否接受。
 
 **要点**：登录脚本（Lua，`session.expect`／`session.send`）；Shell 集成（OSC 133）带来的命令完成通知和提示符跳转；会话日志；触发器；广播输入（窗口模块的窗格选择集 + 内容层发送）。
 

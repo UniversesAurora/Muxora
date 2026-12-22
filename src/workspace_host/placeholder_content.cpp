@@ -27,7 +27,7 @@ QString welcomeDescription()
 QString welcomeTip() { return QCoreApplication::translate("Muxora", "Right-click a tab or floating window title bar for more layout operations."); }
 QVector<QPair<QString, QString>> welcomeActions()
 {
-    return {{QCoreApplication::translate("Muxora", "Open a workspace tab"), "host.newTab"},
+    return {{QCoreApplication::translate("Muxora", "Open a terminal"), "terminal.new"},
         {QCoreApplication::translate("Muxora", "Show all commands"), "workbench.showCommandPalette"},
         {QCoreApplication::translate("Muxora", "Adjust window behavior"), "window.settings"}};
 }

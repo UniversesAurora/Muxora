@@ -1,0 +1,45 @@
+#pragma once
+
+#include <terminal_core/terminal.hpp>
+
+#include <QByteArrayView>
+#include <QStringList>
+#include <functional>
+#include <optional>
+
+namespace muxora {
+
+// Why a connection is over.
+struct TransportEnd {
+    std::optional<int> exitCode; // When a program ended by itself or was ended.
+    QString error;               // When something failed instead.
+};
+
+// Where a terminal's bytes come from and go to: a program on this computer or
+// a server. write(), resize() and close()
+// may be called from any thread and never wait.
+class TerminalTransport {
+public:
+    // Called on a thread of the transport's own, one at a time. Nothing comes
+    // after ended(), and nothing at all once the transport is destroyed; the
+    // destructor waits for a call that is under way, so a callback must not
+    // wait for the thread that destroys the transport.
+    struct Callbacks {
+        std::function<void(QByteArrayView bytes)> received;
+        std::function<void(const TransportEnd& end)> ended;
+    };
+
+    virtual ~TerminalTransport() = default;
+
+    // Returns false, and sends nothing, when the other side has not taken what
+    // it was sent for so long that no more is kept.
+    virtual bool write(QByteArrayView bytes) = 0;
+    virtual void resize(const terminal_core::Size& size) = 0;
+    // Ends the connection; ended() still follows.
+    virtual void close() = 0;
+    // Names of programs that would be cut off by closing now, as far as this
+    // side can tell. The shell itself does not count.
+    [[nodiscard]] virtual QStringList runningPrograms() const { return {}; }
+};
+
+} // namespace muxora

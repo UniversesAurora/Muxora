@@ -3,6 +3,7 @@
 #include "scripting_setup.hpp"
 #include "startup_options.hpp"
 #include "state_paths.hpp"
+#include "terminal_setup.hpp"
 #include "user_preferences.hpp"
 #include "workspace_host/quick_placeholder.hpp"
 #include <lua_runtime/script_runtime.hpp>
@@ -42,7 +43,12 @@ int main(int argc, char* argv[])
     window_system::WindowManager windows;
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
-    workspace.setContentFactory(muxora::quickPlaceholderFactory(windows, qml, &workspace));
+    muxora::TerminalSetup terminals(windows, workspace);
+    workspace.setContentFactory([&terminals, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](
+        const window_system::TabOptions& tab, window_system::PaneId pane) {
+        auto* terminal = terminals.create(tab, pane);
+        return terminal ? terminal : placeholder(tab, pane);
+    });
     QObject::connect(&interfaceAppearance, &window_system::InterfaceAppearanceController::appearanceChanged, &app, [&] {
         if (!preferences.saveInterfaceAppearance(interfaceAppearance.appearance())) {
             qWarning().noquote() << preferences.diagnostic();
@@ -53,7 +59,7 @@ int main(int argc, char* argv[])
         QTimer::singleShot(0, &app, [&] { if (windows.model().windows().isEmpty()) app.quit(); });
     });
     muxora::LayoutStore layout(windows, stateRoot + "/window-layout.json");
-    muxora::registerApplicationCommands(windows, layout);
+    muxora::registerApplicationCommands(windows, layout, terminals);
     // Persist provider layouts before script owners unregister their chrome.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] { if (!options.smoke) layout.save(); });
     muxora::AppScriptingSetup scripting(&windows, preferences);

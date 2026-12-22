@@ -27,7 +27,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 | Visual Studio 开发者命令行 | `vswhere.exe -products * -format json`（位于 `%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\`） | cmd：`cmd.exe /k "<安装目录>\Common7\Tools\VsDevCmd.bat"`；PowerShell：加载 `Microsoft.VisualStudio.DevShell.dll` 后 `Enter-VsDevShell <实例 ID>` | 每个 VS 安装各两个配置；后续阶段 |
 | MSYS2、Cygwin | 常见安装目录 | 各自的 `bash.exe --login -i` | 后续阶段 |
 
-检测只读文件系统和注册表，不启动任何 shell。检测在后台线程进行，启动时不阻塞界面；检测结果随软件安装变化而变化，在打开“新建终端”菜单或会话树展开“本地”分组时刷新（有 5 秒的结果缓存）。
+检测只读文件系统和注册表，不启动任何 shell，不到一毫秒，所以应用启动时直接做一次；之后安装的 shell 重新打开应用后出现。
 
 ## 3. 配置来源与可编辑性
 
@@ -45,11 +45,11 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 ## 4. 启动与进程生命周期
 
-1. **启动**：用 `CreatePseudoConsole` 创建伪控制台，`CreateProcessW` 配合 `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` 启动进程，并把进程放进一个 Job 对象（关闭标签时能结束整棵进程树）。环境变量：继承 Muxora 的环境，再应用配置中的增减；设置 `TERM_PROGRAM=Muxora`、`COLORTERM=truecolor`（对 WSL 通过 `WSLENV` 传入）。
+1. **启动**：用 `CreatePseudoConsole` 创建伪控制台，`CreateProcessW` 配合 `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` 启动进程。环境变量：继承 Muxora 的环境，再应用配置中的增减；设置 `TERM_PROGRAM=Muxora`、`COLORTERM=truecolor`（对 WSL 通过 `WSLENV` 传入）。
 2. **尺寸**：终端尺寸变化时调用 `ResizePseudoConsole`，与显示的列行数一致。
 3. **编码**：ConPTY 输入输出为 UTF-8。
 4. **进程退出**：设置项 `terminal.closeOnExit`，取值与 Windows Terminal 一致：`graceful`（退出码为 0 时关闭标签，默认）、`always`、`never`。不关闭时在终端末尾显示“进程已退出，代码 n”，按 `Enter` 用同一配置重新启动，标签和窗格位置不变。
-5. **关闭标签**：仍有子进程在运行时（Job 中除 shell 外还有进程），通过窗口系统的关闭许可询问用户；确认后 `ClosePseudoConsole` 并结束 Job。设置项 `terminal.confirmOnKill` 可关闭询问。
+5. **关闭标签**：终端里除了 shell 还有命令行程序在运行时，通过窗口系统的关闭许可询问用户，列出程序名。确认后关闭伪控制台，由系统结束里面的程序。从终端打开的、有自己窗口的程序（编辑器、浏览器）继续运行，也不算在询问里，与 Windows Terminal 一致。设置项 `terminal.confirmOnKill` 可关闭询问。
 6. **跨窗口移动**：只转移显示，不重启进程（与 SSH 会话相同的要求）。
 
 ### 4.1 管理员权限
@@ -85,6 +85,6 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 本地终端也要支持同时打开数百个：
 
-- 每个终端的 ConPTY 输出读取不各占一个线程。ConPTY 要求用管道连接，`CreatePipe` 创建的匿名管道不支持重叠 I/O，因此改为自己创建一对命名管道（`CreateNamedPipeW` 加 `FILE_FLAG_OVERLAPPED`，客户端一端交给 ConPTY），用一个 I/O 完成端口加少量工作线程处理全部终端的读写。
+- 每个终端的 ConPTY 输出读取不各占一个线程。ConPTY 要求用管道连接，`CreatePipe` 创建的匿名管道不支持重叠 I/O，因此改为自己创建一对命名管道（`CreateNamedPipeW` 加 `FILE_FLAG_OVERLAPPED`，客户端一端交给 ConPTY），用系统线程池的少量线程处理全部终端的读写。
 - 输出进入终端核心后按帧合并绘制；不可见的终端不生成渲染数据。
 - 输入写入使用有界队列；进程不读输入时施加背压，不无限缓存。

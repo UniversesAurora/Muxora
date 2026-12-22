@@ -103,10 +103,12 @@
 | `modules/terminal-core/` | 终端核心，只依赖 Qt Core |
 | `modules/terminal-view/` | 终端显示，依赖 Qt Quick 和终端核心 |
 | `src/app/`、`src/workspace_host/` | 应用入口；内容接入 |
+| `src/terminal/` | 终端内容，以及终端另一头的连接要实现的接口 `TerminalTransport` |
+| `src/platform/windows/` | Muxora 自己用到的 Windows 功能，例如伪控制台 |
 | `third_party/` | 固定版本的依赖和许可证 |
 
 - `modules/window-system` 不依赖 Muxora、Lua 或业务代码；宿主只用公开 API。上层不直接包含 Windows 头文件。
-- 以后的业务模块（`sessions`、`ssh`、`terminal`、`files`、`settings`、`editor`）建在 `src/` 下，用到时再建目录。
+- 以后的业务模块（`sessions`、`ssh`、`files`、`settings`、`editor`）建在 `src/` 下，用到时再建目录。
 - 窗口系统的平台差异放在它的 `platform` 目录，Muxora 自己的在 `src/` 下另建；没有使用者的平台抽象不先写。远程路径和本地路径用不同的类型。
 - CMake 用 target 级的 include 和选项，供应方 include 用 `PRIVATE`。
 - 构建和测试只经 CMake／CTest。与平台无关的工具用 Python 3 标准库，只在 Windows 上做的事用 PowerShell 7。

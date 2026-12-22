@@ -42,7 +42,7 @@ function Get-ManagedDeploymentItems([string]$Directory) {
                 $taskItem.Name -like 'Qt6*.dll' -or $taskItem.Name -like 'libgcc_s_*.dll' -or
                 # Visual C++ runtime copied app-local by an MSVC build.
                 $taskItem.Name -like 'msvcp140*.dll' -or $taskItem.Name -like 'vcruntime140*.dll' -or
-                $taskItem.Name -in @('concrt140.dll', 'vccorlib140.dll', 'dxcompiler.dll', 'dxil.dll')))) {
+                $taskItem.Name -in @('concrt140.dll', 'vccorlib140.dll', 'dxcompiler.dll', 'dxil.dll', 'ghostty-vt.dll')))) {
             $taskItem
         }
     }

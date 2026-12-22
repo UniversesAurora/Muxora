@@ -1,0 +1,26 @@
+find_package(Qt6 REQUIRED COMPONENTS Test)
+
+function(muxora_add_terminal_test name)
+    set(target muxora-${name}-test)
+    string(REPLACE "-" "_" source ${name})
+    qt_add_executable(${target} ${source}_test.cpp)
+    target_link_libraries(${target} PRIVATE MuxoraTerminal Qt6::Test)
+    set_target_properties(${target} PROPERTIES AUTOMOC ON)
+    target_compile_options(${target} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+    terminal_core_deploy(${target})
+    add_test(NAME muxora.${name} COMMAND ${target} -o ${CMAKE_CURRENT_BINARY_DIR}/${name}-results.txt,txt)
+    set_tests_properties(muxora.${name} PROPERTIES LABELS model)
+endfunction()
+
+muxora_add_terminal_test(terminal-pane)
+set_tests_properties(muxora.terminal-pane PROPERTIES LABELS widget
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
+if(WIN32)
+    muxora_add_terminal_test(local-profiles)
+    muxora_add_terminal_test(conpty-transport)
+    add_executable(muxora-terminal-child terminal_child.cpp)
+    target_compile_features(muxora-terminal-child PRIVATE cxx_std_20)
+    target_compile_definitions(muxora-conpty-transport-test PRIVATE
+        TERMINAL_CHILD="$<TARGET_FILE:muxora-terminal-child>")
+    add_dependencies(muxora-conpty-transport-test muxora-terminal-child)
+endif()

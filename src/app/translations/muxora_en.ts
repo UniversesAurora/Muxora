@@ -81,15 +81,15 @@
     </message>
     <message>
         <source>Muxora 0.1.0
-First window system preview
+Preview
 
 Qt / Native C++, open source under MIT.
-Remote connections and file operations will follow after the window system is ready.</source>
+Remote connections and file operations are not available yet.</source>
         <translation>Muxora 0.1.0
-First window system preview
+Preview
 
 Qt / Native C++, open source under MIT.
-Remote connections and file operations will follow after the window system is ready.</translation>
+Remote connections and file operations are not available yet.</translation>
     </message>
     <message>
         <source>Application services were closed</source>
@@ -282,6 +282,10 @@ Ctrl+Shift+D     Move to floating window
 </translation>
     </message>
     <message>
+        <source>Open a terminal</source>
+        <translation>Open a terminal</translation>
+    </message>
+    <message>
         <source>Sessions · Layout preview</source>
         <translation>Sessions · Layout preview</translation>
     </message>
@@ -348,10 +352,6 @@ Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
 Detach a floating window and dock it into another window.
 
 Sessions, files, and transfers are layout placeholders. Remote operations will follow later.</translation>
-    </message>
-    <message>
-        <source>Open a workspace tab</source>
-        <translation>Open a workspace tab</translation>
     </message>
     <message>
         <source>Show all commands</source>
@@ -427,6 +427,66 @@ Sessions, files, and transfers are layout placeholders. Remote operations will f
     <message>
         <source>The saved layout could not be restored (%1), so the default layout is shown.</source>
         <translation>The saved layout could not be restored (%1), so the default layout is shown.</translation>
+    </message>
+    <message>
+        <source>This shell is not installed any more.</source>
+        <translation>This shell is not installed any more.</translation>
+    </message>
+    <message>
+        <source>New terminal</source>
+        <translation>New terminal</translation>
+    </message>
+    <message>
+        <source>New terminal: %1</source>
+        <translation>New terminal: %1</translation>
+    </message>
+    <message>
+        <source>Copy from the terminal</source>
+        <translation>Copy from the terminal</translation>
+    </message>
+    <message>
+        <source>Paste into the terminal</source>
+        <translation>Paste into the terminal</translation>
+    </message>
+    <message>
+        <source>Close terminals?</source>
+        <translation>Close terminals?</translation>
+    </message>
+    <message>
+        <source>Still running: %1
+
+Closing ends these programs.</source>
+        <translation>Still running: %1
+
+Closing ends these programs.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>Paste several lines?</source>
+        <translation>Paste several lines?</translation>
+    </message>
+    <message>
+        <source>The program may run each line as soon as it is pasted.</source>
+        <translation>The program may run each line as soon as it is pasted.</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Paste</translation>
+    </message>
+    <message>
+        <source>The program ended with code %1.</source>
+        <translation>The program ended with code %1.</translation>
+    </message>
+    <message>
+        <source>The terminal could not be started: %1</source>
+        <translation>The terminal could not be started: %1</translation>
+    </message>
+    <message>
+        <source>Press Enter to start it again.</source>
+        <translation>Press Enter to start it again.</translation>
     </message>
 </context>
 <context>

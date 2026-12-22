@@ -92,6 +92,7 @@ try {
             Reset-ManagedDeployment $taskPackageDirectory (Join-Path $taskRepository 'out')
             Copy-Item -LiteralPath $taskExecutable -Destination $taskPackageDirectory -Force
             $taskPackagedExe = Join-Path $taskPackageDirectory 'muxora.exe'
+            Copy-Item -LiteralPath (Join-Path $taskBuild 'bin/ghostty-vt.dll') -Destination $taskPackageDirectory -Force
             Invoke-Checked (Join-Path $QtRoot 'bin/windeployqt.exe') @(
                 '--dir', $taskPackageDirectory, '--no-translations',
                 # The Visual C++ runtime is copied below from Visual Studio's redist directory.

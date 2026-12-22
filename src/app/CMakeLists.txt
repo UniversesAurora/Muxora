@@ -31,7 +31,8 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp json_file_writer.cpp json_file_writer.hpp
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp startup_options.cpp startup_options.hpp
     state_paths.cpp user_preferences.cpp
-    scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp)
+    scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp
+    terminal_setup.cpp terminal_setup.hpp)
 muxora_use_utf8_process_manifest(muxora)
 set_target_properties(muxora PROPERTIES AUTOMOC ON)
 qt_add_lrelease(TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
@@ -40,12 +41,14 @@ qt_add_resources(muxora muxora_translations PREFIX "/muxora/i18n"
     BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES ${muxora_translation_files})
 set(QT_I18N_SOURCE_LANGUAGE en)
 file(GLOB_RECURSE muxora_i18n_sources CONFIGURE_DEPENDS
-    "*.hpp" "../workspace_host/*.hpp" "../workspace_host/*.cpp")
+    "*.hpp" "../workspace_host/*.hpp" "../workspace_host/*.cpp"
+    "../terminal/*.hpp" "../terminal/*.cpp")
 list(FILTER muxora_i18n_sources EXCLUDE REGEX "/tests/")
 qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
     TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
     LUPDATE_TARGET muxora_lupdate OPTIONS -no-obsolete -locations none -source-language en)
-target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceHost MuxoraWorkspaceHostplugin Qt6::GuiPrivate)
+target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal Qt6::GuiPrivate)
+terminal_core_deploy(muxora)
 if(WIN32)
     target_link_libraries(muxora PRIVATE winmm)
 endif()
@@ -106,6 +109,15 @@ if(BUILD_TESTING)
     add_test(NAME muxora.user-preferences COMMAND muxora-user-preferences-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/user-preferences-results.txt,txt)
     set_tests_properties(muxora.user-preferences PROPERTIES LABELS model)
+
+    qt_add_executable(muxora-terminal-setup-test tests/terminal_setup_test.cpp terminal_setup.cpp terminal_setup.hpp)
+    target_link_libraries(muxora-terminal-setup-test PRIVATE WindowSystemQuick MuxoraTerminal Qt6::Test)
+    target_compile_features(muxora-terminal-setup-test PRIVATE cxx_std_20)
+    target_include_directories(muxora-terminal-setup-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    set_target_properties(muxora-terminal-setup-test PROPERTIES AUTOMOC ON)
+    terminal_core_deploy(muxora-terminal-setup-test)
+    window_system_add_desktop_test(muxora.terminal-setup muxora-terminal-setup-test desktop
+        -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-setup-results.txt,txt)
 
     qt_add_executable(muxora-script-child tests/script_child.cpp)
     muxora_use_utf8_process_manifest(muxora-script-child)

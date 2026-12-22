@@ -2,6 +2,7 @@
 #include "app_commands.hpp"
 
 #include "layout_store.hpp"
+#include "terminal_setup.hpp"
 #include "workspace_host/placeholder_content.hpp"
 #include <window_system/window_manager.hpp>
 
@@ -16,17 +17,13 @@ void openInitialWindow(window_system::WindowManager& windows)
     windows.showWindow(window);
 }
 
-void registerApplicationCommands(window_system::WindowManager& windows, LayoutStore& layout)
+void registerApplicationCommands(window_system::WindowManager& windows, LayoutStore& layout, const TerminalSetup& terminals)
 {
-    windows.commands().add({"host.newTab", QCoreApplication::translate("Muxora", "New workspace tab"), "file", QKeySequence("Ctrl+T"), {},
+    windows.commands().add({"host.newTab", QCoreApplication::translate("Muxora", "New workspace tab"), "file", {}, {},
         [&windows, count = 1](const window_system::CommandContext& ctx) mutable {
             const window_system::TabOptions options{QCoreApplication::translate("Muxora", "Workspace %1").arg(++count), "notes", {}};
             return !addPlaceholderTab(windows, ctx.window, options, ctx.group).isNull();
         }, {"file", "newTab"}, 10});
-    // A terminal needs Ctrl+T itself; Ctrl+Shift+T works everywhere.
-    windows.commands().setBindings("host.newTab",
-        {{QKeySequence("Ctrl+T"), {}, "!contentCapturesKeys"}, {QKeySequence("Ctrl+Shift+T")}});
-    windows.setCommandsToSkipContent(windows.commandsToSkipContent() << "host.newTab");
     struct TabKind { const char* command; const char* type; const char* title; };
     const TabKind previewKinds[] = {
         {"host.newFilesTab", "files", QT_TRANSLATE_NOOP("Muxora", "Files")},
@@ -42,8 +39,8 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
                 return !addPlaceholderTab(windows, ctx.window, {title, type, {}}, ctx.group).isNull();
             }, {"file", "newTab"}, creationOrder++});
     }
-    windows.setTabCreationCommands("host.newTab",
-        {"host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
+    windows.setTabCreationCommands("terminal.new",
+        terminals.creationCommands() + QStringList{"host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
     windows.commands().add({"layout.save", QCoreApplication::translate("Muxora", "Save workspace layout"), "file", QKeySequence("Ctrl+S"), {},
         [&windows, &layout](const window_system::CommandContext& ctx) { const auto ok = layout.save(); windows.setStatus(ctx.window, ok ? QCoreApplication::translate("Muxora", "Layout saved") : QCoreApplication::translate("Muxora", "Failed to save layout")); return ok; }, {"file"}, 40});
     windows.commands().add({"application.exit", QCoreApplication::translate("Muxora", "Exit"), "file", QKeySequence(QKeySequence::Quit),
@@ -65,7 +62,7 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
             window_system::DialogRequest about;
             about.name = QStringLiteral("AboutDialog");
             about.title = QStringLiteral("Muxora");
-            about.text = QCoreApplication::translate("Muxora", "Muxora 0.1.0\nFirst window system preview\n\nQt / Native C++, open source under MIT.\nRemote connections and file operations will follow after the window system is ready.");
+            about.text = QCoreApplication::translate("Muxora", "Muxora 0.1.0\nPreview\n\nQt / Native C++, open source under MIT.\nRemote connections and file operations are not available yet.");
             about.cancellable = false;
             return windows.openDialog(ctx.window, std::move(about)) != 0;
         }, {"help"}, 10});
