@@ -176,7 +176,10 @@ void PaneMinimumTest::aPaneWithoutADeclarationTakesTheDefault()
     const auto declared = manager.addTab(window, {QStringLiteral("Declared")});
     auto* content = f.give(f.active(declared), f.declaring({}));
     auto* view = f.show(window); QVERIFY(view);
-    auto* page = f.page(view, plain); QVERIFY(page);
+    // A tab has no page before it is shown.
+    QVERIFY(manager.activateTab(plain));
+    quick::TabContentItem* page = nullptr;
+    QTRY_VERIFY((page = f.page(view, plain)));
     QTRY_COMPARE(page->minimumSize(), fallback);
     QVERIFY(manager.activateTab(declared));
     QTRY_VERIFY((page = f.page(view, declared)));
