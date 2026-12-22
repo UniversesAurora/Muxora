@@ -104,7 +104,7 @@ void mouse(Target* target, QPoint local, bool click = false)
         watch.point = {current.x == point.x - 1 && current.y == point.y ? point.x + 1 : point.x - 1, point.y};
         QCoreApplication::instance()->installNativeEventFilter(&watch);
         QVERIFY(SetCursorPos(watch.point.x, watch.point.y));
-        QTest::qWaitFor([&] { return watch.seen; }, 1000);
+        (void)QTest::qWaitFor([&] { return watch.seen; }, 1000);
         QCoreApplication::instance()->removeNativeEventFilter(&watch);
     }
     QVERIFY(SetCursorPos(point.x, point.y));

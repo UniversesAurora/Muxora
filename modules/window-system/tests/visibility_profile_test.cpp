@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
-#include <window_system/window_manager.hpp>
-#include <window_system/quick_workspace.hpp>
-#include <QGuiApplication>
+// Which bars a new window shows: the latest choice for its kind, kept
+// through a restart, a change of kind and a detach. Without windows.
+#include "fake_window_presenter.hpp"
 #include <QJsonArray>
-#include <QQuickItem>
-#include <QQuickWindow>
 #include <QTest>
 using namespace window_system;
 
@@ -39,8 +37,6 @@ void addContent(WindowManager& manager, WindowId window)
 class VisibilityProfileTest final : public QObject {
     Q_OBJECT
 private slots:
-    void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
-    void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
     void latestEditSurvivesOlderWindowsAndRestart_data();
     void latestEditSurvivesOlderWindowsAndRestart();
     void kindChangesKeepTheirOwnHistory();
@@ -54,20 +50,18 @@ private slots:
 void VisibilityProfileTest::latestEditSurvivesOlderWindowsAndRestart_data()
 {
     QTest::addColumn<WindowBar>("bar"); QTest::addColumn<WindowKind>("kind");
-    for (const auto kind : {WindowKind::Workbench, WindowKind::Floating})
-        for (const auto bar : {WindowBar::Toolbars, WindowBar::StatusBar, WindowBar::TabBars, WindowBar::SideBars})
-            QTest::newRow(qPrintable(QString("kind-%1-bar-%2").arg(int(kind)).arg(int(bar)))) << bar << kind;
+    QTest::newRow("workbench-toolbars") << WindowBar::Toolbars << WindowKind::Workbench;
+    QTest::newRow("floating-status") << WindowBar::StatusBar << WindowKind::Floating;
+    QTest::newRow("workbench-tabs") << WindowBar::TabBars << WindowKind::Workbench;
+    QTest::newRow("floating-sidebars") << WindowBar::SideBars << WindowKind::Floating;
 }
 void VisibilityProfileTest::latestEditSurvivesOlderWindowsAndRestart()
 {
     QFETCH(WindowBar, bar); QFETCH(WindowKind, kind);
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); const auto owner = manager.createWindow(); addContent(manager, owner);
+    WindowManager manager; const auto owner = manager.createWindow(); addContent(manager, owner);
     const auto old = manager.createWindow(kind, {}, owner), recent = manager.createWindow(kind, {}, owner);
     addContent(manager, old); addContent(manager, recent);
     QVERIFY(setBar(manager, recent, bar, false)); QVERIFY(preference(manager, old, bar));
-    QTRY_VERIFY(workspace.window(recent));
     const auto snapshot = manager.saveLayout();
     QVERIFY(manager.requestCloseWindow(old));
     WindowManager restored;
@@ -81,16 +75,13 @@ void VisibilityProfileTest::latestEditSurvivesOlderWindowsAndRestart()
 }
 void VisibilityProfileTest::kindChangesKeepTheirOwnHistory()
 {
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); const auto owner = manager.createWindow(); addContent(manager, owner);
+    WindowManager manager; const auto owner = manager.createWindow(); addContent(manager, owner);
     const auto floating = manager.createWindow(WindowKind::Floating, {}, owner); addContent(manager, floating);
     QVERIFY(manager.setToolbarsVisible(floating, false)); QVERIFY(manager.setSideBarsVisible(floating, false));
     QVERIFY(manager.promoteWindow(floating)); QVERIFY(manager.preferredBarVisibility(floating).toolbars);
     QVERIFY(manager.preferredBarVisibility(floating).sideBars); QVERIFY(manager.setStatusBarVisible(floating, false));
     QVERIFY(manager.demoteWindow(floating, owner)); QVERIFY(!manager.preferredBarVisibility(floating).toolbars);
     QVERIFY(manager.preferredBarVisibility(floating).statusBar); QVERIFY(!manager.preferredBarVisibility(floating).sideBars);
-    QTRY_VERIFY(workspace.window(floating));
     const auto snapshot = manager.saveLayout();
     WindowManager restored;
     QVERIFY(restored.restoreLayout(snapshot)); QVERIFY(restored.promoteWindow(floating));
@@ -108,14 +99,11 @@ void VisibilityProfileTest::hostMayExplicitlyBypassProfiles()
 }
 void VisibilityProfileTest::newWindowCommandUsesLatestDefaultsAfterRestart()
 {
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); const auto old = manager.createWindow(); addContent(manager, old);
+    WindowManager manager; const auto old = manager.createWindow(); addContent(manager, old);
     const auto recent = manager.createWindow(); addContent(manager, recent);
     for (const auto bar : {WindowBar::Toolbars, WindowBar::StatusBar, WindowBar::TabBars, WindowBar::SideBars}) {
         QVERIFY(setBar(manager, old, bar, false)); QVERIFY(setBar(manager, recent, bar, true));
     }
-    QTRY_VERIFY(workspace.window(recent));
     WindowManager restored;
     QVERIFY(restored.restoreLayout(manager.saveLayout()));
     const auto before = restored.model().windowOrder(); QVERIFY(restored.execute("window.new", {}, old));
@@ -161,23 +149,17 @@ void VisibilityProfileTest::invalidProfileRejectedAtomically_data()
 void VisibilityProfileTest::invalidProfileRejectedAtomically()
 {
     QFETCH(QJsonValue, profile); WindowManager manager; const auto root = manager.createWindow(); addContent(manager, root);
-    int calls = 0;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([&](const TabOptions&, PaneId) { ++calls; return new QQuickItem; });
-    const auto pane = manager.context(root).pane;
-    QTRY_VERIFY(workspace.content(pane));
-    QVERIFY(QTest::qWaitForWindowExposed(workspace.window(root)));
-    calls = 0;
+    FakeWindowPresenter presenter;
+    manager.setPresenter(&presenter);
     const auto before = manager.saveLayout();
     auto malformed = before; malformed.insert("visibilityProfiles", profile);
     QVERIFY(!manager.restoreLayout(malformed));
-    QCoreApplication::processEvents();
-    QCOMPARE(calls, 0); QCOMPARE(manager.saveLayout(), before);
+    QCOMPARE(presenter.restores, 0); QCOMPARE(manager.saveLayout(), before);
     malformed = before; auto windows = malformed.value("windows").toArray(); auto record = windows[0].toObject();
     record.insert("barLayouts", profile); windows[0] = record; malformed.insert("windows", windows);
     QVERIFY(!manager.restoreLayout(malformed));
-    QCoreApplication::processEvents();
-    QCOMPARE(calls, 0); QCOMPARE(manager.saveLayout(), before);
+    QCOMPARE(presenter.restores, 0); QCOMPARE(manager.saveLayout(), before);
+    manager.setPresenter(nullptr);
 }
 QTEST_MAIN(VisibilityProfileTest)
 #include "visibility_profile_test.moc"

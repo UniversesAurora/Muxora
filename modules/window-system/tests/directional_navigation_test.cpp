@@ -3,31 +3,13 @@
 // that side, or around to the farthest one; the nearest across a gap, and
 // the first in the layout on a tie. Real windows' rectangles, and the
 // content that moves, are in movement and tab-group.
-#include <window_system/window_manager.hpp>
+#include "fake_window_presenter.hpp"
 
 #include <QTest>
 
 using namespace window_system;
 
 namespace {
-struct Geometry final : WindowPresenter {
-    QHash<GroupId, QRect> groups;
-    QHash<PaneId, QRect> panes;
-    void showWindow(WindowId) override {}
-    bool isWindowMinimized(WindowId) const override { return false; }
-    QRect normalGeometry(WindowId) const override { return {}; }
-    bool isWindowMaximized(WindowId) const override { return false; }
-    void restorePlacement(WindowId, QRect, bool) override {}
-    bool moveWindow(WindowId, QPoint) override { return false; }
-    bool resizeWindow(WindowId, QSize) override { return false; }
-    bool setWindowState(WindowId, Qt::WindowState) override { return false; }
-    QHash<GroupId, QRect> groupRects(WindowId) const override { return groups; }
-    QHash<PaneId, QRect> paneRects(TabId) const override { return panes; }
-    void revealTab(TabId) override {}
-    bool prepareRestoredContent(const QHash<PaneId, TabOptions>&) override { return true; }
-    void commitRestoredContent() override {}
-};
-
 struct Fixture {
     Fixture() { manager.setPresenter(&geometry); window = manager.createWindow(); }
     ~Fixture() { manager.setPresenter(nullptr); }
@@ -40,7 +22,7 @@ struct Fixture {
         return manager.addTabToNewGroup(window, {title, QStringLiteral("test"), {}}, groupOf(target), side);
     }
 
-    Geometry geometry;
+    FakeWindowPresenter geometry;
     WindowManager manager;
     WindowId window;
 };

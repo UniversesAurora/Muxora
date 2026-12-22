@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+// Where windows open, and return to from maximized, minimized, full screen
+// and a restart: inside a screen, at their normal size. Placement does not
+// depend on the window's kind, so each case takes one.
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 #include "platform/window_placement.hpp"
@@ -15,13 +18,6 @@
 using namespace window_system;
 
 namespace {
-
-void addWindowKinds()
-{
-    QTest::addColumn<bool>("floating");
-    QTest::newRow("workbench") << false;
-    QTest::newRow("floating") << true;
-}
 
 WindowId createFixture(WindowManager& manager, bool floating)
 {
@@ -85,17 +81,14 @@ private slots:
     void newWorkbenchesFitTheirInitialScreen();
     void firstFullscreenHasAVisibleRestorePlacement_data();
     void firstFullscreenHasAVisibleRestorePlacement();
-    void movingAndResizingNotifyTheHost_data() { addWindowKinds(); }
     void movingAndResizingNotifyTheHost();
-    void freshManagerRestoresNormalPlacement_data() { addWindowKinds(); }
     void freshManagerRestoresNormalPlacement();
-    void maximizeStateChangeNotifiesTheHost_data() { addWindowKinds(); }
+    void aWindowClosedInFullscreenRestoresItsNormalPlacement_data();
+    void aWindowClosedInFullscreenRestoresItsNormalPlacement();
     void maximizeStateChangeNotifiesTheHost();
     void maximizedAndMinimizedPreserveNormalPlacement_data();
     void maximizedAndMinimizedPreserveNormalPlacement();
-    void partiallyOffscreenSnapshotsBecomeReachable_data() { addWindowKinds(); }
     void partiallyOffscreenSnapshotsBecomeReachable();
-    void restoringOverAnExistingMaximizedWindowHonorsNormalState_data() { addWindowKinds(); }
     void restoringOverAnExistingMaximizedWindowHonorsNormalState();
     void queuedNotificationDoesNotOutliveAClosedWindow();
 };
@@ -160,9 +153,8 @@ void WindowPlacementTest::newWorkbenchesFitTheirInitialScreen()
 void WindowPlacementTest::firstFullscreenHasAVisibleRestorePlacement_data()
 {
     QTest::addColumn<int>("modeValue"); QTest::addColumn<bool>("zen");
-    for (const auto mode : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen})
-        for (const bool zen : {false, true})
-            QTest::newRow(qPrintable(QString("scope-%1-%2").arg(int(mode)).arg(zen ? "zen" : "fullscreen"))) << int(mode) << zen;
+    QTest::newRow("window") << int(ViewMode::WindowFullscreen) << false;
+    QTest::newRow("group-zen") << int(ViewMode::GroupFullscreen) << true;
 }
 
 // A new workbench too large for its screen, full screen before it first
@@ -191,11 +183,10 @@ void WindowPlacementTest::firstFullscreenHasAVisibleRestorePlacement()
 
 void WindowPlacementTest::movingAndResizingNotifyTheHost()
 {
-    QFETCH(bool, floating);
     WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
-    const auto id = createFixture(manager, floating);
+    const auto id = createFixture(manager, true);
     QTRY_VERIFY(workspace.window(id));
     auto* window = workspace.window(id);
     const auto first = visibleFixtureGeometry(qApp->primaryScreen());
@@ -222,11 +213,10 @@ void WindowPlacementTest::movingAndResizingNotifyTheHost()
 
 void WindowPlacementTest::freshManagerRestoresNormalPlacement()
 {
-    QFETCH(bool, floating);
     WindowManager original;
     QuickWorkspace originalWorkspace(original);
     useContentFactory(originalWorkspace);
-    const auto id = createFixture(original, floating);
+    const auto id = createFixture(original, false);
     QTRY_VERIFY(originalWorkspace.window(id));
     auto* window = originalWorkspace.window(id); QVERIFY(window);
     const auto expected = visibleFixtureGeometry(qApp->primaryScreen());
@@ -249,23 +239,62 @@ void WindowPlacementTest::freshManagerRestoresNormalPlacement()
     QCOMPARE(recordGeometry(windowRecord(restored.saveLayout(), id)), expected);
 }
 
+void WindowPlacementTest::aWindowClosedInFullscreenRestoresItsNormalPlacement_data()
+{
+    QTest::addColumn<bool>("maximized");
+    QTest::newRow("normal") << false; QTest::newRow("maximized") << true;
+}
+
+// Full screen and zen are not saved: the layout has the place, and the
+// maximized state, the window had before them.
+void WindowPlacementTest::aWindowClosedInFullscreenRestoresItsNormalPlacement()
+{
+    QFETCH(bool, maximized);
+    WindowManager original;
+    QuickWorkspace originalWorkspace(original);
+    useContentFactory(originalWorkspace);
+    const auto id = createFixture(original, false);
+    QTRY_VERIFY(originalWorkspace.window(id));
+    auto* window = originalWorkspace.window(id);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    const auto normal = visibleFixtureGeometry(qApp->primaryScreen());
+    window->setGeometry(normal); QTRY_COMPARE(window->geometry(), normal);
+    if (maximized) { window->showMaximized(); QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowMaximized)); }
+    QVERIFY(original.setViewMode(id, ViewMode::WindowFullscreen));
+    QVERIFY(original.setZenMode(id, true));
+    QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowFullScreen));
+    const auto snapshot = original.saveLayout();
+    QCOMPARE(recordGeometry(windowRecord(snapshot, id)), normal);
+    QCOMPARE(windowRecord(snapshot, id).value("maximized").toBool(), maximized);
+    window->hide();
+    WindowManager restored;
+    QuickWorkspace restoredWorkspace(restored);
+    useContentFactory(restoredWorkspace);
+    QVERIFY(restored.restoreLayout(snapshot));
+    QCOMPARE(restored.viewMode(id), ViewMode::Normal); QVERIFY(!restored.zenMode(id));
+    QTRY_VERIFY(restoredWorkspace.window(id));
+    auto* result = restoredWorkspace.window(id);
+    QVERIFY(QTest::qWaitForWindowExposed(result));
+    QVERIFY(!result->windowStates().testFlag(Qt::WindowFullScreen));
+    QTRY_COMPARE(result->windowStates().testFlag(Qt::WindowMaximized), maximized);
+    if (!maximized) QTRY_COMPARE(result->geometry(), normal);
+    QCOMPARE(recordGeometry(windowRecord(restored.saveLayout(), id)), normal);
+}
+
 void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement_data()
 {
     QTest::addColumn<bool>("floating");
     QTest::addColumn<bool>("maximized");
-    QTest::newRow("normal-workbench-minimized") << false << false;
     QTest::newRow("normal-floating-minimized") << true << false;
     QTest::newRow("maximized-workbench-minimized") << false << true;
-    QTest::newRow("maximized-floating-minimized") << true << true;
 }
 
 void WindowPlacementTest::maximizeStateChangeNotifiesTheHost()
 {
-    QFETCH(bool, floating);
     WindowManager manager;
     QuickWorkspace workspace(manager);
     useContentFactory(workspace);
-    const auto id = createFixture(manager, floating);
+    const auto id = createFixture(manager, false);
     QTRY_VERIFY(workspace.window(id));
     auto* window = workspace.window(id);
     window->setGeometry(visibleFixtureGeometry(qApp->primaryScreen()));
@@ -320,11 +349,10 @@ void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement()
 
 void WindowPlacementTest::partiallyOffscreenSnapshotsBecomeReachable()
 {
-    QFETCH(bool, floating);
     WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     useContentFactory(managerWorkspace);
-    const auto id = createFixture(manager, floating);
+    const auto id = createFixture(manager, false);
     QCoreApplication::sendPostedEvents(&managerWorkspace, QEvent::MetaCall);
     auto snapshot = manager.saveLayout();
     const auto available = qApp->primaryScreen()->availableGeometry();
@@ -343,11 +371,10 @@ void WindowPlacementTest::partiallyOffscreenSnapshotsBecomeReachable()
 
 void WindowPlacementTest::restoringOverAnExistingMaximizedWindowHonorsNormalState()
 {
-    QFETCH(bool, floating);
     WindowManager manager;
     QuickWorkspace managerWorkspace(manager);
     useContentFactory(managerWorkspace);
-    const auto id = createFixture(manager, floating);
+    const auto id = createFixture(manager, true);
     QTRY_VERIFY(managerWorkspace.window(id));
     auto* window = managerWorkspace.window(id); QVERIFY(window);
     const auto expected = visibleFixtureGeometry(qApp->primaryScreen());

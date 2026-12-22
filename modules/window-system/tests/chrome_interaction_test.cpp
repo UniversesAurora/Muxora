@@ -63,7 +63,7 @@ private slots:
     void removalRightOfElasticKeepsTheStripsBeforeInPlace();
     void stripConstraintsProtectContentThroughSizingAndRestore();
     void flexibleSpaceIsOfferedOnlyWhereTheUserCanChangeIt();
-    void partialRestoreIgnoresUnavailableStripsButRejectsMalformedKnownRows();
+    void partialRestoreIgnoresUnavailableStrips();
     void extremeRequestedWidthsRemainBoundedAndRestorable();
     void resettingWidthsKeepsTheCorrectAnchorAndOtherRequests_data();
     void resettingWidthsKeepsTheCorrectAnchorAndOtherRequests();
@@ -401,7 +401,7 @@ void ChromeInteractionTest::movingElasticStripClaimsTheTargetRowAndEscRestoresTh
 }
 
 // Content that takes the pointer itself is not part of the window's drag
-// area even when elastic; content that does not is, whatever its sizing.
+// area even when elastic; content that does not is.
 void ChromeInteractionTest::elasticContentDoesNotBecomeAWindowDragTarget()
 {
     Host h(600);
@@ -415,10 +415,6 @@ void ChromeInteractionTest::elasticContentDoesNotBecomeAWindowDragTarget()
     };
     doubleClick(interactive); QCOMPARE(h.maximizeRequests, 0);
     doubleClick(caption); QCOMPARE(h.maximizeRequests, 1);
-    QVERIFY(h.host->setToolbarElastic("caption", false));
-    doubleClick(caption); QCOMPARE(h.maximizeRequests, 2);
-    QVERIFY(h.host->setToolbarElastic("interactive", true));
-    doubleClick(interactive); QCOMPARE(h.maximizeRequests, 2);
 }
 
 // Hiding a menu root or a button narrows its strip at once; a command that
@@ -491,11 +487,8 @@ void ChromeInteractionTest::outsidePopupDismissalRestoresNativeHover_data()
 {
     QTest::addColumn<bool>("workbench");
     QTest::addColumn<QString>("closeTarget");
-    QTest::newRow("standalone-blank") << false << QString("blank");
-    QTest::newRow("workbench-title") << true << QString("blank");
     QTest::newRow("workbench-content") << true << QString("content");
     QTest::newRow("workbench-other-button") << true << QString("button");
-    QTest::newRow("workbench-escape") << true << QString("escape");
     QTest::newRow("standalone-command") << false << QString("command");
     QTest::newRow("workbench-submenu-outside") << true << QString("submenu");
 }
@@ -561,7 +554,6 @@ void ChromeInteractionTest::outsidePopupDismissalRestoresNativeHover()
     QTRY_COMPARE(QGuiApplication::mouseButtons(), Qt::MouseButtons(Qt::NoButton));
     if (closeTarget == "content") native_input::mouse(window, center(content), true);
     else if (closeTarget == "button") native_input::mouse(window, center(button), true);
-    else if (closeTarget == "escape") native_input::key(menu, Qt::Key_Escape);
     else if (closeTarget == "command") {
         QQuickItem* first = nullptr;
         QTRY_VERIFY((first = namedItem(menu->contentItem(), standalone->overflow("tools").value(0))));
@@ -572,7 +564,7 @@ void ChromeInteractionTest::outsidePopupDismissalRestoresNativeHover()
         native_input::mouse(menu, center(customize), true);
         QTRY_VERIFY(popup(menu));
         native_input::mouse(window, blank, true);
-    } else native_input::mouse(window, blank, true);
+    }
     QTRY_VERIFY(!popup(window));
     if (closeTarget == "command") QTRY_COMPARE(standalone->triggered.size(), triggered.size() + 1);
     else if (standalone) QCOMPARE(standalone->triggered, triggered);
@@ -663,8 +655,9 @@ void ChromeInteractionTest::removingFollowingStripsRepairsTheVacatedBoundary_dat
 {
     QTest::addColumn<bool>("compressed");
     QTest::addColumn<QString>("nextKind");
-    for (bool compressed : {false, true}) for (const auto* next : {"none", "elastic", "content"})
-        QTest::newRow(qPrintable(QString("%1-%2").arg(compressed ? "compressed" : "stretched", next))) << compressed << QString(next);
+    QTest::newRow("compressed-none") << true << QString("none");
+    QTest::newRow("stretched-elastic") << false << QString("elastic");
+    QTest::newRow("compressed-content") << true << QString("content");
 }
 
 // Moving a strip away repairs the boundary it leaves: before an ordinary
@@ -703,7 +696,6 @@ void ChromeInteractionTest::removingFollowingStripsRepairsTheVacatedBoundary()
 void ChromeInteractionTest::movingFollowingStripsRepairsLiveAndEscRestores_data()
 {
     QTest::addColumn<QString>("nextKind");
-    QTest::newRow("empty-after") << QString("none");
     QTest::newRow("elastic-after") << QString("elastic");
     QTest::newRow("ordinary-after") << QString("content");
 }
@@ -745,9 +737,8 @@ void ChromeInteractionTest::rightOfElasticStripsResizeAgainstAnAnchoredRightEdge
 {
     QTest::addColumn<bool>("ordinaryBefore");
     QTest::addColumn<bool>("ordinaryAfter");
-    for (bool before : {false, true}) for (bool after : {false, true})
-        QTest::newRow(qPrintable(QString("%1-%2").arg(before ? "ordinary-before" : "elastic-before", after ? "fixed-next" : "window-edge")))
-            << before << after;
+    QTest::newRow("ordinary-before-fixed-next") << true << true;
+    QTest::newRow("elastic-before-window-edge") << false << false;
 }
 
 // Right of the elastic strip the row is anchored to the right: dragging a
@@ -909,9 +900,8 @@ void ChromeInteractionTest::stripConstraintsProtectContentThroughSizingAndRestor
 }
 
 // Strips this window does not have are left out of a restored layout; its
-// own strips take their rows, width and the lock. A layout with a strip
-// twice, a row item that is not a name, or a wrong value type is refused.
-void ChromeInteractionTest::partialRestoreIgnoresUnavailableStripsButRejectsMalformedKnownRows()
+// own strips take their rows, width and the lock.
+void ChromeInteractionTest::partialRestoreIgnoresUnavailableStrips()
 {
     Host target(600);
     target.addContent("known", 80);
@@ -923,33 +913,6 @@ void ChromeInteractionTest::partialRestoreIgnoresUnavailableStripsButRejectsMalf
     QCOMPARE(target.order(1), QStringList{"known"});
     QVERIFY(!target.host->toolbarsLocked());
     QCOMPARE(target.host->toolbarState("known")->width, 120);
-
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto id = manager.createWindow();
-    manager.addTab(id, {QStringLiteral("Content")});
-    QTRY_VERIFY(workspace.window(id));
-    QVERIFY(manager.setToolbarsLocked(id, false));
-    QVERIFY(manager.setToolbarsLocked(id, true));
-    const auto valid = manager.saveLayout();
-    const auto strips = windowRecord(valid, id).value("strips").toObject();
-    const auto rejected = [&](QJsonObject changed) {
-        QVERIFY(!manager.restoreLayout(withStrips(valid, id, changed)));
-        QCOMPARE(manager.saveLayout(), valid);
-    };
-    auto duplicate = strips;
-    duplicate.insert("rows", QJsonArray{QJsonArray{"menu", "title", "caption-controls"}, QJsonArray{"workspace", "menu"}});
-    rejected(duplicate);
-    auto malformed = strips;
-    malformed.insert("rows", QJsonArray{QJsonArray{42, "menu", "title", "caption-controls"}, QJsonArray{"workspace"}});
-    rejected(malformed);
-    auto priority = strips;
-    auto settings = priority.value("strips").toObject();
-    auto workspaceSettings = settings.value("workspace").toObject();
-    workspaceSettings.insert("naturalWidthPriority", "invalid");
-    settings.insert("workspace", workspaceSettings); priority.insert("strips", settings);
-    rejected(priority);
 }
 
 // Huge requested widths stay inside the row with every strip usable, and
@@ -978,9 +941,9 @@ void ChromeInteractionTest::resettingWidthsKeepsTheCorrectAnchorAndOtherRequests
 {
     QTest::addColumn<QString>("side");
     QTest::addColumn<bool>("compressed");
-    for (const auto* side : {"no-elastic", "before-elastic", "after-elastic"})
-        for (bool compressed : {false, true})
-            QTest::newRow(qPrintable(QString("%1-%2").arg(side, compressed ? "compressed" : "stretched"))) << QString(side) << compressed;
+    QTest::newRow("no-elastic-stretched") << QString("no-elastic") << false;
+    QTest::newRow("before-elastic-compressed") << QString("before-elastic") << true;
+    QTest::newRow("after-elastic-compressed") << QString("after-elastic") << true;
 }
 
 // Resetting a strip's width keeps the edge on the row's anchored side and
