@@ -329,6 +329,8 @@ protected:
     {
         // Its items may refer to the workspace that released it.
         if (released_) return QWindow::event(event);
+        // Deletes this window: nothing below may touch it afterwards.
+        if (event->type() == QEvent::DeferredDelete) return QQuickWindow::event(event);
         ++delivering_;
         const auto delivered = qScopeGuard([this] { --delivering_; });
         // Qt posts font and DPR changes to QWindows. Invalidate header and
