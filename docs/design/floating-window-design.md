@@ -47,7 +47,7 @@
 
 模型使用稳定 `WindowId`、`FamilyId`、`GroupId`、`TabId`、`PaneId`。一个窗口只属于一个族，一个标签只属于一个组；浮窗不能再成为另一浮窗的归属根。由浮窗拖出的新浮窗属于同一族。
 
-类型转换保留 WindowId 和内容 ID。具体 Qt／原生窗框可以在事务内重建，不能让原生句柄变化变成业务实例重建，也不能用父 QWidget 的销毁隐式结束 SSH。一个 `DockSurface` 负责每个窗口的中央树和四边区域；两种外壳共用它，不复制布局引擎。
+类型转换保留 WindowId 和内容 ID。具体 Qt／原生窗框可以在事务内重建，不能让原生句柄变化变成业务实例重建，也不能因为父项销毁就结束 SSH。一个 `DockSurface` 负责每个窗口的中央树和四边区域；两种外壳共用它，不复制布局引擎。
 
 “归属于根窗口”首先是应用逻辑关系。V0 Windows 采用可独立激活的普通顶层窗口，两种形态均可由系统任务切换器找到，浮窗可单独最小化；最小化根窗口默认不隐藏其浮窗。标题、窗口列表和“返回所属窗口”命令呈现其归属。避免用永久置顶或 native owner 强制模拟关系：Windows 的 owned window 会受所有者层叠、最小化及销毁影响。[Windows 窗口关系](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features)
 

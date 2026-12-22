@@ -74,13 +74,13 @@ pwsh tools/test-summary.ps1 -BuildDirectory out/build/dev-release -Output out/te
 pwsh tools/build.ps1 -Configuration Debug -Test -TestName "tab-layout|quick-tab-strip"
 ```
 
-- `desktop` 和 `render` 套件由 CTest 经 `window-system-test-desktop` 启动，它给每个套件新建一个 Windows 桌面（`CreateDesktop`，不是任务视图里的虚拟桌面）。窗口不出现在用户的桌面上，别的程序抢不走焦点；屏幕关着也按显示器的刷新率绘制。新套件用 `window_system_add_suite` 或 `window_system_add_desktop_test` 登记，就会这样运行。
-- `input` 套件也经它启动（加 `--input`），但留在用户的桌面上，因为真实鼠标只在那里；结束后指针放回原处。左键不用 `SendInput`：Windows 会当成有人在操作而点亮屏幕，所以直接发按键消息，并让进程里查询左键的地方都看到它按着。
+- `desktop` 和 `render` 套件由 CTest 经 `window-system-test-desktop` 启动，它给每个套件新建一个 Windows 桌面（`CreateDesktop`，不是任务视图里的虚拟桌面）。窗口不出现在用户的桌面上，别的程序抢不走焦点；屏幕关着也能跑。新套件用 `window_system_add_suite` 或 `window_system_add_desktop_test` 登记，就会这样运行。
+- `input` 套件也经它启动（加 `--input`），但留在用户的桌面上，因为真实鼠标只在那里；结束后指针放回原处。新用例不用 `SendInput`：Windows 会当成有人在操作而点亮屏幕，见 [测试笔记](notes/desktop-testing.md#桌面和输入)。
 - 单独运行一个程序，或临时脚本要显示窗口时，也经它启动：`out/build/dev-release/modules/window-system/tests/window-system-test-desktop.exe <程序> [参数]`。Qt 的 `bin` 目录要在 `PATH` 里。
 - `desktop` 层用 Qt 的空渲染后端（`QSG_RHI_BACKEND=null`）：窗口、场景图和事件照常，只是不画。读像素会得到空白，这样的用例放 `render`。
 - 等待具体的状态或事件，不用固定时长；要证明某件事没有发生时除外，等一小段再检查。动画默认关闭，专门测动画的用例除外。
 - 出错、崩溃会立刻报告，只有卡死不会：等一件永远不来的事，程序自己分不出来，只能靠时限。时限按单个用例算，每过一条重新计时，超出时报出是哪一条，所以整套跑得慢不会被当成卡死。值在 `tools/build.ps1` 里，新套件不另设 `TIMEOUT`。
-- 测试和编译用低优先级运行，并行数也在 `tools/build.ps1` 里：建窗口在 Windows 里要排队，开得再多也快不了多少，用户的桌面却会变卡。
+- 测试和编译用低优先级运行，并行数也在 `tools/build.ps1` 里：建窗口在 Windows 里要排队，开得再多也不会更快，只会让用户的桌面变卡。
 - 界面文字由 `python tools/check-translations.py` 检查，提交钩子在源码或翻译有改动时会自动跑。翻译目录只由 lupdate 目标生成，人只改译文；不是界面文字的候选写进 `tools/translation-exemptions.json`。
 
 ## 结果和证据

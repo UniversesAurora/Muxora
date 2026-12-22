@@ -58,8 +58,8 @@ V0 窗口壳与全部应用内控件的视觉以用户提供的 Visual Studio 20
 | --- | --- | --- |
 | 桌面界面 | C++20、Qt 6、Qt Quick | 原生编译，平台集成成熟，便于自定义外观（[现行决定：Qt Quick 呈现](../decisions.md#qt-quick-呈现)）。Qt 原生风格不表示每个控件都是操作系统原生控件。 |
 | 通用窗口系统 | 独立 WindowSystem 模块与公开 C++ API | 负责壳、统一标签、分割、导航、条带和状态栏；Muxora 只提供业务内容及操作。 |
-| 停靠与多窗口 | 自有布局模型与停靠／拖拽实现，复用合适的 Qt 基础组件 | V0 不引入 KDDockWidgets；两种窗口壳共用两层布局与四边能力，支持窗口族、整窗拖拽及遮挡唤起。 |
-| 标签内窗格 | 轻量 PaneTree，自研或合适的 Qt 分割组件 | 与外层标签组分割分开；选择不影响公开 API 和功能要求。 |
+| 停靠与多窗口 | 自有布局模型与停靠／拖拽实现（[现行决定](../decisions.md#自研停靠与窗口)） | 两种窗口壳共用两层布局与四边能力，支持窗口族、整窗拖拽及遮挡唤起。 |
+| 标签内窗格 | 自有的轻量 PaneTree | 与外层标签组分割分开。 |
 | 窗口壳与控件样式 | VS2019+ 参考、紫罗兰主题、统一视觉与 DPI 规范 | 顶部融合可移动菜单／工具条，底部全局状态栏，标签有可选上下栏；不采用未适配的 Qt 默认外观。 |
 | 终端状态与协议 | `libghostty-vt`，通过 C API 接入 | 复用 Ghostty 的解析、屏幕状态、历史、重排和输入编码；不移植整个 Ghostty 桌面应用。 |
 | 终端显示 | Qt 字体与绘制组件，加 Muxora 的网格显示适配 | 允许自绘上层；不自己实现字体整形器或另写 VT 状态机。 |
@@ -70,8 +70,6 @@ V0 窗口壳与全部应用内控件的视觉以用户提供的 Visual Studio 20
 | 应用设置 | VS Code 风格 JSONC 用户文件、schema 与统一设置服务 | `settings.json` 和 `keybindings.json` 支持注释、校验及运行中更新；状态使用独立严格 JSON，秘密进入系统凭据库。 |
 | 构建与升级 | CMake、官方 Qt SDK、`tools/` 下的构建脚本、固定源码依赖与二进制缓存 | Qt 版本并行安装，项目固定使用版本；Ghostty 固定提交及 Zig，升级后重建、回归并发行。Go 仅在采用兼容 SFTP 辅助程序时需要。 |
 | 自动化验证 | CTest、Qt Test、可复现服务与 Windows 桌面测试环境 | 覆盖独立窗口模块、真实 SSH／SFTP／X11、显示与输入、资源和最终包；失败不以删用例或放宽标准解决。 |
-
-KDDockWidgets 已有丰富的分割、标签、自动隐藏和跨窗口能力，能够减少停靠交互工作，但不是必要依赖。我们仍需要自有两层布局、边缘固定语义、焦点导航和完整窗口壳；其深度定制还可能涉及私有 API。结合 MIT 与复用方向，V0 采用自有窗口实现，KDDockWidgets 保留为选型调查记录。自研意味着承担布局状态机、拖拽、DPI 和生命周期的测试与维护成本，不表示这些工作简单。[官方功能](https://kdab.github.io/KDDockWidgets/)、[私有 API 边界](https://kdab.github.io/KDDockWidgets/private_api.html)
 
 **Ghostty 是当前首选，但其嵌入接口需要专门管理。** 官方明确说明 `libghostty-vt` 的 API 仍在开发，不能按稳定 SDK 对待。固定上游提交、头文件、构建选项和 Zig 版本，由一个适配层吸收变化。[libghostty-vt 状态](https://github.com/ghostty-org/ghostty#cross-platform-libghostty-for-embeddable-terminals)、[C API 声明](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt.h)
 
@@ -293,7 +291,7 @@ OpenSSH 文件通道以无 PTY 的方式启动实际 SFTP subsystem，例如采�
 
 - 一个会话配置可以打开多个终端实例。
 - 一个终端实例绑定一个远程 shell／PTY 和一个终端状态实例。
-- 文件视图绑定文件端点，不绑定某个 QWidget 的生命周期。
+- 文件视图绑定文件端点，不绑定某个界面项的生命周期。
 - 目录跟随绑定具体终端实例，不只绑定服务器别名。
 - 传输任务绑定源端点和目标端点，独立于标签页所在窗口。
 - 拖出、合并、切换标签、修改配色都不改变连接身份。
@@ -650,11 +648,9 @@ SSH config、Include、私钥和已存在的终端历史不上传。诊断日志
 
 项目确定开源，可以收费出售发行版、支持服务或其他服务。收费本身不与自由软件许可证冲突，实际分发应履行各组件对应条件。[GNU 关于销售自由软件的说明](https://www.gnu.org/philosophy/selling.html)
 
-**Muxora 自有代码和独立 WindowSystem 模块采用 [MIT 许可证](../../LICENSE)。** V0 不引入 GPL 版 KDDockWidgets，不把 GPL-only 库链接进主程序。第三方组件的发行清单与各自许可按实际构建内容维护。
+**Muxora 自有代码和独立 WindowSystem 模块采用 [MIT 许可证](../../LICENSE)。** 不把 GPL-only 库链接进主程序；引入会改变发行许可的依赖前，必须取得用户明确同意。第三方组件的发行清单与各自许可按实际构建内容维护。
 
 Qt 只选用具有 LGPL 选项且满足需求的模块，优先动态链接；libssh 按 LGPL、Ghostty 按 MIT 履行各自条件。MIT 不替代依赖许可证。分发时保留声明，提供所用 LGPL 库的对应源码及修改，满足替换／重新链接要求。[Qt 模块许可](https://doc.qt.io/qt-6/licensing.html)、[LGPL 使用义务](https://www.qt.io/development/open-source-lgpl-obligations)
-
-KDDockWidgets 的免费开源许可为 GPL 2 或 GPL 3，另有商业许可。若未来重新考虑免费版，其链接组合程序的分发需要符合 GPL；独立目录、API 或 DLL 不能消除这一要求。引入会改变发行许可条件的依赖时，必须取得用户对该变更的明确确认。[KDDockWidgets 许可](https://kdab.github.io/KDDockWidgets/licensing.html)
 
 Qt、libssh、Ghostty、OpenSSH、SFTP 辅助库、字体及 X server 各自保留许可和 notice；分发前整理实际构建组件清单及源码对应关系。不要因主要项目是 MIT 或 LGPL，就认为其所有依赖也采用同一许可。[Ghostty 许可](https://github.com/ghostty-org/ghostty/blob/main/LICENSE)、[libssh 信息](https://www.libssh.org/)
 
