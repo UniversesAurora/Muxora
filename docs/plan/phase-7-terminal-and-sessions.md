@@ -476,9 +476,9 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 **目标**：落实 [命令行启动设计](../design/settings-and-commands-design.md#71-命令行启动)，从应用启动参数打开一个或多个会话、执行 Lua 脚本，复用现有应用服务。
 
-**前置**：6.1（启动参数与应用入口拆分）、7.3–7.6（本地终端、会话目录及 SSH 打开流程）、7.10（与恢复协调器衔接）、9.0（Lua 按需加载）。不依赖编辑器或 Lua 会话扩展 API，排在 M4 的会话恢复之后。
+**前置**：7.3–7.6（本地终端、会话目录及 SSH 打开流程）、7.10（与恢复协调器衔接）、9.0（Lua 按需加载）。不依赖编辑器或 Lua 会话扩展 API，排在 M4 的会话恢复之后。
 
-**涉及文件**：6.1 产出的 `src/app/startup_options.{hpp,cpp}`、`src/app/main.cpp`、`src/app/scripting_setup.{hpp,cpp}`；应用侧启动请求分发、会话打开服务和恢复协调器；`src/app/tests/`；`tools/tests/` 中的部署验证入口。实际文件和测试套件在展开子步骤时按当时源码核对。
+**涉及文件**：`src/app/startup_options.{hpp,cpp}`、`src/app/main.cpp`、`src/app/scripting_setup.{hpp,cpp}`；应用侧启动请求分发、会话打开服务和恢复协调器；`src/app/tests/`；`tools/tests/` 中的部署验证入口。实际文件和测试套件在展开子步骤时按当时源码核对。
 
 **实现**（开始前先展开子步骤）：
 

@@ -12,7 +12,7 @@
 
 整个界面的外观要重新设计（[8.27](plan/phase-8-ui-quality.md#827-整体外观重做)）。定下来之前先做不受外观影响的部分，按顺序：
 
-1. [1.9 布局保存移出 GUI 线程](plan/phase-1-layout-performance.md#19-布局保存移出-gui-线程应用侧)、[6.1 应用入口拆分](plan/phase-6-engineering.md#61-应用入口拆分)
+1. [1.9 布局保存移出 GUI 线程](plan/phase-1-layout-performance.md#19-布局保存移出-gui-线程应用侧)
 2. [3.1 → 3.3、3.5](plan/phase-3-keybindings.md)：快捷键的条件和优先级，终端要先有它；3.6、3.7 快捷键文件
 3. [7.1 → 7.3](plan/phase-7-terminal-and-sessions.md)：终端核心、显示和本地终端
 4. 7.4、7.5、7.6：会话数据、SSH 连接和 SSH 终端；7.13、7.14 密钥和代理

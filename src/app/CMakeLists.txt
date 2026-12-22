@@ -28,7 +28,9 @@ qt_add_qml_module(MuxoraWorkspaceHost URI Muxora.WorkspaceHost VERSION 1.0 RESOU
 target_link_libraries(MuxoraWorkspaceHost PUBLIC WindowSystem::Quick Qt6::Qml)
 target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
-qt_add_executable(muxora WIN32 main.cpp layout_file.cpp layout_file.hpp state_paths.cpp user_preferences.cpp
+qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp
+    layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp startup_options.cpp startup_options.hpp
+    state_paths.cpp user_preferences.cpp
     scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp)
 muxora_use_utf8_process_manifest(muxora)
 set_target_properties(muxora PROPERTIES AUTOMOC ON)

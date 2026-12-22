@@ -1,53 +1,12 @@
-# 阶段 6：工程（入口拆分、测试运行器、格式与检查、诊断构建、CI）
+# 阶段 6：工程（测试运行器、格式与检查、诊断构建、CI）
 
 **目的**：降低构建和测试成本，让问题更早暴露，为业务接入准备结构。
 
 **阶段约束**：
 
-- 纯重构步骤（6.1、6.7）不改变任何行为，验证以现有测试和部署夹具为准；提交说明写明“无行为变化”。
+- 纯重构步骤（6.7）不改变任何行为，验证以现有测试和部署夹具为准；提交说明写明“无行为变化”。
 - 不改变 Release 默认编译选项。新增的告警、检查和诊断构建都通过默认关闭的选项或单独的预设启用。
 - 格式化只作用于本次修改的行，不做全仓库重排。
-
----
-
-## 6.1 应用入口拆分
-
-**目标**：`src/app/main.cpp` 只负责创建对象、解析参数和启动；布局读写与命令注册各自成文件。
-
-**涉及文件**：`src/app/main.cpp`；新建 `src/app/layout_store.{hpp,cpp}`、`src/app/app_commands.{hpp,cpp}`、`src/app/startup_options.{hpp,cpp}`；`src/app/CMakeLists.txt`。
-
-**实现**：
-
-1. `startup_options`：把 `main()` 开头手工预扫描 `--state-dir` 的循环和 `QCommandLineParser` 的选项定义移入：
-
-   ```cpp
-   struct StartupOptions { QString stateDirectory; bool fresh = false; bool smoke = false;
-                           QString screenshot; QString command; };
-   QString prescanStateDirectory(const QStringList& arguments); // 原循环，原样搬移
-   void addStartupOptions(QCommandLineParser& parser);          // 翻译文字不变
-   StartupOptions readStartupOptions(const QCommandLineParser& parser);
-   ```
-
-2. `layout_store`：`save` lambda 与当前格式恢复块搬为
-
-   ```cpp
-   class LayoutStore {
-   public:
-       LayoutStore(window_system::WindowManager& windows, QString stateRoot);
-       bool save();                              // 原 save lambda
-       bool restore();                           // 当前快照恢复，返回是否成功
-       [[nodiscard]] QString path() const;
-   };
-   ```
-
-   4 MiB 读取上限、`QSaveFile` 原子写入、空窗口时不保存，全部保持。阶段 1.9 以后在这里加异步保存。
-
-3. `app_commands`：`host.newTab`、三个预览类型命令、`layout.save`、`application.exit`、`layout.reset`、`help.about` 的注册搬入 `void registerApplicationCommands(WindowManager&, LayoutStore&, int& tabCounter)`。命令 ID、标题、类别、菜单路径、顺序值、默认快捷键全部不变。
-4. 测试程序 `muxora-localization-test` 等目前直接编译 `main` 之外的源文件；检查 `src/app/CMakeLists.txt` 中各测试目标的源文件列表，必要时加入新文件。
-
-**验证**：应用全部测试；`-Package` 后运行 `application-exit-test.ps1`、`application-view-test.ps1`、`lua-deployment-test.ps1`（三者覆盖启动参数、保存、恢复和退出）；`muxora.exe --smoke`、`--fresh` 手工各启动一次确认退出码。
-
-**完成标准**：`git diff` 中 `main.cpp` 只剩组装代码，没有业务逻辑；所有夹具通过。
 
 ---
 

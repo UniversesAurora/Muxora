@@ -1,25 +1,20 @@
-#include <QCoreApplication>
-#include <window_system/window_manager.hpp>
-#include <window_system/quick_workspace.hpp>
-#include <window_system/localization.hpp>
-#include <lua_runtime/script_runtime.hpp>
-#include "workspace_host/placeholder_content.hpp"
-#include "workspace_host/quick_placeholder.hpp"
+#include "app_commands.hpp"
+#include "layout_store.hpp"
+#include "scripting_setup.hpp"
+#include "startup_options.hpp"
 #include "state_paths.hpp"
 #include "user_preferences.hpp"
-#include "layout_file.hpp"
-#include "scripting_setup.hpp"
-#include <QGuiApplication>
-#include <QCommandLineParser>
+#include "workspace_host/quick_placeholder.hpp"
+#include <lua_runtime/script_runtime.hpp>
+#include <window_system/localization.hpp>
+#include <window_system/quick_workspace.hpp>
+#include <window_system/window_manager.hpp>
+
 #include <QDebug>
-#include <QDir>
-#include <QFile>
-#include <QJsonDocument>
+#include <QGuiApplication>
 #include <QQmlEngine>
 #include <QQuickWindow>
-#include <QSaveFile>
 #include <QSignalBlocker>
-#include <QScopedValueRollback>
 #include <QTimer>
 
 int main(int argc, char* argv[])
@@ -30,15 +25,7 @@ int main(int argc, char* argv[])
     app.setQuitOnLastWindowClosed(false);
     // Locate user preferences before constructing localized CLI/UI descriptions.
     // The parser still performs validation once all translated options exist.
-    QString explicitStateDirectory;
-    const auto arguments = app.arguments();
-    for (int i = 1; i < arguments.size(); ++i) {
-        if (arguments[i] == "--") break;
-        if (arguments[i].startsWith("--state-dir=")) explicitStateDirectory = arguments[i].mid(12);
-        else if (arguments[i] == "--state-dir" && i + 1 < arguments.size()) explicitStateDirectory = arguments[++i];
-        else if (arguments[i].startsWith("-state-dir=")) explicitStateDirectory = arguments[i].mid(11);
-        else if (arguments[i] == "-state-dir" && i + 1 < arguments.size()) explicitStateDirectory = arguments[++i];
-    }
+    const auto explicitStateDirectory = muxora::stateDirectoryArgument(app.arguments());
     const auto stateRoot = muxora::resolveStateDirectory(explicitStateDirectory, QCoreApplication::applicationDirPath());
     const auto userDirectory = muxora::resolveUserDirectory(explicitStateDirectory, QCoreApplication::applicationDirPath());
     const auto requestedLanguage = window_system::uiLanguageFromId(muxora::UserPreferences(userDirectory).language());
@@ -51,15 +38,7 @@ int main(int argc, char* argv[])
     muxora::UserPreferences preferences(userDirectory);
     window_system::InterfaceAppearanceController interfaceAppearance(&app);
     interfaceAppearance.setAppearance(preferences.interfaceAppearance());
-    QCommandLineParser parser; parser.setApplicationDescription(QCoreApplication::translate("Muxora", "Muxora window system preview")); parser.addHelpOption(); parser.addVersionOption();
-    parser.addOption({"fresh", QCoreApplication::translate("Muxora", "Use the initial layout without loading saved state")});
-    parser.addOption({"smoke", QCoreApplication::translate("Muxora", "Exit automatically after the startup check")});
-    parser.addOption({"screenshot", QCoreApplication::translate("Muxora", "Save a window screenshot after startup"), "path"});
-    parser.addOption({"command", QCoreApplication::translate("Muxora", "Run a registered command after startup"), "id"});
-    parser.addOption({"state-dir", QCoreApplication::translate("Muxora", "Use a separate layout state directory"), "path"});
-    parser.process(app);
-    // The windows are Qt Quick windows (phase 10). The layout file keeps the
-    // toolbar layouts they do not show yet.
+    const auto options = muxora::parseStartupOptions(app);
     window_system::WindowManager windows;
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
@@ -73,66 +52,10 @@ int main(int argc, char* argv[])
     QObject::connect(&windows, &window_system::WindowManager::allWindowsClosed, &app, [&] {
         QTimer::singleShot(0, &app, [&] { if (windows.model().windows().isEmpty()) app.quit(); });
     });
-    const auto stateFile = stateRoot + "/window-layout.json";
-    auto save = [&] {
-        if (windows.model().windows().isEmpty()) return true;
-        QDir().mkpath(stateRoot); QSaveFile file(stateFile);
-        if (!file.open(QIODevice::WriteOnly)) return false;
-        if (file.write(QJsonDocument(windows.saveLayout()).toJson()) < 0) return false;
-        return file.commit();
-    };
-    int count = 1;
-    windows.commands().add({"host.newTab", QCoreApplication::translate("Muxora", "New workspace tab"), "file", QKeySequence("Ctrl+T"), {},
-        [&windows, &count](const window_system::CommandContext& ctx) {
-            const window_system::TabOptions options{QCoreApplication::translate("Muxora", "Workspace %1").arg(++count), "notes", {}};
-            return !muxora::addPlaceholderTab(windows, ctx.window, options, ctx.group).isNull();
-        }, {"file", "newTab"}, 10});
-    struct TabKind { const char* command; const char* type; const char* title; };
-    const TabKind previewKinds[] = {
-        {"host.newFilesTab", "files", QT_TRANSLATE_NOOP("Muxora", "Files")},
-        {"host.newSessionsTab", "sessions", QT_TRANSLATE_NOOP("Muxora", "Sessions")},
-        {"host.newTransfersTab", "transfers", QT_TRANSLATE_NOOP("Muxora", "Transfers")},
-    };
-    int creationOrder = 20;
-    for (const auto& kind : previewKinds) {
-        const auto title = QCoreApplication::translate("Muxora", kind.title);
-        const auto type = QString::fromLatin1(kind.type);
-        windows.commands().add({kind.command, QCoreApplication::translate("Muxora", "New %1 tab").arg(title), "file", {}, {},
-            [&windows, title, type](const window_system::CommandContext& ctx) {
-                return !muxora::addPlaceholderTab(windows, ctx.window, {title, type, {}}, ctx.group).isNull();
-            }, {"file", "newTab"}, creationOrder++});
-    }
-    windows.setTabCreationCommands("host.newTab",
-        {"host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
-    windows.commands().add({"layout.save", QCoreApplication::translate("Muxora", "Save workspace layout"), "file", QKeySequence("Ctrl+S"), {},
-        [&windows, &save](const window_system::CommandContext& ctx) { const auto ok = save(); windows.setStatus(ctx.window, ok ? QCoreApplication::translate("Muxora", "Layout saved") : QCoreApplication::translate("Muxora", "Failed to save layout")); return ok; }, {"file"}, 40});
-    bool applicationExitPending = false;
-    windows.commands().add({"application.exit", QCoreApplication::translate("Muxora", "Exit"), "file", QKeySequence(QKeySequence::Quit),
-        [&windows](const window_system::CommandContext&) { return !windows.model().windows().isEmpty(); },
-        [&windows, &save, &applicationExitPending](const window_system::CommandContext& ctx) {
-            if (applicationExitPending) return false;
-            QScopedValueRollback<bool> exiting(applicationExitPending, true);
-            if (!save()) { windows.setStatus(ctx.window, QCoreApplication::translate("Muxora", "Failed to save layout; application remains open")); return false; }
-            return windows.requestCloseAllWindows();
-        }, {"file"}, 100});
-    windows.commands().add({"layout.reset", QCoreApplication::translate("Muxora", "Reset workspace layout"), "layout", {}, {},
-        [&windows](const window_system::CommandContext&) {
-            const auto current = windows.model().windowOrder();
-            for (const auto id : current) if (windows.model().window(id)) windows.requestCloseWindow(id);
-            const auto id = windows.createWindow(window_system::WindowKind::Workbench, {"Muxora", QSize(1320, 850)});
-            muxora::populateInitialWorkspace(windows, id); windows.showWindow(id); return true;
-        }, {"layout"}, 1000});
-    windows.commands().add({"help.about", QCoreApplication::translate("Muxora", "About Muxora"), "help", {}, {},
-        [&windows](const window_system::CommandContext& ctx) {
-            window_system::DialogRequest about;
-            about.name = QStringLiteral("AboutDialog");
-            about.title = QStringLiteral("Muxora");
-            about.text = QCoreApplication::translate("Muxora", "Muxora 0.1.0\nFirst window system preview\n\nQt / Native C++, open source under MIT.\nRemote connections and file operations will follow after the window system is ready.");
-            about.cancellable = false;
-            return windows.openDialog(ctx.window, std::move(about)) != 0;
-        }, {"help"}, 10});
+    muxora::LayoutStore layout(windows, stateRoot + "/window-layout.json");
+    muxora::registerApplicationCommands(windows, layout);
     // Persist provider layouts before script owners unregister their chrome.
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] { if (!parser.isSet("smoke")) save(); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] { if (!options.smoke) layout.save(); });
     muxora::AppScriptingSetup scripting(&windows, preferences);
     QObject::connect(&translations, &window_system::TranslationManager::requestedLanguageChanged, &app,
         [&](window_system::UiLanguage language) {
@@ -145,31 +68,22 @@ int main(int argc, char* argv[])
         });
     QObject::connect(&windows, &window_system::WindowManager::commandFailed, &windows, [&windows](const QString& text) { windows.setStatus(windows.context().window, text); });
     muxora::LayoutFileRestore restore;
-    if (!parser.isSet("fresh")) restore = muxora::restoreLayoutFile(windows, stateFile);
-    if (!restore.restored || windows.model().windows().isEmpty()) {
-        const auto window = windows.createWindow(window_system::WindowKind::Workbench, {"Muxora", QSize(1320, 850)});
-        muxora::populateInitialWorkspace(windows, window); windows.showWindow(window);
-    }
+    if (!options.fresh) restore = layout.restore();
+    if (!restore.restored || windows.model().windows().isEmpty()) muxora::openInitialWindow(windows);
     if (!restore.message.isEmpty()) {
         qWarning().noquote() << restore.message;
         windows.setStatus(windows.context().window, restore.message);
     }
     QObject::connect(&scripting, &muxora::AppScriptingSetup::initialized, &app, [&](bool ok, const QString&) {
-        if (parser.isSet("command") && (!ok || !windows.execute(parser.value("command")))) app.exit(4);
+        if (!options.command.isEmpty() && (!ok || !windows.execute(options.command))) app.exit(4);
     });
     scripting.start();
-    QObject::connect(&windows, &window_system::WindowManager::lastWindowAboutToClose, &app, [&] {
-        if (!applicationExitPending) save();
-    });
-    QTimer persistTimer; persistTimer.setSingleShot(true); persistTimer.setInterval(700);
-    QObject::connect(&windows, &window_system::WindowManager::layoutChanged, &persistTimer, [&persistTimer] { persistTimer.start(); });
-    QObject::connect(&persistTimer, &QTimer::timeout, &app, save);
-    persistTimer.start();
-    if (parser.isSet("screenshot")) QTimer::singleShot(700, &app, [&] {
+    layout.start();
+    if (!options.screenshot.isEmpty()) QTimer::singleShot(700, &app, [&] {
         auto* quickWindow = workspace.window(windows.context().window);
-        if (quickWindow && !quickWindow->grabWindow().save(parser.value("screenshot"))) app.exit(2);
+        if (quickWindow && !quickWindow->grabWindow().save(options.screenshot)) app.exit(2);
     });
-    if (parser.isSet("smoke")) QTimer::singleShot(1300, &app, [&] {
+    if (options.smoke) QTimer::singleShot(1300, &app, [&] {
         const auto valid = windows.model().validate(); app.exit(valid.ok && !windows.model().windows().isEmpty() ? 0 : 3);
     });
     return app.exec();

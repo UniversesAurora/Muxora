@@ -46,7 +46,7 @@
 
 **先测**：看 `save` 场景的数据；若 2000 个标签时 `toJson` 加写盘仍低于 5 ms，可以只做紧凑格式，不做线程化，并在提交说明里写明理由。
 
-**涉及文件**：`src/app/main.cpp`（`save`），或 6.1 之后的 `src/app/layout_store.cpp`。
+**涉及文件**：`src/app/layout_store.cpp`。
 
 **实现**：
 
