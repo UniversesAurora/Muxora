@@ -76,28 +76,18 @@ if moduleDirectory ~= '' then
 end
 package.cpath = ''
 do
-  local modulePackage, registry, standardRequire = package, debug.getregistry(), require
-  local kind, raw, raise = type, rawget, error
-  local concat, find, sub = table.concat, string.find, string.sub
-  local function cString(value)
-    local zero = find(value,'\0',1,true)
-    return zero and sub(value,1,zero-1) or value
-  end
-  local function invalidName(...)
-    -- This path fails before loading. Let Lua preserve its exact type names
-    -- and argument diagnostics, including light userdata and absent values.
-    local require = standardRequire
-    local value = require(...)
-    return value
-  end
+  -- The standard require cannot yield, so a module that calls the host while
+  -- it loads needs this one. It keeps the standard searchers and cache.
+  local modulePackage, loaded = package, package.loaded
+  local kind, raise, concat = type, error, table.concat
   local function findLoader(name)
     local searchers = modulePackage.searchers
     if kind(searchers) ~= 'table' then raise("'package.searchers' must be a table",3) end
     local messages, index = {}, 1
     while true do
-      local searcher = raw(searchers,index)
+      local searcher = searchers[index]
       if searcher == nil then
-        raise("module '"..name.."' not found:"..cString(concat(messages)),3)
+        raise("module '"..name.."' not found:"..concat(messages),3)
       end
       local loader, data = searcher(name)
       local loaderKind = kind(loader)
@@ -108,23 +98,17 @@ do
       index = index+1
     end
   end
-  require = function(...)
-    local name = ...
-    local nameKind = kind(name)
-    if nameKind == 'number' then name = name..''
-    elseif nameKind ~= 'string' then return invalidName(...) end
-    -- The standard loader uses C-string keys but forwards the full name to
-    -- the module. Keep the registry cache, not a replaceable package.loaded.
-    local key = cString(name)
-    local loaded = registry._LOADED
-    local value = loaded[key]
-    if value then return value end
-    local loader, data = findLoader(key)
+  require = function(name)
+    if kind(name) == 'number' then name = name..'' end
+    if kind(name) ~= 'string' then
+      raise("bad argument #1 to 'require' (string expected, got "..kind(name)..")",2)
+    end
+    if loaded[name] then return loaded[name] end
+    local loader, data = findLoader(name)
     local result = loader(name,data)
-    if result ~= nil then loaded[key] = result end
-    value = loaded[key]
-    if value == nil then value = true; loaded[key] = value end
-    return value,data
+    if result ~= nil then loaded[name] = result
+    elseif loaded[name] == nil then loaded[name] = true end
+    return loaded[name],data
   end
 end
 os.exit = function() return host('app.exit') end
