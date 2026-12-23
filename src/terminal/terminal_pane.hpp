@@ -19,6 +19,8 @@ class TerminalPane final : public QQuickItem {
     Q_PROPERTY(QVariantMap windowSystemContextKeys READ contextKeys CONSTANT)
 
 public:
+    static constexpr double usualFontSize = 12; // In points, as Windows Terminal.
+
     explicit TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem* parent = nullptr);
     ~TerminalPane() override;
 

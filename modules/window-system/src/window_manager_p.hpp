@@ -46,6 +46,7 @@ struct WindowManager::Private {
     NoDrag noDrag;
     DragTransaction* drag = &noDrag;
     CommandRegistry commands;
+    SettingsRegistry settings;
     CloseGuard closeGuard;
     PendingClose pendingClose; // While the guard runs.
     WindowBehavior behavior;

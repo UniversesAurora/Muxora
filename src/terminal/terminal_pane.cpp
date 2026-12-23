@@ -19,7 +19,6 @@ using terminal_view::TerminalView;
 namespace {
 
 constexpr qreal padding = 8;
-constexpr qreal fontSize = 12; // As Windows Terminal.
 
 } // namespace
 
@@ -34,7 +33,7 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
     QFont font;
     font.setFamilies({QStringLiteral("Cascadia Mono"), QStringLiteral("Consolas"), QStringLiteral("Microsoft YaHei UI")});
     font.setStyleHint(QFont::Monospace);
-    font.setPointSizeF(fontSize);
+    font.setPointSizeF(usualFontSize);
     view_->setFont(font);
     view_->installEventFilter(this);
     view_->setTerminal(session_->terminal());

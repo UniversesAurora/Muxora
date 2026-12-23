@@ -35,6 +35,8 @@ private slots:
     void languageIsIndependentAndPreservesOtherSettings();
     void interfaceChoicesPersistIndependentlyOfLayouts();
     void malformedSettingsAreNotOverwritten();
+    void declaredSettingsFollowTheFileAndGoBackToIt();
+    void aBrokenFileLeavesSettingsAsTheyWere();
     void portableAndExplicitStateKeepUserFilesIsolated();
     void bindingsAndCompositeArgumentsSurviveRestart();
     void invalidRulesKeepAllBindings_data();
@@ -96,6 +98,56 @@ void UserPreferencesTest::malformedSettingsAreNotOverwritten()
     QVERIFY(!preferences.diagnostic().isEmpty());
     QVERIFY(!preferences.saveLanguage("en"));
     QCOMPARE(read(path), malformed);
+}
+
+namespace {
+void declareSize(window_system::SettingsRegistry& settings)
+{
+    settings.add({.id = QStringLiteral("test.size"), .kind = window_system::SettingDefinition::Kind::Integer,
+                  .defaultValue = 5, .minimum = 1, .maximum = 10});
+}
+}
+
+void UserPreferencesTest::declaredSettingsFollowTheFileAndGoBackToIt()
+{
+    QTemporaryDir root;
+    const auto path = root.filePath(QStringLiteral("settings.json"));
+    QVERIFY(write(path, "{\n  // Mine.\n  \"test.size\": 7,\n  \"other\": 1\n}\n"));
+    window_system::SettingsRegistry settings;
+    declareSize(settings);
+    muxora::UserPreferences preferences(root.path());
+    preferences.keep(settings);
+    QCOMPARE(settings.value(QStringLiteral("test.size")).toInt(), 7);
+
+    QVERIFY(settings.setValue(QStringLiteral("test.size"), 8));
+    QVERIFY(read(path).contains("// Mine.\n  \"test.size\": 8"));
+    QVERIFY(settings.setValue(QStringLiteral("test.size"), 5)); // The default need not be written.
+    QVERIFY(!read(path).contains("test.size"));
+    QVERIFY(read(path).contains("\"other\": 1"));
+
+    // An editor saves it while the program runs.
+    QVERIFY(write(path, "{\"test.size\": 9, \"workbench.fontSize\": 20}"));
+    QTRY_COMPARE(settings.value(QStringLiteral("test.size")).toInt(), 9);
+    QCOMPARE(preferences.interfaceAppearance().fontSize, 20);
+}
+
+void UserPreferencesTest::aBrokenFileLeavesSettingsAsTheyWere()
+{
+    QTemporaryDir root;
+    const auto path = root.filePath(QStringLiteral("settings.json"));
+    QVERIFY(write(path, "{\"test.size\": 7}"));
+    window_system::SettingsRegistry settings;
+    declareSize(settings);
+    muxora::UserPreferences preferences(root.path());
+    preferences.keep(settings);
+    for (const QByteArray& broken : {QByteArray("{\"test.size\": "), QByteArray("{\"test.size\": 99}")}) {
+        QVERIFY(write(path, broken));
+        QTRY_VERIFY(!preferences.diagnostic().isEmpty());
+        QCOMPARE(settings.value(QStringLiteral("test.size")).toInt(), 7);
+        QCOMPARE(read(path), broken);
+        QVERIFY(write(path, "{\"test.size\": 7}"));
+        QTRY_VERIFY(preferences.diagnostic().isEmpty());
+    }
 }
 
 void UserPreferencesTest::portableAndExplicitStateKeepUserFilesIsolated()

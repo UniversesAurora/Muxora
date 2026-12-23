@@ -29,62 +29,15 @@
 
 ---
 
-## 4.1 设置注册表
+## 4.1 设置注册表的其余部分
 
-**涉及文件**：新建 `include/window_system/settings_registry.hpp`、`src/settings/settings_registry.cpp`；`window_manager.hpp/.cpp`；新测试 `tests/settings_registry_test.cpp`（model 层）。
+`window_system/settings_registry.hpp` 里的 `SettingsRegistry` 由 `WindowManager::settings()` 给出：应用声明设置，设置页列出它们，`src/app/user_preferences.cpp` 让它们和 `settings.json` 保持一致。还缺：
 
-**实现**：
+1. **需要确认的变更**（供 7.4m 的 `ssh.config.syncAppSessions` 使用）：定义里加可选的确认函数，确认之前值不变，设置页显示“待确认”；拒绝时把 `settings.json` 里的值改回。
+2. 类型：字符串列表、颜色。有设置要用时再加。
+3. 单独恢复默认值。
 
-1. 类型：
-
-   ```cpp
-   enum class SettingType { Boolean, Integer, Number, String, Enum, StringList, Color, Json };
-   struct SettingEnumValue { QString value; QString label; QString description; };
-   // 不填时按类型生成控件。滑条只覆盖常用的一段，数字框、文件和 Lua 仍按
-   // minimum／maximum 校验。
-   struct SettingEditor {
-       enum class Kind { Default, SliderWithNumber } kind = Kind::Default;
-       int sliderMinimum = 0, sliderMaximum = 0;
-       QString unit;                                // 只用于显示，例如 "px"
-   };
-   struct SettingDefinition {
-       QString id;                     // [a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+，≤ 128
-       QString category;               // 设置页分类路径，例如 "window/drag"
-       QString title;
-       QString description;
-       SettingType type = SettingType::Boolean;
-       QVariant defaultValue;
-       std::optional<double> minimum, maximum;     // Integer / Number，程序能正确处理的范围
-       SettingEditor editor;
-       QVector<SettingEnumValue> enumValues;        // Enum
-       QStringList tags;                            // 搜索用
-       int order = 0;
-       QString owner;                               // "window-system"、"muxora"、Lua 脚本名
-   };
-   class SettingsRegistry {
-   public:
-       bool add(SettingDefinition definition);      // ID 重复、默认值不符合类型时返回 false
-       bool remove(const QString& id);
-       [[nodiscard]] const SettingDefinition* find(const QString& id) const;
-       [[nodiscard]] QVector<SettingDefinition> definitions() const; // 按 category、order 排序
-       [[nodiscard]] QVariant value(const QString& id) const;        // 未修改时返回默认值
-       bool setValue(const QString& id, const QVariant& value);      // 校验后写入；等于默认值时视为未修改
-       bool reset(const QString& id);
-       [[nodiscard]] bool isModified(const QString& id) const;
-       // 宿主加载：逐项校验；非法项不应用并写入 diagnostics；返回是否全部有效
-       bool load(const QVariantMap& values, QStringList& diagnostics);
-       [[nodiscard]] QVariantMap modifiedValues() const;
-       void setChangedHandler(std::function<void(const QStringList& ids)> handler); // 同一次 load 或批量修改只通知一次
-   };
-   ```
-
-   取值与校验规则写在头文件注释中：`Enum` 必须是 `enumValues` 中的值；`Color` 是 `#RRGGBB` 或 `#AARRGGBB` 字符串；`Json` 只做“是对象或数组”的检查，内容由对应的使用方校验（例如 `tabs.colors`）。
-
-2. 未知 ID 的值（例如被卸载的 Lua 脚本留下的设置）由 `load()` 保留在一个“未知值”表中，`modifiedValues()` 照样返回它们，保存时不会丢失。
-2a. **需要确认的变更**（供 `ssh.config.syncAppSessions` 等使用，见阶段 7.4m）：`SettingDefinition` 增加可选的 `std::function<void(const QVariant& oldValue, const QVariant& newValue, std::function<void(bool accepted)> done)> confirmChange`。设置了它的设置项，`setValue()` 和 `load()` 先调用它，只有 `done(true)` 之后才提交新值并发出变化通知；`done(false)` 时保持旧值，并通知宿主把 `settings.json` 中的值改回。确认是异步的，期间该设置处于“待确认”状态，设置页显示对应提示，同一设置的再次修改会取消上一次待确认。
-3. `WindowManager` 拥有一个注册表：`SettingsRegistry& settings();`。
-
-**测试**：每种类型的合法与非法值；默认值等于值时 `isModified` 为假；`load` 部分非法时其他项照常生效并给出诊断；未知 ID 往返保留；通知合并。
+**测试**：拒绝后值和文件都是原来的；等确认时再改一次，前一次的确认作废。
 
 ---
 
@@ -134,17 +87,14 @@
 
 **实现**：
 
-1. `settings.json` 用 [`modules/jsonc`](../../modules/jsonc/README.md) 读取；写入时对每个变化的 ID 调用 `jsonc::setValue`／`remove`（值回到默认时删除该键），保留注释。
-2. 启动顺序（`main.cpp`）：创建 `WindowManager` → 读取 `settings.json` → `manager.settings().load(values, diagnostics)` → 恢复布局。诊断显示在状态栏，与现有语言设置的处理一致。
-3. 行为与标签外观值只由设置注册表及 `settings.json` 保存；同步从布局读写中移除对应字段，不导入旧布局或双写。
-4. 未指定的设置使用注册表默认值；布局恢复不修改全局设置。
-5. `window.visibility.*` 是逐窗口状态，继续随布局保存，不进入 `settings.json`；工具条排布同样留在布局里。
-5a. 布局文件不再带行为和标签外观后，`src/app/layout_file.cpp` 的分类恢复只剩各栏默认显隐和默认工具条排布两类，同步删掉另外两类。
-6. 外部修改监听：用 `src/common/` 的 `WatchedFiles`，和快捷键文件一样；重新加载时只应用变化的项。
+1. 行为与标签外观值只由设置注册表及 `settings.json` 保存；同步从布局读写中移除对应字段，不导入旧布局或双写。
+2. 未指定的设置使用注册表默认值；布局恢复不修改全局设置。
+3. `window.visibility.*` 是逐窗口状态，继续随布局保存，不进入 `settings.json`；工具条排布同样留在布局里。
+4. 布局文件不再带行为和标签外观后，`src/app/layout_file.cpp` 的分类恢复只剩各栏默认显隐和默认工具条排布两类，同步删掉另外两类。
+5. 界面语言切换后立即换成新语言，不用重新启动：现在各处文字在创建时就定下来了，随 [8.27](phase-8-ui-quality.md#827-整体界面重做) 的新界面一起做。
 
 **测试**：
 
-- `user_preferences_test`：读写、注释保留、非法值诊断、外部修改重新加载。
 - 设置缺省、覆盖及重启保持；布局中不写全局设置，恢复布局不改变已加载的注册表。
 - 部署夹具：`application-exit-test.ps1` 照常通过。
 

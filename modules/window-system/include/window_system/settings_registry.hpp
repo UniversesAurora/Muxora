@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QObject>
+#include <QStringList>
+#include <QVector>
+
+namespace window_system {
+
+struct SettingCategory {
+    QString id; // "parent/child" nests.
+    QString title;
+};
+
+// A setting that the host declares, with values as they stand in JSON.
+struct SettingDefinition {
+    enum class Kind {
+        Toggle,
+        Choice, // One of `choices`.
+        Integer,
+        Real,
+        Text,
+        Json, // An object or an array, as the default is.
+    };
+    struct Choice {
+        QString label;
+        QJsonValue value;
+    };
+    QString category;
+    QString id;
+    QString title;
+    QString description;
+    Kind kind = Kind::Toggle;
+    QJsonValue defaultValue;
+    QVector<Choice> choices;
+    bool otherText = false; // Choice: a text that is not among them now is valid too.
+    double minimum = 0, maximum = 0; // Integer and Real.
+    int decimals = 0;                // Real
+    QString suffix;                  // Integer and Real: a unit such as " px".
+    QString placeholder;             // Text
+};
+
+// The settings of the host and their values. The settings page lists them,
+// and whoever uses one follows changed(). It reads and writes no files.
+class SettingsRegistry final : public QObject {
+    Q_OBJECT
+
+public:
+    using QObject::QObject;
+
+    void addCategory(const SettingCategory& category) { categories_ << category; }
+    // The id is new, and the default valid.
+    void add(const SettingDefinition& definition);
+    // For choices that come and go.
+    void setChoices(const QString& id, const QVector<SettingDefinition::Choice>& choices);
+
+    [[nodiscard]] const QVector<SettingCategory>& categories() const { return categories_; }
+    [[nodiscard]] const QVector<SettingDefinition>& definitions() const { return definitions_; }
+    // Null when nobody declared it.
+    [[nodiscard]] const SettingDefinition* find(const QString& id) const;
+
+    [[nodiscard]] QJsonValue value(const QString& id) const;
+    // False when the setting cannot have this value.
+    bool setValue(const QString& id, const QJsonValue& value);
+    // Takes all values from what the user wrote; one that is left out goes
+    // back to its default. Returns those that are not valid and stay as they
+    // were. Ids that nobody declared are not looked at.
+    QStringList load(const QJsonObject& values);
+
+signals:
+    // After all of them have their new values.
+    void changed(const QStringList& ids);
+
+private:
+    QVector<SettingCategory> categories_;
+    QVector<SettingDefinition> definitions_;
+    QJsonObject values_; // Of all definitions.
+};
+
+} // namespace window_system

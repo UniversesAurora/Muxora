@@ -1526,6 +1526,22 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>拖出标签的形态</translation>
     </message>
     <message>
+        <source>On</source>
+        <translation>开启</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>应用</translation>
+    </message>
+    <message>
+        <source>Applied.</source>
+        <translation>已应用。</translation>
+    </message>
+    <message>
+        <source>Not changed: this is not valid.</source>
+        <translation>没有修改：内容不符合要求。</translation>
+    </message>
+    <message>
         <source>Choose a floating or workbench window when detaching a tab.</source>
         <translation>将标签拖出时使用轻量浮窗或完整工作窗口。</translation>
     </message>

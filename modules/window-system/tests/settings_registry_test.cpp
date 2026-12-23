@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MIT
+// Settings that a host declares: which values they take, whom they tell, and
+// that the settings page can change each kind.
+#include "settings/setting_description.hpp"
+#include <window_system/window_manager.hpp>
+
+#include <QJsonArray>
+#include <QSignalSpy>
+#include <QTest>
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+using namespace window_system;
+using Kind = SettingDefinition::Kind;
+
+class SettingsRegistryTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        manager_ = std::make_unique<WindowManager>();
+        auto& settings = manager_->settings();
+        settings.addCategory({u"host"_s, u"Host"_s});
+        const auto add = [&](const QString& id, Kind kind, const QJsonValue& usual, auto... more) {
+            SettingDefinition definition{.category = u"host"_s, .id = id, .title = id, .kind = kind, .defaultValue = usual,
+                                         .choices = {{u"One"_s, u"one"_s}, {u"Two"_s, u"two"_s}}, .minimum = 1, .maximum = 10, .decimals = 1};
+            (more(definition), ...);
+            settings.add(definition);
+        };
+        add(u"toggle"_s, Kind::Toggle, false);
+        add(u"choice"_s, Kind::Choice, u"one"_s);
+        add(u"open"_s, Kind::Choice, u"one"_s, [](SettingDefinition& definition) { definition.otherText = true; });
+        add(u"integer"_s, Kind::Integer, 5);
+        add(u"real"_s, Kind::Real, 5);
+        add(u"text"_s, Kind::Text, QString());
+        add(u"json"_s, Kind::Json, QJsonObject());
+    }
+
+    void takesOnlyWhatTheSettingCanBe_data()
+    {
+        QTest::addColumn<QString>("id");
+        QTest::addColumn<QJsonValue>("value");
+        QTest::addColumn<bool>("taken");
+        const auto row = [](const char* name, const QString& id, const QJsonValue& value, bool taken) {
+            QTest::newRow(name) << id << value << taken;
+        };
+        row("toggle", u"toggle"_s, true, true);
+        row("toggle as text", u"toggle"_s, u"true"_s, false);
+        row("choice", u"choice"_s, u"two"_s, true);
+        row("another choice", u"choice"_s, u"three"_s, false);
+        row("a choice that is not there now", u"open"_s, u"three"_s, true);
+        row("integer", u"integer"_s, 10, true);
+        row("too large", u"integer"_s, 11, false);
+        row("half", u"integer"_s, 5.5, false);
+        row("real", u"real"_s, 5.5, true);
+        row("too small", u"real"_s, 0.5, false);
+        row("number as text", u"real"_s, u"5"_s, false);
+        row("text", u"text"_s, u"any"_s, true);
+        row("object", u"json"_s, QJsonObject{{u"a"_s, 1}}, true);
+        row("array for an object", u"json"_s, QJsonArray{1}, false);
+        row("unknown", u"nobody"_s, 1, false);
+    }
+    void takesOnlyWhatTheSettingCanBe()
+    {
+        QFETCH(QString, id);
+        QFETCH(QJsonValue, value);
+        QFETCH(bool, taken);
+        auto& settings = manager_->settings();
+        const QJsonValue before = settings.find(id) ? settings.value(id) : QJsonValue();
+        QCOMPARE(settings.setValue(id, value), taken);
+        if (settings.find(id))
+            QCOMPARE(settings.value(id), taken ? value : before);
+    }
+
+    // As when the user edits the file while the program runs.
+    void loadingChangesWhatIsDifferentAndValid()
+    {
+        auto& settings = manager_->settings();
+        QVERIFY(settings.setValue(u"text"_s, u"mine"_s));
+        QVERIFY(settings.setValue(u"real"_s, 7));
+        QSignalSpy changed(&settings, &SettingsRegistry::changed);
+        QStringList whenTold;
+        connect(&settings, &SettingsRegistry::changed, this,
+                [&] { whenTold << settings.value(u"text"_s).toString() << settings.value(u"choice"_s).toString(); });
+        const QStringList invalid = settings.load({{u"choice"_s, u"two"_s}, {u"integer"_s, 5}, {u"real"_s, 99}, {u"someone's"_s, 1}});
+        QCOMPARE(invalid, QStringList(u"real"_s));
+        QCOMPARE(settings.value(u"real"_s), QJsonValue(7)); // As it was.
+        QCOMPARE(settings.value(u"text"_s), QJsonValue(QString())); // Left out.
+        QCOMPARE(changed.size(), 1);
+        const QStringList ids = changed.first().first().toStringList();
+        QCOMPARE(QSet<QString>(ids.begin(), ids.end()), (QSet<QString>{u"choice"_s, u"text"_s}));
+        QCOMPARE(whenTold, (QStringList{QString(), u"two"_s}));
+    }
+
+    void theSettingsPageChangesEachKind()
+    {
+        const auto descriptions = describeSettings(manager_.get(), [] { return WindowId{}; });
+        const auto described = [&](const QString& id) {
+            return *std::find_if(descriptions.begin(), descriptions.end(), [&](const auto& setting) { return setting.id == id; });
+        };
+        const auto change = [&](const QString& id, const QVariant& value) {
+            const auto setting = described(id);
+            return setting.write(value) && setting.read() == value;
+        };
+        QVERIFY(change(u"toggle"_s, true));
+        QVERIFY(change(u"choice"_s, u"two"_s));
+        QVERIFY(change(u"integer"_s, 6));
+        QVERIFY(change(u"real"_s, 6.5));
+        QVERIFY(change(u"text"_s, u"mine"_s));
+        QString message;
+        QVERIFY(described(u"json"_s).apply(u"{\"a\": 1}"_s, message));
+        QCOMPARE(manager_->settings().value(u"json"_s), QJsonValue(QJsonObject{{u"a"_s, 1}}));
+        QVERIFY(!described(u"json"_s).apply(u"{\"a\": "_s, message));
+        QVERIFY(!message.isEmpty());
+        QCOMPARE(manager_->settings().value(u"json"_s), QJsonValue(QJsonObject{{u"a"_s, 1}}));
+    }
+
+private:
+    std::unique_ptr<WindowManager> manager_;
+};
+
+QTEST_MAIN(SettingsRegistryTest)
+#include "settings_registry_test.moc"

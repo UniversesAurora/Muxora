@@ -5,6 +5,7 @@
 #include <QVariant>
 #include <QVector>
 #include <window_system/layout_model.hpp>
+#include <window_system/settings_registry.hpp>
 #include <functional>
 
 namespace window_system {
@@ -45,11 +46,6 @@ struct SettingDescription {
     // says what happened in `message`. False leaves the setting as it was.
     QString applyLabel;
     std::function<bool(const QString& text, QString& message)> apply;
-};
-
-struct SettingCategory {
-    QString id;
-    QString title;
 };
 
 // The categories and settings the Quick settings page shows, in page order.

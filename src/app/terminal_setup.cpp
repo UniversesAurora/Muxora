@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
+#include <QJsonObject>
 #include <QPointer>
 #include <QProcess>
 #include <QUrl>
@@ -26,19 +27,25 @@ using namespace window_system;
 
 namespace {
 
-QFont adjusted(QFont font, const TerminalSettings& settings)
+// The usual fonts stand in for what those of the user lack.
+QFont adjusted(QFont font, const QString& wanted, double size, const QJsonObject& features)
 {
     QStringList families;
-    for (const QString& family : settings.fontFamily.split(u',', Qt::SkipEmptyParts))
+    for (const QString& family : wanted.split(u',', Qt::SkipEmptyParts))
         families << family.trimmed();
     font.setFamilies(families + font.families());
-    if (settings.fontSize > 0)
-        font.setPointSizeF(std::clamp(settings.fontSize, 1.0, 128.0)); // As Windows Terminal.
-    for (auto feature = settings.fontFeatures.begin(); feature != settings.fontFeatures.end(); ++feature) {
+    font.setPointSizeF(size);
+    for (auto feature = features.begin(); feature != features.end(); ++feature) {
         if (const auto tag = QFont::Tag::fromString(feature.key()))
             font.setFeature(*tag, quint32(feature.value().toInt()));
     }
     return font;
+}
+
+terminal_view::Antialiasing antialiasing(const QString& name)
+{
+    using enum terminal_view::Antialiasing;
+    return name == u"cleartype" ? ClearType : name == u"aliased" ? Aliased : Grayscale;
 }
 
 const auto contentType = u"terminal.local"_s;
@@ -89,14 +96,80 @@ void showInExplorer(const QString& file)
 
 } // namespace
 
-TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, ProfileCatalog::Sources profiles,
-                             TerminalSettings settings)
+void TerminalSetup::declareSettings(SettingsRegistry& settings)
+{
+    using Kind = SettingDefinition::Kind;
+    const auto category = u"terminal"_s;
+    settings.addCategory({category, QCoreApplication::translate("Muxora", "Terminal")});
+    settings.add({.category = category,
+                  .id = u"terminal.defaultProfile"_s,
+                  .title = QCoreApplication::translate("Muxora", "Default terminal"),
+                  .description = QCoreApplication::translate("Muxora", "What a new terminal opens when nothing else is chosen."),
+                  .kind = Kind::Choice,
+                  .defaultValue = QString(),
+                  .choices = {{QString(), QString()}},
+                  .otherText = true});
+    settings.add({.category = category,
+                  .id = u"terminal.windowsTerminalProfiles.enabled"_s,
+                  .title = QCoreApplication::translate("Muxora", "Offer the profiles of Windows Terminal"),
+                  .description = QCoreApplication::translate("Muxora", "They are read from its settings, which are never changed."),
+                  .defaultValue = false});
+    settings.add({.category = category,
+                  .id = u"terminal.shellIntegration.enabled"_s,
+                  .title = QCoreApplication::translate("Muxora", "Know the folder of the shell"),
+                  .description = QCoreApplication::translate("Muxora", "Has shells tell which folder they are in, so that a terminal split off starts there. For terminals opened from now on."),
+                  .defaultValue = true});
+    settings.add({.category = category,
+                  .id = u"terminal.fontFamily"_s,
+                  .title = QCoreApplication::translate("Muxora", "Terminal font"),
+                  .description = QCoreApplication::translate("Muxora", "Font names, separated by commas. Missing characters come from the next one. Leave empty for the usual font."),
+                  .kind = Kind::Text,
+                  .defaultValue = QString()});
+    settings.add({.category = category,
+                  .id = u"terminal.fontSize"_s,
+                  .title = QCoreApplication::translate("Muxora", "Terminal font size"),
+                  .kind = Kind::Real,
+                  .defaultValue = TerminalPane::usualFontSize,
+                  .minimum = 1,
+                  .maximum = 128, // As Windows Terminal.
+                  .decimals = 1,
+                  .suffix = u" pt"_s});
+    settings.add({.category = category,
+                  .id = u"terminal.ligatures"_s,
+                  .title = QCoreApplication::translate("Muxora", "Ligatures"),
+                  .description = QCoreApplication::translate("Muxora", "Draws characters such as -> and != as one shape when the font has it."),
+                  .defaultValue = false});
+    settings.add({.category = category,
+                  .id = u"terminal.fontFeatures"_s,
+                  .title = QCoreApplication::translate("Muxora", "Font features"),
+                  .description = QCoreApplication::translate("Muxora", "OpenType features with their values, for example {\"ss01\": 1, \"calt\": 0}."),
+                  .kind = Kind::Json,
+                  .defaultValue = QJsonObject()});
+    settings.add({.category = category,
+                  .id = u"terminal.antialiasingMode"_s,
+                  .title = QCoreApplication::translate("Muxora", "Smoothing of terminal text"),
+                  .kind = Kind::Choice,
+                  .defaultValue = u"grayscale"_s,
+                  .choices = {{QCoreApplication::translate("Muxora", "Grayscale"), u"grayscale"_s},
+                              {u"ClearType"_s, u"cleartype"_s},
+                              {QCoreApplication::translate("Muxora", "None"), u"aliased"_s}}});
+    settings.add({.category = category,
+                  .id = u"terminal.builtinGlyphs"_s,
+                  .title = QCoreApplication::translate("Muxora", "Draw lines and blocks to fit"),
+                  .description = QCoreApplication::translate("Muxora", "Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font."),
+                  .defaultValue = true});
+}
+
+TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, QList<TerminalProfile> detected,
+                             QString userDirectory)
     : QObject(&workspace)
     , windows_(windows)
     , workspace_(workspace)
-    , profiles_(std::move(profiles))
-    , settings_(settings)
+    , profiles_({std::move(detected),
+                 setting("windowsTerminalProfiles.enabled"_L1).toBool() ? ProfileCatalog::windowsTerminalFiles() : QStringList(),
+                 std::move(userDirectory), setting("defaultProfile"_L1).toString()})
 {
+    connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
     registerCommands();
     offerProfiles();
     const auto report = [this] {
@@ -109,6 +182,19 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
     });
     QMetaObject::invokeMethod(this, report, Qt::QueuedConnection); // Once there is a window.
     windows_.setCloseGuard([this](const QVector<TabId>&) { return mayClose(); });
+}
+
+QJsonValue TerminalSetup::setting(QLatin1StringView name) const
+{
+    return windows_.settings().value("terminal."_L1 + name);
+}
+
+void TerminalSetup::useSettings(const QStringList& changed)
+{
+    profiles_.setPreferred(setting("defaultProfile"_L1).toString());
+    profiles_.useWindowsTerminal(setting("windowsTerminalProfiles.enabled"_L1).toBool());
+    if (std::ranges::any_of(changed, [](const QString& id) { return id.startsWith("terminal."_L1); }))
+        emit viewSettingsChanged();
 }
 
 QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
@@ -126,7 +212,7 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
             return nullptr;
         }
         auto transport = ConptyTransport::start(
-            programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), settings_.shellIntegration),
+            programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), setting("shellIntegration.enabled"_L1).toBool()),
             size, std::move(callbacks), error);
         if (!transport)
             *error = QCoreApplication::translate("Muxora", "The terminal could not be started: %1").arg(*error);
@@ -150,8 +236,15 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo, PaneId pane)
 {
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
-    item->view().setFont(adjusted(item->view().font(), settings_));
-    item->view().setGlyphOptions(settings_.glyphs);
+    const auto useViewSettings = [this, item, usual = item->view().font()] {
+        item->view().setFont(adjusted(usual, setting("fontFamily"_L1).toString(), setting("fontSize"_L1).toDouble(),
+                                      setting("fontFeatures"_L1).toObject()));
+        item->view().setGlyphOptions({.builtin = setting("builtinGlyphs"_L1).toBool(),
+                                      .ligatures = setting("ligatures"_L1).toBool(),
+                                      .antialiasing = antialiasing(setting("antialiasingMode"_L1).toString())});
+    };
+    useViewSettings();
+    connect(this, &TerminalSetup::viewSettingsChanged, item, useViewSettings);
     // Later: closing destroys the terminal that says so.
     connect(item, &TerminalPane::closeRequested, this,
             [this, pane] { windows_.closePane(windows_.model().tabForPane(pane), pane); }, Qt::QueuedConnection);
@@ -224,6 +317,10 @@ void TerminalSetup::offerProfiles()
             skipping << id;
     }
     windows_.setCommandsToSkipContent(skipping);
+    QVector<SettingDefinition::Choice> choices{{QCoreApplication::translate("Muxora", "The first one"), QString()}};
+    for (const TerminalProfile& profile : profiles)
+        choices.append({profile.name, profile.id});
+    windows_.settings().setChoices(u"terminal.defaultProfile"_s, choices);
     emit creationCommandsChanged();
 }
 

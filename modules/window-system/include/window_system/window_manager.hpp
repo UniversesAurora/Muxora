@@ -6,6 +6,7 @@
 #include <window_system/toolbar_layout.hpp>
 #include <window_system/custom_chrome.hpp>
 #include <window_system/dialog_request.hpp>
+#include <window_system/settings_registry.hpp>
 #include <window_system/view_state.hpp>
 #include <window_system/floating_panel.hpp>
 #include <window_system/tab_appearance.hpp>
@@ -326,6 +327,8 @@ public:
     bool setTabAppearance(const TabAppearance& appearance);
     [[nodiscard]] std::optional<TabColorPreset> tabColorPreset(const QString& id) const;
     CommandRegistry& commands();
+    // What the host lets the user set. Its settings are on the settings page.
+    SettingsRegistry& settings();
     bool execute(const QString& commandId, const QVariantMap& args = {}, WindowId window = {});
     bool executeInContext(const QString& commandId, const CommandContext& context);
     void showCommandPalette(WindowId window = {}, const FloatingPanelOptions& options = {});

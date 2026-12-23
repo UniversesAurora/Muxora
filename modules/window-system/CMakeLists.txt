@@ -83,6 +83,7 @@ add_library(WindowSystemCore STATIC
     src/commands/menu_description.cpp
     src/commands/panel_rows.cpp
     src/commands/dialogs.cpp
+    src/settings/settings_registry.cpp
     src/settings/setting_description.cpp
     src/settings/setting_view_description.cpp
     src/settings/setting_tab_description.cpp
@@ -106,6 +107,7 @@ add_library(WindowSystemCore STATIC
     include/window_system/window_manager.hpp
     include/window_system/localization.hpp
     include/window_system/interface_appearance.hpp
+    include/window_system/settings_registry.hpp
     include/window_system/floating_panel.hpp)
 add_library(WindowSystem::Core ALIAS WindowSystemCore)
 set_target_properties(WindowSystemCore PROPERTIES EXPORT_NAME Core AUTOMOC ON)

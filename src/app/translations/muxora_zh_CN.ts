@@ -428,12 +428,88 @@ Files and transfers are layout placeholders.</source>
         <translation>终端</translation>
     </message>
     <message>
+        <source>Default terminal</source>
+        <translation>默认终端</translation>
+    </message>
+    <message>
+        <source>What a new terminal opens when nothing else is chosen.</source>
+        <translation>新建终端时没有另外选择，就打开它。</translation>
+    </message>
+    <message>
+        <source>Offer the profiles of Windows Terminal</source>
+        <translation>列出 Windows Terminal 的配置</translation>
+    </message>
+    <message>
+        <source>They are read from its settings, which are never changed.</source>
+        <translation>从它的设置里读取，不会改动它的设置。</translation>
+    </message>
+    <message>
+        <source>Know the folder of the shell</source>
+        <translation>获知 shell 所在的文件夹</translation>
+    </message>
+    <message>
+        <source>Has shells tell which folder they are in, so that a terminal split off starts there. For terminals opened from now on.</source>
+        <translation>让 shell 报告自己在哪个文件夹，拆分出来的终端就从那里开始。对之后打开的终端有效。</translation>
+    </message>
+    <message>
+        <source>Terminal font</source>
+        <translation>终端字体</translation>
+    </message>
+    <message>
+        <source>Font names, separated by commas. Missing characters come from the next one. Leave empty for the usual font.</source>
+        <translation>字体名称，用逗号分隔。前一个字体没有的字从后一个里取。留空使用默认字体。</translation>
+    </message>
+    <message>
+        <source>Terminal font size</source>
+        <translation>终端字号</translation>
+    </message>
+    <message>
+        <source>Ligatures</source>
+        <translation>连字</translation>
+    </message>
+    <message>
+        <source>Draws characters such as -&gt; and != as one shape when the font has it.</source>
+        <translation>字体支持时，把 -&gt;、!= 这样的字符画成一个图形。</translation>
+    </message>
+    <message>
+        <source>Font features</source>
+        <translation>字体特性</translation>
+    </message>
+    <message>
+        <source>OpenType features with their values, for example {&quot;ss01&quot;: 1, &quot;calt&quot;: 0}.</source>
+        <translation>OpenType 特性和它的值，例如 {&quot;ss01&quot;: 1, &quot;calt&quot;: 0}。</translation>
+    </message>
+    <message>
+        <source>Smoothing of terminal text</source>
+        <translation>终端文字的平滑方式</translation>
+    </message>
+    <message>
+        <source>Grayscale</source>
+        <translation>灰度</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>不平滑</translation>
+    </message>
+    <message>
+        <source>Draw lines and blocks to fit</source>
+        <translation>线条和方块按格子绘制</translation>
+    </message>
+    <message>
+        <source>Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font.</source>
+        <translation>线条、方块和 Powerline 符号填满格子，连接处没有缝隙。关闭后使用字体里的图形。</translation>
+    </message>
+    <message>
         <source>Command</source>
         <translation>命令</translation>
     </message>
     <message>
         <source>New terminal: %1</source>
         <translation>新建终端：%1</translation>
+    </message>
+    <message>
+        <source>The first one</source>
+        <translation>列表中的第一个</translation>
     </message>
     <message>
         <source>Add a terminal</source>
@@ -701,6 +777,10 @@ Example:</source>
     <message>
         <source>workbench.language supports only system, zh_CN, or en.</source>
         <translation>workbench.language 只支持 system、zh_CN 或 en。</translation>
+    </message>
+    <message>
+        <source>Not valid in settings.json, and not changed: %1</source>
+        <translation>settings.json 里这些设置的值不符合要求，没有采用：%1</translation>
     </message>
     <message>
         <source>Unsupported display language.</source>

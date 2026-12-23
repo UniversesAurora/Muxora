@@ -429,12 +429,88 @@ Files and transfers are layout placeholders.</translation>
         <translation>Terminal</translation>
     </message>
     <message>
+        <source>Default terminal</source>
+        <translation>Default terminal</translation>
+    </message>
+    <message>
+        <source>What a new terminal opens when nothing else is chosen.</source>
+        <translation>What a new terminal opens when nothing else is chosen.</translation>
+    </message>
+    <message>
+        <source>Offer the profiles of Windows Terminal</source>
+        <translation>Offer the profiles of Windows Terminal</translation>
+    </message>
+    <message>
+        <source>They are read from its settings, which are never changed.</source>
+        <translation>They are read from its settings, which are never changed.</translation>
+    </message>
+    <message>
+        <source>Know the folder of the shell</source>
+        <translation>Know the folder of the shell</translation>
+    </message>
+    <message>
+        <source>Has shells tell which folder they are in, so that a terminal split off starts there. For terminals opened from now on.</source>
+        <translation>Has shells tell which folder they are in, so that a terminal split off starts there. For terminals opened from now on.</translation>
+    </message>
+    <message>
+        <source>Terminal font</source>
+        <translation>Terminal font</translation>
+    </message>
+    <message>
+        <source>Font names, separated by commas. Missing characters come from the next one. Leave empty for the usual font.</source>
+        <translation>Font names, separated by commas. Missing characters come from the next one. Leave empty for the usual font.</translation>
+    </message>
+    <message>
+        <source>Terminal font size</source>
+        <translation>Terminal font size</translation>
+    </message>
+    <message>
+        <source>Ligatures</source>
+        <translation>Ligatures</translation>
+    </message>
+    <message>
+        <source>Draws characters such as -&gt; and != as one shape when the font has it.</source>
+        <translation>Draws characters such as -&gt; and != as one shape when the font has it.</translation>
+    </message>
+    <message>
+        <source>Font features</source>
+        <translation>Font features</translation>
+    </message>
+    <message>
+        <source>OpenType features with their values, for example {&quot;ss01&quot;: 1, &quot;calt&quot;: 0}.</source>
+        <translation>OpenType features with their values, for example {&quot;ss01&quot;: 1, &quot;calt&quot;: 0}.</translation>
+    </message>
+    <message>
+        <source>Smoothing of terminal text</source>
+        <translation>Smoothing of terminal text</translation>
+    </message>
+    <message>
+        <source>Grayscale</source>
+        <translation>Grayscale</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>None</translation>
+    </message>
+    <message>
+        <source>Draw lines and blocks to fit</source>
+        <translation>Draw lines and blocks to fit</translation>
+    </message>
+    <message>
+        <source>Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font.</source>
+        <translation>Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font.</translation>
+    </message>
+    <message>
         <source>Command</source>
         <translation>Command</translation>
     </message>
     <message>
         <source>New terminal: %1</source>
         <translation>New terminal: %1</translation>
+    </message>
+    <message>
+        <source>The first one</source>
+        <translation>The first one</translation>
     </message>
     <message>
         <source>Add a terminal</source>
@@ -702,6 +778,10 @@ Example:</translation>
     <message>
         <source>workbench.language supports only system, zh_CN, or en.</source>
         <translation>workbench.language supports only system, zh_CN, or en.</translation>
+    </message>
+    <message>
+        <source>Not valid in settings.json, and not changed: %1</source>
+        <translation>Not valid in settings.json, and not changed: %1</translation>
     </message>
     <message>
         <source>Unsupported display language.</source>

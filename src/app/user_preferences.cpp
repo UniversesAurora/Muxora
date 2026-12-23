@@ -26,19 +26,6 @@ bool supportedLanguage(const QString& id)
     return id == QStringLiteral("system") || id == QStringLiteral("zh_CN") || id == QStringLiteral("en");
 }
 
-// Changes these settings and nothing else in the file.
-bool saveSettings(const QString& path, const QList<QPair<QString, QJsonValue>>& settings, QString& error)
-{
-    JsonFile file;
-    if (!file.read(path, &error)) return false;
-    if (!file.value.isUndefined() && !file.value.isObject()) {
-        error = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return false;
-    }
-    auto text = file.value.isUndefined() ? QStringLiteral("{}\n") : file.text;
-    for (const auto& [id, value] : settings) text = *jsonc::setValue(text, {id}, value);
-    return JsonFile::write(path, text.toUtf8(), &error);
-}
-
 QString ruleCommand(const QJsonValue& rule)
 {
     const auto command = rule.toObject().value(QStringLiteral("command")).toString();
@@ -130,41 +117,96 @@ QString resolveUserDirectory(const QString& explicitStateDirectory, const QStrin
 
 UserPreferences::UserPreferences(QString directory) : directory_(std::move(directory))
 {
+    readSettings();
+    connect(&settingsFile_, &WatchedFiles::changed, this, [this] {
+        readSettings();
+        emit settingsRead();
+    });
+}
+
+QString UserPreferences::settingsPath() const { return QDir(directory_).filePath(QStringLiteral("settings.json")); }
+
+void UserPreferences::keep(window_system::SettingsRegistry& settings)
+{
+    registry_ = &settings;
+    connect(&settings, &window_system::SettingsRegistry::changed, this, &UserPreferences::saveSettings);
+    readSettings();
+}
+
+// Of a file that is not valid nothing is taken, and what it had before stays.
+void UserPreferences::readSettings()
+{
+    settingsFile_.watch({settingsPath()});
+    settingsDiagnostic_.clear();
     JsonFile file;
-    if (!file.read(QDir(directory_).filePath(QStringLiteral("settings.json")), &settingsDiagnostic_)) return;
-    if (file.value.isUndefined()) return;
-    if (!file.value.isObject()) { settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return; }
-    const auto& settings = settings_ = file.value.toObject();
-    auto appearance = interfaceAppearance_;
-    const auto family = settings.value(QStringLiteral("workbench.fontFamily"));
-    const auto size = settings.value(QStringLiteral("workbench.fontSize"));
-    const auto zoom = settings.value(QStringLiteral("window.zoomLevel"));
-    if ((!family.isUndefined() && !family.isString()) || (!size.isUndefined() && (!size.isDouble() || size.toDouble() != size.toInt()))
-        || (!zoom.isUndefined() && !zoom.isDouble())) {
-        settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "Invalid interface font or zoom setting.");
-    } else {
-        if (!family.isUndefined()) appearance.fontFamily = family.toString();
-        if (!size.isUndefined()) appearance.fontSize = size.toInt();
-        if (!zoom.isUndefined()) appearance.zoomLevel = zoom.toDouble();
-        if (window_system::validInterfaceAppearance(appearance)) interfaceAppearance_ = appearance;
-        else settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "Invalid interface font or zoom setting.");
+    if (!file.read(settingsPath(), &settingsDiagnostic_)) return;
+    if (!file.value.isUndefined() && !file.value.isObject()) {
+        settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return;
     }
-    const auto value = settings.value(QStringLiteral("workbench.language"));
-    if (value.isUndefined()) return;
-    if (!value.isString() || !supportedLanguage(value.toString())) {
-        settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "workbench.language supports only system, zh_CN, or en."); return;
+    settings_ = file.value.toObject();
+    QStringList problems;
+    window_system::InterfaceAppearance appearance;
+    const auto family = settings_.value(QStringLiteral("workbench.fontFamily"));
+    const auto size = settings_.value(QStringLiteral("workbench.fontSize"));
+    const auto zoom = settings_.value(QStringLiteral("window.zoomLevel"));
+    appearance.fontFamily = family.toString();
+    appearance.fontSize = size.toInt(appearance.fontSize);
+    appearance.zoomLevel = zoom.toDouble(appearance.zoomLevel);
+    if ((family.isUndefined() || family.isString()) && (size.isUndefined() || size.toDouble() == size.toInt(-1)) && (zoom.isUndefined() || zoom.isDouble())
+        && window_system::validInterfaceAppearance(appearance)) interfaceAppearance_ = appearance;
+    else problems << QCoreApplication::translate("WindowSystem", "Invalid interface font or zoom setting.");
+    const auto language = settings_.value(QStringLiteral("workbench.language"));
+    if (language.isUndefined() || supportedLanguage(language.toString())) language_ = language.toString(QStringLiteral("system"));
+    else problems << QCoreApplication::translate("WindowSystem", "workbench.language supports only system, zh_CN, or en.");
+    if (registry_) {
+        if (const auto invalid = registry_->load(settings_); !invalid.isEmpty())
+            problems << QCoreApplication::translate("WindowSystem", "Not valid in settings.json, and not changed: %1").arg(invalid.join(QStringLiteral(", ")));
     }
-    language_ = value.toString();
+    settingsDiagnostic_ = problems.join(QLatin1Char('\n'));
+}
+
+// A value that came from the file is not written back.
+void UserPreferences::saveSettings(const QStringList& ids)
+{
+    QList<QPair<QString, QJsonValue>> changes;
+    for (const auto& id : ids) {
+        const auto value = registry_->value(id), usual = registry_->find(id)->defaultValue;
+        if (value != settings_.value(id)) changes.append({id, value == usual ? QJsonValue(QJsonValue::Undefined) : value});
+    }
+    if (!writeSettings(changes)) emit settingsRead();
+}
+
+// Changes these settings and nothing else in the file. An undefined one goes.
+bool UserPreferences::writeSettings(const QList<QPair<QString, QJsonValue>>& changes)
+{
+    settingsDiagnostic_.clear();
+    JsonFile file;
+    if (!file.read(settingsPath(), &settingsDiagnostic_)) return false;
+    if (!file.value.isUndefined() && !file.value.isObject()) {
+        settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return false;
+    }
+    const auto before = file.value.isUndefined() ? QStringLiteral("{}\n") : file.text;
+    auto text = before;
+    for (const auto& [id, value] : changes) {
+        if (!value.isUndefined()) text = *jsonc::setValue(text, {id}, value);
+        else if (file.value.toObject().contains(id)) text = *jsonc::remove(text, {id});
+    }
+    if (text != before && !JsonFile::write(settingsPath(), text.toUtf8(), &settingsDiagnostic_)) return false;
+    settingsFile_.watch({settingsPath()});
+    for (const auto& [id, value] : changes) {
+        if (value.isUndefined()) settings_.remove(id);
+        else settings_.insert(id, value);
+    }
+    return true;
 }
 
 QString UserPreferences::language() const { return language_; }
 bool UserPreferences::saveInterfaceAppearance(const window_system::InterfaceAppearance& value)
 {
     if (!window_system::validInterfaceAppearance(value)) return false;
-    settingsDiagnostic_.clear();
-    if (!saveSettings(QDir(directory_).filePath(QStringLiteral("settings.json")),
-                      {{QStringLiteral("workbench.fontFamily"), value.fontFamily}, {QStringLiteral("workbench.fontSize"), value.fontSize},
-                       {QStringLiteral("window.zoomLevel"), value.zoomLevel}}, settingsDiagnostic_)) return false;
+    if (value == interfaceAppearance_) return true;
+    if (!writeSettings({{QStringLiteral("workbench.fontFamily"), value.fontFamily}, {QStringLiteral("workbench.fontSize"), value.fontSize},
+                        {QStringLiteral("window.zoomLevel"), value.zoomLevel}})) return false;
     interfaceAppearance_ = value;
     return true;
 }
@@ -179,8 +221,8 @@ QString UserPreferences::diagnostic() const
 bool UserPreferences::saveLanguage(const QString& language)
 {
     if (!supportedLanguage(language)) { settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "Unsupported display language."); return false; }
-    settingsDiagnostic_.clear();
-    if (!saveSettings(QDir(directory_).filePath(QStringLiteral("settings.json")), {{QStringLiteral("workbench.language"), language}}, settingsDiagnostic_)) return false;
+    if (language == language_) return true;
+    if (!writeSettings({{QStringLiteral("workbench.language"), language}})) return false;
     language_ = language;
     return true;
 }

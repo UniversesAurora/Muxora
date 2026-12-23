@@ -19,16 +19,7 @@
 #include <QQuickWindow>
 #include <QSignalBlocker>
 #include <QTimer>
-
-namespace {
-
-terminal_view::Antialiasing antialiasing(const QString& name)
-{
-    using enum terminal_view::Antialiasing;
-    return name == u"cleartype" ? ClearType : name == u"aliased" ? Aliased : Grayscale;
-}
-
-} // namespace
+#include <utility>
 
 int main(int argc, char* argv[])
 {
@@ -55,17 +46,9 @@ int main(int argc, char* argv[])
     window_system::WindowManager windows;
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
-    muxora::TerminalSetup terminals(windows, workspace, {
-        muxora::detectProfiles(muxora::SystemProbe()),
-        preferences.setting("terminal.windowsTerminalProfiles.enabled").toBool() ? muxora::ProfileCatalog::windowsTerminalFiles() : QStringList(),
-        userDirectory, preferences.setting("terminal.defaultProfile").toString()},
-        {.fontFamily = preferences.setting("terminal.fontFamily").toString(),
-         .fontSize = preferences.setting("terminal.fontSize").toDouble(),
-         .fontFeatures = preferences.setting("terminal.fontFeatures").toObject(),
-         .glyphs = {.builtin = preferences.setting("terminal.builtinGlyphs").toBool(true),
-                    .ligatures = preferences.setting("terminal.ligatures").toBool(),
-                    .antialiasing = antialiasing(preferences.setting("terminal.antialiasingMode").toString())},
-         .shellIntegration = preferences.setting("terminal.shellIntegration.enabled").toBool(true)});
+    muxora::TerminalSetup::declareSettings(windows.settings());
+    preferences.keep(windows.settings());
+    muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory);
     muxora::SshSetup ssh(windows, workspace, terminals, qml);
     workspace.setContentFactory([&terminals, &ssh, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](
         const window_system::TabOptions& tab, window_system::PaneId pane) {
@@ -76,6 +59,16 @@ int main(int argc, char* argv[])
     QObject::connect(&interfaceAppearance, &window_system::InterfaceAppearanceController::appearanceChanged, &app, [&] {
         if (!preferences.saveInterfaceAppearance(interfaceAppearance.appearance())) {
             qWarning().noquote() << preferences.diagnostic();
+            windows.setStatus(windows.context().window, preferences.diagnostic());
+        }
+    });
+    bool settingsWrong = !preferences.diagnostic().isEmpty();
+    QObject::connect(&preferences, &muxora::UserPreferences::settingsRead, &app, [&] {
+        interfaceAppearance.setAppearance(preferences.interfaceAppearance());
+        translations.setRequestedLanguage(window_system::uiLanguageFromId(preferences.language()));
+        // Also that all is well again, but not over what others say.
+        if (const bool wrong = !preferences.diagnostic().isEmpty(); wrong || std::exchange(settingsWrong, wrong)) {
+            settingsWrong = wrong;
             windows.setStatus(windows.context().window, preferences.diagnostic());
         }
     });
@@ -100,6 +93,7 @@ int main(int argc, char* argv[])
     muxora::LayoutFileRestore restore;
     if (!options.fresh) restore = layout.restore();
     if (!restore.restored || windows.model().windows().isEmpty()) muxora::openInitialWindow(windows);
+    if (settingsWrong) windows.setStatus(windows.context().window, preferences.diagnostic());
     if (!restore.message.isEmpty()) {
         qWarning().noquote() << restore.message;
         windows.setStatus(windows.context().window, restore.message);

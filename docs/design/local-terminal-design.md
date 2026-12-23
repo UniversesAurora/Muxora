@@ -103,8 +103,8 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 | 设置 | 默认 | 含义 |
 | --- | --- | --- |
-| `terminal.fontFamily` | 系统的等宽字体 | 可以写几个，用逗号分开。前面的字体里没有的字从后面的取，最后是默认字体 |
-| `terminal.fontSize` | 系统的字号 | 磅，1 到 128（与 Windows Terminal 相同），超出的取最近的 |
+| `terminal.fontFamily` | Cascadia Mono，没有时用 Consolas | 可以写几个，用逗号分开。前面的字体里没有的字从后面的取，最后是默认字体 |
+| `terminal.fontSize` | 12 | 磅，默认值和 1 到 128 的范围都与 Windows Terminal 相同 |
 | `terminal.fontFeatures` | 无 | OpenType 特性，例如 `{"ss01": 1, "calt": 0}` |
 | `terminal.ligatures` | `false` | 编程连字，例如 `->`、`!=` 合成一个图形 |
 | `terminal.antialiasingMode` | `grayscale` | `grayscale`、`cleartype`、`aliased`，区别见 [字体](ui-design-system.md#24-字体) |

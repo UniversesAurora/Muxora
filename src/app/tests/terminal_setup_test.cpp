@@ -67,7 +67,8 @@ private slots:
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
         // Without what the user has cmd run at its start.
         const TerminalProfile cmd{u"cmd"_s, u"cmd"_s, u"\"%1\\System32\\cmd.exe\" /d"_s.arg(systemRoot_)};
-        terminals_ = new TerminalSetup(*manager_, *workspace_, {{cmd}, {}, directory_->path(), {}});
+        TerminalSetup::declareSettings(manager_->settings());
+        terminals_ = new TerminalSetup(*manager_, *workspace_, {cmd}, directory_->path());
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
         tab_ = open();
@@ -96,6 +97,15 @@ private slots:
         QVERIFY(!terminals_->creationMenu().isEmpty());
         for (const QString& command : terminals_->creationMenu())
             QVERIFY2(manager_->commands().find(command), qPrintable(command));
+    }
+
+    void settingsChangeOpenTerminals()
+    {
+        // Fewer characters fit, and the program is told.
+        const auto columns = [this] { return terminal(tab_)->session().terminal()->access([](Terminal& terminal) { return terminal.frame().columns; }); };
+        const int before = columns();
+        QVERIFY(manager_->settings().setValue(u"terminal.fontSize"_s, 2 * terminal(tab_)->view().font().pointSizeF()));
+        QTRY_VERIFY(columns() < before);
     }
 
     void picksAProfile()

@@ -27,6 +27,9 @@ public:
 
     explicit ProfileCatalog(Sources sources, QObject* parent = nullptr);
 
+    void useWindowsTerminal(bool use);
+    void setPreferred(const QString& id) { sources_.preferred = id; }
+
     // Those to offer, in the order of menus.
     [[nodiscard]] const QList<TerminalProfile>& profiles() const { return profiles_; }
     // Null when there is none.

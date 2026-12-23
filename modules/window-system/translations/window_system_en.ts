@@ -1532,6 +1532,22 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Window type for detached tabs</translation>
     </message>
     <message>
+        <source>On</source>
+        <translation>On</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Apply</translation>
+    </message>
+    <message>
+        <source>Applied.</source>
+        <translation>Applied.</translation>
+    </message>
+    <message>
+        <source>Not changed: this is not valid.</source>
+        <translation>Not changed: this is not valid.</translation>
+    </message>
+    <message>
         <source>Choose a floating or workbench window when detaching a tab.</source>
         <translation>Choose a floating or workbench window when detaching a tab.</translation>
     </message>

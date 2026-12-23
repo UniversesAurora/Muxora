@@ -182,7 +182,8 @@ QQuickItem* createSettingsContent(WindowManager& manager, const TabOptions& opti
     QQmlEngine::setObjectOwnership(view, QQmlEngine::CppOwnership);
     model->setParent(view);
     view->setObjectName(QStringLiteral("SettingsPage"));
-    // Settings changed elsewhere, from a menu, a script or another page.
+    // Settings changed elsewhere, from a menu, a script, a file or another page.
+    QObject::connect(&manager.settings(), &SettingsRegistry::changed, model, &SettingsPageModel::refresh);
     QObject::connect(&manager, &WindowManager::layoutChanged, model, &SettingsPageModel::refresh);
     if (auto* translations = TranslationManager::applicationInstance())
         QObject::connect(translations, &TranslationManager::requestedLanguageChanged, model, &SettingsPageModel::refresh);

@@ -102,6 +102,14 @@ ProfileCatalog::ProfileCatalog(Sources sources, QObject* parent)
     read();
 }
 
+void ProfileCatalog::useWindowsTerminal(bool use)
+{
+    if (use == !sources_.windowsTerminalFiles.isEmpty())
+        return;
+    sources_.windowsTerminalFiles = use ? windowsTerminalFiles() : QStringList();
+    read();
+}
+
 const TerminalProfile* ProfileCatalog::preferred() const
 {
     const TerminalProfile* chosen = find(sources_.preferred);

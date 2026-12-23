@@ -27,13 +27,52 @@ std::function<bool(const QVariant&)> behaviorWriter(QPointer<WindowManager> mana
     };
 }
 
+// One that the host declared.
+SettingDescription described(const SettingDefinition& setting, QPointer<SettingsRegistry> registry)
+{
+    using Kind = SettingDescription::Kind;
+    static constexpr Kind kinds[] = {Kind::Toggle, Kind::Choice, Kind::Integer, Kind::Real, Kind::Text, Kind::Json};
+    SettingDescription result{setting.category, setting.id, setting.title, setting.description, kinds[int(setting.kind)]};
+    for (const auto& choice : setting.choices) result.choices.append({choice.label, choice.value.toVariant()});
+    if (result.kind == Kind::Choice) result.defaultValue = setting.defaultValue.toVariant();
+    if (result.kind == Kind::Toggle) result.checkLabel = QCoreApplication::translate("WindowSystem", "On");
+    result.minimum = setting.minimum;
+    result.maximum = setting.maximum;
+    result.decimals = setting.decimals;
+    result.suffix = setting.suffix;
+    result.placeholder = setting.placeholder;
+    if (result.kind == Kind::Json) {
+        result.applyLabel = QCoreApplication::translate("WindowSystem", "Apply");
+        result.read = [registry, id = setting.id]() -> QVariant {
+            if (!registry) return {};
+            const auto value = registry->value(id);
+            return QString::fromUtf8((value.isArray() ? QJsonDocument(value.toArray()) : QJsonDocument(value.toObject())).toJson()).trimmed();
+        };
+        result.apply = [registry, id = setting.id](const QString& text, QString& message) {
+            const auto document = QJsonDocument::fromJson(text.toUtf8());
+            const auto value = document.isArray() ? QJsonValue(document.array()) : QJsonValue(document.object());
+            const bool done = !document.isNull() && registry && registry->setValue(id, value);
+            message = done ? QCoreApplication::translate("WindowSystem", "Applied.")
+                           : QCoreApplication::translate("WindowSystem", "Not changed: this is not valid.");
+            return done;
+        };
+        return result;
+    }
+    result.read = [registry, id = setting.id] { return registry ? registry->value(id).toVariant() : QVariant(); };
+    result.write = [registry, id = setting.id](const QVariant& value) {
+        return registry && registry->setValue(id, QJsonValue::fromVariant(value));
+    };
+    return result;
+}
+
 } // namespace
 
-QVector<SettingCategory> settingCategories(WindowManager*)
+QVector<SettingCategory> settingCategories(WindowManager* manager)
 {
     QVector<SettingCategory> result;
     if (TranslationManager::applicationInstance()) result.append({QStringLiteral("application"), QCoreApplication::translate("WindowSystem", "Application")});
     if (InterfaceAppearanceController::applicationInstance()) result.append({QStringLiteral("interface"), QCoreApplication::translate("WindowSystem", "Interface")});
+    result += manager->settings().categories();
     result.append({QStringLiteral("window"), QCoreApplication::translate("WindowSystem", "Window")});
     result.append({QStringLiteral("window/drag"), QCoreApplication::translate("WindowSystem", "Dragging")});
     result.append({QStringLiteral("window/display"), QCoreApplication::translate("WindowSystem", "Visibility")});
@@ -102,6 +141,8 @@ QVector<SettingDescription> describeSettings(WindowManager* manager, const std::
         });
         result.append(std::move(zoom));
     }
+
+    for (const auto& setting : manager->settings().definitions()) result.append(described(setting, &manager->settings()));
 
     const WindowBehavior defaults;
     const auto behavior = [owner] { return owner ? owner->behavior() : WindowBehavior{}; };

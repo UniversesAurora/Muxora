@@ -637,6 +637,7 @@ void WindowManager::setTheme(const Theme& theme)
 Theme WindowManager::theme() const { return d->authoredTheme; }
 Theme WindowManager::interfaceTheme() const { return d->theme; }
 CommandRegistry& WindowManager::commands() { return d->commands; }
+SettingsRegistry& WindowManager::settings() { return d->settings; }
 bool WindowManager::execute(const QString& command, const QVariantMap& args, WindowId window)
 {
     auto ctx = context(window); ctx.args = args;

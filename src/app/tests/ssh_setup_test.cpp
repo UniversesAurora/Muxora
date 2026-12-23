@@ -34,7 +34,8 @@ private slots:
         manager_ = std::make_unique<WindowManager>();
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
         engine_ = std::make_unique<QQmlEngine>();
-        auto* terminals = new TerminalSetup(*manager_, *workspace_, {});
+        TerminalSetup::declareSettings(manager_->settings());
+        auto* terminals = new TerminalSetup(*manager_, *workspace_, {}, {});
         ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->path());
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return ssh_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
