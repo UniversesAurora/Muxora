@@ -12,40 +12,33 @@ function Assert-Deployment([bool]$Condition, [string]$Message) {
 }
 try {
     Remove-OutputItem $taskFixture $taskOutput
-    $taskData = Join-Path $taskFixture 'data'
-    New-Item -ItemType Directory -Path $taskData,(Join-Path $taskFixture 'licenses/Licenses'),(Join-Path $taskFixture 'platforms') -Force | Out-Null
-    [IO.File]::WriteAllText((Join-Path $taskData 'window-layout.json'), 'retained state')
-    [IO.File]::WriteAllText((Join-Path $taskFixture 'settings.json'), 'retained settings')
-    [IO.File]::WriteAllText((Join-Path $taskFixture 'custom.dll'), 'retained external file')
-    foreach ($taskRelative in @('Qt6Old.dll','build-info.json','licenses/Licenses/old.txt','platforms/qwindows.dll')) {
-        [IO.File]::WriteAllText((Join-Path $taskFixture $taskRelative), 'generated stale file')
+    $taskSource = Join-Path $taskFixture 'source'
+    $taskTarget = Join-Path $taskFixture 'program'
+    function Set-Source([string[]]$Files) {
+        Remove-OutputItem $taskSource $taskOutput
+        foreach ($taskRelative in $Files) {
+            $taskFile = Join-Path $taskSource $taskRelative
+            New-Item -ItemType Directory -Path (Split-Path $taskFile) -Force | Out-Null
+            [IO.File]::WriteAllText($taskFile, $Files -join ' ')
+        }
     }
-    Reset-ManagedDeployment $taskFixture $taskOutput
-    Assert-Deployment ((Get-Content -LiteralPath (Join-Path $taskData 'window-layout.json') -Raw) -eq 'retained state') 'Data was changed.'
-    Assert-Deployment (Test-Path -LiteralPath (Join-Path $taskFixture 'settings.json')) 'Unknown settings were removed.'
-    Assert-Deployment (Test-Path -LiteralPath (Join-Path $taskFixture 'custom.dll')) 'Unknown library was removed.'
-    Assert-Deployment (!(Test-Path -LiteralPath (Join-Path $taskFixture 'Qt6Old.dll'))) 'Old runtime remained.'
-    Assert-Deployment (!(Test-Path -LiteralPath (Join-Path $taskFixture 'licenses'))) 'Nested licenses remained.'
-    Assert-Deployment (!(Test-Path -LiteralPath (Join-Path $taskFixture 'platforms'))) 'Old plugins remained.'
-    foreach ($taskRelative in @('muxora.exe','Qt6Core.dll','LICENSE')) { [IO.File]::WriteAllText((Join-Path $taskFixture $taskRelative), 'generated') }
-    Write-DeploymentInventory $taskFixture
-    $taskInventory = Get-Content -LiteralPath (Join-Path $taskFixture 'deployment-files.json') -Raw | ConvertFrom-Json
-    Assert-Deployment ($taskInventory.files.Count -eq 3) 'Inventory did not match runtime files.'
-    Assert-Deployment ('data/window-layout.json' -notin $taskInventory.files) 'Data leaked into the inventory.'
-    Reset-ManagedDeployment $taskFixture $taskOutput
-    Assert-Deployment (!(Test-Path -LiteralPath (Join-Path $taskFixture 'Qt6Core.dll'))) 'Second replacement did not clean runtime.'
-    Assert-Deployment (Test-Path -LiteralPath (Join-Path $taskData 'window-layout.json')) 'Second replacement removed state.'
+    Set-Source 'muxora.exe', 'old.dll', 'plugins/old/a.dll'
+    Update-Deployment $taskSource $taskTarget $taskOutput
+    foreach ($taskRelative in 'data/window-layout.json', 'mine.txt', 'plugins/mine.dll') {
+        New-Item -ItemType Directory -Path (Split-Path (Join-Path $taskTarget $taskRelative)) -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $taskTarget $taskRelative), 'of the user')
+    }
+    Set-Source 'muxora.exe', 'new.dll'
+    Update-Deployment $taskSource $taskTarget $taskOutput
+    $taskFound = @(Get-ChildItem -LiteralPath $taskTarget -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($taskTarget, $_.FullName).Replace('\', '/') } | Sort-Object)
+    Assert-Deployment (($taskFound -join ' ') -eq 'data data/window-layout.json mine.txt muxora.exe new.dll plugins plugins/mine.dll') "Wrong files after the replacement: $taskFound"
+    Assert-Deployment ((Get-Content -LiteralPath (Join-Path $taskTarget 'muxora.exe') -Raw) -eq 'muxora.exe new.dll') 'The program was not replaced.'
+    Assert-Deployment ((Get-Content -LiteralPath (Join-Path $taskTarget 'mine.txt') -Raw) -eq 'of the user') 'A file of the user was changed.'
     $taskRejected = $false
     try { Assert-OutputPath (Join-Path $taskRepository 'src') $taskOutput | Out-Null } catch { $taskRejected = $true }
     Assert-Deployment $taskRejected 'Out-of-output path was allowed.'
     $taskRejected = $false
     try { Assert-OutputPath $taskOutput $taskOutput | Out-Null } catch { $taskRejected = $true }
     Assert-Deployment $taskRejected 'Output root itself was allowed for removal.'
-    $taskReports = Join-Path $taskOutput 'test-results'
-    New-Item -ItemType Directory -Path $taskReports -Force | Out-Null
-    @{ checkedAtUtc = [DateTime]::UtcNow.ToString('o'); assertions = $taskAssertions;
-       repeatedReplacement = $true; userFilesPreserved = $true; runtimeInventoryChecked = $true;
-       outputScopeChecked = $true } | ConvertTo-Json |
-        Set-Content -LiteralPath (Join-Path $taskReports 'deployment-test.json') -Encoding utf8NoBOM
     Write-Host "Deployment checks passed: $taskAssertions assertions."
 } finally { Remove-OutputItem $taskFixture $taskOutput }

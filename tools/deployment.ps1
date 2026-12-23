@@ -1,8 +1,5 @@
 # Shared deployment operations. All recursive mutations stay within out/.
 
-# Libraries of the application besides Qt, which the build puts beside it.
-$taskLibraries = @('ghostty-vt.dll', 'conpty.dll', 'OpenConsole.exe', 'ssh.dll', 'libcrypto-4-x64.dll')
-
 function Assert-OutputPath([string]$Path, [string]$OutputRoot) {
     $taskRoot = [IO.Path]::GetFullPath($OutputRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
     $taskTarget = [IO.Path]::GetFullPath($Path)
@@ -37,39 +34,25 @@ function Assert-DeploymentStopped([string]$Directory) {
         Where-Object { $_.Path -and [IO.Path]::GetFullPath($_.Path).Equals($taskExe, [StringComparison]::OrdinalIgnoreCase) })
     if ($taskRunning.Count) { throw "Deployment executable is running: $taskExe (PID $($taskRunning.Id -join ', ')). Close it before replacement." }
 }
-function Get-ManagedDeploymentItems([string]$Directory) {
-    $taskDirectories = @('qml', 'qmltooling', 'generic', 'platforms', 'styles', 'imageformats', 'iconengines', 'networkinformation', 'tls', 'licenses')
-    foreach ($taskItem in Get-ChildItem -LiteralPath $Directory -Force) {
-        if (($taskItem.PSIsContainer -and $taskItem.Name -in $taskDirectories) -or
-            (!$taskItem.PSIsContainer -and ($taskItem.Name -in @('muxora.exe', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
-                'build-info.json', 'deployment-files.json', 'opengl32sw.dll', 'D3Dcompiler_47.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll') -or
-                $taskItem.Name -like 'Qt6*.dll' -or $taskItem.Name -like 'libgcc_s_*.dll' -or
-                # Visual C++ runtime copied app-local by an MSVC build.
-                $taskItem.Name -like 'msvcp140*.dll' -or $taskItem.Name -like 'vcruntime140*.dll' -or
-                $taskItem.Name -in @('concrt140.dll', 'vccorlib140.dll', 'dxcompiler.dll', 'dxil.dll') -or
-                $taskItem.Name -in $taskLibraries))) {
-            $taskItem
-        }
-    }
-}
-function Reset-ManagedDeployment([string]$Directory, [string]$OutputRoot) {
+# Replaces the program in $Directory by the one in $Source. What the last
+# replacement put there is listed beside the directory; anything else in it
+# belongs to the user and stays.
+function Update-Deployment([string]$Source, [string]$Directory, [string]$OutputRoot) {
     $taskDirectory = Assert-OutputPath $Directory $OutputRoot
+    $taskList = "$taskDirectory.files.txt"
     Assert-DeploymentStopped $taskDirectory
-    if (!(Test-Path -LiteralPath $taskDirectory)) { New-Item -ItemType Directory -Path $taskDirectory -Force | Out-Null; return }
-    # data/ and unknown host/user files are deliberately outside this inventory.
-    $taskItems = @(Get-ManagedDeploymentItems $taskDirectory)
-    foreach ($taskItem in $taskItems) { Assert-OutputPath $taskItem.FullName $OutputRoot | Out-Null }
-    foreach ($taskItem in $taskItems) { Remove-OutputItem $taskItem.FullName $OutputRoot }
-}
-function Write-DeploymentInventory([string]$Directory) {
-    $taskFiles = @(foreach ($taskItem in Get-ManagedDeploymentItems $Directory) {
-        if ($taskItem.Name -eq 'deployment-files.json') { continue }
-        if ($taskItem.PSIsContainer) {
-            foreach ($taskFile in Get-ChildItem -LiteralPath $taskItem.FullName -File -Recurse) {
-                [IO.Path]::GetRelativePath($Directory, $taskFile.FullName)
-            }
-        } else { $taskItem.Name }
-    })
-    @{ files = @($taskFiles | Sort-Object) } | ConvertTo-Json -Depth 4 |
-        Set-Content -LiteralPath (Join-Path $Directory 'deployment-files.json') -Encoding utf8NoBOM
+    if (Test-Path -LiteralPath $taskList) {
+        $taskOld = @(Get-Content -LiteralPath $taskList)
+        foreach ($taskRelative in $taskOld) { Remove-OutputItem (Join-Path $taskDirectory $taskRelative) $taskDirectory }
+        # Deepest first, and only those that are empty now.
+        $taskOld | ForEach-Object { for ($taskParent = Split-Path $_; $taskParent; $taskParent = Split-Path $taskParent) { $taskParent } } |
+            Sort-Object -Unique -Descending | ForEach-Object { Join-Path $taskDirectory $_ } |
+            Where-Object { (Test-Path -LiteralPath $_) -and -not (Get-ChildItem -LiteralPath $_ -Force | Select-Object -First 1) } |
+            ForEach-Object { Remove-OutputItem $_ $taskDirectory }
+    }
+    New-Item -ItemType Directory -Path $taskDirectory -Force | Out-Null
+    Get-ChildItem -LiteralPath $Source -File -Recurse -Force |
+        ForEach-Object { [IO.Path]::GetRelativePath($Source, $_.FullName) } | Sort-Object |
+        Set-Content -LiteralPath $taskList -Encoding utf8NoBOM
+    Copy-Item -Path (Join-Path $Source '*') -Destination $taskDirectory -Recurse -Force
 }

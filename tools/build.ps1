@@ -10,8 +10,8 @@ param(
     [switch]$Run,
     # Passed to Muxora by -Run.
     [string[]]$RunArguments,
-    [switch]$Package,
-    [string]$PackageDirectory
+    # Replaces the program in out/package/muxora-preview.
+    [switch]$Package
 )
 $ErrorActionPreference = 'Stop'
 $taskRepository = Split-Path -Parent $PSScriptRoot
@@ -19,7 +19,6 @@ $taskRepository = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
 $taskLocalFile = Join-Path $taskRepository '.local/sdk.json'
 $QtRoot = Resolve-QtKit $QtRoot $taskRepository
-$taskQtInstallation = Split-Path -Parent (Split-Path -Parent $QtRoot)
 $taskToolchain = Enter-Toolchain $QtRoot
 $taskCompiler = $taskToolchain.Compiler
 $taskCmake = $taskToolchain.Cmake
@@ -85,54 +84,16 @@ try {
         }
         $taskExecutable = Join-Path $taskBuild 'bin/muxora.exe'
         if ($Package) {
-            $taskPackageDirectory = if ($PackageDirectory) {
-                [IO.Path]::GetFullPath($PackageDirectory, $taskRepository)
-            } else {
-                Join-Path $taskRepository 'out/package/muxora-preview'
-            }
-            Reset-ManagedDeployment $taskPackageDirectory (Join-Path $taskRepository 'out')
-            Copy-Item -LiteralPath $taskExecutable -Destination $taskPackageDirectory -Force
-            $taskPackagedExe = Join-Path $taskPackageDirectory 'muxora.exe'
-            foreach ($taskLibrary in $taskLibraries) {
-                Copy-Item -LiteralPath (Join-Path $taskBuild "bin/$taskLibrary") -Destination $taskPackageDirectory -Force
-            }
-            Invoke-Checked (Join-Path $QtRoot 'bin/windeployqt.exe') @(
-                '--dir', $taskPackageDirectory, '--no-translations',
-                # The Visual C++ runtime is copied below from Visual Studio's redist directory.
-                '--no-compiler-runtime',
-                # DirectX Shader Compiler serves Qt's D3D12 rendering, which the
-                # preview does not use yet (GPU terminal rendering arrives in 7.2).
-                '--no-system-dxc-compiler',
-                '--skip-plugin-types', 'imageformats,iconengines,networkinformation,tls,qmltooling',
-                # QML imports of the Quick windows (QtQuick, QtQuick.Shapes).
-                '--qmldir', (Join-Path $taskRepository 'src/workspace_host/qml'),
-                '--qmldir', (Join-Path $taskRepository 'modules/window-system/src/quick'),
-                ('--' + $Configuration.ToLowerInvariant()), $taskPackagedExe)
-            Copy-Item -LiteralPath (Join-Path $taskRepository 'LICENSE') -Destination $taskPackageDirectory -Force
-            if (Test-Path -LiteralPath (Join-Path $taskRepository 'THIRD_PARTY_NOTICES.md')) {
-                Copy-Item -LiteralPath (Join-Path $taskRepository 'THIRD_PARTY_NOTICES.md') -Destination $taskPackageDirectory -Force
-            }
-            $taskLicenses = Join-Path $taskQtInstallation 'Licenses'
-            if (Test-Path -LiteralPath $taskLicenses) {
-                Copy-Item -LiteralPath $taskLicenses -Destination (Join-Path $taskPackageDirectory 'licenses') -Recurse -Force
-            }
-            Copy-Item -LiteralPath (Join-Path $taskRepository 'third_party/licenses') -Destination (Join-Path $taskPackageDirectory 'licenses/open-source') -Recurse -Force
-            $taskQtVersion = (& (Join-Path $QtRoot 'bin/qmake.exe') -query QT_VERSION | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0 -or $taskQtVersion -notmatch '^\d+\.\d+\.\d+$') {
-                throw 'Unable to read the Qt version for the deployment inventory.'
-            }
-            $taskSbom = Join-Path $QtRoot "sbom/qtbase-$taskQtVersion.spdx.json"
-            if (Test-Path -LiteralPath $taskSbom) {
-                Copy-Item -LiteralPath $taskSbom -Destination (Join-Path $taskPackageDirectory 'licenses/qtbase-sbom.spdx.json') -Force
-            }
-            # App-local Visual C++ runtime: the preview runs without installing vc_redist.
-            Copy-MsvcRuntime $taskToolchain $taskPackageDirectory
-            $taskBuildInfo = @{ qt = $taskQtVersion; configuration = $Configuration;
-                application = '0.1.0-window-preview'; compiler = $taskToolchain.Description }
-            $taskBuildInfo |
-                ConvertTo-Json | Set-Content -LiteralPath (Join-Path $taskPackageDirectory 'build-info.json') -Encoding utf8NoBOM
-            $taskExecutable = $taskPackagedExe
-            Write-DeploymentInventory $taskPackageDirectory
+            $taskOutput = Join-Path $taskRepository 'out'
+            $taskPackageDirectory = Join-Path $taskOutput 'package/muxora-preview'
+            # Before the work, not after it.
+            Assert-DeploymentStopped $taskPackageDirectory
+            $taskStage = Join-Path $taskBuild 'install'
+            Remove-OutputItem $taskStage $taskOutput
+            Invoke-Checked $taskCmake @('--install', $taskBuild, '--component', 'Muxora', '--prefix', $taskStage)
+            Update-Deployment $taskStage $taskPackageDirectory $taskOutput
+            Remove-OutputItem $taskStage $taskOutput
+            $taskExecutable = Join-Path $taskPackageDirectory 'muxora.exe'
         }
         if ($Run) {
             $taskSelf.PriorityClass = $taskPriority

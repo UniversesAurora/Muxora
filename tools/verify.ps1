@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
     [string]$QtRoot,
-    [string]$PackageDirectory,
     [switch]$ReleaseOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -10,17 +9,11 @@ $taskRepository = Split-Path -Parent $PSScriptRoot
 & (Join-Path $PSScriptRoot 'tests/toolchain-test.ps1')
 $taskBuildArguments = @{}
 if ($QtRoot) { $taskBuildArguments.QtRoot = $QtRoot }
-$taskPackage = if ($PackageDirectory) {
-    [IO.Path]::GetFullPath($PackageDirectory, $taskRepository)
-} else {
-    Join-Path $taskRepository 'out/package/muxora-preview'
-}
-$taskReleaseArguments = $taskBuildArguments.Clone()
-if ($PackageDirectory) { $taskReleaseArguments.PackageDirectory = $taskPackage }
+$taskPackage = Join-Path $taskRepository 'out/package/muxora-preview'
 if (-not $ReleaseOnly) {
     & (Join-Path $PSScriptRoot 'build.ps1') -Configuration Debug -Test @taskBuildArguments
 }
-& (Join-Path $PSScriptRoot 'build.ps1') -Configuration Release -Test -Package @taskReleaseArguments
+& (Join-Path $PSScriptRoot 'build.ps1') -Configuration Release -Test -Package @taskBuildArguments
 . (Join-Path $PSScriptRoot 'deployment.ps1')
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
 $taskQt = Resolve-QtKit $QtRoot $taskRepository

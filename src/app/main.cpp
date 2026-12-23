@@ -24,7 +24,7 @@ int main(int argc, char* argv[])
 {
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
     QGuiApplication app(argc, argv);
-    app.setApplicationName("Muxora"); app.setOrganizationName("Muxora"); app.setApplicationVersion("0.1.0");
+    app.setApplicationName("Muxora"); app.setOrganizationName("Muxora"); app.setApplicationVersion(MUXORA_VERSION);
     app.setQuitOnLastWindowClosed(false);
     // Locate user preferences before constructing localized CLI/UI descriptions.
     // The parser still performs validation once all translated options exist.

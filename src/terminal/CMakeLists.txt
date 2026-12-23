@@ -26,15 +26,17 @@ if(MSVC)
     target_compile_options(MuxoraTerminal PRIVATE /W4 /permissive- /utf-8)
 endif()
 
-# Puts what terminals need to run beside an executable.
+# What terminals need beside the executable. The library looks for the console
+# host in its own directory.
+set(muxora_terminal_files $<TARGET_FILE:Muxora::GhosttyVt>)
+if(WIN32)
+    list(APPEND muxora_terminal_files $<TARGET_FILE:MuxoraConpty> $<TARGET_PROPERTY:MuxoraConpty,CONSOLE_HOST>)
+endif()
+set_property(GLOBAL PROPERTY MUXORA_TERMINAL_FILES ${muxora_terminal_files})
 function(muxora_deploy_terminal target)
-    terminal_core_deploy(${target})
-    if(WIN32)
-        # The library looks for the console host in its own directory.
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:MuxoraConpty>
-                $<TARGET_PROPERTY:MuxoraConpty,CONSOLE_HOST> $<TARGET_FILE_DIR:${target}>)
-    endif()
+    get_property(files GLOBAL PROPERTY MUXORA_TERMINAL_FILES)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${files} $<TARGET_FILE_DIR:${target}>)
 endfunction()
 
 if(BUILD_TESTING)

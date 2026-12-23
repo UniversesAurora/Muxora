@@ -15,10 +15,11 @@ endif()
 
 # Puts libssh and the library it uses beside an executable. Only those: with a
 # copy of Qt there, Qt would look for its plugins there as well.
+set_property(GLOBAL PROPERTY MUXORA_SSH_FILES $<TARGET_FILE:ssh> $<TARGET_FILE_DIR:ssh>/libcrypto-4-x64.dll)
 function(muxora_deploy_ssh target)
+    get_property(files GLOBAL PROPERTY MUXORA_SSH_FILES)
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:ssh>
-            "$<TARGET_FILE_DIR:ssh>/libcrypto-4-x64.dll" $<TARGET_FILE_DIR:${target}>)
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${files} $<TARGET_FILE_DIR:${target}>)
 endfunction()
 
 if(BUILD_TESTING)

@@ -137,7 +137,7 @@ function Enter-Toolchain([string]$QtRoot) {
     $taskState = [ordered]@{
         QtRoot = $QtRoot; QtInstallation = $taskQtInstallation; Cmake = $taskCmake; Ninja = $taskNinja; Ctest = $taskCtest
         Kind = $null; Compiler = $null; CompilerVersion = $null; Description = $null
-        RuntimeDirectory = $null; ShowIncludesPrefix = $null
+        ShowIncludesPrefix = $null
         SavedEnvironment = @{ PATH = $env:PATH }; SavedEncodings = $null
     }
     $taskMsvcVersion = Read-QtCompilerVersion $QtRoot 'MSVC'
@@ -170,10 +170,6 @@ function Enter-Toolchain([string]$QtRoot) {
     $taskState.Compiler = $taskCompiler
     $taskState.CompilerVersion = $taskVersion
     $taskState.Description = "MSVC $taskVersion"
-    $taskState.RuntimeDirectory = Join-Path $env:VCToolsRedistDir 'x64/Microsoft.VC143.CRT'
-    if (-not (Test-Path -LiteralPath $taskState.RuntimeDirectory)) {
-        throw "Visual C++ runtime redistributable directory is missing: $($taskState.RuntimeDirectory)"
-    }
     $env:PATH = "$QtRoot\bin;$(Split-Path -Parent $taskNinja);$env:PATH"
     return [pscustomobject]$taskState
 }
@@ -211,13 +207,5 @@ function Exit-Toolchain($Toolchain) {
             [Console]::InputEncoding = $Toolchain.SavedEncodings[0]
             [Console]::OutputEncoding = $Toolchain.SavedEncodings[1]
         } catch { }
-    }
-}
-
-# Copies the Visual C++ runtime DLLs beside the application (app-local
-# deployment, permitted by the Visual Studio license for these files).
-function Copy-MsvcRuntime($Toolchain, [string]$Destination) {
-    foreach ($taskFile in Get-ChildItem -LiteralPath $Toolchain.RuntimeDirectory -Filter '*.dll') {
-        Copy-Item -LiteralPath $taskFile.FullName -Destination $Destination -Force
     }
 }

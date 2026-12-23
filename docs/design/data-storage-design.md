@@ -21,7 +21,7 @@
 └── transfers.json                # 有界任务记录，严格 JSON
 ```
 
-Windows 用户配置目录建议为 `%APPDATA%\Muxora\User`，机器状态目录为 `%LOCALAPPDATA%\Muxora\State`。由路径服务通过 Qt 标准路径能力求值，不硬编码用户名或盘符；Windows 可以用 `AppDataLocation` 的 roaming 路径承载用户文件，状态使用 `StateLocation`。后续 macOS／Linux 使用对应标准配置及状态位置，公共服务只接收解析后的根目录。[QStandardPaths](https://doc.qt.io/qt-6/qstandardpaths.html)
+两个根目录由 Qt 按系统的规定给出：用户配置在 `AppConfigLocation`，机器状态在 `StateLocation`，在 Windows 上都在当前用户的 `%LOCALAPPDATA%\Muxora\` 下面。不硬编码用户名或盘符，macOS 和 Linux 用各自的标准位置，公共服务只接收解析后的根目录。程序旁边有用户自己建的 `data/` 目录时，两者都改存到那里；`--state-dir` 指定的目录优先。[QStandardPaths](https://doc.qt.io/qt-6/qstandardpaths.html)
 
 默认值由应用内配置定义提供，命令可打开只读的默认设置及默认快捷键视图，不复制一整套默认值到用户文件。缓存、日志和临时文件不混入用户设置；导出用户配置时可独立选择会话，不默认携带机器窗口坐标或任务历史。
 

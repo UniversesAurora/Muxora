@@ -32,7 +32,7 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 | `-QtRoot <path>` | 指定 Qt 套件 |
 | `-Test`、`-TestLabel <正则>`、`-TestName <正则>` | 构建后跑测试；只跑某一层；只跑某几个套件，见 [测试](testing.md#怎么跑) |
 | `-Run`、`-RunArguments <参数>` | 构建后启动并传参数。构建目录里的程序不带 Qt 运行库，要经 `-Run` 启动 |
-| `-Package` | 更新部署目录 |
+| `-Package` | 更新本机的预览，见 [部署和打包](#部署和打包) |
 
 程序的启动参数：`--fresh` 从初始布局开始，`--state-dir <path>` 用单独的状态目录，`--command <id>` 执行一个命令。试新功能或排查时用单独的状态目录，不动用户的布局。
 
@@ -44,9 +44,15 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 pwsh tools/build.ps1 -Configuration Release -Package
 ```
 
-固定覆盖 `out/package/muxora-preview/`，保留 `data/` 和未知文件；程序正在运行时脚本会停下说明。用户在这台电脑前时从这里试用。
+换掉 `out/package/muxora-preview/` 里的程序，那里别的文件不动；程序正在运行时脚本会停下说明。用户在这台电脑前时从这里试用。
 
-用户不在电脑前要试用，或者要交给别人时，用 `tools/package-portable.ps1` 打成 7z，供远程拷贝，要装 7-Zip；给用户试用时用 `-Validation Startup`。产物是 `out/dist/Muxora-preview-windows-x64.7z`。每次都会解压一份，在没有开发环境的情况下启动两次；默认还先跑全量测试，`-Validation Startup` 不跑，不能说成通过了测试。包里的空 `data/` 目录让程序把状态存在自己旁边。
+```powershell
+pwsh tools/package.ps1
+```
+
+给另一台电脑用时打成 `out/dist/Muxora-<版本>-windows-x64.7z`：解压到任何地方，运行 `muxora.exe`，不用另装东西。脚本会把压缩包解开、在没有开发环境的情况下启动一次，不跑测试。
+
+两条命令装的是同一套文件，要带什么写在 `src/app/install.cmake`：CMake 的安装规则、Qt 自带的部署脚本和 CPack，加了运行时要用的文件就改那里。包里没有设置和布局，它们在系统规定的位置（[用户文件](design/settings-and-commands-design.md#83-界面语言)）；只有程序旁边有 `data/` 目录时才改存到那里，那是用户自己建的。
 
 `tools/verify.ps1` 是发布前的完整验证：翻译检查、Debug 和 Release 测试、模块独立构建、安装后的 C++ 和 Lua 外部宿主、部署程序的启动、退出和恢复。`-ReleaseOnly` 省去 Debug。
 
