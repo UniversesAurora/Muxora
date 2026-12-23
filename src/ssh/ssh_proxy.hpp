@@ -1,6 +1,7 @@
 #pragma once
 
 #include "socket.hpp"
+#include "ssh_target.hpp"
 
 #include <QString>
 #include <optional>
@@ -21,8 +22,8 @@ struct SshProxy {
 
     // Has the proxy at the other end of the socket connect to a host, whose
     // name it looks up itself.
-    [[nodiscard]] bool enter(Socket::Handle socket, const QString& password, const QString& to, int toPort,
-                             int timeoutSeconds, const std::stop_token& stop, QString* error) const;
+    [[nodiscard]] SshError enter(Socket::Handle socket, const QString& password, const QString& to, int toPort,
+                                 int timeoutSeconds, const std::stop_token& stop) const;
 };
 
 } // namespace muxora

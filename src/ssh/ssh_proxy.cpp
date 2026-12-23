@@ -13,14 +13,20 @@ namespace {
 constexpr int waitMs = 100;
 constexpr int mostHeader = 16 * 1024;
 
-QString hungUp()
+// These may work another time.
+SshError hungUp()
 {
-    return QCoreApplication::translate("Muxora", "The proxy did not answer as one does.");
+    return {QCoreApplication::translate("Muxora", "The proxy did not answer as one does."), true};
 }
 
-QString refusedLogin()
+SshError notConnected()
 {
-    return QCoreApplication::translate("Muxora", "The proxy did not accept the user name or password.");
+    return {QCoreApplication::translate("Muxora", "The proxy could not connect."), true};
+}
+
+SshError refusedLogin()
+{
+    return {QCoreApplication::translate("Muxora", "The proxy did not accept the user name or password.")};
 }
 
 // Reads no more than it is asked for: what follows is of the server.
@@ -78,13 +84,13 @@ QByteArray counted(const QByteArray& text)
     return char(text.size()) + text;
 }
 
-QString enterSocks4(Line& line, const QString& user, const QString& to, int port)
+SshError enterSocks4(Line& line, const QString& user, const QString& to, int port)
 {
     const QHostAddress address(to);
     bool four = false;
     const quint32 number = address.toIPv4Address(&four);
     if (!four && !address.isNull())
-        return QCoreApplication::translate("Muxora", "A SOCKS 4 proxy cannot connect to an IPv6 address.");
+        return {QCoreApplication::translate("Muxora", "A SOCKS 4 proxy cannot connect to an IPv6 address.")};
     QByteArray question = "\x04\x01" + portBytes(port);
     for (const int shift : {24, 16, 8, 0})
         question += char((four ? number : 1) >> shift); // 0.0.0.1: a name follows.
@@ -94,10 +100,10 @@ QString enterSocks4(Line& line, const QString& user, const QString& to, int port
     const QByteArray answer = line.write(question) ? line.read(8) : QByteArray();
     if (answer.size() < 8 || answer[0] != 0)
         return hungUp();
-    return answer[1] == 0x5a ? QString() : QCoreApplication::translate("Muxora", "The proxy could not connect.");
+    return answer[1] == 0x5a ? SshError() : notConnected();
 }
 
-QString enterSocks5(Line& line, const QString& user, const QString& password, const QString& to, int port)
+SshError enterSocks5(Line& line, const QString& user, const QString& password, const QString& to, int port)
 {
     const QByteArray hello = user.isEmpty() ? QByteArray("\x05\x01\x00", 3) : QByteArray("\x05\x02\x00\x02", 4);
     const QByteArray method = line.write(hello) ? line.read(2) : QByteArray();
@@ -131,19 +137,19 @@ QString enterSocks5(Line& line, const QString& user, const QString& password, co
     const QByteArray answer = line.write(question + portBytes(port)) ? line.read(5) : QByteArray();
     if (answer.size() < 5 || answer[0] != 5)
         return hungUp();
-    if (answer[1] != 0) {
-        const char* reason = answer[1] == 2 ? QT_TRANSLATE_NOOP("Muxora", "The proxy does not allow this connection.")
-            : answer[1] == 4 ? QT_TRANSLATE_NOOP("Muxora", "The proxy cannot reach the server.")
-            : answer[1] == 5 ? QT_TRANSLATE_NOOP("Muxora", "The server refused the connection from the proxy.")
-                             : QT_TRANSLATE_NOOP("Muxora", "The proxy could not connect.");
-        return QCoreApplication::translate("Muxora", reason);
+    switch (answer[1]) {
+    case 0: break;
+    case 2: return {QCoreApplication::translate("Muxora", "The proxy does not allow this connection.")};
+    case 4: return {QCoreApplication::translate("Muxora", "The proxy cannot reach the server."), true};
+    case 5: return {QCoreApplication::translate("Muxora", "The server refused the connection from the proxy."), true};
+    default: return notConnected();
     }
     // The address it connects from, of which a byte is here already, and the port.
     const int left = (answer[3] == 1 ? 4 : answer[3] == 4 ? 16 : uchar(answer[4]) + 1) + 2 - 1;
-    return line.read(left).size() == left ? QString() : hungUp();
+    return line.read(left).size() == left ? SshError() : hungUp();
 }
 
-QString enterHttp(Line& line, const QString& user, const QString& password, const QString& to, int port)
+SshError enterHttp(Line& line, const QString& user, const QString& password, const QString& to, int port)
 {
     const QByteArray host = ((to.contains(u':') ? u'[' + to + u']' : to) + u':' + QString::number(port)).toUtf8();
     QByteArray question = "CONNECT " + host + " HTTP/1.1\r\nHost: " + host + "\r\n";
@@ -163,7 +169,7 @@ QString enterHttp(Line& line, const QString& user, const QString& password, cons
     if (code == 407)
         return refusedLogin();
     if (code < 200 || code > 299)
-        return QCoreApplication::translate("Muxora", "The proxy refused: %1").arg(QString::fromUtf8(status));
+        return {QCoreApplication::translate("Muxora", "The proxy refused: %1").arg(QString::fromUtf8(status)), code >= 500};
     return {};
 }
 
@@ -181,14 +187,13 @@ std::optional<SshProxy> SshProxy::parse(const QString& text)
     return SshProxy{kind, url.host(), url.port(), url.userName()};
 }
 
-bool SshProxy::enter(Socket::Handle socket, const QString& password, const QString& to, int toPort, int timeoutSeconds,
-                     const std::stop_token& stop, QString* error) const
+SshError SshProxy::enter(Socket::Handle socket, const QString& password, const QString& to, int toPort, int timeoutSeconds,
+                         const std::stop_token& stop) const
 {
     Line line(socket, timeoutSeconds, stop);
-    *error = kind == Kind::Http     ? enterHttp(line, user, password, to, toPort)
-           : kind == Kind::Socks4 ? enterSocks4(line, user, to, toPort)
-                                  : enterSocks5(line, user, password, to, toPort);
-    return error->isEmpty();
+    return kind == Kind::Http     ? enterHttp(line, user, password, to, toPort)
+         : kind == Kind::Socks4 ? enterSocks4(line, user, to, toPort)
+                                : enterSocks5(line, user, password, to, toPort);
 }
 
 } // namespace muxora

@@ -152,9 +152,8 @@ private slots:
         auto [ours, theirs] = socketPair();
         QCOMPARE(writeSocket(theirs.get(), answer.constData(), int(answer.size())).bytes, int(answer.size()));
         endWriting(theirs.get());
-        QString error;
-        QCOMPARE(SshProxy::parse(proxy + u"://a:1"_s)->enter(ours.get(), {}, u"web"_s, 22, 5, {}, &error), works);
-        QCOMPARE(error.isEmpty(), works);
+        const SshError error = SshProxy::parse(proxy + u"://a:1"_s)->enter(ours.get(), {}, u"web"_s, 22, 5, {});
+        QCOMPARE(error.text.isEmpty(), works);
         if (works) {
             char rest[10];
             QCOMPARE(QByteArray(rest, readSocket(ours.get(), rest, sizeof(rest)).bytes), QByteArray("SSH"));

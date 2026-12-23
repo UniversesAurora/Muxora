@@ -311,7 +311,7 @@ Socket SshConnection::connectDirectly(const SshTarget& target, const Login& logi
     Socket socket = connectTcp(proxy->host, proxy->port, options, login.stop, &error->text);
     if (!socket)
         *error = {QCoreApplication::translate("Muxora", "Could not connect to the proxy %1: %2").arg(proxy->host, error->text), true};
-    else if (!proxy->enter(socket.get(), password, config_.host(), config_.port(), options.timeoutSeconds, login.stop, &error->text))
+    else if (*error = proxy->enter(socket.get(), password, config_.host(), config_.port(), options.timeoutSeconds, login.stop); !error->text.isEmpty())
         return {};
     return socket;
 }

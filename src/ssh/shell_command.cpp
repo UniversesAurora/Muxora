@@ -79,13 +79,17 @@ CommandSocket CommandSocket::start(const QString& command)
             errors->text = (errors->text + process.readAllStandardError()).right(mostErrors);
         });
         QObject::connect(&process, &QProcess::errorOccurred, &loop, [&](QProcess::ProcessError error) {
-            if (error == QProcess::FailedToStart)
-                loop.quit();
+            if (error != QProcess::FailedToStart)
+                return;
+            const std::lock_guard lock(errors->mutex);
+            errors->text = process.errorString().toLocal8Bit();
+            loop.quit();
         });
         QObject::connect(&process, &QProcess::finished, &loop, &QEventLoop::quit);
         QObject::connect(&socket, &QTcpSocket::disconnected, &loop, &QEventLoop::quit);
         process.start();
-        loop.exec();
+        if (process.state() != QProcess::NotRunning) // It may have failed at once.
+            loop.exec();
         out();
         socket.disconnectFromHost();
         if (socket.state() != QAbstractSocket::UnconnectedState)

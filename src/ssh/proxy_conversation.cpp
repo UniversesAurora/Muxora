@@ -150,7 +150,8 @@ QByteArray ProxyConversation::takeHttp(QByteArray& input)
         if (name == "proxy-authorization")
             allowed = allowed || (value.first(std::min<qsizetype>(6, value.size())).toLower() == "basic "
                                   && QByteArray::fromBase64(value.sliced(6)) == user_ + ':' + password_);
-        else if (name != "proxy-connection" && name != "connection" && name != "keep-alive")
+        else if (name != "proxy-connection" && name != "connection" && name != "keep-alive"
+                 && (name != "host" || request.at(0) == "CONNECT"))
             passedOn += line + "\r\n";
     }
     if (!allowed)
@@ -170,7 +171,8 @@ QByteArray ProxyConversation::takeHttp(QByteArray& input)
         if (!setTarget(address.sliced(scheme.size(), path - scheme.size()), 80))
             return http("400 Bad Request");
         const QByteArray rest = address.sliced(path);
-        input.prepend(request.at(0) + ' ' + (rest.startsWith('/') ? "" : "/") + rest + ' ' + request.at(2) + "\r\n" + passedOn
+        input.prepend(request.at(0) + ' ' + (rest.startsWith('/') ? "" : "/") + rest + ' ' + request.at(2) + "\r\nHost: "
+                      + address.sliced(scheme.size(), path - scheme.size()) + "\r\n" + passedOn
                       + "Connection: close\r\n\r\n");
     }
     state_ = State::Asked;
