@@ -89,6 +89,12 @@ void ExtensionApiTest::componentCommandsContributeToMatchingContextMenus() {
     QVERIFY(std::any_of(pane.cbegin(), pane.cend(), [](const auto& item) {
         return item.kind == MenuItemDescription::Kind::Submenu && find(item.children, "component.transfer");
     }));
+    // What the content can do comes first, what is for all of it last.
+    QCOMPARE(pane.first().action.title, QStringLiteral("Transfer"));
+    QVERIFY(manager.commands().add({.id = "component.anywhere", .title = "Anywhere", .execute = [](const CommandContext&) { return true; },
+                                    .contextMenus = {{ContextMenuTarget::Pane, {}, {}, 0}}}));
+    QCOMPARE(menu(CommandMenuSurface::Pane).first().action.title, QStringLiteral("Transfer"));
+    QCOMPARE(menu(CommandMenuSurface::Pane).last().commandId, QStringLiteral("component.anywhere"));
     QVERIFY(!find(menu(CommandMenuSurface::Tab), "component.transfer"));
     QVERIFY(find(menu(CommandMenuSurface::Group), "component.transfer"));
     auto* view = s.show(); QVERIFY(view);

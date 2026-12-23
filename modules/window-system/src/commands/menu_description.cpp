@@ -146,19 +146,19 @@ void appendContextContributions(Nodes& nodes, CommandMenuSurface surface,
             if (placement.target == target && (placement.contentType.isEmpty() || placement.contentType == contentType))
                 contributions.append({command, placement});
     std::stable_sort(contributions.begin(), contributions.end(), [](const auto& left, const auto& right) {
+        if (left.placement.contentType.isEmpty() != right.placement.contentType.isEmpty()) return !left.placement.contentType.isEmpty();
         if (left.placement.order != right.placement.order) return left.placement.order < right.placement.order;
         return left.command.id < right.command.id;
     });
-    if (!contributions.isEmpty()) {
-        Node separator;
-        separator.kind = Node::Kind::Separator;
-        nodes.append(std::move(separator));
-    }
+    if (contributions.isEmpty()) return;
+    Node separator;
+    separator.kind = Node::Kind::Separator;
+    Nodes ofContent, general;
     const QPointer<WindowManager> owner(manager);
     for (const auto& contribution : contributions) {
         auto resolved = describeItems({CommandMenuItem::action(contribution.command.id)}, manager, context);
         if (!owner) return;
-        auto* destination = &nodes;
+        auto* destination = contribution.placement.contentType.isEmpty() ? &general : &ofContent;
         QStringList path;
         for (const auto& title : contribution.placement.path) {
             path.append(title);
@@ -179,6 +179,9 @@ void appendContextContributions(Nodes& nodes, CommandMenuSurface surface,
         }
         *destination += resolved;
     }
+    // What the content itself can do is what the user wants most often.
+    if (!ofContent.isEmpty()) nodes = ofContent + Nodes{separator} + nodes;
+    nodes += Nodes{separator} + general;
 }
 
 void appendTabColors(Nodes& nodes, WindowManager* manager, const CommandContext& context)
