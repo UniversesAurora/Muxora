@@ -339,6 +339,48 @@ private slots:
         QVERIFY(manager.model().validate());
     }
 
+    void restoringUnchangedPanesKeepsLiveContent()
+    {
+        WindowManager manager;
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto root = manager.createWindow();
+        const auto tab = manager.addTab(root, {"A", "test", {}});
+        const auto pane = manager.model().tab(tab)->activePane;
+        QTRY_VERIFY(workspace.content(pane));
+        QPointer<QQuickItem> live = workspace.content(pane);
+        const auto saved = manager.saveLayout();
+        manager.setCloseGuard([](const QVector<TabId>&) { return false; });
+        QVERIFY(manager.restoreLayout(saved));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(live);
+        QCOMPARE(workspace.content(pane), live.data());
+
+        QVERIFY(manager.setPaneState(pane, {{"changed", true}}));
+        const auto before = manager.saveLayout();
+        QVERIFY(!manager.restoreLayout(saved));
+        QCOMPARE(manager.saveLayout(), before);
+        QCOMPARE(workspace.content(pane), live.data());
+
+        const auto split = manager.splitPane(tab, pane, Placement::Right);
+        QVERIFY(!split.isNull());
+        QTRY_VERIFY(workspace.content(split));
+        QPointer<QQuickItem> other = workspace.content(split);
+        const auto both = manager.saveLayout();
+        QVERIFY(manager.setPaneState(pane, {{"changed", false}}));
+        QVector<PaneId> requested;
+        manager.setCloseGuard([&](const QVector<TabId>&) {
+            requested = manager.pendingClose().panes;
+            return true;
+        });
+        QVERIFY(manager.restoreLayout(both));
+        QCOMPARE(requested, QVector<PaneId>{pane});
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!live);
+        QVERIFY(other);
+        QCOMPARE(workspace.content(split), other.data());
+    }
+
     void restoringReplacesContentAndBarsAsAWhole_data()
     {
         QTest::addColumn<QString>("restore");
@@ -347,9 +389,6 @@ private slots:
         QTest::newRow("from-close-approval") << QStringLiteral("from-close-approval");
     }
 
-    // A restore makes new content for every
-    // pane, even one whose ID is unchanged, and retires the old content and
-    // bars; when making any of it fails, nothing changes.
     void restoringReplacesContentAndBarsAsAWhole()
     {
         QFETCH(QString, restore);
@@ -382,6 +421,10 @@ private slots:
         QPointer<QQuickItem> oldBar = bar;
         QVERIFY(workspace.setTabBar(tabA, bar, true));
         const auto snapshot = manager.saveLayout();
+        if (restore != QStringLiteral("from-close-approval")) {
+            QVERIFY(manager.setPaneState(paneA, {{"text", "Changed A"}}));
+            QVERIFY(manager.setPaneState(paneB, {{"text", "Changed B"}}));
+        }
         const auto before = manager.model().toJson();
         const std::weak_ptr<const LayoutNode> oldTree = manager.model().tab(tabA)->panes;
         made.clear();
@@ -400,16 +443,18 @@ private slots:
             return;
         }
         if (restore == QStringLiteral("from-close-approval")) {
-            // Replacing the content during approval invalidates the close.
+            // Installing a layout during approval invalidates the outstanding close.
             manager.setCloseGuard([&](const QVector<TabId>&) { return manager.restoreLayout(manager.saveLayout()).ok; });
             QVERIFY(!manager.requestCloseAllWindows());
             QVERIFY(manager.model().tab(tabA)); QVERIFY(manager.model().window(root));
             QVERIFY(manager.model().validate().ok);
-        } else {
-            const auto result = manager.restoreLayout(snapshot);
-            QVERIFY2(result.ok, qPrintable(result.error));
-            QCOMPARE(manager.model().toJson(), before);
+            QCOMPARE(workspace.content(paneA), oldA.data());
+            QCOMPARE(workspace.content(paneB), oldB.data());
+            return;
         }
+        const auto result = manager.restoreLayout(snapshot);
+        QVERIFY2(result.ok, qPrintable(result.error));
+        QCOMPARE(manager.model().toJson(), before);
         QCOMPARE(QSet<PaneId>(made.cbegin(), made.cend()), (QSet<PaneId>{paneA, paneB}));
         QTRY_VERIFY(workspace.content(paneA) && workspace.content(paneB));
         QVERIFY(workspace.content(paneA) != oldA.data());

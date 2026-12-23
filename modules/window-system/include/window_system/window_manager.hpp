@@ -91,10 +91,9 @@ public:
     [[nodiscard]] virtual QHash<PaneId, QRect> paneRects(TabId tab) const = 0;
     // An explicit activation shows the tab: a sidebar tab opens its panel.
     virtual void revealTab(TabId tab) = 0;
-    // Restoring a layout replaces every pane's content and bars, as a
-    // whole: content for each restored pane is made before the model
-    // changes, and a failure leaves the current layout and content alone.
-    // Commit swaps the prepared content in once the model has changed.
+    // Keep live content with the same pane ID and descriptor. Prepare new
+    // and changed panes before replacing the layout. A failure leaves all
+    // current content in place. Commit retires removed and replaced panes.
     [[nodiscard]] virtual bool prepareRestoredContent(const QHash<PaneId, TabOptions>& panes) = 0;
     virtual void commitRestoredContent() = 0;
 };
@@ -361,6 +360,8 @@ public:
     [[nodiscard]] QStringList statusItemIds() const;
     bool setStatusItemText(const QString& id, QString text, QString tooltip = {});
     [[nodiscard]] QJsonObject saveLayout() const;
+    // As with closeTab, refusal or deferred permission returns false (no
+    // error text). A pending retry expires when the layout changes.
     OperationResult restoreLayout(const QJsonObject& snapshot);
     void setStatus(WindowId window, const QString& text);
     bool setStatusItemVisible(WindowId window, const QString& item, bool visible);
@@ -424,6 +425,7 @@ private:
     void commitToolbarLayout(WindowId window, const QJsonObject& before, const QJsonObject& after);
     [[nodiscard]] ToolbarEditor* toolbarEditor(WindowId window) const;
     bool applyResult(const OperationResult& result);
+    std::function<bool()> closeContextUnchanged() const;
     // Without panes, all of the tabs' close.
     bool approveClose(const QVector<TabId>& tabs, std::function<void()> repeat, QVector<PaneId> panes = {});
     bool setTabBarSharing(TabId tab, PaneBarSharing sharing, bool top);
@@ -437,9 +439,9 @@ private:
     void focusWindowCycle(bool forward, const QString& scope);
     void cancelPendingShortcut();
     bool dispatchShortcutKey(QKeyEvent* key, WindowId window, QObject* receiver);
+    WindowId presentDetachedWindow(WindowId id, TabId tab);
     // Gives a window just made from `source`'s tabs its options, then shows it.
     WindowId adoptDetachedWindow(WindowId created, WindowId source, WindowKind kind, TabId activate);
-    WindowId presentDetachedWindow(WindowId id, TabId tab);
     void showPaneMenu(TabId tab, PaneId pane, QPoint globalPosition, QObject* content);
     bool setBarVisible(WindowId window, WindowBar bar, bool visible);
     void applyWindowViewState(WindowId window);

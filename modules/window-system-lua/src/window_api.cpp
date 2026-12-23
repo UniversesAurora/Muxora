@@ -581,7 +581,7 @@ void ScriptHost::Private::installWindowApi() {
     };
     handlers["layout.restore"] = [this](const Args &a, const Context &) {
         const auto operation = manager->restoreLayout(QJsonObject::fromVariantMap(object(a, 0)));
-        return operation ? result(true) : failure(operation.error);
+        return operation.error.isEmpty() ? result(operation.ok) : failure(operation.error);
     };
     handlers["ui.settings"] = [this](const Args &a, const Context &c) {
         manager->showSettings(target(a, 0, c, Target::Window));

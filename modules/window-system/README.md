@@ -196,7 +196,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 窗格上下栏分别使用 `PaneBarSharing::Shared` / `PerPane`，默认共享。创建标签时设置 `TabOptions.topBarSharing` / `bottomBarSharing`，运行中可调用 `setTabTopBarSharing` / `setTabBottomBarSharing`。各 Pane 栏继续由 `QuickWorkspace::setPaneBar` 接入；显式 Tab 栏不会因逐窗格模式而复制。对应统一命令为 `tab.topBar.setSharing` / `tab.bottomBar.setSharing`，接受 `sharing: "shared"` 或 `"perPane"`，无参数时切换当前策略。
 
-共享策略进入布局快照；栏本身由宿主重建和接入，窗口模块不序列化宿主的界面项。
+`restoreLayout()` 保留 ID 和内容描述均未改变的窗格实例，关闭许可和恢复失败的处理见[窗口系统设计](../../docs/design/window-system-design.md)。共享策略进入布局快照；栏本身由宿主重建和接入，窗口模块不序列化宿主的界面项。
 
 窗口位置、正常尺寸和最大化状态随布局保存，最小化不覆盖正常位置。还没有呈现放置过的窗口（例如没有 `QuickWorkspace` 的管理器）照样保存标题、栏的显隐和工具栏布局，尺寸取创建时的选项，不带位置；恢复时由呈现按新窗口放置。恢复时按全部屏幕的逻辑可用区域调整越界位置，保留有效的负坐标和跨屏位置。宿主收到 `lastWindowAboutToClose` 时可同步保存仍有效的快照，避免立即关闭最后一个窗口而错过异步保存；该通知中不得修改布局。
 

@@ -31,6 +31,15 @@ struct WindowManager::Private {
     QHash<WindowId, QHash<WindowKind, BarVisibility>> windowVisibility;
     QHash<WindowId, WindowKind> visibilityKinds;
     QHash<PaneId, TabOptions> descriptors;
+    // Folder is an insertion hint. Compare only fields saved for the pane.
+    bool matchesDescriptor(PaneId pane, const TabOptions& saved) const
+    {
+        const auto live = descriptors.constFind(pane);
+        return live != descriptors.cend() && live->title == saved.title && live->contentType == saved.contentType
+            && live->showIcon == saved.showIcon && live->topBarSharing == saved.topBarSharing
+            && live->bottomBarSharing == saved.bottomBarSharing
+            && QJsonObject::fromVariantMap(live->state) == QJsonObject::fromVariantMap(saved.state);
+    }
     QVariantMap contextKeys;
     QHash<PaneId, QVariantMap> paneContextKeys;
     // The presentation's drag, or none.
@@ -72,8 +81,8 @@ struct WindowManager::Private {
     QSet<TabId> guardedTabs;
     QSet<WindowId> closeRequests;
     bool closeAllPending = false;
-    // Counts restores that replaced the presenter's content; the manager
-    // keeps no content, so close approval compares this.
+    // A different presenter or a committed restore invalidates prior approval,
+    // even when the model and saved descriptors look the same.
     quint64 restoredContent = 0;
     QKeySequence pendingKeys;
     // Set while a command runs from a shortcut; sticky tab protection tells

@@ -83,6 +83,7 @@ class ScriptHostTest final : public QObject {
     void invalidArgumentsDoNotPartiallyReplaceBindings();
     void scriptEffectsRespectCloseGuard();
     void registrationObserversCanDestroyTheScriptHost();
+    void restoreWaitsForClosePermission();
     void layoutSnapshotsPreserveEmptyArrays();
     void appearanceAndComponentBarsUseTypedDescriptions();
     void settingsRejectWrongValuesAndChangeNothing();
@@ -915,6 +916,44 @@ void ScriptHostTest::registrationObserversCanDestroyTheScriptHost() {
     QTRY_VERIFY(!observed);
     QVERIFY(!manager.commands().find("user.destroy"));
     QVERIFY(manager.model().validate());
+}
+void ScriptHostTest::restoreWaitsForClosePermission() {
+    WindowManager manager;
+    const auto window = manager.createWindow();
+    const auto tab = addModelTab(manager, window);
+    ScriptHost host(&manager);
+    QVERIFY(initialize(host));
+    QVERIFY(run(host, "saved = muxora.layout.snapshot()").ok);
+    const auto extra = manager.splitPane(tab, manager.model().tab(tab)->activePane, Placement::Right);
+    QVERIFY(!extra.isNull());
+    WindowManager::PendingClose pending;
+    bool approved = false;
+    manager.setCloseGuard([&](const QVector<TabId>&) {
+        pending = manager.pendingClose();
+        return approved;
+    });
+    const auto before = manager.saveLayout();
+    const auto reply = run(host, "return muxora.layout.restore(saved)");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QCOMPARE(reply.values.size(), 1);
+    QVERIFY(!reply.values.first().toBool());
+    QCOMPARE(manager.saveLayout(), before);
+    QCOMPARE(pending.panes, QVector<PaneId>{extra});
+    QVERIFY(pending.repeat);
+    const auto retry = pending.repeat;
+    approved = true;
+    const auto other = manager.addTab(window, {"Other", "test", {}});
+    retry();
+    QVERIFY(manager.model().tab(other));
+    QVERIFY(manager.model().panes(tab).contains(extra));
+    approved = false;
+    QVERIFY(run(host, "return muxora.layout.restore(saved)").ok);
+    const auto accept = pending.repeat;
+    QVERIFY(accept);
+    approved = true;
+    accept();
+    QVERIFY(!manager.model().tab(other));
+    QCOMPARE(manager.model().panes(tab).size(), 1);
 }
 void ScriptHostTest::layoutSnapshotsPreserveEmptyArrays() {
     WindowManager manager;

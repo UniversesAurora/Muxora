@@ -206,9 +206,16 @@ private slots:
         QTRY_VERIFY(directory(pane).compare(expected, Qt::CaseInsensitive) == 0);
         const PaneId split = manager_->splitPane(tab_, pane, Placement::Right);
         QTRY_VERIFY(terminal(split) && text(split).contains(expected + u'>', Qt::CaseInsensitive));
+        // A pane that is as it was saved stays, so what is saved is changed.
+        const auto restoreIn = [&](const QString& profile, const QString& place) {
+            const QVariantMap now = manager_->paneOptions(pane).state;
+            QVERIFY(manager_->setPaneState(pane, {{u"profile"_s, profile}, {u"directory"_s, place}}));
+            const QJsonObject saved = manager_->saveLayout();
+            QVERIFY(manager_->setPaneState(pane, now));
+            QVERIFY(manager_->restoreLayout(saved).ok);
+        };
         // One that is gone by then.
-        QVERIFY(manager_->setPaneState(pane, {{u"profile"_s, u"cmd"_s}, {u"directory"_s, u"C:\\no such directory"_s}}));
-        QVERIFY(manager_->restoreLayout(manager_->saveLayout()).ok);
+        restoreIn(u"cmd"_s, u"C:\\no such directory"_s);
         QTRY_VERIFY(terminal(pane) && text(pane).contains(QDir::toNativeSeparators(QDir::homePath()) + u'>', Qt::CaseInsensitive));
         QTRY_VERIFY(text(split).contains(expected + u'>', Qt::CaseInsensitive));
 
@@ -218,8 +225,7 @@ private slots:
         own.write(R"({"commandLine": "cmd.exe /d", "startingDirectory": "%SystemRoot%"})");
         own.close();
         QTRY_VERIFY(terminals_->creationMenu().contains(QString()));
-        QVERIFY(manager_->setPaneState(pane, {{u"profile"_s, u"own:own"_s}, {u"directory"_s, u"C:\\no such directory"_s}}));
-        QVERIFY(manager_->restoreLayout(manager_->saveLayout()).ok);
+        restoreIn(u"own:own"_s, u"C:\\no such directory"_s);
         QTRY_VERIFY(terminal(pane)
                     && text(pane).contains(u'\n' + systemRoot_ + u'>', Qt::CaseInsensitive));
     }

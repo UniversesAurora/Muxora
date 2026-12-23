@@ -336,6 +336,18 @@ bool WindowManager::requestCloseWindow(WindowId window)
     }
     d->model = std::move(candidate); refresh(); return true;
 }
+std::function<bool()> WindowManager::closeContextUnchanged() const
+{
+    // A confirmation can outlive this call. Activating an already active
+    // tab can change the state ID without changing what the user approved.
+    return [self = QPointer<const WindowManager>(this), model = d->model, view = saveViewLayout(),
+            generation = d->restoredContent] {
+        if (!self || self->d->restoredContent != generation) return false;
+        const auto& current = self->d->model;
+        if (current.stateId() != model.stateId() && current.toJson() != model.toJson()) return false;
+        return self->saveViewLayout() == view;
+    };
+}
 bool WindowManager::requestCloseAllWindows()
 {
     if (d->closeAllPending || !d->closeRequests.isEmpty() || !d->guardedTabs.isEmpty()
@@ -351,20 +363,7 @@ bool WindowManager::requestCloseAllWindows()
     d->drag->cancel();
     if (!self) return false;
 
-    // Approval covers exactly the content that will close. The model is
-    // compared by identity (an implicitly shared copy costs O(1)); only when
-    // a callback committed something is its content compared, so a no-op
-    // such as activating the active tab still lets the close proceed. Window
-    // state stays part of the comparison: placement, options and toolbar
-    // edits from a callback cancel the close as before.
-    const auto modelBefore = d->model;
-    const auto viewBefore = saveViewLayout();
-    const auto restoredContent = d->restoredContent;
-    auto unchanged = [this, &modelBefore, &viewBefore, restoredContent] {
-        if (d->restoredContent != restoredContent) return false;
-        if (d->model.stateId() != modelBefore.stateId() && d->model.toJson() != modelBefore.toJson()) return false;
-        return saveViewLayout() == viewBefore;
-    };
+    const auto unchanged = closeContextUnchanged();
     QVector<TabId> affected;
     for (const auto id : d->model.windowOrder()) affected += d->model.orderedTabs(id);
     if (!approveClose(affected, [this] { requestCloseAllWindows(); }) || !self || !unchanged()) return false;
@@ -524,6 +523,7 @@ TabId WindowManager::extractPane(TabId tab, PaneId pane, WindowKind kind)
 }
 void WindowManager::setPresenter(WindowPresenter* presenter)
 {
+    if (d->presenter != presenter) ++d->restoredContent;
     d->presenter = presenter;
     emit contentVisibilityRequested(presenter && bool(d->contentVisibilityHandler));
 }

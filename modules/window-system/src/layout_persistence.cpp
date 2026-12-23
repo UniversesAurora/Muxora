@@ -387,6 +387,22 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
         if (!descriptors.contains(id)) return {false, QCoreApplication::translate("WindowSystem", "Missing content restoration descriptor")};
         restoredPanes.insert(id, descriptors.value(id));
     }
+    QVector<TabId> affected;
+    QVector<PaneId> closing;
+    for (const auto& tab : d->model.tabs()) {
+        const auto start = closing.size();
+        for (const auto pane : d->model.panes(tab.id)) {
+            const auto saved = restoredPanes.constFind(pane);
+            if (saved == restoredPanes.cend() || !d->matchesDescriptor(pane, *saved)) closing.append(pane);
+        }
+        if (closing.size() != start) affected.append(tab.id);
+    }
+    if (!closing.isEmpty()) {
+        const auto unchanged = closeContextUnchanged();
+        if (!approveClose(affected, [this, snapshot, unchanged] {
+                if (unchanged()) restoreLayout(snapshot);
+            }, closing) || !unchanged()) return {};
+    }
     WindowPresenter* const presenter = d->presenter;
     if (presenter) {
         const bool prepared = presenter->prepareRestoredContent(restoredPanes);
@@ -422,7 +438,11 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
         const auto bars = preferredBarVisibility(id);
         d->windowVisibility[id].insert(kind, bars); d->visibilityKinds.insert(id, kind);
     }
-    if (presenter) { presenter->commitRestoredContent(); ++d->restoredContent; }
+    if (presenter) {
+        ++d->restoredContent;
+        presenter->commitRestoredContent();
+        if (!self) return {false, QCoreApplication::translate("WindowSystem", "The window manager was destroyed during restoration")};
+    }
     d->toolbarLayouts.clear();
     for (auto it = restoredCurrentStrips.cbegin(); it != restoredCurrentStrips.cend(); ++it) {
         auto& layouts = d->toolbarLayouts[it.key()];
