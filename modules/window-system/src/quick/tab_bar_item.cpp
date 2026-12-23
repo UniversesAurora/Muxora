@@ -284,11 +284,17 @@ bool TabBarItem::handleContextMenu(QContextMenuEvent* event)
     // Qt Quick forwards context events unchanged to items: pos() is still in
     // window coordinates. Global coordinates also cover transformed parents.
     const bool keyboard = event->reason() == QContextMenuEvent::Keyboard;
-    const auto local = keyboard ? controller_.tabRect(controller_.currentIndex()).center()
-        : mapFromGlobal(event->globalPos()).toPoint();
-    const auto global = keyboard ? mapToGlobal(local).toPoint() : event->globalPos();
-    const int tab = controller_.tabAt(local);
-    const int folder = tab < 0 ? controller_.folderAt(local) : -1;
+    auto global = event->globalPos();
+    int tab, folder = -1;
+    if (keyboard) {
+        tab = controller_.currentIndex();
+        const auto visible = controller_.tabRect(tab);
+        global = mapToGlobal(visible.isEmpty() ? boundingRect().center() : QPointF(visible.center())).toPoint();
+    } else {
+        const auto local = mapFromGlobal(global).toPoint();
+        tab = controller_.tabAt(local);
+        if (tab < 0) folder = controller_.folderAt(local);
+    }
     const QPointer<TabBarItem> alive(this);
     setPopupOpen(true);
     if (alive) emit contextMenuRequested(tab, folder, global);

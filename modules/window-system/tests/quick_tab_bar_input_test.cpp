@@ -115,6 +115,31 @@ private slots:
         QVERIFY(lifetime.isNull());
     }
 
+    void keyboardMenuStaysOnTheActiveTabWhenItIsScrolledAway()
+    {
+        TabBarItem bar(defaultTheme());
+        bar.setAnimationPolicy(false);
+        auto& strip = bar.controller();
+        strip.setAppearance({}, TabBarPlacement::Bottom);
+        for (int i = 0; i < 4; ++i) strip.addTab({}, QStringLiteral("Workspace %1").arg(i));
+        const int width = strip.naturalTabWidth(0);
+        strip.setAvailableSize({width, 100});
+        bar.setSize(strip.displaySize(strip.availableSize()));
+        bar.synchronize();
+        strip.setScrollOffset(strip.maximumScrollOffset());
+        QCOMPARE(strip.currentIndex(), 0);
+        QVERIFY(strip.tabRect(0).isEmpty());
+        QVERIFY(strip.tabAt({0, 0}) > 0);
+
+        QSignalSpy requested(&bar, &TabBarItem::contextMenuRequested);
+        QContextMenuEvent menu(QContextMenuEvent::Keyboard, {}, {});
+        QCoreApplication::sendEvent(&bar, &menu);
+        QCOMPARE(requested.size(), 1);
+        QCOMPARE(requested.first().at(0).toInt(), 0);
+        QCOMPARE(requested.first().at(1).toInt(), -1);
+        QVERIFY(bar.boundingRect().contains(bar.mapFromGlobal(requested.first().at(2).toPoint())));
+    }
+
     // Dragging the strip's scrollbar scrolls it and selects nothing; a
     // hidden strip takes no wheel.
     void scrollbarDragScrollsWithoutSelecting()
