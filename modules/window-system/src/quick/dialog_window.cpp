@@ -18,7 +18,7 @@ namespace window_system::quick {
 DialogWindow::DialogWindow(QWindow* owner, const Theme& theme, DialogRequest request, std::function<void()> finished, QObject* parent)
     : QObject(parent), request_(std::move(request)), finished_(std::move(finished)), style_(new SettingsStyle(theme, this))
 {
-    static const char* kinds[] = {"text", "password", "lines", "integer"};
+    static const char* kinds[] = {"text", "password", "lines", "integer", "check"};
     for (const auto& field : std::as_const(request_.fields)) {
         fields_.append(QVariantMap{{"id", field.id}, {"label", QString(field.label).remove(QLatin1Char('&'))},
             {"kind", kinds[int(field.kind)]}, {"value", field.value}, {"minimum", field.minimum}, {"maximum", field.maximum},

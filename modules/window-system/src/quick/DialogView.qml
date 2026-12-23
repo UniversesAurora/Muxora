@@ -60,10 +60,10 @@ Rectangle {
                 required property var modelData
                 width: header.width
                 spacing: 4 * root.unit
-                Label { width: parent.width; visible: text.length > 0; text: field.modelData.label }
+                Label { width: parent.width; visible: text.length > 0 && field.modelData.kind !== "check"; text: field.modelData.label }
                 Loader {
                     width: parent.width
-                    sourceComponent: field.modelData.kind === "integer" ? numberField : textField
+                    sourceComponent: field.modelData.kind === "integer" ? numberField : field.modelData.kind === "check" ? checkField : textField
                     Component {
                         id: textField
                         SettingTextField {
@@ -73,6 +73,16 @@ Rectangle {
                             echoMode: field.modelData.kind === "password" ? TextInput.Password : TextInput.Normal
                             onTextEdited: root.dialog.setValue(field.modelData.id, text)
                             Component.onCompleted: root.takeFocus(this)
+                        }
+                    }
+                    Component {
+                        id: checkField
+                        SettingCheckBox {
+                            objectName: field.modelData.id
+                            style: root.style
+                            text: field.modelData.label
+                            checked: field.modelData.value ?? false
+                            onToggled: root.dialog.setValue(field.modelData.id, checked)
                         }
                     }
                     Component {

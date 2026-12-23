@@ -12,7 +12,7 @@ namespace window_system {
 
 // One input of a dialog. Values are QString for text and int for numbers.
 struct DialogField {
-    enum class Kind { Text, Password, Lines, Integer };
+    enum class Kind { Text, Password, Lines, Integer, Check }; // The value of a check box is a bool.
     QString id;    // The key of its value; also its object name.
     QString label; // May hold a & mnemonic.
     Kind kind = Kind::Text;

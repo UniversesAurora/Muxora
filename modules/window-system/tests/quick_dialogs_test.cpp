@@ -143,12 +143,17 @@ private slots:
         Workspace w;
         QVERIFY(w.show());
         QString accepted;
+        bool kept = false;
         DialogRequest request;
         request.name = QStringLiteral("PasswordDialog");
         request.title = QStringLiteral("Password");
-        request.fields = {{QStringLiteral("secret"), QStringLiteral("Secret"), DialogField::Kind::Password, QString()}};
+        request.fields = {{QStringLiteral("secret"), QStringLiteral("Secret"), DialogField::Kind::Password, QString()},
+                          {QStringLiteral("keep"), QStringLiteral("Keep it"), DialogField::Kind::Check, false}};
         request.acceptable = [](const QVariantMap& values) { return values.value("secret").toString().size() > 2; };
-        request.accepted = [&](const QVariantMap& values) { accepted = values.value("secret").toString(); };
+        request.accepted = [&](const QVariantMap& values) {
+            accepted = values.value("secret").toString();
+            kept = values.value("keep").toBool();
+        };
         QVERIFY(w.manager.openDialog(w.window, request));
         QQuickWindow* dialog = nullptr;
         QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("PasswordDialog"))));
@@ -163,8 +168,11 @@ private slots:
         QTest::keyClick(dialog, Qt::Key_Return);
         QVERIFY(dialogWindow(QStringLiteral("PasswordDialog")));
         QTest::keyClick(dialog, 'c');
+        QTest::keyClick(dialog, Qt::Key_Tab);
+        QTest::keyClick(dialog, Qt::Key_Space);
         QTest::keyClick(dialog, Qt::Key_Return);
         QTRY_VERIFY(!dialogWindow(QStringLiteral("PasswordDialog")));
+        QVERIFY(kept);
         QCOMPARE(accepted, QStringLiteral("abc"));
     }
 
