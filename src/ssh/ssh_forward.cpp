@@ -17,8 +17,6 @@ std::optional<SshForward> SshForward::parse(const QStringList& words)
     if (!from.hasMatch() || words.size() > 2)
         return {};
     forward.address = from.hasCaptured(1) && from.capturedView(1).isEmpty() ? u"*"_s : bare(from.captured(1));
-    if (forward.address == "localhost"_L1)
-        forward.address.clear();
     forward.port = from.captured(2).toInt();
     if (words.size() == 2) {
         const auto to = target.match(words.at(1));
@@ -27,6 +25,8 @@ std::optional<SshForward> SshForward::parse(const QStringList& words)
         forward.route.host = bare(to.captured(1));
         forward.route.port = to.captured(2).toInt();
     }
+    if (forward.port > 65535 || forward.route.port > 65535)
+        return {};
     return forward;
 }
 
@@ -39,6 +39,11 @@ QStringList SshForward::words() const
     if (!route.host.isEmpty())
         words << joined(route.host, route.port);
     return words;
+}
+
+QByteArray SshForward::serverAddress() const
+{
+    return address.isEmpty() ? QByteArray("localhost") : address == u'*' ? QByteArray("") : address.toUtf8();
 }
 
 } // namespace muxora

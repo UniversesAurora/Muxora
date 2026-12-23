@@ -193,7 +193,8 @@ std::vector<Socket> listenAt(const QString& address, int port, QString* error)
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags = AI_PASSIVE;
     std::vector<Socket> sockets;
-    const QStringList names = address.isEmpty() ? QStringList{QStringLiteral("127.0.0.1"), QStringLiteral("::1")}
+    const QStringList names = address.isEmpty() || address == QLatin1StringView("localhost")
+        ? QStringList{QStringLiteral("127.0.0.1"), QStringLiteral("::1")}
         : address == u'*'                       ? QStringList{QStringLiteral("0.0.0.0"), QStringLiteral("::")}
                                                 : QStringList{address};
     for (const QString& name : names) {

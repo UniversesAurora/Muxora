@@ -455,10 +455,10 @@ bool SshConnection::startForwards(const Login& login, QString* error)
         problems << QCoreApplication::translate("Muxora", "The port was not forwarded (%1): %2").arg(what, why);
     };
     const bool everyone = config_.enabled("gatewayports", false);
-    for (const char* option : {"localforward", "dynamicforward"}) {
-        for (const QStringList& words : config_.lines(option)) {
+    for (const auto option : {"localforward"_L1, "dynamicforward"_L1}) {
+        for (const QStringList& words : config_.lines(option.data())) {
             auto forward = SshForward::parse(words);
-            if (!forward) {
+            if (!forward || forward->route.host.isEmpty() != (option == "dynamicforward"_L1)) {
                 fail(words.join(u' '), QCoreApplication::translate("Muxora", "This is not supported."));
                 continue;
             }
@@ -499,11 +499,14 @@ bool SshConnection::startForwards(const Login& login, QString* error)
 void SshConnection::takeForwardedClients()
 {
     callbacks_.userdata = this;
-    callbacks_.channel_open_request_forwarded_tcpip_function = [](ssh_session session, const char*, int port, const char*,
+    callbacks_.channel_open_request_forwarded_tcpip_function = [](ssh_session session, const char* address, int port, const char*,
                                                                   int, void* self) -> ssh_channel {
         auto* connection = static_cast<SshConnection*>(self);
-        const auto forward = std::ranges::find(connection->fromServer_, port, &SshForward::port);
-        if (forward == connection->fromServer_.end())
+        auto& forwards = connection->fromServer_;
+        auto forward = std::ranges::find_if(forwards, [&](const auto& one) { return one.port == port && one.serverAddress() == address; });
+        if (forward == forwards.end()) // Some servers give the address that they made of it.
+            forward = std::ranges::find(forwards, port, &SshForward::port);
+        if (forward == forwards.end())
             return nullptr;
         const ssh_channel channel = ssh_channel_new(session);
         connection->join(SshBridge::fromServer(*connection, channel, forward->route));
@@ -522,9 +525,9 @@ int SshConnection::askServer(const void* user, const std::function<int()>& reque
     return result;
 }
 
-void SshConnection::removeForward(int port)
+void SshConnection::removeForward(const SshForward& gone)
 {
-    std::erase_if(fromServer_, [port](const SshForward& forward) { return forward.port == port; });
+    std::erase_if(fromServer_, [&](const SshForward& forward) { return forward.port == gone.port && forward.address == gone.address; });
 }
 
 void SshConnection::serve()

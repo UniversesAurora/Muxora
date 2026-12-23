@@ -29,7 +29,7 @@ struct SshRoute {
 
 // A port that is passed on to somewhere else.
 struct SshForward {
-    QString address; // To listen at. Empty: only for the computer itself; "*": for all.
+    QString address; // To listen at. Empty: as usual, only for the computer itself; "*": for all.
     int port = 0;
     SshRoute route;
 
@@ -37,6 +37,7 @@ struct SshForward {
     // configuration describe it.
     [[nodiscard]] static std::optional<SshForward> parse(const QStringList& words);
     [[nodiscard]] QStringList words() const;
+    [[nodiscard]] QByteArray serverAddress() const; // As the protocol calls it.
     [[nodiscard]] QString text() const { return words().join(QStringLiteral(" → ")); } // To read.
 };
 

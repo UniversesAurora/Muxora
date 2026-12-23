@@ -22,7 +22,7 @@ private slots:
         QTest::addColumn<QString>("host");
         QTest::addColumn<int>("hostPort");
         QTest::newRow("a port") << QStringList{u"8080"_s, u"web:80"_s} << QString() << 8080 << u"web"_s << 80;
-        QTest::newRow("this computer") << QStringList{u"localhost:8080"_s, u"web:80"_s} << QString() << 8080 << u"web"_s << 80;
+        QTest::newRow("this computer") << QStringList{u"localhost:8080"_s, u"web:80"_s} << u"localhost"_s << 8080 << u"web"_s << 80;
         QTest::newRow("everyone") << QStringList{u"*:8080"_s, u"web:80"_s} << u"*"_s << 8080 << u"web"_s << 80;
         QTest::newRow("everyone, by nothing") << QStringList{u":8080"_s, u"web:80"_s} << u"*"_s << 8080 << u"web"_s << 80;
         QTest::newRow("IPv6") << QStringList{u"[::1]:8080"_s, u"[fe80::1]:80"_s} << u"::1"_s << 8080 << u"fe80::1"_s << 80;
@@ -42,6 +42,8 @@ private slots:
     void refusesWhatIsNoPort_data()
     {
         QTest::addColumn<QStringList>("words");
+        QTest::newRow("too high") << QStringList{u"65536"_s, u"web:80"_s};
+        QTest::newRow("too high, there") << QStringList{u"8080"_s, u"web:65536"_s};
         QTest::newRow("a file") << QStringList{u"/run/socket"_s, u"web:80"_s};
         QTest::newRow("to a file") << QStringList{u"8080"_s, u"/run/socket"_s};
         QTest::newRow("nothing") << QStringList();
@@ -92,8 +94,8 @@ private slots:
                           "Connection: keep-alive\r\nContent-Length: 4\r\n\r\ndata")
             << u"web"_s << no << no
             << QByteArray("POST /a?b HTTP/1.1\r\nHost: web:443\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndata");
-        QTest::newRow("a request, no path") << no << QByteArray("GET http://web:443?b HTTP/1.1\r\n\r\n") << u"web"_s << no << no
-                                            << QByteArray("GET /?b HTTP/1.1\r\nConnection: close\r\n\r\n");
+        QTest::newRow("a request, no path") << no << QByteArray("GET http://web:443?b HTTP/1.1\r\nHost: other\r\n\r\n") << u"web"_s << no << no
+                                            << QByteArray("GET /?b HTTP/1.1\r\nHost: web:443\r\nConnection: close\r\n\r\n");
     }
     void understandsClients()
     {

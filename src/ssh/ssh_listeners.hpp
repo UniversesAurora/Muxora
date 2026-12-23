@@ -41,7 +41,6 @@ public:
 private:
     enum class Step { Ask, Listen, End };
 
-    [[nodiscard]] QByteArray address() const;
 
     SshConnection& connection_;
     SshForward forward_;

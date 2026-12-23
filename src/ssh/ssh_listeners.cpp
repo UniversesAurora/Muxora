@@ -37,16 +37,10 @@ bool SshLocalListener::takeTurn()
     return true;
 }
 
-// As the protocol calls these two.
-QByteArray SshRemoteListener::address() const
-{
-    return forward_.address.isEmpty() ? QByteArray("localhost") : forward_.address == u'*' ? QByteArray("") : forward_.address.toUtf8();
-}
-
 int SshRemoteListener::listen()
 {
     const int result = connection_.askServer(this, [this] {
-        return ssh_channel_listen_forward(connection_.session(), address(), forward_.port, &forward_.port);
+        return ssh_channel_listen_forward(connection_.session(), forward_.serverAddress().constData(), forward_.port, &forward_.port);
     });
     if (result == SSH_OK) {
         step_ = Step::Listen;
@@ -80,11 +74,11 @@ bool SshRemoteListener::takeTurn()
             return false;
     }
     if (step_ == Step::Listen && stopped(forward_)) {
-        connection_.removeForward(forward_.port);
+        connection_.removeForward(forward_);
         step_ = Step::End;
     }
     return step_ == Step::Listen || connection_.askServer(this, [this] {
-        return ssh_channel_cancel_forward(connection_.session(), address(), forward_.port);
+        return ssh_channel_cancel_forward(connection_.session(), forward_.serverAddress().constData(), forward_.port);
     }) == SSH_AGAIN;
 }
 

@@ -77,7 +77,7 @@ public:
     int askServer(const void* user, const std::function<int()>& request);
     // Who connects to such a port of the server gets through here.
     void addForward(const SshForward& forward) { fromServer_.push_back(forward); }
-    void removeForward(int port);
+    void removeForward(const SshForward& forward);
     [[nodiscard]] QString lastError() const;
     // Repeats a call of libssh for as long as it returns `again`. Not on the loop.
     int wait(const std::function<int()>& call, int again, const std::stop_token& stop) const;
