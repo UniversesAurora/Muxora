@@ -1177,6 +1177,14 @@ It is remembered, and you are warned should it ever change.</source>
         <source>Cannot write %1.</source>
         <translation>无法写入 %1。</translation>
     </message>
+    <message>
+        <source>There is no key in this file.</source>
+        <translation>这个文件里没有密钥。</translation>
+    </message>
+    <message>
+        <source>This is no private key, or it needs another passphrase.</source>
+        <translation>这不是私钥，或者口令不对。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

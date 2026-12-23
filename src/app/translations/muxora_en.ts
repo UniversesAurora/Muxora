@@ -1178,6 +1178,14 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>Cannot write %1.</source>
         <translation>Cannot write %1.</translation>
     </message>
+    <message>
+        <source>There is no key in this file.</source>
+        <translation>There is no key in this file.</translation>
+    </message>
+    <message>
+        <source>This is no private key, or it needs another passphrase.</source>
+        <translation>This is no private key, or it needs another passphrase.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>
