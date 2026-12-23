@@ -38,6 +38,15 @@ struct Cell {
     friend bool operator==(const Cell&, const Cell&) = default;
 };
 
+// Columns that hold what was searched for, both inclusive.
+struct Match {
+    int first = 0;
+    int last = 0;
+    bool current = false; // The one that was gone to.
+
+    friend bool operator==(const Match&, const Match&) = default;
+};
+
 struct Row {
     QList<Cell> cells;
     // Text of the cells that hold more than one code point, by column.
@@ -45,6 +54,7 @@ struct Row {
     // Selected columns, both inclusive; -1 when nothing is selected.
     int selectionStart = -1;
     int selectionEnd = -1;
+    QList<Match> matches;
     bool wraps = false;  // The line goes on in the next row.
     bool blinks = false; // Some of its cells do.
     bool links = false;  // Some of its cells are part of one.

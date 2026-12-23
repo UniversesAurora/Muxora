@@ -36,7 +36,18 @@ bool isBlank(const Row& row, int column)
 
 } // namespace
 
-ShownColors shownColors(const Cell& cell, bool selected, const RowColors& colors)
+Highlight highlight(const Row& row, int column)
+{
+    if (row.selectionStart >= 0 && column >= row.selectionStart && column <= row.selectionEnd)
+        return Highlight::Selection;
+    for (const terminal_core::Match& match : row.matches) {
+        if (column >= match.first && column <= match.last)
+            return match.current ? Highlight::CurrentMatch : Highlight::Match;
+    }
+    return Highlight::None;
+}
+
+ShownColors shownColors(const Cell& cell, Highlight highlight, const RowColors& colors)
 {
     Rgb foreground = cell.foreground ? cell.foreground : colors.foreground;
     Rgb background = cell.background;
@@ -47,10 +58,13 @@ ShownColors shownColors(const Cell& cell, bool selected, const RowColors& colors
     }
     if (cell.attributes & Cell::Faint)
         foreground = mixed(foreground, background ? background : colors.background);
-    if (selected) {
+    if (highlight == Highlight::Selection) {
         background = colors.selectionBackground;
         if (colors.selectionForeground)
             foreground = colors.selectionForeground;
+    } else if (highlight != Highlight::None) {
+        background = highlight == Highlight::Match ? colors.matchBackground : colors.currentMatchBackground;
+        foreground = colors.matchForeground;
     }
     return {foreground, background};
 }
@@ -67,14 +81,11 @@ void RowBuilder::addRow(const Row& row, bool blinkOn, int cursorColumn)
 {
     const CellMetrics& metrics = face_.metrics;
     const int columns = int(row.cells.size());
-    const auto selected = [&](int column) {
-        return column >= row.selectionStart && column <= row.selectionEnd && row.selectionStart >= 0;
-    };
     // Backgrounds first, since characters may reach into the next cell.
     Rgb runColor = 0;
     int runStart = 0;
     for (int column = 0; column <= columns; ++column) {
-        const Rgb color = column < columns ? shownColors(row.cells.at(column), selected(column), colors_).background : 0;
+        const Rgb color = column < columns ? shownColors(row.cells.at(column), highlight(row, column), colors_).background : 0;
         if (column == columns || color != runColor) {
             if (runColor)
                 addRectangle({runStart * metrics.width, 0, (column - runStart) * metrics.width, metrics.height},
@@ -93,7 +104,7 @@ void RowBuilder::addRow(const Row& row, bool blinkOn, int cursorColumn)
         const bool lines = cell.underline != Underline::None || cell.attributes & (Cell::StrikeOut | Cell::Overline);
         if (isBlank(row, column) && !lines)
             continue;
-        const Rgb color = shownColors(cell, selected(column), colors_).foreground;
+        const Rgb color = shownColors(cell, highlight(row, column), colors_).foreground;
         if (const quint32 ligature = ligatures.at(column); ligature == GlyphAtlas::unchanged)
             addText(row, column, color);
         else if (ligature != GlyphAtlas::absorbed)
@@ -133,13 +144,12 @@ QList<quint32> RowBuilder::findLigatures(const Row& row, int cursorColumn)
         return column != cursorColumn && cell.columns == 1 && cell.character > ' ' && cell.character < 0x10000
             && !row.clusters.contains(column);
     };
-    const auto selected = [&](int column) { return column >= row.selectionStart && column <= row.selectionEnd; };
     // A ligature is drawn in one piece, so what it covers has to look alike.
     const auto alike = [&](int a, int b) {
         const Cell& left = row.cells.at(a);
         const Cell& right = row.cells.at(b);
-        return left.attributes == right.attributes && selected(a) == selected(b)
-            && shownColors(left, selected(a), colors_).foreground == shownColors(right, selected(b), colors_).foreground;
+        return left.attributes == right.attributes && highlight(row, a) == highlight(row, b)
+            && shownColors(left, highlight(row, a), colors_).foreground == shownColors(right, highlight(row, b), colors_).foreground;
     };
     QString word;
     for (int column = 0; column < row.cells.size(); column += std::max<int>(1, int(word.size()))) {

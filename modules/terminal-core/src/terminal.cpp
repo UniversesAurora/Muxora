@@ -4,6 +4,7 @@
 #include "handles.hpp"
 #include "input_encoder.hpp"
 #include "line_reader.hpp"
+#include "search.hpp"
 #include "selection.hpp"
 
 #include <QElapsedTimer>
@@ -115,6 +116,7 @@ public:
     }
 
     void connectEvents();
+    Frame read();
     void holdFrame();
     QString hyperlinkAt(int column, int row) const;
 
@@ -127,15 +129,27 @@ public:
     FrameReader reader;
     InputEncoder input;
     Selection selection;
+    std::optional<Search> search;
+    MarkedRows marked;
     // The finished picture shown while the program draws the next one.
     std::optional<Frame> held;
     QHash<QPoint, QString> heldLinks; // By column and row.
     QElapsedTimer heldSince;
 };
 
+Frame Terminal::Private::read()
+{
+    Frame frame = reader.read(terminal.get());
+    if (search) {
+        search->advance(); // Or its matches would be those of an earlier frame.
+        marked.apply(frame, search->shown(size));
+    }
+    return frame;
+}
+
 void Terminal::Private::holdFrame()
 {
-    held = reader.read(terminal.get());
+    held = read();
     heldSince.start();
     // Soon the terminal only knows the links of the next picture.
     heldLinks.clear();
@@ -456,6 +470,29 @@ QString Terminal::allText() const
     return ghostty_terminal_select_all(d->terminal.get(), &all) == GHOSTTY_SUCCESS ? textOf(d->terminal.get(), all) : QString();
 }
 
+void Terminal::search(const QString& text)
+{
+    d->search.reset();
+    if (!text.isEmpty())
+        d->search.emplace(d->terminal.get(), text);
+}
+
+bool Terminal::searchOn()
+{
+    return d->search && d->search->advance();
+}
+
+bool Terminal::selectMatch(bool newer)
+{
+    d->held.reset();
+    return d->search && d->search->select(newer);
+}
+
+SearchProgress Terminal::searchProgress() const
+{
+    return d->search ? d->search->progress() : SearchProgress();
+}
+
 Frame Terminal::frame()
 {
     if (d->held && d->heldSince.hasExpired(longestHoldMs)) {
@@ -463,7 +500,7 @@ Frame Terminal::frame()
         ghostty_terminal_set(d->terminal.get(), GHOSTTY_TERMINAL_OPT_MODE, &release);
         d->held.reset();
     }
-    return d->held ? *d->held : d->reader.read(d->terminal.get());
+    return d->held ? *d->held : d->read();
 }
 
 bool Terminal::holdsFrame() const

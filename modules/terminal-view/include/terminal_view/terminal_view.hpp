@@ -36,12 +36,20 @@ public:
     void setGlyphOptions(const GlyphOptions& options);
     // A zero foreground keeps the text's own colours.
     void setSelectionColors(terminal_core::Rgb background, terminal_core::Rgb foreground);
+    void setMatchColors(terminal_core::Rgb background, terminal_core::Rgb current, terminal_core::Rgb foreground);
     // Free space around the cells, in item units.
     void setPadding(qreal padding);
 
     // Cells that fit now; at least one.
     [[nodiscard]] const terminal_core::Size& gridSize() const { return grid_; }
     [[nodiscard]] QRectF cellRectangle(int column, int row, int columns = 1) const;
+
+    // Marks where the terminal has the text and goes to the newest place. That
+    // takes a while; searchChanged() tells of what was found. An empty text
+    // ends it.
+    void search(const QString& text);
+    void selectMatch(bool newer);
+    [[nodiscard]] const terminal_core::SearchProgress& searchProgress() const { return searchProgress_; }
 
     [[nodiscard]] QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
@@ -52,6 +60,7 @@ signals:
     void selected();
     // A click that neither the program nor selecting used, at item units.
     void clicked(Qt::MouseButton button, QPointF position);
+    void searchChanged();
     // Ctrl and a click on a link. The address is whatever the program wrote.
     void linkActivated(const QString& address);
 
@@ -83,6 +92,7 @@ private:
     void updateGrid();
     void updateMetrics();
     void requestFrame();
+    void searchOn();
     void restartCursor();
     void updateBlinking();
     void updateLink();
@@ -100,6 +110,12 @@ private:
     qreal padding_ = 0;
     terminal_core::Rgb selectionBackground_ = 0xff264f78;
     terminal_core::Rgb selectionForeground_ = 0;
+    terminal_core::Rgb matchBackground_ = 0xffffe082;
+    terminal_core::Rgb currentMatchBackground_ = 0xfff2a57e;
+    terminal_core::Rgb matchForeground_ = 0xff000000;
+    bool searching_ = false;
+    terminal_core::SearchProgress searchProgress_;
+    QBasicTimer searchTimer_;
     QString composition_;
 
     bool frameWanted_ = true;

@@ -70,6 +70,8 @@ private slots:
     void givesOutFinishedLines_data();
     void givesOutFinishedLines();
     void findsPromptsAndOutput();
+    void findsText();
+    void marksWhatWasFound();
     void asksBeforeReplacingClipboard();
     void answersQueries();
     void encodesKeys_data();
@@ -340,6 +342,64 @@ void TerminalTest::findsPromptsAndOutput()
     QCOMPARE(screenText(terminal).first(), u"$ one"_s);
     terminal.scrollToPrompt(1);
     QCOMPARE(screenText(terminal).first(), u"$ two"_s);
+}
+
+void TerminalTest::findsText()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("An apple\r\nno\r\nPineapple\r\n1\r\n2\r\n3");
+    terminal.search(u"APPLE"_s);
+    while (terminal.searchOn()) {}
+    QCOMPARE(terminal.searchProgress(), (SearchProgress{2, -1, true}));
+    QVERIFY(terminal.selectMatch());
+    QCOMPARE(terminal.searchProgress().current, 0);
+    QVERIFY(screenText(terminal).contains(u"Pineapple"_s));
+    QVERIFY(terminal.selectMatch());
+    QCOMPARE(terminal.searchProgress().current, 1);
+    QVERIFY(screenText(terminal).contains(u"An apple"_s));
+    QVERIFY(terminal.selectMatch()); // Round at the end.
+    QCOMPARE(terminal.searchProgress().current, 0);
+    QVERIFY(terminal.selectMatch(true));
+    QCOMPARE(terminal.searchProgress().current, 1);
+    // What comes later is found too, and the place stays the same.
+    terminal.write("\r\napple");
+    while (terminal.searchOn()) {}
+    QCOMPARE(terminal.searchProgress(), (SearchProgress{3, 2, true}));
+    terminal.search(u"pear"_s);
+    while (terminal.searchOn()) {}
+    QVERIFY(!terminal.selectMatch());
+    QCOMPARE(terminal.searchProgress(), SearchProgress());
+}
+
+void TerminalTest::marksWhatWasFound()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("ab ab\r\n1234567ab\r\nx");
+    const auto marks = [&] {
+        QList<QList<Match>> result;
+        for (const auto& row : terminal.frame().rows)
+            result << row->matches;
+        return result;
+    };
+    terminal.search(u"ab"_s);
+    using Marks = QList<QList<Match>>;
+    QCOMPARE(marks(), (Marks{{{0, 1}, {3, 4}}, {{7, 8}}, {}}));
+    QVERIFY(terminal.selectMatch());
+    QCOMPARE(marks(), (Marks{{{0, 1}, {3, 4}}, {{7, 8, true}}, {}}));
+    const Frame before = terminal.frame();
+    QCOMPARE(terminal.frame().rows, before.rows); // The same objects.
+    // One that goes on in the next row, and then begins above the screen.
+    terminal.write("\x1b[2J\x1b[H123456789ab");
+    terminal.search(u"ab"_s);
+    QCOMPARE(marks(), (Marks{{{9, 9}}, {{0, 0}}, {}}));
+    terminal.write("\r\n\r\n");
+    QCOMPARE(marks(), (Marks{{{0, 0}}, {}, {}}));
+    // While a program holds its output back, too.
+    terminal.write("\x1b[?2026h\x1b[2J");
+    QCOMPARE(marks(), (Marks{{{0, 0}}, {}, {}}));
+    terminal.write("\x1b[?2026l");
+    terminal.search({});
+    QCOMPARE(marks(), (Marks{{}, {}, {}}));
 }
 
 void TerminalTest::asksBeforeReplacingClipboard()

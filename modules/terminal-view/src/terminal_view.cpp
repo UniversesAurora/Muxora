@@ -3,6 +3,7 @@
 #include "link_finder.hpp"
 #include "terminal_node.hpp"
 
+#include <QDeadlineTimer>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QInputMethod>
@@ -27,6 +28,7 @@ namespace {
 constexpr int wheelStep = 120;
 // A row every tick, as quick as a drag past the edge should scroll.
 constexpr int selectionScrollMs = 15;
+constexpr int searchSliceMs = 4;
 // A program may keep a screen back; look again when it has to let go.
 constexpr int holdRetryMs = 1050;
 
@@ -130,6 +132,57 @@ void TerminalView::setSelectionColors(terminal_core::Rgb background, terminal_co
     update();
 }
 
+void TerminalView::setMatchColors(terminal_core::Rgb background, terminal_core::Rgb current, terminal_core::Rgb foreground)
+{
+    matchBackground_ = background;
+    currentMatchBackground_ = current;
+    matchForeground_ = foreground;
+    update();
+}
+
+void TerminalView::search(const QString& text)
+{
+    searching_ = !text.isEmpty();
+    terminal_->access([&](Terminal& terminal) { terminal.search(text); });
+    searchProgress_ = {};
+    emit searchChanged();
+    searchOn();
+    requestFrame();
+}
+
+void TerminalView::selectMatch(bool newer)
+{
+    terminal_->access([newer](Terminal& terminal) { terminal.selectMatch(newer); });
+    searchOn();
+    requestFrame();
+}
+
+// Within what a frame leaves free; the rest comes after other events.
+void TerminalView::searchOn()
+{
+    if (!searching_)
+        return searchTimer_.stop();
+    const QDeadlineTimer deadline(searchSliceMs);
+    bool more = true;
+    while (more && !deadline.hasExpired())
+        more = terminal_->access([](Terminal& terminal) { return terminal.searchOn(); });
+    const auto progress = terminal_->access([](Terminal& terminal) {
+        if (terminal.searchProgress().current < 0 && terminal.searchProgress().found > 0)
+            terminal.selectMatch();
+        return terminal.searchProgress();
+    });
+    if (!more)
+        searchTimer_.stop();
+    else if (!searchTimer_.isActive())
+        searchTimer_.start(0, this);
+    if (progress == searchProgress_)
+        return;
+    if (progress.current != searchProgress_.current)
+        requestFrame();
+    searchProgress_ = progress;
+    emit searchChanged();
+}
+
 void TerminalView::setPadding(qreal padding)
 {
     padding_ = padding;
@@ -209,6 +262,8 @@ void TerminalView::updatePolish()
     frameWanted_ = false;
     const terminal_core::Cursor previous = frame_.cursor;
     frame_ = terminal_->takeFrame();
+    if (searching_)
+        searchOn(); // There may be output to look through.
     updateLink();
     updateBlinking();
     if (terminal_->access([](Terminal& terminal) { return terminal.holdsFrame(); }))
@@ -241,7 +296,8 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
     picture.glyphOptions = glyphOptions_;
     picture.size = size();
     picture.origin = origin();
-    picture.colors = {frame_.foreground, frame_.background, selectionBackground_, selectionForeground_};
+    picture.colors = {frame_.foreground, frame_.background, selectionBackground_, selectionForeground_,
+                      matchBackground_, currentMatchBackground_, matchForeground_};
     picture.cursorColor = frame_.cursorColor;
     if (link_)
         picture.link = link_->cells;
@@ -323,6 +379,8 @@ void TerminalView::timerEvent(QTimerEvent* event)
         if (isVisible()) // Else when it has a frame to show again.
             updateBlinking();
         update();
+    } else if (event->timerId() == searchTimer_.timerId()) {
+        searchOn();
     } else if (event->timerId() == holdTimer_.timerId()) {
         holdTimer_.stop();
         requestFrame();

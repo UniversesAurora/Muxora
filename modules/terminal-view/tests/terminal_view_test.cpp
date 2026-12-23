@@ -44,6 +44,7 @@ private slots:
     void drawsCursor();
     void blinksText();
     void drawsSelection();
+    void goesToWhatIsSearchedFor();
     void sendsKeys();
     void selectsWithMouse();
     void leavesMouseToProgram();
@@ -477,6 +478,27 @@ void TerminalViewTest::drawsSelection()
     QVERIFY(count(cells(image, 0, 1), 0xff405060) > 0);
     QCOMPARE(count(cells(image, 0, 1), paper), 0);
     QCOMPARE(count(cells(image, 2, 1), 0xff405060), 0);
+}
+
+void TerminalViewTest::goesToWhatIsSearchedFor()
+{
+    write("\x1b[?25lab\r\n" + QByteArray("\r\n").repeated(view_->gridSize().rows) + "ab");
+    view_->setMatchColors(0xff405060, 0xff605040, 0xffffffff);
+    QSignalSpy changed(view_, &TerminalView::searchChanged);
+    view_->search(u"ab"_s);
+    QTRY_VERIFY(view_->searchProgress().complete);
+    QVERIFY(!changed.isEmpty());
+    QCOMPARE(view_->searchProgress(), (terminal_core::SearchProgress{2, 0, true}));
+    const int last = view_->gridSize().rows - 1;
+    QVERIFY(count(cells(picture(), 0, last), 0xff605040) > 0);
+    view_->selectMatch(false);
+    QTRY_COMPARE(view_->searchProgress().current, 1);
+    QVERIFY(count(cells(picture(), 0, 0), 0xff605040) > 0);
+    // Output is looked through as it comes.
+    write("\r\nab");
+    QTRY_COMPARE(view_->searchProgress(), (terminal_core::SearchProgress{3, 2, true}));
+    view_->search({});
+    QCOMPARE(count(cells(picture(), 0, 0), 0xff605040), 0);
 }
 
 void TerminalViewTest::sendsKeys()

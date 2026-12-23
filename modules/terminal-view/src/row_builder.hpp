@@ -15,17 +15,23 @@ struct RowColors {
     terminal_core::Rgb background = 0;
     terminal_core::Rgb selectionBackground = 0;
     terminal_core::Rgb selectionForeground = 0; // Zero keeps the text's own.
+    // Of what was searched for, and of the match that was gone to.
+    terminal_core::Rgb matchBackground = 0;
+    terminal_core::Rgb currentMatchBackground = 0;
+    terminal_core::Rgb matchForeground = 0;
 
     friend bool operator==(const RowColors&, const RowColors&) = default;
 };
 
-// Colours of a cell as shown, after reversal, dimming and selection. A zero
+// Colours of a cell as shown, after reversal, dimming and highlighting. A zero
 // background needs no drawing.
 struct ShownColors {
     terminal_core::Rgb foreground = 0;
     terminal_core::Rgb background = 0;
 };
-[[nodiscard]] ShownColors shownColors(const terminal_core::Cell& cell, bool selected, const RowColors& colors);
+enum class Highlight : quint8 { None, Match, CurrentMatch, Selection };
+[[nodiscard]] Highlight highlight(const terminal_core::Row& row, int column);
+[[nodiscard]] ShownColors shownColors(const terminal_core::Cell& cell, Highlight highlight, const RowColors& colors);
 
 // Turns rows into rectangles, four vertices each. Positions are in device
 // pixels from the row's top left corner; scale brings them to item units.

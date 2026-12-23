@@ -137,7 +137,7 @@ void TerminalNode::updateLink(const Picture& picture)
         for (int column = part.first; column <= part.last; ++column)
             builder.addRectangle({column * metrics.width, part.row * metrics.height + metrics.underline, metrics.width,
                                   metrics.lineWidth},
-                                 shownColors(row.cells.at(column), false, colors_).foreground);
+                                 shownColors(row.cells.at(column), Highlight::None, colors_).foreground);
     }
     link_->setVertices(builder.vertices());
     link_->moveTo(picture.origin);
@@ -153,7 +153,7 @@ void TerminalNode::updateCursor(const Picture& picture)
     RowBuilder builder(*atlas_, face_, colors_);
     const Row* row = cursor.row < picture.frame.rows.size() ? picture.frame.rows.at(cursor.row).get() : nullptr;
     if (picture.cursorShown && row && cursor.column < row->cells.size()) {
-        const ShownColors cell = shownColors(row->cells.at(cursor.column), false, colors_);
+        const ShownColors cell = shownColors(row->cells.at(cursor.column), Highlight::None, colors_);
         const Rgb color = picture.cursorColor ? picture.cursorColor : cell.foreground;
         const int line = std::max(metrics.lineWidth, qRound(face_.devicePixelRatio));
         const QRect area(cursor.column * metrics.width, 0, (cursor.wide ? 2 : 1) * metrics.width, metrics.height);

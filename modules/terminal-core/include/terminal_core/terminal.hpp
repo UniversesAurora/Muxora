@@ -88,6 +88,14 @@ struct Listener {
     std::function<void(const QString& text)> line;
 };
 
+struct SearchProgress {
+    qsizetype found = 0;
+    qsizetype current = -1; // From the newest; -1 before going to one.
+    bool complete = true;
+
+    friend bool operator==(const SearchProgress&, const SearchProgress&) = default;
+};
+
 enum class PasteResult : quint8 {
     Sent,
     // The text could run commands by itself, for example because it has line
@@ -152,6 +160,15 @@ public:
     [[nodiscard]] bool hasSelection() const;
     [[nodiscard]] QString selectedText() const;
     [[nodiscard]] QString allText() const; // History and screen.
+
+    // Finds a text in history and screen; frames then mark it. An empty one
+    // ends that. Letters from A to Z match in either case.
+    void search(const QString& text);
+    // Looks through some more. False once all is seen, until there is output.
+    bool searchOn();
+    // Goes to the next match, the newest first, and round at the end. Shows it.
+    bool selectMatch(bool newer = false);
+    [[nodiscard]] SearchProgress searchProgress() const;
 
     // The picture to show now. While a program holds its output back to draw
     // a complete screen, this stays at the last finished one, for a second at

@@ -250,6 +250,23 @@ int main(int argc, char* argv[])
     });
     report["megabytesPerSecond"] = QJsonObject{{"alone", alone}, {"followed", take()}};
 
+    // The longest step holds up the interface, and the terminal's program.
+    stage.terminal().access([&](Terminal& terminal) {
+        QElapsedTimer timer;
+        timer.start();
+        terminal.search("target");
+        double longest = 0;
+        for (bool more = true; more;) {
+            QElapsedTimer step;
+            step.start();
+            more = terminal.searchOn();
+            longest = std::max<double>(longest, double(step.nsecsElapsed()) / 1e6);
+        }
+        report["search"] = QJsonObject{{"rows", terminal.frame().totalRows}, {"found", terminal.searchProgress().found},
+                                       {"ms", double(timer.nsecsElapsed()) / 1e6}, {"longestStepMs", longest}};
+        terminal.search({});
+    });
+
     std::puts(QJsonDocument(report).toJson().constData());
     return 0;
 }
