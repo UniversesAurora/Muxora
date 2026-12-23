@@ -56,9 +56,10 @@ private:
     ssh_channel_callbacks_struct callbacks_{};
     bool arrived_ = false; // Something to read from the channel.
     QByteArray unwritten_; // What the socket has not taken yet.
+    QByteArray unsent_; // And the channel.
     bool socketEnded_ = false;
     bool channelEnded_ = false;
-    bool broken_ = false;  // The socket.
+    bool broken_ = false; // Either.
     short waitingFor_ = 0; // Events of the socket that wake the loop.
 };
 

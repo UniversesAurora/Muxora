@@ -21,7 +21,7 @@ private slots:
         directory_ = std::make_unique<QTemporaryDir>();
         QFile config(directory_->filePath(u"config"_s));
         QVERIFY(config.open(QIODevice::WriteOnly));
-        config.write("IdentityAgent none\nStrictHostKeyChecking no\nServerAliveInterval 1\n"); // The user's keys are not for tests.
+        config.write("IdentityAgent none\nStrictHostKeyChecking no\nServerAliveInterval 1\nRekeyLimit 1M\n"); // The user's keys are not for tests.
         config.close();
         server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s), SshTestServer::Accepts{"secret"});
         echo_ = std::make_unique<QTcpServer>();
@@ -63,6 +63,25 @@ private slots:
         QCOMPARE(tunnel_->traffic().fromServer, 5);
         socket.disconnectFromHost();
         QTRY_COMPARE(tunnel_->traffic().connections, 0);
+    }
+
+    // Also while new keys are agreed on, when nothing can be sent.
+    void losesNothing_data() { worksWithoutATerminal_data(); }
+    void losesNothing()
+    {
+        QFETCH(bool, atServer);
+        const SshForward forward = toEcho();
+        open(forward, atServer);
+        QTRY_VERIFY(opened_);
+        QByteArray much;
+        for (int i = 0; much.size() < 5'000'000; ++i)
+            much += QByteArray::number(i) + ' ';
+        QTcpSocket socket;
+        socket.setProxy(QNetworkProxy::NoProxy);
+        socket.connectToHost(u"127.0.0.1"_s, forward.port);
+        socket.write(much);
+        QTRY_COMPARE_WITH_TIMEOUT(socket.bytesAvailable(), much.size(), 30'000);
+        QVERIFY(socket.readAll() == much);
     }
 
     // An answer that is still to come belongs to another question.

@@ -95,17 +95,22 @@ bool SshBridge::takeTurn()
     }
     if (route_.traffic && route_.traffic->stopped)
         return false;
-    if ((step_ == Step::Ask && !ask()) || (step_ == Step::Open && !open()))
+    if ((step_ == Step::Ask && !ask()) || (step_ == Step::Open && !open())) {
+        toSocket(); // Why not.
+        toChannel();
         return false;
-    if (step_ != Step::Joined) {
-        waitFor(step_ == Step::Ask && socketFirst_ ? POLLIN : 0);
-        return true;
     }
     toSocket();
     toChannel();
-    if (broken_ || (unwritten_.isEmpty() && !arrived_ && (ssh_channel_is_closed(channel_) || (channelEnded_ && socketEnded_))))
+    if (broken_)
         return false;
-    waitFor(short((socketEnded_ || ssh_channel_window_size(channel_) == 0 ? 0 : POLLIN) | (unwritten_.isEmpty() ? 0 : POLLOUT)));
+    if (step_ != Step::Joined) {
+        waitFor(short((step_ == Step::Ask && socketFirst_ ? POLLIN : 0) | (unwritten_.isEmpty() ? 0 : POLLOUT)));
+        return true;
+    }
+    if ((unwritten_.isEmpty() && !arrived_ && (ssh_channel_is_closed(channel_) || (channelEnded_ && socketEnded_ && unsent_.isEmpty()))))
+        return false;
+    waitFor(short((socketEnded_ || !unsent_.isEmpty() || ssh_channel_window_size(channel_) == 0 ? 0 : POLLIN) | (unwritten_.isEmpty() ? 0 : POLLOUT)));
     return true;
 }
 
@@ -142,8 +147,7 @@ bool SshBridge::open()
     if (*done != Result::Connected)
         return false;
     // What came right after the question is for the other end.
-    if (!socketFirst_)
-        unwritten_ = std::exchange(asked_, {});
+    (socketFirst_ ? unsent_ : unwritten_) += std::exchange(asked_, {});
     step_ = Step::Joined;
     return true;
 }
@@ -188,15 +192,10 @@ std::optional<SshBridge::Result> SshBridge::openSocket()
     return socket_ ? Result::Connected : connecting_->forbidden ? Result::Forbidden : Result::Unreachable;
 }
 
-// A few bytes to the one who asks, before anything else goes there.
+// To the one who asks.
 void SshBridge::answer(const QByteArray& bytes)
 {
-    if (bytes.isEmpty())
-        return;
-    if (socketFirst_)
-        broken_ = writeSocket(socket_.get(), bytes.constData(), int(bytes.size())).over;
-    else
-        ssh_channel_write(channel_, bytes.constData(), uint32_t(bytes.size()));
+    (socketFirst_ ? unwritten_ : unsent_) += bytes;
 }
 
 void SshBridge::toSocket()
@@ -209,7 +208,7 @@ void SshBridge::toSocket()
             if (broken_ || !unwritten_.isEmpty())
                 return;
         }
-        if (!arrived_)
+        if (!arrived_ || step_ != Step::Joined)
             break;
         const int count = ssh_channel_read_nonblocking(channel_, buffer.data(), chunk, 0);
         if (count > 0) {
@@ -220,7 +219,7 @@ void SshBridge::toSocket()
             arrived_ = false;
         }
     }
-    if (!channelEnded_ && ssh_channel_is_eof(channel_)) {
+    if (step_ == Step::Joined && !channelEnded_ && ssh_channel_is_eof(channel_)) {
         channelEnded_ = true;
         endWriting(socket_.get());
     }
@@ -228,26 +227,27 @@ void SshBridge::toSocket()
 
 void SshBridge::toChannel()
 {
-    while (!socketEnded_ && !ssh_channel_is_closed(channel_)) {
+    while (channel_ && ssh_channel_is_open(channel_)) {
         // More would wait for the server.
         const int size = int(std::min<uint32_t>(chunk, ssh_channel_window_size(channel_)));
-        if (size == 0)
-            return;
-        if (!asked_.isEmpty()) {
-            const QByteArray next = asked_.first(std::min<qsizetype>(size, asked_.size()));
-            ssh_channel_write(channel_, next.constData(), uint32_t(next.size()));
-            asked_.remove(0, next.size());
+        if (!unsent_.isEmpty()) {
+            const int sent = size ? ssh_channel_write(channel_, unsent_.constData(), uint32_t(std::min<qsizetype>(size, unsent_.size()))) : 0;
+            broken_ = broken_ || sent < 0;
+            if (sent <= 0) // Such as while new keys are agreed on.
+                return;
+            unsent_.remove(0, sent);
+            if (route_.traffic)
+                route_.traffic->toServer += sent;
             continue;
         }
+        if (size == 0 || socketEnded_ || step_ != Step::Joined)
+            return;
         const Moved moved = readSocket(socket_.get(), buffer.data(), size);
-        if (moved.bytes > 0) {
-            ssh_channel_write(channel_, buffer.data(), uint32_t(moved.bytes));
-            if (route_.traffic)
-                route_.traffic->toServer += moved.bytes;
-        } else if (moved.over) {
+        unsent_ = QByteArray(buffer.data(), moved.bytes);
+        if (moved.over) {
             socketEnded_ = true;
             ssh_channel_send_eof(channel_);
-        } else {
+        } else if (moved.bytes == 0) {
             return;
         }
     }
