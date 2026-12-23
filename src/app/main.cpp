@@ -47,6 +47,7 @@ int main(int argc, char* argv[])
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
     muxora::TerminalSetup::declareSettings(windows.settings());
+    muxora::SshSetup::declareSettings(windows.settings());
     preferences.keep(windows.settings());
     muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory);
     muxora::SshSetup ssh(windows, workspace, terminals, qml);

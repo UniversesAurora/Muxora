@@ -4,6 +4,7 @@
 #include "ssh/ssh_target.hpp"
 
 #include <window_system/quick_workspace.hpp>
+#include <window_system/settings_registry.hpp>
 
 #include <QObject>
 #include <deque>
@@ -25,6 +26,8 @@ public:
     // The directory of the OpenSSH configuration; empty for the user's.
     SshSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, TerminalSetup& terminals,
              QQmlEngine& engine, const QString& directory = {});
+
+    static void declareSettings(window_system::SettingsRegistry& settings);
 
     // Null for content that has nothing to do with sessions.
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);

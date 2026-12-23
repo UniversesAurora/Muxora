@@ -320,6 +320,7 @@ bool SshConnection::checkHostKey(const Login& login, QString* error)
                                                     "It is remembered, and you are warned should it ever change.")
                             .arg(fingerprint);
         question.acceptText = QCoreApplication::translate("Muxora", "Trust and connect");
+        question.newHost = true;
         if (!askUser(login, question))
             return false;
         if (ssh_session_update_known_hosts(session_) != SSH_OK)

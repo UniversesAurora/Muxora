@@ -35,6 +35,7 @@ private slots:
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
         engine_ = std::make_unique<QQmlEngine>();
         TerminalSetup::declareSettings(manager_->settings());
+        SshSetup::declareSettings(manager_->settings());
         auto* terminals = new TerminalSetup(*manager_, *workspace_, {}, {});
         ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->path());
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return ssh_->create(tab, pane); });
@@ -115,6 +116,17 @@ private slots:
         answer({});
         answer(u"secret"_s);
         QTRY_VERIFY(text(tab).contains(u"size "_s));
+    }
+
+    void trustsNewServersWithoutAskingWhenTold()
+    {
+        QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        QVERIFY(ssh_->open(u"box"_s));
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
+        QVERIFY(item(dialog(u"SshQuestionDialog"_s)->contentItem(), u"0"_s)); // For the password.
+        QVERIFY(QFile::exists(directory_->filePath(u"known_hosts"_s)));
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(manager_->context().tab).contains(u"size "_s));
     }
 
     void startsAgainInTheSameDirectory()

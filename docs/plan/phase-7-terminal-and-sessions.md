@@ -141,7 +141,6 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 - **7.5c 端口转发**：本地、远程、动态转发，包括配置里写的。
 - **7.5d 代理**：SOCKS、HTTP 代理，以及 `ProxyCommand` 任意命令；现在只认得 `ssh -W` 这种写法。
 - **7.5e 配置兼容**：libssh 不处理的选项，例如 `CertificateFile` 指定的证书、`HostKeyAlias`、`StrictHostKeyChecking accept-new`；需要时按 [V0 设计 §5.5](../design/v0-design.md#55-配置兼容策略) 改用 OpenSSH。
-- **7.5f 第一次连接是否询问**：设置 `ssh.askForNewHosts`（默认开），规则见 [V0 设计 §6.1](../design/v0-design.md#61-基础连接能力)；阶段 4 的设置注册表之后做，现在总是询问。
 
 **密钥代理**：libssh 0.12.2 在 Windows 上连不上系统的密钥代理（命名管道），上游主线已经支持。含这项改动的版本发布之前，把它作为 vcpkg 补丁带上。
 

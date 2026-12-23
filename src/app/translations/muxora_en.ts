@@ -609,6 +609,14 @@ Closing ends these programs.</translation>
         <translation>The terminal could not be started: %1</translation>
     </message>
     <message>
+        <source>Ask before trusting a new server</source>
+        <translation>Ask before trusting a new server</translation>
+    </message>
+    <message>
+        <source>Shows the key of a server at the first connection. Turned off, the key is remembered without asking. A server whose key has changed is refused in any case.</source>
+        <translation>Shows the key of a server at the first connection. Turned off, the key is remembered without asking. A server whose key has changed is refused in any case.</translation>
+    </message>
+    <message>
         <source>Connect to a server…</source>
         <translation>Connect to a server…</translation>
     </message>

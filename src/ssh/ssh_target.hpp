@@ -35,6 +35,7 @@ struct SshQuestion {
     QString text;
     QList<Prompt> prompts; // Empty: only a yes is needed.
     QString acceptText;
+    bool newHost = false; // Whether to trust a server that is not known yet.
 };
 
 // Called on the thread that logs in, which waits until reply is called, from

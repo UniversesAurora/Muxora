@@ -24,9 +24,21 @@ namespace {
 const auto terminalType = u"terminal.ssh"_s;
 const auto listType = u"sessions"_s;
 const auto targetKey = u"target"_s;
+const auto askForNewHosts = u"ssh.askForNewHosts"_s;
 const auto directoryKey = u"directory"_s; // Where the shell is, on the server.
 
 } // namespace
+
+void SshSetup::declareSettings(SettingsRegistry& settings)
+{
+    const auto category = u"ssh"_s;
+    settings.addCategory({category, u"SSH"_s});
+    settings.add({.category = category,
+                  .id = askForNewHosts,
+                  .title = QCoreApplication::translate("Muxora", "Ask before trusting a new server"),
+                  .description = QCoreApplication::translate("Muxora", "Shows the key of a server at the first connection. Turned off, the key is remembered without asking. A server whose key has changed is refused in any case."),
+                  .defaultValue = true});
+}
 
 SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSetup& terminals, QQmlEngine& engine,
                    const QString& directory)
@@ -59,7 +71,11 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     // Called on the thread that logs in.
     const auto askUser = [self = QPointer(this), pane](const SshQuestion& question, const auto& reply) {
         QMetaObject::invokeMethod(qApp, [self, pane, question, reply] {
-            if (self)
+            if (!self)
+                return;
+            if (question.newHost && !self->windows_.settings().value(askForNewHosts).toBool())
+                reply(QStringList());
+            else
                 self->ask({pane, question, reply});
         });
     };

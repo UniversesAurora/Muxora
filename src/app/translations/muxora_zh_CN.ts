@@ -608,6 +608,14 @@ Closing ends these programs.</source>
         <translation>无法启动终端：%1</translation>
     </message>
     <message>
+        <source>Ask before trusting a new server</source>
+        <translation>信任新服务器前先询问</translation>
+    </message>
+    <message>
+        <source>Shows the key of a server at the first connection. Turned off, the key is remembered without asking. A server whose key has changed is refused in any case.</source>
+        <translation>第一次连接时显示服务器的密钥，由你确认。关闭后不再询问，直接记住。密钥变了的服务器无论如何都不会连接。</translation>
+    </message>
+    <message>
         <source>Connect to a server…</source>
         <translation>连接服务器…</translation>
     </message>
