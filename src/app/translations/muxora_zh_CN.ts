@@ -764,6 +764,10 @@ Files and transfers are layout placeholders.</source>
         <translation>线条、方块和 Powerline 符号填满格子，连接处没有缝隙。关闭后使用字体里的图形。</translation>
     </message>
     <message>
+        <source>Settings of %1 that are not valid: %2</source>
+        <translation>%1 的这些设置无效：%2</translation>
+    </message>
+    <message>
         <source>Command</source>
         <translation>命令</translation>
     </message>

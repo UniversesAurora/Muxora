@@ -765,6 +765,10 @@ Files and transfers are layout placeholders.</translation>
         <translation>Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font.</translation>
     </message>
     <message>
+        <source>Settings of %1 that are not valid: %2</source>
+        <translation>Settings of %1 that are not valid: %2</translation>
+    </message>
+    <message>
         <source>Command</source>
         <translation>Command</translation>
     </message>

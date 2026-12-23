@@ -35,8 +35,8 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 | 来源 | 内容 | 可编辑性 |
 | --- | --- | --- |
-| 应用自建 | 用户在 Muxora 中新建的配置，或照任意一个配置复制得到 | 全部可编辑，保存在 `User/terminals/<稳定 ID>.json`（与自建 SSH 会话一会话一文件的做法相同），字段是 `name`、`commandLine`、`startingDirectory`、`environment`；后两个的写法与 Windows Terminal 相同 |
-| 自动检测 | §2 中检测到的 shell | 命令行、起始目录由检测决定，不可编辑；可以按配置 ID 附加界面设置：隐藏（`hidden`）、显示名（`name`）、分组、图标、字体、配色、标签颜色。附加设置保存在 `User/terminal-profile-overrides.json`，身份为“生成器 ID + 稳定键”（例如 `wsl` + 发行版 GUID） |
+| 应用自建 | 用户在 Muxora 中新建的配置，或照任意一个配置复制得到 | 全部可编辑，保存在 `User/terminals/<稳定 ID>.json`（与自建 SSH 会话一会话一文件的做法相同），字段是 `name`、`commandLine`、`startingDirectory`、`environment` 和 [`settings`](#单独的设置)；`startingDirectory`、`environment` 的写法与 Windows Terminal 相同 |
+| 自动检测 | §2 中检测到的 shell | 命令行、起始目录由检测决定，不可编辑；可以按配置 ID 附加界面设置：隐藏（`hidden`）、显示名（`name`）、分组、图标、标签颜色和 [`settings`](#单独的设置)。附加设置保存在 `User/terminal-profile-overrides.json`，身份为“生成器 ID + 稳定键”（例如 `wsl` + 发行版 GUID） |
 | Windows Terminal 设置 | `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json`（以及预览版、非商店安装的对应路径）中的 profile | 与 SSH config 相同：动态读取、监听变化、只读；不写回 Windows Terminal 的文件；按 profile 的 `guid` 附加界面设置。隐藏的、没写命令行的（Windows Terminal 自己检测出来的，Muxora 也会检测）和要以管理员身份运行的不取。默认关闭，设置项 `terminal.windowsTerminalProfiles.enabled` 开启 |
 
 命令行、起始目录和环境变量都相同的配置只显示一个，比较命令行时不管引号和 `-NoLogo`，程序路径还不管大小写和斜杠方向；参数里的大小写和斜杠有意义，照原样比。应用自建的优先，其次是 Windows Terminal 的，位置仍是原来那个的。
@@ -93,6 +93,19 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - **标签标题**：设置 `terminal.tabTitle` 是一个模板，默认 `${profile}`，也就是配置或会话的名字。还能写 `${title}`（程序用 OSC 0／2 设的标题）、`${host}`（服务器）和 `${cwd}`（当前目录）。程序能不能改标题就看模板里有没有 `${title}`，不另设开关。算出来是空的就显示名字。用户改过名的标签一直用那个名字，把名字清空就恢复按模板显示。
 - **鼠标**：选中即复制（`terminal.copyOnSelect`），中键粘贴，右键默认粘贴，`terminal.rightClickBehavior` 设为 `menu` 时打开菜单，最前面是复制和粘贴。程序自己用鼠标时点击只给程序，按住 `Shift` 就归终端。
 - **粘贴多行**：程序会把每一行当场执行时先问（`terminal.confirmMultilinePaste`）；程序支持整段粘贴时不问。
+
+### 单独的设置
+
+一个本地配置或一台 SSH 主机可以有自己的终端设置，没写的跟全局走。写在它的 `settings` 里，键就是设置 ID，值的写法和 `settings.json` 一样：
+
+```json
+{ "pwsh": { "settings": { "terminal.fontSize": 14, "terminal.closeOnExit": "never" } } }
+```
+
+- 位置：自建的本地配置写在自己的文件里，其他本地配置写在 `terminal-profile-overrides.json`，SSH config 里的主机写在 [`ssh-alias-overrides.json`](v0-design.md#122-主机的附加设置)。
+- 改了马上作用到已经打开的终端；只在启动时起作用的（目录报告）从下次打开开始。
+- 只有和内容有关的设置能单独设：文字怎么显示、标签标题、退出后关不关、粘贴多行问不问、目录报告。选中即复制、右键做什么是用户的操作习惯，每个终端不一样反而容易按错，所以只有全局的。
+- 写错的值、不能单独设的设置不起作用，状态栏说明是哪一项。
 
 ## 7. 规模与性能
 

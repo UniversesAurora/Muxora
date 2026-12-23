@@ -64,6 +64,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     , engine_(engine)
     , directory_(directory)
     , hosts_((directory.isEmpty() ? QDir::homePath() + u"/.ssh"_s : directory) + u"/config"_s)
+    , hostSettings_(userDirectory, hosts_)
     , secrets_(std::make_unique<SystemSecretStore>())
     , tunnels_(userDirectory, std::make_unique<SystemSecretStore>(),
                {.ask = [self = QPointer(this)](const QString& id, const SshQuestion& question, const auto& reply) {
@@ -79,6 +80,11 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     remember();
     connect(&hosts_, &SshHosts::changed, this, remember);
     connect(&hosts_, &SshHosts::changed, this, &SshSetup::hostsChanged);
+    connect(&hostSettings_, &HostSettings::changed, this, [this] {
+        reportHostSettings();
+        emit terminals_.viewSettingsChanged();
+    });
+    QMetaObject::invokeMethod(this, &SshSetup::reportHostSettings, Qt::QueuedConnection); // Once there is a window.
     connect(&tunnels_, &Tunnels::changed, this, [this](const QString& id) {
         const Tunnels::State state = tunnels_.state(id);
         if (state.step == Tunnels::State::Step::Stopped || state.step == Tunnels::State::Step::Failed)
@@ -136,7 +142,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         host->clear();
         *use = tunnels_.terminalOpens(*target);
         SshShellCommand command;
-        if (terminals_.integratesShells()) {
+        if (terminals_.integratesShells(hostSettings_.of(target->host))) {
             command.asks = tunnels_.lendsTo(*target);
             const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(TerminalSetup::directoryKey).toString(), command.asks);
             command.command = shell.command;
@@ -147,7 +153,10 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             tunnels_.whenKnown(*target, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
         return transport;
     };
-    TerminalPane* item = terminals_.createPane({}, connectTo, pane, {text, SshTarget::parse(text).value_or(SshTarget()).host});
+    TerminalPane* item = terminals_.createPane({}, connectTo, pane, [this, text]() -> TerminalSetup::Description {
+        const QString server = SshTarget::parse(text).value_or(SshTarget()).host;
+        return {text, server, hostSettings_.of(server)};
+    });
     connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
     item->session().setRetry([this, text](int attempt) {
         const auto target = SshTarget::parse(text);
@@ -166,6 +175,14 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         windows_.setPaneState(pane, state);
     });
     return item;
+}
+
+void SshSetup::reportHostSettings()
+{
+    if (!hostSettings_.problem().isEmpty())
+        windows_.setStatus(windows_.context().window, hostSettings_.problem());
+    for (const QString& host : hosts())
+        terminals_.reportSettings(host, hostSettings_.of(host));
 }
 
 QString SshSetup::problem() const

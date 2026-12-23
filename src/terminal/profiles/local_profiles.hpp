@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -19,6 +20,7 @@ struct TerminalProfile {
     QString directory = {};                 // To start in; empty for the user's.
     QMap<QString, QString> environment = {}; // On top of the usual; empty takes away.
     Source source = Source::Detected;
+    QJsonObject settings = {}; // Those that it has for itself, by ID.
 
     friend bool operator==(const TerminalProfile&, const TerminalProfile&) = default;
 };

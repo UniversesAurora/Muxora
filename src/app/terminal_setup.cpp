@@ -118,7 +118,8 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .id = u"terminal.shellIntegration.enabled"_s,
                   .title = QCoreApplication::translate("Muxora", "Know the folder of the shell"),
                   .description = QCoreApplication::translate("Muxora", "Has shells tell which folder they are in, also on servers, so that a terminal split off starts there. For terminals opened from now on."),
-                  .defaultValue = true});
+                  .defaultValue = true,
+                  .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.profileOrder"_s,
                   .title = QCoreApplication::translate("Muxora", "Order of the terminals"),
@@ -130,7 +131,8 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .title = QCoreApplication::translate("Muxora", "Title of terminal tabs"),
                   .description = QCoreApplication::translate("Muxora", "${profile}: the name of the terminal or server, ${title}: what the program in it says, ${host}: the server, ${cwd}: the folder. A tab that you rename keeps its name."),
                   .kind = Kind::Text,
-                  .defaultValue = u"${profile}"_s});
+                  .defaultValue = u"${profile}"_s,
+                  .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.copyOnSelect"_s,
                   .title = QCoreApplication::translate("Muxora", "Selecting copies"),
@@ -147,7 +149,8 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .id = u"terminal.confirmMultilinePaste"_s,
                   .title = QCoreApplication::translate("Muxora", "Ask before pasting several lines"),
                   .description = QCoreApplication::translate("Muxora", "Only where the program would run them at once."),
-                  .defaultValue = true});
+                  .defaultValue = true,
+                  .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.closeOnExit"_s,
                   .title = QCoreApplication::translate("Muxora", "Close when the program ends"),
@@ -155,7 +158,8 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = u"graceful"_s,
                   .choices = {{QCoreApplication::translate("Muxora", "Unless it failed"), u"graceful"_s},
                               {QCoreApplication::translate("Muxora", "Always"), u"always"_s},
-                              {QCoreApplication::translate("Muxora", "Never"), u"never"_s}}});
+                              {QCoreApplication::translate("Muxora", "Never"), u"never"_s}},
+                  .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.confirmOnKill"_s,
                   .title = QCoreApplication::translate("Muxora", "Ask before closing running programs"),
@@ -165,7 +169,8 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .title = QCoreApplication::translate("Muxora", "Terminal font"),
                   .description = QCoreApplication::translate("Muxora", "Font names, separated by commas. Missing characters come from the next one. Leave empty for the usual font."),
                   .kind = Kind::Text,
-                  .defaultValue = QString()});
+                  .defaultValue = QString(),
+                  .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.fontSize"_s,
                   .title = QCoreApplication::translate("Muxora", "Terminal font size"),
@@ -174,18 +179,21 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .minimum = 1,
                   .maximum = 128, // As Windows Terminal.
                   .decimals = 1,
-                  .suffix = u" pt"_s});
+                  .suffix = u" pt"_s,
+                  .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.ligatures"_s,
                   .title = QCoreApplication::translate("Muxora", "Ligatures"),
                   .description = QCoreApplication::translate("Muxora", "Draws characters such as -> and != as one shape when the font has it."),
-                  .defaultValue = false});
+                  .defaultValue = false,
+                  .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.fontFeatures"_s,
                   .title = QCoreApplication::translate("Muxora", "Font features"),
                   .description = QCoreApplication::translate("Muxora", "OpenType features with their values, for example {\"ss01\": 1, \"calt\": 0}."),
                   .kind = Kind::Json,
-                  .defaultValue = QJsonObject()});
+                  .defaultValue = QJsonObject(),
+                  .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.antialiasingMode"_s,
                   .title = QCoreApplication::translate("Muxora", "Smoothing of terminal text"),
@@ -193,12 +201,14 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = u"grayscale"_s,
                   .choices = {{QCoreApplication::translate("Muxora", "Grayscale"), u"grayscale"_s},
                               {u"ClearType"_s, u"cleartype"_s},
-                              {QCoreApplication::translate("Muxora", "None"), u"aliased"_s}}});
+                              {QCoreApplication::translate("Muxora", "None"), u"aliased"_s}},
+                  .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.builtinGlyphs"_s,
                   .title = QCoreApplication::translate("Muxora", "Draw lines and blocks to fit"),
                   .description = QCoreApplication::translate("Muxora", "Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font."),
-                  .defaultValue = true});
+                  .defaultValue = true,
+                  .perContent = true});
 }
 
 TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, QList<TerminalProfile> detected,
@@ -217,21 +227,33 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
     const auto report = [this] {
         if (!profiles_.problem().isEmpty())
             windows_.setStatus(windows_.context().window, profiles_.problem());
+        for (const TerminalProfile& profile : profiles_.profiles())
+            reportSettings(profile.name, profile.settings);
     };
     connect(&profiles_, &ProfileCatalog::changed, this, [this, report] {
         offerProfiles();
         report();
+        emit viewSettingsChanged();
     });
     QMetaObject::invokeMethod(this, report, Qt::QueuedConnection); // Once there is a window.
     windows_.setCloseGuard([this](const QVector<TabId>&) { return mayClose(); });
 }
 
-QJsonValue TerminalSetup::setting(QLatin1StringView name) const
+QJsonValue TerminalSetup::setting(QLatin1StringView name, const QJsonObject& own) const
 {
-    return windows_.settings().value("terminal."_L1 + name);
+    return windows_.settings().value("terminal."_L1 + name, own);
 }
 
-bool TerminalSetup::integratesShells() const { return setting("shellIntegration.enabled"_L1).toBool(); }
+bool TerminalSetup::integratesShells(const QJsonObject& own) const
+{
+    return setting("shellIntegration.enabled"_L1, own).toBool();
+}
+
+void TerminalSetup::reportSettings(const QString& name, const QJsonObject& own)
+{
+    if (const QStringList invalid = windows_.settings().invalid(own); !invalid.isEmpty())
+        windows_.setStatus(windows_.context().window, QCoreApplication::translate("Muxora", "Settings of %1 that are not valid: %2").arg(name, invalid.join(u", "_s)));
+}
 
 void TerminalSetup::useSettings(const QStringList& changed)
 {
@@ -256,7 +278,7 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
             *error = QCoreApplication::translate("Muxora", "This shell is not installed any more.");
             return nullptr;
         }
-        LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integratesShells());
+        LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integratesShells(profile->settings));
         for (const QString& variable : environment_ ? environment_() : QStringList())
             program.environment.insert(variable.section(u'=', 0, 0), variable.section(u'=', 1));
         auto transport = ConptyTransport::start(program, size, std::move(callbacks), error);
@@ -266,8 +288,10 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
     };
     terminal_core::Options terminal;
     terminal.resizeRevealsHistory = false; // The pseudo console redraws its own screen.
-    const TerminalProfile* known = profiles_.find(id);
-    TerminalPane* item = createPane(terminal, connectTo, pane, {known ? known->name : options.title});
+    TerminalPane* item = createPane(terminal, connectTo, pane, [this, id, title = options.title]() -> Description {
+        const TerminalProfile* profile = profiles_.find(id);
+        return profile ? Description{.name = profile->name, .settings = profile->settings} : Description{.name = title};
+    });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, id, pane](const QString& location) {
         const TerminalProfile* profile = profiles_.find(id);
         const QString directory = profile ? ShellPaths(profile->commandLine, SystemProbe()).toWindows(location) : QString();
@@ -281,27 +305,28 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 }
 
 TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo, PaneId pane,
-                                        const Names& names)
+                                        std::function<Description()> describe)
 {
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
-    const auto useViewSettings = [this, item, usual = item->view().font()] {
-        item->view().setFont(adjusted(usual, setting("fontFamily"_L1).toString(), setting("fontSize"_L1).toDouble(),
-                                      setting("fontFeatures"_L1).toObject()));
-        item->view().setGlyphOptions({.builtin = setting("builtinGlyphs"_L1).toBool(),
-                                      .ligatures = setting("ligatures"_L1).toBool(),
-                                      .antialiasing = antialiasing(setting("antialiasingMode"_L1).toString())});
-        const QString close = setting("closeOnExit"_L1).toString();
+    const auto description = std::make_shared<Description>(describe());
+    const auto useViewSettings = [this, item, description, usual = item->view().font()] {
+        const QJsonObject& own = description->settings;
+        item->view().setFont(adjusted(usual, setting("fontFamily"_L1, own).toString(), setting("fontSize"_L1, own).toDouble(),
+                                      setting("fontFeatures"_L1, own).toObject()));
+        item->view().setGlyphOptions({.builtin = setting("builtinGlyphs"_L1, own).toBool(),
+                                      .ligatures = setting("ligatures"_L1, own).toBool(),
+                                      .antialiasing = antialiasing(setting("antialiasingMode"_L1, own).toString())});
+        const QString close = setting("closeOnExit"_L1, own).toString();
         using Close = TerminalBehavior::Close;
-        item->setBehavior({.copyOnSelect = setting("copyOnSelect"_L1).toBool(),
-                           .rightButtonPastes = setting("rightClickBehavior"_L1).toString() == u"paste",
-                           .confirmMultilinePaste = setting("confirmMultilinePaste"_L1).toBool(),
+        item->setBehavior({.copyOnSelect = setting("copyOnSelect"_L1, own).toBool(),
+                           .rightButtonPastes = setting("rightClickBehavior"_L1, own).toString() == u"paste",
+                           .confirmMultilinePaste = setting("confirmMultilinePaste"_L1, own).toBool(),
                            .closeOnExit = close == u"always" ? Close::Always : close == u"never" ? Close::Never : Close::AfterSuccess});
     };
     useViewSettings();
-    connect(this, &TerminalSetup::viewSettingsChanged, item, useViewSettings);
     const auto reported = std::make_shared<QString>();
-    const auto showTitle = [this, pane, names, reported] {
-        windows_.setPaneTitle(pane, tabTitle(names, *reported, windows_.paneOptions(pane).state.value(directoryKey).toString()));
+    const auto showTitle = [this, pane, description, reported] {
+        windows_.setPaneTitle(pane, tabTitle(*description, *reported, windows_.paneOptions(pane).state.value(directoryKey).toString()));
     };
     connect(&item->session(), &TerminalSession::titleReported, item, [reported, showTitle](const QString& title) {
         *reported = title;
@@ -311,7 +336,11 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
         if (changed == pane)
             showTitle();
     });
-    connect(this, &TerminalSetup::viewSettingsChanged, item, showTitle);
+    connect(this, &TerminalSetup::viewSettingsChanged, item, [description, describe, useViewSettings, showTitle] {
+        *description = describe();
+        useViewSettings();
+        showTitle();
+    });
     QMetaObject::invokeMethod(item, showTitle, Qt::QueuedConnection); // The workspace is going through its tabs now.
     // Later: closing destroys the terminal that says so.
     connect(item, &TerminalPane::closeRequested, this,
@@ -325,12 +354,12 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
     return item;
 }
 
-QString TerminalSetup::tabTitle(const Names& names, const QString& title, const QString& directory) const
+QString TerminalSetup::tabTitle(const Description& description, const QString& title, const QString& directory) const
 {
-    QString text = setting("tabTitle"_L1).toString();
-    text.replace(u"${profile}"_s, names.profile).replace(u"${host}"_s, names.host).replace(u"${cwd}"_s, directory);
+    QString text = setting("tabTitle"_L1, description.settings).toString();
+    text.replace(u"${profile}"_s, description.name).replace(u"${host}"_s, description.host).replace(u"${cwd}"_s, directory);
     text = text.replace(u"${title}"_s, title).simplified(); // Last: the program writes it.
-    return text.isEmpty() ? names.profile : text;
+    return text.isEmpty() ? description.name : text;
 }
 
 bool TerminalSetup::open(const CommandContext& context, const QString& id)

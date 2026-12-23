@@ -27,18 +27,22 @@ public:
 
     // Null for content that is not a terminal.
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
-    // For the title of its tab.
-    struct Names {
-        QString profile;
+    // What a terminal is called, and the settings it has for itself.
+    struct Description {
+        QString name;
         QString host = {}; // Of a server.
+        QJsonObject settings = {};
     };
     // Where the shell is, in the state of a pane.
     static inline const QString directoryKey = QStringLiteral("directory");
-    // A terminal that pastes, copies and closes like all others.
+    // A terminal that pastes, copies and closes like all others. `describe`
+    // is asked again with each viewSettingsChanged().
     [[nodiscard]] TerminalPane* createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo,
-                                           window_system::PaneId pane, const Names& names);
+                                           window_system::PaneId pane, std::function<Description()> describe);
     // Whether shells are to report their directory.
-    [[nodiscard]] bool integratesShells() const;
+    [[nodiscard]] bool integratesShells(const QJsonObject& own) const;
+    // Tells the user which of the settings of one terminal cannot be used.
+    void reportSettings(const QString& name, const QJsonObject& own);
     // What programs on this computer get besides the usual, as "name=value";
     // asked for each new one.
     void setEnvironment(std::function<QStringList()> environment) { environment_ = std::move(environment); }
@@ -47,10 +51,11 @@ public:
 
 signals:
     void creationCommandsChanged();
+    // Also to be emitted by those who describe terminals, when that changes.
     void viewSettingsChanged();
 
 private:
-    [[nodiscard]] QJsonValue setting(QLatin1StringView name) const;
+    [[nodiscard]] QJsonValue setting(QLatin1StringView name, const QJsonObject& own = {}) const;
     void useSettings(const QStringList& changed);
     void registerCommands();
     void offerProfiles();
@@ -59,7 +64,7 @@ private:
     // Asks for its parts, which start as those of the original.
     void addProfile(const TerminalProfile& original);
     // Fills in the pattern that the user has set.
-    [[nodiscard]] QString tabTitle(const Names& names, const QString& title, const QString& directory) const;
+    [[nodiscard]] QString tabTitle(const Description& description, const QString& title, const QString& directory) const;
     [[nodiscard]] bool mayClose();
     void askToPaste(window_system::PaneId pane, const QString& text);
     void openLink(window_system::PaneId pane, const QString& address);

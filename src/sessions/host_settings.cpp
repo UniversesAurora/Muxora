@@ -1,0 +1,50 @@
+#include "host_settings.hpp"
+
+#include "ssh_hosts.hpp"
+
+#include <QDir>
+
+using namespace Qt::StringLiterals;
+
+namespace muxora {
+
+HostSettings::HostSettings(const QString& userDirectory, const SshHosts& hosts, QObject* parent)
+    : QObject(parent)
+    , hosts_(hosts)
+    , file_(userDirectory + u"/ssh-alias-overrides.json"_s)
+{
+    connect(&watched_, &WatchedFiles::changed, this, &HostSettings::read);
+    connect(&hosts_, &SshHosts::changed, this, &HostSettings::forgetMissing);
+    read();
+    forgetMissing();
+}
+
+QJsonObject HostSettings::of(const QString& host) const
+{
+    return file_.of(host)["settings"_L1].toObject();
+}
+
+void HostSettings::read()
+{
+    const OverridesFile before = file_;
+    const QString problemBefore = problem_;
+    QString error;
+    watched_.watch({file_.path()});
+    problem_ = file_.read(&error) ? QString() : QDir::toNativeSeparators(file_.path()) + u": "_s + error;
+    if (file_ != before || problem_ != problemBefore)
+        emit changed();
+}
+
+// Never on a guess: a configuration without any hosts may be one that another
+// program is just putting in place.
+void HostSettings::forgetMissing()
+{
+    if (!problem_.isEmpty() || !hosts_.unreadable().isEmpty() || hosts_.names().isEmpty())
+        return;
+    QString error;
+    if (!file_.forget([this](const QString& host) { return !hosts_.names().contains(host); }, &error))
+        problem_ = QDir::toNativeSeparators(file_.path()) + u": "_s + error;
+    emit changed();
+}
+
+} // namespace muxora

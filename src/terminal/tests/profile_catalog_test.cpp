@@ -109,6 +109,21 @@ private slots:
         QVERIFY(!overrides().contains("windows-terminal"));
     }
 
+    void readsSettingsOfOneProfile()
+    {
+        write(u"terminals/mine.json"_s, "{'commandLine': 'x', 'settings': {'a': 1, 'b': 1}}");
+        write(u"terminal-profile-overrides.json"_s, "{'cmd': {'settings': {'a': 2}}, 'own:mine': {'settings': {'b': 2}}}");
+        ProfileCatalog catalog({{shell}, {}, directory_->path(), {}});
+        QCOMPARE(catalog.find(u"cmd"_s)->settings, (QJsonObject{{u"a"_s, 2}}));
+        QCOMPARE(catalog.find(u"own:mine"_s)->settings, (QJsonObject{{u"a"_s, 1}, {u"b"_s, 2}}));
+        // A copy looks like what it was made from.
+        TerminalProfile copy = *catalog.find(u"cmd"_s);
+        copy.name = u"Copy"_s;
+        QString error;
+        QVERIFY2(catalog.add(copy, &error), qPrintable(error));
+        QCOMPARE(catalog.find(u"own:copy"_s)->settings, copy.settings);
+    }
+
     void prefersWhatWasChosen()
     {
         QCOMPARE(ProfileCatalog({{shell, other}, {}, {}, u"pwsh"_s}).preferred()->id, u"pwsh"_s);

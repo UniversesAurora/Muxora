@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sessions/host_settings.hpp"
 #include "sessions/login_secrets.hpp"
 #include "sessions/ssh_hosts.hpp"
 #include "sessions/tunnels.hpp"
@@ -59,6 +60,7 @@ private:
     // Called on the thread that logs in.
     static void askLater(const QPointer<SshSetup>& self, Question question);
     void ask(Question question);
+    void reportHostSettings();
     [[nodiscard]] bool mayRetry(const QString& host, int attempt) const;
     // Null once nobody waits for the answer.
     [[nodiscard]] window_system::WindowId windowFor(const Question& question) const;
@@ -73,6 +75,7 @@ private:
     QQmlEngine& engine_;
     QString directory_;
     SshHosts hosts_;
+    HostSettings hostSettings_;
     QSet<QString> listed_; // Ever.
     LoginSecrets secrets_;
     QHash<QString, std::shared_ptr<LoginSecrets::Held>> tunnelSecrets_;

@@ -231,7 +231,7 @@ Muxora 不提供通过会话设置修改 SSH config 的入口，也不通过自�
 确认一次完整、有效的刷新中已没有某个明确别名后：
 
 1. 从会话树移除该条目，不显示“已删除会话”分组，不保留可连接的历史入口。
-2. 同次设置更新中原子提交扩展设置的删除，使旧记录可靠失效；后台仅清理旧记录 ID／版本对应的缓存与附属数据，避免误删随后新建的同名条目。
+2. 同时删掉它的附加设置。有文件读不出来，或者整个配置里一台主机都没有时不删：很可能是文件正在被替换。
 3. 不通过历史地址、缓存参数或通配匹配偷偷恢复该入口。
 4. 已经打开的终端可以继续工作，但它是活动连接，不是保留下来的配置会话；关闭后不作为旧会话恢复。
 5. 此后重新添加同名别名，作为新条目使用默认应用设置，不自动复活旧设置。
@@ -518,7 +518,7 @@ SSH 终端和 [本地终端](local-terminal-design.md#5-当前目录与文件面
 
 SSH 配置里写了 `RemoteCommand` 的，只执行它，不加我们的脚本，所以目录跟随、[隧道给的环境变量](#67-隧道) 都没有。`RequestTTY` 不管写什么，终端总是要一个 PTY，否则没法用。
 
-用 `terminal.shellIntegration.enabled` 统一关掉，也可以按会话关掉。报告里的主机名和这次登录后第一次报告的不同，就是用户从那里又连到了别的服务器，不采用。
+用 `terminal.shellIntegration.enabled` 统一关掉，也可以[只对一台主机](local-terminal-design.md#单独的设置)关掉。报告里的主机名和这次登录后第一次报告的不同，就是用户从那里又连到了别的服务器，不采用。
 
 没有可靠目录报告时，侧栏仍能手动浏览，显示“目录跟随未启用”。
 
@@ -626,34 +626,22 @@ flowchart TD
 
 接口以当前功能需要的操作和真实能力为范围。共享会话身份、认证交互入口、文件任务和生命周期规则；第三方细节留在提供者内部。新增一个协议或主题时，尽量只新增对应适配模块，不让每个标签页判断其实现类型。
 
-### 12.2 设置例子
+### 12.2 主机的附加设置
 
-以下是 `ssh-alias-overrides.json` 中的别名界面设置示意，不是 SSH config 的副本；全局设置另存 `settings.json`。具体 schema 在实现时固定：
+SSH config 里的主机在 Muxora 里附加的内容放在 `ssh-alias-overrides.json`，按别名分开，`settings` 的规则见[单独的设置](local-terminal-design.md#单独的设置)：
 
 ```json
 {
-  "schemaVersion": 1,
-  "entries": [
-    {
-      "id": "alias-record-id",
-      "sourceId": "user-ssh-config",
-      "alias": "dev",
-      "displayName": "开发环境",
-      "group": "工作",
-      "favorite": true,
-      "settings": {
-        "terminal.fontFamily": "JetBrains Mono, Sarasa Mono SC, monospace",
-        "terminal.fontSize": 12,
-        "terminal.colorScheme": "default-dark",
-        "files.layout": "single",
-        "files.followTerminalDirectory": true
-      }
+  "dev": {
+    "settings": {
+      "terminal.fontFamily": "JetBrains Mono, Sarasa Mono SC",
+      "terminal.tabTitle": "${host}: ${cwd}"
     }
-  ]
+  }
 }
 ```
 
-这里没有 `HostName`、`User`、`Port`、`IdentityFile` 或代理参数。来源别名删除后，对应记录也被清理。
+这里没有 `HostName`、`User`、`Port`、`IdentityFile` 或代理参数。
 
 ## 13. 响应速度与资源管理
 

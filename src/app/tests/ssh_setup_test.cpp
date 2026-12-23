@@ -134,6 +134,25 @@ private slots:
         QTRY_VERIFY(text(manager_->context().tab).contains(u"size "_s));
     }
 
+    // While it is open, too.
+    void aHostHasSettingsOfItsOwn()
+    {
+        configure("Host box other\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\n");
+        QTRY_COMPARE(ssh_->hosts().size(), 2);
+        QVERIFY(ssh_->open(u"box"_s));
+        const TabId box = manager_->context().tab;
+        QVERIFY(ssh_->open(u"other"_s));
+        const TabId other = manager_->context().tab;
+        QTRY_VERIFY(terminal(box) && terminal(other));
+        QVERIFY(QDir().mkpath(directory_->filePath(u"user"_s)));
+        QFile file(directory_->filePath(u"user/ssh-alias-overrides.json"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray("{'box': {'settings': {'terminal.tabTitle': 'My ${host}'}}}").replace('\'', '"'));
+        file.close();
+        QTRY_COMPARE(manager_->model().tab(box)->title, u"My box"_s);
+        QCOMPARE(manager_->model().tab(other)->title, u"other"_s);
+    }
+
     void startsAgainInTheSameDirectory()
     {
         QVERIFY(ssh_->open(u"box"_s));

@@ -1,10 +1,11 @@
 #pragma once
 
+#include "common/overrides_file.hpp"
 #include "common/watched_files.hpp"
 #include "local_profiles.hpp"
 
 #include <QHash>
-#include <QJsonObject>
+#include <QJsonValue>
 #include <QObject>
 
 namespace muxora {
@@ -53,11 +54,12 @@ signals:
 private:
     void read();
     [[nodiscard]] QString ownDirectory() const;
-    [[nodiscard]] QString overridesFile() const;
-    void forgetOverrides(const QJsonObject& overrides);
+    void forgetOverrides();
     [[nodiscard]] QJsonValue readFile(const QString& path);
+    void addProblem(const QString& path, const QString& error);
 
     Sources sources_;
+    OverridesFile overrides_;
     QList<TerminalProfile> profiles_;
     int ordered_ = 0;
     QList<TerminalProfile> all_;

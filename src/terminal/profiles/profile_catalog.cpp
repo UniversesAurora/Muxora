@@ -2,8 +2,6 @@
 
 #include "common/json_file.hpp"
 
-#include <jsonc/jsonc.hpp>
-
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -11,7 +9,6 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <algorithm>
-#include <optional>
 
 using namespace Qt::StringLiterals;
 
@@ -97,6 +94,7 @@ QStringList ProfileCatalog::windowsTerminalFiles()
 ProfileCatalog::ProfileCatalog(Sources sources, QObject* parent)
     : QObject(parent)
     , sources_(std::move(sources))
+    , overrides_(sources_.userDirectory + u"/terminal-profile-overrides.json"_s)
 {
     connect(&watched_, &WatchedFiles::changed, this, &ProfileCatalog::read);
     read();
@@ -135,19 +133,19 @@ QString ProfileCatalog::ownDirectory() const
     return sources_.userDirectory + u"/terminals"_s;
 }
 
-QString ProfileCatalog::overridesFile() const
-{
-    return sources_.userDirectory + u"/terminal-profile-overrides.json"_s;
-}
-
 QJsonValue ProfileCatalog::readFile(const QString& path)
 {
     JsonFile file;
     QString error;
     if (file.read(path, &error))
         return lastValid_[path] = file.value;
-    problem_ += (problem_.isEmpty() ? QString() : u"\n"_s) + QDir::toNativeSeparators(path) + u": "_s + error;
+    addProblem(path, error);
     return lastValid_.value(path, QJsonValue::Undefined);
+}
+
+void ProfileCatalog::addProblem(const QString& path, const QString& error)
+{
+    problem_ += (problem_.isEmpty() ? QString() : u"\n"_s) + QDir::toNativeSeparators(path) + u": "_s + error;
 }
 
 void ProfileCatalog::read()
@@ -164,11 +162,11 @@ void ProfileCatalog::read()
                 all_ << profile;
         }
     }
-    QJsonObject overrides;
     if (!sources_.userDirectory.isEmpty()) {
-        overrides = readFile(overridesFile()).toObject();
+        if (QString error; !overrides_.read(&error))
+            addProblem(overrides_.path(), error);
         // Watches the directories too, for files that are yet to come.
-        watched << overridesFile() << ownDirectory() + u"/new.json"_s;
+        watched << overrides_.path() << ownDirectory() + u"/new.json"_s;
         const QDir directory(ownDirectory());
         for (const QString& name : directory.entryList({u"*.json"_s}, QDir::Files, QDir::Name)) {
             const QString path = directory.filePath(name);
@@ -181,12 +179,16 @@ void ProfileCatalog::read()
             TerminalProfile profile{u"own:"_s + id, entry.value("name"_L1).toString(id), expanded(command)};
             profile.source = TerminalProfile::Source::Own;
             readCommon(entry, profile);
+            profile.settings = entry["settings"_L1].toObject();
             all_ << profile;
         }
     }
     for (TerminalProfile& profile : all_) {
-        const auto change = overrides.value(profile.id);
+        const QJsonObject change = overrides_.of(profile.id);
         profile.name = change["name"_L1].toString(profile.name);
+        const QJsonObject settings = change["settings"_L1].toObject();
+        for (auto it = settings.begin(); it != settings.end(); ++it)
+            profile.settings.insert(it.key(), *it);
         if (change["hidden"_L1].toBool())
             continue;
         // The later source knows better, but in the place of the earlier one.
@@ -206,7 +208,7 @@ void ProfileCatalog::read()
     };
     std::ranges::stable_sort(profiles_, {}, place);
     ordered_ = int(std::ranges::count_if(profiles_, [this](const TerminalProfile& profile) { return sources_.order.contains(profile.id); }));
-    forgetOverrides(overrides);
+    forgetOverrides();
     watched_.watch(watched);
     if (profiles_ != profilesBefore || ordered_ != orderedBefore || problem_ != problemBefore)
         emit changed();
@@ -215,27 +217,16 @@ void ProfileCatalog::read()
 // Those of profiles that are gone, so that they do not come back with a new
 // profile of the same id. Never on a guess: not while a file cannot be read,
 // and not for a source that is turned off.
-void ProfileCatalog::forgetOverrides(const QJsonObject& overrides)
+void ProfileCatalog::forgetOverrides()
 {
     if (!problem_.isEmpty())
         return;
-    JsonFile file;
     QString error;
-    std::optional<QString> text;
-    for (const QString& id : overrides.keys()) {
-        if (find(id) || (sources_.windowsTerminalFiles.isEmpty() && id.startsWith(windowsTerminalPrefix)))
-            continue;
-        if (!text) {
-            if (!file.read(overridesFile(), &error))
-                return;
-            text = file.text;
-        }
-        text = jsonc::remove(*text, {id});
-        if (!text)
-            return;
-    }
-    if (text && !JsonFile::write(overridesFile(), text->toUtf8(), &error))
-        problem_ = QDir::toNativeSeparators(overridesFile()) + u": "_s + error;
+    const auto gone = [this](const QString& id) {
+        return !find(id) && !(sources_.windowsTerminalFiles.isEmpty() && id.startsWith(windowsTerminalPrefix));
+    };
+    if (!overrides_.forget(gone, &error))
+        addProblem(overrides_.path(), error);
 }
 
 bool ProfileCatalog::add(const TerminalProfile& profile, QString* error)
@@ -253,6 +244,8 @@ bool ProfileCatalog::add(const TerminalProfile& profile, QString* error)
         environment.insert(name, value.isEmpty() ? QJsonValue() : QJsonValue(value));
     if (!environment.isEmpty())
         entry.insert(u"environment"_s, environment);
+    if (!profile.settings.isEmpty())
+        entry.insert(u"settings"_s, profile.settings);
     if (!JsonFile::write(path, QJsonDocument(entry).toJson(), error))
         return false;
     read();
