@@ -5,6 +5,7 @@
 #include <window_system/interface_appearance.hpp>
 #include <QByteArray>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QMap>
 #include <QString>
 
@@ -21,6 +22,8 @@ public:
     [[nodiscard]] QString language() const;
     [[nodiscard]] QString diagnostic() const;
     [[nodiscard]] QString directory() const { return directory_; }
+    // As it was in settings.json at the start; undefined when it is not there.
+    [[nodiscard]] QJsonValue setting(const QString& id) const { return settings_.value(id); }
     bool saveLanguage(const QString& language);
     [[nodiscard]] window_system::InterfaceAppearance interfaceAppearance() const { return interfaceAppearance_; }
     bool saveInterfaceAppearance(const window_system::InterfaceAppearance& value);
@@ -41,6 +44,7 @@ public:
 
 private:
     QString directory_;
+    QJsonObject settings_;
     QString language_ = QStringLiteral("system");
     window_system::InterfaceAppearance interfaceAppearance_;
     QString settingsDiagnostic_;

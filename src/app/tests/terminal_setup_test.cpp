@@ -3,12 +3,15 @@
 // the clipboard is the user's.
 #include "terminal_setup.hpp"
 
+#include "platform/windows/system_probe.hpp"
 #include "terminal/terminal_pane.hpp"
 
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QFile>
 #include <QQuickWindow>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -22,9 +25,10 @@ class TerminalSetupTest : public QObject {
 private slots:
     void init()
     {
+        directory_ = std::make_unique<QTemporaryDir>();
         manager_ = std::make_unique<WindowManager>();
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
-        terminals_ = new TerminalSetup(*manager_, *workspace_);
+        terminals_ = new TerminalSetup(*manager_, *workspace_, {detectProfiles(SystemProbe()), {}, directory_->path(), {}});
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
         tab_ = open();
@@ -53,6 +57,38 @@ private slots:
         QVERIFY(!terminals_->creationCommands().isEmpty());
         for (const QString& command : terminals_->creationCommands())
             QVERIFY2(manager_->commands().find(command), qPrintable(command));
+    }
+
+    void addsAProfile()
+    {
+        const auto before = terminals_->creationCommands();
+        const QVector<CommandBinding> changed{{QKeySequence(u"Ctrl+Alt+F9"_s)}};
+        QVERIFY(manager_->commands().setBindings(before.first(), changed));
+        QVERIFY(manager_->execute(u"terminal.addProfile"_s));
+        QTRY_VERIFY(dialog(u"AddProfileDialog"_s));
+        auto* window = dialog(u"AddProfileDialog"_s);
+        const auto fill = [window](const char* text) {
+            QTRY_VERIFY(window->activeFocusItem());
+            for (const char* c = text; *c; ++c)
+                QTest::keyClick(window, *c);
+            QTest::keyClick(window, Qt::Key_Tab);
+        };
+        fill("Mine");
+        fill("cmd.exe /k set MINE");
+        fill("C:/Windows");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(terminals_->creationCommands().size(), before.size() + 1);
+        QCOMPARE(manager_->commands().bindings(before.first()), changed);
+        QVERIFY(manager_->execute(terminals_->creationCommands().last()));
+        const auto tab = manager_->context().tab;
+        QCOMPARE(manager_->model().tab(tab)->title, u"Mine"_s);
+        QTRY_VERIFY(terminal(tab));
+        QTRY_VERIFY(text(tab).contains(u"C:\\Windows>"_s));
+
+        QVERIFY(manager_->execute(u"terminal.duplicateProfile"_s));
+        QTRY_VERIFY(dialog(u"AddProfileDialog"_s));
+        QTest::keyClick(dialog(u"AddProfileDialog"_s), Qt::Key_Return);
+        QTRY_VERIFY(QFile::exists(directory_->filePath(u"terminals/mine-2.json"_s)));
     }
 
     void keepsRunningInAnotherWindow()
@@ -143,15 +179,16 @@ private:
         type(pane, u"ping -n 60 127.0.0.1"_s);
         QTRY_VERIFY(!terminal(pane)->session().runningPrograms().isEmpty());
     }
-    static QQuickWindow* dialog()
+    static QQuickWindow* dialog(const QString& name = u"CloseTerminalDialog"_s)
     {
         for (auto* window : QGuiApplication::topLevelWindows()) {
-            if (window->isVisible() && window->objectName() == u"CloseTerminalDialog"_s)
+            if (window->isVisible() && window->objectName() == name)
                 return qobject_cast<QQuickWindow*>(window);
         }
         return nullptr;
     }
 
+    std::unique_ptr<QTemporaryDir> directory_;
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;
     TerminalSetup* terminals_ = nullptr;

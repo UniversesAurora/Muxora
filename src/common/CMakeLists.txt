@@ -1,8 +1,8 @@
 # Small helpers that several parts of the application need.
-add_library(MuxoraCommon STATIC watched_files.cpp watched_files.hpp)
+add_library(MuxoraCommon STATIC json_file.cpp json_file.hpp watched_files.cpp watched_files.hpp)
 target_compile_features(MuxoraCommon PUBLIC cxx_std_20)
 target_include_directories(MuxoraCommon PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(MuxoraCommon PUBLIC Qt6::Core)
+target_link_libraries(MuxoraCommon PUBLIC Qt6::Core PRIVATE Jsonc)
 set_target_properties(MuxoraCommon PROPERTIES AUTOMOC ON)
 
 if(MSVC)

@@ -1,0 +1,61 @@
+#pragma once
+
+#include "common/watched_files.hpp"
+#include "local_profiles.hpp"
+
+#include <QHash>
+#include <QJsonObject>
+#include <QObject>
+
+namespace muxora {
+
+// Every way to open a terminal on this computer: the shells found, the
+// profiles of Windows Terminal, and the user's own. Files are read again when
+// they change; those of Windows Terminal are never written.
+class ProfileCatalog final : public QObject {
+    Q_OBJECT
+
+public:
+    struct Sources {
+        QList<TerminalProfile> detected;
+        QStringList windowsTerminalFiles;
+        QString userDirectory; // Empty: neither own profiles nor changes to others.
+        QString preferred;     // The profile to use without a choice; empty for the first.
+    };
+    // Where Windows Terminal keeps its settings, in each way to install it.
+    [[nodiscard]] static QStringList windowsTerminalFiles();
+
+    explicit ProfileCatalog(Sources sources, QObject* parent = nullptr);
+
+    // Those to offer, in the order of menus.
+    [[nodiscard]] const QList<TerminalProfile>& profiles() const { return profiles_; }
+    // Null when there is none.
+    [[nodiscard]] const TerminalProfile* preferred() const;
+    // Also one that is hidden or the same as another, for tabs that have it.
+    [[nodiscard]] const TerminalProfile* find(const QString& id) const;
+    // What is wrong with the files, for the user to read. Of such a file, what
+    // it had before stays.
+    [[nodiscard]] const QString& problem() const { return problem_; }
+
+    // Adds a profile of the user's own; its id is chosen here.
+    bool add(const TerminalProfile& profile, QString* error);
+
+signals:
+    void changed();
+
+private:
+    void read();
+    [[nodiscard]] QString ownDirectory() const;
+    [[nodiscard]] QString overridesFile() const;
+    void forgetOverrides(const QJsonObject& overrides);
+    [[nodiscard]] QJsonValue readFile(const QString& path);
+
+    Sources sources_;
+    QList<TerminalProfile> profiles_;
+    QList<TerminalProfile> all_;
+    QHash<QString, QJsonValue> lastValid_; // By file.
+    QString problem_;
+    WatchedFiles watched_;
+};
+
+} // namespace muxora

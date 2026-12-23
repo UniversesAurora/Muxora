@@ -6,12 +6,13 @@ if(WIN32)
         ../platform/windows/conpty_transport.cpp ../platform/windows/conpty_transport.hpp
         ../platform/windows/handles.hpp
         ../platform/windows/system_probe.cpp ../platform/windows/system_probe.hpp
-        profiles/local_profiles.cpp profiles/local_profiles.hpp)
+        profiles/local_profiles.cpp profiles/local_profiles.hpp
+        profiles/profile_catalog.cpp profiles/profile_catalog.hpp)
     target_link_libraries(MuxoraTerminal PRIVATE shell32 advapi32)
 endif()
 target_compile_features(MuxoraTerminal PUBLIC cxx_std_20)
 target_include_directories(MuxoraTerminal PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(MuxoraTerminal PUBLIC TerminalView::View)
+target_link_libraries(MuxoraTerminal PUBLIC TerminalView::View MuxoraCommon PRIVATE Jsonc)
 set_target_properties(MuxoraTerminal PROPERTIES AUTOMOC ON)
 
 if(MSVC)

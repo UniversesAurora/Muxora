@@ -425,6 +425,30 @@ Files and transfers are layout placeholders.</translation>
         <translation>New terminal: %1</translation>
     </message>
     <message>
+        <source>Add a terminal</source>
+        <translation>Add a terminal</translation>
+    </message>
+    <message>
+        <source>Command line</source>
+        <translation>Command line</translation>
+    </message>
+    <message>
+        <source>Start in (your own folder when empty)</source>
+        <translation>Start in (your own folder when empty)</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Add</translation>
+    </message>
+    <message>
+        <source>Add a terminal…</source>
+        <translation>Add a terminal…</translation>
+    </message>
+    <message>
+        <source>Add a terminal like this one…</source>
+        <translation>Add a terminal like this one…</translation>
+    </message>
+    <message>
         <source>Copy from the terminal</source>
         <translation>Copy from the terminal</translation>
     </message>
@@ -600,9 +624,6 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>The connection to %1 was lost.</source>
         <translation>The connection to %1 was lost.</translation>
     </message>
-</context>
-<context>
-    <name>WindowSystem</name>
     <message>
         <source>The configuration file exceeds the 1 MiB limit.</source>
         <translation>The configuration file exceeds the 1 MiB limit.</translation>
@@ -619,6 +640,9 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>Cannot create the user configuration directory.</source>
         <translation>Cannot create the user configuration directory.</translation>
     </message>
+</context>
+<context>
+    <name>WindowSystem</name>
     <message>
         <source>settings.json must contain a JSON object.</source>
         <translation>settings.json must contain a JSON object.</translation>

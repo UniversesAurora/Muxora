@@ -41,8 +41,7 @@ qt_add_resources(muxora muxora_translations PREFIX "/muxora/i18n"
     BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES ${muxora_translation_files})
 set(QT_I18N_SOURCE_LANGUAGE en)
 file(GLOB_RECURSE muxora_i18n_sources CONFIGURE_DEPENDS
-    "*.hpp" "../workspace_host/*.hpp" "../workspace_host/*.cpp"
-    "../terminal/*.hpp" "../terminal/*.cpp" "../ssh/*.hpp" "../ssh/*.cpp" "../sessions/*.hpp" "../sessions/*.cpp")
+    "../*.hpp" "../*.cpp")
 list(FILTER muxora_i18n_sources EXCLUDE REGEX "/tests/")
 qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
     TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
@@ -63,7 +62,7 @@ endif()
 if(BUILD_TESTING)
     find_package(Qt6 6.9 REQUIRED COMPONENTS Test)
     qt_add_executable(muxora-localization-test tests/localization_test.cpp user_preferences.cpp)
-    target_link_libraries(muxora-localization-test PRIVATE WindowSystemLua::Host MuxoraWorkspaceHost MuxoraWorkspaceHostplugin Jsonc Qt6::Test)
+    target_link_libraries(muxora-localization-test PRIVATE WindowSystemLua::Host MuxoraWorkspaceHost MuxoraWorkspaceHostplugin Jsonc MuxoraCommon Qt6::Test)
     target_compile_features(muxora-localization-test PRIVATE cxx_std_20)
     # Shares the catalog readers of the WindowSystem localization tests.
     target_include_directories(muxora-localization-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..
@@ -103,7 +102,7 @@ if(BUILD_TESTING)
         -o ${CMAKE_CURRENT_BINARY_DIR}/layout-file-results.txt,txt)
 
     qt_add_executable(muxora-user-preferences-test tests/user_preferences_test.cpp user_preferences.cpp)
-    target_link_libraries(muxora-user-preferences-test PRIVATE WindowSystem::Core Jsonc Qt6::Test)
+    target_link_libraries(muxora-user-preferences-test PRIVATE WindowSystem::Core Jsonc MuxoraCommon Qt6::Test)
     target_compile_features(muxora-user-preferences-test PRIVATE cxx_std_20)
     target_include_directories(muxora-user-preferences-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(muxora-user-preferences-test PROPERTIES AUTOMOC ON)

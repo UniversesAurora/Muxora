@@ -35,13 +35,15 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 | 来源 | 内容 | 可编辑性 |
 | --- | --- | --- |
-| 应用自建 | 用户在 Muxora 中新建的配置，或从自动检测的配置“复制为新配置”得到 | 全部可编辑，保存在 `User/terminals/<稳定 ID>.json`（与自建 SSH 会话一会话一文件的做法相同） |
-| 自动检测 | §2 中检测到的 shell | 命令行、起始目录由检测决定，不可编辑；可以隐藏，可以按配置 ID 附加界面设置（显示名、分组、图标、字体、配色、标签颜色）。附加设置保存在 `User/terminal-profile-overrides.json`，身份为“生成器 ID + 稳定键”（例如 `wsl` + 发行版 GUID） |
-| Windows Terminal 设置 | `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json`（以及预览版、非商店安装的对应路径）中的 profile | 与 SSH config 相同：动态读取、监听变化、只读；不写回 Windows Terminal 的文件；按 profile 的 `guid` 附加界面设置。默认关闭，设置项 `terminal.windowsTerminalProfiles.enabled` 开启 |
+| 应用自建 | 用户在 Muxora 中新建的配置，或照任意一个配置复制得到 | 全部可编辑，保存在 `User/terminals/<稳定 ID>.json`（与自建 SSH 会话一会话一文件的做法相同），字段是 `name`、`commandLine`、`startingDirectory`、`environment`；后两个的写法与 Windows Terminal 相同 |
+| 自动检测 | §2 中检测到的 shell | 命令行、起始目录由检测决定，不可编辑；可以按配置 ID 附加界面设置：隐藏（`hidden`）、显示名（`name`）、分组、图标、字体、配色、标签颜色。附加设置保存在 `User/terminal-profile-overrides.json`，身份为“生成器 ID + 稳定键”（例如 `wsl` + 发行版 GUID） |
+| Windows Terminal 设置 | `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json`（以及预览版、非商店安装的对应路径）中的 profile | 与 SSH config 相同：动态读取、监听变化、只读；不写回 Windows Terminal 的文件；按 profile 的 `guid` 附加界面设置。隐藏的、没写命令行的（Windows Terminal 自己检测出来的，Muxora 也会检测）和要以管理员身份运行的不取。默认关闭，设置项 `terminal.windowsTerminalProfiles.enabled` 开启 |
 
-与 Windows Terminal 重复的配置（例如两者都检测到同一个 WSL 发行版）按命令行去重，只显示一个，来源显示在详情中。
+命令行、起始目录和环境变量都相同的配置只显示一个，比较命令行时不管大小写、引号和 `-NoLogo`。应用自建的优先，其次是 Windows Terminal 的，位置仍是原来那个的。
 
-自动检测或外部来源的配置消失（软件卸载、发行版注销、WT 中删除）时，处理规则与 SSH 别名删除（V0 设计 §5.4）相同：从会话树移除，不保留可启动的旧入口；已经打开的终端继续运行；附加设置随之失效，重新出现同一稳定键时按新条目处理。
+文件变化后自动重新读取。写坏的文件保留它上次有效的内容，并在状态栏说明。
+
+自动检测或外部来源的配置消失（软件卸载、发行版注销、WT 中删除）时，处理规则与 SSH 别名删除（V0 设计 §5.4）相同：从会话树移除，不保留可启动的旧入口；已经打开的终端继续运行；附加设置随之删除，重新出现同一稳定键时按新条目处理。有文件读不出来，或者 Windows Terminal 来源没有开启时，不能确定配置是否还在，所以不删。
 
 ## 4. 启动与进程生命周期
 
@@ -76,7 +78,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 ## 6. 界面入口
 
 - 标签栏“+”按钮旁的下拉菜单列出全部本地配置和最近使用的 SSH 会话，与 Windows Terminal 的新建标签菜单相同；“+”本身打开默认配置。
-- 命令：`terminal.new`（打开默认配置；它是窗口系统“新建标签”的默认命令，所以 `Ctrl+T` 和阶段 3.5 为终端内容新增的 `Ctrl+Shift+T` 都打开默认配置）、`terminal.newWithProfile`（快速输入选择配置）、`terminal.openProfile.1` … `.9`（`Ctrl+Shift+1` … `9`，按新建菜单中的顺序，与 Windows Terminal 一致）。
+- 命令：`terminal.new`（打开默认配置；它是窗口系统“新建标签”的默认命令，所以 `Ctrl+T` 和阶段 3.5 为终端内容新增的 `Ctrl+Shift+T` 都打开默认配置）、`terminal.newWithProfile`（快速输入选择配置）、`terminal.addProfile`（填名称、命令行和起始目录，新建一个配置）、`terminal.duplicateProfile`（同上，先填好当前终端的内容）、`terminal.openProfile.1` … `.9`（`Ctrl+Shift+1` … `9`，按新建菜单中的顺序，与 Windows Terminal 一致）。
 - 会话树中有“本地”分组，按来源和类型排列；右键：在新标签／新窗口中打开、设为默认、复制为新配置、隐藏、在资源管理器中打开起始目录。
 - 设置：`terminal.defaultProfile`、`terminal.closeOnExit`、`terminal.confirmOnKill`、`terminal.windowsTerminalProfiles.enabled`，以及每个配置的设置页（应用自建配置可编辑全部字段；其他来源只显示只读的命令行，可编辑附加的界面设置）。
 - 标签标题：默认显示配置名；是否允许 shell 通过 OSC 0／2 修改标题，与 SSH 终端共用设置。

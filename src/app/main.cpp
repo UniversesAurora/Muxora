@@ -1,5 +1,6 @@
 #include "app_commands.hpp"
 #include "layout_store.hpp"
+#include "platform/windows/system_probe.hpp"
 #include "scripting_setup.hpp"
 #include "ssh_setup.hpp"
 #include "startup_options.hpp"
@@ -44,7 +45,10 @@ int main(int argc, char* argv[])
     window_system::WindowManager windows;
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
-    muxora::TerminalSetup terminals(windows, workspace);
+    muxora::TerminalSetup terminals(windows, workspace, {
+        muxora::detectProfiles(muxora::SystemProbe()),
+        preferences.setting("terminal.windowsTerminalProfiles.enabled").toBool() ? muxora::ProfileCatalog::windowsTerminalFiles() : QStringList(),
+        userDirectory, preferences.setting("terminal.defaultProfile").toString()});
     muxora::SshSetup ssh(windows, workspace, terminals, qml);
     workspace.setContentFactory([&terminals, &ssh, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](
         const window_system::TabOptions& tab, window_system::PaneId pane) {

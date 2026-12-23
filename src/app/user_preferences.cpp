@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "user_preferences.hpp"
 
+#include "common/json_file.hpp"
 #include <jsonc/jsonc.hpp>
 
 #include <QCoreApplication>
@@ -10,76 +11,32 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QStandardPaths>
-#include <QStringDecoder>
 
 #include <algorithm>
 
 namespace muxora {
 namespace {
-constexpr qint64 maximumFileBytes = 1024 * 1024;
 constexpr qsizetype maximumRules = 4096;
 using window_system::CommandBinding;
 using Bindings = QVector<CommandBinding>;
-
-
 
 bool supportedLanguage(const QString& id)
 {
     return id == QStringLiteral("system") || id == QStringLiteral("zh_CN") || id == QStringLiteral("en");
 }
 
-// What a user file holds. One that does not exist has no bytes and an undefined value.
-struct UserFile {
-    QByteArray bytes;
-    QString text;
-    QJsonValue value{QJsonValue::Undefined};
-};
-
-bool readFile(const QString& path, UserFile& result, QString& error)
-{
-    if (!QFileInfo::exists(path)) return true;
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) { error = file.errorString(); return false; }
-    result.bytes = file.read(maximumFileBytes + 1);
-    if (result.bytes.size() > maximumFileBytes) { error = QCoreApplication::translate("WindowSystem", "The configuration file exceeds the 1 MiB limit."); return false; }
-    QStringDecoder decode(QStringDecoder::Utf8);
-    result.text = decode(result.bytes);
-    if (decode.hasError()) { error = QCoreApplication::translate("WindowSystem", "The configuration file is not UTF-8 text."); return false; }
-    const auto parsed = jsonc::parse(result.text);
-    if (!parsed.ok()) {
-        error = QCoreApplication::translate("WindowSystem", "Invalid JSON at line %1, column %2.").arg(parsed.errorLine).arg(parsed.errorColumn);
-        return false;
-    }
-    result.value = parsed.value;
-    return true;
-}
-
-bool writeFile(const QString& path, const QByteArray& bytes, QString& error)
-{
-    if (bytes.size() > maximumFileBytes) { error = QCoreApplication::translate("WindowSystem", "The configuration file exceeds the 1 MiB limit."); return false; }
-    if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-        error = QCoreApplication::translate("WindowSystem", "Cannot create the user configuration directory."); return false;
-    }
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
-        error = file.errorString(); return false;
-    }
-    return true;
-}
-
 // Changes these settings and nothing else in the file.
 bool saveSettings(const QString& path, const QList<QPair<QString, QJsonValue>>& settings, QString& error)
 {
-    UserFile file;
-    if (!readFile(path, file, error)) return false;
+    JsonFile file;
+    if (!file.read(path, &error)) return false;
     if (!file.value.isUndefined() && !file.value.isObject()) {
         error = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return false;
     }
     auto text = file.value.isUndefined() ? QStringLiteral("{}\n") : file.text;
     for (const auto& [id, value] : settings) text = *jsonc::setValue(text, {id}, value);
-    return writeFile(path, text.toUtf8(), error);
+    return JsonFile::write(path, text.toUtf8(), &error);
 }
 
 QString ruleCommand(const QJsonValue& rule)
@@ -173,11 +130,11 @@ QString resolveUserDirectory(const QString& explicitStateDirectory, const QStrin
 
 UserPreferences::UserPreferences(QString directory) : directory_(std::move(directory))
 {
-    UserFile file;
-    if (!readFile(QDir(directory_).filePath(QStringLiteral("settings.json")), file, settingsDiagnostic_)) return;
+    JsonFile file;
+    if (!file.read(QDir(directory_).filePath(QStringLiteral("settings.json")), &settingsDiagnostic_)) return;
     if (file.value.isUndefined()) return;
     if (!file.value.isObject()) { settingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "settings.json must contain a JSON object."); return; }
-    const auto settings = file.value.toObject();
+    const auto& settings = settings_ = file.value.toObject();
     auto appearance = interfaceAppearance_;
     const auto family = settings.value(QStringLiteral("workbench.fontFamily"));
     const auto size = settings.value(QStringLiteral("workbench.fontSize"));
@@ -233,9 +190,9 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
     if (!defaultsCaptured_) captureDefaultBindings(commands);
     keybindingsDiagnostic_.clear();
     keybindingsWritable_ = false;
-    UserFile file;
+    JsonFile file;
     // Remembered first: a file that is not valid need not be read again.
-    const bool read = readFile(keybindingsPath(), file, keybindingsDiagnostic_);
+    const bool read = file.read(keybindingsPath(), &keybindingsDiagnostic_);
     keybindingsBytes_ = file.bytes;
     if (!read) return false;
     const auto rules = file.value.toArray();
@@ -382,7 +339,7 @@ bool UserPreferences::saveKeybindings(const window_system::CommandRegistry& comm
     keybindingsDiagnostic_.clear();
     const auto text = withRules(keybindingsBytes_.isEmpty() ? keybindingsTemplate() : QString::fromUtf8(keybindingsBytes_), persistedRules_, userRules_);
     const auto bytes = text.toUtf8();
-    if (!writeFile(keybindingsPath(), bytes, keybindingsDiagnostic_)) return false;
+    if (!JsonFile::write(keybindingsPath(), bytes, &keybindingsDiagnostic_)) return false;
     keybindingsBytes_ = bytes;
     userRules_ = persistedRules_ = jsonc::parse(text).value.toArray();
     return true;
@@ -394,7 +351,7 @@ bool UserPreferences::keybindingsFileChanged() const
 {
     QFile file(keybindingsPath());
     if (!file.open(QIODevice::ReadOnly)) return file.exists() || !keybindingsBytes_.isEmpty();
-    return file.read(maximumFileBytes + 1) != keybindingsBytes_;
+    return file.read(JsonFile::maximumBytes + 1) != keybindingsBytes_;
 }
 
 } // namespace muxora

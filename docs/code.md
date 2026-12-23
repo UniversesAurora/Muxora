@@ -107,7 +107,7 @@
 | `src/terminal/` | 终端内容，以及终端另一头的连接要实现的接口 `TerminalTransport` |
 | `src/ssh/` | 和服务器的连接：登录、跳板、远端 Shell。只有这里用 libssh |
 | `src/sessions/` | 会话从哪里来，例如 OpenSSH 配置里的主机 |
-| `src/common/` | 几处都要用的小工具，例如监视文件 |
+| `src/common/` | 几处都要用的小工具：监视文件、读写用户的 JSON 文件 |
 | `src/platform/windows/` | Muxora 自己用到的 Windows 功能，例如伪控制台 |
 | `third_party/` | 固定版本的依赖和许可证 |
 

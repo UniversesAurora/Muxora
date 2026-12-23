@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MIT
+#include "terminal/profiles/profile_catalog.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+
+namespace {
+
+const TerminalProfile shell{u"cmd"_s, u"cmd"_s, u"\"C:\\Windows\\System32\\cmd.exe\""_s};
+const TerminalProfile other{u"pwsh"_s, u"PowerShell"_s, u"\"C:\\pwsh.exe\" -NoLogo"_s};
+
+} // namespace
+
+class ProfileCatalogTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(directory_->isValid());
+    }
+
+    void takesTheProfilesOfWindowsTerminal()
+    {
+        write(u"wt.json"_s, "{\n"
+              "// As Windows Terminal writes it.\n"
+              "'profiles': {\n"
+              "'defaults': {'startingDirectory': '~/work', 'environment': {'A': '1', 'B': '2'}},\n"
+              "'list': [\n"
+              "{'guid': '{1}', 'name': 'Tool', 'commandline': '%SystemRoot%\\\\tool.exe', 'environment': {'B': null}},\n"
+              "{'guid': '{2}', 'name': 'Hidden', 'commandline': 'x', 'hidden': true},\n"
+              "{'guid': '{3}', 'name': 'Found by itself', 'source': 'Windows.Terminal.Wsl'},\n"
+              "{'guid': '{4}', 'name': 'Administrator', 'commandline': 'x', 'elevate': true},\n"
+              "{'guid': '{5}', 'commandline': '%NoSuchVariable%', 'startingDirectory': 'C:\\\\'},\n"
+              "]\n"
+              "}\n"
+              "}\n");
+        const ProfileCatalog catalog({{shell}, {path(u"wt.json"_s), path(u"missing.json"_s)}, {}, {}});
+        QCOMPARE(catalog.problem(), QString());
+        QCOMPARE(ids(catalog), (QStringList{u"cmd"_s, u"windows-terminal:{1}"_s, u"windows-terminal:{5}"_s}));
+        const TerminalProfile& tool = catalog.profiles().at(1);
+        QCOMPARE(tool.name, u"Tool"_s);
+        QCOMPARE(tool.commandLine, qEnvironmentVariable("SystemRoot") + u"\\tool.exe"_s);
+        QCOMPARE(tool.directory, QDir::homePath() + u"/work"_s);
+        QCOMPARE(tool.environment, (QMap<QString, QString>{{u"A"_s, u"1"_s}, {u"B"_s, QString()}}));
+        QCOMPARE(catalog.profiles().at(2).commandLine, u"%NoSuchVariable%"_s);
+        QCOMPARE(catalog.profiles().at(2).directory, u"C:\\"_s);
+    }
+
+    void showsTheSameProgramOnce()
+    {
+        write(u"wt.json"_s, "{'profiles': [{'guid': '{1}', 'name': 'Mine', 'commandline': 'c:/WINDOWS/System32/cmd.exe'}]}");
+        write(u"terminals/elsewhere.json"_s, "{'commandLine': 'C:\\\\pwsh.exe', 'startingDirectory': 'C:\\\\'}");
+        const ProfileCatalog catalog({{shell, other}, {path(u"wt.json"_s)}, directory_->path(), {}});
+        // In the old place. One that starts elsewhere is not the same.
+        QCOMPARE(ids(catalog), (QStringList{u"windows-terminal:{1}"_s, u"pwsh"_s, u"own:elsewhere"_s}));
+        QCOMPARE(catalog.profiles().last().name, u"elsewhere"_s);
+        QVERIFY(catalog.find(u"cmd"_s)); // A saved tab may have it.
+    }
+
+    void obeysChangesToOthers()
+    {
+        write(u"terminal-profile-overrides.json"_s, "{'cmd': {'hidden': true}, 'pwsh': {'name': 'Work'}, 'gone': {'name': 'x'}}");
+        const ProfileCatalog catalog({{shell, other}, {}, directory_->path(), {}});
+        QCOMPARE(ids(catalog), QStringList{u"pwsh"_s});
+        QCOMPARE(catalog.profiles().first().name, u"Work"_s);
+        QCOMPARE(catalog.preferred()->id, u"pwsh"_s);
+        QVERIFY(catalog.find(u"cmd"_s));
+    }
+
+    void forgetsChangesToMissingProfiles()
+    {
+        const QByteArray before = "{\n  // Mine\n  'cmd': {'name': 'x'},\n  'gone': {'name': 'y'},\n  'windows-terminal:{1}': {'name': 'z'}\n}\n";
+        write(u"terminal-profile-overrides.json"_s, before);
+        write(u"terminals/broken.json"_s, "{");
+        const auto overrides = [this] {
+            QFile file(path(u"terminal-profile-overrides.json"_s));
+            return file.open(QIODevice::ReadOnly) ? file.readAll().replace('"', '\'') : QByteArray();
+        };
+        // Not while something cannot be read.
+        QVERIFY(!ProfileCatalog({{shell}, {}, directory_->path(), {}}).problem().isEmpty());
+        QCOMPARE(overrides(), before);
+        QVERIFY(QFile::remove(path(u"terminals/broken.json"_s)));
+        // Windows Terminal is not asked here, so nothing is known about it.
+        QCOMPARE(ProfileCatalog({{shell}, {}, directory_->path(), {}}).problem(), QString());
+        QVERIFY(!overrides().contains("gone"));
+        QVERIFY(overrides().contains("// Mine"));
+        QVERIFY(overrides().contains("windows-terminal"));
+        QCOMPARE(ProfileCatalog({{shell}, {path(u"wt.json"_s)}, directory_->path(), {}}).profiles().first().name, u"x"_s);
+        QVERIFY(!overrides().contains("windows-terminal"));
+    }
+
+    void prefersWhatWasChosen()
+    {
+        QCOMPARE(ProfileCatalog({{shell, other}, {}, {}, u"pwsh"_s}).preferred()->id, u"pwsh"_s);
+        QCOMPARE(ProfileCatalog({{shell, other}, {}, {}, u"gone"_s}).preferred()->id, u"cmd"_s);
+        QVERIFY(!ProfileCatalog({}).preferred());
+    }
+
+    void addsProfiles()
+    {
+        ProfileCatalog catalog({{shell}, {}, directory_->path(), {}});
+        QString error;
+        QVERIFY(catalog.add({{}, u"My: Tool"_s, u"tool.exe -x"_s, u"C:\\"_s, {{u"A"_s, u"1"_s}, {u"B"_s, {}}}}, &error));
+        QVERIFY(catalog.add({{}, u"My: Tool"_s, u"tool.exe -y"_s}, &error));
+        QCOMPARE(ids(catalog), (QStringList{u"cmd"_s, u"own:my-tool-2"_s, u"own:my-tool"_s}));
+        const ProfileCatalog again({{shell}, {}, directory_->path(), {}});
+        QCOMPARE(again.profiles(), catalog.profiles());
+        QCOMPARE(again.find(u"own:my-tool"_s)->directory, u"C:\\"_s);
+    }
+
+    void followsChanges()
+    {
+        write(u"wt.json"_s, windowsTerminal("one"));
+        ProfileCatalog catalog({{shell}, {path(u"wt.json"_s)}, directory_->path(), {}});
+        QSignalSpy changed(&catalog, &ProfileCatalog::changed);
+        write(u"wt.json"_s, windowsTerminal("two"));
+        QTRY_COMPARE(catalog.profiles().last().name, u"two"_s);
+        // The directory was not there before.
+        write(u"terminals/mine.json"_s, "{'commandLine': 'mine.exe'}");
+        QTRY_COMPARE(catalog.profiles().last().id, u"own:mine"_s);
+        QVERIFY(QFile::remove(path(u"terminals/mine.json"_s)));
+        QTRY_COMPARE(catalog.profiles().size(), 2);
+
+        // Of a file that is not valid, what it had before stays.
+        write(u"wt.json"_s, "{\n");
+        QTRY_VERIFY(catalog.problem().contains(u"wt.json"_s));
+        QCOMPARE(catalog.profiles().last().name, u"two"_s);
+        write(u"wt.json"_s, windowsTerminal("three"));
+        QTRY_COMPARE(catalog.profiles().last().name, u"three"_s);
+        QCOMPARE(catalog.problem(), QString());
+    }
+
+    void neverWritesToWindowsTerminal()
+    {
+        write(u"wt.json"_s, windowsTerminal("one"));
+        const QFileInfo before(path(u"wt.json"_s));
+        const auto modified = before.lastModified();
+        ProfileCatalog catalog({{shell}, {path(u"wt.json"_s)}, directory_->path(), {}});
+        QString error;
+        QVERIFY(catalog.add({{}, u"one"_s, u"x"_s}, &error));
+        write(u"terminal-profile-overrides.json"_s, "{'windows-terminal:{1}': {'hidden': true}}");
+        QTRY_VERIFY(!ids(catalog).contains(u"windows-terminal:{1}"_s));
+        QCOMPARE(QFileInfo(path(u"wt.json"_s)).lastModified(), modified);
+        QFile file(path(u"wt.json"_s));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), windowsTerminal("one").replace('\'', '"'));
+    }
+
+private:
+    QString path(const QString& name) const { return directory_->filePath(name); }
+    // Quotes are ' in the text, which moc can read, and " in the file.
+    void write(const QString& name, QByteArray text)
+    {
+        text.replace('\'', '"');
+        QVERIFY(QDir().mkpath(QFileInfo(path(name)).absolutePath()));
+        QFile file(path(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(text), text.size());
+    }
+    static QByteArray windowsTerminal(const QByteArray& name)
+    {
+        return "{'profiles': {'list': [{'guid': '{1}', 'commandline': 'x.exe', 'name': '" + name + "'}]}}";
+    }
+    static QStringList ids(const ProfileCatalog& catalog)
+    {
+        QStringList result;
+        for (const TerminalProfile& profile : catalog.profiles())
+            result << profile.id;
+        return result;
+    }
+
+    std::unique_ptr<QTemporaryDir> directory_;
+};
+
+QTEST_GUILESS_MAIN(ProfileCatalogTest)
+#include "profile_catalog_test.moc"

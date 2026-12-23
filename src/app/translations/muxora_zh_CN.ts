@@ -424,6 +424,30 @@ Files and transfers are layout placeholders.</source>
         <translation>新建终端：%1</translation>
     </message>
     <message>
+        <source>Add a terminal</source>
+        <translation>添加终端</translation>
+    </message>
+    <message>
+        <source>Command line</source>
+        <translation>命令行</translation>
+    </message>
+    <message>
+        <source>Start in (your own folder when empty)</source>
+        <translation>起始目录（留空为用户文件夹）</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>Add a terminal…</source>
+        <translation>添加终端…</translation>
+    </message>
+    <message>
+        <source>Add a terminal like this one…</source>
+        <translation>照这个终端添加一个…</translation>
+    </message>
+    <message>
         <source>Copy from the terminal</source>
         <translation>从终端复制</translation>
     </message>
@@ -599,9 +623,6 @@ It is remembered, and you are warned should it ever change.</source>
         <source>The connection to %1 was lost.</source>
         <translation>和 %1 的连接断开了。</translation>
     </message>
-</context>
-<context>
-    <name>WindowSystem</name>
     <message>
         <source>The configuration file exceeds the 1 MiB limit.</source>
         <translation>配置文件超过 1 MiB 限制。</translation>
@@ -618,6 +639,9 @@ It is remembered, and you are warned should it ever change.</source>
         <source>Cannot create the user configuration directory.</source>
         <translation>无法创建用户配置目录。</translation>
     </message>
+</context>
+<context>
+    <name>WindowSystem</name>
     <message>
         <source>settings.json must contain a JSON object.</source>
         <translation>settings.json 必须是 JSON 对象。</translation>

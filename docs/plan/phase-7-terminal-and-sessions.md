@@ -54,25 +54,11 @@ U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用�
 
 **为什么先做本地终端**：不依赖网络和服务器，就能在真实应用中验证终端显示、输入、选区、复制粘贴、标题、链接、搜索，以及窗口系统的按键优先级、可见性通知、跨窗口移动不重建会话。SSH 终端（7.6）复用这里的终端内容控件，只替换传输层。
 
-### 7.3b 自建配置、附加设置与 Windows Terminal 来源
-
-`src/terminal/profiles/` 能检测本机的 shell。这一步加上其余来源（设计 §3）。JSONC 用 `modules/jsonc` 读。
-
-**实现**：
-
-1. `TerminalProfile` 加来源、起始目录、图标、环境变量和是否可编辑；配置 ID 不变，仍是附加设置和已保存标签的键。
-2. Windows Terminal 来源：读取设计 §3 中的路径，只取 `profiles.list` 中未隐藏的项；监听文件变化（与 SSH config 相同的父目录监听与去抖动）；**从不写入该文件**。
-3. 去重：按规范化后的命令行（小写、去掉多余空格和引号、展开环境变量）比较；保留优先级“应用自建 > Windows Terminal > 自动检测”的那一个，详情中列出所有来源。
-4. 附加设置：`User/terminal-profile-overrides.json`，键为配置 ID，值为显示名、分组、图标、隐藏、终端外观；配置消失时按设计 §3 删除对应附加设置（原子提交）。
-5. 自建配置：`User/terminals/<稳定 ID>.json`；“复制为新配置”从任意来源生成一个可编辑的副本。
-
-**测试**：Windows Terminal 来源的解析、隐藏项、文件变化、文件损坏（保留上次有效结果并报告）；去重优先级；附加设置随配置消失而删除；**只读保证**：对 Windows Terminal 设置文件执行全部操作（读取、刷新、隐藏、附加设置、删除附加设置）后，文件字节与修改时间不变。
-
 ### 7.3c 终端行为的设置项
 
 终端窗格（`src/terminal/terminal_pane.cpp`）按默认值工作：选中即复制，右键和中键粘贴，多行粘贴和关闭时询问，正常退出就关闭。这一步让它们可以改，前置：阶段 4 的设置注册表。
 
-1. `terminal.copyOnSelect`、`terminal.rightClickBehavior`（`paste`／`menu`）、`terminal.confirmMultilinePaste`、`terminal.closeOnExit`（`graceful`／`always`／`never`）、`terminal.confirmOnKill`、`terminal.defaultProfile`、`terminal.windowsTerminalProfiles.enabled`。
+1. `terminal.copyOnSelect`、`terminal.rightClickBehavior`（`paste`／`menu`）、`terminal.confirmMultilinePaste`、`terminal.closeOnExit`（`graceful`／`always`／`never`）、`terminal.confirmOnKill`；`terminal.defaultProfile` 和 `terminal.windowsTerminalProfiles.enabled` 只在启动时从 `settings.json` 读一次，改成随时生效。
 2. 标签标题：`terminal.tabTitle` 模板，默认 `${profile}`；是否允许 OSC 0／2 修改标题由 `terminal.allowTitleChange` 决定。
 
 **测试**：每个设置项改变窗格的行为；默认配置变化后“+”跟随。
@@ -97,7 +83,7 @@ U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用�
 1. “+”旁的下拉按“检测到的 shell”“自建”“Windows Terminal”分组，加上最近的 SSH 会话（7.4 之后）和“设置…”。
 2. 命令 `terminal.newWithProfile`（快速输入选择配置）。
 3. 会话树“本地”分组（7.4 的会话树完成后）；右键菜单按设计 §6。
-4. 每个配置的详情／设置页：自建配置可编辑全部字段；其他来源只读显示命令行与来源，只能编辑附加的界面设置。
+4. 每个配置的详情／设置页：自建配置可编辑全部字段；其他来源只读显示命令行与来源，只能编辑附加的界面设置。`src/terminal/profiles/profile_catalog.cpp` 已经读取附加设置里的隐藏和显示名，还要加分组、图标和外观；合并掉的相同配置在详情里列出它们的来源。
 
 **测试**：菜单分组与顺序；只读配置的设置页没有可编辑的命令行字段。
 

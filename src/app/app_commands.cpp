@@ -39,8 +39,12 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
                 return !addPlaceholderTab(windows, ctx.window, {title, type, {}}, ctx.group).isNull();
             }, {"file", "newTab"}, creationOrder++});
     }
-    windows.setTabCreationCommands("terminal.new",
-        terminals.creationCommands() + QStringList{"ssh.connect", "host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
+    const auto offerTabs = [&windows, &terminals] {
+        windows.setTabCreationCommands("terminal.new",
+            terminals.creationCommands() + QStringList{"ssh.connect", "host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
+    };
+    offerTabs();
+    QObject::connect(&terminals, &TerminalSetup::creationCommandsChanged, &windows, offerTabs);
     windows.commands().add({"layout.save", QCoreApplication::translate("Muxora", "Save workspace layout"), "file", QKeySequence("Ctrl+S"), {},
         [&windows, &layout](const window_system::CommandContext& ctx) { const auto ok = layout.save(); windows.setStatus(ctx.window, ok ? QCoreApplication::translate("Muxora", "Layout saved") : QCoreApplication::translate("Muxora", "Failed to save layout")); return ok; }, {"file"}, 40});
     windows.commands().add({"application.exit", QCoreApplication::translate("Muxora", "Exit"), "file", QKeySequence(QKeySequence::Quit),

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QMap>
 #include <QString>
 
 namespace muxora {
@@ -12,6 +13,8 @@ struct TerminalProfile {
     QString id; // Stays the same for the same shell: "pwsh", "wsl:{GUID}".
     QString name;
     QString commandLine;
+    QString directory = {};                 // To start in; empty for the user's.
+    QMap<QString, QString> environment = {}; // On top of the usual; empty takes away.
 
     friend bool operator==(const TerminalProfile&, const TerminalProfile&) = default;
 };

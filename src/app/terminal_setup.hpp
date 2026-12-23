@@ -1,8 +1,9 @@
 #pragma once
 
-#include "terminal/profiles/local_profiles.hpp"
+#include "terminal/profiles/profile_catalog.hpp"
 #include "terminal/terminal_session.hpp"
 
+#include <window_system/command_registry.hpp>
 #include <window_system/quick_workspace.hpp>
 
 #include <QObject>
@@ -17,7 +18,8 @@ class TerminalSetup final : public QObject {
     Q_OBJECT
 
 public:
-    TerminalSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace);
+    TerminalSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace,
+                  ProfileCatalog::Sources profiles);
 
     // Null for content that is not a terminal.
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
@@ -27,14 +29,21 @@ public:
     // One for each shell, in the order of menus.
     [[nodiscard]] const QStringList& creationCommands() const { return creationCommands_; }
 
+signals:
+    void creationCommandsChanged();
+
 private:
     void registerCommands();
+    void offerProfiles();
+    bool open(const window_system::CommandContext& context, const QString& profile);
+    // Asks for its parts, which start as those of the original.
+    void addProfile(const TerminalProfile& original);
     [[nodiscard]] bool mayClose();
     void askToPaste(window_system::PaneId pane, const QString& text);
 
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
-    QList<TerminalProfile> profiles_;
+    ProfileCatalog profiles_;
     QStringList creationCommands_;
     QVector<window_system::PaneId> closeApproved_;
 };
