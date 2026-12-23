@@ -1096,8 +1096,32 @@ Closing ends these programs.</source>
 Closing ends these programs.</translation>
     </message>
     <message>
+        <source>Find in the terminal</source>
+        <translation>Find in the terminal</translation>
+    </message>
+    <message>
+        <source>Go to the next place found below</source>
+        <translation>Go to the next place found below</translation>
+    </message>
+    <message>
+        <source>Go to the next place found above</source>
+        <translation>Go to the next place found above</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Find</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>Close</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>Nothing found</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 of %2</translation>
     </message>
     <message>
         <source>Paste several lines?</source>

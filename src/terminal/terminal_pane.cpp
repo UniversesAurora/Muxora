@@ -65,7 +65,8 @@ TerminalPane::~TerminalPane()
 
 QVariantMap TerminalPane::contextKeys() const
 {
-    return {{QStringLiteral("contentCapturesKeys"), true}, {QStringLiteral("terminalFocus"), true}};
+    return {{QStringLiteral("contentCapturesKeys"), true}, {QStringLiteral("terminalFocus"), true},
+            {QStringLiteral("terminalFind"), finding_}};
 }
 
 bool TerminalPane::event(QEvent* event)

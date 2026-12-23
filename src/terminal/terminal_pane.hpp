@@ -26,7 +26,7 @@ struct TerminalBehavior {
 // size, and again when the user presses Enter after the end.
 class TerminalPane final : public QQuickItem {
     Q_OBJECT
-    Q_PROPERTY(QVariantMap windowSystemContextKeys READ contextKeys CONSTANT)
+    Q_PROPERTY(QVariantMap windowSystemContextKeys READ contextKeys)
 
 public:
     static constexpr double usualFontSize = 12; // In points, as Windows Terminal.
@@ -39,6 +39,9 @@ public:
     [[nodiscard]] QVariantMap contextKeys() const;
     [[nodiscard]] const TerminalBehavior& behavior() const { return behavior_; }
     void setBehavior(const TerminalBehavior& behavior) { behavior_ = behavior; }
+
+    // Whether something is being looked for; terminalFind in contextKeys().
+    void setFinding(bool finding) { finding_ = finding; }
 
     // Where and how TerminalBehavior says.
     bool startLog(QString* error) { return session_->startLog(behavior_.log, error); }
@@ -74,6 +77,7 @@ private:
     QList<QPointer<TerminalPane>> companions_;
     QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.
     bool started_ = false;
+    bool finding_ = false;
 };
 
 } // namespace muxora

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Terminals in a real workspace with a real cmd.exe. Nothing here may copy:
 // the clipboard is the user's.
+#include "terminal_find.hpp"
 #include "terminal_setup.hpp"
 
 #include "terminal/terminal_pane.hpp"
@@ -12,6 +13,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QQmlEngine>
 #include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QTest>
@@ -70,6 +72,7 @@ private slots:
         const TerminalProfile cmd{u"cmd"_s, u"cmd"_s, u"\"%1\\System32\\cmd.exe\" /d"_s.arg(systemRoot_)};
         TerminalSetup::declareSettings(manager_->settings());
         terminals_ = new TerminalSetup(*manager_, *workspace_, {cmd}, directory_->path());
+        TerminalFind::addCommands(*manager_, *workspace_, engine_);
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
         tab_ = open();
@@ -148,6 +151,34 @@ private slots:
         QTest::keyClick(menu(), Qt::Key_Down);
         QTest::keyClick(menu(), Qt::Key_Return);
         QTRY_VERIFY(text(tab_).contains(u">pastedpasted"_s));
+    }
+
+    void findsText()
+    {
+        type(tab_, u"echo Needle & echo needles"_s);
+        QTRY_VERIFY(text(tab_).contains(u"\nneedles"_s));
+        auto* pane = terminal(tab_);
+        auto* window = pane->window();
+        const auto progress = [pane] { return pane->view().searchProgress(); };
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+        auto* bar = pane->findChild<QQuickItem*>(u"TerminalFindBar"_s);
+        QVERIFY(bar);
+        for (const char c : {'n', 'e', 'e', 'd', 'l', 'e'})
+            QTest::keyClick(window, c);
+        // Twice in the command and once in each line of output.
+        QTRY_COMPARE(progress(), (terminal_core::SearchProgress{4, 0, true}));
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(progress().current, 1);
+        QTest::keyClick(window, Qt::Key_F3);
+        QCOMPARE(progress().current, 2);
+        QTest::keyClick(window, Qt::Key_Return, Qt::ShiftModifier);
+        QCOMPARE(progress().current, 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(progress(), terminal_core::SearchProgress());
+        QVERIFY(pane->view().hasActiveFocus());
+        // F3 is the program's again: cmd brings back the last command.
+        QTest::keyClick(window, Qt::Key_F3);
+        QTRY_VERIFY(text(tab_).endsWith(u">echo Needle & echo needles"_s));
     }
 
     void picksAProfile()
@@ -398,6 +429,7 @@ private:
     const QString systemRoot_ = qEnvironmentVariable("SystemRoot");
     QByteArray prompt_;
     std::unique_ptr<QTemporaryDir> directory_;
+    QQmlEngine engine_;
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;
     TerminalSetup* terminals_ = nullptr;

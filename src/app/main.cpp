@@ -6,6 +6,7 @@
 #include "ssh_setup.hpp"
 #include "startup_options.hpp"
 #include "state_paths.hpp"
+#include "terminal_find.hpp"
 #include "terminal_setup.hpp"
 #include "user_preferences.hpp"
 #include "workspace_host/quick_placeholder.hpp"
@@ -51,6 +52,7 @@ int main(int argc, char* argv[])
     muxora::SshSetup::declareSettings(windows.settings());
     preferences.keep(windows.settings());
     muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory);
+    muxora::TerminalFind::addCommands(windows, workspace, qml);
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory);
     workspace.setContentFactory([&terminals, &ssh, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](
         const window_system::TabOptions& tab, window_system::PaneId pane) {

@@ -1094,8 +1094,32 @@ Closing ends these programs.</source>
 关闭会结束这些程序。</translation>
     </message>
     <message>
+        <source>Find in the terminal</source>
+        <translation>在终端中查找</translation>
+    </message>
+    <message>
+        <source>Go to the next place found below</source>
+        <translation>转到下面的下一处</translation>
+    </message>
+    <message>
+        <source>Go to the next place found above</source>
+        <translation>转到上面的下一处</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>查找</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>没有找到</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>第 %1 处，共 %2 处</translation>
     </message>
     <message>
         <source>Paste several lines?</source>
