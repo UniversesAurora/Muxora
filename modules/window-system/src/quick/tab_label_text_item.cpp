@@ -108,8 +108,8 @@ struct ShapedText {
 std::shared_ptr<ShapedText> shapeText(const TabLabelPresentation& label, TabTextRole role)
 {
     auto result = std::make_shared<ShapedText>();
-    QString source = initialOnly(label, role)
-        ? label.state.title.left(1).toUpper() : label.state.title.left(maximumSourceUnits);
+    QString source = label.state.title.left(maximumSourceUnits);
+    if (initialOnly(label, role)) source = tabTitleInitial(source);
     source.replace(QLatin1Char('\r'), QLatin1Char(' '));
     source.replace(QLatin1Char('\n'), QLatin1Char(' '));
     source.replace(QLatin1Char('\t'), QLatin1Char(' '));

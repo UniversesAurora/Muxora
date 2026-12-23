@@ -2,6 +2,7 @@
 // The strip, foreground and label values a controller publishes: what they
 // describe on every side, and that they outlive the controller.
 #include "tab_strip_harness.hpp"
+#include "style/tab_label_text.hpp"
 
 #include <QGuiApplication>
 #include <QTest>
@@ -11,6 +12,26 @@ using namespace window_system;
 class TabLabelPresentationTest final : public QObject {
     Q_OBJECT
 private slots:
+    void compactTitlesUseTheWholeFirstGrapheme_data()
+    {
+        QTest::addColumn<QString>("title");
+        QTest::addColumn<QString>("initial");
+        QTest::newRow("empty") << QString() << QString();
+        QTest::newRow("capitalization") << QStringLiteral("deploy") << QStringLiteral("D");
+        QTest::newRow("emoji") << QStringLiteral("\U0001F680\u90E8\u7F72") << QStringLiteral("\U0001F680");
+        QTest::newRow("supplementary-han") << QStringLiteral("\U00020000\u5B57") << QStringLiteral("\U00020000");
+        QTest::newRow("combining-mark") << QStringLiteral("e\u0301dit") << QStringLiteral("E\u0301");
+        QTest::newRow("joined-emoji") << QStringLiteral("\U0001F469\u200D\U0001F4BB work")
+            << QStringLiteral("\U0001F469\u200D\U0001F4BB");
+    }
+
+    void compactTitlesUseTheWholeFirstGrapheme()
+    {
+        QFETCH(QString, title);
+        QFETCH(QString, initial);
+        QCOMPARE(tabTitleInitial(title), initial);
+    }
+
     void foregroundFramesOwnLocalAndIncomingDragData()
     {
         for (auto side : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right}) {

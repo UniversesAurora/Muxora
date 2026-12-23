@@ -4,10 +4,18 @@
 #include "tab_label_presentation.hpp"
 #include "tab_visual_style.hpp"
 
+#include <QTextBoundaryFinder>
 #include <algorithm>
 #include <cmath>
 
 namespace window_system {
+
+[[nodiscard]] inline QString tabTitleInitial(QStringView title)
+{
+    QTextBoundaryFinder boundaries(QTextBoundaryFinder::Grapheme, title);
+    const auto end = boundaries.toNextBoundary();
+    return end > 0 ? title.first(end).toString().toUpper() : QString{};
+}
 
 [[nodiscard]] inline QColor tabLabelBackgroundColor(const TabLabelPresentation& label,
                                                      const TabPalette& palette)
