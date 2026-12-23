@@ -8,8 +8,6 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
-#include <QThread>
-#include <memory>
 
 using namespace window_system;
 
@@ -50,7 +48,7 @@ private slots:
     void newFileExplainsItself();
     void errorsTellWhere();
     void writeFailureIsReported();
-    void aFileInUseForAMomentIsStillSaved();
+    void everyOneOfManyChangesIsSaved();
     void portableAndVsCodeChordSpellingsAreAccepted();
     void removalRulesMatchExplicitArguments_data();
     void removalRulesMatchExplicitArguments();
@@ -74,21 +72,15 @@ void UserPreferencesTest::languageIsIndependentAndPreservesOtherSettings()
     QVERIFY(!QFileInfo::exists(root.filePath("window-layout.json")));
 }
 
-// As by QFileSystemWatcher, which has a look after each change beside it.
-void UserPreferencesTest::aFileInUseForAMomentIsStillSaved()
+// Watching the file for changes by others must not get in the way of saving it.
+void UserPreferencesTest::everyOneOfManyChangesIsSaved()
 {
     QTemporaryDir root; QVERIFY(root.isValid());
-    const auto path = root.filePath("settings.json");
-    QVERIFY(write(path, R"({"workbench.language":"zh_CN"})"));
     muxora::UserPreferences preferences(root.path());
-    QFile other(path);
-    QVERIFY(other.open(QIODevice::ReadOnly));
-    const std::unique_ptr<QThread> reader(QThread::create([&other] { QThread::msleep(20); other.close(); }));
-    reader->start();
-    const bool saved = preferences.saveLanguage("en");
-    reader->wait();
-    QVERIFY2(saved, qPrintable(preferences.diagnostic()));
-    QVERIFY(read(path).contains("en"));
+    for (int i = 0; i < 100; ++i) {
+        for (const auto& language : {QStringLiteral("en"), QStringLiteral("zh_CN")})
+            QVERIFY2(preferences.saveLanguage(language), qPrintable(preferences.diagnostic()));
+    }
 }
 
 void UserPreferencesTest::interfaceChoicesPersistIndependentlyOfLayouts()

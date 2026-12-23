@@ -11,8 +11,10 @@ WatchedFiles::WatchedFiles(QObject* parent)
 {
     settle_.setSingleShot(true);
     settle_.setInterval(200); // Editors write a file in several steps.
+    connect(&watcher_, &decltype(watcher_)::directoryChanged, &settle_, qOverload<>(&QTimer::start));
+#ifndef Q_OS_WIN
     connect(&watcher_, &QFileSystemWatcher::fileChanged, &settle_, qOverload<>(&QTimer::start));
-    connect(&watcher_, &QFileSystemWatcher::directoryChanged, &settle_, qOverload<>(&QTimer::start));
+#endif
     connect(&settle_, &QTimer::timeout, this, &WatchedFiles::changed);
 }
 
@@ -23,8 +25,10 @@ bool WatchedFiles::watch(const QStringList& files)
     QStringList paths;
     for (const QString& file : files) {
         const QFileInfo info(file);
+#ifndef Q_OS_WIN // Elsewhere a directory does not tell about what is written into its files.
         if (info.exists())
             paths << info.absoluteFilePath();
+#endif
         QString directory = info.absolutePath();
         while (!QFileInfo::exists(directory) && !QDir(directory).isRoot())
             directory = QFileInfo(directory).absolutePath();
@@ -32,7 +36,10 @@ bool WatchedFiles::watch(const QStringList& files)
             paths << directory;
     }
     paths.removeDuplicates();
-    const QStringList watched = watcher_.files() + watcher_.directories();
+    QStringList watched = watcher_.directories();
+#ifndef Q_OS_WIN
+    watched += watcher_.files();
+#endif
     QStringList added, gone;
     std::ranges::copy_if(paths, std::back_inserter(added), [&](const QString& path) { return !watched.contains(path); });
     std::ranges::copy_if(watched, std::back_inserter(gone), [&](const QString& path) { return !paths.contains(path); });

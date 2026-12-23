@@ -1,7 +1,5 @@
 #include "file_replace.hpp"
 
-#include "common/save_file.hpp"
-
 #include <QDir>
 #include <QFile>
 #include <QTemporaryFile>
@@ -57,12 +55,7 @@ Replaced replaceFile(const QString& path, const QByteArray& bytes, const std::op
     }
     // Only what was taken away tells for sure what was there.
     const QString old = name + QStringLiteral(".old");
-    bool replaced = false;
-    untilReplaced([&] {
-        replaced = ReplaceFileW(target.c_str(), file.c_str(), native(old).c_str(), 0, nullptr, nullptr);
-        return replaced || !QFile::exists(path);
-    });
-    if (!replaced) {
+    if (!ReplaceFileW(target.c_str(), file.c_str(), native(old).c_str(), 0, nullptr, nullptr)) {
         // It may have got as far as taking the old one away.
         if (!QFile::exists(path))
             MoveFileExW(native(old).c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH);

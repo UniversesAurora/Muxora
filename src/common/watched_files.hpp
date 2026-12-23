@@ -1,9 +1,14 @@
 #pragma once
 
-#include <QFileSystemWatcher>
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
+
+#ifdef Q_OS_WIN
+#include "platform/windows/directory_watcher.hpp"
+#else
+#include <QFileSystemWatcher>
+#endif
 
 namespace muxora {
 
@@ -24,7 +29,11 @@ signals:
     void changed();
 
 private:
+#ifdef Q_OS_WIN
+    windows::DirectoryWatcher watcher_;
+#else
     QFileSystemWatcher watcher_;
+#endif
     QTimer settle_;
 };
 
