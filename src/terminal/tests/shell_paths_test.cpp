@@ -3,6 +3,7 @@
 #include "terminal/profiles/shell_paths.hpp"
 
 #include <QHash>
+#include <QProcess>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -49,6 +50,9 @@ private slots:
         QTest::newRow("wsl not a drive") << wsl << u"/mnt/data/a"_s << u"\\\\wsl.localhost\\My Linux\\mnt\\data\\a"_s;
         QTest::newRow("wsl as windows") << wsl << u"\\\\wsl.localhost\\My Linux\\srv"_s << u"\\\\wsl.localhost\\My Linux\\srv"_s;
         QTest::newRow("wsl backslash") << wsl << u"/home/a\\b"_s << QString();
+        QTest::newRow("wsl, long option") << u"wsl.exe --user u --distribution Arch"_s << u"/srv"_s << u"\\\\wsl.localhost\\Arch\\srv"_s;
+        QTest::newRow("wsl by id") << u"wsl.exe --distribution-id {1}"_s << u"/srv"_s << u"\\\\wsl.localhost\\Debian\\srv"_s;
+        QTest::newRow("wsl command with options") << u"wsl.exe -- ssh -d x"_s << u"/srv"_s << u"\\\\wsl.localhost\\Debian\\srv"_s;
         QTest::newRow("default wsl") << u"wsl.exe"_s << u"/srv"_s << u"\\\\wsl.localhost\\Debian\\srv"_s;
         QTest::newRow("git drive") << git << u"/c/Users/u"_s << u"C:\\Users\\u"_s;
         QTest::newRow("git own") << git << u"/etc"_s << u"C:\\Program Files\\Git\\etc"_s;
@@ -71,15 +75,25 @@ private slots:
         QTEST(ShellPaths(shell, FakeSystem()).toWindows(reported), "directory");
     }
 
+    void keepsTheUserOfWsl()
+    {
+        const auto target = [](const QString& command) { return wslTarget(QProcess::splitCommand(command).sliced(1)); };
+        QCOMPARE(target(u"wsl.exe --cd ~ -u root --distribution Arch"_s),
+                 (QStringList{u"-u"_s, u"root"_s, u"--distribution"_s, u"Arch"_s}));
+        QCOMPARE(target(u"wsl.exe ~ -d Arch --exec sh -u x"_s), (QStringList{u"-d"_s, u"Arch"_s}));
+        QCOMPARE(target(u"wsl.exe"_s), QStringList());
+    }
+
     void startsWslInADirectory()
     {
         const ShellPaths paths(wsl, FakeSystem());
-        const QString start = u"\"C:\\Windows\\System32\\wsl.exe\" -d \"My Linux\" --cd "_s;
         QVERIFY(!paths.followsWorkingDirectory());
-        QCOMPARE(paths.startingIn(u"\\\\wsl.localhost\\My Linux\\home\\a b"_s), start + u"\"/home/a b\""_s);
-        QCOMPARE(paths.startingIn(u"C:\\"_s), start + u"\"C:/\""_s);
+        const QString command = paths.startingIn(u"WHERE"_s);
+        QVERIFY(command.startsWith(wsl + u" --exec sh -c "_s));
+        QCOMPARE(QProcess::splitCommand(command).size(), 9); // The script is one argument.
+        QVERIFY(command.contains(u"$WHERE"_s));
         // Whoever wrote another command knows where it is to start.
-        QCOMPARE(ShellPaths(u"wsl.exe -- top"_s, FakeSystem()).startingIn(u"C:\\"_s), u"wsl.exe -- top"_s);
+        QCOMPARE(ShellPaths(u"wsl.exe -- top"_s, FakeSystem()).startingIn(u"WHERE"_s), u"wsl.exe -- top"_s);
         QVERIFY(ShellPaths(cmd, FakeSystem()).followsWorkingDirectory());
     }
 };

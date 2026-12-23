@@ -10,10 +10,10 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
-#include <QFileInfo>
 #include <QPointer>
 #include <QProcess>
 #include <QUrl>
+#include <qt_windows.h>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -28,19 +28,34 @@ const auto contentType = u"terminal.local"_s;
 const auto profileKey = u"profile"_s;
 const auto directoryKey = u"directory"_s; // Where the shell is, as Windows names it.
 
+// Of the file itself, zero when there is none. Qt would follow a shortcut, which
+// can lead to any server, and Windows would log in there.
+DWORD attributesOf(const QString& path)
+{
+    const DWORD attributes = GetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(path).utf16()));
+    return attributes == INVALID_FILE_ATTRIBUTES ? 0 : attributes;
+}
+
 LocalProgram programFor(const TerminalProfile& profile, const QString& directory)
 {
     LocalProgram program{profile.commandLine, QDir::homePath()};
     const ShellPaths paths(profile.commandLine, SystemProbe());
-    if (!directory.isEmpty() && !paths.followsWorkingDirectory())
-        program.commandLine = paths.startingIn(directory); // Looking for it would wait for WSL to start.
-    else if (const QString& wanted = directory.isEmpty() ? profile.directory : directory; QFileInfo(wanted).isDir())
-        program.workingDirectory = wanted;
+    // Looking for the last one in WSL would wait until that has started.
+    for (const QString& wanted : {profile.directory, paths.followsWorkingDirectory() ? directory : QString()}) {
+        if (attributesOf(wanted) & FILE_ATTRIBUTE_DIRECTORY)
+            program.workingDirectory = wanted;
+    }
     program.environment.insert(u"TERM_PROGRAM"_s, u"Muxora"_s);
     program.environment.insert(u"COLORTERM"_s, u"truecolor"_s);
     // The names of variables that WSL takes over.
     QStringList shared = program.environment.value(u"WSLENV"_s).split(u':', Qt::SkipEmptyParts);
     shared << u"TERM_PROGRAM"_s << u"COLORTERM"_s;
+    if (!directory.isEmpty() && !paths.followsWorkingDirectory()) {
+        const auto variable = u"MUXORA_DIRECTORY"_s;
+        program.commandLine = paths.startingIn(variable);
+        program.environment.insert(variable, directory);
+        shared << variable + u"/up"_s; // Only on the way there, as a path.
+    }
     program.environment.insert(u"WSLENV"_s, shared.join(u':'));
     // The prompt is all that cmd can be told to do. It looks as before, and
     // reports the directory and where the prompt starts and ends.
@@ -401,11 +416,12 @@ void TerminalSetup::openLink(PaneId pane, const QString& address)
     }
     if (scheme == u"file") {
         const TerminalProfile* profile = profiles_.find(windows_.paneOptions(pane).state.value(profileKey).toString());
-        const QFileInfo file(profile ? ShellPaths(profile->commandLine, SystemProbe()).toWindows(address) : QString());
-        if (file.isDir())
-            QDesktopServices::openUrl(QUrl::fromLocalFile(file.filePath()));
-        else if (file.exists())
-            showInExplorer(file.filePath()); // Opening it could run it.
+        const QString file = profile ? ShellPaths(profile->commandLine, SystemProbe()).toWindows(address) : QString();
+        const DWORD attributes = attributesOf(file);
+        if (attributes & FILE_ATTRIBUTE_DIRECTORY && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(file));
+        else if (attributes)
+            showInExplorer(file); // Opening it could run it, or lead to another computer.
         else
             tell(QCoreApplication::translate("Muxora", "This file is not on this computer: %1").arg(address));
         return;

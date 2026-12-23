@@ -198,6 +198,17 @@ private slots:
         QVERIFY(manager_->restoreLayout(manager_->saveLayout()).ok);
         QTRY_VERIFY(terminal(pane) && text(pane).contains(QDir::toNativeSeparators(QDir::homePath()) + u'>', Qt::CaseInsensitive));
         QTRY_VERIFY(text(split).contains(expected + u'>', Qt::CaseInsensitive));
+
+        // Then a profile's own directory comes before the user's.
+        QFile own(directory_->filePath(u"terminals/own.json"_s));
+        QVERIFY(QDir().mkpath(QFileInfo(own).absolutePath()) && own.open(QIODevice::WriteOnly));
+        own.write(R"({"commandLine": "cmd.exe", "startingDirectory": "%SystemRoot%"})");
+        own.close();
+        QTRY_VERIFY(terminals_->creationMenu().contains(QString()));
+        QVERIFY(manager_->setPaneState(pane, {{u"profile"_s, u"own:own"_s}, {u"directory"_s, u"C:\\no such directory"_s}}));
+        QVERIFY(manager_->restoreLayout(manager_->saveLayout()).ok);
+        QTRY_VERIFY(terminal(pane)
+                    && text(pane).contains(u'\n' + qEnvironmentVariable("SystemRoot") + u'>', Qt::CaseInsensitive));
     }
 
     void opensLinks()
