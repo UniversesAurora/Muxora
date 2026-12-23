@@ -535,13 +535,25 @@ void NativeFrameTest::keepsDrawingAfterResizes()
     QVERIFY(QTest::qWaitForWindowExposed(window));
     QSignalSpy frames(window, &QQuickWindow::frameSwapped);
     for (const QSize size : {QSize(700, 400), QSize(760, 460), QSize(720, 480), QSize(720, 480), QSize(800, 500)}) {
+        QTest::qWait(150); // Until what came before is over.
+        const bool changes = window->size() != size;
+        frames.clear();
         window->resize(size);
-        QTRY_COMPARE(window->contentItem()->size().toSize(), size);
-        QTest::qWait(100); // Until what the resize started is over.
+        // By itself, and before anything else asks for a frame.
+        if (changes) QTRY_VERIFY(!frames.isEmpty());
+        QCOMPARE(window->contentItem()->size().toSize(), size);
+        const QImage shown = window->grabWindow();
+        QCOMPARE(shown.size(), size * window->effectiveDevicePixelRatio());
+        QTest::qWait(150);
         frames.clear();
         window->requestUpdate();
         QTRY_VERIFY(!frames.isEmpty());
     }
+    // Asked by the system long after a resize, it draws too.
+    QTest::qWait(150);
+    frames.clear();
+    QVERIFY(RedrawWindow(HWND(window->winId()), nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW));
+    QTRY_VERIFY(!frames.isEmpty());
     // Hidden and shown at another size, it draws at once.
     window->hide();
     window->resize(640, 420);

@@ -28,6 +28,7 @@
 
 #include <QCoreApplication>
 #include <QCursor>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QPointer>
 #include <QScopeGuard>
@@ -71,7 +72,7 @@ public:
             releaseUpdateRequests(this);
             requestUpdate();
         });
-        connect(this, &QQuickWindow::afterAnimating, this, [this] { resizeDrawn_ = true; });
+        connect(this, &QQuickWindow::afterAnimating, this, [this] { resizeDrawn_ = resized_.isValid(); });
         const auto theme = manager.interfaceTheme();
         setFlags(Qt::Window | Qt::WindowMinMaxButtonsHint | Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint);
         // Joined tab shapes and shoulders meet edges in cusps; they are drawn
@@ -355,9 +356,10 @@ protected:
             manager_.requestCloseWindow(id_);
             return true;
         }
-        if (event->type() == QEvent::DevicePixelRatioChange) resizeDrawn_ = false;
+        if (event->type() == QEvent::DevicePixelRatioChange) resized_.invalidate();
         if (event->type() == QEvent::Resize) {
             resizeDrawn_ = false;
+            resized_.start();
             // On Windows an expose event follows, which draws everything that
             // the layout changes now.
             if (isExposed() && holdUpdateRequests(this)) heldRequest_.start(0);
@@ -407,8 +409,12 @@ protected:
             heldRequest_.stop();
             releaseUpdateRequests(this);
         }
-        // Windows asks again for what is on screen since the resize.
-        if (std::exchange(resizeDrawn_, false) && isExposed()) return;
+        // Windows asks again for what is on screen since the resize, right
+        // after it. Any later event has another reason and draws.
+        const bool again = resizeDrawn_ && resized_.isValid() && !resized_.hasExpired(100);
+        if (resizeDrawn_) resized_.invalidate();
+        resizeDrawn_ = false;
+        if (again && isExposed()) return;
         QQuickWindow::exposeEvent(event);
     }
 #ifdef Q_OS_WIN
@@ -434,7 +440,8 @@ private:
         if (!focused.isNull() && focused != active) host_.focus(active, Qt::ActiveWindowFocusReason);
     }
     int delivering_ = 0;
-    bool resizeDrawn_ = false; // A frame has shown the current size in pixels.
+    QElapsedTimer resized_;    // Since the last resize, until Windows asked again.
+    bool resizeDrawn_ = false; // A frame was drawn since then.
     QTimer heldRequest_;       // Lets update requests go if no expose event came.
     bool released_ = false;
     // Once a move, resize or state change has come to rest, tell the host if
