@@ -5,6 +5,7 @@
 #include "terminal/profiles/shell_paths.hpp"
 #include "terminal/terminal_pane.hpp"
 
+#include <terminal_view/terminal_view.hpp>
 #include <window_system/window_manager.hpp>
 
 #include <QCoreApplication>
@@ -82,11 +83,13 @@ void showInExplorer(const QString& file)
 
 } // namespace
 
-TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, ProfileCatalog::Sources profiles)
+TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, ProfileCatalog::Sources profiles,
+                             TerminalSettings settings)
     : QObject(&workspace)
     , windows_(windows)
     , workspace_(workspace)
     , profiles_(std::move(profiles))
+    , settings_(settings)
 {
     registerCommands();
     offerProfiles();
@@ -140,6 +143,7 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo, PaneId pane)
 {
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
+    item->view().setBuiltinGlyphs(settings_.builtinGlyphs);
     // Later: closing destroys the terminal that says so.
     connect(item, &TerminalPane::closeRequested, this,
             [this, pane] { windows_.closePane(windows_.model().tabForPane(pane), pane); }, Qt::QueuedConnection);

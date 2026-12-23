@@ -48,7 +48,8 @@ int main(int argc, char* argv[])
     muxora::TerminalSetup terminals(windows, workspace, {
         muxora::detectProfiles(muxora::SystemProbe()),
         preferences.setting("terminal.windowsTerminalProfiles.enabled").toBool() ? muxora::ProfileCatalog::windowsTerminalFiles() : QStringList(),
-        userDirectory, preferences.setting("terminal.defaultProfile").toString()});
+        userDirectory, preferences.setting("terminal.defaultProfile").toString()},
+        {.builtinGlyphs = preferences.setting("terminal.builtinGlyphs").toBool(true)});
     muxora::SshSetup ssh(windows, workspace, terminals, qml);
     workspace.setContentFactory([&terminals, &ssh, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](
         const window_system::TabOptions& tab, window_system::PaneId pane) {

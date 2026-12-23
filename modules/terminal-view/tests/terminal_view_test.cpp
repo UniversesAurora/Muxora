@@ -30,6 +30,7 @@ private slots:
     void drawsText();
     void drawsWideAndColoredText();
     void joinsLinesAndBlocks();
+    void takesLinesFromTheFont();
     void keepsRowsWhenScrolling();
     void outlivesAFullAtlas();
     void drawsCursor();
@@ -222,6 +223,20 @@ void TerminalViewTest::joinsLinesAndBlocks()
     // A quarter of the way from the paper to the ink, all over.
     QCOMPARE(count(cells(image, 2, 1), cells(image, 2, 1).pixel(0, 0)), whole);
     QVERIFY(cells(image, 2, 1).pixel(0, 0) != paper);
+}
+
+void TerminalViewTest::takesLinesFromTheFont()
+{
+    write(u"\x1b[?25l\u2588\u2502a"_s.toUtf8());
+    const QImage own = picture();
+    view_->setBuiltinGlyphs(false);
+    const QImage font = picture();
+    QVERIFY(cells(font, 0, 0, 2) != cells(own, 0, 0, 2));
+    const QImage line = cells(font, 1, 0); // Thin ones are not all ink.
+    QVERIFY(count(line, paper) < line.width() * line.height());
+    QCOMPARE(cells(font, 2, 0), cells(own, 2, 0)); // Letters always come from there.
+    view_->setBuiltinGlyphs(true);
+    QCOMPARE(picture(), own);
 }
 
 void TerminalViewTest::keepsRowsWhenScrolling()

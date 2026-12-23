@@ -13,6 +13,11 @@ namespace muxora {
 
 class TerminalPane;
 
+// What the user can change about terminals.
+struct TerminalSettings {
+    bool builtinGlyphs = true;
+};
+
 // Terminals in the workspace: their content, commands, and the questions
 // before pasting or closing.
 class TerminalSetup final : public QObject {
@@ -20,7 +25,7 @@ class TerminalSetup final : public QObject {
 
 public:
     TerminalSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace,
-                  ProfileCatalog::Sources profiles);
+                  ProfileCatalog::Sources profiles, TerminalSettings settings = {});
 
     // Null for content that is not a terminal.
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
@@ -50,6 +55,7 @@ private:
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
     ProfileCatalog profiles_;
+    TerminalSettings settings_;
     QStringList creationCommands_;
     QVector<window_system::PaneId> closeApproved_;
     std::unique_ptr<ShellIntegration> shellIntegration_; // Being configured.

@@ -15,6 +15,7 @@ struct Picture {
     terminal_core::Frame frame;
     QFont font;
     qreal devicePixelRatio = 1;
+    bool builtinGlyphs = true;
     QSizeF size;   // Of the item.
     QPointF origin; // Of the first cell, in item units.
     RowColors colors;

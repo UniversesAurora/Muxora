@@ -42,7 +42,7 @@
 
 终端窗格（`src/terminal/terminal_pane.cpp`）按默认值工作：选中即复制，右键和中键粘贴，多行粘贴和关闭时询问，正常退出就关闭。这一步让它们可以改，前置：阶段 4 的设置注册表。
 
-1. `terminal.copyOnSelect`、`terminal.rightClickBehavior`（`paste`／`menu`）、`terminal.confirmMultilinePaste`、`terminal.closeOnExit`（`graceful`／`always`／`never`）、`terminal.confirmOnKill`；`terminal.defaultProfile` 和 `terminal.windowsTerminalProfiles.enabled` 只在启动时从 `settings.json` 读一次，改成随时生效。
+1. `terminal.copyOnSelect`、`terminal.rightClickBehavior`（`paste`／`menu`）、`terminal.confirmMultilinePaste`、`terminal.closeOnExit`（`graceful`／`always`／`never`）、`terminal.confirmOnKill`；`terminal.defaultProfile`、`terminal.windowsTerminalProfiles.enabled` 和 `terminal.builtinGlyphs` 只在启动时从 `settings.json` 读一次，改成随时生效。
 2. `terminal.profileOrder`：按设计 [§6](../design/local-terminal-design.md#6-界面入口) 排列菜单、选择列表和数字快捷键。先接上设置文件，拖动排序的界面随设置页做。
 3. 标签标题：`terminal.tabTitle` 模板，默认 `${profile}`；是否允许 OSC 0／2 修改标题由 `terminal.allowTitleChange` 决定。
 

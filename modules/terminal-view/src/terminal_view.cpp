@@ -117,6 +117,12 @@ void TerminalView::setFont(const QFont& font)
     updateMetrics();
 }
 
+void TerminalView::setBuiltinGlyphs(bool builtin)
+{
+    builtinGlyphs_ = builtin;
+    update();
+}
+
 void TerminalView::setSelectionColors(terminal_core::Rgb background, terminal_core::Rgb foreground)
 {
     selectionBackground_ = background;
@@ -232,6 +238,7 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
     picture.frame = frame_;
     picture.font = font_;
     picture.devicePixelRatio = pixelRatio();
+    picture.builtinGlyphs = builtinGlyphs_;
     picture.size = size();
     picture.origin = origin();
     picture.colors = {frame_.foreground, frame_.background, selectionBackground_, selectionForeground_};

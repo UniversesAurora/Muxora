@@ -48,6 +48,7 @@ public:
     struct Face {
         QFont font;
         qreal devicePixelRatio = 1;
+        bool builtinGlyphs = true; // Lines, blocks and the like are not taken from the font.
         CellMetrics metrics;
         int id = 0;
     };
@@ -57,7 +58,7 @@ public:
     [[nodiscard]] static std::shared_ptr<GlyphAtlas> forWindow(QQuickWindow* window);
     ~GlyphAtlas() override;
 
-    [[nodiscard]] Face face(const QFont& font, qreal devicePixelRatio);
+    [[nodiscard]] Face face(const QFont& font, qreal devicePixelRatio, bool builtinGlyphs = true);
     // columns is how many cells the text covers.
     [[nodiscard]] Glyph glyph(const Face& face, char32_t character, int style, int columns);
     [[nodiscard]] Glyph glyph(const Face& face, const QString& text, int style, int columns);

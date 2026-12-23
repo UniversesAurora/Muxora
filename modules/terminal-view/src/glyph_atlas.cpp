@@ -149,14 +149,15 @@ GlyphAtlas::GlyphAtlas()
 
 GlyphAtlas::~GlyphAtlas() = default;
 
-GlyphAtlas::Face GlyphAtlas::face(const QFont& font, qreal devicePixelRatio)
+GlyphAtlas::Face GlyphAtlas::face(const QFont& font, qreal devicePixelRatio, bool builtinGlyphs)
 {
     for (const auto& cache : faces_) {
-        if (cache->face.font == font && cache->face.devicePixelRatio == devicePixelRatio)
+        if (cache->face.font == font && cache->face.devicePixelRatio == devicePixelRatio
+            && cache->face.builtinGlyphs == builtinGlyphs)
             return cache->face;
     }
     auto cache = std::make_unique<FaceCache>();
-    cache->face = {font, devicePixelRatio, cellMetrics(font, devicePixelRatio), int(faces_.size())};
+    cache->face = {font, devicePixelRatio, builtinGlyphs, cellMetrics(font, devicePixelRatio), int(faces_.size())};
     faces_.push_back(std::move(cache));
     return faces_.back()->face;
 }
@@ -198,7 +199,8 @@ Glyph GlyphAtlas::draw(const Face& face, const QString& text, int style, int col
     const int width = face.metrics.width * columns;
     QImage image = canvas({width + 2 * margin, face.metrics.height});
 
-    if (const char32_t character = text.size() == 1 ? text.front().unicode() : 0; drawsBoxGlyph(character)) {
+    if (const char32_t character = text.size() == 1 ? text.front().unicode() : 0;
+        face.builtinGlyphs && drawsBoxGlyph(character)) {
         QPainter painter(&image);
         painter.translate(margin, 0);
         painter.setClipRect(0, 0, width, face.metrics.height);

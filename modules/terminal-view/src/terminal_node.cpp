@@ -63,7 +63,7 @@ TerminalNode::TerminalNode(std::shared_ptr<GlyphAtlas> atlas)
 
 void TerminalNode::update(const Picture& picture)
 {
-    const GlyphAtlas::Face face = atlas_->face(picture.font, picture.devicePixelRatio);
+    const GlyphAtlas::Face face = atlas_->face(picture.font, picture.devicePixelRatio, picture.builtinGlyphs);
     const bool all = face.id != face_.id || !(picture.colors == colors_);
     for (const auto& layer : rows_) {
         if (all || (picture.blinkOn != blinkOn_ && layer->row && layer->row->blinks))
