@@ -1,6 +1,6 @@
 # 业务功能对标
 
-终端、SSH、SFTP 和 X11 都还没有接入；本文只是对标清单和接入顺序。已定的技术选择以 [V0 设计](../design/v0-design.md) 为准（Ghostty VT 核心、libssh 与 OpenSSH 双后端、默认 `TERM=xterm-256color`、VcXsrv 等），这里不重复论证。每项都要等实际实现和验证后，才能在预览说明里写成“已支持”。
+本文是对标清单和接入顺序，哪些已经做了见 [计划](../plan.md)。已定的技术选择以 [V0 设计](../design/v0-design.md) 为准（Ghostty VT 核心、libssh 与 OpenSSH 双后端、默认 `TERM=xterm-256color`、VcXsrv 等），这里不重复论证。每项都要等实际实现和验证后，才能在预览说明里写成“已支持”。
 
 ## 1. 终端
 
