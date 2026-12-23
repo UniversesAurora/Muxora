@@ -152,7 +152,7 @@ private slots:
         answer({});
         QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
         const TabId first = manager_->context().tab;
-        QVERIFY(ssh_->open(u"box"_s));
+        QVERIFY(ssh_->open(u"you@box"_s)); // Another login.
         const TabId second = manager_->context().tab;
         QTRY_VERIFY(text(second).contains(u"127.0.0.1"_s));
         QTest::qWait(300);

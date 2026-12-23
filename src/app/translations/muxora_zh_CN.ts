@@ -785,6 +785,10 @@ It is remembered, and you are warned should it ever change.</source>
         <source>Invalid session folders or order.</source>
         <translation>会话文件夹或排序无效。</translation>
     </message>
+    <message>
+        <source>Waiting for another login to %1…</source>
+        <translation>正在等待另一个到 %1 的登录…</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

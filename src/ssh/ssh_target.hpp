@@ -25,6 +25,12 @@ struct SshTarget {
     bool operator==(const SshTarget&) const = default;
 };
 
+// Why something did not work out.
+struct SshError {
+    QString text; // For the user to read.
+    bool network = false; // The server cannot be reached now, but perhaps later.
+};
+
 // Something only the user can decide while logging in.
 struct SshQuestion {
     struct Prompt {

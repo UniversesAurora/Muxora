@@ -2,24 +2,21 @@
 
 #include "ssh_connection.hpp"
 
+#include <QDeadlineTimer>
 #include <algorithm>
 #include <libssh/libssh.h>
 #include <thread>
-#include <winsock2.h>
 
 namespace muxora {
 namespace {
 
 // So that one busy server does not hold up all the others.
-constexpr size_t usualLoops = 4;
-// libssh waits with select(), which on Windows takes 64 sockets. A connection
-// has one, or two when another one goes through it.
-constexpr int maxLoad = 30;
+constexpr size_t mostLoops = 4;
 
 int drain(socket_t socket, int, void*)
 {
     char bytes[64];
-    while (recv(socket, bytes, sizeof(bytes), 0) > 0) {
+    while (readSocket(socket, bytes, sizeof(bytes)).bytes > 0) {
     }
     return 0;
 }
@@ -33,10 +30,8 @@ SshLoop& SshLoop::next()
     const std::lock_guard lock(mutex);
     const auto least = std::min_element(loops.begin(), loops.end(),
                                         [](const SshLoop* a, const SshLoop* b) { return a->load_ < b->load_; });
-    const int load = least == loops.end() ? maxLoad : (*least)->load_.load();
-    SshLoop* loop = load == 0 || (loops.size() >= usualLoops && load < maxLoad)
-        ? *least
-        : loops.emplace_back(new SshLoop);
+    const bool enough = least != loops.end() && ((*least)->load_ == 0 || loops.size() == mostLoops);
+    SshLoop* loop = enough ? *least : loops.emplace_back(new SshLoop);
     ++loop->load_;
     return *loop;
 }
@@ -58,7 +53,7 @@ void SshLoop::post(std::function<void()> task)
         tasks_.push_back(std::move(task));
     }
     if (first)
-        send(wake_.get(), "", 1, 0);
+        Q_UNUSED(writeSocket(wake_.get(), "", 1)); // One that is full wakes too.
 }
 
 void SshLoop::add(SshConnection& connection)
@@ -74,11 +69,12 @@ void SshLoop::remove(SshConnection& connection)
 
 void SshLoop::run()
 {
-    for (;;) {
-        ssh_event_dopoll(event_, -1);
+    for (QDeadlineTimer next(QDeadlineTimer::Forever);;) {
+        ssh_event_dopoll(event_, int(next.remainingTime()));
         runTasks();
+        next = QDeadlineTimer(QDeadlineTimer::Forever);
         for (SshConnection* connection : std::as_const(connections_))
-            connection->takeTurn();
+            next = std::min(next, connection->takeTurn());
     }
 }
 

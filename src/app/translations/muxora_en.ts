@@ -786,6 +786,10 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>Invalid session folders or order.</source>
         <translation>Invalid session folders or order.</translation>
     </message>
+    <message>
+        <source>Waiting for another login to %1…</source>
+        <translation>Waiting for another login to %1…</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

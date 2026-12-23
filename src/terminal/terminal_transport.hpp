@@ -15,6 +15,9 @@ namespace muxora {
 struct TransportEnd {
     std::optional<int> exitCode; // When a program ended by itself or was ended.
     QString error;               // When something failed instead, for the user to read.
+    // What failed, when trying again may help: the connection that was there
+    // broke, or there was no way to get one.
+    enum class Network { Works, Lost, Unreachable } network = Network::Works;
 };
 
 // Where a terminal's bytes come from and go to: a program on this computer or

@@ -44,6 +44,8 @@ public:
     // Files that are there and cannot be read.
     [[nodiscard]] const QStringList& unreadable() const { return unreadable_; }
 
+    bool operator==(const SshConfig&) const = default;
+
 private:
     class Reader;
 

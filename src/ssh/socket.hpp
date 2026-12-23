@@ -46,6 +46,16 @@ struct TcpOptions {
 [[nodiscard]] Socket connectTcp(const QString& host, int port, const TcpOptions& options, const std::stop_token& stop,
                                 QString* error);
 
+// What went through a socket that does not block.
+struct Moved {
+    int bytes = 0;     // None: not now.
+    bool over = false; // The other side has ended this direction, or all is lost.
+};
+[[nodiscard]] Moved readSocket(Socket::Handle socket, char* bytes, int size);
+[[nodiscard]] Moved writeSocket(Socket::Handle socket, const char* bytes, int size);
+// Nothing more is going to be written.
+void endWriting(Socket::Handle socket);
+
 // Waits until the socket can be read, or also written.
 void waitForSocket(Socket::Handle socket, bool write, int milliseconds);
 

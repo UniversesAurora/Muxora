@@ -134,15 +134,12 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 
 ## 7.5 SSH 连接层（libssh）
 
-`src/ssh/` 已经能登录（密钥代理、密钥、验证码、密码）、经过跳板、打开 Shell：每个连接在自己的线程里握手和登录，之后由少量共用线程收发。还差：
+`src/ssh/` 已经能登录（密钥代理、密钥、验证码、密码）、经过跳板、打开 Shell：每个连接在自己的线程里握手和登录，之后由少量共用线程收发；多个终端共用一条连接，同一个跳板也只连一次。还差：
 
-- **7.5a 共用连接**：同一台服务器的多个终端、文件浏览共用一条连接，同一个跳板也只连一次；`MaxSessions` 用完时再开新连接。
-- **7.5b 断线重连**：网络断开后按退避自动重连，认证被拒绝不重试；和 [会话恢复](../design/session-restore-design.md#4-重新连接的顺序与限流) 的排队一起做。应用层保活跟随配置里的 `ServerAliveInterval`，现在只有 TCP 保活。
+- **7.5b 断线重连**：网络断开后按退避自动重连，认证被拒绝不重试；和 [会话恢复](../design/session-restore-design.md#4-重新连接的顺序与限流) 的排队一起做。
 - **7.5c 端口转发**：本地、远程、动态转发，包括配置里写的。
 - **7.5d 代理**：SOCKS、HTTP 代理，以及 `ProxyCommand` 任意命令；现在只认得 `ssh -W` 这种写法。
 - **7.5e 配置兼容**：还没照做的选项有 `CanonicalizeHostname`、`Match localnetwork`、`KnownHostsCommand`、`PKCS11Provider` 和安全密钥（`sk-`）；需要时按 [V0 设计 §5.5](../design/v0-design.md#55-配置兼容策略) 改用 OpenSSH。`CertificateFile` 要对着真实服务器试一次。
-
-**密钥代理**：libssh 0.12.2 在 Windows 上连不上系统的密钥代理（命名管道），上游主线已经支持。含这项改动的版本发布之前，把它作为 vcpkg 补丁带上。
 
 **验证**：测试里的服务器用 libssh 自己起（`src/ssh/tests/ssh_test_server`）。发布前再对着真实的 OpenSSH 服务器试一遍各种认证、跳板和断线。
 

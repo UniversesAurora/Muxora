@@ -161,6 +161,23 @@ Socket connectTcp(const QString& host, int port, const TcpOptions& options, cons
     return {};
 }
 
+Moved readSocket(Socket::Handle socket, char* bytes, int size)
+{
+    const int count = recv(socket, bytes, size, 0);
+    return {std::max(count, 0), count == 0 || (count < 0 && WSAGetLastError() != WSAEWOULDBLOCK)};
+}
+
+Moved writeSocket(Socket::Handle socket, const char* bytes, int size)
+{
+    const int count = send(socket, bytes, size, 0);
+    return {std::max(count, 0), count < 0 && WSAGetLastError() != WSAEWOULDBLOCK};
+}
+
+void endWriting(Socket::Handle socket)
+{
+    shutdown(socket, SD_SEND);
+}
+
 void waitForSocket(Socket::Handle socket, bool write, int milliseconds)
 {
     WSAPOLLFD state{socket, SHORT(write ? POLLIN | POLLOUT : POLLIN), 0};

@@ -1,5 +1,7 @@
 #include "ssh_connection.hpp"
 
+#include "ssh_bridge.hpp"
+#include "ssh_connections.hpp"
 #include "ssh_login.hpp"
 #include "ssh_loop.hpp"
 
@@ -12,7 +14,7 @@
 #include <cstring>
 #include <mutex>
 
-#include <libssh/libssh.h>
+#include <libssh/server.h>
 
 using namespace Qt::StringLiterals;
 
@@ -20,7 +22,9 @@ namespace muxora {
 namespace {
 
 constexpr int waitMs = 100; // Between looks at whether to stop.
-constexpr int handshakeTimeout = 30; // Seconds.
+// In seconds.
+constexpr int handshakeTimeout = 30;
+constexpr int usualCheck = 60;
 constexpr int maxDepth = 8;
 
 void startLibrary()
@@ -58,36 +62,55 @@ QString text(const char* utf8)
     return QString::fromUtf8(utf8);
 }
 
+// Something that another thread is going to tell.
+template <typename T>
+class Answer {
+public:
+    void give(T value)
+    {
+        const std::lock_guard lock(mutex_);
+        value_ = std::move(value);
+        arrived_.notify_all();
+    }
+    // Nothing when it was stopped before.
+    std::optional<T> wait(const std::stop_token& stop)
+    {
+        std::unique_lock lock(mutex_);
+        arrived_.wait(lock, stop, [this] { return value_.has_value(); });
+        return value_;
+    }
+
+private:
+    std::mutex mutex_;
+    std::condition_variable_any arrived_;
+    std::optional<T> value_;
+};
+
 } // namespace
 
-SshConnection::Ptr SshConnection::open(const SshTarget& target, const Login& login, QString* error)
+std::shared_ptr<SshConnection> SshConnection::open(const SshTarget& target, const SshConfig& config, const Login& login,
+                                                   SshError* error, bool* declined)
 {
     startLibrary();
-    Ptr connection = openAt(0, target, login, error);
-    if (login.stop.stop_requested())
-        return nullptr;
-    return connection;
-}
-
-SshConnection::Ptr SshConnection::openAt(int depth, const SshTarget& target, const Login& login, QString* error)
-{
-    Ptr connection(new SshConnection);
-    connection->depth_ = depth;
+    std::shared_ptr<SshConnection> connection(new SshConnection, End{});
+    connection->config_ = config;
     connection->configure(target, login);
     Socket socket = connection->connectSocket(target, login, error);
     if (!socket)
         return nullptr;
     const auto handle = socket_t(socket.release()); // See ~SshConnection.
     ssh_options_set(connection->session_, SSH_OPTIONS_FD, &handle);
-    bool declined = false;
-    if (connection->handshake(login, error) && connection->checkHostKey(login, error, &declined)) {
+    if (connection->handshake(login, error) && connection->checkHostKey(login, &error->text, declined)) {
         SshLogin proof(*connection, login);
-        if (proof.run(error))
+        if (proof.run(&error->text)) {
+            connection->serve();
             return connection;
-        declined = proof.declined();
+        }
+        *declined = proof.declined();
+        error->network = !*declined && !ssh_is_connected(connection->session_);
     }
-    if (declined)
-        *error = QCoreApplication::translate("Muxora", "The login was cancelled.");
+    if (*declined)
+        error->text = QCoreApplication::translate("Muxora", "The login was cancelled.");
     return nullptr;
 }
 
@@ -100,7 +123,6 @@ void SshConnection::End::operator()(SshConnection* connection) const
     connection->loop_->post([connection] {
         SshLoop& loop = *connection->loop_;
         loop.remove(*connection);
-        connection->endBridge();
         ssh_event_remove_session(loop.event(), connection->session_);
         delete connection;
     });
@@ -139,7 +161,6 @@ int SshConnection::wait(const std::function<int()>& call, int again, const std::
 
 void SshConnection::configure(const SshTarget& target, const Login& login)
 {
-    config_ = SshConfig::resolve(target, login.stop);
     name_ = config_.user() + u'@' + target.host;
     for (const QString& file : config_.unreadable())
         login.progress(QCoreApplication::translate("Muxora", "This file could not be read: %1").arg(QDir::toNativeSeparators(file)));
@@ -213,7 +234,7 @@ void SshConnection::configure(const SshTarget& target, const Login& login)
         ssh_options_set(session_, SSH_OPTIONS_REKEY_TIME, &time);
 }
 
-Socket SshConnection::connectSocket(const SshTarget& target, const Login& login, QString* error)
+Socket SshConnection::connectSocket(const SshTarget& target, const Login& login, SshError* error)
 {
     QStringList servers;
     if (target.jumps) {
@@ -223,7 +244,7 @@ Socket SshConnection::connectSocket(const SshTarget& target, const Login& login,
     } else if (const QString command = config_.value("proxycommand"); !command.isEmpty() && command != "none"_L1) {
         const auto server = jump(command);
         if (!server) {
-            *error = QCoreApplication::translate("Muxora", "This ProxyCommand is not supported: %1").arg(command);
+            error->text = QCoreApplication::translate("Muxora", "This ProxyCommand is not supported: %1").arg(command);
             return {};
         }
         servers = {*server};
@@ -237,15 +258,15 @@ Socket SshConnection::connectSocket(const SshTarget& target, const Login& login,
         const QString family = config_.value("addressfamily").toLower();
         options.family = family == "inet"_L1 ? TcpOptions::Family::V4 : family == "inet6"_L1 ? TcpOptions::Family::V6
                                                                                              : TcpOptions::Family::Any;
-        Socket socket = connectTcp(config_.host(), port, options, login.stop, error);
+        Socket socket = connectTcp(config_.host(), port, options, login.stop, &error->text);
         if (!socket)
-            *error = QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(config_.host(), *error);
+            *error = {QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(config_.host(), error->text), true};
         return socket;
     }
 
     auto jump = SshTarget::parse(servers.takeLast());
-    if (!jump || depth_ == maxDepth) {
-        *error = QCoreApplication::translate("Muxora", "The servers to go through are not valid.");
+    if (!jump || login.depth == maxDepth) {
+        error->text = QCoreApplication::translate("Muxora", "The servers to go through are not valid.");
         return {};
     }
     jump->directory = target.directory;
@@ -254,59 +275,36 @@ Socket SshConnection::connectSocket(const SshTarget& target, const Login& login,
     return connectThrough(*jump, login, error);
 }
 
-Socket SshConnection::connectThrough(SshTarget jump, const Login& login, QString* error)
+Socket SshConnection::connectThrough(const SshTarget& jump, const Login& login, SshError* error)
 {
-    const QByteArray host = config_.host().toUtf8();
-    via_ = openAt(depth_ + 1, jump, login, error);
+    Login further = login;
+    ++further.depth;
+    via_ = ssh_connections::open(jump, further, error);
     if (!via_)
         return {};
-    login.progress(QCoreApplication::translate("Muxora", "Connecting to %1 through %2…").arg(text(host), via_->name_));
-    ssh_channel channel = ssh_channel_new(via_->session_);
-    const auto open = [&] { return ssh_channel_open_forward(channel, host.constData(), config_.port(), "127.0.0.1", 0); };
-    if (via_->wait(open, SSH_AGAIN, login.stop) != SSH_OK) {
-        *error = QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(text(host), via_->lastError());
+    login.progress(QCoreApplication::translate("Muxora", "Connecting to %1 through %2…").arg(config_.host(), via_->name_));
+    auto [ours, theirs] = socketPair();
+    const auto opened = std::make_shared<Answer<QString>>();
+    via_->add(std::make_shared<SshBridge>(via_, config_.host(), config_.port(), std::move(theirs),
+                                          [opened](const QString& problem) { opened->give(problem); }));
+    const auto problem = opened->wait(login.stop);
+    if (!problem)
+        return {};
+    if (!problem->isEmpty()) {
+        *error = {QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(config_.host(), *problem), true};
         return {};
     }
-    auto [ours, theirs] = socketPair();
-    via_->bridge(channel, std::move(theirs));
     return std::move(ours);
 }
 
-void SshConnection::bridge(ssh_channel_struct* channel, Socket socket)
-{
-    bridgeSocket_ = std::move(socket);
-    toChannel_ = ssh_connector_new(session_);
-    ssh_connector_set_in_fd(toChannel_, bridgeSocket_.get());
-    ssh_connector_set_out_channel(toChannel_, channel, SSH_CONNECTOR_STDINOUT);
-    fromChannel_ = ssh_connector_new(session_);
-    ssh_connector_set_in_channel(fromChannel_, channel, SSH_CONNECTOR_STDINOUT);
-    ssh_connector_set_out_fd(fromChannel_, bridgeSocket_.get());
-    // The one that goes through notices when the socket closes. The end of the
-    // channel counts once everything before it has gone through.
-    serve([this, channel] {
-        if (!ssh_is_connected(session_) || ssh_channel_is_eof(channel))
-            endBridge();
-    });
-}
-
-void SshConnection::endBridge()
-{
-    for (ssh_connector* connector : {&toChannel_, &fromChannel_}) {
-        if (*connector) {
-            ssh_event_remove_connector(loop_->event(), *connector);
-            ssh_connector_free(std::exchange(*connector, nullptr));
-        }
-    }
-    bridgeSocket_ = {};
-}
-
-bool SshConnection::handshake(const Login& login, QString* error)
+bool SshConnection::handshake(const Login& login, SshError* error)
 {
     const QDeadlineTimer deadline(config_.seconds("connecttimeout", handshakeTimeout) * 1000);
     const auto step = [&] { return deadline.hasExpired() ? SSH_ERROR : ssh_connect(session_); };
     if (wait(step, SSH_AGAIN, login.stop) == SSH_OK)
         return true;
-    *error = deadline.hasExpired() ? QCoreApplication::translate("Muxora", "%1 did not answer.").arg(name_) : lastError();
+    *error = deadline.hasExpired() ? SshError{QCoreApplication::translate("Muxora", "%1 did not answer.").arg(name_), true}
+                                   : SshError{lastError(), !ssh_is_connected(session_)};
     return false;
 }
 
@@ -388,37 +386,64 @@ bool SshConnection::askToTrust(const Login& login, const QString& fingerprint) c
 
 std::optional<QStringList> SshConnection::Login::waitForAnswer(const SshQuestion& question) const
 {
-    struct Answer {
-        std::mutex mutex;
-        std::condition_variable_any arrived;
-        bool done = false;
-        std::optional<QStringList> value;
-    };
-    const auto answer = std::make_shared<Answer>();
-    ask(question, [answer](std::optional<QStringList> value) {
-        const std::lock_guard lock(answer->mutex);
-        answer->value = std::move(value);
-        answer->done = true;
-        answer->arrived.notify_all();
-    });
-    std::unique_lock lock(answer->mutex);
-    answer->arrived.wait(lock, stop, [&] { return answer->done; });
-    return answer->value;
+    const auto answer = std::make_shared<Answer<std::optional<QStringList>>>();
+    ask(question, [answer](const std::optional<QStringList>& value) { answer->give(value); });
+    return answer->wait(stop).value_or(std::nullopt);
 }
 
-SshLoop& SshConnection::serve(std::function<void()> turn)
+void SshConnection::add(std::shared_ptr<SshUser> user)
 {
-    turn_ = std::move(turn);
+    // Not a user of its own that the loop would hold for longer than needed.
+    loop_->post([this, user = std::move(user)]() mutable { users_.push_back(std::move(user)); });
+}
+
+void SshConnection::serve()
+{
+    // OpenSSH does not check unless told to. Without it a server that is gone
+    // is noticed late, and routers forget connections that are quiet.
+    checkEvery_ = config_.seconds("serveraliveinterval", usualCheck);
+    allowedUnanswered_ = std::max(1, config_.words("serveralivecountmax").value(0, u"3"_s).toInt());
+    if (checkEvery_ > 0)
+        nextCheck_.setRemainingTime(checkEvery_ * 1000);
+    ssh_set_counters(session_, nullptr, &received_);
     loop_ = &SshLoop::next();
     loop_->post([this] {
         ssh_event_add_session(loop_->event(), session_);
-        for (ssh_connector connector : {toChannel_, fromChannel_}) {
-            if (connector)
-                ssh_event_add_connector(loop_->event(), connector);
-        }
         loop_->add(*this);
     });
-    return *loop_;
+}
+
+QDeadlineTimer SshConnection::takeTurn()
+{
+    uint64_t received;
+    do {
+        // A turn may read what another one waits for.
+        received = received_.in_bytes;
+        std::erase_if(users_, [](const std::shared_ptr<SshUser>& user) { return !user->takeTurn(); });
+    } while (received != received_.in_bytes);
+    if (lost_)
+        return QDeadlineTimer(QDeadlineTimer::Forever);
+    if (nextCheck_.hasExpired())
+        checkThatItAnswers();
+    if (!ssh_is_connected(session_))
+        lost_ = true;
+    return lost_ ? QDeadlineTimer(0) : nextCheck_; // So that the users see it.
+}
+
+void SshConnection::checkThatItAnswers()
+{
+    unanswered_ = received_.in_bytes == receivedBefore_ ? unanswered_ + 1 : 0;
+    receivedBefore_ = received_.in_bytes;
+    if (unanswered_ > allowedUnanswered_) {
+        lost_ = true; // Though the system does not know yet.
+        return;
+    }
+    // Any answer will do, also that it does not know this request. While one
+    // is still to come this sends no other, and once it is there the first
+    // call only takes it.
+    ssh_send_keepalive(session_);
+    ssh_send_keepalive(session_);
+    nextCheck_.setRemainingTime(checkEvery_ * 1000);
 }
 
 } // namespace muxora

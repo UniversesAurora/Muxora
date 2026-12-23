@@ -13,8 +13,8 @@ struct ssh_message_struct;
 struct ssh_session_struct;
 
 // A server on this computer for tests. Its shell answers each line with
-// "<line>" in brackets, and knows "exit N", "drop", "flood N" and "report
-// DIRECTORY".
+// "<line>" in brackets, and knows "exit N", "drop", "freeze", "flood N" and
+// "report DIRECTORY".
 class SshTestServer {
 public:
     enum class Commands { Refuse, Fail, HangUp, Run }; // Running one shows it, and is the shell.
@@ -24,6 +24,7 @@ public:
         QStringList answers;  // To questions; the first is asked in the clear.
         bool nobody = false;  // Hangs up on everyone, like a server that is full.
         Commands commands = Commands::Refuse;
+        int shells = 0; // On one connection at a time; none: as many as there are.
     };
 
     // The host key file is made when it is missing.
@@ -32,24 +33,18 @@ public:
 
     [[nodiscard]] int port() const { return port_; }
     [[nodiscard]] int logins() const { return logins_; }
+    [[nodiscard]] int connections() const { return open_; } // Now.
     [[nodiscard]] int forwards() const { return forwards_; }
 
 private:
-    struct Screen {
-        int columns = 0;
-        int rows = 0;
-        bool changed = false;
-    };
-    void serve(ssh_session_struct* session);
-    bool authenticate(ssh_message_struct* message);
-    void runShell(ssh_session_struct* session, ssh_channel_struct* channel, Screen& screen);
-    void forward(ssh_session_struct* session, ssh_channel_struct* channel, const QString& host, int port);
+    class Connection;
 
     Accepts accepts_;
     ssh_bind_struct* bind_;
     int port_ = 0;
     std::atomic<bool> stopping_ = false;
     std::atomic<int> logins_ = 0;
+    std::atomic<int> open_ = 0;
     std::atomic<int> forwards_ = 0;
     std::vector<std::thread> connections_;
     std::thread listener_;

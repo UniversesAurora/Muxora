@@ -2,8 +2,9 @@
 find_package(libssh 0.12 CONFIG REQUIRED GLOBAL)
 
 add_library(MuxoraSsh STATIC
-    socket.hpp socket_win.cpp ssh_config.cpp ssh_config.hpp ssh_config_document.cpp ssh_config_document.hpp
-    ssh_connection.cpp ssh_connection.hpp ssh_login.cpp ssh_login.hpp ssh_loop.cpp ssh_loop.hpp
+    socket.hpp socket_win.cpp ssh_bridge.cpp ssh_bridge.hpp ssh_config.cpp ssh_config.hpp
+    ssh_config_document.cpp ssh_config_document.hpp ssh_connection.cpp ssh_connection.hpp
+    ssh_connections.cpp ssh_connections.hpp ssh_login.cpp ssh_login.hpp ssh_loop.cpp ssh_loop.hpp
     ssh_shell_transport.cpp ssh_shell_transport.hpp ssh_target.cpp ssh_target.hpp)
 target_compile_features(MuxoraSsh PUBLIC cxx_std_20)
 target_include_directories(MuxoraSsh PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

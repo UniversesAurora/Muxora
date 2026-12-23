@@ -1,10 +1,9 @@
 #include "ssh_shell_transport.hpp"
 
-#include "ssh_connection.hpp"
+#include "ssh_connections.hpp"
 #include "ssh_loop.hpp"
 
 #include <QCoreApplication>
-#include <atomic>
 #include <mutex>
 #include <thread>
 
@@ -20,49 +19,43 @@ using terminal_core::Size;
 namespace {
 
 constexpr qsizetype queueLimit = 16 * 1024 * 1024;
-constexpr int pollMs = 50; // Between looks at what the user does.
 
 } // namespace
 
-class SshShellTransport::Shell : public std::enable_shared_from_this<Shell> {
+// Holds its connection, which holds it in turn until it is over.
+class SshShellTransport::Shell final : public SshUser, public std::enable_shared_from_this<Shell> {
 public:
-    Shell(SshShellCommand command, Size size, Callbacks callbacks)
-        : command_(std::move(command))
+    Shell(const SshTarget& target, SshShellCommand command, SshAsk ask, Size size, Callbacks callbacks)
+        : target_(target)
+        , ask_(std::move(ask))
         , size_(size)
         , callbacks_(std::move(callbacks))
+        , command_(std::move(command))
     {
     }
 
-    // The thread that logs in.
-    void run(const SshTarget& target, SshAsk ask)
+    void connect()
     {
-        SshConnection::Login login;
-        login.ask = std::move(ask);
-        login.stop = stop_.get_token();
-        login.progress = [this](const QString& text) { say(text); };
-        QString error;
-        SshConnection::Ptr connection = SshConnection::open(target, login, &error);
-        const bool plain = command_.command.isEmpty();
-        bool open = connection && openShell(*connection, &error) && (plain || becomesShell(*connection));
-        command_ = {};
-        if (connection && !open && !plain) {
-            ssh_channel_free(std::exchange(channel_, nullptr));
-            // Some servers hang up on what they cannot run.
-            if (!ssh_is_connected(connection->session()))
-                connection = SshConnection::open(target, login, &error);
-            open = connection && openShell(*connection, &error);
-        }
-        if (!open) {
-            connection.reset();
-            finish({std::nullopt, error});
-            return;
-        }
-        name_ = connection->name();
-        const std::lock_guard lock(callbacksMutex_);
-        if (!callbacks_.received)
-            return; // Not wanted any more.
-        connection_ = std::move(connection);
-        loop_ = &connection_->serve([self = shared_from_this()] { self->takeTurn(); });
+        std::thread([self = shared_from_this()] {
+            SshConnection::Login login;
+            login.ask = self->ask_;
+            login.stop = self->stop_.get_token();
+            login.progress = [&](const QString& text) { self->receive(plainOutput(text + u'\n')); };
+            SshError error;
+            const std::shared_ptr<SshConnection> connection = ssh_connections::open(self->target_, login, &error);
+            if (!connection) {
+                self->finish({std::nullopt, error.text, error.network ? Network::Unreachable : Network::Works});
+                return;
+            }
+            if (self->hungUp_)
+                connection->setRunsNoCommands();
+            {
+                const std::lock_guard lock(self->queueMutex_);
+                self->loop_ = &connection->loop();
+            }
+            self->connection_ = connection;
+            connection->add(self);
+        }).detach();
     }
 
     bool write(QByteArrayView bytes)
@@ -92,26 +85,74 @@ public:
     // Nothing is called from here on.
     void drop()
     {
-        stop_.request_stop();
-        SshConnection::Ptr connection;
+        close();
         const std::lock_guard lock(callbacksMutex_);
         callbacks_ = {};
-        connection = std::move(connection_);
+    }
+
+    bool takeTurn() override
+    {
+        const bool lost = connection_->lost();
+        if (stop_.stop_requested()) {
+            finish({0, {}});
+            // One that is about to open can only be closed once it is there.
+            if (step_ == Step::Open && channel_ && !lost && ssh_channel_open_session(channel_) == SSH_AGAIN)
+                return true;
+            leave();
+            return false;
+        }
+        if (step_ == Step::Open && !channel_)
+            prepare();
+        while (step_ < Step::Wait && !lost) {
+            const int result = request();
+            if (result == SSH_AGAIN)
+                return true;
+            // Most servers only take variables they were told to; the shell
+            // works without.
+            if (result != SSH_OK && step_ != Step::Environment)
+                return startOtherwise();
+            step_ = Step(int(step_) + 1);
+        }
+        if (step_ == Step::Wait && !becameShell())
+            return ssh_channel_is_closed(channel_) || lost ? startOtherwise() : true;
+        if (lost || ssh_channel_is_closed(channel_)) {
+            if (!end_.exitCode && end_.error.isEmpty()) {
+                end_.error = QCoreApplication::translate("Muxora", "The connection to %1 was lost.").arg(connection_->name());
+                end_.network = lost || !ssh_is_connected(connection_->session()) ? Network::Lost : Network::Works;
+            }
+            finish(end_);
+            leave();
+            return false;
+        }
+        const Size size = this->size();
+        if (size.columns != sentSize_.columns || size.rows != sentSize_.rows) {
+            sentSize_ = size;
+            ssh_channel_change_pty_size(channel_, size.columns, size.rows);
+        }
+        send();
+        return true;
     }
 
 private:
-    bool openShell(const SshConnection& connection, QString* error)
+    using Network = TransportEnd::Network;
+    // What is asked of the server, one after the other.
+    enum class Step { Open, Terminal, Environment, Start, Wait, Run };
+
+    void prepare()
     {
+        if (!connection_->runsCommands())
+            command_ = {};
         end_ = {};
-        const auto wait = [&](const std::function<int()>& call) {
-            return connection.wait(call, SSH_AGAIN, stop_.get_token());
-        };
-        channel_ = ssh_channel_new(connection.session());
+        marked_ = false;
+        lastOutput_.clear();
+        typedBefore_.reset();
+        channel_ = ssh_channel_new(connection_->session());
+        channelCallbacks_ = {};
         channelCallbacks_.userdata = this;
         channelCallbacks_.channel_data_function = [](ssh_session, ssh_channel, void* data, uint32_t size, int, void* self) {
             auto* shell = static_cast<Shell*>(self);
             const QByteArrayView bytes(static_cast<const char*>(data), size);
-            if (!shell->command_.command.isEmpty())
+            if (shell->step_ < Step::Run)
                 shell->lookForMark(bytes);
             shell->receive(bytes);
             return int(size);
@@ -126,45 +167,66 @@ private:
         };
         ssh_callbacks_init(&channelCallbacks_);
         ssh_set_channel_callbacks(channel_, &channelCallbacks_);
-
+        sentSize_ = size();
         // An empty screen for the server, before it can write anything.
         receive("\x1b[H\x1b[2J");
-        sentSize_ = size();
-        const bool open = wait([&] { return ssh_channel_open_session(channel_); }) == SSH_OK
-            && wait([&] {
-                   return ssh_channel_request_pty_size(channel_, "xterm-256color", sentSize_.columns, sentSize_.rows);
-               }) == SSH_OK;
-        // Most servers only take what they were told to; the shell works
-        // without it.
-        if (open)
-            wait([&] { return ssh_channel_request_env(channel_, "COLORTERM", "truecolor"); });
-        const auto start = [&] {
+    }
+
+    int request()
+    {
+        switch (step_) {
+        case Step::Open:
+            return ssh_channel_open_session(channel_);
+        case Step::Terminal:
+            return ssh_channel_request_pty_size(channel_, "xterm-256color", sentSize_.columns, sentSize_.rows);
+        case Step::Environment:
+            return ssh_channel_request_env(channel_, "COLORTERM", "truecolor");
+        default:
             return command_.command.isEmpty() ? ssh_channel_request_shell(channel_)
                                               : ssh_channel_request_exec(channel_, command_.command.constData());
-        };
-        if (open && wait(start) == SSH_OK)
-            return true;
-        *error = QCoreApplication::translate("Muxora", "%1 did not open a shell: %2").arg(connection.name(), connection.lastError());
+        }
+    }
+
+    // Another way is a new connection where this one takes no more shells, or
+    // the shell itself where the command does not work.
+    bool startOtherwise()
+    {
+        const bool lost = connection_->lost() || !ssh_is_connected(connection_->session());
+        const bool command = step_ >= Step::Start && !command_.command.isEmpty();
+        if (!command && (lost || step_ != Step::Open || connection_->users() == 1)) {
+            finish({std::nullopt,
+                    QCoreApplication::translate("Muxora", "%1 did not open a shell: %2").arg(connection_->name(), connection_->lastError()),
+                    lost ? Network::Lost : Network::Works});
+            leave();
+            return false;
+        }
+        if (command && !lost) {
+            connection_->setRunsNoCommands();
+            leaveChannel();
+            return takeTurn();
+        }
+        hungUp_ = command; // Some servers do that on what they cannot run.
+        const bool full = !command;
+        const std::shared_ptr<SshConnection> connection = connection_;
+        leave();
+        if (full)
+            connection->setFull(true);
+        connect();
         return false;
     }
 
-    // Waits until the command says that it works. A server may run something
-    // else instead that never says so, such as a menu; that stays once the user
+    // Once the command says that it works. A server may run something else
+    // instead that never says so, such as a menu; that stays once the user
     // types something into it, or when it ended well.
-    bool becomesShell(const SshConnection& connection)
+    bool becameShell()
     {
-        const ssh_event event = ssh_event_new();
-        ssh_event_add_session(event, connection.session());
-        const auto used = [this] { return typedBefore_ && queued() > *typedBefore_; };
-        while (!marked_ && !used() && !stop_.stop_requested() && !ssh_channel_is_closed(channel_)
-               && ssh_is_connected(connection.session()))
-            ssh_event_dopoll(event, pollMs);
-        ssh_event_remove_session(event, connection.session());
-        ssh_event_free(event);
-        return marked_ || used() || stop_.stop_requested() || end_.exitCode == 0;
+        const bool used = typedBefore_ && queued() > *typedBefore_;
+        if (!command_.command.isEmpty() && !marked_ && !used && end_.exitCode != 0)
+            return false;
+        step_ = Step::Run;
+        return true;
     }
 
-    // While waiting for the mark.
     void lookForMark(QByteArrayView bytes)
     {
         if (!typedBefore_)
@@ -174,31 +236,30 @@ private:
         lastOutput_ = lastOutput_.last(std::min(lastOutput_.size(), command_.mark.size()));
     }
 
+    void leaveChannel()
+    {
+        if (channel_)
+            ssh_channel_free(std::exchange(channel_, nullptr));
+        if (step_ > Step::Open)
+            connection_->setFull(false);
+        step_ = Step::Open;
+    }
+
+    // The connection ends with the last one who uses it.
+    void leave()
+    {
+        leaveChannel();
+        {
+            const std::lock_guard lock(queueMutex_);
+            loop_ = nullptr;
+        }
+        connection_.reset();
+    }
+
     qsizetype queued()
     {
         const std::lock_guard lock(queueMutex_);
         return queued_.size();
-    }
-
-    // On the loop from here on.
-    void takeTurn()
-    {
-        if (ended_)
-            return;
-        if (stop_.stop_requested()) {
-            finish({0, {}});
-        } else if (ssh_channel_is_closed(channel_)) {
-            if (!end_.exitCode && end_.error.isEmpty())
-                end_.error = QCoreApplication::translate("Muxora", "The connection to %1 was lost.").arg(name_);
-            finish(end_);
-        } else {
-            const Size size = this->size();
-            if (size.columns != sentSize_.columns || size.rows != sentSize_.rows) {
-                sentSize_ = size;
-                ssh_channel_change_pty_size(channel_, size.columns, size.rows);
-            }
-            send();
-        }
     }
 
     void send()
@@ -227,19 +288,14 @@ private:
     // With the queue locked.
     void wake()
     {
-        if (SshLoop* loop = loop_)
-            loop->post([] {});
+        if (loop_)
+            loop_->post([] {});
     }
 
     Size size()
     {
         const std::lock_guard lock(queueMutex_);
         return size_;
-    }
-
-    void say(const QString& text)
-    {
-        receive(plainOutput(text + u'\n'));
     }
 
     void receive(QByteArrayView bytes)
@@ -251,46 +307,46 @@ private:
 
     void finish(const TransportEnd& end)
     {
-        ended_ = true;
         const std::lock_guard lock(callbacksMutex_);
         if (callbacks_.ended)
             callbacks_.ended(end);
+        callbacks_ = {};
     }
 
+    const SshTarget target_;
+    const SshAsk ask_;
     std::stop_source stop_;
-    QString name_;
 
     std::mutex queueMutex_;
     Size size_;
     QByteArray queued_;
     qsizetype unsent_ = 0; // Of what the loop has taken from the queue.
+    SshLoop* loop_ = nullptr; // While it uses a connection.
 
     // Held during a callback.
     std::mutex callbacksMutex_;
     Callbacks callbacks_;
-    SshConnection::Ptr connection_;
-    std::atomic<SshLoop*> loop_ = nullptr;
 
-    // Of the thread that logs in.
-    SshShellCommand command_; // Empty once the shell is there.
+    // Of the thread that connects, and then of the loop.
+    std::shared_ptr<SshConnection> connection_;
+    bool hungUp_ = false; // On the command, so a new connection is not for it.
+    SshShellCommand command_;
+    Step step_ = Step::Open;
+    ssh_channel channel_ = nullptr;
+    ssh_channel_callbacks_struct channelCallbacks_{};
     bool marked_ = false;
     QByteArray lastOutput_; // As much as may be the start of a mark.
     std::optional<qsizetype> typedBefore_; // Before the first output.
-
-    // Of the thread that logs in, and then of the loop.
-    ssh_channel channel_ = nullptr;
-    ssh_channel_callbacks_struct channelCallbacks_{};
     Size sentSize_;
     QByteArray outgoing_;
     TransportEnd end_;
-    bool ended_ = false;
 };
 
 SshShellTransport::SshShellTransport(const SshTarget& target, const SshShellCommand& command, SshAsk ask, const Size& size,
                                      Callbacks callbacks)
-    : shell_(std::make_shared<Shell>(command, size, std::move(callbacks)))
+    : shell_(std::make_shared<Shell>(target, command, std::move(ask), size, std::move(callbacks)))
 {
-    std::thread([shell = shell_, target, ask = std::move(ask)] { shell->run(target, ask); }).detach();
+    shell_->connect();
 }
 
 SshShellTransport::~SshShellTransport() { shell_->drop(); }

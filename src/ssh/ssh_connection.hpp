@@ -2,83 +2,109 @@
 
 #include "socket.hpp"
 #include "ssh_config.hpp"
+#include "ssh_target.hpp"
 
+#include <QDeadlineTimer>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <stop_token>
 
-struct ssh_channel_struct;
-struct ssh_connector_struct;
-struct ssh_session_struct;
+#include <libssh/libssh.h>
 
 namespace muxora {
 
 class SshLoop;
 
-// A session with a server that is logged in. The thread that opened it may
-// use it until serve(), and from then on only its loop.
+// Something that a connection is used for, such as a shell. It holds the
+// connection, and lives on its loop from add() on, where it also ends.
+class SshUser {
+public:
+    virtual ~SshUser() = default;
+    // Called whenever something may have happened. False once it is over.
+    virtual bool takeTurn() = 0;
+};
+
+// A session with a server that is logged in, which many can use at a time.
 class SshConnection {
 public:
     struct Login {
         SshAsk ask;
         std::function<void(const QString&)> progress; // What happens, for the user to read.
         std::stop_token stop;
+        int depth = 0; // Of connections through connections.
 
         // Nothing when the user does not want to, or was stopped.
         [[nodiscard]] std::optional<QStringList> waitForAnswer(const SshQuestion& question) const;
     };
 
-    // Ends a connection from any thread, on its loop when it has one.
-    struct End {
-        void operator()(SshConnection* connection) const;
-    };
-    using Ptr = std::unique_ptr<SshConnection, End>;
-
     // Connects and logs in, however long that takes. Null, with an error
-    // unless it was stopped, when it does not get there.
-    [[nodiscard]] static Ptr open(const SshTarget& target, const Login& login, QString* error);
+    // unless it was stopped, when it does not get there. Most want one from
+    // ssh_connections instead.
+    [[nodiscard]] static std::shared_ptr<SshConnection> open(const SshTarget& target, const SshConfig& config,
+                                                             const Login& login, SshError* error, bool* declined);
 
-    [[nodiscard]] ssh_session_struct* session() const { return session_; }
     [[nodiscard]] const QString& name() const { return name_; }
     [[nodiscard]] const SshConfig& config() const { return config_; }
     [[nodiscard]] const QStringList& keyFiles() const { return keyFiles_; } // To log in with.
-    [[nodiscard]] QString lastError() const;
 
-    // Repeats a call of libssh for as long as it returns `again`.
+    // From any thread.
+    void add(std::shared_ptr<SshUser> user);
+    // Whether it is still there and has room.
+    [[nodiscard]] bool takesMore() const { return !lost_ && !full_; }
+    [[nodiscard]] bool lost() const { return lost_; }
+    // Servers limit how many shells there may be at a time.
+    void setFull(bool full) { full_ = full; }
+    // Some servers only have a shell, or hang up on what is not one.
+    [[nodiscard]] bool runsCommands() const { return runsCommands_; }
+    void setRunsNoCommands() { runsCommands_ = false; }
+
+    // On the loop only, or before it is there on the thread that logs in.
+    [[nodiscard]] ssh_session session() const { return session_; }
+    [[nodiscard]] SshLoop& loop() const { return *loop_; }
+    [[nodiscard]] int users() const { return int(users_.size()); }
+    [[nodiscard]] QString lastError() const;
+    // Repeats a call of libssh for as long as it returns `again`. Not on the loop.
     int wait(const std::function<int()>& call, int again, const std::stop_token& stop) const;
 
-    // Hands the session to a loop. The function is called there whenever
-    // something may have happened to the session.
-    SshLoop& serve(std::function<void()> turn);
-    void takeTurn() { turn_(); } // For the loop.
+    // For the loop. Returns how long it may wait at most for the next one.
+    QDeadlineTimer takeTurn();
 
 private:
+    struct End {
+        void operator()(SshConnection* connection) const;
+    };
+
     SshConnection() = default;
     ~SshConnection();
-    static Ptr openAt(int depth, const SshTarget& target, const Login& login, QString* error);
     void configure(const SshTarget& target, const Login& login);
-    Socket connectSocket(const SshTarget& target, const Login& login, QString* error);
-    Socket connectThrough(SshTarget jump, const Login& login, QString* error);
-    bool handshake(const Login& login, QString* error);
+    Socket connectSocket(const SshTarget& target, const Login& login, SshError* error);
+    Socket connectThrough(const SshTarget& jump, const Login& login, SshError* error);
+    bool handshake(const Login& login, SshError* error);
     bool checkHostKey(const Login& login, QString* error, bool* declined);
     bool askToTrust(const Login& login, const QString& fingerprint) const;
-    // Joins a channel to a server further away with a socket.
-    void bridge(ssh_channel_struct* channel, Socket socket);
-    void endBridge();
+    void serve();
+    void checkThatItAnswers();
 
-    ssh_session_struct* session_ = nullptr;
+    ssh_session session_ = nullptr;
     SshConfig config_;
     QStringList knownHosts_; // Files; new ones go into the first.
     QStringList keyFiles_;
     QString name_; // user@host, for questions and messages.
-    SshLoop* loop_ = nullptr;
-    std::function<void()> turn_;
-    Ptr via_; // Goes after the session does.
-    int depth_ = 0; // Of connections through connections.
+    std::shared_ptr<SshConnection> via_;
+    std::atomic<bool> lost_ = false;
+    std::atomic<bool> full_ = false;
+    std::atomic<bool> runsCommands_ = true;
 
-    ssh_connector_struct* toChannel_ = nullptr;
-    ssh_connector_struct* fromChannel_ = nullptr;
-    Socket bridgeSocket_;
+    // Of the loop.
+    SshLoop* loop_ = nullptr;
+    std::vector<std::shared_ptr<SshUser>> users_;
+    ssh_counter_struct received_{};
+    uint64_t receivedBefore_ = 0; // At the last check.
+    int unanswered_ = 0;
+    int checkEvery_ = 0; // Seconds; none: never.
+    int allowedUnanswered_ = 0;
+    QDeadlineTimer nextCheck_{QDeadlineTimer::Forever};
 };
 
 } // namespace muxora

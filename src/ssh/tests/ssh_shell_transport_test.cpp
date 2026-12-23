@@ -211,9 +211,63 @@ private slots:
         serve({"secret"});
         Client first(target(), {yes, QStringList{u"secret"_s}});
         QTRY_VERIFY(first.output().contains("size"));
-        Client second(target(), {QStringList{u"secret"_s}});
+        Client second(target(u"other"_s), {QStringList{u"secret"_s}});
         QTRY_VERIFY(second.output().contains("size"));
         QCOMPARE(second.questions().size(), 1);
+    }
+
+    void usesOneConnectionForSeveralShells()
+    {
+        serve({"secret"});
+        Client first(target(), {yes});
+        QTRY_COMPARE(first.questions().size(), 2);
+        Client meanwhile(target()); // Waits for that login instead of asking too.
+        QTRY_VERIFY(meanwhile.output().contains("127.0.0.1"));
+        first.reply(QStringList{u"secret"_s});
+        Client later(target());
+        for (Client* client : {&first, &meanwhile, &later})
+            QTRY_VERIFY(client->output().contains("size"));
+        QCOMPARE(server_->logins(), 1);
+        QVERIFY(meanwhile.questions().isEmpty() && later.questions().isEmpty());
+        first.transport().write("exit 0\r");
+        QTRY_VERIFY(first.ended());
+        later.leave();
+        meanwhile.transport().write("hello\r");
+        QTRY_VERIFY(meanwhile.output().contains("[hello]"));
+        meanwhile.leave();
+        QTRY_COMPARE(server_->connections(), 0);
+    }
+
+    // Who cancels one login may still want the other.
+    void asksAgainAfterAnotherLoginWasCancelled()
+    {
+        serve({"secret"});
+        Client first(target(), {yes});
+        QTRY_COMPARE(first.questions().size(), 2);
+        Client second(target(), {QStringList{u"secret"_s}});
+        QTRY_VERIFY(second.output().contains("127.0.0.1"));
+        first.reply(std::nullopt);
+        QTRY_VERIFY(second.output().contains("size"));
+        QTRY_VERIFY(first.ended());
+    }
+
+    void opensAnotherConnectionWhenOneIsFull()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        accepts.shells = 2;
+        serve(accepts);
+        std::vector<std::unique_ptr<Client>> clients;
+        for (int i = 0; i < 5; ++i) {
+            clients.push_back(std::make_unique<Client>(target(), std::deque<Client::Answer>{yes}));
+            QTRY_VERIFY(clients.back()->output().contains("size"));
+        }
+        QCOMPARE(server_->connections(), 3);
+        // There is room again.
+        clients.erase(clients.begin());
+        clients.push_back(std::make_unique<Client>(target()));
+        QTRY_VERIFY(clients.back()->output().contains("size"));
+        QCOMPARE(server_->connections(), 3);
     }
 
     void refusesAChangedHostKey_data()
@@ -409,8 +463,13 @@ private slots:
         {
             Client client(behind, {yes, yes, yes});
             QTRY_VERIFY(client.output().contains("size"));
-            QCOMPARE(first.forwards() + second.forwards(), servers);
-            QCOMPARE(first.logins() + second.logins() + server_->logins(), servers + 1);
+            behind.user = u"other"_s;
+            Client another(behind); // Through the same ones.
+            QTRY_VERIFY(another.output().contains("size"));
+            QCOMPARE(first.logins() + second.logins(), servers);
+            QCOMPARE(server_->logins(), 2);
+            another.leave();
+            QCOMPARE(first.forwards() + second.forwards(), servers + 1);
             client.transport().write("flood 3000000\r");
             QTRY_VERIFY(client.output().contains("done"));
             client.transport().write("exit 0\r");
@@ -461,6 +520,22 @@ private slots:
         QTRY_VERIFY(client.ended());
         QVERIFY(!client.ended()->exitCode);
         QVERIFY(client.ended()->error.contains(u"127.0.0.1"_s));
+        QCOMPARE(client.ended()->network, TransportEnd::Network::Lost);
+    }
+
+    // As when a cable is pulled: the connection looks as if it were there.
+    void noticesAServerThatFellSilent()
+    {
+        serve({"secret"});
+        configure("ServerAliveInterval 1\nServerAliveCountMax 1\n");
+        Client client(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+        // Longer than it takes to give up on a silent one.
+        QTest::qWait(3500);
+        QVERIFY(!client.ended());
+        client.transport().write("freeze\r");
+        QTRY_VERIFY_WITH_TIMEOUT(client.ended(), 15'000);
+        QCOMPARE(client.ended()->network, TransportEnd::Network::Lost);
     }
 
     void tellsWhenNobodyListens()
@@ -471,6 +546,7 @@ private slots:
         Client client(gone);
         QTRY_VERIFY(client.ended());
         QVERIFY(client.ended()->error.contains(u"127.0.0.1"_s));
+        QCOMPARE(client.ended()->network, TransportEnd::Network::Unreachable);
     }
 
     void endsAtAnyTime()
@@ -503,7 +579,7 @@ private slots:
         const int before = handles();
         constexpr int connections = 40;
         for (int i = 0; i < connections; ++i) {
-            Client client(target(), {QStringList{u"secret"_s}});
+            Client client(target(QString::number(i)), {QStringList{u"secret"_s}});
             QTRY_VERIFY(client.output().contains("size"));
         }
         // The server keeps one for the thread of each connection.
@@ -520,7 +596,7 @@ private slots:
         QTRY_VERIFY(first.output().contains("size"));
         std::vector<std::unique_ptr<Client>> clients;
         for (int i = 0; i < 150; ++i)
-            clients.push_back(std::make_unique<Client>(target()));
+            clients.push_back(std::make_unique<Client>(target(QString::number(i))));
         for (const auto& client : clients) {
             QTRY_VERIFY_WITH_TIMEOUT(client->output().contains("size") || client->ended(), 30'000);
             QCOMPARE(client->ended() ? client->ended()->error : QString(), QString());
@@ -550,11 +626,12 @@ private:
     {
         server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s), accepts);
     }
-    SshTarget target() const
+    // Another user makes for another connection.
+    SshTarget target(const QString& user = u"me"_s) const
     {
         SshTarget target;
         target.host = u"127.0.0.1"_s;
-        target.user = u"me"_s;
+        target.user = user;
         target.port = server_->port();
         target.directory = directory_->path();
         return target;
