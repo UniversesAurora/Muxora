@@ -63,6 +63,9 @@ WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_uni
             || before.hideSingleTabFloating != d->behavior.hideSingleTabFloating) applyWindowViewStates();
         if (self && !d->refreshing && !d->destroying) emit layoutChanged();
     });
+    // Later: the active window changes along with it.
+    connect(this, &WindowManager::layoutChanged, this, &WindowManager::seePaneActivity, Qt::QueuedConnection);
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, &WindowManager::seePaneActivity, Qt::QueuedConnection);
     d->keyTimer = new QTimer(this); d->keyTimer->setSingleShot(true);
     d->keyTimer->setObjectName(QStringLiteral("CommandChordTimer"));
     QObject::connect(d->keyTimer, &QTimer::timeout, this, &WindowManager::cancelPendingShortcut);
@@ -142,6 +145,46 @@ bool WindowManager::setPaneState(PaneId pane, const QVariantMap& state)
     found->state = state;
     emit paneStateChanged(pane);
     return true;
+}
+void WindowManager::setPaneActivity(PaneId pane, const PaneActivity& activity)
+{
+    if (!d->descriptors.contains(pane) || paneActivity(pane) == activity) return;
+    if (activity == PaneActivity{}) d->activities.remove(pane);
+    else d->activities.insert(pane, activity);
+    const QPointer<WindowManager> self(this);
+    emit paneActivityChanged(pane);
+    if (self) seePaneActivity();
+}
+PaneActivity WindowManager::paneActivity(PaneId pane) const { return d->activities.value(pane); }
+void WindowManager::seePaneActivity()
+{
+    const auto pane = context().pane;
+    auto activity = paneActivity(pane);
+    const bool over = activity.state == PaneActivity::State::Done || activity.state == PaneActivity::State::Error;
+    if (!QGuiApplication::focusWindow() || (!over && activity.unread == 0)) return;
+    if (over) {
+        activity.state = PaneActivity::State::Idle;
+        activity.message.clear();
+    }
+    activity.unread = 0;
+    activity.notice.clear();
+    const QPointer<WindowManager> self(this);
+    setPaneActivity(pane, activity);
+    if (self) emit paneActivitySeen(pane);
+}
+PaneId WindowManager::nextAttention() const
+{
+    QVector<PaneId> panes;
+    for (const auto window : d->model.windowOrder())
+        for (const auto tab : d->model.orderedTabs(window)) panes += d->model.panes(tab);
+    const auto current = panes.indexOf(context().pane);
+    PaneId best;
+    for (qsizetype i = 1; i <= panes.size(); ++i) {
+        const auto pane = panes[(current + i) % panes.size()];
+        const auto activity = paneActivity(pane);
+        if (activity.needsUser() && (best.isNull() || activity.comesBefore(paneActivity(best)))) best = pane;
+    }
+    return best;
 }
 bool WindowManager::setPaneTitle(PaneId pane, const QString& title)
 {
@@ -748,6 +791,7 @@ void WindowManager::refresh()
     for (auto it = d->descriptors.begin(); it != d->descriptors.end();)
         it = livePanes.contains(it.key()) ? std::next(it) : d->descriptors.erase(it);
     for (const auto tab : d->model.tabs().keys()) d->updateTitle(tab);
+    d->activities.removeIf([&](const auto& entry) { return !livePanes.contains(entry.key()); });
     d->paneContextKeys.removeIf([&](const auto& entry) { return !livePanes.contains(entry.key()); });
     for (const auto id : d->options.keys()) if (!d->model.window(id)) {
         d->options.remove(id); d->viewStates.remove(id);

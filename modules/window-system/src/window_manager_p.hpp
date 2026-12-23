@@ -50,6 +50,7 @@ struct WindowManager::Private {
     }
     QVariantMap contextKeys;
     QHash<PaneId, QVariantMap> paneContextKeys;
+    QHash<PaneId, PaneActivity> activities; // Without those of idle panes.
     // The presentation's drag, or none.
     NoDrag noDrag;
     DragTransaction* drag = &noDrag;

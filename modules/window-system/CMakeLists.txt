@@ -105,6 +105,7 @@ add_library(WindowSystemCore STATIC
     src/style/interface_appearance.cpp
     src/style/tab_appearance.cpp
     include/window_system/window_manager.hpp
+    include/window_system/pane_activity.hpp
     include/window_system/localization.hpp
     include/window_system/interface_appearance.hpp
     include/window_system/settings_registry.hpp

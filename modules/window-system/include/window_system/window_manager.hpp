@@ -2,6 +2,7 @@
 
 #include <window_system/command_registry.hpp>
 #include <window_system/content_options.hpp>
+#include <window_system/pane_activity.hpp>
 #include <window_system/theme.hpp>
 #include <window_system/toolbar_layout.hpp>
 #include <window_system/custom_chrome.hpp>
@@ -133,6 +134,16 @@ public:
     bool setPaneTitle(PaneId pane, const QString& title);
     // The tab shows another title; nothing else in the layout has changed.
     Q_SIGNAL void tabTitleChanged(TabId tab);
+    // What goes on in the content. What is done, has failed or was noticed
+    // counts only until the user is in the pane: the manager then drops it
+    // and says so.
+    void setPaneActivity(PaneId pane, const PaneActivity& activity);
+    [[nodiscard]] PaneActivity paneActivity(PaneId pane) const;
+    Q_SIGNAL void paneActivityChanged(PaneId pane);
+    Q_SIGNAL void paneActivitySeen(PaneId pane);
+    // The pane that needs the user most, among equals the next one after the
+    // current pane. Null when none does.
+    [[nodiscard]] PaneId nextAttention() const;
     // Creates the sibling group without activating a temporary tab in the
     // original group. The stable ID is returned even if a synchronous
     // callback closes it or destroys us.
@@ -397,6 +408,7 @@ private:
     std::unique_ptr<Private> d;
     void refresh();
     bool activate(TabId tab, PaneId pane);
+    void seePaneActivity();
     void contentFocused(PaneId pane, QWindow* window, bool fromInput = true);
     void contentVisibilityChanged(const QVector<ContentVisibilityChange>& changes);
     Q_SIGNAL void contentVisibilityRequested(bool enabled);

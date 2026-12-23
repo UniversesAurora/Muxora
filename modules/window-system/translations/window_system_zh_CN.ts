@@ -1033,6 +1033,10 @@
         <translation>当前组的上一个标签</translation>
     </message>
     <message>
+        <source>Go to the pane that needs attention</source>
+        <translation>转到需要处理的窗格</translation>
+    </message>
+    <message>
         <source>Pin sidebar tab group</source>
         <translation>固定边栏标签组</translation>
     </message>

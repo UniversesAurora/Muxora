@@ -274,27 +274,26 @@ void showMessageDialog(QWidget* owner, MessageDialogOptions options, std::functi
 
 ---
 
-## 8.18 窗格活动：接口与标签显示
+## 8.18 窗格活动的显示
 
-**目标**：按 [窗格活动设计](../design/pane-activity-design.md) 在窗口模块里提供 `setPaneActivity()`、汇总查询和变化通知，并在标签、收纳条、标签列表和悬停提示上显示。不依赖终端，用测试和 Lua 驱动。
+**目标**：按 [窗格活动设计](../design/pane-activity-design.md) 把 `WindowManager::paneActivity()` 显示在标签、收纳条、标签列表和悬停提示上，并让 Lua 能报告。不依赖终端，用测试和 Lua 驱动。
 
 **前置**：2.4（颜色 ID）。终端识别协议在 7.15。
 
-**涉及文件**：`include/window_system/`（新 `pane_activity.hpp`）、`window_manager.{hpp,cpp}`（按窗格保存、随窗格移动、汇总）、`docking/tab_strip.cpp`（图标位置的进度环和状态图标、关闭按钮位置的备用显示、底色、提示）、收纳条、主题颜色 ID、Lua 接口 `muxora.pane.report`／`notify`、新测试 `tests/pane_activity_test.cpp`。
+**涉及文件**：`include/window_system/pane_activity.hpp`（一个标签取它最需要你的那个窗格，比较用 `comesBefore()`）、`docking/tab_strip.cpp`（图标位置的进度环和状态图标、关闭按钮位置的备用显示、底色、提示）、收纳条、主题颜色 ID、Lua 接口 `muxora.pane.report`／`notify`。
 
 **实现**：
 
-1. 数据：状态、进度、命令时长、未读通知（设计 §2）；汇总按“最需要你”排序。
-2. 显示（设计 §4.1）：标签显示图标时换图标；不显示图标时画在关闭按钮位置，悬停换回关闭按钮，标签宽度不变。只有等你处理、出错和未读通知改底色，活动标签不改。不确定进度的旋转动画在窗口隐藏或最小化时停止。
-3. 清除规则：用户看到并聚焦该窗格时清除完成、出错和未读通知。
+1. 显示（设计 §4.1）：标签显示图标时换图标；不显示图标时画在关闭按钮位置，悬停换回关闭按钮，标签宽度不变。只有等你处理、出错和未读通知改底色，活动标签不改。不确定进度的旋转动画在窗口隐藏或最小化时停止。
+2. 命令的开始时间和时长，给悬停提示用。
 
-**测试**：汇总优先级；窗格移到别的标签、窗口、侧栏后状态跟随；从没显示过的标签也显示指示；清除规则；动画在隐藏时停止；三套主题截图。
+**测试**：从没显示过的标签也显示指示；动画在隐藏时停止；三套主题截图。
 
 ---
 
 ## 8.19 状态栏活动项与跳转
 
-**目标**：状态栏“活动”项（未读数、进度汇总、点开后的窗格列表）和 `workspace.nextAttention` 命令，见 [窗格活动设计 §4.2](../design/pane-activity-design.md#42-状态栏)。系统通知、任务栏进度和闪烁在 [8.7](#87-改用-windows-系统通知) 里接入同一份汇总。
+**目标**：状态栏“活动”项（未读数、进度汇总、点开后的窗格列表），以及 `workspace.nextAttention` 命令的默认快捷键，见 [窗格活动设计 §4.2](../design/pane-activity-design.md#42-状态栏)。系统通知、任务栏进度和闪烁在 [8.7](#87-改用-windows-系统通知) 里接入同一份汇总。
 
 **前置**：8.17、8.18。
 

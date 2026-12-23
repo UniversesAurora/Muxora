@@ -1036,6 +1036,10 @@
         <translation>Previous tab in current group</translation>
     </message>
     <message>
+        <source>Go to the pane that needs attention</source>
+        <translation>Go to the pane that needs attention</translation>
+    </message>
+    <message>
         <source>Pin sidebar tab group</source>
         <translation>Pin sidebar tab group</translation>
     </message>

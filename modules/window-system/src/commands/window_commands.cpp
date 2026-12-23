@@ -425,6 +425,12 @@ void WindowManager::registerWindowCommands()
             const auto index = (group->tabs.indexOf(c.tab) + (next ? 1 : group->tabs.size() - 1)) % group->tabs.size();
             return activateTab(group->tabs[index]);
         }, hasTab);
+    add("workspace.nextAttention", QCoreApplication::translate("WindowSystem", "Go to the pane that needs attention"), "view", {},
+        [this](const CommandContext&) {
+            const auto pane = nextAttention();
+            const auto tab = d->model.tabForPane(pane);
+            return !tab.isNull() && activateWindow(d->model.group(d->model.groupForTab(tab))->windowId) && activateTab(tab) && focusPane(tab, pane);
+        }, [this](const CommandContext&) { return !nextAttention().isNull(); });
     add("workspace.pinGroup", QCoreApplication::translate("WindowSystem", "Pin sidebar tab group"), "layout", {},
         [this](const CommandContext& c) { return pinGroup(c.group, true); },
         [this](const CommandContext& c) { const auto* g = d->model.group(c.group); return g && g->location == GroupLocation::AutoHide; });
