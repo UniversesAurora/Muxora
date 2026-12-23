@@ -240,16 +240,21 @@ void ConptyTransportTest::namesRunningPrograms()
 {
     const QTemporaryDir directory;
     const QString other = directory.filePath(u"other.exe"_s);
-    QVERIFY(QFile::copy(child, other));
+    const QString name = QFileInfo(child).fileName();
+    const QString shell = directory.filePath(name);
+    QVERIFY(QFile::copy(child, other) && QFile::copy(child, shell));
     Session session({child});
     QTRY_VERIFY(session.text().contains(u"ready"));
     QCOMPARE(session.transport->runningPrograms(), QStringList());
-    // The same program again counts as the shell.
-    session.type(u"child "_s + child + u" wait"_s);
+    // Git Bash and WSL are started by a program of the same name elsewhere.
+    session.type(u"child "_s + QDir::toNativeSeparators(shell) + u" wait"_s);
     QTRY_VERIFY(!session.answer(u"child"_s).isEmpty());
     QCOMPARE(session.transport->runningPrograms(), QStringList());
     session.type(u"child "_s + QDir::toNativeSeparators(other) + u" wait"_s);
     QTRY_COMPARE(session.transport->runningPrograms(), QStringList(u"other.exe"_s));
+    // A shell in the shell may run a script.
+    session.type(u"child "_s + child + u" wait"_s);
+    QTRY_COMPARE(session.transport->runningPrograms(), (QStringList{u"other.exe"_s, name}));
     session.transport->close();
     QTRY_VERIFY(session.ended);
     QTRY_VERIFY(QFile::remove(other) || !QFile::exists(other)); // Once it has really ended.

@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QScopeGuard>
+#include <QSet>
 #include <QThread>
 #include <QUuid>
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <mutex>
 #include <optional>
 #include <shellapi.h>
+#include <tlhelp32.h>
 #include <utility>
 #include <vector>
 
@@ -51,6 +53,18 @@ PTP_CALLBACK_ENVIRON ioThreads()
         return created;
     }();
     return environment;
+}
+
+QSet<DWORD> childrenOf(DWORD process)
+{
+    const auto snapshot = ownFile(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+    PROCESSENTRY32W entry{sizeof(entry)};
+    QSet<DWORD> children;
+    for (BOOL more = Process32FirstW(snapshot.get(), &entry); more; more = Process32NextW(snapshot.get(), &entry)) {
+        if (entry.th32ParentProcessID == process)
+            children << entry.th32ProcessID;
+    }
+    return children;
 }
 
 struct Pipe {
@@ -228,8 +242,10 @@ public:
                 ? QString::fromWCharArray(path, int(length))
                 : QString();
         };
-        // Some shells are started through a program of the same name.
-        const QString shell = QFileInfo(pathOf(processId_)).fileName();
+        // Some shells are started through a program of the same name in another
+        // place, which does nothing more.
+        const QString starter = pathOf(processId_);
+        const QSet<DWORD> started = childrenOf(processId_);
         QStringList programs;
         for (DWORD i = 0; i < list->NumberOfProcessIdsInList; ++i) {
             const auto id = DWORD(list->ProcessIdList[i]);
@@ -237,7 +253,9 @@ public:
                 continue;
             const QString path = pathOf(id);
             const QString name = QFileInfo(path).fileName();
-            if (!name.isEmpty() && name.compare(shell, Qt::CaseInsensitive) != 0 && isConsoleProgram(path))
+            const bool shell = started.contains(id) && path.compare(starter, Qt::CaseInsensitive) != 0
+                && name.compare(QFileInfo(starter).fileName(), Qt::CaseInsensitive) == 0;
+            if (!name.isEmpty() && !shell && isConsoleProgram(path))
                 programs += name;
         }
         return programs;
