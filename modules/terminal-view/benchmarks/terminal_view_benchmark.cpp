@@ -142,6 +142,17 @@ QByteArray line(int number, int columns)
     return text;
 }
 
+// What all threads of this process have used so far.
+double processorMs()
+{
+    FILETIME created, exited, kernel, user;
+    GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+    const auto ms = [](const FILETIME& time) {
+        return double((quint64(time.dwHighDateTime) << 32) | time.dwLowDateTime) / 1e4;
+    };
+    return ms(kernel) + ms(user);
+}
+
 QJsonObject summary(std::vector<double> times)
 {
     std::sort(times.begin(), times.end());
@@ -169,12 +180,15 @@ int main(int argc, char* argv[])
         for (int i = 0; i < 20; ++i)
             stage.drawFrame();
         std::vector<double> times;
+        const double before = processorMs();
         for (int i = 0; i < frames; ++i) {
             for (int terminal = 0; terminal < stage.count(); ++terminal)
                 stage.terminal(terminal).write(change(i));
             times.push_back(stage.drawFrame());
         }
-        return summary(std::move(times));
+        QJsonObject result = summary(std::move(times));
+        result["processorMs"] = (processorMs() - before) / frames; // For a frame and the output before it.
+        return result;
     };
 
     QJsonObject many;
