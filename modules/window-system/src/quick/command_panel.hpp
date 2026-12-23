@@ -52,8 +52,8 @@ public:
         // The hint under the list; for the palette it follows the selection.
         std::function<QString(const PanelRow* selected)> hint;
         std::function<QVector<PanelRow>(const QString& query)> rows;
-        // Whether the selected row can be accepted now.
-        std::function<bool(const PanelRow& row)> acceptable;
+        // Whether the chosen ID can be accepted now.
+        std::function<bool(const QString& id)> acceptable;
         std::function<void(const QString& id)> accepted;
     };
     CommandPanel(QWindow* owner, const Theme& theme, const FloatingPanelOptions& options, Setup setup);
@@ -80,6 +80,7 @@ public:
     Q_INVOKABLE void search(const QString& query);
     Q_INVOKABLE void move(int step);
     Q_INVOKABLE void select(int index);
+    Q_INVOKABLE void activate(int index);
     Q_INVOKABLE void accept();
     Q_INVOKABLE void reject();
 
@@ -91,6 +92,7 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    QString acceptableId(int index) const;
     void setCurrent(int index);
     void close();
     Setup setup_;

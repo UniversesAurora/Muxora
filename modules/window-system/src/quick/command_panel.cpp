@@ -96,8 +96,14 @@ void CommandPanel::refresh()
 
 bool CommandPanel::canAccept() const
 {
-    return current_ >= 0 && current_ < rows_.size() && rows_.at(current_).enabled
-        && (!setup_.acceptable || setup_.acceptable(rows_.at(current_)));
+    return !acceptableId(current_).isEmpty();
+}
+
+QString CommandPanel::acceptableId(int index) const
+{
+    if (index < 0 || index >= rows_.size() || !rows_.at(index).enabled) return {};
+    const auto id = rows_.at(index).id;
+    return !setup_.acceptable || setup_.acceptable(id) ? id : QString{};
 }
 
 QString CommandPanel::hint() const
@@ -151,10 +157,12 @@ void CommandPanel::setCurrent(int index)
     emit currentChanged();
 }
 
-void CommandPanel::accept()
+void CommandPanel::accept() { activate(current_); }
+
+void CommandPanel::activate(int index)
 {
-    if (!canAccept()) return;
-    const auto id = rows_.at(current_).id;
+    const auto id = acceptableId(index);
+    if (id.isEmpty()) return;
     const auto accepted = setup_.accepted;
     closing_ = true;
     if (qApp) qApp->removeEventFilter(this);

@@ -164,8 +164,9 @@ Rectangle {
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
+                    enabled: row.modelData.enabled
                     onClicked: root.panel.select(row.index)
-                    onDoubleClicked: { root.panel.select(row.index); root.panel.accept() }
+                    onDoubleClicked: root.panel.activate(row.index)
                 }
             }
         }

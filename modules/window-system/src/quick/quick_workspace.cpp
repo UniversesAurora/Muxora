@@ -838,7 +838,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
             return row ? row->id : QCoreApplication::translate("WindowSystem", "No matching command is available.");
         };
         setup.rows = [owner, context](const QString& query) { return owner ? commandPaletteRows(owner, context, query) : QVector<PanelRow>{}; };
-        setup.acceptable = [owner, context](const PanelRow& row) { return owner && canRunFromPalette(owner, row.id, context); };
+        setup.acceptable = [owner, context](const QString& id) { return owner && canRunFromPalette(owner, id, context); };
         setup.accepted = [owner, context](const QString& id) {
             if (!owner) return;
             const bool executed = owner->executeInContext(id, context);
@@ -863,7 +863,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
             return QCoreApplication::translate("WindowSystem", "Includes all workbench and floating windows. Enter to switch; Esc to cancel.");
         };
         setup.rows = [owner](const QString& query) { return owner ? windowSelectorRows(owner, query) : QVector<PanelRow>{}; };
-        setup.acceptable = [owner](const PanelRow& row) { return owner && owner->model().window(WindowId(row.id)); };
+        setup.acceptable = [owner](const QString& id) { return owner && owner->model().window(WindowId(id)); };
         setup.accepted = [owner](const QString& id) { if (owner) owner->activateWindow(WindowId(id)); };
         auto* panel = new quick::CommandPanel(d->windows.value(source), d->manager.interfaceTheme(), options, std::move(setup));
         // Windows opened or closed meanwhile appear in the list.
@@ -1009,7 +1009,6 @@ bool QuickWorkspace::pick(WindowId window, PickRequest request)
             if (matchesPanelSearch(item.cells.join(QLatin1Char(' ')), query)) rows.append({item.id, item.cells, {}, true, {}});
         return rows;
     };
-    setup.acceptable = [](const PanelRow&) { return true; };
     setup.accepted = std::move(request.picked);
     new quick::CommandPanel(owner, d->manager.interfaceTheme(), {}, std::move(setup));
     return true;

@@ -130,6 +130,25 @@ private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
 
+    void doubleClickingADisabledCommandDoesNotRunTheSelectedCommand()
+    {
+        Fixture f;
+        QVERIFY(f.show());
+        QPointer<QQuickWindow> palette = f.palette();
+        QVERIFY(palette && QTest::qWaitForWindowActive(palette.data()));
+        type(palette, QStringLiteral("workspace.closeTabs"));
+        QQuickItem* closeAll = nullptr;
+        QQuickItem* closeLeft = nullptr;
+        QTRY_VERIFY((closeAll = namedItem(palette->contentItem(), QStringLiteral("PanelRow/workspace.closeTabs.all"))));
+        QTRY_VERIFY((closeLeft = namedItem(palette->contentItem(), QStringLiteral("PanelRow/workspace.closeTabs.left"))));
+        QTest::mouseClick(palette.data(), Qt::LeftButton, Qt::NoModifier, centre(closeAll));
+        QTest::mouseDClick(palette.data(), Qt::LeftButton, Qt::NoModifier, centre(closeLeft));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+
+        QVERIFY(f.manager->model().tab(f.tab));
+        QVERIFY(palette && palette->isVisible());
+    }
+
     void paletteOptionsAreIndependent_data()
     {
         QTest::addColumn<bool>("dismiss"); QTest::addColumn<bool>("modal");
