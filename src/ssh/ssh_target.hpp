@@ -21,6 +21,8 @@ struct SshTarget {
     // port in brackets. Empty when it is not that.
     [[nodiscard]] static std::optional<SshTarget> parse(const QString& text);
     [[nodiscard]] QString text() const;
+
+    bool operator==(const SshTarget&) const = default;
 };
 
 // Something only the user can decide while logging in.

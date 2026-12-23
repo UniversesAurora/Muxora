@@ -756,6 +756,18 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>Cannot create the user configuration directory.</source>
         <translation>Cannot create the user configuration directory.</translation>
     </message>
+    <message>
+        <source>Invalid session name or SSH connection settings.</source>
+        <translation>Invalid session name or SSH connection settings.</translation>
+    </message>
+    <message>
+        <source>The file was changed by someone else meanwhile.</source>
+        <translation>The file was changed by someone else meanwhile.</translation>
+    </message>
+    <message>
+        <source>Invalid session folders or order.</source>
+        <translation>Invalid session folders or order.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

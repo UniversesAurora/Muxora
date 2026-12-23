@@ -755,6 +755,18 @@ It is remembered, and you are warned should it ever change.</source>
         <source>Cannot create the user configuration directory.</source>
         <translation>无法创建用户配置目录。</translation>
     </message>
+    <message>
+        <source>Invalid session name or SSH connection settings.</source>
+        <translation>会话名称或 SSH 连接设置无效。</translation>
+    </message>
+    <message>
+        <source>The file was changed by someone else meanwhile.</source>
+        <translation>文件在这期间被别人改过。</translation>
+    </message>
+    <message>
+        <source>Invalid session folders or order.</source>
+        <translation>会话文件夹或排序无效。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

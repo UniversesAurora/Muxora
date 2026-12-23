@@ -11,8 +11,9 @@
 ├── settings.json                 # 全局用户设置，JSONC
 ├── keybindings.json              # 用户快捷键覆盖，JSONC
 ├── sessions/
-│   ├── catalog.json              # 分组、顺序等目录元数据，带版本的 JSON
-│   └── items/<session-id>.json    # 每个自建会话，JSONC
+│   ├── catalog.json               # 会话文件夹和顺序
+│   ├── items/<session-id>.json    # 每个自建会话，JSONC
+│   └── deleted/<时间>_<session-id>.json
 └── ssh-alias-overrides.json       # 仅别名附加设置，JSONC
 
 <LocalStateRoot>/
@@ -32,7 +33,7 @@
 1. **只在本次运行有用**，例如输入法状态、悬停、未完成的拖动：不保存。
 2. **密码、口令、令牌等机密**：不写进这些文件，交给系统凭据存储或外部来源（例如 SSH agent）。私钥按 [SSH 私钥存放设计](ssh-key-storage-design.md) 放 `~/.ssh` 或 Muxora 保管库。
 3. **用户在设置里明确选的值**，用户可能手改、备份或带到另一台电脑：`settings.json`，用 `<区域>.<名称>` 形式的设置 ID，在设置定义里声明；阶段 4 之前按现有方式加进设置页，并记进阶段 4 的 ID 表。按键规则这类成列表的用户数据有专门的文件（`keybindings.json`）。
-4. **用户创建、数量不定、各有生命周期的对象**，例如自建会话：一个对象一个文件，放在 `User/` 下对应目录。
+4. **用户创建、数量不定、各有生命周期的对象**，例如自建会话：一个对象一个文件，放在用户配置目录下对应的子目录。
 5. **程序跟着用户的操作记下的工作区状态**：窗口、标签、分割、尺寸、位置，以及靠拖动和右键菜单形成的排布和显隐：`window-layout.json`。用户不需要手改；部分无效时只丢无效的部分（见 [加载与写入](settings-and-commands-design.md#4-作用域加载与写入)）。
 6. **丢了也不影响使用的记录**，例如最近使用、历史、某条提示是否看过：`runtime.json`，有数量上限；传输任务记录放 `transfers.json`。
 7. **能重新生成的内容**，例如缓存、索引、日志：缓存或日志目录，不进上面任何文件。
@@ -49,6 +50,7 @@
 | 各范围当前输入法和输入模式 | 不保存 | 只在本次运行中有效，见 [输入法状态](window-interaction-design.md#输入法状态) |
 | 标签外观 `tabs.*`：位置、多行、图标、编号、标题裁切、置顶标签、配色列表 | `settings.json` | 同上；配色列表是用户定义的数据，跟着用户走 |
 | 快捷键 | `keybindings.json` | 用户偏好，规则列表单独成文件 |
+| 自建 SSH 会话、文件夹、顺序和最近删除 | [`sessions/`](#应用自建会话) | 单个文件损坏时，其余会话仍可使用 |
 | SSH 私钥 | `~/.ssh` 或 `User/keys/`（系统账户加密），由 `ssh.keys.storage` 决定 | 机密，按 [SSH 私钥存放设计](ssh-key-storage-design.md) |
 | 代理的使用记录 | `runtime.json` | 丢了不影响使用 |
 | 窗口、标签组、分割、标签、置顶和侧栏收纳、单个标签选的颜色 | `window-layout.json` | 工作区状态 |
@@ -57,4 +59,31 @@
 
 窗口行为和标签外观随布局保存，按 [阶段 4.4](../plan/phase-4-settings.md#44-应用持久化) 迁到 `settings.json`，迁移时不读取旧布局里的这些值。
 
-SSH config 仍是外部只读、动态来源，不复制到 `sessions/items/`。这些目录是安装后的用户数据位置，与源码中的 `src/sessions/` 等模块目录不同。
+## 应用自建会话
+
+`sessions/items/<会话 ID>.json` 中每份文件是一个 JSONC 对象，文件名去掉 `.json` 就是会话 ID。新建时生成不带花括号的 UUID，改名和恢复都沿用原 ID。
+
+```jsonc
+{
+  "name": "构建服务器",
+  "host": "build.example.com",
+  "user": "dev",
+  "port": 2222,
+  "jumps": ["dev@bastion.example.com"]
+}
+```
+
+`name` 和 `host` 必填。用 `user`、`port` 单独指定用户和端口，两者可省略，空用户和端口 0 表示采用 SSH 配置或默认值。省略 `jumps` 会沿用 SSH 配置，显式填写 `[]` 会直接连接。会话文件没有保存密码或口令的字段，主机和跳板地址也不能带密码。保存时局部修改已知字段，保留其余字段和注释。
+
+`sessions/catalog.json` 的根是数组。每项是一个会话 ID，或一个用 `name` 和 `items` 表示的文件夹。下例把一个会话放进文件夹，另一个留在根目录。
+
+```json
+[
+  {"name": "开发", "items": ["2d14994c-3e11-444e-97e2-c8c761fe53a6"]},
+  "c70dc88e-6cef-46d1-bf49-f8ba9ad330cb"
+]
+```
+
+找不到文件的 ID 跳过，重复的只算第一次，没列出的会话按 ID 排在根目录末尾。文件在外部增删或修改后自动刷新。损坏的文件单独报告，不影响其他会话：会话文件损坏时，运行中保留它上次有效的内容；目录文件损坏时，所有会话都在根目录，用户修好之前程序不改写它。编辑期间文件被别人改过时不覆盖，告诉用户。
+
+删除会话时把原文件移到 `sessions/deleted/<UTC Unix 毫秒时间戳>_<会话 ID>.json`，恢复时移回，30 天后在启动时清掉。在外部直接删掉 `items/` 里的文件，不进“最近删除”。

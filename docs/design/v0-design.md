@@ -181,7 +181,7 @@ WindowSystem 在项目内有独立源码目录、构建目标、头文件、测�
 
 ### 5.1 两种会话来源
 
-**应用会话**由 Muxora 保存。用户可以设置地址、用户、端口、认证方式和其他连接选项，也可以设置字体、颜色与文件布局。
+**应用会话**由 Muxora 保存。连接参数、分组和最近删除的文件格式见[应用自建会话](data-storage-design.md#应用自建会话)。会话还可以关联认证设置、字体、颜色与文件布局。
 
 **SSH config 会话**由本机当前配置动态生成。默认用户配置为用户主目录下的 `.ssh/config`；Windows 使用用户主目录，不硬编码盘符。配置通过 `Include` 引用的文件也属于这个来源。系统级配置按选定 SSH 后端的正常读取规则参与求值，来源和后端应可在详情中查看。
 
@@ -628,7 +628,7 @@ V0 的扩展先由项目内模块实现。第三方插件涉及版本、权限�
 
 全局设置和快捷键参考 VS Code：`settings.json`、`keybindings.json` 使用 JSONC，支持注释、尾逗号、默认值、schema 校验和运行中更新。图形设置和直接编辑共用一套定义，编辑保留用户注释与无关字段；错误文件保留原文和最近有效的显示设置，不自动覆盖。
 
-自建会话采用 `sessions/items/<稳定 ID>.json` 一会话一文件，分组／顺序放入 `sessions/catalog.json`；SSH config 不导入这些文件，别名附加设置单独保存在 `ssh-alias-overrides.json`。开启 `ssh.config.syncAppSessions` 时，应用会话的连接参数另外同步到 Muxora 管理的 ssh config 文件，Muxora 特有的设置和凭据引用仍只在会话文件中（[同步设计](ssh-config-sync-design.md#4-同步应用会话syncappsessions)）。来源别名删除与同名重建仍遵循第 5 节，不从旧布局或备份复活设置。
+[应用自建会话](data-storage-design.md#应用自建会话)各自保存，SSH config 别名附加设置单独保存在 `ssh-alias-overrides.json`。开启 `ssh.config.syncAppSessions` 时，应用会话的连接参数同步到 Muxora 管理的 ssh config 文件（[同步设计](ssh-config-sync-design.md#4-同步应用会话syncappsessions)）。来源别名删除与同名重建仍遵循第 5 节，不从旧布局或备份复活设置。
 
 窗口、标签、分割、侧边、条带及正常几何状态写入独立 `window-layout.json`，不由移动窗口去修改 settings。运行状态和任务记录也是独立、带版本的严格 JSON。路径通过平台标准位置服务取得，原子写入使用 `QSaveFile`，处理外部编辑冲突与并发窗口。具体文件组织及恢复语义见 [设置与命令设计](settings-and-commands-design.md)。[QSaveFile](https://doc.qt.io/qt-6/qsavefile.html)
 

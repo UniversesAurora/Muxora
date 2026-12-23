@@ -1,0 +1,170 @@
+#include "sessions/app_session_store.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+using Node = AppSessionStore::Node;
+
+class AppSessionsTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(QDir(directory_->path()).mkpath(u"sessions/items"_s));
+        QVERIFY(QDir(directory_->path()).mkpath(u"sessions/deleted"_s));
+        QVERIFY(write(u"items/a.json"_s, R"({"name": "A", "host": "a.example"})"));
+        QVERIFY(write(u"items/b.json"_s, R"({"name": "B", "host": "b.example"})"));
+        store_ = std::make_unique<AppSessionStore>(directory_->path());
+        QCOMPARE(store_->sessions().keys(), (QStringList{u"a"_s, u"b"_s}));
+    }
+
+    void savesWhatIsSetAndLeavesTheRestToTheConfiguration_data()
+    {
+        QTest::addColumn<SshTarget>("target");
+        QTest::newRow("only a host") << SshTarget{.host = u"host.example"_s};
+        QTest::newRow("directly") << SshTarget{.host = u"2001:db8::1"_s, .user = u"dev"_s, .port = 2222, .jumps = QStringList()};
+        QTest::newRow("jumps") << SshTarget{.host = u"host"_s, .jumps = QStringList{u"one"_s, u"dev@two:2200"_s}};
+    }
+    void savesWhatIsSetAndLeavesTheRestToTheConfiguration()
+    {
+        QFETCH(SshTarget, target);
+        const QString id = store_->add(u"New"_s, target, &error_);
+        QVERIFY2(!id.isEmpty(), qPrintable(error_));
+        const AppSessionStore reopened(directory_->path());
+        QCOMPARE(reopened.sessions()[id].name, u"New"_s);
+        QVERIFY(reopened.sessions()[id].target == target);
+    }
+
+    void aBrokenFileIsNamedAndHarmsNoOther()
+    {
+        QVERIFY(write(u"items/a.json"_s, "{"));
+        QTRY_COMPARE(store_->problems().keys(), QStringList(path(u"items/a.json"_s)));
+        QCOMPARE(store_->sessions()[u"a"_s].target.host, u"a.example"_s); // As it was.
+        QCOMPARE(AppSessionStore(directory_->path()).sessions().keys(), QStringList(u"b"_s));
+
+        QVERIFY(write(u"items/a.json"_s, R"({"name": "A", "host": "mended.example"})"));
+        QTRY_VERIFY(store_->problems().isEmpty());
+        QCOMPARE(store_->sessions()[u"a"_s].target.host, u"mended.example"_s);
+    }
+
+    void followsFilesThatComeAndGo()
+    {
+        QSignalSpy changed(store_.get(), &AppSessionStore::changed);
+        QVERIFY(write(u"items/c.json"_s, R"({"name": "C", "host": "c.example"})"));
+        QTRY_VERIFY(store_->sessions().contains(u"c"_s));
+        QVERIFY(QFile::remove(path(u"items/c.json"_s)));
+        QTRY_VERIFY(!store_->sessions().contains(u"c"_s));
+        QVERIFY(changed.size() >= 2);
+        QVERIFY(store_->deleted().isEmpty());
+    }
+
+    void anEditKeepsCommentsAndWhatItDoesNotKnow()
+    {
+        QVERIFY(write(u"items/a.json"_s, "{\n  // Mine.\n  \"name\": \"A\",\n  \"host\": \"a.example\",\n"
+                                         "  \"user\": \"dev\",\n  \"later\": [1, ], // Theirs.\n}\n"));
+        QTRY_COMPARE(store_->sessions()[u"a"_s].target.user, u"dev"_s);
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], u"New"_s, {.host = u"a.example"_s, .port = 22}, &error_),
+                 qPrintable(error_));
+        QCOMPARE(store_->sessions()[u"a"_s].name, u"New"_s);
+        QVERIFY((store_->sessions()[u"a"_s].target == SshTarget{.host = u"a.example"_s, .port = 22}));
+        const QByteArray now = read(u"items/a.json"_s);
+        QVERIFY2(now.startsWith("{\n  // Mine.\n  \"name\": \"New\",") && now.contains("\"later\": [1, ]")
+                     && now.contains("// Theirs."),
+                 now);
+    }
+
+    void anEditDoesNotOverwriteWhatSomeoneElseWrote()
+    {
+        const auto before = store_->sessions()[u"a"_s];
+        const QByteArray theirs = R"({"name": "A", "host": "theirs.example"})";
+        QVERIFY(write(u"items/a.json"_s, theirs));
+        QVERIFY(!store_->update(before, u"Mine"_s, before.target, &error_));
+        QVERIFY(!error_.isEmpty());
+        QCOMPARE(read(u"items/a.json"_s), theirs);
+        QCOMPARE(store_->sessions()[u"a"_s].target.host, u"theirs.example"_s);
+    }
+
+    void restoresWhatWasDeleted()
+    {
+        const QByteArray before = read(u"items/a.json"_s);
+        QVERIFY2(store_->remove(u"a"_s, &error_), qPrintable(error_));
+        QCOMPARE(store_->sessions().keys(), QStringList(u"b"_s));
+
+        AppSessionStore reopened(directory_->path());
+        QCOMPARE(reopened.deleted().size(), 1);
+        QCOMPARE(reopened.deleted().first().session.name, u"A"_s);
+        QVERIFY2(reopened.restore(reopened.deleted().first(), &error_), qPrintable(error_));
+        QVERIFY(reopened.deleted().isEmpty());
+        QCOMPARE(read(u"items/a.json"_s), before);
+    }
+
+    void forgetsWhatWasDeletedLongAgo()
+    {
+        const auto deleted = [](int days, const QString& id) {
+            const auto at = QDateTime::currentDateTimeUtc().addDays(-days).toMSecsSinceEpoch();
+            return u"deleted/%1_%2.json"_s.arg(at).arg(id);
+        };
+        const QByteArray session = R"({"name": "Old", "host": "old.example"})";
+        QVERIFY(write(deleted(31, u"long"_s), session));
+        QVERIFY(write(deleted(29, u"recent"_s), session));
+        QVERIFY(write(u"deleted/not-ours.json"_s, session));
+        const AppSessionStore reopened(directory_->path());
+        QCOMPARE(reopened.deleted().size(), 1);
+        QCOMPARE(reopened.deleted().first().session.id, u"recent"_s);
+        QCOMPARE(QDir(path(u"deleted"_s)).entryList(QDir::Files).size(), 2);
+    }
+
+    void foldersAndOrderAreKept()
+    {
+        const Node folder{.name = u"Servers"_s, .children = {{.id = u"gone"_s}, {.id = u"b"_s}}};
+        QVERIFY2(store_->setTree({folder}, &error_), qPrintable(error_));
+        const QList<Node> expected{{.name = u"Servers"_s, .children = {{.id = u"b"_s}}}, {.id = u"a"_s}};
+        QVERIFY(store_->tree() == expected);
+        QVERIFY(AppSessionStore(directory_->path()).tree() == expected);
+    }
+
+    void aBrokenCatalogHidesNothingAndIsNotOverwritten()
+    {
+        const QByteArray broken = R"([{"name": "Servers", "items": false}])";
+        QVERIFY(write(u"catalog.json"_s, broken));
+        QTRY_COMPARE(store_->problems().keys(), QStringList(path(u"catalog.json"_s)));
+        QVERIFY((store_->tree() == QList<Node>{{.id = u"a"_s}, {.id = u"b"_s}}));
+        QVERIFY(!store_->setTree({{.id = u"b"_s}}, &error_));
+        QCOMPARE(read(u"catalog.json"_s), broken);
+    }
+
+    // They would be readable by everyone who can read the file.
+    void takesNoPasswords()
+    {
+        QVERIFY(store_->add(u"New"_s, {.host = u"dev:secret@host"_s}, &error_).isEmpty());
+        QVERIFY(store_->add(u"New"_s, {.host = u"host"_s, .jumps = QStringList(u"dev:secret@jump"_s)}, &error_).isEmpty());
+        QCOMPARE(QDir(path(u"items"_s)).entryList(QDir::Files).size(), 2);
+    }
+
+private:
+    QString path(const QString& name) const { return directory_->filePath(u"sessions/"_s + name); }
+    bool write(const QString& name, const QByteArray& bytes) const
+    {
+        QFile file(path(name));
+        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+    }
+    QByteArray read(const QString& name) const
+    {
+        QFile file(path(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    std::unique_ptr<QTemporaryDir> directory_;
+    std::unique_ptr<AppSessionStore> store_;
+    QString error_;
+};
+
+QTEST_GUILESS_MAIN(AppSessionsTest)
+#include "app_sessions_test.moc"
