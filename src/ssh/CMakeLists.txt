@@ -18,7 +18,7 @@ endif()
 function(muxora_deploy_ssh target)
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:ssh>
-            "$<TARGET_FILE_DIR:ssh>/libcrypto-3-x64.dll" $<TARGET_FILE_DIR:${target}>)
+            "$<TARGET_FILE_DIR:ssh>/libcrypto-4-x64.dll" $<TARGET_FILE_DIR:${target}>)
 endfunction()
 
 if(BUILD_TESTING)

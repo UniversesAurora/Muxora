@@ -1,0 +1,14 @@
+{
+  "name": "openssl",
+  "version": "4.1.1",
+  "description": "Cryptography for libssh; the shared library for 64-bit Windows only",
+  "homepage": "https://www.openssl.org",
+  "license": "Apache-2.0",
+  "supports": "windows & x64 & !uwp & !static",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake-get-vars",
+      "host": true
+    }
+  ]
+}
