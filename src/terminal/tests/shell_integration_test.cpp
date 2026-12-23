@@ -46,8 +46,10 @@ private slots:
         const QTemporaryDir home;
         const QString there = home.filePath(u"100% \u4e2d"_s);
         QVERIFY(QDir().mkpath(there));
+        // A prompt that shows a variable and how each part of a pipeline ended.
+        const QByteArray ownFiles = "PS1='mine> '\nPROMPT_COMMAND='printf \"[%s]\" \"${PIPESTATUS[*]}\"'\n";
         QFile own(home.filePath(u".bash_profile"_s));
-        QVERIFY(own.open(QIODevice::WriteOnly) && own.write("PS1='mine> '\n") > 0);
+        QVERIFY(own.open(QIODevice::WriteOnly) && own.write(ownFiles) > 0);
         own.close();
 
         LocalProgram program{profile->commandLine + options, home.path()};
@@ -58,7 +60,7 @@ private slots:
             const auto start = u" -Command \""_s;
             const qsizetype at = program.commandLine.indexOf(start);
             QVERIFY2(at >= 0, qPrintable(program.commandLine));
-            program.commandLine.insert(at + start.size(), u"Set-PSReadLineOption -HistorySaveStyle SaveNothing; "_s);
+            program.commandLine.insert(at + start.size(), u"Set-PSReadLineOption -HistorySaveStyle SaveNothing; $code = 'mine'; function prompt { $code + '> ' }; "_s);
         }
         SharedTerminal terminal({}, {});
         QByteArray output;
@@ -95,10 +97,14 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(directory(), QDir(there).canonicalPath(), 10000);
         QTRY_COMPARE(count("\x1b]133;B"), 2);
         QCOMPARE(count("\x1b]133;A"), 2); // Once for each prompt.
+        // The user's own prompt still counts.
+        if (shell != u"cmd")
+            QVERIFY2(text().contains(u"mine> "_s), qPrintable(text()));
         if (shell == u"git-bash") {
-            QVERIFY(text().contains(u"mine> "_s)); // The user's own files still count.
             QVERIFY(own.open(QIODevice::ReadOnly));
-            QCOMPARE(own.readAll(), "PS1='mine> '\n");
+            QCOMPARE(own.readAll(), ownFiles);
+            transport->write("false | true\r");
+            QTRY_VERIFY2(text().contains(u"[1 0]mine>"_s), qPrintable(text()));
         }
         transport->close();
         QTRY_VERIFY(ended); // Then its directory can be removed.
