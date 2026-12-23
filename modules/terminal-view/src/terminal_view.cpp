@@ -432,6 +432,7 @@ void TerminalView::mousePressEvent(QMouseEvent* event)
         updateLink();
         if (link_) {
             drag_ = Drag::Link;
+            pressedLink_ = link_->address;
             return;
         }
     }
@@ -485,11 +486,10 @@ void TerminalView::mouseReleaseEvent(QMouseEvent* event)
     if (!terminal_)
         return;
     if (drag == Drag::Link) {
-        const QString pressed = link_ ? link_->address : QString();
         hovered_ = pointer_;
         updateLink();
-        if (link_ && link_->address == pressed)
-            emit linkActivated(pressed);
+        if (link_ && link_->address == pressedLink_)
+            emit linkActivated(pressedLink_);
         return;
     }
     if (drag == Drag::Program) {

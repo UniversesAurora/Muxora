@@ -25,10 +25,13 @@ const QRegularExpression& addresses()
 // Without the punctuation of the sentence around it.
 qsizetype lengthOf(QStringView address)
 {
-    const auto closes = [&address](QChar open, QChar close) {
-        return address.endsWith(close) && address.count(close) > address.count(open);
+    // How many more brackets close than open.
+    qsizetype round = address.count(u')') - address.count(u'(');
+    qsizetype square = address.count(u']') - address.count(u'[');
+    const auto closes = [&address](QChar close, qsizetype& more) {
+        return address.endsWith(close) && more > 0 && more--;
     };
-    while (u".,;:!?'"_s.contains(address.back()) || closes(u'(', u')') || closes(u'[', u']'))
+    while (u".,;:!?'"_s.contains(address.back()) || closes(u')', round) || closes(u']', square))
         address.chop(1);
     return address.size();
 }

@@ -483,6 +483,12 @@ void TerminalViewTest::opensLinks()
     QTest::mouseClick(window_.get(), Qt::LeftButton, Qt::ControlModifier, cellCenter(8, 0));
     QCOMPARE(opened.count(), 1);
     QVERIFY(!sent_.isEmpty());
+    // Nor does a link that the program put under the pressed button.
+    QTest::mousePress(window_.get(), Qt::LeftButton, Qt::ControlModifier, cellCenter(1, 0));
+    write("\r\x1b]8;;calc:other\x1b\\one\x1b]8;;\x1b\\");
+    (void)picture();
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, Qt::ControlModifier, cellCenter(1, 0));
+    QCOMPARE(opened.count(), 1);
 }
 
 void TerminalViewTest::scrollsWithWheel()

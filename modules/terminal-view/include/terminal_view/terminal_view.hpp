@@ -108,6 +108,7 @@ private:
     QPointF pointer_;
     // The link under the pointer while Ctrl is down.
     std::unique_ptr<detail::Link> link_;
+    QString pressedLink_; // Its address then; the program may change it.
     std::optional<QPointF> hovered_;
     bool control_ = false;
     bool rectangle_ = false;
