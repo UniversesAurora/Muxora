@@ -416,6 +416,10 @@ Files and transfers are layout placeholders.</source>
         <translation>这个 shell 已不在电脑上。</translation>
     </message>
     <message>
+        <source>Not sent: the program in the terminal has stopped reading its input.</source>
+        <translation>没有发送：终端里的程序已经不再读取输入。</translation>
+    </message>
+    <message>
         <source>New terminal</source>
         <translation>新建终端</translation>
     </message>

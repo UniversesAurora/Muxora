@@ -139,6 +139,9 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
     // Later: closing destroys the terminal that says so.
     connect(item, &TerminalPane::closeRequested, this,
             [this, pane] { windows_.closePane(windows_.model().tabForPane(pane), pane); }, Qt::QueuedConnection);
+    connect(&item->session(), &TerminalSession::inputRefused, this, [this, pane] {
+        windows_.setStatus(windowOf(pane), QCoreApplication::translate("Muxora", "Not sent: the program in the terminal has stopped reading its input."));
+    });
     connect(item, &TerminalPane::pasteNeedsConfirmation, this,
             [this, pane](const QString& text) { askToPaste(pane, text); });
     connect(item, &TerminalPane::linkActivated, this, [this, pane](const QString& address) { openLink(pane, address); });

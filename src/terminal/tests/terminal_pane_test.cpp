@@ -21,6 +21,7 @@ struct Program {
     TerminalTransport::Callbacks callbacks;
     Size size;
     QByteArray received;
+    bool stuck = false; // Takes no more input.
 };
 
 class FakeTransport final : public TerminalTransport {
@@ -28,8 +29,9 @@ public:
     explicit FakeTransport(std::shared_ptr<Program> program) : program_(std::move(program)) {}
     bool write(QByteArrayView bytes) override
     {
-        program_->received += bytes;
-        return true;
+        if (!program_->stuck)
+            program_->received += bytes;
+        return !program_->stuck;
     }
     void resize(const Size& size) override { program_->size = size; }
     void close() override {}
@@ -91,6 +93,27 @@ private slots:
         programs_.first()->received.clear();
         output("\x1b[6n");
         QCOMPARE(programs_.first()->received, "\x1b[1;6R");
+    }
+
+    void tellsWhenInputIsNotTaken()
+    {
+        show();
+        QSignalSpy refused(&pane_->session(), &TerminalSession::inputRefused);
+        QTest::keyClick(window_.get(), Qt::Key_A);
+        QCOMPARE(refused.count(), 0);
+        programs_.first()->stuck = true;
+        QTest::keyClick(window_.get(), Qt::Key_B);
+        QCOMPARE(refused.count(), 1);
+    }
+
+    // A server's connection is not kept for the text that stays.
+    void anEndLetsTheConnectionGo()
+    {
+        show();
+        const std::weak_ptr<Program> program = programs_.takeFirst();
+        program.lock()->callbacks.ended({3, {}});
+        QTRY_VERIFY(program.expired());
+        QVERIFY(text().contains(u"3"_s));
     }
 
     void aPlannedEndClosesThePane()

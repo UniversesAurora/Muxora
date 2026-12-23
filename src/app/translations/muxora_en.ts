@@ -417,6 +417,10 @@ Files and transfers are layout placeholders.</translation>
         <translation>This shell is not installed any more.</translation>
     </message>
     <message>
+        <source>Not sent: the program in the terminal has stopped reading its input.</source>
+        <translation>Not sent: the program in the terminal has stopped reading its input.</translation>
+    </message>
+    <message>
         <source>New terminal</source>
         <translation>New terminal</translation>
     </message>

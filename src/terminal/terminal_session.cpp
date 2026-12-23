@@ -69,9 +69,14 @@ QStringList TerminalSession::runningPrograms() const
 
 void TerminalSession::send(QByteArrayView bytes)
 {
-    const std::lock_guard lock(transportMutex_);
-    if (transport_)
-        transport_->write(bytes);
+    bool sent = true;
+    {
+        const std::lock_guard lock(transportMutex_);
+        if (transport_)
+            sent = transport_->write(bytes);
+    }
+    if (!sent)
+        emit inputRefused();
 }
 
 void TerminalSession::post(std::optional<QString>& value, const QString& text,
@@ -95,6 +100,11 @@ void TerminalSession::finish(int connection, const TransportEnd& end)
     if (connection != connection_)
         return;
     running_ = false;
+    std::unique_ptr<TerminalTransport> over; // The pane may stay for long, what it used need not.
+    {
+        const std::lock_guard lock(transportMutex_);
+        over = std::move(transport_);
+    }
     // A program that was cut off leaves its modes behind: the other screen,
     // reports of mouse, focus and keys, a hidden cursor.
     terminal_->write("\x1b[?1049l\x1b[!p\x1b[?9001l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?2004l"

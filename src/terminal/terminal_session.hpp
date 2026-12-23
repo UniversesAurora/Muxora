@@ -37,6 +37,9 @@ signals:
     void clipboardRequested(const QString& text);
     // The program says that it is in another directory: a file URL or a path.
     void directoryReported(const QString& location);
+    // What was typed or pasted was not sent, as the program has long stopped
+    // reading. On whichever thread sent it.
+    void inputRefused();
 
 private:
     void send(QByteArrayView bytes);
