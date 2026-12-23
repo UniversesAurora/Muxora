@@ -1,0 +1,130 @@
+#include "sessions/session_import.hpp"
+#include "sessions/session_tree.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QScopeGuard>
+#include <QSettings>
+#include <QStringEncoder>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUuid>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+
+class SessionImportTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void readsPutty()
+    {
+        QSettings software(u"HKEY_CURRENT_USER\\Software"_s, QSettings::NativeFormat);
+        const QString key = u"MuxoraTest-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto cleanup = qScopeGuard([&] { software.remove(key); });
+        const auto write = [&](const QString& session, const QVariantMap& values) {
+            for (auto value = values.begin(); value != values.end(); ++value)
+                software.setValue(key + u'/' + session + u'/' + value.key(), *value);
+        };
+        write(u"Build%20server"_s, {{u"Protocol"_s, u"ssh"_s}, {u"HostName"_s, u"build.example"_s}, {u"PortNumber"_s, 2200},
+                                    {u"UserName"_s, u"dev"_s}, {u"PublicKeyFile"_s, u"C:\\my keys\\id.ppk"_s},
+                                    {u"PingInterval"_s, 1}, {u"PingIntervalSecs"_s, 10}, {u"ProxyMethod"_s, 2},
+                                    {u"ProxyHost"_s, u"proxy.example"_s}, {u"ProxyPort"_s, 1080}, {u"ProxyUsername"_s, u"guest"_s},
+                                    {u"PortForwardings"_s, u"L8000=db:80,4R9000=localhost:90,D8080="_s}});
+        write(u"With user"_s, {{u"Protocol"_s, u"ssh"_s}, {u"HostName"_s, u"me@host"_s}, {u"UserName"_s, u"other"_s}});
+        write(u"Default%20Settings"_s, {{u"Protocol"_s, u"ssh"_s}});
+        write(u"Empty"_s, {{u"Protocol"_s, u"ssh"_s}});
+        write(u"Serial"_s, {{u"Protocol"_s, u"serial"_s}});
+        software.sync();
+        QCOMPARE(software.status(), QSettings::NoError);
+
+        const auto result = session_import::putty(u"Software/"_s + key);
+        QCOMPARE(result.otherKinds, 1);
+        QCOMPARE(result.unusable, 1);
+        QCOMPARE(result.incomplete, QStringList{u"Build server"_s});
+        QCOMPARE(result.sessions.size(), 2);
+        QCOMPARE(result.tree.size(), 2);
+        QCOMPARE(result.sessions[1].target.text(), u"me@host"_s);
+        const auto& session = result.sessions.first();
+        QCOMPARE(session.name, u"Build server"_s);
+        QCOMPARE(session.target.text(), u"dev@build.example:2200"_s);
+        QCOMPARE(session.target.proxy, u"socks5://guest@proxy.example:1080"_s);
+        const QJsonObject expected{
+            {u"IdentityFile"_s, QJsonArray{u"\"C:/my keys/id.ppk\""_s}},
+            {u"ServerAliveInterval"_s, QJsonArray{u"70"_s}},
+            {u"LocalForward"_s, QJsonArray{u"8000 db:80"_s}},
+            {u"RemoteForward"_s, QJsonArray{u"9000 localhost:90"_s}},
+            {u"DynamicForward"_s, QJsonArray{u"8080"_s}},
+        };
+        QCOMPARE(session.options, expected);
+    }
+
+    void readsXshell_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        const QString text = u"[CONNECTION]\r\nProtocol=SSH\r\nHost=db.example\r\nPort=2222\r\n"
+                             "[CONNECTION:AUTHENTICATION]\r\nUserName=开发\r\nPassword=ignored\r\n"_s;
+        QStringEncoder utf16(QStringConverter::Utf16LE, QStringConverter::Flag::WriteBom);
+        QTest::newRow("UTF-16") << QByteArray(utf16(text));
+        QTest::newRow("UTF-8") << text.toUtf8();
+    }
+    void readsXshell()
+    {
+        QFETCH(QByteArray, bytes);
+        QTemporaryDir directory;
+        write(directory.filePath(u"Xshell/Sessions/work/db/primary.xsh"_s), bytes);
+        write(directory.filePath(u"Xshell/Sessions/other.xsh"_s), "[CONNECTION]\nProtocol=TELNET\nHost=other\n");
+        write(directory.filePath(u"Xshell/Sessions/empty.xsh"_s), "[CONNECTION]\nProtocol=SSH\n");
+        const auto result = session_import::xshell(directory.path());
+        QCOMPARE(result.otherKinds, 1);
+        QCOMPARE(result.unusable, 1);
+        QCOMPARE(result.sessions.size(), 1);
+        QCOMPARE(result.sessions.first().name, u"primary"_s);
+        QCOMPARE(result.sessions.first().target.text(), u"开发@db.example:2222"_s);
+        QCOMPARE(foldersOf(result, 0), QStringList({u"work"_s, u"db"_s}));
+    }
+
+    void readsMobaXterm()
+    {
+        QTemporaryDir directory;
+        const QString file = directory.filePath(u"MobaXterm.ini"_s);
+        // An é that is not UTF-8. What it means depends on the computer.
+        write(file, "[Misc]\nHost=#109#0%not%22%this\n"
+                    "[Bookmarks]\nSubRep=\nImgNum=42\n"
+                    "caf\xe9 =#109#0%localhost%22%<default>%%-1%-1%%%%%0%0%0%%%-1%0%0%0%%1080%%0%0%1#MobaFont%10\n"
+                    "files=#140#7%host%22\nempty=#109#0%%22%user\n"
+                    "[Bookmarks_1]\nSubRep=work\\db\nImgNum=41\n"
+                    "primary=; logout#109#0%db.example%2222%me%%0%0%%one__PIPE__two%22__PIPE__2200%a__PIPE__b%0%0%0"
+                    "%_CurrentDrive_:\\keys\\id%%-1%0%0%5%proxy%1080%%0%0%1#MobaFont%10\n");
+        const auto result = session_import::mobaXterm(file);
+        QCOMPARE(result.otherKinds, 1);
+        QCOMPARE(result.unusable, 1);
+        QCOMPARE(result.incomplete, QStringList{u"primary"_s}); // Its proxy.
+        QCOMPARE(result.sessions.size(), 2);
+        QVERIFY(result.sessions[0].name.startsWith(u"caf"_s));
+        QCOMPARE(result.sessions[0].target.text(), u"localhost:22"_s);
+        QCOMPARE(foldersOf(result, 0), QStringList());
+        const auto& session = result.sessions[1];
+        QCOMPARE(session.target.text(), u"me@db.example:2222"_s);
+        QCOMPARE(session.target.jumps, QStringList({u"a@one:22"_s, u"b@two:2200"_s}));
+        QCOMPARE(session.options, QJsonObject({{u"IdentityFile"_s, QJsonArray{u"C:/keys/id"_s}}}));
+        QCOMPARE(foldersOf(result, 1), QStringList({u"work"_s, u"db"_s}));
+    }
+
+private:
+    static void write(const QString& path, const QByteArray& contents)
+    {
+        QVERIFY(QDir().mkpath(QFileInfo(path).path()));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size());
+    }
+    static QStringList foldersOf(const session_import::Result& result, int session)
+    {
+        const auto path = session_tree::find(result.tree, result.sessions[session].id);
+        return session_tree::names(result.tree, path.first(path.size() - 1));
+    }
+};
+
+QTEST_GUILESS_MAIN(SessionImportTest)
+#include "session_import_test.moc"

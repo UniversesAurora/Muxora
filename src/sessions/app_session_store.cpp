@@ -222,19 +222,20 @@ QStringList AppSessionStore::read()
 QString AppSessionStore::add(const QString& name, const SshTarget& target, QString* error)
 {
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    return insert({.id = id, .name = name, .target = target}, error) ? id : QString();
+    return insert({{.id = id, .name = name, .target = target}}, error) ? id : QString();
 }
 
-bool AppSessionStore::insert(const Session& session, QString* error)
+bool AppSessionStore::insert(const QList<Session>& sessions, QString* error)
 {
-    if (!valid(session.name, session.target)) {
+    if (!std::ranges::all_of(sessions, [](const Session& session) { return valid(session.name, session.target); })) {
         *error = invalidSession();
         return false;
     }
-    if (!JsonFile::write(itemPath(session.id), QJsonDocument(toJson(session)).toJson(), error))
-        return false;
+    const bool written = std::ranges::all_of(sessions, [&](const Session& session) {
+        return JsonFile::write(itemPath(session.id), QJsonDocument(toJson(session)).toJson(), error);
+    });
     refresh();
-    return true;
+    return written;
 }
 
 bool AppSessionStore::update(const Session& before, const QString& name, const SshTarget& target, QString* error)

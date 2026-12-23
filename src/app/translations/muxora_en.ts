@@ -422,6 +422,50 @@ Ctrl+Shift+D     Move to floating window
         <translation>Deleted</translation>
     </message>
     <message>
+        <source>Sessions imported: %1</source>
+        <translation>Sessions imported: %1</translation>
+    </message>
+    <message>
+        <source>Left out, as they are not for SSH: %1</source>
+        <translation>Left out, as they are not for SSH: %1</translation>
+    </message>
+    <message>
+        <source>Left out, as they have no valid address: %1</source>
+        <translation>Left out, as they have no valid address: %1</translation>
+    </message>
+    <message>
+        <source>The key (.ppk) or the proxy of these does not work here and has to be changed: %1</source>
+        <translation>The key (.ppk) or the proxy of these does not work here and has to be changed: %1</translation>
+    </message>
+    <message>
+        <source>Import sessions</source>
+        <translation>Import sessions</translation>
+    </message>
+    <message>
+        <source>Search for a program…</source>
+        <translation>Search for a program…</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>Import</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Import sessions from %1</source>
+        <translation>Import sessions from %1</translation>
+    </message>
+    <message>
+        <source>Folder with .xsh files</source>
+        <translation>Folder with .xsh files</translation>
+    </message>
+    <message>
+        <source>MobaXterm.ini or an exported .mxtsessions file</source>
+        <translation>MobaXterm.ini or an exported .mxtsessions file</translation>
+    </message>
+    <message>
         <source>Open the session</source>
         <translation>Open the session</translation>
     </message>
@@ -464,6 +508,10 @@ Ctrl+Shift+D     Move to floating window
     <message>
         <source>Deleted sessions…</source>
         <translation>Deleted sessions…</translation>
+    </message>
+    <message>
+        <source>Import sessions…</source>
+        <translation>Import sessions…</translation>
     </message>
     <message>
         <source>Listens at</source>

@@ -61,10 +61,6 @@
 - 在界面里改会话自己的 `settings`，和本地配置、SSH config 主机的共用一种编辑方式。
 - 快速连接记住最近用过的地址，但不会把已删除的别名恢复到会话树。
 
-### 7.4g 一次性导入（后续）
-
-PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建会话；导入完成后与原文件无关。这与 SSH config 的动态只读来源是两回事，界面和文档中分开描述。
-
 ### 7.4j 接入 SSH config 的修改与写入
 
 `src/sessions/ssh_config/ssh_config_writer.hpp` 和旁边的文件已经能无损读取、算出修改计划并安全写回，界面和命令还没有接上：
@@ -117,7 +113,7 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 
 `src/ssh/` 已经能登录（密钥代理、密钥、验证码、密码）、经过跳板、打开 Shell：每个连接在自己的线程里握手和登录，之后由少量共用线程收发；多个终端共用一条连接，同一个跳板也只连一次；断线后自动重连。还差：
 
-- **7.5e 配置兼容**：还没照做的选项有 `PKCS11Provider` 和安全密钥（`sk-`）；需要时按 [V0 设计 §5.5](../design/v0-design.md#55-配置兼容策略) 改用 OpenSSH。`CertificateFile` 要对着真实服务器试一次。
+- **7.5e 配置兼容**：还没照做的选项有 `PKCS11Provider` 和安全密钥（`sk-`）；需要时按 [V0 设计 §5.5](../design/v0-design.md#55-配置兼容策略) 改用 OpenSSH。`CertificateFile` 要对着真实服务器试一次。 PuTTY 的 `.ppk` 私钥 libssh 读不了，要能直接用或转换。
 
 **验证**：测试里的服务器用 libssh 自己起（`src/ssh/tests/ssh_test_server`）。发布前再对着真实的 OpenSSH 服务器试一遍各种认证、跳板和断线。
 

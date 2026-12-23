@@ -422,6 +422,50 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>删除时间</translation>
     </message>
     <message>
+        <source>Sessions imported: %1</source>
+        <translation>已导入会话：%1 个</translation>
+    </message>
+    <message>
+        <source>Left out, as they are not for SSH: %1</source>
+        <translation>不是 SSH 而跳过：%1 个</translation>
+    </message>
+    <message>
+        <source>Left out, as they have no valid address: %1</source>
+        <translation>没有有效地址而跳过：%1 个</translation>
+    </message>
+    <message>
+        <source>The key (.ppk) or the proxy of these does not work here and has to be changed: %1</source>
+        <translation>以下会话的密钥（.ppk）或代理在这里用不了，需要修改：%1</translation>
+    </message>
+    <message>
+        <source>Import sessions</source>
+        <translation>导入会话</translation>
+    </message>
+    <message>
+        <source>Search for a program…</source>
+        <translation>搜索程序…</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>导入</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>程序</translation>
+    </message>
+    <message>
+        <source>Import sessions from %1</source>
+        <translation>从 %1 导入会话</translation>
+    </message>
+    <message>
+        <source>Folder with .xsh files</source>
+        <translation>存放 .xsh 文件的文件夹</translation>
+    </message>
+    <message>
+        <source>MobaXterm.ini or an exported .mxtsessions file</source>
+        <translation>MobaXterm.ini 或导出的 .mxtsessions 文件</translation>
+    </message>
+    <message>
         <source>Open the session</source>
         <translation>打开会话</translation>
     </message>
@@ -464,6 +508,10 @@ Ctrl+Shift+D     移到轻量浮窗
     <message>
         <source>Deleted sessions…</source>
         <translation>最近删除的会话…</translation>
+    </message>
+    <message>
+        <source>Import sessions…</source>
+        <translation>导入会话…</translation>
     </message>
     <message>
         <source>Listens at</source>

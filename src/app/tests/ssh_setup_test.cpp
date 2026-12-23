@@ -4,6 +4,7 @@
 #include "ssh_setup.hpp"
 
 #include "../../ssh/tests/ssh_test_server.hpp"
+#include "sessions/session_tree.hpp"
 #include "terminal/terminal_pane.hpp"
 #include "terminal_setup.hpp"
 
@@ -148,6 +149,31 @@ private slots:
         QVERIFY(ssh_->catalog().sessions().sessions().isEmpty());
         QCOMPARE(manager_->model().tab(tab)->title, u"Mine"_s); // What is open stays.
         QVERIFY(terminal(tab)->session().running());
+    }
+
+    void takesSessionsFromOtherPrograms()
+    {
+        QFile file(directory_->filePath(u"exported.mxtsessions"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[Bookmarks]\nSubRep=\nImgNum=42\nfiles=#140#7%host\n[Bookmarks_1]\nSubRep=Work\nImgNum=41\n"
+                   "db=#109#0%db.example%22%me%%-1%-1%%%%%0%0%0%%%-1%0%0%0%%1080%%0%0%1#MobaFont%10\n");
+        file.close();
+        manager_->activateTab(list_);
+        QVERIFY(manager_->execute(u"sessions.import"_s));
+        QTRY_VERIFY(dialog(u"ImportPicker"_s) && dialog(u"ImportPicker"_s)->activeFocusItem());
+        type(dialog(u"ImportPicker"_s), u"moba"_s);
+        QTest::keyClick(dialog(u"ImportPicker"_s), Qt::Key_Return);
+        QTRY_VERIFY(dialog(u"ImportDialog"_s) && dialog(u"ImportDialog"_s)->activeFocusItem());
+        QTest::keyClick(dialog(u"ImportDialog"_s), Qt::Key_A, Qt::ControlModifier);
+        type(dialog(u"ImportDialog"_s), file.fileName());
+        QTest::keyClick(dialog(u"ImportDialog"_s), Qt::Key_Return);
+        QTRY_VERIFY(dialog(u"ImportedDialog"_s));
+        QTest::keyClick(dialog(u"ImportedDialog"_s), Qt::Key_Return);
+        const auto& store = ssh_->catalog().sessions();
+        QCOMPARE(store.sessions().size(), 1);
+        QCOMPARE(store.sessions().first().target.text(), u"me@db.example:22"_s);
+        QCOMPARE(session_tree::names(store.tree(), session_tree::find(store.tree(), store.sessions().firstKey()).first(2)),
+                 QStringList({u"MobaXterm"_s, u"Work"_s}));
     }
 
     void staysAfterACancelledLogin()

@@ -32,7 +32,7 @@ private slots:
                                                .target = {.host = u"mine.example"_s, .port = 2200},
                                                .options = {{u"IdentityFile"_s, QJsonArray{u"~/.ssh/mine"_s}}},
                                                .settings = {{u"terminal.fontSize"_s, 20}}};
-        QVERIFY2(catalog_->sessions().insert(session, &error_), qPrintable(error_));
+        QVERIFY2(catalog_->sessions().insert({session}, &error_), qPrintable(error_));
         const QString reference = catalog_->referenceTo(u"Mine"_s);
         QCOMPARE(SessionCatalog::sessionId(reference), u"one"_s);
         const auto mine = catalog_->find(reference);
@@ -53,7 +53,7 @@ private slots:
     // Its name could mean another server then.
     void knowsWhatIsGone()
     {
-        QVERIFY(catalog_->sessions().insert({.id = u"one"_s, .name = u"Mine"_s, .target = {.host = u"mine"_s}}, &error_));
+        QVERIFY(catalog_->sessions().insert({{.id = u"one"_s, .name = u"Mine"_s, .target = {.host = u"mine"_s}}}, &error_));
         const QString mine = SessionCatalog::reference(u"one"_s);
         QVERIFY(!catalog_->gone(mine));
         QVERIFY(!catalog_->gone(u"box"_s));

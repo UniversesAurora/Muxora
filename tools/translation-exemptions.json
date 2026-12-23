@@ -94,5 +94,14 @@
   {"file": "src/sessions/session_options.cpp", "text": "Command", "count": 1, "reason": "Ends keywords of the OpenSSH configuration."},
   {"file": "src/app/sessions_page.cpp", "text": "SSH config", "count": 1, "reason": "Name of the OpenSSH configuration."},
   {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "# This file is managed by Muxora. Changes made here are synced back to Muxora.", "count": 1, "reason": "Written into the OpenSSH configuration, so it is the same in every language."},
-  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "# Muxora keeps comments that it does not own. See ssh.config.syncAppSessions.", "count": 1, "reason": "Written into the OpenSSH configuration, so it is the same in every language."}
+  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "# Muxora keeps comments that it does not own. See ssh.config.syncAppSessions.", "count": 1, "reason": "Written into the OpenSSH configuration, so it is the same in every language."},
+  {"file": "src/app/sessions_page.cpp", "text": "Xshell", "count": 2, "reason": "The name of a program, and what tells it apart."},
+  {"file": "src/sessions/session_import.cpp", "text": "Protocol", "count": 1, "reason": "A key of the files or the registry of the other program."},
+  {"file": "src/sessions/session_import.cpp", "text": "Default Settings", "count": 1, "reason": "A key of the files or the registry of the other program."},
+  {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION] protocol", "count": 1, "reason": "A key of the files or the registry of the other program."},
+  {"file": "src/sessions/session_import.cpp", "text": "Sessions", "count": 1, "reason": "A key of the files or the registry of the other program."},
+  {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION] host", "count": 1, "reason": "A key of the files or the registry of the other program."},
+  {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION:AUTHENTICATION] username", "count": 1, "reason": "A key of the files or the registry of the other program."},
+  {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION] port", "count": 1, "reason": "A key of the files or the registry of the other program."},
+  {"file": "src/sessions/session_import.cpp", "text": "/NetSarang Computer", "count": 1, "reason": "A folder that the other program makes."}
 ]

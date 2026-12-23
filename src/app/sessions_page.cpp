@@ -4,6 +4,7 @@
 #include "ssh/ssh_config.hpp"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QLocale>
 #include <QPointer>
 #include <QUuid>
@@ -260,7 +261,7 @@ void SessionsPage::edit(WindowManager& windows, SessionCatalog& catalog, const S
             return;
         }
         after.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        if (!store.insert(after, &error)) {
+        if (!store.insert({after}, &error)) {
             tell(windows, error);
             return;
         }
@@ -386,6 +387,77 @@ void SessionsPage::restore()
     workspace_.pick(windows_.context().window, std::move(request));
 }
 
+void SessionsPage::import(const QString& program, const session_import::Result& found)
+{
+    AppSessionStore& store = catalog_.sessions();
+    QList<session_tree::Node> tree = store.tree();
+    QString error;
+    if (!found.sessions.isEmpty()) {
+        session_tree::append(tree, {}, {.name = program, .children = found.tree});
+        if (!store.insert(found.sessions, &error) || !store.setTree(tree, &error)) {
+            tell(windows_, error);
+            return;
+        }
+    }
+    QStringList lines{QCoreApplication::translate("Muxora", "Sessions imported: %1").arg(found.sessions.size())};
+    if (found.otherKinds > 0)
+        lines << QCoreApplication::translate("Muxora", "Left out, as they are not for SSH: %1").arg(found.otherKinds);
+    if (found.unusable > 0)
+        lines << QCoreApplication::translate("Muxora", "Left out, as they have no valid address: %1").arg(found.unusable);
+    if (!found.incomplete.isEmpty())
+        lines << QString() << QCoreApplication::translate("Muxora", "The key (.ppk) or the proxy of these does not work here and has to be changed: %1").arg(found.incomplete.join(u", "_s));
+    DialogRequest request;
+    request.name = u"ImportedDialog"_s;
+    request.title = QCoreApplication::translate("Muxora", "Import sessions");
+    request.text = lines.join(u'\n');
+    request.cancellable = false;
+    windows_.openDialog(windows_.context().window, std::move(request));
+}
+
+void SessionsPage::chooseImport()
+{
+    PickRequest request;
+    request.name = u"ImportPicker"_s;
+    request.title = QCoreApplication::translate("Muxora", "Import sessions");
+    request.placeholder = QCoreApplication::translate("Muxora", "Search for a program…");
+    request.acceptText = QCoreApplication::translate("Muxora", "Import");
+    request.columns = {QCoreApplication::translate("Muxora", "Program")};
+    for (const QString& program : {u"PuTTY"_s, u"Xshell"_s, u"MobaXterm"_s})
+        request.items.append({program, {program}});
+    request.picked = [self = QPointer(this)](const QString& program) {
+        if (!self)
+            return;
+        if (program == "PuTTY"_L1)
+            self->import(program, session_import::putty(u"Software/SimonTatham/PuTTY/Sessions"_s));
+        else
+            self->importFrom(program);
+    };
+    workspace_.pick(windows_.context().window, std::move(request));
+}
+
+void SessionsPage::importFrom(const QString& program)
+{
+    const bool xshell = program == "Xshell"_L1;
+    DialogRequest request;
+    request.name = u"ImportDialog"_s;
+    request.title = QCoreApplication::translate("Muxora", "Import sessions from %1").arg(program);
+    request.fields = {{nameField, xshell ? QCoreApplication::translate("Muxora", "Folder with .xsh files")
+                                         : QCoreApplication::translate("Muxora", "MobaXterm.ini or an exported .mxtsessions file"),
+                       DialogField::Kind::Text, QDir::toNativeSeparators(xshell ? session_import::xshellDirectory() : session_import::mobaXtermFile())}};
+    request.acceptText = QCoreApplication::translate("Muxora", "Import");
+    request.minimumSize = QSize(460, 0);
+    request.acceptable = [xshell](const QVariantMap& values) {
+        const QFileInfo place(values.value(nameField).toString().trimmed());
+        return xshell ? place.isDir() : place.isFile();
+    };
+    request.accepted = [self = QPointer(this), program, xshell](const QVariantMap& values) {
+        const QString place = values.value(nameField).toString().trimmed();
+        if (self)
+            self->import(program, xshell ? session_import::xshell(place) : session_import::mobaXterm(place));
+    };
+    windows_.openDialog(windows_.context().window, std::move(request));
+}
+
 void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, const QString& contentType,
                                const std::function<SessionsPage*(const CommandContext&)>& at)
 {
@@ -412,6 +484,7 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
     add(u"sessions.deleteFolder"_s, QCoreApplication::translate("Muxora", "Delete the folder, keep its sessions"), {Kind::Folder}, &SessionsPage::remove);
     add(u"sessions.newFolder"_s, QCoreApplication::translate("Muxora", "New folder…"), {}, &SessionsPage::addFolder);
     add(u"sessions.restore"_s, QCoreApplication::translate("Muxora", "Deleted sessions…"), {}, &SessionsPage::restore);
+    add(u"sessions.import"_s, QCoreApplication::translate("Muxora", "Import sessions…"), {}, &SessionsPage::chooseImport);
     windows.commands().add({.id = u"sessions.new"_s, .title = QCoreApplication::translate("Muxora", "New session…"), .category = u"ssh"_s,
                             .execute = [&windows, &catalog, at](const CommandContext& context) {
                                 if (SessionsPage* page = at(context))

@@ -69,8 +69,8 @@ public:
     bool update(const Session& before, const QString& name, const SshTarget& target, QString* error);
     bool update(const Session& before, const Session& after, QString* error);
     bool updateDeleted(const Deleted& before, const Session& after, QString* error);
-    // With an ID that is new.
-    bool insert(const Session& session, QString* error);
+    // With IDs that are new. None of them, unless all are valid().
+    bool insert(const QList<Session>& sessions, QString* error);
     // The rules for what the user types to connect also keep passwords out.
     static bool valid(const QString& name, const SshTarget& target);
     bool remove(const QString& id, QString* error);

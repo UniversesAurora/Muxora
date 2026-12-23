@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sessions/session_catalog.hpp"
+#include "sessions/session_import.hpp"
 #include "sessions/session_tree.hpp"
 
 #include <window_system/quick_workspace.hpp>
@@ -84,6 +85,9 @@ private:
     // A new one without an ID.
     static void edit(window_system::WindowManager& windows, SessionCatalog& catalog, const AppSessionStore::Session& session,
                      const session_tree::Path& folder = {});
+    void chooseImport();
+    void importFrom(const QString& program);
+    void import(const QString& program, const session_import::Result& found);
     static void tell(window_system::WindowManager& windows, const QString& problem);
 
     window_system::WindowManager& windows_;

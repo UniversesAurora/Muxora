@@ -446,7 +446,7 @@ QString ManagedConfigSync::apply(const QList<Use>& choices)
         const auto& after = item.after;
         const bool removed = item.merge.values.isEmpty();
         if (item.before.id.isEmpty()) {
-            if (!store_.insert(after, &error))
+            if (!store_.insert({after}, &error))
                 return error;
         } else if (!item.deleted.file.isEmpty()) {
             if (!store_.updateDeleted(item.deleted, after, &error))
