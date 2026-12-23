@@ -14,11 +14,14 @@ std::wstring target(const QString& name)
 
 } // namespace
 
-std::optional<QString> SystemSecretStore::read(const QString& name) const
+std::optional<QString> SystemSecretStore::read(const QString& name, QString* error) const
 {
     CREDENTIALW* found = nullptr;
-    if (!CredReadW(target(name).c_str(), CRED_TYPE_GENERIC, 0, &found))
+    if (!CredReadW(target(name).c_str(), CRED_TYPE_GENERIC, 0, &found)) {
+        if (const DWORD code = GetLastError(); code != ERROR_NOT_FOUND)
+            *error = qt_error_string(int(code));
         return {};
+    }
     const QString secret = QString::fromUtf8(reinterpret_cast<const char*>(found->CredentialBlob), found->CredentialBlobSize);
     CredFree(found);
     return secret;

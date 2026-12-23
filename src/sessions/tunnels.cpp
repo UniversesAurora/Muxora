@@ -261,7 +261,8 @@ QStringList Tunnels::variables(const Tunnel& tunnel, const QString& password)
 
 QString Tunnels::password(const QString& id, QString* error)
 {
-    if (const auto known = secrets_->read(secretName(id)); known && !known->isEmpty())
+    error->clear();
+    if (const auto known = secrets_->read(secretName(id), error); known && !known->isEmpty())
         return *known;
     const QString password = newPassword();
     return secrets_->write(secretName(id), password, error) ? password : QString();
@@ -287,3 +288,5 @@ bool Tunnels::remove(const QString& id, QString* error)
 }
 
 } // namespace muxora
+    if (!error->isEmpty())
+        return {};

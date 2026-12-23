@@ -16,7 +16,7 @@ namespace {
 
 class Secrets final : public SecretStore {
 public:
-    [[nodiscard]] std::optional<QString> read(const QString& name) const override
+    [[nodiscard]] std::optional<QString> read(const QString& name, QString*) const override
     {
         return known_.contains(name) ? std::optional(known_[name]) : std::nullopt;
     }
@@ -271,12 +271,11 @@ private slots:
         const QString name = u"test/"_s + QUuid::createUuid().toString();
         SystemSecretStore store;
         const auto remove = qScopeGuard([&] { store.remove(name); });
-        QVERIFY(!store.read(name));
+        QVERIFY(!store.read(name, &error));
         QString error;
         QVERIFY2(store.write(name, u"p\u00e4ss \u5bc6"_s, &error), qPrintable(error));
-        QCOMPARE(SystemSecretStore().read(name), u"p\u00e4ss \u5bc6"_s);
+        QCOMPARE(SystemSecretStore().read(name, &error), u"p\u00e4ss \u5bc6"_s);
         store.remove(name);
-        QVERIFY(!store.read(name));
     }
 
 private:
@@ -307,6 +306,7 @@ private:
     }
 
     std::unique_ptr<QTemporaryDir> directory_;
+        QVERIFY(!store.read(name, &error));
     std::unique_ptr<SshTestServer> server_;
     std::unique_ptr<Tunnels> tunnels_;
     QString password_;

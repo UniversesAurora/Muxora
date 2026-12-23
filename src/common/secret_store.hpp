@@ -10,7 +10,8 @@ namespace muxora {
 class SecretStore {
 public:
     virtual ~SecretStore() = default;
-    [[nodiscard]] virtual std::optional<QString> read(const QString& name) const = 0;
+    // Nothing also when it cannot be read, but then with an error.
+    [[nodiscard]] virtual std::optional<QString> read(const QString& name, QString* error) const = 0;
     virtual bool write(const QString& name, const QString& secret, QString* error) = 0;
     virtual void remove(const QString& name) = 0;
 };
@@ -19,7 +20,7 @@ public:
 // The credential manager of Windows, where the user can see and delete them.
 class SystemSecretStore final : public SecretStore {
 public:
-    [[nodiscard]] std::optional<QString> read(const QString& name) const override;
+    [[nodiscard]] std::optional<QString> read(const QString& name, QString* error) const override;
     bool write(const QString& name, const QString& secret, QString* error) override;
     void remove(const QString& name) override;
 };
