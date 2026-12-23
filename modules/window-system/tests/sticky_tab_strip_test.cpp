@@ -5,6 +5,7 @@
 #include "docking/tab_group_controller.hpp"
 #include "tab_strip_harness.hpp"
 #include <QTest>
+#include <algorithm>
 
 using namespace window_system;
 
@@ -61,6 +62,47 @@ private slots:
         QCOMPARE(s.bar.tabRect(2).width(), s.bar.naturalTabWidth(2));
         s.bar.setStickyCount(1);
         QCOMPARE(s.bar.tabRect(1).width(), s.bar.naturalTabWidth(1));
+    }
+
+    void crowdedSingleRowScrollsBothStickyAndRegularTabsIntoReach_data()
+    {
+        QTest::addColumn<StickyTabSizing>("sizing");
+        QTest::addColumn<int>("remaining");
+        QTest::newRow("compact-exact-fit") << StickyTabSizing::Compact << 0;
+        QTest::newRow("compact-overflow") << StickyTabSizing::Compact << -1;
+        QTest::newRow("shrink-exact-fit") << StickyTabSizing::Shrink << 0;
+        QTest::newRow("shrink-no-room-to-read") << StickyTabSizing::Shrink << 1;
+    }
+
+    void crowdedSingleRowScrollsBothStickyAndRegularTabsIntoReach()
+    {
+        QFETCH(StickyTabSizing, sizing);
+        QFETCH(int, remaining);
+        const int sticky = 8, count = sticky + 2;
+        Strip s(sized(sizing), count, sticky);
+        s.setSize({count * s.bar.naturalTabWidth(0) * 2, 40});
+        const int stickyWidth = s.bar.frozenExtent();
+        QVERIFY(stickyWidth > 0);
+        s.setSize({stickyWidth + remaining, 40});
+
+        QVERIFY(s.bar.keyPress(Qt::Key_End));
+        QCOMPARE(s.bar.currentIndex(), count - 1);
+        const auto last = s.bar.tabRect(count - 1);
+        QVERIFY(!last.isEmpty());
+        QVERIFY(s.bar.fullyVisible(count - 1));
+        QCOMPARE(s.bar.tabAt(last.center()), count - 1);
+        const auto frame = s.bar.captureStripFrame();
+        QCOMPARE(frame->lanes.size(), 1);
+        const auto& lane = frame->lanes.first();
+        QVERIFY(lane.regularClip.contains(last.center()));
+        const auto id = s.bar.tabData(count - 1).toUuid();
+        QVERIFY(std::ranges::any_of(lane.regular, [id](const TabStripLabelSample& label) { return label.id == id; }));
+        QVERIFY(s.bar.tabRect(0).isEmpty());
+
+        QVERIFY(s.bar.keyPress(Qt::Key_Home));
+        const auto first = s.bar.tabRect(0);
+        QVERIFY(!first.isEmpty());
+        QCOMPARE(s.bar.tabAt(first.center()), 0);
     }
 
     // In a narrow strip, a single sticky row scrolls on its own and leaves

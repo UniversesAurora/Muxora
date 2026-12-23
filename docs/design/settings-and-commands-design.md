@@ -88,7 +88,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 | `tabs.clipSidebarTitles` | 默认 `false`；独立控制四边非固定收纳条的标题裁切，不影响普通及固定标签栏。 |
 | `tabs.maximumSidebarTitleWidth` | 非固定收纳条的文字最大长度，单位、默认值和范围与 `tabs.maximumTitleWidth` 相同，数值独立保存。 |
 | `tabs.colors` | 整体替换预设数组，缺省使用内置颜色。 |
-| `tabs.stickySizing` | 置顶标签的尺寸，对应 VS Code 的 `workbench.editor.pinnedTabSizing`：`normal`（默认，和普通标签一样）、`compact`（宽 38，只显示图标，没有图标时显示标题首字，没有置顶按钮）、`shrink`（显示编号、图标和标题开头，标题长度由 `tabs.shrinkStickyTitleWidth` 限制，保留置顶按钮）。紧凑和收缩时，单行标签栏滚动时置顶标签留在视口开头，其他标签从它们下面滚过，最后一个置顶标签右侧有一条主题边框色的分隔线；多行时不固定。 |
+| `tabs.stickySizing` | 置顶标签的尺寸，对应 VS Code 的 `workbench.editor.pinnedTabSizing`：`normal`（默认，和普通标签一样）、`compact`（宽 38，只显示图标，没有图标时显示标题首字，没有置顶按钮）、`shrink`（显示编号、图标和标题开头，标题长度由 `tabs.shrinkStickyTitleWidth` 限制，保留置顶按钮）。置顶段的滚动行为见[置顶段在单行里](tab-strip-design.md#32-置顶段在单行里)，多行时不冻结置顶段。 |
 | `tabs.shrinkStickyTitleWidth` | 收缩时置顶标签的标题最大长度，和 `tabs.maximumTitleWidth` 一样只限制文字，编号、图标和置顶按钮另占位置；单位、范围和控件与它相同（`px`，整数 `0–1000000`，`0` 不显示标题文字），默认 `40`，有图标时整个标签和 VS Code 固定的 80 差不多宽。标题短于限制时按原长显示。和普通标题裁切分开算：`tabs.clipTitles` 开关和长度都不影响收缩的置顶标签。VS Code 没有这一项；只在 `tabs.stickySizing` 为 `shrink` 时生效，设置页里其他尺寸下不可编辑但保留数值。 |
 | `tabs.stickyTabsOnSeparateRow` | 默认 `false`，对应 VS Code 的 `workbench.editor.pinnedTabsOnSeparateRow`。开启后置顶段单独排列，可以与普通段选择不同的单行、多行和始终显示所有行设置，见 [标签栏设计 §3.6](tab-strip-design.md#36-置顶标签单独一行)。只用于横向标签栏。 |
 | `tabs.preventStickyClose` | 哪些关闭方式不关置顶标签，对应 VS Code 的 `workbench.editor.preventPinnedEditorClose`：`keyboardAndMouse`（默认）、`keyboard`、`mouse`、`never`。按键指从快捷键执行的关闭当前标签（`workspace.closeTab`），以及会连带关闭标签的关闭窗格（`pane.close`，标签只剩这一个窗格时）；被拦下时和 VS Code 一样切到本组第一个未置顶的标签，本组没有就切到同一窗口其他组的第一个未置顶标签，都没有就什么也不做。鼠标指中键点击。菜单、命令面板、标签列表的关闭按钮、API 和 Lua 照常关闭。Lua 中取值写作 `keyboard_and_mouse`、`keyboard`、`mouse`、`never`。 |

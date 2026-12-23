@@ -33,8 +33,9 @@ struct TabLayoutInput {
     bool stickyMultiline = false;
     bool separateStickyRow = false;
     // One row with sticky and other tabs together: the sticky tabs stay at
-    // the lane's start while the others scroll under them.
+    // the lane's start while the others scroll under them, if there is room.
     bool freezeSticky = false;
+    int minimumRegularViewport = 1;
     // Vertical: sticky tabs as icon tiles instead of rows.
     bool stickyTiles = false;
     QSize tile{26, 26};

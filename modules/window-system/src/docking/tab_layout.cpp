@@ -109,7 +109,7 @@ void layoutSingleRows(const TabLayoutInput& input, const Sections& sections, Tab
     const auto lay = [&](const QVector<Item>& items, int y, int& x, bool sticky, QVector<Placed>& out) {
         for (const auto& item : items) { out.append({item, QRect(x, y, item.extent, input.rowHeight), sticky}); x += item.extent; }
     };
-    const auto finish = [&](QVector<Placed>& placed, int y, int extent, int offset, bool sticky, int frozen, bool trailing) {
+    const auto finish = [&](const QVector<Placed>& placed, int y, int extent, int offset, bool sticky, int stickyExtent, bool trailing) {
         TabLayoutLane lane;
         // The first row ends where the end controls start.
         const int width = std::max(1, layout.laneList.isEmpty() ? input.width - input.endExtent : input.width);
@@ -120,10 +120,16 @@ void layoutSingleRows(const TabLayoutInput& input, const Sections& sections, Tab
             extent += input.trailingExtent;
             layout.trailingLane = int(layout.laneList.size());
         }
-        lane.extent = extent; lane.sticky = sticky; lane.frozen = frozen;
+        const int minimum = sections.regular.isEmpty() ? 1 : input.minimumRegularViewport;
+        if (stickyExtent > 0 && (extent <= width || width - stickyExtent >= minimum)) {
+            lane.frozen = stickyExtent;
+            layout.separator = QRect(lane.frozen - 1, y, 1, input.rowHeight);
+        }
+        lane.extent = extent; lane.sticky = sticky;
         lane.offset = clampOffset(offset, extent, width);
         const int index = int(layout.laneList.size());
-        for (auto& entry : placed) place(layout, entry.item, entry.sticky && frozen ? entry.rect : entry.rect.translated(-lane.offset, 0), index);
+        for (const auto& entry : placed)
+            place(layout, entry.item, entry.sticky && lane.frozen ? entry.rect : entry.rect.translated(-lane.offset, 0), index);
         if (layout.trailingLane == index) layout.trailing.translate(-lane.offset, 0);
         layout.laneList.append(lane);
     };
@@ -140,10 +146,9 @@ void layoutSingleRows(const TabLayoutInput& input, const Sections& sections, Tab
     } else {
         QVector<Placed> placed; int x = 0;
         lay(sections.sticky, 0, x, true, placed);
-        const int frozen = input.freezeSticky && !sections.sticky.isEmpty() ? x : 0;
+        const int stickyExtent = input.freezeSticky ? x : 0;
         lay(sections.regular, 0, x, false, placed);
-        finish(placed, 0, x, input.regularOffset, false, frozen, true);
-        if (frozen) layout.separator = QRect(frozen - 1, 0, 1, input.rowHeight);
+        finish(placed, 0, x, input.regularOffset, false, stickyExtent, true);
     }
     if (separate) { layout.stickyRows = 1; layout.sectionBoundary = row; }
     const int rows = int(layout.laneList.size());

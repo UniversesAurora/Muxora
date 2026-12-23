@@ -111,6 +111,7 @@ TabStripArrangementInput TabStripController::arrangementInput() const
         input.extents.append(vertical() ? 0 : tabExtent(index, index < stickyCount_));
     input.stickyTiles = compactStickyTiles();
     input.freezeSticky = !vertical() && !appearance_.multiline && !appearance_.stickyTabsOnSeparateRow && appearance_.stickySizing != StickyTabSizing::Normal;
+    input.minimumRegularViewport = tabBarTabWidth({});
     input.stickyOffset = stickyOffset_; input.regularOffset = regularOffset_;
     if (!vertical()) {
         input.rowsOffset = rowsOffset_;
