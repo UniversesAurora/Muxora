@@ -8,11 +8,13 @@
 #include <QTest>
 #include <QTimeZone>
 #ifdef Q_OS_WIN
+#include "platform/windows/file_replace.hpp"
 #include <qt_windows.h>
 #include <aclapi.h>
 #endif
 
 using namespace Qt::StringLiterals;
+using namespace muxora;
 using namespace muxora::ssh;
 
 namespace {
@@ -75,6 +77,10 @@ private slots:
         row("rename all", "Host dev b\nHost dev\n", {RenameHost{dev,u"x"_s,Scope::All}}, "Host x b\nHost x\n");
         row("remove attached comments", "# keep\n\n# old\nHost dev\n X a\n# next\nHost b\n",
             {RemoveHost{dev}}, "# keep\n\n# next\nHost b\n");
+        row("remove all", "Host dev\n Port 1\nHost dev\n Port 2\nHost b\n Port 3\n", {RemoveHost{dev, -1}}, "Host b\n Port 3\n");
+        row("a command takes the whole line", "Host dev\n ProxyCommand a \"%h\" # old \n X a # note\n",
+            {SetOption{dev, {"ProxyCommand", {"b # new"}}}, SetOption{dev, {"X", {"c"}}}},
+            "Host dev\n ProxyCommand b # new \n X c # note\n");
         row("remove quoted alias", "Host x 'dev'  y # n\n", {RemoveHost{dev}}, "Host x  y # n\n");
         row("add before defaults", "Host b\nHost *\n", {AddHost{dev,{}}}, "Host b\nHost dev\nHost *\n");
         row("global include after banner", "# hi\nHost dev\n", {InsertInclude{u"muxora/config"_s}},
@@ -125,6 +131,21 @@ private slots:
                  "Host dev\n Port 22\nHost d?? !dog\n Port 1\n");
     }
 
+    void includesFromDirectoriesToo()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(u"teams/b"_s) && QDir(dir.path()).mkpath(u"teams/a"_s)
+                && QDir(dir.path()).mkpath(u"teams/later"_s));
+        save(dir.filePath(u"teams/b/hosts"_s), "Host second\n");
+        save(dir.filePath(u"teams/a/hosts"_s), "Host first\n");
+        save(dir.filePath(u"config"_s), "Include teams/*/hosts\n");
+        const auto docs = Documents::read(dir.filePath(u"config"_s));
+        QCOMPARE(docs.aliases, (QStringList{u"first"_s, u"second"_s}));
+        // Where more may turn up.
+        QVERIFY(docs.watched.contains(dir.filePath(u"teams/*"_s)));
+        QVERIFY(docs.watched.contains(dir.filePath(u"teams/later/hosts"_s)));
+    }
+
     void includedBlockHasItsOwnLocation()
     {
         QTemporaryDir dir;
@@ -165,23 +186,38 @@ private slots:
         QVERIFY(result.changes.isEmpty());
     }
 
-    void corruptReplacementRestoresBackup()
+#ifdef Q_OS_WIN
+    // An editor may save between the last look at the file and its replacement.
+    void keepsWhatWasSavedMeanwhile()
     {
         QTemporaryDir dir;
         const auto path = dir.filePath(u"config"_s);
-        const QByteArray before = "Host dev\n Port 1\n# \xff";
-        save(path, before);
-        const WriteOptions opts{dir.filePath(u"backups"_s), 2, QDateTime::fromMSecsSinceEpoch(1000, QTimeZone::UTC)};
-        const auto result = write(Documents::read(path), {port}, opts,
-            [](const QString& target, const QByteArray& bytes, bool) {
-                save(target, bytes.left(5));
-                return true;
-            });
-        QCOMPARE(result.status, Status::VerificationFailed);
-        QCOMPARE(load(path), before);
+        save(path, "theirs");
+        QCOMPARE(windows::replaceFile(path, "ours", "old"), windows::Replaced::Changed);
+        QCOMPARE(load(path), "theirs");
+        QCOMPARE(windows::replaceFile(path, "ours", "theirs"), windows::Replaced::Yes);
+        QCOMPARE(load(path), "ours");
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden), QStringList{u"config"_s}); // Nothing is left over.
     }
 
-#ifdef Q_OS_WIN
+    void changesAllFilesOrNone()
+    {
+        QTemporaryDir dir;
+        const auto first = dir.filePath(u"config"_s), second = dir.filePath(u"more"_s);
+        save(first, "Host dev\n Port 1\nHost *\nInclude more\n");
+        save(second, "Host dev\n User x\n");
+        const WriteOptions opts{dir.filePath(u"backups"_s), 1, QDateTime::fromMSecsSinceEpoch(0, QTimeZone::UTC)};
+        const HANDLE held = CreateFileW(reinterpret_cast<LPCWSTR>(second.utf16()), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                        OPEN_EXISTING, 0, nullptr);
+        QVERIFY(held != INVALID_HANDLE_VALUE);
+        const auto result = write(Documents::read(first), {RenameHost{dev, u"new"_s, Scope::All}}, opts);
+        CloseHandle(held);
+        QCOMPARE(result.status, Status::ReplaceFailed);
+        QCOMPARE(result.written, QStringList{first});
+        QCOMPARE(load(first), "Host dev\n Port 1\nHost *\nInclude more\n");
+        QCOMPARE(load(second), "Host dev\n User x\n");
+    }
+
     void linkRemainsALink()
     {
         QTemporaryDir dir;

@@ -4,6 +4,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
+#include <ranges>
 
 using namespace Qt::StringLiterals;
 
@@ -318,7 +319,8 @@ struct Editor {
         }
         if (occurrence >= 0)
             locations = {locations.at(occurrence)};
-        for (const auto& loc : locations) {
+        // From the last on, since an edit moves what comes after it.
+        for (const auto& loc : std::views::reverse(std::as_const(locations))) {
             edit(loc.file, [&](const Document& doc, auto& rows) {
                 const auto i = loc.block;
                 const auto& line = doc.lines[i];

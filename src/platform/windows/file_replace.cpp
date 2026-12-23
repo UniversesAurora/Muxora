@@ -24,30 +24,51 @@ QString finalPath(int descriptor)
     return QDir::fromNativeSeparators(QString::fromStdWString(path));
 }
 
-bool replaceFile(const QString& path, const QByteArray& bytes, bool exists)
+Replaced replaceFile(const QString& path, const QByteArray& bytes, const std::optional<QByteArray>& expected)
 {
-    const auto target = QDir::toNativeSeparators(path).toStdWString();
+    const auto native = [](const QString& name) { return QDir::toNativeSeparators(name).toStdWString(); };
+    const auto holds = [](const QString& name, const QByteArray& content) {
+        QFile file(name);
+        return file.open(QIODevice::ReadOnly) && file.readAll() == content && file.error() == QFile::NoError;
+    };
+    const auto target = native(path);
     QString name;
     {
         QTemporaryFile temp(path + QStringLiteral(".XXXXXX"));
         if (!temp.open())
-            return false;
+            return Replaced::No;
         name = temp.fileName();
-        const auto file = QDir::toNativeSeparators(name).toStdWString();
+        const auto file = native(name);
         if (!SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_HIDDEN)
             || temp.write(bytes) != bytes.size() || !temp.flush()
             || !FlushFileBuffers(reinterpret_cast<HANDLE>(_get_osfhandle(temp.handle())))
-            || !SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL))
-            return false;
+            || !SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL) || !holds(name, bytes))
+            return Replaced::No;
         temp.setAutoRemove(false);
     }
-    const auto file = QDir::toNativeSeparators(name).toStdWString();
-    const bool ok = exists
-        ? ReplaceFileW(target.c_str(), file.c_str(), nullptr, 0, nullptr, nullptr)
-        : MoveFileExW(file.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH);
-    if (!ok)
+    const auto file = native(name);
+    if (!expected) {
+        if (MoveFileExW(file.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
+            return Replaced::Yes;
         QFile::remove(name);
-    return ok;
+        return Replaced::No;
+    }
+    // Only what was taken away tells for sure what was there.
+    const QString old = name + QStringLiteral(".old");
+    if (!ReplaceFileW(target.c_str(), file.c_str(), native(old).c_str(), 0, nullptr, nullptr)) {
+        // It may have got as far as taking the old one away.
+        if (!QFile::exists(path))
+            MoveFileExW(native(old).c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH);
+        QFile::remove(name);
+        return Replaced::No;
+    }
+    if (holds(old, *expected)) {
+        QFile::remove(old);
+        return Replaced::Yes;
+    }
+    // If this fails as well, the file with the other content stays beside it.
+    return ReplaceFileW(target.c_str(), native(old).c_str(), nullptr, 0, nullptr, nullptr) ? Replaced::Changed
+                                                                                            : Replaced::No;
 }
 
 } // namespace muxora::windows

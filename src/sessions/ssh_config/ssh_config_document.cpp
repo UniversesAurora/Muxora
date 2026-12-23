@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #ifdef Q_OS_WIN
 #include "platform/windows/file_replace.hpp"
 #endif
@@ -46,6 +47,15 @@ Line parseLine(const QByteArray& raw)
         skip();
     }
     line.separator = raw.sliced(separator, i - separator);
+    // The rest of the line is a command, with what looks like quotes and comments.
+    if (line.key == "proxycommand" || line.key == "localcommand" || line.key == "remotecommand"
+        || line.key == "knownhostscommand") {
+        while (end > i && (raw[end - 1] == ' ' || raw[end - 1] == '\t'))
+            --end;
+        if (i < end)
+            line.args.append(Token{QString::fromUtf8(raw.sliced(i, end - i)), i, end});
+        return line;
+    }
     for (; i < end; skip()) {
         if (raw[i] == '#') {
             line.comment = raw.sliced(i, end - i);
@@ -69,6 +79,27 @@ Line parseLine(const QByteArray& raw)
         line.args.append(Token{QString::fromUtf8(word), start, i});
     }
     return line;
+}
+
+// Files in the order of glob(), which ssh uses. Adds to `watched` what may
+// bring more of them.
+QStringList expand(const QString& pattern, QDir::Filters kind, QStringList& watched)
+{
+    static const QRegularExpression wild(u"[*?[]"_s);
+    const QFileInfo info(pattern);
+    const auto parents = info.path().contains(wild)
+        ? expand(info.path(), QDir::Dirs | QDir::NoDotAndDotDot, watched) : QStringList{info.path()};
+    QStringList found;
+    for (const QDir parent : parents) {
+        auto names = parent.entryList({info.fileName()}, kind | QDir::Hidden, QDir::Name);
+        if (!info.fileName().startsWith(u'.'))
+            names.removeIf([](const QString& name) { return name.startsWith(u'.'); });
+        if (names.isEmpty() || kind.testFlag(QDir::Dirs))
+            watched << parent.absoluteFilePath(info.fileName());
+        for (const auto& name : std::as_const(names))
+            found << parent.absoluteFilePath(name);
+    }
+    return found;
 }
 
 } // namespace
@@ -155,13 +186,8 @@ Documents Documents::read(const QString& path)
                 if (line.kind != Kind::Include || docs.includes.contains(text) || text.isEmpty())
                     continue;
                 auto& children = docs.includes[text];
-                const QFileInfo info(docs.includePath(text));
-                const QDir dir = info.absoluteDir();
-                const auto names = dir.entryList({info.fileName()}, QDir::Files | QDir::Hidden, QDir::Name);
-                if (names.isEmpty())
-                    docs.watched << info.absoluteFilePath();
-                for (const auto& child : names)
-                    children << self(self, dir.absoluteFilePath(child));
+                for (const auto& child : expand(docs.includePath(text), QDir::Files, docs.watched))
+                    children << self(self, child);
             }
         }
         return name;
