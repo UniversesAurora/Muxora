@@ -114,6 +114,8 @@ public:
     }
 
     void connectEvents();
+    void holdFrame();
+    QString hyperlinkAt(int column, int row) const;
 
     Events events;
     Size size;
@@ -124,8 +126,41 @@ public:
     Selection selection;
     // The finished picture shown while the program draws the next one.
     std::optional<Frame> held;
+    QHash<QPoint, QString> heldLinks; // By column and row.
     QElapsedTimer heldSince;
 };
+
+void Terminal::Private::holdFrame()
+{
+    held = reader.read(terminal.get());
+    heldSince.start();
+    // Soon the terminal only knows the links of the next picture.
+    heldLinks.clear();
+    for (int y = 0; y < held->rows.size(); ++y) {
+        const Row& row = *held->rows.at(y);
+        for (int x = 0; row.links && x < row.cells.size(); ++x) {
+            if (row.cells.at(x).hyperlink)
+                heldLinks.insert({x, y}, hyperlinkAt(x, y));
+        }
+    }
+}
+
+QString Terminal::Private::hyperlinkAt(int column, int row) const
+{
+    GhosttyPoint point{};
+    point.tag = GHOSTTY_POINT_TAG_VIEWPORT;
+    point.value.coordinate = {uint16_t(column), uint32_t(row)};
+    GhosttyGridRef cell{};
+    if (ghostty_terminal_grid_ref(terminal.get(), point, &cell) != GHOSTTY_SUCCESS)
+        return {};
+    size_t length = 0;
+    ghostty_grid_ref_hyperlink_uri(&cell, nullptr, 0, &length);
+    QByteArray address(qsizetype(length), Qt::Uninitialized);
+    if (ghostty_grid_ref_hyperlink_uri(&cell, reinterpret_cast<uint8_t*>(address.data()), length, &length)
+        != GHOSTTY_SUCCESS)
+        return {};
+    return QString::fromUtf8(address);
+}
 
 void Terminal::Private::connectEvents()
 {
@@ -152,8 +187,7 @@ void Terminal::Private::connectEvents()
                 d->held.reset();
                 return;
             }
-            d->held = d->reader.read(terminal);
-            d->heldSince.start();
+            d->holdFrame();
         }));
     if (events.titleChanged)
         set(t, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED,
@@ -410,19 +444,7 @@ bool Terminal::alternateScreen() const
 
 QString Terminal::hyperlinkAt(int column, int row) const
 {
-    GhosttyPoint point{};
-    point.tag = GHOSTTY_POINT_TAG_VIEWPORT;
-    point.value.coordinate = {uint16_t(column), uint32_t(row)};
-    GhosttyGridRef cell{};
-    if (ghostty_terminal_grid_ref(d->terminal.get(), point, &cell) != GHOSTTY_SUCCESS)
-        return {};
-    size_t length = 0;
-    ghostty_grid_ref_hyperlink_uri(&cell, nullptr, 0, &length);
-    QByteArray address(qsizetype(length), Qt::Uninitialized);
-    if (ghostty_grid_ref_hyperlink_uri(&cell, reinterpret_cast<uint8_t*>(address.data()), length, &length)
-        != GHOSTTY_SUCCESS)
-        return {};
-    return QString::fromUtf8(address);
+    return d->held ? d->heldLinks.value({column, row}) : d->hyperlinkAt(column, row);
 }
 
 qsizetype Terminal::memoryBytes() const

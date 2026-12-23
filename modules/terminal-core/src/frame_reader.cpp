@@ -142,6 +142,7 @@ void FrameReader::readCell(GhosttyCell raw, int column, Row& row)
     ghostty_cell_get(raw, GHOSTTY_CELL_DATA_WIDE, &wide);
     cell.columns = wide == GHOSTTY_CELL_WIDE_WIDE ? 2 : wide == GHOSTTY_CELL_WIDE_SPACER_TAIL ? 0 : 1;
     ghostty_cell_get(raw, GHOSTTY_CELL_DATA_HAS_HYPERLINK, &cell.hyperlink);
+    row.links |= cell.hyperlink;
 
     GhosttyCellContentTag content = GHOSTTY_CELL_CONTENT_CODEPOINT;
     ghostty_cell_get(raw, GHOSTTY_CELL_DATA_CONTENT_TAG, &content);

@@ -47,6 +47,7 @@ struct Row {
     int selectionEnd = -1;
     bool wraps = false;  // The line goes on in the next row.
     bool blinks = false; // Some of its cells do.
+    bool links = false;  // Some of its cells are part of one.
 
     friend bool operator==(const Row&, const Row&) = default;
 };

@@ -496,6 +496,12 @@ void TerminalTest::findsHyperlinks()
     QVERIFY(frame.rows.at(0)->cells.at(1).hyperlink);
     QCOMPARE(terminal.hyperlinkAt(1, 0), u"https://example.com/\u00e9"_s);
     QCOMPARE(terminal.hyperlinkAt(0, 0), QString());
+    // What is on the screen counts, not what the program is drawing.
+    terminal.write("\x1b[?2026h\r\x1b]8;;https://example.org/\x1b\\other");
+    QCOMPARE(terminal.hyperlinkAt(1, 0), u"https://example.com/\u00e9"_s);
+    QCOMPARE(terminal.hyperlinkAt(0, 0), QString());
+    terminal.write("\x1b[?2026l");
+    QCOMPARE(terminal.hyperlinkAt(1, 0), u"https://example.org/"_s);
 }
 
 void TerminalTest::tellsWhichRowsWrap()
