@@ -110,6 +110,15 @@ TabId WindowManager::addTab(WindowId window, const TabOptions& options, GroupId 
     return id;
 }
 TabOptions WindowManager::paneOptions(PaneId pane) const { return d->descriptors.value(pane); }
+bool WindowManager::setPaneState(PaneId pane, const QVariantMap& state)
+{
+    const auto found = d->descriptors.find(pane);
+    if (found == d->descriptors.end()) return false;
+    if (found->state == state) return true;
+    found->state = state;
+    emit paneStateChanged(pane);
+    return true;
+}
 // Adds the tab to the model with its descriptor.
 TabId WindowManager::addTabRecord(WindowId window, const TabOptions& options, GroupId group, int insertionIndex)
 {

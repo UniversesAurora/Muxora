@@ -15,11 +15,11 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
     terminal_core::Events events;
     events.output = [this](QByteArrayView bytes) { send(bytes); };
     events.clipboardWrite = [this](const QString& text) {
-        const std::lock_guard lock(clipboardMutex_);
-        // Only the last of many counts.
-        if (!std::exchange(clipboardText_, text))
-            QMetaObject::invokeMethod(this, &TerminalSession::requestClipboard, Qt::QueuedConnection);
+        post(clipboardText_, text, &TerminalSession::clipboardRequested);
         return true;
+    };
+    events.workingDirectoryChanged = [this](const QString& location) {
+        post(directory_, location, &TerminalSession::directoryReported);
     };
     terminal_ = std::make_shared<SharedTerminal>(options, std::move(events));
 }
@@ -74,14 +74,20 @@ void TerminalSession::send(QByteArrayView bytes)
         transport_->write(bytes);
 }
 
-void TerminalSession::requestClipboard()
+void TerminalSession::post(std::optional<QString>& value, const QString& text,
+                           void (TerminalSession::*signal)(const QString&))
 {
-    std::optional<QString> text;
-    {
-        const std::lock_guard lock(clipboardMutex_);
-        text.swap(clipboardText_);
-    }
-    emit clipboardRequested(*text);
+    const std::lock_guard lock(postedMutex_);
+    if (std::exchange(value, text))
+        return;
+    QMetaObject::invokeMethod(this, [this, &value, signal] {
+        std::optional<QString> last;
+        {
+            const std::lock_guard lock(postedMutex_);
+            last.swap(value);
+        }
+        emit (this->*signal)(*last);
+    }, Qt::QueuedConnection);
 }
 
 void TerminalSession::finish(int connection, const TransportEnd& end)

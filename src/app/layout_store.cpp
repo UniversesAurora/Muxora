@@ -28,6 +28,7 @@ void LayoutStore::start()
 {
     connect(&windows_, &window_system::WindowManager::lastWindowAboutToClose, this, [this] { if (!kept_) save(); });
     connect(&windows_, &window_system::WindowManager::layoutChanged, &timer_, qOverload<>(&QTimer::start));
+    connect(&windows_, &window_system::WindowManager::paneStateChanged, &timer_, qOverload<>(&QTimer::start));
     timer_.start();
 }
 

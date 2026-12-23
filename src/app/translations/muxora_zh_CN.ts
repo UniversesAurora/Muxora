@@ -440,12 +440,48 @@ Files and transfers are layout placeholders.</source>
         <translation>添加</translation>
     </message>
     <message>
+        <source>Muxora has added nothing to this file: %1</source>
+        <translation>Muxora 没有在这个文件里加过内容：%1</translation>
+    </message>
+    <message>
+        <source>Let this shell report its directory</source>
+        <translation>让 shell 报告当前目录</translation>
+    </message>
+    <message>
+        <source>These lines are added to %1. They only do something in Muxora, and can be taken out again.</source>
+        <translation>下面几行会加到 %1。它们只在 Muxora 里起作用，以后可以再去掉。</translation>
+    </message>
+    <message>
+        <source>No longer let this shell report its directory</source>
+        <translation>不再让 shell 报告当前目录</translation>
+    </message>
+    <message>
+        <source>The lines that Muxora added are taken out of %1.</source>
+        <translation>从 %1 里去掉 Muxora 加的几行。</translation>
+    </message>
+    <message>
+        <source>Take out</source>
+        <translation>去掉</translation>
+    </message>
+    <message>
+        <source>Saved. It counts for terminals opened from now on.</source>
+        <translation>已保存，对之后打开的终端生效。</translation>
+    </message>
+    <message>
         <source>Add a terminal…</source>
         <translation>添加终端…</translation>
     </message>
     <message>
         <source>Add a terminal like this one…</source>
         <translation>照这个终端添加一个…</translation>
+    </message>
+    <message>
+        <source>Let this shell report its directory…</source>
+        <translation>让这个 shell 报告当前目录…</translation>
+    </message>
+    <message>
+        <source>No longer let this shell report its directory…</source>
+        <translation>不再让这个 shell 报告当前目录…</translation>
     </message>
     <message>
         <source>Copy from the terminal</source>
@@ -638,6 +674,18 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Cannot create the user configuration directory.</source>
         <translation>无法创建用户配置目录。</translation>
+    </message>
+    <message>
+        <source>This PowerShell does not run scripts (its execution policy is %1), so it cannot be configured.</source>
+        <translation>这个 PowerShell 不允许运行脚本（执行策略是 %1），所以无法配置。</translation>
+    </message>
+    <message>
+        <source>Only PowerShell, Bash and Zsh can be configured, and this is another shell: %1</source>
+        <translation>只能配置 PowerShell、Bash 和 Zsh，而这是另一种 shell：%1</translation>
+    </message>
+    <message>
+        <source>This file is not UTF-8 text and was left as it is: %1</source>
+        <translation>这个文件不是 UTF-8 文本，没有改动：%1</translation>
     </message>
 </context>
 <context>

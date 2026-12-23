@@ -35,10 +35,13 @@ signals:
     void ended(const muxora::TransportEnd& end);
     // The program wants to replace the clipboard (OSC 52).
     void clipboardRequested(const QString& text);
+    // The program says that it is in another directory: a file URL or a path.
+    void directoryReported(const QString& location);
 
 private:
     void send(QByteArrayView bytes);
-    void requestClipboard();
+    // Passes on, on the thread of this object, the last of many.
+    void post(std::optional<QString>& value, const QString& text, void (TerminalSession::*signal)(const QString&));
     void finish(int connection, const TransportEnd& end);
 
     Connect connect_;
@@ -47,8 +50,9 @@ private:
     // first output waits until there is something to send it with.
     std::mutex transportMutex_;
     std::unique_ptr<TerminalTransport> transport_;
-    std::mutex clipboardMutex_;
-    std::optional<QString> clipboardText_; // Not requested yet.
+    std::mutex postedMutex_;
+    std::optional<QString> clipboardText_; // Not passed on yet, as the next.
+    std::optional<QString> directory_;
     int connection_ = 0;
     bool running_ = false;
 };

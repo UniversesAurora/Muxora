@@ -124,6 +124,10 @@ public:
     TabId addTab(WindowId window, const TabOptions& options, GroupId group = {}, int insertionIndex = -1);
     PaneId splitPane(TabId tab, PaneId pane, Placement placement);
     [[nodiscard]] TabOptions paneOptions(PaneId pane) const;
+    // What the content needs to come back as it is now: saved with the layout
+    // and given to a pane split off from this one. Changes nothing on screen.
+    bool setPaneState(PaneId pane, const QVariantMap& state);
+    Q_SIGNAL void paneStateChanged(PaneId pane);
     // Creates the sibling group without activating a temporary tab in the
     // original group. The stable ID is returned even if a synchronous
     // callback closes it or destroys us.

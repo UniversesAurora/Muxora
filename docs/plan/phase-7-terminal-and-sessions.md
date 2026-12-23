@@ -63,19 +63,6 @@ U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用�
 
 **测试**：每个设置项改变窗格的行为；默认配置变化后“+”跟随。
 
-### 7.3d 当前目录与路径换算
-
-**产出**：`src/terminal/cwd_mapping.{hpp,cpp}`（纯函数）、`src/terminal/shell_integration/`（各 shell 的集成脚本与写入器）。
-
-**实现**：
-
-1. 终端核心回调中识别 OSC 7（`file://host/path`）与 OSC 9;9（`"C:\path"`）；目录报告绑定到具体终端实例（V0 设计 §10.2）。
-2. `cwd_mapping`：WSL `/home/u` → `\\wsl.localhost\<发行版>\home\u`（检测到旧版 WSL 时用 `\\wsl$\`），`/mnt/<盘符>/...` → `<盘符>:\...`；MSYS `/c/...` → `C:\...`，其他绝对路径相对 Git 安装目录；Windows 路径原样。主机名与本机不符的 OSC 7 不采用（可能来自嵌套的 SSH）。
-3. 文件面板（7.7）对本地终端使用本机文件系统端点；7.7 完成前只记录目录，在状态栏显示。
-4. Shell 集成：命令 `terminal.configureShellIntegration`。打开一个快速输入列出目标 shell，选择后显示将写入的文件路径和完整内容预览（统一对话框），确认后写入并在文件中用标记注释包住，便于撤销；命令 `terminal.removeShellIntegration` 按标记删除。脚本同时输出 OSC 7／9;9 与 OSC 133。PowerShell 写 `$PROFILE`；cmd 不改注册表 `AutoRun`，而是在配置的命令行中加 `/k <Muxora 集成批处理>`（只影响 Muxora 启动的 cmd）；bash／zsh 写 `~/.bashrc`／`~/.zshrc`（WSL 中写发行版内的文件，Git Bash 写 `%USERPROFILE%\.bashrc`）。
-
-**测试**：`cwd_mapping` 数据驱动（各种路径、空格、Unicode、非法输入）；OSC 解析；集成写入与撤销后文件恢复原样（逐字节比较）；未确认时不写任何文件。
-
 ### 7.3e 界面入口
 
 **实现**：
@@ -336,11 +323,10 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 ### 7.10e 工作目录与 tmux 选项
 
-1. 本地终端在上次目录启动（ConPTY 工作目录；WSL `--cd`）。
-2. SSH：`ssh.restore.restoreDirectory` 打开且有 Shell 集成（OSC 133）时，在第一个提示符后发送安全引用的 `cd`；否则只在分隔线上显示上次目录。
-3. 会话选项“在 tmux 中运行”：连接后执行 `tmux new-session -A -s muxora-<标签 ID 短码>`；重连时重新接入；远端无 tmux 时提示并按普通 shell 打开。命令在会话设置中可见。
+1. SSH：`ssh.restore.restoreDirectory` 打开且有 Shell 集成（OSC 133）时，在第一个提示符后发送安全引用的 `cd`；否则只在分隔线上显示上次目录。
+2. 会话选项“在 tmux 中运行”：连接后执行 `tmux new-session -A -s muxora-<标签 ID 短码>`；重连时重新接入；远端无 tmux 时提示并按普通 shell 打开。命令在会话设置中可见。
 
-**测试**：本地终端目录恢复（含空格、Unicode 路径、WSL）；SSH 有无 Shell 集成两种情况；tmux 重新接入后远端进程仍在（测试服务上运行 `sleep` 并检查 PID）。
+**测试**：SSH 有无 Shell 集成两种情况；tmux 重新接入后远端进程仍在（测试服务上运行 `sleep` 并检查 PID）。
 
 ### 7.10f 设置与异常退出
 

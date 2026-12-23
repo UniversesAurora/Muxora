@@ -18,6 +18,8 @@ set_tests_properties(muxora.terminal-pane PROPERTIES LABELS widget
 if(WIN32)
     muxora_add_terminal_test(local-profiles)
     muxora_add_terminal_test(profile-catalog)
+    muxora_add_terminal_test(shell-integration)
+    muxora_add_terminal_test(shell-paths)
     muxora_add_terminal_test(conpty-transport)
     add_executable(muxora-terminal-child terminal_child.cpp)
     target_compile_features(muxora-terminal-child PRIVATE cxx_std_20)

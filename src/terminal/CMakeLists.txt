@@ -7,7 +7,12 @@ if(WIN32)
         ../platform/windows/handles.hpp
         ../platform/windows/system_probe.cpp ../platform/windows/system_probe.hpp
         profiles/local_profiles.cpp profiles/local_profiles.hpp
-        profiles/profile_catalog.cpp profiles/profile_catalog.hpp)
+        profiles/profile_catalog.cpp profiles/profile_catalog.hpp
+        profiles/shell_paths.cpp profiles/shell_paths.hpp
+        shell_integration/shell_integration.cpp shell_integration/shell_integration.hpp)
+    qt_add_resources(MuxoraTerminal muxora_shell_integration PREFIX "/muxora/shell_integration" BASE shell_integration
+        FILES shell_integration/report.ps1 shell_integration/report.bash shell_integration/report.zsh
+            shell_integration/startup_file.sh)
     target_link_libraries(MuxoraTerminal PRIVATE shell32 advapi32)
 endif()
 target_compile_features(MuxoraTerminal PUBLIC cxx_std_20)

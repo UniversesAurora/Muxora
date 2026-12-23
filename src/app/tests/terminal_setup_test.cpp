@@ -9,6 +9,7 @@
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QDir>
 #include <QFile>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -138,6 +139,23 @@ private slots:
         QTest::keyClick(dialog(), Qt::Key_Return);
         QTRY_VERIFY(!manager_->model().tab(tab_));
         QVERIFY(manager_->closeTab(other)); // Nothing runs there.
+    }
+
+    void staysInItsDirectory()
+    {
+        const auto directory = [this](PaneId pane) { return manager_->paneOptions(pane).state.value(u"directory"_s).toString(); };
+        const PaneId pane = manager_->model().panes(tab_).first();
+        QTRY_VERIFY(!directory(pane).isEmpty());
+        type(tab_, u"cd /d %SystemRoot%\\System32"_s);
+        const QString expected = qEnvironmentVariable("SystemRoot") + u"\\System32"_s;
+        QTRY_VERIFY(directory(pane).compare(expected, Qt::CaseInsensitive) == 0);
+        const PaneId split = manager_->splitPane(tab_, pane, Placement::Right);
+        QTRY_VERIFY(terminal(split) && text(split).contains(expected + u'>', Qt::CaseInsensitive));
+        // One that is gone by then.
+        QVERIFY(manager_->setPaneState(pane, {{u"profile"_s, u"cmd"_s}, {u"directory"_s, u"C:\\no such directory"_s}}));
+        QVERIFY(manager_->restoreLayout(manager_->saveLayout()).ok);
+        QTRY_VERIFY(terminal(pane) && text(pane).contains(QDir::toNativeSeparators(QDir::homePath()) + u'>', Qt::CaseInsensitive));
+        QTRY_VERIFY(text(split).contains(expected + u'>', Qt::CaseInsensitive));
     }
 
     void restoresAsANewShell()

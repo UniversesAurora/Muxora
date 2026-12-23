@@ -69,11 +69,15 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 | shell | 目录报告 | 路径换算 |
 | --- | --- | --- |
 | PowerShell | 提示函数输出 OSC 9;9（Windows Terminal 约定）或 OSC 7 | 直接是 Windows 路径 |
-| cmd | `PROMPT` 中加入 `$e]9;9;$P$e\` | 直接是 Windows 路径 |
-| WSL | shell（bash／zsh／fish）输出 OSC 7 | `/home/u` → `\\wsl.localhost\<发行版>\home\u`（Windows 10 旧版用 `\\wsl$\<发行版>\...`）；`/mnt/c/...` → `C:\...` |
-| Git Bash | bash 输出 OSC 7 | MSYS 路径：`/c/Users/u` → `C:\Users\u`；其他绝对路径相对 Git 安装目录换算 |
+| cmd | 启动时设置环境变量 `PROMPT`，在用户原来的提示符前后加上 OSC 9;9 和 OSC 133；提示符看起来不变，也不用改任何文件 | 直接是 Windows 路径 |
+| WSL | shell（bash／zsh／fish）输出 OSC 7 | `/home/u` → `\\wsl.localhost\<发行版>\home\u`；`/mnt/c/...` → `C:\...` |
+| Git Bash | bash 输出 OSC 7 | MSYS 路径：`/c/Users/u` → `C:\Users\u`；`/tmp` 是系统的临时目录；其他绝对路径相对 Git 安装目录换算 |
 
-与 V0 设计相同，**不偷偷修改用户的 shell 配置**。没有目录报告时文件面板显示“目录跟随未启用”，并提供“配置 shell 集成…”操作：列出将要写入的文件和内容（PowerShell 的 `$PROFILE`、cmd 的 `AutoRun` 或一个 Muxora 专用批处理、bash 的 `~/.bashrc`），用户确认后才写入，并可以撤销。同一套集成脚本也输出 OSC 133，用于命令完成通知和提示符跳转。
+程序报告的目录当成外部输入：主机名不是本机的不采用（可能来自里面的 SSH）；网络共享不采用，因为打开它会让 Windows 去登录那台服务器。
+
+报告的目录记在窗格里。从这个窗格分割出来的终端、恢复布局后的终端都从那里开始；目录已经不在时用平时的起始目录。
+
+与 V0 设计相同，**不偷偷修改用户的 shell 配置**。没有目录报告时文件面板显示“目录跟随未启用”。命令 `terminal.configureShellIntegration` 配置当前终端的 shell：在对话框里列出将要写入的文件和内容（PowerShell 的 `$PROFILE`、Bash 的 `~/.bashrc`、Zsh 的 `.zshrc`；WSL 里是发行版内的文件），用户确认后才写入。写入的几行前后有标记，只在 Muxora 里起作用；`terminal.removeShellIntegration` 按标记去掉它们，文件其余部分逐字节不变。PowerShell 的执行策略不允许运行脚本时不写，否则它每次启动都会报错。同一套脚本也输出 OSC 133，用于命令完成通知和提示符跳转。
 
 ## 6. 界面入口
 
