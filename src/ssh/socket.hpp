@@ -2,9 +2,12 @@
 
 #include <QString>
 #include <QtGlobal>
+#include <functional>
 #include <stop_token>
 #include <utility>
 #include <vector>
+
+class QHostAddress;
 
 namespace muxora {
 
@@ -40,10 +43,12 @@ struct TcpOptions {
     Family family = Family::Any;
     int timeoutSeconds = 15; // For each address.
     QString bindAddress; // Of this computer; empty: whichever fits.
+    std::function<bool(const QHostAddress&)> allows; // Unset: all addresses.
 };
 
-// Tries the addresses of a host one after the other. Waits, but not for long
-// once stopped.
+// Tries the addresses of a host, each a little after the one before, until one
+// answers: where IPv6 does not work, waiting for it would take long. Waits, but
+// not for long once stopped.
 [[nodiscard]] Socket connectTcp(const QString& host, int port, const TcpOptions& options, const std::stop_token& stop,
                                 QString* error);
 

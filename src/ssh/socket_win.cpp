@@ -1,9 +1,10 @@
 #include "socket.hpp"
 
-#include <QStringList>
-
 #include <QDeadlineTimer>
+#include <QHostAddress>
+#include <QStringList>
 #include <algorithm>
+#include <deque>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -13,6 +14,7 @@ namespace muxora {
 namespace {
 
 constexpr int stopCheckMs = 100;
+constexpr int headStartMs = 250; // Of one address before the next, as RFC 8305 advises.
 
 struct WinsockUser {
     WinsockUser()
@@ -114,50 +116,71 @@ Socket connectTcp(const QString& host, int port, const TcpOptions& options, cons
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_family = options.family == TcpOptions::Family::V4 ? AF_INET
                     : options.family == TcpOptions::Family::V6 ? AF_INET6 : AF_UNSPEC;
-    const Addresses addresses = lookUp(host, port, hints, error);
-    if (!addresses)
-        return {};
-    for (const addrinfoW* address = addresses.get(); address && !stop.stop_requested(); address = address->ai_next) {
-        Socket candidate(socket(address->ai_family, address->ai_socktype, address->ai_protocol));
-        if (!candidate) {
-            *error = systemMessage(WSAGetLastError());
-            continue;
-        }
-        if (!options.bindAddress.isEmpty()) {
-            hints.ai_family = address->ai_family;
+    const Addresses found = lookUp(host, port, hints, error);
+    // The kinds take turns, beginning with the one the system prefers.
+    std::deque<const addrinfoW*> kinds[2];
+    for (const addrinfoW* address = found.get(); address; address = address->ai_next) {
+        if (!options.allows || options.allows(QHostAddress(address->ai_addr)))
+            kinds[address->ai_family != found->ai_family].push_back(address);
+    }
+    const auto start = [&](const addrinfoW& address) -> Socket {
+        Socket candidate(socket(address.ai_family, address.ai_socktype, address.ai_protocol));
+        if (candidate && !options.bindAddress.isEmpty()) {
+            hints.ai_family = address.ai_family;
             const Addresses own = lookUp(options.bindAddress, 0, hints, error);
             if (!own)
-                continue;
+                return {};
             if (bind(candidate.get(), own->ai_addr, int(own->ai_addrlen)) != 0) {
                 *error = systemMessage(WSAGetLastError());
-                continue;
+                return {};
             }
         }
-        dontBlock(candidate.get());
-        if (connect(candidate.get(), address->ai_addr, int(address->ai_addrlen)) != 0
-            && WSAGetLastError() != WSAEWOULDBLOCK) {
-            *error = systemMessage(WSAGetLastError());
+        if (candidate)
+            dontBlock(candidate.get());
+        if (candidate && (connect(candidate.get(), address.ai_addr, int(address.ai_addrlen)) == 0
+                          || WSAGetLastError() == WSAEWOULDBLOCK))
+            return candidate;
+        *error = systemMessage(WSAGetLastError());
+        return {};
+    };
+
+    struct Attempt {
+        Socket socket;
+        QDeadlineTimer deadline;
+    };
+    std::vector<Attempt> attempts;
+    QDeadlineTimer next(0);
+    for (bool second = false; !stop.stop_requested();) {
+        const bool more = !kinds[0].empty() || !kinds[1].empty();
+        if (more && (attempts.empty() || next.hasExpired())) {
+            auto& addresses = kinds[kinds[second].empty() ? !second : second];
+            if (Socket candidate = start(*addresses.front()))
+                attempts.push_back({std::move(candidate), QDeadlineTimer(options.timeoutSeconds * 1000)});
+            addresses.pop_front();
+            second = !second;
+            next.setRemainingTime(headStartMs);
             continue;
         }
-        const QDeadlineTimer deadline(options.timeoutSeconds * 1000);
-        while (!stop.stop_requested()) {
-            WSAPOLLFD state{candidate.get(), POLLOUT, 0};
-            if (WSAPoll(&state, 1, stopCheckMs) > 0) {
-                int code = 0;
-                int size = sizeof(code);
-                getsockopt(candidate.get(), SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&code), &size);
-                if (code == 0 && (state.revents & POLLOUT)) {
-                    sendAtOnce(candidate.get());
-                    probeWhenQuiet(candidate.get());
-                    return candidate;
-                }
-                *error = systemMessage(code ? code : WSAECONNREFUSED);
-                break;
+        if (attempts.empty())
+            return {};
+        std::vector<WSAPOLLFD> states;
+        for (const Attempt& attempt : attempts)
+            states.push_back({attempt.socket.get(), POLLOUT, 0});
+        WSAPoll(states.data(), ULONG(states.size()), more ? std::min(stopCheckMs, int(next.remainingTime())) : stopCheckMs);
+        for (size_t i = attempts.size(); i-- > 0;) {
+            int code = 0;
+            int size = sizeof(code);
+            getsockopt(attempts[i].socket.get(), SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&code), &size);
+            if (code == 0 && (states[i].revents & POLLOUT)) {
+                sendAtOnce(attempts[i].socket.get());
+                probeWhenQuiet(attempts[i].socket.get());
+                return std::move(attempts[i].socket);
             }
-            if (deadline.hasExpired()) {
-                *error = systemMessage(WSAETIMEDOUT);
-                break;
-            }
+            if (code == 0 && !states[i].revents && !attempts[i].deadline.hasExpired())
+                continue;
+            *error = systemMessage(code ? code : WSAETIMEDOUT);
+            attempts.erase(attempts.begin() + qsizetype(i));
+            next.setRemainingTime(0);
         }
     }
     return {};
