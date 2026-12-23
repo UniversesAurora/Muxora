@@ -33,6 +33,7 @@ Tunnels::Tunnels(const QString& userDirectory, std::unique_ptr<SecretStore> secr
     : QObject(parent), store_(userDirectory), secrets_(std::move(secrets)), options_(std::move(options))
 {
     connect(&store_, &TunnelStore::changed, this, &Tunnels::storeChanged);
+    connect(this, &Tunnels::changed, this, &Tunnels::tellThose);
 }
 
 Tunnels::~Tunnels() = default;
@@ -212,11 +213,49 @@ QStringList Tunnels::environment(const std::optional<SshTarget>& server) const
 {
     for (const auto& [id, running] : running_) {
         const Tunnel& tunnel = running.tunnel;
-        if (tunnel.environment && running.state.step != State::Step::Failed && tunnel.atServer == server.has_value()
-            && (!server || sameServer(tunnel.server, *server)))
+        // Others may listen at the port of a server until it is ours.
+        const bool ready = server ? running.state.step == State::Step::Open : running.state.step != State::Step::Failed;
+        if (ready && concerns(tunnel, server))
             return variables(tunnel, running.password);
     }
     return {};
+}
+
+bool Tunnels::concerns(const Tunnel& tunnel, const std::optional<SshTarget>& server)
+{
+    return tunnel.environment && tunnel.atServer == server.has_value() && (!server || sameServer(tunnel.server, *server));
+}
+
+bool Tunnels::lendsTo(const SshTarget& server) const
+{
+    return std::ranges::any_of(running_, [&](const auto& entry) {
+        return entry.second.state.step != State::Step::Failed && concerns(entry.second.tunnel, server);
+    });
+}
+
+void Tunnels::whenKnown(const SshTarget& server, std::function<void(const QStringList& environment)> tell)
+{
+    QStringList waiting; // Somebody connects there now, so they need not wait.
+    for (const auto& [id, running] : running_) {
+        if (running.state.step == State::Step::Waiting && concerns(running.tunnel, server))
+            waiting << id;
+    }
+    for (const QString& id : std::as_const(waiting))
+        open(id);
+    asking_.push_back({server, std::move(tell)});
+    tellThose();
+}
+
+void Tunnels::tellThose()
+{
+    std::erase_if(asking_, [this](const Asking& asking) {
+        for (const auto& [id, running] : running_) {
+            if (running.state.step == State::Step::Connecting && concerns(running.tunnel, asking.server))
+                return false;
+        }
+        asking.tell(environment(asking.server));
+        return true;
+    });
 }
 
 QString Tunnels::command(const QString& id)
@@ -266,6 +305,8 @@ QString Tunnels::password(const QString& id, QString* error)
     error->clear();
     if (const auto known = secrets_->read(secretName(id), error); known && !known->isEmpty())
         return *known;
+    if (!error->isEmpty())
+        return {};
     const QString password = newPassword();
     return secrets_->write(secretName(id), password, error) ? password : QString();
 }
@@ -290,5 +331,3 @@ bool Tunnels::remove(const QString& id, QString* error)
 }
 
 } // namespace muxora
-    if (!error->isEmpty())
-        return {};

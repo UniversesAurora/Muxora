@@ -16,9 +16,20 @@ if [ -n "$muxora_environment" ]; then
 $muxora_environment
 MUXORA_END
 fi
+# Variables may hold a password, and others on the server can read a command.
+# So they are typed once this reads them, which nobody shows.
+if [ "@asks@" ]; then
+    muxora_terminal=$(stty -g)
+    stty -echo
+fi
 # Clears what those files wrote, and tells that this works here.
 printf '\033[H\033[2J@mark@'
 # A server shows these only when it is asked for a shell and not for a command.
 [ -e ~/.hushlogin ] || cat /run/motd.dynamic /etc/motd 2>/dev/null
-@environment@
+if [ "@asks@" ]; then
+    while IFS= read -r muxora_line && [ "$muxora_line" ]; do
+        export "$muxora_line"
+    done
+    stty "$muxora_terminal"
+fi
 MUXORA_DIRECTORY=@directory@

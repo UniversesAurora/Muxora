@@ -71,6 +71,13 @@ public:
         return true;
     }
 
+    void tell(const QByteArray& answer)
+    {
+        const std::lock_guard lock(queueMutex_);
+        answer_ = answer;
+        wake();
+    }
+
     void resize(const Size& size)
     {
         const std::lock_guard lock(queueMutex_);
@@ -116,6 +123,8 @@ public:
                 return startOtherwise();
             if (step_ == Step::Open)
                 connection_->addShell();
+            else if (step_ == Step::Start)
+                open();
             step_ = Step(int(step_) + 1);
         }
         if (step_ == Step::Wait && !becameShell())
@@ -123,8 +132,6 @@ public:
         if (lost || ssh_channel_is_closed(channel_)) {
             if (!end_.exitCode && end_.error.isEmpty()) {
                 end_.error = QCoreApplication::translate("Muxora", "The connection to %1 was lost.").arg(connection_->name());
-            else if (step_ == Step::Start)
-                open();
                 end_.network = lost || !ssh_is_connected(connection_->session()) ? Network::Lost : Network::Works;
             }
             finish(end_);
@@ -151,6 +158,7 @@ private:
             command_ = {};
         end_ = {};
         marked_ = false;
+        told_ = false;
         lastOutput_.clear();
         typedBefore_.reset();
         channel_ = ssh_channel_new(connection_->session());
@@ -159,6 +167,7 @@ private:
         channelCallbacks_.channel_data_function = [](ssh_session, ssh_channel, void* data, uint32_t size, int, void* self) {
             auto* shell = static_cast<Shell*>(self);
             const QByteArrayView bytes(static_cast<const char*>(data), size);
+            shell->open();
             if (shell->step_ < Step::Run)
                 shell->lookForMark(bytes);
             shell->call(&Callbacks::received, bytes);
@@ -167,7 +176,6 @@ private:
         channelCallbacks_.channel_exit_status_function = [](ssh_session, ssh_channel, int status, void* self) {
             static_cast<Shell*>(self)->end_.exitCode = status;
         };
-            shell->open();
         channelCallbacks_.channel_exit_signal_function = [](ssh_session, ssh_channel, const char* signal, int,
                                                             const char*, const char*, void* self) {
             static_cast<Shell*>(self)->end_.error =
@@ -240,6 +248,7 @@ private:
         const bool used = typedBefore_ && queued() > *typedBefore_;
         if (!command_.command.isEmpty() && !marked_ && !used && end_.exitCode != 0)
             return false;
+        told_ = !marked_; // What was typed goes there already, so nothing secret may follow.
         step_ = Step::Run;
         return true;
     }
@@ -270,6 +279,7 @@ private:
             const std::lock_guard lock(queueMutex_);
             loop_ = nullptr;
         }
+        forwards_.reset();
         connection_.reset();
     }
 
@@ -283,6 +293,12 @@ private:
     {
         {
             const std::lock_guard lock(queueMutex_);
+            if (marked_ && command_.asks && !told_) {
+                if (!answer_)
+                    return;
+                outgoing_ = *answer_;
+                told_ = true;
+            }
             outgoing_ += std::exchange(queued_, {});
             unsent_ = outgoing_.size();
         }
@@ -290,7 +306,6 @@ private:
         while (sent < outgoing_.size()) {
             // More would wait for the server.
             const auto size = std::min<qsizetype>(outgoing_.size() - sent, ssh_channel_window_size(channel_));
-        forwards_.reset();
             const int written = size ? ssh_channel_write(channel_, outgoing_.constData() + sent, uint32_t(size)) : 0;
             if (written <= 0)
                 break;
@@ -338,6 +353,7 @@ private:
     std::mutex queueMutex_;
     Size size_;
     QByteArray queued_;
+    std::optional<QByteArray> answer_; // For the command that asks.
     qsizetype unsent_ = 0; // Of what the loop has taken from the queue.
     SshLoop* loop_ = nullptr; // While it uses a connection.
 
@@ -346,13 +362,16 @@ private:
     Callbacks callbacks_;
 
     // Of the thread that connects, and then of the loop.
+    std::shared_ptr<void> forwards_; // See ssh_connections.
     std::shared_ptr<SshConnection> connection_;
     bool hungUp_ = false; // On the command, so a new connection is not for it.
     SshShellCommand command_;
     Step step_ = Step::Open;
     ssh_channel channel_ = nullptr;
     ssh_channel_callbacks_struct channelCallbacks_{};
+    bool open_ = false; // The terminal knows of the shell.
     bool marked_ = false;
+    bool told_ = false; // The command has its answer.
     QByteArray lastOutput_; // As much as may be the start of a mark.
     std::optional<qsizetype> typedBefore_; // Before the first output.
     Size sentSize_;
@@ -369,12 +388,15 @@ SshShellTransport::SshShellTransport(const SshTarget& target, const SshShellComm
 }
 
 SshShellTransport::~SshShellTransport() { shell_->drop(); }
-    bool open_ = false; // The terminal knows of the shell.
 
 bool SshShellTransport::write(QByteArrayView bytes) { return shell_->write(bytes); }
 
+std::function<void(const QByteArray&)> SshShellTransport::teller() const
+{
+    return [shell = shell_](const QByteArray& answer) { shell->tell(answer); };
+}
+
 void SshShellTransport::resize(const Size& size) { shell_->resize(size); }
-    std::shared_ptr<void> forwards_; // See ssh_connections.
 
 void SshShellTransport::close() { shell_->close(); }
 

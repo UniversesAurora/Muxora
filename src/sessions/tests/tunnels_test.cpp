@@ -247,6 +247,12 @@ private slots:
         };
         QVERIFY(environment(atServer).isEmpty());
         tunnels_->start(tunnel.id);
+        QCOMPARE(tunnels_->lendsTo(tunnel.server), atServer);
+        std::optional<QStringList> given;
+        tunnels_->whenKnown(tunnel.server, [&](const QStringList& variables) { given = variables; });
+        QCOMPARE(given.has_value(), !atServer); // Another program could have the port there yet.
+        QTRY_VERIFY(given);
+        QCOMPARE(given->isEmpty(), !atServer);
         QString error;
         const QString password = tunnels_->password(tunnel.id, &error);
         const QString url = u"http://muxora:%1@127.0.0.1:%2"_s.arg(password).arg(tunnel.forward.port);
@@ -257,11 +263,19 @@ private slots:
         QVERIFY(environment(!atServer).isEmpty());
         QVERIFY(tunnels_->environment(SshTarget::parse(u"other"_s)).isEmpty());
 
+        // As a command for the shell of that side.
+        QVERIFY(tunnels_->setPassword(tunnel.id, u"it's"_s, &error));
+        const QString command = tunnels_->command(tunnel.id);
+        const QString quoted = u"'http://muxora:it%27s@127.0.0.1:%1'"_s.arg(tunnel.forward.port);
+        QVERIFY2(command.contains((atServer ? u"http_proxy="_s : u"$env:http_proxy="_s) + quoted), qPrintable(command));
+        QCOMPARE(command.startsWith(u"export "_s), atServer);
+        QVERIFY(tunnels_->setPassword(tunnel.id, password, &error));
+
         // Terminals that are open keep working.
         tunnels_->stop(tunnel.id);
         QVERIFY(environment(atServer).isEmpty());
         tunnels_->start(tunnel.id);
-        QCOMPARE(environment(atServer), told);
+        QTRY_COMPARE(environment(atServer), told);
         QVERIFY(tunnels_->setPassword(tunnel.id, u"a:b/c"_s, &error));
         QTRY_VERIFY(environment(atServer).contains(u"http_proxy=http://muxora:a%3Ab%2Fc@127.0.0.1:%1"_s.arg(tunnel.forward.port)));
     }
@@ -291,11 +305,12 @@ private slots:
         const QString name = u"test/"_s + QUuid::createUuid().toString();
         SystemSecretStore store;
         const auto remove = qScopeGuard([&] { store.remove(name); });
-        QVERIFY(!store.read(name, &error));
         QString error;
+        QVERIFY(!store.read(name, &error));
         QVERIFY2(store.write(name, u"p\u00e4ss \u5bc6"_s, &error), qPrintable(error));
         QCOMPARE(SystemSecretStore().read(name, &error), u"p\u00e4ss \u5bc6"_s);
         store.remove(name);
+        QVERIFY(!store.read(name, &error));
     }
 
 private:
@@ -326,7 +341,6 @@ private:
     }
 
     std::unique_ptr<QTemporaryDir> directory_;
-        QVERIFY(!store.read(name, &error));
     std::unique_ptr<SshTestServer> server_;
     std::unique_ptr<Tunnels> tunnels_;
     QString password_;

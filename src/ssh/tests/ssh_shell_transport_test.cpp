@@ -203,6 +203,22 @@ private slots:
         QCOMPARE(client.ended()->exitCode, 3);
     }
 
+    // What was typed meanwhile must not be taken for it.
+    void tellsACommandWhatItAsksForFirst()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.password = "secret";
+        accepts.commands = SshTestServer::Commands::Run;
+        serve(accepts);
+        Client client(target(), {yes, QStringList{u"secret"_s}}, {"<mark>", "<mark>", true});
+        client.transport().write("typed\r");
+        QTRY_VERIFY(client.output().contains("<mark>"));
+        client.transport().teller()("told\r");
+        QTRY_VERIFY(client.output().contains("[typed]"));
+        QVERIFY2(client.output().indexOf("[told]") < client.output().indexOf("[typed]") && client.output().contains("[told]"),
+                 client.output());
+    }
+
     // Some accounts may run one program only, whatever is asked for.
     void staysWithAProgramTheServerRunsInstead()
     {
@@ -573,6 +589,11 @@ private slots:
         Client second(target());
         QTRY_VERIFY(second.output().contains("size"));
         QCOMPARE(server_->logins(), 2);
+        first.transport().write("exit 0\r"); // It had the port, which stays for the second.
+        QTRY_VERIFY(first.ended());
+        QVERIFY(!QTcpServer().listen(QHostAddress::LocalHost, port));
+        second.leave();
+        QTRY_VERIFY(QTcpServer().listen(QHostAddress::LocalHost, port));
     }
 
     void tellsWhenAPortIsTaken_data()
@@ -592,11 +613,6 @@ private slots:
         serve(accepts);
         configure(forward);
         Client client(target(), {yes});
-        first.transport().write("exit 0\r"); // It had the port, which stays for the second.
-        QTRY_VERIFY(first.ended());
-        QVERIFY(!QTcpServer().listen(QHostAddress::LocalHost, port));
-        second.leave();
-        QTRY_VERIFY(QTcpServer().listen(QHostAddress::LocalHost, port));
         QTRY_VERIFY(client.output().contains("size"));
         const QByteArray output = client.output();
         QVERIFY2(output.indexOf(QByteArray::number(other.serverPort()) + " → ") > output.indexOf("<opened>"), output); // Where it stays.

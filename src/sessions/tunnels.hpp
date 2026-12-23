@@ -50,6 +50,10 @@ public:
     // "name=value" for programs on the server, or without one on this
     // computer, so that they use a tunnel.
     [[nodiscard]] QStringList environment(const std::optional<SshTarget>& server) const;
+    // Whether there may be such for a shell on the server, and what they are
+    // once its tunnels listen or cannot.
+    [[nodiscard]] bool lendsTo(const SshTarget& server) const;
+    void whenKnown(const SshTarget& server, std::function<void(const QStringList& environment)> tell);
     // The same for a shell that runs already, as a command to type there.
     [[nodiscard]] QString command(const QString& id);
 
@@ -73,6 +77,13 @@ private:
         int run = 0; // To tell the calls of an earlier connection.
     };
 
+    struct Asking {
+        SshTarget server;
+        std::function<void(const QStringList&)> tell;
+    };
+
+    [[nodiscard]] static bool concerns(const Tunnel& tunnel, const std::optional<SshTarget>& server);
+    void tellThose();
     void open(const QString& id);
     void set(const QString& id, State state);
     void end(const QString& id, const SshError& error);
@@ -85,8 +96,9 @@ private:
     Options options_;
     std::map<QString, Running> running_;
     int runs_ = 0;
+    QHash<QString, SshTunnelEnd> ends_; // Of the last one of each.
+    std::vector<Asking> asking_;
     std::vector<std::pair<SshTarget, std::weak_ptr<void>>> servers_; // With terminals.
 };
 
 } // namespace muxora
-    QHash<QString, SshTunnelEnd> ends_; // Of the last one of each.

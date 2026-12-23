@@ -26,7 +26,7 @@ QString unixShellScript()
         .replace(u"@zshenv@\n"_s, file(u"zshenv"_s));
 }
 
-RemoteShell remoteShell(const QString& directory, const QStringList& environment)
+RemoteShell remoteShell(const QString& directory, bool asksForVariables)
 {
     // Terminals ignore it, as it is no command they know.
     const auto mark = u"\\033]muxora\\033\\\\"_s;
@@ -35,10 +35,7 @@ RemoteShell remoteShell(const QString& directory, const QStringList& environment
         const bool usable = std::ranges::none_of(text, [](QChar c) { return c.category() == QChar::Other_Control; });
         return u'\'' + (usable ? text.replace(u'\'', u"'\\''"_s) : QString()) + u'\'';
     };
-    QString exports;
-    for (const QString& variable : environment)
-        exports += u"export "_s + quoted(variable) + u'\n';
-    QString script = file(u"remote.sh"_s).replace(u"@mark@"_s, mark).replace(u"@environment@\n"_s, exports)
+    QString script = file(u"remote.sh"_s).replace(u"@mark@"_s, mark).replace(u"@asks@"_s, asksForVariables ? u"1"_s : QString())
                          .replace(u"@directory@"_s, quoted(directory)) + unixShellScript();
     // The server hands the command to the user's shell, whichever that is. So
     // it has nothing that shells read differently: as in kitty, characters
@@ -49,6 +46,16 @@ RemoteShell remoteShell(const QString& directory, const QStringList& environment
     // the system tells.
     const QString command = file(u"remote_command.sh"_s).trimmed().replace(u"@script@"_s, script);
     return {command.toUtf8(), "\x1b]muxora\x1b\\"};
+}
+
+QByteArray remoteVariables(const QStringList& variables)
+{
+    QByteArray lines;
+    for (const QString& variable : variables) {
+        if (std::ranges::none_of(variable, [](QChar c) { return c.category() == QChar::Other_Control; }))
+            lines += variable.toUtf8() + '\r';
+    }
+    return lines + '\r';
 }
 
 std::optional<ReportedDirectory> ReportedDirectory::parse(const QString& report)

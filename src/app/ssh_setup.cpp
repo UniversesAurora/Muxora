@@ -133,11 +133,15 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         *use = tunnels_.terminalOpens(*target);
         SshShellCommand command;
         if (terminals_.integratesShells()) {
-            const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(directoryKey).toString(),
-                                                  tunnels_.environment(*target));
-            command = {shell.command, shell.mark};
+            command.asks = tunnels_.lendsTo(*target);
+            const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(directoryKey).toString(), command.asks);
+            command.command = shell.command;
+            command.mark = shell.mark;
         }
-        return std::make_unique<SshShellTransport>(*target, command, askUser, size, std::move(callbacks));
+        auto transport = std::make_unique<SshShellTransport>(*target, command, askUser, size, std::move(callbacks));
+        if (command.asks)
+            tunnels_.whenKnown(*target, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
+        return transport;
     };
     TerminalPane* item = terminals_.createPane({}, connectTo, pane);
     connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
@@ -200,13 +204,13 @@ void SshSetup::connectQuickly()
 
 bool SshSetup::mayRetry(const QString& host, int attempt) const
 {
+    // Without its entry, a name could mean another server.
+    if (listed_.contains(host) && !hosts().contains(host))
+        return false;
     const int limit = windows_.settings().value(reconnectLimit).toInt();
     return windows_.settings().value(reconnect).toBool() && (limit == 0 || attempt <= limit);
 }
 
-    // Without its entry, a name could mean another server.
-    if (listed_.contains(host) && !hosts().contains(host))
-        return false;
 WindowId SshSetup::windowFor(const Question& question) const
 {
     if (question.pane.isNull())

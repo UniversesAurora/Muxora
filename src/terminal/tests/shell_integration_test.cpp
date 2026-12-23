@@ -130,7 +130,7 @@ private slots:
         write(u".bash_logout"_s, "echo bye > ~/left\n");
 
         // After what a file that the shell reads for commands may write.
-        const RemoteShell shell = remoteShell(there, {u"lent=it's 1"_s});
+        const RemoteShell shell = remoteShell(there, true);
         LocalProgram program{QProcess::splitCommand(bash->commandLine).first(), home.path()};
         program.commandLine = u'"' + program.commandLine + u"\" -c \"eval \\\"$COMMAND\\\"\""_s;
         program.environment.insert(u"COMMAND"_s, u"echo noise; "_s + QString::fromUtf8(shell.command));
@@ -154,6 +154,7 @@ private slots:
             const QString reported = terminal.access([](Terminal& shown) { return shown.workingDirectory(); });
             return QDir(ShellPaths(bash->commandLine, SystemProbe()).toWindows(reported)).canonicalPath();
         };
+        transport->write(remoteVariables({u"lent=it's 1"_s, u"two=2"_s}));
         QTRY_COMPARE_WITH_TIMEOUT(directory(), QDir(there).canonicalPath(), 20000);
         QTRY_VERIFY2(text().contains(u"mine>"_s), qPrintable(text()));
         QVERIFY2(!text().contains(u"noise"_s) && !text().contains(u"muxora"_s), qPrintable(text()));

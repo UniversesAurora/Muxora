@@ -13,6 +13,7 @@ namespace muxora {
 struct SshShellCommand {
     QByteArray command; // Empty: the shell itself.
     QByteArray mark;
+    bool asks = false; // For something that others on the server must not see, after the mark.
 };
 
 // A shell on a server. It connects and logs in on a thread of its own, writes
@@ -26,6 +27,8 @@ public:
 
     // What is written before the shell is there goes to it once it is.
     bool write(QByteArrayView bytes) override;
+    // Gives the command what it asks for. From any thread, also later.
+    [[nodiscard]] std::function<void(const QByteArray& answer)> teller() const;
     void resize(const terminal_core::Size& size) override;
     void close() override;
 

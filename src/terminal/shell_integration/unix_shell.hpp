@@ -18,7 +18,9 @@ struct RemoteShell {
     QByteArray command;
     QByteArray mark;
 };
-[[nodiscard]] RemoteShell remoteShell(const QString& directory, const QStringList& environment = {});
+[[nodiscard]] RemoteShell remoteShell(const QString& directory, bool asksForVariables = false);
+// What to type once such a shell has written its mark: "name=value" each.
+[[nodiscard]] QByteArray remoteVariables(const QStringList& variables);
 
 // What a shell reports as a file URL.
 struct ReportedDirectory {

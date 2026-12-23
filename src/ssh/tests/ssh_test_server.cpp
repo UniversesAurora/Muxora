@@ -205,7 +205,7 @@ private:
                 end(shell, 1);
                 return true;
             }
-            say(shell.channel, ssh_message_channel_request_command(message));
+            say(shell.channel, ssh_message_channel_request_command(message) + QByteArray("\x1b]muxora\x1b\\")); // Our own mark.
             shell.running = true;
             break;
         default:
