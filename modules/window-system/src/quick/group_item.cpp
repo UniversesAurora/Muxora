@@ -168,7 +168,8 @@ GroupItem::~GroupItem()
     for (const auto& connection : std::as_const(windowConnections_)) disconnect(connection);
     disconnect(frameConnection_);
     // Pages belong to their host; never destroy them with the group.
-    for (const auto& page : std::as_const(pages_)) if (page) page->setParentItem(nullptr);
+    for (const auto& page : std::as_const(pages_))
+        if (page && page->parentItem() == pageLayer_) page->setParentItem(nullptr);
 }
 
 void GroupItem::setTabListOpen(bool open) { list_->setDown(open); }
@@ -301,7 +302,11 @@ void GroupItem::addTab(QQuickItem* page, const QIcon& icon, const QString& title
 QQuickItem* GroupItem::takePage(TabId id)
 {
     QPointer<QQuickItem> page = pages_.take(id);
-    if (page) { page->setVisible(false); page->setParentItem(nullptr); }
+    // The receiving group may already have taken over the visual parent.
+    if (page && page->parentItem() == pageLayer_) {
+        page->setVisible(false);
+        page->setParentItem(nullptr);
+    }
     if (shownPage_ == page) shownPage_ = nullptr;
     changeTabs([&] {
         auto& strip = bar_->controller();

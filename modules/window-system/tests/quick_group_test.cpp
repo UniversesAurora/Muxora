@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
+#include <memory>
 #include <optional>
 
 using namespace window_system;
@@ -155,6 +156,34 @@ private slots:
         delete group;
         QVERIFY(page); QVERIFY(!page->parentItem());
         delete page.data();
+    }
+
+    void aTransferredPageStaysVisibleInTheReceivingGroup_data()
+    {
+        QTest::addColumn<bool>("removeTab");
+        QTest::newRow("remove-transferred-tab") << true;
+        QTest::newRow("destroy-source-group") << false;
+    }
+
+    void aTransferredPageStaysVisibleInTheReceivingGroup()
+    {
+        QFETCH(bool, removeTab);
+        QQuickItem page, original;
+        auto source = std::make_unique<GroupItem>(defaultTheme());
+        GroupItem target(defaultTheme());
+        const auto tab = QUuid::createUuid();
+        source->addTab(&page, {}, QStringLiteral("Moving"), tab);
+        target.addTab(&original, {}, QStringLiteral("Existing"), QUuid::createUuid());
+        target.pageRequested = [&](TabId) { return &page; };
+        target.addTab(nullptr, {}, QStringLiteral("Moving"), tab);
+        target.setCurrentIndex(1);
+        auto* receivingLayer = page.parentItem();
+        QVERIFY(receivingLayer && target.isAncestorOf(receivingLayer));
+
+        if (removeTab) QCOMPARE(source->takePage(tab), &page);
+        else source.reset();
+        QCOMPARE(page.parentItem(), receivingLayer);
+        QVERIFY(page.isVisible());
     }
 
     void verticalStripResizesFoldsAndPeeksOverItsPanel()
