@@ -3,7 +3,11 @@ if(WIN32)
     add_subdirectory("${PROJECT_SOURCE_DIR}/third_party/conpty" "${CMAKE_CURRENT_BINARY_DIR}/third_party/conpty")
 endif()
 add_library(MuxoraTerminal STATIC
-    terminal_pane.cpp terminal_pane.hpp terminal_session.cpp terminal_session.hpp terminal_transport.hpp)
+    terminal_pane.cpp terminal_pane.hpp terminal_session.cpp terminal_session.hpp terminal_transport.hpp
+    shell_integration/unix_shell.cpp shell_integration/unix_shell.hpp)
+qt_add_resources(MuxoraTerminal muxora_unix_shell PREFIX "/muxora/shell_integration" BASE shell_integration
+    FILES shell_integration/start.sh shell_integration/remote.sh shell_integration/remote_command.sh
+        shell_integration/bashrc shell_integration/zshenv)
 if(WIN32)
     target_sources(MuxoraTerminal PRIVATE
         ../platform/windows/conpty_transport.cpp ../platform/windows/conpty_transport.hpp
@@ -14,7 +18,7 @@ if(WIN32)
         profiles/shell_paths.cpp profiles/shell_paths.hpp
         shell_integration/shell_integration.cpp shell_integration/shell_integration.hpp)
     qt_add_resources(MuxoraTerminal muxora_shell_integration PREFIX "/muxora/shell_integration" BASE shell_integration
-        FILES shell_integration/report.ps1 shell_integration/start.sh shell_integration/bashrc shell_integration/zshenv)
+        FILES shell_integration/report.ps1)
     target_link_libraries(MuxoraTerminal PRIVATE MuxoraConpty shell32 advapi32)
 endif()
 target_compile_features(MuxoraTerminal PUBLIC cxx_std_20)

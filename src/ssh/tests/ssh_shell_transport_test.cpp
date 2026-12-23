@@ -20,10 +20,10 @@ class Client {
 public:
     using Answer = std::optional<QStringList>;
 
-    explicit Client(const SshTarget& target, std::deque<Answer> answers = {}, terminal_core::Size size = {80, 24})
+    explicit Client(const SshTarget& target, std::deque<Answer> answers = {}, const SshShellCommand& command = {})
         : answers_(std::move(answers))
         , transport_(std::make_unique<SshShellTransport>(
-              target,
+              target, command,
               [this](const SshQuestion& question, std::function<void(Answer)> reply) {
                   Answer answer;
                   {
@@ -38,7 +38,7 @@ public:
                   }
                   reply(answer);
               },
-              size,
+              terminal_core::Size{80, 24},
               TerminalTransport::Callbacks{[this](QByteArrayView bytes) {
                                                const std::lock_guard lock(mutex_);
                                                output_ += bytes;
@@ -153,6 +153,57 @@ private slots:
         client.transport().write("early\r");
         client.reply(QStringList{u"secret"_s});
         QTRY_VERIFY(client.output().contains("[early]"));
+    }
+
+    // By a command that becomes the shell; or else by the shell itself, with
+    // what was typed early.
+    void startsTheShellByACommand_data()
+    {
+        QTest::addColumn<SshTestServer::Commands>("commands");
+        QTest::addColumn<bool>("marked");
+        QTest::addColumn<int>("logins");
+        QTest::newRow("works") << SshTestServer::Commands::Run << true << 1;
+        QTest::newRow("refused") << SshTestServer::Commands::Refuse << false << 1;
+        QTest::newRow("fails") << SshTestServer::Commands::Fail << false << 1;
+        QTest::newRow("hangs up") << SshTestServer::Commands::HangUp << false << 2;
+    }
+    void startsTheShellByACommand()
+    {
+        QFETCH(SshTestServer::Commands, commands);
+        QFETCH(bool, marked);
+        QFETCH(int, logins);
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        accepts.commands = commands;
+        serve(accepts);
+        Client client(target(), {}, {"noise <mark>", "<mark>"});
+        QTRY_COMPARE(client.questions().size(), 1);
+        client.transport().write("early\r");
+        client.reply(QStringList());
+        QTRY_VERIFY(client.output().contains("[early]"));
+        QCOMPARE(client.output().contains("<mark>"), marked);
+        QCOMPARE(client.output().contains("welcome"), !marked);
+        QCOMPARE(server_->logins(), logins);
+        client.transport().write("exit 3\r");
+        QTRY_VERIFY(client.ended());
+        QCOMPARE(client.ended()->exitCode, 3);
+    }
+
+    // Some accounts may run one program only, whatever is asked for.
+    void staysWithAProgramTheServerRunsInstead()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.password = "secret";
+        accepts.commands = SshTestServer::Commands::Run;
+        serve(accepts);
+        Client client(target(), {yes, QStringList{u"secret"_s}}, {"a menu", "<mark>"});
+        QTRY_VERIFY(client.output().contains("a menu"));
+        client.transport().write("one\r");
+        QTRY_VERIFY(client.output().contains("[one]"));
+        client.transport().write("exit 3\r");
+        QTRY_VERIFY(client.ended());
+        QCOMPARE(client.ended()->exitCode, 3);
+        QVERIFY(!client.output().contains("welcome"));
     }
 
     void remembersTheHostKey()

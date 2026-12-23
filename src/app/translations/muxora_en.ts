@@ -449,8 +449,8 @@ Files and transfers are layout placeholders.</translation>
         <translation>Know the folder of the shell</translation>
     </message>
     <message>
-        <source>Has shells tell which folder they are in, so that a terminal split off starts there. For terminals opened from now on.</source>
-        <translation>Has shells tell which folder they are in, so that a terminal split off starts there. For terminals opened from now on.</translation>
+        <source>Has shells tell which folder they are in, also on servers, so that a terminal split off starts there. For terminals opened from now on.</source>
+        <translation>Has shells tell which folder they are in, also on servers, so that a terminal split off starts there. For terminals opened from now on.</translation>
     </message>
     <message>
         <source>Terminal font</source>

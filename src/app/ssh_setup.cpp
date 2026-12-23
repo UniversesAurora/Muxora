@@ -1,6 +1,7 @@
 #include "ssh_setup.hpp"
 
 #include "ssh/ssh_shell_transport.hpp"
+#include "terminal/shell_integration/unix_shell.hpp"
 #include "terminal/terminal_pane.hpp"
 #include "terminal_setup.hpp"
 #include "workspace_host/quick_placeholder.hpp"
@@ -23,6 +24,7 @@ namespace {
 const auto terminalType = u"terminal.ssh"_s;
 const auto listType = u"sessions"_s;
 const auto targetKey = u"target"_s;
+const auto directoryKey = u"directory"_s; // Where the shell is, on the server.
 
 } // namespace
 
@@ -61,7 +63,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
                 self->ask({pane, question, reply});
         });
     };
-    const auto connectTo = [text, askUser, directory = directory_](
+    const auto host = std::make_shared<QString>(); // As the shell calls it.
+    const auto connectTo = [this, text, askUser, pane, host](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         auto target = SshTarget::parse(text);
@@ -69,10 +72,29 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             *error = QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(text);
             return nullptr;
         }
-        target->directory = directory;
-        return std::make_unique<SshShellTransport>(*target, askUser, size, std::move(callbacks));
+        target->directory = directory_;
+        host->clear();
+        SshShellCommand command;
+        if (terminals_.integratesShells()) {
+            const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(directoryKey).toString());
+            command = {shell.command, shell.mark};
+        }
+        return std::make_unique<SshShellTransport>(*target, command, askUser, size, std::move(callbacks));
     };
-    return terminals_.createPane({}, connectTo, pane);
+    TerminalPane* item = terminals_.createPane({}, connectTo, pane);
+    connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, host](const QString& report) {
+        const auto directory = ReportedDirectory::parse(report);
+        if (!directory)
+            return;
+        if (host->isEmpty())
+            *host = directory->host;
+        if (*host != directory->host)
+            return; // Of a server the user went on to from there.
+        QVariantMap state = windows_.paneOptions(pane).state;
+        state.insert(directoryKey, directory->path);
+        windows_.setPaneState(pane, state);
+    });
+    return item;
 }
 
 QString SshSetup::problem() const

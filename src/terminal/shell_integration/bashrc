@@ -1,5 +1,9 @@
 exec 3<&-
-# A login shell would take no file of ours, so this one reads what it would.
+unset ENV
+# As without --posix, which also keeps a login shell from the files it reads.
+set +o posix
+shopt -u inherit_errexit 2>/dev/null
+HISTFILE=~/.bash_history
 [ ! -r /etc/profile ] || . /etc/profile
 for muxora_file in ~/.bash_profile ~/.bash_login ~/.profile; do
     if [ -r "$muxora_file" ]; then

@@ -5,11 +5,13 @@
 #include "terminal/profiles/local_profiles.hpp"
 #include "terminal/profiles/shell_paths.hpp"
 #include "terminal/shell_integration/shell_integration.hpp"
+#include "terminal/shell_integration/unix_shell.hpp"
 
 #include <terminal_core/shared_terminal.hpp>
 
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -108,6 +110,56 @@ private slots:
         }
         transport->close();
         QTRY_VERIFY(ended); // Then its directory can be removed.
+    }
+
+    // With Git Bash as the shell of the account.
+    void startsTheShellOfAServer()
+    {
+        const auto profiles = detectProfiles(SystemProbe());
+        const auto bash = std::ranges::find(profiles, u"git-bash"_s, &TerminalProfile::id);
+        if (bash == profiles.end())
+            QSKIP("Git Bash is not installed here.");
+        const QTemporaryDir home;
+        const QString there = home.filePath(u"it's 100% \u4e2d!"_s);
+        QVERIFY(QDir().mkpath(there));
+        const auto write = [&home](const QString& name, const QByteArray& text) {
+            QFile file(home.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) > 0);
+        };
+        write(u".bash_profile"_s, "PS1='mine> '\n");
+        write(u".bash_logout"_s, "echo bye > ~/left\n");
+
+        // After what a file that the shell reads for commands may write.
+        const RemoteShell shell = remoteShell(there);
+        LocalProgram program{QProcess::splitCommand(bash->commandLine).first(), home.path()};
+        program.commandLine = u'"' + program.commandLine + u"\" -c \"eval \\\"$COMMAND\\\"\""_s;
+        program.environment.insert(u"COMMAND"_s, u"echo noise; "_s + QString::fromUtf8(shell.command));
+        program.environment.insert(u"SHELL"_s, u"/usr/bin/bash"_s);
+        program.environment.insert(u"HOME"_s, home.path());
+        SharedTerminal terminal({}, {});
+        std::atomic<bool> ended = false;
+        TerminalTransport::Callbacks callbacks;
+        callbacks.received = [&](QByteArrayView bytes) { terminal.write(bytes); };
+        callbacks.ended = [&](const TransportEnd&) { ended = true; };
+        QString error;
+        const auto transport = ConptyTransport::start(program, {120, 30, 8, 16}, callbacks, &error);
+        QVERIFY2(transport, qPrintable(error));
+        const auto text = [&] {
+            return terminal.access([](Terminal& shown) {
+                shown.selectAll();
+                return shown.selectedText();
+            });
+        };
+        const auto directory = [&] {
+            const QString reported = terminal.access([](Terminal& shown) { return shown.workingDirectory(); });
+            return QDir(ShellPaths(bash->commandLine, SystemProbe()).toWindows(reported)).canonicalPath();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(directory(), QDir(there).canonicalPath(), 20000);
+        QTRY_VERIFY2(text().contains(u"mine>"_s), qPrintable(text()));
+        QVERIFY2(!text().contains(u"noise"_s) && !text().contains(u"muxora"_s), qPrintable(text()));
+        transport->write("logout\r"); // Which only a login shell knows.
+        QTRY_VERIFY(ended);
+        QVERIFY(QFile::exists(home.filePath(u"left"_s)));
     }
 
     void leavesOtherProgramsAlone_data()

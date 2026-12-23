@@ -159,8 +159,20 @@ void SshTestServer::serve(ssh_session session)
                 forward(session, ssh_message_channel_request_open_reply_accept(message), host, port);
                 ssh_message_free(message);
                 break;
-            } else if (type == SSH_REQUEST_CHANNEL && subtype == SSH_CHANNEL_REQUEST_SHELL) {
-                say(channel, "welcome\r\n"); // As early as a server may.
+            } else if (type == SSH_REQUEST_CHANNEL && subtype == SSH_CHANNEL_REQUEST_EXEC && accepts_.commands == Commands::HangUp) {
+                ssh_message_free(message);
+                break;
+            } else if (type == SSH_REQUEST_CHANNEL && subtype == SSH_CHANNEL_REQUEST_EXEC && accepts_.commands == Commands::Fail) {
+                ssh_message_channel_request_reply_success(message);
+                say(channel, "not recognized\r\n");
+                ssh_channel_request_send_exit_status(channel, 1);
+                ssh_channel_send_eof(channel);
+                ssh_channel_close(channel);
+            } else if (type == SSH_REQUEST_CHANNEL
+                       && (subtype == SSH_CHANNEL_REQUEST_SHELL
+                           || (subtype == SSH_CHANNEL_REQUEST_EXEC && accepts_.commands == Commands::Run))) {
+                // As early as a server may.
+                say(channel, subtype == SSH_CHANNEL_REQUEST_SHELL ? "welcome\r\n" : ssh_message_channel_request_command(message));
                 ssh_message_channel_request_reply_success(message);
                 ssh_message_free(message);
                 static thread_local const decltype(answer)* current;
@@ -200,6 +212,10 @@ void SshTestServer::runShell(ssh_session session, ssh_channel channel, Screen& s
                 ssh_channel_send_eof(channel);
                 ssh_channel_close(channel);
                 return;
+            }
+            if (command.startsWith("report ")) {
+                say(channel, "\x1b]7;file://server" + command.mid(7) + "\x1b\\");
+                continue;
             }
             if (command == "drop") {
                 shutdown(ssh_get_fd(session), SD_BOTH);

@@ -448,8 +448,8 @@ Files and transfers are layout placeholders.</source>
         <translation>获知 shell 所在的文件夹</translation>
     </message>
     <message>
-        <source>Has shells tell which folder they are in, so that a terminal split off starts there. For terminals opened from now on.</source>
-        <translation>让 shell 报告自己在哪个文件夹，拆分出来的终端就从那里开始。对之后打开的终端有效。</translation>
+        <source>Has shells tell which folder they are in, also on servers, so that a terminal split off starts there. For terminals opened from now on.</source>
+        <translation>让 shell 报告自己在哪个文件夹，服务器上的也一样，拆分出来的终端就从那里开始。对之后打开的终端有效。</translation>
     </message>
     <message>
         <source>Terminal font</source>

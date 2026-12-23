@@ -5,9 +5,13 @@
 unset MUXORA_DIRECTORY MUXORA_START
 case ${1:-$SHELL} in
 */bash)
-    exec "$SHELL" --rcfile /dev/fd/3 -i 3<<'MUXORA_END'
+    # Only so does a login shell read a file of ours, but not the Bash of macOS.
+    if [ "$(uname)" != Darwin ]; then
+        export ENV=/dev/fd/3
+        exec "$SHELL" --posix -l -i 3<<'MUXORA_END'
 @bashrc@
 MUXORA_END
+    fi
     ;;
 */zsh)
     export MUXORA_ZDOTDIR="$ZDOTDIR"

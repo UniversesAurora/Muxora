@@ -117,7 +117,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
     settings.add({.category = category,
                   .id = u"terminal.shellIntegration.enabled"_s,
                   .title = QCoreApplication::translate("Muxora", "Know the folder of the shell"),
-                  .description = QCoreApplication::translate("Muxora", "Has shells tell which folder they are in, so that a terminal split off starts there. For terminals opened from now on."),
+                  .description = QCoreApplication::translate("Muxora", "Has shells tell which folder they are in, also on servers, so that a terminal split off starts there. For terminals opened from now on."),
                   .defaultValue = true});
     settings.add({.category = category,
                   .id = u"terminal.fontFamily"_s,
@@ -189,6 +189,8 @@ QJsonValue TerminalSetup::setting(QLatin1StringView name) const
     return windows_.settings().value("terminal."_L1 + name);
 }
 
+bool TerminalSetup::integratesShells() const { return setting("shellIntegration.enabled"_L1).toBool(); }
+
 void TerminalSetup::useSettings(const QStringList& changed)
 {
     profiles_.setPreferred(setting("defaultProfile"_L1).toString());
@@ -212,7 +214,7 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
             return nullptr;
         }
         auto transport = ConptyTransport::start(
-            programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), setting("shellIntegration.enabled"_L1).toBool()),
+            programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integratesShells()),
             size, std::move(callbacks), error);
         if (!transport)
             *error = QCoreApplication::translate("Muxora", "The terminal could not be started: %1").arg(*error);

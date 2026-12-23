@@ -70,7 +70,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 | --- | --- | --- |
 | PowerShell | 命令行加 `-NoExit -Command`，在用户的配置加载完之后包住提示函数，输出 OSC 9;9（Windows Terminal 约定）。不用脚本文件，所以执行策略不允许脚本的电脑也能用 | 直接是 Windows 路径 |
 | cmd | 环境变量 `PROMPT`，在用户原来的提示符前后加上 OSC 9;9 | 直接是 Windows 路径 |
-| Git Bash、WSL 里的 bash | `--rcfile` 指向一个管道，里面的脚本先读登录 shell 该读的文件，再输出 OSC 7 | MSYS 路径：`/c/Users/u` → `C:\Users\u`；`/tmp` 是系统的临时目录；其他绝对路径相对 Git 安装目录换算。WSL 路径：`/home/u` → `\\wsl.localhost\<发行版>\home\u`；`/mnt/c/...` → `C:\...` |
+| Git Bash、WSL 里的 bash | 以 `--posix` 启动，`ENV` 指向一个管道，里面的脚本先关掉这个模式、读登录 shell 该读的文件，再输出 OSC 7。这样它仍是登录 shell，`logout` 和 `.bash_logout` 照常 | MSYS 路径：`/c/Users/u` → `C:\Users\u`；`/tmp` 是系统的临时目录；其他绝对路径相对 Git 安装目录换算。WSL 路径：`/home/u` → `\\wsl.localhost\<发行版>\home\u`；`/mnt/c/...` → `C:\...` |
 | WSL 里的 zsh | `ZDOTDIR` 指向一个临时目录，里面的 `.zshenv` 先删掉这个目录，再让 zsh 照常读用户自己的文件，到第一个提示符时才开始输出 OSC 7 | 同上 |
 | 其他 shell | 照常启动。自己会报告的（如 fish 4）直接能用 | 同上 |
 

@@ -30,6 +30,8 @@ public:
     // A terminal that pastes, copies and closes like all others.
     [[nodiscard]] TerminalPane* createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo,
                                            window_system::PaneId pane);
+    // Whether shells are to report their directory.
+    [[nodiscard]] bool integratesShells() const;
     // One for each shell, in the order of menus; an empty one between groups.
     [[nodiscard]] QStringList creationMenu() const;
 

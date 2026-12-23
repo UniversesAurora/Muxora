@@ -7,12 +7,21 @@
 
 namespace muxora {
 
+// A command that a server is asked to run instead of the shell, and that
+// becomes the shell. Not every server can, so it writes a mark once it does;
+// without that the shell itself is opened after all.
+struct SshShellCommand {
+    QByteArray command; // Empty: the shell itself.
+    QByteArray mark;
+};
+
 // A shell on a server. It connects and logs in on a thread of its own, writes
 // into the terminal what it is doing, and then shares a few threads with all
 // others.
 class SshShellTransport final : public TerminalTransport {
 public:
-    SshShellTransport(const SshTarget& target, SshAsk ask, const terminal_core::Size& size, Callbacks callbacks);
+    SshShellTransport(const SshTarget& target, const SshShellCommand& command, SshAsk ask, const terminal_core::Size& size,
+                      Callbacks callbacks);
     ~SshShellTransport() override;
 
     // What is written before the shell is there goes to it once it is.

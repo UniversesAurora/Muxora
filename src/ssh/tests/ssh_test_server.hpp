@@ -13,14 +13,17 @@ struct ssh_message_struct;
 struct ssh_session_struct;
 
 // A server on this computer for tests. Its shell answers each line with
-// "<line>" in brackets, and knows "exit N", "drop" and "flood N".
+// "<line>" in brackets, and knows "exit N", "drop", "flood N" and "report
+// DIRECTORY".
 class SshTestServer {
 public:
+    enum class Commands { Refuse, Fail, HangUp, Run }; // Running one shows it, and is the shell.
     struct Accepts {
         QByteArray password;
         QByteArray publicKey; // Base64, as in authorized_keys.
         QStringList answers;  // To questions; the first is asked in the clear.
         bool nobody = false;  // Hangs up on everyone, like a server that is full.
+        Commands commands = Commands::Refuse;
     };
 
     // The host key file is made when it is missing.

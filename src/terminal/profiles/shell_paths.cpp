@@ -1,10 +1,10 @@
 #include "shell_paths.hpp"
 
 #include "platform/windows/system_probe.hpp"
+#include "terminal/shell_integration/unix_shell.hpp"
 
 #include <QDir>
 #include <QProcess>
-#include <QUrl>
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -77,16 +77,13 @@ ShellPaths::ShellPaths(const QString& commandLine, const SystemProbe& system)
 QString ShellPaths::toWindows(const QString& reported) const
 {
     QString path = reported;
-    if (path.startsWith(u"file://"_s, Qt::CaseInsensitive)) {
-        const qsizetype start = path.indexOf(u'/', 7);
-        if (start < 0)
-            return {};
-        const QString host = path.sliced(7, start - 7);
+    if (const auto directory = ReportedDirectory::parse(reported)) {
+        const QString& host = directory->host;
         if (!host.isEmpty() && host.compare(u"localhost"_s, Qt::CaseInsensitive) != 0
             && host.compare(computer_, Qt::CaseInsensitive) != 0
             && host.compare(QSysInfo::machineHostName(), Qt::CaseInsensitive) != 0)
             return {};
-        path = QUrl::fromPercentEncoding(path.sliced(start).toUtf8());
+        path = directory->path;
         if (isDrivePath(path.sliced(1)))
             path.remove(0, 1);
     } else if (path.size() > 1 && path.startsWith(u'"') && path.endsWith(u'"')) {

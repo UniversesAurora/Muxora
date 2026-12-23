@@ -29,7 +29,7 @@ private slots:
     {
         directory_ = std::make_unique<QTemporaryDir>();
         QVERIFY(directory_->isValid());
-        server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s), SshTestServer::Accepts{"secret"});
+        server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s), SshTestServer::Accepts{.password = "secret", .commands = SshTestServer::Commands::Run});
         configure("Host box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\n");
         manager_ = std::make_unique<WindowManager>();
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
@@ -115,6 +115,22 @@ private slots:
         answer({});
         answer(u"secret"_s);
         QTRY_VERIFY(text(tab).contains(u"size "_s));
+    }
+
+    void startsAgainInTheSameDirectory()
+    {
+        QVERIFY(ssh_->open(u"box"_s));
+        const TabId tab = manager_->context().tab;
+        answer({});
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(tab).contains(u"size "_s));
+        QVERIFY(!text(tab).contains(u"/srv/www"_s));
+        for (const char c : QByteArrayView("report /srv/www\rexit 3\r"))
+            QTest::keyClick(workspace_->window(window_), c);
+        QTRY_VERIFY(!terminal(tab)->session().running());
+        QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(tab).contains(u"/srv/www"_s)); // In the command, which the server shows.
     }
 
     // One question at a time, and none for a terminal that is gone.

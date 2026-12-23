@@ -2,6 +2,7 @@
 
 #include "platform/windows/conpty_transport.hpp"
 #include "terminal/profiles/shell_paths.hpp"
+#include "unix_shell.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -19,19 +20,12 @@ const auto directoryVariable = u"MUXORA_DIRECTORY"_s;
 // the script itself is in the variable.
 const auto runStart = uR"( -c "eval \"$MUXORA_START\"")"_s;
 
-QString script(const QString& name)
+QString powerShellScript()
 {
-    QFile file(u":/muxora/shell_integration/"_s + name);
+    QFile file(u":/muxora/shell_integration/report.ps1"_s);
     const bool open = file.open(QIODevice::ReadOnly);
     Q_ASSERT(open);
     return QString::fromUtf8(file.readAll());
-}
-
-QString startScript()
-{
-    return script(u"start.sh"_s)
-        .replace(u"@bashrc@\n"_s, script(u"bashrc"_s))
-        .replace(u"@zshenv@\n"_s, script(u"zshenv"_s));
 }
 
 void prepareWsl(LocalProgram& program, const QString& directory, bool integrated)
@@ -41,7 +35,7 @@ void prepareWsl(LocalProgram& program, const QString& directory, bool integrated
     // Not with --cd: nothing would start in a directory that is gone. Its name
     // comes from a program, so it is never part of a command.
     program.commandLine += u" --exec sh"_s + runStart + (integrated ? QString() : u" - plain"_s);
-    program.environment.insert(startVariable, startScript());
+    program.environment.insert(startVariable, unixShellScript());
     program.environment.insert(directoryVariable, directory);
     // The names of variables that WSL takes over: only on the way there, and
     // one of them as a path.
@@ -75,13 +69,13 @@ void prepareShell(LocalProgram& program, const QString& directory, bool integrat
     } else if ((name == u"pwsh" || name == u"powershell")
                && only({u"-NoLogo"_s, u"-NoProfile"_s, u"-NoExit"_s, u"-Login"_s})) {
         // As a command and not as a file: many computers allow no script files.
-        const QString report = script(u"report.ps1"_s);
+        const QString report = powerShellScript();
         Q_ASSERT(!report.contains(u'"'));
         program.commandLine += u" -NoExit -Command \""_s + report + u'"';
     } else if (path.endsWith(u"/bin/bash.exe"_s) && only({u"-i"_s, u"-l"_s, u"--login"_s})
                && (arguments.contains(u"-l"_s) || arguments.contains(u"--login"_s))) {
         program.commandLine = u'"' + command.first() + u'"' + runStart;
-        program.environment.insert(startVariable, startScript());
+        program.environment.insert(startVariable, unixShellScript());
         program.environment.insert(u"SHELL"_s, u"/usr/bin/bash"_s);
     }
 }
