@@ -74,7 +74,7 @@ void UserPreferencesTest::languageIsIndependentAndPreservesOtherSettings()
     QVERIFY(!QFileInfo::exists(root.filePath("window-layout.json")));
 }
 
-// As by a virus scanner, which has a look at each file that changed.
+// As by QFileSystemWatcher, which has a look after each change beside it.
 void UserPreferencesTest::aFileInUseForAMomentIsStillSaved()
 {
     QTemporaryDir root; QVERIFY(root.isValid());
@@ -83,10 +83,10 @@ void UserPreferencesTest::aFileInUseForAMomentIsStillSaved()
     muxora::UserPreferences preferences(root.path());
     QFile other(path);
     QVERIFY(other.open(QIODevice::ReadOnly));
-    const std::unique_ptr<QThread> scanner(QThread::create([&other] { QThread::msleep(20); other.close(); }));
-    scanner->start();
+    const std::unique_ptr<QThread> reader(QThread::create([&other] { QThread::msleep(20); other.close(); }));
+    reader->start();
     const bool saved = preferences.saveLanguage("en");
-    scanner->wait();
+    reader->wait();
     QVERIFY2(saved, qPrintable(preferences.diagnostic()));
     QVERIFY(read(path).contains("en"));
 }

@@ -7,9 +7,10 @@
 
 namespace muxora {
 
-// Repeats what replaces a file until it works or a second is over. On Windows
-// that is refused while another program, such as a virus scanner, looks at the
-// file, which it does for a few milliseconds after each change.
+// Repeats what replaces a file until it works or a second is over. Windows
+// refuses that while somebody looks at the file. QFileSystemWatcher does so on a
+// thread of its own, for a moment after each change in the directory, and the
+// new file beside the old one is such a change.
 bool untilReplaced(const auto& replace)
 {
     const QDeadlineTimer enough(1000);
