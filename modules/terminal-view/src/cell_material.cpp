@@ -10,6 +10,7 @@ class CellShader final : public QSGMaterialShader {
 public:
     CellShader()
     {
+        setFlag(UpdatesGraphicsPipelineState);
         setShaderFileName(VertexStage, QStringLiteral(":/terminal-view/shaders/cell.vert.qsb"));
         setShaderFileName(FragmentStage, QStringLiteral(":/terminal-view/shaders/cell.frag.qsb"));
     }
@@ -25,6 +26,13 @@ public:
         std::memcpy(data + 64, atlasSize, sizeof(atlasSize));
         const float opacity = state.opacity();
         std::memcpy(data + 72, &opacity, sizeof(opacity));
+        return true;
+    }
+
+    bool updateGraphicsPipelineState(RenderState&, GraphicsPipelineState* state, QSGMaterial*, QSGMaterial*) override
+    {
+        state->srcColor = GraphicsPipelineState::One;
+        state->dstColor = GraphicsPipelineState::OneMinusSrc1Color;
         return true;
     }
 

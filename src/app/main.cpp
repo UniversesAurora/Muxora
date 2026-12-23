@@ -20,6 +20,16 @@
 #include <QSignalBlocker>
 #include <QTimer>
 
+namespace {
+
+terminal_view::Antialiasing antialiasing(const QString& name)
+{
+    using enum terminal_view::Antialiasing;
+    return name == u"cleartype" ? ClearType : name == u"aliased" ? Aliased : Grayscale;
+}
+
+} // namespace
+
 int main(int argc, char* argv[])
 {
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
@@ -49,7 +59,12 @@ int main(int argc, char* argv[])
         muxora::detectProfiles(muxora::SystemProbe()),
         preferences.setting("terminal.windowsTerminalProfiles.enabled").toBool() ? muxora::ProfileCatalog::windowsTerminalFiles() : QStringList(),
         userDirectory, preferences.setting("terminal.defaultProfile").toString()},
-        {.builtinGlyphs = preferences.setting("terminal.builtinGlyphs").toBool(true),
+        {.fontFamily = preferences.setting("terminal.fontFamily").toString(),
+         .fontSize = preferences.setting("terminal.fontSize").toDouble(),
+         .fontFeatures = preferences.setting("terminal.fontFeatures").toObject(),
+         .glyphs = {.builtin = preferences.setting("terminal.builtinGlyphs").toBool(true),
+                    .ligatures = preferences.setting("terminal.ligatures").toBool(),
+                    .antialiasing = antialiasing(preferences.setting("terminal.antialiasingMode").toString())},
          .shellIntegration = preferences.setting("terminal.shellIntegration.enabled").toBool(true)});
     muxora::SshSetup ssh(windows, workspace, terminals, qml);
     workspace.setContentFactory([&terminals, &ssh, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](

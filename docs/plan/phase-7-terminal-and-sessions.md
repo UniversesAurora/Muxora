@@ -13,25 +13,6 @@
 
 ---
 
-## 7.2 终端显示
-
-显示模块 [`modules/terminal-view/`](../../modules/terminal-view/README.md) 已经能用，还差下面几项。每项单独做，都要在 1、1.5、2 倍缩放下检查像素，并用 `tools/bench.ps1 -Terminal` 确认没有变慢。
-
-### 7.2c 连字
-
-默认关闭。打开后，一行里字体和属性相同的连续单元格一起排版，再把字形分回各自的格子。光标所在的一段不连。
-
-### 7.2d 抗锯齿方式
-
-参照 Windows Terminal 的 `antialiasingMode`：设置项 `terminal.antialiasingMode`，取值 `grayscale`（默认，与 Windows Terminal 一致）、`cleartype`、`aliased`，可按会话或配置覆盖，切换后立即重绘，不重建连接。
-
-- 对照：Xshell 的“字体质量”列出 GDI 的七个 `lfQuality` 值（Default、Draft、Proof、NonAntiAliased、AntiAliased、ClearType、Natural ClearType）。其中 Default 跟随系统；Draft、Proof 只影响旧式点阵字体，对 TrueType 字体与 Default 相同；其余四个归并为这里的三种方式。ClearType 与 Natural ClearType 的区别是字宽，终端是等宽网格，只用后者的画法。
-- 图集存三通道覆盖率，在着色器里和已知的单元格背景色合成。遵守系统的 ClearType 伽马、对比度和像素排列（RGB／BGR）设置，不自己猜。
-- 背景透明或亚克力（7.9）时 ClearType 无法正确合成，自动退回灰度，与 Windows Terminal 的行为一致，并在设置说明中写明。
-- 像素测试分别检查三种方式：灰度无彩色像素、ClearType 有子像素彩边、无抗锯齿只有前景和背景两种颜色。
-
----
-
 ## 7.3 本地终端（ConPTY）
 
 设计见 [本地终端设计](../design/local-terminal-design.md)。支持 Windows PowerShell、PowerShell 7、cmd、各 WSL 发行版、Git Bash，后续加入 VS 开发者命令行、MSYS2、Cygwin。WSL 通过 `wsl.exe` 在 ConPTY 中运行，**不经过 SSH**。
@@ -42,7 +23,7 @@
 
 终端窗格（`src/terminal/terminal_pane.cpp`）按默认值工作：选中即复制，右键和中键粘贴，多行粘贴和关闭时询问，正常退出就关闭。这一步让它们可以改，前置：阶段 4 的设置注册表。
 
-1. `terminal.copyOnSelect`、`terminal.rightClickBehavior`（`paste`／`menu`）、`terminal.confirmMultilinePaste`、`terminal.closeOnExit`（`graceful`／`always`／`never`）、`terminal.confirmOnKill`；`terminal.defaultProfile`、`terminal.windowsTerminalProfiles.enabled`、`terminal.builtinGlyphs` 和 `terminal.shellIntegration.enabled` 只在启动时从 `settings.json` 读一次，改成随时生效。
+1. `terminal.copyOnSelect`、`terminal.rightClickBehavior`（`paste`／`menu`）、`terminal.confirmMultilinePaste`、`terminal.closeOnExit`（`graceful`／`always`／`never`）、`terminal.confirmOnKill`；`terminal.defaultProfile`、`terminal.windowsTerminalProfiles.enabled`、`terminal.shellIntegration.enabled` 和[字体、连字、抗锯齿](../design/local-terminal-design.md#8-文字怎么显示)各项只在启动时从 `settings.json` 读一次，改成随时生效，字体各项还要能按配置单独设。
 2. `terminal.profileOrder`：按设计 [§6](../design/local-terminal-design.md#6-界面入口) 排列菜单、选择列表和数字快捷键。先接上设置文件，拖动排序的界面随设置页做。
 3. 标签标题：`terminal.tabTitle` 模板，默认 `${profile}`；是否允许 OSC 0／2 修改标题由 `terminal.allowTitleChange` 决定。
 
@@ -239,7 +220,7 @@ SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）�
 
 ## 7.9 后续完善
 
-ZMODEM（`rz`／`sz`）、Kitty 图形协议显示、下拉终端（全局热键）、背景透明与亚克力、ConPTY 之外的串口与 Telnet。每项展开为子步骤后再实现。
+ZMODEM（`rz`／`sz`）、Kitty 图形协议显示、下拉终端（全局热键）、背景透明与亚克力（这时 ClearType 无法正确合成，自动改用灰度，并在设置说明里写明）、ConPTY 之外的串口与 Telnet。每项展开为子步骤后再实现。
 
 ---
 

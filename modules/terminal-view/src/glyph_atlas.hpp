@@ -1,9 +1,13 @@
 #pragma once
 
+#include <terminal_view/glyph_options.hpp>
+
 #include <QFont>
 #include <QHash>
 #include <QImage>
+#include <QList>
 #include <QPoint>
+#include <QRawFont>
 #include <QRect>
 #include <QSGTexture>
 #include <array>
@@ -48,7 +52,7 @@ public:
     struct Face {
         QFont font;
         qreal devicePixelRatio = 1;
-        bool builtinGlyphs = true; // Lines, blocks and the like are not taken from the font.
+        GlyphOptions options;
         CellMetrics metrics;
         int id = 0;
     };
@@ -58,10 +62,16 @@ public:
     [[nodiscard]] static std::shared_ptr<GlyphAtlas> forWindow(QQuickWindow* window);
     ~GlyphAtlas() override;
 
-    [[nodiscard]] Face face(const QFont& font, qreal devicePixelRatio, bool builtinGlyphs = true);
+    [[nodiscard]] Face face(const QFont& font, qreal devicePixelRatio, const GlyphOptions& options = {});
     // columns is how many cells the text covers.
     [[nodiscard]] Glyph glyph(const Face& face, char32_t character, int style, int columns);
     [[nodiscard]] Glyph glyph(const Face& face, const QString& text, int style, int columns);
+    // What the font puts in place of each character of a text because of its
+    // neighbours. Most stay what they are; some are only part of another.
+    static constexpr quint32 unchanged = 0xffffffff;
+    static constexpr quint32 absorbed = 0xfffffffe;
+    [[nodiscard]] QList<quint32> ligatures(const Face& face, const QString& text, int style);
+    [[nodiscard]] Glyph ligature(const Face& face, quint32 index, int style);
     // A pixel that is fully set, for areas of plain colour.
     [[nodiscard]] QPoint solid() const { return {0, 0}; }
 
@@ -78,6 +88,10 @@ public:
 private:
     GlyphAtlas();
     [[nodiscard]] Glyph draw(const Face& face, const QString& text, int style, int columns);
+    // Calls paint with an image of that size, once or twice, and keeps the
+    // result. The cell starts at the margin.
+    template<typename Paint>
+    [[nodiscard]] Glyph store(const Face& face, const QSize& size, int margin, const Paint& paint);
     // Nothing when it is full.
     [[nodiscard]] std::optional<QPoint> place(const QSize& size);
 
@@ -91,6 +105,9 @@ private:
         std::array<Entry, 128 * 4> common;
         QHash<quint64, Glyph> characters;
         QHash<std::pair<QString, int>, Glyph> clusters;
+        std::array<QRawFont, 4> fonts; // By style, once ligatures are asked for.
+        QHash<std::pair<QString, int>, QList<quint32>> texts;
+        QHash<std::pair<quint32, int>, Glyph> ligatures;
     };
 
     QImage image_;

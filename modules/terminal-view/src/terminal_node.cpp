@@ -63,7 +63,7 @@ TerminalNode::TerminalNode(std::shared_ptr<GlyphAtlas> atlas)
 
 void TerminalNode::update(const Picture& picture)
 {
-    const GlyphAtlas::Face face = atlas_->face(picture.font, picture.devicePixelRatio, picture.builtinGlyphs);
+    const GlyphAtlas::Face face = atlas_->face(picture.font, picture.devicePixelRatio, picture.glyphOptions);
     const bool all = face.id != face_.id || !(picture.colors == colors_);
     for (const auto& layer : rows_) {
         if (all || (picture.blinkOn != blinkOn_ && layer->row && layer->row->blinks))
@@ -104,19 +104,25 @@ void TerminalNode::updateRows(const Picture& picture)
     }
     auto spare = previous.begin();
     const qreal rowHeight = face_.metrics.height / face_.devicePixelRatio;
+    const terminal_core::Cursor& cursor = picture.frame.cursor;
     for (size_t y = 0; y < rows_.size(); ++y) {
-        if (!rows_[y]) {
+        const bool breaks = face_.options.ligatures && cursor.visible && size_t(cursor.row) == y;
+        const int cursorColumn = breaks ? cursor.column : -1;
+        if (!rows_[y] || rows_[y]->cursorColumn != cursorColumn) {
             spare = std::find_if(spare, previous.end(), [](const auto& layer) { return layer != nullptr; });
-            if (spare != previous.end()) {
+            if (rows_[y]) {
+                // Only the cursor moved in it.
+            } else if (spare != previous.end()) {
                 rows_[y] = std::move(*spare);
             } else {
                 rows_[y] = std::make_unique<Layer>(&material_);
                 insertChildNodeBefore(rows_[y].get(), link_.get());
             }
             RowBuilder builder(*atlas_, face_, colors_);
-            builder.addRow(*wanted.at(qsizetype(y)), blinkOn_);
+            builder.addRow(*wanted.at(qsizetype(y)), blinkOn_, cursorColumn);
             rows_[y]->setVertices(builder.vertices());
             rows_[y]->row = wanted.at(qsizetype(y));
+            rows_[y]->cursorColumn = cursorColumn;
         }
         rows_[y]->moveTo(picture.origin + QPointF(0, qreal(y) * rowHeight));
     }

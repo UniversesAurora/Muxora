@@ -1,6 +1,7 @@
 #pragma once
 
 #include <terminal_core/shared_terminal.hpp>
+#include <terminal_view/glyph_options.hpp>
 
 #include <QBasicTimer>
 #include <QFont>
@@ -28,9 +29,7 @@ public:
 
     void setFont(const QFont& font);
     [[nodiscard]] const QFont& font() const { return font_; }
-    // Draws lines, blocks, braille and Powerline symbols to fit the cells, as
-    // it does at first, or takes them from the font.
-    void setBuiltinGlyphs(bool builtin);
+    void setGlyphOptions(const GlyphOptions& options);
     // A zero foreground keeps the text's own colours.
     void setSelectionColors(terminal_core::Rgb background, terminal_core::Rgb foreground);
     // Free space around the cells, in item units.
@@ -92,7 +91,7 @@ private:
     terminal_core::Frame frame_;
     terminal_core::Size grid_;
     QFont font_;
-    bool builtinGlyphs_ = true;
+    GlyphOptions glyphOptions_;
     qreal padding_ = 0;
     terminal_core::Rgb selectionBackground_ = 0xff264f78;
     terminal_core::Rgb selectionForeground_ = 0;

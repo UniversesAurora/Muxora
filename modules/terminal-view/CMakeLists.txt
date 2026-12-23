@@ -17,6 +17,7 @@ if(NOT TARGET TerminalCore::Core)
 endif()
 
 add_library(TerminalView STATIC
+    include/terminal_view/glyph_options.hpp
     include/terminal_view/terminal_view.hpp
     src/box_glyphs.cpp
     src/box_glyphs.hpp
@@ -37,7 +38,7 @@ target_compile_features(TerminalView PUBLIC cxx_std_20)
 target_include_directories(TerminalView PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(TerminalView PUBLIC Qt6::Quick TerminalCore::Core PRIVATE Qt6::GuiPrivate)
 qt_add_shaders(TerminalView terminal_view_shaders
-    PREFIX /terminal-view/shaders BASE src BATCHABLE FILES src/cell.vert src/cell.frag
+    PREFIX /terminal-view/shaders BASE src BATCHABLE GLSL "330" FILES src/cell.vert src/cell.frag
     OUTPUT_TARGETS terminal_view_shader_objects)
 
 if(MSVC)

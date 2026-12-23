@@ -6,6 +6,9 @@
 #include <QQuickWindow>
 #include <QtTest>
 #include <private/qquickitem_p.h>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 using namespace Qt::StringLiterals;
 using namespace terminal_core;
@@ -30,6 +33,9 @@ private slots:
     void drawsWideAndColoredText();
     void joinsLinesAndBlocks();
     void takesLinesFromTheFont();
+    void drawsLigatures();
+    void smoothsEdges_data();
+    void smoothsEdges();
     void keepsRowsWhenScrolling();
     void outlivesAFullAtlas();
     void drawsCursor();
@@ -232,9 +238,81 @@ void TerminalViewTest::takesLinesFromTheFont()
 {
     write(u"\x1b[?25l\u2591\u256d\u2588\u28ff\ue0b0"_s.toUtf8());
     const QImage own = picture();
-    view_->setBuiltinGlyphs(false);
+    view_->setGlyphOptions({.builtin = false});
     // A font may happen to draw one of these alike, but not all of them.
     QVERIFY(picture() != own);
+}
+
+// What the font draws for two characters shows only where both look alike and
+// the cursor is on neither.
+void TerminalViewTest::drawsLigatures()
+{
+    QFont font(u"Cascadia Code"_s);
+    if (!QFontInfo(font).exactMatch())
+        QSKIP("Needs the font Cascadia Code, which comes with Windows 11.");
+    font.setPixelSize(24);
+    view_->setFont(font);
+    write("\x1b[?25la->b\r\n->\r\n\x1b[31m-\x1b[32m>");
+    const QImage plain = picture();
+    view_->setGlyphOptions({.ligatures = true});
+    QImage image = picture();
+    const QImage arrow = cells(image, 1, 0, 2);
+    QVERIFY(arrow != cells(plain, 1, 0, 2));
+    QCOMPARE(cells(image, 0, 1, 2), arrow);
+    QCOMPARE(cells(image, 0, 0), cells(plain, 0, 0));
+    QCOMPARE(cells(image, 3, 0), cells(plain, 3, 0));
+    QCOMPARE(cells(image, 0, 2, 2), cells(plain, 0, 2, 2));
+
+    // The cursor on the second character: the first shows as it is.
+    write("\x1b[?25h\x1b[1;3H");
+    image = picture();
+    QCOMPARE(cells(image, 1, 0), cells(plain, 1, 0));
+    QCOMPARE(cells(image, 0, 1, 2), arrow);
+    write("\x1b[1;1H");
+    QCOMPARE(cells(picture(), 1, 0, 2), arrow);
+}
+
+// Edges mix paper and ink alike for the whole pixel, for each part of it, or
+// not at all.
+void TerminalViewTest::smoothsEdges_data()
+{
+    QTest::addColumn<terminal_view::Antialiasing>("mode");
+    QTest::newRow("grayscale") << terminal_view::Antialiasing::Grayscale;
+    QTest::newRow("cleartype") << terminal_view::Antialiasing::ClearType;
+    QTest::newRow("aliased") << terminal_view::Antialiasing::Aliased;
+}
+
+void TerminalViewTest::smoothsEdges()
+{
+    using terminal_view::Antialiasing;
+    QFETCH(Antialiasing, mode);
+#ifdef Q_OS_WIN
+    BOOL smooths = FALSE;
+    SystemParametersInfoW(SPI_GETCLEARTYPE, 0, &smooths, 0);
+    if (mode == Antialiasing::ClearType && !smooths)
+        QSKIP("ClearType is off in Windows.");
+#endif
+    view_->setGlyphOptions({.antialiasing = mode});
+    write(u"\x1b[?25l\x1b[38;2;255;255;255;48;2;0;0;0mWOv/\U0001F600"_s.toUtf8());
+    const QImage image = picture();
+    const QImage letters = cells(image, 0, 0, 4);
+    int plain = 0, gray = 0, tinted = 0;
+    for (int y = 0; y < letters.height(); ++y) {
+        for (int x = 0; x < letters.width(); ++x) {
+            const QRgb pixel = letters.pixel(x, y);
+            if (qRed(pixel) != qGreen(pixel) || qGreen(pixel) != qBlue(pixel))
+                ++tinted;
+            else
+                ++(qRed(pixel) == 0 || qRed(pixel) == 255 ? plain : gray);
+        }
+    }
+    QVERIFY(plain > 0);
+    if (mode != Antialiasing::ClearType)
+        QCOMPARE(gray > 0, mode == Antialiasing::Grayscale);
+    QCOMPARE(tinted > 0, mode == Antialiasing::ClearType);
+    // An emoji hides what is below it whatever the mode.
+    view_->setGlyphOptions({});
+    QCOMPARE(cells(picture(), 4, 0, 2), cells(image, 4, 0, 2));
 }
 
 void TerminalViewTest::keepsRowsWhenScrolling()

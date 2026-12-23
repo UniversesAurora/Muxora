@@ -26,6 +26,21 @@ using namespace window_system;
 
 namespace {
 
+QFont adjusted(QFont font, const TerminalSettings& settings)
+{
+    QStringList families;
+    for (const QString& family : settings.fontFamily.split(u',', Qt::SkipEmptyParts))
+        families << family.trimmed();
+    font.setFamilies(families + font.families());
+    if (settings.fontSize > 0)
+        font.setPointSizeF(settings.fontSize);
+    for (auto feature = settings.fontFeatures.begin(); feature != settings.fontFeatures.end(); ++feature) {
+        if (const auto tag = QFont::Tag::fromString(feature.key()))
+            font.setFeature(*tag, quint32(feature.value().toInt()));
+    }
+    return font;
+}
+
 const auto contentType = u"terminal.local"_s;
 const auto profileKey = u"profile"_s;
 const auto directoryKey = u"directory"_s; // Where the shell is, as Windows names it.
@@ -135,7 +150,8 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo, PaneId pane)
 {
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
-    item->view().setBuiltinGlyphs(settings_.builtinGlyphs);
+    item->view().setFont(adjusted(item->view().font(), settings_));
+    item->view().setGlyphOptions(settings_.glyphs);
     // Later: closing destroys the terminal that says so.
     connect(item, &TerminalPane::closeRequested, this,
             [this, pane] { windows_.closePane(windows_.model().tabForPane(pane), pane); }, Qt::QueuedConnection);

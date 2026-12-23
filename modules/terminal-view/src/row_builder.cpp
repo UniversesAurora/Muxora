@@ -18,6 +18,15 @@ Rgb mixed(Rgb a, Rgb b)
     return 0xff000000u | (((a & 0xfefefe) >> 1) + ((b & 0xfefefe) >> 1));
 }
 
+// White, and nothing where others are opaque: how cell.vert tells.
+constexpr Rgb coloredGlyph = 0x00ffffff;
+
+int fontStyle(const Cell& cell)
+{
+    return (cell.attributes & Cell::Bold ? GlyphAtlas::Bold : 0)
+        | (cell.attributes & Cell::Italic ? GlyphAtlas::Italic : 0);
+}
+
 } // namespace
 
 ShownColors shownColors(const Cell& cell, bool selected, const RowColors& colors)
@@ -47,7 +56,7 @@ RowBuilder::RowBuilder(GlyphAtlas& atlas, const GlyphAtlas::Face& face, const Ro
 {
 }
 
-void RowBuilder::addRow(const Row& row, bool blinkOn)
+void RowBuilder::addRow(const Row& row, bool blinkOn, int cursorColumn)
 {
     const CellMetrics& metrics = face_.metrics;
     const int columns = int(row.cells.size());
@@ -68,6 +77,8 @@ void RowBuilder::addRow(const Row& row, bool blinkOn)
         }
     }
     const int hidden = Cell::Invisible | (blinkOn ? 0 : Cell::Blink);
+    const QList<quint32> ligatures = face_.options.ligatures ? findLigatures(row, cursorColumn)
+                                                             : QList<quint32>(columns, GlyphAtlas::unchanged);
     for (int column = 0; column < columns; ++column) {
         const Cell& cell = row.cells.at(column);
         if (cell.columns == 0 || (cell.attributes & hidden))
@@ -76,7 +87,10 @@ void RowBuilder::addRow(const Row& row, bool blinkOn)
         if ((cell.character == 0 || cell.character == ' ') && !lines)
             continue;
         const Rgb color = shownColors(cell, selected(column), colors_).foreground;
-        addText(row, column, color);
+        if (const quint32 ligature = ligatures.at(column); ligature == GlyphAtlas::unchanged)
+            addText(row, column, color);
+        else if (ligature != GlyphAtlas::absorbed)
+            addGlyph(atlas_.ligature(face_, ligature, fontStyle(cell)), column, color);
         if (lines)
             addLines(cell, column, color);
     }
@@ -97,15 +111,44 @@ void RowBuilder::addText(const Row& row, int column, Rgb color)
     const Cell& cell = row.cells.at(column);
     if (cell.character == 0 || cell.character == ' ')
         return;
-    const int style = (cell.attributes & Cell::Bold ? GlyphAtlas::Bold : 0)
-        | (cell.attributes & Cell::Italic ? GlyphAtlas::Italic : 0);
+    const int style = fontStyle(cell);
     const auto cluster = row.clusters.constFind(column);
-    const Glyph glyph = cluster != row.clusters.cend() ? atlas_.glyph(face_, *cluster, style, cell.columns)
-                                                       : atlas_.glyph(face_, cell.character, style, cell.columns);
+    addGlyph(cluster != row.clusters.cend() ? atlas_.glyph(face_, *cluster, style, cell.columns)
+                                            : atlas_.glyph(face_, cell.character, style, cell.columns),
+             column, color);
+}
+
+QList<quint32> RowBuilder::findLigatures(const Row& row, int cursorColumn)
+{
+    QList<quint32> result(row.cells.size(), GlyphAtlas::unchanged);
+    const auto joins = [&](int column) {
+        const Cell& cell = row.cells.at(column);
+        return column != cursorColumn && cell.columns == 1 && cell.character > ' ' && cell.character < 0x10000
+            && !row.clusters.contains(column);
+    };
+    const auto selected = [&](int column) { return column >= row.selectionStart && column <= row.selectionEnd; };
+    // A ligature is drawn in one piece, so what it covers has to look alike.
+    const auto alike = [&](int a, int b) {
+        return row.cells.at(a).attributes == row.cells.at(b).attributes
+            && row.cells.at(a).foreground == row.cells.at(b).foreground && selected(a) == selected(b);
+    };
+    QString word;
+    for (int column = 0; column < row.cells.size(); column += std::max<int>(1, int(word.size()))) {
+        word.clear();
+        for (int end = column; end < row.cells.size() && joins(end) && alike(column, end); ++end)
+            word += QChar(char16_t(row.cells.at(end).character));
+        if (word.size() > 1)
+            std::ranges::copy(atlas_.ligatures(face_, word, fontStyle(row.cells.at(column))), result.begin() + column);
+    }
+    return result;
+}
+
+void RowBuilder::addGlyph(const Glyph& glyph, int column, Rgb color)
+{
     if (glyph.source.isEmpty())
         return;
     const QPoint position = QPoint(column * face_.metrics.width, 0) + glyph.offset;
-    addQuad({position, glyph.source.size()}, glyph.source, glyph.colored ? 0xffffffff : color);
+    addQuad({position, glyph.source.size()}, glyph.source, glyph.colored ? coloredGlyph : color);
 }
 
 void RowBuilder::addLines(const Cell& cell, int column, Rgb color)
@@ -177,7 +220,7 @@ void RowBuilder::addQuad(const QRect& area, const QRect& source, Rgb color)
     const float u2 = u1 + float(source.width());
     const float v2 = v1 + float(source.height());
     // Vertex colours are bytes in the order red, green, blue, alpha.
-    const quint32 value = 0xff000000u | ((color & 0xff) << 16) | (color & 0xff00) | ((color >> 16) & 0xff);
+    const quint32 value = (color & 0xff000000) | ((color & 0xff) << 16) | (color & 0xff00) | ((color >> 16) & 0xff);
     vertices_.append({left, top, u1, v1, value});
     vertices_.append({right, top, u2, v1, value});
     vertices_.append({left, bottom, u1, v2, value});

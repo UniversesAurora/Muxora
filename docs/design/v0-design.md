@@ -392,7 +392,7 @@ Ghostty 当前不支持 Sixel；iTerm2 文件图片序列的解析不等于图�
 - 组合字符和 ZWJ Emoji 按字符簇处理，不能逐码点拆开绘制。
 - 字形整形使用 Qt 的文本组件；渲染保留“字形位置到终端格子”的映射。
 - 回退字体尺寸与基线需要适配。不能用补空格或修改字符串修复中文对齐。
-- V0 默认关闭装饰性编程连字，先保证选择、光标和列对齐；复杂文字必要的整形仍保留。
+- 编程连字默认关闭，可以[打开](local-terminal-design.md#8-文字怎么显示)；复杂文字必要的整形始终保留。
 - 字体、字号、样式、DPI 或显示器变化后更新缓存、网格和远端 PTY 尺寸。
 
 Qt 提供字体 families、自动缺字回退，以及 Qt 6.8 起按 script 的应用回退列表；Emoji 配置接口从 6.9 起提供。但应用级回退列表不是每个终端独立的配置。每会话有序回退由 `TerminalFontResolver` 封装，使用 Qt 字体匹配、覆盖查询与整形能力，不能切换活动标签时修改全局列表，导致其他终端的字体变化。[QFont](https://doc.qt.io/qt-6/qfont.html)、[QFontDatabase](https://doc.qt.io/qt-6/qfontdatabase.html)

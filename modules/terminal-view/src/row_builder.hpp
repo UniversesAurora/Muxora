@@ -33,8 +33,9 @@ class RowBuilder {
 public:
     RowBuilder(GlyphAtlas& atlas, const GlyphAtlas::Face& face, const RowColors& colors);
 
-    // Text that blinks is left out while it is off.
-    void addRow(const terminal_core::Row& row, bool blinkOn = true);
+    // Text that blinks is left out while it is off. No ligature covers the
+    // column of the cursor, so that one sees what it is on.
+    void addRow(const terminal_core::Row& row, bool blinkOn = true, int cursorColumn = -1);
     // One cell over the row, in the given colours: a block cursor.
     void addCell(const terminal_core::Row& row, int column, const ShownColors& colors);
     void addRectangle(const QRect& area, terminal_core::Rgb color);
@@ -43,6 +44,9 @@ public:
 
 private:
     void addText(const terminal_core::Row& row, int column, terminal_core::Rgb color);
+    // For each cell, as from GlyphAtlas::ligatures.
+    [[nodiscard]] QList<quint32> findLigatures(const terminal_core::Row& row, int cursorColumn);
+    void addGlyph(const Glyph& glyph, int column, terminal_core::Rgb color);
     void addLines(const terminal_core::Cell& cell, int column, terminal_core::Rgb color);
     void addQuad(const QRect& area, const QRect& source, terminal_core::Rgb color);
 

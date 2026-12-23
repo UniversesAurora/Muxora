@@ -87,7 +87,6 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - 命令：`terminal.new`（打开默认配置；它是窗口系统“新建标签”的默认命令，所以 `Ctrl+T` 和阶段 3.5 为终端内容新增的 `Ctrl+Shift+T` 都打开默认配置）、`terminal.newWithProfile`（快速输入选择配置）、`terminal.addProfile`（填名称、命令行和起始目录，新建一个配置）、`terminal.duplicateProfile`（同上，先填好当前终端的内容）、`terminal.openProfile.1` … `.9`（`Ctrl+Shift+1` … `9`，按新建菜单中的顺序）。
 - 会话树中有“本地”分组，按来源和类型排列；右键：在新标签／新窗口中打开、设为默认、复制为新配置、隐藏、在资源管理器中打开起始目录。
 - 设置：`terminal.defaultProfile`、`terminal.closeOnExit`、`terminal.confirmOnKill`、`terminal.windowsTerminalProfiles.enabled`，以及每个配置的设置页（应用自建配置可编辑全部字段；其他来源只显示只读的命令行，可编辑附加的界面设置）。
-- 制表符、方块、盲文和 Powerline 符号默认由 Muxora 按格子大小画，行高改变后仍然接得上。设置 `terminal.builtinGlyphs` 关掉后改用字体里的，与 Windows Terminal 的同名设置一致，对 SSH 终端同样有效。
 - 标签标题：默认显示配置名；是否允许 shell 通过 OSC 0／2 修改标题，与 SSH 终端共用设置。
 
 ## 7. 规模与性能
@@ -97,3 +96,18 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - 每个终端的 ConPTY 输出读取不各占一个线程。ConPTY 要求用管道连接，`CreatePipe` 创建的匿名管道不支持重叠 I/O，因此改为自己创建一对命名管道（`CreateNamedPipeW` 加 `FILE_FLAG_OVERLAPPED`，客户端一端交给 ConPTY），用系统线程池的少量线程处理全部终端的读写。
 - 输出进入终端核心后按帧合并绘制；不可见的终端不生成渲染数据。
 - 输入写入使用有界队列；进程一直不读输入时不无限缓存：积压太多后拒绝新的输入，并在状态栏说明没有发送。
+
+## 8. 文字怎么显示
+
+本地和 SSH 终端相同。名字和取值沿用 Windows Terminal、VS Code 里最常见的写法：
+
+| 设置 | 默认 | 含义 |
+| --- | --- | --- |
+| `terminal.fontFamily` | 系统的等宽字体 | 可以写几个，用逗号分开。前面的字体里没有的字从后面的取，最后是默认字体 |
+| `terminal.fontSize` | 系统的字号 | 磅 |
+| `terminal.fontFeatures` | 无 | OpenType 特性，例如 `{"ss01": 1, "calt": 0}` |
+| `terminal.ligatures` | `false` | 编程连字，例如 `->`、`!=` 合成一个图形 |
+| `terminal.antialiasingMode` | `grayscale` | `grayscale`、`cleartype`、`aliased`，区别见 [字体](ui-design-system.md#24-字体) |
+| `terminal.builtinGlyphs` | `true` | 制表符、方块、盲文和 Powerline 符号由 Muxora 按格子大小画，行高改变后仍然接得上。关掉后用字体里的 |
+
+连字只改变画出来的样子，每个字符仍占自己的格子，选择和复制不变。颜色、粗体或选中状态不同的字符不连，因为合成的图形只能是一种样子；光标所在的字符也不连，看得清正在改哪一个。

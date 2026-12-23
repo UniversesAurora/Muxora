@@ -3,9 +3,11 @@
 #include "terminal/profiles/profile_catalog.hpp"
 #include "terminal/terminal_session.hpp"
 
+#include <terminal_view/glyph_options.hpp>
 #include <window_system/command_registry.hpp>
 #include <window_system/quick_workspace.hpp>
 
+#include <QJsonObject>
 #include <QObject>
 
 namespace muxora {
@@ -14,7 +16,10 @@ class TerminalPane;
 
 // What the user can change about terminals.
 struct TerminalSettings {
-    bool builtinGlyphs = true;
+    QString fontFamily; // Several, separated by commas. The usual ones stand in for what they lack.
+    double fontSize = 0; // In points; zero for the usual one.
+    QJsonObject fontFeatures; // OpenType tags with their values, such as "ss01": 1.
+    terminal_view::GlyphOptions glyphs;
     bool shellIntegration = true;
 };
 

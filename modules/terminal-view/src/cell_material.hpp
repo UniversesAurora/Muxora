@@ -10,7 +10,7 @@ namespace terminal_view::detail {
 struct CellVertex {
     float x, y;
     float u, v; // Atlas pixels.
-    quint32 color; // Premultiplied, red in the lowest byte.
+    quint32 color; // Red in the lowest byte. The highest is zero for a coloured glyph.
 };
 [[nodiscard]] const QSGGeometry::AttributeSet& cellAttributes();
 

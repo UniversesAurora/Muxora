@@ -3,6 +3,7 @@
 #include "box_glyphs.hpp"
 
 #include <QFontMetricsF>
+#include <QGlyphRun>
 #include <QPainter>
 #include <QQuickWindow>
 #include <QTextLayout>
@@ -18,16 +19,18 @@ namespace {
 constexpr int initialSize = 1024;
 constexpr int largestSize = 4096;
 constexpr int gap = 1;
+// Words shaped so far. More than a few screens of them are not worth keeping.
+constexpr int largestTextCount = 4096;
 
 // One paint device per ratio, so that a font's point size becomes the same
 // number of pixels as elsewhere in the interface.
-QImage canvas(const QSize& size)
+QImage canvas(const QSize& size, QImage::Format format = QImage::Format_ARGB32_Premultiplied)
 {
-    QImage image(size, QImage::Format_ARGB32_Premultiplied);
+    QImage image(size, format);
     constexpr qreal dotsPerMeter = 96 / 0.0254;
     image.setDotsPerMeterX(qRound(dotsPerMeter));
     image.setDotsPerMeterY(qRound(dotsPerMeter));
-    image.fill(Qt::transparent);
+    image.fill(format == QImage::Format_RGB32 ? Qt::black : Qt::transparent);
     return image;
 }
 
@@ -57,11 +60,24 @@ QRect visiblePixels(const QImage& image)
     return area;
 }
 
-bool isColored(const QImage& image, const QRect& area)
+// White on black, as how much each part of a pixel is covered.
+QImage coverage(QImage image)
 {
-    for (int y = area.top(); y <= area.bottom(); ++y) {
+    image.reinterpretAsFormat(QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < image.height(); ++y) {
+        auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+        std::transform(line, line + image.width(), line, [](QRgb pixel) {
+            return qRgba(qRed(pixel), qGreen(pixel), qBlue(pixel), std::max({qRed(pixel), qGreen(pixel), qBlue(pixel)}));
+        });
+    }
+    return image;
+}
+
+bool isColored(const QImage& image)
+{
+    for (int y = 0; y < image.height(); ++y) {
         const auto* line = reinterpret_cast<const QRgb*>(image.constScanLine(y));
-        for (int x = area.left(); x <= area.right(); ++x) {
+        for (int x = 0; x < image.width(); ++x) {
             const QRgb pixel = line[x];
             // White text leaves the same value in every channel.
             if (qRed(pixel) != qAlpha(pixel) || qGreen(pixel) != qAlpha(pixel) || qBlue(pixel) != qAlpha(pixel))
@@ -71,21 +87,39 @@ bool isColored(const QImage& image, const QRect& area)
     return false;
 }
 
-void drawText(QImage& image, const GlyphAtlas::Face& face, const QString& text, int style, int width, int margin)
+QFont styled(const GlyphAtlas::Face& face, int style)
 {
-    const bool wide = width > face.metrics.width;
     QFont font = scaled(face.font, face.devicePixelRatio);
     font.setBold(font.bold() || style & GlyphAtlas::Bold);
     font.setItalic(font.italic() || style & GlyphAtlas::Italic);
-    const auto layOut = [&](QTextLayout& layout) {
-        QTextOption option;
-        option.setWrapMode(QTextOption::NoWrap);
-        layout.setTextOption(option);
-        layout.beginLayout();
-        QTextLine line = layout.createLine();
-        layout.endLayout();
-        return line;
-    };
+    if (face.options.antialiasing == Antialiasing::Aliased)
+        font.setStyleStrategy(QFont::NoAntialias);
+    return font;
+}
+
+QTextLine layOut(QTextLayout& layout)
+{
+    QTextOption option;
+    option.setWrapMode(QTextOption::NoWrap);
+    layout.setTextOption(option);
+    layout.beginLayout();
+    const QTextLine line = layout.createLine();
+    layout.endLayout();
+    return line;
+}
+
+QList<QGlyphRun> shape(const QFont& font, const QString& text)
+{
+    QImage device = canvas({1, 1});
+    QTextLayout layout(text, font, &device);
+    layOut(layout);
+    return layout.glyphRuns(-1, -1, QTextLayout::RetrieveGlyphIndexes | QTextLayout::RetrieveStringIndexes);
+}
+
+void drawText(QImage& image, const GlyphAtlas::Face& face, const QString& text, int style, int width, int margin)
+{
+    const bool wide = width > face.metrics.width;
+    QFont font = styled(face, style);
     auto layout = std::make_unique<QTextLayout>(text, font, &image);
     QTextLine line = layOut(*layout);
     qreal advance = line.naturalTextWidth();
@@ -149,15 +183,15 @@ GlyphAtlas::GlyphAtlas()
 
 GlyphAtlas::~GlyphAtlas() = default;
 
-GlyphAtlas::Face GlyphAtlas::face(const QFont& font, qreal devicePixelRatio, bool builtinGlyphs)
+GlyphAtlas::Face GlyphAtlas::face(const QFont& font, qreal devicePixelRatio, const GlyphOptions& options)
 {
     for (const auto& cache : faces_) {
         if (cache->face.font == font && cache->face.devicePixelRatio == devicePixelRatio
-            && cache->face.builtinGlyphs == builtinGlyphs)
+            && cache->face.options == options)
             return cache->face;
     }
     auto cache = std::make_unique<FaceCache>();
-    cache->face = {font, devicePixelRatio, builtinGlyphs, cellMetrics(font, devicePixelRatio), int(faces_.size())};
+    cache->face = {font, devicePixelRatio, options, cellMetrics(font, devicePixelRatio), int(faces_.size())};
     faces_.push_back(std::move(cache));
     return faces_.back()->face;
 }
@@ -192,23 +226,88 @@ Glyph GlyphAtlas::glyph(const Face& face, const QString& text, int style, int co
     return drawn;
 }
 
+QList<quint32> GlyphAtlas::ligatures(const Face& face, const QString& text, int style)
+{
+    FaceCache& cache = *faces_[size_t(face.id)];
+    const std::pair key(text, style);
+    if (const auto found = cache.texts.constFind(key); found != cache.texts.cend())
+        return *found;
+    const QFont font = styled(face, style);
+    QRawFont& own = cache.fonts[size_t(style)];
+    if (!own.isValid())
+        own = shape(font, QStringLiteral("0")).first().rawFont();
+
+    QList<quint32> result(text.size(), absorbed);
+    for (const QGlyphRun& run : shape(font, text)) {
+        const QList<quint32> glyphs = run.glyphIndexes();
+        const QList<qsizetype> places = run.stringIndexes();
+        for (qsizetype i = 0; i < glyphs.size(); ++i) {
+            const QList<quint32> usual = run.rawFont().glyphIndexesForString(text.at(places.at(i)));
+            // Another font only stands in for characters this one lacks.
+            const bool replaced = run.rawFont() == own && usual != QList{glyphs.at(i)};
+            result[places.at(i)] = replaced ? glyphs.at(i) : unchanged;
+        }
+    }
+    if (cache.texts.size() == largestTextCount)
+        cache.texts.clear();
+    cache.texts.insert(key, result);
+    return result;
+}
+
+Glyph GlyphAtlas::ligature(const Face& face, quint32 index, int style)
+{
+    FaceCache& cache = *faces_[size_t(face.id)];
+    const std::pair key(index, style);
+    if (const auto found = cache.ligatures.constFind(key); found != cache.ligatures.cend())
+        return *found;
+    // They reach over the cells they stand for, to either side.
+    const QRawFont& font = cache.fonts[size_t(style)];
+    const QRectF bounds = font.boundingRect(index);
+    const int margin = qCeil(std::max({-bounds.left(), bounds.right() - face.metrics.width, qreal(0)})) + 1;
+    QGlyphRun run;
+    run.setRawFont(font);
+    run.setGlyphIndexes({index});
+    run.setPositions({QPointF()});
+    const Glyph drawn = store(face, {face.metrics.width + 2 * margin, face.metrics.height}, margin, [&](QImage& image) {
+        QPainter painter(&image);
+        painter.setPen(Qt::white);
+        painter.drawGlyphRun(QPointF(margin, face.metrics.baseline), run);
+    });
+    cache.ligatures.insert(key, drawn);
+    return drawn;
+}
+
 Glyph GlyphAtlas::draw(const Face& face, const QString& text, int style, int columns)
 {
     // Slanted letters and symbols reach a little into the neighbouring cells.
     const int margin = face.metrics.width / 2;
     const int width = face.metrics.width * columns;
-    QImage image = canvas({width + 2 * margin, face.metrics.height});
+    const char32_t character = text.size() == 1 ? text.front().unicode() : 0;
+    const bool box = face.options.builtin && drawsBoxGlyph(character);
+    return store(face, {width + 2 * margin, face.metrics.height}, margin, [&](QImage& image) {
+        if (box) {
+            QPainter painter(&image);
+            painter.translate(margin, 0);
+            painter.setClipRect(0, 0, width, face.metrics.height);
+            drawBoxGlyph(painter, character, face.metrics);
+        } else {
+            drawText(image, face, text, style, width, margin);
+        }
+    });
+}
 
-    if (const char32_t character = text.size() == 1 ? text.front().unicode() : 0;
-        face.builtinGlyphs && drawsBoxGlyph(character)) {
-        QPainter painter(&image);
-        painter.translate(margin, 0);
-        painter.setClipRect(0, 0, width, face.metrics.height);
-        drawBoxGlyph(painter, character, face.metrics);
-    } else {
-        drawText(image, face, text, style, width, margin);
+template<typename Paint>
+Glyph GlyphAtlas::store(const Face& face, const QSize& size, int margin, const Paint& paint)
+{
+    QImage image = canvas(size);
+    paint(image);
+    const bool colored = isColored(image);
+    if (face.options.antialiasing == Antialiasing::ClearType && !colored) {
+        // Qt smooths by parts of pixels only on ground that is not transparent.
+        image = canvas(size, QImage::Format_RGB32);
+        paint(image);
+        image = coverage(std::move(image));
     }
-
     const QRect visible = visiblePixels(image);
     if (visible.isEmpty())
         return {};
@@ -223,7 +322,7 @@ Glyph GlyphAtlas::draw(const Face& face, const QString& text, int style, int col
     }
     const QRect source(target, visible.size());
     changed_ |= source;
-    return {source, visible.topLeft() - QPoint(margin, 0), isColored(image, visible)};
+    return {source, visible.topLeft() - QPoint(margin, 0), colored};
 }
 
 std::optional<QPoint> GlyphAtlas::place(const QSize& size)
