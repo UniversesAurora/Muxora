@@ -46,6 +46,14 @@ public:
                                            [this](const TransportEnd& end) {
                                                const std::lock_guard lock(mutex_);
                                                ended_ = end;
+                                           },
+                                           [this](const QString& text) {
+                                               const std::lock_guard lock(mutex_);
+                                               output_ += text.toUtf8();
+                                           },
+                                           [this] {
+                                               const std::lock_guard lock(mutex_);
+                                               output_ += "<opened>";
                                            }}))
     {
     }
@@ -115,9 +123,9 @@ private slots:
         serve({"secret"});
         Client client(target(), {yes, QStringList{u"wrong"_s}, QStringList{u"secret"_s}});
         QTRY_VERIFY(client.output().contains("size 80x24"));
-        // The progress is cleared, but nothing the server wrote.
+        // The screen is cleared for the server before it writes.
         const QByteArray output = client.output();
-        QVERIFY(output.indexOf("\x1b[2J") >= 0 && output.lastIndexOf("\x1b[2J") < output.indexOf("welcome"));
+        QVERIFY(output.indexOf("<opened>") >= 0 && output.lastIndexOf("<opened>") < output.indexOf("welcome"));
         const auto questions = client.questions();
         QCOMPARE(questions.size(), 3);
         QVERIFY(questions.at(0).text.contains(u"SHA256:"_s));

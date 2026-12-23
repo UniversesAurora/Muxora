@@ -605,6 +605,10 @@ Closing ends these programs.</translation>
         <translation>Press Enter to open it again.</translation>
     </message>
     <message>
+        <source>Connecting again in %1 s. Enter: now, Ctrl+C: stop.</source>
+        <translation>Connecting again in %1 s. Enter: now, Ctrl+C: stop.</translation>
+    </message>
+    <message>
         <source>The terminal could not be started: %1</source>
         <translation>The terminal could not be started: %1</translation>
     </message>
@@ -615,6 +619,22 @@ Closing ends these programs.</translation>
     <message>
         <source>Shows the key of a server at the first connection. Turned off, the key is remembered without asking. A server whose key has changed is refused in any case.</source>
         <translation>Shows the key of a server at the first connection. Turned off, the key is remembered without asking. A server whose key has changed is refused in any case.</translation>
+    </message>
+    <message>
+        <source>Connect again when the network fails</source>
+        <translation>Connect again when the network fails</translation>
+    </message>
+    <message>
+        <source>Tries again and again, with longer waits in between. The server starts a new shell; what ran in the old one is lost. A refused login is not tried again.</source>
+        <translation>Tries again and again, with longer waits in between. The server starts a new shell; what ran in the old one is lost. A refused login is not tried again.</translation>
+    </message>
+    <message>
+        <source>Most tries to connect again</source>
+        <translation>Most tries to connect again</translation>
+    </message>
+    <message>
+        <source>0 for no limit.</source>
+        <translation>0 for no limit.</translation>
     </message>
     <message>
         <source>Connect to a server…</source>

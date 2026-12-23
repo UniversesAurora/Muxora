@@ -25,6 +25,8 @@ const auto terminalType = u"terminal.ssh"_s;
 const auto listType = u"sessions"_s;
 const auto targetKey = u"target"_s;
 const auto askForNewHosts = u"ssh.askForNewHosts"_s;
+const auto reconnect = u"ssh.reconnect.enabled"_s;
+const auto reconnectLimit = u"ssh.reconnect.limit"_s;
 const auto directoryKey = u"directory"_s; // Where the shell is, on the server.
 
 } // namespace
@@ -38,6 +40,19 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
                   .title = QCoreApplication::translate("Muxora", "Ask before trusting a new server"),
                   .description = QCoreApplication::translate("Muxora", "Shows the key of a server at the first connection. Turned off, the key is remembered without asking. A server whose key has changed is refused in any case."),
                   .defaultValue = true});
+    settings.add({.category = category,
+                  .id = reconnect,
+                  .title = QCoreApplication::translate("Muxora", "Connect again when the network fails"),
+                  .description = QCoreApplication::translate("Muxora", "Tries again and again, with longer waits in between. The server starts a new shell; what ran in the old one is lost. A refused login is not tried again."),
+                  .defaultValue = true});
+    settings.add({.category = category,
+                  .id = reconnectLimit,
+                  .title = QCoreApplication::translate("Muxora", "Most tries to connect again"),
+                  .description = QCoreApplication::translate("Muxora", "0 for no limit."),
+                  .kind = SettingDefinition::Kind::Integer,
+                  .defaultValue = 0,
+                  .minimum = 0,
+                  .maximum = 9999});
 }
 
 SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSetup& terminals, QQmlEngine& engine,
@@ -80,7 +95,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         });
     };
     const auto host = std::make_shared<QString>(); // As the shell calls it.
-    const auto connectTo = [this, text, askUser, pane, host](
+    const auto listed = std::make_shared<QString>(); // The name it has in the list, if any.
+    const auto connectTo = [this, text, askUser, pane, host, listed](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         auto target = SshTarget::parse(text);
@@ -90,6 +106,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }
         target->directory = directory_;
         host->clear();
+        *listed = hosts().contains(target->host) ? target->host : QString();
         SshShellCommand command;
         if (terminals_.integratesShells()) {
             const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(directoryKey).toString());
@@ -98,6 +115,13 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         return std::make_unique<SshShellTransport>(*target, command, askUser, size, std::move(callbacks));
     };
     TerminalPane* item = terminals_.createPane({}, connectTo, pane);
+    item->session().setRetry([this, listed](int attempt) {
+        const SettingsRegistry& settings = windows_.settings();
+        const int limit = settings.value(reconnectLimit).toInt();
+        // Without its entry, a name could mean another server.
+        return settings.value(reconnect).toBool() && (limit == 0 || attempt <= limit)
+            && (listed->isEmpty() || hosts().contains(*listed));
+    });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, host](const QString& report) {
         const auto directory = ReportedDirectory::parse(report);
         if (!directory)

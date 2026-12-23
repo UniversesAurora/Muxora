@@ -46,6 +46,7 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
     });
     connect(view_, &TerminalView::linkActivated, this, &TerminalPane::linkActivated);
     connect(session_.get(), &TerminalSession::ended, this, &TerminalPane::showEnd);
+    connect(session_.get(), &TerminalSession::retryScheduled, this, &TerminalPane::showRetry);
     // Only while the user works with it: no program in the background gets to
     // replace what was copied elsewhere.
     connect(session_.get(), &TerminalSession::clipboardRequested, this, [this](const QString& text) {
@@ -95,9 +96,14 @@ void TerminalPane::pasteConfirmed(const QString& text)
 
 bool TerminalPane::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == view_ && started_ && !session_->running() && event->type() == QEvent::KeyPress) {
-        const int key = static_cast<QKeyEvent*>(event)->key();
-        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+    if (watched == view_ && started_ && event->type() == QEvent::KeyPress) {
+        const auto* pressed = static_cast<QKeyEvent*>(event);
+        const int key = pressed->key();
+        if (session_->retrying() && key == Qt::Key_C && pressed->modifiers() == Qt::ControlModifier) {
+            session_->giveUp();
+            return true;
+        }
+        if (!session_->running() && (key == Qt::Key_Return || key == Qt::Key_Enter)) {
             session_->start(view_->gridSize());
             return true;
         }
@@ -126,6 +132,13 @@ void TerminalPane::showEnd(const TransportEnd& end)
         : end.error.trimmed();
     const QString next = QCoreApplication::translate("Muxora", "Press Enter to open it again.");
     session_->terminal()->write(plainOutput(QStringLiteral("\n%1\n%2\n").arg(what, next)));
+}
+
+void TerminalPane::showRetry(const TransportEnd& end, int attempt, int seconds)
+{
+    const QString next = QCoreApplication::translate("Muxora", "Connecting again in %1 s. Enter: now, Ctrl+C: stop.").arg(seconds);
+    // Two lines, in place of those of the last time: why, and what next.
+    session_->terminal()->write((attempt == 1 ? "\r\n" : "\x1b[A") + statusLine(end.error.trimmed()) + "\r\n" + statusLine(next));
 }
 
 } // namespace muxora

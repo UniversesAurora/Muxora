@@ -145,6 +145,25 @@ private slots:
         QTRY_VERIFY(text(tab).contains(u"/srv/www"_s)); // In the command, which the server shows.
     }
 
+    void connectsAgainAfterTheConnectionIsLost()
+    {
+        QVERIFY(ssh_->open(u"box"_s));
+        const TabId tab = manager_->context().tab;
+        answer({});
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(tab).contains(u"size "_s));
+        for (const char c : QByteArrayView("drop\r"))
+            QTest::keyClick(workspace_->window(window_), c);
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(tab).count(u"size "_s) == 2);
+        QCOMPARE(server_->logins(), 2);
+        QVERIFY(manager_->settings().setValue(u"ssh.reconnect.enabled"_s, false));
+        for (const char c : QByteArrayView("drop\r"))
+            QTest::keyClick(workspace_->window(window_), c);
+        QTRY_VERIFY(!terminal(tab)->session().running());
+        QVERIFY(!terminal(tab)->session().retrying());
+    }
+
     // One question at a time, and none for a terminal that is gone.
     void asksInTurn()
     {

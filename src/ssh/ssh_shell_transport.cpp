@@ -40,7 +40,7 @@ public:
             SshConnection::Login login;
             login.ask = self->ask_;
             login.stop = self->stop_.get_token();
-            login.progress = [&](const QString& text) { self->receive(plainOutput(text + u'\n')); };
+            login.progress = [&](const QString& text) { self->call(&Callbacks::progress, text); };
             SshError error;
             const std::shared_ptr<SshConnection> connection = ssh_connections::open(self->target_, login, &error);
             if (!connection) {
@@ -154,7 +154,7 @@ private:
             const QByteArrayView bytes(static_cast<const char*>(data), size);
             if (shell->step_ < Step::Run)
                 shell->lookForMark(bytes);
-            shell->receive(bytes);
+            shell->call(&Callbacks::received, bytes);
             return int(size);
         };
         channelCallbacks_.channel_exit_status_function = [](ssh_session, ssh_channel, int status, void* self) {
@@ -168,8 +168,7 @@ private:
         ssh_callbacks_init(&channelCallbacks_);
         ssh_set_channel_callbacks(channel_, &channelCallbacks_);
         sentSize_ = size();
-        // An empty screen for the server, before it can write anything.
-        receive("\x1b[H\x1b[2J");
+        call(&Callbacks::opened); // Before the server can write anything.
     }
 
     int request()
@@ -298,18 +297,18 @@ private:
         return size_;
     }
 
-    void receive(QByteArrayView bytes)
+    template <typename... Arguments>
+    void call(std::function<void(Arguments...)> Callbacks::* callback, const std::type_identity_t<Arguments>&... arguments)
     {
         const std::lock_guard lock(callbacksMutex_);
-        if (callbacks_.received)
-            callbacks_.received(bytes);
+        if (const auto& function = callbacks_.*callback)
+            function(arguments...);
     }
 
     void finish(const TransportEnd& end)
     {
+        call(&Callbacks::ended, end);
         const std::lock_guard lock(callbacksMutex_);
-        if (callbacks_.ended)
-            callbacks_.ended(end);
         callbacks_ = {};
     }
 

@@ -48,6 +48,7 @@ protected:
 
 private:
     void showEnd(const TransportEnd& end);
+    void showRetry(const TransportEnd& end, int attempt, int seconds);
 
     std::unique_ptr<TerminalSession> session_;
     terminal_view::TerminalView* view_ = nullptr;

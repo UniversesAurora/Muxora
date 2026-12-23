@@ -604,6 +604,10 @@ Closing ends these programs.</source>
         <translation>按 Enter 重新打开。</translation>
     </message>
     <message>
+        <source>Connecting again in %1 s. Enter: now, Ctrl+C: stop.</source>
+        <translation>%1 秒后重新连接。按 Enter 马上连，按 Ctrl+C 不再连。</translation>
+    </message>
+    <message>
         <source>The terminal could not be started: %1</source>
         <translation>无法启动终端：%1</translation>
     </message>
@@ -614,6 +618,22 @@ Closing ends these programs.</source>
     <message>
         <source>Shows the key of a server at the first connection. Turned off, the key is remembered without asking. A server whose key has changed is refused in any case.</source>
         <translation>第一次连接时显示服务器的密钥，由你确认。关闭后不再询问，直接记住。密钥变了的服务器无论如何都不会连接。</translation>
+    </message>
+    <message>
+        <source>Connect again when the network fails</source>
+        <translation>网络断开后自动重连</translation>
+    </message>
+    <message>
+        <source>Tries again and again, with longer waits in between. The server starts a new shell; what ran in the old one is lost. A refused login is not tried again.</source>
+        <translation>间隔从短到长，一直重试。连上后服务器会打开新的 shell，原来正在运行的程序不会恢复。登录被拒绝时不重试。</translation>
+    </message>
+    <message>
+        <source>Most tries to connect again</source>
+        <translation>最多重连次数</translation>
+    </message>
+    <message>
+        <source>0 for no limit.</source>
+        <translation>0 表示不限。</translation>
     </message>
     <message>
         <source>Connect to a server…</source>

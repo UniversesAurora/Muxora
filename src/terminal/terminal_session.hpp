@@ -4,7 +4,10 @@
 
 #include <terminal_core/shared_terminal.hpp>
 
+#include <QElapsedTimer>
 #include <QObject>
+#include <QTimer>
+#include <atomic>
 #include <memory>
 #include <mutex>
 
@@ -25,14 +28,26 @@ public:
 
     [[nodiscard]] const std::shared_ptr<terminal_core::SharedTerminal>& terminal() const { return terminal_; }
 
-    // Connects, the first time or again after ended().
+    // Connects, the first time or again after ended(), or without waiting for
+    // the next retry.
     void start(const terminal_core::Size& size);
     [[nodiscard]] bool running() const { return running_; }
+
+    // Asked when the network has failed whether to connect again, for the
+    // n-th time in a row. Without it that is up to the user.
+    void setRetry(std::function<bool(int attempt)> retry) { retry_ = std::move(retry); }
+    // From the failure until there is a program again. What is typed
+    // meanwhile was meant for the old one, so the new one does not get it.
+    [[nodiscard]] bool retrying() const { return retrying_; }
+    void giveUp();
+
     void resize(const terminal_core::Size& size);
     [[nodiscard]] QStringList runningPrograms() const;
 
 signals:
     void ended(const muxora::TransportEnd& end);
+    // Instead of ended().
+    void retryScheduled(const muxora::TransportEnd& end, int attempt, int seconds);
     // The program wants to replace the clipboard (OSC 52).
     void clipboardRequested(const QString& text);
     // The program says that it is in another directory: a file URL or a path.
@@ -48,6 +63,13 @@ private:
     void finish(int connection, const TransportEnd& end);
 
     Connect connect_;
+    std::function<bool(int)> retry_;
+    QTimer retryTimer_;
+    int attempt_ = 0;
+    std::atomic<bool> retrying_ = false;
+    QElapsedTimer opened_;
+    TransportEnd lastEnd_;
+    terminal_core::Size size_;
     std::shared_ptr<terminal_core::SharedTerminal> terminal_;
     // Held while the transport is created, so that an answer to its very
     // first output waits until there is something to send it with.

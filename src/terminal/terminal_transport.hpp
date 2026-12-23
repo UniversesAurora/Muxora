@@ -32,6 +32,10 @@ public:
     struct Callbacks {
         std::function<void(QByteArrayView bytes)> received;
         std::function<void(const TransportEnd& end)> ended;
+        // Only of one that takes a while to connect: what it is doing, for the
+        // user to read, and that the program is about to start.
+        std::function<void(const QString& text)> progress;
+        std::function<void()> opened;
     };
 
     virtual ~TerminalTransport() = default;
@@ -59,6 +63,13 @@ public:
             plain += c;
     }
     return plain.toUtf8();
+}
+
+// The same in one line, in place of what the line said before.
+[[nodiscard]] inline QByteArray statusLine(QString text)
+{
+    // Cut off at the edge, since only one line is replaced the next time.
+    return "\r\x1b[2K\x1b[?7l" + plainOutput(text.replace(u'\n', u' ')) + "\x1b[?7h";
 }
 
 } // namespace muxora

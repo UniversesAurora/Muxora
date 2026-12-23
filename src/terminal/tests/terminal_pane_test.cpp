@@ -147,6 +147,73 @@ private slots:
         QCOMPARE(close.count(), 0);
     }
 
+    void connectsAgainWhenTheNetworkFails()
+    {
+        QList<int> attempts;
+        pane_->session().setRetry([&](int attempt) {
+            attempts << attempt;
+            return attempt < 4;
+        });
+        show();
+        programs_.last()->callbacks.opened();
+        output("before");
+        end({std::nullopt, u"Lost"_s, TransportEnd::Network::Lost});
+        QTRY_VERIFY(pane_->session().retrying());
+        QVERIFY(text().contains(u"before"_s) && text().contains(u"Lost"_s));
+        QTRY_COMPARE(programs_.size(), 2); // By itself.
+        programs_.last()->callbacks.progress(u"Reaching"_s);
+        end({std::nullopt, u"Unreachable"_s, TransportEnd::Network::Unreachable});
+        QTRY_VERIFY2(text().contains(u"Unreachable"_s), qPrintable(text()));
+        // In place of what was said before.
+        QVERIFY2(!text().contains(u"Reaching"_s) && !text().contains(u"Lost"_s), qPrintable(text()));
+        QVERIFY2(text().contains(u"before"_s), qPrintable(text()));
+        QTest::keyClick(window_.get(), Qt::Key_Return); // Without waiting.
+        QCOMPARE(programs_.size(), 3);
+        // Meant for the program that is gone.
+        QTest::keyClick(window_.get(), Qt::Key_X);
+        QCOMPARE(programs_.last()->received, "");
+        programs_.last()->callbacks.opened();
+        output("after");
+        QTest::keyClick(window_.get(), Qt::Key_Y);
+        QCOMPARE(programs_.last()->received, "y");
+        QVERIFY(text().contains(u"before"_s) && text().contains(u"after"_s));
+        QCOMPARE(attempts, QList<int>({1, 2}));
+        // One that breaks at once is another try, and there is an end to that.
+        end({std::nullopt, u"Lost"_s, TransportEnd::Network::Lost});
+        QTRY_COMPARE(attempts.size(), 3);
+        QTest::keyClick(window_.get(), Qt::Key_Return);
+        end({std::nullopt, u"Refused"_s});
+        QTRY_VERIFY(!pane_->session().retrying());
+        QVERIFY(!pane_->session().running());
+    }
+
+    void stopsConnectingAgainWhenTold()
+    {
+        pane_->session().setRetry([](int) { return true; });
+        show();
+        end({std::nullopt, u"Lost"_s, TransportEnd::Network::Lost});
+        QTRY_VERIFY(pane_->session().retrying());
+        QTest::keyClick(window_.get(), Qt::Key_C, Qt::ControlModifier);
+        QVERIFY(!pane_->session().retrying());
+        QTest::keyClick(window_.get(), Qt::Key_Return);
+        QCOMPARE(programs_.size(), 2);
+        // Also while it is connecting.
+        end({std::nullopt, u"Lost"_s, TransportEnd::Network::Lost});
+        QTRY_VERIFY(pane_->session().retrying());
+        QTest::keyClick(window_.get(), Qt::Key_Return);
+        QTest::keyClick(window_.get(), Qt::Key_C, Qt::ControlModifier);
+        QVERIFY(!pane_->session().retrying() && !pane_->session().running());
+    }
+
+    void doesNotConnectAgainToWhatNeverWorked()
+    {
+        pane_->session().setRetry([](int) { return true; });
+        show();
+        end({std::nullopt, u"Unreachable"_s, TransportEnd::Network::Unreachable});
+        QTRY_VERIFY(!pane_->session().running());
+        QVERIFY(!pane_->session().retrying());
+    }
+
     void saysWhyItDidNotStart()
     {
         error_ = u"No such shell"_s;
