@@ -43,6 +43,21 @@ void TerminalFind::addCommands(WindowManager& windows, QuickWorkspace& workspace
                           return true;
                       }});
     }
+    const auto addToggle = [&](const QString& id, const QString& title, const QString& keys, void (TerminalFind::*toggle)()) {
+        commands.add({.id = id, .title = title, .category = u"terminal"_s,
+                      .enabled = [paneAt, findOf](const CommandContext& context) { return findOf(paneAt(context)) != nullptr; },
+                      .execute = [paneAt, findOf, toggle](const CommandContext& context) {
+                          (findOf(paneAt(context))->*toggle)();
+                          return true;
+                      }});
+        commands.setBindings(id, {{QKeySequence(keys), {}, u"terminalFind"_s}});
+    };
+    addToggle(u"terminal.findMatchCase"_s, QCoreApplication::translate("Muxora", "Find in the terminal: match case"), u"Alt+C"_s,
+              &TerminalFind::toggleMatchCase);
+    addToggle(u"terminal.findWholeWord"_s, QCoreApplication::translate("Muxora", "Find in the terminal: whole words only"), u"Alt+W"_s,
+              &TerminalFind::toggleWholeWord);
+    addToggle(u"terminal.findRegularExpression"_s, QCoreApplication::translate("Muxora", "Find in the terminal: regular expression"),
+              u"Alt+R"_s, &TerminalFind::toggleRegularExpression);
     const QKeySequence find(u"Ctrl+Shift+F"_s);
     commands.setBindings(u"terminal.find"_s, {{find, {}, u"terminalFocus"_s}, {find, {}, u"terminalFind"_s}});
     commands.setBindings(u"terminal.findOlder"_s, {{QKeySequence(u"F3"_s), {}, u"terminalFind"_s}});
@@ -57,6 +72,9 @@ TerminalFind::TerminalFind(TerminalPane& pane, WindowManager& windows, QQmlEngin
 {
     connect(&pane.view(), &terminal_view::TerminalView::searchChanged, this, &TerminalFind::resultChanged);
     const QVariantMap texts{{u"find"_s, QCoreApplication::translate("Muxora", "Find")},
+                            {u"matchCase"_s, QCoreApplication::translate("Muxora", "Match case")},
+                            {u"wholeWord"_s, QCoreApplication::translate("Muxora", "Whole words only")},
+                            {u"regularExpression"_s, QCoreApplication::translate("Muxora", "Regular expression")},
                             {u"older"_s, QCoreApplication::translate("Muxora", "Go to the next place found above")},
                             {u"newer"_s, QCoreApplication::translate("Muxora", "Go to the next place found below")},
                             {u"close"_s, QCoreApplication::translate("Muxora", "Close")}};
@@ -69,8 +87,10 @@ TerminalFind::TerminalFind(TerminalPane& pane, WindowManager& windows, QQmlEngin
 QString TerminalFind::result() const
 {
     const terminal_core::SearchProgress& progress = pane_.view().searchProgress();
-    if (empty_)
+    if (pattern_.text.isEmpty())
         return {};
+    if (!pattern_.expression().isValid())
+        return QCoreApplication::translate("Muxora", "Not a regular expression");
     if (progress.found == 0)
         return progress.complete ? QCoreApplication::translate("Muxora", "Nothing found") : QString();
     return QCoreApplication::translate("Muxora", "%1 of %2").arg(progress.current + 1).arg(progress.found);
@@ -84,8 +104,30 @@ void TerminalFind::edit()
 
 void TerminalFind::search(const QString& text)
 {
-    empty_ = text.isEmpty();
-    pane_.view().search(text);
+    pattern_.text = text;
+    pane_.view().search(pattern_);
+}
+
+void TerminalFind::toggleMatchCase()
+{
+    toggle(&terminal_core::SearchPattern::caseSensitive);
+}
+
+void TerminalFind::toggleWholeWord()
+{
+    toggle(&terminal_core::SearchPattern::wholeWord);
+}
+
+void TerminalFind::toggleRegularExpression()
+{
+    toggle(&terminal_core::SearchPattern::regularExpression);
+}
+
+void TerminalFind::toggle(bool terminal_core::SearchPattern::*option)
+{
+    pattern_.*option = !(pattern_.*option);
+    emit optionsChanged();
+    pane_.view().search(pattern_);
 }
 
 void TerminalFind::go(bool newer)

@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <span>
 
+using namespace Qt::StringLiterals;
+
 namespace terminal_core {
 namespace {
 
@@ -89,6 +91,8 @@ public:
         size = newSize;
         ghostty_terminal_resize(terminal.get(), uint16_t(size.columns), uint16_t(size.rows), uint32_t(size.cellWidth),
                                 uint32_t(size.cellHeight));
+        if (search)
+            search->restart();
     }
 
     void setColors(const Colors& colors)
@@ -290,6 +294,8 @@ void Terminal::write(QByteArrayView bytes)
         ghostty_terminal_vt_write(d->terminal.get(), reinterpret_cast<const uint8_t*>(part.data()), size_t(part.size()));
         if (d->lines)
             d->lines->read(d->listener.line);
+        if (d->search)
+            d->search->changed();
     }
     if (d->listener.bytes)
         d->listener.bytes(bytes);
@@ -384,6 +390,8 @@ void Terminal::reset()
 {
     ghostty_terminal_reset(d->terminal.get());
     d->held.reset();
+    if (d->search)
+        d->search->restart();
 }
 
 void Terminal::scroll(int rows)
@@ -480,11 +488,20 @@ QString Terminal::allText() const
     return ghostty_terminal_select_all(d->terminal.get(), &all) == GHOSTTY_SUCCESS ? textOf(d->terminal.get(), all) : QString();
 }
 
-void Terminal::search(const QString& text)
+QRegularExpression SearchPattern::expression() const
+{
+    QString pattern = regularExpression ? text : QRegularExpression::escape(text);
+    if (wholeWord)
+        pattern = uR"((?<![\p{L}\p{N}_])(?:%1)(?![\p{L}\p{N}_]))"_s.arg(pattern);
+    return QRegularExpression(pattern, caseSensitive ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption);
+}
+
+void Terminal::search(const SearchPattern& pattern)
 {
     d->search.reset();
-    if (!text.isEmpty())
-        d->search.emplace(d->terminal.get(), text);
+    const QRegularExpression expression = pattern.expression();
+    if (!pattern.text.isEmpty() && expression.isValid())
+        d->search.emplace(d->terminal.get(), expression);
 }
 
 bool Terminal::searchOn()
@@ -495,7 +512,13 @@ bool Terminal::searchOn()
 bool Terminal::selectMatch(bool newer)
 {
     d->held.reset();
-    return d->search && d->search->select(newer);
+    const auto row = d->search ? d->search->select(newer) : std::nullopt;
+    if (!row)
+        return false;
+    const auto shown = qint64(get<GhosttyTerminalScrollbar>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_SCROLLBAR).offset);
+    if (*row < shown || *row >= shown + d->size.rows)
+        scrollToRow(std::max(qint64(0), *row - d->size.rows / 2));
+    return true;
 }
 
 SearchProgress Terminal::searchProgress() const

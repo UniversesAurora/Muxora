@@ -55,6 +55,9 @@ FocusScope {
             placeholderText: root.texts.find
             onTextChanged: root.find.search(text)
         }
+        PageButton { objectName: "TerminalFindMatchCase"; look: root; sign: "Aa"; text: root.texts.matchCase; checked: root.find.matchCase; focusPolicy: Qt.TabFocus; onClicked: root.find.toggleMatchCase() }
+        PageButton { objectName: "TerminalFindWholeWord"; look: root; sign: "ab"; font.underline: true; text: root.texts.wholeWord; checked: root.find.wholeWord; focusPolicy: Qt.TabFocus; onClicked: root.find.toggleWholeWord() }
+        PageButton { objectName: "TerminalFindRegularExpression"; look: root; sign: ".*"; text: root.texts.regularExpression; checked: root.find.regularExpression; focusPolicy: Qt.TabFocus; onClicked: root.find.toggleRegularExpression() }
         Text {
             objectName: "TerminalFindResult"
             height: root.controlHeight

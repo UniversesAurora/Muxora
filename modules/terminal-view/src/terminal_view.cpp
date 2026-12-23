@@ -140,10 +140,10 @@ void TerminalView::setMatchColors(terminal_core::Rgb background, terminal_core::
     update();
 }
 
-void TerminalView::search(const QString& text)
+void TerminalView::search(const terminal_core::SearchPattern& pattern)
 {
-    searching_ = !text.isEmpty();
-    terminal_->access([&](Terminal& terminal) { terminal.search(text); });
+    searching_ = nothingShown_ = !pattern.text.isEmpty();
+    terminal_->access([&](Terminal& terminal) { terminal.search(pattern); });
     searchProgress_ = {};
     emit searchChanged();
     searchOn();
@@ -166,9 +166,9 @@ void TerminalView::searchOn()
     bool more = true;
     while (more && !deadline.hasExpired())
         more = terminal_->access([](Terminal& terminal) { return terminal.searchOn(); });
-    const auto progress = terminal_->access([](Terminal& terminal) {
-        if (terminal.searchProgress().current < 0 && terminal.searchProgress().found > 0)
-            terminal.selectMatch();
+    const auto progress = terminal_->access([this](Terminal& terminal) {
+        if (nothingShown_ && terminal.selectMatch())
+            nothingShown_ = false;
         return terminal.searchProgress();
     });
     if (!more)
@@ -177,8 +177,7 @@ void TerminalView::searchOn()
         searchTimer_.start(0, this);
     if (progress == searchProgress_)
         return;
-    if (progress.current != searchProgress_.current)
-        requestFrame();
+    requestFrame();
     searchProgress_ = progress;
     emit searchChanged();
 }

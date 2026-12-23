@@ -4,25 +4,69 @@
 
 #include <terminal_core/terminal.hpp>
 
+#include <deque>
+
 namespace terminal_core::detail {
 
-// Looks for a text in history and screen, a bounded piece at a time.
+// Looks for text in history and screen, a bounded piece at a time and the
+// newest first. What is in the history stays as it is, so its matches are
+// kept; the screen is looked through again whenever it may have changed.
 class Search {
 public:
-    Search(GhosttyTerminal terminal, const QString& text);
+    Search(GhosttyTerminal terminal, const QRegularExpression& pattern);
+
+    // The program has written.
+    void changed() { screenChanged_ = true; }
+    // After any other change, all is looked through again.
+    void restart();
 
     // Takes notice of what was written, and looks on. False once all is seen.
     bool advance();
-    bool select(bool newer);
+    // Returns the row of the terminal that the match is in.
+    std::optional<qint64> select(bool newer);
     [[nodiscard]] SearchProgress progress() const;
     // By row of what the terminal shows, as of the last advance().
     [[nodiscard]] QHash<int, QList<Match>> shown(const Size& size) const;
 
 private:
-    using Handle = UniqueHandle<GhosttySearch, ghostty_search_free>;
+    struct Position {
+        qint64 row = 0; // Counted from the first that there ever was.
+        int column = 0;
+        friend auto operator<=>(const Position&, const Position&) = default;
+    };
+    struct Found {
+        Position first, last;
+    };
+
+    // The steps of advance().
+    void lookAtScreen();
+    void lookAhead();
+    void lookBack();
+    [[nodiscard]] bool complete() const { return !screenChanged_ && end_ == settled_ && begin_ == gone_; }
+    void look(qint64 firstRow, qint64 endRow, std::deque<Found>& found, bool before);
+    [[nodiscard]] bool wraps(qint64 row) const;
+    // Of the line that the row belongs to.
+    [[nodiscard]] qint64 firstRowOf(qint64 row, qint64 limit) const;
+    [[nodiscard]] qsizetype count() const { return qsizetype(history_.size() + screen_.size()); }
+    [[nodiscard]] const Found& at(qsizetype index) const;
+    // The first one that does not end before a position.
+    [[nodiscard]] qsizetype indexFrom(const Position& position) const;
+    [[nodiscard]] qsizetype selected() const; // -1 when it is not there any more.
 
     GhosttyTerminal terminal_;
-    Handle search_;
+    QRegularExpression pattern_;
+    std::deque<Found> history_;
+    std::deque<Found> screen_;
+    qint64 begin_ = 0; // Rows of the history looked through: from here
+    qint64 end_ = 0;   // to before this one.
+    qint64 settled_ = 0; // Where the lines begin that count as the screen.
+    qint64 gone_ = 0;  // Rows that the history has dropped.
+    bool screenChanged_ = true;
+    // On the last row of the history, to see how many it drops.
+    using Tracked = UniqueHandle<GhosttyTrackedGridRef, ghostty_tracked_grid_ref_free>;
+    Tracked anchor_;
+    qint64 anchorRow_ = -1;
+    Tracked selection_; // Where the match begins that was gone to.
 };
 
 // Rows of frames with their matches. Like the frames themselves, it keeps the

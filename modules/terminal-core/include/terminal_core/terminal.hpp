@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QByteArrayView>
+#include <QRegularExpression>
 #include <array>
 #include <functional>
 #include <memory>
@@ -103,6 +104,17 @@ struct Listener {
     std::function<void(const QString& text)> line;
 };
 
+// What to look for. Lines that wrap at the edge count as one, and nothing
+// matches over several.
+struct SearchPattern {
+    QString text;
+    bool caseSensitive = false;
+    bool wholeWord = false;
+    bool regularExpression = false;
+
+    [[nodiscard]] QRegularExpression expression() const;
+};
+
 struct SearchProgress {
     qsizetype found = 0;
     qsizetype current = -1; // From the newest; -1 before going to one.
@@ -176,9 +188,9 @@ public:
     [[nodiscard]] QString selectedText() const;
     [[nodiscard]] QString allText() const; // History and screen.
 
-    // Finds a text in history and screen; frames then mark it. An empty one
-    // ends that. Letters from A to Z match in either case.
-    void search(const QString& text);
+    // Looks through history and screen; frames then mark what was found. An
+    // empty text ends that, and so does one that is no regular expression.
+    void search(const SearchPattern& pattern);
     // Looks through some more. False once all is seen, until there is output.
     bool searchOn();
     // Goes to the next match, the newest first, and round at the end. Shows it.

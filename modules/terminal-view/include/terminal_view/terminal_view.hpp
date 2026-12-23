@@ -47,7 +47,7 @@ public:
     // Marks where the terminal has the text and goes to the newest place. That
     // takes a while; searchChanged() tells of what was found. An empty text
     // ends it.
-    void search(const QString& text);
+    void search(const terminal_core::SearchPattern& pattern);
     void selectMatch(bool newer);
     [[nodiscard]] const terminal_core::SearchProgress& searchProgress() const { return searchProgress_; }
 
@@ -114,6 +114,7 @@ private:
     terminal_core::Rgb currentMatchBackground_ = 0xfff2a57e;
     terminal_core::Rgb matchForeground_ = 0xff000000;
     bool searching_ = false;
+    bool nothingShown_ = false; // Not yet at the first match.
     terminal_core::SearchProgress searchProgress_;
     QBasicTimer searchTimer_;
     QString composition_;

@@ -254,7 +254,7 @@ int main(int argc, char* argv[])
     stage.terminal().access([&](Terminal& terminal) {
         QElapsedTimer timer;
         timer.start();
-        terminal.search("target");
+        terminal.search({QStringLiteral("target")});
         double longest = 0;
         for (bool more = true; more;) {
             QElapsedTimer step;

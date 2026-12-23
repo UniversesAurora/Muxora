@@ -1196,12 +1196,40 @@ Closing ends these programs.</translation>
         <translation>Go to the next place found above</translation>
     </message>
     <message>
+        <source>Find in the terminal: match case</source>
+        <translation>Find in the terminal: match case</translation>
+    </message>
+    <message>
+        <source>Find in the terminal: whole words only</source>
+        <translation>Find in the terminal: whole words only</translation>
+    </message>
+    <message>
+        <source>Find in the terminal: regular expression</source>
+        <translation>Find in the terminal: regular expression</translation>
+    </message>
+    <message>
         <source>Find</source>
         <translation>Find</translation>
     </message>
     <message>
+        <source>Match case</source>
+        <translation>Match case</translation>
+    </message>
+    <message>
+        <source>Whole words only</source>
+        <translation>Whole words only</translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation>Regular expression</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>Close</translation>
+    </message>
+    <message>
+        <source>Not a regular expression</source>
+        <translation>Not a regular expression</translation>
     </message>
     <message>
         <source>Nothing found</source>

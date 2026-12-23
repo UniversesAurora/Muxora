@@ -71,6 +71,9 @@ private slots:
     void givesOutFinishedLines();
     void findsPromptsAndOutput();
     void findsText();
+    void findsPatterns_data();
+    void findsPatterns();
+    void keepsSearching();
     void marksWhatWasFound();
     void asksBeforeReplacingClipboard();
     void answersQueries();
@@ -352,7 +355,7 @@ void TerminalTest::findsText()
 {
     Terminal terminal(screen(10, 3));
     terminal.write("An apple\r\nno\r\nPineapple\r\n1\r\n2\r\n3");
-    terminal.search(u"APPLE"_s);
+    terminal.search({u"APPLE"_s});
     while (terminal.searchOn()) {}
     QCOMPARE(terminal.searchProgress(), (SearchProgress{2, -1, true}));
     QVERIFY(terminal.selectMatch());
@@ -369,10 +372,92 @@ void TerminalTest::findsText()
     terminal.write("\r\napple");
     while (terminal.searchOn()) {}
     QCOMPARE(terminal.searchProgress(), (SearchProgress{3, 2, true}));
-    terminal.search(u"pear"_s);
+    terminal.search({u"pear"_s});
     while (terminal.searchOn()) {}
     QVERIFY(!terminal.selectMatch());
     QCOMPARE(terminal.searchProgress(), SearchProgress());
+}
+
+void TerminalTest::findsPatterns_data()
+{
+    QTest::addColumn<SearchPattern>("pattern");
+    QTest::addColumn<int>("found");
+    QTest::newRow("as it is written") << SearchPattern{u"a.c"_s} << 2;
+    QTest::newRow("in this case") << SearchPattern{.text = u"a.C"_s, .caseSensitive = true} << 1;
+    QTest::newRow("a pattern") << SearchPattern{.text = u"a.c"_s, .regularExpression = true} << 5;
+    QTest::newRow("whole words") << SearchPattern{.text = u"ABC"_s, .wholeWord = true} << 2;
+    QTest::newRow("whole words of a pattern") << SearchPattern{.text = u"abcd|b.*"_s, .wholeWord = true, .regularExpression = true} << 1;
+    QTest::newRow("whole lines") << SearchPattern{.text = u"^abc$"_s, .regularExpression = true} << 1;
+    QTest::newRow("over the edge") << SearchPattern{.text = u"0{6}"_s, .regularExpression = true} << 2;
+    QTest::newRow("other letters") << SearchPattern{u"\u00dcBER \u4f60"_s} << 1;
+    QTest::newRow("matches nothing") << SearchPattern{.text = u"x*"_s, .regularExpression = true} << 0;
+    QTest::newRow("not a pattern") << SearchPattern{.text = u"a("_s, .regularExpression = true} << 0;
+}
+
+void TerminalTest::findsPatterns()
+{
+    QFETCH(SearchPattern, pattern);
+    QFETCH(int, found);
+    Terminal terminal(screen(10, 3));
+    terminal.write(QStringLiteral("a.C a.c\r\nabc abcd\r\nabc\r\n12000000000000\r\n\u00fcber \u4f60\u597d\r\n").toUtf8());
+    terminal.search(pattern);
+    while (terminal.searchOn()) {}
+    QCOMPARE(terminal.searchProgress().found, found);
+    QCOMPARE(terminal.selectMatch(), found > 0);
+}
+
+// Whatever has happened to it, a search goes on with what there is.
+void TerminalTest::keepsSearching()
+{
+    Options options = screen(20, 5);
+    options.historyLines = 1000;
+    Terminal terminal(options);
+    int next = 0;
+    const auto write = [&](int lines) {
+        for (int i = 0; i < lines; ++i, ++next)
+            terminal.write((next % 10 == 0 ? "ten " : "line ") + QByteArray::number(next) + (next % 7 == 0 ? " and more of it" : "") + "\r\n");
+    };
+    terminal.search({u"ten"_s});
+    const auto check = [&] {
+        while (terminal.searchOn()) {}
+        qsizetype expected = 0;
+        for (const QString& line : terminal.allText().split(u'\n'))
+            expected += line.startsWith(u"ten"_s);
+        QCOMPARE(terminal.searchProgress().found, expected);
+    };
+    write(300);
+    check();
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(terminal.selectMatch());
+    QVERIFY(screenText(terminal).contains(u"ten 270"_s));
+    for (const int lines : {3, 700, 50, 3000, 1}) {
+        write(lines);
+        check();
+    }
+    QCOMPARE(terminal.searchProgress().current, -1); // Its line is gone.
+    for (int i = 0; i < 5; ++i) { // Faster than it looks.
+        write(600);
+        terminal.searchOn();
+        terminal.searchOn();
+    }
+    check();
+    Size size = options.size;
+    size.columns = 12; // Some lines wrap now.
+    terminal.resize(size);
+    check();
+    write(20);
+    check();
+    terminal.write("\x1b[3J");
+    check();
+    write(20);
+    check();
+    terminal.write("\x1b[?1049hten");
+    while (terminal.searchOn()) {}
+    QCOMPARE(terminal.searchProgress().found, 1);
+    terminal.write("\x1b[?1049l");
+    check();
+    terminal.reset();
+    check();
 }
 
 void TerminalTest::marksWhatWasFound()
@@ -385,7 +470,7 @@ void TerminalTest::marksWhatWasFound()
             result << row->matches;
         return result;
     };
-    terminal.search(u"ab"_s);
+    terminal.search({u"ab"_s});
     using Marks = QList<QList<Match>>;
     QCOMPARE(marks(), (Marks{{{0, 1}, {3, 4}}, {{7, 8}}, {}}));
     QVERIFY(terminal.selectMatch());
@@ -394,7 +479,7 @@ void TerminalTest::marksWhatWasFound()
     QCOMPARE(terminal.frame().rows, before.rows); // The same objects.
     // One that goes on in the next row, and then begins above the screen.
     terminal.write("\x1b[2J\x1b[H123456789ab");
-    terminal.search(u"ab"_s);
+    terminal.search({u"ab"_s});
     QCOMPARE(marks(), (Marks{{{9, 9}}, {{0, 0}}, {}}));
     terminal.write("\r\n\r\n");
     QCOMPARE(marks(), (Marks{{{0, 0}}, {}, {}}));

@@ -485,7 +485,7 @@ void TerminalViewTest::goesToWhatIsSearchedFor()
     write("\x1b[?25lab\r\n" + QByteArray("\r\n").repeated(view_->gridSize().rows) + "ab");
     view_->setMatchColors(0xff405060, 0xff605040, 0xffffffff);
     QSignalSpy changed(view_, &TerminalView::searchChanged);
-    view_->search(u"ab"_s);
+    view_->search({u"ab"_s});
     QTRY_VERIFY(view_->searchProgress().complete);
     QVERIFY(!changed.isEmpty());
     QCOMPARE(view_->searchProgress(), (terminal_core::SearchProgress{2, 0, true}));

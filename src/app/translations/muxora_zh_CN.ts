@@ -1194,12 +1194,40 @@ Closing ends these programs.</source>
         <translation>转到上面的下一处</translation>
     </message>
     <message>
+        <source>Find in the terminal: match case</source>
+        <translation>在终端中搜索：区分大小写</translation>
+    </message>
+    <message>
+        <source>Find in the terminal: whole words only</source>
+        <translation>在终端中搜索：全字匹配</translation>
+    </message>
+    <message>
+        <source>Find in the terminal: regular expression</source>
+        <translation>在终端中搜索：正则表达式</translation>
+    </message>
+    <message>
         <source>Find</source>
         <translation>查找</translation>
     </message>
     <message>
+        <source>Match case</source>
+        <translation>区分大小写</translation>
+    </message>
+    <message>
+        <source>Whole words only</source>
+        <translation>全字匹配</translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation>正则表达式</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Not a regular expression</source>
+        <translation>正则表达式有误</translation>
     </message>
     <message>
         <source>Nothing found</source>

@@ -173,6 +173,16 @@ private slots:
         QCOMPARE(progress().current, 2);
         QTest::keyClick(window, Qt::Key_Return, Qt::ShiftModifier);
         QCOMPARE(progress().current, 1);
+        QTest::keyClick(window, Qt::Key_C, Qt::AltModifier);
+        QTRY_COMPARE(progress().found, 2);
+        QTest::keyClick(window, Qt::Key_W, Qt::AltModifier);
+        QTRY_COMPARE(progress(), (terminal_core::SearchProgress{0, -1, true}));
+        QTest::keyClick(window, Qt::Key_R, Qt::AltModifier);
+        QTest::keyClick(window, '.');
+        QTRY_COMPARE(progress().found, 2);
+        QTest::keyClick(window, '(');
+        QTRY_VERIFY(!bar->findChild<QQuickItem*>(u"TerminalFindResult"_s)->property("text").toString().isEmpty());
+        QCOMPARE(progress(), terminal_core::SearchProgress());
         QTest::keyClick(window, Qt::Key_Escape);
         QCOMPARE(progress(), terminal_core::SearchProgress());
         QVERIFY(pane->view().hasActiveFocus());
