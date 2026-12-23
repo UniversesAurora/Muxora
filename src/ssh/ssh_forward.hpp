@@ -1,39 +1,43 @@
 #pragma once
 
-#include "socket.hpp"
-#include "ssh_connection.hpp"
-
-#include <vector>
+#include <QByteArray>
+#include <QStringList>
+#include <atomic>
+#include <memory>
+#include <optional>
 
 namespace muxora {
 
-// A port that is passed on to somewhere else, as LocalForward, RemoteForward
-// and DynamicForward of the OpenSSH configuration describe it.
-struct SshForward {
-    QString address; // To listen at. Empty: for this computer only; "*": for all.
-    int port = 0;
-    QString host; // Where to. Empty: wherever each client asks for, with SOCKS.
-    int hostPort = 0;
-
-    [[nodiscard]] static std::optional<SshForward> parse(const QStringList& words);
-    [[nodiscard]] QString text() const;
+// What goes through a forwarded port. Counted on one thread, read on any.
+struct SshTraffic {
+    std::atomic<int> connections = 0; // Now.
+    std::atomic<quint64> toServer = 0; // Bytes.
+    std::atomic<quint64> fromServer = 0;
+    std::atomic<bool> stopped = false; // Ends whoever takes part.
 };
 
-// Listens on this computer, and passes clients on through the connection for
-// as long as that lasts.
-class SshListener final : public SshUser {
-public:
-    SshListener(SshConnection& connection, const SshForward& forward, std::vector<Socket> sockets)
-        : connection_(connection), forward_(forward), sockets_(std::move(sockets)) {}
-    ~SshListener() override;
+// Where those who connect get to.
+struct SshRoute {
+    QString host; // Empty: wherever each of them asks for, as with a proxy.
+    int port = 0;
+    // For the proxy. Without a password everyone may use it.
+    QByteArray user;
+    QByteArray password;
+    bool toThisComputer = true; // Whether it reaches this computer itself.
+    std::shared_ptr<SshTraffic> traffic; // If anyone wants to know.
+};
 
-    bool takeTurn() override;
+// A port that is passed on to somewhere else.
+struct SshForward {
+    QString address; // To listen at. Empty: only for the computer itself; "*": for all.
+    int port = 0;
+    SshRoute route;
 
-private:
-    SshConnection& connection_;
-    SshForward forward_;
-    std::vector<Socket> sockets_;
-    bool watched_ = false;
+    // As LocalForward, RemoteForward and DynamicForward of the OpenSSH
+    // configuration describe it.
+    [[nodiscard]] static std::optional<SshForward> parse(const QStringList& words);
+    [[nodiscard]] QStringList words() const;
+    [[nodiscard]] QString text() const { return words().join(QStringLiteral(" → ")); } // To read.
 };
 
 } // namespace muxora

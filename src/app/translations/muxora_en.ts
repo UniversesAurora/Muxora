@@ -822,6 +822,22 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>Waiting for another login to %1…</source>
         <translation>Waiting for another login to %1…</translation>
     </message>
+    <message>
+        <source>The server refused. The port may be taken there, or the server may not allow forwarding.</source>
+        <translation>The server refused. The port may be taken there, or the server may not allow forwarding.</translation>
+    </message>
+    <message>
+        <source>The server does not listen at port %1: %2</source>
+        <translation>The server does not listen at port %1: %2</translation>
+    </message>
+    <message>
+        <source>This computer does not listen at port %1: %2</source>
+        <translation>This computer does not listen at port %1: %2</translation>
+    </message>
+    <message>
+        <source>Invalid name, server or ports of a tunnel.</source>
+        <translation>Invalid name, server or ports of a tunnel.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

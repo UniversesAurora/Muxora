@@ -129,6 +129,13 @@ private:
             return shell != shells_.end() && answer(message, *shell);
         }
         case SSH_REQUEST_GLOBAL:
+            if (subtype == SSH_GLOBAL_REQUEST_CANCEL_TCPIP_FORWARD) {
+                std::erase_if(listening_, [message](const Listening& listening) {
+                    return listening.port == ssh_message_global_request_port(message);
+                });
+                ssh_message_global_request_reply_success(message, 0);
+                return true;
+            }
             return subtype == SSH_GLOBAL_REQUEST_TCPIP_FORWARD && listen(message);
         default:
             return false;

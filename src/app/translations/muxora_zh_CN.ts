@@ -821,6 +821,22 @@ It is remembered, and you are warned should it ever change.</source>
         <source>Waiting for another login to %1…</source>
         <translation>正在等待另一个到 %1 的登录…</translation>
     </message>
+    <message>
+        <source>The server refused. The port may be taken there, or the server may not allow forwarding.</source>
+        <translation>服务器拒绝了。可能是那里的端口已被占用，也可能是服务器不允许转发。</translation>
+    </message>
+    <message>
+        <source>The server does not listen at port %1: %2</source>
+        <translation>服务器没有监听端口 %1：%2</translation>
+    </message>
+    <message>
+        <source>This computer does not listen at port %1: %2</source>
+        <translation>这台电脑没有监听端口 %1：%2</translation>
+    </message>
+    <message>
+        <source>Invalid name, server or ports of a tunnel.</source>
+        <translation>隧道的名称、服务器或端口无效。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

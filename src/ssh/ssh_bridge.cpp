@@ -2,6 +2,8 @@
 
 #include "ssh_loop.hpp"
 
+#include <QHostAddress>
+#include <QNetworkInterface>
 #include <array>
 #include <mutex>
 #include <thread>
@@ -15,6 +17,15 @@
 namespace muxora {
 namespace {
 
+bool isThisComputer(QHostAddress address)
+{
+    bool four = false;
+    if (const quint32 inside = address.toIPv4Address(&four); four)
+        address = QHostAddress(inside); // It may be written as an IPv6 one.
+    return address.isLoopback() || address == QHostAddress::AnyIPv4 || address == QHostAddress::AnyIPv6
+        || QNetworkInterface::allAddresses().contains(address);
+}
+
 constexpr int chunk = 64 * 1024;
 thread_local std::array<char, chunk> buffer; // Many bridges share few threads.
 
@@ -24,27 +35,29 @@ thread_local std::array<char, chunk> buffer; // Many bridges share few threads.
 struct SshBridge::Connecting {
     std::mutex mutex;
     std::optional<Socket> result;
+    bool forbidden = false; // Known once there is a result.
     std::stop_source stop;
 };
 
-SshBridge::SshBridge(SshConnection& connection, bool socketFirst, const QString& host, int port)
-    : connection_(connection), socketFirst_(socketFirst), host_(host), port_(port),
-      step_(host.isEmpty() ? Step::Ask : Step::Open)
+SshBridge::SshBridge(SshConnection& connection, bool socketFirst, const SshRoute& route)
+    : connection_(connection), socketFirst_(socketFirst), route_(route),
+      step_(route.host.isEmpty() ? Step::Ask : Step::Open), proxy_(route.user, route.password)
 {
+    if (route_.traffic)
+        ++route_.traffic->connections;
 }
 
-std::shared_ptr<SshBridge> SshBridge::toServer(SshConnection& connection, Socket socket, const QString& host, int port,
-                                               Opened opened)
+std::shared_ptr<SshBridge> SshBridge::toServer(SshConnection& connection, Socket socket, const SshRoute& route, Opened opened)
 {
-    std::shared_ptr<SshBridge> bridge(new SshBridge(connection, true, host, port));
+    std::shared_ptr<SshBridge> bridge(new SshBridge(connection, true, route));
     bridge->socket_ = std::move(socket);
     bridge->opened_ = std::move(opened);
     return bridge;
 }
 
-std::shared_ptr<SshBridge> SshBridge::fromServer(SshConnection& connection, ssh_channel channel, const QString& host, int port)
+std::shared_ptr<SshBridge> SshBridge::fromServer(SshConnection& connection, ssh_channel channel, const SshRoute& route)
 {
-    std::shared_ptr<SshBridge> bridge(new SshBridge(connection, false, host, port));
+    std::shared_ptr<SshBridge> bridge(new SshBridge(connection, false, route));
     bridge->useChannel(channel);
     return bridge;
 }
@@ -56,6 +69,8 @@ SshBridge::~SshBridge()
     waitFor(0);
     if (channel_)
         ssh_channel_free(channel_);
+    if (route_.traffic)
+        --route_.traffic->connections;
 }
 
 void SshBridge::useChannel(ssh_channel channel)
@@ -78,6 +93,8 @@ bool SshBridge::takeTurn()
             opened_(connection_.lastError());
         return false;
     }
+    if (route_.traffic && route_.traffic->stopped)
+        return false;
     if ((step_ == Step::Ask && !ask()) || (step_ == Step::Open && !open()))
         return false;
     if (step_ != Step::Joined) {
@@ -104,25 +121,25 @@ bool SshBridge::ask()
     } else if (ssh_channel_is_eof(channel_)) {
         return false;
     }
-    answer(socks_.take(asked_));
-    if (socks_.state() == SocksConversation::State::Asked) {
-        host_ = socks_.host();
-        port_ = socks_.port();
+    answer(proxy_.take(asked_));
+    if (proxy_.state() == ProxyConversation::State::Asked) {
+        route_.host = proxy_.host();
+        route_.port = proxy_.port();
         step_ = Step::Open;
     }
-    return socks_.state() != SocksConversation::State::Failed;
+    return proxy_.state() != ProxyConversation::State::Failed;
 }
 
 bool SshBridge::open()
 {
-    const std::optional<bool> done = socketFirst_ ? openChannel() : openSocket();
+    const std::optional<Result> done = socketFirst_ ? openChannel() : openSocket();
     if (!done)
         return true;
     if (opened_)
-        std::exchange(opened_, {})(*done ? QString() : connection_.lastError());
-    if (socks_.state() == SocksConversation::State::Asked)
-        answer(socks_.answer(*done));
-    if (!*done)
+        std::exchange(opened_, {})(*done == Result::Connected ? QString() : connection_.lastError());
+    if (proxy_.state() == ProxyConversation::State::Asked)
+        answer(proxy_.answer(*done));
+    if (*done != Result::Connected)
         return false;
     // What came right after the question is for the other end.
     if (!socketFirst_)
@@ -131,22 +148,32 @@ bool SshBridge::open()
     return true;
 }
 
-std::optional<bool> SshBridge::openChannel()
+std::optional<SshBridge::Result> SshBridge::openChannel()
 {
     if (!channel_)
         useChannel(ssh_channel_new(connection_.session()));
-    const int result = ssh_channel_open_forward(channel_, host_.toUtf8().constData(), port_, "127.0.0.1", 0);
-    return result == SSH_AGAIN ? std::nullopt : std::optional(result == SSH_OK);
+    const int result = ssh_channel_open_forward(channel_, route_.host.toUtf8().constData(), route_.port, "127.0.0.1", 0);
+    if (result == SSH_AGAIN)
+        return {};
+    return result == SSH_OK ? Result::Connected : Result::Unreachable;
 }
 
-std::optional<bool> SshBridge::openSocket()
+std::optional<SshBridge::Result> SshBridge::openSocket()
 {
     if (!connecting_) {
         connecting_ = std::make_shared<Connecting>();
         // The loops are there until the process ends.
-        std::thread([state = connecting_, host = host_, port = port_, &loop = connection_.loop()] {
+        std::thread([state = connecting_, host = route_.host, port = route_.port, own = route_.toThisComputer,
+                     &loop = connection_.loop()] {
             QString error;
-            Socket socket = connectTcp(host, port, {}, state->stop.get_token(), &error);
+            TcpOptions options;
+            if (!own)
+                options.allows = [&](const QHostAddress& address) {
+                    const bool here = isThisComputer(address);
+                    state->forbidden = state->forbidden || here;
+                    return !here;
+                };
+            Socket socket = connectTcp(host, port, options, state->stop.get_token(), &error);
             {
                 const std::lock_guard lock(state->mutex);
                 state->result = std::move(socket);
@@ -158,7 +185,7 @@ std::optional<bool> SshBridge::openSocket()
     if (!connecting_->result)
         return {};
     socket_ = std::move(*connecting_->result);
-    return bool(socket_);
+    return socket_ ? Result::Connected : connecting_->forbidden ? Result::Forbidden : Result::Unreachable;
 }
 
 // A few bytes to the one who asks, before anything else goes there.
@@ -185,10 +212,13 @@ void SshBridge::toSocket()
         if (!arrived_)
             break;
         const int count = ssh_channel_read_nonblocking(channel_, buffer.data(), chunk, 0);
-        if (count > 0)
+        if (count > 0) {
             unwritten_ = QByteArray(buffer.data(), count);
-        else
+            if (route_.traffic)
+                route_.traffic->fromServer += count;
+        } else {
             arrived_ = false;
+        }
     }
     if (!channelEnded_ && ssh_channel_is_eof(channel_)) {
         channelEnded_ = true;
@@ -212,6 +242,8 @@ void SshBridge::toChannel()
         const Moved moved = readSocket(socket_.get(), buffer.data(), size);
         if (moved.bytes > 0) {
             ssh_channel_write(channel_, buffer.data(), uint32_t(moved.bytes));
+            if (route_.traffic)
+                route_.traffic->toServer += moved.bytes;
         } else if (moved.over) {
             socketEnded_ = true;
             ssh_channel_send_eof(channel_);

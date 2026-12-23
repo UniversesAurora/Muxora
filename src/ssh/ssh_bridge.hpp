@@ -1,8 +1,8 @@
 #pragma once
 
+#include "proxy_conversation.hpp"
 #include "socket.hpp"
 #include "ssh_connection.hpp"
-#include "ssh_socks.hpp"
 
 #include <libssh/callbacks.h>
 
@@ -16,12 +16,11 @@ public:
     using Opened = std::function<void(const QString& error)>;
 
     // Has the server connect to somewhere for whoever is at the socket.
-    // Without a host they say where to, with SOCKS.
-    [[nodiscard]] static std::shared_ptr<SshBridge> toServer(SshConnection& connection, Socket socket, const QString& host,
-                                                             int port, Opened opened = {});
+    [[nodiscard]] static std::shared_ptr<SshBridge> toServer(SshConnection& connection, Socket socket, const SshRoute& route,
+                                                             Opened opened = {});
     // Connects from here to somewhere for whoever is at the channel.
     [[nodiscard]] static std::shared_ptr<SshBridge> fromServer(SshConnection& connection, ssh_channel channel,
-                                                               const QString& host, int port);
+                                                               const SshRoute& route);
     ~SshBridge() override;
 
     bool takeTurn() override;
@@ -30,13 +29,14 @@ private:
     enum class Step { Ask, Open, Joined };
     struct Connecting;
 
-    SshBridge(SshConnection& connection, bool socketFirst, const QString& host, int port);
+    SshBridge(SshConnection& connection, bool socketFirst, const SshRoute& route);
     void useChannel(ssh_channel channel);
     [[nodiscard]] bool ask();
     [[nodiscard]] bool open();
     // Nothing yet, or how it went.
-    std::optional<bool> openChannel();
-    std::optional<bool> openSocket();
+    using Result = ProxyConversation::Result;
+    std::optional<Result> openChannel();
+    std::optional<Result> openSocket();
     void answer(const QByteArray& bytes);
     void toChannel();
     void toSocket();
@@ -44,11 +44,10 @@ private:
 
     SshConnection& connection_;
     const bool socketFirst_; // Who asks: the one at the socket.
-    QString host_;
-    int port_;
+    SshRoute route_;
     Opened opened_;
     Step step_;
-    SocksConversation socks_;
+    ProxyConversation proxy_;
     QByteArray asked_; // Read, but not used yet.
     std::shared_ptr<Connecting> connecting_;
 

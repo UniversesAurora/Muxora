@@ -2,6 +2,7 @@
 
 #include "socket.hpp"
 #include "ssh_config.hpp"
+#include "ssh_forward.hpp"
 #include "ssh_target.hpp"
 
 #include <QDeadlineTimer>
@@ -15,7 +16,6 @@
 namespace muxora {
 
 class SshLoop;
-struct SshForward;
 
 // Something that a connection is used for, such as a shell. It holds the
 // connection, and lives on its loop from add() on, where it also ends.
@@ -69,6 +69,13 @@ public:
     [[nodiscard]] int shells() const { return shells_; }
     void addShell() { ++shells_; }
     void removeShell();
+    // For requests about the connection as a whole, of which libssh can have
+    // only one under way. SSH_AGAIN also while that is another user's; one
+    // that has asked must go on until there is an answer.
+    int askServer(const void* user, const std::function<int()>& request);
+    // Who connects to such a port of the server gets through here.
+    void addForward(const SshForward& forward) { fromServer_.push_back(forward); }
+    void removeForward(int port);
     [[nodiscard]] QString lastError() const;
     // Repeats a call of libssh for as long as it returns `again`. Not on the loop.
     int wait(const std::function<int()>& call, int again, const std::stop_token& stop) const;
@@ -91,6 +98,7 @@ private:
     bool handshake(const Login& login, SshError* error);
     bool checkHostKey(const Login& login, QString* error, bool* declined);
     bool askToTrust(const Login& login, const QString& fingerprint) const;
+    void takeForwardedClients();
     bool startForwards(const Login& login, QString* error);
     void serve();
     void checkThatItAnswers();
@@ -104,7 +112,8 @@ private:
     std::atomic<bool> lost_ = false;
     std::atomic<bool> full_ = false;
     std::atomic<bool> runsCommands_ = true;
-    std::vector<SshForward> fromServer_; // Those that the server listens for.
+    std::vector<SshForward> fromServer_;
+    const void* asking_ = nullptr;
     ssh_callbacks_struct callbacks_{};
 
     // Of the loop.

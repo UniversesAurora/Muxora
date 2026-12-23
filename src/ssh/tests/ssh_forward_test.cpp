@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
+#include "ssh/proxy_conversation.hpp"
 #include "ssh/ssh_forward.hpp"
-#include "ssh/ssh_socks.hpp"
 
 #include <QTest>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
 
-using State = SocksConversation::State;
+using State = ProxyConversation::State;
+using Result = ProxyConversation::Result;
 
 class SshForwardTest : public QObject {
     Q_OBJECT
@@ -34,8 +35,8 @@ private slots:
         QVERIFY(forward);
         QTEST(forward->address, "address");
         QTEST(forward->port, "port");
-        QTEST(forward->host, "host");
-        QTEST(forward->hostPort, "hostPort");
+        QTEST(forward->route.host, "host");
+        QTEST(forward->route.port, "hostPort");
     }
 
     void refusesWhatIsNoPort_data()
@@ -51,32 +52,55 @@ private slots:
         QVERIFY(!SshForward::parse(words));
     }
 
-    // What clients send, by the documents of the protocol; what follows the
-    // request belongs to the client.
-    void understandsSocks_data()
+    // What clients send, by the documents of each protocol; what follows the
+    // question belongs to the client.
+    void understandsClients_data()
     {
+        QTest::addColumn<QByteArray>("password");
         QTest::addColumn<QByteArray>("input");
         QTest::addColumn<QString>("host");
-        QTest::addColumn<QByteArray>("greeting");
+        QTest::addColumn<QByteArray>("before"); // What it is told before it has asked.
         QTest::addColumn<QByteArray>("good");
-        const QByteArray fine = QByteArray::fromHex("05000001000000000000");
-        QTest::newRow("5, a name") << QByteArray::fromHex("050100" "050100030377656201bb") + "data" << u"web"_s
-                                   << QByteArray::fromHex("0500") << fine;
-        QTest::newRow("5, IPv4") << QByteArray::fromHex("05020002" "050100010a00000201bb") + "data" << u"10.0.0.2"_s
-                                 << QByteArray::fromHex("0500") << fine;
-        QTest::newRow("5, IPv6") << QByteArray::fromHex("050100" "05010004fe80000000000000000000000000000101bb") + "data"
-                                 << u"fe80::1"_s << QByteArray::fromHex("0500") << fine;
-        QTest::newRow("4") << QByteArray::fromHex("040101bb0a00000275736572" "00") + "data" << u"10.0.0.2"_s << QByteArray()
-                           << QByteArray::fromHex("005a000000000000");
-        QTest::newRow("4a") << QByteArray::fromHex("040101bb0000000100" "77656200") + "data" << u"web"_s << QByteArray()
-                            << QByteArray::fromHex("005a000000000000");
+        QTest::addColumn<QByteArray>("rest");
+        const QByteArray fine5 = QByteArray::fromHex("05000001000000000000");
+        const QByteArray fine4 = QByteArray::fromHex("005a000000000000");
+        const QByteArray no;
+        QTest::newRow("SOCKS 5, a name") << no << QByteArray::fromHex("050100" "050100030377656201bb") + "data" << u"web"_s
+                                         << QByteArray::fromHex("0500") << fine5 << QByteArray("data");
+        QTest::newRow("SOCKS 5, IPv4") << no << QByteArray::fromHex("05020002" "050100010a00000201bb") + "data" << u"10.0.0.2"_s
+                                       << QByteArray::fromHex("0500") << fine5 << QByteArray("data");
+        QTest::newRow("SOCKS 5, IPv6") << no << QByteArray::fromHex("050100" "05010004fe80000000000000000000000000000101bb")
+                                       << u"fe80::1"_s << QByteArray::fromHex("0500") << fine5 << no;
+        QTest::newRow("SOCKS 5, a password") << QByteArray("key")
+                                             << QByteArray::fromHex("05020002" "01026d65036b6579" "050100030377656201bb") + "data"
+                                             << u"web"_s << QByteArray::fromHex("05020100") << fine5 << QByteArray("data");
+        QTest::newRow("SOCKS 4") << no << QByteArray::fromHex("040101bb0a00000275736572" "00") + "data" << u"10.0.0.2"_s << no
+                                 << fine4 << QByteArray("data");
+        QTest::newRow("SOCKS 4a") << no << QByteArray::fromHex("040101bb0000000100" "77656200") + "data" << u"web"_s << no
+                                  << fine4 << QByteArray("data");
+        const QByteArray tunnel("HTTP/1.1 200 Connection established\r\n\r\n");
+        QTest::newRow("a tunnel") << no << QByteArray("CONNECT web:443 HTTP/1.1\r\nHost: web:443\r\n\r\ndata") << u"web"_s << no
+                                  << tunnel << QByteArray("data");
+        QTest::newRow("a tunnel, IPv6") << no << QByteArray("CONNECT [fe80::1]:443 HTTP/1.1\r\n\r\n") << u"fe80::1"_s << no
+                                        << tunnel << no;
+        QTest::newRow("a tunnel, a password") // "me:key"
+            << QByteArray("key") << QByteArray("CONNECT web:443 HTTP/1.1\r\nproxy-authorization: basic bWU6a2V5\r\n\r\n")
+            << u"web"_s << no << tunnel << no;
+        QTest::newRow("a request")
+            << no
+            << QByteArray("POST http://web:443/a?b HTTP/1.1\r\nHost: web:443\r\nProxy-Connection: keep-alive\r\n"
+                          "Connection: keep-alive\r\nContent-Length: 4\r\n\r\ndata")
+            << u"web"_s << no << no
+            << QByteArray("POST /a?b HTTP/1.1\r\nHost: web:443\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndata");
+        QTest::newRow("a request, no path") << no << QByteArray("GET http://web:443?b HTTP/1.1\r\n\r\n") << u"web"_s << no << no
+                                            << QByteArray("GET /?b HTTP/1.1\r\nConnection: close\r\n\r\n");
     }
-    void understandsSocks()
+    void understandsClients()
     {
+        QFETCH(QByteArray, password);
         QFETCH(QByteArray, input);
-        QFETCH(QByteArray, greeting);
         for (const bool slowly : {false, true}) {
-            SocksConversation conversation;
+            ProxyConversation conversation("me", password);
             QByteArray waiting, answers;
             for (qsizetype at = 0; at < input.size(); at += slowly ? 1 : input.size()) {
                 waiting += slowly ? input.sliced(at, 1) : input;
@@ -86,26 +110,41 @@ private slots:
             QCOMPARE(conversation.state(), State::Asked);
             QTEST(conversation.host(), "host");
             QCOMPARE(conversation.port(), 443);
-            QCOMPARE(waiting, "data");
-            QCOMPARE(answers, greeting);
-            QTEST(conversation.answer(true), "good");
+            QTEST(waiting, "rest");
+            QTEST(answers, "before");
+            QTEST(conversation.answer(Result::Connected), "good");
         }
     }
 
-    void refusesOtherConversations_data()
+    void refusesOtherClients_data()
     {
+        QTest::addColumn<QByteArray>("password");
         QTest::addColumn<QByteArray>("input");
-        QTest::newRow("a browser") << QByteArray("GET / HTTP/1.1\r\n");
-        QTest::newRow("only with a password") << QByteArray::fromHex("050102");
-        QTest::newRow("listening, 4") << QByteArray::fromHex("040201bb0a00000200");
-        QTest::newRow("no end") << QByteArray::fromHex("040101bb0a000002") + QByteArray(5000, 'x');
+        QTest::addColumn<QByteArray>("answer"); // How it begins.
+        const QByteArray key("key");
+        const QByteArray no;
+        QTest::newRow("another protocol") << no << QByteArray::fromHex("160301") << no;
+        QTest::newRow("listening") << no << QByteArray::fromHex("040201bb0a00000200") << QByteArray::fromHex("005b");
+        QTest::newRow("no end, SOCKS") << no << QByteArray::fromHex("040101bb0a000002") + QByteArray(5000, 'x') << no;
+        QTest::newRow("no end, HTTP") << no << "GET http://web/" + QByteArray(100'000, 'x') << no;
+        QTest::newRow("a request to itself") << no << QByteArray("GET / HTTP/1.1\r\n\r\n") << QByteArray("HTTP/1.1 400 ");
+        QTest::newRow("SOCKS 5, no password") << key << QByteArray::fromHex("050100") << QByteArray::fromHex("05ff");
+        QTest::newRow("SOCKS 5, a wrong one") << key << QByteArray::fromHex("050102" "01026d65036b6578") << QByteArray::fromHex("05020101");
+        QTest::newRow("SOCKS 4, which has none") << key << QByteArray::fromHex("040101bb0a00000200") << QByteArray::fromHex("005b");
+        QTest::newRow("HTTP, no password") << key << QByteArray("CONNECT web:443 HTTP/1.1\r\n\r\n") << QByteArray("HTTP/1.1 407 ");
+        QTest::newRow("HTTP, a wrong one") << key << QByteArray("GET http://web/ HTTP/1.1\r\nProxy-Authorization: Basic bWU6a2V4\r\n\r\n")
+                                           << QByteArray("HTTP/1.1 407 ");
     }
-    void refusesOtherConversations()
+    void refusesOtherClients()
     {
+        QFETCH(QByteArray, password);
         QFETCH(QByteArray, input);
-        SocksConversation conversation;
-        Q_UNUSED(conversation.take(input));
+        QFETCH(QByteArray, answer);
+        ProxyConversation conversation("me", password);
+        const QByteArray answered = conversation.take(input);
         QCOMPARE(conversation.state(), State::Failed);
+        QCOMPARE(answered.first(std::min(answer.size(), answered.size())), answer);
+        QCOMPARE(answered.isEmpty(), answer.isEmpty());
     }
 };
 
