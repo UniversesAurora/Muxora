@@ -71,7 +71,7 @@ FocusScope {
             style: root.style
             visible: recordSearch.checked
             Accessible.name: qsTranslate("WindowSystem", "Record shortcut to search")
-            onEdited: if (sequence) search.text = '"' + displayText + '"'
+            onEdited: search.text = sequence ? '"' + displayText + '"' : ""
         }
         SettingTable {
             id: commands

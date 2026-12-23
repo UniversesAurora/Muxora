@@ -310,7 +310,14 @@ void ShortcutSettingsTest::recordedKeysSearchWithoutRunningOrEditing()
     QTRY_COMPARE(f.count("ShortcutCommands"), 1);
     QCOMPARE(f.commandAt(0), QStringLiteral("test.longer"));
     QCOMPARE(executions, 0);
-    f.type(f.item("ShortcutSearch"), {});
+    auto* search = f.item("ShortcutSearch");
+    search->forceActiveFocus();
+    QTRY_VERIFY(search->hasActiveFocus());
+    capture->forceActiveFocus();
+    QTRY_VERIFY(capture->hasActiveFocus());
+    QTest::keyClick(f.view, Qt::Key_Delete);
+    QCOMPARE(capture->property("sequence").toString(), QString());
+    QCOMPARE(search->property("text").toString(), QString());
     QTRY_VERIFY(f.count("ShortcutCommands") > 3);
     QCOMPARE(executions, 0);
     QCOMPARE(f.manager->commands().bindings(QStringLiteral("test.recorded")), original);
