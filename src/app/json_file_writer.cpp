@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "json_file_writer.hpp"
 
-#include <QDir>
-#include <QFileInfo>
+#include "common/save_file.hpp"
+
 #include <QJsonDocument>
 #include <QMutexLocker>
-#include <QSaveFile>
 #include <utility>
 
 namespace muxora {
@@ -48,11 +47,7 @@ void JsonFileWriter::writeWaiting()
 
 QString JsonFileWriter::write(const QJsonObject& contents) const
 {
-    QDir().mkpath(QFileInfo(path_).path());
-    QSaveFile file(path_);
-    if (!file.open(QIODevice::WriteOnly)) return file.errorString();
-    file.write(QJsonDocument(contents).toJson(QJsonDocument::Compact));
-    return file.commit() ? QString() : file.errorString(); // Reports a failed write too.
+    return saveFile(path_, QJsonDocument(contents).toJson(QJsonDocument::Compact));
 }
 
 } // namespace muxora

@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
+#include <memory>
 
 using namespace window_system;
 
@@ -48,6 +50,7 @@ private slots:
     void newFileExplainsItself();
     void errorsTellWhere();
     void writeFailureIsReported();
+    void aFileInUseForAMomentIsStillSaved();
     void portableAndVsCodeChordSpellingsAreAccepted();
     void removalRulesMatchExplicitArguments_data();
     void removalRulesMatchExplicitArguments();
@@ -60,7 +63,7 @@ void UserPreferencesTest::languageIsIndependentAndPreservesOtherSettings()
     QVERIFY(write(path, R"({"unrelated":{"fontSize":14},"workbench.language":"zh_CN"})"));
     muxora::UserPreferences preferences(root.path());
     QCOMPARE(preferences.language(), "zh_CN");
-    QVERIFY(preferences.saveLanguage("en"));
+    QVERIFY2(preferences.saveLanguage("en"), qPrintable(preferences.diagnostic()));
     const auto object = QJsonDocument::fromJson(read(path)).object();
     QCOMPARE(object.value("unrelated").toObject().value("fontSize").toInt(), 14);
     muxora::UserPreferences restarted(root.path());
@@ -71,6 +74,23 @@ void UserPreferencesTest::languageIsIndependentAndPreservesOtherSettings()
     QVERIFY(!QFileInfo::exists(root.filePath("window-layout.json")));
 }
 
+// As by a virus scanner, which has a look at each file that changed.
+void UserPreferencesTest::aFileInUseForAMomentIsStillSaved()
+{
+    QTemporaryDir root; QVERIFY(root.isValid());
+    const auto path = root.filePath("settings.json");
+    QVERIFY(write(path, R"({"workbench.language":"zh_CN"})"));
+    muxora::UserPreferences preferences(root.path());
+    QFile other(path);
+    QVERIFY(other.open(QIODevice::ReadOnly));
+    const std::unique_ptr<QThread> scanner(QThread::create([&other] { QThread::msleep(20); other.close(); }));
+    scanner->start();
+    const bool saved = preferences.saveLanguage("en");
+    scanner->wait();
+    QVERIFY2(saved, qPrintable(preferences.diagnostic()));
+    QVERIFY(read(path).contains("en"));
+}
+
 void UserPreferencesTest::interfaceChoicesPersistIndependentlyOfLayouts()
 {
     QTemporaryDir root; QVERIFY(root.isValid());
@@ -78,7 +98,7 @@ void UserPreferencesTest::interfaceChoicesPersistIndependentlyOfLayouts()
     QVERIFY(write(path, R"({"unrelated":true,"workbench.language":"zh_CN"})"));
     muxora::UserPreferences preferences(root.path());
     InterfaceAppearance value{"'First Font', Second Font, sans-serif", 17, 0.75};
-    QVERIFY(preferences.saveInterfaceAppearance(value));
+    QVERIFY2(preferences.saveInterfaceAppearance(value), qPrintable(preferences.diagnostic()));
     muxora::UserPreferences restarted(root.path());
     QVERIFY(restarted.interfaceAppearance() == value); QCOMPARE(restarted.language(), "zh_CN");
     QVERIFY(QJsonDocument::fromJson(read(path)).object().value("unrelated").toBool());

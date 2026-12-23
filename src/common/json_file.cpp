@@ -1,12 +1,13 @@
 #include "json_file.hpp"
 
+#include "save_file.hpp"
+
 #include <jsonc/jsonc.hpp>
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QStringDecoder>
 
 namespace muxora {
@@ -53,12 +54,10 @@ bool JsonFile::write(const QString& path, const QByteArray& bytes, QString* erro
         *error = QCoreApplication::translate("Muxora", "Cannot create the user configuration directory.");
         return false;
     }
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
-        *error = file.errorString();
-        return false;
-    }
-    return true;
+    const QString problem = saveFile(path, bytes);
+    if (!problem.isEmpty())
+        *error = problem;
+    return problem.isEmpty();
 }
 
 } // namespace muxora

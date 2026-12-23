@@ -100,7 +100,7 @@ if(BUILD_TESTING)
     set_tests_properties(muxora.state-paths PROPERTIES LABELS model)
 
     qt_add_executable(muxora-json-file-writer-test tests/json_file_writer_test.cpp json_file_writer.cpp json_file_writer.hpp)
-    target_link_libraries(muxora-json-file-writer-test PRIVATE Qt6::Core Qt6::Test WindowSystemTestEnvironment)
+    target_link_libraries(muxora-json-file-writer-test PRIVATE MuxoraCommon Qt6::Core Qt6::Test WindowSystemTestEnvironment)
     target_compile_features(muxora-json-file-writer-test PRIVATE cxx_std_20)
     target_include_directories(muxora-json-file-writer-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(muxora-json-file-writer-test PROPERTIES AUTOMOC ON)
