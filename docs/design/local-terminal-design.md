@@ -60,7 +60,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 ### 4.2 ConPTY 版本
 
-默认使用系统自带的 ConPTY。Windows Terminal 随包带有更新的 OpenConsole（MIT 许可，`microsoft/terminal`），终端序列的透传更完整。是否随 Muxora 分发 OpenConsole，在阶段 7.3 用同一组测试（Unicode 宽字符、鼠标、颜色、`vim`／`htop` 在 WSL 中的表现）对比后决定，结论写进 [现行决定](../decisions.md)。
+随包带微软单独发布的新版控制台程序（`conpty.dll` 和 `OpenConsole.exe`），不用系统自带的，和 Windows Terminal 一样，原因见 [现行决定](../decisions.md#windows-控制台程序随包带)。少了 `OpenConsole.exe` 时它会退回系统自带的，终端仍然能用。
 
 ## 5. 当前目录与文件面板
 

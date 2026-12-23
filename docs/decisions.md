@@ -22,6 +22,10 @@
 
 终端画面用自己的字形图集和着色器，不用 `QSGTextNode`。每个字符都有自己的格子和颜色，整屏经常一起变，而 `QSGTextNode` 每次都要重新排版整行：同样的内容，整屏重画要慢一个数量级，超过 144 Hz 一帧的时间。字形仍由 Qt 排版和光栅化，字体回退、组合字符和彩色表情因此和界面其他地方一致。
 
+## Windows 控制台程序随包带
+
+Windows 上的本地终端用微软单独发布的 `Microsoft.Windows.Console.ConPTY` 包（MIT），固定版本，和 Windows Terminal 自带一份是同一个做法。系统自带的那份只随 Windows 更新，比较旧，会改写程序输出的一部分控制序列，而且每台电脑不一样。它只在 `src/platform/windows/` 里用，其他系统用自己的伪终端。字符占几格由终端核心决定，创建时告诉它用同样的算法，否则光标会错位。
+
 ## SSH 用 libssh
 
 SSH 和 SFTP 用 libssh（LGPL，动态链接），经 vcpkg 固定版本。没有选 russh：功能相当，但要为它引入 Rust 工具链和一层 C 接口，而且仍是 0.x，接口还在变，安全公告也多。没有选 libssh2：很久没有新版本。

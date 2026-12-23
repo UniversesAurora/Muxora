@@ -23,6 +23,10 @@ int main(int argc, char** argv)
             GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info);
             std::cout << "size=" << info.srWindow.Right - info.srWindow.Left + 1 << "x"
                       << info.srWindow.Bottom - info.srWindow.Top + 1 << std::endl;
+        } else if (command == "row") {
+            CONSOLE_SCREEN_BUFFER_INFO info{};
+            GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info);
+            std::cout << "row=" << info.dwCursorPosition.Y - info.srWindow.Top << std::endl;
         } else if (command == "variable") {
             const char* value = std::getenv(argument.c_str());
             std::cout << "value=" << (value ? value : "") << std::endl;
@@ -30,6 +34,14 @@ int main(int argc, char** argv)
             char path[MAX_PATH];
             GetCurrentDirectoryA(MAX_PATH, path);
             std::cout << "directory=" << path << std::endl;
+        } else if (command == "width") {
+            // Wide, combined, and joined characters; the test has the same.
+            const std::wstring text = L"a\u4e2de\u0301\xd83d\xdc68\u200d\xd83d\xdc69\u2764\ufe0f";
+            const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+            WriteConsoleW(output, text.data(), DWORD(text.size()), nullptr, nullptr);
+            CONSOLE_SCREEN_BUFFER_INFO info{};
+            GetConsoleScreenBufferInfo(output, &info);
+            std::cout << "\nwidth=" << info.dwCursorPosition.X << std::endl;
         } else if (command == "print") {
             for (int i = 0; i < std::atoi(argument.c_str()); ++i)
                 std::cout << "line " << i << "\n";

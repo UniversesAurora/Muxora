@@ -9,6 +9,7 @@
 #include <QUuid>
 #include <algorithm>
 #include <atomic>
+#include <conpty.h>
 #include <mutex>
 #include <optional>
 #include <shellapi.h>
@@ -124,7 +125,7 @@ public:
         if (exitWait_)
             CloseThreadpoolWait(exitWait_);
         if (console_)
-            ClosePseudoConsole(console_);
+            ConptyClosePseudoConsole(console_);
     }
 
     // Returns what went wrong, or nothing.
@@ -136,8 +137,9 @@ public:
             return systemError(GetLastError());
         input_ = std::move(input->ours);
         output_ = std::move(output->ours);
-        const HRESULT created =
-            CreatePseudoConsole(toCoordinate(size), input->theirs.get(), output->theirs.get(), 0, &console_);
+        // The console and the terminal have to agree on how wide characters are.
+        const HRESULT created = ConptyCreatePseudoConsole(toCoordinate(size), input->theirs.get(), output->theirs.get(),
+                                                          PSEUDOCONSOLE_GLYPH_WIDTH_WCSWIDTH, &console_);
         if (FAILED(created))
             return systemError(DWORD(created));
 
@@ -183,7 +185,7 @@ public:
     {
         const std::lock_guard lock(consoleMutex_);
         if (console_)
-            ResizePseudoConsole(console_, toCoordinate(size));
+            ConptyResizePseudoConsole(console_, toCoordinate(size));
     }
 
     // May take a moment; not for the interface thread.
@@ -195,7 +197,7 @@ public:
             console = std::exchange(console_, nullptr);
         }
         if (console)
-            ClosePseudoConsole(console);
+            ConptyClosePseudoConsole(console);
     }
 
     void closeLater()

@@ -47,7 +47,7 @@ qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
     TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
     LUPDATE_TARGET muxora_lupdate OPTIONS -no-obsolete -locations none -source-language en)
 target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraSsh MuxoraSessions Jsonc Qt6::GuiPrivate)
-terminal_core_deploy(muxora)
+muxora_deploy_terminal(muxora)
 muxora_deploy_ssh(muxora)
 if(WIN32)
     target_link_libraries(muxora PRIVATE winmm)
@@ -115,7 +115,7 @@ if(BUILD_TESTING)
     target_compile_features(muxora-terminal-setup-test PRIVATE cxx_std_20)
     target_include_directories(muxora-terminal-setup-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(muxora-terminal-setup-test PROPERTIES AUTOMOC ON)
-    terminal_core_deploy(muxora-terminal-setup-test)
+    muxora_deploy_terminal(muxora-terminal-setup-test)
     window_system_add_desktop_test(muxora.terminal-setup muxora-terminal-setup-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-setup-results.txt,txt)
 
@@ -127,7 +127,7 @@ if(BUILD_TESTING)
     target_compile_features(muxora-ssh-setup-test PRIVATE cxx_std_20)
     target_include_directories(muxora-ssh-setup-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(muxora-ssh-setup-test PROPERTIES AUTOMOC ON)
-    terminal_core_deploy(muxora-ssh-setup-test)
+    muxora_deploy_terminal(muxora-ssh-setup-test)
     muxora_deploy_ssh(muxora-ssh-setup-test)
     window_system_add_desktop_test(muxora.ssh-setup muxora-ssh-setup-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/ssh-setup-results.txt,txt)

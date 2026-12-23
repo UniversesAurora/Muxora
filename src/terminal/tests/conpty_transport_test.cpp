@@ -37,6 +37,17 @@ int handleCount()
     return int(count);
 }
 
+// Programs that this one started, by name.
+int childCount(const QString& name)
+{
+    const auto snapshot = windows::ownFile(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+    PROCESSENTRY32W entry{sizeof(entry)};
+    int count = 0;
+    for (BOOL more = Process32FirstW(snapshot.get(), &entry); more; more = Process32NextW(snapshot.get(), &entry))
+        count += entry.th32ParentProcessID == GetCurrentProcessId() && name == QStringView(entry.szExeFile);
+    return count;
+}
+
 windows::UniqueHandle openProcess(qint64 id)
 {
     return windows::UniqueHandle(OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, DWORD(id)));
@@ -110,8 +121,11 @@ class ConptyTransportTest : public QObject {
 
 private slots:
     void talksToProgram();
+    void usesItsOwnConsole();
+    void agreesOnWidths();
     void passesEnvironmentAndDirectory();
     void resizes();
+    void agreesOnRowsAfterResizing();
     void reportsExitAfterLastOutput();
     void endsProgramsInTheConsole();
     void namesRunningPrograms();
@@ -129,6 +143,25 @@ void ConptyTransportTest::talksToProgram()
     QTRY_VERIFY(!session.answer(u"heard"_s).isEmpty());
     session.type(u"print 5000"_s);
     QTRY_VERIFY(session.text().contains(u"line 4999\nprinted"_s));
+}
+
+void ConptyTransportTest::usesItsOwnConsole()
+{
+    // Without the program beside it, the library quietly takes that of Windows.
+    const int before = childCount(u"OpenConsole.exe"_s);
+    Session session({child});
+    QTRY_VERIFY(session.text().contains(u"ready"));
+    QCOMPARE(childCount(u"OpenConsole.exe"_s), before + 1);
+}
+
+void ConptyTransportTest::agreesOnWidths()
+{
+    Session session({child});
+    session.type(u"width"_s);
+    QTRY_VERIFY(!session.answer(u"width"_s).isEmpty());
+    Terminal terminal({});
+    terminal.write(u"a\u4e2de\u0301\U0001f468\u200d\U0001f469\u2764\ufe0f"_s.toUtf8());
+    QCOMPARE(session.answer(u"width"_s).toInt(), terminal.frame().cursor.column);
 }
 
 void ConptyTransportTest::passesEnvironmentAndDirectory()
@@ -156,6 +189,27 @@ void ConptyTransportTest::resizes()
     session.transport->resize({100, 40, 8, 16});
     session.type(u"size"_s);
     QTRY_COMPARE(session.answer(u"size"_s), u"100x40"_s);
+}
+
+void ConptyTransportTest::agreesOnRowsAfterResizing()
+{
+    // Programs that move the cursor to a row would else draw over other text.
+    Session session({child});
+    session.type(u"print 100"_s);
+    QTRY_VERIFY(session.text().contains(u"line 99\nprinted"_s));
+    qsizetype asked = 0;
+    for (const Size size : {Size{80, 40, 8, 16}, Size{50, 40, 8, 16}, Size{50, 10, 8, 16}, Size{100, 30, 8, 16}}) {
+        session.terminal->access([size](Terminal& terminal) { terminal.resize(size); });
+        session.transport->resize(size);
+        session.type(u"size"_s);
+        QTRY_COMPARE(session.answer(u"size"_s), u"%1x%2"_s.arg(size.columns).arg(size.rows));
+        session.type(u"row"_s);
+        ++asked;
+        QTRY_COMPARE(session.text().count(u"\nrow="_s), asked);
+        // Its line break then took the cursor one row down, or scrolled.
+        QTRY_COMPARE(session.terminal->takeFrame().cursor.row,
+                     std::min(session.answer(u"row"_s).toInt() + 1, size.rows - 1));
+    }
 }
 
 void ConptyTransportTest::reportsExitAfterLastOutput()

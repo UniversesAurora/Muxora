@@ -58,10 +58,6 @@
 
 **测试**：只读配置的设置页没有可编辑的命令行字段。
 
-### 7.3f ConPTY 版本评估
-
-对比系统自带的 ConPTY 与微软单独发布的 `Microsoft.Windows.Console.ConPTY` 包（`conpty.dll` 和 `OpenConsole.exe`，MIT）：在 WSL 中运行 `vim`、`htop`、`tmux`，以及宽字符、组合字符、Emoji、鼠标、真彩色样例，记录差异。决定是否随 Muxora 分发它（需要同时更新部署清单和第三方声明），结论写进 [现行决定](../decisions.md)。
-
 ### 7.3g 管理员权限配置（后续）
 
 `elevate: true` 的配置在一个以管理员身份运行的新 Muxora 进程中打开（设计 §4.1）。需要先设计两个进程之间的布局与设置共享方式，再拆分步骤。
