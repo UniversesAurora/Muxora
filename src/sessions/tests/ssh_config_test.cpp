@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: MIT
+#include "sessions/ssh_config/ssh_config_writer.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimeZone>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <aclapi.h>
+#endif
+
+using namespace Qt::StringLiterals;
+using namespace muxora::ssh;
+
+namespace {
+const QString dev = u"dev"_s;
+const SetOption port{dev, {"Port", {"22"}}};
+
+void save(const QString& path, const QByteArray& bytes)
+{
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(bytes), bytes.size());
+}
+
+QByteArray load(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+} // namespace
+
+class SshConfigTest : public QObject {
+    Q_OBJECT
+private slots:
+    void roundTrip_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::newRow("empty stays empty") << QByteArray("");
+        QTest::newRow("no final LF after comment") << QByteArray("# note  ");
+        QTest::newRow("mixed endings and BOM") << QByteArray("\xef\xbb\xbfHost dev\r\n\n\tPort=22\r\n");
+        QTest::newRow("invalid UTF8 in directive") << QByteArray("X-Future \xff #\x80\n");
+        QTest::newRow("quotes and physical continuation") << QByteArray("Match exec 'x #'\n Include a\\ b \\\n next\n");
+    }
+
+    void roundTrip()
+    {
+        QFETCH(QByteArray, bytes);
+        QCOMPARE(Document::parse(bytes).toText(), bytes);
+    }
+
+    void edits_data()
+    {
+        QTest::addColumn<QByteArray>("before");
+        QTest::addColumn<QList<Operation>>("ops");
+        QTest::addColumn<QByteArray>("after");
+        const auto row = [](const char* name, QByteArray before, QList<Operation> ops, QByteArray after) {
+            QTest::newRow(name) << before << ops << after;
+        };
+        row("replace only first value", "Host dev\n pOrT = 1 #\xff\n Port 2", {port},
+            "Host dev\n pOrT = 22 #\xff\n Port 2");
+        row("inherit block style", "Host dev\r\n\tUSER=x", {port}, "Host dev\r\n\tUSER=x\r\n\tPORT=22");
+        row("use file majority", "Host dev\nHost *\n user=x\n port=1\n", {port},
+            "Host dev\n port=22\nHost *\n user=x\n port=1\n");
+        row("remove option only", "Host dev\n Port 1\n X a\n", {RemoveOption{dev,"Port"}}, "Host dev\n X a\n");
+        row("multiple identities", "Host dev\n", {SetOption{dev, {"IdentityFile", {"a","b"}}}},
+            "Host dev\n    IdentityFile a\n    IdentityFile b\n");
+        row("edit both", "Host dev b\n Port 1\n", {port}, "Host dev b\n Port 22\n");
+        row("split copies unknown lines", "Host dev b\n X a\n Port 1\n", {SplitAlias{dev}, port},
+            "Host dev\n X a\n Port 22\nHost b\n X a\n Port 1\n");
+        row("rename one", "Host dev b\nHost dev\n", {RenameHost{dev,u"x"_s,Scope::One,1}}, "Host dev b\nHost x\n");
+        row("rename all", "Host dev b\nHost dev\n", {RenameHost{dev,u"x"_s,Scope::All}}, "Host x b\nHost x\n");
+        row("remove attached comments", "# keep\n\n# old\nHost dev\n X a\n# next\nHost b\n",
+            {RemoveHost{dev}}, "# keep\n\n# next\nHost b\n");
+        row("remove quoted alias", "Host x 'dev'  y # n\n", {RemoveHost{dev}}, "Host x  y # n\n");
+        row("add before defaults", "Host b\nHost *\n", {AddHost{dev,{}}}, "Host b\nHost dev\nHost *\n");
+        row("global include after banner", "# hi\nHost dev\n", {InsertInclude{u"muxora/config"_s}},
+            "# hi\n# Added by Muxora for synced sessions (ssh.config.syncAppSessions).\nInclude muxora/config\nHost dev\n");
+        row("remove only owned pair", "Include muxora/config\n# Added by Muxora for synced sessions (ssh.config.syncAppSessions).\nInclude muxora/config\n",
+            {RemoveMuxoraInclude{}}, "Include muxora/config\n");
+    }
+
+    void edits()
+    {
+        QFETCH(QByteArray, before);
+        QFETCH(QList<Operation>, ops);
+        QFETCH(QByteArray, after);
+        Documents docs;
+        docs.root = u"config"_s;
+        docs.files.insert(docs.root, Document::parse(before));
+        const Plan result = plan(docs, ops);
+        QCOMPARE(result.issue, Issue::None);
+        QCOMPARE(result.changes.value(docs.root), after);
+    }
+
+    void renameScopeAndDuplicateCheck()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Host dev b\nHost dev\n");
+        const auto docs = Documents::read(path);
+        const auto request = plan(docs, {RenameHost{dev, u"new"_s}});
+        QCOMPARE(request.issue, Issue::ChooseScope);
+        QCOMPARE(request.occurrences.size(), 2);
+        QCOMPARE(request.alternatives.size(), 2);
+        QVERIFY(request.changes.isEmpty());
+        QCOMPARE(plan(docs, {AddHost{u"b"_s, {}}}).issue, Issue::Duplicate);
+        QCOMPARE(plan(docs, {AddHost{u"bad*"_s, {}}}).issue, Issue::InvalidAlias);
+    }
+
+    void earlierWildcardRequiresConsent()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Host d?? !dog\n Port 1\nHost dev\n Port 2\n");
+        const auto docs = Documents::read(path);
+        auto request = plan(docs, {port});
+        QCOMPARE(request.issue, Issue::NeedsMove);
+        QVERIFY(request.changes.isEmpty());
+        QCOMPARE(request.alternatives.size(), 1);
+        QCOMPARE(plan(docs, {request.alternatives.first(), port}).changes.value(path),
+                 "Host dev\n Port 22\nHost d?? !dog\n Port 1\n");
+    }
+
+    void includedBlockHasItsOwnLocation()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s), child = dir.filePath(u"part one"_s);
+        save(path, "Host * !dev\n Port 1\nHost *\n Include part\\ one\n");
+        save(child, "Match exec 'false'\n Port 3\nHost dev b\n Port 4\n");
+        const auto docs = Documents::read(path);
+        QCOMPARE(analyze(docs, dev, "port").value, "4");
+        const auto result = plan(docs, {port});
+        QCOMPARE(result.conditions.size(), 1);
+        QCOMPARE(result.shared, QStringList{u"b"_s});
+        QCOMPARE(result.changes.keys(), QStringList{child});
+        QCOMPARE(result.changes.value(child), "Match exec 'false'\n Port 3\nHost dev b\n Port 22\n");
+        QCOMPARE(plan(docs, {port}, {u"*one"_s}).issue, Issue::Protected);
+    }
+
+    void includeCreationAndOwnership()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        const WriteOptions opts{dir.filePath(u"backups"_s), 1, QDateTime::fromMSecsSinceEpoch(0, QTimeZone::UTC)};
+        const InsertInclude include{u"muxora/config"_s};
+        QCOMPARE(write(Documents::read(path), {include}, opts).status, Status::Written);
+        QCOMPARE(load(path), "# Added by Muxora for synced sessions (ssh.config.syncAppSessions).\nInclude muxora/config\n");
+        save(path, "Include ./muxora/config\n");
+        const auto docs = Documents::read(path);
+        QVERIFY(plan(docs, {include}).changes.isEmpty());
+        QVERIFY(plan(docs, {RemoveMuxoraInclude{}}).changes.isEmpty());
+    }
+
+    void splitCannotDeleteSingleHost()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Host dev\n User x\n");
+        const auto result = plan(Documents::read(path), {SplitAlias{dev}});
+        QVERIFY(result.issue != Issue::None);
+        QVERIFY(result.changes.isEmpty());
+    }
+
+    void corruptReplacementRestoresBackup()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        const QByteArray before = "Host dev\n Port 1\n# \xff";
+        save(path, before);
+        const WriteOptions opts{dir.filePath(u"backups"_s), 2, QDateTime::fromMSecsSinceEpoch(1000, QTimeZone::UTC)};
+        const auto result = write(Documents::read(path), {port}, opts,
+            [](const QString& target, const QByteArray& bytes, bool) {
+                save(target, bytes.left(5));
+                return true;
+            });
+        QCOMPARE(result.status, Status::VerificationFailed);
+        QCOMPARE(load(path), before);
+    }
+
+#ifdef Q_OS_WIN
+    void linkRemainsALink()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s), target = dir.filePath(u"dotfile"_s);
+        save(target, "Host dev\n Port 1\n");
+        if (!CreateSymbolicLinkW(path.toStdWString().c_str(), target.toStdWString().c_str(),
+                                SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)) {
+            if (GetLastError() == ERROR_PRIVILEGE_NOT_HELD)
+                QSKIP("Creating symlinks requires developer mode or the symlink privilege");
+            QFAIL("CreateSymbolicLinkW failed");
+        }
+        const WriteOptions opts{dir.filePath(u"backups"_s), 1, QDateTime::fromMSecsSinceEpoch(0, QTimeZone::UTC)};
+        QCOMPARE(write(Documents::read(path), {port}, opts).status, Status::Written);
+        QVERIFY(QFileInfo(path).isSymLink());
+        QCOMPARE(load(target), "Host dev\n Port 22\n");
+    }
+
+    void replacementKeepsExplicitAce()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Host dev\n Port 1\n");
+        auto name = path.toStdWString();
+        BYTE sid[SECURITY_MAX_SID_SIZE];
+        DWORD size = sizeof sid;
+        QVERIFY(CreateWellKnownSid(WinLocalServiceSid, nullptr, sid, &size));
+        EXPLICIT_ACCESSW entry{};
+        entry.grfAccessPermissions = FILE_READ_ATTRIBUTES;
+        entry.grfAccessMode = GRANT_ACCESS;
+        BuildTrusteeWithSidW(&entry.Trustee, sid);
+        PACL acl = nullptr, updated = nullptr;
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        auto read = [&] {
+            return GetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                         nullptr, nullptr, &acl, nullptr, &descriptor);
+        };
+        QCOMPARE(read(), DWORD(ERROR_SUCCESS));
+        QCOMPARE(SetEntriesInAclW(1, &entry, acl, &updated), DWORD(ERROR_SUCCESS));
+        LocalFree(descriptor);
+        QCOMPARE(SetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                      nullptr, nullptr, updated, nullptr), DWORD(ERROR_SUCCESS));
+        LocalFree(updated);
+        const WriteOptions opts{dir.filePath(u"backups"_s), 1, QDateTime::fromMSecsSinceEpoch(0, QTimeZone::UTC)};
+        QCOMPARE(write(Documents::read(path), {port}, opts).status, Status::Written);
+        QCOMPARE(read(), DWORD(ERROR_SUCCESS));
+        bool found = false;
+        for (DWORD i = 0; i < acl->AceCount; ++i) {
+            void* raw = nullptr;
+            QVERIFY(GetAce(acl, i, &raw));
+            auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
+            if (ace->Header.AceType == ACCESS_ALLOWED_ACE_TYPE && !(ace->Header.AceFlags & INHERITED_ACE)
+                && EqualSid(&ace->SidStart, sid) && (ace->Mask & FILE_READ_ATTRIBUTES))
+                found = true;
+        }
+        LocalFree(descriptor);
+        QVERIFY(found);
+    }
+#endif
+
+    void rebaseAndUndo()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Host dev\n Port 1\n");
+        const auto docs = Documents::read(path);
+        const WriteOptions opts{dir.filePath(u"backups"_s), 1, QDateTime::fromMSecsSinceEpoch(1234, QTimeZone::UTC)};
+        // Somebody else has changed the same value.
+        save(path, "Host dev\n Port 3\n");
+        const auto conflict = write(docs, {port}, opts);
+        QCOMPARE(conflict.status, Status::Conflict);
+        QCOMPARE(conflict.current.previous.first(), "3");
+        QCOMPARE(load(path), "Host dev\n Port 3\n");
+        const QByteArray latest = "\xef\xbb\xbfHost b\r\nHost dev\r\n Port 1\r\n User x";
+        save(path, latest);
+        QCOMPARE(write(docs, {port}, opts).status, Status::Written);
+        QCOMPARE(load(path), "\xef\xbb\xbfHost b\r\nHost dev\r\n Port 22\r\n User x");
+        QCOMPARE(undo(Documents::read(path), path, opts).status, Status::Written);
+        QCOMPARE(load(path), latest);
+        QCOMPARE(backups(path, opts.backupDirectory).size(), 1);
+    }
+};
+
+QTEST_GUILESS_MAIN(SshConfigTest)
+#include "ssh_config_test.moc"

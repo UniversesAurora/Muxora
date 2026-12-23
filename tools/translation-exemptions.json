@@ -69,7 +69,6 @@
   {"file": "src/terminal/shell_integration/shell_integration.cpp", "text": " -c \"eval \\\"$MUXORA_START\\\"\"", "count": 1, "reason": "Shell code."},
   {"file": "src/terminal/shell_integration/shell_integration.cpp", "text": " --exec sh", "count": 1, "reason": "Command line arguments."},
   {"file": "src/terminal/shell_integration/shell_integration.cpp", "text": " -NoExit -Command \"", "count": 1, "reason": "Command line arguments."},
-  {"file": "src/sessions/ssh_hosts.cpp", "text": "Host", "count": 1, "reason": "Keyword of the OpenSSH configuration, not UI text."},
-  {"file": "src/sessions/ssh_hosts.cpp", "text": "Include", "count": 1, "reason": "Keyword of the OpenSSH configuration, not UI text."},
+  {"file": "src/sessions/ssh_config/ssh_config_edit.cpp", "text": "# Added by Muxora for synced sessions (ssh.config.syncAppSessions).", "count": 1, "reason": "Written into the OpenSSH configuration and looked for there again, so it is the same in every language."},
   {"file": "src/app/user_preferences.cpp", "text": "{ \"key\": \"ctrl+k ctrl+t\", \"command\": \"terminal.new\", \"when\": \"!terminalFocus\" }", "count": 1, "reason": "Example rule in the syntax of the keybindings file, not UI text."}
 ]

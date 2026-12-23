@@ -1,0 +1,153 @@
+#include "ssh_config_writer.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QRegularExpression>
+#ifdef Q_OS_WIN
+#include "platform/windows/file_replace.hpp"
+#endif
+
+using namespace Qt::StringLiterals;
+
+namespace muxora::ssh {
+namespace {
+
+#ifdef Q_OS_WIN
+using windows::replaceFile;
+#else
+bool replaceFile(const QString& path, const QByteArray& bytes, bool)
+{
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+}
+#endif
+
+// Keep identically named files in separate directories without relying on timestamps.
+QDir backupDir(const QString& target, const QString& directory)
+{
+    const auto parent = QFileInfo(target).absolutePath().toUtf8().toBase64(QByteArray::Base64UrlEncoding);
+    return QDir(QDir(directory).filePath(QString::fromLatin1(parent)));
+}
+
+bool readBytes(const QString& file, QByteArray& bytes)
+{
+    QFile input(file);
+    if (!input.open(QIODevice::ReadOnly))
+        return false;
+    bytes = input.readAll();
+    return input.error() == QFile::NoError;
+}
+
+Result commit(const Documents& docs, Plan current, const WriteOptions& options, Replace replace)
+{
+    Result result{Status::Written, std::move(current), {}};
+    const auto& changes = result.current.changes;
+    QMap<QString, QString> saved;
+    for (auto it = changes.begin(); it != changes.end(); ++it) {
+        const QString target = docs.targets.value(it.key());
+        if (target.isEmpty())
+            continue;
+        const auto dir = backupDir(target, options.backupDirectory);
+        const auto base = QFileInfo(target).fileName() + u'-' + options.now.toUTC().toString(u"yyyyMMddHHmmsszzz");
+        int sequence = 0;
+        QString name;
+        do {
+            name = dir.filePath(base + u"-%1.bak"_s.arg(sequence++, 8, 10, QChar(u'0')));
+        } while (QFile::exists(name));
+        const auto bytes = docs.files.value(it.key()).toText();
+        QFile backup(name);
+        if (!dir.mkpath(u"."_s) || !backup.open(QIODevice::WriteOnly | QIODevice::NewOnly,
+                QFile::ReadOwner | QFile::WriteOwner))
+            return {Status::BackupFailed, result.current, {}};
+        if (backup.write(bytes) != bytes.size() || !backup.flush()) {
+            backup.remove();
+            return {Status::BackupFailed, result.current, {}};
+        }
+        saved.insert(it.key(), name);
+    }
+    for (auto it = changes.begin(); it != changes.end(); ++it) {
+        const auto target = docs.targets.value(it.key(), it.key());
+        if (!replace(target, it.value(), saved.contains(it.key()))) {
+            result.status = Status::ReplaceFailed;
+            break;
+        }
+        result.written << it.key();
+        QByteArray bytes;
+        if (!readBytes(it.key(), bytes) || Document::parse(bytes).toText() != it.value()) {
+            result.status = Status::VerificationFailed;
+            break;
+        }
+    }
+    if (result.status != Status::Written) {
+        for (const auto& file : std::as_const(result.written)) {
+            QByteArray bytes;
+            const bool restored = saved.contains(file)
+                ? readBytes(saved.value(file), bytes) && replaceFile(docs.targets.value(file), bytes, true)
+                : QFile::remove(file);
+            if (!restored)
+                result.status = Status::RestoreFailed;
+        }
+        return result;
+    }
+    for (const auto& file : std::as_const(result.written)) {
+        const auto names = backups(docs.targets.value(file, file), options.backupDirectory);
+        for (auto i = options.backupCount; i < names.size(); ++i) {
+            if (!QFile::remove(names[i]))
+                result.status = Status::BackupFailed;
+        }
+    }
+    return result;
+}
+
+} // namespace
+
+QStringList backups(const QString& target, const QString& directory)
+{
+    const auto dir = backupDir(target, directory);
+    const auto pattern = QRegularExpression(QRegularExpression::anchoredPattern(
+        QRegularExpression::escape(QFileInfo(target).fileName()) + uR"(-\d{17}-\d{8}\.bak)"_s));
+    QStringList paths;
+    for (const auto& name : dir.entryList({u"*.bak"_s}, QDir::Files | QDir::Hidden | QDir::NoSymLinks, QDir::Name | QDir::Reversed)) {
+        if (pattern.match(name).hasMatch())
+            paths << dir.filePath(name);
+    }
+    return paths;
+}
+
+Result write(const Documents& original, const QList<Operation>& operations, const WriteOptions& options,
+             Replace replace)
+{
+    const auto before = plan(original, operations, options.protectedFiles);
+    if (before.issue != Issue::None)
+        return {Status::Blocked, before, {}};
+    const auto latest = Documents::read(original.root);
+    auto current = plan(latest, operations, options.protectedFiles);
+    if (current.issue != Issue::None || current.conditions.size() != before.conditions.size()
+        || current.previous != before.previous
+        || current.shared != before.shared || current.changes.keys() != before.changes.keys())
+        return {Status::Conflict, current, {}};
+    for (const auto& file : current.changes.keys()) {
+        if (original.targets.value(file) != latest.targets.value(file))
+            return {Status::Conflict, current, {}};
+    }
+    return commit(latest, std::move(current), options, replace ? replace : replaceFile);
+}
+
+Result undo(const Documents& original, const QString& file, const WriteOptions& options)
+{
+    const auto latest = Documents::read(original.root);
+    if (!latest.unreadable.isEmpty() || !latest.targets.contains(file) || protectedFile(latest, file, options.protectedFiles))
+        return {Status::Blocked, {}, {}};
+    const auto target = latest.targets.value(file);
+    if (original.targets.value(file) != target || original.files.value(file).toText() != latest.files.value(file).toText())
+        return {Status::Conflict, {}, {}};
+    const auto names = backups(target, options.backupDirectory);
+    Plan restore;
+    if (names.isEmpty() || !readBytes(names.first(), restore.changes[file]))
+        return {Status::BackupFailed, {}, {}};
+    return commit(latest, std::move(restore), options, replaceFile);
+}
+
+} // namespace muxora::ssh

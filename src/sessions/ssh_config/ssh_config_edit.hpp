@@ -1,0 +1,57 @@
+#pragma once
+
+#include "ssh_config_document.hpp"
+#include <QByteArrayList>
+#include <variant>
+
+namespace muxora::ssh {
+
+struct Location {
+    QString file;
+    qsizetype block = -1;
+    qsizetype line = -1;
+    bool operator==(const Location&) const = default;
+};
+
+struct Analysis {
+    Location source, target;
+    bool shadowed = false;
+    QByteArray value;
+    QList<Location> definitions, conditions;
+};
+
+Analysis analyze(const Documents& docs, const QString& alias, const QByteArray& keyword);
+
+struct Option {
+    QByteArray keyword;
+    QList<QByteArray> values; // One SSH right-hand side per directive, including any quotes.
+};
+struct SetOption { QString alias; Option option; };
+struct RemoveOption { QString alias; QByteArray keyword; };
+struct AddHost { QString alias; QList<Option> options; QString file = {}; qsizetype position = -1; };
+enum class Scope { Ask, One, All };
+struct RenameHost { QString from, to; Scope scope = Scope::Ask; qsizetype occurrence = 0; };
+struct RemoveHost { QString alias; qsizetype occurrence = 0; };
+struct SplitAlias { QString alias; qsizetype occurrence = 0; };
+struct MoveBlockBefore { QString alias; Location before; qsizetype occurrence = 0; };
+struct InsertInclude { QString path; };
+struct RemoveMuxoraInclude { QString path = QStringLiteral("muxora/config"); };
+using Operation = std::variant<SetOption, RemoveOption, AddHost, RenameHost, RemoveHost,
+                               SplitAlias, MoveBlockBefore, InsertInclude, RemoveMuxoraInclude>;
+
+enum class Issue { None, Missing, InvalidAlias, Duplicate, Protected, NeedsMove, GlobalValue,
+                   ChooseScope, Unreadable, InvalidValue };
+struct Plan {
+    Issue issue = Issue::None;
+    QString file;
+    QMap<QString, QByteArray> changes;
+    QList<Location> conditions, occurrences;
+    QStringList shared;
+    QList<Operation> alternatives;
+    QList<QByteArray> previous; // Values touched, in operation order, for optimistic writes.
+};
+
+bool protectedFile(const Documents& docs, const QString& file, const QStringList& patterns);
+Plan plan(Documents docs, const QList<Operation>& operations, const QStringList& protectedFiles = {});
+
+} // namespace muxora::ssh
