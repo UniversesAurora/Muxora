@@ -4,7 +4,7 @@
 
 #include <terminal_core/shared_terminal.hpp>
 
-#include <QElapsedTimer>
+#include "common/retry_waits.hpp"
 #include <QObject>
 #include <QTimer>
 #include <atomic>
@@ -65,9 +65,8 @@ private:
     Connect connect_;
     std::function<bool(int)> retry_;
     QTimer retryTimer_;
-    int attempt_ = 0;
     std::atomic<bool> retrying_ = false;
-    QElapsedTimer opened_;
+    RetryWaits waits_;
     TransportEnd lastEnd_;
     terminal_core::Size size_;
     std::shared_ptr<terminal_core::SharedTerminal> terminal_;
