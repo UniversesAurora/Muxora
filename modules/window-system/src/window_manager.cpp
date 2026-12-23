@@ -119,6 +119,15 @@ bool WindowManager::setPaneState(PaneId pane, const QVariantMap& state)
     emit paneStateChanged(pane);
     return true;
 }
+bool WindowManager::setPaneTitle(PaneId pane, const QString& title)
+{
+    const auto found = d->descriptors.find(pane);
+    if (found == d->descriptors.end()) return false;
+    found->title = title;
+    const auto tab = d->model.tabForPane(pane);
+    if (d->updateTitle(tab)) emit tabTitleChanged(tab);
+    return true;
+}
 // Adds the tab to the model with its descriptor.
 TabId WindowManager::addTabRecord(WindowId window, const TabOptions& options, GroupId group, int insertionIndex)
 {
@@ -260,8 +269,7 @@ PaneId WindowManager::splitPane(TabId tab, PaneId pane, Placement placement)
 {
     const auto id = d->model.splitPane(tab, pane, placement);
     if (id.isNull()) return {};
-    auto descriptor = d->descriptors.value(pane); descriptor.title = d->model.tab(tab)->title;
-    d->descriptors.insert(id, descriptor);
+    d->descriptors.insert(id, d->descriptors.value(pane));
     // A layoutChanged listener may close the pane or destroy the manager.
     const QPointer<WindowManager> self(this);
     refresh();
@@ -577,6 +585,7 @@ bool WindowManager::activate(TabId tab, PaneId pane)
     if (!self) return false;
     if (pane.isNull() ? !d->model.activateTab(tab) : !d->model.activatePane(tab, pane)) return false;
     if (!d->directionalNavigation) d->navigationAnchor.reset();
+    d->updateTitle(tab);
     d->activeWindow = d->model.group(d->model.groupForTab(tab))->windowId;
     emit layoutChanged();
     return true;
@@ -729,6 +738,7 @@ void WindowManager::refresh()
         for (const auto pane : d->model.panes(it.key())) livePanes.insert(pane);
     for (auto it = d->descriptors.begin(); it != d->descriptors.end();)
         it = livePanes.contains(it.key()) ? std::next(it) : d->descriptors.erase(it);
+    for (const auto tab : d->model.tabs().keys()) d->updateTitle(tab);
     d->paneContextKeys.removeIf([&](const auto& entry) { return !livePanes.contains(entry.key()); });
     for (const auto id : d->options.keys()) if (!d->model.window(id)) {
         d->options.remove(id); d->viewStates.remove(id);

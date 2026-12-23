@@ -233,7 +233,7 @@ QJsonObject WindowManager::saveViewLayout() const
         windows.append(record);
     }
     for (auto it = d->descriptors.cbegin(); it != d->descriptors.cend(); ++it)
-        panes.append(QJsonObject{{"id", it.key().toString(QUuid::WithoutBraces)}, {"title", it->title},
+        panes.append(QJsonObject{{"id", it.key().toString(QUuid::WithoutBraces)}, {"title", it->title}, {"name", it->name},
             {"type", it->contentType}, {"state", QJsonObject::fromVariantMap(it->state)}, {"showIcon", it->showIcon},
             {"topBarSharing", it->topBarSharing == PaneBarSharing::Shared ? "shared" : "perPane"},
             {"bottomBarSharing", it->bottomBarSharing == PaneBarSharing::Shared ? "shared" : "perPane"}});
@@ -363,6 +363,7 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
         if (id.isNull() || descriptors.contains(id)) return {false, QCoreApplication::translate("WindowSystem", "Duplicate or invalid content ID")};
         TabOptions options{object.value("title").toString(), object.value("type").toString(),
             object.value("state").toObject().toVariantMap(), object.value("showIcon").toBool(true)};
+        options.name = object.value("name").toString();
         for (const bool top : {true, false}) {
             const auto key = top ? "topBarSharing" : "bottomBarSharing";
             const auto value = object.value(key);

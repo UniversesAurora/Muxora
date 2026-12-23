@@ -19,6 +19,10 @@ struct TabOptions {
     // Opens the tab at the end of this tab folder. Without one, a tab opened
     // beside the active tab joins the active tab's folder (tab strip design 12).
     QUuid folder;
+    // What the user calls the tab, shown instead of the title.
+    QString name;
+
+    [[nodiscard]] const QString& shownTitle() const { return name.isEmpty() ? title : name; }
 };
 
 struct ContentVisibilityChange {

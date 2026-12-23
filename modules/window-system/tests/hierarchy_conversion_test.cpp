@@ -34,6 +34,7 @@ class HierarchyConversionTest final : public QObject {
     void invalidConversionsAreAtomic();
     void extractingPaneCreatesATabInTheCurrentGroup();
     void commandsUseExplicitSourceAndTargetWithoutChangingSelectionFirst();
+    void tabsShowTheTitleOfTheirContentUntilTheyHaveAName();
 };
 
 void HierarchyConversionTest::groupToTabKeepsIdentityAndEveryOriginalPaneSubtree() {
@@ -194,6 +195,45 @@ void HierarchyConversionTest::commandsUseExplicitSourceAndTargetWithoutChangingS
     QVERIFY(manager.executeInContext("tab.moveIntoTab", context));
     QVERIFY(!manager.model().tab(source));
     QCOMPARE(manager.model().panes(target).size(), 2);
+}
+
+void HierarchyConversionTest::tabsShowTheTitleOfTheirContentUntilTheyHaveAName() {
+    WindowManager manager;
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, {"Shell", "test"});
+    const auto first = manager.model().tab(tab)->activePane;
+    const auto title = [&](TabId id) { return manager.model().tab(id)->title; };
+    QVERIFY(manager.setPaneTitle(first, "vim"));
+    QCOMPARE(title(tab), QStringLiteral("vim"));
+
+    // That of the active pane, whichever changes.
+    const auto second = manager.splitPane(tab, first, Placement::Right);
+    QVERIFY(manager.setPaneTitle(second, "top"));
+    QCOMPARE(title(tab), QStringLiteral("top"));
+    QVERIFY(manager.setPaneTitle(first, "less"));
+    QCOMPARE(title(tab), QStringLiteral("top"));
+    QVERIFY(manager.focusPane(tab, first));
+    QCOMPARE(title(tab), QStringLiteral("less"));
+
+    // A name stays, also when panes come and go or the layout is restored.
+    QVERIFY(manager.renameTab(tab, "Mine"));
+    QVERIFY(manager.setPaneTitle(first, "man"));
+    const auto other = manager.addTab(window, {"Other", "test"});
+    const auto third = manager.model().tab(other)->activePane;
+    QVERIFY(manager.movePane(other, third, tab, first, Placement::Bottom));
+    QCOMPARE(title(tab), QStringLiteral("Mine"));
+    WindowManager restored;
+    QVERIFY(restored.restoreLayout(manager.saveLayout()));
+    QVERIFY(restored.setPaneTitle(third, "still"));
+    QCOMPARE(restored.model().tab(tab)->title, QStringLiteral("Mine"));
+
+    // Without it the content is in charge again.
+    QVERIFY(manager.renameTab(tab, {}));
+    QVERIFY(manager.focusPane(tab, first));
+    QCOMPARE(title(tab), QStringLiteral("man"));
+    QVERIFY(manager.closePane(tab, first));
+    QVERIFY(title(tab) == QStringLiteral("top") || title(tab) == QStringLiteral("Other"));
+    QCOMPARE(title(tab), manager.paneOptions(manager.model().tab(tab)->activePane).title);
 }
 
 QTEST_MAIN(HierarchyConversionTest)

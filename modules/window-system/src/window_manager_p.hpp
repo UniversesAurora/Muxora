@@ -36,9 +36,17 @@ struct WindowManager::Private {
     {
         const auto live = descriptors.constFind(pane);
         return live != descriptors.cend() && live->title == saved.title && live->contentType == saved.contentType
-            && live->showIcon == saved.showIcon && live->topBarSharing == saved.topBarSharing
+            && live->name == saved.name && live->showIcon == saved.showIcon && live->topBarSharing == saved.topBarSharing
             && live->bottomBarSharing == saved.bottomBarSharing
             && QJsonObject::fromVariantMap(live->state) == QJsonObject::fromVariantMap(saved.state);
+    }
+    // The tab shows what the user calls it, or what its active content does.
+    // False when it does already.
+    bool updateTitle(TabId tab)
+    {
+        const auto* record = model.tab(tab);
+        const auto title = descriptors.value(record->activePane).shownTitle();
+        return record->title != title && model.renameTab(tab, title);
     }
     QVariantMap contextKeys;
     QHash<PaneId, QVariantMap> paneContextKeys;

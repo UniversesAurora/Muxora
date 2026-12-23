@@ -531,11 +531,14 @@ TabId LayoutModel::addTabToNewGroup(WindowId windowId, QString title, GroupId ta
 }
 OperationResult LayoutModel::renameTab(TabId id, QString title)
 {
-    return transact([&](LayoutModel& model) {
-        if (!model.tab(id)) return failure(QCoreApplication::translate("WindowSystem", "The tab does not exist."));
-        model.tabs_[id].title = std::move(title);
-        return success();
-    });
+    // Content may change its title many times a second. Nothing else depends
+    // on it, so there is no transaction.
+    const auto tab = tabs_.find(id);
+    if (tab == tabs_.end()) return failure(QCoreApplication::translate("WindowSystem", "The tab does not exist."));
+    tab->title = std::move(title);
+    ++revision_;
+    stateId_ = nextStateId();
+    return success();
 }
 // Activation fast path. It changes only the group's activeTab (a member of
 // that group), the window's activeGroup (a group of that window) and a fresh

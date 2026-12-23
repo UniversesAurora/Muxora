@@ -48,6 +48,8 @@ Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[�
 
 窗格内容在第一次显示时才由内容工厂创建，显示过的保留；附加栏可在内容工厂里设置，随页面一起显示。只要文字的栏用管理器的 `setTabTextBar()` / `setPaneTextBar()`，不必自己建界面。
 
+内容的标题变了就调用 `setPaneTitle()`，标签显示活动窗格的标题，不算布局改动。`renameTab()` 设的是用户起的名字，有名字就一直显示它，传空字符串恢复显示内容的标题；要显示的文字用 `TabOptions::shownTitle()` 取。
+
 `setContentVisibilityHandler()` 报告每个 Pane 的内容是否实际可见，供宿主释放 GPU 缓存这类只在显示时需要的资源。安装后先收到一次完整快照，之后每个事件循环最多一批；跨顶层窗口移动时在改挂前同步报告隐藏。哪些情况算显示、回调里能做什么，见 [通用窗口系统设计 §3.1](../../docs/design/window-system-design.md#31-标签视图与内容可见性)。
 
 Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用上下位置；Tab 的附加栏作为默认栏。`pinTab()` 只处理当前标签，`pinEdge()` 明确处理该侧全部标签。`setTabSticky()` 把标签置于本组标签栏最前面（与固定到侧栏无关），`isTabSticky()` 查询，尺寸由 `TabAppearance::stickySizing` 和 `shrinkStickyTitleWidth` 决定；模型中 `GroupRecord::stickyTabs` 是开头连续置顶的标签数，规则见 [标签栏设计 · 置顶标签](../../docs/design/tab-strip-design.md#5-置顶标签)。标签图标可通过 `TabOptions::showIcon` 或 `setTabIconVisible()` 控制；中央栏使用 `TabAppearance::showIcons`，固定和非固定侧栏使用 `showSidebarIcons`，开启时仍尊重单标签设置。

@@ -128,6 +128,11 @@ public:
     // and given to a pane split off from this one. Changes nothing on screen.
     bool setPaneState(PaneId pane, const QVariantMap& state);
     Q_SIGNAL void paneStateChanged(PaneId pane);
+    // What the content calls itself, as often as it likes. A tab without a
+    // name from the user shows that of its active pane.
+    bool setPaneTitle(PaneId pane, const QString& title);
+    // The tab shows another title; nothing else in the layout has changed.
+    Q_SIGNAL void tabTitleChanged(TabId tab);
     // Creates the sibling group without activating a temporary tab in the
     // original group. The stable ID is returned even if a synchronous
     // callback closes it or destroys us.
@@ -241,7 +246,8 @@ public:
     // The title, size and bar choices a window was created or restored with.
     [[nodiscard]] WindowOptions windowOptions(WindowId window) const;
     bool closeTab(TabId tab);
-    bool renameTab(TabId tab, QString title);
+    // Gives the tab a name. Without one it shows the title of its content.
+    bool renameTab(TabId tab, const QString& name);
     bool closePane(TabId tab, PaneId pane);
     bool closeTabs(const QVector<TabId>& tabs);
     bool requestCloseWindow(WindowId window);
@@ -420,6 +426,8 @@ private:
     void registerHierarchyCommands();
     bool prepareHierarchyBars(const QVector<QPair<TabId, PaneId>>& tabs);
     void usePerPaneBars(TabId tab);
+    // All panes belong to this tab now: they have its bars and its name.
+    void takeOver(TabId tab, const QString& name);
     void registerCustomChromeCommands();
     // The toolbar layout a window shows: its own for its current kind, or the
     // kind's profile, which the window keeps from then on.

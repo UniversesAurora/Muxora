@@ -67,7 +67,7 @@ windows.promoteToWorkbench(floating);
 | `WindowManager`、`QuickWorkspace` | 前者创建、激活、请求关闭、移动内容及获取布局快照；后者为每个模型窗口建 Quick 窗口，把输入转成对管理器的调用。 |
 | `WindowKind` 和窗口族 | 完整／轻量形态、唯一完整根、逻辑归属、升降级和改归属。 |
 | 类型转换／整窗移动 API | 保留稳定 ID，预检、预览并原子提交；取消和失败不关闭内容。 |
-| `TabOptions` | 标题、图标、内容类型和宿主状态引用；标签和窗格的 ID 稳定不变。 |
+| `TabOptions` | 内容的标题、用户起的名字（有就显示它）、图标、内容类型和宿主状态引用；标签和窗格的 ID 稳定不变。 |
 | `QuickWorkspace::ContentFactory` | 宿主按内容类型创建 `QQuickItem`；移动现有内容不重新调用创建流程。 |
 | `setCloseGuard()`、`pendingClose()`、`setContentVisibilityHandler()` | 关闭判断和内容可见性通知。要先问用户的判断先拒绝，用户同意后用 `pendingClose()` 给的函数重做同一次关闭，不阻塞事件循环。 |
 | `CommandRegistry` | 通用窗口命令与宿主业务命令的同一入口。 |

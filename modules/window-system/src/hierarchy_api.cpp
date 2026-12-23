@@ -10,6 +10,12 @@ bool WindowManager::prepareHierarchyBars(const QVector<QPair<TabId, PaneId>> &ta
     return bool(self);
 }
 
+void WindowManager::takeOver(TabId tab, const QString &name) {
+    usePerPaneBars(tab);
+    for (const auto pane : d->model.panes(tab))
+        d->descriptors[pane].name = name;
+}
+
 void WindowManager::usePerPaneBars(TabId tab) {
     for (const auto pane : d->model.panes(tab)) {
         auto &options = d->descriptors[pane];
@@ -48,8 +54,9 @@ bool WindowManager::moveTabIntoTab(TabId source, TabId target, PaneId targetPane
     if (!candidate.moveTabIntoTab(source, target, targetPane, placement))
         return false;
     const auto active = d->model.tab(source)->activePane;
+    const auto name = tabOptions(target).name;
     d->model = std::move(candidate);
-    usePerPaneBars(target);
+    takeOver(target, name);
     if (!prepareHierarchyBars({{source, active}}) || !self)
         return false;
     refresh();
@@ -67,8 +74,9 @@ bool WindowManager::moveGroupIntoTab(GroupId source, TabId target, PaneId target
     QVector<QPair<TabId, PaneId>> sources;
     for (const auto tab : d->model.group(source)->tabs)
         sources.append({tab, d->model.tab(tab)->activePane});
+    const auto name = tabOptions(target).name;
     d->model = std::move(candidate);
-    usePerPaneBars(target);
+    takeOver(target, name);
     if (!prepareHierarchyBars(sources) || !self)
         return false;
     refresh();
@@ -88,11 +96,10 @@ GroupId WindowManager::convertTabToGroup(TabId tab, Placement placement) {
     for (int index = 0; index < tabs.size(); ++index)
         if (tabs[index] != tab) {
             const auto pane = candidate.tab(tabs[index])->activePane;
-            const auto title = d->descriptors.value(pane).title;
-            candidate.renameTab(tabs[index],
-                                title.isEmpty() || title == candidate.tab(tab)->title
-                                    ? candidate.tab(tab)->title + QStringLiteral(" · %1").arg(index + 1)
-                                    : title);
+            auto &options = d->descriptors[pane];
+            const auto title = candidate.tab(tab)->title;
+            if (options.shownTitle().isEmpty() || options.shownTitle() == title)
+                (options.name.isEmpty() ? options.title : options.name) = title + QStringLiteral(" · %1").arg(index + 1);
         }
     d->model = std::move(candidate);
     for (const auto id : tabs)
@@ -114,9 +121,6 @@ TabId WindowManager::extractPaneToTab(TabId tab, PaneId pane) {
     const auto result = candidate.extractPane(tab, pane, candidate.groupForTab(tab));
     if (result.isNull())
         return {};
-    const auto title = d->descriptors.value(pane).title;
-    if (!title.isEmpty())
-        candidate.renameTab(result, title);
     d->model = std::move(candidate);
     usePerPaneBars(result);
     refresh();

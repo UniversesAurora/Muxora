@@ -140,6 +140,7 @@ bool WindowManager::movePane(TabId sourceTab, PaneId pane, TabId targetTab, Pane
     auto& descriptor = d->descriptors[pane];
     descriptor.topBarSharing = targetOptions.topBarSharing;
     descriptor.bottomBarSharing = targetOptions.bottomBarSharing;
+    descriptor.name = targetOptions.name;
     refresh();
     const auto targetWindow = d->model.group(d->model.groupForTab(targetTab))->windowId;
     if (targetWindow != sourceWindow) showWindow(targetWindow);
@@ -170,6 +171,7 @@ bool WindowManager::movePaneToWindow(TabId tab, PaneId pane, WindowId target, Pl
     auto& descriptor = d->descriptors[pane];
     descriptor.topBarSharing = targetOptions.topBarSharing;
     descriptor.bottomBarSharing = targetOptions.bottomBarSharing;
+    descriptor.name = targetOptions.name;
     refresh(); showWindow(target);
     return activateTab(destination) && focusPane(destination, pane);
 }

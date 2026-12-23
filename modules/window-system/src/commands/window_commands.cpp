@@ -406,7 +406,7 @@ void WindowManager::registerWindowCommands()
                 if (!d->model.tab(c.tab)) return false;
                 const auto* target = d->model.group(c.group);
                 if (!target || target->location == GroupLocation::AutoHide) return false;
-                auto options = d->descriptors.value(c.pane); options.title += QCoreApplication::translate("WindowSystem", " · New group");
+                auto options = d->descriptors.value(c.pane); (options.name.isEmpty() ? options.title : options.name) += QCoreApplication::translate("WindowSystem", " · New group");
                 return !addTabToNewGroup(c.window, options, c.group, direction.second).isNull();
             }, [this](const CommandContext& c) { const auto* group = d->model.group(c.group); return d->model.tab(c.tab) && group && group->location != GroupLocation::AutoHide; });
         add("pane.split." + direction.first, title(directionTitles.splitPane), "layout",

@@ -931,6 +931,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
     // Model changes often come from a strip's own input handler; rebuilding
     // there would replace the strip under it. One sync per event-loop turn.
     connect(&manager, &WindowManager::layoutChanged, this, &QuickWorkspace::requestSync);
+    connect(&manager, &WindowManager::tabTitleChanged, this, &QuickWorkspace::requestSync);
     connect(&manager, &WindowManager::commandsChanged, this, &QuickWorkspace::requestSync);
     connect(&d->bars, &quick::ContentBars::changed, this, &QuickWorkspace::requestSync);
     connect(&d->host, &quick::ContentHost::minimumChanged, this, &QuickWorkspace::requestSync);

@@ -66,7 +66,7 @@ void WindowManager::registerHierarchyCommands() {
                     for (int paneIndex = 0; paneIndex < panes.size(); ++paneIndex) {
                         QStringList path{windowCaption(window), groupDisplayName(id), d->model.tab(tab)->title};
                         if (panes.size() > 1) {
-                            const auto title = d->descriptors.value(panes[paneIndex]).title;
+                            const auto title = d->descriptors.value(panes[paneIndex]).shownTitle();
                             path.append(QCoreApplication::translate("WindowSystem", "Pane %1: %2")
                                             .arg(paneIndex + 1)
                                             .arg(title.isEmpty() ? d->model.tab(tab)->title : title));

@@ -403,8 +403,8 @@
         <translation>重命名标签…</translation>
     </message>
     <message>
-        <source>Tab name</source>
-        <translation>标签名称</translation>
+        <source>Tab name (empty: what its content is called)</source>
+        <translation>标签名称（留空则跟随内容）</translation>
     </message>
     <message>
         <source>Condition, position %1: %2</source>

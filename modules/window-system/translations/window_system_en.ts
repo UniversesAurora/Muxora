@@ -405,8 +405,8 @@
         <translation>Rename tab…</translation>
     </message>
     <message>
-        <source>Tab name</source>
-        <translation>Tab name</translation>
+        <source>Tab name (empty: what its content is called)</source>
+        <translation>Tab name (empty: what its content is called)</translation>
     </message>
     <message>
         <source>Condition, position %1: %2</source>

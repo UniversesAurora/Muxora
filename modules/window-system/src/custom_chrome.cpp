@@ -257,16 +257,11 @@ bool WindowManager::setStatusItemText(const QString &id, QString text, QString t
     return !self.isNull();
 }
 
-bool WindowManager::renameTab(TabId tab, QString title) {
-    if (title.size() > maximumTextLength)
+bool WindowManager::renameTab(TabId tab, const QString& name) {
+    if (!d->model.tab(tab) || name.size() > maximumTextLength)
         return false;
-    const auto panes = d->model.panes(tab);
-    const auto result = d->model.renameTab(tab, title);
-    if (!result)
-        return false;
-    for (const auto pane : panes)
-        if (d->descriptors.contains(pane))
-            d->descriptors[pane].title = title;
+    for (const auto pane : d->model.panes(tab))
+        d->descriptors[pane].name = name;
     refresh();
     return true;
 }
@@ -370,9 +365,9 @@ void WindowManager::registerCustomChromeCommands() {
                              return false;
                          const auto id = c.tab;
                          return askForText(*owner, c.window, QStringLiteral("RenameTabDialog"),
-                             QCoreApplication::translate("WindowSystem", "Rename tab…"), QCoreApplication::translate("WindowSystem", "Tab name"), tab->title,
+                             QCoreApplication::translate("WindowSystem", "Rename tab…"), QCoreApplication::translate("WindowSystem", "Tab name (empty: what its content is called)"), tab->title,
                              [owner, id] { return owner && owner->model().tab(id); },
-                             [owner, id](const QString& title) { if (owner) owner->renameTab(id, title); });
+                             [owner, id, shown = tab->title](const QString& name) { if (owner && name != shown) owner->renameTab(id, name); });
                      },
                      {QStringLiteral("layout"), QStringLiteral("tabAppearance")}});
 }
