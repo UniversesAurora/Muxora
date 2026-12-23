@@ -133,6 +133,17 @@ Rectangle {
         }
     }
 
+    Label {
+        objectName: "DialogProblem"
+        anchors.left: parent.left
+        anchors.leftMargin: root.margin
+        anchors.right: buttons.left
+        anchors.rightMargin: 12 * root.unit
+        anchors.verticalCenter: buttons.verticalCenter
+        maximumLineCount: 2
+        text: root.dialog.problem
+    }
+
     Row {
         id: buttons
         anchors.right: parent.right

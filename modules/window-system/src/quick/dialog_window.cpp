@@ -72,7 +72,8 @@ DialogWindow::~DialogWindow()
     if (finished_) finished_();
 }
 
-bool DialogWindow::acceptable() const { return !request_.acceptable || request_.acceptable(values_); }
+bool DialogWindow::acceptable() const { return problem().isEmpty() && (!request_.acceptable || request_.acceptable(values_)); }
+QString DialogWindow::problem() const { return request_.problem ? request_.problem(values_) : QString(); }
 QString DialogWindow::acceptText() const
 {
     return request_.acceptText.isEmpty() ? QCoreApplication::translate("WindowSystem", "OK") : request_.acceptText;

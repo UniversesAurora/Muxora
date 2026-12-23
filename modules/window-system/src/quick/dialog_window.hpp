@@ -27,6 +27,7 @@ class DialogWindow final : public QObject {
     // suffix, emptyText}
     Q_PROPERTY(QVariantList fields READ fields CONSTANT)
     Q_PROPERTY(bool acceptable READ acceptable NOTIFY valuesChanged)
+    Q_PROPERTY(QString problem READ problem NOTIFY valuesChanged)
     Q_PROPERTY(QString acceptText READ acceptText CONSTANT)
     Q_PROPERTY(QString cancelText READ cancelText CONSTANT)
     Q_PROPERTY(bool cancellable READ cancellable CONSTANT)
@@ -38,6 +39,7 @@ public:
     QString text() const { return request_.text; }
     QVariantList fields() const { return fields_; }
     bool acceptable() const;
+    QString problem() const;
     QString acceptText() const;
     QString cancelText() const;
     bool cancellable() const { return request_.cancellable; }

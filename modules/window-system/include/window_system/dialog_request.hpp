@@ -38,6 +38,9 @@ struct DialogRequest {
     QSize minimumSize;       // In logical pixels; empty to fit the content.
     // Whether the values can be accepted now; always when unset.
     std::function<bool(const QVariantMap& values)> acceptable;
+    // What is wrong with them, shown beside the buttons. They cannot be
+    // accepted until it is empty.
+    std::function<QString(const QVariantMap& values)> problem;
     // Checked as the layout changes; the dialog closes once it returns false.
     std::function<bool()> applies;
     std::function<void(const QVariantMap& values)> accepted;

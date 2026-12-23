@@ -93,6 +93,32 @@ private slots:
         QCOMPARE(w.manager.model().tab(w.manager.model().orderedTabs(w.window).last())->title, QStringLiteral("Notes"));
     }
 
+    void saysWhyItCannotBeAccepted()
+    {
+        Workspace w;
+        QVERIFY(w.show());
+        int accepted = 0;
+        DialogRequest request;
+        request.name = QStringLiteral("ProblemDialog");
+        request.fields = {{QStringLiteral("text"), QStringLiteral("Text"), DialogField::Kind::Text, QString()}};
+        request.problem = [](const QVariantMap& values) { return values.value("text").toString() == "a" ? QStringLiteral("No a") : QString(); };
+        request.accepted = [&](const QVariantMap&) { ++accepted; };
+        QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("ProblemDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        auto* problem = namedItem(dialog->contentItem(), QStringLiteral("DialogProblem"));
+        QTRY_VERIFY(namedItem(dialog->contentItem(), QStringLiteral("text"))->hasActiveFocus());
+        QTest::keyClick(dialog, 'a');
+        QCOMPARE(problem->property("text").toString(), QStringLiteral("No a"));
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QCOMPARE(accepted, 0);
+        QTest::keyClick(dialog, 'b');
+        QCOMPARE(problem->property("text").toString(), QString());
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QCOMPARE(accepted, 1);
+    }
+
     void retypingTheOriginalNumberSubmitsAllDigits_data()
     {
         QTest::addColumn<int>("original");
