@@ -1,7 +1,9 @@
 #include "ssh_login.hpp"
+#include "ppk_key.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <algorithm>
@@ -154,10 +156,16 @@ int SshLogin::withKeyFile(const QString& file, const QString& certificateFile)
     const QByteArray path = file.toUtf8();
     if (!certificateFile.isEmpty() && ssh_pki_import_cert_file(certificateFile.toUtf8(), &offered) != SSH_OK)
         return SSH_AUTH_DENIED;
-    if (ssh_pki_import_pubkey_file(path + ".pub", &publicKey) != SSH_OK
-        && ssh_pki_import_pubkey_file(path, &publicKey) != SSH_OK) {
+    std::optional<PpkKey> ppk;
+    if (QFile input(file); input.open(QIODevice::ReadOnly) && isPpk(input.peek(32))) {
+        ppk.emplace(input.readAll());
+        publicKey = ppk->publicKey();
+        if (!publicKey)
+            return SSH_AUTH_DENIED;
+    } else if (ssh_pki_import_pubkey_file(path + ".pub", &publicKey) != SSH_OK
+               && ssh_pki_import_pubkey_file(path, &publicKey) != SSH_OK) {
         // An encrypted key in an old format does not tell its public part.
-        if (!QFile::exists(file) || !(key = readKey(file)) || ssh_pki_export_privkey_to_pubkey(key, &publicKey) != SSH_OK)
+        if (!QFile::exists(file) || !(key = readKey(file, nullptr)) || ssh_pki_export_privkey_to_pubkey(key, &publicKey) != SSH_OK)
             return SSH_AUTH_DENIED;
     }
     if (offered && ssh_key_cmp(offered, publicKey, SSH_KEY_CMP_PUBLIC) != 0)
@@ -166,19 +174,25 @@ int SshLogin::withKeyFile(const QString& file, const QString& certificateFile)
         wait([&] { return ssh_userauth_try_publickey(session_, nullptr, offered ? offered : publicKey); });
     if (result != SSH_AUTH_SUCCESS)
         return result;
-    if (!key && !(key = readKey(file)))
+    if (!key && !(key = readKey(file, ppk ? &*ppk : nullptr)))
         return SSH_AUTH_DENIED;
     if (offered)
         ssh_pki_copy_cert_to_privkey(offered, key);
     return wait([&] { return ssh_userauth_publickey(session_, nullptr, key); });
 }
 
-ssh_key_struct* SshLogin::readKey(const QString& file)
+ssh_key_struct* SshLogin::readKey(const QString& file, const PpkKey* ppk)
 {
     const QByteArray path = file.toUtf8();
     ssh_key key = nullptr;
-    // Without a function to ask with, a key that needs a passphrase fails.
-    if (ssh_pki_import_privkey_file(path, nullptr, nullptr, nullptr, &key) == SSH_OK)
+    const auto attempt = [&](const QByteArray& passphrase) {
+        if (ppk)
+            return ppk->read(passphrase, key);
+        const char* password = passphrase.isNull() ? nullptr : passphrase.constData();
+        return ssh_pki_import_privkey_file(path, password, nullptr, nullptr, &key) == SSH_OK
+            ? KeyResult::Success : KeyResult::Passphrase;
+    };
+    if (attempt({}) != KeyResult::Passphrase)
         return key;
     SshQuestion question;
     question.title = QCoreApplication::translate("Muxora", "Passphrase of a private key");
@@ -193,9 +207,10 @@ ssh_key_struct* SshLogin::readKey(const QString& file)
             declined_ = false; // There may be other ways to log in.
             return nullptr;
         }
-        const bool right = ssh_pki_import_privkey_file(path, answer->texts.first().toUtf8(), nullptr, nullptr, &key) == SSH_OK;
-        judge(answer, right ? SSH_AUTH_SUCCESS : SSH_AUTH_DENIED);
-        if (right)
+        const QByteArray passphrase = answer->texts.first().toUtf8();
+        const KeyResult result = attempt(passphrase);
+        judge(answer, result == KeyResult::Success ? SSH_AUTH_SUCCESS : SSH_AUTH_DENIED);
+        if (result != KeyResult::Passphrase)
             return key;
         question.text = QDir::toNativeSeparators(file) + u"\n\n"_s
             + QCoreApplication::translate("Muxora", "That was not right. Try again.");

@@ -6,6 +6,8 @@ struct ssh_key_struct;
 
 namespace muxora {
 
+class PpkKey;
+
 // Proves to a server that is connected and trusted who the user is, in the
 // ways and the order that the configuration and the server allow.
 class SshLogin {
@@ -21,7 +23,7 @@ private:
     int withKeyFiles();
     int withKeyFile(const QString& file, const QString& certificateFile);
     // Asks for the passphrase if there is one. Null when it stays unknown.
-    ssh_key_struct* readKey(const QString& file);
+    ssh_key_struct* readKey(const QString& file, const PpkKey* ppk);
     int withAnswers();
     int withPassword();
     std::optional<SshAnswer> ask(const SshQuestion& question);

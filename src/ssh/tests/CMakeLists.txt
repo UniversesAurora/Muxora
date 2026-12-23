@@ -14,6 +14,7 @@ function(muxora_add_ssh_test name)
 endfunction()
 
 muxora_add_ssh_test(ssh-target)
+muxora_add_ssh_test(ppk-key)
 muxora_add_ssh_test(ssh-shell-transport ssh_test_server.cpp ssh_test_server.hpp)
 target_link_libraries(muxora-ssh-shell-transport-test PRIVATE Qt6::Network)
 muxora_add_ssh_test(ssh-tunnel ssh_test_server.cpp ssh_test_server.hpp)

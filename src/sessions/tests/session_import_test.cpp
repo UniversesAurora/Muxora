@@ -42,7 +42,7 @@ private slots:
         const auto result = session_import::putty(u"Software/"_s + key);
         QCOMPARE(result.otherKinds, 1);
         QCOMPARE(result.unusable, 1);
-        QCOMPARE(result.incomplete, QStringList{u"Build server"_s});
+        QVERIFY(result.incomplete.isEmpty());
         QCOMPARE(result.sessions.size(), 2);
         QCOMPARE(result.tree.size(), 2);
         QCOMPARE(result.sessions[1].target.text(), u"me@host"_s);

@@ -434,8 +434,8 @@ Ctrl+Shift+D     Move to floating window
         <translation>Left out, as they have no valid address: %1</translation>
     </message>
     <message>
-        <source>The key (.ppk) or the proxy of these does not work here and has to be changed: %1</source>
-        <translation>The key (.ppk) or the proxy of these does not work here and has to be changed: %1</translation>
+        <source>The proxy of these does not work here and has to be changed: %1</source>
+        <translation>The proxy of these does not work here and has to be changed: %1</translation>
     </message>
     <message>
         <source>Import sessions</source>

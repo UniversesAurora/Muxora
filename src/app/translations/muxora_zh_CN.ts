@@ -434,8 +434,8 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>没有有效地址而跳过：%1 个</translation>
     </message>
     <message>
-        <source>The key (.ppk) or the proxy of these does not work here and has to be changed: %1</source>
-        <translation>以下会话的密钥（.ppk）或代理在这里用不了，需要修改：%1</translation>
+        <source>The proxy of these does not work here and has to be changed: %1</source>
+        <translation>这些会话的代理在这里用不了，需要修改：%1</translation>
     </message>
     <message>
         <source>Import sessions</source>

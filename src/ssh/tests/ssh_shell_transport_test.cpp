@@ -548,6 +548,21 @@ private slots:
         QCOMPARE(client.questions().size(), 1);
     }
 
+    void usesAKeyOfPuTTY()
+    {
+        const QString file = QFINDTESTDATA("data/ppk/PuTTY3.Ed25519.Encrypted.Argon2i.12345.ppk");
+        SshTestServer::Accepts accepts;
+        QFile key(file);
+        QVERIFY(key.open(QIODevice::ReadOnly));
+        const QByteArrayList lines = key.readAll().split('\n');
+        accepts.publicKey = lines.at(4).trimmed() + lines.at(5).trimmed(); // Below "Public-Lines: 2".
+        serve(accepts);
+        configure("IdentityFile \"" + file.toUtf8() + "\"\n");
+        Client client(target(), {yes, QStringList{u"wrong"_s}, QStringList{u"12345"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+        QCOMPARE(client.questions().size(), 3);
+    }
+
     void obeysTheOrderOfMethods()
     {
         SshTestServer::Accepts accepts{"secret"};

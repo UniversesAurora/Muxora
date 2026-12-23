@@ -1,7 +1,9 @@
 # Shells on servers. libssh is dynamically linked, as its license asks.
 find_package(libssh 0.12 CONFIG REQUIRED GLOBAL)
+find_package(OpenSSL 3.2 REQUIRED COMPONENTS Crypto)
 
 add_library(MuxoraSsh STATIC
+    ppk_key.cpp ppk_key.hpp
     proxy_conversation.cpp proxy_conversation.hpp shell_command.cpp shell_command.hpp socket.hpp socket_win.cpp
     ssh_bridge.cpp ssh_bridge.hpp
     ssh_config.cpp ssh_config.hpp ssh_config_document.cpp ssh_config_document.hpp ssh_connection.cpp ssh_connection.hpp
@@ -10,7 +12,7 @@ add_library(MuxoraSsh STATIC
     ssh_target.cpp ssh_target.hpp ssh_tunnel.cpp ssh_tunnel.hpp)
 target_compile_features(MuxoraSsh PUBLIC cxx_std_20)
 target_include_directories(MuxoraSsh PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(MuxoraSsh PUBLIC TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon Qt6::Network ssh ws2_32)
+target_link_libraries(MuxoraSsh PUBLIC TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon Qt6::Network ssh OpenSSL::Crypto ws2_32)
 target_compile_definitions(MuxoraSsh PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
 
 if(MSVC)

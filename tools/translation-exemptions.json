@@ -103,5 +103,7 @@
   {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION] host", "count": 1, "reason": "A key of the files or the registry of the other program."},
   {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION:AUTHENTICATION] username", "count": 1, "reason": "A key of the files or the registry of the other program."},
   {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION] port", "count": 1, "reason": "A key of the files or the registry of the other program."},
-  {"file": "src/sessions/session_import.cpp", "text": "/NetSarang Computer", "count": 1, "reason": "A folder that the other program makes."}
+  {"file": "src/sessions/session_import.cpp", "text": "/NetSarang Computer", "count": 1, "reason": "A folder that the other program makes."},
+  {"file": "src/ssh/ppk_key.cpp", "text": "-----BEGIN OPENSSH PRIVATE KEY-----\n", "count": 1, "reason": "Part of the format of OpenSSH's keys."},
+  {"file": "src/ssh/ppk_key.cpp", "text": "\n-----END OPENSSH PRIVATE KEY-----\n", "count": 1, "reason": "Part of the format of OpenSSH's keys."}
 ]

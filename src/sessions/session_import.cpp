@@ -50,18 +50,16 @@ void add(Result& result, Session session, const QString& port, const QStringList
     result.sessions.append(std::move(session));
 }
 
-void useKey(Session& session, const QString& file, Result& result)
+void useKey(Session& session, const QString& file)
 {
     if (file.isEmpty())
         return;
     session.options.insert(u"IdentityFile"_s, QJsonArray{session_options::quoted(QDir::fromNativeSeparators(file))});
-    if (file.endsWith(".ppk"_L1, Qt::CaseInsensitive)) // PuTTY's own format.
-        result.incomplete << session.name;
 }
 
 void readPuttyOptions(Session& session, const QSettings& key, Result& result)
 {
-    useKey(session, key.value(u"PublicKeyFile"_s).toString(), result);
+    useKey(session, key.value(u"PublicKeyFile"_s).toString());
     const int interval = key.value(u"PingInterval"_s).toInt() * 60 + key.value(u"PingIntervalSecs"_s).toInt();
     if (interval > 0)
         session.options.insert(u"ServerAliveInterval"_s, QJsonArray{QString::number(interval)});
@@ -187,7 +185,7 @@ Result mobaXterm(const QString& fileName)
             jumps << SshTarget{.host = list(8)[i], .user = list(10).value(i), .port = list(9).value(i).toInt()}.text();
         if (!jumps.isEmpty())
             session.target.jumps = jumps;
-        useKey(session, fields.value(14).replace("_CurrentDrive_"_L1, "C"_L1), result);
+        useKey(session, fields.value(14).replace("_CurrentDrive_"_L1, "C"_L1));
         if (fields.value(19).toInt() != 0) // A proxy; which one a number means is not known.
             result.incomplete << name;
         add(result, std::move(session), fields.value(2), folders);

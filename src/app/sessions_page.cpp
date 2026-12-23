@@ -405,7 +405,7 @@ void SessionsPage::import(const QString& program, const session_import::Result& 
     if (found.unusable > 0)
         lines << QCoreApplication::translate("Muxora", "Left out, as they have no valid address: %1").arg(found.unusable);
     if (!found.incomplete.isEmpty())
-        lines << QString() << QCoreApplication::translate("Muxora", "The key (.ppk) or the proxy of these does not work here and has to be changed: %1").arg(found.incomplete.join(u", "_s));
+        lines << QString() << QCoreApplication::translate("Muxora", "The proxy of these does not work here and has to be changed: %1").arg(found.incomplete.join(u", "_s));
     DialogRequest request;
     request.name = u"ImportedDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "Import sessions");
