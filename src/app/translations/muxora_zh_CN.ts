@@ -1254,6 +1254,16 @@ Closing ends these programs.</source>
         <translation>%1 没有响应。</translation>
     </message>
     <message>
+        <source>The command of KnownHostsCommand failed: %1</source>
+        <translation>KnownHostsCommand 指定的命令失败：%1</translation>
+    </message>
+    <message>
+        <source>The host key of %1 has been revoked, so nothing was sent to it.
+The key: %2</source>
+        <translation>%1 的主机密钥已被吊销，因此没有向它发送任何内容。
+密钥：%2</translation>
+    </message>
+    <message>
         <source>The host key of %1 is not the one it had before. Somebody could be pretending to be this server, so nothing was sent to it.
 The key now: %2
 If you know why it changed, remove the old key from %3 and connect again.</source>
@@ -1378,6 +1388,10 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Invalid session folders or order.</source>
         <translation>会话文件夹或排序无效。</translation>
+    </message>
+    <message>
+        <source>Could not resolve host %1.</source>
+        <translation>找不到主机 %1。</translation>
     </message>
     <message>
         <source>Waiting for another login to %1…</source>

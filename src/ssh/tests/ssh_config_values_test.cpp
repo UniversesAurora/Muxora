@@ -16,6 +16,18 @@ class SshConfigValuesTest : public QObject {
 private slots:
     void init() { QVERIFY(directory_.isValid()); }
 
+    void asksACommand()
+    {
+        qputenv("MUXORA_TEST", "a b");
+        const auto restore = qScopeGuard([] { qunsetenv("MUXORA_TEST"); });
+        write(u"config"_s, "KnownHostsCommand cmd.exe /d /c echo %I %n %%n %X ${MUXORA_TEST}\n");
+        const auto config = SshConfig::resolve(box());
+        // What is put in is not looked at again.
+        const auto output = config.outputOf("knownhostscommand", {{u'I', u"%p"_s}}, {});
+        QVERIFY(output);
+        QCOMPARE(output->trimmed().replace('"', ""), QByteArray("%p box %n %X a b"));
+    }
+
     void takesWhatApplies_data()
     {
         QTest::addColumn<QByteArray>("config");
@@ -47,6 +59,43 @@ private slots:
         QTest::newRow("match all") << QByteArray("Host other\n Port 7\nMatch all\n Port 8\n") << QByteArray("port 8");
         QTest::newRow("match tagged") << QByteArray("Tag home\nMatch tagged work\n Port 7\nMatch tagged h*\n Port 8\n")
                                       << QByteArray("port 8");
+        QTest::newRow("local loopback in a list")
+            << QByteArray("Match !localnetwork 127.0.0.0/8\n Port 7\nMatch localnetwork 192.0.2.0/24,127.0.0.0/8\n Port 8\n")
+            << QByteArray("port 8");
+        QTest::newRow("canonical alone does not request a second pass")
+            << QByteArray("CanonicalizeHostname none\nMatch canonical\n Port 7\nMatch all\n Port 8\n")
+            << QByteArray("port 8");
+        QTest::newRow("canonical and final see the same new name")
+            << QByteArray("CanonicalizeHostname yes\nCanonicalDomains missing example\n"
+                          "Host box.example\n User one\n HostName other\n"
+                          "Match canonical host box.example originalhost box\n Port 7\nMatch final\n Compression yes\n")
+            << QByteArray("hostname box.example\nuser one\nport 7\ncompression yes");
+        QTest::newRow("permitted alias")
+            << QByteArray("CanonicalizeHostname yes\nCanonicalDomains example\n"
+                          "CanonicalizePermittedCNAMEs *.example:*.internal\nMatch canonical host real.internal\n Port 7\n")
+            << QByteArray("hostname real.internal\nport 7");
+        QTest::newRow("excluded alias")
+            << QByteArray("CanonicalizeHostname yes\nCanonicalDomains example\n"
+                          "CanonicalizePermittedCNAMEs *:!REAL.internal,*\n")
+            << QByteArray("hostname box.example");
+        QTest::newRow("absolute name")
+            << QByteArray("HostName box.example.\nCanonicalizeHostname yes\nCanonicalizeMaxDots 0\n")
+            << QByteArray("hostname box.example");
+        QTest::newRow("too many dots")
+            << QByteArray("HostName box.example\nCanonicalizeHostname yes\nCanonicalizeMaxDots 0\nCanonicalizeFallbackLocal no\n")
+            << QByteArray("hostname box.example");
+        QTest::newRow("proxy still reads twice")
+            << QByteArray("ProxyJump gateway\nCanonicalizeHostname yes\nCanonicalDomains example\nMatch canonical\n Port 7\n")
+            << QByteArray("hostname box\nport 7");
+        QTest::newRow("always with proxy")
+            << QByteArray("ProxyCommand tunnel\nCanonicalizeHostname always\nCanonicalDomains example\n")
+            << QByteArray("hostname box.example");
+        QTest::newRow("no local fallback")
+            << QByteArray("CanonicalizeHostname yes\nCanonicalDomains missing\nCanonicalizeFallbackLocal no\n")
+            << QByteArray("hostname ");
+        QTest::newRow("fallback uses permitted alias")
+            << QByteArray("CanonicalizeHostname yes\nCanonicalDomains none\nCanonicalizePermittedCNAMEs box:*.internal\n")
+            << QByteArray("hostname real.internal");
         QTest::newRow("match final")
             << QByteArray("HostName box.example.com\nMatch final host *.example.com\n Port 7\nHost *.example.com\n User one\n")
             << QByteArray("port 7\nuser one");
@@ -68,7 +117,9 @@ private slots:
         write(u"config"_s, config);
         write(u"parts/a"_s, "Host box\n User part\n");
         write(u"parts/b"_s, "Port 7\nHost other\n User other\n");
-        const SshConfig values = SshConfig::resolve(box());
+        const SshConfig values = SshConfig::resolve(box(), {}, [](const QString& name) {
+            return name == "box.example."_L1 || name == "box"_L1 ? u"real.internal"_s : QString();
+        });
         QMap<QByteArray, QStringList> wanted;
         for (const QByteArray& line : expected.split('\n'))
             wanted[line.left(line.indexOf(' '))] << QString::fromUtf8(line.mid(line.indexOf(' ') + 1));

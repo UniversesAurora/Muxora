@@ -68,6 +68,17 @@ Addresses lookUp(const QString& host, int port, const addrinfoW& hints, QString*
 
 } // namespace
 
+QString canonicalName(const QString& host)
+{
+    startWinsock();
+    addrinfoW hints{};
+    hints.ai_flags = AI_CANONNAME;
+    hints.ai_socktype = SOCK_STREAM;
+    QString error;
+    const auto found = lookUp(host, 0, hints, &error);
+    return found ? QString::fromWCharArray(found->ai_canonname) : QString();
+}
+
 Socket::~Socket()
 {
     if (handle_ != none)

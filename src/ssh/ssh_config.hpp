@@ -3,6 +3,7 @@
 #include "ssh_target.hpp"
 
 #include <QMap>
+#include <optional>
 #include <stop_token>
 
 namespace muxora {
@@ -13,9 +14,11 @@ namespace muxora {
 // exec, and it skips a third of the options everywhere.
 class SshConfig {
 public:
+    // Asks the resolver for the canonical name; null for a host it does not know.
+    using Lookup = QString (*)(const QString&);
     // Reads the files each time, since they may have changed. Runs what Match
-    // exec names, so only for a server that the user wants to connect to.
-    [[nodiscard]] static SshConfig resolve(const SshTarget& target, const std::stop_token& stop = {});
+    // exec names and looks up names, so not just to show something.
+    [[nodiscard]] static SshConfig resolve(const SshTarget& target, const std::stop_token& stop = {}, Lookup lookup = nullptr);
     // Where ssh keeps what is for all users of this computer.
     [[nodiscard]] static QString systemDirectory();
     // Holds the user's configuration, unless the target names another one.
@@ -37,7 +40,11 @@ public:
     [[nodiscard]] static int duration(const QString& text, int usual);
 
     // Puts in what stands for something else, such as %h for the host.
-    [[nodiscard]] QString expand(const QString& text) const;
+    // `more` is what only some options know.
+    [[nodiscard]] QString expand(const QString& text, const QMap<QChar, QString>& more = {}) const;
+    // Of the command that an option holds; nothing when it fails.
+    [[nodiscard]] std::optional<QByteArray> outputOf(const char* keyword, const QMap<QChar, QString>& tokens,
+                                                     const std::stop_token& stop) const;
     // And ~ and ${VARIABLES}, in an option that names a file.
     [[nodiscard]] QString expandPath(const QString& path) const;
 

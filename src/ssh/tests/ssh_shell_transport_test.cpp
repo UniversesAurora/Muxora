@@ -269,6 +269,53 @@ private slots:
         QVERIFY(!client.output().contains("welcome"));
     }
 
+    void trustsAKeyFromTheCommand()
+    {
+        serve({"secret"});
+        configure("StrictHostKeyChecking yes\n"
+                  "KnownHostsCommand cmd.exe /d /c if %I==HOSTNAME echo %H %t %K %f\n");
+        Client client(target(), {QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+        QVERIFY(!QFile::exists(directory_->filePath(u"known_hosts"_s)));
+    }
+
+    void refusesARevokedKeyEvenWhenKnown_data()
+    {
+        QTest::addColumn<bool>("command");
+        QTest::newRow("in the file") << false;
+        QTest::newRow("by the command") << true;
+    }
+    void refusesARevokedKeyEvenWhenKnown()
+    {
+        QFETCH(bool, command);
+        serve({"secret"});
+        Client first(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(first.output().contains("size"));
+        first.leave();
+        if (command) {
+            configure("KnownHostsCommand cmd.exe /d /c echo @revoked %H %t %K\n");
+        } else {
+            QFile known(directory_->filePath(u"known_hosts"_s));
+            QVERIFY(known.open(QIODevice::ReadWrite));
+            const QByteArray line = known.readAll();
+            known.write("@revoked " + line);
+        }
+        Client next(target());
+        QTRY_VERIFY(next.ended());
+        QVERIFY2(next.ended()->error.contains(u"revoked"_s), qPrintable(next.ended()->error));
+        QVERIFY(next.questions().isEmpty());
+    }
+
+    void refusesWhenTheCommandFails()
+    {
+        serve({"secret"});
+        configure("StrictHostKeyChecking no\nKnownHostsCommand cmd.exe /d /c exit 1\n");
+        Client client(target(), {QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.ended());
+        QVERIFY(client.ended()->error.contains(u"KnownHostsCommand"_s));
+        QCOMPARE(server_->logins(), 0);
+    }
+
     void remembersTheHostKey()
     {
         serve({"secret"});

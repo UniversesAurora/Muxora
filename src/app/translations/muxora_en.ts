@@ -1256,6 +1256,16 @@ Closing ends these programs.</translation>
         <translation>%1 did not answer.</translation>
     </message>
     <message>
+        <source>The command of KnownHostsCommand failed: %1</source>
+        <translation>The command of KnownHostsCommand failed: %1</translation>
+    </message>
+    <message>
+        <source>The host key of %1 has been revoked, so nothing was sent to it.
+The key: %2</source>
+        <translation>The host key of %1 has been revoked, so nothing was sent to it.
+The key: %2</translation>
+    </message>
+    <message>
         <source>The host key of %1 is not the one it had before. Somebody could be pretending to be this server, so nothing was sent to it.
 The key now: %2
 If you know why it changed, remove the old key from %3 and connect again.</source>
@@ -1380,6 +1390,10 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Invalid session folders or order.</source>
         <translation>Invalid session folders or order.</translation>
+    </message>
+    <message>
+        <source>Could not resolve host %1.</source>
+        <translation>Could not resolve host %1.</translation>
     </message>
     <message>
         <source>Waiting for another login to %1…</source>

@@ -35,6 +35,10 @@ std::list<Entry> entries;
 Use open(const SshTarget& target, const SshConnection::Login& login, SshError* error)
 {
     const SshConfig config = SshConfig::resolve(target, login.stop);
+    if (config.host().isEmpty()) {
+        *error = {QCoreApplication::translate("Muxora", "Could not resolve host %1.").arg(target.host), true};
+        return {};
+    }
     // One connection passes on ports for all. One that others only go through
     // does not, as with ssh.
     const bool named = std::ranges::any_of(std::array{"localforward", "remoteforward", "dynamicforward"},

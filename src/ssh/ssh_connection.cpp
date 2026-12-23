@@ -11,6 +11,7 @@
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <QDir>
+#include <QFile>
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <condition_variable>
@@ -63,6 +64,30 @@ constexpr Passed passed[] = {
 QString text(const char* utf8)
 {
     return QString::fromUtf8(utf8);
+}
+
+// What lines in the format of known_hosts say of the key of a host.
+enum class Listed { No, Yes, OtherKey, Revoked };
+
+Listed listed(const QByteArray& lines, const QString& host, ssh_key key)
+{
+    Listed result = Listed::No;
+    for (QByteArray line : lines.split('\n')) {
+        line = line.simplified();
+        const bool revoked = line.startsWith("@revoked ");
+        if (revoked)
+            line.remove(0, line.indexOf(' ') + 1);
+        ssh_knownhosts_entry* entry = nullptr;
+        if (ssh_known_hosts_parse_line(host.toUtf8().constData(), line.constData(), &entry) != SSH_OK)
+            continue;
+        const bool same = ssh_key_cmp(key, entry->publickey, SSH_KEY_CMP_PUBLIC) == 0;
+        ssh_knownhosts_entry_free(entry);
+        if (revoked && same)
+            return Listed::Revoked;
+        if (!revoked && result != Listed::Yes)
+            result = same ? Listed::Yes : Listed::OtherKey;
+    }
+    return result;
 }
 
 } // namespace
@@ -345,7 +370,9 @@ bool SshConnection::checkHostKey(const Login& login, QString* error, bool* decli
     size_t size = 0;
     ssh_get_publickey_hash(key, SSH_PUBLICKEY_HASH_SHA256, &hash, &size);
     char* written = ssh_get_fingerprint_hash(SSH_PUBLICKEY_HASH_SHA256, hash, size);
-    const QString fingerprint = text(ssh_key_type_to_char(ssh_key_type(key))) + u' ' + text(written);
+    const QString type = text(ssh_key_type_to_char(ssh_key_type(key)));
+    const QString digest = text(written);
+    const QString fingerprint = type + u' ' + digest;
     ssh_string_free_char(written);
     ssh_clean_pubkey_hash(&hash);
 
@@ -356,6 +383,37 @@ bool SshConnection::checkHostKey(const Login& login, QString* error, bool* decli
         const auto here = ssh_session_is_known_server(session_);
         if (here != SSH_KNOWN_HOSTS_NOT_FOUND && here != SSH_KNOWN_HOSTS_UNKNOWN)
             known = here;
+    }
+    const QString alias = config_.value("hostkeyalias");
+    const QString name = !alias.isEmpty() ? alias : config_.port() == 22 ? config_.host()
+                                                  : u"[%1]:%2"_s.arg(config_.host()).arg(config_.port());
+    bool revoked = false;
+    for (const QString& path : std::as_const(knownHosts_)) {
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly))
+            revoked = revoked || listed(file.readAll(), name, key) == Listed::Revoked; // libssh skips those.
+    }
+    if (const QString command = config_.value("knownhostscommand"); !command.isEmpty() && command != "none"_L1) {
+        char* encoded = nullptr;
+        ssh_pki_export_pubkey_base64(key, &encoded);
+        const auto lines = config_.outputOf("knownhostscommand", {{u'I', u"HOSTNAME"_s}, {u'H', name}, {u't', type},
+                                                                  {u'f', digest}, {u'K', text(encoded)}}, login.stop);
+        ssh_string_free_char(encoded);
+        if (!lines) {
+            *error = QCoreApplication::translate("Muxora", "The command of KnownHostsCommand failed: %1").arg(command);
+            return false;
+        }
+        const Listed here = listed(*lines, name, key);
+        revoked = revoked || here == Listed::Revoked;
+        if (here == Listed::Yes)
+            known = SSH_KNOWN_HOSTS_OK;
+        else if (here == Listed::OtherKey && known != SSH_KNOWN_HOSTS_OK)
+            known = SSH_KNOWN_HOSTS_CHANGED;
+    }
+    if (revoked) {
+        *error = QCoreApplication::translate("Muxora", "The host key of %1 has been revoked, so nothing was sent to it.\nThe key: %2")
+                     .arg(name_, fingerprint);
+        return false;
     }
     const QString strict = config_.value("stricthostkeychecking").toLower();
     switch (known) {

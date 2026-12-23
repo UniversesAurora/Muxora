@@ -46,6 +46,10 @@ struct TcpOptions {
     std::function<bool(const QHostAddress&)> allows; // Unset: all addresses.
 };
 
+// What the resolver calls a host in the end, behind its aliases; null when it
+// does not know the host. Waits.
+[[nodiscard]] QString canonicalName(const QString& host);
+
 // Tries the addresses of a host, each a little after the one before, until one
 // answers: where IPv6 does not work, waiting for it would take long. Waits, but
 // not for long once stopped.

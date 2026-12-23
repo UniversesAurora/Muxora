@@ -1,14 +1,19 @@
 #include "ssh_config.hpp"
 
+#include "common/answer.hpp"
 #include "shell_command.hpp"
+#include "socket.hpp"
 #include "ssh_config_document.hpp"
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QHostAddress>
+#include <QNetworkInterface>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSysInfo>
+#include <QThreadPool>
 
 using namespace Qt::StringLiterals;
 
@@ -60,13 +65,31 @@ bool matchesAny(const QString& text, const QStringList& patterns, Qt::CaseSensit
     return found;
 }
 
-// In the shell of the user, like ssh.
-bool succeeds(const QString& command, const std::stop_token& stop)
+bool onNetwork(const QString& list)
 {
-    QProcess process;
-    runInShell(process, command);
+    const auto addresses = QNetworkInterface::allAddresses();
+    for (const QString& cidr : list.split(u',')) {
+        const auto subnet = QHostAddress::parseSubnet(cidr);
+        for (const auto& address : addresses) {
+            if (address.isInSubnet(subnet))
+                return true;
+        }
+    }
+    return false;
+}
+
+// With the values of ${VARIABLES}.
+QString withVariables(QString text)
+{
+    static const QRegularExpression variable(u"\\$\\{([^}]+)\\}"_s);
+    for (auto match = variable.match(text); match.hasMatch(); match = variable.match(text, match.capturedStart()))
+        text.replace(match.capturedStart(), match.capturedLength(), qEnvironmentVariable(match.captured(1).toUtf8()));
+    return text;
+}
+
+bool succeeds(QProcess& process, const std::stop_token& stop)
+{
     process.setStandardInputFile(QProcess::nullDevice());
-    process.setStandardOutputFile(QProcess::nullDevice());
     process.setStandardErrorFile(QProcess::nullDevice());
     process.start();
     if (!process.waitForStarted())
@@ -85,7 +108,8 @@ bool succeeds(const QString& command, const std::stop_token& stop)
 
 class SshConfig::Reader {
 public:
-    Reader(SshConfig& config, const std::stop_token& stop) : config_(config), stop_(stop) {}
+    Reader(SshConfig& config, const std::stop_token& stop, Lookup lookup)
+        : config_(config), stop_(stop), lookup_(lookup) {}
 
     void read(const QList<ssh::Documents>& files)
     {
@@ -107,13 +131,79 @@ public:
     // Once more, for what only applies when the first time is over.
     void finish(const QList<ssh::Documents>& files)
     {
-        if (!wantsFinal_)
+        const QString mode = config_.value("canonicalizehostname").toLower();
+        const bool always = mode == "always"_L1;
+        const bool enabled = always || mode == "yes"_L1;
+        const QHostAddress address(config_.host_);
+        if (!address.isNull())
+            config_.host_ = address.toString();
+        else {
+            config_.host_ = config_.host_.toLower();
+            const auto proxy = [&](const char* key) {
+                const auto value = config_.value(key);
+                return !value.isEmpty() && value != "none"_L1;
+            };
+            const auto& target = config_.target_;
+            const bool throughProxy = target.jumps ? !target.jumps->isEmpty() : proxy("proxycommand") || proxy("proxyjump");
+            const bool direct = target.proxy.isEmpty() && !throughProxy;
+            if (enabled && (always || direct))
+                canonicalize(direct);
+        }
+        if ((!wantsFinal_ && !enabled) || config_.host_.isEmpty() || stop_.stop_requested())
             return;
         final_ = true;
         read(files);
     }
 
 private:
+    void canonicalize(bool direct)
+    {
+        QString& host = config_.host_;
+        const auto rules = config_.words("canonicalizepermittedcnames");
+        const auto resolve = [&](QString name) {
+            if (stop_.stop_requested())
+                return false;
+            auto answer = std::make_shared<Answer<QString>>();
+            QThreadPool::globalInstance()->start([answer, name, lookup = lookup_] { answer->give(lookup(name)); });
+            const auto cname = answer->wait(stop_);
+            if (!cname || cname->isNull() || stop_.stop_requested())
+                return false;
+            if (name.endsWith(u'.'))
+                name.chop(1);
+            host = name;
+            for (const auto& rule : rules) {
+                if (rule.contains(u':')
+                    && matchesAny(name, rule.section(u':', 0, 0).split(u','), Qt::CaseInsensitive)
+                    && matchesAny(*cname, rule.section(u':', 1).split(u','), Qt::CaseInsensitive)) {
+                    host = *cname;
+                    break;
+                }
+            }
+            return true;
+        };
+        const auto dots = config_.value("canonicalizemaxdots");
+        const bool anchored = host.endsWith(u'.');
+        if (anchored || host.count(u'.') <= (dots.isEmpty() ? 1 : dots.toInt())) {
+            if (anchored) {
+                if (resolve(host))
+                    return;
+            } else {
+                for (const auto& domain : config_.words("canonicaldomains")) {
+                    if (domain.toLower() == "none"_L1)
+                        break;
+                    if (resolve(host + u'.' + domain.toLower() + u'.'))
+                        return;
+                }
+            }
+            if (!config_.enabled("canonicalizefallbacklocal", true)) {
+                host.clear();
+                return;
+            }
+        }
+        if (!rules.isEmpty() && rules.first().toLower() != "none"_L1 && !resolve(host) && direct)
+            host.clear();
+    }
+
     void read(const ssh::Documents& documents, const QString& file, bool& applies)
     {
         // ssh ends with an error when files include each other.
@@ -202,9 +292,14 @@ private:
                     holds = isAny(config_.value("tag"));
                 else if (criterion == "sessiontype"_L1)
                     holds = isAny(u"shell"_s);
-                else if (criterion == "exec"_L1)
-                    holds = result && succeeds(config_.expand(value), stop_); // Not for nothing.
-                else
+                else if (criterion == "localnetwork"_L1)
+                    holds = result && onNetwork(value);
+                else if (criterion == "exec"_L1) {
+                    QProcess process; // In the shell of the user, like ssh.
+                    runInShell(process, config_.expand(value));
+                    process.setStandardOutputFile(QProcess::nullDevice());
+                    holds = result && succeeds(process, stop_); // Not for nothing.
+                } else
                     result = false; // Something new. Not even its opposite is known to hold.
             }
             result = result && holds != negated;
@@ -214,6 +309,8 @@ private:
 
     void nameHost()
     {
+        if (final_)
+            return;
         const QString named = config_.value("hostname");
         config_.host_ = config_.target_.host;
         if (!named.isEmpty())
@@ -222,6 +319,7 @@ private:
 
     SshConfig& config_;
     std::stop_token stop_;
+    Lookup lookup_;
     QSet<QString> reading_;
     bool wantsFinal_ = false;
     bool final_ = false;
@@ -241,7 +339,7 @@ QString SshConfig::userDirectory()
     return QDir::homePath() + u"/.ssh"_s;
 }
 
-SshConfig SshConfig::resolve(const SshTarget& target, const std::stop_token& stop)
+SshConfig SshConfig::resolve(const SshTarget& target, const std::stop_token& stop, Lookup lookup)
 {
     SshConfig config;
     config.target_ = target;
@@ -256,7 +354,7 @@ SshConfig SshConfig::resolve(const SshTarget& target, const std::stop_token& sto
         files = {ssh::Documents::read(target.directory + u"/config"_s)};
     for (const ssh::Documents& documents : files)
         config.unreadable_ << documents.unreadable;
-    Reader reader(config, stop);
+    Reader reader(config, stop, lookup ? lookup : canonicalName);
     for (const QString& directive : target.options)
         reader.read(ssh::Document::parse(directive.toUtf8()));
     reader.read(files);
@@ -300,7 +398,7 @@ int SshConfig::duration(const QString& text, int usual)
     return result;
 }
 
-QString SshConfig::expand(const QString& text) const
+QString SshConfig::expand(const QString& text, const QMap<QChar, QString>& more) const
 {
     if (!text.contains(u'%'))
         return text;
@@ -328,10 +426,23 @@ QString SshConfig::expand(const QString& text) const
             result += QString::fromLatin1(QCryptographicHash::hash(
                 (computer + host_ + QString::number(port()) + user() + jump).toUtf8(), QCryptographicHash::Sha1).toHex());
             break;
-        default: result += u'%'; result += token;
+        default: result += more.value(token, u'%' + QString(token));
         }
     }
     return result;
+}
+
+std::optional<QByteArray> SshConfig::outputOf(const char* keyword, const QMap<QChar, QString>& tokens, const std::stop_token& stop) const
+{
+    QStringList words = QProcess::splitCommand(value(keyword));
+    for (QString& word : words)
+        word = expand(withVariables(word), tokens);
+    QProcess process;
+    process.setProgram(words.takeFirst());
+    process.setArguments(words);
+    if (!succeeds(process, stop))
+        return std::nullopt;
+    return process.readAllStandardOutput();
 }
 
 QString SshConfig::remoteCommand() const
@@ -366,13 +477,10 @@ QStringList SshConfig::environment() const
 
 QString SshConfig::expandPath(const QString& path) const
 {
-    static const QRegularExpression variable(u"\\$\\{([^}]+)\\}"_s);
     QString result = path;
     if (result == "~"_L1 || result.startsWith("~/"_L1) || result.startsWith("~\\"_L1))
         result.replace(0, 1, QDir::homePath());
-    for (auto match = variable.match(result); match.hasMatch(); match = variable.match(result, match.capturedStart()))
-        result.replace(match.capturedStart(), match.capturedLength(), qEnvironmentVariable(match.captured(1).toUtf8()));
-    return QDir::fromNativeSeparators(expand(result));
+    return QDir::fromNativeSeparators(expand(withVariables(result)));
 }
 
 } // namespace muxora
