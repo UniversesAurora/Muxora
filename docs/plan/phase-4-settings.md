@@ -58,7 +58,6 @@
        SettingEditor editor;
        QVector<SettingEnumValue> enumValues;        // Enum
        QStringList tags;                            // 搜索用
-       bool requiresRestart = false;
        int order = 0;
        QString owner;                               // "window-system"、"muxora"、Lua 脚本名
    };
@@ -123,7 +122,6 @@
 3. 每行布局：标题、ID（灰色小字）、说明、控件；修改过的行在左侧显示 2 像素的强调色竖条，行尾齿轮按钮菜单：“重置此设置”“复制设置 ID”“复制为 JSON”。有了修改标记和重置之后，删掉说明里“默认隐藏”“默认开启”这类写默认值的句子（目前还有三处复选框说明）。
 4. 搜索：普通文字匹配标题、说明、ID、标签；`@modified` 只显示修改过的；`@id:<前缀>`；`@tag:<标签>`。保留分类树、点击定位和随滚动同步的现有行为。
 5. 顶部增加“打开 settings.json”按钮：模块发出信号 `settingsFileRequested()`（在 `WindowManager` 上），由宿主决定打开方式。
-6. `requiresRestart` 的设置修改后，行内显示“重启后生效”。
 7. 注册表增删设置（例如 Lua 重载）时，设置页增量更新对应行，不重建整页；滚动位置和搜索词保留。
 
 **测试**：所有现有设置页测试通过（同步使用设置 ID 查找控件）。新增：每种控件类型修改后注册表值正确；外部修改注册表后控件同步；`@modified` 过滤；重置；新增和删除设置时页面增量更新。
@@ -187,7 +185,7 @@
 1. **结构描述**：JSON Schema 的一个子集（`type`、`properties`、`enum` 加 `enumDescriptions`、`default`、`description`、`deprecationMessage`、`items`、`additionalProperties`）。`config_schemas` 在第一次需要时从设置注册表、命令注册表（含参数说明）、上下文键列表、颜色注册表生成，并在注册表变化时失效。
 2. **定位**：用 `modules/jsonc` 得到光标所在的路径（例如 `["window.newTabPosition"]` 或 `[3, "command"]`）以及光标处于键、值还是空位置。
 3. **补全**：按路径在结构描述中找到可用的键或值；插入完整的 `"键": 值`（值为默认值并选中）；`keybindings.json` 中 `command` 的值补全命令 ID（显示命令标题），`key` 的值补全按键名称，`when` 的值补全上下文键和运算符。
-4. **悬停说明**：键和值的标题、说明、类型、默认值、当前生效值、是否需要重启。
+4. **悬停说明**：键和值的标题、说明、类型、默认值、当前生效值。
 5. **诊断**：未知设置 ID 以灰色样式加提示；类型或取值错误用波浪下划线；JSON 语法错误；废弃的设置用删除线并提示替代项。解析在停止输入 200 毫秒后进行，大文件在后台线程解析。
 6. **快速修复**：未知设置名按编辑距离给出最接近的已知名称，`Ctrl+.` 替换。
 

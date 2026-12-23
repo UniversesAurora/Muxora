@@ -50,7 +50,7 @@ pwsh tools/build.ps1 -Configuration Release -Package
 pwsh tools/package.ps1
 ```
 
-给另一台电脑用时打成 `out/dist/Muxora-<版本>-windows-x64.7z`：解压到任何地方，运行 `muxora.exe`，不用另装东西。脚本会把压缩包解开、在没有开发环境的情况下启动一次，不跑测试。
+给另一台电脑用时打成 `out/dist/Muxora-<版本>-windows-x64.7z`：解压到任何地方，运行 `muxora.exe`，不用另装东西。`-Name` 换掉压缩包和里面文件夹的名字，`-OutputDirectory` 换掉存放的地方，同名的直接覆盖。脚本会把压缩包解开、在没有开发环境的情况下启动一次，不跑测试。
 
 两条命令装的是同一套文件，要带什么写在 `src/app/install.cmake`：CMake 的安装规则、Qt 自带的部署脚本和 CPack，加了运行时要用的文件就改那里。包里没有设置和布局，它们在系统规定的位置（[用户文件](design/settings-and-commands-design.md#83-界面语言)）；只有程序旁边有 `data/` 目录时才改存到那里，那是用户自己建的。
 

@@ -5,7 +5,7 @@
 ## 1. 原则
 
 1. **以成熟软件为标准，按需求取舍**：参照对象按用途分开：
-   - **视觉风格**：现代、带阴影的卡片，以标签栏和内容卡片为准，全部界面统一；不用 VS Code 那样的大色块。其余界面的样子由 [8.27](../plan/phase-8-ui-quality.md#827-整体外观重做) 定，本文里和它冲突的外观规定到时一起改。以后另有 Windows 7 Aero 风格的版本。
+   - **视觉风格**：现代、带阴影的卡片，以标签栏和内容卡片为准，全部界面统一；不用 VS Code 那样的大色块。其余界面的样子由 [8.27](../plan/phase-8-ui-quality.md#827-整体界面重做) 定，本文里和它冲突的外观规定到时一起改。以后另有 Windows 7 Aero 风格的版本。
    - **页面与窗口的布局**：参考现代软件：VS Code（设置编辑器、快捷键编辑器、命令面板、JSON 配置文件）、Windows Terminal 的设置界面、Tabby、Termius 等。选最方便操作、最符合 Muxora 风格、好看的做法。
    - **功能**：Xshell、MobaXterm、SecureCRT 等老牌会话管理软件的**功能**要实现全（会话属性、隧道、登录脚本、文件传输等），它们的分类方式（例如会话属性页左侧的类别划分）可以参考；但它们的**界面和页面布局比较老，不照搬**，按上一条用现代方式重新设计。
    - **终端能力**：Windows Terminal、Ghostty、iTerm2、Alacritty、Tabby 等。Ghostty 以配置文件为主，没有完整的图形设置界面，主要参考它的终端能力和简洁的视觉。
@@ -215,7 +215,7 @@ Windows 界面字体使用公开的 `QFont::PreferNoHinting`，让 DirectWrite �
 - 每项：分类路径（`descriptionForeground`）+ 标题（半粗）在第一行；说明在第二行；控件在说明下方；设置 ID 在悬停时显示在齿轮菜单的“复制设置 ID”中，不在每行常驻。
 - 悬停整行背景 `settings.rowHoverBackground`；键盘聚焦行有 `settings.focusedRowBorder` 外框。
 - 搜索：输入即过滤，匹配文字高亮；支持 `@modified`、`@id:`、`@tag:`；搜索框右侧有过滤器按钮，下拉中列出这些过滤器（用户不用记语法）。
-- 修改立即生效；需要重启的项在控件旁显示提示。
+- 修改立即生效，见 [全局设置](settings-and-commands-design.md#3-全局设置与编辑)。
 
 ### 4.10 快捷键编辑器（参照 VS Code 键盘快捷方式编辑器）
 
