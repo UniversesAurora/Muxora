@@ -27,6 +27,13 @@ int fontStyle(const Cell& cell)
         | (cell.attributes & Cell::Italic ? GlyphAtlas::Italic : 0);
 }
 
+// An accent alone sits on a space.
+bool isBlank(const Row& row, int column)
+{
+    const char32_t character = row.cells.at(column).character;
+    return (character == 0 || character == ' ') && !row.clusters.contains(column);
+}
+
 } // namespace
 
 ShownColors shownColors(const Cell& cell, bool selected, const RowColors& colors)
@@ -84,7 +91,7 @@ void RowBuilder::addRow(const Row& row, bool blinkOn, int cursorColumn)
         if (cell.columns == 0 || (cell.attributes & hidden))
             continue;
         const bool lines = cell.underline != Underline::None || cell.attributes & (Cell::StrikeOut | Cell::Overline);
-        if ((cell.character == 0 || cell.character == ' ') && !lines)
+        if (isBlank(row, column) && !lines)
             continue;
         const Rgb color = shownColors(cell, selected(column), colors_).foreground;
         if (const quint32 ligature = ligatures.at(column); ligature == GlyphAtlas::unchanged)
@@ -109,7 +116,7 @@ void RowBuilder::addCell(const Row& row, int column, const ShownColors& colors)
 void RowBuilder::addText(const Row& row, int column, Rgb color)
 {
     const Cell& cell = row.cells.at(column);
-    if (cell.character == 0 || cell.character == ' ')
+    if (isBlank(row, column))
         return;
     const int style = fontStyle(cell);
     const auto cluster = row.clusters.constFind(column);
@@ -129,8 +136,10 @@ QList<quint32> RowBuilder::findLigatures(const Row& row, int cursorColumn)
     const auto selected = [&](int column) { return column >= row.selectionStart && column <= row.selectionEnd; };
     // A ligature is drawn in one piece, so what it covers has to look alike.
     const auto alike = [&](int a, int b) {
-        return row.cells.at(a).attributes == row.cells.at(b).attributes
-            && row.cells.at(a).foreground == row.cells.at(b).foreground && selected(a) == selected(b);
+        const Cell& left = row.cells.at(a);
+        const Cell& right = row.cells.at(b);
+        return left.attributes == right.attributes && selected(a) == selected(b)
+            && shownColors(left, selected(a), colors_).foreground == shownColors(right, selected(b), colors_).foreground;
     };
     QString word;
     for (int column = 0; column < row.cells.size(); column += std::max<int>(1, int(word.size()))) {
@@ -181,7 +190,7 @@ void RowBuilder::addLines(const Cell& cell, int column, Rgb color)
     case Underline::Dashed: {
         // Two dashes a cell, so that they line up across cells.
         const int dash = std::max(1, metrics.width / 4);
-        for (int x = dash / 2; x < width; x += metrics.width / 2)
+        for (int x = dash / 2; x < width; x += std::max(1, metrics.width / 2))
             addRectangle({left + x, y, std::min(dash, width - x), line}, underline);
         break;
     }

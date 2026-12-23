@@ -31,6 +31,9 @@ private slots:
     void drawsColors();
     void drawsText();
     void drawsWideAndColoredText();
+    void drawsAccentsOnSpaces();
+    void drawsAtAnyFontSize_data();
+    void drawsAtAnyFontSize();
     void joinsLinesAndBlocks();
     void takesLinesFromTheFont();
     void drawsLigatures();
@@ -207,6 +210,37 @@ void TerminalViewTest::drawsWideAndColoredText()
     QVERIFY(cells(picture(), 4, 1) != cells(image, 4, 0));
 }
 
+void TerminalViewTest::drawsAccentsOnSpaces()
+{
+    write(u"\x1b[?25l \u0301"_s.toUtf8());
+    const QImage image = picture();
+    const QImage cell = cells(image, 0, 0);
+    // An accent may be too thin for a pixel of the full colour.
+    QVERIFY(count(cell, paper) < cell.width() * cell.height());
+    QCOMPARE(count(cells(image, 1, 0), paper), cell.width() * cell.height());
+}
+
+void TerminalViewTest::drawsAtAnyFontSize_data()
+{
+    QTest::addColumn<int>("pixels");
+    QTest::newRow("a pixel") << 1;
+    QTest::newRow("a letter larger than the first atlas") << 1500;
+    QTest::newRow("a letter larger than any atlas") << 9000;
+}
+
+// However unreadable, it must neither hang nor write where it may not.
+void TerminalViewTest::drawsAtAnyFontSize()
+{
+    QFETCH(int, pixels);
+    QFont font = view_->font();
+    font.setPixelSize(pixels);
+    view_->setFont(font);
+    write(u"\x1b[?25l\x1b[4:5m\u2588\u2588"_s.toUtf8());
+    const QImage image = picture();
+    if (pixels < 4000)
+        QVERIFY(count(image, ink) > 0);
+}
+
 void TerminalViewTest::joinsLinesAndBlocks()
 {
     write(u"\x1b[?25l\u2502\u2500\u2500\u2588\u2580\u2584\r\n\u2502 \u2591"_s.toUtf8());
@@ -252,7 +286,8 @@ void TerminalViewTest::drawsLigatures()
         QSKIP("Needs the font Cascadia Code, which comes with Windows 11.");
     font.setPixelSize(24);
     view_->setFont(font);
-    write("\x1b[?25la->b\r\n->\r\n\x1b[31m-\x1b[32m>");
+    // The last two have their background for a colour.
+    write("\x1b[?25la->b\r\n->\r\n\x1b[31m-\x1b[32m>\r\n\x1b[0;7;41m-\x1b[42m>");
     const QImage plain = picture();
     view_->setGlyphOptions({.ligatures = true});
     QImage image = picture();
@@ -262,6 +297,7 @@ void TerminalViewTest::drawsLigatures()
     QCOMPARE(cells(image, 0, 0), cells(plain, 0, 0));
     QCOMPARE(cells(image, 3, 0), cells(plain, 3, 0));
     QCOMPARE(cells(image, 0, 2, 2), cells(plain, 0, 2, 2));
+    QCOMPARE(cells(image, 0, 3, 2), cells(plain, 0, 3, 2));
 
     // The cursor on the second character: the first shows as it is.
     write("\x1b[?25h\x1b[1;3H");
@@ -568,6 +604,13 @@ void TerminalViewTest::scrollsWithWheel()
     write("\x1b[?1049h");
     turn(120);
     QCOMPARE(sent_, QByteArray("\x1b[A").repeated(lines));
+    // One with the mouse gets nothing while Shift keeps the mouse from it.
+    write("\x1b[?1000h");
+    sent_.clear();
+    turn(120, Qt::ShiftModifier);
+    QCOMPARE(sent_, "");
+    turn(120);
+    QVERIFY(!sent_.isEmpty());
 }
 
 void TerminalViewTest::showsComposedText()
@@ -604,13 +647,6 @@ void TerminalViewTest::dropsNodesWhenHidden()
 }
 
 void TerminalViewTest::showsOutputFromAnotherThread()
-    // One with the mouse gets nothing while Shift keeps the mouse from it.
-    write("\x1b[?1000h");
-    sent_.clear();
-    turn(120, Qt::ShiftModifier);
-    QCOMPARE(sent_, "");
-    turn(120);
-    QVERIFY(!sent_.isEmpty());
 {
     const std::unique_ptr<QThread> writer(QThread::create([this] {
         for (int i = 0; i < 2000; ++i)

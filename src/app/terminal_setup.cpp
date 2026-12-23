@@ -33,7 +33,7 @@ QFont adjusted(QFont font, const TerminalSettings& settings)
         families << family.trimmed();
     font.setFamilies(families + font.families());
     if (settings.fontSize > 0)
-        font.setPointSizeF(settings.fontSize);
+        font.setPointSizeF(std::clamp(settings.fontSize, 1.0, 128.0)); // As Windows Terminal.
     for (auto feature = settings.fontFeatures.begin(); feature != settings.fontFeatures.end(); ++feature) {
         if (const auto tag = QFont::Tag::fromString(feature.key()))
             font.setFeature(*tag, quint32(feature.value().toInt()));

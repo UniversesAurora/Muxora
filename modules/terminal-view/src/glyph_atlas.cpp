@@ -279,12 +279,14 @@ Glyph GlyphAtlas::ligature(const Face& face, quint32 index, int style)
 
 Glyph GlyphAtlas::draw(const Face& face, const QString& text, int style, int columns)
 {
-    // Slanted letters and symbols reach a little into the neighbouring cells.
-    const int margin = face.metrics.width / 2;
     const int width = face.metrics.width * columns;
+    // An accent alone, on a space, may be anywhere next to it.
+    const bool accent = text.startsWith(u' ');
+    // Slanted letters and symbols reach a little into the neighbouring cells.
+    const int margin = accent ? width : face.metrics.width / 2;
     const char32_t character = text.size() == 1 ? text.front().unicode() : 0;
     const bool box = face.options.builtin && drawsBoxGlyph(character);
-    return store(face, {width + 2 * margin, face.metrics.height}, margin, [&](QImage& image) {
+    Glyph drawn = store(face, {width + 2 * margin, face.metrics.height}, margin, [&](QImage& image) {
         if (box) {
             QPainter painter(&image);
             painter.translate(margin, 0);
@@ -294,6 +296,9 @@ Glyph GlyphAtlas::draw(const Face& face, const QString& text, int style, int col
             drawText(image, face, text, style, width, margin);
         }
     });
+    if (accent)
+        drawn.offset.setX((width - drawn.source.width()) / 2);
+    return drawn;
 }
 
 template<typename Paint>
@@ -328,14 +333,14 @@ Glyph GlyphAtlas::store(const Face& face, const QSize& size, int margin, const P
 std::optional<QPoint> GlyphAtlas::place(const QSize& size)
 {
     const auto fits = [&] {
-        if (shelfRight_ + size.width() > image_.width()) {
+        if (shelfRight_ > 0 && shelfRight_ + size.width() > image_.width()) {
             shelfTop_ += shelfHeight_ + gap;
             shelfHeight_ = 0;
             shelfRight_ = 0;
         }
-        return shelfTop_ + size.height() <= image_.height();
+        return size.width() <= image_.width() && shelfTop_ + size.height() <= image_.height();
     };
-    if (!full_ && !fits()) {
+    while (!full_ && !fits()) {
         full_ = image_.width() == largestSize;
         if (!full_) {
             // Places stay valid: the shader gets the size with every frame.
@@ -344,7 +349,6 @@ std::optional<QPoint> GlyphAtlas::place(const QSize& size)
                 std::copy_n(reinterpret_cast<const QRgb*>(previous.constScanLine(y)), previous.width(),
                             reinterpret_cast<QRgb*>(image_.scanLine(y)));
             changed_ = image_.rect();
-            fits();
         }
     }
     if (full_)
