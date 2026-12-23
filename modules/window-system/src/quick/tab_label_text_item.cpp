@@ -262,13 +262,12 @@ public:
         appendChildNode(&opacity);
         opacity.setFlag(QSGNode::OwnedByParent, false);
     }
-    bool sync(const QRectF& rect)
+    void sync(const QRectF& rect)
     {
-        if (clip_ == rect) return false;
+        if (clip_ == rect) return;
         clip_ = rect;
         QSGGeometry::updateRectGeometry(&geometry_, rect);
         markDirty(QSGNode::DirtyGeometry);
-        return true;
     }
     QSGOpacityNode opacity;
     QSGTextNode* text = nullptr;
@@ -424,9 +423,8 @@ TabTextError TabLabelTextItem::textError() const { return error_; }
 TabLabelTextStats TabLabelTextItem::renderStats() const
 {
     return {sceneGraphBuilds_.load(std::memory_order_relaxed), textLayoutBuilds_.load(std::memory_order_relaxed),
-            clipUpdates_.load(std::memory_order_relaxed), nativeTextBuilds_.load(std::memory_order_relaxed)};
+            nativeTextBuilds_.load(std::memory_order_relaxed)};
 }
-qsizetype TabLabelTextItem::segmentCount() const { return prepared_->segments.size(); }
 qsizetype TabLabelTextItem::retainedGlyphInstances() const
 {
     if (!hasFrame_ || error_ != TabTextError::None) return 0;
@@ -478,7 +476,7 @@ QSGNode* TabLabelTextItem::updatePaintNode(QSGNode* previous, UpdatePaintNodeDat
     for (qsizetype index = 0; index < data.segments.size(); ++index) {
         const auto& segment = data.segments[index];
         auto* node = root->segments[index];
-        if (node->sync(segment.clip)) clipUpdates_.fetch_add(1, std::memory_order_relaxed);
+        node->sync(segment.clip);
         node->opacity.setOpacity(segment.cutOpacity * (1 - data.fade.actionOpacity * segment.coverFactor));
         if (!node->text) {
             node->text = window()->createTextNode();

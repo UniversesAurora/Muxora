@@ -27,8 +27,6 @@ public:
     bool setLabel(const TabLabelPresentation& label, const TabStripLabelStyle& style);
     void clearLabel();
     [[nodiscard]] const TabLabelTextItem* textItem() const;
-    [[nodiscard]] const TabLabelTextItem* numberItem() const;
-    [[nodiscard]] quint64 iconTextureUploads() const;
 
 private:
     bool syncSurface(const TabLabelPresentation& label, const TabLabelPresentation& local,

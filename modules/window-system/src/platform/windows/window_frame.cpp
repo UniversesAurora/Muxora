@@ -116,7 +116,6 @@ public:
     HWND configuredHandle = nullptr;
     HWND recalculatedHandle = nullptr;
     NativeFrameConfiguration configuration;
-    NativePaintGuardActivity paintGuards;
     bool attributesReady = false;
     bool configuring = false;
     bool extending = false;
@@ -278,7 +277,6 @@ void extendFrame(QWindow* window, HWND handle, bool force = false)
     const QPointer<NativeFrameState> retained(state);
     state->extending = true;
     const auto reset = qScopeGuard([retained] { if (retained) retained->extending = false; });
-    const auto revision = state->configuration.revision + 1;
     // Retain DWM composition in every presentation. Switching it off invalidates
     // the extended frame and allows an intermediate basic non-client frame.
     const DWMNCRENDERINGPOLICY policy = DWMNCRP_ENABLED;
@@ -299,7 +297,7 @@ void extendFrame(QWindow* window, HWND handle, bool force = false)
     const HRESULT borderResult = DwmSetWindowAttribute(handle, borderColorAttribute, &borderColor, sizeof(borderColor));
     if (!retained) return;
     state->configuredHandle = handle;
-    state->configuration = {true, true, qint32(policyResult), qint32(marginsResult), revision,
+    state->configuration = {true, true, qint32(policyResult), qint32(marginsResult),
         expanded, fullscreen, quint32(cornerPreference), qint32(cornerResult), quint32(borderColor), qint32(borderResult)};
     state->attributesReady = SUCCEEDED(policyResult) && SUCCEEDED(marginsResult);
 }
@@ -390,7 +388,6 @@ void applyNativeFrame(QWindow* window)
                 if (callback) callback();
                 if (!observed || !retained) return;
                 state->recalculatedHandle = handle;
-                ++state->paintGuards.clientRecalculations;
             } else state->recalculatedHandle = nullptr;
             window->requestUpdate();
         }
@@ -421,16 +418,6 @@ NativeFrameConfiguration nativeFrameConfiguration(QWindow* window)
     if (window) if (const auto* state = findFrameState(window))
         if (const auto handle = reinterpret_cast<HWND>(existingWinId(window)); handle && state->configuredHandle == handle)
             return state->configuration;
-#else
-    Q_UNUSED(window)
-#endif
-    return {};
-}
-
-NativePaintGuardActivity nativePaintGuardActivity(QWindow* window)
-{
-#ifdef Q_OS_WIN
-    if (window) if (const auto* state = findFrameState(window)) return state->paintGuards;
 #else
     Q_UNUSED(window)
 #endif
@@ -579,14 +566,12 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
         // with DWMNCRP_ENABLED; DefWindowProc would then paint a basic caption.
         if (BOOL enabled = FALSE; SUCCEEDED(DwmGetWindowAttribute(msg->hwnd, DWMWA_NCRENDERING_ENABLED, &enabled, sizeof(enabled))) && enabled)
             return false; // Preserve DWM's normal border, shadow and maximized frame.
-        ++frameState(window)->paintGuards.paintsSuppressed;
         *result = 0;
         return true;
     case WM_NCACTIVATE:
         // Keep the native activation bookkeeping, without its NC repaint.
         // Minimized windows retain the documented default processing.
         if (IsIconic(msg->hwnd)) return false;
-        ++frameState(window)->paintGuards.activationsSuppressed;
         *result = DefWindowProcW(msg->hwnd, msg->message, msg->wParam, LPARAM(-1));
         return true;
     case wmNcUahDrawCaption:
@@ -594,7 +579,6 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
         // Our caption/control strips may live anywhere in the client, so a
         // theme's stock caption must never overwrite its upper-right pixels.
         // Unlike blocking all WM_NCPAINT, this leaves DWM's border path intact.
-        ++frameState(window)->paintGuards.themedPaintsSuppressed;
         *result = 0;
         return true;
     case WM_NCCALCSIZE: {

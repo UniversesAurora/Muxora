@@ -5,7 +5,6 @@
 #include <QIcon>
 #include <QQuickItem>
 #include <QSize>
-#include <atomic>
 #include <memory>
 
 namespace window_system::quick {
@@ -20,7 +19,6 @@ public:
 
     bool setIcon(QIcon icon, QSize logicalSize, QColor tint, bool enabled, bool selected);
     void clearIcon();
-    [[nodiscard]] quint64 textureUploads() const;
 
 protected:
     QSGNode* updatePaintNode(QSGNode* previous, UpdatePaintNodeData*) override;
@@ -36,7 +34,6 @@ private:
     bool selected_ = false;
     quint64 resourceRevision_ = 0;
     std::unique_ptr<Prepared> prepared_;
-    std::atomic<quint64> textureUploads_{0};
 };
 
 } // namespace window_system::quick

@@ -37,8 +37,6 @@ public:
 
     void update(const Picture& picture);
     [[nodiscard]] const std::shared_ptr<GlyphAtlas>& atlas() const { return atlas_; }
-    // Rows built since the node exists. For tests and benchmarks.
-    [[nodiscard]] qint64 builtRows() const { return builtRows_; }
 
 private:
     class Layer final : public QSGTransformNode {
@@ -64,7 +62,6 @@ private:
     GlyphAtlas::Face face_;
     RowColors colors_;
     bool blinkOn_ = true;
-    qint64 builtRows_ = 0;
     std::unique_ptr<Layer> background_;
     std::vector<std::unique_ptr<Layer>> rows_;
     std::unique_ptr<Layer> link_;

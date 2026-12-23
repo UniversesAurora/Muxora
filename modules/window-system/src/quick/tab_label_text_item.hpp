@@ -17,7 +17,6 @@ enum class TabTextError { None, GlyphBudgetExceeded };
 struct TabLabelTextStats {
     quint64 sceneGraphBuilds = 0;
     quint64 textLayoutBuilds = 0;
-    quint64 clipUpdates = 0;
     quint64 nativeTextBuilds = 0;
 };
 
@@ -35,7 +34,6 @@ public:
     void clearLabel();
     [[nodiscard]] TabTextError textError() const;
     [[nodiscard]] TabLabelTextStats renderStats() const;
-    [[nodiscard]] qsizetype segmentCount() const;
     [[nodiscard]] qsizetype retainedGlyphInstances() const;
 
 protected:
@@ -52,7 +50,6 @@ private:
     TabTextError error_ = TabTextError::None;
     std::atomic<quint64> sceneGraphBuilds_{0};
     std::atomic<quint64> textLayoutBuilds_{0};
-    std::atomic<quint64> clipUpdates_{0};
     std::atomic<quint64> nativeTextBuilds_{0};
 };
 

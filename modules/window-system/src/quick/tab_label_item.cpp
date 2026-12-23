@@ -350,10 +350,5 @@ void TabLabelItem::clearLabel()
 }
 
 const TabLabelTextItem* TabLabelItem::textItem() const { return text_; }
-const TabLabelTextItem* TabLabelItem::numberItem() const { return numberText_; }
-quint64 TabLabelItem::iconTextureUploads() const
-{
-    return mainIcon_->textureUploads() + actionIcon_->textureUploads();
-}
 
 } // namespace window_system::quick

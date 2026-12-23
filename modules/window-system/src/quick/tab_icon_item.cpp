@@ -13,18 +13,17 @@ namespace {
 
 class IconNode final : public QSGSimpleTextureNode {
 public:
-    bool sync(QQuickWindow& window, const QImage& image, const QRectF& target, quint64 revision)
+    void sync(QQuickWindow& window, const QImage& image, const QRectF& target, quint64 revision)
     {
-        if (revision_ == revision) return false;
+        if (revision_ == revision) return;
         auto* next = window.createTextureFromImage(image);
-        if (!next) return false;
+        if (!next) return;
         next->setFiltering(QSGTexture::Linear);
         setOwnsTexture(true);
         setTexture(next);
         setRect(target);
         setSourceRect(QRectF(QPointF(), image.size()));
         revision_ = revision;
-        return true;
     }
 
 private:
@@ -98,8 +97,6 @@ void TabIconItem::clearIcon()
     prepare();
 }
 
-quint64 TabIconItem::textureUploads() const { return textureUploads_.load(std::memory_order_relaxed); }
-
 void TabIconItem::itemChange(ItemChange change, const ItemChangeData& data)
 {
     QQuickItem::itemChange(change, data);
@@ -113,8 +110,7 @@ QSGNode* TabIconItem::updatePaintNode(QSGNode* previous, UpdatePaintNodeData*)
         return nullptr;
     }
     auto* node = previous ? static_cast<IconNode*>(previous) : new IconNode;
-    if (node->sync(*window(), prepared_->image, prepared_->target, prepared_->resourceRevision))
-        textureUploads_.fetch_add(1, std::memory_order_relaxed);
+    node->sync(*window(), prepared_->image, prepared_->target, prepared_->resourceRevision);
     return node;
 }
 

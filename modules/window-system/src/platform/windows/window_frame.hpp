@@ -45,14 +45,12 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result);
 [[nodiscard]] bool holdUpdateRequests(QWindow* window);
 void releaseUpdateRequests(QWindow* window);
 
-// Diagnostics describe the attributes actually written for this HWND. A cached
-// repeated preparation has the same revision; composition changes refresh it.
+// Diagnostics describe the attributes actually written for this HWND.
 struct NativeFrameConfiguration {
     bool attempted = false;
     bool nonClientEnabled = false;
     qint32 nonClientResult = 0;
     qint32 marginsResult = 0;
-    quint64 revision = 0;
     bool expanded = false;
     bool fullscreen = false;
     quint32 cornerPreference = 2;
@@ -61,14 +59,5 @@ struct NativeFrameConfiguration {
     qint32 borderResult = 0;
 };
 [[nodiscard]] NativeFrameConfiguration nativeFrameConfiguration(QWindow* window);
-
-// Counts the custom-frame paint guards reached by real native messages.
-struct NativePaintGuardActivity {
-    quint64 paintsSuppressed = 0;
-    quint64 activationsSuppressed = 0;
-    quint64 themedPaintsSuppressed = 0;
-    quint64 clientRecalculations = 0;
-};
-[[nodiscard]] NativePaintGuardActivity nativePaintGuardActivity(QWindow* window);
 
 } // namespace window_system

@@ -117,7 +117,6 @@ void TerminalNode::updateRows(const Picture& picture)
             builder.addRow(*wanted.at(qsizetype(y)), blinkOn_);
             rows_[y]->setVertices(builder.vertices());
             rows_[y]->row = wanted.at(qsizetype(y));
-            ++builtRows_;
         }
         rows_[y]->moveTo(picture.origin + QPointF(0, qreal(y) * rowHeight));
     }
