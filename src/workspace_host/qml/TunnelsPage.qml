@@ -187,7 +187,7 @@ FocusScope {
                             width: modelData[1]
                             height: row.height
                             rightPadding: 8 * root.scale
-                            text: row.model[modelData[0]]
+                            text: row.model[modelData[0]] ?? "" // Nothing once the row is removed.
                             color: modelData[0] === "status" && row.model.step === "failed" ? root.colors.danger
                                  : row.current ? root.colors.selectionText
                                  : modelData[0] === "server" || modelData[0] === "status" ? root.colors.mutedText : root.colors.text

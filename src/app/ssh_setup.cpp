@@ -1,5 +1,6 @@
 #include "ssh_setup.hpp"
 
+#include "sessions_page.hpp"
 #include "ssh/ssh_shell_transport.hpp"
 #include "terminal/shell_integration/unix_shell.hpp"
 #include "terminal/terminal_pane.hpp"
@@ -10,7 +11,6 @@
 #include <window_system/window_manager.hpp>
 
 #include <QCoreApplication>
-#include <QDir>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -60,31 +60,26 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                    const QString& userDirectory, const QString& directory)
     : QObject(&workspace)
     , windows_(windows)
+    , workspace_(workspace)
     , terminals_(terminals)
     , engine_(engine)
-    , directory_(directory)
-    , hosts_((directory.isEmpty() ? QDir::homePath() + u"/.ssh"_s : directory) + u"/config"_s)
-    , hostSettings_(userDirectory, hosts_)
+    , catalog_(userDirectory, directory)
     , secrets_(std::make_unique<SystemSecretStore>())
     , tunnels_(userDirectory, std::make_unique<SystemSecretStore>(),
                {.ask = [self = QPointer(this)](const QString& id, const SshQuestion& question, const auto& reply) {
                     askLater(self, {{}, id, question, reply, {}});
                 },
-                .retries = [this](const SshTarget& server, int attempt) { return mayRetry(server.host, attempt); },
-                .directory = directory})
+                .retries = [this](const QString& server, int attempt) { return mayRetry(server, attempt); },
+                .find = [this](const QString& server) {
+                    const auto found = catalog_.find(server);
+                    return found ? std::optional(found->target) : std::nullopt;
+                }})
 {
-    const auto remember = [this] {
-        for (const QString& host : hosts())
-            listed_.insert(host);
-    };
-    remember();
-    connect(&hosts_, &SshHosts::changed, this, remember);
-    connect(&hosts_, &SshHosts::changed, this, &SshSetup::hostsChanged);
-    connect(&hostSettings_, &HostSettings::changed, this, [this] {
-        reportHostSettings();
+    connect(&catalog_, &SessionCatalog::changed, this, [this] {
+        reportProblems();
         emit terminals_.viewSettingsChanged();
     });
-    QMetaObject::invokeMethod(this, &SshSetup::reportHostSettings, Qt::QueuedConnection); // Once there is a window.
+    QMetaObject::invokeMethod(this, &SshSetup::reportProblems, Qt::QueuedConnection); // Once there is a window.
     connect(&tunnels_, &Tunnels::changed, this, [this](const QString& id) {
         const Tunnels::State state = tunnels_.state(id);
         if (state.step == Tunnels::State::Step::Stopped || state.step == Tunnels::State::Step::Failed)
@@ -105,17 +100,25 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Tunnels"), tunnelsType, {}}, context.group).isNull();
                              },
                              {u"file"_s, u"newTab"_s}, 9});
+    SessionsPage::addCommands(windows_, catalog_, listType, [this](const CommandContext& context) {
+        const QQuickItem* item = workspace_.content(context.pane);
+        return item ? qobject_cast<SessionsPage*>(item->property("sessions").value<QObject*>()) : nullptr;
+    });
 }
 
 QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
 {
-    if (options.contentType == listType)
-        return createStyledPage(engine_, windows_, u"SessionsPage"_s, {{u"sessions"_s, QVariant::fromValue<QObject*>(this)},
-            {u"texts"_s, QVariantMap{
-                {u"connect"_s, QCoreApplication::translate("Muxora", "Connect to a server…")},
-                {u"empty"_s, QCoreApplication::translate("Muxora", "Hosts from the OpenSSH configuration (.ssh/config) appear here.")}}}});
+    if (options.contentType == listType) {
+        auto* page = new SessionsPage(windows_, workspace_, catalog_, [this](const QString& reference, bool window) {
+            openTab(window ? windows_.createWindow() : windows_.context().window, reference);
+        });
+        QQuickItem* item = createStyledPage(engine_, windows_, u"SessionsPage"_s, {{u"sessions"_s, QVariant::fromValue<QObject*>(page)},
+                                                                                 {u"texts"_s, SessionsPage::texts()}});
+        page->setParent(item);
+        return item;
+    }
     if (options.contentType == tunnelsType) {
-        auto* page = new TunnelsPage(windows_, tunnels_, [this] { return hosts(); });
+        auto* page = new TunnelsPage(windows_, tunnels_, catalog_);
         QQuickItem* item = createStyledPage(engine_, windows_, u"TunnelsPage"_s, {{u"tunnels"_s, QVariant::fromValue<QObject*>(page)},
                                                                                 {u"texts"_s, TunnelsPage::texts()}});
         page->setParent(item);
@@ -123,45 +126,43 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     }
     if (options.contentType != terminalType)
         return nullptr;
-    const QString text = options.state.value(targetKey).toString();
+    const QString reference = options.state.value(targetKey).toString();
     // Called on the thread that logs in.
     const auto askUser = [self = QPointer(this), pane, held = std::make_shared<LoginSecrets::Held>()](const SshQuestion& question, const auto& reply) {
         askLater(self, {pane, {}, question, reply, held});
     };
     const auto host = std::make_shared<QString>(); // As the shell calls it.
     const auto use = std::make_shared<std::shared_ptr<void>>(); // Of the tunnels for terminals of the server.
-    const auto connectTo = [this, text, askUser, pane, host, use](
+    const auto connectTo = [this, reference, askUser, pane, host, use](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
-        auto target = SshTarget::parse(text);
-        if (!target) {
-            *error = QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(text);
+        const auto server = catalog_.find(reference);
+        if (!server) {
+            *error = SessionCatalog::sessionId(reference).isEmpty()
+                ? QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(reference)
+                : QCoreApplication::translate("Muxora", "This session was deleted.");
             return nullptr;
         }
-        target->directory = directory_;
         host->clear();
-        *use = tunnels_.terminalOpens(*target);
+        *use = tunnels_.terminalOpens(reference);
         SshShellCommand command;
-        if (terminals_.integratesShells(hostSettings_.of(target->host))) {
-            command.asks = tunnels_.lendsTo(*target);
+        if (terminals_.integratesShells(server->settings)) {
+            command.asks = tunnels_.lendsTo(reference);
             const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(TerminalSetup::directoryKey).toString(), command.asks);
             command.command = shell.command;
             command.mark = shell.mark;
         }
-        auto transport = std::make_unique<SshShellTransport>(*target, command, askUser, size, std::move(callbacks));
+        auto transport = std::make_unique<SshShellTransport>(server->target, command, askUser, size, std::move(callbacks));
         if (command.asks)
-            tunnels_.whenKnown(*target, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
+            tunnels_.whenKnown(reference, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
         return transport;
     };
-    TerminalPane* item = terminals_.createPane({}, connectTo, pane, [this, text]() -> TerminalSetup::Description {
-        const QString server = SshTarget::parse(text).value_or(SshTarget()).host;
-        return {text, server, hostSettings_.of(server)};
+    TerminalPane* item = terminals_.createPane({}, connectTo, pane, [this, reference, name = options.title]() -> TerminalSetup::Description {
+        const auto server = catalog_.find(reference);
+        return server ? TerminalSetup::Description{server->name, server->target.host, server->settings} : TerminalSetup::Description{name};
     });
     connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
-    item->session().setRetry([this, text](int attempt) {
-        const auto target = SshTarget::parse(text);
-        return target && mayRetry(target->host, attempt);
-    });
+    item->session().setRetry([this, reference](int attempt) { return mayRetry(reference, attempt); });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, host](const QString& report) {
         const auto directory = ReportedDirectory::parse(report);
         if (!directory)
@@ -177,31 +178,25 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     return item;
 }
 
-void SshSetup::reportHostSettings()
+void SshSetup::reportProblems()
 {
-    if (!hostSettings_.problem().isEmpty())
-        windows_.setStatus(windows_.context().window, hostSettings_.problem());
-    for (const QString& host : hosts())
-        terminals_.reportSettings(host, hostSettings_.of(host));
+    if (const QStringList problems = catalog_.problems(); !problems.isEmpty())
+        windows_.setStatus(windows_.context().window, problems.join(u'\n'));
+    for (const QString& host : catalog_.hosts().names())
+        terminals_.reportSettings(host, catalog_.find(host)->settings);
+    for (const auto& session : catalog_.sessions().sessions())
+        terminals_.reportSettings(session.name, session.settings);
 }
 
-QString SshSetup::problem() const
+bool SshSetup::open(const QString& reference)
 {
-    QStringList files;
-    for (const QString& file : hosts_.unreadable())
-        files << QDir::toNativeSeparators(file);
-    return files.isEmpty() ? QString()
-                           : QCoreApplication::translate("Muxora", "Some hosts may be missing. This cannot be read: %1").arg(files.join(u", "_s));
+    return openTab(windows_.context().window, reference);
 }
 
-bool SshSetup::open(const QString& target)
+bool SshSetup::openTab(WindowId window, const QString& reference)
 {
-    return openTab(windows_.context().window, target);
-}
-
-bool SshSetup::openTab(WindowId window, const QString& target)
-{
-    return !windows_.addTab(window, {target, terminalType, {{targetKey, target}}}).isNull();
+    const auto server = catalog_.find(reference);
+    return server && !windows_.addTab(window, {server->name, terminalType, {{targetKey, reference}}}).isNull();
 }
 
 void SshSetup::connectQuickly()
@@ -210,23 +205,22 @@ void SshSetup::connectQuickly()
     DialogRequest request;
     request.name = u"ConnectDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "Connect to a server");
-    request.text = QCoreApplication::translate("Muxora", "user@host:port, or a name from the OpenSSH configuration");
+    request.text = QCoreApplication::translate("Muxora", "user@host:port, or the name of a session or of a host in the OpenSSH configuration");
     request.fields = {{targetKey, {}, DialogField::Kind::Text, QString()}};
     request.acceptText = QCoreApplication::translate("Muxora", "Connect");
     request.minimumSize = QSize(380, 0);
-    request.acceptable = [](const QVariantMap& values) {
-        return SshTarget::parse(values.value(targetKey).toString()).has_value();
+    request.acceptable = [this](const QVariantMap& values) {
+        return !catalog_.referenceTo(values.value(targetKey).toString()).isEmpty();
     };
     request.accepted = [this, window](const QVariantMap& values) {
-        openTab(window, SshTarget::parse(values.value(targetKey).toString())->text());
+        openTab(window, catalog_.referenceTo(values.value(targetKey).toString()));
     };
     windows_.openDialog(window, std::move(request));
 }
 
-bool SshSetup::mayRetry(const QString& host, int attempt) const
+bool SshSetup::mayRetry(const QString& reference, int attempt) const
 {
-    // Without its entry, a name could mean another server.
-    if (listed_.contains(host) && !hosts().contains(host))
+    if (catalog_.gone(reference))
         return false;
     const int limit = windows_.settings().value(reconnectLimit).toInt();
     return windows_.settings().value(reconnect).toBool() && (limit == 0 || attempt <= limit);

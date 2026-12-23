@@ -53,6 +53,8 @@ QJsonObject toJson(const AppSessionStore::Session& session)
         object["alias"_L1] = session.alias;
     if (!session.options.isEmpty())
         object["options"_L1] = session.options;
+    if (!session.settings.isEmpty())
+        object["settings"_L1] = session.settings;
     if (!session.syncSnapshot.isEmpty())
         object["syncSnapshot"_L1] = session.syncSnapshot;
     if (!session.syncConflict.isEmpty())
@@ -155,6 +157,7 @@ std::optional<AppSessionStore::Session> AppSessionStore::readSession(const QStri
                     .bytes = file.bytes,
                     .alias = value["alias"_L1].toString(),
                     .options = value["options"_L1].toObject(),
+                    .settings = value["settings"_L1].toObject(),
                     .syncSnapshot = value["syncSnapshot"_L1].toObject(),
                     .syncConflict = value["syncConflict"_L1].toObject()};
     if (const QJsonValue jumps = value["jumps"_L1]; !jumps.isUndefined())

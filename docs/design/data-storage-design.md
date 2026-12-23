@@ -70,11 +70,13 @@
   "host": "build.example.com",
   "user": "dev",
   "port": 2222,
-  "jumps": ["dev@bastion.example.com"]
+  "jumps": ["dev@bastion.example.com"],
+  "options": {"IdentityFile": ["~/.ssh/build"], "ForwardAgent": ["yes"]},
+  "settings": {"terminal.fontSize": 16}
 }
 ```
 
-`name` 和 `host` 必填。用 `user`、`port` 单独指定用户和端口，两者可省略，空用户和端口 0 表示采用 SSH 配置或默认值。省略 `jumps` 会沿用 SSH 配置，显式填写 `[]` 会直接连接。`proxy` 是连第一台服务器用的代理，写成 `socks5://用户@地址:端口`，也可以是 `socks4` 或 `http`；有用户时连接前问密码。省略时按 SSH 配置里的 `ProxyCommand`。会话文件没有保存密码或口令的字段，主机、跳板和代理地址也不能带密码。保存时局部修改已知字段，保留其余字段和注释。
+`name` 和 `host` 必填。用 `user`、`port` 单独指定用户和端口，两者可省略，空用户和端口 0 表示采用 SSH 配置或默认值。省略 `jumps` 会沿用 SSH 配置，显式填写 `[]` 会直接连接。`proxy` 是连第一台服务器用的代理，写成 `socks5://用户@地址:端口`，也可以是 `socks4` 或 `http`；有用户时连接前问密码。省略时按 SSH 配置里的 `ProxyCommand`。`options` 是其他 OpenSSH 选项，每个关键字对应一组值，写法和配置文件里一样，优先于 SSH 配置；能写哪些见 [可编辑的参数](ssh-config-sync-design.md#34-可编辑的参数)。`settings` 是这个会话的终端[单独的设置](local-terminal-design.md#单独的设置)。会话文件没有保存密码或口令的字段，主机、跳板和代理地址也不能带密码。保存时局部修改已知字段，保留其余字段和注释。
 
 `sessions/catalog.json` 的根是数组。每项是一个会话 ID，或一个用 `name` 和 `items` 表示的文件夹。下例把一个会话放进文件夹，另一个留在根目录。
 

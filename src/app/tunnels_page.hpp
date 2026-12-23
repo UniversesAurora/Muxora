@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sessions/session_catalog.hpp"
 #include "sessions/tunnels.hpp"
 
 #include <window_system/window_manager.hpp>
@@ -18,8 +19,7 @@ class TunnelsPage final : public QAbstractListModel {
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged) // Of the states, for runs().
 
 public:
-    TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, std::function<QStringList()> servers,
-                QObject* parent = nullptr);
+    TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, SessionCatalog& catalog, QObject* parent = nullptr);
 
     // For the page to show.
     [[nodiscard]] static QVariantMap texts();
@@ -39,7 +39,7 @@ public:
     // The list counts seconds and traffic only while somebody looks.
     Q_INVOKABLE void watch(bool shown);
 
-    [[nodiscard]] Q_INVOKABLE QStringList servers() const { return servers_(); }
+    [[nodiscard]] Q_INVOKABLE QStringList servers() const; // By name.
     // Of a new one of a kind without an ID.
     [[nodiscard]] Q_INVOKABLE QVariantMap settings(const QString& id) const;
     // Returns the ID, or nothing after telling why not.
@@ -63,10 +63,11 @@ private:
     void readStore();
     void refresh(const QString& id);
     [[nodiscard]] QString status(const QString& id) const;
+    [[nodiscard]] QString serverName(const Tunnel& tunnel) const;
 
     window_system::WindowManager& windows_;
     Tunnels& tunnels_;
-    std::function<QStringList()> servers_;
+    SessionCatalog& catalog_;
     QStringList ids_; // By name.
     QHash<QString, QDeadlineTimer> retries_;
     QTimer clock_;

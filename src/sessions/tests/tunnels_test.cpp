@@ -54,7 +54,12 @@ private slots:
         tunnels_ = std::make_unique<Tunnels>(
             directory_->filePath(u"user"_s), std::make_unique<Secrets>(),
             Tunnels::Options{[this](const QString&, const SshQuestion&, const auto& reply) { reply(QStringList{password_}); },
-                             [this](const SshTarget&, int attempt) { return attempt <= retries_; }, directory_->path()});
+                             [this](const QString&, int attempt) { return attempt <= retries_; },
+                             [this](const QString& server) {
+                                 auto target = SshTarget::parse(server);
+                                 target->directory = directory_->path();
+                                 return target;
+                             }});
     }
     void cleanup()
     {
@@ -197,7 +202,7 @@ private slots:
         Tunnel tunnel = make(false, {QString::number(freePort())});
         tunnel.start = Tunnel::Start::WithTerminal;
         tunnel = saved(tunnel);
-        const auto other = tunnels_->terminalOpens(*SshTarget::parse(u"other"_s));
+        const auto other = tunnels_->terminalOpens(u"other"_s);
         QCOMPARE(tunnels_->state(tunnel.id).step, Step::Stopped);
         auto first = tunnels_->terminalOpens(tunnel.server);
         auto second = tunnels_->terminalOpens(tunnel.server);
@@ -261,7 +266,7 @@ private slots:
         QVERIFY2(told.contains(u"http_proxy="_s + url) && told.contains(u"HTTPS_PROXY="_s + url), qPrintable(told.join(u' ')));
         QVERIFY(told.contains(u"no_proxy=localhost"_s));
         QVERIFY(environment(!atServer).isEmpty());
-        QVERIFY(tunnels_->environment(SshTarget::parse(u"other"_s)).isEmpty());
+        QVERIFY(tunnels_->environment(u"other"_s).isEmpty());
 
         // As a command for the shell of that side.
         QVERIFY(tunnels_->setPassword(tunnel.id, u"it's"_s, &error));
@@ -316,7 +321,7 @@ private slots:
 private:
     static Tunnel make(bool atServer, const QStringList& words)
     {
-        Tunnel tunnel{.name = u"One"_s, .server = *SshTarget::parse(u"box"_s), .atServer = atServer, .forward = *SshForward::parse(words)};
+        Tunnel tunnel{.name = u"One"_s, .server = u"box"_s, .atServer = atServer, .forward = *SshForward::parse(words)};
         tunnel.forward.route.toThisComputer = tunnel.isProxy() && !atServer;
         return tunnel;
     }

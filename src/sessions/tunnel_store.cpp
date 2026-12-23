@@ -2,6 +2,7 @@
 
 #include "common/json_file.hpp"
 #include "edited_json.hpp"
+#include "session_catalog.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -24,7 +25,7 @@ QJsonObject toJson(const Tunnel& tunnel)
     const QString type = tunnel.atServer ? u"remote"_s : tunnel.isProxy() ? u"dynamic"_s : u"local"_s;
     const QStringList words = forward.words();
     QJsonObject object{{"name"_L1, tunnel.name},
-                       {"server"_L1, tunnel.server.text()},
+                       {"server"_L1, tunnel.server},
                        {"type"_L1, type},
                        {"listen"_L1, words.first()},
                        {"start"_L1, starts[tunnel.start]}};
@@ -53,14 +54,14 @@ std::optional<Tunnel> fromJson(const QJsonValue& value)
     QStringList words{text("listen"_L1)};
     if (!value["to"_L1].isUndefined())
         words << text("to"_L1);
-    const auto server = SshTarget::parse(text("server"_L1));
+    const QString server = text("server"_L1);
     const auto forward = SshForward::parse(words);
     const QString start = value["start"_L1].toString(starts[Tunnel::Start::Manual]);
-    if (text("name"_L1).trimmed().isEmpty() || !server || !forward || !isPort(forward->port)
+    if (text("name"_L1).trimmed().isEmpty() || !SessionCatalog::isReference(server) || !forward || !isPort(forward->port)
         || (words.size() > 1 && !isPort(forward->route.port))
         || !(atServer || type == (words.size() > 1 ? "local"_L1 : "dynamic"_L1)) || !starts.values().contains(start))
         return {};
-    Tunnel tunnel{.name = text("name"_L1), .server = *server, .atServer = atServer, .forward = *forward, .start = starts.key(start)};
+    Tunnel tunnel{.name = text("name"_L1), .server = server, .atServer = atServer, .forward = *forward, .start = starts.key(start)};
     if (tunnel.isProxy()) {
         // Others at the server reach the port, too.
         tunnel.password = value["password"_L1].toBool(atServer);
@@ -80,7 +81,7 @@ QString invalidTunnel()
 
 bool Tunnel::forwardsLike(const Tunnel& other) const
 {
-    return server.text() == other.server.text() && atServer == other.atServer && forward.words() == other.forward.words()
+    return server == other.server && atServer == other.atServer && forward.words() == other.forward.words()
         && password == other.password && forward.route.toThisComputer == other.forward.route.toThisComputer;
 }
 

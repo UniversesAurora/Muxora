@@ -1,0 +1,162 @@
+#include "sessions/session_catalog.hpp"
+#include "sessions/session_options.hpp"
+#include "sessions/session_tree.hpp"
+#include "ssh/ssh_config.hpp"
+
+#include <QDir>
+#include <QJsonArray>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+using Node = session_tree::Node;
+using Path = session_tree::Path;
+
+class SessionCatalogTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(directory_->isValid());
+        QVERIFY(configure("Host box\n  HostName box.example\n"));
+        catalog_ = std::make_unique<SessionCatalog>(directory_->filePath(u"user"_s), directory_->path());
+    }
+
+    void findsSessionsHostsAndAddresses()
+    {
+        const AppSessionStore::Session session{.id = u"one"_s,
+                                               .name = u"Mine"_s,
+                                               .target = {.host = u"mine.example"_s, .port = 2200},
+                                               .options = {{u"IdentityFile"_s, QJsonArray{u"~/.ssh/mine"_s}}},
+                                               .settings = {{u"terminal.fontSize"_s, 20}}};
+        QVERIFY2(catalog_->sessions().insert(session, &error_), qPrintable(error_));
+        const QString reference = catalog_->referenceTo(u"Mine"_s);
+        QCOMPARE(SessionCatalog::sessionId(reference), u"one"_s);
+        const auto mine = catalog_->find(reference);
+        QVERIFY(mine);
+        QCOMPARE(mine->name, u"Mine"_s);
+        QCOMPARE(mine->settings, session.settings);
+        const SshConfig config = SshConfig::resolve(mine->target);
+        QCOMPARE(config.host(), u"mine.example"_s);
+        QCOMPARE(config.port(), 2200);
+        QCOMPARE(config.value("identityfile"), u"~/.ssh/mine"_s);
+
+        QCOMPARE(catalog_->find(catalog_->referenceTo(u"box"_s))->target.host, u"box"_s);
+        const auto typed = catalog_->find(catalog_->referenceTo(u"me@other:22"_s));
+        QCOMPARE(typed->target.user, u"me"_s);
+        QVERIFY(catalog_->referenceTo(u"no address"_s).isEmpty());
+    }
+
+    // Its name could mean another server then.
+    void knowsWhatIsGone()
+    {
+        QVERIFY(catalog_->sessions().insert({.id = u"one"_s, .name = u"Mine"_s, .target = {.host = u"mine"_s}}, &error_));
+        const QString mine = SessionCatalog::reference(u"one"_s);
+        QVERIFY(!catalog_->gone(mine));
+        QVERIFY(!catalog_->gone(u"box"_s));
+        QVERIFY(!catalog_->gone(u"never.listed"_s));
+        QVERIFY(catalog_->sessions().remove(u"one"_s, &error_));
+        QVERIFY(catalog_->gone(mine));
+        QVERIFY(!catalog_->find(mine));
+        QVERIFY(configure("Host other\n"));
+        QTRY_VERIFY(catalog_->gone(u"box"_s));
+        QVERIFY(!catalog_->gone(u"never.listed"_s));
+    }
+
+    // Those of the session come first, as with `ssh -o`.
+    void optionsComeBeforeTheConfiguration()
+    {
+        QVERIFY(configure("Host box\n  Compression no\n  ServerAliveInterval 5\n  IdentityFile theirs\n"));
+        SshTarget target{.host = u"box"_s, .options = {u"Compression yes"_s, u"IdentityFile \"my key\""_s}, .directory = directory_->path()};
+        const SshConfig config = SshConfig::resolve(target);
+        QCOMPARE(config.value("compression"), u"yes"_s);
+        QCOMPARE(config.value("serveraliveinterval"), u"5"_s);
+        QCOMPARE(config.lines("identityfile"), (QList<QStringList>{{u"my key"_s}, {u"theirs"_s}}));
+    }
+
+    void readsOptions_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QStringList>("lines"); // Empty: refused.
+        QTest::newRow("nothing") << u"\n# A comment\n"_s << QStringList(u""_s);
+        QTest::newRow("any case") << u"compression yes"_s << QStringList(u"Compression yes"_s);
+        QTest::newRow("equals sign") << u"ForwardAgent=yes"_s << QStringList(u"ForwardAgent yes"_s);
+        QTest::newRow("several") << u"SetEnv A=1\nSetEnv \"B=1 2\""_s << QStringList{u"SetEnv A=1"_s, u"SetEnv \"B=1 2\""_s};
+        QTest::newRow("a command") << u"ProxyCommand nc \"%h\" %p # x"_s << QStringList(u"ProxyCommand nc \"%h\" %p # x"_s);
+        QTest::newRow("without a value") << u"Compression"_s << QStringList();
+        QTest::newRow("has a field") << u"HostName other"_s << QStringList();
+        QTest::newRow("a block") << u"Host other"_s << QStringList();
+        QTest::newRow("unknown") << u"Compresion yes"_s << QStringList();
+    }
+    void readsOptions()
+    {
+        QFETCH(QString, text);
+        QFETCH(QStringList, lines);
+        const auto options = session_options::read(text, &error_);
+        QCOMPARE(options.has_value(), !lines.isEmpty());
+        if (options)
+            QCOMPARE(session_options::lines(*options).join(u'\n'), lines.join(u'\n'));
+        else
+            QVERIFY(!error_.isEmpty());
+    }
+
+    // It stays what it is when the configuration changes.
+    void copiesWhatTheConfigurationSays()
+    {
+        QVERIFY(configure("Host box\n  HostName box.example\n  Port 2200\n  ProxyJump a,b:22\n  IdentityFile \"my key\"\n"
+                          "  LocalForward 1 a:2\n  LocalForward 3 b:4\n  RemoteCommand echo \"a  b\"\nHost *\n  User me\n"));
+        const auto before = SshConfig::resolve({.host = u"box"_s, .directory = directory_->path()});
+        const auto copy = session_options::copyOf(before);
+        QVERIFY(configure(""));
+        SshTarget target = copy.target;
+        target.options = session_options::lines(copy.options);
+        target.directory = directory_->path();
+        QCOMPARE(target.jumps, (QStringList{u"a"_s, u"b:22"_s}));
+        const auto after = SshConfig::resolve(target);
+        QCOMPARE(after.host(), u"box.example"_s);
+        QCOMPARE(after.user(), u"me"_s);
+        QCOMPARE(after.port(), 2200);
+        for (const char* option : {"identityfile", "localforward", "remotecommand"})
+            QCOMPARE(after.lines(option), before.lines(option));
+    }
+
+    void changesFolders()
+    {
+        const Node a{.id = u"a"_s}, b{.id = u"b"_s};
+        const auto folder = [](const QString& name, const QList<Node>& children) { return Node{.name = name, .children = children}; };
+        QList<Node> tree{a, folder(u"one"_s, {folder(u"two"_s, {b})})};
+        QCOMPARE(session_tree::folders(tree), (QList<Path>{{}, {1}, {1, 0}}));
+        QCOMPARE(session_tree::names(tree, {1, 0}), (QStringList{u"one"_s, u"two"_s}));
+        QCOMPARE(session_tree::find(tree, u"b"_s), (Path{1, 0, 0}));
+
+        const auto before = tree;
+        session_tree::move(tree, {1}, {1, 0}); // Into itself.
+        QCOMPARE(tree, before);
+        session_tree::move(tree, {0}, {1, 0});
+        QCOMPARE(tree, (QList<Node>{folder(u"one"_s, {folder(u"two"_s, {b, a})})}));
+        session_tree::move(tree, {0, 0}, {});
+        QCOMPARE(tree, (QList<Node>{folder(u"one"_s, {}), folder(u"two"_s, {b, a})}));
+        session_tree::rename(tree, {0}, u"three"_s);
+        session_tree::append(tree, {0}, folder(u"new"_s, {}));
+        QCOMPARE(tree, (QList<Node>{folder(u"three"_s, {folder(u"new"_s, {})}), folder(u"two"_s, {b, a})}));
+        session_tree::dissolve(tree, {1});
+        QCOMPARE(tree, (QList<Node>{folder(u"three"_s, {folder(u"new"_s, {})}), b, a}));
+    }
+
+private:
+    bool configure(const QByteArray& text)
+    {
+        QFile file(directory_->filePath(u"config"_s));
+        return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+    }
+
+    std::unique_ptr<QTemporaryDir> directory_;
+    std::unique_ptr<SessionCatalog> catalog_;
+    QString error_;
+};
+
+QTEST_GUILESS_MAIN(SessionCatalogTest)
+#include "session_catalog_test.moc"

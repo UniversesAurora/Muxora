@@ -1,7 +1,7 @@
 import QtQuick
 
-// The hosts of the OpenSSH configuration. A double click or Enter opens a
-// terminal on one.
+// The user's own sessions in their folders, and the hosts of the OpenSSH
+// configuration. A double click or Enter opens a terminal on one.
 FocusScope {
     id: root
     required property QtObject sessions
@@ -12,7 +12,7 @@ FocusScope {
     required property font subtitleFont
     required property font monoFont
     required property real scale
-    readonly property real rowHeight: metrics.height + 10 * scale
+    readonly property real controlHeight: Math.round(metrics.height + 10 * scale)
 
     FontMetrics { id: metrics; font: root.bodyFont }
 
@@ -24,30 +24,33 @@ FocusScope {
         textFormat: Text.PlainText
     }
 
-    Rectangle {
-        id: connect
-        objectName: "SessionsConnect"
+    Flow {
+        id: actions
         x: 8 * root.scale
         y: 8 * root.scale
-        width: Math.min(parent.width - 16 * root.scale, caption.implicitWidth + 24 * root.scale)
-        height: root.rowHeight
-        radius: 4 * root.scale
-        color: hover.hovered ? root.colors.buttonHover : root.colors.raisedSurface
-        border.color: root.colors.border
-        Label {
-            id: caption
-            anchors.centerIn: parent
-            width: Math.min(implicitWidth, parent.width - 8 * root.scale)
-            text: root.texts.connect
-        }
-        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: root.sessions.connectQuickly() }
+        width: parent.width - 16 * root.scale
+        spacing: 8 * root.scale
+        PageButton { objectName: "SessionsConnect"; look: root; primary: true; text: root.texts.connect; onClicked: root.sessions.connectQuickly() }
+        PageButton { objectName: "SessionsNew"; look: root; text: root.texts.create; onClicked: root.sessions.create() }
+    }
+    PageField {
+        id: search
+        objectName: "SessionsFilter"
+        look: root
+        anchors.top: actions.bottom
+        anchors.topMargin: 8 * root.scale
+        x: 8 * root.scale
+        width: parent.width - 16 * root.scale
+        placeholderText: root.texts.filter
+        onTextChanged: root.sessions.filter = text
+        Keys.onEscapePressed: clear()
+        Keys.onDownPressed: list.forceActiveFocus()
     }
 
     Label {
         id: notice
         objectName: "SessionsNotice"
-        anchors.top: connect.bottom
+        anchors.top: search.bottom
         anchors.topMargin: 12 * root.scale
         x: 10 * root.scale
         width: parent.width - 20 * root.scale
@@ -55,13 +58,13 @@ FocusScope {
         wrapMode: Text.Wrap
         elide: Text.ElideNone
         color: root.colors.mutedText
-        text: root.sessions.problem !== "" ? root.sessions.problem : list.count === 0 ? root.texts.empty : ""
+        text: root.sessions.problem !== "" ? root.sessions.problem : list.count === 0 && search.text === "" ? root.texts.empty : ""
     }
 
     ListView {
         id: list
         objectName: "SessionsList"
-        anchors.top: notice.visible ? notice.bottom : connect.bottom
+        anchors.top: notice.visible ? notice.bottom : search.bottom
         anchors.topMargin: 8 * root.scale
         anchors.bottom: parent.bottom
         width: parent.width
@@ -70,30 +73,64 @@ FocusScope {
         activeFocusOnTab: true
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: -1
-        model: root.sessions.hosts
+        highlightMoveDuration: 0
+        model: root.sessions
         Accessible.role: Accessible.List
-        Keys.onReturnPressed: if (currentItem) root.sessions.open(currentItem.modelData)
-        Keys.onEnterPressed: if (currentItem) root.sessions.open(currentItem.modelData)
+        onCurrentIndexChanged: root.sessions.current = currentIndex
+        Connections {
+            target: root.sessions
+            function onCurrentChanged() { list.currentIndex = root.sessions.current }
+        }
+        Keys.onReturnPressed: root.sessions.activate()
+        Keys.onEnterPressed: root.sessions.activate()
+        Keys.onDeletePressed: if (currentItem && currentItem.model.kind === "session") root.sessions.remove()
         delegate: Rectangle {
             id: row
-            required property string modelData
+            required property var model
             required property int index
+            readonly property color ink: ListView.isCurrentItem ? root.colors.selectionText : root.colors.text
+            objectName: "Session-" + model.name
             width: list.width
-            height: root.rowHeight
-            color: ListView.isCurrentItem ? root.colors.selection : rowHover.hovered ? root.colors.buttonHover : "transparent"
+            height: root.controlHeight
+            color: ListView.isCurrentItem ? root.colors.selection : rowHover.hovered && model.kind !== "group" ? root.colors.buttonHover : "transparent"
             Accessible.role: Accessible.ListItem
-            Accessible.name: modelData
+            Accessible.name: model.address ? model.name + ", " + model.address : model.name
+            PageIcon {
+                id: arrow
+                visible: row.model.kind === "folder"
+                name: "down"
+                color: row.ink
+                width: 14 * root.scale
+                x: (10 + 14 * row.model.depth) * root.scale
+                anchors.verticalCenter: parent.verticalCenter
+                rotation: row.model.open ? 0 : -90
+            }
             Label {
-                anchors.fill: parent
-                leftPadding: 12 * root.scale
-                rightPadding: 8 * root.scale
-                text: row.modelData
-                color: row.ListView.isCurrentItem ? root.colors.selectionText : root.colors.text
+                id: name
+                x: row.model.kind === "group" ? 10 * root.scale : arrow.x + arrow.width + 4 * root.scale
+                width: Math.min(implicitWidth, parent.width - x - 8 * root.scale)
+                height: parent.height
+                text: row.model.name
+                color: row.model.kind === "group" ? root.colors.mutedText : row.ink
+            }
+            Label {
+                anchors.left: name.right
+                anchors.leftMargin: 10 * root.scale
+                anchors.right: parent.right
+                anchors.rightMargin: 8 * root.scale
+                height: parent.height
+                text: row.model.address
+                color: row.ListView.isCurrentItem ? root.colors.selectionText : root.colors.mutedText
             }
             HoverHandler { id: rowHover }
             TapHandler {
-                onTapped: { list.currentIndex = row.index; list.forceActiveFocus() }
-                onDoubleTapped: root.sessions.open(row.modelData)
+                onTapped: list.forceActiveFocus()
+                onDoubleTapped: root.sessions.activate()
+            }
+            // Before the menu of the right button opens.
+            TapHandler {
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onPressedChanged: if (pressed) list.currentIndex = row.index
             }
         }
     }

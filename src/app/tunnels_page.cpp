@@ -31,9 +31,8 @@ QString kindName(const Tunnel& tunnel)
 
 } // namespace
 
-TunnelsPage::TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, std::function<QStringList()> servers,
-                         QObject* parent)
-    : QAbstractListModel(parent), windows_(windows), tunnels_(tunnels), servers_(std::move(servers))
+TunnelsPage::TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, SessionCatalog& catalog, QObject* parent)
+    : QAbstractListModel(parent), windows_(windows), tunnels_(tunnels), catalog_(catalog)
 {
     clock_.setInterval(1000);
     connect(&clock_, &QTimer::timeout, this, [this] {
@@ -42,6 +41,7 @@ TunnelsPage::TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels
     });
     connect(&tunnels_, &Tunnels::changed, this, &TunnelsPage::refresh);
     connect(&tunnels_.store(), &TunnelStore::changed, this, &TunnelsPage::readStore);
+    connect(&catalog_, &SessionCatalog::changed, this, &TunnelsPage::readStore); // For the names of the servers.
     readStore();
 }
 
@@ -148,6 +148,20 @@ QHash<int, QByteArray> TunnelsPage::roleNames() const
     return roles;
 }
 
+QStringList TunnelsPage::servers() const
+{
+    QStringList names;
+    for (const auto& session : catalog_.sessions().sessions())
+        names << session.name;
+    return names + catalog_.hosts().names();
+}
+
+QString TunnelsPage::serverName(const Tunnel& tunnel) const
+{
+    const auto server = catalog_.find(tunnel.server);
+    return server ? server->name : QString();
+}
+
 QString TunnelsPage::status(const QString& id) const
 {
     const Tunnels::State state = tunnels_.state(id);
@@ -183,7 +197,7 @@ QVariant TunnelsPage::data(const QModelIndex& index, int role) const
         return !tunnel.isProxy() ? words.at(1)
              : tunnel.atServer   ? QCoreApplication::translate("Muxora", "Network of this computer (proxy)")
                                  : QCoreApplication::translate("Muxora", "Network of the server (proxy)");
-    case 5: return tunnel.server.text();
+    case 5: return serverName(tunnel);
     case 6: {
         const SshTraffic* traffic = step == Step::Open ? tunnels_.traffic(id) : nullptr;
         return traffic && traffic->connections > 0 ? QString::number(traffic->connections) : QString();
@@ -218,7 +232,7 @@ QVariantMap TunnelsPage::settings(const QString& id) const
     const SshForward& forward = tunnel.forward;
     return {{u"id"_s, id},
             {u"name"_s, tunnel.name},
-            {u"server"_s, id.isEmpty() ? QString() : tunnel.server.text()},
+            {u"server"_s, serverName(tunnel)},
             {u"kind"_s, id.isEmpty() ? u"local"_s : kindOf(tunnel)},
             {u"address"_s, forward.address},
             {u"port"_s, forward.port ? QString::number(forward.port) : QString()},
@@ -236,14 +250,14 @@ QString TunnelsPage::save(const QVariantMap& settings)
 {
     const auto text = [&](const QString& name) { return settings[name].toString().trimmed(); };
     Tunnel tunnel = tunnels_.store().tunnels().value(text(u"id"_s));
-    const auto server = SshTarget::parse(text(u"server"_s));
-    if (!server) {
+    const QString server = catalog_.referenceTo(text(u"server"_s));
+    if (server.isEmpty()) {
         emit failed(QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(text(u"server"_s)));
         return {};
     }
     const QString kind = text(u"kind"_s);
     tunnel.name = text(u"name"_s);
-    tunnel.server = *server;
+    tunnel.server = server;
     tunnel.atServer = kind == "remote"_L1;
     tunnel.start = Tunnel::Start(settings[u"start"_s].toInt());
     tunnel.forward.address = text(u"address"_s);

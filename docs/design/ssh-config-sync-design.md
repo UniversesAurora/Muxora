@@ -69,7 +69,7 @@ OpenSSH 对每个参数采用**第一次得到的值**：按文件顺序，所�
 
 ### 3.4 可编辑的参数
 
-图形界面编辑常用参数：`HostName`、`User`、`Port`、`IdentityFile`（可多个）、`IdentitiesOnly`、`ProxyJump`、`ProxyCommand`、`ForwardAgent`、`ForwardX11`、`ForwardX11Trusted`、`LocalForward`、`RemoteForward`、`DynamicForward`、`ServerAliveInterval`、`ServerAliveCountMax`、`ConnectTimeout`、`Compression`、`StrictHostKeyChecking`、`UserKnownHostsFile`、`RequestTTY`、`RemoteCommand`、`SetEnv`。
+图形界面编辑常用参数：`HostName`、`User`、`Port`、`IdentityFile`（可多个）、`IdentitiesOnly`、`ProxyJump`、`ProxyCommand`、`ForwardAgent`、`ForwardX11`、`ForwardX11Trusted`、`LocalForward`、`RemoteForward`、`DynamicForward`、`ServerAliveInterval`、`ServerAliveCountMax`、`ConnectTimeout`、`Compression`、`StrictHostKeyChecking`、`UserKnownHostsFile`、`RequestTTY`、`RemoteCommand`、`SetEnv`、`CertificateFile`、`IdentityAgent`、`PreferredAuthentications`，以及连老设备要用的算法：`Ciphers`、`MACs`、`KexAlgorithms`、`HostKeyAlgorithms`、`PubkeyAcceptedAlgorithms`。自建会话的 `options` 也只能写这些里面没有单独一栏的。
 
 其他指令在“高级”区域以只读列表显示，并提供“在编辑器中打开 config 并定位到此块”（阶段 5 的内置编辑器，后续加入 ssh_config 高亮）。Muxora 不提供编辑 `Match` 块和 `Include` 指令本身的图形界面。
 

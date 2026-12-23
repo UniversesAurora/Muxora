@@ -59,14 +59,14 @@ private slots:
     {
         auto* list = content(list_)->findChild<QQuickItem*>(u"SessionsList"_s);
         QVERIFY(list);
-        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QTRY_COMPARE(list->property("count").toInt(), 2); // With their heading.
         configure("Host box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\nHost other\n");
-        QTRY_COMPARE(list->property("count").toInt(), 2);
+        QTRY_COMPARE(list->property("count").toInt(), 3);
 
         auto* view = workspace_->window(window_);
         QVERIFY(QTest::qWaitForWindowActive(view));
         QQuickItem* first = nullptr;
-        QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, first), Q_ARG(int, 0)) && first);
+        QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, first), Q_ARG(int, 1)) && first);
         QTest::mouseClick(view, Qt::LeftButton, {}, first->mapToScene(first->boundingRect().center()).toPoint());
         QTest::keyClick(view, Qt::Key_Return);
         answer({});
@@ -109,6 +109,47 @@ private slots:
         QTRY_VERIFY(text(tab).contains(u"size "_s));
     }
 
+    // Made, opened and deleted on the page.
+    void aSessionOfTheUsersOwn()
+    {
+        click(list_, u"SessionsNew"_s);
+        QQuickWindow* editor = nullptr;
+        QTRY_VERIFY((editor = dialog(u"SessionDialog"_s)) && editor->activeFocusItem());
+        const auto enter = [&](const QString& field, const QString& text) {
+            auto* target = item(editor->contentItem(), field);
+            auto* within = target->property("editor").value<QQuickItem*>(); // Of several lines.
+            (within ? within : target)->forceActiveFocus();
+            type(editor, text);
+        };
+        enter(u"name"_s, u"Mine"_s);
+        enter(u"host"_s, u"127.0.0.1"_s);
+        enter(u"port"_s, QString::number(server_->port()));
+        enter(u"options"_s, u"HostName other"_s);
+        QTest::keyClick(editor, Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(dialog(u"SessionDialog"_s)); // That has a field of its own.
+        QVERIFY(item(editor->contentItem(), u"DialogProblem"_s)->property("text").toString().contains(u"HostName"_s));
+        QTest::keyClick(editor, Qt::Key_A, Qt::ControlModifier);
+        type(editor, u"SetEnv A=1"_s);
+        enter(u"user"_s, u"me"_s);
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_COMPARE(ssh_->catalog().sessions().sessions().size(), 1);
+
+        click(list_, u"Session-Mine"_s);
+        QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
+        answer({});
+        answer(u"secret"_s);
+        const TabId tab = manager_->context().tab;
+        QCOMPARE(manager_->model().tab(tab)->title, u"Mine"_s);
+        QTRY_VERIFY(text(tab).contains(u"size "_s));
+
+        manager_->activateTab(list_);
+        click(list_, u"Session-Mine"_s);
+        QVERIFY(manager_->execute(u"sessions.delete"_s));
+        QVERIFY(ssh_->catalog().sessions().sessions().isEmpty());
+        QCOMPARE(manager_->model().tab(tab)->title, u"Mine"_s); // What is open stays.
+        QVERIFY(terminal(tab)->session().running());
+    }
+
     void staysAfterACancelledLogin()
     {
         QVERIFY(ssh_->open(u"box"_s));
@@ -138,7 +179,7 @@ private slots:
     void aHostHasSettingsOfItsOwn()
     {
         configure("Host box other\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\n");
-        QTRY_COMPARE(ssh_->hosts().size(), 2);
+        QTRY_COMPARE(ssh_->catalog().hosts().names().size(), 2);
         QVERIFY(ssh_->open(u"box"_s));
         const TabId box = manager_->context().tab;
         QVERIFY(ssh_->open(u"other"_s));
@@ -193,7 +234,7 @@ private slots:
         QVERIFY(free.listen(QHostAddress::LocalHost));
         const quint16 port = free.serverPort();
         free.close();
-        Tunnel tunnel{.name = u"Lent"_s, .server = *SshTarget::parse(u"box"_s), .atServer = true, .start = Tunnel::Start::WithTerminal, .environment = true};
+        Tunnel tunnel{.name = u"Lent"_s, .server = u"box"_s, .atServer = true, .start = Tunnel::Start::WithTerminal, .environment = true};
         tunnel.forward.port = port;
         QString error;
         QVERIFY2(ssh_->tunnels().store().save(tunnel, &error), qPrintable(error));

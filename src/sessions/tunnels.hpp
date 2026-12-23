@@ -27,8 +27,9 @@ public:
         // On the thread that logs in, for this tunnel.
         std::function<void(const QString& id, const SshQuestion& question, const SshReply& reply)> ask;
         // Whether to try for the n-th time in a row.
-        std::function<bool(const SshTarget& server, int attempt)> retries;
-        QString directory; // Of the OpenSSH configuration; empty: the user's.
+        std::function<bool(const QString& server, int attempt)> retries;
+        // Where the server is that a tunnel refers to; nothing when it is gone.
+        std::function<std::optional<SshTarget>(const QString& server)> find;
     };
 
     Tunnels(const QString& userDirectory, std::unique_ptr<SecretStore> secrets, Options options, QObject* parent = nullptr);
@@ -45,14 +46,14 @@ public:
 
     // Has the tunnels that belong to terminals of the server run for as long
     // as somebody holds what is returned.
-    [[nodiscard]] std::shared_ptr<void> terminalOpens(const SshTarget& server);
+    [[nodiscard]] std::shared_ptr<void> terminalOpens(const QString& server);
     // "name=value" for programs on the server, or without one on this
     // computer, so that they use a tunnel.
-    [[nodiscard]] QStringList environment(const std::optional<SshTarget>& server) const;
+    [[nodiscard]] QStringList environment(const std::optional<QString>& server) const;
     // Whether there may be such for a shell on the server, and what they are
     // once its tunnels listen or cannot.
-    [[nodiscard]] bool lendsTo(const SshTarget& server) const;
-    void whenKnown(const SshTarget& server, std::function<void(const QStringList& environment)> tell);
+    [[nodiscard]] bool lendsTo(const QString& server) const;
+    void whenKnown(const QString& server, std::function<void(const QStringList& environment)> tell);
     // The same for a shell that runs already, as a command to type there.
     [[nodiscard]] QString command(const QString& id);
 
@@ -77,18 +78,17 @@ private:
     };
 
     struct Asking {
-        SshTarget server;
+        QString server;
         std::function<void(const QStringList&)> tell;
     };
 
-    [[nodiscard]] static bool concerns(const Tunnel& tunnel, const std::optional<SshTarget>& server);
+    [[nodiscard]] static bool concerns(const Tunnel& tunnel, const std::optional<QString>& server);
     void tellThose();
     void open(const QString& id);
     void set(const QString& id, State state);
     void end(const QString& id, const SshError& error);
     void storeChanged();
     [[nodiscard]] static QStringList variables(const Tunnel& tunnel, const QString& password);
-    [[nodiscard]] static bool sameServer(const SshTarget& a, const SshTarget& b);
 
     TunnelStore store_;
     std::unique_ptr<SecretStore> secrets_;
@@ -97,7 +97,7 @@ private:
     int runs_ = 0;
     QHash<QString, SshTunnelEnd> ends_; // Of the last one of each.
     std::vector<Asking> asking_;
-    std::vector<std::pair<SshTarget, std::weak_ptr<void>>> servers_; // With terminals.
+    std::vector<std::pair<QString, std::weak_ptr<void>>> servers_; // With terminals.
 };
 
 } // namespace muxora

@@ -107,14 +107,17 @@ void Tunnels::open(const QString& id)
         });
     };
     callbacks.ended = [later, id](const SshError& error) { later([id, error](Tunnels* self) { self->end(id, error); }); };
-    SshTarget server = running.tunnel.server;
-    server.directory = options_.directory;
+    const auto server = options_.find(running.tunnel.server);
+    if (!server) {
+        set(id, {State::Step::Failed, QCoreApplication::translate("Muxora", "This session was deleted.")});
+        return;
+    }
     SshForward forward = running.tunnel.forward;
     if (!running.password.isEmpty()) {
         forward.route.user = proxyUser;
         forward.route.password = running.password.toUtf8();
     }
-    running.connection = std::make_unique<SshTunnel>(server, forward, running.tunnel.atServer,
+    running.connection = std::make_unique<SshTunnel>(*server, forward, running.tunnel.atServer,
         [ask = options_.ask, id](const SshQuestion& question, const auto& reply) { ask(id, question, reply); }, callbacks,
         ends_.value(id));
     ends_.insert(id, running.connection->end());
@@ -181,22 +184,17 @@ void Tunnels::storeChanged()
     }
 }
 
-bool Tunnels::sameServer(const SshTarget& a, const SshTarget& b)
-{
-    return a.text() == b.text();
-}
-
-std::shared_ptr<void> Tunnels::terminalOpens(const SshTarget& server)
+std::shared_ptr<void> Tunnels::terminalOpens(const QString& server)
 {
     std::erase_if(servers_, [](const auto& entry) { return entry.second.expired(); });
     for (const auto& [other, use] : servers_) {
-        if (sameServer(other, server))
+        if (other == server)
             return use.lock();
     }
     const auto each = [server](Tunnels* self, const auto& call) {
         for (const QString& id : self->store_.tunnels().keys()) {
             const Tunnel& tunnel = self->store_.tunnels()[id];
-            if (tunnel.start == Tunnel::Start::WithTerminal && sameServer(tunnel.server, server))
+            if (tunnel.start == Tunnel::Start::WithTerminal && tunnel.server == server)
                 call(id);
         }
     };
@@ -209,7 +207,7 @@ std::shared_ptr<void> Tunnels::terminalOpens(const SshTarget& server)
     return use;
 }
 
-QStringList Tunnels::environment(const std::optional<SshTarget>& server) const
+QStringList Tunnels::environment(const std::optional<QString>& server) const
 {
     for (const auto& [id, running] : running_) {
         const Tunnel& tunnel = running.tunnel;
@@ -221,19 +219,19 @@ QStringList Tunnels::environment(const std::optional<SshTarget>& server) const
     return {};
 }
 
-bool Tunnels::concerns(const Tunnel& tunnel, const std::optional<SshTarget>& server)
+bool Tunnels::concerns(const Tunnel& tunnel, const std::optional<QString>& server)
 {
-    return tunnel.environment && tunnel.atServer == server.has_value() && (!server || sameServer(tunnel.server, *server));
+    return tunnel.environment && tunnel.atServer == server.has_value() && (!server || tunnel.server == *server);
 }
 
-bool Tunnels::lendsTo(const SshTarget& server) const
+bool Tunnels::lendsTo(const QString& server) const
 {
     return std::ranges::any_of(running_, [&](const auto& entry) {
         return entry.second.state.step != State::Step::Failed && concerns(entry.second.tunnel, server);
     });
 }
 
-void Tunnels::whenKnown(const SshTarget& server, std::function<void(const QStringList& environment)> tell)
+void Tunnels::whenKnown(const QString& server, std::function<void(const QStringList& environment)> tell)
 {
     QStringList waiting; // Somebody connects there now, so they need not wait.
     for (const auto& [id, running] : running_) {

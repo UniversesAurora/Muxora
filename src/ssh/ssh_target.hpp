@@ -18,6 +18,8 @@ struct SshTarget {
     // As SshProxy reads it, for the first of all these servers. Empty: as the
     // configuration says.
     QString proxy;
+    // Further directives, as in the configuration. They come before its own.
+    QStringList options;
     QString directory; // Holds config, known_hosts and keys; empty: ~/.ssh.
 
     // "user@host:port", each but the host optional; IPv6 addresses with a

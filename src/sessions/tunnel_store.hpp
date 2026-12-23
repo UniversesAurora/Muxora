@@ -2,7 +2,6 @@
 
 #include "common/watched_files.hpp"
 #include "ssh/ssh_forward.hpp"
-#include "ssh/ssh_target.hpp"
 
 #include <QMap>
 
@@ -14,7 +13,7 @@ struct Tunnel {
 
     QString id;
     QString name;
-    SshTarget server;
+    QString server; // As SessionCatalog refers to it.
     bool atServer = false; // Where it listens.
     SshForward forward;
     Start start = Start::Manual;

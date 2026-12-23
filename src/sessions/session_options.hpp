@@ -1,0 +1,27 @@
+#pragma once
+
+#include "app_session_store.hpp"
+
+namespace muxora {
+
+class SshConfig;
+
+// The OpenSSH directives that a session keeps besides its address: an array
+// for each keyword, with the values as they are written in a configuration.
+namespace session_options {
+
+// Those that a session can have.
+[[nodiscard]] const QStringList& keywords();
+// A value as it has to be written to be read as one word.
+[[nodiscard]] QString quoted(const QString& word);
+
+// As in a configuration, one line each.
+[[nodiscard]] QStringList lines(const QJsonObject& options);
+// Of what the user wrote so; nothing with an error when a session cannot have it.
+[[nodiscard]] std::optional<QJsonObject> read(const QString& text, QString* error);
+
+// What connects like the configuration does now, on its own from then on.
+[[nodiscard]] AppSessionStore::Session copyOf(const SshConfig& config);
+
+} // namespace session_options
+} // namespace muxora

@@ -1,5 +1,7 @@
 #include "managed_config_sync.hpp"
 
+#include "sessions/session_options.hpp"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -45,15 +47,11 @@ using Deleted = AppSessionStore::Deleted;
 const QByteArray marker = "# muxora-session: ";
 const QString aliasKey = u"Host"_s;
 const QStringList single{u"HostName"_s, u"User"_s, u"Port"_s, u"ProxyJump"_s};
-const QStringList additional = u"IdentityFile IdentitiesOnly ProxyCommand ForwardAgent ForwardX11 "
-                               "ForwardX11Trusted LocalForward RemoteForward DynamicForward ServerAliveInterval "
-                               "ServerAliveCountMax ConnectTimeout Compression StrictHostKeyChecking "
-                               "UserKnownHostsFile RequestTTY RemoteCommand SetEnv"_s.split(u' ');
 
 QString keyword(const Line& line)
 {
     const auto name = QString::fromLatin1(line.keyword);
-    static const auto supported = single + additional;
+    static const auto supported = single + session_options::keywords();
     for (const auto& key : supported) {
         if (key.compare(name, Qt::CaseInsensitive) == 0)
             return key;
@@ -206,10 +204,7 @@ QList<QByteArray> linesFor(const QString& key, const QJsonValue& value)
 {
     QList<QByteArray> result;
     if (single.contains(key)) {
-        auto text = value.toString().toUtf8();
-        if (text.contains('#') || text.contains('"') || text.contains('\'') || text.contains('\\'))
-            text = '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
-        result << text;
+        result << session_options::quoted(value.toString()).toUtf8();
     } else {
         for (const auto& entry : value.toArray())
             result << entry.toString().toUtf8();
@@ -247,7 +242,7 @@ QString render(const Document& doc, const QMap<QString, Item>& items, QByteArray
         for (const auto& key : values.keys()) {
             if (key == aliasKey || block.values[key] == values[key])
                 continue;
-            if (!single.contains(key) && (!additional.contains(key) || values[key].toArray().isEmpty()))
+            if (!single.contains(key) && (!session_options::keywords().contains(key) || values[key].toArray().isEmpty()))
                 return item.after.id;
             changed[key] = linesFor(key, values[key]);
             for (const auto& value : std::as_const(changed[key])) {

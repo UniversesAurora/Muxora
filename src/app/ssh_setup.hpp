@@ -1,8 +1,7 @@
 #pragma once
 
-#include "sessions/host_settings.hpp"
 #include "sessions/login_secrets.hpp"
-#include "sessions/ssh_hosts.hpp"
+#include "sessions/session_catalog.hpp"
 #include "sessions/tunnels.hpp"
 #include "ssh/ssh_target.hpp"
 
@@ -11,7 +10,6 @@
 
 #include <QObject>
 #include <QPointer>
-#include <QSet>
 #include <deque>
 
 class QQmlEngine;
@@ -24,8 +22,6 @@ class TerminalSetup;
 // quick connect, and the questions while logging in.
 class SshSetup final : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QStringList hosts READ hosts NOTIFY hostsChanged)
-    Q_PROPERTY(QString problem READ problem NOTIFY hostsChanged)
 
 public:
     // `directory` is that of the OpenSSH configuration; empty for the user's.
@@ -37,16 +33,12 @@ public:
     // Null for content that has nothing to do with sessions.
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
 
-    [[nodiscard]] const QStringList& hosts() const { return hosts_.names(); }
-    // Why hosts may be missing, for the user to read.
-    [[nodiscard]] QString problem() const;
+    [[nodiscard]] SessionCatalog& catalog() { return catalog_; }
     [[nodiscard]] Tunnels& tunnels() { return tunnels_; }
-    // Opens a terminal in the window the user works with.
-    Q_INVOKABLE bool open(const QString& target);
-    Q_INVOKABLE void connectQuickly();
-
-signals:
-    void hostsChanged();
+    // Opens a terminal in the window the user works with. For references see
+    // SessionCatalog.
+    bool open(const QString& reference);
+    void connectQuickly();
 
 private:
     struct Question {
@@ -56,12 +48,12 @@ private:
         SshReply reply;
         std::shared_ptr<LoginSecrets::Held> held; // By the terminal or the tunnel.
     };
-    bool openTab(window_system::WindowId window, const QString& target);
+    bool openTab(window_system::WindowId window, const QString& reference);
     // Called on the thread that logs in.
     static void askLater(const QPointer<SshSetup>& self, Question question);
     void ask(Question question);
-    void reportHostSettings();
-    [[nodiscard]] bool mayRetry(const QString& host, int attempt) const;
+    void reportProblems();
+    [[nodiscard]] bool mayRetry(const QString& reference, int attempt) const;
     // Null once nobody waits for the answer.
     [[nodiscard]] window_system::WindowId windowFor(const Question& question) const;
     // Whether the answer is known.
@@ -71,12 +63,10 @@ private:
     void askNext();
 
     window_system::WindowManager& windows_;
+    window_system::QuickWorkspace& workspace_;
     TerminalSetup& terminals_;
     QQmlEngine& engine_;
-    QString directory_;
-    SshHosts hosts_;
-    HostSettings hostSettings_;
-    QSet<QString> listed_; // Ever.
+    SessionCatalog catalog_;
     LoginSecrets secrets_;
     QHash<QString, std::shared_ptr<LoginSecrets::Held>> tunnelSecrets_;
     Tunnels tunnels_;

@@ -314,8 +314,156 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>隧道把一个端口通到别处：只有服务器自己能打开的网页、服务器的网络，或者让服务器用你的网络。</translation>
     </message>
     <message>
+        <source>The port is a number up to 65535.</source>
+        <translation>端口是不超过 65535 的数字。</translation>
+    </message>
+    <message>
+        <source>New session…</source>
+        <translation>新建会话…</translation>
+    </message>
+    <message>
+        <source>Search for a name or an address…</source>
+        <translation>搜索名称或地址…</translation>
+    </message>
+    <message>
+        <source>Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
+        <translation>这里会列出你新建的会话，以及 OpenSSH 配置（.ssh/config）里的主机。</translation>
+    </message>
+    <message>
+        <source>Sessions of Muxora</source>
+        <translation>应用会话</translation>
+    </message>
+    <message>
+        <source>The folders have changed meanwhile.</source>
+        <translation>文件夹刚才有变化，请重试。</translation>
+    </message>
+    <message>
+        <source>New session</source>
+        <translation>新建会话</translation>
+    </message>
+    <message>
+        <source>Edit the session</source>
+        <translation>编辑会话</translation>
+    </message>
+    <message>
+        <source>What you leave empty comes from the OpenSSH configuration, or else is as usual.</source>
+        <translation>留空的项按 OpenSSH 配置，配置里也没有就用默认值。</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>名称</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>用户</translation>
+    </message>
+    <message>
+        <source>Through these servers (user@host:port, separated by commas; none for directly)</source>
+        <translation>跳板（user@host:port，多个用逗号分隔；填 none 直接连接）</translation>
+    </message>
+    <message>
+        <source>Proxy (socks5://host:port, socks4:// or http://)</source>
+        <translation>代理（socks5://主机:端口，也可以是 socks4:// 或 http://）</translation>
+    </message>
+    <message>
+        <source>Further options as in an OpenSSH configuration, one in each line</source>
+        <translation>其他选项，写法和 OpenSSH 配置相同，每行一条</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>The address, the user, the servers in between or the proxy are not written as they should be.</source>
+        <translation>地址、用户、跳板或代理的写法不对。</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <source>Rename the folder</source>
+        <translation>重命名文件夹</translation>
+    </message>
+    <message>
+        <source>Move to a folder</source>
+        <translation>移到文件夹</translation>
+    </message>
+    <message>
+        <source>Search for a folder…</source>
+        <translation>搜索文件夹…</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>移动</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>不放进文件夹</translation>
+    </message>
+    <message>
+        <source>Deleted sessions</source>
+        <translation>最近删除的会话</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>恢复</translation>
+    </message>
+    <message>
+        <source>Deleted</source>
+        <translation>删除时间</translation>
+    </message>
+    <message>
+        <source>Open the session</source>
+        <translation>打开会话</translation>
+    </message>
+    <message>
+        <source>Open the session in a new window</source>
+        <translation>在新窗口中打开会话</translation>
+    </message>
+    <message>
+        <source>Open all sessions in the folder</source>
+        <translation>打开文件夹里的全部会话</translation>
+    </message>
+    <message>
+        <source>Edit the session…</source>
+        <translation>编辑会话…</translation>
+    </message>
+    <message>
+        <source>Copy as a new session…</source>
+        <translation>复制为应用会话…</translation>
+    </message>
+    <message>
+        <source>Move to a folder…</source>
+        <translation>移到文件夹…</translation>
+    </message>
+    <message>
+        <source>Delete the session</source>
+        <translation>删除会话</translation>
+    </message>
+    <message>
+        <source>Rename the folder…</source>
+        <translation>重命名文件夹…</translation>
+    </message>
+    <message>
+        <source>Delete the folder, keep its sessions</source>
+        <translation>删除文件夹，保留里面的会话</translation>
+    </message>
+    <message>
+        <source>New folder…</source>
+        <translation>新建文件夹…</translation>
+    </message>
+    <message>
+        <source>Deleted sessions…</source>
+        <translation>最近删除的会话…</translation>
     </message>
     <message>
         <source>Listens at</source>
@@ -912,8 +1060,12 @@ Closing ends these programs.</source>
         <translation>隧道</translation>
     </message>
     <message>
-        <source>Hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
-        <translation>OpenSSH 配置（.ssh/config）里的主机会显示在这里。</translation>
+        <source>This session was deleted.</source>
+        <translation>这个会话已经删除。</translation>
+    </message>
+    <message>
+        <source>user@host:port, or the name of a session or of a host in the OpenSSH configuration</source>
+        <translation>user@host:port，或者会话、OpenSSH 配置里主机的名称</translation>
     </message>
     <message>
         <source>This is not the address of a server: %1</source>
@@ -926,10 +1078,6 @@ Closing ends these programs.</source>
     <message>
         <source>Connect to a server</source>
         <translation>连接服务器</translation>
-    </message>
-    <message>
-        <source>user@host:port, or a name from the OpenSSH configuration</source>
-        <translation>用户名@地址:端口，或者 OpenSSH 配置里的名称</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -1188,6 +1336,10 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>This is no private key, or it needs another passphrase.</source>
         <translation>这不是私钥，或者口令不对。</translation>
+    </message>
+    <message>
+        <source>A session cannot have this option: %1</source>
+        <translation>会话里不能写这个选项：%1</translation>
     </message>
 </context>
 <context>

@@ -314,8 +314,156 @@ Ctrl+Shift+D     Move to floating window
         <translation>Tunnels lead a port to somewhere else: to a page that only the server can open, to its network, or from it to yours.</translation>
     </message>
     <message>
+        <source>The port is a number up to 65535.</source>
+        <translation>The port is a number up to 65535.</translation>
+    </message>
+    <message>
+        <source>New session…</source>
+        <translation>New session…</translation>
+    </message>
+    <message>
+        <source>Search for a name or an address…</source>
+        <translation>Search for a name or an address…</translation>
+    </message>
+    <message>
+        <source>Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
+        <translation>Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.</translation>
+    </message>
+    <message>
+        <source>Sessions of Muxora</source>
+        <translation>Sessions of Muxora</translation>
+    </message>
+    <message>
+        <source>The folders have changed meanwhile.</source>
+        <translation>The folders have changed meanwhile.</translation>
+    </message>
+    <message>
+        <source>New session</source>
+        <translation>New session</translation>
+    </message>
+    <message>
+        <source>Edit the session</source>
+        <translation>Edit the session</translation>
+    </message>
+    <message>
+        <source>What you leave empty comes from the OpenSSH configuration, or else is as usual.</source>
+        <translation>What you leave empty comes from the OpenSSH configuration, or else is as usual.</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Name</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Address</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>User</translation>
+    </message>
+    <message>
+        <source>Through these servers (user@host:port, separated by commas; none for directly)</source>
+        <translation>Through these servers (user@host:port, separated by commas; none for directly)</translation>
+    </message>
+    <message>
+        <source>Proxy (socks5://host:port, socks4:// or http://)</source>
+        <translation>Proxy (socks5://host:port, socks4:// or http://)</translation>
+    </message>
+    <message>
+        <source>Further options as in an OpenSSH configuration, one in each line</source>
+        <translation>Further options as in an OpenSSH configuration, one in each line</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>The address, the user, the servers in between or the proxy are not written as they should be.</source>
+        <translation>The address, the user, the servers in between or the proxy are not written as they should be.</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>New folder</translation>
+    </message>
+    <message>
+        <source>Rename the folder</source>
+        <translation>Rename the folder</translation>
+    </message>
+    <message>
+        <source>Move to a folder</source>
+        <translation>Move to a folder</translation>
+    </message>
+    <message>
+        <source>Search for a folder…</source>
+        <translation>Search for a folder…</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Move</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Folder</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>No folder</translation>
+    </message>
+    <message>
+        <source>Deleted sessions</source>
+        <translation>Deleted sessions</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Restore</translation>
+    </message>
+    <message>
+        <source>Deleted</source>
+        <translation>Deleted</translation>
+    </message>
+    <message>
+        <source>Open the session</source>
+        <translation>Open the session</translation>
+    </message>
+    <message>
+        <source>Open the session in a new window</source>
+        <translation>Open the session in a new window</translation>
+    </message>
+    <message>
+        <source>Open all sessions in the folder</source>
+        <translation>Open all sessions in the folder</translation>
+    </message>
+    <message>
+        <source>Edit the session…</source>
+        <translation>Edit the session…</translation>
+    </message>
+    <message>
+        <source>Copy as a new session…</source>
+        <translation>Copy as a new session…</translation>
+    </message>
+    <message>
+        <source>Move to a folder…</source>
+        <translation>Move to a folder…</translation>
+    </message>
+    <message>
+        <source>Delete the session</source>
+        <translation>Delete the session</translation>
+    </message>
+    <message>
+        <source>Rename the folder…</source>
+        <translation>Rename the folder…</translation>
+    </message>
+    <message>
+        <source>Delete the folder, keep its sessions</source>
+        <translation>Delete the folder, keep its sessions</translation>
+    </message>
+    <message>
+        <source>New folder…</source>
+        <translation>New folder…</translation>
+    </message>
+    <message>
+        <source>Deleted sessions…</source>
+        <translation>Deleted sessions…</translation>
     </message>
     <message>
         <source>Listens at</source>
@@ -913,8 +1061,12 @@ Closing ends these programs.</translation>
         <translation>Tunnels</translation>
     </message>
     <message>
-        <source>Hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
-        <translation>Hosts from the OpenSSH configuration (.ssh/config) appear here.</translation>
+        <source>This session was deleted.</source>
+        <translation>This session was deleted.</translation>
+    </message>
+    <message>
+        <source>user@host:port, or the name of a session or of a host in the OpenSSH configuration</source>
+        <translation>user@host:port, or the name of a session or of a host in the OpenSSH configuration</translation>
     </message>
     <message>
         <source>This is not the address of a server: %1</source>
@@ -927,10 +1079,6 @@ Closing ends these programs.</translation>
     <message>
         <source>Connect to a server</source>
         <translation>Connect to a server</translation>
-    </message>
-    <message>
-        <source>user@host:port, or a name from the OpenSSH configuration</source>
-        <translation>user@host:port, or a name from the OpenSSH configuration</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -1189,6 +1337,10 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>This is no private key, or it needs another passphrase.</source>
         <translation>This is no private key, or it needs another passphrase.</translation>
+    </message>
+    <message>
+        <source>A session cannot have this option: %1</source>
+        <translation>A session cannot have this option: %1</translation>
     </message>
 </context>
 <context>

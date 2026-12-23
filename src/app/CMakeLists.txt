@@ -34,7 +34,7 @@ qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp json_f
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp startup_options.cpp startup_options.hpp
     state_paths.cpp user_preferences.cpp
     scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp
-    ssh_setup.cpp ssh_setup.hpp tunnels_page.cpp tunnels_page.hpp terminal_setup.cpp terminal_setup.hpp)
+    ssh_setup.cpp ssh_setup.hpp sessions_page.cpp sessions_page.hpp tunnels_page.cpp tunnels_page.hpp terminal_setup.cpp terminal_setup.hpp)
 muxora_use_utf8_process_manifest(muxora)
 set_target_properties(muxora PROPERTIES AUTOMOC ON)
 qt_add_lrelease(TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
@@ -137,7 +137,7 @@ if(BUILD_TESTING)
     window_system_add_desktop_test(muxora.terminal-setup muxora-terminal-setup-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-setup-results.txt,txt)
 
-    qt_add_executable(muxora-ssh-setup-test tests/ssh_setup_test.cpp ssh_setup.cpp ssh_setup.hpp tunnels_page.cpp tunnels_page.hpp
+    qt_add_executable(muxora-ssh-setup-test tests/ssh_setup_test.cpp ssh_setup.cpp ssh_setup.hpp sessions_page.cpp sessions_page.hpp tunnels_page.cpp tunnels_page.hpp
         terminal_setup.cpp terminal_setup.hpp ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
     target_link_libraries(muxora-ssh-setup-test PRIVATE MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal
         MuxoraSsh MuxoraSessions ssh ws2_32 Qt6::Test WindowSystemTestEnvironment)

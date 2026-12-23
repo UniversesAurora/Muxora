@@ -96,6 +96,14 @@ public:
         nameHost();
     }
 
+    void read(const ssh::Document& directives)
+    {
+        for (const ssh::Line& line : directives.lines) {
+            if (line.kind == ssh::Kind::Option && !line.args.isEmpty())
+                add(line);
+        }
+    }
+
     // Once more, for what only applies when the first time is over.
     void finish(const QList<ssh::Documents>& files)
     {
@@ -249,6 +257,8 @@ SshConfig SshConfig::resolve(const SshTarget& target, const std::stop_token& sto
     for (const ssh::Documents& documents : files)
         config.unreadable_ << documents.unreadable;
     Reader reader(config, stop);
+    for (const QString& directive : target.options)
+        reader.read(ssh::Document::parse(directive.toUtf8()));
     reader.read(files);
     reader.finish(files);
     return config;

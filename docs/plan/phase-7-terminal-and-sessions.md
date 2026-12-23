@@ -39,8 +39,6 @@
 
 **要求来源**：[V0 设计 §5](../design/v0-design.md#5-会话管理与-ssh-config) 与 §15，以及 [SSH config 修改与同步设计](../design/ssh-config-sync-design.md)。核心是：**SSH config 不是导入，而是动态读取的来源；默认只读**。7.4d–7.4f 完成默认的只读行为；7.4j–7.4m 实现两个可选开关 `ssh.config.allowEditing`、`ssh.config.syncAppSessions`。以下默认规则在两个开关都关闭时成立：Muxora 不修改 `.ssh/config` 及其 `Include` 文件，不提供任何修改入口，也不用自己的设置覆盖其中的地址、用户、端口、密钥、代理或认证参数；只能按“配置源 ID + 原始别名”在 Muxora 自己的目录中附加界面设置。
 
-**产出**：`src/sessions/`：`session_catalog`、`host_settings`、`session_tree_model`。
-
 ### 7.4d 别名附加设置与删除语义
 
 1. `src/sessions/host_settings.hpp` 读取附加设置里的 `settings`，别名消失时删掉它的记录。还要加显示名、分组、收藏、排序、标签颜色、快捷键方案、文件浏览器偏好；不包含任何连接参数。
@@ -57,7 +55,11 @@
 
 ### 7.4f 会话树与快速连接
 
-现在的会话列表只按顺序列出 SSH config 里的主机。接入 `src/sessions/app_session_store.hpp` 提供的自建会话、目录树和最近删除，会话文件也要有[自己的 `settings`](../design/local-terminal-design.md#单独的设置)，再接上文件夹、标签颜色、收藏、搜索、排序，以及按来源分组：“应用会话”“SSH config”“本地”（7.3）。快速连接记住最近用过的地址，但不会把已删除的别名恢复到会话树。
+会话列表已有应用会话（文件夹、编辑、最近删除）和 SSH config 主机。还缺：
+
+- 标签颜色、收藏、排序、拖动移动，以及“本地”分组（7.3）。
+- 在界面里改会话自己的 `settings`，和本地配置、SSH config 主机的共用一种编辑方式。
+- 快速连接记住最近用过的地址，但不会把已删除的别名恢复到会话树。
 
 ### 7.4g 一次性导入（后续）
 
