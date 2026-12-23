@@ -72,8 +72,7 @@ public:
                 ssh_event_dopoll(event, forwards_.empty() ? pollMs : 1);
                 std::erase_if(shells_, [this](Shell& shell) { return !run(shell); });
                 std::erase_if(forwards_, [](Forward& forward) { return !move(forward); });
-                for (const Listening& listening : listening_)
-                    pass(listening);
+                pass();
             }
             ssh_event_remove_session(event, session_);
             ssh_event_free(event);
@@ -300,21 +299,32 @@ private:
         return true;
     }
 
-    void pass(const Listening& listening)
+    void pass()
     {
-        for (const muxora::Socket& socket : listening.sockets) {
-            if (muxora::Socket client = muxora::acceptFrom(socket.get())) {
-                const ssh_channel channel = ssh_channel_new(session_);
-                if (ssh_channel_open_reverse_forward(channel, listening.address, listening.port, "127.0.0.1", 1) == SSH_OK)
-                    forwards_.push_back({channel, std::move(client)});
-                else
-                    ssh_channel_free(channel);
+        struct Client {
+            QByteArray address;
+            int port;
+            muxora::Socket socket;
+        };
+        std::vector<Client> clients;
+        for (const Listening& listening : listening_) {
+            for (const muxora::Socket& socket : listening.sockets) {
+                if (muxora::Socket client = muxora::acceptFrom(socket.get()))
+                    clients.push_back({listening.address, listening.port, std::move(client)});
             }
         }
     }
 
     // False once it is over.
     static bool move(Forward& forward)
+        // Waits for the answer, and may be told meanwhile to listen no more.
+        for (Client& client : clients) {
+            const ssh_channel channel = ssh_channel_new(session_);
+            if (ssh_channel_open_reverse_forward(channel, client.address, client.port, "127.0.0.1", 1) == SSH_OK)
+                forwards_.push_back({channel, std::move(client.socket)});
+            else
+                ssh_channel_free(channel);
+        }
     {
         static thread_local char bytes[256 * 1024]; // Much at a time, since each wait takes a while.
         if (forward.unwritten.isEmpty()) {
