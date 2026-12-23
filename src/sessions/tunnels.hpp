@@ -26,7 +26,8 @@ public:
         // On the thread that logs in, for this tunnel.
         std::function<void(const QString& id, const SshQuestion& question,
                            const std::function<void(std::optional<QStringList>)>& reply)> ask;
-        std::function<bool(int attempt)> retries; // Whether to try for the n-th time in a row.
+        // Whether to try for the n-th time in a row.
+        std::function<bool(const SshTarget& server, int attempt)> retries;
         QString directory; // Of the OpenSSH configuration; empty: the user's.
     };
 

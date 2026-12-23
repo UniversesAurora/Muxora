@@ -59,7 +59,13 @@ void Tunnels::start(const QString& id)
     Running& running = running_[id];
     if (!known) {
         running.retry.setSingleShot(true);
-        running.retry.callOnTimeout(this, [this, id] { open(id); });
+        running.retry.callOnTimeout(this, [this, id] {
+            Running& again = running_[id];
+            if (options_.retries(again.tunnel.server, again.waits.tries()))
+                open(id);
+            else
+                set(id, {State::Step::Failed, again.state.text});
+        });
     }
     running.tunnel = store_.tunnels()[id];
     running.waits.reset();
@@ -123,7 +129,7 @@ void Tunnels::end(const QString& id, const SshError& error)
     // Also one that never worked: when it starts with Muxora, the network may
     // not be there yet.
     const int seconds = running.waits.next();
-    if (!options_.retries(running.waits.tries())) {
+    if (!options_.retries(running.tunnel.server, running.waits.tries())) {
         set(id, {State::Step::Failed, error.text});
         return;
     }

@@ -68,9 +68,15 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                {.ask = [self = QPointer(this)](const QString& id, const SshQuestion& question, const auto& reply) {
                     askLater(self, {{}, id, question, reply});
                 },
-                .retries = [this](int attempt) { return mayRetry(attempt); },
+                .retries = [this](const SshTarget& server, int attempt) { return mayRetry(server.host, attempt); },
                 .directory = directory})
 {
+    const auto remember = [this] {
+        for (const QString& host : hosts())
+            listed_.insert(host);
+    };
+    remember();
+    connect(&hosts_, &SshHosts::changed, this, remember);
     connect(&hosts_, &SshHosts::changed, this, &SshSetup::hostsChanged);
     connect(&tunnels_, &Tunnels::changed, this, [this](const QString& id) {
         if (const Tunnels::State state = tunnels_.state(id); state.step == Tunnels::State::Step::Failed)
@@ -113,9 +119,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         askLater(self, {pane, {}, question, reply});
     };
     const auto host = std::make_shared<QString>(); // As the shell calls it.
-    const auto listed = std::make_shared<QString>(); // The name it has in the list, if any.
     const auto use = std::make_shared<std::shared_ptr<void>>(); // Of the tunnels for terminals of the server.
-    const auto connectTo = [this, text, askUser, pane, host, listed, use](
+    const auto connectTo = [this, text, askUser, pane, host, use](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         auto target = SshTarget::parse(text);
@@ -125,7 +130,6 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }
         target->directory = directory_;
         host->clear();
-        *listed = hosts().contains(target->host) ? target->host : QString();
         *use = tunnels_.terminalOpens(*target);
         SshShellCommand command;
         if (terminals_.integratesShells()) {
@@ -137,9 +141,9 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     };
     TerminalPane* item = terminals_.createPane({}, connectTo, pane);
     connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
-    item->session().setRetry([this, listed](int attempt) {
-        // Without its entry, a name could mean another server.
-        return mayRetry(attempt) && (listed->isEmpty() || hosts().contains(*listed));
+    item->session().setRetry([this, text](int attempt) {
+        const auto target = SshTarget::parse(text);
+        return target && mayRetry(target->host, attempt);
     });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, host](const QString& report) {
         const auto directory = ReportedDirectory::parse(report);
@@ -194,12 +198,15 @@ void SshSetup::connectQuickly()
     windows_.openDialog(window, std::move(request));
 }
 
-bool SshSetup::mayRetry(int attempt) const
+bool SshSetup::mayRetry(const QString& host, int attempt) const
 {
     const int limit = windows_.settings().value(reconnectLimit).toInt();
     return windows_.settings().value(reconnect).toBool() && (limit == 0 || attempt <= limit);
 }
 
+    // Without its entry, a name could mean another server.
+    if (listed_.contains(host) && !hosts().contains(host))
+        return false;
 WindowId SshSetup::windowFor(const Question& question) const
 {
     if (question.pane.isNull())

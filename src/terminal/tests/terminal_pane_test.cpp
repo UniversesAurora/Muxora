@@ -150,9 +150,10 @@ private slots:
     void connectsAgainWhenTheNetworkFails()
     {
         QList<int> attempts;
+        bool over = false;
         pane_->session().setRetry([&](int attempt) {
             attempts << attempt;
-            return attempt < 4;
+            return attempt < 4 && !over;
         });
         show();
         programs_.last()->callbacks.opened();
@@ -177,14 +178,25 @@ private slots:
         QTest::keyClick(window_.get(), Qt::Key_Y);
         QCOMPARE(programs_.last()->received, "y");
         QVERIFY(text().contains(u"before"_s) && text().contains(u"after"_s));
-        QCOMPARE(attempts, QList<int>({1, 2}));
+        QCOMPARE(attempts, QList<int>({1, 1, 2})); // The first once more when its time came.
         // One that breaks at once is another try, and there is an end to that.
         end({std::nullopt, u"Lost"_s, TransportEnd::Network::Lost});
-        QTRY_COMPARE(attempts.size(), 3);
+        QTRY_COMPARE(attempts.size(), 4);
         QTest::keyClick(window_.get(), Qt::Key_Return);
         end({std::nullopt, u"Refused"_s});
         QTRY_VERIFY(!pane_->session().retrying());
         QVERIFY(!pane_->session().running());
+
+        // Not when that is no longer wanted by the time of the next try.
+        QTest::keyClick(window_.get(), Qt::Key_Return);
+        programs_.last()->callbacks.opened();
+        attempts.clear();
+        end({std::nullopt, u"Lost"_s, TransportEnd::Network::Lost});
+        QTRY_VERIFY(pane_->session().retrying());
+        const auto before = programs_.size();
+        over = true;
+        QTRY_VERIFY(!pane_->session().retrying());
+        QCOMPARE(programs_.size(), before);
     }
 
     void stopsConnectingAgainWhenTold()

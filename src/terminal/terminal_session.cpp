@@ -23,7 +23,12 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
     };
     terminal_ = std::make_shared<SharedTerminal>(options, std::move(events));
     retryTimer_.setSingleShot(true);
-    QObject::connect(&retryTimer_, &QTimer::timeout, this, [this] { start(size_); });
+    QObject::connect(&retryTimer_, &QTimer::timeout, this, [this] {
+        if (retry_(waits_.tries())) // What spoke for it may have changed since.
+            start(size_);
+        else
+            giveUp();
+    });
 }
 
 TerminalSession::~TerminalSession()

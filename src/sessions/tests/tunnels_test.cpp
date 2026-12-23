@@ -54,7 +54,7 @@ private slots:
         tunnels_ = std::make_unique<Tunnels>(
             directory_->filePath(u"user"_s), std::make_unique<Secrets>(),
             Tunnels::Options{[this](const QString&, const SshQuestion&, const auto& reply) { reply(QStringList{password_}); },
-                             [this](int attempt) { return attempt <= retries_; }, directory_->path()});
+                             [this](const SshTarget&, int attempt) { return attempt <= retries_; }, directory_->path()});
     }
     void cleanup()
     {
@@ -181,6 +181,15 @@ private slots:
         tunnels_->start(tunnel.id);
         QTRY_COMPARE(tunnels_->state(tunnel.id).step, Step::Failed);
         QVERIFY(!tunnels_->state(tunnel.id).text.isEmpty());
+
+        // Or when that is no longer wanted by the time of the next try.
+        if (!wrongPassword) {
+            retries_ = 100;
+            tunnels_->start(tunnel.id);
+            QTRY_COMPARE(tunnels_->state(tunnel.id).step, Step::Waiting);
+            retries_ = 0;
+            QTRY_COMPARE(tunnels_->state(tunnel.id).step, Step::Failed);
+        }
     }
 
     void goesWithTheTerminalsOfItsServer()

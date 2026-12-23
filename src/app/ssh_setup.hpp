@@ -9,6 +9,7 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <deque>
 
 class QQmlEngine;
@@ -56,7 +57,7 @@ private:
     // Called on the thread that logs in.
     static void askLater(const QPointer<SshSetup>& self, Question question);
     void ask(Question question);
-    [[nodiscard]] bool mayRetry(int attempt) const;
+    [[nodiscard]] bool mayRetry(const QString& host, int attempt) const;
     // Null once nobody waits for the answer.
     [[nodiscard]] window_system::WindowId windowFor(const Question& question) const;
     void askNext();
@@ -66,6 +67,7 @@ private:
     QQmlEngine& engine_;
     QString directory_;
     SshHosts hosts_;
+    QSet<QString> listed_; // Ever.
     Tunnels tunnels_;
     std::deque<Question> questions_; // One is shown at a time.
     bool asking_ = false;
