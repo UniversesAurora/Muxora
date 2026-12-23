@@ -856,6 +856,58 @@ Files and transfers are layout placeholders.</source>
         <translation>关闭时如有程序在运行则询问</translation>
     </message>
     <message>
+        <source>Login script</source>
+        <translation>登录脚本</translation>
+    </message>
+    <message>
+        <source>Answers what a server asks after the login, one after the other: [{&quot;expect&quot;: &quot;Choose a host&quot;, &quot;send&quot;: &quot;2\n&quot;}]. What to expect is a regular expression, \n is Enter, and a step with &quot;optional&quot;: true may be left out. Anyone who can read the settings can read passwords in it.</source>
+        <translation>逐条回答服务器登录后问的内容：[{&quot;expect&quot;: &quot;Choose a host&quot;, &quot;send&quot;: &quot;2\n&quot;}]。expect 是正则表达式，\n 表示回车；带 &quot;optional&quot;: true 的一步可以不出现。能读到设置文件的人也能读到里面的密码。</translation>
+    </message>
+    <message>
+        <source>Triggers</source>
+        <translation>触发器</translation>
+    </message>
+    <message>
+        <source>What to do when a line of output matches a regular expression: [{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;notify&quot;: &quot;$1&quot;}]. &quot;send&quot; types text and &quot;command&quot; runs a command by its ID; $0 to $9 are what matched.</source>
+        <translation>输出的某一行匹配正则表达式时做什么：[{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;notify&quot;: &quot;$1&quot;}]。&quot;notify&quot; 显示提示，&quot;send&quot; 输入文字，&quot;command&quot; 按 ID 执行命令；$0 到 $9 是匹配到的内容。</translation>
+    </message>
+    <message>
+        <source>Keep a log of each terminal</source>
+        <translation>自动记录每个终端的日志</translation>
+    </message>
+    <message>
+        <source>Writes what terminals show to files, for those opened from now on. A command does it for a single one.</source>
+        <translation>把终端显示的内容写入文件，对之后打开的终端生效。也可以用命令只记录某一个终端。</translation>
+    </message>
+    <message>
+        <source>Log file</source>
+        <translation>日志文件</translation>
+    </message>
+    <message>
+        <source>In your documents unless the path is complete. ${profile}: the name of the terminal or server, ${host}: the server, ${date} and ${time}: when the log starts. A file that exists is never written over.</source>
+        <translation>不是完整路径时放在“文档”文件夹里。${profile}：终端或服务器的名称，${host}：服务器，${date}、${time}：开始记录的日期和时间。不会覆盖已有的文件。</translation>
+    </message>
+    <message>
+        <source>Content of logs</source>
+        <translation>日志内容</translation>
+    </message>
+    <message>
+        <source>The lines that are shown</source>
+        <translation>显示出来的文字</translation>
+    </message>
+    <message>
+        <source>Everything the program writes, with control codes</source>
+        <translation>程序输出的全部内容，包括控制码</translation>
+    </message>
+    <message>
+        <source>Time before each line of a log</source>
+        <translation>日志每行前加时间</translation>
+    </message>
+    <message>
+        <source>Only for the lines that are shown.</source>
+        <translation>只用于“显示出来的文字”。</translation>
+    </message>
+    <message>
         <source>Terminal font</source>
         <translation>终端字体</translation>
     </message>
@@ -908,6 +960,10 @@ Files and transfers are layout placeholders.</source>
         <translation>%1 的这些设置无效：%2</translation>
     </message>
     <message>
+        <source>A trigger could not run the command %1.</source>
+        <translation>触发器无法执行命令 %1。</translation>
+    </message>
+    <message>
         <source>Command</source>
         <translation>命令</translation>
     </message>
@@ -954,6 +1010,76 @@ Files and transfers are layout placeholders.</source>
     <message>
         <source>Paste into the terminal</source>
         <translation>粘贴到终端</translation>
+    </message>
+    <message>
+        <source>Select the output of the last command</source>
+        <translation>选中上一条命令的输出</translation>
+    </message>
+    <message>
+        <source>Go to the previous prompt</source>
+        <translation>跳到上一个提示符</translation>
+    </message>
+    <message>
+        <source>Go to the next prompt</source>
+        <translation>跳到下一个提示符</translation>
+    </message>
+    <message>
+        <source>Start or stop the log of the terminal</source>
+        <translation>开始或停止记录终端日志</translation>
+    </message>
+    <message>
+        <source>The log is complete: %1</source>
+        <translation>日志已保存：%1</translation>
+    </message>
+    <message>
+        <source>Writing a log: %1</source>
+        <translation>正在记录日志：%1</translation>
+    </message>
+    <message>
+        <source>The log of the terminal could not be written: %1</source>
+        <translation>无法写入终端日志：%1</translation>
+    </message>
+    <message>
+        <source>Open the log of the terminal</source>
+        <translation>打开终端日志</translation>
+    </message>
+    <message>
+        <source>Save the text of the terminal</source>
+        <translation>保存终端里的全部文字</translation>
+    </message>
+    <message>
+        <source>Type together: this terminal</source>
+        <translation>同时输入：加入或移出此终端</translation>
+    </message>
+    <message>
+        <source>Type together: all terminals of the tab</source>
+        <translation>同时输入：标签内的所有终端</translation>
+    </message>
+    <message>
+        <source>Type together: all terminals of the window</source>
+        <translation>同时输入：窗口内的所有终端</translation>
+    </message>
+    <message>
+        <source>Stop typing together</source>
+        <translation>停止同时输入</translation>
+    </message>
+    <message>
+        <source>Click to stop typing together</source>
+        <translation>点击停止同时输入</translation>
+    </message>
+    <message numerus="yes">
+        <source>Typing into %n terminals</source>
+        <translation>
+            <numerusform>正在向 %n 个终端同时输入</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved: %1</source>
+        <translation>已保存：%1</translation>
+    </message>
+    <message>
+        <source>The text could not be saved: %1</source>
+        <translation>无法保存文字：%1</translation>
     </message>
     <message>
         <source>Close terminals?</source>
@@ -1332,6 +1458,18 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>A session cannot have this option: %1</source>
         <translation>会话里不能写这个选项：%1</translation>
+    </message>
+    <message>
+        <source>Rule %1: “%2” is not known or has a value of another kind.</source>
+        <translation>第 %1 条：没有“%2”这一项，或者它的值类型不对。</translation>
+    </message>
+    <message>
+        <source>Rule %1: %2</source>
+        <translation>第 %1 条：%2</translation>
+    </message>
+    <message>
+        <source>Rule %1 needs “%2” and one of: %3</source>
+        <translation>第 %1 条需要“%2”，以及下列之一：%3</translation>
     </message>
 </context>
 <context>

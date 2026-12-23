@@ -5,6 +5,7 @@
 #include "terminal/profiles/shell_paths.hpp"
 #include "terminal/shell_integration/shell_integration.hpp"
 #include "terminal/terminal_pane.hpp"
+#include "terminal_commands.hpp"
 
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/window_manager.hpp>
@@ -266,6 +267,7 @@ void TerminalSetup::useSettings(const QStringList& changed)
 
 QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 {
+    new TerminalCommands(windows_, workspace_, this);
     if (options.contentType != contentType)
         return nullptr;
     const QString id = options.state.value(profileKey).toString();
@@ -495,34 +497,7 @@ void TerminalSetup::registerCommands()
                       addProfile(*profileAt(context));
                       return true;
                   }});
-    const QStringList everywhere{u"terminal.new"_s, u"terminal.copy"_s, u"terminal.paste"_s};
-
-    const auto terminalAt = [this](const CommandContext& context) {
-        return qobject_cast<TerminalPane*>(workspace_.content(context.pane));
-    };
-    const auto enabled = [terminalAt](const CommandContext& context) { return terminalAt(context) != nullptr; };
-    // In the menus of the terminals of this computer and of servers.
-    const auto inMenus = [](int order) {
-        return QVector<ContextMenuPlacement>{{ContextMenuTarget::Pane, {}, contentType, order}, {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, order}};
-    };
-    // Enabled without a selection too: the keys of a command that is not go to
-    // the program, and Ctrl+Shift+C would interrupt it.
-    commands.add({.id = u"terminal.copy"_s, .title = QCoreApplication::translate("Muxora", "Copy from the terminal"),
-                  .category = u"terminal"_s, .enabled = enabled,
-                  .execute = [terminalAt](const CommandContext& context) { return terminalAt(context)->copy(); },
-                  .contextMenus = inMenus(0)});
-    commands.setBindings(u"terminal.copy"_s, {{QKeySequence(u"Ctrl+Shift+C"_s), {}, u"terminalFocus"_s},
-                                              {QKeySequence(u"Ctrl+Ins"_s), {}, u"terminalFocus"_s}});
-    commands.add({.id = u"terminal.paste"_s, .title = QCoreApplication::translate("Muxora", "Paste into the terminal"),
-                  .category = u"terminal"_s, .enabled = enabled,
-                  .execute = [terminalAt](const CommandContext& context) {
-                      terminalAt(context)->paste();
-                      return true;
-                  },
-                  .contextMenus = inMenus(1)});
-    commands.setBindings(u"terminal.paste"_s, {{QKeySequence(u"Ctrl+Shift+V"_s), {}, u"terminalFocus"_s},
-                                               {QKeySequence(u"Shift+Ins"_s), {}, u"terminalFocus"_s}});
-    windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() + everywhere);
+    windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.new"_s);
 }
 
 bool TerminalSetup::mayClose()

@@ -857,6 +857,58 @@ Files and transfers are layout placeholders.</translation>
         <translation>Ask before closing running programs</translation>
     </message>
     <message>
+        <source>Login script</source>
+        <translation>Login script</translation>
+    </message>
+    <message>
+        <source>Answers what a server asks after the login, one after the other: [{&quot;expect&quot;: &quot;Choose a host&quot;, &quot;send&quot;: &quot;2\n&quot;}]. What to expect is a regular expression, \n is Enter, and a step with &quot;optional&quot;: true may be left out. Anyone who can read the settings can read passwords in it.</source>
+        <translation>Answers what a server asks after the login, one after the other: [{&quot;expect&quot;: &quot;Choose a host&quot;, &quot;send&quot;: &quot;2\n&quot;}]. What to expect is a regular expression, \n is Enter, and a step with &quot;optional&quot;: true may be left out. Anyone who can read the settings can read passwords in it.</translation>
+    </message>
+    <message>
+        <source>Triggers</source>
+        <translation>Triggers</translation>
+    </message>
+    <message>
+        <source>What to do when a line of output matches a regular expression: [{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;notify&quot;: &quot;$1&quot;}]. &quot;send&quot; types text and &quot;command&quot; runs a command by its ID; $0 to $9 are what matched.</source>
+        <translation>What to do when a line of output matches a regular expression: [{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;notify&quot;: &quot;$1&quot;}]. &quot;send&quot; types text and &quot;command&quot; runs a command by its ID; $0 to $9 are what matched.</translation>
+    </message>
+    <message>
+        <source>Keep a log of each terminal</source>
+        <translation>Keep a log of each terminal</translation>
+    </message>
+    <message>
+        <source>Writes what terminals show to files, for those opened from now on. A command does it for a single one.</source>
+        <translation>Writes what terminals show to files, for those opened from now on. A command does it for a single one.</translation>
+    </message>
+    <message>
+        <source>Log file</source>
+        <translation>Log file</translation>
+    </message>
+    <message>
+        <source>In your documents unless the path is complete. ${profile}: the name of the terminal or server, ${host}: the server, ${date} and ${time}: when the log starts. A file that exists is never written over.</source>
+        <translation>In your documents unless the path is complete. ${profile}: the name of the terminal or server, ${host}: the server, ${date} and ${time}: when the log starts. A file that exists is never written over.</translation>
+    </message>
+    <message>
+        <source>Content of logs</source>
+        <translation>Content of logs</translation>
+    </message>
+    <message>
+        <source>The lines that are shown</source>
+        <translation>The lines that are shown</translation>
+    </message>
+    <message>
+        <source>Everything the program writes, with control codes</source>
+        <translation>Everything the program writes, with control codes</translation>
+    </message>
+    <message>
+        <source>Time before each line of a log</source>
+        <translation>Time before each line of a log</translation>
+    </message>
+    <message>
+        <source>Only for the lines that are shown.</source>
+        <translation>Only for the lines that are shown.</translation>
+    </message>
+    <message>
         <source>Terminal font</source>
         <translation>Terminal font</translation>
     </message>
@@ -909,6 +961,10 @@ Files and transfers are layout placeholders.</translation>
         <translation>Settings of %1 that are not valid: %2</translation>
     </message>
     <message>
+        <source>A trigger could not run the command %1.</source>
+        <translation>A trigger could not run the command %1.</translation>
+    </message>
+    <message>
         <source>Command</source>
         <translation>Command</translation>
     </message>
@@ -955,6 +1011,77 @@ Files and transfers are layout placeholders.</translation>
     <message>
         <source>Paste into the terminal</source>
         <translation>Paste into the terminal</translation>
+    </message>
+    <message>
+        <source>Select the output of the last command</source>
+        <translation>Select the output of the last command</translation>
+    </message>
+    <message>
+        <source>Go to the previous prompt</source>
+        <translation>Go to the previous prompt</translation>
+    </message>
+    <message>
+        <source>Go to the next prompt</source>
+        <translation>Go to the next prompt</translation>
+    </message>
+    <message>
+        <source>Start or stop the log of the terminal</source>
+        <translation>Start or stop the log of the terminal</translation>
+    </message>
+    <message>
+        <source>The log is complete: %1</source>
+        <translation>The log is complete: %1</translation>
+    </message>
+    <message>
+        <source>Writing a log: %1</source>
+        <translation>Writing a log: %1</translation>
+    </message>
+    <message>
+        <source>The log of the terminal could not be written: %1</source>
+        <translation>The log of the terminal could not be written: %1</translation>
+    </message>
+    <message>
+        <source>Open the log of the terminal</source>
+        <translation>Open the log of the terminal</translation>
+    </message>
+    <message>
+        <source>Save the text of the terminal</source>
+        <translation>Save the text of the terminal</translation>
+    </message>
+    <message>
+        <source>Type together: this terminal</source>
+        <translation>Type together: this terminal</translation>
+    </message>
+    <message>
+        <source>Type together: all terminals of the tab</source>
+        <translation>Type together: all terminals of the tab</translation>
+    </message>
+    <message>
+        <source>Type together: all terminals of the window</source>
+        <translation>Type together: all terminals of the window</translation>
+    </message>
+    <message>
+        <source>Stop typing together</source>
+        <translation>Stop typing together</translation>
+    </message>
+    <message>
+        <source>Click to stop typing together</source>
+        <translation>Click to stop typing together</translation>
+    </message>
+    <message numerus="yes">
+        <source>Typing into %n terminals</source>
+        <translation>
+            <numerusform>Typing into %n terminal</numerusform>
+            <numerusform>Typing into %n terminals</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved: %1</source>
+        <translation>Saved: %1</translation>
+    </message>
+    <message>
+        <source>The text could not be saved: %1</source>
+        <translation>The text could not be saved: %1</translation>
     </message>
     <message>
         <source>Close terminals?</source>
@@ -1333,6 +1460,18 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>A session cannot have this option: %1</source>
         <translation>A session cannot have this option: %1</translation>
+    </message>
+    <message>
+        <source>Rule %1: “%2” is not known or has a value of another kind.</source>
+        <translation>Rule %1: “%2” is not known or has a value of another kind.</translation>
+    </message>
+    <message>
+        <source>Rule %1: %2</source>
+        <translation>Rule %1: %2</translation>
+    </message>
+    <message>
+        <source>Rule %1 needs “%2” and one of: %3</source>
+        <translation>Rule %1 needs “%2” and one of: %3</translation>
     </message>
 </context>
 <context>

@@ -1,0 +1,79 @@
+#include "terminal_commands.hpp"
+
+#include "terminal/terminal_pane.hpp"
+
+#include <QCoreApplication>
+#include <utility>
+
+using namespace Qt::StringLiterals;
+using namespace window_system;
+
+namespace muxora {
+
+TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& workspace, QObject* parent)
+    : QObject(parent)
+    , windows_(windows)
+    , workspace_(workspace)
+{
+    CommandRegistry& commands = windows_.commands();
+    using Handler = std::function<bool(TerminalPane*, const CommandContext&)>;
+    const auto add = [this, &commands](const QString& id, const QString& title, const Handler& run, int menuOrder = -1) {
+        // Enabled for every terminal, also when it has nothing to do: the keys
+        // of a command that is not go to the program, and Ctrl+Shift+C would
+        // interrupt it.
+        Command command{.id = id, .title = title, .category = u"terminal"_s,
+                        .enabled = [this](const CommandContext& context) { return terminalAt(context) != nullptr; },
+                        .execute = [this, run](const CommandContext& context) { return run(terminalAt(context), context); }};
+        if (menuOrder >= 0) { // For those of this computer and of servers.
+            command.contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, menuOrder},
+                                    {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, menuOrder}};
+        }
+        commands.add(std::move(command));
+    };
+    const auto bind = [&commands](const QString& id, const QStringList& keys) {
+        QVector<CommandBinding> bindings;
+        for (const QString& key : keys)
+            bindings << CommandBinding{QKeySequence(key), {}, u"terminalFocus"_s};
+        commands.setBindings(id, bindings);
+    };
+
+    add(u"terminal.copy"_s, QCoreApplication::translate("Muxora", "Copy from the terminal"),
+        [](TerminalPane* pane, const CommandContext&) { return pane->copy(); }, 0);
+    bind(u"terminal.copy"_s, {u"Ctrl+Shift+C"_s, u"Ctrl+Ins"_s});
+    add(u"terminal.paste"_s, QCoreApplication::translate("Muxora", "Paste into the terminal"),
+        [](TerminalPane* pane, const CommandContext&) {
+            pane->paste();
+            return true;
+        }, 1);
+    bind(u"terminal.paste"_s, {u"Ctrl+Shift+V"_s, u"Shift+Ins"_s});
+    windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.copy"_s << u"terminal.paste"_s);
+
+    add(u"terminal.selectOutput"_s, QCoreApplication::translate("Muxora", "Select the output of the last command"),
+        [](TerminalPane* pane, const CommandContext&) {
+            const auto& terminal = pane->session().terminal();
+            const bool found = terminal->access([](terminal_core::Terminal& shown) { return shown.selectOutput(); });
+            terminal->notifyChanged();
+            return found;
+        }, 2);
+    const auto goToPrompt = [](int count) {
+        return [count](TerminalPane* pane, const CommandContext&) {
+            const auto& terminal = pane->session().terminal();
+            terminal->access([count](terminal_core::Terminal& shown) { shown.scrollToPrompt(count); });
+            terminal->notifyChanged();
+            return true;
+        };
+    };
+    add(u"terminal.previousPrompt"_s, QCoreApplication::translate("Muxora", "Go to the previous prompt"), goToPrompt(-1));
+    add(u"terminal.nextPrompt"_s, QCoreApplication::translate("Muxora", "Go to the next prompt"), goToPrompt(1));
+    bind(u"terminal.previousPrompt"_s, {u"Ctrl+Shift+Up"_s});
+    bind(u"terminal.nextPrompt"_s, {u"Ctrl+Shift+Down"_s});
+    windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.previousPrompt"_s << u"terminal.nextPrompt"_s);
+
+}
+
+TerminalPane* TerminalCommands::terminalAt(const CommandContext& context) const
+{
+    return qobject_cast<TerminalPane*>(workspace_.content(context.pane));
+}
+
+} // namespace muxora
