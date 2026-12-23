@@ -93,6 +93,37 @@ private slots:
         QCOMPARE(w.manager.model().tab(w.manager.model().orderedTabs(w.window).last())->title, QStringLiteral("Notes"));
     }
 
+    void retypingTheOriginalNumberSubmitsAllDigits_data()
+    {
+        QTest::addColumn<int>("original");
+        QTest::newRow("shorter-value-is-valid") << 1500;
+        QTest::newRow("shorter-value-is-too-small") << 300;
+    }
+
+    void retypingTheOriginalNumberSubmitsAllDigits()
+    {
+        QFETCH(int, original);
+        int accepted = -1;
+        Workspace w;
+        QVERIFY(w.show());
+        DialogRequest request;
+        request.name = QStringLiteral("NumberDialog");
+        request.fields = {{QStringLiteral("width"), QStringLiteral("Width"), DialogField::Kind::Integer, original, 0, 2000}};
+        request.acceptable = [](const QVariantMap& values) { return values.value("width").toInt() >= 140; };
+        request.accepted = [&](const QVariantMap& values) { accepted = values.value("width").toInt(); };
+        QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("NumberDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        auto* width = namedItem(dialog->contentItem(), QStringLiteral("width"));
+        QVERIFY(width);
+        QTRY_VERIFY(width->hasActiveFocus());
+        QTest::keyClick(dialog, Qt::Key_A, Qt::ControlModifier);
+        for (const char digit : QByteArray::number(original)) QTest::keyClick(dialog, digit);
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QCOMPARE(accepted, original);
+    }
+
     // A dialog about a tab closes with the tab.
     void aDialogClosesOnceItNoLongerApplies()
     {

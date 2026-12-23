@@ -48,8 +48,8 @@ Basic.SpinBox {
         typing = true
         if (emptyText && text === emptyText) { edited(minimum); return }
         const parsed = parseFloat(text)
-        if (!isNaN(parsed) && parsed >= minimum && parsed <= maximum
-                && Math.round(parsed * factor) !== value) edited(Math.round(parsed * factor) / factor)
+        if (!isNaN(parsed) && parsed >= minimum && parsed <= maximum)
+            edited(Math.round(parsed * factor) / factor)
     }
     onActiveFocusChanged: if (!activeFocus) typing = false
     function selectAll() { contentItem.selectAll() }
