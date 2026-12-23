@@ -20,4 +20,5 @@ fi
 printf '\033[H\033[2J@mark@'
 # A server shows these only when it is asked for a shell and not for a command.
 [ -e ~/.hushlogin ] || cat /run/motd.dynamic /etc/motd 2>/dev/null
+@environment@
 MUXORA_DIRECTORY=@directory@

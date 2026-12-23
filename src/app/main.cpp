@@ -50,7 +50,7 @@ int main(int argc, char* argv[])
     muxora::SshSetup::declareSettings(windows.settings());
     preferences.keep(windows.settings());
     muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory);
-    muxora::SshSetup ssh(windows, workspace, terminals, qml);
+    muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory);
     workspace.setContentFactory([&terminals, &ssh, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](
         const window_system::TabOptions& tab, window_system::PaneId pane) {
         if (auto* terminal = terminals.create(tab, pane)) return terminal;

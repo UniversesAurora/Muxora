@@ -11,8 +11,11 @@
 #include <window_system/window_manager.hpp>
 
 #include <QFile>
+#include <QNetworkProxy>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -37,7 +40,7 @@ private slots:
         TerminalSetup::declareSettings(manager_->settings());
         SshSetup::declareSettings(manager_->settings());
         auto* terminals = new TerminalSetup(*manager_, *workspace_, {}, {});
-        ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->path());
+        ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->path());
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return ssh_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
         list_ = manager_->addTab(window_, {u"Sessions"_s, u"sessions"_s, {}});
@@ -162,6 +165,34 @@ private slots:
             QTest::keyClick(workspace_->window(window_), c);
         QTRY_VERIFY(!terminal(tab)->session().running());
         QVERIFY(!terminal(tab)->session().retrying());
+    }
+
+    // One that goes with the terminals of its server, and tells them of it.
+    void lendsTheNetworkToATerminal()
+    {
+        QTcpServer free;
+        QVERIFY(free.listen(QHostAddress::LocalHost));
+        const quint16 port = free.serverPort();
+        free.close();
+        Tunnel tunnel{.name = u"Lent"_s, .server = *SshTarget::parse(u"box"_s), .atServer = true, .start = Tunnel::Start::WithTerminal, .environment = true};
+        tunnel.forward.port = port;
+        QString error;
+        QVERIFY2(ssh_->tunnels().store().save(tunnel, &error), qPrintable(error));
+        const auto listens = [&] {
+            QTcpSocket socket;
+            socket.setProxy(QNetworkProxy::NoProxy);
+            socket.connectToHost(u"127.0.0.1"_s, port);
+            return socket.waitForConnected(100);
+        };
+        QVERIFY(ssh_->open(u"box"_s));
+        const TabId tab = manager_->context().tab;
+        answer({});
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(tab).contains(u"http_proxy=http://127.0.0.1:"_s + QString::number(port)));
+        QTRY_VERIFY(listens());
+        QCOMPARE(server_->logins(), 1);
+        QVERIFY(manager_->closeTab(tab));
+        QTRY_VERIFY(!listens());
     }
 
     // One question at a time, and none for a terminal that is gone.

@@ -32,6 +32,9 @@ public:
                                            window_system::PaneId pane);
     // Whether shells are to report their directory.
     [[nodiscard]] bool integratesShells() const;
+    // What programs on this computer get besides the usual, as "name=value";
+    // asked for each new one.
+    void setEnvironment(std::function<QStringList()> environment) { environment_ = std::move(environment); }
     // One for each shell, in the order of menus; an empty one between groups.
     [[nodiscard]] QStringList creationMenu() const;
 
@@ -56,6 +59,7 @@ private:
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
     ProfileCatalog profiles_;
+    std::function<QStringList()> environment_;
     QStringList creationCommands_;
     QVector<window_system::PaneId> closeApproved_;
 };

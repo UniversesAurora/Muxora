@@ -10,7 +10,6 @@
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QPointer>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -56,15 +55,27 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
 }
 
 SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSetup& terminals, QQmlEngine& engine,
-                   const QString& directory)
+                   const QString& userDirectory, const QString& directory)
     : QObject(&workspace)
     , windows_(windows)
     , terminals_(terminals)
     , engine_(engine)
     , directory_(directory)
     , hosts_((directory.isEmpty() ? QDir::homePath() + u"/.ssh"_s : directory) + u"/config"_s)
+    , tunnels_(userDirectory, std::make_unique<SystemSecretStore>(),
+               {.ask = [self = QPointer(this)](const QString& id, const SshQuestion& question, const auto& reply) {
+                    askLater(self, {{}, id, question, reply});
+                },
+                .retries = [this](int attempt) { return mayRetry(attempt); },
+                .directory = directory})
 {
     connect(&hosts_, &SshHosts::changed, this, &SshSetup::hostsChanged);
+    connect(&tunnels_, &Tunnels::changed, this, [this](const QString& id) {
+        if (const Tunnels::State state = tunnels_.state(id); state.step == Tunnels::State::Step::Failed)
+            windows_.setStatus(windows_.context().window, tunnels_.store().tunnels()[id].name + u": "_s + state.text);
+    });
+    terminals_.setEnvironment([self = QPointer(this)] { return self ? self->tunnels_.environment({}) : QStringList(); });
+    QMetaObject::invokeMethod(this, [this] { tunnels_.startOwn(); }, Qt::QueuedConnection); // Once there is a window.
     windows_.commands().add({u"ssh.connect"_s, QCoreApplication::translate("Muxora", "Connect to a server…"), u"file"_s,
                              {}, {}, [this](const CommandContext&) {
                                  connectQuickly();
@@ -85,18 +96,12 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     const QString text = options.state.value(targetKey).toString();
     // Called on the thread that logs in.
     const auto askUser = [self = QPointer(this), pane](const SshQuestion& question, const auto& reply) {
-        QMetaObject::invokeMethod(qApp, [self, pane, question, reply] {
-            if (!self)
-                return;
-            if (question.newHost && !self->windows_.settings().value(askForNewHosts).toBool())
-                reply(QStringList());
-            else
-                self->ask({pane, question, reply});
-        });
+        askLater(self, {pane, {}, question, reply});
     };
     const auto host = std::make_shared<QString>(); // As the shell calls it.
     const auto listed = std::make_shared<QString>(); // The name it has in the list, if any.
-    const auto connectTo = [this, text, askUser, pane, host, listed](
+    const auto use = std::make_shared<std::shared_ptr<void>>(); // Of the tunnels for terminals of the server.
+    const auto connectTo = [this, text, askUser, pane, host, listed, use](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         auto target = SshTarget::parse(text);
@@ -107,20 +112,20 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         target->directory = directory_;
         host->clear();
         *listed = hosts().contains(target->host) ? target->host : QString();
+        *use = tunnels_.terminalOpens(*target);
         SshShellCommand command;
         if (terminals_.integratesShells()) {
-            const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(directoryKey).toString());
+            const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(directoryKey).toString(),
+                                                  tunnels_.environment(*target));
             command = {shell.command, shell.mark};
         }
         return std::make_unique<SshShellTransport>(*target, command, askUser, size, std::move(callbacks));
     };
     TerminalPane* item = terminals_.createPane({}, connectTo, pane);
+    connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
     item->session().setRetry([this, listed](int attempt) {
-        const SettingsRegistry& settings = windows_.settings();
-        const int limit = settings.value(reconnectLimit).toInt();
         // Without its entry, a name could mean another server.
-        return settings.value(reconnect).toBool() && (limit == 0 || attempt <= limit)
-            && (listed->isEmpty() || hosts().contains(*listed));
+        return mayRetry(attempt) && (listed->isEmpty() || hosts().contains(*listed));
     });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, host](const QString& report) {
         const auto directory = ReportedDirectory::parse(report);
@@ -175,6 +180,32 @@ void SshSetup::connectQuickly()
     windows_.openDialog(window, std::move(request));
 }
 
+bool SshSetup::mayRetry(int attempt) const
+{
+    const int limit = windows_.settings().value(reconnectLimit).toInt();
+    return windows_.settings().value(reconnect).toBool() && (limit == 0 || attempt <= limit);
+}
+
+WindowId SshSetup::windowFor(const Question& question) const
+{
+    if (question.pane.isNull())
+        return tunnels_.state(question.tunnel).step == Tunnels::State::Step::Connecting ? windows_.context().window : WindowId();
+    const auto* group = windows_.model().group(windows_.model().groupForTab(windows_.model().tabForPane(question.pane)));
+    return group ? group->windowId : WindowId();
+}
+
+void SshSetup::askLater(const QPointer<SshSetup>& self, Question question)
+{
+    QMetaObject::invokeMethod(qApp, [self, question = std::move(question)] {
+        if (!self)
+            return;
+        if (question.question.newHost && !self->windows_.settings().value(askForNewHosts).toBool())
+            question.reply(QStringList());
+        else
+            self->ask(question);
+    });
+}
+
 void SshSetup::ask(Question question)
 {
     questions_.push_back(std::move(question));
@@ -188,10 +219,9 @@ void SshSetup::askNext()
     while (!questions_.empty()) {
         const Question next = std::move(questions_.front());
         questions_.pop_front();
-        const TabId tab = windows_.model().tabForPane(next.pane);
-        const auto* group = windows_.model().group(windows_.model().groupForTab(tab));
-        if (!group)
-            continue; // Closed in the meantime, which ended the login.
+        const WindowId window = windowFor(next);
+        if (window.isNull())
+            continue; // Closed or stopped in the meantime, which ended the login.
         DialogRequest request;
         request.name = u"SshQuestionDialog"_s;
         request.title = next.question.title;
@@ -201,7 +231,7 @@ void SshSetup::askNext()
         for (const SshQuestion::Prompt& prompt : next.question.prompts)
             request.fields << DialogField{QString::number(request.fields.size()), prompt.label,
                                           prompt.hidden ? DialogField::Kind::Password : DialogField::Kind::Text, QString()};
-        request.applies = [this, pane = next.pane] { return !windows_.model().tabForPane(pane).isNull(); };
+        request.applies = [this, next] { return !windowFor(next).isNull(); };
         const auto answers = std::make_shared<std::optional<QStringList>>();
         request.accepted = [answers, count = request.fields.size()](const QVariantMap& values) {
             answers->emplace();
@@ -214,9 +244,10 @@ void SshSetup::askNext()
             if (self)
                 QMetaObject::invokeMethod(self, &SshSetup::askNext, Qt::QueuedConnection);
         };
-        windows_.activateTab(tab); // So that the user sees what asks.
+        if (!next.pane.isNull())
+            windows_.activateTab(windows_.model().tabForPane(next.pane)); // So that the user sees what asks.
         asking_ = true;
-        if (windows_.openDialog(group->windowId, std::move(request)))
+        if (windows_.openDialog(window, std::move(request)))
             return;
         asking_ = false;
         next.reply(std::nullopt);

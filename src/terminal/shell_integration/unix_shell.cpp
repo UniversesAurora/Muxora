@@ -26,14 +26,20 @@ QString unixShellScript()
         .replace(u"@zshenv@\n"_s, file(u"zshenv"_s));
 }
 
-RemoteShell remoteShell(const QString& directory)
+RemoteShell remoteShell(const QString& directory, const QStringList& environment)
 {
     // Terminals ignore it, as it is no command they know.
     const auto mark = u"\\033]muxora\\033\\\\"_s;
-    // Those cannot be in the script, see below.
-    const bool usable = std::ranges::none_of(directory, [](QChar c) { return c.category() == QChar::Other_Control; });
-    const QString quoted = u'\'' + (usable ? QString(directory).replace(u'\'', u"'\\''"_s) : QString()) + u'\'';
-    QString script = file(u"remote.sh"_s).replace(u"@mark@"_s, mark).replace(u"@directory@"_s, quoted) + unixShellScript();
+    const auto quoted = [](QString text) {
+        // Those cannot be in the script, see below.
+        const bool usable = std::ranges::none_of(text, [](QChar c) { return c.category() == QChar::Other_Control; });
+        return u'\'' + (usable ? text.replace(u'\'', u"'\\''"_s) : QString()) + u'\'';
+    };
+    QString exports;
+    for (const QString& variable : environment)
+        exports += u"export "_s + quoted(variable) + u'\n';
+    QString script = file(u"remote.sh"_s).replace(u"@mark@"_s, mark).replace(u"@environment@\n"_s, exports)
+                         .replace(u"@directory@"_s, quoted(directory)) + unixShellScript();
     // The server hands the command to the user's shell, whichever that is. So
     // it has nothing that shells read differently: as in kitty, characters
     // that are special in quotes are replaced by others until sh has it. Not

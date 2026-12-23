@@ -213,9 +213,10 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
             *error = QCoreApplication::translate("Muxora", "This shell is not installed any more.");
             return nullptr;
         }
-        auto transport = ConptyTransport::start(
-            programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integratesShells()),
-            size, std::move(callbacks), error);
+        LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integratesShells());
+        for (const QString& variable : environment_ ? environment_() : QStringList())
+            program.environment.insert(variable.section(u'=', 0, 0), variable.section(u'=', 1));
+        auto transport = ConptyTransport::start(program, size, std::move(callbacks), error);
         if (!transport)
             *error = QCoreApplication::translate("Muxora", "The terminal could not be started: %1").arg(*error);
         return transport;

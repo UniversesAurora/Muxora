@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <optional>
 
 namespace muxora {
@@ -12,11 +13,12 @@ namespace muxora {
 
 // The same for a server, as a command for it to run. The mark is what the
 // command writes, among other things, as soon as it is sure to work.
+// The variables are "name=value".
 struct RemoteShell {
     QByteArray command;
     QByteArray mark;
 };
-[[nodiscard]] RemoteShell remoteShell(const QString& directory);
+[[nodiscard]] RemoteShell remoteShell(const QString& directory, const QStringList& environment = {});
 
 // What a shell reports as a file URL.
 struct ReportedDirectory {

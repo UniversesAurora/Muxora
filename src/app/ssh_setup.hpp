@@ -1,12 +1,14 @@
 #pragma once
 
 #include "sessions/ssh_hosts.hpp"
+#include "sessions/tunnels.hpp"
 #include "ssh/ssh_target.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/settings_registry.hpp>
 
 #include <QObject>
+#include <QPointer>
 #include <deque>
 
 class QQmlEngine;
@@ -23,9 +25,9 @@ class SshSetup final : public QObject {
     Q_PROPERTY(QString problem READ problem NOTIFY hostsChanged)
 
 public:
-    // The directory of the OpenSSH configuration; empty for the user's.
+    // `directory` is that of the OpenSSH configuration; empty for the user's.
     SshSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, TerminalSetup& terminals,
-             QQmlEngine& engine, const QString& directory = {});
+             QQmlEngine& engine, const QString& userDirectory, const QString& directory = {});
 
     static void declareSettings(window_system::SettingsRegistry& settings);
 
@@ -35,6 +37,7 @@ public:
     [[nodiscard]] const QStringList& hosts() const { return hosts_.names(); }
     // Why hosts may be missing, for the user to read.
     [[nodiscard]] QString problem() const;
+    [[nodiscard]] Tunnels& tunnels() { return tunnels_; }
     // Opens a terminal in the window the user works with.
     Q_INVOKABLE bool open(const QString& target);
     Q_INVOKABLE void connectQuickly();
@@ -44,12 +47,18 @@ signals:
 
 private:
     struct Question {
-        window_system::PaneId pane;
+        window_system::PaneId pane; // None: that of a tunnel.
+        QString tunnel;
         SshQuestion question;
         std::function<void(std::optional<QStringList>)> reply;
     };
     bool openTab(window_system::WindowId window, const QString& target);
+    // Called on the thread that logs in.
+    static void askLater(const QPointer<SshSetup>& self, Question question);
     void ask(Question question);
+    [[nodiscard]] bool mayRetry(int attempt) const;
+    // Null once nobody waits for the answer.
+    [[nodiscard]] window_system::WindowId windowFor(const Question& question) const;
     void askNext();
 
     window_system::WindowManager& windows_;
@@ -57,6 +66,7 @@ private:
     QQmlEngine& engine_;
     QString directory_;
     SshHosts hosts_;
+    Tunnels tunnels_;
     std::deque<Question> questions_; // One is shown at a time.
     bool asking_ = false;
 };
