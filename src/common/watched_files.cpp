@@ -15,7 +15,7 @@ WatchedFiles::WatchedFiles(QObject* parent)
     connect(&settle_, &QTimer::timeout, this, &WatchedFiles::changed);
 }
 
-void WatchedFiles::watch(const QStringList& files)
+bool WatchedFiles::watch(const QStringList& files)
 {
     // The directory tells about new and replaced files.
     QStringList paths;
@@ -35,6 +35,7 @@ void WatchedFiles::watch(const QStringList& files)
         watcher_.removePaths(gone);
     if (!added.isEmpty())
         watcher_.addPaths(added);
+    return !added.isEmpty();
 }
 
 } // namespace muxora

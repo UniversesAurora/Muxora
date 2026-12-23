@@ -581,6 +581,10 @@ Closing ends these programs.</translation>
         <translation>This is not the address of a server: %1</translation>
     </message>
     <message>
+        <source>Some hosts may be missing. This cannot be read: %1</source>
+        <translation>Some hosts may be missing. This cannot be read: %1</translation>
+    </message>
+    <message>
         <source>Connect to a server</source>
         <translation>Connect to a server</translation>
     </message>

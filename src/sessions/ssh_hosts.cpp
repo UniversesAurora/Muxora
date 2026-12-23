@@ -58,9 +58,14 @@ private:
         read_ << known;
         index.files << path;
         QFile file(path);
-        if (!file.open(QIODevice::ReadOnly))
+        if (!file.open(QIODevice::ReadOnly)) {
+            if (file.exists())
+                index.unreadable << path;
             return;
-        QString text = QString::fromUtf8(file.readAll()); // Without a byte order mark.
+        }
+        const QString text = QString::fromUtf8(file.readAll()); // Without a byte order mark.
+        if (file.error() != QFile::NoError)
+            index.unreadable << path;
         for (const QString& line : text.split(u'\n')) {
             const QStringList parts = words(line);
             if (parts.size() < 2)
@@ -110,15 +115,29 @@ SshHosts::SshHosts(const QString& configFile, QObject* parent)
     , configFile_(configFile)
 {
     connect(&watched_, &WatchedFiles::changed, this, &SshHosts::read);
+    retry_.setSingleShot(true);
+    retry_.setInterval(1000);
+    connect(&retry_, &QTimer::timeout, this, &SshHosts::read);
     read();
 }
 
 void SshHosts::read()
 {
-    const QStringList before = index_.hosts;
+    const SshConfigIndex before = index_;
     index_ = SshConfigIndex::read(configFile_);
-    watched_.watch(index_.files);
-    if (index_.hosts != before)
+    // What was written before the first watch began would go unnoticed.
+    if (watched_.watch(index_.files)) {
+        index_ = SshConfigIndex::read(configFile_);
+        watched_.watch(index_.files);
+    }
+    if (!index_.unreadable.isEmpty()) {
+        for (const QString& host : before.hosts) {
+            if (!index_.hosts.contains(host))
+                index_.hosts << host;
+        }
+        retry_.start();
+    }
+    if (index_.hosts != before.hosts || index_.unreadable != before.unreadable)
         emit changed();
 }
 

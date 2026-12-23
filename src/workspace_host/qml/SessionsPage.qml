@@ -45,21 +45,23 @@ FocusScope {
     }
 
     Label {
+        id: notice
+        objectName: "SessionsNotice"
         anchors.top: connect.bottom
         anchors.topMargin: 12 * root.scale
         x: 10 * root.scale
         width: parent.width - 20 * root.scale
-        visible: list.count === 0
+        visible: text !== ""
         wrapMode: Text.Wrap
         elide: Text.ElideNone
         color: root.colors.mutedText
-        text: root.texts.empty
+        text: root.sessions.problem !== "" ? root.sessions.problem : list.count === 0 ? root.texts.empty : ""
     }
 
     ListView {
         id: list
         objectName: "SessionsList"
-        anchors.top: connect.bottom
+        anchors.top: notice.visible ? notice.bottom : connect.bottom
         anchors.topMargin: 8 * root.scale
         anchors.bottom: parent.bottom
         width: parent.width

@@ -6,6 +6,10 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 using namespace Qt::StringLiterals;
 using namespace muxora;
 
@@ -97,6 +101,39 @@ private slots:
         QTest::qWait(400);
         QCOMPARE(changed.size(), 0);
     }
+
+#ifdef Q_OS_WIN
+    // Another program has the file for itself for a while.
+    void saysWhatCannotBeRead()
+    {
+        write(u"config"_s, "Host a\nInclude more\n");
+        write(u"more"_s, "Host b\n");
+        SshHosts hosts(path(u"config"_s));
+        QCOMPARE(hosts.names(), (QStringList{u"a"_s, u"b"_s}));
+        QVERIFY(hosts.unreadable().isEmpty());
+        const HANDLE held = CreateFileW(reinterpret_cast<LPCWSTR>(path(u"more"_s).utf16()), GENERIC_READ, 0, nullptr,
+                                        OPEN_EXISTING, 0, nullptr);
+        QVERIFY(held != INVALID_HANDLE_VALUE);
+        const auto release = qScopeGuard([held] { CloseHandle(held); });
+        write(u"config"_s, "Host c\nInclude more\n");
+        QTRY_COMPARE(hosts.unreadable(), QStringList{path(u"more"_s)});
+        // What the file had is unknown, so nothing is taken away.
+        QCOMPARE(hosts.names(), (QStringList{u"c"_s, u"a"_s, u"b"_s}));
+    }
+    void readsAgainOnceItCan()
+    {
+        write(u"config"_s, "Host a\n");
+        HANDLE held = CreateFileW(reinterpret_cast<LPCWSTR>(path(u"config"_s).utf16()), GENERIC_READ, 0, nullptr,
+                                  OPEN_EXISTING, 0, nullptr);
+        QVERIFY(held != INVALID_HANDLE_VALUE);
+        SshHosts hosts(path(u"config"_s));
+        const bool blamed = hosts.unreadable() == QStringList{path(u"config"_s)};
+        CloseHandle(held);
+        QVERIFY(blamed);
+        QTRY_COMPARE(hosts.names(), QStringList{u"a"_s});
+        QVERIFY(hosts.unreadable().isEmpty());
+    }
+#endif
 
 private:
     QString path(const QString& name) const { return directory_->filePath(name); }

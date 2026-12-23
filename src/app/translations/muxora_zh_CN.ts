@@ -580,6 +580,10 @@ Closing ends these programs.</source>
         <translation>这不是服务器地址：%1</translation>
     </message>
     <message>
+        <source>Some hosts may be missing. This cannot be read: %1</source>
+        <translation>可能少了一些主机。这个文件读不出来：%1</translation>
+    </message>
+    <message>
         <source>Connect to a server</source>
         <translation>连接服务器</translation>
     </message>

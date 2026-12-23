@@ -19,6 +19,7 @@ class TerminalSetup;
 class SshSetup final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList hosts READ hosts NOTIFY hostsChanged)
+    Q_PROPERTY(QString problem READ problem NOTIFY hostsChanged)
 
 public:
     // The directory of the OpenSSH configuration; empty for the user's.
@@ -29,6 +30,8 @@ public:
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
 
     [[nodiscard]] const QStringList& hosts() const { return hosts_.names(); }
+    // Why hosts may be missing, for the user to read.
+    [[nodiscard]] QString problem() const;
     // Opens a terminal in the window the user works with.
     Q_INVOKABLE bool open(const QString& target);
     Q_INVOKABLE void connectQuickly();

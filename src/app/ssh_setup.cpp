@@ -75,6 +75,15 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     return terminals_.createPane({}, connectTo, pane);
 }
 
+QString SshSetup::problem() const
+{
+    QStringList files;
+    for (const QString& file : hosts_.unreadable())
+        files << QDir::toNativeSeparators(file);
+    return files.isEmpty() ? QString()
+                           : QCoreApplication::translate("Muxora", "Some hosts may be missing. This cannot be read: %1").arg(files.join(u", "_s));
+}
+
 bool SshSetup::open(const QString& target)
 {
     return openTab(windows_.context().window, target);

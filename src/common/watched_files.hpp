@@ -17,7 +17,8 @@ public:
 
     // They need not be there. To be called again after each change: a file
     // that is replaced is not watched any more.
-    void watch(const QStringList& files);
+    // Whether some were not watched before.
+    bool watch(const QStringList& files);
 
 signals:
     void changed();
