@@ -563,7 +563,8 @@ private slots:
         accepts.publicKey = makeKey(u"id_ed25519"_s);
         accepts.shells = 1;
         serve(accepts);
-        configure("LocalForward " + QByteArray::number(freePort()) + " 127.0.0.1:1\nExitOnForwardFailure yes\n");
+        const quint16 port = freePort();
+        configure("LocalForward " + QByteArray::number(port) + " 127.0.0.1:1\nExitOnForwardFailure yes\n");
         Client first(target(), {yes});
         QTRY_VERIFY(first.output().contains("size"));
         Client second(target());
@@ -588,6 +589,11 @@ private slots:
         serve(accepts);
         configure(forward);
         Client client(target(), {yes});
+        first.transport().write("exit 0\r"); // It had the port, which stays for the second.
+        QTRY_VERIFY(first.ended());
+        QVERIFY(!QTcpServer().listen(QHostAddress::LocalHost, port));
+        second.leave();
+        QTRY_VERIFY(QTcpServer().listen(QHostAddress::LocalHost, port));
         QTRY_VERIFY(client.output().contains("size"));
         const QByteArray output = client.output();
         QVERIFY2(output.indexOf(QByteArray::number(other.serverPort()) + " → ") > output.indexOf("<opened>"), output); // Where it stays.

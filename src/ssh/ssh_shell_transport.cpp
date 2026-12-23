@@ -44,7 +44,7 @@ public:
             login.progress = [&](const QString& text) { self->call(&Callbacks::progress, text); };
             login.notice = [&](const QString& text) { self->notices_ << text; };
             SshError error;
-            const std::shared_ptr<SshConnection> connection = ssh_connections::open(self->target_, login, &error);
+            const auto [connection, forwards] = ssh_connections::open(self->target_, login, &error);
             if (!connection) {
                 self->finish({std::nullopt, error.text, error.network ? Network::Unreachable : Network::Works});
                 return;
@@ -56,6 +56,7 @@ public:
                 self->loop_ = &connection->loop();
             }
             self->connection_ = connection;
+            self->forwards_ = forwards;
             connection->add(self);
         }).detach();
     }
@@ -278,6 +279,7 @@ private:
         while (sent < outgoing_.size()) {
             // More would wait for the server.
             const auto size = std::min<qsizetype>(outgoing_.size() - sent, ssh_channel_window_size(channel_));
+        forwards_.reset();
             const int written = size ? ssh_channel_write(channel_, outgoing_.constData() + sent, uint32_t(size)) : 0;
             if (written <= 0)
                 break;
@@ -360,6 +362,7 @@ SshShellTransport::~SshShellTransport() { shell_->drop(); }
 bool SshShellTransport::write(QByteArrayView bytes) { return shell_->write(bytes); }
 
 void SshShellTransport::resize(const Size& size) { shell_->resize(size); }
+    std::shared_ptr<void> forwards_; // See ssh_connections.
 
 void SshShellTransport::close() { shell_->close(); }
 

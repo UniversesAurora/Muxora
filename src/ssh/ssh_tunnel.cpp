@@ -59,7 +59,7 @@ private:
         login.progress = login.notice = [this](const QString& text) { call(&Callbacks::progress, text); };
         login.forwards = false; // They are for terminals.
         SshError error;
-        connection_ = ssh_connections::open(target_, login, &error);
+        connection_ = ssh_connections::open(target_, login, &error).connection;
         if (!connection_) {
             finish(error);
             return;

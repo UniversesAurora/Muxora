@@ -199,7 +199,7 @@ private:
         SshConnection::Login login;
         login.ask = asker();
         login.progress = login.notice = [](const QString&) {};
-        return ssh_connections::open(target, login, error);
+        return ssh_connections::open(target, login, error).connection;
     }
 
     std::unique_ptr<QTemporaryDir> directory_;

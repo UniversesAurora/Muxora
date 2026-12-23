@@ -78,6 +78,8 @@ public:
     // Who connects to such a port of the server gets through here.
     void addForward(const SshForward& forward) { fromServer_.push_back(forward); }
     void removeForward(const SshForward& forward);
+    // Those of the configuration. From any thread.
+    void stopForwards();
     [[nodiscard]] QString lastError() const;
     // Repeats a call of libssh for as long as it returns `again`. Not on the loop.
     int wait(const std::function<int()>& call, int again, const std::stop_token& stop) const;
@@ -117,6 +119,7 @@ private:
     std::atomic<bool> full_ = false;
     std::atomic<bool> runsCommands_ = true;
     std::vector<SshForward> fromServer_;
+    const std::shared_ptr<SshTraffic> forwarding_ = std::make_shared<SshTraffic>(); // Of the configuration.
     const void* asking_ = nullptr;
     ssh_callbacks_struct callbacks_{};
 

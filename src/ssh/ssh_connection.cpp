@@ -320,7 +320,7 @@ Socket SshConnection::connectThrough(const SshTarget& jump, const Login& login, 
 {
     Login further = login;
     ++further.depth;
-    via_ = ssh_connections::open(jump, further, error);
+    via_ = ssh_connections::open(jump, further, error).connection;
     if (!via_)
         return {};
     login.progress(QCoreApplication::translate("Muxora", "Connecting to %1 through %2…").arg(config_.host(), via_->name_));
@@ -439,6 +439,7 @@ void SshConnection::add(std::shared_ptr<SshUser> user)
     // Moved, so that the loop does not hold it for longer than needed.
     loop_->post([self = shared_from_this(), user = std::move(user)]() mutable { self->join(std::move(user)); });
 }
+            forward->route.traffic = forwarding_;
 
 void SshConnection::removeShell()
 {
@@ -455,6 +456,7 @@ bool SshConnection::startForwards(const Login& login, QString* error)
         problems << QCoreApplication::translate("Muxora", "The port was not forwarded (%1): %2").arg(what, why);
     };
     const bool everyone = config_.enabled("gatewayports", false);
+        forward->route.traffic = forwarding_;
     for (const auto option : {"localforward"_L1, "dynamicforward"_L1}) {
         for (const QStringList& words : config_.lines(option.data())) {
             auto forward = SshForward::parse(words);
@@ -507,6 +509,12 @@ void SshConnection::takeForwardedClients()
         if (forward == forwards.end()) // Some servers give the address that they made of it.
             forward = std::ranges::find(forwards, port, &SshForward::port);
         if (forward == forwards.end())
+void SshConnection::stopForwards()
+{
+    forwarding_->stopped = true;
+    loop_->post([] {});
+}
+
             return nullptr;
         const ssh_channel channel = ssh_channel_new(session);
         connection->join(SshBridge::fromServer(*connection, channel, forward->route));

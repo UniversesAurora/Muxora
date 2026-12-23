@@ -4,10 +4,17 @@
 
 namespace muxora::ssh_connections {
 
+struct Use {
+    std::shared_ptr<SshConnection> connection;
+    // The ports that the configuration names are passed on until the last one
+    // who got this drops it, perhaps by another connection. Null without such.
+    std::shared_ptr<void> forwards;
+};
+
 // A connection to the target that is logged in: one that is there already,
 // one that another thread is about to make, or a new one. It stays for as
 // long as somebody holds it. Null, with an error unless it was stopped, when
 // there is none. Waits, however long the login takes.
-[[nodiscard]] std::shared_ptr<SshConnection> open(const SshTarget& target, const SshConnection::Login& login, SshError* error);
+[[nodiscard]] Use open(const SshTarget& target, const SshConnection::Login& login, SshError* error);
 
 } // namespace muxora::ssh_connections
