@@ -261,7 +261,7 @@ OpenSSH 兼容方案应覆盖终端和文件管理。不能只让终端连接成
 
 V0 包含密码、公钥、加密私钥口令、可用的 SSH agent，以及 keyboard-interactive／MFA 提示。具体密钥格式、硬件密钥、agent 和平台组合由后端能力与验收结果确定，不从“支持 SSH”推出所有密钥方式都已完成。
 
-主机密钥检查使用后端成熟接口。首次接受主机密钥可以更新正常的 `known_hosts`；这与“不修改 SSH config”是两件事。主机密钥改变必须呈现实际信息，不能静默接受。[libssh 连接教程](https://api.libssh.org/stable/libssh_tutor_guided_tour.html)
+主机密钥检查使用后端成熟接口。首次接受主机密钥可以更新正常的 `known_hosts`；这与“不修改 SSH config”是两件事。第一次连接的服务器默认弹窗询问；设置 `ssh.askForNewHosts` 可以关掉这个询问，关掉后直接记住新服务器的密钥。主机密钥改变必须呈现实际信息，不能静默接受，这一条不受设置影响：它可能意味着连到了冒充的服务器。[libssh 连接教程](https://api.libssh.org/stable/libssh_tutor_guided_tour.html)
 
 连接、认证、通道建立、远端断开和本地取消都是独立状态。UI 显示当前状态及可取消操作；网络超时不冻结窗口。
 

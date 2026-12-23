@@ -43,9 +43,10 @@
 终端窗格（`src/terminal/terminal_pane.cpp`）按默认值工作：选中即复制，右键和中键粘贴，多行粘贴和关闭时询问，正常退出就关闭。这一步让它们可以改，前置：阶段 4 的设置注册表。
 
 1. `terminal.copyOnSelect`、`terminal.rightClickBehavior`（`paste`／`menu`）、`terminal.confirmMultilinePaste`、`terminal.closeOnExit`（`graceful`／`always`／`never`）、`terminal.confirmOnKill`；`terminal.defaultProfile` 和 `terminal.windowsTerminalProfiles.enabled` 只在启动时从 `settings.json` 读一次，改成随时生效。
-2. 标签标题：`terminal.tabTitle` 模板，默认 `${profile}`；是否允许 OSC 0／2 修改标题由 `terminal.allowTitleChange` 决定。
+2. `terminal.profileOrder`：按设计 [§6](../design/local-terminal-design.md#6-界面入口) 排列菜单、选择列表和数字快捷键。先接上设置文件，拖动排序的界面随设置页做。
+3. 标签标题：`terminal.tabTitle` 模板，默认 `${profile}`；是否允许 OSC 0／2 修改标题由 `terminal.allowTitleChange` 决定。
 
-**测试**：每个设置项改变窗格的行为；默认配置变化后“+”跟随。
+**测试**：每个设置项改变窗格的行为；默认配置变化后“+”跟随；排了一部分、写了不存在的 ID 时顺序仍然正确。
 
 ### 7.3e 界面入口
 
@@ -202,6 +203,7 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 - **7.5c 端口转发**：本地、远程、动态转发，包括配置里写的。
 - **7.5d 代理**：SOCKS、HTTP 代理，以及 `ProxyCommand` 任意命令；现在只认得 `ssh -W` 这种写法。
 - **7.5e 配置兼容**：libssh 不处理的选项，例如 `CertificateFile` 指定的证书、`HostKeyAlias`、`StrictHostKeyChecking accept-new`；需要时按 [V0 设计 §5.5](../design/v0-design.md#55-配置兼容策略) 改用 OpenSSH。
+- **7.5f 第一次连接是否询问**：设置 `ssh.askForNewHosts`（默认开），规则见 [V0 设计 §6.1](../design/v0-design.md#61-基础连接能力)；阶段 4 的设置注册表之后做，现在总是询问。
 
 **密钥代理**：libssh 0.12.2 在 Windows 上连不上系统的密钥代理（命名管道），上游主线已经支持。含这项改动的版本发布之前，把它作为 vcpkg 补丁带上。
 
