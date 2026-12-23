@@ -1,5 +1,7 @@
 #include "selection.hpp"
 
+#include "line_reader.hpp"
+
 #include <algorithm>
 
 namespace terminal_core::detail {
@@ -93,6 +95,27 @@ void Selection::selectAll()
         ghostty_terminal_set(terminal_, GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
 }
 
+bool Selection::selectOutput()
+{
+    uint16_t row = 0;
+    size_t history = 0;
+    ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &row);
+    ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SCROLLBACK_ROWS, &history);
+    for (qint64 y = qint64(history) + row; y >= 0; --y) {
+        GhosttyPoint point{};
+        point.tag = GHOSTTY_POINT_TAG_SCREEN;
+        point.value.coordinate = {0, uint32_t(y)};
+        GhosttyGridRef cell{};
+        GhosttySelection selection{};
+        ghostty_terminal_grid_ref(terminal_, point, &cell);
+        if (ghostty_terminal_select_output(terminal_, &cell, &selection) == GHOSTTY_SUCCESS) {
+            ghostty_terminal_set(terminal_, GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
+            return true;
+        }
+    }
+    return false;
+}
+
 void Selection::clear()
 {
     ghostty_terminal_set(terminal_, GHOSTTY_TERMINAL_OPT_SELECTION, nullptr);
@@ -109,25 +132,7 @@ QString Selection::text() const
     GhosttySelection selection{};
     if (ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) != GHOSTTY_SUCCESS)
         return {};
-    using FormatterHandle = UniqueHandle<GhosttyFormatter, ghostty_formatter_free>;
-    const auto formatter = create<FormatterHandle>([this](const GhosttyAllocator* allocator, GhosttyFormatter* out) {
-        return ghostty_formatter_terminal_new(allocator, out, terminal_);
-    });
-    // Lines that only wrapped at the edge come out whole, without the blanks
-    // that fill the rest of a row.
-    const GhosttyFormatterFormat plain = GHOSTTY_FORMATTER_FORMAT_PLAIN;
-    const bool yes = true;
-    ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_EMIT, &plain);
-    ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_UNWRAP, &yes);
-    ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_TRIM, &yes);
-    ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_SELECTION, &selection);
-    uint8_t* bytes = nullptr;
-    size_t length = 0;
-    if (ghostty_formatter_format_alloc(formatter.get(), nullptr, &bytes, &length) != GHOSTTY_SUCCESS)
-        return {};
-    const QString text = QString::fromUtf8(reinterpret_cast<const char*>(bytes), qsizetype(length));
-    ghostty_free(nullptr, bytes, length);
-    return text;
+    return textOf(terminal_, selection);
 }
 
 void Selection::setPosition(GhosttySelectionGestureEvent event, const Size& size, QPointF position)

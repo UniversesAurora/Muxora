@@ -67,6 +67,9 @@ private slots:
     void scrollsThroughHistory();
     void rewrapsLinesOnResize();
     void reportsEvents();
+    void givesOutFinishedLines_data();
+    void givesOutFinishedLines();
+    void findsPromptsAndOutput();
     void asksBeforeReplacingClipboard();
     void answersQueries();
     void encodesKeys_data();
@@ -272,6 +275,71 @@ void TerminalTest::reportsEvents()
                                 u"progress 0 -1"_s, u"mark 0 -1"_s, u"mark 1 -1"_s, u"mark 2 -1"_s, u"mark 3 3"_s}));
     QCOMPARE(terminal.title(), u"caf\u00e9"_s);
     QCOMPARE(terminal.workingDirectory(), u"C:\\work"_s);
+}
+
+void TerminalTest::givesOutFinishedLines_data()
+{
+    QTest::addColumn<QByteArrayList>("written");
+    QTest::addColumn<QStringList>("lines");
+    QTest::addColumn<QString>("rest");
+    QTest::newRow("as they come") << QByteArrayList{"on", "e\r\ntwo\r\n", "thr"} << QStringList{u"one"_s, u"two"_s} << u"thr"_s;
+    QTest::newRow("without colours") << QByteArrayList{"\x1b[31mred\x1b[m  \r\n"} << QStringList{u"red"_s} << QString();
+    QTest::newRow("edited before Enter") << QByteArrayList{"$ lx\b\x1b[Ks\r\n"} << QStringList{u"$ ls"_s} << QString();
+    QTest::newRow("wrapped at the edge") << QByteArrayList{"0123456789abc\r\nx"} << QStringList{u"0123456789abc"_s} << u"x"_s;
+    QTest::newRow("still wrapping") << QByteArrayList{"0123456789abc"} << QStringList() << u"0123456789abc"_s;
+    QTest::newRow("more than the history") << QByteArrayList{"1\r\n2\r\n3\r\n4\r\n5\r\n"}
+                                           << QStringList{u"1"_s, u"2"_s, u"3"_s, u"4"_s, u"5"_s} << QString();
+    QTest::newRow("cleared at once") << QByteArrayList{"a\r\nb\r\n\x1b[H\x1b[2Jc\r\nd\r\n"}
+                                     << QStringList{u"a"_s, u"b"_s, u"c"_s, u"d"_s} << QString();
+    QTest::newRow("cleared and then home") << QByteArrayList{"a\r\nb\r\n\x1b[", "2J\x1b[Hc\r\nd\r\n"}
+                                           << QStringList{u"a"_s, u"b"_s, u"c"_s, u"d"_s} << QString();
+    // As zsh does after each prompt.
+    QTest::newRow("erased below") << QByteArrayList{"a\r\n\r\n\x1b[J$ \x1b[Kb\r\n"} << QStringList{u"a"_s, u""_s, u"$ b"_s}
+                                  << QString();
+    // As docker and npm show their progress.
+    QTest::newRow("drawn over") << QByteArrayList{"p 1%\r\nq 1%\r\n", "\x1b[2A\x1b[2Kp 9%\r\n\x1b[2Kq 9%\r\n", "end\r\n"}
+                                << QStringList{u"p 1%"_s, u"q 1%"_s, u"end"_s} << QString();
+    QTest::newRow("full-screen program") << QByteArrayList{"vi\r\n", "\x1b[?1049h~\r\n~\r\n", "\x1b[?1049l", "bye\r\n"}
+                                         << QStringList{u"vi"_s, u"bye"_s} << QString();
+    QTest::newRow("reset") << QByteArrayList{"a\r\n\x1b" "cb\r\n"} << QStringList{u"a"_s, u"b"_s} << QString();
+}
+
+void TerminalTest::givesOutFinishedLines()
+{
+    QFETCH(QByteArrayList, written);
+    QFETCH(QStringList, lines);
+    QFETCH(QString, rest);
+    Options options = screen(10, 3);
+    options.historyLines = 0;
+    Terminal terminal(options);
+    QByteArray bytes;
+    QStringList seen;
+    terminal.setListener({[&](QByteArrayView part) { bytes.append(part); }, [&](const QString& line) { seen.append(line); }});
+    for (const QByteArray& part : std::as_const(written))
+        terminal.write(part);
+    QCOMPARE(seen, lines);
+    QCOMPARE(terminal.unfinishedLine(), rest);
+    QCOMPARE(bytes, written.join());
+    terminal.setListener({});
+    terminal.write("more\r\n");
+    QCOMPARE(seen, lines);
+}
+
+void TerminalTest::findsPromptsAndOutput()
+{
+    Terminal terminal(screen(20, 3));
+    QVERIFY(!terminal.selectOutput());
+    for (const QByteArray name : {"one", "two"})
+        terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07" + name + "\r\n\x1b]133;C\x07" + name + " a\r\n" + name + " b\r\n\x1b]133;D;0\x07");
+    terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07");
+    QVERIFY(terminal.selectOutput());
+    QCOMPARE(terminal.selectedText(), u"two a\ntwo b"_s);
+    terminal.scrollToPrompt(-1);
+    QCOMPARE(screenText(terminal).first(), u"$ two"_s);
+    terminal.scrollToPrompt(-1);
+    QCOMPARE(screenText(terminal).first(), u"$ one"_s);
+    terminal.scrollToPrompt(1);
+    QCOMPARE(screenText(terminal).first(), u"$ two"_s);
 }
 
 void TerminalTest::asksBeforeReplacingClipboard()

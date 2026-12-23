@@ -78,6 +78,16 @@ struct Events {
     std::function<bool(const QString& text)> clipboardWrite;
 };
 
+// Follows what the program writes, for example to keep it in a file. Called
+// under the same rules as Events.
+struct Listener {
+    std::function<void(QByteArrayView)> bytes; // As it comes.
+    // Text of a line once the program has gone on to the next, without colours
+    // and drawn over as often as the program liked. Full-screen programs have
+    // no such lines.
+    std::function<void(const QString& text)> line;
+};
+
 enum class PasteResult : quint8 {
     Sent,
     // The text could run commands by itself, for example because it has line
@@ -99,6 +109,10 @@ public:
 
     void write(QByteArrayView bytes);
 
+    void setListener(Listener listener);
+    // What is there of the line that the listener gets next.
+    [[nodiscard]] QString unfinishedLine() const;
+
     void sendKey(const KeyInput& input);
     // Text from an input method, which is neither a key nor a paste.
     void sendText(const QString& text);
@@ -118,6 +132,9 @@ public:
     void scroll(int rows);
     void scrollToRow(qint64 firstRow);
     void scrollToBottom();
+    // To the n-th prompt from the top of what is shown, up when negative. Needs
+    // the shell's integration (OSC 133), as does selectOutput().
+    void scrollToPrompt(int count);
 
     // Selecting with a pointer, at pixels from the corner of the first cell.
     // Presses that follow each other within the interval select words, then
@@ -129,6 +146,8 @@ public:
     [[nodiscard]] int selectionScroll() const; // -1 up, 1 down.
     void scrollSelection(QPointF position, bool rectangle = false);
     void selectAll();
+    // Of the last command. Returns false when there is none.
+    bool selectOutput();
     void clearSelection();
     [[nodiscard]] bool hasSelection() const;
     [[nodiscard]] QString selectedText() const;

@@ -21,6 +21,7 @@ public:
     [[nodiscard]] int scrollDirection() const;
     void scroll(const Size& size, QPointF position, bool rectangle);
     void selectAll();
+    bool selectOutput();
     void clear();
     [[nodiscard]] bool exists() const;
     [[nodiscard]] QString text() const;

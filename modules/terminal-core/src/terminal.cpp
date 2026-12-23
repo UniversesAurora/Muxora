@@ -3,6 +3,7 @@
 #include "frame_reader.hpp"
 #include "handles.hpp"
 #include "input_encoder.hpp"
+#include "line_reader.hpp"
 #include "selection.hpp"
 
 #include <QElapsedTimer>
@@ -118,6 +119,8 @@ public:
     QString hyperlinkAt(int column, int row) const;
 
     Events events;
+    Listener listener;
+    std::optional<LineReader> lines; // When somebody listens.
     Size size;
     bool dark = true;
     TerminalHandle terminal;
@@ -257,7 +260,29 @@ Terminal::~Terminal() = default;
 
 void Terminal::write(QByteArrayView bytes)
 {
-    ghostty_terminal_vt_write(d->terminal.get(), reinterpret_cast<const uint8_t*>(bytes.data()), size_t(bytes.size()));
+    if (d->listener.bytes)
+        d->listener.bytes(bytes);
+    while (!bytes.isEmpty()) {
+        const QByteArrayView part = bytes.first(d->lines ? d->lines->untilRead(bytes) : bytes.size());
+        bytes = bytes.sliced(part.size());
+        ghostty_terminal_vt_write(d->terminal.get(), reinterpret_cast<const uint8_t*>(part.data()), size_t(part.size()));
+        if (d->lines)
+            d->lines->read(d->listener.line);
+    }
+}
+
+void Terminal::setListener(Listener listener)
+{
+    if (!listener.line)
+        d->lines.reset();
+    else if (!d->lines)
+        d->lines.emplace(d->terminal.get());
+    d->listener = std::move(listener);
+}
+
+QString Terminal::unfinishedLine() const
+{
+    return d->lines ? d->lines->unfinished() : QString();
 }
 
 void Terminal::sendKey(const KeyInput& input)
@@ -363,6 +388,15 @@ void Terminal::scrollToBottom()
     d->held.reset();
 }
 
+void Terminal::scrollToPrompt(int count)
+{
+    GhosttyTerminalScrollViewport request{};
+    request.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT;
+    request.value.delta_prompt = count;
+    ghostty_terminal_scroll_viewport(d->terminal.get(), request);
+    d->held.reset();
+}
+
 void Terminal::pressSelection(QPointF position, qint64 timeNs, qint64 repeatIntervalNs)
 {
     d->selection.press(d->size, position, timeNs, repeatIntervalNs);
@@ -394,6 +428,11 @@ void Terminal::scrollSelection(QPointF position, bool rectangle)
 void Terminal::selectAll()
 {
     d->selection.selectAll();
+}
+
+bool Terminal::selectOutput()
+{
+    return d->selection.selectOutput();
 }
 
 void Terminal::clearSelection()

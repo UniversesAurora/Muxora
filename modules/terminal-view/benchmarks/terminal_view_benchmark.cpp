@@ -235,6 +235,21 @@ int main(int argc, char* argv[])
     flood["megabytesPerSecond"] = double(block.size()) * blocks / 1e6 / (double(writing) / 1e9);
     report["flood"] = flood;
 
+    // Without drawing: what following the lines costs, as a log does.
+    const auto take = [&] {
+        QElapsedTimer timer;
+        timer.start();
+        for (int i = 0; i < blocks; ++i)
+            stage.terminal().write(block);
+        return double(block.size()) * blocks / 1e6 / (double(timer.nsecsElapsed()) / 1e9);
+    };
+    const double alone = take();
+    qsizetype characters = 0;
+    stage.terminal().access([&](Terminal& terminal) {
+        terminal.setListener({{}, [&](const QString& line) { characters += line.size(); }});
+    });
+    report["megabytesPerSecond"] = QJsonObject{{"alone", alone}, {"followed", take()}};
+
     std::puts(QJsonDocument(report).toJson().constData());
     return 0;
 }

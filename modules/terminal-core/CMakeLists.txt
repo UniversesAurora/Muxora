@@ -22,6 +22,8 @@ add_library(TerminalCore STATIC
     src/handles.hpp
     src/input_encoder.cpp
     src/input_encoder.hpp
+    src/line_reader.cpp
+    src/line_reader.hpp
     src/selection.cpp
     src/selection.hpp
     src/shared_terminal.cpp
