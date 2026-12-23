@@ -8,8 +8,10 @@ namespace muxora {
 
 std::optional<SshTarget> SshTarget::parse(const QString& text)
 {
+    // No colon in the name: what follows it would be a password, which must
+    // not end up in titles and the saved layout.
     static const QRegularExpression format(
-        uR"(^(?:([^\s@]+(?:@[^\s@]+)*)@)?(?:\[([0-9A-Fa-f:.%\w]+)\]|([^\s@:\[\]]+)|([0-9A-Fa-f]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*))(?::(\d{1,5}))?$)"_s);
+        uR"(^(?:([^\s@:]+(?:@[^\s@:]+)*)@)?(?:\[([0-9A-Fa-f:.%\w]+)\]|([^\s@:\[\]]+)|([0-9A-Fa-f]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*))(?::(\d{1,5}))?$)"_s);
     const auto match = format.match(text.trimmed());
     if (!match.hasMatch())
         return std::nullopt;

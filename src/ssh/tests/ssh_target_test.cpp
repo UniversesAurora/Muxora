@@ -41,6 +41,7 @@ private slots:
         QTest::newRow("no host") << u"root@"_s;
         QTest::newRow("port out of range") << u"a:70000"_s;
         QTest::newRow("port not a number") << u"a:b"_s;
+        QTest::newRow("a password") << u"alice:secret@host"_s;
         QTest::newRow("two words") << u"a b"_s;
         QTest::newRow("an option") << u"-oProxyCommand=calc"_s;
         QTest::newRow("an option as user") << u"-l@host"_s;
