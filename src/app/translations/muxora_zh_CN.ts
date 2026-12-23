@@ -1097,6 +1097,22 @@ It is remembered, and you are warned should it ever change.</source>
         <source>The proxy refused: %1</source>
         <translation>代理拒绝了：%1</translation>
     </message>
+    <message>
+        <source>Cannot read %1.</source>
+        <translation>无法读取 %1。</translation>
+    </message>
+    <message>
+        <source>Sessions are not synchronized: line %1 of %2 is wrong or repeats an earlier one.</source>
+        <translation>会话没有同步：%2 的第 %1 行有错，或者和前面的重复。</translation>
+    </message>
+    <message>
+        <source>Sessions are not synchronized: the settings of %1 are wrong, or another one has its name.</source>
+        <translation>会话没有同步：%1 的设置有错，或者和别的会话重名。</translation>
+    </message>
+    <message>
+        <source>Cannot write %1.</source>
+        <translation>无法写入 %1。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

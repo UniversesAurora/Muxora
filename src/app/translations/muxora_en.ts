@@ -1098,6 +1098,22 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>The proxy refused: %1</source>
         <translation>The proxy refused: %1</translation>
     </message>
+    <message>
+        <source>Cannot read %1.</source>
+        <translation>Cannot read %1.</translation>
+    </message>
+    <message>
+        <source>Sessions are not synchronized: line %1 of %2 is wrong or repeats an earlier one.</source>
+        <translation>Sessions are not synchronized: line %1 of %2 is wrong or repeats an earlier one.</translation>
+    </message>
+    <message>
+        <source>Sessions are not synchronized: the settings of %1 are wrong, or another one has its name.</source>
+        <translation>Sessions are not synchronized: the settings of %1 are wrong, or another one has its name.</translation>
+    </message>
+    <message>
+        <source>Cannot write %1.</source>
+        <translation>Cannot write %1.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

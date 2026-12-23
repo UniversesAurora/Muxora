@@ -141,6 +141,13 @@ Result write(const Documents& original, const QList<Operation>& operations, cons
     return commit(latest, std::move(current), options);
 }
 
+Result writeManaged(const Documents& original, const QByteArray& bytes, const WriteOptions& options)
+{
+    if (protectedFile(original, original.root, options.protectedFiles))
+        return {Status::Blocked, {}, {}};
+    return commit(original, {.changes = {{original.root, bytes}}}, options);
+}
+
 Result undo(const Documents& original, const QString& file, const WriteOptions& options)
 {
     const auto latest = Documents::read(original.root);

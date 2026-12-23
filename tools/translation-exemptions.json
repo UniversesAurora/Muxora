@@ -83,5 +83,11 @@
   {"file": "src/ssh/ssh_proxy.cpp", "text": " HTTP/1.1\r\nHost: ", "count": 1, "reason": "Part of the HTTP protocol, for programs."},
   {"file": "src/ssh/ssh_proxy.cpp", "text": "Proxy-Authorization: Basic ", "count": 1, "reason": "Part of the HTTP protocol, for programs."},
   {"file": "src/ssh/shell_command.cpp", "text": "/d /s /c \"", "count": 1, "reason": "Options of cmd.exe."},
-  {"file": "src/ssh/ssh_login.cpp", "text": "^(\\(.*\\) )?password( for .*)?:?$", "count": 1, "reason": "Recognizes how servers ask for a password."}
+  {"file": "src/ssh/ssh_login.cpp", "text": "^(\\(.*\\) )?password( for .*)?:?$", "count": 1, "reason": "Recognizes how servers ask for a password."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "Host", "count": 1, "reason": "Keyword of the OpenSSH configuration."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "User", "count": 3, "reason": "Keyword of the OpenSSH configuration."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "Port", "count": 3, "reason": "Keyword of the OpenSSH configuration."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "IdentityFile IdentitiesOnly ProxyCommand ForwardAgent ForwardX11 ForwardX11Trusted LocalForward RemoteForward DynamicForward ServerAliveInterval ServerAliveCountMax ConnectTimeout Compression StrictHostKeyChecking UserKnownHostsFile RequestTTY RemoteCommand SetEnv", "count": 1, "reason": "Keywords of the OpenSSH configuration."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "# This file is managed by Muxora. Changes made here are synced back to Muxora.", "count": 1, "reason": "Written into the OpenSSH configuration, so it is the same in every language."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "# Muxora keeps comments that it does not own. See ssh.config.syncAppSessions.", "count": 1, "reason": "Written into the OpenSSH configuration, so it is the same in every language."}
 ]

@@ -26,16 +26,6 @@ using Node = AppSessionStore::Node;
 
 constexpr int daysKept = 30;
 
-// The rules for what the user types to connect also keep passwords out.
-bool valid(const QString& name, const SshTarget& target)
-{
-    const auto parsed = SshTarget::parse(SshTarget{.host = target.host, .user = target.user}.text());
-    return !name.trimmed().isEmpty() && parsed && parsed->host == target.host && parsed->user == target.user
-        && target.port >= 0 && target.port <= 65535 && (target.proxy.isEmpty() || SshProxy::parse(target.proxy))
-        && std::ranges::all_of(target.jumps.value_or(QStringList()),
-                               [](const QString& jump) { return SshTarget::parse(jump).has_value(); });
-}
-
 QString invalidSession()
 {
     return QCoreApplication::translate("Muxora", "Invalid session name or SSH connection settings.");
@@ -46,8 +36,10 @@ QString changedMeanwhile()
     return QCoreApplication::translate("Muxora", "The file was changed by someone else meanwhile.");
 }
 
-QJsonObject toJson(const QString& name, const SshTarget& target)
+QJsonObject toJson(const AppSessionStore::Session& session)
 {
+    const auto& name = session.name;
+    const auto& target = session.target;
     QJsonObject object{{"name"_L1, name}, {"host"_L1, target.host}};
     if (!target.user.isEmpty())
         object["user"_L1] = target.user;
@@ -57,6 +49,14 @@ QJsonObject toJson(const QString& name, const SshTarget& target)
         object["jumps"_L1] = QJsonArray::fromStringList(*target.jumps);
     if (!target.proxy.isEmpty())
         object["proxy"_L1] = target.proxy;
+    if (!session.alias.isEmpty())
+        object["alias"_L1] = session.alias;
+    if (!session.options.isEmpty())
+        object["options"_L1] = session.options;
+    if (!session.syncSnapshot.isEmpty())
+        object["syncSnapshot"_L1] = session.syncSnapshot;
+    if (!session.syncConflict.isEmpty())
+        object["syncConflict"_L1] = session.syncConflict;
     return object;
 }
 
@@ -99,6 +99,15 @@ void prune(QList<Node>& nodes, QSet<QString>& unplaced)
 }
 
 } // namespace
+
+bool AppSessionStore::valid(const QString& name, const SshTarget& target)
+{
+    const auto parsed = SshTarget::parse(SshTarget{.host = target.host, .user = target.user}.text());
+    return !name.trimmed().isEmpty() && parsed && parsed->host == target.host && parsed->user == target.user
+        && target.port >= 0 && target.port <= 65535 && (target.proxy.isEmpty() || SshProxy::parse(target.proxy))
+        && std::ranges::all_of(target.jumps.value_or(QStringList()),
+                               [](const QString& jump) { return SshTarget::parse(jump).has_value(); });
+}
 
 AppSessionStore::AppSessionStore(const QString& userDirectory, QObject* parent)
     : QObject(parent)
@@ -143,7 +152,11 @@ std::optional<AppSessionStore::Session> AppSessionStore::readSession(const QStri
                                .user = value["user"_L1].toString(),
                                .port = value["port"_L1].toInt(value["port"_L1].isUndefined() ? 0 : -1),
                                .proxy = value["proxy"_L1].toString()},
-                    .bytes = file.bytes};
+                    .bytes = file.bytes,
+                    .alias = value["alias"_L1].toString(),
+                    .options = value["options"_L1].toObject(),
+                    .syncSnapshot = value["syncSnapshot"_L1].toObject(),
+                    .syncConflict = value["syncConflict"_L1].toObject()};
     if (const QJsonValue jumps = value["jumps"_L1]; !jumps.isUndefined())
         session.target.jumps = jumps.toVariant().toStringList();
     if (!valid(session.name, session.target)) {
@@ -205,31 +218,54 @@ QStringList AppSessionStore::read()
 
 QString AppSessionStore::add(const QString& name, const SshTarget& target, QString* error)
 {
-    if (!valid(name, target)) {
-        *error = invalidSession();
-        return {};
-    }
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    if (!JsonFile::write(itemPath(id), QJsonDocument(toJson(name, target)).toJson(), error))
-        return {};
+    return insert({.id = id, .name = name, .target = target}, error) ? id : QString();
+}
+
+bool AppSessionStore::insert(const Session& session, QString* error)
+{
+    if (!valid(session.name, session.target)) {
+        *error = invalidSession();
+        return false;
+    }
+    if (!JsonFile::write(itemPath(session.id), QJsonDocument(toJson(session)).toJson(), error))
+        return false;
     refresh();
-    return id;
+    return true;
 }
 
 bool AppSessionStore::update(const Session& before, const QString& name, const SshTarget& target, QString* error)
 {
-    if (!valid(name, target)) {
+    Session after = before;
+    after.name = name;
+    after.target = target;
+    return update(before, after, error);
+}
+
+bool AppSessionStore::update(const Session& before, const Session& after, QString* error)
+{
+    return save(itemPath(before.id), before, after, error);
+}
+
+bool AppSessionStore::updateDeleted(const Deleted& before, const Session& after, QString* error)
+{
+    return save(before.file, before.session, after, error);
+}
+
+bool AppSessionStore::save(const QString& path, const Session& before, const Session& after, QString* error)
+{
+    if (!valid(after.name, after.target)) {
         *error = invalidSession();
         return false;
     }
     JsonFile file;
-    if (!file.read(itemPath(before.id), error) || file.bytes != before.bytes) {
+    if (!file.read(path, error) || file.bytes != before.bytes) {
         *error = changedMeanwhile();
         refresh();
         return false;
     }
-    const QString text = editedJson(file.text, toJson(before.name, before.target), toJson(name, target));
-    if (!JsonFile::write(itemPath(before.id), text.toUtf8(), error))
+    const QString text = editedJson(file.text, toJson(before), toJson(after));
+    if (!JsonFile::write(path, text.toUtf8(), error))
         return false;
     refresh();
     return true;

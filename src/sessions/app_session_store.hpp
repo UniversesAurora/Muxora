@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <optional>
@@ -23,6 +24,12 @@ public:
         QString name;
         SshTarget target;
         QByteArray bytes; // Of its file, to notice that someone else changed it.
+        QString alias = {}; // What the ssh command calls it.
+        QJsonObject options = {}; // Further OpenSSH directives, one array per keyword.
+        // Kept by ManagedConfigSync: what both sides had last, and what they
+        // disagree on.
+        QJsonObject syncSnapshot = {};
+        QJsonObject syncConflict = {};
 
         bool operator==(const Session&) const = default;
     };
@@ -59,6 +66,12 @@ public:
     QString add(const QString& name, const SshTarget& target, QString* error);
     // Fails when the file is not as it was in `before` any more.
     bool update(const Session& before, const QString& name, const SshTarget& target, QString* error);
+    bool update(const Session& before, const Session& after, QString* error);
+    bool updateDeleted(const Deleted& before, const Session& after, QString* error);
+    // With an ID that is new.
+    bool insert(const Session& session, QString* error);
+    // The rules for what the user types to connect also keep passwords out.
+    static bool valid(const QString& name, const SshTarget& target);
     bool remove(const QString& id, QString* error);
     bool restore(const Deleted& deleted, QString* error);
     bool setTree(const QList<Node>& tree, QString* error);
@@ -67,6 +80,7 @@ signals:
     void changed();
 
 private:
+    bool save(const QString& path, const Session& before, const Session& after, QString* error);
     void refresh();
     [[nodiscard]] QStringList read(); // The files to watch.
     [[nodiscard]] std::optional<Session> readSession(const QString& path, const QString& id);
