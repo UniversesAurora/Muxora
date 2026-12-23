@@ -2,6 +2,10 @@
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
     [string]$QtRoot,
+    # Only this target, for example muxora_lupdate. Not with cmake directly:
+    # outside the environment prepared here it may record the compiler's
+    # messages in another code page, and then everything is built anew.
+    [string]$Target,
     [switch]$Test,
     # CTest label regex for -Test: model, widget, desktop, render, input or a combination such as 'model|widget'.
     [string]$TestLabel,
@@ -57,7 +61,9 @@ try {
     Push-Location $taskRepository
     try {
         Invoke-Checked $taskCmake @('--preset', $taskPreset)
-        Invoke-Checked $taskCmake @('--build', $taskBuild, '--parallel', '4')
+        $taskBuildArguments = @('--build', $taskBuild, '--parallel', '4')
+        if ($Target) { $taskBuildArguments += @('--target', $Target) }
+        Invoke-Checked $taskCmake $taskBuildArguments
         if ($Test) {
             $taskTestOutput = Join-Path $taskRepository 'out/test-results'
             New-Item -ItemType Directory -Path $taskTestOutput -Force | Out-Null

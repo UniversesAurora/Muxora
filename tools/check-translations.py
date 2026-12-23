@@ -291,8 +291,8 @@ def main():
                 if update.returncode != 0:
                     raise SystemExit(f'lupdate failed for {path}: {update.stdout}{update.stderr}')
                 if rewritten.read_bytes() != (repository / path).read_bytes():
-                    checker.errors.append(f'{path}: differs from what lupdate writes; build the {group["target"]} '
-                                          'target and edit only the translations')
+                    checker.errors.append(f'{path}: differs from what lupdate writes; run pwsh tools/build.ps1 '
+                                          f'-Target {group["target"]} and edit only the translations')
                 checker.counts.append({'catalog': path, 'sourceFiles': len(sources),
                                        'extracted': len(expected), 'messages': len(actual)})
 
