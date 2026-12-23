@@ -21,6 +21,7 @@ struct Picture {
     terminal_core::Rgb cursorColor = 0;
     terminal_core::CursorShape cursorShape = terminal_core::CursorShape::Block;
     bool cursorShown = false;
+    bool blinkOn = true; // Blinking text shows.
     // Text an input method is composing, shown over the cursor's place.
     std::shared_ptr<const terminal_core::Row> composition;
     int compositionColumn = 0;
@@ -61,6 +62,7 @@ private:
     CellMaterial material_;
     GlyphAtlas::Face face_;
     RowColors colors_;
+    bool blinkOn_ = true;
     qint64 builtRows_ = 0;
     std::unique_ptr<Layer> background_;
     std::vector<std::unique_ptr<Layer>> rows_;

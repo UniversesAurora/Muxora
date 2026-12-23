@@ -79,6 +79,7 @@ private slots:
     void holdsUnfinishedScreens();
     void findsHyperlinks();
     void tellsWhichRowsWrap();
+    void tellsWhichRowsBlink();
     void selectsWithPointer();
     void scrollsWhileSelecting();
     void sharesTerminalBetweenThreads();
@@ -505,6 +506,16 @@ void TerminalTest::tellsWhichRowsWrap()
     QVERIFY(frame.rows.at(0)->wraps);
     QVERIFY(!frame.rows.at(1)->wraps);
     QVERIFY(!frame.rows.at(2)->wraps);
+}
+
+void TerminalTest::tellsWhichRowsBlink()
+{
+    Terminal terminal(screen(6, 2));
+    terminal.write("ab\x1b[5mc\x1b[m\r\nde");
+    QVERIFY(terminal.frame().rows.at(0)->blinks);
+    QVERIFY(!terminal.frame().rows.at(1)->blinks);
+    terminal.write("\x1b[H\x1b[2K");
+    QVERIFY(!terminal.frame().rows.at(0)->blinks);
 }
 
 void TerminalTest::selectsWithPointer()

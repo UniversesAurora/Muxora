@@ -33,7 +33,8 @@ class RowBuilder {
 public:
     RowBuilder(GlyphAtlas& atlas, const GlyphAtlas::Face& face, const RowColors& colors);
 
-    void addRow(const terminal_core::Row& row);
+    // Text that blinks is left out while it is off.
+    void addRow(const terminal_core::Row& row, bool blinkOn = true);
     // One cell over the row, in the given colours: a block cursor.
     void addCell(const terminal_core::Row& row, int column, const ShownColors& colors);
     void addRectangle(const QRect& area, terminal_core::Rgb color);

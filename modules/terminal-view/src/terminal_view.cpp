@@ -30,6 +30,9 @@ constexpr int selectionScrollMs = 15;
 // A program may keep a screen back; look again when it has to let go.
 constexpr int holdRetryMs = 1050;
 
+// How long what blinks is on or off; zero when the system wants it steady.
+int blinkPeriod() { return QGuiApplication::styleHints()->cursorFlashTime() / 2; }
+
 MouseInput::Button toInput(Qt::MouseButton button)
 {
     switch (button) {
@@ -201,6 +204,7 @@ void TerminalView::updatePolish()
     const terminal_core::Cursor previous = frame_.cursor;
     frame_ = terminal_->takeFrame();
     updateLink();
+    updateBlinking();
     if (terminal_->access([](Terminal& terminal) { return terminal.holdsFrame(); }))
         holdTimer_.start(holdRetryMs, this);
     else
@@ -237,6 +241,7 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
     const bool focused = hasActiveFocus();
     picture.cursorShape = focused ? frame_.cursor.shape : terminal_core::CursorShape::HollowBlock;
     picture.cursorShown = frame_.cursor.visible && (cursorOn_ || !focused) && composition_.isEmpty();
+    picture.blinkOn = blinkOn_;
     if (!composition_.isEmpty()) {
         picture.composition = compositionRow(composition_, frame_.background);
         picture.compositionColumn =
@@ -277,10 +282,21 @@ void TerminalView::updatePointer()
     setCursor(link_ ? Qt::PointingHandCursor : programWants ? Qt::ArrowCursor : Qt::IBeamCursor);
 }
 
+void TerminalView::updateBlinking()
+{
+    const int period = blinkPeriod();
+    if (period <= 0 || std::ranges::none_of(frame_.rows, [](const auto& row) { return row->blinks; })) {
+        blinkOn_ = true;
+        blinkTimer_.stop();
+    } else if (!blinkTimer_.isActive()) {
+        blinkTimer_.start(period, this);
+    }
+}
+
 void TerminalView::restartCursor()
 {
     cursorOn_ = true;
-    const int period = QGuiApplication::styleHints()->cursorFlashTime() / 2;
+    const int period = blinkPeriod();
     if (hasActiveFocus() && frame_.cursor.blinking && period > 0)
         cursorTimer_.start(period, this);
     else
@@ -292,6 +308,12 @@ void TerminalView::timerEvent(QTimerEvent* event)
     if (event->timerId() == cursorTimer_.timerId()) {
         cursorOn_ = !cursorOn_;
         update();
+    } else if (event->timerId() == blinkTimer_.timerId()) {
+        blinkOn_ = !blinkOn_;
+        if (isVisible())
+            update();
+        else
+            blinkTimer_.stop(); // Until it has a frame to show again.
     } else if (event->timerId() == holdTimer_.timerId()) {
         holdTimer_.stop();
         requestFrame();

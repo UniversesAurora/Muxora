@@ -64,12 +64,14 @@ TerminalNode::TerminalNode(std::shared_ptr<GlyphAtlas> atlas)
 void TerminalNode::update(const Picture& picture)
 {
     const GlyphAtlas::Face face = atlas_->face(picture.font, picture.devicePixelRatio);
-    if (face.id != face_.id || !(picture.colors == colors_)) {
-        for (const auto& row : rows_)
-            row->row.reset();
+    const bool all = face.id != face_.id || !(picture.colors == colors_);
+    for (const auto& layer : rows_) {
+        if (all || (picture.blinkOn != blinkOn_ && layer->row && layer->row->blinks))
+            layer->row.reset();
     }
     face_ = face;
     colors_ = picture.colors;
+    blinkOn_ = picture.blinkOn;
 
     updateRows(picture);
     updateLink(picture);
@@ -112,7 +114,7 @@ void TerminalNode::updateRows(const Picture& picture)
                 insertChildNodeBefore(rows_[y].get(), link_.get());
             }
             RowBuilder builder(*atlas_, face_, colors_);
-            builder.addRow(*wanted.at(qsizetype(y)));
+            builder.addRow(*wanted.at(qsizetype(y)), blinkOn_);
             rows_[y]->setVertices(builder.vertices());
             rows_[y]->row = wanted.at(qsizetype(y));
             ++builtRows_;

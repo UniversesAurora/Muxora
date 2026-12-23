@@ -45,7 +45,8 @@ struct Row {
     // Selected columns, both inclusive; -1 when nothing is selected.
     int selectionStart = -1;
     int selectionEnd = -1;
-    bool wraps = false; // The line goes on in the next row.
+    bool wraps = false;  // The line goes on in the next row.
+    bool blinks = false; // Some of its cells do.
 
     friend bool operator==(const Row&, const Row&) = default;
 };

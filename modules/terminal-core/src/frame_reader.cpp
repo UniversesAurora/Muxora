@@ -179,6 +179,7 @@ void FrameReader::readCell(GhosttyCell raw, int column, Row& row)
     GhosttyStyle style{};
     ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style);
     cell.attributes = quint8(style.flags & 0xff);
+    row.blinks |= (cell.attributes & Cell::Blink) != 0;
     cell.underline = Underline(GHOSTTY_STYLE_UNDERLINE(style));
     if (style.underline_color.tag == GHOSTTY_STYLE_COLOR_RGB)
         cell.underlineColor = rgb(style.underline_color.value.rgb);

@@ -33,6 +33,7 @@ private slots:
     void keepsRowsWhenScrolling();
     void outlivesAFullAtlas();
     void drawsCursor();
+    void blinksText();
     void drawsSelection();
     void sendsKeys();
     void selectsWithMouse();
@@ -308,6 +309,31 @@ void TerminalViewTest::drawsCursor()
     write("\x1b[?25l");
     cell = cells(picture(), 0, 0);
     QCOMPARE(cell.pixel(cell.width() - 1, cell.height() - 1), paper);
+}
+
+void TerminalViewTest::blinksText()
+{
+    QStyleHints* hints = QGuiApplication::styleHints();
+    const auto restore = qScopeGuard([hints, before = hints->cursorFlashTime()] { hints->setCursorFlashTime(before); });
+    hints->setCursorFlashTime(200);
+    write("\x1b[?25l\x1b[5;4;41mH\x1b[m\r\nH");
+    const auto shown = [this] { return count(cells(picture(), 0, 0), ink) > 0; };
+    QVERIFY(shown());
+    QTRY_VERIFY(!shown());
+    // Its background stays, and so do the other rows.
+    QVERIFY(count(cells(picture(), 0, 0), 0xffc50f1f) > 0);
+    QVERIFY(count(cells(picture(), 0, 1), ink) > 0);
+    const qint64 built = node()->builtRows();
+    QTRY_VERIFY(shown());
+    QVERIFY(node()->builtRows() <= built + 3);
+
+    // Steady when the system says that nothing blinks.
+    hints->setCursorFlashTime(0);
+    write(" ");
+    for (int i = 0; i < 6; ++i) {
+        QVERIFY(shown());
+        QTest::qWait(50);
+    }
 }
 
 void TerminalViewTest::drawsSelection()

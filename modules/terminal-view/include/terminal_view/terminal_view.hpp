@@ -78,6 +78,7 @@ private:
     void updateMetrics();
     void requestFrame();
     void restartCursor();
+    void updateBlinking();
     void updateLink();
     void updatePointer();
     void sendKey(const QKeyEvent& event, terminal_core::KeyInput::Action action);
@@ -96,6 +97,8 @@ private:
     bool frameWanted_ = true;
     bool cursorOn_ = true;
     QBasicTimer cursorTimer_;
+    bool blinkOn_ = true; // Text that blinks.
+    QBasicTimer blinkTimer_;
     QBasicTimer holdTimer_;
     QBasicTimer selectionTimer_;
     // What the pressed button does: the program gets it, it selects, or it

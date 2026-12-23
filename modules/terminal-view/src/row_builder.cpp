@@ -47,7 +47,7 @@ RowBuilder::RowBuilder(GlyphAtlas& atlas, const GlyphAtlas::Face& face, const Ro
 {
 }
 
-void RowBuilder::addRow(const Row& row)
+void RowBuilder::addRow(const Row& row, bool blinkOn)
 {
     const CellMetrics& metrics = face_.metrics;
     const int columns = int(row.cells.size());
@@ -67,9 +67,10 @@ void RowBuilder::addRow(const Row& row)
             runStart = column;
         }
     }
+    const int hidden = Cell::Invisible | (blinkOn ? 0 : Cell::Blink);
     for (int column = 0; column < columns; ++column) {
         const Cell& cell = row.cells.at(column);
-        if (cell.columns == 0 || (cell.attributes & Cell::Invisible))
+        if (cell.columns == 0 || (cell.attributes & hidden))
             continue;
         const bool lines = cell.underline != Underline::None || cell.attributes & (Cell::StrikeOut | Cell::Overline);
         if ((cell.character == 0 || cell.character == ' ') && !lines)
