@@ -17,10 +17,6 @@
 
 显示模块 [`modules/terminal-view/`](../../modules/terminal-view/README.md) 已经能用，还差下面几项。每项单独做，都要在 1、1.5、2 倍缩放下检查像素，并用 `tools/bench.ps1 -Terminal` 确认没有变慢。
 
-### 7.2a 链接
-
-程序给出的超链接（`Cell::hyperlink`）和文字里的网址：指针停在上面、按住 Ctrl 时加下划线并换成手形指针，Ctrl+单击打开。只打开 `http`、`https`、`mailto` 和 `file`，其他协议先问。
-
 ### 7.2b 制表符和方块字符
 
 U+2500–259F、盲文和 Powerline 符号由自己按格子大小画，不用字体里的，行高改变后仍然接得上。

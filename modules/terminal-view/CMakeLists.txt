@@ -22,6 +22,8 @@ add_library(TerminalView STATIC
     src/cell_material.hpp
     src/glyph_atlas.cpp
     src/glyph_atlas.hpp
+    src/link_finder.cpp
+    src/link_finder.hpp
     src/row_builder.cpp
     src/row_builder.hpp
     src/terminal_node.cpp

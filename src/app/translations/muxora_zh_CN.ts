@@ -520,6 +520,26 @@ Closing ends these programs.</source>
         <translation>粘贴</translation>
     </message>
     <message>
+        <source>This is not an address that can be opened: %1</source>
+        <translation>这个地址打不开：%1</translation>
+    </message>
+    <message>
+        <source>This file is not on this computer: %1</source>
+        <translation>这个文件不在这台电脑上：%1</translation>
+    </message>
+    <message>
+        <source>Open this address?</source>
+        <translation>打开这个地址？</translation>
+    </message>
+    <message>
+        <source>Another program opens it:</source>
+        <translation>会由其他程序打开：</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
         <source>The program ended with code %1.</source>
         <translation>进程已退出，代码 %1。</translation>
     </message>

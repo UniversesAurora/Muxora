@@ -78,6 +78,7 @@ private slots:
     void sendsFocusOnlyWhenWanted();
     void holdsUnfinishedScreens();
     void findsHyperlinks();
+    void tellsWhichRowsWrap();
     void selectsWithPointer();
     void scrollsWhileSelecting();
     void sharesTerminalBetweenThreads();
@@ -494,6 +495,16 @@ void TerminalTest::findsHyperlinks()
     QVERIFY(frame.rows.at(0)->cells.at(1).hyperlink);
     QCOMPARE(terminal.hyperlinkAt(1, 0), u"https://example.com/\u00e9"_s);
     QCOMPARE(terminal.hyperlinkAt(0, 0), QString());
+}
+
+void TerminalTest::tellsWhichRowsWrap()
+{
+    Terminal terminal(screen(4, 3));
+    terminal.write("abcdef\r\ngh");
+    const Frame frame = terminal.frame();
+    QVERIFY(frame.rows.at(0)->wraps);
+    QVERIFY(!frame.rows.at(1)->wraps);
+    QVERIFY(!frame.rows.at(2)->wraps);
 }
 
 void TerminalTest::selectsWithPointer()

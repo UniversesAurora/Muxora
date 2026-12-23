@@ -521,6 +521,26 @@ Closing ends these programs.</translation>
         <translation>Paste</translation>
     </message>
     <message>
+        <source>This is not an address that can be opened: %1</source>
+        <translation>This is not an address that can be opened: %1</translation>
+    </message>
+    <message>
+        <source>This file is not on this computer: %1</source>
+        <translation>This file is not on this computer: %1</translation>
+    </message>
+    <message>
+        <source>Open this address?</source>
+        <translation>Open this address?</translation>
+    </message>
+    <message>
+        <source>Another program opens it:</source>
+        <translation>Another program opens it:</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Open</translation>
+    </message>
+    <message>
         <source>The program ended with code %1.</source>
         <translation>The program ended with code %1.</translation>
     </message>

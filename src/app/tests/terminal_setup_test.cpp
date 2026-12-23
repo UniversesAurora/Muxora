@@ -9,6 +9,7 @@
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QQuickWindow>
@@ -19,6 +20,30 @@ using namespace Qt::StringLiterals;
 using namespace muxora;
 using namespace window_system;
 using terminal_core::Terminal;
+
+// Takes what would open in other programs.
+class LinkCatcher final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit LinkCatcher(QStringList& opened) : opened_(opened)
+    {
+        for (const QString& scheme : schemes_)
+            QDesktopServices::setUrlHandler(scheme, this, "take");
+    }
+    ~LinkCatcher() override
+    {
+        for (const QString& scheme : schemes_)
+            QDesktopServices::unsetUrlHandler(scheme);
+    }
+
+public slots:
+    void take(const QUrl& url) { opened_ << url.toString(); }
+
+private:
+    const QStringList schemes_{u"https"_s, u"file"_s, u"catcher"_s};
+    QStringList& opened_;
+};
 
 class TerminalSetupTest : public QObject {
     Q_OBJECT
@@ -156,6 +181,29 @@ private slots:
         QVERIFY(manager_->restoreLayout(manager_->saveLayout()).ok);
         QTRY_VERIFY(terminal(pane) && text(pane).contains(QDir::toNativeSeparators(QDir::homePath()) + u'>', Qt::CaseInsensitive));
         QTRY_VERIFY(text(split).contains(expected + u'>', Qt::CaseInsensitive));
+    }
+
+    void opensLinks()
+    {
+        QStringList opened;
+        LinkCatcher catcher(opened);
+        const PaneId pane = manager_->model().panes(tab_).first();
+        auto* item = static_cast<TerminalPane*>(workspace_->content(pane));
+        const auto site = u"https:/" "/example.com/"_s;
+        emit item->linkActivated(site);
+        QCOMPARE(opened, QStringList{site});
+        const QUrl folder = QUrl::fromLocalFile(directory_->path());
+        emit item->linkActivated(folder.toString());
+        QCOMPARE(opened.size(), 2);
+        QCOMPARE(QUrl(opened.last()), folder);
+        // Neither a file of another computer nor another program at once.
+        emit item->linkActivated(u"file:/" "/elsewhere/C$"_s);
+        emit item->linkActivated(u"catcher:x"_s);
+        QCOMPARE(opened.size(), 2);
+        QTRY_VERIFY(dialog(u"OpenLinkDialog"_s));
+        QTest::keyClick(dialog(u"OpenLinkDialog"_s), Qt::Key_Return);
+        QTRY_COMPARE(opened.size(), 3);
+        QCOMPARE(opened.last(), u"catcher:x"_s);
     }
 
     void restoresAsANewShell()

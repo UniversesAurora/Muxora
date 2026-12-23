@@ -43,6 +43,8 @@ private:
     void configureShell(const TerminalProfile& profile, bool integrated);
     [[nodiscard]] bool mayClose();
     void askToPaste(window_system::PaneId pane, const QString& text);
+    void openLink(window_system::PaneId pane, const QString& address);
+    [[nodiscard]] window_system::WindowId windowOf(window_system::PaneId pane) const;
 
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;

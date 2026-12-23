@@ -119,6 +119,9 @@ Row FrameReader::readRow()
         row.selectionStart = selection.start_x;
         row.selectionEnd = selection.end_x;
     }
+    GhosttyRow whole{};
+    ghostty_render_state_row_get(iterator_.get(), GHOSTTY_RENDER_STATE_ROW_DATA_RAW, &whole);
+    ghostty_row_get(whole, GHOSTTY_ROW_DATA_WRAP, &row.wraps);
     GhosttyRenderStateRowCells cells = cells_.get();
     ghostty_render_state_row_get(iterator_.get(), GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &cells);
     GhosttyCellsView raw{};

@@ -1,5 +1,6 @@
 #include <terminal_view/terminal_view.hpp>
 
+#include "link_finder.hpp"
 #include "terminal_node.hpp"
 
 #include <QFontDatabase>
@@ -199,6 +200,7 @@ void TerminalView::updatePolish()
     frameWanted_ = false;
     const terminal_core::Cursor previous = frame_.cursor;
     frame_ = terminal_->takeFrame();
+    updateLink();
     if (terminal_->access([](Terminal& terminal) { return terminal.holdsFrame(); }))
         holdTimer_.start(holdRetryMs, this);
     else
@@ -230,6 +232,8 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
     picture.origin = origin();
     picture.colors = {frame_.foreground, frame_.background, selectionBackground_, selectionForeground_};
     picture.cursorColor = frame_.cursorColor;
+    if (link_)
+        picture.link = link_->cells;
     const bool focused = hasActiveFocus();
     picture.cursorShape = focused ? frame_.cursor.shape : terminal_core::CursorShape::HollowBlock;
     picture.cursorShown = frame_.cursor.visible && (cursorOn_ || !focused) && composition_.isEmpty();
@@ -245,6 +249,32 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
         terminal->update(picture);
     }
     return terminal;
+}
+
+void TerminalView::updateLink()
+{
+    std::unique_ptr<Link> link;
+    if (terminal_ && hovered_ && control_ && (drag_ == Drag::None || drag_ == Drag::Link)) {
+        const QPointF at = toTerminal(*hovered_);
+        Link found = terminal_->access([&](Terminal& terminal) {
+            return linkAt(frame_, qFloor(at.x() / grid_.cellWidth), qFloor(at.y() / grid_.cellHeight),
+                          [&terminal](int column, int row) { return terminal.hyperlinkAt(column, row); });
+        });
+        if (!found.address.isEmpty())
+            link = std::make_unique<Link>(std::move(found));
+    }
+    if (link ? link_ && *link == *link_ : !link_)
+        return;
+    link_ = std::move(link);
+    updatePointer();
+    update();
+}
+
+void TerminalView::updatePointer()
+{
+    const bool programWants = terminal_ && !(QGuiApplication::keyboardModifiers() & Qt::ShiftModifier)
+        && terminal_->access([](Terminal& terminal) { return terminal.wantsMouse(); });
+    setCursor(link_ ? Qt::PointingHandCursor : programWants ? Qt::ArrowCursor : Qt::IBeamCursor);
 }
 
 void TerminalView::restartCursor()
@@ -312,6 +342,10 @@ void TerminalView::keyPressEvent(QKeyEvent* event)
 {
     if (!terminal_)
         return QQuickItem::keyPressEvent(event);
+    if (event->key() == Qt::Key_Control) {
+        control_ = true;
+        updateLink();
+    }
     sendKey(*event, event->isAutoRepeat() ? KeyInput::Action::Repeat : KeyInput::Action::Press);
     event->accept();
 }
@@ -320,6 +354,10 @@ void TerminalView::keyReleaseEvent(QKeyEvent* event)
 {
     if (!terminal_)
         return QQuickItem::keyReleaseEvent(event);
+    if (event->key() == Qt::Key_Control && !event->isAutoRepeat()) {
+        control_ = false;
+        updateLink();
+    }
     // Qt reports a release before every repeat; the key is still down.
     if (!event->isAutoRepeat())
         sendKey(*event, KeyInput::Action::Release);
@@ -365,6 +403,16 @@ void TerminalView::mousePressEvent(QMouseEvent* event)
     if (!terminal_)
         return;
     pointer_ = event->position();
+    // Before the program, or there would be no way to open its links.
+    if (event->button() == Qt::LeftButton && event->modifiers() & Qt::ControlModifier) {
+        hovered_ = pointer_;
+        control_ = true;
+        updateLink();
+        if (link_) {
+            drag_ = Drag::Link;
+            return;
+        }
+    }
     // Shift takes the pointer back from a program that uses it itself.
     if (!(event->modifiers() & Qt::ShiftModifier)
         && sendMouse(MouseInput::Action::Press, event->button(), event->modifiers(), pointer_)) {
@@ -414,6 +462,14 @@ void TerminalView::mouseReleaseEvent(QMouseEvent* event)
     selectionTimer_.stop();
     if (!terminal_)
         return;
+    if (drag == Drag::Link) {
+        const QString pressed = link_ ? link_->address : QString();
+        hovered_ = pointer_;
+        updateLink();
+        if (link_ && link_->address == pressed)
+            emit linkActivated(pressed);
+        return;
+    }
     if (drag == Drag::Program) {
         (void)sendMouse(MouseInput::Action::Release, event->button(), event->modifiers(), pointer_);
         return;
@@ -443,9 +499,18 @@ void TerminalView::hoverMoveEvent(QHoverEvent* event)
 {
     const bool programWants = terminal_ && !(event->modifiers() & Qt::ShiftModifier)
         && terminal_->access([](Terminal& terminal) { return terminal.wantsMouse(); });
-    setCursor(programWants ? Qt::ArrowCursor : Qt::IBeamCursor);
+    hovered_ = event->position();
+    control_ = event->modifiers() & Qt::ControlModifier;
+    updateLink();
+    setCursor(link_ ? Qt::PointingHandCursor : programWants ? Qt::ArrowCursor : Qt::IBeamCursor);
     if (programWants && event->position() != event->oldPosF())
         (void)sendMouse(MouseInput::Action::Move, Qt::NoButton, event->modifiers(), event->position());
+}
+
+void TerminalView::hoverLeaveEvent(QHoverEvent*)
+{
+    hovered_.reset();
+    updateLink();
 }
 
 void TerminalView::wheelEvent(QWheelEvent* event)
@@ -495,6 +560,8 @@ void TerminalView::focusOutEvent(QFocusEvent* event)
     if (terminal_)
         terminal_->access([](Terminal& terminal) { terminal.sendFocus(false); });
     composition_.clear();
+    control_ = false;
+    updateLink();
     restartCursor();
     update();
 }

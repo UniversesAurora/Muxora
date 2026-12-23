@@ -1,3 +1,4 @@
+#include "link_finder.hpp"
 #include "terminal_node.hpp"
 
 #include <terminal_view/terminal_view.hpp>
@@ -35,6 +36,9 @@ private slots:
     void sendsKeys();
     void selectsWithMouse();
     void leavesMouseToProgram();
+    void findsLinks_data();
+    void findsLinks();
+    void opensLinks();
     void scrollsWithWheel();
     void showsComposedText();
     void dropsNodesWhenHidden();
@@ -350,6 +354,81 @@ void TerminalViewTest::leavesMouseToProgram()
     QTest::mouseRelease(window_.get(), Qt::LeftButton, Qt::ShiftModifier, cellCenter(3, 0));
     QCOMPARE(sent_, "");
     QVERIFY(terminal_->access([](Terminal& terminal) { return terminal.hasSelection(); }));
+}
+
+void TerminalViewTest::findsLinks_data()
+{
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<int>("at");
+    QTest::addColumn<QString>("address");
+    const auto site = u"https:/" "/a.b/c"_s;
+    QTest::newRow("first") << site << 0 << site;
+    QTest::newRow("last") << site << 12 << site;
+    QTest::newRow("after") << site + u" x"_s << 14 << QString();
+    QTest::newRow("sentence") << u"See "_s + site + u"."_s << 6 << site;
+    QTest::newRow("full stop") << u"See "_s + site + u"."_s << 17 << QString();
+    QTest::newRow("parentheses") << u"("_s + site + u")"_s << 3 << site;
+    QTest::newRow("its own parentheses") << site + u"_(d)"_s << 3 << site + u"_(d)"_s;
+    QTest::newRow("quotes") << u"\""_s + site + u"\""_s << 3 << site;
+    QTest::newRow("chinese") << u"\u89c1"_s + site + u"\uff0c\u7136"_s << 4 << site;
+    QTest::newRow("second") << u"x "_s + site + u" "_s + site + u"d"_s << 18 << site + u"d"_s;
+    QTest::newRow("mail") << u"mailto:a@b.c"_s << 3 << u"mailto:a@b.c"_s;
+    QTest::newRow("other program") << u"calc:x"_s << 1 << QString();
+    QTest::newRow("no address") << u"https:/" "/ x"_s << 1 << QString();
+    QTest::newRow("part of a word") << u"x"_s + site << 3 << QString();
+}
+
+void TerminalViewTest::findsLinks()
+{
+    QFETCH(QString, text);
+    QFETCH(int, at);
+    QFETCH(QString, address);
+    Options options;
+    options.size = {10, 6, 8, 16}; // Most go over several rows.
+    Terminal terminal(options);
+    terminal.write(text.toUtf8());
+    const auto link = terminal_view::detail::linkAt(terminal.frame(), at % 10, at / 10, [](int, int) { return QString(); });
+    QCOMPARE(link.address, address);
+    if (address.isEmpty())
+        return;
+    int cells = 0;
+    for (const auto& part : link.cells)
+        cells += part.last - part.first + 1;
+    QCOMPARE(cells, address.size());
+}
+
+void TerminalViewTest::opensLinks()
+{
+    // The program uses the mouse, and there are two links side by side.
+    write("\x1b[?1000h\x1b]8;;calc:one\x1b\\one\x1b]8;;calc:two\x1b\\two\x1b]8;;\x1b\\ text\x1b[?25l");
+    view_->forceActiveFocus();
+    const QImage before = picture();
+    QSignalSpy opened(view_, &TerminalView::linkActivated);
+    QTest::mouseMove(window_.get(), cellCenter(0, 1));
+    QTest::mouseMove(window_.get(), cellCenter(1, 0));
+    QCOMPARE(picture(), before);
+    QCOMPARE(view_->cursor().shape(), Qt::ArrowCursor);
+    QTest::keyPress(window_.get(), Qt::Key_Control, Qt::ControlModifier);
+    const QImage shown = picture();
+    QVERIFY(cells(shown, 0, 0, 3) != cells(before, 0, 0, 3));
+    QCOMPARE(cells(shown, 3, 0, 8), cells(before, 3, 0, 8));
+    QCOMPARE(view_->cursor().shape(), Qt::PointingHandCursor);
+    QTest::keyRelease(window_.get(), Qt::Key_Control);
+    QCOMPARE(picture(), before);
+    QCOMPARE(view_->cursor().shape(), Qt::ArrowCursor);
+
+    sent_.clear();
+    QTest::mouseClick(window_.get(), Qt::LeftButton, Qt::ControlModifier, cellCenter(1, 0));
+    QCOMPARE(opened.count(), 1);
+    QCOMPARE(opened.first().first().toString(), u"calc:one"_s);
+    QCOMPARE(sent_, "");
+    // Letting go somewhere else opens nothing.
+    QTest::mousePress(window_.get(), Qt::LeftButton, Qt::ControlModifier, cellCenter(1, 0));
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, Qt::ControlModifier, cellCenter(4, 0));
+    QCOMPARE(opened.count(), 1);
+    QTest::mouseClick(window_.get(), Qt::LeftButton, Qt::ControlModifier, cellCenter(8, 0));
+    QCOMPARE(opened.count(), 1);
+    QVERIFY(!sent_.isEmpty());
 }
 
 void TerminalViewTest::scrollsWithWheel()

@@ -37,6 +37,8 @@ signals:
     void closeRequested();
     // The text would run commands by itself.
     void pasteNeedsConfirmation(const QString& text);
+    // The user wants to open what the program wrote.
+    void linkActivated(const QString& address);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

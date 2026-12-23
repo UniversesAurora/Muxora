@@ -45,6 +45,7 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
         if (button != Qt::LeftButton)
             paste();
     });
+    connect(view_, &TerminalView::linkActivated, this, &TerminalPane::linkActivated);
     connect(session_.get(), &TerminalSession::ended, this, &TerminalPane::showEnd);
     // Only while the user works with it: no program in the background gets to
     // replace what was copied elsewhere.

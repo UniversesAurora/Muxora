@@ -51,10 +51,12 @@ TerminalNode::TerminalNode(std::shared_ptr<GlyphAtlas> atlas)
     : atlas_(std::move(atlas))
     , material_(atlas_)
     , background_(std::make_unique<Layer>(&material_))
+    , link_(std::make_unique<Layer>(&material_))
     , cursor_(std::make_unique<Layer>(&material_))
     , composition_(std::make_unique<Layer>(&material_))
 {
     appendChildNode(background_.get());
+    appendChildNode(link_.get());
     appendChildNode(cursor_.get());
     appendChildNode(composition_.get());
 }
@@ -70,6 +72,7 @@ void TerminalNode::update(const Picture& picture)
     colors_ = picture.colors;
 
     updateRows(picture);
+    updateLink(picture);
     updateCursor(picture);
 
     RowBuilder background(*atlas_, face_, colors_);
@@ -106,7 +109,7 @@ void TerminalNode::updateRows(const Picture& picture)
                 rows_[y] = std::move(*spare);
             } else {
                 rows_[y] = std::make_unique<Layer>(&material_);
-                insertChildNodeBefore(rows_[y].get(), cursor_.get());
+                insertChildNodeBefore(rows_[y].get(), link_.get());
             }
             RowBuilder builder(*atlas_, face_, colors_);
             builder.addRow(*wanted.at(qsizetype(y)));
@@ -116,6 +119,21 @@ void TerminalNode::updateRows(const Picture& picture)
         }
         rows_[y]->moveTo(picture.origin + QPointF(0, qreal(y) * rowHeight));
     }
+}
+
+void TerminalNode::updateLink(const Picture& picture)
+{
+    const CellMetrics& metrics = face_.metrics;
+    RowBuilder builder(*atlas_, face_, colors_);
+    for (const Link::Cells& part : picture.link) {
+        const Row& row = *picture.frame.rows.at(part.row);
+        for (int column = part.first; column <= part.last; ++column)
+            builder.addRectangle({column * metrics.width, part.row * metrics.height + metrics.underline, metrics.width,
+                                  metrics.lineWidth},
+                                 shownColors(row.cells.at(column), false, colors_).foreground);
+    }
+    link_->setVertices(builder.vertices());
+    link_->moveTo(picture.origin);
 }
 
 void TerminalNode::updateCursor(const Picture& picture)

@@ -6,8 +6,13 @@
 #include <QFont>
 #include <QQuickItem>
 #include <memory>
+#include <optional>
 
 namespace terminal_view {
+
+namespace detail {
+struct Link;
+}
 
 // Shows a terminal and sends it what the user types, points at and scrolls.
 // Where output comes from, menus and the clipboard are up to its owner.
@@ -41,6 +46,8 @@ signals:
     void selected();
     // A click that neither the program nor selecting used, at item units.
     void clicked(Qt::MouseButton button, QPointF position);
+    // Ctrl and a click on a link. The address is whatever the program wrote.
+    void linkActivated(const QString& address);
 
 protected:
     bool event(QEvent* event) override;
@@ -53,6 +60,7 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void mouseUngrabEvent() override;
     void hoverMoveEvent(QHoverEvent* event) override;
+    void hoverLeaveEvent(QHoverEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void focusInEvent(QFocusEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
@@ -70,6 +78,8 @@ private:
     void updateMetrics();
     void requestFrame();
     void restartCursor();
+    void updateLink();
+    void updatePointer();
     void sendKey(const QKeyEvent& event, terminal_core::KeyInput::Action action);
     [[nodiscard]] bool sendMouse(terminal_core::MouseInput::Action action, Qt::MouseButton button,
                                  Qt::KeyboardModifiers modifiers, QPointF position);
@@ -88,10 +98,15 @@ private:
     QBasicTimer cursorTimer_;
     QBasicTimer holdTimer_;
     QBasicTimer selectionTimer_;
-    // What the pressed button does: the program gets it, or it selects.
-    enum class Drag : quint8 { None, Program, Selection };
+    // What the pressed button does: the program gets it, it selects, or it
+    // opens a link.
+    enum class Drag : quint8 { None, Program, Selection, Link };
     Drag drag_ = Drag::None;
     QPointF pointer_;
+    // The link under the pointer while Ctrl is down.
+    std::unique_ptr<detail::Link> link_;
+    std::optional<QPointF> hovered_;
+    bool control_ = false;
     bool rectangle_ = false;
     QPoint wheelRest_;
 };

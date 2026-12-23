@@ -8,10 +8,12 @@
 #include <window_system/window_manager.hpp>
 
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QPointer>
 #include <QProcess>
+#include <QUrl>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -52,6 +54,15 @@ LocalProgram programFor(const TerminalProfile& profile, const QString& directory
             program.environment.insert(name, value);
     }
     return program;
+}
+
+void showInExplorer(const QString& file)
+{
+    QProcess explorer;
+    explorer.setProgram(u"explorer.exe"_s);
+    // It reads its command line in its own way: quotes around the path only.
+    explorer.setNativeArguments(u"/select,\"%1\""_s.arg(QDir::toNativeSeparators(file)));
+    explorer.startDetached();
 }
 
 } // namespace
@@ -119,6 +130,7 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
             [this, pane] { windows_.closePane(windows_.model().tabForPane(pane), pane); }, Qt::QueuedConnection);
     connect(item, &TerminalPane::pasteNeedsConfirmation, this,
             [this, pane](const QString& text) { askToPaste(pane, text); });
+    connect(item, &TerminalPane::linkActivated, this, [this, pane](const QString& address) { openLink(pane, address); });
     return item;
 }
 
@@ -336,8 +348,46 @@ void TerminalSetup::askToPaste(PaneId pane, const QString& text)
         if (auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane)))
             terminal->pasteConfirmed(text);
     };
+    windows_.openDialog(windowOf(pane), std::move(question));
+}
+
+// The address comes from whatever the program printed, so only what cannot do
+// anything by itself opens at once.
+void TerminalSetup::openLink(PaneId pane, const QString& address)
+{
+    const QUrl url(address, QUrl::StrictMode);
+    const QString scheme = url.scheme();
+    const auto tell = [this, pane](const QString& text) { windows_.setStatus(windowOf(pane), text); };
+    if (!url.isValid() || scheme.isEmpty())
+        return tell(QCoreApplication::translate("Muxora", "This is not an address that can be opened: %1").arg(address));
+    if (scheme == u"http" || scheme == u"https" || scheme == u"mailto") {
+        QDesktopServices::openUrl(url);
+        return;
+    }
+    if (scheme == u"file") {
+        const TerminalProfile* profile = profiles_.find(windows_.paneOptions(pane).state.value(profileKey).toString());
+        const QFileInfo file(profile ? ShellPaths(profile->commandLine, SystemProbe()).toWindows(address) : QString());
+        if (file.isDir())
+            QDesktopServices::openUrl(QUrl::fromLocalFile(file.filePath()));
+        else if (file.exists())
+            showInExplorer(file.filePath()); // Opening it could run it.
+        else
+            tell(QCoreApplication::translate("Muxora", "This file is not on this computer: %1").arg(address));
+        return;
+    }
+    DialogRequest question;
+    question.name = u"OpenLinkDialog"_s;
+    question.title = QCoreApplication::translate("Muxora", "Open this address?");
+    question.text = QCoreApplication::translate("Muxora", "Another program opens it:") + u"\n\n"_s + address.left(500);
+    question.acceptText = QCoreApplication::translate("Muxora", "Open");
+    question.accepted = [url](const QVariantMap&) { QDesktopServices::openUrl(url); };
+    windows_.openDialog(windowOf(pane), std::move(question));
+}
+
+WindowId TerminalSetup::windowOf(PaneId pane) const
+{
     const auto* group = windows_.model().group(windows_.model().groupForTab(windows_.model().tabForPane(pane)));
-    windows_.openDialog(group ? group->windowId : WindowId(), std::move(question));
+    return group ? group->windowId : WindowId();
 }
 
 } // namespace muxora

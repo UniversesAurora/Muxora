@@ -1,5 +1,6 @@
 #pragma once
 
+#include "link_finder.hpp"
 #include "row_builder.hpp"
 
 #include <QSGGeometryNode>
@@ -23,6 +24,7 @@ struct Picture {
     // Text an input method is composing, shown over the cursor's place.
     std::shared_ptr<const terminal_core::Row> composition;
     int compositionColumn = 0;
+    QList<Link::Cells> link; // Underlined.
 };
 
 // The drawn terminal: one node for each row, which moves when the terminal
@@ -53,6 +55,7 @@ private:
 
     void updateRows(const Picture& picture);
     void updateCursor(const Picture& picture);
+    void updateLink(const Picture& picture);
 
     std::shared_ptr<GlyphAtlas> atlas_;
     CellMaterial material_;
@@ -61,6 +64,7 @@ private:
     qint64 builtRows_ = 0;
     std::unique_ptr<Layer> background_;
     std::vector<std::unique_ptr<Layer>> rows_;
+    std::unique_ptr<Layer> link_;
     std::unique_ptr<Layer> cursor_;
     std::unique_ptr<Layer> composition_;
 };
