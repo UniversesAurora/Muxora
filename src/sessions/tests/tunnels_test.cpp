@@ -116,18 +116,22 @@ private slots:
     void refusesWhatCannotWork_data()
     {
         QTest::addColumn<QString>("name");
-        QTest::addColumn<QStringList>("words");
-        QTest::newRow("no name") << u" "_s << QStringList{u"8080"_s};
-        QTest::newRow("no port") << u"One"_s << QStringList{u"0"_s};
-        QTest::newRow("no such port") << u"One"_s << QStringList{u"65536"_s};
-        QTest::newRow("no port to go to") << u"One"_s << QStringList{u"8080"_s, u"web:0"_s};
+        QTest::addColumn<int>("port");
+        QTest::addColumn<int>("hostPort");
+        QTest::newRow("no name") << u" "_s << 8080 << 80;
+        QTest::newRow("no port") << u"One"_s << 0 << 80;
+        QTest::newRow("no such port") << u"One"_s << 65536 << 80;
+        QTest::newRow("no port to go to") << u"One"_s << 8080 << 0;
     }
     void refusesWhatCannotWork()
     {
         QFETCH(QString, name);
-        QFETCH(QStringList, words);
-        Tunnel tunnel = make(false, words);
+        QFETCH(int, port);
+        QFETCH(int, hostPort);
+        Tunnel tunnel = make(false, {u"8080"_s, u"web:80"_s});
         tunnel.name = name;
+        tunnel.forward.port = port;
+        tunnel.forward.route.port = hostPort;
         QString error;
         QVERIFY(!tunnels_->store().save(tunnel, &error));
         QVERIFY(!error.isEmpty());
