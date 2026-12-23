@@ -136,18 +136,15 @@ private slots:
         QVERIFY(client.ended()->error.isEmpty());
     }
 
-    // Typed while it still asks, such as a password in the wrong place.
-    void keepsWhatIsTypedTooEarlyFromTheShell()
+    // Nobody has to wait for the login to go on typing.
+    void sendsWhatWasTypedDuringTheLogin()
     {
         serve({"secret"});
         Client client(target(), {yes});
         QTRY_COMPARE(client.questions().size(), 2);
         client.transport().write("early\r");
         client.reply(QStringList{u"secret"_s});
-        QTRY_VERIFY(client.output().contains("size"));
-        client.transport().write("late\r");
-        QTRY_VERIFY(client.output().contains("[late]"));
-        QVERIFY(!client.output().contains("early"));
+        QTRY_VERIFY(client.output().contains("[early]"));
     }
 
     void remembersTheHostKey()
