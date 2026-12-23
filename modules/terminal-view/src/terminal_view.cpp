@@ -561,7 +561,8 @@ void TerminalView::wheelEvent(QWheelEvent* event)
             input.button = steps.y() > 0 ? MouseInput::Button::WheelUp : MouseInput::Button::WheelDown;
             // A program with the mouse decides itself how far a step goes.
             const int count = std::abs(steps.y()) * (program ? 1 : lines);
-            bool used = program || terminal.alternateScreen();
+            // With Shift nothing scrolls in a program that has the mouse.
+            bool used = program || !terminal.wantsMouse();
             for (int i = 0; used && i < count; ++i)
                 used = terminal.sendMouse(input);
             if (!used)

@@ -543,9 +543,9 @@ void TerminalViewTest::scrollsWithWheel()
     for (int i = 0; i < 100; ++i)
         write("line\r\n");
     (void)picture();
-    const auto turn = [this](int angle) {
+    const auto turn = [this](int angle, Qt::KeyboardModifiers modifiers = {}) {
         const QPointF position = cellCenter(1, 1);
-        QWheelEvent event(position, window_->mapToGlobal(position), {}, {0, angle}, Qt::NoButton, {},
+        QWheelEvent event(position, window_->mapToGlobal(position), {}, {0, angle}, Qt::NoButton, modifiers,
                           Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(view_, &event);
     };
@@ -604,6 +604,13 @@ void TerminalViewTest::dropsNodesWhenHidden()
 }
 
 void TerminalViewTest::showsOutputFromAnotherThread()
+    // One with the mouse gets nothing while Shift keeps the mouse from it.
+    write("\x1b[?1000h");
+    sent_.clear();
+    turn(120, Qt::ShiftModifier);
+    QCOMPARE(sent_, "");
+    turn(120);
+    QVERIFY(!sent_.isEmpty());
 {
     const std::unique_ptr<QThread> writer(QThread::create([this] {
         for (int i = 0; i < 2000; ++i)
