@@ -329,7 +329,7 @@ void TerminalViewTest::blinksText()
 
     // Steady when the system says that nothing blinks.
     hints->setCursorFlashTime(0);
-    write(" ");
+    QTest::qWait(150);
     for (int i = 0; i < 6; ++i) {
         QVERIFY(shown());
         QTest::qWait(50);

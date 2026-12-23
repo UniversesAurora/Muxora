@@ -306,14 +306,16 @@ void TerminalView::restartCursor()
 void TerminalView::timerEvent(QTimerEvent* event)
 {
     if (event->timerId() == cursorTimer_.timerId()) {
-        cursorOn_ = !cursorOn_;
+        const bool on = !cursorOn_;
+        restartCursor(); // The system's pace may be another one by now.
+        cursorOn_ = on || !cursorTimer_.isActive();
         update();
     } else if (event->timerId() == blinkTimer_.timerId()) {
         blinkOn_ = !blinkOn_;
-        if (isVisible())
-            update();
-        else
-            blinkTimer_.stop(); // Until it has a frame to show again.
+        blinkTimer_.stop();
+        if (isVisible()) // Else when it has a frame to show again.
+            updateBlinking();
+        update();
     } else if (event->timerId() == holdTimer_.timerId()) {
         holdTimer_.stop();
         requestFrame();
