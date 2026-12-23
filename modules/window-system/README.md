@@ -206,7 +206,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 `executeInContext(commandId, context)` 使用已经捕获的窗口、组、标签和窗格 ID；执行前及宿主的可用性回调后再次核验目标。已关闭或移到其他窗口的目标不会被替换成当前焦点。命令面板采用此入口；`execute()` 仍按指定窗口解析当前上下文。
 
-命令目录新增／移除通过 `setCatalogChangedHandler` 通知，绑定修改通过 `setBindingsChangedHandler` 通知。WindowManager 将目录的界面刷新合并到下一事件循环；注册过程中不提前调用命令的 `enabled`，批量注册也不会递归刷新菜单。需要观察界面贡献的宿主应等待该提交，命令本身注册后即可查询和执行。
+命令新增、移除和改标题（`setTitle`）通过 `setCatalogChangedHandler` 通知，绑定修改通过 `setBindingsChangedHandler` 通知。WindowManager 将目录的界面刷新合并到下一事件循环；注册过程中不提前调用命令的 `enabled`，批量注册也不会递归刷新菜单。需要观察界面贡献的宿主应等待该提交，命令本身注册后即可查询和执行。
 
 ## 界面字体与缩放
 

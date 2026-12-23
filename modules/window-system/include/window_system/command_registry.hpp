@@ -74,6 +74,7 @@ public:
     // Built-in runCommands is structural and cannot be removed. Removing a
     // running command does not invalidate the retained invocation callback.
     bool remove(const QString& id);
+    bool setTitle(const QString& id, const QString& title);
     // Replaces every binding; an empty sequence removes them all.
     bool setShortcut(const QString& id, QKeySequence shortcut);
     bool setBindings(const QString& id, QVector<CommandBinding> bindings);

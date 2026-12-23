@@ -199,6 +199,17 @@ bool CommandRegistry::remove(const QString& id)
     if (changed) changed();
     return state->alive;
 }
+bool CommandRegistry::setTitle(const QString& id, const QString& title)
+{
+    const auto state = state_;
+    const auto found = state->indexById.constFind(id);
+    if (found == state->indexById.cend()) return false;
+    if (state->commands[*found].title == title) return true;
+    state->commands[*found].title = title;
+    const auto changed = state->catalogChanged;
+    if (changed) changed();
+    return state->alive;
+}
 void CommandRegistry::setCatalogChangedHandler(std::function<void()> handler)
 {
     state_->catalogChanged = std::move(handler);

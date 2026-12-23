@@ -115,6 +115,11 @@ private slots:
         // The built-in sequence command stays.
         QVERIFY(!registry.remove("runCommands")); QVERIFY(registry.find("runCommands"));
         QCOMPARE(changes, 2); QCOMPARE(bindings, 0);
+        QVERIFY(registry.add(command("test.title", [](const CommandContext&) { return true; })));
+        QVERIFY(registry.setTitle("test.title", "New") && registry.setTitle("test.title", "New"));
+        QCOMPARE(registry.find("test.title")->title, QString("New"));
+        QCOMPARE(changes, 4);
+        QVERIFY(!registry.setTitle("missing", "New"));
     }
 
     void aCatalogObserverMayDestroyTheRegistry()
