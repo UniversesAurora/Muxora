@@ -13,10 +13,18 @@ namespace muxora {
 // Holds its connection, which holds it in turn until it is over.
 class SshTunnel::Run final : public SshUser, public std::enable_shared_from_this<Run> {
 public:
-    Run(const SshTarget& target, const SshForward& forward, bool atServer, SshAsk ask, Callbacks callbacks)
-        : target_(target), forward_(forward), atServer_(atServer), ask_(std::move(ask)), callbacks_(std::move(callbacks))
+    Run(const SshTarget& target, const SshForward& forward, bool atServer, SshAsk ask, Callbacks callbacks, SshTunnelEnd before)
+        : target_(target)
+        , forward_(forward)
+        , atServer_(atServer)
+        , ask_(std::move(ask))
+        , before_(std::move(before))
+        , callbacks_(std::move(callbacks))
     {
     }
+    ~Run() override { end->give(true); }
+
+    const SshTunnelEnd end = std::make_shared<Answer<bool>>();
 
     void start()
     {
@@ -46,6 +54,8 @@ public:
         // The listener ends by itself, and must have a connection until then.
         if (listener_.use_count() > 1)
             return true;
+        // Here, as the last to hold this may be another thread.
+        listener_.reset();
         connection_.reset();
         return false;
     }
@@ -64,6 +74,8 @@ private:
             finish(error);
             return;
         }
+        if (before_ && !before_->wait(stop_.get_token())) // It may have the port still.
+            return;
         if (atServer_) {
             listener_ = std::make_shared<SshRemoteListener>(*connection_, forward_, [this](const QString& problem) {
                 failed_ = !problem.isEmpty();
@@ -111,6 +123,7 @@ private:
     const SshForward forward_;
     const bool atServer_;
     const SshAsk ask_;
+    const SshTunnelEnd before_;
     std::stop_source stop_;
     std::shared_ptr<SshConnection> connection_;
     std::shared_ptr<SshUser> listener_;
@@ -121,18 +134,24 @@ private:
     SshLoop* loop_ = nullptr; // Once it is there.
 };
 
-SshTunnel::SshTunnel(const SshTarget& target, const SshForward& forward, bool atServer, SshAsk ask, Callbacks callbacks)
+SshTunnel::SshTunnel(const SshTarget& target, const SshForward& forward, bool atServer, SshAsk ask, Callbacks callbacks,
+                     SshTunnelEnd before)
     : traffic_(std::make_shared<SshTraffic>())
 {
     SshForward counted = forward;
     counted.route.traffic = traffic_;
-    run_ = std::make_shared<Run>(target, counted, atServer, std::move(ask), std::move(callbacks));
+    run_ = std::make_shared<Run>(target, counted, atServer, std::move(ask), std::move(callbacks), std::move(before));
     run_->start();
 }
 
 SshTunnel::~SshTunnel()
 {
     run_->stop();
+}
+
+SshTunnelEnd SshTunnel::end() const
+{
+    return run_->end;
 }
 
 } // namespace muxora

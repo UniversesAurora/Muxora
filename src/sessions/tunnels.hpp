@@ -5,6 +5,7 @@
 #include "ssh/ssh_tunnel.hpp"
 #include "tunnel_store.hpp"
 
+#include <QHash>
 #include <QTimer>
 #include <map>
 
@@ -88,3 +89,4 @@ private:
 };
 
 } // namespace muxora
+    QHash<QString, SshTunnelEnd> ends_; // Of the last one of each.

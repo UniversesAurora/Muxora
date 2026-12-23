@@ -114,7 +114,9 @@ void Tunnels::open(const QString& id)
         forward.route.password = running.password.toUtf8();
     }
     running.connection = std::make_unique<SshTunnel>(server, forward, running.tunnel.atServer,
-        [ask = options_.ask, id](const SshQuestion& question, const auto& reply) { ask(id, question, reply); }, callbacks);
+        [ask = options_.ask, id](const SshQuestion& question, const auto& reply) { ask(id, question, reply); }, callbacks,
+        ends_.value(id));
+    ends_.insert(id, running.connection->end());
     set(id, {State::Step::Connecting});
 }
 

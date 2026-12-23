@@ -263,7 +263,27 @@ private slots:
         tunnels_->start(tunnel.id);
         QCOMPARE(environment(atServer), told);
         QVERIFY(tunnels_->setPassword(tunnel.id, u"a:b/c"_s, &error));
-        QVERIFY(environment(atServer).contains(u"http_proxy=http://muxora:a%3Ab%2Fc@127.0.0.1:%1"_s.arg(tunnel.forward.port)));
+        QTRY_VERIFY(environment(atServer).contains(u"http_proxy=http://muxora:a%3Ab%2Fc@127.0.0.1:%1"_s.arg(tunnel.forward.port)));
+    }
+
+    // At the same port, which must be free by then.
+    void startsAgainAtOnce_data()
+    {
+        QTest::addColumn<bool>("atServer");
+        QTest::newRow("here") << false;
+        QTest::newRow("on the server") << true;
+    }
+    void startsAgainAtOnce()
+    {
+        QFETCH(bool, atServer);
+        const Tunnel tunnel = saved(make(atServer, {QString::number(freePort())}));
+        tunnels_->start(tunnel.id);
+        for (int i = 0; i < 5; ++i) {
+            QTRY_COMPARE(tunnels_->state(tunnel.id).step, Tunnels::State::Step::Open);
+            tunnels_->stop(tunnel.id);
+            tunnels_->start(tunnel.id);
+        }
+        QTRY_COMPARE(tunnels_->state(tunnel.id).step, Tunnels::State::Step::Open);
     }
 
     void keepsSecretsWithTheSystem()

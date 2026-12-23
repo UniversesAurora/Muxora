@@ -1,5 +1,6 @@
 #include "ssh_connection.hpp"
 
+#include "common/answer.hpp"
 #include "ssh_bridge.hpp"
 #include "ssh_connections.hpp"
 #include "ssh_listeners.hpp"
@@ -63,30 +64,6 @@ QString text(const char* utf8)
 {
     return QString::fromUtf8(utf8);
 }
-
-// Something that another thread is going to tell.
-template <typename T>
-class Answer {
-public:
-    void give(T value)
-    {
-        const std::lock_guard lock(mutex_);
-        value_ = std::move(value);
-        arrived_.notify_all();
-    }
-    // Nothing when it was stopped before.
-    std::optional<T> wait(const std::stop_token& stop)
-    {
-        std::unique_lock lock(mutex_);
-        arrived_.wait(lock, stop, [this] { return value_.has_value(); });
-        return value_;
-    }
-
-private:
-    std::mutex mutex_;
-    std::condition_variable_any arrived_;
-    std::optional<T> value_;
-};
 
 } // namespace
 
@@ -439,7 +416,6 @@ void SshConnection::add(std::shared_ptr<SshUser> user)
     // Moved, so that the loop does not hold it for longer than needed.
     loop_->post([self = shared_from_this(), user = std::move(user)]() mutable { self->join(std::move(user)); });
 }
-            forward->route.traffic = forwarding_;
 
 void SshConnection::removeShell()
 {
@@ -456,7 +432,6 @@ bool SshConnection::startForwards(const Login& login, QString* error)
         problems << QCoreApplication::translate("Muxora", "The port was not forwarded (%1): %2").arg(what, why);
     };
     const bool everyone = config_.enabled("gatewayports", false);
-        forward->route.traffic = forwarding_;
     for (const auto option : {"localforward"_L1, "dynamicforward"_L1}) {
         for (const QStringList& words : config_.lines(option.data())) {
             auto forward = SshForward::parse(words);
@@ -464,6 +439,7 @@ bool SshConnection::startForwards(const Login& login, QString* error)
                 fail(words.join(u' '), QCoreApplication::translate("Muxora", "This is not supported."));
                 continue;
             }
+            forward->route.traffic = forwarding_;
             if (everyone && forward->address.isEmpty())
                 forward->address = u"*"_s;
             QString why;
@@ -480,6 +456,7 @@ bool SshConnection::startForwards(const Login& login, QString* error)
             fail(words.join(u' '), QCoreApplication::translate("Muxora", "This is not supported."));
             continue;
         }
+        forward->route.traffic = forwarding_;
         const auto listener = std::make_shared<SshRemoteListener>(*this, *forward);
         if (wait([&] { return listener->listen(); }, SSH_AGAIN, login.stop) != SSH_OK) {
             fail(forward->text(), listener->problem());
@@ -509,12 +486,6 @@ void SshConnection::takeForwardedClients()
         if (forward == forwards.end()) // Some servers give the address that they made of it.
             forward = std::ranges::find(forwards, port, &SshForward::port);
         if (forward == forwards.end())
-void SshConnection::stopForwards()
-{
-    forwarding_->stopped = true;
-    loop_->post([] {});
-}
-
             return nullptr;
         const ssh_channel channel = ssh_channel_new(session);
         connection->join(SshBridge::fromServer(*connection, channel, forward->route));
@@ -536,6 +507,12 @@ int SshConnection::askServer(const void* user, const std::function<int()>& reque
 void SshConnection::removeForward(const SshForward& gone)
 {
     std::erase_if(fromServer_, [&](const SshForward& forward) { return forward.port == gone.port && forward.address == gone.address; });
+}
+
+void SshConnection::stopForwards()
+{
+    forwarding_->stopped = true;
+    loop_->post([] {});
 }
 
 void SshConnection::serve()
