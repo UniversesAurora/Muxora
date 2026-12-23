@@ -181,7 +181,7 @@ void Terminal::Private::connectEvents()
             return true;
         }));
     set(t, GHOSTTY_TERMINAL_OPT_RENDER_HOLD,
-        GhosttyTerminalRenderHoldFn([](GhosttyTerminal terminal, void* userdata, bool begins) {
+        GhosttyTerminalRenderHoldFn([](GhosttyTerminal, void* userdata, bool begins) {
             auto* d = static_cast<Private*>(userdata);
             if (!begins) {
                 d->held.reset();
