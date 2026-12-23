@@ -397,7 +397,7 @@ Ghostty 当前不支持 Sixel；iTerm2 文件图片序列的解析不等于图�
 
 Qt 提供字体 families、自动缺字回退，以及 Qt 6.8 起按 script 的应用回退列表；Emoji 配置接口从 6.9 起提供。但应用级回退列表不是每个终端独立的配置。每会话有序回退由 `TerminalFontResolver` 封装，使用 Qt 字体匹配、覆盖查询与整形能力，不能切换活动标签时修改全局列表，导致其他终端的字体变化。[QFont](https://doc.qt.io/qt-6/qfont.html)、[QFontDatabase](https://doc.qt.io/qt-6/qfontdatabase.html)
 
-基于这些能力，V0 的 Qt 下限建议为 6.9；开始实现时再固定当前适合分发的版本。
+基于这些能力，整个项目只支持最新的 Qt 正式版，最低 6.12。
 
 `QTextLayout`／`QGlyphRun` 结果缓存到文本、字体方案、样式与 DPI 对应的键中，仅重整形变动区域。不要每帧为所有字符调用昂贵的字形查询。[QTextLayout](https://doc.qt.io/qt-6/qtextlayout.html#glyphRuns)
 

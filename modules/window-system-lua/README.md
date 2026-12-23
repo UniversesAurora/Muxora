@@ -11,7 +11,7 @@
 | `LuaRuntime::Runtime` | Qt Core 与静态 Lua；解释器线程、保护调用、值转换、队列上限及请求停止。 |
 | `WindowSystemLua::Host` | `WindowSystem::Core` 与 `LuaRuntime::Runtime`；公开窗口 API 适配和脚本资源生命周期。 |
 
-源码宿主先添加 `modules/window-system`、`modules/lua-runtime`，再添加本目录，链接 `WindowSystemLua::Host`。两个 Lua 模块只通过源码 target 接入，不支持安装后用 `find_package`；WindowSystem 自身的安装包保持独立。需要 C++20、CMake 3.25 和 Qt 6.9 以上；窗口模块从源码构建还需要 LinguistTools。
+源码宿主先添加 `modules/window-system`、`modules/lua-runtime`，再添加本目录，链接 `WindowSystemLua::Host`。两个 Lua 模块只通过源码 target 接入，不支持安装后用 `find_package`；WindowSystem 自身的安装包保持独立。需要 C++20、CMake 3.25 和 Qt 6.12 以上；窗口模块从源码构建还需要 LinguistTools。
 
 首次构建下载固定的官方 Lua 5.5.1 源码并在构建目录编译，不要求系统安装 Lua。Lua 的许可和 `__gc` hook 构建适配见 [依赖说明](../../third_party/lua/README.md)。
 

@@ -155,6 +155,53 @@ private slots:
         QCOMPARE(groupOf(manager, source)->tabs, rail ? (QVector<TabId>{b, c, a}) : (QVector<TabId>{c, a, b}));
     }
 
+    // A rail has one order for the tabs of all its groups.
+    void reorderingInARailCrossesItsGroups()
+    {
+        WindowManager manager;
+        const auto window = manager.createWindow();
+        const auto a = add(manager, window, "a"), b = add(manager, window, "b"), c = add(manager, window, "c");
+        QVERIFY(manager.moveTabToEdge(a, Edge::Left));
+        QVERIFY(manager.moveTab(b, manager.model().groupForTab(a)));
+        QVERIFY(manager.moveTabToEdge(c, Edge::Left));
+        QVERIFY(manager.activateTab(a));
+        const auto order = [&](const char* direction) {
+            if (!manager.execute(QStringLiteral("workspace.reorderTab.") + direction, {}, window)) return QVector<TabId>{};
+            return manager.model().autoHiddenTabs(window, Edge::Left);
+        };
+        QCOMPARE(order("previous"), (QVector<TabId>{b, c, a}));
+        QCOMPARE(order("next"), (QVector<TabId>{a, b, c}));
+        QCOMPARE(order("next"), (QVector<TabId>{b, a, c}));
+        QCOMPARE(order("next"), (QVector<TabId>{b, c, a}));
+        QCOMPARE(order("previous"), (QVector<TabId>{b, a, c}));
+        QVERIFY(manager.model().validate());
+    }
+
+    // The commands apply to the tab they are run for. New tabs come after
+    // the sticky ones even when they go to the beginning.
+    void stickCommandsMoveATabToTheFrontAndBack()
+    {
+        WindowManager manager;
+        auto behavior = manager.behavior(); behavior.newTabPosition = NewTabPosition::Beginning; manager.setBehavior(behavior);
+        const auto window = manager.createWindow();
+        const auto a = add(manager, window, "a"), b = add(manager, window, "b");
+        QVERIFY(manager.activateTab(b));
+        auto context = manager.context(window);
+        context.tab = a; context.pane = manager.model().tab(a)->activePane;
+        const auto enabled = [&](const char* command) { return manager.commands().find(command)->enabled(context); };
+        QVERIFY(enabled("tab.stick")); QVERIFY(!enabled("tab.unstick"));
+        QVERIFY(manager.executeInContext("tab.stick", context));
+        QVERIFY(manager.isTabSticky(a) && !manager.isTabSticky(b));
+        QVERIFY(!enabled("tab.stick")); QVERIFY(enabled("tab.unstick"));
+        const auto created = add(manager, window, "new");
+        QCOMPARE(groupOf(manager, a)->tabs, (QVector<TabId>{a, created, b}));
+        WindowManager restored;
+        QVERIFY(restored.restoreLayout(manager.saveLayout()));
+        QVERIFY(restored.isTabSticky(a) && !restored.isTabSticky(created));
+        QVERIFY(manager.executeInContext("tab.unstick", context));
+        QVERIFY(!manager.isTabSticky(a));
+    }
+
     // The next and previous windows are those of either kind, around the
     // ends; a floating window goes with its last tab.
     void windowCommandsGoAroundEveryWindow()

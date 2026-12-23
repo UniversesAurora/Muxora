@@ -5,7 +5,7 @@ if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
 endif()
 option(TERMINAL_CORE_BUILD_TESTS "Build terminal core automated tests" ${BUILD_TESTING})
-find_package(Qt6 6.9 REQUIRED COMPONENTS Core)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core)
 
 if(NOT TARGET Muxora::GhosttyVt)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/ghostty"
@@ -48,6 +48,6 @@ endfunction()
 
 if(TERMINAL_CORE_BUILD_TESTS)
     enable_testing()
-    find_package(Qt6 6.9 REQUIRED COMPONENTS Test)
+    find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
     add_subdirectory(tests)
 endif()

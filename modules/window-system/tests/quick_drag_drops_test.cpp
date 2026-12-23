@@ -36,9 +36,12 @@
 #include <QProcess>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegion>
 #include <QScreen>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
 #include <functional>
 
 using namespace window_system;
@@ -105,6 +108,15 @@ struct Desk {
     {
         for (const auto& found : guides(window, group)) if (match(found)) return found.rect.center();
         return {};
+    }
+    // The middle of the largest part of a group's content without a guide.
+    [[nodiscard]] QPoint offGuides(WindowId window, GroupId group) const
+    {
+        QRegion free = dock(window)->groupContentRect(group);
+        for (const auto& found : guides(window, group)) free -= found.rect;
+        const auto largest = std::max_element(free.begin(), free.end(),
+            [](const QRect& a, const QRect& b) { return a.width() * a.height() < b.width() * b.height(); });
+        return largest == free.end() ? QPoint{} : largest->center();
     }
 
     WindowManager manager;
@@ -185,8 +197,15 @@ private slots:
         auto* from = desk.view(root);
         test::QuickPointer pointer(from);
 
-        pointer.press(desk.tab(b));
-        pointer.move(tornOut(desk.tab(b)));
+        // Lifted within its strip, the group's only tab keeps the group.
+        const auto start = desk.tab(b);
+        pointer.press(start);
+        pointer.move(start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 2, 0));
+        QVERIFY(!desk.dock(root)->group(sourceGroup)->insertionPreviewRectGlobal().isEmpty());
+        QCOMPARE(manager.model().windows().size(), 1);
+        QVERIFY(manager.model().group(sourceGroup));
+
+        pointer.move(tornOut(start));
         QCOMPARE(manager.model().windows().size(), 2);
         QVERIFY(!manager.model().group(sourceGroup));
         QCOMPARE(manager.model().centralGroups(root).size(), 1);
@@ -263,7 +282,7 @@ private slots:
         if (place == QLatin1String("click-through") || place == QLatin1String("opaque")) {
             const bool opaque = place == QLatin1String("opaque");
             QVERIFY(overlay.start(QRect(targetView->mapToGlobal(QPoint()), targetView->size()), opaque));
-            QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(overlay.ready), 4000);
+            QTRY_VERIFY(QFileInfo::exists(overlay.ready));
             QCOMPARE(overlay.process.state(), QProcess::Running);
             const auto report = overlay.report();
             QVERIFY(report.value("pid").toVariant().toLongLong() != QCoreApplication::applicationPid());
@@ -274,7 +293,7 @@ private slots:
 #endif
         }
         const auto drop = place == QLatin1String("body")
-            ? desk.dock(target)->groupContentRect(targetGroup).center() + QPoint(80, 80)
+            ? desk.offGuides(target, targetGroup)
             : desk.guide(target, targetGroup, [](const DockGuide& guide) { return !guide.toEdge && guide.placement == Placement::Center; });
         QVERIFY(!drop.isNull());
 

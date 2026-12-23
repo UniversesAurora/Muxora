@@ -161,7 +161,7 @@ void ScriptHostTest::stateAndLiveQueriesUseValuesOnly() {
     QCOMPARE(reply.values[0].toLongLong(), 42);
     QCOMPARE(reply.values[1].toMap().value("tab").toString(), tab.toString(QUuid::WithoutBraces));
     QCOMPARE(reply.values[2].toList().size(), 1);
-    QVERIFY(reply.values[3].toList().size() > 100);
+    QCOMPARE(reply.values[3].toList().size(), manager.commands().commands().size());
     reply = run(
         host, "return muxora.settings.update({multiline=true,show_tab_numbers=true}),muxora.settings.get()");
     QVERIFY2(reply.ok, qPrintable(reply.error));

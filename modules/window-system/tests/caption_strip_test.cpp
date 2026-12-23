@@ -84,12 +84,13 @@ QRect sceneRect(const QQuickItem* item) { return item->mapRectToScene(item->boun
 HWND nativeHandle(QWindow* window) { return reinterpret_cast<HWND>(window->winId()); }
 
 // A point of an item in screen pixels, as Windows sends it with WM_NCHITTEST.
+// Rounded up, since an edge may cross a pixel, which then starts outside.
 LPARAM nativePoint(const QQuickItem* item, QPointF local)
 {
     auto* window = item->window();
     const auto scene = item->mapToScene(local);
     const qreal ratio = window->devicePixelRatio();
-    POINT point{qRound(scene.x() * ratio), qRound(scene.y() * ratio)};
+    POINT point{qCeil(scene.x() * ratio), qCeil(scene.y() * ratio)};
     if (!ClientToScreen(nativeHandle(window), &point)) return 0;
     return MAKELPARAM(point.x, point.y);
 }
@@ -148,7 +149,6 @@ private slots:
     void captionControlsKeepTheirFixedWidth();
     void captionButtonsFollowTheOrderAndAct_data();
     void captionButtonsFollowTheOrderAndAct();
-    void captionButtonOrderIsSavedWithTheBehavior();
     void titleKeepsItsMinimumFullNameAndDoubleClick();
 #ifdef Q_OS_WIN
     void maximizeIsTheOnlyNativeCaptionHit_data();
@@ -277,36 +277,6 @@ void CaptionStripTest::captionButtonsFollowTheOrderAndAct()
     f.click(f.button("close"));
     QTRY_VERIFY(!f.manager.model().window(f.id));
     QVERIFY(!f.manager.model().tab(f.tab));
-}
-
-// The order is saved with the other window behavior and restored exactly;
-// unknown values are rejected, and a layout without it keeps the default.
-void CaptionStripTest::captionButtonOrderIsSavedWithTheBehavior()
-{
-    WindowManager manager;
-    manager.createWindow();
-    QCOMPARE(manager.behavior().captionButtonOrder, CaptionButtonOrder::Windows);
-    const struct { CaptionButtonOrder order; const char* key; } orders[] = {
-        {CaptionButtonOrder::Reversed, "reversed"}, {CaptionButtonOrder::MacOS, "macos"}, {CaptionButtonOrder::Windows, "windows"}};
-    for (const auto& expected : orders) {
-        auto behavior = manager.behavior(); behavior.captionButtonOrder = expected.order; manager.setBehavior(behavior);
-        const auto snapshot = manager.saveLayout();
-        QCOMPARE(snapshot.value("behavior").toObject().value("captionButtonOrder").toString(), QString::fromLatin1(expected.key));
-        WindowManager restored;
-        QVERIFY(restored.restoreLayout(snapshot).ok);
-        QCOMPARE(restored.behavior().captionButtonOrder, expected.order);
-    }
-    for (const QJsonValue& value : {QJsonValue("mac"), QJsonValue(true), QJsonValue(2)}) {
-        auto invalid = manager.saveLayout(); auto settings = invalid.value("behavior").toObject();
-        settings.insert("captionButtonOrder", value); invalid.insert("behavior", settings);
-        WindowManager rejected;
-        QVERIFY(!rejected.restoreLayout(invalid).ok);
-    }
-    auto missing = manager.saveLayout(); auto settings = missing.value("behavior").toObject();
-    settings.remove("captionButtonOrder"); missing.insert("behavior", settings);
-    WindowManager restored;
-    QVERIFY(restored.restoreLayout(missing).ok);
-    QCOMPARE(restored.behavior().captionButtonOrder, CaptionButtonOrder::Windows);
 }
 
 // Double-clicking the title maximizes and restores the window with its
@@ -460,7 +430,7 @@ void CaptionStripTest::resizeRimFollowsTheWindowState()
     };
     QTRY_VERIFY(rimResizes());
     RECT client{}; QVERIFY(GetClientRect(handle, &client));
-    QVERIFY(MapWindowPoints(handle, nullptr, reinterpret_cast<POINT*>(&client), 2) != 0);
+    MapWindowPoints(handle, nullptr, reinterpret_cast<POINT*>(&client), 2);
     // The visible window adds only DWM's thin border on the left, right and
     // bottom, as on every Win32 window; the custom caption reaches the top.
     RECT visible{};

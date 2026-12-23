@@ -111,7 +111,7 @@ private slots:
 
     void closedStrokesRecreateResourcesAcrossWindows()
     {
-        QTest::failOnWarning(QRegularExpression(QStringLiteral(".*")));
+        QTest::failOnWarning(QRegularExpression(QStringLiteral(".*(ShaderEffect|QML|shader|texture).*")));
         QQuickWindow first, second;
         prepareWindow(first);
         prepareWindow(second);

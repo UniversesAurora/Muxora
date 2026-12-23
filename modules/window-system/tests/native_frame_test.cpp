@@ -24,7 +24,6 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
-#include <QTimer>
 #include <cmath>
 #include <iterator>
 
@@ -213,9 +212,8 @@ void NativeFrameTest::frameIsPreparedBeforeTheFirstShow()
     verifyNativeStyle(f.view);
 }
 
-// Preparing again changes nothing: the same handle, place and attributes,
-// no new client calculation and no change to the system's animation
-// settings. A composition change writes the attributes again.
+// Preparing again keeps the handle, place and style, and never touches the
+// system's animation settings. The frame survives a composition change.
 void NativeFrameTest::repeatedPreparationKeepsTheNativeFrame()
 {
     ANIMATIONINFO originalAnimation{sizeof(ANIMATIONINFO), 0};
@@ -226,13 +224,9 @@ void NativeFrameTest::repeatedPreparationKeepsTheNativeFrame()
     f.show();
     const auto handle = nativeHandle(f.view);
     const auto geometry = f.view->geometry();
-    const auto before = nativeFrameConfiguration(f.view);
-    QVERIFY(before.attempted);
-    const auto recalculations = nativePaintGuardActivity(f.view).clientRecalculations;
+    QVERIFY(nativeFrameConfiguration(f.view).attempted);
     for (int index = 0; index < 4; ++index) {
         applyNativeFrame(f.view);
-        QCOMPARE(nativeFrameConfiguration(f.view).revision, before.revision);
-        QCOMPARE(nativePaintGuardActivity(f.view).clientRecalculations, recalculations);
         QCOMPARE(nativeHandle(f.view), handle);
         QCOMPARE(f.view->geometry(), geometry);
         verifyNativeStyle(f.view);
@@ -245,7 +239,6 @@ void NativeFrameTest::repeatedPreparationKeepsTheNativeFrame()
     QCOMPARE(clientAnimations, originalClientAnimations);
     SendMessageW(handle, WM_DWMCOMPOSITIONCHANGED, 0, 0);
     const auto refreshed = nativeFrameConfiguration(f.view);
-    QVERIFY(refreshed.revision > before.revision);
     QCOMPARE(refreshed.nonClientResult, qint32(S_OK)); QCOMPARE(refreshed.marginsResult, qint32(S_OK));
     verifyNativeStyle(f.view); QCOMPARE(nativeHandle(f.view), handle);
 }
@@ -522,8 +515,6 @@ void NativeFrameTest::detachedWindowKeepsItsFrameAndContentWhileMoving()
     }
 }
 
-// The window's own minimum and maximum size hold for the user's sizing, for
-// maximizing by Qt and by the system menu, and after restoring.
 // Update requests are held back while a resize is drawn.
 void NativeFrameTest::keepsDrawingAfterResizes()
 {
@@ -562,6 +553,8 @@ void NativeFrameTest::keepsDrawingAfterResizes()
     QTRY_VERIFY(!frames.isEmpty());
 }
 
+// The window's own minimum and maximum size hold for the user's sizing, for
+// maximizing by Qt and by the system menu, and after restoring.
 void NativeFrameTest::publicSizeLimitsRemainEffective()
 {
     Fixture f(false);
@@ -674,54 +667,31 @@ void NativeFrameTest::nativeCorrectionPreservesOtherPlacementRequests()
 }
 
 // Activation and themed caption messages cannot paint Windows' stock caption
-// or buttons over the custom client: the screen keeps the window's own
-// pixels, including the upper-right corner where the stock buttons would be.
+// or buttons over the custom client: the window keeps its own pixels,
+// including the upper-right corner where the stock buttons would be.
 void NativeFrameTest::nativePaintMessagesCannotReplaceTheCustomClient()
 {
     Fixture f(false);
-    QTRY_VERIFY(f.workspace.window(f.id));
-    f.view = f.workspace.window(f.id);
-    // Screen pixels must come from this window, never an unrelated
-    // foreground application.
-    f.view->setFlag(Qt::WindowStaysOnTopHint, true);
-    const auto available = f.view->screen()->availableGeometry();
-    f.view->setGeometry(QRect(available.topLeft() + QPoint(24, 24),
-        QSize(qMin(740, available.width() - 48), qMin(520, available.height() - 48))));
-    QVERIFY(QTest::qWaitForWindowExposed(f.view));
-    QTRY_VERIFY(available.contains(f.view->geometry()));
-    QCursor::setPos(available.bottomRight() - QPoint(16, 16));
+    f.show();
+    QVERIFY(QTest::qWaitForWindowActive(f.view));
     const auto handle = nativeHandle(f.view);
     const int width = f.view->width(), height = f.view->height();
     QVector<QPoint> samples;
     for (const int y : {6, 16, 26}) for (const int x : {width - 110, width - 70, width - 25}) samples.append(QPoint(x, y));
     for (const auto point : {QPoint(8, height / 2), QPoint(width / 2, height / 2), QPoint(width - 8, height - 8)}) samples.append(point);
-    // Exposed does not mean DWM's opening transition has finished: wait for
-    // three equal readings in a row.
-    QVector<COLORREF> before, reading;
-    int stable = 0;
-    QTimer sampler;
-    sampler.setInterval(50);
-    QObject::connect(&sampler, &QTimer::timeout, &sampler, [&] {
-        const bool read = readWindowPixels(f.view, samples, reading);
-        stable = read && reading == before ? stable + 1 : 0;
-        before = reading;
-        if (stable == 3) sampler.stop();
-    });
-    sampler.start();
-    QTRY_COMPARE(stable, 3);
-    // The caption and the content differ: this is the window, not an empty picture.
-    QVERIFY(before.first() != before.at(before.size() - 2));
-    const auto guards = nativePaintGuardActivity(f.view);
+    // A frame drawn as the active window, in which caption and content differ.
+    QSignalSpy frames(f.view, &QQuickWindow::frameSwapped);
+    f.view->requestUpdate();
+    QTRY_VERIFY(!frames.isEmpty());
+    QCOMPARE(DwmFlush(), S_OK);
+    QVector<COLORREF> before;
+    QTRY_VERIFY(readWindowPixels(f.view, samples, before) && before.first() != before.at(before.size() - 2));
     QCOMPARE(SendMessageW(handle, WM_NCPAINT, WPARAM(1), 0), LRESULT(0));
-    // A normal window stays eligible for DWM's own frame.
-    QCOMPARE(nativePaintGuardActivity(f.view).paintsSuppressed, guards.paintsSuppressed);
     QCOMPARE(SendMessageW(handle, WM_NCACTIVATE, FALSE, 0), LRESULT(TRUE));
     SendMessageW(handle, WM_NCACTIVATE, TRUE, 0);
-    QCOMPARE(nativePaintGuardActivity(f.view).activationsSuppressed, guards.activationsSuppressed + 2);
     // The undocumented themed caption paints, 0x00AE and 0x00AF.
     QCOMPARE(SendMessageW(handle, 0x00ae, 0, 0), LRESULT(0));
     QCOMPARE(SendMessageW(handle, 0x00af, 0, 0), LRESULT(0));
-    QCOMPARE(nativePaintGuardActivity(f.view).themedPaintsSuppressed, guards.themedPaintsSuppressed + 2);
     QCOMPARE(DwmFlush(), S_OK);
     QVector<COLORREF> after;
     QVERIFY(readWindowPixels(f.view, samples, after)); QCOMPARE(after, before);

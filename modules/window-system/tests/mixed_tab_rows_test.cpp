@@ -13,7 +13,6 @@ private slots:
     void horizontalScrollingWinsOverSharedExpansion();
     void oneExpansionOpensBothCollapsingSections_data();
     void oneExpansionOpensBothCollapsingSections();
-    void overflowingRowsNeedAFreshWheelGestureAtTheBoundary();
 };
 
 void MixedTabRowsTest::horizontalScrollingWinsOverSharedExpansion_data()
@@ -77,21 +76,6 @@ void MixedTabRowsTest::oneExpansionOpensBothCollapsingSections()
     QCOMPARE(bar.hiddenTabs(), 0); QCOMPARE(bar.reservedSize({340, 600}).height(), closed);
     QVERIFY(bar.displaySize({340, 600}).height() > closed);
     bar.setDragExpanded(false); QCOMPARE(bar.reservedSize({340, 600}).height(), closed);
-}
-
-void MixedTabRowsTest::overflowingRowsNeedAFreshWheelGestureAtTheBoundary()
-{
-    ScrollBoundaryGuard guard(250);
-    guard.observe(true, 1000);
-    for (qint64 time : {1080, 1160, 1240, 1320}) QVERIFY(!guard.allowsExit(true, time));
-    QVERIFY(guard.allowsExit(true, 1600));
-    guard.observe(false, 1900); // Scrolling away disarms the boundary.
-    QVERIFY(!guard.allowsExit(true, 2300));
-    QVERIFY(guard.allowsExit(true, 2600));
-    guard.reset();
-    QVERIFY(guard.allowsExit(false, 0)); // No scroll range means no delay.
-    guard.reset();
-    QVERIFY(!guard.allowsExit(true, 0));
 }
 
 QTEST_MAIN(MixedTabRowsTest)

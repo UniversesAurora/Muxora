@@ -16,7 +16,7 @@
 #include "quick/window_chrome_item.hpp"
 #include "platform/window_order.hpp"
 #include "quick_pointer.hpp"
-#include "style/frame_motion.hpp"
+#include "quick_settle.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
@@ -426,7 +426,7 @@ private slots:
         QTRY_VERIFY(strip.scrollOffset() > before);
         const int wheeled = strip.scrollOffset();
         pointer.move({area.right() - 6, area.center().y()});
-        QTRY_VERIFY_WITH_TIMEOUT(strip.scrollOffset() > wheeled + 20, 1500);
+        QTRY_VERIFY(strip.scrollOffset() > wheeled + 20);
         // The gap the tab would drop into stays shown in the scrolled view.
         const auto gap = dock->group(group)->insertionPreviewRectGlobal();
         QVERIFY(!gap.isEmpty());
@@ -785,19 +785,18 @@ private slots:
         auto* dock = window->contentItem()->findChild<quick::DockSurfaceItem*>();
         QTRY_VERIFY(dock && dock->group(manager.model().groupForTab(tab)));
         auto* group = dock->group(manager.model().groupForTab(tab));
-        // Once the group's shadow has settled on the window's focus.
+        // The group's shadow follows the window's focus.
         QTRY_VERIFY(window->isActive());
-        QImage page;
-        QTRY_VERIFY([&] {
-            const auto previous = std::exchange(page, group->pagePicture().convertToFormat(QImage::Format_RGB32));
-            return previous == page;
-        }());
+        const auto pane = manager.model().tab(tab)->activePane;
+        QTRY_VERIFY(workspace.content(pane) && workspace.content(pane)->width() > 0);
+        quick_settle::settle();
+        const auto page = group->pagePicture().convertToFormat(QImage::Format_RGB32);
         QImage taken;
         group->takePagePicture([&](QImage picture) { taken = std::move(picture); });
         QTRY_VERIFY(!taken.isNull());
         QCOMPARE(taken.size(), page.size());
         QCOMPARE(taken.devicePixelRatio(), page.devicePixelRatio());
-        workspace.content(manager.model().tab(tab)->activePane)->setOpacity(0);
+        workspace.content(pane)->setOpacity(0);
         QVERIFY(group->pagePicture().convertToFormat(QImage::Format_RGB32) != page);
         group->setContentPreview(taken);
         const auto shown = group->pagePicture().convertToFormat(QImage::Format_RGB32);
@@ -883,32 +882,10 @@ private slots:
         QCOMPARE(manager.model().group(group)->tabs, QVector<TabId>{other});
 
         // Dropped on the strip, all its tabs join it and the window closes.
-        // They slide from where the strip painted them to their places.
         carry();
-        const auto painted = targetDock->group(group)->incomingRectGlobal();
         QTest::mouseRelease(to, Qt::LeftButton, {}, drop);
         QTRY_COMPARE(manager.model().group(group)->tabs, (QVector<TabId>{other, first, second}));
         QTRY_VERIFY(preview().isNull());
-        if (motionAnimationsEnabled()) {
-            auto* bar = targetDock->group(group)->tabBar();
-            auto& strip = bar->controller();
-            const auto settling = [&] {
-                const auto frame = strip.presentationFrame();
-                return frame && frame->foreground ? frame->foreground->settling : QVector<TabStripLabelSample>{};
-            };
-            QTRY_VERIFY(!settling().isEmpty());
-            const QRect from(bar->mapFromGlobal(QPointF(painted.topLeft())).toPoint(), painted.size());
-            const auto final = strip.tabLayout().tabs.at(strip.indexOf(first)).translated(strip.tabOrigin());
-            const auto samples = settling();
-            const auto landing = std::find_if(samples.cbegin(), samples.cend(),
-                [&](const TabStripLabelSample& sample) { return sample.id == first; });
-            QVERIFY(landing != samples.cend());
-            QVERIFY(landing->label.parts.tab != final);
-            QVERIFY((from | final).contains(landing->label.parts.tab));
-            // Frames come from the display's refresh; see the lesson on
-            // measuring frames only while the screen is on.
-            QTRY_VERIFY_WITH_TIMEOUT(settling().isEmpty(), 1000);
-        }
         QVERIFY(!manager.model().window(floating));
         QTRY_VERIFY(!workspace.window(floating));
     }

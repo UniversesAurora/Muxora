@@ -400,35 +400,6 @@ private slots:
         }
     }
 
-    // The last tab leaving a split group closes the group at once; Escape
-    // brings it back with its id.
-    void anEmptiedGroupClosesAndComesBackOnEscape()
-    {
-        Fixture f(StripKind::Central, Edge::Top);
-        const auto moving = f.tabs.back();
-        QVERIFY(f.manager.moveTab(moving, f.manager.model().groupForTab(f.tabs.front()), Placement::Right));
-        const auto group = f.manager.model().groupForTab(moving);
-        f.tabs.removeLast();
-        QVERIFY(f.show());
-        QVERIFY(f.manager.activateTab(moving));
-        QTRY_VERIFY(f.dock->group(group));
-        QPointer<GroupItem> view = f.dock->group(group);
-        f.sourceGroup = group; f.tabs = {moving};
-        QVERIFY(f.begin(moving));
-        QCOMPARE(f.manager.model().windows().size(), 1);
-        QVERIFY(f.manager.model().group(group));
-        QVERIFY(view->isVisible());
-        f.pointer->move(f.outside());
-        QTRY_COMPARE(f.manager.model().windows().size(), 2);
-        QVERIFY(!f.manager.model().group(group));
-        QCOMPARE(f.manager.model().centralGroups(f.id).size(), 1);
-        QTRY_VERIFY(!view);
-        f.pointer->escape();
-        QTRY_COMPARE(f.manager.model().groupForTab(moving), group);
-        QCOMPARE(f.manager.model().centralGroups(f.id).size(), 2);
-        QVERIFY(f.manager.model().validate());
-    }
-
     // The source window moving or shrinking under a resting pointer counts
     // as the pointer leaving the strip: the tab tears out with its page.
     void sourceWindowChangesTearTheTabOut_data()

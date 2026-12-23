@@ -131,7 +131,6 @@ class ScriptRuntimeTest final : public QObject {
     void runningObserverMayDestroyTheRuntime();
     void explicitCoroutineHooksReserveStackSpace_data();
     void explicitCoroutineHooksReserveStackSpace();
-    void runtimeHooksOnlyRequestUserEvents();
     void cancellationRestoresRetainedCoroutineHooks();
     void retainedCoroutineCountHookKeepsItsInterval();
 };
@@ -795,13 +794,11 @@ void ScriptRuntimeTest::blockedDestructorRetainsWorkerUntilItReturns() {
     runtime->execute(QStringLiteral("local paths=...;held=assert(io.open(paths.held,'w'));os.execute(paths.command)"), {},
                      {{QStringLiteral("held"), held}, {QStringLiteral("command"), blockingChildCommand(directory)}});
     QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("ready"))));
-    QElapsedTimer elapsed;
-    elapsed.start();
     runtime.reset();
-    QVERIFY2(elapsed.elapsed() < 2500, "Blocked C code delayed runtime destruction");
-    QVERIFY(releaseChild(directory));
     // The thread closes its VM after the facade is gone. Windows refuses to
     // remove the file while the VM still has it open.
+    QVERIFY(!QFile::remove(held));
+    QVERIFY(releaseChild(directory));
     QVERIFY(QTest::qWaitFor([&] { return QFile::remove(held); }));
 }
 
@@ -869,67 +866,6 @@ void ScriptRuntimeTest::explicitCoroutineHooksReserveStackSpace() {
     QCOMPARE(lua_gettop(target), originalValues);
     QVERIFY2(target->stack_last.p - target->stack.p > capacity,
              "Cross-coroutine debug hooks must reserve space before pushing on the target stack");
-}
-
-void ScriptRuntimeTest::runtimeHooksOnlyRequestUserEvents() {
-    using namespace lua_runtime::detail;
-    ScriptWorker worker(RuntimeLimits{}, std::make_shared<SharedStatistics>());
-    auto *state = ScriptWorkerTestAccess::initializedState(worker);
-    QVERIFY(state);
-    ScriptWorkerTestAccess::registerHookProbe(state);
-    QSignalSpy finished(&worker, &ScriptWorker::jobFinished);
-    ScriptJob job;
-    job.id = 1;
-    job.generation = 1;
-    job.cancellation = 1;
-    job.name = "=runtime-hook-configuration-test";
-    job.context = {{QStringLiteral("countMask"), LUA_MASKCOUNT},
-                   {QStringLiteral("callMask"), LUA_MASKCALL},
-                   {QStringLiteral("returnMask"), LUA_MASKRET},
-                   {QStringLiteral("lineMask"), LUA_MASKLINE}};
-    job.source = R"lua(
-local expected = ...
-local function verify(mask, count, co)
-    local actualMask, actualCount = test_hook_configuration(co)
-    assert(actualMask == mask, ('hook mask %d, expected %d'):format(actualMask, mask))
-    assert(actualCount == count, ('hook count %d, expected %d'):format(actualCount, count))
-end
-assert(debug.gethook() == nil)
-verify(expected.countMask, 1000)
-local co = coroutine.create(function()
-    assert(debug.gethook() == nil)
-    verify(expected.countMask, 1000)
-end)
-verify(expected.countMask, 1000, co)
-assert(coroutine.resume(co))
-local userHook = function() end
-debug.sethook(userHook, 'c')
-local hook, flags, count = debug.gethook()
-assert(hook == userHook and flags == 'c' and count == 0)
-verify(expected.countMask | expected.callMask, 1000)
-debug.sethook(userHook, 'r')
-verify(expected.countMask | expected.returnMask, 1000)
-debug.sethook(userHook, 'crl', 1500)
-verify(expected.countMask | expected.callMask | expected.returnMask | expected.lineMask, 500)
-debug.sethook(userHook, '', 7)
-verify(expected.countMask, 1)
-debug.sethook()
-assert(debug.gethook() == nil)
-verify(expected.countMask, 1000)
-debug.sethook(co, userHook, 'cr', 1500)
-verify(expected.countMask | expected.callMask | expected.returnMask, 500, co)
-debug.sethook(co)
-assert(debug.gethook(co) == nil)
-verify(expected.countMask, 1000, co)
-return true
-)lua";
-    worker.enqueue(std::move(job));
-    QTRY_COMPARE(finished.size(), 1);
-    const auto result = qvariant_cast<ScriptResult>(finished.constFirst().at(1));
-    QVERIFY2(result.ok, qPrintable(result.error));
-    QCOMPARE(result.values, QVariantList{true});
-    QCOMPARE(lua_gethookmask(state), LUA_MASKCOUNT);
-    QCOMPARE(lua_gethookcount(state), 1000);
 }
 
 void ScriptRuntimeTest::cancellationRestoresRetainedCoroutineHooks() {

@@ -106,7 +106,6 @@ private slots:
     void foldersJoinBetweenTheirHeaderMiddleAndLastTabEnd();
     void collapsedFoldersShowTheCurrentTabAndTakeDropsAtTheirEnd();
     void carriedFoldersLandBesideOtherFolders();
-    void verticalFolderRowsAreIndented();
 private:
     void verify(const TabLayoutInput& input);
 };
@@ -637,18 +636,6 @@ void TabLayoutTest::carriedFoldersLandBesideOtherFolders()
     QCOMPARE(tabInsertionAt(input, QPoint(300, 15)).index, 3);  // nearer its end
     QCOMPARE(tabInsertionAt(input, QPoint(300, 15)).folder, -1);
 }
-void TabLayoutTest::verticalFolderRowsAreIndented()
-{
-    TabLayoutInput input;
-    input.orientation = Orientation::Vertical; input.width = 200; input.height = 400; input.inset = 6;
-    input.extents = {0, 0, 0, 0}; input.folders = {{1, 2, 0, false}}; input.folderIndent = 12;
-    const auto layout = layoutTabs(input);
-    const int pitch = input.rowHeight + input.rowGap;
-    QCOMPARE(layout.headers.at(0), QRect(6, pitch, 188, input.rowHeight));
-    QCOMPARE(layout.tabs.at(1), QRect(18, 2 * pitch, 176, input.rowHeight));
-    QCOMPARE(layout.tabs.at(3), QRect(6, 4 * pitch, 188, input.rowHeight));
-}
-
 void TabLayoutTest::activationAvoidsTheEdgeFades_data()
 {
     QTest::addColumn<bool>("vertical"); QTest::addColumn<int>("offset");

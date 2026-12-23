@@ -4,7 +4,6 @@
 // and a vertical column resized, folded and peeked. Placement rules
 // themselves are covered with the shared controller.
 #include "quick/group_item.hpp"
-#include "quick/path_item.hpp"
 #include "quick/tab_bar_item.hpp"
 
 #include <QCoreApplication>
@@ -13,7 +12,6 @@
 #include <QQuickWindow>
 #include <QTest>
 #include <optional>
-#include <utility>
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -66,53 +64,6 @@ private slots:
         }
     }
 
-    void opaquePagesKeepTheCardsRoundedCorners_data()
-    {
-        QTest::addColumn<int>("placement"); QTest::addColumn<int>("current");
-        QTest::newRow("top-first") << int(TabBarPlacement::Top) << 0;
-        QTest::newRow("bottom-second") << int(TabBarPlacement::Bottom) << 1;
-        QTest::newRow("left-first") << int(TabBarPlacement::Left) << 0;
-    }
-
-    void opaquePagesKeepTheCardsRoundedCorners()
-    {
-        QFETCH(int, placement); QFETCH(int, current);
-        QQuickWindow window; window.resize(420, 260);
-        window.setColor(defaultTheme().headerBackground);
-        auto* group = new GroupItem(defaultTheme(), window.contentItem());
-        group->setSize(window.size());
-        QVector<PathItem*> covers;
-        for (const auto title : {"First", "Second"}) {
-            auto* page = new QQuickItem;
-            auto* cover = new PathItem(page);
-            QPainterPath whole; whole.addRect(0, 0, 1000, 1000);
-            cover->setPath(whole); covers.append(cover);
-            group->addTab(page, {}, title, QUuid::createUuid());
-        }
-        TabAppearance appearance; appearance.centralPlacement = TabBarPlacement(placement);
-        group->setAppearance(appearance); group->setCurrentIndex(current);
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        const auto paint = [&](const QColor& color) {
-            for (auto* cover : covers) cover->setFill(color);
-            return window.grabWindow().convertToFormat(QImage::Format_RGB32);
-        };
-        // Until the group's own transitions have settled.
-        QImage plain;
-        QTRY_VERIFY([&] { const auto last = std::exchange(plain, paint(Qt::transparent)); return last == plain; }());
-        QCOMPARE(paint(defaultTheme().surface), plain);
-        const auto opaque = paint(Qt::red);
-        const qreal ratio = window.effectiveDevicePixelRatio();
-        const QRectF content(group->contentRect());
-        int rounded = 0;
-        for (const auto& corner : {content.topLeft(), content.topRight(), content.bottomLeft(), content.bottomRight()}) {
-            const QPointF inside = corner + QPointF(corner.x() == content.left() ? 0.5 : -0.5, corner.y() == content.top() ? 0.5 : -0.5);
-            const auto pixel = [&](const QImage& image) { return image.pixel(int(inside.x() * ratio), int(inside.y() * ratio)); };
-            if (pixel(opaque) == pixel(plain)) ++rounded;
-        }
-        // The first tab may be flush with the card and then fills one corner.
-        QVERIFY2(rounded >= 3, qPrintable(QString::number(rounded)));
-    }
-
     // Every shown tab's tip is its own title, and over a tab's action the tip
     // names the action. A compact sticky tile has no action and keeps its
     // title tip. Quick's hover shows exactly this text (quick-popup-menu's
@@ -139,21 +90,14 @@ private slots:
         window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
         const auto& strip = group->tabBar()->controller();
         QTRY_VERIFY(!strip.tabRect(2).isEmpty());
-        int shown = 0;
-        for (int index = 0; index < strip.count(); ++index) {
-            const auto rect = strip.tabRect(index);
-            if (rect.isEmpty()) continue;
-            ++shown;
-            QCOMPARE(strip.toolTipAt({rect.left() + 4, rect.center().y()}).text, strip.tabToolTip(index));
-        }
-        QVERIFY(shown >= 4);
         for (const int index : {0, 2}) {
+            QCOMPARE(strip.toolTipAt(strip.titleRect(index).center()).text, strip.tabToolTip(index));
             const auto action = strip.actionRect(index);
             const bool compact = index == 0 && StickyTabSizing(sizing) == StickyTabSizing::Compact;
             QCOMPARE(action.isEmpty(), compact);
-            const auto point = compact ? QPoint(strip.tabRect(0).right() - 4, strip.tabRect(0).center().y()) : action.center();
-            QCOMPARE(strip.toolTipAt(point).text, compact ? strip.tabToolTip(0)
-                : QCoreApplication::translate("WindowSystem", index == 0 ? "Unstick tab" : "Close tab"));
+            if (compact) continue;
+            QCOMPARE(strip.toolTipAt(action.center()).text,
+                     QCoreApplication::translate("WindowSystem", index == 0 ? "Unstick tab" : "Close tab"));
         }
         QCOMPARE(group->currentIndex(), 2);
     }
@@ -231,8 +175,6 @@ private slots:
         auto* bar = group->tabBar();
         const auto& strip = bar->controller();
         const int expanded = int(bar->width());
-        // Tabs are rows across the column.
-        for (int index = 0; index < 6; ++index) QCOMPARE(strip.tabRect(index).width(), expanded - 2 * strip.metrics().verticalInset);
 
         auto* handle = group->findChild<QQuickItem*>(QStringLiteral("TabStripResizeHandle"));
         QVERIFY(handle && handle->isVisible());

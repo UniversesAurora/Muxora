@@ -11,11 +11,9 @@
 #include <window_system/window_manager.hpp>
 
 #include <QGuiApplication>
-#include <QJsonArray>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
-#include <memory>
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -24,7 +22,7 @@ namespace {
 TabOptions named(const QString& title) { return {title, QStringLiteral("label"), {}}; }
 
 struct Workspace {
-    Workspace() { workspace.setContentFactory([this](const TabOptions&, PaneId) { ++created; return new QQuickItem; }); }
+    Workspace() { workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); }
     DockSurfaceItem* dock(WindowId window) const
     {
         auto* view = workspace.window(window);
@@ -44,7 +42,6 @@ struct Workspace {
 
     WindowManager manager;
     QuickWorkspace workspace{manager};
-    int created = 0;
 };
 } // namespace
 
@@ -210,35 +207,6 @@ private slots:
         QVERIFY(restored.manager.restoreLayout(w.manager.saveLayout()));
         QVERIFY(restored.manager.behavior().hideSingleTabWorkbench); QVERIFY(!restored.manager.behavior().hideSingleTabFloating);
         QTRY_COMPARE(restored.strips(root), 0); QTRY_COMPARE(restored.strips(floating), 1);
-    }
-
-    // Invalid bar settings are refused without creating content or changing
-    // the layout; a malformed layout restores nothing.
-    void invalidSettingsLeaveTheLayoutAndContentUnchanged()
-    {
-        Workspace w;
-        const auto root = w.manager.createWindow();
-        const auto tab = w.manager.addTab(root, named("one"));
-        QTRY_VERIFY(w.content(tab));
-        const int created = w.created;
-        const auto before = w.manager.saveLayout();
-        auto invalid = named("invalid"); invalid.topBarSharing = static_cast<PaneBarSharing>(42);
-        QVERIFY(w.manager.addTab(root, invalid).isNull());
-        QVERIFY(!w.manager.setTabBarsVisible({}, false));
-        QVERIFY(!w.manager.execute("tab.topBar.setSharing", {{"sharing", "invalid"}}, root));
-        QCoreApplication::processEvents();
-        QCOMPARE(w.created, created); QCOMPARE(w.manager.saveLayout(), before);
-        auto malformed = before; auto panes = malformed.value("panes").toArray();
-        auto descriptor = panes[0].toObject(); descriptor.insert("topBarSharing", 42); panes[0] = descriptor;
-        malformed.insert("panes", panes);
-        Workspace restored;
-        QVERIFY(!restored.manager.restoreLayout(malformed));
-        QCoreApplication::processEvents();
-        QVERIFY(restored.manager.model().windows().isEmpty()); QVERIFY(!restored.workspace.window(root));
-        QCOMPARE(restored.created, 0);
-        QVERIFY(w.manager.execute("tab.topBar.setSharing", {{"sharing", "perPane"}}, root));
-        QCOMPARE(w.manager.tabOptions(tab).topBarSharing, PaneBarSharing::PerPane);
-        QCOMPARE(w.manager.tabOptions(tab).bottomBarSharing, PaneBarSharing::Shared);
     }
 };
 

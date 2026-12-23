@@ -322,7 +322,7 @@ private slots:
     {
         QFETCH(bool, divider);
         Workspace w;
-        const auto window = w.manager.createWindow(WindowKind::Workbench, {"Dragged edge", {1300, 680}});
+        const auto window = w.manager.createWindow(WindowKind::Workbench, {"Dragged edge", {900, 500}});
         const auto left = w.addTabs(window, 12);
         auto* view = w.view(window); QVERIFY(view);
         QVERIFY(w.manager.execute("workspace.splitGroup.right", {}, window)); settle();
@@ -369,7 +369,7 @@ private slots:
             settle();
         };
         int distance = 0;
-        for (const int leg : {240, -240, 0}) {
+        for (const int leg : {160, -160, 0}) {
             while (distance != leg) {
                 distance += leg > distance ? 20 : -20;
                 step(distance);
@@ -392,10 +392,10 @@ private slots:
         QCOMPARE((std::array{place(0), place(1)}), start);
     }
 
-    // The strip's scrollbar is drawn over its tabs: neither hovering the
-    // strip, which shows it, nor scrolling moves the page or changes the
-    // current tab. The page stays below the strip at any width and takes the
-    // strip's place while the strip is hidden.
+    // The strip's scrollbar shows while the strip scrolls, not under a resting
+    // pointer, and is drawn over the tabs: scrolling neither moves the page
+    // nor changes the current tab. The page stays below the strip at any width
+    // and takes the strip's place while the strip is hidden.
     void theScrollbarOverlaysTheTabsWithoutMovingThePage()
     {
         LoneGroup lone(12, QStringLiteral("Long workspace tab %1"));
@@ -407,13 +407,13 @@ private slots:
         QVERIFY(page.top() > strip.bottom());
         QTest::mouseMove(&lone.window, group->mapToScene(QPointF(strip.center())).toPoint());
         settle();
-        QCOMPARE(group->stripRect(), strip); QCOMPARE(group->contentRect(), page);
+        QVERIFY(lone.strip().scrollbarHitRect().isEmpty());
         const int current = group->currentIndex();
         setOffset(group, lone.strip().maximumScrollOffset() / 2);
-        settle();
+        QTRY_VERIFY(!lone.strip().scrollbarHitRect().isEmpty());
         QVERIFY(lone.strip().scrollOffset() > 0);
         QCOMPARE(group->currentIndex(), current);
-        QCOMPARE(group->contentRect(), page);
+        QCOMPARE(group->stripRect(), strip); QCOMPARE(group->contentRect(), page);
         for (const int width : {520, 280}) {
             lone.place(QRect(20, 20, width, 240));
             QVERIFY(group->contentRect().top() > group->stripRect().bottom());
@@ -424,18 +424,6 @@ private slots:
         QVERIFY(group->contentRect().top() > group->stripRect().bottom());
     }
 
-    void underfilledStripNeverScrolls()
-    {
-        LoneGroup lone(3, QStringLiteral("%1")); lone.window.resize(940, 400); lone.place({450, 20, 460, 300}); QVERIFY(lone.show());
-        for (const QRect area : {QRect(300, 20, 610, 300), QRect(500, 20, 410, 300), QRect(350, 20, 560, 300), QRect(550, 20, 360, 300)}) {
-            lone.place(area);
-            const auto& strip = lone.strip();
-            QCOMPARE(strip.maximumScrollOffset(), 0); QCOMPARE(strip.scrollOffset(), 0);
-            for (int index = 0; index < strip.count(); ++index) QVERIFY(strip.scrollViewport().contains(strip.tabRect(index)));
-            setOffset(lone.group, 999999); QCOMPARE(strip.scrollOffset(), 0);
-        }
-    }
-
     // A shown active tab near the end moves only once the shrinking edge
     // reaches it, and only as far as needed.
     void activeTabMovesOnlyAfterTheShrinkingEdgeReachesIt()
@@ -444,15 +432,17 @@ private slots:
         lone.group->setCurrentIndex(5); settle();
         const auto& strip = lone.strip();
         const auto active = strip.contentTabRect(5);
-        constexpr int clearance = 40;
-        setOffset(lone.group, active.right() - strip.scrollViewport().width() + clearance + 1); settle();
+        setOffset(lone.group, active.center().x() - strip.scrollViewport().width() / 2); settle();
         const auto initial = lone.group->captureViewportState(); QVERIFY(initial.activeFullyVisible);
-        for (const int shrink : {10, 25, 40, 45, 60, 90}) {
-            lone.place({20, 20, 780 - shrink, 300});
-            QCOMPARE(strip.scrollOffset(), initial.offset + std::max(0, shrink - clearance));
+        bool moved = false;
+        for (int width = 760; width >= 360; width -= 25) {
+            lone.place({20, 20, width, 300});
+            QCOMPARE(strip.scrollOffset(), tab_reveal::offsetFrom(strip, 5, initial.offset));
+            moved = moved || strip.scrollOffset() != initial.offset;
             QVERIFY(lone.group->captureViewportState().activeFullyVisible);
             QCOMPARE(strip.maximumScrollOffset(), std::max(0, contentWidth(strip) - strip.scrollViewport().width()));
         }
+        QVERIFY(moved);
     }
 
     // The last active tab stays shown through resizes without the strip

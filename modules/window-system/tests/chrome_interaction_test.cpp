@@ -2,7 +2,7 @@
 // The toolbar strips of a window: overflow and the options tail, hidden
 // buttons and content, the one elastic strip of a row, width requests and
 // their reset, handle drags that resize, move and cancel, restoring a saved
-// layout, the options popup's input, and each window kind's own layout.
+// layout, and the options popup's input.
 #include "native_input.hpp"
 #include "quick_menu_test_support.hpp"
 #include "quick_toolbar_test_support.hpp"
@@ -15,7 +15,6 @@
 #include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QGuiApplication>
-#include <QStyleHints>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPointer>
@@ -45,7 +44,7 @@ private slots:
     void oneElasticStripOwnsEachRowAndRestoresOptionalDefaults();
     void movingElasticStripClaimsTheTargetRowAndEscRestoresTheOwner();
     void elasticContentDoesNotBecomeAWindowDragTarget();
-    void customizationUpdatesMenuAndActionGeometryImmediately();
+    void hiddenMenuRootsDoNotReserveWidth();
     void overflowToggleRestoresHoverAndPressState();
     void outsidePopupDismissalRestoresNativeHover_data();
     void outsidePopupDismissalRestoresNativeHover();
@@ -62,12 +61,11 @@ private slots:
     void insertionRightOfElasticSpansToTheRightNeighbour();
     void removalRightOfElasticKeepsTheStripsBeforeInPlace();
     void stripConstraintsProtectContentThroughSizingAndRestore();
-    void flexibleSpaceIsOfferedOnlyWhereTheUserCanChangeIt();
+    void flexibleSpaceTurnsElasticSizingOnAndOff();
     void partialRestoreIgnoresUnavailableStrips();
     void extremeRequestedWidthsRemainBoundedAndRestorable();
     void resettingWidthsKeepsTheCorrectAnchorAndOtherRequests_data();
     void resettingWidthsKeepsTheCorrectAnchorAndOtherRequests();
-    void resetWidthMenuUsesTheHostCommandCallback();
     void resettingHiddenStripsDoesNotChangeVisibleGeometry();
     void widthResetPrioritySurvivesRestoreAndDragCancellation();
     void narrowWidthResetsYieldOnTheOppositeSide_data();
@@ -76,7 +74,6 @@ private slots:
     void rightBlockTracksTheWindowEdgeAndRecoversRequestedWidths_data();
     void rightBlockTracksTheWindowEdgeAndRecoversRequestedWidths();
     void contextMenuListsEveryStripAndOmitsUnrelatedWindowKinds();
-    void stripCustomizationsSurviveWindowKindConversions();
 };
 
 // Locked strips may hide an options tail that has nothing to show; it
@@ -411,15 +408,13 @@ void ChromeInteractionTest::elasticContentDoesNotBecomeAWindowDragTarget()
     h.show();
     const auto doubleClick = [&](QQuickItem* item) {
         QTest::mouseDClick(&h.window, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(10, 10)).toPoint());
-        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
     };
     doubleClick(interactive); QCOMPARE(h.maximizeRequests, 0);
     doubleClick(caption); QCOMPARE(h.maximizeRequests, 1);
 }
 
-// Hiding a menu root or a button narrows its strip at once; a command that
-// hides itself leaves no overflow entry behind.
-void ChromeInteractionTest::customizationUpdatesMenuAndActionGeometryImmediately()
+// Hiding a menu root narrows the menu strip; shown again, it returns.
+void ChromeInteractionTest::hiddenMenuRootsDoNotReserveWidth()
 {
     WindowManager manager;
     QuickWorkspace workspace(manager);
@@ -440,17 +435,6 @@ void ChromeInteractionTest::customizationUpdatesMenuAndActionGeometryImmediately
     QTRY_VERIFY(qRound(menu->width()) < originalWidth);
     QVERIFY(manager.setToolbarItemVisible(id, "menu", "tools", true));
     QTRY_COMPARE(qRound(menu->width()), originalWidth);
-
-    Host h(900);
-    h.addActions("tools", 3);
-    h.sync();
-    const int toolWidth = h.width("tools");
-    QVERIFY(h.host->setToolbarItemVisible("tools", "command.0", false));
-    QVERIFY(h.width("tools") < toolWidth);
-    QVERIFY(!h.button("tools", "command.0")->isVisible());
-    h.toolbars[0].actions[1].action.visible = false; h.sync();
-    QVERIFY(!h.overflow("tools").contains("command.1"));
-    QVERIFY(h.width("tools") < toolWidth - uiPixels(20));
 }
 
 // Clicking the tail again closes its menu once, without opening it again;
@@ -708,17 +692,16 @@ void ChromeInteractionTest::movingFollowingStripsRepairsLiveAndEscRestores()
     Host h(1200);
     h.addActions("before", 6);
     h.addActions("moved", 3);
-    QStringList row{"before", "moved"};
+    const QStringList row{"before", "moved", "next"};
     if (nextKind == "elastic") h.addContent("next", 100, StripSizing::Elastic);
-    if (nextKind == "content") h.addActions("next", 3);
-    if (nextKind != "none") row.append("next");
+    else h.addActions("next", 3);
     h.addContent("other-row", 100, StripSizing::Elastic);
     h.arrange({row, {"other-row"}}, false);
     h.show();
     const int natural = h.width("before");
     QVERIFY(h.host->setToolbarWidth("before", 45));
     const auto vacated = h.bounds("moved");
-    const int followingLeft = nextKind == "none" ? -1 : h.bounds("next").left();
+    const int followingLeft = h.bounds("next").left();
     const auto snapshot = h.layout;
     h.startDrag("moved", h.rowPoint(1, 200));
     if (nextKind == "content") {
@@ -991,37 +974,6 @@ void ChromeInteractionTest::resettingWidthsKeepsTheCorrectAnchorAndOtherRequests
     QCOMPARE(h.bounds("target"), resetBounds);
 }
 
-// The options menu's reset runs the reset command for that strip once.
-void ChromeInteractionTest::resetWidthMenuUsesTheHostCommandCallback()
-{
-    Host h(600);
-    h.addActions("tools", 5).toolbar.title = QStringLiteral("工具测试");
-    h.sync();
-    h.show();
-    const int natural = h.width("tools");
-    QVERIFY(h.host->setToolbarWidth("tools", 45));
-    QCOMPARE(h.host->toolbarTitle("tools"), QStringLiteral("工具测试"));
-    QVERIFY(h.host->toolbarTitle("missing").isEmpty());
-    int requests = 0; QString requested;
-    h.host->triggered = [&](const QString& id, const QVariantMap& arguments) {
-        if (id != "window.toolbar.resetSize") return;
-        ++requests; requested = arguments.value("strip").toString();
-        QVERIFY(h.host->resetToolbarWidth(requested));
-    };
-    auto* tail = h.tail("tools");
-    native_input::mouse(&h.window, tail->mapToScene(tail->boundingRect().center()).toPoint(), true);
-    QTRY_VERIFY(popup(&h.window));
-    auto* menu = popup(&h.window);
-    QVERIFY(QTest::qWaitForWindowExposed(menu));
-    QQuickItem* reset = nullptr;
-    QTRY_VERIFY((reset = namedItem(menu->contentItem(), QStringLiteral("StripResetWidthAction"))));
-    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, reset->mapToScene(reset->boundingRect().center()).toPoint());
-    QTRY_COMPARE(requests, 1);
-    QCOMPARE(requested, QStringLiteral("tools"));
-    QCOMPARE(h.width("tools"), natural);
-    QVERIFY(!h.host->resetToolbarWidth("missing"));
-}
-
 // Resetting a hidden strip only clears its own request.
 void ChromeInteractionTest::resettingHiddenStripsDoesNotChangeVisibleGeometry()
 {
@@ -1208,7 +1160,7 @@ void ChromeInteractionTest::rightBlockTracksTheWindowEdgeAndRecoversRequestedWid
 }
 
 // The toolbar area's menu lists every strip of the window and no window
-// commands; its entry hides a strip.
+// commands.
 void ChromeInteractionTest::contextMenuListsEveryStripAndOmitsUnrelatedWindowKinds()
 {
     WindowManager manager;
@@ -1233,76 +1185,27 @@ void ChromeInteractionTest::contextMenuListsEveryStripAndOmitsUnrelatedWindowKin
     QTRY_VERIFY(popup(view));
     auto* menu = popup(view);
     QVERIFY(QTest::qWaitForWindowExposed(menu));
-    QQuickItem* visibility = nullptr;
-    QTRY_VERIFY((visibility = namedItem(menu->contentItem(), QStringLiteral("StripVisibility/workspace"))));
+    QTRY_VERIFY(namedItem(menu->contentItem(), QStringLiteral("StripVisibility/workspace")));
     for (const auto* command : {"window.promote", "window.redock", "window.demote"})
         QVERIFY(!namedItem(menu->contentItem(), command));
-    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, visibility->mapToScene(visibility->boundingRect().center()).toPoint());
-    QTRY_VERIFY(!manager.toolbarState(id, "workspace")->visible);
-}
-
-// Each window kind keeps its own toolbar layout: a floating window's edits
-// leave the workbench layout it had, which promoting brings back.
-void ChromeInteractionTest::stripCustomizationsSurviveWindowKindConversions()
-{
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto id = manager.createWindow();
-    const auto other = manager.createWindow();
-    manager.addTab(id, {QStringLiteral("Content")});
-    manager.addTab(other, {QStringLiteral("Other")});
-    QTRY_VERIFY(workspace.window(id) && manager.toolbarState(id, "workspace"));
-    QVERIFY(manager.setToolbarsLocked(id, false));
-    QVERIFY(manager.moveToolbar(id, "title", ToolbarArea::Top, 1, 0));
-    QVERIFY(manager.setToolbarVisible(id, "workspace", false));
-    QVERIFY(manager.setToolbarItemVisible(id, "workspace", "pane.split.right", false));
-    const auto workbench = windowRecord(manager.saveLayout(), id).value("strips").toObject();
-    QVERIFY(manager.demoteWindow(id, other));
-    QTRY_VERIFY(manager.toolbarState(id, "floating-menu"));
-    QVERIFY(!manager.toolbarState(id, "menu"));
-    QVERIFY(!manager.toolbarState(id, "workspace"));
-    QCOMPARE(windowRecord(manager.saveLayout(), id).value("stripLayouts").toObject().value("workbench").toObject(), workbench);
-    QVERIFY(manager.moveToolbar(id, "caption-controls", ToolbarArea::Bottom, 0, 0));
-    const auto floating = windowRecord(manager.saveLayout(), id).value("strips").toObject();
-    QVERIFY(!floating.value("strips").toObject().contains("menu"));
-    QVERIFY(!floating.value("strips").toObject().contains("workspace"));
-    QVERIFY(manager.promoteWindow(id));
-    QTRY_VERIFY(manager.toolbarState(id, "menu"));
-    QCOMPARE(windowRecord(manager.saveLayout(), id).value("strips").toObject(), workbench);
-    QVERIFY(manager.demoteWindow(id, other));
-    QTRY_VERIFY(manager.toolbarState(id, "floating-menu"));
-    QCOMPARE(windowRecord(manager.saveLayout(), id).value("strips").toObject(), floating);
-    QCOMPARE(windowRecord(manager.saveLayout(), id).value("stripLayouts").toObject().value("workbench").toObject(), workbench);
 }
 
 // "Flexible space" sits after "Reset size", outside the customize submenu,
-// and turns the strip's sizing on and off through its command. A strip that
-// must be elastic, and the strips sharing its row, do not offer it.
-void ChromeInteractionTest::flexibleSpaceIsOfferedOnlyWhereTheUserCanChangeIt()
+// and turns the strip's sizing on and off through its command.
+void ChromeInteractionTest::flexibleSpaceTurnsElasticSizingOnAndOff()
 {
     Host h(800);
-    StripConstraints required; required.elasticRequired = true;
-    h.addContent("required", 96, StripSizing::Elastic, required);
-    h.addContent("ordinary", 100);
-    h.addContent("other", 100);
-    h.arrange({{"required", "ordinary"}, {"other"}}, false);
-    for (const auto* id : {"required", "ordinary"}) {
-        const auto options = h.options(id);
-        QCOMPARE(options.size(), 2);
-        QCOMPARE(options[0].id, QStringLiteral("StripResetWidthAction"));
-        QCOMPARE(options[1].id, QStringLiteral("StripCustomizeMenu"));
-        QVERIFY(!entry(options, "StripElasticAction"));
-    }
+    h.addContent("strip", 100);
+    h.arrange({{"strip"}}, false);
     for (const bool elastic : {true, false}) {
-        const auto options = h.options("other");
+        const auto options = h.options("strip");
         QCOMPARE(options.size(), 3);
         QCOMPARE(options[0].id, QStringLiteral("StripResetWidthAction"));
         QCOMPARE(options[1].id, QStringLiteral("StripElasticAction"));
         QCOMPARE(options[1].action.checked, std::optional<bool>(!elastic));
         QVERIFY(!entry(options[2].children, "StripElasticAction"));
         h.run(options[1].commandId, options[1].arguments);
-        QCOMPARE(h.host->toolbarState("other")->elastic, elastic);
+        QCOMPARE(h.host->toolbarState("strip")->elastic, elastic);
     }
 }
 

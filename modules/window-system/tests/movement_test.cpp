@@ -51,10 +51,9 @@ private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { settle(); }
     void paneTransfersToAdjacentTabKeepBarsAndAdoptTargetPolicy();
-    void paneSwapAndFocusWrapWithinCurrentTab();
+    void aSwappedPaneTakesItsContentAndBarAlong();
     void emptyWindowReceivesSamePaneAndSourceSharing();
-    void tLayoutNavigationRetainsOrthogonalAnchor_data();
-    void tLayoutNavigationRetainsOrthogonalAnchor();
+    void aPressForgetsTheRowFocusCameFrom();
     void ratioCommandMovesOnlyItsOwnSplit_data();
     void ratioCommandMovesOnlyItsOwnSplit();
     void hidingAShownGroupLeavesItsPanelClosed();
@@ -108,7 +107,7 @@ void MovementTest::paneTransfersToAdjacentTabKeepBarsAndAdoptTargetPolicy()
     QCOMPARE(manager.model().tabForPane(pane), source);
 }
 
-void MovementTest::paneSwapAndFocusWrapWithinCurrentTab()
+void MovementTest::aSwappedPaneTakesItsContentAndBarAlong()
 {
     WindowManager manager;
     QuickWorkspace workspace(manager);
@@ -134,19 +133,15 @@ void MovementTest::paneSwapAndFocusWrapWithinCurrentTab()
     manager.showWindow(window);
     QVERIFY(QTest::qWaitForWindowExposed(workspace.window(window)));
     settle();
-    const auto sourceRect = QRectF(frameFor(sourceContent)->position(), frameFor(sourceContent)->size());
+    const auto sourceSize = frameFor(sourceContent)->size();
     const auto sourceGlobal = frameFor(sourceContent)->mapToGlobal(QPoint());
     const auto targetGlobal = frameFor(targetContent)->mapToGlobal(QPoint());
     QVERIFY(manager.focusPane(tab, source));
-    QVERIFY(manager.execute("pane.focus.right", {}, window));
-    QCOMPARE(manager.model().tab(tab)->activePane, target);
-    QVERIFY(manager.focusPane(tab, source));
     QVERIFY(manager.execute("pane.swap.right", {}, window));
-    settle();
     QCOMPARE(manager.model().tab(tab)->activePane, source);
-    QCOMPARE(frameFor(sourceContent)->mapToGlobal(QPoint()), targetGlobal);
-    QCOMPARE(frameFor(targetContent)->mapToGlobal(QPoint()), sourceGlobal);
-    QCOMPARE(frameFor(targetContent)->size(), sourceRect.size());
+    QTRY_COMPARE(frameFor(sourceContent)->mapToGlobal(QPoint()), targetGlobal);
+    QTRY_COMPARE(frameFor(targetContent)->mapToGlobal(QPoint()), sourceGlobal);
+    QTRY_COMPARE(frameFor(targetContent)->size(), sourceSize);
     QCOMPARE(sourceBar->parentItem(), frameFor(sourceContent));
     QCOMPARE(targetBar->parentItem(), frameFor(targetContent));
     QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
@@ -185,74 +180,35 @@ void MovementTest::emptyWindowReceivesSamePaneAndSourceSharing()
     QVERIFY(area(paneBar).bottom() <= area(content).top());
 }
 
-void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor_data()
+// From the top left, focus goes left past the rail around to the full-height
+// group on the right. A click there forgets the row it came from, though the
+// group already has focus, so left then reaches the taller group, which its
+// middle faces.
+void MovementTest::aPressForgetsTheRowFocusCameFrom()
 {
-    QTest::addColumn<bool>("panes");
-    QTest::newRow("group-layer") << false;
-    QTest::newRow("pane-layer") << true;
-}
-void MovementTest::tLayoutNavigationRetainsOrthogonalAnchor()
-{
-    QFETCH(bool, panes);
     WindowManager manager;
     QuickWorkspace workspace(manager);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
-    const auto firstTab = add(manager, window, "top-left");
-    const auto topPane = manager.model().tab(firstTab)->activePane;
-    PaneId rightPane, bottomPane;
-    TabId rightTab = firstTab, bottomTab = firstTab;
-    QUuid verticalSplit;
-    if (panes) {
-        rightPane = manager.splitPane(firstTab, topPane, Placement::Right);
-        bottomPane = manager.splitPane(firstTab, topPane, Placement::Bottom);
-        verticalSplit = manager.model().tab(firstTab)->panes->first->id;
-    } else {
-        rightTab = add(manager, window, "full-height-right");
-        QVERIFY(manager.moveTab(rightTab, manager.model().groupForTab(firstTab), Placement::Right));
-        bottomTab = add(manager, window, "bottom-left", manager.model().groupForTab(firstTab));
-        QVERIFY(manager.moveTab(bottomTab, manager.model().groupForTab(firstTab), Placement::Bottom));
-        rightPane = manager.model().tab(rightTab)->activePane;
-        bottomPane = manager.model().tab(bottomTab)->activePane;
-        verticalSplit = manager.model().window(window)->central->first->id;
-    }
-    QVERIFY(manager.execute("layout.setRatio", {{"node", verticalSplit}, {"ratio", .3}}, window));
-    // A rail is not a neighbor.
+    const auto top = add(manager, window, "top-left"), right = add(manager, window, "full-height-right");
+    QVERIFY(manager.moveTab(right, manager.model().groupForTab(top), Placement::Right));
+    const auto bottom = add(manager, window, "bottom-left", manager.model().groupForTab(top));
+    QVERIFY(manager.moveTab(bottom, manager.model().groupForTab(top), Placement::Bottom));
+    const auto split = manager.model().window(window)->central->first->id;
+    QVERIFY(manager.execute("layout.setRatio", {{"node", split}, {"ratio", .3}}, window));
     QVERIFY(manager.moveTabToEdge(add(manager, window, "hidden"), Edge::Left));
     QTRY_VERIFY(workspace.window(window));
     QVERIFY(QTest::qWaitForWindowExposed(workspace.window(window)));
     settle();
-    auto focus = [&](TabId tab, PaneId pane) { QVERIFY(manager.activateTab(tab)); QVERIFY(manager.focusPane(tab, pane)); };
-    auto active = [&] { return panes ? manager.context(window).pane : manager.context(window).tab; };
-    const auto prefix = panes ? QStringLiteral("pane.focus.") : QStringLiteral("workspace.focusGroup.");
-    focus(firstTab, topPane);
-    QVERIFY(manager.execute(prefix + "right", {}, window));
-    QCOMPARE(active(), panes ? rightPane : rightTab);
-    QVERIFY(manager.execute(prefix + "left", {}, window));
-    QCOMPARE(active(), panes ? topPane : firstTab);
-    QVERIFY(manager.execute(prefix + "left", {}, window));
-    QCOMPARE(active(), panes ? rightPane : rightTab);
-    // The same full-height target must return to the originating row.
-    focus(bottomTab, bottomPane);
-    QVERIFY(manager.execute(prefix + "right", {}, window));
-    QVERIFY(manager.execute(prefix + "left", {}, window));
-    QCOMPARE(active(), panes ? bottomPane : bottomTab);
-    // Axis change starts a fresh channel at the newly focused rectangle.
-    focus(firstTab, topPane);
-    QVERIFY(manager.execute(prefix + "down", {}, window));
-    QCOMPARE(active(), panes ? bottomPane : bottomTab);
-    QVERIFY(manager.execute(prefix + "right", {}, window));
-    QVERIFY(manager.execute(prefix + "left", {}, window));
-    QCOMPARE(active(), panes ? bottomPane : bottomTab);
-    // A click on the tall column discards the old top-row anchor, even
-    // though that column already has focus.
-    focus(firstTab, topPane);
-    QVERIFY(manager.execute(prefix + "right", {}, window));
-    QTRY_VERIFY(workspace.content(rightPane) && workspace.content(rightPane)->isVisible());
-    const auto* right = workspace.content(rightPane);
-    QTest::mouseClick(right->window(), Qt::LeftButton, {}, right->mapToScene(QPointF(right->width() / 2, right->height() / 2)).toPoint());
-    QVERIFY(manager.execute(prefix + "left", {}, window));
-    QCOMPARE(active(), panes ? bottomPane : bottomTab);
+    QVERIFY(manager.activateTab(top));
+    QVERIFY(manager.execute("workspace.focusGroup.left", {}, window));
+    QCOMPARE(manager.context(window).tab, right);
+    const auto pane = manager.model().tab(right)->activePane;
+    QTRY_VERIFY(workspace.content(pane) && workspace.content(pane)->isVisible());
+    const auto* content = workspace.content(pane);
+    QTest::mouseClick(content->window(), Qt::LeftButton, {}, content->mapToScene(QPointF(content->width() / 2, content->height() / 2)).toPoint());
+    QVERIFY(manager.execute("workspace.focusGroup.left", {}, window));
+    QCOMPARE(manager.context(window).tab, bottom);
 }
 
 void MovementTest::ratioCommandMovesOnlyItsOwnSplit_data()

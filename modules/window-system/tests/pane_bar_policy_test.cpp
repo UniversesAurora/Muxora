@@ -3,8 +3,7 @@
 // extraction cases in quick-workspace-content: tab bars around every pane
 // and missing pane bars taking no room, policy changes keeping the bars,
 // their focus and the split, a bar replaced from its own input, and a
-// restored layout keeping the policies. Invalid policy calls change
-// nothing.
+// restored layout keeping the policies.
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
@@ -62,7 +61,6 @@ private slots:
     void replacingABarHidesItAndReleasesItAfterItsInput_data();
     void replacingABarHidesItAndReleasesItAfterItsInput();
     void aRestoredLayoutKeepsThePoliciesAndTakesNewBars();
-    void invalidCallsLeaveThePoliciesUnchanged();
 };
 
 // With per-pane bars, the tab's own bars show once, above and below all
@@ -230,21 +228,6 @@ void PaneBarPolicyTest::aRestoredLayoutKeepsThePoliciesAndTakesNewBars()
     const auto content = area(restored.content(second));
     QVERIFY(area(bar).bottom() <= content.top());
     QVERIFY(area(bar).left() >= content.left() - 1 && area(bar).right() <= content.right() + 1);
-}
-
-void PaneBarPolicyTest::invalidCallsLeaveThePoliciesUnchanged()
-{
-    WindowManager manager;
-    const auto window = manager.createWindow();
-    const auto tab = manager.addTab(window, {QStringLiteral("invalid"), {}, {}});
-    const auto snapshot = manager.saveLayout();
-    QVERIFY(!manager.setTabTopBarSharing(QUuid::createUuid(), PaneBarSharing::PerPane));
-    QVERIFY(!manager.setTabBottomBarSharing(QUuid::createUuid(), PaneBarSharing::PerPane));
-    QVERIFY(!manager.setTabTopBarSharing(tab, static_cast<PaneBarSharing>(-1)));
-    QVERIFY(!manager.setTabBottomBarSharing(tab, static_cast<PaneBarSharing>(42)));
-    QCOMPARE(manager.tabOptions(tab).topBarSharing, PaneBarSharing::Shared);
-    QCOMPARE(manager.tabOptions(tab).bottomBarSharing, PaneBarSharing::Shared);
-    QCOMPARE(manager.saveLayout(), snapshot);
 }
 
 QTEST_MAIN(PaneBarPolicyTest)

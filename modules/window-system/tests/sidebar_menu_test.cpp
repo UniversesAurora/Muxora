@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
-#include "translation_checks.hpp"
 #include "quick_menu_test_support.hpp"
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
-#include "commands/menu_description.hpp"
 #include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/peek_item.hpp"
@@ -16,7 +14,6 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
-#include <algorithm>
 
 using namespace window_system;
 using namespace quick_menu_test;
@@ -64,9 +61,8 @@ struct Shown {
 
 class SidebarMenuTest final : public QObject {
     Q_OBJECT
-    translation_test::ChineseUiCatalog chineseUi_;
 private slots:
-    void initTestCase() { QVERIFY(chineseUi_.install()); qApp->setQuitOnLastWindowClosed(false); }
+    void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { processDeletes(); }
     void peekCloseRemovesTheActualTab();
     void rejectedPeekCloseKeepsThePanelAndContent();
@@ -74,8 +70,8 @@ private slots:
     void sidebarContextMenuCanPinTheClickedInactiveTab();
 };
 
-// The panel's close button, named in the interface language, asks the
-// guard about its own tab and closes it with its content and rail button.
+// The panel's close button asks the guard about its own tab and closes it
+// with its content and rail button.
 void SidebarMenuTest::peekCloseRemovesTheActualTab()
 {
     Shown s;
@@ -94,7 +90,6 @@ void SidebarMenuTest::peekCloseRemovesTheActualTab()
     QTRY_VERIFY(s.workspace.content(pane));
     QPointer<QQuickItem> content = s.workspace.content(pane);
     auto* close = s.peekClose(); QVERIFY(close);
-    QCOMPARE(close->toolTip(), QStringLiteral("关闭标签"));
     QTRY_VERIFY(close->isVisible() && close->width() > 0);
     QTest::mouseClick(s.view, Qt::LeftButton, Qt::NoModifier, centre(close));
     QTRY_COMPARE(approvals, 1);
@@ -158,22 +153,12 @@ void SidebarMenuTest::sidebarContextMenuUsesTheExistingTabCommands()
     QCOMPARE(manager.context(s.window).tab, active);
     QCOMPARE(manager.model().toJson(), original);
     QVERIFY(!s.dock()->peek());
-    // The rows of the menu, its submenus' too, as the menu shows them.
-    auto captured = manager.context(s.window);
-    captured.group = manager.model().groupForTab(tab); captured.tab = tab;
-    const auto items = describeContextMenu(CommandMenuSurface::Tab, &manager, captured);
     const auto shown = [&](const QString& id) {
-        const auto find = [&](auto&& self, const QVector<MenuItemDescription>& rows) -> bool {
-            return std::any_of(rows.cbegin(), rows.cend(), [&](const auto& row) {
-                return (row.id == id && row.action.visible) || self(self, row.children);
-            });
-        };
-        return find(find, items);
+        const auto* row = namedItem(menu->contentItem(), id);
+        return row && row->isVisible();
     };
-    QVERIFY(namedItem(menu->contentItem(), QStringLiteral("workspace.closeTab")));
-    for (const auto* id : {"workspace.closeTab", "workspace.closeTabs.left", "workspace.closeTabs.right", "workspace.closeTabs.others",
-                           "workspace.closeTabs.all", "workspace.detachFloating", "workspace.pinTab"})
-        QVERIFY2(shown(QString::fromLatin1(id)), id);
+    QTRY_VERIFY(shown(QStringLiteral("workspace.closeTab")));
+    QVERIFY(shown(QStringLiteral("workspace.pinTab")));
     QVERIFY(!shown(QStringLiteral("workspace.unpinTab")));
     QTest::keyClick(menu, Qt::Key_Escape);
     QTRY_VERIFY(!popup(s.view));

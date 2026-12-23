@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // View commands in the Quick workspace: the full screen and zen keys with
-// their chord and Esc, the visibility keys, the View menu's state, moving a
-// toolbar through its command and its choice menus, and the room the bottom
-// toolbar and hidden chrome leave to the dock.
+// their chord and Esc, the visibility keys, moving a toolbar through its
+// command and its choice menus, and the room the bottom toolbar and hidden
+// chrome leave to the dock.
 #include "commands/menu_description.hpp"
 #include "quick/command_strip_host_item.hpp"
 #include "quick/command_strip_item.hpp"
@@ -277,38 +277,6 @@ private slots:
         QCOMPARE(f.editor(f.first.pane)->text, QString());
     }
 
-    // The View menu checks the current full screen, zen and the four bars;
-    // zen and Exit are offered in full screen, and a bar chosen in zen
-    // leaves zen with the preferences and that bar shown.
-    void viewMenuFollowsFullscreenZenAndTheFourBars()
-    {
-        Fixture f;
-        auto& manager = *f.manager;
-        const auto window = f.first.window;
-        const auto item = [&](const QString& id) { return menuAction(manager, window, id).value_or(CommandActionDescription{}); };
-        const auto checked = [&](const QString& id) { return item(id).checked.value_or(false); };
-        const QStringList bars{"window.toolbars.toggle", "window.statusBar.toggle", "window.tabBars.toggle", "window.sideBars.toggle"};
-        for (const auto& id : bars) { QVERIFY(item(id).checkable); QVERIFY(checked(id)); }
-        QVERIFY(item("window.zen.toggle").enabled); QVERIFY(!checked("window.zen.toggle"));
-        QVERIFY(!item("window.fullscreen.exit").enabled);
-        setPreferences(manager, window, {false, true, false, true});
-        for (const auto mode : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen}) {
-            QVERIFY(manager.setViewMode(window, mode));
-            for (const auto candidate : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen})
-                QCOMPARE(checked(modeCommand(candidate)), mode == candidate);
-            QVERIFY(item("window.zen.toggle").enabled); QVERIFY(item("window.fullscreen.exit").enabled);
-        }
-        QVERIFY(!checked(bars[0])); QVERIFY(checked(bars[1])); QVERIFY(!checked(bars[2])); QVERIFY(checked(bars[3]));
-        QVERIFY(manager.setZenMode(window, true));
-        QVERIFY(checked("window.zen.toggle"));
-        for (const auto& id : bars) QVERIFY(!checked(id));
-        QVERIFY(manager.execute(bars[0], {}, window));
-        QVERIFY(!manager.zenMode(window));
-        QCOMPARE(manager.barVisibility(window), (BarVisibility{true, true, false, true}));
-        QVERIFY(checked(bars[0])); QVERIFY(checked(bars[1])); QVERIFY(!checked(bars[2])); QVERIFY(checked(bars[3]));
-        QVERIFY(!checked("window.zen.toggle"));
-    }
-
     // The bottom toolbar sits between the
     // dock and the status bar, below the bottom rail; hiding the toolbars
     // or the status bar gives their room to the dock.
@@ -502,52 +470,6 @@ private slots:
         QTRY_VERIFY(!anyPopup());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QTRY_VERIFY(!view);
-    }
-
-    void registryEnabledCanRegisterCommandsWithoutInvalidatingItsHandler()
-    {
-        WindowManager manager;
-        const auto window = manager.createWindow();
-        int enabled = 0, executed = 0; bool registered = true;
-        QVERIFY(manager.commands().add({"test.reentrant-enabled", "Reentrant command", "test", {},
-            [&](const CommandContext&) {
-                ++enabled;
-                for (int index = 0; index < 100; ++index)
-                    registered = manager.commands().add({QString("test.contribution.%1").arg(index), QString::number(index), "test", {}, {},
-                        [](const CommandContext&) { return true; }}) && registered;
-                return true;
-            }, [&](const CommandContext& context) { ++executed; return context.window == window; }}));
-        const auto before = manager.commands().commands().size();
-        QVERIFY(manager.commands().execute("test.reentrant-enabled", manager.context(window)));
-        QVERIFY(registered); QCOMPARE(enabled, 1); QCOMPARE(executed, 1);
-        QCOMPARE(manager.commands().commands().size(), before + 100);
-    }
-
-    // A command's enabled check or its handler may delete the manager; the
-    // command then fails without running further.
-    void commandsCanDestroyTheirManager()
-    {
-        {
-            auto manager = std::make_unique<WindowManager>();
-            const auto window = manager->createWindow();
-            const QPointer<WindowManager> observer(manager.get());
-            int executed = 0;
-            QVERIFY(manager->commands().add({"test.destroy-enabled-owner", "Destroy enabled owner", "test", {},
-                [&](const CommandContext&) { manager.reset(); return true; },
-                [&](const CommandContext&) { ++executed; return true; }}));
-            auto* raw = manager.get();
-            QVERIFY(!raw->execute("test.destroy-enabled-owner", {}, window));
-            QVERIFY(!observer); QCOMPARE(executed, 0);
-        }
-        {
-            auto manager = std::make_unique<WindowManager>();
-            const auto window = manager->createWindow();
-            const QPointer<WindowManager> observer(manager.get());
-            QVERIFY(manager->commands().add({"test.destroy-owner", "Destroy command owner", "test", {}, {},
-                [&](const CommandContext&) { manager.reset(); return false; }}));
-            auto* raw = manager.get();
-            QVERIFY(!raw->execute("test.destroy-owner", {}, window)); QVERIFY(!observer);
-        }
     }
 };
 

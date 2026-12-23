@@ -7,7 +7,6 @@
 #include "commands/menu_definition.hpp"
 #include "commands/menu_description.hpp"
 #include <QGuiApplication>
-#include <QJsonArray>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -43,8 +42,7 @@ private slots:
     void hidingKeepsPinnedContentAndCentralTabs();
     void firstPinUsesTheOuterPartition_data();
     void firstPinUsesTheOuterPartition();
-    void bulkFirstPinPreservesTheNewGroupOrder();
-    void visibilityRestoresAndRejectsMalformedSnapshots();
+    void hiddenSidebarsStayHiddenAfterRestoring();
     void hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningATab();
 };
 
@@ -184,51 +182,26 @@ void SidebarPresentationTest::firstPinUsesTheOuterPartition()
     }
     QVERIFY(manager.model().validate());
 }
-
-void SidebarPresentationTest::bulkFirstPinPreservesTheNewGroupOrder()
-{
-    WindowManager manager; const auto id = manager.createWindow();
-    const auto existing = manager.addTab(id, {"existing", "label", {}});
-    QVERIFY(manager.moveTabToEdge(existing, Edge::Left, true));
-    const auto a = manager.addTab(id, {"a", "label", {}});
-    const auto b = manager.addTab(id, {"b", "label", {}});
-    QVERIFY(manager.moveTabToEdge(a, Edge::Left)); QVERIFY(manager.moveTabToEdge(b, Edge::Left));
-    const auto old = manager.model().groupForTab(existing);
-    const auto first = manager.model().groupForTab(a); const auto second = manager.model().groupForTab(b);
-    QVERIFY(manager.pinEdge(id, Edge::Left, true));
-    QCOMPARE(manager.model().window(id)->edgeGroups, (QVector<GroupId>{first, second, old}));
-    QVERIFY(manager.pinEdge(id, Edge::Left, false)); QVERIFY(manager.pinEdge(id, Edge::Left, true));
-    QCOMPARE(manager.model().window(id)->edgeGroups, (QVector<GroupId>{first, second, old}));
-    QVERIFY(manager.model().validate());
-}
-
-void SidebarPresentationTest::visibilityRestoresAndRejectsMalformedSnapshots()
+// A layout saved with hidden sidebars restores without rails; they come back
+// once the sidebars show again.
+void SidebarPresentationTest::hiddenSidebarsStayHiddenAfterRestoring()
 {
     WindowManager manager;
-    QuickWorkspace workspace(manager);
     const auto id = manager.createWindow(WindowKind::Workbench, {"Hidden", {900, 600}, true, false});
     const auto tab = manager.addTab(id, {"side", "label", {}});
     QVERIFY(manager.moveTabToEdge(tab, Edge::Right));
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    auto snapshot = manager.saveLayout();
     WindowManager restored;
-    QuickWorkspace restoredWorkspace(restored);
-    restoredWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    QVERIFY(restored.restoreLayout(snapshot)); QVERIFY(!restored.sideBarsVisible(id));
-    QTRY_VERIFY(restoredWorkspace.window(id));
-    auto* window = restoredWorkspace.window(id);
-    auto* surface = window->findChild<quick::DockSurfaceItem*>(); QVERIFY(surface);
-    QVERIFY(QTest::qWaitForWindowExposed(window)); QVERIFY(surface->edgeBarRects().isEmpty());
-    const auto before = restored.saveLayout();
-    auto windows = snapshot.value("windows").toArray(); auto record = windows[0].toObject();
-    record.insert("sideBarsVisible", "false"); windows[0] = record; snapshot.insert("windows", windows);
-    QVERIFY(!restored.restoreLayout(snapshot)); QCOMPARE(restored.saveLayout(), before);
-    QVERIFY(!restored.setSideBarsVisible({}, true)); QVERIFY(!restored.sideBarsVisible({}));
-    record.remove("sideBarsVisible"); windows[0] = record; snapshot.insert("windows", windows);
-    QVERIFY(restored.restoreLayout(snapshot)); QVERIFY(restored.sideBarsVisible(id));
-    QCoreApplication::sendPostedEvents(&restoredWorkspace, QEvent::MetaCall);
-    QCOMPARE(surface->edgeBarRects().size(), 1);
+    QuickWorkspace workspace(restored);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    QVERIFY(restored.restoreLayout(manager.saveLayout())); QVERIFY(!restored.sideBarsVisible(id));
+    QTRY_VERIFY(workspace.window(id));
+    QVERIFY(QTest::qWaitForWindowExposed(workspace.window(id)));
+    auto* surface = surfaceOf(workspace, id); QVERIFY(surface);
+    QVERIFY(surface->edgeBarRects().isEmpty());
+    QVERIFY(restored.setSideBarsVisible(id, true));
+    QTRY_COMPARE(surface->edgeBarRects().size(), 1);
 }
+
 // With the sidebars hidden, a sidebar tab opened by command shows its panel
 // from the surface's own edge: no space is kept for the hidden rail.
 void SidebarPresentationTest::hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningATab()

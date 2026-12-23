@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: MIT
-// Full screen scopes, zen and the four bars as the manager keeps them,
-// without windows. Dimensions: scope, bar, two windows, targets that move or
-// close, saved layouts and handlers that destroy the manager. What windows
+// Full screen scopes, zen, the four bars, status entries, toolbar widths, the
+// caption button order, pane bar sharing and the sizes of sidebar panels as
+// the manager keeps them, without windows.
+// Dimensions: scope, bar, two windows, targets that move or close, saved
+// layouts, invalid requests and handlers that destroy the manager. What windows
 // show is in focus-mode, and where they return to in window-placement.
+#include "commands/menu_description.hpp"
 #include "fake_window_presenter.hpp"
 
 #include <QGuiApplication>
 #include <QJsonArray>
+#include <QMap>
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTest>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -37,6 +42,15 @@ Fixture createModelFixture(WindowManager& manager, const WindowOptions& options 
     manager.moveTab(result.otherTab, manager.model().groupForTab(result.tab), Placement::Right);
     manager.focusPane(result.tab, result.pane);
     return result;
+}
+
+// One past the largest size a window may take.
+constexpr int tooLarge = 1 << 24;
+
+TabId addSideTab(WindowManager& manager, WindowId window, Edge edge)
+{
+    const auto tab = manager.addTab(window, {"Side", "label", {}});
+    return manager.moveTabToEdge(tab, edge) ? tab : TabId{};
 }
 
 void modeRows()
@@ -124,13 +138,25 @@ private slots:
     void omittedOptionalDisplayFlagsUseDefaults();
     void malformedDisplaySnapshotsFailBeforeMakingContent_data();
     void malformedDisplaySnapshotsFailBeforeMakingContent();
+    void unknownPaneBarSharingIsRefused();
     void unknownToolbarRowsSurviveARestore();
-    void viewNotificationAllowsManagerDestruction();
+    void statusItemPreferencesRestorePerWindow();
+    void invalidStatusItemRequestsLeaveTheLayoutUnchanged();
+    void invalidToolbarResetsLeaveTheLayoutUnchanged();
+    void captionButtonOrderIsSavedWithTheBehavior();
+    void viewCommandsShowTheirState();
+    void invalidPaneBarSharingCallsChangeNothing();
+    void invalidPanelSizesChangeNothing();
+    void invalidPanelSizeArgumentsAreAtomic_data();
+    void invalidPanelSizeArgumentsAreAtomic();
+    void panelSizeCommandsUseTheirTabOnly();
+    void aPanelSizeNotificationCanSaveAndDeleteTheManager();
+    void viewNotificationsAllowManagerDestruction_data();
+    void viewNotificationsAllowManagerDestruction();
     void zenFromNormalEntersTheConfiguredScopeAtomically_data() { modeRows(); }
     void zenFromNormalEntersTheConfiguredScopeAtomically();
     void zenKeepsAnExistingScopeAndRequiresValidContent();
     void zenDefaultScopePersistsAndRejectsInvalidValues();
-    void zenEntryNotificationAllowsManagerDestruction();
 };
 
 void ViewStateTest::fullscreenScopesPreserveWindowVisibility()
@@ -303,6 +329,7 @@ void ViewStateTest::invalidOperationsLeaveStateUnchanged()
     QVERIFY(!manager.setViewMode(fixture.window, ViewMode(99))); QVERIFY(!manager.setViewMode({}, ViewMode::WindowFullscreen));
     QVERIFY(!manager.setZenMode({}, true)); QVERIFY(!manager.setToolbarsVisible({}, false));
     QVERIFY(!manager.setStatusBarVisible(QUuid::createUuid(), false));
+    QVERIFY(!manager.setSideBarsVisible({}, true)); QVERIFY(!manager.sideBarsVisible({}));
     QCOMPARE(manager.saveLayout(), before); QVERIFY(changes.isEmpty());
 }
 
@@ -311,9 +338,11 @@ void ViewStateTest::omittedOptionalDisplayFlagsUseDefaults()
     WindowManager original;
     const auto fixture = createModelFixture(original);
     QVERIFY(original.setToolbarsVisible(fixture.window, false)); QVERIFY(original.setStatusBarVisible(fixture.window, false));
+    QVERIFY(original.setSideBarsVisible(fixture.window, false));
     auto snapshot = original.saveLayout();
     changeWindowRecord(snapshot, fixture.window, [](QJsonObject& record) {
-        record.remove("toolbarsVisible"); record.remove("statusBarVisible"); record.remove("barLayouts");
+        record.remove("toolbarsVisible"); record.remove("statusBarVisible");
+        record.remove("sideBarsVisible"); record.remove("barLayouts");
     });
     WindowManager restored;
     QVERIFY(restored.restoreLayout(snapshot));
@@ -324,7 +353,7 @@ void ViewStateTest::omittedOptionalDisplayFlagsUseDefaults()
 void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent_data()
 {
     QTest::addColumn<QString>("kind");
-    for (const auto* kind : {"toolbar-flag", "status-flag", "unknown-field", "toolbar-rows", "duplicate-toolbar",
+    for (const auto* kind : {"toolbar-flag", "status-flag", "sidebar-flag", "unknown-field", "toolbar-rows", "duplicate-toolbar",
                             "bottom-rows", "unknown-toolbar-item", "width-priority", "too-narrow", "missing-caption-controls", "unplaced-title"})
         QTest::newRow(kind) << QString::fromLatin1(kind);
 }
@@ -349,6 +378,7 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent()
         // Full screen and zen are not saved.
         if (kind == "unknown-field") record.insert("viewState", QJsonObject{{"mode", "windowFullscreen"}, {"zen", true}});
         if (kind == "status-flag") record.insert("statusBarVisible", 1);
+        if (kind == "sidebar-flag") record.insert("sideBarsVisible", "false");
         if (kind == "toolbar-rows") strips.insert("rows", QJsonArray{QJsonArray{42, "menu", "title", "caption-controls"}, QJsonArray{"workspace"}});
         if (kind == "duplicate-toolbar") {
             QJsonArray rows; // Braces around one array would copy it.
@@ -371,6 +401,27 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent()
     manager.setPresenter(nullptr);
 }
 
+void ViewStateTest::unknownPaneBarSharingIsRefused()
+{
+    FakeWindowPresenter presenter;
+    WindowManager manager;
+    manager.setPresenter(&presenter);
+    const auto fixture = createModelFixture(manager);
+    const auto before = manager.saveLayout();
+    TabOptions invalid{"Invalid", "test.edit", {}}; invalid.topBarSharing = PaneBarSharing(42);
+    QVERIFY(manager.addTab(fixture.window, invalid).isNull());
+    QVERIFY(!manager.execute("tab.topBar.setSharing", {{"sharing", "invalid"}}, fixture.window));
+    auto malformed = before; auto panes = malformed.value("panes").toArray();
+    auto descriptor = panes.first().toObject(); descriptor.insert("topBarSharing", 42); panes[0] = descriptor;
+    malformed.insert("panes", panes);
+    QVERIFY(!manager.restoreLayout(malformed));
+    QCOMPARE(presenter.restores, 0); QCOMPARE(manager.saveLayout(), before);
+    QVERIFY(manager.execute("tab.topBar.setSharing", {{"sharing", "perPane"}}, fixture.window));
+    QCOMPARE(manager.tabOptions(fixture.tab).topBarSharing, PaneBarSharing::PerPane);
+    QCOMPARE(manager.tabOptions(fixture.tab).bottomBarSharing, PaneBarSharing::Shared);
+    manager.setPresenter(nullptr);
+}
+
 // Toolbars this program does not have, from a script or a later version,
 // keep their rows and settings through a restore.
 void ViewStateTest::unknownToolbarRowsSurviveARestore()
@@ -389,15 +440,227 @@ void ViewStateTest::unknownToolbarRowsSurviveARestore()
     QCOMPARE(windowRecord(restored.saveLayout(), fixture.window).value("strips").toObject(), strips);
 }
 
-void ViewStateTest::viewNotificationAllowsManagerDestruction()
+void ViewStateTest::statusItemPreferencesRestorePerWindow()
 {
+    WindowManager manager;
+    const auto first = manager.createWindow(); const auto second = manager.createWindow();
+    manager.addTab(first, {"One", "label", {}});
+    manager.addTab(second, {"Two", "label", {}});
+    QVERIFY(manager.setStatusItemVisible(first, "message", false));
+    QVERIFY(manager.setStatusItemVisible(second, "workspace", false));
+    const auto snapshot = manager.saveLayout(); WindowManager restored;
+    QVERIFY(restored.restoreLayout(snapshot));
+    QVERIFY(!restored.statusItemVisible(first, "message")); QVERIFY(restored.statusItemVisible(first, "workspace"));
+    QVERIFY(restored.statusItemVisible(second, "message")); QVERIFY(!restored.statusItemVisible(second, "workspace"));
+    QCOMPARE(restored.model().toJson(), manager.model().toJson());
+}
+
+void ViewStateTest::invalidStatusItemRequestsLeaveTheLayoutUnchanged()
+{
+    WindowManager manager; const auto window = manager.createWindow();
+    const auto before = manager.saveLayout();
+    QVERIFY(!manager.setStatusItemVisible(window, "unknown", false));
+    QVERIFY(!manager.setStatusItemVisible(QUuid::createUuid(), "message", false));
+    QVERIFY(!manager.execute("window.statusItem.setVisible", {{"item", "message"}, {"visible", 1}}, window));
+    QVERIFY(!manager.execute("window.statusItem.setVisible", {{"item", "unknown"}, {"visible", false}}, window));
+    QCOMPARE(manager.saveLayout(), before);
+}
+
+void ViewStateTest::invalidToolbarResetsLeaveTheLayoutUnchanged()
+{
+    WindowManager manager;
+    const auto id = manager.createWindow();
+    const auto before = manager.saveLayout();
+    QVERIFY(!manager.resetToolbarWidth({}, "title"));
+    QVERIFY(!manager.resetToolbarWidth(id, ""));
+    QVERIFY(!manager.resetToolbarWidth(id, "missing"));
+    QVERIFY(!manager.execute("window.toolbar.resetSize", {{"strip", "missing"}}, id));
+    QCOMPARE(manager.saveLayout(), before);
+}
+
+// The order is saved with the other window behavior and restored exactly;
+// unknown values are rejected, and a layout without it keeps the default.
+void ViewStateTest::captionButtonOrderIsSavedWithTheBehavior()
+{
+    WindowManager manager;
+    manager.createWindow();
+    QCOMPARE(manager.behavior().captionButtonOrder, CaptionButtonOrder::Windows);
+    const struct { CaptionButtonOrder order; const char* key; } orders[] = {
+        {CaptionButtonOrder::Reversed, "reversed"}, {CaptionButtonOrder::MacOS, "macos"}, {CaptionButtonOrder::Windows, "windows"}};
+    for (const auto& expected : orders) {
+        auto behavior = manager.behavior(); behavior.captionButtonOrder = expected.order; manager.setBehavior(behavior);
+        const auto snapshot = manager.saveLayout();
+        QCOMPARE(snapshot.value("behavior").toObject().value("captionButtonOrder").toString(), QString::fromLatin1(expected.key));
+        WindowManager restored;
+        QVERIFY(restored.restoreLayout(snapshot).ok);
+        QCOMPARE(restored.behavior().captionButtonOrder, expected.order);
+    }
+    for (const QJsonValue& value : {QJsonValue("mac"), QJsonValue(true), QJsonValue(2)}) {
+        auto invalid = manager.saveLayout(); auto settings = invalid.value("behavior").toObject();
+        settings.insert("captionButtonOrder", value); invalid.insert("behavior", settings);
+        WindowManager rejected;
+        QVERIFY(!rejected.restoreLayout(invalid).ok);
+    }
+    auto missing = manager.saveLayout(); auto settings = missing.value("behavior").toObject();
+    settings.remove("captionButtonOrder"); missing.insert("behavior", settings);
+    WindowManager restored;
+    QVERIFY(restored.restoreLayout(missing).ok);
+    QCOMPARE(restored.behavior().captionButtonOrder, CaptionButtonOrder::Windows);
+}
+
+// Full screen, zen and the four bars show their state; zen and Exit are
+// offered in full screen, and a bar chosen in zen leaves zen with the
+// preferences and that bar shown.
+void ViewStateTest::viewCommandsShowTheirState()
+{
+    WindowManager manager;
+    const auto window = createModelFixture(manager).window;
+    const auto item = [&](const QString& id) { return describeCommandAction(&manager, id, manager.context(window)).value_or(CommandActionDescription{}); };
+    const auto checked = [&](const QString& id) { return item(id).checked.value_or(false); };
+    const QStringList bars{"window.toolbars.toggle", "window.statusBar.toggle", "window.tabBars.toggle", "window.sideBars.toggle"};
+    const QMap<ViewMode, QString> modes{{ViewMode::WindowFullscreen, "window.fullscreen.toggle"},
+        {ViewMode::GroupFullscreen, "window.fullscreen.group"}, {ViewMode::PaneFullscreen, "window.fullscreen.pane"}};
+    for (const auto& id : bars) { QVERIFY(item(id).checkable); QVERIFY(checked(id)); }
+    QVERIFY(item("window.zen.toggle").enabled); QVERIFY(!checked("window.zen.toggle"));
+    QVERIFY(!item("window.fullscreen.exit").enabled);
+    QVERIFY(manager.setToolbarsVisible(window, false)); QVERIFY(manager.setTabBarsVisible(window, false));
+    for (const auto mode : modes.keys()) {
+        QVERIFY(manager.setViewMode(window, mode));
+        for (const auto candidate : modes.keys()) QCOMPARE(checked(modes[candidate]), mode == candidate);
+        QVERIFY(item("window.zen.toggle").enabled); QVERIFY(item("window.fullscreen.exit").enabled);
+    }
+    QVERIFY(!checked(bars[0])); QVERIFY(checked(bars[1])); QVERIFY(!checked(bars[2])); QVERIFY(checked(bars[3]));
+    QVERIFY(manager.setZenMode(window, true));
+    QVERIFY(checked("window.zen.toggle"));
+    for (const auto& id : bars) QVERIFY(!checked(id));
+    QVERIFY(manager.execute(bars[0], {}, window));
+    QVERIFY(!manager.zenMode(window));
+    QCOMPARE(manager.barVisibility(window), (BarVisibility{true, true, false, true}));
+    QVERIFY(checked(bars[0])); QVERIFY(checked(bars[1])); QVERIFY(!checked(bars[2])); QVERIFY(checked(bars[3]));
+    QVERIFY(!checked("window.zen.toggle"));
+}
+
+void ViewStateTest::invalidPaneBarSharingCallsChangeNothing()
+{
+    WindowManager manager;
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, {QStringLiteral("invalid"), {}, {}});
+    const auto snapshot = manager.saveLayout();
+    QVERIFY(!manager.setTabTopBarSharing(QUuid::createUuid(), PaneBarSharing::PerPane));
+    QVERIFY(!manager.setTabBottomBarSharing(QUuid::createUuid(), PaneBarSharing::PerPane));
+    QVERIFY(!manager.setTabTopBarSharing(tab, static_cast<PaneBarSharing>(-1)));
+    QVERIFY(!manager.setTabBottomBarSharing(tab, static_cast<PaneBarSharing>(42)));
+    QCOMPARE(manager.tabOptions(tab).topBarSharing, PaneBarSharing::Shared);
+    QCOMPARE(manager.tabOptions(tab).bottomBarSharing, PaneBarSharing::Shared);
+    QCOMPARE(manager.saveLayout(), snapshot);
+}
+
+// Sizes below the minimum, past the largest, on an unknown edge or tab
+// change nothing and send no notice; nor does the same size again.
+void ViewStateTest::invalidPanelSizesChangeNothing()
+{
+    WindowManager manager;
+    const auto tab = addSideTab(manager, manager.createWindow(), Edge::Left);
+    QVERIFY(manager.setPeekSize(tab, Edge::Left, QSize(345, 235)));
+    const auto before = manager.saveLayout();
+    QSignalSpy changes(&manager, &WindowManager::layoutChanged);
+    for (const auto size : {QSize(139, 170), QSize(250, 99), QSize(-1, -1), QSize(tooLarge, 170)})
+        QVERIFY(!manager.setPeekSize(tab, Edge::Left, size));
+    QVERIFY(!manager.setPeekSize(tab, Edge::Right, QSize(139, 170)));
+    QVERIFY(!manager.setPeekSizePolicy(tab, Edge::Left, {250, 99}));
+    QVERIFY(!manager.setPeekSizePolicy(tab, Edge(-1), {}));
+    const auto unknown = TabId(QUuid::createUuid());
+    QVERIFY(!manager.setPeekSize(unknown, Edge::Left, QSize(300, 200))); QVERIFY(!manager.resetPeekSize(unknown, Edge::Left));
+    QCOMPARE(manager.peekSize(unknown, Edge::Left), QSize());
+    QVERIFY(manager.setPeekSizePolicy(tab, Edge::Left, {345, 235}));
+    QCOMPARE(changes.size(), 0); QCOMPARE(manager.saveLayout(), before);
+}
+
+void ViewStateTest::invalidPanelSizeArgumentsAreAtomic_data()
+{
+    QTest::addColumn<QVariantMap>("args");
+    QTest::newRow("missing-width") << QVariantMap{{"height", 180}};
+    QTest::newRow("missing-height") << QVariantMap{{"width", 320}};
+    QTest::newRow("fraction") << QVariantMap{{"width", 320.5}, {"height", 180}};
+    QTest::newRow("boolean") << QVariantMap{{"width", true}, {"height", 180}};
+    QTest::newRow("numeric-text") << QVariantMap{{"width", "320"}, {"height", 180}};
+    QTest::newRow("null") << QVariantMap{{"width", QVariant()}, {"height", 180}};
+    QTest::newRow("nonfinite") << QVariantMap{{"width", std::numeric_limits<double>::infinity()}, {"height", 180}};
+    QTest::newRow("small-width") << QVariantMap{{"width", 139}, {"height", 180}};
+    QTest::newRow("small-height") << QVariantMap{{"width", 320}, {"height", 99}};
+    QTest::newRow("too-large") << QVariantMap{{"width", tooLarge}, {"height", 180}};
+}
+
+void ViewStateTest::invalidPanelSizeArgumentsAreAtomic()
+{
+    QFETCH(QVariantMap, args);
+    WindowManager manager; const auto window = manager.createWindow();
+    const auto tab = addSideTab(manager, window, Edge::Right); QVERIFY(manager.activateTab(tab));
+    const auto before = manager.saveLayout(); QSignalSpy changes(&manager, &WindowManager::layoutChanged);
+    QVERIFY(!manager.execute("tab.peek.setSize", args, window)); QCOMPARE(manager.saveLayout(), before);
+    QCOMPARE(changes.size(), 0); QCOMPARE(manager.peekSize(tab, Edge::Right), QSize(250, 170));
+}
+
+// The size commands act on the tab they were opened on, not the active
+// one, and are offered only for sidebar tabs.
+void ViewStateTest::panelSizeCommandsUseTheirTabOnly()
+{
+    WindowManager manager;
+    const auto window = manager.createWindow();
+    const auto central = manager.addTab(window, {"Central", "label", {}});
+    const auto first = addSideTab(manager, window, Edge::Left), second = addSideTab(manager, window, Edge::Left);
+    QVERIFY(manager.activateTab(first));
+    auto captured = manager.context(window); captured.group = manager.model().groupForTab(second); captured.tab = second;
+    const auto offered = [&](const QString& id) {
+        const auto action = describeCommandAction(&manager, id, captured);
+        return action && action->visible && action->enabled;
+    };
+    QVERIFY(offered(QStringLiteral("tab.peek.setSize"))); QVERIFY(offered(QStringLiteral("tab.peek.resetSize")));
+    captured.args = {{"width", 335}, {"height", 195}};
+    QVERIFY(manager.commands().execute(QStringLiteral("tab.peek.setSize"), captured));
+    QCOMPARE(manager.peekSize(second, Edge::Left), QSize(335, 195)); QCOMPARE(manager.peekSize(first, Edge::Left), QSize(250, 170));
+    captured.args.clear();
+    QVERIFY(manager.commands().execute(QStringLiteral("tab.peek.resetSize"), captured));
+    QCOMPARE(manager.peekSize(second, Edge::Left), QSize(250, 170)); QCOMPARE(manager.peekSizePolicy(second, Edge::Left), PeekSizePolicy{});
+    QVERIFY(manager.pinTab(second, true));
+    captured.group = manager.model().groupForTab(second);
+    QVERIFY(!offered(QStringLiteral("tab.peek.setSize")));
+    captured.args = {{"width", 335}, {"height", 195}};
+    QVERIFY(!manager.commands().execute(QStringLiteral("tab.peek.setSize"), captured));
+    captured.tab = central; captured.group = manager.model().groupForTab(central); captured.args.clear();
+    QVERIFY(!offered(QStringLiteral("tab.peek.setSize")));
+    QVERIFY(!manager.commands().execute(QStringLiteral("tab.peek.resetSize"), captured));
+}
+
+void ViewStateTest::aPanelSizeNotificationCanSaveAndDeleteTheManager()
+{
+    auto* manager = new WindowManager; QPointer<WindowManager> retained(manager);
+    const auto window = manager->createWindow();
+    const auto tab = manager->addTab(window, {"Side", "label", {}});
+    QVERIFY(manager->moveTabToEdge(tab, Edge::Left));
+    QJsonObject saved;
+    connect(manager, &WindowManager::layoutChanged, this, [&] { saved = manager->saveLayout(); delete manager; });
+    QVERIFY(manager->setPeekSizePolicy(tab, Edge::Left, {330, std::nullopt})); QVERIFY(!retained);
+    LayoutModel model; QVERIFY(model.fromJson(saved.value("model").toObject()));
+    QCOMPARE(model.tab(tab)->verticalPeekSize, (std::optional<PeekSizePolicy>{PeekSizePolicy{330, std::nullopt}}));
+    QVERIFY(!model.tab(tab)->horizontalPeekSize);
+}
+
+void ViewStateTest::viewNotificationsAllowManagerDestruction_data()
+{
+    QTest::addColumn<bool>("zen");
+    QTest::newRow("full screen") << false; QTest::newRow("zen") << true;
+}
+
+void ViewStateTest::viewNotificationsAllowManagerDestruction()
+{
+    QFETCH(bool, zen);
     auto manager = std::make_unique<WindowManager>();
     const auto fixture = createModelFixture(*manager);
-    QPointer<WindowManager> observer(manager.get());
-    QObject::connect(manager.get(), &WindowManager::layoutChanged, qApp, [&] { manager.reset(); });
+    connect(manager.get(), &WindowManager::layoutChanged, qApp, [&] { manager.reset(); });
     auto* raw = manager.get();
-    QVERIFY(raw->setViewMode(fixture.window, ViewMode::WindowFullscreen));
-    QVERIFY(!observer);
+    QVERIFY(zen ? raw->setZenMode(fixture.window, true) : raw->setViewMode(fixture.window, ViewMode::WindowFullscreen));
+    QVERIFY(!manager);
 }
 
 void ViewStateTest::zenFromNormalEntersTheConfiguredScopeAtomically()
@@ -468,14 +731,6 @@ void ViewStateTest::zenDefaultScopePersistsAndRejectsInvalidValues()
     QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(restored.behavior().zenFullscreenMode, ViewMode::WindowFullscreen);
     QVERIFY(restored.model().tab(fixture.tab));
-}
-
-void ViewStateTest::zenEntryNotificationAllowsManagerDestruction()
-{
-    auto manager = std::make_unique<WindowManager>(); const auto fixture = createModelFixture(*manager);
-    QPointer<WindowManager> retained(manager.get());
-    connect(manager.get(), &WindowManager::layoutChanged, qApp, [&] { manager.reset(); });
-    auto* raw = manager.get(); QVERIFY(raw->setZenMode(fixture.window, true)); QVERIFY(!retained);
 }
 
 QTEST_MAIN(ViewStateTest)

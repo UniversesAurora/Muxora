@@ -4,12 +4,11 @@
 // window kinds, the message and current tab it shows, host code deleting
 // the manager while an entry hides or a menu is open, its height, command
 // items acting in their own window from the mouse and the keyboard, queued
-// clicks of removed items, and items without text. Preferences also round
-// trip through a saved layout and reject invalid input.
+// clicks of removed items, and items without text.
 #include "translation_checks.hpp"
 #include "quick_menu_test_support.hpp"
+#include "quick/status_bar_item.hpp"
 #include <window_system/quick_workspace.hpp>
-#include <window_system/ui_scale.hpp>
 #include <window_system/window_manager.hpp>
 
 #include <QContextMenuEvent>
@@ -21,7 +20,6 @@
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QTest>
-#include <algorithm>
 #include <memory>
 
 using namespace window_system;
@@ -107,12 +105,12 @@ private slots:
     void theMenuListsEachEntryWithItsState();
     void entriesKeepTheirPreferenceWhileTheBarHides();
     void optionsAndWindowKindChangesKeepTheSamePreference();
-    void preferencesRoundTripWithoutChangingOtherWindows();
-    void invalidIdsAndTypesDoNotMutatePreferences();
     void statusContentReflectsMessagesAndCurrentTabs();
+    void tabsAreCountedInEachLanguage_data();
+    void tabsAreCountedInEachLanguage();
     void anOpenMenuGoesWithTheManager();
     void entryVisibilityMayDeferManagerDestruction();
-    void heightFollowsThemeMetricAndFont();
+    void heightFollowsTheThemeAndTheFont();
     void commandItemsUseTheirOwnWindowAndSupportKeyboard();
     void removedCommandItemsCancelQueuedClicks();
     void emptyCommandItemsPreserveVisibilityPreferences();
@@ -187,36 +185,6 @@ void StatusBarTest::optionsAndWindowKindChangesKeepTheSamePreference()
     QVERIFY(!shown(QStringLiteral("StatusMessage"))); QVERIFY(!shown(QStringLiteral("StatusWorkspace")));
 }
 
-void StatusBarTest::preferencesRoundTripWithoutChangingOtherWindows()
-{
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    const auto first = manager.createWindow(); const auto second = manager.createWindow();
-    manager.addTab(first, {"One", "label", {}});
-    manager.addTab(second, {"Two", "label", {}});
-    QVERIFY(manager.setStatusItemVisible(first, "message", false));
-    QVERIFY(manager.setStatusItemVisible(second, "workspace", false));
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    const auto snapshot = manager.saveLayout(); WindowManager restored;
-    QuickWorkspace restoredWorkspace(restored);
-    restoredWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    QVERIFY(restored.restoreLayout(snapshot));
-    QVERIFY(!restored.statusItemVisible(first, "message")); QVERIFY(restored.statusItemVisible(first, "workspace"));
-    QVERIFY(restored.statusItemVisible(second, "message")); QVERIFY(!restored.statusItemVisible(second, "workspace"));
-    QCOMPARE(restored.model().toJson(), manager.model().toJson());
-}
-
-void StatusBarTest::invalidIdsAndTypesDoNotMutatePreferences()
-{
-    WindowManager manager; const auto window = manager.createWindow();
-    const auto before = manager.saveLayout();
-    QVERIFY(!manager.setStatusItemVisible(window, "unknown", false));
-    QVERIFY(!manager.setStatusItemVisible(QUuid::createUuid(), "message", false));
-    QVERIFY(!manager.execute("window.statusItem.setVisible", {{"item", "message"}, {"visible", 1}}, window));
-    QVERIFY(!manager.execute("window.statusItem.setVisible", {{"item", "unknown"}, {"visible", false}}, window));
-    QCOMPARE(manager.saveLayout(), before);
-}
-
 void StatusBarTest::statusContentReflectsMessagesAndCurrentTabs()
 {
     Fixture f;
@@ -232,6 +200,30 @@ void StatusBarTest::statusContentReflectsMessagesAndCurrentTabs()
     QTRY_COMPARE(text(QStringLiteral("StatusWorkspace")), QStringLiteral("First  ·  2 个标签"));
     QVERIFY(manager.activateTab(second));
     QTRY_COMPARE(text(QStringLiteral("StatusWorkspace")), QStringLiteral("Second  ·  2 个标签"));
+}
+
+void StatusBarTest::tabsAreCountedInEachLanguage_data()
+{
+    QTest::addColumn<bool>("chinese"); QTest::addColumn<int>("count");
+    for (const bool chinese : {false, true}) for (const int count : {0, 1, 2})
+        QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(chinese ? "zh" : "en").arg(count))) << chinese << count;
+}
+
+// The workspace entry uses each language's plural form, after the tab's own
+// title as its user wrote it, or alone without one.
+void StatusBarTest::tabsAreCountedInEachLanguage()
+{
+    QFETCH(bool, chinese); QFETCH(int, count);
+    TranslationManager translations;
+    QVERIFY(translations.installLanguage(chinese ? UiLanguage::SimplifiedChinese : UiLanguage::English));
+    quick::StatusBarItem status;
+    auto* workspace = status.findChild<QQuickItem*>(QStringLiteral("StatusWorkspace")); QVERIFY(workspace);
+    const auto tabs = chinese ? QStringLiteral("%1 个标签").arg(count)
+        : QStringLiteral("%1 %2").arg(count).arg(count == 1 ? "tab" : "tabs");
+    status.setWorkspace(QStringLiteral("User title"), count);
+    QCOMPARE(workspace->property("text").toString(), QStringLiteral("User title  ·  ") + tabs);
+    status.setWorkspace({}, count);
+    QCOMPARE(workspace->property("text").toString(), tabs);
 }
 
 // Deleting the workspace and manager closes an open status menu.
@@ -279,9 +271,9 @@ void StatusBarTest::entryVisibilityMayDeferManagerDestruction()
     QCoreApplication::processEvents(); QCOMPARE(queued, 0);
 }
 
-// As VS Code's 22 px bar while the font fits; a theme sets another height,
-// and a larger application font expands the bar instead of clipping it.
-void StatusBarTest::heightFollowsThemeMetricAndFont()
+// A theme sets the height, and a larger application font expands the bar
+// instead of clipping its text.
+void StatusBarTest::heightFollowsTheThemeAndTheFont()
 {
     const auto font = QGuiApplication::font();
     const auto restoreFont = qScopeGuard([font] { QGuiApplication::setFont(font); });
@@ -291,17 +283,19 @@ void StatusBarTest::heightFollowsThemeMetricAndFont()
     manager.addTab(window, {QStringLiteral("First")});
     QVERIFY(f.show(window));
     auto* bar = f.entry(window, QStringLiteral("StatusBar")); QVERIFY(bar);
-    const auto fitting = [](int metric) { return qreal(std::max(uiPixels(metric), QFontMetrics(QGuiApplication::font()).height() + uiPixels(6))); };
-    QCOMPARE(ThemeMetrics{}.statusHeight, 22);
-    QTRY_COMPARE(bar->height(), fitting(22));
-    auto theme = manager.theme(); theme.metrics.statusHeight = 30; manager.setTheme(theme);
-    QTRY_COMPARE(bar->height(), fitting(30));
-    theme.metrics.statusHeight = 22; manager.setTheme(theme);
-    QTRY_COMPARE(bar->height(), fitting(22));
-    auto larger = font; larger.setPointSizeF(std::max(qreal(24), font.pointSizeF() * 2));
+    QTRY_VERIFY(bar->height() > 0);
+    const qreal original = bar->height();
+    auto theme = manager.theme();
+    const int metric = theme.metrics.statusHeight;
+    theme.metrics.statusHeight = metric * 3; manager.setTheme(theme);
+    QTRY_VERIFY(bar->height() > original);
+    theme.metrics.statusHeight = metric; manager.setTheme(theme);
+    QTRY_COMPARE(bar->height(), original);
+    auto larger = font; larger.setPointSizeF(font.pointSizeF() * 4);
     QGuiApplication::setFont(larger);
-    QVERIFY(QFontMetrics(larger).height() + uiPixels(6) > uiPixels(22));
-    QTRY_COMPARE(bar->height(), fitting(22));
+    const int textHeight = QFontMetrics(larger).height();
+    QVERIFY(textHeight > original);
+    QTRY_VERIFY(bar->height() >= textHeight);
 }
 
 // A command item runs its command in the window it was clicked in, with

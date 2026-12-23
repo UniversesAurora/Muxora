@@ -173,8 +173,13 @@ void PinnedLayoutTest::nestedRatiosAreIndependentOfOtherRegions()
     const auto first = model.addTabToNewGroup(root, "First", targetGroup, placement); QVERIFY(!first.isNull());
     const auto outer = model.pinnedLayout(root, side);
     QVERIFY(model.setSplitRatio(outer->id, 0.64));
+    const auto resized = model.pinnedLayout(root, side);
     const auto nested = model.addTabToNewGroup(root, "Nested", targetGroup, placement); QVERIFY(!nested.isNull());
     const auto nestedGroup = model.groupForTab(nested);
+    // The split around it is still the same one, and so is its other half.
+    QCOMPARE(model.pinnedLayout(root, side)->id, outer->id);
+    if (placement == Placement::Left || placement == Placement::Top) QCOMPARE(model.pinnedLayout(root, side)->first, resized->first);
+    else QCOMPARE(model.pinnedLayout(root, side)->second, resized->second);
     const auto otherEdge = side == Edge::Bottom ? Edge::Top : Edge::Bottom;
     const auto other = model.addTab(root, "Other side"); QVERIFY(model.moveTabToEdge(other, otherEdge, true));
     const auto secondOther = model.addTabToNewGroup(root, "Other split", model.groupForTab(other), Placement::Right);

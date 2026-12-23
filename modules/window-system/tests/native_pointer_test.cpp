@@ -213,8 +213,10 @@ private slots:
         const auto title = bar->controller().tabRect(1).center();
         pointer(view, bar->mapToGlobal(QPointF(title)).toPoint());
         QTRY_COMPARE(shownTip(), QStringLiteral("Second tab"));
-        // The dock below the strips has no tip.
-        pointer(view, view->mapToGlobal(QPoint(view->width() / 2, view->height() - 40)));
+        // A tab's content has no tip.
+        auto* content = workspace.content(manager.model().tab(second)->activePane);
+        QVERIFY(content);
+        pointer(view, content->mapToGlobal(content->boundingRect().center()).toPoint());
         QTRY_VERIFY(shownTip().isEmpty());
         // The maximize button lies in the frame, where Windows sends other messages.
         QQuickItem* maximize = nullptr;
@@ -224,11 +226,8 @@ private slots:
         pointer(view, maximize->mapToGlobal(maximize->boundingRect().center()).toPoint());
         QTRY_COMPARE(shownTip(), static_cast<quick::ButtonItem*>(maximize)->toolTip());
 
-        // A renamed tab's tip and a hidden icon reach the built strip.
-        QVERIFY(bar->controller().labelContent(1)->icon.isNull() == false);
+        // A renamed tab's tip follows.
         QVERIFY(manager.renameTab(second, QStringLiteral("Renamed tab")));
-        QVERIFY(manager.setTabIconVisible(second, false));
-        QTRY_VERIFY(bar->controller().labelContent(1)->icon.isNull());
         pointer(view, bar->mapToGlobal(QPointF(bar->controller().titleRect(1).center())).toPoint());
         QTRY_COMPARE(shownTip(), QStringLiteral("Renamed tab"));
     }

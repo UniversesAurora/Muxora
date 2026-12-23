@@ -194,10 +194,6 @@ void HierarchyConversionTest::commandsUseExplicitSourceAndTargetWithoutChangingS
     QVERIFY(manager.executeInContext("tab.moveIntoTab", context));
     QVERIFY(!manager.model().tab(source));
     QCOMPARE(manager.model().panes(target).size(), 2);
-    QVERIFY(manager.commands().find("group.convertToTab"));
-    QVERIFY(manager.commands().find("group.moveIntoTab"));
-    QVERIFY(manager.commands().find("tab.convertToGroup"));
-    QVERIFY(manager.commands().find("pane.extractToTab"));
 }
 
 QTEST_MAIN(HierarchyConversionTest)

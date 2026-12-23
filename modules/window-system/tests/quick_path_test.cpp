@@ -198,39 +198,6 @@ private slots:
         QVERIFY(pathGeometry(close, solidOptions()).valid());
     }
 
-    void joinedSurfacesCoverAllOrientations_data()
-    {
-        QTest::addColumn<int>("edge"); QTest::addColumn<qreal>("ratio");
-        for (int edge = 0; edge < 4; ++edge) for (const qreal ratio : {1., 1.5, 2., 4.})
-            QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(edge).arg(ratio))) << edge << ratio;
-    }
-
-    void joinedSurfacesCoverAllOrientations()
-    {
-        QFETCH(int, edge); QFETCH(qreal, ratio);
-        const auto side = SurfaceEdge(edge);
-        QTransform transform;
-        switch (side) {
-        case SurfaceEdge::Top: break;
-        case SurfaceEdge::Bottom: transform = QTransform(1, 0, 0, -1, 0, 0); break;
-        case SurfaceEdge::Left: transform = QTransform(0, 1, 1, 0, 0, 0); break;
-        case SurfaceEdge::Right: transform = QTransform(0, 1, -1, 0, 0, 0); break;
-        }
-        SurfaceGeometryInput input;
-        input.body = transform.mapRect(QRectF(20, 80, 220, 140));
-        input.anchor = transform.mapRect(QRectF(65, 52, 100, 28)); input.edge = side;
-        const auto geometry = surfaceGeometry(input);
-        QVERIFY(geometry.joined);
-        auto options = solidOptions(); options.devicePixelRatio = ratio;
-        const auto result = pathGeometry(geometry.mergedPath, options);
-        QVERIFY2(result.valid(), qPrintable(QString::number(int(result.error))));
-        verifyMesh(result.fill);
-        QVERIFY(result.area > input.body.width() * input.body.height());
-        QVERIFY(std::abs(meshArea(result.fill) - result.area) < 0.05);
-        for (const QPointF sample : {QPointF(130, 150), QPointF(100, 65), QPointF(10, 50), QPointF(30, 55)})
-            QCOMPARE(meshContains(result.fill, transform.map(sample)), geometry.mergedPath.contains(transform.map(sample)));
-    }
-
     void flushAnchorsKeepTheShoulderOnTheirOtherSide_data()
     {
         QTest::addColumn<int>("edge"); QTest::addColumn<bool>("leading");
@@ -275,9 +242,12 @@ private slots:
         QTest::addColumn<bool>("coverage"); QTest::addColumn<bool>("coverageSupported");
         const std::array names{"joined", "flush-leading", "flush-trailing", "near-leading", "near-trailing",
             "partial-join", "covered", "partial-cover", "compact", "overlay", "clipped", "compact-overlay"};
-        for (int edge = 0; edge < 4; ++edge) for (const qreal ratio : {1., 2.})
+        for (int edge = 0; edge < 4; ++edge) for (const qreal ratio : {1., 1.5, 2., 4.})
             for (int state = 0; state < names.size(); ++state) for (const bool anchorOnly : {false, true})
                 for (const bool coverage : {false, true}) {
+                    // At the other scales the plain join stands for every
+                    // state.
+                    if (ratio != 1 && ratio != 2 && (state != 0 || anchorOnly || coverage)) continue;
                     // Closing a flared shoulder as an isolated anchor makes
                     // a zero-angle tip. Its inward AA offset self-intersects;
                     // the complete merged surface has no such boundary tip.

@@ -12,7 +12,7 @@ endif()
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     qt_add_executable(muxora-ssh-hosts-test tests/ssh_hosts_test.cpp)
-    target_link_libraries(muxora-ssh-hosts-test PRIVATE MuxoraSessions Qt6::Test)
+    target_link_libraries(muxora-ssh-hosts-test PRIVATE MuxoraSessions Qt6::Test WindowSystemTestEnvironment)
     set_target_properties(muxora-ssh-hosts-test PROPERTIES AUTOMOC ON)
     target_compile_options(muxora-ssh-hosts-test PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
     add_test(NAME muxora.ssh-hosts COMMAND muxora-ssh-hosts-test

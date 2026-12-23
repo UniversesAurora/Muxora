@@ -6,7 +6,6 @@
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -19,8 +18,8 @@ private slots:
     void requestedLanguageNeedsRestart();
     void missingHostCatalogDoesNotInstallPartialLanguage();
     void customColorNamesRemainContent();
-    void catalogsHaveNoUnfinishedMessages();
-    void sourceLanguageIsEnglish();
+    void embeddedTranslationsMatchTheCatalogs();
+    void englishIsTheDefaultLanguage();
 };
 
 void LocalizationTest::stableLanguageIds()
@@ -77,7 +76,8 @@ void LocalizationTest::customColorNamesRemainContent()
     QCOMPARE(tabColorDisplayName(preset), preset.name);
 }
 
-void LocalizationTest::catalogsHaveNoUnfinishedMessages()
+// The program shows what the editable catalogs say, in each plural form.
+void LocalizationTest::embeddedTranslationsMatchTheCatalogs()
 {
     for (const auto language : {UiLanguage::English, UiLanguage::SimplifiedChinese}) {
         TranslationManager translations;
@@ -85,13 +85,13 @@ void LocalizationTest::catalogsHaveNoUnfinishedMessages()
         const auto path = QDir(translation_test::repositoryPath()).filePath(
             QStringLiteral("modules/window-system/translations/window_system_%1.ts").arg(uiLanguageId(language)));
         const auto catalog = translation_test::readCatalog(path);
-        const auto error = translation_test::validateCatalog(catalog);
-        QVERIFY2(error.isEmpty(), qPrintable(error));
-        // Check the embedded result too, not just the editable catalog.
+        QVERIFY2(catalog.error.isEmpty(), qPrintable(catalog.error));
+        QVERIFY(!catalog.messages.isEmpty());
         for (const auto& message : catalog.messages) {
             const auto context = message.context.toUtf8(), source = message.source.toUtf8(), comment = message.comment.toUtf8();
             for (const int count : (message.plural ? QList<int>{0, 1, 2} : QList<int>{-1})) {
                 const int form = message.plural && language == UiLanguage::English && count != 1 ? 1 : 0;
+                QVERIFY2(form < message.forms.size(), source.constData());
                 auto expected = message.forms[form];
                 if (message.plural) expected.replace(QStringLiteral("%n"), QString::number(count));
                 QCOMPARE(QCoreApplication::translate(context.constData(), source.constData(),
@@ -101,19 +101,11 @@ void LocalizationTest::catalogsHaveNoUnfinishedMessages()
     }
 }
 
-void LocalizationTest::sourceLanguageIsEnglish()
+void LocalizationTest::englishIsTheDefaultLanguage()
 {
     TranslationManager translations;
     QCOMPARE(translations.activeLanguage(), UiLanguage::English);
     QCOMPARE(QCoreApplication::translate("WindowSystem", "Settings"), QStringLiteral("Settings"));
-    for (const auto& language : {QStringLiteral("en"), QStringLiteral("zh_CN")}) {
-        const auto catalog = translation_test::readCatalog(QDir(translation_test::repositoryPath()).filePath(
-            QStringLiteral("modules/window-system/translations/window_system_%1.ts").arg(language)));
-        QVERIFY2(catalog.error.isEmpty(), qPrintable(catalog.error));
-        QCOMPARE(catalog.sourceLanguage, QStringLiteral("en"));
-        for (const auto& message : catalog.messages)
-            QVERIFY2(!message.source.contains(QRegularExpression(QStringLiteral("[\\x{4E00}-\\x{9FFF}]"))), qPrintable(message.source));
-    }
 }
 
 QTEST_MAIN(LocalizationTest)

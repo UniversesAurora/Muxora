@@ -7,7 +7,6 @@
 #include <QGuiApplication>
 #include <QHash>
 #include <QJsonDocument>
-#include <QJsonObject>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -15,11 +14,6 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <memory>
-
-#ifdef Q_OS_WIN
-#include <qt_windows.h>
-#include <psapi.h>
-#endif
 
 using namespace window_system;
 using window_system_lua::ScriptHost;
@@ -78,28 +72,6 @@ lua_runtime::ScriptResult run(ScriptHost &host, QString source, CommandContext c
 }
 TabId addModelTab(WindowManager &manager, WindowId window, QString name = "Editor") {
     return manager.addTab(window, {std::move(name), "test.editor", {}});
-}
-void sample(ScriptHost &host, int generation) {
-    QJsonObject values{{"generation", generation},
-                       {"luaBytes", qint64(host.runtime()->memoryBytes())},
-                       {"luaPeakBytes", qint64(host.runtime()->peakMemoryBytes())},
-                       {"callbacks", host.runtime()->retainedCallbacks()},
-                       {"pendingJobs", host.runtime()->pendingJobs()}};
-#ifdef Q_OS_WIN
-    PROCESS_MEMORY_COUNTERS_EX memory{};
-    memory.cb = sizeof(memory);
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&memory),
-                             sizeof(memory))) {
-        values.insert("privateBytes", qint64(memory.PrivateUsage));
-        values.insert("workingSetBytes", qint64(memory.WorkingSetSize));
-    }
-    DWORD handles = 0;
-    if (GetProcessHandleCount(GetCurrentProcess(), &handles))
-        values.insert("handles", qint64(handles));
-    values.insert("gdiObjects", int(GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS)));
-    values.insert("userObjects", int(GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS)));
-#endif
-    qInfo().noquote() << "LUA_LIFECYCLE" << QJsonDocument(values).toJson(QJsonDocument::Compact);
 }
 } // namespace
 
@@ -177,8 +149,6 @@ end)
             activeTypes = ownedTypes(windows, workspace, scripts.get());
         else if (generation > 4)
             QCOMPARE(ownedTypes(windows, workspace, scripts.get()), activeTypes);
-        if (generation == 4 || generation == 8)
-            sample(*scripts, generation);
     }
     QSignalSpy reset(scripts->runtime(), &lua_runtime::ScriptRuntime::resetFinished);
     scripts->unload();
@@ -189,7 +159,6 @@ end)
     QCOMPARE(scripts->runtime()->pendingJobs(), 0);
     for (const auto &count : scripts->resourceCounts())
         QCOMPARE(count.toLongLong(), 0);
-    sample(*scripts, 0);
     scripts.reset();
     settle();
     QCOMPARE(ownedTypes(windows, workspace), originalTypes);

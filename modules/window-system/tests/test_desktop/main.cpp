@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Runs a test program on a Windows desktop of its own:
-//   window-system-test-desktop [--input] <program> [arguments]
+//   window-system-test-desktop [--input] [--scale <factor>] <program> [arguments]
 // Its windows never show on the user's desktop, and no other program can take
 // their activation, so several such programs can run at once. The real pointer
 // exists only on the user's desktop: with --input the program runs there, and
-// the pointer returns to its place afterwards.
+// the pointer returns to its place afterwards. With --scale the program's
+// windows have that scale whatever the user's display is set to.
 #include <windows.h>
+#include <shellscalingapi.h>
 #include <cstdio>
+#include <cwchar>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -25,6 +29,17 @@ wchar_t* afterFirstArgument(wchar_t* line)
         if (*line == L'"') quoted = !quoted;
     while (*line == L' ' || *line == L'\t') ++line;
     return line;
+}
+
+// Qt multiplies its own factor with the display's scale.
+bool setScale(const wchar_t* wanted)
+{
+    UINT dpi = 0, vertical = 0;
+    const HMONITOR primary = MonitorFromPoint({}, MONITOR_DEFAULTTOPRIMARY);
+    if (FAILED(GetDpiForMonitor(primary, MDT_EFFECTIVE_DPI, &dpi, &vertical))) return false;
+    wchar_t factor[32];
+    std::swprintf(factor, std::size(factor), L"%.17g", std::wcstod(wanted, nullptr) * USER_DEFAULT_SCREEN_DPI / dpi);
+    return SetEnvironmentVariableW(L"QT_SCALE_FACTOR", factor);
 }
 
 // A window behind all others, as the shell has on the user's desktop. When
@@ -70,10 +85,16 @@ void waitFor(HANDLE process)
 
 int wmain(int count, wchar_t** arguments)
 {
-    const bool input = count > 1 && std::wstring_view(arguments[1]) == L"--input";
+    int next = 1;
     wchar_t* command = afterFirstArgument(GetCommandLineW());
-    if (input) command = afterFirstArgument(command);
-    if (!*command) { std::fputs("usage: window-system-test-desktop [--input] <program> [arguments]\n", stderr); return 125; }
+    const auto take = [&] { command = afterFirstArgument(command); return arguments[next++]; };
+    const bool input = next < count && std::wstring_view(arguments[next]) == L"--input" && take();
+    const wchar_t* scale = nullptr;
+    if (next + 1 < count && std::wstring_view(arguments[next]) == L"--scale") { take(); scale = take(); }
+    if (!*command) {
+        std::fputs("usage: window-system-test-desktop [--input] [--scale <factor>] <program> [arguments]\n", stderr);
+        return 125;
+    }
 
     SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
     // A display that is off signals no refresh, and Qt would wait for one
@@ -82,6 +103,7 @@ int wmain(int count, wchar_t** arguments)
     SetEnvironmentVariableW(L"QT_D3D_NO_VBLANK_THREAD", L"1");
     std::wstring name = L"window-system-test-" + std::to_wstring(GetCurrentProcessId());
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (scale && !setScale(scale)) return fail("setting the scale");
     POINT pointer{};
     if (input) {
         // Refused while the session is locked: the test could not move it.

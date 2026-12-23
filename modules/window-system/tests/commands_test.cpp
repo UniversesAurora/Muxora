@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT
 // The command catalog and running commands, without windows: adding,
-// removing and binding commands, what a command is told, and callbacks that
-// remove their command, the catalog or the manager.
+// removing and binding commands, what a command is told, sequences of
+// commands, the values conditions see, and callbacks that remove their
+// command, the catalog or the manager.
 #include "fake_window_presenter.hpp"
 
+#include <QPointer>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
 #include <memory>
+#include <utility>
 
 using namespace window_system;
 
@@ -17,6 +20,20 @@ Command command(const QString& id, std::function<bool(const CommandContext&)> ru
 {
     return {id, id, QStringLiteral("Test"), shortcut, {}, std::move(run)};
 }
+struct Fixture {
+    WindowId window;
+    TabId tab;
+};
+Fixture createFixture(WindowManager& manager)
+{
+    Fixture fixture;
+    fixture.window = manager.createWindow();
+    fixture.tab = manager.addTab(fixture.window, {"Editor", "test.editor", {}});
+    return fixture;
+}
+// What runCommands takes.
+QVariantMap batch(QVariantList commands) { return {{"commands", std::move(commands)}}; }
+QVariant step(const QString& id, QVariantMap args = {}) { return QVariantMap{{"command", id}, {"args", std::move(args)}}; }
 } // namespace
 
 class CommandsTest final : public QObject {
@@ -150,6 +167,338 @@ private slots:
         QCOMPARE(notifications, 0); QCOMPARE(registry.bindings("one")[0].sequence, QKeySequence("Ctrl+1"));
         QVERIFY(registry.setBindingsBatch({{"one", {{QKeySequence("Ctrl+3"), {}}}}, {"two", {{QKeySequence("Ctrl+4"), {}}}}}));
         QCOMPARE(notifications, 1); QVERIFY(complete);
+    }
+
+    void aCommandMayDestroyItsManager()
+    {
+        auto manager = std::make_unique<WindowManager>();
+        const auto window = manager->createWindow();
+        QVERIFY(manager->commands().add(command("test.destroy", [&](const CommandContext&) { manager.reset(); return false; })));
+        auto* raw = manager.get();
+        QVERIFY(!raw->execute("test.destroy", {}, window)); QVERIFY(!manager);
+    }
+
+    void conditionsAreCheckedAndStoredInOneSpelling()
+    {
+        CommandRegistry registry;
+        for (const auto& id : {QStringLiteral("one"), QStringLiteral("two")})
+            QVERIFY(registry.add({id, id, "Test", {}, {}, [](const CommandContext&) { return true; }}));
+        const QKeySequence key("Ctrl+K");
+        QVERIFY(!registry.setBindingsBatch({{"one", {{key}}}, {"two", {{key, {}, "a &&"}}}}));
+        QVERIFY(registry.bindings("one").isEmpty());
+        QString error;
+        QVERIFY(!normalizedWhen("a &&", &error));
+        QVERIFY(!error.isEmpty());
+        // The same keys under another condition are another binding; the same
+        // condition written differently is not.
+        QVERIFY(registry.setBindings("one", {{key, {}, "a&&b"}, {key, {}, " (a) &&  b"}, {key, {}, "c"}}));
+        QCOMPARE(registry.bindings("one").size(), 2);
+        QCOMPARE(registry.bindings("one").first().when, QString("a && b"));
+        QVERIFY(!registry.setBindings("one", {{key, {}, "a"}, {key, {{"n", 1}}, "a"}}));
+    }
+
+    void findSurvivesRemovalInTheMiddle()
+    {
+        CommandRegistry registry;
+        const auto add = [&registry](const QString& id) {
+            return registry.add({id, id, "Test", {}, {}, [](const CommandContext&) { return true; }});
+        };
+        QVERIFY(add(QStringLiteral("custom.a")));
+        QVERIFY(add(QStringLiteral("custom.b")));
+        QVERIFY(add(QStringLiteral("custom.c")));
+        QVERIFY(registry.remove(QStringLiteral("custom.b")));
+
+        const auto* command = registry.find(QStringLiteral("custom.c"));
+        QVERIFY(command);
+        QCOMPARE(command->id, QStringLiteral("custom.c"));
+        QCOMPARE(command->title, QStringLiteral("custom.c"));
+        QVERIFY(!registry.find(QStringLiteral("custom.b")));
+
+        QStringList ids;
+        for (const auto& entry : registry.commands()) ids.append(entry.id);
+        QCOMPARE(ids, (QStringList{QStringLiteral("runCommands"), QStringLiteral("custom.a"),
+                                   QStringLiteral("custom.c")}));
+    }
+
+    void multipleBindingsRetainArgumentsAndPrimaryCompatibility()
+    {
+        CommandRegistry registry;
+        QVariantMap received;
+        QVERIFY(registry.add({"host", "Host", "Test", QKeySequence("Ctrl+Q"), {},
+                              [&](const CommandContext& context) { received = context.args; return true; }}));
+        QCOMPARE(registry.bindings("host"), (QVector<CommandBinding>{{QKeySequence("Ctrl+Q"), {}}}));
+        QVERIFY(registry.addBinding("host", {QKeySequence("Ctrl+K, A, 1"), {{"mode", "second"}}}));
+        QCOMPARE(registry.bindings("host").size(), 2);
+        QCOMPARE(registry.find("host")->shortcut, QKeySequence("Ctrl+Q"));
+        QVERIFY(registry.removeBinding("host", 0));
+        QCOMPARE(registry.find("host")->shortcut, QKeySequence("Ctrl+K, A, 1"));
+        CommandContext context;
+        context.args = registry.bindings("host").first().args;
+        QVERIFY(registry.execute("host", context));
+        QCOMPARE(received, (QVariantMap{{"mode", "second"}}));
+        QVERIFY(registry.setShortcut("host", QKeySequence("Ctrl+W")));
+        QCOMPARE(registry.bindings("host"), (QVector<CommandBinding>{{QKeySequence("Ctrl+W"), {}}}));
+        QVERIFY(registry.setShortcut("host", {}));
+        QVERIFY(registry.bindings("host").isEmpty());
+        QVERIFY(registry.find("host")->shortcut.isEmpty());
+    }
+
+    void bindingValidationIsAtomicAndNotifiesOnlyChanges()
+    {
+        CommandRegistry registry;
+        QVERIFY(registry.add({"host", "Host", "Test", {}, {}, [](const CommandContext&) { return true; }}));
+        int changes = 0;
+        registry.setBindingsChangedHandler([&] { ++changes; });
+        const CommandBinding binding{QKeySequence("Ctrl+K, 2"), {{"number", 2}}};
+        QVERIFY(registry.setBindings("host", {binding, binding}));
+        QCOMPARE(registry.bindings("host"), (QVector<CommandBinding>{binding}));
+        QCOMPARE(changes, 1);
+        QVERIFY(registry.setBindings("host", {binding}));
+        QCOMPARE(changes, 1);
+        QVERIFY(!registry.addBinding("host", {binding.sequence, {{"number", 3}}}));
+        QVERIFY(!registry.addBinding("host", {{}, {}}));
+        QVERIFY(!registry.setBindings("missing", {binding}));
+        QVERIFY(!registry.removeBinding("host", 1));
+        QCOMPARE(registry.bindings("host"), (QVector<CommandBinding>{binding}));
+        QCOMPARE(changes, 1);
+    }
+
+    void bindingSignalsCanDestroyTheManager()
+    {
+        auto manager = std::make_unique<WindowManager>();
+        QPointer<WindowManager> guarded(manager.get());
+        connect(manager.get(), &WindowManager::commandsChanged, this, [&] { manager.reset(); });
+        QVERIFY(!manager->commands().setShortcut("runCommands", QKeySequence("Ctrl+Alt+7")));
+        QVERIFY(!guarded);
+    }
+
+    void callbacksCanMutateOrDestroyTheRegistry()
+    {
+        auto registry = std::make_unique<CommandRegistry>();
+        QVERIFY(registry->add({"grow", "Grow", "Test", {}, [&](const CommandContext&) {
+            for (int i = 0; i < 100; ++i) registry->add({QString::number(i), "Added", "Test", {}, {}, [](const CommandContext&) { return true; }});
+            return true;
+        }, [](const CommandContext&) { return true; }}));
+        QVERIFY(registry->execute("grow", {}));
+        QVERIFY(registry->add({"destroy", "Destroy", "Test", {}, [&](const CommandContext&) { registry.reset(); return true; },
+                              [](const CommandContext&) { QTest::qFail("Execution after registry destruction", __FILE__, __LINE__); return true; }}));
+        QVERIFY(!registry->execute("destroy", {})); QVERIFY(!registry);
+        registry = std::make_unique<CommandRegistry>();
+        QVERIFY(registry->add({"destroy", "Destroy", "Test", {}, {}, [&](const CommandContext&) { registry.reset(); return true; }}));
+        QVERIFY(!registry->execute("destroy", {})); QVERIFY(!registry);
+    }
+
+    void capturedContextIsRecheckedAfterEnabledCallbacks()
+    {
+        WindowManager manager;
+        const auto fixture = createFixture(manager);
+        const auto captured = manager.context(fixture.window);
+        const auto remaining = manager.addTab(fixture.window, {"Remaining", "test.editor", {}});
+        int executions = 0;
+        int closedTargets = 0;
+        QVERIFY(manager.commands().add({"host.closeDuringValidation", "Close during validation", "Test", {},
+            [&](const CommandContext& target) {
+                // Closing refreshes menus, which may query this predicate again
+                // for another active tab. Mutate only the captured target once.
+                if (target.tab == captured.tab && closedTargets == 0) {
+                    ++closedTargets;
+                    return manager.closeTab(target.tab);
+                }
+                return true;
+            },
+            [&](const CommandContext&) { ++executions; return true; }}));
+        QVERIFY(!manager.executeInContext("host.closeDuringValidation", captured));
+        QCOMPARE(executions, 0);
+        QCOMPARE(closedTargets, 1);
+        QVERIFY(!manager.model().tab(fixture.tab));
+        QVERIFY(manager.model().tab(remaining));
+    }
+
+    void directTabCommandsKeepTheirOwnContextContract()
+    {
+        WindowManager manager;
+        const auto fixture = createFixture(manager);
+        auto selected = manager.context(fixture.window);
+        const auto other = manager.addTab(fixture.window, {"Other", "test.editor", {}});
+        selected.tab = other;
+        int executions = 0;
+        TabId target;
+        QVERIFY(manager.commands().add({"host.tabOnly", "Tab only", "Test", {},
+            [&](const CommandContext& context) { return manager.model().tab(context.tab) != nullptr; },
+            [&](const CommandContext& context) { target = context.tab; ++executions; return true; }}));
+        QVERIFY(manager.commands().execute("host.tabOnly", selected));
+        QCOMPARE(target, other);
+        QCOMPARE(executions, 1);
+        // An old pane from another tab is invalid for captured UI execution even
+        // though this direct, tab-scoped command deliberately does not use it.
+        QVERIFY(!manager.executeInContext("host.tabOnly", selected));
+        QCOMPARE(executions, 1);
+    }
+
+    void compositeCommandsRetainTargetsAndUseIndividualArguments()
+    {
+        CommandRegistry registry;
+        CommandContext original{QUuid::createUuid(), QUuid::createUuid(), QUuid::createUuid(), QUuid::createUuid(), {}};
+        QVector<CommandContext> received;
+        for (const auto& id : {QStringLiteral("one"), QStringLiteral("two")})
+            QVERIFY(registry.add({id, id, "Test", {}, {}, [&](const CommandContext& context) { received.append(context); return true; }}));
+        original.args = batch({"one", step("runCommands", batch({step("two", {{"value", 42}})}))});
+        QVERIFY(registry.execute("runCommands", original));
+        QCOMPARE(received.size(), 2);
+        for (const auto& context : received) {
+            QCOMPARE(context.window, original.window); QCOMPARE(context.group, original.group);
+            QCOMPARE(context.tab, original.tab); QCOMPARE(context.pane, original.pane);
+        }
+        QVERIFY(received[0].args.isEmpty());
+        QCOMPARE(received[1].args, (QVariantMap{{"value", 42}}));
+    }
+
+    void malformedCompositeDescriptionsHaveNoSideEffects()
+    {
+        CommandRegistry registry;
+        int calls = 0;
+        QVERIFY(registry.add({"one", "One", "Test", {}, {}, [&](const CommandContext&) { ++calls; return true; }}));
+        for (const auto& args : {QVariantMap{}, batch({}), QVariantMap{{"commands", "one"}},
+                                batch({"one", 42}), batch({"one", QVariantMap{{"command", "one"}, {"args", 42}}}),
+                                batch({"one", QVariantMap{{"command", 42}}}), batch({"one", ""})}) {
+            CommandContext context; context.args = args;
+            QVERIFY(!registry.execute("runCommands", context));
+            QCOMPARE(calls, 0);
+        }
+    }
+
+    void compositeFailureAndDisabledCommandsStopTheSequence()
+    {
+        CommandRegistry registry;
+        QStringList seen;
+        QVERIFY(registry.add({"one", "One", "Test", {}, {}, [&](const CommandContext&) { seen << "one"; return true; }}));
+        QVERIFY(registry.add({"fail", "Fail", "Test", {}, {}, [&](const CommandContext&) { seen << "fail"; return false; }}));
+        QVERIFY(registry.add({"disabled", "Disabled", "Test", {}, [](const CommandContext&) { return false; },
+                              [&](const CommandContext&) { seen << "disabled"; return true; }}));
+        for (const auto& middle : {QStringLiteral("fail"), QStringLiteral("disabled"), QStringLiteral("missing")}) {
+            seen.clear(); CommandContext context; context.args = batch({"one", middle, "one"});
+            QVERIFY(!registry.execute("runCommands", context));
+            QCOMPARE(seen, middle == "fail" ? QStringList({"one", "fail"}) : QStringList({"one"}));
+        }
+    }
+
+    void compositeDepthCapacityAndReentrantCyclesAreBounded()
+    {
+        CommandRegistry registry;
+        int calls = 0;
+        QVERIFY(registry.add({"one", "One", "Test", {}, {}, [&](const CommandContext&) { ++calls; return true; }}));
+        QVariantMap args = batch({"one"});
+        for (int i = 0; i < 17; ++i) args = batch({step("runCommands", args)});
+        CommandContext context; context.args = args;
+        QVERIFY(!registry.execute("runCommands", context)); QCOMPARE(calls, 0);
+        QVariantList bounded;
+        for (int i = 0; i < 256; ++i) bounded.append("one");
+        context.args = batch(bounded);
+        QVERIFY(registry.execute("runCommands", context)); QCOMPARE(calls, 256);
+        calls = 0;
+        QVariantList oversized;
+        for (int i = 0; i < 257; ++i) oversized.append("one");
+        context.args = batch(oversized);
+        QVERIFY(!registry.execute("runCommands", context)); QCOMPARE(calls, 0);
+        QVERIFY(registry.add({"cycle", "Cycle", "Test", {}, {}, [&](const CommandContext& target) {
+            ++calls; return registry.execute("cycle", target);
+        }}));
+        QVERIFY(!registry.execute("cycle", {})); QCOMPARE(calls, 1);
+        // Failure unwinds the invocation, so an independent later call still works.
+        QVERIFY(registry.execute("one", {})); QCOMPARE(calls, 2);
+    }
+
+    void compositeFirstStepRespectsItsCapturedContext()
+    {
+        WindowManager manager;
+        const auto fixture = createFixture(manager);
+        auto captured = manager.context(fixture.window);
+        const auto other = manager.addTab(fixture.window, {"Other", "test.editor", {}});
+        QVector<TabId> received;
+        QVERIFY(manager.commands().add({"record", "Record", "Test", {}, {}, [&](const CommandContext& target) {
+            received.append(target.tab); return true;
+        }}));
+        captured.args = batch({"record", "record"});
+        QVERIFY(manager.executeInContext("runCommands", captured));
+        QCOMPARE(received, (QVector<TabId>{fixture.tab, other}));
+    }
+
+    void compositeCommandsAbortWhenTheirSourceWindowDisappears()
+    {
+        WindowManager manager;
+        const auto fixture = createFixture(manager), other = createFixture(manager);
+        int secondCalls = 0;
+        QVERIFY(manager.commands().add({"remove", "Remove", "Test", {}, {}, [&](const CommandContext& target) {
+            return manager.requestCloseWindow(target.window);
+        }}));
+        QVERIFY(manager.commands().add({"second", "Second", "Test", {}, {}, [&](const CommandContext&) { ++secondCalls; return true; }}));
+        QVERIFY(!manager.execute("runCommands", batch({"remove", "second"}), fixture.window));
+        QCOMPARE(secondCalls, 0); QVERIFY(!manager.model().window(fixture.window));
+        QVERIFY(manager.model().window(other.window));
+    }
+
+    void compositesCloseTheNewlyFocusedGroup()
+    {
+        FakeWindowPresenter presenter;
+        WindowManager manager;
+        manager.setPresenter(&presenter);
+        const auto fixture = createFixture(manager);
+        const auto group = manager.model().groupForTab(fixture.tab);
+        const auto next = manager.addTab(fixture.window, {"Right", "test.editor", {}});
+        QVERIFY(!next.isNull());
+        QVERIFY(manager.moveTab(next, group, Placement::Right));
+        presenter.groups = {{group, QRect(0, 0, 100, 100)}, {manager.model().groupForTab(next), QRect(100, 0, 100, 100)}};
+        QVERIFY(manager.activateTab(fixture.tab));
+        QVERIFY(manager.execute("runCommands", batch({"workspace.focusGroup.right", "workspace.closeTab"}), fixture.window));
+        QVERIFY(manager.model().tab(fixture.tab));
+        QVERIFY(!manager.model().tab(next));
+        manager.setPresenter(nullptr);
+    }
+
+    void contextKeysDescribeTheTarget()
+    {
+        WindowManager manager;
+        const auto window = manager.createWindow();
+        const auto first = manager.addTab(window, {"One", "terminal", {}});
+        const auto second = manager.addTab(window, {"Two", "files", {}});
+        QVERIFY(!manager.splitPane(second, manager.model().tab(second)->activePane, Placement::Right).isNull());
+        const auto floating = manager.createWindow(WindowKind::Floating);
+        manager.addTab(floating, {"Four", "terminal", {}});
+
+        CommandContext target = manager.context(window);
+        auto keys = manager.contextKeys(target);
+        QCOMPARE(keys.value("windowKind").toString(), QString("workbench"));
+        QCOMPARE(keys.value("groupLocation").toString(), QString("central"));
+        QCOMPARE(keys.value("viewMode").toString(), QString("normal"));
+        QCOMPARE(keys.value("tabCount").toInt(), 2);
+        QCOMPARE(keys.value("paneCount").toInt(), 2);
+        QCOMPARE(keys.value("groupCount").toInt(), 1);
+        QCOMPARE(keys.value("contentType").toString(), manager.paneOptions(target.pane).contentType);
+        QCOMPARE(keys.value("zenMode"), QVariant(false));
+        QCOMPARE(keys.value("keybindingSequencePending"), QVariant(false));
+
+        target.tab = first; target.pane = manager.model().tab(first)->activePane;
+        keys = manager.contextKeys(target);
+        QCOMPARE(keys.value("contentType").toString(), QString("terminal"));
+        QCOMPARE(keys.value("paneCount").toInt(), 1);
+        QCOMPARE(manager.contextKeys(manager.context(floating)).value("windowKind").toString(), QString("floating"));
+        QVERIFY(!manager.contextKeys({}).contains("windowKind"));
+    }
+
+    void onlyNamedPlainContextValuesUpToTheLimitAreKept()
+    {
+        WindowManager manager;
+        for (const auto& name : {QString(), QString("1a"), QString("a b"), QString("a\n"), QString("ä"), QString(65, 'a')})
+            QVERIFY2(!manager.setContextKey(name, true), qPrintable(name));
+        QVERIFY(manager.setContextKey(QString(64, 'a'), true));
+        QVERIFY(!manager.setContextKey("map", QVariantMap{}));
+        QVERIFY(manager.setContextKey("list", QStringList{"x"}));
+        for (int i = 2; i < 256; ++i) QVERIFY(manager.setContextKey(QString("k%1").arg(i), i));
+        QVERIFY(!manager.setContextKey("more", 1));
+        QVERIFY(manager.setContextKey("k2", 0));
+        QVERIFY(manager.setContextKey("k2", {}));
+        QVERIFY(!manager.contextKeys({}).contains("k2"));
+        QVERIFY(manager.setContextKey("more", 1));
     }
 };
 

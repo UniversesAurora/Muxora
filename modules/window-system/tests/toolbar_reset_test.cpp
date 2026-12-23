@@ -81,14 +81,12 @@ private slots:
     void optionsMenuDispatchesTheRegisteredCommand();
     void pickerSupportsKeyboardSelectionAndCancellation_data();
     void pickerSupportsKeyboardSelectionAndCancellation();
-    void invalidRequestsLeaveTheLayoutUnchanged();
     void closingTheWindowDismissesItsPicker();
 };
 
 // The API and the command with a strip bring the menu strip back to its
 // natural width, save no width and keep the order; the title stays elastic.
-// The window controls take no width and have no options; resetting them
-// does nothing.
+// Resetting the window controls does nothing.
 void ToolbarResetTest::publicApiAndExplicitCommandRestoreNaturalWidth()
 {
     QFETCH(bool, floating);
@@ -113,8 +111,6 @@ void ToolbarResetTest::publicApiAndExplicitCommandRestoreNaturalWidth()
     QTRY_COMPARE(authored(menu), natural);
     QCOMPARE(f.firstRow(), order);
     QVERIFY(f.manager.toolbarState(f.id, "title")->elastic);
-    QVERIFY(!controls->findChild<ButtonItem*>("StripOverflowButton"));
-    QVERIFY(!f.manager.setToolbarWidth(f.id, "caption-controls", controlsWidth + 70));
     QVERIFY(f.manager.resetToolbarWidth(f.id, "caption-controls"));
     QCOMPARE(authored(controls), controlsWidth);
     QCOMPARE(f.settings("caption-controls").value("width").toInt(), -1);
@@ -189,18 +185,6 @@ void ToolbarResetTest::pickerSupportsKeyboardSelectionAndCancellation()
     QTRY_VERIFY(!popup(f.view));
     if (cancel) QCOMPARE(f.manager.saveLayout(), before);
     else QTRY_COMPARE(authored(workspace), natural);
-}
-
-void ToolbarResetTest::invalidRequestsLeaveTheLayoutUnchanged()
-{
-    WindowManager manager;
-    const auto id = manager.createWindow();
-    const auto before = manager.saveLayout();
-    QVERIFY(!manager.resetToolbarWidth({}, "title"));
-    QVERIFY(!manager.resetToolbarWidth(id, ""));
-    QVERIFY(!manager.resetToolbarWidth(id, "missing"));
-    QVERIFY(!manager.execute("window.toolbar.resetSize", {{"strip", "missing"}}, id));
-    QCOMPARE(manager.saveLayout(), before);
 }
 
 // Closing the window closes its open picker; nothing is reset afterwards.

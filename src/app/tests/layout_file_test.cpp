@@ -2,14 +2,11 @@
 #include "layout_file.hpp"
 
 #include <window_system/window_manager.hpp>
-#include <window_system/quick_workspace.hpp>
 
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QQuickItem>
-#include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -20,14 +17,11 @@ namespace {
 QJsonObject savedLayout()
 {
     WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
     manager.addTab(window, {"First", "label", {}});
     manager.addTab(window, {"Second", "label", {}});
     auto appearance = manager.tabAppearance(); appearance.maximumTitleWidth = 321;
     if (!manager.setTabAppearance(appearance)) return {};
-    if (!QTest::qWaitFor([&] { return workspace.window(window) != nullptr; })) return {};
     return manager.saveLayout();
 }
 

@@ -53,6 +53,13 @@ private slots:
         LocalProgram program{profile->commandLine + options, home.path()};
         program.environment.insert(u"HOME"_s, home.path());
         prepareShell(program, {}, true);
+        if (shell == u"powershell" || shell == u"pwsh") {
+            // Its history is the user's, wherever the home directory is.
+            const auto start = u" -Command \""_s;
+            const qsizetype at = program.commandLine.indexOf(start);
+            QVERIFY2(at >= 0, qPrintable(program.commandLine));
+            program.commandLine.insert(at + start.size(), u"Set-PSReadLineOption -HistorySaveStyle SaveNothing; "_s);
+        }
         SharedTerminal terminal({}, {});
         QByteArray output;
         std::mutex mutex;
@@ -86,6 +93,7 @@ private slots:
         QVERIFY2(!text().contains(u"133;"), qPrintable(text())); // Nothing of it shows.
         transport->write((change.arg(QDir::toNativeSeparators(there)) + u'\r').toUtf8());
         QTRY_COMPARE_WITH_TIMEOUT(directory(), QDir(there).canonicalPath(), 10000);
+        QTRY_COMPARE(count("\x1b]133;B"), 2);
         QCOMPARE(count("\x1b]133;A"), 2); // Once for each prompt.
         if (shell == u"git-bash") {
             QVERIFY(text().contains(u"mine> "_s)); // The user's own files still count.
@@ -118,15 +126,22 @@ private slots:
         QVERIFY(program.environment == before);
     }
 
+    void canBeTurnedOff_data()
+    {
+        QTest::addColumn<QString>("command");
+        QTest::newRow("cmd") << u"C:\\Windows\\System32\\cmd.exe"_s;
+        QTest::newRow("PowerShell") << u"\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo"_s;
+        QTest::newRow("Git Bash") << u"\"C:\\Program Files\\Git\\bin\\bash.exe\" -i -l"_s;
+        QTest::newRow("WSL") << u"wsl.exe -d Debian --cd ~"_s;
+    }
     void canBeTurnedOff()
     {
-        for (const TerminalProfile& profile : detectProfiles(SystemProbe())) {
-            LocalProgram program{profile.commandLine, {}};
-            const QProcessEnvironment before = program.environment;
-            prepareShell(program, {}, false);
-            QCOMPARE(program.commandLine, profile.commandLine);
-            QVERIFY(program.environment == before);
-        }
+        QFETCH(QString, command);
+        LocalProgram program{command, {}};
+        const QProcessEnvironment before = program.environment;
+        prepareShell(program, {}, false);
+        QCOMPARE(program.commandLine, command);
+        QVERIFY(program.environment == before);
     }
 };
 

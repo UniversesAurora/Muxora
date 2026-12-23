@@ -5,7 +5,7 @@ if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
 endif()
 option(LUA_RUNTIME_BUILD_TESTS "Build Lua runtime automated tests" ${BUILD_TESTING})
-find_package(Qt6 6.9 REQUIRED COMPONENTS Core LinguistTools)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core LinguistTools)
 
 if(NOT TARGET Muxora::Lua)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/lua"
@@ -54,6 +54,6 @@ endif()
 
 if(LUA_RUNTIME_BUILD_TESTS)
     enable_testing()
-    find_package(Qt6 6.9 REQUIRED COMPONENTS Test)
+    find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
     add_subdirectory(tests)
 endif()

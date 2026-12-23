@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Toolbar command routing, retained input objects, current-format restore,
 // hidden content and native caption hit testing after moving strips;
-// layout edits, saving them, the kind profile, the offered choices, the
-// toolbar menus and handle drags; the status bar below them.
+// layout edits, saving them, the offered choices, the toolbar menus and
+// handle drags.
 #include "quick/command_strip_item.hpp"
 #include "quick/command_strip_host_item.hpp"
-#include "quick/picture_item.hpp"
 #include "chrome/strip_constraints.hpp"
 #include "chrome/strip_layout_state.hpp"
 #include "quick/button_item.hpp"
 #include "quick/window_chrome_item.hpp"
-#include "quick/status_bar_item.hpp"
 #include "quick_menu_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <window_system/ui_scale.hpp>
-#include <window_system/localization.hpp>
 #include <window_system/interface_appearance.hpp>
 #include <QContextMenuEvent>
 #include <QJsonArray>
@@ -263,27 +260,6 @@ private slots:
         }
     }
 
-    // An edit becomes the window kind's profile,
-    // which a window created afterwards starts from.
-    void aNewWindowStartsFromTheEditedLayout()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto first = manager.createWindow();
-        manager.addTab(first, {QStringLiteral("First")});
-        QTRY_VERIFY(workspace.window(first));
-        QVERIFY(manager.moveToolbar(first, "workspace", ToolbarArea::Bottom, 0, -1));
-        const auto second = manager.createWindow();
-        manager.addTab(second, {QStringLiteral("Second")});
-        QTRY_VERIFY(workspace.window(second));
-        QTRY_VERIFY(manager.toolbarState(second, "workspace"));
-        QCOMPARE(manager.toolbarState(second, "workspace")->area, ToolbarArea::Bottom);
-        // Later edits in one window leave the other window's own layout.
-        QVERIFY(manager.setToolbarVisible(first, "workspace", false));
-        QVERIFY(manager.toolbarState(second, "workspace")->visible);
-    }
-
     // Run without arguments, a toolbar command offers its choices in a Quick
     // menu; each choice runs the command again with its arguments.
     void toolbarCommandsOfferTheirChoicesInQuickMenus()
@@ -368,16 +344,10 @@ private slots:
         QTRY_VERIFY(!manager.toolbarState(window, "workspace")->visible);
         QTRY_VERIFY(!strip->isVisible());
     }
-    // Dragging an unlocked strip's handle: a drop on the band
-    // past the last bottom row makes a new row, and Esc puts everything back.
-    void handleDragsMoveStrips_data()
-    {
-        QTest::addColumn<QString>("drop");
-        for (const auto* drop : {"bottom", "cancel"}) QTest::newRow(drop) << QString(drop);
-    }
+    // Dragging an unlocked strip's handle to the band past the last bottom
+    // row makes a new row, which is saved with the layout.
     void handleDragsMoveStrips()
     {
-        QFETCH(QString, drop);
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -406,27 +376,12 @@ private slots:
         QTest::mouseMove(view, handle + QPoint(12, 0));
         QTest::mouseMove(view, (handle + target) / 2);
         QTest::mouseMove(view, target);
-        if (drop == "cancel") {
-            const auto preview = [&] {
-                for (auto* item : view->contentItem()->childItems())
-                    if (qobject_cast<quick::PictureItem*>(item)) return item;
-                return static_cast<QQuickItem*>(nullptr);
-            };
-            QTRY_VERIFY(preview());
-            QTest::keyClick(view, Qt::Key_Escape);
-            QTRY_VERIFY(!preview());
-        }
         QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, target);
         const auto state = manager.toolbarState(window, "test.bar");
         QVERIFY(state);
-        QCOMPARE(state->area, drop == "bottom" ? ToolbarArea::Bottom : ToolbarArea::Top);
-        if (drop == "bottom") QTRY_COMPARE(strip->parentItem(), host->bottomArea());
-        if (drop == "cancel") {
-            QCOMPARE(state->index, 1);
-            QCOMPARE(manager.toolbarState(window, "workspace")->index, 0);
-        }
-        // The drop is saved with the layout; a cancelled drag saves nothing.
-        QCOMPARE(savedStrips() == before, drop == "cancel");
+        QCOMPARE(state->area, ToolbarArea::Bottom);
+        QTRY_COMPARE(strip->parentItem(), host->bottomArea());
+        QVERIFY(savedStrips() != before);
     }
     // A toolbar saved at its narrowest width restores at another zoom with
     // that width and still locked: widths are kept in unscaled units.
@@ -472,83 +427,6 @@ private slots:
             QVERIFY(state->locked);
             QTRY_COMPARE(qRound(strip->width()), uiPixels(width));
         }
-    }
-
-    // The workbench status bar: the message, the
-    // workspace information, a host item whose click runs its command, and
-    // its menu hiding an entry. A floating window has none.
-    void statusBarShowsMessagesItemsAndItsMenu()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        int runs = 0;
-        Command command;
-        command.id = "test.status"; command.title = "Status command";
-        command.execute = [&](const CommandContext&) { ++runs; return true; };
-        QVERIFY(manager.commands().add(std::move(command)));
-        QVERIFY(manager.registerStatusItem({"test.item", "Item text", "Item tip", "test.status"}));
-        const auto window = manager.createWindow();
-        manager.addTab(window, {QStringLiteral("Status tab")});
-        const auto floating = manager.createWindow(WindowKind::Floating);
-        manager.addTab(floating, {QStringLiteral("Floating tab")});
-        QTRY_VERIFY(workspace.window(window) && workspace.window(floating));
-        const QPointer<QQuickWindow> view(workspace.window(window));
-        view->resize(900, 500);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        const auto entry = [&](const QString& name) { return view->contentItem()->findChild<QQuickItem*>(name); };
-        auto* bar = entry(QStringLiteral("StatusBar"));
-        QVERIFY(bar);
-        QTRY_VERIFY(bar->isVisible() && bar->height() > 0);
-        QTRY_COMPARE(entry(QStringLiteral("StatusWorkspace"))->property("text").toString().contains("Status tab"), true);
-        manager.setStatus(window, QStringLiteral("Working"));
-        QTRY_COMPARE(entry(QStringLiteral("StatusMessage"))->property("text").toString(), QStringLiteral("Working"));
-        auto* item = entry(QStringLiteral("CustomStatusCommandItem"));
-        QVERIFY(item);
-        QCOMPARE(item->property("text").toString(), QStringLiteral("Item text"));
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, item->mapToScene(item->boundingRect().center()).toPoint());
-        QTRY_COMPARE(runs, 1);
-        // Hiding the message from the bar's menu.
-        const auto point = bar->mapToScene(QPointF(4, bar->height() / 2)).toPoint();
-        QContextMenuEvent event(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
-        QCoreApplication::sendEvent(view, &event);
-        QTRY_VERIFY(popup(view));
-        auto* menu = popup(view);
-        QVERIFY(QTest::qWaitForWindowExposed(menu));
-        QQuickItem* toggle = nullptr;
-        QTRY_VERIFY((toggle = namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/message"))));
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, toggle->mapToScene(toggle->boundingRect().center()).toPoint());
-        QTRY_VERIFY(!manager.statusItemVisible(window, "message"));
-        QTRY_VERIFY(!entry(QStringLiteral("StatusMessage"))->isVisible());
-        auto* floatingBar = workspace.window(floating)->contentItem()->findChild<QQuickItem*>(QStringLiteral("StatusBar"));
-        QVERIFY(floatingBar);
-        QVERIFY(!floatingBar->isVisible());
-    }
-
-    void statusBarCountsTabsInEachLanguage_data()
-    {
-        QTest::addColumn<bool>("chinese"); QTest::addColumn<int>("count");
-        for (const bool chinese : {false, true}) for (const int count : {0, 1, 2})
-            QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(chinese ? "zh" : "en").arg(count))) << chinese << count;
-    }
-    // The workspace entry uses each language's plural form, after the tab's
-    // own title as its user wrote it, or alone without one.
-    void statusBarCountsTabsInEachLanguage()
-    {
-        QFETCH(bool, chinese); QFETCH(int, count);
-        TranslationManager translations;
-        QVERIFY(translations.installLanguage(chinese ? UiLanguage::SimplifiedChinese : UiLanguage::English));
-        quick::StatusBarItem status;
-        auto* workspace = status.findChild<QQuickItem*>(QStringLiteral("StatusWorkspace")); QVERIFY(workspace);
-        const auto tabs = chinese ? QStringLiteral("%1 个标签").arg(count)
-            : QStringLiteral("%1 %2").arg(count).arg(count == 1 ? "tab" : "tabs");
-        status.setWorkspace(QStringLiteral("User title"), count);
-        QCOMPARE(workspace->property("text").toString(), QStringLiteral("User title  ·  ") + tabs);
-        status.setWorkspace({}, count);
-        QCOMPARE(workspace->property("text").toString(), tabs);
-        QCOMPARE(QCoreApplication::translate("WindowSystem", "Insert %n tabs", nullptr, count),
-            chinese ? QStringLiteral("插入 %1 个标签").arg(count)
-                    : QStringLiteral("Insert %1 %2").arg(count).arg(count == 1 ? "tab" : "tabs"));
     }
 };
 

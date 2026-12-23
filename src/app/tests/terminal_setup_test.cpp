@@ -3,7 +3,6 @@
 // the clipboard is the user's.
 #include "terminal_setup.hpp"
 
-#include "platform/windows/system_probe.hpp"
 #include "terminal/terminal_pane.hpp"
 
 #include <terminal_view/terminal_view.hpp>
@@ -49,12 +48,26 @@ class TerminalSetupTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        prompt_ = qgetenv("PROMPT");
+        qputenv("PROMPT", "$P$G");
+    }
+    void cleanupTestCase()
+    {
+        if (prompt_.isNull())
+            qunsetenv("PROMPT");
+        else
+            qputenv("PROMPT", prompt_);
+    }
     void init()
     {
         directory_ = std::make_unique<QTemporaryDir>();
         manager_ = std::make_unique<WindowManager>();
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
-        terminals_ = new TerminalSetup(*manager_, *workspace_, {detectProfiles(SystemProbe()), {}, directory_->path(), {}});
+        // Without what the user has cmd run at its start.
+        const TerminalProfile cmd{u"cmd"_s, u"cmd"_s, u"\"%1\\System32\\cmd.exe\" /d"_s.arg(systemRoot_)};
+        terminals_ = new TerminalSetup(*manager_, *workspace_, {{cmd}, {}, directory_->path(), {}});
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
         tab_ = open();
@@ -109,15 +122,15 @@ private slots:
         QVERIFY(manager_->execute(u"terminal.addProfile"_s));
         QTRY_VERIFY(dialog(u"AddProfileDialog"_s));
         auto* window = dialog(u"AddProfileDialog"_s);
-        const auto fill = [window](const char* text) {
+        const auto fill = [window](const QByteArray& text) {
             QTRY_VERIFY(window->activeFocusItem());
-            for (const char* c = text; *c; ++c)
-                QTest::keyClick(window, *c);
+            for (const char c : text)
+                QTest::keyClick(window, c);
             QTest::keyClick(window, Qt::Key_Tab);
         };
         fill("Mine");
-        fill("cmd.exe /k set MINE");
-        fill("C:/Windows");
+        fill("cmd.exe /d /k set MINE");
+        fill(QDir::fromNativeSeparators(systemRoot_).toLatin1());
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(terminals_->creationMenu().size(), before.size() + 2);
         QVERIFY(terminals_->creationMenu().at(before.size()).isEmpty()); // In a group of its own.
@@ -126,7 +139,7 @@ private slots:
         const auto tab = manager_->context().tab;
         QCOMPARE(manager_->model().tab(tab)->title, u"Mine"_s);
         QTRY_VERIFY(terminal(tab));
-        QTRY_VERIFY(text(tab).contains(u"C:\\Windows>"_s));
+        QTRY_VERIFY(text(tab).contains(systemRoot_ + u'>', Qt::CaseInsensitive));
 
         QVERIFY(manager_->execute(u"terminal.duplicateProfile"_s));
         QTRY_VERIFY(dialog(u"AddProfileDialog"_s));
@@ -189,7 +202,7 @@ private slots:
         const PaneId pane = manager_->model().panes(tab_).first();
         QTRY_VERIFY(!directory(pane).isEmpty());
         type(tab_, u"cd /d %SystemRoot%\\System32"_s);
-        const QString expected = qEnvironmentVariable("SystemRoot") + u"\\System32"_s;
+        const QString expected = systemRoot_ + u"\\System32"_s;
         QTRY_VERIFY(directory(pane).compare(expected, Qt::CaseInsensitive) == 0);
         const PaneId split = manager_->splitPane(tab_, pane, Placement::Right);
         QTRY_VERIFY(terminal(split) && text(split).contains(expected + u'>', Qt::CaseInsensitive));
@@ -202,13 +215,13 @@ private slots:
         // Then a profile's own directory comes before the user's.
         QFile own(directory_->filePath(u"terminals/own.json"_s));
         QVERIFY(QDir().mkpath(QFileInfo(own).absolutePath()) && own.open(QIODevice::WriteOnly));
-        own.write(R"({"commandLine": "cmd.exe", "startingDirectory": "%SystemRoot%"})");
+        own.write(R"({"commandLine": "cmd.exe /d", "startingDirectory": "%SystemRoot%"})");
         own.close();
         QTRY_VERIFY(terminals_->creationMenu().contains(QString()));
         QVERIFY(manager_->setPaneState(pane, {{u"profile"_s, u"own:own"_s}, {u"directory"_s, u"C:\\no such directory"_s}}));
         QVERIFY(manager_->restoreLayout(manager_->saveLayout()).ok);
         QTRY_VERIFY(terminal(pane)
-                    && text(pane).contains(u'\n' + qEnvironmentVariable("SystemRoot") + u'>', Qt::CaseInsensitive));
+                    && text(pane).contains(u'\n' + systemRoot_ + u'>', Qt::CaseInsensitive));
     }
 
     void opensLinks()
@@ -232,15 +245,6 @@ private slots:
         QTest::keyClick(dialog(u"OpenLinkDialog"_s), Qt::Key_Return);
         QTRY_COMPARE(opened.size(), 3);
         QCOMPARE(opened.last(), u"catcher:x"_s);
-    }
-
-    void restoresAsANewShell()
-    {
-        const auto saved = manager_->saveLayout();
-        QVERIFY(manager_->restoreLayout(saved).ok);
-        QTRY_VERIFY(terminal(tab_));
-        QTRY_VERIFY(text(tab_).contains(u'>'));
-        QVERIFY(terminal(tab_)->session().running());
     }
 
 private:
@@ -282,6 +286,8 @@ private:
         return nullptr;
     }
 
+    const QString systemRoot_ = qEnvironmentVariable("SystemRoot");
+    QByteArray prompt_;
     std::unique_ptr<QTemporaryDir> directory_;
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;

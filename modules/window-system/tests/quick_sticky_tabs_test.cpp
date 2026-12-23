@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Sticky tabs in a Quick strip (tab strip design 5): compact and shrunk
-// sticky tabs share one narrower width, stay at the viewport's start while
-// the other tabs scroll in a single row, and take their own row when asked.
-// Exact widths, colors and the compact tile's icon are appearance and are
-// not checked here. Dimensions: sizing x single/separate row x one/several
-// rows.
+// sticky tabs stay at the viewport's start while the other tabs scroll in a
+// single row, and take their own row when asked, under clicks, the wheel and
+// drops. Their layout is in sticky-tab-strip; exact widths, colors and the
+// compact tile's icon are appearance and are not checked here.
 #include "quick_settle.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/button_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/tab_bar_item.hpp"
-#include "style/tab_label_geometry.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
@@ -79,40 +77,15 @@ class QuickStickyTabsTest final : public QObject {
 private slots:
     void initTestCase() { QGuiApplication::setQuitOnLastWindowClosed(false); }
 
-    // Compact and shrunk sticky tabs share one width, narrower than their
-    // natural one; normal ones keep theirs. The other tabs follow without
-    // a gap at their natural width, and an unstuck tab gets its own back.
-    // A press at a compact tile's trailing end selects it: it has no
-    // unstick action there.
-    void sizedStickyTabsShareTheirWidth_data()
+    void aPressAtACompactTilesEndSelectsIt()
     {
-        QTest::addColumn<StickyTabSizing>("sizing");
-        QTest::newRow("normal") << StickyTabSizing::Normal;
-        QTest::newRow("compact") << StickyTabSizing::Compact;
-        QTest::newRow("shrink") << StickyTabSizing::Shrink;
-    }
-    void sizedStickyTabsShareTheirWidth()
-    {
-        QFETCH(StickyTabSizing, sizing);
-        Strip s(sized(sizing), {900, 240}, 4, 2);
+        Strip s(sized(StickyTabSizing::Compact), {900, 240}, 4, 2);
         QVERIFY(s.show());
-        const auto& strip = s.strip();
-        const int width = strip.tabRect(0).width();
-        if (sizing == StickyTabSizing::Normal) QVERIFY(width >= strip.naturalTabWidth(0));
-        else { QVERIFY(width < strip.naturalTabWidth(0)); QCOMPARE(strip.tabRect(1).width(), width); }
-        QCOMPARE(strip.tabRect(1).left(), strip.tabRect(0).right() + 1);
-        QCOMPARE(strip.tabRect(2).width(), strip.naturalTabWidth(2));
-        QCOMPARE(strip.tabRect(2).left(), strip.tabRect(1).right() + 1);
-        if (sizing == StickyTabSizing::Compact) {
-            QVERIFY(s.manager.activateTab(s.tabs[2])); settle();
-            s.click({strip.tabRect(0).right() - 4, strip.tabRect(0).center().y()});
-            QTRY_COMPARE(s.active(), s.tabs[0]);
-            QVERIFY(s.manager.isTabSticky(s.tabs[0]));
-        }
-        QVERIFY(s.manager.setTabSticky(s.tabs[1], false));
-        QTRY_COMPARE(s.strip().stickyCount(), 1);
-        QCOMPARE(s.index(s.tabs[1]), 1);
-        QCOMPARE(strip.tabRect(1).width(), strip.naturalTabWidth(1));
+        QVERIFY(s.manager.activateTab(s.tabs[2])); settle();
+        const auto tile = s.strip().tabRect(0);
+        s.click({tile.right() - 4, tile.center().y()});
+        QTRY_COMPARE(s.active(), s.tabs[0]);
+        QVERIFY(s.manager.isTabSticky(s.tabs[0]));
     }
 
     // Shrunk sticky titles have a limit of their own: the regular clipping
@@ -249,73 +222,6 @@ private slots:
         const qreal twoRows = s.group->tabBar()->height();
         for (int index = 0; index < 3; ++index) QVERIFY(s.manager.setTabSticky(s.tabs[index], false));
         QTRY_COMPARE(s.group->tabBar()->height(), twoRows - row);
-    }
-
-    // In a narrow strip, a single sticky row scrolls on its own and leaves
-    // the other row's position; with several rows the sticky tabs wrap on
-    // rows of their own, and compact ones fit on one.
-    void aSeparateStickyRowScrollsOrWrapsOnItsOwn()
-    {
-        auto appearance = sized(StickyTabSizing::Normal); appearance.stickyTabsOnSeparateRow = true;
-        Strip s(appearance, {260, 240}, 6, 3);
-        QVERIFY(s.show());
-        const auto& strip = s.strip();
-        const int row = strip.metrics().rowHeight;
-        QCOMPARE(strip.contentTabRect(2).top(), strip.contentTabRect(0).top());
-        QCOMPARE(strip.contentTabRect(3).top(), strip.contentTabRect(0).top() + row);
-        QVERIFY(strip.isOverflowing());
-        const int regular = strip.scrollOffset();
-        QVERIFY(s.scroll(strip.tabRect(0).center(), -120));
-        QCOMPARE(strip.scrollOffset(), regular);
-        QVERIFY(strip.stickyScrollOffset() > 0);
-        appearance.multiline = appearance.stickyMultiline = true; QVERIFY(s.manager.setTabAppearance(appearance));
-        QTRY_VERIFY(strip.contentTabRect(2).top() > strip.contentTabRect(0).top());
-        QVERIFY(strip.contentTabRect(3).top() > strip.contentTabRect(2).top());
-        appearance.stickySizing = StickyTabSizing::Compact; QVERIFY(s.manager.setTabAppearance(appearance));
-        QTRY_COMPARE(strip.contentTabRect(2).top(), strip.contentTabRect(0).top());
-        QCOMPARE(strip.contentTabRect(3).top(), strip.contentTabRect(0).top() + row);
-    }
-
-    // Full sticky rows wrap within the viewport and the new-tab buttons
-    // follow the few other tabs on the next row: nothing overflows.
-    void fullStickyRowsDoNotMakeTheStripScroll()
-    {
-        auto appearance = sized(StickyTabSizing::Shrink); appearance.stickyTabsOnSeparateRow = true;
-        appearance.showNewTabButton = true; appearance.multiline = appearance.stickyMultiline = true;
-        Strip s(appearance, {8 * tabBarTabWidth({0, 0, defaultShrinkStickyTitleWidth}) + 40, 500}, 14, 12);
-        QVERIFY(s.show());
-        const auto& strip = s.strip();
-        QVERIFY(strip.tabRect(11).top() > strip.tabRect(0).top());
-        QCOMPARE(strip.tabRect(12).top(), strip.tabRect(11).top() + strip.metrics().rowHeight);
-        QCOMPARE(strip.tabRect(12).left(), strip.tabRect(0).left());
-        auto* create = s.group->findChild<ButtonItem*>("NewTabButton"); QVERIFY(create && create->isVisible());
-        const int createCenter = int(create->mapToItem(s.group->tabBar(), create->boundingRect().center()).y());
-        QVERIFY(createCenter >= strip.tabRect(13).top() && createCenter <= strip.tabRect(13).bottom());
-        QVERIFY(!strip.isOverflowing());
-    }
-
-    // Collapsed rows show the sticky row and the active tab's row; choosing
-    // a sticky tab keeps that row. Expanding shows every row, sticky first.
-    void collapsedRowsKeepTheStickyRowShown()
-    {
-        auto appearance = sized(StickyTabSizing::Normal); appearance.stickyTabsOnSeparateRow = true;
-        appearance.multiline = appearance.stickyMultiline = true;
-        appearance.showAllRows = appearance.stickyShowAllRows = false;
-        appearance.rowExpansion = TabRowExpansion::Push; appearance.wheelExpandRows = true;
-        Strip s(appearance, {500, 300}, 20, 2);
-        QVERIFY(s.show());
-        const auto& strip = s.strip();
-        const int row = strip.metrics().rowHeight, top = strip.tabRect(0).top();
-        QVERIFY(s.manager.activateTab(s.tabs[17]));
-        QTRY_COMPARE(strip.tabRect(17).top(), top + row);
-        QVERIFY(strip.tabRect(2).isEmpty() || strip.tabRect(2).top() == top + row);
-        QVERIFY(strip.hiddenTabs() > 0);
-        QVERIFY(s.manager.activateTab(s.tabs[1])); settle();
-        QCOMPARE(strip.tabRect(17).top(), top + row);
-        QVERIFY(s.scroll(strip.tabRect(1).center(), -120));
-        QTRY_VERIFY(strip.expanded());
-        QCOMPARE(strip.hiddenTabs(), 0);
-        QCOMPARE(strip.tabRect(1).top(), top); QCOMPARE(strip.tabRect(2).top(), top + row);
     }
 };
 

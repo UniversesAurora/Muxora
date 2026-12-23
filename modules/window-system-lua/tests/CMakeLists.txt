@@ -1,16 +1,13 @@
 qt_add_executable(window-system-lua-test script_host_test.cpp)
-target_link_libraries(window-system-lua-test PRIVATE WindowSystemLua::Host Qt6::Test)
+target_link_libraries(window-system-lua-test PRIVATE WindowSystemLua::Host Qt6::Test WindowSystemTestEnvironment)
 set_target_properties(window-system-lua-test PROPERTIES AUTOMOC ON)
 add_test(NAME window-system.lua COMMAND window-system-lua-test
     -o ${CMAKE_CURRENT_BINARY_DIR}/script-host-results.txt,txt)
 set_tests_properties(window-system.lua PROPERTIES LABELS widget)
 
 qt_add_executable(window-system-lua-lifecycle-test script_lifecycle_test.cpp)
-target_link_libraries(window-system-lua-lifecycle-test PRIVATE WindowSystemLua::Host WindowSystemQuick Qt6::Test)
+target_link_libraries(window-system-lua-lifecycle-test PRIVATE WindowSystemLua::Host WindowSystemQuick Qt6::Test WindowSystemTestEnvironment)
 set_target_properties(window-system-lua-lifecycle-test PROPERTIES AUTOMOC ON)
-if(WIN32)
-    target_link_libraries(window-system-lua-lifecycle-test PRIVATE psapi)
-endif()
 # Scripts with real windows: reload resources, keyboard, window state and panels.
 window_system_add_desktop_test(window-system.lua-lifecycle window-system-lua-lifecycle-test desktop
     -o ${CMAKE_CURRENT_BINARY_DIR}/script-lifecycle-results.txt,txt)

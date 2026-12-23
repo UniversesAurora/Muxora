@@ -118,33 +118,6 @@ private slots:
         }
     }
 
-    void sharedContentChangesOnlyWithItsSourceAndOutlivesTheBar()
-    {
-        auto bar = std::make_unique<TabStripController>(defaultTheme(), stripEnvironment());
-        TabAppearance policy; policy.showNumbers = true;
-        TabColorPreset preset; preset.id = QStringLiteral("custom"); policy.colors = {preset};
-        bar->setAppearance(policy, TabBarPlacement::Top);
-        bar->addTab({}, QStringLiteral("First")); bar->addTab({}, QStringLiteral("Second"));
-        const auto first = bar->labelContent(0), second = bar->labelContent(1);
-        QCOMPARE(bar->labelContent(0), first);
-        bar->setCurrentIndex(1);
-        QCOMPARE(bar->labelContent(0), first);
-        bar->setTabText(0, QStringLiteral("Edited"));
-        const auto edited = bar->labelContent(0);
-        QVERIFY(edited != first); QCOMPARE(first->title, QStringLiteral("First"));
-        QCOMPARE(bar->labelContent(1), second);
-        bar->setTabIcon(0, iconFor(QStringLiteral("files")));
-        QVERIFY(!bar->labelContent(0)->icon.isNull()); QVERIFY(edited->icon.isNull());
-        TabRecord record; record.colorId = preset.id; bar->setTabMetadata(0, record);
-        const auto retained = bar->labelContent(0);
-        QVERIFY(retained->preset); QCOMPARE(retained->preset->id, preset.id);
-        QCOMPARE(bar->tabPreset(0), &*retained->preset);
-        bar.reset();
-        QCOMPARE(retained->title, QStringLiteral("Edited"));
-        QCOMPARE(retained->number, QStringLiteral("1"));
-        QVERIFY(!retained->style->closeIcon.isNull());
-    }
-
     void contentTracksIndexFontDirectionAndPlacement()
     {
         TabStripController bar(defaultTheme(), stripEnvironment());

@@ -83,8 +83,8 @@ class SshShellTransportTest : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase() { userKnownHosts_ = userKnownHosts(); }
-    void cleanupTestCase() { QCOMPARE(userKnownHosts(), userKnownHosts_); }
+    void initTestCase() { userServers_ = userServers(); }
+    void cleanupTestCase() { QCOMPARE(userServers(), userServers_); }
     void init()
     {
         directory_ = std::make_unique<QTemporaryDir>();
@@ -378,10 +378,19 @@ private slots:
     }
 
 private:
-    static QByteArray userKnownHosts()
+    // Those the user trusts that a test server could be, as the user may
+    // connect to others meanwhile.
+    static QByteArrayList userServers()
     {
+        QByteArrayList servers;
         QFile file(QDir::homePath() + u"/.ssh/known_hosts"_s);
-        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        if (file.open(QIODevice::ReadOnly)) {
+            for (const QByteArray& line : file.readAll().split('\n')) {
+                if (line.startsWith("[127.0.0.1]:"))
+                    servers << line;
+            }
+        }
+        return servers;
     }
     void serve(const SshTestServer::Accepts& accepts)
     {
@@ -416,7 +425,7 @@ private:
         return result;
     }
 
-    QByteArray userKnownHosts_;
+    QByteArrayList userServers_;
     std::unique_ptr<QTemporaryDir> directory_;
     std::unique_ptr<SshTestServer> server_;
 };

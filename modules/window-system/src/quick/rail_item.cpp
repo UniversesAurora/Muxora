@@ -5,7 +5,7 @@
 #include "path_item.hpp"
 #include "rail_button_item.hpp"
 #include "size_limits.hpp"
-#include "style/frame_motion.hpp"
+#include "system_animations.hpp"
 #include <window_system/ui_scale.hpp>
 
 #include <QPainterPath>
@@ -301,7 +301,7 @@ void RailItem::relayout(const ScrollAnchor& anchor)
 void RailItem::scrollByWheel(QPoint delta, bool smooth)
 {
     const int distance = vertical_ ? (delta.y() ? delta.y() : delta.x()) : (delta.x() ? delta.x() : delta.y());
-    if (!smooth || !motionAnimationsEnabled() || !window()) { motion_.stopAt(offset_); setOffset(offset_ - distance); return; }
+    if (!smooth || !systemAnimationsEnabled() || !window()) { motion_.stopAt(offset_); setOffset(offset_ - distance); return; }
     motion_.scrollBy(-distance, offset_, 0, maximumOffset(), clock_.nsecsElapsed());
     scheduleMotion();
 }

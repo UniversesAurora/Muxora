@@ -2,10 +2,10 @@
 // Auto-hide panel sizes on Quick windows. Dimensions: the rail's edge, the
 // handle dragged (inner edge, along the rail, corner), live changes and
 // resets per tab, pinned extents apart from panel sizes, sizes larger than
-// the window, moving and restoring a tab, invalid input, the size commands
-// and dialog, and a host that deletes everything from a content callback.
+// the window, moving and restoring a tab, the size dialog, and a host that
+// deletes everything from a content callback. Invalid sizes and the size
+// commands are in view-state.
 #include "translation_checks.hpp"
-#include "commands/menu_description.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/peek_item.hpp"
 #include "quick/rail_button_item.hpp"
@@ -24,16 +24,12 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <algorithm>
-#include <limits>
 #include <memory>
 
 using namespace window_system;
 using namespace quick_menu_test;
 
 namespace {
-
-// One past the largest size a window may take.
-constexpr int tooLarge = 1 << 24;
 
 // Host content that can run code when the panel resizes it.
 class Content final : public QQuickItem {
@@ -113,11 +109,10 @@ struct Fixture {
     std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     WindowId window;
-    int creations = 0;
 
     Fixture()
     {
-        workspace->setContentFactory([this](const TabOptions&, PaneId) { ++creations; return new Content; });
+        workspace->setContentFactory([](const TabOptions&, PaneId) { return new Content; });
         window = manager->createWindow(WindowKind::Workbench, {QStringLiteral("Main"), windowSize()});
         manager->addTab(window, {QStringLiteral("Central")});
     }
@@ -432,14 +427,12 @@ private slots:
     }
 
     // Sizes go with the tab to another window and side, are saved and
-    // restored, and reset per orientation. A restore with a fractional size
-    // fails before making content and keeps the live one.
+    // restored, and reset per orientation.
     void sizesMoveAndRestoreWithTheTab()
     {
         Fixture f;
         auto& manager = *f.manager;
         const auto tab = f.side(Edge::Left);
-        const auto pane = manager.model().tab(tab)->activePane;
         QTRY_VERIFY(f.content(tab));
         const QPointer<Content> content = f.content(tab);
         QVERIFY(manager.setPeekSizePolicy(tab, Edge::Left, {340, std::nullopt}));
@@ -453,8 +446,7 @@ private slots:
 
         WindowManager restored;
         QuickWorkspace workspace(restored);
-        int creations = 0;
-        workspace.setContentFactory([&](const TabOptions&, PaneId) { ++creations; return new Content; });
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new Content; });
         QVERIFY(restored.restoreLayout(saved));
         QCOMPARE(restored.peekSize(tab, Edge::Bottom), QSize(250, 205));
         QCOMPARE(restored.peekSizePolicy(tab, Edge::Right), (PeekSizePolicy{340, std::nullopt}));
@@ -475,116 +467,11 @@ private slots:
             QCOMPARE(record.value("horizontalPeekSize").toObject(), QJsonObject{});
             QCOMPARE(record.value("verticalPeekSize").toObject(), (QJsonObject{{"width", 340}}));
         }
-        QTRY_VERIFY(workspace.content(pane));
-        const QPointer<QQuickItem> live = workspace.content(pane);
-        const int made = creations;
-        const auto before = restored.saveLayout();
-        for (const auto* field : {"verticalPeekSize", "horizontalPeekSize"}) {
-            auto malformed = saved; auto model = malformed.value("model").toObject();
-            auto records = model.value("tabs").toArray();
-            for (int index = 0; index < records.size(); ++index) {
-                auto record = records[index].toObject();
-                if (TabId(record.value("id").toString()) != tab) continue;
-                record.insert(field, QJsonObject{{"width", 320.5}, {"height", 180}});
-                records[index] = record;
-            }
-            model.insert("tabs", records); malformed.insert("model", model);
-            QVERIFY(!restored.restoreLayout(malformed));
-            QCoreApplication::processEvents();
-            QCOMPARE(creations, made); QCOMPARE(restored.saveLayout(), before);
-            QCOMPARE(workspace.content(pane), live.data());
-        }
-    }
-
-    // Sizes below the minimum, past the largest, on an unknown edge or tab
-    // change nothing: no notice, the same layout, panel and content. Setting
-    // the same size again sends no notice either.
-    void invalidSizesChangeNothing()
-    {
-        Fixture f;
-        auto& manager = *f.manager;
-        const auto tab = f.side(Edge::Left);
-        QVERIFY(manager.setPeekSize(tab, Edge::Left, QSize(345, 235)));
-        QVERIFY(f.show());
-        QPointer<quick::PeekItem> panel = f.open(tab); QVERIFY(panel);
-        const QPointer<Content> content = f.content(tab); QVERIFY(content);
-        QTRY_COMPARE(panel->size().toSize(), QSize(345, 235));
-        const auto geometry = area(panel);
-        const auto before = manager.saveLayout();
-        QSignalSpy changes(&manager, &WindowManager::layoutChanged);
-        for (const auto size : {QSize(139, 170), QSize(250, 99), QSize(-1, -1), QSize(tooLarge, 170)})
-            QVERIFY(!manager.setPeekSize(tab, Edge::Left, size));
-        QVERIFY(!manager.setPeekSize(tab, Edge::Right, QSize(139, 170)));
-        QVERIFY(!manager.setPeekSizePolicy(tab, Edge::Left, {250, 99}));
-        QVERIFY(!manager.setPeekSizePolicy(tab, Edge(-1), {}));
-        const auto unknown = TabId(QUuid::createUuid());
-        QVERIFY(!manager.setPeekSize(unknown, Edge::Left, QSize(300, 200))); QVERIFY(!manager.resetPeekSize(unknown, Edge::Left));
-        QCOMPARE(manager.peekSize(unknown, Edge::Left), QSize());
-        QCoreApplication::processEvents();
-        QCOMPARE(changes.size(), 0); QCOMPARE(manager.saveLayout(), before);
-        QCOMPARE(f.peek(), panel.data()); QCOMPARE(area(panel), geometry); QCOMPARE(f.content(tab), content.data());
-        QVERIFY(manager.setPeekSizePolicy(tab, Edge::Left, {345, 235})); QCOMPARE(changes.size(), 0);
-    }
-
-    void invalidCommandArgumentsAreAtomic_data()
-    {
-        QTest::addColumn<QVariantMap>("args");
-        QTest::newRow("missing-width") << QVariantMap{{"height", 180}};
-        QTest::newRow("missing-height") << QVariantMap{{"width", 320}};
-        QTest::newRow("fraction") << QVariantMap{{"width", 320.5}, {"height", 180}};
-        QTest::newRow("boolean") << QVariantMap{{"width", true}, {"height", 180}};
-        QTest::newRow("numeric-text") << QVariantMap{{"width", "320"}, {"height", 180}};
-        QTest::newRow("null") << QVariantMap{{"width", QVariant()}, {"height", 180}};
-        QTest::newRow("nonfinite") << QVariantMap{{"width", std::numeric_limits<double>::infinity()}, {"height", 180}};
-        QTest::newRow("small-width") << QVariantMap{{"width", 139}, {"height", 180}};
-        QTest::newRow("small-height") << QVariantMap{{"width", 320}, {"height", 99}};
-        QTest::newRow("too-large") << QVariantMap{{"width", tooLarge}, {"height", 180}};
-    }
-
-    void invalidCommandArgumentsAreAtomic()
-    {
-        QFETCH(QVariantMap, args);
-        WindowManager manager; const auto window = manager.createWindow();
-        const auto tab = manager.addTab(window, {"Side", "label", {}});
-        QVERIFY(manager.moveTabToEdge(tab, Edge::Right)); QVERIFY(manager.activateTab(tab));
-        const auto before = manager.saveLayout(); QSignalSpy changes(&manager, &WindowManager::layoutChanged);
-        QVERIFY(!manager.execute("tab.peek.setSize", args, window)); QCOMPARE(manager.saveLayout(), before);
-        QCOMPARE(changes.size(), 0); QCOMPARE(manager.peekSize(tab, Edge::Right), QSize(250, 170));
-    }
-
-    // The size commands act on the tab they were opened on, not the active
-    // one, and are offered only for sidebar tabs.
-    void sizeCommandsUseTheirTabOnly()
-    {
-        Fixture f;
-        auto& manager = *f.manager;
-        const auto first = f.side(Edge::Left, QStringLiteral("First")), second = f.side(Edge::Left, QStringLiteral("Second"));
-        const auto central = manager.model().orderedTabs(f.window).first();
-        QVERIFY(manager.activateTab(first));
-        auto captured = manager.context(f.window); captured.group = manager.model().groupForTab(second); captured.tab = second;
-        const auto offered = [&](const QString& id) {
-            const auto action = describeCommandAction(&manager, id, captured);
-            return action && action->visible && action->enabled;
-        };
-        QVERIFY(offered(QStringLiteral("tab.peek.setSize"))); QVERIFY(offered(QStringLiteral("tab.peek.resetSize")));
-        captured.args = {{"width", 335}, {"height", 195}};
-        QVERIFY(manager.commands().execute(QStringLiteral("tab.peek.setSize"), captured));
-        QCOMPARE(manager.peekSize(second, Edge::Left), QSize(335, 195)); QCOMPARE(manager.peekSize(first, Edge::Left), QSize(250, 170));
-        captured.args.clear();
-        QVERIFY(manager.commands().execute(QStringLiteral("tab.peek.resetSize"), captured));
-        QCOMPARE(manager.peekSize(second, Edge::Left), QSize(250, 170)); QCOMPARE(manager.peekSizePolicy(second, Edge::Left), PeekSizePolicy{});
-        QVERIFY(manager.pinTab(second, true));
-        captured.group = manager.model().groupForTab(second);
-        QVERIFY(!offered(QStringLiteral("tab.peek.setSize")));
-        captured.args = {{"width", 335}, {"height", 195}};
-        QVERIFY(!manager.commands().execute(QStringLiteral("tab.peek.setSize"), captured));
-        captured.tab = central; captured.group = manager.model().groupForTab(central); captured.args.clear();
-        QVERIFY(!offered(QStringLiteral("tab.peek.setSize")));
-        QVERIFY(!manager.commands().execute(QStringLiteral("tab.peek.resetSize"), captured));
     }
 
     // A shortcut from the panel's content opens the size dialog with both
-    // sizes empty, named as defaults; the keyboard sets both.
+    // sizes empty, named as defaults; the keyboard sets both. A width below
+    // the minimum is not accepted.
     void theSizeDialogTakesBothSizesFromTheKeyboard()
     {
         Fixture f;
@@ -601,10 +488,15 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(dialog));
         auto* width = namedItem(dialog->contentItem(), QStringLiteral("PeekWidthInput"));
         auto* height = namedItem(dialog->contentItem(), QStringLiteral("PeekHeightInput"));
-        QVERIFY(width && height);
+        auto* accept = namedItem(dialog->contentItem(), QStringLiteral("DialogAccept"));
+        QVERIFY(width && height && accept);
         QTRY_VERIFY(width->hasActiveFocus());
         QCOMPARE(width->property("displayText").toString(), QStringLiteral("默认宽度"));
         QCOMPARE(height->property("displayText").toString(), QStringLiteral("填满高度"));
+        for (const char letter : QByteArrayLiteral("90")) QTest::keyClick(dialog, letter);
+        QTRY_VERIFY(!accept->isEnabled());
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QVERIFY(dialogWindow(QStringLiteral("PeekSizeDialog")));
         QTest::keyClick(dialog, Qt::Key_A, Qt::ControlModifier);
         for (const char letter : QByteArrayLiteral("369")) QTest::keyClick(dialog, letter);
         QTest::keyClick(dialog, Qt::Key_Tab);
@@ -646,20 +538,6 @@ private slots:
         else if (action != "destroy") QCOMPARE(f.manager->peekSize(tab, Edge::Top), QSize(250, 185));
     }
 
-    void aSynchronousSaverCanDeleteTheManager()
-    {
-        auto* manager = new WindowManager; QPointer<WindowManager> retained(manager);
-        const auto window = manager->createWindow();
-        const auto tab = manager->addTab(window, {"Side", "label", {}});
-        QVERIFY(manager->moveTabToEdge(tab, Edge::Left));
-        QJsonObject saved;
-        connect(manager, &WindowManager::layoutChanged, this, [&] { saved = manager->saveLayout(); delete manager; });
-        QVERIFY(manager->setPeekSizePolicy(tab, Edge::Left, {330, std::nullopt})); QVERIFY(!retained);
-        LayoutModel model; QVERIFY(model.fromJson(saved.value("model").toObject()));
-        QCOMPARE(model.tab(tab)->verticalPeekSize, (std::optional<PeekSizePolicy>{PeekSizePolicy{330, std::nullopt}}));
-        QVERIFY(!model.tab(tab)->horizontalPeekSize);
-    }
-
     // The content's resize may delete the workspace and manager: the
     // callback runs once with the new size saved, and the windows and
     // content go with the workspace.
@@ -683,38 +561,6 @@ private slots:
         QCOMPARE(callbacks, 1); QCOMPARE(saved, QSize(330, 170));
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QTRY_VERIFY(!content && !view);
-    }
-
-    // The left and right sides share one size, the top and bottom another;
-    // moving the tab shows the size of the side it reaches, and resetting
-    // one side leaves the other orientation.
-    void oppositeSidesShareSizes()
-    {
-        Fixture f;
-        auto& manager = *f.manager;
-        const auto tab = manager.addTab(f.window, {QStringLiteral("Side")});
-        QVERIFY(manager.setPeekSize(tab, Edge::Left, QSize(340, 245)));
-        QVERIFY(manager.setPeekSize(tab, Edge::Top, QSize(730, 185)));
-        QVERIFY(f.show());
-        for (const auto direction : {Edge::Left, Edge::Top, Edge::Right, Edge::Bottom, Edge::Left}) {
-            QVERIFY(manager.moveTabToEdge(tab, direction));
-            auto* panel = f.open(tab); QVERIFY(panel);
-            const QSize expected = horizontal(direction) ? QSize(340, 245) : QSize(730, 185);
-            QTRY_COMPARE(f.peek()->size().toSize(), expected);
-            QCOMPARE(manager.peekSize(tab, direction), expected);
-        }
-        QVERIFY(manager.resetPeekSize(tab, Edge::Right));
-        QCOMPARE(manager.peekSize(tab, Edge::Left), QSize(250, 170));
-        QCOMPARE(manager.peekSize(tab, Edge::Bottom), QSize(730, 185));
-        QTRY_COMPARE(f.peek()->size().toSize(), QSize(250, available(f.dock()).height()));
-        const auto saved = manager.saveLayout();
-        WindowManager restored;
-        QVERIFY(restored.restoreLayout(saved));
-        QCOMPARE(restored.peekSizePolicy(tab, Edge::Right), PeekSizePolicy{});
-        QCOMPARE(restored.peekSize(tab, Edge::Top), QSize(730, 185));
-        QVERIFY(restored.resetPeekSize(tab, Edge::Top));
-        QCOMPARE(restored.peekSizePolicy(tab, Edge::Left), PeekSizePolicy{});
-        QCOMPARE(restored.peekSizePolicy(tab, Edge::Bottom), PeekSizePolicy{});
     }
 
     // Zero in the size command leaves that axis automatic: the panel fills

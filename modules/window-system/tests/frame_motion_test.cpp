@@ -19,13 +19,6 @@ const std::array motions{
     Motion::SurfaceLift, Motion::SurfaceLower, Motion::SurfaceChangeLift, Motion::SurfaceChangeLower
 };
 
-void motionRows()
-{
-    QTest::addColumn<int>("motion");
-    for (const auto motion : motions)
-        QTest::newRow(qPrintable(QString::number(int(motion)))) << int(motion);
-}
-
 void compareValue(qreal actual, qreal expected)
 {
     QVERIFY2(qAbs(actual - expected) <= 1e-12,
@@ -58,24 +51,6 @@ private slots:
         QVERIFY(rows.begin(true, duration + 3 * quarter));
         rows.setDragExpanded(false, true); rows.begin(true, duration + 3 * quarter);
         QVERIFY(!rows.needsFrame()); QVERIFY(!rows.temporaryOverlay());
-    }
-
-    void sampling_usesTheExistingCurve_data() { motionRows(); }
-    void sampling_usesTheExistingCurve()
-    {
-        QFETCH(int, motion);
-        const auto kind = Motion(motion);
-        FrameMotion value;
-        value.animateTo(1, kind, true, ms(1000));
-        QVERIFY(value.needsFrame());
-        const auto curve = motionCurve(kind);
-        const auto duration = ms(motionDuration(kind));
-        for (int quarter = 0; quarter <= 4; ++quarter) {
-            value.advance(ms(1000) + duration * quarter / 4);
-            compareValue(value.value(), curve.valueForProgress(qreal(quarter) / 4));
-        }
-        QCOMPARE(value.value(), qreal(1));
-        QVERIFY(!value.needsFrame());
     }
 
     void refreshCadence_preservesTiming_data()
@@ -111,16 +86,17 @@ private slots:
     void reverse_startsAtTheDisplayedValue()
     {
         FrameMotion value;
+        const auto lift = ms(motionDuration(Motion::SurfaceLift));
         value.animateTo(1, Motion::SurfaceLift, true, 0);
-        value.advance(ms(60));
+        value.advance(lift / 4);
         const qreal displayed = value.value();
         QVERIFY(displayed > 0 && displayed < 1);
-        value.animateTo(0, Motion::SurfaceLower, true, ms(80));
+        value.animateTo(0, Motion::SurfaceLower, true, lift / 3);
         QCOMPARE(value.value(), displayed);
         const auto duration = ms(qRound(motionDuration(Motion::SurfaceLower) * displayed));
-        value.advance(ms(80) + duration / 2);
+        value.advance(lift / 3 + duration / 2);
         compareValue(value.value(), displayed * (1 - motionCurve(Motion::SurfaceLower).valueForProgress(0.5)));
-        value.advance(ms(80) + duration);
+        value.advance(lift / 3 + duration);
         QCOMPARE(value.value(), qreal(0));
         QVERIFY(!value.needsFrame());
     }
@@ -128,14 +104,15 @@ private slots:
     void redirectedTarget_startsAtTheDisplayedValue()
     {
         FrameMotion value;
+        const auto duration = ms(motionDuration(Motion::Reveal)), quarter = duration / 4;
         value.animateTo(1, Motion::Reveal, true, 0);
-        value.advance(ms(50));
+        value.advance(quarter);
         const qreal displayed = value.value();
-        value.animateTo(2, Motion::Reveal, true, ms(75));
+        value.animateTo(2, Motion::Reveal, true, 2 * quarter);
         QCOMPARE(value.value(), displayed);
-        value.advance(ms(175));
+        value.advance(2 * quarter + duration / 2);
         compareValue(value.value(), displayed + (2 - displayed) * motionCurve(Motion::Reveal).valueForProgress(0.5));
-        value.advance(ms(275));
+        value.advance(2 * quarter + duration);
         QCOMPARE(value.value(), qreal(2));
         QVERIFY(!value.needsFrame());
     }
@@ -143,12 +120,13 @@ private slots:
     void repeatedTarget_doesNotRestart()
     {
         FrameMotion value;
+        const auto duration = ms(motionDuration(Motion::Reveal));
         value.animateTo(1, Motion::Reveal, true, 0);
-        value.advance(ms(100));
+        value.advance(duration / 2);
         const auto displayed = value.value();
-        value.animateTo(1, Motion::Reveal, true, ms(150));
+        value.animateTo(1, Motion::Reveal, true, duration * 3 / 4);
         QCOMPARE(value.value(), displayed);
-        value.advance(ms(200));
+        value.advance(duration);
         QCOMPARE(value.value(), qreal(1));
         QVERIFY(!value.needsFrame());
     }
@@ -156,17 +134,18 @@ private slots:
     void backwardTime_cannotReverseOrBackdate()
     {
         FrameMotion value;
+        const auto now = ms(motionDuration(Motion::Reveal)) / 2, duration = ms(motionDuration(Motion::Hover));
         value.animateTo(1, Motion::Reveal, true, 0);
-        value.advance(ms(100));
+        value.advance(now);
         const auto displayed = value.value();
-        QVERIFY(!value.advance(ms(50)));
+        QVERIFY(!value.advance(now / 2));
         QCOMPARE(value.value(), displayed);
-        value.animateTo(0, Motion::Hover, true, ms(20));
-        QVERIFY(!value.advance(ms(80)));
+        value.animateTo(0, Motion::Hover, true, now / 4);
+        QVERIFY(!value.advance(now * 3 / 4));
         QCOMPARE(value.value(), displayed);
-        value.advance(ms(150));
+        value.advance(now + duration / 2);
         compareValue(value.value(), displayed * (1 - motionCurve(Motion::Hover).valueForProgress(0.5)));
-        value.advance(ms(200));
+        value.advance(now + duration);
         QCOMPARE(value.value(), qreal(0));
         QVERIFY(!value.needsFrame());
     }
@@ -204,21 +183,25 @@ private slots:
     void surfaceDuration_respectsDistanceAndScale()
     {
         FrameMotion value(0.25);
+        // Half the way at half the scale takes a quarter of the time.
+        const auto quarter = ms(motionDuration(Motion::SurfaceLower)) / 4;
         value.animateTo(0.75, Motion::SurfaceLower, true, 0, 0.5);
-        value.advance(ms(25));
+        value.advance(quarter / 2);
         compareValue(value.value(), 0.25 + 0.5 * motionCurve(Motion::SurfaceLower).valueForProgress(0.5));
-        value.advance(ms(50));
+        value.advance(quarter);
         QCOMPARE(value.value(), qreal(0.75));
         QVERIFY(!value.needsFrame());
 
+        // A longer way takes no longer than the whole time.
+        const auto lifted = quarter + ms(motionDuration(Motion::SurfaceLift));
         value.jump(-1);
-        value.animateTo(1, Motion::SurfaceLift, true, ms(100));
-        value.advance(ms(340));
+        value.animateTo(1, Motion::SurfaceLift, true, quarter);
+        value.advance(lifted);
         QCOMPARE(value.value(), qreal(1));
         QVERIFY(!value.needsFrame());
 
-        value.animateTo(0, Motion::SurfaceLower, true, ms(400), 0);
-        value.advance(ms(401));
+        value.animateTo(0, Motion::SurfaceLower, true, lifted, 0);
+        value.advance(lifted + ms(1));
         QCOMPARE(value.value(), qreal(0));
         QVERIFY(!value.needsFrame());
     }
@@ -226,11 +209,12 @@ private slots:
     void ordinaryDuration_doesNotDependOnDistance()
     {
         FrameMotion value(0.99);
+        const auto duration = ms(motionDuration(Motion::Reveal));
         value.animateTo(1, Motion::Reveal, true, 0, 0);
-        value.advance(ms(100));
+        value.advance(duration / 2);
         compareValue(value.value(), 0.99 + 0.01 * motionCurve(Motion::Reveal).valueForProgress(0.5));
         QVERIFY(value.needsFrame());
-        value.advance(ms(200));
+        value.advance(duration);
         QCOMPARE(value.value(), qreal(1));
         QVERIFY(!value.needsFrame());
     }
@@ -239,10 +223,11 @@ private slots:
     {
         FrameMotion value;
         constexpr qint64 start = std::numeric_limits<qint64>::max() - 2'000'000'000;
+        const auto duration = ms(motionDuration(Motion::Hover));
         value.animateTo(1, Motion::Hover, true, start);
         value.advance(start + 1);
-        compareValue(value.value(), motionCurve(Motion::Hover).valueForProgress(1.0 / ms(100)));
-        value.advance(start + ms(100));
+        compareValue(value.value(), motionCurve(Motion::Hover).valueForProgress(1.0 / duration));
+        value.advance(start + duration);
         QCOMPARE(value.value(), qreal(1));
         QVERIFY(!value.needsFrame());
     }

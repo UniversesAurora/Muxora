@@ -9,7 +9,7 @@ endif()
 option(WINDOW_SYSTEM_BUILD_TESTS "Build WindowSystem automated tests" ${BUILD_TESTING})
 option(WINDOW_SYSTEM_BUILD_BENCHMARKS "Build WindowSystem scale benchmarks" OFF)
 
-find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui LinguistTools)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui LinguistTools)
 if(WIN32)
     # The font fallback cache (src/platform/windows/font_families.cpp).
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
@@ -116,7 +116,7 @@ target_include_directories(WindowSystemCore PUBLIC
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(WindowSystemCore PUBLIC WindowSystem::Model Qt6::Gui PRIVATE WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
 
-find_package(Qt6 6.10 REQUIRED GLOBAL COMPONENTS Quick QuickControls2 QuickShapes ShaderTools)
+find_package(Qt6 6.12 REQUIRED GLOBAL COMPONENTS Quick QuickControls2 QuickShapes ShaderTools)
 # The Qt Quick presentation of the manager.
 add_library(WindowSystemQuick STATIC
     src/quick/path_geometry.cpp src/quick/path_item.cpp

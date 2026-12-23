@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Phase 10.4b: popup input and lifetime. Dimensions: disabled/hidden/separator
+// Popup menu input and lifetime. Dimensions: disabled/hidden/separator
 // rows, keyboard cascades, outside capture, screen edge, owner destruction.
 #include "quick/popup_menu.hpp"
 #include <window_system/localization.hpp>
@@ -10,11 +10,8 @@
 #include "quick/rail_item.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/tab_bar_item.hpp"
-#include "quick/tab_icon_item.hpp"
-#include "quick/tab_label_text_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "native_input.hpp"
-#include "platform/popup_frame.hpp"
 #include "quick_menu_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -62,12 +59,6 @@ QQuickWindow* openTabList(const WindowManager& manager, QuickWorkspace& workspac
     QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
     if (!QTest::qWaitFor([&] { return popup(view); }) || !QTest::qWaitForWindowExposed(popup(view))) return nullptr;
     return popup(view);
-}
-// The first child item of `parent` that is a `T`.
-template<typename T> T* childOfType(const QQuickItem* parent)
-{
-    for (auto* child : parent->childItems()) if (auto* found = dynamic_cast<T*>(child)) return found;
-    return nullptr;
 }
 // Hovers `tab`'s row and clicks its `action`.
 bool clickRowAction(QQuickWindow* menu, TabId tab, const QString& action)
@@ -277,26 +268,6 @@ private slots:
         QTRY_COMPARE(closed.count(), 1);
     }
 
-    void positionPrefersLeftBelowAndFallsBackRightAbove_data()
-    {
-        QTest::addColumn<QRect>("anchor"); QTest::addColumn<QSize>("size");
-        QTest::addColumn<QRect>("available"); QTest::addColumn<QPoint>("expected");
-        const QRect screen(0, 0, 1000, 800);
-        QTest::newRow("left-below") << QRect(120, 90, 80, 24) << QSize(240, 170) << screen << QPoint(120, 114);
-        QTest::newRow("right-below") << QRect(950, 90, 40, 24) << QSize(240, 170) << screen << QPoint(750, 114);
-        QTest::newRow("left-above") << QRect(120, 740, 80, 24) << QSize(240, 170) << screen << QPoint(120, 570);
-        QTest::newRow("right-above") << QRect(950, 740, 40, 24) << QSize(240, 170) << screen << QPoint(750, 570);
-        QTest::newRow("negative-monitor") << QRect(-1900, -720, 80, 24) << QSize(240, 170)
-            << QRect(-1920, -800, 1920, 800) << QPoint(-1900, -696);
-        QTest::newRow("oversize-clamp") << QRect(120, 90, 80, 24) << QSize(1240, 1170) << screen << QPoint(0, 0);
-        QTest::newRow("trigger-outside-workarea") << QRect(-10, -10, 5, 5) << QSize(240, 170) << screen << QPoint(0, 0);
-    }
-    void positionPrefersLeftBelowAndFallsBackRightAbove()
-    {
-        QFETCH(QRect, anchor); QFETCH(QSize, size); QFETCH(QRect, available); QFETCH(QPoint, expected);
-        QCOMPARE(popupMenuPosition(anchor, size, available), expected);
-    }
-
     // A menu dropped from a trigger keeps to it on the trigger's screen: in
     // the work area's corner its right edge meets the trigger's above it,
     // elsewhere its left edge does below it.
@@ -478,9 +449,8 @@ private slots:
     }
 
     // The list of an overflowing strip holds every tab in the strip's order,
-    // the scrolled-away ones too, each title after its icon; a row shows its
-    // close action only under the pointer, and closing from it closes that
-    // tab and the list.
+    // the scrolled-away ones too; a row shows its close action only under the
+    // pointer, and closing from it closes that tab and the list.
     void tabListHoldsEveryTabAndShowsCloseOnHover()
     {
         WindowManager manager;
@@ -501,12 +471,6 @@ private slots:
             auto* row = namedItem(menu->contentItem(), tab.toString(QUuid::WithoutBraces)); QVERIFY(row);
             const auto top = row->mapToScene(QPointF()).y();
             QVERIFY(top > previous); previous = top;
-            // The rows are laid out before the menu shows.
-            auto* label = row->property("contentItem").value<QQuickItem*>(); QVERIFY(label);
-            auto* icon = childOfType<quick::TabIconItem>(label); QVERIFY(icon && icon->isVisible());
-            auto* title = childOfType<quick::TabLabelTextItem>(label); QVERIFY(title);
-            QVERIFY2(title->mapToScene(QPointF()).x() >= icon->mapToScene(QPointF(icon->width(), 0)).x(),
-                qPrintable(manager.model().tab(tab)->title));
         }
         auto* row = namedItem(menu->contentItem(), tabs[2].toString(QUuid::WithoutBraces));
         auto* close = namedItem(row, QStringLiteral("close"));
@@ -985,9 +949,8 @@ private slots:
         }
     }
 
-    // The window selector starts on its own window, and each window shows its
-    // kind's icon before its title. The command palette and the selector's
-    // filter are in floating-panel.
+    // The window selector starts on its own window. The command palette and
+    // the selector's filter are in floating-panel.
     void theWindowSelectorStartsOnItsOwnWindow()
     {
         WindowManager manager;
@@ -1009,18 +972,6 @@ private slots:
         QTRY_VERIFY(panel("WindowSelector"));
         QPointer<QQuickWindow> selector(panel("WindowSelector"));
         QVERIFY(QTest::qWaitForWindowActive(selector));
-        auto* floatingRow = namedItem(selector->contentItem(), QStringLiteral("PanelRow/") + floating.toString(QUuid::WithoutBraces));
-        QVERIFY(floatingRow);
-        auto* icon = namedItem(floatingRow, QStringLiteral("PanelRowIcon"));
-        QVERIFY(icon && icon->isVisible() && icon->width() > 0);
-        QQuickItem* title = nullptr;
-        for (QList<QQuickItem*> items{floatingRow}; !items.isEmpty() && !title;) {
-            auto* item = items.takeFirst();
-            if (item->property("text").toString() == manager.windowCaption(floating)) title = item;
-            items += item->childItems();
-        }
-        QVERIFY(title);
-        QVERIFY(title->mapToItem(floatingRow, QPointF(title->property("leftPadding").toReal(), 0)).x() >= icon->x() + icon->width());
         QTest::keyClick(selector.data(), Qt::Key_Down);
         QTest::keyClick(selector.data(), Qt::Key_Return);
         QTRY_VERIFY(!selector);

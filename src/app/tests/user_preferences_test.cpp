@@ -40,6 +40,7 @@ private slots:
     void invalidRulesKeepAllBindings_data();
     void invalidRulesKeepAllBindings();
     void unknownCommandsSurviveEditingKnownBindings();
+    void aCommandThatComesBackHasItsNewDefaults();
     void externalChangesAreNotOverwritten();
     void commentsSurviveSaving();
     void newFileExplainsItself();
@@ -177,6 +178,31 @@ void UserPreferencesTest::unknownCommandsSurviveEditingKnownBindings()
     QVERIFY(preferences.saveKeybindings(commands));
     const auto rules = QJsonDocument::fromJson(read(path)).array();
     QVERIFY(rules.contains(unknown));
+}
+
+// Scripts take their commands away and add them again. What they had before
+// is no choice of the user's.
+void UserPreferencesTest::aCommandThatComesBackHasItsNewDefaults()
+{
+    QTemporaryDir root; QVERIFY(root.isValid());
+    CommandRegistry commands; registerCommands(commands);
+    muxora::UserPreferences preferences(root.path());
+    QVERIFY(preferences.loadKeybindings(commands));
+    for (const auto* shortcut : {"Ctrl+Alt+F1", "Ctrl+Alt+F2"}) {
+        commands.remove("user.script");
+        QVERIFY(preferences.stageKeybindings(commands));
+        QVERIFY(commands.add({"user.script", "Script", "Tests", QKeySequence(shortcut), {}, [](const CommandContext&) { return true; }}));
+        QVERIFY(preferences.stageKeybindings(commands));
+        QVERIFY(!preferences.hasPendingKeybindingChanges());
+    }
+    QVERIFY(commands.setBindings("user.script", {{QKeySequence("Ctrl+Alt+F7"), {}}}));
+    QVERIFY(preferences.stageKeybindings(commands));
+    QVERIFY(preferences.hasPendingKeybindingChanges());
+    // The user's own rules stay without the command.
+    QVERIFY(commands.remove("user.script"));
+    QVERIFY(preferences.saveKeybindings(commands));
+    const auto saved = read(root.filePath("keybindings.json")).toLower();
+    QVERIFY2(saved.contains("ctrl+alt+f7") && saved.contains("ctrl+alt+f2") && !saved.contains("ctrl+alt+f1"), saved.constData());
 }
 
 void UserPreferencesTest::externalChangesAreNotOverwritten()

@@ -6,9 +6,9 @@
 #include "card_corners_item.hpp"
 #include "path_item.hpp"
 #include "picture_item.hpp"
+#include "system_animations.hpp"
 #include "tab_bar_item.hpp"
 #include "tab_label_text_item.hpp"
-#include "style/frame_motion.hpp"
 #include "style/tab_label_geometry.hpp"
 #include <window_system/ui_scale.hpp>
 
@@ -200,7 +200,7 @@ void GroupItem::prepareGroup()
     }
     environment.contentMinimumWidth = contentMinimum_.width();
     environment.visible = isVisible() && window_ && window_->isVisible();
-    environment.animations = motionAnimationsEnabled();
+    environment.animations = systemAnimationsEnabled();
     group_->setEnvironment(environment);
     group_->setTimestampNs(clock_.nsecsElapsed());
 }

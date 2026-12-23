@@ -1,21 +1,26 @@
-qt_add_executable(terminal-view-test terminal_view_test.cpp)
-target_link_libraries(terminal-view-test PRIVATE TerminalView::View Qt6::QuickPrivate Qt6::Test)
-target_include_directories(terminal-view-test PRIVATE ../src)
-target_compile_features(terminal-view-test PRIVATE cxx_std_20)
-set_target_properties(terminal-view-test PROPERTIES AUTOMOC ON)
-if(MSVC)
-    target_compile_options(terminal-view-test PRIVATE /utf-8)
-endif()
-terminal_core_deploy(terminal-view-test)
-
-# Characters have to sit on whole pixels at every scale.
-foreach(scale IN ITEMS 1 1.5 2)
-    set(name terminal-view.view-${scale})
-    set(command terminal-view-test)
-    if(WIN32 AND TARGET window-system-test-desktop)
-        set(command window-system-test-desktop $<TARGET_FILE:terminal-view-test>)
+foreach(suite IN ITEMS terminal-view link-finder)
+    string(REPLACE "-" "_" source ${suite})
+    set(target ${suite}-test)
+    qt_add_executable(${target} ${source}_test.cpp)
+    target_link_libraries(${target} PRIVATE TerminalView::View Qt6::QuickPrivate Qt6::Test $<TARGET_NAME_IF_EXISTS:WindowSystemTestEnvironment>)
+    target_include_directories(${target} PRIVATE ../src)
+    target_compile_features(${target} PRIVATE cxx_std_20)
+    set_target_properties(${target} PROPERTIES AUTOMOC ON)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /utf-8)
     endif()
-    add_test(NAME ${name} COMMAND ${command} -o ${CMAKE_CURRENT_BINARY_DIR}/view-${scale}-results.txt,txt)
-    set_tests_properties(${name} PROPERTIES LABELS render
-        ENVIRONMENT "QT_SCALE_FACTOR=${scale};QT_ENABLE_HIGHDPI_SCALING=0")
+    terminal_core_deploy(${target})
 endforeach()
+
+add_test(NAME terminal-view.link-finder COMMAND link-finder-test -o ${CMAKE_CURRENT_BINARY_DIR}/link-finder-results.txt,txt)
+set_tests_properties(terminal-view.link-finder PROPERTIES LABELS model)
+
+# Characters have to sit on whole pixels, which only such a scale puts to the
+# test.
+if(COMMAND window_system_add_desktop_test)
+    window_system_add_desktop_test(terminal-view.view terminal-view-test render SCALE 1.5
+        -o ${CMAKE_CURRENT_BINARY_DIR}/view-results.txt,txt)
+else()
+    add_test(NAME terminal-view.view COMMAND terminal-view-test -o ${CMAKE_CURRENT_BINARY_DIR}/view-results.txt,txt)
+    set_tests_properties(terminal-view.view PROPERTIES LABELS render ENVIRONMENT QT_SCALE_FACTOR=1.5)
+endif()

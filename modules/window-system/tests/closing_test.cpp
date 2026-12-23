@@ -226,6 +226,21 @@ private slots:
         QVERIFY(manager.model().validate().ok);
     }
 
+    void closingSeveralTabsSkipsStickyOnes()
+    {
+        WindowManager manager;
+        const auto window = manager.createWindow();
+        const auto sticky = add(manager, window, "Sticky"), kept = add(manager, window, "Kept");
+        add(manager, window, "Closed");
+        QVERIFY(manager.setTabSticky(sticky, true));
+        QVERIFY(manager.activateTab(kept));
+        QVERIFY(manager.execute("workspace.closeTabs.others", {}, window));
+        QCOMPARE(manager.model().orderedTabs(window), (QVector<TabId>{sticky, kept}));
+        QVERIFY(manager.execute("workspace.closeTabs.all", {}, window));
+        QCOMPARE(manager.model().orderedTabs(window), QVector<TabId>{sticky});
+        QVERIFY(!manager.commands().find("workspace.closeTabs.all")->enabled(manager.context(window)));
+    }
+
     // Several tabs close all or not at all, and never one added meanwhile.
     void severalTabsCloseTogetherOrNotAtAll()
     {

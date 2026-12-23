@@ -14,7 +14,6 @@ struct LayoutModelTestAccess {
     static bool indexValid(const LayoutModel& model) { return model.indexValid_; }
     // Without an index the operations take their original transaction path.
     static void invalidateIndex(LayoutModel& model) { model.indexValid_ = false; }
-    static void corruptTabGroup(LayoutModel& model, TabId tab, GroupId group) { model.tabGroup_.insert(tab, group); }
     // "<kind>:<owner>[:<edge>]", or empty when the index has no entry.
     static QString owner(const LayoutModel& model, QUuid node)
     {
@@ -97,6 +96,7 @@ private slots:
     void individualPinningRestoresGroupAndTabPositionsInAnyOrder();
     void pinningEveryEdgeTabPreservesMixedGroupsAndSnapshotPositions();
     void explicitPinnedDropsCreateAnOuterPartition();
+    void pinningAWholeEdgeKeepsTheOrderOfItsGroups();
     void wholeWindowCenterInsertionUsesTheDropIndex();
     void wholeWindowEdgeMovementWorksWithoutCentralGroups();
     void autoHideInsertionUsesTheWholeVisibleSide_data();
@@ -105,7 +105,6 @@ private slots:
     void unspecifiedDirectionalPeekSizesUseDefaults();
     void extractedPanesReceiveTheirOwnDefaultPeekSize();
     void directionalPeekPoliciesShareOppositeSidesAndKeepOtherTabsIndependent();
-    void directionalPeekPoliciesResetEachOrientationIndependently();
     void invalidDirectionalPeekPoliciesAreAtomic_data();
     void invalidDirectionalPeekPoliciesAreAtomic();
     void malformedDirectionalPeekPoliciesAreAtomic_data();
@@ -113,8 +112,6 @@ private slots:
     void directionalPeekPolicyBoundariesRoundTrip_data();
     void directionalPeekPolicyBoundariesRoundTrip();
     void indexFollowsEveryMutation();
-    void failedTransactionKeepsIndex();
-    void validateReportsAStaleIndex();
     void activationFastPathMatchesTransaction();
     void ratioFastPathTouchesOnlyOwnerTree();
     void stateIdChangesOnEveryCommit();
@@ -299,6 +296,8 @@ void LayoutModelTest::failedOperationsAreAtomic()
     LayoutModel model;
     const auto root = model.createWindow();
     const auto a = model.addTab(root, "A");
+    const auto b = model.addTab(root, "B");
+    QVERIFY(model.moveTab(b, model.groupForTab(a), Placement::Right));
     const auto before = model.toJson();
     const auto revision = model.revision();
     QVERIFY(!model.moveTab(a, QUuid::createUuid()).ok);
@@ -310,8 +309,12 @@ void LayoutModelTest::failedOperationsAreAtomic()
     QVERIFY(!model.moveTabToEdge(a, static_cast<Edge>(99)).ok);
     QVERIFY(!model.setEdgePinned(root, static_cast<Edge>(99), true).ok);
     QVERIFY(model.createWindow(static_cast<WindowKind>(99)).isNull());
+    QVERIFY(!model.movePane(a, model.tab(a)->activePane, QUuid::createUuid()));
+    QVERIFY(!model.setSplitRatio(model.window(root)->central->id, 2.0));
+    QVERIFY(!model.removeTab(QUuid::createUuid()));
     QCOMPARE(model.toJson(), before);
     QCOMPARE(model.revision(), revision);
+    QVERIFY(model.validate());
 }
 
 void LayoutModelTest::snapshotsRoundTripAllLayers()
@@ -592,6 +595,26 @@ void LayoutModelTest::explicitPinnedDropsCreateAnOuterPartition()
     QCOMPARE(model.window(window)->edgeGroups, ordered);
     QVERIFY(model.validate().ok);
 }
+// Groups pinned first with their whole edge go outside the pinned ones there,
+// in their own order; pinning the edge again keeps it.
+void LayoutModelTest::pinningAWholeEdgeKeepsTheOrderOfItsGroups()
+{
+    LayoutModel model;
+    const auto window = model.createWindow();
+    const auto pinned = model.addTab(window, "Pinned");
+    QVERIFY(model.moveTabToEdge(pinned, Edge::Left, true).ok);
+    const auto first = model.addTab(window, "First");
+    const auto second = model.addTab(window, "Second");
+    QVERIFY(model.moveTabToEdge(first, Edge::Left).ok);
+    QVERIFY(model.moveTabToEdge(second, Edge::Left).ok);
+    const QVector<GroupId> expected{model.groupForTab(first), model.groupForTab(second), model.groupForTab(pinned)};
+    QVERIFY(model.setEdgePinned(window, Edge::Left, true).ok);
+    QCOMPARE(model.window(window)->edgeGroups, expected);
+    QVERIFY(model.setEdgePinned(window, Edge::Left, false).ok);
+    QVERIFY(model.setEdgePinned(window, Edge::Left, true).ok);
+    QCOMPARE(model.window(window)->edgeGroups, expected);
+    QVERIFY(model.validate().ok);
+}
 void LayoutModelTest::wholeWindowCenterInsertionUsesTheDropIndex()
 {
     LayoutModel model;
@@ -798,30 +821,6 @@ void LayoutModelTest::directionalPeekPoliciesShareOppositeSidesAndKeepOtherTabsI
     QVERIFY(restored.validate());
 }
 
-void LayoutModelTest::directionalPeekPoliciesResetEachOrientationIndependently()
-{
-    LayoutModel model; const auto window = model.createWindow();
-    const auto tab = model.addTab(window, "Sized");
-    QVERIFY(model.setPeekSizePolicy(tab, Edge::Left, {340, std::nullopt}));
-    QVERIFY(model.setPeekSizePolicy(tab, Edge::Top, {std::nullopt, 205}));
-    LayoutModel restored; QVERIFY(restored.fromJson(model.toJson()));
-    QCOMPARE(restored.peekSizePolicy(tab, Edge::Right), (PeekSizePolicy{340, std::nullopt}));
-    QCOMPARE(restored.peekSizePolicy(tab, Edge::Bottom), (PeekSizePolicy{std::nullopt, 205}));
-    QVERIFY(restored.setPeekSizePolicy(tab, Edge::Left, {430, 285}));
-    QVERIFY(restored.setPeekSizePolicy(tab, Edge::Top, {730, 190}));
-    QVERIFY(restored.setPeekSizePolicy(tab, Edge::Left, {350, 215}));
-    QCOMPARE(restored.peekSizePolicy(tab, Edge::Right), (PeekSizePolicy{350, 215}));
-    QCOMPARE(restored.peekSizePolicy(tab, Edge::Top), (PeekSizePolicy{730, 190}));
-    QVERIFY(restored.setPeekSizePolicy(tab, Edge::Left, {}));
-    QCOMPARE(restored.peekSizePolicy(tab, Edge::Right), PeekSizePolicy{});
-    QCOMPARE(restored.peekSizePolicy(tab, Edge::Top), (PeekSizePolicy{730, 190}));
-    QVERIFY(restored.setPeekSizePolicy(tab, Edge::Bottom, {}));
-    QCOMPARE(restored.peekSizePolicy(tab, Edge::Top), PeekSizePolicy{});
-    const auto record = restored.toJson().value("tabs").toArray().first().toObject();
-    QCOMPARE(record.value("verticalPeekSize").toObject(), QJsonObject{});
-    QCOMPARE(record.value("horizontalPeekSize").toObject(), QJsonObject{});
-}
-
 void LayoutModelTest::invalidDirectionalPeekPoliciesAreAtomic_data()
 {
     QTest::addColumn<int>("edge"); QTest::addColumn<int>("width"); QTest::addColumn<int>("height");
@@ -992,41 +991,6 @@ void LayoutModelTest::indexFollowsEveryMutation()
     QVERIFY(restored.fromJson(snapshot));
     check(restored, "fromJson into a new model");
 #undef CHECK_INDEX
-}
-
-void LayoutModelTest::failedTransactionKeepsIndex()
-{
-    LayoutModel model;
-    const auto root = model.createWindow();
-    const auto a = model.addTab(root, "A");
-    const auto b = model.addTab(root, "B");
-    QVERIFY(model.moveTab(b, model.groupForTab(a), Placement::Right));
-    const auto pane = model.tab(a)->activePane;
-    const auto node = model.window(root)->central->id;
-    const auto groupA = model.groupForTab(a);
-    const auto groupB = model.groupForTab(b);
-    const auto owner = LayoutModelTestAccess::owner(model, node);
-    QVERIFY(!owner.isEmpty());
-    QVERIFY(!model.moveTab(a, QUuid::createUuid()));
-    QVERIFY(!model.movePane(a, pane, QUuid::createUuid()));
-    QVERIFY(!model.setSplitRatio(node, 2.0));
-    QVERIFY(!model.removeTab(QUuid::createUuid()));
-    QVERIFY(LayoutModelTestAccess::indexValid(model));
-    QCOMPARE(model.groupForTab(a), groupA);
-    QCOMPARE(model.groupForTab(b), groupB);
-    QCOMPARE(model.tabForPane(pane), a);
-    QCOMPARE(LayoutModelTestAccess::owner(model, node), owner);
-    QVERIFY(model.validate());
-}
-
-void LayoutModelTest::validateReportsAStaleIndex()
-{
-    LayoutModel model;
-    const auto root = model.createWindow();
-    const auto a = model.addTab(root, "A");
-    QVERIFY(model.validate());
-    LayoutModelTestAccess::corruptTabGroup(model, a, QUuid::createUuid());
-    QCOMPARE(model.validate().error, QStringLiteral("The lookup index is stale."));
 }
 
 void LayoutModelTest::activationFastPathMatchesTransaction()

@@ -3,6 +3,8 @@
 #include "docking/tab_label_store.hpp"
 #include <QFontMetrics>
 #include <QGuiApplication>
+#include <QIcon>
+#include <QPixmap>
 #include <QTest>
 
 using namespace window_system;
@@ -29,6 +31,9 @@ private slots:
             QCOMPARE(renumbered->number, QStringLiteral("1")); QVERIFY(renumbered != old);
             store.setToolTip(0, QStringLiteral("Tip"));
             QCOMPARE(store.content(0, style).get(), renumbered.get());
+            QPixmap picture(16, 16); picture.fill(Qt::red);
+            QVERIFY(store.setIcon(0, QIcon(picture)));
+            QVERIFY(!store.content(0, style)->icon.isNull()); QVERIFY(renumbered->icon.isNull());
             QVERIFY(store.setTitle(0, QStringLiteral("Changed")));
             auto next = std::make_shared<TabStripLabelStyle>(*style); next->showNumbers = false;
             changed = store.content(0, next);

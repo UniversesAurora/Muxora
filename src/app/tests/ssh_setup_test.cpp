@@ -60,8 +60,9 @@ private slots:
 
         auto* view = workspace_->window(window_);
         QVERIFY(QTest::qWaitForWindowActive(view));
-        const QPoint first = list->mapToScene(QPointF(list->width() / 2, 10)).toPoint();
-        QTest::mouseClick(view, Qt::LeftButton, {}, first);
+        QQuickItem* first = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, first), Q_ARG(int, 0)) && first);
+        QTest::mouseClick(view, Qt::LeftButton, {}, first->mapToScene(first->boundingRect().center()).toPoint());
         QTest::keyClick(view, Qt::Key_Return);
         answer({});
         answer(u"wrong"_s);

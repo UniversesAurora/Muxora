@@ -39,7 +39,6 @@ public:
     [[nodiscard]] QString keybindingsPath() const;
     // Whether somebody else wrote it since it was read or saved here.
     [[nodiscard]] bool keybindingsFileChanged() const;
-    [[nodiscard]] qsizetype trackedDefaultCommandCount() const { return defaults_.size(); }
     [[nodiscard]] bool hasPendingKeybindingChanges() const { return userRules_ != persistedRules_; }
 
 private:

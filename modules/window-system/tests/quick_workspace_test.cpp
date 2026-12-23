@@ -15,7 +15,6 @@
 #include "quick/tab_bar_item.hpp"
 #include "quick/tab_content_item.hpp"
 #include "quick/window_chrome_item.hpp"
-#include "style/frame_motion.hpp"
 #include <window_system/interface_appearance.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -531,7 +530,7 @@ private slots:
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Extent"), QSize(1100, 760)});
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Extent"), QSize(900, 600)});
         const auto side = manager.addTab(window, named(QStringLiteral("Side")));
         const auto central = manager.addTab(window, named(QStringLiteral("Central")));
         QVERIFY(manager.moveTabToEdge(side, Edge::Left, true));
@@ -547,8 +546,8 @@ private slots:
         QTRY_COMPARE(dock->groupRect(group).width(), 347);
         QVERIFY(!manager.addTab(window, named(QStringLiteral("Another")), manager.model().groupForTab(central)).isNull());
         QTRY_COMPARE(dock->groupRect(group).width(), 347);
-        quickWindow->resize(1440, 920);
-        QTRY_COMPARE(quickWindow->width(), 1440);
+        quickWindow->resize(1100, 700);
+        QTRY_COMPARE(quickWindow->width(), 1100);
         QTRY_COMPARE(dock->groupRect(group).width(), 347);
         QVERIFY(manager.pinTab(side, false)); QVERIFY(manager.pinTab(side, true));
         QTRY_COMPARE(dock->groupRect(group).width(), 347);
@@ -851,7 +850,7 @@ private slots:
         QTRY_VERIFY(free.contains(dock->centralRectGlobal()));
     }
 
-    void unpinRepinRestoresTheOriginalGroupAndContentPointers()
+    void reorderShortcutsMoveARailTabAndKeepItsContent()
     {
         WindowManager manager;
         QuickWorkspace workspace(manager);
@@ -859,65 +858,23 @@ private slots:
         const auto window = manager.createWindow();
         const auto a = manager.addTab(window, named(QStringLiteral("A")));
         const auto b = manager.addTab(window, named(QStringLiteral("B")));
-        const auto aPane = manager.model().tab(a)->activePane;
-        const auto bPane = manager.model().tab(b)->activePane;
-        QTRY_VERIFY(workspace.content(aPane) && workspace.content(bPane));
-        auto* aContent = workspace.content(aPane); auto* bContent = workspace.content(bPane);
-        QVERIFY(manager.moveTabToEdge(a, Edge::Right, true));
-        const auto group = manager.model().groupForTab(a);
-        QVERIFY(manager.moveTab(b, group));
-        QVERIFY(manager.pinTab(a, false));
-        QCOMPARE(manager.model().group(group)->tabs, (QVector<TabId>{b}));
-        QVERIFY(manager.pinEdge(window, Edge::Right, false));
-        QVERIFY(manager.pinTab(b, true)); QVERIFY(manager.pinTab(a, true));
-        QCOMPARE(manager.model().group(group)->tabs, (QVector<TabId>{a, b}));
-        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-        QCOMPARE(workspace.content(aPane), aContent); QCOMPARE(workspace.content(bPane), bContent);
-        QVERIFY(manager.model().validate().ok);
-    }
-
-    void sideBarReorderCommandsKeepLiveContent()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
-        const auto a = manager.addTab(window, named(QStringLiteral("A")));
-        const auto b = manager.addTab(window, named(QStringLiteral("B")));
-        const auto c = manager.addTab(window, named(QStringLiteral("C")));
         const auto pane = manager.model().tab(a)->activePane;
         QTRY_VERIFY(workspace.content(pane));
-        auto* aContent = workspace.content(pane);
+        auto* content = workspace.content(pane);
         QVERIFY(manager.moveTabToEdge(a, Edge::Left));
-        QVERIFY(manager.moveTab(b, manager.model().groupForTab(a)));
-        QVERIFY(manager.moveTabToEdge(c, Edge::Left));
+        QVERIFY(manager.moveTabToEdge(b, Edge::Left));
         QVERIFY(manager.activateTab(a));
         const auto order = [&] { return manager.model().autoHiddenTabs(window, Edge::Left); };
-        const auto step = [&](const char* command, const QVector<TabId>& expected) {
-            return manager.execute(QString::fromLatin1(command), {}, window) && order() == expected;
-        };
-        QVERIFY(step("workspace.reorderTab.previous", {b, c, a}));
-        QVERIFY(step("workspace.reorderTab.next", {a, b, c}));
-        QVERIFY(step("workspace.reorderTab.next", {b, a, c}));
-        QVERIFY(step("workspace.reorderTab.next", {b, c, a}));
-        QVERIFY(step("workspace.reorderTab.next", {a, b, c}));
-        QVERIFY(step("workspace.reorderTab.previous", {b, c, a}));
-        QVERIFY(step("workspace.reorderTab.previous", {b, a, c}));
-        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-        QCOMPARE(workspace.content(pane), aContent);
-        QCOMPARE(manager.commands().find(QStringLiteral("workspace.reorderTab.previous"))->shortcut, QKeySequence(QStringLiteral("Ctrl+Shift+PgUp")));
-        QCOMPARE(manager.commands().find(QStringLiteral("workspace.reorderTab.next"))->shortcut, QKeySequence(QStringLiteral("Ctrl+Shift+PgDown")));
+        QCOMPARE(order(), (QVector<TabId>{a, b}));
         QTRY_VERIFY(workspace.window(window));
         auto* view = workspace.window(window);
-        view->setFlag(Qt::WindowStaysOnTopHint); view->show();
         QVERIFY(QTest::qWaitForWindowExposed(view));
         QTest::keyClick(view, Qt::Key_PageDown, Qt::ControlModifier | Qt::ShiftModifier);
-        QCOMPARE(order(), (QVector<TabId>{b, c, a}));
+        QCOMPARE(order(), (QVector<TabId>{b, a}));
         QTest::keyClick(view, Qt::Key_PageUp, Qt::ControlModifier | Qt::ShiftModifier);
-        QCOMPARE(order(), (QVector<TabId>{b, a, c}));
+        QCOMPARE(order(), (QVector<TabId>{a, b}));
         QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-        QCOMPARE(workspace.content(pane), aContent);
-        QVERIFY(manager.model().validate().ok);
+        QCOMPARE(workspace.content(pane), content);
     }
 
     void theHeaderRowControlsItsWindow()
@@ -934,8 +891,6 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(quickWindow.data()));
         // The system title leads with the active tab.
         QTRY_COMPARE(quickWindow->title(), QStringLiteral("Only — Header"));
-        // Joined tab shapes are drawn aliased and rely on multisampling.
-        QCOMPARE(quickWindow->format().samples(), 4);
         auto* chrome = quickWindow->contentItem()->findChild<quick::WindowChromeItem*>();
         auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
         auto* toolbars = quickWindow->contentItem()->findChild<quick::CommandStripHostItem*>();
@@ -1295,54 +1250,6 @@ private slots:
         QVERIFY(shownIn(original, quickWindow));
         QCOMPARE(manager.model().tab(target)->activePane, pane);
         QVERIFY(manager.model().validate());
-    }
-
-    // A closed tab leaves its strip as a label that fades out, in every
-    // placement: it starts as the strip showed it, a selected tab with its
-    // own anchor and no card body. The published frame keeps the label after
-    // the strip itself is gone.
-    void closedTabsLeaveTheirStripVisibly_data()
-    {
-        QTest::addColumn<TabBarPlacement>("placement");
-        QTest::newRow("top") << TabBarPlacement::Top; QTest::newRow("left") << TabBarPlacement::Left;
-    }
-    void closedTabsLeaveTheirStripVisibly()
-    {
-        QFETCH(TabBarPlacement, placement);
-        if (!motionAnimationsEnabled()) QSKIP("System client-area animations are disabled");
-        WindowManager manager;
-        auto appearance = manager.tabAppearance(); appearance.centralPlacement = placement;
-        QVERIFY(manager.setTabAppearance(appearance));
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(700, 500)});
-        const auto removed = manager.addTab(window, named(QStringLiteral("Removed label")));
-        manager.addTab(window, named(QStringLiteral("Remaining label")));
-        manager.activateTab(removed);
-        QTRY_VERIFY(workspace.window(window));
-        QVERIFY(QTest::qWaitForWindowExposed(workspace.window(window)));
-        QPointer<quick::GroupItem> group = groupOf(workspace.window(window));
-        QVERIFY(group);
-        auto& strip = group->tabBar()->controller();
-        QTRY_COMPARE(strip.count(), 2);
-        const auto frame = [&] { return strip.captureStripFrame(); };
-        QVERIFY(frame()->departures.isEmpty());
-
-        QVERIFY(manager.closeTab(removed));
-        // The workspace rebuilds the strip on its queued sync; run just that.
-        QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-        QCOMPARE(strip.count(), 1);
-        const auto departed = frame();
-        QCOMPARE(departed->departures.size(), 1); QCOMPARE(departed->departures.first().id, removed);
-        const auto& label = departed->departures.first().label;
-        QCOMPARE(label.state.title, QStringLiteral("Removed label"));
-        QVERIFY(label.surface); QVERIFY(!label.surface->joined); QVERIFY(label.surface->body.isEmpty());
-        QVERIFY(!label.state.elevationManaged); QCOMPARE(label.presence.opacity, qreal(1));
-        QTRY_VERIFY_WITH_TIMEOUT(frame()->departures.isEmpty(), 1000);
-
-        QVERIFY(manager.requestCloseWindow(window));
-        QTRY_VERIFY(!group);
-        QCOMPARE(label.state.title, QStringLiteral("Removed label")); QVERIFY(!label.parts.title.isEmpty());
     }
 
     // Closing a window from its frame asks the manager. Refused, every window

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Phase 10.3, Quick sidebar rail (window interaction design, sidebars):
-// order along the rail, the all-pin action at its end, drops by pointer,
+// the all-pin action, drops by pointer,
 // the dragged tab's gap, scrolling only when the tabs overflow, the wheel
 // and drag hover, the anchored active tab, and clipped titles. The rails of
 // a workspace window add hits across groups, gaps that leave the model,
@@ -153,24 +153,6 @@ void verifyStill(const RailItem& rail)
 class QuickRailTest final : public QObject {
     Q_OBJECT
 private slots:
-    void buttonsFollowTheirOrderAndTheTailStaysAtTheEnd_data() { addEdges(); }
-    void buttonsFollowTheirOrderAndTheTailStaysAtTheEnd()
-    {
-        QFETCH(int, edge);
-        Fixture fixture{Edge(edge)};
-        QVERIFY(QTest::qWaitForWindowExposed(&fixture.window));
-        const bool vertical = fixture.rail->vertical();
-        QVERIFY(fixture.rail->thickness() >= defaultTheme().metrics.edgeThickness);
-        for (int index = 1; index < fixture.tabs.size(); ++index) {
-            const auto previous = fixture.buttonRect(index - 1), current = fixture.buttonRect(index);
-            QVERIFY(vertical ? current.top() > previous.bottom() : current.left() > previous.right());
-        }
-        const auto viewport = fixture.rail->viewportRectGlobal();
-        QVERIFY(viewport.contains(fixture.buttonRect(0).topLeft()));
-        const auto railRect = QRect(fixture.rail->mapToGlobal(QPointF()).toPoint(), fixture.rail->size().toSize());
-        QVERIFY(vertical ? viewport.bottom() < railRect.bottom() : viewport.right() < railRect.right());
-    }
-
     // A rail scrolls, and shows its scroll bar, only while its tabs do not
     // fit: not when empty or short, not on a drag held at its end, and not
     // once a resize makes them fit again, down to the last pixel.

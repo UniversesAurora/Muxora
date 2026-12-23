@@ -148,10 +148,10 @@ void ConptyTransportTest::talksToProgram()
 void ConptyTransportTest::usesItsOwnConsole()
 {
     // Without the program beside it, the library quietly takes that of Windows.
-    const int before = childCount(u"OpenConsole.exe"_s);
+    QTRY_COMPARE(childCount(u"OpenConsole.exe"_s), 0); // Those of earlier cases take a moment to end.
     Session session({child});
     QTRY_VERIFY(session.text().contains(u"ready"));
-    QCOMPARE(childCount(u"OpenConsole.exe"_s), before + 1);
+    QCOMPARE(childCount(u"OpenConsole.exe"_s), 1);
 }
 
 void ConptyTransportTest::agreesOnWidths()

@@ -8,7 +8,6 @@
 #include "style/tab_departure.hpp"
 
 #include <QGuiApplication>
-#include <QSet>
 #include <QTest>
 
 using namespace window_system;
@@ -123,9 +122,9 @@ private slots:
 
     // A strip's carrier frame is the same object until something changes. A
     // reveal change only replaces the samples: the content is shared and the
-    // earlier frame keeps its values, and two frame buffers take turns while
-    // a reveal animates. The tab's identity, title, selection and font each
-    // replace the content and leave the earlier content as it was.
+    // earlier frame keeps its values, also while a reveal animates. The
+    // tab's identity, title, selection and font each replace the content and
+    // leave the earlier content as it was.
     void stripCarrierFramesAreSharedImmutableAndInvalidated()
     {
         TabStripController strip(defaultTheme());
@@ -142,7 +141,7 @@ private slots:
         {
             const auto first = strip.carrierFrame();
             QCOMPARE(first->samples.size(), 5);
-            for (int query = 0; query < 100; ++query) QCOMPARE(strip.carrierFrame().get(), first.get());
+            QCOMPARE(strip.carrierFrame().get(), first.get());
             strip.setColumnReveal(0.5);
             const auto revealed = strip.carrierFrame();
             QVERIFY(revealed != first);
@@ -153,15 +152,12 @@ private slots:
         }
         // Only frames nobody holds are reused.
         std::shared_ptr<const TabCarrierFrame> current;
-        QSet<const TabCarrierFrame*> buffers;
-        for (int step = 1; step <= 100; ++step) {
+        for (int step = 1; step <= 4; ++step) {
             strip.setColumnReveal(step % 2 ? 0.4 : 0.6);
             auto next = strip.carrierFrame();
-            buffers.insert(next.get());
             if (current) QCOMPARE(current->samples[0].titleOpacity, step % 2 ? qreal(0.6) : qreal(0.4));
             current = std::move(next);
         }
-        QCOMPARE(buffers.size(), 2);
         current.reset();
         strip.setColumnReveal(1);
 

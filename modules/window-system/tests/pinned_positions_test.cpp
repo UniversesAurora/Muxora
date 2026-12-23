@@ -99,8 +99,8 @@ class PinnedPositionsTest final : public QObject {
     void everyRemovalAndRestorePermutationPreservesTheTree();
     void dormantTreesRoundTrip_data() { edgeRows(); }
     void dormantTreesRoundTrip();
-    void unusedDormantNodesAreReleased_data() { edgeRows(); }
-    void unusedDormantNodesAreReleased();
+    void forgetsPositionsOfTabsThatAreGone_data() { edgeRows(); }
+    void forgetsPositionsOfTabsThatAreGone();
     void malformedDormantTreesAreRejectedAtomically_data();
     void malformedDormantTreesAreRejectedAtomically();
 };
@@ -311,28 +311,22 @@ void PinnedPositionsTest::dormantTreesRoundTrip() {
     QVERIFY(noRememberedSlots.validate());
 }
 
-void PinnedPositionsTest::unusedDormantNodesAreReleased() {
+void PinnedPositionsTest::forgetsPositionsOfTabsThatAreGone() {
     QFETCH(int, edge);
     const auto side = Edge(edge);
     LayoutModel model;
     const auto f = create(model, side);
     QVERIFY(!f.window.isNull());
-    for (int iteration = 0; iteration < 40; ++iteration) {
-        const auto added = model.addTabToNewGroup(f.window, "Temporary", f.aGroup, Placement::Top);
-        QVERIFY(!added.isNull());
-        QVERIFY(model.setTabPinned(added, false));
-        std::weak_ptr<const LayoutNode> observer = model.window(f.window)->pinnedRestoreLayouts[size_t(side)];
-        QVERIFY(!observer.expired());
-        QVERIFY(model.removeTab(added));
-        QVERIFY(!model.window(f.window)->pinnedRestoreLayouts[size_t(side)]);
-        QVERIFY(observer.expired());
-        QVERIFY(model.validate());
-    }
+    const auto added = model.addTabToNewGroup(f.window, "Temporary", f.aGroup, Placement::Top);
+    QVERIFY(!added.isNull());
+    QVERIFY(model.setTabPinned(added, false));
+    QVERIFY(record(model, f.window).contains("pinnedRestoreLayouts"));
+    QVERIFY(model.removeTab(added));
+    QVERIFY(!record(model, f.window).contains("pinnedRestoreLayouts"));
     QVERIFY(model.setTabPinned(f.b, false));
     const auto destination = model.createWindow();
     model.addTab(destination, "Other window");
     QVERIFY(model.moveTabToWindow(f.b, destination));
-    QVERIFY(!model.window(f.window)->pinnedRestoreLayouts[size_t(side)]);
     QVERIFY(!record(model, f.window).contains("pinnedRestoreLayouts"));
     QVERIFY(model.validate());
 }

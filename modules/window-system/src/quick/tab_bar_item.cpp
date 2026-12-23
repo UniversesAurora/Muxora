@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tab_bar_item.hpp"
+#include "system_animations.hpp"
 #include "tab_accessibility.hpp"
 #include "tool_tip.hpp"
 #include "tab_foreground_item.hpp"
@@ -64,7 +65,7 @@ void TabBarItem::prepare()
     environment.visible = isVisible() && targetWindow_ && targetWindow_->isVisible()
         && !(targetWindow_->windowStates() & Qt::WindowMinimized);
     environment.windowActive = targetWindow_ && targetWindow_->isActive();
-    environment.animations = animations_ && motionAnimationsEnabled();
+    environment.animations = animations_ && systemAnimationsEnabled();
     environment.smoothScrolling = smoothScrolling_;
     if (targetWindow_) {
         environment.windowArea = QRect(mapFromItem(targetWindow_->contentItem(), QPointF()).toPoint(), targetWindow_->size());

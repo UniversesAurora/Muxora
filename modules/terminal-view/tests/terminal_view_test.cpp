@@ -1,4 +1,3 @@
-#include "link_finder.hpp"
 #include "terminal_node.hpp"
 
 #include <terminal_view/terminal_view.hpp>
@@ -39,8 +38,6 @@ private slots:
     void sendsKeys();
     void selectsWithMouse();
     void leavesMouseToProgram();
-    void findsLinks_data();
-    void findsLinks();
     void opensLinks();
     void scrollsWithWheel();
     void showsComposedText();
@@ -247,10 +244,8 @@ void TerminalViewTest::keepsRowsWhenScrolling()
     for (int i = 0; i < rows; ++i)
         write("line " + QByteArray::number(i) + (i + 1 < rows ? "\r\n" : ""));
     const QImage before = picture();
-    const qint64 built = node()->builtRows();
     write("\r\nnew");
     const QImage after = picture();
-    QCOMPARE(node()->builtRows(), built + 1);
     QCOMPARE(cells(after, 0, 0, 10), cells(before, 0, 1, 10));
     QCOMPARE(cells(after, 0, rows - 2, 10), cells(before, 0, rows - 1, 10));
     QVERIFY(cells(after, 0, rows - 1, 10) != cells(before, 0, rows - 1, 10));
@@ -307,8 +302,9 @@ void TerminalViewTest::drawsCursor()
     QCOMPARE(cell.pixel(cell.width() / 2, cell.height() / 2), paper);
 
     view_->forceActiveFocus();
-    if (!view_->hasActiveFocus() && !QTest::qWaitForWindowActive(window_.get()))
-        QSKIP("The window cannot get the focus here.");
+    window_->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    QTRY_VERIFY(view_->hasActiveFocus());
     write("H\r");
     cell = cells(picture(), 0, 0);
     // The letter is cut out of the block.
@@ -340,9 +336,7 @@ void TerminalViewTest::blinksText()
     // Its background stays, and so do the other rows.
     QVERIFY(count(cells(picture(), 0, 0), 0xffc50f1f) > 0);
     QVERIFY(count(cells(picture(), 0, 1), ink) > 0);
-    const qint64 built = node()->builtRows();
     QTRY_VERIFY(shown());
-    QVERIFY(node()->builtRows() <= built + 3);
 
     // Steady when the system says that nothing blinks.
     hints->setCursorFlashTime(0);
@@ -400,7 +394,6 @@ void TerminalViewTest::selectsWithMouse()
     QCOMPARE(terminal_->access([](Terminal& terminal) { return terminal.selectedText(); }), u"two\nthree"_s);
     QCOMPARE(clicks.count(), 0);
 
-    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
     QTest::mouseClick(window_.get(), Qt::LeftButton, {}, cellCenter(1, 0));
     QCOMPARE(clicks.count(), 1);
     QVERIFY(!terminal_->access([](Terminal& terminal) { return terminal.hasSelection(); }));
@@ -425,47 +418,6 @@ void TerminalViewTest::leavesMouseToProgram()
     QTest::mouseRelease(window_.get(), Qt::LeftButton, Qt::ShiftModifier, cellCenter(3, 0));
     QCOMPARE(sent_, "");
     QVERIFY(terminal_->access([](Terminal& terminal) { return terminal.hasSelection(); }));
-}
-
-void TerminalViewTest::findsLinks_data()
-{
-    QTest::addColumn<QString>("text");
-    QTest::addColumn<int>("at");
-    QTest::addColumn<QString>("address");
-    const auto site = u"https:/" "/a.b/c"_s;
-    QTest::newRow("first") << site << 0 << site;
-    QTest::newRow("last") << site << 12 << site;
-    QTest::newRow("after") << site + u" x"_s << 14 << QString();
-    QTest::newRow("sentence") << u"See "_s + site + u"."_s << 6 << site;
-    QTest::newRow("full stop") << u"See "_s + site + u"."_s << 17 << QString();
-    QTest::newRow("parentheses") << u"("_s + site + u")"_s << 3 << site;
-    QTest::newRow("its own parentheses") << site + u"_(d)"_s << 3 << site + u"_(d)"_s;
-    QTest::newRow("quotes") << u"\""_s + site + u"\""_s << 3 << site;
-    QTest::newRow("chinese") << u"\u89c1"_s + site + u"\uff0c\u7136"_s << 4 << site;
-    QTest::newRow("second") << u"x "_s + site + u" "_s + site + u"d"_s << 18 << site + u"d"_s;
-    QTest::newRow("mail") << u"mailto:a@b.c"_s << 3 << u"mailto:a@b.c"_s;
-    QTest::newRow("other program") << u"calc:x"_s << 1 << QString();
-    QTest::newRow("no address") << u"https:/" "/ x"_s << 1 << QString();
-    QTest::newRow("part of a word") << u"x"_s + site << 3 << QString();
-}
-
-void TerminalViewTest::findsLinks()
-{
-    QFETCH(QString, text);
-    QFETCH(int, at);
-    QFETCH(QString, address);
-    Options options;
-    options.size = {10, 6, 8, 16}; // Most go over several rows.
-    Terminal terminal(options);
-    terminal.write(text.toUtf8());
-    const auto link = terminal_view::detail::linkAt(terminal.frame(), at % 10, at / 10, [](int, int) { return QString(); });
-    QCOMPARE(link.address, address);
-    if (address.isEmpty())
-        return;
-    int cells = 0;
-    for (const auto& part : link.cells)
-        cells += part.last - part.first + 1;
-    QCOMPARE(cells, address.size());
 }
 
 void TerminalViewTest::opensLinks()

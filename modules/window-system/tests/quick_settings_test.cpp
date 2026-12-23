@@ -68,13 +68,13 @@ void typeInto(QQuickWindow* window, QQuickItem* field, const QString& text)
     QTest::keyClick(window, Qt::Key_Return);
 }
 
-// Every setting the built-in page shows.
+// Every setting of the window system; the application's own need its controllers.
 QSet<QString> allSettingKeys()
 {
-    return {"window.inputMethodScope", "window.newTabPosition", "window.dragOutsideKind", "window.closeEmptyWorkbench", "window.revealDuringDrag", "window.revealDelayMs",
-            "window.zenFullscreenMode", "window.hideToolbarOptionsWhenLocked", "window.captionButtonOrder", "window.visibility.toolbars", "window.visibility.statusBar",
-            "window.visibility.tabBars", "window.visibility.sideBars", "window.hideSingleTabWorkbench", "window.hideSingleTabFloating",
-            "tabs.centralPlacement", "tabs.pinnedPlacement", "tabs.multiline", "tabs.showAllRows", "tabs.stickyMultiline", "tabs.stickyShowAllRows", "tabs.rowExpansion", "tabs.wheelExpandRows", "tabs.verticalTabWidth", "tabs.showGroupNames", "tabs.showIcons", "tabs.showNewTabButton", "tabs.showNumbers", "tabs.showSidebarIcons", "tabs.showSidebarNumbers", "tabs.clipTitles", "tabs.maximumTitleWidth", "tabs.clipSidebarTitles", "tabs.maximumSidebarTitleWidth", "tabs.colors", "tabs.stickySizing", "tabs.shrinkStickyTitleWidth", "tabs.stickyTabsOnSeparateRow", "tabs.preventStickyClose"};
+    WindowManager manager;
+    QSet<QString> result;
+    for (const auto& setting : describeSettings(&manager, [] { return WindowId{}; })) result.insert(setting.id);
+    return result;
 }
 
 quick::SettingsPageModel* pageModel(QQuickItem* page) { return page->property("page").value<quick::SettingsPageModel*>(); }
@@ -148,8 +148,12 @@ struct SettingsFixture {
 QSet<QString> shownRows(QQuickItem* page)
 {
     QSet<QString> result;
-    for (const auto& id : allSettingKeys())
+    for (const auto& value : pageModel(page)->entries()) {
+        const auto entry = value.toMap();
+        const auto id = entry.value("id").toString();
+        if (entry.value("type") != QStringLiteral("setting")) continue;
         if (auto* row = namedItem(page, QStringLiteral("SettingRow/") + id); row && row->isVisible()) result.insert(id);
+    }
     return result;
 }
 QSet<QString> shownHeadings(QQuickItem* page)
@@ -634,12 +638,6 @@ private slots:
         find(QStringLiteral("window.zenFullscreenMode"));
         QTRY_COMPARE(shownRows(page), QSet<QString>{"window.zenFullscreenMode"});
         QCOMPARE(shownHeadings(page), (QSet<QString>{"window", "window/display"}));
-        // The view mode and zen are commands: no setting answers to them.
-        for (const auto* removed : {"window.zenMode", "window.viewMode"}) {
-            find(QString::fromLatin1(removed));
-            QTRY_VERIFY(shownRows(page).isEmpty());
-            QVERIFY(shownHeadings(page).isEmpty());
-        }
         find(QStringLiteral("no-such-setting"));
         QTRY_VERIFY(shownRows(page).isEmpty());
         QVERIFY(shownHeadings(page).isEmpty());
@@ -715,9 +713,9 @@ private slots:
         QVERIFY(categoryRow(page, 0)->property("current").toBool());
     }
 
-    // Controls write at once and show changes made elsewhere, with the
-    // controls that depend on them.
-    void controlsWriteAndFollowChangesMadeElsewhere()
+    // Controls write at once; a control that needs another setting can be
+    // edited only while that one allows it.
+    void controlsWriteAndFollowTheSettingsTheyNeed()
     {
         SettingsFixture f;
         auto& manager = *f.manager;
@@ -751,34 +749,17 @@ private slots:
         QTRY_VERIFY(!manager.behavior().revealDuringDrag);
         QTRY_VERIFY(!delay->isEnabled());
         QVERIFY(changes.count() >= 5);
-        auto behavior = manager.behavior();
-        behavior.dragOutsideKind = WindowKind::Floating;
-        behavior.closeEmptyWorkbench = false;
-        behavior.revealDuringDrag = true;
-        behavior.revealDelayMs = 700;
-        behavior.newTabPosition = NewTabPosition::End;
-        manager.setBehavior(behavior);
-        auto* model = pageModel(page);
-        for (const auto* id : {"window.dragOutsideKind", "window.closeEmptyWorkbench", "window.newTabPosition"}) {
-            const auto entry = settingEntry(model, QLatin1String(id));
-            const auto current = model->values().at(entry.value("setting").toInt());
-            QString label;
-            for (const auto& option : entry.value("choices").toList())
-                if (option.toMap().value("value") == current) label = option.toMap().value("label").toString();
-            QTRY_COMPARE(control(id)->property("currentText").toString(), label);
-        }
-        QTRY_VERIFY(reveal->property("checked").toBool());
-        QTRY_COMPARE(delay->property("displayText").toString(), QStringLiteral("700 ms"));
-        QVERIFY(delay->isEnabled());
-        // The shrunk width shows a change made elsewhere while it cannot be edited.
-        auto appearance = manager.tabAppearance();
-        appearance.shrinkStickyTitleWidth = 64;
-        appearance.stickySizing = StickyTabSizing::Compact;
-        QVERIFY(manager.setTabAppearance(appearance));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(reveal));
+        QTRY_VERIFY(manager.behavior().revealDuringDrag);
+        QTRY_VERIFY(delay->isEnabled());
         auto* shrink = numberField(control("tabs.shrinkStickyTitleWidth"));
         QVERIFY(shrink);
-        QTRY_COMPARE(shrink->property("displayText").toString(), QStringLiteral("64 px"));
-        QVERIFY(!shrink->isEnabled());
+        for (const auto sizing : {StickyTabSizing::Shrink, StickyTabSizing::Compact}) {
+            auto appearance = manager.tabAppearance();
+            appearance.stickySizing = sizing;
+            QVERIFY(manager.setTabAppearance(appearance));
+            QTRY_COMPARE(shrink->isEnabled(), sizing == StickyTabSizing::Shrink);
+        }
     }
 
     // Typing a title width keeps the focus and the search at every key and

@@ -5,10 +5,7 @@
 #include <window_system_lua/script_host.hpp>
 #include <QGuiApplication>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QTimer>
 
 int main(int argc, char **argv) {
@@ -22,7 +19,6 @@ int main(int argc, char **argv) {
     window_system::WindowManager manager;
     manager.createWindow();
     muxora::UserPreferences preferences(directory);
-    QElapsedTimer shutdown;
     {
         muxora::AppScriptingSetup scripting(&manager, preferences);
         QObject::connect(&scripting, &muxora::AppScriptingSetup::initialized, &app,
@@ -48,27 +44,12 @@ int main(int argc, char **argv) {
         QObject::connect(&ready, &QTimer::timeout, &app, [&] {
             if (QFile::exists(state.filePath("blocked-ready"))) {
                 ready.stop();
-                shutdown.start();
-                QFile started(state.filePath("shutdown-started"));
-                const auto timestamp = QByteArray::number(shutdown.msecsSinceReference());
-                if (!started.open(QIODevice::WriteOnly) || started.write(timestamp) != timestamp.size()) {
-                    app.exit(7);
-                    return;
-                }
-                started.close();
                 app.quit();
             }
         });
         ready.start();
         QTimer::singleShot(10000, &app, [&] { app.exit(5); });
         scripting.start();
-        const auto result = app.exec();
-        if (result)
-            return result;
+        return app.exec();
     }
-    QFile report(state.filePath("shutdown.json"));
-    if (!report.open(QIODevice::WriteOnly))
-        return 6;
-    report.write(QJsonDocument(QJsonObject{{"elapsed_ms", shutdown.elapsed()}}).toJson());
-    return 0;
 }

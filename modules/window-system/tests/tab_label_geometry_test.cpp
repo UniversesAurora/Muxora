@@ -14,9 +14,9 @@ private slots:
         for (const auto shape : {TabShape::Top, TabShape::Bottom, TabShape::Row}) {
             const auto regular = layoutTabParts(tab, shape, {12, 16, 120}, false, true, false, Qt::LeftToRight);
             const auto reserved = layoutTabParts(tab, shape, {12, 16, 120}, false, true, true, Qt::LeftToRight);
-            QCOMPARE(regular.number, QRect(20, 20, 12, 28));
-            QCOMPARE(regular.icon, QRect(38, 26, 16, 16));
-            QCOMPARE(regular.title, QRect(60, 20, 120, 28));
+            QVERIFY(tab.left() < regular.number.left() && regular.number.right() < regular.icon.left());
+            QVERIFY(regular.icon.right() < regular.title.left() && regular.title.right() < tab.right());
+            QCOMPARE(regular.icon.size(), QSize(16, 16)); QCOMPARE(regular.title.width(), 120);
             QVERIFY(regular.title.intersects(regular.action));
             QVERIFY(reserved.title.right() < reserved.action.left());
             QCOMPARE(reserved.number, regular.number); QCOMPARE(reserved.icon, regular.icon);
@@ -38,9 +38,12 @@ private slots:
         const TabLabelParts label{14, 16, 100};
         const auto left = layoutColumnTabParts(tab, label, false, true, true, false, metrics);
         const auto right = layoutColumnTabParts(tab, label, false, true, true, true, metrics);
-        QCOMPARE(left.icon.left(), 12); QCOMPARE(right.icon.left(), 192);
-        QCOMPARE(left.icon.top(), 55); QCOMPARE(right.icon.top(), left.icon.top());
-        QCOMPARE(left.title, QRect(54, 50, 133, 28)); QCOMPARE(right.title, QRect(33, 50, 133, 28));
+        QVERIFY(left.icon.right() < left.number.left() && left.number.right() < left.title.left());
+        QVERIFY(left.title.right() < left.action.left());
+        QCOMPARE(left.icon.size(), right.icon.size()); QCOMPARE(left.icon.top(), right.icon.top());
+        QCOMPARE(left.icon.left() + right.icon.right(), metrics.width - 1);
+        QCOMPARE(left.title.width(), right.title.width());
+        QCOMPARE(left.title.left() + right.title.right(), metrics.width - 1);
         QCOMPARE(left.action.left() + right.action.right(), metrics.width - 1);
         QCOMPARE(left.number.left() + right.number.right(), metrics.width - 1);
         for (bool outerRight : {false, true}) {

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Where the direction commands go, from rectangles alone: the neighbor on
 // that side, or around to the farthest one; the nearest across a gap, and
-// the first in the layout on a tie. Real windows' rectangles, and the
-// content that moves, are in movement and tab-group.
+// the first in the layout on a tie; and back to the row it left. Real
+// windows' rectangles, and the content that moves, are in movement and
+// tab-group.
 #include "fake_window_presenter.hpp"
 
 #include <QTest>
@@ -159,6 +160,44 @@ private slots:
             QVERIFY(f.manager.execute("workspace.focusGroup.left", {}, f.window));
             QCOMPARE(f.manager.context(f.window).tab, lower ? bottom : top);
         }
+    }
+
+    // A short row and a tall one on the left, one over the full height on
+    // the right: coming back from the right reaches the row focus left, and
+    // changing the axis starts over from where focus is then.
+    void comingBackReachesTheRowItLeft_data()
+    {
+        QTest::addColumn<bool>("panes");
+        QTest::newRow("groups") << false; QTest::newRow("panes") << true;
+    }
+    void comingBackReachesTheRowItLeft()
+    {
+        QFETCH(bool, panes);
+        const QRect above(0, 0, 100, 60), below(0, 60, 100, 140), beside(100, 0, 100, 200);
+        Fixture f;
+        const auto tab = f.add("top");
+        QUuid top = tab, right, bottom;
+        if (panes) {
+            top = f.paneOf(tab);
+            right = f.manager.splitPane(tab, top, Placement::Right);
+            bottom = f.manager.splitPane(tab, top, Placement::Bottom);
+            f.geometry.panes = {{top, above}, {bottom, below}, {right, beside}};
+        } else {
+            right = f.addBeside("right", tab, Placement::Right);
+            bottom = f.addBeside("bottom", tab, Placement::Bottom);
+            f.geometry.groups = {{f.groupOf(top), above}, {f.groupOf(bottom), below}, {f.groupOf(right), beside}};
+        }
+        const auto focus = [&](QUuid target) { return panes ? f.manager.focusPane(tab, target) : f.manager.activateTab(target); };
+        const auto go = [&](const QString& direction) {
+            f.manager.execute((panes ? "pane.focus." : "workspace.focusGroup.") + direction, {}, f.window);
+            return QUuid(panes ? f.manager.context(f.window).pane : f.manager.context(f.window).tab);
+        };
+        QVERIFY(focus(top));
+        QCOMPARE(go("right"), right); QCOMPARE(go("left"), top); QCOMPARE(go("left"), right);
+        QVERIFY(focus(bottom));
+        QCOMPARE(go("right"), right); QCOMPARE(go("left"), bottom);
+        QVERIFY(focus(top));
+        QCOMPARE(go("down"), bottom); QCOMPARE(go("right"), right); QCOMPARE(go("left"), bottom);
     }
 
     // On an exact tie the layout's order decides, not the ids' hashes: they

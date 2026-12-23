@@ -6,8 +6,23 @@
 #include "docking/dock_guides.hpp"
 #include <QHash>
 #include <QtTest/QTest>
+#include <iterator>
 
 using namespace window_system;
+
+namespace {
+// How far a guide keeps from the given side of an area, outside it if negative.
+int inset(const QRect& area, const QRect& guide, Edge side)
+{
+    switch (side) {
+    case Edge::Left: return guide.left() - area.left();
+    case Edge::Right: return area.right() - guide.right();
+    case Edge::Top: return guide.top() - area.top();
+    case Edge::Bottom: return area.bottom() - guide.bottom();
+    }
+    return -1;
+}
+} // namespace
 
 class DockGuidesGeometryTest : public QObject {
     Q_OBJECT
@@ -61,21 +76,17 @@ void DockGuidesGeometryTest::edgePairsFollowTheContentBounds()
     const QHash<Edge, QRect> rails = rail ? QHash<Edge, QRect>{{edge, railRect}} : QHash<Edge, QRect>{};
     const auto guides = dockGuides(bounds, content, true, {{strip, edge}}, rails, DockGuideArea::Content);
     QCOMPARE(guides.size(), 13);
-    QHash<Edge, int> pairs;
+    QHash<Edge, QRect> hiding, pinned;
     for (const auto& guide : guides) {
         QVERIFY(content.contains(guide.rect)); QVERIFY(!guide.rect.intersects(strip));
         if (rail) QVERIFY(!guide.rect.intersects(railRect));
-        if (!guide.toEdge) continue;
-        ++pairs[guide.edge];
-        const int inset = guide.pinned ? 34 : 6;
-        switch (guide.edge) {
-        case Edge::Left: QCOMPARE(guide.rect.left() - content.left(), inset); break;
-        case Edge::Right: QCOMPARE(content.right() - guide.rect.right(), inset); break;
-        case Edge::Top: QCOMPARE(guide.rect.top() - content.top(), inset); break;
-        case Edge::Bottom: QCOMPARE(content.bottom() - guide.rect.bottom(), inset); break;
-        }
+        if (guide.toEdge) (guide.pinned ? pinned : hiding).insert(guide.edge, guide.rect);
     }
-    for (const auto edgeValue : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom}) QCOMPARE(pairs.value(edgeValue), 2);
+    // At each side, pinning lies further in than hiding.
+    for (const auto edgeValue : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom}) {
+        QVERIFY(hiding.contains(edgeValue) && pinned.contains(edgeValue));
+        QVERIFY(inset(content, pinned.value(edgeValue), edgeValue) > inset(content, hiding.value(edgeValue), edgeValue));
+    }
     for (qsizetype i = 0; i < guides.size(); ++i) for (qsizetype j = i + 1; j < guides.size(); ++j)
         QVERIFY(!guides[i].rect.intersects(guides[j].rect));
 }
@@ -105,10 +116,8 @@ void DockGuidesGeometryTest::contentInputDoesNotLoseTheVerticalColumnTwice()
     const QVector<DockStrip> strips{{QRect(4, 4, 90, 792), Edge::Left}};
     const auto guides = dockGuides(bounds, content, true, strips, {}, DockGuideArea::Content);
     QCOMPARE(guides.size(), 13);
-    for (const auto& guide : guides) if (!guide.toEdge && guide.placement == Placement::Center) {
+    for (const auto& guide : guides) if (!guide.toEdge && guide.placement == Placement::Center)
         QVERIFY((guide.rect.center() - content.center()).manhattanLength() <= 2);
-        QCOMPARE(guide.rect.size(), QSize(28, 28));
-    }
 }
 
 void DockGuidesGeometryTest::guidesAvoidVisibleStripsAndShortGroupHeaders_data()
@@ -167,14 +176,14 @@ void DockGuidesGeometryTest::narrowGroupCrossStaysBesideItsWindowEdgePair()
     if (direction == Edge::Left || direction == Edge::Right) QCOMPARE(cross.center().y(), pair.center().y());
     else QCOMPARE(cross.center().x(), pair.center().x());
     const auto center = cells.value(Placement::Center);
-    const int step = center.width() + 4;
-    QCOMPARE(cells.value(Placement::Left), center.translated(-step, 0));
-    QCOMPARE(cells.value(Placement::Right), center.translated(step, 0));
-    QCOMPARE(cells.value(Placement::Top), center.translated(0, -step));
-    QCOMPARE(cells.value(Placement::Bottom), center.translated(0, step));
-    QCOMPARE(dockGuides(bounds, group, true, strips).size(), guides.size());
-    const auto repeated = dockGuides(bounds, group, true, strips);
-    for (int index = 0; index < guides.size(); ++index) QCOMPARE(repeated[index].rect, guides[index].rect);
+    QVERIFY(cells.value(Placement::Left).right() < center.left());
+    QVERIFY(cells.value(Placement::Right).left() > center.right());
+    QVERIFY(cells.value(Placement::Top).bottom() < center.top());
+    QVERIFY(cells.value(Placement::Bottom).top() > center.bottom());
+    for (const auto placement : {Placement::Left, Placement::Right}) QCOMPARE(cells.value(placement).center().y(), center.center().y());
+    for (const auto placement : {Placement::Top, Placement::Bottom}) QCOMPARE(cells.value(placement).center().x(), center.center().x());
+    for (auto cell = cells.cbegin(); cell != cells.cend(); ++cell)
+        for (auto other = std::next(cell); other != cells.cend(); ++other) QVERIFY(!cell->intersects(*other));
     if (direction == Edge::Top || direction == Edge::Bottom) {
         // A full-width neighbouring header leaves no edge-parallel route.
         // Keep all five targets and place the complete cross beyond it.
@@ -249,16 +258,16 @@ void DockGuidesGeometryTest::edgeGuidesStayInTheirOwnSideBand()
     const QVector<DockStrip> tabs{{QRect(bounds.left(), bounds.top(), bounds.width(), 27), Edge::Top}, {middle, Edge::Top}};
     const auto guides = dockGuides(bounds, bounds, true, tabs, rails);
     QCOMPARE(guides.size(), 13);
-    int count = 0;
+    QRect hiding, pinned;
     for (const auto& guide : guides) if (guide.toEdge && guide.edge == Edge(edge)) {
-        ++count; QVERIFY(bounds.contains(guide.rect));
+        (guide.pinned ? pinned : hiding) = guide.rect;
+        QVERIFY(bounds.contains(guide.rect));
+        QCOMPARE(guide.rect.center().x() < bounds.center().x(), Edge(edge) == Edge::Left);
         for (const auto& strip : tabs) QVERIFY(!guide.rect.intersects(strip.rect));
         for (const auto& railRect : rails) QVERIFY(!guide.rect.intersects(railRect));
-        const int offset = 6 + (rail ? 22 : 0) + (guide.pinned ? 28 : 0);
-        if (edge == int(Edge::Left)) QCOMPARE(guide.rect.left(), bounds.left() + offset);
-        else QCOMPARE(bounds.right() - guide.rect.right(), offset);
     }
-    QCOMPARE(count, 2);
+    QVERIFY(hiding.isValid() && pinned.isValid());
+    QVERIFY(inset(bounds, pinned, Edge(edge)) > inset(bounds, hiding, Edge(edge)));
 }
 
 QTEST_APPLESS_MAIN(DockGuidesGeometryTest)

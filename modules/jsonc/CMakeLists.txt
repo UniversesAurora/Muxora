@@ -4,7 +4,7 @@ project(Jsonc VERSION 0.1.0 LANGUAGES CXX)
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
 endif()
-find_package(Qt6 6.9 REQUIRED COMPONENTS Core)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core)
 
 add_library(Jsonc STATIC include/jsonc/jsonc.hpp src/jsonc.cpp)
 target_compile_features(Jsonc PUBLIC cxx_std_20)

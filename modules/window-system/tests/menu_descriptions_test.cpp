@@ -1,0 +1,538 @@
+// SPDX-License-Identifier: MIT
+// The command menus as their descriptions give them: the application tree,
+// its groups and directional families, contributions by path, order and
+// category, the state each row shows, the tab, pane, group and tab bar menus,
+// the floating window's local menus, the window list and the tab appearance
+// toggles. How the Quick menus show them is in menu-structure.
+#include "translation_checks.hpp"
+#include "commands/menu_definition.hpp"
+#include "commands/menu_description.hpp"
+#include <window_system/window_manager.hpp>
+#include <QHash>
+#include <QSet>
+#include <QSignalSpy>
+#include <QTest>
+
+using namespace window_system;
+
+namespace {
+const MenuItemDescription* menuAt(const QVector<MenuItemDescription>& items, const QStringList& path)
+{
+    for (const auto& item : items) {
+        if (item.kind == MenuItemDescription::Kind::Submenu && item.path == path) return &item;
+        if (const auto* found = menuAt(item.children, path)) return found;
+    }
+    return nullptr;
+}
+const MenuItemDescription* itemWithId(const QVector<MenuItemDescription>& items, const QString& id)
+{
+    for (const auto& item : items) {
+        if (item.id == id) return &item;
+        if (const auto* found = itemWithId(item.children, id)) return found;
+    }
+    return nullptr;
+}
+QStringList ids(const QVector<MenuItemDescription>& items, bool visibleOnly = true)
+{
+    QStringList result;
+    for (const auto& item : items)
+        if ((!visibleOnly || item.action.visible) && !item.commandId.isEmpty()
+            && item.kind != MenuItemDescription::Kind::Window && item.kind != MenuItemDescription::Kind::TabColor)
+            result.append(item.commandId);
+    return result;
+}
+void walk(const QVector<MenuItemDescription>& items, QHash<QString, int>& occurrences)
+{
+    for (const auto& item : items) {
+        if (!item.commandId.isEmpty() && item.kind != MenuItemDescription::Kind::TabColor
+            && item.kind != MenuItemDescription::Kind::Window)
+            ++occurrences[item.commandId];
+        walk(item.children, occurrences);
+    }
+}
+void verifySeparators(const QVector<MenuItemDescription>& items)
+{
+    bool previousSeparator = true;
+    bool any = false;
+    for (const auto& item : items) if (item.action.visible) {
+        const bool separator = item.kind == MenuItemDescription::Kind::Separator;
+        QVERIFY(!separator || !previousSeparator);
+        previousSeparator = separator;
+        any = true;
+        if (!item.children.isEmpty()) verifySeparators(item.children);
+    }
+    QVERIFY(!any || !previousSeparator);
+}
+void contributeApplicationCommands(WindowManager& manager)
+{
+    for (const auto& command : QVector<Command>{
+        {"application.exit", "退出", "file", {}, {}, [](const CommandContext&) { return true; }, {"file"}, 100},
+        {"help.about", "关于宿主", "help", {}, {}, [](const CommandContext&) { return true; }, {"help"}, 10},
+        {"layout.reset", "恢复初始工作区布局", "view", {}, {}, [](const CommandContext&) { return true; }, {"layout"}, 1000},
+        {"layout.save", "保存工作区布局", "file", QKeySequence("Ctrl+S"), {}, [](const CommandContext&) { return true; }, {"file"}, 40},
+        {"host.newTab", "新建工作区标签", "file", {}, {}, [](const CommandContext&) { return true; }, {"file"}, 10}})
+        QVERIFY(manager.commands().add(command));
+}
+CommandActionDescription stateOf(WindowManager& manager, const QString& id, WindowId window)
+{
+    return describeCommandAction(&manager, id, manager.context(window)).value_or(CommandActionDescription{});
+}
+} // namespace
+
+class MenuDescriptionsTest final : public QObject {
+    Q_OBJECT
+    translation_test::ChineseUiCatalog chineseUi_;
+private slots:
+    void initTestCase() { QVERIFY(chineseUi_.install()); }
+    void applicationTreeUsesSemanticGroupsAndCoversEveryCommand();
+    void directionalFamiliesHaveAConsistentOrder();
+    void layoutMenusIdentifyTheSourceObjectAndConversionTarget();
+    void groupContextMenusDoNotPretendToOperateOnASingleTab();
+    void contributionsFollowTheirPathOrderAndCategory();
+    void rowsFollowChecksPinsAndTheirOwnWindow();
+    void tabAndPaneMenusKeepTheirScopeAndGroups();
+    void floatingMenusAreLocalAndStayClassified();
+    void windowListGroupsFamiliesAtTheEnd();
+    void tabAppearanceTogglesAreClassifiedAndChecked_data();
+    void tabAppearanceTogglesAreClassifiedAndChecked();
+    void wheelRowsRequireMultilineAndResetWithIt();
+    void tabBarMenusOfferTheirOwnKindOfBar_data();
+    void tabBarMenusOfferTheirOwnKindOfBar();
+};
+
+void MenuDescriptionsTest::applicationTreeUsesSemanticGroupsAndCoversEveryCommand()
+{
+    WindowManager manager;
+    const auto builtins = manager.commands().commands();
+    contributeApplicationCommands(manager);
+    const auto window = manager.createWindow(); manager.addTab(window, TabOptions{"One", "label", {}});
+    const auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
+    QStringList roots;
+    for (const auto& item : tree) if (item.action.visible) roots.append(item.id);
+    QCOMPARE(roots, (QStringList{"file", "view", "layout", "window", "tools", "help"}));
+    QCOMPARE(ids(menuAt(tree, {"file"})->children), (QStringList{"host.newTab", "window.new", "layout.save", "workspace.closeTab", "window.close", "application.exit"}));
+    QCOMPARE(ids(menuAt(tree, {"tools"})->children), (QStringList{"window.settings", "preferences.openKeyboardShortcuts"}));
+    QCOMPARE(manager.commands().find("window.settings")->title, QStringLiteral("设置"));
+    const auto& layoutActions = menuAt(tree, {"layout"})->children;
+    QCOMPARE(layoutActions.last().commandId, QStringLiteral("layout.reset"));
+    QHash<QString, int> occurrences;
+    walk(tree, occurrences); verifySeparators(tree);
+    const auto declarations = declaredMenuCommands(CommandMenuSurface::Application);
+    QCOMPARE(QSet<QString>(declarations.cbegin(), declarations.cend()).size(), declarations.size());
+    for (const auto& definition : builtins) {
+        const auto reason = applicationMenuExclusion(definition.id);
+        QVERIFY2(declarations.contains(definition.id) || !reason.isEmpty(), qPrintable("Unclassified module command: " + definition.id));
+        QCOMPARE(occurrences.value(definition.id), reason.isEmpty() ? 1 : 0);
+    }
+    for (auto count : occurrences) QCOMPARE(count, 1);
+    for (const auto& definition : manager.commands().commands())
+        if (applicationMenuExclusion(definition.id).isEmpty()) QCOMPARE(occurrences.value(definition.id), 1);
+}
+
+void MenuDescriptionsTest::directionalFamiliesHaveAConsistentOrder()
+{
+    WindowManager manager; const auto window = manager.createWindow();
+    manager.addTab(window, TabOptions{"One", "label", {}});
+    const auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
+    const QList<QPair<QStringList, QString>> families{
+        {{"view", "focusGroup"}, "workspace.focusGroup."}, {{"view", "focusPane"}, "pane.focus."},
+        {{"layout", "currentGroup", "createGroup"}, "workspace.splitGroup."},
+        {{"layout", "currentGroup", "resizeGroup"}, "workspace.resizeGroup."},
+        {{"layout", "currentGroup", "moveGroup", "placeBesideGroup"}, "group.move."},
+        {{"layout", "currentPane", "splitPane"}, "pane.split."},
+        {{"layout", "currentPane", "swapPane"}, "pane.swap."},
+        {{"layout", "currentTab", "moveTab", "moveToAdjacentGroup"}, "workspace.moveTabToGroup."},
+        {{"layout", "currentPane", "movePane", "mergeIntoAdjacentGroup"}, "pane.moveToGroup."}};
+    for (const auto& [path, prefix] : families) {
+        const auto* menu = menuAt(tree, path); QVERIFY2(menu, qPrintable(path.join('/')));
+        QCOMPARE(ids(menu->children, false), (QStringList{prefix + "left", prefix + "right", prefix + "up", prefix + "down"}));
+    }
+    QCOMPARE(ids(menuAt(tree, {"window", "switchWindow", "allWindows"})->children),
+        (QStringList{"window.focusPrevious.all", "window.focusNext.all"}));
+}
+
+void MenuDescriptionsTest::layoutMenusIdentifyTheSourceObjectAndConversionTarget()
+{
+    WindowManager manager; const auto window = manager.createWindow();
+    manager.addTab(window, TabOptions{"One", "label", {}});
+    const auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
+    const auto* layout = menuAt(tree, {"layout"}); QVERIFY(layout);
+    QStringList objectNames, objectTitles;
+    for (const auto& child : layout->children) if (child.kind == MenuItemDescription::Kind::Submenu) {
+        objectNames.append(child.id); objectTitles.append(child.action.title);
+    }
+    QCOMPARE(objectNames, (QStringList{"layout.groups", "layout.tab", "layout.folder", "layout.panes"}));
+    QCOMPARE(objectTitles, (QStringList{"当前标签组", "当前标签", "当前标签夹", "当前窗格"}));
+    QCOMPARE(ids(menuAt(tree, {"layout", "currentGroup", "convertGroup"})->children, false),
+        (QStringList{"group.convertToTab", "group.moveIntoTab",
+            "group.convertToFolder.left", "group.convertToFolder.right",
+            "group.convertToFolder.up", "group.convertToFolder.down", "group.convertToFolder"}));
+    QCOMPARE(ids(menuAt(tree, {"layout", "currentTab", "convertTab"})->children, false),
+        (QStringList{"tab.convertToGroup", "tab.moveIntoTab"}));
+    const auto paneMoves = ids(menuAt(tree, {"layout", "currentPane", "movePane"})->children, false);
+    QCOMPARE(paneMoves, QStringList{"pane.extractToTab"});
+    const auto withinTabBar = ids(menuAt(tree, {"layout", "currentTab", "reorderTab"})->children, false);
+    QCOMPARE(withinTabBar, (QStringList{"workspace.reorderTab.previous", "workspace.reorderTab.next"}));
+    QCOMPARE(ids(menuAt(tree, {"layout", "currentGroup", "sortGroup"})->children, false),
+        (QStringList{"group.sort.alphabeticalAscending", "group.sort.alphabeticalDescending", "group.sort.openedAscending",
+            "group.sort.openedDescending", "group.sort.visitedAscending", "group.sort.visitedDescending"}));
+    const QList<QPair<QStringList, QStringList>> scoped{
+        {{"layout", "currentGroup"}, {"group.convertToTab", "group.moveIntoTab", "group.moveToGroup", "group.swap", "group.merge", "group.close"}},
+        {{"layout", "currentTab"}, {"tab.convertToGroup", "tab.moveIntoTab", "workspace.moveTabToWindow", "workspace.pinTab", "tab.peek.setSize"}},
+        {{"layout", "currentPane"}, {"pane.extractToTab", "pane.moveToTab", "pane.moveToWindow", "pane.close"}}};
+    QHash<QString, int> all;
+    for (const auto& [path, commands] : scoped) {
+        const auto* source = menuAt(tree, path); QVERIFY(source);
+        QHash<QString, int> occurrences; walk(source->children, occurrences);
+        for (const auto& command : commands) {
+            QVERIFY2(manager.commands().find(command), qPrintable(command));
+            QCOMPARE(occurrences.value(command), 1); ++all[command];
+        }
+        verifySeparators(source->children);
+    }
+    for (auto count : all) QCOMPARE(count, 1);
+}
+
+void MenuDescriptionsTest::groupContextMenusDoNotPretendToOperateOnASingleTab()
+{
+    WindowManager manager; const auto window = manager.createWindow();
+    const auto first = manager.addTab(window, TabOptions{"First", "label", {}});
+    manager.addTab(window, TabOptions{"Second", "label", {}});
+    const auto menu = describeContextMenu(CommandMenuSurface::Group, &manager, manager.context(window));
+    QHash<QString, int> occurrences; walk(menu, occurrences);
+    for (const auto* id : {"group.close", "group.convertToTab", "group.moveIntoTab", "group.moveToGroup", "group.swap", "group.merge",
+                           "workspace.splitGroup.left", "workspace.splitGroup.right", "workspace.splitGroup.up", "workspace.splitGroup.down"})
+        QCOMPARE(occurrences.value(QString::fromLatin1(id)), 1);
+    for (const auto* id : {"workspace.closeTab", "tab.rename", "tab.color.set", "tab.convertToGroup", "workspace.pinTab", "pane.close"})
+        QCOMPARE(occurrences.value(QString::fromLatin1(id)), 0);
+    for (auto count : occurrences) QCOMPARE(count, 1);
+    const auto declared = declaredMenuCommands(CommandMenuSurface::Group);
+    QCOMPARE(QSet<QString>(declared.cbegin(), declared.cend()).size(), declared.size());
+    verifySeparators(menu); QVERIFY(manager.model().tab(first));
+}
+
+// A path places a contribution and its order sorts it, whatever its
+// category or when it registered; without a path, a known category's
+// commands go to its extensions and an unknown one gets its own menu,
+// sorted by title. Built-in rows stay, and each contribution shows once.
+void MenuDescriptionsTest::contributionsFollowTheirPathOrderAndCategory()
+{
+    WindowManager manager;
+    const auto window = manager.createWindow(); manager.addTab(window, TabOptions{"One", "label", {}});
+    const auto before = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
+    const auto run = [](const CommandContext&) { return true; };
+    QVERIFY(manager.commands().add({"extension.last", "Late last", "file", {}, {}, run, {"view", "诊断"}, 30}));
+    QVERIFY(manager.commands().add({"extension.first", "Late first", "tools", {}, {}, run, {"view", "诊断"}, 10}));
+    QVERIFY(manager.commands().add({"z.custom", "Zulu", "远程管理", {}, {}, run}));
+    QVERIFY(manager.commands().add({"a.custom", "Alpha", "远程管理", {}, {}, run}));
+    QVERIFY(manager.commands().add({"host.other", "Other view action", "view", {}, {}, run}));
+    const auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
+    const auto* diagnostics = menuAt(tree, {"view", "诊断"}); QVERIFY(diagnostics);
+    QCOMPARE(ids(diagnostics->children), (QStringList{"extension.first", "extension.last"}));
+    QVERIFY(!menuAt(tree, {"file", "extensions"}));
+    QCOMPARE(ids(menuAt(tree, {"view", "extensions"})->children), QStringList{"host.other"});
+    const auto* custom = menuAt(tree, {"extensions", "远程管理"}); QVERIFY(custom);
+    QVERIFY(custom->action.visible);
+    QCOMPARE(ids(custom->children), (QStringList{"a.custom", "z.custom"}));
+    QCOMPARE(ids(menuAt(tree, {"file"})->children), ids(menuAt(before, {"file"})->children));
+    QHash<QString, int> occurrences; walk(tree, occurrences);
+    for (auto count : occurrences) QCOMPARE(count, 1);
+    verifySeparators(tree);
+    QHash<QString, int> again; walk(describeApplicationMenu(CommandMenuSurface::Application, &manager, window), again);
+    QCOMPARE(again, occurrences);
+}
+
+// A bar toggle shows its own window's state; pinning rows follow where the
+// tab is, and promoting is offered to floating windows only.
+void MenuDescriptionsTest::rowsFollowChecksPinsAndTheirOwnWindow()
+{
+    WindowManager manager;
+    const auto first = manager.createWindow(); const auto second = manager.createWindow();
+    const auto tab = manager.addTab(first, TabOptions{"One", "label", {}});
+    manager.addTab(second, TabOptions{"Two", "label", {}});
+    const auto toggle = stateOf(manager, "window.tabBars.toggle", first);
+    QVERIFY(toggle.checkable); QCOMPARE(toggle.checked, std::optional<bool>(true));
+    QVERIFY(manager.execute("window.tabBars.toggle", {}, first));
+    QVERIFY(!manager.tabBarsVisible(first)); QCOMPARE(stateOf(manager, "window.tabBars.toggle", first).checked, std::optional<bool>(false));
+    QVERIFY(manager.tabBarsVisible(second)); QCOMPARE(stateOf(manager, "window.tabBars.toggle", second).checked, std::optional<bool>(true));
+    QVERIFY(!stateOf(manager, "window.promote", first).visible);
+    QVERIFY(!stateOf(manager, "workspace.pinTab", first).visible);
+    QVERIFY(manager.moveTabToEdge(tab, Edge::Left));
+    QVERIFY(stateOf(manager, "workspace.pinTab", first).visible); QVERIFY(!stateOf(manager, "workspace.unpinTab", first).visible);
+    QVERIFY(manager.pinTab(tab, true));
+    QVERIFY(!stateOf(manager, "workspace.pinTab", first).visible); QVERIFY(stateOf(manager, "workspace.unpinTab", first).visible);
+}
+
+// The tab menu closes ranges and moves the tab, the pane menu moves the
+// pane; neither offers the other's operations. The shared bar row shows
+// its state. Every declared context command shows exactly once.
+void MenuDescriptionsTest::tabAndPaneMenusKeepTheirScopeAndGroups()
+{
+    WindowManager manager; const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, TabOptions{"One", "label", {}});
+    const auto pane = manager.model().tab(tab)->activePane; const auto captured = manager.context(window);
+    const auto tabMenu = describeContextMenu(CommandMenuSurface::Tab, &manager, captured);
+    const auto paneMenu = describeContextMenu(CommandMenuSurface::Pane, &manager, captured);
+    const auto* closeRange = itemWithId(tabMenu, "tab.closeRange"); QVERIFY(closeRange);
+    QCOMPARE(ids(closeRange->children), (QStringList{"workspace.closeTabs.left", "workspace.closeTabs.right", "workspace.closeTabs.others", "workspace.closeTabs.all"}));
+    QVERIFY(itemWithId(tabMenu, "tab.move")); QVERIFY(itemWithId(paneMenu, "pane.move"));
+    QHash<QString, int> tabCommands, paneCommands;
+    walk(tabMenu, tabCommands); walk(paneMenu, paneCommands);
+    QCOMPARE(tabCommands.value("pane.extractFloating"), 0); QCOMPARE(paneCommands.value("workspace.closeTab"), 0);
+    for (const auto* occurrences : {&tabCommands, &paneCommands}) for (auto count : *occurrences) QCOMPARE(count, 1);
+    verifySeparators(tabMenu); verifySeparators(paneMenu);
+    const auto* sharing = itemWithId(paneMenu, "tab.topBar.setSharing"); QVERIFY(sharing);
+    QCOMPARE(sharing->action.checked, std::optional<bool>(true));
+    QVERIFY(manager.commands().execute("tab.topBar.setSharing", captured));
+    const auto refreshed = describeContextMenu(CommandMenuSurface::Pane, &manager, captured);
+    QCOMPARE(itemWithId(refreshed, "tab.topBar.setSharing")->action.checked, std::optional<bool>(false));
+    QCOMPARE(manager.model().tab(tab)->activePane, pane);
+    // Classification is checked for every declared context operation, including
+    // currently disabled items and the color action which owns a submenu.
+    for (const auto surface : {CommandMenuSurface::Tab, CommandMenuSurface::Group, CommandMenuSurface::Pane, CommandMenuSurface::Window}) {
+        const auto current = describeContextMenu(surface, &manager, captured);
+        QHash<QString, int> occurrences;
+        walk(current, occurrences);
+        const auto declarations = declaredMenuCommands(surface);
+        QCOMPARE(QSet<QString>(declarations.cbegin(), declarations.cend()).size(), declarations.size());
+        for (const auto& id : declarations) {
+            QVERIFY2(manager.commands().find(id), qPrintable(id));
+            QCOMPARE(occurrences.value(id), 1);
+        }
+        verifySeparators(current);
+    }
+}
+
+// A floating window's menus hold its local operations: every command is
+// shown once or excluded with a reason, late contributions join them, and
+// whole-application operations stay out.
+void MenuDescriptionsTest::floatingMenusAreLocalAndStayClassified()
+{
+    WindowManager manager;
+    const auto owner = manager.createWindow();
+    manager.addTab(owner, TabOptions{"owner", {}, {}});
+    const auto floating = manager.createWindow(WindowKind::Floating, {}, owner);
+    manager.addTab(floating, TabOptions{"floating", {}, {}});
+    contributeApplicationCommands(manager);
+    QVERIFY(manager.commands().add({"host.localLate", "本地工具", "tools", {}, {}, [](const CommandContext&) { return true; }, {"tools", "检查"}, 20}));
+    const auto tree = describeApplicationMenu(CommandMenuSurface::FloatingApplication, &manager, floating);
+    QCOMPARE(ids(menuAt(tree, {"file"})->children), (QStringList{"host.newTab", "workspace.closeTab", "window.close"}));
+    QCOMPARE(ids(menuAt(tree, {"tools"})->children), (QStringList{"window.settings", "preferences.openKeyboardShortcuts"}));
+    QCOMPARE(ids(menuAt(tree, {"tools", "检查"})->children), QStringList{"host.localLate"});
+    QHash<QString, int> occurrences; walk(tree, occurrences);
+    for (const auto* id : {"application.exit", "layout.save", "layout.reset", "window.new", "window.statusBar.toggle", "window.demote"}) {
+        QVERIFY2(!floatingMenuExclusion(QString::fromLatin1(id)).isEmpty(), id);
+        QCOMPARE(occurrences.value(QString::fromLatin1(id)), 0);
+    }
+    for (const auto& definition : manager.commands().commands())
+        QCOMPARE(occurrences.value(definition.id), floatingMenuExclusion(definition.id).isEmpty() ? 1 : 0);
+    verifySeparators(tree);
+    QHash<QString, int> again; walk(describeApplicationMenu(CommandMenuSurface::FloatingApplication, &manager, floating), again);
+    QCOMPARE(again, occurrences);
+}
+
+// The window list ends the Window menu after one separator: each
+// workbench, then its floating windows indented under it, following
+// changes of family and closed windows.
+void MenuDescriptionsTest::windowListGroupsFamiliesAtTheEnd()
+{
+    WindowManager manager;
+    WindowOptions firstOptions; firstOptions.title = "First family";
+    WindowOptions secondOptions; secondOptions.title = "Second family";
+    const auto first = manager.createWindow(WindowKind::Workbench, firstOptions);
+    const auto second = manager.createWindow(WindowKind::Workbench, secondOptions);
+    manager.addTab(first, TabOptions{"First", {}, {}});
+    manager.addTab(second, TabOptions{"Second", {}, {}});
+    const auto firstChild = manager.createWindow(WindowKind::Floating, {}, first);
+    const auto secondChild = manager.createWindow(WindowKind::Floating, {}, second);
+    const auto anotherFirstChild = manager.createWindow(WindowKind::Floating, {}, first);
+    manager.addTab(firstChild, TabOptions{"Child one", {}, {}});
+    manager.addTab(secondChild, TabOptions{"Child two", {}, {}});
+    manager.addTab(anotherFirstChild, TabOptions{"Child three", {}, {}});
+    const auto listed = [&] {
+        const auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, first);
+        const auto items = menuAt(tree, {"window"})->children;
+        QVector<WindowId> result;
+        int separators = 0;
+        for (qsizetype index = 0; index < items.size(); ++index) {
+            const auto& item = items.at(index);
+            if (item.id == QStringLiteral("WindowListSeparator")) ++separators;
+            if (item.kind != MenuItemDescription::Kind::Window) {
+                if (!result.isEmpty()) return QVector<WindowId>{}; // the list must end the menu
+                continue;
+            }
+            if (result.isEmpty() && items.at(index - 1).id != QStringLiteral("WindowListSeparator")) return QVector<WindowId>{};
+            const auto id = item.arguments.value("targetWindow").toUuid();
+            if (!item.action.checkable || item.depth != (manager.model().window(id)->kind == WindowKind::Floating ? 1 : 0)
+                || !item.action.title.contains(manager.windowCaption(id))) return QVector<WindowId>{};
+            result.append(id);
+        }
+        return separators == 1 ? result : QVector<WindowId>{};
+    };
+    QCOMPARE(listed(), (QVector<WindowId>{first, firstChild, anotherFirstChild, second, secondChild}));
+    QVERIFY(manager.reassignFamily(firstChild, second));
+    QVERIFY(manager.requestCloseWindow(anotherFirstChild));
+    QCOMPARE(listed(), (QVector<WindowId>{first, second, firstChild, secondChild}));
+}
+
+void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked_data()
+{
+    QTest::addColumn<bool>("floating"); QTest::addColumn<QString>("id");
+    QTest::newRow("floating") << true << QStringLiteral("presentation.toggleIcons");
+    for (const auto* id : {"presentation.toggleIcons", "presentation.toggleNewTabButton", "presentation.toggleNumbers",
+                           "presentation.toggleTitleClipping", "presentation.toggleSidebarTitleClipping", "presentation.toggleMultiline", "presentation.toggleWheelExpandRows"})
+        QTest::newRow(id) << false << QString::fromLatin1(id);
+}
+
+// Each tab appearance toggle shows once, checkable, in the tab bar or
+// sidebar menu of either window kind; the placement choices stay out. A
+// toggle shows the current value and changes it with one notice.
+void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked()
+{
+    QFETCH(bool, floating); QFETCH(QString, id);
+    WindowManager manager;
+    if (id == "presentation.toggleWheelExpandRows") {
+        auto appearance = manager.tabAppearance(); appearance.multiline = true; appearance.stickyMultiline = true; appearance.showAllRows = false; appearance.stickyShowAllRows = false; appearance.rowExpansion = TabRowExpansion::Push;
+        QVERIFY(manager.setTabAppearance(appearance));
+    }
+    const auto owner = manager.createWindow();
+    const auto window = floating ? manager.createWindow(WindowKind::Floating, {}, owner) : owner;
+    const auto tab = manager.addTab(window, TabOptions{"Retained", "label", {}});
+    const auto tree = describeApplicationMenu(floating ? CommandMenuSurface::FloatingApplication : CommandMenuSurface::Application, &manager, window);
+    const bool sidebar = id == "presentation.toggleSidebarTitleClipping";
+    const auto* menu = menuAt(tree, {"view", sidebar ? "sidebarAppearance" : "tabBar"}); QVERIFY(menu);
+    const QStringList expected = sidebar ? QStringList{"presentation.toggleSidebarIcons", "presentation.toggleSidebarNumbers", "presentation.toggleSidebarTitleClipping"}
+        : QStringList{"presentation.toggleIcons", "presentation.toggleNewTabButton", "presentation.toggleNumbers",
+            "presentation.toggleTitleClipping", "presentation.toggleMultiline", "presentation.toggleAllRows",
+            "presentation.toggleStickyMultiline", "presentation.toggleStickyAllRows", "presentation.toggleWheelExpandRows"};
+    QCOMPARE(ids(menu->children), expected);
+    QHash<QString, int> occurrences; walk(tree, occurrences);
+    for (const auto& command : expected) {
+        QCOMPARE(occurrences.value(command), 1);
+        QVERIFY(itemWithId(menu->children, command)->action.checkable);
+        QVERIFY(applicationMenuExclusion(command).isEmpty()); QVERIFY(floatingMenuExclusion(command).isEmpty());
+    }
+    for (const auto* placement : {"presentation.setCentralPlacement", "presentation.setPinnedPlacement"}) {
+        QVERIFY(!applicationMenuExclusion(QString::fromLatin1(placement)).isEmpty());
+        QVERIFY(!floatingMenuExclusion(QString::fromLatin1(placement)).isEmpty());
+        QCOMPARE(occurrences.value(QString::fromLatin1(placement)), 0);
+    }
+    const auto value = [&id](const TabAppearance& appearance) {
+        if (id == "presentation.toggleIcons") return appearance.showIcons;
+        if (id == "presentation.toggleNewTabButton") return appearance.showNewTabButton;
+        if (id == "presentation.toggleNumbers") return appearance.showNumbers;
+        if (id == "presentation.toggleTitleClipping") return appearance.clipTitles;
+        if (id == "presentation.toggleSidebarTitleClipping") return appearance.clipSidebarTitles;
+        if (id == "presentation.toggleMultiline") return appearance.multiline;
+        return appearance.wheelExpandRows;
+    };
+    const bool initial = value(manager.tabAppearance());
+    const auto state = stateOf(manager, id, window);
+    QVERIFY(state.checkable && state.enabled); QCOMPARE(state.checked, std::optional<bool>(initial));
+    QSignalSpy changes(&manager, &WindowManager::layoutChanged);
+    for (const bool expectedValue : {!initial, initial}) {
+        changes.clear();
+        QVERIFY(manager.executeInContext(id, manager.context(window)));
+        QCOMPARE(value(manager.tabAppearance()), expectedValue);
+        QCoreApplication::processEvents(); QCOMPARE(changes.count(), 1);
+        QCOMPARE(stateOf(manager, id, window).checked, std::optional<bool>(expectedValue));
+    }
+    QVERIFY(manager.model().tab(tab)); QVERIFY(manager.model().validate().ok);
+}
+
+// Wheel expansion needs several rows that collapse: it is offered only
+// then, and keeps its value, shown but unavailable, with one row again.
+void MenuDescriptionsTest::wheelRowsRequireMultilineAndResetWithIt()
+{
+    WindowManager manager; const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, TabOptions{"Retained", "label", {}});
+    const QString multiline = "presentation.toggleMultiline", wheel = "presentation.toggleWheelExpandRows";
+    const auto state = [&](const QString& id) { return stateOf(manager, id, window); };
+    QVERIFY(state(multiline).checkable && state(wheel).checkable);
+    QCOMPARE(state(multiline).checked, std::optional<bool>(false)); QCOMPARE(state(wheel).checked, std::optional<bool>(false));
+    QVERIFY(state(wheel).visible && !state(wheel).enabled);
+    QSignalSpy changes(&manager, &WindowManager::layoutChanged);
+    QVERIFY(!manager.executeInContext(wheel, manager.context(window)));
+    QCOMPARE(changes.count(), 0); QVERIFY(!manager.tabAppearance().multiline && !manager.tabAppearance().wheelExpandRows);
+    QVERIFY(manager.executeInContext(multiline, manager.context(window)));
+    QVERIFY(manager.tabAppearance().multiline); QCOMPARE(state(multiline).checked, std::optional<bool>(true));
+    // The wheel needs collapsing rows too (tab strip design 3.4): rows
+    // collapse once they are no longer all shown.
+    QVERIFY(!state(wheel).enabled);
+    auto context = manager.context(window); context.args.insert("visible", false);
+    QVERIFY(manager.executeInContext("presentation.toggleAllRows", context));
+    QVERIFY(state(wheel).enabled);
+    QVERIFY(manager.executeInContext(wheel, manager.context(window)));
+    QVERIFY(manager.tabAppearance().wheelExpandRows); QCOMPARE(state(wheel).checked, std::optional<bool>(true));
+    QVERIFY(manager.executeInContext(multiline, manager.context(window)));
+    QVERIFY(!manager.tabAppearance().multiline);
+    // Wheel expansion is kept, shown checked but unavailable with one row.
+    QVERIFY(manager.tabAppearance().wheelExpandRows); QCOMPARE(state(wheel).checked, std::optional<bool>(true));
+    QVERIFY(state(wheel).visible && !state(wheel).enabled);
+    QCoreApplication::processEvents(); QCOMPARE(changes.count(), 4);
+    QVERIFY(manager.model().tab(tab)); QVERIFY(manager.model().validate().ok);
+}
+
+void MenuDescriptionsTest::tabBarMenusOfferTheirOwnKindOfBar_data()
+{
+    QTest::addColumn<bool>("pinned");
+    QTest::newRow("central") << false; QTest::newRow("pinned") << true;
+}
+
+// A tab bar's menu has the icon and number toggles and the placement of its
+// own kind of bar, central or pinned sidebar. Row options follow multiline,
+// and the wheel needs rows that fold (tab strip design 3.4).
+void MenuDescriptionsTest::tabBarMenusOfferTheirOwnKindOfBar()
+{
+    QFETCH(bool, pinned);
+    WindowManager manager;
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, TabOptions{"Target", "label", {}});
+    if (pinned) QVERIFY(manager.moveTabToEdge(tab, Edge::Left, true));
+    const auto group = manager.model().groupForTab(tab);
+    auto context = manager.context(window);
+    context.group = group; context.tab = tab;
+    QVector<MenuItemDescription> menu;
+    const auto row = [&](const QString& id) -> const MenuItemDescription* {
+        menu = describeTabPresentationMenu(&manager, context);
+        const auto* item = itemWithId(menu, id);
+        return item && item->action.visible ? item : nullptr;
+    };
+    const auto choose = [&](const QString& id) {
+        const auto* item = row(id);
+        if (!item || !item->action.enabled) return false;
+        auto chosen = context; chosen.args = item->arguments;
+        return manager.executeInContext(item->commandId, chosen);
+    };
+    const QString icons = pinned ? "presentation.toggleSidebarIcons" : "presentation.toggleIcons";
+    const QString numbers = pinned ? "presentation.toggleSidebarNumbers" : "presentation.toggleNumbers";
+    QVERIFY(row(icons) && row(numbers));
+    QCOMPARE(row(icons)->action.checked, std::optional<bool>(!pinned));
+    QCOMPARE(row(numbers)->action.checked, std::optional<bool>(false));
+    QVERIFY(!row(pinned ? "presentation.toggleIcons" : "presentation.toggleSidebarIcons"));
+    QVERIFY(!row(pinned ? "presentation.toggleNumbers" : "presentation.toggleSidebarNumbers"));
+    QVERIFY(row("presentation.toggleMultiline"));
+    QCOMPARE(row("presentation.toggleMultiline")->action.checked, std::optional<bool>(false));
+    QVERIFY(!row("presentation.toggleWheelExpandRows"));
+    QVERIFY(choose("presentation.toggleMultiline"));
+    QVERIFY(manager.tabAppearance().multiline);
+    QVERIFY(row("presentation.toggleWheelExpandRows") && !row("presentation.toggleWheelExpandRows")->action.enabled);
+    QVERIFY(choose("presentation.setRowExpansion.push"));
+    QCOMPARE(manager.tabAppearance().rowExpansion, TabRowExpansion::Push);
+    QCOMPARE(row("presentation.toggleAllRows")->action.checked, std::optional<bool>(true));
+    QVERIFY(choose("presentation.toggleAllRows"));
+    QVERIFY(!manager.tabAppearance().showAllRows);
+    QVERIFY(choose("presentation.toggleWheelExpandRows"));
+    QVERIFY(manager.tabAppearance().wheelExpandRows);
+    const QString placement = pinned ? "presentation.setPinnedPlacement" : "presentation.setCentralPlacement";
+    QVERIFY(!row(pinned ? "presentation.setCentralPlacement.top" : "presentation.setPinnedPlacement.top"));
+    QCOMPARE(row(placement + ".top")->action.checked, std::optional<bool>(true));
+    QCOMPARE(row(placement + ".bottom")->action.checked, std::optional<bool>(false));
+    QVERIFY(choose(placement + ".bottom"));
+    QCOMPARE(pinned ? manager.tabAppearance().pinnedPlacement : manager.tabAppearance().centralPlacement, TabBarPlacement::Bottom);
+    QCOMPARE(pinned ? manager.tabAppearance().centralPlacement : manager.tabAppearance().pinnedPlacement, TabBarPlacement::Top);
+    QCOMPARE(manager.model().groupForTab(tab), group); QVERIFY(manager.model().validate().ok);
+}
+
+QTEST_MAIN(MenuDescriptionsTest)
+#include "menu_descriptions_test.moc"

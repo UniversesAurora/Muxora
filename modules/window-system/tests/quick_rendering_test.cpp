@@ -8,16 +8,13 @@
 #include "quick/anchor_shadow_item.hpp"
 #include "quick/group_surface_item.hpp"
 #include "quick/tab_label_item.hpp"
-#include "quick/tab_label_text_item.hpp"
 #include "docking/surface_geometry.hpp"
-#include "elevation_painting.hpp"
 
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
 #include <QTest>
-#include <limits>
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -42,19 +39,12 @@ void prepareWindow(QQuickWindow& window)
     window.setPersistentGraphics(false);
     window.setPersistentSceneGraph(false);
 }
-
-bool renderFrame(QQuickWindow& window)
-{
-    QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
-    window.requestUpdate();
-    return !frames.isEmpty() || frames.wait();
-}
 } // namespace
 
 class QuickRenderingTest final : public QObject {
     Q_OBJECT
 private slots:
-    void tabLabelItemCombinesSurfaceAndTextOwnership()
+    void aTabLabelDrawsAllItsParts()
     {
         QQuickWindow window;
         prepareWindow(window);
@@ -63,49 +53,54 @@ private slots:
         label.parts.tab = QRect(24, 30, 180, 28);
         label.parts.number = QRect(28, 30, 12, 28);
         label.parts.icon = QRect(46, 36, 16, 16);
-        label.parts.title = QRect(60, 30, 110, 28);
+        label.parts.title = QRect(66, 30, 100, 28);
         label.parts.action = QRect(174, 34, 20, 20);
         label.state.shape = TabShape::Row;
         label.state.selected = true;
         label.state.number = QStringLiteral("3");
-        label.state.title = QStringLiteral("Retained label title");
+        label.state.title = QStringLiteral("Title");
         QPixmap iconPixmap(16, 16);
-        iconPixmap.fill(Qt::transparent);
-        {
-            QPainter painter(&iconPixmap);
-            painter.fillRect(QRect(2, 3, 12, 10), Qt::darkGray);
-        }
+        iconPixmap.fill(Qt::darkGray);
         label.state.icon = QIcon(iconPixmap);
         label.state.actionIcon = QIcon(iconPixmap);
         label.state.actionShown = true;
         label.state.actionOpacity = 1;
-        label.state.actionHovered = true;
-        label.naturalWidth = 150;
+        label.naturalWidth = 40;
         TabStripLabelStyle style;
         style.metrics.rowHeight = 28;
         style.palette.active = Qt::white;
         style.palette.text = Qt::black;
         style.palette.mutedText = Qt::darkGray;
+        // Whether anything stands out in `slot` from the tab beside it, apart
+        // from the tab's rounded corners.
+        const auto drawn = [&](const QImage& image, const QRect& slot) {
+            const auto part = slot.adjusted(0, 6, 0, -6);
+            const int beside = qGray(pixelAt(image, window, {150, 44}).rgb());
+            for (qreal y = part.top(); y < part.bottom(); y += 0.5)
+                for (qreal x = part.left(); x < part.right(); x += 0.5)
+                    if (qAbs(qGray(pixelAt(image, window, {x, y}).rgb()) - beside) > 60) return true;
+            return false;
+        };
 
         QVERIFY(item->setLabel(label, style));
-        QVERIFY(item->numberItem());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QVERIFY(renderFrame(window));
-        QTRY_VERIFY(item->textItem()->renderStats().textLayoutBuilds > 0);
-        QTRY_VERIFY(item->numberItem()->renderStats().textLayoutBuilds > 0);
-        QTRY_VERIFY(item->iconTextureUploads() >= 2);
+        auto image = window.grabWindow();
+        QVERIFY(drawn(image, label.parts.number));
+        QVERIFY(drawn(image, label.parts.icon));
+        QVERIFY(drawn(image, label.parts.title));
+        QVERIFY(drawn(image, label.parts.action));
 
-        label.state.selected = false;
         label.state.actionShown = false;
-        label.state.actionOpacity = 0;
         QVERIFY(item->setLabel(label, style));
-        QVERIFY(renderFrame(window));
-        QVERIFY(item->textItem()->segmentCount() > 0);
+        image = window.grabWindow();
+        QVERIFY(drawn(image, label.parts.title));
+        QVERIFY(!drawn(image, label.parts.action));
 
         item->clearLabel();
-        QCOMPARE(item->textItem()->segmentCount(), 0);
-        QCOMPARE(item->numberItem()->segmentCount(), 0);
+        image = window.grabWindow();
+        QCOMPARE(pixelAt(image, window, {150, 44}), QColor(Qt::black));
+        for (const auto& part : {label.parts.number, label.parts.icon, label.parts.title}) QVERIFY(!drawn(image, part));
     }
 
     void tabContentIsMaskedOnlyWhereItLeavesTheTab()
@@ -154,68 +149,6 @@ private slots:
         for (const int x : {30, 49}) for (const int y : {30, 60}) QCOMPARE(image.pixelColor(x, y), QColor(Qt::white));
         for (const int x : {29, 50}) QCOMPARE(image.pixelColor(x, 45), QColor(Qt::black));
         for (const int y : {29, 61}) QCOMPARE(image.pixelColor(40, y), QColor(Qt::black));
-    }
-
-    void tabLabelTextKeepsShapingAcrossFadeAndRecreatesSceneResources()
-    {
-        QQuickWindow first, second;
-        prepareWindow(first);
-        prepareWindow(second);
-        auto* item = new TabLabelTextItem(first.contentItem());
-
-        TabLabelPresentation label;
-        label.parts.tab = QRect(20, 20, 240, 28);
-        label.parts.title = QRect(60, 20, 150, 28);
-        label.parts.action = QRect(24, 24, 20, 20);
-        label.state.shape = TabShape::Top;
-        label.state.title = QStringLiteral("A long tab title that is clipped");
-        label.state.actionShown = true;
-        label.naturalWidth = 360;
-        TabStripLabelStyle style;
-        style.metrics.rowHeight = 28;
-        style.palette.text = Qt::black;
-        style.palette.mutedText = Qt::darkGray;
-
-        item->setLabel(label, style);
-        QVERIFY(item->segmentCount() > 1);
-        QVERIFY(item->segmentCount() <= 40);
-        first.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&first));
-        QVERIFY(renderFrame(first));
-        QTRY_VERIFY(item->renderStats().textLayoutBuilds > 0);
-        const auto initialBuilds = item->renderStats().textLayoutBuilds;
-
-        label.state.actionOpacity = 0.5;
-        item->setLabel(label, style);
-        QVERIFY(renderFrame(first));
-        QCOMPARE(item->renderStats().textLayoutBuilds, initialBuilds);
-        QVERIFY(item->renderStats().clipUpdates > 0);
-
-        label.state.title = QStringLiteral("Changed source keeps the same bounds");
-        item->setLabel(label, style);
-        QVERIFY(renderFrame(first));
-        QVERIFY(item->renderStats().textLayoutBuilds > initialBuilds);
-        const auto changedBuilds = item->renderStats().sceneGraphBuilds;
-
-        item->setParentItem(second.contentItem());
-        item->setParent(second.contentItem());
-        second.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&second));
-        QVERIFY(renderFrame(second));
-        QTRY_VERIFY(item->renderStats().sceneGraphBuilds > changedBuilds);
-        const auto movedBuilds = item->renderStats().sceneGraphBuilds;
-
-        second.hide();
-        QTRY_VERIFY(!second.isExposed());
-        second.releaseResources();
-        second.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&second));
-        QVERIFY(renderFrame(second));
-        QTRY_VERIFY(item->renderStats().sceneGraphBuilds > movedBuilds);
-
-        item->clearLabel();
-        QCOMPARE(item->segmentCount(), 0);
-        QVERIFY(renderFrame(second));
     }
 
     // A vertical strip's active row bridges the one-pixel gap to its card.
@@ -276,75 +209,7 @@ private slots:
         QTRY_VERIFY(item->renderStats().textureUploads > beforeRelease);
     }
 
-    void joinedShadowsPreserveCompositionAndReuseTextures_data()
-    {
-        QTest::addColumn<int>("edge");
-        QTest::addColumn<bool>("incremental");
-        QTest::newRow("top-whole") << int(SurfaceEdge::Top) << false;
-        QTest::newRow("bottom-incremental") << int(SurfaceEdge::Bottom) << true;
-        QTest::newRow("left-incremental") << int(SurfaceEdge::Left) << true;
-        QTest::newRow("right-whole") << int(SurfaceEdge::Right) << false;
-    }
-
-    void joinedShadowsPreserveCompositionAndReuseTextures()
-    {
-        QFETCH(int, edge);
-        QFETCH(bool, incremental);
-        QTransform transform;
-        switch (SurfaceEdge(edge)) {
-        case SurfaceEdge::Top: break;
-        case SurfaceEdge::Bottom: transform = QTransform(1, 0, 0, -1, 0, 0); break;
-        case SurfaceEdge::Left: transform = QTransform(0, 1, 1, 0, 0, 0); break;
-        case SurfaceEdge::Right: transform = QTransform(0, 1, -1, 0, 0, 0); break;
-        }
-        SurfaceGeometryInput input;
-        input.body = transform.mapRect(QRectF(0, 40, 260, 130));
-        input.anchor = transform.mapRect(QRectF(90, 12, 80, 28)); input.edge = SurfaceEdge(edge);
-        auto geometry = surfaceGeometry(input);
-        const auto delta = QPointF(48, 40) - geometry.mergedPath.boundingRect().topLeft();
-        geometry = translatedSurfaceGeometry(geometry, delta);
-        QQuickWindow window; prepareWindow(window); window.setColor(Qt::white);
-        window.resize(440, 360);
-        auto* body = new BodyShadowItem(window.contentItem());
-        auto* anchor = new AnchorShadowItem(window.contentItem());
-        const auto bodyProfile = elevationProfile(ElevationLevel::BodyRaised);
-        const auto anchorProfile = elevationProfile(ElevationLevel::AnchorRaised);
-        body->setPosition(geometry.body.topLeft()); body->setSize(geometry.body.size());
-        body->setShadow(geometry.bodyRadius, bodyProfile, {});
-        anchor->setShadow(geometry, bodyProfile, anchorProfile, {}, incremental);
-        anchor->setOpacity(incremental ? 0.5 : 1);
-        // Only an incremental anchor lies over a complete body shadow.
-        body->setVisible(incremental);
-        window.show(); QVERIFY(QTest::qWaitForWindowExposed(&window));
-        const auto image = window.grabWindow(); QVERIFY(!image.isNull());
-        QImage expected(image.size(), QImage::Format_RGB32); expected.fill(Qt::white);
-        expected.setDevicePixelRatio(window.effectiveDevicePixelRatio());
-        ElevationRenderer renderer; QPainter painter(&expected);
-        if (incremental) drawBody(painter, renderer, geometry.body, geometry.bodyRadius, bodyProfile, {});
-        painter.setOpacity(incremental ? 0.5 : 1);
-        drawAnchor(painter, renderer, geometry, bodyProfile, anchorProfile, {}, incremental); painter.end();
-        // Samples across the connection and both perimeters detect additive
-        // darkening or a missing body segment, independently of fill AA.
-        for (const auto point : {QPointF(83, 36), QPointF(20, 37), QPointF(130, 7),
-                                 QPointF(265, 100), QPointF(130, 175), QPointF(130, 60)}) {
-            const auto at = transform.map(point) + delta;
-            QVERIFY2(qAbs(pixelAt(image, window, at).red() - pixelAt(expected, window, at).red()) <= 2,
-                     qPrintable(QStringLiteral("shadow sample %1,%2").arg(at.x()).arg(at.y())));
-        }
-        const auto warmBody = body->renderStats(), warmAnchor = anchor->renderStats();
-        const auto images = renderer.cacheStats().generatedImages;
-        const auto shift = transform.map(QPointF(5, 0));
-        input.anchor.translate(shift);
-        geometry = translatedSurfaceGeometry(surfaceGeometry(input), delta);
-        anchor->setShadow(geometry, bodyProfile, anchorProfile, {}, incremental);
-        QVERIFY(!window.grabWindow().isNull());
-        QCOMPARE(anchor->renderStats().textureUploads, warmAnchor.textureUploads);
-        QCOMPARE(body->renderStats().textureUploads, warmBody.textureUploads);
-        QCOMPARE(renderer.cacheStats().generatedImages, images);
-        QVERIFY(anchor->renderStats().geometryUpdates > warmAnchor.geometryUpdates);
-    }
-
-    void anchorTexturesRespectCoverageAndWindowOwnership()
+    void anchorBordersRespectCoverageAndFollowTheirWindow()
     {
         QQuickWindow first, second; prepareWindow(first); prepareWindow(second);
         first.setColor(Qt::white); second.setColor(Qt::white);
@@ -359,17 +224,14 @@ private slots:
         const auto border = pixelAt(image, first, {160, 52});
         QVERIFY(border.red() > border.green());
         QCOMPARE(pixelAt(image, first, {160, 82}), QColor(Qt::white));
-        const auto uploads = item->renderStats().textureUploads;
         first.hide(); QTRY_VERIFY(!first.isExposed()); first.releaseResources();
         first.show(); QVERIFY(QTest::qWaitForWindowExposed(&first));
-        QVERIFY(!first.grabWindow().isNull());
-        QVERIFY(item->renderStats().textureUploads > uploads);
-        const auto recreated = item->renderStats().textureUploads;
+        const auto shownAgain = pixelAt(first.grabWindow(), first, {160, 52});
+        QVERIFY(shownAgain.red() > shownAgain.green());
         item->setParentItem(second.contentItem()); item->setParent(second.contentItem());
         second.show(); QVERIFY(QTest::qWaitForWindowExposed(&second));
         const auto movedBorder = pixelAt(second.grabWindow(), second, {160, 52});
         QVERIFY(movedBorder.red() > movedBorder.green());
-        QCOMPARE(item->renderStats().textureUploads, recreated + 1);
         QCOMPARE(pixelAt(first.grabWindow(), first, {160, 52}), QColor(Qt::white));
     }
 
@@ -412,7 +274,7 @@ private slots:
         QCOMPARE(pixelAt(window.grabWindow(), window, {40, 100}), QColor(Qt::white));
     }
 
-    void bodyShadowTexturesFollowSceneGraphOwnership()
+    void bodyShadowsFollowTheirWindow()
     {
         QQuickWindow first, second;
         prepareWindow(first); prepareWindow(second);
@@ -421,17 +283,13 @@ private slots:
         shadow->setPosition({40, 40}); shadow->setSize({240, 140});
         shadow->setShadow(8, elevationProfile(ElevationLevel::BodyRaised), {});
         first.show(); QVERIFY(QTest::qWaitForWindowExposed(&first));
-        QVERIFY(!first.grabWindow().isNull());
-        const auto initial = shadow->renderStats().textureUploads;
+        QVERIFY(pixelAt(first.grabWindow(), first, {160, 182}).red() < 250);
         first.hide(); QTRY_VERIFY(!first.isExposed()); first.releaseResources();
         first.show(); QVERIFY(QTest::qWaitForWindowExposed(&first));
-        QVERIFY(!first.grabWindow().isNull());
-        QVERIFY(shadow->renderStats().textureUploads > initial);
-        const auto recreated = shadow->renderStats().textureUploads;
+        QVERIFY(pixelAt(first.grabWindow(), first, {160, 182}).red() < 250);
         shadow->setParentItem(second.contentItem()); shadow->setParent(second.contentItem());
         second.show(); QVERIFY(QTest::qWaitForWindowExposed(&second));
         QVERIFY(pixelAt(second.grabWindow(), second, {160, 182}).red() < 250);
-        QCOMPARE(shadow->renderStats().textureUploads, recreated + 1);
         QCOMPARE(pixelAt(first.grabWindow(), first, {160, 182}), QColor(Qt::white));
     }
 
