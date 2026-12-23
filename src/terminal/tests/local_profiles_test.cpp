@@ -136,9 +136,10 @@ private slots:
         system.addDistribution(u"{2}"_s, u"docker-desktop"_s);
         system.addDistribution(u"{3}"_s, u"docker-desktop-data"_s);
         system.addDistribution(u"{4}"_s, u"Ubuntu 24"_s);
+        system.addDistribution(u"{5}"_s, u"docker-desktop-mine"_s);
         system.registry[wslKey + u"|DefaultDistribution"_s] = u"{4}"_s;
         const auto profiles = detectProfiles(system);
-        QCOMPARE(ids(profiles).filter(u"wsl"_s), (QStringList{u"wsl:{4}"_s, u"wsl:{1}"_s}));
+        QCOMPARE(ids(profiles).filter(u"wsl"_s), (QStringList{u"wsl:{4}"_s, u"wsl:{1}"_s, u"wsl:{5}"_s}));
         QCOMPARE(commandOf(profiles, u"wsl:{4}"_s),
                  u"\"C:\\Windows\\System32\\wsl.exe\" -d \"Ubuntu 24\" --cd ~"_s);
     }

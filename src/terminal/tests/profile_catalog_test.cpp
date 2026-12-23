@@ -67,6 +67,16 @@ private slots:
         QVERIFY(catalog.find(u"cmd"_s)); // A saved tab may have it.
     }
 
+    void tellsArgumentsApart()
+    {
+        write(u"terminals/slash.json"_s, "{'commandLine': 'C:/PWSH.exe -NoLogo -Command a/b'}");
+        write(u"terminals/backslash.json"_s, "{'commandLine': 'C:/pwsh.exe -Command a\\\\b'}");
+        write(u"terminals/capital.json"_s, "{'commandLine': 'C:/pwsh.exe -Command A/b'}");
+        write(u"terminals/same.json"_s, "{'commandLine': 'c:\\\\pwsh.exe -Command a/b'}");
+        const ProfileCatalog catalog({{}, {}, directory_->path(), {}});
+        QCOMPARE(catalog.profiles().size(), 3);
+    }
+
     void obeysChangesToOthers()
     {
         write(u"terminal-profile-overrides.json"_s, "{'cmd': {'hidden': true}, 'pwsh': {'name': 'Work'}, 'gone': {'name': 'x'}}");

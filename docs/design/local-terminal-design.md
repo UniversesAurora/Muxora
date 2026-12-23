@@ -39,7 +39,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 | 自动检测 | §2 中检测到的 shell | 命令行、起始目录由检测决定，不可编辑；可以按配置 ID 附加界面设置：隐藏（`hidden`）、显示名（`name`）、分组、图标、字体、配色、标签颜色。附加设置保存在 `User/terminal-profile-overrides.json`，身份为“生成器 ID + 稳定键”（例如 `wsl` + 发行版 GUID） |
 | Windows Terminal 设置 | `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json`（以及预览版、非商店安装的对应路径）中的 profile | 与 SSH config 相同：动态读取、监听变化、只读；不写回 Windows Terminal 的文件；按 profile 的 `guid` 附加界面设置。隐藏的、没写命令行的（Windows Terminal 自己检测出来的，Muxora 也会检测）和要以管理员身份运行的不取。默认关闭，设置项 `terminal.windowsTerminalProfiles.enabled` 开启 |
 
-命令行、起始目录和环境变量都相同的配置只显示一个，比较命令行时不管大小写、引号和 `-NoLogo`。应用自建的优先，其次是 Windows Terminal 的，位置仍是原来那个的。
+命令行、起始目录和环境变量都相同的配置只显示一个，比较命令行时不管引号和 `-NoLogo`，程序路径还不管大小写和斜杠方向；参数里的大小写和斜杠有意义，照原样比。应用自建的优先，其次是 Windows Terminal 的，位置仍是原来那个的。
 
 文件变化后自动重新读取。写坏的文件保留它上次有效的内容，并在状态栏说明。
 

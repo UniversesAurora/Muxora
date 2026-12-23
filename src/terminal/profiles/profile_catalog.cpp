@@ -73,8 +73,12 @@ QList<TerminalProfile> fromWindowsTerminal(const QJsonValue& settings)
 // Whether both do the same, however it is written.
 bool sameProgram(const TerminalProfile& left, const TerminalProfile& right)
 {
-    const auto plain = [](const QString& command) {
-        return QString(command).remove(u'"').replace(u'/', u'\\').toLower().remove(u" -nologo"_s).simplified();
+    const auto plain = [](QString command) {
+        command.remove(u'"').remove(u" -nologo"_s, Qt::CaseInsensitive);
+        // Only in the path of the program are these the same.
+        const qsizetype exe = command.indexOf(u".exe"_s, 0, Qt::CaseInsensitive);
+        const qsizetype program = exe < 0 ? (command + u' ').indexOf(u' ') : exe + 4;
+        return (command.first(program).replace(u'/', u'\\').toLower() + command.sliced(program)).simplified();
     };
     return left.directory == right.directory && left.environment == right.environment
         && plain(left.commandLine) == plain(right.commandLine);

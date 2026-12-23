@@ -80,7 +80,7 @@ void addWsl(const SystemProbe& system, QList<TerminalProfile>& profiles)
     for (const QString& id : std::as_const(distributions)) {
         const QString name = system.registryText(Root::CurrentUser, key + u'\\' + id, u"DistributionName"_s);
         // Docker's own are not meant for people.
-        if (name.isEmpty() || name.startsWith(u"docker-desktop"_s))
+        if (name.isEmpty() || name == u"docker-desktop"_s || name == u"docker-desktop-data"_s)
             continue;
         const QString program = quoted(system.environment(u"SystemRoot"_s) + u"/System32/wsl.exe"_s);
         profiles.append({u"wsl:"_s + id, name, program + u" -d "_s + quoted(name) + u" --cd ~"_s});
