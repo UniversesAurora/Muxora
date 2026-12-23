@@ -20,6 +20,7 @@
 #include <window_system/window_manager.hpp>
 
 #include <QCommandLineParser>
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -36,6 +37,7 @@
 #include <QScreen>
 #include <QTimer>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <numeric>
@@ -69,16 +71,25 @@ bool write(const QJsonObject& report, const QString& path)
 #ifdef Q_OS_WIN
 bool displayOn()
 {
-    DWORD state = 0;
+    struct Report {
+        std::atomic<DWORD> state = 0;
+        HANDLE arrived = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    } report;
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS receiver{[](void* context, ULONG, void* setting) -> ULONG {
-        *static_cast<DWORD*>(context) = *reinterpret_cast<DWORD*>(static_cast<POWERBROADCAST_SETTING*>(setting)->Data);
+        auto* report = static_cast<Report*>(context);
+        report->state = *reinterpret_cast<DWORD*>(static_cast<POWERBROADCAST_SETTING*>(setting)->Data);
+        SetEvent(report->arrived);
         return 0;
-    }, &state};
-    // Reports the current state before it returns.
+    }, &report};
+    // Reports the current state, but on another thread and at times only after
+    // this one has gone on.
     HPOWERNOTIFY registration = nullptr;
-    if (PowerSettingRegisterNotification(&GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_CALLBACK, &receiver, &registration)) return false;
-    PowerSettingUnregisterNotification(registration);
-    return state == 1;
+    if (!PowerSettingRegisterNotification(&GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_CALLBACK, &receiver, &registration)) {
+        WaitForSingleObject(report.arrived, 1000);
+        PowerSettingUnregisterNotification(registration);
+    }
+    CloseHandle(report.arrived);
+    return report.state == 1;
 }
 #endif
 
@@ -149,6 +160,7 @@ int main(int argc, char** argv)
         "rows: 30 tabs in rows that expand and collapse; divider: a divider moves every frame; drag: the first of 30 tabs follows the pointer every frame; resize: the window changes size every frame; two: a divider moves every frame in one window while another alternates its first and last of 30 tabs; "
         "carry: a floating window dragged by its title into and out of a strip", "name", "far"});
     parser.addOption({"placement", "Central tab bar placement: top or left", "name", "top"});
+    parser.addOption({"display-wait", "How long the display may take to come on", "seconds", "0"});
     parser.process(app);
     bool valid = false;
     const int count = parser.value("frames").toInt(&valid);
@@ -159,7 +171,11 @@ int main(int argc, char** argv)
 #ifdef Q_OS_WIN
     // Windows stops the refresh signal and slows programs down while the display
     // is off; nothing measured then says how the application runs in use.
-    if (!displayOn()) return 4;
+    const QDeadlineTimer latest(std::chrono::seconds(parser.value("display-wait").toInt()));
+    while (!displayOn()) {
+        if (latest.hasExpired()) return 4;
+        Sleep(200);
+    }
     // The timer window-system-test-desktop sets instead of the signal keeps one
     // busy window at the display's rate, but not two.
     qunsetenv("QT_D3D_NO_VBLANK_THREAD");

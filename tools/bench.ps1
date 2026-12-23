@@ -2,6 +2,8 @@
 param(
     # Measures how many of the display's refreshes a complete workspace has new content for.
     [Parameter(Mandatory, ParameterSetName = 'Frames')][switch]$Frames,
+    # Turns the display on first when it is off, and keeps it on until the end.
+    [Parameter(ParameterSetName = 'Frames')][switch]$WakeDisplay,
     # Measures how long a terminal takes to draw a frame and to take a flood of output.
     [Parameter(Mandatory, ParameterSetName = 'Terminal')][switch]$Terminal,
     [Parameter(Mandatory, ParameterSetName = 'Layout')][ValidatePattern('^[A-Za-z0-9._-]+$')][string]$Name,
@@ -25,6 +27,22 @@ $taskQt = Resolve-QtKit $QtRoot $taskRepository
 $taskBuild = Join-Path $taskRepository 'out/build/bench-release'
 $taskResults = Join-Path $taskRepository 'out/test-results'
 $taskOutput = Join-Path $taskResults "bench-$Name.json"
+# Windows only turns a display on for input, so this moves the pointer by a pixel
+# and back. Asking to keep it on lasts as long as this thread, or until the
+# request without a display; Windows then turns it off as the user has set.
+function Request-Display([bool]$On) {
+    if (-not ('MuxoraBench.Display' -as [type])) {
+        Add-Type -Namespace MuxoraBench -Name Display -MemberDefinition @'
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint state);
+'@
+    }
+    $taskContinuous, $taskDisplayRequired, $taskMove = [uint32]2147483648, [uint32]2, [uint32]1
+    if (-not $On) { [void][MuxoraBench.Display]::SetThreadExecutionState($taskContinuous); return }
+    [void][MuxoraBench.Display]::SetThreadExecutionState($taskContinuous -bor $taskDisplayRequired)
+    [MuxoraBench.Display]::mouse_event($taskMove, 1, 0, 0, [UIntPtr]::Zero)
+    [MuxoraBench.Display]::mouse_event($taskMove, -1, 0, 0, [UIntPtr]::Zero)
+}
 function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
@@ -64,11 +82,12 @@ try {
         Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
         $taskDesktop = (Get-ChildItem -LiteralPath $taskBuild -Recurse -Filter 'window-system-test-desktop.exe' | Select-Object -First 1).FullName
         $taskWorkspace = Join-Path $taskBuild 'modules/window-system/benchmarks/window-system-quick-workspace-benchmark.exe'
+        if ($WakeDisplay) { Request-Display $true }
         foreach ($taskScene in 'far', 'near', 'rows', 'divider', 'drag', 'resize', 'two') {
             $taskReport = Join-Path $taskResults "frames-$taskScene.json"
             # One at a time: they would take the time to draw from each other.
-            & $taskDesktop $taskWorkspace --commit $taskCommit --scene $taskScene --frames 600 --out $taskReport
-            if ($LASTEXITCODE -eq 4) { throw 'The display is off: Windows gives no refresh signal and slows programs down. Not measured.' }
+            & $taskDesktop $taskWorkspace --commit $taskCommit --scene $taskScene --frames 600 --display-wait $($WakeDisplay ? 30 : 0) --out $taskReport
+            if ($LASTEXITCODE -eq 4) { throw 'The display is off: Windows gives no refresh signal and slows programs down. Not measured; -WakeDisplay turns it on.' }
             if ($LASTEXITCODE -ne 0) { throw "Scene '$taskScene' did not finish." }
             $taskMeasured = Get-Content -LiteralPath $taskReport -Raw | ConvertFrom-Json
             $taskInterval = $taskMeasured.submissionInterval
@@ -88,6 +107,7 @@ try {
     Invoke-Checked $taskBenchmark $taskBenchmarkArguments
     Write-Host "Benchmark results: $taskOutput"
 } finally {
+    if ($WakeDisplay) { Request-Display $false }
     Exit-Toolchain $taskToolchain
     if ($null -eq $taskOriginalPlatform) { Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue }
     else { $env:QT_QPA_PLATFORM = $taskOriginalPlatform }
