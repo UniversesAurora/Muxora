@@ -1,5 +1,7 @@
 #include "socket.hpp"
 
+#include <QStringList>
+
 #include <QDeadlineTimer>
 #include <algorithm>
 #include <winsock2.h>
@@ -159,6 +161,49 @@ Socket connectTcp(const QString& host, int port, const TcpOptions& options, cons
         }
     }
     return {};
+}
+
+std::vector<Socket> listenAt(const QString& address, int port, QString* error)
+{
+    startWinsock();
+    addrinfoW hints{};
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
+    std::vector<Socket> sockets;
+    const QStringList names = address.isEmpty() ? QStringList{QStringLiteral("127.0.0.1"), QStringLiteral("::1")}
+        : address == u'*'                       ? QStringList{QStringLiteral("0.0.0.0"), QStringLiteral("::")}
+                                                : QStringList{address};
+    for (const QString& name : names) {
+        const Addresses addresses = lookUp(name, port, hints, error);
+        for (const addrinfoW* found = addresses.get(); found; found = found->ai_next) {
+            Socket listening(socket(found->ai_family, found->ai_socktype, found->ai_protocol));
+            // Not shared with another program, which Windows would allow.
+            const BOOL on = TRUE;
+            setsockopt(listening.get(), SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&on), sizeof(on));
+            if (listening && bind(listening.get(), found->ai_addr, int(found->ai_addrlen)) == 0
+                && listen(listening.get(), SOMAXCONN) == 0) {
+                dontBlock(listening.get());
+                sockets.push_back(std::move(listening));
+                continue;
+            }
+            const int code = WSAGetLastError();
+            if (code == WSAEAFNOSUPPORT || code == WSAEADDRNOTAVAIL)
+                continue; // Such as without IPv6.
+            *error = systemMessage(code);
+            return {};
+        }
+    }
+    return sockets;
+}
+
+Socket acceptFrom(Socket::Handle listening)
+{
+    Socket client(accept(listening, nullptr, nullptr));
+    if (client) {
+        dontBlock(client.get());
+        sendAtOnce(client.get());
+    }
+    return client;
 }
 
 Moved readSocket(Socket::Handle socket, char* bytes, int size)

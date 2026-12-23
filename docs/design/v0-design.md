@@ -315,6 +315,14 @@ OpenSSH 文件通道以无 PTY 的方式启动实际 SFTP subsystem，例如采�
 
 重连会建立新的远程 shell，不可能自动恢复已丢失的远程进程。需要持续工作时可以使用远端 tmux；Muxora 不把普通重连包装成进程恢复。
 
+### 6.5 端口转发
+
+配置里的 `LocalForward`、`RemoteForward` 和 `DynamicForward` 随到这台服务器的第一个终端建立，同一台服务器的终端再多也只建立一次，最后一个终端关掉时结束。只用来跳到别处的连接不建立转发。`GatewayPorts`、`ClearAllForwardings` 和 `ExitOnForwardFailure` 按 OpenSSH 的意思处理。
+
+没写监听地址时只有本机连得到。动态转发认 SOCKS 4、4a 和 5；`RemoteForward` 只写端口、不写目的地时，服务器上的程序也这样用。
+
+某个端口转发不了（例如被别的程序占用）时，终端照常打开，并在开头写明哪一个、为什么：为一个端口连不上服务器，比少一个端口更碍事。
+
 ## 7. 终端设计
 
 ### 7.1 分工

@@ -730,6 +730,18 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>信任并连接</translation>
     </message>
     <message>
+        <source>The port was not forwarded (%1): %2</source>
+        <translation>端口没有转发（%1）：%2</translation>
+    </message>
+    <message>
+        <source>This is not supported.</source>
+        <translation>不支持这种写法。</translation>
+    </message>
+    <message>
+        <source>The server chose port %1 to forward.</source>
+        <translation>服务器选了端口 %1 来转发。</translation>
+    </message>
+    <message>
         <source>The host key could not be saved: %1</source>
         <translation>主机密钥没能保存：%1</translation>
     </message>

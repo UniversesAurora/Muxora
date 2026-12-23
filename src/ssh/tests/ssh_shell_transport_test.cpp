@@ -3,6 +3,9 @@
 #include "ssh_test_server.hpp"
 
 #include <QDir>
+#include <QNetworkProxy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 #include <deque>
@@ -504,6 +507,98 @@ private slots:
         QVERIFY(client.ended()->error.contains(u"far"_s));
     }
 
+    void passesPortsOn_data()
+    {
+        QTest::addColumn<QByteArray>("option");
+        QTest::addColumn<bool>("asProxy");
+        QTest::newRow("from here") << QByteArray("LocalForward PORT 127.0.0.1:TARGET") << false;
+        QTest::newRow("from here, to anywhere") << QByteArray("DynamicForward PORT") << true;
+        QTest::newRow("from the server") << QByteArray("RemoteForward PORT localhost:TARGET") << false;
+        QTest::newRow("from the server, to anywhere") << QByteArray("RemoteForward PORT") << true;
+    }
+    void passesPortsOn()
+    {
+        QFETCH(QByteArray, option);
+        QFETCH(bool, asProxy);
+        QTcpServer echo;
+        QVERIFY(echo.listen(QHostAddress::LocalHost));
+        connect(&echo, &QTcpServer::newConnection, &echo, [&] {
+            QTcpSocket* socket = echo.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] { socket->write(socket->readAll()); });
+        });
+        const quint16 port = freePort();
+        serve({"secret"});
+        configure(option.replace("PORT", QByteArray::number(port)).replace("TARGET", QByteArray::number(echo.serverPort())) + '\n');
+        Client client(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+
+        QByteArray received[2];
+        QTcpSocket sockets[2]; // At the same time.
+        const QByteArray much(2'500'000, 'x'); // More than may be under way.
+        for (int i = 0; i < 2; ++i) {
+            QTcpSocket& socket = sockets[i];
+            connect(&socket, &QTcpSocket::readyRead, &socket, [&socket, &all = received[i]] { all += socket.readAll(); });
+            socket.setProxy(asProxy ? QNetworkProxy(QNetworkProxy::Socks5Proxy, u"127.0.0.1"_s, port) : QNetworkProxy::NoProxy);
+            socket.connectToHost(asProxy ? u"localhost"_s : u"127.0.0.1"_s, asProxy ? echo.serverPort() : port);
+            QTRY_COMPARE(socket.state(), QAbstractSocket::ConnectedState);
+            socket.write(much + char('0' + i));
+        }
+        for (int i = 0; i < 2; ++i)
+            QTRY_COMPARE_WITH_TIMEOUT(received[i].size(), much.size() + 1, 20'000);
+        QVERIFY(received[0].endsWith('0') && received[1].endsWith('1'));
+        // One that ends is not noticed by the other.
+        sockets[0].disconnectFromHost();
+        sockets[1].write("more");
+        QTRY_VERIFY(received[1].endsWith("more"));
+
+        client.leave(); // Nobody else needs the port.
+        QTRY_COMPARE(sockets[1].state(), QAbstractSocket::UnconnectedState);
+        QTRY_VERIFY(QTcpServer().listen(QHostAddress::LocalHost, port));
+    }
+
+    // Also when the server wants another connection for the second one.
+    void passesPortsOnOnceForAllTerminals()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        accepts.shells = 1;
+        serve(accepts);
+        configure("LocalForward " + QByteArray::number(freePort()) + " 127.0.0.1:1\nExitOnForwardFailure yes\n");
+        Client first(target(), {yes});
+        QTRY_VERIFY(first.output().contains("size"));
+        Client second(target());
+        QTRY_VERIFY(second.output().contains("size"));
+        QCOMPARE(server_->logins(), 2);
+    }
+
+    void tellsWhenAPortIsTaken_data()
+    {
+        QTest::addColumn<QByteArray>("option");
+        QTest::newRow("here") << QByteArray("LocalForward");
+        QTest::newRow("on the server") << QByteArray("RemoteForward");
+    }
+    void tellsWhenAPortIsTaken()
+    {
+        QFETCH(QByteArray, option);
+        QTcpServer other;
+        QVERIFY(other.listen(QHostAddress::LocalHost));
+        const QByteArray forward = option + ' ' + QByteArray::number(other.serverPort()) + " 127.0.0.1:1\n";
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        serve(accepts);
+        configure(forward);
+        Client client(target(), {yes});
+        QTRY_VERIFY(client.output().contains("size"));
+        const QByteArray output = client.output();
+        QVERIFY2(output.indexOf(QByteArray::number(other.serverPort()) + " → ") > output.indexOf("<opened>"), output); // Where it stays.
+        client.leave();
+
+        configure(forward + "ExitOnForwardFailure yes\n");
+        Client strict(target());
+        QTRY_VERIFY(strict.ended());
+        QVERIFY2(strict.ended()->error.contains(QString::number(other.serverPort())), qPrintable(strict.ended()->error));
+    }
+
     void movesMuchData()
     {
         serve({"secret"});
@@ -643,6 +738,12 @@ private:
         target.port = server_->port();
         target.directory = directory_->path();
         return target;
+    }
+    static quint16 freePort()
+    {
+        QTcpServer server;
+        server.listen(QHostAddress::LocalHost);
+        return server.serverPort();
     }
     void configure(const QByteArray& text)
     {

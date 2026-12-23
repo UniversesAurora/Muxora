@@ -62,6 +62,8 @@ public:
                 ssh_event_dopoll(event, forwards_.empty() ? pollMs : 1);
                 std::erase_if(shells_, [this](Shell& shell) { return !run(shell); });
                 std::erase_if(forwards_, [](Forward& forward) { return !move(forward); });
+                for (const Listening& listening : listening_)
+                    pass(listening);
             }
             ssh_event_remove_session(event, session_);
             ssh_event_free(event);
@@ -85,6 +87,12 @@ private:
         muxora::Socket target;
         QByteArray unwritten;
         bool ended = false;
+    };
+
+    struct Listening {
+        QByteArray address;
+        int port;
+        std::vector<muxora::Socket> sockets;
     };
 
     // False for the usual answer, which is no.
@@ -120,6 +128,8 @@ private:
             const auto shell = std::ranges::find(shells_, channel, &Shell::channel);
             return shell != shells_.end() && answer(message, *shell);
         }
+        case SSH_REQUEST_GLOBAL:
+            return subtype == SSH_GLOBAL_REQUEST_TCPIP_FORWARD && listen(message);
         default:
             return false;
         }
@@ -244,6 +254,32 @@ private:
         return true;
     }
 
+    bool listen(ssh_message message)
+    {
+        const QByteArray address = ssh_message_global_request_address(message);
+        const int port = ssh_message_global_request_port(message);
+        QString error;
+        auto sockets = muxora::listenAt(address == "localhost" ? QString() : QString::fromUtf8(address), port, &error);
+        if (sockets.empty())
+            return false;
+        listening_.push_back({address, port, std::move(sockets)});
+        ssh_message_global_request_reply_success(message, uint16_t(port));
+        return true;
+    }
+
+    void pass(const Listening& listening)
+    {
+        for (const muxora::Socket& socket : listening.sockets) {
+            if (muxora::Socket client = muxora::acceptFrom(socket.get())) {
+                const ssh_channel channel = ssh_channel_new(session_);
+                if (ssh_channel_open_reverse_forward(channel, listening.address, listening.port, "127.0.0.1", 1) == SSH_OK)
+                    forwards_.push_back({channel, std::move(client)});
+                else
+                    ssh_channel_free(channel);
+            }
+        }
+    }
+
     // False once it is over.
     static bool move(Forward& forward)
     {
@@ -276,6 +312,7 @@ private:
     bool frozen_ = false; // Connected, but silent.
     std::list<Shell> shells_; // More may come while one is served.
     std::list<Forward> forwards_;
+    std::list<Listening> listening_;
 };
 
 SshTestServer::SshTestServer(const QString& hostKeyFile, const Accepts& accepts)

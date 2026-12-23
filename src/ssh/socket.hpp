@@ -4,6 +4,7 @@
 #include <QtGlobal>
 #include <stop_token>
 #include <utility>
+#include <vector>
 
 namespace muxora {
 
@@ -45,6 +46,12 @@ struct TcpOptions {
 // once stopped.
 [[nodiscard]] Socket connectTcp(const QString& host, int port, const TcpOptions& options, const std::stop_token& stop,
                                 QString* error);
+
+// Waits for others to connect. Empty: only from this computer; "*": from
+// everywhere. None, with an error, when it cannot at all addresses.
+[[nodiscard]] std::vector<Socket> listenAt(const QString& address, int port, QString* error);
+// None when nobody is waiting.
+[[nodiscard]] Socket acceptFrom(Socket::Handle listening);
 
 // What went through a socket that does not block.
 struct Moved {

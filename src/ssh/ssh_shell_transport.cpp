@@ -37,10 +37,12 @@ public:
     void connect()
     {
         std::thread([self = shared_from_this()] {
+            self->notices_.clear();
             SshConnection::Login login;
             login.ask = self->ask_;
             login.stop = self->stop_.get_token();
             login.progress = [&](const QString& text) { self->call(&Callbacks::progress, text); };
+            login.notice = [&](const QString& text) { self->notices_ << text; };
             SshError error;
             const std::shared_ptr<SshConnection> connection = ssh_connections::open(self->target_, login, &error);
             if (!connection) {
@@ -111,6 +113,8 @@ public:
             // works without.
             if (result != SSH_OK && step_ != Step::Environment)
                 return startOtherwise();
+            if (step_ == Step::Open)
+                connection_->addShell();
             step_ = Step(int(step_) + 1);
         }
         if (step_ == Step::Wait && !becameShell())
@@ -169,6 +173,8 @@ private:
         ssh_set_channel_callbacks(channel_, &channelCallbacks_);
         sentSize_ = size();
         call(&Callbacks::opened); // Before the server can write anything.
+        for (const QString& notice : std::as_const(notices_))
+            call(&Callbacks::received, plainOutput(notice + u'\n'));
     }
 
     int request()
@@ -192,7 +198,7 @@ private:
     {
         const bool lost = connection_->lost() || !ssh_is_connected(connection_->session());
         const bool command = step_ >= Step::Start && !command_.command.isEmpty();
-        if (!command && (lost || step_ != Step::Open || connection_->users() == 1)) {
+        if (!command && (lost || step_ != Step::Open || connection_->shells() == 0)) {
             finish({std::nullopt,
                     QCoreApplication::translate("Muxora", "%1 did not open a shell: %2").arg(connection_->name(), connection_->lastError()),
                     lost ? Network::Lost : Network::Works});
@@ -209,7 +215,7 @@ private:
         const std::shared_ptr<SshConnection> connection = connection_;
         leave();
         if (full)
-            connection->setFull(true);
+            connection->setFull();
         connect();
         return false;
     }
@@ -240,7 +246,7 @@ private:
         if (channel_)
             ssh_channel_free(std::exchange(channel_, nullptr));
         if (step_ > Step::Open)
-            connection_->setFull(false);
+            connection_->removeShell();
         step_ = Step::Open;
     }
 
@@ -339,6 +345,7 @@ private:
     Size sentSize_;
     QByteArray outgoing_;
     TransportEnd end_;
+    QStringList notices_;
 };
 
 SshShellTransport::SshShellTransport(const SshTarget& target, const SshShellCommand& command, SshAsk ask, const Size& size,

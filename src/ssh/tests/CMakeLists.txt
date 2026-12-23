@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Test)
+find_package(Qt6 REQUIRED COMPONENTS Network Test)
 
 function(muxora_add_ssh_test name)
     set(target muxora-${name}-test)
@@ -15,4 +15,6 @@ endfunction()
 
 muxora_add_ssh_test(ssh-target)
 muxora_add_ssh_test(ssh-shell-transport ssh_test_server.cpp ssh_test_server.hpp)
+target_link_libraries(muxora-ssh-shell-transport-test PRIVATE Qt6::Network)
 muxora_add_ssh_test(ssh-config-values)
+muxora_add_ssh_test(ssh-forward)

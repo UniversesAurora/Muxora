@@ -731,6 +731,18 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>Trust and connect</translation>
     </message>
     <message>
+        <source>The port was not forwarded (%1): %2</source>
+        <translation>The port was not forwarded (%1): %2</translation>
+    </message>
+    <message>
+        <source>This is not supported.</source>
+        <translation>This is not supported.</translation>
+    </message>
+    <message>
+        <source>The server chose port %1 to forward.</source>
+        <translation>The server chose port %1 to forward.</translation>
+    </message>
+    <message>
         <source>The host key could not be saved: %1</source>
         <translation>The host key could not be saved: %1</translation>
     </message>

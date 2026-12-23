@@ -2,6 +2,7 @@
 
 #include "ssh_bridge.hpp"
 #include "ssh_connections.hpp"
+#include "ssh_forward.hpp"
 #include "ssh_login.hpp"
 #include "ssh_loop.hpp"
 
@@ -89,7 +90,7 @@ private:
 } // namespace
 
 std::shared_ptr<SshConnection> SshConnection::open(const SshTarget& target, const SshConfig& config, const Login& login,
-                                                   SshError* error, bool* declined)
+                                                   bool forwards, SshError* error, bool* declined)
 {
     startLibrary();
     std::shared_ptr<SshConnection> connection(new SshConnection, End{});
@@ -103,6 +104,8 @@ std::shared_ptr<SshConnection> SshConnection::open(const SshTarget& target, cons
     if (connection->handshake(login, error) && connection->checkHostKey(login, &error->text, declined)) {
         SshLogin proof(*connection, login);
         if (proof.run(&error->text)) {
+            if (forwards && !connection->startForwards(login, &error->text))
+                return nullptr;
             connection->serve();
             return connection;
         }
@@ -133,6 +136,8 @@ SshConnection::~SshConnection()
     // libssh leaves a socket it was given open, unless writing to it failed:
     // then it is closed already and this is none.
     const Socket socket(ssh_get_fd(session_));
+    joining_.clear(); // They have channels.
+    users_.clear();
     ssh_disconnect(session_);
     ssh_free(session_); // With its channels.
 }
@@ -163,13 +168,13 @@ void SshConnection::configure(const SshTarget& target, const Login& login)
 {
     name_ = config_.user() + u'@' + target.host;
     for (const QString& file : config_.unreadable())
-        login.progress(QCoreApplication::translate("Muxora", "This file could not be read: %1").arg(QDir::toNativeSeparators(file)));
+        login.notice(QCoreApplication::translate("Muxora", "This file could not be read: %1").arg(QDir::toNativeSeparators(file)));
 
     session_ = ssh_new();
     ssh_set_blocking(session_, 0);
     const auto set = [&](ssh_options_e type, const QString& value) {
         if (ssh_options_set(session_, type, value.toUtf8().constData()) != SSH_OK)
-            login.progress(lastError());
+            login.notice(lastError());
     };
     // Only what we give it: it would read less of the files.
     const bool process = false;
@@ -285,8 +290,8 @@ Socket SshConnection::connectThrough(const SshTarget& jump, const Login& login, 
     login.progress(QCoreApplication::translate("Muxora", "Connecting to %1 through %2…").arg(config_.host(), via_->name_));
     auto [ours, theirs] = socketPair();
     const auto opened = std::make_shared<Answer<QString>>();
-    via_->add(std::make_shared<SshBridge>(via_, config_.host(), config_.port(), std::move(theirs),
-                                          [opened](const QString& problem) { opened->give(problem); }));
+    via_->add(SshBridge::toServer(*via_, std::move(theirs), config_.host(), config_.port(),
+                                  [opened](const QString& problem) { opened->give(problem); }));
     const auto problem = opened->wait(login.stop);
     if (!problem)
         return {};
@@ -361,7 +366,7 @@ bool SshConnection::checkHostKey(const Login& login, QString* error, bool* decli
         // The first of the files, as the loop has left it.
         if (knownHosts_.first() != "none"_L1 && knownHosts_.first() != "/dev/null"_L1
             && ssh_session_update_known_hosts(session_) != SSH_OK)
-            login.progress(QCoreApplication::translate("Muxora", "The host key could not be saved: %1").arg(lastError()));
+            login.notice(QCoreApplication::translate("Muxora", "The host key could not be saved: %1").arg(lastError()));
         return true;
     case SSH_KNOWN_HOSTS_ERROR:
         break;
@@ -393,8 +398,83 @@ std::optional<QStringList> SshConnection::Login::waitForAnswer(const SshQuestion
 
 void SshConnection::add(std::shared_ptr<SshUser> user)
 {
-    // Not a user of its own that the loop would hold for longer than needed.
-    loop_->post([this, user = std::move(user)]() mutable { users_.push_back(std::move(user)); });
+    // Moved, so that the loop does not hold it for longer than needed.
+    loop_->post([self = shared_from_this(), user = std::move(user)]() mutable { self->join(std::move(user)); });
+}
+
+void SshConnection::removeShell()
+{
+    --shells_;
+    full_ = false;
+}
+
+bool SshConnection::startForwards(const Login& login, QString* error)
+{
+    if (config_.enabled("clearallforwardings", false))
+        return true;
+    QStringList problems;
+    const auto fail = [&](const QString& what, const QString& why) {
+        problems << QCoreApplication::translate("Muxora", "The port was not forwarded (%1): %2").arg(what, why);
+    };
+    const bool everyone = config_.enabled("gatewayports", false);
+    for (const char* option : {"localforward", "dynamicforward"}) {
+        for (const QStringList& words : config_.lines(option)) {
+            auto forward = SshForward::parse(words);
+            if (!forward) {
+                fail(words.join(u' '), QCoreApplication::translate("Muxora", "This is not supported."));
+                continue;
+            }
+            if (everyone && forward->address.isEmpty())
+                forward->address = u"*"_s;
+            QString why;
+            auto sockets = listenAt(forward->address, forward->port, &why);
+            if (sockets.empty())
+                fail(forward->text(), why);
+            else
+                joining_.push_back(std::make_shared<SshListener>(*this, *forward, std::move(sockets)));
+        }
+    }
+
+    callbacks_.userdata = this;
+    callbacks_.channel_open_request_forwarded_tcpip_function = [](ssh_session session, const char*, int port, const char*,
+                                                                  int, void* self) -> ssh_channel {
+        auto* connection = static_cast<SshConnection*>(self);
+        const auto forward = std::ranges::find(connection->fromServer_, port, &SshForward::port);
+        if (forward == connection->fromServer_.end())
+            return nullptr;
+        const ssh_channel channel = ssh_channel_new(session);
+        connection->join(SshBridge::fromServer(*connection, channel, forward->host, forward->hostPort));
+        return channel;
+    };
+    ssh_callbacks_init(&callbacks_);
+    ssh_set_callbacks(session_, &callbacks_);
+    for (const QStringList& words : config_.lines("remoteforward")) {
+        auto forward = SshForward::parse(words);
+        if (!forward) {
+            fail(words.join(u' '), QCoreApplication::translate("Muxora", "This is not supported."));
+            continue;
+        }
+        // As the protocol calls these two.
+        const QString all = forward->address == u'*' ? QString() : forward->address;
+        const QByteArray address = forward->address.isEmpty() ? "localhost"_ba : all.toUtf8();
+        int chosen = forward->port;
+        const auto listen = [&] { return ssh_channel_listen_forward(session_, address, forward->port, &chosen); };
+        if (wait(listen, SSH_AGAIN, login.stop) != SSH_OK) {
+            fail(forward->text(), lastError());
+            continue;
+        }
+        if (forward->port == 0)
+            login.notice(QCoreApplication::translate("Muxora", "The server chose port %1 to forward.").arg(chosen));
+        forward->port = chosen;
+        fromServer_.push_back(*forward);
+    }
+    if (!problems.isEmpty() && config_.enabled("exitonforwardfailure", false)) {
+        *error = problems.join(u'\n');
+        return false;
+    }
+    for (const QString& problem : std::as_const(problems))
+        login.notice(problem);
+    return true;
 }
 
 void SshConnection::serve()
@@ -420,7 +500,11 @@ uint64_t SshConnection::arrived() const
 
 QDeadlineTimer SshConnection::takeTurn()
 {
-    std::erase_if(users_, [](const std::shared_ptr<SshUser>& user) { return !user->takeTurn(); });
+    do {
+        std::ranges::move(joining_, std::back_inserter(users_));
+        joining_.clear();
+        std::erase_if(users_, [](const std::shared_ptr<SshUser>& user) { return !user->takeTurn(); });
+    } while (!joining_.empty());
     if (lost_)
         return QDeadlineTimer(QDeadlineTimer::Forever);
     if (nextCheck_.hasExpired())

@@ -4,11 +4,12 @@ find_package(libssh 0.12 CONFIG REQUIRED GLOBAL)
 add_library(MuxoraSsh STATIC
     socket.hpp socket_win.cpp ssh_bridge.cpp ssh_bridge.hpp ssh_config.cpp ssh_config.hpp
     ssh_config_document.cpp ssh_config_document.hpp ssh_connection.cpp ssh_connection.hpp
-    ssh_connections.cpp ssh_connections.hpp ssh_login.cpp ssh_login.hpp ssh_loop.cpp ssh_loop.hpp
-    ssh_shell_transport.cpp ssh_shell_transport.hpp ssh_target.cpp ssh_target.hpp)
+    ssh_connections.cpp ssh_connections.hpp ssh_forward.cpp ssh_forward.hpp ssh_login.cpp ssh_login.hpp
+    ssh_loop.cpp ssh_loop.hpp ssh_shell_transport.cpp ssh_shell_transport.hpp ssh_socks.cpp ssh_socks.hpp
+    ssh_target.cpp ssh_target.hpp)
 target_compile_features(MuxoraSsh PUBLIC cxx_std_20)
 target_include_directories(MuxoraSsh PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(MuxoraSsh PUBLIC TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon ssh ws2_32)
+target_link_libraries(MuxoraSsh PUBLIC TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon Qt6::Network ssh ws2_32)
 target_compile_definitions(MuxoraSsh PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
 
 if(MSVC)

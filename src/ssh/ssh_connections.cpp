@@ -1,6 +1,8 @@
 #include "ssh_connections.hpp"
 
 #include <QCoreApplication>
+#include <algorithm>
+#include <array>
 #include <condition_variable>
 #include <list>
 #include <mutex>
@@ -20,6 +22,7 @@ struct Entry {
     SshConfig config;
     std::weak_ptr<SshConnection> connection;
     std::shared_ptr<Attempt> attempt; // While there is one.
+    bool forwards = false; // Passes on the ports that the configuration names.
 };
 
 std::mutex mutex;
@@ -31,15 +34,23 @@ std::list<Entry> entries;
 std::shared_ptr<SshConnection> open(const SshTarget& target, const SshConnection::Login& login, SshError* error)
 {
     const SshConfig config = SshConfig::resolve(target, login.stop);
+    // One connection passes on ports for all. One that others only go through
+    // does not, as with ssh.
+    const bool named = std::ranges::any_of(std::array{"localforward", "remoteforward", "dynamicforward"},
+                                           [&](const char* option) { return !config.lines(option).isEmpty(); });
+    const bool wants = login.depth == 0 && named;
+    bool forwards = false;
     std::unique_lock lock(mutex);
     std::list<Entry>::iterator entry;
     for (bool told = false;;) {
         entries.remove_if([](const Entry& old) { return !old.attempt && old.connection.expired(); });
+        const auto same = [&](const Entry& other) { return other.target == target && other.config == config; };
+        const bool passed = std::ranges::any_of(entries, [&](const Entry& other) { return same(other) && other.forwards; });
         entry = std::ranges::find_if(entries, [&](const Entry& other) {
             const auto connection = other.connection.lock();
-            return other.target == target && other.config == config
-                && (other.attempt || (connection && connection->takesMore()));
+            return same(other) && (!wants || passed) && (other.attempt || (connection && connection->takesMore()));
         });
+        forwards = wants && !passed;
         if (entry == entries.end())
             break;
         if (auto connection = entry->connection.lock())
@@ -62,9 +73,9 @@ std::shared_ptr<SshConnection> open(const SshTarget& target, const SshConnection
     }
 
     const auto attempt = std::make_shared<Attempt>();
-    entry = entries.insert(entries.end(), Entry{target, config, {}, attempt});
+    entry = entries.insert(entries.end(), Entry{target, config, {}, attempt, forwards});
     lock.unlock();
-    std::shared_ptr<SshConnection> connection = SshConnection::open(target, config, login, &attempt->error, &attempt->declined);
+    std::shared_ptr<SshConnection> connection = SshConnection::open(target, config, login, forwards, &attempt->error, &attempt->declined);
     *error = attempt->error;
     lock.lock();
     attempt->over = true;

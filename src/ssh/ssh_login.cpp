@@ -66,7 +66,7 @@ bool SshLogin::run(QString* error)
 
     int result = wait([this] { return ssh_userauth_none(session_, nullptr); });
     if (char* banner = ssh_get_issue_banner(session_)) {
-        login_.progress(text(banner).trimmed());
+        login_.notice(text(banner).trimmed());
         ssh_string_free_char(banner);
     }
     QStringList done; // Methods that are of no more use.

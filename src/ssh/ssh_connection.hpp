@@ -10,11 +10,12 @@
 #include <memory>
 #include <stop_token>
 
-#include <libssh/libssh.h>
+#include <libssh/callbacks.h>
 
 namespace muxora {
 
 class SshLoop;
+struct SshForward;
 
 // Something that a connection is used for, such as a shell. It holds the
 // connection, and lives on its loop from add() on, where it also ends.
@@ -26,11 +27,12 @@ public:
 };
 
 // A session with a server that is logged in, which many can use at a time.
-class SshConnection {
+class SshConnection : public std::enable_shared_from_this<SshConnection> {
 public:
     struct Login {
         SshAsk ask;
         std::function<void(const QString&)> progress; // What happens, for the user to read.
+        std::function<void(const QString&)> notice;   // What to know also after that.
         std::stop_token stop;
         int depth = 0; // Of connections through connections.
 
@@ -42,19 +44,19 @@ public:
     // unless it was stopped, when it does not get there. Most want one from
     // ssh_connections instead.
     [[nodiscard]] static std::shared_ptr<SshConnection> open(const SshTarget& target, const SshConfig& config,
-                                                             const Login& login, SshError* error, bool* declined);
+                                                             const Login& login, bool forwards, SshError* error,
+                                                             bool* declined);
 
     [[nodiscard]] const QString& name() const { return name_; }
     [[nodiscard]] const SshConfig& config() const { return config_; }
     [[nodiscard]] const QStringList& keyFiles() const { return keyFiles_; } // To log in with.
 
-    // From any thread.
+    // From any thread. It ends once nobody holds it, whoever still uses it.
     void add(std::shared_ptr<SshUser> user);
     // Whether it is still there and has room.
     [[nodiscard]] bool takesMore() const { return !lost_ && !full_; }
     [[nodiscard]] bool lost() const { return lost_; }
-    // Servers limit how many shells there may be at a time.
-    void setFull(bool full) { full_ = full; }
+    void setFull() { full_ = true; } // Until a shell ends.
     // Some servers only have a shell, or hang up on what is not one.
     [[nodiscard]] bool runsCommands() const { return runsCommands_; }
     void setRunsNoCommands() { runsCommands_ = false; }
@@ -62,7 +64,11 @@ public:
     // On the loop only, or before it is there on the thread that logs in.
     [[nodiscard]] ssh_session session() const { return session_; }
     [[nodiscard]] SshLoop& loop() const { return *loop_; }
-    [[nodiscard]] int users() const { return int(users_.size()); }
+    void join(std::shared_ptr<SshUser> user) { joining_.push_back(std::move(user)); }
+    // Servers limit how many there may be at a time.
+    [[nodiscard]] int shells() const { return shells_; }
+    void addShell() { ++shells_; }
+    void removeShell();
     [[nodiscard]] QString lastError() const;
     // Repeats a call of libssh for as long as it returns `again`. Not on the loop.
     int wait(const std::function<int()>& call, int again, const std::stop_token& stop) const;
@@ -85,6 +91,7 @@ private:
     bool handshake(const Login& login, SshError* error);
     bool checkHostKey(const Login& login, QString* error, bool* declined);
     bool askToTrust(const Login& login, const QString& fingerprint) const;
+    bool startForwards(const Login& login, QString* error);
     void serve();
     void checkThatItAnswers();
 
@@ -97,10 +104,14 @@ private:
     std::atomic<bool> lost_ = false;
     std::atomic<bool> full_ = false;
     std::atomic<bool> runsCommands_ = true;
+    std::vector<SshForward> fromServer_; // Those that the server listens for.
+    ssh_callbacks_struct callbacks_{};
 
     // Of the loop.
     SshLoop* loop_ = nullptr;
     std::vector<std::shared_ptr<SshUser>> users_;
+    std::vector<std::shared_ptr<SshUser>> joining_; // While the others take their turns.
+    int shells_ = 0;
     ssh_counter_struct received_{};
     uint64_t receivedBefore_ = 0; // At the last check.
     int unanswered_ = 0;
