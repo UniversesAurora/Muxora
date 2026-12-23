@@ -11,7 +11,7 @@ namespace muxora {
 // becomes the shell. Not every server can, so it writes a mark once it does;
 // without that the shell itself is opened after all.
 struct SshShellCommand {
-    QByteArray command; // Empty: the shell itself.
+    QByteArray command; // Empty: the shell itself. One that the configuration names goes before.
     QByteArray mark;
     bool asks = false; // For something that others on the server must not see, after the mark.
 };

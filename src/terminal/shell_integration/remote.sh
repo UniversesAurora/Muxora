@@ -32,4 +32,5 @@ if [ "@asks@" ]; then
     done
     stty "$muxora_terminal"
 fi
+export COLORTERM="${COLORTERM:-truecolor}" # Most servers do not let it through.
 MUXORA_DIRECTORY=@directory@

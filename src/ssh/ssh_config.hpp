@@ -41,6 +41,11 @@ public:
     // And ~ and ${VARIABLES}, in an option that names a file.
     [[nodiscard]] QString expandPath(const QString& path) const;
 
+    // What to run instead of a shell. Empty: nothing.
+    [[nodiscard]] QString remoteCommand() const;
+    // "name=value" to set there, of SendEnv and then of SetEnv.
+    [[nodiscard]] QStringList environment() const;
+
     // Files that are there and cannot be read.
     [[nodiscard]] const QStringList& unreadable() const { return unreadable_; }
 

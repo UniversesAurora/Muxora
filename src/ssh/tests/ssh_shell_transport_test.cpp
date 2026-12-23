@@ -219,6 +219,25 @@ private slots:
                  client.output());
     }
 
+    // In place of ours, and also when it fails.
+    void runsTheCommandOfTheConfiguration()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        accepts.commands = SshTestServer::Commands::Run;
+        serve(accepts);
+        configure("RemoteCommand watch \"%n\"\nSetEnv TERM=xterm REFUSED=1 LANG=C\n");
+        Client client(target(), {yes}, {"ours", "<mark>"});
+        client.transport().write("env\r");
+        QTRY_VERIFY2(client.output().contains("env TERM=xterm COLORTERM=truecolor LANG=C\r"), client.output());
+        QVERIFY2(client.output().contains("watch \"" + target().host.toUtf8() + '"') && !client.output().contains("ours"),
+                 client.output());
+        client.transport().write("exit 3\r");
+        QTRY_VERIFY(client.ended());
+        QCOMPARE(client.ended()->exitCode, 3);
+        QVERIFY(!client.output().contains("welcome"));
+    }
+
     // Some accounts may run one program only, whatever is asked for.
     void staysWithAProgramTheServerRunsInstead()
     {

@@ -13,8 +13,8 @@ struct ssh_message_struct;
 struct ssh_session_struct;
 
 // A server on this computer for tests. Its shell answers each line with
-// "<line>" in brackets, and knows "exit N", "drop", "freeze", "flood N" and
-// "report DIRECTORY".
+// "<line>" in brackets, and knows "exit N", "drop", "freeze", "flood N", "env"
+// and "report DIRECTORY".
 class SshTestServer {
 public:
     enum class Commands { Refuse, Fail, HangUp, Run }; // Running one shows it, and is the shell.

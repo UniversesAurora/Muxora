@@ -119,8 +119,13 @@ public:
                 return true;
             // Most servers only take variables they were told to; the shell
             // works without.
-            if (result != SSH_OK && step_ != Step::Environment)
+            if (step_ == Step::Environment) {
+                variables_.removeFirst();
+                if (!variables_.isEmpty())
+                    continue;
+            } else if (result != SSH_OK) {
                 return startOtherwise();
+            }
             if (step_ == Step::Open)
                 connection_->addShell();
             else if (step_ == Step::Start)
@@ -154,8 +159,19 @@ private:
 
     void prepare()
     {
-        if (!connection_->runsCommands())
+        const SshConfig& config = connection_->config();
+        if (const QString command = config.remoteCommand(); !command.isEmpty())
+            command_ = {command.toUtf8()};
+        else if (!connection_->runsCommands())
             command_ = {};
+        type_ = "xterm-256color";
+        variables_ = {"COLORTERM=truecolor"};
+        for (const QString& variable : config.environment()) {
+            if (variable.startsWith("TERM="_L1)) // Belongs to the terminal, so servers take it.
+                type_ = variable.sliced(5).toUtf8();
+            else
+                variables_ << variable.toUtf8();
+        }
         end_ = {};
         marked_ = false;
         told_ = false;
@@ -203,13 +219,19 @@ private:
         case Step::Open:
             return ssh_channel_open_session(channel_);
         case Step::Terminal:
-            return ssh_channel_request_pty_size(channel_, "xterm-256color", sentSize_.columns, sentSize_.rows);
+            return ssh_channel_request_pty_size(channel_, type_.constData(), sentSize_.columns, sentSize_.rows);
         case Step::Environment:
-            return ssh_channel_request_env(channel_, "COLORTERM", "truecolor");
+            return requestVariable(variables_.first());
         default:
             return command_.command.isEmpty() ? ssh_channel_request_shell(channel_)
                                               : ssh_channel_request_exec(channel_, command_.command.constData());
         }
+    }
+
+    int requestVariable(const QByteArray& variable)
+    {
+        const auto equals = variable.indexOf('=');
+        return ssh_channel_request_env(channel_, variable.first(equals).constData(), variable.sliced(equals + 1).constData());
     }
 
     // Another way is a new connection where this one takes no more shells, or
@@ -217,7 +239,7 @@ private:
     bool startOtherwise()
     {
         const bool lost = connection_->lost() || !ssh_is_connected(connection_->session());
-        const bool command = step_ >= Step::Start && !command_.command.isEmpty();
+        const bool command = step_ >= Step::Start && !command_.mark.isEmpty();
         if (!command && (lost || step_ != Step::Open || connection_->shells() == 0)) {
             finish({std::nullopt,
                     QCoreApplication::translate("Muxora", "%1 did not open a shell: %2").arg(connection_->name(), connection_->lastError()),
@@ -246,7 +268,7 @@ private:
     bool becameShell()
     {
         const bool used = typedBefore_ && queued() > *typedBefore_;
-        if (!command_.command.isEmpty() && !marked_ && !used && end_.exitCode != 0)
+        if (!command_.mark.isEmpty() && !marked_ && !used && end_.exitCode != 0)
             return false;
         told_ = !marked_; // What was typed goes there already, so nothing secret may follow.
         step_ = Step::Run;
@@ -365,7 +387,9 @@ private:
     std::shared_ptr<void> forwards_; // See ssh_connections.
     std::shared_ptr<SshConnection> connection_;
     bool hungUp_ = false; // On the command, so a new connection is not for it.
-    SshShellCommand command_;
+    SshShellCommand command_; // That of the configuration comes first, and has no mark.
+    QByteArray type_; // Of the terminal.
+    QByteArrayList variables_; // Still to be set.
     Step step_ = Step::Open;
     ssh_channel channel_ = nullptr;
     ssh_channel_callbacks_struct channelCallbacks_{};

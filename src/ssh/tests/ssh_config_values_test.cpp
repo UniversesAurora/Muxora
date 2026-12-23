@@ -2,6 +2,7 @@
 #include "ssh/ssh_config.hpp"
 
 #include <QDir>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -114,6 +115,18 @@ private slots:
         qputenv("MUXORA_TEST_KEYS", "/keys");
         QCOMPARE(config.expandPath(u"${MUXORA_TEST_KEYS}/box"_s), u"/keys/box"_s);
         qunsetenv("MUXORA_TEST_KEYS");
+    }
+
+    void tellsWhatToSetThere()
+    {
+        qputenv("MUXORA_TEST_ONE", "1 2");
+        qputenv("MUXORA_TEST_TWO", "2");
+        const auto unset = qScopeGuard([] {
+            qunsetenv("MUXORA_TEST_ONE");
+            qunsetenv("MUXORA_TEST_TWO");
+        });
+        write(u"config"_s, "SendEnv MUXORA_TEST_O* MUXORA_TEST_TWO\nSendEnv -*TWO\nSetEnv A=1 \"B=x y\" none\nSetEnv C=3\n");
+        QCOMPARE(SshConfig::resolve(box()).environment(), QStringList({u"MUXORA_TEST_ONE=1 2"_s, u"A=1"_s, u"B=x y"_s}));
     }
 
     void readsTimes()

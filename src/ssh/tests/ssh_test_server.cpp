@@ -90,6 +90,7 @@ private:
         int rows = 0;
         bool resized = false;
         bool running = false;
+        QByteArrayList environment;
         QByteArray line;
     };
     struct Forward {
@@ -187,7 +188,16 @@ private:
             shell.columns = ssh_message_channel_request_pty_width(message);
             shell.rows = ssh_message_channel_request_pty_height(message);
             shell.resized = true;
+            if (const char* type = ssh_message_channel_request_pty_term(message))
+                shell.environment << QByteArray("TERM=") + type;
             break;
+        case SSH_CHANNEL_REQUEST_ENV: {
+            const QByteArray name = ssh_message_channel_request_env_name(message);
+            if (name == "REFUSED")
+                return false;
+            shell.environment << name + '=' + ssh_message_channel_request_env_value(message);
+            break;
+        }
         case SSH_CHANNEL_REQUEST_SHELL:
             say(shell.channel, "welcome\r\n"); // As early as a server may.
             shell.running = true;
@@ -249,6 +259,8 @@ private:
             end(shell, command.mid(5).toInt());
         } else if (command.startsWith("report ")) {
             say(shell.channel, "\x1b]7;file://server" + command.mid(7) + "\x1b\\");
+        } else if (command == "env") {
+            say(shell.channel, "env " + shell.environment.join(' ') + "\r\n");
         } else if (command == "drop") {
             shutdown(ssh_get_fd(session_), SD_BOTH);
         } else if (command == "freeze") {

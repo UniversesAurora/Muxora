@@ -5,6 +5,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSysInfo>
@@ -319,6 +320,36 @@ QString SshConfig::expand(const QString& text) const
             break;
         default: result += u'%'; result += token;
         }
+    }
+    return result;
+}
+
+QString SshConfig::remoteCommand() const
+{
+    const QString command = value("remotecommand");
+    return command == "none"_L1 ? QString() : expand(command);
+}
+
+QStringList SshConfig::environment() const
+{
+    QStringList patterns;
+    for (const QStringList& words : lines("sendenv")) {
+        for (const QString& word : words) {
+            if (word.startsWith(u'-')) // Takes back what was named before.
+                patterns.removeIf([&](const QString& pattern) { return matches(pattern, word.mid(1), Qt::CaseSensitive); });
+            else
+                patterns << word;
+        }
+    }
+    QStringList result;
+    const QProcessEnvironment own = QProcessEnvironment::systemEnvironment();
+    for (const QString& name : own.keys()) {
+        if (std::ranges::any_of(patterns, [&](const QString& pattern) { return matches(name, pattern, Qt::CaseSensitive); }))
+            result << name + u'=' + own.value(name);
+    }
+    for (const QString& variable : words("setenv")) {
+        if (variable.indexOf(u'=') > 0)
+            result << variable;
     }
     return result;
 }

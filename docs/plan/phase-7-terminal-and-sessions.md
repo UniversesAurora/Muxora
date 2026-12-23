@@ -144,7 +144,7 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 
 ## 7.6 SSH 终端内容
 
-SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）。还差：标签标题跟随远端；[目录报告](../design/v0-design.md#101-目录从哪里来) 按会话关掉；SSH 配置里的 `RemoteCommand`（libssh 不读），写了的照它执行，不加我们的脚本；远端拒绝 `COLORTERM` 时显示真实状态；记住密码（存进系统凭据库）；多个会话要输同一个密码时只问一次。
+SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）。还差：标签标题跟随远端；[目录报告](../design/v0-design.md#101-目录从哪里来) 按会话关掉；没有启动脚本、远端又拒绝 `COLORTERM` 时显示真实状态；记住密码（存进系统凭据库）；多个会话要输同一个密码时只问一次。
 
 **要点**：登录脚本（Lua，`session.expect`／`session.send`）；Shell 集成（OSC 133）带来的命令完成通知和提示符跳转；会话日志；触发器；广播输入（窗口模块的窗格选择集 + 内容层发送）。
 
