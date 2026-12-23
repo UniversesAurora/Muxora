@@ -102,6 +102,18 @@ private slots:
         QCOMPARE(changed.size(), 0);
     }
 
+    void noticesItsFirstDirectory()
+    {
+        SshHosts hosts(path(u"home/.ssh/config"_s));
+        QVERIFY(QDir().mkpath(path(u"home"_s)));
+        // Time for the change to be taken in, so that the next step is seen by itself.
+        QTest::qWait(400);
+        QVERIFY(QDir().mkpath(path(u"home/.ssh"_s)));
+        QTest::qWait(400);
+        write(u"home/.ssh/config"_s, "Host a\n");
+        QTRY_COMPARE(hosts.names(), QStringList{u"a"_s});
+    }
+
 #ifdef Q_OS_WIN
     // Another program has the file for itself for a while.
     void saysWhatCannotBeRead()

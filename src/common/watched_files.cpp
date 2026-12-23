@@ -1,5 +1,6 @@
 #include "watched_files.hpp"
 
+#include <QDir>
 #include <QFileInfo>
 #include <algorithm>
 
@@ -17,14 +18,18 @@ WatchedFiles::WatchedFiles(QObject* parent)
 
 bool WatchedFiles::watch(const QStringList& files)
 {
-    // The directory tells about new and replaced files.
+    // The directory tells about new and replaced files, and one above it when
+    // it is itself still to come.
     QStringList paths;
     for (const QString& file : files) {
         const QFileInfo info(file);
         if (info.exists())
             paths << info.absoluteFilePath();
-        if (QFileInfo::exists(info.absolutePath()))
-            paths << info.absolutePath();
+        QString directory = info.absolutePath();
+        while (!QFileInfo::exists(directory) && !QDir(directory).isRoot())
+            directory = QFileInfo(directory).absolutePath();
+        if (QFileInfo::exists(directory))
+            paths << directory;
     }
     paths.removeDuplicates();
     const QStringList watched = watcher_.files() + watcher_.directories();
