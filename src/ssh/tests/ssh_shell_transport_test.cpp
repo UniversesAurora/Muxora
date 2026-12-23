@@ -29,8 +29,10 @@ public:
                   {
                       const std::lock_guard lock(mutex_);
                       questions_ << question;
-                      if (answers_.empty())
+                      if (answers_.empty()) {
+                          pending_ = std::move(reply);
                           return; // Still thinking.
+                      }
                       answer = answers_.front();
                       answers_.pop_front();
                   }
@@ -63,6 +65,16 @@ public:
         const std::lock_guard lock(mutex_);
         return questions_;
     }
+    // To the question that found no answer ready.
+    void reply(const Answer& answer)
+    {
+        std::function<void(Answer)> pending;
+        {
+            const std::lock_guard lock(mutex_);
+            pending.swap(pending_);
+        }
+        pending(answer);
+    }
     SshShellTransport& transport() { return *transport_; }
     void leave() { transport_.reset(); }
 
@@ -70,6 +82,7 @@ private:
     mutable std::mutex mutex_;
     std::deque<Answer> answers_;
     QList<SshQuestion> questions_;
+    std::function<void(Answer)> pending_;
     QByteArray output_;
     std::optional<TransportEnd> ended_;
     std::unique_ptr<SshShellTransport> transport_;
@@ -121,6 +134,20 @@ private slots:
         QTRY_VERIFY(client.ended());
         QCOMPARE(client.ended()->exitCode, 7);
         QVERIFY(client.ended()->error.isEmpty());
+    }
+
+    // Typed while it still asks, such as a password in the wrong place.
+    void keepsWhatIsTypedTooEarlyFromTheShell()
+    {
+        serve({"secret"});
+        Client client(target(), {yes});
+        QTRY_COMPARE(client.questions().size(), 2);
+        client.transport().write("early\r");
+        client.reply(QStringList{u"secret"_s});
+        QTRY_VERIFY(client.output().contains("size"));
+        client.transport().write("late\r");
+        QTRY_VERIFY(client.output().contains("[late]"));
+        QVERIFY(!client.output().contains("early"));
     }
 
     void remembersTheHostKey()
@@ -290,11 +317,12 @@ private slots:
     {
         serve({"secret"});
         Client client(target(), {yes, QStringList{u"secret"_s}});
-        // Written before there is anybody to read it.
-        const QByteArray line(17'000'000, 'y'); // More than is kept waiting.
+        QTRY_VERIFY(client.output().contains("size"));
+        // Far more than is kept waiting or goes out before the next line.
+        const QByteArray line(30'000'000, 'y');
         QVERIFY(client.transport().write(line + '\r'));
         QVERIFY(!client.transport().write("too much"));
-        QTRY_VERIFY_WITH_TIMEOUT(client.output().contains("\r\n17000000\r\n"), 20'000);
+        QTRY_VERIFY_WITH_TIMEOUT(client.output().contains("\r\n30000000\r\n"), 20'000);
         QVERIFY(client.transport().write("flood 20000000\r"));
         QTRY_VERIFY_WITH_TIMEOUT(client.output().contains("done"), 20'000);
         QVERIFY(client.output().count('x') >= 20'000'000);
@@ -369,8 +397,10 @@ private slots:
         std::vector<std::unique_ptr<Client>> clients;
         for (int i = 0; i < 150; ++i)
             clients.push_back(std::make_unique<Client>(target()));
-        for (const auto& client : clients)
-            QTRY_VERIFY_WITH_TIMEOUT(client->output().contains("size"), 30'000);
+        for (const auto& client : clients) {
+            QTRY_VERIFY_WITH_TIMEOUT(client->output().contains("size") || client->ended(), 30'000);
+            QCOMPARE(client->ended() ? client->ended()->error : QString(), QString());
+        }
         for (size_t i = 0; i < clients.size(); ++i)
             clients[i]->transport().write("number " + QByteArray::number(i) + '\r');
         for (size_t i = 0; i < clients.size(); ++i)

@@ -57,6 +57,10 @@ public:
     bool write(QByteArrayView bytes)
     {
         const std::lock_guard lock(queueMutex_);
+        // Typed for something else, perhaps a password. It must not turn up
+        // in the shell later.
+        if (!shellAsked_)
+            return true;
         if (queued_.size() + unsent_ > queueLimit)
             return false;
         queued_.append(bytes);
@@ -122,6 +126,7 @@ private:
         // without it.
         if (open)
             wait([&] { return ssh_channel_request_env(channel_, "COLORTERM", "truecolor"); });
+        shellAsked_ = open; // Its first output may already want an answer.
         if (open && wait([&] { return ssh_channel_request_shell(channel_); }) == SSH_OK)
             return true;
         *error = QCoreApplication::translate("Muxora", "%1 did not open a shell: %2").arg(connection.name(), connection.lastError());
@@ -211,6 +216,7 @@ private:
     std::mutex queueMutex_;
     Size size_;
     QByteArray queued_;
+    std::atomic<bool> shellAsked_ = false;
     qsizetype unsent_ = 0; // Of what the loop has taken from the queue.
 
     // Held during a callback.
