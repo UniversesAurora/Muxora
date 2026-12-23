@@ -15,3 +15,4 @@ endfunction()
 
 muxora_add_ssh_test(ssh-target)
 muxora_add_ssh_test(ssh-shell-transport ssh_test_server.cpp ssh_test_server.hpp)
+muxora_add_ssh_test(ssh-config-values)

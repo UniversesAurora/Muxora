@@ -69,6 +69,8 @@
   {"file": "src/terminal/shell_integration/shell_integration.cpp", "text": " -c \"eval \\\"$MUXORA_START\\\"\"", "count": 1, "reason": "Shell code."},
   {"file": "src/terminal/shell_integration/shell_integration.cpp", "text": " --exec sh", "count": 1, "reason": "Command line arguments."},
   {"file": "src/terminal/shell_integration/shell_integration.cpp", "text": " -NoExit -Command \"", "count": 1, "reason": "Command line arguments."},
+  {"file": "src/ssh/ssh_connection.cpp", "text": "^ssh(?:\\.exe)?(?: -q)? -W \\[?%h\\]?:%p(?: -q)? (\\S+)$", "count": 1, "reason": "Recognizes a command in the OpenSSH configuration."},
+  {"file": "src/ssh/ssh_connection.cpp", "text": "Socket error: ", "count": 1, "reason": "What libssh writes, which is looked for and not shown."},
   {"file": "src/sessions/ssh_config/ssh_config_edit.cpp", "text": "# Added by Muxora for synced sessions (ssh.config.syncAppSessions).", "count": 1, "reason": "Written into the OpenSSH configuration and looked for there again, so it is the same in every language."},
   {"file": "src/app/user_preferences.cpp", "text": "{ \"key\": \"ctrl+k ctrl+t\", \"command\": \"terminal.new\", \"when\": \"!terminalFocus\" }", "count": 1, "reason": "Example rule in the syntax of the keybindings file, not UI text."}
 ]

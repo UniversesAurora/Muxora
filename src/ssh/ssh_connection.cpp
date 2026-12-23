@@ -1,5 +1,6 @@
 #include "ssh_connection.hpp"
 
+#include "ssh_login.hpp"
 #include "ssh_loop.hpp"
 
 #include <QCoreApplication>
@@ -19,38 +20,38 @@ namespace muxora {
 namespace {
 
 constexpr int waitMs = 100; // Between looks at whether to stop.
-constexpr int handshakeTimeoutMs = 30'000;
-constexpr int maxTries = 3;
+constexpr int handshakeTimeout = 30; // Seconds.
 constexpr int maxDepth = 8;
 
 void startLibrary()
 {
-    static const bool started = [] {
-        // Has libssh turn ProxyJump into an ssh command, from which jumps()
-        // reads it: on Windows it can do neither by itself, and it has no
-        // way to ask for the value.
-        qputenv("OPENSSH_PROXYJUMP", "1");
-        return ssh_init() == SSH_OK;
-    }();
+    static const bool started = ssh_init() == SSH_OK;
     Q_UNUSED(started);
 }
 
-// The servers named by a ProxyCommand that is a jump in disguise.
-std::optional<QStringList> jumps(const QString& command)
+// The server named by a ProxyCommand that is a jump in disguise, as people
+// have written it since before there was ProxyJump.
+std::optional<QString> jump(const QString& command)
 {
-    // What libssh writes: the first server of the list, and with -J the rest.
-    static const QRegularExpression generated(
-        uR"(^ssh(?: -l (\S+))?(?: -p (\d+))?(?: -J (\S+))? -W '\[%h\]:%p' (\S+)$)"_s);
-    // What people have written since before there was ProxyJump.
     static const QRegularExpression written(uR"(^ssh(?:\.exe)?(?: -q)? -W \[?%h\]?:%p(?: -q)? (\S+)$)"_s);
-    if (const auto match = generated.match(command); match.hasMatch()) {
-        const SshTarget first{match.captured(4), match.captured(1), match.captured(2).toInt()};
-        return QStringList(first.text()) + match.captured(3).split(u',', Qt::SkipEmptyParts);
-    }
-    if (const auto match = written.match(command); match.hasMatch())
-        return QStringList(match.captured(1));
-    return std::nullopt;
+    const auto match = written.match(command);
+    return match.hasMatch() ? std::optional(match.captured(1)) : std::nullopt;
 }
+
+// Options that libssh takes as they are written.
+struct Passed {
+    const char* option;
+    ssh_options_e first;
+    std::optional<ssh_options_e> second = {};
+};
+constexpr Passed passed[] = {
+    {"ciphers", SSH_OPTIONS_CIPHERS_C_S, SSH_OPTIONS_CIPHERS_S_C},
+    {"macs", SSH_OPTIONS_HMAC_C_S, SSH_OPTIONS_HMAC_S_C},
+    {"kexalgorithms", SSH_OPTIONS_KEY_EXCHANGE},
+    {"hostkeyalgorithms", SSH_OPTIONS_HOSTKEYS},
+    {"pubkeyacceptedalgorithms", SSH_OPTIONS_PUBLICKEY_ACCEPTED_TYPES},
+    {"compression", SSH_OPTIONS_COMPRESSION},
+};
 
 QString text(const char* utf8)
 {
@@ -72,16 +73,20 @@ SshConnection::Ptr SshConnection::openAt(int depth, const SshTarget& target, con
 {
     Ptr connection(new SshConnection);
     connection->depth_ = depth;
-    if (!connection->readConfiguration(target, error))
-        return nullptr;
+    connection->configure(target, login);
     Socket socket = connection->connectSocket(target, login, error);
     if (!socket)
         return nullptr;
     const auto handle = socket_t(socket.release()); // See ~SshConnection.
     ssh_options_set(connection->session_, SSH_OPTIONS_FD, &handle);
-    if (connection->handshake(login, error) && connection->checkHostKey(login, error) && connection->logIn(login, error))
-        return connection;
-    if (connection->declined_)
+    bool declined = false;
+    if (connection->handshake(login, error) && connection->checkHostKey(login, error, &declined)) {
+        SshLogin proof(*connection, login);
+        if (proof.run(error))
+            return connection;
+        declined = proof.declined();
+    }
+    if (declined)
         *error = QCoreApplication::translate("Muxora", "The login was cancelled.");
     return nullptr;
 }
@@ -132,84 +137,109 @@ int SshConnection::wait(const std::function<int()>& call, int again, const std::
     }
 }
 
-QString SshConnection::option(int type) const
+void SshConnection::configure(const SshTarget& target, const Login& login)
 {
-    char* value = nullptr;
-    if (ssh_options_get(session_, ssh_options_e(type), &value) != SSH_OK)
-        return {};
-    const QString result = text(value);
-    ssh_string_free_char(value);
-    return result;
-}
+    config_ = SshConfig::resolve(target, login.stop);
+    name_ = config_.user() + u'@' + target.host;
+    for (const QString& file : config_.unreadable())
+        login.progress(QCoreApplication::translate("Muxora", "This file could not be read: %1").arg(QDir::toNativeSeparators(file)));
 
-bool SshConnection::readConfiguration(const SshTarget& target, QString* error)
-{
     session_ = ssh_new();
     ssh_set_blocking(session_, 0);
-    const auto set = [this](ssh_options_e type, const QString& value) {
-        return ssh_options_set(session_, type, value.toUtf8().constData()) == SSH_OK;
+    const auto set = [&](ssh_options_e type, const QString& value) {
+        if (ssh_options_set(session_, type, value.toUtf8().constData()) != SSH_OK)
+            login.progress(lastError());
     };
-    const QString directory = target.directory.isEmpty() ? QDir::homePath() + u"/.ssh"_s : target.directory;
-    bool valid = set(SSH_OPTIONS_SSH_DIR, directory) && set(SSH_OPTIONS_HOST, target.host);
-    // libssh looks for these two in the home directory whatever it is told.
-    if (!target.directory.isEmpty()) {
-        keyDirectory_ = target.directory;
-        valid = valid && set(SSH_OPTIONS_KNOWNHOSTS, directory + u"/known_hosts"_s);
-    }
-    const bool process = false; // Not again, from where libssh would look.
+    // Only what we give it: it would read less of the files.
+    const bool process = false;
     ssh_options_set(session_, SSH_OPTIONS_PROCESS_CONFIG, &process);
-    // Like ssh, the first value stays.
-    QStringList files{directory + u"/config"_s};
-    if (target.directory.isEmpty())
-        files << qEnvironmentVariable("ProgramData") + u"/ssh/ssh_config"_s;
-    for (const QString& file : std::as_const(files)) {
-        if (valid && QFile::exists(file))
-            valid = ssh_options_parse_config(session_, file.toUtf8().constData()) == SSH_OK;
+    // What it looks for in the known hosts. It does not connect by itself.
+    const QString alias = config_.value("hostkeyalias");
+    const int port = alias.isEmpty() ? config_.port() : 22;
+    set(SSH_OPTIONS_HOST, alias.isEmpty() ? config_.host() : alias);
+    ssh_options_set(session_, SSH_OPTIONS_PORT, &port);
+    set(SSH_OPTIONS_USER, config_.user());
+
+    // Expanded already, and it would do that again.
+    const auto literal = [](QString path) { return path.replace(u'%', u"%%"_s); };
+    const QString directory = target.directory.isEmpty() ? SshConfig::userDirectory() : target.directory;
+    const QString system = target.directory.isEmpty() ? SshConfig::systemDirectory() : target.directory;
+    set(SSH_OPTIONS_SSH_DIR, literal(directory));
+    for (const QString& file : config_.words("userknownhostsfile"))
+        knownHosts_ << config_.expandPath(file);
+    if (knownHosts_.isEmpty())
+        knownHosts_ = {directory + u"/known_hosts"_s, directory + u"/known_hosts2"_s};
+    set(SSH_OPTIONS_KNOWNHOSTS, literal(knownHosts_.first()));
+    const QString allUsers = config_.words("globalknownhostsfile").value(0);
+    set(SSH_OPTIONS_GLOBAL_KNOWNHOSTS, literal(allUsers.isEmpty() ? system + u"/ssh_known_hosts"_s : config_.expandPath(allUsers)));
+
+    for (const QStringList& words : config_.lines("identityfile")) {
+        if (words.first() != "none"_L1)
+            keyFiles_ << config_.expandPath(words.first());
     }
-    // Turned off, libssh accepts even a key that is not the one it knows.
-    const int strict = 1;
-    ssh_options_set(session_, SSH_OPTIONS_STRICTHOSTKEYCHECK, &strict);
-    // After the configuration, which they override.
-    if (!target.user.isEmpty())
-        valid = valid && set(SSH_OPTIONS_USER, target.user);
-    if (target.port > 0)
-        valid = valid && ssh_options_set(session_, SSH_OPTIONS_PORT, &target.port) == SSH_OK;
-    if (!valid)
-        *error = lastError();
-    QString user = option(SSH_OPTIONS_USER);
-    if (user.isEmpty()) {
-        user = qEnvironmentVariable("USERNAME");
-        set(SSH_OPTIONS_USER, user);
+    if (config_.lines("identityfile").isEmpty()) {
+        for (const auto* name : {"id_ed25519", "id_ecdsa", "id_rsa"})
+            keyFiles_ << directory + u'/' + QLatin1String(name);
     }
-    name_ = user + u'@' + target.host;
-    return valid;
+    // For the keys of the agent, of which only these may be wanted.
+    const bool only = config_.enabled("identitiesonly", false);
+    ssh_options_set(session_, SSH_OPTIONS_IDENTITIES_ONLY, &only);
+    for (const QString& file : std::as_const(keyFiles_))
+        set(SSH_OPTIONS_ADD_IDENTITY, literal(file));
+    for (const QStringList& words : config_.lines("certificatefile"))
+        set(SSH_OPTIONS_CERTIFICATE, literal(config_.expandPath(words.first())));
+    QString agent = config_.value("identityagent");
+    if (agent.startsWith(u'$') && !agent.startsWith("${"_L1))
+        agent = qEnvironmentVariable(agent.mid(1).toUtf8()); // Another way to name a variable.
+    if (!agent.isEmpty() && agent != "none"_L1 && agent != "SSH_AUTH_SOCK"_L1)
+        set(SSH_OPTIONS_IDENTITY_AGENT, config_.expandPath(agent));
+
+    for (const Passed& option : passed) {
+        const QString value = config_.value(option.option);
+        if (value.isEmpty())
+            continue;
+        set(option.first, value);
+        if (option.second)
+            set(*option.second, value);
+    }
+    const QStringList limits = config_.words("rekeylimit");
+    static const QRegularExpression amount(u"^(\\d+)([kmg]?)$"_s, QRegularExpression::CaseInsensitiveOption);
+    if (const auto match = amount.match(limits.value(0)); match.hasMatch()) {
+        const qsizetype unit = u"kmg"_s.indexOf(match.captured(2).toLower());
+        const uint64_t bytes = match.captured(1).toULongLong() << (match.captured(2).isEmpty() ? 0 : 10 * (unit + 1));
+        ssh_options_set(session_, SSH_OPTIONS_REKEY_DATA, &bytes);
+    }
+    if (const uint32_t time = uint32_t(SshConfig::duration(limits.value(1), 0)))
+        ssh_options_set(session_, SSH_OPTIONS_REKEY_TIME, &time);
 }
 
 Socket SshConnection::connectSocket(const SshTarget& target, const Login& login, QString* error)
 {
-    unsigned int port = 22;
-    ssh_options_get_port(session_, &port);
-    const QString host = option(SSH_OPTIONS_HOST);
-    const QString command = option(SSH_OPTIONS_PROXYCOMMAND);
-    // Not for libssh to run.
-    ssh_options_set(session_, SSH_OPTIONS_PROXYCOMMAND, "none");
-
     QStringList servers;
     if (target.jumps) {
         servers = *target.jumps;
-    } else if (!command.isEmpty() && command != u"none"_s) {
-        const auto named = jumps(command);
-        if (!named) {
+    } else if (const QString named = config_.value("proxyjump"); !named.isEmpty() && named != "none"_L1) {
+        servers = config_.expand(named).split(u',', Qt::SkipEmptyParts);
+    } else if (const QString command = config_.value("proxycommand"); !command.isEmpty() && command != "none"_L1) {
+        const auto server = jump(command);
+        if (!server) {
             *error = QCoreApplication::translate("Muxora", "This ProxyCommand is not supported: %1").arg(command);
             return {};
         }
-        servers = *named;
+        servers = {*server};
     }
     if (servers.isEmpty()) {
-        login.progress(QCoreApplication::translate("Muxora", "Connecting to %1…").arg(SshTarget{host, {}, port == 22 ? 0 : int(port)}.text()));
-        Socket socket = connectTcp(host, int(port), login.stop, error);
+        const int port = config_.port();
+        login.progress(QCoreApplication::translate("Muxora", "Connecting to %1…").arg(SshTarget{config_.host(), {}, port == 22 ? 0 : port}.text()));
+        TcpOptions options;
+        options.timeoutSeconds = config_.seconds("connecttimeout", options.timeoutSeconds);
+        options.bindAddress = config_.value("bindaddress");
+        const QString family = config_.value("addressfamily").toLower();
+        options.family = family == "inet"_L1 ? TcpOptions::Family::V4 : family == "inet6"_L1 ? TcpOptions::Family::V6
+                                                                                             : TcpOptions::Family::Any;
+        Socket socket = connectTcp(config_.host(), port, options, login.stop, error);
         if (!socket)
-            *error = QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(host, *error);
+            *error = QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(config_.host(), *error);
         return socket;
     }
 
@@ -226,15 +256,13 @@ Socket SshConnection::connectSocket(const SshTarget& target, const Login& login,
 
 Socket SshConnection::connectThrough(SshTarget jump, const Login& login, QString* error)
 {
-    unsigned int port = 22;
-    ssh_options_get_port(session_, &port);
-    const QByteArray host = option(SSH_OPTIONS_HOST).toUtf8();
+    const QByteArray host = config_.host().toUtf8();
     via_ = openAt(depth_ + 1, jump, login, error);
     if (!via_)
         return {};
     login.progress(QCoreApplication::translate("Muxora", "Connecting to %1 through %2…").arg(text(host), via_->name_));
     ssh_channel channel = ssh_channel_new(via_->session_);
-    const auto open = [&] { return ssh_channel_open_forward(channel, host.constData(), int(port), "127.0.0.1", 0); };
+    const auto open = [&] { return ssh_channel_open_forward(channel, host.constData(), config_.port(), "127.0.0.1", 0); };
     if (via_->wait(open, SSH_AGAIN, login.stop) != SSH_OK) {
         *error = QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(text(host), via_->lastError());
         return {};
@@ -274,7 +302,7 @@ void SshConnection::endBridge()
 
 bool SshConnection::handshake(const Login& login, QString* error)
 {
-    const QDeadlineTimer deadline(handshakeTimeoutMs);
+    const QDeadlineTimer deadline(config_.seconds("connecttimeout", handshakeTimeout) * 1000);
     const auto step = [&] { return deadline.hasExpired() ? SSH_ERROR : ssh_connect(session_); };
     if (wait(step, SSH_AGAIN, login.stop) == SSH_OK)
         return true;
@@ -282,7 +310,7 @@ bool SshConnection::handshake(const Login& login, QString* error)
     return false;
 }
 
-bool SshConnection::checkHostKey(const Login& login, QString* error)
+bool SshConnection::checkHostKey(const Login& login, QString* error, bool* declined)
 {
     ssh_key key = nullptr;
     if (ssh_get_server_publickey(session_, &key) != SSH_OK) {
@@ -298,35 +326,45 @@ bool SshConnection::checkHostKey(const Login& login, QString* error)
     ssh_string_free_char(written);
     ssh_clean_pubkey_hash(&hash);
 
-    switch (ssh_session_is_known_server(session_)) {
+    // libssh looks into one file of the user at a time.
+    ssh_known_hosts_e known = SSH_KNOWN_HOSTS_NOT_FOUND;
+    for (auto file = knownHosts_.crbegin(); file != knownHosts_.crend() && known != SSH_KNOWN_HOSTS_OK; ++file) {
+        ssh_options_set(session_, SSH_OPTIONS_KNOWNHOSTS, QString(*file).replace(u'%', u"%%"_s).toUtf8().constData());
+        const auto here = ssh_session_is_known_server(session_);
+        if (here != SSH_KNOWN_HOSTS_NOT_FOUND && here != SSH_KNOWN_HOSTS_UNKNOWN)
+            known = here;
+    }
+    const QString strict = config_.value("stricthostkeychecking").toLower();
+    switch (known) {
     case SSH_KNOWN_HOSTS_OK:
         return true;
     case SSH_KNOWN_HOSTS_CHANGED:
-    case SSH_KNOWN_HOSTS_OTHER:
+    case SSH_KNOWN_HOSTS_OTHER: // Whatever the configuration says.
         *error = QCoreApplication::translate("Muxora",
                                              "The host key of %1 is not the one it had before. Somebody could be "
                                              "pretending to be this server, so nothing was sent to it.\n"
                                              "The key now: %2\n"
                                              "If you know why it changed, remove the old key from %3 and connect again.")
-                     .arg(name_, fingerprint, QDir::toNativeSeparators(option(SSH_OPTIONS_KNOWNHOSTS)));
+                     .arg(name_, fingerprint, QDir::toNativeSeparators(knownHosts_.first()));
         return false;
     case SSH_KNOWN_HOSTS_NOT_FOUND:
-    case SSH_KNOWN_HOSTS_UNKNOWN: {
-        SshQuestion question;
-        question.title = QCoreApplication::translate("Muxora", "Trust %1?").arg(name_);
-        question.text = QCoreApplication::translate("Muxora",
-                                                    "This is the first connection to this server. Its host key is:\n\n"
-                                                    "%1\n\n"
-                                                    "It is remembered, and you are warned should it ever change.")
-                            .arg(fingerprint);
-        question.acceptText = QCoreApplication::translate("Muxora", "Trust and connect");
-        question.newHost = true;
-        if (!askUser(login, question))
+    case SSH_KNOWN_HOSTS_UNKNOWN:
+        if (strict == "yes"_L1) {
+            *error = QCoreApplication::translate("Muxora",
+                                                 "The host key of %1 is not known, and StrictHostKeyChecking in the "
+                                                 "configuration forbids to connect.\nThe key: %2")
+                         .arg(name_, fingerprint);
             return false;
-        if (ssh_session_update_known_hosts(session_) != SSH_OK)
+        }
+        if (strict != "accept-new"_L1 && strict != "no"_L1 && strict != "off"_L1 && !askToTrust(login, fingerprint)) {
+            *declined = true;
+            return false;
+        }
+        // The first of the files, as the loop has left it.
+        if (knownHosts_.first() != "none"_L1 && knownHosts_.first() != "/dev/null"_L1
+            && ssh_session_update_known_hosts(session_) != SSH_OK)
             login.progress(QCoreApplication::translate("Muxora", "The host key could not be saved: %1").arg(lastError()));
         return true;
-    }
     case SSH_KNOWN_HOSTS_ERROR:
         break;
     }
@@ -334,174 +372,21 @@ bool SshConnection::checkHostKey(const Login& login, QString* error)
     return false;
 }
 
-bool SshConnection::logIn(const Login& login, QString* error)
-{
-    int result = wait([this] { return ssh_userauth_none(session_, nullptr); }, SSH_AUTH_AGAIN, login.stop);
-    if (char* banner = ssh_get_issue_banner(session_)) {
-        login.progress(text(banner).trimmed());
-        ssh_string_free_char(banner);
-    }
-    bool keysTried = false;
-    bool interactiveTried = false;
-    int asked = 0;
-    while (result != SSH_AUTH_SUCCESS && result != SSH_AUTH_ERROR && !login.stop.stop_requested()) {
-        // Another factor starts anew.
-        if (result == SSH_AUTH_PARTIAL) {
-            asked = 0;
-            interactiveTried = false;
-        }
-        const int methods = ssh_userauth_list(session_, nullptr);
-        if ((methods & SSH_AUTH_METHOD_PUBLICKEY) && !keysTried) {
-            keysTried = true;
-            result = logInWithKeys(login);
-        } else if ((methods & SSH_AUTH_METHOD_INTERACTIVE) && asked < maxTries && (!interactiveTried || asked > 0)) {
-            // One that asks nothing is not tried twice.
-            interactiveTried = true;
-            bool askedNow = false;
-            result = logInInteractively(login, asked > 0, &askedNow);
-            asked += askedNow;
-        } else if ((methods & SSH_AUTH_METHOD_PASSWORD) && asked < maxTries) {
-            result = logInWithPassword(login, asked > 0);
-            ++asked;
-        } else {
-            *error = QCoreApplication::translate("Muxora", "%1 did not accept the login.").arg(name_);
-            return false;
-        }
-    }
-    if (result == SSH_AUTH_SUCCESS)
-        return true;
-    *error = lastError();
-    return false;
-}
-
-int SshConnection::logInWithKeys(const Login& login)
-{
-    int result = wait([this] { return ssh_userauth_agent(session_, nullptr); }, SSH_AUTH_AGAIN, login.stop);
-    if (result != SSH_AUTH_DENIED)
-        return result;
-    // Not ssh_userauth_publickey_auto(): it asks for passphrases of keys the
-    // server does not want, and writes missing .pub files.
-    QStringList files;
-    for (char* file = nullptr; ssh_options_get(session_, SSH_OPTIONS_NEXT_IDENTITY, &file) == SSH_OK;) {
-        files << QDir::fromNativeSeparators(text(file));
-        ssh_string_free_char(file);
-    }
-    const QString usual = QDir::homePath() + u"/.ssh/"_s;
-    for (QString& file : files) {
-        if (!keyDirectory_.isEmpty() && file.startsWith(usual, Qt::CaseInsensitive))
-            file = keyDirectory_ + u'/' + file.mid(usual.size());
-        for (const QString& certificate : {file + u"-cert.pub"_s, QString()}) {
-            result = logInWithKey(login, file, certificate);
-            if (result != SSH_AUTH_DENIED)
-                return result;
-        }
-    }
-    return result;
-}
-
-int SshConnection::logInWithKey(const Login& login, const QString& file, const QString& certificateFile)
-{
-    ssh_key offered = nullptr;
-    ssh_key key = nullptr;
-    const auto freeKeys = qScopeGuard([&] {
-        ssh_key_free(offered);
-        ssh_key_free(key);
-    });
-    const QByteArray path = file.toUtf8();
-    if (!certificateFile.isEmpty()) {
-        if (ssh_pki_import_cert_file(certificateFile.toUtf8(), &offered) != SSH_OK)
-            return SSH_AUTH_DENIED;
-    } else if (ssh_pki_import_pubkey_file(path + ".pub", &offered) != SSH_OK
-               && ssh_pki_import_pubkey_file(path, &offered) != SSH_OK) {
-        // An encrypted key in an old format does not tell its public part.
-        if (!QFile::exists(file) || !(key = readKey(login, file)) || ssh_pki_export_privkey_to_pubkey(key, &offered) != SSH_OK)
-            return SSH_AUTH_DENIED;
-    }
-    const int result =
-        wait([&] { return ssh_userauth_try_publickey(session_, nullptr, offered); }, SSH_AUTH_AGAIN, login.stop);
-    if (result != SSH_AUTH_SUCCESS)
-        return result;
-    if (!key && !(key = readKey(login, file)))
-        return SSH_AUTH_DENIED;
-    if (!certificateFile.isEmpty())
-        ssh_pki_copy_cert_to_privkey(offered, key);
-    return wait([&] { return ssh_userauth_publickey(session_, nullptr, key); }, SSH_AUTH_AGAIN, login.stop);
-}
-
-ssh_key_struct* SshConnection::readKey(const Login& login, const QString& file)
-{
-    const QByteArray path = file.toUtf8();
-    ssh_key key = nullptr;
-    // Without a function to ask with, a key that needs a passphrase fails.
-    if (ssh_pki_import_privkey_file(path, nullptr, nullptr, nullptr, &key) == SSH_OK)
-        return key;
-    SshQuestion question;
-    question.title = QCoreApplication::translate("Muxora", "Passphrase of a private key");
-    question.text = QDir::toNativeSeparators(file);
-    question.prompts = {{QCoreApplication::translate("Muxora", "Passphrase")}};
-    question.acceptText = QCoreApplication::translate("Muxora", "Log in");
-    for (int i = 0; i < maxTries; ++i) {
-        const auto answer = askUser(login, question);
-        if (!answer) {
-            declined_ = false; // There may be other ways to log in.
-            return nullptr;
-        }
-        if (ssh_pki_import_privkey_file(path, answer->first().toUtf8(), nullptr, nullptr, &key) == SSH_OK)
-            return key;
-        question.text = QDir::toNativeSeparators(file) + u"\n\n"_s
-            + QCoreApplication::translate("Muxora", "That was not right. Try again.");
-    }
-    return nullptr;
-}
-
-int SshConnection::logInInteractively(const Login& login, bool repeated, bool* asked)
-{
-    const auto step = [this] { return ssh_userauth_kbdint(session_, nullptr, nullptr); };
-    int result = wait(step, SSH_AUTH_AGAIN, login.stop);
-    while (result == SSH_AUTH_INFO) {
-        SshQuestion question;
-        question.title = QCoreApplication::translate("Muxora", "Log in as %1").arg(name_);
-        QStringList lines{text(ssh_userauth_kbdint_getname(session_)), text(ssh_userauth_kbdint_getinstruction(session_))};
-        if (repeated && !*asked)
-            lines << QCoreApplication::translate("Muxora", "That was not right. Try again.");
-        lines.removeAll(QString());
-        question.text = lines.join(u'\n');
-        question.acceptText = QCoreApplication::translate("Muxora", "Log in");
-        const int count = ssh_userauth_kbdint_getnprompts(session_);
-        for (int i = 0; i < count; ++i) {
-            char echo = 0;
-            const QString label = text(ssh_userauth_kbdint_getprompt(session_, uint(i), &echo));
-            question.prompts << SshQuestion::Prompt{label.trimmed(), !echo};
-        }
-        if (count > 0) {
-            const auto answers = askUser(login, question);
-            if (!answers)
-                return SSH_AUTH_ERROR;
-            *asked = true;
-            for (int i = 0; i < count; ++i)
-                ssh_userauth_kbdint_setanswer(session_, uint(i), answers->at(i).toUtf8().constData());
-        }
-        result = wait(step, SSH_AUTH_AGAIN, login.stop);
-    }
-    return result;
-}
-
-int SshConnection::logInWithPassword(const Login& login, bool repeated)
+bool SshConnection::askToTrust(const Login& login, const QString& fingerprint) const
 {
     SshQuestion question;
-    question.title = QCoreApplication::translate("Muxora", "Password of %1").arg(name_);
-    if (repeated)
-        question.text = QCoreApplication::translate("Muxora", "That was not right. Try again.");
-    question.prompts = {{QCoreApplication::translate("Muxora", "Password")}};
-    question.acceptText = QCoreApplication::translate("Muxora", "Log in");
-    const auto answer = askUser(login, question);
-    if (!answer)
-        return SSH_AUTH_ERROR;
-    const QByteArray password = answer->first().toUtf8();
-    return wait([&] { return ssh_userauth_password(session_, nullptr, password); }, SSH_AUTH_AGAIN, login.stop);
+    question.title = QCoreApplication::translate("Muxora", "Trust %1?").arg(name_);
+    question.text = QCoreApplication::translate("Muxora",
+                                                "This is the first connection to this server. Its host key is:\n\n"
+                                                "%1\n\n"
+                                                "It is remembered, and you are warned should it ever change.")
+                        .arg(fingerprint);
+    question.acceptText = QCoreApplication::translate("Muxora", "Trust and connect");
+    question.newHost = true;
+    return login.waitForAnswer(question).has_value();
 }
 
-std::optional<QStringList> SshConnection::askUser(const Login& login, const SshQuestion& question)
+std::optional<QStringList> SshConnection::Login::waitForAnswer(const SshQuestion& question) const
 {
     struct Answer {
         std::mutex mutex;
@@ -510,15 +395,14 @@ std::optional<QStringList> SshConnection::askUser(const Login& login, const SshQ
         std::optional<QStringList> value;
     };
     const auto answer = std::make_shared<Answer>();
-    login.ask(question, [answer](std::optional<QStringList> value) {
+    ask(question, [answer](std::optional<QStringList> value) {
         const std::lock_guard lock(answer->mutex);
         answer->value = std::move(value);
         answer->done = true;
         answer->arrived.notify_all();
     });
     std::unique_lock lock(answer->mutex);
-    answer->arrived.wait(lock, login.stop, [&] { return answer->done; });
-    declined_ = !answer->value;
+    answer->arrived.wait(lock, stop, [&] { return answer->done; });
     return answer->value;
 }
 

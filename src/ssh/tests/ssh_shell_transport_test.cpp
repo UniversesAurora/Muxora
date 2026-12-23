@@ -238,6 +238,48 @@ private slots:
         QCOMPARE(server_->logins(), 0);
     }
 
+    void obeysHowStrictToBe_data()
+    {
+        QTest::addColumn<QByteArray>("value");
+        QTest::addColumn<bool>("connects");
+        QTest::newRow("only known ones") << QByteArray("yes") << false;
+        QTest::newRow("new ones too") << QByteArray("accept-new") << true;
+        QTest::newRow("not at all") << QByteArray("no") << true;
+    }
+    void obeysHowStrictToBe()
+    {
+        QFETCH(QByteArray, value);
+        QFETCH(bool, connects);
+        serve({"secret"});
+        configure("StrictHostKeyChecking " + value + "\n");
+        Client client(target(), {QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.ended() || client.output().contains("size"));
+        QCOMPARE(!client.ended(), connects);
+        QCOMPARE(client.questions().size(), connects ? 1 : 0); // The password.
+        QCOMPARE(QFile::exists(directory_->filePath(u"known_hosts"_s)), connects);
+    }
+
+    // One server under two addresses, as behind a name that moves.
+    void knowsAServerByItsAlias()
+    {
+        serve({"secret"});
+        const QString files = directory_->path() + u"/first "_s + directory_->path() + u"/second"_s;
+        configure("HostKeyAlias cluster\nUserKnownHostsFile " + files.toUtf8() + "\n");
+        {
+            Client client(target(), {yes, QStringList{u"secret"_s}});
+            QTRY_VERIFY(client.output().contains("size"));
+        }
+        QFile known(directory_->filePath(u"first"_s));
+        QVERIFY(known.open(QIODevice::ReadOnly));
+        QVERIFY(known.readAll().startsWith("cluster "));
+        known.close();
+        QVERIFY(known.rename(directory_->filePath(u"second"_s)));
+        SshTarget other = target();
+        other.host = u"localhost"_s;
+        Client client(other, {QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+    }
+
     void sendsNothingToADistrustedServer()
     {
         serve({"secret"});
@@ -301,6 +343,32 @@ private slots:
         Client client(work, {yes, QStringList{u"secret"_s}});
         QTRY_VERIFY(client.output().contains("size"));
         QVERIFY(client.questions().at(1).title.contains(u"somebody@work"_s));
+    }
+
+    void usesTheKeysItIsTold()
+    {
+        makeKey(u"id_ed25519"_s, "never asked for");
+        SshTestServer::Accepts accepts;
+        QVERIFY(QDir(directory_->path()).mkdir(u"100%h"_s));
+        accepts.publicKey = makeKey(u"100%h/work"_s);
+        serve(accepts);
+        configure("IdentityFile \"" + directory_->path().toUtf8() + "/100%%h/work\"\n");
+        Client client(target(), {yes});
+        QTRY_VERIFY(client.output().contains("size"));
+        QCOMPARE(client.questions().size(), 1);
+    }
+
+    void obeysTheOrderOfMethods()
+    {
+        SshTestServer::Accepts accepts{"secret"};
+        accepts.answers = {u"Rex"_s, u"123456"_s};
+        serve(accepts);
+        configure("PreferredAuthentications password,keyboard-interactive\nNumberOfPasswordPrompts 1\n");
+        Client client(target(), {yes, QStringList{u"wrong"_s}});
+        QTRY_VERIFY(client.ended());
+        QCOMPARE(client.questions().size(), 2);
+        QVERIFY(client.questions().at(1).title.contains(u"me@127.0.0.1"_s));
+        QCOMPARE(client.questions().at(1).prompts.size(), 1); // Not the two of the other method.
     }
 
     void obeysForbiddenMethods()

@@ -105,7 +105,7 @@
 | `modules/terminal-view/` | 终端显示，依赖 Qt Quick 和终端核心 |
 | `src/app/`、`src/workspace_host/` | 应用入口；内容接入 |
 | `src/terminal/` | 终端内容，以及终端另一头的连接要实现的接口 `TerminalTransport` |
-| `src/ssh/` | 和服务器的连接：登录、跳板、远端 Shell。只有这里用 libssh |
+| `src/ssh/` | 和服务器的连接：读懂 OpenSSH 配置、登录、跳板、远端 Shell。只有这里用 libssh |
 | `src/sessions/` | 会话从哪里来，例如 OpenSSH 配置里的主机 |
 | `src/common/` | 几处都要用的小工具：监视文件、读写用户的 JSON 文件 |
 | `src/platform/windows/` | Muxora 自己用到的 Windows 功能，例如伪控制台 |

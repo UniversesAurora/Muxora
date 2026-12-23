@@ -34,9 +34,17 @@ private:
 // Two sockets connected to each other, none of them blocking.
 [[nodiscard]] std::pair<Socket, Socket> socketPair();
 
+struct TcpOptions {
+    enum class Family { Any, V4, V6 };
+    Family family = Family::Any;
+    int timeoutSeconds = 15; // For each address.
+    QString bindAddress; // Of this computer; empty: whichever fits.
+};
+
 // Tries the addresses of a host one after the other. Waits, but not for long
 // once stopped.
-[[nodiscard]] Socket connectTcp(const QString& host, int port, const std::stop_token& stop, QString* error);
+[[nodiscard]] Socket connectTcp(const QString& host, int port, const TcpOptions& options, const std::stop_token& stop,
+                                QString* error);
 
 // Waits until the socket can be read, or also written.
 void waitForSocket(Socket::Handle socket, bool write, int milliseconds);

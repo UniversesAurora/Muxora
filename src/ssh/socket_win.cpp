@@ -10,7 +10,6 @@
 namespace muxora {
 namespace {
 
-constexpr int connectTimeoutMs = 15'000;
 constexpr int stopCheckMs = 100;
 
 struct WinsockUser {
@@ -50,6 +49,17 @@ void probeWhenQuiet(SOCKET socket)
     tcp_keepalive probes{1, 60'000, 10'000};
     DWORD size = 0;
     WSAIoctl(socket, SIO_KEEPALIVE_VALS, &probes, sizeof(probes), nullptr, 0, &size, nullptr, nullptr);
+}
+
+using Addresses = std::unique_ptr<addrinfoW, decltype(&FreeAddrInfoW)>;
+
+Addresses lookUp(const QString& host, int port, const addrinfoW& hints, QString* error)
+{
+    addrinfoW* addresses = nullptr;
+    const std::wstring name = host.toStdWString();
+    if (const int code = GetAddrInfoW(name.c_str(), std::to_wstring(port).c_str(), &hints, &addresses))
+        *error = systemMessage(code);
+    return {addresses, &FreeAddrInfoW};
 }
 
 } // namespace
@@ -95,23 +105,31 @@ std::pair<Socket, Socket> socketPair()
     }
 }
 
-Socket connectTcp(const QString& host, int port, const std::stop_token& stop, QString* error)
+Socket connectTcp(const QString& host, int port, const TcpOptions& options, const std::stop_token& stop, QString* error)
 {
     startWinsock();
     addrinfoW hints{};
     hints.ai_socktype = SOCK_STREAM;
-    addrinfoW* addresses = nullptr;
-    const std::wstring name = host.toStdWString();
-    if (const int code = GetAddrInfoW(name.c_str(), std::to_wstring(port).c_str(), &hints, &addresses)) {
-        *error = systemMessage(code);
+    hints.ai_family = options.family == TcpOptions::Family::V4 ? AF_INET
+                    : options.family == TcpOptions::Family::V6 ? AF_INET6 : AF_UNSPEC;
+    const Addresses addresses = lookUp(host, port, hints, error);
+    if (!addresses)
         return {};
-    }
-    const auto freeAddresses = std::unique_ptr<addrinfoW, decltype(&FreeAddrInfoW)>(addresses, &FreeAddrInfoW);
-    for (const addrinfoW* address = addresses; address && !stop.stop_requested(); address = address->ai_next) {
+    for (const addrinfoW* address = addresses.get(); address && !stop.stop_requested(); address = address->ai_next) {
         Socket candidate(socket(address->ai_family, address->ai_socktype, address->ai_protocol));
         if (!candidate) {
             *error = systemMessage(WSAGetLastError());
             continue;
+        }
+        if (!options.bindAddress.isEmpty()) {
+            hints.ai_family = address->ai_family;
+            const Addresses own = lookUp(options.bindAddress, 0, hints, error);
+            if (!own)
+                continue;
+            if (bind(candidate.get(), own->ai_addr, int(own->ai_addrlen)) != 0) {
+                *error = systemMessage(WSAGetLastError());
+                continue;
+            }
         }
         dontBlock(candidate.get());
         if (connect(candidate.get(), address->ai_addr, int(address->ai_addrlen)) != 0
@@ -119,7 +137,7 @@ Socket connectTcp(const QString& host, int port, const std::stop_token& stop, QS
             *error = systemMessage(WSAGetLastError());
             continue;
         }
-        const QDeadlineTimer deadline(connectTimeoutMs);
+        const QDeadlineTimer deadline(options.timeoutSeconds * 1000);
         while (!stop.stop_requested()) {
             WSAPOLLFD state{candidate.get(), POLLOUT, 0};
             if (WSAPoll(&state, 1, stopCheckMs) > 0) {

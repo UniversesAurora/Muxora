@@ -649,6 +649,10 @@ Closing ends these programs.</translation>
         <translation>The login was cancelled.</translation>
     </message>
     <message>
+        <source>This file could not be read: %1</source>
+        <translation>This file could not be read: %1</translation>
+    </message>
+    <message>
         <source>This ProxyCommand is not supported: %1</source>
         <translation>This ProxyCommand is not supported: %1</translation>
     </message>
@@ -679,6 +683,12 @@ If you know why it changed, remove the old key from %3 and connect again.</sourc
         <translation>The host key of %1 is not the one it had before. Somebody could be pretending to be this server, so nothing was sent to it.
 The key now: %2
 If you know why it changed, remove the old key from %3 and connect again.</translation>
+    </message>
+    <message>
+        <source>The host key of %1 is not known, and StrictHostKeyChecking in the configuration forbids to connect.
+The key: %2</source>
+        <translation>The host key of %1 is not known, and StrictHostKeyChecking in the configuration forbids to connect.
+The key: %2</translation>
     </message>
     <message>
         <source>Trust %1?</source>

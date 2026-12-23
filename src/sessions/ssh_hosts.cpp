@@ -1,6 +1,6 @@
 #include "ssh_hosts.hpp"
 
-#include "ssh_config/ssh_config_document.hpp"
+#include "ssh/ssh_config_document.hpp"
 
 namespace muxora {
 

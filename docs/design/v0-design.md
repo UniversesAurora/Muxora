@@ -240,7 +240,9 @@ Muxora 不提供通过会话设置修改 SSH config 的入口，也不通过自�
 
 ### 5.5 配置兼容策略
 
-libssh 提供现成配置解析，但其行为与 OpenSSH 并不完全相同。比如部分 Match 条件、规范化、某些认证及主机密钥选项存在差异。不能因为库接受了文件，就宣称所有配置均已按 OpenSSH 语义执行。[libssh 0.12.2 配置实现](https://gitlab.com/libssh/libssh-mirror/-/blob/libssh-0.12.2/src/config.c)
+配置由 Muxora 自己按 OpenSSH 的规则求值（`src/ssh/ssh_config`），再把结果交给 libssh，不用 libssh 自带的解析：它在 Windows 上不展开 `Include` 的通配符、不执行 `Match exec`，还会跳过三分之一的选项。求值规则以 `ssh -G` 的输出为准。[libssh 0.12.2 配置实现](https://gitlab.com/libssh/libssh-mirror/-/blob/libssh-0.12.2/src/config.c)
+
+`StrictHostKeyChecking` 只决定怎么对待没见过的服务器：`yes` 拒绝，`accept-new` 和 `no` 直接记住，没写或写 `ask` 时按设置决定问不问。已经记住的密钥变了，一律拒绝。
 
 V0 使用以下策略：
 
@@ -267,7 +269,7 @@ V0 包含密码、公钥、加密私钥口令、可用的 SSH agent，以及 key
 
 ### 6.2 libssh 后端
 
-配置来源会话先以原别名创建连接上下文，再让 libssh 解析来源。不要预先塞入应用默认 User、Port、IdentityFile 等，导致显式选项覆盖用户配置。解析结果只用于本次连接，不反向写入原配置。[libssh 配置选项接口](https://gitlab.com/libssh/libssh-mirror/-/blob/libssh-0.12.2/src/options.c)
+配置来源会话先以原别名求值，再创建连接。不要预先塞入应用默认 User、Port、IdentityFile 等，导致显式选项覆盖用户配置。解析结果只用于本次连接，不反向写入原配置。[libssh 配置选项接口](https://gitlab.com/libssh/libssh-mirror/-/blob/libssh-0.12.2/src/options.c)
 
 一个 SSH transport 可按后端能力承载多个 shell 和 SFTP 通道。终端实例、SFTP 通道和 transport 的生命周期分别管理。为了交互公平性，必要时为大量文件传输建立独立 transport；不能假设共享一条连接就必然响应更快。
 

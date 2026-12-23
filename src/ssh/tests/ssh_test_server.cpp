@@ -237,7 +237,7 @@ void SshTestServer::forward(ssh_session session, ssh_channel channel, const QStr
 {
     ++forwards_;
     QString error;
-    const muxora::Socket target = muxora::connectTcp(host, port, {}, &error);
+    const muxora::Socket target = muxora::connectTcp(host, port, {}, {}, &error);
     if (!target) {
         ssh_channel_close(channel);
         return;

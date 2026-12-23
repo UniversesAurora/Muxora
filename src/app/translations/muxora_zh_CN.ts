@@ -648,6 +648,10 @@ Closing ends these programs.</source>
         <translation>已取消登录。</translation>
     </message>
     <message>
+        <source>This file could not be read: %1</source>
+        <translation>这个文件读不出来：%1</translation>
+    </message>
+    <message>
         <source>This ProxyCommand is not supported: %1</source>
         <translation>不支持这个 ProxyCommand：%1</translation>
     </message>
@@ -678,6 +682,12 @@ If you know why it changed, remove the old key from %3 and connect again.</sourc
         <translation>%1 的主机密钥和以前不一样。可能有人在冒充这台服务器，所以没有向它发送任何内容。
 现在的密钥：%2
 如果知道密钥为什么变了，从 %3 里删掉旧密钥，再重新连接。</translation>
+    </message>
+    <message>
+        <source>The host key of %1 is not known, and StrictHostKeyChecking in the configuration forbids to connect.
+The key: %2</source>
+        <translation>没有 %1 的主机密钥记录，而配置里的 StrictHostKeyChecking 不允许连接没见过的服务器。
+它的密钥：%2</translation>
     </message>
     <message>
         <source>Trust %1?</source>

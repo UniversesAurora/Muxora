@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ssh_config_document.hpp"
+#include "ssh/ssh_config_document.hpp"
 #include <QByteArrayList>
 #include <variant>
 
