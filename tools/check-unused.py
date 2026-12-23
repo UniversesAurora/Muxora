@@ -2,7 +2,8 @@
 """Reports files nobody uses. The pre-commit hook runs it.
 
 - A header that no file includes, or a product header that only its own .cpp
-  and tests include, unless QML names a type declared in it.
+  and tests include, unless QML names a type declared in it or a step of the
+  plan names the file, as what that step will connect.
 - A benchmark program that no script runs: nobody would ever start it.
 - A script in tools/ that no other script, hook or document names.
 """
@@ -35,8 +36,9 @@ def main():
             for included in INCLUDE.findall(text):
                 includers.setdefault(os.path.basename(included), set()).add(name)
     qml = '\n'.join(text for name, text in texts.items() if name.endswith('.qml'))
+    plan = '\n'.join(text for name, text in texts.items() if name.startswith('docs/plan/'))
     for name, text in texts.items():
-        if not name.endswith('.hpp'):
+        if not name.endswith('.hpp') or name in plan:
             continue
         users = includers.get(os.path.basename(name), set())
         if '/src/' in f'/{name}' and '/tests/' not in name:
