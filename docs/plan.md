@@ -27,7 +27,6 @@
 
 随时能派给有余量的助手，只读。一次一个模块或一份设计，查完的从下面删掉。查出的问题由主导核实，马上修或记进“已知问题”。
 
-- 按 [审查](review.md) 找缺陷，还没查过的：`modules/window-system/src/` 的 `docking`、`platform`、`settings` 和 `quick` 里拖动与内容切换以外的部分；`modules/terminal-view`；`src/app/scripting_setup.cpp`、`src/terminal/profiles/` 和 `src/terminal/shell_integration/`
 - 设计和代码是否一致：`design/` 里已实现的每一份
 - 计划里引用的文件、类和做法是否还成立：`plan/` 每个阶段
 
@@ -43,6 +42,7 @@
 
 - 用户报告过悬停最大化按钮时没有出现贴靠布局，没能复现。
 - 展开多行标签和相邻标签切换时，每轮还有 1–2 帧约 30 毫秒。
+- `muxora.ssh-shell-transport` 的 `servesManyAtOnce`（一个服务器同时 150 个会话）在电脑很忙时失败过一次：有一个会话没等到回应，整个套件慢了十倍。之后没再出现，原因不明；再失败时用例会写出连接断开的原因。
 - 高对比度主题下，没有焦点的卡片在圆角处的边线略细。
 - 5.2 内置编辑器的方案和现状冲突：Scintilla 的 Qt 控件 `ScintillaEditBase` 是 `QWidget`，而程序已经不链接 Qt Widgets。开工前重选做法，并改 [编辑器设计](design/text-editor-design.md)。
 - 从没验证过：多块不同缩放的屏幕、ASan 和长时间运行、Windows 10。
