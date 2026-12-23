@@ -1,0 +1,34 @@
+#include "login_secrets.hpp"
+
+namespace muxora {
+
+std::optional<QString> LoginSecrets::find(const QString& name, Held& held)
+{
+    const auto usable = [&](const QString& secret) { return !refused_.contains(name) || refused_[name] != secret; };
+    if (const auto known = known_.value(name).lock(); known && usable(*known)) {
+        held[name] = known;
+        return *known;
+    }
+    QString error; // Then the user is asked.
+    const auto saved = store_->read(name, &error);
+    if (!saved || !usable(*saved))
+        return {};
+    hold(name, *saved, held);
+    return saved;
+}
+
+void LoginSecrets::hold(const QString& name, const QString& secret, Held& held)
+{
+    const auto known = std::make_shared<const QString>(secret);
+    held[name] = known;
+    known_[name] = known;
+    refused_.remove(name);
+}
+
+bool LoginSecrets::saved(const QString& name) const
+{
+    QString error;
+    return store_->read(name, &error).has_value();
+}
+
+} // namespace muxora

@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <algorithm>
 
@@ -31,7 +32,21 @@ int SshLogin::wait(const std::function<int()>& call) const
     return connection_.wait(call, SSH_AUTH_AGAIN, login_.stop);
 }
 
-std::optional<QStringList> SshLogin::ask(const SshQuestion& question)
+void SshLogin::nameSecret(SshQuestion& question) const
+{
+    const SshConfig& config = connection_.config();
+    const QString alias = config.value("hostkeyalias");
+    question.secret = u"password/%1@%2:%3"_s.arg(config.user(), alias.isEmpty() ? config.host() : alias).arg(config.port());
+    question.rememberText = QCoreApplication::translate("Muxora", "Remember password");
+}
+
+void SshLogin::judge(const std::optional<SshAnswer>& answer, int result)
+{
+    if (answer && answer->judged && result != SSH_AUTH_ERROR)
+        answer->judged(result != SSH_AUTH_DENIED);
+}
+
+std::optional<SshAnswer> SshLogin::ask(const SshQuestion& question)
 {
     auto answer = login_.waitForAnswer(question);
     declined_ = !answer;
@@ -170,13 +185,17 @@ ssh_key_struct* SshLogin::readKey(const QString& file)
     question.text = QDir::toNativeSeparators(file);
     question.prompts = {{QCoreApplication::translate("Muxora", "Passphrase")}};
     question.acceptText = QCoreApplication::translate("Muxora", "Log in");
+    question.secret = u"passphrase/"_s + file;
+    question.rememberText = QCoreApplication::translate("Muxora", "Remember passphrase");
     for (int i = 0; i < passphraseTries; ++i) {
         const auto answer = ask(question);
         if (!answer) {
             declined_ = false; // There may be other ways to log in.
             return nullptr;
         }
-        if (ssh_pki_import_privkey_file(path, answer->first().toUtf8(), nullptr, nullptr, &key) == SSH_OK)
+        const bool right = ssh_pki_import_privkey_file(path, answer->texts.first().toUtf8(), nullptr, nullptr, &key) == SSH_OK;
+        judge(answer, right ? SSH_AUTH_SUCCESS : SSH_AUTH_DENIED);
+        if (right)
             return key;
         question.text = QDir::toNativeSeparators(file) + u"\n\n"_s
             + QCoreApplication::translate("Muxora", "That was not right. Try again.");
@@ -187,7 +206,10 @@ ssh_key_struct* SshLogin::readKey(const QString& file)
 int SshLogin::withAnswers()
 {
     const auto step = [this] { return ssh_userauth_kbdint(session_, nullptr, nullptr); };
+    // How servers ask for the password in this way, with PAM for example.
+    static const QRegularExpression forPassword(u"^(\\(.*\\) )?password( for .*)?:?$"_s, QRegularExpression::CaseInsensitiveOption);
     bool asked = false;
+    std::optional<SshAnswer> password;
     int result = wait(step);
     while (result == SSH_AUTH_INFO) {
         SshQuestion question;
@@ -205,15 +227,21 @@ int SshLogin::withAnswers()
             question.prompts << SshQuestion::Prompt{label.trimmed(), !echo};
         }
         if (count > 0) {
+            const bool isPassword = count == 1 && question.prompts.first().hidden && forPassword.match(question.prompts.first().label).hasMatch();
+            if (isPassword)
+                nameSecret(question);
             const auto answers = ask(question);
             if (!answers)
                 return SSH_AUTH_ERROR;
+            if (isPassword)
+                password = answers;
             asked = true;
             for (int i = 0; i < count; ++i)
-                ssh_userauth_kbdint_setanswer(session_, uint(i), answers->at(i).toUtf8().constData());
+                ssh_userauth_kbdint_setanswer(session_, uint(i), answers->texts.at(i).toUtf8().constData());
         }
         result = wait(step);
     }
+    judge(password, result);
     tries_ += asked;
     return result;
 }
@@ -226,12 +254,15 @@ int SshLogin::withPassword()
         question.text = QCoreApplication::translate("Muxora", "That was not right. Try again.");
     question.prompts = {{QCoreApplication::translate("Muxora", "Password")}};
     question.acceptText = QCoreApplication::translate("Muxora", "Log in");
+    nameSecret(question);
     const auto answer = ask(question);
     if (!answer)
         return SSH_AUTH_ERROR;
     ++tries_;
-    const QByteArray password = answer->first().toUtf8();
-    return wait([&] { return ssh_userauth_password(session_, nullptr, password); });
+    const QByteArray password = answer->texts.first().toUtf8();
+    const int result = wait([&] { return ssh_userauth_password(session_, nullptr, password); });
+    judge(answer, result);
+    return result;
 }
 
 } // namespace muxora

@@ -27,13 +27,21 @@ public:
         : answers_(std::move(answers))
         , transport_(std::make_unique<SshShellTransport>(
               target, command,
-              [this](const SshQuestion& question, std::function<void(Answer)> reply) {
+              [this](const SshQuestion& question, const SshReply& given) {
+                  const auto reply = [this, given, secret = question.secret](const Answer& texts) {
+                      if (!texts)
+                          return given(std::nullopt);
+                      given(SshAnswer(*texts, [this, secret](bool right) {
+                          const std::lock_guard lock(mutex_);
+                          judged_ << secret + (right ? u" right"_s : u" wrong"_s);
+                      }));
+                  };
                   Answer answer;
                   {
                       const std::lock_guard lock(mutex_);
                       questions_ << question;
                       if (answers_.empty()) {
-                          pending_ = std::move(reply);
+                          pending_ = reply;
                           return; // Still thinking.
                       }
                       answer = answers_.front();
@@ -76,6 +84,11 @@ public:
         const std::lock_guard lock(mutex_);
         return questions_;
     }
+    [[nodiscard]] QStringList judged() const
+    {
+        const std::lock_guard lock(mutex_);
+        return judged_;
+    }
     // To the question that found no answer ready.
     void reply(const Answer& answer)
     {
@@ -93,6 +106,7 @@ private:
     mutable std::mutex mutex_;
     std::deque<Answer> answers_;
     QList<SshQuestion> questions_;
+    QStringList judged_;
     std::function<void(Answer)> pending_;
     QByteArray output_;
     std::optional<TransportEnd> ended_;
@@ -425,6 +439,32 @@ private slots:
         QVERIFY(!question.prompts.at(0).hidden);
         QVERIFY(question.prompts.at(1).hidden);
         QVERIFY(question.text.contains(u"Answer them."_s));
+    }
+
+    // So that it can be used again. Another factor is new each time.
+    void tellsWhetherAPasswordWasRight_data()
+    {
+        QTest::addColumn<QByteArray>("password");
+        QTest::addColumn<QStringList>("answers");
+        QTest::addColumn<QString>("secret");
+        QTest::newRow("password") << QByteArray("secret") << QStringList() << u"password/me@127.0.0.1:%1"_s;
+        QTest::newRow("as a question") << QByteArray() << QStringList(u"secret"_s) << u"password/me@127.0.0.1:%1"_s;
+        QTest::newRow("other questions") << QByteArray() << QStringList({u"secret"_s, u"secret"_s}) << QString();
+    }
+    void tellsWhetherAPasswordWasRight()
+    {
+        QFETCH(QByteArray, password);
+        QFETCH(QStringList, answers);
+        QFETCH(QString, secret);
+        SshTestServer::Accepts accepts{password};
+        accepts.answers = answers;
+        serve(accepts);
+        Client client(target(), {yes, QStringList{u"wrong"_s, u"wrong"_s}, QStringList{u"secret"_s, u"secret"_s}});
+        QTRY_VERIFY2(client.output().contains("size"), client.output());
+        if (!secret.isEmpty())
+            secret = secret.arg(server_->port());
+        QCOMPARE(client.questions().at(1).secret, secret);
+        QCOMPARE(client.judged(), secret.isEmpty() ? QStringList() : QStringList({secret + u" wrong"_s, secret + u" right"_s}));
     }
 
     void givesUpWhenTheUserDoes()

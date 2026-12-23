@@ -76,6 +76,8 @@ private slots:
         auto* field = item(again->contentItem(), u"0"_s);
         QVERIFY(field);
         QCOMPARE(field->property("displayText").toString(), QString()); // Not what was typed before.
+        auto* remember = item(again->contentItem(), u"remember"_s);
+        QVERIFY(remember && !remember->property("checked").toBool()); // Only when the user wants.
         answer(u"secret"_s);
         const TabId tab = manager_->context().tab;
         QVERIFY(tab != list_);
@@ -144,7 +146,6 @@ private slots:
             QTest::keyClick(workspace_->window(window_), c);
         QTRY_VERIFY(!terminal(tab)->session().running());
         QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
-        answer(u"secret"_s);
         QTRY_VERIFY(text(tab).contains(u"/srv/www"_s)); // In the command, which the server shows.
     }
 
@@ -157,8 +158,7 @@ private slots:
         QTRY_VERIFY(text(tab).contains(u"size "_s));
         for (const char c : QByteArrayView("drop\r"))
             QTest::keyClick(workspace_->window(window_), c);
-        answer(u"secret"_s);
-        QTRY_VERIFY(text(tab).count(u"size "_s) == 2);
+        QTRY_VERIFY(text(tab).count(u"size "_s) == 2); // Without asking for the password again.
         QCOMPARE(server_->logins(), 2);
         QVERIFY(manager_->settings().setValue(u"ssh.reconnect.enabled"_s, false));
         for (const char c : QByteArrayView("drop\r"))

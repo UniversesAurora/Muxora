@@ -39,7 +39,7 @@ public:
         bool forwards = true; // Whether to pass on the ports that the configuration names.
 
         // Nothing when the user does not want to, or was stopped.
-        [[nodiscard]] std::optional<QStringList> waitForAnswer(const SshQuestion& question) const;
+        [[nodiscard]] std::optional<SshAnswer> waitForAnswer(const SshQuestion& question) const;
     };
 
     // Connects and logs in, however long that takes. Null, with an error

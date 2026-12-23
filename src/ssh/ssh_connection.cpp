@@ -271,25 +271,30 @@ Socket SshConnection::connectDirectly(const SshTarget& target, const Login& logi
         error->text = QCoreApplication::translate("Muxora", "This is not the address of a proxy: %1").arg(target.proxy);
         return {};
     }
-    QString password;
+    std::optional<SshAnswer> password;
     if (!proxy->user.isEmpty() && proxy->kind != SshProxy::Kind::Socks4) { // Which knows no passwords.
         SshQuestion question;
         question.title = QCoreApplication::translate("Muxora", "Password for the proxy %1").arg(proxy->host);
         question.prompts = {{QCoreApplication::translate("Muxora", "Password of %1").arg(proxy->user)}};
         question.acceptText = QCoreApplication::translate("Muxora", "Connect");
-        const auto answer = login.waitForAnswer(question);
-        if (!answer) {
+        question.secret = u"proxy/%1@%2:%3"_s.arg(proxy->user, proxy->host).arg(proxy->port);
+        question.rememberText = QCoreApplication::translate("Muxora", "Remember password");
+        password = login.waitForAnswer(question);
+        if (!password) {
             error->text = QCoreApplication::translate("Muxora", "The login was cancelled.");
             return {};
         }
-        password = answer->first();
     }
     login.progress(QCoreApplication::translate("Muxora", "Connecting to %1 through %2…").arg(name, proxy->host));
     Socket socket = connectTcp(proxy->host, proxy->port, options, login.stop, &error->text);
     if (!socket)
         *error = {QCoreApplication::translate("Muxora", "Could not connect to the proxy %1: %2").arg(proxy->host, error->text), true};
-    else if (*error = proxy->enter(socket.get(), password, config_.host(), config_.port(), options.timeoutSeconds, login.stop); !error->text.isEmpty())
-        return {};
+    else if (*error = proxy->enter(socket.get(), password ? password->texts.first() : QString(), config_.host(), config_.port(),
+                                   options.timeoutSeconds, login.stop);
+             !error->text.isEmpty())
+        socket = {};
+    if (password && password->judged && !error->network)
+        password->judged(error->text.isEmpty());
     return socket;
 }
 
@@ -404,10 +409,10 @@ bool SshConnection::askToTrust(const Login& login, const QString& fingerprint) c
     return login.waitForAnswer(question).has_value();
 }
 
-std::optional<QStringList> SshConnection::Login::waitForAnswer(const SshQuestion& question) const
+std::optional<SshAnswer> SshConnection::Login::waitForAnswer(const SshQuestion& question) const
 {
-    const auto answer = std::make_shared<Answer<std::optional<QStringList>>>();
-    ask(question, [answer](const std::optional<QStringList>& value) { answer->give(value); });
+    const auto answer = std::make_shared<Answer<std::optional<SshAnswer>>>();
+    ask(question, [answer](const std::optional<SshAnswer>& value) { answer->give(value); });
     return answer->wait(stop).value_or(std::nullopt);
 }
 

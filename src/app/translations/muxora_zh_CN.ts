@@ -868,6 +868,10 @@ Closing ends these programs.</source>
         <translation>连接</translation>
     </message>
     <message>
+        <source>The password was not saved: %1</source>
+        <translation>密码没有保存：%1</translation>
+    </message>
+    <message>
         <source>The login was cancelled.</source>
         <translation>已取消登录。</translation>
     </message>
@@ -898,6 +902,10 @@ Closing ends these programs.</source>
     <message>
         <source>Password for the proxy %1</source>
         <translation>代理 %1 的密码</translation>
+    </message>
+    <message>
+        <source>Remember password</source>
+        <translation>记住密码</translation>
     </message>
     <message>
         <source>Connecting to %1 through %2…</source>
@@ -976,6 +984,10 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Log in</source>
         <translation>登录</translation>
+    </message>
+    <message>
+        <source>Remember passphrase</source>
+        <translation>记住口令</translation>
     </message>
     <message>
         <source>That was not right. Try again.</source>

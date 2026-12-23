@@ -113,8 +113,12 @@ private:
         case SSH_REQUEST_AUTH:
             if (subtype == SSH_AUTH_METHOD_INTERACTIVE && !accepts_.answers.isEmpty() && !ssh_message_auth_kbdint_is_response(message)) {
                 const char* prompts[] = {"Name of the dog: ", "Code: "};
+                const char* password[] = {"(me@server) Password: "}; // As OpenSSH does with PAM.
                 char echo[] = {1, 0};
-                ssh_message_auth_interactive_request(message, "Two questions", "Answer them.", 2, prompts, echo);
+                if (accepts_.answers.size() == 1)
+                    ssh_message_auth_interactive_request(message, "", "", 1, password, echo + 1);
+                else
+                    ssh_message_auth_interactive_request(message, "Two questions", "Answer them.", 2, prompts, echo);
                 return true;
             }
             if (authenticate(message)) {
@@ -313,10 +317,6 @@ private:
                     clients.push_back({listening.address, listening.port, std::move(client)});
             }
         }
-    }
-
-    // False once it is over.
-    static bool move(Forward& forward)
         // Waits for the answer, and may be told meanwhile to listen no more.
         for (Client& client : clients) {
             const ssh_channel channel = ssh_channel_new(session_);
@@ -325,6 +325,10 @@ private:
             else
                 ssh_channel_free(channel);
         }
+    }
+
+    // False once it is over.
+    static bool move(Forward& forward)
     {
         static thread_local char bytes[256 * 1024]; // Much at a time, since each wait takes a while.
         if (forward.unwritten.isEmpty()) {

@@ -1,6 +1,7 @@
 # Where sessions come from.
 add_library(MuxoraSessions STATIC ssh_hosts.cpp ssh_hosts.hpp
     app_session_store.cpp app_session_store.hpp edited_json.hpp
+    login_secrets.cpp login_secrets.hpp
     tunnel_store.cpp tunnel_store.hpp tunnels.cpp tunnels.hpp
     ssh_config/ssh_config_edit.cpp
     ssh_config/ssh_config_writer.cpp)
@@ -15,7 +16,7 @@ endif()
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Network Test)
-    foreach(suite IN ITEMS ssh-hosts ssh-config app-sessions tunnels)
+    foreach(suite IN ITEMS ssh-hosts ssh-config app-sessions login-secrets tunnels)
         string(REPLACE "-" "_" source "${suite}")
         qt_add_executable(muxora-${suite}-test tests/${source}_test.cpp)
         target_link_libraries(muxora-${suite}-test PRIVATE MuxoraSessions Qt6::Test WindowSystemTestEnvironment)

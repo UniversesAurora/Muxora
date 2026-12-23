@@ -24,7 +24,10 @@ private:
     ssh_key_struct* readKey(const QString& file);
     int withAnswers();
     int withPassword();
-    std::optional<QStringList> ask(const SshQuestion& question);
+    std::optional<SshAnswer> ask(const SshQuestion& question);
+    // Of the user at this server, as known_hosts tells servers apart.
+    void nameSecret(SshQuestion& question) const;
+    static void judge(const std::optional<SshAnswer>& answer, int result);
     [[nodiscard]] int wait(const std::function<int()>& call) const;
 
     SshConnection& connection_;

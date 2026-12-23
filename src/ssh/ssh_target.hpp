@@ -45,11 +45,26 @@ struct SshQuestion {
     QList<Prompt> prompts; // Empty: only a yes is needed.
     QString acceptText;
     bool newHost = false; // Whether to trust a server that is not known yet.
+    // Names the password that is asked for, to use it again. Empty: only the
+    // user can answer, each time.
+    QString secret;
+    QString rememberText; // For the choice to save it.
 };
 
+// What the user, or somebody who remembers, answers to each prompt.
+struct SshAnswer {
+    SshAnswer(QStringList answers, std::function<void(bool right)> whetherRight = {})
+        : texts(std::move(answers)), judged(std::move(whetherRight))
+    {
+    }
+    QStringList texts;
+    std::function<void(bool right)> judged; // Called once the server has decided about a secret.
+};
+// With nothing for no.
+using SshReply = std::function<void(std::optional<SshAnswer>)>;
+
 // Called on the thread that logs in, which waits until reply is called, from
-// whichever thread, with an answer for each prompt or with nothing for no.
-using SshAsk =
-    std::function<void(const SshQuestion& question, std::function<void(std::optional<QStringList>)> reply)>;
+// whichever thread.
+using SshAsk = std::function<void(const SshQuestion& question, SshReply reply)>;
 
 } // namespace muxora

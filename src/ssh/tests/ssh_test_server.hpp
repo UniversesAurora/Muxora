@@ -21,7 +21,7 @@ public:
     struct Accepts {
         QByteArray password;
         QByteArray publicKey; // Base64, as in authorized_keys.
-        QStringList answers;  // To questions; the first is asked in the clear.
+        QStringList answers;  // To two questions, the first of them in the clear; or just the password.
         bool nobody = false;  // Hangs up on everyone, like a server that is full.
         Commands commands = Commands::Refuse;
         int shells = 0; // On one connection at a time; none: as many as there are.

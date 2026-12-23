@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sessions/login_secrets.hpp"
 #include "sessions/ssh_hosts.hpp"
 #include "sessions/tunnels.hpp"
 #include "ssh/ssh_target.hpp"
@@ -51,7 +52,8 @@ private:
         window_system::PaneId pane; // None: that of a tunnel.
         QString tunnel;
         SshQuestion question;
-        std::function<void(std::optional<QStringList>)> reply;
+        SshReply reply;
+        std::shared_ptr<LoginSecrets::Held> held; // By the terminal or the tunnel.
     };
     bool openTab(window_system::WindowId window, const QString& target);
     // Called on the thread that logs in.
@@ -60,6 +62,10 @@ private:
     [[nodiscard]] bool mayRetry(const QString& host, int attempt) const;
     // Null once nobody waits for the answer.
     [[nodiscard]] window_system::WindowId windowFor(const Question& question) const;
+    // Whether the answer is known.
+    bool answers(const Question& question);
+    // To tell what the server makes of the answer.
+    std::function<void(bool right)> judge(const QString& secret, const QString& text, bool remember);
     void askNext();
 
     window_system::WindowManager& windows_;
@@ -68,6 +74,8 @@ private:
     QString directory_;
     SshHosts hosts_;
     QSet<QString> listed_; // Ever.
+    LoginSecrets secrets_;
+    QHash<QString, std::shared_ptr<LoginSecrets::Held>> tunnelSecrets_;
     Tunnels tunnels_;
     std::deque<Question> questions_; // One is shown at a time.
     bool asking_ = false;

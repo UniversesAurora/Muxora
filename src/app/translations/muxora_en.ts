@@ -869,6 +869,10 @@ Closing ends these programs.</translation>
         <translation>Connect</translation>
     </message>
     <message>
+        <source>The password was not saved: %1</source>
+        <translation>The password was not saved: %1</translation>
+    </message>
+    <message>
         <source>The login was cancelled.</source>
         <translation>The login was cancelled.</translation>
     </message>
@@ -899,6 +903,10 @@ Closing ends these programs.</translation>
     <message>
         <source>Password for the proxy %1</source>
         <translation>Password for the proxy %1</translation>
+    </message>
+    <message>
+        <source>Remember password</source>
+        <translation>Remember password</translation>
     </message>
     <message>
         <source>Connecting to %1 through %2…</source>
@@ -977,6 +985,10 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Log in</source>
         <translation>Log in</translation>
+    </message>
+    <message>
+        <source>Remember passphrase</source>
+        <translation>Remember passphrase</translation>
     </message>
     <message>
         <source>That was not right. Try again.</source>
