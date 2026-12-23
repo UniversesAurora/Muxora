@@ -341,6 +341,7 @@ private:
     void captureCarriedFolder(TabForegroundFrame& frame, QRect area);
     [[nodiscard]] TabStripLabelSample captureLiftedLabel(QRect area) const;
     [[nodiscard]] TabFolderPaintState folderPaintState(int folder) const;
+    void assignFolderPresets();
     [[nodiscard]] int laneAt(QPoint local) const;
     [[nodiscard]] std::optional<int> stickyBoundary() const;
     [[nodiscard]] QRect scrollThumb(int lane) const;
@@ -381,6 +382,8 @@ private:
     int current_ = -1;
     int stickyCount_ = 0;
     QVector<TabStripFolder> folders_;
+    // Index into appearance_.colors, or -1 if there is no preset.
+    QVector<int> folderPresets_;
     bool groupFocused_ = false;
     QRectF surfaceBody_;
     qreal surfaceFocus_ = 0;

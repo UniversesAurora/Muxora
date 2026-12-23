@@ -78,6 +78,7 @@ void TabStripController::captureFolderFrame(TabStripLaneFrame& frame, int laneIn
 {
     const auto origin = tabOrigin();
     const bool bottom = placement_ == TabBarPlacement::Bottom;
+    const int currentFolder = folderOf(current_);
     frame.folders.clear(); frame.folderLines.clear(); frame.folderOutline.reset();
     const auto addLine = [&](QRect area, QColor color) {
         if (area.intersects(frame.regularClip)) frame.folderLines.append({area, color});
@@ -112,7 +113,7 @@ void TabStripController::captureFolderFrame(TabStripLaneFrame& frame, int laneIn
                     ? folderChipRect(metrics_, layout_.headers.at(folder).translated(origin)).left() : row.left();
                 const int y = bottom ? row.top() : row.bottom() + 1 - metrics_.folderLine;
                 QRect line(start, y, row.right() + 1 - start, metrics_.folderLine);
-                const auto current = folderOf(current_) == folder && layout_.lanes.value(current_, -1) == laneIndex ? animatedRect(current_) : QRect{};
+                const auto current = currentFolder == folder && layout_.lanes.value(current_, -1) == laneIndex ? animatedRect(current_) : QRect{};
                 if (!current.isEmpty() && current.intersects(line.adjusted(0, -1, 0, 1))) {
                     addLine(QRect(line.left(), y, current.left() - line.left(), metrics_.folderLine), state.color);
                     addLine(QRect(current.right() + 1, y, line.right() - current.right(), metrics_.folderLine), state.color);
@@ -120,9 +121,8 @@ void TabStripController::captureFolderFrame(TabStripLaneFrame& frame, int laneIn
             }
         }
     }
-    const int folder = folderOf(current_);
-    if (folder >= 0 && folder != draggedFolder_ && current_ != dragged_ && layout_.lanes.value(current_, -1) == laneIndex) {
-        const auto state = folderPaintState(folder);
+    if (currentFolder >= 0 && currentFolder != draggedFolder_ && current_ != dragged_ && layout_.lanes.value(current_, -1) == laneIndex) {
+        const auto state = folderPaintState(currentFolder);
         frame.folderOutline = TabStripFolderOutline{animatedRect(current_), shapeOf(current_), state.color};
     }
 }

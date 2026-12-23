@@ -32,6 +32,45 @@ private slots:
         QCOMPARE(tabTitleInitial(title), initial);
     }
 
+    void automaticFolderPresetsFollowOrderAndPalette()
+    {
+        TabStripController bar(defaultTheme(), stripEnvironment());
+        TabAppearance appearance;
+        appearance.colors.resize(2);
+        bar.setAppearance(appearance, TabBarPlacement::Top);
+        for (int i = 0; i < 3; ++i) bar.addTab({}, QStringLiteral("Tab"));
+        TabStripFolder first{QUuid{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {}, {}, false, 0, 1};
+        TabStripFolder second{QUuid{2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {}, QStringLiteral("missing"), false, 1, 1};
+        TabStripFolder explicitColor{QUuid{3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {}, appearance.colors.at(0).id, false, 2, 1};
+        const auto presetId = [&](int folder) {
+            const auto* preset = bar.folderPreset(folder);
+            return preset ? preset->id : QString{};
+        };
+        bar.setFolders({first, second, explicitColor});
+        QCOMPARE(presetId(0), appearance.colors.at(1).id);
+        QCOMPARE(presetId(1), appearance.colors.at(qHash(second.id) % 2).id);
+        QCOMPARE(presetId(2), explicitColor.colorId);
+
+        explicitColor.first = 0;
+        first.first = 2;
+        bar.setFolders({explicitColor, second, first});
+        QCOMPARE(presetId(0), explicitColor.colorId);
+        QCOMPARE(presetId(1), appearance.colors.at(1).id);
+        QCOMPARE(presetId(2), appearance.colors.at(qHash(first.id) % 2).id);
+
+        explicitColor.colorId = appearance.colors.at(1).id;
+        bar.setFolders({explicitColor, second, first});
+        QCOMPARE(presetId(0), explicitColor.colorId);
+        QCOMPARE(presetId(1), appearance.colors.at(0).id);
+
+        appearance.colors.removeLast();
+        bar.setAppearance(appearance, TabBarPlacement::Top);
+        for (int i = 0; i < 3; ++i) QCOMPARE(presetId(i), appearance.colors.first().id);
+        appearance.colors.clear();
+        bar.setAppearance(appearance, TabBarPlacement::Top);
+        QVERIFY(!bar.folderPreset(0));
+    }
+
     void foregroundFramesOwnLocalAndIncomingDragData()
     {
         for (auto side : {TabBarPlacement::Top, TabBarPlacement::Bottom, TabBarPlacement::Left, TabBarPlacement::Right}) {

@@ -138,7 +138,9 @@ void TabStripController::setAppearance(const TabAppearance& appearance, TabBarPl
         || appearance_.showAllRows != appearance.showAllRows || appearance_.stickyMultiline != appearance.stickyMultiline
         || appearance_.stickyShowAllRows != appearance.stickyShowAllRows
         || placement_ != placement;
+    const bool colorsChanged = appearance_.colors != appearance.colors;
     appearance_ = appearance; placement_ = placement;
+    if (colorsChanged) assignFolderPresets();
     if (arrangement) {
         // A new arrangement starts collapsed (when it collapses) and at its start.
         rowsState_.resetArrangement(); wheelController_.reset(); rowsOffset_ = 0;
@@ -161,8 +163,13 @@ void TabStripController::setStickyCount(int count)
 void TabStripController::setFolders(QVector<TabStripFolder> folders)
 {
     if (folders_ == folders) return;
+    const auto sameColorSource = [](const TabStripFolder& a, const TabStripFolder& b) {
+        return a.id == b.id && a.colorId == b.colorId;
+    };
+    const bool colorsChanged = !std::ranges::equal(std::as_const(folders_), std::as_const(folders), sameColorSource);
     const auto dragged = draggedFolder_ >= 0 && draggedFolder_ < folders_.size() ? folders_.at(draggedFolder_).id : QUuid{};
     folders_ = std::move(folders);
+    if (colorsChanged) assignFolderPresets();
     changes_.structure = true;
     draggedFolder_ = -1;
     for (int folder = 0; folder < folders_.size(); ++folder) if (folders_.at(folder).id == dragged) draggedFolder_ = folder;
@@ -188,25 +195,37 @@ int TabStripController::folderAt(QPoint local) const { return layout_.headerAt(l
 
 const TabColorPreset* TabStripController::folderPreset(int folder) const
 {
-    if (folder < 0 || folder >= folders_.size() || appearance_.colors.isEmpty()) return nullptr;
+    const int index = folderPresets_.value(folder, -1);
+    return index >= 0 ? &appearance_.colors.at(index) : nullptr;
+}
+
+void TabStripController::assignFolderPresets()
+{
     const auto& colors = appearance_.colors;
-    const auto explicitIndex = [&](int at) {
-        for (int index = 0; index < colors.size(); ++index) if (colors.at(index).id == folders_.at(at).colorId) return index;
-        return -1;
-    };
-    if (const int index = explicitIndex(folder); index >= 0) return &colors.at(index);
-    // Automatic: from the folder's identity, so it stays the same, past the
-    // colors that other folders of this strip already show.
+    folderPresets_.fill(-1, folders_.size());
+    if (colors.isEmpty()) return;
+
+    // Reserve every explicit color before assigning the automatic ones in strip order.
     QVector<bool> taken(colors.size(), false);
-    for (int other = 0; other < folders_.size(); ++other) if (other != folder && explicitIndex(other) >= 0) taken[explicitIndex(other)] = true;
-    int chosen = -1;
-    for (int at = 0; at <= folder; ++at) {
-        if (explicitIndex(at) >= 0) continue;
-        int index = int(qHash(folders_.at(at).id) % uint(colors.size()));
-        for (int step = 0; step < colors.size() && taken.at(index); ++step) index = (index + 1) % int(colors.size());
-        taken[index] = true; chosen = index;
+    int available = int(colors.size());
+    for (int folder = 0; folder < folders_.size(); ++folder) {
+        const auto& id = folders_.at(folder).colorId;
+        const auto found = std::ranges::find(colors, id, &TabColorPreset::id);
+        if (found == colors.cend()) continue;
+        const int index = int(found - colors.cbegin());
+        folderPresets_[folder] = index;
+        if (!taken.at(index)) { taken[index] = true; --available; }
     }
-    return &colors.at(std::max(0, chosen));
+    for (int folder = 0; folder < folders_.size(); ++folder) {
+        if (folderPresets_.at(folder) >= 0) continue;
+        int index = int(qHash(folders_.at(folder).id) % uint(colors.size()));
+        if (available > 0) {
+            while (taken.at(index)) index = (index + 1) % int(colors.size());
+            taken[index] = true;
+            --available;
+        }
+        folderPresets_[folder] = index;
+    }
 }
 
 int TabStripController::folderHeaderExtent(const TabStripFolder& folder) const
