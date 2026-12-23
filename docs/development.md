@@ -44,9 +44,9 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 pwsh tools/build.ps1 -Configuration Release -Package
 ```
 
-固定覆盖 `out/package/muxora-preview/`，保留 `data/` 和未知文件；程序正在运行时脚本会停下说明。用户从这里试用。
+固定覆盖 `out/package/muxora-preview/`，保留 `data/` 和未知文件；程序正在运行时脚本会停下说明。用户在这台电脑前时从这里试用。
 
-需要交给别人时用 `tools/package-portable.ps1`，要装 7-Zip，产物是 `out/dist/Muxora-preview-windows-x64.7z`。默认包含全量测试和启动检查；`-Validation Archive` 只检查压缩包，不能说成通过了验证。包里的空 `data/` 目录让程序把状态存在自己旁边。
+用户不在电脑前要试用，或者要交给别人时，用 `tools/package-portable.ps1` 打成 7z，供远程拷贝，要装 7-Zip；给用户试用时用 `-Validation Archive`，再解压一份确认能启动。产物是 `out/dist/Muxora-preview-windows-x64.7z`。默认包含全量测试和启动检查；`-Validation Archive` 只检查压缩包，不能说成通过了验证。包里的空 `data/` 目录让程序把状态存在自己旁边。
 
 `tools/verify.ps1` 是发布前的完整验证：翻译检查、Debug 和 Release 测试、模块独立构建、安装后的 C++ 和 Lua 外部宿主、部署程序的启动、退出和恢复。`-ReleaseOnly` 省去 Debug。
 

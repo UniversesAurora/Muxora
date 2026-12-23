@@ -9,7 +9,8 @@ $taskRepository = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'deployment.ps1')
 $taskOutputRoot = Join-Path $taskRepository 'out'
 if (-not $SevenZip) {
-    $taskCommand = Get-Command 7z, 7zz -ErrorAction SilentlyContinue | Select-Object -First 1
+    # Its installer does not add it to PATH.
+    $taskCommand = Get-Command 7z, 7zz, "$env:ProgramFiles/7-Zip/7z.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($taskCommand) { $SevenZip = $taskCommand.Source }
 }
 if (-not $SevenZip -or -not (Test-Path -LiteralPath $SevenZip -PathType Leaf)) {
@@ -63,8 +64,11 @@ $taskDist = Join-Path $taskRepository 'out/dist'
 New-Item -ItemType Directory -Path $taskDist -Force | Out-Null
 $taskArchive = Join-Path $taskDist "$taskArchiveName.7z"
 Remove-OutputItem $taskArchive $taskOutputRoot
+# README says what works, so that the package never says something else.
+$taskFeatures = @(Get-Content -LiteralPath (Join-Path $taskRepository 'README.md') | Where-Object { $_.StartsWith('**现在能用的**') })
+if ($taskFeatures.Count -ne 1) { throw 'README.md does not say what works.' }
 $taskReadme = @'
-Muxora 窗口系统预览 — Windows x64 便携版
+Muxora 预览版 — Windows x64 便携版
 
 解压整个 Muxora 文件夹，然后双击 muxora.exe。无需安装 Qt 或编译器。
 窗口布局和行为设置保存在相邻的 data/window-layout.json 中。
@@ -95,10 +99,10 @@ Ctrl+K、Z：切换禅模式；普通窗口会自动进入设置指定的全屏�
 设置中的“禅模式默认全屏范围”可选择窗口、标签组或窗格全屏。
 首次启动使用初始布局；恢复初始布局可从命令面板操作。
 
-本版供窗口交互试用，SSH、SFTP 和真实终端尚未接入。
-编辑区文字暂不随退出保存。用户快捷键保存在 data/User/keybindings.json，界面语言保存在 data/User/settings.json。
+@features@
+用户快捷键保存在 data/User/keybindings.json，界面语言保存在 data/User/settings.json。
 源码与许可证说明见 LICENSE、THIRD_PARTY_NOTICES.md 和 licenses/。
-'@
+'@.Replace('@features@', ($taskFeatures[0] -replace '\*\*|`', '' -replace '还没做的见.*$', ''))
 [IO.File]::WriteAllText((Join-Path $taskPackage '使用说明.txt'), $taskReadme, [Text.UTF8Encoding]::new($true))
 
 function Invoke-Archive([string[]]$Arguments) {
