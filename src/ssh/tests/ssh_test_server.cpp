@@ -41,17 +41,21 @@ SshTestServer::SshTestServer(const QString& hostKeyFile, const Accepts& accepts)
         ssh_pki_export_privkey_file(key, nullptr, nullptr, nullptr, file.constData());
         ssh_key_free(key);
     }
-    int any = 0;
     const bool configured = false;
     ssh_bind_options_set(bind_, SSH_BIND_OPTIONS_PROCESS_CONFIG, &configured);
-    ssh_bind_options_set(bind_, SSH_BIND_OPTIONS_BINDADDR, "127.0.0.1");
-    ssh_bind_options_set(bind_, SSH_BIND_OPTIONS_BINDPORT, &any);
     ssh_bind_options_set(bind_, SSH_BIND_OPTIONS_HOSTKEY, file.constData());
+    // libssh lets only ten wait, and Windows hangs up on the others.
+    const SOCKET listening = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int size = sizeof(address);
+    auto* name = reinterpret_cast<sockaddr*>(&address);
+    if (bind(listening, name, size) != 0 || listen(listening, SOMAXCONN) != 0 || getsockname(listening, name, &size) != 0)
+        qFatal("The test server does not listen: %d", WSAGetLastError());
+    ssh_bind_set_fd(bind_, listening);
     if (ssh_bind_listen(bind_) != SSH_OK)
         qFatal("The test server does not start: %s", ssh_get_error(bind_));
-    sockaddr_in address{};
-    int size = sizeof(address);
-    getsockname(ssh_bind_get_fd(bind_), reinterpret_cast<sockaddr*>(&address), &size);
     port_ = ntohs(address.sin_port);
     listener_ = std::thread([this] {
         while (!stopping_) {
@@ -59,7 +63,7 @@ SshTestServer::SshTestServer(const QString& hostKeyFile, const Accepts& accepts)
             if (WSAPoll(&state, 1, pollMs) <= 0)
                 continue;
             ssh_session session = ssh_new();
-            if (ssh_bind_accept(bind_, session) == SSH_OK)
+            if (ssh_bind_accept(bind_, session) == SSH_OK && !accepts_.nobody)
                 connections_.emplace_back([this, session] { serve(session); });
             else
                 ssh_free(session);

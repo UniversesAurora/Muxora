@@ -136,6 +136,14 @@ private slots:
         QVERIFY(client.ended()->error.isEmpty());
     }
 
+    void saysThatAServerHungUp()
+    {
+        serve({.nobody = true});
+        Client client(target());
+        QTRY_VERIFY(client.ended());
+        QCOMPARE(client.ended()->error, u"The connection to me@127.0.0.1 was lost."_s);
+    }
+
     // Nobody has to wait for the login to go on typing.
     void sendsWhatWasTypedDuringTheLogin()
     {

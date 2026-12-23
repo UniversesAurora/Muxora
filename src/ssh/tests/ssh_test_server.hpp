@@ -20,6 +20,7 @@ public:
         QByteArray password;
         QByteArray publicKey; // Base64, as in authorized_keys.
         QStringList answers;  // To questions; the first is asked in the clear.
+        bool nobody = false;  // Hangs up on everyone, like a server that is full.
     };
 
     // The host key file is made when it is missing.

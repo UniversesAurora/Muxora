@@ -8,6 +8,7 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <condition_variable>
+#include <cstring>
 #include <mutex>
 
 #include <libssh/libssh.h>
@@ -111,7 +112,12 @@ SshConnection::~SshConnection()
 
 QString SshConnection::lastError() const
 {
-    return text(ssh_get_error(session_));
+    // What libssh says when the server hangs up depends on the moment, and at
+    // the very first it is "No error".
+    const QString error = text(ssh_get_error(session_));
+    if (error == QString::fromLocal8Bit(strerror(0)) || error.startsWith("Socket error: "_L1))
+        return QCoreApplication::translate("Muxora", "The connection to %1 was lost.").arg(name_);
+    return error;
 }
 
 int SshConnection::wait(const std::function<int()>& call, int again, const std::stop_token& stop) const
