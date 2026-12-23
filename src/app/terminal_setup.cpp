@@ -141,6 +141,35 @@ bool TerminalSetup::open(const CommandContext& context, const QString& id)
         && !windows_.addTab(context.window, {profile->name, contentType, {{profileKey, id}}}, context.group).isNull();
 }
 
+QStringList TerminalSetup::creationMenu() const
+{
+    const QList<TerminalProfile>& profiles = profiles_.profiles();
+    QStringList menu;
+    for (int i = 0; i < profiles.size(); ++i) {
+        if (i && profiles.at(i).source != profiles.at(i - 1).source)
+            menu << QString();
+        menu << creationCommands_.at(i);
+    }
+    return menu;
+}
+
+void TerminalSetup::chooseProfile(const CommandContext& context)
+{
+    PickRequest request;
+    request.name = u"ProfilePicker"_s;
+    request.title = QCoreApplication::translate("Muxora", "New terminal");
+    request.placeholder = QCoreApplication::translate("Muxora", "Search for a name or a command…");
+    request.acceptText = QCoreApplication::translate("Muxora", "Open");
+    request.columns = {QCoreApplication::translate("Muxora", "Terminal"), QCoreApplication::translate("Muxora", "Command")};
+    for (const TerminalProfile& profile : profiles_.profiles())
+        request.items.append({profile.id, {profile.name, profile.commandLine}});
+    request.picked = [self = QPointer(this), context](const QString& id) {
+        if (self)
+            self->open(context, id);
+    };
+    workspace_.pick(context.window, std::move(request));
+}
+
 void TerminalSetup::offerProfiles()
 {
     CommandRegistry& commands = windows_.commands();
@@ -252,6 +281,12 @@ void TerminalSetup::registerCommands()
     // A terminal needs Ctrl+T itself; Ctrl+Shift+T works everywhere.
     commands.setBindings(u"terminal.new"_s, {{QKeySequence(u"Ctrl+T"_s), {}, u"!contentCapturesKeys"_s},
                                              {QKeySequence(u"Ctrl+Shift+T"_s)}});
+    commands.add({u"terminal.newWithProfile"_s, QCoreApplication::translate("Muxora", "New terminal, choose which…"),
+                  u"file"_s, {}, [this](const CommandContext&) { return !profiles_.profiles().isEmpty(); },
+                  [this](const CommandContext& context) {
+                      chooseProfile(context);
+                      return true;
+                  }});
     commands.add({u"terminal.addProfile"_s, QCoreApplication::translate("Muxora", "Add a terminal…"), u"terminal"_s, {}, {},
                   [this](const CommandContext&) {
                       addProfile({});

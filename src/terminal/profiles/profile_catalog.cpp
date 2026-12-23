@@ -62,6 +62,7 @@ QList<TerminalProfile> fromWindowsTerminal(const QJsonValue& settings)
             || entry.value("elevate"_L1).toBool(defaults.value("elevate"_L1).toBool()))
             continue;
         TerminalProfile profile{windowsTerminalPrefix + id, entry.value("name"_L1).toString(), expanded(command)};
+        profile.source = TerminalProfile::Source::WindowsTerminal;
         readCommon(defaults, profile);
         readCommon(entry, profile);
         profiles << profile;
@@ -157,6 +158,7 @@ void ProfileCatalog::read()
                 continue;
             const QString id = QFileInfo(name).completeBaseName();
             TerminalProfile profile{u"own:"_s + id, entry.value("name"_L1).toString(id), expanded(command)};
+            profile.source = TerminalProfile::Source::Own;
             readCommon(entry, profile);
             all_ << profile;
         }
@@ -169,11 +171,15 @@ void ProfileCatalog::read()
         // The later source knows better, but in the place of the earlier one.
         const auto same = std::ranges::find_if(
             profiles_, [&](const TerminalProfile& other) { return sameProgram(other, profile); });
-        if (same == profiles_.end())
+        if (same == profiles_.end()) {
             profiles_ << profile;
-        else
+        } else {
+            const auto source = same->source;
             *same = profile;
+            same->source = source;
+        }
     }
+    std::ranges::stable_sort(profiles_, {}, &TerminalProfile::source);
     forgetOverrides(overrides);
     watched_.watch(watched);
     if (profiles_ != profilesBefore || problem_ != problemBefore)

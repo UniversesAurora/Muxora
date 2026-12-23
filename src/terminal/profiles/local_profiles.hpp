@@ -10,11 +10,15 @@ class SystemProbe;
 
 // How to start a shell of this computer.
 struct TerminalProfile {
+    // Who made it, in the order of menus.
+    enum class Source { Detected, Own, WindowsTerminal };
+
     QString id; // Stays the same for the same shell: "pwsh", "wsl:{GUID}".
     QString name;
     QString commandLine;
     QString directory = {};                 // To start in; empty for the user's.
     QMap<QString, QString> environment = {}; // On top of the usual; empty takes away.
+    Source source = Source::Detected;
 
     friend bool operator==(const TerminalProfile&, const TerminalProfile&) = default;
 };

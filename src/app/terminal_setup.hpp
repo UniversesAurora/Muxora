@@ -27,8 +27,8 @@ public:
     // A terminal that pastes, copies and closes like all others.
     [[nodiscard]] TerminalPane* createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo,
                                            window_system::PaneId pane);
-    // One for each shell, in the order of menus.
-    [[nodiscard]] const QStringList& creationCommands() const { return creationCommands_; }
+    // One for each shell, in the order of menus; an empty one between groups.
+    [[nodiscard]] QStringList creationMenu() const;
 
 signals:
     void creationCommandsChanged();
@@ -36,6 +36,7 @@ signals:
 private:
     void registerCommands();
     void offerProfiles();
+    void chooseProfile(const window_system::CommandContext& context);
     bool open(const window_system::CommandContext& context, const QString& profile);
     // Asks for its parts, which start as those of the original.
     void addProfile(const TerminalProfile& original);

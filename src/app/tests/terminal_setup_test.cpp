@@ -80,14 +80,30 @@ private slots:
         const auto before = manager_->model().tabs().size();
         QVERIFY(manager_->execute(u"terminal.new"_s));
         QCOMPARE(manager_->model().tabs().size(), before + 1);
-        QVERIFY(!terminals_->creationCommands().isEmpty());
-        for (const QString& command : terminals_->creationCommands())
+        QVERIFY(!terminals_->creationMenu().isEmpty());
+        for (const QString& command : terminals_->creationMenu())
             QVERIFY2(manager_->commands().find(command), qPrintable(command));
+    }
+
+    void picksAProfile()
+    {
+        const auto before = manager_->model().tabs().size();
+        QVERIFY(manager_->execute(u"terminal.newWithProfile"_s));
+        QTRY_VERIFY(dialog(u"ProfilePicker"_s));
+        auto* window = dialog(u"ProfilePicker"_s);
+        QTRY_VERIFY(window->activeFocusItem());
+        for (const char c : {'c', 'm', 'd', '.', 'e', 'x', 'e'})
+            QTest::keyClick(window, c);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(manager_->model().tabs().size(), before + 1);
+        const auto tab = manager_->context().tab;
+        QTRY_VERIFY(terminal(tab));
+        QTRY_VERIFY(text(tab).contains(u"Microsoft Windows"_s));
     }
 
     void addsAProfile()
     {
-        const auto before = terminals_->creationCommands();
+        const auto before = terminals_->creationMenu();
         const QVector<CommandBinding> changed{{QKeySequence(u"Ctrl+Alt+F9"_s)}};
         QVERIFY(manager_->commands().setBindings(before.first(), changed));
         QVERIFY(manager_->execute(u"terminal.addProfile"_s));
@@ -103,9 +119,10 @@ private slots:
         fill("cmd.exe /k set MINE");
         fill("C:/Windows");
         QTest::keyClick(window, Qt::Key_Return);
-        QTRY_COMPARE(terminals_->creationCommands().size(), before.size() + 1);
+        QTRY_COMPARE(terminals_->creationMenu().size(), before.size() + 2);
+        QVERIFY(terminals_->creationMenu().at(before.size()).isEmpty()); // In a group of its own.
         QCOMPARE(manager_->commands().bindings(before.first()), changed);
-        QVERIFY(manager_->execute(terminals_->creationCommands().last()));
+        QVERIFY(manager_->execute(terminals_->creationMenu().last()));
         const auto tab = manager_->context().tab;
         QCOMPARE(manager_->model().tab(tab)->title, u"Mine"_s);
         QTRY_VERIFY(terminal(tab));

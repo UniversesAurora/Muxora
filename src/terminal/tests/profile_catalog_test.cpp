@@ -60,6 +60,7 @@ private slots:
         write(u"wt.json"_s, "{'profiles': [{'guid': '{1}', 'name': 'Mine', 'commandline': 'c:/WINDOWS/System32/cmd.exe'}]}");
         write(u"terminals/elsewhere.json"_s, "{'commandLine': 'C:\\\\pwsh.exe', 'startingDirectory': 'C:\\\\'}");
         const ProfileCatalog catalog({{shell, other}, {path(u"wt.json"_s)}, directory_->path(), {}});
+        QCOMPARE(catalog.profiles().first().source, TerminalProfile::Source::Detected);
         // In the old place. One that starts elsewhere is not the same.
         QCOMPARE(ids(catalog), (QStringList{u"windows-terminal:{1}"_s, u"pwsh"_s, u"own:elsewhere"_s}));
         QCOMPARE(catalog.profiles().last().name, u"elsewhere"_s);
@@ -126,7 +127,7 @@ private slots:
         QTRY_COMPARE(catalog.profiles().last().name, u"two"_s);
         // The directory was not there before.
         write(u"terminals/mine.json"_s, "{'commandLine': 'mine.exe'}");
-        QTRY_COMPARE(catalog.profiles().last().id, u"own:mine"_s);
+        QTRY_VERIFY(ids(catalog).contains(u"own:mine"_s));
         QVERIFY(QFile::remove(path(u"terminals/mine.json"_s)));
         QTRY_COMPARE(catalog.profiles().size(), 2);
 
@@ -153,6 +154,14 @@ private slots:
         QFile file(path(u"wt.json"_s));
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), windowsTerminal("one").replace('\'', '"'));
+    }
+
+    void groupsBySource()
+    {
+        write(u"wt.json"_s, windowsTerminal("one"));
+        write(u"terminals/mine.json"_s, "{'commandLine': 'mine.exe'}");
+        const ProfileCatalog catalog({{shell, other}, {path(u"wt.json"_s)}, directory_->path(), {}});
+        QCOMPARE(ids(catalog), (QStringList{u"cmd"_s, u"pwsh"_s, u"own:mine"_s, u"windows-terminal:{1}"_s}));
     }
 
 private:

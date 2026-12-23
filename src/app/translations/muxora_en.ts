@@ -421,6 +421,18 @@ Files and transfers are layout placeholders.</translation>
         <translation>New terminal</translation>
     </message>
     <message>
+        <source>Search for a name or a command…</source>
+        <translation>Search for a name or a command…</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Command</source>
+        <translation>Command</translation>
+    </message>
+    <message>
         <source>New terminal: %1</source>
         <translation>New terminal: %1</translation>
     </message>
@@ -467,6 +479,10 @@ Files and transfers are layout placeholders.</translation>
     <message>
         <source>Saved. It counts for terminals opened from now on.</source>
         <translation>Saved. It counts for terminals opened from now on.</translation>
+    </message>
+    <message>
+        <source>New terminal, choose which…</source>
+        <translation>New terminal, choose which…</translation>
     </message>
     <message>
         <source>Add a terminal…</source>

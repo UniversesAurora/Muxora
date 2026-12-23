@@ -420,6 +420,18 @@ Files and transfers are layout placeholders.</source>
         <translation>新建终端</translation>
     </message>
     <message>
+        <source>Search for a name or a command…</source>
+        <translation>搜索名称或命令…</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Command</source>
+        <translation>命令</translation>
+    </message>
+    <message>
         <source>New terminal: %1</source>
         <translation>新建终端：%1</translation>
     </message>
@@ -466,6 +478,10 @@ Files and transfers are layout placeholders.</source>
     <message>
         <source>Saved. It counts for terminals opened from now on.</source>
         <translation>已保存，对之后打开的终端生效。</translation>
+    </message>
+    <message>
+        <source>New terminal, choose which…</source>
+        <translation>新建终端，选择哪一种…</translation>
     </message>
     <message>
         <source>Add a terminal…</source>
