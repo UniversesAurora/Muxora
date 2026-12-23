@@ -21,15 +21,17 @@ private slots:
         directory_ = std::make_unique<QTemporaryDir>();
         QFile config(directory_->filePath(u"config"_s));
         QVERIFY(config.open(QIODevice::WriteOnly));
-        config.write("IdentityAgent none\nStrictHostKeyChecking no\n"); // The user's keys are not for tests.
+        config.write("IdentityAgent none\nStrictHostKeyChecking no\nServerAliveInterval 1\n"); // The user's keys are not for tests.
         config.close();
         server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s), SshTestServer::Accepts{"secret"});
         echo_ = std::make_unique<QTcpServer>();
         QVERIFY(echo_->listen(QHostAddress::LocalHost));
         connect(echo_.get(), &QTcpServer::newConnection, echo_.get(), [this] {
+            ++reached_;
             QTcpSocket* socket = echo_->nextPendingConnection();
             connect(socket, &QTcpSocket::readyRead, socket, [socket] { socket->write(socket->readAll()); });
         });
+        reached_ = 0;
         opened_ = false;
         ended_.reset();
     }
@@ -61,6 +63,26 @@ private slots:
         QCOMPARE(tunnel_->traffic().fromServer, 5);
         socket.disconnectFromHost();
         QTRY_COMPARE(tunnel_->traffic().connections, 0);
+    }
+
+    // An answer that is still to come belongs to another question.
+    void listensWhileTheConnectionIsChecked()
+    {
+        open(toEcho(), true);
+        QTRY_VERIFY(opened_);
+        const auto stays = std::move(tunnel_);
+        opened_ = false;
+        const int before = server_->checks();
+        QTRY_VERIFY(server_->checks() > before);
+        const SshForward forward = toEcho();
+        open(forward, true);
+        QTRY_VERIFY(opened_ || ended_);
+        QVERIFY(!ended_);
+        QTcpSocket socket;
+        socket.setProxy(QNetworkProxy::NoProxy);
+        socket.connectToHost(u"127.0.0.1"_s, forward.port);
+        socket.write("hello");
+        QTRY_COMPARE(socket.bytesAvailable(), 5);
     }
 
     // The connection stays for the other one.
@@ -117,7 +139,7 @@ private slots:
         socket.write("hello");
         QTRY_VERIFY(socket.bytesAvailable() == 5 || socket.error() != QAbstractSocket::UnknownSocketError);
         QCOMPARE(socket.bytesAvailable() == 5, works);
-        QCOMPARE(echo_->hasPendingConnections(), false);
+        QCOMPARE(reached_ > 0, works);
     }
 
     void tellsWhenAPortIsTaken_data() { worksWithoutATerminal_data(); }
@@ -175,6 +197,7 @@ private:
     std::unique_ptr<SshTestServer> server_;
     std::unique_ptr<QTcpServer> echo_;
     std::unique_ptr<SshTunnel> tunnel_;
+    int reached_ = 0; // Connections to the echo.
     bool opened_ = false;
     std::optional<SshError> ended_;
 };

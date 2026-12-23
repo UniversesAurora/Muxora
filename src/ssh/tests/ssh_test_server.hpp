@@ -35,6 +35,9 @@ public:
     [[nodiscard]] int logins() const { return logins_; }
     [[nodiscard]] int connections() const { return open_; } // Now.
     [[nodiscard]] int forwards() const { return forwards_; }
+    // Whether the other end is still there, which it asks at times. The answer
+    // to that takes a moment.
+    [[nodiscard]] int checks() const { return checks_; }
 
 private:
     class Connection;
@@ -46,6 +49,7 @@ private:
     std::atomic<int> logins_ = 0;
     std::atomic<int> open_ = 0;
     std::atomic<int> forwards_ = 0;
+    std::atomic<int> checks_ = 0;
     std::vector<std::thread> connections_;
     std::thread listener_;
 };

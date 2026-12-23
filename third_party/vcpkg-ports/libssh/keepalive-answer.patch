@@ -1,0 +1,18 @@
+Tells when the server has not answered a keepalive yet. A global request that
+is made meanwhile would take that answer for its own.
+
+diff --git a/src/server.c b/src/server.c
+--- a/src/server.c
++++ b/src/server.c
+@@ -1649,7 +1649,7 @@ int ssh_send_keepalive(ssh_session session)
+ {
+     /* Client denies the request, so the error code is not meaningful */
+-    (void)ssh_global_request(session, "keepalive@openssh.com", NULL, 1);
+-
+-    return SSH_OK;
++    return ssh_global_request(session, "keepalive@openssh.com", NULL, 1) == SSH_AGAIN
++               ? SSH_AGAIN
++               : SSH_OK;
+ }
+ 
+ /** @} */

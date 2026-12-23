@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <libssh/libssh.h>
+#include <libssh/callbacks.h>
 #include <libssh/server.h>
 #include <list>
 #include <winsock2.h>
@@ -15,6 +16,7 @@
 
 namespace {
 
+constexpr int slowMs = 300;
 constexpr int pollMs = 10;
 
 QByteArray base64(ssh_key key)
@@ -51,6 +53,14 @@ public:
         ssh_set_message_callback(session_, [](ssh_session, ssh_message message, void* self) {
             return static_cast<Connection*>(self)->answer(message) ? 0 : 1;
         }, this);
+        // The function above does not get to see every global request.
+        callbacks_.userdata = this;
+        callbacks_.global_request_function = [](ssh_session, ssh_message message, void* self) {
+            if (!static_cast<Connection*>(self)->answer(message))
+                ssh_message_reply_default(message);
+        };
+        ssh_callbacks_init(&callbacks_);
+        ssh_set_callbacks(session_, &callbacks_);
         if (ssh_handle_key_exchange(session_) == SSH_OK) {
             const ssh_event event = ssh_event_new();
             ssh_event_add_session(event, session_);
@@ -135,6 +145,10 @@ private:
                 });
                 ssh_message_global_request_reply_success(message, 0);
                 return true;
+            }
+            if (subtype == SSH_GLOBAL_REQUEST_KEEPALIVE) {
+                ++server_.checks_;
+                std::this_thread::sleep_for(std::chrono::milliseconds(slowMs));
             }
             return subtype == SSH_GLOBAL_REQUEST_TCPIP_FORWARD && listen(message);
         default:
@@ -314,6 +328,7 @@ private:
     SshTestServer& server_;
     const Accepts& accepts_;
     ssh_session session_;
+    ssh_callbacks_struct callbacks_{};
     int methods_ = 0;
     bool over_ = false;
     bool frozen_ = false; // Connected, but silent.
