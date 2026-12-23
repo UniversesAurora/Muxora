@@ -66,18 +66,19 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 本地终端与 SSH 终端一样支持文件侧栏跟随（[V0 设计 §10](v0-design.md#10-终端目录跟随)），但端点是本机文件系统，不经过 SFTP：
 
-| shell | 目录报告 | 路径换算 |
+| shell | 启动时怎么带上报告 | 路径换算 |
 | --- | --- | --- |
-| PowerShell | 提示函数输出 OSC 9;9（Windows Terminal 约定）或 OSC 7 | 直接是 Windows 路径 |
-| cmd | 启动时设置环境变量 `PROMPT`，在用户原来的提示符前后加上 OSC 9;9 和 OSC 133；提示符看起来不变，也不用改任何文件 | 直接是 Windows 路径 |
-| WSL | shell（bash／zsh／fish）输出 OSC 7 | `/home/u` → `\\wsl.localhost\<发行版>\home\u`；`/mnt/c/...` → `C:\...` |
-| Git Bash | bash 输出 OSC 7 | MSYS 路径：`/c/Users/u` → `C:\Users\u`；`/tmp` 是系统的临时目录；其他绝对路径相对 Git 安装目录换算 |
+| PowerShell | 命令行加 `-NoExit -Command`，在用户的配置加载完之后包住提示函数，输出 OSC 9;9（Windows Terminal 约定）。不用脚本文件，所以执行策略不允许脚本的电脑也能用 | 直接是 Windows 路径 |
+| cmd | 环境变量 `PROMPT`，在用户原来的提示符前后加上 OSC 9;9 | 直接是 Windows 路径 |
+| Git Bash、WSL 里的 bash | `--rcfile` 指向一个管道，里面的脚本先读登录 shell 该读的文件，再输出 OSC 7 | MSYS 路径：`/c/Users/u` → `C:\Users\u`；`/tmp` 是系统的临时目录；其他绝对路径相对 Git 安装目录换算。WSL 路径：`/home/u` → `\\wsl.localhost\<发行版>\home\u`；`/mnt/c/...` → `C:\...` |
+| WSL 里的 zsh | `ZDOTDIR` 指向一个临时目录，里面的 `.zshenv` 先删掉这个目录，再让 zsh 照常读用户自己的文件，到第一个提示符时才开始输出 OSC 7 | 同上 |
+| 其他 shell | 照常启动。自己会报告的（如 fish 4）直接能用 | 同上 |
 
 程序报告的目录当成外部输入：主机名不是本机的不采用（可能来自里面的 SSH）；网络共享不采用，因为打开它会让 Windows 去登录那台服务器；用户自己映射成盘符的照常用，那台服务器是用户选的。快捷方式不跟着走，它可以指向任何服务器。
 
 报告的目录记在窗格里。从这个窗格分割出来的终端、恢复布局后的终端都从那里开始；目录已经不在时用平时的起始目录：先是配置里写的，再是用户主目录。
 
-与 V0 设计相同，**不偷偷修改用户的 shell 配置**。没有目录报告时文件面板显示“目录跟随未启用”。命令 `terminal.configureShellIntegration` 配置当前终端的 shell：在对话框里列出将要写入的文件和内容（PowerShell 的 `$PROFILE`、Bash 的 `~/.bashrc`、Zsh 的 `.zshrc`；WSL 里是发行版内的文件），用户确认后才写入。写入的几行前后有标记，只在 Muxora 里起作用；`terminal.removeShellIntegration` 按标记去掉它们，文件其余部分逐字节不变。写入要么全部完成，要么原文件不动；对话框打开期间文件被改过，或者标记残缺、重复，就不写并说明原因。PowerShell 的执行策略不允许运行脚本时不写，否则它每次启动都会报错。同一套脚本也输出 OSC 133，用于命令完成通知和提示符跳转。
+打开终端就能跟随，用户不用做任何事，**也不改用户的任何文件**，和 VS Code、Ghostty、kitty 一样。只对没有带别的命令的 shell 这么做；命令行里写了要运行什么的照原样启动。设置 `terminal.shellIntegration.enabled` 可以关掉，关掉后没有目录报告，文件面板显示“目录跟随未启用”。同一套脚本也输出 OSC 133，用于命令完成通知和提示符跳转。
 
 ## 6. 界面入口
 

@@ -3,6 +3,7 @@
 #include "platform/windows/conpty_transport.hpp"
 #include "platform/windows/system_probe.hpp"
 #include "terminal/profiles/shell_paths.hpp"
+#include "terminal/shell_integration/shell_integration.hpp"
 #include "terminal/terminal_pane.hpp"
 
 #include <terminal_view/terminal_view.hpp>
@@ -37,7 +38,7 @@ DWORD attributesOf(const QString& path)
     return attributes == INVALID_FILE_ATTRIBUTES ? 0 : attributes;
 }
 
-LocalProgram programFor(const TerminalProfile& profile, const QString& directory)
+LocalProgram programFor(const TerminalProfile& profile, const QString& directory, bool integrated)
 {
     LocalProgram program{profile.commandLine, QDir::homePath()};
     const ShellPaths paths(profile.commandLine, SystemProbe());
@@ -48,27 +49,17 @@ LocalProgram programFor(const TerminalProfile& profile, const QString& directory
     }
     program.environment.insert(u"TERM_PROGRAM"_s, u"Muxora"_s);
     program.environment.insert(u"COLORTERM"_s, u"truecolor"_s);
-    // The names of variables that WSL takes over.
-    QStringList shared = program.environment.value(u"WSLENV"_s).split(u':', Qt::SkipEmptyParts);
-    shared << u"TERM_PROGRAM"_s << u"COLORTERM"_s;
-    if (!directory.isEmpty() && !paths.followsWorkingDirectory()) {
-        const auto variable = u"MUXORA_DIRECTORY"_s;
-        program.commandLine = paths.startingIn(variable);
-        program.environment.insert(variable, directory);
-        shared << variable + u"/up"_s; // Only on the way there, as a path.
-    }
-    program.environment.insert(u"WSLENV"_s, shared.join(u':'));
-    // The prompt is all that cmd can be told to do. It looks as before, and
-    // reports the directory and where the prompt starts and ends.
-    if (QProcess::splitCommand(profile.commandLine).value(0).endsWith(u"cmd.exe"_s, Qt::CaseInsensitive))
-        program.environment.insert(u"PROMPT"_s, u"$e]9;9;$P$e\\$e]133;A$e\\"_s
-            + program.environment.value(u"PROMPT"_s, u"$P$G"_s) + u"$e]133;B$e\\"_s);
     for (const auto& [name, value] : profile.environment.asKeyValueRange()) {
         if (value.isEmpty())
             program.environment.remove(name);
         else
             program.environment.insert(name, value);
     }
+    // The names of variables that WSL takes over.
+    QStringList shared = program.environment.value(u"WSLENV"_s).split(u':', Qt::SkipEmptyParts);
+    shared << u"TERM_PROGRAM"_s << u"COLORTERM"_s;
+    program.environment.insert(u"WSLENV"_s, shared.join(u':'));
+    prepareShell(program, directory, integrated);
     return program;
 }
 
@@ -120,7 +111,8 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
             return nullptr;
         }
         auto transport = ConptyTransport::start(
-            programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString()), size, std::move(callbacks), error);
+            programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), settings_.shellIntegration),
+            size, std::move(callbacks), error);
         if (!transport)
             *error = QCoreApplication::translate("Muxora", "The terminal could not be started: %1").arg(*error);
         return transport;
@@ -250,50 +242,6 @@ void TerminalSetup::addProfile(const TerminalProfile& original)
     windows_.openDialog(window, std::move(request));
 }
 
-void TerminalSetup::configureShell(const TerminalProfile& profile, bool integrated)
-{
-    const WindowId window = windows_.context().window;
-    const auto tell = [this, window](const QString& text) { windows_.setStatus(window, text); };
-    shellIntegration_ = ShellIntegration::create(profile.commandLine, SystemProbe());
-    shellIntegration_->load([this, window, tell, integrated, command = profile.commandLine,
-                             shell = shellIntegration_.get()](const QString& error) {
-        if (!error.isEmpty())
-            return tell(error);
-        // This names the distribution too.
-        QString file = ShellPaths(command, SystemProbe()).toWindows(shell->file());
-        if (file.isEmpty())
-            file = QDir::toNativeSeparators(shell->file());
-        if (!integrated && !shell->installed())
-            return tell(QCoreApplication::translate("Muxora", "Muxora has added nothing to this file: %1").arg(file));
-        DialogRequest request;
-        request.name = u"ShellIntegrationDialog"_s;
-        if (integrated) {
-            request.title = QCoreApplication::translate("Muxora", "Let this shell report its directory");
-            request.text = QCoreApplication::translate(
-                "Muxora", "These lines are added to %1. They only do something in Muxora, and can be taken out again.")
-                               .arg(file)
-                + u"\n\n"_s + shell->lines();
-            request.acceptText = QCoreApplication::translate("Muxora", "Add");
-        } else {
-            request.title = QCoreApplication::translate("Muxora", "No longer let this shell report its directory");
-            request.text = QCoreApplication::translate("Muxora", "The lines that Muxora added are taken out of %1.").arg(file);
-            request.acceptText = QCoreApplication::translate("Muxora", "Take out");
-        }
-        request.minimumSize = QSize(420, 0);
-        request.applies = [this, shell] { return shellIntegration_.get() == shell; };
-        request.accepted = [tell, integrated, shell = QPointer(shell)](const QVariantMap&) {
-            if (!shell)
-                return;
-            const auto done = [tell](const QString& failure) {
-                tell(failure.isEmpty() ? QCoreApplication::translate("Muxora", "Saved. It counts for terminals opened from now on.")
-                                       : failure);
-            };
-            integrated ? shell->install(done) : shell->remove(done);
-        };
-        windows_.openDialog(window, std::move(request));
-    });
-}
-
 void TerminalSetup::registerCommands()
 {
     CommandRegistry& commands = windows_.commands();
@@ -325,18 +273,6 @@ void TerminalSetup::registerCommands()
                       addProfile(*profileAt(context));
                       return true;
                   }});
-    const auto isShell = [profileAt](const CommandContext& context) {
-        const TerminalProfile* profile = profileAt(context);
-        return profile && ShellIntegration::create(profile->commandLine, SystemProbe()) != nullptr;
-    };
-    for (const bool integrated : {true, false})
-        commands.add({integrated ? u"terminal.configureShellIntegration"_s : u"terminal.removeShellIntegration"_s,
-                      integrated ? QCoreApplication::translate("Muxora", "Let this shell report its directory…")
-                                 : QCoreApplication::translate("Muxora", "No longer let this shell report its directory…"),
-                      u"terminal"_s, {}, isShell, [this, profileAt, integrated](const CommandContext& context) {
-                          configureShell(*profileAt(context), integrated);
-                          return true;
-                      }});
     const QStringList everywhere{u"terminal.new"_s, u"terminal.copy"_s, u"terminal.paste"_s};
 
     const auto terminalAt = [this](const CommandContext& context) {

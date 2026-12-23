@@ -453,34 +453,6 @@ Files and transfers are layout placeholders.</translation>
         <translation>Add</translation>
     </message>
     <message>
-        <source>Muxora has added nothing to this file: %1</source>
-        <translation>Muxora has added nothing to this file: %1</translation>
-    </message>
-    <message>
-        <source>Let this shell report its directory</source>
-        <translation>Let this shell report its directory</translation>
-    </message>
-    <message>
-        <source>These lines are added to %1. They only do something in Muxora, and can be taken out again.</source>
-        <translation>These lines are added to %1. They only do something in Muxora, and can be taken out again.</translation>
-    </message>
-    <message>
-        <source>No longer let this shell report its directory</source>
-        <translation>No longer let this shell report its directory</translation>
-    </message>
-    <message>
-        <source>The lines that Muxora added are taken out of %1.</source>
-        <translation>The lines that Muxora added are taken out of %1.</translation>
-    </message>
-    <message>
-        <source>Take out</source>
-        <translation>Take out</translation>
-    </message>
-    <message>
-        <source>Saved. It counts for terminals opened from now on.</source>
-        <translation>Saved. It counts for terminals opened from now on.</translation>
-    </message>
-    <message>
         <source>New terminal, choose which…</source>
         <translation>New terminal, choose which…</translation>
     </message>
@@ -491,14 +463,6 @@ Files and transfers are layout placeholders.</translation>
     <message>
         <source>Add a terminal like this one…</source>
         <translation>Add a terminal like this one…</translation>
-    </message>
-    <message>
-        <source>Let this shell report its directory…</source>
-        <translation>Let this shell report its directory…</translation>
-    </message>
-    <message>
-        <source>No longer let this shell report its directory…</source>
-        <translation>No longer let this shell report its directory…</translation>
     </message>
     <message>
         <source>Copy from the terminal</source>
@@ -715,26 +679,6 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Cannot create the user configuration directory.</source>
         <translation>Cannot create the user configuration directory.</translation>
-    </message>
-    <message>
-        <source>This PowerShell does not run scripts (its execution policy is %1), so it cannot be configured.</source>
-        <translation>This PowerShell does not run scripts (its execution policy is %1), so it cannot be configured.</translation>
-    </message>
-    <message>
-        <source>Only PowerShell, Bash and Zsh can be configured, and this is another shell: %1</source>
-        <translation>Only PowerShell, Bash and Zsh can be configured, and this is another shell: %1</translation>
-    </message>
-    <message>
-        <source>This file is not UTF-8 text and was left as it is: %1</source>
-        <translation>This file is not UTF-8 text and was left as it is: %1</translation>
-    </message>
-    <message>
-        <source>The marks around the lines that Muxora added are damaged. Please take the lines out yourself: %1</source>
-        <translation>The marks around the lines that Muxora added are damaged. Please take the lines out yourself: %1</translation>
-    </message>
-    <message>
-        <source>The file was changed in the meantime and left as it is. Please try again.</source>
-        <translation>The file was changed in the meantime and left as it is. Please try again.</translation>
     </message>
 </context>
 <context>

@@ -13,7 +13,6 @@ namespace muxora {
 namespace {
 
 const auto wslShare = u"\\\\wsl.localhost\\"_s;
-const auto wslHome = u" --cd ~"_s;
 
 bool isDrivePath(const QString& path)
 {
@@ -33,43 +32,37 @@ QString fromDrive(const QString& path, const QString& drives)
 
 } // namespace
 
-QStringList wslTarget(const QStringList& arguments)
+WslArguments::WslArguments(const QStringList& arguments)
 {
-    static const QStringList choosing{u"-d"_s, u"--distribution"_s, u"--distribution-id"_s, u"-u"_s, u"--user"_s};
-    static const QStringList others{u"--cd"_s, u"--shell-type"_s};
-    QStringList target;
+    static const QStringList others{u"-u"_s, u"--user"_s, u"--cd"_s};
     // What follows the options is a command with its own.
-    for (qsizetype i = 0; i < arguments.size(); ++i) {
+    for (qsizetype i = 0; i < arguments.size() && !hasCommand; ++i) {
         const QString& option = arguments.at(i);
-        if (option == u"--system")
-            target << option;
-        else if (choosing.contains(option) && i + 1 < arguments.size())
-            target << option << arguments.at(++i);
+        if (option == u"-d"_s || option == u"--distribution"_s)
+            distribution = arguments.value(++i);
+        else if (option == u"--distribution-id"_s)
+            distributionId = arguments.value(++i);
         else if (others.contains(option))
             ++i;
-        else if (option != u"~")
-            break;
+        else
+            hasCommand = option != u"~" && option != u"--system";
     }
-    return target;
 }
 
 ShellPaths::ShellPaths(const QString& commandLine, const SystemProbe& system)
-    : commandLine_(commandLine)
-    , computer_(system.environment(u"COMPUTERNAME"_s))
+    : computer_(system.environment(u"COMPUTERNAME"_s))
     , temporary_(system.environment(u"TEMP"_s))
 {
     const QStringList arguments = QProcess::splitCommand(commandLine);
     const QString program = QDir::fromNativeSeparators(arguments.value(0));
     const QString name = program.section(u'/', -1).toLower();
     if (name == u"wsl.exe" || name == u"wsl") {
-        const QStringList target = wslTarget(arguments.sliced(1));
-        const auto value = [&target](const QString& option) { return target.value(target.indexOf(option) + 1); };
-        if (target.contains(u"-d"_s) || target.contains(u"--distribution"_s)) {
-            distribution_ = value(target.contains(u"-d"_s) ? u"-d"_s : u"--distribution"_s);
-        } else {
+        const WslArguments wsl(arguments.sliced(1));
+        distribution_ = wsl.distribution;
+        if (distribution_.isEmpty()) {
             const QString key = u"Software\\Microsoft\\Windows\\CurrentVersion\\Lxss"_s;
-            const QString id = target.contains(u"--distribution-id"_s)
-                ? value(u"--distribution-id"_s)
+            const QString id = !wsl.distributionId.isEmpty()
+                ? wsl.distributionId
                 : system.registryText(SystemProbe::Root::CurrentUser, key, u"DefaultDistribution"_s);
             distribution_ =
                 system.registryText(SystemProbe::Root::CurrentUser, key + u'\\' + id, u"DistributionName"_s);
@@ -125,16 +118,6 @@ QString ShellPaths::fromUnix(const QString& path) const
         return !drive.isEmpty() ? drive : root_ + path;
     }
     return {};
-}
-
-QString ShellPaths::startingIn(const QString& variable) const
-{
-    if (followsWorkingDirectory() || !commandLine_.endsWith(wslHome))
-        return commandLine_;
-    // Not with --cd: nothing would start in a directory that is gone. The name
-    // of the directory comes from a program, so it is never part of a command.
-    return commandLine_
-        + uR"( --exec sh -c "cd \"$%1\" 2>/dev/null; unset %1; exec \"${SHELL:-sh}\" -l")"_s.arg(variable);
 }
 
 } // namespace muxora

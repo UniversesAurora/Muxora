@@ -1,7 +1,6 @@
 #pragma once
 
 #include "terminal/profiles/profile_catalog.hpp"
-#include "terminal/shell_integration/shell_integration.hpp"
 #include "terminal/terminal_session.hpp"
 
 #include <window_system/command_registry.hpp>
@@ -16,6 +15,7 @@ class TerminalPane;
 // What the user can change about terminals.
 struct TerminalSettings {
     bool builtinGlyphs = true;
+    bool shellIntegration = true;
 };
 
 // Terminals in the workspace: their content, commands, and the questions
@@ -45,8 +45,6 @@ private:
     bool open(const window_system::CommandContext& context, const QString& profile);
     // Asks for its parts, which start as those of the original.
     void addProfile(const TerminalProfile& original);
-    // Lets the shell report its directory, or no longer, once the user agrees.
-    void configureShell(const TerminalProfile& profile, bool integrated);
     [[nodiscard]] bool mayClose();
     void askToPaste(window_system::PaneId pane, const QString& text);
     void openLink(window_system::PaneId pane, const QString& address);
@@ -58,7 +56,6 @@ private:
     TerminalSettings settings_;
     QStringList creationCommands_;
     QVector<window_system::PaneId> closeApproved_;
-    std::unique_ptr<ShellIntegration> shellIntegration_; // Being configured.
 };
 
 } // namespace muxora

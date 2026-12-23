@@ -7,8 +7,14 @@ namespace muxora {
 
 class SystemProbe;
 
-// Of the arguments of wsl.exe, those that choose a distribution and a user.
-[[nodiscard]] QStringList wslTarget(const QStringList& arguments);
+// What the arguments of wsl.exe say.
+struct WslArguments {
+    explicit WslArguments(const QStringList& arguments);
+
+    QString distribution;
+    QString distributionId;
+    bool hasCommand = false; // Runs something else than the user's shell.
+};
 
 // How a shell of this computer names directories. WSL and Git Bash have their
 // own paths for what Windows calls something else.
@@ -20,17 +26,12 @@ public:
     // Empty when it is not a directory of this computer: a program such as ssh
     // may report one of another.
     [[nodiscard]] QString toWindows(const QString& reported) const;
-    // The command line that starts the shell of WSL in the directory of this
-    // computer that an environment variable names, or at home when it is gone.
-    // WSLENV has to hand the variable over, as a path.
-    [[nodiscard]] QString startingIn(const QString& variable) const;
     // Whether the shell starts in its working directory.
     [[nodiscard]] bool followsWorkingDirectory() const { return distribution_.isEmpty(); }
 
 private:
     [[nodiscard]] QString fromUnix(const QString& path) const;
 
-    QString commandLine_;
     QString distribution_; // Of WSL.
     QString root_;         // Of Git Bash, where its / is.
     QString computer_;

@@ -75,25 +75,18 @@ private slots:
         QTEST(ShellPaths(shell, FakeSystem()).toWindows(reported), "directory");
     }
 
-    void keepsTheUserOfWsl()
+    void knowsWhetherWslRunsACommand()
     {
-        const auto target = [](const QString& command) { return wslTarget(QProcess::splitCommand(command).sliced(1)); };
-        QCOMPARE(target(u"wsl.exe --cd ~ -u root --distribution Arch"_s),
-                 (QStringList{u"-u"_s, u"root"_s, u"--distribution"_s, u"Arch"_s}));
-        QCOMPARE(target(u"wsl.exe ~ -d Arch --exec sh -u x"_s), (QStringList{u"-d"_s, u"Arch"_s}));
-        QCOMPARE(target(u"wsl.exe"_s), QStringList());
-    }
-
-    void startsWslInADirectory()
-    {
-        const ShellPaths paths(wsl, FakeSystem());
-        QVERIFY(!paths.followsWorkingDirectory());
-        const QString command = paths.startingIn(u"WHERE"_s);
-        QVERIFY(command.startsWith(wsl + u" --exec sh -c "_s));
-        QCOMPARE(QProcess::splitCommand(command).size(), 9); // The script is one argument.
-        QVERIFY(command.contains(u"$WHERE"_s));
-        // Whoever wrote another command knows where it is to start.
-        QCOMPARE(ShellPaths(u"wsl.exe -- top"_s, FakeSystem()).startingIn(u"WHERE"_s), u"wsl.exe -- top"_s);
+        const auto hasCommand = [](const QString& command) {
+            return WslArguments(QProcess::splitCommand(command).sliced(1)).hasCommand;
+        };
+        QVERIFY(!hasCommand(u"wsl.exe"_s));
+        QVERIFY(!hasCommand(u"wsl.exe ~ -d Arch"_s));
+        QVERIFY(!hasCommand(u"wsl.exe --cd ~ -u root --distribution Arch"_s));
+        QVERIFY(hasCommand(u"wsl.exe -d Arch --exec sh -u x"_s));
+        QVERIFY(hasCommand(u"wsl.exe -- top"_s));
+        QVERIFY(hasCommand(u"wsl.exe -d Arch top"_s));
+        QVERIFY(!ShellPaths(wsl, FakeSystem()).followsWorkingDirectory());
         QVERIFY(ShellPaths(cmd, FakeSystem()).followsWorkingDirectory());
     }
 };

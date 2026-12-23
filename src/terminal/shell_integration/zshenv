@@ -1,0 +1,22 @@
+command rm -f -- "$ZDOTDIR/.zshenv"
+command rmdir -- "$ZDOTDIR"
+# From here on Zsh reads the user's files, starting with the one it missed.
+if [[ -n $MUXORA_ZDOTDIR ]]; then ZDOTDIR=$MUXORA_ZDOTDIR; else unset ZDOTDIR; fi
+unset MUXORA_ZDOTDIR
+[[ ! -r ${ZDOTDIR-$HOME}/.zshenv ]] || . "${ZDOTDIR-$HOME}/.zshenv"
+
+muxora_precmd() {
+    local code=$?
+    printf '\e]133;D;%s\e\\\e]7;file://%s%s\e\\\e]133;A\e\\' "$code" "$HOST" "${PWD//\%/%25}"
+    return $code
+}
+muxora_preexec() { printf '\e]133;C\e\\' }
+# At the first prompt, when the user's files are through.
+muxora_begin() {
+    precmd_functions=(muxora_precmd ${precmd_functions:#muxora_begin})
+    preexec_functions+=(muxora_preexec)
+    PS1="$PS1"$'%{\e]133;B\e\\%}'
+    unfunction muxora_begin
+    muxora_precmd
+}
+precmd_functions+=(muxora_begin)

@@ -1,154 +1,132 @@
 // SPDX-License-Identifier: MIT
+// Real shells, with a home directory of the test's own instead of the user's.
+#include "platform/windows/conpty_transport.hpp"
 #include "platform/windows/system_probe.hpp"
+#include "terminal/profiles/local_profiles.hpp"
+#include "terminal/profiles/shell_paths.hpp"
 #include "terminal/shell_integration/shell_integration.hpp"
 
+#include <terminal_core/shared_terminal.hpp>
+
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
-
-namespace {
-
-const auto git = u"\"C:\\Program Files\\Git\\bin\\bash.exe\" -i -l"_s;
-
-class HomeSystem final : public SystemProbe {
-public:
-    explicit HomeSystem(QString home) : home_(std::move(home)) {}
-    QString environment(const QString& name) const override { return name == u"USERPROFILE" ? home_ : QString(); }
-
-private:
-    QString home_;
-};
-
-// Runs a step and returns the error it ends with.
-QString finished(const std::function<void(ShellIntegration::Done)>& step)
-{
-    std::optional<QString> result;
-    step([&](const QString& error) { result = error; });
-    return QTest::qWaitFor([&] { return result.has_value(); }, 30000) ? *result : u"nothing came"_s;
-}
-
-} // namespace
+using terminal_core::SharedTerminal;
+using terminal_core::Terminal;
 
 class ShellIntegrationTest : public QObject {
     Q_OBJECT
 
 private slots:
-    void leavesTheRestAlone_data()
+    void reportsTheDirectory_data()
     {
-        QTest::addColumn<QByteArray>("text");
-        QTest::newRow("empty") << QByteArray();
-        QTest::newRow("lines") << QByteArray("a\nb\n");
-        QTest::newRow("no last line break") << QByteArray("a\nb");
-        QTest::newRow("blank lines") << QByteArray("a\n\n\n");
-        QTest::newRow("windows") << QByteArray("a\r\nb\r\n");
-        QTest::newRow("windows, no last line break") << QByteArray("a\r\nb");
-        QTest::newRow("old macintosh") << QByteArray("a\rb\r");
-        QTest::newRow("marks within lines") << QByteArray("echo '# >>> Muxora shell integration >>>'\n");
-        QTest::newRow("not utf-8") << QByteArray("caf\xe9\n");
+        QTest::addColumn<QString>("shell");
+        QTest::addColumn<QString>("options");
+        QTest::addColumn<QString>("change");
+        QTest::newRow("cmd") << u"cmd"_s << QString() << u"cd \"%1\""_s;
+        // Without the user's profile, which may do anything.
+        QTest::newRow("Windows PowerShell") << u"powershell"_s << u" -NoProfile"_s << u"cd '%1'"_s;
+        QTest::newRow("PowerShell") << u"pwsh"_s << u" -NoProfile"_s << u"cd '%1'"_s;
+        QTest::newRow("Git Bash") << u"git-bash"_s << QString() << u"cd '%1'"_s;
     }
-    void leavesTheRestAlone()
+    void reportsTheDirectory()
     {
-        QFETCH(QByteArray, text);
-        const QByteArray with = ShellIntegration::with(text, "one\ntwo\n");
-        QVERIFY(with.startsWith(text));
-        QVERIFY(with.contains("two"));
-        QCOMPARE(with.contains("two\r\n"), text.contains("\r\n"));
-        QCOMPARE(ShellIntegration::without(with), text);
-        // Again, with others, after the user wrote more.
-        const QByteArray more = with + "c\n";
-        const QByteArray again = ShellIntegration::with(more, "three\n");
-        QVERIFY(!again.contains("two") && again.contains("three"));
-        QVERIFY(again.endsWith("c\n"));
-        QCOMPARE(ShellIntegration::without(again), text + "c\n");
-        QCOMPARE(ShellIntegration::without(text), text);
-    }
-
-    void refusesDamagedMarks()
-    {
-        const QByteArray whole = ShellIntegration::with("a\n", "one\n");
-        const QByteArray start = whole.first(whole.indexOf("one"));
-        QVERIFY(ShellIntegration::intact("a\n") && ShellIntegration::intact(whole));
-        QVERIFY(!ShellIntegration::intact(whole.chopped(5)));
-        QVERIFY(!ShellIntegration::intact(start + "mine\n" + whole));
-        QVERIFY(!ShellIntegration::intact(whole + whole));
-        QVERIFY(!ShellIntegration::intact(whole.sliced(start.size()) + start));
+        QFETCH(QString, shell);
+        QFETCH(QString, options);
+        QFETCH(QString, change);
+        const auto profiles = detectProfiles(SystemProbe());
+        const auto profile = std::ranges::find(profiles, shell, &TerminalProfile::id);
+        if (profile == profiles.end())
+            QSKIP("Not installed here.");
 
         const QTemporaryDir home;
-        QFile file(home.filePath(u".bashrc"_s));
-        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(start) > 0);
-        file.close();
-        const auto shell = ShellIntegration::create(git, HomeSystem(home.path()));
-        QVERIFY(!finished([&](auto done) { shell->load(done); }).isEmpty());
-    }
+        const QString there = home.filePath(u"100% \u4e2d"_s);
+        QVERIFY(QDir().mkpath(there));
+        QFile own(home.filePath(u".bash_profile"_s));
+        QVERIFY(own.open(QIODevice::WriteOnly) && own.write("PS1='mine> '\n") > 0);
+        own.close();
 
-    void keepsWhatWasWrittenMeanwhile()
-    {
-        const QTemporaryDir home;
-        const auto shell = ShellIntegration::create(git, HomeSystem(home.path()));
-        QCOMPARE(finished([&](auto done) { shell->load(done); }), QString());
-        QFile file(home.filePath(u".bashrc"_s));
-        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("new\n") > 0);
-        file.close();
-        QVERIFY(!finished([&](auto done) { shell->install(done); }).isEmpty());
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QCOMPARE(file.readAll(), "new\n");
-    }
-
-    void changesTheFile()
-    {
-        const QTemporaryDir home;
-        const QString path = home.filePath(u".bashrc"_s);
-        const auto bytes = [&path] {
-            QFile file(path);
-            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        LocalProgram program{profile->commandLine + options, home.path()};
+        program.environment.insert(u"HOME"_s, home.path());
+        prepareShell(program, {}, true);
+        SharedTerminal terminal({}, {});
+        QByteArray output;
+        std::mutex mutex;
+        std::atomic<bool> ended = false;
+        TerminalTransport::Callbacks callbacks;
+        callbacks.received = [&](QByteArrayView bytes) {
+            const std::lock_guard lock(mutex);
+            output += bytes;
+            terminal.write(bytes);
         };
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("alias l=ls\n") > 0);
-        file.close();
-        const auto shell = ShellIntegration::create(git, HomeSystem(home.path()));
-        QVERIFY(shell);
-        QCOMPARE(finished([&](auto done) { shell->load(done); }), QString());
-        QCOMPARE(shell->file(), path);
-        QVERIFY(!shell->installed());
-        QCOMPARE(bytes(), "alias l=ls\n"); // Not before it is told to.
-        QCOMPARE(finished([&](auto done) { shell->install(done); }), QString());
-        QVERIFY(shell->installed());
-        QVERIFY(bytes().contains("PROMPT_COMMAND"));
-        const auto later = ShellIntegration::create(git, HomeSystem(home.path()));
-        QCOMPARE(finished([&](auto done) { later->load(done); }), QString());
-        QVERIFY(later->installed());
-        QCOMPARE(finished([&](auto done) { later->remove(done); }), QString());
-        QCOMPARE(bytes(), "alias l=ls\n");
+        callbacks.ended = [&](const TransportEnd&) { ended = true; };
+        const auto count = [&](const char* sequence) {
+            const std::lock_guard lock(mutex);
+            return output.count(sequence);
+        };
+        QString error;
+        const auto transport = ConptyTransport::start(program, {120, 30, 8, 16}, callbacks, &error);
+        QVERIFY2(transport, qPrintable(error));
+        const auto directory = [&] {
+            const QString reported = terminal.access([](Terminal& shown) { return shown.workingDirectory(); });
+            return QDir(ShellPaths(profile->commandLine, SystemProbe()).toWindows(reported)).canonicalPath();
+        };
+        const auto text = [&] {
+            return terminal.access([](Terminal& shown) {
+                shown.selectAll();
+                return shown.selectedText();
+            });
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(directory(), QDir(home.path()).canonicalPath(), 20000);
+        QTRY_VERIFY(count("\x1b]133;B") > 0);
+        QVERIFY2(!text().contains(u"133;"), qPrintable(text())); // Nothing of it shows.
+        transport->write((change.arg(QDir::toNativeSeparators(there)) + u'\r').toUtf8());
+        QTRY_COMPARE_WITH_TIMEOUT(directory(), QDir(there).canonicalPath(), 10000);
+        QCOMPARE(count("\x1b]133;A"), 2); // Once for each prompt.
+        if (shell == u"git-bash") {
+            QVERIFY(text().contains(u"mine> "_s)); // The user's own files still count.
+            QVERIFY(own.open(QIODevice::ReadOnly));
+            QCOMPARE(own.readAll(), "PS1='mine> '\n");
+        }
+        transport->close();
+        QTRY_VERIFY(ended); // Then its directory can be removed.
     }
 
-    void asksPowerShellForItsFile()
+    void leavesOtherProgramsAlone_data()
     {
-        const auto shell = ShellIntegration::create(u"powershell.exe -NoLogo"_s, SystemProbe());
-        QVERIFY(shell);
-        const QString error = finished([&](auto done) { shell->load(done); });
-        // Its default is to run no scripts at all.
-        if (error.isEmpty())
-            QVERIFY2(shell->file().endsWith(u".ps1"_s), qPrintable(shell->file()));
-        else
-            QVERIFY2(shell->file().isEmpty() && !error.contains(u"nothing came"_s), qPrintable(error));
+        QTest::addColumn<QString>("command");
+        QTest::newRow("no shell") << u"python.exe"_s;
+        QTest::newRow("PowerShell with a command") << u"pwsh.exe -NoExit -Command ls"_s;
+        QTest::newRow("PowerShell with a file") << u"powershell.exe -File \"C:\\a b.ps1\""_s;
+        QTest::newRow("Bash with a command") << u"\"C:\\Program Files\\Git\\bin\\bash.exe\" -l -c ls"_s;
+        QTest::newRow("Bash with a script") << u"\"C:\\Program Files\\Git\\bin\\bash.exe\" -l run.sh"_s;
+        QTest::newRow("WSL with a command") << u"wsl.exe -d Debian -- top"_s;
+        QTest::newRow("WSL with a program") << u"wsl.exe top"_s;
+        QTest::newRow("nothing") << QString();
+    }
+    void leavesOtherProgramsAlone()
+    {
+        QFETCH(QString, command);
+        LocalProgram program{command, {}};
+        const QProcessEnvironment before = program.environment;
+        prepareShell(program, u"C:\\work"_s, true);
+        QCOMPARE(program.commandLine, command);
+        QVERIFY(program.environment == before);
     }
 
-    void knowsWhichProgramsAreShells()
+    void canBeTurnedOff()
     {
-        QVERIFY(ShellIntegration::create(u"wsl.exe -d Debian --cd ~"_s, SystemProbe()));
-        QVERIFY(ShellIntegration::create(u"\"C:\\x\\pwsh.exe\" -NoLogo"_s, SystemProbe()));
-        QVERIFY(!ShellIntegration::create(u"cmd.exe"_s, SystemProbe())); // Reports without a file.
-        QVERIFY(!ShellIntegration::create(u"python.exe"_s, SystemProbe()));
-        QVERIFY(!ShellIntegration::create({}, SystemProbe()));
-    }
-
-    void saysWhenTheProgramIsMissing()
-    {
-        const auto shell = ShellIntegration::create(u"C:\\no\\such\\pwsh.exe"_s, SystemProbe());
-        QVERIFY(!finished([&](auto done) { shell->load(done); }).isEmpty());
+        for (const TerminalProfile& profile : detectProfiles(SystemProbe())) {
+            LocalProgram program{profile.commandLine, {}};
+            const QProcessEnvironment before = program.environment;
+            prepareShell(program, {}, false);
+            QCOMPARE(program.commandLine, profile.commandLine);
+            QVERIFY(program.environment == before);
+        }
     }
 };
 
