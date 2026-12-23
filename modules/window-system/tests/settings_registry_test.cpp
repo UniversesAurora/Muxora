@@ -93,6 +93,19 @@ private slots:
         QCOMPARE(whenTold, (QStringList{QString(), u"two"_s}));
     }
 
+    void aContentCanHaveItsOwnValue()
+    {
+        auto& settings = manager_->settings();
+        settings.add({.category = u"host"_s, .id = u"size"_s, .title = u"size"_s, .kind = Kind::Integer, .defaultValue = 5,
+                      .minimum = 1, .maximum = 10, .perContent = true});
+        QCOMPARE(settings.value(u"size"_s, {{u"size"_s, 7}}), QJsonValue(7));
+        QCOMPARE(settings.value(u"size"_s, {}), QJsonValue(5));
+        const QJsonObject wrong{{u"size"_s, 99}, {u"integer"_s, 7}, {u"someone's"_s, 1}};
+        QCOMPARE(settings.value(u"size"_s, wrong), QJsonValue(5));
+        QCOMPARE(settings.value(u"integer"_s, wrong), QJsonValue(5)); // The same for all.
+        QCOMPARE(settings.invalid(wrong), (QStringList{u"integer"_s, u"size"_s}));
+    }
+
     void theSettingsPageChangesEachKind()
     {
         const auto descriptions = describeSettings(manager_.get(), [] { return WindowId{}; });

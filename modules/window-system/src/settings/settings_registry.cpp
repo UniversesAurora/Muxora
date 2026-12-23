@@ -52,6 +52,24 @@ QJsonValue SettingsRegistry::value(const QString& id) const
     return values_.value(id);
 }
 
+QJsonValue SettingsRegistry::value(const QString& id, const QJsonObject& own) const
+{
+    const auto* setting = find(id);
+    Q_ASSERT(setting);
+    const auto found = own.constFind(id);
+    return found != own.constEnd() && setting->perContent && valid(*setting, *found) ? *found : values_.value(id);
+}
+
+QStringList SettingsRegistry::invalid(const QJsonObject& own) const
+{
+    QStringList result;
+    for (auto it = own.begin(); it != own.end(); ++it) {
+        const auto* setting = find(it.key());
+        if (setting && !(setting->perContent && valid(*setting, *it))) result << it.key();
+    }
+    return result;
+}
+
 bool SettingsRegistry::setValue(const QString& id, const QJsonValue& value)
 {
     const auto* setting = find(id);
