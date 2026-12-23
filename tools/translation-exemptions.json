@@ -79,5 +79,8 @@
   {"file": "src/ssh/proxy_conversation.cpp", "text": "Proxy-Authenticate: Basic realm=\"Muxora\"\r\n", "count": 1, "reason": "Part of the HTTP protocol, for programs."},
   {"file": "src/ssh/proxy_conversation.cpp", "text": "Connection: close\r\n\r\n", "count": 1, "reason": "Part of the HTTP protocol, for programs."},
   {"file": "src/ssh/proxy_conversation.cpp", "text": "502 Bad Gateway", "count": 1, "reason": "Part of the HTTP protocol, for programs."},
-  {"file": "src/ssh/proxy_conversation.cpp", "text": "HTTP/1.1 200 Connection established\r\n\r\n", "count": 1, "reason": "Part of the HTTP protocol, for programs."}
+  {"file": "src/ssh/proxy_conversation.cpp", "text": "HTTP/1.1 200 Connection established\r\n\r\n", "count": 1, "reason": "Part of the HTTP protocol, for programs."},
+  {"file": "src/ssh/ssh_proxy.cpp", "text": " HTTP/1.1\r\nHost: ", "count": 1, "reason": "Part of the HTTP protocol, for programs."},
+  {"file": "src/ssh/ssh_proxy.cpp", "text": "Proxy-Authorization: Basic ", "count": 1, "reason": "Part of the HTTP protocol, for programs."},
+  {"file": "src/ssh/shell_command.cpp", "text": "/d /s /c \"", "count": 1, "reason": "Options of cmd.exe."}
 ]

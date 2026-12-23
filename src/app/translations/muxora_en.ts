@@ -673,10 +673,6 @@ Closing ends these programs.</translation>
         <translation>This file could not be read: %1</translation>
     </message>
     <message>
-        <source>This ProxyCommand is not supported: %1</source>
-        <translation>This ProxyCommand is not supported: %1</translation>
-    </message>
-    <message>
         <source>Connecting to %1…</source>
         <translation>Connecting to %1…</translation>
     </message>
@@ -689,8 +685,24 @@ Closing ends these programs.</translation>
         <translation>The servers to go through are not valid.</translation>
     </message>
     <message>
+        <source>Connecting to %1 with the ProxyCommand…</source>
+        <translation>Connecting to %1 with the ProxyCommand…</translation>
+    </message>
+    <message>
+        <source>This is not the address of a proxy: %1</source>
+        <translation>This is not the address of a proxy: %1</translation>
+    </message>
+    <message>
+        <source>Password for the proxy %1</source>
+        <translation>Password for the proxy %1</translation>
+    </message>
+    <message>
         <source>Connecting to %1 through %2…</source>
         <translation>Connecting to %1 through %2…</translation>
+    </message>
+    <message>
+        <source>Could not connect to the proxy %1: %2</source>
+        <translation>Could not connect to the proxy %1: %2</translation>
     </message>
     <message>
         <source>%1 did not answer.</source>
@@ -837,6 +849,38 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Invalid name, server or ports of a tunnel.</source>
         <translation>Invalid name, server or ports of a tunnel.</translation>
+    </message>
+    <message>
+        <source>The proxy did not answer as one does.</source>
+        <translation>The proxy did not answer as one does.</translation>
+    </message>
+    <message>
+        <source>The proxy did not accept the user name or password.</source>
+        <translation>The proxy did not accept the user name or password.</translation>
+    </message>
+    <message>
+        <source>A SOCKS 4 proxy cannot connect to an IPv6 address.</source>
+        <translation>A SOCKS 4 proxy cannot connect to an IPv6 address.</translation>
+    </message>
+    <message>
+        <source>The proxy could not connect.</source>
+        <translation>The proxy could not connect.</translation>
+    </message>
+    <message>
+        <source>The proxy does not allow this connection.</source>
+        <translation>The proxy does not allow this connection.</translation>
+    </message>
+    <message>
+        <source>The proxy cannot reach the server.</source>
+        <translation>The proxy cannot reach the server.</translation>
+    </message>
+    <message>
+        <source>The server refused the connection from the proxy.</source>
+        <translation>The server refused the connection from the proxy.</translation>
+    </message>
+    <message>
+        <source>The proxy refused: %1</source>
+        <translation>The proxy refused: %1</translation>
     </message>
 </context>
 <context>

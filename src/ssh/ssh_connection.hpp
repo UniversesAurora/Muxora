@@ -1,5 +1,6 @@
 #pragma once
 
+#include "shell_command.hpp"
 #include "socket.hpp"
 #include "ssh_config.hpp"
 #include "ssh_forward.hpp"
@@ -35,6 +36,7 @@ public:
         std::function<void(const QString&)> notice;   // What to know also after that.
         std::stop_token stop;
         int depth = 0; // Of connections through connections.
+        bool forwards = true; // Whether to pass on the ports that the configuration names.
 
         // Nothing when the user does not want to, or was stopped.
         [[nodiscard]] std::optional<QStringList> waitForAnswer(const SshQuestion& question) const;
@@ -94,6 +96,7 @@ private:
     ~SshConnection();
     void configure(const SshTarget& target, const Login& login);
     Socket connectSocket(const SshTarget& target, const Login& login, SshError* error);
+    Socket connectDirectly(const SshTarget& target, const Login& login, SshError* error);
     Socket connectThrough(const SshTarget& jump, const Login& login, SshError* error);
     bool handshake(const Login& login, SshError* error);
     bool checkHostKey(const Login& login, QString* error, bool* declined);
@@ -109,6 +112,7 @@ private:
     QStringList keyFiles_;
     QString name_; // user@host, for questions and messages.
     std::shared_ptr<SshConnection> via_;
+    std::optional<CommandSocket> command_; // Of ProxyCommand.
     std::atomic<bool> lost_ = false;
     std::atomic<bool> full_ = false;
     std::atomic<bool> runsCommands_ = true;

@@ -2,6 +2,7 @@
 
 #include "common/json_file.hpp"
 #include "edited_json.hpp"
+#include "ssh/ssh_proxy.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -30,7 +31,7 @@ bool valid(const QString& name, const SshTarget& target)
 {
     const auto parsed = SshTarget::parse(SshTarget{.host = target.host, .user = target.user}.text());
     return !name.trimmed().isEmpty() && parsed && parsed->host == target.host && parsed->user == target.user
-        && target.port >= 0 && target.port <= 65535
+        && target.port >= 0 && target.port <= 65535 && (target.proxy.isEmpty() || SshProxy::parse(target.proxy))
         && std::ranges::all_of(target.jumps.value_or(QStringList()),
                                [](const QString& jump) { return SshTarget::parse(jump).has_value(); });
 }
@@ -54,6 +55,8 @@ QJsonObject toJson(const QString& name, const SshTarget& target)
         object["port"_L1] = target.port;
     if (target.jumps)
         object["jumps"_L1] = QJsonArray::fromStringList(*target.jumps);
+    if (!target.proxy.isEmpty())
+        object["proxy"_L1] = target.proxy;
     return object;
 }
 
@@ -138,7 +141,8 @@ std::optional<AppSessionStore::Session> AppSessionStore::readSession(const QStri
                     .name = value["name"_L1].toString(),
                     .target = {.host = value["host"_L1].toString(),
                                .user = value["user"_L1].toString(),
-                               .port = value["port"_L1].toInt(value["port"_L1].isUndefined() ? 0 : -1)},
+                               .port = value["port"_L1].toInt(value["port"_L1].isUndefined() ? 0 : -1),
+                               .proxy = value["proxy"_L1].toString()},
                     .bytes = file.bytes};
     if (const QJsonValue jumps = value["jumps"_L1]; !jumps.isUndefined())
         session.target.jumps = jumps.toVariant().toStringList();

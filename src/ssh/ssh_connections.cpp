@@ -38,7 +38,7 @@ std::shared_ptr<SshConnection> open(const SshTarget& target, const SshConnection
     // does not, as with ssh.
     const bool named = std::ranges::any_of(std::array{"localforward", "remoteforward", "dynamicforward"},
                                            [&](const char* option) { return !config.lines(option).isEmpty(); });
-    const bool wants = login.depth == 0 && named;
+    const bool wants = login.forwards && login.depth == 0 && named;
     bool forwards = false;
     std::unique_lock lock(mutex);
     std::list<Entry>::iterator entry;

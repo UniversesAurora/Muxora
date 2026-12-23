@@ -5,6 +5,7 @@
 #include "ssh_listeners.hpp"
 #include "ssh_login.hpp"
 #include "ssh_loop.hpp"
+#include "ssh_proxy.hpp"
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
@@ -247,28 +248,17 @@ Socket SshConnection::connectSocket(const SshTarget& target, const Login& login,
         servers = *target.jumps;
     } else if (const QString named = config_.value("proxyjump"); !named.isEmpty() && named != "none"_L1) {
         servers = config_.expand(named).split(u',', Qt::SkipEmptyParts);
-    } else if (const QString command = config_.value("proxycommand"); !command.isEmpty() && command != "none"_L1) {
-        const auto server = jump(command);
-        if (!server) {
-            error->text = QCoreApplication::translate("Muxora", "This ProxyCommand is not supported: %1").arg(command);
-            return {};
+    } else if (const QString command = config_.value("proxycommand"); target.proxy.isEmpty() && !command.isEmpty() && command != "none"_L1) {
+        if (const auto server = jump(command)) {
+            servers = {*server};
+        } else {
+            login.progress(QCoreApplication::translate("Muxora", "Connecting to %1 with the ProxyCommand…").arg(config_.host()));
+            command_ = CommandSocket::start(config_.expand(command));
+            return command_->take();
         }
-        servers = {*server};
     }
-    if (servers.isEmpty()) {
-        const int port = config_.port();
-        login.progress(QCoreApplication::translate("Muxora", "Connecting to %1…").arg(SshTarget{config_.host(), {}, port == 22 ? 0 : port}.text()));
-        TcpOptions options;
-        options.timeoutSeconds = config_.seconds("connecttimeout", options.timeoutSeconds);
-        options.bindAddress = config_.value("bindaddress");
-        const QString family = config_.value("addressfamily").toLower();
-        options.family = family == "inet"_L1 ? TcpOptions::Family::V4 : family == "inet6"_L1 ? TcpOptions::Family::V6
-                                                                                             : TcpOptions::Family::Any;
-        Socket socket = connectTcp(config_.host(), port, options, login.stop, &error->text);
-        if (!socket)
-            *error = {QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(config_.host(), error->text), true};
-        return socket;
-    }
+    if (servers.isEmpty())
+        return connectDirectly(target, login, error);
 
     auto jump = SshTarget::parse(servers.takeLast());
     if (!jump || login.depth == maxDepth) {
@@ -276,9 +266,54 @@ Socket SshConnection::connectSocket(const SshTarget& target, const Login& login,
         return {};
     }
     jump->directory = target.directory;
+    jump->proxy = target.proxy;
     if (!servers.isEmpty())
         jump->jumps = servers;
     return connectThrough(*jump, login, error);
+}
+
+Socket SshConnection::connectDirectly(const SshTarget& target, const Login& login, SshError* error)
+{
+    const QString name = SshTarget{config_.host(), {}, config_.port() == 22 ? 0 : config_.port()}.text();
+    TcpOptions options;
+    options.timeoutSeconds = config_.seconds("connecttimeout", options.timeoutSeconds);
+    options.bindAddress = config_.value("bindaddress");
+    const QString family = config_.value("addressfamily").toLower();
+    options.family = family == "inet"_L1 ? TcpOptions::Family::V4 : family == "inet6"_L1 ? TcpOptions::Family::V6
+                                                                                         : TcpOptions::Family::Any;
+    if (target.proxy.isEmpty()) {
+        login.progress(QCoreApplication::translate("Muxora", "Connecting to %1…").arg(name));
+        Socket socket = connectTcp(config_.host(), config_.port(), options, login.stop, &error->text);
+        if (!socket)
+            *error = {QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(config_.host(), error->text), true};
+        return socket;
+    }
+
+    const auto proxy = SshProxy::parse(target.proxy);
+    if (!proxy) {
+        error->text = QCoreApplication::translate("Muxora", "This is not the address of a proxy: %1").arg(target.proxy);
+        return {};
+    }
+    QString password;
+    if (!proxy->user.isEmpty() && proxy->kind != SshProxy::Kind::Socks4) { // Which knows no passwords.
+        SshQuestion question;
+        question.title = QCoreApplication::translate("Muxora", "Password for the proxy %1").arg(proxy->host);
+        question.prompts = {{QCoreApplication::translate("Muxora", "Password of %1").arg(proxy->user)}};
+        question.acceptText = QCoreApplication::translate("Muxora", "Connect");
+        const auto answer = login.waitForAnswer(question);
+        if (!answer) {
+            error->text = QCoreApplication::translate("Muxora", "The login was cancelled.");
+            return {};
+        }
+        password = answer->first();
+    }
+    login.progress(QCoreApplication::translate("Muxora", "Connecting to %1 through %2…").arg(name, proxy->host));
+    Socket socket = connectTcp(proxy->host, proxy->port, options, login.stop, &error->text);
+    if (!socket)
+        *error = {QCoreApplication::translate("Muxora", "Could not connect to the proxy %1: %2").arg(proxy->host, error->text), true};
+    else if (!proxy->enter(socket.get(), password, config_.host(), config_.port(), options.timeoutSeconds, login.stop, &error->text))
+        return {};
+    return socket;
 }
 
 Socket SshConnection::connectThrough(const SshTarget& jump, const Login& login, SshError* error)
@@ -311,6 +346,8 @@ bool SshConnection::handshake(const Login& login, SshError* error)
         return true;
     *error = deadline.hasExpired() ? SshError{QCoreApplication::translate("Muxora", "%1 did not answer.").arg(name_), true}
                                    : SshError{lastError(), !ssh_is_connected(session_)};
+    if (const QString why = command_ ? command_->errors() : QString(); !why.isEmpty())
+        error->text += u'\n' + why;
     return false;
 }
 

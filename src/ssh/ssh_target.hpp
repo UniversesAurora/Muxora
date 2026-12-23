@@ -15,6 +15,9 @@ struct SshTarget {
     int port = 0;
     // Servers to go through, in order. Unset: as the configuration says.
     std::optional<QStringList> jumps;
+    // As SshProxy reads it, for the first of all these servers. Empty: as the
+    // configuration says.
+    QString proxy;
     QString directory; // Holds config, known_hosts and keys; empty: ~/.ssh.
 
     // "user@host:port", each but the host optional; IPv6 addresses with a

@@ -1,10 +1,10 @@
 #include "ssh_config.hpp"
 
+#include "shell_command.hpp"
 #include "ssh_config_document.hpp"
 
 #include <QCryptographicHash>
 #include <QDir>
-#include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSysInfo>
@@ -63,13 +63,7 @@ bool matchesAny(const QString& text, const QStringList& patterns, Qt::CaseSensit
 bool succeeds(const QString& command, const std::stop_token& stop)
 {
     QProcess process;
-#ifdef Q_OS_WIN
-    process.setProgram(qEnvironmentVariable("ComSpec", u"cmd.exe"_s));
-    process.setNativeArguments(u"/c "_s + command);
-#else
-    process.setProgram(qEnvironmentVariable("SHELL", u"/bin/sh"_s));
-    process.setArguments({u"-c"_s, command});
-#endif
+    runInShell(process, command);
     process.setStandardInputFile(QProcess::nullDevice());
     process.setStandardOutputFile(QProcess::nullDevice());
     process.setStandardErrorFile(QProcess::nullDevice());

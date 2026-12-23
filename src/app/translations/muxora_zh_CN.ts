@@ -672,10 +672,6 @@ Closing ends these programs.</source>
         <translation>这个文件读不出来：%1</translation>
     </message>
     <message>
-        <source>This ProxyCommand is not supported: %1</source>
-        <translation>不支持这个 ProxyCommand：%1</translation>
-    </message>
-    <message>
         <source>Connecting to %1…</source>
         <translation>正在连接 %1…</translation>
     </message>
@@ -688,8 +684,24 @@ Closing ends these programs.</source>
         <translation>跳板服务器的写法不对。</translation>
     </message>
     <message>
+        <source>Connecting to %1 with the ProxyCommand…</source>
+        <translation>正在用 ProxyCommand 连接 %1…</translation>
+    </message>
+    <message>
+        <source>This is not the address of a proxy: %1</source>
+        <translation>这不是代理的地址：%1</translation>
+    </message>
+    <message>
+        <source>Password for the proxy %1</source>
+        <translation>代理 %1 的密码</translation>
+    </message>
+    <message>
         <source>Connecting to %1 through %2…</source>
         <translation>正在经过 %2 连接 %1…</translation>
+    </message>
+    <message>
+        <source>Could not connect to the proxy %1: %2</source>
+        <translation>连不上代理 %1：%2</translation>
     </message>
     <message>
         <source>%1 did not answer.</source>
@@ -836,6 +848,38 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Invalid name, server or ports of a tunnel.</source>
         <translation>隧道的名称、服务器或端口无效。</translation>
+    </message>
+    <message>
+        <source>The proxy did not answer as one does.</source>
+        <translation>代理的回应不像一个代理。</translation>
+    </message>
+    <message>
+        <source>The proxy did not accept the user name or password.</source>
+        <translation>代理不接受这个用户名或密码。</translation>
+    </message>
+    <message>
+        <source>A SOCKS 4 proxy cannot connect to an IPv6 address.</source>
+        <translation>SOCKS 4 代理连不了 IPv6 地址。</translation>
+    </message>
+    <message>
+        <source>The proxy could not connect.</source>
+        <translation>代理没有连上。</translation>
+    </message>
+    <message>
+        <source>The proxy does not allow this connection.</source>
+        <translation>代理不允许这个连接。</translation>
+    </message>
+    <message>
+        <source>The proxy cannot reach the server.</source>
+        <translation>代理连不到这台服务器。</translation>
+    </message>
+    <message>
+        <source>The server refused the connection from the proxy.</source>
+        <translation>服务器拒绝了代理的连接。</translation>
+    </message>
+    <message>
+        <source>The proxy refused: %1</source>
+        <translation>代理拒绝了：%1</translation>
     </message>
 </context>
 <context>
