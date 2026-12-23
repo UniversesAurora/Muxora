@@ -1,7 +1,13 @@
-# Packs the program for another Windows computer: out/dist/Muxora-<version>-windows-x64.7z.
-# There it is unpacked anywhere and started; settings go where the system has them.
+# Packs the program for another Windows computer. There it is unpacked anywhere
+# and started; settings go where the system has them.
 [CmdletBinding()]
-param([string]$QtRoot)
+param(
+    # Of the archive and of the directory in it. Muxora-<version>-windows-x64 when left out.
+    [ValidatePattern('^[^\\/:*?"<>|]+$')][string]$Name,
+    # Where the archive goes, over one of the same name. out/dist when left out.
+    [string]$OutputDirectory,
+    [string]$QtRoot
+)
 $ErrorActionPreference = 'Stop'
 $taskRepository = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'deployment.ps1')
@@ -12,7 +18,7 @@ if ($QtRoot) { $taskBuildArguments.QtRoot = $QtRoot }
 
 $taskOutput = Join-Path $taskRepository 'out'
 $taskBuild = Join-Path $taskOutput 'build/dev-release'
-$taskDist = Join-Path $taskOutput 'dist'
+$taskDist = if ($OutputDirectory) { $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $taskOutput 'dist' }
 # With a space and characters outside ASCII, as people's directories have.
 $taskWork = Join-Path $taskOutput 'package check 检查'
 function Invoke-Checked([string]$Program, [string[]]$Arguments) {
@@ -22,7 +28,9 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 $taskToolchain = Enter-Toolchain (Resolve-QtKit $QtRoot $taskRepository)
 try {
     Remove-OutputItem $taskWork $taskOutput
-    Invoke-Checked (Join-Path (Split-Path $taskToolchain.Cmake) 'cpack.exe') @('--config', (Join-Path $taskBuild 'CPackConfig.cmake'), '-B', $taskWork)
+    $taskPack = @('--config', (Join-Path $taskBuild 'CPackConfig.cmake'), '-B', $taskWork)
+    if ($Name) { $taskPack += '-D', "CPACK_PACKAGE_FILE_NAME=$Name" }
+    Invoke-Checked (Join-Path (Split-Path $taskToolchain.Cmake) 'cpack.exe') $taskPack
     $taskArchive = Get-Item -Path (Join-Path $taskWork '*.7z')
 
     # The archive itself has to start, with nothing of this computer's SDK in reach.
