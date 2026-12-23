@@ -123,7 +123,7 @@
 
 SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）。还差：没有启动脚本、远端又拒绝 `COLORTERM` 时显示真实状态。
 
-**要点**：[同时输入](../design/local-terminal-design.md#11-同时输入)的终端在窗格上也标出来（现在只有状态栏，浮动窗口里看不到）。Lua 的 `terminal.expect` 随 [阶段 9](phase-9-lua-extension-api.md) 做。
+**要点**：Lua 的 `terminal.expect` 随 [阶段 9](phase-9-lua-extension-api.md) 做。
 
 **验证**：在测试服务上运行 `vim`、`htop`、`tmux`、`less`，以及宽字符和颜色样例；断线时内容显示状态并可重连，重连不新建标签。
 

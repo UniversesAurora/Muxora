@@ -73,6 +73,7 @@ private:
 
     std::unique_ptr<TerminalSession> session_;
     terminal_view::TerminalView* view_ = nullptr;
+    QQuickItem* togetherFrame_ = nullptr; // Shown while there are others.
     TerminalBehavior behavior_;
     QList<QPointer<TerminalPane>> companions_;
     QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.

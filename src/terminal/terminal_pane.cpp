@@ -7,6 +7,7 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QSGSimpleRectNode>
 #include <utility>
 
 namespace muxora {
@@ -19,6 +20,40 @@ using terminal_view::TerminalView;
 namespace {
 
 constexpr qreal padding = 8;
+
+// Around a terminal that gets what is typed elsewhere: a command must not go to
+// a machine that the user has forgotten. Within the padding, so it hides no text.
+class TogetherFrame final : public QQuickItem {
+public:
+    explicit TogetherFrame(QQuickItem* parent)
+        : QQuickItem(parent)
+    {
+        setObjectName(QStringLiteral("TerminalTogetherFrame"));
+        setFlag(ItemHasContents);
+        setVisible(false);
+    }
+
+private:
+    QSGNode* updatePaintNode(QSGNode* old, UpdatePaintNodeData*) override
+    {
+        constexpr qreal thickness = 2;
+        const QRectF sides[] = {{0, 0, width(), thickness},
+                                {0, height() - thickness, width(), thickness},
+                                {0, thickness, thickness, height() - 2 * thickness},
+                                {width() - thickness, thickness, thickness, height() - 2 * thickness}};
+        if (!old) {
+            old = new QSGNode;
+            for (const QRectF& side : sides)
+                old->appendChildNode(new QSGSimpleRectNode(side, QColor(0xe0, 0x9f, 0x1f)));
+        }
+        auto* node = old->firstChild();
+        for (const QRectF& side : sides) {
+            static_cast<QSGSimpleRectNode*>(node)->setRect(side);
+            node = node->nextSibling();
+        }
+        return old;
+    }
+};
 
 } // namespace
 
@@ -37,6 +72,7 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
     view_->setFont(font);
     view_->installEventFilter(this);
     view_->setTerminal(session_->terminal());
+    togetherFrame_ = new TogetherFrame(this);
     connect(view_, &TerminalView::gridSizeChanged, this, [this](const Size& size) { session_->resize(size); });
     connect(view_, &TerminalView::selected, this, [this] {
         if (behavior_.copyOnSelect)
@@ -130,6 +166,7 @@ void TerminalPane::setCompanions(const QList<TerminalPane*>& panes)
         terminals << pane->session_->terminal();
     }
     view_->setCompanions(terminals);
+    togetherFrame_->setVisible(!companions_.isEmpty());
 }
 
 bool TerminalPane::eventFilter(QObject* watched, QEvent* event)
@@ -153,6 +190,7 @@ void TerminalPane::geometryChange(const QRectF& newGeometry, const QRectF& oldGe
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     view_->setSize(newGeometry.size());
+    togetherFrame_->setSize(newGeometry.size());
     if (!started_ && !newGeometry.isEmpty()) {
         started_ = true;
         session_->start(view_->gridSize());

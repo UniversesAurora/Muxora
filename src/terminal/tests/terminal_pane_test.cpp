@@ -431,7 +431,10 @@ private slots:
         auto* other = new TerminalPane(std::make_unique<TerminalSession>(terminal_core::Options(), connect_), window_->contentItem());
         other->setSize({400, 300});
         QTRY_COMPARE(programs_.size(), 2);
+        const auto* frame = pane_->findChild<QQuickItem*>(u"TerminalTogetherFrame"_s);
+        QVERIFY(!frame->isVisible());
         pane_->setCompanions({pane_, other});
+        QVERIFY(frame->isVisible());
         programs_.last()->callbacks.received("\x1b[?1h"); // Wants its arrows in another way.
         QTest::keyClick(window_.get(), Qt::Key_A);
         QTest::keyClick(window_.get(), Qt::Key_Up);
@@ -447,6 +450,7 @@ private slots:
         QCOMPARE(programs_.first()->received, "one\rtwo");
         QCOMPARE(programs_.last()->received, "one\rtwo");
         pane_->setCompanions({});
+        QVERIFY(!frame->isVisible());
         QTest::keyClick(window_.get(), Qt::Key_B);
         QCOMPARE(programs_.last()->received, "one\rtwo");
     }
