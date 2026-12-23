@@ -7,6 +7,7 @@ namespace muxora {
 
 using terminal_core::SharedTerminal;
 using terminal_core::Size;
+using terminal_core::Terminal;
 
 TerminalSession::TerminalSession(const terminal_core::Options& options, Connect connect, QObject* parent)
     : QObject(parent)
@@ -41,6 +42,105 @@ TerminalSession::~TerminalSession()
         const std::lock_guard lock(transportMutex_);
         transport = std::move(transport_);
     }
+    transport.reset();
+    stopLog();
+}
+
+bool TerminalSession::startLog(const SessionLog::Options& options, QString* error)
+{
+    auto log = std::make_unique<SessionLog>();
+    if (!log->open(options)) {
+        *error = log->error();
+        return false;
+    }
+    terminal_->access([&](Terminal& terminal) {
+        log_ = std::move(log);
+        follow(terminal);
+    });
+    return true;
+}
+
+void TerminalSession::stopLog()
+{
+    terminal_->access([this](Terminal& terminal) {
+        if (log_) {
+            if (const QString rest = terminal.unfinishedLine(); !rest.isEmpty())
+                log_->addLine(rest);
+            log_->write();
+        }
+        log_.reset();
+        follow(terminal);
+    });
+}
+
+QString TerminalSession::logPath() const
+{
+    return terminal_->access([this](Terminal&) { return log_ ? log_->path() : QString(); });
+}
+
+void TerminalSession::setTriggers(const QList<Trigger>& triggers)
+{
+    terminal_->access([&](Terminal& terminal) {
+        triggers_ = triggers;
+        follow(terminal);
+    });
+}
+
+void TerminalSession::beginLogin(const LoginScript& script)
+{
+    terminal_->access([&](Terminal& terminal) {
+        login_ = script;
+        follow(terminal);
+    });
+}
+
+void TerminalSession::follow(Terminal& terminal)
+{
+    terminal_core::Listener listener;
+    if (log_ || !triggers_.isEmpty() || !login_.finished()) {
+        listener.line = [this](const QString& text) { lineFinished(text); };
+        listener.bytes = [this, &terminal](QByteArrayView bytes) { outputTaken(terminal, bytes); };
+    }
+    terminal.setListener(std::move(listener));
+}
+
+void TerminalSession::lineFinished(const QString& text)
+{
+    if (log_)
+        log_->addLine(text);
+    if (const auto answer = login_.answer(text, true))
+        type(*answer);
+    for (const Trigger& trigger : std::as_const(triggers_)) {
+        const auto match = trigger.match.match(text);
+        if (!match.hasMatch())
+            continue;
+        const QStringList captured = match.capturedTexts();
+        type(filledIn(trigger.send, captured));
+        QMetaObject::invokeMethod(this, [this, trigger, captured] { emit triggered(trigger, captured); }, Qt::QueuedConnection);
+    }
+}
+
+void TerminalSession::outputTaken(const Terminal& terminal, QByteArrayView bytes)
+{
+    if (!login_.finished()) {
+        if (const auto answer = login_.answer(terminal.unfinishedLine(), false))
+            type(*answer);
+    }
+    if (!log_)
+        return;
+    log_->addBytes(bytes);
+    if (log_->write())
+        return;
+    QMetaObject::invokeMethod(this, [this, error = log_->error()] {
+        stopLog();
+        emit logFailed(error);
+    }, Qt::QueuedConnection);
+}
+
+void TerminalSession::type(const QString& text)
+{
+    if (!text.isEmpty())
+        send(QString(text).replace(u'\n', u'\r').toUtf8());
 }
 
 void TerminalSession::start(const Size& size)
@@ -50,18 +150,21 @@ void TerminalSession::start(const Size& size)
     retryTimer_.stop();
     size_ = size;
     const int connection = ++connection_;
+    beginLogin(loginScript_);
     TerminalTransport::Callbacks callbacks;
     callbacks.received = [terminal = terminal_](QByteArrayView bytes) { terminal->write(bytes); };
     callbacks.ended = [this, connection](const TransportEnd& end) {
         QMetaObject::invokeMethod(this, [this, connection, end] { finish(connection, end); }, Qt::QueuedConnection);
     };
     callbacks.progress = [this](const QString& text) {
+        beginLogin({}); // Not from this text, but from what the server writes.
         terminal_->write(retrying_ ? statusLine(text) : plainOutput(text + u'\n'));
     };
     callbacks.opened = [this, connection] {
         // An empty screen, while what earlier programs wrote can be scrolled to.
         terminal_->write(connection > 1 ? "\x1b[22J\x1b[H" : "\x1b[H\x1b[2J");
         retrying_ = false;
+        beginLogin(loginScript_);
         QMetaObject::invokeMethod(this, [this, connection] {
             if (connection == connection_)
                 waits_.opened();

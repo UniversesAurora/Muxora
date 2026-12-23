@@ -92,7 +92,7 @@ bool TerminalPane::copy()
 void TerminalPane::paste()
 {
     const QString text = QGuiApplication::clipboard()->text();
-    if (text.isEmpty() || !session_->running())
+    if (text.isEmpty())
         return;
     unconfirmed_.clear();
     for (const auto& pane : QList<QPointer<TerminalPane>>{this} + companions_) {

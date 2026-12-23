@@ -12,6 +12,7 @@ function(muxora_add_terminal_test name)
     set_tests_properties(muxora.${name} PROPERTIES LABELS model)
 endfunction()
 
+muxora_add_terminal_test(output-rules)
 muxora_add_terminal_test(terminal-pane)
 set_tests_properties(muxora.terminal-pane PROPERTIES LABELS widget
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")

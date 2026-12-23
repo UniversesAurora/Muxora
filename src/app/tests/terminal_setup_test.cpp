@@ -288,6 +288,51 @@ private slots:
                     && text(pane).contains(u'\n' + systemRoot_ + u'>', Qt::CaseInsensitive));
     }
 
+    void keepsALogOfEachTerminal()
+    {
+        QVERIFY(manager_->settings().setValue(u"terminal.log.path"_s, directory_->filePath(u"${profile}-log.txt"_s)));
+        QVERIFY(manager_->settings().setValue(u"terminal.log.enabled"_s, true));
+        const TabId other = open();
+        QTRY_VERIFY(terminal(other));
+        const QString path = terminal(other)->session().logPath();
+        QCOMPARE(QFileInfo(path), QFileInfo(directory_->filePath(u"cmd-log.txt"_s)));
+        const auto kept = [&path] {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        type(other, u"echo k%OS%k"_s);
+        QTRY_VERIFY(kept().contains(u"\nk%1k\n"_s.arg(qEnvironmentVariable("OS"))));
+        QVERIFY(manager_->execute(u"terminal.toggleLog"_s));
+        QVERIFY(terminal(other)->session().logPath().isEmpty());
+        QVERIFY(manager_->execute(u"terminal.saveText"_s));
+        QVERIFY(QFile::exists(directory_->filePath(u"cmd-log (2).txt"_s)));
+    }
+
+    void typesIntoAllTerminalsOfATab()
+    {
+        const PaneId first = manager_->model().panes(tab_).first();
+        const PaneId second = manager_->splitPane(tab_, first, Placement::Right);
+        QTRY_VERIFY(terminal(second) && text(second).contains(u'>'));
+        const auto status = [this] {
+            for (const auto& item : manager_->statusItems()) {
+                if (item.id == u"terminal.together")
+                    return item.text;
+            }
+            return QString();
+        };
+        QVERIFY(manager_->execute(u"terminal.together.tab"_s));
+        QVERIFY(!status().isEmpty());
+        auto* from = terminal(second);
+        from->forceActiveFocus();
+        QTest::keyClick(from->window(), Qt::Key_X);
+        QTRY_VERIFY(text(first).contains(u">x"_s) && text(second).contains(u">x"_s));
+        // Alone again when the other is gone.
+        QVERIFY(manager_->closePane(tab_, first));
+        QTRY_VERIFY(!terminal(first));
+        QVERIFY(manager_->execute(u"terminal.together.stop"_s));
+        QVERIFY(status().isEmpty());
+    }
+
     void opensLinks()
     {
         QStringList opened;

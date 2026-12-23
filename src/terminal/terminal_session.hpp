@@ -5,6 +5,8 @@
 #include <terminal_core/shared_terminal.hpp>
 
 #include "common/retry_waits.hpp"
+#include "terminal/output_rules.hpp"
+#include "terminal/session_log.hpp"
 #include <QObject>
 #include <QTimer>
 #include <atomic>
@@ -41,6 +43,14 @@ public:
     [[nodiscard]] bool retrying() const { return retrying_; }
     void giveUp();
 
+    // Until stopLog() or the end of this, also over several connections.
+    bool startLog(const SessionLog::Options& options, QString* error);
+    void stopLog();
+    [[nodiscard]] QString logPath() const; // Empty without a log.
+    void setTriggers(const QList<Trigger>& triggers);
+    // For each connection from the next on.
+    void setLoginScript(const LoginScript& script) { loginScript_ = script; }
+
     void resize(const terminal_core::Size& size);
     [[nodiscard]] QStringList runningPrograms() const;
 
@@ -54,6 +64,10 @@ signals:
     void directoryReported(const QString& location);
     // The program calls the terminal something (OSC 0 and 2).
     void titleReported(const QString& title);
+    // The log could not be written and has ended.
+    void logFailed(const QString& error);
+    // What it is to send is sent already.
+    void triggered(const muxora::Trigger& trigger, const QStringList& captured);
     // What was typed or pasted was not sent, as the program has long stopped
     // reading. On whichever thread sent it.
     void inputRefused();
@@ -63,8 +77,19 @@ private:
     // Passes on, on the thread of this object, the last of many.
     void post(std::optional<QString>& value, const QString& text, void (TerminalSession::*signal)(const QString&));
     void finish(int connection, const TransportEnd& end);
+    void beginLogin(const LoginScript& script);
+    // Has the terminal report its output if somebody needs it.
+    void follow(terminal_core::Terminal& terminal);
+    void lineFinished(const QString& text);
+    void outputTaken(const terminal_core::Terminal& terminal, QByteArrayView bytes);
+    void type(const QString& text);
 
     Connect connect_;
+    LoginScript loginScript_;
+    // Used while the terminal is locked.
+    std::unique_ptr<SessionLog> log_;
+    QList<Trigger> triggers_;
+    LoginScript login_; // Of this connection.
     std::function<bool(int)> retry_;
     QTimer retryTimer_;
     std::atomic<bool> retrying_ = false;

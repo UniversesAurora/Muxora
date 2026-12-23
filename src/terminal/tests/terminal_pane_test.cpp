@@ -5,9 +5,13 @@
 #include <terminal_view/terminal_view.hpp>
 
 #include <QClipboard>
+#include <QFile>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -63,7 +67,7 @@ private slots:
     {
         programs_.clear();
         error_.clear();
-        auto connect = [this](const Size& size, TerminalTransport::Callbacks callbacks,
+        connect_ = [this](const Size& size, TerminalTransport::Callbacks callbacks,
                               QString* error) -> std::unique_ptr<TerminalTransport> {
             if (!error_.isEmpty()) {
                 *error = error_;
@@ -75,7 +79,7 @@ private slots:
         };
         window_ = std::make_unique<QQuickWindow>();
         window_->resize(800, 600);
-        pane_ = new TerminalPane(std::make_unique<TerminalSession>(terminal_core::Options(), connect),
+        pane_ = new TerminalPane(std::make_unique<TerminalSession>(terminal_core::Options(), connect_),
                                  window_->contentItem());
         window_->show();
         QVERIFY(QTest::qWaitForWindowExposed(window_.get()));
@@ -356,6 +360,97 @@ private slots:
         QCOMPARE(QGuiApplication::clipboard()->text(), u"hello"_s);
     }
 
+    void keepsALog_data()
+    {
+        QTest::addColumn<bool>("raw");
+        QTest::addColumn<QByteArray>("kept");
+        QTest::newRow("lines") << false << QByteArray("red\nlast\n");
+        QTest::newRow("everything") << true << QByteArray("\x1b[31mred\x1b[m\r\nlast");
+    }
+    void keepsALog()
+    {
+        QFETCH(bool, raw);
+        QFETCH(QByteArray, kept);
+        const QTemporaryDir directory;
+        show();
+        output("before\r\n");
+        pane_->setBehavior({.log = {.path = directory.filePath(u"new/a.log"_s), .raw = raw}});
+        QString error;
+        QVERIFY2(pane_->startLog(&error), qPrintable(error));
+        const QString path = pane_->session().logPath();
+        output("\x1b[31mred\x1b[m\r\nlast");
+        pane_->session().stopLog();
+        output("after\r\n");
+        const auto content = [](const QString& name) {
+            QFile file(name);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QCOMPARE(content(path), kept);
+        // The next one does not write over it.
+        QVERIFY(pane_->startLog(&error));
+        QVERIFY(pane_->session().logPath() != path);
+        QCOMPARE(content(path), kept);
+    }
+
+    void looksForWhatTheUserWants()
+    {
+        show();
+        QSignalSpy triggered(&pane_->session(), &TerminalSession::triggered);
+        pane_->session().setTriggers({{QRegularExpression(u"error (\\d+)"_s), {}, u"help $1\n"_s, {}}});
+        output("error 4");
+        QCOMPARE(programs_.first()->received, ""); // There may be more of it.
+        output("2\r\n");
+        QCOMPARE(programs_.first()->received, "help 42\r");
+        QTRY_COMPARE(triggered.count(), 1);
+        QCOMPARE(triggered.first().at(1).toStringList(), QStringList({u"error 42"_s, u"42"_s}));
+    }
+
+    void answersAfterEachLogin()
+    {
+        pane_->session().setLoginScript(LoginScript(QJsonArray{QJsonObject{{u"expect"_s, u"host"_s}, {u"send"_s, u"2\n"_s}}}));
+        show();
+        for (int login = 1; login <= 2; ++login) {
+            const auto program = programs_.last();
+            program->callbacks.progress(u"Connecting to host"_s); // Our own words.
+            program->callbacks.opened();
+            QCOMPARE(program->received, "");
+            output("host? ");
+            QCOMPARE(program->received, "2\r");
+            output("2\r\nhost? ");
+            QCOMPARE(program->received, "2\r");
+            end({3, {}});
+            QTRY_VERIFY(!pane_->session().running());
+            QTest::keyClick(window_.get(), Qt::Key_Return);
+            QCOMPARE(programs_.size(), login + 1);
+        }
+    }
+
+    void typesIntoOthersToo()
+    {
+        show();
+        auto* other = new TerminalPane(std::make_unique<TerminalSession>(terminal_core::Options(), connect_), window_->contentItem());
+        other->setSize({400, 300});
+        QTRY_COMPARE(programs_.size(), 2);
+        pane_->setCompanions({pane_, other});
+        programs_.last()->callbacks.received("\x1b[?1h"); // Wants its arrows in another way.
+        QTest::keyClick(window_.get(), Qt::Key_A);
+        QTest::keyClick(window_.get(), Qt::Key_Up);
+        QCOMPARE(programs_.first()->received, "a\x1b[A");
+        QCOMPARE(programs_.last()->received, "a\x1bOA");
+        for (const auto& program : std::as_const(programs_))
+            program->received.clear();
+        QGuiApplication::clipboard()->setText(u"one\ntwo"_s);
+        QSignalSpy question(pane_, &TerminalPane::pasteNeedsConfirmation);
+        pane_->paste();
+        QCOMPARE(question.count(), 1); // One for all.
+        pane_->pasteConfirmed(question.first().first().toString());
+        QCOMPARE(programs_.first()->received, "one\rtwo");
+        QCOMPARE(programs_.last()->received, "one\rtwo");
+        pane_->setCompanions({});
+        QTest::keyClick(window_.get(), Qt::Key_B);
+        QCOMPARE(programs_.last()->received, "one\rtwo");
+    }
+
     void doesNotObeyErrors()
     {
         show();
@@ -384,6 +479,7 @@ private:
 
     QList<std::shared_ptr<Program>> programs_;
     QString error_;
+    TerminalSession::Connect connect_;
     std::unique_ptr<QQuickWindow> window_;
     TerminalPane* pane_ = nullptr;
 };

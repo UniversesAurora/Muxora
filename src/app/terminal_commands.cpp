@@ -3,6 +3,8 @@
 #include "terminal/terminal_pane.hpp"
 
 #include <QCoreApplication>
+#include <QDesktopServices>
+#include <QUrl>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -73,6 +75,29 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
     bind(u"terminal.previousPrompt"_s, {u"Ctrl+Shift+Up"_s});
     bind(u"terminal.nextPrompt"_s, {u"Ctrl+Shift+Down"_s});
     windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.previousPrompt"_s << u"terminal.nextPrompt"_s);
+
+    add(u"terminal.toggleLog"_s, QCoreApplication::translate("Muxora", "Start or stop the log of the terminal"),
+        [this](TerminalPane* pane, const CommandContext& context) {
+            const QString path = pane->session().logPath();
+            if (!path.isEmpty()) {
+                pane->session().stopLog();
+                windows_.setStatus(context.window, QCoreApplication::translate("Muxora", "The log is complete: %1").arg(path));
+                return true;
+            }
+            QString error;
+            const bool started = pane->startLog(&error);
+            windows_.setStatus(context.window, started
+                ? QCoreApplication::translate("Muxora", "Writing a log: %1").arg(pane->session().logPath())
+                : QCoreApplication::translate("Muxora", "The log of the terminal could not be written: %1").arg(error));
+            return started;
+        });
+    add(u"terminal.openLog"_s, QCoreApplication::translate("Muxora", "Open the log of the terminal"),
+        [](TerminalPane* pane, const CommandContext&) {
+            const QString path = pane->session().logPath();
+            return !path.isEmpty() && QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        });
+    add(u"terminal.saveText"_s, QCoreApplication::translate("Muxora", "Save the text of the terminal"),
+        [this](TerminalPane* pane, const CommandContext& context) { return saveText(pane, context.window); });
 
     add(u"terminal.together.toggle"_s, QCoreApplication::translate("Muxora", "Type together: this terminal"),
         [this](TerminalPane* pane, const CommandContext&) {
@@ -149,6 +174,20 @@ void TerminalCommands::useTogether(QList<QPointer<TerminalPane>> panes)
     windows_.setStatusItemText(togetherStatus,
                                together_.isEmpty() ? QString() : QCoreApplication::translate("Muxora", "Typing into %n terminals", nullptr, int(together_.size())),
                                QCoreApplication::translate("Muxora", "Click to stop typing together"));
+}
+
+bool TerminalCommands::saveText(TerminalPane* pane, WindowId window)
+{
+    SessionLog::Options options = pane->behavior().log;
+    options.raw = options.timestamps = false;
+    SessionLog file;
+    const bool saved = file.open(options) && [&] {
+        file.addLine(pane->session().terminal()->access([](terminal_core::Terminal& terminal) { return terminal.allText(); }));
+        return file.write();
+    }();
+    windows_.setStatus(window, (saved ? QCoreApplication::translate("Muxora", "Saved: %1").arg(file.path())
+                                      : QCoreApplication::translate("Muxora", "The text could not be saved: %1").arg(file.error())));
+    return saved;
 }
 
 } // namespace muxora

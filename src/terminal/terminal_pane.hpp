@@ -19,6 +19,7 @@ struct TerminalBehavior {
     bool rightButtonPastes = true; // Otherwise it opens the menu of the pane.
     bool confirmMultilinePaste = true;
     Close closeOnExit = Close::AfterSuccess;
+    SessionLog::Options log;
 };
 
 // A terminal as content of the workspace. It connects as soon as it knows its
@@ -36,20 +37,24 @@ public:
     [[nodiscard]] TerminalSession& session() const { return *session_; }
     [[nodiscard]] terminal_view::TerminalView& view() const { return *view_; }
     [[nodiscard]] QVariantMap contextKeys() const;
+    [[nodiscard]] const TerminalBehavior& behavior() const { return behavior_; }
     void setBehavior(const TerminalBehavior& behavior) { behavior_ = behavior; }
+
+    // Where and how TerminalBehavior says.
+    bool startLog(QString* error) { return session_->startLog(behavior_.log, error); }
 
     // Returns false when nothing is selected.
     bool copy();
     void paste();
     // Sends text that paste() asked about.
     void pasteConfirmed(const QString& text);
+    // Others that get what is typed and pasted here too.
+    void setCompanions(const QList<TerminalPane*>& panes);
 
 signals:
     // The program ended and the pane has no more use.
     void closeRequested();
     // The text would run commands by itself.
-    // Others that get what is typed and pasted here too.
-    void setCompanions(const QList<TerminalPane*>& panes);
     void pasteNeedsConfirmation(const QString& text);
     // The user wants to open what the program wrote.
     void linkActivated(const QString& address);
@@ -66,9 +71,9 @@ private:
     std::unique_ptr<TerminalSession> session_;
     terminal_view::TerminalView* view_ = nullptr;
     TerminalBehavior behavior_;
+    QList<QPointer<TerminalPane>> companions_;
+    QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.
     bool started_ = false;
 };
 
 } // namespace muxora
-    QList<QPointer<TerminalPane>> companions_;
-    QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.

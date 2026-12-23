@@ -81,7 +81,7 @@ struct Events {
 // Follows what the program writes, for example to keep it in a file. Called
 // under the same rules as Events.
 struct Listener {
-    std::function<void(QByteArrayView)> bytes; // As it comes.
+    std::function<void(QByteArrayView)> bytes; // As it comes, after the lines that it finishes.
     // Text of a line once the program has gone on to the next, without colours
     // and drawn over as often as the program liked. Full-screen programs have
     // no such lines.
@@ -151,6 +151,7 @@ public:
     void clearSelection();
     [[nodiscard]] bool hasSelection() const;
     [[nodiscard]] QString selectedText() const;
+    [[nodiscard]] QString allText() const; // History and screen.
 
     // The picture to show now. While a program holds its output back to draw
     // a complete screen, this stays at the last finished one, for a second at

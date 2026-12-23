@@ -21,6 +21,8 @@ private:
     // them out when they are in it.
     void toggleTogether(const QList<TerminalPane*>& panes);
     void useTogether(QList<QPointer<TerminalPane>> panes);
+    // Where the log would go.
+    bool saveText(TerminalPane* pane, window_system::WindowId window);
 
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;

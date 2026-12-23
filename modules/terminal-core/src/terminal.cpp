@@ -260,15 +260,15 @@ Terminal::~Terminal() = default;
 
 void Terminal::write(QByteArrayView bytes)
 {
-    if (d->listener.bytes)
-        d->listener.bytes(bytes);
-    while (!bytes.isEmpty()) {
-        const QByteArrayView part = bytes.first(d->lines ? d->lines->untilRead(bytes) : bytes.size());
-        bytes = bytes.sliced(part.size());
+    for (QByteArrayView rest = bytes; !rest.isEmpty();) {
+        const QByteArrayView part = rest.first(d->lines ? d->lines->untilRead(rest) : rest.size());
+        rest = rest.sliced(part.size());
         ghostty_terminal_vt_write(d->terminal.get(), reinterpret_cast<const uint8_t*>(part.data()), size_t(part.size()));
         if (d->lines)
             d->lines->read(d->listener.line);
     }
+    if (d->listener.bytes)
+        d->listener.bytes(bytes);
 }
 
 void Terminal::setListener(Listener listener)
@@ -448,6 +448,12 @@ bool Terminal::hasSelection() const
 QString Terminal::selectedText() const
 {
     return d->selection.text();
+}
+
+QString Terminal::allText() const
+{
+    GhosttySelection all{};
+    return ghostty_terminal_select_all(d->terminal.get(), &all) == GHOSTTY_SUCCESS ? textOf(d->terminal.get(), all) : QString();
 }
 
 Frame Terminal::frame()

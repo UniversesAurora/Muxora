@@ -166,6 +166,49 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .title = QCoreApplication::translate("Muxora", "Ask before closing running programs"),
                   .defaultValue = true});
     settings.add({.category = category,
+                  .id = u"terminal.loginScript"_s,
+                  .title = QCoreApplication::translate("Muxora", "Login script"),
+                  .description = QCoreApplication::translate("Muxora", "Answers what a server asks after the login, one after the other: [{\"expect\": \"Choose a host\", \"send\": \"2\\n\"}]. What to expect is a regular expression, \\n is Enter, and a step with \"optional\": true may be left out. Anyone who can read the settings can read passwords in it."),
+                  .kind = Kind::Json,
+                  .defaultValue = QJsonArray(),
+                  .jsonError = LoginScript::problem,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.triggers"_s,
+                  .title = QCoreApplication::translate("Muxora", "Triggers"),
+                  .description = QCoreApplication::translate("Muxora", "What to do when a line of output matches a regular expression: [{\"match\": \"error: (.*)\", \"notify\": \"$1\"}]. \"send\" types text and \"command\" runs a command by its ID; $0 to $9 are what matched."),
+                  .kind = Kind::Json,
+                  .defaultValue = QJsonArray(),
+                  .jsonError = Trigger::problem,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.log.enabled"_s,
+                  .title = QCoreApplication::translate("Muxora", "Keep a log of each terminal"),
+                  .description = QCoreApplication::translate("Muxora", "Writes what terminals show to files, for those opened from now on. A command does it for a single one."),
+                  .defaultValue = false,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.log.path"_s,
+                  .title = QCoreApplication::translate("Muxora", "Log file"),
+                  .description = QCoreApplication::translate("Muxora", "In your documents unless the path is complete. ${profile}: the name of the terminal or server, ${host}: the server, ${date} and ${time}: when the log starts. A file that exists is never written over."),
+                  .kind = Kind::Text,
+                  .defaultValue = u"Muxora/${profile} ${date} ${time}.log"_s,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.log.format"_s,
+                  .title = QCoreApplication::translate("Muxora", "Content of logs"),
+                  .kind = Kind::Choice,
+                  .defaultValue = u"text"_s,
+                  .choices = {{QCoreApplication::translate("Muxora", "The lines that are shown"), u"text"_s},
+                              {QCoreApplication::translate("Muxora", "Everything the program writes, with control codes"), u"raw"_s}},
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.log.timestamps"_s,
+                  .title = QCoreApplication::translate("Muxora", "Time before each line of a log"),
+                  .description = QCoreApplication::translate("Muxora", "Only for the lines that are shown."),
+                  .defaultValue = false,
+                  .perContent = true});
+    settings.add({.category = category,
                   .id = u"terminal.fontFamily"_s,
                   .title = QCoreApplication::translate("Muxora", "Terminal font"),
                   .description = QCoreApplication::translate("Muxora", "Font names, separated by commas. Missing characters come from the next one. Leave empty for the usual font."),
@@ -224,6 +267,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
 {
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
     registerCommands();
+    new TerminalCommands(windows_, workspace_, this);
     offerProfiles();
     const auto report = [this] {
         if (!profiles_.problem().isEmpty())
@@ -267,7 +311,6 @@ void TerminalSetup::useSettings(const QStringList& changed)
 
 QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 {
-    new TerminalCommands(windows_, workspace_, this);
     if (options.contentType != contentType)
         return nullptr;
     const QString id = options.state.value(profileKey).toString();
@@ -323,9 +366,29 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
         item->setBehavior({.copyOnSelect = setting("copyOnSelect"_L1, own).toBool(),
                            .rightButtonPastes = setting("rightClickBehavior"_L1, own).toString() == u"paste",
                            .confirmMultilinePaste = setting("confirmMultilinePaste"_L1, own).toBool(),
-                           .closeOnExit = close == u"always" ? Close::Always : close == u"never" ? Close::Never : Close::AfterSuccess});
+                           .closeOnExit = close == u"always" ? Close::Always : close == u"never" ? Close::Never : Close::AfterSuccess,
+                           .log = {.path = setting("log.path"_L1, own).toString()
+                                               .replace(u"${profile}"_s, fileNamePart(description->name))
+                                               .replace(u"${host}"_s, fileNamePart(description->host)),
+                                   .raw = setting("log.format"_L1, own).toString() == u"raw",
+                                   .timestamps = setting("log.timestamps"_L1, own).toBool()}});
+        item->session().setTriggers(Trigger::read(setting("triggers"_L1, own)));
+        item->session().setLoginScript(LoginScript(setting("loginScript"_L1, own)));
     };
     useViewSettings();
+    const auto tell = [this, pane](const QString& text) { windows_.setStatus(windowOf(pane), text); };
+    const auto logFailed = [tell](const QString& error) {
+        tell(QCoreApplication::translate("Muxora", "The log of the terminal could not be written: %1").arg(error));
+    };
+    connect(&item->session(), &TerminalSession::logFailed, this, logFailed);
+    if (QString error; setting("log.enabled"_L1, description->settings).toBool() && !item->startLog(&error))
+        QMetaObject::invokeMethod(item, [logFailed, error] { logFailed(error); }, Qt::QueuedConnection); // It has no window yet.
+    connect(&item->session(), &TerminalSession::triggered, this, [this, pane, tell](const Trigger& trigger, const QStringList& captured) {
+        if (!trigger.notify.isEmpty())
+            tell(filledIn(trigger.notify, captured));
+        if (!trigger.command.isEmpty() && !windows_.execute(trigger.command, {{u"captured"_s, captured}}, windowOf(pane)))
+            tell(QCoreApplication::translate("Muxora", "A trigger could not run the command %1.").arg(trigger.command));
+    });
     const auto reported = std::make_shared<QString>();
     const auto showTitle = [this, pane, description, reported] {
         windows_.setPaneTitle(pane, tabTitle(*description, *reported, windows_.paneOptions(pane).state.value(directoryKey).toString()));
