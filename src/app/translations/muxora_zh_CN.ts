@@ -904,6 +904,46 @@ Files and transfers are layout placeholders.</source>
         <translation>关闭时如有程序在运行则询问</translation>
     </message>
     <message>
+        <source>Tell when a long command ends</source>
+        <translation>长命令结束时提醒</translation>
+    </message>
+    <message>
+        <source>Commands that ran at least this long call you if you are elsewhere. 0: never. The shell has to tell when commands start and end, as for the folder of the shell.</source>
+        <translation>运行时间达到这么长的命令结束时，如果你不在这个终端里就提醒你。0 表示不提醒。需要 shell 报告命令的开始和结束，与报告所在目录相同。</translation>
+    </message>
+    <message>
+        <source>Bell of the terminal</source>
+        <translation>终端响铃</translation>
+    </message>
+    <message>
+        <source>In any case the terminal counts as one that needs you until you have been there.</source>
+        <translation>无论选哪种，在你查看之前，这个终端都算作需要处理。</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>声音</translation>
+    </message>
+    <message>
+        <source>Flash the taskbar</source>
+        <translation>闪烁任务栏</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>声音并闪烁任务栏</translation>
+    </message>
+    <message>
+        <source>Programs may call you</source>
+        <translation>允许程序提醒你</translation>
+    </message>
+    <message>
+        <source>Lets programs, also on servers, say that they wait, are done or have failed, and send notices.</source>
+        <translation>允许程序（包括服务器上的）报告正在等待、已完成或出错，以及发送通知。</translation>
+    </message>
+    <message>
         <source>Login script</source>
         <translation>登录脚本</translation>
     </message>
@@ -1556,6 +1596,56 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Rule %1 needs “%2” and one of: %3</source>
         <translation>第 %1 条需要“%2”，以及下列之一：%3</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n panes need you</source>
+        <translation>
+            <numerusform>%n 个窗格需要处理</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Click to go to the next one</source>
+        <translation>单击转到下一个</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 秒</translation>
+    </message>
+    <message>
+        <source>%1 min %2 s</source>
+        <translation>%1 分 %2 秒</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 小时 %2 分</translation>
+    </message>
+    <message>
+        <source>Waits for your permission</source>
+        <translation>等待你批准</translation>
+    </message>
+    <message>
+        <source>Waits for your answer</source>
+        <translation>等待你回答</translation>
+    </message>
+    <message>
+        <source>Waits for you to log in</source>
+        <translation>等待你登录</translation>
+    </message>
+    <message>
+        <source>Waits for you</source>
+        <translation>等待你处理</translation>
+    </message>
+    <message>
+        <source>Finished after %1</source>
+        <translation>已完成，用时 %1</translation>
+    </message>
+    <message>
+        <source>Failed with exit code %1 after %2</source>
+        <translation>失败，退出码 %1，用时 %2</translation>
+    </message>
+    <message>
+        <source>The bell rang</source>
+        <translation>响铃</translation>
     </message>
 </context>
 <context>

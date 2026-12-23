@@ -167,11 +167,8 @@ void TerminalPane::showEnd(const TransportEnd& end)
         emit closeRequested();
         return;
     }
-    const QString what = end.error.isEmpty()
-        ? QCoreApplication::translate("Muxora", "The program ended with code %1.").arg(end.exitCode.value_or(0))
-        : end.error.trimmed();
     const QString next = QCoreApplication::translate("Muxora", "Press Enter to open it again.");
-    session_->terminal()->write(plainOutput(QStringLiteral("\n%1\n%2\n").arg(what, next)));
+    session_->terminal()->write(plainOutput(QStringLiteral("\n%1\n%2\n").arg(end.text(), next)));
 }
 
 void TerminalPane::showRetry(const TransportEnd& end, int attempt, int seconds)

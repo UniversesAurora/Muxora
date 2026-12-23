@@ -905,6 +905,46 @@ Files and transfers are layout placeholders.</translation>
         <translation>Ask before closing running programs</translation>
     </message>
     <message>
+        <source>Tell when a long command ends</source>
+        <translation>Tell when a long command ends</translation>
+    </message>
+    <message>
+        <source>Commands that ran at least this long call you if you are elsewhere. 0: never. The shell has to tell when commands start and end, as for the folder of the shell.</source>
+        <translation>Commands that ran at least this long call you if you are elsewhere. 0: never. The shell has to tell when commands start and end, as for the folder of the shell.</translation>
+    </message>
+    <message>
+        <source>Bell of the terminal</source>
+        <translation>Bell of the terminal</translation>
+    </message>
+    <message>
+        <source>In any case the terminal counts as one that needs you until you have been there.</source>
+        <translation>In any case the terminal counts as one that needs you until you have been there.</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>Nothing</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Sound</translation>
+    </message>
+    <message>
+        <source>Flash the taskbar</source>
+        <translation>Flash the taskbar</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>Both</translation>
+    </message>
+    <message>
+        <source>Programs may call you</source>
+        <translation>Programs may call you</translation>
+    </message>
+    <message>
+        <source>Lets programs, also on servers, say that they wait, are done or have failed, and send notices.</source>
+        <translation>Lets programs, also on servers, say that they wait, are done or have failed, and send notices.</translation>
+    </message>
+    <message>
         <source>Login script</source>
         <translation>Login script</translation>
     </message>
@@ -1558,6 +1598,57 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Rule %1 needs “%2” and one of: %3</source>
         <translation>Rule %1 needs “%2” and one of: %3</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n panes need you</source>
+        <translation>
+            <numerusform>%n pane needs you</numerusform>
+            <numerusform>%n panes need you</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Click to go to the next one</source>
+        <translation>Click to go to the next one</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 min %2 s</source>
+        <translation>%1 min %2 s</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 h %2 min</translation>
+    </message>
+    <message>
+        <source>Waits for your permission</source>
+        <translation>Waits for your permission</translation>
+    </message>
+    <message>
+        <source>Waits for your answer</source>
+        <translation>Waits for your answer</translation>
+    </message>
+    <message>
+        <source>Waits for you to log in</source>
+        <translation>Waits for you to log in</translation>
+    </message>
+    <message>
+        <source>Waits for you</source>
+        <translation>Waits for you</translation>
+    </message>
+    <message>
+        <source>Finished after %1</source>
+        <translation>Finished after %1</translation>
+    </message>
+    <message>
+        <source>Failed with exit code %1 after %2</source>
+        <translation>Failed with exit code %1 after %2</translation>
+    </message>
+    <message>
+        <source>The bell rang</source>
+        <translation>The bell rang</translation>
     </message>
 </context>
 <context>

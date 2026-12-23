@@ -237,6 +237,16 @@ void Terminal::Private::connectEvents()
                     static_cast<Private*>(userdata)->events.progressChanged(
                         {Progress::State(report->state), report->progress});
                 }));
+    if (events.programStatus)
+        set(t, GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS,
+            GhosttyTerminalProgramStatusFn(
+                [](GhosttyTerminal, void* userdata, const GhosttyTerminalProgramStatus* report) {
+                    static_assert(int(ProgramStatus::State::Clear) == GHOSTTY_PROGRAM_STATUS_STATE_CLEAR);
+                    static_assert(int(ProgramStatus::Need::Login) == GHOSTTY_PROGRAM_STATUS_KIND_AUTH);
+                    static_cast<Private*>(userdata)->events.programStatus(
+                        {ProgramStatus::State(report->state), ProgramStatus::Need(report->kind), report->progress,
+                         text(report->id), text(report->title), text(report->message)});
+                }));
     if (events.commandMark)
         set(t, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT,
             GhosttyTerminalSemanticPromptFn(

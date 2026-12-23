@@ -11,6 +11,7 @@
 
 namespace muxora {
 
+class TerminalAttention;
 class TerminalPane;
 
 // Terminals in the workspace: their content, commands, and the questions
@@ -72,6 +73,7 @@ private:
 
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
+    TerminalAttention* attention_;
     ProfileCatalog profiles_;
     std::function<QStringList()> environment_;
     QStringList creationCommands_;

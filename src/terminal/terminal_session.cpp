@@ -23,6 +23,22 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
     events.workingDirectoryChanged = [this](const QString& location) {
         post(directory_, location, &TerminalSession::directoryReported);
     };
+    events.programStatus = [this](const terminal_core::ProgramStatus& status) {
+        changeActivity([&](TerminalActivity& activity) { activity.programStatus(status); });
+    };
+    events.progressChanged = [this](const terminal_core::Progress& progress) {
+        changeActivity([&](TerminalActivity& activity) { activity.progressChanged(progress); });
+    };
+    events.commandMark = [this](const terminal_core::CommandMark& mark) {
+        changeActivity([&](TerminalActivity& activity) { activity.commandMark(mark, std::chrono::steady_clock::now()); });
+    };
+    events.notification = [this](const QString& title, const QString& body) {
+        changeActivity([&](TerminalActivity& activity) { activity.notified(title, body); });
+    };
+    events.bell = [this] {
+        changeActivity([](TerminalActivity& activity) { activity.rang(); });
+        QMetaObject::invokeMethod(this, &TerminalSession::bellRang, Qt::QueuedConnection);
+    };
     terminal_ = std::make_shared<SharedTerminal>(options, std::move(events));
     retryTimer_.setSingleShot(true);
     QObject::connect(&retryTimer_, &QTimer::timeout, this, [this] {
@@ -151,6 +167,7 @@ void TerminalSession::start(const Size& size)
     size_ = size;
     const int connection = ++connection_;
     beginLogin(loginScript_);
+    changeActivity([](TerminalActivity& activity) { activity.programStatus({.state = terminal_core::ProgramStatus::State::Clear}); });
     TerminalTransport::Callbacks callbacks;
     callbacks.received = [terminal = terminal_](QByteArrayView bytes) { terminal->write(bytes); };
     callbacks.ended = [this, connection](const TransportEnd& end) {
@@ -214,6 +231,39 @@ void TerminalSession::send(QByteArrayView bytes)
         emit inputRefused();
 }
 
+void TerminalSession::setActivityOptions(const TerminalActivity::Options& options)
+{
+    const std::lock_guard lock(postedMutex_);
+    activity_.setOptions(options);
+}
+
+TerminalActivity TerminalSession::activity() const
+{
+    const std::lock_guard lock(postedMutex_);
+    return activity_;
+}
+
+void TerminalSession::activitySeen()
+{
+    const std::lock_guard lock(postedMutex_);
+    activity_.seen();
+}
+
+void TerminalSession::changeActivity(const std::function<void(TerminalActivity&)>& change)
+{
+    const std::lock_guard lock(postedMutex_);
+    change(activity_);
+    if (std::exchange(activityPosted_, true))
+        return;
+    QMetaObject::invokeMethod(this, [this] {
+        {
+            const std::lock_guard lock(postedMutex_);
+            activityPosted_ = false;
+        }
+        emit activityChanged();
+    }, Qt::QueuedConnection);
+}
+
 void TerminalSession::post(std::optional<QString>& value, const QString& text,
                            void (TerminalSession::*signal)(const QString&))
 {
@@ -260,6 +310,7 @@ void TerminalSession::finish(int connection, const TransportEnd& end)
     }
     retrying_ = false;
     waits_.reset();
+    changeActivity([&](TerminalActivity& activity) { activity.ended(end.text(), end.failed()); });
     emit ended(end);
 }
 

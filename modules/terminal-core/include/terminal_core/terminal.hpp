@@ -50,6 +50,20 @@ struct Progress {
     int percent = -1; // -1 when not reported.
 };
 
+// What a program says that it does (OSC 7501). It may have several records, by
+// their IDs: "build/test" is below "build", and the program itself has none.
+struct ProgramStatus {
+    enum class State : quint8 { Idle, Working, Done, Blocked, Error, Clear }; // Clear removes the record and those below it.
+    enum class Need : quint8 { Unknown, Permission, Answer, Login };           // Of Blocked.
+
+    State state = State::Idle;
+    Need need = Need::Unknown;
+    int percent = -1; // -1 when not reported.
+    QString id;
+    QString title;
+    QString message;
+};
+
 // A step of a command, reported by the shell's integration (OSC 133).
 struct CommandMark {
     enum class Kind : quint8 { PromptStart, InputStart, OutputStart, CommandEnd };
@@ -72,6 +86,7 @@ struct Events {
     std::function<void()> bell;
     std::function<void(const QString& title, const QString& body)> notification;
     std::function<void(const Progress&)> progressChanged;
+    std::function<void(const ProgramStatus&)> programStatus;
     std::function<void(const CommandMark&)> commandMark;
     // The program wants to replace the clipboard (OSC 52). Returns whether
     // that is allowed. Programs can never read the clipboard.

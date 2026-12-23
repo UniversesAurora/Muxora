@@ -172,19 +172,19 @@ void WindowManager::seePaneActivity()
     setPaneActivity(pane, activity);
     if (self) emit paneActivitySeen(pane);
 }
-PaneId WindowManager::nextAttention() const
+QVector<PaneId> WindowManager::panesNeedingUser() const
 {
-    QVector<PaneId> panes;
+    QVector<PaneId> panes, result;
+    if (std::ranges::none_of(d->activities, &PaneActivity::needsUser)) return result;
     for (const auto window : d->model.windowOrder())
         for (const auto tab : d->model.orderedTabs(window)) panes += d->model.panes(tab);
     const auto current = panes.indexOf(context().pane);
-    PaneId best;
     for (qsizetype i = 1; i <= panes.size(); ++i) {
         const auto pane = panes[(current + i) % panes.size()];
-        const auto activity = paneActivity(pane);
-        if (activity.needsUser() && (best.isNull() || activity.comesBefore(paneActivity(best)))) best = pane;
+        if (paneActivity(pane).needsUser()) result.append(pane);
     }
-    return best;
+    std::ranges::stable_sort(result, [this](PaneId a, PaneId b) { return paneActivity(a).comesBefore(paneActivity(b)); });
+    return result;
 }
 bool WindowManager::setPaneTitle(PaneId pane, const QString& title)
 {

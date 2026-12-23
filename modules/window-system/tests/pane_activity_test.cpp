@@ -65,7 +65,7 @@ private slots:
         manager_->setPaneActivity(panes_[2], {});
         manager_->setPaneActivity(panes_[3], {});
         QCOMPARE(next(), panes_[1]);
-        QTRY_VERIFY(manager_->nextAttention().isNull());
+        QTRY_VERIFY(manager_->panesNeedingUser().isEmpty());
     }
 
     void movesWithItsPaneAndGoesWithIt()
@@ -75,7 +75,7 @@ private slots:
         QCOMPARE(manager_->paneActivity(panes_[1]).state, State::Waiting);
         QVERIFY(manager_->closeTab(manager_->model().tabForPane(panes_[1])));
         QCOMPARE(manager_->paneActivity(panes_[1]), PaneActivity());
-        QVERIFY(manager_->nextAttention().isNull());
+        QVERIFY(manager_->panesNeedingUser().isEmpty());
     }
 
 private:

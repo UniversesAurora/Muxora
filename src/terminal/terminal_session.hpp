@@ -7,6 +7,7 @@
 #include "common/retry_waits.hpp"
 #include "terminal/output_rules.hpp"
 #include "terminal/session_log.hpp"
+#include "terminal/terminal_activity.hpp"
 #include <QObject>
 #include <QTimer>
 #include <atomic>
@@ -51,6 +52,10 @@ public:
     // For each connection from the next on.
     void setLoginScript(const LoginScript& script) { loginScript_ = script; }
 
+    void setActivityOptions(const TerminalActivity::Options& options);
+    [[nodiscard]] TerminalActivity activity() const;
+    void activitySeen(); // By the user.
+
     void resize(const terminal_core::Size& size);
     [[nodiscard]] QStringList runningPrograms() const;
 
@@ -64,6 +69,9 @@ signals:
     void directoryReported(const QString& location);
     // The program calls the terminal something (OSC 0 and 2).
     void titleReported(const QString& title);
+    // Once for many changes.
+    void activityChanged();
+    void bellRang();
     // The log could not be written and has ended.
     void logFailed(const QString& error);
     // What it is to send is sent already.
@@ -76,6 +84,7 @@ private:
     void send(QByteArrayView bytes);
     // Passes on, on the thread of this object, the last of many.
     void post(std::optional<QString>& value, const QString& text, void (TerminalSession::*signal)(const QString&));
+    void changeActivity(const std::function<void(TerminalActivity&)>& change);
     void finish(int connection, const TransportEnd& end);
     void beginLogin(const LoginScript& script);
     // Has the terminal report its output if somebody needs it.
@@ -101,10 +110,12 @@ private:
     // first output waits until there is something to send it with.
     std::mutex transportMutex_;
     std::unique_ptr<TerminalTransport> transport_;
-    std::mutex postedMutex_;
+    mutable std::mutex postedMutex_;
     std::optional<QString> clipboardText_; // Not passed on yet, as the next.
     std::optional<QString> directory_;
     std::optional<QString> title_;
+    TerminalActivity activity_;
+    bool activityPosted_ = false;
     int connection_ = 0;
     bool running_ = false;
 };

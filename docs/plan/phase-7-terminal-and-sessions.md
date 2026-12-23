@@ -301,13 +301,3 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 **产出**：系统通知和有上限的使用记录；设置 `ssh.agent.enabled`、`ssh.agent.start`；登录启动项的写入和删除；同步写入的 `IdentityAgent`、公钥 `IdentityFile`、`IdentitiesOnly` 和按需启动的 `Match exec`；部署清单加入新程序。
 
 **验证**：主程序未运行时 `login` 与 `onDemand` 两种方式都能登录；其他 Windows 用户连不上管道；关闭设置后进程退出、启动项删除；系统自带代理服务开着时互不干扰。
-
----
-
-## 7.15 终端活动协议
-
-**目标**：终端会话识别 OSC 9;4、OSC 7501（含查询应答）、OSC 9／777／99 通知、BEL、OSC 133／633 命令边界和进程退出，转成 [窗格活动](../design/pane-activity-design.md#3-状态从哪里来) 报告给窗口模块；长命令结束可选发通知。
-
-**前置**：8.18。
-
-**要求**：识别在会话里进行，不依赖视图是否存在；远端通知文本只显示、有长度上限；`terminal.allowProgramStatus` 关闭时忽略远端的状态和通知。测试用录制的字节序列覆盖每种序列和 OSC 9 的两种含义。

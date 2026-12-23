@@ -181,6 +181,25 @@ private slots:
         QTRY_VERIFY(text(tab_).endsWith(u">echo Needle & echo needles"_s));
     }
 
+    // A terminal calls the user back from elsewhere, until they have been there.
+    void aTerminalInTheBackgroundCallsTheUser()
+    {
+        const auto pane = manager_->context().pane;
+        auto* first = terminal(tab_);
+        const TabId other = open();
+        QTRY_VERIFY(terminal(other));
+        QTRY_VERIFY(terminal(other)->window() && QGuiApplication::focusWindow());
+        // cmd tells nothing by itself.
+        first->session().terminal()->write("\x1b]133;C\x07\x1b]133;D;1\x07\x1b]777;notify;Build;ready\x07");
+        QTRY_COMPARE(manager_->paneActivity(pane).unread, 1); // The command was short.
+        QCOMPARE(manager_->paneActivity(pane).notice, u"Build: ready"_s);
+        QVERIFY(manager_->execute(u"workspace.nextAttention"_s));
+        QTRY_COMPARE(manager_->paneActivity(pane), PaneActivity());
+        QCOMPARE(manager_->context().pane, pane);
+        QCOMPARE(first->session().activity().unread(), 0);
+        QVERIFY(manager_->panesNeedingUser().isEmpty());
+    }
+
     void picksAProfile()
     {
         const auto before = manager_->model().tabs().size();

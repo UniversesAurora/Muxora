@@ -186,7 +186,7 @@ void showMessageDialog(QWidget* owner, MessageDialogOptions options, std::functi
    - **备选**：`QSystemTrayIcon::showMessage`。Windows 10／11 会把它显示为系统通知，但需要一个托盘图标；只在有通知时显示托盘图标，通知消失后隐藏。
 3. 点击通知：激活 Muxora，按 `tag` 切到对应窗口或会话标签。
 4. `ui.notify` 改为调用 `showSystemNotification`；参数 `title`、`text` 保持兼容，`timeout_ms` 不再有意义（系统决定显示时长），接受但忽略，并在 `lua-guide.md` 中说明。删除程序内 `QMessageBox` 通知及其数量上限。
-5. 阶段 7 的“命令完成”“后台响铃”通知复用同一接口，只在 Muxora 不在前台时发出，并调用 `FlashWindowEx` 闪烁任务栏按钮；设置项 `terminal.notifications.enabled`。
+5. 终端叫用户时（`TerminalAttention`，现在只闪任务栏按钮）也发系统通知，只在 Muxora 不在前台时发出；要弹哪几种的设置见 [窗格活动设计 §6](../design/pane-activity-design.md#6-主题和设置)。
 6. 系统“勿扰”或用户关闭了 Muxora 的通知时，系统会自行不显示，Muxora 不另做处理。
 
 **测试**：平台接口用可注入的实现做单元测试（参数、`tag` 回调、前后台判断）；`scripting_test` 中原来检查 `LuaNotification` 消息框的断言改为检查系统通知调用（参数、长度限制、非法参数报错保持不变）——这是用户要求的行为变化；真实系统通知的显示在桌面上试用确认，并在预览说明中如实记录。
@@ -278,7 +278,7 @@ void showMessageDialog(QWidget* owner, MessageDialogOptions options, std::functi
 
 **目标**：按 [窗格活动设计](../design/pane-activity-design.md) 把 `WindowManager::paneActivity()` 显示在标签、收纳条、标签列表和悬停提示上，并让 Lua 能报告。不依赖终端，用测试和 Lua 驱动。
 
-**前置**：2.4（颜色 ID）。终端识别协议在 7.15。
+**前置**：2.4（颜色 ID）。
 
 **涉及文件**：`include/window_system/pane_activity.hpp`（一个标签取它最需要你的那个窗格，比较用 `comesBefore()`）、`docking/tab_strip.cpp`（图标位置的进度环和状态图标、关闭按钮位置的备用显示、底色、提示）、收纳条、主题颜色 ID、Lua 接口 `muxora.pane.report`／`notify`。
 

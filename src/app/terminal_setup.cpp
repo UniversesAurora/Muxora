@@ -5,6 +5,7 @@
 #include "terminal/profiles/shell_paths.hpp"
 #include "terminal/shell_integration/shell_integration.hpp"
 #include "terminal/terminal_pane.hpp"
+#include "terminal_attention.hpp"
 #include "terminal_commands.hpp"
 
 #include <terminal_view/terminal_view.hpp>
@@ -166,6 +167,33 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .title = QCoreApplication::translate("Muxora", "Ask before closing running programs"),
                   .defaultValue = true});
     settings.add({.category = category,
+                  .id = u"terminal.longCommandSeconds"_s,
+                  .title = QCoreApplication::translate("Muxora", "Tell when a long command ends"),
+                  .description = QCoreApplication::translate("Muxora", "Commands that ran at least this long call you if you are elsewhere. 0: never. The shell has to tell when commands start and end, as for the folder of the shell."),
+                  .kind = Kind::Integer,
+                  .defaultValue = 0,
+                  .minimum = 0,
+                  .maximum = 86400,
+                  .suffix = u" s"_s,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.bell"_s,
+                  .title = QCoreApplication::translate("Muxora", "Bell of the terminal"),
+                  .description = QCoreApplication::translate("Muxora", "In any case the terminal counts as one that needs you until you have been there."),
+                  .kind = Kind::Choice,
+                  .defaultValue = u"none"_s,
+                  .choices = {{QCoreApplication::translate("Muxora", "Nothing"), u"none"_s},
+                              {QCoreApplication::translate("Muxora", "Sound"), u"sound"_s},
+                              {QCoreApplication::translate("Muxora", "Flash the taskbar"), u"taskbar"_s},
+                              {QCoreApplication::translate("Muxora", "Both"), u"both"_s}},
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.allowProgramStatus"_s,
+                  .title = QCoreApplication::translate("Muxora", "Programs may call you"),
+                  .description = QCoreApplication::translate("Muxora", "Lets programs, also on servers, say that they wait, are done or have failed, and send notices."),
+                  .defaultValue = true,
+                  .perContent = true});
+    settings.add({.category = category,
                   .id = u"terminal.loginScript"_s,
                   .title = QCoreApplication::translate("Muxora", "Login script"),
                   .description = QCoreApplication::translate("Muxora", "Answers what a server asks after the login, one after the other: [{\"expect\": \"Choose a host\", \"send\": \"2\\n\"}]. What to expect is a regular expression, \\n is Enter, and a step with \"optional\": true may be left out. Anyone who can read the settings can read passwords in it."),
@@ -260,6 +288,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
     : QObject(&workspace)
     , windows_(windows)
     , workspace_(workspace)
+    , attention_(new TerminalAttention(windows, workspace, this))
     , profiles_({std::move(detected),
                  setting("windowsTerminalProfiles.enabled"_L1).toBool() ? ProfileCatalog::windowsTerminalFiles() : QStringList(),
                  std::move(userDirectory), setting("defaultProfile"_L1).toString(),
@@ -373,9 +402,16 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
                                    .raw = setting("log.format"_L1, own).toString() == u"raw",
                                    .timestamps = setting("log.timestamps"_L1, own).toBool()}});
         item->session().setTriggers(Trigger::read(setting("triggers"_L1, own)));
+        const int seconds = setting("longCommandSeconds"_L1, own).toInt();
+        item->session().setActivityOptions({.longCommand = seconds > 0 ? std::optional(std::chrono::seconds(seconds)) : std::nullopt,
+                                            .programsReport = setting("allowProgramStatus"_L1, own).toBool()});
         item->session().setLoginScript(LoginScript(setting("loginScript"_L1, own)));
     };
     useViewSettings();
+    attention_->follow(item, pane, [this, description] {
+        const QString bell = setting("bell"_L1, description->settings).toString();
+        return TerminalAttention::Bell{.sounds = bell == u"sound" || bell == u"both", .flashes = bell == u"taskbar" || bell == u"both"};
+    });
     const auto tell = [this, pane](const QString& text) { windows_.setStatus(windowOf(pane), text); };
     const auto logFailed = [tell](const QString& error) {
         tell(QCoreApplication::translate("Muxora", "The log of the terminal could not be written: %1").arg(error));

@@ -262,6 +262,9 @@ void TerminalTest::reportsEvents()
     events.progressChanged = [&](const Progress& progress) {
         seen.append(u"progress %1 %2"_s.arg(int(progress.state)).arg(progress.percent));
     };
+    events.programStatus = [&](const ProgramStatus& status) {
+        seen.append(u"status %1 %2 %3 %4|%5"_s.arg(int(status.state)).arg(int(status.need)).arg(status.percent).arg(status.id, status.message));
+    };
     events.commandMark = [&](const CommandMark& mark) {
         seen.append(u"mark %1 %2"_s.arg(int(mark.kind)).arg(mark.exitCode.value_or(-1)));
     };
@@ -271,10 +274,11 @@ void TerminalTest::reportsEvents()
     terminal.write("\x1b]9;9;C:\\work\x1b\\");
     terminal.write("\x07\x1b]9;done\x07\x1b]777;notify;build;ok\x07");
     terminal.write("\x1b]9;4;1;40\x07\x1b]9;4;0\x07");
+    terminal.write("\x1b]7501;state=blocked:kind=permission:id=a/b:progress=30:msg=QXBwbHk/\x1b\\");
     terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07ls\x1b]133;C\x07\x1b]133;D;3\x07");
     QCOMPARE(seen, (QStringList{u"title caf\u00e9"_s, u"directory file://host/home/u%20x"_s, u"directory C:\\work"_s,
                                 u"bell"_s, u"notification |done"_s, u"notification build|ok"_s, u"progress 1 40"_s,
-                                u"progress 0 -1"_s, u"mark 0 -1"_s, u"mark 1 -1"_s, u"mark 2 -1"_s, u"mark 3 3"_s}));
+                                u"progress 0 -1"_s, u"status 3 1 30 a/b|Apply?"_s, u"mark 0 -1"_s, u"mark 1 -1"_s, u"mark 2 -1"_s, u"mark 3 3"_s}));
     QCOMPARE(terminal.title(), u"caf\u00e9"_s);
     QCOMPARE(terminal.workingDirectory(), u"C:\\work"_s);
 }

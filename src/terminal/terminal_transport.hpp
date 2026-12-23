@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QByteArrayView>
+#include <QCoreApplication>
 #include <QString>
 #include <QStringList>
 #include <functional>
@@ -18,6 +19,13 @@ struct TransportEnd {
     // What failed, when trying again may help: the connection that was there
     // broke, or there was no way to get one.
     enum class Network { Works, Lost, Unreachable } network = Network::Works;
+
+    [[nodiscard]] bool failed() const { return !error.isEmpty() || exitCode.value_or(0) != 0; }
+    [[nodiscard]] QString text() const
+    {
+        return error.isEmpty() ? QCoreApplication::translate("Muxora", "The program ended with code %1.").arg(exitCode.value_or(0))
+                               : error.trimmed();
+    }
 };
 
 // Where a terminal's bytes come from and go to: a program on this computer or

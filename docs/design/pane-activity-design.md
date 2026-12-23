@@ -1,6 +1,6 @@
 # 窗格活动：通知、进度与运行状态
 
-实现步骤见 [8.17–8.19](../plan/phase-8-ui-quality.md#817-状态项的点击与悬停) 和 [7.15](../plan/phase-7-terminal-and-sessions.md#715-终端活动协议)。补充 [功能对标计划](../plan/feature-parity.md) 中“完成通知”“Shell 集成”两行；状态栏的点击与悬停见 [通用窗口系统设计 §7.3](window-system-design.md#73-状态项的点击与悬停)。
+实现步骤见 [8.17–8.19](../plan/phase-8-ui-quality.md#817-状态项的点击与悬停)。终端怎么叫用户见 [本地终端设计](local-terminal-design.md#14-叫用户回来)。补充 [功能对标计划](../plan/feature-parity.md) 中“完成通知”“Shell 集成”两行；状态栏的点击与悬停见 [通用窗口系统设计 §7.3](window-system-design.md#73-状态项的点击与悬停)。
 
 ## 1. 同类软件的做法
 
@@ -38,9 +38,9 @@
 | --- | --- |
 | OSC 9;4（ConEmu、Windows Terminal） | 进度。只显示进度，不改状态，原因同 Kero。 |
 | OSC 7501（Program Status Protocol） | 状态、进度、原因、消息；支持查询应答。同一窗格里多个任务按 `id` 分别记录，显示最需要你的那个。 |
-| OSC 9 文本、OSC 777;notify、OSC 99 | 一条通知 |
+| OSC 9 文本、OSC 777;notify | 一条通知。kitty 的 OSC 99 终端核心没有报告出来，不支持 |
 | BEL | 一条通知（没有正文），按设置决定是否响声音 |
-| OSC 133 或 OSC 633 | 命令开始、结束和退出码；长命令结束时可选发一条通知（时长阈值可设） |
+| OSC 133 | 命令开始、结束和退出码；长命令结束时可选发一条通知（时长阈值可设）。VS Code 的 OSC 633 只在 VS Code 里才有程序发，不支持 |
 | 进程退出 | 完成；退出码非零或连接中断时算出错 |
 | 触发器（以后，参照 iTerm2） | 按正则匹配输出后发通知或改状态 |
 | Lua | `muxora.pane.report{...}`、`muxora.pane.notify{...}`，字段和 OSC 7501 相同 |
@@ -68,7 +68,6 @@ OSC 9 后面是数字和分号时是 ConEmu 的子命令（9;4 进度、9;9 目�
 
 - **Windows 通知**：窗口不在前台或窗格不可见时，等你处理、完成、出错和程序发出的通知弹出 Windows 通知；点通知激活窗口并聚焦那个窗格。哪几种要弹可设。
 - **任务栏**：窗口里有进度时任务栏按钮显示汇总进度（`ITaskbarList3`，和 Windows Terminal 一样）；有等你处理的窗格时任务栏按钮闪一次，按钮上叠加数字角标。
-- **声音**：BEL 默认不响，可选系统提示音。
 
 ### 4.4 以后的会话管理窗格
 
@@ -91,7 +90,7 @@ OSC 9 后面是数字和分号时是 ConEmu 的子命令（9;4 进度、9;9 目�
 ## 6. 主题和设置
 
 - 颜色 ID 按 [主题系统设计 §4](theme-system-design.md#4-颜色-id-清单) 新增：标签提示底色、出错底色、进度环、状态图标颜色，三套主题都要设计和截图审查。
-- 设置（ID 草案）：`notifications.system`（哪些情况弹 Windows 通知）、`notifications.bell`（无、声音、闪任务栏）、`notifications.longCommandSeconds`（长命令通知阈值，0 关闭）、`activity.statusBarScope`（本窗口或全部窗口）、`terminal.allowProgramStatus`（是否接受远端的 OSC 7501 和通知）。
+- 设置（ID 草案）：`notifications.system`（哪些情况弹 Windows 通知）、`activity.statusBarScope`（本窗口或全部窗口）。终端自己的见 [本地终端设计](local-terminal-design.md#14-叫用户回来)。
 
 ## 7. 已确认的取舍
 
@@ -105,4 +104,4 @@ OSC 9 后面是数字和分号时是 ConEmu 的子命令（9;4 进度、9;9 目�
 
 ## 8. 实现顺序
 
-先做窗口模块的 `PaneActivity` 接口、标签和收纳条显示、状态栏活动项与弹出面板（不依赖终端，用 Lua 和测试驱动）；再在终端接入（7.x）时识别各序列；Windows 通知和任务栏单独一步，先验证未打包程序弹 Windows 通知需要的应用标识和快捷方式。
+先做窗口模块的 `PaneActivity` 接口、标签和收纳条显示、状态栏活动项与弹出面板（不依赖终端，用 Lua 和测试驱动）；Windows 通知和任务栏单独一步，先验证未打包程序弹 Windows 通知需要的应用标识和快捷方式。

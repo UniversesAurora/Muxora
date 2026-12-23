@@ -141,9 +141,9 @@ public:
     [[nodiscard]] PaneActivity paneActivity(PaneId pane) const;
     Q_SIGNAL void paneActivityChanged(PaneId pane);
     Q_SIGNAL void paneActivitySeen(PaneId pane);
-    // The pane that needs the user most, among equals the next one after the
-    // current pane. Null when none does.
-    [[nodiscard]] PaneId nextAttention() const;
+    // The one that needs the user most comes first, among equals the next one
+    // after the current pane.
+    [[nodiscard]] QVector<PaneId> panesNeedingUser() const;
     // Creates the sibling group without activating a temporary tab in the
     // original group. The stable ID is returned even if a synchronous
     // callback closes it or destroys us.
