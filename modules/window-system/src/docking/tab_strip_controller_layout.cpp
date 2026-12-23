@@ -86,7 +86,7 @@ TabStripRows TabStripController::rowPolicy() const
 TabStripGeometry TabStripController::stripGeometry() const
 {
     return {placement_, rowPolicy(), metrics_.outerMargin, metrics_.shadowBlur, metrics_.rowHeight,
-        columnPeek_.iconsOnly(), metrics_.verticalIconWidth, minimumColumnWidth(), maximumVerticalTabWidth};
+        columnPeek_.iconsOnly(), metrics_.verticalIconWidth, minimumColumnWidth(), uiPixels(maximumVerticalTabWidth)};
 }
 
 TabStripControls TabStripController::stripControls() const

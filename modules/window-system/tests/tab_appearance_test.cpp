@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MIT
-#include <window_system/window_manager.hpp>
+#include "docking/tab_group_controller.hpp"
 #include "style/tab_appearance_p.hpp"
+#include "tab_strip_harness.hpp"
+#include <window_system/ui_scale.hpp>
+#include <window_system/window_manager.hpp>
 
 #include <QJsonArray>
+#include <QScopedValueRollback>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -20,7 +24,42 @@ private slots:
     void flagCommandsUseSameAppearanceAndValidateArguments();
     void namedChoicesAndWidthLimitsRoundTrip();
     void omittedFieldsUseTheirOwnDefaults();
+    void verticalColumnUsesScaledWidthAndSavesAnAllowedWidth_data();
+    void verticalColumnUsesScaledWidthAndSavesAnAllowedWidth();
 };
+
+void TabAppearanceTest::verticalColumnUsesScaledWidthAndSavesAnAllowedWidth_data()
+{
+    QTest::addColumn<double>("scale");
+    QTest::newRow("80-percent") << 0.8;
+    QTest::newRow("150-percent") << 1.5;
+    QTest::newRow("67-percent-rounds-past-the-saved-limit") << 0.67;
+}
+
+void TabAppearanceTest::verticalColumnUsesScaledWidthAndSavesAnAllowedWidth()
+{
+    QFETCH(double, scale);
+    const QScopedValueRollback uiScale(detail::interfaceScaleValue, scale);
+    const auto theme = defaultTheme();
+    TabStripController strip(theme, stripEnvironment());
+    TabGroupController column(theme, strip);
+    column.setEnvironment({.size = {1600, 600}});
+    TabAppearance appearance;
+    appearance.centralPlacement = TabBarPlacement::Left;
+    appearance.verticalTabWidth = 400;
+    column.setAppearance(appearance, false);
+    QCOMPARE(column.columnWidth(), uiPixels(appearance.verticalTabWidth));
+    QCOMPARE(strip.reservedSize(strip.availableSize()).width(), uiPixels(appearance.verticalTabWidth));
+
+    column.beginColumnResize(0);
+    column.moveColumnResize(column.environment().size.width());
+    column.endColumnResize();
+    const auto saved = column.takeChanges().columnState;
+    QVERIFY(saved);
+    QCOMPARE(saved->first, maximumVerticalTabWidth);
+    column.setVerticalState(saved->first, saved->second);
+    QCOMPARE(column.columnWidth(), uiPixels(maximumVerticalTabWidth));
+}
 
 void TabAppearanceTest::defaultsHaveSeparatePlacementAndConservativeFlags()
 {

@@ -56,7 +56,7 @@ int TabGroupController::maximumColumnWidth() const
     // The strip borrows space only from its own content, never from the
     // enclosing splitter. Keep the content's declared minimum intact.
     return tabGroupColumnLimit(environment_.size.width(), environment_.contentMinimumWidth, margin,
-        strip_.metrics().columnGap, strip_.minimumColumnWidth(), maximumVerticalTabWidth);
+        strip_.metrics().columnGap, strip_.minimumColumnWidth(), uiPixels(maximumVerticalTabWidth));
 }
 
 TabGroupGeometryInput TabGroupController::geometryInput() const
@@ -463,7 +463,8 @@ void TabGroupController::moveColumnResize(int globalX)
     // width. Retain this gesture's initial width for peeking and for a later
     // explicit expansion; reversing the drag still resumes direct sizing
     // from its original pointer origin.
-    verticalWidth_ = qRound((icons ? resizeStartWidth_ : std::clamp(requested, minimum, maximumColumnWidth())) / interfaceScale());
+    const int width = icons ? resizeStartWidth_ : std::clamp(requested, minimum, maximumColumnWidth());
+    verticalWidth_ = std::clamp(qRound(width / interfaceScale()), minimumVerticalTabWidth, maximumVerticalTabWidth);
     if (iconMode_ != icons) { iconMode_ = icons; strip_.setIconMode(icons); }
     changes_.layout = true;
 }
