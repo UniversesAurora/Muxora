@@ -315,7 +315,8 @@ void TerminalViewTest::blinksText()
 {
     QStyleHints* hints = QGuiApplication::styleHints();
     const auto restore = qScopeGuard([hints, before = hints->cursorFlashTime()] { hints->setCursorFlashTime(before); });
-    hints->setCursorFlashTime(200);
+    // Much slower than QTRY looks, which would else always see the same half.
+    hints->setCursorFlashTime(800);
     write("\x1b[?25l\x1b[5;4;41mH\x1b[m\r\nH");
     const auto shown = [this] { return count(cells(picture(), 0, 0), ink) > 0; };
     QVERIFY(shown());
@@ -329,7 +330,7 @@ void TerminalViewTest::blinksText()
 
     // Steady when the system says that nothing blinks.
     hints->setCursorFlashTime(0);
-    QTest::qWait(150);
+    QTest::qWait(450);
     for (int i = 0; i < 6; ++i) {
         QVERIFY(shown());
         QTest::qWait(50);
