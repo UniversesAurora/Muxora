@@ -1,4 +1,5 @@
-// Time to draw a frame of a large terminal, and how fast it takes output.
+// Time to draw a frame of a large terminal and of many small ones, and how fast
+// one takes output.
 // Draws into a texture, so that neither a display nor its refresh rate has a
 // say. Prints JSON.
 #include <terminal_view/terminal_view.hpp>
@@ -14,8 +15,10 @@
 #include <QThread>
 #include <algorithm>
 #include <cstdio>
+#include <dxgi1_4.h>
 #include <rhi/qrhi.h>
 #include <vector>
+#include <wrl/client.h>
 
 using namespace terminal_core;
 using terminal_view::TerminalView;
@@ -26,16 +29,14 @@ constexpr int frames = 600;
 
 class Stage {
 public:
-    explicit Stage(const QSize& size)
+    // As many terminals as asked for, which share the size evenly.
+    explicit Stage(const QSize& size, int across = 1, int down = 1)
         : window_(&control_)
-        , view_(window_.contentItem())
     {
         window_.setGeometry({{0, 0}, size});
         window_.contentItem()->setSize(size);
         QFont font(QStringLiteral("Cascadia Mono"));
         font.setPointSizeF(10);
-        view_.setFont(font);
-        view_.setSize(size);
         control_.initialize();
         QRhi* rhi = control_.rhi();
         texture_.reset(rhi->newTexture(QRhiTexture::RGBA8, size, 1,
@@ -50,13 +51,19 @@ public:
         target_->setRenderPassDescriptor(pass_.get());
         target_->create();
         window_.setRenderTarget(QQuickRenderTarget::fromRhiRenderTarget(target_.get()));
-        terminal_ = std::make_shared<SharedTerminal>(Options{});
-        view_.setTerminal(terminal_);
+        const QSizeF part(double(size.width()) / across, double(size.height()) / down);
+        for (int i = 0; i < across * down; ++i) {
+            auto* view = views_.emplace_back(std::make_unique<TerminalView>(window_.contentItem())).get();
+            view->setPosition({i % across * part.width(), i / across * part.height()});
+            view->setFont(font);
+            view->setSize(part);
+            view->setTerminal(std::make_shared<SharedTerminal>(Options{}));
+        }
     }
 
     ~Stage()
     {
-        view_.setTerminal(nullptr);
+        views_.clear();
         control_.invalidate();
     }
 
@@ -93,8 +100,23 @@ public:
         return view.copy();
     }
 
-    SharedTerminal& terminal() { return *terminal_; }
-    const Size& grid() const { return view_.gridSize(); }
+    int count() const { return int(views_.size()); }
+    SharedTerminal& terminal(int index = 0) { return *views_.at(size_t(index))->terminal(); }
+    const Size& grid() const { return views_.front()->gridSize(); }
+    // What this process has on the graphics card.
+    double graphicsMegabytes() const
+    {
+        const auto* handles = static_cast<const QRhiD3D11NativeHandles*>(control_.rhi()->nativeHandles());
+        Microsoft::WRL::ComPtr<IDXGIDevice> device;
+        Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+        Microsoft::WRL::ComPtr<IDXGIAdapter3> memory;
+        DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+        if (FAILED(static_cast<IUnknown*>(handles->dev)->QueryInterface(IID_PPV_ARGS(&device)))
+            || FAILED(device->GetAdapter(&adapter)) || FAILED(adapter.As(&memory))
+            || FAILED(memory->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info)))
+            return 0;
+        return double(info.CurrentUsage) / 1e6;
+    }
 
 private:
     QQuickRenderControl control_;
@@ -103,8 +125,7 @@ private:
     std::unique_ptr<QRhiRenderBuffer> stencil_;
     std::unique_ptr<QRhiTextureRenderTarget> target_;
     std::unique_ptr<QRhiRenderPassDescriptor> pass_;
-    std::shared_ptr<SharedTerminal> terminal_;
-    TerminalView view_;
+    std::vector<std::unique_ptr<TerminalView>> views_;
 };
 
 // Text as compilers and listings print it, some of it in colour.
@@ -134,31 +155,45 @@ int main(int argc, char* argv[])
 {
     QGuiApplication application(argc, argv);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
-    Stage stage({1920, 1080});
-    const Size grid = stage.grid();
-    QJsonObject report{{"columns", grid.columns}, {"rows", grid.rows}};
     int number = 0;
-    const auto page = [&] {
+    const auto page = [&](const Size& grid) {
         QByteArray text = "\x1b[H";
         for (int row = 0; row < grid.rows; ++row)
             text += line(++number * 7, grid.columns) + (row + 1 < grid.rows ? "\r\n" : "");
         return text;
     };
-    const auto measure = [&](const char* name, auto change) {
-        stage.terminal().write(page());
+    // Every terminal of the stage gets a change for each frame.
+    const auto measure = [&](Stage& stage, auto change) {
+        for (int i = 0; i < stage.count(); ++i)
+            stage.terminal(i).write(page(stage.grid()));
         for (int i = 0; i < 20; ++i)
             stage.drawFrame();
         std::vector<double> times;
         for (int i = 0; i < frames; ++i) {
-            stage.terminal().write(change(i));
+            for (int terminal = 0; terminal < stage.count(); ++terminal)
+                stage.terminal(terminal).write(change(i));
             times.push_back(stage.drawFrame());
         }
-        report[QLatin1String(name)] = summary(std::move(times));
+        return summary(std::move(times));
     };
 
-    measure("wholeScreen", [&](int) { return page(); });
-    measure("scrolledLine", [&](int) { return "\r\n" + line(++number * 7, grid.columns); });
-    measure("typedCharacter", [&](int i) { return i % 100 ? QByteArray("x") : QByteArray("\r\x1b[K"); });
+    QJsonObject many;
+    {
+        Stage stage({3840, 2160}, 10, 5);
+        const Size grid = stage.grid();
+        many = {{"terminals", stage.count()}, {"columns", grid.columns}, {"rows", grid.rows}};
+        many["wholeScreens"] = measure(stage, [&](int) { return page(grid); });
+        many["scrolledLines"] = measure(stage, [&](int) { return "\r\n" + line(++number * 7, grid.columns); });
+        many["graphicsMegabytes"] = stage.graphicsMegabytes();
+    }
+
+    Stage stage({1920, 1080});
+    const Size grid = stage.grid();
+    QJsonObject report{{"columns", grid.columns}, {"rows", grid.rows}, {"many", many}};
+    report["wholeScreen"] = measure(stage, [&](int) { return page(grid); });
+    report["scrolledLine"] = measure(stage, [&](int) { return "\r\n" + line(++number * 7, grid.columns); });
+    report["typedCharacter"] = measure(stage, [&](int i) { return i % 100 ? QByteArray("x") : QByteArray("\r\x1b[K"); });
+    report["graphicsMegabytes"] = stage.graphicsMegabytes();
     if (argc > 1)
         stage.image().save(QString::fromLocal8Bit(argv[1]));
 
