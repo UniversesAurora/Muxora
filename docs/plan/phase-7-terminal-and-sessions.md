@@ -153,7 +153,7 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 
 SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）。还差：标签标题跟随远端；远端拒绝 `COLORTERM` 时显示真实状态；记住密码（存进系统凭据库）；多个会话要输同一个密码时只问一次。
 
-**要点**：登录脚本（Lua，`session.expect`／`session.send`）；Shell 集成（OSC 133）带来的命令完成通知和提示符跳转；会话日志；触发器；广播输入（窗口模块的窗格选择集 + 内容层发送）。
+**要点**：[SSH 终端报告当前目录](../design/v0-design.md#101-目录从哪里来)，脚本用 `src/terminal/shell_integration/` 里现成的，分割出来的终端从同一目录开始；登录脚本（Lua，`session.expect`／`session.send`）；Shell 集成（OSC 133）带来的命令完成通知和提示符跳转；会话日志；触发器；广播输入（窗口模块的窗格选择集 + 内容层发送）。
 
 **验证**：在测试服务上运行 `vim`、`htop`、`tmux`、`less`，以及宽字符和颜色样例；断线时内容显示状态并可重连，重连不新建标签。
 
@@ -240,7 +240,7 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 ### 7.10e 工作目录与 tmux 选项
 
-1. SSH：`ssh.restore.restoreDirectory` 打开且有 Shell 集成（OSC 133）时，在第一个提示符后发送安全引用的 `cd`；否则只在分隔线上显示上次目录。
+1. SSH：`ssh.restore.restoreDirectory` 打开时，按 [终端目录跟随](../design/v0-design.md#101-目录从哪里来) 的办法直接从上次的目录开始，不往终端里输入 `cd`；用不了脚本的服务器只在分隔线上显示上次目录。
 2. 会话选项“在 tmux 中运行”：连接后执行 `tmux new-session -A -s muxora-<标签 ID 短码>`；重连时重新接入；远端无 tmux 时提示并按普通 shell 打开。命令在会话设置中可见。
 
 **测试**：SSH 有无 Shell 集成两种情况；tmux 重新接入后远端进程仍在（测试服务上运行 `sleep` 并检查 PID）。
