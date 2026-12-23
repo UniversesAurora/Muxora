@@ -716,14 +716,6 @@ Files and transfers are layout placeholders.</source>
         </translation>
     </message>
     <message>
-        <source>tab appearance</source>
-        <translation>标签外观</translation>
-    </message>
-    <message>
-        <source>window behavior</source>
-        <translation>窗口行为</translation>
-    </message>
-    <message>
         <source>default bar visibility</source>
         <translation>各栏的默认显隐</translation>
     </message>

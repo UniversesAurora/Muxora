@@ -203,24 +203,8 @@
         <translation>Invalid layout version</translation>
     </message>
     <message>
-        <source>Invalid single-tab bar visibility setting</source>
-        <translation>Invalid single-tab bar visibility setting</translation>
-    </message>
-    <message>
-        <source>Invalid toolbar options visibility setting</source>
-        <translation>Invalid toolbar options visibility setting</translation>
-    </message>
-    <message>
-        <source>Invalid window control button order setting</source>
-        <translation>Invalid window control button order setting</translation>
-    </message>
-    <message>
         <source>Invalid new tab position</source>
         <translation>Invalid new tab position</translation>
-    </message>
-    <message>
-        <source>Invalid Zen fullscreen type</source>
-        <translation>Invalid Zen fullscreen type</translation>
     </message>
     <message>
         <source>Invalid tab bar visibility setting</source>
@@ -1436,28 +1420,12 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Orange</translation>
     </message>
     <message>
-        <source>Tab appearance settings must be an object</source>
-        <translation>Tab appearance settings must be an object</translation>
-    </message>
-    <message>
-        <source>Tab bars can be placed only top, bottom, left or right</source>
-        <translation>Tab bars can be placed only top, bottom, left or right</translation>
-    </message>
-    <message>
         <source>Expanded tab rows must push or overlay the content</source>
         <translation>Expanded tab rows must push or overlay the content</translation>
     </message>
     <message>
         <source>The vertical tab bar width must be an integer from 67 to 480 logical pixels</source>
         <translation>The vertical tab bar width must be an integer from 67 to 480 logical pixels</translation>
-    </message>
-    <message>
-        <source>Invalid tab visibility setting type</source>
-        <translation>Invalid tab visibility setting type</translation>
-    </message>
-    <message>
-        <source>The maximum tab title width must be an integer number of logical pixels within the allowed range</source>
-        <translation>The maximum tab title width must be an integer number of logical pixels within the allowed range</translation>
     </message>
     <message>
         <source>Invalid tab color list</source>
@@ -1885,14 +1853,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states for central and auto-hide bars. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format.</source>
         <translation>Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states for central and auto-hide bars. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format.</translation>
-    </message>
-    <message>
-        <source>Color list unchanged: enter a valid JSON array.</source>
-        <translation>Color list unchanged: enter a valid JSON array.</translation>
-    </message>
-    <message>
-        <source>Color list applied.</source>
-        <translation>Color list applied.</translation>
     </message>
     <message>
         <source>A directional peek size must be an object.</source>
@@ -2797,10 +2757,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Sticky tabs take their own row above the other tabs and stay in place while those scroll. Drag a tab between the rows to stick or unstick it.</source>
         <translation>Sticky tabs take their own row above the other tabs and stay in place while those scroll. Drag a tab between the rows to stick or unstick it.</translation>
-    </message>
-    <message>
-        <source>Sticky tab close protection must be keyboardAndMouse, keyboard, mouse or never</source>
-        <translation>Sticky tab close protection must be keyboardAndMouse, keyboard, mouse or never</translation>
     </message>
     <message>
         <source>Keep sticky tabs open</source>

@@ -7,15 +7,6 @@ namespace window_system {
 
 TabAppearance WindowManager::tabAppearance() const { return d->appearance; }
 
-bool WindowManager::setTabAppearance(const TabAppearance& appearance)
-{
-    if (!validTabAppearance(appearance)) return false;
-    if (d->appearance == appearance) return true;
-    d->appearance = appearance;
-    if (!d->refreshing && !d->destroying) emit layoutChanged();
-    return true;
-}
-
 std::optional<TabColorPreset> WindowManager::tabColorPreset(const QString& id) const
 {
     if (id.isEmpty()) return {};

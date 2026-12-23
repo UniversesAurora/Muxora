@@ -203,24 +203,8 @@
         <translation>布局版本无效</translation>
     </message>
     <message>
-        <source>Invalid single-tab bar visibility setting</source>
-        <translation>单标签隐藏设置无效</translation>
-    </message>
-    <message>
-        <source>Invalid toolbar options visibility setting</source>
-        <translation>工具条选项显示设置无效</translation>
-    </message>
-    <message>
-        <source>Invalid window control button order setting</source>
-        <translation>窗口控制按钮顺序设置无效</translation>
-    </message>
-    <message>
         <source>Invalid new tab position</source>
         <translation>新建标签位置无效</translation>
-    </message>
-    <message>
-        <source>Invalid Zen fullscreen type</source>
-        <translation>禅模式全屏类型无效</translation>
     </message>
     <message>
         <source>Invalid tab bar visibility setting</source>
@@ -1430,28 +1414,12 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>橙色</translation>
     </message>
     <message>
-        <source>Tab appearance settings must be an object</source>
-        <translation>标签外观设置必须是对象</translation>
-    </message>
-    <message>
-        <source>Tab bars can be placed only top, bottom, left or right</source>
-        <translation>标签栏只能放在上、下、左或右</translation>
-    </message>
-    <message>
         <source>Expanded tab rows must push or overlay the content</source>
         <translation>标签行展开方式必须是推开内容或覆盖内容</translation>
     </message>
     <message>
         <source>The vertical tab bar width must be an integer from 67 to 480 logical pixels</source>
         <translation>竖向标签栏宽度必须是 67 到 480 之间的整数逻辑像素</translation>
-    </message>
-    <message>
-        <source>Invalid tab visibility setting type</source>
-        <translation>标签显示设置类型无效</translation>
-    </message>
-    <message>
-        <source>The maximum tab title width must be an integer number of logical pixels within the allowed range</source>
-        <translation>标签标题最大宽度必须是允许范围内的整数逻辑像素</translation>
     </message>
     <message>
         <source>Invalid tab color list</source>
@@ -1878,14 +1846,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states for central and auto-hide bars. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format.</source>
         <translation>编辑严格 JSON 数组，可覆盖默认颜色列表。每项包含稳定 ID、名称，以及普通栏和收纳条各自的选中／未选中状态。每种状态包括背景、文字、下划线和图标颜色，写为 #RRGGBB 或 #AARRGGBB。</translation>
-    </message>
-    <message>
-        <source>Color list unchanged: enter a valid JSON array.</source>
-        <translation>颜色列表未修改：请输入有效 JSON 数组。</translation>
-    </message>
-    <message>
-        <source>Color list applied.</source>
-        <translation>颜色列表已应用。</translation>
     </message>
     <message>
         <source>A directional peek size must be an object.</source>
@@ -2790,10 +2750,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Sticky tabs take their own row above the other tabs and stay in place while those scroll. Drag a tab between the rows to stick or unstick it.</source>
         <translation>置顶的标签显示在其他标签上方单独的一行，其他标签滚动时它们不动。在两行之间拖动标签即可置顶或取消置顶。</translation>
-    </message>
-    <message>
-        <source>Sticky tab close protection must be keyboardAndMouse, keyboard, mouse or never</source>
-        <translation>置顶标签关闭保护只能是 keyboardAndMouse、keyboard、mouse 或 never</translation>
     </message>
     <message>
         <source>Keep sticky tabs open</source>

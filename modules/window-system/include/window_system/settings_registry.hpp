@@ -40,6 +40,7 @@ struct SettingDefinition {
     int decimals = 0;                // Real
     QString suffix;                  // Integer and Real: a unit such as " px".
     QString placeholder;             // Text
+    QString (*jsonError)(const QJsonValue&) = nullptr; // Json: what is wrong with it, or empty.
     bool perContent = false;         // One content can have a value of its own, for `own` below.
 };
 
@@ -70,7 +71,9 @@ public:
     // declared are not looked at.
     [[nodiscard]] QStringList invalid(const QJsonObject& own) const;
     // False when the setting cannot have this value.
-    bool setValue(const QString& id, const QJsonValue& value);
+    bool setValue(const QString& id, const QJsonValue& value, QString* error = nullptr);
+    // All of them, or none when one is not valid.
+    bool setValues(const QJsonObject& changes, QString* error = nullptr);
     // Takes all values from what the user wrote; one that is left out goes
     // back to its default. Returns those that are not valid and stay as they
     // were. Ids that nobody declared are not looked at.

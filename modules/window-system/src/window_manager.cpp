@@ -1,3 +1,5 @@
+#include "settings/setting_description.hpp"
+#include "style/tab_appearance_p.hpp"
 #include <QCoreApplication>
 #include "window_manager_p.hpp"
 #include "view_state_p.hpp"
@@ -39,6 +41,28 @@ QVector<WindowManager::Private::BindingCandidate> WindowManager::Private::shortc
 WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_unique<Private>())
 {
     Q_ASSERT(qApp);
+    declareWindowBehavior(d->settings);
+    declareTabAppearance(d->settings);
+    connect(&d->settings, &SettingsRegistry::changed, this, [this](const QStringList& ids) {
+        bool behavior = false, appearance = false;
+        for (const auto& id : ids) {
+            behavior |= id.startsWith("window.");
+            appearance |= id.startsWith("tabs.");
+        }
+        if (!behavior && !appearance) return;
+        const auto before = d->behavior;
+        if (appearance) readTabAppearance(d->settings, d->appearance);
+        if (ids.contains("tabs.colors")) d->appearance.colors = tabColorsFromJson(d->settings.value("tabs.colors").toArray());
+        if (behavior) {
+            readWindowBehavior(d->settings, d->behavior);
+            d->inputMethods.setScope(d->behavior.inputMethodScope);
+            d->inputMethods.synchronize(d->model);
+        }
+        const QPointer<WindowManager> self(this);
+        if (before.hideSingleTabWorkbench != d->behavior.hideSingleTabWorkbench
+            || before.hideSingleTabFloating != d->behavior.hideSingleTabFloating) applyWindowViewStates();
+        if (self && !d->refreshing && !d->destroying) emit layoutChanged();
+    });
     d->keyTimer = new QTimer(this); d->keyTimer->setSingleShot(true);
     d->keyTimer->setObjectName(QStringLiteral("CommandChordTimer"));
     QObject::connect(d->keyTimer, &QTimer::timeout, this, &WindowManager::cancelPendingShortcut);
@@ -620,21 +644,6 @@ CommandContext WindowManager::context(WindowId window) const
     return result;
 }
 WindowBehavior WindowManager::behavior() const { return d->behavior; }
-void WindowManager::setBehavior(const WindowBehavior& behavior)
-{
-    if (behavior.newTabPosition < NewTabPosition::Beginning || behavior.newTabPosition > NewTabPosition::End
-        || !validZenFullscreenMode(behavior.zenFullscreenMode)
-        || inputMethodScopeKey(behavior.inputMethodScope).isEmpty()) return;
-    const bool updateTabBars = behavior.hideSingleTabWorkbench != d->behavior.hideSingleTabWorkbench
-        || behavior.hideSingleTabFloating != d->behavior.hideSingleTabFloating;
-    d->inputMethods.setScope(behavior.inputMethodScope);
-    d->inputMethods.synchronize(d->model);
-    d->behavior = behavior; d->behavior.revealDelayMs = qBound(200, behavior.revealDelayMs, 2000);
-    const QPointer<WindowManager> self(this);
-    if (updateTabBars) applyWindowViewStates();
-    if (!self) return;
-    emit layoutChanged();
-}
 void WindowManager::setTheme(const Theme& theme)
 {
     d->authoredTheme = theme;

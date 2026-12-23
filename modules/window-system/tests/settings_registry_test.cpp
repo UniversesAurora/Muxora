@@ -93,6 +93,23 @@ private slots:
         QCOMPARE(whenTold, (QStringList{QString(), u"two"_s}));
     }
 
+    void behaviorApiAndRegistryStayInSync()
+    {
+        auto& settings = manager_->settings();
+        auto behavior = manager_->behavior();
+        behavior.revealDelayMs = 3000;
+        behavior.closeEmptyWorkbench = true;
+        QSignalSpy changed(manager_.get(), &WindowManager::layoutChanged);
+        manager_->setBehavior(behavior);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(settings.value("window.revealDelayMs"), QJsonValue(2000));
+        QCOMPARE(settings.value("window.closeEmptyWorkbench"), QJsonValue(true));
+        QVERIFY(!settings.setValue("window.revealDelayMs", 3000));
+        QVERIFY(settings.setValue("window.revealDelayMs", 200));
+        QCOMPARE(manager_->behavior().revealDelayMs, 200);
+        QCOMPARE(changed.size(), 2);
+    }
+
     void aContentCanHaveItsOwnValue()
     {
         auto& settings = manager_->settings();

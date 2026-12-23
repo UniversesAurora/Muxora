@@ -4,20 +4,19 @@
 
 #include <QJsonArray>
 #include <QSet>
-#include <algorithm>
 #include <array>
-#include <cmath>
 
 namespace window_system {
 namespace {
 
 QJsonObject colorsToJson(const TabVisualColors& colors)
 {
+    if (!colors.background.isValid() || !colors.text.isValid() || !colors.line.isValid() || !colors.icon.isValid()) return {};
     return {{"background", colors.background.name(QColor::HexArgb)}, {"text", colors.text.name(QColor::HexArgb)},
         {"line", colors.line.name(QColor::HexArgb)}, {"icon", colors.icon.name(QColor::HexArgb)}};
 }
 
-bool parseColor(const QJsonValue& value, QColor& color)
+bool validColor(const QJsonValue& value)
 {
     if (!value.isString()) return false;
     const auto text = value.toString();
@@ -27,22 +26,16 @@ bool parseColor(const QJsonValue& value, QColor& color)
         if (!(digit >= QLatin1Char('0') && digit <= QLatin1Char('9'))
             && !(digit >= QLatin1Char('a') && digit <= QLatin1Char('f'))) return false;
     }
-    color = QColor(text);
-    return color.isValid();
+    return true;
 }
 
-bool parseColors(const QJsonValue& value, TabVisualColors& colors)
+bool validColors(const QJsonValue& value)
 {
     if (!value.isObject()) return false;
     const auto object = value.toObject();
-    return object.size() == 4 && parseColor(object.value("background"), colors.background)
-        && parseColor(object.value("text"), colors.text) && parseColor(object.value("line"), colors.line)
-        && parseColor(object.value("icon"), colors.icon);
-}
-
-bool validColors(const TabVisualColors& colors)
-{
-    return colors.background.isValid() && colors.text.isValid() && colors.line.isValid() && colors.icon.isValid();
+    return object.size() == 4 && validColor(object.value("background"))
+        && validColor(object.value("text")) && validColor(object.value("line"))
+        && validColor(object.value("icon"));
 }
 
 constexpr std::array placementNames{std::pair{TabBarPlacement::Top, "top"}, std::pair{TabBarPlacement::Bottom, "bottom"},
@@ -57,30 +50,6 @@ QStringList enumNames(const std::array<std::pair<Value, const char*>, Size>& nam
     return result;
 }
 
-template <typename Value, std::size_t Size>
-QString enumName(const std::array<std::pair<Value, const char*>, Size>& names, Value value)
-{
-    for (const auto& [candidate, name] : names) if (candidate == value) return QString::fromLatin1(name);
-    return {};
-}
-
-template <typename Value, std::size_t Size>
-bool parseEnum(const std::array<std::pair<Value, const char*>, Size>& names, const QJsonValue& value, Value& result)
-{
-    if (value.isUndefined()) return true;
-    for (const auto& [candidate, name] : names) if (value == QLatin1StringView(name)) { result = candidate; return true; }
-    return false;
-}
-
-QString placementName(TabBarPlacement placement) { return enumName(placementNames, placement); }
-bool parsePlacement(const QJsonValue& value, TabBarPlacement& placement) { return parseEnum(placementNames, value, placement); }
-
-constexpr std::array stickySizingNames{std::pair{StickyTabSizing::Normal, "normal"},
-    std::pair{StickyTabSizing::Compact, "compact"}, std::pair{StickyTabSizing::Shrink, "shrink"}};
-constexpr std::array stickyCloseGuardNames{std::pair{StickyTabCloseGuard::KeyboardAndMouse, "keyboardAndMouse"},
-    std::pair{StickyTabCloseGuard::Keyboard, "keyboard"}, std::pair{StickyTabCloseGuard::Mouse, "mouse"},
-    std::pair{StickyTabCloseGuard::Never, "never"}};
-
 } // namespace
 
 const QStringList& tabBarPlacementNames()
@@ -92,30 +61,6 @@ const QStringList& tabRowExpansionNames()
 {
     static const auto names = enumNames(expansionNames);
     return names;
-}
-
-QString stickyCloseGuardName(StickyTabCloseGuard guard)
-{
-    for (const auto& [value, name] : stickyCloseGuardNames) if (value == guard) return QString::fromLatin1(name);
-    return {};
-}
-
-std::optional<StickyTabCloseGuard> stickyCloseGuardFromName(const QString& name)
-{
-    for (const auto& [value, text] : stickyCloseGuardNames) if (name == QLatin1String(text)) return value;
-    return {};
-}
-
-QString stickySizingName(StickyTabSizing sizing)
-{
-    for (const auto& [value, name] : stickySizingNames) if (value == sizing) return QString::fromLatin1(name);
-    return {};
-}
-
-std::optional<StickyTabSizing> stickySizingFromName(const QString& name)
-{
-    for (const auto& [value, text] : stickySizingNames) if (name == QLatin1String(text)) return value;
-    return {};
 }
 
 namespace {
@@ -169,128 +114,46 @@ QString tabColorDisplayName(const TabColorPreset& preset)
     return preset.name;
 }
 
-bool validTabAppearance(const TabAppearance& appearance)
-{
-    const auto validPlacement = [](TabBarPlacement value) { return !placementName(value).isEmpty(); };
-    if (!validPlacement(appearance.centralPlacement) || !validPlacement(appearance.pinnedPlacement)
-        || enumName(expansionNames, appearance.rowExpansion).isEmpty()
-        || appearance.verticalTabWidth < minimumVerticalTabWidth || appearance.verticalTabWidth > maximumVerticalTabWidth
-        || appearance.maximumTitleWidth < minimumTabTitleWidth || appearance.maximumTitleWidth > maximumTabTitleWidth
-        || appearance.maximumSidebarTitleWidth < minimumTabTitleWidth || appearance.maximumSidebarTitleWidth > maximumTabTitleWidth
-        || stickySizingName(appearance.stickySizing).isEmpty()
-        || appearance.shrinkStickyTitleWidth < minimumTabTitleWidth
-        || appearance.shrinkStickyTitleWidth > maximumTabTitleWidth
-        || stickyCloseGuardName(appearance.preventStickyClose).isEmpty()
-        || appearance.colors.size() > 128) return false;
-    QSet<QString> ids;
-    for (const auto& preset : appearance.colors) {
-        if (preset.id.isEmpty() || preset.id.size() > 128 || preset.name.isEmpty() || preset.name.size() > 256
-            || ids.contains(preset.id) || !validColors(preset.groupActive) || !validColors(preset.groupInactive)
-            || !validColors(preset.autoHideActive) || !validColors(preset.autoHideInactive)) return false;
-        ids.insert(preset.id);
-    }
-    return true;
-}
-
-QJsonObject tabAppearanceToJson(const TabAppearance& appearance)
+QJsonArray tabColorsToJson(const QVector<TabColorPreset>& presets)
 {
     QJsonArray colors;
-    for (const auto& preset : appearance.colors) colors.append(QJsonObject{
+    for (const auto& preset : presets) colors.append(QJsonObject{
         {"id", preset.id}, {"name", preset.name}, {"groupActive", colorsToJson(preset.groupActive)},
         {"groupInactive", colorsToJson(preset.groupInactive)}, {"autoHideActive", colorsToJson(preset.autoHideActive)},
         {"autoHideInactive", colorsToJson(preset.autoHideInactive)}});
-    return {{"centralPlacement", placementName(appearance.centralPlacement)},
-        {"pinnedPlacement", placementName(appearance.pinnedPlacement)}, {"multiline", appearance.multiline},
-        {"rowExpansion", enumName(expansionNames, appearance.rowExpansion)},
-        {"showAllRows", appearance.showAllRows}, {"stickyMultiline", appearance.stickyMultiline},
-        {"stickyShowAllRows", appearance.stickyShowAllRows},
-        {"wheelExpandRows", appearance.wheelExpandRows}, {"verticalTabWidth", appearance.verticalTabWidth},
-        {"showIcons", appearance.showIcons},
-        {"showNewTabButton", appearance.showNewTabButton}, {"showNumbers", appearance.showNumbers},
-        {"showSidebarIcons", appearance.showSidebarIcons}, {"showSidebarNumbers", appearance.showSidebarNumbers},
-        {"showGroupNames", appearance.showGroupNames},
-        {"clipTitles", appearance.clipTitles}, {"maximumTitleWidth", appearance.maximumTitleWidth},
-        {"clipSidebarTitles", appearance.clipSidebarTitles}, {"maximumSidebarTitleWidth", appearance.maximumSidebarTitleWidth},
-        {"stickySizing", stickySizingName(appearance.stickySizing)},
-        {"shrinkStickyTitleWidth", appearance.shrinkStickyTitleWidth},
-        {"stickyTabsOnSeparateRow", appearance.stickyTabsOnSeparateRow},
-        {"preventStickyClose", stickyCloseGuardName(appearance.preventStickyClose)}, {"colors", colors}};
+    return colors;
 }
 
-OperationResult parseTabAppearance(const QJsonValue& value, TabAppearance& appearance)
+QString tabColorsError(const QJsonValue& palette)
 {
-    TabAppearance candidate;
-    if (value.isUndefined()) { appearance = candidate; return {true, {}}; }
-    if (!value.isObject()) return {false, QCoreApplication::translate("WindowSystem", "Tab appearance settings must be an object")};
-    const auto object = value.toObject();
-    if (!parsePlacement(object.value("centralPlacement"), candidate.centralPlacement)
-        || !parsePlacement(object.value("pinnedPlacement"), candidate.pinnedPlacement))
-        return {false, QCoreApplication::translate("WindowSystem", "Tab bars can be placed only top, bottom, left or right")};
-    if (!parseEnum(expansionNames, object.value("rowExpansion"), candidate.rowExpansion))
-        return {false, QCoreApplication::translate("WindowSystem", "Expanded tab rows must push or overlay the content")};
-    if (const auto width = object.value("verticalTabWidth"); !width.isUndefined()) {
-        const double number = width.toDouble();
-        if (!width.isDouble() || std::trunc(number) != number || number < minimumVerticalTabWidth || number > maximumVerticalTabWidth)
-            return {false, QCoreApplication::translate("WindowSystem", "The vertical tab bar width must be an integer from 67 to 480 logical pixels")};
-        candidate.verticalTabWidth = int(number);
+    if (palette.toArray().size() > 128) return QCoreApplication::translate("WindowSystem", "Invalid tab color list");
+    QSet<QString> ids;
+    for (const auto& color : palette.toArray()) {
+        if (!color.isObject()) return QCoreApplication::translate("WindowSystem", "Invalid tab color definition");
+        const auto definition = color.toObject();
+        const auto id = definition.value("id").toString(), name = definition.value("name").toString();
+        if (definition.size() != 6 || !definition.value("id").isString() || !definition.value("name").isString()
+            || !validColors(definition.value("groupActive")) || !validColors(definition.value("groupInactive"))
+            || !validColors(definition.value("autoHideActive")) || !validColors(definition.value("autoHideInactive")))
+            return QCoreApplication::translate("WindowSystem", "Tab colors require an ID, name, and four complete states, using #RRGGBB or #AARRGGBB");
+        if (id.isEmpty() || id.size() > 128 || name.isEmpty() || name.size() > 256 || ids.contains(id))
+            return QCoreApplication::translate("WindowSystem", "Tab appearance contains invalid colors or duplicate IDs");
+        ids.insert(id);
     }
-    for (const auto& entry : {std::pair{"multiline", &candidate.multiline}, std::pair{"showAllRows", &candidate.showAllRows},
-        std::pair{"stickyMultiline", &candidate.stickyMultiline}, std::pair{"stickyShowAllRows", &candidate.stickyShowAllRows}, std::pair{"wheelExpandRows", &candidate.wheelExpandRows},
-        std::pair{"showIcons", &candidate.showIcons}, std::pair{"showNewTabButton", &candidate.showNewTabButton},
-        std::pair{"showNumbers", &candidate.showNumbers}, std::pair{"showSidebarIcons", &candidate.showSidebarIcons},
-        std::pair{"showSidebarNumbers", &candidate.showSidebarNumbers}, std::pair{"clipTitles", &candidate.clipTitles},
-        std::pair{"showGroupNames", &candidate.showGroupNames},
-        std::pair{"clipSidebarTitles", &candidate.clipSidebarTitles},
-        std::pair{"stickyTabsOnSeparateRow", &candidate.stickyTabsOnSeparateRow}}) {
-        const auto field = object.value(entry.first);
-        if (!field.isUndefined() && !field.isBool()) return {false, QCoreApplication::translate("WindowSystem", "Invalid tab visibility setting type")};
-        if (field.isBool()) *entry.second = field.toBool();
-    }
-    for (const auto& entry : {std::pair{"maximumTitleWidth", &candidate.maximumTitleWidth},
-        std::pair{"maximumSidebarTitleWidth", &candidate.maximumSidebarTitleWidth},
-        std::pair{"shrinkStickyTitleWidth", &candidate.shrinkStickyTitleWidth}}) {
-        const auto titleWidth = object.value(entry.first);
-        if (!titleWidth.isUndefined()) {
-            const double width = titleWidth.toDouble();
-            if (!titleWidth.isDouble() || !std::isfinite(width) || std::trunc(width) != width
-                || width < minimumTabTitleWidth || width > maximumTabTitleWidth)
-                return {false, QCoreApplication::translate("WindowSystem", "The maximum tab title width must be an integer number of logical pixels within the allowed range")};
-            *entry.second = static_cast<int>(width);
-        }
-    }
-    if (const auto sizing = object.value("stickySizing"); !sizing.isUndefined()) {
-        const auto parsed = stickySizingFromName(sizing.toString());
-        if (!sizing.isString() || !parsed)
-            return {false, QCoreApplication::translate("WindowSystem", "Sticky tab sizing must be normal, compact or shrink")};
-        candidate.stickySizing = *parsed;
-    }
-    if (const auto guard = object.value("preventStickyClose"); !guard.isUndefined()) {
-        const auto parsed = stickyCloseGuardFromName(guard.toString());
-        if (!guard.isString() || !parsed)
-            return {false, QCoreApplication::translate("WindowSystem", "Sticky tab close protection must be keyboardAndMouse, keyboard, mouse or never")};
-        candidate.preventStickyClose = *parsed;
-    }
-    const auto palette = object.value("colors");
-    if (!palette.isUndefined()) {
-        if (!palette.isArray() || palette.toArray().size() > 128) return {false, QCoreApplication::translate("WindowSystem", "Invalid tab color list")};
-        candidate.colors.clear();
-        for (const auto& color : palette.toArray()) {
-            if (!color.isObject()) return {false, QCoreApplication::translate("WindowSystem", "Invalid tab color definition")};
-            const auto definition = color.toObject();
-            TabColorPreset preset;
-            if (definition.size() != 6 || !definition.value("id").isString() || !definition.value("name").isString()
-                || !parseColors(definition.value("groupActive"), preset.groupActive)
-                || !parseColors(definition.value("groupInactive"), preset.groupInactive)
-                || !parseColors(definition.value("autoHideActive"), preset.autoHideActive)
-                || !parseColors(definition.value("autoHideInactive"), preset.autoHideInactive))
-                return {false, QCoreApplication::translate("WindowSystem", "Tab colors require an ID, name, and four complete states, using #RRGGBB or #AARRGGBB")};
-            preset.id = definition.value("id").toString(); preset.name = definition.value("name").toString();
-            candidate.colors.append(std::move(preset));
-        }
-    }
-    if (!validTabAppearance(candidate)) return {false, QCoreApplication::translate("WindowSystem", "Tab appearance contains invalid colors or duplicate IDs")};
-    appearance = std::move(candidate);
-    return {true, {}};
+    return {};
+}
+
+QVector<TabColorPreset> tabColorsFromJson(const QJsonArray& palette)
+{
+    const auto state = [](const QJsonValue& value) -> TabVisualColors {
+        return {QColor(value["background"].toString()), QColor(value["text"].toString()),
+            QColor(value["line"].toString()), QColor(value["icon"].toString())};
+    };
+    QVector<TabColorPreset> colors;
+    for (const QJsonValue color : palette)
+        colors.append({color["id"].toString(), color["name"].toString(), state(color["groupActive"]),
+            state(color["groupInactive"]), state(color["autoHideActive"]), state(color["autoHideInactive"])});
+    return colors;
 }
 
 } // namespace window_system

@@ -632,8 +632,7 @@ private slots:
         QCOMPARE(w.button(Edge::Left, side), button.data());
         QCOMPARE(button->number(), 1);
         QVERIFY(peek); QVERIFY(peek->isVisible()); QVERIFY(shown(content));
-        QCOMPARE(w.manager.saveLayout().value(QStringLiteral("tabAppearance")).toObject()
-                     .value(QStringLiteral("maximumSidebarTitleWidth")).toInt(), 40);
+        QCOMPARE(w.manager.settings().value(QStringLiteral("tabs.maximumSidebarTitleWidth")).toInt(), 40);
     }
 
     void wheelScrollsWithinTheTrackAndRebuildsKeepTheActiveTab()

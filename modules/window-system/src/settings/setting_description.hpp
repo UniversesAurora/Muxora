@@ -57,11 +57,11 @@ struct SettingDescription {
 
 [[nodiscard]] QVector<SettingDescription> describeViewSettings(WindowManager* manager,
     const std::function<WindowId()>& currentWindow);
-[[nodiscard]] QVector<SettingDescription> describeTabSettings(WindowManager* manager);
-
-// The tab color list as both settings pages edit it: an indented JSON array,
-// applied over the other tab appearance settings.
-[[nodiscard]] QString tabColorsText(const TabAppearance& appearance);
-bool applyTabColorsText(WindowManager& manager, const QString& text, QString& message);
+struct WindowBehavior;
+void declareWindowBehavior(SettingsRegistry& settings);
+void declareTabAppearance(SettingsRegistry& settings);
+void readWindowBehavior(const SettingsRegistry& settings, WindowBehavior& value);
+void readTabAppearance(const SettingsRegistry& settings, TabAppearance& value);
+void describeTabControl(SettingDescription& setting, WindowManager* owner);
 
 } // namespace window_system

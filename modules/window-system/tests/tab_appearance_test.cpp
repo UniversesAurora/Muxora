@@ -12,6 +12,13 @@
 
 using namespace window_system;
 
+static QJsonObject tabSettings(WindowManager& manager)
+{
+    QJsonObject values;
+    for (const auto& setting : manager.settings().definitions())
+        if (setting.id.startsWith("tabs.")) values.insert(setting.id, manager.settings().value(setting.id));
+    return values;
+}
 class TabAppearanceTest final : public QObject {
     Q_OBJECT
 private slots:
@@ -106,9 +113,8 @@ void TabAppearanceTest::appearanceAndEveryPaletteStateRoundTrip()
     QVERIFY(manager.setTabAppearance(appearance)); QCOMPARE(manager.tabAppearance(), appearance);
     QCOMPARE(changed.size(), 1);
     QVERIFY(manager.setTabAppearance(appearance)); QCOMPARE(changed.size(), 1);
-    const auto snapshot = manager.saveLayout();
-    const auto json = snapshot.value("tabAppearance").toObject();
-    const auto palette = json.value("colors").toArray(); QCOMPARE(palette.size(), 2);
+    const auto json = tabSettings(manager);
+    const auto palette = json.value("tabs.colors").toArray(); QCOMPARE(palette.size(), 2);
     const auto definition = palette.first().toObject(); QCOMPARE(definition.size(), 6);
     QCOMPARE(definition.value("id").toString(), QStringLiteral("custom"));
     const QStringList states{"groupActive", "groupInactive", "autoHideActive", "autoHideInactive"};
@@ -118,10 +124,9 @@ void TabAppearanceTest::appearanceAndEveryPaletteStateRoundTrip()
             QVERIFY(QColor(colors.value(channel).toString()).isValid());
     }
     WindowManager restored;
-    QVERIFY(restored.restoreLayout(snapshot)); QCOMPARE(restored.tabAppearance(), appearance);
-    QCOMPARE(restored.saveLayout().value("tabAppearance"), snapshot.value("tabAppearance"));
-    auto omittedAppearance = snapshot; omittedAppearance.remove("tabAppearance");
-    QVERIFY(restored.restoreLayout(omittedAppearance)); QCOMPARE(restored.tabAppearance(), TabAppearance{});
+    QVERIFY(restored.settings().load(json).isEmpty()); QCOMPARE(restored.tabAppearance(), appearance);
+    QCOMPARE(tabSettings(restored), json);
+    QVERIFY(restored.settings().load({}).isEmpty()); QCOMPARE(restored.tabAppearance(), TabAppearance{});
 }
 
 void TabAppearanceTest::invalidPublicAppearanceDoesNotEmitOrMutate_data()
@@ -171,12 +176,12 @@ void TabAppearanceTest::invalidPublicAppearanceDoesNotEmitOrMutate()
     }
     QSignalSpy changed(&manager, &WindowManager::layoutChanged);
     QVERIFY(!manager.setTabAppearance(candidate)); QCOMPARE(manager.saveLayout(), before); QCOMPARE(changed.size(), 0);
+    QCOMPARE(manager.tabAppearance(), TabAppearance{});
 }
 
 void TabAppearanceTest::invalidAppearanceIsAtomic_data()
 {
     QTest::addColumn<QString>("field"); QTest::addColumn<QJsonValue>("value");
-    QTest::newRow("nonobject") << QString() << QJsonValue(3);
     QTest::newRow("wrongPlacement") << QString("centralPlacement") << QJsonValue("middle");
     QTest::newRow("wrongPinnedPlacement") << QString("pinnedPlacement") << QJsonValue(false);
     QTest::newRow("wrongFlag") << QString("showIcons") << QJsonValue("false");
@@ -196,20 +201,20 @@ void TabAppearanceTest::invalidAppearanceIsAtomic_data()
     QTest::newRow("closeGuardLuaName") << QString("preventStickyClose") << QJsonValue("keyboard_and_mouse");
     QTest::newRow("paletteObject") << QString("colors") << QJsonValue(QJsonObject{});
     QTest::newRow("incompletePreset") << QString("colors") << QJsonValue(QJsonArray{QJsonObject{{"id", "blue"}, {"name", "蓝色"}}});
-    auto palette = tabAppearanceToJson(TabAppearance{}).value("colors").toArray();
+    auto palette = tabColorsToJson(TabAppearance{}.colors);
     auto duplicate = palette; duplicate.append(palette.at(0));
     QTest::newRow("duplicatePaletteId") << QString("colors") << QJsonValue(duplicate);
     auto preset = palette.at(0).toObject(); auto active = preset.value("groupActive").toObject();
     active.insert("text", "not-a-color"); preset.insert("groupActive", active); palette[0] = preset;
     QTest::newRow("invalidStateColor") << QString("colors") << QJsonValue(palette);
-    palette = tabAppearanceToJson(TabAppearance{}).value("colors").toArray();
+    palette = tabColorsToJson(TabAppearance{}.colors);
     preset = palette.at(0).toObject(); preset.insert("unexpected", "value"); palette[0] = preset;
     QTest::newRow("unexpectedPresetField") << QString("colors") << QJsonValue(palette);
-    palette = tabAppearanceToJson(TabAppearance{}).value("colors").toArray();
+    palette = tabColorsToJson(TabAppearance{}.colors);
     preset = palette.at(0).toObject(); active = preset.value("groupActive").toObject();
     active.insert("text", "#ffff"); preset.insert("groupActive", active); palette[0] = preset;
     QTest::newRow("shortStateColor") << QString("colors") << QJsonValue(palette);
-    palette = tabAppearanceToJson(TabAppearance{}).value("colors").toArray();
+    palette = tabColorsToJson(TabAppearance{}.colors);
     preset = palette.at(0).toObject(); active = preset.value("groupActive").toObject();
     active.insert("extra", "#ffffff"); preset.insert("groupActive", active); palette[0] = preset;
     QTest::newRow("unexpectedStateChannel") << QString("colors") << QJsonValue(palette);
@@ -219,11 +224,10 @@ void TabAppearanceTest::invalidAppearanceIsAtomic()
 {
     QFETCH(QString, field); QFETCH(QJsonValue, value);
     WindowManager manager;
-    const auto before = manager.saveLayout(); auto invalid = before;
-    if (field.isEmpty()) invalid.insert("tabAppearance", value);
-    else { auto appearance = invalid.value("tabAppearance").toObject(); appearance.insert(field, value); invalid.insert("tabAppearance", appearance); }
+    const auto before = manager.tabAppearance();
     QSignalSpy changes(&manager, &WindowManager::layoutChanged);
-    QVERIFY(!manager.restoreLayout(invalid)); QCOMPARE(manager.saveLayout(), before); QCOMPARE(changes.size(), 0);
+    QVERIFY(!manager.settings().setValue("tabs." + field, value));
+    QCOMPARE(manager.tabAppearance(), before); QCOMPARE(changes.size(), 0);
 }
 
 void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
@@ -257,7 +261,8 @@ void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
     QVERIFY(!manager.execute("presentation.toggleWheelExpandRows")); QVERIFY(manager.tabAppearance().wheelExpandRows);
     QVERIFY(manager.execute("presentation.toggleMultiline")); QVERIFY(manager.tabAppearance().wheelExpandRows);
     QVERIFY(manager.execute("presentation.toggleMultiline"));
-    TabAppearance parsed; QVERIFY(parseTabAppearance(tabAppearanceToJson(manager.tabAppearance()), parsed));
+    WindowManager restored; QVERIFY(restored.settings().load(tabSettings(manager)).isEmpty());
+    const auto parsed = restored.tabAppearance();
     QVERIFY(!parsed.multiline); QVERIFY(parsed.wheelExpandRows);
     QVERIFY(manager.execute("presentation.setCentralPlacement", {{"position", "bottom"}}));
     QCOMPARE(manager.tabAppearance().centralPlacement, TabBarPlacement::Bottom);
@@ -268,9 +273,9 @@ void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
 void TabAppearanceTest::namedChoicesAndWidthLimitsRoundTrip()
 {
     const auto roundTrips = [](const TabAppearance& appearance, const char* field, const QJsonValue& stored) {
-        const auto json = tabAppearanceToJson(appearance);
-        TabAppearance parsed;
-        return json.value(field) == stored && parseTabAppearance(json, parsed) && parsed == appearance;
+        WindowManager manager, restored;
+        return manager.setTabAppearance(appearance) && manager.settings().value(QStringLiteral("tabs.") + field) == stored
+            && restored.settings().load(tabSettings(manager)).isEmpty() && restored.tabAppearance() == appearance;
     };
     for (const auto& [sizing, name] : {std::pair{StickyTabSizing::Normal, "normal"}, std::pair{StickyTabSizing::Compact, "compact"},
                                       std::pair{StickyTabSizing::Shrink, "shrink"}}) {
@@ -307,15 +312,18 @@ void TabAppearanceTest::omittedFieldsUseTheirOwnDefaults()
         &TabAppearance::clipSidebarTitles, &TabAppearance::stickyTabsOnSeparateRow})
         changed.*flag = !(changed.*flag);
     changed.colors.removeLast();
-    const auto complete = tabAppearanceToJson(changed), defaults = tabAppearanceToJson(TabAppearance{});
+    WindowManager manager;
+    const auto defaults = tabSettings(manager);
+    QVERIFY(manager.setTabAppearance(changed));
+    const auto complete = tabSettings(manager);
     for (const auto& field : complete.keys()) {
         QVERIFY2(complete.value(field) != defaults.value(field), qPrintable(field));
         auto omitted = complete; omitted.remove(field);
         auto expected = complete; expected.insert(field, defaults.value(field));
-        TabAppearance parsed; QVERIFY2(parseTabAppearance(omitted, parsed), qPrintable(field));
-        QCOMPARE(tabAppearanceToJson(parsed), expected);
+        QVERIFY2(manager.settings().load(omitted).isEmpty(), qPrintable(field));
+        QCOMPARE(tabSettings(manager), expected);
     }
-    TabAppearance parsed; QVERIFY(parseTabAppearance(QJsonObject{}, parsed)); QCOMPARE(parsed, TabAppearance{});
+    QVERIFY(manager.settings().load({}).isEmpty()); QCOMPARE(manager.tabAppearance(), TabAppearance{});
 }
 
 QTEST_MAIN(TabAppearanceTest)

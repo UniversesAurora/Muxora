@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "user_preferences.hpp"
+#include <window_system/window_manager.hpp>
+#include <QJsonArray>
 
 #include "common/user_directory.hpp"
 
@@ -34,6 +36,9 @@ void registerCommands(CommandRegistry& commands)
 class UserPreferencesTest final : public QObject {
     Q_OBJECT
 private slots:
+    void windowSettings_data();
+    void windowSettings();
+    void invalidWindowSettingsUseDefaults();
     void languageIsIndependentAndPreservesOtherSettings();
     void interfaceChoicesPersistIndependentlyOfLayouts();
     void malformedSettingsAreNotOverwritten();
@@ -55,6 +60,95 @@ private slots:
     void removalRulesMatchExplicitArguments_data();
     void removalRulesMatchExplicitArguments();
 };
+
+void UserPreferencesTest::windowSettings_data()
+{
+    QTest::addColumn<QString>("id");
+    QTest::addColumn<QJsonValue>("stored");
+    using Check = std::function<bool(const WindowManager&)>;
+    QTest::addColumn<Check>("matches");
+    const auto row = [](const char* id, QJsonValue stored, auto field, auto expected) {
+        QTest::newRow(id) << QString::fromLatin1(id) << stored << Check([=](const WindowManager& manager) {
+            if constexpr (std::is_invocable_v<decltype(field), WindowBehavior>) return manager.behavior().*field == expected;
+            else return manager.tabAppearance().*field == expected;
+        });
+    };
+    row("window.inputMethodScope", "pane", &WindowBehavior::inputMethodScope, InputMethodScope::Pane);
+    row("window.newTabPosition", "beginning", &WindowBehavior::newTabPosition, NewTabPosition::Beginning);
+    row("window.dragOutsideKind", "workbench", &WindowBehavior::dragOutsideKind, WindowKind::Workbench);
+    row("window.closeEmptyWorkbench", true, &WindowBehavior::closeEmptyWorkbench, true);
+    row("window.revealDuringDrag", false, &WindowBehavior::revealDuringDrag, false);
+    row("window.revealDelayMs", 900, &WindowBehavior::revealDelayMs, 900);
+    row("window.hideSingleTabWorkbench", true, &WindowBehavior::hideSingleTabWorkbench, true);
+    row("window.hideSingleTabFloating", false, &WindowBehavior::hideSingleTabFloating, false);
+    row("window.hideToolbarOptionsWhenLocked", true, &WindowBehavior::hideToolbarOptionsWhenLocked, true);
+    row("window.captionButtonOrder", "macos", &WindowBehavior::captionButtonOrder, CaptionButtonOrder::MacOS);
+    row("window.zenFullscreenMode", "group", &WindowBehavior::zenFullscreenMode, ViewMode::GroupFullscreen);
+    row("tabs.centralPlacement", "left", &TabAppearance::centralPlacement, TabBarPlacement::Left);
+    row("tabs.pinnedPlacement", "right", &TabAppearance::pinnedPlacement, TabBarPlacement::Right);
+    row("tabs.verticalTabWidth", 201, &TabAppearance::verticalTabWidth, 201);
+    row("tabs.multiline", true, &TabAppearance::multiline, true);
+    row("tabs.showAllRows", false, &TabAppearance::showAllRows, false);
+    row("tabs.stickyMultiline", true, &TabAppearance::stickyMultiline, true);
+    row("tabs.stickyShowAllRows", false, &TabAppearance::stickyShowAllRows, false);
+    row("tabs.rowExpansion", "push", &TabAppearance::rowExpansion, TabRowExpansion::Push);
+    row("tabs.wheelExpandRows", true, &TabAppearance::wheelExpandRows, true);
+    row("tabs.showIcons", false, &TabAppearance::showIcons, false);
+    row("tabs.showNewTabButton", false, &TabAppearance::showNewTabButton, false);
+    row("tabs.showNumbers", true, &TabAppearance::showNumbers, true);
+    row("tabs.showGroupNames", false, &TabAppearance::showGroupNames, false);
+    row("tabs.showSidebarIcons", true, &TabAppearance::showSidebarIcons, true);
+    row("tabs.showSidebarNumbers", true, &TabAppearance::showSidebarNumbers, true);
+    row("tabs.clipTitles", true, &TabAppearance::clipTitles, true);
+    row("tabs.maximumTitleWidth", 137, &TabAppearance::maximumTitleWidth, 137);
+    row("tabs.clipSidebarTitles", true, &TabAppearance::clipSidebarTitles, true);
+    row("tabs.maximumSidebarTitleWidth", 243, &TabAppearance::maximumSidebarTitleWidth, 243);
+    row("tabs.stickySizing", "shrink", &TabAppearance::stickySizing, StickyTabSizing::Shrink);
+    row("tabs.shrinkStickyTitleWidth", 91, &TabAppearance::shrinkStickyTitleWidth, 91);
+    row("tabs.stickyTabsOnSeparateRow", true, &TabAppearance::stickyTabsOnSeparateRow, true);
+    row("tabs.preventStickyClose", "mouse", &TabAppearance::preventStickyClose, StickyTabCloseGuard::Mouse);
+    row("tabs.colors", QJsonArray{}, &TabAppearance::colors, QVector<TabColorPreset>{});
+}
+
+void UserPreferencesTest::windowSettings()
+{
+    QFETCH(QString, id);
+    QFETCH(QJsonValue, stored);
+    using Check = std::function<bool(const WindowManager&)>;
+    QFETCH(Check, matches);
+    QTemporaryDir root; QVERIFY(root.isValid());
+    const auto path = root.filePath("settings.json");
+    QVERIFY(write(path, QJsonDocument(QJsonObject{{id, stored}}).toJson()));
+    {
+        WindowManager manager;
+        QVERIFY(!matches(manager));
+        muxora::UserPreferences preferences(root.path());
+        preferences.keep(manager.settings());
+        QVERIFY2(matches(manager), qPrintable(preferences.diagnostic()));
+        manager.setBehavior({});
+        QVERIFY(manager.setTabAppearance({}));
+        QVERIFY(!matches(manager));
+        QVERIFY(!read(path).contains(id.toUtf8()));
+        QVERIFY(manager.settings().setValue(id, stored));
+    }
+    WindowManager restarted;
+    muxora::UserPreferences preferences(root.path());
+    preferences.keep(restarted.settings());
+    QVERIFY2(matches(restarted), qPrintable(preferences.diagnostic()));
+}
+
+void UserPreferencesTest::invalidWindowSettingsUseDefaults()
+{
+    QTemporaryDir root; QVERIFY(root.isValid());
+    QVERIFY(write(root.filePath("settings.json"), R"({"window.revealDelayMs":199,"tabs.showIcons":0,"tabs.colors":[{}],"tabs.stickySizing":"small"})"));
+    WindowManager manager;
+    muxora::UserPreferences preferences(root.path());
+    preferences.keep(manager.settings());
+    QCOMPARE(manager.behavior().revealDelayMs, WindowBehavior{}.revealDelayMs);
+    QCOMPARE(manager.tabAppearance(), TabAppearance{});
+    for (const auto* id : {"window.revealDelayMs", "tabs.showIcons", "tabs.colors", "tabs.stickySizing"})
+        QVERIFY2(preferences.diagnostic().contains(id), id);
+}
 
 void UserPreferencesTest::languageIsIndependentAndPreservesOtherSettings()
 {
@@ -433,5 +527,5 @@ void UserPreferencesTest::removalRulesMatchExplicitArguments()
     QCOMPARE(restored.bindings("test.first"), expected);
 }
 
-QTEST_GUILESS_MAIN(UserPreferencesTest)
+QTEST_MAIN(UserPreferencesTest)
 #include "user_preferences_test.moc"

@@ -39,10 +39,10 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
   "terminal.fontSize": 12,
   "workbench.colorTheme": "muxora-violet",
   "window.restoreLayout": true,
-  "window.tabDragOutsideMode": "floating",
-  "window.emptyWorkbenchAction": "keep",
-  "window.dragReveal.enabled": true,
-  "window.dragReveal.delayMs": 500,
+  "window.dragOutsideKind": "floating",
+  "window.closeEmptyWorkbench": false,
+  "window.revealDuringDrag": true,
+  "window.revealDelayMs": 500,
   "window.newTabPosition": "afterActive",
   "terminal.markMode.defaultKeymap": "vim",
 }
@@ -123,7 +123,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 ]
 ```
 
-单标签只保存 `colorId`，不复制整套预设。`tab.color.set` 的 `color` 参数为空时恢复默认；未知 ID 拒绝设置。颜色列表更换后不能按数组位置误关联到其他颜色，找不到原 ID 时使用主题默认显示。颜色列表和标签选择随布局快照恢复，校验失败须在替换现有内容前返回错误。
+单标签只保存 `colorId`，不复制整套预设。`tab.color.set` 的 `color` 参数为空时恢复默认；未知 ID 拒绝设置。颜色列表更换后不能按数组位置误关联到其他颜色，找不到原 ID 时使用主题默认显示。标签的选择随布局恢复。
 
 分割标签组以 `GroupId` 管理，支持六种排序、整组方向移动、移到已有窗口和关闭组。排序使用名称、打开次序和访问次序，不通过重建标签或业务内容完成重排。同一条标签栏里给标签归类的标签夹见 [标签栏设计 §12](tab-strip-design.md#12-标签夹)，它的名称、颜色和折叠状态随布局保存，不另设保存或恢复关闭标签夹的文件。
 
@@ -176,7 +176,7 @@ V0 的显示／交互设置层次为：内置默认 → 全局用户设置 → �
 
 编辑中的损坏文件保留原文，报告位置，继续使用最近有效快照；首次启动没有有效快照时使用内置默认值，并显示配置错误。不能自动覆盖用户文件来“修复”。自建会话的错误显示见[应用自建会话](data-storage-design.md#应用自建会话)。建立新连接时须使用当前有效的连接定义。
 
-布局这类状态文件也不能因为一处无效值整份丢掉。恢复失败时先把原文件复制一份放在旁边，再试着部分恢复：随布局保存的几类设置（标签外观、窗口行为、各栏默认显隐、默认工具条排布）逐类恢复成默认值，窗口和标签照常恢复；窗口和标签本身的结构无效时，才用默认布局启动。两种情况都在状态栏说明原因和副本的位置。设置迁到 `settings.json` 后，设置的逐项校验由设置注册表负责。
+布局这类状态文件也不能因为一处无效值整份丢掉。恢复失败时先把原文件复制一份放在旁边，再试着部分恢复：各栏默认显隐和默认工具条排布逐类恢复成默认值，窗口和标签照常恢复；窗口和标签本身的结构无效时，才用默认布局启动。两种情况都在状态栏说明原因和副本的位置。
 
 写入前复核文件版本／内容哈希，外部变化后重新加载并合并不冲突修改；同一字段冲突明确呈现，不能覆盖另一编辑者。V0 同一配置根的多个窗口共享一个应用进程、配置服务与写入者，再次启动将打开窗口的请求转交该进程；独立数据根可使用独立实例。文件锁与版本复核共同防止写入竞争，锁不替代对外部编辑器变化的检测。[QLockFile](https://doc.qt.io/qt-6/qlockfile.html)
 

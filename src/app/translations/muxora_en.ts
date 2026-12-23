@@ -717,14 +717,6 @@ Files and transfers are layout placeholders.</translation>
         </translation>
     </message>
     <message>
-        <source>tab appearance</source>
-        <translation>tab appearance</translation>
-    </message>
-    <message>
-        <source>window behavior</source>
-        <translation>window behavior</translation>
-    </message>
-    <message>
         <source>default bar visibility</source>
         <translation>default bar visibility</translation>
     </message>

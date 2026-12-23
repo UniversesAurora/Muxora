@@ -7,7 +7,7 @@
 namespace window_system {
 namespace {
 
-bool valid(const SettingDefinition& setting, const QJsonValue& value)
+bool valid(const SettingDefinition& setting, const QJsonValue& value, QString* error = nullptr)
 {
     using enum SettingDefinition::Kind;
     const auto inRange = [&] { return value.isDouble() && value.toDouble() >= setting.minimum && value.toDouble() <= setting.maximum; };
@@ -18,8 +18,14 @@ bool valid(const SettingDefinition& setting, const QJsonValue& value)
     case Integer: return inRange() && std::trunc(value.toDouble()) == value.toDouble();
     case Real: return inRange();
     case Toggle:
-    case Text:
-    case Json: return value.type() == setting.defaultValue.type();
+    case Text: return value.type() == setting.defaultValue.type();
+    case Json: {
+        if (value.type() != setting.defaultValue.type()) return false;
+        if (!setting.jsonError) return true;
+        const auto problem = setting.jsonError(value);
+        if (error) *error = problem;
+        return problem.isEmpty();
+    }
     }
     Q_UNREACHABLE_RETURN(false);
 }
@@ -28,7 +34,7 @@ bool valid(const SettingDefinition& setting, const QJsonValue& value)
 
 void SettingsRegistry::add(const SettingDefinition& definition)
 {
-    Q_ASSERT(!find(definition.id) && valid(definition, definition.defaultValue));
+    Q_ASSERT_X(!find(definition.id) && valid(definition, definition.defaultValue), "SettingsRegistry::add", qPrintable(definition.id));
     definitions_ << definition;
     values_.insert(definition.id, definition.defaultValue);
 }
@@ -70,13 +76,21 @@ QStringList SettingsRegistry::invalid(const QJsonObject& own) const
     return result;
 }
 
-bool SettingsRegistry::setValue(const QString& id, const QJsonValue& value)
+bool SettingsRegistry::setValue(const QString& id, const QJsonValue& value, QString* error)
 {
-    const auto* setting = find(id);
-    if (!setting || !valid(*setting, value)) return false;
-    if (values_.value(id) == value) return true;
-    values_.insert(id, value);
-    emit changed({id});
+    return setValues({{id, value}}, error);
+}
+
+bool SettingsRegistry::setValues(const QJsonObject& changes, QString* error)
+{
+    QStringList different;
+    for (auto it = changes.begin(); it != changes.end(); ++it) {
+        const auto* setting = find(it.key());
+        if (!setting || !valid(*setting, *it, error)) return false;
+        if (values_.value(it.key()) != *it) different << it.key();
+    }
+    for (const auto& id : different) values_.insert(id, changes.value(id));
+    if (!different.isEmpty()) emit changed(different);
     return true;
 }
 

@@ -6,7 +6,6 @@
 #include "chrome/strip_layout_state.hpp"
 #include "size_limits.hpp"
 #include "view_state_p.hpp"
-#include "style/tab_appearance_p.hpp"
 #include <QEvent>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -126,23 +125,6 @@ QString toolbarKindKey(WindowKind kind)
     return kind == WindowKind::Workbench ? QStringLiteral("workbench") : QStringLiteral("floating");
 }
 
-QString captionButtonOrderKey(CaptionButtonOrder order)
-{
-    switch (order) {
-    case CaptionButtonOrder::Windows: return QStringLiteral("windows");
-    case CaptionButtonOrder::Reversed: return QStringLiteral("reversed");
-    case CaptionButtonOrder::MacOS: return QStringLiteral("macos");
-    }
-    return QStringLiteral("windows");
-}
-
-std::optional<CaptionButtonOrder> captionButtonOrderFromKey(const QString& key)
-{
-    for (const auto order : {CaptionButtonOrder::Windows, CaptionButtonOrder::Reversed, CaptionButtonOrder::MacOS})
-        if (captionButtonOrderKey(order) == key) return order;
-    return std::nullopt;
-}
-
 OperationResult validateToolbarKinds(const QJsonValue& value)
 {
     if (value.isUndefined()) return {true, {}};
@@ -242,16 +224,7 @@ QJsonObject WindowManager::saveViewLayout() const
         if (d->toolbarProfiles.contains(kind)) profiles.insert(toolbarKindKey(kind), d->toolbarProfiles.value(kind));
     return {{"schemaVersion", 1}, {"windows", windows}, {"panes", panes},
         {"toolbarProfiles", profiles},
-        {"visibilityProfiles", visibilityProfilesToJson(d->visibilityProfiles)},
-        {"tabAppearance", tabAppearanceToJson(d->appearance)},
-        {"behavior", QJsonObject{{"inputMethodScope", inputMethodScopeKey(d->behavior.inputMethodScope)},
-            {"dragOutsideFloating", d->behavior.dragOutsideKind == WindowKind::Floating},
-            {"closeEmptyWorkbench", d->behavior.closeEmptyWorkbench}, {"revealDuringDrag", d->behavior.revealDuringDrag},
-            {"revealDelayMs", d->behavior.revealDelayMs}, {"newTabPosition", int(d->behavior.newTabPosition)},
-            {"hideSingleTabWorkbench", d->behavior.hideSingleTabWorkbench}, {"hideSingleTabFloating", d->behavior.hideSingleTabFloating},
-            {"hideToolbarOptionsWhenLocked", d->behavior.hideToolbarOptionsWhenLocked},
-            {"captionButtonOrder", captionButtonOrderKey(d->behavior.captionButtonOrder)},
-            {"zenFullscreenMode", int(d->behavior.zenFullscreenMode)}}}};
+        {"visibilityProfiles", visibilityProfilesToJson(d->visibilityProfiles)}};
 }
 OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
 {
@@ -259,9 +232,6 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     if (snapshot.value("schemaVersion").toInt() != 1) return {false, QCoreApplication::translate("WindowSystem", "Invalid layout version")};
     LayoutModel candidate;
     const auto parsed = candidate.fromJson(snapshot.value("model").toObject()); if (!parsed) return parsed;
-    TabAppearance restoredAppearance;
-    const auto parsedAppearance = parseTabAppearance(snapshot.value("tabAppearance"), restoredAppearance);
-    if (!parsedAppearance) return parsedAppearance;
     QHash<WindowKind, BarVisibility> restoredVisibilityProfiles;
     QHash<WindowId, QHash<WindowKind, BarVisibility>> restoredWindowVisibility;
     if (!snapshot.value("visibilityProfiles").isObject() || !snapshot.value("toolbarProfiles").isObject())
@@ -276,43 +246,6 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
         if (profiles.contains(toolbarKindKey(kind))) restoredProfiles.insert(kind, profiles.value(toolbarKindKey(kind)).toObject());
     QHash<WindowId, QJsonObject> restoredCurrentStrips;
     QHash<WindowId, QJsonObject> restoredInactiveStrips;
-    WindowBehavior restoredBehavior;
-    const auto settings = snapshot.value("behavior").toObject();
-    const auto inputScope = settings.value("inputMethodScope");
-    if (!inputScope.isUndefined()) {
-        const auto parsedScope = inputMethodScopeFromKey(inputScope.toString());
-        if (!inputScope.isString() || !parsedScope)
-            return {false, QCoreApplication::translate("WindowSystem", "Invalid input method scope")};
-        restoredBehavior.inputMethodScope = *parsedScope;
-    }
-    for (const auto key : {"hideSingleTabWorkbench", "hideSingleTabFloating"})
-        if (settings.contains(key) && !settings.value(key).isBool()) return {false, QCoreApplication::translate("WindowSystem", "Invalid single-tab bar visibility setting")};
-    restoredBehavior.hideSingleTabWorkbench = settings.value("hideSingleTabWorkbench").toBool(false);
-    restoredBehavior.hideSingleTabFloating = settings.value("hideSingleTabFloating").toBool(true);
-    if (settings.contains("hideToolbarOptionsWhenLocked") && !settings.value("hideToolbarOptionsWhenLocked").isBool())
-        return {false, QCoreApplication::translate("WindowSystem", "Invalid toolbar options visibility setting")};
-    restoredBehavior.hideToolbarOptionsWhenLocked = settings.value("hideToolbarOptionsWhenLocked").toBool(false);
-    const auto captionOrder = settings.value("captionButtonOrder");
-    if (!captionOrder.isUndefined()) {
-        const auto parsedOrder = captionButtonOrderFromKey(captionOrder.toString());
-        if (!captionOrder.isString() || !parsedOrder)
-            return {false, QCoreApplication::translate("WindowSystem", "Invalid window control button order setting")};
-        restoredBehavior.captionButtonOrder = *parsedOrder;
-    }
-    const auto position = settings.value("newTabPosition");
-    if (!position.isUndefined() && (!position.isDouble() || position.toDouble() != position.toInt(-1)
-        || position.toInt(-1) < int(NewTabPosition::Beginning) || position.toInt(-1) > int(NewTabPosition::End)))
-        return {false, QCoreApplication::translate("WindowSystem", "Invalid new tab position")};
-    restoredBehavior.newTabPosition = NewTabPosition(position.toInt(int(NewTabPosition::AfterActive)));
-    const auto zenMode = settings.value("zenFullscreenMode");
-    if (!zenMode.isUndefined() && (!zenMode.isDouble() || zenMode.toDouble() != zenMode.toInt(-1)
-        || !validZenFullscreenMode(ViewMode(zenMode.toInt(-1)))))
-        return {false, QCoreApplication::translate("WindowSystem", "Invalid Zen fullscreen type")};
-    restoredBehavior.zenFullscreenMode = ViewMode(zenMode.toInt(int(ViewMode::WindowFullscreen)));
-    restoredBehavior.dragOutsideKind = settings.value("dragOutsideFloating").toBool(true) ? WindowKind::Floating : WindowKind::Workbench;
-    restoredBehavior.closeEmptyWorkbench = settings.value("closeEmptyWorkbench").toBool();
-    restoredBehavior.revealDuringDrag = settings.value("revealDuringDrag").toBool(true);
-    restoredBehavior.revealDelayMs = qBound(200, settings.value("revealDelayMs").toInt(500), 2000);
     for (const auto& entry : snapshot.value("windows").toArray()) {
         const auto object = entry.toObject();
         for (auto field = object.begin(); field != object.end(); ++field)
@@ -414,10 +347,8 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     auto unblock = qScopeGuard([self, previouslyBlocked] { if (self) self->blockSignals(previouslyBlocked); });
     d->drag->releaseForMutation();
     d->descriptors = descriptors; d->model = std::move(candidate);
-    d->options.clear(); d->viewStates.clear(); d->behavior = restoredBehavior;
+    d->options.clear(); d->viewStates.clear();
     d->inputMethods.reset();
-    d->inputMethods.setScope(restoredBehavior.inputMethodScope);
-    d->appearance = std::move(restoredAppearance);
     d->toolbarProfiles = std::move(restoredProfiles);
     d->visibilityProfiles = std::move(restoredVisibilityProfiles);
     d->windowVisibility = std::move(restoredWindowVisibility); d->visibilityKinds.clear();

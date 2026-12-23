@@ -214,7 +214,13 @@ void ViewStateTest::zenPreservesPreferencesAndShowRestoresThem()
     QVERIFY(manager.setViewMode(first.window, mode));
     QVERIFY(manager.setViewMode(second.window, mode));
     QVERIFY(setBar(manager, first.window, bar, false));
-    const auto behavior = manager.saveLayout().value("behavior");
+    const auto behavior = [&] {
+        QJsonObject values;
+        for (const auto& setting : manager.settings().definitions())
+            if (setting.id.startsWith("window.")) values.insert(setting.id, manager.settings().value(setting.id));
+        return values;
+    };
+    const auto preferencesBeforeZen = behavior();
     const auto preferences = manager.preferredBarVisibility(first.window);
     const auto before = manager.barVisibility(first.window);
     const auto otherBefore = manager.barVisibility(second.window);
@@ -224,7 +230,7 @@ void ViewStateTest::zenPreservesPreferencesAndShowRestoresThem()
     QVERIFY(!manager.toolbarsVisible(first.window)); QVERIFY(!manager.statusBarVisible(first.window));
     QVERIFY(setBar(manager, first.window, bar, false));
     QVERIFY(manager.zenMode(first.window));
-    QCOMPARE(manager.saveLayout().value("behavior"), behavior);
+    QCOMPARE(behavior(), preferencesBeforeZen);
     QCOMPARE(manager.preferredBarVisibility(first.window), preferences);
     QCOMPARE(manager.barVisibility(second.window), otherBefore);
     QVERIFY(manager.setZenMode(first.window, false));
@@ -479,7 +485,7 @@ void ViewStateTest::invalidToolbarResetsLeaveTheLayoutUnchanged()
 }
 
 // The order is saved with the other window behavior and restored exactly;
-// unknown values are rejected, and a layout without it keeps the default.
+// unknown values are rejected, and a file without it keeps the default.
 void ViewStateTest::captionButtonOrderIsSavedWithTheBehavior()
 {
     WindowManager manager;
@@ -489,22 +495,17 @@ void ViewStateTest::captionButtonOrderIsSavedWithTheBehavior()
         {CaptionButtonOrder::Reversed, "reversed"}, {CaptionButtonOrder::MacOS, "macos"}, {CaptionButtonOrder::Windows, "windows"}};
     for (const auto& expected : orders) {
         auto behavior = manager.behavior(); behavior.captionButtonOrder = expected.order; manager.setBehavior(behavior);
-        const auto snapshot = manager.saveLayout();
-        QCOMPARE(snapshot.value("behavior").toObject().value("captionButtonOrder").toString(), QString::fromLatin1(expected.key));
+        const auto order = manager.settings().value("window.captionButtonOrder");
+        QCOMPARE(order.toString(), QString::fromLatin1(expected.key));
         WindowManager restored;
-        QVERIFY(restored.restoreLayout(snapshot).ok);
+        QVERIFY(restored.settings().setValue("window.captionButtonOrder", order));
         QCOMPARE(restored.behavior().captionButtonOrder, expected.order);
     }
     for (const QJsonValue& value : {QJsonValue("mac"), QJsonValue(true), QJsonValue(2)}) {
-        auto invalid = manager.saveLayout(); auto settings = invalid.value("behavior").toObject();
-        settings.insert("captionButtonOrder", value); invalid.insert("behavior", settings);
-        WindowManager rejected;
-        QVERIFY(!rejected.restoreLayout(invalid).ok);
+        QVERIFY(!manager.settings().setValue("window.captionButtonOrder", value));
     }
-    auto missing = manager.saveLayout(); auto settings = missing.value("behavior").toObject();
-    settings.remove("captionButtonOrder"); missing.insert("behavior", settings);
     WindowManager restored;
-    QVERIFY(restored.restoreLayout(missing).ok);
+    QVERIFY(restored.settings().load({}).isEmpty());
     QCOMPARE(restored.behavior().captionButtonOrder, CaptionButtonOrder::Windows);
 }
 
@@ -712,22 +713,24 @@ void ViewStateTest::zenDefaultScopePersistsAndRejectsInvalidValues()
     QCOMPARE(manager.behavior().zenFullscreenMode, ViewMode::WindowFullscreen);
     auto behavior = manager.behavior(); behavior.zenFullscreenMode = ViewMode::PaneFullscreen; manager.setBehavior(behavior);
     auto snapshot = manager.saveLayout();
-    QCOMPARE(snapshot.value("behavior").toObject().value("zenFullscreenMode"), QJsonValue(int(ViewMode::PaneFullscreen)));
+    const auto modeKey = manager.settings().value("window.zenFullscreenMode");
+    QCOMPARE(modeKey, QJsonValue("pane"));
     WindowManager restored;
+    QVERIFY(restored.settings().setValue("window.zenFullscreenMode", modeKey));
     QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(restored.behavior().zenFullscreenMode, ViewMode::PaneFullscreen);
     const auto valid = restored.saveLayout();
     for (const auto& value : {QJsonValue(0), QJsonValue(99), QJsonValue(-1), QJsonValue(1.5), QJsonValue(true), QJsonValue("paneFullscreen"), QJsonValue(QJsonValue::Null)}) {
-        auto invalid = snapshot; auto settings = invalid.value("behavior").toObject();
-        settings.insert("zenFullscreenMode", value); invalid.insert("behavior", settings);
-        QVERIFY(!restored.restoreLayout(invalid));
+        QVERIFY(!restored.settings().setValue("window.zenFullscreenMode", value));
+        QCOMPARE(restored.behavior().zenFullscreenMode, ViewMode::PaneFullscreen);
         QCOMPARE(restored.saveLayout(), valid);
     }
     for (const auto mode : {ViewMode::Normal, ViewMode(99)}) {
         auto invalid = manager.behavior(); invalid.zenFullscreenMode = mode; const auto before = manager.saveLayout();
         manager.setBehavior(invalid); QCOMPARE(manager.saveLayout(), before);
+        QCOMPARE(manager.behavior().zenFullscreenMode, ViewMode::PaneFullscreen);
     }
-    auto settings = snapshot.value("behavior").toObject(); settings.remove("zenFullscreenMode"); snapshot.insert("behavior", settings);
+    QVERIFY(restored.settings().load({}).isEmpty());
     QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(restored.behavior().zenFullscreenMode, ViewMode::WindowFullscreen);
     QVERIFY(restored.model().tab(fixture.tab));

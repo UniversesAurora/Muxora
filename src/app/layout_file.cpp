@@ -18,24 +18,18 @@ namespace {
 struct Section {
     const char* key;
     const char* name;
-    QJsonValue empty; // What the restore accepts as "use the defaults".
 };
 
 // Settings saved with the layout. Each can be reset on its own without
 // touching the windows and tabs.
 const Section sections[] = {
-    {"tabAppearance", QT_TRANSLATE_NOOP("Muxora", "tab appearance"), QJsonValue::Undefined},
-    {"behavior", QT_TRANSLATE_NOOP("Muxora", "window behavior"), QJsonValue::Undefined},
-    {"visibilityProfiles", QT_TRANSLATE_NOOP("Muxora", "default bar visibility"), QJsonObject{}},
-    {"toolbarProfiles", QT_TRANSLATE_NOOP("Muxora", "default toolbar layout"), QJsonObject{}},
+    {"visibilityProfiles", QT_TRANSLATE_NOOP("Muxora", "default bar visibility")},
+    {"toolbarProfiles", QT_TRANSLATE_NOOP("Muxora", "default toolbar layout")},
 };
 
 QJsonObject withDefaults(QJsonObject snapshot, const QVector<const Section*>& reset)
 {
-    for (const auto* section : reset) {
-        if (section->empty.isUndefined()) snapshot.remove(QLatin1String(section->key));
-        else snapshot.insert(QLatin1String(section->key), section->empty);
-    }
+    for (const auto* section : reset) snapshot.insert(QLatin1String(section->key), QJsonObject{});
     return snapshot;
 }
 

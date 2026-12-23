@@ -38,11 +38,8 @@ private slots:
     {
         QFETCH(QString, id); QFETCH(QJsonObject, appearance); QFETCH(bool, enabled);
         WindowManager manager;
-        auto json = tabAppearanceToJson(manager.tabAppearance());
-        for (auto it = appearance.begin(); it != appearance.end(); ++it) json.insert(it.key(), it.value());
-        TabAppearance next;
-        QVERIFY(parseTabAppearance(json, next));
-        QVERIFY(manager.setTabAppearance(next));
+        for (auto it = appearance.begin(); it != appearance.end(); ++it)
+            QVERIFY(manager.settings().setValue("tabs." + it.key(), it.value()));
         const auto settings = describeSettings(&manager, [] { return WindowId{}; });
         const auto setting = std::find_if(settings.cbegin(), settings.cend(), [&](const auto& value) { return value.id == id; });
         QVERIFY(setting != settings.cend());

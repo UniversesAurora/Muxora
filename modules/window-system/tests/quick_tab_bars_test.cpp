@@ -204,6 +204,7 @@ private slots:
         w.manager.setBehavior(behavior);
         QTRY_COMPARE(w.strips(root), 0); QTRY_COMPARE(w.strips(floating), 1);
         Workspace restored;
+        restored.manager.setBehavior(behavior);
         QVERIFY(restored.manager.restoreLayout(w.manager.saveLayout()));
         QVERIFY(restored.manager.behavior().hideSingleTabWorkbench); QVERIFY(!restored.manager.behavior().hideSingleTabFloating);
         QTRY_COMPARE(restored.strips(root), 0); QTRY_COMPARE(restored.strips(floating), 1);

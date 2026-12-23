@@ -5,25 +5,6 @@
 **阶段约束**：
 
 - 每类数据放在哪个文件按 [数据存放](../design/data-storage-design.md#现有数据) 的表格。
-- 设置 ID 沿用现有设置页已经显示的 ID，不改名：
-
-  | 现有 ID | 对应字段 |
-  | --- | --- |
-  | `workbench.language` | 界面语言（已在 `settings.json`） |
-  | `window.dragOutsideKind` | `WindowBehavior::dragOutsideKind` |
-  | `window.closeEmptyWorkbench` | `closeEmptyWorkbench` |
-  | `window.revealDuringDrag` | `revealDuringDrag` |
-  | `window.revealDelayMs` | `revealDelayMs` |
-  | `window.newTabPosition` | `newTabPosition` |
-  | `window.inputMethodScope` | `inputMethodScope` |
-  | `window.hideSingleTabWorkbench` | `hideSingleTabWorkbench` |
-  | `window.hideSingleTabFloating` | `hideSingleTabFloating` |
-  | `window.hideToolbarOptionsWhenLocked` | `hideToolbarOptionsWhenLocked` |
-  | `window.zenFullscreenMode` | `zenFullscreenMode` |
-  | `window.captionButtonOrder` | `captionButtonOrder` |
-  | [标签外观设置](../design/settings-and-commands-design.md#31-标签外观与颜色) 中的 `tabs.*` | `TabAppearance` 各字段；包括普通／置顶段独立的多行、显示所有行及共用的展开方式 |
-  | `window.visibility.*` | 四栏显隐（属于窗口状态，见 4.4） |
-
 - 模块不读写文件。注册表只保存“值”和“是否修改过”，由宿主负责持久化。
 - 设置与布局的读写同步切换，遵守 [当前配置格式约束](../code.md)。
 
@@ -38,24 +19,6 @@
 3. 单独恢复默认值。
 
 **测试**：拒绝后值和文件都是原来的；等确认时再改一次，前一次的确认作废。
-
----
-
-## 4.2 模块设置接入注册表
-
-**目标**：窗口行为与标签外观以注册表为唯一来源；现有 `setBehavior()`、`setTabAppearance()` API 保持可用。
-
-**涉及文件**：新建 `src/settings/builtin_settings.cpp`（模块设置的声明表）；`window_manager.cpp`（构造、`setBehavior`、`setTabAppearance`）；`style/tab_appearance.cpp`；测试 `tests/pane_settings_test.cpp`、`tests/tab_appearance_test.cpp`。
-
-**实现**：
-
-1. `registerBuiltInSettings(SettingsRegistry&)` 按本阶段开头的表格声明全部设置，默认值取自 `WindowBehavior{}`、`TabAppearance{}`；`title`、`description` 使用设置页现有的翻译文字（直接搬过来，保证翻译不丢）。
-2. 同步方向：
-   - 注册表变化 → 处理函数根据变化的 ID 重建 `WindowBehavior`／`TabAppearance`，调用内部的 `applyBehavior()`／`applyTabAppearance()`（即现有 `setBehavior()`、`setTabAppearance()` 的实现体）。
-   - 宿主调用 `setBehavior()` → 把各字段写入注册表（批量），再由处理函数应用。用一个“正在同步”标志防止循环。
-3. 现有 `revealDelayMs` 的 `qBound(200, …, 2000)` 改为注册表的 `minimum`／`maximum`，行为一致：超出范围的值被拒绝而不是被截断——**这是行为变化**。为保持一致，`setBehavior()` 路径仍先截断再写入注册表；只有通过设置文件或设置页写入的非法值才被拒绝并报告。写进注释。
-
-**测试**：现有设置相关测试全部通过；新增 `behaviorApiAndRegistryStayInSync`（两个方向各改一次，另一边一致，且只应用一次）。
 
 ---
 
@@ -81,22 +44,9 @@
 
 ---
 
-## 4.4 应用持久化
+## 4.4 切换语言不用重新启动
 
-**涉及文件**：`src/app/user_preferences.{hpp,cpp}`、`src/app/main.cpp`、`modules/window-system/src/layout_persistence.cpp`、`src/app/tests/user_preferences_test.cpp`、`tools/tests/application-exit-test.ps1`（如需检查文件）。
-
-**实现**：
-
-1. 行为与标签外观值只由设置注册表及 `settings.json` 保存；同步从布局读写中移除对应字段，不导入旧布局或双写。
-2. 未指定的设置使用注册表默认值；布局恢复不修改全局设置。
-3. `window.visibility.*` 是逐窗口状态，继续随布局保存，不进入 `settings.json`；工具条排布同样留在布局里。
-4. 布局文件不再带行为和标签外观后，`src/app/layout_file.cpp` 的分类恢复只剩各栏默认显隐和默认工具条排布两类，同步删掉另外两类。
-5. 界面语言切换后立即换成新语言，不用重新启动：现在各处文字在创建时就定下来了，随 [8.27](phase-8-ui-quality.md#827-整体界面重做) 的新界面一起做。
-
-**测试**：
-
-- 设置缺省、覆盖及重启保持；布局中不写全局设置，恢复布局不改变已加载的注册表。
-- 部署夹具：`application-exit-test.ps1` 照常通过。
+界面语言切换后立即换成新语言：现在各处文字在创建时就定下来了，随 [8.27](phase-8-ui-quality.md#827-整体界面重做) 的新界面一起做。
 
 ---
 

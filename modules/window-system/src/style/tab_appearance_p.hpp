@@ -6,19 +6,13 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QStringList>
-#include <optional>
 
 namespace window_system {
 [[nodiscard]] const QStringList& tabBarPlacementNames();
 [[nodiscard]] const QStringList& tabRowExpansionNames();
-[[nodiscard]] QJsonObject tabAppearanceToJson(const TabAppearance& appearance);
-[[nodiscard]] OperationResult parseTabAppearance(const QJsonValue& value, TabAppearance& appearance);
-[[nodiscard]] bool validTabAppearance(const TabAppearance& appearance);
-// The settings and JSON names of a sizing; empty for an out-of-range value.
-[[nodiscard]] QString stickySizingName(StickyTabSizing sizing);
-[[nodiscard]] std::optional<StickyTabSizing> stickySizingFromName(const QString& name);
-[[nodiscard]] QString stickyCloseGuardName(StickyTabCloseGuard guard);
-[[nodiscard]] std::optional<StickyTabCloseGuard> stickyCloseGuardFromName(const QString& name);
+[[nodiscard]] QJsonArray tabColorsToJson(const QVector<TabColorPreset>& presets);
+[[nodiscard]] QString tabColorsError(const QJsonValue& palette);
+[[nodiscard]] QVector<TabColorPreset> tabColorsFromJson(const QJsonArray& palette);
 [[nodiscard]] inline bool guardsShortcut(StickyTabCloseGuard guard)
 {
     return guard == StickyTabCloseGuard::KeyboardAndMouse || guard == StickyTabCloseGuard::Keyboard;

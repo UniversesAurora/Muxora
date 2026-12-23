@@ -104,13 +104,13 @@ void TabCreationTest::settingRoundTripsAndOmissionDefaultsToAfterActive()
     auto behavior = manager.behavior(); behavior.newTabPosition = NewTabPosition::BeforeActive; manager.setBehavior(behavior);
     auto snapshot = manager.saveLayout();
     WindowManager restored;
+    QVERIFY(restored.settings().setValue("window.newTabPosition", manager.settings().value("window.newTabPosition")));
     QVERIFY(restored.restoreLayout(snapshot)); QCOMPARE(restored.behavior().newTabPosition, NewTabPosition::BeforeActive);
     for (const auto& wrong : {QJsonValue(-1), QJsonValue(4), QJsonValue(1.5), QJsonValue(true), QJsonValue("after"), QJsonValue(QJsonValue::Null)}) {
-        auto malformed = snapshot; auto behaviorRecord = malformed.value("behavior").toObject();
-        behaviorRecord.insert("newTabPosition", wrong); malformed.insert("behavior", behaviorRecord);
-        QVERIFY(!restored.restoreLayout(malformed)); QCOMPARE(restored.behavior().newTabPosition, NewTabPosition::BeforeActive);
+        QVERIFY(!restored.settings().setValue("window.newTabPosition", wrong));
+        QCOMPARE(restored.behavior().newTabPosition, NewTabPosition::BeforeActive);
     }
-    auto settings = snapshot.value("behavior").toObject(); settings.remove("newTabPosition"); snapshot.insert("behavior", settings);
+    QVERIFY(restored.settings().load({}).isEmpty());
     QVERIFY(restored.restoreLayout(snapshot)); QCOMPARE(restored.behavior().newTabPosition, NewTabPosition::AfterActive);
     const auto first = restored.context(window).tab; const auto second = add(restored, window, "Second");
     QVERIFY(restored.activateTab(first)); const auto inserted = add(restored, window, "After first");

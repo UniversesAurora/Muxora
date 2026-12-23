@@ -194,26 +194,25 @@ private slots:
         const auto& setting = *found;
         QCOMPARE(setting.kind, SettingDescription::Kind::Choice);
         QCOMPARE(setting.choices.size(), 6);
-        for (int index = 0; index != 6; ++index) QCOMPARE(setting.choices.at(index).value.toInt(), index);
-        QCOMPARE(setting.defaultValue.toInt(), int(InputMethodScope::Tab));
-        QCOMPARE(setting.read().toInt(), int(InputMethodScope::Tab));
+        for (int index = 0; index != 6; ++index) QCOMPARE(setting.choices.at(index).value.toString(), inputMethodScopeKey(InputMethodScope(index)));
+        QCOMPARE(setting.defaultValue.toString(), inputMethodScopeKey(InputMethodScope::Tab));
+        QCOMPARE(setting.read().toString(), inputMethodScopeKey(InputMethodScope::Tab));
         for (int index = 0; index != 6; ++index) {
-            QVERIFY(setting.write(index));
+            QVERIFY(setting.write(setting.choices.at(index).value));
             QCOMPARE(manager.behavior().inputMethodScope, InputMethodScope(index));
-            auto saved = manager.saveLayout();
-            QCOMPARE(saved["behavior"].toObject()["inputMethodScope"].toString(), inputMethodScopeKey(InputMethodScope(index)));
+            const auto saved = manager.settings().value("window.inputMethodScope");
+            QCOMPARE(saved.toString(), inputMethodScopeKey(InputMethodScope(index)));
             WindowManager restored;
-            QVERIFY(restored.restoreLayout(saved));
+            QVERIFY(restored.settings().setValue("window.inputMethodScope", saved));
             QCOMPARE(restored.behavior().inputMethodScope, InputMethodScope(index));
             auto behavior = manager.behavior(); behavior.inputMethodScope = InputMethodScope((index + 1) % 6);
             manager.setBehavior(behavior);
-            QCOMPARE(setting.read().toInt(), (index + 1) % 6);
+            QCOMPARE(setting.read().toString(), inputMethodScopeKey(InputMethodScope((index + 1) % 6)));
         }
         for (const auto& invalid : {QJsonValue("invalid"), QJsonValue(4), QJsonValue(true), QJsonValue(QJsonObject{})}) {
-            auto saved = manager.saveLayout(); auto behavior = saved["behavior"].toObject();
-            behavior["inputMethodScope"] = invalid; saved["behavior"] = behavior;
-            const auto previous = manager.saveLayout();
-            QVERIFY(!manager.restoreLayout(saved)); QCOMPARE(manager.saveLayout(), previous);
+            const auto previous = manager.behavior().inputMethodScope;
+            QVERIFY(!manager.settings().setValue("window.inputMethodScope", invalid));
+            QCOMPARE(manager.behavior().inputMethodScope, previous);
         }
     }
 };

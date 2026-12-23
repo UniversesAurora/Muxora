@@ -91,16 +91,17 @@ void CustomChromeTest::lockedOptionsPreferenceUpdatesEveryWindowAndRestoresStric
     const auto third = f.manager->createWindow();
     QTRY_COMPARE(optionsShown(*f.workspace, third, "custom.tools"), std::optional<bool>(false));
     const auto snapshot = f.manager->saveLayout();
-    QVERIFY(snapshot.value("behavior").toObject().value("hideToolbarOptionsWhenLocked").toBool());
+    const auto hidden = f.manager->settings().value("window.hideToolbarOptionsWhenLocked"); QVERIFY(hidden.toBool());
     QuickFixture restored;
     addCommand(*restored.manager, "custom.execute", [](const CommandContext &) { return true; });
     QVERIFY(restored.manager->registerToolbar({"custom.tools", "Tools", {"custom.execute"}}));
+    QVERIFY(restored.manager->settings().setValue("window.hideToolbarOptionsWhenLocked", hidden));
     QVERIFY(restored.manager->restoreLayout(snapshot)); QVERIFY(restored.manager->behavior().hideToolbarOptionsWhenLocked);
     for (auto id : restored.manager->model().windowOrder())
         QTRY_COMPARE(optionsShown(*restored.workspace, id, "custom.tools"), std::optional<bool>(false));
-    auto invalid = snapshot; auto settings = invalid.value("behavior").toObject();
-    settings.insert("hideToolbarOptionsWhenLocked", "true"); invalid.insert("behavior", settings);
-    const auto before = restored.manager->saveLayout(); QVERIFY(!restored.manager->restoreLayout(invalid));
+    const auto before = restored.manager->saveLayout();
+    QVERIFY(!restored.manager->settings().setValue("window.hideToolbarOptionsWhenLocked", "true"));
+    QVERIFY(restored.manager->behavior().hideToolbarOptionsWhenLocked);
     QCOMPARE(restored.manager->saveLayout(), before);
 }
 

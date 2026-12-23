@@ -9,6 +9,8 @@
 #include "quick/qml_scene_component.hpp"
 #include "quick/settings_style.hpp"
 #include "settings/setting_description.hpp"
+#include "style/tab_appearance_p.hpp"
+#include <QJsonArray>
 #include "quick_menu_test_support.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
@@ -37,6 +39,11 @@
 
 using namespace window_system;
 using namespace quick_menu_test;
+
+static QString tabColorsText(const TabAppearance& appearance)
+{
+    return QString::fromUtf8(QJsonDocument(tabColorsToJson(appearance.colors)).toJson()).trimmed();
+}
 
 namespace {
 QPoint centre(const QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); }
@@ -418,7 +425,7 @@ private slots:
         scrollTo(page, apply);
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(apply));
         QTRY_VERIFY(message->isVisible());
-        QCOMPARE(message->property("text").toString(), QStringLiteral("Color list unchanged: enter a valid JSON array."));
+        QCOMPARE(message->property("text").toString(), QStringLiteral("Not changed: this is not valid."));
         QCOMPARE(manager.tabAppearance(), other);
 
         // The applied list replaces the colors and only them.
@@ -434,7 +441,7 @@ private slots:
         QCOMPARE(manager.tabAppearance().colors.first().name, QStringLiteral("Renamed"));
         QVERIFY(!manager.tabColorPreset(original.colors.first().id));
         QCOMPARE(manager.tabAppearance().showNumbers, other.showNumbers);
-        QCOMPARE(message->property("text").toString(), QStringLiteral("Color list applied."));
+        QCOMPARE(message->property("text").toString(), QStringLiteral("Applied."));
         // Unedited again, it follows changes made elsewhere.
         QVERIFY(manager.setTabAppearance(original));
         QTRY_COMPARE(text->property("text").toString(), tabColorsText(original));
@@ -879,7 +886,7 @@ private slots:
     }
 
     // A restored layout brings back the built-in page, without the host's
-    // factory, with the saved values.
+    // factory, with the current settings.
     // Opening the settings again finds that page.
     void restoredPageShowsTheSavedValues()
     {
@@ -889,8 +896,8 @@ private slots:
         auto behavior = original.behavior();
         behavior.revealDelayMs = 1100;
         behavior.newTabPosition = NewTabPosition::Beginning;
-        original.setBehavior(behavior);
         WindowManager restored;
+        restored.setBehavior(behavior);
         QuickWorkspace workspace(restored);
         int creations = 0;
         workspace.setContentFactory([&](const TabOptions&, PaneId) { ++creations; return new QQuickItem; });
