@@ -27,7 +27,7 @@
 
 随时能派给有余量的助手，只读。一次一个模块或一份设计，查完的从下面删掉。查出的问题由主导核实，马上修或记进“已知问题”。
 
-- 按 [审查](review.md) 找缺陷：`modules/window-system/src/` 下的 `docking`、`quick`、`platform`、`settings` 等逐个查，再查 `modules/lua-runtime` 和 `src/`
+- 按 [审查](review.md) 找缺陷，还没查过的：`modules/window-system/src/` 的 `docking`、`platform`、`settings` 和 `quick` 里拖动与内容切换以外的部分；`modules/terminal-view`；`src/app/scripting_setup.cpp`、`src/terminal/profiles/` 和 `src/terminal/shell_integration/`
 - 设计和代码是否一致：`design/` 里已实现的每一份
 - 计划里引用的文件、类和做法是否还成立：`plan/` 每个阶段
 
