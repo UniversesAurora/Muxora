@@ -1,0 +1,23 @@
+Waits with WSAPoll() on Windows. select() takes no more than 64 sockets there,
+and the emulation returns at once for data nobody asked about.
+
+diff --git a/src/poll.c b/src/poll.c
+--- a/src/poll.c
++++ b/src/poll.c
+@@ -322,7 +322,16 @@ void ssh_poll_cleanup(void)
+ 
+ int ssh_poll(ssh_pollfd_t *fds, nfds_t nfds, int timeout)
+ {
++#ifdef _WIN32
++    int rc = WSAPoll((WSAPOLLFD *)fds, (ULONG)nfds, timeout);
++
++    if (rc < 0) {
++        errno = EINVAL;
++    }
++    return rc;
++#else
+     return (ssh_poll_emu)(fds, nfds, timeout);
++#endif
+ }
+ 
+ #endif /* HAVE_POLL */

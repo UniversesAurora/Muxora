@@ -1,4 +1,4 @@
-# vcpkg's own port plus three patches, each of which says what it is for. Drop
+# vcpkg's own port plus four patches, each of which says what it is for. Drop
 # this copy once a release of libssh does without them; windows-agent-pipe.patch
 # is upstream commit ee5627aaf6.
 vcpkg_download_distfile(distfile
@@ -17,6 +17,7 @@ vcpkg_extract_source_archive(SOURCE_PATH
         windows-agent-pipe.patch
         whole-socket.patch
         forbidden-methods.patch
+        windows-poll.patch
 )
 
 vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS
