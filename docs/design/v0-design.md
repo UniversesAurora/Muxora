@@ -385,7 +385,7 @@ TERM=xterm-256color
 
 TERM 是应用读取的能力声明，不是关闭 Ghostty 现代解析能力的开关。真彩色、Unicode、鼠标和其他扩展是否被远端应用使用，还与环境声明、查询、协商和应用配置有关。通用 terminfo 可能缺少某些扩展声明，不能承诺所有程序自动启用全部高级功能。[Ghostty terminfo 说明](https://ghostty.org/docs/help/terminfo)
 
-尽量请求 `COLORTERM=truecolor`。多数 SSH 服务器拒绝它，启动 shell 的 [那段脚本](#101-目录从哪里来) 会补上；没有脚本时要呈现真实状态，不把请求成功发送当成远端已经接受。SSH 配置里的 `SendEnv` 和 `SetEnv` 照 OpenSSH 的意思处理，`SetEnv` 里的 `TERM` 代替默认的类型。已有来源明确设置的环境策略不由隐藏默认值覆盖。
+尽量请求 `COLORTERM=truecolor`。多数 SSH 服务器拒绝它，启动 shell 的 [那段脚本](#101-目录从哪里来) 会补上；没有脚本时要呈现真实状态，不把请求成功发送当成远端已经接受。SSH 配置里的 `SendEnv` 和 `SetEnv` 照 OpenSSH 的意思处理，`SetEnv` 里的 `TERM` 代替默认的类型，设置 `terminal.type`（可以按主机单独设）又在它之前。选了 `vt100` 这类颜色少的类型时不请求 `COLORTERM`，因为这样选就是为了让程序少用颜色。已有来源明确设置的环境策略不由隐藏默认值覆盖。
 
 保留共享现代协议，如 OSC 8、OSC 7、同步输出和协商后的扩展键盘协议。这里“不使用 Ghostty 专用 TERM”不表示排斥来自其他终端、已被多个项目采用的扩展。只回复当前集成真正可用的能力，不伪装成 Ghostty 桌面应用，也不冒用其他产品身份。
 

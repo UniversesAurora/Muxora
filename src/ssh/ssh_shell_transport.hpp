@@ -14,6 +14,7 @@ struct SshShellCommand {
     QByteArray command; // Empty: the shell itself. One that the configuration names goes before.
     QByteArray mark;
     bool asks = false; // For something that others on the server must not see, after the mark.
+    QByteArray terminal; // What to call ours, as in TERM. Empty: as the configuration says.
 };
 
 // A shell on a server. It connects and logs in on a thread of its own, writes

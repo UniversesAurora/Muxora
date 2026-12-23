@@ -944,6 +944,18 @@ Files and transfers are layout placeholders.</source>
         <translation>允许程序（包括服务器上的）报告正在等待、已完成或出错，以及发送通知。</translation>
     </message>
     <message>
+        <source>Terminal type on servers (TERM)</source>
+        <translation>服务器上的终端类型（TERM）</translation>
+    </message>
+    <message>
+        <source>For old systems that do not know the usual one. For connections made from now on.</source>
+        <translation>用于不认识默认类型的老系统。从下次连接开始生效。</translation>
+    </message>
+    <message>
+        <source>As the SSH configuration says, else xterm-256color</source>
+        <translation>按 SSH 配置，没写时用 xterm-256color</translation>
+    </message>
+    <message>
         <source>Login script</source>
         <translation>登录脚本</translation>
     </message>

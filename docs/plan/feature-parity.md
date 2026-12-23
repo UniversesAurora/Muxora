@@ -8,7 +8,7 @@
 
 | 能力 | 方案要点 |
 | --- | --- |
-| TERM | 默认 `xterm-256color`；会话可选 `xterm`、`vt100`、`vt220`、`linux`、`screen-256color`、`tmux-256color` 以适配老系统；`COLORTERM=truecolor` 按 V0 设计请求 |
+| TERM | 可以按会话选，见 [V0 设计](../design/v0-design.md#72-term-与通用现代能力) |
 | 字体、连字、抗锯齿 | 都能改，见 [本地终端设计](../design/local-terminal-design.md#8-文字怎么显示) |
 | PuTTY 风格选择 | 选中即复制（可关）；右键粘贴（可选“右键菜单”或“右键粘贴”）；中键粘贴；多行粘贴确认；括号粘贴模式 |
 | 链接 | OSC 8 超链接；正则识别 URL、路径；`Ctrl+单击` 打开；悬停下划线 |

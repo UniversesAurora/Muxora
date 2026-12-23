@@ -145,7 +145,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }
         host->clear();
         *use = tunnels_.terminalOpens(reference);
-        SshShellCommand command;
+        SshShellCommand command{.terminal = terminals_.terminalType(server->settings).toUtf8()};
         if (terminals_.integratesShells(server->settings)) {
             command.asks = tunnels_.lendsTo(reference);
             const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(TerminalSetup::directoryKey).toString(), command.asks);

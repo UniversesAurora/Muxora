@@ -252,6 +252,18 @@ private slots:
         QVERIFY(!client.output().contains("welcome"));
     }
 
+    void saysWhichTerminalItIs()
+    {
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        accepts.commands = SshTestServer::Commands::Run;
+        serve(accepts);
+        configure("RemoteCommand watch\nSetEnv TERM=xterm LANG=C\n");
+        Client client(target(), {yes}, {.terminal = "vt100"});
+        client.transport().write("env\r");
+        QTRY_VERIFY2(client.output().contains("env TERM=vt100 LANG=C\r"), client.output());
+    }
+
     // Some accounts may run one program only, whatever is asked for.
     void staysWithAProgramTheServerRunsInstead()
     {

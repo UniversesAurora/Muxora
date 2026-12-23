@@ -161,17 +161,22 @@ private:
     {
         const SshConfig& config = connection_->config();
         if (const QString command = config.remoteCommand(); !command.isEmpty())
-            command_ = {command.toUtf8()};
+            command_ = {.command = command.toUtf8(), .terminal = command_.terminal};
         else if (!connection_->runsCommands())
-            command_ = {};
+            command_ = {.terminal = command_.terminal};
         type_ = "xterm-256color";
-        variables_ = {"COLORTERM=truecolor"};
+        variables_.clear();
         for (const QString& variable : config.environment()) {
             if (variable.startsWith("TERM="_L1)) // Belongs to the terminal, so servers take it.
                 type_ = variable.sliced(5).toUtf8();
             else
                 variables_ << variable.toUtf8();
         }
+        if (!command_.terminal.isEmpty())
+            type_ = command_.terminal;
+        // One that knows few colors was chosen for programs that must not use more.
+        if (type_.startsWith("xterm") || type_.contains("256color"))
+            variables_.prepend("COLORTERM=truecolor");
         end_ = {};
         marked_ = false;
         told_ = false;

@@ -945,6 +945,18 @@ Files and transfers are layout placeholders.</translation>
         <translation>Lets programs, also on servers, say that they wait, are done or have failed, and send notices.</translation>
     </message>
     <message>
+        <source>Terminal type on servers (TERM)</source>
+        <translation>Terminal type on servers (TERM)</translation>
+    </message>
+    <message>
+        <source>For old systems that do not know the usual one. For connections made from now on.</source>
+        <translation>For old systems that do not know the usual one. For connections made from now on.</translation>
+    </message>
+    <message>
+        <source>As the SSH configuration says, else xterm-256color</source>
+        <translation>As the SSH configuration says, else xterm-256color</translation>
+    </message>
+    <message>
         <source>Login script</source>
         <translation>Login script</translation>
     </message>

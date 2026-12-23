@@ -42,6 +42,8 @@ public:
                                            window_system::PaneId pane, std::function<Description()> describe);
     // Whether shells are to report their directory.
     [[nodiscard]] bool integratesShells(const QJsonObject& own) const;
+    // For servers, as in TERM; empty when nothing is chosen.
+    [[nodiscard]] QString terminalType(const QJsonObject& own) const;
     // Tells the user which of the settings of one terminal cannot be used.
     void reportSettings(const QString& name, const QJsonObject& own);
     // What programs on this computer get besides the usual, as "name=value";

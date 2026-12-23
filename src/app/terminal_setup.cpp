@@ -211,6 +211,18 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.log.enabled"_s,
+    const auto itself = [](const QString& name) { return SettingDefinition::Choice{name, name}; };
+    settings.add({.category = category,
+                  .id = u"terminal.type"_s,
+                  .title = QCoreApplication::translate("Muxora", "Terminal type on servers (TERM)"),
+                  .description = QCoreApplication::translate("Muxora", "For old systems that do not know the usual one. For connections made from now on."),
+                  .kind = Kind::Choice,
+                  .defaultValue = QString(),
+                  .choices = {{QCoreApplication::translate("Muxora", "As the SSH configuration says, else xterm-256color"), QString()},
+                              itself(u"xterm-256color"_s), itself(u"xterm"_s), itself(u"vt100"_s), itself(u"vt220"_s), itself(u"linux"_s),
+                              itself(u"screen-256color"_s), itself(u"tmux-256color"_s)},
+                  .otherText = true,
+                  .perContent = true});
                   .title = QCoreApplication::translate("Muxora", "Keep a log of each terminal"),
                   .description = QCoreApplication::translate("Muxora", "Writes what terminals show to files, for those opened from now on. A command does it for a single one."),
                   .defaultValue = false,
@@ -367,6 +379,11 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
         return profile ? Description{.name = profile->name, .settings = profile->settings} : Description{.name = title};
     });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, id, pane](const QString& location) {
+QString TerminalSetup::terminalType(const QJsonObject& own) const
+{
+    return setting("type"_L1, own).toString().trimmed();
+}
+
         const TerminalProfile* profile = profiles_.find(id);
         const QString directory = profile ? ShellPaths(profile->commandLine, SystemProbe()).toWindows(location) : QString();
         QVariantMap state = windows_.paneOptions(pane).state;
