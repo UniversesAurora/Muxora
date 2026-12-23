@@ -14,9 +14,6 @@
 
 namespace muxora {
 
-QString resolveUserDirectory(const QString& explicitStateDirectory,
-                             const QString& executableDirectory);
-
 // User choices are separate from the window layout. The application owns this
 // one writer; the reusable window module never reads a host configuration path.
 class UserPreferences final : public QObject {

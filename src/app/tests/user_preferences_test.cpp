@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "user_preferences.hpp"
 
+#include "common/user_directory.hpp"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>

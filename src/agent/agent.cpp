@@ -1,0 +1,142 @@
+#include "agent.hpp"
+
+#include "keys/key_vault.hpp"
+
+#include <QtEndian>
+#include <libssh/libssh.h>
+#include <openssl/ecdsa.h>
+#include <openssl/pem.h>
+#include <memory>
+
+namespace muxora {
+namespace {
+
+// Of the protocol: draft-ietf-sshm-ssh-agent.
+constexpr char Failure = 5, RequestIdentities = 11, IdentitiesAnswer = 12, SignRequest = 13, SignResponse = 14;
+constexpr quint32 RsaSha256 = 2, RsaSha512 = 4;
+
+const QByteArray failure(1, Failure);
+
+QByteArray number(quint32 value)
+{
+    value = qToBigEndian(value);
+    return QByteArray(reinterpret_cast<const char*>(&value), 4);
+}
+
+QByteArray field(const QByteArray& value)
+{
+    return number(quint32(value.size())) + value;
+}
+
+bool takeField(QByteArrayView& input, QByteArrayView& value)
+{
+    if (input.size() < 4)
+        return false;
+    const auto size = qFromBigEndian<quint32>(input.data());
+    input.slice(4);
+    if (size > input.size())
+        return false;
+    value = input.first(size);
+    input.slice(size);
+    return true;
+}
+
+QByteArray mpint(const BIGNUM* value)
+{
+    QByteArray bytes(BN_num_bits(value) / 8 + 1, Qt::Uninitialized);
+    BN_bn2binpad(value, reinterpret_cast<unsigned char*>(bytes.data()), int(bytes.size()));
+    return field(bytes);
+}
+
+QByteArray sign(const SshKey& key, QByteArrayView data, quint32 flags)
+{
+    QByteArray algorithm = key.publicKey.type().toLatin1();
+    const EVP_MD* digest = nullptr;
+    if (algorithm == "ssh-rsa" && (flags == RsaSha256 || flags == RsaSha512)) {
+        algorithm = flags == RsaSha256 ? "rsa-sha2-256" : "rsa-sha2-512";
+        digest = flags == RsaSha256 ? EVP_sha256() : EVP_sha512();
+    } else if (flags != 0) {
+        return failure;
+    } else if (algorithm == "ecdsa-sha2-nistp256") {
+        digest = EVP_sha256();
+    } else if (algorithm == "ecdsa-sha2-nistp384") {
+        digest = EVP_sha384();
+    } else if (algorithm == "ecdsa-sha2-nistp521") {
+        digest = EVP_sha512();
+    } else if (algorithm != "ssh-ed25519") {
+        return failure;
+    }
+
+    // libssh reads OpenSSH files but only exposes the signing key through PEM.
+    ssh_key ssh = nullptr;
+    if (ssh_pki_import_privkey_base64(key.privateKey, "", nullptr, nullptr, &ssh) != SSH_OK)
+        return failure;
+    char* pem = nullptr;
+    const int result = ssh_pki_export_privkey_base64_format(ssh, nullptr, nullptr, nullptr, &pem, SSH_FILE_FORMAT_PEM);
+    ssh_key_free(ssh);
+    if (result != SSH_OK)
+        return failure;
+    BIO* input = BIO_new_mem_buf(pem, -1);
+    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> pkey(PEM_read_bio_PrivateKey(input, nullptr, nullptr, nullptr), EVP_PKEY_free);
+    BIO_free(input);
+    ssh_string_free_char(pem);
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> context(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    if (!pkey || EVP_DigestSignInit(context.get(), nullptr, digest, nullptr, pkey.get()) != 1)
+        return failure;
+    size_t size = EVP_PKEY_get_size(pkey.get());
+    QByteArray signature(qsizetype(size), Qt::Uninitialized);
+    if (EVP_DigestSign(context.get(), reinterpret_cast<unsigned char*>(signature.data()), &size,
+                       reinterpret_cast<const unsigned char*>(data.data()), data.size()) != 1)
+        return failure;
+    signature.resize(qsizetype(size));
+    if (algorithm.startsWith("ecdsa-")) {
+        // SSH encodes r and s separately, not as a DER sequence.
+        auto* bytes = reinterpret_cast<const unsigned char*>(signature.constData());
+        ECDSA_SIG* pair = d2i_ECDSA_SIG(nullptr, &bytes, long(size));
+        Q_ASSERT(pair);
+        signature = mpint(ECDSA_SIG_get0_r(pair)) + mpint(ECDSA_SIG_get0_s(pair));
+        ECDSA_SIG_free(pair);
+    }
+    return QByteArray(1, SignResponse) + field(field(algorithm) + field(signature));
+}
+
+QByteArray blob(const SshPublicKey& key)
+{
+    return QByteArray::fromBase64(key.text.section(u' ', 1).toLatin1());
+}
+
+} // namespace
+
+QByteArray agentReply(const KeyVault& vault, QByteArrayView request)
+{
+    if (request.isEmpty())
+        return failure;
+    if (request.front() == RequestIdentities && request.size() == 1) {
+        QByteArray identities;
+        quint32 count = 0;
+        for (const auto& entry : vault.list().entries) {
+            if (!entry.needsPassphrase) {
+                identities += field(blob(entry.key)) + field(entry.key.comment.toUtf8());
+                ++count;
+            }
+        }
+        return QByteArray(1, IdentitiesAnswer) + number(count) + identities;
+    }
+    if (request.front() != SignRequest)
+        return failure;
+    request.slice(1);
+    QByteArrayView publicKey, data;
+    if (!takeField(request, publicKey) || !takeField(request, data) || request.size() != 4)
+        return failure;
+    for (const auto& entry : vault.list().entries) {
+        if (!entry.needsPassphrase && blob(entry.key) == publicKey) {
+            QString error;
+            const auto key = vault.find(entry.id, &error);
+            if (key)
+                return sign(*key, data, qFromBigEndian<quint32>(request.data()));
+        }
+    }
+    return failure;
+}
+
+} // namespace muxora

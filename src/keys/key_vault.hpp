@@ -18,6 +18,7 @@ public:
         QUuid id;
         QString name;
         SshPublicKey key;
+        bool needsPassphrase;
     };
     struct Listing {
         QList<Entry> entries;

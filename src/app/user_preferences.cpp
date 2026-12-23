@@ -7,11 +7,9 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QHash>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QStandardPaths>
 
 #include <algorithm>
 
@@ -105,14 +103,6 @@ bool sameBindings(const Bindings& left, const Bindings& right)
 {
     return left.size() == right.size() && std::equal(left.cbegin(), left.cend(), right.cbegin(), sameBinding);
 }
-}
-
-QString resolveUserDirectory(const QString& explicitStateDirectory, const QString& executableDirectory)
-{
-    if (!explicitStateDirectory.isEmpty()) return QDir(explicitStateDirectory).filePath(QStringLiteral("User"));
-    const auto portable = QDir(executableDirectory).filePath(QStringLiteral("data"));
-    if (QFileInfo(portable).isDir()) return QDir(portable).filePath(QStringLiteral("User"));
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)).filePath(QStringLiteral("User"));
 }
 
 UserPreferences::UserPreferences(QString directory) : directory_(std::move(directory))

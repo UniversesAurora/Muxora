@@ -1,4 +1,5 @@
 #include "app_commands.hpp"
+#include "common/user_directory.hpp"
 #include "layout_store.hpp"
 #include "platform/windows/system_probe.hpp"
 #include "scripting_setup.hpp"

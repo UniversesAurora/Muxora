@@ -298,15 +298,13 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 ## 7.14 Muxora SSH 代理
 
-**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5、§7：照 1Password 等工具的做法，代理是不带界面的独立程序，主程序没开也能用。
+**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5：照 1Password 等工具的做法，代理是不带界面的独立程序，主程序没开也能用。
 
-**前置**：7.13。开工前先完成设计 §7 的验证（自定义管道的 `IdentityAgent` 写法、`Match exec` 按需启动），再定管道方案和 `onDemand` 是否提供。
+**前置**：7.13。`src/agent/` 的程序已经能列出保管库里的密钥、签名、按需启动（`--ensure-running`）和退出（`--quit`），管道名由 `src/agent/agent.hpp` 给出。主程序还没有用它。
 
-**产出**：`muxora-agent` 可执行程序（只依赖 Qt Core、管道和签名库）：SSH 代理协议的列出密钥和签名请求，只对当前用户开放的命名管道，单实例，保管库变化时重新读取，系统通知和有上限的使用记录；设置 `ssh.agent.enabled`、`ssh.agent.start`；登录启动项的写入和删除；同步写入的 `IdentityAgent`、公钥 `IdentityFile`、`IdentitiesOnly` 和按需启动的 `Match exec`；部署清单加入新程序。
+**产出**：系统通知和有上限的使用记录；设置 `ssh.agent.enabled`、`ssh.agent.start`；登录启动项的写入和删除；同步写入的 `IdentityAgent`、公钥 `IdentityFile`、`IdentitiesOnly` 和按需启动的 `Match exec`；部署清单加入新程序。
 
-**验证**：协议单元测试；真实 `ssh` 用 ed25519、ECDSA、RSA（`rsa-sha2-256`／`rsa-sha2-512`）通过代理登录可复现的 SSH 测试服务（7.5）；主程序未运行时 `login` 与 `onDemand` 两种方式都能登录；其他 Windows 用户连不上管道；关闭设置后进程退出、启动项删除；系统自带代理服务开着时互不干扰。
-
-**状态**：未开始（需先展开子步骤）。
+**验证**：主程序未运行时 `login` 与 `onDemand` 两种方式都能登录；其他 Windows 用户连不上管道；关闭设置后进程退出、启动项删除；系统自带代理服务开着时互不干扰。
 
 ---
 

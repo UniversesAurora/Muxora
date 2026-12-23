@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <libssh/libssh.h>
 
 using namespace Qt::StringLiterals;
 
@@ -60,7 +61,7 @@ KeyVault::Listing KeyVault::list() const
         if (object.isEmpty())
             result.problems << QDir::toNativeSeparators(path(id)) + u": "_s + error;
         else
-            result.entries << Entry{id, object["name"_L1].toString(), publicKey(object)};
+            result.entries << Entry{id, object["name"_L1].toString(), publicKey(object), object["needsPassphrase"_L1].toBool(true)};
     }
     return result;
 }
@@ -70,11 +71,16 @@ QUuid KeyVault::add(const QString& name, const SshKey& key, QString* error)
     const QByteArray secret = protectForUser(key.privateKey, error);
     if (secret.isEmpty())
         return {};
+    // An imported file may be unencrypted even if the user supplied a passphrase.
+    ssh_key opened = nullptr;
+    const bool needsPassphrase = ssh_pki_import_privkey_base64(key.privateKey, "", nullptr, nullptr, &opened) != SSH_OK;
+    ssh_key_free(opened);
     const QUuid id = QUuid::createUuid();
     const bool written = write(id,
                                {{"name"_L1, name},
                                 {"publicKey"_L1, key.publicKey.text},
                                 {"comment"_L1, key.publicKey.comment},
+                                {"needsPassphrase"_L1, needsPassphrase},
                                 {"privateKey"_L1, QString::fromLatin1(secret.toBase64())}},
                                error);
     return written ? id : QUuid();
