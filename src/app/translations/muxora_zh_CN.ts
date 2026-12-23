@@ -392,10 +392,6 @@ Files and transfers are layout placeholders.</source>
         <translation>原文件已保存为 %1。</translation>
     </message>
     <message>
-        <source>the file exceeds 4 MiB</source>
-        <translation>文件超过 4 MiB</translation>
-    </message>
-    <message>
         <source>the file does not contain a JSON object</source>
         <translation>文件内容不是 JSON 对象</translation>
     </message>

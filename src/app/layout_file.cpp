@@ -14,7 +14,6 @@
 
 namespace muxora {
 namespace {
-constexpr qint64 maximumLayoutBytes = 4 * 1024 * 1024;
 
 struct Section {
     const char* key;
@@ -65,7 +64,6 @@ LayoutFileRestore restoreLayoutFile(window_system::WindowManager& windows, const
     QString error;
     QJsonObject snapshot;
     if (!file.open(QIODevice::ReadOnly)) error = file.errorString();
-    else if (file.size() > maximumLayoutBytes) error = QCoreApplication::translate("Muxora", "the file exceeds 4 MiB");
     else {
         QJsonParseError parse;
         const auto document = QJsonDocument::fromJson(file.readAll(), &parse);

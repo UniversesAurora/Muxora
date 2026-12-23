@@ -393,10 +393,6 @@ Files and transfers are layout placeholders.</translation>
         <translation>The original file was kept as %1.</translation>
     </message>
     <message>
-        <source>the file exceeds 4 MiB</source>
-        <translation>the file exceeds 4 MiB</translation>
-    </message>
-    <message>
         <source>the file does not contain a JSON object</source>
         <translation>the file does not contain a JSON object</translation>
     </message>
