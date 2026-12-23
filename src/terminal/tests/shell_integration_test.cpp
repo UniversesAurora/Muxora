@@ -45,6 +45,8 @@ private slots:
         QTest::newRow("blank lines") << QByteArray("a\n\n\n");
         QTest::newRow("windows") << QByteArray("a\r\nb\r\n");
         QTest::newRow("windows, no last line break") << QByteArray("a\r\nb");
+        QTest::newRow("old macintosh") << QByteArray("a\rb\r");
+        QTest::newRow("marks within lines") << QByteArray("echo '# >>> Muxora shell integration >>>'\n");
         QTest::newRow("not utf-8") << QByteArray("caf\xe9\n");
     }
     void leavesTheRestAlone()
@@ -64,10 +66,35 @@ private slots:
         QCOMPARE(ShellIntegration::without(text), text);
     }
 
-    void needsBothMarks()
+    void refusesDamagedMarks()
     {
-        const QByteArray cut = ShellIntegration::with("a\n", "one\n").chopped(5);
-        QCOMPARE(ShellIntegration::without(cut), cut);
+        const QByteArray whole = ShellIntegration::with("a\n", "one\n");
+        const QByteArray start = whole.first(whole.indexOf("one"));
+        QVERIFY(ShellIntegration::intact("a\n") && ShellIntegration::intact(whole));
+        QVERIFY(!ShellIntegration::intact(whole.chopped(5)));
+        QVERIFY(!ShellIntegration::intact(start + "mine\n" + whole));
+        QVERIFY(!ShellIntegration::intact(whole + whole));
+        QVERIFY(!ShellIntegration::intact(whole.sliced(start.size()) + start));
+
+        const QTemporaryDir home;
+        QFile file(home.filePath(u".bashrc"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(start) > 0);
+        file.close();
+        const auto shell = ShellIntegration::create(git, HomeSystem(home.path()));
+        QVERIFY(!finished([&](auto done) { shell->load(done); }).isEmpty());
+    }
+
+    void keepsWhatWasWrittenMeanwhile()
+    {
+        const QTemporaryDir home;
+        const auto shell = ShellIntegration::create(git, HomeSystem(home.path()));
+        QCOMPARE(finished([&](auto done) { shell->load(done); }), QString());
+        QFile file(home.filePath(u".bashrc"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("new\n") > 0);
+        file.close();
+        QVERIFY(!finished([&](auto done) { shell->install(done); }).isEmpty());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), "new\n");
     }
 
     void changesTheFile()

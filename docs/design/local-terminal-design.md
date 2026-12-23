@@ -77,7 +77,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 报告的目录记在窗格里。从这个窗格分割出来的终端、恢复布局后的终端都从那里开始；目录已经不在时用平时的起始目录：先是配置里写的，再是用户主目录。
 
-与 V0 设计相同，**不偷偷修改用户的 shell 配置**。没有目录报告时文件面板显示“目录跟随未启用”。命令 `terminal.configureShellIntegration` 配置当前终端的 shell：在对话框里列出将要写入的文件和内容（PowerShell 的 `$PROFILE`、Bash 的 `~/.bashrc`、Zsh 的 `.zshrc`；WSL 里是发行版内的文件），用户确认后才写入。写入的几行前后有标记，只在 Muxora 里起作用；`terminal.removeShellIntegration` 按标记去掉它们，文件其余部分逐字节不变。PowerShell 的执行策略不允许运行脚本时不写，否则它每次启动都会报错。同一套脚本也输出 OSC 133，用于命令完成通知和提示符跳转。
+与 V0 设计相同，**不偷偷修改用户的 shell 配置**。没有目录报告时文件面板显示“目录跟随未启用”。命令 `terminal.configureShellIntegration` 配置当前终端的 shell：在对话框里列出将要写入的文件和内容（PowerShell 的 `$PROFILE`、Bash 的 `~/.bashrc`、Zsh 的 `.zshrc`；WSL 里是发行版内的文件），用户确认后才写入。写入的几行前后有标记，只在 Muxora 里起作用；`terminal.removeShellIntegration` 按标记去掉它们，文件其余部分逐字节不变。写入要么全部完成，要么原文件不动；对话框打开期间文件被改过，或者标记残缺、重复，就不写并说明原因。PowerShell 的执行策略不允许运行脚本时不写，否则它每次启动都会报错。同一套脚本也输出 OSC 133，用于命令完成通知和提示符跳转。
 
 ## 6. 界面入口
 

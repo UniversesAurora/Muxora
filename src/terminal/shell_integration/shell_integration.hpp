@@ -35,8 +35,11 @@ public:
     void install(Done done) { save(with(text_, lines_), std::move(done)); }
     void remove(Done done) { save(without(text_), std::move(done)); }
 
-    // The text of a file with these lines, in place of those it had, and
-    // without them. Everything else stays byte for byte.
+    // Whether the marks are both there, once and in order, or neither is. Else
+    // nobody can tell which lines are whose.
+    [[nodiscard]] static bool intact(const QByteArray& text);
+    // The text of an intact file with these lines, in place of those it had,
+    // and without them. Everything else stays byte for byte.
     [[nodiscard]] static QByteArray with(const QByteArray& text, const QByteArray& lines);
     [[nodiscard]] static QByteArray without(const QByteArray& text);
 
@@ -46,13 +49,16 @@ private:
 
     void save(const QByteArray& text, Done done);
     void readFile(const Done& done);
+    // What is in the file; empty when it is not there.
+    [[nodiscard]] QByteArray contents(QString* error) const;
+    void checkMarks(const Done& done);
     // Runs the shell with other arguments and gives it the input.
     void ask(const QStringList& arguments, const QByteArray& input,
              std::function<void(const QByteArray& output, const QString& error)> answered);
 
     Shell shell_;
     QString program_;
-    QStringList distribution_; // The arguments that choose it.
+    QStringList target_; // The arguments that choose a distribution and user of WSL.
     QString file_;
     QByteArray text_;
     QByteArray lines_;

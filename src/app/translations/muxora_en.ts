@@ -724,6 +724,14 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>This file is not UTF-8 text and was left as it is: %1</source>
         <translation>This file is not UTF-8 text and was left as it is: %1</translation>
     </message>
+    <message>
+        <source>The marks around the lines that Muxora added are damaged. Please take the lines out yourself: %1</source>
+        <translation>The marks around the lines that Muxora added are damaged. Please take the lines out yourself: %1</translation>
+    </message>
+    <message>
+        <source>The file was changed in the meantime and left as it is. Please try again.</source>
+        <translation>The file was changed in the meantime and left as it is. Please try again.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

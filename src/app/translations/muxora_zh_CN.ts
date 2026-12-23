@@ -723,6 +723,14 @@ It is remembered, and you are warned should it ever change.</source>
         <source>This file is not UTF-8 text and was left as it is: %1</source>
         <translation>这个文件不是 UTF-8 文本，没有改动：%1</translation>
     </message>
+    <message>
+        <source>The marks around the lines that Muxora added are damaged. Please take the lines out yourself: %1</source>
+        <translation>Muxora 所加内容前后的标记已经损坏，请自己去掉那几行：%1</translation>
+    </message>
+    <message>
+        <source>The file was changed in the meantime and left as it is. Please try again.</source>
+        <translation>文件在这期间被改过，没有动它。请再试一次。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

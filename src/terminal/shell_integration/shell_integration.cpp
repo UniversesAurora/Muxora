@@ -1,6 +1,7 @@
 #include "shell_integration.hpp"
 
 #include "platform/windows/system_probe.hpp"
+#include "terminal/profiles/shell_paths.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -25,6 +26,19 @@ QByteArray script(const QString& name)
     return file.readAll();
 }
 
+// Where the lines that consist of this mark start.
+QList<qsizetype> linesOf(const QByteArray& text, const QByteArray& mark)
+{
+    const QByteArray line = mark.chopped(1); // The line break may be of either kind.
+    QList<qsizetype> found;
+    for (qsizetype at = text.indexOf(line); at >= 0; at = text.indexOf(line, at + 1)) {
+        const QByteArrayView after = QByteArrayView(text).sliced(at + line.size());
+        if ((at == 0 || text.at(at - 1) == '\n') && (after.isEmpty() || after.startsWith('\n') || after.startsWith("\r\n")))
+            found << at;
+    }
+    return found;
+}
+
 // Where the block is, with the line break before it.
 struct Block {
     qsizetype start = -1;
@@ -33,27 +47,33 @@ struct Block {
 
 Block blockIn(const QByteArray& text)
 {
-    // The line breaks around it may be of either kind.
-    const qsizetype start = text.indexOf(beginning.chopped(1));
-    const qsizetype last = start < 0 ? -1 : text.indexOf(ending.chopped(1), start);
-    if (last < 0 || (start > 0 && text.at(start - 1) != '\n'))
+    const QList<qsizetype> starts = linesOf(text, beginning);
+    if (starts.isEmpty())
         return {};
-    Block block{start, last + ending.size() - 1};
-    if (block.end < text.size() && text.at(block.end) == '\r')
-        ++block.end;
-    if (block.end < text.size() && text.at(block.end) == '\n')
-        ++block.end;
+    Block block{starts.first(), linesOf(text, ending).first() + ending.size() - 1};
+    const bool windows = text.at(block.start + beginning.size() - 1) == '\r';
+    if (block.end < text.size())
+        block.end += text.at(block.end) == '\r' ? 2 : 1;
     if (block.start > 0)
         --block.start;
-    if (block.start > 0 && text.at(block.start - 1) == '\r')
+    // Of the same kind as the others of the block: a lone '\r' is not ours.
+    if (windows && block.start > 0 && text.at(block.start - 1) == '\r')
         --block.start;
     return block;
 }
 
 } // namespace
 
+bool ShellIntegration::intact(const QByteArray& text)
+{
+    const QList<qsizetype> starts = linesOf(text, beginning);
+    const QList<qsizetype> ends = linesOf(text, ending);
+    return starts.size() == ends.size() && (starts.isEmpty() || (starts.size() == 1 && starts.first() < ends.first()));
+}
+
 QByteArray ShellIntegration::without(const QByteArray& text)
 {
+    Q_ASSERT(intact(text));
     const Block block = blockIn(text);
     return block.start < 0 ? text : text.first(block.start) + text.sliced(block.end);
 }
@@ -75,9 +95,9 @@ ShellIntegration::ShellIntegration(Shell shell, QStringList command)
     : shell_(shell)
     , program_(command.takeFirst())
 {
-    if (const qsizetype at = command.indexOf(u"-d"_s); shell == Shell::Wsl && at >= 0)
-        distribution_ = command.sliced(at, std::min<qsizetype>(2, command.size() - at));
-    if (shell != Shell::Wsl)
+    if (shell == Shell::Wsl)
+        target_ = wslTarget(command);
+    else
         lines_ = script(shell == Shell::PowerShell ? u"report.ps1"_s : u"report.bash"_s);
 }
 
@@ -154,7 +174,7 @@ void ShellIntegration::load(Done done)
             });
         return;
     }
-    ask(distribution_ + QStringList{u"--exec"_s, u"sh"_s, u"-s"_s}, script(u"startup_file.sh"_s),
+    ask(target_ + QStringList{u"--exec"_s, u"sh"_s, u"-s"_s}, script(u"startup_file.sh"_s),
         [this, done](const QByteArray& output, const QString& error) {
             if (!error.isEmpty())
                 return done(error);
@@ -165,34 +185,59 @@ void ShellIntegration::load(Done done)
                                                                   "and this is another shell: %1").arg(file_));
             lines_ = script(file_.endsWith(u".zshrc"_s) ? u"report.zsh"_s : u"report.bash"_s);
             text_ = output.sliced(line + 1);
-            done({});
+            checkMarks(done);
         });
+}
+
+QByteArray ShellIntegration::contents(QString* error) const
+{
+    QFile file(file_);
+    if (!file.exists())
+        return {};
+    QByteArray text;
+    if (file.open(QIODevice::ReadOnly))
+        text = file.readAll();
+    if (file.error() != QFile::NoError)
+        *error = file.errorString();
+    return text;
 }
 
 void ShellIntegration::readFile(const Done& done)
 {
-    QFile file(file_);
-    text_.clear();
-    if (file.exists()) {
-        if (!file.open(QIODevice::ReadOnly))
-            return done(file.errorString());
-        text_ = file.readAll();
-        if (text_.startsWith("\xff\xfe") || text_.startsWith("\xfe\xff"))
-            return done(QCoreApplication::translate("Muxora", "This file is not UTF-8 text and was left as it is: %1")
-                            .arg(QDir::toNativeSeparators(file_)));
-    }
-    done({});
+    QString error;
+    text_ = contents(&error);
+    if (!error.isEmpty())
+        return done(error);
+    if (text_.startsWith("\xff\xfe") || text_.startsWith("\xfe\xff"))
+        return done(QCoreApplication::translate("Muxora", "This file is not UTF-8 text and was left as it is: %1")
+                        .arg(QDir::toNativeSeparators(file_)));
+    checkMarks(done);
+}
+
+void ShellIntegration::checkMarks(const Done& done)
+{
+    done(intact(text_) ? QString()
+                       : QCoreApplication::translate("Muxora", "The marks around the lines that Muxora added are damaged. "
+                                                               "Please take the lines out yourself: %1")
+                             .arg(shell_ == Shell::Wsl ? file_ : QDir::toNativeSeparators(file_)));
 }
 
 void ShellIntegration::save(const QByteArray& text, Done done)
 {
+    // The user may have gone on editing while the question was open.
+    const QString changed = QCoreApplication::translate("Muxora", "The file was changed in the meantime and left as it is. "
+                                                                  "Please try again.");
     if (shell_ == Shell::Wsl) {
-        // Written over, not replaced: it may be a link, and has its rights.
         QByteArray name = file_.toUtf8();
         name.replace('\'', "'\\''");
-        ask(distribution_ + QStringList{u"--exec"_s, u"sh"_s, u"-s"_s},
-            "base64 -d > '" + name + "' <<'END'\n" + text.toBase64() + "\nEND\n",
-            [this, text, done](const QByteArray&, const QString& error) {
+        QByteArray commands = script(u"replace_file.sh"_s);
+        commands.replace("@file@", "'" + name + "'");
+        commands.replace("@before@", text_.toBase64());
+        commands.replace("@after@", text.toBase64());
+        ask(target_ + QStringList{u"--exec"_s, u"sh"_s, u"-s"_s}, commands,
+            [this, text, done, changed](const QByteArray& output, const QString& error) {
+                if (error.isEmpty() && !output.isEmpty())
+                    return done(changed);
                 if (error.isEmpty())
                     text_ = text;
                 done(error);
@@ -200,12 +245,16 @@ void ShellIntegration::save(const QByteArray& text, Done done)
         return;
     }
     QString error;
-    QSaveFile file(file_); // Follows a link.
-    if (!QDir().mkpath(QFileInfo(file_).absolutePath()) || !file.open(QIODevice::WriteOnly)
-        || file.write(text) != text.size() || !file.commit())
-        error = file.errorString();
-    else
-        text_ = text;
+    if (const QByteArray now = contents(&error); error.isEmpty() && now != text_)
+        error = changed;
+    if (error.isEmpty()) {
+        QSaveFile file(file_); // Follows a link.
+        if (!QDir().mkpath(QFileInfo(file_).absolutePath()) || !file.open(QIODevice::WriteOnly)
+            || file.write(text) != text.size() || !file.commit())
+            error = file.errorString();
+        else
+            text_ = text;
+    }
     QMetaObject::invokeMethod(this, [done, error] { done(error); }, Qt::QueuedConnection);
 }
 

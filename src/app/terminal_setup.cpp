@@ -251,10 +251,14 @@ void TerminalSetup::configureShell(const TerminalProfile& profile, bool integrat
     const WindowId window = windows_.context().window;
     const auto tell = [this, window](const QString& text) { windows_.setStatus(window, text); };
     shellIntegration_ = ShellIntegration::create(profile.commandLine, SystemProbe());
-    shellIntegration_->load([this, window, tell, integrated, shell = shellIntegration_.get()](const QString& error) {
+    shellIntegration_->load([this, window, tell, integrated, command = profile.commandLine,
+                             shell = shellIntegration_.get()](const QString& error) {
         if (!error.isEmpty())
             return tell(error);
-        const QString file = QDir::toNativeSeparators(shell->file());
+        // This names the distribution too.
+        QString file = ShellPaths(command, SystemProbe()).toWindows(shell->file());
+        if (file.isEmpty())
+            file = QDir::toNativeSeparators(shell->file());
         if (!integrated && !shell->installed())
             return tell(QCoreApplication::translate("Muxora", "Muxora has added nothing to this file: %1").arg(file));
         DialogRequest request;
