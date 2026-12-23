@@ -286,8 +286,208 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>打开终端</translation>
     </message>
     <message>
+        <source>Remote</source>
+        <translation>远程</translation>
+    </message>
+    <message>
+        <source>Dynamic</source>
+        <translation>动态</translation>
+    </message>
+    <message>
+        <source>Local</source>
+        <translation>本地</translation>
+    </message>
+    <message>
+        <source>New tunnel</source>
+        <translation>新建隧道</translation>
+    </message>
+    <message>
+        <source>Start all</source>
+        <translation>全部启动</translation>
+    </message>
+    <message>
+        <source>Stop all</source>
+        <translation>全部停止</translation>
+    </message>
+    <message>
+        <source>Tunnels lead a port to somewhere else: to a page that only the server can open, to its network, or from it to yours.</source>
+        <translation>隧道把一个端口通到别处：只有服务器自己能打开的网页、服务器的网络，或者让服务器用你的网络。</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>名称</translation>
+    </message>
+    <message>
+        <source>Listens at</source>
+        <translation>监听</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>端口</translation>
+    </message>
+    <message>
+        <source>Leads to</source>
+        <translation>通向</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>服务器</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>连接</translation>
+    </message>
+    <message>
+        <source>Traffic / state</source>
+        <translation>流量 / 状态</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>启动</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>Copy the address</source>
+        <translation>复制地址</translation>
+    </message>
+    <message>
+        <source>Open in the browser</source>
+        <translation>在浏览器中打开</translation>
+    </message>
+    <message>
+        <source>Only this computer</source>
+        <translation>仅本机</translation>
+    </message>
+    <message>
+        <source>Only the server itself</source>
+        <translation>仅服务器自己</translation>
+    </message>
+    <message>
+        <source>All networks</source>
+        <translation>所有网络</translation>
+    </message>
+    <message>
+        <source>A fixed address</source>
+        <translation>固定地址</translation>
+    </message>
+    <message>
+        <source>Network of this computer (proxy)</source>
+        <translation>本机的网络（代理）</translation>
+    </message>
+    <message>
+        <source>The server connects to it, so it can be a port that is open to the server only.</source>
+        <translation>由服务器去连，所以可以是只对服务器自己开放的端口。</translation>
+    </message>
+    <message>
+        <source>A proxy for HTTP and SOCKS; the server connects.</source>
+        <translation>HTTP 和 SOCKS 代理，流量从服务器出去。</translation>
+    </message>
+    <message>
+        <source>This computer connects to it.</source>
+        <translation>由这台电脑去连。</translation>
+    </message>
+    <message>
+        <source>A proxy for HTTP and SOCKS; this computer connects.</source>
+        <translation>HTTP 和 SOCKS 代理，流量从这台电脑出去。</translation>
+    </message>
+    <message>
+        <source>Required</source>
+        <translation>需要</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Another one</source>
+        <translation>换一个</translation>
+    </message>
+    <message>
+        <source>New terminals of this computer use it</source>
+        <translation>本机的新终端使用这个代理</translation>
+    </message>
+    <message>
+        <source>New terminals of the server use it</source>
+        <translation>服务器的新终端使用这个代理</translation>
+    </message>
+    <message>
+        <source>Except for</source>
+        <translation>不走代理</translation>
+    </message>
+    <message>
+        <source>May reach services of this computer itself</source>
+        <translation>允许访问这台电脑自己的服务</translation>
+    </message>
+    <message>
+        <source>Starts</source>
+        <translation>启动方式</translation>
+    </message>
+    <message>
+        <source>By hand</source>
+        <translation>手动</translation>
+    </message>
+    <message>
+        <source>With Muxora</source>
+        <translation>随 Muxora</translation>
+    </message>
+    <message>
+        <source>With terminals of the server</source>
+        <translation>随这台服务器的终端</translation>
+    </message>
+    <message>
+        <source>For terminals that are open already:</source>
+        <translation>已经开着的终端，在里面执行：</translation>
+    </message>
+    <message>
+        <source>Copy the command</source>
+        <translation>复制命令</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>创建</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>删除…</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>正在连接…</translation>
+    </message>
+    <message>
+        <source>Again in %1 s: %2</source>
+        <translation>%1 秒后重连：%2</translation>
+    </message>
+    <message>
+        <source>Server %1</source>
+        <translation>服务器 %1</translation>
+    </message>
+    <message>
+        <source>This computer %1</source>
+        <translation>本机 %1</translation>
+    </message>
+    <message>
+        <source>Network of the server (proxy)</source>
+        <translation>服务器的网络（代理）</translation>
+    </message>
+    <message>
+        <source>Where should the tunnel lead?</source>
+        <translation>还没有填隧道通向哪里。</translation>
+    </message>
+    <message>
+        <source>Delete the tunnel?</source>
+        <translation>删除这条隧道？</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; and its password are deleted for good.</source>
+        <translation>“%1”和它的密码会永久删除。</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
     </message>
     <message>
         <source>Size</source>
@@ -638,6 +838,10 @@ Closing ends these programs.</source>
     <message>
         <source>Connect to a server…</source>
         <translation>连接服务器…</translation>
+    </message>
+    <message>
+        <source>Tunnels</source>
+        <translation>隧道</translation>
     </message>
     <message>
         <source>Hosts from the OpenSSH configuration (.ssh/config) appear here.</source>

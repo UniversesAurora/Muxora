@@ -136,7 +136,6 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 
 `src/ssh/` 已经能登录（密钥代理、密钥、验证码、密码）、经过跳板、打开 Shell：每个连接在自己的线程里握手和登录，之后由少量共用线程收发；多个终端共用一条连接，同一个跳板也只连一次；断线后自动重连。还差：
 
-- **7.5c 隧道**：还差 [设计](../design/v0-design.md#67-隧道) 里的界面：列表和右侧的设置，以及已经开着的终端用的命令。启停、保存、重连和环境变量在 `src/sessions/tunnels.hpp`，已经接到终端。
 - **7.5e 配置兼容**：还没照做的选项有 `CanonicalizeHostname`、`Match localnetwork`、`KnownHostsCommand`、`PKCS11Provider` 和安全密钥（`sk-`）；需要时按 [V0 设计 §5.5](../design/v0-design.md#55-配置兼容策略) 改用 OpenSSH。`CertificateFile` 要对着真实服务器试一次。
 
 **验证**：测试里的服务器用 libssh 自己起（`src/ssh/tests/ssh_test_server`）。发布前再对着真实的 OpenSSH 服务器试一遍各种认证、跳板和断线。

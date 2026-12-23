@@ -48,6 +48,8 @@ public:
     // "name=value" for programs on the server, or without one on this
     // computer, so that they use a tunnel.
     [[nodiscard]] QStringList environment(const std::optional<SshTarget>& server) const;
+    // The same for a shell that runs already, as a command to type there.
+    [[nodiscard]] QString command(const QString& id);
 
     // Of the proxy of a tunnel; one is made up when there is none yet.
     static constexpr auto proxyUser = "muxora";
@@ -73,6 +75,7 @@ private:
     void set(const QString& id, State state);
     void end(const QString& id, const SshError& error);
     void storeChanged();
+    [[nodiscard]] static QStringList variables(const Tunnel& tunnel, const QString& password);
     [[nodiscard]] static bool sameServer(const SshTarget& a, const SshTarget& b);
 
     TunnelStore store_;

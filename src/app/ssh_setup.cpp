@@ -4,6 +4,7 @@
 #include "terminal/shell_integration/unix_shell.hpp"
 #include "terminal/terminal_pane.hpp"
 #include "terminal_setup.hpp"
+#include "tunnels_page.hpp"
 #include "workspace_host/quick_placeholder.hpp"
 
 #include <window_system/window_manager.hpp>
@@ -22,6 +23,7 @@ namespace {
 
 const auto terminalType = u"terminal.ssh"_s;
 const auto listType = u"sessions"_s;
+const auto tunnelsType = u"tunnels"_s;
 const auto targetKey = u"target"_s;
 const auto askForNewHosts = u"ssh.askForNewHosts"_s;
 const auto reconnect = u"ssh.reconnect.enabled"_s;
@@ -82,6 +84,11 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                                  return true;
                              },
                              {u"file"_s, u"newTab"_s}, 9});
+    windows_.commands().add({u"ssh.tunnels"_s, QCoreApplication::translate("Muxora", "Tunnels"), u"file"_s, {}, {},
+                             [this](const CommandContext& context) {
+                                 return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Tunnels"), tunnelsType, {}}, context.group).isNull();
+                             },
+                             {u"file"_s, u"newTab"_s}, 9});
 }
 
 QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
@@ -91,6 +98,13 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             {u"texts"_s, QVariantMap{
                 {u"connect"_s, QCoreApplication::translate("Muxora", "Connect to a server…")},
                 {u"empty"_s, QCoreApplication::translate("Muxora", "Hosts from the OpenSSH configuration (.ssh/config) appear here.")}}}});
+    if (options.contentType == tunnelsType) {
+        auto* page = new TunnelsPage(windows_, tunnels_, [this] { return hosts(); });
+        QQuickItem* item = createStyledPage(engine_, windows_, u"TunnelsPage"_s, {{u"tunnels"_s, QVariant::fromValue<QObject*>(page)},
+                                                                                {u"texts"_s, TunnelsPage::texts()}});
+        page->setParent(item);
+        return item;
+    }
     if (options.contentType != terminalType)
         return nullptr;
     const QString text = options.state.value(targetKey).toString();

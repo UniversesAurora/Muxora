@@ -286,8 +286,208 @@ Ctrl+Shift+D     Move to floating window
         <translation>Open a terminal</translation>
     </message>
     <message>
+        <source>Remote</source>
+        <translation>Remote</translation>
+    </message>
+    <message>
+        <source>Dynamic</source>
+        <translation>Dynamic</translation>
+    </message>
+    <message>
+        <source>Local</source>
+        <translation>Local</translation>
+    </message>
+    <message>
+        <source>New tunnel</source>
+        <translation>New tunnel</translation>
+    </message>
+    <message>
+        <source>Start all</source>
+        <translation>Start all</translation>
+    </message>
+    <message>
+        <source>Stop all</source>
+        <translation>Stop all</translation>
+    </message>
+    <message>
+        <source>Tunnels lead a port to somewhere else: to a page that only the server can open, to its network, or from it to yours.</source>
+        <translation>Tunnels lead a port to somewhere else: to a page that only the server can open, to its network, or from it to yours.</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>Name</translation>
+    </message>
+    <message>
+        <source>Listens at</source>
+        <translation>Listens at</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>Leads to</source>
+        <translation>Leads to</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Connections</translation>
+    </message>
+    <message>
+        <source>Traffic / state</source>
+        <translation>Traffic / state</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stop</translation>
+    </message>
+    <message>
+        <source>Copy the address</source>
+        <translation>Copy the address</translation>
+    </message>
+    <message>
+        <source>Open in the browser</source>
+        <translation>Open in the browser</translation>
+    </message>
+    <message>
+        <source>Only this computer</source>
+        <translation>Only this computer</translation>
+    </message>
+    <message>
+        <source>Only the server itself</source>
+        <translation>Only the server itself</translation>
+    </message>
+    <message>
+        <source>All networks</source>
+        <translation>All networks</translation>
+    </message>
+    <message>
+        <source>A fixed address</source>
+        <translation>A fixed address</translation>
+    </message>
+    <message>
+        <source>Network of this computer (proxy)</source>
+        <translation>Network of this computer (proxy)</translation>
+    </message>
+    <message>
+        <source>The server connects to it, so it can be a port that is open to the server only.</source>
+        <translation>The server connects to it, so it can be a port that is open to the server only.</translation>
+    </message>
+    <message>
+        <source>A proxy for HTTP and SOCKS; the server connects.</source>
+        <translation>A proxy for HTTP and SOCKS; the server connects.</translation>
+    </message>
+    <message>
+        <source>This computer connects to it.</source>
+        <translation>This computer connects to it.</translation>
+    </message>
+    <message>
+        <source>A proxy for HTTP and SOCKS; this computer connects.</source>
+        <translation>A proxy for HTTP and SOCKS; this computer connects.</translation>
+    </message>
+    <message>
+        <source>Required</source>
+        <translation>Required</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copy</translation>
+    </message>
+    <message>
+        <source>Another one</source>
+        <translation>Another one</translation>
+    </message>
+    <message>
+        <source>New terminals of this computer use it</source>
+        <translation>New terminals of this computer use it</translation>
+    </message>
+    <message>
+        <source>New terminals of the server use it</source>
+        <translation>New terminals of the server use it</translation>
+    </message>
+    <message>
+        <source>Except for</source>
+        <translation>Except for</translation>
+    </message>
+    <message>
+        <source>May reach services of this computer itself</source>
+        <translation>May reach services of this computer itself</translation>
+    </message>
+    <message>
+        <source>Starts</source>
+        <translation>Starts</translation>
+    </message>
+    <message>
+        <source>By hand</source>
+        <translation>By hand</translation>
+    </message>
+    <message>
+        <source>With Muxora</source>
+        <translation>With Muxora</translation>
+    </message>
+    <message>
+        <source>With terminals of the server</source>
+        <translation>With terminals of the server</translation>
+    </message>
+    <message>
+        <source>For terminals that are open already:</source>
+        <translation>For terminals that are open already:</translation>
+    </message>
+    <message>
+        <source>Copy the command</source>
+        <translation>Copy the command</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Create</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Delete…</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Connecting…</translation>
+    </message>
+    <message>
+        <source>Again in %1 s: %2</source>
+        <translation>Again in %1 s: %2</translation>
+    </message>
+    <message>
+        <source>Server %1</source>
+        <translation>Server %1</translation>
+    </message>
+    <message>
+        <source>This computer %1</source>
+        <translation>This computer %1</translation>
+    </message>
+    <message>
+        <source>Network of the server (proxy)</source>
+        <translation>Network of the server (proxy)</translation>
+    </message>
+    <message>
+        <source>Where should the tunnel lead?</source>
+        <translation>Where should the tunnel lead?</translation>
+    </message>
+    <message>
+        <source>Delete the tunnel?</source>
+        <translation>Delete the tunnel?</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; and its password are deleted for good.</source>
+        <translation>&quot;%1&quot; and its password are deleted for good.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Delete</translation>
     </message>
     <message>
         <source>Size</source>
@@ -639,6 +839,10 @@ Closing ends these programs.</translation>
     <message>
         <source>Connect to a server…</source>
         <translation>Connect to a server…</translation>
+    </message>
+    <message>
+        <source>Tunnels</source>
+        <translation>Tunnels</translation>
     </message>
     <message>
         <source>Hosts from the OpenSSH configuration (.ssh/config) appear here.</source>

@@ -204,28 +204,53 @@ QStringList Tunnels::environment(const std::optional<SshTarget>& server) const
 {
     for (const auto& [id, running] : running_) {
         const Tunnel& tunnel = running.tunnel;
-        if (!tunnel.environment || running.state.step == State::Step::Failed
-            || tunnel.atServer != server.has_value() || (server && !sameServer(tunnel.server, *server)))
-            continue;
-        const QString& address = tunnel.forward.address;
-        const bool everywhere = address == u'*' || address == "0.0.0.0"_L1 || address == "::"_L1;
-        QUrl url;
-        url.setScheme(u"http"_s); // Every program knows that one, unlike SOCKS.
-        url.setHost(address.isEmpty() || everywhere ? u"127.0.0.1"_s : address);
-        url.setPort(tunnel.forward.port);
-        if (!running.password.isEmpty()) // Encoded more than QUrl would, as not every program splits it well.
-            url.setUserInfo(u"%1:%2"_s.arg(QLatin1StringView(proxyUser), QString::fromLatin1(QUrl::toPercentEncoding(running.password))));
-        QStringList variables;
-        const auto add = [&](const QString& name, const QString& value) {
-            variables << name + u'=' + value << name.toUpper() + u'=' + value; // Programs differ.
-        };
-        for (const auto& name : {u"http_proxy"_s, u"https_proxy"_s, u"all_proxy"_s})
-            add(name, url.toString(QUrl::FullyEncoded));
-        if (!tunnel.noProxy.isEmpty())
-            add(u"no_proxy"_s, tunnel.noProxy);
-        return variables;
+        if (tunnel.environment && running.state.step != State::Step::Failed && tunnel.atServer == server.has_value()
+            && (!server || sameServer(tunnel.server, *server)))
+            return variables(tunnel, running.password);
     }
     return {};
+}
+
+QString Tunnels::command(const QString& id)
+{
+    const Tunnel tunnel = store_.tunnels().value(id);
+    QString error;
+    QStringList words;
+    for (const QString& variable : variables(tunnel, tunnel.password ? password(id, &error) : QString())) {
+        const QString name = variable.section(u'=', 0, 0);
+        const QString value = variable.section(u'=', 1);
+#ifdef Q_OS_WIN
+        if (!tunnel.atServer) { // For PowerShell, to which names in capitals are the same.
+            if (name == name.toLower())
+                words << u"$env:%1='%2';"_s.arg(name, QString(value).replace(u'\'', u"''"_s));
+            continue;
+        }
+#endif
+        words << name + u"='"_s + QString(value).replace(u'\'', u"'\\''"_s) + u'\'';
+    }
+    const QString command = words.join(u' ');
+    return command.startsWith(u'$') ? command : u"export "_s + command;
+}
+
+QStringList Tunnels::variables(const Tunnel& tunnel, const QString& password)
+{
+    const QString& address = tunnel.forward.address;
+    const bool everywhere = address == u'*' || address == "0.0.0.0"_L1 || address == "::"_L1;
+    QUrl url;
+    url.setScheme(u"http"_s); // Every program knows that one, unlike SOCKS.
+    url.setHost(address.isEmpty() || everywhere ? u"127.0.0.1"_s : address);
+    url.setPort(tunnel.forward.port);
+    if (!password.isEmpty()) // Encoded more than QUrl would, as not every program splits it well.
+        url.setUserInfo(u"%1:%2"_s.arg(QLatin1StringView(proxyUser), QString::fromLatin1(QUrl::toPercentEncoding(password))));
+    QStringList variables;
+    const auto add = [&](const QString& name, const QString& value) {
+        variables << name + u'=' + value << name.toUpper() + u'=' + value; // Programs differ.
+    };
+    for (const auto& name : {u"http_proxy"_s, u"https_proxy"_s, u"all_proxy"_s})
+        add(name, url.toString(QUrl::FullyEncoded));
+    if (!tunnel.noProxy.isEmpty())
+        add(u"no_proxy"_s, tunnel.noProxy);
+    return variables;
 }
 
 QString Tunnels::password(const QString& id, QString* error)

@@ -49,7 +49,9 @@ QVariantMap style(const WindowManager& windows)
     auto title = body; title.setPointSizeF(26 * scale); title.setBold(true);
     auto subtitle = body; subtitle.setPointSizeF(13 * scale);
     const QVariantMap colors{{"text", theme.text}, {"mutedText", theme.mutedText}, {"border", theme.border}, {"surface", theme.surface},
-        {"raisedSurface", theme.raisedSurface}, {"buttonHover", theme.buttonHover},
+        {"raisedSurface", theme.raisedSurface}, {"buttonHover", theme.buttonHover}, {"accent", theme.accent},
+        {"accentText", theme.checkedIndicatorText}, {"danger", theme.danger},
+        {"good", QColor(0x34, 0xa8, 0x53)}, {"busy", QColor(0xe0, 0x9f, 0x1f)},
         {"selection", theme.selection}, {"selectionText", theme.selectionText}};
     return {{"colors", colors}, {"bodyFont", body}, {"titleFont", title}, {"subtitleFont", subtitle},
         {"monoFont", notesFont()}, {"scale", scale}};

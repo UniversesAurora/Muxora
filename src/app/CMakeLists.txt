@@ -14,15 +14,17 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Qml Quick)
 # script_services.cpp sounds the platform bell (QGuiApplicationPrivate).
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 # The application and its localization checks use the same compiled pages.
-foreach(page IN ITEMS PlaceholderPage FileAddressBar FileInformationBar SessionsPage)
+set(muxora_pages)
+foreach(page IN ITEMS PlaceholderPage FileAddressBar FileInformationBar SessionsPage TunnelsPage
+        PageButton PageCheckBox PageChoice PageField PageIcon PageSegments)
     set_source_files_properties(../workspace_host/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
+    list(APPEND muxora_pages ../workspace_host/qml/${page}.qml)
 endforeach()
 qt_add_library(MuxoraWorkspaceHost STATIC)
 set_target_properties(MuxoraWorkspaceHost PROPERTIES AUTOMOC ON)
 qt_add_qml_module(MuxoraWorkspaceHost URI Muxora.WorkspaceHost VERSION 1.0 RESOURCE_PREFIX /qt/qml
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Muxora/WorkspaceHost"
-    QML_FILES ../workspace_host/qml/PlaceholderPage.qml ../workspace_host/qml/FileAddressBar.qml
-        ../workspace_host/qml/FileInformationBar.qml ../workspace_host/qml/SessionsPage.qml
+    QML_FILES ${muxora_pages}
     SOURCES ../workspace_host/placeholder_content.cpp ../workspace_host/placeholder_content.hpp
         ../workspace_host/quick_placeholder.cpp ../workspace_host/quick_placeholder.hpp)
 target_link_libraries(MuxoraWorkspaceHost PUBLIC WindowSystem::Quick Qt6::Qml)
@@ -32,7 +34,7 @@ qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp json_f
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp startup_options.cpp startup_options.hpp
     state_paths.cpp user_preferences.cpp
     scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp
-    ssh_setup.cpp ssh_setup.hpp terminal_setup.cpp terminal_setup.hpp)
+    ssh_setup.cpp ssh_setup.hpp tunnels_page.cpp tunnels_page.hpp terminal_setup.cpp terminal_setup.hpp)
 muxora_use_utf8_process_manifest(muxora)
 set_target_properties(muxora PROPERTIES AUTOMOC ON)
 qt_add_lrelease(TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
@@ -135,7 +137,7 @@ if(BUILD_TESTING)
     window_system_add_desktop_test(muxora.terminal-setup muxora-terminal-setup-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-setup-results.txt,txt)
 
-    qt_add_executable(muxora-ssh-setup-test tests/ssh_setup_test.cpp ssh_setup.cpp ssh_setup.hpp
+    qt_add_executable(muxora-ssh-setup-test tests/ssh_setup_test.cpp ssh_setup.cpp ssh_setup.hpp tunnels_page.cpp tunnels_page.hpp
         terminal_setup.cpp terminal_setup.hpp ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
     target_link_libraries(muxora-ssh-setup-test PRIVATE MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal
         MuxoraSsh MuxoraSessions ssh ws2_32 Qt6::Test WindowSystemTestEnvironment)

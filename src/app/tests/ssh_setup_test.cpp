@@ -195,6 +195,54 @@ private slots:
         QTRY_VERIFY(!listens());
     }
 
+    void makesATunnelOnThePage()
+    {
+        QTcpServer web; // What only the server is meant to reach.
+        QVERIFY(web.listen(QHostAddress::LocalHost));
+        QTcpServer free;
+        QVERIFY(free.listen(QHostAddress::LocalHost));
+        const quint16 port = free.serverPort();
+        free.close();
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        click(tab, u"TunnelNew"_s);
+        fill(tab, u"TunnelName"_s, u"Panel"_s);
+        fill(tab, u"TunnelServer"_s, u"box"_s);
+        fill(tab, u"TunnelPort"_s, QString::number(port));
+        click(tab, u"TunnelCreate"_s); // Without where it leads.
+        QTRY_VERIFY(!item(content(tab), u"TunnelProblem"_s)->property("text").toString().isEmpty());
+        QVERIFY(ssh_->tunnels().store().tunnels().isEmpty());
+        fill(tab, u"TunnelHostPort"_s, QString::number(web.serverPort()));
+        click(tab, u"TunnelCreate"_s);
+        QTRY_VERIFY(item(content(tab), u"Tunnel-Panel"_s));
+
+        click(tab, u"TunnelToggle"_s);
+        answer({});
+        answer(u"secret"_s);
+        const QString id = ssh_->tunnels().store().tunnels().firstKey();
+        QTRY_COMPARE(ssh_->tunnels().state(id).step, Tunnels::State::Step::Open);
+        QTcpSocket browser;
+        browser.setProxy(QNetworkProxy::NoProxy);
+        browser.connectToHost(u"127.0.0.1"_s, port);
+        QTRY_VERIFY(web.hasPendingConnections());
+
+        fill(tab, u"TunnelName"_s, u"Metrics"_s); // Holds at once, and does not stop it.
+        QTRY_VERIFY(item(content(tab), u"Tunnel-Metrics"_s));
+        QCOMPARE(ssh_->tunnels().state(id).step, Tunnels::State::Step::Open);
+        click(tab, u"TunnelToggle"_s);
+        QTRY_COMPARE(browser.state(), QAbstractSocket::UnconnectedState);
+
+        click(tab, u"TunnelDelete"_s);
+        QQuickWindow* question = nullptr;
+        QTRY_VERIFY((question = dialog(u"RemoveTunnelDialog"_s)));
+        QTRY_VERIFY(question->activeFocusItem());
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_VERIFY(ssh_->tunnels().store().tunnels().isEmpty());
+        QTRY_VERIFY(!item(content(tab), u"Tunnel-Metrics"_s));
+    }
+
+
     // One question at a time, and none for a terminal that is gone.
     void asksInTurn()
     {
@@ -220,6 +268,24 @@ private:
         QFile file(directory_->filePath(u"config"_s));
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write("IdentityAgent none\n" + text); // The user's keys are not for tests.
+    }
+    void click(TabId tab, const QString& name)
+    {
+        QQuickItem* target = nullptr;
+        QTRY_VERIFY((target = item(content(tab), name)) && target->isVisible());
+        QQuickWindow* window = workspace_->window(window_);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTest::mouseClick(window, Qt::LeftButton, {}, target->mapToScene(target->boundingRect().center()).toPoint());
+    }
+    // Types over what a field holds.
+    void fill(TabId tab, const QString& name, const QString& text)
+    {
+        click(tab, name);
+        QQuickWindow* window = workspace_->window(window_);
+        QTRY_VERIFY(item(content(tab), name)->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        type(window, text);
+        QTest::keyClick(window, Qt::Key_Return);
     }
     // Accepts the next question once it is there.
     void answer(const QString& text)
