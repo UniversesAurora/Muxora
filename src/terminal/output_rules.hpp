@@ -1,5 +1,7 @@
 #pragma once
 
+#include <terminal_core/terminal.hpp>
+
 #include <QJsonValue>
 #include <QList>
 #include <QRegularExpression>
@@ -9,14 +11,19 @@
 namespace muxora {
 
 // What to do when a line of output matches, as the user has written it:
-// [{"match": "...", "notify": "...", "send": "...", "command": "..."}].
+// [{"match": "...", "foreground": "red", "notify": "...", "send": "...", "command": "..."}].
 struct Trigger {
     QRegularExpression match;
     QString notify;  // Tells the user.
     QString send;    // Types it into the terminal.
     QString command; // Runs a command of the application.
+    QString foreground, background; // Shows the match in these colors, see colorOf().
 
+    // More than coloring what matches.
+    [[nodiscard]] bool acts() const { return !notify.isEmpty() || !send.isEmpty() || !command.isEmpty(); }
     [[nodiscard]] static QList<Trigger> read(const QJsonValue& rules);
+    // For those that have colors.
+    [[nodiscard]] static QList<terminal_core::HighlightRule> highlights(const QList<Trigger>& triggers, const terminal_core::Colors& colors);
     // What is wrong with the rules, for the user to read; empty for nothing.
     [[nodiscard]] static QString problem(const QJsonValue& rules);
 };

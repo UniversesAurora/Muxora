@@ -12,6 +12,7 @@ function(muxora_add_terminal_test name)
     set_tests_properties(muxora.${name} PROPERTIES LABELS model)
 endfunction()
 
+muxora_add_terminal_test(color-scheme)
 muxora_add_terminal_test(output-rules)
 muxora_add_terminal_test(terminal-activity)
 muxora_add_terminal_test(terminal-pane)

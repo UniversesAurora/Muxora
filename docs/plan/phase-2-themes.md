@@ -192,9 +192,10 @@
 
    规则：`autoDetectHighContrast && highContrast` → 高对比首选项（按系统深浅选深色或浅色高对比）；否则 `autoDetectColorScheme` → 按系统深浅选首选项；否则 `colorTheme`。主题名找不到时回退到 Muxora Light 并写诊断。
 3. 命令 `workbench.action.selectTheme`（默认 `Ctrl+K Ctrl+T`）：分组列表、移动即预览、`Enter` 确认、`Esc` 恢复；跟随系统开启时写入当前深浅色对应的首选项，并在列表标题中说明（设计 §2.1）。
-4. 命令 `workbench.action.toggleLightDarkThemes`（默认不绑定）：跟随系统开启时先关闭跟随，然后在浅色和深色首选项之间切换，并在状态栏提示一次。
-5. 设置变化、系统深浅色变化（`QStyleHints::colorSchemeChanged`）、高对比变化（2.7）都触发重新解析；同一事件循环内多次变化只解析一次。
-6. 应用：读取和保存这些设置；保存失败时回滚并显示诊断（参照语言设置的回滚写法）。
+4. 终端的[配色方案](../design/local-terminal-design.md#颜色和光标)可以给浅色和深色主题各选一个，跟着切换（Windows Terminal、Ghostty 都可以）。
+5. 命令 `workbench.action.toggleLightDarkThemes`（默认不绑定）：跟随系统开启时先关闭跟随，然后在浅色和深色首选项之间切换，并在状态栏提示一次。
+6. 设置变化、系统深浅色变化（`QStyleHints::colorSchemeChanged`）、高对比变化（2.7）都触发重新解析；同一事件循环内多次变化只解析一次。
+7. 应用：读取和保存这些设置；保存失败时回滚并显示诊断（参照语言设置的回滚写法）。
 
 **测试**：解析函数的全部组合（数据驱动）；预览与恢复；跟随系统时选择主题写入的设置键；切换命令；设置非法值的诊断；同一轮多次变化只解析一次。
 

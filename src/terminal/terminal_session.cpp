@@ -1,6 +1,7 @@
 #include "terminal_session.hpp"
 
 #include <QMetaObject>
+#include <algorithm>
 #include <utility>
 
 namespace muxora {
@@ -97,7 +98,8 @@ QString TerminalSession::logPath() const
 void TerminalSession::setTriggers(const QList<Trigger>& triggers)
 {
     terminal_->access([&](Terminal& terminal) {
-        triggers_ = triggers;
+        triggers_.clear();
+        std::ranges::copy_if(triggers, std::back_inserter(triggers_), &Trigger::acts);
         follow(terminal);
     });
 }

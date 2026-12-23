@@ -104,6 +104,13 @@ struct Listener {
     std::function<void(const QString& text)> line;
 };
 
+// Colours for text that matches; zero keeps the program's own.
+struct HighlightRule {
+    QRegularExpression match;
+    Rgb foreground = 0;
+    Rgb background = 0;
+};
+
 // What to look for. Lines that wrap at the edge count as one, and nothing
 // matches over several.
 struct SearchPattern {
@@ -160,6 +167,11 @@ public:
 
     void resize(const Size& size);
     void setColors(const Colors& colors);
+    // Of a program that does not choose a cursor itself.
+    void setUsualCursor(CursorShape shape, bool blinking);
+    // Wherever the text is shown, also in the history, but not in programs that
+    // fill the screen. Later rules win.
+    void setHighlights(const QList<HighlightRule>& rules);
     // Forgets screen, history and modes, as after a new start.
     void reset();
 

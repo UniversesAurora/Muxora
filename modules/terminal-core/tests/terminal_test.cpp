@@ -75,6 +75,8 @@ private slots:
     void findsPatterns();
     void keepsSearching();
     void marksWhatWasFound();
+    void highlightsWhatMatches();
+    void showsTheUsualCursor();
     void asksBeforeReplacingClipboard();
     void answersQueries();
     void encodesKeys_data();
@@ -489,6 +491,48 @@ void TerminalTest::marksWhatWasFound()
     terminal.write("\x1b[?2026l");
     terminal.search({});
     QCOMPARE(marks(), (Marks{{}, {}, {}}));
+}
+
+void TerminalTest::highlightsWhatMatches()
+{
+    Terminal terminal(screen(10, 4));
+    terminal.setHighlights({{QRegularExpression(u"err\\w*"_s), 0xff112233, 0}, {QRegularExpression(u"r2"_s), 0, 0xff445566}});
+    terminal.write("an err1\r\nlong error2\r\n\x1b[7merr");
+    const auto colors = [&](int row, int column) {
+        const Cell cell = terminal.frame().rows.at(row)->cells.at(column);
+        return std::pair(cell.foreground, cell.background);
+    };
+    using Colors = std::pair<Rgb, Rgb>;
+    QCOMPARE(colors(0, 1), (Colors{0, 0}));
+    QCOMPARE(colors(0, 3), (Colors{0xff112233, 0}));
+    QCOMPARE(colors(1, 9), (Colors{0xff112233, 0xff445566})); // Over the edge.
+    QCOMPARE(colors(2, 0), (Colors{0xff112233, 0xff445566}));
+    const terminal_core::Colors usual;
+    QCOMPARE(colors(3, 0), (Colors{0xff112233, usual.foreground})); // Reversed.
+    const Frame before = terminal.frame();
+    QCOMPARE(terminal.frame().rows, before.rows); // The same objects.
+    // Not in a program that fills the screen, and in the history again.
+    terminal.write("\x1b[?1049h\x1b[H\x1b[merr");
+    QCOMPARE(colors(0, 0), (Colors{0, 0}));
+    terminal.write("\x1b[?1049l\r\n\n\n\n");
+    terminal.scrollToRow(0);
+    QCOMPARE(colors(0, 3), (Colors{0xff112233, 0}));
+    terminal.setHighlights({});
+    QCOMPARE(colors(0, 3), (Colors{0, 0}));
+}
+
+void TerminalTest::showsTheUsualCursor()
+{
+    Terminal terminal(screen(10, 3));
+    QCOMPARE(terminal.frame().cursor.shape, CursorShape::Block);
+    terminal.setUsualCursor(CursorShape::Bar, true);
+    QCOMPARE(terminal.frame().cursor.shape, CursorShape::Bar);
+    QVERIFY(terminal.frame().cursor.blinking);
+    terminal.write("\x1b[4 q"); // The program chooses one.
+    terminal.setUsualCursor(CursorShape::Block, false);
+    QCOMPARE(terminal.frame().cursor.shape, CursorShape::Underline);
+    terminal.write("\x1b[0 q");
+    QCOMPARE(terminal.frame().cursor.shape, CursorShape::Block);
 }
 
 void TerminalTest::asksBeforeReplacingClipboard()

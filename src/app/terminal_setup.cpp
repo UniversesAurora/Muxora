@@ -2,6 +2,8 @@
 
 #include "platform/windows/conpty_transport.hpp"
 #include "platform/windows/system_probe.hpp"
+#include "terminal/color_scheme.hpp"
+#include "terminal/output_rules.hpp"
 #include "terminal/profiles/shell_paths.hpp"
 #include "terminal/shell_integration/shell_integration.hpp"
 #include "terminal/terminal_pane.hpp"
@@ -49,6 +51,22 @@ terminal_view::Antialiasing antialiasing(const QString& name)
 {
     using enum terminal_view::Antialiasing;
     return name == u"cleartype" ? ClearType : name == u"aliased" ? Aliased : Grayscale;
+}
+
+terminal_core::CursorShape cursorShape(const QString& name)
+{
+    using enum terminal_core::CursorShape;
+    return name == u"bar" ? Bar : name == u"underline" ? Underline : Block;
+}
+
+QVector<SettingDefinition::Choice> schemeChoices(const QList<ColorScheme>& own)
+{
+    QVector<SettingDefinition::Choice> choices;
+    for (const ColorScheme& scheme : own + ColorScheme::builtIn()) {
+        if (std::ranges::none_of(choices, [&](const auto& choice) { return choice.value == scheme.name; }))
+            choices.append({scheme.name, scheme.name});
+    }
+    return choices;
 }
 
 const auto contentType = u"terminal.local"_s;
@@ -193,24 +211,6 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .description = QCoreApplication::translate("Muxora", "Lets programs, also on servers, say that they wait, are done or have failed, and send notices."),
                   .defaultValue = true,
                   .perContent = true});
-    settings.add({.category = category,
-                  .id = u"terminal.loginScript"_s,
-                  .title = QCoreApplication::translate("Muxora", "Login script"),
-                  .description = QCoreApplication::translate("Muxora", "Answers what a server asks after the login, one after the other: [{\"expect\": \"Choose a host\", \"send\": \"2\\n\"}]. What to expect is a regular expression, \\n is Enter, and a step with \"optional\": true may be left out. Anyone who can read the settings can read passwords in it."),
-                  .kind = Kind::Json,
-                  .defaultValue = QJsonArray(),
-                  .jsonError = LoginScript::problem,
-                  .perContent = true});
-    settings.add({.category = category,
-                  .id = u"terminal.triggers"_s,
-                  .title = QCoreApplication::translate("Muxora", "Triggers"),
-                  .description = QCoreApplication::translate("Muxora", "What to do when a line of output matches a regular expression: [{\"match\": \"error: (.*)\", \"notify\": \"$1\"}]. \"send\" types text and \"command\" runs a command by its ID; $0 to $9 are what matched."),
-                  .kind = Kind::Json,
-                  .defaultValue = QJsonArray(),
-                  .jsonError = Trigger::problem,
-                  .perContent = true});
-    settings.add({.category = category,
-                  .id = u"terminal.log.enabled"_s,
     const auto itself = [](const QString& name) { return SettingDefinition::Choice{name, name}; };
     settings.add({.category = category,
                   .id = u"terminal.type"_s,
@@ -223,6 +223,24 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                               itself(u"screen-256color"_s), itself(u"tmux-256color"_s)},
                   .otherText = true,
                   .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.loginScript"_s,
+                  .title = QCoreApplication::translate("Muxora", "Login script"),
+                  .description = QCoreApplication::translate("Muxora", "Answers what a server asks after the login, one after the other: [{\"expect\": \"Choose a host\", \"send\": \"2\\n\"}]. What to expect is a regular expression, \\n is Enter, and a step with \"optional\": true may be left out. Anyone who can read the settings can read passwords in it."),
+                  .kind = Kind::Json,
+                  .defaultValue = QJsonArray(),
+                  .jsonError = LoginScript::problem,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.triggers"_s,
+                  .title = QCoreApplication::translate("Muxora", "Triggers"),
+                  .description = QCoreApplication::translate("Muxora", "What to do when a line of output matches a regular expression: [{\"match\": \"error: (.*)\", \"foreground\": \"red\", \"notify\": \"$1\"}]. \"foreground\" and \"background\" color what matched, \"send\" types text and \"command\" runs a command by its ID; $0 to $9 are what matched."),
+                  .kind = Kind::Json,
+                  .defaultValue = QJsonArray(),
+                  .jsonError = Trigger::problem,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.log.enabled"_s,
                   .title = QCoreApplication::translate("Muxora", "Keep a log of each terminal"),
                   .description = QCoreApplication::translate("Muxora", "Writes what terminals show to files, for those opened from now on. A command does it for a single one."),
                   .defaultValue = false,
@@ -246,6 +264,36 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .id = u"terminal.log.timestamps"_s,
                   .title = QCoreApplication::translate("Muxora", "Time before each line of a log"),
                   .description = QCoreApplication::translate("Muxora", "Only for the lines that are shown."),
+                  .defaultValue = false,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.colorScheme"_s,
+                  .title = QCoreApplication::translate("Muxora", "Colors of the terminal"),
+                  .kind = Kind::Choice,
+                  .defaultValue = ColorScheme::builtIn().first().name,
+                  .choices = schemeChoices({}),
+                  .otherText = true,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.colorSchemes"_s,
+                  .title = QCoreApplication::translate("Muxora", "Color schemes of your own"),
+                  .description = QCoreApplication::translate("Muxora", "Written as in Windows Terminal, so that published schemes can be pasted: [{\"name\": \"Night\", \"background\": \"#101010\", \"foreground\": \"#d0d0d0\", \"red\": \"#ff6060\"}]."),
+                  .kind = Kind::Json,
+                  .defaultValue = QJsonArray(),
+                  .jsonError = ColorScheme::problem});
+    settings.add({.category = category,
+                  .id = u"terminal.cursorStyle"_s,
+                  .title = QCoreApplication::translate("Muxora", "Cursor of the terminal"),
+                  .description = QCoreApplication::translate("Muxora", "Until the program chooses one itself, as many shells do."),
+                  .kind = Kind::Choice,
+                  .defaultValue = u"block"_s,
+                  .choices = {{QCoreApplication::translate("Muxora", "Block"), u"block"_s},
+                              {QCoreApplication::translate("Muxora", "Bar"), u"bar"_s},
+                              {QCoreApplication::translate("Muxora", "Underline"), u"underline"_s}},
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.cursorBlinking"_s,
+                  .title = QCoreApplication::translate("Muxora", "Let the cursor of the terminal blink"),
                   .defaultValue = false,
                   .perContent = true});
     settings.add({.category = category,
@@ -307,6 +355,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
                  setting("profileOrder"_L1).toVariant().toStringList()})
 {
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
+    offerColorSchemes();
     registerCommands();
     new TerminalCommands(windows_, workspace_, this);
     offerProfiles();
@@ -330,6 +379,11 @@ QJsonValue TerminalSetup::setting(QLatin1StringView name, const QJsonObject& own
     return windows_.settings().value("terminal."_L1 + name, own);
 }
 
+QString TerminalSetup::terminalType(const QJsonObject& own) const
+{
+    return setting("type"_L1, own).toString().trimmed();
+}
+
 bool TerminalSetup::integratesShells(const QJsonObject& own) const
 {
     return setting("shellIntegration.enabled"_L1, own).toBool();
@@ -341,8 +395,15 @@ void TerminalSetup::reportSettings(const QString& name, const QJsonObject& own)
         windows_.setStatus(windows_.context().window, QCoreApplication::translate("Muxora", "Settings of %1 that are not valid: %2").arg(name, invalid.join(u", "_s)));
 }
 
+void TerminalSetup::offerColorSchemes()
+{
+    windows_.settings().setChoices(u"terminal.colorScheme"_s, schemeChoices(ColorScheme::read(setting("colorSchemes"_L1))));
+}
+
 void TerminalSetup::useSettings(const QStringList& changed)
 {
+    if (changed.contains(u"terminal.colorSchemes"_s))
+        offerColorSchemes();
     profiles_.setPreferred(setting("defaultProfile"_L1).toString());
     profiles_.setOrder(setting("profileOrder"_L1).toVariant().toStringList());
     profiles_.useWindowsTerminal(setting("windowsTerminalProfiles.enabled"_L1).toBool());
@@ -379,11 +440,6 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
         return profile ? Description{.name = profile->name, .settings = profile->settings} : Description{.name = title};
     });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, id, pane](const QString& location) {
-QString TerminalSetup::terminalType(const QJsonObject& own) const
-{
-    return setting("type"_L1, own).toString().trimmed();
-}
-
         const TerminalProfile* profile = profiles_.find(id);
         const QString directory = profile ? ShellPaths(profile->commandLine, SystemProbe()).toWindows(location) : QString();
         QVariantMap state = windows_.paneOptions(pane).state;
@@ -418,7 +474,16 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
                                                .replace(u"${host}"_s, fileNamePart(description->host)),
                                    .raw = setting("log.format"_L1, own).toString() == u"raw",
                                    .timestamps = setting("log.timestamps"_L1, own).toBool()}});
-        item->session().setTriggers(Trigger::read(setting("triggers"_L1, own)));
+        const QList<Trigger> triggers = Trigger::read(setting("triggers"_L1, own));
+        item->session().setTriggers(triggers);
+        const ColorScheme scheme = ColorScheme::find(setting("colorScheme"_L1, own).toString(), ColorScheme::read(setting("colorSchemes"_L1)));
+        item->view().setSelectionColors(scheme.selectionBackground, scheme.selectionForeground);
+        item->session().terminal()->access([&](terminal_core::Terminal& terminal) {
+            terminal.setColors(scheme.colors);
+            terminal.setHighlights(Trigger::highlights(triggers, scheme.colors));
+            terminal.setUsualCursor(cursorShape(setting("cursorStyle"_L1, own).toString()), setting("cursorBlinking"_L1, own).toBool());
+        });
+        item->session().terminal()->notifyChanged();
         const int seconds = setting("longCommandSeconds"_L1, own).toInt();
         item->session().setActivityOptions({.longCommand = seconds > 0 ? std::optional(std::chrono::seconds(seconds)) : std::nullopt,
                                             .programsReport = setting("allowProgramStatus"_L1, own).toBool()});

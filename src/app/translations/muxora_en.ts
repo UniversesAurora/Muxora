@@ -969,8 +969,8 @@ Files and transfers are layout placeholders.</translation>
         <translation>Triggers</translation>
     </message>
     <message>
-        <source>What to do when a line of output matches a regular expression: [{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;notify&quot;: &quot;$1&quot;}]. &quot;send&quot; types text and &quot;command&quot; runs a command by its ID; $0 to $9 are what matched.</source>
-        <translation>What to do when a line of output matches a regular expression: [{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;notify&quot;: &quot;$1&quot;}]. &quot;send&quot; types text and &quot;command&quot; runs a command by its ID; $0 to $9 are what matched.</translation>
+        <source>What to do when a line of output matches a regular expression: [{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;foreground&quot;: &quot;red&quot;, &quot;notify&quot;: &quot;$1&quot;}]. &quot;foreground&quot; and &quot;background&quot; color what matched, &quot;send&quot; types text and &quot;command&quot; runs a command by its ID; $0 to $9 are what matched.</source>
+        <translation>What to do when a line of output matches a regular expression: [{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;foreground&quot;: &quot;red&quot;, &quot;notify&quot;: &quot;$1&quot;}]. &quot;foreground&quot; and &quot;background&quot; color what matched, &quot;send&quot; types text and &quot;command&quot; runs a command by its ID; $0 to $9 are what matched.</translation>
     </message>
     <message>
         <source>Keep a log of each terminal</source>
@@ -1007,6 +1007,42 @@ Files and transfers are layout placeholders.</translation>
     <message>
         <source>Only for the lines that are shown.</source>
         <translation>Only for the lines that are shown.</translation>
+    </message>
+    <message>
+        <source>Colors of the terminal</source>
+        <translation>Colors of the terminal</translation>
+    </message>
+    <message>
+        <source>Color schemes of your own</source>
+        <translation>Color schemes of your own</translation>
+    </message>
+    <message>
+        <source>Written as in Windows Terminal, so that published schemes can be pasted: [{&quot;name&quot;: &quot;Night&quot;, &quot;background&quot;: &quot;#101010&quot;, &quot;foreground&quot;: &quot;#d0d0d0&quot;, &quot;red&quot;: &quot;#ff6060&quot;}].</source>
+        <translation>Written as in Windows Terminal, so that published schemes can be pasted: [{&quot;name&quot;: &quot;Night&quot;, &quot;background&quot;: &quot;#101010&quot;, &quot;foreground&quot;: &quot;#d0d0d0&quot;, &quot;red&quot;: &quot;#ff6060&quot;}].</translation>
+    </message>
+    <message>
+        <source>Cursor of the terminal</source>
+        <translation>Cursor of the terminal</translation>
+    </message>
+    <message>
+        <source>Until the program chooses one itself, as many shells do.</source>
+        <translation>Until the program chooses one itself, as many shells do.</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Block</translation>
+    </message>
+    <message>
+        <source>Bar</source>
+        <translation>Bar</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Underline</translation>
+    </message>
+    <message>
+        <source>Let the cursor of the terminal blink</source>
+        <translation>Let the cursor of the terminal blink</translation>
     </message>
     <message>
         <source>Terminal font</source>
@@ -1639,6 +1675,10 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>Rule %1 needs “%2” and one of: %3</source>
         <translation>Rule %1 needs “%2” and one of: %3</translation>
     </message>
+    <message>
+        <source>“%1” is no color such as red, brightRed or #1e90ff.</source>
+        <translation>“%1” is no color such as red, brightRed or #1e90ff.</translation>
+    </message>
     <message numerus="yes">
         <source>%n panes need you</source>
         <translation>
@@ -1689,6 +1729,14 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>The bell rang</source>
         <translation>The bell rang</translation>
+    </message>
+    <message>
+        <source>Color scheme %1 has no name.</source>
+        <translation>Color scheme %1 has no name.</translation>
+    </message>
+    <message>
+        <source>Color scheme “%1”: “%2” is not known or no color such as #1e90ff.</source>
+        <translation>Color scheme “%1”: “%2” is not known or no color such as #1e90ff.</translation>
     </message>
 </context>
 <context>

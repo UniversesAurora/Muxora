@@ -20,6 +20,8 @@ add_library(TerminalCore STATIC
     src/frame_reader.cpp
     src/frame_reader.hpp
     src/handles.hpp
+    src/highlighter.cpp
+    src/highlighter.hpp
     src/input_encoder.cpp
     src/input_encoder.hpp
     src/line_reader.cpp

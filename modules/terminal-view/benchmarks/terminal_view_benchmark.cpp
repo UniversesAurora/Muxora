@@ -206,6 +206,15 @@ int main(int argc, char* argv[])
     QJsonObject report{{"columns", grid.columns}, {"rows", grid.rows}, {"many", many}};
     report["wholeScreen"] = measure(stage, [&](int) { return page(grid); });
     report["scrolledLine"] = measure(stage, [&](int) { return "\r\n" + line(++number * 7, grid.columns); });
+    const auto setHighlights = [&](const QList<HighlightRule>& rules) {
+        stage.terminal().access([&](Terminal& terminal) { terminal.setHighlights(rules); });
+    };
+    setHighlights({{QRegularExpression(QStringLiteral("warning: (\\w+)")), 0xffffcc00, 0},
+                   {QRegularExpression(QStringLiteral("0x[0-9a-f]+")), 0, 0xff303060},
+                   {QRegularExpression(QStringLiteral("\\berror\\b"), QRegularExpression::CaseInsensitiveOption), 0xffff4040, 0}});
+    report["wholeScreenHighlighted"] = measure(stage, [&](int) { return page(grid); });
+    report["scrolledLineHighlighted"] = measure(stage, [&](int) { return "\r\n" + line(++number * 7, grid.columns); });
+    setHighlights({});
     report["typedCharacter"] = measure(stage, [&](int i) { return i % 100 ? QByteArray("x") : QByteArray("\r\x1b[K"); });
     report["graphicsMegabytes"] = stage.graphicsMegabytes();
     if (argc > 1)

@@ -968,8 +968,8 @@ Files and transfers are layout placeholders.</source>
         <translation>触发器</translation>
     </message>
     <message>
-        <source>What to do when a line of output matches a regular expression: [{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;notify&quot;: &quot;$1&quot;}]. &quot;send&quot; types text and &quot;command&quot; runs a command by its ID; $0 to $9 are what matched.</source>
-        <translation>输出的某一行匹配正则表达式时做什么：[{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;notify&quot;: &quot;$1&quot;}]。&quot;notify&quot; 显示提示，&quot;send&quot; 输入文字，&quot;command&quot; 按 ID 执行命令；$0 到 $9 是匹配到的内容。</translation>
+        <source>What to do when a line of output matches a regular expression: [{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;foreground&quot;: &quot;red&quot;, &quot;notify&quot;: &quot;$1&quot;}]. &quot;foreground&quot; and &quot;background&quot; color what matched, &quot;send&quot; types text and &quot;command&quot; runs a command by its ID; $0 to $9 are what matched.</source>
+        <translation>某一行输出匹配正则表达式时做什么：[{&quot;match&quot;: &quot;error: (.*)&quot;, &quot;foreground&quot;: &quot;red&quot;, &quot;notify&quot;: &quot;$1&quot;}]。&quot;foreground&quot; 和 &quot;background&quot; 给匹配到的文字上色，&quot;send&quot; 输入文字，&quot;command&quot; 按 ID 执行命令；$0 到 $9 是匹配到的内容。</translation>
     </message>
     <message>
         <source>Keep a log of each terminal</source>
@@ -1006,6 +1006,42 @@ Files and transfers are layout placeholders.</source>
     <message>
         <source>Only for the lines that are shown.</source>
         <translation>只用于“显示出来的文字”。</translation>
+    </message>
+    <message>
+        <source>Colors of the terminal</source>
+        <translation>终端的配色方案</translation>
+    </message>
+    <message>
+        <source>Color schemes of your own</source>
+        <translation>自己的配色方案</translation>
+    </message>
+    <message>
+        <source>Written as in Windows Terminal, so that published schemes can be pasted: [{&quot;name&quot;: &quot;Night&quot;, &quot;background&quot;: &quot;#101010&quot;, &quot;foreground&quot;: &quot;#d0d0d0&quot;, &quot;red&quot;: &quot;#ff6060&quot;}].</source>
+        <translation>格式与 Windows Terminal 相同，网上发布的方案可以直接粘贴：[{&quot;name&quot;: &quot;Night&quot;, &quot;background&quot;: &quot;#101010&quot;, &quot;foreground&quot;: &quot;#d0d0d0&quot;, &quot;red&quot;: &quot;#ff6060&quot;}]。</translation>
+    </message>
+    <message>
+        <source>Cursor of the terminal</source>
+        <translation>终端的光标</translation>
+    </message>
+    <message>
+        <source>Until the program chooses one itself, as many shells do.</source>
+        <translation>程序自己选了光标时以程序的为准，不少 shell 会这样做。</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>方块</translation>
+    </message>
+    <message>
+        <source>Bar</source>
+        <translation>竖线</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>下划线</translation>
+    </message>
+    <message>
+        <source>Let the cursor of the terminal blink</source>
+        <translation>终端的光标闪烁</translation>
     </message>
     <message>
         <source>Terminal font</source>
@@ -1637,6 +1673,10 @@ It is remembered, and you are warned should it ever change.</source>
         <source>Rule %1 needs “%2” and one of: %3</source>
         <translation>第 %1 条需要“%2”，以及下列之一：%3</translation>
     </message>
+    <message>
+        <source>“%1” is no color such as red, brightRed or #1e90ff.</source>
+        <translation>“%1”不是 red、brightRed 或 #1e90ff 这样的颜色。</translation>
+    </message>
     <message numerus="yes">
         <source>%n panes need you</source>
         <translation>
@@ -1686,6 +1726,14 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>The bell rang</source>
         <translation>响铃</translation>
+    </message>
+    <message>
+        <source>Color scheme %1 has no name.</source>
+        <translation>第 %1 个配色方案没有名字。</translation>
+    </message>
+    <message>
+        <source>Color scheme “%1”: “%2” is not known or no color such as #1e90ff.</source>
+        <translation>配色方案“%1”：“%2”不认识，或者不是 #1e90ff 这样的颜色。</translation>
     </message>
 </context>
 <context>

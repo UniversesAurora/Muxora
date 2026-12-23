@@ -20,7 +20,7 @@
 | 图形 | Kitty 图形协议（Ghostty 核心支持）；Sixel 不在 Ghostty 支持范围，见 V0 设计 |
 | 会话日志 | 按会话写日志文件，可选时间戳与纯文本／原始字节，见 [设计](../design/local-terminal-design.md#9-日志和保存文字) |
 | 广播输入 | 几个终端同时输入，见 [设计](../design/local-terminal-design.md#11-同时输入) |
-| 外观 | 配色方案独立于界面主题；背景透明、亚克力（DWM）、背景图；光标样式；铃声（视觉、声音、任务栏闪烁） |
+| 外观 | [配色方案和光标样式](../design/local-terminal-design.md#颜色和光标)；背景透明、亚克力（DWM）、背景图；光标样式；铃声（视觉、声音、任务栏闪烁） |
 | 下拉终端 | 全局热键呼出的下拉窗口（Windows Terminal 的 Quake 模式），复用轻量窗口 |
 | ZMODEM | `rz`/`sz`（Xshell、MobaXterm、Tabby 都支持），检测到 ZMODEM 起始序列后接管传输并显示进度 |
 | 性能 | 以 vtebench 和 alacritty 的 benchmark 为基准；解析不占 GUI 线程，按帧合并绘制 |

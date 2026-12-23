@@ -2,6 +2,7 @@
 
 #include "frame_reader.hpp"
 #include "handles.hpp"
+#include "highlighter.hpp"
 #include "input_encoder.hpp"
 #include "line_reader.hpp"
 #include "search.hpp"
@@ -133,6 +134,7 @@ public:
     FrameReader reader;
     InputEncoder input;
     Selection selection;
+    std::optional<Highlighter> highlighter;
     std::optional<Search> search;
     MarkedRows marked;
     // The finished picture shown while the program draws the next one.
@@ -144,6 +146,8 @@ public:
 Frame Terminal::Private::read()
 {
     Frame frame = reader.read(terminal.get());
+    if (highlighter && get<GhosttyTerminalScreen>(terminal.get(), GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) == GHOSTTY_TERMINAL_SCREEN_PRIMARY)
+        highlighter->apply(frame);
     if (search) {
         search->advance(); // Or its matches would be those of an earlier frame.
         marked.apply(frame, search->shown(size));
@@ -494,6 +498,22 @@ QRegularExpression SearchPattern::expression() const
     if (wholeWord)
         pattern = uR"((?<![\p{L}\p{N}_])(?:%1)(?![\p{L}\p{N}_]))"_s.arg(pattern);
     return QRegularExpression(pattern, caseSensitive ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption);
+}
+
+void Terminal::setUsualCursor(CursorShape shape, bool blinking)
+{
+    const GhosttyCursorStyle style = shape == CursorShape::Bar ? GHOSTTY_CURSOR_STYLE_BAR
+        : shape == CursorShape::Underline                              ? GHOSTTY_CURSOR_STYLE_UNDERLINE
+                                                                       : GHOSTTY_CURSOR_STYLE_BLOCK;
+    set(d->terminal.get(), GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, style);
+    set(d->terminal.get(), GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, blinking);
+}
+
+void Terminal::setHighlights(const QList<HighlightRule>& rules)
+{
+    d->highlighter.reset();
+    if (!rules.isEmpty())
+        d->highlighter.emplace(rules);
 }
 
 void Terminal::search(const SearchPattern& pattern)

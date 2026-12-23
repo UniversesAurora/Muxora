@@ -60,6 +60,7 @@ signals:
 private:
     [[nodiscard]] QJsonValue setting(QLatin1StringView name, const QJsonObject& own = {}) const;
     void useSettings(const QStringList& changed);
+    void offerColorSchemes();
     void registerCommands();
     void offerProfiles();
     void chooseProfile(const window_system::CommandContext& context);

@@ -17,6 +17,8 @@ private slots:
         QTest::addColumn<bool>("right");
         QTest::newRow("none") << u"[]"_s << true;
         QTest::newRow("one of each") << u"[{'match': 'a', 'notify': 'b'}, {'match': 'a', 'send': 'b'}, {'match': 'a', 'command': 'b'}]"_s << true;
+        QTest::newRow("colors") << u"[{'match': 'a', 'foreground': 'brightRed'}, {'match': 'a', 'background': '#1e90ff'}]"_s << true;
+        QTest::newRow("no color") << u"[{'match': 'a', 'foreground': 'reddish'}]"_s << false;
         QTest::newRow("nothing to do") << u"[{'match': 'a'}]"_s << false;
         QTest::newRow("matches nothing") << u"[{'send': 'a'}]"_s << false;
         QTest::newRow("no regular expression") << u"[{'match': '(', 'send': 'a'}]"_s << false;
