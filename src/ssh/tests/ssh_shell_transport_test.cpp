@@ -173,16 +173,18 @@ private slots:
         QTest::addColumn<SshTestServer::Commands>("commands");
         QTest::addColumn<bool>("marked");
         QTest::addColumn<int>("logins");
-        QTest::newRow("works") << SshTestServer::Commands::Run << true << 1;
-        QTest::newRow("refused") << SshTestServer::Commands::Refuse << false << 1;
-        QTest::newRow("fails") << SshTestServer::Commands::Fail << false << 1;
-        QTest::newRow("hangs up") << SshTestServer::Commands::HangUp << false << 2;
+        QTest::addColumn<int>("opened"); // Only for what can take input.
+        QTest::newRow("works") << SshTestServer::Commands::Run << true << 1 << 1;
+        QTest::newRow("refused") << SshTestServer::Commands::Refuse << false << 1 << 1;
+        QTest::newRow("fails") << SshTestServer::Commands::Fail << false << 1 << 2;
+        QTest::newRow("hangs up") << SshTestServer::Commands::HangUp << false << 2 << 1;
     }
     void startsTheShellByACommand()
     {
         QFETCH(SshTestServer::Commands, commands);
         QFETCH(bool, marked);
         QFETCH(int, logins);
+        QFETCH(int, opened);
         SshTestServer::Accepts accepts;
         accepts.publicKey = makeKey(u"id_ed25519"_s);
         accepts.commands = commands;
@@ -195,6 +197,7 @@ private slots:
         QCOMPARE(client.output().contains("<mark>"), marked);
         QCOMPARE(client.output().contains("welcome"), !marked);
         QCOMPARE(server_->logins(), logins);
+        QCOMPARE(client.output().count("<opened>"), opened);
         client.transport().write("exit 3\r");
         QTRY_VERIFY(client.ended());
         QCOMPARE(client.ended()->exitCode, 3);

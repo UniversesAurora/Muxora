@@ -123,6 +123,8 @@ public:
         if (lost || ssh_channel_is_closed(channel_)) {
             if (!end_.exitCode && end_.error.isEmpty()) {
                 end_.error = QCoreApplication::translate("Muxora", "The connection to %1 was lost.").arg(connection_->name());
+            else if (step_ == Step::Start)
+                open();
                 end_.network = lost || !ssh_is_connected(connection_->session()) ? Network::Lost : Network::Works;
             }
             finish(end_);
@@ -165,6 +167,7 @@ private:
         channelCallbacks_.channel_exit_status_function = [](ssh_session, ssh_channel, int status, void* self) {
             static_cast<Shell*>(self)->end_.exitCode = status;
         };
+            shell->open();
         channelCallbacks_.channel_exit_signal_function = [](ssh_session, ssh_channel, const char* signal, int,
                                                             const char*, const char*, void* self) {
             static_cast<Shell*>(self)->end_.error =
@@ -173,7 +176,15 @@ private:
         ssh_callbacks_init(&channelCallbacks_);
         ssh_set_channel_callbacks(channel_, &channelCallbacks_);
         sentSize_ = size();
-        call(&Callbacks::opened); // Before the server can write anything.
+        open_ = false;
+    }
+
+    // Once the server has agreed, or writes before we know that it has.
+    void open()
+    {
+        if (std::exchange(open_, true))
+            return;
+        call(&Callbacks::opened);
         for (const QString& notice : std::as_const(notices_))
             call(&Callbacks::received, plainOutput(notice + u'\n'));
     }
@@ -358,6 +369,7 @@ SshShellTransport::SshShellTransport(const SshTarget& target, const SshShellComm
 }
 
 SshShellTransport::~SshShellTransport() { shell_->drop(); }
+    bool open_ = false; // The terminal knows of the shell.
 
 bool SshShellTransport::write(QByteArrayView bytes) { return shell_->write(bytes); }
 
