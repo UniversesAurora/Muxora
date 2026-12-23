@@ -18,6 +18,8 @@ endif()
 
 add_library(TerminalView STATIC
     include/terminal_view/terminal_view.hpp
+    src/box_glyphs.cpp
+    src/box_glyphs.hpp
     src/cell_material.cpp
     src/cell_material.hpp
     src/glyph_atlas.cpp

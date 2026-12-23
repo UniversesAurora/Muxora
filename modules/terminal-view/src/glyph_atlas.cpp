@@ -1,5 +1,7 @@
 #include "glyph_atlas.hpp"
 
+#include "box_glyphs.hpp"
+
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QQuickWindow>
@@ -67,6 +69,40 @@ bool isColored(const QImage& image, const QRect& area)
         }
     }
     return false;
+}
+
+void drawText(QImage& image, const GlyphAtlas::Face& face, const QString& text, int style, int width, int margin)
+{
+    const bool wide = width > face.metrics.width;
+    QFont font = scaled(face.font, face.devicePixelRatio);
+    font.setBold(font.bold() || style & GlyphAtlas::Bold);
+    font.setItalic(font.italic() || style & GlyphAtlas::Italic);
+    const auto layOut = [&](QTextLayout& layout) {
+        QTextOption option;
+        option.setWrapMode(QTextOption::NoWrap);
+        layout.setTextOption(option);
+        layout.beginLayout();
+        QTextLine line = layout.createLine();
+        layout.endLayout();
+        return line;
+    };
+    auto layout = std::make_unique<QTextLayout>(text, font, &image);
+    QTextLine line = layOut(*layout);
+    qreal advance = line.naturalTextWidth();
+    if (wide && advance > width) {
+        // Emoji of a substituted font are often wider than two cells.
+        font.setPointSizeF(font.pointSizeF() * width / advance);
+        layout = std::make_unique<QTextLayout>(text, font, &image);
+        line = layOut(*layout);
+        advance = line.naturalTextWidth();
+    }
+    // Characters from other fonts are narrower than their cells.
+    const qreal x = margin + (wide ? std::floor(std::max<qreal>(width - advance, 0) / 2) : 0);
+    {
+        QPainter painter(&image);
+        painter.setPen(Qt::white);
+        layout->draw(&painter, QPointF(x, face.metrics.baseline - line.ascent()));
+    }
 }
 
 } // namespace
@@ -162,34 +198,13 @@ Glyph GlyphAtlas::draw(const Face& face, const QString& text, int style, int col
     const int width = face.metrics.width * columns;
     QImage image = canvas({width + 2 * margin, face.metrics.height});
 
-    QFont font = scaled(face.font, face.devicePixelRatio);
-    font.setBold(font.bold() || style & Bold);
-    font.setItalic(font.italic() || style & Italic);
-    const auto layOut = [&](QTextLayout& layout) {
-        QTextOption option;
-        option.setWrapMode(QTextOption::NoWrap);
-        layout.setTextOption(option);
-        layout.beginLayout();
-        QTextLine line = layout.createLine();
-        layout.endLayout();
-        return line;
-    };
-    auto layout = std::make_unique<QTextLayout>(text, font, &image);
-    QTextLine line = layOut(*layout);
-    qreal advance = line.naturalTextWidth();
-    if (columns > 1 && advance > width) {
-        // Emoji of a substituted font are often wider than two cells.
-        font.setPointSizeF(font.pointSizeF() * width / advance);
-        layout = std::make_unique<QTextLayout>(text, font, &image);
-        line = layOut(*layout);
-        advance = line.naturalTextWidth();
-    }
-    // Characters from other fonts are narrower than their cells.
-    const qreal x = margin + (columns > 1 ? std::floor(std::max<qreal>(width - advance, 0) / 2) : 0);
-    {
+    if (const char32_t character = text.size() == 1 ? text.front().unicode() : 0; drawsBoxGlyph(character)) {
         QPainter painter(&image);
-        painter.setPen(Qt::white);
-        layout->draw(&painter, QPointF(x, face.metrics.baseline - line.ascent()));
+        painter.translate(margin, 0);
+        painter.setClipRect(0, 0, width, face.metrics.height);
+        drawBoxGlyph(painter, character, face.metrics);
+    } else {
+        drawText(image, face, text, style, width, margin);
     }
 
     const QRect visible = visiblePixels(image);

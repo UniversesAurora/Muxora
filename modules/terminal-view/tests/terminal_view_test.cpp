@@ -29,6 +29,7 @@ private slots:
     void drawsColors();
     void drawsText();
     void drawsWideAndColoredText();
+    void joinsLinesAndBlocks();
     void keepsRowsWhenScrolling();
     void outlivesAFullAtlas();
     void drawsCursor();
@@ -193,6 +194,33 @@ void TerminalViewTest::drawsWideAndColoredText()
     QVERIFY(yellow > emoji.width());
     write("\r\n\x1b[4Ce");
     QVERIFY(cells(picture(), 4, 1) != cells(image, 4, 0));
+}
+
+void TerminalViewTest::joinsLinesAndBlocks()
+{
+    write(u"\x1b[?25l\u2502\u2500\u2500\u2588\u2580\u2584\r\n\u2502 \u2591"_s.toUtf8());
+    const QImage image = picture();
+    const auto unbroken = [](const QImage& cells, bool vertical) {
+        const int length = vertical ? cells.height() : cells.width();
+        const int across = vertical ? cells.width() : cells.height();
+        int lines = 0;
+        for (int i = 0; i < across; ++i) {
+            int inked = 0;
+            for (int j = 0; j < length; ++j)
+                inked += (vertical ? cells.pixel(i, j) : cells.pixel(j, i)) == ink;
+            lines += inked == length;
+        }
+        return lines;
+    };
+    const QSize cell = cells(image, 0, 0).size();
+    QVERIFY(unbroken(image.copy(0, 0, cell.width(), 2 * cell.height()), true) > 0);
+    QVERIFY(unbroken(cells(image, 1, 0, 2), false) > 0);
+    const int whole = cells(image, 3, 0).width() * cells(image, 3, 0).height();
+    QCOMPARE(count(cells(image, 3, 0), ink), whole);
+    QCOMPARE(count(cells(image, 4, 0), ink) + count(cells(image, 5, 0), ink), whole);
+    // A quarter of the way from the paper to the ink, all over.
+    QCOMPARE(count(cells(image, 2, 1), cells(image, 2, 1).pixel(0, 0)), whole);
+    QVERIFY(cells(image, 2, 1).pixel(0, 0) != paper);
 }
 
 void TerminalViewTest::keepsRowsWhenScrolling()
