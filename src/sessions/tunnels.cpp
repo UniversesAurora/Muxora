@@ -1,0 +1,258 @@
+#include "tunnels.hpp"
+
+#include <QCoreApplication>
+#include <QPointer>
+#include <QRandomGenerator>
+#include <QUrl>
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+
+namespace muxora {
+namespace {
+
+QString secretName(const QString& id)
+{
+    return u"tunnel/"_s + id;
+}
+
+// Without characters that shells or addresses treat specially.
+QString newPassword()
+{
+    constexpr QLatin1StringView letters("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789");
+    constexpr int length = 24;
+    QString password;
+    for (int i = 0; i < length; ++i)
+        password += letters[QRandomGenerator::system()->bounded(letters.size())];
+    return password;
+}
+
+} // namespace
+
+Tunnels::Tunnels(const QString& userDirectory, std::unique_ptr<SecretStore> secrets, Options options, QObject* parent)
+    : QObject(parent), store_(userDirectory), secrets_(std::move(secrets)), options_(std::move(options))
+{
+    connect(&store_, &TunnelStore::changed, this, &Tunnels::storeChanged);
+}
+
+Tunnels::~Tunnels() = default;
+
+Tunnels::State Tunnels::state(const QString& id) const
+{
+    const auto found = running_.find(id);
+    return found == running_.end() ? State() : found->second.state;
+}
+
+const SshTraffic* Tunnels::traffic(const QString& id) const
+{
+    const auto found = running_.find(id);
+    return found == running_.end() || !found->second.connection ? nullptr : &found->second.connection->traffic();
+}
+
+void Tunnels::start(const QString& id)
+{
+    const auto found = running_.find(id);
+    if (!store_.tunnels().contains(id)
+        || (found != running_.end() && found->second.connection)) // Waiting or failed ones start at once.
+        return;
+    const bool known = found != running_.end();
+    Running& running = running_[id];
+    if (!known) {
+        running.retry.setSingleShot(true);
+        running.retry.callOnTimeout(this, [this, id] { open(id); });
+    }
+    running.tunnel = store_.tunnels()[id];
+    running.waits.reset();
+    if (running.tunnel.password) {
+        QString error;
+        running.password = password(id, &error);
+        if (running.password.isEmpty()) {
+            set(id, {State::Step::Failed, error});
+            return;
+        }
+    }
+    open(id);
+}
+
+void Tunnels::open(const QString& id)
+{
+    Running& running = running_[id];
+    running.retry.stop();
+    const int run = running.run = ++runs_;
+    // On the thread of this object, and only as long as it is about this run.
+    const auto later = [self = QPointer(this), id, run](auto call) {
+        QMetaObject::invokeMethod(qApp, [self, id, run, call] {
+            if (!self)
+                return;
+            const auto found = self->running_.find(id);
+            if (found != self->running_.end() && found->second.run == run)
+                call(self.data());
+        });
+    };
+    SshTunnel::Callbacks callbacks;
+    callbacks.progress = [later, id](const QString& text) {
+        later([id, text](Tunnels* self) { self->set(id, {State::Step::Connecting, text}); });
+    };
+    callbacks.opened = [later, id] {
+        later([id](Tunnels* self) {
+            self->running_[id].waits.opened();
+            self->set(id, {State::Step::Open});
+        });
+    };
+    callbacks.ended = [later, id](const SshError& error) { later([id, error](Tunnels* self) { self->end(id, error); }); };
+    SshTarget server = running.tunnel.server;
+    server.directory = options_.directory;
+    SshForward forward = running.tunnel.forward;
+    if (!running.password.isEmpty()) {
+        forward.route.user = proxyUser;
+        forward.route.password = running.password.toUtf8();
+    }
+    running.connection = std::make_unique<SshTunnel>(server, forward, running.tunnel.atServer,
+        [ask = options_.ask, id](const SshQuestion& question, const auto& reply) { ask(id, question, reply); }, callbacks);
+    set(id, {State::Step::Connecting});
+}
+
+void Tunnels::end(const QString& id, const SshError& error)
+{
+    Running& running = running_[id];
+    running.connection.reset();
+    if (!error.network) {
+        set(id, {State::Step::Failed, error.text});
+        return;
+    }
+    // Also one that never worked: when it starts with Muxora, the network may
+    // not be there yet.
+    const int seconds = running.waits.next();
+    if (!options_.retries(running.waits.tries())) {
+        set(id, {State::Step::Failed, error.text});
+        return;
+    }
+    running.retry.start(seconds * 1000);
+    set(id, {State::Step::Waiting, error.text, seconds});
+}
+
+void Tunnels::stop(const QString& id)
+{
+    if (running_.erase(id))
+        emit changed(id);
+}
+
+void Tunnels::set(const QString& id, State state)
+{
+    running_[id].state = std::move(state);
+    emit changed(id);
+}
+
+void Tunnels::startOwn()
+{
+    for (const QString& id : store_.tunnels().keys()) {
+        if (store_.tunnels()[id].start == Tunnel::Start::WithMuxora)
+            start(id);
+    }
+}
+
+void Tunnels::storeChanged()
+{
+    QStringList stopped;
+    QStringList restarted;
+    for (auto& [id, running] : running_) {
+        const auto now = store_.tunnels().constFind(id);
+        if (now == store_.tunnels().constEnd())
+            stopped << id;
+        else if (!now->forwardsLike(running.tunnel))
+            restarted << id;
+        else
+            running.tunnel = *now;
+    }
+    for (const QString& id : std::as_const(stopped))
+        stop(id);
+    for (const QString& id : std::as_const(restarted)) {
+        stop(id);
+        start(id);
+    }
+}
+
+bool Tunnels::sameServer(const SshTarget& a, const SshTarget& b)
+{
+    return a.text() == b.text();
+}
+
+std::shared_ptr<void> Tunnels::terminalOpens(const SshTarget& server)
+{
+    std::erase_if(servers_, [](const auto& entry) { return entry.second.expired(); });
+    for (const auto& [other, use] : servers_) {
+        if (sameServer(other, server))
+            return use.lock();
+    }
+    const auto each = [server](Tunnels* self, const auto& call) {
+        for (const QString& id : self->store_.tunnels().keys()) {
+            const Tunnel& tunnel = self->store_.tunnels()[id];
+            if (tunnel.start == Tunnel::Start::WithTerminal && sameServer(tunnel.server, server))
+                call(id);
+        }
+    };
+    each(this, [this](const QString& id) { start(id); });
+    const std::shared_ptr<void> use(nullptr, [self = QPointer(this), each](void*) {
+        if (self)
+            each(self.data(), [self](const QString& id) { self->stop(id); });
+    });
+    servers_.emplace_back(server, use);
+    return use;
+}
+
+QStringList Tunnels::environment(const std::optional<SshTarget>& server) const
+{
+    for (const auto& [id, running] : running_) {
+        const Tunnel& tunnel = running.tunnel;
+        if (!tunnel.environment || running.state.step == State::Step::Failed
+            || tunnel.atServer != server.has_value() || (server && !sameServer(tunnel.server, *server)))
+            continue;
+        const QString& address = tunnel.forward.address;
+        const bool everywhere = address == u'*' || address == "0.0.0.0"_L1 || address == "::"_L1;
+        QUrl url;
+        url.setScheme(u"http"_s); // Every program knows that one, unlike SOCKS.
+        url.setHost(address.isEmpty() || everywhere ? u"127.0.0.1"_s : address);
+        url.setPort(tunnel.forward.port);
+        if (!running.password.isEmpty()) // Encoded more than QUrl would, as not every program splits it well.
+            url.setUserInfo(u"%1:%2"_s.arg(QLatin1StringView(proxyUser), QString::fromLatin1(QUrl::toPercentEncoding(running.password))));
+        QStringList variables;
+        const auto add = [&](const QString& name, const QString& value) {
+            variables << name + u'=' + value << name.toUpper() + u'=' + value; // Programs differ.
+        };
+        for (const auto& name : {u"http_proxy"_s, u"https_proxy"_s, u"all_proxy"_s})
+            add(name, url.toString(QUrl::FullyEncoded));
+        if (!tunnel.noProxy.isEmpty())
+            add(u"no_proxy"_s, tunnel.noProxy);
+        return variables;
+    }
+    return {};
+}
+
+QString Tunnels::password(const QString& id, QString* error)
+{
+    if (const auto known = secrets_->read(secretName(id)); known && !known->isEmpty())
+        return *known;
+    const QString password = newPassword();
+    return secrets_->write(secretName(id), password, error) ? password : QString();
+}
+
+bool Tunnels::setPassword(const QString& id, const QString& password, QString* error)
+{
+    if (!secrets_->write(secretName(id), password.isEmpty() ? newPassword() : password, error))
+        return false;
+    if (running_.contains(id)) {
+        stop(id);
+        start(id);
+    }
+    return true;
+}
+
+bool Tunnels::remove(const QString& id, QString* error)
+{
+    if (!store_.remove(id, error))
+        return false;
+    secrets_->remove(secretName(id));
+    return true;
+}
+
+} // namespace muxora

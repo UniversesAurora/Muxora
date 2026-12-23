@@ -1,8 +1,7 @@
 #include "app_session_store.hpp"
 
 #include "common/json_file.hpp"
-
-#include <jsonc/jsonc.hpp>
+#include "edited_json.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -225,14 +224,8 @@ bool AppSessionStore::update(const Session& before, const QString& name, const S
         refresh();
         return false;
     }
-    const QJsonObject old = toJson(before.name, before.target);
-    const QJsonObject wanted = toJson(name, target);
-    for (const auto& key : {u"name"_s, u"host"_s, u"user"_s, u"port"_s, u"jumps"_s}) {
-        if (old[key] != wanted[key])
-            file.text = *(wanted.contains(key) ? jsonc::setValue(file.text, {key}, wanted[key])
-                                               : jsonc::remove(file.text, {key}));
-    }
-    if (!JsonFile::write(itemPath(before.id), file.text.toUtf8(), error))
+    const QString text = editedJson(file.text, toJson(before.name, before.target), toJson(name, target));
+    if (!JsonFile::write(itemPath(before.id), text.toUtf8(), error))
         return false;
     refresh();
     return true;

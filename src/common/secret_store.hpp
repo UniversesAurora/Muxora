@@ -1,0 +1,28 @@
+#pragma once
+
+#include <QString>
+#include <optional>
+
+namespace muxora {
+
+// Passwords and the like, each under a name of ours, where the system keeps
+// those of the user.
+class SecretStore {
+public:
+    virtual ~SecretStore() = default;
+    [[nodiscard]] virtual std::optional<QString> read(const QString& name) const = 0;
+    virtual bool write(const QString& name, const QString& secret, QString* error) = 0;
+    virtual void remove(const QString& name) = 0;
+};
+
+#ifdef Q_OS_WIN
+// The credential manager of Windows, where the user can see and delete them.
+class SystemSecretStore final : public SecretStore {
+public:
+    [[nodiscard]] std::optional<QString> read(const QString& name) const override;
+    bool write(const QString& name, const QString& secret, QString* error) override;
+    void remove(const QString& name) override;
+};
+#endif
+
+} // namespace muxora

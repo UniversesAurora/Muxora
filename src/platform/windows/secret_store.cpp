@@ -1,0 +1,48 @@
+#include "common/secret_store.hpp"
+
+#include <windows.h>
+
+#include <wincred.h>
+
+namespace muxora {
+namespace {
+
+std::wstring target(const QString& name)
+{
+    return (QStringLiteral("Muxora/") + name).toStdWString();
+}
+
+} // namespace
+
+std::optional<QString> SystemSecretStore::read(const QString& name) const
+{
+    CREDENTIALW* found = nullptr;
+    if (!CredReadW(target(name).c_str(), CRED_TYPE_GENERIC, 0, &found))
+        return {};
+    const QString secret = QString::fromUtf8(reinterpret_cast<const char*>(found->CredentialBlob), found->CredentialBlobSize);
+    CredFree(found);
+    return secret;
+}
+
+bool SystemSecretStore::write(const QString& name, const QString& secret, QString* error)
+{
+    std::wstring targetName = target(name);
+    QByteArray bytes = secret.toUtf8();
+    CREDENTIALW credential{};
+    credential.Type = CRED_TYPE_GENERIC;
+    credential.TargetName = targetName.data();
+    credential.CredentialBlob = reinterpret_cast<BYTE*>(bytes.data());
+    credential.CredentialBlobSize = DWORD(bytes.size());
+    credential.Persist = CRED_PERSIST_LOCAL_MACHINE; // Of this user, but not on other computers.
+    if (CredWriteW(&credential, 0))
+        return true;
+    *error = qt_error_string(int(GetLastError()));
+    return false;
+}
+
+void SystemSecretStore::remove(const QString& name)
+{
+    CredDeleteW(target(name).c_str(), CRED_TYPE_GENERIC, 0);
+}
+
+} // namespace muxora

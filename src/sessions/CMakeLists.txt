@@ -1,6 +1,7 @@
 # Where sessions come from.
 add_library(MuxoraSessions STATIC ssh_hosts.cpp ssh_hosts.hpp
-    app_session_store.cpp app_session_store.hpp
+    app_session_store.cpp app_session_store.hpp edited_json.hpp
+    tunnel_store.cpp tunnel_store.hpp tunnels.cpp tunnels.hpp
     ssh_config/ssh_config_edit.cpp
     ssh_config/ssh_config_writer.cpp)
 target_compile_features(MuxoraSessions PUBLIC cxx_std_20)
@@ -13,8 +14,8 @@ if(MSVC)
 endif()
 
 if(BUILD_TESTING)
-    find_package(Qt6 REQUIRED COMPONENTS Test)
-    foreach(suite IN ITEMS ssh-hosts ssh-config app-sessions)
+    find_package(Qt6 REQUIRED COMPONENTS Network Test)
+    foreach(suite IN ITEMS ssh-hosts ssh-config app-sessions tunnels)
         string(REPLACE "-" "_" source "${suite}")
         qt_add_executable(muxora-${suite}-test tests/${source}_test.cpp)
         target_link_libraries(muxora-${suite}-test PRIVATE MuxoraSessions Qt6::Test WindowSystemTestEnvironment)
@@ -24,4 +25,8 @@ if(BUILD_TESTING)
             -o ${CMAKE_CURRENT_BINARY_DIR}/${suite}-results.txt,txt)
         set_tests_properties(muxora.${suite} PROPERTIES LABELS model)
     endforeach()
+    target_sources(muxora-tunnels-test PRIVATE ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
+    target_compile_definitions(muxora-tunnels-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(muxora-tunnels-test PRIVATE ssh ws2_32 Qt6::Network)
+    muxora_deploy_ssh(muxora-tunnels-test)
 endif()
