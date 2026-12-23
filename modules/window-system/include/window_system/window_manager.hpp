@@ -134,6 +134,7 @@ public:
     TabId addTabToNewGroup(WindowId window, const TabOptions& options, GroupId reference, Placement placement);
     // Host command IDs define available content types. Creation always uses
     // the same command handlers as menus, keyboard and the command palette.
+    // An empty choice separates groups in the menu.
     bool setTabCreationCommands(QString defaultCommand, QStringList choices);
     [[nodiscard]] QStringList tabCreationCommands() const;
     [[nodiscard]] QString defaultTabCommand() const;

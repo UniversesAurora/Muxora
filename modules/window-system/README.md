@@ -140,7 +140,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 `WindowBehavior::inputMethodScope` 选择输入法记忆范围，默认 `InputMethodScope::Tab`。`inputMethodScopeKey()`／`inputMethodScopeFromKey()` 在枚举与稳定字符串之间转换，未知值返回空字符串／`nullopt`；`setBehavior()` 拒绝无效枚举且不部分应用。设置页复用现有下拉框，选择范围随行为保存，实际输入状态不序列化。层级、继承和临时界面的规则见 [输入法状态](../../docs/design/window-interaction-design.md#输入法状态)。Windows 后端保存活动 TSF 配置、键盘布局和全部输入模式；其他平台暂不读写系统状态。
 
-每组最后一个标签后是组合的新建按钮与类型下拉，样式和间距见 [新建入口](../../docs/design/tab-strip-design.md#81-新建入口)；右键任一按钮也打开类型菜单。宿主先注册创建内容的命令，再调用 `setTabCreationCommands(defaultCommand, choices)`；`tabCreationCommands()` 返回配置后的命令 ID 顺序。`requestNewTab(window, group, command)` 和按钮使用同一处理函数，并把被点击组的稳定 ID 传入命令；不依赖另一个组当前是否聚焦。空目录不创建内容，未知、重复命令或无效目标返回失败。
+每组最后一个标签后是组合的新建按钮与类型下拉，样式和间距见 [新建入口](../../docs/design/tab-strip-design.md#81-新建入口)；右键任一按钮也打开类型菜单。宿主先注册创建内容的命令，再调用 `setTabCreationCommands(defaultCommand, choices)`；`choices` 里的空字符串在菜单里分组，`tabCreationCommands()` 返回配置后的顺序。`requestNewTab(window, group, command)` 和按钮使用同一处理函数，并把被点击组的稳定 ID 传入命令；不依赖另一个组当前是否聚焦。空目录不创建内容，未知、重复命令或无效目标返回失败。
 
 标签条尺寸变化时的滚动规则见 [标签栏设计 · 条带尺寸变化](../../docs/design/tab-strip-design.md#条带尺寸变化)，模块内部实现，不需要宿主参与。
 
@@ -190,7 +190,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 窗格内容声明的最小尺寸（`Layout.minimumWidth`、`Layout.minimumHeight`）逐层约束分割、标签组和窗口，动态变化会更新，不能把内容压到相邻窗格上。内容最小尺寸大于屏幕时无法同时满足全窗可见；模块保留内容最小尺寸，超出轴从可用屏幕左侧或上侧起始，不再压低最小尺寸换取全窗显示。
 
-`FloatingPanelOptions.dismissOnOutsidePress` 与 `modal` 分别控制临时面板的外点关闭和模态，默认自动关闭、非模态。命令面板和窗口选择器采用这一默认值，宿主也可通过 `showCommandPalette` / `showWindowSelector` 的选项参数修改；两者立即返回。非模态外点关闭不会吞掉或合成原点击，面板内打开的菜单仍视为其内部。
+`FloatingPanelOptions.dismissOnOutsidePress` 与 `modal` 分别控制临时面板的外点关闭和模态，默认自动关闭、非模态。命令面板和窗口选择器采用这一默认值，宿主也可通过 `showCommandPalette` / `showWindowSelector` 的选项参数修改；两者立即返回。宿主用 `QuickWorkspace::pick(window, PickRequest)` 打开同样的面板，从自己的列表里选一项。非模态外点关闭不会吞掉或合成原点击，面板内打开的菜单仍视为其内部。
 
 窗口菜单末尾按完整窗口与其轻量浮窗列出窗口，可通过 `activateWindow(window)` 或 `window.activate`（`targetWindow`）切换。状态栏右键独立切换 `message`、`workspace` 控件；`setStatusItemVisible` / `statusItemVisible` 和 `window.statusItem.setVisible`（`item`、`visible`）共用偏好。单个控件显隐与整个状态栏显隐独立，保存在各窗口的 `hiddenStatusItems`，不互相覆盖。
 

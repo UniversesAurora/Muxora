@@ -146,13 +146,16 @@ void TabCreationTest::catalogValidationIsAtomicAndDisabledCommandsDoNotCreate()
     int blockedExecutions = 0;
     manager.commands().add({"test.blocked", "Blocked", "Test", {}, [](const CommandContext&) { return false; },
         [&](const CommandContext&) { ++blockedExecutions; return true; }});
-    QVERIFY(manager.setTabCreationCommands("test.new", {"test.new", "test.blocked"}));
+    QVERIFY(manager.setTabCreationCommands("test.new", {"", "test.new", "", "", "test.blocked", ""}));
     QVERIFY(!manager.setTabCreationCommands("missing", {})); QVERIFY(!manager.setTabCreationCommands("test.new", {"test.new", "test.new"}));
     QVERIFY(!manager.setTabCreationCommands("test.new", {"missing"}));
     const auto choices = describeTabCreationMenu(&manager, window, group);
-    QCOMPARE(choices.size(), 2);
-    QVERIFY(choices.first().action.enabled);
-    QVERIFY(!choices.last().action.enabled);
+    QStringList shown;
+    for (const auto& choice : choices)
+        if (choice.action.visible) shown << (choice.kind == MenuItemDescription::Kind::Separator ? QStringLiteral("-") : choice.id);
+    QCOMPARE(shown, (QStringList{"test.new", "-", "test.blocked"}));
+    QVERIFY(choices.at(1).action.enabled);
+    QVERIFY(!choices.at(4).action.enabled);
     QVERIFY(manager.requestNewTab(window, group)); QCOMPARE(received.size(), 1);
     QVERIFY(!manager.requestNewTab(window, group, "test.blocked")); QCOMPARE(blockedExecutions, 0);
     QVERIFY(!manager.requestNewTab({}, group)); QVERIFY(!manager.requestNewTab(window, QUuid::createUuid()));

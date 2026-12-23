@@ -4,6 +4,8 @@
 #include <window_system/content_options.hpp>
 
 #include <QObject>
+#include <QStringList>
+#include <QVector>
 #include <functional>
 #include <memory>
 
@@ -13,6 +15,20 @@ class QQuickWindow;
 namespace window_system {
 
 class WindowManager;
+
+/// A searchable list to choose one item from, looking like the command palette.
+struct PickRequest {
+    struct Item {
+        QString id;
+        QStringList cells; ///< One for each column; the search looks in all.
+    };
+    QString name; ///< The panel's object name.
+    QString title, placeholder, acceptText;
+    QString hint; ///< Shown below the list.
+    QStringList columns;
+    QVector<Item> items;
+    std::function<void(const QString& id)> picked;
+};
 
 /// The Qt Quick presentation of a WindowManager. It builds a Quick window for every model window
 /// from layoutChanged and turns user input into calls on the manager.
@@ -32,6 +48,8 @@ public:
     /// items remain caller-owned. Height follows the item's implicitHeight.
     bool setTabBar(TabId tab, QQuickItem* bar, bool top);
     bool setPaneBar(PaneId pane, QQuickItem* bar, bool top);
+    /// Returns at once; false when there is no such window.
+    bool pick(WindowId window, PickRequest request);
     [[nodiscard]] QQuickWindow* window(WindowId window) const;
     [[nodiscard]] QQuickItem* content(PaneId pane) const;
 

@@ -184,7 +184,8 @@ bool WindowManager::setTabCreationCommands(QString defaultCommand, QStringList c
     if (!defaultCommand.isEmpty() && !d->commands.find(defaultCommand)) return false;
     QSet<QString> seen;
     for (const auto& id : choices) {
-        if (id.isEmpty() || seen.contains(id) || !d->commands.find(id)) return false;
+        if (id.isEmpty()) continue;
+        if (seen.contains(id) || !d->commands.find(id)) return false;
         seen.insert(id);
     }
     if (!defaultCommand.isEmpty() && !seen.contains(defaultCommand)) choices.prepend(defaultCommand);

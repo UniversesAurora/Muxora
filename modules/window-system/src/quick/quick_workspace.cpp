@@ -962,6 +962,30 @@ bool QuickWorkspace::setPaneBar(PaneId pane, QQuickItem* bar, bool top)
     return d->bars.setPane(pane, bar, top);
 }
 
+bool QuickWorkspace::pick(WindowId window, PickRequest request)
+{
+    QQuickWindow* owner = this->window(window);
+    if (!owner) return false;
+    quick::CommandPanel::Setup setup;
+    setup.name = std::move(request.name);
+    setup.title = std::move(request.title);
+    setup.placeholder = std::move(request.placeholder);
+    setup.acceptText = std::move(request.acceptText);
+    setup.rejectText = QCoreApplication::translate("WindowSystem", "Cancel");
+    setup.columns = std::move(request.columns);
+    setup.size = {780, 410};
+    setup.hint = [hint = std::move(request.hint)](const PanelRow*) { return hint; };
+    setup.rows = [items = std::move(request.items)](const QString& query) {
+        QVector<PanelRow> rows;
+        for (const auto& item : items)
+            if (matchesPanelSearch(item.cells.join(QLatin1Char(' ')), query)) rows.append({item.id, item.cells, {}, true, {}});
+        return rows;
+    };
+    setup.acceptable = [](const PanelRow&) { return true; };
+    setup.accepted = std::move(request.picked);
+    new quick::CommandPanel(owner, d->manager.interfaceTheme(), {}, std::move(setup));
+    return true;
+}
 QQuickWindow* QuickWorkspace::window(WindowId window) const { return d->windows.value(window); }
 QQuickItem* QuickWorkspace::content(PaneId pane) const { return d->host.item(pane); }
 

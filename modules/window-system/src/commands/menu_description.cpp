@@ -358,6 +358,12 @@ QVector<MenuItemDescription> describeTabCreationMenu(WindowManager* manager, Win
     const auto choices = manager->tabCreationCommands();
     QVector<MenuItemDescription> result;
     for (const auto& id : choices) {
+        if (id.isEmpty()) {
+            MenuItemDescription separator;
+            separator.kind = MenuItemDescription::Kind::Separator;
+            result.append(std::move(separator));
+            continue;
+        }
         const auto* found = manager->commands().find(id);
         if (!found) continue;
         const Command definition = *found;
@@ -374,6 +380,7 @@ QVector<MenuItemDescription> describeTabCreationMenu(WindowManager* manager, Win
         item.action.enabled = enabled;
         result.append(std::move(item));
     }
+    tidy(result);
     return result;
 }
 
