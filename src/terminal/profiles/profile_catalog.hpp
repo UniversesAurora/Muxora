@@ -21,6 +21,7 @@ public:
         QStringList windowsTerminalFiles;
         QString userDirectory; // Empty: neither own profiles nor changes to others.
         QString preferred;     // The profile to use without a choice; empty for the first.
+        QStringList order;     // IDs of those that come first.
     };
     // Where Windows Terminal keeps its settings, in each way to install it.
     [[nodiscard]] static QStringList windowsTerminalFiles();
@@ -28,10 +29,13 @@ public:
     explicit ProfileCatalog(Sources sources, QObject* parent = nullptr);
 
     void useWindowsTerminal(bool use);
+    void setOrder(const QStringList& order);
     void setPreferred(const QString& id) { sources_.preferred = id; }
 
     // Those to offer, in the order of menus.
     [[nodiscard]] const QList<TerminalProfile>& profiles() const { return profiles_; }
+    // How many of them stand where the user has put them.
+    [[nodiscard]] int ordered() const { return ordered_; }
     // Null when there is none.
     [[nodiscard]] const TerminalProfile* preferred() const;
     // Also one that is hidden or the same as another, for tabs that have it.
@@ -55,6 +59,7 @@ private:
 
     Sources sources_;
     QList<TerminalProfile> profiles_;
+    int ordered_ = 0;
     QList<TerminalProfile> all_;
     QHash<QString, QJsonValue> lastValid_; // By file.
     QString problem_;

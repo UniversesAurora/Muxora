@@ -40,6 +40,19 @@ private:
     std::shared_ptr<Program> program_;
 };
 
+class MenuCatcher : public QObject {
+public:
+    QList<QPoint> positions;
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() != QEvent::ContextMenu)
+            return false;
+        positions << static_cast<QContextMenuEvent*>(event)->globalPos();
+        event->accept();
+        return true;
+    }
+};
+
 } // namespace
 
 class TerminalPaneTest : public QObject {
@@ -268,6 +281,64 @@ private slots:
         programs_.first()->received.clear();
         QTest::mouseClick(window_.get(), Qt::RightButton, {}, at);
         QCOMPARE(programs_.first()->received, "word");
+    }
+
+    void doesWithTheMouseWhatTheUserHasSet()
+    {
+        show();
+        QGuiApplication::clipboard()->setText(u"old\nlines\n"_s);
+        output("word");
+        pane_->setBehavior({.copyOnSelect = false, .rightButtonPastes = false, .confirmMultilinePaste = false});
+        const QPoint at = pane_->view().mapToScene(pane_->view().cellRectangle(1, 0).center()).toPoint();
+        QTest::mouseClick(window_.get(), Qt::LeftButton, {}, at);
+        QTest::mouseDClick(window_.get(), Qt::LeftButton, {}, at);
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"old\nlines\n"_s);
+        QVERIFY(pane_->copy()); // It is selected.
+        QGuiApplication::clipboard()->setText(u"old\nlines\n"_s);
+        MenuCatcher menus;
+        window_->contentItem()->installEventFilter(&menus);
+        programs_.first()->received.clear();
+        QTest::mouseClick(window_.get(), Qt::RightButton, {}, at);
+        QCOMPARE(programs_.first()->received, "");
+        QCOMPARE(menus.positions, QList<QPoint>{window_->mapToGlobal(at)});
+        QTest::mouseClick(window_.get(), Qt::MiddleButton, {}, at);
+        QCOMPARE(programs_.first()->received, "old\rlines\r");
+        QCOMPARE(menus.positions.size(), 1);
+        // A program that uses the mouse gets the click alone; Shift takes it back.
+        output("\x1b[?1000h");
+        QTest::mouseClick(window_.get(), Qt::RightButton, {}, at);
+        QCOMPARE(menus.positions.size(), 1);
+        QTest::mouseClick(window_.get(), Qt::RightButton, Qt::ShiftModifier, at);
+        QCOMPARE(menus.positions.size(), 2);
+        output("\x1b[?1000l");
+        // Pasting is all that the button does then.
+        pane_->setBehavior({});
+        QTest::mouseClick(window_.get(), Qt::RightButton, {}, at);
+        QCOMPARE(menus.positions.size(), 2);
+    }
+
+    void closesWhenTheUserWantsThat_data()
+    {
+        using Close = TerminalBehavior::Close;
+        QTest::addColumn<Close>("when");
+        QTest::addColumn<int>("code");
+        QTest::addColumn<bool>("closes");
+        QTest::newRow("always") << Close::Always << 3 << true;
+        QTest::newRow("never") << Close::Never << 0 << false;
+    }
+
+    void closesWhenTheUserWantsThat()
+    {
+        QFETCH(TerminalBehavior::Close, when);
+        QFETCH(int, code);
+        QFETCH(bool, closes);
+        show();
+        pane_->setBehavior({.closeOnExit = when});
+        QSignalSpy close(pane_, &TerminalPane::closeRequested);
+        end({code, {}});
+        QTRY_VERIFY(!pane_->session().running());
+        QCOMPARE(close.count(), closes ? 1 : 0);
+        QCOMPARE(text().contains(u"Enter"_s), !closes);
     }
 
     void programsReplaceTheClipboard()

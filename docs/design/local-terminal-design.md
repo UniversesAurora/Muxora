@@ -86,8 +86,13 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - 顺序可以由用户排：设置 `terminal.profileOrder` 按配置 ID 列出，没列到的按上面的默认顺序跟在后面。菜单、选择列表和 `Ctrl+Shift+1` … `9` 用同一个顺序，看着菜单就知道按哪个数字。
 - 命令：`terminal.new`（打开默认配置；它是窗口系统“新建标签”的默认命令，所以 `Ctrl+T` 和阶段 3.5 为终端内容新增的 `Ctrl+Shift+T` 都打开默认配置）、`terminal.newWithProfile`（快速输入选择配置）、`terminal.addProfile`（填名称、命令行和起始目录，新建一个配置）、`terminal.duplicateProfile`（同上，先填好当前终端的内容）、`terminal.openProfile.1` … `.9`（`Ctrl+Shift+1` … `9`，按新建菜单中的顺序）。
 - 会话树中有“本地”分组，按来源和类型排列；右键：在新标签／新窗口中打开、设为默认、复制为新配置、隐藏、在资源管理器中打开起始目录。
-- 设置：`terminal.defaultProfile`、`terminal.closeOnExit`、`terminal.confirmOnKill`、`terminal.windowsTerminalProfiles.enabled`，以及每个配置的设置页（应用自建配置可编辑全部字段；其他来源只显示只读的命令行，可编辑附加的界面设置）。
-- 标签标题：默认显示配置名；是否允许 shell 通过 OSC 0／2 修改标题，与 SSH 终端共用设置。
+- 设置：`terminal.defaultProfile`、`terminal.windowsTerminalProfiles.enabled`，以及每个配置的设置页（应用自建配置可编辑全部字段；其他来源只显示只读的命令行，可编辑附加的界面设置）。
+
+本地和 SSH 终端共用：
+
+- **标签标题**：设置 `terminal.tabTitle` 是一个模板，默认 `${profile}`，也就是配置或会话的名字。还能写 `${title}`（程序用 OSC 0／2 设的标题）、`${host}`（服务器）和 `${cwd}`（当前目录）。程序能不能改标题就看模板里有没有 `${title}`，不另设开关。算出来是空的就显示名字。用户改过名的标签一直用那个名字，把名字清空就恢复按模板显示。
+- **鼠标**：选中即复制（`terminal.copyOnSelect`），中键粘贴，右键默认粘贴，`terminal.rightClickBehavior` 设为 `menu` 时打开菜单，最前面是复制和粘贴。程序自己用鼠标时点击只给程序，按住 `Shift` 就归终端。
+- **粘贴多行**：程序会把每一行当场执行时先问（`terminal.confirmMultilinePaste`）；程序支持整段粘贴时不问。
 
 ## 7. 规模与性能
 

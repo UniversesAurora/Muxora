@@ -29,7 +29,6 @@ const auto askForNewHosts = u"ssh.askForNewHosts"_s;
 const auto reconnect = u"ssh.reconnect.enabled"_s;
 const auto reconnectLimit = u"ssh.reconnect.limit"_s;
 const auto rememberField = u"remember"_s;
-const auto directoryKey = u"directory"_s; // Where the shell is, on the server.
 
 } // namespace
 
@@ -139,7 +138,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         SshShellCommand command;
         if (terminals_.integratesShells()) {
             command.asks = tunnels_.lendsTo(*target);
-            const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(directoryKey).toString(), command.asks);
+            const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(TerminalSetup::directoryKey).toString(), command.asks);
             command.command = shell.command;
             command.mark = shell.mark;
         }
@@ -148,7 +147,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             tunnels_.whenKnown(*target, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
         return transport;
     };
-    TerminalPane* item = terminals_.createPane({}, connectTo, pane);
+    TerminalPane* item = terminals_.createPane({}, connectTo, pane, {text, SshTarget::parse(text).value_or(SshTarget()).host});
     connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
     item->session().setRetry([this, text](int attempt) {
         const auto target = SshTarget::parse(text);
@@ -163,7 +162,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         if (*host != directory->host)
             return; // Of a server the user went on to from there.
         QVariantMap state = windows_.paneOptions(pane).state;
-        state.insert(directoryKey, directory->path);
+        state.insert(TerminalSetup::directoryKey, directory->path);
         windows_.setPaneState(pane, state);
     });
     return item;

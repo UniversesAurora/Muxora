@@ -652,6 +652,70 @@ Files and transfers are layout placeholders.</source>
         <translation>让 shell 报告自己在哪个文件夹，服务器上的也一样，拆分出来的终端就从那里开始。对之后打开的终端有效。</translation>
     </message>
     <message>
+        <source>Order of the terminals</source>
+        <translation>终端的顺序</translation>
+    </message>
+    <message>
+        <source>Their IDs, for example [&quot;cmd&quot;, &quot;pwsh&quot;]. Those left out come after them, in the usual order. Menus and Ctrl+Shift+1 to 9 use it.</source>
+        <translation>按 ID 排列，例如 [&quot;cmd&quot;, &quot;pwsh&quot;]。没写的按默认顺序跟在后面。菜单和 Ctrl+Shift+1 到 9 用这个顺序。</translation>
+    </message>
+    <message>
+        <source>Title of terminal tabs</source>
+        <translation>终端标签的标题</translation>
+    </message>
+    <message>
+        <source>${profile}: the name of the terminal or server, ${title}: what the program in it says, ${host}: the server, ${cwd}: the folder. A tab that you rename keeps its name.</source>
+        <translation>${profile}：终端或服务器的名称，${title}：程序设置的标题，${host}：服务器，${cwd}：当前目录。自己改过名的标签不变。</translation>
+    </message>
+    <message>
+        <source>Selecting copies</source>
+        <translation>选中即复制</translation>
+    </message>
+    <message>
+        <source>Text goes to the clipboard as soon as it is selected.</source>
+        <translation>选中的文字直接放进剪贴板。</translation>
+    </message>
+    <message>
+        <source>Right mouse button</source>
+        <translation>鼠标右键</translation>
+    </message>
+    <message>
+        <source>Pastes</source>
+        <translation>粘贴</translation>
+    </message>
+    <message>
+        <source>Opens a menu</source>
+        <translation>打开菜单</translation>
+    </message>
+    <message>
+        <source>Ask before pasting several lines</source>
+        <translation>粘贴多行前询问</translation>
+    </message>
+    <message>
+        <source>Only where the program would run them at once.</source>
+        <translation>只在程序会立刻执行这些行时询问。</translation>
+    </message>
+    <message>
+        <source>Close when the program ends</source>
+        <translation>程序退出后关闭</translation>
+    </message>
+    <message>
+        <source>Unless it failed</source>
+        <translation>正常退出时</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>总是</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>从不</translation>
+    </message>
+    <message>
+        <source>Ask before closing running programs</source>
+        <translation>关闭时如有程序在运行则询问</translation>
+    </message>
+    <message>
         <source>Terminal font</source>
         <translation>终端字体</translation>
     </message>

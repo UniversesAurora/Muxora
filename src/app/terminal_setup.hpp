@@ -27,9 +27,16 @@ public:
 
     // Null for content that is not a terminal.
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
+    // For the title of its tab.
+    struct Names {
+        QString profile;
+        QString host = {}; // Of a server.
+    };
+    // Where the shell is, in the state of a pane.
+    static inline const QString directoryKey = QStringLiteral("directory");
     // A terminal that pastes, copies and closes like all others.
     [[nodiscard]] TerminalPane* createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo,
-                                           window_system::PaneId pane);
+                                           window_system::PaneId pane, const Names& names);
     // Whether shells are to report their directory.
     [[nodiscard]] bool integratesShells() const;
     // What programs on this computer get besides the usual, as "name=value";
@@ -51,6 +58,8 @@ private:
     bool open(const window_system::CommandContext& context, const QString& profile);
     // Asks for its parts, which start as those of the original.
     void addProfile(const TerminalProfile& original);
+    // Fills in the pattern that the user has set.
+    [[nodiscard]] QString tabTitle(const Names& names, const QString& title, const QString& directory) const;
     [[nodiscard]] bool mayClose();
     void askToPaste(window_system::PaneId pane, const QString& text);
     void openLink(window_system::PaneId pane, const QString& address);

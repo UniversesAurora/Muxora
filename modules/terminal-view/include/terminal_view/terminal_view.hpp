@@ -108,6 +108,7 @@ private:
     // opens a link.
     enum class Drag : quint8 { None, Program, Selection, Link };
     Drag drag_ = Drag::None;
+    bool programTookClick_ = false;
     QPointF pointer_;
     // The link under the pointer while Ctrl is down.
     std::unique_ptr<detail::Link> link_;

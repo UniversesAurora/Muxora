@@ -18,6 +18,7 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
         post(clipboardText_, text, &TerminalSession::clipboardRequested);
         return true;
     };
+    events.titleChanged = [this](const QString& title) { post(title_, title, &TerminalSession::titleReported); };
     events.workingDirectoryChanged = [this](const QString& location) {
         post(directory_, location, &TerminalSession::directoryReported);
     };

@@ -653,6 +653,70 @@ Files and transfers are layout placeholders.</translation>
         <translation>Has shells tell which folder they are in, also on servers, so that a terminal split off starts there. For terminals opened from now on.</translation>
     </message>
     <message>
+        <source>Order of the terminals</source>
+        <translation>Order of the terminals</translation>
+    </message>
+    <message>
+        <source>Their IDs, for example [&quot;cmd&quot;, &quot;pwsh&quot;]. Those left out come after them, in the usual order. Menus and Ctrl+Shift+1 to 9 use it.</source>
+        <translation>Their IDs, for example [&quot;cmd&quot;, &quot;pwsh&quot;]. Those left out come after them, in the usual order. Menus and Ctrl+Shift+1 to 9 use it.</translation>
+    </message>
+    <message>
+        <source>Title of terminal tabs</source>
+        <translation>Title of terminal tabs</translation>
+    </message>
+    <message>
+        <source>${profile}: the name of the terminal or server, ${title}: what the program in it says, ${host}: the server, ${cwd}: the folder. A tab that you rename keeps its name.</source>
+        <translation>${profile}: the name of the terminal or server, ${title}: what the program in it says, ${host}: the server, ${cwd}: the folder. A tab that you rename keeps its name.</translation>
+    </message>
+    <message>
+        <source>Selecting copies</source>
+        <translation>Selecting copies</translation>
+    </message>
+    <message>
+        <source>Text goes to the clipboard as soon as it is selected.</source>
+        <translation>Text goes to the clipboard as soon as it is selected.</translation>
+    </message>
+    <message>
+        <source>Right mouse button</source>
+        <translation>Right mouse button</translation>
+    </message>
+    <message>
+        <source>Pastes</source>
+        <translation>Pastes</translation>
+    </message>
+    <message>
+        <source>Opens a menu</source>
+        <translation>Opens a menu</translation>
+    </message>
+    <message>
+        <source>Ask before pasting several lines</source>
+        <translation>Ask before pasting several lines</translation>
+    </message>
+    <message>
+        <source>Only where the program would run them at once.</source>
+        <translation>Only where the program would run them at once.</translation>
+    </message>
+    <message>
+        <source>Close when the program ends</source>
+        <translation>Close when the program ends</translation>
+    </message>
+    <message>
+        <source>Unless it failed</source>
+        <translation>Unless it failed</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Always</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Never</translation>
+    </message>
+    <message>
+        <source>Ask before closing running programs</source>
+        <translation>Ask before closing running programs</translation>
+    </message>
+    <message>
         <source>Terminal font</source>
         <translation>Terminal font</translation>
     </message>

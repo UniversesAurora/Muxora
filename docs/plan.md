@@ -17,7 +17,7 @@
 
 按顺序：
 
-1. [7.3c](plan/phase-7-terminal-and-sessions.md#73c-终端行为的设置项) 终端行为的设置项；[4.4](plan/phase-4-settings.md#44-应用持久化) 窗口行为和标签外观也存进 `settings.json`
+1. [7.3c](plan/phase-7-terminal-and-sessions.md#73c-按配置单独设) 终端按配置单独设；[4.4](plan/phase-4-settings.md#44-应用持久化) 窗口行为和标签外观也存进 `settings.json`
 2. SSH 一次做完整：[7.4、7.5、7.6](plan/phase-7-terminal-and-sessions.md) 会话、连接和终端，7.13、7.14 密钥和代理，7.7、7.8 SFTP、OpenSSH 后端和 X11 里不是界面的部分，7.10 恢复会话
 3. 终端其余功能：[功能对照 §1](plan/feature-parity.md#1-终端) 里还没有的，7.11 补全的数据来源，7.12、7.15
 4. [2.1](plan/phase-2-themes.md) 颜色注册表；[9.0、9.1](plan/phase-9-lua-extension-api.md)、[5.1 的运行结果信号、5.4](plan/phase-5-lua-tools.md)；[6.2 → 6.6](plan/phase-6-engineering.md)；[8.7 系统通知](plan/phase-8-ui-quality.md#87-改用-windows-系统通知)

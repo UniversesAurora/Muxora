@@ -19,15 +19,11 @@
 
 **为什么先做本地终端**：不依赖网络和服务器，就能在真实应用中验证终端显示、输入、选区、复制粘贴、标题、链接、搜索，以及窗口系统的按键优先级、可见性通知、跨窗口移动不重建会话。SSH 终端（7.6）复用这里的终端内容控件，只替换传输层。
 
-### 7.3c 终端行为的设置项
+### 7.3c 按配置单独设
 
-终端窗格（`src/terminal/terminal_pane.cpp`）按默认值工作：选中即复制，右键和中键粘贴，多行粘贴和关闭时询问，正常退出就关闭。这一步让它们可以改，前置：阶段 4 的设置注册表。
+[字体、连字、抗锯齿](../design/local-terminal-design.md#8-文字怎么显示)、标签标题和退出后关不关，还要能按配置单独设。`terminal.profileOrder` 已经能在设置文件里写，拖动排序的界面随设置页做。
 
-1. `terminal.copyOnSelect`、`terminal.rightClickBehavior`（`paste`／`menu`）、`terminal.confirmMultilinePaste`、`terminal.closeOnExit`（`graceful`／`always`／`never`）、`terminal.confirmOnKill`。在 `TerminalSetup::declareSettings()` 里声明。[字体、连字、抗锯齿](../design/local-terminal-design.md#8-文字怎么显示)各项还要能按配置单独设。
-2. `terminal.profileOrder`：按设计 [§6](../design/local-terminal-design.md#6-界面入口) 排列菜单、选择列表和数字快捷键。先接上设置文件，拖动排序的界面随设置页做。
-3. 标签标题：`terminal.tabTitle` 模板，默认 `${profile}`；是否允许 OSC 0／2 修改标题由 `terminal.allowTitleChange` 决定。
-
-**测试**：每个设置项改变窗格的行为；默认配置变化后“+”跟随；排了一部分、写了不存在的 ID 时顺序仍然正确。
+**测试**：一个配置的设置只改它自己的终端。
 
 ### 7.3e 界面入口
 
@@ -133,7 +129,7 @@ PuTTY 注册表、Xshell `.xsh`、MobaXterm `.mxtsessions` 导入为应用自建
 
 ## 7.6 SSH 终端内容
 
-SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）。还差：标签标题跟随远端；[目录报告](../design/v0-design.md#101-目录从哪里来) 按会话关掉；没有启动脚本、远端又拒绝 `COLORTERM` 时显示真实状态。
+SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）。还差：[目录报告](../design/v0-design.md#101-目录从哪里来) 按会话关掉；没有启动脚本、远端又拒绝 `COLORTERM` 时显示真实状态。
 
 **要点**：登录脚本（Lua，`session.expect`／`session.send`）；Shell 集成（OSC 133）带来的命令完成通知和提示符跳转；会话日志；触发器；广播输入（窗口模块的窗格选择集 + 内容层发送）。
 

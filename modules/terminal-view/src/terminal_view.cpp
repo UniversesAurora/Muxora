@@ -346,6 +346,12 @@ bool TerminalView::event(QEvent* event)
 {
     if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::DevicePixelRatioChange)
         updateMetrics();
+    // Qt asks for a menu after a click of the right button, whoever got that.
+    if (event->type() == QEvent::ContextMenu && programTookClick_
+        && static_cast<QContextMenuEvent*>(event)->reason() == QContextMenuEvent::Mouse) {
+        event->accept();
+        return true;
+    }
     return QQuickItem::event(event);
 }
 
@@ -446,8 +452,9 @@ void TerminalView::mousePressEvent(QMouseEvent* event)
         }
     }
     // Shift takes the pointer back from a program that uses it itself.
-    if (!(event->modifiers() & Qt::ShiftModifier)
-        && sendMouse(MouseInput::Action::Press, event->button(), event->modifiers(), pointer_)) {
+    programTookClick_ = !(event->modifiers() & Qt::ShiftModifier)
+        && sendMouse(MouseInput::Action::Press, event->button(), event->modifiers(), pointer_);
+    if (programTookClick_) {
         drag_ = Drag::Program;
         return;
     }

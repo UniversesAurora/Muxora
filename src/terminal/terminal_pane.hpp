@@ -12,6 +12,14 @@ class TerminalView;
 
 namespace muxora {
 
+struct TerminalBehavior {
+    enum class Close { AfterSuccess, Always, Never };
+    bool copyOnSelect = true;
+    bool rightButtonPastes = true; // Otherwise it opens the menu of the pane.
+    bool confirmMultilinePaste = true;
+    Close closeOnExit = Close::AfterSuccess;
+};
+
 // A terminal as content of the workspace. It connects as soon as it knows its
 // size, and again when the user presses Enter after the end.
 class TerminalPane final : public QQuickItem {
@@ -27,6 +35,7 @@ public:
     [[nodiscard]] TerminalSession& session() const { return *session_; }
     [[nodiscard]] terminal_view::TerminalView& view() const { return *view_; }
     [[nodiscard]] QVariantMap contextKeys() const;
+    void setBehavior(const TerminalBehavior& behavior) { behavior_ = behavior; }
 
     // Returns false when nothing is selected.
     bool copy();
@@ -35,7 +44,7 @@ public:
     void pasteConfirmed(const QString& text);
 
 signals:
-    // The program ended as planned; the pane has no more use.
+    // The program ended and the pane has no more use.
     void closeRequested();
     // The text would run commands by itself.
     void pasteNeedsConfirmation(const QString& text);
@@ -43,6 +52,7 @@ signals:
     void linkActivated(const QString& address);
 
 protected:
+    bool event(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
 
@@ -52,6 +62,7 @@ private:
 
     std::unique_ptr<TerminalSession> session_;
     terminal_view::TerminalView* view_ = nullptr;
+    TerminalBehavior behavior_;
     bool started_ = false;
 };
 

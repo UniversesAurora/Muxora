@@ -38,10 +38,12 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
     view_->installEventFilter(this);
     view_->setTerminal(session_->terminal());
     connect(view_, &TerminalView::gridSizeChanged, this, [this](const Size& size) { session_->resize(size); });
-    // As PuTTY does: selecting copies, and the right button pastes.
-    connect(view_, &TerminalView::selected, this, &TerminalPane::copy);
+    connect(view_, &TerminalView::selected, this, [this] {
+        if (behavior_.copyOnSelect)
+            copy();
+    });
     connect(view_, &TerminalView::clicked, this, [this](Qt::MouseButton button) {
-        if (button != Qt::LeftButton)
+        if (button == Qt::MiddleButton || (button == Qt::RightButton && behavior_.rightButtonPastes))
             paste();
     });
     connect(view_, &TerminalView::linkActivated, this, &TerminalPane::linkActivated);
@@ -66,6 +68,18 @@ QVariantMap TerminalPane::contextKeys() const
     return {{QStringLiteral("contentCapturesKeys"), true}, {QStringLiteral("terminalFocus"), true}};
 }
 
+bool TerminalPane::event(QEvent* event)
+{
+    // Qt asks for a menu after every click of the right button, also after one
+    // that has pasted.
+    if (event->type() == QEvent::ContextMenu && behavior_.rightButtonPastes
+        && static_cast<QContextMenuEvent*>(event)->reason() == QContextMenuEvent::Mouse) {
+        event->accept();
+        return true;
+    }
+    return QQuickItem::event(event);
+}
+
 bool TerminalPane::copy()
 {
     const QString text = session_->terminal()->access([](Terminal& terminal) { return terminal.selectedText(); });
@@ -82,7 +96,7 @@ void TerminalPane::paste()
         return;
     const PasteResult result = session_->terminal()->access([&](Terminal& terminal) {
         terminal.scrollToBottom();
-        return terminal.paste(text);
+        return terminal.paste(text, !behavior_.confirmMultilinePaste);
     });
     session_->terminal()->notifyChanged();
     if (result == PasteResult::NeedsConfirmation)
@@ -123,7 +137,9 @@ void TerminalPane::geometryChange(const QRectF& newGeometry, const QRectF& oldGe
 
 void TerminalPane::showEnd(const TransportEnd& end)
 {
-    if (end.error.isEmpty() && end.exitCode == 0) {
+    using Close = TerminalBehavior::Close;
+    if (behavior_.closeOnExit == Close::Always
+        || (behavior_.closeOnExit == Close::AfterSuccess && end.error.isEmpty() && end.exitCode == 0)) {
         emit closeRequested();
         return;
     }

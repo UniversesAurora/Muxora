@@ -110,6 +110,14 @@ void ProfileCatalog::useWindowsTerminal(bool use)
     read();
 }
 
+void ProfileCatalog::setOrder(const QStringList& order)
+{
+    if (order == sources_.order)
+        return;
+    sources_.order = order;
+    read();
+}
+
 const TerminalProfile* ProfileCatalog::preferred() const
 {
     const TerminalProfile* chosen = find(sources_.preferred);
@@ -146,6 +154,7 @@ void ProfileCatalog::read()
 {
     const QString problemBefore = std::exchange(problem_, {});
     const auto profilesBefore = std::exchange(profiles_, {});
+    const int orderedBefore = ordered_;
     all_ = sources_.detected;
     QStringList watched = sources_.windowsTerminalFiles;
     for (const QString& path : std::as_const(sources_.windowsTerminalFiles)) {
@@ -191,10 +200,15 @@ void ProfileCatalog::read()
             same->source = source;
         }
     }
-    std::ranges::stable_sort(profiles_, {}, &TerminalProfile::source);
+    const auto place = [this](const TerminalProfile& profile) {
+        const auto index = sources_.order.indexOf(profile.id);
+        return index < 0 ? std::pair(sources_.order.size(), int(profile.source)) : std::pair(index, 0);
+    };
+    std::ranges::stable_sort(profiles_, {}, place);
+    ordered_ = int(std::ranges::count_if(profiles_, [this](const TerminalProfile& profile) { return sources_.order.contains(profile.id); }));
     forgetOverrides(overrides);
     watched_.watch(watched);
-    if (profiles_ != profilesBefore || problem_ != problemBefore)
+    if (profiles_ != profilesBefore || ordered_ != orderedBefore || problem_ != problemBefore)
         emit changed();
 }
 

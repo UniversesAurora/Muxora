@@ -8,6 +8,7 @@
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -108,6 +109,47 @@ private slots:
         QTRY_VERIFY(columns() < before);
     }
 
+    void showsTheTitleThatTheUserWants()
+    {
+        const auto title = [this] { return manager_->model().tab(tab_)->title; };
+        QCOMPARE(title(), u"cmd"_s);
+        QVERIFY(manager_->settings().setValue(u"terminal.tabTitle"_s, u"${profile}: ${title}"_s));
+        type(tab_, u"title working"_s);
+        QTRY_COMPARE(title(), u"cmd: working"_s);
+        // Whichever part is empty.
+        QVERIFY(manager_->settings().setValue(u"terminal.tabTitle"_s, u"${host}"_s));
+        QCOMPARE(title(), u"cmd"_s);
+        QVERIFY(manager_->settings().setValue(u"terminal.tabTitle"_s, u"${cwd}"_s));
+        type(tab_, u"cd /d %SystemRoot%\\System32"_s);
+        QTRY_VERIFY(title().compare(systemRoot_ + u"\\System32"_s, Qt::CaseInsensitive) == 0);
+    }
+
+    void theRightButtonPastesOrOpensTheMenu()
+    {
+        auto* item = terminal(tab_);
+        auto* window = item->window();
+        const QPoint at = item->mapToScene(item->boundingRect().center()).toPoint();
+        QGuiApplication::clipboard()->setText(u"pasted"_s);
+        const auto menu = [window]() -> QWindow* {
+            for (auto* other : QGuiApplication::topLevelWindows()) {
+                if (other != window && other->isVisible() && other->type() == Qt::Popup)
+                    return other;
+            }
+            return nullptr;
+        };
+        QTest::mouseClick(window, Qt::RightButton, {}, at);
+        QTRY_VERIFY(text(tab_).contains(u">pasted"_s));
+        QVERIFY(!menu());
+        QVERIFY(manager_->settings().setValue(u"terminal.rightClickBehavior"_s, u"menu"_s));
+        QTest::mouseClick(window, Qt::RightButton, {}, at);
+        QTRY_VERIFY(menu());
+        // What the terminal can do comes first: copying, then pasting.
+        QTest::keyClick(menu(), Qt::Key_Down);
+        QTest::keyClick(menu(), Qt::Key_Down);
+        QTest::keyClick(menu(), Qt::Key_Return);
+        QTRY_VERIFY(text(tab_).contains(u">pastedpasted"_s));
+    }
+
     void picksAProfile()
     {
         const auto before = manager_->model().tabs().size();
@@ -204,6 +246,12 @@ private slots:
         QTest::keyClick(dialog(), Qt::Key_Return);
         QTRY_VERIFY(!manager_->model().tab(tab_));
         QVERIFY(manager_->closeTab(other)); // Nothing runs there.
+
+        QVERIFY(manager_->settings().setValue(u"terminal.confirmOnKill"_s, false));
+        const TabId last = open();
+        QTRY_VERIFY(terminal(last));
+        runSomething(manager_->model().panes(last).first());
+        QVERIFY(manager_->closeTab(last));
     }
 
     void staysInItsDirectory()

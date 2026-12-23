@@ -52,6 +52,8 @@ signals:
     void clipboardRequested(const QString& text);
     // The program says that it is in another directory: a file URL or a path.
     void directoryReported(const QString& location);
+    // The program calls the terminal something (OSC 0 and 2).
+    void titleReported(const QString& title);
     // What was typed or pasted was not sent, as the program has long stopped
     // reading. On whichever thread sent it.
     void inputRefused();
@@ -77,6 +79,7 @@ private:
     std::mutex postedMutex_;
     std::optional<QString> clipboardText_; // Not passed on yet, as the next.
     std::optional<QString> directory_;
+    std::optional<QString> title_;
     int connection_ = 0;
     bool running_ = false;
 };

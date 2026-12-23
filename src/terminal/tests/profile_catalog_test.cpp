@@ -166,6 +166,20 @@ private slots:
         QCOMPARE(file.readAll(), windowsTerminal("one").replace('\'', '"'));
     }
 
+    void obeysTheOrderOfTheUser()
+    {
+        write(u"terminals/own.json"_s, "{'commandLine': 'own'}");
+        ProfileCatalog catalog({{shell, other}, {}, directory_->path(), {}, {u"own:own"_s, u"gone"_s, u"pwsh"_s}});
+        QCOMPARE(ids(catalog), (QStringList{u"own:own"_s, u"pwsh"_s, u"cmd"_s}));
+        QCOMPARE(catalog.ordered(), 2);
+        QCOMPARE(catalog.preferred()->id, u"own:own"_s);
+        QSignalSpy changed(&catalog, &ProfileCatalog::changed);
+        catalog.setOrder({});
+        QCOMPARE(ids(catalog), (QStringList{u"cmd"_s, u"pwsh"_s, u"own:own"_s}));
+        QCOMPARE(catalog.ordered(), 0);
+        QCOMPARE(changed.count(), 1);
+    }
+
     void groupsBySource()
     {
         write(u"wt.json"_s, windowsTerminal("one"));

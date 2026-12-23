@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QPointer>
 #include <QProcess>
@@ -50,7 +51,6 @@ terminal_view::Antialiasing antialiasing(const QString& name)
 
 const auto contentType = u"terminal.local"_s;
 const auto profileKey = u"profile"_s;
-const auto directoryKey = u"directory"_s; // Where the shell is, as Windows names it.
 
 // Of the file itself, zero when there is none. Qt would follow a shortcut, which
 // can lead to any server, and Windows would log in there.
@@ -120,6 +120,47 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .description = QCoreApplication::translate("Muxora", "Has shells tell which folder they are in, also on servers, so that a terminal split off starts there. For terminals opened from now on."),
                   .defaultValue = true});
     settings.add({.category = category,
+                  .id = u"terminal.profileOrder"_s,
+                  .title = QCoreApplication::translate("Muxora", "Order of the terminals"),
+                  .description = QCoreApplication::translate("Muxora", "Their IDs, for example [\"cmd\", \"pwsh\"]. Those left out come after them, in the usual order. Menus and Ctrl+Shift+1 to 9 use it."),
+                  .kind = Kind::Json,
+                  .defaultValue = QJsonArray()});
+    settings.add({.category = category,
+                  .id = u"terminal.tabTitle"_s,
+                  .title = QCoreApplication::translate("Muxora", "Title of terminal tabs"),
+                  .description = QCoreApplication::translate("Muxora", "${profile}: the name of the terminal or server, ${title}: what the program in it says, ${host}: the server, ${cwd}: the folder. A tab that you rename keeps its name."),
+                  .kind = Kind::Text,
+                  .defaultValue = u"${profile}"_s});
+    settings.add({.category = category,
+                  .id = u"terminal.copyOnSelect"_s,
+                  .title = QCoreApplication::translate("Muxora", "Selecting copies"),
+                  .description = QCoreApplication::translate("Muxora", "Text goes to the clipboard as soon as it is selected."),
+                  .defaultValue = true});
+    settings.add({.category = category,
+                  .id = u"terminal.rightClickBehavior"_s,
+                  .title = QCoreApplication::translate("Muxora", "Right mouse button"),
+                  .kind = Kind::Choice,
+                  .defaultValue = u"paste"_s,
+                  .choices = {{QCoreApplication::translate("Muxora", "Pastes"), u"paste"_s},
+                              {QCoreApplication::translate("Muxora", "Opens a menu"), u"menu"_s}}});
+    settings.add({.category = category,
+                  .id = u"terminal.confirmMultilinePaste"_s,
+                  .title = QCoreApplication::translate("Muxora", "Ask before pasting several lines"),
+                  .description = QCoreApplication::translate("Muxora", "Only where the program would run them at once."),
+                  .defaultValue = true});
+    settings.add({.category = category,
+                  .id = u"terminal.closeOnExit"_s,
+                  .title = QCoreApplication::translate("Muxora", "Close when the program ends"),
+                  .kind = Kind::Choice,
+                  .defaultValue = u"graceful"_s,
+                  .choices = {{QCoreApplication::translate("Muxora", "Unless it failed"), u"graceful"_s},
+                              {QCoreApplication::translate("Muxora", "Always"), u"always"_s},
+                              {QCoreApplication::translate("Muxora", "Never"), u"never"_s}}});
+    settings.add({.category = category,
+                  .id = u"terminal.confirmOnKill"_s,
+                  .title = QCoreApplication::translate("Muxora", "Ask before closing running programs"),
+                  .defaultValue = true});
+    settings.add({.category = category,
                   .id = u"terminal.fontFamily"_s,
                   .title = QCoreApplication::translate("Muxora", "Terminal font"),
                   .description = QCoreApplication::translate("Muxora", "Font names, separated by commas. Missing characters come from the next one. Leave empty for the usual font."),
@@ -167,7 +208,8 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
     , workspace_(workspace)
     , profiles_({std::move(detected),
                  setting("windowsTerminalProfiles.enabled"_L1).toBool() ? ProfileCatalog::windowsTerminalFiles() : QStringList(),
-                 std::move(userDirectory), setting("defaultProfile"_L1).toString()})
+                 std::move(userDirectory), setting("defaultProfile"_L1).toString(),
+                 setting("profileOrder"_L1).toVariant().toStringList()})
 {
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
     registerCommands();
@@ -194,6 +236,7 @@ bool TerminalSetup::integratesShells() const { return setting("shellIntegration.
 void TerminalSetup::useSettings(const QStringList& changed)
 {
     profiles_.setPreferred(setting("defaultProfile"_L1).toString());
+    profiles_.setOrder(setting("profileOrder"_L1).toVariant().toStringList());
     profiles_.useWindowsTerminal(setting("windowsTerminalProfiles.enabled"_L1).toBool());
     if (std::ranges::any_of(changed, [](const QString& id) { return id.startsWith("terminal."_L1); }))
         emit viewSettingsChanged();
@@ -223,7 +266,8 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
     };
     terminal_core::Options terminal;
     terminal.resizeRevealsHistory = false; // The pseudo console redraws its own screen.
-    TerminalPane* item = createPane(terminal, connectTo, pane);
+    const TerminalProfile* known = profiles_.find(id);
+    TerminalPane* item = createPane(terminal, connectTo, pane, {known ? known->name : options.title});
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, id, pane](const QString& location) {
         const TerminalProfile* profile = profiles_.find(id);
         const QString directory = profile ? ShellPaths(profile->commandLine, SystemProbe()).toWindows(location) : QString();
@@ -236,7 +280,8 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
     return item;
 }
 
-TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo, PaneId pane)
+TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo, PaneId pane,
+                                        const Names& names)
 {
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
     const auto useViewSettings = [this, item, usual = item->view().font()] {
@@ -245,9 +290,29 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
         item->view().setGlyphOptions({.builtin = setting("builtinGlyphs"_L1).toBool(),
                                       .ligatures = setting("ligatures"_L1).toBool(),
                                       .antialiasing = antialiasing(setting("antialiasingMode"_L1).toString())});
+        const QString close = setting("closeOnExit"_L1).toString();
+        using Close = TerminalBehavior::Close;
+        item->setBehavior({.copyOnSelect = setting("copyOnSelect"_L1).toBool(),
+                           .rightButtonPastes = setting("rightClickBehavior"_L1).toString() == u"paste",
+                           .confirmMultilinePaste = setting("confirmMultilinePaste"_L1).toBool(),
+                           .closeOnExit = close == u"always" ? Close::Always : close == u"never" ? Close::Never : Close::AfterSuccess});
     };
     useViewSettings();
     connect(this, &TerminalSetup::viewSettingsChanged, item, useViewSettings);
+    const auto reported = std::make_shared<QString>();
+    const auto showTitle = [this, pane, names, reported] {
+        windows_.setPaneTitle(pane, tabTitle(names, *reported, windows_.paneOptions(pane).state.value(directoryKey).toString()));
+    };
+    connect(&item->session(), &TerminalSession::titleReported, item, [reported, showTitle](const QString& title) {
+        *reported = title;
+        showTitle();
+    });
+    connect(&windows_, &WindowManager::paneStateChanged, item, [pane, showTitle](PaneId changed) {
+        if (changed == pane)
+            showTitle();
+    });
+    connect(this, &TerminalSetup::viewSettingsChanged, item, showTitle);
+    QMetaObject::invokeMethod(item, showTitle, Qt::QueuedConnection); // The workspace is going through its tabs now.
     // Later: closing destroys the terminal that says so.
     connect(item, &TerminalPane::closeRequested, this,
             [this, pane] { windows_.closePane(windows_.model().tabForPane(pane), pane); }, Qt::QueuedConnection);
@@ -258,6 +323,14 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
             [this, pane](const QString& text) { askToPaste(pane, text); });
     connect(item, &TerminalPane::linkActivated, this, [this, pane](const QString& address) { openLink(pane, address); });
     return item;
+}
+
+QString TerminalSetup::tabTitle(const Names& names, const QString& title, const QString& directory) const
+{
+    QString text = setting("tabTitle"_L1).toString();
+    text.replace(u"${profile}"_s, names.profile).replace(u"${host}"_s, names.host).replace(u"${cwd}"_s, directory);
+    text = text.replace(u"${title}"_s, title).simplified(); // Last: the program writes it.
+    return text.isEmpty() ? names.profile : text;
 }
 
 bool TerminalSetup::open(const CommandContext& context, const QString& id)
@@ -272,7 +345,8 @@ QStringList TerminalSetup::creationMenu() const
     const QList<TerminalProfile>& profiles = profiles_.profiles();
     QStringList menu;
     for (int i = 0; i < profiles.size(); ++i) {
-        if (i && profiles.at(i).source != profiles.at(i - 1).source)
+        // Those that the user has put in order are one group.
+        if (i && i >= profiles_.ordered() && (i == profiles_.ordered() || profiles.at(i).source != profiles.at(i - 1).source))
             menu << QString();
         menu << creationCommands_.at(i);
     }
@@ -398,15 +472,25 @@ void TerminalSetup::registerCommands()
         return qobject_cast<TerminalPane*>(workspace_.content(context.pane));
     };
     const auto enabled = [terminalAt](const CommandContext& context) { return terminalAt(context) != nullptr; };
-    commands.add({u"terminal.copy"_s, QCoreApplication::translate("Muxora", "Copy from the terminal"), u"terminal"_s,
-                  {}, enabled, [terminalAt](const CommandContext& context) { return terminalAt(context)->copy(); }});
+    // In the menus of the terminals of this computer and of servers.
+    const auto inMenus = [](int order) {
+        return QVector<ContextMenuPlacement>{{ContextMenuTarget::Pane, {}, contentType, order}, {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, order}};
+    };
+    // Enabled without a selection too: the keys of a command that is not go to
+    // the program, and Ctrl+Shift+C would interrupt it.
+    commands.add({.id = u"terminal.copy"_s, .title = QCoreApplication::translate("Muxora", "Copy from the terminal"),
+                  .category = u"terminal"_s, .enabled = enabled,
+                  .execute = [terminalAt](const CommandContext& context) { return terminalAt(context)->copy(); },
+                  .contextMenus = inMenus(0)});
     commands.setBindings(u"terminal.copy"_s, {{QKeySequence(u"Ctrl+Shift+C"_s), {}, u"terminalFocus"_s},
                                               {QKeySequence(u"Ctrl+Ins"_s), {}, u"terminalFocus"_s}});
-    commands.add({u"terminal.paste"_s, QCoreApplication::translate("Muxora", "Paste into the terminal"),
-                  u"terminal"_s, {}, enabled, [terminalAt](const CommandContext& context) {
+    commands.add({.id = u"terminal.paste"_s, .title = QCoreApplication::translate("Muxora", "Paste into the terminal"),
+                  .category = u"terminal"_s, .enabled = enabled,
+                  .execute = [terminalAt](const CommandContext& context) {
                       terminalAt(context)->paste();
                       return true;
-                  }});
+                  },
+                  .contextMenus = inMenus(1)});
     commands.setBindings(u"terminal.paste"_s, {{QKeySequence(u"Ctrl+Shift+V"_s), {}, u"terminalFocus"_s},
                                                {QKeySequence(u"Shift+Ins"_s), {}, u"terminalFocus"_s}});
     windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() + everywhere);
@@ -414,6 +498,8 @@ void TerminalSetup::registerCommands()
 
 bool TerminalSetup::mayClose()
 {
+    if (!setting("confirmOnKill"_L1).toBool())
+        return true;
     QStringList programs;
     const auto pending = windows_.pendingClose();
     for (const PaneId pane : pending.panes) {
