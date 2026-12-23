@@ -37,7 +37,7 @@
 | 认证 | 密码（存 Windows 凭据管理器，只保存引用）、私钥、OpenSSH agent 与 Pageant、keyboard-interactive、多因素 |
 | 跳板 | `ProxyJump` 多级链；每一级单独显示状态和失败原因 |
 | 代理 | SOCKS4/5、HTTP CONNECT、`ProxyCommand` |
-| 端口转发 | 本地、远程、动态；会话内转发列表，显示状态和流量 |
+| 端口转发 | 本地、远程、动态；会话内转发列表，显示状态和流量；独立的隧道管理；让服务器用这台电脑的网络。见 [7.5c](phase-7-terminal-and-sessions.md#75-ssh-连接层libssh) |
 | 保活与重连 | keepalive；断线后按退避策略自动重连，可设最大次数；重连后可选重新执行登录脚本 |
 | 登录脚本 | Lua：`expect`／`send` 风格，带超时和取消 |
 | 自定义 shell | 登录后执行的命令、远端 shell 路径、环境变量、工作目录 |
