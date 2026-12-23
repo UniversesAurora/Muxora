@@ -7,7 +7,7 @@ add_library(MuxoraSsh STATIC
 target_compile_features(MuxoraSsh PUBLIC cxx_std_20)
 target_include_directories(MuxoraSsh PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(MuxoraSsh PUBLIC TerminalCore::Core Qt6::Core PRIVATE ssh ws2_32)
-target_compile_definitions(MuxoraSsh PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_definitions(MuxoraSsh PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
 
 if(MSVC)
     target_compile_options(MuxoraSsh PRIVATE /W4 /permissive- /utf-8)
