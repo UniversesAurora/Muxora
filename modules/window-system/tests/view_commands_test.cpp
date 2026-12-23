@@ -397,7 +397,8 @@ private slots:
         QTRY_COMPARE(manager.toolbarState(window, "test.bottom")->area, ToolbarArea::Bottom);
         QVERIFY(manager.execute("window.toolbar.move", {}, window));
         QTRY_VERIFY(popup(view));
-        auto* strips = popup(view);
+        // The next menu may lie where this one was in memory.
+        const QPointer<QQuickWindow> strips = popup(view);
         QVERIFY(highlight(strips, QStringLiteral("Workspace")));
         QTest::keyClick(strips, Qt::Key_Return);
         QTRY_VERIFY(popup(view) && popup(view) != strips);
@@ -429,7 +430,7 @@ private slots:
         const auto before = manager.saveLayout();
         QVERIFY(manager.execute("window.toolbar.move", {}, window));
         QTRY_VERIFY(popup(view));
-        auto* menu = popup(view);
+        QPointer<QQuickWindow> menu = popup(view);
         QVERIFY(highlight(menu, QStringLiteral("Workspace")));
         QTest::keyClick(menu, Qt::Key_Return);
         QTRY_VERIFY(popup(view) && popup(view) != menu);

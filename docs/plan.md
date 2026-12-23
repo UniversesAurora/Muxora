@@ -35,6 +35,8 @@
 ## 等用户
 
 - **试用**：Quick 版整体；窗口外侧缩放边框（四边四角、贴靠、不同缩放的屏幕之间移动）；标签栏的拖动、竖向、标签夹、卡片和阴影；平滑滚动；界面字体和缩放；真实输入法切换；读屏软件。
+- **定做法**：[7.7 文件传输](plan/phase-7-terminal-and-sessions.md#77-sftp-与文件面板)。libssh 自带的 SFTP 调用会一直等到服务器回答，共用线程的其他终端会跟着停，不然就得每个文件视图单独登录一次。建议改成在现有通道上自己实现 SFTP 协议的一小层：不用另外登录，OpenSSH 后端也能用，也不再需要 Go 助手。这会推翻[现行决定](decisions.md)，所以要先定。
+- **定默认值**：长命令结束的提醒现在默认关，和 Ghostty、kitty 相同，要不要默认开。
 - **选界面**：[8.27 整体界面重做](plan/phase-8-ui-quality.md#827-整体界面重做)，从画好的几套样子里挑。
 - **确认**：[8.10 尺寸规格统一](plan/phase-8-ui-quality.md#810-尺寸规格统一)。
 
@@ -44,6 +46,7 @@
 
 - 用户报告过悬停最大化按钮时没有出现贴靠布局，没能复现。
 - 展开多行标签和相邻标签切换时，每轮还有 1–2 帧约 30 毫秒。
+- 全部后台测试一起跑时，`view-commands` 的 `toolbarMoveMenusChooseExistingAndNewBottomRows(existing)` 失败过一次：选完工具条后没等到第二层菜单。单独反复跑没重现，原因不明。
 - 高对比度主题下，没有焦点的卡片在圆角处的边线略细。
 - 5.2 内置编辑器的方案和现状冲突：Scintilla 的 Qt 控件 `ScintillaEditBase` 是 `QWidget`，而程序已经不链接 Qt Widgets。开工前重选做法，并改 [编辑器设计](design/text-editor-design.md)。
 - 从没验证过：多块不同缩放的屏幕、ASan 和长时间运行、Windows 10。
