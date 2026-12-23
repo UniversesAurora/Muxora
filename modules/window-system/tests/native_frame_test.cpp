@@ -22,6 +22,7 @@
 #include <QScopeGuard>
 #include <QScreen>
 #include <QSet>
+#include <QSignalSpy>
 #include <QTest>
 #include <QTimer>
 #include <cmath>
@@ -186,6 +187,7 @@ private slots:
     void restoredMaximizedWindowFillsTheWorkAreaAndKeepsItsNormalPlace();
     void expandedModesFillNativeClientWithoutFrameOrRoundCorners();
     void detachedWindowKeepsItsFrameAndContentWhileMoving();
+    void keepsDrawingAfterResizes();
     void publicSizeLimitsRemainEffective();
     void nativeCorrectionPreservesOtherPlacementRequests_data();
     void nativeCorrectionPreservesOtherPlacementRequests();
@@ -522,6 +524,32 @@ void NativeFrameTest::detachedWindowKeepsItsFrameAndContentWhileMoving()
 
 // The window's own minimum and maximum size hold for the user's sizing, for
 // maximizing by Qt and by the system menu, and after restoring.
+// Update requests are held back while a resize is drawn.
+void NativeFrameTest::keepsDrawingAfterResizes()
+{
+    WindowManager manager;
+    QuickWorkspace workspace{manager};
+    const auto id = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Sizes"), QSize(800, 500)});
+    QTRY_VERIFY(workspace.window(id));
+    auto* window = workspace.window(id);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+    for (const QSize size : {QSize(700, 400), QSize(760, 460), QSize(720, 480), QSize(720, 480), QSize(800, 500)}) {
+        window->resize(size);
+        QTRY_COMPARE(window->contentItem()->size().toSize(), size);
+        QTest::qWait(100); // Until what the resize started is over.
+        frames.clear();
+        window->requestUpdate();
+        QTRY_VERIFY(!frames.isEmpty());
+    }
+    // Hidden and shown at another size, it draws at once.
+    window->hide();
+    window->resize(640, 420);
+    frames.clear();
+    window->show();
+    QTRY_VERIFY(!frames.isEmpty());
+}
+
 void NativeFrameTest::publicSizeLimitsRemainEffective()
 {
     Fixture f(false);

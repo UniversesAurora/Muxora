@@ -39,6 +39,12 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result);
 // QWindow::geometry() would give it; invalid before the window is created.
 [[nodiscard]] QRect nativeNormalGeometry(const QWindow* window);
 
+// Until released, requestUpdate() does nothing, for changes that an expose event
+// about to come draws anyway. Returns false when nothing was held: a request
+// was already under way, or the platform sends no such event.
+[[nodiscard]] bool holdUpdateRequests(QWindow* window);
+void releaseUpdateRequests(QWindow* window);
+
 // Diagnostics describe the attributes actually written for this HWND. A cached
 // repeated preparation has the same revision; composition changes refresh it.
 struct NativeFrameConfiguration {

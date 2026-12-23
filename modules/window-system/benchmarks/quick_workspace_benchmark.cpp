@@ -10,7 +10,9 @@
 //   rows       expand or collapse the rows of 30 tabs every 30 submissions
 //   divider    move a divider
 //   drag       drag the first of 30 tabs
-//   resize     change the window's size
+//   resize, resize-fades
+//              change the window's size, with 6 tabs or with 30, which fade out
+//              at the ends of the strip
 //   two        two windows: one moves a divider, the other works like far
 //   carry      take a floating window into and out of a strip; reports how long
 //              the mouse move that enters the strip keeps the GUI thread
@@ -157,7 +159,7 @@ int main(int argc, char** argv)
     parser.addOption({"out", "Output JSON path", "file"});
     parser.addOption({"frames", "Measured submission intervals after 30 warm-up frames", "count", "240"});
     parser.addOption({"scene", "far: 30 tabs, first and last alternate (the strip scrolls); near: 6 visible tabs, first and third alternate; "
-        "rows: 30 tabs in rows that expand and collapse; divider: a divider moves every frame; drag: the first of 30 tabs follows the pointer every frame; resize: the window changes size every frame; two: a divider moves every frame in one window while another alternates its first and last of 30 tabs; "
+        "rows: 30 tabs in rows that expand and collapse; divider: a divider moves every frame; drag: the first of 30 tabs follows the pointer every frame; resize: the window with 6 tabs changes size every frame; resize-fades: the same with 30 tabs, which fade out at the ends of the strip; two: a divider moves every frame in one window while another alternates its first and last of 30 tabs; "
         "carry: a floating window dragged by its title into and out of a strip", "name", "far"});
     parser.addOption({"placement", "Central tab bar placement: top or left", "name", "top"});
     parser.addOption({"display-wait", "How long the display may take to come on", "seconds", "0"});
@@ -166,7 +168,7 @@ int main(int argc, char** argv)
     const int count = parser.value("frames").toInt(&valid);
     const auto scene = parser.value("scene"), placement = parser.value("placement");
     if (!valid || count < 30 || count > 10000 || parser.value("commit").isEmpty()
-        || !QStringList{"far", "near", "rows", "divider", "drag", "resize", "two", "carry"}.contains(scene) || (placement != "top" && placement != "left")) return 2;
+        || !QStringList{"far", "near", "rows", "divider", "drag", "resize", "resize-fades", "two", "carry"}.contains(scene) || (placement != "top" && placement != "left")) return 2;
 
 #ifdef Q_OS_WIN
     // Windows stops the refresh signal and slows programs down while the display
@@ -193,7 +195,7 @@ int main(int argc, char** argv)
     const QSize size(two ? 945 : 1600, 900);
     const auto windowId = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Benchmark"), size});
     QVector<TabId> tabs;
-    const int tabCount = scene == "near" ? 6 : 30;
+    const int tabCount = scene == "near" || scene == "resize" ? 6 : 30;
     for (int index = 0; index < tabCount; ++index)
         tabs.append(manager.addTab(windowId, {QStringLiteral("Document %1").arg(index + 1), QStringLiteral("benchmark"), {}}));
     const TabId first = tabs.first(), second = scene == "near" ? tabs.at(2) : tabs.last();
@@ -224,7 +226,7 @@ int main(int argc, char** argv)
         if (item->controller().collapsible()) bar = item;
     if (scene == "rows" && !bar) return 3;
     // Pressed on the first tab once the strip is laid out.
-    const bool dragging = scene == "drag", everyFrame = divided || dragging || scene == "resize";
+    const bool dragging = scene == "drag", everyFrame = divided || dragging || scene.startsWith("resize");
     QPoint pressed;
     const auto pointer = [&](QEvent::Type type, QPoint local) {
         QMouseEvent event(type, QPointF(local), QPointF(windows.first()->mapToGlobal(local)), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
@@ -275,17 +277,19 @@ int main(int argc, char** argv)
         if (stepping) return;
         const QScopedValueRollback guard(stepping, true);
         const bool turn = ++frame % 30 == 0;
+        const QSize before = windows.first()->size();
         if (turn || everyFrame) {
             QElapsedTimer spent; spent.start();
             if (divided) manager.execute(QStringLiteral("layout.setRatio"), {{"node", split}, {"ratio", 0.5 + 0.2 * std::sin(frame / 20.)}}, dividedId);
             if (dragging) pointer(QEvent::MouseMove, pressed + QPoint(qRound(300 * (1 - std::cos(frame / 40.))), 0));
-            else if (scene == "resize") windows.first()->resize(size - QSize(qRound(150 * (1 - std::cos(frame / 40.))), qRound(100 * (1 - std::cos(frame / 40.)))));
+            else if (scene.startsWith("resize")) windows.first()->resize(size - QSize(qRound(150 * (1 - std::cos(frame / 40.))), qRound(100 * (1 - std::cos(frame / 40.)))));
             else if (turn && bar) bar->edit([&] { bar->controller().setExpanded(!bar->controller().expanded()); });
             else if (turn && scene != "divider") manager.activateTab(frame / 30 % 2 ? second : first);
             QCoreApplication::sendPostedEvents();
             if (warmed) steps.append(spent.nsecsElapsed() / 1.e6);
         }
-        windows.first()->update();
+        // A new size brings its own frame, as when the user drags the edge.
+        if (windows.first()->size() == before) windows.first()->update();
     }, Qt::QueuedConnection);
     if (two) QObject::connect(windows.last(), &QQuickWindow::frameSwapped, windows.last(), [&] { windows.last()->update(); }, Qt::QueuedConnection);
     QTimer::singleShot(60000, &app, [&] { failed = true; app.exit(3); });

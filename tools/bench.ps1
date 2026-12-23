@@ -83,7 +83,7 @@ try {
         $taskDesktop = (Get-ChildItem -LiteralPath $taskBuild -Recurse -Filter 'window-system-test-desktop.exe' | Select-Object -First 1).FullName
         $taskWorkspace = Join-Path $taskBuild 'modules/window-system/benchmarks/window-system-quick-workspace-benchmark.exe'
         if ($WakeDisplay) { Request-Display $true }
-        foreach ($taskScene in 'far', 'near', 'rows', 'divider', 'drag', 'resize', 'two') {
+        foreach ($taskScene in 'far', 'near', 'rows', 'divider', 'drag', 'resize', 'resize-fades', 'two') {
             $taskReport = Join-Path $taskResults "frames-$taskScene.json"
             # One at a time: they would take the time to draw from each other.
             & $taskDesktop $taskWorkspace --commit $taskCommit --scene $taskScene --frames 600 --display-wait $($WakeDisplay ? 30 : 0) --out $taskReport
@@ -92,7 +92,7 @@ try {
             $taskMeasured = Get-Content -LiteralPath $taskReport -Raw | ConvertFrom-Json
             $taskInterval = $taskMeasured.submissionInterval
             $taskMissed = $taskMeasured.missedRefreshes + [int]$taskMeasured.otherMissedRefreshes
-            Write-Host ('{0,-8} {1:N1} of {2:N1} frames per second, {3} refreshes missed, p95 {4:N2} ms, longest {5:N2} ms' -f $taskScene,
+            Write-Host ('{0,-12} {1:N1} of {2:N1} frames per second, {3} refreshes missed, p95 {4:N2} ms, longest {5:N2} ms' -f $taskScene,
                 (1000 * $taskMeasured.shownFrames / $taskInterval.totalMs), $taskMeasured.refreshHz, $taskMissed, $taskInterval.p95Ms, $taskInterval.maxMs)
         }
         return

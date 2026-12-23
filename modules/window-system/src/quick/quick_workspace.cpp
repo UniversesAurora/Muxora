@@ -66,6 +66,12 @@ public:
         const auto options = manager.windowOptions(id);
         placementTimer_.setSingleShot(true);
         connect(&placementTimer_, &QTimer::timeout, this, [this] { notifyPlacementChanged(); });
+        heldRequest_.setSingleShot(true);
+        connect(&heldRequest_, &QTimer::timeout, this, [this] {
+            releaseUpdateRequests(this);
+            requestUpdate();
+        });
+        connect(this, &QQuickWindow::afterAnimating, this, [this] { resizeDrawn_ = true; });
         const auto theme = manager.interfaceTheme();
         setFlags(Qt::Window | Qt::WindowMinMaxButtonsHint | Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint);
         // Joined tab shapes and shoulders meet edges in cusps; they are drawn
@@ -349,7 +355,14 @@ protected:
             manager_.requestCloseWindow(id_);
             return true;
         }
-        if (event->type() == QEvent::Resize) layoutChildren();
+        if (event->type() == QEvent::DevicePixelRatioChange) resizeDrawn_ = false;
+        if (event->type() == QEvent::Resize) {
+            resizeDrawn_ = false;
+            // On Windows an expose event follows, which draws everything that
+            // the layout changes now.
+            if (isExposed() && holdUpdateRequests(this)) heldRequest_.start(0);
+            layoutChildren();
+        }
         if (event->type() == QEvent::FocusIn) followActivePane();
         // As Windows menus: access keys show while Alt is held, and in a menu
         // opened with it (keyboardCuesAlwaysShown() shows them always).
@@ -386,6 +399,18 @@ protected:
             queuePlacementNotification();
         return QQuickWindow::event(event);
     }
+    // Qt draws in here and waits for the display to show it. That keeps the
+    // content at the window's size, but each size should only take one frame.
+    void exposeEvent(QExposeEvent* event) override
+    {
+        if (heldRequest_.isActive()) {
+            heldRequest_.stop();
+            releaseUpdateRequests(this);
+        }
+        // Windows asks again for what is on screen since the resize.
+        if (std::exchange(resizeDrawn_, false) && isExposed()) return;
+        QQuickWindow::exposeEvent(event);
+    }
 #ifdef Q_OS_WIN
     bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override
     {
@@ -409,18 +434,20 @@ private:
         if (!focused.isNull() && focused != active) host_.focus(active, Qt::ActiveWindowFocusReason);
     }
     int delivering_ = 0;
+    bool resizeDrawn_ = false; // A frame has shown the current size in pixels.
+    QTimer heldRequest_;       // Lets update requests go if no expose event came.
     bool released_ = false;
-    // Once the native events of a move, resize or state change have
-    // arrived, tell the host if the placement it saves
-    // changed, so that it can save it.
+    // Once a move, resize or state change has come to rest, tell the host if
+    // the placement it saves changed. Everything that shows the layout listens
+    // as well and would draw again for each step of a drag.
     void queuePlacementNotification()
     {
-        if (isVisible() && !placementTimer_.isActive()) placementTimer_.start(0);
+        if (isVisible()) placementTimer_.start(50);
     }
     void notifyPlacementChanged()
     {
         if (!isVisible() || !manager_.model().window(id_)) return;
-        // A carried window moves with every mouse move; publish where it lands.
+        // A carried window may rest on its way; publish where it lands.
         if (drag_.isActive()) { placementTimer_.start(50); return; }
         const auto placement = normalGeometry();
         const bool maximized = normallyMaximized();

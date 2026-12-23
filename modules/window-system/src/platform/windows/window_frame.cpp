@@ -9,6 +9,7 @@
 #include <QVariant>
 #include <QWindow>
 #include <QtGui/private/qhighdpiscaling_p.h>
+#include <QtGui/private/qwindow_p.h>
 
 #include <algorithm>
 #include <bit>
@@ -397,6 +398,21 @@ void applyNativeFrame(QWindow* window)
 #else
     Q_UNUSED(window)
 #endif
+}
+
+bool holdUpdateRequests(QWindow* window)
+{
+#ifdef Q_OS_WIN
+    return !std::exchange(qt_window_private(window)->updateRequestPending, true);
+#else
+    Q_UNUSED(window)
+    return false;
+#endif
+}
+
+void releaseUpdateRequests(QWindow* window)
+{
+    qt_window_private(window)->updateRequestPending = false;
 }
 
 NativeFrameConfiguration nativeFrameConfiguration(QWindow* window)
