@@ -103,7 +103,7 @@ try {
                 # DirectX Shader Compiler serves Qt's D3D12 rendering, which the
                 # preview does not use yet (GPU terminal rendering arrives in 7.2).
                 '--no-system-dxc-compiler',
-                '--skip-plugin-types', 'imageformats,iconengines,networkinformation,tls',
+                '--skip-plugin-types', 'imageformats,iconengines,networkinformation,tls,qmltooling',
                 # QML imports of the Quick windows (QtQuick, QtQuick.Shapes).
                 '--qmldir', (Join-Path $taskRepository 'src/workspace_host/qml'),
                 '--qmldir', (Join-Path $taskRepository 'modules/window-system/src/quick'),

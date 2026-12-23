@@ -38,7 +38,7 @@ function Assert-DeploymentStopped([string]$Directory) {
     if ($taskRunning.Count) { throw "Deployment executable is running: $taskExe (PID $($taskRunning.Id -join ', ')). Close it before replacement." }
 }
 function Get-ManagedDeploymentItems([string]$Directory) {
-    $taskDirectories = @('generic', 'platforms', 'styles', 'imageformats', 'iconengines', 'networkinformation', 'tls', 'licenses')
+    $taskDirectories = @('qml', 'qmltooling', 'generic', 'platforms', 'styles', 'imageformats', 'iconengines', 'networkinformation', 'tls', 'licenses')
     foreach ($taskItem in Get-ChildItem -LiteralPath $Directory -Force) {
         if (($taskItem.PSIsContainer -and $taskItem.Name -in $taskDirectories) -or
             (!$taskItem.PSIsContainer -and ($taskItem.Name -in @('muxora.exe', 'LICENSE', 'THIRD_PARTY_NOTICES.md',

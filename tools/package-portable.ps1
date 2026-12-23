@@ -2,7 +2,7 @@
 param(
     [string]$QtRoot,
     [string]$SevenZip,
-    [ValidateSet('Full', 'Archive')][string]$Validation = 'Full'
+    [ValidateSet('Full', 'Startup')][string]$Validation = 'Full'
 )
 $ErrorActionPreference = 'Stop'
 $taskRepository = Split-Path -Parent $PSScriptRoot
@@ -156,8 +156,7 @@ function Invoke-PortableSmoke([bool]$Fresh) {
 }
 $taskPackageResult = @{ checkedAtUtc = [DateTime]::UtcNow.ToString('o'); archive = "$taskArchiveName.7z";
    validation = $Validation; archiveIntegrity = $true; nonAsciiPathWithSpaces = $true;
-   applicationChecksExecuted = ($Validation -eq 'Full') }
-if ($Validation -eq 'Full') {
+   testsExecuted = ($Validation -eq 'Full') }
 Invoke-PortableSmoke $true
 $taskLayoutFile = Join-Path $taskExtracted 'data/window-layout.json'
 if (-not (Test-Path -LiteralPath $taskLayoutFile)) { throw 'Portable application did not save its layout under data/.' }
@@ -174,17 +173,7 @@ $taskPackageResult.restoredStartupExitCode = 0
 $taskPackageResult.sdkRemovedFromPath = $true
 $taskPackageResult.localStateSaved = $true
 $taskPackageResult.layoutRestored = $true
-} else {
-    if (-not (Test-Path -LiteralPath $taskExecutable -PathType Leaf)) { throw 'Extracted portable executable is missing.' }
-    foreach ($taskRelative in $taskInventory.files) {
-        $taskExtractedFile = Assert-OutputPath ([IO.Path]::GetFullPath($taskRelative, $taskExtracted)) $taskOutputRoot
-        if (-not $taskExtractedFile.StartsWith($taskExtracted + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
-            -not (Test-Path -LiteralPath $taskExtractedFile -PathType Leaf)) {
-            throw 'Extracted archive is missing a deployment inventory file.'
-        }
-    }
-    Write-Host 'Archive checked. Application tests and startup checks were not executed.'
-}
+if ($Validation -ne 'Full') { Write-Host 'The extracted application started. Its tests were not executed.' }
 $taskPackageResult | ConvertTo-Json |
     Set-Content -LiteralPath (Join-Path $taskRepository 'out/test-results/portable-package.json') -Encoding utf8NoBOM
 Write-Host "Portable package ready: $taskArchive"
