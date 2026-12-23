@@ -43,6 +43,7 @@
 #include <QTest>
 #include <algorithm>
 #include <functional>
+#include <memory>
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -57,9 +58,9 @@ struct Desk {
     {
         // A window coming forward would look again at the pointer's place.
         auto behavior = manager.behavior(); behavior.revealDuringDrag = false; manager.setBehavior(behavior);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     }
-    [[nodiscard]] QQuickWindow* view(WindowId id) const { return workspace.window(id); }
+    [[nodiscard]] QQuickWindow* view(WindowId id) const { return workspace->window(id); }
     [[nodiscard]] DockSurfaceItem* dock(WindowId id) const
     {
         auto* window = view(id);
@@ -81,7 +82,7 @@ struct Desk {
         });
     }
     [[nodiscard]] WindowId windowOf(TabId tab) const { return manager.model().group(manager.model().groupForTab(tab))->windowId; }
-    [[nodiscard]] QQuickItem* content(TabId tab) const { return workspace.content(manager.model().tab(tab)->activePane); }
+    [[nodiscard]] QQuickItem* content(TabId tab) const { return workspace->content(manager.model().tab(tab)->activePane); }
     // A tab's label center, global.
     [[nodiscard]] QPoint tab(TabId id) const
     {
@@ -120,7 +121,7 @@ struct Desk {
     }
 
     WindowManager manager;
-    QuickWorkspace workspace{manager};
+    std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(manager);
 };
 
 // Past the zone in which a lifted tab stays in its strip.
@@ -170,6 +171,52 @@ class QuickDragDropsTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
+
+    void escapeCannotUndoCloseDuringTearOut()
+    {
+        Desk desk;
+        auto& manager = desk.manager;
+        const auto root = manager.createWindow();
+        manager.addTab(root, named("C"));
+        const auto closed = manager.addTab(root, named("B"));
+        const auto dragged = manager.addTab(root, named("A"));
+        QVERIFY(desk.show({root}));
+        connect(&manager, &WindowManager::layoutChanged, this, [&] {
+            if (manager.model().windows().size() == 2 && manager.model().tab(closed))
+                QVERIFY(manager.closeTab(closed));
+        });
+        test::QuickPointer pointer(desk.view(root));
+        pointer.press(desk.tab(dragged));
+        pointer.jump(tornOut(pointer.last));
+        QVERIFY(!manager.model().tab(closed));
+        pointer.escape();
+        QVERIFY(!manager.model().tab(closed));
+        QVERIFY(manager.model().validate());
+    }
+
+    void hidingTornOutContentCanDestroyWorkspace()
+    {
+        Desk desk;
+        auto& manager = desk.manager;
+        const auto root = manager.createWindow();
+        manager.addTab(root, named("B"));
+        const auto tab = manager.addTab(root, named("A"));
+        const auto pane = manager.model().tab(tab)->activePane;
+        QVERIFY(desk.show({root}));
+        bool visible = false;
+        manager.setContentVisibilityHandler([&](const QVector<ContentVisibilityChange>& changes) {
+            for (const auto& change : changes) if (change.pane == pane) {
+                if (change.visible) visible = true;
+                else if (visible) desk.workspace.reset();
+            }
+        });
+        QTRY_VERIFY(visible);
+        test::QuickPointer pointer(desk.view(root));
+        pointer.press(desk.tab(tab));
+        pointer.jump(tornOut(pointer.last));
+        QVERIFY(!desk.workspace);
+        QVERIFY(manager.model().validate());
+    }
 
     // Torn out of a split, the tab moves at once into a floating window of
     // the source's family that holds its page and follows the pointer; its
@@ -249,6 +296,7 @@ private slots:
         QTest::addColumn<QString>("place");
         QTest::addColumn<bool>("whole");
         QTest::addColumn<bool>("merges");
+        QTest::newRow("destroy-workspace-on-drop") << QStringLiteral("destroy") << false << true;
         QTest::newRow("center-guide") << QStringLiteral("guide") << false << true;
         QTest::newRow("floating-window-on-center-guide") << QStringLiteral("guide") << true << true;
         QTest::newRow("click-through-overlay") << QStringLiteral("click-through") << false << true;
@@ -310,6 +358,15 @@ private slots:
         const auto carrier = desk.windowOf(a);
         QVERIFY(carrier != target);
         pointer.move(drop);
+        if (place == QLatin1String("destroy")) {
+            connect(&manager, &WindowManager::layoutChanged, this, [&] {
+                if (manager.model().groupForTab(a) == targetGroup) desk.workspace.reset();
+            });
+            pointer.release(drop);
+            QVERIFY(!desk.workspace);
+            QCOMPARE(manager.model().groupForTab(a), targetGroup);
+            return;
+        }
         pointer.release(drop);
         if (merges) {
             QTRY_COMPARE(manager.model().groupForTab(a), targetGroup);

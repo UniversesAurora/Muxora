@@ -616,9 +616,10 @@ struct QuickWorkspace::Private final : WindowPresenter {
         : owner(workspace), manager(owner), drag(owner, [this](WindowId id) -> quick::DockSurfaceItem* {
               const auto window = windows.value(id);
               return window ? window->dock : nullptr;
-          }, [this, &workspace](WindowId id) -> QQuickWindow* {
+          }, [&workspace](WindowId id) -> QQuickWindow* {
+              const QPointer<QuickWorkspace> self(&workspace);
               workspace.sync();
-              return windows.value(id);
+              return self ? self->window(id) : nullptr;
           }) {}
     QuickWorkspace& owner;
     WindowManager& manager;

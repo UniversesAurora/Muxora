@@ -105,10 +105,9 @@ private:
     [[nodiscard]] DropTarget hit(QPoint global) const;
     [[nodiscard]] bool overSourceStrip(QPoint global) const;
     [[nodiscard]] bool carriedExists() const;
-    [[nodiscard]] QVector<CarriedLabel> carriedLabels() const;
+    [[nodiscard]] QVector<CarriedLabel> carriedLabels(const QVector<TabId>& tabs) const;
     [[nodiscard]] QVector<TabId> carriedTabs() const;
     [[nodiscard]] TabLayoutInput::Carried carried() const;
-    [[nodiscard]] int carriedCount() const;
 
     WindowManager& manager_;
     SurfaceLookup surfaces_;
@@ -116,7 +115,7 @@ private:
     Checkpoint checkpoint_;
     Snapshot stable_;
     // The drag's own change to the layout, which does not end it.
-    bool mutating_ = false;
+    bool expectingDetach_ = false;
     TabId tab_;
     FolderId folder_;
     WindowId sourceWindow_;

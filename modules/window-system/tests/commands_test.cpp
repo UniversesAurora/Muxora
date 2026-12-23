@@ -39,6 +39,17 @@ QVariant step(const QString& id, QVariantMap args = {}) { return QVariantMap{{"c
 class CommandsTest final : public QObject {
     Q_OBJECT
 private slots:
+    void extractingPaneAllowsManagerDestructionDuringLayoutChange()
+    {
+        auto manager = std::make_unique<WindowManager>();
+        const auto [window, tab] = createFixture(*manager);
+        const auto pane = manager->splitPane(tab, manager->model().tab(tab)->activePane, Placement::Right);
+        QVERIFY(!pane.isNull());
+        connect(manager.get(), &WindowManager::layoutChanged, this, [&] { manager.reset(); });
+        manager->execute(QStringLiteral("pane.extractFloating"), {}, window);
+        QVERIFY(!manager);
+    }
+
     void builtInCommandsCanBeBoundAndTheirDefaultsDoNotCollide()
     {
         WindowManager manager;

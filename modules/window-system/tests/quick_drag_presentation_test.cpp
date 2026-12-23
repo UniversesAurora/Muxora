@@ -542,6 +542,31 @@ private slots:
         QVERIFY(w.manager.model().validate());
     }
 
+    void wholeWindowRailPreviewIncludesEveryGroupAndClearsOnExit()
+    {
+        Windows w(WindowKind::Workbench, {700, 450});
+        const auto side = w.manager.addTab(w.target, named("Side"));
+        QVERIFY(w.manager.moveTabToEdge(side, Edge::Left));
+        const auto floating = w.manager.createWindow(WindowKind::Floating, {"Carrier", QSize(520, 320)}, w.source);
+        const auto first = w.manager.addTab(floating, named("First"));
+        const auto second = w.manager.addTab(floating, named("Second"));
+        QVERIFY(w.manager.moveTab(second, w.manager.model().groupForTab(first), Placement::Right));
+        QVERIFY(w.show());
+        QTRY_VERIFY(w.view(floating));
+        auto* carrier = w.view(floating);
+        carrier->setPosition(w.view(w.target)->position() + QPoint(260, 120));
+        QVERIFY(QTest::qWaitForWindowExposed(carrier));
+        auto* dock = w.dock(w.target);
+        test::QuickPointer pointer(carrier);
+        pointer.press(carrier->mapToGlobal(QPoint(carrier->width() / 2, WindowChromeItem::rowHeight() / 2)));
+        pointer.move(w.railPoint(Edge::Left));
+        QTRY_COMPARE(dock->railInsertionRectGlobal(Edge::Left).height(), dock->railExtent(Edge::Left, {first, second}));
+        QVERIFY(w.dock(w.source)->railInsertionRectGlobal(Edge::Left).isEmpty());
+        pointer.move(w.beside());
+        QTRY_VERIFY(dock->railInsertionRectGlobal(Edge::Left).isEmpty());
+        pointer.escape();
+    }
+
     // A floating window carried by its title over a rail and off again
     // keeps its page's keyboard focus; afterwards, cancelled or released,
     // the page still takes keys, the model is unchanged, and Escape puts the

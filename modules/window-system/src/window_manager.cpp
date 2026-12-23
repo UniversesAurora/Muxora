@@ -425,19 +425,28 @@ WindowId WindowManager::detachTab(TabId tab, WindowKind kind)
 WindowId WindowManager::adoptDetachedWindow(WindowId id, WindowId sourceWindow, WindowKind kind, TabId tab)
 {
     if (id.isNull()) return {};
-    const QPointer<WindowManager> self(this);
     const auto source = context(sourceWindow);
     auto options = d->options.value(source.window); options.size = QSize(880, 560);
     const auto bars = d->visibilityProfiles.value(kind);
     options.toolbarsVisible = bars.toolbars; options.statusBarVisible = bars.statusBar;
     options.tabBarsVisible = bars.tabBars; options.sideBarsVisible = bars.sideBars;
     d->options.insert(id, options); d->visibilityKinds.insert(id, kind); d->windowVisibility[id].insert(kind, bars);
+    return presentDetachedWindow(id, tab);
+}
+WindowId WindowManager::presentDetachedWindow(WindowId id, TabId tab)
+{
+    const QPointer<WindowManager> self(this);
+    const auto stillHere = [&] {
+        if (!self) return false;
+        const auto* group = d->model.group(d->model.groupForTab(tab));
+        return group && group->windowId == id;
+    };
     refresh();
-    if (!self) return {};
+    if (!stillHere()) return {};
     showWindow(id);
-    if (!self) return {};
+    if (!stillHere()) return {};
     activateTab(tab);
-    return self ? id : WindowId{};
+    return stillHere() ? id : WindowId{};
 }
 bool WindowManager::moveAllTabs(WindowId source, GroupId target, Placement placement, int insertionIndex, FolderId asFolder)
 { return applyResult(d->model.moveAllTabs(source, target, placement, insertionIndex, {}, asFolder)); }
@@ -511,7 +520,7 @@ TabId WindowManager::extractPane(TabId tab, PaneId pane, WindowKind kind)
     options.toolbarsVisible = bars.toolbars; options.statusBarVisible = bars.statusBar;
     options.tabBarsVisible = bars.tabBars; options.sideBarsVisible = bars.sideBars;
     d->options.insert(newWindow, options); d->visibilityKinds.insert(newWindow, kind); d->windowVisibility[newWindow].insert(kind, bars);
-    refresh(); showWindow(newWindow); activateTab(extracted); return extracted;
+    return presentDetachedWindow(newWindow, extracted).isNull() ? TabId{} : extracted;
 }
 void WindowManager::setPresenter(WindowPresenter* presenter)
 {
@@ -521,8 +530,8 @@ void WindowManager::setPresenter(WindowPresenter* presenter)
 void WindowManager::showWindow(WindowId window)
 {
     if (!d->model.window(window)) return;
-    if (d->presenter) d->presenter->showWindow(window);
     d->activeWindow = window;
+    if (d->presenter) d->presenter->showWindow(window);
 }
 bool WindowManager::moveWindow(WindowId window, QPoint position)
 {

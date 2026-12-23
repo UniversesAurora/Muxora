@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Mouse input for the Quick drag suites: everything goes through one Quick
 // window, which keeps the mouse for the whole drag as a real press does,
-// in global coordinates. Qt warns about points off that window.
+// in global coordinates. Qt warns about points off that window, but only to
+// the right and below.
 #pragma once
 
 #include <QCoreApplication>
@@ -16,7 +17,8 @@ struct QuickPointer {
     explicit QuickPointer(QQuickWindow* window) : window(window) {}
     void allow(QPoint global) const
     {
-        if (!QRect(QPoint(), window->size()).contains(window->mapFromGlobal(global)))
+        const auto local = window->mapFromGlobal(global);
+        if (local.x() >= window->width() || local.y() >= window->height())
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("occurs outside target window")));
     }
     void press(QPoint global) { last = global; QTest::mousePress(window, Qt::LeftButton, {}, window->mapFromGlobal(global)); }

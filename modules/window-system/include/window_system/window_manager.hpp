@@ -439,6 +439,7 @@ private:
     bool dispatchShortcutKey(QKeyEvent* key, WindowId window, QObject* receiver);
     // Gives a window just made from `source`'s tabs its options, then shows it.
     WindowId adoptDetachedWindow(WindowId created, WindowId source, WindowKind kind, TabId activate);
+    WindowId presentDetachedWindow(WindowId id, TabId tab);
     void showPaneMenu(TabId tab, PaneId pane, QPoint globalPosition, QObject* content);
     bool setBarVisible(WindowId window, WindowBar bar, bool visible);
     void applyWindowViewState(WindowId window);
