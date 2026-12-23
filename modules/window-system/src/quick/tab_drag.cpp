@@ -83,6 +83,9 @@ void TabDrag::beginRailTab(WindowId window, Edge edge, TabId tab, const DragStar
     detached_ = false; movingWindow_ = {}; moving_ = nullptr;
     grab_ = start.anchor;
     rail->setDraggedTab(tab);
+    // Its own place stays open; otherwise the next button would slide into it
+    // and count as passed.
+    surface->showRailInsertion(edge, sourceIndex_, surface->railExtent(edge, {tab}));
     track(start.currentGlobal);
 }
 
