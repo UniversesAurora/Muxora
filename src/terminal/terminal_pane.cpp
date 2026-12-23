@@ -94,18 +94,41 @@ void TerminalPane::paste()
     const QString text = QGuiApplication::clipboard()->text();
     if (text.isEmpty() || !session_->running())
         return;
-    const PasteResult result = session_->terminal()->access([&](Terminal& terminal) {
-        terminal.scrollToBottom();
-        return terminal.paste(text, !behavior_.confirmMultilinePaste);
-    });
-    session_->terminal()->notifyChanged();
-    if (result == PasteResult::NeedsConfirmation)
+    unconfirmed_.clear();
+    for (const auto& pane : QList<QPointer<TerminalPane>>{this} + companions_) {
+        if (!pane || !pane->session_->running())
+            continue;
+        const PasteResult result = pane->session_->terminal()->access([&](Terminal& terminal) {
+            terminal.scrollToBottom();
+            return terminal.paste(text, !pane->behavior_.confirmMultilinePaste);
+        });
+        pane->session_->terminal()->notifyChanged();
+        if (result == PasteResult::NeedsConfirmation)
+            unconfirmed_ << pane;
+    }
+    if (!unconfirmed_.isEmpty())
         emit pasteNeedsConfirmation(text);
 }
 
 void TerminalPane::pasteConfirmed(const QString& text)
 {
-    session_->terminal()->access([&](Terminal& terminal) { return terminal.paste(text, true); });
+    for (const auto& pane : std::exchange(unconfirmed_, {})) {
+        if (pane)
+            pane->session_->terminal()->access([&](Terminal& terminal) { return terminal.paste(text, true); });
+    }
+}
+
+void TerminalPane::setCompanions(const QList<TerminalPane*>& panes)
+{
+    companions_.clear();
+    QList<std::weak_ptr<terminal_core::SharedTerminal>> terminals;
+    for (TerminalPane* pane : panes) {
+        if (pane == this)
+            continue;
+        companions_ << pane;
+        terminals << pane->session_->terminal();
+    }
+    view_->setCompanions(terminals);
 }
 
 bool TerminalPane::eventFilter(QObject* watched, QEvent* event)

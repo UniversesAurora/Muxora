@@ -2,6 +2,7 @@
 
 #include "terminal/terminal_session.hpp"
 
+#include <QPointer>
 #include <QQuickItem>
 #include <QVariantMap>
 #include <memory>
@@ -47,6 +48,8 @@ signals:
     // The program ended and the pane has no more use.
     void closeRequested();
     // The text would run commands by itself.
+    // Others that get what is typed and pasted here too.
+    void setCompanions(const QList<TerminalPane*>& panes);
     void pasteNeedsConfirmation(const QString& text);
     // The user wants to open what the program wrote.
     void linkActivated(const QString& address);
@@ -67,3 +70,5 @@ private:
 };
 
 } // namespace muxora
+    QList<QPointer<TerminalPane>> companions_;
+    QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.

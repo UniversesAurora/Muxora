@@ -4,6 +4,7 @@
 #include <window_system/window_manager.hpp>
 
 #include <QObject>
+#include <QPointer>
 
 namespace muxora {
 
@@ -16,9 +17,14 @@ public:
 
 private:
     [[nodiscard]] TerminalPane* terminalAt(const window_system::CommandContext& context) const;
+    // Puts all of them in the group of those that get the same input, or takes
+    // them out when they are in it.
+    void toggleTogether(const QList<TerminalPane*>& panes);
+    void useTogether(QList<QPointer<TerminalPane>> panes);
 
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
+    QList<QPointer<TerminalPane>> together_;
 };
 
 } // namespace muxora

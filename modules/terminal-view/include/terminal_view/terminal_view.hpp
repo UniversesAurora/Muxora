@@ -27,6 +27,10 @@ public:
     void setTerminal(std::shared_ptr<terminal_core::SharedTerminal> terminal);
     [[nodiscard]] const std::shared_ptr<terminal_core::SharedTerminal>& terminal() const { return terminal_; }
 
+    // Others that get what is typed here too, each in the way its program
+    // wants it.
+    void setCompanions(QList<std::weak_ptr<terminal_core::SharedTerminal>> terminals) { companions_ = std::move(terminals); }
+
     void setFont(const QFont& font);
     [[nodiscard]] const QFont& font() const { return font_; }
     void setGlyphOptions(const GlyphOptions& options);
@@ -88,6 +92,7 @@ private:
                                  Qt::KeyboardModifiers modifiers, QPointF position);
 
     std::shared_ptr<terminal_core::SharedTerminal> terminal_;
+    QList<std::weak_ptr<terminal_core::SharedTerminal>> companions_;
     terminal_core::Frame frame_;
     terminal_core::Size grid_;
     QFont font_;

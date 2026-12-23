@@ -369,6 +369,10 @@ void TerminalView::sendKey(const QKeyEvent& event, KeyInput::Action action)
             terminal.clearSelection();
         }
     });
+    for (const auto& companion : std::as_const(companions_)) {
+        if (const auto terminal = companion.lock())
+            terminal->access([&](Terminal& other) { other.sendKey(input); });
+    }
     if (typed) {
         restartCursor();
         requestFrame();
@@ -409,6 +413,10 @@ void TerminalView::inputMethodEvent(QInputMethodEvent* event)
             terminal.sendText(event->commitString());
             terminal.scrollToBottom();
         });
+        for (const auto& companion : std::as_const(companions_)) {
+            if (const auto terminal = companion.lock())
+                terminal->access([&](Terminal& other) { other.sendText(event->commitString()); });
+        }
         requestFrame();
     }
     restartCursor();

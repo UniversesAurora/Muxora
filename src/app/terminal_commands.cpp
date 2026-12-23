@@ -9,6 +9,11 @@ using namespace Qt::StringLiterals;
 using namespace window_system;
 
 namespace muxora {
+namespace {
+
+const auto togetherStatus = u"terminal.together"_s;
+
+} // namespace
 
 TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& workspace, QObject* parent)
     : QObject(parent)
@@ -69,11 +74,81 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
     bind(u"terminal.nextPrompt"_s, {u"Ctrl+Shift+Down"_s});
     windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.previousPrompt"_s << u"terminal.nextPrompt"_s);
 
+    add(u"terminal.together.toggle"_s, QCoreApplication::translate("Muxora", "Type together: this terminal"),
+        [this](TerminalPane* pane, const CommandContext&) {
+            toggleTogether({pane});
+            return true;
+        });
+    const auto terminalsOf = [this](const CommandContext& context, bool wholeWindow) {
+        QList<TerminalPane*> panes;
+        const LayoutModel& model = windows_.model();
+        for (auto tab = model.tabs().begin(); tab != model.tabs().end(); ++tab) {
+            const auto* group = model.group(model.groupForTab(tab.key()));
+            if (wholeWindow ? !group || group->windowId != context.window : tab.key() != context.tab)
+                continue;
+            for (const PaneId pane : model.panes(tab.key())) {
+                if (auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane)))
+                    panes << terminal;
+            }
+        }
+        return panes;
+    };
+    add(u"terminal.together.tab"_s, QCoreApplication::translate("Muxora", "Type together: all terminals of the tab"),
+        [this, terminalsOf](TerminalPane*, const CommandContext& context) {
+            toggleTogether(terminalsOf(context, false));
+            return true;
+        });
+    add(u"terminal.together.window"_s, QCoreApplication::translate("Muxora", "Type together: all terminals of the window"),
+        [this, terminalsOf](TerminalPane*, const CommandContext& context) {
+            toggleTogether(terminalsOf(context, true));
+            return true;
+        });
+    commands.add({u"terminal.together.stop"_s, QCoreApplication::translate("Muxora", "Stop typing together"), u"terminal"_s, {},
+                  [this](const CommandContext&) { return !together_.isEmpty(); },
+                  [this](const CommandContext&) {
+                      useTogether({});
+                      return true;
+                  }});
+    windows_.registerStatusItem({togetherStatus, {}, QCoreApplication::translate("Muxora", "Click to stop typing together"),
+                                 u"terminal.together.stop"_s});
 }
 
 TerminalPane* TerminalCommands::terminalAt(const CommandContext& context) const
 {
     return qobject_cast<TerminalPane*>(workspace_.content(context.pane));
+}
+
+void TerminalCommands::toggleTogether(const QList<TerminalPane*>& panes)
+{
+    auto together = together_;
+    if (std::ranges::all_of(panes, [&](TerminalPane* pane) { return together.contains(pane); }))
+        together.removeIf([&](const auto& pane) { return panes.contains(pane); });
+    else
+        for (TerminalPane* pane : panes) {
+            if (!together.contains(pane))
+                together << pane;
+        }
+    useTogether(std::move(together));
+}
+
+void TerminalCommands::useTogether(QList<QPointer<TerminalPane>> panes)
+{
+    for (const auto& pane : std::exchange(together_, {})) {
+        if (!pane)
+            continue;
+        pane->setCompanions({});
+        disconnect(pane, &QObject::destroyed, this, nullptr);
+    }
+    panes.removeIf([](const auto& pane) { return !pane; });
+    together_ = panes;
+    const QList<TerminalPane*> members(together_.begin(), together_.end());
+    for (TerminalPane* pane : members) {
+        pane->setCompanions(members);
+        connect(pane, &QObject::destroyed, this, [this] { useTogether(together_); });
+    }
+    windows_.setStatusItemText(togetherStatus,
+                               together_.isEmpty() ? QString() : QCoreApplication::translate("Muxora", "Typing into %n terminals", nullptr, int(together_.size())),
+                               QCoreApplication::translate("Muxora", "Click to stop typing together"));
 }
 
 } // namespace muxora
