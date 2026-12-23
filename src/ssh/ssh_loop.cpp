@@ -13,14 +13,6 @@ namespace {
 // So that one busy server does not hold up all the others.
 constexpr size_t mostLoops = 4;
 
-int drain(socket_t socket, int, void*)
-{
-    char bytes[64];
-    while (readSocket(socket, bytes, sizeof(bytes)).bytes > 0) {
-    }
-    return 0;
-}
-
 } // namespace
 
 SshLoop& SshLoop::next()
@@ -40,7 +32,14 @@ SshLoop::SshLoop()
     : event_(ssh_event_new())
 {
     std::tie(wake_, wakeable_) = socketPair();
-    ssh_event_add_fd(event_, wakeable_.get(), POLLIN, drain, nullptr);
+    const auto drain = [](socket_t socket, int, void* self) {
+        char bytes[64];
+        while (readSocket(socket, bytes, sizeof(bytes)).bytes > 0) {
+        }
+        ++static_cast<SshLoop*>(self)->woken_;
+        return 0;
+    };
+    ssh_event_add_fd(event_, wakeable_.get(), POLLIN, drain, this);
     std::thread([this] { run(); }).detach();
 }
 
@@ -71,11 +70,26 @@ void SshLoop::run()
 {
     for (QDeadlineTimer next(QDeadlineTimer::Forever);;) {
         ssh_event_dopoll(event_, int(next.remainingTime()));
-        runTasks();
-        next = QDeadlineTimer(QDeadlineTimer::Forever);
-        for (SshConnection* connection : std::as_const(connections_))
-            next = std::min(next, connection->takeTurn());
+        // Many functions of libssh handle what has arrived for any session of
+        // the event, and the wake-up as well, not only for the session they
+        // are called with. Nothing would tell again of what came during a turn.
+        uint64_t before;
+        do {
+            before = arrived();
+            runTasks();
+            next = QDeadlineTimer(QDeadlineTimer::Forever);
+            for (SshConnection* connection : std::as_const(connections_))
+                next = std::min(next, connection->takeTurn());
+        } while (before != arrived());
     }
+}
+
+uint64_t SshLoop::arrived() const
+{
+    uint64_t sum = woken_;
+    for (const SshConnection* connection : connections_)
+        sum += connection->arrived();
+    return sum;
 }
 
 void SshLoop::runTasks()

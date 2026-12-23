@@ -69,6 +69,8 @@ public:
 
     // For the loop. Returns how long it may wait at most for the next one.
     QDeadlineTimer takeTurn();
+    // Changes with whatever comes from the server, its end included.
+    [[nodiscard]] uint64_t arrived() const;
 
 private:
     struct End {

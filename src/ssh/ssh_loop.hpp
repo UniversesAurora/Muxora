@@ -35,12 +35,14 @@ private:
     SshLoop();
     void run();
     void runTasks();
+    [[nodiscard]] uint64_t arrived() const;
 
     ssh_event_struct* event_;
     Socket wake_;     // Written to when there are tasks.
     Socket wakeable_; // Read by the thread.
     std::mutex mutex_;
     std::vector<std::function<void()>> tasks_;
+    uint64_t woken_ = 0; // Times.
     QList<SshConnection*> connections_;
     std::atomic<int> load_ = 0; // Connections it was chosen for.
 };

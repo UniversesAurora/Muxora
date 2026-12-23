@@ -413,14 +413,14 @@ void SshConnection::serve()
     });
 }
 
+uint64_t SshConnection::arrived() const
+{
+    return received_.in_bytes + !ssh_is_connected(session_);
+}
+
 QDeadlineTimer SshConnection::takeTurn()
 {
-    uint64_t received;
-    do {
-        // A turn may read what another one waits for.
-        received = received_.in_bytes;
-        std::erase_if(users_, [](const std::shared_ptr<SshUser>& user) { return !user->takeTurn(); });
-    } while (received != received_.in_bytes);
+    std::erase_if(users_, [](const std::shared_ptr<SshUser>& user) { return !user->takeTurn(); });
     if (lost_)
         return QDeadlineTimer(QDeadlineTimer::Forever);
     if (nextCheck_.hasExpired())
