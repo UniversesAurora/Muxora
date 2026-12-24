@@ -72,6 +72,11 @@ struct SftpFiles::Session {
             const quint64 mine = session_.lastTurn++;
             session_.turns.wait(lock, [&] { return session_.thisTurn == mine; });
         }
+        // For one that has the turn already.
+        Turn(Session& session, std::adopt_lock_t)
+            : session_(session)
+        {
+        }
         ~Turn()
         {
             {
@@ -329,12 +334,12 @@ public:
             const Session::Turn turn(session);
             if (requests_.size() == blocksUnderWay && !takeAnswer())
                 return session.failed(error);
+            session.connection->fitSendBuffer();
             const size_t size = std::min(from.size(), size_t(blockSize));
             sftp_aio aio = nullptr;
             const ssize_t sent = session.ready() ? sftp_aio_begin_write(handle_.file, from.data(), size, &aio) : SSH_ERROR;
             if (sent >= 0)
                 requests_.push_back(aio);
-            session.connection->fitSendBuffer();
             if (sent < 0 || session.late())
                 return session.failed(error);
             from = from.subspan(size_t(sent));
@@ -420,8 +425,9 @@ void SftpFiles::idle()
         const std::scoped_lock lock(session_->mutex);
         if (session_->thisTurn != session_->lastTurn)
             return;
+        ++session_->lastTurn;
     }
-    const Session::Turn turn(*session_);
+    const Session::Turn turn(*session_, std::adopt_lock);
     // Something to send keeps routers from forgetting the connection.
     if (!session_->lost && (ssh_send_ignore(session_->connection->session(), "") != SSH_OK
                             || ssh_channel_poll(session_->sftp->channel, 0) < 0))

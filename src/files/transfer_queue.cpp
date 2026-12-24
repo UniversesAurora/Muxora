@@ -13,6 +13,7 @@ using namespace std::chrono_literals;
 
 constexpr auto refreshEvery = 200ms;
 constexpr auto speedOver = 3s;
+constexpr std::chrono::seconds keepOpenFor = 5s; // For what a folder that is being read may contain.
 constexpr auto graceAtEnd = 2s; // To write down how far it got.
 
 QString encoded(const FilePath& path)
@@ -94,15 +95,15 @@ public:
                     open_.clear();
                 lock.lock();
                 queue_.settle(*work, result, error);
-            } else if (queue_.running_ == 0 && !open_.empty()) {
+            } else {
+                Clock::time_point until = Clock::now() + (open_.empty() ? std::chrono::seconds(1h) : keepOpenFor);
+                for (const auto& item : queue_.items_)
+                    until = std::min(until, item->retryAt.value_or(until));
+                if (queue_.changed_.wait_until(lock, stop, until, [&, seen = queue_.changes_] { return queue_.changes_ != seen; }))
+                    continue;
                 lock.unlock();
                 open_.clear(); // Which may take a moment.
                 lock.lock();
-            } else {
-                Clock::time_point until = Clock::now() + 1h;
-                for (const auto& item : queue_.items_)
-                    until = std::min(until, item->retryAt.value_or(until));
-                queue_.changed_.wait_until(lock, stop, until, [&, seen = queue_.changes_] { return queue_.changes_ != seen; });
             }
         }
     }

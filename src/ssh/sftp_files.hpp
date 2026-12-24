@@ -16,9 +16,6 @@ public:
 
     // Whether it can still be used.
     [[nodiscard]] bool lost() const;
-    // Answers what the server has asked meanwhile. To be called at times;
-    // does nothing while somebody uses it.
-    void idle();
 
     std::optional<FilePath> home(FileError* error) override;
     std::optional<FilePath> resolve(const FilePath& path, FileError* error) override;
@@ -35,6 +32,7 @@ public:
     bool setModified(const FilePath& path, qint64 seconds, FileError* error) override;
     std::optional<quint64> freeSpace(const FilePath& directory, FileError* error) override;
     void abort() override;
+    void idle() override;
 
     struct Session; // libssh's, and whose turn it is.
 

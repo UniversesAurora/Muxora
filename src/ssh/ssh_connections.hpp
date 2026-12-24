@@ -17,4 +17,7 @@ struct Use {
 // there is none. Waits, however long the login takes.
 [[nodiscard]] Use open(const SshTarget& target, const SshConnection::Login& login, SshError* error);
 
+// One for the caller alone, which no loop serves. It passes on no ports.
+[[nodiscard]] std::shared_ptr<SshConnection> openAlone(const SshTarget& target, const SshConnection::Login& login, SshError* error);
+
 } // namespace muxora::ssh_connections

@@ -102,6 +102,9 @@ public:
 
     // Whoever waits gets an error soon, and it is of no use any more.
     virtual void abort() {}
+    // To be called every few seconds while nobody uses it, or else a server
+    // may think that nobody is there. Does not wait.
+    virtual void idle() {}
 };
 
 } // namespace muxora

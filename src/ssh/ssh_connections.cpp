@@ -30,15 +30,31 @@ std::mutex mutex;
 std::condition_variable_any changed;
 std::list<Entry> entries;
 
+// Nothing when there is no server with this name.
+std::optional<SshConfig> configFor(const SshTarget& target, const SshConnection::Login& login, SshError* error)
+{
+    SshConfig config = SshConfig::resolve(target, login.stop);
+    if (!config.host().isEmpty())
+        return config;
+    *error = {QCoreApplication::translate("Muxora", "Could not resolve host %1.").arg(target.host), true};
+    return {};
+}
+
 } // namespace
+
+std::shared_ptr<SshConnection> openAlone(const SshTarget& target, const SshConnection::Login& login, SshError* error)
+{
+    const std::optional<SshConfig> config = configFor(target, login, error);
+    bool declined = false;
+    return config ? SshConnection::open(target, *config, login, false, error, &declined) : nullptr;
+}
 
 Use open(const SshTarget& target, const SshConnection::Login& login, SshError* error)
 {
-    const SshConfig config = SshConfig::resolve(target, login.stop);
-    if (config.host().isEmpty()) {
-        *error = {QCoreApplication::translate("Muxora", "Could not resolve host %1.").arg(target.host), true};
+    const std::optional<SshConfig> found = configFor(target, login, error);
+    if (!found)
         return {};
-    }
+    const SshConfig& config = *found;
     // One connection passes on ports for all. One that others only go through
     // does not, as with ssh.
     const bool named = std::ranges::any_of(std::array{"localforward", "remoteforward", "dynamicforward"},

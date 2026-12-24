@@ -3,6 +3,7 @@ find_package(libssh 0.12 CONFIG REQUIRED GLOBAL)
 find_package(OpenSSL 3.2 REQUIRED COMPONENTS Crypto)
 
 add_library(MuxoraSsh STATIC
+    server_files.cpp server_files.hpp
     ppk_key.cpp ppk_key.hpp
     proxy_conversation.cpp proxy_conversation.hpp shell_command.cpp shell_command.hpp socket.hpp socket_win.cpp
     sftp_files.cpp sftp_files.hpp
