@@ -56,7 +56,7 @@ CommandSocket CommandSocket::start(const QString& command)
     CommandSocket result;
     auto [ours, theirs] = socketPair();
     result.socket_ = std::move(ours);
-    QThread* thread = QThread::create([command, errors = result.errors_, handle = theirs.release()] {
+    startAlone(QThread::create([command, errors = result.errors_, handle = theirs.release()] {
         QTcpSocket socket;
         socket.setSocketDescriptor(qintptr(handle));
         QProcess process;
@@ -87,9 +87,7 @@ CommandSocket CommandSocket::start(const QString& command)
             process.kill();
             process.waitForFinished();
         }
-    });
-    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    thread->start();
+    }));
     return result;
 }
 

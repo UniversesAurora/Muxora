@@ -1,5 +1,6 @@
 #include "local_socket.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
 #include <QLocalSocket>
@@ -32,11 +33,19 @@ void join(QTcpSocket& socket, QIODevice& other, QEventLoop& loop)
     QObject::connect(&socket, &QTcpSocket::disconnected, &loop, &QEventLoop::quit);
 }
 
+void startAlone(QThread* thread)
+{
+    // One that logs in has no loop to delete it in, and is over long before.
+    thread->moveToThread(QCoreApplication::instance()->thread());
+    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start();
+}
+
 Socket connectLocal(const QString& path)
 {
     std::promise<Socket> connected;
     std::future<Socket> result = connected.get_future();
-    QThread* thread = QThread::create([path, connected = std::move(connected)]() mutable {
+    startAlone(QThread::create([path, connected = std::move(connected)]() mutable {
         QLocalSocket local;
         local.setReadBufferSize(mostOnTheWay);
         local.connectToServer(QDir::toNativeSeparators(path));
@@ -56,9 +65,7 @@ Socket connectLocal(const QString& path)
         socket.disconnectFromHost();
         if (socket.state() != QAbstractSocket::UnconnectedState)
             socket.waitForDisconnected(connectMs);
-    });
-    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    thread->start();
+    }));
     return result.get();
 }
 
