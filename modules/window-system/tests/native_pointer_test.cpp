@@ -105,6 +105,17 @@ void pointer(QWindow* window, QPointF global)
     QVERIFY(SetCursorPos(point.x, point.y));
 }
 
+// On the user's desktop other programs have windows too, and Windows does not
+// let a program in the background raise its own over them. Making it topmost
+// for a moment does.
+bool activateOnTop(QWindow* window)
+{
+    for (const HWND place : {HWND_TOPMOST, HWND_NOTOPMOST})
+        SetWindowPos(HWND(window->winId()), place, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    window->requestActivate();
+    return QTest::qWaitForWindowActive(window);
+}
+
 // A tab's label center, in global coordinates.
 QPoint tabPoint(quick::GroupItem* group, TabId tab)
 {
@@ -175,9 +186,7 @@ private slots:
         QVERIFY(plugin && replaceKeyQuery(plugin));
     }
 
-    // Hover tips, as QToolTip shows them: a button's after the wake-up
-    // delay, a tab's title at once while tips are awake, and none once the
-    // pointer leaves.
+    // Hover tips: a button's, a tab's title, and none once the pointer leaves.
     void hoverTipsFollowThePointer()
     {
         WindowManager manager;
@@ -189,7 +198,7 @@ private slots:
         QTRY_VERIFY(workspace.window(window));
         const QPointer<QQuickWindow> view(workspace.window(window));
         view->resize(900, 500);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
+        QVERIFY(activateOnTop(view));
         const auto shownTip = [&]() -> QString {
             for (auto* candidate : QGuiApplication::topLevelWindows()) {
                 auto* tip = qobject_cast<QQuickWindow*>(candidate);
@@ -248,8 +257,7 @@ private slots:
         QTRY_VERIFY(workspace.window(window));
         auto* host = workspace.window(window);
         host->setPosition(available.topLeft() + QPoint(12, 12));
-        host->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(host));
+        QVERIFY(activateOnTop(host));
         auto* dock = host->contentItem()->findChild<quick::DockSurfaceItem*>();
         QTRY_VERIFY(dock->group(left) && dock->group(right) && dock->group(left)->count() == 2);
 
@@ -307,8 +315,7 @@ private slots:
         QTRY_VERIFY(workspace.window(window));
         auto* host = workspace.window(window);
         host->setPosition(available.topLeft() + QPoint(12, 12));
-        host->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(host));
+        QVERIFY(activateOnTop(host));
         auto* dock = host->contentItem()->findChild<quick::DockSurfaceItem*>();
         QTRY_VERIFY(dock->group(source) && dock->group(target) && dock->group(target)->count() == 8);
         QTRY_VERIFY(workspace.content(pane));

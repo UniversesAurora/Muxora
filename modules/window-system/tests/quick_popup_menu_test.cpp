@@ -123,16 +123,19 @@ private slots:
         QTRY_VERIFY(popup(&window));
         auto* root = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(root));
         QTest::keyClick(root, Qt::Key_Home);
-        // It waits for a picture of what is behind it.
-        QImage image;
-        QTRY_COMPARE((image = root->grabWindow()).pixelColor(image.rect().center()).alpha(), 255);
-        const auto pixel = [&](const char* row) {
-            auto* item = namedItem(root->contentItem(), QString::fromLatin1(row));
-            const auto at = item->mapToScene(QPointF(item->width() - 2, item->height() / 2)) * image.devicePixelRatio();
-            return image.pixelColor(at.toPoint());
+        // Not by the pixels: the glass shows what is on the screen behind it.
+        const auto textColor = [&](const QString& row) {
+            QList<QQuickItem*> items{namedItem(root->contentItem(), row)};
+            while (!items.isEmpty()) {
+                auto* item = items.takeFirst();
+                if (item->property("text") == row && item->property("color").isValid()) return item->property("color").value<QColor>();
+                items += item->childItems();
+            }
+            return QColor();
         };
-        QVERIFY(pixel("plain").lightnessF() > 0.8);
-        QCOMPARE(pixel("chosen"), namedItem(root->contentItem(), "chosen")->property("background").value<QQuickItem*>()->property("color").value<QColor>());
+        QTRY_VERIFY(textColor("chosen").lightnessF() > 0.8); // on the accent color
+        QVERIFY(textColor("plain").isValid());
+        QVERIFY(textColor("plain").lightnessF() < 0.2);
     }
     void nestedKeyboardAndEscapeRestoreFocus_data()
     {

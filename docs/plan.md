@@ -45,6 +45,7 @@
 - 展开多行标签和相邻标签切换时，每轮还有 1–2 帧约 30 毫秒。
 - 全部后台测试一起跑时，`view-commands` 的 `toolbarMoveMenusChooseExistingAndNewBottomRows(existing)` 失败过一次：选完工具条后没等到第二层菜单。单独反复跑没重现，原因不明。
 - 全部后台测试一起跑时，`view-state` 的 `invalidPanelSizeArgumentsAreAtomic(too-large)` 超时过一次，它平时只要几毫秒，里面也没有等待。加压反复跑没重现，原因不明。
+- `input` 层拖窗口的两个用例连着几分钟全都失败过：进了系统的移动循环，指针再动，窗口却不跟。同一时间旧版本的程序也一样，过一会儿新旧版本又都通过，原因不明。再遇到时先看当时有什么别的程序在拦鼠标。
 - 高对比度主题下，没有焦点的卡片在圆角处的边线略细。
 - 5.2 内置编辑器的方案和现状冲突：Scintilla 的 Qt 控件 `ScintillaEditBase` 是 `QWidget`，而程序已经不链接 Qt Widgets。开工前重选做法，并改 [编辑器设计](design/text-editor-design.md)。
 - 从没验证过：多块不同缩放的屏幕、ASan 和长时间运行、Windows 10。
