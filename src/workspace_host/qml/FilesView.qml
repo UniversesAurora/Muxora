@@ -71,7 +71,8 @@ FocusScope {
             }
         }
         ToolGroup {
-            visible: !view.searching
+            // In the narrowest ones the bar below leads up, and the keys do both.
+            visible: !view.searching && view.width >= way.width + implicitWidth + (view.narrow ? 76 : 0) * view.unit
             ToolButton {
                 objectName: "FilesUp"
                 icon.name: "upward"
