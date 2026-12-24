@@ -33,7 +33,7 @@ QString sourceName(BindingSource source)
 } // namespace
 
 ShortcutsPageModel::ShortcutsPageModel(WindowManager& manager, OpenDialog openDialog, QObject* parent)
-    : QAbstractListModel(parent), manager_(&manager), openDialog_(std::move(openDialog))
+    : ListModel(parent), manager_(&manager), openDialog_(std::move(openDialog))
 {
     connect(&manager, &WindowManager::commandsChanged, this, &ShortcutsPageModel::refresh);
     updateCategories();
@@ -123,35 +123,13 @@ void ShortcutsPageModel::restart()
     endResetModel();
 }
 
-// Only the rows that differ change, so the view stays where it is.
 void ShortcutsPageModel::refresh()
 {
     updateCategories();
-    auto rows = found();
     // A command that lost its last binding, or got its first, keeps its row.
-    const auto same = [](const ShortcutRow& left, const ShortcutRow& right) {
+    update(rows_, found(), [](const ShortcutRow& left, const ShortcutRow& right) {
         return left.command == right.command && std::max(0, left.binding) == std::max(0, right.binding);
-    };
-    const int first = int(std::ranges::mismatch(rows_, rows, same).in1 - rows_.begin());
-    const int most = int(std::min(rows_.size(), rows.size())) - first;
-    int last = 0; // How many at the end are the same.
-    while (last < most && same(rows_.at(rows_.size() - 1 - last), rows.at(rows.size() - 1 - last))) ++last;
-    if (const int end = int(rows_.size()) - last; end > first) {
-        beginRemoveRows({}, first, end - 1);
-        rows_.remove(first, end - first);
-        endRemoveRows();
-    }
-    if (const int end = int(rows.size()) - last; end > first) {
-        beginInsertRows({}, first, end - 1);
-        rows_.insert(first, end - first, {});
-        std::copy(rows.cbegin() + first, rows.cbegin() + end, rows_.begin() + first);
-        endInsertRows();
-    }
-    for (int row = 0; row < rows.size(); ++row) {
-        if (rows_.at(row) == rows.at(row)) continue;
-        rows_[row] = rows.at(row);
-        emit dataChanged(index(row), index(row));
-    }
+    });
 }
 
 void ShortcutsPageModel::setCategory(int category)

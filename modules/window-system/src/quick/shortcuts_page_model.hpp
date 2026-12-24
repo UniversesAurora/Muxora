@@ -3,7 +3,8 @@
 
 #include "settings/shortcut_list.hpp"
 #include <window_system/dialog_request.hpp>
-#include <QAbstractListModel>
+#include <glass_ui/list_model.hpp>
+
 #include <QPointer>
 #include <QVariantList>
 #include <qqmlintegration.h>
@@ -16,7 +17,7 @@ namespace window_system::quick {
 
 // The lines of the shortcuts page: what a search finds in one category, in
 // the order chosen, kept up with the registry. Editing opens dialogs.
-class ShortcutsPageModel final : public QAbstractListModel {
+class ShortcutsPageModel final : public glass_ui::ListModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Created by the Quick workspace")

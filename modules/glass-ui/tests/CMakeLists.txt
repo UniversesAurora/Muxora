@@ -15,6 +15,10 @@ glass_ui_add_test(motion)
 add_test(NAME glass-ui.motion COMMAND glass-ui-motion-test -o ${CMAKE_CURRENT_BINARY_DIR}/motion-results.txt,txt)
 set_tests_properties(glass-ui.motion PROPERTIES LABELS model)
 
+glass_ui_add_test(list-model)
+add_test(NAME glass-ui.list-model COMMAND glass-ui-list-model-test -o ${CMAKE_CURRENT_BINARY_DIR}/list-model-results.txt,txt)
+set_tests_properties(glass-ui.list-model PROPERTIES LABELS model)
+
 # Glass is what it makes of the pixels behind it.
 glass_ui_add_test(glass)
 if(COMMAND window_system_add_desktop_test)

@@ -130,6 +130,7 @@ FocusScope {
                     if (modelData.sortable) control.sortRequested(modelData.role, sorted && !control.sortDescending)
                 }
                 Rectangle {
+                    visible: heading.index > 0
                     x: -1
                     y: 6 * control.unit
                     width: 1
