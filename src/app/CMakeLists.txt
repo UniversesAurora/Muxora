@@ -151,8 +151,8 @@ if(BUILD_TESTING)
     window_system_add_desktop_test(muxora.terminal-setup muxora-terminal-setup-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-setup-results.txt,txt)
 
-    qt_add_executable(muxora-agent-control-test tests/agent_control_test.cpp)
-    target_link_libraries(muxora-agent-control-test PRIVATE MuxoraWorkspaceContent Qt6::Network Qt6::Test advapi32 WindowSystemTestEnvironment)
+    qt_add_executable(muxora-agent-control-test tests/agent_control_test.cpp user_preferences.cpp)
+    target_link_libraries(muxora-agent-control-test PRIVATE MuxoraWorkspaceContent Jsonc Qt6::Network Qt6::Test advapi32 WindowSystemTestEnvironment)
     set_target_properties(muxora-agent-control-test PROPERTIES AUTOMOC ON)
     target_compile_definitions(muxora-agent-control-test PRIVATE MUXORA_AGENT_PATH="$<TARGET_FILE:muxora-agent>")
     add_dependencies(muxora-agent-control-test muxora-agent)

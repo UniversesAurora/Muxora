@@ -23,8 +23,9 @@ private:
     const KeyVault& vault_;
     bool forServer_ = false;
 };
-// Of the current user.
-[[nodiscard]] QString agentPipeName();
+
+// Of the current user, for the keys in this directory.
+[[nodiscard]] QString agentPipeName(const QString& userDirectory);
 // The name of the program at the other end of a pipe, empty when it is gone.
 [[nodiscard]] QString agentClient(qintptr pipe);
 

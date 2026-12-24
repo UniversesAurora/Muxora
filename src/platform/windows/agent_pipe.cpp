@@ -2,6 +2,7 @@
 
 #include "handles.hpp"
 
+#include <QDir>
 #include <QFileInfo>
 
 #include <windows.h>
@@ -9,7 +10,7 @@
 
 namespace muxora {
 
-QString agentPipeName()
+QString agentPipeName(const QString& userDirectory)
 {
     alignas(TOKEN_USER) BYTE user[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
     DWORD size = 0;
@@ -19,7 +20,9 @@ QString agentPipeName()
         return {};
     const QString name = QStringLiteral("muxora-agent-") + QString::fromWCharArray(sid);
     LocalFree(sid);
-    return name;
+    // A path itself may be too long for the name of a pipe.
+    const QString directory = QDir::cleanPath(QDir(userDirectory).absolutePath()).toLower();
+    return name + QLatin1Char('-') + QUuid::createUuidV5(QUuid(), directory).toString(QUuid::WithoutBraces);
 }
 
 QString agentClient(qintptr pipe)

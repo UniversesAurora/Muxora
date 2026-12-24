@@ -2980,8 +2980,8 @@ They are kept in %2</source>
         <translation>Muxora SSH 代理的路径里有空格，ssh 无法启动它；只有启动过 Muxora 之后代理才会运行。</translation>
     </message>
     <message>
-        <source>The Muxora SSH agent does not start or stop.</source>
-        <translation>Muxora SSH 代理无法启动或停止。</translation>
+        <source>The Muxora SSH agent does not start.</source>
+        <translation>Muxora SSH 代理启动不了。</translation>
     </message>
     <message>
         <source>Muxora is running already but does not answer.</source>

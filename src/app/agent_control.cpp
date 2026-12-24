@@ -42,18 +42,14 @@ bool AgentControl::wanted(const SettingsRegistry& settings)
     return settings.value(enabled).toBool();
 }
 
-AgentControl::AgentControl(WindowManager& windows, const QString& program, const QString& userDirectory, const QString& pipe)
-    : windows_(windows), program_(program), pipe_(pipe)
+AgentControl::AgentControl(WindowManager& windows, const QString& program, const QStringList& arguments, const QString& pipe)
+    : windows_(windows), program_(program), arguments_(arguments), pipe_(pipe)
 {
-    if (!userDirectory.isEmpty())
-        arguments_ << u"--user-directory"_s << userDirectory;
-    if (pipe != agentPipeName())
-        arguments_ << u"--pipe-name"_s << pipe;
     connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         if (ids.contains(enabled) || ids.contains(start))
-            follow(true);
+            follow();
     });
-    follow(false);
+    follow();
 }
 
 ssh::KeyAgent AgentControl::agent() const
@@ -71,7 +67,7 @@ QString AgentControl::commandForSsh() const
     return words.contains(QString()) ? QString() : words.join(u' ').replace(u'%', u"%%"_s);
 }
 
-void AgentControl::follow(bool now)
+void AgentControl::follow()
 {
     QStringList words{QDir::toNativeSeparators(program_)};
     words << arguments_;
@@ -89,19 +85,18 @@ void AgentControl::follow(bool now)
 
     const bool startable = !commandForSsh().isEmpty();
     if (always || (on && !startable))
-        run(u"--ensure-running"_s);
-    else if (!on && (now || ours))
-        run(u"--quit"_s);
+        startAgent();
     if (on && !always && !startable)
         report(QCoreApplication::translate("Muxora", "ssh cannot start the Muxora SSH agent, as there are spaces in its path. It runs only once Muxora has started."));
     emit changed();
 }
 
-void AgentControl::run(const QString& what)
+void AgentControl::startAgent()
 {
     auto* process = new QProcess(this);
     const auto failed = [this, process] {
-        report(QCoreApplication::translate("Muxora", "The Muxora SSH agent does not start or stop."));
+        if (wanted(windows_.settings())) // Else the user was faster.
+            report(QCoreApplication::translate("Muxora", "The Muxora SSH agent does not start."));
         process->deleteLater();
     };
     connect(process, &QProcess::errorOccurred, this, [failed](QProcess::ProcessError error) {
@@ -109,7 +104,7 @@ void AgentControl::run(const QString& what)
             failed();
     });
     connect(process, &QProcess::finished, this, [process, failed](int code) { code ? failed() : process->deleteLater(); });
-    process->start(program_, arguments_ + QStringList{what});
+    process->start(program_, arguments_ + QStringList{u"--ensure-running"_s});
 }
 
 void AgentControl::report(const QString& problem)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The settings, the program that runs then and what the system starts.
 #include "agent_control.hpp"
+#include "user_preferences.hpp"
 
 #include <window_system/settings_registry.hpp>
 #include <window_system/window_manager.hpp>
@@ -44,11 +45,14 @@ private slots:
         manager_ = std::make_unique<WindowManager>();
         manager_->settings().addCategory({u"ssh"_s, u"SSH"_s});
         AgentControl::declareSettings(manager_->settings());
+        preferences_ = std::make_unique<UserPreferences>(directory_->path());
+        preferences_->keep(manager_->settings());
         QVERIFY(setLoginCommand({}));
     }
     void cleanup()
     {
         QProcess::execute(agent_, {u"--quit"_s, u"--pipe-name"_s, pipe_});
+        preferences_.reset();
         manager_.reset();
     }
 
@@ -103,22 +107,23 @@ private slots:
         QCOMPARE(loginCommand(), u"other.exe"_s);
     }
 
-    // The settings were changed while Muxora did not run.
-    void stopsWhenStartedWithoutTheSetting()
+    // Whatever it was started by, and also without Muxora.
+    void endsWithTheSetting()
     {
         set(u"ssh.agent.enabled"_s, true);
         auto control = make();
         QTRY_VERIFY(runs());
         control.reset();
         set(u"ssh.agent.enabled"_s, false);
-        QVERIFY(runs());
-        control = make();
         QTRY_VERIFY(!runs());
+        control = make();
         QCOMPARE(loginCommand(), QString());
+        QCOMPARE(QProcess::execute(agent_, arguments() + QStringList{u"--ensure-running"_s}), 1);
     }
 
 private:
-    std::unique_ptr<AgentControl> make() { return std::make_unique<AgentControl>(*manager_, agent_, directory_->path(), pipe_); }
+    std::unique_ptr<AgentControl> make() { return std::make_unique<AgentControl>(*manager_, agent_, arguments(), pipe_); }
+    QStringList arguments() const { return {u"--user-directory"_s, directory_->path(), u"--pipe-name"_s, pipe_}; }
     void set(const QString& id, const QJsonValue& value) { QVERIFY(manager_->settings().setValue(id, value)); }
     bool runs() const
     {
@@ -131,6 +136,7 @@ private:
     const QString registry_ = u"Software\\MuxoraTest-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces);
     std::unique_ptr<QTemporaryDir> directory_;
     std::unique_ptr<WindowManager> manager_;
+    std::unique_ptr<UserPreferences> preferences_;
     QString pipe_;
 };
 

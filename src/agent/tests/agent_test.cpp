@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "agent/agent.hpp"
+#include "common/json_file.hpp"
 #include "keys/key_vault.hpp"
 
 #include <QDataStream>
@@ -246,9 +247,15 @@ private slots:
         const QString program = QString::fromUtf8(MUXORA_AGENT_PATH);
         const QStringList args{u"--pipe-name"_s, name, u"--user-directory"_s, dir.path()};
         const auto quit = [&] { return QProcess::execute(program, args + QStringList{u"--quit"_s}); };
+        const auto enable = [&](bool on) {
+            QString error;
+            return JsonFile::write(dir.filePath(u"settings.json"_s), on ? R"({"ssh.agent.enabled": true})" : "{}", &error);
+        };
         QProcess server;
         auto cleanup = qScopeGuard([&] { quit(); });
         const auto ensure = [&] { return QProcess::execute(program, args + QStringList{u"--ensure-running"_s}); };
+        QCOMPARE(ensure(), 1); // The user has not allowed it.
+        QVERIFY(enable(true));
         if (detached) {
             QCOMPARE(ensure(), 0);
         } else {
@@ -283,12 +290,15 @@ private slots:
         QLocalSocket observer;
         observer.connectToServer(name);
         QVERIFY(observer.waitForConnected());
-        QCOMPARE(quit(), 0);
-        cleanup.dismiss();
+        if (detached)
+            QVERIFY(enable(false));
+        else
+            QCOMPARE(quit(), 0);
         QTRY_COMPARE(observer.state(), QLocalSocket::UnconnectedState);
         if (!detached) {
             QTRY_COMPARE(server.state(), QProcess::NotRunning);
             QCOMPARE(server.exitCode(), 0);
+            QCOMPARE(ensure(), 0); // Even when the last one has not quite ended.
         }
     }
 };

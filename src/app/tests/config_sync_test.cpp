@@ -35,8 +35,7 @@ private slots:
         ConfigSync::declareSettings(manager_->settings());
         AgentControl::declareSettings(manager_->settings());
         catalog_ = std::make_unique<SessionCatalog>(directory_->filePath(u"user"_s), directory_->path());
-        agent_ = std::make_unique<AgentControl>(*manager_, QString::fromUtf8(MUXORA_AGENT_PATH), directory_->filePath(u"user"_s),
-                                                u"muxora-test-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        agent_ = std::make_unique<AgentControl>(*manager_, QString::fromUtf8(MUXORA_AGENT_PATH), QStringList(), u"muxora-test"_s);
         sync_ = std::make_unique<ConfigSync>(*manager_, *catalog_, *agent_, directory_->filePath(u"backups"_s));
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(700, 500)});
         QTRY_VERIFY(workspace_->window(window_));

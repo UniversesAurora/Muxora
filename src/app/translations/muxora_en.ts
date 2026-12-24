@@ -2987,8 +2987,8 @@ They are kept in %2</translation>
         <translation>ssh cannot start the Muxora SSH agent, as there are spaces in its path. It runs only once Muxora has started.</translation>
     </message>
     <message>
-        <source>The Muxora SSH agent does not start or stop.</source>
-        <translation>The Muxora SSH agent does not start or stop.</translation>
+        <source>The Muxora SSH agent does not start.</source>
+        <translation>The Muxora SSH agent does not start.</translation>
     </message>
     <message>
         <source>Muxora is running already but does not answer.</source>

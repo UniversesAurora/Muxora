@@ -3,6 +3,7 @@
 #include "common/json_file.hpp"
 #include "common/system_notifications.hpp"
 #include "common/user_directory.hpp"
+#include "common/watched_files.hpp"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -44,12 +45,21 @@ void tell(KeyVault& vault, const AgentConnection::Signature& made, QString progr
     showSystemNotification({.title = title, .text = text, .window = {}, .pane = made.key.id}, [] {});
 }
 
-void installLanguage(QCoreApplication& app, const QString& userDirectory)
+// Nothing when it cannot be read; the application tells of that.
+std::optional<QJsonObject> readSettings(const QString& path)
 {
-    JsonFile settings;
-    QString error; // The application tells of it.
-    const QString language = settings.read(userDirectory + u"/settings.json"_s, &error)
-        ? settings.value.toObject()["workbench.language"_L1].toString() : QString();
+    JsonFile file;
+    QString error;
+    return file.read(path, &error) ? std::optional(file.value.toObject()) : std::nullopt;
+}
+
+bool isEnabled(const QJsonObject& settings)
+{
+    return settings["ssh.agent.enabled"_L1].toBool();
+}
+
+void installLanguage(QCoreApplication& app, const QString& language)
+{
     auto* translator = new QTranslator(&app);
     const bool system = language.isEmpty() || language == "system"_L1;
     if (translator->load(system ? QLocale() : QLocale(language), u"muxora"_s, u"_"_s, u":/muxora/i18n"_s))
@@ -96,13 +106,23 @@ int main(int argc, char** argv)
                        {u"pipe-name"_s, {}, u"name"_s}, {u"user-directory"_s, {}, u"path"_s}});
     if (!parser.parse(app.arguments()) || !parser.positionalArguments().isEmpty())
         return 1;
-    const QString name = parser.isSet(u"pipe-name"_s) ? parser.value(u"pipe-name"_s) : agentPipeName();
+    const QString userDirectory = parser.isSet(u"user-directory"_s) ? parser.value(u"user-directory"_s)
+                                                                    : resolveUserDirectory({}, app.applicationDirPath());
+    const QString name = parser.isSet(u"pipe-name"_s) ? parser.value(u"pipe-name"_s) : agentPipeName(userDirectory);
     const QString control = name + u"-quit"_s;
     if (parser.isSet(u"quit"_s)) {
         QLocalSocket socket;
         socket.connectToServer(control);
         return socket.waitForConnected() || socket.error() == QLocalSocket::ServerNotFoundError ? 0 : 1;
     }
+
+    // Before the first look, so that no change is missed.
+    const QString settingsFile = userDirectory + u"/settings.json"_s;
+    WatchedFiles watched;
+    watched.watch({settingsFile});
+    const QJsonObject settings = readSettings(settingsFile).value_or(QJsonObject());
+    if (!isEnabled(settings))
+        return 1; // An old configuration of ssh may still start it.
 
     const auto prefix = u"Global\\"_s + name;
     const HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, (prefix + u"-ready"_s).toStdWString().c_str());
@@ -124,21 +144,31 @@ int main(int argc, char** argv)
         return child.startDetached() && WaitForSingleObject(ready, 10000) == WAIT_OBJECT_0 ? 0 : 1;
     }
 
-    // Windows allows several servers to listen on the same pipe.
-    if (!CreateMutexW(nullptr, FALSE, prefix.toStdWString().c_str()))
-        return 1;
-    if (GetLastError() == ERROR_ALREADY_EXISTS)
-        return 0;
+    // Windows allows several servers to listen on the same pipe. Whoever serves
+    // has the mutex until it ends; one that is about to end is not ready.
+    const HANDLE serving = CreateMutexW(nullptr, FALSE, prefix.toStdWString().c_str());
+    const HANDLE either[] = {serving, ready};
+    if (!serving || WaitForMultipleObjects(2, either, FALSE, INFINITE) == WAIT_OBJECT_0 + 1)
+        return serving ? 0 : 1;
 
-    const QString userDirectory = parser.isSet(u"user-directory"_s) ? parser.value(u"user-directory"_s)
-                                                                    : resolveUserDirectory({}, app.applicationDirPath());
-    installLanguage(app, userDirectory);
+    installLanguage(app, settings["workbench.language"_L1].toString());
     KeyVault vault(userDirectory);
     QLocalServer server, quit;
     server.setSocketOptions(QLocalServer::UserAccessOption);
     quit.setSocketOptions(QLocalServer::UserAccessOption);
     QObject::connect(&server, &QLocalServer::newConnection, &server, [&] { serve(server.nextPendingConnection(), vault); });
-    QObject::connect(&quit, &QLocalServer::newConnection, &app, &QCoreApplication::quit);
+    const auto end = [ready] {
+        ResetEvent(ready);
+        QCoreApplication::quit();
+    };
+    QObject::connect(&quit, &QLocalServer::newConnection, &app, end);
+    QObject::connect(&watched, &WatchedFiles::changed, &app, [&] {
+        watched.watch({settingsFile});
+        // Who starts one from here on waits for this look at the settings.
+        ResetEvent(ready);
+        const auto now = readSettings(settingsFile);
+        !now || isEnabled(*now) ? void(SetEvent(ready)) : end();
+    });
     if (!server.listen(name) || !quit.listen(control) || !SetEvent(ready))
         return 1;
     return app.exec();

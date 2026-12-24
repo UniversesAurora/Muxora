@@ -45,7 +45,11 @@ function Update-Deployment([string]$Source, [string]$Directory, [string]$OutputR
     $taskAgent = Join-Path $taskDirectory 'muxora-agent.exe'
     $taskRunning = @(Get-Process -Name muxora-agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $taskAgent })
     if ($taskRunning.Count) {
-        Start-Process -FilePath $taskAgent -ArgumentList '--quit' -Wait
+        foreach ($taskProcess in $taskRunning) {
+            # Each serves the keys of one data directory, which its arguments may name.
+            $taskLine = (Get-CimInstance Win32_Process -Filter "ProcessId = $($taskProcess.Id)").CommandLine
+            Start-Process -FilePath $taskAgent -ArgumentList (($taskLine -replace '^\s*("[^"]*"|\S+)\s*') + ' --quit') -Wait
+        }
         $taskRunning | Wait-Process -Timeout 10
     }
     if (Test-Path -LiteralPath $taskList) {

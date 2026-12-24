@@ -91,7 +91,8 @@ int main(int argc, char* argv[])
     muxora::TerminalFind::addCommands(windows, workspace, qml);
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory, stateRoot);
     const muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
-        explicitStateDirectory.isEmpty() ? QString() : userDirectory);
+        explicitStateDirectory.isEmpty() ? QStringList() : QStringList{"--user-directory", userDirectory}, // Else it finds it by itself.
+        muxora::agentPipeName(userDirectory));
     muxora::ConfigSync configSync(windows, ssh.catalog(), agent, stateRoot + "/ssh-config-backups");
     muxora::SessionRestore sessions(windows, workspace);
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &sessions, &muxora::SessionRestore::follow); // Below what was there before.

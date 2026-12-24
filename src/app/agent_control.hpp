@@ -15,9 +15,9 @@ class AgentControl final : public QObject {
     Q_OBJECT
 
 public:
-    // `userDirectory` only when the program would not find it by itself.
-    AgentControl(window_system::WindowManager& windows, const QString& program, const QString& userDirectory = {},
-                 const QString& pipe = agentPipeName());
+    // It listens at `pipe` when it runs with these arguments. It follows
+    // the setting by itself too, also when Muxora does not run.
+    AgentControl(window_system::WindowManager& windows, const QString& program, const QStringList& arguments, const QString& pipe);
 
     static void declareSettings(window_system::SettingsRegistry& settings);
     [[nodiscard]] static bool wanted(const window_system::SettingsRegistry& settings);
@@ -29,9 +29,8 @@ signals:
     void changed();
 
 private:
-    // `now`: the user has just changed it.
-    void follow(bool now);
-    void run(const QString& what);
+    void follow();
+    void startAgent();
     [[nodiscard]] QString commandForSsh() const; // Empty when ssh cannot start it.
     void report(const QString& problem);
 
