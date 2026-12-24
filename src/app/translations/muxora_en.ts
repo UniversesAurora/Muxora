@@ -1673,6 +1673,30 @@ Detach a floating window and dock it into another window.</translation>
         <translation>Terminal</translation>
     </message>
     <message>
+        <source>Text</source>
+        <translation>Text</translation>
+    </message>
+    <message>
+        <source>Colors and cursor</source>
+        <translation>Colors and cursor</translation>
+    </message>
+    <message>
+        <source>Mouse and clipboard</source>
+        <translation>Mouse and clipboard</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>Notifications</translation>
+    </message>
+    <message>
+        <source>Shells and servers</source>
+        <translation>Shells and servers</translation>
+    </message>
+    <message>
+        <source>Logs</source>
+        <translation>Logs</translation>
+    </message>
+    <message>
         <source>Default terminal</source>
         <translation>Default terminal</translation>
     </message>
@@ -2234,6 +2258,18 @@ This ends these programs.</translation>
     <message>
         <source>The terminal could not be started: %1</source>
         <translation>The terminal could not be started: %1</translation>
+    </message>
+    <message>
+        <source>Keys and agent</source>
+        <translation>Keys and agent</translation>
+    </message>
+    <message>
+        <source>OpenSSH configuration</source>
+        <translation>OpenSSH configuration</translation>
+    </message>
+    <message>
+        <source>Graphical programs</source>
+        <translation>Graphical programs</translation>
     </message>
     <message>
         <source>Ask before trusting a new server</source>

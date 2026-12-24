@@ -1442,14 +1442,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>标签外观包含无效颜色或重复 ID</translation>
     </message>
     <message>
-        <source>Changes take effect immediately. Window behavior is saved with the workspace layout.</source>
-        <translation>修改立即生效。窗口行为随工作区布局保存。</translation>
-    </message>
-    <message>
-        <source>Search setting names, descriptions, or IDs…</source>
-        <translation>搜索设置名称、说明或设置 ID…</translation>
-    </message>
-    <message>
         <source>Application</source>
         <translation>应用</translation>
     </message>
@@ -1498,22 +1490,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>拖出标签的形态</translation>
     </message>
     <message>
-        <source>On</source>
-        <translation>开启</translation>
-    </message>
-    <message>
-        <source>Apply</source>
-        <translation>应用</translation>
-    </message>
-    <message>
-        <source>Applied.</source>
-        <translation>已应用。</translation>
-    </message>
-    <message>
-        <source>Not changed: this is not valid.</source>
-        <translation>没有修改：内容不符合要求。</translation>
-    </message>
-    <message>
         <source>Choose a floating or workbench window when detaching a tab.</source>
         <translation>将标签拖出时使用轻量浮窗或完整工作窗口。</translation>
     </message>
@@ -1538,10 +1514,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>拖拽</translation>
     </message>
     <message>
-        <source>Bring an obscured target window forward on hover</source>
-        <translation>悬停时抬起被遮挡的目标窗口</translation>
-    </message>
-    <message>
         <source>Reveal target window</source>
         <translation>显示目标窗口</translation>
     </message>
@@ -1560,16 +1532,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Delay before bringing an obscured window forward.</source>
         <translation>显示被遮挡窗口前的等待时间。</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n settings</source>
-        <translation>
-            <numerusform>%n 项设置</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>No matching settings</source>
-        <translation>没有匹配的设置</translation>
     </message>
     <message>
         <source>Each command can have multiple bindings. A sequence may start with a combination and continue with letters, numbers, or other keys.</source>
@@ -1684,6 +1646,10 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>Windows：最小化、最大化、关闭（靠右）</translation>
     </message>
     <message>
+        <source>They stay as long as some buttons do not fit.</source>
+        <translation>有按钮放不下时仍然显示。</translation>
+    </message>
+    <message>
         <source>Reversed: Close, Maximize, Minimize (left)</source>
         <translation>反向：关闭、最大化、最小化（靠左）</translation>
     </message>
@@ -1696,10 +1662,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>完整窗口只有一个标签时隐藏标签栏</translation>
     </message>
     <message>
-        <source>Single-tab bar in workbench windows</source>
-        <translation>完整窗口的单标签栏</translation>
-    </message>
-    <message>
         <source>Count tabs across the whole window. Pinned panels and auto-hide sidebars remain visible.</source>
         <translation>按整个窗口的标签数量判断；固定面板和侧边收纳条保持显示。</translation>
     </message>
@@ -1708,24 +1670,12 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>轻量浮窗只有一个标签时隐藏标签栏</translation>
     </message>
     <message>
-        <source>Single-tab bar in floating windows</source>
-        <translation>轻量浮窗的单标签栏</translation>
-    </message>
-    <message>
         <source>Enabled by default. The tab bar returns when a second tab is added.</source>
         <translation>默认开启；出现第二个标签时恢复标签栏。</translation>
     </message>
     <message>
         <source>Hide toolbar options when locked with no overflow</source>
         <translation>锁定工具栏且没有收起按钮时隐藏工具条选项</translation>
-    </message>
-    <message>
-        <source>Compact locked toolbars</source>
-        <translation>精简锁定工具条</translation>
-    </message>
-    <message>
-        <source>Hide the options button when toolbars are locked and all buttons are visible. Keep it visible when buttons overflow.</source>
-        <translation>工具栏锁定且全部按钮可见时隐藏末尾选项；有按钮被收起时仍然显示。</translation>
     </message>
     <message>
         <source>Window control button order</source>
@@ -1742,14 +1692,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Used when entering Zen mode from a normal window. Keep the current scope if already fullscreen. Exiting Zen mode restores the bars and keeps fullscreen.</source>
         <translation>在普通窗口启用禅模式时使用。已经全屏时保留当前范围；退出禅模式恢复各栏，但保留全屏。</translation>
-    </message>
-    <message>
-        <source>Show %1</source>
-        <translation>显示%1</translation>
-    </message>
-    <message>
-        <source>Bar visibility is independent of fullscreen, applies to the current window, and is saved with the layout. Zen mode temporarily hides every bar.</source>
-        <translation>各栏显隐与全屏无关，在当前窗口生效并随布局保存。禅模式临时隐藏全部栏。</translation>
     </message>
     <message>
         <source>Choose the tab position for pinned sidebar panels independently.</source>
@@ -1838,10 +1780,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Maximum auto-hide sidebar tab title length</source>
         <translation>非固定收纳条标签标题最大显示长度</translation>
-    </message>
-    <message>
-        <source>Apply color list</source>
-        <translation>应用颜色列表</translation>
     </message>
     <message>
         <source>Tab colors</source>
@@ -3314,6 +3252,46 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>重置界面字号</translation>
     </message>
     <message>
+        <source>This is not valid.</source>
+        <translation>内容无效。</translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>通用</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>外观</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>标签</translation>
+    </message>
+    <message>
+        <source>Content</source>
+        <translation>内容</translation>
+    </message>
+    <message>
+        <source>Rows</source>
+        <translation>多行</translation>
+    </message>
+    <message>
+        <source>Long titles</source>
+        <translation>长标题</translation>
+    </message>
+    <message>
+        <source>Windows</source>
+        <translation>窗口</translation>
+    </message>
+    <message>
+        <source>Shown in this window</source>
+        <translation>此窗口中显示</translation>
+    </message>
+    <message>
+        <source>Saved with the layout. Zen mode hides all of them for as long as it lasts.</source>
+        <translation>随布局保存。禅模式期间全部隐藏。</translation>
+    </message>
+    <message>
         <source>Interface font</source>
         <translation>界面字体</translation>
     </message>
@@ -3400,6 +3378,34 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Expected a value.</source>
         <translation>此处应为值。</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>编辑…</translation>
+    </message>
+    <message>
+        <source>No Results</source>
+        <translation>无结果</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>后退</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>前进</translation>
+    </message>
+    <message>
+        <source>Reset to Default</source>
+        <translation>恢复默认</translation>
+    </message>
+    <message>
+        <source>Copy Setting ID</source>
+        <translation>复制设置 ID</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
     </message>
 </context>
 </TS>

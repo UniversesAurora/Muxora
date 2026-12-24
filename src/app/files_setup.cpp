@@ -89,23 +89,25 @@ QString describe(const FileInfo& info)
 void FilesSetup::declareSettings(SettingsRegistry& settings)
 {
     const auto category = u"files"_s;
-    settings.addCategory({category, QCoreApplication::translate("Muxora", "Files")});
-    settings.add({.category = category, .id = threads,
+    const auto transfers = u"files/transfers"_s;
+    settings.addCategory({.id = category, .title = QCoreApplication::translate("Muxora", "Files"), .symbol = u"folder"_s, .color = QColor(0x30b0c7)});
+    settings.addCategory({.id = transfers, .title = QCoreApplication::translate("Muxora", "Transfers")});
+    settings.add({.category = transfers, .id = threads,
                   .title = QCoreApplication::translate("Muxora", "Files copied at the same time"),
                   .kind = SettingDefinition::Kind::Integer, .defaultValue = 2, .minimum = 1, .maximum = 10});
     for (const auto& [id, title] : {std::pair(uploadLimit, QCoreApplication::translate("Muxora", "Limit for uploads")),
                                     std::pair(downloadLimit, QCoreApplication::translate("Muxora", "Limit for downloads"))}) {
-        settings.add({.category = category, .id = id, .title = title,
+        settings.add({.category = transfers, .id = id, .title = title,
                       .description = QCoreApplication::translate("Muxora", "For all transfers together. 0 for no limit."),
                       .kind = SettingDefinition::Kind::Integer, .defaultValue = 0, .minimum = 0, .maximum = 10'000'000, .suffix = u" KB/s"_s});
     }
     QVector<SettingDefinition::Choice> choices{{QCoreApplication::translate("Muxora", "Ask"), u"ask"_s}};
     for (const Way& way : ways)
         choices.append({QCoreApplication::translate("Muxora", way.title), QLatin1StringView(way.id)});
-    settings.add({.category = category, .id = whenExists,
+    settings.add({.category = transfers, .id = whenExists,
                   .title = QCoreApplication::translate("Muxora", "When a file is there already"),
                   .kind = SettingDefinition::Kind::Choice, .defaultValue = u"ask"_s, .choices = choices});
-    settings.add({.category = category, .id = keepTimes,
+    settings.add({.category = transfers, .id = keepTimes,
                   .title = QCoreApplication::translate("Muxora", "Copies keep the time of the last change"), .defaultValue = true});
     settings.add({.category = category, .id = editor,
                   .title = QCoreApplication::translate("Muxora", "Text editor"),

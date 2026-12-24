@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // The Quick settings page: each kind of control edits its setting and
 // follows changes made elsewhere, typing and the wheel keep focus and place,
-// search and categories, the page as a tab that moves, splits and restores,
-// and hosts that close it inside a setting's notice. Which settings apply
-// with which others is in setting-descriptions, the shortcuts page in
-// shortcut-settings.
+// pages, the way back and what a search finds, the page as a tab that moves,
+// splits and restores, and hosts that close it inside a setting's notice.
+// Which settings apply with which others is in setting-descriptions, the
+// shortcuts page in shortcut-settings.
 #include "quick/settings_page_model.hpp"
 #include "quick/qml_scene_component.hpp"
 #include "quick/settings_style.hpp"
@@ -22,6 +22,7 @@
 #include <window_system/interface_appearance.hpp>
 #include <window_system/ui_scale.hpp>
 #include <QAccessible>
+#include <QClipboard>
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -47,9 +48,10 @@ static QString tabColorsText(const TabAppearance& appearance)
 
 namespace {
 QPoint centre(const QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); }
-// Scrolls the settings list so the control is shown, as a user would.
+// Scrolls the settings so the control is shown, as a user would.
 void scrollTo(QQuickItem* page, QQuickItem* control)
 {
+    quick::arrangeItems(page);
     auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
     auto* content = rows->property("contentItem").value<QQuickItem*>();
     const qreal top = control->mapToItem(content, QPointF()).y() - 40;
@@ -86,29 +88,61 @@ QSet<QString> allSettingKeys()
 
 quick::SettingsPageModel* pageModel(QQuickItem* page) { return page->property("page").value<quick::SettingsPageModel*>(); }
 
-// A setting's entry on the page: its index, kind, choices and range.
-QVariantMap settingEntry(quick::SettingsPageModel* model, const QString& id)
+// The settings of the page that is shown, as the model describes them.
+QHash<QString, QVariantMap> shownSettings(const quick::SettingsPageModel* model)
 {
-    for (const auto& value : model->entries())
-        if (const auto entry = value.toMap(); entry.value("type") == QStringLiteral("setting") && entry.value("id") == id) return entry;
-    return {};
+    QHash<QString, QVariantMap> result;
+    for (const auto& section : model->sections())
+        for (const auto& setting : section.toMap().value("settings").toList()) result.insert(setting.toMap().value("id").toString(), setting.toMap());
+    return result;
 }
+
+// Opens the page a setting is on, and returns what the model says of it.
+QVariantMap openSetting(quick::SettingsPageModel* model, const QString& id)
+{
+    for (int page = 0; !shownSettings(model).contains(id) && page < model->pages().size(); ++page) model->open(page);
+    return shownSettings(model).value(id);
+}
+
+QQuickItem* controlOf(QQuickItem* page, const QString& id)
+{
+    openSetting(pageModel(page), id);
+    auto* control = namedItem(page, QStringLiteral("SettingControl/") + id);
+    if (control) scrollTo(page, control);
+    return control;
+}
+
+QString currentPage(const quick::SettingsPageModel* model) { return model->pages().at(model->current()).toMap().value("id").toString(); }
 
 // The number field of a number or slider control.
 QQuickItem* numberField(QQuickItem* control)
 {
-    if (control->property("displayText").isValid()) return control;
-    for (auto* child : control->childItems()) if (child->property("displayText").isValid()) return child;
+    if (control->property("displayText").isValid() && control->property("number").isValid()) return control;
+    for (auto* child : control->childItems()) if (child->property("number").isValid()) return child;
     return nullptr;
 }
 
 // The value a setting's control shows.
-QVariant shownValue(QQuickItem* control, const QString& kind)
+QVariant shownValue(QQuickItem* control, const QVariantMap& setting)
 {
+    const auto kind = setting.value("kind").toString();
     if (kind == QStringLiteral("toggle")) return control->property("checked");
-    if (kind == QStringLiteral("choice")) return control->property("currentValue");
+    if (kind == QStringLiteral("choice"))
+        return setting.value("choices").toList().value(control->property("currentIndex").toInt()).toMap().value("value");
     auto* field = numberField(control);
     return field ? field->property("number") : QVariant();
+}
+
+// A window by its name, once it is shown.
+QQuickWindow* dialogWindow(const QString& name)
+{
+    QQuickWindow* found = nullptr;
+    static_cast<void>(QTest::qWaitFor([&] {
+        for (auto* window : QGuiApplication::allWindows())
+            if (window->objectName() == name && window->isExposed()) found = qobject_cast<QQuickWindow*>(window);
+        return found != nullptr;
+    }));
+    return found;
 }
 
 // A workbench, with tabs of the host's content, whose settings page opens.
@@ -152,40 +186,6 @@ struct SettingsFixture {
     TabId tab(QQuickItem* page) const { return manager->model().tabForPane(page->property("paneId").toUuid()); }
 };
 
-QSet<QString> shownRows(QQuickItem* page)
-{
-    QSet<QString> result;
-    for (const auto& value : pageModel(page)->entries()) {
-        const auto entry = value.toMap();
-        const auto id = entry.value("id").toString();
-        if (entry.value("type") != QStringLiteral("setting")) continue;
-        if (auto* row = namedItem(page, QStringLiteral("SettingRow/") + id); row && row->isVisible()) result.insert(id);
-    }
-    return result;
-}
-QSet<QString> shownHeadings(QQuickItem* page)
-{
-    QSet<QString> result;
-    for (const auto& value : pageModel(page)->categories()) {
-        const auto id = value.toMap().value("id").toString();
-        if (namedItem(page, QStringLiteral("SettingsCategoryHeading/") + id)->isVisible()) result.insert(id);
-    }
-    return result;
-}
-QSet<QString> shownCategories(QQuickItem* page)
-{
-    QSet<QString> result;
-    for (const auto& value : pageModel(page)->categories())
-        if (value.toMap().value("shown").toBool()) result.insert(value.toMap().value("id").toString());
-    return result;
-}
-QQuickItem* categoryRow(QQuickItem* page, int index)
-{
-    auto* list = namedItem(page, QStringLiteral("SettingsCategories"));
-    QQuickItem* row = nullptr;
-    QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, row), Q_ARG(int, index));
-    return row;
-}
 // A mouse wheel turn; Flickable ignores one stamped no later than the last.
 void wheel(QQuickWindow* window, QPoint position, int notches)
 {
@@ -216,8 +216,7 @@ private slots:
         const auto second = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Second"), QSize(1000, 900)});
         manager.addTab(second, {QStringLiteral("Other")});
         auto* page = f.open(); QVERIFY(page);
-        auto* bars = namedItem(page, QStringLiteral("SettingControl/window.visibility.toolbars")); QVERIFY(bars);
-        scrollTo(page, bars);
+        auto* bars = controlOf(page, QStringLiteral("window.visibility.toolbars")); QVERIFY(bars);
         QTest::mouseClick(page->window(), Qt::LeftButton, Qt::NoModifier, centre(bars));
         QTRY_VERIFY(!manager.barVisibility(f.window).toolbars);
         QVERIFY(manager.barVisibility(second).toolbars);
@@ -243,11 +242,11 @@ private slots:
         auto* page = f.open(); QVERIFY(page);
         auto* model = pageModel(page);
         for (const auto& setting : describeSettings(f.manager.get(), [&] { return f.window; })) {
-            if (setting.kind == SettingDescription::Kind::Json) continue; // tabColorsApplyEditedJson
-            const auto entry = settingEntry(model, setting.id);
+            if (setting.kind == SettingDescription::Kind::Json) continue; // aListIsEditedInADialogThatChecksIt
+            auto* control = controlOf(page, setting.id); QVERIFY(control);
+            const auto entry = openSetting(model, setting.id);
             const int index = entry.value("setting").toInt();
             const auto kind = entry.value("kind").toString();
-            auto* control = namedItem(page, QStringLiteral("SettingControl/") + setting.id); QVERIFY(control);
             const auto before = model->values();
             const auto current = before.at(index);
             QVariantList targets;
@@ -258,7 +257,7 @@ private slots:
             targets.append(current);
             for (const auto& target : std::as_const(targets)) {
                 QVERIFY2(setting.write(target), qPrintable(setting.id));
-                QTRY_VERIFY2(shownValue(control, kind).toString() == target.toString(), qPrintable(setting.id));
+                QTRY_VERIFY2(shownValue(control, entry).toString() == target.toString(), qPrintable(setting.id));
                 auto expected = before;
                 expected[index] = model->values().at(index);
                 QVERIFY2(model->values() == expected, qPrintable(setting.id));
@@ -276,12 +275,14 @@ private slots:
         SettingsFixture first, second;
         auto* page = first.open(); QVERIFY(page);
         auto* otherPage = second.open(); QVERIFY(otherPage);
-        auto* control = namedItem(page, QStringLiteral("SettingControl/workbench.language"));
-        auto* other = namedItem(otherPage, QStringLiteral("SettingControl/workbench.language"));
+        const auto language = QStringLiteral("workbench.language");
+        auto* control = controlOf(page, language);
+        auto* other = controlOf(otherPage, language);
         QVERIFY(control && other);
-        QCOMPARE(shownValue(control, QStringLiteral("choice")).toString(), QStringLiteral("zh_CN"));
-        QCOMPARE(shownValue(other, QStringLiteral("choice")).toString(), QStringLiteral("zh_CN"));
-        const auto choices = settingEntry(pageModel(page), QStringLiteral("workbench.language")).value("choices").toList();
+        const auto entry = openSetting(pageModel(page), language);
+        QCOMPARE(shownValue(control, entry).toString(), QStringLiteral("zh_CN"));
+        QCOMPARE(shownValue(other, entry).toString(), QStringLiteral("zh_CN"));
+        const auto choices = entry.value("choices").toList();
         const auto english = std::find_if(choices.cbegin(), choices.cend(), [](const QVariant& choice) {
             return choice.toMap().value("value") == QStringLiteral("en");
         });
@@ -290,8 +291,8 @@ private slots:
         QTRY_COMPARE(translations.requestedLanguage(), UiLanguage::English);
         QCOMPARE(translations.activeLanguage(), UiLanguage::SimplifiedChinese);
         QVERIFY(translations.restartRequired());
-        QTRY_COMPARE(shownValue(other, QStringLiteral("choice")).toString(), QStringLiteral("en"));
-        QCOMPARE(shownValue(control, QStringLiteral("choice")).toString(), QStringLiteral("en"));
+        QTRY_COMPARE(shownValue(other, entry).toString(), QStringLiteral("en"));
+        QCOMPARE(shownValue(control, entry).toString(), QStringLiteral("en"));
         const auto layout = first.manager->saveLayout();
         QVERIFY(!QJsonDocument(layout).toJson().contains("workbench.language"));
         QVERIFY(!layout.contains(QStringLiteral("language")));
@@ -305,25 +306,23 @@ private slots:
         InterfaceAppearanceController controller;
         SettingsFixture f;
         auto* page = f.open(); QVERIFY(page);
-        auto* size = namedItem(page, QStringLiteral("SettingControl/workbench.fontSize"));
-        auto* zoom = namedItem(page, QStringLiteral("SettingControl/window.zoomLevel"));
+        auto* size = controlOf(page, QStringLiteral("workbench.fontSize"));
+        auto* zoom = controlOf(page, QStringLiteral("window.zoomLevel"));
         QVERIFY(size && zoom);
-        const auto sizeKind = settingEntry(pageModel(page), QStringLiteral("workbench.fontSize")).value("kind").toString();
-        const auto zoomKind = settingEntry(pageModel(page), QStringLiteral("window.zoomLevel")).value("kind").toString();
         const int original = controller.appearance().fontSize;
-        QCOMPARE(shownValue(size, sizeKind).toInt(), original);
+        QCOMPARE(size->property("number").toInt(), original);
         QVERIFY(f.manager->execute("workbench.action.increaseInterfaceFontSize", {}, f.window));
-        QTRY_COMPARE(shownValue(size, sizeKind).toInt(), original + 1);
+        QTRY_COMPARE(size->property("number").toInt(), original + 1);
         QVERIFY(QMetaObject::invokeMethod(size, "edited", Q_ARG(double, original + 2)));
         QTRY_COMPARE(controller.appearance().fontSize, original + 2);
         QVERIFY(f.manager->execute("workbench.action.zoomIn", {}, f.window));
         QCOMPARE(controller.appearance().zoomLevel, 1);
-        QTRY_COMPARE(shownValue(zoom, zoomKind).toDouble(), interfaceScaleForZoom(1) * 100);
+        QTRY_COMPARE(zoom->property("number").toDouble(), interfaceScaleForZoom(1) * 100);
         QVERIFY(f.manager->execute("workbench.action.zoomReset", {}, f.window));
         QCOMPARE(interfaceScale(), 1);
-        QTRY_COMPARE(shownValue(zoom, zoomKind).toDouble(), 100.0);
+        QTRY_COMPARE(zoom->property("number").toDouble(), 100.0);
         QVERIFY(f.manager->execute("workbench.action.resetInterfaceFontSize", {}, f.window));
-        QTRY_COMPARE(shownValue(size, sizeKind).toInt(), original);
+        QTRY_COMPARE(size->property("number").toInt(), original);
         QCOMPARE(controller.appearance().fontSize, original);
     }
 
@@ -348,7 +347,7 @@ private slots:
         slider.read = [&] { return width; };
         slider.write = [&](const QVariant& value) { width = value.toInt(); return true; };
         settings.append(slider);
-        auto* model = new quick::SettingsPageModel({{QStringLiteral("test"), QStringLiteral("Test")}}, settings, defaultTheme());
+        auto* model = new quick::SettingsPageModel({{QStringLiteral("test"), QStringLiteral("Test")}}, settings, [](DialogRequest) {});
         std::unique_ptr<QQuickItem> page(qobject_cast<QQuickItem*>(
             quick::sceneComponent(quick::SceneComponent::SettingsPage).createWithInitialProperties({{"page", QVariant::fromValue(model)}})));
         QVERIFY(page);
@@ -382,8 +381,7 @@ private slots:
         QVERIFY(sliderRow);
         width = 5000;
         model->refresh();
-        QQuickItem* box = nullptr;
-        for (auto* child : sliderRow->childItems()) if (child->property("displayText").isValid()) box = child;
+        auto* box = numberField(sliderRow);
         QVERIFY(box);
         QTRY_COMPARE(box->property("displayText").toString(), QStringLiteral("5000 px"));
         QCOMPARE(width, 5000);
@@ -393,58 +391,74 @@ private slots:
         QTRY_COMPARE(width, 999);
     }
 
-    // The tab color list is JSON applied with its
-    // button: edited text stays until applied, an invalid text is reported and
-    // changes nothing, an applied one shows as saved.
-    void tabColorsApplyEditedJson()
+    // A list is edited as text in a dialog: what is not valid is said and
+    // cannot be saved, a cancelled change is none, and a saved one replaces
+    // the list and nothing else.
+    void aListIsEditedInADialogThatChecksIt()
     {
         SettingsFixture f;
         auto& manager = *f.manager;
         auto* page = f.open(); QVERIFY(page);
-        auto* view = page->window();
-        auto* text = namedItem(page, QStringLiteral("SettingJson/tabs.colors"));
-        auto* apply = namedItem(page, QStringLiteral("SettingApply/tabs.colors"));
-        auto* message = namedItem(page, QStringLiteral("SettingMessage/tabs.colors"));
-        QVERIFY(text && apply && message);
-        QCOMPARE(text->property("text").toString(), tabColorsText(manager.tabAppearance()));
-        scrollTo(page, text);
-
         const auto original = manager.tabAppearance();
-        auto* editor = text->property("editor").value<QQuickItem*>();
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(text));
-        QTRY_VERIFY(editor->hasActiveFocus());
-        QTest::keyClick(view, Qt::Key_A, Qt::ControlModifier);
-        QTest::keyClick(view, 'x');
-        QCOMPARE(text->property("text").toString(), QStringLiteral("x"));
-        // A change made elsewhere leaves the edited text.
-        auto other = original;
-        other.colors.first().name = QStringLiteral("Elsewhere");
-        other.showNumbers = !original.showNumbers;
-        QVERIFY(manager.setTabAppearance(other));
-        QCOMPARE(text->property("text").toString(), QStringLiteral("x"));
-        scrollTo(page, apply);
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(apply));
-        QTRY_VERIFY(message->isVisible());
-        QCOMPARE(message->property("text").toString(), QStringLiteral("Not changed: this is not valid."));
-        QCOMPARE(manager.tabAppearance(), other);
-
-        // The applied list replaces the colors and only them.
         auto local = original;
         local.colors = {original.colors.first()};
         local.colors.first().id = QStringLiteral("local");
-        local.colors.first().name = QStringLiteral("Renamed");
-        text->setProperty("text", tabColorsText(local));
-        scrollTo(page, apply);
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(apply));
-        QTRY_VERIFY(manager.tabColorPreset(QStringLiteral("local")));
-        QCOMPARE(manager.tabAppearance().colors.size(), 1);
-        QCOMPARE(manager.tabAppearance().colors.first().name, QStringLiteral("Renamed"));
-        QVERIFY(!manager.tabColorPreset(original.colors.first().id));
-        QCOMPARE(manager.tabAppearance().showNumbers, other.showNumbers);
-        QCOMPARE(message->property("text").toString(), QStringLiteral("Applied."));
-        // Unedited again, it follows changes made elsewhere.
-        QVERIFY(manager.setTabAppearance(original));
-        QTRY_COMPARE(text->property("text").toString(), tabColorsText(original));
+        for (const bool save : {false, true}) {
+            auto* button = controlOf(page, QStringLiteral("tabs.colors")); QVERIFY(button);
+            QTest::mouseClick(page->window(), Qt::LeftButton, Qt::NoModifier, centre(button));
+            auto* dialog = dialogWindow(QStringLiteral("SettingDialog")); QVERIFY(dialog);
+            auto* root = dialog->contentItem();
+            auto* text = namedItem(root, QStringLiteral("text"));
+            auto* accept = namedItem(root, QStringLiteral("DialogAccept"));
+            QVERIFY(text && accept);
+            QCOMPARE(text->property("text").toString(), tabColorsText(original));
+            const auto edit = [&](const QString& value) {
+                text->setProperty("text", value);
+                return QMetaObject::invokeMethod(text, "textEdited");
+            };
+            QVERIFY(edit(QStringLiteral("x")));
+            QTRY_VERIFY(!accept->isEnabled());
+            QVERIFY(!namedItem(root, QStringLiteral("DialogProblem"))->property("text").toString().isEmpty());
+            QVERIFY(edit(tabColorsText(local)));
+            QTRY_VERIFY(accept->isEnabled());
+            QCOMPARE(manager.tabAppearance(), original);
+            const QPointer<QQuickWindow> shown = dialog;
+            QVERIFY(QMetaObject::invokeMethod(namedItem(root, save ? QStringLiteral("DialogAccept") : QStringLiteral("DialogCancel")), "clicked"));
+            QTRY_VERIFY(!shown || !shown->isVisible());
+            QCOMPARE(manager.tabAppearance(), save ? local : original);
+        }
+    }
+
+    // The menu of a row puts back the default and copies the ID that commands
+    // and the settings file use.
+    void aRowOffersItsDefaultAndItsId()
+    {
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        auto* page = f.open(); QVERIFY(page);
+        const auto id = QStringLiteral("window.revealDelayMs");
+        QVERIFY(controlOf(page, id));
+        auto* model = pageModel(page);
+        const int index = openSetting(model, id).value("setting").toInt();
+        const int usual = WindowBehavior().revealDelayMs;
+        QVERIFY(model->isDefault(index));
+        QVERIFY(manager.settings().setValue(id, usual + 100));
+        QTRY_VERIFY(!model->isDefault(index));
+        auto* row = namedItem(page, QStringLiteral("SettingRow/") + id);
+        auto* menu = page->findChild<QObject*>(QStringLiteral("SettingMenu")); QVERIFY(menu);
+        const auto choose = [&](int item) {
+            const auto at = row->mapToScene(QPointF(30, row->height() / 2)).toPoint();
+            QTest::mouseClick(page->window(), Qt::RightButton, Qt::NoModifier, at);
+            if (!QTest::qWaitFor([&] { return menu->property("opened").toBool(); })) return false;
+            QQuickItem* entry = nullptr;
+            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, entry), Q_ARG(int, item));
+            return entry && QMetaObject::invokeMethod(entry, "triggered") && QMetaObject::invokeMethod(menu, "close");
+        };
+        QVERIFY(choose(0));
+        QTRY_COMPARE(manager.behavior().revealDelayMs, usual);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(choose(1));
+        QCOMPARE(QGuiApplication::clipboard()->text(), id);
     }
 
     // Space toggles a check box, a number box's up
@@ -594,11 +608,8 @@ private slots:
         QCOMPARE(f.creations, int(tabs));
     }
 
-    // The page holds every setting under its translated categories. Choosing
-    // a category filters nothing; a search keeps the matching settings with
-    // their categories and those categories' parents, also by a category's
-    // name; no match hides them all and clearing the search brings back all.
-    void searchKeepsEverySettingAndItsCategories()
+    // Every setting is on one of the pages, under a translated title.
+    void thePagesHoldEverySetting()
     {
         translation_test::ChineseUiCatalog chinese;
         QVERIFY(chinese.install());
@@ -606,118 +617,123 @@ private slots:
         auto* page = f.open(); QVERIFY(page);
         auto* model = pageModel(page);
         QSet<QString> ids;
-        for (const auto& value : model->entries())
-            if (value.toMap().value("type") == QStringLiteral("setting")) ids.insert(value.toMap().value("id").toString());
+        QStringList titles;
+        for (int index = 0; index < model->pages().size(); ++index) {
+            model->open(index);
+            titles << model->pages().at(index).toMap().value("title").toString();
+            const auto shown = shownSettings(model);
+            for (auto it = shown.begin(); it != shown.end(); ++it) {
+                QVERIFY2(namedItem(page, QStringLiteral("SettingRow/") + it.key()), qPrintable(it.key()));
+                ids.insert(it.key());
+            }
+        }
         QCOMPARE(ids, allSettingKeys());
-        const QSet<QString> everyCategory{"window", "window/drag", "window/display", "window/tabs", "window/tabs/sticky"};
-        QSet<QString> categoryIds;
-        for (const auto& value : model->categories()) categoryIds.insert(value.toMap().value("id").toString());
-        QCOMPARE(categoryIds, everyCategory);
-        QCOMPARE(model->categories().first().toMap().value("title").toString(), QStringLiteral("窗口"));
-        QTRY_COMPARE(shownRows(page), allSettingKeys());
+        QCOMPARE(titles, (QStringList{QStringLiteral("标签"), QStringLiteral("窗口")}));
+    }
+
+    // A search lists the settings that have every word in their title, text,
+    // ID or place, whatever page is open; choosing one opens its page and
+    // brings the row into sight.
+    void aSearchLeadsToASetting()
+    {
+        SettingsFixture f(QSize(900, 480));
+        auto* page = f.open(); QVERIFY(page);
+        auto* model = pageModel(page);
         auto* view = page->window();
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 1)));
-        QTRY_COMPARE(model->current(), QStringLiteral("window/drag"));
-        QCOMPARE(shownRows(page), allSettingKeys());
         auto* search = namedItem(page, QStringLiteral("SettingsSearch"));
-        const auto find = [&](const QString& text) { search->setProperty("text", text); };
-        find(QStringLiteral("window.revealDelayMs"));
-        QTRY_COMPARE(shownRows(page), QSet<QString>{"window.revealDelayMs"});
-        QCOMPARE(shownHeadings(page), (QSet<QString>{"window", "window/drag"}));
-        QCOMPARE(shownCategories(page), (QSet<QString>{"window", "window/drag"}));
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 0)));
-        QCOMPARE(shownRows(page), QSet<QString>{"window.revealDelayMs"});
-        find(QStringLiteral("tabs.stickySizing"));
-        QTRY_COMPARE(shownRows(page), QSet<QString>{"tabs.stickySizing"});
-        QCOMPARE(shownHeadings(page), (QSet<QString>{"window", "window/tabs", "window/tabs/sticky"}));
-        find(QStringLiteral("window.closeEmptyWorkbench"));
-        QTRY_COMPARE(shownRows(page), QSet<QString>{"window.closeEmptyWorkbench"});
-        QCOMPARE(shownHeadings(page), QSet<QString>{"window"});
-        QCOMPARE(shownCategories(page), QSet<QString>{"window"});
-        const auto dragTitle = model->categories().at(1).toMap().value("title").toString();
-        find(dragTitle);
-        QTRY_VERIFY(shownRows(page).contains(QStringLiteral("window.revealDelayMs")));
-        QVERIFY(shownRows(page).contains(QStringLiteral("window.revealDuringDrag")));
-        find(QStringLiteral("window.visibility."));
-        QTRY_COMPARE(shownRows(page), (QSet<QString>{"window.visibility.toolbars", "window.visibility.statusBar",
-                                                     "window.visibility.tabBars", "window.visibility.sideBars"}));
-        QCOMPARE(shownHeadings(page), (QSet<QString>{"window", "window/display"}));
-        find(QStringLiteral("window.zenFullscreenMode"));
-        QTRY_COMPARE(shownRows(page), QSet<QString>{"window.zenFullscreenMode"});
-        QCOMPARE(shownHeadings(page), (QSet<QString>{"window", "window/display"}));
-        find(QStringLiteral("no-such-setting"));
-        QTRY_VERIFY(shownRows(page).isEmpty());
-        QVERIFY(shownHeadings(page).isEmpty());
-        QVERIFY(shownCategories(page).isEmpty());
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(search));
-        QTest::keyClick(view, Qt::Key_A, Qt::ControlModifier);
-        QTest::keyClick(view, Qt::Key_Backspace);
-        QTRY_COMPARE(shownRows(page), allSettingKeys());
-        QCOMPARE(shownHeadings(page), everyCategory);
-        QCOMPARE(shownCategories(page), everyCategory);
-        QCOMPARE(f.page(), page);
-    }
+        auto* results = namedItem(page, QStringLiteral("SettingsResults"));
+        auto* nothing = namedItem(page, QStringLiteral("SettingsNothingFound"));
+        const auto found = [&](const QString& text) {
+            search->setProperty("text", text);
+            QStringList titles;
+            for (const auto& result : model->results()) titles << result.toMap().value("title").toString();
+            return titles;
+        };
+        QTest::keyClick(view, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QVERIFY(!results->isVisible());
+        QCOMPARE(found(QStringLiteral("window.revealDelayMs")).size(), 1);
+        const auto dragging = found(QStringLiteral("dragging window")); // The section's name.
+        QVERIFY(dragging.size() >= 2);
+        QVERIFY(found(QStringLiteral("no-such-setting")).isEmpty());
+        QTRY_VERIFY(nothing->isVisible());
+        QVERIFY(found(QString()).isEmpty());
+        QVERIFY(!results->isVisible() && !nothing->isVisible());
 
-    // A category takes the page to its heading; scrolling the page makes the
-    // category at the top current, at the end the last one.
-    void categoryNavigationFollowsThePage()
-    {
-        SettingsFixture f(QSize(780, 480));
-        auto* page = f.open(); QVERIFY(page);
-        auto* model = pageModel(page);
-        auto* view = page->window();
+        QCOMPARE(currentPage(model), QStringLiteral("tabs"));
+        const auto id = QStringLiteral("window.zenFullscreenMode"); // The last one of its page.
+        QCOMPARE(found(id).size(), 1);
+        QTest::keyClick(view, Qt::Key_Return);
+        QTRY_COMPARE(currentPage(model), QStringLiteral("window"));
         auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
-        const auto end = [rows] { return rows->property("contentHeight").toReal() - rows->height(); };
-        QTRY_VERIFY(end() > 0);
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 1)));
-        QTRY_VERIFY(rows->property("contentY").toReal() > 0);
-        QCOMPARE(model->current(), QStringLiteral("window/drag"));
-        QCOMPARE(shownRows(page), allSettingKeys());
-        rows->setProperty("contentY", 0);
-        QTRY_COMPARE(model->current(), QStringLiteral("window"));
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 2)));
-        QTRY_COMPARE(model->current(), model->categories().at(2).toMap().value("id").toString());
-        rows->setProperty("contentY", end());
-        QTRY_COMPARE(model->current(), model->categories().last().toMap().value("id").toString());
-    }
-
-    // As a tree view: Left folds a category or goes to its parent,
-    // Right unfolds it, Down moves to the next listed category, and the
-    // disclosure glyph folds on a click. Folding leaves the settings in place;
-    // a folded category's parent marks where the page is.
-    void categoryTreeFoldsFromTheKeyboard()
-    {
-        SettingsFixture f(QSize(780, 480));
-        auto* page = f.open(); QVERIFY(page);
-        auto* model = pageModel(page);
-        auto* view = page->window();
-        auto* list = namedItem(page, QStringLiteral("SettingsCategories"));
-        auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
-        QCOMPARE(model->categories().at(1).toMap().value("id"), QVariant(QStringLiteral("window/drag")));
-        const auto listed = [&] { auto* row = categoryRow(page, 1); return row && row->isVisible(); };
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(categoryRow(page, 0)));
-        QTRY_VERIFY(list->hasActiveFocus());
-        QCOMPARE(model->current(), QStringLiteral("window"));
-        QVERIFY(listed());
-        QTest::keyClick(view, Qt::Key_Left);
-        QTRY_VERIFY(!listed());
-        QCOMPARE(shownRows(page), allSettingKeys());
-        QTest::keyClick(view, Qt::Key_Right);
-        QTRY_VERIFY(listed());
+        auto* row = namedItem(page, QStringLiteral("SettingRow/") + id); QVERIFY(row);
+        const auto shown = [&] { return QRectF(QPointF(), rows->size()).contains(row->mapRectToItem(rows, QRectF(QPointF(), row->size()))); };
+        QTRY_VERIFY(shown());
+        // The results stay for another look; the arrows go through them.
+        QVERIFY(results->isVisible());
+        QVERIFY(found(QStringLiteral("tabs.sticky")).size() > 1);
         QTest::keyClick(view, Qt::Key_Down);
-        QTRY_COMPARE(model->current(), QStringLiteral("window/drag"));
-        QVERIFY(categoryRow(page, 1)->property("current").toBool());
-        QTest::keyClick(view, Qt::Key_Left);
-        QTRY_COMPARE(model->current(), QStringLiteral("window"));
-        auto* glyph = namedItem(page, QStringLiteral("SettingsCategoryDisclosure/window"));
-        QVERIFY(glyph && glyph->isVisible());
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(glyph));
-        QTRY_VERIFY(!listed());
-        QCOMPARE(model->current(), QStringLiteral("window"));
-        QCOMPARE(shownRows(page), allSettingKeys());
-        rows->setProperty("contentY", namedItem(page, QStringLiteral("SettingsCategoryHeading/window/drag"))->y());
-        QTRY_COMPARE(model->current(), QStringLiteral("window/drag"));
-        QVERIFY(categoryRow(page, 0)->property("current").toBool());
+        QTRY_VERIFY(results->hasActiveFocus());
+        QTest::keyClick(view, Qt::Key_Down);
+        QTRY_COMPARE(currentPage(model), QStringLiteral("tabs"));
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(namedItem(page, QStringLiteral("SettingsPages"))->isVisible());
+    }
+
+    // The arrows go from page to page and the back and forward keys through
+    // the pages seen, which a new choice cuts off. A page starts at its top.
+    void pagesHaveAWayBack()
+    {
+        SettingsFixture f(QSize(900, 480));
+        auto* page = f.open(); QVERIFY(page);
+        auto* model = pageModel(page);
+        auto* view = page->window();
+        auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
+        const auto click = [&](const char* id) {
+            QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(namedItem(page, QStringLiteral("SettingsPage/") + QLatin1String(id))));
+        };
+        QCOMPARE(currentPage(model), QStringLiteral("tabs"));
+        QVERIFY(!model->canGoBack() && !model->canGoForward());
+        controlOf(page, QStringLiteral("tabs.preventStickyClose"));
+        QVERIFY(rows->property("contentY").toReal() > 0);
+        click("window");
+        QTRY_COMPARE(currentPage(model), QStringLiteral("window"));
+        QCOMPARE(rows->property("contentY").toReal(), 0.0);
+        QTest::keyClick(view, Qt::Key_Up);
+        QTRY_COMPARE(currentPage(model), QStringLiteral("tabs"));
+        QTest::keyClick(view, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(currentPage(model), QStringLiteral("window"));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(namedItem(page, QStringLiteral("SettingsBack"))));
+        QTRY_COMPARE(currentPage(model), QStringLiteral("tabs"));
+        QVERIFY(!model->canGoBack());
+        QTest::keyClick(view, Qt::Key_Right, Qt::AltModifier);
+        QTRY_COMPARE(currentPage(model), QStringLiteral("window"));
+        QVERIFY(model->canGoForward());
+        QTest::keyClick(view, Qt::Key_Left, Qt::AltModifier);
+        click("window");
+        QTRY_COMPARE(currentPage(model), QStringLiteral("window"));
+        QVERIFY(!model->canGoForward());
+    }
+
+    // Without room for both, the list leads to a page and the page back to
+    // the list; with room again both are there.
+    void aNarrowPageShowsTheListOrAPage()
+    {
+        SettingsFixture f(QSize(420, 600));
+        auto* page = f.open(); QVERIFY(page);
+        auto* view = page->window();
+        auto* list = namedItem(page, QStringLiteral("SettingsPages"));
+        auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
+        QTRY_VERIFY(list->isVisible() && !rows->isVisible());
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(namedItem(page, QStringLiteral("SettingsPage/window"))));
+        QTRY_VERIFY(!list->isVisible() && rows->isVisible());
+        QCOMPARE(currentPage(pageModel(page)), QStringLiteral("window"));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(namedItem(page, QStringLiteral("SettingsBack"))));
+        QTRY_VERIFY(list->isVisible() && !rows->isVisible());
+        view->resize(900, 600);
+        QTRY_VERIFY(list->isVisible() && rows->isVisible());
     }
 
     // Controls write at once; a control that needs another setting can be
@@ -728,10 +744,9 @@ private slots:
         auto& manager = *f.manager;
         auto* page = f.open(); QVERIFY(page);
         auto* view = page->window();
-        const auto control = [&](const char* id) { return namedItem(page, QStringLiteral("SettingControl/") + QLatin1String(id)); };
+        const auto control = [&](const char* id) { return controlOf(page, QLatin1String(id)); };
         const auto pick = [&](const char* id, QVector<Qt::Key> keys) {
             auto* box = control(id);
-            scrollTo(page, box);
             box->forceActiveFocus(Qt::TabFocusReason);
             QTRY_VERIFY(box->hasActiveFocus());
             for (const auto key : keys) QTest::keyClick(view, key);
@@ -745,13 +760,11 @@ private slots:
         QTRY_COMPARE(manager.behavior().newTabPosition, NewTabPosition::BeforeActive);
         auto* accessible = QAccessible::queryAccessibleInterface(control("window.newTabPosition")); QVERIFY(accessible);
         QCOMPARE(accessible->text(QAccessible::Name),
-                 settingEntry(pageModel(page), QStringLiteral("window.newTabPosition")).value("title").toString());
+                 openSetting(pageModel(page), QStringLiteral("window.newTabPosition")).value("title").toString());
         auto* delay = control("window.revealDelayMs");
-        scrollTo(page, delay);
         typeInto(view, delay, QStringLiteral("900 ms")); // The unit is only shown.
         QTRY_COMPARE(manager.behavior().revealDelayMs, 900);
         auto* reveal = control("window.revealDuringDrag");
-        scrollTo(page, reveal);
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(reveal));
         QTRY_VERIFY(!manager.behavior().revealDuringDrag);
         QTRY_VERIFY(!delay->isEnabled());
@@ -782,13 +795,12 @@ private slots:
         QVERIFY(manager.setTabAppearance(appearance));
         auto* page = f.open(); QVERIFY(page);
         auto* view = page->window();
-        auto* control = namedItem(page, QStringLiteral("SettingControl/tabs.maximumTitleWidth"));
+        auto* control = controlOf(page, QStringLiteral("tabs.maximumTitleWidth"));
         auto* field = control ? numberField(control) : nullptr;
         auto* search = namedItem(page, QStringLiteral("SettingsSearch"));
         QVERIFY(field && search);
         const auto width = [&] { return manager.tabAppearance().maximumTitleWidth; };
         const int other = manager.tabAppearance().maximumSidebarTitleWidth;
-        scrollTo(page, control);
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(field));
         QTRY_VERIFY(field->hasActiveFocus());
         const auto query = search->property("text").toString();
@@ -838,7 +850,7 @@ private slots:
         auto* view = page->window();
         const auto tab = f.tab(page);
         auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
-        auto* control = namedItem(page, QStringLiteral("SettingControl/tabs.maximumTitleWidth"));
+        auto* control = controlOf(page, QStringLiteral("tabs.maximumTitleWidth"));
         auto* field = control ? numberField(control) : nullptr;
         QQuickItem* slider = nullptr;
         if (control) for (auto* child : control->childItems()) if (child->property("visualPosition").isValid()) slider = child;
@@ -868,19 +880,19 @@ private slots:
         QTest::keyClick(view, Qt::Key_Up);
         QTRY_COMPARE(width(), 301);
         unchanged("step");
-        auto* handle = slider->property("handle").value<QQuickItem*>(); QVERIFY(handle);
-        const QPoint start = centre(handle);
+        // The slider begins at its value, as far as it reaches.
+        const QPoint start = slider->mapToScene(QPointF(slider->property("knobMiddle").toReal(), slider->height() / 2)).toPoint();
         QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, start);
         int last = width();
-        for (const int distance : {20, 60, 120}) {
+        for (const int distance : {10, 25, 40}) {
             QTest::mouseMove(view, start + QPoint(distance, 0));
             QTRY_VERIFY(width() > last);
             last = width();
-            QVERIFY(slider->property("pressed").toBool());
+            QVERIFY(slider->property("held").toBool());
             unchanged("dragging");
         }
-        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, start + QPoint(120, 0));
-        QTRY_VERIFY(!slider->property("pressed").toBool());
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, start + QPoint(40, 0));
+        QTRY_VERIFY(!slider->property("held").toBool());
         unchanged("release");
         QCOMPARE(field->property("value").toInt(), width());
     }
@@ -907,10 +919,10 @@ private slots:
         QCOMPARE(restored.model().tabs().size(), 1);
         QCOMPARE(restored.behavior().newTabPosition, NewTabPosition::Beginning);
         QCOMPARE(restored.behavior().revealDelayMs, 1100);
-        QTRY_COMPARE(namedItem(page, QStringLiteral("SettingControl/window.newTabPosition"))->property("currentValue").toInt(), int(NewTabPosition::Beginning));
-        QTRY_COMPARE(namedItem(page, QStringLiteral("SettingControl/window.revealDelayMs"))->property("displayText").toString(),
-                     QStringLiteral("1100 ms"));
-        QTRY_COMPARE(shownRows(page), allSettingKeys());
+        auto* position = controlOf(page, QStringLiteral("window.newTabPosition")); QVERIFY(position);
+        QCOMPARE(shownValue(position, openSetting(pageModel(page), QStringLiteral("window.newTabPosition"))).toInt(), int(NewTabPosition::Beginning));
+        auto* delay = controlOf(page, QStringLiteral("window.revealDelayMs")); QVERIFY(delay);
+        QCOMPARE(delay->property("displayText").toString(), QStringLiteral("1100 ms"));
         restored.showSettings(window);
         QCOMPARE(restored.model().tabs().size(), 1);
         QCOMPARE(namedItem(workspace.window(window)->contentItem(), QStringLiteral("SettingsPage")), page);
@@ -921,14 +933,13 @@ private slots:
     {
         QTest::addColumn<QString>("setting"); QTest::addColumn<bool>("host");
         // One setting for each kind of control; they share the write itself.
-        for (const auto* id : {"window.revealDuringDrag", "window.newTabPosition", "window.revealDelayMs", "tabs.maximumTitleWidth", "tabs.colors"})
+        for (const auto* id : {"window.revealDuringDrag", "window.newTabPosition", "window.revealDelayMs", "tabs.maximumTitleWidth"})
             for (const bool host : {false, true})
                 QTest::addRow("%s-%s", id, host ? "host" : "tab") << QString::fromLatin1(id) << host;
     }
     // The host may close the page's tab, or take the whole workspace and
-    // manager away, inside the notice of a setting edited on the page, the
-    // color list's apply included. The value is written once and the page
-    // goes without a crash.
+    // manager away, inside the notice of a setting edited on the page. The
+    // value is written once and the page goes without a crash.
     void settingNotificationsMayCloseThePageOrTheHost()
     {
         QFETCH(QString, setting); QFETCH(bool, host);
@@ -939,24 +950,16 @@ private slots:
         QPointer<QQuickItem> page = f.open(); QVERIFY(page);
         QPointer<QQuickWindow> view = page->window();
         QPointer<quick::SettingsPageModel> model = pageModel(page);
-        const auto entry = settingEntry(model, setting);
+        const auto entry = openSetting(model, setting);
         const int index = entry.value("setting").toInt();
         QVERIFY2(model->editable().at(index).toBool(), qPrintable(setting));
         const auto kind = entry.value("kind").toString();
-        QPointer<QQuickItem> control = namedItem(page, (kind == QStringLiteral("json") ? QStringLiteral("SettingApply/")
-            : QStringLiteral("SettingControl/")) + setting);
+        QPointer<QQuickItem> control = controlOf(page, setting);
         QVERIFY(control);
         const auto current = model->values().at(index);
         QVariant target;
         int choice = -1;
         if (kind == QStringLiteral("toggle")) target = !current.toBool();
-        else if (kind == QStringLiteral("json")) {
-            auto colors = f.manager->tabAppearance();
-            colors.colors = {colors.colors.first()};
-            colors.colors.first().id = QStringLiteral("safe-callback");
-            target = tabColorsText(colors);
-            QVERIFY(namedItem(page, QStringLiteral("SettingJson/") + setting)->setProperty("text", target));
-        }
         else if (kind == QStringLiteral("choice")) {
             const auto options = entry.value("choices").toList();
             for (int option = options.size() - 1; option >= 0 && choice < 0; --option)
@@ -986,12 +989,10 @@ private slots:
         if (kind == QStringLiteral("toggle")) {
             control->setProperty("checked", target);
             QVERIFY(QMetaObject::invokeMethod(control, "toggled"));
-        } else if (kind == QStringLiteral("json")) {
-            QVERIFY(QMetaObject::invokeMethod(control, "clicked"));
         } else if (kind == QStringLiteral("choice")) {
             QVERIFY(QMetaObject::invokeMethod(control, "activated", Q_ARG(int, choice)));
         } else {
-            QVERIFY(QMetaObject::invokeMethod(control, "edited", Q_ARG(double, target.toDouble())));
+            QVERIFY(QMetaObject::invokeMethod(numberField(control), "edited", Q_ARG(double, target.toDouble())));
         }
         QTRY_VERIFY(notices > 0);
         if (kind == QStringLiteral("integer") || kind == QStringLiteral("slider")) QCOMPARE(written.toDouble(), target.toDouble());
@@ -1046,10 +1047,9 @@ private slots:
         auto* view = page->window();
         auto* model = pageModel(page);
         auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
-        QTRY_VERIFY(rows->property("contentHeight").toReal() > rows->height());
         const auto values = model->values();
-        for (const auto* id : {"window.zenFullscreenMode", "window.revealDelayMs", "tabs.maximumTitleWidth", "window.revealDuringDrag"}) {
-            auto* control = namedItem(page, QStringLiteral("SettingControl/") + QLatin1String(id)); QVERIFY(control);
+        for (const auto* id : {"tabs.rowExpansion", "window.revealDelayMs", "tabs.maximumTitleWidth", "window.revealDuringDrag"}) {
+            auto* control = controlOf(page, QLatin1String(id)); QVERIFY(control);
             // The control sits mid-page, so one notch either way keeps it under the pointer.
             auto* content = rows->property("contentItem").value<QQuickItem*>();
             const qreal middle = control->mapToItem(content, QPointF()).y() - rows->height() / 2;
@@ -1071,8 +1071,7 @@ private slots:
             QCOMPARE(model->values(), values);
             QVERIFY2(!target->hasActiveFocus(), id);
         }
-        auto* delay = namedItem(page, QStringLiteral("SettingControl/window.revealDelayMs"));
-        scrollTo(page, delay);
+        auto* delay = controlOf(page, QStringLiteral("window.revealDelayMs"));
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(delay));
         QTRY_VERIFY(delay->hasActiveFocus());
         const int before = manager.behavior().revealDelayMs;

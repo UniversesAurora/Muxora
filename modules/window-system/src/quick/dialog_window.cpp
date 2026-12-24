@@ -32,15 +32,6 @@ QQuickItem* shadeOver(QWindow* owner)
     return shade;
 }
 
-// Rows and columns arrange their items before the next frame only, and until
-// then do not know how large they are. Items first, then what holds them.
-void arrange(QQuickItem* item)
-{
-    const auto children = item->childItems();
-    for (auto* child : children) arrange(child);
-    item->ensurePolished();
-}
-
 } // namespace
 
 DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<void()> finished, QObject* parent)
@@ -72,7 +63,7 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
     content_->setParentItem(window->contentItem());
     connect(window->contentItem(), &QQuickItem::widthChanged, content_, [this, window] { content_->setWidth(window->width()); });
     connect(window->contentItem(), &QQuickItem::heightChanged, content_, [this, window] { content_->setHeight(window->height()); });
-    arrange(content_);
+    arrangeItems(content_);
     // As large as the content needs, at least the requested size, centred on
     // the owner within its screen.
     // The window is larger than the card by the room for its shadow.

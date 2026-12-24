@@ -121,7 +121,16 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
 {
     using Kind = SettingDefinition::Kind;
     const auto category = u"terminal"_s;
-    settings.addCategory({category, QCoreApplication::translate("Muxora", "Terminal")});
+    const auto text = u"terminal/text"_s, colors = u"terminal/colors"_s, mouse = u"terminal/mouse"_s, notices = u"terminal/notices"_s,
+               programs = u"terminal/programs"_s, logs = u"terminal/logs"_s;
+    settings.addCategory({.id = category, .title = QCoreApplication::translate("Muxora", "Terminal"), .symbol = u"terminal"_s, .color = QColor(0x1c1c1e)});
+    settings.addCategory({.id = text, .title = QCoreApplication::translate("Muxora", "Text")});
+    settings.addCategory({.id = colors, .title = QCoreApplication::translate("Muxora", "Colors and cursor")});
+    settings.addCategory({.id = mouse, .title = QCoreApplication::translate("Muxora", "Mouse and clipboard")});
+    settings.addCategory({.id = notices, .title = QCoreApplication::translate("Muxora", "Notifications")});
+    settings.addCategory({.id = programs, .title = QCoreApplication::translate("Muxora", "Shells and servers")});
+    settings.addCategory({.id = logs, .title = QCoreApplication::translate("Muxora", "Logs")});
+    settings.addCategory({.id = u"terminal/restart"_s, .title = QCoreApplication::translate("Muxora", "After a restart")});
     settings.add({.category = category,
                   .id = u"terminal.defaultProfile"_s,
                   .title = QCoreApplication::translate("Muxora", "Default terminal"),
@@ -135,7 +144,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .title = QCoreApplication::translate("Muxora", "Offer the profiles of Windows Terminal"),
                   .description = QCoreApplication::translate("Muxora", "They are read from its settings, which are never changed."),
                   .defaultValue = false});
-    settings.add({.category = category,
+    settings.add({.category = programs,
                   .id = u"terminal.shellIntegration.enabled"_s,
                   .title = QCoreApplication::translate("Muxora", "Know the folder of the shell"),
                   .description = QCoreApplication::translate("Muxora", "Has shells tell which folder they are in, also on servers, so that a terminal split off starts there. For terminals opened from now on."),
@@ -154,19 +163,19 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .kind = Kind::Text,
                   .defaultValue = u"${profile}"_s,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = mouse,
                   .id = u"terminal.copyOnSelect"_s,
                   .title = QCoreApplication::translate("Muxora", "Selecting copies"),
                   .description = QCoreApplication::translate("Muxora", "Text goes to the clipboard as soon as it is selected."),
                   .defaultValue = true});
-    settings.add({.category = category,
+    settings.add({.category = mouse,
                   .id = u"terminal.rightClickBehavior"_s,
                   .title = QCoreApplication::translate("Muxora", "Right mouse button"),
                   .kind = Kind::Choice,
                   .defaultValue = u"paste"_s,
                   .choices = {{QCoreApplication::translate("Muxora", "Pastes"), u"paste"_s},
                               {QCoreApplication::translate("Muxora", "Opens a menu"), u"menu"_s}}});
-    settings.add({.category = category,
+    settings.add({.category = mouse,
                   .id = u"terminal.confirmMultilinePaste"_s,
                   .title = QCoreApplication::translate("Muxora", "Ask before pasting several lines"),
                   .description = QCoreApplication::translate("Muxora", "Only where the program would run them at once."),
@@ -185,7 +194,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .id = u"terminal.confirmOnKill"_s,
                   .title = QCoreApplication::translate("Muxora", "Ask before closing running programs"),
                   .defaultValue = true});
-    settings.add({.category = category,
+    settings.add({.category = notices,
                   .id = u"terminal.longCommandSeconds"_s,
                   .title = QCoreApplication::translate("Muxora", "Tell when a long command ends"),
                   .description = QCoreApplication::translate("Muxora", "Commands that ran at least this long call you if you are elsewhere. 0: never. The shell has to tell when commands start and end, as for the folder of the shell."),
@@ -195,12 +204,12 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .maximum = 86400,
                   .suffix = u" s"_s,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = notices,
                   .id = TerminalAttention::systemNotifications,
                   .title = QCoreApplication::translate("Muxora", "Show system notifications when terminals need you"),
                   .description = QCoreApplication::translate("Muxora", "Only when Muxora is in the background. The terminal bell has its own setting."),
                   .defaultValue = true});
-    settings.add({.category = category,
+    settings.add({.category = notices,
                   .id = u"terminal.bell"_s,
                   .title = QCoreApplication::translate("Muxora", "Bell of the terminal"),
                   .description = QCoreApplication::translate("Muxora", "In any case the terminal counts as one that needs you until you have been there."),
@@ -211,14 +220,14 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                               {QCoreApplication::translate("Muxora", "Flash the taskbar"), u"taskbar"_s},
                               {QCoreApplication::translate("Muxora", "Both"), u"both"_s}},
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = notices,
                   .id = u"terminal.allowProgramStatus"_s,
                   .title = QCoreApplication::translate("Muxora", "Programs may call you"),
                   .description = QCoreApplication::translate("Muxora", "Lets programs, also on servers, say that they wait, are done or have failed, and send notices."),
                   .defaultValue = true,
                   .perContent = true});
     const auto itself = [](const QString& name) { return SettingDefinition::Choice{name, name}; };
-    settings.add({.category = category,
+    settings.add({.category = programs,
                   .id = u"terminal.type"_s,
                   .title = QCoreApplication::translate("Muxora", "Terminal type on servers (TERM)"),
                   .description = QCoreApplication::translate("Muxora", "For old systems that do not know the usual one. For connections made from now on."),
@@ -229,7 +238,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                               itself(u"screen-256color"_s), itself(u"tmux-256color"_s)},
                   .otherText = true,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = programs,
                   .id = u"terminal.loginScript"_s,
                   .title = QCoreApplication::translate("Muxora", "Login script"),
                   .description = QCoreApplication::translate("Muxora", "Answers what a server asks after the login, one after the other: [{\"expect\": \"Choose a host\", \"send\": \"2\\n\"}]. What to expect is a regular expression, \\n is Enter, and a step with \"optional\": true may be left out. Anyone who can read the settings can read passwords in it."),
@@ -237,7 +246,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = QJsonArray(),
                   .jsonError = LoginScript::problem,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = programs,
                   .id = u"terminal.triggers"_s,
                   .title = QCoreApplication::translate("Muxora", "Triggers"),
                   .description = QCoreApplication::translate("Muxora", "What to do when a line of output matches a regular expression: [{\"match\": \"error: (.*)\", \"foreground\": \"red\", \"notify\": \"$1\"}]. \"foreground\" and \"background\" color what matched, \"send\" types text and \"command\" runs a command by its ID; $0 to $9 are what matched."),
@@ -245,27 +254,27 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = QJsonArray(),
                   .jsonError = Trigger::problem,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = logs,
                   .id = u"terminal.log.enabled"_s,
                   .title = QCoreApplication::translate("Muxora", "Keep a log of each terminal"),
                   .description = QCoreApplication::translate("Muxora", "Writes what terminals show to files, for those opened from now on. A command does it for a single one."),
                   .defaultValue = false,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = logs,
                   .id = u"terminal.log.path"_s,
                   .title = QCoreApplication::translate("Muxora", "Log file"),
                   .description = QCoreApplication::translate("Muxora", "In your documents unless the path is complete. ${profile}: the name of the terminal or server, ${host}: the server, ${date} and ${time}: when the log starts. A file that exists is never written over."),
                   .kind = Kind::Text,
                   .defaultValue = u"Muxora/${profile} ${date} ${time}.log"_s,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = programs,
                   .id = u"terminal.receiveFolder"_s,
                   .title = QCoreApplication::translate("Muxora", "Folder for files from sz"),
                   .description = QCoreApplication::translate("Muxora", "The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over."),
                   .kind = Kind::Text,
                   .defaultValue = QString(),
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = logs,
                   .id = u"terminal.log.format"_s,
                   .title = QCoreApplication::translate("Muxora", "Content of logs"),
                   .kind = Kind::Choice,
@@ -273,13 +282,13 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .choices = {{QCoreApplication::translate("Muxora", "The lines that are shown"), u"text"_s},
                               {QCoreApplication::translate("Muxora", "Everything the program writes, with control codes"), u"raw"_s}},
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = logs,
                   .id = u"terminal.log.timestamps"_s,
                   .title = QCoreApplication::translate("Muxora", "Time before each line of a log"),
                   .description = QCoreApplication::translate("Muxora", "Only for the lines that are shown."),
                   .defaultValue = false,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = colors,
                   .id = u"terminal.colorScheme"_s,
                   .title = QCoreApplication::translate("Muxora", "Colors of the terminal"),
                   .kind = Kind::Choice,
@@ -287,14 +296,14 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .choices = schemeChoices({}),
                   .otherText = true,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = colors,
                   .id = u"terminal.colorSchemes"_s,
                   .title = QCoreApplication::translate("Muxora", "Color schemes of your own"),
                   .description = QCoreApplication::translate("Muxora", "Written as in Windows Terminal, so that published schemes can be pasted: [{\"name\": \"Night\", \"background\": \"#101010\", \"foreground\": \"#d0d0d0\", \"red\": \"#ff6060\"}]."),
                   .kind = Kind::Json,
                   .defaultValue = QJsonArray(),
                   .jsonError = ColorScheme::problem});
-    settings.add({.category = category,
+    settings.add({.category = colors,
                   .id = u"terminal.cursorStyle"_s,
                   .title = QCoreApplication::translate("Muxora", "Cursor of the terminal"),
                   .description = QCoreApplication::translate("Muxora", "Until the program chooses one itself, as many shells do."),
@@ -304,19 +313,19 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                               {QCoreApplication::translate("Muxora", "Bar"), u"bar"_s},
                               {QCoreApplication::translate("Muxora", "Underline"), u"underline"_s}},
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = colors,
                   .id = u"terminal.cursorBlinking"_s,
                   .title = QCoreApplication::translate("Muxora", "Let the cursor of the terminal blink"),
                   .defaultValue = false,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = text,
                   .id = u"terminal.fontFamily"_s,
                   .title = QCoreApplication::translate("Muxora", "Terminal font"),
                   .description = QCoreApplication::translate("Muxora", "Font names, separated by commas. Missing characters come from the next one. Leave empty for the usual font."),
                   .kind = Kind::Text,
                   .defaultValue = QString(),
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = text,
                   .id = u"terminal.fontSize"_s,
                   .title = QCoreApplication::translate("Muxora", "Terminal font size"),
                   .kind = Kind::Real,
@@ -326,20 +335,20 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .decimals = 1,
                   .suffix = u" pt"_s,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = text,
                   .id = u"terminal.ligatures"_s,
                   .title = QCoreApplication::translate("Muxora", "Ligatures"),
                   .description = QCoreApplication::translate("Muxora", "Draws characters such as -> and != as one shape when the font has it."),
                   .defaultValue = false,
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = text,
                   .id = u"terminal.fontFeatures"_s,
                   .title = QCoreApplication::translate("Muxora", "Font features"),
                   .description = QCoreApplication::translate("Muxora", "OpenType features with their values, for example {\"ss01\": 1, \"calt\": 0}."),
                   .kind = Kind::Json,
                   .defaultValue = QJsonObject(),
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = text,
                   .id = u"terminal.antialiasingMode"_s,
                   .title = QCoreApplication::translate("Muxora", "Smoothing of terminal text"),
                   .kind = Kind::Choice,
@@ -348,7 +357,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                               {u"ClearType"_s, u"cleartype"_s},
                               {QCoreApplication::translate("Muxora", "None"), u"aliased"_s}},
                   .perContent = true});
-    settings.add({.category = category,
+    settings.add({.category = text,
                   .id = u"terminal.builtinGlyphs"_s,
                   .title = QCoreApplication::translate("Muxora", "Draw lines and blocks to fit"),
                   .description = QCoreApplication::translate("Muxora", "Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font."),

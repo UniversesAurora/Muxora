@@ -47,7 +47,7 @@ QString shown(const QJsonValue& value)
 
 void ConfigSync::declareSettings(SettingsRegistry& settings)
 {
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/config"_s,
                   .id = syncing,
                   .title = QCoreApplication::translate("Muxora", "Let other programs use the sessions"),
                   .description = QCoreApplication::translate("Muxora", "Writes them to ~/.ssh/muxora/config, so that ssh, scp, git or VS Code know them by their name. What is changed there comes back to Muxora. Passwords are never written."),

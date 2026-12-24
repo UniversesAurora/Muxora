@@ -138,11 +138,12 @@ private slots:
         QVERIFY(change(u"integer"_s, 6));
         QVERIFY(change(u"real"_s, 6.5));
         QVERIFY(change(u"text"_s, u"mine"_s));
-        QString message;
-        QVERIFY(described(u"json"_s).apply(u"{\"a\": 1}"_s, message));
+        const auto json = described(u"json"_s);
+        QVERIFY(json.problem(u"{\"a\": 1}"_s).isEmpty());
+        QVERIFY(json.write(u"{\"a\": 1}"_s));
         QCOMPARE(manager_->settings().value(u"json"_s), QJsonValue(QJsonObject{{u"a"_s, 1}}));
-        QVERIFY(!described(u"json"_s).apply(u"{\"a\": "_s, message));
-        QVERIFY(!message.isEmpty());
+        QVERIFY(!json.problem(u"{\"a\": "_s).isEmpty());
+        QVERIFY(!json.write(u"{\"a\": "_s));
         QCOMPARE(manager_->settings().value(u"json"_s), QJsonValue(QJsonObject{{u"a"_s, 1}}));
     }
 

@@ -164,24 +164,24 @@ QString patternsProblem(const QJsonValue& value)
 
 void ConfigEditor::declareSettings(SettingsRegistry& settings)
 {
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/config"_s,
                   .id = allowEditing,
                   .title = QCoreApplication::translate("Muxora", "Change hosts in the OpenSSH configuration"),
                   .description = QCoreApplication::translate("Muxora", "Lets you add, change, rename and delete them in the list of sessions. Only the lines concerned are written, in the file where the host is. Off: Muxora only reads these files."),
                   .defaultValue = false});
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/config"_s,
                   .id = confirmWrites,
                   .title = QCoreApplication::translate("Muxora", "Show changes to the OpenSSH configuration first"),
                   .description = QCoreApplication::translate("Muxora", "They are written once you have seen them. Deleting and undoing are always shown."),
                   .defaultValue = true});
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/config"_s,
                   .id = protectedFiles,
                   .title = QCoreApplication::translate("Muxora", "Configuration files that Muxora never writes to"),
                   .description = QCoreApplication::translate("Muxora", "For those that another program makes, for example [\"~/.ssh/ansible/*\"]. * stands for anything."),
                   .kind = SettingDefinition::Kind::Json,
                   .defaultValue = QJsonArray(),
                   .jsonError = patternsProblem});
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/config"_s,
                   .id = backupCount,
                   .title = QCoreApplication::translate("Muxora", "Backups of an SSH configuration"),
                   .description = QCoreApplication::translate("Muxora", "How many Muxora keeps of each file that it writes to."),

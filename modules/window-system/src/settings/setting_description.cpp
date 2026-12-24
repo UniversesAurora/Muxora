@@ -13,35 +13,42 @@
 namespace window_system {
 namespace {
 
+// The text of a value that is a list or an object, and the other way round.
+QString jsonText(const QJsonValue& value)
+{
+    const auto document = value.isArray() ? QJsonDocument(value.toArray()) : QJsonDocument(value.toObject());
+    return QString::fromUtf8(document.toJson()).trimmed();
+}
+
+QJsonValue fromJsonText(const QString& text)
+{
+    const auto document = QJsonDocument::fromJson(text.toUtf8());
+    if (document.isArray()) return document.array();
+    return document.isObject() ? QJsonValue(document.object()) : QJsonValue();
+}
+
 SettingDescription described(const SettingDefinition& setting, QPointer<SettingsRegistry> registry)
 {
     using Kind = SettingDescription::Kind;
     static constexpr Kind kinds[] = {Kind::Toggle, Kind::Choice, Kind::Integer, Kind::Real, Kind::Text, Kind::Json};
     SettingDescription result{setting.category, setting.id, setting.title, setting.description, kinds[int(setting.kind)]};
     for (const auto& choice : setting.choices) result.choices.append({choice.label, choice.value.toVariant()});
-    if (result.kind == Kind::Choice) result.defaultValue = setting.defaultValue.toVariant();
-    if (result.kind == Kind::Toggle) result.checkLabel = QCoreApplication::translate("WindowSystem", "On");
+    result.defaultValue = setting.defaultValue.toVariant();
     result.minimum = setting.minimum;
     result.maximum = setting.maximum;
     result.decimals = setting.decimals;
     result.suffix = setting.suffix;
     result.placeholder = setting.placeholder;
     if (result.kind == Kind::Json) {
-        result.applyLabel = QCoreApplication::translate("WindowSystem", "Apply");
-        result.read = [registry, id = setting.id]() -> QVariant {
-            if (!registry) return {};
-            const auto value = registry->value(id);
-            const auto document = value.isArray() ? QJsonDocument(value.toArray()) : QJsonDocument(value.toObject());
-            return QString::fromUtf8(document.toJson()).trimmed();
+        result.defaultValue = jsonText(setting.defaultValue);
+        result.read = [registry, id = setting.id] { return registry ? QVariant(jsonText(registry->value(id))) : QVariant(); };
+        result.problem = [registry, id = setting.id](const QString& text) {
+            QString error;
+            if (!registry || registry->accepts(id, fromJsonText(text), &error)) return QString();
+            return error.isEmpty() ? QCoreApplication::translate("WindowSystem", "This is not valid.") : error;
         };
-        result.apply = [registry, id = setting.id](const QString& text, QString& message) {
-            const auto document = QJsonDocument::fromJson(text.toUtf8());
-            const auto value = document.isArray() ? QJsonValue(document.array()) : QJsonValue(document.object());
-            message.clear();
-            const bool done = !document.isNull() && registry && registry->setValue(id, value, &message);
-            if (done) message = QCoreApplication::translate("WindowSystem", "Applied.");
-            else if (message.isEmpty()) message = QCoreApplication::translate("WindowSystem", "Not changed: this is not valid.");
-            return done;
+        result.write = [registry, id = setting.id](const QVariant& text) {
+            return registry && registry->setValue(id, fromJsonText(text.toString()));
         };
         return result;
     }
@@ -57,14 +64,25 @@ SettingDescription described(const SettingDefinition& setting, QPointer<Settings
 QVector<SettingCategory> settingCategories(WindowManager* manager)
 {
     QVector<SettingCategory> result;
-    if (TranslationManager::applicationInstance()) result.append({QStringLiteral("application"), QCoreApplication::translate("WindowSystem", "Application")});
-    if (InterfaceAppearanceController::applicationInstance()) result.append({QStringLiteral("interface"), QCoreApplication::translate("WindowSystem", "Interface")});
+    const auto page = [&](const QString& id, const QString& title, const QString& symbol, const QColor& color) {
+        result.append({.id = id, .title = title, .symbol = symbol, .color = color});
+    };
+    const QColor gray(0x8e8e93), blue(0x3b86f3);
+    if (TranslationManager::applicationInstance())
+        page(QStringLiteral("application"), QCoreApplication::translate("WindowSystem", "General"), QStringLiteral("settings"), gray);
+    if (InterfaceAppearanceController::applicationInstance())
+        page(QStringLiteral("interface"), QCoreApplication::translate("WindowSystem", "Appearance"), QStringLiteral("appearance"), blue);
     result += manager->settings().categories();
-    result.append({QStringLiteral("window"), QCoreApplication::translate("WindowSystem", "Window")});
-    result.append({QStringLiteral("window/drag"), QCoreApplication::translate("WindowSystem", "Dragging")});
-    result.append({QStringLiteral("window/display"), QCoreApplication::translate("WindowSystem", "Visibility")});
-    result.append({QStringLiteral("window/tabs"), QCoreApplication::translate("WindowSystem", "Tab appearance")});
-    result.append({QStringLiteral("window/tabs/sticky"), QCoreApplication::translate("WindowSystem", "Sticky tabs")});
+    page(QStringLiteral("tabs"), QCoreApplication::translate("WindowSystem", "Tabs"), QStringLiteral("tabs"), QColor(0xaf52de));
+    result.append({.id = QStringLiteral("tabs/content"), .title = QCoreApplication::translate("WindowSystem", "Content")});
+    result.append({.id = QStringLiteral("tabs/rows"), .title = QCoreApplication::translate("WindowSystem", "Rows")});
+    result.append({.id = QStringLiteral("tabs/titles"), .title = QCoreApplication::translate("WindowSystem", "Long titles")});
+    result.append({.id = QStringLiteral("tabs/sticky"), .title = QCoreApplication::translate("WindowSystem", "Sticky tabs")});
+    page(QStringLiteral("window"), QCoreApplication::translate("WindowSystem", "Windows"), QStringLiteral("window"), blue);
+    result.append({.id = QStringLiteral("window/drag"), .title = QCoreApplication::translate("WindowSystem", "Dragging")});
+    result.append({.id = QStringLiteral("window/bars"), .title = QCoreApplication::translate("WindowSystem", "Shown in this window"),
+        .description = QCoreApplication::translate("WindowSystem", "Saved with the layout. Zen mode hides all of them for as long as it lasts.")});
+    result.append({.id = QStringLiteral("window/display"), .title = QCoreApplication::translate("WindowSystem", "Visibility")});
     return result;
 }
 
@@ -97,8 +115,10 @@ QVector<SettingDescription> describeSettings(WindowManager* manager, const std::
                 return appearance->setAppearance(next);
             };
         };
+        const InterfaceAppearance usual;
         SettingDescription family{QStringLiteral("interface"), QStringLiteral("workbench.fontFamily"), QCoreApplication::translate("WindowSystem", "Interface font"),
             QCoreApplication::translate("WindowSystem", "Font names, separated by commas. Missing characters use the next font in the list. Leave empty to use the default fonts."), Kind::Text};
+        family.defaultValue = usual.fontFamily;
         family.maximumLength = InterfaceAppearance::maximumFamilyText;
         family.placeholder = QStringLiteral("Segoe UI, Microsoft YaHei, sans-serif");
         family.read = [appearance] { return appearance ? QVariant(appearance->appearance().fontFamily) : QVariant(); };
@@ -107,6 +127,7 @@ QVector<SettingDescription> describeSettings(WindowManager* manager, const std::
 
         SettingDescription size{QStringLiteral("interface"), QStringLiteral("workbench.fontSize"), QCoreApplication::translate("WindowSystem", "Interface font size"),
             QCoreApplication::translate("WindowSystem", "Text size before interface scaling. Terminal and editor fonts have their own settings."), Kind::Integer};
+        size.defaultValue = usual.fontSize;
         size.minimum = InterfaceAppearance::minimumFontSize;
         size.maximum = InterfaceAppearance::maximumFontSize;
         size.suffix = QStringLiteral(" px");
@@ -116,6 +137,7 @@ QVector<SettingDescription> describeSettings(WindowManager* manager, const std::
 
         SettingDescription zoom{QStringLiteral("interface"), QStringLiteral("window.zoomLevel"), QCoreApplication::translate("WindowSystem", "Interface scale"),
             QCoreApplication::translate("WindowSystem", "Resize text, icons and controls in all windows. Changes take effect immediately."), Kind::Real};
+        zoom.defaultValue = interfaceScaleForZoom(usual.zoomLevel) * 100;
         zoom.minimum = interfaceScaleForZoom(InterfaceAppearance::minimumZoomLevel) * 100;
         zoom.maximum = interfaceScaleForZoom(InterfaceAppearance::maximumZoomLevel) * 100;
         zoom.step = 10;
@@ -129,29 +151,16 @@ QVector<SettingDescription> describeSettings(WindowManager* manager, const std::
         result.append(std::move(zoom));
     }
 
-    QVector<SettingDescription> window;
     for (const auto& setting : manager->settings().definitions()) {
         auto row = described(setting, &manager->settings());
-        if (!setting.category.startsWith("window")) {
-            result.append(std::move(row));
-            continue;
-        }
-        if (setting.id.startsWith("tabs.")) {
-            row.checkLabel = row.title;
-            describeTabControl(row, manager);
-        }
+        describeTabControl(row, manager);
         if (setting.id == "window.revealDelayMs") {
             row.step = 100;
             row.enabled = [owner] { return owner->behavior().revealDuringDrag; };
         }
-        if (setting.id == "window.revealDuringDrag") row.checkLabel = QCoreApplication::translate("WindowSystem", "Bring an obscured target window forward on hover");
-        if (setting.id == "window.hideSingleTabWorkbench") row.checkLabel = QCoreApplication::translate("WindowSystem", "Hide the tab bar when a workbench window has one tab");
-        if (setting.id == "window.hideSingleTabFloating") row.checkLabel = QCoreApplication::translate("WindowSystem", "Hide the tab bar when a floating window has one tab");
-        if (setting.id == "window.hideToolbarOptionsWhenLocked") row.checkLabel = QCoreApplication::translate("WindowSystem", "Hide toolbar options when locked with no overflow");
-        window.append(std::move(row));
-        if (setting.id == "window.zenFullscreenMode") window += describeViewSettings(manager, currentWindow);
+        result.append(std::move(row));
     }
-    result += window;
+    result += describeViewSettings(manager, currentWindow);
     return result;
 }
 

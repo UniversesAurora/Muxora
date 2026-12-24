@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickItem>
 #include <array>
 
 void qml_register_types_WindowSystem_Internal();
@@ -39,6 +40,14 @@ void setControlLook(const Theme& theme)
     const InterfaceAppearance usual;
     const double text = appearance ? double(appearance->appearance().fontSize) / usual.fontSize : 1;
     glass_ui::setLook(sceneEngine(), {theme.surface.lightnessF() < 0.5, theme.accent, QGuiApplication::font(), interfaceScale() * text});
+}
+
+void arrangeItems(QQuickItem* item)
+{
+    // Items first, then what holds them.
+    const auto children = item->childItems();
+    for (auto* child : children) arrangeItems(child);
+    item->ensurePolished();
 }
 
 QQmlComponent& sceneComponent(SceneComponent kind)

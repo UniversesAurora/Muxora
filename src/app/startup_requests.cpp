@@ -25,7 +25,7 @@ const QString restoreWithRequests = u"workbench.restoreSessionsWithRequests"_s;
 
 void StartupRequests::declareSettings(SettingsRegistry& settings)
 {
-    settings.add({.category = u"terminal"_s,
+    settings.add({.category = u"terminal/restart"_s,
                   .id = restoreWithRequests,
                   .title = QCoreApplication::translate("Muxora", "Also open the windows of the last time when started to open something"),
                   .description = QCoreApplication::translate("Muxora", "When the command line names a server, a profile or a directory."),

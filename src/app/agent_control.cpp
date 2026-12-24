@@ -25,19 +25,19 @@ const auto onDemand = u"onDemand"_s;
 
 void AgentControl::declareSettings(SettingsRegistry& settings)
 {
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/keys"_s,
                   .id = enabled,
                   .title = QCoreApplication::translate("Muxora", "Let other programs use the keys in Muxora"),
                   .description = QCoreApplication::translate("Muxora", "For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins once you allow it. The keys stay in Muxora; those with a passphrase cannot be used."),
                   .defaultValue = false});
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/keys"_s,
                   .id = start,
                   .title = QCoreApplication::translate("Muxora", "Start the Muxora SSH agent"),
                   .kind = SettingDefinition::Kind::Choice,
                   .defaultValue = atLogin,
                   .choices = {{QCoreApplication::translate("Muxora", "When you log in to the computer"), atLogin},
                               {QCoreApplication::translate("Muxora", "When ssh needs a key"), onDemand}}});
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/keys"_s,
                   .id = KeyApprovals::askSetting,
                   .title = QCoreApplication::translate("Muxora", "Before other programs use a key in Muxora"),
                   .description = QCoreApplication::translate("Muxora", "A program is the terminal or the editor that ssh runs in. A server that uses your keys through agent forwarding is asked about by itself, and only for that connection."),
@@ -47,7 +47,7 @@ void AgentControl::declareSettings(SettingsRegistry& settings)
                               {QCoreApplication::translate("Muxora", "Ask once for each key"), QString(KeyApprovals::forKey)},
                               {QCoreApplication::translate("Muxora", "Ask every time"), QString(KeyApprovals::always)},
                               {QCoreApplication::translate("Muxora", "Don't ask, notify me afterwards"), QString(KeyApprovals::never)}}});
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/keys"_s,
                   .id = KeyApprovals::durationSetting,
                   .title = QCoreApplication::translate("Muxora", "Once allowed, don't ask again"),
                   .kind = SettingDefinition::Kind::Choice,

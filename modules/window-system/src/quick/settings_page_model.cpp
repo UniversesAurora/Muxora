@@ -5,126 +5,127 @@
 #include <window_system/interface_appearance.hpp>
 #include <window_system/localization.hpp>
 #include <window_system/window_manager.hpp>
+#include <QClipboard>
 #include <QCoreApplication>
+#include <QGuiApplication>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QPointer>
 #include <QQuickItem>
 #include <algorithm>
+#include <ranges>
 
 namespace window_system::quick {
 namespace {
 
-bool matches(const QString& haystack, const QString& query)
-{
-    const QString folded = haystack.toCaseFolded();
-    const auto terms = query.simplified().toCaseFolded().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    return std::all_of(terms.cbegin(), terms.cend(), [&folded](const QString& term) { return folded.contains(term); });
-}
-
-bool within(const QString& category, const QString& section)
-{
-    return category == section || category.startsWith(section + QLatin1Char('/'));
-}
+QString pageId(const QString& category) { return category.section(QLatin1Char('/'), 0, 0); }
 
 QVariantMap describe(const SettingDescription& setting, int index)
 {
     QVariantList choices;
     for (const auto& choice : setting.choices)
-        choices.append(QVariantMap{{"label", choice.label}, {"value", choice.value},
-            {"isDefault", setting.defaultValue.isValid() && choice.value == setting.defaultValue}});
+        choices.append(QVariantMap{{"label", choice.label}, {"value", choice.value}});
     static const char* kinds[] = {"toggle", "choice", "integer", "real", "text", "slider", "json"};
-    return {{"type", "setting"}, {"setting", index}, {"id", setting.id}, {"category", setting.category},
-        {"title", setting.title}, {"description", setting.description}, {"kind", kinds[int(setting.kind)]},
-        {"checkLabel", setting.checkLabel}, {"choices", choices}, {"minimum", setting.minimum}, {"maximum", setting.maximum},
+    // What a JSON text may hold is explained where it is written.
+    return {{"setting", index}, {"id", setting.id}, {"title", setting.title},
+        {"description", setting.kind == SettingDescription::Kind::Json ? QString() : setting.description},
+        {"kind", kinds[int(setting.kind)]}, {"choices", choices}, {"minimum", setting.minimum}, {"maximum", setting.maximum},
         {"step", setting.step}, {"decimals", setting.decimals}, {"suffix", setting.suffix},
-        {"sliderMaximum", setting.sliderMaximum}, {"maximumLength", setting.maximumLength}, {"placeholder", setting.placeholder},
-        {"applyLabel", setting.applyLabel}};
+        {"sliderMaximum", setting.sliderMaximum}, {"maximumLength", setting.maximumLength}, {"placeholder", setting.placeholder}};
 }
 
 } // namespace
 
 SettingsPageModel::SettingsPageModel(QVector<SettingCategory> categories, QVector<SettingDescription> settings,
-                                     const Theme& theme, QObject* parent)
-    : QObject(parent), categories_(std::move(categories)), settings_(std::move(settings)),
-      style_(new SettingsStyle(theme, this))
+                                     OpenDialog openDialog, QObject* parent)
+    : QObject(parent), parts_(std::move(categories)), settings_(std::move(settings)), openDialog_(std::move(openDialog))
 {
-    // Page order: each category's heading, then its own settings.
-    for (const auto& category : std::as_const(categories_)) {
-        entries_.append(QVariantMap{{"type", "heading"}, {"category", category.id}, {"title", category.title},
-            {"depth", int(category.id.count(QLatin1Char('/')))}});
-        for (int index = 0; index < settings_.size(); ++index) if (settings_.at(index).category == category.id)
-            entries_.append(describe(settings_.at(index), index));
-    }
-    // A setting is found by its title, description, ID and the titles of
-    // the categories it belongs to.
-    for (const auto& setting : std::as_const(settings_)) {
-        QString titles;
-        for (const auto& category : std::as_const(categories_))
-            if (within(setting.category, category.id)) titles += category.title + QLatin1Char(' ');
-        searchable_.append(titles + setting.title + QLatin1Char(' ') + setting.id + QLatin1Char(' ') + setting.description);
-    }
-    if (!categories_.isEmpty()) current_ = categories_.first().id;
+    std::ranges::copy_if(parts_, std::back_inserter(pages_), [](const auto& category) { return !category.id.contains(QLatin1Char('/')); });
+    Q_ASSERT(std::ranges::all_of(settings_, [this](const auto& setting) { return std::ranges::find(parts_, setting.category, &SettingCategory::id) != parts_.end(); }));
     refresh();
-    search({});
+    if (!pages_.isEmpty()) open(0);
 }
 
-QVariantList SettingsPageModel::categories() const
+QVariantList SettingsPageModel::pages() const
 {
     QVariantList result;
-    for (const auto& category : categories_) {
-        bool shown = false;
-        for (int index = 0; index < settings_.size() && !shown; ++index)
-            shown = within(settings_.at(index).category, category.id) && shown_.value(index).toBool();
-        result.append(QVariantMap{{"id", category.id}, {"title", category.title},
-            {"depth", int(category.id.count(QLatin1Char('/')))}, {"shown", shown}});
-    }
+    for (const auto& page : pages_)
+        result.append(QVariantMap{{"id", page.id}, {"title", page.title}, {"symbol", page.symbol}, {"color", page.color}});
     return result;
 }
 
-QString SettingsPageModel::results() const
+int SettingsPageModel::pageOf(const SettingDescription& setting) const
 {
-    return count_ ? QCoreApplication::translate("WindowSystem", "%n settings", nullptr, count_)
-                  : QCoreApplication::translate("WindowSystem", "No matching settings");
+    return int(std::ranges::find(pages_, pageId(setting.category), &SettingCategory::id) - pages_.begin());
 }
 
-void SettingsPageModel::setCurrent(const QString& category)
+void SettingsPageModel::show(int page)
 {
-    if (current_ == category) return;
-    current_ = category;
+    if (page == current_) return;
+    current_ = page;
+    sections_.clear();
+    for (const auto& part : std::as_const(parts_)) {
+        if (pageId(part.id) != pages_.at(page).id) continue;
+        QVariantList settings;
+        for (int index = 0; index < settings_.size(); ++index)
+            if (settings_.at(index).category == part.id) settings.append(describe(settings_.at(index), index));
+        if (settings.isEmpty()) continue;
+        // The page has its title above already.
+        const bool section = part.id != pages_.at(page).id;
+        sections_.append(QVariantMap{{"title", section ? part.title : QString()}, {"description", part.description}, {"settings", settings}});
+    }
+}
+
+void SettingsPageModel::open(int page)
+{
+    Q_ASSERT(page >= 0 && page < pages_.size());
+    if (page == current_) return;
+    visited_.resize(++at_);
+    visited_.append(page);
+    show(page);
     emit currentChanged();
 }
 
-QString SettingsPageModel::pageTitle() const { return QCoreApplication::translate("WindowSystem", "Settings"); }
-QString SettingsPageModel::pageDescription() const
+void SettingsPageModel::reveal(int setting)
 {
-    return QCoreApplication::translate("WindowSystem", "Changes take effect immediately. Window behavior is saved with the workspace layout.");
+    open(pageOf(settings_.at(setting)));
+    emit revealed(setting);
 }
-QString SettingsPageModel::searchPlaceholder() const
+
+void SettingsPageModel::goBack()
 {
-    return QCoreApplication::translate("WindowSystem", "Search setting names, descriptions, or IDs…");
+    if (!canGoBack()) return;
+    show(visited_.at(--at_));
+    emit currentChanged();
+}
+
+void SettingsPageModel::goForward()
+{
+    if (!canGoForward()) return;
+    show(visited_.at(++at_));
+    emit currentChanged();
 }
 
 void SettingsPageModel::search(const QString& query)
 {
-    query_ = query;
-    shown_.clear();
-    count_ = 0;
-    for (const auto& text : std::as_const(searchable_)) {
-        const bool shown = matches(text, query_);
-        shown_.append(shown);
-        count_ += shown ? 1 : 0;
+    const auto words = query.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    results_.clear();
+    for (int index = 0; !words.isEmpty() && index < settings_.size(); ++index) {
+        const auto& setting = settings_.at(index);
+        QStringList place{pages_.at(pageOf(setting)).title};
+        if (const auto part = std::ranges::find(parts_, setting.category, &SettingCategory::id); part->id != pageId(part->id)) place << part->title;
+        const QString text = place.join(QLatin1Char(' ')) + QLatin1Char(' ') + setting.title + QLatin1Char(' ') + setting.id + QLatin1Char(' ') + setting.description;
+        if (std::ranges::all_of(words, [&](const QString& word) { return text.contains(word, Qt::CaseInsensitive); }))
+            results_.append(QVariantMap{{"setting", index}, {"title", setting.title}, {"place", place.join(QStringLiteral(" › "))}});
     }
-    emit filterChanged();
+    emit resultsChanged();
 }
 
 void SettingsPageModel::write(int setting, const QVariant& value)
 {
-    if (setting < 0 || setting >= settings_.size()) return;
     const auto& description = settings_.at(setting);
     if (description.enabled && !description.enabled()) return;
     if (value == values_.value(setting)) return;
-    if (!description.write) return refresh();
     // The host may close the page, or take the whole workspace away, in the
     // notice of the change. QML cannot delete a control inside its own signal
     // handler, so the write waits until the handler has returned.
@@ -136,27 +137,32 @@ void SettingsPageModel::write(int setting, const QVariant& value)
     }, Qt::QueuedConnection);
 }
 
-void SettingsPageModel::apply(int setting, const QString& text)
+void SettingsPageModel::edit(int setting)
 {
-    if (setting < 0 || setting >= settings_.size() || !settings_.at(setting).apply) return;
     const auto& description = settings_.at(setting);
-    if (description.enabled && !description.enabled()) return;
-    // As write(): the host may take the page away in the notice.
-    QMetaObject::invokeMethod(this, [this, setting, apply = description.apply, text] {
-        const QPointer<SettingsPageModel> self(this);
-        QString message;
-        const bool done = apply(text, message);
-        if (!self) return;
-        refresh();
-        emit applied(setting, done, message);
-    }, Qt::QueuedConnection);
+    const auto text = QStringLiteral("text");
+    DialogRequest request;
+    request.name = QStringLiteral("SettingDialog");
+    request.title = description.title;
+    request.text = description.description;
+    request.fields = {{.id = text, .kind = DialogField::Kind::Lines, .value = description.read()}};
+    request.acceptText = QCoreApplication::translate("WindowSystem", "Save");
+    request.minimumSize = {560, 460};
+    request.problem = [problem = description.problem, text](const QVariantMap& values) { return problem(values.value(text).toString()); };
+    request.accepted = [write = description.write, text](const QVariantMap& values) { write(values.value(text)); };
+    openDialog_(std::move(request));
 }
+
+void SettingsPageModel::arrange(QQuickItem* item) const { arrangeItems(item); }
+bool SettingsPageModel::isDefault(int setting) const { return values_.at(setting) == settings_.at(setting).defaultValue; }
+void SettingsPageModel::reset(int setting) { write(setting, settings_.at(setting).defaultValue); }
+void SettingsPageModel::copyId(int setting) const { QGuiApplication::clipboard()->setText(settings_.at(setting).id); }
 
 void SettingsPageModel::refresh()
 {
     QVariantList values, editable;
     for (const auto& setting : std::as_const(settings_)) {
-        values.append(setting.read ? setting.read() : QVariant());
+        values.append(setting.read());
         editable.append(!setting.enabled || setting.enabled());
     }
     if (values == values_ && editable == editable_) return;
@@ -175,7 +181,10 @@ QQuickItem* createSettingsContent(WindowManager& manager, const TabOptions& opti
         const auto* group = model.group(model.groupForTab(model.tabForPane(pane)));
         return group ? group->windowId : WindowId{};
     };
-    auto* model = new SettingsPageModel(settingCategories(&manager), describeSettings(&manager, currentWindow), manager.interfaceTheme());
+    auto* model = new SettingsPageModel(settingCategories(&manager), describeSettings(&manager, currentWindow),
+        [owner = QPointer<WindowManager>(&manager), currentWindow](DialogRequest request) {
+            if (owner) owner->openDialog(currentWindow(), std::move(request));
+        });
     auto* view = qobject_cast<QQuickItem*>(sceneComponent(SceneComponent::SettingsPage)
         .createWithInitialProperties({{"page", QVariant::fromValue(model)}}));
     Q_ASSERT(view);
@@ -188,10 +197,7 @@ QQuickItem* createSettingsContent(WindowManager& manager, const TabOptions& opti
     if (auto* translations = TranslationManager::applicationInstance())
         QObject::connect(translations, &TranslationManager::requestedLanguageChanged, model, &SettingsPageModel::refresh);
     if (auto* appearance = InterfaceAppearanceController::applicationInstance())
-        QObject::connect(appearance, &InterfaceAppearanceController::appearanceChanged, model, [model, owner = QPointer<WindowManager>(&manager)] {
-            if (owner) model->style()->setTheme(owner->interfaceTheme());
-            model->refresh();
-        });
+        QObject::connect(appearance, &InterfaceAppearanceController::appearanceChanged, model, &SettingsPageModel::refresh);
     return view;
 }
 

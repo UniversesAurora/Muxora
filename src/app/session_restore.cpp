@@ -26,7 +26,7 @@ const QString progress = u"sessions.restore"_s;
 
 void SessionRestore::declareSettings(SettingsRegistry& settings)
 {
-    settings.add({.category = u"terminal"_s,
+    settings.add({.category = u"terminal/restart"_s,
                   .id = restoreSessions,
                   .title = QCoreApplication::translate("Muxora", "After a restart"),
                   .description = QCoreApplication::translate("Muxora", "Connections are made anew: what ran in a terminal is not there any more."),
@@ -37,7 +37,7 @@ void SessionRestore::declareSettings(SettingsRegistry& settings)
                               {QCoreApplication::translate("Muxora", "Start with an empty window"), u"none"_s}}});
     // Hundreds of logins at once would slow down each other and the interface,
     // and OpenSSH refuses some of those beyond ten that have not logged in.
-    settings.add({.category = u"terminal"_s,
+    settings.add({.category = u"terminal/restart"_s,
                   .id = atATime,
                   .title = QCoreApplication::translate("Muxora", "Terminals that connect at the same time after a restart"),
                   .kind = SettingDefinition::Kind::Integer,

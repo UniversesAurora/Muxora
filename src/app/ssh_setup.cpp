@@ -47,7 +47,11 @@ const auto displayProgram = u"x11.program"_s;
 void SshSetup::declareSettings(SettingsRegistry& settings)
 {
     const auto category = u"ssh"_s;
-    settings.addCategory({category, u"SSH"_s});
+    const auto graphical = u"ssh/x11"_s;
+    settings.addCategory({.id = category, .title = u"SSH"_s, .symbol = u"server"_s, .color = QColor(0x34c759)});
+    settings.addCategory({.id = u"ssh/keys"_s, .title = QCoreApplication::translate("Muxora", "Keys and agent")});
+    settings.addCategory({.id = u"ssh/config"_s, .title = QCoreApplication::translate("Muxora", "OpenSSH configuration")});
+    settings.addCategory({.id = graphical, .title = QCoreApplication::translate("Muxora", "Graphical programs")});
     settings.add({.category = category,
                   .id = askForNewHosts,
                   .title = QCoreApplication::translate("Muxora", "Ask before trusting a new server"),
@@ -88,16 +92,16 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = QString(),
                   .perContent = true});
     KeysPage::declareSettings(settings);
-    ConfigEditor::declareSettings(settings);
     ConfigSync::declareSettings(settings);
+    ConfigEditor::declareSettings(settings);
     AgentControl::declareSettings(settings);
-    settings.add({.category = category,
+    settings.add({.category = graphical,
                   .id = display,
                   .title = QCoreApplication::translate("Muxora", "X server for graphical programs"),
                   .description = QCoreApplication::translate("Muxora", "Its address, such as “localhost:0”. Empty: one that is running, or else VcXsrv, which is started when a program needs it. Used by servers with ForwardX11 in their configuration."),
                   .kind = SettingDefinition::Kind::Text,
                   .defaultValue = QString()});
-    settings.add({.category = category,
+    settings.add({.category = graphical,
                   .id = displayProgram,
                   .title = QCoreApplication::translate("Muxora", "Path of VcXsrv"),
                   .description = QCoreApplication::translate("Muxora", "Empty: where it is usually installed. When it starts, Windows may ask whether others in the network may reach it; it works without that."),

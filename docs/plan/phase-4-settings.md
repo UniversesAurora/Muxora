@@ -12,29 +12,25 @@
 
 ## 4.1 设置注册表的其余部分
 
-`window_system/settings_registry.hpp` 里的 `SettingsRegistry` 由 `WindowManager::settings()` 给出：应用声明设置，设置页列出它们，`src/app/user_preferences.cpp` 让它们和 `settings.json` 保持一致。还缺：
-
-1. 类型：字符串列表、颜色。有设置要用时再加。
-2. 单独恢复默认值。
+`window_system/settings_registry.hpp` 里的 `SettingsRegistry` 由 `WindowManager::settings()` 给出：应用声明设置，设置页列出它们，`src/app/user_preferences.cpp` 让它们和 `settings.json` 保持一致。还缺的类型：字符串列表、颜色。有设置要用时再加。
 
 ---
 
 ## 4.3 设置页由声明生成
 
-> 界面规格以 [界面设计规范 §4.9](../design/ui-design-system.md#49-设置页参照-vs-code-设置编辑器) 为准，并遵守 [界面标准](../plan.md#界面标准)。注意规范要求设置 ID 不在每行常驻显示（放进齿轮菜单），控件放在说明下方。
+界面见 [界面设计规范 §4.9](../design/ui-design-system.md#49-设置页)。
 
-**现状**：`settings/setting_description.cpp` 从注册表生成描述，`quick/settings_page_model.cpp` 是模型，`quick/SettingsPageView.qml` 按类型（开关、选项、整数、小数、文字、JSON）生成控件，控件的对象名是 `SettingControl/<设置 ID>`。
+**现状**：`settings/setting_description.cpp` 从注册表生成描述，`quick/settings_page_model.cpp` 是模型，`quick/SettingsPageView.qml` 是页面，`quick/SettingRow.qml` 按类型生成控件，控件的对象名是 `SettingControl/<设置 ID>`。
 
 **实现**：
 
-1. 补上缺的控件：字符串列表（添加、删除）、颜色（跟 4.1 的新类型一起）；JSON 失焦时校验。
+1. 补上缺的控件：字符串列表（添加、删除）、颜色（跟 4.1 的新类型一起）。
 2. 有特殊交互的设置可以注册自己的控件，设置页优先用它；[代理的状态和“启动”按钮](phase-7-terminal-and-sessions.md#714-muxora-ssh-代理的界面) 也这样放进来。
-3. 修改过的行有标记，行尾齿轮按钮菜单：“重置此设置”“复制设置 ID”“复制为 JSON”。有了修改标记和重置之后，删掉说明里“默认隐藏”“默认开启”这类写默认值的句子。
-4. 搜索：普通文字匹配标题、说明、ID、标签；`@modified` 只显示修改过的；`@id:<前缀>`；`@tag:<标签>`。保留分类树、点击定位和随滚动同步的现有行为。
-5. 顶部增加“打开 settings.json”按钮，由宿主决定打开方式。
-6. 注册表增删设置（例如 Lua 重载）时，设置页增量更新对应行，不重建整页；滚动位置和搜索词保留。
+3. 能只看改过的设置。能看出哪些改过以后，删掉说明里“默认隐藏”“默认开启”这类写默认值的句子。
+4. 增加打开 `settings.json` 的入口，由宿主决定打开方式。
+5. 注册表增删设置（例如 Lua 重载）时，设置页跟着更新，滚动位置和搜索词保留。
 
-**测试**（`quick-settings`、`setting-description`）：每种控件类型修改后注册表值正确；外部修改注册表后控件同步；`@modified` 过滤；重置；新增和删除设置时页面增量更新。
+**测试**（`quick-settings`、`setting-descriptions`）：新的控件类型修改后注册表值正确，外部修改后控件同步；只看改过的；新增和删除设置时页面更新。
 
 ---
 

@@ -13,24 +13,23 @@ class WindowManager;
 struct TabAppearance;
 
 // One built-in setting as a settings page lists it, independent of the
-// presentation. The control follows the kind (settings design §3): a check
-// box, a drop-down marking the default, a number box with an optional unit,
-// a text field, a slider over the common part of a number's range next to a
-// number box for all of it, or a JSON text applied with a button.
+// presentation. The control follows the kind (settings design §3): a switch,
+// a pop-up button, a number box with an optional unit, a text field, a slider
+// over the common part of a number's range next to a number box for all of
+// it, or a button that opens a JSON text.
 struct SettingDescription {
     enum class Kind { Toggle, Choice, Integer, Real, Text, IntegerSlider, Json };
     struct Choice {
         QString label;
         QVariant value;
     };
-    QString category; // A category ID; "parent/child" nests.
-    QString id;       // The setting's stable ID, shown under the row.
+    QString category; // The ID of a page or section.
+    QString id;       // The setting's stable ID.
     QString title;
     QString description;
     Kind kind = Kind::Toggle;
-    QString checkLabel;      // Toggle: the text beside the check box.
     QVector<Choice> choices; // Choice
-    QVariant defaultValue;   // Choice: the marked entry; none when invalid.
+    QVariant defaultValue;
     double minimum = 0, maximum = 0, step = 1;
     int decimals = 0;        // Real
     QString suffix;          // Number boxes: a unit such as " px".
@@ -42,10 +41,8 @@ struct SettingDescription {
     std::function<bool(const QVariant&)> write;
     // Whether the control can be edited now; always when unset.
     std::function<bool()> enabled;
-    // Json: read gives the text; apply checks and applies an edited text and
-    // says what happened in `message`. False leaves the setting as it was.
-    QString applyLabel;
-    std::function<bool(const QString& text, QString& message)> apply;
+    // Json: read gives the text and write takes one; what is wrong with it.
+    std::function<QString(const QString& text)> problem;
 };
 
 // The categories and settings the Quick settings page shows, in page order.

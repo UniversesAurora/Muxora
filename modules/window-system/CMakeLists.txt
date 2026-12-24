@@ -157,7 +157,7 @@ target_compile_features(WindowSystemQuick PUBLIC cxx_std_20)
 # Its public header is in Core's include directory.
 target_include_directories(WindowSystemQuick PRIVATE src src/quick)
 foreach(menu_file IN ITEMS PopupMenuNode PopupMenuRow PopupMenuSeparator ApplicationMenuBar HoverToolTip CommandPanelView
-        SettingsPageView SettingCheckBox SettingComboBox SettingSpinBox SettingTextField SettingSlider
+        SettingsPageView SettingRow SettingCheckBox SettingComboBox SettingSpinBox SettingTextField SettingSlider
         SettingKeySequenceField SettingButton SettingTextArea SettingTable DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata)
     set_source_files_properties(src/quick/${menu_file}.qml PROPERTIES QT_RESOURCE_ALIAS ${menu_file}.qml)
 endforeach()
@@ -169,7 +169,7 @@ qt_add_qml_module(WindowSystemQuick URI WindowSystem.Internal VERSION 1.0 NO_PLU
     OUTPUT_TARGETS window_system_quick_objects
     QML_FILES src/quick/PopupMenuNode.qml src/quick/PopupMenuRow.qml src/quick/PopupMenuSeparator.qml src/quick/ApplicationMenuBar.qml
         src/quick/HoverToolTip.qml src/quick/CommandPanelView.qml
-        src/quick/SettingsPageView.qml src/quick/SettingCheckBox.qml src/quick/SettingComboBox.qml
+        src/quick/SettingsPageView.qml src/quick/SettingRow.qml src/quick/SettingCheckBox.qml src/quick/SettingComboBox.qml
         src/quick/SettingSpinBox.qml src/quick/SettingTextField.qml src/quick/SettingSlider.qml
         src/quick/SettingKeySequenceField.qml src/quick/SettingButton.qml src/quick/SettingTextArea.qml src/quick/SettingTable.qml
         src/quick/DialogView.qml src/quick/DialogField.qml src/quick/DialogForm.qml src/quick/DialogShade.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml)

@@ -54,7 +54,7 @@ void declareWindowBehavior(SettingsRegistry& settings)
             choice(QCoreApplication::translate("WindowSystem", "Tab group"), InputMethodScope::TabGroup),
             choice(QCoreApplication::translate("WindowSystem", "Tab"), InputMethodScope::Tab),
             choice(QCoreApplication::translate("WindowSystem", "Pane"), InputMethodScope::Pane)}});
-    settings.add({.category = "window", .id = "window.newTabPosition",
+    settings.add({.category = "tabs", .id = "window.newTabPosition",
         .title = QCoreApplication::translate("WindowSystem", "New tab position"),
         .description = QCoreApplication::translate("WindowSystem", "Applies to tabs created using the plus button, type menu, or commands."),
         .kind = Kind::Choice, .defaultValue = key(defaults.newTabPosition),
@@ -83,16 +83,16 @@ void declareWindowBehavior(SettingsRegistry& settings)
         .kind = Kind::Integer, .defaultValue = defaults.revealDelayMs, .minimum = 200, .maximum = 2000,
         .suffix = QCoreApplication::translate("WindowSystem", " ms")});
     settings.add({.category = "window/display", .id = "window.hideSingleTabWorkbench",
-        .title = QCoreApplication::translate("WindowSystem", "Single-tab bar in workbench windows"),
+        .title = QCoreApplication::translate("WindowSystem", "Hide the tab bar when a workbench window has one tab"),
         .description = QCoreApplication::translate("WindowSystem", "Count tabs across the whole window. Pinned panels and auto-hide sidebars remain visible."),
         .kind = Kind::Toggle, .defaultValue = defaults.hideSingleTabWorkbench});
     settings.add({.category = "window/display", .id = "window.hideSingleTabFloating",
-        .title = QCoreApplication::translate("WindowSystem", "Single-tab bar in floating windows"),
+        .title = QCoreApplication::translate("WindowSystem", "Hide the tab bar when a floating window has one tab"),
         .description = QCoreApplication::translate("WindowSystem", "Enabled by default. The tab bar returns when a second tab is added."),
         .kind = Kind::Toggle, .defaultValue = defaults.hideSingleTabFloating});
     settings.add({.category = "window/display", .id = "window.hideToolbarOptionsWhenLocked",
-        .title = QCoreApplication::translate("WindowSystem", "Compact locked toolbars"),
-        .description = QCoreApplication::translate("WindowSystem", "Hide the options button when toolbars are locked and all buttons are visible. Keep it visible when buttons overflow."),
+        .title = QCoreApplication::translate("WindowSystem", "Hide toolbar options when locked with no overflow"),
+        .description = QCoreApplication::translate("WindowSystem", "They stay as long as some buttons do not fit."),
         .kind = Kind::Toggle, .defaultValue = defaults.hideToolbarOptionsWhenLocked});
     settings.add({.category = "window/display", .id = "window.captionButtonOrder",
         .title = QCoreApplication::translate("WindowSystem", "Window control button order"),
@@ -149,10 +149,9 @@ QVector<SettingDescription> describeViewSettings(WindowManager* manager, const s
         {"tabBars", QT_TRANSLATE_NOOP("WindowSystem", "Tab bar"), &BarVisibility::tabBars, &WindowManager::setTabBarsVisible},
         {"sideBars", QT_TRANSLATE_NOOP("WindowSystem", "Auto-hide sidebars"), &BarVisibility::sideBars, &WindowManager::setSideBarsVisible}};
     for (const auto& bar : bars) {
-        const auto title = QCoreApplication::translate("WindowSystem", bar.name);
-        SettingDescription setting{QStringLiteral("window/display"), QStringLiteral("window.visibility.") + QString::fromLatin1(bar.key), title,
-            QCoreApplication::translate("WindowSystem", "Bar visibility is independent of fullscreen, applies to the current window, and is saved with the layout. Zen mode temporarily hides every bar."), Kind::Toggle};
-        setting.checkLabel = QCoreApplication::translate("WindowSystem", "Show %1").arg(title);
+        SettingDescription setting{QStringLiteral("window/bars"), QStringLiteral("window.visibility.") + QString::fromLatin1(bar.key),
+            QCoreApplication::translate("WindowSystem", bar.name), {}, Kind::Toggle};
+        setting.defaultValue = true;
         setting.read = [owner, currentWindow, bar] { return owner && owner->barVisibility(currentWindow()).*bar.field; };
         setting.write = [owner, currentWindow, bar](const QVariant& value) { return owner && (owner.data()->*bar.write)(currentWindow(), value.toBool()); };
         setting.enabled = [owner, currentWindow] { return owner && owner->model().window(currentWindow()); };

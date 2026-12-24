@@ -3,6 +3,7 @@
 
 class QQmlComponent;
 class QQmlEngine;
+class QQuickItem;
 
 namespace window_system { struct Theme; }
 
@@ -18,5 +19,9 @@ enum class SceneComponent { Mask, PathStroke, Menu, MenuRow, MenuSeparator, Menu
 // Gives the controls of GlassUi the colors of the theme, and the font, text
 // size and zoom of the interface.
 void setControlLook(const Theme& theme);
+
+// Rows and columns arrange their items before the next frame only, and until
+// then do not know how large they are; this does it now.
+void arrangeItems(QQuickItem* item);
 
 } // namespace window_system::quick

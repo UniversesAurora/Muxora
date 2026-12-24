@@ -32,12 +32,12 @@ const QString restoreHistoryLines = u"terminal.restoreHistoryLines"_s;
 
 void TerminalHistories::declareSettings(SettingsRegistry& settings)
 {
-    settings.add({.category = u"terminal"_s,
+    settings.add({.category = u"terminal/restart"_s,
                   .id = restoreHistory,
                   .title = QCoreApplication::translate("Muxora", "Show the text of terminals again after a restart"),
                   .description = QCoreApplication::translate("Muxora", "It is kept in files that are not encrypted. Turning this off deletes them."),
                   .defaultValue = true});
-    settings.add({.category = u"terminal"_s,
+    settings.add({.category = u"terminal/restart"_s,
                   .id = restoreHistoryLines,
                   .title = QCoreApplication::translate("Muxora", "Lines to show again"),
                   .description = QCoreApplication::translate("Muxora", "Of each terminal, at most. Fewer when they are full of colors."),

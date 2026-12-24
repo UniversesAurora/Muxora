@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The built-in settings without a page: which settings can be edited with
-// which others, and the default each drop-down marks.
+// which others, and their defaults.
 #include "settings/setting_description.hpp"
 #include "style/tab_appearance_p.hpp"
 #include <window_system/window_manager.hpp>
@@ -46,16 +46,15 @@ private slots:
         QCOMPARE(setting->enabled(), enabled);
     }
 
-    // The marked default is the value of a fresh manager, and the choice's
-    // text does not name it as one.
-    void eachDropDownMarksItsDefault()
+    // The default that a setting goes back to is the value of a fresh manager.
+    // The text of a choice does not name it as one.
+    void eachSettingKnowsItsDefault()
     {
         WindowManager manager;
         for (const auto& setting : describeSettings(&manager, [] { return WindowId{}; })) {
-            if (setting.kind != SettingDescription::Kind::Choice) continue;
-            QVERIFY2(setting.read() == setting.defaultValue, qPrintable(setting.id));
-            QCOMPARE(std::count_if(setting.choices.cbegin(), setting.choices.cend(),
-                                   [&](const auto& choice) { return choice.value == setting.defaultValue; }), 1);
+            QVERIFY2(setting.defaultValue.isValid(), qPrintable(setting.id));
+            // The bars are those of a window, and there is none.
+            if (!setting.id.startsWith("window.visibility.")) QVERIFY2(setting.read() == setting.defaultValue, qPrintable(setting.id));
             for (const auto& choice : setting.choices)
                 QVERIFY2(!choice.label.contains(QStringLiteral("default"), Qt::CaseInsensitive), qPrintable(choice.label));
         }

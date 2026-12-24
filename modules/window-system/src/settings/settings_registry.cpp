@@ -76,6 +76,12 @@ QStringList SettingsRegistry::invalid(const QJsonObject& own) const
     return result;
 }
 
+bool SettingsRegistry::accepts(const QString& id, const QJsonValue& value, QString* error) const
+{
+    const auto* setting = find(id);
+    return setting && valid(*setting, value, error);
+}
+
 bool SettingsRegistry::setValue(const QString& id, const QJsonValue& value, QString* error)
 {
     return setValues({{id, value}}, error);
@@ -85,8 +91,7 @@ bool SettingsRegistry::setValues(const QJsonObject& changes, QString* error)
 {
     QStringList different;
     for (auto it = changes.begin(); it != changes.end(); ++it) {
-        const auto* setting = find(it.key());
-        if (!setting || !valid(*setting, *it, error)) return false;
+        if (!accepts(it.key(), *it, error)) return false;
         if (values_.value(it.key()) != *it) different << it.key();
     }
     for (const auto& id : different) values_.insert(id, changes.value(id));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QColor>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QObject>
@@ -9,9 +10,13 @@
 
 namespace window_system {
 
+// A page of the settings, or with "page/section" as its ID a group on one.
 struct SettingCategory {
-    QString id; // "parent/child" nests.
+    QString id;
     QString title;
+    QString description; // Section: shown under the title.
+    QString symbol = QStringLiteral("settings"); // Page: its icon, a name in GlassUi's SymbolSet, on a tile of this color.
+    QColor color = QColor(0x8e8e93);
 };
 
 // A setting that the host declares, with values as they stand in JSON.
@@ -70,7 +75,9 @@ public:
     // Those that are not valid, or not for one content alone. Ids that nobody
     // declared are not looked at.
     [[nodiscard]] QStringList invalid(const QJsonObject& own) const;
-    // False when the setting cannot have this value.
+    // Whether the setting can have this value.
+    [[nodiscard]] bool accepts(const QString& id, const QJsonValue& value, QString* error = nullptr) const;
+    // False when it cannot.
     bool setValue(const QString& id, const QJsonValue& value, QString* error = nullptr);
     // All of them, or none when one is not valid.
     bool setValues(const QJsonObject& changes, QString* error = nullptr);

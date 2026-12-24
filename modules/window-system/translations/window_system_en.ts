@@ -1448,14 +1448,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Tab appearance contains invalid colors or duplicate IDs</translation>
     </message>
     <message>
-        <source>Changes take effect immediately. Window behavior is saved with the workspace layout.</source>
-        <translation>Changes take effect immediately. Window behavior is saved with the workspace layout.</translation>
-    </message>
-    <message>
-        <source>Search setting names, descriptions, or IDs…</source>
-        <translation>Search setting names, descriptions, or IDs…</translation>
-    </message>
-    <message>
         <source>Application</source>
         <translation>Application</translation>
     </message>
@@ -1504,22 +1496,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Window type for detached tabs</translation>
     </message>
     <message>
-        <source>On</source>
-        <translation>On</translation>
-    </message>
-    <message>
-        <source>Apply</source>
-        <translation>Apply</translation>
-    </message>
-    <message>
-        <source>Applied.</source>
-        <translation>Applied.</translation>
-    </message>
-    <message>
-        <source>Not changed: this is not valid.</source>
-        <translation>Not changed: this is not valid.</translation>
-    </message>
-    <message>
         <source>Choose a floating or workbench window when detaching a tab.</source>
         <translation>Choose a floating or workbench window when detaching a tab.</translation>
     </message>
@@ -1544,10 +1520,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Dragging</translation>
     </message>
     <message>
-        <source>Bring an obscured target window forward on hover</source>
-        <translation>Bring an obscured target window forward on hover</translation>
-    </message>
-    <message>
         <source>Reveal target window</source>
         <translation>Reveal target window</translation>
     </message>
@@ -1566,17 +1538,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Delay before bringing an obscured window forward.</source>
         <translation>Delay before bringing an obscured window forward.</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n settings</source>
-        <translation>
-            <numerusform>%n setting</numerusform>
-            <numerusform>%n settings</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>No matching settings</source>
-        <translation>No matching settings</translation>
     </message>
     <message>
         <source>Each command can have multiple bindings. A sequence may start with a combination and continue with letters, numbers, or other keys.</source>
@@ -1691,6 +1652,10 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Windows: Minimize, Maximize, Close (right)</translation>
     </message>
     <message>
+        <source>They stay as long as some buttons do not fit.</source>
+        <translation>They stay as long as some buttons do not fit.</translation>
+    </message>
+    <message>
         <source>Reversed: Close, Maximize, Minimize (left)</source>
         <translation>Reversed: Close, Maximize, Minimize (left)</translation>
     </message>
@@ -1703,10 +1668,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Hide the tab bar when a workbench window has one tab</translation>
     </message>
     <message>
-        <source>Single-tab bar in workbench windows</source>
-        <translation>Single-tab bar in workbench windows</translation>
-    </message>
-    <message>
         <source>Count tabs across the whole window. Pinned panels and auto-hide sidebars remain visible.</source>
         <translation>Count tabs across the whole window. Pinned panels and auto-hide sidebars remain visible.</translation>
     </message>
@@ -1715,24 +1676,12 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Hide the tab bar when a floating window has one tab</translation>
     </message>
     <message>
-        <source>Single-tab bar in floating windows</source>
-        <translation>Single-tab bar in floating windows</translation>
-    </message>
-    <message>
         <source>Enabled by default. The tab bar returns when a second tab is added.</source>
         <translation>Enabled by default. The tab bar returns when a second tab is added.</translation>
     </message>
     <message>
         <source>Hide toolbar options when locked with no overflow</source>
         <translation>Hide toolbar options when locked with no overflow</translation>
-    </message>
-    <message>
-        <source>Compact locked toolbars</source>
-        <translation>Compact locked toolbars</translation>
-    </message>
-    <message>
-        <source>Hide the options button when toolbars are locked and all buttons are visible. Keep it visible when buttons overflow.</source>
-        <translation>Hide the options button when toolbars are locked and all buttons are visible. Keep it visible when buttons overflow.</translation>
     </message>
     <message>
         <source>Window control button order</source>
@@ -1749,14 +1698,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Used when entering Zen mode from a normal window. Keep the current scope if already fullscreen. Exiting Zen mode restores the bars and keeps fullscreen.</source>
         <translation>Used when entering Zen mode from a normal window. Keep the current scope if already fullscreen. Exiting Zen mode restores the bars and keeps fullscreen.</translation>
-    </message>
-    <message>
-        <source>Show %1</source>
-        <translation>Show %1</translation>
-    </message>
-    <message>
-        <source>Bar visibility is independent of fullscreen, applies to the current window, and is saved with the layout. Zen mode temporarily hides every bar.</source>
-        <translation>Bar visibility is independent of fullscreen, applies to the current window, and is saved with the layout. Zen mode temporarily hides every bar.</translation>
     </message>
     <message>
         <source>Choose the tab position for pinned sidebar panels independently.</source>
@@ -1845,10 +1786,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Maximum auto-hide sidebar tab title length</source>
         <translation>Maximum auto-hide sidebar tab title length</translation>
-    </message>
-    <message>
-        <source>Apply color list</source>
-        <translation>Apply color list</translation>
     </message>
     <message>
         <source>Tab colors</source>
@@ -3324,6 +3261,46 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Reset interface font size</translation>
     </message>
     <message>
+        <source>This is not valid.</source>
+        <translation>This is not valid.</translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>General</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Appearance</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tabs</translation>
+    </message>
+    <message>
+        <source>Content</source>
+        <translation>Content</translation>
+    </message>
+    <message>
+        <source>Rows</source>
+        <translation>Rows</translation>
+    </message>
+    <message>
+        <source>Long titles</source>
+        <translation>Long titles</translation>
+    </message>
+    <message>
+        <source>Windows</source>
+        <translation>Windows</translation>
+    </message>
+    <message>
+        <source>Shown in this window</source>
+        <translation>Shown in this window</translation>
+    </message>
+    <message>
+        <source>Saved with the layout. Zen mode hides all of them for as long as it lasts.</source>
+        <translation>Saved with the layout. Zen mode hides all of them for as long as it lasts.</translation>
+    </message>
+    <message>
         <source>Interface font</source>
         <translation>Interface font</translation>
     </message>
@@ -3410,6 +3387,34 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Expected a value.</source>
         <translation>Expected a value.</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Edit…</translation>
+    </message>
+    <message>
+        <source>No Results</source>
+        <translation>No Results</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Back</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Forward</translation>
+    </message>
+    <message>
+        <source>Reset to Default</source>
+        <translation>Reset to Default</translation>
+    </message>
+    <message>
+        <source>Copy Setting ID</source>
+        <translation>Copy Setting ID</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
     </message>
 </context>
 </TS>

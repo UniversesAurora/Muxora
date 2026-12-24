@@ -42,7 +42,7 @@ const QString KeysPage::storage = u"ssh.keys.storage"_s;
 
 void KeysPage::declareSettings(SettingsRegistry& settings)
 {
-    settings.add({.category = u"ssh"_s,
+    settings.add({.category = u"ssh/keys"_s,
                   .id = storage,
                   .title = QCoreApplication::translate("Muxora", "New private keys go to"),
                   .description = QCoreApplication::translate("Muxora", "Other programs such as ssh and git can use files in ~/.ssh as well. In Muxora they are encrypted for your account."),

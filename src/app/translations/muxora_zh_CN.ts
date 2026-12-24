@@ -1670,6 +1670,30 @@ Detach a floating window and dock it into another window.</source>
         <translation>终端</translation>
     </message>
     <message>
+        <source>Text</source>
+        <translation>文字</translation>
+    </message>
+    <message>
+        <source>Colors and cursor</source>
+        <translation>颜色和光标</translation>
+    </message>
+    <message>
+        <source>Mouse and clipboard</source>
+        <translation>鼠标和剪贴板</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>通知</translation>
+    </message>
+    <message>
+        <source>Shells and servers</source>
+        <translation>Shell 和服务器</translation>
+    </message>
+    <message>
+        <source>Logs</source>
+        <translation>日志</translation>
+    </message>
+    <message>
         <source>Default terminal</source>
         <translation>默认终端</translation>
     </message>
@@ -2230,6 +2254,18 @@ This ends these programs.</source>
     <message>
         <source>The terminal could not be started: %1</source>
         <translation>无法启动终端：%1</translation>
+    </message>
+    <message>
+        <source>Keys and agent</source>
+        <translation>密钥和代理</translation>
+    </message>
+    <message>
+        <source>OpenSSH configuration</source>
+        <translation>OpenSSH 配置</translation>
+    </message>
+    <message>
+        <source>Graphical programs</source>
+        <translation>图形程序</translation>
     </message>
     <message>
         <source>Ask before trusting a new server</source>
