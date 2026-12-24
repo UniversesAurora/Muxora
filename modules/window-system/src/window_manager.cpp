@@ -16,6 +16,7 @@
 #include <QTimer>
 #include <QWindow>
 #include <algorithm>
+#include <array>
 #include <limits>
 
 namespace window_system {
@@ -919,53 +920,71 @@ bool WindowManager::dispatchShortcutKey(QKeyEvent* key, WindowId windowId, QObje
     const auto cancelChord = [this] { cancelPendingShortcut(); };
     if (!d->pendingKeys.isEmpty() && d->keyWindow != windowId) cancelChord();
     if (key->key() == Qt::Key_Control || key->key() == Qt::Key_Shift || key->key() == Qt::Key_Alt
-        || key->key() == Qt::Key_Meta || key->key() == Qt::Key_AltGr || !key->key() || key->key() == Qt::Key_unknown) return false;
+        || key->key() == Qt::Key_Meta || key->key() == Qt::Key_AltGr) return false;
+    // What the key may stand for, the likeliest first.
+    QVector<QKeyCombination> strokes;
+    if (key->key() && key->key() != Qt::Key_unknown) strokes.append(key->keyCombination());
+#ifdef Q_OS_WIN
+    // A layout without Latin letters gives another character for the key of a
+    // letter, or none; the virtual key still names the letter. Ctrl and Alt
+    // together are AltGr, which types.
+    if (const auto letter = key->nativeVirtualKey(); letter >= 'A' && letter <= 'Z'
+        && key->modifiers().testFlag(Qt::ControlModifier) != key->modifiers().testFlag(Qt::AltModifier))
+        if (const QKeyCombination latin(key->modifiers(), Qt::Key(letter)); !strokes.contains(latin)) strokes.append(latin);
+#endif
+    if (strokes.isEmpty()) return false;
     if (!d->pendingKeys.isEmpty() && key->key() == Qt::Key_Escape) {
         key->accept();
         if (key->type() == QEvent::KeyPress) cancelChord();
         return true;
     }
     if (!d->pendingKeys.isEmpty() && key->isAutoRepeat()) { key->accept(); return true; }
-    QVector<QKeyCombination> combinations;
-    for (int i = 0; i < d->pendingKeys.count(); ++i) combinations << d->pendingKeys[i];
-    if (combinations.size() == 4) { cancelChord(); key->accept(); return true; }
-    combinations << key->keyCombination();
-    const auto emptyKey = QKeyCombination::fromCombined(0);
-    const QKeySequence sequence(combinations.value(0, emptyKey), combinations.value(1, emptyKey),
-                                combinations.value(2, emptyKey), combinations.value(3, emptyKey));
+    if (d->pendingKeys.count() == 4) { cancelChord(); key->accept(); return true; }
+    const auto withPending = [this](QKeyCombination stroke) {
+        std::array<QKeyCombination, 4> keys;
+        keys.fill(QKeyCombination::fromCombined(0));
+        for (int i = 0; i < d->pendingKeys.count(); ++i) keys[i] = d->pendingKeys[i];
+        keys[d->pendingKeys.count()] = stroke;
+        return QKeySequence(keys[0], keys[1], keys[2], keys[3]);
+    };
     const bool continuing = !d->pendingKeys.isEmpty();
     const auto ctx = continuing ? d->keyContext : context(windowId);
-    // Only bindings sharing the first stroke can match. The retained copy keeps
-    // enabled callbacks alive even if one of them changes the registry.
-    const auto candidates = d->shortcutCandidates(combinations.first());
     // Looked up at most once per stroke, and only for a key that has bindings.
     std::optional<QVariantMap> keys;
     const auto lookup = [&](const QString& name) {
         if (!keys) keys = contextKeys(ctx);
         return keys->value(name);
     };
-    const bool contentCaptures = !candidates.isEmpty() && lookup(QStringLiteral("contentCapturesKeys")).toBool();
     const QPointer<WindowManager> self(this);
     const QPointer<QObject> alive(receiver);
     const auto bindingRevision = d->bindingsRevision;
     QString exact;
     QVariantMap exactArgs;
-    bool partial = false;
-    for (const auto& candidate : candidates) {
-        const auto match = sequence.matches(candidate.sequence);
-        if (match == QKeySequence::NoMatch) continue;
-        if (contentCaptures && !d->commandsToSkipContent.contains(candidate.command)) continue;
-        if (candidate.when && !candidate.when->evaluate(lookup)) continue;
-        auto target = ctx; target.args = candidate.args;
-        const bool enabled = !candidate.enabled || candidate.enabled(target);
-        if (!self || !alive) return true;
-        if (bindingRevision != d->bindingsRevision) { key->accept(); return true; }
-        if (!enabled) continue;
-        if (key->type() == QEvent::ShortcutOverride) { key->accept(); return true; }
-        if (match == QKeySequence::ExactMatch) {
-            exact = candidate.command; exactArgs = candidate.args; break;
+    bool partial = false, contentCaptures = false;
+    QKeySequence sequence;
+    for (const auto stroke : strokes) {
+        sequence = withPending(stroke);
+        // Only bindings sharing the first stroke can match. The retained copy keeps
+        // enabled callbacks alive even if one of them changes the registry.
+        const auto candidates = d->shortcutCandidates(sequence[0]);
+        contentCaptures = !candidates.isEmpty() && lookup(QStringLiteral("contentCapturesKeys")).toBool();
+        for (const auto& candidate : candidates) {
+            const auto match = sequence.matches(candidate.sequence);
+            if (match == QKeySequence::NoMatch) continue;
+            if (contentCaptures && !d->commandsToSkipContent.contains(candidate.command)) continue;
+            if (candidate.when && !candidate.when->evaluate(lookup)) continue;
+            auto target = ctx; target.args = candidate.args;
+            const bool enabled = !candidate.enabled || candidate.enabled(target);
+            if (!self || !alive) return true;
+            if (bindingRevision != d->bindingsRevision) { key->accept(); return true; }
+            if (!enabled) continue;
+            if (key->type() == QEvent::ShortcutOverride) { key->accept(); return true; }
+            if (match == QKeySequence::ExactMatch) {
+                exact = candidate.command; exactArgs = candidate.args; break;
+            }
+            partial = true;
         }
-        partial = true;
+        if (!exact.isEmpty() || partial) break;
     }
     // Content that takes the keyboard while a chord waits gets its keys.
     if (continuing && contentCaptures && exact.isEmpty() && !partial) { cancelChord(); return false; }

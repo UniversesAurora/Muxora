@@ -81,6 +81,8 @@ private slots:
     void changedBindingsAndInputMethodsCancelTheChord();
     void finishedOrCancelledChordsRestoreTheCurrentStatus();
     void disabledBindingsDoNotReserveNativeShortcutInput();
+    void lettersWorkInALayoutWithoutThem_data();
+    void lettersWorkInALayoutWithoutThem();
     void enabledCallbacksCanDestroyTheInputReceiver();
     void dispatchFollowsCatalogAndBindingChanges();
     void conditionsChooseBetweenBindingsOfOneKey();
@@ -439,6 +441,42 @@ void ShortcutDispatchTest::disabledBindingsDoNotReserveNativeShortcutInput()
     QKeyEvent override(QEvent::ShortcutOverride, Qt::Key_J, Qt::ControlModifier | Qt::AltModifier);
     override.ignore(); QGuiApplication::sendEvent(workspace.window(fixture.window), &override);
     QVERIFY(!override.isAccepted());
+}
+
+void ShortcutDispatchTest::lettersWorkInALayoutWithoutThem_data()
+{
+    QTest::addColumn<int>("character");
+    QTest::addColumn<Qt::KeyboardModifiers>("modifiers");
+    QTest::addColumn<QStringList>("expected");
+    constexpr int cyrillicEm = 0x041c; // On the key of V in the Russian layout.
+    const QStringList latin{"latin"}, own{"own"};
+    QTest::newRow("another-letter") << cyrillicEm << Qt::KeyboardModifiers(Qt::ControlModifier | Qt::ShiftModifier) << latin;
+    QTest::newRow("no-character") << 0 << Qt::KeyboardModifiers(Qt::ControlModifier | Qt::ShiftModifier) << latin;
+    QTest::newRow("bound-itself") << cyrillicEm << Qt::KeyboardModifiers(Qt::ControlModifier) << own;
+    QTest::newRow("typed-with-altgr") << cyrillicEm << Qt::KeyboardModifiers(Qt::ControlModifier | Qt::AltModifier) << QStringList{};
+}
+
+// Users of other alphabets keep the shortcuts, on the keys that carry the letters.
+void ShortcutDispatchTest::lettersWorkInALayoutWithoutThem()
+{
+#ifndef Q_OS_WIN
+    QSKIP("Only Windows names the key by its Latin letter.");
+#endif
+    QFETCH(int, character);
+    QFETCH(Qt::KeyboardModifiers, modifiers);
+    WindowManager manager;
+    Editors editors(manager);
+    const auto fixture = createFixture(manager);
+    QStringList calls;
+    const auto record = [&calls](QString id) { return [&calls, id](const CommandContext&) { calls.append(id); return true; }; };
+    QVERIFY(manager.commands().add({"latin", "Latin", "Test", {}, {}, record("latin")}));
+    QVERIFY(manager.commands().setBindings("latin", {{QKeySequence("Ctrl+Shift+V")}, {QKeySequence("Ctrl+V")}, {QKeySequence("Ctrl+Alt+V")}}));
+    QVERIFY(manager.commands().add({"own", "Own", "Test", QKeySequence(Qt::ControlModifier | Qt::Key(0x041c)), {}, record("own")}));
+    QTRY_VERIFY(editors.window(fixture.window));
+    constexpr quint32 virtualKeyV = 'V';
+    QKeyEvent press(QEvent::KeyPress, character, modifiers, 0, virtualKeyV, 0);
+    QCoreApplication::sendEvent(editors.window(fixture.window), &press);
+    QTEST(calls, "expected");
 }
 
 void ShortcutDispatchTest::enabledCallbacksCanDestroyTheInputReceiver()
