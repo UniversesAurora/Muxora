@@ -252,6 +252,8 @@ private slots:
         QCOMPARE(get(u"to/tree/there"_s), "kept");
         QCOMPARE(queue.list().first().files, 40);
         QCOMPARE(queue.list().first().allFiles, 40);
+        queue.pause(id); // The user may click just when it ends.
+        QCOMPARE(state(queue, id), State::Done);
     }
 
     void refusesAFolderIntoItself()

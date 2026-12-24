@@ -97,7 +97,7 @@ public:
 signals:
     void changed();         // The list; at most a few times a second.
     void questionChanged();
-    void finished(quint64 id);
+    void finished(quint64 id); // From another thread.
 
 private:
     struct Task {

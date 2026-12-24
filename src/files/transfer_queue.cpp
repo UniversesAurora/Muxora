@@ -63,6 +63,7 @@ struct TransferQueue::Work {
     Task task;
     std::stop_token stop;
     std::shared_ptr<Item::Running> running;
+    bool cancelled = false; // Only what is there of it is to be removed.
     std::vector<Task> found; // In a folder.
     bool cannotOpen = false; // One of the places.
 };
@@ -125,8 +126,8 @@ private:
         Item& item = *work.item;
         FileCopy& copy = work.task.copy;
         FileSystem* const target = open(item.target, work, error);
-        FileSystem* const source = target && !item.cancelled ? open(item.source, work, error) : nullptr;
-        if (target && item.cancelled) {
+        FileSystem* const source = target && !work.cancelled ? open(item.source, work, error) : nullptr;
+        if (target && work.cancelled) {
             target->remove(copy.partPath(), false, error);
             return FileCopy::Result::Done;
         }
@@ -267,7 +268,7 @@ std::optional<TransferQueue::Work> TransferQueue::takeWork()
         if (item->retryAt && *item->retryAt > now)
             continue;
         item->retryAt.reset();
-        Work work{item, std::move(item->tasks.front()), item->stop.get_token(), std::make_shared<Item::Running>()};
+        Work work{item, std::move(item->tasks.front()), item->stop.get_token(), std::make_shared<Item::Running>(), item->cancelled};
         item->tasks.pop_front();
         work.running->file = work.task.copy.from;
         item->running.push_back(work.running);
@@ -472,10 +473,10 @@ QList<TransferQueue::Failure> TransferQueue::failures(quint64 id) const
 void TransferQueue::pause(quint64 id)
 {
     const std::scoped_lock lock(mutex_);
-    if (const auto item = find(id)) {
+    if (const auto item = find(id); item && !item->over()) {
         item->paused = true;
         interrupt(*item);
-        settleEnd(*item);
+        tell();
     }
 }
 
