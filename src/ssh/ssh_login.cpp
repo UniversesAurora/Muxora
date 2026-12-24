@@ -199,6 +199,12 @@ SshLogin::KeySource SshLogin::open(const QString& file)
     return source;
 }
 
+static bool isOnSecurityKey(ssh_key key)
+{
+    const auto type = ssh_key_type(key);
+    return type == SSH_KEYTYPE_SK_ED25519 || type == SSH_KEYTYPE_SK_ECDSA;
+}
+
 int SshLogin::withKey(const KeySource& source, const QString& certificateFile)
 {
     ssh_key certificate = nullptr;
@@ -220,6 +226,10 @@ int SshLogin::withKey(const KeySource& source, const QString& certificateFile)
     const int result = wait([&] { return ssh_userauth_try_publickey(session_, nullptr, offered ? offered.get() : known); });
     if (result != SSH_AUTH_SUCCESS)
         return result;
+    if (isOnSecurityKey(known)) { // Its file has no secret.
+        login_.notice(QCoreApplication::translate("Muxora", "The key %1 is on a security key. Muxora can only use it once an SSH agent has it.").arg(source.name));
+        return SSH_AUTH_DENIED;
+    }
     if (!key && !(key = readKey(source)))
         return SSH_AUTH_DENIED;
     if (offered)

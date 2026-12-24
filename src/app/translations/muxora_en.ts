@@ -2452,6 +2452,10 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>A key that Muxora keeps cannot be used: %1</translation>
     </message>
     <message>
+        <source>The key %1 is on a security key. Muxora can only use it once an SSH agent has it.</source>
+        <translation>The key %1 is on a security key. Muxora can only use it once an SSH agent has it.</translation>
+    </message>
+    <message>
         <source>Passphrase of a private key</source>
         <translation>Passphrase of a private key</translation>
     </message>

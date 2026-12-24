@@ -2448,6 +2448,10 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>Muxora 保存的一把密钥用不了：%1</translation>
     </message>
     <message>
+        <source>The key %1 is on a security key. Muxora can only use it once an SSH agent has it.</source>
+        <translation>密钥 %1 在硬件安全密钥上，要先加进 SSH 代理，Muxora 才能用它。</translation>
+    </message>
+    <message>
         <source>Passphrase of a private key</source>
         <translation>私钥的口令</translation>
     </message>

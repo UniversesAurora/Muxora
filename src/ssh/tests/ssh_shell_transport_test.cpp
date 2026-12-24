@@ -239,6 +239,27 @@ private slots:
                  client.output());
     }
 
+    // Its file has no secret, so there is no passphrase to ask for.
+    void tellsThatASecurityKeyNeedsAnAgent()
+    {
+        QByteArray blob;
+        for (const QByteArray& part : {QByteArray("sk-ssh-ed25519@openssh.com"), QByteArray(32, 'k'), QByteArray("ssh:")})
+            blob += QByteArray(3, '\0') + char(part.size()) + part;
+        QFile file(directory_->filePath(u"id_sk.pub"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("sk-ssh-ed25519@openssh.com " + blob.toBase64() + " key\n");
+        file.close();
+        SshTestServer::Accepts accepts;
+        accepts.password = "secret";
+        accepts.publicKey = blob.toBase64();
+        serve(accepts);
+        configure("IdentityFile \"" + directory_->filePath(u"id_sk"_s).toUtf8() + "\"\n");
+        Client client(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY2(client.output().contains("welcome"), client.output());
+        QCOMPARE(client.questions().size(), 2); // About the server, and the password.
+        QVERIFY2(client.output().contains("id_sk"), client.output());
+    }
+
     // In place of ours, and also when it fails.
     void runsTheCommandOfTheConfiguration()
     {
