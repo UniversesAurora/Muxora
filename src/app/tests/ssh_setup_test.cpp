@@ -209,6 +209,32 @@ private slots:
         QVERIFY(ssh_->creationMenu().isEmpty());
     }
 
+    // A host can be changed once the user allows it, and what is open follows.
+    void renamesAHost()
+    {
+        click(list_, u"Session-box"_s);
+        QVERIFY(!manager_->execute(u"sessions.renameHost"_s));
+        QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
+        const PaneId pane = manager_->context().pane;
+        QCOMPARE(SshSetup::serverOf(manager_->paneOptions(pane)), SessionCatalog::hostReference(u"box"_s));
+        QString error;
+        Tunnel tunnel{.name = u"T"_s, .server = SessionCatalog::hostReference(u"me@box"_s), .forward = {.port = 1}};
+        QVERIFY2(ssh_->tunnels().store().save(tunnel, &error), qPrintable(error));
+
+        QVERIFY(manager_->settings().setValue(u"ssh.config.allowEditing"_s, true));
+        QVERIFY(manager_->settings().setValue(u"ssh.config.confirmWrites"_s, false));
+        manager_->activateTab(list_);
+        click(list_, u"Session-box"_s);
+        QVERIFY(manager_->execute(u"sessions.renameHost"_s));
+        QQuickWindow* question = nullptr;
+        QTRY_VERIFY((question = dialog(u"RenameHostDialog"_s)) && question->activeFocusItem());
+        type(question, u"crate"_s);
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_COMPARE(ssh_->catalog().hosts().names(), QStringList(u"crate"_s));
+        QCOMPARE(SshSetup::serverOf(manager_->paneOptions(pane)), SessionCatalog::hostReference(u"crate"_s));
+        QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].server, SessionCatalog::hostReference(u"me@crate"_s));
+    }
+
     // Made, opened and deleted on the page.
     void aSessionOfTheUsersOwn()
     {

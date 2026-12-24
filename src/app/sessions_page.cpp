@@ -1,6 +1,7 @@
 #include "sessions_page.hpp"
 
 #include "agent_control.hpp"
+#include "config_editor.hpp"
 #include "config_sync.hpp"
 #include "sessions/session_options.hpp"
 #include "ssh/ssh_config.hpp"
@@ -61,8 +62,8 @@ Session entered(Session session, const QVariantMap& values, QString* problem)
 
 } // namespace
 
-SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, Open open, QObject* parent)
-    : QAbstractListModel(parent), windows_(windows), workspace_(workspace), catalog_(catalog), open_(std::move(open))
+SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, ConfigEditor& hosts, Open open, QObject* parent)
+    : QAbstractListModel(parent), windows_(windows), workspace_(workspace), catalog_(catalog), hosts_(hosts), open_(std::move(open))
 {
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::read);
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::problemChanged);
@@ -305,6 +306,10 @@ void SessionsPage::create()
 
 void SessionsPage::edit()
 {
+    if (is({Kind::Host})) {
+        hosts_.edit(row()->name);
+        return;
+    }
     edit(windows_, catalog_, catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)]);
 }
 
@@ -359,6 +364,11 @@ void SessionsPage::rename()
     });
 }
 
+void SessionsPage::renameHost()
+{
+    hosts_.rename(row()->name);
+}
+
 void SessionsPage::move()
 {
     const QList<session_tree::Node> tree = catalog_.sessions().tree();
@@ -383,6 +393,11 @@ void SessionsPage::remove()
 {
     if (is({Kind::Folder})) {
         change(catalog_.sessions().tree(), [this](auto& tree) { session_tree::dissolve(tree, row()->path); });
+        return;
+    }
+    if (is({Kind::Host})) {
+        if (ConfigEditor::allowed(windows_.settings()))
+            hosts_.remove(row()->name);
         return;
     }
     QString error;
@@ -482,14 +497,16 @@ void SessionsPage::importFrom(const QString& program)
     windows_.openDialog(windows_.context().window, std::move(request));
 }
 
-void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, const QString& contentType,
+void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, ConfigEditor& hosts, const QString& contentType,
                                const std::function<SessionsPage*(const CommandContext&)>& at)
 {
-    auto add = [&, order = 0](const QString& id, const QString& title, std::initializer_list<Kind> kinds, void (SessionsPage::*run)()) mutable {
+    // `allowed`: hosts only once the user lets Muxora change them.
+    auto add = [&, order = 0](const QString& id, const QString& title, std::initializer_list<Kind> kinds, void (SessionsPage::*run)(), bool allowed = true) mutable {
         windows.commands().add({.id = id, .title = title, .category = u"ssh"_s,
-                                .enabled = [at, kinds = std::vector(kinds)](const CommandContext& context) {
+                                .enabled = [at, kinds = std::vector(kinds), allowed, &settings = windows.settings()](const CommandContext& context) {
                                     const SessionsPage* page = at(context);
-                                    return page && (kinds.empty() || (page->row() && std::ranges::find(kinds, page->row()->kind) != kinds.end()));
+                                    return page && (kinds.empty() || (page->row() && std::ranges::find(kinds, page->row()->kind) != kinds.end()))
+                                        && (allowed || !page->is({Kind::Host}) || ConfigEditor::allowed(settings));
                                 },
                                 .execute = [at, run](const CommandContext& context) {
                                     (at(context)->*run)();
@@ -500,10 +517,11 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
     add(u"sessions.open"_s, QCoreApplication::translate("Muxora", "Open the session"), {Kind::Session, Kind::Host}, &SessionsPage::activate);
     add(u"sessions.openInWindow"_s, QCoreApplication::translate("Muxora", "Open the session in a new window"), {Kind::Session, Kind::Host}, &SessionsPage::openInWindow);
     add(u"sessions.openAll"_s, QCoreApplication::translate("Muxora", "Open all sessions in the folder"), {Kind::Folder}, &SessionsPage::openAll);
-    add(u"sessions.edit"_s, QCoreApplication::translate("Muxora", "Edit the session…"), {Kind::Session}, &SessionsPage::edit);
+    add(u"sessions.edit"_s, QCoreApplication::translate("Muxora", "Edit the session…"), {Kind::Session, Kind::Host}, &SessionsPage::edit, false);
+    add(u"sessions.renameHost"_s, QCoreApplication::translate("Muxora", "Rename the host…"), {Kind::Host}, &SessionsPage::renameHost, false);
     add(u"sessions.copy"_s, QCoreApplication::translate("Muxora", "Copy as a new session…"), {Kind::Session, Kind::Host}, &SessionsPage::copy);
     add(u"sessions.move"_s, QCoreApplication::translate("Muxora", "Move to a folder…"), {Kind::Session, Kind::Folder}, &SessionsPage::move);
-    add(u"sessions.delete"_s, QCoreApplication::translate("Muxora", "Delete the session"), {Kind::Session}, &SessionsPage::remove);
+    add(u"sessions.delete"_s, QCoreApplication::translate("Muxora", "Delete the session"), {Kind::Session, Kind::Host}, &SessionsPage::remove, false);
     add(u"sessions.renameFolder"_s, QCoreApplication::translate("Muxora", "Rename the folder…"), {Kind::Folder}, &SessionsPage::rename);
     add(u"sessions.deleteFolder"_s, QCoreApplication::translate("Muxora", "Delete the folder, keep its sessions"), {Kind::Folder}, &SessionsPage::remove);
     add(u"sessions.newFolder"_s, QCoreApplication::translate("Muxora", "New folder…"), {}, &SessionsPage::addFolder);
@@ -518,6 +536,18 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
                                 return true;
                             },
                             .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, 9}}});
+    windows.commands().add({.id = u"sessions.newHost"_s, .title = QCoreApplication::translate("Muxora", "New host in the OpenSSH configuration…"), .category = u"ssh"_s,
+                            .enabled = [&settings = windows.settings()](const CommandContext&) { return ConfigEditor::allowed(settings); },
+                            .execute = [&hosts](const CommandContext&) {
+                                hosts.create();
+                                return true;
+                            },
+                            .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, 9}}});
+    windows.commands().add({.id = u"ssh.config.undoLastWrite"_s, .title = QCoreApplication::translate("Muxora", "Undo the last change to the OpenSSH configuration…"), .category = u"ssh"_s,
+                            .execute = [&hosts](const CommandContext&) {
+                                hosts.undo();
+                                return true;
+                            }});
 }
 
 } // namespace muxora

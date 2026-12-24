@@ -169,19 +169,37 @@ Result writeManaged(const Documents& original, const QByteArray& bytes, const Wr
     return commit(original, {.changes = {{original.root, bytes}}}, options);
 }
 
-Result undo(const Documents& original, const QString& file, const WriteOptions& options)
+QMap<QString, QByteArray> beforeLastWrite(const Documents& docs, const QString& directory)
+{
+    QMap<QString, QByteArray> result;
+    QString last; // When.
+    for (auto it = docs.targets.begin(); it != docs.targets.end(); ++it) {
+        const QString newest = backups(it.value(), directory).value(0);
+        QByteArray bytes;
+        if (newest.isEmpty() || !readBytes(newest, bytes))
+            continue;
+        const QString when = newest.section(u'-', -2, -2);
+        if (when > last)
+            result.clear();
+        if (when >= last) {
+            last = when;
+            result.insert(it.key(), bytes);
+        }
+    }
+    return result;
+}
+
+Result replace(const Documents& original, const QMap<QString, QByteArray>& bytes, const WriteOptions& options)
 {
     const auto latest = Documents::read(original.root);
-    if (!latest.unreadable.isEmpty() || !latest.targets.contains(file) || protectedFile(latest, file, options.protectedFiles))
-        return {Status::Blocked, {}, {}};
-    const auto target = latest.targets.value(file);
-    if (original.targets.value(file) != target || original.files.value(file).toText() != latest.files.value(file).toText())
-        return {Status::Conflict, {}, {}};
-    const auto names = backups(target, options.backupDirectory);
-    Plan restore;
-    if (names.isEmpty() || !readBytes(names.first(), restore.changes[file]))
-        return {Status::BackupFailed, {}, {}};
-    return commit(latest, std::move(restore), options);
+    for (auto it = bytes.begin(); it != bytes.end(); ++it) {
+        if (protectedFile(latest, it.key(), options.protectedFiles))
+            return {Status::Blocked, {}, {}};
+        if (!latest.targets.contains(it.key()) || original.targets.value(it.key()) != latest.targets.value(it.key())
+            || original.files.value(it.key()).toText() != latest.files.value(it.key()).toText())
+            return {Status::Conflict, {}, {}};
+    }
+    return commit(latest, {.changes = bytes}, options);
 }
 
 } // namespace muxora::ssh

@@ -624,6 +624,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>打开书签…</translation>
     </message>
     <message>
+        <source>ssh cannot read this: %1</source>
+        <translation>ssh 读不懂：%1</translation>
+    </message>
+    <message>
         <source>Address</source>
         <translation>地址</translation>
     </message>
@@ -634,6 +638,162 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Through these servers (user@host:port, separated by commas; none for directly)</source>
         <translation>跳板（user@host:port，多个用逗号分隔；填 none 直接连接）</translation>
+    </message>
+    <message>
+        <source>%1, line %2</source>
+        <translation>%1 第 %2 行</translation>
+    </message>
+    <message>
+        <source>ssh cannot use this name.</source>
+        <translation>ssh 不能用这个名字。</translation>
+    </message>
+    <message>
+        <source>There is already a host with this name.</source>
+        <translation>已经有同名的主机了。</translation>
+    </message>
+    <message>
+        <source>Muxora does not write to this file: %1</source>
+        <translation>Muxora 不写这个文件：%1</translation>
+    </message>
+    <message>
+        <source>This cannot be read: %1</source>
+        <translation>读不出来：%1</translation>
+    </message>
+    <message>
+        <source>It would have no effect, as ssh takes “%1” from here first: %2</source>
+        <translation>改了也不生效，ssh 会先用到这里的“%1”：%2</translation>
+    </message>
+    <message>
+        <source>ssh cannot read one of the values.</source>
+        <translation>有一项 ssh 读不懂。</translation>
+    </message>
+    <message>
+        <source>Each has to be a text.</source>
+        <translation>每一项都要是文本。</translation>
+    </message>
+    <message>
+        <source>Change hosts in the OpenSSH configuration</source>
+        <translation>修改 OpenSSH 配置里的主机</translation>
+    </message>
+    <message>
+        <source>Lets you add, change, rename and delete them in the list of sessions. Only the lines concerned are written, in the file where the host is. Off: Muxora only reads these files.</source>
+        <translation>可以在会话列表里新建、修改、重命名和删除它们，只改主机所在文件里相关的几行。关闭时 Muxora 只读取这些文件。</translation>
+    </message>
+    <message>
+        <source>Show changes to the OpenSSH configuration first</source>
+        <translation>修改 OpenSSH 配置前先显示改动</translation>
+    </message>
+    <message>
+        <source>They are written once you have seen them.</source>
+        <translation>看过、确认后才写入。</translation>
+    </message>
+    <message>
+        <source>Configuration files that Muxora never writes to</source>
+        <translation>Muxora 从不写入的配置文件</translation>
+    </message>
+    <message>
+        <source>For those that another program makes, for example [&quot;~/.ssh/ansible/*&quot;]. * stands for anything.</source>
+        <translation>用于其他程序生成的文件，例如 [&quot;~/.ssh/ansible/*&quot;]，* 代表任意内容。</translation>
+    </message>
+    <message>
+        <source>New host in the OpenSSH configuration</source>
+        <translation>在 OpenSSH 配置里新建主机</translation>
+    </message>
+    <message>
+        <source>What you leave empty comes from the rest of the configuration, or else is as usual.</source>
+        <translation>留空的项用配置里其他地方的值，都没有就用默认值。</translation>
+    </message>
+    <message>
+        <source>This is from %1.</source>
+        <translation>来自 %1。</translation>
+    </message>
+    <message>
+        <source>It also has these options, which stay as they are: %1</source>
+        <translation>还有这些选项，会原样保留：%1</translation>
+    </message>
+    <message>
+        <source>Rename the host</source>
+        <translation>重命名主机</translation>
+    </message>
+    <message>
+        <source>Other programs know it by this name too, and other hosts may name it in ProxyJump.</source>
+        <translation>其他程序也用这个名字，别的主机的 ProxyJump 里也可能写着它。</translation>
+    </message>
+    <message>
+        <source>Change the other hosts too?</source>
+        <translation>其他主机也一起改吗？</translation>
+    </message>
+    <message>
+        <source>%1 shares its options with: %2</source>
+        <translation>%1 和这些主机共用一段配置：%2</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>修改</translation>
+    </message>
+    <message>
+        <source>Only %1, which gets a block of its own</source>
+        <translation>只改 %1，把它单独分成一段</translation>
+    </message>
+    <message>
+        <source>Move the host further up?</source>
+        <translation>把主机移到前面吗？</translation>
+    </message>
+    <message>
+        <source>ssh takes the first value that it finds, and for %1 that is one further up in %2, for several hosts. The new one only counts when %3 comes before it.</source>
+        <translation>ssh 用最先找到的值，而 %2 的前面有一段对多台主机生效的配置，已经设了 %1。把 %3 移到它前面，新的值才会生效。</translation>
+    </message>
+    <message>
+        <source>The configuration has several blocks for this host.</source>
+        <translation>配置里有好几段写着这台主机。</translation>
+    </message>
+    <message>
+        <source>Rename it</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>In all of them</source>
+        <translation>全部都改</translation>
+    </message>
+    <message>
+        <source>Only in the first</source>
+        <translation>只改第一处</translation>
+    </message>
+    <message>
+        <source>Nothing was written, as the configuration has changed meanwhile.</source>
+        <translation>配置刚刚被改过，所以没有写入。</translation>
+    </message>
+    <message>
+        <source>Old backups cannot be deleted in %1.</source>
+        <translation>已经写入，但 %1 里的旧备份删不掉。</translation>
+    </message>
+    <message>
+        <source>Nothing was written, as there can be no backup in %1.</source>
+        <translation>没有写入，因为不能在 %1 里保存备份。</translation>
+    </message>
+    <message>
+        <source>The OpenSSH configuration cannot be written. It is as it was.</source>
+        <translation>OpenSSH 配置写不进去，内容没有变。</translation>
+    </message>
+    <message>
+        <source>Only a part of the OpenSSH configuration could be written. What was in it before is in %1.</source>
+        <translation>OpenSSH 配置只写进了一部分，原来的内容在 %1 里。</translation>
+    </message>
+    <message>
+        <source>Change the OpenSSH configuration?</source>
+        <translation>修改 OpenSSH 配置吗？</translation>
+    </message>
+    <message>
+        <source>It has Match blocks, which can set other values. What changes here may then not count.</source>
+        <translation>配置里有 Match 段，它们可能设了别的值，这里的修改不一定生效。</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>写入</translation>
+    </message>
+    <message>
+        <source>Muxora has not written to the OpenSSH configuration.</source>
+        <translation>Muxora 没有改过 OpenSSH 配置。</translation>
     </message>
     <message>
         <source>Proxy (socks5://host:port, socks4:// or http://)</source>
@@ -1014,12 +1174,24 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>编辑会话…</translation>
     </message>
     <message>
+        <source>Rename the host…</source>
+        <translation>重命名主机…</translation>
+    </message>
+    <message>
         <source>Copy as a new session…</source>
         <translation>复制为应用会话…</translation>
     </message>
     <message>
         <source>Move to a folder…</source>
         <translation>移到文件夹…</translation>
+    </message>
+    <message>
+        <source>New host in the OpenSSH configuration…</source>
+        <translation>在 OpenSSH 配置里新建主机…</translation>
+    </message>
+    <message>
+        <source>Undo the last change to the OpenSSH configuration…</source>
+        <translation>撤销上次对 OpenSSH 配置的修改…</translation>
     </message>
     <message>
         <source>nothing</source>
@@ -1068,6 +1240,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Use the session instead of the host</source>
         <translation>用会话代替原来的主机</translation>
+    </message>
+    <message>
+        <source>Muxora does not write to ~/.ssh/config, as the settings say. Add “Include muxora/config” at the top yourself, so that they are found.</source>
+        <translation>按设置，Muxora 不写 ~/.ssh/config。请自己在它的开头加上“Include muxora/config”，这样才找得到这些会话。</translation>
     </message>
     <message>
         <source>Add “Include muxora/config” at the top of ~/.ssh/config, so that they are found</source>
@@ -2746,6 +2922,10 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Show the transfers</source>
         <translation>显示传输列表</translation>
+    </message>
+    <message>
+        <source>Open the OpenSSH configuration in the editor</source>
+        <translation>用编辑器打开 OpenSSH 配置</translation>
     </message>
     <message>
         <source>Click to show the transfers</source>

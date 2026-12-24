@@ -84,6 +84,8 @@ private slots:
             "Host dev\n ProxyCommand b # new \n X c # note\n");
         row("remove quoted alias", "Host x 'dev'  y # n\n", {RemoveHost{dev}}, "Host x  y # n\n");
         row("add before defaults", "Host b\nHost *\n", {AddHost{dev,{}}}, "Host b\nHost dev\nHost *\n");
+        row("add where hosts are apart", "Host b\n User x\n\n# all\nHost *\n", {AddHost{dev, {{"Port", {"1"}}}}},
+            "Host b\n User x\n\nHost dev\n Port 1\n\n# all\nHost *\n");
         row("global include after banner", "# hi\nHost dev\n", {InsertInclude{u"muxora/config"_s}},
             "# hi\n# Added by Muxora for synced sessions (ssh.config.syncAppSessions).\nInclude muxora/config\nHost dev\n");
         row("remove only owned pair", "Include muxora/config\n# Added by Muxora for synced sessions (ssh.config.syncAppSessions).\nInclude muxora/config\n",
@@ -161,6 +163,54 @@ private slots:
         QCOMPARE(result.changes.keys(), QStringList{child});
         QCOMPARE(result.changes.value(child), "Match exec 'false'\n Port 3\nHost dev b\n Port 22\n");
         QCOMPARE(plan(docs, {port}, {u"*one"_s}).issue, Issue::Protected);
+    }
+
+    void ownOptionsOfAHost()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Host *\n Compression yes\nHost dev b\n port 1\n Port 2\n IdentityFile a\n IdentityFile \"b c\" # new\n"
+                   "Host dev\n IdentityFile d\n User me\n");
+        QStringList lines;
+        for (const auto& option : ownOptions(Documents::read(path), dev)) {
+            for (const auto& value : option.values)
+                lines << QString::fromUtf8(option.keyword + ' ' + value);
+        }
+        QCOMPARE(lines, (QStringList{u"port 1"_s, u"IdentityFile a"_s, u"IdentityFile \"b c\""_s, u"User me"_s}));
+    }
+
+    // What ssh would take from elsewhere is not written as if it counted.
+    void addedValuesHaveToCount()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "User all\nHost b\n");
+        const auto docs = Documents::read(path);
+        QCOMPARE(plan(docs, {AddHost{dev, {{"User", {"me"}}}}}).issue, Issue::GlobalValue);
+        QCOMPARE(plan(docs, {AddHost{dev, {{"Port", {"1"}}}}}).issue, Issue::None);
+    }
+
+    // A name in two files is changed in both by one write, and so taken back.
+    void takesBackAWholeWrite()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s), more = dir.filePath(u"more"_s);
+        save(path, "Include more\nHost dev\n");
+        save(more, "Host dev\n");
+        const auto at = [&](int time) {
+            return WriteOptions{dir.filePath(u"backups"_s), 5, QDateTime::fromMSecsSinceEpoch(time, QTimeZone::UTC)};
+        };
+        QVERIFY(beforeLastWrite(Documents::read(path), at(0).backupDirectory).isEmpty());
+        QCOMPARE(write(Documents::read(path), {SetOption{dev, {"User", {"me"}}}}, at(1)).status, Status::Written);
+        QCOMPARE(write(Documents::read(path), {RenameHost{dev, u"new"_s, Scope::All}}, at(2)).status, Status::Written);
+        const auto docs = Documents::read(path);
+        const auto before = beforeLastWrite(docs, at(3).backupDirectory);
+        QCOMPARE(before.keys(), (QStringList{path, more}));
+        save(more, "Host new\nHost other\n");
+        QCOMPARE(replace(docs, before, at(3)).status, Status::Conflict);
+        QCOMPARE(replace(Documents::read(path), before, at(3)).status, Status::Written);
+        QCOMPARE(load(path), "Include more\nHost dev\n");
+        QVERIFY(load(more).startsWith("Host dev\n"));
     }
 
     void includeCreationAndOwnership()
@@ -296,7 +346,9 @@ private slots:
         save(path, latest);
         QCOMPARE(write(docs, {port}, opts).status, Status::Written);
         QCOMPARE(load(path), "\xef\xbb\xbfHost b\r\nHost dev\r\n Port 22\r\n User x");
-        QCOMPARE(undo(Documents::read(path), path, opts).status, Status::Written);
+        const auto written = Documents::read(path);
+        const auto before = beforeLastWrite(written, opts.backupDirectory);
+        QCOMPARE(replace(written, before, opts).status, Status::Written);
         QCOMPARE(load(path), latest);
         QCOMPARE(backups(path, opts.backupDirectory).size(), 1);
     }

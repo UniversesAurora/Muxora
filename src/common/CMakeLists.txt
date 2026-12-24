@@ -1,5 +1,5 @@
 # Small helpers that several parts of the application need.
-add_library(MuxoraCommon STATIC background_jobs.hpp foreground.hpp json_file.cpp json_file.hpp overrides_file.cpp overrides_file.hpp retry_waits.hpp save_file.cpp save_file.hpp
+add_library(MuxoraCommon STATIC background_jobs.hpp foreground.hpp json_file.cpp json_file.hpp line_diff.cpp line_diff.hpp overrides_file.cpp overrides_file.hpp retry_waits.hpp save_file.cpp save_file.hpp
     secret_store.hpp system_encoding.hpp system_notifications.hpp user_directory.cpp user_directory.hpp watched_files.cpp watched_files.hpp)
 if(WIN32)
     target_sources(MuxoraCommon PRIVATE ../platform/windows/directory_watcher.cpp ../platform/windows/directory_watcher.hpp
@@ -13,4 +13,14 @@ set_target_properties(MuxoraCommon PROPERTIES AUTOMOC ON)
 
 if(MSVC)
     target_compile_options(MuxoraCommon PRIVATE /W4 /permissive- /utf-8)
+endif()
+
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(muxora-line-diff-test tests/line_diff_test.cpp)
+    target_link_libraries(muxora-line-diff-test PRIVATE MuxoraCommon Qt6::Test WindowSystemTestEnvironment)
+    set_target_properties(muxora-line-diff-test PROPERTIES AUTOMOC ON)
+    target_compile_options(muxora-line-diff-test PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+    add_test(NAME muxora.line-diff COMMAND muxora-line-diff-test -o ${CMAKE_CURRENT_BINARY_DIR}/line-diff-results.txt,txt)
+    set_tests_properties(muxora.line-diff PROPERTIES LABELS model)
 endif()

@@ -26,6 +26,10 @@ struct Option {
     QByteArray keyword;
     QList<QByteArray> values; // One SSH right-hand side per directive, including any quotes.
 };
+// What the blocks of the host itself say, as SetOption and RemoveOption change
+// it. Not what comes from patterns such as "Host *".
+QList<Option> ownOptions(const Documents& docs, const QString& alias);
+
 struct SetOption { QString alias; Option option; };
 struct RemoveOption { QString alias; QByteArray keyword; };
 struct AddHost { QString alias; QList<Option> options; QString file = {}; qsizetype position = -1; };
@@ -43,6 +47,7 @@ enum class Issue { None, Missing, InvalidAlias, Duplicate, Protected, NeedsMove,
                    ChooseScope, Unreadable, InvalidValue };
 struct Plan {
     Issue issue = Issue::None;
+    qsizetype failed = -1; // The operation with the issue. Alternatives go before it, or replace it.
     QString file;
     QMap<QString, QByteArray> changes;
     QList<Location> conditions, occurrences;

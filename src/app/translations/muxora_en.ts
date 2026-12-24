@@ -626,6 +626,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Go to a bookmark…</translation>
     </message>
     <message>
+        <source>ssh cannot read this: %1</source>
+        <translation>ssh cannot read this: %1</translation>
+    </message>
+    <message>
         <source>Address</source>
         <translation>Address</translation>
     </message>
@@ -636,6 +640,162 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Through these servers (user@host:port, separated by commas; none for directly)</source>
         <translation>Through these servers (user@host:port, separated by commas; none for directly)</translation>
+    </message>
+    <message>
+        <source>%1, line %2</source>
+        <translation>%1, line %2</translation>
+    </message>
+    <message>
+        <source>ssh cannot use this name.</source>
+        <translation>ssh cannot use this name.</translation>
+    </message>
+    <message>
+        <source>There is already a host with this name.</source>
+        <translation>There is already a host with this name.</translation>
+    </message>
+    <message>
+        <source>Muxora does not write to this file: %1</source>
+        <translation>Muxora does not write to this file: %1</translation>
+    </message>
+    <message>
+        <source>This cannot be read: %1</source>
+        <translation>This cannot be read: %1</translation>
+    </message>
+    <message>
+        <source>It would have no effect, as ssh takes “%1” from here first: %2</source>
+        <translation>It would have no effect, as ssh takes “%1” from here first: %2</translation>
+    </message>
+    <message>
+        <source>ssh cannot read one of the values.</source>
+        <translation>ssh cannot read one of the values.</translation>
+    </message>
+    <message>
+        <source>Each has to be a text.</source>
+        <translation>Each has to be a text.</translation>
+    </message>
+    <message>
+        <source>Change hosts in the OpenSSH configuration</source>
+        <translation>Change hosts in the OpenSSH configuration</translation>
+    </message>
+    <message>
+        <source>Lets you add, change, rename and delete them in the list of sessions. Only the lines concerned are written, in the file where the host is. Off: Muxora only reads these files.</source>
+        <translation>Lets you add, change, rename and delete them in the list of sessions. Only the lines concerned are written, in the file where the host is. Off: Muxora only reads these files.</translation>
+    </message>
+    <message>
+        <source>Show changes to the OpenSSH configuration first</source>
+        <translation>Show changes to the OpenSSH configuration first</translation>
+    </message>
+    <message>
+        <source>They are written once you have seen them.</source>
+        <translation>They are written once you have seen them.</translation>
+    </message>
+    <message>
+        <source>Configuration files that Muxora never writes to</source>
+        <translation>Configuration files that Muxora never writes to</translation>
+    </message>
+    <message>
+        <source>For those that another program makes, for example [&quot;~/.ssh/ansible/*&quot;]. * stands for anything.</source>
+        <translation>For those that another program makes, for example [&quot;~/.ssh/ansible/*&quot;]. * stands for anything.</translation>
+    </message>
+    <message>
+        <source>New host in the OpenSSH configuration</source>
+        <translation>New host in the OpenSSH configuration</translation>
+    </message>
+    <message>
+        <source>What you leave empty comes from the rest of the configuration, or else is as usual.</source>
+        <translation>What you leave empty comes from the rest of the configuration, or else is as usual.</translation>
+    </message>
+    <message>
+        <source>This is from %1.</source>
+        <translation>This is from %1.</translation>
+    </message>
+    <message>
+        <source>It also has these options, which stay as they are: %1</source>
+        <translation>It also has these options, which stay as they are: %1</translation>
+    </message>
+    <message>
+        <source>Rename the host</source>
+        <translation>Rename the host</translation>
+    </message>
+    <message>
+        <source>Other programs know it by this name too, and other hosts may name it in ProxyJump.</source>
+        <translation>Other programs know it by this name too, and other hosts may name it in ProxyJump.</translation>
+    </message>
+    <message>
+        <source>Change the other hosts too?</source>
+        <translation>Change the other hosts too?</translation>
+    </message>
+    <message>
+        <source>%1 shares its options with: %2</source>
+        <translation>%1 shares its options with: %2</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Change</translation>
+    </message>
+    <message>
+        <source>Only %1, which gets a block of its own</source>
+        <translation>Only %1, which gets a block of its own</translation>
+    </message>
+    <message>
+        <source>Move the host further up?</source>
+        <translation>Move the host further up?</translation>
+    </message>
+    <message>
+        <source>ssh takes the first value that it finds, and for %1 that is one further up in %2, for several hosts. The new one only counts when %3 comes before it.</source>
+        <translation>ssh takes the first value that it finds, and for %1 that is one further up in %2, for several hosts. The new one only counts when %3 comes before it.</translation>
+    </message>
+    <message>
+        <source>The configuration has several blocks for this host.</source>
+        <translation>The configuration has several blocks for this host.</translation>
+    </message>
+    <message>
+        <source>Rename it</source>
+        <translation>Rename it</translation>
+    </message>
+    <message>
+        <source>In all of them</source>
+        <translation>In all of them</translation>
+    </message>
+    <message>
+        <source>Only in the first</source>
+        <translation>Only in the first</translation>
+    </message>
+    <message>
+        <source>Nothing was written, as the configuration has changed meanwhile.</source>
+        <translation>Nothing was written, as the configuration has changed meanwhile.</translation>
+    </message>
+    <message>
+        <source>Old backups cannot be deleted in %1.</source>
+        <translation>Old backups cannot be deleted in %1.</translation>
+    </message>
+    <message>
+        <source>Nothing was written, as there can be no backup in %1.</source>
+        <translation>Nothing was written, as there can be no backup in %1.</translation>
+    </message>
+    <message>
+        <source>The OpenSSH configuration cannot be written. It is as it was.</source>
+        <translation>The OpenSSH configuration cannot be written. It is as it was.</translation>
+    </message>
+    <message>
+        <source>Only a part of the OpenSSH configuration could be written. What was in it before is in %1.</source>
+        <translation>Only a part of the OpenSSH configuration could be written. What was in it before is in %1.</translation>
+    </message>
+    <message>
+        <source>Change the OpenSSH configuration?</source>
+        <translation>Change the OpenSSH configuration?</translation>
+    </message>
+    <message>
+        <source>It has Match blocks, which can set other values. What changes here may then not count.</source>
+        <translation>It has Match blocks, which can set other values. What changes here may then not count.</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Write</translation>
+    </message>
+    <message>
+        <source>Muxora has not written to the OpenSSH configuration.</source>
+        <translation>Muxora has not written to the OpenSSH configuration.</translation>
     </message>
     <message>
         <source>Proxy (socks5://host:port, socks4:// or http://)</source>
@@ -1017,12 +1177,24 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Edit the session…</translation>
     </message>
     <message>
+        <source>Rename the host…</source>
+        <translation>Rename the host…</translation>
+    </message>
+    <message>
         <source>Copy as a new session…</source>
         <translation>Copy as a new session…</translation>
     </message>
     <message>
         <source>Move to a folder…</source>
         <translation>Move to a folder…</translation>
+    </message>
+    <message>
+        <source>New host in the OpenSSH configuration…</source>
+        <translation>New host in the OpenSSH configuration…</translation>
+    </message>
+    <message>
+        <source>Undo the last change to the OpenSSH configuration…</source>
+        <translation>Undo the last change to the OpenSSH configuration…</translation>
     </message>
     <message>
         <source>nothing</source>
@@ -1071,6 +1243,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Use the session instead of the host</source>
         <translation>Use the session instead of the host</translation>
+    </message>
+    <message>
+        <source>Muxora does not write to ~/.ssh/config, as the settings say. Add “Include muxora/config” at the top yourself, so that they are found.</source>
+        <translation>Muxora does not write to ~/.ssh/config, as the settings say. Add “Include muxora/config” at the top yourself, so that they are found.</translation>
     </message>
     <message>
         <source>Add “Include muxora/config” at the top of ~/.ssh/config, so that they are found</source>
@@ -2752,6 +2928,10 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Show the transfers</source>
         <translation>Show the transfers</translation>
+    </message>
+    <message>
+        <source>Open the OpenSSH configuration in the editor</source>
+        <translation>Open the OpenSSH configuration in the editor</translation>
     </message>
     <message>
         <source>Click to show the transfers</source>

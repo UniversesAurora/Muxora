@@ -83,7 +83,7 @@ FocusScope {
         }
         Keys.onReturnPressed: root.sessions.activate()
         Keys.onEnterPressed: root.sessions.activate()
-        Keys.onDeletePressed: if (currentItem && currentItem.model.kind === "session") root.sessions.remove()
+        Keys.onDeletePressed: if (currentItem && ["session", "host"].includes(currentItem.model.kind)) root.sessions.remove()
         delegate: Rectangle {
             id: row
             required property var model

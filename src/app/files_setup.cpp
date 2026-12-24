@@ -182,6 +182,11 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                                  }
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Transfers"), TransfersPage::contentType, {}}).isNull();
                              }});
+    windows_.commands().add({.id = u"ssh.config.open"_s, .title = QCoreApplication::translate("Muxora", "Open the OpenSSH configuration in the editor"), .category = u"ssh"_s,
+                             .execute = [this](const CommandContext&) {
+                                 show(ssh_.catalog().configFile(), true);
+                                 return true;
+                             }});
     windows_.registerStatusItem({progressItem, {}, QCoreApplication::translate("Muxora", "Click to show the transfers"), u"transfers.show"_s});
     restoreTransfers();
     if (const QDir unsent(QDir(stateDirectory).filePath(u"edits"_s)); !unsent.isEmpty(QDir::Dirs | QDir::NoDotAndDotDot)) {

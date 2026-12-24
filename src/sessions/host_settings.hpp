@@ -23,6 +23,8 @@ public:
     // Why the file cannot be used, for the user to read. What it had stays.
     [[nodiscard]] const QString& problem() const { return problem_; }
 
+    bool rename(const QString& from, const QString& to, QString* error);
+
 signals:
     void changed();
 

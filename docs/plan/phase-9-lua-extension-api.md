@@ -171,7 +171,7 @@
 
 **前置**：7.3–7.7。
 
-**实现**：按设计 §7 实现 `sessions`、`local_terminals`、`sftp` 分组。修改 SSH config 会话的接口受 `ssh.config.allowEditing` 约束（阶段 7.4m 已规划 `muxora.ssh.config`，在此并入 `sessions`）；连接相关事件与阶段 7.10 的状态一致；SFTP 传输复用阶段 7.7 的传输队列，进度事件按每秒最多 10 次合并。
+**实现**：按设计 §7 实现 `sessions`、`local_terminals`、`sftp` 分组。修改 SSH config 会话的接口受 `ssh.config.allowEditing` 约束，写入经过 `src/app/config_editor.hpp` 同样的检查和确认；连接相关事件与阶段 7.10 的状态一致；SFTP 传输复用阶段 7.7 的传输队列，进度事件按每秒最多 10 次合并。
 
 **测试**：在可复现 SSH 测试服务上完成：列出、新建、连接、断开、重连；SFTP 列目录、上传、下载、进度事件；开关关闭时修改 SSH config 的调用返回错误。
 

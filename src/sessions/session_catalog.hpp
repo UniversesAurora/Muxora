@@ -40,6 +40,11 @@ public:
     // The ID in it; empty when it is not that of a session.
     [[nodiscard]] static QString sessionId(const QString& reference);
     [[nodiscard]] static bool isReference(const QString& text);
+    // The same, unless it is to the host `from`: then to `to`.
+    [[nodiscard]] static QString withHost(const QString& reference, const QString& from, const QString& to);
+    // To be told before the hosts are read again: what Muxora keeps for one
+    // goes along to its new name.
+    bool renameHost(const QString& from, const QString& to, QString* error) { return hostSettings_.rename(from, to, error); }
     // Of what the user typed, the name of a session or an address. Empty when
     // it is neither.
     [[nodiscard]] QString referenceTo(const QString& text) const;

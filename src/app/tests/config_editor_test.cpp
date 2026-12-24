@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: MIT
+// How the user changes hosts in the OpenSSH configuration.
+#include "config_editor.hpp"
+#include "page_items.hpp"
+#include "sessions/session_catalog.hpp"
+
+#include <window_system/quick_workspace.hpp>
+#include <window_system/settings_registry.hpp>
+#include <window_system/window_manager.hpp>
+
+#include <QFile>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+using namespace window_system;
+
+class ConfigEditorTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(directory_->isValid());
+        manager_ = std::make_unique<WindowManager>();
+        workspace_ = std::make_unique<QuickWorkspace>(*manager_);
+        manager_->settings().addCategory({u"ssh"_s, u"SSH"_s});
+        ConfigEditor::declareSettings(manager_->settings());
+        catalog_ = std::make_unique<SessionCatalog>(directory_->filePath(u"user"_s), directory_->path());
+        editor_ = std::make_unique<ConfigEditor>(*manager_, *catalog_, directory_->filePath(u"backups"_s));
+        window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(700, 500)});
+        QTRY_VERIFY(workspace_->window(window_));
+    }
+    void cleanup()
+    {
+        editor_.reset();
+        catalog_.reset();
+        workspace_.reset();
+        manager_.reset();
+        directory_.reset();
+    }
+
+    void writesOnlyWhatWasChanged()
+    {
+        write("# mine\nHost box # here\n  user me\n  Unknown x\n\nHost *\n  Compression yes\n");
+        editor_->edit(u"box"_s);
+        enter(u"HostDialog"_s, u"Port"_s, u"22x"_s);
+        accept(u"HostDialog"_s);
+        QVERIFY(dialog(u"HostDialog"_s)); // That is no port.
+        enter(u"HostDialog"_s, u"Port"_s, u"2222"_s);
+        accept(u"HostDialog"_s);
+        QTRY_VERIFY(dialog(u"ConfigChangesDialog"_s));
+        QTest::keyClick(dialog(u"ConfigChangesDialog"_s), Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"ConfigChangesDialog"_s));
+        QCOMPARE(read(), "# mine\nHost box # here\n  user me\n  Unknown x\n\nHost *\n  Compression yes\n");
+
+        editor_->edit(u"box"_s);
+        enter(u"HostDialog"_s, u"Port"_s, u"2222"_s);
+        enter(u"HostDialog"_s, u"User"_s, {});
+        accept(u"HostDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "# mine\nHost box # here\n  Unknown x\n  Port 2222\n\nHost *\n  Compression yes\n");
+    }
+
+    void asksWhatOnlyTheUserKnows_data()
+    {
+        QTest::addColumn<QByteArray>("before");
+        QTest::addColumn<QString>("question");
+        QTest::addColumn<int>("choice"); // -1: there is none.
+        QTest::addColumn<QByteArray>("after");
+        const QByteArray shared = "Host box other\n  Port 1\n";
+        QTest::newRow("only this host") << shared << u"SharedBlockDialog"_s << 0 << QByteArray("Host box\n  Port 2222\nHost other\n  Port 1\n");
+        QTest::newRow("all that share it") << shared << u"SharedBlockDialog"_s << 1 << QByteArray("Host box other\n  Port 2222\n");
+        QTest::newRow("a pattern comes first") << QByteArray("Host b*\n  Port 1\nHost box\n") << u"MoveHostDialog"_s << -1
+                                               << QByteArray("Host box\n  Port 2222\nHost b*\n  Port 1\n");
+    }
+    void asksWhatOnlyTheUserKnows()
+    {
+        QFETCH(QByteArray, before);
+        QFETCH(QString, question);
+        QFETCH(int, choice);
+        write(before);
+        editor_->edit(u"box"_s);
+        enter(u"HostDialog"_s, u"Port"_s, u"2222"_s);
+        accept(u"HostDialog"_s);
+        QTRY_VERIFY(dialog(question) && dialog(question)->isActive());
+        if (choice >= 0)
+            choose(question, choice);
+        accept(question);
+        accept(u"ConfigChangesDialog"_s);
+        QTEST(read(), "after");
+    }
+
+    void addsAHost()
+    {
+        write("Host *\n  User all\n");
+        editor_->create();
+        enter(u"HostDialog"_s, u"name"_s, u"a b"_s);
+        enter(u"HostDialog"_s, u"HostName"_s, u"10.0.0.1"_s);
+        accept(u"HostDialog"_s);
+        QVERIFY(dialog(u"HostDialog"_s)); // ssh would take that for two names.
+        enter(u"HostDialog"_s, u"name"_s, u"new"_s);
+        accept(u"HostDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host new\n  HostName 10.0.0.1\n\nHost *\n  User all\n");
+        QTRY_COMPARE(catalog_->hosts().names(), QStringList(u"new"_s));
+    }
+
+    // What Muxora keeps for the host stays with it.
+    void renamesAHost()
+    {
+        write("Host box\nHost other\nHost box\n");
+        QFile settings(directory_->filePath(u"user/ssh-alias-overrides.json"_s));
+        QVERIFY(QDir(directory_->path()).mkpath(u"user"_s) && settings.open(QIODevice::WriteOnly));
+        settings.write("{\"box\": {\"settings\": {\"x\": 1}}}");
+        settings.close();
+        const auto settingsOf = [&](const QString& host) {
+            const auto server = catalog_->find(SessionCatalog::hostReference(host));
+            return server ? server->settings : QJsonObject();
+        };
+        QTRY_COMPARE(settingsOf(u"box"_s), (QJsonObject{{u"x"_s, 1}}));
+        connect(editor_.get(), &ConfigEditor::renamed, this, [this](const QString& from, const QString& to) {
+            QString error;
+            QVERIFY2(catalog_->renameHost(from, to, &error), qPrintable(error));
+        });
+        QSignalSpy renamed(editor_.get(), &ConfigEditor::renamed);
+
+        editor_->rename(u"box"_s);
+        enter(u"RenameHostDialog"_s, u"name"_s, u"other"_s);
+        accept(u"RenameHostDialog"_s);
+        QVERIFY(dialog(u"RenameHostDialog"_s)); // There is one already.
+        enter(u"RenameHostDialog"_s, u"name"_s, u"new"_s);
+        accept(u"RenameHostDialog"_s);
+        accept(u"RenameScopeDialog"_s); // Everywhere, unless one chooses otherwise.
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host new\nHost other\nHost new\n");
+        QCOMPARE(renamed.size(), 1);
+        QTRY_COMPARE(catalog_->hosts().names(), (QStringList{u"new"_s, u"other"_s}));
+        QCOMPARE(settingsOf(u"new"_s), (QJsonObject{{u"x"_s, 1}}));
+    }
+
+    void takesBackTheLastChange()
+    {
+        const QByteArray before = "# old\nHost box\n  Port 1\nHost other\n";
+        write(before);
+        QVERIFY(manager_->settings().setValue(u"ssh.config.confirmWrites"_s, false));
+        editor_->remove(u"box"_s);
+        QCOMPARE(read(), "Host other\n");
+        editor_->undo();
+        QCOMPARE(read(), "Host other\n"); // Shown first in any case.
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), before);
+    }
+
+    void leavesOthersFilesAlone_data()
+    {
+        QTest::addColumn<bool>("sessions"); // Those of Muxora, which are changed as such.
+        QTest::newRow("protected by the user") << false;
+        QTest::newRow("written by Muxora") << true;
+    }
+    void leavesOthersFilesAlone()
+    {
+        QFETCH(bool, sessions);
+        const QString file = sessions ? u"muxora/config"_s : u"made/hosts"_s;
+        QVERIFY(QDir(directory_->path()).mkpath(QFileInfo(file).path()));
+        write("Host box\n", file);
+        write("Include " + file.toUtf8() + "\nHost mine\n");
+        if (!sessions)
+            QVERIFY(manager_->settings().setValue(u"ssh.config.protectedFiles"_s, QJsonArray{directory_->filePath(u"made/*"_s)}));
+        QVERIFY(manager_->settings().setValue(u"ssh.config.confirmWrites"_s, false));
+        editor_->remove(u"box"_s);
+        editor_->remove(u"mine"_s);
+        QCOMPARE(read(file), "Host box\n");
+        QCOMPARE(read(), "Include " + file.toUtf8() + "\n");
+    }
+
+private:
+    static QQuickWindow* dialog(const QString& name)
+    {
+        for (auto* window : QGuiApplication::topLevelWindows()) {
+            if (window->isVisible() && window->objectName() == name)
+                return qobject_cast<QQuickWindow*>(window);
+        }
+        return nullptr;
+    }
+    static void enter(const QString& name, const QString& field, const QString& text)
+    {
+        QTRY_VERIFY(dialog(name) && dialog(name)->activeFocusItem());
+        auto* item = itemNamed(dialog(name)->contentItem(), field);
+        QVERIFY(item);
+        item->forceActiveFocus();
+        QTest::keyClick(dialog(name), Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(dialog(name), Qt::Key_Delete);
+        for (const QChar c : text)
+            QTest::keyClick(dialog(name), c.toLatin1());
+    }
+    static void choose(const QString& name, int index)
+    {
+        auto* box = itemNamed(dialog(name)->contentItem(), u"choice"_s);
+        QVERIFY(box);
+        box->forceActiveFocus();
+        QTest::keyClick(dialog(name), Qt::Key_Home);
+        for (int i = 0; i < index; ++i)
+            QTest::keyClick(dialog(name), Qt::Key_Down);
+        QCOMPARE(box->property("currentIndex").toInt(), index);
+    }
+    static void accept(const QString& name)
+    {
+        QTRY_VERIFY(dialog(name) && dialog(name)->activeFocusItem());
+        QTest::keyClick(dialog(name), Qt::Key_Return);
+    }
+    void write(const QByteArray& text, const QString& name = u"config"_s)
+    {
+        QFile file(directory_->filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(text);
+    }
+    QByteArray read(const QString& name = u"config"_s) const
+    {
+        QFile file(directory_->filePath(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    std::unique_ptr<QTemporaryDir> directory_;
+    std::unique_ptr<WindowManager> manager_;
+    std::unique_ptr<QuickWorkspace> workspace_;
+    std::unique_ptr<SessionCatalog> catalog_;
+    std::unique_ptr<ConfigEditor> editor_;
+    WindowId window_;
+};
+
+QTEST_MAIN(ConfigEditorTest)
+#include "config_editor_test.moc"

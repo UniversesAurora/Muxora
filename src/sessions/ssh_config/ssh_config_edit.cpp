@@ -1,6 +1,7 @@
 #include "ssh_config_edit.hpp"
 
 #include <QDir>
+#include <QHash>
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
@@ -69,6 +70,23 @@ QByteArray prefix(const Document& doc, qsizetype block, const QByteArray& keywor
     return best;
 }
 
+// Those that ssh takes more than one of.
+bool isList(const QByteArray& key)
+{
+    return key == "identityfile" || key == "certificatefile" || key.endsWith("forward");
+}
+
+// Whether the file has an empty line between each block and what is above it.
+bool isSpaced(const QList<Line>& lines)
+{
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const auto start = attached(lines, i);
+        if (lines[i].header() && start > 0 && lines[start - 1].kind != Kind::Blank)
+            return false;
+    }
+    return true;
+}
+
 QByteArray assemble(const Document& doc, const QList<QByteArray>& rows)
 {
     QByteArray bytes = doc.bom ? "\xef\xbb\xbf" : "";
@@ -134,6 +152,29 @@ Analysis analyze(const Documents& docs, const QString& alias, const QByteArray& 
     };
     visit(visit, docs.root);
     return a;
+}
+
+QList<Option> ownOptions(const Documents& docs, const QString& alias)
+{
+    QList<Option> result;
+    QSet<QByteArray> known; // From an earlier block.
+    for (const auto& block : analyze(docs, alias, {}).definitions) {
+        QHash<QByteArray, qsizetype> here;
+        for (const auto& line : docs.files.constFind(block.file)->lines) {
+            if (line.block != block.block || line.kind != Kind::Option || known.contains(line.key))
+                continue;
+            const auto found = here.constFind(line.key);
+            if (found == here.cend()) {
+                here.insert(line.key, result.size());
+                result << Option{line.keyword, {line.value()}};
+            } else if (isList(line.key)) {
+                result[*found].values << line.value();
+            }
+        }
+        for (const auto& key : here.keys())
+            known << key;
+    }
+    return result;
 }
 
 bool protectedFile(const Documents& docs, const QString& file, const QStringList& patterns)
@@ -249,8 +290,7 @@ struct Editor {
                 if (doc.lines[i].kind == Kind::Option && doc.lines[i].key == key.toLower())
                     indices << i;
             }
-            const bool list = key.toLower() == "identityfile" || key.toLower().endsWith("forward");
-            if (!list && !indices.isEmpty() && !values.isEmpty())
+            if (!isList(key.toLower()) && !indices.isEmpty() && !values.isEmpty())
                 indices.resize(1);
             if (indices.isEmpty())
                 result.previous << QByteArray();
@@ -298,6 +338,10 @@ struct Editor {
                     }
                 }
             }
+            const bool spaced = isSpaced(doc.lines);
+            if (spaced && at > 0 && doc.lines[at - 1].kind != Kind::Blank)
+                rows.insert(at++, doc.newline);
+            const bool more = at < rows.size();
             rows.insert(at++, "Host " + op.alias.toUtf8());
             for (const auto& opt : op.options) {
                 if (!valid(opt)) {
@@ -307,7 +351,16 @@ struct Editor {
                 for (const auto& value : opt.values)
                     rows.insert(at++, prefix(doc, -1, opt.keyword) + value);
             }
+            if (spaced && more)
+                rows.insert(at, doc.newline);
         });
+        for (const auto& opt : op.options) {
+            const auto a = analyze(docs, op.alias, opt.keyword);
+            if (result.issue == Issue::None && a.shadowed) {
+                result.issue = Issue::GlobalValue;
+                result.occurrences << a.source;
+            }
+        }
     }
 
     void aliasEdit(const QString& alias, qsizetype occurrence, bool split, const QString& replacement = {})
@@ -447,11 +500,12 @@ struct Editor {
 Plan plan(Documents docs, const QList<Operation>& operations, const QStringList& protectedFiles)
 {
     if (!docs.unreadable.isEmpty())
-        return {Issue::Unreadable, docs.unreadable.first()};
+        return {.issue = Issue::Unreadable, .file = docs.unreadable.first()};
     Editor editor{docs, protectedFiles, {}};
-    for (const auto& op : operations) {
-        std::visit(editor, op);
+    for (qsizetype i = 0; i < operations.size(); ++i) {
+        std::visit(editor, operations[i]);
         if (editor.result.issue != Issue::None) {
+            editor.result.failed = i;
             editor.result.changes.clear();
             break;
         }

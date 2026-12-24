@@ -69,6 +69,15 @@ bool SessionCatalog::isReference(const QString& text)
     return !sessionId(text).isEmpty() || SshTarget::parse(text.startsWith(hostPrefix) ? text.mid(hostPrefix.size()) : text);
 }
 
+QString SessionCatalog::withHost(const QString& reference, const QString& from, const QString& to)
+{
+    auto target = reference.startsWith(hostPrefix) ? SshTarget::parse(reference.mid(hostPrefix.size())) : std::nullopt;
+    if (!target || target->host != from)
+        return reference;
+    target->host = to;
+    return hostReference(target->text());
+}
+
 QString SessionCatalog::referenceTo(const QString& text) const
 {
     for (const auto& session : sessions_.sessions()) {

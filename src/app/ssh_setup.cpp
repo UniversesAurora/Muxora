@@ -88,6 +88,7 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = QString(),
                   .perContent = true});
     KeysPage::declareSettings(settings);
+    ConfigEditor::declareSettings(settings);
     ConfigSync::declareSettings(settings);
     AgentControl::declareSettings(settings);
     settings.add({.category = category,
@@ -111,7 +112,9 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     , workspace_(workspace)
     , terminals_(terminals)
     , engine_(engine)
+    , stateDirectory_(stateDirectory)
     , catalog_(userDirectory, directory)
+    , configEditor_(windows, catalog_, configBackups())
     , recent_(stateDirectory + u"/runtime.json"_s)
     , secrets_(std::make_unique<SystemSecretStore>())
     , tunnels_(userDirectory, std::make_unique<SystemSecretStore>(),
@@ -130,6 +133,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
         offerRecent();
         emit terminals_.viewSettingsChanged();
     });
+    connect(&configEditor_, &ConfigEditor::renamed, this, &SshSetup::hostRenamed);
     connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         if (ids.contains(sftpCommand))
             refreshPlaces();
@@ -175,7 +179,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Private keys"), keysType, {}}, context.group).isNull();
                              },
                              {u"file"_s, u"newTab"_s}, 9});
-    SessionsPage::addCommands(windows_, catalog_, listType, [this](const CommandContext& context) {
+    SessionsPage::addCommands(windows_, catalog_, configEditor_, listType, [this](const CommandContext& context) {
         const QQuickItem* item = workspace_.content(context.pane);
         return item ? qobject_cast<SessionsPage*>(item->property("sessions").value<QObject*>()) : nullptr;
     });
@@ -184,7 +188,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
 QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
 {
     if (options.contentType == listType) {
-        auto* page = new SessionsPage(windows_, workspace_, catalog_, [this](const QString& reference, bool window) {
+        auto* page = new SessionsPage(windows_, workspace_, catalog_, configEditor_, [this](const QString& reference, bool window) {
             openIn(window ? windows_.createWindow() : windows_.context().window, reference);
         });
         QQuickItem* item = createStyledPage(engine_, windows_, u"SessionsPage"_s, {{u"sessions"_s, QVariant::fromValue<QObject*>(page)},
@@ -208,7 +212,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     }
     if (options.contentType != terminalType)
         return nullptr;
-    const QString reference = options.state.value(targetKey).toString();
+    // It changes when the user renames the host.
+    const auto reference = [this, pane] { return serverOf(windows_.paneOptions(pane)); };
     // Called on the thread that logs in.
     const auto askUser = [self = QPointer(this), pane, held = std::make_shared<LoginSecrets::Held>()](const SshQuestion& question, const auto& reply) {
         askLater(self, {pane, {}, question, reply, held});
@@ -221,9 +226,10 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     };
     const auto host = std::make_shared<QString>(); // As the shell calls it.
     const auto use = std::make_shared<std::shared_ptr<void>>(); // Of the tunnels for terminals of the server.
-    const auto connectTo = [this, reference, askUser, waits, pane, host, use](
+    const auto connectTo = [this, serverNow = reference, askUser, waits, pane, host, use](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
+        const QString reference = serverNow();
         const auto server = catalog_.find(reference);
         if (!server) {
             *error = !SessionCatalog::isReference(reference)
@@ -254,11 +260,11 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         return transport;
     };
     TerminalPane* item = terminals_.createPane({}, connectTo, pane, [this, reference, name = options.title]() -> TerminalSetup::Description {
-        const auto server = catalog_.find(reference);
+        const auto server = catalog_.find(reference());
         return server ? TerminalSetup::Description{server->name, server->target.host, server->settings} : TerminalSetup::Description{name};
     });
     connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
-    item->session().setRetry([this, reference](int attempt) { return mayRetry(reference, attempt); });
+    item->session().setRetry([this, reference](int attempt) { return mayRetry(reference(), attempt); });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, host](const QString& report) {
         const auto directory = ReportedDirectory::parse(report);
         if (!directory)
@@ -272,6 +278,30 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         windows_.setPaneState(pane, state);
     });
     return item;
+}
+
+void SshSetup::hostRenamed(const QString& from, const QString& to)
+{
+    const auto renamed = [&](const QString& reference) { return SessionCatalog::withHost(reference, from, to); };
+    if (QString error; !catalog_.renameHost(from, to, &error))
+        windows_.setStatus(windows_.context().window, error);
+    const auto tunnels = tunnels_.store().tunnels();
+    for (Tunnel tunnel : tunnels) {
+        QString error;
+        if (const QString server = renamed(tunnel.server); server != std::exchange(tunnel.server, server) && !tunnels_.store().save(tunnel, &error))
+            windows_.setStatus(windows_.context().window, error);
+    }
+    for (const TabId tab : windows_.model().tabs().keys()) {
+        for (const PaneId pane : windows_.model().panes(tab)) {
+            const TabOptions options = windows_.paneOptions(pane);
+            const QString server = renamed(serverOf(options));
+            if (server == serverOf(options))
+                continue;
+            QVariantMap state = options.state;
+            state.insert(targetKey, server);
+            windows_.setPaneState(pane, state);
+        }
+    }
 }
 
 void SshSetup::setUpX11()

@@ -32,7 +32,7 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
 # What the workspace holds: terminals, sessions, tunnels and files.
 qt_add_library(MuxoraWorkspaceContent STATIC
-    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp config_sync.cpp config_sync.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
+    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
     ssh_setup.cpp ssh_setup.hpp startup_options.cpp startup_options.hpp startup_requests.cpp startup_requests.hpp terminal_attention.cpp terminal_attention.hpp terminal_commands.cpp terminal_commands.hpp
     terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_setup.cpp terminal_setup.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
@@ -161,6 +161,14 @@ if(BUILD_TESTING)
     add_test(NAME muxora.agent-control COMMAND muxora-agent-control-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/agent-control-results.txt,txt)
     set_tests_properties(muxora.agent-control PROPERTIES LABELS model)
+
+    qt_add_executable(muxora-config-editor-test tests/config_editor_test.cpp tests/page_items.hpp)
+    target_link_libraries(muxora-config-editor-test PRIVATE MuxoraWorkspaceContent Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
+    set_target_properties(muxora-config-editor-test PROPERTIES AUTOMOC ON)
+    muxora_deploy_terminal(muxora-config-editor-test)
+    muxora_deploy_ssh(muxora-config-editor-test)
+    window_system_add_desktop_test(muxora.config-editor muxora-config-editor-test desktop
+        -o ${CMAKE_CURRENT_BINARY_DIR}/config-editor-results.txt,txt)
 
     qt_add_executable(muxora-config-sync-test tests/config_sync_test.cpp tests/page_items.hpp)
     target_link_libraries(muxora-config-sync-test PRIVATE MuxoraWorkspaceContent Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)

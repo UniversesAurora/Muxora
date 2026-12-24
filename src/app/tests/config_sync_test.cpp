@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What the user is asked when sessions are shared with other programs.
 #include "agent_control.hpp"
+#include "config_editor.hpp"
 #include "config_sync.hpp"
 #include "page_items.hpp"
 #include "sessions/session_catalog.hpp"
@@ -32,6 +33,7 @@ private slots:
         manager_ = std::make_unique<WindowManager>();
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
         manager_->settings().addCategory({u"ssh"_s, u"SSH"_s});
+        ConfigEditor::declareSettings(manager_->settings());
         ConfigSync::declareSettings(manager_->settings());
         AgentControl::declareSettings(manager_->settings());
         catalog_ = std::make_unique<SessionCatalog>(directory_->filePath(u"user"_s), directory_->path());

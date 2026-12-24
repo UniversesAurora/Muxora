@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config_editor.hpp"
 #include "sessions/login_secrets.hpp"
 #include "sessions/recent_servers.hpp"
 #include "sessions/session_catalog.hpp"
@@ -35,6 +36,8 @@ public:
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
 
     [[nodiscard]] SessionCatalog& catalog() { return catalog_; }
+    // Where files go before something is written to them.
+    [[nodiscard]] QString configBackups() const { return stateDirectory_ + u"/ssh-config-backups"; }
     [[nodiscard]] Tunnels& tunnels() { return tunnels_; }
     // Opens a terminal in the window the user works with. For references see
     // SessionCatalog.
@@ -76,6 +79,8 @@ private:
     void ask(Question question);
     void reportProblems();
     void setUpX11();
+    // What refers to a host by its name.
+    void hostRenamed(const QString& from, const QString& to);
     [[nodiscard]] bool mayRetry(const QString& reference, int attempt) const;
     // Null when its terminal is gone.
     [[nodiscard]] window_system::WindowId windowFor(const Question& question) const;
@@ -90,7 +95,9 @@ private:
     window_system::QuickWorkspace& workspace_;
     TerminalSetup& terminals_;
     QQmlEngine& engine_;
+    QString stateDirectory_;
     SessionCatalog catalog_;
+    ConfigEditor configEditor_;
     RecentServers recent_;
     QStringList recentCommands_;
     LoginSecrets secrets_;

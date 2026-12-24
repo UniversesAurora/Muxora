@@ -24,6 +24,11 @@ QJsonObject HostSettings::of(const QString& host) const
     return file_.of(host)["settings"_L1].toObject();
 }
 
+bool HostSettings::rename(const QString& from, const QString& to, QString* error)
+{
+    return file_.rename(from, to, error);
+}
+
 void HostSettings::read()
 {
     const OverridesFile before = file_;

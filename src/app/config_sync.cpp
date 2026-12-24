@@ -1,6 +1,7 @@
 #include "config_sync.hpp"
 
 #include "agent_control.hpp"
+#include "config_editor.hpp"
 #include "sessions/session_catalog.hpp"
 
 #include <window_system/settings_registry.hpp>
@@ -21,7 +22,6 @@ using Choices = QList<std::pair<ssh::NameClash, ssh::ClashChoice>>;
 namespace {
 
 const auto syncing = u"ssh.config.syncAppSessions"_s;
-const auto backupCount = u"ssh.config.backupCount"_s;
 const auto includeField = u"include"_s;
 const auto fileField = u"file"_s;
 const auto allField = u"all"_s;
@@ -52,14 +52,6 @@ void ConfigSync::declareSettings(SettingsRegistry& settings)
                   .title = QCoreApplication::translate("Muxora", "Let other programs use the sessions"),
                   .description = QCoreApplication::translate("Muxora", "Writes them to ~/.ssh/muxora/config, so that ssh, scp, git or VS Code know them by their name. What is changed there comes back to Muxora. Passwords are never written."),
                   .defaultValue = false});
-    settings.add({.category = u"ssh"_s,
-                  .id = backupCount,
-                  .title = QCoreApplication::translate("Muxora", "Backups of an SSH configuration"),
-                  .description = QCoreApplication::translate("Muxora", "How many Muxora keeps of each file that it writes to."),
-                  .kind = SettingDefinition::Kind::Integer,
-                  .defaultValue = 10,
-                  .minimum = 1,
-                  .maximum = 1000});
 }
 
 bool ConfigSync::wanted(const SettingsRegistry& settings)
@@ -83,7 +75,7 @@ ConfigSync::ConfigSync(WindowManager& windows, SessionCatalog& catalog, const Ag
 
 ssh::WriteOptions ConfigSync::options() const
 {
-    return {backups_, windows_.settings().value(backupCount).toInt(), QDateTime::currentDateTimeUtc()};
+    return ConfigEditor::options(windows_.settings(), backups_);
 }
 
 void ConfigSync::set(bool wanted)
@@ -181,6 +173,7 @@ void ConfigSync::askToStart()
 {
     const auto clashes = ssh::nameClashes(catalog_.sessions(), catalog_.hosts());
     const bool included = ssh::isIncluded(catalog_.managedConfigFile(), catalog_.configFile());
+    const bool canInclude = !ssh::protectedFile(ssh::Documents::read(catalog_.configFile()), catalog_.configFile(), options().protectedFiles);
     if (clashes.isEmpty() && included) {
         begin({}, false);
         return;
@@ -199,7 +192,9 @@ void ConfigSync::askToStart()
                                                   {QCoreApplication::translate("Muxora", "Leave the session out"), int(LeaveOut)},
                                                   {QCoreApplication::translate("Muxora", "Use the session instead of the host"), int(HideHost)}}};
     }
-    if (!included)
+    if (!included && !canInclude)
+        request.text += u"\n\n"_s + QCoreApplication::translate("Muxora", "Muxora does not write to ~/.ssh/config, as the settings say. Add “Include muxora/config” at the top yourself, so that they are found.");
+    if (!included && canInclude)
         request.fields << DialogField{includeField, QCoreApplication::translate("Muxora", "Add “Include muxora/config” at the top of ~/.ssh/config, so that they are found"),
                                       DialogField::Kind::Check, true};
     request.minimumSize = QSize(480, 0);

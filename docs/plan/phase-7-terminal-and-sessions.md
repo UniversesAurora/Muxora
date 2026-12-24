@@ -37,7 +37,7 @@
 
 ## 7.4 会话目录与 SSH config
 
-**要求来源**：[V0 设计 §5](../design/v0-design.md#5-会话管理与-ssh-config) 与 §15，以及 [SSH config 修改与同步设计](../design/ssh-config-sync-design.md)。核心是：**SSH config 不是导入，而是动态读取的来源；默认只读**。7.4d–7.4f 完成默认的只读行为；7.4j–7.4m 实现两个可选开关 `ssh.config.allowEditing`、`ssh.config.syncAppSessions`。以下默认规则在两个开关都关闭时成立：Muxora 不修改 `.ssh/config` 及其 `Include` 文件，不提供任何修改入口，也不用自己的设置覆盖其中的地址、用户、端口、密钥、代理或认证参数；只能按“配置源 ID + 原始别名”在 Muxora 自己的目录中附加界面设置。
+**要求来源**：[V0 设计 §5](../design/v0-design.md#5-会话管理与-ssh-config) 与 §15，以及 [SSH config 修改与同步设计](../design/ssh-config-sync-design.md)。核心是：**SSH config 不是导入，而是动态读取的来源；默认只读**。两个可选开关 `ssh.config.allowEditing`、`ssh.config.syncAppSessions` 打开后才写文件。以下默认规则在两个开关都关闭时成立：Muxora 不修改 `.ssh/config` 及其 `Include` 文件，不提供任何修改入口，也不用自己的设置覆盖其中的地址、用户、端口、密钥、代理或认证参数；只能按“配置源 ID + 原始别名”在 Muxora 自己的目录中附加界面设置。
 
 ### 7.4d 别名附加设置
 
@@ -50,35 +50,8 @@
 - 标签颜色、收藏、排序、拖动移动，以及“本地”分组（7.3）。
 - 在界面里改会话自己的 `settings`，和本地配置、SSH config 主机的共用一种编辑方式。
 - SSH config 主机的详情：只读显示来源文件、别名和有效的连接信息，只在打开详情时求值。
-
-### 7.4j 接入 SSH config 的修改与写入
-
-`src/sessions/ssh_config/ssh_config_writer.hpp` 和旁边的文件已经能无损读取、算出修改计划并安全写回，界面和命令还没有接上：
-
-- [修改预览与确认](../design/ssh-config-sync-design.md#5-安全写入) 和命令 `ssh.config.undoLastWrite`，备份份数读 `ssh.config.backupCount`。
-- 写入期间暂停文件监听，写完按新内容刷新一次，并验证不会被当成外部修改。
-- 通配块在另一个文件里、又排在前面时，现在只能提示，不能移动。做界面时决定要不要支持。
-
-### 7.4k 允许修改的界面（`allowEditing`）
-
-**产出**：SSH config 会话的设置页、`src/sessions/ui/ssh_config_diff_view.{hpp,cpp}`（差异视图，基于阶段 8.6 的对话框）。
-
-**实现**：
-
-1. 开关关闭时保持只读的详情（7.4f）。打开后，SSH config 会话的设置页显示设计 §3.4 中的参数编辑控件，旁边标注当前值来自哪个文件的哪个块（`ssh::analyze` 的结果）。
-2. 保存时生成计划；有提示项时按提示让用户选择（多步快速输入或对话框）；`ssh.config.confirmWrites` 打开时显示差异视图，确认后写入。
-3. 会话树右键：新建主机（选择目标文件）、重命名、删除；SSH config 会话也有“复制为应用会话”。
-4. 受保护文件中的主机显示为只读，说明原因。
-5. 设置通过阶段 4 的注册表声明：`ssh.config.allowEditing`、`ssh.config.confirmWrites`、`ssh.config.protectedFiles`、`ssh.config.backupCount`。
-
-**测试**：开关关闭时不出现编辑控件、所有写入入口被禁用；打开后编辑端口、增加跳板、重命名、删除各一次并检查文件；取消预览时不写入；受保护文件只读。
-
-### 7.4m 同步的其余部分
-
-- 设置 `ssh.config.managedFile`：修改时把管理文件移到新位置（新位置写入、更新 `Include`、旧文件删除前备份），先确认。
-- `ssh.config.protectedFiles` 保护 `~/.ssh/config` 时，不加 `Include`，提示用户自己加。
-- 两边冲突还没选完时退出程序：现在冲突对话框挡住所有窗口，系统关机时直接退出，下次启动再问。
-- Lua：`muxora.ssh.config.hosts()`、`.get(alias)`、`.set(alias, options)`、`.add(alias, options, file)`、`.remove(alias)`；受两个开关约束，修改经过同样的计划、确认（`confirmWrites` 打开时在界面中确认）和写入器。
+- 编辑主机时标出当前值来自哪个文件的哪个块；受保护文件里的主机在列表里就显示为只读。现在要点了保存才知道。
+- 通配块在另一个文件里、又排在前面时，现在只说明原因，不能移动。做新界面时决定要不要支持。
 
 ---
 

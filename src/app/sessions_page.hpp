@@ -13,6 +13,8 @@
 
 namespace muxora {
 
+class ConfigEditor;
+
 // The sessions as the page in the workspace shows them, line by line, and
 // what the user can do with the one that is selected.
 class SessionsPage final : public QAbstractListModel {
@@ -26,12 +28,12 @@ public:
     using Open = std::function<void(const QString& reference, bool window)>;
 
     SessionsPage(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, SessionCatalog& catalog,
-                 Open open, QObject* parent = nullptr);
+                 ConfigEditor& hosts, Open open, QObject* parent = nullptr);
 
     // For the page to show.
     [[nodiscard]] static QVariantMap texts();
     // `at` finds the page that a command is about.
-    static void addCommands(window_system::WindowManager& windows, SessionCatalog& catalog, const QString& contentType,
+    static void addCommands(window_system::WindowManager& windows, SessionCatalog& catalog, ConfigEditor& hosts, const QString& contentType,
                             const std::function<SessionsPage*(const window_system::CommandContext&)>& at);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
@@ -54,8 +56,9 @@ public:
     void copy();
     void addFolder();
     void rename();
+    void renameHost();
     void move();
-    Q_INVOKABLE void remove();
+    Q_INVOKABLE void remove(); // A host only once that is allowed.
     void restore();
 
 signals:
@@ -93,6 +96,7 @@ private:
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
     SessionCatalog& catalog_;
+    ConfigEditor& hosts_; // Changes those of the OpenSSH configuration.
     Open open_;
     QList<Row> rows_;
     int current_ = -1;
