@@ -4,7 +4,7 @@
 
 ## 1. 终端
 
-对标 Windows Terminal、iTerm2、Alacritty、Tabby、Ghostty。
+对标 Windows Terminal、iTerm2、Alacritty、WezTerm、kitty、Ghostty，以及带 SSH 的 Tabby、electerm、WindTerm。
 
 | 能力 | 方案要点 |
 | --- | --- |
@@ -47,7 +47,7 @@
 
 ## 3. SFTP
 
-对标 MobaXterm（终端旁随目录跟随的文件面板）和 WinSCP。
+对标 MobaXterm（终端旁随目录跟随的文件面板）、WinSCP、FileZilla（传输队列）、Cyberduck（macOS 上的样子）和 electerm（终端里带文件管理）。
 
 | 能力 | 方案要点 |
 | --- | --- |
