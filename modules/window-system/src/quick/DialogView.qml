@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQuick.Controls.Basic as Basic
 
 // A dialog's content, as QInputDialog lays it out: the text, each field
 // under its label, and the buttons at the bottom right. Fields of several
@@ -42,73 +43,92 @@ Rectangle {
         textFormat: Text.PlainText
     }
 
-    Column {
-        id: header
+    // The buttons stay in sight when there is more than fits on the screen.
+    Flickable {
+        id: fields
+        objectName: "DialogFields"
         x: root.margin
         y: root.margin
-        width: root.width - 2 * root.margin
-        spacing: 8 * root.unit
-        Label {
-            width: parent.width
-            visible: text.length > 0
-            text: root.dialog.text
+        width: root.width - x // The scroll bar is in the margin.
+        height: Math.min(contentHeight, linesArea.visible ? contentHeight : buttons.y - 12 * root.unit - y)
+        contentHeight: header.height
+        interactive: contentHeight > height
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        Basic.ScrollBar.vertical: Basic.ScrollBar {}
+        readonly property Item focused: Window.activeFocusItem
+        onFocusedChanged: {
+            let entry = focused
+            while (entry && entry.parent !== header) entry = entry.parent
+            if (entry) contentY = Math.max(Math.min(contentY, entry.y), entry.y + entry.height - height)
         }
-        Repeater {
-            model: root.singleLine
-            delegate: Column {
-                id: field
-                required property var modelData
-                width: header.width
-                spacing: 4 * root.unit
-                Label { width: parent.width; visible: text.length > 0 && field.modelData.kind !== "check"; text: field.modelData.label }
-                Loader {
-                    width: parent.width
-                    sourceComponent: ({integer: numberField, check: checkField, choice: choiceField})[field.modelData.kind] ?? textField
-                    Component {
-                        id: textField
-                        SettingTextField {
-                            objectName: field.modelData.id
-                            style: root.style
-                            text: field.modelData.value ?? ""
-                            echoMode: field.modelData.kind === "password" ? TextInput.Password : TextInput.Normal
-                            onTextEdited: root.dialog.setValue(field.modelData.id, text)
-                            Component.onCompleted: root.takeFocus(this)
+
+        Column {
+            id: header
+            width: root.width - 2 * root.margin
+            spacing: 8 * root.unit
+            Label {
+                width: parent.width
+                visible: text.length > 0
+                text: root.dialog.text
+            }
+            Repeater {
+                model: root.singleLine
+                delegate: Column {
+                    id: field
+                    required property var modelData
+                    width: header.width
+                    spacing: 4 * root.unit
+                    Label { width: parent.width; visible: text.length > 0 && field.modelData.kind !== "check"; text: field.modelData.label }
+                    Loader {
+                        width: parent.width
+                        sourceComponent: ({integer: numberField, check: checkField, choice: choiceField})[field.modelData.kind] ?? textField
+                        Component {
+                            id: textField
+                            SettingTextField {
+                                objectName: field.modelData.id
+                                style: root.style
+                                text: field.modelData.value ?? ""
+                                echoMode: field.modelData.kind === "password" ? TextInput.Password : TextInput.Normal
+                                onTextEdited: root.dialog.setValue(field.modelData.id, text)
+                                Component.onCompleted: root.takeFocus(this)
+                            }
                         }
-                    }
-                    Component {
-                        id: checkField
-                        SettingCheckBox {
-                            objectName: field.modelData.id
-                            style: root.style
-                            text: field.modelData.label
-                            checked: field.modelData.value ?? false
-                            onToggled: root.dialog.setValue(field.modelData.id, checked)
+                        Component {
+                            id: checkField
+                            SettingCheckBox {
+                                objectName: field.modelData.id
+                                style: root.style
+                                text: field.modelData.label
+                                checked: field.modelData.value ?? false
+                                onToggled: root.dialog.setValue(field.modelData.id, checked)
+                            }
                         }
-                    }
-                    Component {
-                        id: choiceField
-                        SettingComboBox {
-                            objectName: field.modelData.id
-                            Accessible.name: field.modelData.label
-                            style: root.style
-                            model: field.modelData.choices
-                            currentChoice: field.modelData.value
-                            onActivated: root.dialog.setValue(field.modelData.id, currentValue)
-                            Component.onCompleted: root.takeFocus(this)
+                        Component {
+                            id: choiceField
+                            SettingComboBox {
+                                objectName: field.modelData.id
+                                Accessible.name: field.modelData.label
+                                style: root.style
+                                model: field.modelData.choices
+                                currentChoice: field.modelData.value
+                                onActivated: root.dialog.setValue(field.modelData.id, currentValue)
+                                Component.onCompleted: root.takeFocus(this)
+                            }
                         }
-                    }
-                    Component {
-                        id: numberField
-                        SettingSpinBox {
-                            objectName: field.modelData.id
-                            style: root.style
-                            minimum: field.modelData.minimum
-                            maximum: field.modelData.maximum
-                            suffix: field.modelData.suffix
-                            emptyText: field.modelData.emptyText
-                            number: field.modelData.value ?? 0
-                            onEdited: (number) => root.dialog.setValue(field.modelData.id, Math.round(number))
-                            Component.onCompleted: root.takeFocus(this)
+                        Component {
+                            id: numberField
+                            SettingSpinBox {
+                                objectName: field.modelData.id
+                                style: root.style
+                                minimum: field.modelData.minimum
+                                maximum: field.modelData.maximum
+                                suffix: field.modelData.suffix
+                                emptyText: field.modelData.emptyText
+                                number: field.modelData.value ?? 0
+                                onEdited: (number) => root.dialog.setValue(field.modelData.id, Math.round(number))
+                                Component.onCompleted: root.takeFocus(this)
+                            }
                         }
                     }
                 }
@@ -119,7 +139,7 @@ Rectangle {
     Column {
         id: linesArea
         x: root.margin
-        y: header.y + header.height + 8 * root.unit
+        y: fields.y + header.height + 8 * root.unit
         width: header.width
         height: buttons.y - 12 * root.unit - y
         visible: root.lines.length > 0

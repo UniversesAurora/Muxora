@@ -228,6 +228,38 @@ private slots:
 
     // Several lines take the height left over; Enter starts a line and
     // Ctrl+Enter accepts. Raising works while it is open only.
+    void moreThanFitsOnTheScreenScrolls()
+    {
+        Workspace w;
+        QVERIFY(w.show());
+        DialogRequest request;
+        request.name = QStringLiteral("LongDialog");
+        for (int i = 0; i < 100; ++i)
+            request.fields << DialogField{QString::number(i), QStringLiteral("Field"), DialogField::Kind::Text, QString()};
+        QVariantMap entered;
+        request.accepted = [&](const QVariantMap& values) { entered = values; };
+        QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("LongDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        const auto* area = namedItem(dialog->contentItem(), QStringLiteral("DialogFields"));
+        const auto inSight = [&](const QString& name) {
+            const auto* item = namedItem(dialog->contentItem(), name);
+            return area->mapRectToScene(area->boundingRect()).contains(item->mapRectToScene(item->boundingRect()));
+        };
+        QTRY_VERIFY(namedItem(dialog->contentItem(), QStringLiteral("0"))->hasActiveFocus());
+        QVERIFY(inSight(QStringLiteral("0")) && !inSight(QStringLiteral("99")));
+        const auto* accept = namedItem(dialog->contentItem(), QStringLiteral("DialogAccept"));
+        QVERIFY(QRectF(QPointF(), dialog->size()).contains(accept->mapRectToScene(accept->boundingRect())));
+
+        auto* last = namedItem(dialog->contentItem(), QStringLiteral("99"));
+        last->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(inSight(QStringLiteral("99")));
+        QTest::keyClick(dialog, 'x');
+        QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(accept));
+        QCOMPARE(entered.value(QStringLiteral("99")).toString(), QStringLiteral("x"));
+    }
+
     void severalLinesAndRaising()
     {
         Workspace w;
