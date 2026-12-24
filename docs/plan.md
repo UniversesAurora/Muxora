@@ -48,6 +48,7 @@
 修好就删掉这一行。
 
 - 用户报告过悬停最大化按钮时没有出现贴靠布局，没能复现。
+- 用户报告过终端里 `Ctrl+Shift+C`、`Ctrl+Shift+V` 没反应，右键菜单里的复制粘贴正常，没能复现。用发布版和真实按键试过：中文输入法开和关、恢复的窗口、独立窗口、点过菜单和切换标签之后，都正常。
 - 展开多行标签和相邻标签切换时，每轮还有 1–2 帧约 30 毫秒。
 - 全部后台测试一起跑时，`view-commands` 的 `toolbarMoveMenusChooseExistingAndNewBottomRows(existing)` 失败过一次：选完工具条后没等到第二层菜单。单独反复跑没重现，原因不明。
 - 全部后台测试一起跑时，`view-state` 的 `invalidPanelSizeArgumentsAreAtomic(too-large)` 超时过一次，它平时只要几毫秒，里面也没有等待。加压反复跑没重现，原因不明。
