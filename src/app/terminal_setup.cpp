@@ -13,6 +13,7 @@
 
 #include <terminal_view/png.hpp>
 #include <terminal_view/terminal_view.hpp>
+#include <window_system/interface_appearance.hpp>
 #include <window_system/window_manager.hpp>
 
 #include <QCoreApplication>
@@ -471,13 +472,16 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
                                         std::function<Description()> describe)
 {
     options.imageBytes = 320'000'000; // As kitty and Ghostty.
+    prepareFont(TerminalPane::usualFont());
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
     emit terminalCreated(item, pane); // What it shows from earlier is no output for the log and triggers.
     const auto description = std::make_shared<Description>(describe());
-    const auto useViewSettings = [this, item, description, usual = item->view().font()] {
+    const auto useViewSettings = [this, item, description] {
         const QJsonObject& own = description->settings;
-        item->view().setFont(adjusted(usual, setting("fontFamily"_L1, own).toString(), setting("fontSize"_L1, own).toDouble(),
-                                      setting("fontFeatures"_L1, own).toObject()));
+        const QFont font = adjusted(TerminalPane::usualFont(), setting("fontFamily"_L1, own).toString(), setting("fontSize"_L1, own).toDouble(),
+                                    setting("fontFeatures"_L1, own).toObject());
+        prepareFont(font);
+        item->view().setFont(font);
         item->view().setGlyphOptions({.builtin = setting("builtinGlyphs"_L1, own).toBool(),
                                       .ligatures = setting("ligatures"_L1, own).toBool(),
                                       .antialiasing = antialiasing(setting("antialiasingMode"_L1, own).toString())});

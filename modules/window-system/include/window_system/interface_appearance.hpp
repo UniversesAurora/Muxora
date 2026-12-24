@@ -26,6 +26,10 @@ struct InterfaceAppearance {
 [[nodiscard]] bool validInterfaceAppearance(const InterfaceAppearance& value);
 [[nodiscard]] double interfaceScaleForZoom(double level);
 [[nodiscard]] QStringList interfaceFontFamilies(const QString& value);
+// For every other font with several families, such as an editor's, before it is
+// first used, also to measure. Qt looks through all installed fonts otherwise
+// to find which ones stand in for these, about a second when there are many.
+void prepareFont(const QFont& font);
 
 // One application-wide controller. Own it before the WindowManagers and
 // destroy it after them. It never reads or writes the host's settings files.

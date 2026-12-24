@@ -4,6 +4,7 @@
 // installed family on the first text, which takes about a second with many
 // fonts. See docs/notes/windows.md.
 #include "platform/font_families.hpp"
+#include <window_system/interface_appearance.hpp>
 
 #include <QtGui/private/qfontdatabase_p.h>
 #include <QFontDatabase>
@@ -15,8 +16,15 @@
 class FontFallbackTest final : public QObject {
     Q_OBJECT
 private slots:
+    void firstTextFindsGlyphsWithoutLoadingEveryFamily_data()
+    {
+        QTest::addColumn<bool>("other");
+        QTest::newRow("interface") << false;
+        QTest::newRow("beside it") << true;
+    }
     void firstTextFindsGlyphsWithoutLoadingEveryFamily()
     {
+        QFETCH(bool, other);
         if (!QFontDatabase::families().contains(QStringLiteral("Segoe UI"))) QSKIP("Segoe UI is not installed");
         // The interface font's own list, with a generic name Windows lacks.
         const auto families = window_system::resolvePlatformFontFamilies(
@@ -25,6 +33,11 @@ private slots:
         QFont font;
         font.setFamilies(families);
         font.setStyleHint(QFont::SansSerif);
+        if (other) { // As a terminal's.
+            font.setFamilies({QStringLiteral("Consolas"), QStringLiteral("Microsoft YaHei UI")});
+            font.setStyleHint(QFont::Monospace);
+            window_system::prepareFont(font);
+        }
         // Latin, Chinese, a symbol and an emoji, which Segoe UI lacks, and
         // Devanagari, which only the system's mapping names.
         for (const char32_t character : {U'A', U'文', U'✓', U'\U0001F600', U'क'}) {

@@ -2,6 +2,7 @@
 
 #include "terminal/terminal_session.hpp"
 
+#include <QFont>
 #include <QPointer>
 #include <QQuickItem>
 #include <QVariantMap>
@@ -30,6 +31,7 @@ class TerminalPane final : public QQuickItem {
 
 public:
     static constexpr double usualFontSize = 12; // In points, as Windows Terminal.
+    static QFont usualFont();
     static constexpr QSizeF unseenSize{800, 600}; // Until it is shown.
 
     explicit TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem* parent = nullptr);

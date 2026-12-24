@@ -7,11 +7,13 @@
 #include <QPointer>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace window_system {
 namespace {
 QPointer<InterfaceAppearanceController> instance;
 constexpr auto styleHint = QFont::SansSerif;
+QList<std::pair<QStringList, QFont::StyleHint>> preparedFonts; // Beside the interface's.
 
 QStringList defaults()
 {
@@ -37,6 +39,14 @@ QStringList interfaceFontFamilies(const QString& value)
     if (!quote.isNull()) return {};
     append();
     return families;
+}
+
+void prepareFont(const QFont& font)
+{
+    const std::pair wanted(font.families(), font.styleHint());
+    if (preparedFonts.contains(wanted)) return;
+    preparedFonts.append(wanted);
+    prefillFontFallbacks(wanted.first, wanted.second);
 }
 
 bool validInterfaceAppearance(const InterfaceAppearance& value)
@@ -69,6 +79,7 @@ InterfaceAppearanceController::InterfaceAppearanceController(QObject* parent)
             ? defaults() : interfaceFontFamilies(d->value.fontFamily));
         // Qt drops its fallback lists with the database.
         prefillFontFallbacks(names, styleHint);
+        for (const auto& [families, hint] : std::as_const(preparedFonts)) prefillFontFallbacks(families, hint);
         if (names == d->families) return;
         d->families = names; applyAppearance();
     });

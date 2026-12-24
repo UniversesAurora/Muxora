@@ -192,6 +192,14 @@ if(BUILD_TESTING)
             -o ${CMAKE_CURRENT_BINARY_DIR}/${name}-setup-results.txt,txt)
     endforeach()
 
+    qt_add_executable(muxora-startup-fonts-test tests/startup_fonts_test.cpp)
+    target_link_libraries(muxora-startup-fonts-test PRIVATE Qt6::Gui Qt6::Test WindowSystemTestEnvironment)
+    target_compile_definitions(muxora-startup-fonts-test PRIVATE MUXORA_APPLICATION_PATH="$<TARGET_FILE:muxora>")
+    set_target_properties(muxora-startup-fonts-test PROPERTIES AUTOMOC ON)
+    add_dependencies(muxora-startup-fonts-test muxora)
+    window_system_add_desktop_test(muxora.startup-fonts muxora-startup-fonts-test desktop
+        -o ${CMAKE_CURRENT_BINARY_DIR}/startup-fonts-results.txt,txt)
+
     qt_add_executable(muxora-script-child tests/script_child.cpp)
     muxora_use_utf8_process_manifest(muxora-script-child)
     target_link_libraries(muxora-script-child PRIVATE Qt6::Core)

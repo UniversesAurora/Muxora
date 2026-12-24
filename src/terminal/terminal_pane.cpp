@@ -57,6 +57,15 @@ private:
 
 } // namespace
 
+QFont TerminalPane::usualFont()
+{
+    QFont font;
+    font.setFamilies({QStringLiteral("Cascadia Mono"), QStringLiteral("Consolas"), QStringLiteral("Microsoft YaHei UI")});
+    font.setStyleHint(QFont::Monospace);
+    font.setPointSizeF(usualFontSize);
+    return font;
+}
+
 TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem* parent)
     : QQuickItem(parent)
     , session_(std::move(session))
@@ -65,11 +74,7 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
     view_ = new TerminalView(this);
     view_->setFocus(true);
     view_->setPadding(padding);
-    QFont font;
-    font.setFamilies({QStringLiteral("Cascadia Mono"), QStringLiteral("Consolas"), QStringLiteral("Microsoft YaHei UI")});
-    font.setStyleHint(QFont::Monospace);
-    font.setPointSizeF(usualFontSize);
-    view_->setFont(font);
+    view_->setFont(usualFont());
     view_->installEventFilter(this);
     view_->setTerminal(session_->terminal());
     togetherFrame_ = new TogetherFrame(this);

@@ -197,7 +197,9 @@ void prefillFontFallbacks(const QStringList& families, QFont::StyleHint hint)
     // database lock around it, which is not exported; the interface fonts
     // change only on the GUI thread while no other thread loads fonts.
     auto* database = QFontDatabasePrivate::ensureFontDatabase();
-    if (database->fallbacksCache.maxCost() < entries.size() + 64) database->fallbacksCache.setMaxCost(entries.size() + 64);
+    // Those of other fonts stay beside them.
+    const auto room = database->fallbacksCache.size() + entries.size() + 64;
+    if (database->fallbacksCache.maxCost() < room) database->fallbacksCache.setMaxCost(room);
     for (const auto& [key, list] : std::as_const(entries)) database->fallbacksCache.insert(key, new QStringList(list));
 }
 
