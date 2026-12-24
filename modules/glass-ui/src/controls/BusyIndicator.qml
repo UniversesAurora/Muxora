@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 T.BusyIndicator {
     id: control
@@ -18,7 +19,7 @@ T.BusyIndicator {
         }
         Repeater {
             model: 8
-            Rectangle {
+            RoundRect {
                 required property int index
                 width: wheel.width / 8
                 height: wheel.height * 0.28

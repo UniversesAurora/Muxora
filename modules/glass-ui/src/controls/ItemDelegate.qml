@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 // A row in a list or a sidebar. The row that is `highlighted` takes the
 // accent color while its list has the focus.
@@ -23,7 +24,7 @@ T.ItemDelegate {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
-    background: Rectangle {
+    background: RoundRect {
         radius: 6
         color: control.accented ? GlassTheme.selection
              : control.highlighted ? GlassTheme.inactiveSelection : "transparent"

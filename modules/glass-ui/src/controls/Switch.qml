@@ -57,7 +57,7 @@ T.Switch {
             id: backdrop
             anchors.fill: parent
             anchors.margins: -12
-            Rectangle {
+            RoundRect {
                 id: track
                 x: 12
                 y: 12
@@ -68,7 +68,7 @@ T.Switch {
                 color: !control.atEnd ? GlassTheme.trackFill
                      : control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveSwitch
                 Behavior on color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                Rectangle {
+                RoundRect {
                     anchors.fill: parent
                     visible: lens.shownLift > 0
                     opacity: lens.shownLift

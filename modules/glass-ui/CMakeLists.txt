@@ -88,6 +88,8 @@ qt_add_qml_module(GlassUi
         src/items/control_value.hpp
         src/items/glass_item.cpp
         src/items/glass_item.hpp
+        src/items/round_rect.cpp
+        src/items/round_rect.hpp
         src/items/slide_transform.cpp
         src/items/slide_transform.hpp
         src/items/spring_value.cpp
@@ -106,6 +108,7 @@ qt_add_qml_module(GlassUi
         src/platform/screen_capture.hpp
         src/render/backdrop_texture.cpp
         src/render/backdrop_texture.hpp
+        src/render/corner.hpp
         src/render/glass_material.cpp
         src/render/glass_material.hpp
         src/render/glass_node.cpp
@@ -118,7 +121,8 @@ if(WIN32)
 endif()
 qt_add_shaders(GlassUi glass_ui_shaders
     PREFIX /glass-ui/shaders BASE src/render BATCHABLE PRECOMPILE GLSL "330"
-    FILES src/render/glass.vert src/render/glass.frag src/render/soften.vert src/render/soften.frag
+    FILES src/render/glass.vert src/render/glass.frag src/render/round_rect.vert src/render/round_rect.frag
+          src/render/soften.vert src/render/soften.frag
     OUTPUT_TARGETS glass_ui_shader_objects)
 
 # The controls have a few words of their own.

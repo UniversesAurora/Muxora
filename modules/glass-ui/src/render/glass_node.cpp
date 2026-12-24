@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "glass_node.hpp"
 
+#include "corner.hpp"
 #include "glass_material.hpp"
 
 #include <algorithm>
@@ -18,14 +19,6 @@ QMatrix4x4 pathToRoot(const QSGNode* node)
             matrix = static_cast<const QSGTransformNode*>(node)->matrix() * matrix;
     }
     return matrix;
-}
-
-// How circular a corner is along a side too short for the full curve, see
-// shapeField() in glass.frag.
-float circular(double side, double radius)
-{
-    constexpr double expansion = 1.516390;
-    return float(std::clamp((expansion - side / (2 * radius)) / (expansion - 1), 0.0, 1.0));
 }
 
 } // namespace

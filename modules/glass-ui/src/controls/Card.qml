@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 // Settings that belong together, one row below the other with lines between.
 T.Control {
@@ -10,7 +11,7 @@ T.Control {
     horizontalPadding: 10
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: implicitContentHeight
-    background: Rectangle {
+    background: RoundRect {
         radius: 10
         color: GlassTheme.dark ? "#25262b" : "#f7f7f7"
     }

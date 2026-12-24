@@ -55,12 +55,12 @@ Item {
                 offset.y: 8
                 color: Qt.rgba(0, 0, 0, GlassTheme.dark ? 0.4 : 0.2)
             }
-            Rectangle {
+            RoundRect {
                 anchors.fill: parent
                 radius: root.cornerRadius
                 color: GlassTheme.panel
-                border.width: 1
-                border.color: GlassTheme.panelBorder
+                borderWidth: 1
+                borderColor: GlassTheme.panelBorder
             }
         }
     }

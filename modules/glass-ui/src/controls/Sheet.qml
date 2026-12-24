@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Templates as T
+import GlassUi
 
 // A card in the middle of the window for a task of its own. The window
 // behind turns pale until it is done.
@@ -29,12 +30,12 @@ T.Popup {
             offset.y: 21.5
             color: Qt.rgba(0, 0, 0, GlassTheme.dark ? 0.45 : 0.219)
         }
-        Rectangle {
+        RoundRect {
             anchors.fill: parent
             radius: 16
             color: GlassTheme.window
-            border.width: 0.5
-            border.color: GlassTheme.panelBorder
+            borderWidth: 0.5
+            borderColor: GlassTheme.panelBorder
         }
     }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 270 } }

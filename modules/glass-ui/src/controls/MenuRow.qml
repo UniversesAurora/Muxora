@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import GlassUi
 
 // The highlight and the check mark of a row in a menu.
-Rectangle {
+RoundRect {
     id: root
     required property bool lit
     property bool checked: false

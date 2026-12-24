@@ -37,12 +37,12 @@ T.ComboBox {
         color: control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
         path: "M 0 0.34 L 0.5 0 L 1 0.34 M 0 0.66 L 0.5 1 L 1 0.66"
     }
-    background: Rectangle {
+    background: RoundRect {
         id: shape
         radius: Math.min(height / 2, GlassTheme.radiusOf(control.controlSize))
         opacity: control.enabled ? 1 : GlassTheme.disabledFill
         color: GlassTheme.fill
-        Rectangle {
+        RoundRect {
             anchors.fill: parent
             visible: control.popup.visible || mouse.pressed
             radius: parent.radius

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 // A whole number with a stepper beside its field.
 T.SpinBox {
@@ -43,7 +44,7 @@ T.SpinBox {
             field: control
             cornerRadius: GlassTheme.radiusOf(control.controlSize)
         }
-        Rectangle {
+        RoundRect {
             id: stepper
             anchors.right: parent.right
             width: GlassTheme.bySize(control.controlSize, 14, 17, 20, 20)
@@ -53,7 +54,7 @@ T.SpinBox {
             opacity: control.enabled ? 1 : GlassTheme.disabledFill
         }
     }
-    component Half: Rectangle {
+    component Half: Item {
         id: half
         required property bool pressed
         required property bool possible
@@ -61,11 +62,16 @@ T.SpinBox {
         width: stepper.width
         height: control.height / 2
         x: control.width - width
-        color: pressed ? GlassTheme.ink(0.1) : "transparent"
-        topLeftRadius: upwards ? stepper.radius : 0
-        topRightRadius: topLeftRadius
-        bottomLeftRadius: upwards ? 0 : stepper.radius
-        bottomRightRadius: bottomLeftRadius
+        // The stepper's shape, of which this half shows.
+        clip: pressed
+        RoundRect {
+            y: half.upwards ? 0 : -half.height
+            width: stepper.width
+            height: control.height
+            visible: half.pressed
+            radius: stepper.radius
+            color: GlassTheme.ink(0.1)
+        }
         Mark {
             anchors.centerIn: parent
             anchors.alignWhenCentered: false

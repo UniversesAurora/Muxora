@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 T.CheckBox {
     id: control
@@ -17,14 +18,14 @@ T.CheckBox {
         y: (control.height - height) / 2
         width: control.boxSize
         height: control.boxSize
-        Rectangle {
+        RoundRect {
             id: box
             anchors.fill: parent
             opacity: control.enabled ? 1 : GlassTheme.disabledFill
             radius: GlassTheme.bySize(control.controlSize, 3.5, 4.5, 5.5, 6.5)
             color: !control.marked ? GlassTheme.trackFill
                  : control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveCheck
-            Rectangle {
+            RoundRect {
                 anchors.fill: parent
                 visible: control.down
                 radius: parent.radius
@@ -41,7 +42,7 @@ T.CheckBox {
             color: control.enabled ? "white" : GlassTheme.disabledLabel
             path: "M 0 0.58 L 0.34 1 L 1 0"
         }
-        Rectangle {
+        RoundRect {
             anchors.centerIn: parent
             anchors.alignWhenCentered: false
             visible: control.checkState === Qt.PartiallyChecked

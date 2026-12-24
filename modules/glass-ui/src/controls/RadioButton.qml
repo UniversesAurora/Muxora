@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 T.RadioButton {
     id: control
@@ -12,7 +13,7 @@ T.RadioButton {
     implicitWidth: implicitContentWidth
     implicitHeight: Math.max(boxSize, implicitContentHeight)
 
-    indicator: Rectangle {
+    indicator: RoundRect {
         y: (control.height - height) / 2
         width: control.boxSize
         height: control.boxSize
@@ -20,13 +21,13 @@ T.RadioButton {
         opacity: control.enabled ? 1 : GlassTheme.disabledFill
         color: !control.checked ? GlassTheme.trackFill
              : control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveCheck
-        Rectangle {
+        RoundRect {
             anchors.fill: parent
             visible: control.down
             radius: parent.radius
             color: GlassTheme.pressed
         }
-        Rectangle {
+        RoundRect {
             anchors.centerIn: parent
             anchors.alignWhenCentered: false
             visible: control.checked

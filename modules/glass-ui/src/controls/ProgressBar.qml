@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 T.ProgressBar {
     id: control
     implicitWidth: 160
     implicitHeight: 8
-    background: Rectangle {
+    background: RoundRect {
         radius: height / 2
         color: GlassTheme.ink(0.06)
-        border.width: 1
-        border.color: GlassTheme.ink(0.07)
+        borderWidth: 1
+        borderColor: GlassTheme.ink(0.07)
     }
     contentItem: Item {
         clip: control.indeterminate
-        Rectangle {
+        RoundRect {
             id: bar
             property real sweep: 0
             readonly property real length: control.indeterminate ? parent.width * 0.3 : control.visualPosition * parent.width

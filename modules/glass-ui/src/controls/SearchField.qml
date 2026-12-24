@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import GlassUi
 
 // A text field with a magnifier that clears itself with Escape.
 TextField {
@@ -28,7 +29,7 @@ TextField {
         color: GlassTheme.secondaryLabel
         path: "M 0.8 0.42 A 0.38 0.38 0 1 1 0.04 0.42 A 0.38 0.38 0 1 1 0.8 0.42 M 0.69 0.69 L 0.96 0.96"
     }
-    Rectangle {
+    RoundRect {
         id: button
         anchors.right: parent.right
         anchors.rightMargin: 8

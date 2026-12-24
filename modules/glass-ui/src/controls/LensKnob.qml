@@ -43,7 +43,7 @@ Item {
         dark: GlassTheme.dark
         formed: root.shownLift
     }
-    Rectangle {
+    RoundRect {
         anchors.fill: parent
         visible: opacity > 0
         opacity: 1 - root.shownLift

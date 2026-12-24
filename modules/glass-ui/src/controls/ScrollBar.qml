@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 // Lies over what scrolls and shows only while it does.
 T.ScrollBar {
@@ -11,7 +12,7 @@ T.ScrollBar {
     minimumSize: 26 / Math.max(26, orientation === Qt.Vertical ? availableHeight : availableWidth)
     visible: policy !== T.ScrollBar.AlwaysOff && size < 1
 
-    contentItem: Rectangle {
+    contentItem: RoundRect {
         id: knob
         implicitWidth: 6
         implicitHeight: 6

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import GlassUi
 
 // The background of anything one types into.
 Item {
@@ -7,15 +8,15 @@ Item {
     required property Item field
     property real cornerRadius: 6
     opacity: field.enabled ? 1 : GlassTheme.disabledFill
-    Rectangle {
+    RoundRect {
         anchors.fill: parent
         anchors.margins: -1
         radius: root.cornerRadius + 1
         color: "transparent"
-        border.width: 1
-        border.color: GlassTheme.fieldBorder
+        borderWidth: 1
+        borderColor: GlassTheme.fieldBorder
     }
-    Rectangle {
+    RoundRect {
         anchors.fill: parent
         radius: root.cornerRadius
         color: GlassTheme.field

@@ -36,7 +36,7 @@ Glass {                      // 玻璃放在它外面、上面
 | 选择 | `CheckBox`、`RadioButton`、`Switch`、`SegmentedControl`、`ComboBox` |
 | 数值和进度 | `Slider`、`SpinBox`、`ProgressBar`、`BusyIndicator` |
 | 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
-| 列表和布局 | `ItemDelegate`、`ScrollBar`、`Card` 和 `CardRow` |
+| 列表和布局 | `ItemDelegate`、`ScrollBar`、`Card` 和 `CardRow`、`RoundRect` |
 | 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、`Popover`、`ToolTip`、`Alert`、`Sheet` |
 
 大多数是 Qt Quick Templates 的子类，属性和信号照旧，另外加了：
@@ -50,6 +50,8 @@ Glass {                      // 玻璃放在它外面、上面
 深浅色、强调色、字体、玻璃的透明度和减弱动态效果都在单例 `GlassTheme` 里设一次，所有控件跟着变。
 
 控件自己的文字（文本菜单、搜索框）有中英文翻译，把 `glass_ui::translationCatalog()` 交给 `QTranslator` 装上。
+
+圆角矩形都用 `RoundRect`，不用 `Rectangle` 的 `radius`：苹果的圆角从直边很早就开始慢慢弯，`Rectangle` 是直边直接接四分之一圆，看得出接口。`RoundRect` 和玻璃用的是同一条曲线（[`shape.glsl`](src/render/shape.glsl)），边不够长时变成正圆，所以胶囊和圆也用它。
 
 用户的操作不会解除程序给 `value`、`currentIndex` 写的绑定，设置改了控件会继续跟着变。新控件里改这类属性时用 `ControlValue.set()`，不要在 QML 里直接赋值。
 

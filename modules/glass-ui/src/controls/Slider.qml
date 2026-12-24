@@ -63,7 +63,7 @@ T.Slider {
             y: 12
             width: control.width
             height: 16
-            Rectangle {
+            RoundRect {
                 y: 5
                 width: parent.width
                 height: 6
@@ -71,7 +71,7 @@ T.Slider {
                 opacity: control.enabled ? 1 : GlassTheme.disabledFill
                 color: GlassTheme.trackFill
             }
-            Rectangle {
+            RoundRect {
                 x: control.mirrored ? control.knobMiddle : 0
                 y: 5
                 width: control.mirrored ? control.width - x : control.knobMiddle
@@ -79,7 +79,7 @@ T.Slider {
                 radius: 3
                 visible: control.enabled
                 color: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveSlider
-                Rectangle {
+                RoundRect {
                     anchors.fill: parent
                     visible: knob.lift > 0
                     opacity: knob.lift
@@ -89,7 +89,7 @@ T.Slider {
             }
             Repeater {
                 model: control.ticks
-                Rectangle {
+                RoundRect {
                     required property int index
                     x: control.knobWidth / 2 + (control.ticks > 1 ? index / (control.ticks - 1) : 0) * control.travel - 1
                     y: 14

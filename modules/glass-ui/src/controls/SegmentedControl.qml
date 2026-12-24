@@ -34,7 +34,7 @@ T.Control {
     Keys.onRightPressed: choose(currentIndex + 1)
     Accessible.role: Accessible.PageTabList
 
-    background: Rectangle {
+    background: RoundRect {
         radius: control.cornerRadius
         opacity: control.enabled ? 1 : GlassTheme.disabledFill
         color: GlassTheme.fill
@@ -51,7 +51,7 @@ T.Control {
                 color: GlassTheme.trackFill
             }
         }
-        component Pill: Rectangle {
+        component Pill: RoundRect {
             property int segment
             visible: segment >= 0
             x: segment * control.segmentWidth
@@ -70,7 +70,7 @@ T.Control {
         // Pressing goes along under the pointer and takes hold on release.
         Pill {
             segment: control.pressedIndex
-            Rectangle {
+            RoundRect {
                 anchors.fill: parent
                 visible: parent.segment === control.currentIndex
                 radius: parent.radius

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 // A button in a ToolGroup.
 T.ToolButton {
@@ -26,7 +27,7 @@ T.ToolButton {
         color: control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
     }
     background: Item {
-        Rectangle {
+        RoundRect {
             anchors.fill: parent
             anchors.margins: 2
             visible: (control.hovered && control.enabled) || control.checked

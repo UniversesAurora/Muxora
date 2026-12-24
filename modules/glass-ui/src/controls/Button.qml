@@ -31,13 +31,13 @@ T.Button {
     }
 
     background: Item {
-        Rectangle {
+        RoundRect {
             anchors.fill: parent
             visible: !control.backdrop && (!control.flat || control.down || control.accented)
             opacity: control.enabled ? 1 : GlassTheme.disabledFill
             radius: control.cornerRadius
             color: control.accented ? (control.destructive ? GlassTheme.destructive : GlassTheme.accent) : GlassTheme.fill
-            Rectangle {
+            RoundRect {
                 anchors.fill: parent
                 visible: control.down
                 radius: parent.radius
@@ -57,7 +57,7 @@ T.Button {
                 flexItem: control
                 pressed: control.down && !GlassTheme.reduceMotion
                 pressPoint: Qt.point(control.pressX, control.pressY)
-                Rectangle {
+                RoundRect {
                     anchors.fill: parent
                     visible: control.hovered && control.enabled && !control.accented
                     radius: height / 2
