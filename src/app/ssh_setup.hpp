@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sessions/login_secrets.hpp"
+#include "sessions/recent_servers.hpp"
 #include "sessions/session_catalog.hpp"
 #include "sessions/tunnels.hpp"
 #include "ssh/server_files.hpp"
@@ -26,7 +27,7 @@ class SshSetup final : public QObject {
 public:
     // `directory` is that of the OpenSSH configuration; empty for the user's.
     SshSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, TerminalSetup& terminals,
-             QQmlEngine& engine, const QString& userDirectory, const QString& directory = {});
+             QQmlEngine& engine, const QString& userDirectory, const QString& stateDirectory, const QString& directory = {});
 
     static void declareSettings(window_system::SettingsRegistry& settings);
 
@@ -45,9 +46,11 @@ public:
     [[nodiscard]] static QString serverOf(const window_system::TabOptions& terminal);
     // Whether to connect again when the network fails, and how often; 0: always.
     [[nodiscard]] std::pair<bool, int> retries() const;
-    void connectQuickly();
+    // Commands that open the servers used last, the latest first.
+    [[nodiscard]] QStringList creationMenu() const;
 
 signals:
+    void creationCommandsChanged();
     // The login of this terminal goes on once the user has answered.
     void waitsForUser(window_system::PaneId pane);
 
@@ -61,6 +64,10 @@ private:
         QString place; // Whose files somebody looks at.
         bool onlyKnown = false; // No for an answer rather than ask the user.
     };
+    // Those used last that are still there.
+    [[nodiscard]] QStringList recentServers() const;
+    void offerRecent();
+    void connectQuickly(window_system::WindowId window);
     bool openTab(window_system::WindowId window, const QString& reference, const QString& directory = {});
     [[nodiscard]] ServerFiles::Server filesOf(const SessionCatalog::Server& server) const;
     void refreshPlaces();
@@ -84,6 +91,8 @@ private:
     TerminalSetup& terminals_;
     QQmlEngine& engine_;
     SessionCatalog catalog_;
+    RecentServers recent_;
+    QStringList recentCommands_;
     LoginSecrets secrets_;
     QHash<QString, std::shared_ptr<LoginSecrets::Held>> tunnelSecrets_;
     Tunnels tunnels_;

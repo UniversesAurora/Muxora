@@ -48,7 +48,7 @@ private slots:
         SessionRestore::declareSettings(manager_->settings());
         sessions_ = std::make_unique<SessionRestore>(*manager_, *workspace_);
         connect(terminals, &TerminalSetup::terminalCreated, sessions_.get(), &SessionRestore::follow);
-        ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->path());
+        ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return ssh_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
         list_ = manager_->addTab(window_, {u"Sessions"_s, u"sessions"_s, {}});
@@ -101,11 +101,11 @@ private slots:
     {
         QVERIFY(manager_->execute(u"ssh.connect"_s));
         QQuickWindow* connect = nullptr;
-        QTRY_VERIFY((connect = dialog(u"ConnectDialog"_s)));
+        QTRY_VERIFY((connect = dialog(u"ConnectPicker"_s)));
         QTRY_VERIFY(connect->activeFocusItem());
         type(connect, u"a b"_s);
         QTest::keyClick(connect, Qt::Key_Return);
-        QVERIFY(dialog(u"ConnectDialog"_s)); // That is no address.
+        QVERIFY(dialog(u"ConnectPicker"_s)); // That is no address.
         QTest::keyClick(connect, Qt::Key_A, Qt::ControlModifier);
         type(connect, u"you@127.0.0.1:%1"_s.arg(server_->port()));
         QTest::keyClick(connect, Qt::Key_Return);
@@ -115,6 +115,42 @@ private slots:
         answer(u"secret"_s);
         const TabId tab = manager_->context().tab;
         QTRY_VERIFY(text(tab).contains(u"size "_s));
+    }
+
+    // Enter takes the best match, and never the start of another address.
+    void findsWhatWasUsedLast()
+    {
+        QTcpServer silent; // Whatever the name: no login asks anything.
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        const QByteArray all = "Host *\n  HostName 127.0.0.1\n  Port " + QByteArray::number(silent.serverPort()) + "\n";
+        configure("Host box\n" + all);
+        const auto connect = [&](const QString& text) {
+            QVERIFY(manager_->execute(u"ssh.connect"_s));
+            QQuickWindow* picker = nullptr;
+            QTRY_VERIFY((picker = dialog(u"ConnectPicker"_s)) && picker->activeFocusItem());
+            type(picker, text);
+            QTest::keyClick(picker, Qt::Key_Return);
+            QTRY_VERIFY(!dialog(u"ConnectPicker"_s));
+        };
+        const auto reference = [&] { return SshSetup::serverOf(manager_->paneOptions(manager_->context().pane)); };
+        QVERIFY(ssh_->creationMenu().isEmpty());
+        connect(u"10.0.0.15"_s);
+        QCOMPARE(reference(), u"10.0.0.15"_s);
+        connect(u"10.0.0.1"_s);
+        QCOMPARE(reference(), u"10.0.0.1"_s);
+        connect(u"0.15"_s);
+        QCOMPARE(reference(), u"10.0.0.15"_s);
+        connect(u"bo"_s);
+        QCOMPARE(reference(), u"box"_s);
+        QCOMPARE(ssh_->creationMenu().size(), 3);
+        QCOMPARE(manager_->commands().find(ssh_->creationMenu().first())->title, u"Connect to box"_s);
+
+        configure("Host other\n" + all); // Deleted: the name could mean another server now.
+        QTRY_COMPARE(ssh_->creationMenu().size(), 2);
+        QVERIFY(manager_->execute(ssh_->creationMenu().at(1)));
+        QCOMPARE(reference(), u"10.0.0.1"_s);
+        QVERIFY(manager_->execute(u"ssh.clearRecentServers"_s));
+        QVERIFY(ssh_->creationMenu().isEmpty());
     }
 
     // Made, opened and deleted on the page.

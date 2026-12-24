@@ -127,6 +127,7 @@ void CommandPanel::search(const QString& query)
 {
     if (query_ == query) return;
     query_ = query;
+    if (setup_.bestFirst) current_ = -1;
     refresh();
 }
 

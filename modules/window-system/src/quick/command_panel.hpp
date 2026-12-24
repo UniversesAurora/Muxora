@@ -52,6 +52,7 @@ public:
         // The hint under the list; for the palette it follows the selection.
         std::function<QString(const PanelRow* selected)> hint;
         std::function<QVector<PanelRow>(const QString& query)> rows;
+        bool bestFirst = false; // Typing goes back to the first row.
         // Whether the chosen ID can be accepted now.
         std::function<bool(const QString& id)> acceptable;
         std::function<void(const QString& id)> accepted;

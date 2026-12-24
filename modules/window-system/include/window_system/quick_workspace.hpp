@@ -8,6 +8,7 @@
 #include <QVector>
 #include <functional>
 #include <memory>
+#include <optional>
 
 class QQuickItem;
 class QQuickWindow;
@@ -28,6 +29,13 @@ struct PickRequest {
     QStringList columns;
     QVector<Item> items;
     std::function<void(const QString& id)> picked;
+    /// What the text in the search field stands for by itself, if anything.
+    /// It may be one of the items.
+    struct Typed {
+        Item item;
+        bool first = false; ///< Else it comes after the items that match.
+    };
+    std::function<std::optional<Typed>(const QString& text)> typed;
 };
 
 /// The Qt Quick presentation of a WindowManager. It builds a Quick window for every model window

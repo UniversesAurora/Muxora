@@ -3,6 +3,7 @@ add_library(MuxoraSessions STATIC ssh_hosts.cpp ssh_hosts.hpp
     app_session_store.cpp app_session_store.hpp edited_json.hpp
     host_settings.cpp host_settings.hpp
     login_secrets.cpp login_secrets.hpp
+    recent_servers.cpp recent_servers.hpp
     session_catalog.cpp session_catalog.hpp session_options.cpp session_options.hpp
     session_import.cpp session_import.hpp session_keys.cpp session_keys.hpp session_tree.cpp session_tree.hpp
     tunnel_store.cpp tunnel_store.hpp tunnels.cpp tunnels.hpp

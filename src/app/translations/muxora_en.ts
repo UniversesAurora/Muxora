@@ -1996,6 +1996,14 @@ Closing ends these programs.</translation>
         <translation>0 for no limit.</translation>
     </message>
     <message>
+        <source>Servers used last in the menu beside “+”</source>
+        <translation>Servers used last in the menu beside “+”</translation>
+    </message>
+    <message>
+        <source>“Connect to a server” lists more of them. 0: they are not remembered.</source>
+        <translation>“Connect to a server” lists more of them. 0: they are not remembered.</translation>
+    </message>
+    <message>
         <source>Run terminals in tmux</source>
         <translation>Run terminals in tmux</translation>
     </message>
@@ -2028,6 +2036,14 @@ Closing ends these programs.</translation>
         <translation>Empty: where it is usually installed. When it starts, Windows may ask whether others in the network may reach it; it works without that.</translation>
     </message>
     <message>
+        <source>Forget the servers used last</source>
+        <translation>Forget the servers used last</translation>
+    </message>
+    <message>
+        <source>Connect to %1</source>
+        <translation>Connect to %1</translation>
+    </message>
+    <message>
         <source>Connect to a server…</source>
         <translation>Connect to a server…</translation>
     </message>
@@ -2048,10 +2064,6 @@ Closing ends these programs.</translation>
         <translation>There is no tmux on this server, so what runs here ends with the connection.</translation>
     </message>
     <message>
-        <source>user@host:port, or the name of a session or of a host in the OpenSSH configuration</source>
-        <translation>user@host:port, or the name of a session or of a host in the OpenSSH configuration</translation>
-    </message>
-    <message>
         <source>This is not the address of a server: %1</source>
         <translation>This is not the address of a server: %1</translation>
     </message>
@@ -2064,8 +2076,16 @@ Closing ends these programs.</translation>
         <translation>Connect to a server</translation>
     </message>
     <message>
+        <source>Search, or type user@host:port…</source>
+        <translation>Search, or type user@host:port…</translation>
+    </message>
+    <message>
         <source>Connect</source>
         <translation>Connect</translation>
+    </message>
+    <message>
+        <source>Connect to “%1”</source>
+        <translation>Connect to “%1”</translation>
     </message>
     <message>
         <source>The password was not saved: %1</source>

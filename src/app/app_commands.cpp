@@ -2,6 +2,7 @@
 #include "app_commands.hpp"
 
 #include "layout_store.hpp"
+#include "ssh_setup.hpp"
 #include "terminal_setup.hpp"
 #include "workspace_host/placeholder_content.hpp"
 #include <window_system/window_manager.hpp>
@@ -17,7 +18,7 @@ void openInitialWindow(window_system::WindowManager& windows)
     windows.showWindow(window);
 }
 
-void registerApplicationCommands(window_system::WindowManager& windows, LayoutStore& layout, const TerminalSetup& terminals)
+void registerApplicationCommands(window_system::WindowManager& windows, LayoutStore& layout, const TerminalSetup& terminals, const SshSetup& ssh)
 {
     windows.commands().add({"host.newTab", QCoreApplication::translate("Muxora", "New workspace tab"), "file", {}, {},
         [&windows, count = 1](const window_system::CommandContext& ctx) mutable {
@@ -39,12 +40,13 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
                 return !addPlaceholderTab(windows, ctx.window, {title, type, {}}, ctx.group).isNull();
             }, {"file", "newTab"}, creationOrder++});
     }
-    const auto offerTabs = [&windows, &terminals] {
+    const auto offerTabs = [&windows, &terminals, &ssh] {
         windows.setTabCreationCommands("terminal.new",
-            terminals.creationMenu() + QStringList{"", "ssh.connect", "ssh.tunnels", "ssh.keys", "", "host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
+            terminals.creationMenu() + QStringList{""} + ssh.creationMenu() + QStringList{"ssh.connect", "ssh.tunnels", "ssh.keys", "", "host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
     };
     offerTabs();
     QObject::connect(&terminals, &TerminalSetup::creationCommandsChanged, &windows, offerTabs);
+    QObject::connect(&ssh, &SshSetup::creationCommandsChanged, &windows, offerTabs);
     windows.commands().add({"layout.save", QCoreApplication::translate("Muxora", "Save workspace layout"), "file", QKeySequence("Ctrl+S"), {},
         [&windows, &layout](const window_system::CommandContext& ctx) { const auto ok = layout.save(); windows.setStatus(ctx.window, ok ? QCoreApplication::translate("Muxora", "Layout saved") : QCoreApplication::translate("Muxora", "Failed to save layout")); return ok; }, {"file"}, 40});
     windows.commands().add({"application.exit", QCoreApplication::translate("Muxora", "Exit"), "file", QKeySequence(QKeySequence::Quit),

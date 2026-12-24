@@ -274,7 +274,7 @@ private:
         SshSetup::declareSettings(manager_->settings());
         FilesSetup::declareSettings(manager_->settings());
         auto* terminals = new TerminalSetup(*manager_, *workspace_, {}, {});
-        auto* ssh = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->path());
+        auto* ssh = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
         files_ = new FilesSetup(*manager_, *workspace_, *ssh, *engine_, directory_->filePath(u"state"_s));
         workspace_->setContentFactory([this, ssh](const TabOptions& tab, PaneId pane) {
             QQuickItem* page = files_->create(tab, pane);

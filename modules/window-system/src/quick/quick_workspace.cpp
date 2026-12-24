@@ -1004,10 +1004,15 @@ bool QuickWorkspace::pick(WindowId window, PickRequest request)
     setup.columns = std::move(request.columns);
     setup.size = {780, 410};
     setup.hint = [hint = std::move(request.hint)](const PanelRow*) { return hint; };
-    setup.rows = [items = std::move(request.items)](const QString& query) {
+    setup.bestFirst = bool(request.typed);
+    setup.rows = [items = std::move(request.items), typed = std::move(request.typed)](const QString& query) {
         QVector<PanelRow> rows;
         for (const auto& item : items)
             if (matchesPanelSearch(item.cells.join(QLatin1Char(' ')), query)) rows.append({item.id, item.cells, {}, true, {}});
+        if (const auto own = typed ? typed(query) : std::nullopt) {
+            rows.removeIf([&](const PanelRow& row) { return row.id == own->item.id; });
+            rows.insert(own->first ? 0 : rows.size(), {own->item.id, own->item.cells, {}, true, {}});
+        }
         return rows;
     };
     setup.accepted = std::move(request.picked);

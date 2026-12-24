@@ -1,3 +1,4 @@
+#include "sessions/recent_servers.hpp"
 #include "sessions/session_catalog.hpp"
 #include "sessions/session_options.hpp"
 #include "sessions/session_tree.hpp"
@@ -17,6 +18,23 @@ class SessionCatalogTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void remembersWhatWasUsedLast()
+    {
+        const QTemporaryDir directory;
+        const QString file = directory.filePath(u"state/runtime.json"_s);
+        RecentServers recent(file);
+        for (int i = 0; i < 60; ++i)
+            recent.add(u"host%1"_s.arg(i));
+        recent.add(u"host30"_s);
+        const QStringList known = RecentServers(file).references();
+        QCOMPARE(known, recent.references());
+        QCOMPARE(known.first(3), (QStringList{u"host30"_s, u"host59"_s, u"host58"_s}));
+        QCOMPARE(known.count(u"host30"_s), 1);
+        QVERIFY(!known.contains(u"host0"_s));
+        recent.clear();
+        QVERIFY(RecentServers(file).references().isEmpty());
+    }
+
     void init()
     {
         directory_ = std::make_unique<QTemporaryDir>();

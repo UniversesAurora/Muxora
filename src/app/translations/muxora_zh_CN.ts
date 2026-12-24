@@ -1992,6 +1992,14 @@ Closing ends these programs.</source>
         <translation>0 表示不限。</translation>
     </message>
     <message>
+        <source>Servers used last in the menu beside “+”</source>
+        <translation>“+”旁的菜单列出最近用过的服务器个数</translation>
+    </message>
+    <message>
+        <source>“Connect to a server” lists more of them. 0: they are not remembered.</source>
+        <translation>“连接服务器”里会列出更多。设为 0 就不再记录。</translation>
+    </message>
+    <message>
         <source>Run terminals in tmux</source>
         <translation>终端在 tmux 里运行</translation>
     </message>
@@ -2024,6 +2032,14 @@ Closing ends these programs.</source>
         <translation>留空：在通常的安装位置找。它启动时 Windows 可能会问是否允许网络上的其他人访问，不允许也能用。</translation>
     </message>
     <message>
+        <source>Forget the servers used last</source>
+        <translation>清除最近用过的服务器</translation>
+    </message>
+    <message>
+        <source>Connect to %1</source>
+        <translation>连接 %1</translation>
+    </message>
+    <message>
         <source>Connect to a server…</source>
         <translation>连接服务器…</translation>
     </message>
@@ -2044,10 +2060,6 @@ Closing ends these programs.</source>
         <translation>这台服务器上没有 tmux，断开连接后，这里运行的程序会结束。</translation>
     </message>
     <message>
-        <source>user@host:port, or the name of a session or of a host in the OpenSSH configuration</source>
-        <translation>user@host:port，或者会话、OpenSSH 配置里主机的名称</translation>
-    </message>
-    <message>
         <source>This is not the address of a server: %1</source>
         <translation>这不是服务器地址：%1</translation>
     </message>
@@ -2060,8 +2072,16 @@ Closing ends these programs.</source>
         <translation>连接服务器</translation>
     </message>
     <message>
+        <source>Search, or type user@host:port…</source>
+        <translation>搜索，或输入 用户@主机:端口…</translation>
+    </message>
+    <message>
         <source>Connect</source>
         <translation>连接</translation>
+    </message>
+    <message>
+        <source>Connect to “%1”</source>
+        <translation>连接“%1”</translation>
     </message>
     <message>
         <source>The password was not saved: %1</source>

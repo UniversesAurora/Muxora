@@ -71,7 +71,7 @@ int main(int argc, char* argv[])
     muxora::TerminalHistories histories(windows, stateRoot + "/sessions-history");
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &histories, &muxora::TerminalHistories::follow);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
-    muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory);
+    muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory, stateRoot);
     const muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
         explicitStateDirectory.isEmpty() ? QString() : userDirectory);
     muxora::ConfigSync configSync(windows, ssh.catalog(), agent, stateRoot + "/ssh-config-backups");
@@ -106,7 +106,7 @@ int main(int argc, char* argv[])
         QTimer::singleShot(0, &app, [&] { if (windows.model().windows().isEmpty()) app.quit(); });
     });
     muxora::LayoutStore layout(windows, stateRoot + "/window-layout.json");
-    muxora::registerApplicationCommands(windows, layout, terminals);
+    muxora::registerApplicationCommands(windows, layout, terminals, ssh);
     // Persist provider layouts before script owners unregister their chrome.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] { if (!options.smoke) layout.save(); files.stop(); });
     muxora::AppScriptingSetup scripting(&windows, preferences, notify);
