@@ -28,6 +28,7 @@
 | [设置与命令](design/settings-and-commands-design.md) | 设置项、命令、快捷键、翻译、启动参数 |
 | [窗格活动](design/pane-activity-design.md) | 通知、进度和运行状态的记录与显示 |
 | [启动时恢复会话](design/session-restore-design.md) | 恢复布局、连接和终端历史 |
+| [文件浏览与传输](design/file-transfer-design.md) | 本机和服务器上的文件、传输队列、远程编辑、同步 |
 | [本地终端](design/local-terminal-design.md) | 本机 shell 的来源、启动和目录跟随 |
 | [终端 Normal / Visual 模式](design/terminal-mark-mode-design.md) | 键盘浏览、选择、搜索和复制 |
 | [终端命令补全](design/command-autocomplete-design.md) | 历史、路径、参数和片段的补全列表 |

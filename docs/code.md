@@ -107,12 +107,13 @@
 | `src/terminal/` | 终端内容，以及终端另一头的连接要实现的接口 `TerminalTransport` |
 | `src/ssh/` | 和服务器的连接：读懂 OpenSSH 配置、登录、跳板、远端 Shell。只有这里用 libssh |
 | `src/sessions/` | 会话从哪里来，例如 OpenSSH 配置里的主机 |
+| `src/files/` | 本机和服务器上的文件：浏览、修改、传输 |
 | `src/common/` | 几处都要用的小工具：监视文件、读写用户的 JSON 文件 |
 | `src/platform/windows/` | Muxora 自己用到的 Windows 功能，例如伪控制台 |
 | `third_party/` | 固定版本的依赖和许可证 |
 
 - `modules/window-system` 不依赖 Muxora、Lua 或业务代码；宿主只用公开 API。上层不直接包含 Windows 头文件。
-- 以后的业务模块（`files`、`settings`、`editor`）建在 `src/` 下，用到时再建目录。
+- 以后的业务模块（`settings`、`editor`）建在 `src/` 下，用到时再建目录。
 - **跨平台**：先在 Windows 上发布，但代码要能很快移到 macOS 和 Linux。
   - 能用 Qt 或标准库做到和原生一样的功能、性能，就用它们。做不到的（伪控制台、原生窗口、替换文件时保留权限）才写平台代码。
   - 平台代码放在窗口系统的 `platform/<系统>/` 或 Muxora 的 `src/platform/<系统>/`，对外是一个不带系统类型的函数或类，由 CMake 按系统选源文件。调用方不包含系统头文件，也不写 `#ifdef`；只有一两行差别、单独成文件反而更难读的，才在原处用 `Q_OS_*`。
