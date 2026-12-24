@@ -65,14 +65,14 @@ struct RemoteEdits::Edit {
             const auto now = files->stat(status.remote, true, error);
             if (!now && error->kind != FileError::Kind::NotFound)
                 return State::Failed;
+            const Stamp saved = stamp(status.localFile);
+            const bool other = std::exchange(local, saved) != saved;
             if (job == Job::Upload && (!now || now->size != server.size || now->modified != server.modified))
                 return State::Conflict;
             // While a file is read, nobody can put another in its place: the
             // editor could not save until all is sent.
-            const Stamp saved = stamp(status.localFile);
-            if (local != saved || !QFileInfo::exists(sending())) {
+            if (other || !QFileInfo::exists(sending())) {
                 copy.part.reset();
-                local = saved;
                 QFile::remove(sending());
                 if (QFile file(status.localFile); !file.copy(sending())) {
                     error->text = file.errorString();
@@ -123,7 +123,8 @@ RemoteEdits::RemoteEdits(QString baseDirectory, QObject* parent)
             if (it == edits_.end())
                 continue;
             Edit& edit = it->second;
-            if (edit.status.state == State::Watching && QFileInfo::exists(edit.status.localFile)
+            // Somebody who has saved again wants it there, whatever was before.
+            if (edit.status.state != State::Downloading && edit.status.state != State::Uploading && QFileInfo::exists(edit.status.localFile)
                 && stamp(edit.status.localFile) != edit.local)
                 start(edit, Job::Upload);
             if (!guard)
@@ -158,7 +159,7 @@ quint64 RemoteEdits::open(std::shared_ptr<FilePlace> place, FilePath file)
         return id;
     }
     const quint64 id = ++lastId_;
-    auto it = edits_.emplace(id, Edit{{id, std::move(file)}, std::move(place)}).first;
+    auto it = edits_.emplace(id, Edit{{id, place->id(), std::move(file)}, place}).first;
     start(it->second, Job::Download);
     return id;
 }
@@ -169,6 +170,11 @@ QList<RemoteEdits::Status> RemoteEdits::list() const
     for (const auto& [id, edit] : edits_)
         result.append(edit.status);
     return result;
+}
+
+RemoteEdits::Status RemoteEdits::status(quint64 id) const
+{
+    return edits_.at(id).status;
 }
 
 void RemoteEdits::overwrite(quint64 id)

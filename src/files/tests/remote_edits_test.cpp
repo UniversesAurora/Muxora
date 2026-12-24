@@ -106,9 +106,13 @@ private slots:
         QTRY_COMPARE(state(), State::Conflict);
         QVERIFY(!edits_->close(id_));
         QCOMPARE(readFile(remote_), "theirs");
+        QSignalSpy changed(edits_.get(), &RemoteEdits::changed);
+        QVERIFY(save(local_, "still mine")); // Asks again.
+        QTRY_VERIFY(!changed.isEmpty());
+        QTRY_COMPARE(state(), State::Conflict);
         edits_->overwrite(id_);
         QTRY_COMPARE(state(), State::Watching);
-        QCOMPARE(readFile(remote_), "mine");
+        QCOMPARE(readFile(remote_), "still mine");
 
         QVERIFY(save(remote_, "new on server"));
         QVERIFY(save(local_, "new here"));

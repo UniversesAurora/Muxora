@@ -19,6 +19,7 @@ public:
     enum class State { Downloading, Watching, Uploading, Conflict, Failed };
     struct Status {
         quint64 id;
+        QString place;
         FilePath remote;
         QString localFile;
         State state = State::Downloading;
@@ -30,6 +31,7 @@ public:
 
     quint64 open(std::shared_ptr<FilePlace> place, FilePath file);
     [[nodiscard]] QList<Status> list() const;
+    [[nodiscard]] Status status(quint64 id) const;
     void overwrite(quint64 id);
     void reload(quint64 id);
     void retry(quint64 id);
