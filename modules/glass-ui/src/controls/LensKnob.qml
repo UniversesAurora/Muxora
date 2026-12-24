@@ -17,6 +17,10 @@ Item {
     required property real lift
     required property bool held
 
+    // Of what the track lies on; it can only be seen through the lens.
+    property color ground: "transparent"
+    onHeldChanged: if (held) ground = Surface.under(GlassTheme.window)
+
     readonly property real shownLift: Math.max(0, Math.min(1, lift))
     readonly property real size: GlassTheme.reduceMotion ? 1 : 1 + (growth - 1) * lift
     width: restWidth * size
@@ -34,13 +38,15 @@ Item {
         radius: height / 2
         color: Qt.rgba(0, 0, 0, 0.1 * (1 - 0.7 * root.shownLift))
     }
-    Shadow { blur: 12; offset.y: 3 }
-    Shadow { blur: 2; offset.y: 1 }
+    Shadow { blur: 12 * GlassTheme.unit; offset.y: 3 * GlassTheme.unit }
+    Shadow { blur: 2 * GlassTheme.unit; offset.y: 1 * GlassTheme.unit }
     Glass {
         anchors.fill: parent
         backdrop: root.track
         material: root.material
         dark: GlassTheme.dark
+        unit: GlassTheme.unit
+        ground: root.ground
         formed: root.shownLift
     }
     RoundRect {

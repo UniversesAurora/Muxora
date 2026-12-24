@@ -6,7 +6,7 @@ Text {
     id: root
     required property string name
     property bool filled: false
-    property real size: 16
+    property real size: 16 * GlassTheme.unit
 
     text: SymbolSet.characters[name] ?? ""
     onNameChanged: if (name !== "" && text === "") console.warn("There is no symbol", name)

@@ -14,8 +14,37 @@
 
 namespace window_system::quick {
 
-DialogWindow::DialogWindow(QWindow* owner, const Theme& theme, DialogRequest request, std::function<void()> finished, QObject* parent)
-    : QObject(parent), request_(std::move(request)), finished_(std::move(finished)), style_(new SettingsStyle(theme, this))
+namespace {
+
+// Lies over the owner while a dialog is open and fades with it.
+QQuickItem* shadeOver(QWindow* owner)
+{
+    auto* window = qobject_cast<QQuickWindow*>(owner);
+    if (!window) return nullptr;
+    auto* shade = qobject_cast<QQuickItem*>(sceneComponent(SceneComponent::DialogShade)
+        .createWithInitialProperties({{"parent", QVariant::fromValue(window->contentItem())}}));
+    Q_ASSERT(shade);
+    shade->setParent(window->contentItem());
+    QObject::connect(shade, &QQuickItem::opacityChanged, shade, [shade] {
+        if (shade->opacity() == 0 && !shade->property("open").toBool()) shade->deleteLater();
+    });
+    shade->setProperty("open", true);
+    return shade;
+}
+
+// Rows and columns arrange their items before the next frame only, and until
+// then do not know how large they are. Items first, then what holds them.
+void arrange(QQuickItem* item)
+{
+    const auto children = item->childItems();
+    for (auto* child : children) arrange(child);
+    item->ensurePolished();
+}
+
+} // namespace
+
+DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<void()> finished, QObject* parent)
+    : QObject(parent), request_(std::move(request)), finished_(std::move(finished))
 {
     static const char* kinds[] = {"text", "password", "lines", "integer", "check", "choice"};
     for (const auto& field : std::as_const(request_.fields)) {
@@ -31,10 +60,10 @@ DialogWindow::DialogWindow(QWindow* owner, const Theme& theme, DialogRequest req
     window_ = window;
     window->setObjectName(request_.name);
     window->setTitle(request_.title);
-    window->setFlags(Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint | (request_.required ? Qt::WindowType() : Qt::WindowCloseButtonHint));
+    window->setFlags(Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
     window->setTransientParent(owner);
     window->setModality(request_.required ? Qt::ApplicationModal : Qt::WindowModal);
-    window->setColor(theme.surface);
+    window->setColor(Qt::transparent);
     content_ = qobject_cast<QQuickItem*>(sceneComponent(SceneComponent::Dialog)
         .createWithInitialProperties({{"dialog", QVariant::fromValue(this)}}));
     Q_ASSERT(content_);
@@ -43,21 +72,28 @@ DialogWindow::DialogWindow(QWindow* owner, const Theme& theme, DialogRequest req
     content_->setParentItem(window->contentItem());
     connect(window->contentItem(), &QQuickItem::widthChanged, content_, [this, window] { content_->setWidth(window->width()); });
     connect(window->contentItem(), &QQuickItem::heightChanged, content_, [this, window] { content_->setHeight(window->height()); });
+    arrange(content_);
     // As large as the content needs, at least the requested size, centred on
     // the owner within its screen.
-    const QSize minimum(uiPixels(std::max(320, request_.minimumSize.width())), uiPixels(request_.minimumSize.height()));
+    // The window is larger than the card by the room for its shadow.
+    const int room = qCeil(content_->property("room").toReal());
+    const QMargins around(room, room, room, room);
+    // A question has the width of all others.
+    const QSize minimum = question() ? QSize(0, 0) : QSize(uiPixels(request_.minimumSize.width()), uiPixels(request_.minimumSize.height())).grownBy(around);
     QSize size(std::max(minimum.width(), qCeil(content_->implicitWidth())), std::max(minimum.height(), qCeil(content_->implicitHeight())));
     const QPoint anchor = owner ? owner->geometry().center() : QPoint();
     auto* screen = owner ? QGuiApplication::screenAt(anchor) : QGuiApplication::primaryScreen();
     if (!screen) screen = QGuiApplication::primaryScreen();
     const QRect available = screen ? screen->availableGeometry() : QRect(QPoint(), size);
-    size = size.boundedTo(available.size());
+    size = size.shrunkBy(around).boundedTo(available.size());
     QPoint position = (owner ? anchor : available.center()) - QPoint(size.width() / 2, size.height() / 2);
     position.setX(std::clamp(position.x(), available.left(), available.right() - size.width() + 1));
     position.setY(std::clamp(position.y(), available.top(), available.bottom() - size.height() + 1));
-    window->setGeometry(QRect(position, size));
-    window->setMinimumSize(size.boundedTo(QSize(minimum.width(), qCeil(content_->implicitHeight()))));
-    content_->setSize(size);
+    const QRect geometry = QRect(position, size).marginsAdded(around);
+    window->setGeometry(geometry);
+    window->setMinimumSize(geometry.size().boundedTo(QSize(qCeil(content_->implicitWidth()), qCeil(content_->implicitHeight()))));
+    content_->setSize(geometry.size());
+    shade_ = shadeOver(owner);
     connect(window, &QWindow::visibleChanged, this, [this](bool visible) { if (!visible) reject(); });
     if (owner) connect(owner, &QObject::destroyed, this, &DialogWindow::reject);
     window->installEventFilter(this);
@@ -69,7 +105,22 @@ DialogWindow::~DialogWindow()
 {
     // The view goes while the dialog it reads is still whole.
     delete window_.data();
+    if (shade_) shade_->setProperty("open", false);
     if (finished_) finished_();
+}
+
+bool DialogWindow::question() const
+{
+    // More than this needs the width of a sheet, or room to say what is wrong.
+    return !request_.problem && request_.minimumSize.isEmpty() && request_.text.size() <= 300 && request_.fields.size() <= 2
+        && std::all_of(request_.fields.begin(), request_.fields.end(), [](const auto& field) {
+               return field.kind == DialogField::Kind::Text || field.kind == DialogField::Kind::Password || field.kind == DialogField::Kind::Check;
+           });
+}
+
+bool DialogWindow::resizable() const
+{
+    return std::any_of(request_.fields.begin(), request_.fields.end(), [](const auto& field) { return field.kind == DialogField::Kind::Lines; });
 }
 
 bool DialogWindow::acceptable() const { return problem().isEmpty() && (!request_.acceptable || request_.acceptable(values_)); }
@@ -115,6 +166,7 @@ void DialogWindow::finish(bool accepted)
     done_ = true;
     const QPointer<DialogWindow> self(this);
     if (window_) window_->hide();
+    if (shade_) shade_->setProperty("open", false);
     // The window is gone first, so what accepting does (a script that opens
     // or activates windows) is not undone by the owner taking focus back.
     if (accepted && request_.accepted) request_.accepted(values_);
@@ -145,8 +197,8 @@ bool DialogWindow::eventFilter(QObject* watched, QEvent* event)
     return QObject::eventFilter(watched, event);
 }
 
-QuickDialogs::QuickDialogs(QObject* owner, std::function<QWindow*(WindowId)> windows, std::function<Theme()> theme)
-    : owner_(owner), windows_(std::move(windows)), theme_(std::move(theme))
+QuickDialogs::QuickDialogs(QObject* owner, std::function<QWindow*(WindowId)> windows)
+    : owner_(owner), windows_(std::move(windows))
 {
 }
 
@@ -158,7 +210,7 @@ QuickDialogs::~QuickDialogs()
 
 void QuickDialogs::open(quint64 id, WindowId window, const DialogRequest& request, std::function<void()> finished)
 {
-    auto* dialog = new DialogWindow(windows_(window), theme_(), request, [this, id, finished = std::move(finished)] {
+    auto* dialog = new DialogWindow(windows_(window), request, [this, id, finished = std::move(finished)] {
         dialogs_.remove(id);
         finished();
     }, owner_);

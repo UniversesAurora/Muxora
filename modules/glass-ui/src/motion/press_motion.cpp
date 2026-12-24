@@ -7,6 +7,7 @@
 namespace glass_ui {
 namespace {
 
+constexpr Spring pressSpring{0.3, 0.62};
 constexpr Spring followSpring{0.15, 1};
 constexpr Spring lightSpring{0.1, 1};
 constexpr Spring fadeSpring{0.5, 1};
@@ -14,23 +15,27 @@ constexpr Spring fadeSpring{0.5, 1};
 struct Response {
     double lift;        // added to the longer side
     double stiffness;   // against being pulled
-    double damping;     // of growing and of going back
+    double damping;     // of going back
     double wide;
     double narrow;
     double dissipation; // how far the pointer goes before its light weakens
 };
 
-// Read from the layers of a glass button of macOS 27 while it was pressed,
-// pulled and released, in sizes from 40 to 300.
+// Read from the layers of a glass button of iPadOS 27 while it was pressed,
+// pulled and released, in sizes from 120 x 44 to 240 x 240. Buttons of a
+// desktop are lower than any there: they grow by the same share of their height.
 Response responseOf(const QSizeF& size)
 {
-    const double longer = std::max(size.width(), size.height());
-    if (longer < 120)
-        return {2.5, 60000, 0.646, 0.75, 0.2625, 50};
-    const double high = std::clamp((std::min(size.width(), size.height()) - 80) / 80, 0.0, 1.0);
-    const double wide = std::min((longer - 120) / 40, 1.0);
-    return {std::lerp(2.25, 2.0, high),     std::lerp(60000.0, 70000.0, high),   std::lerp(0.5, 0.616, wide),
-            std::lerp(0.375, 0.0, wide),    std::lerp(0.39375, 0.0375, wide),    std::lerp(37.5, 25.0, wide)};
+    constexpr double button = 44;
+    const double shorter = std::min(size.width(), size.height());
+    const double large = std::clamp((shorter - button) / 116, 0.0, 1.0);
+    const double wide = std::clamp((std::max(size.width(), size.height()) - 120) / 40, 0.0, 1.0);
+    return {std::lerp(16 * std::min(shorter / button, 1.0), 4.0, large),
+            std::lerp(6000.0, 24000.0, large),
+            std::lerp(0.52, 0.6, wide),
+            1 - large,
+            std::lerp(0.3, 0.2, large),
+            50};
 }
 
 } // namespace
@@ -71,8 +76,9 @@ void PressMotion::aim()
 {
     moving_ = true;
     const auto response = responseOf(size_);
-    spring_ = {0.241, response.damping};
+    spring_ = pressSpring;
     if (!pressed_) {
+        spring_ = {0.37, response.damping};
         spreadSpring_ = fadeSpring;
         scaleX_.target = scaleY_.target = 1;
         translationX_.target = translationY_.target = 0;
@@ -92,8 +98,8 @@ void PressMotion::aim()
     const double pullY = pull(start_.y(), position_.y(), size_.height());
     scaleX_.target = lift + pullX - pullY;
     scaleY_.target = lift + pullY - pullX;
-    translationX_.target = size_.width() * std::copysign(pullX, position_.x() - start_.x());
-    translationY_.target = size_.height() * std::copysign(pullY, position_.y() - start_.y());
+    translationX_.target = scaleX_.target * size_.width() * std::copysign(pullX, position_.x() - start_.x());
+    translationY_.target = scaleY_.target * size_.height() * std::copysign(pullY, position_.y() - start_.y());
 
     lightX_.target = position_.x();
     lightY_.target = position_.y();

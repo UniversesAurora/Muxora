@@ -11,11 +11,11 @@ T.ToolButton {
     property bool separated: false
 
     font: GlassTheme.fontOf(GlassTheme.Regular)
-    implicitHeight: group?.buttonHeight ?? 28
+    implicitHeight: group?.buttonHeight ?? 28 * GlassTheme.unit
     implicitWidth: Math.max(implicitHeight, implicitContentWidth + leftPadding + rightPadding)
     padding: 0
-    horizontalPadding: 12
-    spacing: 6
+    horizontalPadding: 12 * GlassTheme.unit
+    spacing: 6 * GlassTheme.unit
 
     contentItem: ButtonFace {
         button: control
@@ -24,17 +24,20 @@ T.ToolButton {
     background: Item {
         RoundRect {
             anchors.fill: parent
-            anchors.margins: 2
+            anchors.margins: 2 * GlassTheme.unit
             visible: control.checked
             radius: height / 2
             color: GlassTheme.ink(GlassTheme.dark ? 0.1 : 0.07)
         }
         RoundRect {
             anchors.fill: parent
-            anchors.margins: 2
+            anchors.margins: 2 * GlassTheme.unit
             // Alone in its glass it only moves with it.
-            visible: control.down ? !control.group?.single || GlassTheme.reduceMotion
+            readonly property bool shown: control.down ? !control.group?.single || GlassTheme.reduceMotion
                 : control.hovered && control.enabled && !control.checked
+            visible: opacity > 0
+            opacity: shown ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: GlassTheme.hoverFade } }
             radius: height / 2
             additive: GlassTheme.dark
             // Blending takes no light away; on light glass this comes close.
@@ -46,7 +49,7 @@ T.ToolButton {
             readonly property T.ToolButton held: control.group?.heldButton ?? null
             readonly property bool beside: held !== null && (held === control || held.x + held.width === control.x)
             width: 1
-            height: 20
+            height: 20 * GlassTheme.unit
             color: GlassTheme.ink(GlassTheme.dark ? 0.27 : 0.2)
         }
         FocusRing {

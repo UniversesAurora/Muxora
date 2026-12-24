@@ -19,6 +19,7 @@
 #include "terminal_setup.hpp"
 #include "user_preferences.hpp"
 #include "workspace_host/quick_placeholder.hpp"
+#include <glass_ui/glass_ui.hpp>
 #include <lua_runtime/script_runtime.hpp>
 #include <window_system/localization.hpp>
 #include <window_system/quick_workspace.hpp>
@@ -47,6 +48,7 @@ int main(int argc, char* argv[])
     const auto requestedLanguage = window_system::uiLanguageFromId(muxora::UserPreferences(userDirectory).language());
     window_system::TranslationManager translations(&app);
     translations.addCatalog(lua_runtime::translationCatalog());
+    translations.addCatalog(glass_ui::translationCatalog());
     translations.addCatalog(QStringLiteral(":/muxora/i18n/muxora"));
     if (!translations.installLanguage(requestedLanguage)) return 5;
     // Load the owned preferences after translation installation so any cached
@@ -70,8 +72,8 @@ int main(int argc, char* argv[])
         }
     }
     window_system::WindowManager windows;
-    QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
+    QQmlEngine& qml = workspace.engine();
     muxora::TerminalSetup::declareSettings(windows.settings());
     muxora::SessionRestore::declareSettings(windows.settings());
     muxora::StartupRequests::declareSettings(windows.settings());

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Templates as T
 import GlassUi
 
@@ -14,28 +13,13 @@ T.Popup {
     closePolicy: T.Popup.CloseOnEscape
     x: parent ? Math.round((parent.width - width) / 2) : 0
     // Slides down as it comes and back up as it goes.
-    y: parent ? Math.round((parent.height - height) / 2) - (GlassTheme.reduceMotion ? 0 : 16 * (1 + Math.cos(Math.PI * shown))) : 0
-    padding: 20
+    y: parent ? Math.round((parent.height - height) / 2) - (GlassTheme.reduceMotion ? 0 : 16 * GlassTheme.unit * (1 + Math.cos(Math.PI * shown))) : 0
+    padding: 20 * GlassTheme.unit
     implicitWidth: contentWidth + 2 * padding
     implicitHeight: contentHeight + 2 * padding
 
     T.Overlay.modal: PaleWindow {}
-    background: Item {
-        RectangularShadow {
-            anchors.fill: parent
-            radius: 16
-            blur: 40
-            offset.y: 21.5
-            color: Qt.rgba(0, 0, 0, GlassTheme.dark ? 0.45 : 0.219)
-        }
-        RoundRect {
-            anchors.fill: parent
-            radius: 16
-            color: GlassTheme.window
-            borderWidth: 0.5
-            borderColor: GlassTheme.panelBorder
-        }
-    }
+    background: SheetPanel {}
 
     property real shown: 0
     enter: Transition {

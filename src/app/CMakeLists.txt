@@ -63,7 +63,7 @@ list(FILTER muxora_i18n_sources EXCLUDE REGEX "/tests/")
 qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
     TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
     LUPDATE_TARGET muxora_lupdate OPTIONS -no-obsolete -locations none -source-language en)
-target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent Jsonc Qt6::GuiPrivate Qt6::Network)
+target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent GlassUi::GlassUi Jsonc Qt6::GuiPrivate Qt6::Network)
 muxora_deploy_terminal(muxora)
 muxora_deploy_ssh(muxora)
 add_dependencies(muxora muxora-agent) # It starts that.

@@ -8,7 +8,7 @@ import GlassUi
 T.ComboBox {
     id: control
     property int controlSize: GlassTheme.Regular
-    property BackdropItem backdrop
+    property BackdropItem backdrop // of the list, as in Menu
 
     font: GlassTheme.fontOf(controlSize)
     implicitHeight: GlassTheme.heightOf(controlSize)
@@ -20,7 +20,7 @@ T.ComboBox {
     FontMetrics { id: metrics; font: control.font }
     padding: 0
     leftPadding: GlassTheme.bySize(controlSize, 8, 10, 12, 14)
-    rightPadding: 24
+    rightPadding: 24 * GlassTheme.unit
 
     contentItem: Text {
         text: control.displayText
@@ -30,10 +30,10 @@ T.ComboBox {
         elide: Text.ElideRight
     }
     indicator: Mark {
-        x: control.width - width - 10
+        x: control.width - width - 10 * GlassTheme.unit
         y: (control.height - height) / 2
-        width: 7.5
-        height: 10.5
+        width: 7.5 * GlassTheme.unit
+        height: 10.5 * GlassTheme.unit
         color: control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
         path: "M 0 0.34 L 0.5 0 L 1 0.34 M 0 0.66 L 0.5 1 L 1 0.66"
     }
@@ -100,8 +100,8 @@ T.ComboBox {
         onClicked: control.chosen = entry
         text: model[control.textRole] ?? model.modelData
         width: ListView.view?.width ?? 0
-        implicitWidth: 25 + title.implicitWidth + 12
-        implicitHeight: 24
+        implicitWidth: 25 * GlassTheme.unit + title.implicitWidth + 12 * GlassTheme.unit
+        implicitHeight: 24 * GlassTheme.unit
         hoverEnabled: true
         background: MenuRow {
             lit: entry.lit
@@ -109,8 +109,8 @@ T.ComboBox {
         }
         contentItem: Text {
             id: title
-            leftPadding: 25
-            rightPadding: 12
+            leftPadding: 25 * GlassTheme.unit
+            rightPadding: 12 * GlassTheme.unit
             text: entry.text
             font: control.font
             color: entry.lit ? "white" : GlassTheme.label
@@ -119,12 +119,16 @@ T.ComboBox {
         }
     }
     popup: T.Popup {
-        x: -(25 - control.leftPadding) - padding
-        y: -padding - Math.max(0, control.currentIndex) * 24 + (control.height - 24) / 2
+        popupType: control.backdrop ? T.Popup.Item : T.Popup.Window
+        // The choice that lies over the button. It stays there when another one
+        // is made, while the list goes away.
+        property int anchorRow: 0
+        x: -(25 * GlassTheme.unit - control.leftPadding) - padding
+        y: -padding - anchorRow * 24 * GlassTheme.unit + (control.height - 24 * GlassTheme.unit) / 2
         width: Math.max(control.width - x, list.widest + 2 * padding)
-        height: Math.min(list.contentHeight + 2 * padding, 420)
-        padding: 5
-        margins: 4
+        height: Math.min(list.contentHeight + 2 * padding, 420 * GlassTheme.unit)
+        padding: 5 * GlassTheme.unit
+        margins: 4 * GlassTheme.unit
         contentItem: MenuList {
             id: list
             open: control.popup.opened
@@ -148,6 +152,9 @@ T.ComboBox {
         }
         enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
         exit: MenuFade { chosen: control.chosen }
-        onAboutToShow: control.chosen = null
+        onAboutToShow: {
+            control.chosen = null
+            anchorRow = Math.max(0, control.currentIndex)
+        }
     }
 }

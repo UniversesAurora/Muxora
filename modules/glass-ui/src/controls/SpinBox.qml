@@ -8,24 +8,37 @@ T.SpinBox {
     id: control
     property int controlSize: GlassTheme.Regular
     property string suffix: ""
+    // Set while the text is the user's: a value taken from it must not
+    // rewrite the text under the cursor.
+    property bool typing: false
+    signal typed(string text)
 
     font: GlassTheme.fontOf(controlSize)
     editable: true
-    implicitWidth: 80
+    implicitWidth: 80 * GlassTheme.unit
     implicitHeight: GlassTheme.heightOf(controlSize)
     padding: 0
-    leftPadding: 7
-    rightPadding: stepper.width + 4 + 7
+    leftPadding: 7 * GlassTheme.unit
+    rightPadding: stepper.width + 4 * GlassTheme.unit + 7 * GlassTheme.unit
     textFromValue: (value, locale) => value + suffix
     valueFromText: (text, locale) => {
         const number = parseInt(text.replace(suffix, ""))
         return isNaN(number) ? value : number
     }
     validator: null
+    onValueModified: typing = false
+    onActiveFocusChanged: if (!activeFocus) typing = false
+    function selectAll() { contentItem.selectAll() }
     inputMethodHints: Qt.ImhFormattedNumbersOnly
 
     contentItem: TextInput {
-        text: control.displayText
+        Binding on text { value: control.displayText; when: !control.typing; restoreMode: Binding.RestoreNone }
+        onTextEdited: {
+            control.typing = true
+            control.typed(text)
+        }
+        // After the box has read the text.
+        onEditingFinished: Qt.callLater(() => { control.typing = false })
         font: control.font
         color: control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
         selectionColor: activeFocus ? GlassTheme.selectedText : GlassTheme.inactiveSelection
@@ -39,7 +52,7 @@ T.SpinBox {
     }
     background: Item {
         FieldFrame {
-            width: parent.width - stepper.width - 4
+            width: parent.width - stepper.width - 4 * GlassTheme.unit
             height: parent.height
             field: control
             cornerRadius: GlassTheme.fieldRadiusOf(control.controlSize)
@@ -57,7 +70,7 @@ T.SpinBox {
                 anchors.alignWhenCentered: false
                 width: parent.width * 0.7
                 height: 1
-                radius: 0.5
+                radius: 0.5 * GlassTheme.unit
                 color: GlassTheme.ink(0.136)
             }
         }
@@ -84,8 +97,8 @@ T.SpinBox {
             anchors.centerIn: parent
             anchors.alignWhenCentered: false
             anchors.verticalCenterOffset: half.upwards ? 1 : -1
-            width: 7
-            height: 3.5
+            width: 7 * GlassTheme.unit
+            height: 3.5 * GlassTheme.unit
             path: half.upwards ? "M 0 1 L 0.5 0 L 1 1" : "M 0 0 L 0.5 1 L 1 0"
             color: half.possible ? GlassTheme.label : GlassTheme.disabledLabel
         }

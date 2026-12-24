@@ -5,8 +5,8 @@ import GlassUi
 
 T.ProgressBar {
     id: control
-    implicitWidth: 160
-    implicitHeight: 8
+    implicitWidth: 160 * GlassTheme.unit
+    implicitHeight: 8 * GlassTheme.unit
     background: RoundRect {
         radius: height / 2
         color: GlassTheme.ink(0.06)

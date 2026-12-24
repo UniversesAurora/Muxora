@@ -5,10 +5,10 @@ import GlassUi
 // A text field with a magnifier that clears itself with Escape.
 TextField {
     id: control
-    implicitHeight: 28
+    implicitHeight: 28 * GlassTheme.unit
     cornerRadius: height / 2
-    leftPadding: 28
-    rightPadding: button.visible ? 26 : 10
+    leftPadding: 28 * GlassTheme.unit
+    rightPadding: button.visible ? 26 * GlassTheme.unit : 10 * GlassTheme.unit
     placeholderText: qsTr("Search")
     Keys.onEscapePressed: event => {
         event.accepted = text.length > 0
@@ -21,22 +21,22 @@ TextField {
     }
 
     Mark {
-        x: 10
+        x: 10 * GlassTheme.unit
         y: (control.height - height) / 2
-        width: 12
-        height: 12
-        thickness: 1.4
+        width: 12 * GlassTheme.unit
+        height: 12 * GlassTheme.unit
+        thickness: 1.4 * GlassTheme.unit
         color: GlassTheme.secondaryLabel
         path: "M 0.8 0.42 A 0.38 0.38 0 1 1 0.04 0.42 A 0.38 0.38 0 1 1 0.8 0.42 M 0.69 0.69 L 0.96 0.96"
     }
     RoundRect {
         id: button
         anchors.right: parent.right
-        anchors.rightMargin: 8
+        anchors.rightMargin: 8 * GlassTheme.unit
         y: (control.height - height) / 2
-        width: 14
-        height: 14
-        radius: 7
+        width: 14 * GlassTheme.unit
+        height: 14 * GlassTheme.unit
+        radius: 7 * GlassTheme.unit
         visible: control.length > 0 && control.enabled && !control.readOnly
         color: area.pressed ? GlassTheme.label : GlassTheme.secondaryLabel
         Accessible.role: Accessible.Button
@@ -45,16 +45,16 @@ TextField {
         Mark {
             anchors.centerIn: parent
             anchors.alignWhenCentered: false
-            width: 5
-            height: 5
-            thickness: 1.2
+            width: 5 * GlassTheme.unit
+            height: 5 * GlassTheme.unit
+            thickness: 1.2 * GlassTheme.unit
             color: GlassTheme.window
             path: "M 0 0 L 1 1 M 1 0 L 0 1"
         }
         MouseArea {
             id: area
             anchors.fill: parent
-            anchors.margins: -4
+            anchors.margins: -4 * GlassTheme.unit
             cursorShape: Qt.ArrowCursor
             onClicked: control.empty()
         }

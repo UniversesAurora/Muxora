@@ -5,8 +5,8 @@ import GlassUi
 
 T.BusyIndicator {
     id: control
-    implicitWidth: 16
-    implicitHeight: 16
+    implicitWidth: 16 * GlassTheme.unit
+    implicitHeight: 16 * GlassTheme.unit
     contentItem: Item {
         id: wheel
         property int step: 0

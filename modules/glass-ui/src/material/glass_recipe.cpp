@@ -410,6 +410,23 @@ GlassRecipe GlassRecipe::formed(double progress) const
     return result;
 }
 
+GlassRecipe GlassRecipe::scaled(double unit) const
+{
+    GlassRecipe result = *this;
+    for (const auto member : {
+             &GlassRecipe::innerAmount, &GlassRecipe::innerHeight, &GlassRecipe::outerAmount, &GlassRecipe::outerHeight,
+             &GlassRecipe::outerDistance, &GlassRecipe::blurRadius, &GlassRecipe::fillRadius, &GlassRecipe::bleed,
+             &GlassRecipe::bleedRadius, &GlassRecipe::ringWidth, &GlassRecipe::ringRadius, &GlassRecipe::ringOffset,
+             &GlassRecipe::shadowRadius, &GlassRecipe::rimHeight, &GlassRecipe::rimOffset, &GlassRecipe::highlightHeight,
+             &GlassRecipe::lensAmount, &GlassRecipe::lensHeight, &GlassRecipe::aberrationAmount,
+             &GlassRecipe::aberrationHeight, &GlassRecipe::sourcePixel})
+        result.*member *= unit;
+    for (double& distance : result.blurDistances)
+        distance *= unit;
+    result.shadowOffset *= unit;
+    return result;
+}
+
 double GlassRecipe::margin() const
 {
     double result = std::max(0.0, -rimOffset);

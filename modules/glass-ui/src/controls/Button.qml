@@ -21,7 +21,7 @@ T.Button {
     implicitWidth: Math.max(implicitHeight, implicitContentWidth + leftPadding + rightPadding)
     padding: 0
     horizontalPadding: GlassTheme.bySize(controlSize, 8, 10, 12, 14)
-    spacing: 4
+    spacing: 4 * GlassTheme.unit
 
     PressHold { id: hold }
 
@@ -55,12 +55,14 @@ T.Button {
                 material: control.material
                 dark: GlassTheme.dark
                 opaqueness: GlassTheme.opaqueness
+                unit: GlassTheme.unit
                 state: control.Window.active ? GlassMaterial.Active : GlassMaterial.Inactive
                 tint: control.accented ? (control.destructive ? GlassTheme.destructive : GlassTheme.accent) : "transparent"
                 flexItem: control
                 pressed: hold.held && !GlassTheme.reduceMotion
                 pressPoint: hold.position
-                brightness: control.down || (control.hovered && control.enabled && !control.accented) ? GlassTheme.glassLight : 0
+                brightness: (hold.held || control.hovered) && control.enabled && !control.accented ? GlassTheme.glassLight : 0
+                Behavior on brightness { NumberAnimation { duration: GlassTheme.hoverFade } }
             }
         }
         FocusRing {

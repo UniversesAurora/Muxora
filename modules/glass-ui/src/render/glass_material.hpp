@@ -35,6 +35,7 @@ struct GlassUniforms {
     QVector4D arrow;
     QVector4D blank;
     QVector4D veil;
+    QVector4D ground;
     std::array<QVector4D, 2 * GlassNode::mostShapes> shapes;
 };
 

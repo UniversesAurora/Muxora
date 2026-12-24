@@ -8,7 +8,7 @@ import GlassUi
 Glass {
     id: root
     default property alias buttons: row.data
-    property real buttonHeight: 36
+    property real buttonHeight: 36 * GlassTheme.unit
 
     // The button that a press began on, until the release.
     readonly property T.ToolButton heldButton: {
@@ -21,6 +21,7 @@ Glass {
     implicitHeight: buttonHeight
     dark: GlassTheme.dark
     opaqueness: GlassTheme.opaqueness
+    unit: GlassTheme.unit
     state: Window.active ? GlassMaterial.Active : GlassMaterial.Inactive
     pressed: heldButton !== null && !GlassTheme.reduceMotion
     pressPoint: hold.position

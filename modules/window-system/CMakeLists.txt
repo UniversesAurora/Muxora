@@ -120,6 +120,12 @@ target_include_directories(WindowSystemCore PUBLIC
 target_link_libraries(WindowSystemCore PUBLIC WindowSystem::Model Qt6::Gui PRIVATE WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
 
 find_package(Qt6 6.12 REQUIRED GLOBAL COMPONENTS Quick QuickControls2 QuickShapes ShaderTools)
+# Its controls. A build with Muxora has them already.
+if(NOT TARGET GlassUi::GlassUi)
+    set(GLASS_UI_BUILD_TESTS OFF)
+    set(GLASS_UI_BUILD_GALLERY OFF)
+    add_subdirectory(../glass-ui glass-ui)
+endif()
 # The Qt Quick presentation of the manager.
 add_library(WindowSystemQuick STATIC
     src/quick/path_geometry.cpp src/quick/path_item.cpp
@@ -152,7 +158,7 @@ target_compile_features(WindowSystemQuick PUBLIC cxx_std_20)
 target_include_directories(WindowSystemQuick PRIVATE src src/quick)
 foreach(menu_file IN ITEMS PopupMenuNode PopupMenuRow PopupMenuSeparator ApplicationMenuBar HoverToolTip CommandPanelView
         SettingsPageView SettingCheckBox SettingComboBox SettingSpinBox SettingTextField SettingSlider
-        SettingKeySequenceField SettingButton SettingTextArea SettingTable DialogView ShortcutsPageView AccessibleMetadata)
+        SettingKeySequenceField SettingButton SettingTextArea SettingTable DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata)
     set_source_files_properties(src/quick/${menu_file}.qml PROPERTIES QT_RESOURCE_ALIAS ${menu_file}.qml)
 endforeach()
 # The QML files are compiled into the library's resources; the object
@@ -166,8 +172,8 @@ qt_add_qml_module(WindowSystemQuick URI WindowSystem.Internal VERSION 1.0 NO_PLU
         src/quick/SettingsPageView.qml src/quick/SettingCheckBox.qml src/quick/SettingComboBox.qml
         src/quick/SettingSpinBox.qml src/quick/SettingTextField.qml src/quick/SettingSlider.qml
         src/quick/SettingKeySequenceField.qml src/quick/SettingButton.qml src/quick/SettingTextArea.qml src/quick/SettingTable.qml
-        src/quick/DialogView.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml)
-target_link_libraries(WindowSystemQuick PUBLIC Qt6::Quick WindowSystem::Core PRIVATE Qt6::QuickControls2 WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
+        src/quick/DialogView.qml src/quick/DialogField.qml src/quick/DialogForm.qml src/quick/DialogShade.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml)
+target_link_libraries(WindowSystemQuick PUBLIC Qt6::Quick WindowSystem::Core PRIVATE GlassUi::GlassUi Qt6::QuickControls2 WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
 qt_add_resources(window_system_masks src/quick/window_system_masks.qrc)
 target_sources(WindowSystemQuick PRIVATE ${window_system_masks})
 qt_add_shaders(WindowSystemQuick window_system_mask_shaders

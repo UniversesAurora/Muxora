@@ -6,7 +6,7 @@ import GlassUi
 Item {
     id: root
     required property Item field
-    property real cornerRadius: 6
+    property real cornerRadius: 6 * GlassTheme.unit
     opacity: field.enabled ? 1 : GlassTheme.disabledFill
     RoundRect {
         anchors.fill: parent

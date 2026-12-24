@@ -8,11 +8,13 @@ T.Control {
     id: control
     default property alias rows: column.data
     padding: 0
-    horizontalPadding: 10
+    horizontalPadding: 10 * GlassTheme.unit
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: implicitContentHeight
+    Surface.color: face.color
     background: RoundRect {
-        radius: 10
+        id: face
+        radius: 10 * GlassTheme.unit
         color: GlassTheme.dark ? "#25262b" : "#f7f7f7"
     }
     contentItem: Column { id: column }

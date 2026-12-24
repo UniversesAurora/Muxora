@@ -32,5 +32,6 @@ layout(std140, binding = 0) uniform Uniforms {
     vec4 arrow;         // tip of the pointer of a popover, and the way it points; no way without one
     vec4 blank;         // the glass where nothing is behind it, premultiplied
     vec4 veil;          // lies over the source, premultiplied
+    vec4 ground;        // lies under it, premultiplied
     vec4 shapes[2 * mostShapes]; // middle and half the size; corner radius, how circular it is along x and y, brightness
 };

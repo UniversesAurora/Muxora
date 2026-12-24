@@ -28,6 +28,12 @@ class GlassSurface : public QQuickItem {
     // A color between the backdrop and the glass, for a window that is covered
     // by it while something is open.
     Q_PROPERTY(QColor veil READ veil WRITE setVeil NOTIFY lookChanged FINAL)
+    // What the content of the backdrop lies on, where that does not belong to
+    // it. The glass then hides what it bends, instead of lying over it.
+    Q_PROPERTY(QColor ground READ ground WRITE setGround NOTIFY lookChanged FINAL)
+    // How long a point of macOS is here, by which the glass is as thick as
+    // the control it is for is large.
+    Q_PROPERTY(double unit READ unit WRITE setUnit NOTIFY lookChanged FINAL)
     // From nothing at 0 to the whole glass at 1, for appearing.
     Q_PROPERTY(double formed READ formed WRITE setFormed NOTIFY lookChanged FINAL)
 public:
@@ -48,6 +54,10 @@ public:
     void setTint(const QColor& tint);
     QColor veil() const { return veil_; }
     void setVeil(const QColor& veil);
+    QColor ground() const { return ground_; }
+    void setGround(const QColor& ground);
+    double unit() const { return unit_; }
+    void setUnit(double unit);
     double formed() const { return formed_; }
     void setFormed(double formed);
 
@@ -76,6 +86,8 @@ private:
     GlassTraits traits_;
     QColor tint_ = Qt::transparent;
     QColor veil_ = Qt::transparent;
+    QColor ground_ = Qt::transparent;
+    double unit_ = 1;
     double formed_ = 1;
 };
 

@@ -104,7 +104,7 @@ float levelOf(float radius)
     return log2(texels < 2.0 ? 0.5 * texels + 1.0 : texels);
 }
 
-vec4 veiled(vec4 color) { return veil + color * (1.0 - veil.a); }
+vec4 veiled(vec4 color) { return veil + (color + ground * (1.0 - color.a)) * (1.0 - veil.a); }
 
 // Levels below 0 lie between `source` and the first level of `blurred`.
 vec4 behind(vec2 p, float level)

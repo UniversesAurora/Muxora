@@ -12,107 +12,39 @@ T.Popup {
     // Whether it is about its window alone: it then stands in the middle of
     // it like a sheet, and the window turns pale.
     property bool attached: false
-    property string title
-    property string message
-    property var buttons: []
+    property alias title: body.title
+    property alias message: body.message
+    property alias buttons: body.buttons
     // Something to fill in, between the text and the buttons.
-    default property alias fields: fieldColumn.data
+    default property alias fields: body.fields
     signal chosen(int index)
-
-    readonly property int cancelIndex: buttons.findIndex(button => button.cancel === true)
-
-    function press(index: int) {
-        if (index < 0 || index >= buttons.length) return
-        close()
-        chosen(index)
-    }
 
     parent: T.Overlay.overlay
     modal: true
     focus: true
     closePolicy: T.Popup.NoAutoClose
-    width: 260
+    width: 260 * GlassTheme.unit
     height: contentItem.implicitHeight + topPadding + bottomPadding
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: !parent ? 0 : attached ? Math.round((parent.height - height) / 2)
         : Math.max(0, Math.round(parent.height * 0.26 - height / 4))
-    topPadding: 20
-    bottomPadding: 16
-    horizontalPadding: 16
+    topPadding: 20 * GlassTheme.unit
+    bottomPadding: 16 * GlassTheme.unit
+    horizontalPadding: 16 * GlassTheme.unit
     T.Overlay.modal: PaleWindow { visible: control.attached }
 
     background: GlassPanel {
         backdrop: control.backdrop
         material: GlassMaterial.Dialog
-        cornerRadius: 26
+        cornerRadius: 26 * GlassTheme.unit
         veil: Qt.alpha(GlassTheme.pale, control.attached ? GlassTheme.pale.a * control.shown : 0)
     }
-    contentItem: FocusScope {
+    contentItem: AlertBody {
+        id: body
         focus: true
-        implicitHeight: column.implicitHeight
-        Keys.onReturnPressed: control.press(0)
-        Keys.onEnterPressed: control.press(0)
-        Keys.onEscapePressed: control.press(control.cancelIndex)
-        Column {
-            id: column
-            width: parent.width
-            Label {
-                id: heading
-                // A few words stand in the middle, anything longer reads
-                // from the left.
-                horizontalAlignment: lineCount < 2 && message.lineCount < 2 && fieldColumn.implicitHeight === 0
-                    ? Text.AlignHCenter : Text.AlignLeft
-                x: 6
-                width: parent.width - 12
-                text: control.title
-                font.weight: Font.Bold
-                wrapMode: Text.Wrap
-            }
-            Item { width: 1; height: message.visible ? 10 : 0 }
-            Label {
-                id: message
-                horizontalAlignment: heading.horizontalAlignment
-                x: 6
-                width: parent.width - 12
-                visible: text.length > 0
-                text: control.message
-                wrapMode: Text.Wrap
-            }
-            Item { width: 1; height: fieldColumn.implicitHeight > 0 ? 12 : 0 }
-            Column {
-                id: fieldColumn
-                x: 6
-                width: parent.width - 12
-                spacing: 8
-            }
-            Item { width: 1; height: 16 }
-            // Two stand side by side, the first on the right; more are
-            // stacked, with the one to cancel at the bottom.
-            Item {
-                id: row
-                readonly property int count: control.buttons.length
-                width: parent.width
-                height: count === 2 ? 28 : count * 34 - 6
-                Repeater {
-                    model: control.buttons
-                    Button {
-                        required property int index
-                        required property var modelData
-                        readonly property int place: row.count === 2 ? 0 : index === 0 ? 0
-                            : control.cancelIndex <= 0 ? index
-                            : index === control.cancelIndex ? row.count - 1
-                            : index < control.cancelIndex ? index : index - 1
-                        controlSize: GlassTheme.Large
-                        width: row.count === 2 ? (row.width - 8) / 2 : row.width
-                        x: row.count === 2 && index === 0 ? row.width - width : 0
-                        y: place * 34
-                        text: modelData.text
-                        highlighted: index === 0
-                        destructive: modelData.destructive === true
-                        onClicked: control.press(index)
-                    }
-                }
-            }
+        onChosen: index => {
+            control.close()
+            control.chosen(index)
         }
     }
 

@@ -287,6 +287,7 @@ void TunnelsPage::remove(const QString& id)
     request.title = QCoreApplication::translate("Muxora", "Delete the tunnel?");
     request.text = QCoreApplication::translate("Muxora", "\"%1\" and its password are deleted for good.").arg(tunnels_.store().tunnels()[id].name);
     request.acceptText = QCoreApplication::translate("Muxora", "Delete");
+    request.destructive = true;
     request.accepted = [self = QPointer(this), id](const QVariantMap&) {
         QString error;
         if (self && !self->tunnels_.remove(id, &error))

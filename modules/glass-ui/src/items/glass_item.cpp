@@ -55,9 +55,11 @@ void GlassSurface::change(T& member, const T& value)
 void GlassSurface::setMaterial(GlassMaterial::Material material) { change(traits_.material, material); }
 void GlassSurface::setGlassState(GlassMaterial::State state) { change(traits_.state, state); }
 void GlassSurface::setDark(bool dark) { change(traits_.dark, dark); }
+void GlassSurface::setUnit(double unit) { change(unit_, unit); }
 void GlassSurface::setOpaqueness(double opaqueness) { change(traits_.tint, std::clamp(opaqueness, 0.0, 1.0)); }
 void GlassSurface::setTint(const QColor& tint) { change(tint_, tint); }
 void GlassSurface::setVeil(const QColor& veil) { change(veil_, veil); }
+void GlassSurface::setGround(const QColor& ground) { change(ground_, ground); }
 
 void GlassSurface::setFormed(double formed)
 {
@@ -126,9 +128,11 @@ QSGNode* GlassSurface::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
     GlassTraits traits = traits_;
     for (const auto& part : parts)
         traits.shortSide = std::max(traits.shortSide, std::min(part.size.width(), part.size.height()));
-    traits.pixelRatio = window()->effectiveDevicePixelRatio();
+    const double ratio = window()->effectiveDevicePixelRatio();
+    traits.shortSide /= unit_;
+    traits.pixelRatio = ratio * unit_;
     node->setBackdrop(texture, used_->anchor());
-    node->setLook({glassRecipe(traits).formed(formed_), tint_, veil_, merge(), traits.dark}, traits.pixelRatio);
+    node->setLook({glassRecipe(traits).formed(formed_).scaled(unit_), tint_, veil_, ground_, merge(), traits.dark}, ratio);
     node->setShapes(std::move(parts));
     return node;
 }

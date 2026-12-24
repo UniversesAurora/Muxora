@@ -288,6 +288,7 @@ void KeysPage::remove(const QString& reference)
         text << QCoreApplication::translate("Muxora", "Other programs such as ssh and git use it too.");
     request.text = text.join(u"\n\n"_s);
     request.acceptText = QCoreApplication::translate("Muxora", "Delete");
+    request.destructive = true;
     request.accepted = [self = QPointer(this), key = *key](const QVariantMap&) {
         if (!self)
             return;

@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: MIT
+import QtQuick
+import QtQuick.Templates as T
+import GlassUi
+
+// The content of a dialog that is a sheet: title and text, the fields as rows
+// of a card, those of several lines below it, which share the height left
+// over, and the buttons. The buttons stay in sight when the rest scrolls.
+FocusScope {
+    id: root
+    required property DialogWindow dialog
+    signal ready(Item control)
+
+    readonly property real unit: GlassTheme.unit
+    readonly property real margin: 20 * unit
+    readonly property var rows: dialog.fields.filter(field => field.kind !== "lines")
+    readonly property var lines: dialog.fields.filter(field => field.kind === "lines")
+    implicitWidth: Math.max(440 * unit, buttons.implicitWidth + 2 * margin)
+    implicitHeight: margin + top.height + (lines.length ? lines.length * 130 * unit : 0) + 16 * unit + buttons.height + margin
+
+    Flickable {
+        id: fields
+        objectName: "DialogFields"
+        width: parent.width
+        height: Math.min(contentHeight, buttons.y - 16 * root.unit)
+        contentHeight: root.margin + top.height
+        interactive: contentHeight > height
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        T.ScrollBar.vertical: ScrollBar {}
+        readonly property Item focused: Window.activeFocusItem
+        onFocusedChanged: showFocused()
+        onHeightChanged: showFocused()
+        function showFocused() {
+            let entry = focused
+            while (entry && !(entry instanceof CardRow)) entry = entry.parent
+            if (!entry) return
+            const y = entry.mapToItem(contentItem, 0, 0).y
+            contentY = Math.min(Math.max(contentY, y + entry.height - height), y)
+        }
+
+        Column {
+            id: top
+            x: root.margin
+            y: root.margin
+            width: root.width - 2 * x
+            spacing: 6 * root.unit
+            Label {
+                width: parent.width
+                visible: text.length > 0
+                text: root.dialog.title
+                font.weight: Font.Bold
+                wrapMode: Text.Wrap
+            }
+            Label {
+                width: parent.width
+                visible: text.length > 0
+                text: root.dialog.text
+                color: GlassTheme.secondaryLabel
+                wrapMode: Text.Wrap
+            }
+            Item { width: 1; height: 4 * root.unit; visible: root.rows.length > 0 }
+            Card {
+                width: parent.width
+                visible: root.rows.length > 0
+                Repeater {
+                    model: root.rows
+                    delegate: CardRow {
+                        id: row
+                        required property var modelData
+                        title: modelData.label
+                        DialogField {
+                            dialog: root.dialog
+                            field: row.modelData
+                            labelled: true
+                            // Text has room to be typed, and the whole row without a label;
+                            // the rest is as wide as it needs.
+                            readonly property real room: row.title ? Math.max(0.6 * row.width, row.width - row.titleWidth - 16 * root.unit) : row.width
+                            width: ["text", "password"].includes(field.kind) ? Math.round(row.title ? 0.6 * row.width : row.width)
+                                : Math.min(implicitWidth, room)
+                            onReady: control => root.ready(control)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Column {
+        id: area
+        x: root.margin
+        y: fields.contentHeight
+        width: root.width - 2 * x
+        height: buttons.y - 16 * root.unit - y
+        visible: root.lines.length > 0
+        Repeater {
+            model: root.lines
+            delegate: Item {
+                id: part
+                required property var modelData
+                width: area.width
+                height: area.height / root.lines.length
+                Label {
+                    id: label
+                    y: 10 * root.unit
+                    width: parent.width
+                    height: text.length > 0 ? implicitHeight : 0
+                    text: part.modelData.label
+                }
+                DialogField {
+                    dialog: root.dialog
+                    field: part.modelData
+                    y: label.y + label.height + (label.height > 0 ? 6 * root.unit : 0)
+                    width: parent.width
+                    height: parent.height - y
+                    onReady: control => root.ready(control)
+                }
+            }
+        }
+    }
+    Label {
+        objectName: "DialogProblem"
+        x: root.margin
+        width: buttons.x - 12 * root.unit - x
+        anchors.verticalCenter: buttons.verticalCenter
+        maximumLineCount: 2
+        elide: Text.ElideRight
+        wrapMode: Text.Wrap
+        text: root.dialog.problem
+        color: GlassTheme.secondaryLabel
+        font: GlassTheme.fontOf(GlassTheme.Small)
+    }
+    Row {
+        id: buttons
+        x: root.width - width - root.margin
+        y: root.height - height - root.margin
+        spacing: 8 * root.unit
+        Button {
+            objectName: "DialogCancel"
+            controlSize: GlassTheme.Large
+            visible: root.dialog.cancellable
+            width: Math.max(84 * root.unit, implicitWidth)
+            text: root.dialog.cancelText
+            onClicked: root.dialog.reject()
+        }
+        Button {
+            objectName: "DialogAccept"
+            controlSize: GlassTheme.Large
+            highlighted: true
+            destructive: root.dialog.destructive
+            enabled: root.dialog.acceptable
+            width: Math.max(84 * root.unit, implicitWidth)
+            text: root.dialog.acceptText
+            onClicked: root.dialog.accept()
+        }
+    }
+}

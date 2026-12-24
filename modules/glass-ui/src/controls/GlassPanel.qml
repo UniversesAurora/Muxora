@@ -9,7 +9,7 @@ Item {
     id: root
     property BackdropItem backdrop
     property int material: GlassMaterial.Menu
-    property real cornerRadius: 12
+    property real cornerRadius: 12 * GlassTheme.unit
     property real formed: 1
     property color veil: "transparent"
     // Of the pointer of a popover; see Glass.
@@ -17,7 +17,7 @@ Item {
     // Whether the popup is a window of its own, and the room that it then
     // needs around the panel for the shadow: the negative of its insets.
     property bool inWindow: false
-    readonly property real room: inWindow ? 48 : 0
+    readonly property real room: inWindow ? 48 * GlassTheme.unit : 0
     // Until then, what lies on the panel has to wait.
     readonly property bool ready: !inWindow || (behind.item as WindowBackdrop)?.ready === true
 
@@ -43,6 +43,7 @@ Item {
             arrowTip: root.arrowTip
             dark: GlassTheme.dark
             opaqueness: GlassTheme.opaqueness
+            unit: GlassTheme.unit
         }
     }
     Loader {
@@ -53,8 +54,8 @@ Item {
             RectangularShadow {
                 anchors.fill: parent
                 radius: root.cornerRadius
-                blur: 34
-                offset.y: 8
+                blur: 34 * GlassTheme.unit
+                offset.y: 8 * GlassTheme.unit
                 color: Qt.rgba(0, 0, 0, GlassTheme.dark ? 0.4 : 0.2)
             }
             RoundRect {

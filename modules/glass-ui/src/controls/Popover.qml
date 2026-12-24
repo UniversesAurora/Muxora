@@ -8,7 +8,7 @@ import GlassUi
 T.Popup {
     id: control
     property BackdropItem backdrop
-    readonly property real arrowHeight: 9
+    readonly property real arrowHeight: 9 * GlassTheme.unit
     readonly property bool above: {
         if (!parent || !visible) return false
         const space = T.Overlay.overlay
@@ -16,8 +16,8 @@ T.Popup {
         return top + parent.height + arrowHeight + height > space.height && top - arrowHeight - height >= 0
     }
 
-    padding: 13
-    margins: 8
+    padding: 13 * GlassTheme.unit
+    margins: 8 * GlassTheme.unit
     implicitWidth: contentWidth + 2 * padding
     implicitHeight: contentHeight + 2 * padding
     x: parent ? (parent.width - width) / 2 : 0
@@ -56,13 +56,13 @@ T.Popup {
         id: panel
         backdrop: control.backdrop
         material: GlassMaterial.Menu
-        cornerRadius: 20
+        cornerRadius: 20 * GlassTheme.unit
         // The popup may have been moved to stay in the window; the pointer
         // still goes to the middle of what it belongs to.
         arrowTip: {
             if (!control.parent) return null
             const middle = control.parent.width / 2 - control.x
-            const x = Math.max(cornerRadius + 9, Math.min(width - cornerRadius - 9, middle))
+            const x = Math.max(cornerRadius + arrowHeight, Math.min(width - cornerRadius - arrowHeight, middle))
             return Qt.point(x, control.above ? height + control.arrowHeight : -control.arrowHeight)
         }
     }

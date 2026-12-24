@@ -116,7 +116,7 @@
 | `src/platform/windows/` | Muxora 自己用到的 Windows 功能，例如伪控制台 |
 | `third_party/` | 固定版本的依赖和许可证 |
 
-- `modules/window-system` 不依赖 Muxora、Lua 或业务代码；宿主只用公开 API。上层不直接包含 Windows 头文件。
+- `modules/window-system` 的控件来自 `modules/glass-ui`，此外不依赖 Muxora、Lua 或业务代码；宿主只用公开 API。上层不直接包含 Windows 头文件。
 - 以后的业务模块（`settings`、`editor`）建在 `src/` 下，用到时再建目录。
 - **跨平台**：先在 Windows 上发布，但代码要能很快移到 macOS 和 Linux。
   - 能用 Qt 或标准库做到和原生一样的功能、性能，就用它们。做不到的（伪控制台、原生窗口、替换文件时保留权限）才写平台代码。

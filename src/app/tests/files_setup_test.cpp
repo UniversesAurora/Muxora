@@ -13,7 +13,6 @@
 
 #include <QDir>
 #include <QFile>
-#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSaveFile>
@@ -279,13 +278,12 @@ private:
     {
         manager_ = std::make_unique<WindowManager>();
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
-        engine_ = std::make_unique<QQmlEngine>();
         TerminalSetup::declareSettings(manager_->settings());
         SshSetup::declareSettings(manager_->settings());
         FilesSetup::declareSettings(manager_->settings());
         auto* terminals = new TerminalSetup(*manager_, *workspace_, {}, {});
-        auto* ssh = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
-        files_ = new FilesSetup(*manager_, *workspace_, *ssh, *engine_, directory_->filePath(u"state"_s));
+        auto* ssh = new SshSetup(*manager_, *workspace_, *terminals, QuickWorkspace::engine(), directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
+        files_ = new FilesSetup(*manager_, *workspace_, *ssh, QuickWorkspace::engine(), directory_->filePath(u"state"_s));
         workspace_->setContentFactory([this, ssh](const TabOptions& tab, PaneId pane) {
             QQuickItem* page = files_->create(tab, pane);
             return page ? page : ssh->create(tab, pane);
@@ -297,7 +295,6 @@ private:
     {
         workspace_.reset();
         manager_.reset();
-        engine_.reset();
     }
     TabId show(const QString& place, const QString& folder)
     {
@@ -377,7 +374,6 @@ private:
     std::unique_ptr<SshTestServer> server_;
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;
-    std::unique_ptr<QQmlEngine> engine_;
     FilesSetup* files_ = nullptr;
     WindowId window_;
 };

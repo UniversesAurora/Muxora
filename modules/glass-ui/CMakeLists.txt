@@ -1,11 +1,13 @@
 cmake_minimum_required(VERSION 3.25)
 project(GlassUi VERSION 0.1.0 LANGUAGES CXX)
 
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
 endif()
 option(GLASS_UI_BUILD_TESTS "Build glass UI automated tests" ${BUILD_TESTING})
-option(GLASS_UI_BUILD_GALLERY "Build the program that shows every material and control" ON)
+option(GLASS_UI_BUILD_GALLERY "Build the program that shows every material and control" ${GLASS_UI_BUILD_TESTS})
 find_package(Qt6 6.12 REQUIRED COMPONENTS LinguistTools Quick QuickTemplates2 ShaderTools)
 # QRhi, to blur the background. Qt calls it private because it may change with
 # every version, which this project builds against anyway.
@@ -18,17 +20,21 @@ add_library(GlassUi STATIC
 add_library(GlassUi::GlassUi ALIAS GlassUi)
 set_target_properties(GlassUi PROPERTIES AUTOMOC ON)
 target_compile_features(GlassUi PUBLIC cxx_std_20)
-target_include_directories(GlassUi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+target_include_directories(GlassUi PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/items" "${CMAKE_CURRENT_SOURCE_DIR}/src/material")
 target_link_libraries(GlassUi PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate Qt6::QuickTemplates2)
 
 set(controls
     src/controls/Alert.qml
+    src/controls/AlertBody.qml
     src/controls/BusyIndicator.qml
     src/controls/Button.qml
     src/controls/ButtonFace.qml
     src/controls/Card.qml
     src/controls/CardRow.qml
+    src/controls/Caret.qml
     src/controls/CheckBox.qml
     src/controls/ComboBox.qml
     src/controls/Disclosure.qml
@@ -47,6 +53,7 @@ set(controls
     src/controls/MenuList.qml
     src/controls/MenuRow.qml
     src/controls/MenuSeparator.qml
+    src/controls/NumberField.qml
     src/controls/PaleWindow.qml
     src/controls/Popover.qml
     src/controls/PressHold.qml
@@ -56,6 +63,7 @@ set(controls
     src/controls/SearchField.qml
     src/controls/SegmentedControl.qml
     src/controls/Sheet.qml
+    src/controls/SheetPanel.qml
     src/controls/Slider.qml
     src/controls/SpinBox.qml
     src/controls/Switch.qml
@@ -64,6 +72,7 @@ set(controls
     src/controls/TextArea.qml
     src/controls/TextField.qml
     src/controls/TextMenu.qml
+    src/controls/TextPointer.qml
     src/controls/ToolButton.qml
     src/controls/ToolGroup.qml
     src/controls/ToolTip.qml
@@ -86,6 +95,7 @@ qt_add_qml_module(GlassUi
         src/items/backdrop_item.hpp
         src/items/behind_window.cpp
         src/items/behind_window.hpp
+        src/items/control_font.hpp
         src/items/control_value.cpp
         src/items/control_value.hpp
         src/items/glass_item.cpp
@@ -96,6 +106,8 @@ qt_add_qml_module(GlassUi
         src/items/slide_transform.hpp
         src/items/spring_value.cpp
         src/items/spring_value.hpp
+        src/items/surface.cpp
+        src/items/surface.hpp
         src/material/color_matrix.cpp
         src/material/color_matrix.hpp
         src/material/glass_recipe.cpp
@@ -153,6 +165,15 @@ if(MSVC)
 else()
     target_compile_options(GlassUi PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+install(TARGETS GlassUi ${glass_ui_qml_objects} ${glass_ui_shader_objects} EXPORT GlassUiTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    OBJECTS DESTINATION ${CMAKE_INSTALL_LIBDIR}/objects)
+install(DIRECTORY include/glass_ui DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(EXPORT GlassUiTargets NAMESPACE GlassUi:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GlassUi)
+configure_package_config_file(cmake/GlassUiConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/GlassUiConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GlassUi)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/GlassUiConfig.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GlassUi)
 
 if(GLASS_UI_BUILD_GALLERY)
     add_subdirectory(gallery)

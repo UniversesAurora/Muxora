@@ -10,7 +10,7 @@
 | --- | --- |
 | `WindowSystem::Model` | 布局模型、稳定 ID、窗口族、事务和严格 JSON 校验；只依赖 Qt Core。 |
 | `WindowSystem::Core` | 窗口管理器、命令、设置与工具栏描述、布局保存、主题和本地化；与呈现无关，依赖 Model 和 Qt Gui。 |
-| `WindowSystem::Quick` | Qt Quick 呈现（`QuickWorkspace`）；依赖 Core 和 Qt Quick。QML 文件编译进库的资源，安装时连同资源对象库一起导出。 |
+| `WindowSystem::Quick` | Qt Quick 呈现（`QuickWorkspace`）；依赖 Core、Qt Quick 和控件库 [`GlassUi`](../glass-ui/README.md)。QML 文件编译进库的资源，安装时连同资源对象库一起导出。 |
 
 内部 `WindowSystemPresentation` 只依赖 Qt Core，包含纯标签布局与槽位几何、输入/悬停决策、列展开、多行展开会话与帧值、标签出现退出、动作按钮淡入淡出、本地提起与换位落位状态、滚轮控制器、平滑滚动冲量状态、滚动条捕获/透明度、活动/提起/接合表面状态、标签组展开/焦点、拖动限位和按帧取样的动画；Quick 目标链接它。安装时作为 `WindowSystem::Presentation` 依赖导出，没有供宿主直接调用的公开头文件。它不拥有窗口、输入设备或 GPU 资源。
 
@@ -18,7 +18,7 @@
 
 内部 `WindowSystemPlatform` 以 Qt Gui 和模型身份承载 QWindow 原生框架、系统菜单与输入法状态；安装时随静态依赖导出，不提供新的宿主头文件。内容和输入法值类型集中在 `content_options.hpp`，`window_manager.hpp` 包含它。
 
-可通过 `add_subdirectory()` 嵌入，也可安装后使用 `find_package(WindowSystem CONFIG REQUIRED)`。独立模块构建不探测 Muxora 或远程业务依赖；安装后接入由 `tests/fixtures/external-host/` 验证，不额外交付示例产品。
+`GlassUi` 要放在旁边的 `glass-ui/` 目录，或者已经安装好。可通过 `add_subdirectory()` 嵌入，也可安装后使用 `find_package(WindowSystem CONFIG REQUIRED)`。独立模块构建不探测 Muxora 或远程业务依赖；安装后接入由 `tests/fixtures/external-host/` 验证，不额外交付示例产品。
 
 从源码构建需要 Qt 的 LinguistTools；翻译目录在构建时编译并嵌入静态库，已安装的模块消费者不需要翻译工具或 SDK 目录中的 `.qm` 文件。
 

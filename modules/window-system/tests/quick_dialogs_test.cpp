@@ -245,7 +245,7 @@ private slots:
         const auto* area = namedItem(dialog->contentItem(), QStringLiteral("DialogFields"));
         const auto inSight = [&](const QString& name) {
             const auto* item = namedItem(dialog->contentItem(), name);
-            return area->mapRectToScene(area->boundingRect()).contains(item->mapRectToScene(item->boundingRect()));
+            return area->mapRectToScene(area->boundingRect()).contains(item->mapRectToScene(QRectF(QPointF(), item->size())));
         };
         QTRY_VERIFY(namedItem(dialog->contentItem(), QStringLiteral("0"))->hasActiveFocus());
         QVERIFY(inSight(QStringLiteral("0")) && !inSight(QStringLiteral("99")));
@@ -424,7 +424,8 @@ private slots:
         QVERIFY(w.manager.openDialog(w.window, notice));
         QQuickWindow* dialog = nullptr;
         QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("Notice"))));
-        QVERIFY(!namedItem(dialog->contentItem(), QStringLiteral("DialogCancel"))->isVisible());
+        const auto* cancel = namedItem(dialog->contentItem(), QStringLiteral("DialogCancel"));
+        QVERIFY(!cancel || !cancel->isVisible());
         QVERIFY(QTest::qWaitForWindowActive(dialog));
         QTest::keyClick(dialog, Qt::Key_Escape);
         QTRY_COMPARE(finished, 1);
@@ -447,7 +448,8 @@ private slots:
         QQuickWindow* dialog = nullptr;
         QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("Question"))));
         QVERIFY(QTest::qWaitForWindowActive(dialog));
-        QVERIFY(!namedItem(dialog->contentItem(), QStringLiteral("DialogCancel"))->isVisible());
+        const auto* cancel = namedItem(dialog->contentItem(), QStringLiteral("DialogCancel"));
+        QVERIFY(!cancel || !cancel->isVisible());
         QTest::keyClick(dialog, Qt::Key_Escape);
         QVERIFY(!dialog->close());
         QTest::keyClick(dialog, Qt::Key_Return);

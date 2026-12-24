@@ -8,7 +8,7 @@ Shape {
     id: root
     required property string path
     property color color: GlassTheme.label
-    property real thickness: 1.5
+    property real thickness: 1.5 * GlassTheme.unit
     preferredRendererType: Shape.CurveRenderer
     ShapePath {
         strokeColor: root.color

@@ -9,9 +9,8 @@
 
 namespace glass_ui {
 
-// How a piece of glass gives way under the pointer, with the numbers of the
-// macOS pointer: it grows by a few pixels and swings, is drawn a little
-// towards a pointer that pulls away, and a light spreads under the pointer.
+// How a piece of glass gives way under the pointer, as on iPadOS: it
+// grows and swings, is drawn a little towards a pointer that pulls away, and a light spreads under the pointer.
 class PressMotion {
 public:
     struct Light {

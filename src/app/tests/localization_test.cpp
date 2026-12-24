@@ -13,7 +13,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QQmlEngine>
 #include <QQuickItem>
 #include <QTest>
 #include <QSignalSpy>
@@ -52,8 +51,7 @@ void AppLocalizationTest::englishHostContentAndInitialTitles()
     translations.addCatalog(QStringLiteral(":/muxora/i18n/muxora"));
     QVERIFY(translations.installLanguage(UiLanguage::English));
     WindowManager manager;
-    QQmlEngine engine;
-    const auto factory = muxora::quickPlaceholderFactory(manager, engine);
+    const auto factory = muxora::quickPlaceholderFactory(manager, QuickWorkspace::engine());
     std::unique_ptr<QQuickItem> notes(factory({QStringLiteral("User title"), "notes", {}}, {}));
     QVERIFY(notes);
     const auto editors = textItems(notes.get());

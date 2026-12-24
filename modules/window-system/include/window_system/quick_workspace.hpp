@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 
+class QQmlEngine;
 class QQuickItem;
 class QQuickWindow;
 
@@ -49,6 +50,10 @@ public:
 
     explicit QuickWorkspace(WindowManager& manager, QObject* parent = nullptr);
     ~QuickWorkspace() override;
+    /// The engine of the whole interface, owned by the application. Content
+    /// made with it can `import GlassUi`, whose controls have the colors, font
+    /// and zoom of the workspace.
+    [[nodiscard]] static QQmlEngine& engine();
     /// Set before the first pane needs content. The factory may set the
     /// pane's bars while it creates the content; they show with the page.
     void setContentFactory(ContentFactory factory);

@@ -25,13 +25,19 @@ private slots:
     void controlsKeepTheirBindings();
     void switchGoesWhereItIsDragged_data();
     void switchGoesWhereItIsDragged();
+    void switchKnobStaysWithThePointer();
+    void barOfTheSliderReachesTheEnds();
     void segmentIsChosenOnRelease();
     void popUpButtonTakesOneStroke();
     void popUpButtonStaysOpenAfterAClick();
+    void popUpListStaysWhereItIsWhenAnotherIsChosen();
+    void menuLightsNothingWhereNothingCanBeChosen();
     void menuItemIsTriggeredOnce();
     void menuInItsOwnWindowIsSeenWithoutThePictureBehindIt();
     void spinBoxReadsItsSuffix();
     void searchFieldIsEmptiedByEscape();
+    void textIsSelectedFromWhereTheDragBegan_data();
+    void textIsSelectedFromWhereTheDragBegan();
     void tabLeavesTheTextArea();
     void alertKeys_data();
     void alertKeys();
@@ -41,6 +47,8 @@ private slots:
     void popoverGoesWhereThereIsRoom_data();
     void popoverGoesWhereThereIsRoom();
     void toolTipComesUpUnderThePointer();
+    void toolTipIsOpaqueWhenItComesBackWhileItFades();
+    void clicksInARowSelectAWordAndAll();
     void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
 
 private:
@@ -174,6 +182,41 @@ void ControlsTest::switchGoesWhereItIsDragged()
     QTEST(control->property("checked").toBool(), "on");
 }
 
+void ControlsTest::switchKnobStaysWithThePointer()
+{
+    load(R"(Switch { objectName: "switch"; x: 100; y: 20 })");
+    auto* control = item("switch");
+    auto* knob = control->findChild<Glass*>()->parentItem();
+    const auto middle = [&] { return knob->mapToScene({knob->width() / 2, 0}).x(); };
+    const double off = middle();
+    const QPoint from = at(control, 0.3);
+    press(from);
+    move(from + QPoint(9, 0));
+    QTRY_VERIFY(std::abs(middle() - off - 9) < 0.5);
+    QVERIFY(!control->property("checked").toBool());
+    // Past the end it goes on, but less and less.
+    move(from + QPoint(60, 0));
+    QTRY_VERIFY(middle() > off + 22);
+    move(from + QPoint(400, 0));
+    QTest::qWait(400);
+    QVERIFY(middle() < off + 30);
+    QVERIFY(!control->property("checked").toBool());
+    release(from + QPoint(400, 0));
+    QVERIFY(control->property("checked").toBool());
+    QTRY_VERIFY(std::abs(middle() - off - 18) < 0.5);
+}
+
+void ControlsTest::barOfTheSliderReachesTheEnds()
+{
+    load(R"(Slider { objectName: "slider"; x: 50; y: 20; width: 200; value: 0.5 })");
+    auto* slider = item("slider");
+    const auto* bar = item("bar");
+    slider->setProperty("value", 1);
+    QTRY_COMPARE(bar->width(), slider->width());
+    slider->setProperty("value", 0);
+    QTRY_COMPARE(bar->width(), 0.0);
+}
+
 void ControlsTest::segmentIsChosenOnRelease()
 {
     load(R"(SegmentedControl { objectName: "segments"; x: 20; y: 20; width: 300; segments: ["A", "B", "C"] })");
@@ -200,7 +243,8 @@ void ControlsTest::segmentIsChosenOnRelease()
 }
 
 static const char* popUpButton = R"(
-    ComboBox { objectName: "combo"; x: 100; y: 150; model: ["First", "Second", "Third"] }
+    GlassBackdrop { id: back; anchors.fill: parent }
+    ComboBox { objectName: "combo"; backdrop: back; x: 100; y: 150; model: ["First", "Second", "Third"] }
 )";
 
 void ControlsTest::popUpButtonTakesOneStroke()
@@ -242,12 +286,50 @@ void ControlsTest::popUpButtonStaysOpenAfterAClick()
     QCOMPARE(combo->property("currentIndex").toInt(), 1);
 }
 
+void ControlsTest::popUpListStaysWhereItIsWhenAnotherIsChosen()
+{
+    load(popUpButton);
+    auto* combo = item("combo");
+    auto* popup = combo->property("popup").value<QObject*>();
+    click(at(combo, 0.5));
+    QTRY_VERIFY(popup->property("opened").toBool());
+    const double y = popup->property("y").toDouble();
+    combo->setProperty("currentIndex", 2);
+    QCOMPARE(popup->property("y").toDouble(), y);
+}
+
+void ControlsTest::menuLightsNothingWhereNothingCanBeChosen()
+{
+    load(R"(
+        GlassBackdrop { id: back; anchors.fill: parent }
+        Menu {
+            objectName: "menu"
+            backdrop: back
+            MenuItem { objectName: "copy"; text: "Copy"; hoverEnabled: true }
+            MenuItem { objectName: "paste"; text: "Paste"; enabled: false; hoverEnabled: true }
+        })");
+    auto* menu = object("menu");
+    QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 50), Q_ARG(qreal, 50));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    move(at(item("copy"), 0.4));
+    move(at(item("copy"), 0.5));
+    QTRY_COMPARE(menu->property("currentIndex").toInt(), 0);
+    move(at(item("paste"), 0.5));
+    QTRY_COMPARE(menu->property("currentIndex").toInt(), -1);
+    move(at(item("copy"), 0.5));
+    QTRY_COMPARE(menu->property("currentIndex").toInt(), 0);
+    move({450, 390});
+    QTRY_COMPARE(menu->property("currentIndex").toInt(), -1);
+}
+
 void ControlsTest::menuItemIsTriggeredOnce()
 {
     load(R"(
         property int count: 0
+        GlassBackdrop { id: back; anchors.fill: parent }
         Menu {
             objectName: "menu"
+            backdrop: back
             MenuItem { text: "Count"; onTriggered: ++page.count }
             MenuItem { text: "Never"; enabled: false; onTriggered: page.count += 100 }
         }
@@ -316,6 +398,45 @@ void ControlsTest::searchFieldIsEmptiedByEscape()
     QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, {});
     QCoreApplication::sendEvent(view_.get(), &escape);
     QVERIFY(!escape.isAccepted());
+}
+
+void ControlsTest::textIsSelectedFromWhereTheDragBegan_data()
+{
+    QTest::addColumn<QByteArray>("content");
+    QTest::newRow("field") << QByteArray(R"(TextField { objectName: "text"; width: 300; text: "mmmmmmmmmmmmmm" })");
+    QTest::newRow("search") << QByteArray(R"(SearchField { objectName: "text"; width: 300; text: "mmmmmmmmmmmmmm" })");
+    QTest::newRow("area") << QByteArray(R"(TextArea { id: area; width: 300; height: 30; text: "mmmmmmmmmmmmmm"
+        Component.onCompleted: editor.objectName = "text" })");
+}
+
+void ControlsTest::textIsSelectedFromWhereTheDragBegan()
+{
+    QFETCH(const QByteArray, content);
+    load(content);
+    auto* text = item("text");
+    const auto place = [&](int position) {
+        // TextInput leaves out its padding here, TextEdit does not.
+        QRectF first, rect;
+        QMetaObject::invokeMethod(text, "positionToRectangle", qReturnArg(first), 0);
+        QMetaObject::invokeMethod(text, "positionToRectangle", qReturnArg(rect), position);
+        const double start = text->property("leftPadding").toDouble();
+        return text->mapToScene({start + rect.x() - first.x(), text->height() / 2}).toPoint();
+    };
+    QTRY_VERIFY(place(6) != place(0)); // the text is laid out
+    // Twice: the second time it has the focus and a selection.
+    for (const int from : {6, 9}) {
+        press(place(from));
+        QCOMPARE(text->property("cursorPosition").toInt(), from);
+        QCOMPARE(text->property("selectedText").toString(), QString());
+        for (const int to : {from + 1, from + 3, 12, 3}) {
+            move(place(to));
+            QCOMPARE(text->property("selectionStart").toInt(), std::min(from, to));
+            QCOMPARE(text->property("selectionEnd").toInt(), std::max(from, to));
+        }
+        release(place(3));
+        QCOMPARE(text->property("selectionStart").toInt(), 3);
+        QCOMPARE(text->property("selectionEnd").toInt(), from);
+    }
 }
 
 void ControlsTest::tabLeavesTheTextArea()
@@ -472,6 +593,37 @@ void ControlsTest::toolTipComesUpUnderThePointer()
     QCOMPARE_GT(place.top(), pointer.y());
     QCOMPARE_LE(place.left(), pointer.x());
     QCOMPARE_GT(place.right(), pointer.x());
+}
+
+void ControlsTest::clicksInARowSelectAWordAndAll()
+{
+    load(R"(TextField { objectName: "text"; x: 20; y: 20; width: 300; text: "one two three" })");
+    auto* text = item("text");
+    QRectF rect;
+    QMetaObject::invokeMethod(text, "positionToRectangle", qReturnArg(rect), 5);
+    const QPoint at = text->mapToScene({text->property("leftPadding").toDouble() + rect.x() + 1, 10}).toPoint();
+    const auto selected = [&] { return text->property("selectedText").toString(); };
+    click(at);
+    QCOMPARE(selected(), QString());
+    click(at);
+    QCOMPARE(selected(), QStringLiteral("two"));
+    click(at);
+    QCOMPARE(selected(), QStringLiteral("one two three"));
+    click(at);
+    QCOMPARE(selected(), QString());
+}
+
+void ControlsTest::toolTipIsOpaqueWhenItComesBackWhileItFades()
+{
+    load(R"(Item { ToolTip { objectName: "tip"; delay: 0; text: "Tip" } })");
+    QObject* tip = object("tip");
+    tip->setProperty("visible", true);
+    QTRY_VERIFY(tip->property("opened").toBool());
+    tip->setProperty("visible", false);
+    QTRY_VERIFY(tip->property("opacity").toDouble() < 0.9);
+    tip->setProperty("visible", true);
+    QTRY_VERIFY(tip->property("opened").toBool());
+    QCOMPARE(tip->property("opacity").toDouble(), 1.0);
 }
 
 void ControlsTest::buttonWithAToolTipIsPressedByTheLeftButtonOnly()

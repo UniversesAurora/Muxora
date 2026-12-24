@@ -5,7 +5,10 @@ import GlassUi
 
 T.Menu {
     id: control
+    // For glass over something in this window; without one the menu is a window
+    // of its own, whose glass lies over whatever is behind.
     property BackdropItem backdrop
+    popupType: backdrop ? T.Popup.Item : T.Popup.Window
     // The titles leave room for a check mark once an item can have one.
     readonly property bool checkColumn: {
         for (let index = 0; index < count; ++index)
@@ -34,15 +37,17 @@ T.Menu {
     font: GlassTheme.fontOf(GlassTheme.Regular)
     implicitWidth: contentItem.implicitWidth + 2 * padding
     implicitHeight: contentItem.implicitHeight + 2 * padding
-    padding: 5
-    margins: 4
-    overlap: 5
+    padding: 5 * GlassTheme.unit
+    margins: 4 * GlassTheme.unit
+    overlap: 5 * GlassTheme.unit
     delegate: MenuItem {}
     onAboutToShow: chosen = null
 
     contentItem: MenuList {
         open: control.opened
-        titleColumn: control.checkColumn ? 25 : 11
+        // An open submenu keeps its item lit while the pointer is in there.
+        onHoveredNothing: if (!control.itemAt(control.currentIndex)?.subMenu?.visible) control.currentIndex = -1
+        titleColumn: (control.checkColumn ? 25 : 11) * GlassTheme.unit
         opacity: panel.ready ? 1 : 0
         implicitWidth: {
             let widest = 0

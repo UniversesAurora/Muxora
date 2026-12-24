@@ -13,11 +13,11 @@ T.Control {
     signal textEdited()
 
     font: GlassTheme.fontOf(GlassTheme.Regular)
-    implicitWidth: 240
-    implicitHeight: 96
+    implicitWidth: 240 * GlassTheme.unit
+    implicitHeight: 96 * GlassTheme.unit
     background: FieldFrame {
         field: edit
-        cornerRadius: 6
+        cornerRadius: 6 * GlassTheme.unit
     }
     // The editor follows its cursor before its margins are in place, which
     // leaves the text scrolled by them.
@@ -36,14 +36,15 @@ T.Control {
             implicitWidth: contentWidth + leftPadding + rightPadding
             implicitHeight: contentHeight + topPadding + bottomPadding
             font: control.font
-            padding: 5
-            leftPadding: 7
-            rightPadding: 7
+            padding: 5 * GlassTheme.unit
+            leftPadding: 7 * GlassTheme.unit
+            rightPadding: 7 * GlassTheme.unit
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText
             color: enabled ? GlassTheme.label : GlassTheme.disabledLabel
             selectionColor: activeFocus ? GlassTheme.selectedText : GlassTheme.inactiveSelection
             selectedTextColor: color
+            cursorDelegate: Caret { editor: edit }
             T.ContextMenu.menu: TextMenu { editor: edit }
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
@@ -53,6 +54,7 @@ T.Control {
                 }
             }
             onTextEdited: control.textEdited()
+            TextPointer { editor: edit }
             Text {
                 x: edit.leftPadding
                 y: edit.topPadding

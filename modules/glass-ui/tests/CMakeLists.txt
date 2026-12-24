@@ -30,5 +30,10 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS QuickTest)
 glass_ui_add_test(controls)
 target_link_libraries(glass-ui-controls-test PRIVATE Qt6::QuickTest)
 add_test(NAME glass-ui.controls COMMAND glass-ui-controls-test -o ${CMAKE_CURRENT_BINARY_DIR}/controls-results.txt,txt)
-set_tests_properties(glass-ui.controls PROPERTIES LABELS model
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
+set(environment QT_QPA_PLATFORM=offscreen QSG_RHI_BACKEND=null)
+if(WIN32)
+    # The offscreen platform has no fonts there, and text no width then.
+    file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" system_fonts)
+    list(APPEND environment QT_QPA_FONTDIR=${system_fonts})
+endif()
+set_tests_properties(glass-ui.controls PROPERTIES LABELS model ENVIRONMENT "${environment}")

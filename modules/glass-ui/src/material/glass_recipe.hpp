@@ -132,6 +132,8 @@ struct GlassRecipe {
     // The glass while it appears: its optics grow from none at 0, so that it
     // seems to form out of what is behind instead of fading in.
     GlassRecipe formed(double progress) const;
+    // The same glass with every length times `unit`.
+    GlassRecipe scaled(double unit) const;
     // How far outside the glass anything is drawn.
     double margin() const;
 };

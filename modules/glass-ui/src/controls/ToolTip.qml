@@ -7,26 +7,26 @@ import GlassUi
 // A few words about its parent, under the pointer. No glass, on macOS either.
 T.ToolTip {
     id: control
-    readonly property real room: popupType === T.Popup.Window ? 8 : 0
+    readonly property real room: popupType === T.Popup.Window ? 8 * GlassTheme.unit : 0
     property point place
 
     // Below the arrow of the pointer.
-    onAboutToShow: place = pointer.hovered ? Qt.point(pointer.point.position.x, pointer.point.position.y + 18)
-        : Qt.point((parent.width - implicitWidth) / 2, parent.height + 6)
+    onAboutToShow: place = pointer.hovered ? Qt.point(pointer.point.position.x, pointer.point.position.y + 18 * GlassTheme.unit)
+        : Qt.point((parent.width - implicitWidth) / 2, parent.height + 6 * GlassTheme.unit)
     onAboutToHide: GlassTheme.toolTipLeft.restart()
     x: place.x
     y: place.y
     font: GlassTheme.fontOf(GlassTheme.Small)
-    implicitWidth: Math.min(260, implicitContentWidth + leftPadding + rightPadding)
+    implicitWidth: Math.min(260 * GlassTheme.unit, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: implicitContentHeight + topPadding + bottomPadding
-    margins: 4
-    horizontalPadding: 6
-    verticalPadding: 3.5
+    margins: 4 * GlassTheme.unit
+    horizontalPadding: 6 * GlassTheme.unit
+    verticalPadding: 3.5 * GlassTheme.unit
     delay: GlassTheme.toolTipLeft.running ? 250 : 1500
     contentItem: Text {
         text: control.text
         font: control.font
-        color: GlassTheme.ink(GlassTheme.dark ? 0.9 : 0.7)
+        color: GlassTheme.label
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
         // An item of its own: with a handler the parent would take the presses
@@ -46,7 +46,7 @@ T.ToolTip {
         RectangularShadow {
             anchors.fill: panel
             radius: panel.radius
-            blur: 7
+            blur: 7 * GlassTheme.unit
             offset.y: 1
             color: Qt.rgba(0, 0, 0, GlassTheme.dark ? 0.5 : 0.3)
         }
@@ -54,12 +54,14 @@ T.ToolTip {
             id: panel
             anchors.fill: parent
             anchors.margins: control.room
-            radius: 5
+            radius: 5 * GlassTheme.unit
             color: GlassTheme.toolTip
             border.width: GlassTheme.dark ? 1 / Screen.devicePixelRatio : 0
             border.color: Qt.lighter(GlassTheme.toolTip, 1.19)
         }
     }
+    // It may come back while it fades.
+    enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
     exit: Transition {
         SequentialAnimation {
             PauseAnimation { duration: 250 }

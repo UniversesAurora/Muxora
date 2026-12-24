@@ -14,7 +14,6 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
-#include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -535,8 +534,8 @@ private:
         });
         histories_ = std::make_unique<TerminalHistories>(*manager_, histories());
         connect(terminals_, &TerminalSetup::terminalCreated, histories_.get(), &TerminalHistories::follow);
-        TerminalFind::addCommands(*manager_, *workspace_, engine_);
-        connect(terminals_, &TerminalSetup::terminalCreated, terminals_, [this](TerminalPane* pane) { addScrollBar(*pane, *manager_, engine_); });
+        TerminalFind::addCommands(*manager_, *workspace_, QuickWorkspace::engine());
+        connect(terminals_, &TerminalSetup::terminalCreated, terminals_, [this](TerminalPane* pane) { addScrollBar(*pane, *manager_, QuickWorkspace::engine()); });
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
     }
     [[nodiscard]] QString histories() const { return directory_->filePath(u"histories"_s); }
@@ -581,7 +580,6 @@ private:
     const QString systemRoot_ = qEnvironmentVariable("SystemRoot");
     QByteArray prompt_;
     std::unique_ptr<QTemporaryDir> directory_;
-    QQmlEngine engine_;
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;
     QList<SystemNotification> notifications_;

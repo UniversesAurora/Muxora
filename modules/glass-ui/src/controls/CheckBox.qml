@@ -11,7 +11,7 @@ T.CheckBox {
     readonly property color markColor: !enabled ? GlassTheme.disabledLabel : Window.active ? "white" : GlassTheme.label
 
     font: GlassTheme.fontOf(controlSize)
-    spacing: 6
+    spacing: 6 * GlassTheme.unit
     implicitWidth: implicitContentWidth
     implicitHeight: Math.max(boxSize, implicitContentHeight)
 

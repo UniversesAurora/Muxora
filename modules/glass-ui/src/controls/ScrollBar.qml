@@ -6,17 +6,17 @@ import GlassUi
 // Lies over what scrolls and shows only while it does.
 T.ScrollBar {
     id: control
-    padding: 3
-    implicitWidth: 12
-    implicitHeight: 12
-    minimumSize: 26 / Math.max(26, orientation === Qt.Vertical ? availableHeight : availableWidth)
+    padding: 3 * GlassTheme.unit
+    implicitWidth: 12 * GlassTheme.unit
+    implicitHeight: 12 * GlassTheme.unit
+    minimumSize: 26 * GlassTheme.unit / Math.max(26 * GlassTheme.unit, orientation === Qt.Vertical ? availableHeight : availableWidth)
     visible: policy !== T.ScrollBar.AlwaysOff && size < 1
 
     contentItem: RoundRect {
         id: knob
-        implicitWidth: 6
-        implicitHeight: 6
-        radius: 3
+        implicitWidth: 6 * GlassTheme.unit
+        implicitHeight: 6 * GlassTheme.unit
+        radius: 3 * GlassTheme.unit
         color: GlassTheme.ink(0.5)
         opacity: 0
         visible: opacity > 0

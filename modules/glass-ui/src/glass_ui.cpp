@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "glass_ui/glass_ui.hpp"
 
-#include <QString>
+#include <QQmlEngine>
 
 void qml_register_types_GlassUi();
 
@@ -16,6 +16,15 @@ void glass_ui::registerModule()
 {
     initializeResources();
     qml_register_types_GlassUi();
+}
+
+void glass_ui::setLook(QQmlEngine& engine, const Look& look)
+{
+    auto* theme = engine.singletonInstance<QObject*>("GlassUi", "GlassTheme");
+    theme->setProperty("dark", look.dark);
+    theme->setProperty("accent", look.accent);
+    theme->setProperty("baseFont", look.font);
+    theme->setProperty("unit", look.unit);
 }
 
 QString glass_ui::translationCatalog()

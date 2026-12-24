@@ -8,22 +8,24 @@ T.TextField {
     property real cornerRadius: Math.min(height / 2, GlassTheme.fieldRadiusOf(controlSize))
 
     font: GlassTheme.fontOf(controlSize)
-    implicitWidth: 160
+    implicitWidth: 160 * GlassTheme.unit
     implicitHeight: GlassTheme.heightOf(controlSize)
     padding: 0
-    leftPadding: 7
-    rightPadding: 7
+    leftPadding: 7 * GlassTheme.unit
+    rightPadding: 7 * GlassTheme.unit
     verticalAlignment: TextInput.AlignVCenter
     color: enabled ? GlassTheme.label : GlassTheme.disabledLabel
     placeholderTextColor: GlassTheme.secondaryLabel
     selectionColor: activeFocus ? GlassTheme.selectedText : GlassTheme.inactiveSelection
     selectedTextColor: color
+    cursorDelegate: Caret { editor: control }
     T.ContextMenu.menu: TextMenu { editor: control }
 
     background: FieldFrame {
         field: control
         cornerRadius: control.cornerRadius
     }
+    TextPointer { editor: control }
     Text {
         x: control.leftPadding
         width: control.availableWidth

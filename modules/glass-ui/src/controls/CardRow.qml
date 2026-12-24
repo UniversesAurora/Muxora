@@ -6,12 +6,13 @@ Item {
     id: root
     property string title
     property string detail
+    readonly property alias titleWidth: name.implicitWidth
     default property alias control: slot.data
     readonly property bool first: parent?.visibleChildren[0] === root
 
     width: parent?.width ?? 0
-    implicitWidth: texts.implicitWidth + 16 + slot.implicitWidth
-    implicitHeight: Math.max(40, texts.implicitHeight + 16, slot.implicitHeight + 12)
+    implicitWidth: texts.implicitWidth + 16 * GlassTheme.unit + slot.implicitWidth
+    implicitHeight: Math.max(40 * GlassTheme.unit, texts.implicitHeight + 16 * GlassTheme.unit, slot.implicitHeight + 12 * GlassTheme.unit)
     Rectangle {
         visible: !root.first
         width: parent.width
@@ -20,10 +21,11 @@ Item {
     }
     Column {
         id: texts
-        width: parent.width - slot.width - 16
+        width: parent.width - slot.width - 16 * GlassTheme.unit
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 2
+        spacing: 2 * GlassTheme.unit
         Label {
+            id: name
             width: parent.width
             text: root.title
             wrapMode: Text.Wrap

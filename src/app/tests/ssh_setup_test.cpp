@@ -18,7 +18,6 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QNetworkProxy>
-#include <QQmlEngine>
 #include <QQuickWindow>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -42,7 +41,6 @@ private slots:
         configure("Host box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\n");
         manager_ = std::make_unique<WindowManager>();
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
-        engine_ = std::make_unique<QQmlEngine>();
         TerminalSetup::declareSettings(manager_->settings());
         SshSetup::declareSettings(manager_->settings());
         auto* terminals = terminals_ = new TerminalSetup(*manager_, *workspace_, {}, {});
@@ -50,7 +48,7 @@ private slots:
         StartupRequests::declareSettings(manager_->settings());
         sessions_ = std::make_unique<SessionRestore>(*manager_, *workspace_);
         connect(terminals, &TerminalSetup::terminalCreated, sessions_.get(), &SessionRestore::follow);
-        ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
+        ssh_ = new SshSetup(*manager_, *workspace_, *terminals, QuickWorkspace::engine(), directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return ssh_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
         list_ = manager_->addTab(window_, {u"Sessions"_s, u"sessions"_s, {}});
@@ -61,7 +59,6 @@ private slots:
         sessions_.reset();
         workspace_.reset();
         manager_.reset();
-        engine_.reset();
         server_.reset();
         directory_.reset();
     }
@@ -663,7 +660,6 @@ private:
     std::unique_ptr<SshTestServer> server_;
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;
-    std::unique_ptr<QQmlEngine> engine_;
     std::unique_ptr<SessionRestore> sessions_;
     TerminalSetup* terminals_ = nullptr;
     SshSetup* ssh_ = nullptr;

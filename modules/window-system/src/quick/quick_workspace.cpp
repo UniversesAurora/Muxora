@@ -9,6 +9,7 @@
 #include "dock_surface_item.hpp"
 #include "tab_content_item.hpp"
 #include "popup_menu.hpp"
+#include "qml_scene_component.hpp"
 #include "menu_bar_overflow.hpp"
 #include "tab_drag.hpp"
 #include "window_chrome_item.hpp"
@@ -636,6 +637,7 @@ struct QuickWorkspace::Private final : WindowPresenter {
     PaneId focusedPane;
     QPointer<QQuickWindow> focusedWindow;
     std::unique_ptr<quick::QuickDialogs> dialogs;
+    std::optional<quint64> lookRevision; // The theme the controls have.
 
     // A minimized window comes back in the state it had, maximized or full
     // screen.
@@ -875,8 +877,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
                 it.value()->syncStatus(d->manager.d->statusMessages.value(it.key(), QCoreApplication::translate("WindowSystem", "Ready")),
                                        d->manager.d->transientStatus.value(it.key()));
     });
-    d->dialogs = std::make_unique<quick::QuickDialogs>(this, [this](WindowId window) -> QWindow* { return d->windows.value(window); },
-        [this] { return d->manager.interfaceTheme(); });
+    d->dialogs = std::make_unique<quick::QuickDialogs>(this, [this](WindowId window) -> QWindow* { return d->windows.value(window); });
     manager.d->dialogPresenter = d->dialogs.get();
     manager.d->toolbarEditors = [this](WindowId window) -> ToolbarEditor* {
         const auto view = d->windows.value(window);
@@ -953,6 +954,8 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
     });
     sync();
 }
+
+QQmlEngine& QuickWorkspace::engine() { return quick::sceneEngine(); }
 
 QuickWorkspace::~QuickWorkspace()
 {
@@ -1039,6 +1042,8 @@ void QuickWorkspace::sync()
 {
     d->syncPending = false;
     if (d->projecting) { d->syncAfterProjection = true; return; }
+    if (std::exchange(d->lookRevision, d->manager.d->themeRevision) != d->manager.d->themeRevision)
+        quick::setControlLook(d->manager.interfaceTheme());
     const QPointer<QuickWorkspace> self(this);
     d->projecting = true;
     const auto previous = d->host.item(d->manager.context().pane);

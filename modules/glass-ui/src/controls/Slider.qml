@@ -11,13 +11,13 @@ T.Slider {
     // Whether the knob is held.
     readonly property bool held: mouse.pressed
 
-    readonly property real knobWidth: 20
-    readonly property real knobHeight: 16
+    readonly property real knobWidth: 20 * GlassTheme.unit
+    readonly property real knobHeight: 16 * GlassTheme.unit
     readonly property real travel: width - knobWidth
     readonly property real knobMiddle: knobWidth / 2 + place.value * travel
 
-    implicitWidth: 160
-    implicitHeight: 16
+    implicitWidth: 160 * GlassTheme.unit
+    implicitHeight: 16 * GlassTheme.unit
     // A press on the track takes the knob there at once, so the mouse is
     // handled here; the template keeps the keys and the wheel.
     MouseArea {
@@ -52,38 +52,49 @@ T.Slider {
         onValueChanged: if (value === target) enabled = false
     }
 
+    // The knob covers the end of the bar, which still reaches the end of the
+    // track with it.
+    component AtEnd: SpringValue {
+        response: 0.05
+        damping: 1
+    }
+    AtEnd { id: empty; target: place.value <= 0 ? 1 : 0 }
+    AtEnd { id: full; target: place.value >= 1 ? 1 : 0 }
+    readonly property real barEnd: knobMiddle + (full.value - empty.value) * knobWidth / 2
+
     background: GlassBackdrop {
         id: backdrop
-        x: -12
-        y: (control.height - 16) / 2 - 12
-        width: control.width + 24
-        height: 40
+        x: -12 * GlassTheme.unit
+        y: (control.height - 16 * GlassTheme.unit) / 2 - 12 * GlassTheme.unit
+        width: control.width + 24 * GlassTheme.unit
+        height: 40 * GlassTheme.unit
         Item {
-            x: 12
-            y: 12
+            x: 12 * GlassTheme.unit
+            y: 12 * GlassTheme.unit
             width: control.width
-            height: 16
+            height: 16 * GlassTheme.unit
             RoundRect {
-                y: 5
+                y: 5 * GlassTheme.unit
                 width: parent.width
-                height: 6
-                radius: 3
+                height: 6 * GlassTheme.unit
+                radius: 3 * GlassTheme.unit
                 opacity: control.enabled ? 1 : GlassTheme.disabledFill
                 color: GlassTheme.trackFill
             }
             RoundRect {
-                x: control.mirrored ? control.knobMiddle : 0
-                y: 5
-                width: control.mirrored ? control.width - x : control.knobMiddle
-                height: 6
-                radius: 3
+                x: control.mirrored ? control.barEnd : 0
+                y: 5 * GlassTheme.unit
+                objectName: "bar"
+                width: control.mirrored ? control.width - x : control.barEnd
+                height: 6 * GlassTheme.unit
+                radius: 3 * GlassTheme.unit
                 visible: control.enabled
                 color: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
                 RoundRect {
                     anchors.fill: parent
                     visible: knob.lift > 0
                     opacity: knob.lift
-                    radius: 3
+                    radius: 3 * GlassTheme.unit
                     color: GlassTheme.ink(0.098)
                 }
             }
@@ -91,10 +102,10 @@ T.Slider {
                 model: control.ticks
                 RoundRect {
                     required property int index
-                    x: control.knobWidth / 2 + (control.ticks > 1 ? index / (control.ticks - 1) : 0) * control.travel - 1
-                    y: 14
-                    width: 2
-                    height: 2
+                    x: control.knobWidth / 2 + (control.ticks > 1 ? index / (control.ticks - 1) : 0) * control.travel - GlassTheme.unit
+                    y: 14 * GlassTheme.unit
+                    width: 2 * GlassTheme.unit
+                    height: 2 * GlassTheme.unit
                     radius: 1
                     color: GlassTheme.tertiaryLabel
                 }

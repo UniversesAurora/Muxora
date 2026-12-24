@@ -436,6 +436,7 @@ void FilesPage::askToRemove(bool trash)
     request.text = trash ? QCoreApplication::translate("Muxora", "Move %1 to the recycle bin?").arg(what)
                          : QCoreApplication::translate("Muxora", "Delete %1? This cannot be undone.").arg(what);
     request.acceptText = QCoreApplication::translate("Muxora", "Delete");
+    request.destructive = !trash;
     request.accepted = [side = QPointer(&browser()), paths = browser().selectedPaths(), trash](const QVariantMap&) {
         if (!side)
             return;

@@ -16,15 +16,19 @@ QtObject {
     property real opaqueness: 0
     // Things fade where they would otherwise grow, swing or stretch.
     property bool reduceMotion: false
-    property string fontFamily: Application.font.family
+    // Of all text; the size of the text goes with `unit`.
+    property font baseFont: Application.font
+    // How long a point of macOS is in logical pixels. All controls and their
+    // text grow with it, by the zoom of the program and its text size.
+    property real unit: 1
 
     // Black over light, white over dark.
     function ink(opacity: real): color { return dark ? Qt.rgba(1, 1, 1, opacity) : Qt.rgba(0, 0, 0, opacity) }
     function bySize(size: int, mini: real, small: real, regular: real, large: real): real {
-        return size === GlassTheme.Regular ? regular : size === GlassTheme.Large ? large : size === GlassTheme.Small ? small : mini
+        return (size === GlassTheme.Regular ? regular : size === GlassTheme.Large ? large : size === GlassTheme.Small ? small : mini) * unit
     }
     function fontOf(size: int): font {
-        return Qt.font({ family: fontFamily, pixelSize: bySize(size, 9, 11, 13, 13) })
+        return ControlFont.sized(baseFont, bySize(size, 9, 11, 13, 13))
     }
     function heightOf(size: int): real { return bySize(size, 16, 20, 24, 28) }
     // Of buttons and all that looks like one; the large ones are capsules.
@@ -48,8 +52,10 @@ QtObject {
     readonly property color pressed: Qt.rgba(0, 0, 0, 0.098) // over any fill
     readonly property real disabledFill: 0.5          // opacity
 
-    // Of what is pressed or under the pointer on glass, in added light.
-    readonly property real glassLight: dark ? 0.08 : -0.08
+    // Of what is under the pointer on glass, in added light. It comes and goes
+    // slowly: together with the light of a press, a jump looks like a flash.
+    readonly property real glassLight: dark ? 0.08 : -0.05
+    readonly property int hoverFade: 200
     readonly property color accentFill: Qt.tint(accent, ink(0.0245))
     // Instead of the accent in windows that are not active. What lies on
     // them is drawn as a label then, no longer white.

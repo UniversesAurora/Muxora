@@ -12,11 +12,11 @@ T.ItemDelegate {
     readonly property bool accented: highlighted && emphasized && Window.active
 
     font: GlassTheme.fontOf(GlassTheme.Regular)
-    implicitHeight: 24
+    implicitHeight: 24 * GlassTheme.unit
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     padding: 0
-    leftPadding: 10
-    rightPadding: 10
+    leftPadding: 10 * GlassTheme.unit
+    rightPadding: 10 * GlassTheme.unit
     contentItem: Text {
         text: control.text
         font: control.font
@@ -25,7 +25,7 @@ T.ItemDelegate {
         elide: Text.ElideRight
     }
     background: RoundRect {
-        radius: 6
+        radius: 6 * GlassTheme.unit
         color: control.accented ? GlassTheme.selection
              : control.highlighted ? GlassTheme.inactiveSelection : "transparent"
     }

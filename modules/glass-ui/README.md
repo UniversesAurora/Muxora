@@ -23,8 +23,8 @@ Glass {                      // 玻璃放在它外面、上面
 - `material` 选材质，名字和用途见 [`GlassMaterial`](src/material/glass_recipe.hpp)。`opaqueness` 对应系统设置里 Liquid Glass 的滑杆，0 最透。`tint` 给玻璃本身上色，`formed` 从 0 到 1 让玻璃从背景里长出来。
 - `GlassBackdrop` 可以套着用：里面放玻璃，外面再放一层，就是玻璃叠玻璃。
 - 靠近时要融到一起的几块玻璃设同一个 `group: GlassGroup`，由它一次画出来，`spacing` 是开始互相吸引的距离。最多 8 块。
-- 背景里没画东西的地方，玻璃是半透明的一层，照样看得见更后面的内容。
-- 窗口本身是一块玻璃、要透出后面的桌面和别的窗口时，窗口背景设成透明，用 `WindowBackdrop` 当 `backdrop`。它的 `available` 说明系统能不能做到（要 Windows 11 24H2），`ready` 之前先别显示内容。`Menu` 和 `ComboBox` 的 `popupType` 设成 `Popup.Window` 时自己就这样做，系统做不到时用普通底色。
+- 背景里没画东西的地方，玻璃是半透明的一层，照样看得见更后面的内容。给了 `ground` 就把那里当成这种颜色。按住的开关和滑块要用它盖住原来的轨道，颜色取自它们所在的 `Surface.color`；`Card` 已经设好，自己做的有底色的容器也要设。
+- 窗口本身是一块玻璃、要透出后面的桌面和别的窗口时，窗口背景设成透明，用 `WindowBackdrop` 当 `backdrop`。它的 `available` 说明系统能不能做到（要 Windows 11 24H2），`ready` 之前先别显示内容。没给 `backdrop` 的 `Menu` 和 `ComboBox` 自己就这样做，在单独的窗口里弹出，系统做不到时用普通底色。
 - 玻璃和它的背景必须在同一个窗口里，中间不能隔着 `layer.enabled`：隔着就找不到玻璃在背景的哪个位置。
 
 ## 控件
@@ -34,25 +34,25 @@ Glass {                      // 玻璃放在它外面、上面
 | 图标 | `Symbol` |
 | 按钮 | `Button`、`ToolGroup` 里的 `ToolButton`、`Disclosure` |
 | 选择 | `CheckBox`、`RadioButton`、`Switch`、`SegmentedControl`、`ComboBox` |
-| 数值和进度 | `Slider`、`SpinBox`、`ProgressBar`、`BusyIndicator` |
+| 数值和进度 | `Slider`、`SpinBox`、`NumberField`、`ProgressBar`、`BusyIndicator` |
 | 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
 | 列表和布局 | `ItemDelegate`、`ScrollBar`、`Card` 和 `CardRow`、`RoundRect` |
-| 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、`Popover`、`ToolTip`、`Alert`、`Sheet` |
+| 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
 
 大多数是 Qt Quick Templates 的子类，属性和信号照旧，另外加了：
 
 - `controlSize`：`GlassTheme.Mini`、`Small`、`Regular`、`Large`，和 macOS 的四档对应。
-- `backdrop`：给了就是玻璃，不给就是普通的底色。按钮和弹出的东西都有。
+- `backdrop`：给了就是这块背景上的玻璃。不给时，按钮和气泡是普通的底色，菜单在单独的窗口里弹出。
 - `Alert` 的 `attached`：只和所在窗口有关的提问设成 `true`，它像 `Sheet` 一样出现在窗口正中，窗口变淡；不设就是关系到整个程序的那种，直接弹出来。
 - `highlighted` 的按钮是回车会按下的那个，`destructive` 表示会删东西。
 
 按钮、工具按钮和菜单项的 `icon.name`（也可以来自 `Action`）写图标的名字，按含义起，都在 [`SymbolSet`](src/controls/SymbolSet.qml) 里。图标是随模块带的 Phosphor 字体，和 SF Symbols 最像，一样有线条和实心两套；要加图标就在那里加一行，编码从它的 [图标页](https://phosphoricons.com) 查。
 
-深浅色、强调色、字体、玻璃的透明度和减弱动态效果都在单例 `GlassTheme` 里设一次，所有控件跟着变。
+深浅色、强调色、字体、玻璃的透明度和减弱动态效果都在单例 `GlassTheme` 里设一次，所有控件跟着变；从 C++ 用 `glass_ui::setLook()` 设。字体（`baseFont`）只管用哪种字，大小和所有尺寸一样乘上 `GlassTheme.unit`。
 
 控件自己的文字（文本菜单、搜索框）有中英文翻译，把 `glass_ui::translationCatalog()` 交给 `QTranslator` 装上。
 
-圆角矩形都用 `RoundRect`，不用 `Rectangle` 的 `radius`：苹果的圆角从直边很早就开始慢慢弯，`Rectangle` 是直边直接接四分之一圆，看得出接口。`RoundRect` 和玻璃用的是同一条曲线（[`shape.glsl`](src/render/shape.glsl)），边不够长时变成正圆，所以胶囊和圆也用它。
+圆角矩形都用 `RoundRect`（`ToolTip` 除外，系统画它时用的就是普通圆角），不用 `Rectangle` 的 `radius`：苹果的圆角从直边很早就开始慢慢弯，`Rectangle` 是直边直接接四分之一圆，看得出接口。`RoundRect` 和玻璃用的是同一条曲线（[`shape.glsl`](src/render/shape.glsl)），边不够长时变成正圆，所以胶囊和圆也用它。
 
 用户的操作不会解除程序给 `value`、`currentIndex` 写的绑定，设置改了控件会继续跟着变。新控件里改这类属性时用 `ControlValue.set()`，不要在 QML 里直接赋值。
 
