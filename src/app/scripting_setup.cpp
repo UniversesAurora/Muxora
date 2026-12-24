@@ -56,7 +56,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
     connect(host_, &window_system_lua::ScriptHost::initialized, this, [this](bool ok, const QString &error) {
         if (shuttingDown_ || !manager_)
             return;
-        preferences_.captureDefaultBindings(manager_->commands());
+        manager_->commands().captureDefaultBindings();
         if (!preferences_.loadKeybindings(manager_->commands()))
             report(preferences_.diagnostic());
         keybindingsFile_.watch({preferences_.keybindingsPath()});
@@ -167,7 +167,7 @@ bool AppScriptingSetup::reload() {
         return false;
     saveTimer_->stop();
     loading_ = true;
-    if (!preferences_.restoreDefaultBindings(manager_->commands())) {
+    if (!manager_->commands().restoreDefaultBindings()) {
         loading_ = false;
         report(QCoreApplication::translate("Muxora", "Could not restore the default keybindings before loading scripts."));
         return false;

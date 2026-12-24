@@ -31,12 +31,8 @@ public:
     [[nodiscard]] window_system::InterfaceAppearance interfaceAppearance() const { return interfaceAppearance_; }
     bool saveInterfaceAppearance(const window_system::InterfaceAppearance& value);
     bool loadKeybindings(window_system::CommandRegistry& commands);
-    // Script reloads restore the prior defaults before replacing script-owned
-    // bindings, then capture the new generation before reapplying user rules.
-    bool restoreDefaultBindings(window_system::CommandRegistry& commands) const;
-    void captureDefaultBindings(const window_system::CommandRegistry& commands);
     // Capture edits immediately while coalescing disk writes. Removed commands'
-    // user rules survive, but their defaults and observed bindings are released.
+    // user rules survive, but their observed bindings are released.
     bool stageKeybindings(const window_system::CommandRegistry& commands);
     bool saveKeybindings(const window_system::CommandRegistry& commands);
     [[nodiscard]] QString keybindingsPath() const;
@@ -63,11 +59,9 @@ private:
     window_system::InterfaceAppearance interfaceAppearance_;
     QString settingsDiagnostic_;
     QString keybindingsDiagnostic_;
-    QMap<QString, QVector<window_system::CommandBinding>> defaults_;
     QMap<QString, QVector<window_system::CommandBinding>> observedBindings_;
     QJsonArray userRules_;
     QJsonArray persistedRules_;
-    bool defaultsCaptured_ = false;
     bool keybindingsWritable_ = false;
     QByteArray keybindingsBytes_; // As read or saved last; empty without a file.
 };

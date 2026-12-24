@@ -219,7 +219,6 @@ bool UserPreferences::saveLanguage(const QString& language)
 
 bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
 {
-    if (!defaultsCaptured_) captureDefaultBindings(commands);
     keybindingsDiagnostic_.clear();
     keybindingsWritable_ = false;
     JsonFile file;
@@ -233,8 +232,7 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
     }
     QMap<QString, Bindings> bindings;
     for (const auto& command : commands.commands()) {
-        if (!defaults_.contains(command.id)) defaults_.insert(command.id, command.bindings);
-        bindings.insert(command.id, defaults_.value(command.id, command.bindings));
+        bindings.insert(command.id, commands.defaultBindings(command.id));
     }
     int index = 0;
     for (const auto& value : rules) {
@@ -275,7 +273,7 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
             CommandBinding binding{sequence, rule.value(QStringLiteral("args")).toObject().toVariantMap(), *when};
             // Editing one of a command's bindings saves all of them, so a rule
             // that repeats a default is still that default.
-            const auto defaults = defaults_.value(command);
+            const auto defaults = commands.defaultBindings(command);
             if (std::none_of(defaults.cbegin(), defaults.cend(), [&](const CommandBinding& item) { return sameBinding(item, binding); }))
                 binding.source = window_system::BindingSource::User;
             auto& values = bindings[command];
@@ -297,28 +295,9 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
     return true;
 }
 
-bool UserPreferences::restoreDefaultBindings(window_system::CommandRegistry& commands) const
-{
-    if (!defaultsCaptured_) return true;
-    QHash<QString, Bindings> batch;
-    for (auto it = defaults_.cbegin(); it != defaults_.cend(); ++it)
-        if (commands.find(it.key())) batch.insert(it.key(), it.value());
-    return commands.setBindingsBatch(std::move(batch));
-}
-
-void UserPreferences::captureDefaultBindings(const window_system::CommandRegistry& commands)
-{
-    defaults_.clear(); observedBindings_.clear();
-    for (const auto& command : commands.commands()) {
-        defaults_.insert(command.id, command.bindings);
-        observedBindings_.insert(command.id, command.bindings);
-    }
-    defaultsCaptured_ = true;
-}
-
 bool UserPreferences::stageKeybindings(const window_system::CommandRegistry& commands)
 {
-    if (!defaultsCaptured_ || !keybindingsWritable_) return false;
+    if (!keybindingsWritable_) return false;
     QMap<QString, Bindings> current;
     for (const auto& command : commands.commands()) current.insert(command.id, command.bindings);
     if (current == observedBindings_) return true;
@@ -343,15 +322,12 @@ bool UserPreferences::stageKeybindings(const window_system::CommandRegistry& com
         }
     };
     for (auto it = current.cbegin(); it != current.cend(); ++it) {
-        if (!defaults_.contains(it.key())) defaults_.insert(it.key(), it.value());
-        if (changed(it.key())) appendRules(it.key(), defaults_.value(it.key()), it.value());
+        if (changed(it.key())) appendRules(it.key(), commands.defaultBindings(it.key()), it.value());
     }
     if (rules.size() > maximumRules) {
         keybindingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "The keybinding rules exceed the 4096-entry limit.");
         return false;
     }
-    for (auto it = defaults_.begin(); it != defaults_.end();)
-        if (!current.contains(it.key())) it = defaults_.erase(it); else ++it;
     observedBindings_ = std::move(current);
     userRules_ = std::move(rules);
     return true;
@@ -359,7 +335,7 @@ bool UserPreferences::stageKeybindings(const window_system::CommandRegistry& com
 
 bool UserPreferences::saveKeybindings(const window_system::CommandRegistry& commands)
 {
-    if (!defaultsCaptured_ || !keybindingsWritable_) {
+    if (!keybindingsWritable_) {
         if (keybindingsDiagnostic_.isEmpty()) keybindingsDiagnostic_ = QCoreApplication::translate("WindowSystem", "The keybindings file has not been read successfully. The original file was kept.");
         return false;
     }

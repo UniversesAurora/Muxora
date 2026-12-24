@@ -90,6 +90,7 @@ struct CommandRegistry::State {
     bool alive = true;
     QVector<Command> commands;
     QHash<QString, qsizetype> indexById;
+    QHash<QString, QVector<CommandBinding>> defaults;
     std::function<void()> bindingsChanged;
     std::function<bool(const CommandContext&)> validator;
     std::function<std::optional<CommandContext>(const CommandContext&)> compositeResolver;
@@ -181,6 +182,7 @@ bool CommandRegistry::add(Command command)
     if (!normalizeBindings(command.bindings)) return false;
     command.shortcut = command.bindings.isEmpty() ? QKeySequence{} : command.bindings.first().sequence;
     const auto index = state->commands.size();
+    state->defaults.insert(command.id, command.bindings);
     state->commands.append(std::move(command));
     state->indexById.insert(state->commands[index].id, index);
     const auto changed = state->catalogChanged;
@@ -194,6 +196,7 @@ bool CommandRegistry::remove(const QString& id)
     const auto found = state->indexById.constFind(id);
     if (found == state->indexById.cend()) return false;
     state->commands.removeAt(*found);
+    state->defaults.remove(id);
     state->rebuildIndex();
     const auto changed = state->catalogChanged;
     if (changed) changed();
@@ -259,6 +262,12 @@ QVector<CommandBinding> CommandRegistry::bindings(const QString& id) const
     const auto* command = find(id);
     return command ? command->bindings : QVector<CommandBinding>{};
 }
+QVector<CommandBinding> CommandRegistry::defaultBindings(const QString& id) const { return state_->defaults.value(id); }
+void CommandRegistry::captureDefaultBindings()
+{
+    for (const auto& command : std::as_const(state_->commands)) state_->defaults.insert(command.id, command.bindings);
+}
+bool CommandRegistry::restoreDefaultBindings() { return setBindingsBatch(state_->defaults); }
 void CommandRegistry::setBindingsChangedHandler(std::function<void()> handler) { state_->bindingsChanged = std::move(handler); }
 void CommandRegistry::setExecutionValidator(std::function<bool(const CommandContext&)> validator) { state_->validator = std::move(validator); }
 void CommandRegistry::setCompositeContextResolver(std::function<std::optional<CommandContext>(const CommandContext&)> resolver) { state_->compositeResolver = std::move(resolver); }

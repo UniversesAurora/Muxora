@@ -84,6 +84,11 @@ public:
     bool addBinding(const QString& id, CommandBinding binding);
     bool removeBinding(const QString& id, int index);
     [[nodiscard]] QVector<CommandBinding> bindings(const QString& id) const;
+    // What a command is reset to: the bindings it was added with, or those it
+    // had when a host captured them, such as after its scripts changed some.
+    [[nodiscard]] QVector<CommandBinding> defaultBindings(const QString& id) const;
+    void captureDefaultBindings();
+    bool restoreDefaultBindings();
     void setBindingsChangedHandler(std::function<void()> handler);
     // Catalog observers are separate from binding edits. Window hosts may
     // coalesce presentation refresh without running enabled handlers in add().

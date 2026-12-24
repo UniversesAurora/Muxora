@@ -189,6 +189,27 @@ private slots:
         QVERIFY(!raw->execute("test.destroy", {}, window)); QVERIFY(!manager);
     }
 
+    void defaultBindingsComeBack()
+    {
+        CommandRegistry registry;
+        const auto nothing = [](const CommandContext&) { return true; };
+        QVERIFY(registry.add(command("one", nothing, QKeySequence("Ctrl+1"))));
+        QVERIFY(registry.add(command("two", nothing, QKeySequence("Ctrl+2"))));
+        QVERIFY(registry.setBindings("one", {}));
+        QCOMPARE(registry.defaultBindings("one"), (QVector<CommandBinding>{{QKeySequence("Ctrl+1"), {}}}));
+        QVERIFY(registry.restoreDefaultBindings());
+        QCOMPARE(registry.bindings("one"), registry.defaultBindings("one"));
+
+        // What a host's scripts leave behind is the default from then on.
+        QVERIFY(registry.setBindings("one", {{QKeySequence("Ctrl+3"), {}}}));
+        registry.captureDefaultBindings();
+        QVERIFY(registry.setBindings("one", {}));
+        QVERIFY(registry.remove("two"));
+        QVERIFY(registry.defaultBindings("two").isEmpty());
+        QVERIFY(registry.restoreDefaultBindings());
+        QCOMPARE(registry.bindings("one").first().sequence, QKeySequence("Ctrl+3"));
+    }
+
     void conditionsAreCheckedAndStoredInOneSpelling()
     {
         CommandRegistry registry;

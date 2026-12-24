@@ -513,6 +513,7 @@ void UserPreferencesTest::removalRulesMatchExplicitArguments()
         {QKeySequence("Ctrl+Alt+F9"), {{"mode", "other"}}}
     };
     QVERIFY(commands.setBindings("test.first", original));
+    commands.captureDefaultBindings();
     muxora::UserPreferences preferences(root.path());
     QVERIFY(preferences.loadKeybindings(commands));
     const auto expected = removed ? QVector<CommandBinding>{original.last()} : original;
@@ -522,6 +523,7 @@ void UserPreferencesTest::removalRulesMatchExplicitArguments()
     QVERIFY(preferences.saveKeybindings(commands));
     CommandRegistry restored; registerCommands(restored);
     QVERIFY(restored.setBindings("test.first", original));
+    restored.captureDefaultBindings();
     muxora::UserPreferences restarted(root.path());
     QVERIFY(restarted.loadKeybindings(restored));
     QCOMPARE(restored.bindings("test.first"), expected);
