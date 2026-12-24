@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQuick.Templates as T
 import GlassUi
 
 // A glass capsule with the tool buttons put into it. A press on any of them
@@ -9,16 +10,27 @@ Glass {
     default property alias buttons: row.data
     property real buttonHeight: 36
 
+    // The button that a press began on, until the release.
+    readonly property T.ToolButton heldButton: {
+        const button = hold.held ? row.childAt(hold.start.x, hold.start.y) as T.ToolButton : null
+        return button?.enabled ? button : null
+    }
+    readonly property bool single: row.visibleChildren.length === 1
+
     implicitWidth: row.implicitWidth
     implicitHeight: buttonHeight
     dark: GlassTheme.dark
     opaqueness: GlassTheme.opaqueness
     state: Window.active ? GlassMaterial.Active : GlassMaterial.Inactive
-    pressed: hold.held && (row.childAt(hold.start.x, hold.start.y)?.enabled ?? false) && !GlassTheme.reduceMotion
+    pressed: heldButton !== null && !GlassTheme.reduceMotion
     pressPoint: hold.position
-    PressHold { id: hold }
     Row {
         id: row
         height: parent.height
+    }
+    // Above the buttons: the one that takes the press ends its way.
+    Item {
+        anchors.fill: parent
+        PressHold { id: hold }
     }
 }

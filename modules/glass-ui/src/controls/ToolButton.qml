@@ -32,15 +32,19 @@ T.ToolButton {
         RoundRect {
             anchors.fill: parent
             anchors.margins: 2
-            visible: control.down || (control.hovered && control.enabled && !control.checked)
+            // Alone in its glass it only moves with it.
+            visible: control.down ? !control.group?.single || GlassTheme.reduceMotion
+                : control.hovered && control.enabled && !control.checked
             radius: height / 2
             additive: GlassTheme.dark
             // Blending takes no light away; on light glass this comes close.
-            color: GlassTheme.dark ? Qt.rgba(1, 1, 1, GlassTheme.glassLight) : Qt.rgba(0, 0, 0, -1.3 * GlassTheme.glassLight)
+            color: GlassTheme.dark ? Qt.rgba(1, 1, 1, control.down ? 0.11 : GlassTheme.glassLight) : Qt.rgba(0, 0, 0, -1.3 * GlassTheme.glassLight)
         }
         Rectangle {
             y: (parent.height - height) / 2
-            visible: control.separated
+            visible: control.separated && !beside
+            readonly property T.ToolButton held: control.group?.heldButton ?? null
+            readonly property bool beside: held !== null && (held === control || held.x + held.width === control.x)
             width: 1
             height: 20
             color: GlassTheme.ink(GlassTheme.dark ? 0.27 : 0.2)

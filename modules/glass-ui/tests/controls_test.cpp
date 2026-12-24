@@ -37,6 +37,7 @@ private slots:
     void alertKeys();
     void returnInAnAlertFieldConfirms();
     void glassStaysPulledOutsideOfTheButton();
+    void glassOfAToolGroupIsPulledByItsButtons();
     void popoverGoesWhereThereIsRoom_data();
     void popoverGoesWhereThereIsRoom();
 
@@ -399,6 +400,29 @@ void ControlsTest::glassStaysPulledOutsideOfTheButton()
     release({350, 300});
     QVERIFY(!glass->pressed());
     QCOMPARE(view_->rootObject()->property("clicks").toInt(), 0);
+}
+
+void ControlsTest::glassOfAToolGroupIsPulledByItsButtons()
+{
+    load(R"(
+        GlassBackdrop { id: back; anchors.fill: parent; Rectangle { anchors.fill: parent } }
+        ToolGroup {
+            objectName: "group"; x: 100; y: 100; backdrop: back
+            ToolButton { objectName: "button"; text: "One" }
+            ToolButton { objectName: "disabled"; text: "Two"; enabled: false }
+        })");
+    auto* glass = qobject_cast<Glass*>(item("group"));
+    QVERIFY(glass);
+    QSignalSpy clicked(object("button"), SIGNAL(clicked()));
+    const QPoint button = at(item("button"), 0.5);
+    press(button);
+    QVERIFY(glass->pressed());
+    release(button);
+    QVERIFY(!glass->pressed());
+    QCOMPARE(clicked.count(), 1);
+    press(at(item("disabled"), 0.5));
+    QVERIFY(!glass->pressed());
+    release(at(item("disabled"), 0.5));
 }
 
 void ControlsTest::popoverGoesWhereThereIsRoom_data()
