@@ -38,6 +38,7 @@ private:
     void set(bool wanted);
     void report(const QString& problem);
     [[nodiscard]] ssh::WriteOptions options() const;
+    [[nodiscard]] ssh::WriteOptions syncOptions() const;
 
     window_system::WindowManager& windows_;
     SessionCatalog& catalog_;

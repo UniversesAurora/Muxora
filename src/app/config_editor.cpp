@@ -29,6 +29,7 @@ const auto nameField = u"name"_s;
 const auto fileField = u"file"_s;
 const auto portField = u"Port"_s;
 const auto jumpsField = u"ProxyJump"_s;
+const auto commandOption = u"ProxyCommand"_s;
 const auto optionsField = u"options"_s;
 const auto choiceField = u"choice"_s;
 // Those with a field of their own, which has their name.
@@ -60,7 +61,7 @@ Values valuesOf(const QList<ssh::Option>& options, QStringList* others)
     return result;
 }
 
-Values entered(const QVariantMap& fields, QString* problem)
+Values entered(const QVariantMap& fields, const Values& before, QString* problem)
 {
     Values result;
     for (const QString& keyword : single) {
@@ -69,10 +70,11 @@ Values entered(const QVariantMap& fields, QString* problem)
             value.remove(u' ');
         if (value.isEmpty())
             continue;
+        const ssh::Line line = ssh::Document::parse((keyword + u' ' + value).toUtf8()).lines.first();
         bool number = true;
-        if (keyword == portField && (value.toUShort(&number) == 0 || !number))
+        if (keyword == portField && (line.args.value(0).text.toUShort(&number) == 0 || !number))
             *problem = QCoreApplication::translate("Muxora", "The port is a number up to 65535.");
-        else if (ssh::Document::parse((keyword + u' ' + value).toUtf8()).lines.first().args.size() != 1)
+        else if (line.args.size() != 1 || line.openQuote)
             *problem = QCoreApplication::translate("Muxora", "ssh cannot read this: %1").arg(value);
         result.insert(keyword, {value});
     }
@@ -80,6 +82,9 @@ Values entered(const QVariantMap& fields, QString* problem)
         for (auto it = options->begin(); it != options->end(); ++it)
             result.insert(it.key(), it->toVariant().toStringList());
     }
+    const auto changed = [&](const QString& keyword) { return result.value(keyword) != before.value(keyword); };
+    if (result.contains(jumpsField) && result.contains(commandOption) && (changed(jumpsField) || changed(commandOption)))
+        *problem = QCoreApplication::translate("Muxora", "ssh takes only the first of ProxyJump and ProxyCommand. Leave one of them out.");
     return result;
 }
 
@@ -111,12 +116,14 @@ QVector<DialogField> fieldsFor(const Values& values)
              DialogField::Kind::Lines, further.join(u'\n')}};
 }
 
+QString placeText(const ssh::Location& place)
+{
+    return QCoreApplication::translate("Muxora", "%1, line %2").arg(native(place.file)).arg(place.line + 1);
+}
+
 // Why it cannot be written; empty when that is still to be asked.
 QString problemOf(const ssh::Documents& docs, const ssh::Plan& plan)
 {
-    const auto at = [&](const ssh::Location& place) {
-        return QCoreApplication::translate("Muxora", "%1, line %2").arg(native(place.file)).arg(place.line + 1);
-    };
     switch (plan.issue) {
     case ssh::Issue::None:
     case ssh::Issue::NeedsMove:
@@ -136,8 +143,10 @@ QString problemOf(const ssh::Documents& docs, const ssh::Plan& plan)
         const auto& source = plan.occurrences.last();
         const auto& line = docs.files.constFind(source.file)->lines.value(source.line);
         return QCoreApplication::translate("Muxora", "It would have no effect, as ssh takes “%1” from here first: %2")
-            .arg(QString::fromUtf8(line.raw).trimmed(), at(source));
+            .arg(QString::fromUtf8(line.raw).trimmed(), placeText(source));
     }
+    case ssh::Issue::Unreached:
+        return QCoreApplication::translate("Muxora", "ssh would not find it there, as it reads this file for other hosts only: %1").arg(native(plan.file));
     case ssh::Issue::InvalidValue:
         return QCoreApplication::translate("Muxora", "ssh cannot read one of the values.");
     }
@@ -163,7 +172,7 @@ void ConfigEditor::declareSettings(SettingsRegistry& settings)
     settings.add({.category = u"ssh"_s,
                   .id = confirmWrites,
                   .title = QCoreApplication::translate("Muxora", "Show changes to the OpenSSH configuration first"),
-                  .description = QCoreApplication::translate("Muxora", "They are written once you have seen them."),
+                  .description = QCoreApplication::translate("Muxora", "They are written once you have seen them. Deleting and undoing are always shown."),
                   .defaultValue = true});
     settings.add({.category = u"ssh"_s,
                   .id = protectedFiles,
@@ -252,7 +261,7 @@ void ConfigEditor::create()
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
     const auto adding = [file = file.value.toString()](const QVariantMap& fields, QString* problem) {
         ssh::AddHost add{.alias = fields.value(nameField).toString().trimmed(), .file = fields.value(fileField, file).toString()};
-        const Values values = entered(fields, problem);
+        const Values values = entered(fields, {}, problem);
         for (const QString& keyword : single + session_options::keywords()) {
             if (values.contains(keyword))
                 add.options << option(keyword, values[keyword]);
@@ -289,7 +298,7 @@ void ConfigEditor::edit(const QString& host)
     request.fields = fieldsFor(before);
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
     const auto changes = [host, before](const QVariantMap& fields, QString* problem) {
-        const Values now = entered(fields, problem);
+        const Values now = entered(fields, before, problem);
         QList<ssh::Operation> result;
         for (const QString& keyword : single + session_options::keywords()) {
             if (now.value(keyword) != before.value(keyword))
@@ -339,7 +348,7 @@ void ConfigEditor::rename(const QString& host)
 
 void ConfigEditor::remove(const QString& host)
 {
-    propose({read(), {ssh::RemoveHost{host, -1}}});
+    propose({.before = read(), .operations = {ssh::RemoveHost{host, -1}}, .shown = true});
 }
 
 void ConfigEditor::propose(const Change& change)
@@ -354,7 +363,7 @@ void ConfigEditor::propose(const Change& change)
     else if (plan.issue == ssh::Issue::ChooseScope)
         askWhereToRename(change, plan);
     else if (!plan.changes.isEmpty())
-        confirm(change.before, plan, windows_.settings().value(confirmWrites).toBool(),
+        confirm(change.before, plan, change.shown || windows_.settings().value(confirmWrites).toBool(),
                 [this, change] { return ssh::write(change.before, change.operations, options()); }, change.written);
 }
 
@@ -417,14 +426,18 @@ void ConfigEditor::askWhereToRename(const Change& change, const ssh::Plan& plan)
     request.name = u"RenameScopeDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "Rename the host");
     request.text = QCoreApplication::translate("Muxora", "The configuration has several blocks for this host.");
-    request.fields = {{.id = choiceField, .label = QCoreApplication::translate("Muxora", "Rename it"), .kind = DialogField::Kind::Choice, .value = 1,
-                       .choices = {{QCoreApplication::translate("Muxora", "In all of them"), 1},
-                                   {QCoreApplication::translate("Muxora", "Only in the first"), 0}}}};
-    request.accepted = [self = QPointer(this), change, choices = plan.alternatives](const QVariantMap& values) {
+    request.fields = {{.id = choiceField, .label = QCoreApplication::translate("Muxora", "Rename it"), .kind = DialogField::Kind::Choice, .value = -1,
+                       .choices = {{QCoreApplication::translate("Muxora", "In all of them"), -1}}}};
+    for (qsizetype i = 0; i < plan.occurrences.size(); ++i)
+        request.fields.first().choices << QPair(QCoreApplication::translate("Muxora", "Only here: %1").arg(placeText(plan.occurrences[i])), QVariant(int(i)));
+    request.accepted = [self = QPointer(this), change](const QVariantMap& values) {
         if (!self)
             return;
         Change next = change;
-        next.operations = {choices[values.value(choiceField).toInt()]};
+        const int only = values.value(choiceField).toInt();
+        auto& rename = std::get<ssh::RenameHost>(next.operations.first());
+        rename.scope = only < 0 ? ssh::Scope::All : ssh::Scope::One;
+        rename.occurrence = std::max(only, 0);
         self->propose(next);
     };
     open(std::move(request));
@@ -436,6 +449,10 @@ void ConfigEditor::confirm(const ssh::Documents& before, const ssh::Plan& plan, 
     const auto proceed = [self = QPointer(this), write, written](const QVariantMap&) {
         if (!self)
             return;
+        if (!allowed(self->windows_.settings())) { // The user has just turned it off.
+            self->tell(QCoreApplication::translate("Muxora", "Nothing was written, as changing the OpenSSH configuration is turned off."));
+            return;
+        }
         QDir().mkpath(QFileInfo(self->catalog_.configFile()).absolutePath());
         const ssh::Result result = write();
         const bool done = result.status == ssh::Status::Written || (result.status == ssh::Status::BackupFailed && !result.written.isEmpty());
@@ -491,7 +508,14 @@ void ConfigEditor::undo()
         return;
     }
     // Always shown: others may have changed the file since.
-    confirm(docs, plan, true, [this, docs, bytes = plan.changes] { return ssh::replace(docs, bytes, options()); }, {});
+    confirm(docs, plan, true, [this, docs, bytes = plan.changes] { return ssh::replace(docs, bytes, options()); }, [this, docs] {
+        // One write renames at most one host.
+        QStringList from = docs.aliases, to = read().aliases;
+        from.removeIf([&](const QString& name) { return to.contains(name); });
+        to.removeIf([&](const QString& name) { return docs.aliases.contains(name); });
+        if (from.size() == 1 && to.size() == 1)
+            emit renamed(from.first(), to.first());
+    });
 }
 
 } // namespace muxora

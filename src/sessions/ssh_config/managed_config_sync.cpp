@@ -32,12 +32,6 @@ QString aliasFor(QString name, const QSet<QString>& taken)
     return candidate;
 }
 
-bool isAlias(const QString& alias)
-{
-    static const QRegularExpression invalid(uR"([\s*?!,#"'\\\x00=])"_s);
-    return !alias.isEmpty() && !alias.contains(invalid) && !alias.startsWith(u'-');
-}
-
 ManagedMerge mergeManaged(const QJsonObject& base, const QJsonObject& app, const QJsonObject& file)
 {
     if (app == base || app == file)
@@ -511,6 +505,11 @@ void ManagedConfigSync::setAgent(const KeyAgent& agent)
 {
     if (std::exchange(agent_, agent) != agent)
         pending_.start();
+}
+
+void ManagedConfigSync::setOptions(const WriteOptions& options)
+{
+    options_ = options;
 }
 
 void ManagedConfigSync::sync()

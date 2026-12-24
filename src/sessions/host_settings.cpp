@@ -26,7 +26,9 @@ QJsonObject HostSettings::of(const QString& host) const
 
 bool HostSettings::rename(const QString& from, const QString& to, QString* error)
 {
-    return file_.rename(from, to, error);
+    read(); // Another program may have just changed it.
+    *error = problem_;
+    return problem_.isEmpty() && file_.rename(from, to, error);
 }
 
 void HostSettings::read()
@@ -44,6 +46,7 @@ void HostSettings::read()
 // program is just putting in place.
 void HostSettings::forgetMissing()
 {
+    read(); // Another program may have just changed it.
     if (!problem_.isEmpty() || !hosts_.unreadable().isEmpty() || hosts_.names().isEmpty())
         return;
     QString error;

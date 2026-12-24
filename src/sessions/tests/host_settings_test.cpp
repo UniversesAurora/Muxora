@@ -46,6 +46,17 @@ private slots:
         QVERIFY(read(settings_).contains("// Mine"));
     }
 
+    void renamesInWhatIsThereNow()
+    {
+        const SshHosts hosts(path(u"config"_s));
+        HostSettings settings(directory_->path(), hosts);
+        write(settings_, "{'a': {'settings': {'x': 3}}, 'b': {'settings': {'x': 4}}}"); // By another program, just now.
+        QString error;
+        QVERIFY2(settings.rename(u"a"_s, u"c"_s, &error), qPrintable(error));
+        QCOMPARE(settings.of(u"c"_s), (QJsonObject{{u"x"_s, 3}}));
+        QVERIFY(read(settings_).contains("'x': 4"));
+    }
+
     void keepsThemWithoutAnyConfiguration()
     {
         QVERIFY(QFile::remove(path(u"config"_s)));

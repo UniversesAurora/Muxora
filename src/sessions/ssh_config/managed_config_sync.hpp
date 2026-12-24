@@ -12,7 +12,6 @@ namespace muxora::ssh {
 // What the ssh command can call a session by this name; not one of `taken`,
 // which are in lower case.
 [[nodiscard]] QString aliasFor(QString name, const QSet<QString>& taken);
-[[nodiscard]] bool isAlias(const QString& alias);
 
 // A line in the file, the first unless the user has put something above it, while Muxora keeps it up to date and once it
 // does not any more.
@@ -59,6 +58,7 @@ public:
     ManagedConfigSync(AppSessionStore& store, const KeyVault& vault, const SshHosts& hosts, const QString& path,
                       const KeyAgent& agent, WriteOptions options, QObject* parent = nullptr);
     void setAgent(const KeyAgent& agent);
+    void setOptions(const WriteOptions& options); // From the next write on.
     // Nothing is written on either side while there are some.
     const QList<ManagedConflict>& conflicts() const { return conflicts_; }
     void sync();

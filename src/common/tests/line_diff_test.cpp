@@ -28,6 +28,14 @@ private slots:
         QFETCH(QString, after);
         QTEST(muxora::lineDiff(before, after), "difference");
     }
+
+    // It would take gigabytes to compare all with all.
+    void comparesLargeFiles()
+    {
+        const QString lines = u"a line\n"_s.repeated(100'000);
+        QCOMPARE(muxora::lineDiff(lines + u"old\n"_s + lines, lines + u"new\n"_s + lines),
+                 u"@@ -99998,7 +99998,7 @@\n a line\n a line\n a line\n-old\n+new\n a line\n a line\n a line"_s);
+    }
 };
 
 QTEST_GUILESS_MAIN(LineDiffTest)

@@ -16,6 +16,7 @@ struct Line {
     QByteArray raw, indent, keyword, separator, comment;
     QByteArray key; // Lower case.
     QList<Token> args;
+    bool openQuote = false; // One that does not end, so ssh refuses the line.
     Kind kind = Kind::Blank;
     qsizetype block = -1; // Header line, or global.
     bool header() const { return kind == Kind::Host || kind == Kind::Match; }

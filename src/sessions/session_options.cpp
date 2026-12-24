@@ -36,7 +36,7 @@ bool isValid(const QString& keyword, const QString& value)
     QStringList words;
     for (const ssh::Token& word : line.args)
         words << word.text;
-    if (words.isEmpty())
+    if (words.isEmpty() || line.openQuote)
         return false;
     if (keyword.endsWith("Forward"_L1)) {
         const auto forward = SshForward::parse(words);
@@ -47,6 +47,8 @@ bool isValid(const QString& keyword, const QString& value)
     if (keyword == "SetEnv"_L1)
         return std::ranges::all_of(words, [](const QString& word) { return word.contains(u'='); });
     // As in readconf.c of OpenSSH. The rest are paths, names and commands.
+    if (words.size() > 1 && keyword != "UserKnownHostsFile"_L1)
+        return false;
     const auto flag = u"yes|no|true|false"_s;
     const auto time = u"none|(\\d+[smhdw]?)+"_s;
     static const QHash<QString, QString> forms{
@@ -55,7 +57,7 @@ bool isValid(const QString& keyword, const QString& value)
         {u"ServerAliveInterval"_s, time}, {u"ConnectTimeout"_s, time}, {u"ServerAliveCountMax"_s, u"\\d+"_s}};
     const auto form = forms.constFind(keyword);
     return form == forms.cend()
-        || QRegularExpression(QRegularExpression::anchoredPattern(*form), QRegularExpression::CaseInsensitiveOption).match(words.join(u' ')).hasMatch();
+        || QRegularExpression(QRegularExpression::anchoredPattern(*form), QRegularExpression::CaseInsensitiveOption).match(words.first()).hasMatch();
 }
 
 QStringList lines(const QJsonObject& options)

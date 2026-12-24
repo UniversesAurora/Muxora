@@ -32,6 +32,7 @@ private slots:
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
         manager_->settings().addCategory({u"ssh"_s, u"SSH"_s});
         ConfigEditor::declareSettings(manager_->settings());
+        QVERIFY(manager_->settings().setValue(u"ssh.config.allowEditing"_s, true));
         catalog_ = std::make_unique<SessionCatalog>(directory_->filePath(u"user"_s), directory_->path());
         editor_ = std::make_unique<ConfigEditor>(*manager_, *catalog_, directory_->filePath(u"backups"_s));
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(700, 500)});
@@ -143,6 +144,20 @@ private slots:
         QCOMPARE(renamed.size(), 1);
         QTRY_COMPARE(catalog_->hosts().names(), (QStringList{u"new"_s, u"other"_s}));
         QCOMPARE(settingsOf(u"new"_s), (QJsonObject{{u"x"_s, 1}}));
+
+        editor_->undo();
+        accept(u"ConfigChangesDialog"_s);
+        QTRY_COMPARE(catalog_->hosts().names(), (QStringList{u"box"_s, u"other"_s}));
+        QCOMPARE(settingsOf(u"box"_s), (QJsonObject{{u"x"_s, 1}}));
+
+        editor_->rename(u"box"_s);
+        enter(u"RenameHostDialog"_s, u"name"_s, u"last"_s);
+        accept(u"RenameHostDialog"_s);
+        QTRY_VERIFY(dialog(u"RenameScopeDialog"_s) && dialog(u"RenameScopeDialog"_s)->isActive());
+        choose(u"RenameScopeDialog"_s, 2);
+        accept(u"RenameScopeDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host box\nHost other\nHost last\n");
     }
 
     void takesBackTheLastChange()
@@ -151,11 +166,37 @@ private slots:
         write(before);
         QVERIFY(manager_->settings().setValue(u"ssh.config.confirmWrites"_s, false));
         editor_->remove(u"box"_s);
+        QCOMPARE(read(), before); // Shown first in any case, as is undoing.
+        accept(u"ConfigChangesDialog"_s);
         QCOMPARE(read(), "Host other\n");
         editor_->undo();
-        QCOMPARE(read(), "Host other\n"); // Shown first in any case.
+        QCOMPARE(read(), "Host other\n");
         accept(u"ConfigChangesDialog"_s);
         QCOMPARE(read(), before);
+    }
+
+    void writesNothingOnceTurnedOff()
+    {
+        write("Host box\n");
+        editor_->remove(u"box"_s);
+        QTRY_VERIFY(dialog(u"ConfigChangesDialog"_s));
+        QVERIFY(manager_->settings().setValue(u"ssh.config.allowEditing"_s, false));
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host box\n");
+    }
+
+    void refusesOnlyWhatIsWrong()
+    {
+        write("Host box\n  Port \"22\"\n  ProxyCommand connect\n");
+        editor_->edit(u"box"_s);
+        enter(u"HostDialog"_s, u"ProxyJump"_s, u"gate"_s);
+        accept(u"HostDialog"_s);
+        QVERIFY(dialog(u"HostDialog"_s)); // There is another way already.
+        enter(u"HostDialog"_s, u"ProxyJump"_s, {});
+        enter(u"HostDialog"_s, u"User"_s, u"me"_s);
+        accept(u"HostDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host box\n  Port \"22\"\n  ProxyCommand connect\n  User me\n");
     }
 
     void leavesOthersFilesAlone_data()
@@ -176,6 +217,7 @@ private slots:
         QVERIFY(manager_->settings().setValue(u"ssh.config.confirmWrites"_s, false));
         editor_->remove(u"box"_s);
         editor_->remove(u"mine"_s);
+        accept(u"ConfigChangesDialog"_s);
         QCOMPARE(read(file), "Host box\n");
         QCOMPARE(read(), "Include " + file.toUtf8() + "\n");
     }

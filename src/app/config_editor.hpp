@@ -39,6 +39,7 @@ private:
         ssh::Documents before; // As the user knows it.
         QList<ssh::Operation> operations;
         bool together = false; // The other names in the same blocks change too.
+        bool shown = false; // Before it is written, whatever the settings say.
         std::function<void()> written = {};
     };
 

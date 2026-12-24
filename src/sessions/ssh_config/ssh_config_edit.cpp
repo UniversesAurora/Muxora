@@ -1,5 +1,7 @@
 #include "ssh_config_edit.hpp"
 
+#include "ssh/ssh_target.hpp"
+
 #include <QDir>
 #include <QHash>
 #include <QRegularExpression>
@@ -177,6 +179,13 @@ QList<Option> ownOptions(const Documents& docs, const QString& alias)
     return result;
 }
 
+bool isAlias(const QString& alias)
+{
+    static const QRegularExpression invalid(uR"([\s*?!,#"'\\\x00=])"_s);
+    const auto target = SshTarget::parse(alias);
+    return target && target->host == alias && !alias.contains(invalid);
+}
+
 bool protectedFile(const Documents& docs, const QString& file, const QStringList& patterns)
 {
     for (const auto& pattern : patterns) {
@@ -217,8 +226,7 @@ struct Editor {
 
     bool available(const QString& alias)
     {
-        static const QRegularExpression invalid(uR"([\s*?!,#"'\\\x00])"_s);
-        if (alias.isEmpty() || alias.contains(invalid)) {
+        if (!isAlias(alias)) {
             result.issue = Issue::InvalidAlias;
             return false;
         }
@@ -240,7 +248,7 @@ struct Editor {
             return false;
         for (const auto& value : option.values) {
             const auto doc = Document::parse(option.keyword + " " + value);
-            if (doc.lines.size() != 1 || doc.lines.first().kind != Kind::Option
+            if (doc.lines.size() != 1 || doc.lines.first().kind != Kind::Option || doc.lines.first().openQuote
                 || doc.lines.first().keyword != option.keyword || value.isEmpty()
                 || doc.lines.first().value() != value || value.contains('\0') || value.contains('\r'))
                 return false;
@@ -354,6 +362,9 @@ struct Editor {
             if (spaced && more)
                 rows.insert(at, doc.newline);
         });
+        // It may only be included for other hosts.
+        if (result.issue == Issue::None && analyze(docs, op.alias, {}).definitions.isEmpty())
+            result.issue = Issue::Unreached;
         for (const auto& opt : op.options) {
             const auto a = analyze(docs, op.alias, opt.keyword);
             if (result.issue == Issue::None && a.shadowed) {

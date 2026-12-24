@@ -23,7 +23,7 @@ QStringList linesOf(const QString& text)
     return lines;
 }
 
-std::vector<Entry> compare(const QStringList& before, const QStringList& after)
+std::vector<Entry> compareAll(const QStringList& before, const QStringList& after)
 {
     // How many lines are the same from here to the end of both.
     const auto width = size_t(after.size()) + 1;
@@ -48,6 +48,25 @@ std::vector<Entry> compare(const QStringList& before, const QStringList& after)
             result.push_back({u'+', after[j++]});
         }
     }
+    return result;
+}
+
+std::vector<Entry> compare(const QStringList& before, const QStringList& after)
+{
+    // Mostly only a few lines differ. Comparing takes the square of their number.
+    qsizetype start = 0, beforeEnd = before.size(), afterEnd = after.size();
+    while (start < beforeEnd && start < afterEnd && before[start] == after[start])
+        ++start;
+    while (beforeEnd > start && afterEnd > start && before[beforeEnd - 1] == after[afterEnd - 1]) {
+        --beforeEnd;
+        --afterEnd;
+    }
+    std::vector<Entry> result;
+    for (qsizetype i = 0; i < start; ++i)
+        result.push_back({u' ', before[i]});
+    std::ranges::move(compareAll(before.sliced(start, beforeEnd - start), after.sliced(start, afterEnd - start)), std::back_inserter(result));
+    for (qsizetype i = beforeEnd; i < before.size(); ++i)
+        result.push_back({u' ', before[i]});
     return result;
 }
 

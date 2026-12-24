@@ -628,6 +628,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>ssh 读不懂：%1</translation>
     </message>
     <message>
+        <source>ssh takes only the first of ProxyJump and ProxyCommand. Leave one of them out.</source>
+        <translation>ProxyJump 和 ProxyCommand 同时写时，ssh 只用先写的那个。请去掉其中一个。</translation>
+    </message>
+    <message>
         <source>Address</source>
         <translation>地址</translation>
     </message>
@@ -664,6 +668,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>改了也不生效，ssh 会先用到这里的“%1”：%2</translation>
     </message>
     <message>
+        <source>ssh would not find it there, as it reads this file for other hosts only: %1</source>
+        <translation>写在这里 ssh 找不到，因为只有连接别的主机时才会读这个文件：%1</translation>
+    </message>
+    <message>
         <source>ssh cannot read one of the values.</source>
         <translation>有一项 ssh 读不懂。</translation>
     </message>
@@ -684,8 +692,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>修改 OpenSSH 配置前先显示改动</translation>
     </message>
     <message>
-        <source>They are written once you have seen them.</source>
-        <translation>看过、确认后才写入。</translation>
+        <source>They are written once you have seen them. Deleting and undoing are always shown.</source>
+        <translation>修改会先显示出来，看过之后才写入。删除和撤销总是先显示。</translation>
+    </message>
+    <message>
+        <source>Only here: %1</source>
+        <translation>只改这一处：%1</translation>
+    </message>
+    <message>
+        <source>Nothing was written, as changing the OpenSSH configuration is turned off.</source>
+        <translation>没有写入：修改 OpenSSH 配置的开关已经关闭。</translation>
     </message>
     <message>
         <source>Configuration files that Muxora never writes to</source>
@@ -754,10 +770,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>In all of them</source>
         <translation>全部都改</translation>
-    </message>
-    <message>
-        <source>Only in the first</source>
-        <translation>只改第一处</translation>
     </message>
     <message>
         <source>Nothing was written, as the configuration has changed meanwhile.</source>

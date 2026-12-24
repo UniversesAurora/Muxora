@@ -73,6 +73,12 @@ Result commit(const Documents& docs, Plan current, const WriteOptions& options)
 {
     Result result{Status::Written, std::move(current), {}};
     const auto& changes = result.current.changes;
+    // Of files that stay as they are; else undoing would do nothing.
+    QStringList made;
+    const auto forget = [&made] {
+        for (const auto& backup : std::as_const(made))
+            QFile::remove(backup);
+    };
     // What a file held before; nothing for a new one.
     const auto before = [&](const QString& file) {
         return docs.targets.contains(file) ? std::optional(docs.files.value(file).toText()) : std::nullopt;
@@ -91,10 +97,14 @@ Result commit(const Documents& docs, Plan current, const WriteOptions& options)
         const auto bytes = docs.files.value(it.key()).toText();
         QFile backup(name);
         if (!dir.mkpath(u"."_s) || !backup.open(QIODevice::WriteOnly | QIODevice::NewOnly,
-                QFile::ReadOwner | QFile::WriteOwner))
+                QFile::ReadOwner | QFile::WriteOwner)) {
+            forget();
             return {Status::BackupFailed, result.current, {}};
+        }
+        made << name;
         if (backup.write(bytes) != bytes.size() || !backup.flush()) {
-            backup.remove();
+            backup.close();
+            forget();
             return {Status::BackupFailed, result.current, {}};
         }
     }
@@ -117,6 +127,8 @@ Result commit(const Documents& docs, Plan current, const WriteOptions& options)
             if (!restored)
                 result.status = Status::RestoreFailed;
         }
+        if (result.status != Status::RestoreFailed)
+            forget();
         return result;
     }
     for (const auto& file : std::as_const(result.written)) {

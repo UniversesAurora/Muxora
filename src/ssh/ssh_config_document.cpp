@@ -77,6 +77,7 @@ Line parseLine(const QByteArray& raw)
                 word += c;
         }
         line.args.append(Token{QString::fromUtf8(word), start, i});
+        line.openQuote = quote != 0;
     }
     return line;
 }

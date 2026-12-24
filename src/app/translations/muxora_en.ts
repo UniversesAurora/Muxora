@@ -630,6 +630,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>ssh cannot read this: %1</translation>
     </message>
     <message>
+        <source>ssh takes only the first of ProxyJump and ProxyCommand. Leave one of them out.</source>
+        <translation>ssh takes only the first of ProxyJump and ProxyCommand. Leave one of them out.</translation>
+    </message>
+    <message>
         <source>Address</source>
         <translation>Address</translation>
     </message>
@@ -666,6 +670,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>It would have no effect, as ssh takes “%1” from here first: %2</translation>
     </message>
     <message>
+        <source>ssh would not find it there, as it reads this file for other hosts only: %1</source>
+        <translation>ssh would not find it there, as it reads this file for other hosts only: %1</translation>
+    </message>
+    <message>
         <source>ssh cannot read one of the values.</source>
         <translation>ssh cannot read one of the values.</translation>
     </message>
@@ -686,8 +694,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Show changes to the OpenSSH configuration first</translation>
     </message>
     <message>
-        <source>They are written once you have seen them.</source>
-        <translation>They are written once you have seen them.</translation>
+        <source>They are written once you have seen them. Deleting and undoing are always shown.</source>
+        <translation>They are written once you have seen them. Deleting and undoing are always shown.</translation>
+    </message>
+    <message>
+        <source>Only here: %1</source>
+        <translation>Only here: %1</translation>
+    </message>
+    <message>
+        <source>Nothing was written, as changing the OpenSSH configuration is turned off.</source>
+        <translation>Nothing was written, as changing the OpenSSH configuration is turned off.</translation>
     </message>
     <message>
         <source>Configuration files that Muxora never writes to</source>
@@ -756,10 +772,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>In all of them</source>
         <translation>In all of them</translation>
-    </message>
-    <message>
-        <source>Only in the first</source>
-        <translation>Only in the first</translation>
     </message>
     <message>
         <source>Nothing was written, as the configuration has changed meanwhile.</source>

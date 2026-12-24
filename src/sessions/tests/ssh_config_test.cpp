@@ -117,7 +117,8 @@ private slots:
         QCOMPARE(request.alternatives.size(), 2);
         QVERIFY(request.changes.isEmpty());
         QCOMPARE(plan(docs, {AddHost{u"b"_s, {}}}).issue, Issue::Duplicate);
-        QCOMPARE(plan(docs, {AddHost{u"bad*"_s, {}}}).issue, Issue::InvalidAlias);
+        for (const auto& name : {u"bad*"_s, u"-box"_s, u"me@box"_s, u"box:22"_s})
+            QCOMPARE(plan(docs, {AddHost{name, {}}}).issue, Issue::InvalidAlias);
     }
 
     void earlierWildcardRequiresConsent()
@@ -188,6 +189,18 @@ private slots:
         const auto docs = Documents::read(path);
         QCOMPARE(plan(docs, {AddHost{dev, {{"User", {"me"}}}}}).issue, Issue::GlobalValue);
         QCOMPARE(plan(docs, {AddHost{dev, {{"Port", {"1"}}}}}).issue, Issue::None);
+    }
+
+    void addsNothingThatSshWouldNotFind()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s), child = dir.filePath(u"more"_s);
+        save(path, "Host work*\n Include more\n");
+        save(child, "Host work1\n");
+        const auto docs = Documents::read(path);
+        QCOMPARE(plan(docs, {AddHost{dev, {}, child}}).issue, Issue::Unreached);
+        QCOMPARE(plan(docs, {AddHost{u"work2"_s, {}, child}}).issue, Issue::None);
+        QCOMPARE(plan(docs, {AddHost{dev, {{"User", {"\"me"}}}}}).issue, Issue::InvalidValue);
     }
 
     // A name in two files is changed in both by one write, and so taken back.
@@ -268,6 +281,7 @@ private slots:
         QCOMPARE(result.written, QStringList{first});
         QCOMPARE(load(first), "Host dev\n Port 1\nHost *\nInclude more\n");
         QCOMPARE(load(second), "Host dev\n User x\n");
+        QVERIFY(beforeLastWrite(Documents::read(first), opts.backupDirectory).isEmpty()); // There is nothing to undo.
     }
 
     void linkRemainsALink()

@@ -30,6 +30,10 @@ struct Option {
 // it. Not what comes from patterns such as "Host *".
 QList<Option> ownOptions(const Documents& docs, const QString& alias);
 
+// Whether both ssh and Muxora take it for the name of one host. A user or a
+// port in it would be theirs.
+[[nodiscard]] bool isAlias(const QString& alias);
+
 struct SetOption { QString alias; Option option; };
 struct RemoveOption { QString alias; QByteArray keyword; };
 struct AddHost { QString alias; QList<Option> options; QString file = {}; qsizetype position = -1; };
@@ -44,7 +48,7 @@ using Operation = std::variant<SetOption, RemoveOption, AddHost, RenameHost, Rem
                                SplitAlias, MoveBlockBefore, InsertInclude, RemoveMuxoraInclude>;
 
 enum class Issue { None, Missing, InvalidAlias, Duplicate, Protected, NeedsMove, GlobalValue,
-                   ChooseScope, Unreadable, InvalidValue };
+                   ChooseScope, Unreadable, InvalidValue, Unreached };
 struct Plan {
     Issue issue = Issue::None;
     qsizetype failed = -1; // The operation with the issue. Alternatives go before it, or replace it.

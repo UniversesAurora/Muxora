@@ -77,6 +77,9 @@ QString stopManaging(const QString& path, const WriteOptions& options)
 
 QString removeManaged(const QString& path, const QString& configFile, const WriteOptions& options)
 {
+    // First what is the most likely to fail, as then all is as it was.
+    if (write(Documents::read(configFile), {RemoveMuxoraInclude{relative(path, configFile)}}, options).status != Status::Written)
+        return cannotWrite(configFile);
     // So that there is a backup of what is in it now.
     if (const QString error = stopManaging(path, options); !error.isEmpty())
         return error;
@@ -87,9 +90,7 @@ QString removeManaged(const QString& path, const QString& configFile, const Writ
     const QString directory = QFileInfo(path).absolutePath();
     QDir(directory).rmdir(u"keys"_s); // Only when they are empty.
     QDir().rmdir(directory);
-    // Last: ssh does not mind when the file it names is missing.
-    const auto result = write(Documents::read(configFile), {RemoveMuxoraInclude{relative(path, configFile)}}, options);
-    return result.status == Status::Written ? QString() : cannotWrite(configFile);
+    return {};
 }
 
 } // namespace muxora::ssh

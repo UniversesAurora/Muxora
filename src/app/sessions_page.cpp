@@ -544,6 +544,7 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
                             },
                             .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, 9}}});
     windows.commands().add({.id = u"ssh.config.undoLastWrite"_s, .title = QCoreApplication::translate("Muxora", "Undo the last change to the OpenSSH configuration…"), .category = u"ssh"_s,
+                            .enabled = [&settings = windows.settings()](const CommandContext&) { return ConfigEditor::allowed(settings); },
                             .execute = [&hosts](const CommandContext&) {
                                 hosts.undo();
                                 return true;
