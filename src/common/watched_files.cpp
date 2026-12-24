@@ -11,11 +11,20 @@ WatchedFiles::WatchedFiles(QObject* parent)
 {
     settle_.setSingleShot(true);
     settle_.setInterval(200); // Editors write a file in several steps.
-    connect(&watcher_, &decltype(watcher_)::directoryChanged, &settle_, qOverload<>(&QTimer::start));
+    connect(&watcher_, &decltype(watcher_)::directoryChanged, this, &WatchedFiles::wait);
 #ifndef Q_OS_WIN
-    connect(&watcher_, &QFileSystemWatcher::fileChanged, &settle_, qOverload<>(&QTimer::start));
+    connect(&watcher_, &QFileSystemWatcher::fileChanged, this, &WatchedFiles::wait);
 #endif
     connect(&settle_, &QTimer::timeout, this, &WatchedFiles::changed);
+}
+
+void WatchedFiles::wait()
+{
+    if (!settle_.isActive())
+        unsettled_.start();
+    // Something else in the directory may be written again and again.
+    if (unsettled_.elapsed() < 1000)
+        settle_.start();
 }
 
 bool WatchedFiles::watch(const QStringList& files)

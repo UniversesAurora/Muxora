@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
@@ -29,12 +30,15 @@ signals:
     void changed();
 
 private:
+    void wait();
+
 #ifdef Q_OS_WIN
     windows::DirectoryWatcher watcher_;
 #else
     QFileSystemWatcher watcher_;
 #endif
     QTimer settle_;
+    QElapsedTimer unsettled_; // Since the first change that is not told yet.
 };
 
 } // namespace muxora
