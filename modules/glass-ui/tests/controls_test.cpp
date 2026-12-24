@@ -219,7 +219,9 @@ void ControlsTest::switchKnobStaysWithThePointer()
     move(from + QPoint(60, 0));
     QTRY_VERIFY(middle() > off + 22);
     move(from + QPoint(400, 0));
-    QTest::qWait(400);
+    // At rest: farther than before, and the same twice.
+    double last = 0;
+    QTRY_VERIFY(std::abs(std::exchange(last, middle()) - middle()) < 0.001 && last > off + 24);
     QVERIFY(middle() < off + 30);
     QVERIFY(!control->property("checked").toBool());
     release(from + QPoint(400, 0));
