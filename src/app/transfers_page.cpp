@@ -155,6 +155,7 @@ void TransfersPage::showFailures()
     request.name = u"TransferFailuresDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "What was not copied");
     request.fields = {{u"files"_s, {}, DialogField::Kind::Lines, lines.join(u"\n\n"_s)}};
+    request.fields.first().readOnly = true;
     request.minimumSize = QSize(560, 360);
     request.acceptText = QCoreApplication::translate("Muxora", "Try again");
     request.cancelText = QCoreApplication::translate("Muxora", "Close");

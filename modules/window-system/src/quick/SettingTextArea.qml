@@ -9,6 +9,7 @@ Basic.ScrollView {
     readonly property real unit: style.unit
     property alias text: area.text
     property alias placeholderText: area.placeholderText
+    property alias readOnly: area.readOnly
     readonly property alias editor: area
     property real minimumHeight: 54 * unit
     property real maximumHeight: 100 * unit

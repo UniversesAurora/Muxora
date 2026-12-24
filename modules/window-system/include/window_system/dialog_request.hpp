@@ -21,6 +21,7 @@ struct DialogField {
     QString suffix;               // Integer: a unit such as " px", only shown.
     QString emptyText;            // Integer: shown for the minimum, meaning none.
     QVector<QPair<QString, QVariant>> choices = {}; // Choice: how each is called, and its value.
+    bool readOnly = false; // Lines: to read, select and copy.
 };
 
 // A dialog over a window, shown by the presentation without blocking the

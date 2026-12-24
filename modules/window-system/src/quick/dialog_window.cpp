@@ -23,7 +23,7 @@ DialogWindow::DialogWindow(QWindow* owner, const Theme& theme, DialogRequest req
         for (const auto& [label, value] : field.choices) choices.append(QVariantMap{{"label", label}, {"value", value}});
         fields_.append(QVariantMap{{"id", field.id}, {"label", QString(field.label).remove(QLatin1Char('&'))},
             {"kind", kinds[int(field.kind)]}, {"value", field.value}, {"minimum", field.minimum}, {"maximum", field.maximum},
-            {"suffix", field.suffix}, {"emptyText", field.emptyText}, {"choices", choices}});
+            {"suffix", field.suffix}, {"emptyText", field.emptyText}, {"choices", choices}, {"readOnly", field.readOnly}});
         values_.insert(field.id, field.value);
     }
     auto* window = new QQuickWindow;

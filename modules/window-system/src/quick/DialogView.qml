@@ -24,8 +24,8 @@ Rectangle {
         + buttons.height + 12 * unit + 2 * margin
     readonly property real labelHeight: metrics.height + 4 * unit
     // Typing starts in the first field with its text selected, as in
-    // QInputDialog; without fields, on the accept button.
-    readonly property string firstId: dialog.fields.length ? dialog.fields[0].id : ""
+    // QInputDialog; without any to fill in, on the accept button.
+    readonly property string firstId: dialog.fields.find(field => !field.readOnly)?.id ?? ""
     function takeFocus(control) {
         if (control.objectName !== firstId) return
         // Several lines of text take the focus in their editor, not its frame.
@@ -156,6 +156,7 @@ Rectangle {
                     objectName: lineField.modelData.id
                     style: root.style
                     width: parent.width
+                    readOnly: lineField.modelData.readOnly
                     height: parent.height - (lineLabel.visible ? lineLabel.height + parent.spacing : 0)
                     text: lineField.modelData.value ?? ""
                     onTextChanged: root.dialog.setValue(lineField.modelData.id, text)
