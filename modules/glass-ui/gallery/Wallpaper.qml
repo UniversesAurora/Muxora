@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
-import QtQuick.Shapes
 
 // Something with colors, edges and small text for glass to lie over.
 Item {

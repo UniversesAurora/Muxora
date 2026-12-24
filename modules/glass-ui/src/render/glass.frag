@@ -81,9 +81,35 @@ vec3 merge(vec3 a, vec3 b, float reach)
     return vec3(nearer.x - k * h * h * h / 6.0, mix(b.yz, a.yz, a.x <= b.x ? 1.0 - share : share));
 }
 
+// A right angle with a round tip that flares out into the edge it stands on.
+vec3 withArrow(vec3 body, vec2 p)
+{
+    const float roundness = 2.0;
+    const float flare = 6.0;
+    vec2 across = vec2(-arrow.w, arrow.z);
+    vec2 local = p - arrow.xy;
+    float side = dot(local, across);
+    float depth = -dot(local, arrow.zw) - roundness * 1.4142136;
+    vec2 beyond = vec2(abs(side), -depth);
+    // Nearer to one of the two sides, or to the tip.
+    bool atSide = depth + abs(side) > 0.0;
+    float distance = (atSide ? (beyond.x + beyond.y) * 0.7071068 : length(beyond)) - roundness;
+    // It ends a little inside the body.
+    vec2 towards = arrow.xy - shapes[0].xy;
+    distance = max(distance, depth - (abs(dot(towards, arrow.zw)) - dot(shapes[0].zw, abs(arrow.zw))) - flare);
+    vec2 away = atSide ? vec2(side < 0.0 ? -0.7071068 : 0.7071068, 0.7071068) : vec2(side, -depth) / max(length(beyond), small);
+    vec3 pointer = vec3(distance, away.x * across + away.y * arrow.zw);
+    float h = max(flare - abs(body.x - distance), 0.0) / flare;
+    float share = 0.5 * h * h;
+    vec2 normal = mix(pointer.yz, body.yz, body.x <= distance ? 1.0 - share : share);
+    return vec3(min(body.x, distance) - flare * h * h * h / 6.0, normal);
+}
+
 vec3 field(vec2 p)
 {
     vec3 result = shapeField(p, shapes[0], shapes[1]);
+    if (arrow.z != 0.0 || arrow.w != 0.0)
+        result = withArrow(result, p);
     int count = int(effects.w);
     for (int index = 1; index < count; ++index)
         result = merge(shapeField(p, shapes[2 * index], shapes[2 * index + 1]), result, detail.w);

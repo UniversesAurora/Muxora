@@ -157,6 +157,16 @@ void Glass::setRadius(double radius)
     refresh();
 }
 
+void Glass::setArrowTip(const QVariant& tip)
+{
+    const auto next = tip.canConvert<QPointF>() ? std::optional(tip.toPointF()) : std::nullopt;
+    if (next == arrowTip_)
+        return;
+    arrowTip_ = next;
+    emit arrowTipChanged();
+    refresh();
+}
+
 void Glass::setGroup(GlassGroup* group)
 {
     if (group == group_)
@@ -258,7 +268,7 @@ void Glass::geometryChange(const QRectF& now, const QRectF& before)
 GlassShape Glass::shape() const
 {
     const double radius = radius_ < 0 ? std::min(width(), height()) / 2 : radius_;
-    return {group_ ? anchor_ : nullptr, size(), radius, motion_.light()};
+    return {group_ ? anchor_ : nullptr, size(), radius, motion_.light(), group_ ? std::nullopt : arrowTip_};
 }
 
 std::vector<GlassShape> Glass::shapes() const

@@ -1,19 +1,55 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import GlassUi
 
 Window {
     id: root
-    property string page: "materials"
-    property bool dark: false
+    property string page: "controls"
+    property string open: ""
 
     visible: true
     width: 1100
     height: 760
     title: "Glass Gallery"
 
-    MaterialsPage {
+    GlassBackdrop {
+        id: content
         anchors.fill: parent
-        visible: root.page === "materials"
-        dark: root.dark
+        Loader {
+            anchors.fill: parent
+            sourceComponent: root.page === "materials" ? materials : controls
+            Component {
+                id: materials
+                MaterialsPage {
+                    dark: GlassTheme.dark
+                    opaqueness: GlassTheme.opaqueness
+                }
+            }
+            Component {
+                id: controls
+                ControlsPage { open: root.open }
+            }
+        }
+    }
+
+    ToolGroup {
+        backdrop: content
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        buttonHeight: 32
+        ToolButton { text: "Controls"; checked: root.page === "controls"; onClicked: root.page = "controls" }
+        ToolButton { text: "Materials"; checked: root.page === "materials"; onClicked: root.page = "materials" }
+        ToolButton { text: "Dark"; checked: GlassTheme.dark; separated: true; onClicked: GlassTheme.dark = !GlassTheme.dark }
+        ToolButton {
+            text: "Tinted"
+            checked: GlassTheme.opaqueness > 0
+            onClicked: GlassTheme.opaqueness = GlassTheme.opaqueness > 0 ? 0 : 1
+        }
+        ToolButton {
+            text: "Still"
+            checked: GlassTheme.reduceMotion
+            onClicked: GlassTheme.reduceMotion = !GlassTheme.reduceMotion
+        }
     }
 }

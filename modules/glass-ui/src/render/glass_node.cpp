@@ -122,6 +122,14 @@ void GlassNode::preprocess()
             surface.uniforms.shapes[2 * count + 1] = {float(radius), circular(rect.width(), radius), circular(rect.height(), radius), 0};
             ++count;
             bounds |= rect;
+            surface.uniforms.arrow = {};
+            if (shape.arrowTip) {
+                const QPointF tip = *shape.arrowTip;
+                const float x = tip.x() < rect.left() ? -1 : tip.x() > rect.right() ? 1 : 0;
+                const float y = x != 0 ? 0 : tip.y() < rect.top() ? -1 : 1;
+                surface.uniforms.arrow = {float(tip.x()), float(tip.y()), x, y};
+                bounds |= QRectF(tip, QSizeF(1e-3, 1e-3));
+            }
         }
     }
     if (count > 0) {

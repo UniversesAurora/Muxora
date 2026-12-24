@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "motion/press_motion.hpp"
+#include "motion/slide_motion.hpp"
 
 #include <QTest>
 
@@ -16,6 +17,7 @@ private slots:
     void pressedGlass_growsAndComesBack();
     void pulledGlass_followsThePointerALittle();
     void lightOfAPress_staysUnderThePointer();
+    void slidingKnob_stretchesOnItsWayAndHasItsShapeBackWhenItStops();
 };
 
 void MotionTest::spring_isWhereItWouldBeAtAnyFrameRate_data()
@@ -120,6 +122,30 @@ void MotionTest::lightOfAPress_staysUnderThePointer()
     // A new press lights up where it is, not on a way from the last one.
     motion.press({30, 30});
     QCOMPARE(motion.light().position, QPointF(30, 30));
+}
+
+void MotionTest::slidingKnob_stretchesOnItsWayAndHasItsShapeBackWhenItStops()
+{
+    SlideMotion motion;
+    motion.setSize({26, 20});
+    const double frame = 1.0 / 120;
+    motion.advance(frame, {0, 10}, true);
+    QVERIFY(motion.settled());
+    double x = 0;
+    double widest = 1;
+    for (int count = 1; count <= 24; ++count) {
+        x += count; // ever faster
+        motion.advance(frame, {x, 10}, true);
+        widest = std::max(widest, motion.scale().x());
+    }
+    QVERIFY(widest > 1.01);
+    QVERIFY(!motion.settled());
+    // Still held, but the pointer stands still.
+    for (int count = 0; count < 600 && !motion.settled(); ++count)
+        motion.advance(frame, {x, 10}, true);
+    QVERIFY(motion.settled());
+    QCOMPARE(motion.scale(), QPointF(1, 1));
+    QCOMPARE(motion.translation(), QPointF(0, 0));
 }
 
 QTEST_APPLESS_MAIN(MotionTest)

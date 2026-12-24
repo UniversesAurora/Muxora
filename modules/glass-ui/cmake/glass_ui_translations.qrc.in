@@ -1,0 +1,4 @@
+<RCC>
+    <qresource prefix="/glass_ui/i18n">
+@glass_ui_catalog_qrc_entries@    </qresource>
+</RCC>

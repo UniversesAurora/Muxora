@@ -6,7 +6,7 @@ if(PROJECT_IS_TOP_LEVEL)
 endif()
 option(GLASS_UI_BUILD_TESTS "Build glass UI automated tests" ${BUILD_TESTING})
 option(GLASS_UI_BUILD_GALLERY "Build the program that shows every material and control" ON)
-find_package(Qt6 6.12 REQUIRED COMPONENTS Quick QuickTemplates2 ShaderTools)
+find_package(Qt6 6.12 REQUIRED COMPONENTS LinguistTools Quick QuickTemplates2 ShaderTools)
 # QRhi, to blur the background. Qt calls it private because it may change with
 # every version, which this project builds against anyway.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
@@ -23,7 +23,46 @@ target_include_directories(GlassUi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
 target_link_libraries(GlassUi PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate Qt6::QuickTemplates2)
 
 set(controls
-    src/controls/GlassBackdrop.qml)
+    src/controls/Alert.qml
+    src/controls/BusyIndicator.qml
+    src/controls/Button.qml
+    src/controls/Card.qml
+    src/controls/CardRow.qml
+    src/controls/CheckBox.qml
+    src/controls/ComboBox.qml
+    src/controls/Disclosure.qml
+    src/controls/FieldFrame.qml
+    src/controls/FocusRing.qml
+    src/controls/GlassBackdrop.qml
+    src/controls/GlassPanel.qml
+    src/controls/GlassTheme.qml
+    src/controls/ItemDelegate.qml
+    src/controls/Label.qml
+    src/controls/LensKnob.qml
+    src/controls/Mark.qml
+    src/controls/Menu.qml
+    src/controls/MenuFade.qml
+    src/controls/MenuItem.qml
+    src/controls/MenuList.qml
+    src/controls/MenuRow.qml
+    src/controls/MenuSeparator.qml
+    src/controls/Popover.qml
+    src/controls/ProgressBar.qml
+    src/controls/RadioButton.qml
+    src/controls/ScrollBar.qml
+    src/controls/SearchField.qml
+    src/controls/SegmentedControl.qml
+    src/controls/Sheet.qml
+    src/controls/Slider.qml
+    src/controls/SpinBox.qml
+    src/controls/Switch.qml
+    src/controls/TextArea.qml
+    src/controls/TextField.qml
+    src/controls/TextMenu.qml
+    src/controls/ToolButton.qml
+    src/controls/ToolGroup.qml
+    src/controls/ToolTip.qml)
+set_source_files_properties(src/controls/GlassTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 foreach(file IN LISTS controls)
     get_filename_component(name "${file}" NAME)
     set_source_files_properties("${file}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
@@ -38,14 +77,22 @@ qt_add_qml_module(GlassUi
     SOURCES
         src/items/backdrop_item.cpp
         src/items/backdrop_item.hpp
+        src/items/control_value.cpp
+        src/items/control_value.hpp
         src/items/glass_item.cpp
         src/items/glass_item.hpp
+        src/items/slide_transform.cpp
+        src/items/slide_transform.hpp
+        src/items/spring_value.cpp
+        src/items/spring_value.hpp
         src/material/color_matrix.cpp
         src/material/color_matrix.hpp
         src/material/glass_recipe.cpp
         src/material/glass_recipe.hpp
         src/motion/press_motion.cpp
         src/motion/press_motion.hpp
+        src/motion/slide_motion.cpp
+        src/motion/slide_motion.hpp
         src/motion/spring.cpp
         src/motion/spring.hpp
         src/motion/ticker.hpp
@@ -60,6 +107,27 @@ qt_add_shaders(GlassUi glass_ui_shaders
     PREFIX /glass-ui/shaders BASE src/render BATCHABLE GLSL "330"
     FILES src/render/glass.vert src/render/glass.frag src/render/soften.vert src/render/soften.frag
     OUTPUT_TARGETS glass_ui_shader_objects)
+
+# The controls have a few words of their own.
+set(glass_ui_translation_sources translations/glass_ui_en.ts translations/glass_ui_zh_CN.ts)
+qt_add_lrelease(TS_FILES ${glass_ui_translation_sources}
+    QM_FILES_OUTPUT_VARIABLE glass_ui_translation_files
+    LRELEASE_TARGET glass_ui_lrelease OPTIONS -nounfinished)
+set(glass_ui_catalog_qrc_entries "")
+foreach(catalog IN LISTS glass_ui_translation_files)
+    get_filename_component(catalog_name "${catalog}" NAME)
+    string(REPLACE "&" "&amp;" catalog_qrc_path "${catalog}")
+    string(REPLACE "<" "&lt;" catalog_qrc_path "${catalog_qrc_path}")
+    string(APPEND glass_ui_catalog_qrc_entries "        <file alias=\"${catalog_name}\">${catalog_qrc_path}</file>\n")
+endforeach()
+configure_file(cmake/glass_ui_translations.qrc.in
+    "${CMAKE_CURRENT_BINARY_DIR}/glass_ui_translations.qrc" @ONLY)
+qt_add_resources(glass_ui_translation_resource "${CMAKE_CURRENT_BINARY_DIR}/glass_ui_translations.qrc")
+target_sources(GlassUi PRIVATE ${glass_ui_translation_resource})
+add_dependencies(GlassUi glass_ui_lrelease)
+set(QT_I18N_SOURCE_LANGUAGE en)
+qt_add_lupdate(SOURCE_TARGETS GlassUi TS_FILES ${glass_ui_translation_sources}
+    LUPDATE_TARGET glass_ui_lupdate OPTIONS -no-obsolete -locations none -source-language en)
 
 if(MSVC)
     target_compile_options(GlassUi PRIVATE /W4 /permissive- /utf-8)

@@ -8,6 +8,7 @@
 #include <QMatrix4x4>
 #include <QSGGeometryNode>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace glass_ui {
@@ -34,6 +35,9 @@ struct GlassShape {
     QSizeF size;
     double radius = 0;
     PressMotion::Light light;
+    // For popovers: a pointer from the edge to this place outside. Only on a
+    // shape that is drawn alone.
+    std::optional<QPointF> arrowTip;
 };
 
 class GlassSurfaceMaterial;

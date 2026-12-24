@@ -26,6 +26,29 @@ Glass {                      // 玻璃放在它外面、上面
 - 背景里没画东西的地方，玻璃是半透明的一层，照样看得见更后面的内容。
 - 玻璃和它的背景必须在同一个窗口里，中间不能隔着 `layer.enabled`：隔着就找不到玻璃在背景的哪个位置。
 
+## 控件
+
+| 类别 | 控件 |
+| --- | --- |
+| 按钮 | `Button`、`ToolGroup` 里的 `ToolButton`、`Disclosure` |
+| 选择 | `CheckBox`、`RadioButton`、`Switch`、`SegmentedControl`、`ComboBox` |
+| 数值和进度 | `Slider`、`SpinBox`、`ProgressBar`、`BusyIndicator` |
+| 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
+| 列表和布局 | `ItemDelegate`、`ScrollBar`、`Card` 和 `CardRow` |
+| 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、`Popover`、`ToolTip`、`Alert`、`Sheet` |
+
+大多数是 Qt Quick Templates 的子类，属性和信号照旧，另外加了：
+
+- `controlSize`：`GlassTheme.Mini`、`Small`、`Regular`、`Large`，和 macOS 的四档对应。
+- `backdrop`：给了就是玻璃，不给就是普通的底色。按钮和弹出的东西都有。
+- `highlighted` 的按钮是回车会按下的那个，`destructive` 表示会删东西。
+
+深浅色、强调色、字体、玻璃的透明度和减弱动态效果都在单例 `GlassTheme` 里设一次，所有控件跟着变。
+
+控件自己的文字（文本菜单、搜索框）有中英文翻译，把 `glass_ui::translationCatalog()` 交给 `QTranslator` 装上。
+
+用户的操作不会解除程序给 `value`、`currentIndex` 写的绑定，设置改了控件会继续跟着变。新控件里改这类属性时用 `ControlValue.set()`，不要在 QML 里直接赋值。
+
 ## 怎么画
 
 背景只在有看得见的玻璃用它时才画进纹理。`BackdropTexture` 从它做出一串越来越模糊、每级缩小一半的纹理，同一个背景上的玻璃共用；背景没变就不重做。模糊多少就读哪一级，所以大半径的模糊和小的一样快，这也是 macOS 的做法，模糊核用的就是它的。

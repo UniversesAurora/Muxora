@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+pragma Singleton
+import QtQuick
+
+// What all controls have in common. The program may set the first block; the
+// rest follows from it. Colors are the ones macOS 27 computes for a window in
+// use, or for one that is not where the name says so.
+QtObject {
+    id: theme
+
+    enum Size { Mini, Small, Regular, Large }
+
+    property bool dark: Application.styleHints.colorScheme === Qt.Dark
+    property color accent: "#007aff"
+    // Of all Liquid Glass: 0 the clearest, 1 the most tinted.
+    property real opaqueness: 0
+    // Things fade where they would otherwise grow, swing or stretch.
+    property bool reduceMotion: false
+    property string fontFamily: Application.font.family
+
+    // Black over light, white over dark.
+    function ink(opacity: real): color { return dark ? Qt.rgba(1, 1, 1, opacity) : Qt.rgba(0, 0, 0, opacity) }
+    function bySize(size: int, mini: real, small: real, regular: real, large: real): real {
+        return size === GlassTheme.Regular ? regular : size === GlassTheme.Large ? large : size === GlassTheme.Small ? small : mini
+    }
+    function fontOf(size: int): font {
+        return Qt.font({ family: fontFamily, pixelSize: bySize(size, 9, 11, 13, 13) })
+    }
+    function heightOf(size: int): real { return bySize(size, 16, 20, 24, 28) }
+    // Of buttons and fields; the large ones are capsules.
+    function radiusOf(size: int): real { return bySize(size, 4, 5, 6, 14) }
+
+    readonly property color label: ink(0.847)
+    readonly property color secondaryLabel: ink(0.498)
+    readonly property color tertiaryLabel: ink(0.259)
+    readonly property color disabledLabel: ink(0.25)
+    readonly property color accentLabel: "white"
+    readonly property color destructive: dark ? "#ff4245" : "#ff383c"
+    readonly property color window: dark ? "#1e1f24" : "#ffffff"
+    readonly property color separator: ink(0.1)
+
+    readonly property color fill: ink(0.0756)         // buttons, segments
+    readonly property color trackFill: ink(0.098)     // sliders, switches, check boxes
+    readonly property color pressed: Qt.rgba(0, 0, 0, 0.098) // over any fill
+    readonly property real disabledFill: 0.5          // opacity
+    // Under the label of a glass button the pointer is over.
+    readonly property color glassHover: dark ? Qt.rgba(1, 1, 1, 0.0765) : Qt.rgba(0, 0, 0, 0.097)
+
+    readonly property color accentFill: Qt.tint(accent, ink(0.0245))
+    readonly property color inactiveSwitch: dark ? "#414244" : "#d3d3d3"
+    readonly property color inactiveSlider: dark ? "#535357" : "#c5c5c5"
+    readonly property color inactiveSegment: dark ? "#4a4b50" : "#cfcfcf"
+    readonly property color inactiveCheck: dark ? "#535456" : "#c1c1c1"
+
+    readonly property color field: dark ? Qt.rgba(0.0863, 0.0863, 0.0863, 0.85) : Qt.rgba(1, 1, 1, 0.85)
+    readonly property color fieldBorder: dark ? Qt.rgba(1, 1, 1, 0.0471) : Qt.rgba(0, 0, 0, 0.0784)
+    readonly property color selectedText: Qt.alpha(accent, dark ? 0.45 : 0.3)
+    readonly property color focusRing: Qt.alpha(accent, 0.5)
+
+    // Selected rows and highlighted menu items.
+    readonly property color selection: Qt.darker(accent, 1.18)
+    readonly property color inactiveSelection: ink(0.1)
+
+    // Panels where there is no glass.
+    readonly property color panel: dark ? "#2c2c2e" : "#f6f6f6"
+    readonly property color panelBorder: ink(dark ? 0.12 : 0.1)
+}

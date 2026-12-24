@@ -2,6 +2,7 @@
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QImage>
+#include <QMouseEvent>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QTimer>
@@ -14,22 +15,36 @@ int main(int argc, char* argv[])
     options.setApplicationDescription("Shows every material and control of GlassUi.");
     options.addHelpOption();
     options.addOptions({
-        {"page", "The page to open.", "name", "materials"},
+        {"page", "The page to open: controls or materials.", "name", "controls"},
+        {"open", "Opens a popup of the controls: menu, popover, alert, sheet, combo or tooltip.", "name"},
         {"dark", "Starts in dark mode."},
+        {"tinted", "Starts with the glass at its most opaque."},
+        {"hold", "Keeps the mouse button down at this place, given as x,y.", "place"},
         {"save", "Saves a picture of the window and quits.", "file"},
     });
     options.process(application);
 
     glass_ui::registerModule();
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"page", options.value("page")}, {"dark", options.isSet("dark")}});
+    auto* theme = engine.singletonInstance<QObject*>("GlassUi", "GlassTheme");
+    theme->setProperty("dark", options.isSet("dark"));
+    theme->setProperty("opaqueness", options.isSet("tinted") ? 1 : 0);
+    engine.setInitialProperties({{"page", options.value("page")}, {"open", options.value("open")}});
     engine.loadFromModule("GlassGallery", "Gallery");
     if (engine.rootObjects().isEmpty())
         return 1;
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+    if (options.isSet("hold")) {
+        const QStringList place = options.value("hold").split(',');
+        const QPointF point(place.value(0).toDouble(), place.value(1).toDouble());
+        QTimer::singleShot(200, window, [window, point] {
+            QMouseEvent press(QEvent::MouseButtonPress, point, window->mapToGlobal(point), Qt::LeftButton, Qt::LeftButton, {});
+            QCoreApplication::sendEvent(window, &press);
+        });
+    }
     if (options.isSet("save")) {
         // Long enough for everything that moves on opening to come to rest.
-        QTimer::singleShot(1000, &application, [&] {
-            auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QTimer::singleShot(1000, window, [&] {
             QCoreApplication::exit(window->grabWindow().save(options.value("save")) ? 0 : 1);
         });
     }

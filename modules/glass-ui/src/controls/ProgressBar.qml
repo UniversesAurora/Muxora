@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+import QtQuick
+import QtQuick.Templates as T
+
+T.ProgressBar {
+    id: control
+    implicitWidth: 160
+    implicitHeight: 8
+    background: Rectangle {
+        radius: height / 2
+        color: GlassTheme.ink(0.06)
+        border.width: 1
+        border.color: GlassTheme.ink(0.07)
+    }
+    contentItem: Item {
+        clip: control.indeterminate
+        Rectangle {
+            id: bar
+            property real sweep: 0
+            readonly property real length: control.indeterminate ? parent.width * 0.3 : control.visualPosition * parent.width
+            x: control.indeterminate ? sweep * (parent.width - length) : control.mirrored ? parent.width - length : 0
+            visible: length > 0
+            width: Math.max(height, length)
+            height: parent.height
+            radius: height / 2
+            color: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveSlider
+            SequentialAnimation on sweep {
+                running: control.indeterminate && control.visible
+                loops: Animation.Infinite
+                NumberAnimation { to: 1; duration: 900; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0; duration: 900; easing.type: Easing.InOutSine }
+            }
+        }
+    }
+}

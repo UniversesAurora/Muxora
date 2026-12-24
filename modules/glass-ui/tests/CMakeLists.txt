@@ -24,3 +24,11 @@ else()
     add_test(NAME glass-ui.glass COMMAND glass-ui-glass-test -o ${CMAKE_CURRENT_BINARY_DIR}/glass-results.txt,txt)
     set_tests_properties(glass-ui.glass PROPERTIES LABELS render)
 endif()
+
+# Nothing here depends on what is drawn.
+find_package(Qt6 6.12 REQUIRED COMPONENTS QuickTest)
+glass_ui_add_test(controls)
+target_link_libraries(glass-ui-controls-test PRIVATE Qt6::QuickTest)
+add_test(NAME glass-ui.controls COMMAND glass-ui-controls-test -o ${CMAKE_CURRENT_BINARY_DIR}/controls-results.txt,txt)
+set_tests_properties(glass-ui.controls PROPERTIES LABELS model
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")

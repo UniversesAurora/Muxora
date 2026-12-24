@@ -81,6 +81,8 @@ class Glass : public GlassSurface {
     QML_ELEMENT
     // Of the corners; a capsule by default.
     Q_PROPERTY(double radius READ radius WRITE setRadius RESET resetRadius NOTIFY radiusChanged FINAL)
+    // Where the pointer of a popover ends, outside the glass; null for none.
+    Q_PROPERTY(QVariant arrowTip READ arrowTip WRITE setArrowTip NOTIFY arrowTipChanged FINAL)
     // Draws this one together with others. Their materials are the group's.
     Q_PROPERTY(glass_ui::GlassGroup* group READ group WRITE setGroup NOTIFY groupChanged FINAL)
     // While true, the glass gives way under the pointer at `pressPoint`.
@@ -96,6 +98,8 @@ public:
     double radius() const { return radius_; }
     void setRadius(double radius);
     void resetRadius() { setRadius(-1); }
+    QVariant arrowTip() const { return arrowTip_ ? QVariant(*arrowTip_) : QVariant(); }
+    void setArrowTip(const QVariant& tip);
     GlassGroup* group() const { return group_; }
     void setGroup(GlassGroup* group);
     bool pressed() const { return pressed_; }
@@ -109,6 +113,7 @@ public:
 
 signals:
     void radiusChanged();
+    void arrowTipChanged();
     void groupChanged();
     void pressedChanged();
     void pressPointChanged();
@@ -127,6 +132,7 @@ private:
     void applyMotion();
 
     double radius_ = -1;
+    std::optional<QPointF> arrowTip_;
     QPointer<GlassGroup> group_;
     std::shared_ptr<Anchor> anchor_ = std::make_shared<Anchor>();
     bool pressed_ = false;
