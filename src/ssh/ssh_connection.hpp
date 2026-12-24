@@ -144,6 +144,7 @@ private:
     QString name_; // user@host, for questions and messages.
     std::shared_ptr<SshConnection> via_;
     std::optional<CommandSocket> command_; // Of ProxyCommand.
+    bool local_ = false; // The server is this computer, or what a port of it leads to.
     bool outwaited_ = false; // The server hung up while the user was asked.
     std::atomic<bool> lost_ = false;
     std::atomic<bool> full_ = false;

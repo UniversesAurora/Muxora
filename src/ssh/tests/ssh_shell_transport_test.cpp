@@ -324,6 +324,53 @@ private slots:
         QVERIFY(next.questions().isEmpty());
     }
 
+    void obeysTheListOfRevokedKeys_data()
+    {
+        QTest::addColumn<QByteArray>("list"); // Null: there is none.
+        QTest::addColumn<bool>("connects");
+        QTest::newRow("this key") << "# Lost\n" + QByteArray("KEY some comment\n") << false;
+        QTest::newRow("another") << QByteArray("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n") << true;
+        QTest::newRow("binary") << QByteArray("SSHKRL\n\0rest", 12) << false;
+        QTest::newRow("missing") << QByteArray() << false;
+    }
+    void obeysTheListOfRevokedKeys()
+    {
+        QFETCH(QByteArray, list);
+        QFETCH(bool, connects);
+        serve({"secret"});
+        Client first(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(first.output().contains("size"));
+        first.leave();
+        QFile known(directory_->filePath(u"known_hosts"_s));
+        QVERIFY(known.open(QIODevice::ReadOnly));
+        const QByteArray line = known.readLine().trimmed();
+        if (!list.isNull()) {
+            QFile file(directory_->filePath(u"revoked"_s));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(list.replace("KEY", line.mid(line.indexOf(' ') + 1)));
+        }
+        // Also when no other key of it would be looked at.
+        configure("NoHostAuthenticationForLocalhost yes\nRevokedHostKeys \"" + directory_->filePath(u"revoked"_s).toUtf8() + "\"\n");
+        Client next(target(), {QStringList{u"secret"_s}});
+        QTRY_VERIFY(next.ended() || next.output().contains("size"));
+        QCOMPARE(!next.ended(), connects);
+        QCOMPARE(server_->logins(), connects ? 2 : 1);
+    }
+
+    // But one with a name of its own is looked up by that.
+    void trustsThisComputerWhenTold()
+    {
+        serve({"secret"});
+        configure("NoHostAuthenticationForLocalhost yes\n");
+        Client client(target(), {QStringList{u"secret"_s}});
+        QTRY_VERIFY(client.output().contains("size"));
+        QVERIFY(!QFile::exists(directory_->filePath(u"known_hosts"_s)));
+        configure("NoHostAuthenticationForLocalhost yes\nHostKeyAlias other\n");
+        Client named(target(), {yes, QStringList{u"secret"_s}});
+        QTRY_VERIFY(named.output().contains("size"));
+        QCOMPARE(named.questions().size(), 2);
+    }
+
     void refusesWhenTheCommandFails()
     {
         serve({"secret"});

@@ -106,7 +106,7 @@
 
 **产出**：`src/ssh/openssh_backend`。
 
-**要点**：按 V0 设计第 6.3 节。先列出 libssh 做不到、而用户配置里会用到的选项，再决定要不要做。会话的编辑界面里可以勾选 X11 转发和是否受信任。
+**要点**：按 V0 设计第 6.3 节。需要它才能支持的只有几种登录方式：智能卡（`PKCS11Provider`）、安全密钥（`sk-` 密钥、`SecurityKeyProvider`）、公司里的 Kerberos 单点登录（`GSSAPIAuthentication`）和按主机登录（`HostbasedAuthentication`）。其余还没照做的选项不影响能不能连上，或者由 Muxora 自己的做法代替（例如 `ControlMaster` 对应共用连接）。先决定这几种要不要支持。会话的编辑界面里可以勾选 X11 转发和是否受信任。
 
 **验证**：X11 转发还没试过的：xterm、GTK 和 Qt 程序，剪贴板，键盘布局，多显示器和 DPI 变化。
 

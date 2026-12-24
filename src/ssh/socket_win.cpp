@@ -120,6 +120,14 @@ std::pair<Socket, Socket> socketPair()
     }
 }
 
+bool isLocal(Socket::Handle connected)
+{
+    sockaddr_storage peer{};
+    int size = sizeof(peer);
+    return getpeername(connected, reinterpret_cast<sockaddr*>(&peer), &size) == 0
+        && QHostAddress(reinterpret_cast<const sockaddr*>(&peer)).isLoopback();
+}
+
 Socket connectTcp(const QString& host, int port, const TcpOptions& options, const std::stop_token& stop, QString* error)
 {
     startWinsock();

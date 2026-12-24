@@ -56,6 +56,9 @@ struct TcpOptions {
 [[nodiscard]] Socket connectTcp(const QString& host, int port, const TcpOptions& options, const std::stop_token& stop,
                                 QString* error);
 
+// Whether the other side of a connection is on this computer.
+[[nodiscard]] bool isLocal(Socket::Handle connected);
+
 // Waits for others to connect. Empty: only from this computer; "*": from
 // everywhere. None, with an error, when it cannot at all addresses.
 [[nodiscard]] std::vector<Socket> listenAt(const QString& address, int port, QString* error);

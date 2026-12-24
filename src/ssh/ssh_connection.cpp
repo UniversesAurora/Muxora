@@ -100,6 +100,28 @@ Listed listed(const QByteArray& lines, const QString& host, ssh_key key)
     return result;
 }
 
+// Nothing when the file says nothing that can be read here.
+std::optional<bool> isRevoked(const QString& path, ssh_key key)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const QByteArray keys = file.readAll();
+    if (keys.startsWith("SSHKRL\n")) // The binary format, which libssh does not know.
+        return {};
+    for (const QByteArray& line : keys.split('\n')) {
+        const QByteArrayList words = line.simplified().split(' ');
+        ssh_key listed = nullptr;
+        if (words.size() < 2 || ssh_pki_import_pubkey_base64(words[1].constData(), ssh_key_type_from_name(words[0].constData()), &listed) != SSH_OK)
+            continue;
+        const bool same = ssh_key_cmp(key, listed, SSH_KEY_CMP_PUBLIC) == 0;
+        ssh_key_free(listed);
+        if (same)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 std::shared_ptr<SshConnection> SshConnection::open(const SshTarget& target, const SshConfig& config, const Login& login,
@@ -256,6 +278,8 @@ void SshConnection::configure(const SshTarget& target, const Login& login)
         if (option.second)
             set(*option.second, value);
     }
+    if (const int bits = config_.value("requiredrsasize").toInt())
+        ssh_options_set(session_, SSH_OPTIONS_RSA_MIN_SIZE, &bits);
     const QStringList limits = config_.words("rekeylimit");
     static const QRegularExpression amount(u"^(\\d+)([kmg]?)$"_s, QRegularExpression::CaseInsensitiveOption);
     if (const auto match = amount.match(limits.value(0)); match.hasMatch()) {
@@ -313,6 +337,8 @@ Socket SshConnection::connectDirectly(const SshTarget& target, const Login& logi
         Socket socket = connectTcp(config_.host(), config_.port(), options, login.stop, &error->text);
         if (!socket)
             *error = {QCoreApplication::translate("Muxora", "Could not connect to %1: %2").arg(config_.host(), error->text), true};
+        else
+            local_ = isLocal(socket.get());
         return socket;
     }
 
@@ -401,6 +427,20 @@ bool SshConnection::checkHostKey(const Login& login, QString* error, bool* decli
     ssh_string_free_char(written);
     ssh_clean_pubkey_hash(&hash);
 
+    bool revoked = false;
+    for (const QString& file : config_.words("revokedhostkeys")) {
+        const QString path = config_.expandPath(file);
+        const auto here = file == "none"_L1 ? std::optional(false) : isRevoked(path, key);
+        if (!here) { // As ssh does: any key could be in it.
+            *error = QCoreApplication::translate("Muxora", "The file of RevokedHostKeys could not be read, so nothing was sent to the server: %1").arg(QDir::toNativeSeparators(path));
+            return false;
+        }
+        revoked = revoked || *here;
+    }
+    // Often another server each time, behind a port that leads there.
+    if (!revoked && local_ && config_.enabled("nohostauthenticationforlocalhost", false) && config_.value("hostkeyalias").isEmpty())
+        return true;
+
     // libssh looks into one file of the user at a time.
     ssh_known_hosts_e known = SSH_KNOWN_HOSTS_NOT_FOUND;
     for (auto file = knownHosts_.crbegin(); file != knownHosts_.crend() && known != SSH_KNOWN_HOSTS_OK; ++file) {
@@ -412,7 +452,6 @@ bool SshConnection::checkHostKey(const Login& login, QString* error, bool* decli
     const QString alias = config_.value("hostkeyalias");
     const QString name = !alias.isEmpty() ? alias : config_.port() == 22 ? config_.host()
                                                   : u"[%1]:%2"_s.arg(config_.host()).arg(config_.port());
-    bool revoked = false;
     for (const QString& path : std::as_const(knownHosts_)) {
         QFile file(path);
         if (file.open(QIODevice::ReadOnly))

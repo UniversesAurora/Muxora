@@ -2144,6 +2144,10 @@ Closing ends these programs.</translation>
         <translation>%1 did not answer.</translation>
     </message>
     <message>
+        <source>The file of RevokedHostKeys could not be read, so nothing was sent to the server: %1</source>
+        <translation>The file of RevokedHostKeys could not be read, so nothing was sent to the server: %1</translation>
+    </message>
+    <message>
         <source>The command of KnownHostsCommand failed: %1</source>
         <translation>The command of KnownHostsCommand failed: %1</translation>
     </message>

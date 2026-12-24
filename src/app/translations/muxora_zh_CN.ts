@@ -2140,6 +2140,10 @@ Closing ends these programs.</source>
         <translation>%1 没有响应。</translation>
     </message>
     <message>
+        <source>The file of RevokedHostKeys could not be read, so nothing was sent to the server: %1</source>
+        <translation>读不出 RevokedHostKeys 指定的文件，所以没有向服务器发送任何内容：%1</translation>
+    </message>
+    <message>
         <source>The command of KnownHostsCommand failed: %1</source>
         <translation>KnownHostsCommand 指定的命令失败：%1</translation>
     </message>
