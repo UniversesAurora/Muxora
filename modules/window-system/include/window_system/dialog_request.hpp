@@ -40,7 +40,8 @@ struct DialogRequest {
     // no window of the program takes input.
     bool required = false;
     QSize minimumSize;       // In logical pixels; empty to fit the content.
-    // Whether the values can be accepted now; always when unset.
+    // Whether the values can be accepted now; always when unset. Like
+    // `problem` it only looks at them and must not change anything.
     std::function<bool(const QVariantMap& values)> acceptable;
     // What is wrong with them, shown beside the buttons. They cannot be
     // accepted until it is empty.

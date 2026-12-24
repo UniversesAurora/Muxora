@@ -49,12 +49,13 @@ public:
     QString acceptText() const;
     QString cancelText() const;
     bool cancellable() const { return request_.cancellable && !request_.required; }
-    QQuickWindow* window() const;
-
     Q_INVOKABLE void setValue(const QString& id, const QVariant& value);
     Q_INVOKABLE void accept();
     Q_INVOKABLE void reject();
+    void show();
     void raise();
+    // Ends it because the workspace goes away, perhaps by what accepting did.
+    void abandon();
 
 signals:
     void valuesChanged();
@@ -72,6 +73,7 @@ private:
     QQuickItem* content_ = nullptr;
     QPointer<QQuickItem> shade_; // in the owner
     bool done_ = false;
+    bool finishing_ = false; // finish() is still on the stack
 };
 
 // The Quick workspace's dialogs, over its windows.

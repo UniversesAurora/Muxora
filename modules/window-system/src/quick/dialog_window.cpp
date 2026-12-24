@@ -32,6 +32,14 @@ QQuickItem* shadeOver(QWindow* owner)
     return shade;
 }
 
+// The list of a pop-up button leaves the focus with the button, and is the
+// one that Enter and Esc are for.
+bool listOpen(const QQuickItem* item)
+{
+    const auto* popup = item ? item->property("popup").value<QObject*>() : nullptr;
+    return popup && popup->property("visible").toBool();
+}
+
 } // namespace
 
 DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<void()> finished, QObject* parent)
@@ -88,8 +96,12 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
     connect(window, &QWindow::visibleChanged, this, [this](bool visible) { if (!visible) reject(); });
     if (owner) connect(owner, &QObject::destroyed, this, &DialogWindow::reject);
     window->installEventFilter(this);
-    window->show();
-    window->requestActivate();
+}
+
+void DialogWindow::show()
+{
+    window_->show();
+    raise();
 }
 
 DialogWindow::~DialogWindow()
@@ -97,7 +109,18 @@ DialogWindow::~DialogWindow()
     // The view goes while the dialog it reads is still whole.
     delete window_.data();
     if (shade_) shade_->setProperty("open", false);
-    if (finished_) finished_();
+    if (const auto finished = std::exchange(finished_, nullptr)) finished();
+}
+
+void DialogWindow::abandon()
+{
+    if (!finishing_) {
+        delete this;
+        return;
+    }
+    // A button of it still handles its click. finish() deletes it later.
+    setParent(nullptr);
+    if (const auto finished = std::exchange(finished_, nullptr)) finished();
 }
 
 bool DialogWindow::question() const
@@ -124,7 +147,6 @@ QString DialogWindow::cancelText() const
 {
     return request_.cancelText.isEmpty() ? QCoreApplication::translate("WindowSystem", "Cancel") : request_.cancelText;
 }
-QQuickWindow* DialogWindow::window() const { return window_; }
 
 void DialogWindow::setValue(const QString& id, const QVariant& value)
 {
@@ -154,14 +176,15 @@ void DialogWindow::raise()
 void DialogWindow::finish(bool accepted)
 {
     if (done_) return;
-    done_ = true;
-    const QPointer<DialogWindow> self(this);
+    done_ = finishing_ = true;
     if (window_) window_->hide();
     if (shade_) shade_->setProperty("open", false);
     // The window is gone first, so what accepting does (a script that opens
     // or activates windows) is not undone by the owner taking focus back.
-    if (accepted && request_.accepted) request_.accepted(values_);
-    if (self) deleteLater();
+    // Without `finished_` hiding the window made the workspace go away.
+    if (accepted && finished_ && request_.accepted) request_.accepted(values_);
+    finishing_ = false;
+    deleteLater();
 }
 
 bool DialogWindow::eventFilter(QObject* watched, QEvent* event)
@@ -170,7 +193,7 @@ bool DialogWindow::eventFilter(QObject* watched, QEvent* event)
         event->ignore();
         return true;
     }
-    if (watched == window_ && event->type() == QEvent::KeyPress) {
+    if (watched == window_ && event->type() == QEvent::KeyPress && !listOpen(window_->activeFocusItem())) {
         auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
             if (request_.required) return true;
@@ -196,7 +219,7 @@ QuickDialogs::QuickDialogs(QObject* owner, std::function<QWindow*(WindowId)> win
 QuickDialogs::~QuickDialogs()
 {
     const auto dialogs = dialogs_;
-    for (const auto& dialog : dialogs) delete dialog.data();
+    for (const auto& dialog : dialogs) if (dialog) dialog->abandon();
 }
 
 void QuickDialogs::open(quint64 id, WindowId window, const DialogRequest& request, std::function<void()> finished)
@@ -206,6 +229,7 @@ void QuickDialogs::open(quint64 id, WindowId window, const DialogRequest& reques
         finished();
     }, owner_);
     dialogs_.insert(id, dialog);
+    dialog->show();
 }
 
 void QuickDialogs::close(quint64 id) { if (auto* dialog = dialogs_.value(id).data()) dialog->reject(); }

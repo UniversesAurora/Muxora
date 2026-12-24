@@ -5,7 +5,8 @@ import GlassUi
 
 // The content of a dialog that is a sheet: title and text, the fields as rows
 // of a card, those of several lines below it, which share the height left
-// over, and the buttons. The buttons stay in sight when the rest scrolls.
+// over if it is more than they need, and the buttons. The buttons stay in
+// sight when the rest scrolls.
 FocusScope {
     id: root
     required property DialogWindow dialog
@@ -15,15 +16,17 @@ FocusScope {
     readonly property real margin: 20 * unit
     readonly property var rows: dialog.fields.filter(field => field.kind !== "lines")
     readonly property var lines: dialog.fields.filter(field => field.kind === "lines")
+    readonly property real linesHeight: lines.length * 130 * unit // that they need
     implicitWidth: Math.max(440 * unit, buttons.implicitWidth + 2 * margin)
-    implicitHeight: margin + top.height + (lines.length ? lines.length * 130 * unit : 0) + 16 * unit + buttons.height + margin
+    implicitHeight: margin + top.height + linesHeight + 16 * unit + buttons.height + margin
 
     Flickable {
         id: fields
         objectName: "DialogFields"
         width: parent.width
-        height: Math.min(contentHeight, buttons.y - 16 * root.unit)
-        contentHeight: root.margin + top.height
+        height: Math.min(contentHeight, room)
+        readonly property real room: buttons.y - 16 * root.unit
+        contentHeight: root.margin + top.height + area.height
         interactive: contentHeight > height
         clip: interactive
         boundsBehavior: Flickable.StopAtBounds
@@ -33,7 +36,7 @@ FocusScope {
         onHeightChanged: showFocused()
         function showFocused() {
             let entry = focused
-            while (entry && !(entry instanceof CardRow)) entry = entry.parent
+            while (entry && !(entry instanceof CardRow) && entry.parent !== area) entry = entry.parent
             if (!entry) return
             const y = entry.mapToItem(contentItem, 0, 0).y
             contentY = Math.min(Math.max(contentY, y + entry.height - height), y)
@@ -84,35 +87,35 @@ FocusScope {
                 }
             }
         }
-    }
-    Column {
-        id: area
-        x: root.margin
-        y: fields.contentHeight
-        width: root.width - 2 * x
-        height: buttons.y - 16 * root.unit - y
-        visible: root.lines.length > 0
-        Repeater {
-            model: root.lines
-            delegate: Item {
-                id: part
-                required property var modelData
-                width: area.width
-                height: area.height / root.lines.length
-                Label {
-                    id: label
-                    y: 10 * root.unit
-                    width: parent.width
-                    height: text.length > 0 ? implicitHeight : 0
-                    text: part.modelData.label
-                }
-                DialogField {
-                    dialog: root.dialog
-                    field: part.modelData
-                    y: label.y + label.height + (label.height > 0 ? 6 * root.unit : 0)
-                    width: parent.width
-                    height: parent.height - y
-                    onReady: control => root.ready(control)
+        Column {
+            id: area
+            x: root.margin
+            y: root.margin + top.height
+            width: root.width - 2 * x
+            height: root.lines.length ? Math.max(root.linesHeight, fields.room - y) : 0
+            visible: root.lines.length > 0
+            Repeater {
+                model: root.lines
+                delegate: Item {
+                    id: part
+                    required property var modelData
+                    width: area.width
+                    height: area.height / root.lines.length
+                    Label {
+                        id: label
+                        y: 10 * root.unit
+                        width: parent.width
+                        height: text.length > 0 ? implicitHeight : 0
+                        text: part.modelData.label
+                    }
+                    DialogField {
+                        dialog: root.dialog
+                        field: part.modelData
+                        y: label.y + label.height + (label.height > 0 ? 6 * root.unit : 0)
+                        width: parent.width
+                        height: parent.height - y
+                        onReady: control => root.ready(control)
+                    }
                 }
             }
         }

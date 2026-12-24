@@ -7,9 +7,11 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <window_system/localization.hpp>
+#include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include <memory>
 
 using namespace window_system;
 using namespace quick_menu_test;
@@ -226,6 +228,72 @@ private slots:
         QCOMPARE(accepted.toInt(), 3);
     }
 
+    // While the list of a choice is open, the keys are for it.
+    void anOpenListTakesEnterAndEscape_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<QString>("shown");
+        QTest::newRow("Enter chooses") << int(Qt::Key_Return) << QStringLiteral("Three");
+        QTest::newRow("Esc closes it") << int(Qt::Key_Escape) << QStringLiteral("Two");
+    }
+
+    void anOpenListTakesEnterAndEscape()
+    {
+        QFETCH(int, key);
+        QFETCH(QString, shown);
+        Workspace w;
+        QVERIFY(w.show());
+        DialogRequest request;
+        request.name = QStringLiteral("ChoiceDialog");
+        request.fields = {{.id = QStringLiteral("what"), .label = QStringLiteral("What"), .kind = DialogField::Kind::Choice, .value = 2,
+                           .choices = {{QStringLiteral("One"), 1}, {QStringLiteral("Two"), 2}, {QStringLiteral("Three"), 3}}}};
+        QVERIFY(w.manager.openDialog(w.window, request));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("ChoiceDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        auto* field = namedItem(dialog->contentItem(), QStringLiteral("what"));
+        QTRY_VERIFY(field->hasActiveFocus());
+        auto* list = field->property("popup").value<QObject*>();
+        const auto press = [&](int which) { QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key(which)); };
+        press(Qt::Key_Space);
+        QTRY_VERIFY(list->property("opened").toBool());
+        press(Qt::Key_Down);
+        press(key);
+        QTRY_VERIFY(!list->property("visible").toBool());
+        QVERIFY(dialogWindow(QStringLiteral("ChoiceDialog")));
+        QCOMPARE(field->property("displayText").toString(), shown);
+    }
+
+    // As a command that closes the program does.
+    void acceptingMayEndTheWorkspace_data()
+    {
+        QTest::addColumn<bool>("click");
+        QTest::newRow("button") << true;
+        QTest::newRow("Enter") << false;
+    }
+
+    void acceptingMayEndTheWorkspace()
+    {
+        QFETCH(bool, click);
+        auto w = std::make_unique<Workspace>();
+        QVERIFY(w->show());
+        int finished = 0;
+        DialogRequest request;
+        request.name = QStringLiteral("LastDialog");
+        request.title = QStringLiteral("Close?");
+        request.accepted = [&](const QVariantMap&) { w.reset(); };
+        request.finished = [&] { ++finished; };
+        QVERIFY(w->manager.openDialog(w->window, std::move(request)));
+        QPointer<QQuickWindow> dialog;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("LastDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        if (click) QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(namedItem(dialog->contentItem(), QStringLiteral("DialogAccept"))));
+        else QTest::keyClick(dialog, Qt::Key_Return);
+        QVERIFY(!w);
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(finished, 1);
+    }
+
     // Several lines take the height left over; Enter starts a line and
     // Ctrl+Enter accepts. Raising works while it is open only.
     void moreThanFitsOnTheScreenScrolls()
@@ -236,6 +304,7 @@ private slots:
         request.name = QStringLiteral("LongDialog");
         for (int i = 0; i < 100; ++i)
             request.fields << DialogField{QString::number(i), QStringLiteral("Field"), DialogField::Kind::Text, QString()};
+        request.fields << DialogField{QStringLiteral("lines"), QStringLiteral("Lines"), DialogField::Kind::Lines, QString()};
         QVariantMap entered;
         request.accepted = [&](const QVariantMap& values) { entered = values; };
         QVERIFY(w.manager.openDialog(w.window, std::move(request)));
@@ -256,6 +325,8 @@ private slots:
         last->forceActiveFocus(Qt::TabFocusReason);
         QVERIFY(inSight(QStringLiteral("99")));
         QTest::keyClick(dialog, 'x');
+        namedItem(dialog->contentItem(), QStringLiteral("lines"))->property("editor").value<QQuickItem*>()->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(inSight(QStringLiteral("lines")));
         QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(accept));
         QCOMPARE(entered.value(QStringLiteral("99")).toString(), QStringLiteral("x"));
     }
