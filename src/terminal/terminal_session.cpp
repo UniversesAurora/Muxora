@@ -183,11 +183,11 @@ void TerminalSession::start(const Size& size)
         beginLogin({}); // Not from this text, but from what the server writes.
         terminal_->write(retrying_ ? statusLine(text) : plainOutput(text + u'\n'));
     };
-    callbacks.opened = [this, connection, over = connection > 1 || showsEarlier_] {
+    callbacks.opened = [this, connection, over = connection > 1 || showsEarlier_, script = loginScript_] {
         // An empty screen, while what earlier programs wrote can be scrolled to.
         terminal_->write(over ? "\x1b[22J\x1b[H" : "\x1b[H\x1b[2J");
         retrying_ = false;
-        beginLogin(loginScript_);
+        beginLogin(script);
         QMetaObject::invokeMethod(this, [this, connection] {
             if (connection != connection_)
                 return;
@@ -343,6 +343,7 @@ void TerminalSession::leave()
         const std::lock_guard lock(transportMutex_);
         over = std::move(transport_);
     }
+    over.reset(); // Now, as it may still be writing to the terminal.
     if (!retrying_) {
         // A program that was cut off leaves its modes behind: the other
         // screen, reports of mouse, focus and keys, a hidden cursor.
