@@ -1,0 +1,685 @@
+#include "transfer_queue.hpp"
+
+#include <QJsonObject>
+#include <map>
+
+using namespace Qt::StringLiterals;
+
+namespace muxora {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+using namespace std::chrono_literals;
+
+constexpr auto refreshEvery = 200ms;
+constexpr auto speedOver = 3s;
+constexpr auto graceAtEnd = 2s; // To write down how far it got.
+
+QString encoded(const FilePath& path)
+{
+    return QString::fromLatin1(path.bytes.toPercentEncoding("/ "));
+}
+
+FilePath decoded(const QJsonValue& value)
+{
+    return {QByteArray::fromPercentEncoding(value.toString().toLatin1())};
+}
+
+} // namespace
+
+struct TransferQueue::Item {
+    struct Running {
+        FilePath file;
+        std::atomic<quint64> bytes = 0;
+    };
+
+    quint64 id = 0;
+    std::shared_ptr<FilePlace> source;
+    std::shared_ptr<FilePlace> target;
+    FilePath from;
+    int roots = 1;
+    FilePath to;
+    WhenExists whenExists = WhenExists::Ask;
+    bool keepTimes = true;
+
+    std::deque<Task> tasks; // Those of a folder come before what follows it.
+    std::deque<Task> asking;
+    std::deque<Task> failed;
+    std::list<std::shared_ptr<Running>> running;
+    std::stop_source stop;
+    bool paused = false;
+    bool broken = false; // It cannot go on by itself.
+    bool cancelled = false;
+    QString text;
+    RetryWaits waits;
+    std::optional<Clock::time_point> retryAt;
+
+    quint64 bytes = 0; // Of files that are done.
+    quint64 allBytes = 0;
+    qint64 files = 0;
+    qint64 allFiles = 0;
+    qint64 skipped = 0;
+    std::atomic<qint64> moved = 0; // Now and before, for the speed.
+    std::deque<std::pair<Clock::time_point, qint64>> samples;
+
+    [[nodiscard]] bool over() const { return tasks.empty() && asking.empty() && running.empty(); }
+};
+
+struct TransferQueue::Work {
+    std::shared_ptr<Item> item;
+    Task task;
+    std::stop_token stop;
+    std::shared_ptr<Item::Running> running;
+    std::vector<Task> found; // In a folder.
+    bool cannotOpen = false; // One of the places.
+};
+
+// One of the threads, with the connections it uses.
+class TransferQueue::Worker {
+public:
+    explicit Worker(TransferQueue& queue)
+        : queue_(queue)
+    {
+    }
+
+    void run(const std::stop_token& stop)
+    {
+        std::unique_lock lock(queue_.mutex_);
+        while (!stop.stop_requested()) {
+            if (std::optional<Work> work = queue_.takeWork()) {
+                lock.unlock();
+                FileError error;
+                const FileCopy::Result result = perform(*work, &error);
+                if (error.kind == FileError::Kind::Lost)
+                    open_.clear();
+                lock.lock();
+                queue_.settle(*work, result, error);
+            } else if (queue_.running_ == 0 && !open_.empty()) {
+                lock.unlock();
+                open_.clear(); // Which may take a moment.
+                lock.lock();
+            } else {
+                Clock::time_point until = Clock::now() + 1h;
+                for (const auto& item : queue_.items_)
+                    until = std::min(until, item->retryAt.value_or(until));
+                queue_.changed_.wait_until(lock, stop, until, [&, seen = queue_.changes_] { return queue_.changes_ != seen; });
+            }
+        }
+    }
+
+private:
+    FileSystem* open(const std::shared_ptr<FilePlace>& place, Work& work, FileError* error)
+    {
+        std::shared_ptr<FileSystem>& files = open_[place];
+        if (!files) {
+            files = place->openForTransfer(work.stop, error);
+            if (files) {
+                const std::scoped_lock lock(queue_.mutex_);
+                std::erase_if(queue_.open_, [](const auto& old) { return old.expired(); });
+                queue_.open_.push_back(files);
+                work.item->waits.opened();
+            } else {
+                open_.erase(place);
+                work.cannotOpen = error->kind != FileError::Kind::Lost;
+                return nullptr;
+            }
+        }
+        return files.get();
+    }
+
+    FileCopy::Result perform(Work& work, FileError* error)
+    {
+        Item& item = *work.item;
+        FileCopy& copy = work.task.copy;
+        FileSystem* const target = open(item.target, work, error);
+        FileSystem* const source = target && !item.cancelled ? open(item.source, work, error) : nullptr;
+        if (target && item.cancelled) {
+            target->remove(copy.partPath(), false, error);
+            return FileCopy::Result::Done;
+        }
+        if (!source)
+            return work.stop.stop_requested() ? FileCopy::Result::Stopped : FileCopy::Result::Failed;
+        if (work.task.kind == Task::Kind::Root) {
+            const std::optional<FileInfo> info = source->stat(copy.from, true, error);
+            if (!info)
+                return FileCopy::Result::Failed;
+            work.task.kind = info->kind == FileInfo::Kind::Directory ? Task::Kind::Directory : Task::Kind::File;
+            work.task.size = info->size;
+            copy.to = copy.to.child(target->nameFor(copy.from.name()));
+            if (work.task.kind == Task::Kind::File) {
+                const std::scoped_lock lock(queue_.mutex_);
+                ++item.allFiles;
+                item.allBytes += info->size;
+            }
+        }
+        return work.task.kind == Task::Kind::Directory ? enter(work, *source, *target, error) : move(work, *source, *target, error);
+    }
+
+    // Makes a folder, and finds out what goes into it.
+    static FileCopy::Result enter(Work& work, FileSystem& source, FileSystem& target, FileError* error)
+    {
+        const FileCopy& folder = work.task.copy;
+        if (work.item->source->id() == work.item->target->id()
+            && (folder.to == folder.from || folder.to.bytes.startsWith(folder.from.child({}).bytes))) {
+            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "A folder cannot be copied into itself.")};
+            return FileCopy::Result::Failed;
+        }
+        if (!target.makeDirectory(folder.to, error)) {
+            if (error->kind != FileError::Kind::Exists)
+                return FileCopy::Result::Failed;
+            const FileError exists = *error;
+            const std::optional<FileInfo> there = target.stat(folder.to, true, error);
+            if (!there)
+                return FileCopy::Result::Failed;
+            if (there->kind != FileInfo::Kind::Directory) {
+                *error = exists;
+                return FileCopy::Result::Failed;
+            }
+        }
+        const bool listed = source.list(folder.from, [&](const QList<FileInfo>& part) {
+            for (const FileInfo& info : part) {
+                Task task;
+                task.kind = info.kind == FileInfo::Kind::Directory ? Task::Kind::Directory : Task::Kind::File;
+                task.copy.from = folder.from.child(info.name);
+                task.copy.to = folder.to.child(target.nameFor(info.name));
+                task.size = info.kind == FileInfo::Kind::File ? info.size : 0;
+                work.found.push_back(std::move(task));
+            }
+            return !work.stop.stop_requested();
+        }, error);
+        if (listed && !work.stop.stop_requested())
+            return FileCopy::Result::Done;
+        work.found.clear();
+        return listed ? FileCopy::Result::Stopped : FileCopy::Result::Failed;
+    }
+
+    FileCopy::Result move(Work& work, FileSystem& source, FileSystem& target, FileError* error)
+    {
+        Item& item = *work.item;
+        FileCopy::Options options;
+        options.keepTimes = item.keepTimes;
+        options.moves = [&](qint64 bytes) {
+            if (item.target->isServer())
+                queue_.upload_.take(bytes, work.stop);
+            if (item.source->isServer())
+                queue_.download_.take(bytes, work.stop);
+            item.moved += bytes;
+        };
+        options.progress = [&](quint64 done, quint64) {
+            work.running->bytes = done;
+            queue_.tell();
+        };
+        return work.task.copy.run(source, target, options, work.stop, error);
+    }
+
+    TransferQueue& queue_;
+    std::map<std::shared_ptr<FilePlace>, std::shared_ptr<FileSystem>> open_;
+};
+
+TransferQueue::TransferQueue(QObject* parent)
+    : QObject(parent)
+{
+    refresh_.setInterval(refreshEvery);
+    refresh_.setSingleShot(true);
+    connect(&refresh_, &QTimer::timeout, this, &TransferQueue::refresh);
+}
+
+TransferQueue::~TransferQueue()
+{
+    stop();
+}
+
+void TransferQueue::setThreads(int count)
+{
+    {
+        const std::scoped_lock lock(mutex_);
+        wanted_ = count;
+        ++changes_;
+    }
+    changed_.notify_all();
+    while (int(threads_.size()) < count)
+        threads_.emplace_back([this](const std::stop_token& stop) { Worker(*this).run(stop); });
+}
+
+void TransferQueue::setLimits(qint64 uploadPerSecond, qint64 downloadPerSecond)
+{
+    upload_.set(uploadPerSecond);
+    download_.set(downloadPerSecond);
+}
+
+void TransferQueue::setRetries(std::function<bool(const FilePlace&, int)> retries)
+{
+    const std::scoped_lock lock(mutex_);
+    retries_ = std::move(retries);
+}
+
+std::optional<TransferQueue::Work> TransferQueue::takeWork()
+{
+    if (running_ >= wanted_)
+        return {};
+    const auto now = Clock::now();
+    for (const auto& item : items_) {
+        if (item->tasks.empty() || (!item->cancelled && (paused_ || item->paused || item->broken)))
+            continue;
+        if (item->retryAt && *item->retryAt > now)
+            continue;
+        item->retryAt.reset();
+        Work work{item, std::move(item->tasks.front()), item->stop.get_token(), std::make_shared<Item::Running>()};
+        item->tasks.pop_front();
+        work.running->file = work.task.copy.from;
+        item->running.push_back(work.running);
+        ++running_;
+        tell();
+        return work;
+    }
+    return {};
+}
+
+void TransferQueue::settle(Work& work, FileCopy::Result result, const FileError& error)
+{
+    Item& item = *work.item;
+    item.running.remove(work.running);
+    --running_;
+    const bool file = work.task.kind == Task::Kind::File;
+    switch (result) {
+    case FileCopy::Result::Done:
+        if (file && !item.cancelled) {
+            ++item.files;
+            item.bytes += work.task.size;
+        }
+        for (Task& found : work.found) {
+            found.copy.whenExists = item.whenExists;
+            item.allFiles += found.kind == Task::Kind::File;
+            item.allBytes += found.size;
+        }
+        // Files before folders: so there are fewer folders to remember.
+        std::ranges::stable_partition(work.found, [](const Task& task) { return task.kind == Task::Kind::File; });
+        item.tasks.insert(item.tasks.begin(), std::move_iterator(work.found.begin()), std::move_iterator(work.found.end()));
+        break;
+    case FileCopy::Result::Skipped:
+        ++item.skipped;
+        item.bytes += work.task.size;
+        break;
+    case FileCopy::Result::Exists:
+        // Another answer may have been given for all meanwhile.
+        (item.whenExists == WhenExists::Ask ? item.asking : item.tasks).push_back(std::move(work.task));
+        if (item.whenExists != WhenExists::Ask)
+            item.tasks.back().copy.whenExists = item.whenExists;
+        break;
+    case FileCopy::Result::Stopped:
+        item.tasks.push_front(std::move(work.task));
+        break;
+    case FileCopy::Result::Failed:
+        if (error.kind != FileError::Kind::Lost && !work.cannotOpen) {
+            if (item.text.isEmpty())
+                item.text = error.text;
+            work.task.error = error.text;
+            item.failed.push_back(std::move(work.task));
+            break;
+        }
+        item.tasks.push_front(std::move(work.task));
+        // Several threads notice it when a connection is lost.
+        if (item.retryAt || item.broken)
+            break;
+        item.text = error.text;
+        if (const int seconds = item.waits.next(); !work.cannotOpen && retries_(item.source->isServer() ? *item.source : *item.target, item.waits.tries()))
+            item.retryAt = Clock::now() + std::chrono::seconds(seconds);
+        else
+            item.broken = true;
+        break;
+    }
+    if (item.cancelled)
+        interrupt(item);
+    settleEnd(item);
+}
+
+void TransferQueue::settleEnd(Item& item)
+{
+    if (item.over()) {
+        if (item.cancelled)
+            std::erase_if(items_, [&](const auto& other) { return other.get() == &item; });
+        else
+            emit finished(item.id);
+    }
+    ++changes_;
+    changed_.notify_all();
+    tell();
+}
+
+// Whatever is under way comes back into the list soon.
+void TransferQueue::interrupt(Item& item)
+{
+    item.stop.request_stop();
+    item.stop = std::stop_source();
+    if (!item.cancelled)
+        return;
+    // Only what is to be cleaned up is left; not where that means a login.
+    std::ranges::move(item.asking, std::back_inserter(item.tasks));
+    std::ranges::move(item.failed, std::back_inserter(item.tasks));
+    item.asking.clear();
+    item.failed.clear();
+    std::erase_if(item.tasks, [&](const Task& task) { return !task.copy.part || item.broken || item.retryAt; });
+}
+
+std::shared_ptr<TransferQueue::Item> TransferQueue::find(quint64 id) const
+{
+    const auto found = std::ranges::find_if(items_, [&](const auto& item) { return item->id == id; });
+    return found == items_.end() ? nullptr : *found;
+}
+
+quint64 TransferQueue::add(const Request& request)
+{
+    const std::scoped_lock lock(mutex_);
+    const auto item = std::make_shared<Item>();
+    item->id = ++lastId_;
+    item->source = request.source;
+    item->target = request.target;
+    item->from = request.from.first();
+    item->roots = int(request.from.size());
+    item->to = request.to;
+    item->whenExists = request.whenExists;
+    item->keepTimes = request.keepTimes;
+    for (const FilePath& from : request.from)
+        item->tasks.push_back({Task::Kind::Root, {from, request.to, request.whenExists}});
+    items_.push_back(item);
+    ++changes_;
+    changed_.notify_all();
+    tell();
+    return item->id;
+}
+
+TransferQueue::State TransferQueue::state(const Item& item) const
+{
+    if (item.over())
+        return item.failed.empty() ? State::Done : State::Failed;
+    if (item.paused || paused_)
+        return State::Paused;
+    if (item.broken)
+        return State::Failed;
+    if (!item.running.empty())
+        return State::Running;
+    if (item.retryAt)
+        return State::Retrying;
+    return item.tasks.empty() ? State::Asking : State::Waiting;
+}
+
+TransferQueue::Status TransferQueue::status(const Item& item) const
+{
+    Status status;
+    status.id = item.id;
+    status.state = state(item);
+    status.from = item.from;
+    status.roots = item.roots;
+    status.to = item.to;
+    status.upload = item.target->isServer();
+    status.bytes = item.bytes;
+    for (const auto& running : item.running) {
+        status.bytes += running->bytes;
+        status.current = running->file;
+    }
+    status.allBytes = item.allBytes;
+    const auto unknown = [](const Task& task) { return task.kind != Task::Kind::File; };
+    status.counting = std::ranges::any_of(item.tasks, unknown);
+    status.files = item.files;
+    status.allFiles = item.allFiles;
+    status.skipped = item.skipped;
+    status.failed = qint64(item.failed.size());
+    status.text = item.text;
+    if (status.state == State::Running && item.samples.size() > 1) {
+        const auto& [since, before] = item.samples.front();
+        const auto& [now, moved] = item.samples.back();
+        status.bytesPerSecond = qint64(double(moved - before) / std::chrono::duration<double>(now - since).count());
+    }
+    return status;
+}
+
+QList<TransferQueue::Status> TransferQueue::list() const
+{
+    const std::scoped_lock lock(mutex_);
+    QList<Status> result;
+    for (const auto& item : items_) {
+        if (!item->cancelled)
+            result.append(status(*item));
+    }
+    return result;
+}
+
+QList<TransferQueue::Failure> TransferQueue::failures(quint64 id) const
+{
+    const std::scoped_lock lock(mutex_);
+    QList<Failure> result;
+    if (const auto item = find(id)) {
+        for (const Task& task : item->failed)
+            result.append({task.copy.from, task.error});
+    }
+    return result;
+}
+
+void TransferQueue::pause(quint64 id)
+{
+    const std::scoped_lock lock(mutex_);
+    if (const auto item = find(id)) {
+        item->paused = true;
+        interrupt(*item);
+        settleEnd(*item);
+    }
+}
+
+void TransferQueue::resume(quint64 id)
+{
+    const std::scoped_lock lock(mutex_);
+    const auto item = find(id);
+    if (!item)
+        return;
+    item->paused = false;
+    item->broken = false;
+    item->retryAt.reset();
+    item->waits.reset();
+    item->text.clear();
+    std::ranges::move(item->failed, std::back_inserter(item->tasks));
+    item->failed.clear();
+    ++changes_;
+    changed_.notify_all();
+    tell();
+}
+
+void TransferQueue::cancel(quint64 id)
+{
+    const std::scoped_lock lock(mutex_);
+    if (const auto item = find(id)) {
+        item->cancelled = true;
+        interrupt(*item);
+        settleEnd(*item);
+    }
+}
+
+void TransferQueue::moveTo(quint64 id, int position)
+{
+    const std::scoped_lock lock(mutex_);
+    const auto from = std::ranges::find_if(items_, [&](const auto& item) { return item->id == id; });
+    if (from == items_.end())
+        return;
+    const auto item = *from;
+    items_.erase(from);
+    items_.insert(std::next(items_.begin(), std::clamp(position, 0, int(items_.size()))), item);
+    tell();
+}
+
+void TransferQueue::pauseAll(bool paused)
+{
+    const std::scoped_lock lock(mutex_);
+    paused_ = paused;
+    if (paused)
+        std::ranges::for_each(items_, [this](const auto& item) { interrupt(*item); });
+    ++changes_;
+    changed_.notify_all();
+    tell();
+}
+
+bool TransferQueue::allPaused() const
+{
+    const std::scoped_lock lock(mutex_);
+    return paused_;
+}
+
+void TransferQueue::removeDone()
+{
+    const std::scoped_lock lock(mutex_);
+    std::erase_if(items_, [this](const auto& item) { return state(*item) == State::Done; });
+    tell();
+}
+
+std::optional<TransferQueue::Question> TransferQueue::question() const
+{
+    const std::scoped_lock lock(mutex_);
+    for (const auto& item : items_) {
+        if (item->asking.empty())
+            continue;
+        const FileCopy& copy = item->asking.front().copy;
+        return Question{item->id, copy.from, copy.to, *copy.sourceInfo, copy.targetInfo.value_or(FileInfo())};
+    }
+    return {};
+}
+
+void TransferQueue::answer(const Question& question, WhenExists what, bool forAll)
+{
+    const std::scoped_lock lock(mutex_);
+    const auto item = find(question.id);
+    if (!item)
+        return;
+    if (forAll) {
+        item->whenExists = what;
+        for (Task& task : item->tasks) {
+            if (task.copy.whenExists == WhenExists::Ask)
+                task.copy.whenExists = what;
+        }
+    }
+    const auto answered = std::ranges::stable_partition(item->asking, [&](const Task& task) { return !forAll && task.copy.to != question.to; });
+    for (Task& task : answered) {
+        task.copy.whenExists = what;
+        item->tasks.push_front(std::move(task));
+    }
+    item->asking.erase(answered.begin(), answered.end());
+    ++changes_;
+    changed_.notify_all();
+    tell();
+}
+
+void TransferQueue::stop()
+{
+    if (threads_.empty())
+        return;
+    pauseAll(true);
+    for (std::jthread& thread : threads_)
+        thread.request_stop();
+    {
+        std::unique_lock lock(mutex_);
+        changed_.wait_for(lock, graceAtEnd, [this] { return running_ == 0; });
+        for (const auto& files : open_) {
+            if (const auto open = files.lock())
+                open->abort();
+        }
+    }
+    threads_.clear();
+}
+
+QJsonArray TransferQueue::save() const
+{
+    const std::scoped_lock lock(mutex_);
+    QJsonArray items;
+    for (const auto& item : items_) {
+        if (item->cancelled || state(*item) == State::Done)
+            continue;
+        QJsonArray tasks;
+        const auto add = [&](const Task& task) {
+            QJsonObject saved{{u"kind"_s, int(task.kind)}, {u"from"_s, encoded(task.copy.from)}, {u"to"_s, encoded(task.copy.to)},
+                              {u"whenExists"_s, int(task.copy.whenExists)}, {u"size"_s, qint64(task.size)}};
+            if (const auto& part = task.copy.part) {
+                saved[u"part"_s] = qint64(part->size);
+                saved[u"sourceSize"_s] = qint64(part->sourceSize);
+                if (part->sourceModified)
+                    saved[u"sourceModified"_s] = *part->sourceModified;
+            }
+            tasks.append(saved);
+        };
+        std::ranges::for_each(item->asking, add);
+        std::ranges::for_each(item->tasks, add);
+        std::ranges::for_each(item->failed, add);
+        items.append(QJsonObject{{u"source"_s, item->source->id()}, {u"target"_s, item->target->id()}, {u"from"_s, encoded(item->from)},
+                                 {u"roots"_s, item->roots}, {u"to"_s, encoded(item->to)}, {u"whenExists"_s, int(item->whenExists)},
+                                 {u"keepTimes"_s, item->keepTimes}, {u"bytes"_s, qint64(item->bytes)}, {u"allBytes"_s, qint64(item->allBytes)},
+                                 {u"files"_s, item->files}, {u"allFiles"_s, item->allFiles}, {u"skipped"_s, item->skipped}, {u"tasks"_s, tasks}});
+    }
+    return items;
+}
+
+void TransferQueue::restore(const QJsonArray& saved, const std::function<std::shared_ptr<FilePlace>(const QString&)>& find)
+{
+    const std::scoped_lock lock(mutex_);
+    for (const QJsonValue& value : saved) {
+        const auto item = std::make_shared<Item>();
+        item->source = find(value[u"source"_s].toString());
+        item->target = find(value[u"target"_s].toString());
+        if (!item->source || !item->target)
+            continue; // Its session was deleted.
+        item->id = ++lastId_;
+        item->from = decoded(value[u"from"_s]);
+        item->roots = value[u"roots"_s].toInt();
+        item->to = decoded(value[u"to"_s]);
+        item->whenExists = WhenExists(value[u"whenExists"_s].toInt());
+        item->keepTimes = value[u"keepTimes"_s].toBool();
+        item->paused = true;
+        item->bytes = quint64(value[u"bytes"_s].toInteger());
+        item->allBytes = quint64(value[u"allBytes"_s].toInteger());
+        item->files = value[u"files"_s].toInteger();
+        item->allFiles = value[u"allFiles"_s].toInteger();
+        item->skipped = value[u"skipped"_s].toInteger();
+        for (const QJsonValue& from : value[u"tasks"_s].toArray()) {
+            Task task{Task::Kind(from[u"kind"_s].toInt()),
+                      {decoded(from[u"from"_s]), decoded(from[u"to"_s]), WhenExists(from[u"whenExists"_s].toInt())},
+                      quint64(from[u"size"_s].toInteger())};
+            if (const QJsonValue part = from[u"part"_s]; !part.isUndefined()) {
+                task.copy.part = {quint64(part.toInteger()), quint64(from[u"sourceSize"_s].toInteger())};
+                if (const QJsonValue modified = from[u"sourceModified"_s]; !modified.isUndefined())
+                    task.copy.part->sourceModified = modified.toInteger();
+            }
+            item->tasks.push_back(std::move(task));
+        }
+        items_.push_back(item);
+    }
+    tell();
+}
+
+void TransferQueue::tell()
+{
+    if (!told_.exchange(true))
+        QMetaObject::invokeMethod(this, [this] {
+            if (!refresh_.isActive())
+                refresh_.start();
+        });
+}
+
+void TransferQueue::refresh()
+{
+    told_ = false;
+    const auto now = Clock::now();
+    bool running = false;
+    {
+        const std::scoped_lock lock(mutex_);
+        for (const auto& item : items_) {
+            item->samples.emplace_back(now, item->moved);
+            while (now - item->samples.front().first > speedOver)
+                item->samples.pop_front();
+        }
+        running = running_ > 0;
+    }
+    if (running)
+        refresh_.start(); // The speed changes also when nothing arrives.
+    emit changed();
+    const std::optional<Question> next = question();
+    const std::optional<FilePath> asked = next ? std::optional(next->to) : std::nullopt;
+    if (std::exchange(asked_, asked) != asked)
+        emit questionChanged();
+}
+
+} // namespace muxora

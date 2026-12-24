@@ -12,3 +12,4 @@ function(muxora_add_files_test name)
 endfunction()
 
 muxora_add_files_test(local-files)
+muxora_add_files_test(transfer)

@@ -1,0 +1,443 @@
+#include "files/local_files.hpp"
+#include "files/transfer_queue.hpp"
+
+#include <QDir>
+#include <QDirIterator>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <semaphore>
+
+using namespace muxora;
+using namespace Qt::StringLiterals;
+using Result = FileCopy::Result;
+using State = TransferQueue::State;
+using Kind = FileError::Kind;
+
+namespace {
+
+constexpr qint64 aLongTimeAgo = 1'000'000'000;
+
+// Files of this computer, where the test decides what goes wrong.
+struct TroubledFiles : LocalFiles {
+    std::function<bool(FileError*)> beforeRead = [](FileError*) { return true; };
+    bool renamesOver = true;
+    bool renames = true;
+
+    std::unique_ptr<FileReader> read(const FilePath& file, quint64 from, FileError* error) override
+    {
+        struct Reader : FileReader {
+            std::unique_ptr<FileReader> real;
+            TroubledFiles& files;
+            Reader(std::unique_ptr<FileReader> real, TroubledFiles& files) : real(std::move(real)), files(files) {}
+            qint64 read(std::span<char> to, FileError* error) override { return files.beforeRead(error) ? real->read(to, error) : -1; }
+            std::optional<FileInfo> info(FileError* error) override { return real->info(error); }
+        };
+        auto real = LocalFiles::read(file, from, error);
+        return real ? std::make_unique<Reader>(std::move(real), *this) : nullptr;
+    }
+    bool rename(const FilePath& from, const FilePath& to, bool replace, FileError* error) override
+    {
+        if (replace && !renamesOver) {
+            *error = {Kind::Unsupported, u"no"_s};
+            return false;
+        }
+        if (!renames && from.name().endsWith(".filepart")) {
+            *error = {Kind::Denied, u"no"_s};
+            return false;
+        }
+        return LocalFiles::rename(from, to, replace, error);
+    }
+};
+
+struct Place : FilePlace {
+    QString name;
+    std::function<std::shared_ptr<FileSystem>(FileError*)> files = [](FileError*) { return std::make_shared<LocalFiles>(); };
+
+    explicit Place(QString name) : name(std::move(name)) {}
+    QString id() const override { return name; }
+    bool isServer() const override { return false; }
+    std::shared_ptr<FileSystem> open(const std::stop_token&, FileError* error) override { return files(error); }
+};
+
+} // namespace
+
+class TransferTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(directory_->isValid());
+        QVERIFY(QDir(directory_->path()).mkpath(u"from"_s));
+        QVERIFY(QDir(directory_->path()).mkpath(u"to"_s));
+        for (int i = 0; content_.size() < 1'000'000; ++i)
+            content_ += QByteArray::number(i) + ' ';
+    }
+
+    void goesOnWhereItWasStopped()
+    {
+        put(u"from/a"_s, content_);
+        put(u"to/a"_s, "old");
+        FileCopy copy = copyOf("a");
+        copy.whenExists = WhenExists::Replace;
+        std::stop_source stop;
+        quint64 first = 0;
+        FileCopy::Options options;
+        options.progress = [&](quint64 done, quint64) {
+            if (done > 300'000) {
+                first = done;
+                stop.request_stop();
+            }
+        };
+        QCOMPARE(copy.run(files_, files_, options, stop.get_token(), &error_), Result::Stopped);
+        QCOMPARE(get(u"to/a"_s), "old");
+
+        std::optional<quint64> second;
+        options.progress = [&](quint64 done, quint64) { second = second.value_or(done); };
+        QCOMPARE(copy.run(files_, files_, options, {}, &error_), Result::Done);
+        QCOMPARE(second.value_or(0), first);
+        QVERIFY(get(u"to/a"_s) == content_);
+        QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
+    }
+
+    void startsOverWhenTheSourceIsAnother()
+    {
+        put(u"from/a"_s, content_);
+        FileCopy copy = copyOf("a");
+        std::stop_source stop;
+        FileCopy::Options options;
+        options.progress = [&](quint64 done, quint64) { done > 0 && stop.request_stop(); };
+        QCOMPARE(copy.run(files_, files_, options, stop.get_token(), &error_), Result::Stopped);
+        std::ranges::reverse(content_);
+        put(u"from/a"_s, content_);
+        QVERIFY(files_.setModified(path(u"from/a"_s), aLongTimeAgo, &error_));
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Done);
+        QVERIFY(get(u"to/a"_s) == content_);
+    }
+
+    void existingFile_data()
+    {
+        QTest::addColumn<WhenExists>("what");
+        QTest::addColumn<QByteArray>("target");
+        QTest::addColumn<bool>("targetIsNewer");
+        QTest::addColumn<Result>("result");
+        QTest::addColumn<QByteArray>("after");
+        QTest::newRow("ask") << WhenExists::Ask << "other"_ba << true << Result::Exists << "other"_ba;
+        QTest::newRow("skip") << WhenExists::Skip << "other"_ba << true << Result::Skipped << "other"_ba;
+        QTest::newRow("replace") << WhenExists::Replace << "other"_ba << true << Result::Done << "source"_ba;
+        QTest::newRow("replace older, is") << WhenExists::ReplaceOlder << "other"_ba << false << Result::Done << "source"_ba;
+        QTest::newRow("replace older, is not") << WhenExists::ReplaceOlder << "other"_ba << true << Result::Skipped << "other"_ba;
+        QTest::newRow("other size, has") << WhenExists::ReplaceOtherSize << "other"_ba << true << Result::Done << "source"_ba;
+        QTest::newRow("other size, has not") << WhenExists::ReplaceOtherSize << "SOURCE"_ba << true << Result::Skipped << "SOURCE"_ba;
+        QTest::newRow("continue") << WhenExists::Continue << "SOU"_ba << true << Result::Done << "SOUrce"_ba;
+        QTest::newRow("continue, whole") << WhenExists::Continue << "SOURCE"_ba << true << Result::Skipped << "SOURCE"_ba;
+        QTest::newRow("keep both") << WhenExists::KeepBoth << "other"_ba << true << Result::Done << "other"_ba;
+    }
+    void existingFile()
+    {
+        QFETCH(WhenExists, what);
+        QFETCH(QByteArray, target);
+        QFETCH(bool, targetIsNewer);
+        QFETCH(Result, result);
+        QFETCH(QByteArray, after);
+        put(u"from/a.txt"_s, "source");
+        put(u"to/a.txt"_s, target);
+        QVERIFY(files_.setModified(path(targetIsNewer ? u"from/a.txt"_s : u"to/a.txt"_s), aLongTimeAgo, &error_));
+        FileCopy copy = copyOf("a.txt");
+        copy.whenExists = what;
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), result);
+        QCOMPARE(get(u"to/a.txt"_s), after);
+        QStringList expected{u"a.txt"_s};
+        if (what == WhenExists::KeepBoth) {
+            QCOMPARE(get(u"to/a (2).txt"_s), "source");
+            expected.prepend(u"a (2).txt"_s);
+        }
+        QCOMPARE(names(u"to"_s), expected);
+    }
+
+    void neverLosesTheOldFile_data()
+    {
+        QTest::addColumn<bool>("renamesOver");
+        QTest::newRow("at once") << true;
+        QTest::newRow("in steps") << false;
+    }
+    void neverLosesTheOldFile()
+    {
+        QFETCH(bool, renamesOver);
+        put(u"from/a"_s, "new");
+        put(u"to/a"_s, "old");
+        FileCopy copy = copyOf("a");
+        copy.whenExists = WhenExists::Replace;
+        files_.renamesOver = renamesOver;
+        files_.renames = false;
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Failed);
+        QCOMPARE(get(u"to/a"_s), "old");
+        files_.renames = true;
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Done);
+        QCOMPARE(get(u"to/a"_s), "new");
+        QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
+    }
+
+    void refusesAFileThatChangesMeanwhile()
+    {
+        put(u"from/a"_s, content_);
+        put(u"to/a"_s, "old");
+        FileCopy copy = copyOf("a");
+        copy.whenExists = WhenExists::Replace;
+        files_.beforeRead = [this, done = false](FileError*) mutable {
+            if (!std::exchange(done, true)) {
+                QFile file(directory_->filePath(u"from/a"_s));
+                return file.open(QIODevice::Append) && file.write("more") == 4;
+            }
+            return true;
+        };
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Failed);
+        QCOMPARE(get(u"to/a"_s), "old");
+        QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
+    }
+
+    void copiesFolders()
+    {
+        for (int i = 0; i < 40; ++i)
+            put(u"from/tree/%1/deeper/%2"_s.arg(i % 7).arg(i), QByteArray::number(i));
+        QVERIFY(QDir(directory_->path()).mkpath(u"from/tree/empty"_s));
+        put(u"to/tree/there"_s, "kept");
+        TransferQueue queue;
+        queue.setThreads(4);
+        const quint64 id = queue.add(request({u"from/tree"_s}));
+        QTRY_COMPARE(state(queue, id), State::Done);
+        for (int i = 0; i < 40; ++i)
+            QCOMPARE(get(u"to/tree/%1/deeper/%2"_s.arg(i % 7).arg(i)), QByteArray::number(i));
+        QVERIFY(QFileInfo(directory_->filePath(u"to/tree/empty"_s)).isDir());
+        QCOMPARE(get(u"to/tree/there"_s), "kept");
+        QCOMPARE(queue.list().first().files, 40);
+        QCOMPARE(queue.list().first().allFiles, 40);
+    }
+
+    void refusesAFolderIntoItself()
+    {
+        put(u"from/tree/a"_s, "a");
+        TransferQueue queue;
+        queue.setThreads(1);
+        TransferQueue::Request itself = request({u"from"_s});
+        itself.target = itself.source;
+        itself.to = path(u"from/tree"_s);
+        const quint64 id = queue.add(itself);
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QCOMPARE(names(u"from/tree"_s), QStringList{u"a"_s});
+    }
+
+    // The connection is lost in the middle, and there is another one later.
+    void goesOnWhenTheConnectionIsLost_data()
+    {
+        QTest::addColumn<bool>("retries");
+        QTest::newRow("by itself") << true;
+        QTest::newRow("when told") << false;
+    }
+    void goesOnWhenTheConnectionIsLost()
+    {
+        QFETCH(bool, retries);
+        put(u"from/a"_s, content_);
+        std::atomic<int> connections = 0;
+        const auto server = std::make_shared<Place>(u"server"_s);
+        server->files = [&](FileError*) {
+            auto files = std::make_shared<TroubledFiles>();
+            if (++connections == 1) {
+                files->beforeRead = [reads = 0](FileError* error) mutable {
+                    if (++reads < 4)
+                        return true;
+                    *error = {Kind::Lost, u"lost"_s};
+                    return false;
+                };
+            }
+            return files;
+        };
+        TransferQueue queue;
+        queue.setRetries([&](const FilePlace&, int) { return retries; });
+        queue.setThreads(1);
+        TransferQueue::Request request = this->request({u"from/a"_s});
+        request.source = server;
+        const quint64 id = queue.add(request);
+        if (!retries) {
+            QTRY_COMPARE(state(queue, id), State::Failed);
+            QCOMPARE(queue.list().first().text, u"lost"_s);
+            queue.resume(id);
+        }
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QVERIFY(get(u"to/a"_s) == content_);
+        QCOMPARE(connections, 2);
+    }
+
+    void asksOnceForAll()
+    {
+        QStringList from;
+        for (const QString& name : {u"a"_s, u"b"_s, u"c"_s, u"d"_s}) {
+            put(u"from/"_s + name, "new");
+            if (name != u"d")
+                put(u"to/"_s + name, "old");
+            from << u"from/"_s + name;
+        }
+        TransferQueue queue;
+        queue.setThreads(1);
+        const quint64 id = queue.add(request(from));
+        QTRY_COMPARE(state(queue, id), State::Asking);
+        QCOMPARE(get(u"to/d"_s), "new"); // Did not wait for the user.
+        QCOMPARE(queue.question()->to, path(u"to/a"_s));
+        queue.answer(*queue.question(), WhenExists::Skip, false);
+        QTRY_COMPARE(queue.question()->to, path(u"to/b"_s));
+        queue.answer(*queue.question(), WhenExists::Replace, true);
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QCOMPARE(get(u"to/a"_s), "old");
+        QCOMPARE(get(u"to/b"_s), "new");
+        QCOMPARE(get(u"to/c"_s), "new");
+    }
+
+    void reportsWhatFailedAndTriesAgain()
+    {
+        put(u"from/b"_s, "b");
+        TransferQueue queue;
+        queue.setThreads(2);
+        const quint64 id = queue.add(request({u"from/a"_s, u"from/b"_s}));
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QCOMPARE(get(u"to/b"_s), "b");
+        QCOMPARE(queue.failures(id).size(), 1);
+        QCOMPARE(queue.failures(id).first().file, path(u"from/a"_s));
+        put(u"from/a"_s, "a");
+        queue.resume(id);
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QCOMPARE(get(u"to/a"_s), "a");
+    }
+
+    void pauseKeepsAndCancelRemovesThePart()
+    {
+        put(u"from/a"_s, content_);
+        const auto slow = halfWay();
+        TransferQueue queue;
+        queue.setThreads(1);
+        TransferQueue::Request request = this->request({u"from/a"_s});
+        request.source = slow;
+        const quint64 id = queue.add(request);
+        half_.acquire();
+        queue.pause(id);
+        rest_.release();
+        QTRY_COMPARE(state(queue, id), State::Paused);
+        QTRY_VERIFY(queue.list().first().current.bytes.isEmpty());
+        QCOMPARE(names(u"to"_s), QStringList{u"a.filepart"_s});
+        queue.cancel(id);
+        QVERIFY(queue.list().isEmpty());
+        QTRY_COMPARE(names(u"to"_s), QStringList());
+    }
+
+    void goesOnAfterARestart()
+    {
+        put(u"from/a"_s, content_);
+        put(u"from/b"_s, "b");
+        const auto slow = halfWay();
+        QJsonArray saved;
+        {
+            TransferQueue queue;
+            queue.setThreads(1);
+            TransferQueue::Request request = this->request({u"from/a"_s, u"from/b"_s});
+            request.source = slow;
+            queue.add(request);
+            half_.acquire();
+            rest_.release();
+            queue.stop();
+            saved = queue.save();
+        }
+        QCOMPARE(names(u"to"_s), QStringList{u"a.filepart"_s});
+        TransferQueue queue;
+        queue.setThreads(1);
+        queue.restore(saved, [](const QString& id) { return std::make_shared<Place>(id); });
+        QCOMPARE(queue.list().size(), 1);
+        QCOMPARE(queue.list().first().state, State::Paused);
+        const quint64 id = queue.list().first().id;
+        queue.resume(id);
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QVERIFY(get(u"to/a"_s) == content_);
+        QCOMPARE(get(u"to/b"_s), "b");
+        QCOMPARE(names(u"to"_s), (QStringList{u"a"_s, u"b"_s}));
+    }
+
+    void keepsToTheLimit()
+    {
+        SpeedLimit limit;
+        limit.set(1000);
+        limit.take(1000, {}); // At once; the next one has to wait a second.
+        std::jthread changes([&] { limit.set(0); });
+        limit.take(1000, {}); // Unless the limit is changed.
+        limit.set(10'000);
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < 3; ++i)
+            limit.take(1000, {});
+        QVERIFY(std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(200));
+    }
+
+private:
+    [[nodiscard]] FilePath path(const QString& name) const { return LocalFiles::path(directory_->filePath(name)); }
+    [[nodiscard]] FileCopy copyOf(const QByteArray& name) const
+    {
+        return {path(u"from"_s).child(name), path(u"to"_s).child(name)};
+    }
+    [[nodiscard]] TransferQueue::Request request(const QStringList& from) const
+    {
+        TransferQueue::Request request{std::make_shared<Place>(u"here"_s), std::make_shared<Place>(u"there"_s)};
+        for (const QString& name : from)
+            request.from << path(name);
+        request.to = path(u"to"_s);
+        return request;
+    }
+    static State state(const TransferQueue& queue, quint64 id)
+    {
+        for (const auto& status : queue.list()) {
+            if (status.id == id)
+                return status.state;
+        }
+        return {};
+    }
+    // Reads a part, tells `half_`, and waits for `rest_`.
+    std::shared_ptr<Place> halfWay()
+    {
+        auto place = std::make_shared<Place>(u"slow"_s);
+        place->files = [this](FileError*) {
+            auto files = std::make_shared<TroubledFiles>();
+            files->beforeRead = [this, reads = 0](FileError*) mutable {
+                if (++reads == 4) {
+                    half_.release();
+                    rest_.acquire();
+                }
+                return true;
+            };
+            return files;
+        };
+        return place;
+    }
+    void put(const QString& name, const QByteArray& content) const
+    {
+        QFile file(directory_->filePath(name));
+        QVERIFY(QDir().mkpath(QFileInfo(file).path()));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(content), content.size());
+    }
+    [[nodiscard]] QByteArray get(const QString& name) const
+    {
+        QFile file(directory_->filePath(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+    [[nodiscard]] QStringList names(const QString& folder) const
+    {
+        return QDir(directory_->filePath(folder)).entryList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Name);
+    }
+
+    std::unique_ptr<QTemporaryDir> directory_;
+    QByteArray content_;
+    TroubledFiles files_;
+    FileError error_;
+    std::binary_semaphore half_{0};
+    std::binary_semaphore rest_{0};
+};
+
+QTEST_GUILESS_MAIN(TransferTest)
+#include "transfer_test.moc"
