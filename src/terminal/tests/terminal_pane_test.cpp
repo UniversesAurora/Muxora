@@ -112,6 +112,26 @@ private slots:
         QCOMPARE(programs_.first()->received, "\x1b[1;6R");
     }
 
+    // The program sends a file with sz, and the user does not want it.
+    void leavesTheTerminalToATransfer()
+    {
+        show();
+        QSignalSpy offered(&pane_->session(), &TerminalSession::filesOffered);
+        output("$ sz file\r\nrz\r**\x18" "B00000000000000\r\x8a\x11");
+        QVERIFY(offered.wait());
+        QTest::keyClick(window_.get(), Qt::Key_A);
+        QCOMPARE(programs_.first()->received, "");
+        QTest::keyClick(window_.get(), Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(text().contains(u"Canceling"_s)); // It waits for the program now.
+        output("what is left of it" + QByteArray(10, 0x18) + "$ ");
+        QTRY_VERIFY(text().contains(u"The transfer was canceled."_s));
+        QTRY_VERIFY(text().trimmed().endsWith(u'$'));
+        QVERIFY(!text().contains(u"what is left"_s));
+        programs_.first()->received.clear();
+        QTest::keyClick(window_.get(), Qt::Key_A);
+        QCOMPARE(programs_.first()->received, "a");
+    }
+
     void tellsWhenInputIsNotTaken()
     {
         show();

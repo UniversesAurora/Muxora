@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(Muxora VERSION 0.1.0 LANGUAGES CXX)
+project(Muxora VERSION 0.1.0 LANGUAGES C CXX)
 
 include(CTest)
 find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui)

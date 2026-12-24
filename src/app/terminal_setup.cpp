@@ -1,5 +1,6 @@
 #include "terminal_setup.hpp"
 
+#include "file_chooser.hpp"
 #include "platform/windows/conpty_transport.hpp"
 #include "platform/windows/system_probe.hpp"
 #include "terminal/color_scheme.hpp"
@@ -20,6 +21,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QProcess>
+#include <QQuickWindow>
 #include <QUrl>
 #include <qt_windows.h>
 #include <utility>
@@ -256,6 +258,13 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .description = QCoreApplication::translate("Muxora", "In your documents unless the path is complete. ${profile}: the name of the terminal or server, ${host}: the server, ${date} and ${time}: when the log starts. A file that exists is never written over."),
                   .kind = Kind::Text,
                   .defaultValue = u"Muxora/${profile} ${date} ${time}.log"_s,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.receiveFolder"_s,
+                  .title = QCoreApplication::translate("Muxora", "Folder for files from sz"),
+                  .description = QCoreApplication::translate("Muxora", "The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over."),
+                  .kind = Kind::Text,
+                  .defaultValue = QString(),
                   .perContent = true});
     settings.add({.category = category,
                   .id = u"terminal.log.format"_s,
@@ -512,6 +521,19 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
             tell(filledIn(trigger.notify, captured));
         if (!trigger.command.isEmpty() && !windows_.execute(trigger.command, {{u"captured"_s, captured}}, windowOf(pane)))
             tell(QCoreApplication::translate("Muxora", "A trigger could not run the command %1.").arg(trigger.command));
+    });
+    connect(&item->session(), &TerminalSession::filesOffered, item, [this, item, pane, description] {
+        const QString folder = setting("receiveFolder"_L1, description->settings).toString();
+        if (QDir::isAbsolutePath(folder) && QDir(folder).exists()) {
+            item->session().receiveFiles(folder);
+            return;
+        }
+        chooseFolder(QCoreApplication::translate("Muxora", "Folder for files from %1").arg(description->name), workspace_.window(windowOf(pane)), item,
+                     [item](const QString& chosen) { chosen.isEmpty() ? item->session().cancelTransfer() : item->session().receiveFiles(chosen); });
+    });
+    connect(&item->session(), &TerminalSession::filesRequested, item, [this, item, pane, description] {
+        chooseFiles(QCoreApplication::translate("Muxora", "Files to send to %1").arg(description->name), workspace_.window(windowOf(pane)), item,
+                    [item](const QStringList& chosen) { chosen.isEmpty() ? item->session().cancelTransfer() : item->session().sendFiles(chosen); });
     });
     const auto reported = std::make_shared<QString>();
     const auto showTitle = [this, pane, description, reported] {

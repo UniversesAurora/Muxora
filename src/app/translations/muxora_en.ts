@@ -1841,6 +1841,14 @@ Detach a floating window and dock it into another window.</translation>
         <translation>In your documents unless the path is complete. ${profile}: the name of the terminal or server, ${host}: the server, ${date} and ${time}: when the log starts. A file that exists is never written over.</translation>
     </message>
     <message>
+        <source>Folder for files from sz</source>
+        <translation>Folder for files from sz</translation>
+    </message>
+    <message>
+        <source>The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over.</source>
+        <translation>The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over.</translation>
+    </message>
+    <message>
         <source>Content of logs</source>
         <translation>Content of logs</translation>
     </message>
@@ -1951,6 +1959,14 @@ Detach a floating window and dock it into another window.</translation>
     <message>
         <source>A trigger could not run the command %1.</source>
         <translation>A trigger could not run the command %1.</translation>
+    </message>
+    <message>
+        <source>Folder for files from %1</source>
+        <translation>Folder for files from %1</translation>
+    </message>
+    <message>
+        <source>Files to send to %1</source>
+        <translation>Files to send to %1</translation>
     </message>
     <message>
         <source>Command</source>
@@ -3119,6 +3135,14 @@ They are kept in %2</translation>
         <translation>Disconnected.</translation>
     </message>
     <message>
+        <source>Choose the folder for the files. Ctrl+C cancels.</source>
+        <translation>Choose the folder for the files. Ctrl+C cancels.</translation>
+    </message>
+    <message>
+        <source>Choose the files to send. Ctrl+C cancels.</source>
+        <translation>Choose the files to send. Ctrl+C cancels.</translation>
+    </message>
+    <message>
         <source>This is no name for a file: %1</source>
         <translation>This is no name for a file: %1</translation>
     </message>
@@ -3301,6 +3325,50 @@ They are kept in %2</translation>
     <message>
         <source>Don&apos;t Allow</source>
         <translation>Don&apos;t Allow</translation>
+    </message>
+    <message>
+        <source>Receiving %1: %2% of %3, %4/s. Ctrl+C cancels.</source>
+        <translation>Receiving %1: %2% of %3, %4/s. Ctrl+C cancels.</translation>
+    </message>
+    <message>
+        <source>It could not be written.</source>
+        <translation>It could not be written.</translation>
+    </message>
+    <message>
+        <source>Received %1 (%2)</source>
+        <translation>Received %1 (%2)</translation>
+    </message>
+    <message>
+        <source>It is too large for ZMODEM.</source>
+        <translation>It is too large for ZMODEM.</translation>
+    </message>
+    <message>
+        <source>Sending %1: %2% of %3, %4/s. Ctrl+C cancels.</source>
+        <translation>Sending %1: %2% of %3, %4/s. Ctrl+C cancels.</translation>
+    </message>
+    <message>
+        <source>The server did not take %1 (%2). It may have one already.</source>
+        <translation>The server did not take %1 (%2). It may have one already.</translation>
+    </message>
+    <message>
+        <source>Sent %1 (%2)</source>
+        <translation>Sent %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Canceling the transfer…</source>
+        <translation>Canceling the transfer…</translation>
+    </message>
+    <message>
+        <source>The transfer was canceled.</source>
+        <translation>The transfer was canceled.</translation>
+    </message>
+    <message>
+        <source>The program has canceled the transfer.</source>
+        <translation>The program has canceled the transfer.</translation>
+    </message>
+    <message>
+        <source>The transfer failed.</source>
+        <translation>The transfer failed.</translation>
     </message>
 </context>
 <context>

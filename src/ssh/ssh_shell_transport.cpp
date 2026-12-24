@@ -76,6 +76,12 @@ public:
         return true;
     }
 
+    qsizetype waiting()
+    {
+        const std::lock_guard lock(queueMutex_);
+        return queued_.size() + unsent_;
+    }
+
     void tell(const QByteArray& answer)
     {
         const std::lock_guard lock(queueMutex_);
@@ -437,6 +443,8 @@ SshShellTransport::SshShellTransport(const SshTarget& target, const SshShellComm
 SshShellTransport::~SshShellTransport() { shell_->drop(); }
 
 bool SshShellTransport::write(QByteArrayView bytes) { return shell_->write(bytes); }
+
+qsizetype SshShellTransport::waiting() const { return shell_->waiting(); }
 
 std::function<void(const QByteArray&)> SshShellTransport::teller() const
 {

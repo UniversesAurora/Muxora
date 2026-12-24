@@ -52,6 +52,9 @@ public:
     // Returns false, and sends nothing, when the other side has not taken what
     // it was sent for so long that no more is kept.
     virtual bool write(QByteArrayView bytes) = 0;
+    // How much of that it still has, for whoever has a lot to write. 0 where
+    // that does not happen.
+    [[nodiscard]] virtual qsizetype waiting() const { return 0; }
     virtual void resize(const terminal_core::Size& size) = 0;
     // Ends the connection; ended() still follows.
     virtual void close() = 0;

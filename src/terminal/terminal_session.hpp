@@ -8,6 +8,7 @@
 #include "terminal/output_rules.hpp"
 #include "terminal/session_log.hpp"
 #include "terminal/terminal_activity.hpp"
+#include "terminal/zmodem.hpp"
 #include <QObject>
 #include <QTimer>
 #include <atomic>
@@ -62,6 +63,12 @@ public:
     // For each connection from the next on.
     void setLoginScript(const LoginScript& script) { loginScript_ = script; }
 
+    // After filesOffered() and filesRequested(). Until the transfer is over the
+    // program gets no other input; Ctrl+C cancels it.
+    void receiveFiles(const QString& folder);
+    void sendFiles(const QStringList& files);
+    void cancelTransfer();
+
     void setActivityOptions(const TerminalActivity::Options& options);
     [[nodiscard]] TerminalActivity activity() const;
     void activitySeen(); // By the user.
@@ -100,9 +107,14 @@ signals:
     // What was typed or pasted was not sent, as the program has long stopped
     // reading. On whichever thread sent it.
     void inputRefused();
+    // The program wants to send files (sz), or to get some (rz), with ZMODEM.
+    void filesOffered();
+    void filesRequested();
 
 private:
     void send(QByteArrayView bytes);
+    [[nodiscard]] bool pass(QByteArrayView bytes); // To the program.
+    void take(QByteArrayView bytes); // From the program. With transferMutex_.
     // Passes on, on the thread of this object, the last of many.
     void post(std::optional<QString>& value, const QString& text, void (TerminalSession::*signal)(const QString&));
     void changeActivity(const std::function<void(TerminalActivity&)>& change);
@@ -137,6 +149,12 @@ private:
     // first output waits until there is something to send it with.
     std::mutex transportMutex_;
     std::unique_ptr<TerminalTransport> transport_;
+    // What the terminal calls must not take it, as it is held while bytes are
+    // written to the terminal.
+    std::mutex transferMutex_;
+    ZmodemStart transferStart_;
+    std::unique_ptr<ZmodemTransfer> transfer_;
+    std::atomic<bool> transferring_ = false;
     mutable std::mutex postedMutex_;
     std::optional<QString> clipboardText_; // Not passed on yet, as the next.
     std::optional<QString> directory_;

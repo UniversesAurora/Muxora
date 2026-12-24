@@ -61,6 +61,7 @@ TerminalSession::~TerminalSession()
         transport = std::move(transport_);
     }
     transport.reset();
+    transfer_.reset();
     stopLog();
 }
 
@@ -175,8 +176,8 @@ void TerminalSession::start(const Size& size)
     changeActivity([](TerminalActivity& activity) { activity.programStatus({.state = terminal_core::ProgramStatus::State::Clear}); });
     TerminalTransport::Callbacks callbacks;
     callbacks.received = [this](QByteArrayView bytes) {
-        terminal_->write(bytes);
-        hasNewOutput_ = true;
+        const std::lock_guard lock(transferMutex_);
+        take(bytes);
     };
     callbacks.ended = [this, connection](const TransportEnd& end) {
         QMetaObject::invokeMethod(this, [this, connection, end] { finish(connection, end); }, Qt::QueuedConnection);
@@ -273,19 +274,85 @@ void TerminalSession::resize(const Size& size)
 
 QStringList TerminalSession::runningPrograms() const
 {
+    if (transferring_)
+        return {QStringLiteral("rz/sz")};
     return running_ ? transport_->runningPrograms() : QStringList();
 }
 
 void TerminalSession::send(QByteArrayView bytes)
 {
-    bool sent = true;
-    {
-        const std::lock_guard lock(transportMutex_);
-        if (transport_ && !retrying_)
-            sent = transport_->write(bytes);
-    }
-    if (!sent)
+    if (transferring_) {
+        if (bytes.contains('\x03'))
+            QMetaObject::invokeMethod(this, &TerminalSession::cancelTransfer, Qt::QueuedConnection);
+    } else if (!pass(bytes)) {
         emit inputRefused();
+    }
+}
+
+bool TerminalSession::pass(QByteArrayView bytes)
+{
+    const std::lock_guard lock(transportMutex_);
+    return !transport_ || retrying_ || transport_->write(bytes);
+}
+
+void TerminalSession::take(QByteArrayView bytes)
+{
+    if (transfer_) {
+        transfer_->received(bytes);
+        return;
+    }
+    const auto start = transferStart_.find(bytes);
+    terminal_->write(start ? bytes.first(start->before) : bytes);
+    hasNewOutput_ = true;
+    if (!start)
+        return;
+    ZmodemTransfer::Callbacks callbacks;
+    callbacks.send = [this](QByteArrayView sent) { return pass(sent); };
+    callbacks.waiting = [this] {
+        const std::lock_guard lock(transportMutex_);
+        return transport_ ? transport_->waiting() : 0;
+    };
+    callbacks.tell = [this](const QString& text, bool stays) {
+        terminal_->write(stays ? "\r\x1b[2K" + plainOutput(text + u'\n') : statusLine(text));
+    };
+    callbacks.finished = [this] {
+        QMetaObject::invokeMethod(this, [this] {
+            const std::lock_guard lock(transferMutex_);
+            if (!transfer_) // The connection has ended since.
+                return;
+            const QByteArray rest = transfer_->rest();
+            transfer_.reset();
+            transferring_ = false;
+            take(rest);
+        }, Qt::QueuedConnection);
+    };
+    callbacks.tell(start->programSends ? QCoreApplication::translate("Muxora", "Choose the folder for the files. Ctrl+C cancels.")
+                                       : QCoreApplication::translate("Muxora", "Choose the files to send. Ctrl+C cancels."), false);
+    transfer_ = std::make_unique<ZmodemTransfer>(std::move(callbacks));
+    transfer_->received(start->rest);
+    transferring_ = true;
+    QMetaObject::invokeMethod(this, start->programSends ? &TerminalSession::filesOffered : &TerminalSession::filesRequested, Qt::QueuedConnection);
+}
+
+void TerminalSession::receiveFiles(const QString& folder)
+{
+    const std::lock_guard lock(transferMutex_);
+    if (transfer_)
+        transfer_->receive(folder);
+}
+
+void TerminalSession::sendFiles(const QStringList& files)
+{
+    const std::lock_guard lock(transferMutex_);
+    if (transfer_)
+        transfer_->send(files);
+}
+
+void TerminalSession::cancelTransfer()
+{
+    const std::lock_guard lock(transferMutex_);
+    if (transfer_)
+        transfer_->cancel();
 }
 
 void TerminalSession::setActivityOptions(const TerminalActivity::Options& options)
@@ -346,6 +413,14 @@ void TerminalSession::leave()
         over = std::move(transport_);
     }
     over.reset(); // Now, as it may still be writing to the terminal.
+    std::unique_ptr<ZmodemTransfer> transfer;
+    {
+        const std::lock_guard lock(transferMutex_);
+        transfer = std::move(transfer_);
+        transferStart_ = {};
+        transferring_ = false;
+    }
+    transfer.reset();
     if (!retrying_) {
         // A program that was cut off leaves its modes behind: the other
         // screen, reports of mouse, focus and keys, a hidden cursor.

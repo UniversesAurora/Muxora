@@ -1838,6 +1838,14 @@ Detach a floating window and dock it into another window.</source>
         <translation>不是完整路径时放在“文档”文件夹里。${profile}：终端或服务器的名称，${host}：服务器，${date}、${time}：开始记录的日期和时间。不会覆盖已有的文件。</translation>
     </message>
     <message>
+        <source>Folder for files from sz</source>
+        <translation>sz 发来的文件存到</translation>
+    </message>
+    <message>
+        <source>The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over.</source>
+        <translation>完整路径。留空或文件夹不存在时每次询问。不会覆盖已有的文件。</translation>
+    </message>
+    <message>
         <source>Content of logs</source>
         <translation>日志内容</translation>
     </message>
@@ -1948,6 +1956,14 @@ Detach a floating window and dock it into another window.</source>
     <message>
         <source>A trigger could not run the command %1.</source>
         <translation>触发器无法执行命令 %1。</translation>
+    </message>
+    <message>
+        <source>Folder for files from %1</source>
+        <translation>选择文件夹，存放 %1 发来的文件</translation>
+    </message>
+    <message>
+        <source>Files to send to %1</source>
+        <translation>选择要发到 %1 的文件</translation>
     </message>
     <message>
         <source>Command</source>
@@ -3112,6 +3128,14 @@ They are kept in %2</source>
         <translation>已断开。</translation>
     </message>
     <message>
+        <source>Choose the folder for the files. Ctrl+C cancels.</source>
+        <translation>请选择存放文件的文件夹，按 Ctrl+C 取消。</translation>
+    </message>
+    <message>
+        <source>Choose the files to send. Ctrl+C cancels.</source>
+        <translation>请选择要发送的文件，按 Ctrl+C 取消。</translation>
+    </message>
+    <message>
         <source>This is no name for a file: %1</source>
         <translation>不能用作文件名：%1</translation>
     </message>
@@ -3294,6 +3318,50 @@ They are kept in %2</source>
     <message>
         <source>Don&apos;t Allow</source>
         <translation>不允许</translation>
+    </message>
+    <message>
+        <source>Receiving %1: %2% of %3, %4/s. Ctrl+C cancels.</source>
+        <translation>正在接收 %1：%2%，共 %3，%4/秒。按 Ctrl+C 取消。</translation>
+    </message>
+    <message>
+        <source>It could not be written.</source>
+        <translation>无法写入。</translation>
+    </message>
+    <message>
+        <source>Received %1 (%2)</source>
+        <translation>已接收 %1（%2）</translation>
+    </message>
+    <message>
+        <source>It is too large for ZMODEM.</source>
+        <translation>文件太大，ZMODEM 传不了。</translation>
+    </message>
+    <message>
+        <source>Sending %1: %2% of %3, %4/s. Ctrl+C cancels.</source>
+        <translation>正在发送 %1：%2%，共 %3，%4/秒。按 Ctrl+C 取消。</translation>
+    </message>
+    <message>
+        <source>The server did not take %1 (%2). It may have one already.</source>
+        <translation>服务器没有接收 %1（%2），可能已有同名文件。</translation>
+    </message>
+    <message>
+        <source>Sent %1 (%2)</source>
+        <translation>已发送 %1（%2）</translation>
+    </message>
+    <message>
+        <source>Canceling the transfer…</source>
+        <translation>正在取消传输…</translation>
+    </message>
+    <message>
+        <source>The transfer was canceled.</source>
+        <translation>传输已取消。</translation>
+    </message>
+    <message>
+        <source>The program has canceled the transfer.</source>
+        <translation>对方的程序取消了传输。</translation>
+    </message>
+    <message>
+        <source>The transfer failed.</source>
+        <translation>传输失败。</translation>
     </message>
 </context>
 <context>
