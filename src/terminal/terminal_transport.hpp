@@ -55,6 +55,9 @@ public:
     // How much of that it still has, for whoever has a lot to write. 0 where
     // that does not happen.
     [[nodiscard]] virtual qsizetype waiting() const { return 0; }
+    // Whether to leave with the other side what it still sends, as nobody can
+    // take it yet. Only where there may be more than there is memory for.
+    virtual void hold(bool) {}
     virtual void resize(const terminal_core::Size& size) = 0;
     // Ends the connection; ended() still follows.
     virtual void close() = 0;

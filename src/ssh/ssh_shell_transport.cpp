@@ -5,6 +5,8 @@
 #include "x11/x11_greeting.hpp"
 
 #include <QCoreApplication>
+#include <array>
+#include <atomic>
 #include <mutex>
 #include <thread>
 
@@ -82,6 +84,13 @@ public:
         return queued_.size() + unsent_;
     }
 
+    void hold(bool hold)
+    {
+        const std::lock_guard lock(queueMutex_);
+        held_ = hold;
+        wake();
+    }
+
     void tell(const QByteArray& answer)
     {
         const std::lock_guard lock(queueMutex_);
@@ -151,6 +160,10 @@ public:
         }
         if (step_ == Step::Wait && !becameShell())
             return ssh_channel_is_closed(channel_) || lost ? startOtherwise() : true;
+        if (left_ && !held_ && !lost)
+            takeLeft();
+        if (left_ && !lost && ssh_channel_is_closed(channel_))
+            return true; // There is more to come.
         if (lost || ssh_channel_is_closed(channel_)) {
             if (!end_.exitCode && end_.error.isEmpty()) {
                 end_.error = QCoreApplication::translate("Muxora", "The connection to %1 was lost.").arg(connection_->name());
@@ -204,6 +217,10 @@ private:
         channelCallbacks_.userdata = this;
         channelCallbacks_.channel_data_function = [](ssh_session, ssh_channel, void* data, uint32_t size, int, void* self) {
             auto* shell = static_cast<Shell*>(self);
+            if (shell->held_) {
+                shell->left_ = true;
+                return 0; // So the server sends no more than fits its window.
+            }
             const QByteArrayView bytes(static_cast<const char*>(data), size);
             shell->open();
             if (shell->step_ < Step::Run)
@@ -223,6 +240,19 @@ private:
         ssh_set_channel_callbacks(channel_, &channelCallbacks_);
         sentSize_ = size();
         open_ = false;
+    }
+
+    // What came while it was held.
+    void takeLeft()
+    {
+        left_ = false;
+        std::array<char, 16 * 1024> buffer;
+        for (const int isError : {0, 1}) {
+            int count = 0;
+            while (!held_ && (count = ssh_channel_read_nonblocking(channel_, buffer.data(), uint32_t(buffer.size()), isError)) > 0)
+                call(&Callbacks::received, QByteArrayView(buffer.data(), count));
+        }
+        left_ = left_ || held_;
     }
 
     // Once the server has agreed, or writes before we know that it has.
@@ -423,6 +453,8 @@ private:
     ssh_channel channel_ = nullptr;
     ssh_channel_callbacks_struct channelCallbacks_{};
     bool open_ = false; // The terminal knows of the shell.
+    std::atomic<bool> held_ = false;
+    bool left_ = false; // Something is still in the channel.
     bool marked_ = false;
     bool told_ = false; // The command has its answer.
     QByteArray lastOutput_; // As much as may be the start of a mark.
@@ -445,6 +477,8 @@ SshShellTransport::~SshShellTransport() { shell_->drop(); }
 bool SshShellTransport::write(QByteArrayView bytes) { return shell_->write(bytes); }
 
 qsizetype SshShellTransport::waiting() const { return shell_->waiting(); }
+
+void SshShellTransport::hold(bool hold) { shell_->hold(hold); }
 
 std::function<void(const QByteArray&)> SshShellTransport::teller() const
 {

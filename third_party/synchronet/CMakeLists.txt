@@ -17,14 +17,25 @@ foreach(name IN ITEMS crc16.h crc32.h dirwrap.h filewrap.h genwrap.h sexyz.h tel
     file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/support/${name}" CONTENT "#include <support.h>\n")
 endforeach()
 
-# It did not send an empty file, as the receiver asks for it from its end on.
 file(READ "${sources}/zmodem.c" engine)
-set(original "if (zm->rxd_header_pos < zm->current_file_size) {")
-string(FIND "${engine}" "${original}" location)
-if(location LESS 0)
-    message(FATAL_ERROR "The correction for empty files requires review for this version of Synchronet")
-endif()
-string(REPLACE "${original}" "if (zm->rxd_header_pos <= zm->current_file_size) {" engine "${engine}")
+function(correct original corrected)
+    string(FIND "${engine}" "${original}" location)
+    if(location LESS 0)
+        message(FATAL_ERROR "This version of Synchronet needs another look at the correction of: ${original}")
+    endif()
+    string(REPLACE "${original}" "${corrected}" engine "${engine}")
+    set(engine "${engine}" PARENT_SCOPE)
+endfunction()
+# It did not send an empty file, as the receiver asks for it from its end on.
+correct("if (zm->rxd_header_pos < zm->current_file_size) {" "if (zm->rxd_header_pos <= zm->current_file_size) {")
+# What the other side says of a file is read as text, which it may not have
+# ended, and the time is optional. Two ends of text: after the name as well.
+correct("result = zmodem_recv_data(zm, zm->rx_data_subpacket, sizeof(zm->rx_data_subpacket), &len, ack, type)"
+    "memset(zm->rx_data_subpacket, 0, sizeof(zm->rx_data_subpacket));
+	result = zmodem_recv_data(zm, zm->rx_data_subpacket, sizeof(zm->rx_data_subpacket) - 2, &len, ack, type)")
+correct("ulong tmptime" "ulong tmptime = 0")
+# Several transfers run at the same time.
+correct("static char str[25]" "static THREAD_LOCAL char str[25]")
 file(CONFIGURE OUTPUT zmodem.c CONTENT "${engine}" @ONLY)
 
 add_library(MuxoraSynchronet STATIC "${CMAKE_CURRENT_BINARY_DIR}/zmodem.c" support.c support.h)

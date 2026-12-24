@@ -522,18 +522,18 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
         if (!trigger.command.isEmpty() && !windows_.execute(trigger.command, {{u"captured"_s, captured}}, windowOf(pane)))
             tell(QCoreApplication::translate("Muxora", "A trigger could not run the command %1.").arg(trigger.command));
     });
-    connect(&item->session(), &TerminalSession::filesOffered, item, [this, item, pane, description] {
+    connect(&item->session(), &TerminalSession::filesOffered, item, [this, item, pane, description](int transfer) {
         const QString folder = setting("receiveFolder"_L1, description->settings).toString();
         if (QDir::isAbsolutePath(folder) && QDir(folder).exists()) {
-            item->session().receiveFiles(folder);
+            item->session().receiveFiles(transfer, folder);
             return;
         }
         chooseFolder(QCoreApplication::translate("Muxora", "Folder for files from %1").arg(description->name), workspace_.window(windowOf(pane)), item,
-                     [item](const QString& chosen) { chosen.isEmpty() ? item->session().cancelTransfer() : item->session().receiveFiles(chosen); });
+                     [item, transfer](const QString& chosen) { item->session().receiveFiles(transfer, chosen); });
     });
-    connect(&item->session(), &TerminalSession::filesRequested, item, [this, item, pane, description] {
+    connect(&item->session(), &TerminalSession::filesRequested, item, [this, item, pane, description](int transfer) {
         chooseFiles(QCoreApplication::translate("Muxora", "Files to send to %1").arg(description->name), workspace_.window(windowOf(pane)), item,
-                    [item](const QStringList& chosen) { chosen.isEmpty() ? item->session().cancelTransfer() : item->session().sendFiles(chosen); });
+                    [item, transfer](const QStringList& chosen) { item->session().sendFiles(transfer, chosen); });
     });
     const auto reported = std::make_shared<QString>();
     const auto showTitle = [this, pane, description, reported] {

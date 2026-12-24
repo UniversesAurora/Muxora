@@ -34,6 +34,9 @@ public:
     struct Callbacks {
         std::function<bool(QByteArrayView bytes)> send;
         std::function<qsizetype()> waiting; // How much of that is not on its way yet.
+        // Whether to let the other side wait before it sends more. Also called
+        // by received().
+        std::function<void(bool hold)> hold;
         // How far it is, or something that stays for the user to read.
         std::function<void(const QString& text, bool stays)> tell;
         std::function<void()> finished;
@@ -61,6 +64,7 @@ private:
     std::mutex mutex_;
     std::condition_variable wake_;
     QByteArray received_;
+    bool held_ = false;
     bool interrupted_ = false;
     std::atomic<bool> canceled_ = false;
     std::atomic<bool> gone_ = false;

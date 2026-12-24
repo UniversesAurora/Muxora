@@ -31,6 +31,7 @@ public:
     // What is written before the shell is there goes to it once it is.
     bool write(QByteArrayView bytes) override;
     [[nodiscard]] qsizetype waiting() const override;
+    void hold(bool hold) override;
     // Gives the command what it asks for. From any thread, also later.
     [[nodiscard]] std::function<void(const QByteArray& answer)> teller() const;
     void resize(const terminal_core::Size& size) override;

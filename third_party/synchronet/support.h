@@ -34,6 +34,12 @@ enum { NOINP = -1 }; // Nothing was received in time.
 #define stat _stat64
 #endif
 
+#ifdef _MSC_VER
+#define THREAD_LOCAL __declspec(thread)
+#else
+#define THREAD_LOCAL _Thread_local
+#endif
+
 #define TRUE 1
 #define FALSE 0
 #define INT_TO_BOOL(value) ((value) != 0)

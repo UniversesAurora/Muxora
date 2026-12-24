@@ -9,6 +9,7 @@ extern "C" {
 }
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -30,6 +31,9 @@ constexpr qsizetype outputBlock = 16 * 1024;
 // What the connection may still have to send before there is more for it. The
 // protocol has a limit of its own, but it is made for lines that lose bytes.
 constexpr qsizetype mostWaiting = 256 * 1024;
+// Of what the other side sends: while the user chooses, or where the disk is
+// slower than the connection.
+constexpr qsizetype mostReceived = 4 * 1024 * 1024;
 // For an answer. All that is on the way comes first, which over a slow
 // connection takes a while.
 constexpr unsigned answerSeconds = 60;
@@ -37,6 +41,7 @@ constexpr int tellInterval = 100; // Milliseconds.
 
 using File = std::unique_ptr<std::FILE, decltype([](std::FILE* file) { std::fclose(file); })>;
 
+// None when it cannot be opened, with "x" also when there is one already.
 File openFile(const QString& path, const char* mode)
 {
     return File(std::fopen(QFile::encodeName(path).constData(), mode));
@@ -147,19 +152,23 @@ private:
         LocalFiles files;
         FileError error;
         FilePath target = folder.child(files.nameFor(name));
-        std::optional<FilePath> part = target.parent().child(target.name() + ".filepart");
-        if (files.stat(*part, false, &error))
-            part = freeName(files, *part, &error);
-        File file = part ? openFile(LocalFiles::native(*part), "wb") : File();
+        const FilePath wanted = target.parent().child(target.name() + ".filepart");
+        std::optional<FilePath> part = wanted;
+        File file = openFile(LocalFiles::native(*part), "wbx");
+        while (!file && errno == EEXIST && (part = freeName(files, wanted, &error)))
+            file = openFile(LocalFiles::native(*part), "wbx");
         if (!file) {
             tellFailure(name, part ? qt_error_string() : error.text);
             return false;
         }
         begin(name, QCoreApplication::translate("Muxora", "Receiving %1: %2% of %3, %4/s. Ctrl+C cancels."));
-        zmodem_recv_file_data(&zm_, file.get(), 0);
+        // The size it was said to have is only an estimate. It is all there once
+        // the other side says that it ends here.
+        const bool complete = zmodem_recv_file_data(&zm_, file.get(), 0) <= zm_.max_errors
+            && zm_.rxd_header_pos == uint32_t(zm_.current_file_pos);
         bool written = !std::ferror(file.get());
         written = std::fclose(file.release()) == 0 && written;
-        if (!written || zm_.cancelled || transfer_.gone_ || zm_.current_file_pos != zm_.current_file_size) {
+        if (!written || !complete || zm_.cancelled || transfer_.gone_) {
             if (!written)
                 tellFailure(name, QCoreApplication::translate("Muxora", "It could not be written."));
             files.remove(*part, false, &error);
@@ -177,7 +186,7 @@ private:
             target = *free;
         }
         transfer_.callbacks_.tell(QCoreApplication::translate("Muxora", "Received %1 (%2)")
-                                      .arg(LocalFiles::native(target), sizeText(zm_.current_file_size)), true);
+                                      .arg(LocalFiles::native(target), sizeText(zm_.current_file_pos)), true);
         return true;
     }
 
@@ -311,6 +320,8 @@ void ZmodemTransfer::received(QByteArrayView bytes)
 {
     const std::lock_guard lock(mutex_);
     received_ += bytes;
+    if (!held_ && received_.size() > mostReceived)
+        callbacks_.hold(held_ = true);
     wake_.notify_one();
 }
 
@@ -338,6 +349,8 @@ void ZmodemTransfer::cancel()
 QByteArray ZmodemTransfer::rest()
 {
     thread_.join();
+    if (held_)
+        callbacks_.hold(false);
     return input_.sliced(read_) + received_;
 }
 
@@ -365,6 +378,8 @@ bool ZmodemTransfer::wait(int milliseconds)
         return false;
     input_ = std::exchange(received_, {});
     read_ = 0;
+    if (held_)
+        callbacks_.hold(held_ = false);
     return !input_.isEmpty();
 }
 
@@ -392,8 +407,10 @@ void ZmodemTransfer::leave(bool canceledThere)
         output_ += QByteArray(10, cancelByte) + QByteArray(10, '\b');
         flush();
         int count = 0;
-        // It answers with the same, unless it is not there any more.
-        while (count < cancelCount && wait(3000))
+        // It answers with the same, unless it is not there any more. Then
+        // something else may write without an end.
+        const QDeadlineTimer latest(std::chrono::seconds{answerSeconds});
+        while (count < cancelCount && !latest.hasExpired() && wait(3000))
             count = input_[read_++] == cancelByte ? count + 1 : 0;
     }
     while (wait(50) && (input_[read_] == cancelByte || input_[read_] == '\b'))

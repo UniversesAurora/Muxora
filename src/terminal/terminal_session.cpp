@@ -312,13 +312,19 @@ void TerminalSession::take(QByteArrayView bytes)
         const std::lock_guard lock(transportMutex_);
         return transport_ ? transport_->waiting() : 0;
     };
+    callbacks.hold = [this](bool hold) {
+        const std::lock_guard lock(transportMutex_);
+        if (transport_)
+            transport_->hold(hold);
+    };
     callbacks.tell = [this](const QString& text, bool stays) {
         terminal_->write(stays ? "\r\x1b[2K" + plainOutput(text + u'\n') : statusLine(text));
     };
-    callbacks.finished = [this] {
-        QMetaObject::invokeMethod(this, [this] {
+    const int number = ++transferNumber_;
+    callbacks.finished = [this, number] {
+        QMetaObject::invokeMethod(this, [this, number] {
             const std::lock_guard lock(transferMutex_);
-            if (!transfer_) // The connection has ended since.
+            if (!transfer_ || number != transferNumber_) // The connection has ended since.
                 return;
             const QByteArray rest = transfer_->rest();
             transfer_.reset();
@@ -331,21 +337,22 @@ void TerminalSession::take(QByteArrayView bytes)
     transfer_ = std::make_unique<ZmodemTransfer>(std::move(callbacks));
     transfer_->received(start->rest);
     transferring_ = true;
-    QMetaObject::invokeMethod(this, start->programSends ? &TerminalSession::filesOffered : &TerminalSession::filesRequested, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, start->programSends ? &TerminalSession::filesOffered : &TerminalSession::filesRequested,
+                              Qt::QueuedConnection, number);
 }
 
-void TerminalSession::receiveFiles(const QString& folder)
+void TerminalSession::receiveFiles(int transfer, const QString& folder)
 {
     const std::lock_guard lock(transferMutex_);
-    if (transfer_)
-        transfer_->receive(folder);
+    if (transfer_ && transfer == transferNumber_)
+        folder.isEmpty() ? transfer_->cancel() : transfer_->receive(folder);
 }
 
-void TerminalSession::sendFiles(const QStringList& files)
+void TerminalSession::sendFiles(int transfer, const QStringList& files)
 {
     const std::lock_guard lock(transferMutex_);
-    if (transfer_)
-        transfer_->send(files);
+    if (transfer_ && transfer == transferNumber_)
+        files.isEmpty() ? transfer_->cancel() : transfer_->send(files);
 }
 
 void TerminalSession::cancelTransfer()

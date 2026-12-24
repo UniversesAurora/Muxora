@@ -63,11 +63,11 @@ public:
     // For each connection from the next on.
     void setLoginScript(const LoginScript& script) { loginScript_ = script; }
 
-    // After filesOffered() and filesRequested(). Until the transfer is over the
-    // program gets no other input; Ctrl+C cancels it.
-    void receiveFiles(const QString& folder);
-    void sendFiles(const QStringList& files);
-    void cancelTransfer();
+    // What the user has chosen after filesOffered() and filesRequested(); none
+    // cancels. Nothing happens when that transfer is over. Until then the
+    // program gets no other input, and Ctrl+C cancels as well.
+    void receiveFiles(int transfer, const QString& folder);
+    void sendFiles(int transfer, const QStringList& files);
 
     void setActivityOptions(const TerminalActivity::Options& options);
     [[nodiscard]] TerminalActivity activity() const;
@@ -108,8 +108,8 @@ signals:
     // reading. On whichever thread sent it.
     void inputRefused();
     // The program wants to send files (sz), or to get some (rz), with ZMODEM.
-    void filesOffered();
-    void filesRequested();
+    void filesOffered(int transfer);
+    void filesRequested(int transfer);
 
 private:
     void send(QByteArrayView bytes);
@@ -119,6 +119,7 @@ private:
     void post(std::optional<QString>& value, const QString& text, void (TerminalSession::*signal)(const QString&));
     void changeActivity(const std::function<void(TerminalActivity&)>& change);
     void finish(int connection, const TransportEnd& end);
+    void cancelTransfer();
     // Leaves the program, and the terminal as programs expect it.
     void leave();
     void beginLogin(const LoginScript& script);
@@ -154,6 +155,7 @@ private:
     std::mutex transferMutex_;
     ZmodemStart transferStart_;
     std::unique_ptr<ZmodemTransfer> transfer_;
+    int transferNumber_ = 0; // Of this one, or the last.
     std::atomic<bool> transferring_ = false;
     mutable std::mutex postedMutex_;
     std::optional<QString> clipboardText_; // Not passed on yet, as the next.

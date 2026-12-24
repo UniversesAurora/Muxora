@@ -875,6 +875,26 @@ private slots:
         QVERIFY2(strict.ended()->error.contains(QString::number(other.serverPort())), qPrintable(strict.ended()->error));
     }
 
+    // Whatever the server wrote meanwhile, it all comes once it is wanted.
+    void holdsTheOutput()
+    {
+        serve({"secret"});
+        configure({});
+        Client client(target(), {yes, {{u"secret"_s}}});
+        QTRY_VERIFY(client.output().contains("size"));
+        client.transport().hold(true);
+        const QByteArray before = client.output();
+        client.transport().write("flood 1000000\rexit 3\r");
+        QTest::qWait(300);
+        QCOMPARE(client.output(), before);
+        QVERIFY(!client.ended());
+        client.transport().hold(false);
+        QTRY_VERIFY(client.ended());
+        QCOMPARE(client.ended()->exitCode, 3);
+        QVERIFY(client.output().size() > before.size() + 1'000'000);
+        QVERIFY(client.output().contains("done"));
+    }
+
     void lendsTheAgent()
     {
         serve({"secret"});

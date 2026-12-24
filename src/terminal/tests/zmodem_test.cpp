@@ -40,6 +40,7 @@ QByteArray read(const QString& path)
 // One end, and what it says.
 struct End {
     std::atomic<bool> finished = false;
+    std::atomic<bool> held = false;
     std::mutex mutex;
     QStringList said;
     std::function<void()> progressed;
@@ -50,6 +51,7 @@ struct End {
         : transfer(std::make_unique<ZmodemTransfer>(ZmodemTransfer::Callbacks{
               std::move(send),
               [] { return qsizetype(0); },
+              [this](bool hold) { held = hold; },
               [this](const QString& text, bool stays) {
                   if (!stays && progressed)
                       progressed();
@@ -197,6 +199,22 @@ private slots:
         sender_->transfer->send({from(u"file"_s)});
         QTRY_VERIFY(sender_->finished && receiver_->finished);
         QCOMPARE(sender_->transfer->rest(), "** $ ");
+    }
+
+    // While the user chooses, the program may write without an end.
+    void holdsWhatItCannotTakeYet()
+    {
+        End end([](QByteArrayView) { return true; });
+        const QByteArray block(1024 * 1024, 'x');
+        int blocks = 0;
+        for (; !end.held && blocks < 100; ++blocks)
+            end.transfer->received(block);
+        QVERIFY(end.held);
+        end.transfer->cancel();
+        end.transfer->received(QByteArray(10, 0x18) + "$ ");
+        QTRY_VERIFY(end.finished);
+        QVERIFY(!end.held);
+        QCOMPARE(end.transfer->rest(), "$ ");
     }
 
     void endsWithTheConnection()

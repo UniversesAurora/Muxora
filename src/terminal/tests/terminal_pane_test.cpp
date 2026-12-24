@@ -121,6 +121,9 @@ private slots:
         QVERIFY(offered.wait());
         QTest::keyClick(window_.get(), Qt::Key_A);
         QCOMPARE(programs_.first()->received, "");
+        // An answer about an earlier one, whose connection was lost.
+        pane_->session().receiveFiles(offered.first().first().toInt() - 1, {});
+        QVERIFY(!text().contains(u"Canceling"_s));
         QTest::keyClick(window_.get(), Qt::Key_C, Qt::ControlModifier);
         QTRY_VERIFY(text().contains(u"Canceling"_s)); // It waits for the program now.
         output("what is left of it" + QByteArray(10, 0x18) + "$ ");
