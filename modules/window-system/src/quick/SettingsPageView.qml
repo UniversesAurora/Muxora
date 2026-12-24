@@ -85,6 +85,7 @@ FocusScope {
             anchors.topMargin: search.y + search.height + 9 * root.unit
             clip: contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
+            acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
             activeFocusOnTab: true
             keyNavigationEnabled: false
             T.ScrollBar.vertical: ScrollBar {}
@@ -265,6 +266,7 @@ FocusScope {
             clip: true
             contentHeight: column.y + column.height + 20 * root.unit
             boundsBehavior: Flickable.StopAtBounds
+            acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
             T.ScrollBar.vertical: ScrollBar {}
             Surface.color: GlassTheme.window
             Column {

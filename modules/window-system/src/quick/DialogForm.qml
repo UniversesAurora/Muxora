@@ -30,6 +30,7 @@ FocusScope {
         interactive: contentHeight > height
         clip: interactive
         boundsBehavior: Flickable.StopAtBounds
+        acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
         T.ScrollBar.vertical: ScrollBar {}
         readonly property Item focused: Window.activeFocusItem
         onFocusedChanged: showFocused()
