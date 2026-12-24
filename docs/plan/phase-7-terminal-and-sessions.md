@@ -59,7 +59,7 @@
 
 `src/ssh/` 已经能登录（密钥代理、密钥、验证码、密码）、经过跳板、打开 Shell：每个连接在自己的线程里握手和登录，之后由少量共用线程收发；多个终端共用一条连接，同一个跳板也只连一次；断线后自动重连。还差：
 
-- **7.5e 配置兼容**：还没照做的选项有 `PKCS11Provider` 和安全密钥（`sk-`）；需要时按 [V0 设计 §5.5](../design/v0-design.md#55-配置兼容策略) 改用 OpenSSH。`CertificateFile` 要对着真实服务器试一次。
+- **7.5e 配置兼容**：还没照做的选项有 `PKCS11Provider` 和安全密钥（`sk-`），见 [7.8](#78-openssh-后端与-x11)。
 
 **验证**：测试里的服务器用 libssh 自己起（`src/ssh/tests/ssh_test_server`）。发布前再对着真实的 OpenSSH 服务器试一遍各种认证、跳板和断线。
 
@@ -79,7 +79,7 @@
 
 **产出**：`src/ssh/openssh_backend`。
 
-**要点**：按 V0 设计第 6.3 节。需要它才能支持的只有几种登录方式：智能卡（`PKCS11Provider`）、安全密钥（`sk-` 密钥、`SecurityKeyProvider`）、公司里的 Kerberos 单点登录（`GSSAPIAuthentication`）和按主机登录（`HostbasedAuthentication`）。其余还没照做的选项不影响能不能连上，或者由 Muxora 自己的做法代替（例如 `ControlMaster` 对应共用连接）。先决定这几种要不要支持。会话的编辑界面里可以勾选 X11 转发和是否受信任。
+**要点**：按 V0 设计第 6.3 节。需要它才能支持的只有几种登录方式：智能卡（`PKCS11Provider`）、安全密钥（`sk-` 密钥、`SecurityKeyProvider`）、公司里的 Kerberos 单点登录（`GSSAPIAuthentication`）和按主机登录（`HostbasedAuthentication`）。其余还没照做的选项不影响能不能连上，或者由 Muxora 自己的做法代替（例如 `ControlMaster` 对应共用连接）。先决定这几种要不要支持，建议的做法在 [等用户](../plan.md#等用户)。会话的编辑界面里可以勾选 X11 转发和是否受信任。
 
 **验证**：X11 转发还没试过的：xterm、GTK 和 Qt 程序，剪贴板，键盘布局，多显示器和 DPI 变化。
 
