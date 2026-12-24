@@ -2860,8 +2860,24 @@ They are kept in %2</source>
         <translation>%1 使用了密钥“%2”</translation>
     </message>
     <message>
-        <source>Muxora signed a login with it.</source>
-        <translation>Muxora 用它签名了一次登录。</translation>
+        <source>A server used the key “%1”</source>
+        <translation>有服务器使用了密钥“%1”</translation>
+    </message>
+    <message>
+        <source>%1 lets it do so, as ForwardAgent is on for this server.</source>
+        <translation>这台服务器开了 ForwardAgent，所以 %1 允许它使用。</translation>
+    </message>
+    <message>
+        <source>To log in to a server.</source>
+        <translation>用于登录服务器。</translation>
+    </message>
+    <message>
+        <source>To sign a commit or a tag in Git.</source>
+        <translation>用于给 Git 提交或标签签名。</translation>
+    </message>
+    <message>
+        <source>To sign a file or other data.</source>
+        <translation>用于给文件或其他数据签名。</translation>
     </message>
     <message>
         <source>Let other programs use the keys in Muxora</source>

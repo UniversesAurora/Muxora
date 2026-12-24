@@ -2867,8 +2867,24 @@ They are kept in %2</translation>
         <translation>%1 used the key “%2”</translation>
     </message>
     <message>
-        <source>Muxora signed a login with it.</source>
-        <translation>Muxora signed a login with it.</translation>
+        <source>A server used the key “%1”</source>
+        <translation>A server used the key “%1”</translation>
+    </message>
+    <message>
+        <source>%1 lets it do so, as ForwardAgent is on for this server.</source>
+        <translation>%1 lets it do so, as ForwardAgent is on for this server.</translation>
+    </message>
+    <message>
+        <source>To log in to a server.</source>
+        <translation>To log in to a server.</translation>
+    </message>
+    <message>
+        <source>To sign a commit or a tag in Git.</source>
+        <translation>To sign a commit or a tag in Git.</translation>
+    </message>
+    <message>
+        <source>To sign a file or other data.</source>
+        <translation>To sign a file or other data.</translation>
     </message>
     <message>
         <source>Let other programs use the keys in Muxora</source>

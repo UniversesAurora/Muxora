@@ -26,11 +26,11 @@ QByteArray blob(const SshKey& key)
     return QByteArray::fromBase64(key.publicKey.text.split(u' ').at(1).toLatin1());
 }
 
-QByteArray request(const SshKey& key, quint32 flags = 0)
+QByteArray request(const SshKey& key, quint32 flags = 0, const QByteArray& data = message)
 {
     QByteArray bytes;
     QDataStream output(&bytes, QIODevice::WriteOnly);
-    output << quint8(13) << blob(key) << message << flags;
+    output << quint8(13) << blob(key) << data << flags;
     return bytes;
 }
 
@@ -40,6 +40,11 @@ QByteArray frame(const QByteArray& bytes)
     QDataStream output(&result, QIODevice::WriteOnly);
     output << bytes;
     return result;
+}
+
+QByteArray agentReply(const KeyVault& vault, QByteArrayView request)
+{
+    return AgentConnection(vault).reply(request);
 }
 
 BIGNUM* integer(const QByteArray& bytes)
@@ -142,15 +147,64 @@ private slots:
         const auto id = vault.add(u"visible"_s, key, &error);
         QVERIFY(!id.isNull());
         QCOMPARE(agentReply(vault, list), QByteArray::fromHex("0c00000001") + frame(blob(key)) + frame("work"));
-        std::optional<KeyVault::Entry> used;
-        QCOMPARE(agentReply(vault, request(key), &used).front(), 14);
-        QCOMPARE(used->id, id);
-        used.reset();
-        QCOMPARE(agentReply(vault, list, &used).front(), 12);
-        QVERIFY(!used); // Nobody logged in with it.
+        QCOMPARE(agentReply(vault, request(key)).front(), 14);
         QVERIFY(vault.remove(id, &error));
         QCOMPARE(agentReply(vault, list), QByteArray::fromHex("0c00000000"));
         QCOMPARE(agentReply(vault, request(key)), failure);
+    }
+
+    // For what the user is told.
+    void knowsWhatItSigned_data()
+    {
+        QTest::addColumn<QByteArray>("data");
+        QTest::addColumn<AgentConnection::Purpose>("purpose");
+        const auto signature = [](const QByteArray& use) { return "SSHSIG" + QByteArray::fromHex("00000001") + frame(use) + frame({}); };
+        QTest::newRow("login") << message << AgentConnection::Purpose::Login;
+        QTest::newRow("git") << signature("git") << AgentConnection::Purpose::Git;
+        QTest::newRow("file") << signature("file") << AgentConnection::Purpose::Other;
+        QTest::newRow("cut off") << "SSHSIG"_ba << AgentConnection::Purpose::Other;
+    }
+    void knowsWhatItSigned()
+    {
+        QFETCH(QByteArray, data);
+        QFETCH(AgentConnection::Purpose, purpose);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        KeyVault vault(dir.path());
+        QString error;
+        const auto key = SshKey::generate(SshKey::Algorithm::Ed25519, {}, {});
+        const auto id = vault.add(u"key"_s, key, &error);
+        AgentConnection connection(vault);
+        std::optional<AgentConnection::Signature> made;
+        QCOMPARE(connection.reply(list, &made).front(), 12);
+        QVERIFY(!made);
+        QCOMPARE(connection.reply(request(key, 0, data), &made).front(), 14);
+        QVERIFY(made);
+        QCOMPARE(made->key.id, id);
+        QCOMPARE(made->purpose, purpose);
+        QVERIFY(!made->forServer);
+    }
+
+    void knowsWhenAServerAsks()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        KeyVault vault(dir.path());
+        QString error;
+        const auto key = SshKey::generate(SshKey::Algorithm::Ed25519, {}, {});
+        QVERIFY(!vault.add(u"key"_s, key, &error).isNull());
+        AgentConnection connection(vault);
+        const auto bind = [&](char forwarding) {
+            return connection.reply(QByteArray(1, 27) + frame("session-bind@openssh.com") + frame("host") + frame("session") + frame("signature") + QByteArray(1, forwarding));
+        };
+        std::optional<AgentConnection::Signature> made;
+        QCOMPARE(bind(0), QByteArray(1, 6));
+        QCOMPARE(connection.reply(request(key), &made).front(), 14);
+        QVERIFY(!made->forServer);
+        QCOMPARE(bind(1), QByteArray(1, 6));
+        QCOMPARE(bind(0), QByteArray(1, 6)); // Now that comes from the server.
+        QCOMPARE(connection.reply(request(key), &made).front(), 14);
+        QVERIFY(made->forServer);
     }
 
     void rejected_data()
@@ -158,6 +212,7 @@ private slots:
         QTest::addColumn<QByteArray>("bytes");
         QTest::newRow("empty") << QByteArray();
         QTest::newRow("remove-all") << QByteArray(1, 19);
+        QTest::newRow("unknown-extension") << QByteArray::fromHex("1b") + frame("query");
         QTest::newRow("list-with-tail") << QByteArray::fromHex("0b00");
         QTest::newRow("short-length") << QByteArray::fromHex("0d0000");
         QTest::newRow("short-key") << QByteArray::fromHex("0d0000000201");

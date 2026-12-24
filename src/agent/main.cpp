@@ -21,16 +21,27 @@ namespace {
 
 constexpr int maximumRequest = 256 * 1024; // As in OpenSSH.
 
-// The user should know when another program logs in somewhere.
-void tell(KeyVault& vault, const KeyVault::Entry& key, QString program)
+// The user should know what others do with a key.
+void tell(KeyVault& vault, const AgentConnection::Signature& made, QString program)
 {
-    if (const QString error = vault.recordUse(key.id, {program, QDateTime::currentDateTimeUtc()}); !error.isEmpty())
+    if (const QString error = vault.recordUse(made.key.id, {program, QDateTime::currentDateTimeUtc()}); !error.isEmpty())
         qWarning().noquote() << error;
     if (program.isEmpty())
         program = QCoreApplication::translate("Muxora", "A program");
+    QString title = QCoreApplication::translate("Muxora", "%1 used the key “%2”").arg(program, made.key.name);
+    QString text;
+    using enum AgentConnection::Purpose;
+    if (made.forServer) {
+        title = QCoreApplication::translate("Muxora", "A server used the key “%1”").arg(made.key.name);
+        text = QCoreApplication::translate("Muxora", "%1 lets it do so, as ForwardAgent is on for this server.").arg(program);
+    } else if (made.purpose == Login) {
+        text = QCoreApplication::translate("Muxora", "To log in to a server.");
+    } else {
+        text = made.purpose == Git ? QCoreApplication::translate("Muxora", "To sign a commit or a tag in Git.")
+                                   : QCoreApplication::translate("Muxora", "To sign a file or other data.");
+    }
     // One at a time for each key: some programs log in again and again.
-    showSystemNotification({.title = QCoreApplication::translate("Muxora", "%1 used the key “%2”").arg(program, key.name),
-                            .text = QCoreApplication::translate("Muxora", "Muxora signed a login with it."), .window = {}, .pane = key.id}, [] {});
+    showSystemNotification({.title = title, .text = text, .window = {}, .pane = made.key.id}, [] {});
 }
 
 void installLanguage(QCoreApplication& app, const QString& userDirectory)
@@ -49,7 +60,7 @@ void serve(QLocalSocket* socket, KeyVault& vault)
 {
     socket->setReadBufferSize(maximumRequest + 4);
     QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
-    const auto receive = [socket, &vault] {
+    const auto receive = [socket, &vault, connection = std::make_shared<AgentConnection>(vault)] {
         while (socket->bytesAvailable() >= 4) {
             const auto size = qFromBigEndian<quint32>(socket->peek(4).constData());
             if (size > maximumRequest) {
@@ -59,14 +70,14 @@ void serve(QLocalSocket* socket, KeyVault& vault)
             if (socket->bytesAvailable() < size + 4)
                 return;
             socket->skip(4);
-            std::optional<KeyVault::Entry> key;
-            const QByteArray reply = agentReply(vault, socket->read(size), &key);
-            const QString program = key ? agentClient(socket->socketDescriptor()) : QString(); // While it waits.
+            std::optional<AgentConnection::Signature> made;
+            const QByteArray reply = connection->reply(socket->read(size), &made);
+            const QString program = made ? agentClient(socket->socketDescriptor()) : QString(); // While it waits.
             const quint32 length = qToBigEndian(quint32(reply.size()));
             socket->write(reinterpret_cast<const char*>(&length), 4);
             socket->write(reply);
-            if (key)
-                tell(vault, *key, program);
+            if (made)
+                tell(vault, *made, program);
         }
     };
     QObject::connect(socket, &QLocalSocket::readyRead, socket, receive);

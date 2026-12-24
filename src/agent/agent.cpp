@@ -10,7 +10,7 @@ namespace muxora {
 namespace {
 
 // Of the protocol: draft-ietf-sshm-ssh-agent.
-constexpr char Failure = 5, RequestIdentities = 11, IdentitiesAnswer = 12, SignRequest = 13, SignResponse = 14;
+constexpr char Failure = 5, Success = 6, RequestIdentities = 11, IdentitiesAnswer = 12, SignRequest = 13, SignResponse = 14, Extension = 27;
 constexpr quint32 RsaSha256 = 2, RsaSha512 = 4;
 
 const QByteArray failure(1, Failure);
@@ -103,16 +103,26 @@ QByteArray blob(const SshPublicKey& key)
     return QByteArray::fromBase64(key.text.section(u' ', 1).toLatin1());
 }
 
+AgentConnection::Purpose purposeOf(QByteArrayView data)
+{
+    constexpr QByteArrayView signature = "SSHSIG"; // As in PROTOCOL.sshsig of OpenSSH; its version follows.
+    if (!data.startsWith(signature))
+        return AgentConnection::Purpose::Login;
+    QByteArrayView use;
+    data = data.sliced(qMin(data.size(), signature.size() + 4));
+    return takeField(data, use) && use == "git" ? AgentConnection::Purpose::Git : AgentConnection::Purpose::Other;
+}
+
 } // namespace
 
-QByteArray agentReply(const KeyVault& vault, QByteArrayView request, std::optional<KeyVault::Entry>* signedWith)
+QByteArray AgentConnection::reply(QByteArrayView request, std::optional<Signature>* made)
 {
     if (request.isEmpty())
         return failure;
     if (request.front() == RequestIdentities && request.size() == 1) {
         QByteArray identities;
         quint32 count = 0;
-        for (const auto& entry : vault.list().entries) {
+        for (const auto& entry : vault_.list().entries) {
             if (!entry.needsPassphrase) {
                 identities += field(blob(entry.key)) + field(entry.key.comment.toUtf8());
                 ++count;
@@ -120,20 +130,30 @@ QByteArray agentReply(const KeyVault& vault, QByteArrayView request, std::option
         }
         return QByteArray(1, IdentitiesAnswer) + number(count) + identities;
     }
+    if (request.front() == Extension) {
+        request.slice(1);
+        QByteArrayView name;
+        if (!takeField(request, name) || name != "session-bind@openssh.com" || request.isEmpty())
+            return failure;
+        // ssh says so before it lets a server ask, which cannot take it back.
+        // The rest would prove which server that is.
+        forServer_ |= request.back() != 0;
+        return QByteArray(1, Success);
+    }
     if (request.front() != SignRequest)
         return failure;
     request.slice(1);
     QByteArrayView publicKey, data;
     if (!takeField(request, publicKey) || !takeField(request, data) || request.size() != 4)
         return failure;
-    for (const auto& entry : vault.list().entries) {
+    for (const auto& entry : vault_.list().entries) {
         if (!entry.needsPassphrase && blob(entry.key) == publicKey) {
             QString error;
-            const auto key = vault.find(entry.id, &error);
+            const auto key = vault_.find(entry.id, &error);
             if (key) {
                 const QByteArray reply = sign(*key, data, qFromBigEndian<quint32>(request.data()));
-                if (signedWith && reply != failure)
-                    *signedWith = entry;
+                if (made && reply != failure)
+                    *made = {entry, purposeOf(data), forServer_};
                 return reply;
             }
         }
