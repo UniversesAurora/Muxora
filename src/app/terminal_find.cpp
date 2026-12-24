@@ -26,7 +26,7 @@ void TerminalFind::addCommands(WindowManager& windows, QuickWorkspace& workspace
                   .execute = [paneAt, findOf, &windows, &engine](const CommandContext& context) {
                       TerminalPane* pane = paneAt(context);
                       TerminalFind* find = findOf(pane);
-                      (find ? find : new TerminalFind(*pane, windows, engine))->edit();
+                      (find ? find : new TerminalFind(*pane, engine))->edit();
                       return true;
                   },
                   .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 3},
@@ -66,22 +66,20 @@ void TerminalFind::addCommands(WindowManager& windows, QuickWorkspace& workspace
                                      << u"terminal.find"_s << u"terminal.findOlder"_s << u"terminal.findNewer"_s);
 }
 
-TerminalFind::TerminalFind(TerminalPane& pane, WindowManager& windows, QQmlEngine& engine)
+TerminalFind::TerminalFind(TerminalPane& pane, QQmlEngine& engine)
     : QObject(&pane)
     , pane_(pane)
 {
     connect(&pane.view(), &terminal_view::TerminalView::searchChanged, this, &TerminalFind::resultChanged);
-    const QVariantMap texts{{u"find"_s, QCoreApplication::translate("Muxora", "Find")},
-                            {u"matchCase"_s, QCoreApplication::translate("Muxora", "Match case")},
-                            {u"wholeWord"_s, QCoreApplication::translate("Muxora", "Whole words only")},
-                            {u"regularExpression"_s, QCoreApplication::translate("Muxora", "Regular expression")},
-                            {u"older"_s, QCoreApplication::translate("Muxora", "Go to the next place found above")},
-                            {u"newer"_s, QCoreApplication::translate("Muxora", "Go to the next place found below")},
-                            {u"close"_s, QCoreApplication::translate("Muxora", "Close")}};
-    bar_ = createStyledPage(engine, windows, u"TerminalFindBar"_s, {{u"find"_s, QVariant::fromValue<QObject*>(this)}, {u"texts"_s, texts}});
+    bar_ = createPage(engine, u"TerminalFindBar"_s, {{u"find"_s, QVariant::fromValue<QObject*>(this)}, {u"terminal"_s, QVariant::fromValue<QQuickItem*>(&pane.view())}});
     bar_->setParent(this);
     bar_->setParentItem(&pane);
     pane.setFinding(true);
+}
+
+TerminalFind::~TerminalFind()
+{
+    delete bar_; // It still asks for the rest.
 }
 
 QString TerminalFind::result() const

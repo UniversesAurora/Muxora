@@ -352,10 +352,16 @@ private slots:
     {
         type(tab_, u"set KEPT=yes"_s);
         const auto* before = terminal(tab_);
+        // The bar draws a part of the terminal once more, in the same window.
+        QTest::keyClick(terminal(tab_)->window(), Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(before->findChild<QQuickItem*>(u"TerminalFindBar"_s));
         open(); // So that the first window stays.
         const WindowId other = manager_->detachTab(tab_);
         QTRY_VERIFY(workspace_->window(other) && terminal(tab_)->window() == workspace_->window(other));
         QCOMPARE(terminal(tab_), before);
+        QTest::keyClick(terminal(tab_)->window(), Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+        QTest::keyClick(terminal(tab_)->window(), Qt::Key_Escape);
+        QTRY_VERIFY(terminal(tab_)->view().hasActiveFocus());
         type(tab_, u"echo [%KEPT%]"_s);
         QTRY_VERIFY(text(tab_).contains(u"\n[yes]"_s));
     }
@@ -535,7 +541,7 @@ private:
         histories_ = std::make_unique<TerminalHistories>(*manager_, histories());
         connect(terminals_, &TerminalSetup::terminalCreated, histories_.get(), &TerminalHistories::follow);
         TerminalFind::addCommands(*manager_, *workspace_, QuickWorkspace::engine());
-        connect(terminals_, &TerminalSetup::terminalCreated, terminals_, [this](TerminalPane* pane) { addScrollBar(*pane, *manager_, QuickWorkspace::engine()); });
+        connect(terminals_, &TerminalSetup::terminalCreated, terminals_, [this](TerminalPane* pane) { addScrollBar(*pane, QuickWorkspace::engine()); });
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
     }
     [[nodiscard]] QString histories() const { return directory_->filePath(u"histories"_s); }

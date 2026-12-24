@@ -93,7 +93,7 @@ int main(int argc, char* argv[])
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &histories, &muxora::TerminalHistories::follow);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &qml,
-                     [&](muxora::TerminalPane* terminal) { muxora::addScrollBar(*terminal, windows, qml); });
+                     [&](muxora::TerminalPane* terminal) { muxora::addScrollBar(*terminal, qml); });
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory, stateRoot);
     const muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
         explicitStateDirectory.isEmpty() ? QStringList() : QStringList{"--user-directory", userDirectory}, // Else it finds it by itself.

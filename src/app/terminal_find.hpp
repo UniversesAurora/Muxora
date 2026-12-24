@@ -25,7 +25,8 @@ public:
     // For every terminal of the workspace.
     static void addCommands(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, QQmlEngine& engine);
 
-    TerminalFind(TerminalPane& pane, window_system::WindowManager& windows, QQmlEngine& engine);
+    TerminalFind(TerminalPane& pane, QQmlEngine& engine);
+    ~TerminalFind() override;
 
     [[nodiscard]] QString result() const;
     [[nodiscard]] bool matchCase() const { return pattern_.caseSensitive; }

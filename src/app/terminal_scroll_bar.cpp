@@ -9,11 +9,11 @@ using namespace Qt::StringLiterals;
 
 namespace muxora {
 
-void addScrollBar(TerminalPane& pane, window_system::WindowManager& windows, QQmlEngine& engine)
+void addScrollBar(TerminalPane& pane, QQmlEngine& engine)
 {
     terminal_view::TerminalView& view = pane.view();
-    QObject::connect(&view, &terminal_view::TerminalView::scrollableChanged, &view, [&view, &windows, &engine] {
-        QQuickItem* bar = createStyledPage(engine, windows, u"TerminalScrollBar"_s, {{u"view"_s, QVariant::fromValue<QObject*>(&view)}});
+    QObject::connect(&view, &terminal_view::TerminalView::scrollableChanged, &view, [&view, &engine] {
+        QQuickItem* bar = createPage(engine, u"TerminalScrollBar"_s, {{u"view"_s, QVariant::fromValue<QObject*>(&view)}});
         bar->setParent(&view);
         bar->setParentItem(&view); // Turning the wheel over it still scrolls.
     }, Qt::SingleShotConnection);

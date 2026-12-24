@@ -15,8 +15,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Network Qml Quick)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 # The application and its localization checks use the same compiled pages.
 set(muxora_pages)
-foreach(page IN ITEMS ComparePage FilesPage FilesView KeysPage NotesPage SessionsPage TerminalFindBar TerminalScrollBar TransfersPage TunnelsPage WelcomePage
-        PageButton PageField PageIcon)
+foreach(page IN ITEMS ComparePage FilesPage FilesView KeysPage NotesPage SessionsPage TerminalFindBar TerminalScrollBar TransfersPage TunnelsPage WelcomePage)
     set_source_files_properties(../workspace_host/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
     list(APPEND muxora_pages ../workspace_host/qml/${page}.qml)
 endforeach()
