@@ -24,7 +24,7 @@ QString finalPath(int descriptor)
     return QDir::fromNativeSeparators(QString::fromStdWString(path));
 }
 
-Replaced replaceFile(const QString& path, const QByteArray& bytes, const std::optional<QByteArray>& expected)
+Replaced replaceFile(const QString& path, const QByteArray& bytes, const QByteArray& expected)
 {
     const auto native = [](const QString& name) { return QDir::toNativeSeparators(name).toStdWString(); };
     const auto holds = [](const QString& name, const QByteArray& content) {
@@ -47,12 +47,6 @@ Replaced replaceFile(const QString& path, const QByteArray& bytes, const std::op
         temp.setAutoRemove(false);
     }
     const auto file = native(name);
-    if (!expected) {
-        if (MoveFileExW(file.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
-            return Replaced::Yes;
-        QFile::remove(name);
-        return Replaced::No;
-    }
     // Only what was taken away tells for sure what was there.
     const QString old = name + QStringLiteral(".old");
     if (!ReplaceFileW(target.c_str(), file.c_str(), native(old).c_str(), 0, nullptr, nullptr)) {
@@ -62,7 +56,7 @@ Replaced replaceFile(const QString& path, const QByteArray& bytes, const std::op
         QFile::remove(name);
         return Replaced::No;
     }
-    if (holds(old, *expected)) {
+    if (holds(old, expected)) {
         QFile::remove(old);
         return Replaced::Yes;
     }

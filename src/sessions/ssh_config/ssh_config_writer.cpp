@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QRegularExpression>
+#include <QUuid>
 #include <optional>
 #ifdef Q_OS_WIN
 #include "platform/windows/file_replace.hpp"
@@ -23,18 +24,34 @@ using windows::replaceFile;
 #else
 enum class Replaced { Yes, No, Changed };
 
-Replaced replaceFile(const QString& path, const QByteArray& bytes, const std::optional<QByteArray>& expected)
+Replaced replaceFile(const QString& path, const QByteArray& bytes, const QByteArray& expected)
 {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size())
         return Replaced::No;
     QFile current(path);
-    if (current.exists() != expected.has_value()
-        || (expected && (!current.open(QIODevice::ReadOnly) || current.readAll() != *expected)))
+    if (!current.open(QIODevice::ReadOnly) || current.readAll() != expected)
         return Replaced::Changed;
     return file.commit() ? Replaced::Yes : Replaced::No;
 }
 #endif
+
+// Appears with all that is in it: what reads an empty one in between takes it
+// for the wish of the user. ssh gives up on a configuration that others may
+// write or, on Windows, even read.
+Replaced createFile(const QString& path, const QByteArray& bytes)
+{
+    const QString name = path + u'.' + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (QString error; !createPrivateFile(name, &error))
+        return Replaced::No;
+    QFile file(name);
+    const bool complete = file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
+    file.close();
+    if (complete && file.rename(path))
+        return Replaced::Yes;
+    file.remove();
+    return QFile::exists(path) ? Replaced::Changed : Replaced::No;
+}
 
 // Keep identically named files in separate directories without relying on timestamps.
 QDir backupDir(const QString& target, const QString& directory)
@@ -83,11 +100,8 @@ Result commit(const Documents& docs, Plan current, const WriteOptions& options)
     }
     for (auto it = changes.begin(); it != changes.end(); ++it) {
         const QString target = docs.targets.value(it.key(), it.key());
-        auto old = before(it.key());
-        // ssh gives up on a configuration that others may write or, on Windows, even read.
-        if (QString error; !old && createPrivateFile(target, &error))
-            old = QByteArray();
-        const auto replaced = replaceFile(target, it.value(), old);
+        const auto old = before(it.key());
+        const auto replaced = old ? replaceFile(target, it.value(), *old) : createFile(target, it.value());
         if (replaced != Replaced::Yes) {
             result.status = replaced == Replaced::Changed ? Status::Conflict : Status::ReplaceFailed;
             break;
