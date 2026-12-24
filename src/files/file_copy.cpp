@@ -7,7 +7,6 @@ namespace {
 
 constexpr qsizetype bufferSize = 64 * 1024;
 constexpr qsizetype longestName = 255; // Bytes, nearly everywhere.
-constexpr qint64 sameTime = 2; // Seconds; as exact as FAT is.
 
 bool unchanged(const FileInfo& before, const FileInfo& after)
 {
@@ -60,7 +59,7 @@ FileCopy::Result FileCopy::settle(FileSystem& target, bool* inPlace, FileError* 
     case WhenExists::Skip:
         return Result::Skipped;
     case WhenExists::ReplaceOlder:
-        if (sourceInfo->modified && targetInfo->modified && *sourceInfo->modified <= *targetInfo->modified + sameTime)
+        if (sourceInfo->modified && targetInfo->modified && *sourceInfo->modified < *targetInfo->modified + sameTime)
             return Result::Skipped;
         break;
     case WhenExists::ReplaceOtherSize:

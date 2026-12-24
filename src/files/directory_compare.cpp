@@ -1,0 +1,125 @@
+#include "directory_compare.hpp"
+
+#include <QCoreApplication>
+#include <algorithm>
+#include <map>
+
+namespace muxora {
+namespace {
+
+using Action = CompareStep::Action;
+using Direction = CompareOptions::Direction;
+using By = CompareOptions::By;
+using Kind = FileInfo::Kind;
+
+struct Pair {
+    std::optional<FileInfo> left;
+    std::optional<FileInfo> right;
+
+    [[nodiscard]] std::optional<Action> difference(CompareOptions options) const
+    {
+        const bool toRight = options.direction != Direction::ToLeft;
+        const bool toLeft = options.direction != Direction::ToRight;
+        if (!left) {
+            if (toLeft)
+                return Action::CopyLeft;
+            if (options.removeExtra)
+                return Action::RemoveRight;
+        } else if (!right) {
+            if (toRight)
+                return Action::CopyRight;
+            if (options.removeExtra)
+                return Action::RemoveLeft;
+        } else if (left->kind != right->kind) {
+            return Action::Conflict;
+        } else {
+            if (options.by != By::Size && left->modified && right->modified) {
+                if (*left->modified >= *right->modified + sameTime)
+                    return toRight ? std::optional(Action::CopyRight) : std::nullopt;
+                if (*right->modified >= *left->modified + sameTime)
+                    return toLeft ? std::optional(Action::CopyLeft) : std::nullopt;
+            }
+            if (options.by != By::Time && left->size != right->size) {
+                if (options.direction == Direction::Both)
+                    return Action::Conflict;
+                return toRight ? Action::CopyRight : Action::CopyLeft;
+            }
+        }
+        return {};
+    }
+};
+
+} // namespace
+
+std::optional<QList<CompareStep>> compareDirectories(
+    FileSystem& left, FileSystem& right, FilePath from, FilePath to, CompareOptions options,
+    const std::stop_token& stop, const std::function<void(const FilePath&)>& progress, FileError* error)
+{
+    struct Folder {
+        FilePath left;
+        FilePath right;
+        QByteArray prefix;
+    };
+    QList<Folder> folders{{from, to, {}}};
+    QList<CompareStep> steps;
+    while (!folders.isEmpty()) {
+        const Folder folder = folders.takeLast();
+        std::map<QByteArray, Pair> pairs;
+        const auto read = [&](FileSystem& files, FileSystem& other, const FilePath& path, auto side) {
+            if (stop.stop_requested())
+                return false;
+            if (progress)
+                progress(path);
+            QList<FileInfo> entries;
+            if (stop.stop_requested() || !files.list(path, [&](QList<FileInfo> batch) {
+                    entries.append(std::move(batch));
+                    return !stop.stop_requested();
+                }, error))
+                return false;
+            // A server may hold the connection for the duration of list().
+            for (FileInfo& entry : entries) {
+                if (stop.stop_requested())
+                    return false;
+                if (entry.kind == Kind::Link) {
+                    auto target = files.stat(path.child(entry.name), true, error);
+                    if (!target && error->kind != FileError::Kind::NotFound)
+                        return false;
+                    if (!target || target->kind != Kind::File)
+                        continue;
+                    target->name = entry.name;
+                    entry = std::move(*target);
+                }
+                if (entry.kind == Kind::Other || (entry.kind == Kind::File && entry.name.endsWith(".filepart")))
+                    continue;
+                auto& slot = pairs[left.nameKey(right.nameKey(other.nameFor(entry.name)))].*side;
+                if (slot) {
+                    *error = {FileError::Kind::Exists, QCoreApplication::translate("Muxora", "Two names would become the same: %1 and %2.")
+                        .arg(QString::fromUtf8(slot->name), QString::fromUtf8(entry.name))};
+                    return false;
+                }
+                slot = std::move(entry);
+            }
+            return true;
+        };
+        if (!read(left, right, folder.left, &Pair::left) || !read(right, left, folder.right, &Pair::right))
+            return {};
+
+        for (const auto& [name, pair] : pairs) {
+            if (stop.stop_requested())
+                return {};
+            const auto& a = pair.left;
+            const auto& b = pair.right;
+            const QByteArray path = folder.prefix + (a ? a->name : b->name);
+            if (a && b && a->kind == Kind::Directory && b->kind == Kind::Directory)
+                folders.append(Folder{folder.left.child(a->name), folder.right.child(b->name), path + '/'});
+            else if (const auto action = pair.difference(options))
+                steps.append(CompareStep{*action, path, a, b});
+        }
+    }
+    std::ranges::sort(steps, {}, &CompareStep::path);
+    if (stop.stop_requested())
+        return {};
+    return steps;
+}
+
+} // namespace muxora

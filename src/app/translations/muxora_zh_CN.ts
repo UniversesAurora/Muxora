@@ -1767,6 +1767,18 @@ It is remembered, and you are warned should it ever change.</source>
         <source>A folder cannot be copied into itself.</source>
         <translation>不能把文件夹复制到它自己里面。</translation>
     </message>
+    <message>
+        <source>Two names would become the same: %1 and %2.</source>
+        <translation>两个名称会变成同一个：%1 和 %2。</translation>
+    </message>
+    <message>
+        <source>Cannot create the folder %1.</source>
+        <translation>无法创建文件夹 %1。</translation>
+    </message>
+    <message>
+        <source>The file could not be replaced.</source>
+        <translation>无法替换该文件。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

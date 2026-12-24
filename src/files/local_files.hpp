@@ -12,6 +12,7 @@ public:
     [[nodiscard]] static QString native(const FilePath& path);
 
     [[nodiscard]] QByteArray nameFor(const QByteArray& name) const override;
+    [[nodiscard]] QByteArray nameKey(const QByteArray& name) const override;
 
     std::optional<FilePath> home(FileError* error) override;
     std::optional<FilePath> resolve(const FilePath& path, FileError* error) override;

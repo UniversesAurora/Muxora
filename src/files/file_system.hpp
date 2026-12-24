@@ -10,6 +10,8 @@
 
 namespace muxora {
 
+inline constexpr qint64 sameTime = 2; // Seconds; as exact as FAT is.
+
 // Where something is within one file system, with "/" between the names. The
 // bytes are those the file system uses, which need not be UTF-8.
 struct FilePath {
@@ -75,6 +77,8 @@ public:
 
     // What to call something here that has this name elsewhere.
     [[nodiscard]] virtual QByteArray nameFor(const QByteArray& name) const { return name; }
+    // Two names with the same key are the same file here.
+    [[nodiscard]] virtual QByteArray nameKey(const QByteArray& name) const { return name; }
     // Where relative paths start.
     virtual std::optional<FilePath> home(FileError* error) = 0;
     // Without "." and "..", links resolved.

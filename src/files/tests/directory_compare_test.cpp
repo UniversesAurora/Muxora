@@ -1,0 +1,114 @@
+#include "files/directory_compare.hpp"
+#include "files/local_files.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace muxora;
+using namespace Qt::StringLiterals;
+using Direction = CompareOptions::Direction;
+using By = CompareOptions::By;
+using Action = CompareStep::Action;
+
+namespace {
+
+struct FileSystemOfAServer : LocalFiles {
+    QByteArray nameKey(const QByteArray& name) const override { return name; }
+};
+
+} // namespace
+
+class DirectoryCompareTest : public QObject {
+    Q_OBJECT
+
+private slots:
+#ifdef Q_OS_WIN
+    // There, one of them would be copied over the other and then removed.
+    void namesOfWindowsDifferOnlyByMoreThanCase()
+    {
+        QTemporaryDir a, b;
+        QVERIFY(QDir(a.path()).mkpath(u"README"_s) && QDir(b.path()).mkpath(u"readme"_s));
+        FileSystemOfAServer server;
+        LocalFiles files;
+        FileError error;
+        const auto steps = compareDirectories(server, files, LocalFiles::path(a.path()), LocalFiles::path(b.path()),
+                                              {.removeExtra = true}, {}, {}, &error);
+        QVERIFY(steps && steps->isEmpty());
+    }
+#endif
+
+    void compare_data()
+    {
+        QTest::addColumn<QByteArray>("left");
+        QTest::addColumn<QByteArray>("right");
+        QTest::addColumn<CompareOptions>("options");
+        QTest::addColumn<QByteArray>("expected");
+
+        // path:size:seconds, relative to a fixed time. A trailing slash makes a folder.
+        QTest::newRow("update") << "a:1:2 b:1:1 c:2:0 d"_ba << "a b c:1:3 e"_ba
+            << CompareOptions{} << ">a >d"_ba;
+        QTest::newRow("other way") << "a b c"_ba << "b:1:2 c:1:1 d"_ba
+            << CompareOptions{Direction::ToLeft, By::Time, true} << "-L:a <b <d"_ba;
+        QTest::newRow("size alone") << "a:2 b:1:4"_ba << "a:1:5 b c/d"_ba
+            << CompareOptions{Direction::ToRight, By::Size, true} << ">a -R:c"_ba;
+        QTest::newRow("time then size") << "a:2 b:1:4 c:2"_ba << "a b c:1:5"_ba
+            << CompareOptions{Direction::ToRight, By::Either} << ">a >b"_ba;
+        QTest::newRow("both") << "z/q x/a x/b:2 m:1:2 file/ tmp.filepart"_ba << "x/b x/c m file a/b/c"_ba
+            << CompareOptions{Direction::Both, By::Either, true} << "<a ?file >m >x/a ?x/b <x/c >z"_ba;
+        QTest::newRow("newest") << "a b:1:3 c:2"_ba << "a:1:2 b c"_ba
+            << CompareOptions{Direction::Both, By::Time} << "<a >b"_ba;
+        QTest::newRow("no direction by size") << "a:2"_ba << "a:1:5"_ba
+            << CompareOptions{Direction::Both, By::Size} << "?a"_ba;
+        QTest::newRow("same") << "a/b:1:1"_ba << "a/b"_ba << CompareOptions{} << ""_ba;
+    }
+
+    void compare()
+    {
+        QFETCH(QByteArray, left);
+        QFETCH(QByteArray, right);
+        QFETCH(CompareOptions, options);
+        QFETCH(QByteArray, expected);
+        QTemporaryDir a, b;
+        QVERIFY(a.isValid() && b.isValid());
+        LocalFiles source, target;
+        FileError error;
+        const auto make = [&](const QTemporaryDir& root, const QByteArray& tree) {
+            for (const auto& item : tree.split(' ')) {
+                const auto fields = item.split(':');
+                const QString path = root.filePath(QString::fromUtf8(fields.first()));
+                if (path.endsWith(u'/')) {
+                    QVERIFY(QDir().mkpath(path));
+                    continue;
+                }
+                QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+                QFile file(path);
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                QVERIFY(file.resize(fields.value(1, "1").toInt()));
+                file.close();
+                QVERIFY(source.setModified(LocalFiles::path(path), 1'000'000'000 + fields.value(2).toInt(), &error));
+            }
+        };
+        make(a, left);
+        make(b, right);
+        const auto steps = compareDirectories(source, target, LocalFiles::path(a.path()), LocalFiles::path(b.path()),
+                                              options, {}, {}, &error);
+        QVERIFY2(steps.has_value(), qPrintable(error.text));
+        QByteArrayList actual;
+        for (const auto& step : *steps) {
+            switch (step.action) {
+            case Action::CopyRight: actual << '>' + step.path; break;
+            case Action::CopyLeft: actual << '<' + step.path; break;
+            case Action::RemoveRight: actual << "-R:" + step.path; break;
+            case Action::RemoveLeft: actual << "-L:" + step.path; break;
+            case Action::Conflict: actual << '?' + step.path; break;
+            }
+        }
+        QCOMPARE(actual.join(' '), expected);
+    }
+};
+
+QTEST_GUILESS_MAIN(DirectoryCompareTest)
+#include "directory_compare_test.moc"

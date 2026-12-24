@@ -379,6 +379,15 @@ bool LocalFiles::setModified(const FilePath& file, qint64 seconds, FileError* er
     return result(code, error);
 }
 
+QByteArray LocalFiles::nameKey(const QByteArray& name) const
+{
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    return QString::fromUtf8(name).toCaseFolded().toUtf8();
+#else
+    return name;
+#endif
+}
+
 bool LocalFiles::trash(const FilePath& path, FileError* error)
 {
     QFile file(native(path));

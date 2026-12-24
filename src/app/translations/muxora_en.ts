@@ -1770,6 +1770,18 @@ It is remembered, and you are warned should it ever change.</translation>
         <source>A folder cannot be copied into itself.</source>
         <translation>A folder cannot be copied into itself.</translation>
     </message>
+    <message>
+        <source>Two names would become the same: %1 and %2.</source>
+        <translation>Two names would become the same: %1 and %2.</translation>
+    </message>
+    <message>
+        <source>Cannot create the folder %1.</source>
+        <translation>Cannot create the folder %1.</translation>
+    </message>
+    <message>
+        <source>The file could not be replaced.</source>
+        <translation>The file could not be replaced.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>
