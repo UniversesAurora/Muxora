@@ -380,6 +380,7 @@ QString render(const Document& doc, const QMap<QString, Item>& items, const Vaul
             for (const auto& value : std::as_const(changed[key])) {
                 const auto parsed = Document::parse(key.toLatin1() + ' ' + value);
                 if (value.isEmpty() || value.contains('\0') || value.contains('\r')
+                    || (!single.contains(key) && !session_options::isValid(key, QString::fromUtf8(value)))
                     || parsed.lines.size() != 1 || parsed.lines.first().value() != value)
                     return item.after.id;
             }

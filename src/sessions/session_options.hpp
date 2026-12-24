@@ -15,6 +15,10 @@ namespace session_options {
 // A value as it has to be written to be read as one word.
 [[nodiscard]] QString quoted(const QString& word);
 
+// Whether ssh takes such a value. With one that it does not it refuses the
+// whole configuration, for all hosts.
+[[nodiscard]] bool isValid(const QString& keyword, const QString& value);
+
 // As in a configuration, one line each.
 [[nodiscard]] QStringList lines(const QJsonObject& options);
 // Of what the user wrote so; nothing with an error when a session cannot have it.

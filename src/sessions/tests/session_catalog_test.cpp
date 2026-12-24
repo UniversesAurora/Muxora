@@ -119,6 +119,18 @@ private slots:
         QTest::newRow("has a field") << u"HostName other"_s << QStringList();
         QTest::newRow("a block") << u"Host other"_s << QStringList();
         QTest::newRow("unknown") << u"Compresion yes"_s << QStringList();
+        QTest::newRow("time") << u"ConnectTimeout 1m30\nServerAliveInterval none"_s << QStringList{u"ConnectTimeout 1m30"_s, u"ServerAliveInterval none"_s};
+        QTest::newRow("no time") << u"ConnectTimeout soon"_s << QStringList();
+        QTest::newRow("no number") << u"ServerAliveCountMax 1m"_s << QStringList();
+        QTest::newRow("a word that ssh does not know") << u"IdentitiesOnly on"_s << QStringList();
+        QTest::newRow("a word of another option") << u"ForwardX11 ask"_s << QStringList();
+        QTest::newRow("too many words") << u"ForwardX11 yes no"_s << QStringList();
+        QTest::newRow("a path or a word") << u"ForwardAgent \"my agent\""_s << QStringList(u"ForwardAgent \"my agent\""_s);
+        QTest::newRow("ports") << u"LocalForward 80 box:80\nDynamicForward 1080"_s << QStringList{u"DynamicForward 1080"_s, u"LocalForward 80 box:80"_s};
+        QTest::newRow("no port") << u"LocalForward web box:80"_s << QStringList();
+        QTest::newRow("only a port") << u"LocalForward 80"_s << QStringList();
+        QTest::newRow("a socket") << u"LocalForward 80 /run/docker.sock"_s << QStringList(u"LocalForward 80 /run/docker.sock"_s);
+        QTest::newRow("no variable") << u"SetEnv A"_s << QStringList();
     }
     void readsOptions()
     {
