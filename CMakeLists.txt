@@ -3,6 +3,7 @@ project(Muxora VERSION 0.1.0 LANGUAGES C CXX)
 
 include(CTest)
 find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui)
+include(modules/window-system/tests/desktop_test.cmake) # also for the tests of GlassUi
 add_subdirectory(modules/glass-ui)
 add_subdirectory(modules/window-system)
 add_subdirectory(modules/lua-runtime)

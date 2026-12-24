@@ -120,6 +120,7 @@ target_include_directories(WindowSystemCore PUBLIC
 target_link_libraries(WindowSystemCore PUBLIC WindowSystem::Model Qt6::Gui PRIVATE WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
 
 find_package(Qt6 6.12 REQUIRED GLOBAL COMPONENTS Quick QuickControls2 QuickShapes ShaderTools)
+include(tests/desktop_test.cmake)
 # Its controls. A build with Muxora has them already.
 if(NOT TARGET GlassUi::GlassUi)
     set(GLASS_UI_BUILD_TESTS OFF)
