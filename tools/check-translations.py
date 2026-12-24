@@ -147,9 +147,9 @@ class Checker:
             if not is_candidate(value, prefix):
                 continue
             self.candidates.append({'file': relative, 'text': value})
-            matches = [entry for entry in self.exemptions if entry['file'] == relative and entry['text'] == value]
+            matches = [entry for entry in self.exemptions if entry['file'] == relative and entry['text'] in (value, '*')]
             if len(matches) == 1 and matches[0].get('reason', '').strip():
-                key = (relative, value)
+                key = (relative, matches[0]['text'])
                 self.used[key] = self.used.get(key, 0) + 1
             else:
                 line = line_offset + source.count('\n', 0, start) + 1
@@ -300,7 +300,10 @@ def main():
         if not any(exemption['file'].startswith(root + '/') for group in groups for root in group['roots']):
             continue
         used = checker.used.get((exemption['file'], exemption['text']), 0)
-        if used != exemption['count']:
+        if exemption['text'] == '*':
+            if not used:
+                checker.errors.append(f'{exemption["file"]}: nothing is exempt there any more')
+        elif used != exemption['count']:
             checker.errors.append(
                 f'{exemption["file"]}: exemption count changed ({used}/{exemption["count"]}): {exemption["text"]}')
 

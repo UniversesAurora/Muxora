@@ -28,7 +28,10 @@ public:
         QString files; // The directory that its files are in; none: no SFTP.
         bool posixRename = false;
         std::atomic<int>* requests = nullptr;
+        QString shellDirectory; // Run exec requests here with the real shell.
     };
+
+    static QString shellProgram();
 
     // The host key file is made when it is missing.
     SshTestServer(const QString& hostKeyFile, const Accepts& accepts);

@@ -2402,6 +2402,10 @@ They are kept in %2</translation>
         <source>The name is too long: %1</source>
         <translation>The name is too long: %1</translation>
     </message>
+    <message>
+        <source>The command failed (exit code %1).</source>
+        <translation>The command failed (exit code %1).</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

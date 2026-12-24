@@ -123,7 +123,7 @@ pwsh tools/build.ps1 -Configuration Debug -Test -TestName "tab-layout|quick-tab-
 - 单独运行一个程序，或临时脚本要显示窗口时，也经它启动：`out/build/dev-release/modules/window-system/tests/window-system-test-desktop.exe --scale 1 <程序> [参数]`。Qt 的 `bin` 目录要在 `PATH` 里。
 - `desktop` 层用 Qt 的空渲染后端（`QSG_RHI_BACKEND=null`）：窗口、场景图和事件照常，只是不画。读像素会得到空白，这样的用例放 `render`。
 - 卡死靠时限发现。时限按单个用例算，超出时报出是哪一条；值和并行数都在 `tools/build.ps1` 里，新套件不另设 `TIMEOUT`。
-- 界面文字由 `python tools/check-translations.py` 检查，提交钩子在源码或翻译有改动时会自动跑。翻译目录只由 lupdate 目标生成，人只改译文；不是界面文字的候选写进 `tools/translation-exemptions.json`。
+- 界面文字由 `python tools/check-translations.py` 检查，提交钩子在源码或翻译有改动时会自动跑。翻译目录只由 lupdate 目标生成，人只改译文；不是界面文字的候选写进 `tools/translation-exemptions.json`；整个文件都是给别的程序的命令时，`text` 写 `*`。
 
 ## 结果和证据
 

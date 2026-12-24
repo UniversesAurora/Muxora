@@ -1,6 +1,6 @@
 #include "server_files.hpp"
 
-#include "sftp_files.hpp"
+#include "shell_files.hpp"
 #include "ssh_connections.hpp"
 
 namespace muxora {
@@ -34,7 +34,7 @@ std::shared_ptr<FileSystem> ServerFiles::open(const std::stop_token& stop, FileE
     }
     const auto attempt = attempt_ = std::make_shared<Attempt>();
     lock.unlock();
-    const std::shared_ptr<SftpFiles> files = connect(questions_.ask, stop, &attempt->error);
+    const std::shared_ptr<SshFiles> files = connect(questions_.ask, stop, &attempt->error);
     questions_.over();
     lock.lock();
     shared_ = files;
@@ -67,7 +67,7 @@ std::shared_ptr<FileSystem> ServerFiles::openForTransfer(const std::stop_token& 
     return shared;
 }
 
-std::shared_ptr<SftpFiles> ServerFiles::connect(const SshAsk& ask, const std::stop_token& stop, FileError* error)
+std::shared_ptr<SshFiles> ServerFiles::connect(const SshAsk& ask, const std::stop_token& stop, FileError* error)
 {
     Server server;
     {
@@ -82,8 +82,16 @@ std::shared_ptr<SftpFiles> ServerFiles::connect(const SshAsk& ask, const std::st
     login.forwards = false;
     SshError problem;
     std::shared_ptr<SshConnection> connection = ssh_connections::openAlone(server.target, login, &problem);
-    if (connection)
-        return SftpFiles::open(std::move(connection), server.command, error);
+    if (connection) {
+        auto files = SftpFiles::open(connection, server.command, error);
+        if (files || !server.command.isEmpty() || error->kind != FileError::Kind::Unsupported)
+            return files;
+        FileError ignored;
+        auto shell = ShellFiles::open(std::move(connection), &ignored);
+        if (shell)
+            *error = {};
+        return shell;
+    }
     *error = {problem.network ? FileError::Kind::Lost : FileError::Kind::Other, problem.text};
     return nullptr;
 }

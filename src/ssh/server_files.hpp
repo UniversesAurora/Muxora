@@ -8,7 +8,7 @@
 
 namespace muxora {
 
-class SftpFiles;
+class SshFiles;
 
 // The files of a server. Everyone who looks at them shares a connection.
 // Transfers get further ones for as long as logging in again needs no answer
@@ -42,14 +42,14 @@ private:
         bool over = false;
         FileError error;
     };
-    std::shared_ptr<SftpFiles> connect(const SshAsk& ask, const std::stop_token& stop, FileError* error);
+    std::shared_ptr<SshFiles> connect(const SshAsk& ask, const std::stop_token& stop, FileError* error);
 
     const QString id_;
     const Questions questions_;
     std::mutex mutex_; // For all that follows.
     std::condition_variable_any changed_;
     Server server_;
-    std::weak_ptr<SftpFiles> shared_;
+    std::weak_ptr<SshFiles> shared_;
     std::shared_ptr<Attempt> attempt_; // To get that one, while there is one.
     bool onlyOne_ = false; // A further one was not to be had.
 };

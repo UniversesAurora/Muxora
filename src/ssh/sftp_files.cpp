@@ -1,14 +1,8 @@
 #include "sftp_files.hpp"
 
-#include "socket.hpp"
-
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <algorithm>
-#include <condition_variable>
 #include <deque>
 #include <fcntl.h>
-#include <mutex>
 
 #include <libssh/sftp.h>
 
@@ -17,7 +11,6 @@ using namespace Qt::StringLiterals;
 namespace muxora {
 namespace {
 
-constexpr int waitSeconds = 15; // For the server, as WinSCP does.
 // What OpenSSH's sftp uses, and every server takes.
 constexpr quint32 blockSize = 32 * 1024;
 constexpr int blocksUnderWay = 64;
@@ -60,36 +53,43 @@ FileInfo info(const sftp_attributes_struct& from)
 
 } // namespace
 
-struct SftpFiles::Session {
-    // One thread at a time, in the order they came: one that moves a large
-    // file would otherwise keep all others out.
-    class Turn {
-    public:
-        explicit Turn(Session& session)
-            : session_(session)
-        {
-            std::unique_lock lock(session_.mutex);
-            const quint64 mine = session_.lastTurn++;
-            session_.turns.wait(lock, [&] { return session_.thisTurn == mine; });
-        }
-        // For one that has the turn already.
-        Turn(Session& session, std::adopt_lock_t)
-            : session_(session)
-        {
-        }
-        ~Turn()
-        {
-            {
-                const std::scoped_lock lock(session_.mutex);
-                ++session_.thisTurn;
-            }
-            session_.turns.notify_all();
-        }
-        Turn(const Turn&) = delete;
+FileSession::FileSession(std::shared_ptr<SshConnection> server)
+    : connection(std::move(server))
+{
+    const ssh_session ssh = connection->session();
+    socket = Socket::Handle(ssh_get_fd(ssh));
+    const long seconds = waitSeconds;
+    ssh_options_set(ssh, SSH_OPTIONS_TIMEOUT, &seconds);
+    ssh_set_blocking(ssh, 1);
+}
 
-    private:
-        Session& session_;
-    };
+bool FileSession::disconnected(FileError* error)
+{
+    if (!ssh_is_connected(connection->session()))
+        abort();
+    if (!late())
+        return false;
+    *error = {FileError::Kind::Lost, QCoreApplication::translate("Muxora", "The connection to %1 was lost.").arg(connection->name())};
+    return true;
+}
+
+void FileSession::idle(ssh_channel channel)
+{
+    {
+        const std::scoped_lock lock(mutex);
+        if (thisTurn != lastTurn)
+            return;
+        ++lastTurn;
+    }
+    const Turn turn(*this, std::adopt_lock);
+    // Something to send keeps routers from forgetting the connection.
+    const ssh_session ssh = connection->session();
+    if (!lost && (ssh_send_ignore(ssh, "") != SSH_OK || (channel && ssh_channel_poll(channel, 0) < 0) || !ssh_is_connected(ssh)))
+        abort();
+}
+
+struct SftpFiles::Session : FileSession {
+    using FileSession::FileSession;
 
     ~Session()
     {
@@ -97,36 +97,13 @@ struct SftpFiles::Session {
             sftp_free(sftp); // With the channel.
     }
 
-    void abort()
-    {
-        lost = true;
-        endSocket(socket);
-    }
-
-    // Before each call.
-    bool ready()
-    {
-        started.start();
-        return !lost;
-    }
-    // After a wait that was too long the rest of an answer may still come, or
-    // only a part of a request was sent: nothing can follow on that.
-    bool late()
-    {
-        if (started.hasExpired(waitSeconds * 1000))
-            abort();
-        return lost;
-    }
-
     // Why the call that ready() was for has failed. Always false.
     bool failed(FileError* error)
     {
-        if (!ssh_is_connected(connection->session()) || ssh_channel_is_closed(sftp->channel) || ssh_channel_is_eof(sftp->channel))
+        if (ssh_channel_is_closed(sftp->channel) || ssh_channel_is_eof(sftp->channel))
             abort();
-        if (late()) {
-            *error = {FileError::Kind::Lost, QCoreApplication::translate("Muxora", "The connection to %1 was lost.").arg(connection->name())};
+        if (disconnected(error))
             return false;
-        }
         switch (sftp_get_error(sftp)) {
         case SSH_FX_NO_SUCH_FILE:
         case SSH_FX_NO_SUCH_PATH:
@@ -148,12 +125,6 @@ struct SftpFiles::Session {
         return false;
     }
 
-    static FileError exists() { return {FileError::Kind::Exists, QCoreApplication::translate("Muxora", "It exists already.")}; }
-    static FileError unsupported()
-    {
-        return {FileError::Kind::Unsupported, QCoreApplication::translate("Muxora", "The server cannot do that.")};
-    }
-
     // For requests with a yes or no.
     bool ask(const std::function<int()>& request, FileError* error)
     {
@@ -163,17 +134,8 @@ struct SftpFiles::Session {
 
     [[nodiscard]] bool supports(const char* extension) const { return sftp_extension_supported(sftp, extension, "1"); }
 
-    std::shared_ptr<SshConnection> connection;
-    Socket::Handle socket = Socket::none;
     sftp_session sftp = nullptr;
-    std::atomic<bool> lost = false;
-    QElapsedTimer started;
     int reads = 0; // Under way, of all files.
-
-    std::mutex mutex;
-    std::condition_variable turns;
-    quint64 thisTurn = 0;
-    quint64 lastTurn = 0;
 };
 
 namespace {
@@ -382,14 +344,8 @@ private:
 
 std::shared_ptr<SftpFiles> SftpFiles::open(std::shared_ptr<SshConnection> connection, const QString& command, FileError* error)
 {
-    const auto session = std::make_shared<Session>();
-    session->connection = std::move(connection);
+    const auto session = std::make_shared<Session>(std::move(connection));
     const ssh_session ssh = session->connection->session();
-    session->socket = Socket::Handle(ssh_get_fd(ssh));
-    const long seconds = waitSeconds;
-    ssh_options_set(ssh, SSH_OPTIONS_TIMEOUT, &seconds);
-    ssh_set_blocking(ssh, 1);
-
     const ssh_channel channel = ssh_channel_new(ssh);
     if (ssh_channel_open_session(channel) != SSH_OK
         || (command.isEmpty() ? ssh_channel_request_sftp(channel) : ssh_channel_request_exec(channel, command.toUtf8().constData())) != SSH_OK) {
@@ -400,7 +356,7 @@ std::shared_ptr<SftpFiles> SftpFiles::open(std::shared_ptr<SshConnection> connec
     }
     session->sftp = sftp_new_channel(ssh, channel);
     if (sftp_init(session->sftp) != SSH_OK) {
-        *error = {FileError::Kind::Unsupported,
+        *error = {ssh_is_connected(ssh) ? FileError::Kind::Unsupported : FileError::Kind::Lost,
                   QCoreApplication::translate("Muxora", "The server does not give access to files: %1").arg(session->connection->lastError())};
         return nullptr;
     }
@@ -409,29 +365,9 @@ std::shared_ptr<SftpFiles> SftpFiles::open(std::shared_ptr<SshConnection> connec
 
 SftpFiles::~SftpFiles() = default;
 
-void SftpFiles::abort()
+SftpFiles::SftpFiles(std::shared_ptr<Session> session)
+    : SshFiles(session, session->sftp->channel), session_(std::move(session))
 {
-    session_->abort();
-}
-
-bool SftpFiles::lost() const
-{
-    return session_->lost;
-}
-
-void SftpFiles::idle()
-{
-    {
-        const std::scoped_lock lock(session_->mutex);
-        if (session_->thisTurn != session_->lastTurn)
-            return;
-        ++session_->lastTurn;
-    }
-    const Session::Turn turn(*session_, std::adopt_lock);
-    // Something to send keeps routers from forgetting the connection.
-    if (!session_->lost && (ssh_send_ignore(session_->connection->session(), "") != SSH_OK
-                            || ssh_channel_poll(session_->sftp->channel, 0) < 0))
-        session_->abort();
 }
 
 std::optional<FilePath> SftpFiles::home(FileError* error)

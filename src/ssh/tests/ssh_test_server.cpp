@@ -7,7 +7,10 @@
 #include <QDataStream>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QtEndian>
 
 #include <algorithm>
@@ -347,6 +350,23 @@ private:
 
 } // namespace
 
+QString SshTestServer::shellProgram()
+{
+#ifdef Q_OS_WIN
+    QProcess git;
+    git.start(u"git"_s, {u"--exec-path"_s});
+    if (git.waitForFinished() && git.exitCode() == 0) {
+        const QDir commands(QString::fromUtf8(git.readAllStandardOutput()).trimmed());
+        const QString sh = QDir::cleanPath(commands.filePath(u"../../../usr/bin/sh.exe"_s));
+        if (QFile::exists(sh))
+            return sh;
+    }
+    return QStandardPaths::findExecutable(u"sh"_s);
+#else
+    return QStandardPaths::findExecutable(u"/bin/sh"_s);
+#endif
+}
+
 // One client, with everything it does at the same time.
 class SshTestServer::Connection {
 public:
@@ -405,6 +425,7 @@ private:
         QByteArrayList environment;
         QByteArray line;
         std::unique_ptr<FileChannel> files;
+        std::unique_ptr<QProcess> process;
     };
     struct Forward {
         ssh_channel channel;
@@ -525,6 +546,29 @@ private:
             shell.files = std::make_unique<FileChannel>(session_, shell.channel, accepts_, server_.filesOpen_);
             break;
         case SSH_CHANNEL_REQUEST_EXEC:
+            if (!accepts_.shellDirectory.isEmpty()) {
+                if (server_.silent_)
+                    return true;
+                static const QString sh = shellProgram();
+                QProcessEnvironment env;
+                env.insert(u"HOME"_s, accepts_.shellDirectory);
+                env.insert(u"HISTFILE"_s, u"/dev/null"_s);
+#ifdef Q_OS_WIN
+                env.insert(u"PATH"_s, QFileInfo(sh).absolutePath());
+#else
+                env.insert(u"PATH"_s, u"/usr/bin:/bin"_s);
+#endif
+                env.insert(u"LANG"_s, u"C.UTF-8"_s);
+                shell.process = std::make_unique<QProcess>();
+                shell.process->setProcessEnvironment(env);
+                shell.process->setWorkingDirectory(accepts_.shellDirectory);
+                shell.process->start(sh, {u"-c"_s, QString::fromUtf8(ssh_message_channel_request_command(message))});
+                if (!shell.process->waitForStarted()) {
+                    shell.process.reset();
+                    return false;
+                }
+                break;
+            }
             if (!accepts_.files.isEmpty() && accepts_.commands != Commands::Run
                 && QByteArray(ssh_message_channel_request_command(message)) == "sftp-server") {
                 shell.files = std::make_unique<FileChannel>(session_, shell.channel, accepts_, server_.filesOpen_);
@@ -562,6 +606,39 @@ private:
     // False once it has ended.
     bool run(Shell& shell)
     {
+        if (shell.process && !ssh_channel_is_closed(shell.channel)) {
+            QProcess& process = *shell.process;
+            char bytes[64 * 1024];
+            bool came = false;
+            while (process.bytesToWrite() < qint64(sizeof(bytes))) {
+                const int n = ssh_channel_read_nonblocking(shell.channel, bytes, sizeof(bytes), 0);
+                if (n <= 0)
+                    break;
+                process.write(bytes, n);
+                came = true;
+            }
+            if (ssh_channel_is_eof(shell.channel))
+                process.closeWriteChannel();
+            // Even the shortest wait takes many milliseconds. While data comes
+            // for the process, there is more to do than that.
+            while (process.bytesAvailable() < qint64(sizeof(bytes)) && process.waitForReadyRead(came ? 0 : 1)) { }
+            shell.line += process.readAllStandardOutput();
+            const auto diagnostic = process.readAllStandardError();
+            if (!diagnostic.isEmpty())
+                ssh_channel_write_stderr(shell.channel, diagnostic.constData(), uint32_t(diagnostic.size()));
+            if (!shell.line.isEmpty()) {
+                const auto size = std::min<qsizetype>(ssh_channel_window_size(shell.channel), shell.line.size());
+                if (size > 0) {
+                    const int sent = ssh_channel_write(shell.channel, shell.line.constData(), uint32_t(size));
+                    if (sent > 0)
+                        shell.line.remove(0, sent);
+                }
+            }
+            if (process.state() != QProcess::NotRunning || !shell.line.isEmpty())
+                return true;
+            end(shell, process.exitStatus() == QProcess::NormalExit ? process.exitCode() : 1);
+            shell.process.reset();
+        }
         if (ssh_channel_is_closed(shell.channel) || ssh_channel_is_eof(shell.channel)) {
             shell.files.reset();
             ssh_channel_free(shell.channel);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "files/local_files.hpp"
-#include "ssh/sftp_files.hpp"
+#include "ssh/shell_files.hpp"
 #include "ssh/tests/ssh_test_server.hpp"
 
 #include <QDir>
@@ -37,7 +37,14 @@ private slots:
             return;
         }
         SshTestServer::Accepts accepts{"secret"};
-        accepts.files = folder;
+        QFETCH(bool, shell);
+        if (shell) {
+            if (SshTestServer::shellProgram().isEmpty())
+                QSKIP("No sh found through Git or PATH");
+            accepts.shellDirectory = folder;
+        } else {
+            accepts.files = folder;
+        }
         accepts.posixRename = posix;
         server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s), accepts);
         SshTarget target;
@@ -52,9 +59,17 @@ private slots:
         bool declined = false;
         auto connection = SshConnection::open(target, SshConfig::resolve(target), login, false, &problem, &declined);
         QVERIFY2(connection, qPrintable(problem.text));
-        files_ = SftpFiles::open(std::move(connection), posix ? QString() : u"sftp-server"_s, &error_);
+        if (shell)
+            files_ = ShellFiles::open(std::move(connection), &error_);
+        else
+            files_ = SftpFiles::open(std::move(connection), posix ? QString() : u"sftp-server"_s, &error_);
         QVERIFY2(files_, qPrintable(error_.text));
         root_ = {"/"};
+        if (shell) {
+            const auto home = files_->home(&error_);
+            QVERIFY2(home, qPrintable(error_.text));
+            root_ = *home;
+        }
     }
 
     void cleanup()
@@ -68,8 +83,10 @@ private slots:
     {
         QTest::addColumn<bool>("remote");
         QTest::addColumn<bool>("posix");
-        QTest::newRow("local") << false << false;
-        QTest::newRow("sftp") << true << true;
+        QTest::addColumn<bool>("shell");
+        QTest::newRow("local") << false << false << false;
+        QTest::newRow("sftp") << true << true << false;
+        QTest::newRow("shell") << true << true << true;
     }
 
     void listsNames()
@@ -88,7 +105,8 @@ private slots:
         QVERIFY(files_->list(root_, collect, &error_));
         QVERIFY(names.isEmpty());
         QByteArrayList expected{"two words", "中文", ".hidden"};
-        if (server_)
+        QFETCH(bool, shell);
+        if (server_ && !shell) // QProcess takes a Unicode command.
             expected << QByteArray("raw\xff");
         for (int i = 0; i < 20; ++i)
             expected << QByteArray::number(i);
@@ -173,7 +191,7 @@ private slots:
     void renames_data()
     {
         listsNames_data();
-        QTest::newRow("sftp-without-extension") << true << false;
+        QTest::newRow("sftp-without-extension") << true << false << false;
     }
     void renames()
     {
@@ -232,6 +250,9 @@ private slots:
             QCOMPARE(info->modified.value_or(-1), time);
         }
 #ifdef Q_OS_WIN
+        QFETCH(bool, shell);
+        if (shell)
+            return; // Git for Windows synthesizes Unix modes.
         if (!server_) {
             const auto info = files_->stat(file, false, &error_);
             QVERIFY(info && !info->permissions);
@@ -249,6 +270,11 @@ private slots:
     void links_data() { listsNames_data(); }
     void links()
     {
+#ifdef Q_OS_WIN
+        QFETCH(bool, shell);
+        if (shell)
+            QSKIP("Git for Windows can copy the target instead of creating a symbolic link");
+#endif
         const auto target = root_.child("target");
         const auto link = root_.child("link");
         QVERIFY(files_->makeDirectory(target, &error_));
@@ -316,7 +342,9 @@ private slots:
     {
         QTest::addColumn<bool>("remote");
         QTest::addColumn<bool>("posix");
-        QTest::newRow("sftp") << true << true;
+        QTest::addColumn<bool>("shell");
+        QTest::newRow("sftp") << true << true << false;
+        QTest::newRow("shell") << true << true << true;
     }
     void abort()
     {

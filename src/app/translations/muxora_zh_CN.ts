@@ -2395,6 +2395,10 @@ They are kept in %2</source>
         <source>The name is too long: %1</source>
         <translation>名字太长：%1</translation>
     </message>
+    <message>
+        <source>The command failed (exit code %1).</source>
+        <translation>命令执行失败（退出码 %1）。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>
