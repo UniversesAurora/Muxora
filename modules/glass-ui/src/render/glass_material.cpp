@@ -116,10 +116,10 @@ void GlassSurfaceMaterial::setLook(const GlassLook& look, double pixelRatio)
     uniforms.effects = vector(tinted ? look.tint.alphaF() : 0, glass.aberrationAmount, glass.aberrationHeight, 1);
 }
 
-void GlassSurfaceMaterial::setLight(const QPointF& position, const PressMotion::Light& light)
+void GlassSurfaceMaterial::setLight(const QPointF& position, const PressMotion::Light& light, int shape)
 {
     const double half = light.size / 2 * light.spread;
-    uniforms.light = {float(position.x()), float(position.y()), float(half), float(half)};
+    uniforms.light = {float(position.x()), float(position.y()), float(half), float(shape)};
     const float detail = uniforms.lightStyle.w();
     uniforms.lightStyle = {float(light.wide), float(light.narrow), dark_ ? 4.0f : 5.0f / 3, detail};
 }

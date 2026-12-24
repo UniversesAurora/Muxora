@@ -47,9 +47,9 @@ QtObject {
     readonly property color trackFill: ink(0.098)     // sliders, switches, check boxes
     readonly property color pressed: Qt.rgba(0, 0, 0, 0.098) // over any fill
     readonly property real disabledFill: 0.5          // opacity
-    // Under the label of a glass button the pointer is over.
-    readonly property color glassHover: dark ? Qt.rgba(1, 1, 1, 0.0765) : Qt.rgba(0, 0, 0, 0.097)
 
+    // Of what is pressed or under the pointer on glass, in added light.
+    readonly property real glassLight: dark ? 0.08 : -0.08
     readonly property color accentFill: Qt.tint(accent, ink(0.0245))
     // Instead of the accent in windows that are not active. What lies on
     // them is drawn as a label then, no longer white.

@@ -16,11 +16,6 @@ T.ToolButton {
     padding: 0
     horizontalPadding: 12
     spacing: 6
-    onDownChanged: {
-        if (!group) return
-        if (down) group.pressedButton = control
-        else if (group.pressedButton === control) group.pressedButton = null
-    }
 
     contentItem: ButtonFace {
         button: control
@@ -30,9 +25,18 @@ T.ToolButton {
         RoundRect {
             anchors.fill: parent
             anchors.margins: 2
-            visible: (control.hovered && control.enabled) || control.checked
+            visible: control.checked
             radius: height / 2
-            color: control.checked ? GlassTheme.ink(GlassTheme.dark ? 0.1 : 0.07) : GlassTheme.glassHover
+            color: GlassTheme.ink(GlassTheme.dark ? 0.1 : 0.07)
+        }
+        RoundRect {
+            anchors.fill: parent
+            anchors.margins: 2
+            visible: control.down || (control.hovered && control.enabled && !control.checked)
+            radius: height / 2
+            additive: GlassTheme.dark
+            // Blending takes no light away; on light glass this comes close.
+            color: GlassTheme.dark ? Qt.rgba(1, 1, 1, GlassTheme.glassLight) : Qt.rgba(0, 0, 0, -1.3 * GlassTheme.glassLight)
         }
         Rectangle {
             y: (parent.height - height) / 2

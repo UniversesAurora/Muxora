@@ -257,17 +257,28 @@ float highlightOpacity(float distance, float width, vec2 normal)
          + lobe(-distance, width, highlight.z, highlight.w, facing, 0.075, false);
 }
 
-// Light under the pointer: an even square and a glare that burns out.
+// Whether this place is in the shape. Where shapes flow together they share it.
+float within(int index)
+{
+    vec4 shape = shapes[2 * index];
+    vec2 inside = saturate(vec3(shape.zw - abs(position - shape.xy) + 0.5, 0.0)).xy;
+    return inside.x * inside.y;
+}
+
+// Light of a press: all of the pressed glass a little, and a glare under the pointer.
+// Its form was fitted to pictures of macOS, in three sizes, light and dark.
 vec3 lit(vec3 color)
 {
+    int count = int(effects.w);
+    for (int index = 0; index < count; ++index)
+        color += shapes[2 * index + 1].w * within(index);
     vec2 from = position - light.xy;
     if (lightStyle.x > 0.0) {
-        vec2 inside = saturate(vec3(light.z - abs(from) + 0.5, 0.0)).xy;
         vec3 brighter = mix(vec3(dot(color, luma)), color, 1.2) + 0.05;
-        color += lightStyle.x * inside.x * inside.y * (brighter - color);
+        color += lightStyle.x * within(int(light.w)) * (brighter - color);
     }
     if (lightStyle.y > 0.0) {
-        float glare = 0.256 * exp(-dot(from, from) / (3.88 * light.w * light.w));
+        float glare = 0.38 * exp(-dot(from, from) / (2.55 * light.z * light.z));
         color += lightStyle.y * glare * (lightStyle.z * mix(vec3(dot(color, luma)), color, 1.5) - color);
     }
     return saturate(color);

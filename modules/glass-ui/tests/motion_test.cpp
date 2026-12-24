@@ -83,6 +83,12 @@ void MotionTest::pressedGlass_growsAndComesBack()
 
     motion.release();
     QVERIFY(motion.moving());
+    double smallest = 1;
+    for (int count = 0; count < 60; ++count) {
+        motion.advance(1.0 / 120);
+        smallest = std::min(smallest, motion.scale().x());
+    }
+    QVERIFY(smallest < 1); // swings back a little too far
     motion.advance(5);
     QVERIFY(!motion.moving());
     QCOMPARE(motion.scale(), QPointF(1, 1));

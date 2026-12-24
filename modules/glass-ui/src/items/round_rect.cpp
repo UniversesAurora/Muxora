@@ -115,6 +115,15 @@ void RoundRect::setColor(const QColor& color)
     update();
 }
 
+void RoundRect::setAdditive(bool additive)
+{
+    if (additive_ == additive)
+        return;
+    additive_ = additive;
+    emit additiveChanged();
+    update();
+}
+
 void RoundRect::setBorderWidth(double width)
 {
     if (borderWidth_ == width)
@@ -147,7 +156,9 @@ QSGNode* RoundRect::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
     const double radius = std::clamp(radius_, 0.01, std::min(width(), height()) / 2);
     const std::array corner{float(radius), circular(width(), radius), circular(height(), radius),
                             bordered ? float(borderWidth_) : 0};
-    const auto fill = premultiplied(color_);
+    auto fill = premultiplied(color_);
+    if (additive_)
+        fill[3] = 0;
     const auto border = premultiplied(borderColor_);
     // The edge is soft over a pixel, which may lie half outside.
     constexpr float room = 1;

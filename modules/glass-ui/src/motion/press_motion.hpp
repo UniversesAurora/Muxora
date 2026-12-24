@@ -16,10 +16,10 @@ class PressMotion {
 public:
     struct Light {
         QPointF position;   // in the glass
-        double size = 0;    // the side of the square that brightens evenly
-        double wide = 0;    // opacity of that square
-        double narrow = 0;  // opacity of the glare in its middle
-        double spread = 1;  // scale of both
+        double size = 0;    // of the glare
+        double wide = 0;    // opacity of the light over all of the glass
+        double narrow = 0;  // opacity of the glare
+        double spread = 1;  // scale of the glare
     };
 
     void setSize(const QSizeF& size) { size_ = size; }

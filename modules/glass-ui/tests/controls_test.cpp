@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+#include "items/glass_item.hpp"
+
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -7,6 +9,8 @@
 #include <QTest>
 #include <QtQuickTest>
 #include <glass_ui/glass_ui.hpp>
+
+using glass_ui::Glass;
 
 // What the controls do with the mouse and the keys where that is their own
 // doing and not that of Qt's templates.
@@ -32,6 +36,7 @@ private slots:
     void alertKeys_data();
     void alertKeys();
     void returnInAnAlertFieldConfirms();
+    void glassStaysPulledOutsideOfTheButton();
     void popoverGoesWhereThereIsRoom_data();
     void popoverGoesWhereThereIsRoom();
 
@@ -373,6 +378,27 @@ void ControlsTest::returnInAnAlertFieldConfirms()
     key(Qt::Key_Return);
     QCOMPARE(spy.size(), 1);
     QCOMPARE(spy.first().first().toInt(), 0);
+}
+
+void ControlsTest::glassStaysPulledOutsideOfTheButton()
+{
+    load(R"(
+        property int clicks: 0
+        GlassBackdrop { id: back; anchors.fill: parent; Rectangle { anchors.fill: parent } }
+        Button { objectName: "button"; x: 100; y: 100; width: 90; backdrop: back; onClicked: ++page.clicks })");
+    auto* button = item("button");
+    Glass* glass = button->findChild<Glass*>();
+    QVERIFY(glass);
+    press(at(button, 0.25));
+    QVERIFY(glass->pressed());
+    QCOMPARE(glass->pressPoint(), glass->mapFromScene(at(button, 0.25)));
+    move({350, 300});
+    QVERIFY(!button->property("down").toBool());
+    QVERIFY(glass->pressed());
+    QCOMPARE(glass->pressPoint(), glass->mapFromScene(QPointF(350, 300)));
+    release({350, 300});
+    QVERIFY(!glass->pressed());
+    QCOMPARE(view_->rootObject()->property("clicks").toInt(), 0);
 }
 
 void ControlsTest::popoverGoesWhereThereIsRoom_data()

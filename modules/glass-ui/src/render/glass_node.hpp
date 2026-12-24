@@ -34,6 +34,7 @@ struct GlassShape {
     std::shared_ptr<Anchor> anchor; // null for the item that draws
     QSizeF size;
     double radius = 0;
+    double brightness = 0;
     PressMotion::Light light;
     // For popovers: a pointer from the edge to this place outside. Only on a
     // shape that is drawn alone.

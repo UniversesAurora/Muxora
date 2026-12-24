@@ -23,6 +23,8 @@ T.Button {
     horizontalPadding: GlassTheme.bySize(controlSize, 8, 10, 12, 14)
     spacing: 4
 
+    PressHold { id: hold }
+
     contentItem: ButtonFace {
         button: control
         color: !control.enabled ? GlassTheme.disabledLabel
@@ -56,14 +58,9 @@ T.Button {
                 state: control.Window.active ? GlassMaterial.Active : GlassMaterial.Inactive
                 tint: control.accented ? (control.destructive ? GlassTheme.destructive : GlassTheme.accent) : "transparent"
                 flexItem: control
-                pressed: control.down && !GlassTheme.reduceMotion
-                pressPoint: Qt.point(control.pressX, control.pressY)
-                RoundRect {
-                    anchors.fill: parent
-                    visible: control.hovered && control.enabled && !control.accented
-                    radius: height / 2
-                    color: GlassTheme.glassHover
-                }
+                pressed: hold.held && !GlassTheme.reduceMotion
+                pressPoint: hold.position
+                brightness: control.down || (control.hovered && control.enabled && !control.accented) ? GlassTheme.glassLight : 0
             }
         }
         FocusRing {

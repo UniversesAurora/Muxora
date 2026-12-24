@@ -45,7 +45,8 @@ public:
     int compare(const QSGMaterial* other) const override;
 
     void setLook(const GlassLook& look, double pixelRatio);
-    void setLight(const QPointF& position, const PressMotion::Light& light);
+    // `shape` is the index of the pressed glass.
+    void setLight(const QPointF& position, const PressMotion::Light& light, int shape);
 
     GlassUniforms uniforms;
     QSGTexture* source = nullptr;

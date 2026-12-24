@@ -181,6 +181,15 @@ void Glass::setGroup(GlassGroup* group)
     update();
 }
 
+void Glass::setBrightness(double brightness)
+{
+    if (brightness == brightness_)
+        return;
+    brightness_ = brightness;
+    refresh();
+    emit brightnessChanged();
+}
+
 void Glass::setPressed(bool pressed)
 {
     if (pressed == pressed_)
@@ -268,7 +277,7 @@ void Glass::geometryChange(const QRectF& now, const QRectF& before)
 GlassShape Glass::shape() const
 {
     const double radius = radius_ < 0 ? std::min(width(), height()) / 2 : radius_;
-    return {group_ ? anchor_ : nullptr, size(), radius, motion_.light(), group_ ? std::nullopt : arrowTip_};
+    return {group_ ? anchor_ : nullptr, size(), radius, brightness_, motion_.light(), group_ ? std::nullopt : arrowTip_};
 }
 
 std::vector<GlassShape> Glass::shapes() const
