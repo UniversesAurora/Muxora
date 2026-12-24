@@ -42,7 +42,7 @@ public:
     QString problem() const;
     QString acceptText() const;
     QString cancelText() const;
-    bool cancellable() const { return request_.cancellable; }
+    bool cancellable() const { return request_.cancellable && !request_.required; }
     SettingsStyle* style() const { return style_; }
     QQuickWindow* window() const;
 

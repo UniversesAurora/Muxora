@@ -31,9 +31,9 @@ DialogWindow::DialogWindow(QWindow* owner, const Theme& theme, DialogRequest req
     window_ = window;
     window->setObjectName(request_.name);
     window->setTitle(request_.title);
-    window->setFlags(Qt::Dialog | Qt::WindowTitleHint | Qt::WindowCloseButtonHint);
+    window->setFlags(Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint | (request_.required ? Qt::WindowType() : Qt::WindowCloseButtonHint));
     window->setTransientParent(owner);
-    window->setModality(Qt::WindowModal);
+    window->setModality(request_.required ? Qt::ApplicationModal : Qt::WindowModal);
     window->setColor(theme.surface);
     content_ = qobject_cast<QQuickItem*>(sceneComponent(SceneComponent::Dialog)
         .createWithInitialProperties({{"dialog", QVariant::fromValue(this)}}));
@@ -123,9 +123,14 @@ void DialogWindow::finish(bool accepted)
 
 bool DialogWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == window_ && event->type() == QEvent::Close && request_.required && !done_) {
+        event->ignore();
+        return true;
+    }
     if (watched == window_ && event->type() == QEvent::KeyPress) {
         auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
+            if (request_.required) return true;
             if (request_.cancellable) reject(); else accept();
             return true;
         }

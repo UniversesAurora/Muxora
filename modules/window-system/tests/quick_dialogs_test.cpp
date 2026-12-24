@@ -400,6 +400,34 @@ private slots:
         QCOMPARE(w.manager.openDialog(WindowId::createUuid(), notice), quint64(0));
     }
 
+    void onlyAcceptingClosesARequiredDialog()
+    {
+        Workspace w;
+        QVERIFY(w.show());
+        int accepted = 0;
+        DialogRequest question;
+        question.name = QStringLiteral("Question");
+        question.fields = {{QStringLiteral("answer"), QStringLiteral("Answer")}};
+        question.required = true;
+        question.acceptable = [](const QVariantMap& values) { return !values.value(QStringLiteral("answer")).toString().isEmpty(); };
+        question.accepted = [&](const QVariantMap&) { ++accepted; };
+        QVERIFY(w.manager.openDialog(w.window, question));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("Question"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        QVERIFY(!namedItem(dialog->contentItem(), QStringLiteral("DialogCancel"))->isVisible());
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QVERIFY(!dialog->close());
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QVERIFY(dialog->isVisible());
+        QCOMPARE(QGuiApplication::modalWindow(), dialog);
+        QCOMPARE(dialog->modality(), Qt::ApplicationModal); // Whichever window it is over.
+        QTest::keyClick(dialog, Qt::Key_A);
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QCOMPARE(accepted, 1);
+        QTRY_VERIFY(!dialogWindow(QStringLiteral("Question")));
+    }
+
     void defaultButtonsFollowTheInstalledLanguage_data()
     {
         QTest::addColumn<bool>("chinese");
