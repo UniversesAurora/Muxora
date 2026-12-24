@@ -134,7 +134,6 @@ SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）�
 按 [文件浏览与传输设计](../design/file-transfer-design.md) 做，代码在 `src/files/`，用到 libssh 的部分在 `src/ssh/`。
 
 - **7.7e 三种呈现的样子**：页面、命令和传输列表都能用了（`src/app/files_page.hpp`、`src/app/transfers_page.hpp`），样子等新界面。
-- **7.7h 拖出到资源管理器**：要延迟渲染（平台层）。
 - **7.7i 没有 SFTP 的服务器**：用 SCP。先看 libssh 提供到什么程度。
 
 **验证**：10 万项的目录首批显示的时间与内存；1 GB 文件传输时内存不增长；取消、断线后接着传；真实的 OpenSSH 服务器。

@@ -2391,6 +2391,10 @@ They are kept in %2</source>
         <source>Try again</source>
         <translation>重试</translation>
     </message>
+    <message>
+        <source>The name is too long: %1</source>
+        <translation>名字太长：%1</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

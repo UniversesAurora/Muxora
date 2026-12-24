@@ -1,6 +1,7 @@
 #pragma once
 
 #include "files/file_browser.hpp"
+#include "files/offered_files.hpp"
 #include "files/transfer_queue.hpp"
 
 #include <window_system/quick_workspace.hpp>
@@ -61,8 +62,11 @@ public:
 
     // What is selected there, for dragging and for the clipboard.
     [[nodiscard]] Q_INVOKABLE QVariantMap dragged(int side) const;
+    // Lets other programs take them too, until the mouse button is let go. Only
+    // needed for those of a server: returns whether they are.
+    Q_INVOKABLE bool dragFromServer(int side) const;
     // Onto a folder in the list, or with -1 into the one that is shown.
-    Q_INVOKABLE void drop(int side, int row, const QList<QUrl>& urls, const QByteArray& ours, bool copy);
+    Q_INVOKABLE void drop(int side, int row, const QList<QUrl>& urls, const QByteArray& ours);
     Q_INVOKABLE void uploadFiles(const QList<QUrl>& files);
     Q_INVOKABLE void downloadTo(const QUrl& folder);
 
@@ -96,6 +100,7 @@ private:
     [[nodiscard]] Files filesFrom(const QList<QUrl>& urls, const QByteArray& ours) const;
     void put(const Files& files, FileBrowser& target, const FilePath& folder);
     void copy(const Files& files, const std::shared_ptr<FilePlace>& target, const FilePath& folder);
+    [[nodiscard]] OfferedFiles offered(int side) const;
     void toClipboard(bool cut) const;
     // Asks for a name and gives it to `make`, which works in the background.
     void askForName(const QString& title, const QString& name,

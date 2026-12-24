@@ -232,6 +232,7 @@ FocusScope {
             DragHandler {
                 target: null
                 onActiveChanged: {
+                    if (active && view.page.dragFromServer(view.side)) return
                     if (active) dragged.Drag.mimeData = view.page.dragged(view.side)
                     dragged.Drag.active = active
                 }
@@ -260,7 +261,7 @@ FocusScope {
             onDropped: drop => {
                 over = -1
                 const ours = drop.formats.includes(type) ? drop.getDataAsArrayBuffer(type) : new ArrayBuffer(0)
-                view.page.drop(view.side, folderAt(drop.x, drop.y), drop.urls, ours, drop.proposedAction === Qt.CopyAction)
+                view.page.drop(view.side, folderAt(drop.x, drop.y), drop.urls, ours)
                 // The files are taken care of here, whatever the other side would do after a move.
                 drop.accept(Qt.CopyAction)
             }

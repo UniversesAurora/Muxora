@@ -68,7 +68,7 @@ private slots:
     void copiesToAServerAndBack()
     {
         const TabId tab = showServer();
-        page(tab)->drop(0, row(tab, u"docs"_s), {QUrl::fromLocalFile(directory_->filePath(u"here/b.txt"_s))}, {}, true);
+        page(tab)->drop(0, row(tab, u"docs"_s), {QUrl::fromLocalFile(directory_->filePath(u"here/b.txt"_s))}, {});
         QTRY_COMPARE(read(u"server/docs/b.txt"_s), "from here");
         page(tab)->left()->select(row(tab, u"a.txt"_s), 0);
         page(tab)->downloadTo(QUrl::fromLocalFile(directory_->filePath(u"here"_s)));
@@ -76,7 +76,7 @@ private slots:
         QVERIFY(!dialog(u"SshQuestionDialog"_s));
 
         // Shows what has arrived without being asked to.
-        page(tab)->drop(0, -1, {QUrl::fromLocalFile(directory_->filePath(u"here/b.txt"_s))}, {}, true);
+        page(tab)->drop(0, -1, {QUrl::fromLocalFile(directory_->filePath(u"here/b.txt"_s))}, {});
         QTRY_VERIFY(file(tab, u"b.txt"_s));
 
         const TabId transfers = manager_->addTab(window_, {u"Transfers"_s, u"transfers"_s, {}});

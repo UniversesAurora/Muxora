@@ -198,6 +198,26 @@ QVariantMap FilesPage::dragged(int side) const
     return data;
 }
 
+OfferedFiles FilesPage::offered(int side) const
+{
+    const FileBrowser& from = *sides_[size_t(side)];
+    return {.place = from.place(), .folder = from.folder(), .files = from.selected(), .type = dragType,
+            .data = dragged(side).value(dragType).toByteArray(), .failed = [self = QPointer(this)](const QString& text) {
+                QMetaObject::invokeMethod(qApp, [self, text] {
+                    if (self)
+                        self->tell(text);
+                });
+            }};
+}
+
+bool FilesPage::dragFromServer(int side) const
+{
+    const bool server = sides_[size_t(side)]->place()->isServer();
+    if (server)
+        dragFiles(offered(side));
+    return server;
+}
+
 FilesPage::Files FilesPage::filesFrom(const QList<QUrl>& urls, const QByteArray& ours) const
 {
     Files files;
@@ -217,7 +237,7 @@ FilesPage::Files FilesPage::filesFrom(const QList<QUrl>& urls, const QByteArray&
     return files;
 }
 
-void FilesPage::drop(int side, int row, const QList<QUrl>& urls, const QByteArray& ours, bool copies)
+void FilesPage::drop(int side, int row, const QList<QUrl>& urls, const QByteArray& ours)
 {
     FileBrowser& target = *sides_[size_t(side)];
     const FilePath folder = row < 0 ? target.folder() : target.folder().child(target.data(target.index(row), FileBrowser::FileNameRole).toByteArray());
@@ -225,6 +245,8 @@ void FilesPage::drop(int side, int row, const QList<QUrl>& urls, const QByteArra
     if (!files.place || files.paths.isEmpty() || files.paths.contains(folder)
         || (files.place->id() == target.placeId() && files.paths.first().parent() == folder))
         return; // Let go where it was.
+    // As Explorer does it. The drag itself only says what other programs may do.
+    const bool copies = QGuiApplication::queryKeyboardModifiers() & Qt::ControlModifier;
     files.cut = !copies && files.place->id() == target.placeId() && !ours.isEmpty();
     if (!files.cut) {
         put(files, target, folder);
@@ -288,12 +310,16 @@ void FilesPage::copyToOther()
 
 void FilesPage::toClipboard(bool cut) const
 {
+    if (browser().place()->isServer() && !cut) {
+        filesToClipboard(offered(active_));
+        return;
+    }
     auto* data = new QMimeData;
     const QVariantMap dragging = dragged(active_);
     QJsonObject ours = QJsonDocument::fromJson(dragging.value(dragType).toByteArray()).object();
     ours[u"cut"_s] = cut;
     data->setData(dragType, QJsonDocument(ours).toJson(QJsonDocument::Compact));
-    if (!browser().place()->isServer() && !cut) // Others would only copy them.
+    if (!cut) // Others would only copy them.
         data->setData(u"text/uri-list"_s, dragging.value(u"text/uri-list"_s).toByteArray());
     QGuiApplication::clipboard()->setMimeData(data);
 }

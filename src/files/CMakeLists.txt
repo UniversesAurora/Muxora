@@ -2,10 +2,12 @@
 add_library(MuxoraFiles STATIC
     directory_compare.cpp directory_compare.hpp
     folder_sync.cpp folder_sync.hpp file_browser.cpp file_browser.hpp file_copy.cpp file_copy.hpp file_operations.cpp file_operations.hpp file_place.hpp
-    file_system.cpp file_system.hpp local_files.cpp local_files.hpp
+    file_system.cpp file_system.hpp local_files.cpp local_files.hpp offered_files.hpp
     remote_edits.cpp remote_edits.hpp speed_limit.hpp transfer_queue.cpp transfer_queue.hpp watched_tree.hpp)
 if(WIN32)
-    target_sources(MuxoraFiles PRIVATE ../platform/windows/watched_tree.cpp)
+    target_sources(MuxoraFiles PRIVATE ../platform/windows/offered_files.cpp ../platform/windows/offered_files.hpp
+        ../platform/windows/watched_tree.cpp)
+    target_link_libraries(MuxoraFiles PRIVATE ole32 runtimeobject shell32 uuid)
 endif()
 target_compile_features(MuxoraFiles PUBLIC cxx_std_20)
 target_include_directories(MuxoraFiles PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

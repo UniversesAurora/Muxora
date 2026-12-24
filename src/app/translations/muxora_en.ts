@@ -2398,6 +2398,10 @@ They are kept in %2</translation>
         <source>Try again</source>
         <translation>Try again</translation>
     </message>
+    <message>
+        <source>The name is too long: %1</source>
+        <translation>The name is too long: %1</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>
