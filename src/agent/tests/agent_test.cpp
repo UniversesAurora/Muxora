@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "agent/agent.hpp"
+#include "agent/key_approvals.hpp"
 #include "common/json_file.hpp"
 #include "keys/key_vault.hpp"
 
@@ -43,9 +44,13 @@ QByteArray frame(const QByteArray& bytes)
     return result;
 }
 
+// Of a user who allows everything.
 QByteArray agentReply(const KeyVault& vault, QByteArrayView request)
 {
-    return AgentConnection(vault).reply(request);
+    AgentConnection connection(vault);
+    const auto result = connection.take(request);
+    const auto* wish = std::get_if<AgentConnection::Wish>(&result);
+    return wish ? connection.sign(*wish) : std::get<QByteArray>(result);
 }
 
 BIGNUM* integer(const QByteArray& bytes)
@@ -155,7 +160,7 @@ private slots:
     }
 
     // For what the user is told.
-    void knowsWhatItSigned_data()
+    void knowsWhatToSign_data()
     {
         QTest::addColumn<QByteArray>("data");
         QTest::addColumn<AgentConnection::Purpose>("purpose");
@@ -165,7 +170,7 @@ private slots:
         QTest::newRow("file") << signature("file") << AgentConnection::Purpose::Other;
         QTest::newRow("cut off") << "SSHSIG"_ba << AgentConnection::Purpose::Other;
     }
-    void knowsWhatItSigned()
+    void knowsWhatToSign()
     {
         QFETCH(QByteArray, data);
         QFETCH(AgentConnection::Purpose, purpose);
@@ -176,14 +181,12 @@ private slots:
         const auto key = SshKey::generate(SshKey::Algorithm::Ed25519, {}, {});
         const auto id = vault.add(u"key"_s, key, &error);
         AgentConnection connection(vault);
-        std::optional<AgentConnection::Signature> made;
-        QCOMPARE(connection.reply(list, &made).front(), 12);
-        QVERIFY(!made);
-        QCOMPARE(connection.reply(request(key, 0, data), &made).front(), 14);
-        QVERIFY(made);
-        QCOMPARE(made->key.id, id);
-        QCOMPARE(made->purpose, purpose);
-        QVERIFY(!made->forServer);
+        const auto result = connection.take(request(key, 0, data));
+        const auto* wish = std::get_if<AgentConnection::Wish>(&result);
+        QVERIFY(wish);
+        QCOMPARE(wish->key.id, id);
+        QCOMPARE(wish->purpose, purpose);
+        QVERIFY(!wish->forServer);
     }
 
     void knowsWhenAServerAsks()
@@ -196,16 +199,97 @@ private slots:
         QVERIFY(!vault.add(u"key"_s, key, &error).isNull());
         AgentConnection connection(vault);
         const auto bind = [&](char forwarding) {
-            return connection.reply(QByteArray(1, 27) + frame("session-bind@openssh.com") + frame("host") + frame("session") + frame("signature") + QByteArray(1, forwarding));
+            return std::get<QByteArray>(connection.take(QByteArray(1, 27) + frame("session-bind@openssh.com") + frame("host") + frame("session") + frame("signature") + QByteArray(1, forwarding)));
         };
-        std::optional<AgentConnection::Signature> made;
+        const auto forServer = [&] { return std::get<AgentConnection::Wish>(connection.take(request(key))).forServer; };
         QCOMPARE(bind(0), QByteArray(1, 6));
-        QCOMPARE(connection.reply(request(key), &made).front(), 14);
-        QVERIFY(!made->forServer);
+        QVERIFY(!forServer());
         QCOMPARE(bind(1), QByteArray(1, 6));
         QCOMPARE(bind(0), QByteArray(1, 6)); // Now that comes from the server.
-        QCOMPARE(connection.reply(request(key), &made).front(), 14);
-        QVERIFY(made->forServer);
+        QVERIFY(forServer());
+    }
+
+    // Who else may use a key once the user has allowed one program to.
+    void remembersWhatIsAllowed_data()
+    {
+        QTest::addColumn<QString>("ask");
+        QTest::addColumn<QString>("allowed"); // Of the uses below, by their letters.
+        QTest::newRow("program") << u"application"_s << u"a"_s;
+        QTest::newRow("key") << u"key"_s << u"ab"_s;
+        QTest::newRow("always") << u"always"_s << QString();
+        QTest::newRow("never") << u"never"_s << u"abcst"_s;
+        QTest::newRow("unknown") << u"?"_s << u"a"_s;
+    }
+    void remembersWhatIsAllowed()
+    {
+        QFETCH(QString, ask);
+        QFETCH(QString, allowed);
+        const QUuid key = QUuid::createUuid();
+        const std::pair<QChar, KeyApprovals::Use> uses[] = {
+            {u'a', {key, u"terminal"_s, {}}},      {u'b', {key, u"editor"_s, {}}}, {u'c', {QUuid::createUuid(), u"terminal"_s, {}}},
+            {u's', {key, u"terminal"_s, u"1"_s}}, {u't', {key, u"terminal"_s, u"2"_s}}};
+        const auto now = QDateTime::currentDateTimeUtc();
+        const auto letters = [&](const KeyApprovals& approvals) {
+            QString result;
+            for (const auto& [letter, use] : uses) {
+                if (approvals.allows(use, now))
+                    result += letter;
+            }
+            return result;
+        };
+        KeyApprovals approvals;
+        approvals.follow({{u"ssh.agent.approval"_s, ask}});
+        QCOMPARE(letters(approvals), ask == "never"_L1 ? allowed : QString());
+        approvals.allow(uses[0].second, now);
+        QCOMPARE(letters(approvals), allowed);
+        if (ask == "never"_L1)
+            return;
+        // A server is allowed by itself, for one connection.
+        approvals.allow(uses[3].second, now);
+        QCOMPARE(letters(approvals), allowed.isEmpty() ? QString() : allowed + u's');
+    }
+
+    void alwaysAsksForWhatItDoesNotKnow()
+    {
+        KeyApprovals approvals;
+        const KeyApprovals::Use use{QUuid::createUuid(), {}, {}};
+        approvals.allow(use, QDateTime::currentDateTimeUtc());
+        QVERIFY(!approvals.allows(use, QDateTime::currentDateTimeUtc()));
+    }
+
+    void forgetsWhatIsAllowed_data()
+    {
+        QTest::addColumn<QString>("duration");
+        QTest::addColumn<int>("hours"); // 0: at no time.
+        QTest::addColumn<bool>("whenLocked");
+        QTest::newRow("lock") << u"lock"_s << 0 << true;
+        QTest::newRow("8 hours") << u"8h"_s << 8 << false;
+        QTest::newRow("24 hours") << u"24h"_s << 24 << false;
+        QTest::newRow("logout") << u"logout"_s << 0 << false;
+    }
+    void forgetsWhatIsAllowed()
+    {
+        QFETCH(QString, duration);
+        QFETCH(int, hours);
+        QFETCH(bool, whenLocked);
+        const KeyApprovals::Use use{QUuid::createUuid(), u"terminal"_s, {}};
+        const auto now = QDateTime::currentDateTimeUtc();
+        KeyApprovals approvals;
+        QJsonObject settings{{u"ssh.agent.approvalDuration"_s, duration}};
+        approvals.follow(settings);
+        approvals.allow(use, now);
+        QVERIFY(approvals.allows(use, now.addSecs(hours * 3600 - 1)));
+        QCOMPARE(approvals.allows(use, now.addSecs(hours * 3600)), hours == 0);
+        QCOMPARE(approvals.allows(use, now.addYears(1)), hours == 0);
+        settings[u"workbench.language"_s] = u"en"_s;
+        approvals.follow(settings);
+        QVERIFY(approvals.allows(use, now));
+        approvals.locked();
+        QCOMPARE(approvals.allows(use, now), !whenLocked);
+        approvals.allow(use, now);
+        settings[u"ssh.agent.approval"_s] = u"key"_s;
+        approvals.follow(settings);
+        QVERIFY(!approvals.allows(use, now));
     }
 
     void rejected_data()

@@ -4,9 +4,12 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 
 #include <windows.h>
 #include <sddl.h>
+#include <shellapi.h>
+#include <tlhelp32.h>
 
 namespace muxora {
 
@@ -25,17 +28,79 @@ QString agentPipeName(const QString& userDirectory)
     return name + QLatin1Char('-') + QUuid::createUuidV5(QUuid(), directory).toString(QUuid::WithoutBraces);
 }
 
-QString agentClient(qintptr pipe)
+namespace {
+
+struct Program {
+    windows::UniqueHandle handle;
+    QString path;
+    quint64 started = 0;
+};
+
+Program programOf(DWORD process)
+{
+    Program program{windows::UniqueHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process)), {}, 0};
+    std::wstring path(32768, L'\0'); // As long as a path may be.
+    DWORD size = DWORD(path.size());
+    FILETIME started, ended, kernel, user;
+    if (program.handle && QueryFullProcessImageNameW(program.handle.get(), 0, path.data(), &size)
+        && GetProcessTimes(program.handle.get(), &started, &ended, &kernel, &user)) {
+        program.path = QString::fromWCharArray(path.data(), size);
+        program.started = quint64(started.dwHighDateTime) << 32 | started.dwLowDateTime;
+    }
+    return program;
+}
+
+QHash<DWORD, DWORD> parents()
+{
+    QHash<DWORD, DWORD> result;
+    const windows::UniqueHandle all = windows::ownFile(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+    PROCESSENTRY32W entry{.dwSize = sizeof entry};
+    for (BOOL more = all && Process32FirstW(all.get(), &entry); more; more = Process32NextW(all.get(), &entry))
+        result.insert(entry.th32ProcessID, entry.th32ParentProcessID);
+    return result;
+}
+
+// Such as the desktop: the start of a program, not what it belongs to.
+bool isStarter(DWORD process, const QString& path)
+{
+    DWORD session = 0, ours = 0, shell = 0;
+    ProcessIdToSessionId(process, &session);
+    ProcessIdToSessionId(GetCurrentProcessId(), &ours);
+    GetWindowThreadProcessId(GetShellWindow(), &shell);
+    return session != ours || (shell && path.compare(programOf(shell).path, Qt::CaseInsensitive) == 0)
+        || path.endsWith(QStringLiteral("\\System32\\sihost.exe"), Qt::CaseInsensitive);
+}
+
+bool hasWindows(const QString& path)
+{
+    // The high word is only there for programs that are not of the console.
+    return HIWORD(SHGetFileInfoW(path.toStdWString().c_str(), 0, nullptr, 0, SHGFI_EXETYPE)) != 0;
+}
+
+} // namespace
+
+AgentClient agentClient(qintptr pipe)
 {
     ULONG process = 0;
     if (!GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(pipe), &process))
         return {};
-    const windows::UniqueHandle client(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process));
-    std::wstring path(32768, L'\0'); // As long as a path may be.
-    DWORD size = DWORD(path.size());
-    if (!client || !QueryFullProcessImageNameW(client.get(), 0, path.data(), &size))
+    Program program = programOf(process);
+    if (program.path.isEmpty())
         return {};
-    return QFileInfo(QString::fromWCharArray(path.data(), size)).completeBaseName();
+    AgentClient client{QFileInfo(program.path).completeBaseName(), QStringLiteral("%1-%2").arg(process).arg(program.started), {}, {}};
+    // The closest one with windows; without any, the one that began it all.
+    const QHash<DWORD, DWORD> parentOf = parents();
+    while (!hasWindows(program.path)) {
+        process = parentOf.value(process);
+        Program parent = programOf(process);
+        // The number of one that has ended may belong to a later one.
+        if (parent.path.isEmpty() || parent.started >= program.started || isStarter(process, parent.path))
+            break;
+        program = std::move(parent);
+    }
+    client.applicationName = QFileInfo(program.path).completeBaseName();
+    client.applicationPath = QDir::toNativeSeparators(program.path);
+    return client;
 }
 
 } // namespace muxora

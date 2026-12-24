@@ -1,4 +1,6 @@
 #include "agent.hpp"
+#include "approval_dialog.hpp"
+#include "key_approvals.hpp"
 
 #include "common/json_file.hpp"
 #include "common/system_notifications.hpp"
@@ -13,6 +15,7 @@
 #include <QProcess>
 #include <QTranslator>
 #include <QtEndian>
+#include <deque>
 #include <windows.h>
 
 using namespace Qt::StringLiterals;
@@ -21,29 +24,6 @@ using namespace muxora;
 namespace {
 
 constexpr int maximumRequest = 256 * 1024; // As in OpenSSH.
-
-// The user should know what others do with a key.
-void tell(KeyVault& vault, const AgentConnection::Signature& made, QString program)
-{
-    if (const QString error = vault.recordUse(made.key.id, {program, QDateTime::currentDateTimeUtc()}); !error.isEmpty())
-        qWarning().noquote() << error;
-    if (program.isEmpty())
-        program = QCoreApplication::translate("Muxora", "A program");
-    QString title = QCoreApplication::translate("Muxora", "%1 used the key “%2”").arg(program, made.key.name);
-    QString text;
-    using enum AgentConnection::Purpose;
-    if (made.forServer) {
-        title = QCoreApplication::translate("Muxora", "A server used the key “%1”").arg(made.key.name);
-        text = QCoreApplication::translate("Muxora", "%1 lets it do so, as ForwardAgent is on for this server.").arg(program);
-    } else if (made.purpose == Login) {
-        text = QCoreApplication::translate("Muxora", "To log in to a server.");
-    } else {
-        text = made.purpose == Git ? QCoreApplication::translate("Muxora", "To sign a commit or a tag in Git.")
-                                   : QCoreApplication::translate("Muxora", "To sign a file or other data.");
-    }
-    // One at a time for each key: some programs log in again and again.
-    showSystemNotification({.title = title, .text = text, .window = {}, .pane = made.key.id}, [] {});
-}
 
 // Nothing when it cannot be read; the application tells of that.
 std::optional<QJsonObject> readSettings(const QString& path)
@@ -66,12 +46,57 @@ void installLanguage(QCoreApplication& app, const QString& language)
         app.installTranslator(translator);
 }
 
-void serve(QLocalSocket* socket, KeyVault& vault)
+QString purposeText(AgentConnection::Purpose purpose)
 {
-    socket->setReadBufferSize(maximumRequest + 4);
-    QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
-    const auto receive = [socket, &vault, connection = std::make_shared<AgentConnection>(vault)] {
-        while (socket->bytesAvailable() >= 4) {
+    using enum AgentConnection::Purpose;
+    return purpose == Login ? QCoreApplication::translate("Muxora", "To log in to a server.")
+        : purpose == Git    ? QCoreApplication::translate("Muxora", "To sign a commit or a tag in Git.")
+                            : QCoreApplication::translate("Muxora", "To sign a file or other data.");
+}
+
+// Signs what other programs ask for, once the user has agreed.
+class Agent : public QObject {
+public:
+    explicit Agent(const QString& userDirectory) : vault_(userDirectory) {}
+
+    void follow(const QJsonObject& settings) { approvals_.follow(settings); }
+    void locked() { approvals_.locked(); }
+
+    void serve(QLocalSocket* socket)
+    {
+        socket->setReadBufferSize(maximumRequest + 4);
+        const auto connection = std::make_shared<AgentConnection>(vault_);
+        connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
+            // Nobody waits for the answer any more.
+            const bool asked = dialog_ && waiting_.front().socket == socket;
+            std::erase_if(waiting_, [&](const Request& request) { return request.socket == socket; });
+            if (asked) {
+                dialog_.reset();
+                askNext();
+            }
+            socket->deleteLater();
+        });
+        connect(socket, &QLocalSocket::readyRead, this, [this, socket, connection] { receive(socket, connection); });
+        receive(socket, connection);
+    }
+
+private:
+    struct Request {
+        QLocalSocket* socket;
+        std::shared_ptr<AgentConnection> connection;
+        AgentConnection::Wish wish;
+        AgentClient client;
+
+        [[nodiscard]] KeyApprovals::Use use() const
+        {
+            return {wish.key.id, client.applicationPath, wish.forServer ? client.process : QString()};
+        }
+    };
+
+    void receive(QLocalSocket* socket, const std::shared_ptr<AgentConnection>& connection)
+    {
+        // Answers go out in the order of the requests.
+        while (std::ranges::find(waiting_, socket, &Request::socket) == waiting_.end() && socket->bytesAvailable() >= 4) {
             const auto size = qFromBigEndian<quint32>(socket->peek(4).constData());
             if (size > maximumRequest) {
                 socket->abort();
@@ -80,19 +105,100 @@ void serve(QLocalSocket* socket, KeyVault& vault)
             if (socket->bytesAvailable() < size + 4)
                 return;
             socket->skip(4);
-            std::optional<AgentConnection::Signature> made;
-            const QByteArray reply = connection->reply(socket->read(size), &made);
-            const QString program = made ? agentClient(socket->socketDescriptor()) : QString(); // While it waits.
-            const quint32 length = qToBigEndian(quint32(reply.size()));
-            socket->write(reinterpret_cast<const char*>(&length), 4);
-            socket->write(reply);
-            if (made)
-                tell(vault, *made, program);
+            auto result = connection->take(socket->read(size));
+            if (const auto* reply = std::get_if<QByteArray>(&result)) {
+                send(socket, *reply);
+                continue;
+            }
+            const Request request{socket, connection, std::get<AgentConnection::Wish>(std::move(result)), agentClient(socket->socketDescriptor())};
+            if (approvals_.allows(request.use(), QDateTime::currentDateTimeUtc())) {
+                sign(request);
+            } else {
+                waiting_.push_back(request);
+                askNext();
+            }
         }
-    };
-    QObject::connect(socket, &QLocalSocket::readyRead, socket, receive);
-    receive();
-}
+    }
+
+    void askNext()
+    {
+        if (dialog_ || waiting_.empty())
+            return;
+        const Request& request = waiting_.front();
+        const QString program = request.client.applicationName.isEmpty() ? QCoreApplication::translate("Muxora", "A program") : request.client.applicationName;
+        const QString name = request.wish.key.name;
+        QStringList text{purposeText(request.wish.purpose)};
+        if (request.wish.forServer)
+            text = {QCoreApplication::translate("Muxora", "The server that %1 is connected to asks for it, as ForwardAgent is on for this server.").arg(request.client.name)};
+        if (!request.client.applicationPath.isEmpty())
+            text << request.client.applicationPath;
+        text << approvals_.meaning(request.use());
+        text.removeAll(QString());
+        dialog_ = std::make_unique<ApprovalDialog>(
+            request.wish.forServer ? QCoreApplication::translate("Muxora", "Allow a server to use the key “%1”?").arg(name)
+                                   : QCoreApplication::translate("Muxora", "Allow %1 to use the key “%2”?").arg(program, name),
+            text.join(u"\n\n"_s), [this](bool allowed) { answered(allowed); });
+    }
+
+    void answered(bool allowed)
+    {
+        dialog_.reset();
+        std::vector<Request> settled{waiting_.front()};
+        waiting_.pop_front();
+        const auto now = QDateTime::currentDateTimeUtc();
+        if (allowed) {
+            approvals_.allow(settled.front().use(), now);
+            sign(settled.front());
+            // The others that this was about too.
+            const auto rest = std::ranges::stable_partition(waiting_, [&](const Request& request) { return !approvals_.allows(request.use(), now); });
+            for (const Request& request : rest) {
+                sign(request);
+                settled.push_back(request);
+            }
+            waiting_.erase(rest.begin(), rest.end());
+        } else {
+            send(settled.front().socket, AgentConnection::failure());
+        }
+        for (const Request& request : settled)
+            receive(request.socket, request.connection);
+        askNext();
+    }
+
+    void sign(const Request& request)
+    {
+        const QByteArray reply = request.connection->sign(request.wish);
+        send(request.socket, reply);
+        if (reply == AgentConnection::failure())
+            return;
+        const KeyVault::Entry& key = request.wish.key;
+        if (const QString error = vault_.recordUse(key.id, {request.client.name, QDateTime::currentDateTimeUtc()}); !error.isEmpty())
+            qWarning().noquote() << error;
+        if (approvals_.asks())
+            return;
+        // Who is not asked should at least know what others do with a key.
+        const QString program = request.client.name.isEmpty() ? QCoreApplication::translate("Muxora", "A program") : request.client.name;
+        QString title = QCoreApplication::translate("Muxora", "%1 used the key “%2”").arg(program, key.name);
+        QString text = purposeText(request.wish.purpose);
+        if (request.wish.forServer) {
+            title = QCoreApplication::translate("Muxora", "A server used the key “%1”").arg(key.name);
+            text = QCoreApplication::translate("Muxora", "%1 lets it do so, as ForwardAgent is on for this server.").arg(program);
+        }
+        // One at a time for each key: some programs log in again and again.
+        showSystemNotification({.title = title, .text = text, .window = {}, .pane = key.id}, [] {});
+    }
+
+    static void send(QLocalSocket* socket, const QByteArray& reply)
+    {
+        const quint32 length = qToBigEndian(quint32(reply.size()));
+        socket->write(reinterpret_cast<const char*>(&length), 4);
+        socket->write(reply);
+    }
+
+    KeyVault vault_;
+    KeyApprovals approvals_;
+    std::deque<Request> waiting_; // For the user; the first is what the dialog asks.
+    std::unique_ptr<ApprovalDialog> dialog_;
+};
 
 } // namespace
 
@@ -152,11 +258,14 @@ int main(int argc, char** argv)
         return serving ? 0 : 1;
 
     installLanguage(app, settings["workbench.language"_L1].toString());
-    KeyVault vault(userDirectory);
+    Agent agent(userDirectory);
+    agent.follow(settings);
+    if (!callWhenLocked([&agent] { agent.locked(); }))
+        qWarning("Could not learn when the screen is locked.");
     QLocalServer server, quit;
     server.setSocketOptions(QLocalServer::UserAccessOption);
     quit.setSocketOptions(QLocalServer::UserAccessOption);
-    QObject::connect(&server, &QLocalServer::newConnection, &server, [&] { serve(server.nextPendingConnection(), vault); });
+    QObject::connect(&server, &QLocalServer::newConnection, &server, [&] { agent.serve(server.nextPendingConnection()); });
     const auto end = [ready] {
         ResetEvent(ready);
         QCoreApplication::quit();
@@ -167,6 +276,8 @@ int main(int argc, char** argv)
         // Who starts one from here on waits for this look at the settings.
         ResetEvent(ready);
         const auto now = readSettings(settingsFile);
+        if (now)
+            agent.follow(*now);
         !now || isEnabled(*now) ? void(SetEvent(ready)) : end();
     });
     if (!server.listen(name) || !quit.listen(control) || !SetEvent(ready))

@@ -3132,6 +3132,18 @@ They are kept in %2</source>
         <translation>某个程序</translation>
     </message>
     <message>
+        <source>The server that %1 is connected to asks for it, as ForwardAgent is on for this server.</source>
+        <translation>请求来自 %1 所连的服务器，它开了代理转发（ForwardAgent）。</translation>
+    </message>
+    <message>
+        <source>Allow a server to use the key “%1”?</source>
+        <translation>允许服务器使用密钥“%1”吗？</translation>
+    </message>
+    <message>
+        <source>Allow %1 to use the key “%2”?</source>
+        <translation>允许 %1 使用密钥“%2”吗？</translation>
+    </message>
+    <message>
         <source>%1 used the key “%2”</source>
         <translation>%1 使用了密钥“%2”</translation>
     </message>
@@ -3160,8 +3172,8 @@ They are kept in %2</source>
         <translation>让其他程序使用 Muxora 内的密钥</translation>
     </message>
     <message>
-        <source>For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins and tells you each time. The keys stay in Muxora; those with a passphrase cannot be used.</source>
-        <translation>用于已经同步给其他程序的会话：后台运行一个小程序（Muxora SSH 代理）替它们签名登录，每次都会通知你。密钥不会离开 Muxora；带口令的密钥不能这样用。</translation>
+        <source>For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins once you allow it. The keys stay in Muxora; those with a passphrase cannot be used.</source>
+        <translation>用于其他程序也能使用的会话。后台的小程序“Muxora SSH 代理”在你允许后替它们完成登录签名。密钥不离开 Muxora；带口令的密钥不能这样用。</translation>
     </message>
     <message>
         <source>Start the Muxora SSH agent</source>
@@ -3174,6 +3186,50 @@ They are kept in %2</source>
     <message>
         <source>When ssh needs a key</source>
         <translation>ssh 用到密钥时</translation>
+    </message>
+    <message>
+        <source>Before other programs use a key in Muxora</source>
+        <translation>其他程序使用 Muxora 内的密钥前</translation>
+    </message>
+    <message>
+        <source>A program is the terminal or the editor that ssh runs in. A server that uses your keys through agent forwarding is asked about by itself, and only for that connection.</source>
+        <translation>“程序”指运行 ssh 的那个终端或编辑器。服务器通过代理转发来用密钥时单独询问，同意只对那一次连接有效。</translation>
+    </message>
+    <message>
+        <source>Ask once for each program and key</source>
+        <translation>每个程序用每把密钥时各问一次</translation>
+    </message>
+    <message>
+        <source>Ask once for each key</source>
+        <translation>每把密钥问一次，所有程序共用</translation>
+    </message>
+    <message>
+        <source>Ask every time</source>
+        <translation>每次都问</translation>
+    </message>
+    <message>
+        <source>Don&apos;t ask, notify me afterwards</source>
+        <translation>不问，用过后通知我</translation>
+    </message>
+    <message>
+        <source>Once allowed, don&apos;t ask again</source>
+        <translation>允许后多久不再问</translation>
+    </message>
+    <message>
+        <source>Until the screen is locked</source>
+        <translation>直到锁屏</translation>
+    </message>
+    <message>
+        <source>For 8 hours</source>
+        <translation>8 小时</translation>
+    </message>
+    <message>
+        <source>For 24 hours</source>
+        <translation>24 小时</translation>
+    </message>
+    <message>
+        <source>Until you log out or shut down</source>
+        <translation>直到注销或关机</translation>
     </message>
     <message>
         <source>Could not change what starts when you log in to the computer.</source>
@@ -3202,6 +3258,42 @@ They are kept in %2</source>
     <message>
         <source>There is no such server or profile: %1</source>
         <translation>没有这个服务器或配置：%1</translation>
+    </message>
+    <message>
+        <source>for 8 hours</source>
+        <translation>8 小时内</translation>
+    </message>
+    <message>
+        <source>for 24 hours</source>
+        <translation>24 小时内</translation>
+    </message>
+    <message>
+        <source>until the screen is locked</source>
+        <translation>锁屏前</translation>
+    </message>
+    <message>
+        <source>until you log out or shut down</source>
+        <translation>注销或关机前</translation>
+    </message>
+    <message>
+        <source>If you allow it, you are not asked again about this server and this key %1, or until it disconnects.</source>
+        <translation>允许后，%1不再询问这台服务器使用这把密钥；连接断开后再用会重新询问。</translation>
+    </message>
+    <message>
+        <source>If you allow it, you are not asked again about this key %1, whatever program uses it.</source>
+        <translation>允许后，%1任何程序使用这把密钥都不再询问。</translation>
+    </message>
+    <message>
+        <source>If you allow it, you are not asked again about this program and this key %1.</source>
+        <translation>允许后，%1不再询问这个程序使用这把密钥。</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>允许</translation>
+    </message>
+    <message>
+        <source>Don&apos;t Allow</source>
+        <translation>不允许</translation>
     </message>
 </context>
 <context>

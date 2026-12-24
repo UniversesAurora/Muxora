@@ -3139,6 +3139,18 @@ They are kept in %2</translation>
         <translation>A program</translation>
     </message>
     <message>
+        <source>The server that %1 is connected to asks for it, as ForwardAgent is on for this server.</source>
+        <translation>The server that %1 is connected to asks for it, as ForwardAgent is on for this server.</translation>
+    </message>
+    <message>
+        <source>Allow a server to use the key “%1”?</source>
+        <translation>Allow a server to use the key “%1”?</translation>
+    </message>
+    <message>
+        <source>Allow %1 to use the key “%2”?</source>
+        <translation>Allow %1 to use the key “%2”?</translation>
+    </message>
+    <message>
         <source>%1 used the key “%2”</source>
         <translation>%1 used the key “%2”</translation>
     </message>
@@ -3167,8 +3179,8 @@ They are kept in %2</translation>
         <translation>Let other programs use the keys in Muxora</translation>
     </message>
     <message>
-        <source>For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins and tells you each time. The keys stay in Muxora; those with a passphrase cannot be used.</source>
-        <translation>For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins and tells you each time. The keys stay in Muxora; those with a passphrase cannot be used.</translation>
+        <source>For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins once you allow it. The keys stay in Muxora; those with a passphrase cannot be used.</source>
+        <translation>For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins once you allow it. The keys stay in Muxora; those with a passphrase cannot be used.</translation>
     </message>
     <message>
         <source>Start the Muxora SSH agent</source>
@@ -3181,6 +3193,50 @@ They are kept in %2</translation>
     <message>
         <source>When ssh needs a key</source>
         <translation>When ssh needs a key</translation>
+    </message>
+    <message>
+        <source>Before other programs use a key in Muxora</source>
+        <translation>Before other programs use a key in Muxora</translation>
+    </message>
+    <message>
+        <source>A program is the terminal or the editor that ssh runs in. A server that uses your keys through agent forwarding is asked about by itself, and only for that connection.</source>
+        <translation>A program is the terminal or the editor that ssh runs in. A server that uses your keys through agent forwarding is asked about by itself, and only for that connection.</translation>
+    </message>
+    <message>
+        <source>Ask once for each program and key</source>
+        <translation>Ask once for each program and key</translation>
+    </message>
+    <message>
+        <source>Ask once for each key</source>
+        <translation>Ask once for each key</translation>
+    </message>
+    <message>
+        <source>Ask every time</source>
+        <translation>Ask every time</translation>
+    </message>
+    <message>
+        <source>Don&apos;t ask, notify me afterwards</source>
+        <translation>Don&apos;t ask, notify me afterwards</translation>
+    </message>
+    <message>
+        <source>Once allowed, don&apos;t ask again</source>
+        <translation>Once allowed, don&apos;t ask again</translation>
+    </message>
+    <message>
+        <source>Until the screen is locked</source>
+        <translation>Until the screen is locked</translation>
+    </message>
+    <message>
+        <source>For 8 hours</source>
+        <translation>For 8 hours</translation>
+    </message>
+    <message>
+        <source>For 24 hours</source>
+        <translation>For 24 hours</translation>
+    </message>
+    <message>
+        <source>Until you log out or shut down</source>
+        <translation>Until you log out or shut down</translation>
     </message>
     <message>
         <source>Could not change what starts when you log in to the computer.</source>
@@ -3209,6 +3265,42 @@ They are kept in %2</translation>
     <message>
         <source>There is no such server or profile: %1</source>
         <translation>There is no such server or profile: %1</translation>
+    </message>
+    <message>
+        <source>for 8 hours</source>
+        <translation>for 8 hours</translation>
+    </message>
+    <message>
+        <source>for 24 hours</source>
+        <translation>for 24 hours</translation>
+    </message>
+    <message>
+        <source>until the screen is locked</source>
+        <translation>until the screen is locked</translation>
+    </message>
+    <message>
+        <source>until you log out or shut down</source>
+        <translation>until you log out or shut down</translation>
+    </message>
+    <message>
+        <source>If you allow it, you are not asked again about this server and this key %1, or until it disconnects.</source>
+        <translation>If you allow it, you are not asked again about this server and this key %1, or until it disconnects.</translation>
+    </message>
+    <message>
+        <source>If you allow it, you are not asked again about this key %1, whatever program uses it.</source>
+        <translation>If you allow it, you are not asked again about this key %1, whatever program uses it.</translation>
+    </message>
+    <message>
+        <source>If you allow it, you are not asked again about this program and this key %1.</source>
+        <translation>If you allow it, you are not asked again about this program and this key %1.</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Allow</translation>
+    </message>
+    <message>
+        <source>Don&apos;t Allow</source>
+        <translation>Don&apos;t Allow</translation>
     </message>
 </context>
 <context>

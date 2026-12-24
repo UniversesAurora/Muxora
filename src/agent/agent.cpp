@@ -13,8 +13,6 @@ namespace {
 constexpr char Failure = 5, Success = 6, RequestIdentities = 11, IdentitiesAnswer = 12, SignRequest = 13, SignResponse = 14, Extension = 27;
 constexpr quint32 RsaSha256 = 2, RsaSha512 = 4;
 
-const QByteArray failure(1, Failure);
-
 QByteArray number(quint32 value)
 {
     value = qToBigEndian(value);
@@ -46,7 +44,8 @@ QByteArray mpint(const BIGNUM* value)
     return field(bytes);
 }
 
-QByteArray sign(const SshKey& key, QByteArrayView data, quint32 flags)
+// Empty when that is not possible.
+QByteArray signatureOf(const SshKey& key, QByteArrayView data, quint32 flags)
 {
     QByteArray algorithm = key.publicKey.type().toLatin1();
     const EVP_MD* digest = nullptr;
@@ -54,7 +53,7 @@ QByteArray sign(const SshKey& key, QByteArrayView data, quint32 flags)
         algorithm = flags == RsaSha256 ? "rsa-sha2-256" : "rsa-sha2-512";
         digest = flags == RsaSha256 ? EVP_sha256() : EVP_sha512();
     } else if (flags != 0) {
-        return failure;
+        return {};
     } else if (algorithm == "ecdsa-sha2-nistp256") {
         digest = EVP_sha256();
     } else if (algorithm == "ecdsa-sha2-nistp384") {
@@ -62,30 +61,30 @@ QByteArray sign(const SshKey& key, QByteArrayView data, quint32 flags)
     } else if (algorithm == "ecdsa-sha2-nistp521") {
         digest = EVP_sha512();
     } else if (algorithm != "ssh-ed25519") {
-        return failure;
+        return {};
     }
 
     // libssh reads OpenSSH files but only exposes the signing key through PEM.
     ssh_key ssh = nullptr;
     if (ssh_pki_import_privkey_base64(key.privateKey, "", nullptr, nullptr, &ssh) != SSH_OK)
-        return failure;
+        return {};
     char* pem = nullptr;
     const int result = ssh_pki_export_privkey_base64_format(ssh, nullptr, nullptr, nullptr, &pem, SSH_FILE_FORMAT_PEM);
     ssh_key_free(ssh);
     if (result != SSH_OK)
-        return failure;
+        return {};
     BIO* input = BIO_new_mem_buf(pem, -1);
     std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> pkey(PEM_read_bio_PrivateKey(input, nullptr, nullptr, nullptr), EVP_PKEY_free);
     BIO_free(input);
     ssh_string_free_char(pem);
     std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> context(EVP_MD_CTX_new(), EVP_MD_CTX_free);
     if (!pkey || EVP_DigestSignInit(context.get(), nullptr, digest, nullptr, pkey.get()) != 1)
-        return failure;
+        return {};
     size_t size = EVP_PKEY_get_size(pkey.get());
     QByteArray signature(qsizetype(size), Qt::Uninitialized);
     if (EVP_DigestSign(context.get(), reinterpret_cast<unsigned char*>(signature.data()), &size,
                        reinterpret_cast<const unsigned char*>(data.data()), data.size()) != 1)
-        return failure;
+        return {};
     signature.resize(qsizetype(size));
     if (algorithm.startsWith("ecdsa-")) {
         // SSH encodes r and s separately, not as a DER sequence.
@@ -115,10 +114,15 @@ AgentConnection::Purpose purposeOf(QByteArrayView data)
 
 } // namespace
 
-QByteArray AgentConnection::reply(QByteArrayView request, std::optional<Signature>* made)
+QByteArray AgentConnection::failure()
+{
+    return QByteArray(1, Failure);
+}
+
+std::variant<QByteArray, AgentConnection::Wish> AgentConnection::take(QByteArrayView request)
 {
     if (request.isEmpty())
-        return failure;
+        return failure();
     if (request.front() == RequestIdentities && request.size() == 1) {
         QByteArray identities;
         quint32 count = 0;
@@ -134,31 +138,31 @@ QByteArray AgentConnection::reply(QByteArrayView request, std::optional<Signatur
         request.slice(1);
         QByteArrayView name;
         if (!takeField(request, name) || name != "session-bind@openssh.com" || request.isEmpty())
-            return failure;
+            return failure();
         // ssh says so before it lets a server ask, which cannot take it back.
         // The rest would prove which server that is.
         forServer_ |= request.back() != 0;
         return QByteArray(1, Success);
     }
     if (request.front() != SignRequest)
-        return failure;
+        return failure();
     request.slice(1);
     QByteArrayView publicKey, data;
     if (!takeField(request, publicKey) || !takeField(request, data) || request.size() != 4)
-        return failure;
+        return failure();
     for (const auto& entry : vault_.list().entries) {
-        if (!entry.needsPassphrase && blob(entry.key) == publicKey) {
-            QString error;
-            const auto key = vault_.find(entry.id, &error);
-            if (key) {
-                const QByteArray reply = sign(*key, data, qFromBigEndian<quint32>(request.data()));
-                if (made && reply != failure)
-                    *made = {entry, purposeOf(data), forServer_};
-                return reply;
-            }
-        }
+        if (!entry.needsPassphrase && blob(entry.key) == publicKey)
+            return Wish{entry, purposeOf(data), forServer_, data.toByteArray(), qFromBigEndian<quint32>(request.data())};
     }
-    return failure;
+    return failure();
+}
+
+QByteArray AgentConnection::sign(const Wish& wish) const
+{
+    QString error;
+    const auto key = vault_.find(wish.key.id, &error);
+    const QByteArray signature = key ? signatureOf(*key, wish.data, wish.flags) : QByteArray();
+    return signature.isEmpty() ? failure() : signature;
 }
 
 } // namespace muxora
