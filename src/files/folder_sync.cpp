@@ -1,0 +1,220 @@
+#include "folder_sync.hpp"
+
+#include "file_operations.hpp"
+#include "local_files.hpp"
+
+#include <QCoreApplication>
+#include <algorithm>
+#include <QPointer>
+
+namespace muxora {
+namespace {
+
+using Action = CompareStep::Action;
+using Direction = CompareOptions::Direction;
+
+constexpr int settleAfter = 500; // As WinSCP: programs write in several steps.
+
+// On the way up from `folder` of the source, the first that is on both sides.
+std::optional<std::pair<FilePath, FilePath>> onBoth(FileSystem& source, FileSystem& target, FilePath folder, const FilePath& from, const FilePath& to, FileError* error)
+{
+    for (;; folder = folder.parent()) {
+        QList<QByteArray> names;
+        for (FilePath above = folder; above != from; above = above.parent())
+            names.prepend(target.nameFor(above.name()));
+        FilePath there = to;
+        for (const QByteArray& name : names)
+            there = there.child(name);
+        const auto isFolder = [&](FileSystem& files, const FilePath& path) {
+            const std::optional<FileInfo> info = files.stat(path, true, error);
+            return info && info->kind == FileInfo::Kind::Directory;
+        };
+        if (isFolder(source, folder) && isFolder(target, there))
+            return std::pair(folder, there);
+        if (folder == from || error->kind == FileError::Kind::Lost)
+            return {};
+    }
+}
+
+} // namespace
+
+FolderSync::FolderSync(Side left, Side right, TransferQueue& queue, Copy copy, QObject* parent)
+    : QObject(parent), left_(std::move(left)), right_(std::move(right)), queue_(queue), copy_(std::move(copy))
+{
+    settle_.setSingleShot(true);
+    settle_.setInterval(settleAfter);
+    connect(&settle_, &QTimer::timeout, this, &FolderSync::keepUp);
+    connect(&queue_, &TransferQueue::changed, this, [this] {
+        if (copying_.isEmpty())
+            return;
+        copying_.removeIf([this](quint64 id) {
+            const auto status = queue_.status(id);
+            return !status || status->state == TransferQueue::State::Done || status->state == TransferQueue::State::Failed;
+        });
+        if (copying_.isEmpty())
+            keepUp();
+    });
+}
+
+void FolderSync::compare(const CompareOptions& options)
+{
+    comparing_.request_stop();
+    comparing_ = {};
+    jobs_.add([self = QPointer(this), left = left_, right = right_, options, stop = comparing_.get_token()](const std::stop_token& end) {
+        std::stop_source either;
+        const std::stop_callback one(stop, [&] { either.request_stop(); });
+        const std::stop_callback other(end, [&] { either.request_stop(); });
+        FileError error;
+        const auto a = left.place->open(either.get_token(), &error);
+        const auto b = a ? right.place->open(either.get_token(), &error) : nullptr;
+        std::optional<QList<CompareStep>> steps;
+        if (b) {
+            steps = compareDirectories(*a, *b, left.folder, right.folder, options, either.get_token(), [&](const FilePath& folder) {
+                QMetaObject::invokeMethod(qApp, [self, text = folder.text()] {
+                    if (self)
+                        emit self->reading(text);
+                });
+            }, &error);
+        }
+        QMetaObject::invokeMethod(qApp, [self, steps, stopped = either.stop_requested(), text = error.text] {
+            if (!self)
+                return;
+            if (steps && !stopped)
+                emit self->compared(*steps);
+            else
+                emit self->failed(stopped ? QString() : text);
+        });
+    });
+}
+
+void FolderSync::apply(const QList<CompareStep>& steps)
+{
+    TransferQueue::Request toRight{.source = left_.place, .target = right_.place, .to = right_.folder, .whenExists = WhenExists::Replace};
+    TransferQueue::Request toLeft{.source = right_.place, .target = left_.place, .to = left_.folder, .whenExists = WhenExists::Replace};
+    QList<FilePath> onLeft, onRight;
+    for (const CompareStep& step : steps) {
+        switch (step.action) {
+        case Action::CopyRight:
+            toRight.from << step.leftPath;
+            toRight.as << step.rightPath;
+            break;
+        case Action::CopyLeft:
+            toLeft.from << step.rightPath;
+            toLeft.as << step.leftPath;
+            break;
+        case Action::RemoveRight: onRight << step.rightPath; break;
+        case Action::RemoveLeft: onLeft << step.leftPath; break;
+        case Action::Conflict: break;
+        }
+    }
+    for (const TransferQueue::Request& request : {toRight, toLeft}) {
+        if (!request.from.isEmpty())
+            copying_ << copy_(request);
+    }
+    for (const auto& [side, paths] : {std::pair(left_, onLeft), std::pair(right_, onRight)}) {
+        if (paths.isEmpty())
+            continue;
+        jobs_.add([self = QPointer(this), place = side.place, paths](const std::stop_token& stop) {
+            FileError error;
+            const auto files = place->open(stop, &error);
+            const bool done = files && std::ranges::all_of(paths, [&](const FilePath& path) {
+                return place->isServer() ? removeTree(*files, path, stop, &error) : !stop.stop_requested() && files->trash(path, &error);
+            });
+            QMetaObject::invokeMethod(qApp, [self, done, text = error.text] {
+                if (!self)
+                    return;
+                if (!done)
+                    emit self->failed(text);
+                emit self->removed();
+            });
+        });
+    }
+}
+
+bool FolderSync::keep(const CompareOptions& options)
+{
+    options_ = options;
+    const FilePath& folder = source(options).folder;
+    tree_ = std::make_unique<WatchedTree>(LocalFiles::native(folder));
+    if (!tree_->watching()) {
+        tree_.reset();
+        return false;
+    }
+    connect(tree_.get(), &WatchedTree::changed, this, [this, folder](const QStringList& directories) {
+        all_ |= directories.isEmpty();
+        for (const QString& directory : directories) {
+            FilePath path = folder;
+            for (const QString& name : directory.split(u'/', Qt::SkipEmptyParts))
+                path = path.child(name.toUtf8());
+            changed_ << path;
+        }
+        settle_.start();
+    });
+    connect(tree_.get(), &WatchedTree::lost, this, [this] {
+        stopKeeping();
+        emit keepingStopped();
+    }, Qt::QueuedConnection);
+    all_ = true;
+    keepUp();
+    return true;
+}
+
+void FolderSync::stopKeeping()
+{
+    tree_.reset();
+    settle_.stop();
+    changed_.clear();
+    all_ = false;
+}
+
+// One round after the other: a file that is still on its way would seem to
+// differ, and be sent again beside itself.
+void FolderSync::keepUp()
+{
+    if (!tree_ || (changed_.isEmpty() && !all_) || looking_ > 0 || !copying_.isEmpty() || settle_.isActive())
+        return;
+    ++looking_;
+    const bool toLeft = options_.direction == Direction::ToLeft;
+    jobs_.add([self = QPointer(this), source = source(options_), target = toLeft ? left_ : right_, options = options_, toLeft,
+               all = std::exchange(all_, false), changed = std::exchange(changed_, {})](const std::stop_token& stop) {
+        FileError error;
+        const auto from = source.place->open(stop, &error);
+        const auto to = from ? target.place->open(stop, &error) : nullptr;
+        QList<CompareStep> steps;
+        bool done = to != nullptr;
+        QSet<FilePath> compared;
+        for (const FilePath& folder : all ? QSet{source.folder} : changed) {
+            if (!done)
+                break;
+            const auto both = onBoth(*from, *to, folder, source.folder, target.folder, &error);
+            done = both.has_value();
+            if (!done || compared.contains(both->first))
+                continue;
+            compared << both->first;
+            CompareOptions here = options;
+            here.below = all;
+            const auto found = toLeft ? compareDirectories(*to, *from, both->second, both->first, here, stop, {}, &error)
+                                      : compareDirectories(*from, *to, both->first, both->second, here, stop, {}, &error);
+            done = found.has_value();
+            if (found)
+                steps += *found;
+        }
+        QMetaObject::invokeMethod(qApp, [self, steps, all, changed, done, text = error.text] {
+            if (!self)
+                return;
+            --self->looking_;
+            if (!self->tree_)
+                return;
+            self->apply(steps);
+            if (!done) {
+                self->all_ |= all; // With the next change.
+                self->changed_ += changed;
+                emit self->failed(text);
+                return;
+            }
+            self->keepUp();
+        });
+    });
+}
+
+} // namespace muxora

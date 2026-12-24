@@ -110,10 +110,14 @@ std::optional<QList<CompareStep>> compareDirectories(
             const auto& a = pair.left;
             const auto& b = pair.right;
             const QByteArray path = folder.prefix + (a ? a->name : b->name);
-            if (a && b && a->kind == Kind::Directory && b->kind == Kind::Directory)
-                folders.append(Folder{folder.left.child(a->name), folder.right.child(b->name), path + '/'});
-            else if (const auto action = pair.difference(options))
-                steps.append(CompareStep{*action, path, a, b});
+            const FilePath onLeft = folder.left.child(a ? a->name : left.nameFor(b->name));
+            const FilePath onRight = folder.right.child(b ? b->name : right.nameFor(a->name));
+            if (a && b && a->kind == Kind::Directory && b->kind == Kind::Directory) {
+                if (options.below)
+                    folders.append(Folder{onLeft, onRight, path + '/'});
+            } else if (const auto action = pair.difference(options)) {
+                steps.append(CompareStep{*action, path, onLeft, onRight, a, b});
+            }
         }
     }
     std::ranges::sort(steps, {}, &CompareStep::path);

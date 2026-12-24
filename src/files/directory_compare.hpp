@@ -12,12 +12,15 @@ struct CompareOptions {
     Direction direction = Direction::ToRight;
     By by = By::Time;
     bool removeExtra = false;
+    bool below = true; // Also what is in the folders in them.
 };
 
 struct CompareStep {
     enum class Action { CopyRight, CopyLeft, RemoveRight, RemoveLeft, Conflict };
     Action action;
-    QByteArray path; // Relative, using left names where both exist.
+    QByteArray path; // To show: relative, using left names where both exist.
+    FilePath leftPath; // Where it is, or would be.
+    FilePath rightPath;
     std::optional<FileInfo> left;
     std::optional<FileInfo> right;
 };

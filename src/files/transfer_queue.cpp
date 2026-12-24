@@ -138,7 +138,8 @@ private:
                 return FileCopy::Result::Failed;
             work.task.kind = info->kind == FileInfo::Kind::Directory ? Task::Kind::Directory : Task::Kind::File;
             work.task.size = info->size;
-            copy.to = copy.to.child(target->nameFor(copy.from.name()));
+            if (!work.task.named)
+                copy.to = copy.to.child(target->nameFor(copy.from.name()));
             if (work.task.kind == Task::Kind::File) {
                 const std::scoped_lock lock(queue_.mutex_);
                 ++item.allFiles;
@@ -372,8 +373,10 @@ quint64 TransferQueue::add(const Request& request)
     item->to = request.to;
     item->whenExists = request.whenExists;
     item->keepTimes = request.keepTimes;
-    for (const FilePath& from : request.from)
-        item->tasks.push_back({Task::Kind::Root, {from, request.to, request.whenExists}});
+    for (qsizetype i = 0; i < request.from.size(); ++i) {
+        const bool named = !request.as.isEmpty();
+        item->tasks.push_back({Task::Kind::Root, {request.from[i], named ? request.as[i] : request.to, request.whenExists}, named});
+    }
     items_.push_back(item);
     ++changes_;
     changed_.notify_all();
@@ -595,7 +598,7 @@ QJsonArray TransferQueue::save() const
         QJsonArray tasks;
         const auto add = [&](const Task& task) {
             QJsonObject saved{{u"kind"_s, int(task.kind)}, {u"from"_s, task.copy.from.encoded()}, {u"to"_s, task.copy.to.encoded()},
-                              {u"whenExists"_s, int(task.copy.whenExists)}, {u"size"_s, qint64(task.size)}};
+                              {u"named"_s, task.named}, {u"whenExists"_s, int(task.copy.whenExists)}, {u"size"_s, qint64(task.size)}};
             if (const auto& part = task.copy.part) {
                 saved[u"part"_s] = qint64(part->size);
                 saved[u"sourceSize"_s] = qint64(part->sourceSize);
@@ -639,7 +642,7 @@ void TransferQueue::restore(const QJsonArray& saved, const std::function<std::sh
         for (const QJsonValue& from : value[u"tasks"_s].toArray()) {
             Task task{Task::Kind(from[u"kind"_s].toInt()),
                       {FilePath::decoded(from[u"from"_s].toString()), FilePath::decoded(from[u"to"_s].toString()), WhenExists(from[u"whenExists"_s].toInt())},
-                      quint64(from[u"size"_s].toInteger())};
+                      from[u"named"_s].toBool(), quint64(from[u"size"_s].toInteger())};
             if (const QJsonValue part = from[u"part"_s]; !part.isUndefined()) {
                 task.copy.part = {quint64(part.toInteger()), quint64(from[u"sourceSize"_s].toInteger())};
                 if (const QJsonValue modified = from[u"sourceModified"_s]; !modified.isUndefined())

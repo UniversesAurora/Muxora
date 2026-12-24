@@ -24,7 +24,8 @@ public:
         std::shared_ptr<FilePlace> source;
         std::shared_ptr<FilePlace> target;
         QList<FilePath> from;
-        FilePath to; // The folder they go into.
+        FilePath to; // The folder they go into, under their own names,
+        QList<FilePath> as; // or else what each of them becomes.
         WhenExists whenExists = WhenExists::Ask;
         bool keepTimes = true;
     };
@@ -102,7 +103,8 @@ private:
     struct Task {
         enum class Kind { Root, Directory, File };
         Kind kind = Kind::File;
-        FileCopy copy;
+        FileCopy copy; // Of a root it goes into the folder `to`,
+        bool named = false; // or this is its whole name.
         quint64 size = 0; // Of a file, as counted.
         QString error;
     };

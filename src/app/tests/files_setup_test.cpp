@@ -1,5 +1,6 @@
 // Files on a test server and of this computer, as the user sees them. Nothing
 // here may copy: the clipboard is the user's.
+#include "compare_page.hpp"
 #include "files_setup.hpp"
 
 #include "../../files/local_files.hpp"
@@ -208,6 +209,44 @@ private slots:
         const TabId again = manager_->addTab(window_, {u"Files"_s, u"files"_s, state});
         QTRY_COMPARE(page(again)->right()->address(), u"/"_s);
         QCOMPARE(page(again)->left()->folder(), page(tab)->left()->folder());
+    }
+
+    void comparesFoldersAndKeepsThemAlike()
+    {
+        const TabId files = showServer();
+        page(files)->setPlace(0, LocalPlace::localId);
+        page(files)->left()->open(LocalFiles::path(directory_->filePath(u"here"_s)));
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        page(files)->setPlace(1, u"box"_s);
+        answer();
+        QTRY_COMPARE(page(files)->right()->rowCount(), 2);
+        QVERIFY(manager_->execute(u"files.compare"_s));
+        const TabId tab = manager_->context().tab;
+        QVERIFY(tab != files);
+        auto* comparison = content(tab)->property("comparison").value<ComparePage*>();
+        QVERIFY(comparison);
+        QTRY_VERIFY(item(content(tab), u"CompareStart"_s)->width() > 0);
+        click(tab, u"CompareRemoveExtra"_s);
+        click(tab, u"CompareStart"_s);
+        QTRY_COMPARE(comparison->rowCount(), 3); // a.txt, b.txt, docs
+        comparison->change(0); // Leaves a.txt as it is.
+        QCOMPARE(comparison->chosen(), 2);
+        click(tab, u"CompareApply"_s);
+        QQuickWindow* question = nullptr;
+        QTRY_VERIFY((question = dialog(u"SyncDialog"_s)) && question->activeFocusItem()); // docs goes.
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_COMPARE(read(u"server/b.txt"_s), "from here");
+        QTRY_VERIFY(!QFile::exists(directory_->filePath(u"server/docs"_s)));
+        QCOMPARE(read(u"server/a.txt"_s), "from the server");
+
+        click(tab, u"CompareRemoveExtra"_s);
+        click(tab, u"CompareKeep"_s);
+        QTRY_VERIFY((question = dialog(u"SyncDialog"_s)) && question->activeFocusItem());
+        QVERIFY(!comparison->keeping());
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_VERIFY(comparison->keeping());
+        put(u"here/later.txt"_s, "later");
+        QTRY_COMPARE(read(u"server/later.txt"_s), "later");
     }
 
 private:

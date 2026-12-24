@@ -21,6 +21,9 @@ Item {
         pause: "M5.5 4 V12 M10.5 4 V12",
         upward: "M8 13 V3.5 M4 7.5 L8 3.5 L12 7.5",
         downward: "M8 3 V12.5 M4 8.5 L8 12.5 L12 8.5",
+        toRight: "M3 8 H12.5 M8.5 4 L12.5 8 L8.5 12",
+        toLeft: "M13 8 H3.5 M7.5 4 L3.5 8 L7.5 12",
+        nothing: "M5 8 H11",
         back: "M9.5 3.5 L5 8 L9.5 12.5",
         check: "M3.5 8.5 L6.5 11.5 L12.5 4.5"
     })

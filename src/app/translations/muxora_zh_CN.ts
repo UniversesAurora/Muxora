@@ -564,6 +564,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>单栏或双栏</translation>
     </message>
     <message>
+        <source>Compare the two folders</source>
+        <translation>比较这两个目录</translation>
+    </message>
+    <message>
         <source>Open a terminal in this folder</source>
         <translation>在这里打开终端</translation>
     </message>
@@ -630,6 +634,104 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Folder</source>
         <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>There is nothing to do.</source>
+        <translation>两边没有需要处理的不同。</translation>
+    </message>
+    <message>
+        <source>The folder is not there any more.</source>
+        <translation>目录已经不在了，已停止更新。</translation>
+    </message>
+    <message>
+        <source>Compare</source>
+        <translation>比较</translation>
+    </message>
+    <message>
+        <source>Carry out</source>
+        <translation>执行</translation>
+    </message>
+    <message>
+        <source>Carry out %1</source>
+        <translation>执行 %1 项</translation>
+    </message>
+    <message>
+        <source>Keep it up to date from now on</source>
+        <translation>之后保持最新</translation>
+    </message>
+    <message>
+        <source>Every change is carried over as it is made.</source>
+        <translation>正在保持最新：有变化就会更新过去。</translation>
+    </message>
+    <message>
+        <source>Delete what is only on the side that is updated</source>
+        <translation>删除被更新的一侧多出来的文件</translation>
+    </message>
+    <message>
+        <source>Update the right</source>
+        <translation>更新右边</translation>
+    </message>
+    <message>
+        <source>Update the left</source>
+        <translation>更新左边</translation>
+    </message>
+    <message>
+        <source>Update both</source>
+        <translation>两边都更新</translation>
+    </message>
+    <message>
+        <source>By time</source>
+        <translation>按时间</translation>
+    </message>
+    <message>
+        <source>By size</source>
+        <translation>按大小</translation>
+    </message>
+    <message>
+        <source>By time and size</source>
+        <translation>按时间和大小</translation>
+    </message>
+    <message>
+        <source>Copy to the right</source>
+        <translation>复制到右边</translation>
+    </message>
+    <message>
+        <source>Copy to the left</source>
+        <translation>复制到左边</translation>
+    </message>
+    <message>
+        <source>Leave as it is</source>
+        <translation>不处理</translation>
+    </message>
+    <message>
+        <source>Comparison</source>
+        <translation>比较</translation>
+    </message>
+    <message numerus="yes">
+        <source>This also deletes %n items. On a server this cannot be undone.</source>
+        <translation>
+            <numerusform>同时会删除 %n 项，服务器上的删除后不能恢复。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Under way. The list of transfers shows how far it is.</source>
+        <translation>正在执行，进度见传输列表。</translation>
+    </message>
+    <message>
+        <source>Make %1 like %2, now and after each change?</source>
+        <translation>让 %1 和 %2 保持一致：现在更新一次，以后每次变化都更新？</translation>
+    </message>
+    <message>
+        <source>What is not there is deleted without asking again.</source>
+        <translation>多出来的文件会直接删除，不再询问。</translation>
+    </message>
+    <message>
+        <source>Keep up to date</source>
+        <translation>保持最新</translation>
+    </message>
+    <message>
+        <source>Changes in this folder cannot be noticed.</source>
+        <translation>无法监视这个目录的变化。</translation>
     </message>
     <message>
         <source>No folder</source>

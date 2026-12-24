@@ -34,6 +34,7 @@ private:
     [[nodiscard]] std::shared_ptr<FilePlace> place(const QString& id);
     [[nodiscard]] QVariantList places() const;
     void useSettings();
+    [[nodiscard]] QQuickItem* createComparison(const QVariantMap& state, window_system::PaneId pane);
     void openFrom(const window_system::CommandContext& context);
     void openTerminal(const std::shared_ptr<FilePlace>& place, const FilePath& folder);
     void refresh(const QString& place, const std::optional<FilePath>& folder, const FileBrowser* except = nullptr);

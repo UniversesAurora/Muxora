@@ -1,5 +1,7 @@
 #include "files_setup.hpp"
 
+#include "compare_page.hpp"
+
 #include "common/save_file.hpp"
 #include "files/local_files.hpp"
 #include "ssh_setup.hpp"
@@ -36,6 +38,11 @@ const auto keepTimes = u"files.keepTimes"_s;
 const auto editor = u"files.editor"_s;
 const auto progressItem = u"files.progress"_s;
 const auto whatField = u"what"_s;
+// Of a comparison.
+const auto leftPlace = u"leftPlace"_s;
+const auto leftFolder = u"leftFolder"_s;
+const auto rightPlace = u"rightPlace"_s;
+const auto rightFolder = u"rightFolder"_s;
 const auto allField = u"all"_s;
 
 struct Way {
@@ -108,12 +115,16 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                     if (request.whenExists == WhenExists::Ask && way != std::end(ways))
                         request.whenExists = way->what;
                     request.keepTimes = windows_.settings().value(keepTimes).toBool();
-                    transfers_.add(request);
+                    return transfers_.add(request);
                 },
                 [this](const QString& id) { return place(id); },
                 [this] { return places(); },
                 [this](const auto& place, const FilePath& file, bool asText) { open(place, file, asText); },
-                [this](const auto& place, const FilePath& folder) { openTerminal(place, folder); }}
+                [this](const auto& place, const FilePath& folder) { openTerminal(place, folder); },
+                [this](const FileBrowser& left, const FileBrowser& right) {
+                    windows_.addTab(windows_.context().window, {QCoreApplication::translate("Muxora", "Comparison"), ComparePage::contentType,
+                        {{leftPlace, left.placeId()}, {leftFolder, left.folder().encoded()}, {rightPlace, right.placeId()}, {rightFolder, right.folder().encoded()}}});
+                }}
 {
     useSettings();
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &FilesSetup::useSettings);
@@ -172,6 +183,8 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
         page->setParent(item);
         return item;
     }
+    if (options.contentType == ComparePage::contentType)
+        return createComparison(options.state, pane);
     if (options.contentType == TransfersPage::contentType) {
         auto* page = new TransfersPage(windows_, transfers_);
         QQuickItem* item = createStyledPage(engine_, windows_, u"TransfersPage"_s, {{u"transfers"_s, QVariant::fromValue<QObject*>(page)}, {u"texts"_s, TransfersPage::texts()}});
@@ -179,6 +192,32 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
         return item;
     }
     return nullptr;
+}
+
+QQuickItem* FilesSetup::createComparison(const QVariantMap& state, PaneId pane)
+{
+    const auto side = [&](const QString& placeKey, const QString& folderKey) {
+        const auto there = place(state.value(placeKey).toString());
+        return FolderSync::Side{there ? there : local_, FilePath::decoded(state.value(folderKey).toString())};
+    };
+    const FolderSync::Side left = side(leftPlace, leftFolder), right = side(rightPlace, rightFolder);
+    auto sync = std::make_unique<FolderSync>(left, right, transfers_, services_.copy);
+    connect(sync.get(), &FolderSync::removed, this, [this, left, right] {
+        refresh(left.place->id(), {});
+        refresh(right.place->id(), {});
+    });
+    const auto text = [this](const FolderSync::Side& side) {
+        QString name;
+        for (const QVariant& known : places()) {
+            if (side.place->isServer() && known.toMap().value(u"value"_s) == side.place->id())
+                name = known.toMap().value(u"text"_s).toString() + u':';
+        }
+        return name + side.place->text(side.folder);
+    };
+    auto* page = new ComparePage(windows_, pane, std::move(sync), text(left), text(right));
+    QQuickItem* item = createStyledPage(engine_, windows_, u"ComparePage"_s, {{u"comparison"_s, QVariant::fromValue<QObject*>(page)}, {u"texts"_s, ComparePage::texts()}});
+    page->setParent(item);
+    return item;
 }
 
 std::shared_ptr<FilePlace> FilesSetup::place(const QString& id)

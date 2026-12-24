@@ -26,6 +26,7 @@ struct FilePath {
     [[nodiscard]] static FilePath decoded(const QString& text) { return {QByteArray::fromPercentEncoding(text.toLatin1())}; }
 
     bool operator==(const FilePath&) const = default;
+    friend size_t qHash(const FilePath& path, size_t seed = 0) { return qHash(path.bytes, seed); }
 };
 
 struct FileInfo {

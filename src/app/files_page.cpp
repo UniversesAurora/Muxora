@@ -34,7 +34,7 @@ const auto permissionsField = u"permissions"_s;
 const auto belowField = u"below"_s;
 const auto entersField = u"enters"_s;
 
-enum class Needs { Nothing, Some, One, Server };
+enum class Needs { Nothing, Some, One, Server, Both };
 
 QString joinedNames(const QList<FileInfo>& infos)
 {
@@ -144,14 +144,14 @@ void FilesPage::setActive(int side)
         emit activeChanged();
 }
 
-void FilesPage::setPlace(int side, const QString& id)
+void FilesPage::setPlace(int side, const QString& id, const FilePath& folder)
 {
     auto place = services_.place(id);
     if (!place)
         return;
     if (side == 0 && id != left()->placeId())
         follows_ = {}; // That is another computer's terminal now.
-    sides_[size_t(side)]->setPlace(std::move(place));
+    sides_[size_t(side)]->setPlace(std::move(place), folder);
 }
 
 QString FilesPage::sizeText(qint64 bytes) const
@@ -490,8 +490,10 @@ void FilesPage::showHidden()
 void FilesPage::toggleOther()
 {
     if (right()) {
-        if (active_ == 1)
+        if (active_ == 1) {
             std::swap(sides_[0], sides_[1]); // The one the user works with stays.
+            follows_ = {}; // That was the other one.
+        }
         setActive(0);
         const auto gone = std::exchange(sides_[1], nullptr);
         emit sidesChanged();
@@ -554,8 +556,7 @@ void FilesPage::goToBookmark()
         if (!self)
             return;
         const QJsonValue chosen = all[id.toInt()];
-        if (auto place = self->services_.place(chosen[u"place"_s].toString()))
-            self->browser().setPlace(std::move(place), FilePath::decoded(chosen[u"folder"_s].toString()));
+        self->setPlace(self->active_, chosen[u"place"_s].toString(), FilePath::decoded(chosen[u"folder"_s].toString()));
     };
     services_.workspace.pick(window(), std::move(request));
 }
@@ -595,6 +596,7 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
         {"refresh", QT_TRANSLATE_NOOP("Muxora", "Read the folder again"), Needs::Nothing, &FilesPage::refresh, {u"F5"_s, u"Ctrl+R"_s}},
         {"showHidden", QT_TRANSLATE_NOOP("Muxora", "Show or hide hidden files"), Needs::Nothing, &FilesPage::showHidden, {u"Ctrl+H"_s}},
         {"toggleOther", QT_TRANSLATE_NOOP("Muxora", "Show one or two folders"), Needs::Nothing, &FilesPage::toggleOther},
+        {"compare", QT_TRANSLATE_NOOP("Muxora", "Compare the two folders"), Needs::Both, &FilesPage::compare},
         {"openTerminal", QT_TRANSLATE_NOOP("Muxora", "Open a terminal in this folder"), Needs::Nothing, &FilesPage::openTerminal},
         {"follow", QT_TRANSLATE_NOOP("Muxora", "Follow the terminal or stay in the folder"), Needs::Nothing, &FilesPage::toggleFollowing},
         {"bookmark", QT_TRANSLATE_NOOP("Muxora", "Add or remove the bookmark of this folder"), Needs::Nothing, &FilesPage::addBookmark, {u"Ctrl+D"_s}},
@@ -607,6 +609,8 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
                 return false;
             if (run == &FilesPage::toggleFollowing)
                 return !page.follows_.isNull();
+            if (needs == Needs::Both)
+                return page.right() != nullptr;
             const int selected = page.browser().selectedCount();
             return needs == Needs::Nothing || (needs == Needs::One ? selected == 1 : selected > 0 && (needs == Needs::Some || page.browser().place()->isServer()));
         };

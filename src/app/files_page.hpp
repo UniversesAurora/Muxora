@@ -17,19 +17,20 @@ struct FileServices {
     window_system::WindowManager& windows;
     window_system::QuickWorkspace& workspace;
     // As the settings say when the request asks what to do with files that exist.
-    std::function<void(TransferQueue::Request)> copy;
+    std::function<quint64(TransferQueue::Request)> copy;
     std::function<std::shared_ptr<FilePlace>(const QString& id)> place; // Null: not there any more.
     std::function<QVariantList()> places; // {text, value}, for the user to choose from.
     // `asText`: with the text editor in any case, or else as fits the file.
     std::function<void(const std::shared_ptr<FilePlace>&, const FilePath&, bool asText)> open;
     std::function<void(const std::shared_ptr<FilePlace>&, const FilePath&)> openTerminal;
+    std::function<void(const FileBrowser& left, const FileBrowser& right)> compare;
 };
 
 // One or two folders as a page in the workspace shows them, and what the user
 // can do with what is selected there.
 class FilesPage final : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QObject* left READ left CONSTANT)
+    Q_PROPERTY(QObject* left READ left NOTIFY sidesChanged)
     Q_PROPERTY(QObject* right READ right NOTIFY sidesChanged) // Null: only one is shown.
     Q_PROPERTY(int active READ active WRITE setActive NOTIFY activeChanged)
 
@@ -52,7 +53,8 @@ public:
     void setActive(int side);
 
     [[nodiscard]] Q_INVOKABLE QVariantList places() const { return services_.places(); }
-    Q_INVOKABLE void setPlace(int side, const QString& id);
+    Q_INVOKABLE void setPlace(int side, const QString& id) { setPlace(side, id, {}); }
+    void setPlace(int side, const QString& id, const FilePath& folder);
     [[nodiscard]] Q_INVOKABLE QString sizeText(qint64 bytes) const;
     [[nodiscard]] Q_INVOKABLE QString timeText(qint64 seconds) const;
     [[nodiscard]] Q_INVOKABLE QString permissionsText(quint32 permissions) const;
@@ -124,6 +126,7 @@ private:
     void chooseDownload() { emit folderWanted(); }
     void copyToOther();
     void toggleOther();
+    void compare() { services_.compare(*left(), *right()); }
     void toggleFollowing();
     void openTerminal();
     void addBookmark();

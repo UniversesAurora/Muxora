@@ -566,6 +566,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Show one or two folders</translation>
     </message>
     <message>
+        <source>Compare the two folders</source>
+        <translation>Compare the two folders</translation>
+    </message>
+    <message>
         <source>Open a terminal in this folder</source>
         <translation>Open a terminal in this folder</translation>
     </message>
@@ -632,6 +636,105 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Folder</source>
         <translation>Folder</translation>
+    </message>
+    <message>
+        <source>There is nothing to do.</source>
+        <translation>There is nothing to do.</translation>
+    </message>
+    <message>
+        <source>The folder is not there any more.</source>
+        <translation>The folder is not there any more.</translation>
+    </message>
+    <message>
+        <source>Compare</source>
+        <translation>Compare</translation>
+    </message>
+    <message>
+        <source>Carry out</source>
+        <translation>Carry out</translation>
+    </message>
+    <message>
+        <source>Carry out %1</source>
+        <translation>Carry out %1</translation>
+    </message>
+    <message>
+        <source>Keep it up to date from now on</source>
+        <translation>Keep it up to date from now on</translation>
+    </message>
+    <message>
+        <source>Every change is carried over as it is made.</source>
+        <translation>Every change is carried over as it is made.</translation>
+    </message>
+    <message>
+        <source>Delete what is only on the side that is updated</source>
+        <translation>Delete what is only on the side that is updated</translation>
+    </message>
+    <message>
+        <source>Update the right</source>
+        <translation>Update the right</translation>
+    </message>
+    <message>
+        <source>Update the left</source>
+        <translation>Update the left</translation>
+    </message>
+    <message>
+        <source>Update both</source>
+        <translation>Update both</translation>
+    </message>
+    <message>
+        <source>By time</source>
+        <translation>By time</translation>
+    </message>
+    <message>
+        <source>By size</source>
+        <translation>By size</translation>
+    </message>
+    <message>
+        <source>By time and size</source>
+        <translation>By time and size</translation>
+    </message>
+    <message>
+        <source>Copy to the right</source>
+        <translation>Copy to the right</translation>
+    </message>
+    <message>
+        <source>Copy to the left</source>
+        <translation>Copy to the left</translation>
+    </message>
+    <message>
+        <source>Leave as it is</source>
+        <translation>Leave as it is</translation>
+    </message>
+    <message>
+        <source>Comparison</source>
+        <translation>Comparison</translation>
+    </message>
+    <message numerus="yes">
+        <source>This also deletes %n items. On a server this cannot be undone.</source>
+        <translation>
+            <numerusform>This also deletes %n item. On a server this cannot be undone.</numerusform>
+            <numerusform>This also deletes %n items. On a server this cannot be undone.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Under way. The list of transfers shows how far it is.</source>
+        <translation>Under way. The list of transfers shows how far it is.</translation>
+    </message>
+    <message>
+        <source>Make %1 like %2, now and after each change?</source>
+        <translation>Make %1 like %2, now and after each change?</translation>
+    </message>
+    <message>
+        <source>What is not there is deleted without asking again.</source>
+        <translation>What is not there is deleted without asking again.</translation>
+    </message>
+    <message>
+        <source>Keep up to date</source>
+        <translation>Keep up to date</translation>
+    </message>
+    <message>
+        <source>Changes in this folder cannot be noticed.</source>
+        <translation>Changes in this folder cannot be noticed.</translation>
     </message>
     <message>
         <source>No folder</source>

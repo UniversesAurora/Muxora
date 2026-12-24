@@ -15,7 +15,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Qml Quick)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 # The application and its localization checks use the same compiled pages.
 set(muxora_pages)
-foreach(page IN ITEMS PlaceholderPage FilesPage FilesView SessionsPage TerminalFindBar TransfersPage TunnelsPage
+foreach(page IN ITEMS PlaceholderPage ComparePage FilesPage FilesView SessionsPage TerminalFindBar TransfersPage TunnelsPage
         PageButton PageCheckBox PageChoice PageField PageIcon PageSegments)
     set_source_files_properties(../workspace_host/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
     list(APPEND muxora_pages ../workspace_host/qml/${page}.qml)
@@ -32,7 +32,7 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
 # What the workspace holds: terminals, sessions, tunnels and files.
 qt_add_library(MuxoraWorkspaceContent STATIC
-    beep.cpp beep.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp sessions_page.cpp sessions_page.hpp
+    beep.cpp beep.hpp compare_page.cpp compare_page.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp sessions_page.cpp sessions_page.hpp
     ssh_setup.cpp ssh_setup.hpp terminal_attention.cpp terminal_attention.hpp terminal_commands.cpp terminal_commands.hpp
     terminal_find.cpp terminal_find.hpp terminal_setup.cpp terminal_setup.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
