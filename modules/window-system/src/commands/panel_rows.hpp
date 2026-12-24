@@ -13,10 +13,12 @@ class WindowManager;
 // presentation lists it. A disabled row stays listed but cannot be chosen.
 struct PanelRow {
     QString id;
-    QStringList cells;
-    QString tooltip;
+    QString title;
+    QString detail; // below the title
+    QStringList keys; // that do the same
+    QString toolTip;
     bool enabled = true;
-    QString iconName;
+    QString symbol; // a name in the SymbolSet of GlassUi
 };
 
 // Every query term must appear in the row's searchable text.

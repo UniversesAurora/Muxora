@@ -831,14 +831,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
         setup.name = QStringLiteral("CommandPalette");
         setup.title = QCoreApplication::translate("WindowSystem", "Command palette");
         setup.placeholder = QCoreApplication::translate("WindowSystem", "Type a command name, category, or ID…");
-        setup.acceptText = QCoreApplication::translate("WindowSystem", "Run");
-        setup.rejectText = QCoreApplication::translate("WindowSystem", "Close");
-        setup.columns = {QCoreApplication::translate("WindowSystem", "Command"), QCoreApplication::translate("WindowSystem", "Category"),
-                         QCoreApplication::translate("WindowSystem", "Shortcut")};
-        setup.size = {780, 450};
-        setup.hint = [](const PanelRow* row) {
-            return row ? row->id : QCoreApplication::translate("WindowSystem", "No matching command is available.");
-        };
+        setup.emptyText = QCoreApplication::translate("WindowSystem", "No matching commands");
         setup.rows = [owner, context](const QString& query) { return owner ? commandPaletteRows(owner, context, query) : QVector<PanelRow>{}; };
         setup.acceptable = [owner, context](const QString& id) { return owner && canRunFromPalette(owner, id, context); };
         setup.accepted = [owner, context](const QString& id) {
@@ -847,7 +840,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
             if (!executed && owner && owner->model().window(context.window))
                 owner->setStatus(context.window, QCoreApplication::translate("WindowSystem", "Command was not executed: %1").arg(id));
         };
-        new quick::CommandPanel(d->windows.value(context.window), d->manager.interfaceTheme(), options, std::move(setup));
+        new quick::CommandPanel(d->windows.value(context.window), options, std::move(setup));
     });
     connect(&manager, &WindowManager::windowSelectorRequested, this, [this](WindowId source, const FloatingPanelOptions& options) {
         const QPointer<WindowManager> owner(&d->manager);
@@ -855,19 +848,12 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
         setup.name = QStringLiteral("WindowSelector");
         setup.title = QCoreApplication::translate("WindowSystem", "Switch window");
         setup.placeholder = QCoreApplication::translate("WindowSystem", "Search windows, owners, or window types…");
-        setup.acceptText = QCoreApplication::translate("WindowSystem", "Switch");
-        setup.rejectText = QCoreApplication::translate("WindowSystem", "Cancel");
-        setup.columns = {QCoreApplication::translate("WindowSystem", "Window"), QCoreApplication::translate("WindowSystem", "Type"),
-                         QCoreApplication::translate("WindowSystem", "Owner workbench"), QCoreApplication::translate("WindowSystem", "Tab")};
-        setup.size = {780, 410};
+        setup.emptyText = QCoreApplication::translate("WindowSystem", "No matching windows");
         setup.initial = source.toString(QUuid::WithoutBraces);
-        setup.hint = [](const PanelRow*) {
-            return QCoreApplication::translate("WindowSystem", "Includes all workbench and floating windows. Enter to switch; Esc to cancel.");
-        };
         setup.rows = [owner](const QString& query) { return owner ? windowSelectorRows(owner, query) : QVector<PanelRow>{}; };
         setup.acceptable = [owner](const QString& id) { return owner && owner->model().window(WindowId(id)); };
         setup.accepted = [owner](const QString& id) { if (owner) owner->activateWindow(WindowId(id)); };
-        auto* panel = new quick::CommandPanel(d->windows.value(source), d->manager.interfaceTheme(), options, std::move(setup));
+        auto* panel = new quick::CommandPanel(d->windows.value(source), options, std::move(setup));
         // Windows opened or closed meanwhile appear in the list.
         connect(&d->manager, &WindowManager::layoutChanged, panel, &quick::CommandPanel::refresh);
     });
@@ -1000,26 +986,23 @@ bool QuickWorkspace::pick(WindowId window, PickRequest request)
     if (!owner) return false;
     quick::CommandPanel::Setup setup;
     setup.name = std::move(request.name);
-    setup.title = std::move(request.title);
+    setup.title = setup.heading = std::move(request.title);
     setup.placeholder = std::move(request.placeholder);
-    setup.acceptText = std::move(request.acceptText);
-    setup.rejectText = QCoreApplication::translate("WindowSystem", "Cancel");
-    setup.columns = std::move(request.columns);
-    setup.size = {780, 410};
-    setup.hint = [hint = std::move(request.hint)](const PanelRow*) { return hint; };
+    setup.emptyText = QCoreApplication::translate("WindowSystem", "No matches");
     setup.bestFirst = bool(request.typed);
     setup.rows = [items = std::move(request.items), typed = std::move(request.typed)](const QString& query) {
+        const auto row = [](const PickRequest::Item& item) { return PanelRow{item.id, item.title, item.detail, {}, {}, true, item.symbol}; };
         QVector<PanelRow> rows;
         for (const auto& item : items)
-            if (matchesPanelSearch(item.cells.join(QLatin1Char(' ')), query)) rows.append({item.id, item.cells, {}, true, {}});
+            if (matchesPanelSearch(item.title + QLatin1Char(' ') + item.detail, query)) rows.append(row(item));
         if (const auto own = typed ? typed(query) : std::nullopt) {
-            rows.removeIf([&](const PanelRow& row) { return row.id == own->item.id; });
-            rows.insert(own->first ? 0 : rows.size(), {own->item.id, own->item.cells, {}, true, {}});
+            rows.removeIf([&](const PanelRow& other) { return other.id == own->item.id; });
+            rows.insert(own->first ? 0 : rows.size(), row(own->item));
         }
         return rows;
     };
     setup.accepted = std::move(request.picked);
-    new quick::CommandPanel(owner, d->manager.interfaceTheme(), {}, std::move(setup));
+    new quick::CommandPanel(owner, {}, std::move(setup));
     return true;
 }
 QQuickWindow* QuickWorkspace::window(WindowId window) const { return d->windows.value(window); }

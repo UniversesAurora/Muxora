@@ -425,15 +425,13 @@ void SshSetup::connectQuickly(WindowId window)
     request.name = u"ConnectPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Connect to a server");
     request.placeholder = QCoreApplication::translate("Muxora", "Search, or type user@host:port…");
-    request.acceptText = QCoreApplication::translate("Muxora", "Connect");
-    request.columns = {QCoreApplication::translate("Muxora", "Server"), QCoreApplication::translate("Muxora", "Address")};
     const auto offer = [&](const QString& reference) {
         if (std::ranges::any_of(request.items, [&](const auto& item) { return item.id == reference; }))
             return;
         const auto server = catalog_.find(reference);
         // Others have themselves for an address, or what OpenSSH makes of them.
         const QString address = SessionCatalog::sessionId(reference).isEmpty() ? QString() : server->target.text();
-        request.items.append({reference, {server->name, address}});
+        request.items.append({reference, server->name, address, u"server"_s});
     };
     for (const QString& reference : recentServers())
         offer(reference);
@@ -450,7 +448,7 @@ void SshSetup::connectQuickly(WindowId window)
             return PickRequest::Typed{*known, true};
         // Not the start of a longer one that is known, once it is whole.
         static const QRegularExpression whole(u"[@:]|^\\d+(\\.\\d+){3}$"_s);
-        return PickRequest::Typed{{reference, {QCoreApplication::translate("Muxora", "Connect to “%1”").arg(reference), {}}}, reference.contains(whole)};
+        return PickRequest::Typed{{reference, QCoreApplication::translate("Muxora", "Connect to “%1”").arg(reference), {}, u"connect"_s}, reference.contains(whole)};
     };
     request.picked = [self = QPointer(this), window](const QString& reference) {
         if (self)
@@ -567,8 +565,7 @@ void SshSetup::askNext()
         request.name = u"SshQuestionDialog"_s;
         request.title = next.question.title;
         request.text = next.question.text;
-        request.acceptText = next.question.acceptText;
-        request.minimumSize = QSize(380, 0);
+            request.minimumSize = QSize(380, 0);
         for (const SshQuestion::Prompt& prompt : next.question.prompts)
             request.fields << DialogField{QString::number(request.fields.size()), prompt.label,
                                           prompt.hidden ? DialogField::Kind::Password : DialogField::Kind::Text, QString()};

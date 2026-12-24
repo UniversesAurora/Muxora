@@ -194,7 +194,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 窗格内容声明的最小尺寸（`Layout.minimumWidth`、`Layout.minimumHeight`）逐层约束分割、标签组和窗口，动态变化会更新，不能把内容压到相邻窗格上。内容最小尺寸大于屏幕时无法同时满足全窗可见；模块保留内容最小尺寸，超出轴从可用屏幕左侧或上侧起始，不再压低最小尺寸换取全窗显示。
 
-`FloatingPanelOptions.dismissOnOutsidePress` 与 `modal` 分别控制临时面板的外点关闭和模态，默认自动关闭、非模态。命令面板和窗口选择器采用这一默认值，宿主也可通过 `showCommandPalette` / `showWindowSelector` 的选项参数修改；两者立即返回。宿主用 `QuickWorkspace::pick(window, PickRequest)` 打开同样的面板，从自己的列表里选一项；`PickRequest::typed` 让输入的文字本身也能成为一项。非模态外点关闭不会吞掉或合成原点击，面板内打开的菜单仍视为其内部。
+`FloatingPanelOptions.dismissOnOutsidePress` 与 `modal` 分别控制临时面板的外点关闭和模态，默认自动关闭、非模态。命令面板和窗口选择器采用这一默认值，宿主也可通过 `showCommandPalette` / `showWindowSelector` 的选项参数修改；两者立即返回。宿主用 `QuickWorkspace::pick(window, PickRequest)` 打开同样的面板，从自己的列表里选一项；`PickRequest::typed` 让输入的文字本身也能成为一项。非模态外点关闭不会吞掉或合成原点击，面板的窗口比画出来的部分大（留给阴影），多出的部分也算外面；面板内打开的菜单仍视为其内部。
 
 窗口菜单末尾按完整窗口与其轻量浮窗列出窗口，可通过 `activateWindow(window)` 或 `window.activate`（`targetWindow`）切换。状态栏右键独立切换 `message`、`workspace` 控件；`setStatusItemVisible` / `statusItemVisible` 和 `window.statusItem.setVisible`（`item`、`visible`）共用偏好。单个控件显隐与整个状态栏显隐独立，保存在各窗口的 `hiddenStatusItems`，不互相覆盖。
 

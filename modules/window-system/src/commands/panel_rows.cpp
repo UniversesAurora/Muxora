@@ -11,11 +11,11 @@ namespace {
 
 QString displayTitle(const Command& command) { return command.title.isEmpty() ? command.id : command.title; }
 
-QString shortcutText(const Command& command)
+QStringList shortcuts(const Command& command)
 {
     QStringList sequences;
     for (const auto& binding : command.bindings) sequences.append(binding.sequence.toString(QKeySequence::NativeText));
-    return sequences.join(QStringLiteral(" / "));
+    return sequences;
 }
 
 bool canExecute(const Command& command, const CommandContext& context)
@@ -41,8 +41,8 @@ QVector<PanelRow> commandPaletteRows(WindowManager* manager, const CommandContex
         if (!matchesPanelSearch(displayTitle(command) + QLatin1Char(' ') + category + QLatin1Char(' ') + command.id, query)) continue;
         const bool enabled = canExecute(command, context);
         if (!alive) return {};
-        PanelRow row{command.id, {displayTitle(command), category, shortcutText(command)}, command.id, enabled, {}};
-        if (!enabled) row.tooltip += QCoreApplication::translate("WindowSystem", "\nThe current window or content does not meet this command's conditions.");
+        PanelRow row{command.id, displayTitle(command), category, shortcuts(command), command.id, enabled, {}};
+        if (!enabled) row.toolTip += QCoreApplication::translate("WindowSystem", "\nThe current window or content does not meet this command's conditions.");
         rows.append(std::move(row));
     }
     return rows;
@@ -67,10 +67,13 @@ QVector<PanelRow> windowSelectorRows(WindowManager* manager, const QString& quer
         const bool workbench = record->kind == WindowKind::Workbench;
         const QString kind = workbench ? QCoreApplication::translate("WindowSystem", "Workbench window", "window type")
                                        : QCoreApplication::translate("WindowSystem", "Floating window");
-        const QString owner = workbench ? QStringLiteral("—") : manager->windowCaption(model.familyRoot(record->familyId));
-        if (!matchesPanelSearch(title + QLatin1Char(' ') + kind + QLatin1Char(' ') + owner + QLatin1Char(' ') + id.toString(), query)) continue;
-        rows.append({id.toString(QUuid::WithoutBraces), {title, kind, owner, QString::number(model.orderedTabs(id).size())},
-            id.toString(QUuid::WithoutBraces), true, workbench ? QStringLiteral("window") : QStringLiteral("detach")});
+        QStringList details{kind};
+        if (!workbench) details.append(manager->windowCaption(model.familyRoot(record->familyId)));
+        details.append(QCoreApplication::translate("WindowSystem", "%n tabs", nullptr, int(model.orderedTabs(id).size())));
+        const QString detail = details.join(QStringLiteral(" · "));
+        if (!matchesPanelSearch(title + QLatin1Char(' ') + detail, query)) continue;
+        rows.append({id.toString(QUuid::WithoutBraces), title, detail, {}, {}, true,
+            workbench ? QStringLiteral("window") : QStringLiteral("detach")});
     }
     return rows;
 }

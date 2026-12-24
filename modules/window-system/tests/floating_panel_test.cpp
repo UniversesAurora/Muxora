@@ -19,6 +19,9 @@
 #include <QTest>
 #include <functional>
 #include <memory>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 using namespace window_system;
 using namespace quick_menu_test;
@@ -130,7 +133,26 @@ private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
 
-    void doubleClickingADisabledCommandDoesNotRunTheSelectedCommand()
+    // A click on a row chooses it.
+    void clickingACommandRunsIt()
+    {
+        Fixture f;
+        int first = 0, second = 0;
+        f.probe(QStringLiteral("host.first"), first);
+        f.probe(QStringLiteral("host.second"), second);
+        QVERIFY(f.show());
+        QPointer<QQuickWindow> palette = f.palette();
+        QVERIFY(palette && QTest::qWaitForWindowActive(palette.data()));
+        type(palette, QStringLiteral("host."));
+        QQuickItem* row = nullptr;
+        QTRY_VERIFY((row = namedItem(palette->contentItem(), QStringLiteral("PanelRow/host.second"))));
+        QTest::mouseClick(palette.data(), Qt::LeftButton, Qt::NoModifier, centre(row));
+        QTRY_COMPARE(second, 1);
+        QCOMPARE(first, 0);
+        QTRY_VERIFY(!palette);
+    }
+
+    void clickingADisabledCommandDoesNotRunTheSelectedCommand()
     {
         Fixture f;
         QVERIFY(f.show());
@@ -141,8 +163,8 @@ private slots:
         QQuickItem* closeLeft = nullptr;
         QTRY_VERIFY((closeAll = namedItem(palette->contentItem(), QStringLiteral("PanelRow/workspace.closeTabs.all"))));
         QTRY_VERIFY((closeLeft = namedItem(palette->contentItem(), QStringLiteral("PanelRow/workspace.closeTabs.left"))));
-        QTest::mouseClick(palette.data(), Qt::LeftButton, Qt::NoModifier, centre(closeAll));
-        QTest::mouseDClick(palette.data(), Qt::LeftButton, Qt::NoModifier, centre(closeLeft));
+        QVERIFY(closeAll->property("current").toBool());
+        QTest::mouseClick(palette.data(), Qt::LeftButton, Qt::NoModifier, centre(closeLeft));
         QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
 
         QVERIFY(f.manager->model().tab(f.tab));
@@ -179,6 +201,31 @@ private slots:
         QVERIFY(palette && palette->isVisible());
         palette->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(palette));
         QTest::keyClick(palette.data(), Qt::Key_Escape);
+        QTRY_VERIFY(!palette);
+    }
+
+    // Its window reaches further than what is drawn. There the mouse is for
+    // the window below, and a press closes the palette.
+    void nothingInvisibleTakesThePress()
+    {
+        Fixture f;
+        QVERIFY(f.show());
+        QPointer<QQuickWindow> palette = f.palette(); QVERIFY(palette);
+        QVERIFY(QTest::qWaitForWindowActive(palette.data()));
+        type(palette, QStringLiteral("no such command"));
+        QTRY_VERIFY(!namedItem(palette->contentItem(), QStringLiteral("PanelList"))->property("count").toInt());
+        const QPoint search = palette->mapToGlobal(centre(namedItem(palette->contentItem(), QStringLiteral("PanelSearch"))));
+        const QPoint below(search.x(), f.view()->geometry().bottom() - 1);
+        QVERIFY(palette->geometry().contains(below));
+#ifdef Q_OS_WIN
+        const auto hit = [&](QPoint at) {
+            const QPoint pixel = at * palette->devicePixelRatio();
+            return SendMessageW(HWND(palette->winId()), WM_NCHITTEST, 0, MAKELPARAM(pixel.x(), pixel.y()));
+        };
+        QCOMPARE(hit(search), HTCLIENT);
+        QCOMPARE(hit(below), HTTRANSPARENT);
+#endif
+        QTest::mouseClick(f.view(), Qt::LeftButton, Qt::NoModifier, f.view()->mapFromGlobal(below));
         QTRY_VERIFY(!palette);
     }
 

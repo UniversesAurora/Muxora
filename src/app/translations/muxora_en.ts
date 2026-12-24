@@ -1029,14 +1029,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Deleted sessions</translation>
     </message>
     <message>
-        <source>Restore</source>
-        <translation>Restore</translation>
-    </message>
-    <message>
-        <source>Deleted</source>
-        <translation>Deleted</translation>
-    </message>
-    <message>
         <source>Sessions imported: %1</source>
         <translation>Sessions imported: %1</translation>
     </message>
@@ -1215,10 +1207,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Do not move</source>
         <translation>Do not move</translation>
-    </message>
-    <message>
-        <source>Program</source>
-        <translation>Program</translation>
     </message>
     <message>
         <source>Import sessions from %1</source>
@@ -2055,10 +2043,6 @@ Ctrl+Shift+D     Move to floating window
         <translation>Files to send to %1</translation>
     </message>
     <message>
-        <source>Command</source>
-        <translation>Command</translation>
-    </message>
-    <message>
         <source>New terminal: %1</source>
         <translation>New terminal: %1</translation>
     </message>
@@ -2077,10 +2061,6 @@ Ctrl+Shift+D     Move to floating window
     <message>
         <source>Start in (your own folder when empty)</source>
         <translation>Start in (your own folder when empty)</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Add</translation>
     </message>
     <message>
         <source>New terminal, choose which…</source>

@@ -237,7 +237,6 @@ void FilesPage::drop(int side, int row, const QList<QUrl>& urls, const QByteArra
     request.name = u"MoveFilesDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "Move files");
     request.text = QCoreApplication::translate("Muxora", "Move %n items to %1?", nullptr, int(files.paths.size())).arg(target.place()->text(folder));
-    request.acceptText = QCoreApplication::translate("Muxora", "Move");
     request.accepted = [self = QPointer(this), side, files, folder](const QVariantMap&) {
         if (self && self->sides_[size_t(side)])
             self->put(files, *self->sides_[size_t(side)], folder);
@@ -416,7 +415,6 @@ void FilesPage::askToRemove(bool trash)
     request.title = QCoreApplication::translate("Muxora", "Delete files");
     request.text = trash ? QCoreApplication::translate("Muxora", "Move %1 to the recycle bin?").arg(what)
                          : QCoreApplication::translate("Muxora", "Delete %1? This cannot be undone.").arg(what);
-    request.acceptText = QCoreApplication::translate("Muxora", "Delete");
     request.destructive = !trash;
     request.accepted = [side = QPointer(&browser()), paths = browser().selectedPaths(), trash](const QVariantMap&) {
         if (!side)
@@ -548,8 +546,6 @@ void FilesPage::goToBookmark()
     request.name = u"BookmarkPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Bookmarks");
     request.placeholder = QCoreApplication::translate("Muxora", "Filter");
-    request.acceptText = QCoreApplication::translate("Muxora", "Open");
-    request.columns = {QCoreApplication::translate("Muxora", "Folder"), QCoreApplication::translate("Muxora", "Computer")};
     QHash<QString, QString> names;
     for (const QVariant& place : services_.places())
         names.insert(place.toMap()[u"value"_s].toString(), place.toMap()[u"text"_s].toString());
@@ -558,7 +554,7 @@ void FilesPage::goToBookmark()
         const QString id = all[i][u"place"_s].toString();
         const auto place = services_.place(id);
         if (place)
-            request.items.append({QString::number(i), {place->text(FilePath::decoded(all[i][u"folder"_s].toString())), names.value(id, id)}});
+            request.items.append({QString::number(i), place->text(FilePath::decoded(all[i][u"folder"_s].toString())), names.value(id, id), u"folder"_s});
     }
     request.picked = [self = QPointer(this), all](const QString& id) {
         if (!self)

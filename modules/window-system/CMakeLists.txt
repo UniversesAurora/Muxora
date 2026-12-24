@@ -63,7 +63,8 @@ target_compile_features(WindowSystemPlatform PUBLIC cxx_std_20)
 target_include_directories(WindowSystemPlatform PRIVATE src include)
 target_link_libraries(WindowSystemPlatform PUBLIC Qt6::Gui PRIVATE WindowSystem::Model)
 if(WIN32)
-    target_sources(WindowSystemPlatform PRIVATE src/platform/windows/window_frame.cpp src/platform/windows/window_menu.cpp)
+    target_sources(WindowSystemPlatform PRIVATE src/platform/windows/window_frame.cpp src/platform/windows/window_menu.cpp
+        src/platform/windows/click_through.cpp)
     target_link_libraries(WindowSystemPlatform PRIVATE dwmapi user32 imm32 ole32 uuid Qt6::GuiPrivate)
 endif()
 
@@ -145,7 +146,7 @@ add_library(WindowSystemQuick STATIC
     src/quick/text_edit_menu.cpp
     src/quick/tool_tip.cpp
     src/quick/status_bar_item.cpp src/quick/text_bar_item.cpp
-    src/quick/command_panel.cpp
+    src/quick/floating_window.cpp src/quick/command_panel.cpp
       src/quick/settings_page_model.cpp src/quick/shortcuts_page_model.cpp src/quick/key_sequence_capture.cpp
       src/quick/accessibility.cpp src/quick/tab_accessibility.cpp
     src/quick/dialog_window.cpp

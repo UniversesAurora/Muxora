@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT
 #include "dialog_window.hpp"
+#include "floating_window.hpp"
 #include "key_sequence_capture.hpp"
 #include "qml_scene_component.hpp"
 #include <window_system/ui_scale.hpp>
 #include <QCoreApplication>
-#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQmlComponent>
-#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QScreen>
 #include <algorithm>
 
 namespace window_system::quick {
@@ -55,24 +53,12 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
             {"suffix", field.suffix}, {"emptyText", field.emptyText}, {"choices", choices}, {"readOnly", field.readOnly}});
         values_.insert(field.id, field.value);
     }
-    auto* window = new QQuickWindow;
-    window->QObject::setParent(this); // Owned, not a native child window.
+    const auto [window, content] = createFloatingWindow(this, owner, SceneComponent::Dialog, {{"dialog", QVariant::fromValue(this)}});
     window_ = window;
+    content_ = content;
     window->setObjectName(request_.name);
     window->setTitle(request_.title);
-    window->setFlags(Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
-    window->setTransientParent(owner);
     window->setModality(request_.required ? Qt::ApplicationModal : Qt::WindowModal);
-    window->setColor(Qt::transparent);
-    content_ = qobject_cast<QQuickItem*>(sceneComponent(SceneComponent::Dialog)
-        .createWithInitialProperties({{"dialog", QVariant::fromValue(this)}}));
-    Q_ASSERT(content_);
-    QQmlEngine::setObjectOwnership(content_, QQmlEngine::CppOwnership);
-    content_->setParent(window);
-    content_->setParentItem(window->contentItem());
-    connect(window->contentItem(), &QQuickItem::widthChanged, content_, [this, window] { content_->setWidth(window->width()); });
-    connect(window->contentItem(), &QQuickItem::heightChanged, content_, [this, window] { content_->setHeight(window->height()); });
-    arrangeItems(content_);
     // As large as the content needs, at least the requested size, centred on
     // the owner within its screen.
     // The window is larger than the card by the room for its shadow.
@@ -80,16 +66,8 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
     const QMargins around(room, room, room, room);
     // A question has the width of all others.
     const QSize minimum = question() ? QSize(0, 0) : QSize(uiPixels(request_.minimumSize.width()), uiPixels(request_.minimumSize.height())).grownBy(around);
-    QSize size(std::max(minimum.width(), qCeil(content_->implicitWidth())), std::max(minimum.height(), qCeil(content_->implicitHeight())));
-    const QPoint anchor = owner ? owner->geometry().center() : QPoint();
-    auto* screen = owner ? QGuiApplication::screenAt(anchor) : QGuiApplication::primaryScreen();
-    if (!screen) screen = QGuiApplication::primaryScreen();
-    const QRect available = screen ? screen->availableGeometry() : QRect(QPoint(), size);
-    size = size.shrunkBy(around).boundedTo(available.size());
-    QPoint position = (owner ? anchor : available.center()) - QPoint(size.width() / 2, size.height() / 2);
-    position.setX(std::clamp(position.x(), available.left(), available.right() - size.width() + 1));
-    position.setY(std::clamp(position.y(), available.top(), available.bottom() - size.height() + 1));
-    const QRect geometry = QRect(position, size).marginsAdded(around);
+    const QSize size(std::max(minimum.width(), qCeil(content_->implicitWidth())), std::max(minimum.height(), qCeil(content_->implicitHeight())));
+    const QRect geometry = placeOver(owner, size.shrunkBy(around)).marginsAdded(around);
     window->setGeometry(geometry);
     window->setMinimumSize(geometry.size().boundedTo(QSize(qCeil(content_->implicitWidth()), qCeil(content_->implicitHeight()))));
     content_->setSize(geometry.size());

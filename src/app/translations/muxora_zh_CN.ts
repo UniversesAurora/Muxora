@@ -1026,14 +1026,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>最近删除的会话</translation>
     </message>
     <message>
-        <source>Restore</source>
-        <translation>恢复</translation>
-    </message>
-    <message>
-        <source>Deleted</source>
-        <translation>删除时间</translation>
-    </message>
-    <message>
         <source>Sessions imported: %1</source>
         <translation>已导入会话：%1 个</translation>
     </message>
@@ -1212,10 +1204,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Do not move</source>
         <translation>不移动</translation>
-    </message>
-    <message>
-        <source>Program</source>
-        <translation>程序</translation>
     </message>
     <message>
         <source>Import sessions from %1</source>
@@ -2052,10 +2040,6 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>选择要发到 %1 的文件</translation>
     </message>
     <message>
-        <source>Command</source>
-        <translation>命令</translation>
-    </message>
-    <message>
         <source>New terminal: %1</source>
         <translation>新建终端：%1</translation>
     </message>
@@ -2074,10 +2058,6 @@ Ctrl+Shift+D     移到轻量浮窗
     <message>
         <source>Start in (your own folder when empty)</source>
         <translation>起始目录（留空为用户文件夹）</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>添加</translation>
     </message>
     <message>
         <source>New terminal, choose which…</source>

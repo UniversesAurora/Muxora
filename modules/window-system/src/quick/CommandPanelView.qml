@@ -1,206 +1,244 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
-import QtQuick.Controls.Basic as Basic
+import QtQuick.Templates as T
+import GlassUi
 
-// The command palette and window selector:
-// the panel's accent border, a search field, a list with column headers
-// and alternating rows, a muted hint and two buttons.
-Rectangle {
+// The command palette and all other lists to choose from, after Spotlight:
+// a bar to type in and below it, a piece of glass of its own, what matches.
+// The window has `room` around both for their shadow.
+Item {
     id: root
     required property CommandPanel panel
-    readonly property real unit: panel.unit
-    readonly property var colors: panel.colors
-    color: colors.surface
-    // The scroll bars draw with these; their defaults are the system's colors.
-    palette.mid: colors.border
-    palette.dark: colors.muted
-    palette.text: colors.text
-    border.color: colors.accent
-    border.width: unit
+    readonly property real unit: GlassTheme.unit
+    readonly property real room: Math.round(48 * unit)
+    readonly property real barHeight: 52 * unit
+    readonly property real gap: 10 * unit
+    readonly property real tallestList: 410 * unit
+    implicitWidth: Math.round(600 * unit) + 2 * room
+    implicitHeight: barHeight + gap + tallestList + 2 * room
+    // Whether something is drawn there.
+    function covers(at: point): bool {
+        return bar.contains(bar.mapFromItem(root, at)) || results.contains(results.mapFromItem(root, at))
+    }
 
-    component PanelButton: Basic.Button {
-        id: button
-        font: root.panel.font
-        implicitHeight: root.panel.controlHeight
-        leftPadding: 7 * root.unit
-        rightPadding: 7 * root.unit
-        contentItem: Text {
-            text: button.text
-            font: button.font
-            color: button.enabled ? root.colors.text : root.colors.muted
+    // It comes a little too large and settles.
+    SpringValue {
+        id: arrival
+        response: 0.28
+        damping: 0.68
+        tolerance: 0.001
+        Component.onCompleted: {
+            jump(0)
+            target = Qt.binding(() => behind.ready ? 1 : 0)
+        }
+    }
+    opacity: Math.max(0, Math.min(1, arrival.value))
+    transform: Scale {
+        origin.x: root.width / 2
+        origin.y: root.room + root.barHeight / 2
+        xScale: GlassTheme.reduceMotion ? 1 : 1.12 - 0.12 * arrival.value
+        yScale: xScale
+    }
+
+    WindowBackdrop {
+        id: behind
+        anchors.fill: parent
+    }
+
+    GlassPanel {
+        id: bar
+        backdrop: behind.available ? behind : null
+        x: root.room
+        y: root.room
+        width: root.width - 2 * root.room
+        height: root.barHeight
+        cornerRadius: height / 2
+
+        TextField {
+            id: search
+            objectName: "PanelSearch"
+            anchors.fill: parent
+            focus: true
+            leftPadding: 24 * root.unit
+            rightPadding: 24 * root.unit
+            font: ControlFont.sized(GlassTheme.baseFont, 20 * root.unit)
+            placeholderText: root.panel.placeholder
+            background: null
+            onTextChanged: root.panel.search(text)
+            onAccepted: root.panel.accept()
+        }
+    }
+
+    GlassPanel {
+        id: results
+        backdrop: bar.backdrop
+        x: bar.x
+        y: bar.y + bar.height + root.gap
+        width: bar.width
+        height: length.value
+        cornerRadius: 26 * root.unit
+
+        SpringValue {
+            id: length
+            response: 0.2
+            damping: 0.95
+            enabled: behind.ready && !GlassTheme.reduceMotion
+            target: Math.min(root.height - results.y - root.room,
+                (heading.visible ? heading.height : 0) + (root.panel.rows.length ? root.panel.rows.length * list.rowHeight + 2 * list.margin : 44 * root.unit))
+        }
+
+        Label {
+            id: heading
+            objectName: "PanelHeading"
+            x: 20 * root.unit
+            width: parent.width - 2 * x
+            height: 38 * root.unit
+            topPadding: 6 * root.unit
+            visible: root.panel.heading.length > 0
+            text: root.panel.heading
+            font.pixelSize: 11 * root.unit
+            font.weight: Font.DemiBold
+            color: GlassTheme.secondaryLabel
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            Rectangle {
+                y: parent.height - height
+                width: parent.width
+                height: 1 / Screen.devicePixelRatio
+                color: GlassTheme.separator
+            }
+        }
+        Text {
+            objectName: "PanelEmpty"
+            anchors.fill: parent
+            anchors.topMargin: heading.visible ? heading.height : 0
+            visible: !root.panel.rows.length
+            text: root.panel.emptyText
+            font: GlassTheme.fontOf(GlassTheme.Regular)
+            color: GlassTheme.secondaryLabel
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
-        background: Rectangle {
-            color: button.down ? root.colors.selection : button.hovered && button.enabled ? root.colors.buttonHover : root.colors.raised
-            border.width: root.unit
-            border.color: !button.enabled ? root.colors.border
-                : button.activeFocus ? root.colors.focus
-                : button.hovered || button.down || button.highlighted ? root.colors.accent : root.colors.border
-        }
-    }
-
-    Basic.TextField {
-        id: search
-        objectName: "PanelSearch"
-        x: 12 * root.unit
-        y: 12 * root.unit
-        width: root.width - 24 * root.unit
-        height: root.panel.controlHeight
-        focus: true
-        font: root.panel.font
-        color: root.colors.text
-        placeholderText: root.panel.placeholder
-        placeholderTextColor: root.colors.muted
-        selectionColor: root.colors.selection
-        selectedTextColor: root.colors.selectionText
-        leftPadding: 5 * root.unit
-        rightPadding: 5 * root.unit
-        background: Rectangle {
-            color: root.colors.surface
-            border.width: root.unit
-            border.color: search.activeFocus ? root.colors.focus : root.colors.border
-        }
-        onTextChanged: root.panel.search(text)
-        onAccepted: root.panel.accept()
-    }
-
-    Rectangle {
-        id: frame
-        x: search.x
-        y: search.y + search.height + 8 * root.unit
-        width: search.width
-        height: hint.y - 8 * root.unit - y
-        color: root.colors.surface
-        border.width: root.unit
-        border.color: root.colors.border
-        clip: true
-
-        Row {
-            id: header
-            x: root.unit
-            y: root.unit
-            Repeater {
-                model: root.panel.columns
-                Rectangle {
-                    required property int index
-                    required property string modelData
-                    width: index === 0 ? list.firstColumn : root.panel.columnWidths[index]
-                    height: root.panel.rowHeight + 2 * root.unit
-                    color: root.colors.raised
-                    Rectangle { anchors.right: parent.right; width: root.unit; height: parent.height; color: root.colors.border }
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: root.unit; color: root.colors.border }
-                    Text {
-                        x: 6 * root.unit
-                        width: parent.width - 12 * root.unit
-                        height: parent.height
-                        text: modelData
-                        font: root.panel.font
-                        color: root.colors.text
-                        elide: Text.ElideRight
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
-            }
-        }
-
+        // It ends before the edge, where the corners would cut a selected row.
         ListView {
             id: list
             objectName: "PanelList"
-            x: root.unit
-            y: header.y + header.height
-            width: frame.width - 2 * root.unit
-            height: frame.height - y - root.unit
+            readonly property real margin: 7 * root.unit
+            // All alike, so that they line up.
+            readonly property bool twoLines: root.panel.rows.some(row => row.detail.length > 0)
+            readonly property bool symbols: root.panel.rows.some(row => row.symbol.length > 0)
+            readonly property real rowHeight: (twoLines ? 44 : 32) * root.unit
+            anchors.fill: parent
+            anchors.topMargin: (heading.visible ? heading.height : 0) + margin
+            anchors.bottomMargin: margin
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
             model: root.panel.rows
             currentIndex: root.panel.current
-            highlightMoveDuration: 0
-            readonly property real firstColumn: {
-                let rest = 0
-                for (let column = 1; column < root.panel.columnWidths.length; ++column) rest += root.panel.columnWidths[column]
-                return Math.max(0, width - rest)
+            highlightFollowsCurrentItem: false
+            T.ScrollBar.vertical: ScrollBar {
+                topPadding: 13 * root.unit
+                bottomPadding: 13 * root.unit
             }
-            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-            Basic.ScrollBar.vertical: Basic.ScrollBar {}
-            delegate: Rectangle {
+            Connections {
+                target: root.panel
+                function onCurrentChanged() { Qt.callLater(list.showCurrent) }
+            }
+            function showCurrent() { positionViewAtIndex(Math.max(0, root.panel.current), ListView.Contain) }
+            delegate: Item {
                 id: row
                 required property int index
                 required property var modelData
                 objectName: "PanelRow/" + modelData.id
-                readonly property bool selected: index === root.panel.current
-                width: list.width
-                height: root.panel.rowHeight
-                color: selected ? root.colors.selection : index % 2 ? root.colors.raised : root.colors.surface
-                PanelIcon {
-                    id: icon
-                    objectName: "PanelRowIcon"
-                    x: 4 * root.unit
+                readonly property bool current: index === root.panel.current
+                readonly property color ink: modelData.enabled ? GlassTheme.label : GlassTheme.disabledLabel
+                width: ListView.view.width
+                height: list.rowHeight
+                Accessible.role: Accessible.ListItem
+                Accessible.name: modelData.title
+                Accessible.selected: current
+
+                RoundRect {
+                    anchors.fill: parent
+                    anchors.leftMargin: list.margin
+                    anchors.rightMargin: list.margin
+                    radius: Math.min(height / 2, results.cornerRadius - list.margin)
+                    visible: row.current
+                    color: GlassTheme.ink(0.1)
+                }
+                Symbol {
+                    id: symbol
+                    x: 20 * root.unit
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: row.modelData.icon.length > 0
-                    panel: root.panel
-                    name: row.modelData.icon
-                    selected: row.selected
+                    visible: list.symbols
+                    name: row.modelData.symbol
+                    size: 20 * root.unit
+                    color: row.ink
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: list.symbols ? symbol.x + symbol.width + 12 * root.unit : symbol.x
+                    width: keys.x - x - 12 * root.unit
+                    spacing: 1 * root.unit
+                    Text {
+                        width: parent.width
+                        text: row.modelData.title
+                        textFormat: Text.PlainText
+                        font: GlassTheme.fontOf(GlassTheme.Regular)
+                        color: row.ink
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        width: parent.width
+                        visible: text.length > 0
+                        text: row.modelData.detail
+                        textFormat: Text.PlainText
+                        font: GlassTheme.fontOf(GlassTheme.Small)
+                        color: row.modelData.enabled ? GlassTheme.secondaryLabel : GlassTheme.disabledLabel
+                        elide: Text.ElideRight
+                    }
                 }
                 Row {
+                    id: keys
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: parent.width - width - 20 * root.unit
+                    spacing: 6 * root.unit
                     Repeater {
-                        model: row.modelData.cells
-                        Text {
-                            required property int index
+                        model: row.modelData.keys
+                        RoundRect {
                             required property string modelData
-                            width: index === 0 ? list.firstColumn : root.panel.columnWidths[index]
-                            height: row.height
-                            leftPadding: index === 0 && icon.visible ? icon.x + icon.width + 4 * root.unit : 6 * root.unit
-                            rightPadding: 6 * root.unit
-                            text: modelData
-                            font: root.panel.font
-                            elide: Text.ElideRight
-                            verticalAlignment: Text.AlignVCenter
-                            color: !row.modelData.enabled ? root.colors.muted
-                                : row.selected ? root.colors.selectionText : root.colors.text
+                            implicitWidth: label.implicitWidth + 12 * root.unit
+                            implicitHeight: 18 * root.unit
+                            radius: 5 * root.unit
+                            color: GlassTheme.ink(0.08)
+                            Text {
+                                id: label
+                                anchors.centerIn: parent
+                                text: parent.modelData
+                                font: GlassTheme.fontOf(GlassTheme.Small)
+                                color: row.modelData.enabled ? GlassTheme.secondaryLabel : GlassTheme.disabledLabel
+                            }
                         }
                     }
                 }
                 MouseArea {
+                    id: area
                     anchors.fill: parent
-                    hoverEnabled: true
-                    enabled: row.modelData.enabled
-                    onClicked: root.panel.select(row.index)
-                    onDoubleClicked: root.panel.activate(row.index)
+                    onPressed: root.panel.select(row.index)
+                    onClicked: root.panel.activate(row.index)
+                }
+                HoverHandler { id: pointer }
+                Loader {
+                    active: pointer.hovered && row.modelData.toolTip.length > 0
+                    sourceComponent: ToolTip {
+                        parent: area
+                        popupType: T.Popup.Window
+                        visible: true
+                        text: row.modelData.toolTip
+                    }
                 }
             }
-        }
-    }
-
-    Text {
-        id: hint
-        objectName: "PanelHint"
-        x: search.x
-        y: buttons.y - 8 * root.unit - height
-        width: search.width
-        text: root.panel.hint
-        font: root.panel.font
-        color: root.colors.muted
-        wrapMode: Text.Wrap
-    }
-
-    Row {
-        id: buttons
-        anchors.right: parent.right
-        anchors.rightMargin: 12 * root.unit
-        y: root.height - 12 * root.unit - height
-        spacing: 6 * root.unit
-        PanelButton {
-            objectName: "PanelAccept"
-            text: root.panel.acceptText
-            enabled: root.panel.canAccept
-            highlighted: true
-            onClicked: root.panel.accept()
-        }
-        PanelButton {
-            objectName: "PanelReject"
-            text: root.panel.rejectText
-            onClicked: root.panel.reject()
         }
     }
 }

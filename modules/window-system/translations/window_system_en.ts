@@ -342,6 +342,18 @@
         <source>Workspace information</source>
         <translation>Workspace information</translation>
     </message>
+    <message>
+        <source>No matching commands</source>
+        <translation>No matching commands</translation>
+    </message>
+    <message>
+        <source>No matching windows</source>
+        <translation>No matching windows</translation>
+    </message>
+    <message>
+        <source>No matches</source>
+        <translation>No matches</translation>
+    </message>
     <message numerus="yes">
         <source>%n tabs</source>
         <translation>
@@ -1260,10 +1272,6 @@
         <translation>Type a command name, category, or ID…</translation>
     </message>
     <message>
-        <source>Category</source>
-        <translation>Category</translation>
-    </message>
-    <message>
         <source>Add Shortcut…</source>
         <translation>Add Shortcut…</translation>
     </message>
@@ -1320,18 +1328,6 @@
         <translation>Copy Command ID</translation>
     </message>
     <message>
-        <source>Run</source>
-        <translation>Run</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Close</translation>
-    </message>
-    <message>
-        <source>No matching command is available.</source>
-        <translation>No matching command is available.</translation>
-    </message>
-    <message>
         <source>
 The current window or content does not meet this command&apos;s conditions.</source>
         <translation>
@@ -1346,24 +1342,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Search windows, owners, or window types…</translation>
     </message>
     <message>
-        <source>Type</source>
-        <translation>Type</translation>
-    </message>
-    <message>
-        <source>Owner workbench</source>
-        <translation>Owner workbench</translation>
-    </message>
-    <message>
         <source>Tab</source>
         <translation>Tab</translation>
-    </message>
-    <message>
-        <source>Includes all workbench and floating windows. Enter to switch; Esc to cancel.</source>
-        <translation>Includes all workbench and floating windows. Enter to switch; Esc to cancel.</translation>
-    </message>
-    <message>
-        <source>Switch</source>
-        <translation>Switch</translation>
     </message>
     <message>
         <source>Cancel</source>

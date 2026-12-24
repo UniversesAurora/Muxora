@@ -629,10 +629,8 @@ void TerminalSetup::chooseProfile(const CommandContext& context)
     request.name = u"ProfilePicker"_s;
     request.title = QCoreApplication::translate("Muxora", "New terminal");
     request.placeholder = QCoreApplication::translate("Muxora", "Search for a name or a command…");
-    request.acceptText = QCoreApplication::translate("Muxora", "Open");
-    request.columns = {QCoreApplication::translate("Muxora", "Terminal"), QCoreApplication::translate("Muxora", "Command")};
     for (const TerminalProfile& profile : profiles_.profiles())
-        request.items.append({profile.id, {profile.name, profile.commandLine}});
+        request.items.append({profile.id, profile.name, profile.commandLine, u"terminal"_s});
     request.picked = [self = QPointer(this), context](const QString& id) {
         if (self)
             self->open(context, id);
@@ -682,7 +680,6 @@ void TerminalSetup::addProfile(const TerminalProfile& original)
          original.commandLine},
         {u"directory"_s, QCoreApplication::translate("Muxora", "Start in (your own folder when empty)"),
          DialogField::Kind::Text, original.directory}};
-    request.acceptText = QCoreApplication::translate("Muxora", "Add");
     request.minimumSize = QSize(420, 0);
     const auto entered = [original](const QVariantMap& values) {
         const auto value = [&values](const QString& id) { return values.value(id).toString().trimmed(); };

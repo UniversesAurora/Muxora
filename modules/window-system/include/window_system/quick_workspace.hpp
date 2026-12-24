@@ -21,13 +21,13 @@ class WindowManager;
 /// A searchable list to choose one item from, looking like the command palette.
 struct PickRequest {
     struct Item {
-        QString id;
-        QStringList cells; ///< One for each column; the search looks in all.
+        QString id, title;
+        QString detail; ///< Below the title; the search looks in both.
+        QString symbol; ///< A name in the SymbolSet of GlassUi.
     };
     QString name; ///< The panel's object name.
-    QString title, placeholder, acceptText;
-    QString hint; ///< Shown below the list.
-    QStringList columns;
+    QString title; ///< What the choice does, above the list.
+    QString placeholder; ///< Of the search field.
     QVector<Item> items;
     std::function<void(const QString& id)> picked;
     /// What the text in the search field stands for by itself, if anything.

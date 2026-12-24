@@ -248,7 +248,6 @@ void SessionsPage::edit(WindowManager& windows, SessionCatalog& catalog, const S
         if (session.synced && inMuxora && !AgentControl::wanted(windows.settings()))
             request.text += u"\n\n"_s + QCoreApplication::translate("Muxora", "Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.");
     }
-    request.acceptText = QCoreApplication::translate("Muxora", "Save");
     request.minimumSize = QSize(460, 0);
     request.problem = [session, catalog = QPointer(&catalog)](const QVariantMap& values) {
         QString problem;
@@ -368,11 +367,9 @@ void SessionsPage::move()
     request.name = u"FolderPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Move to a folder");
     request.placeholder = QCoreApplication::translate("Muxora", "Search for a folder…");
-    request.acceptText = QCoreApplication::translate("Muxora", "Move");
-    request.columns = {QCoreApplication::translate("Muxora", "Folder")};
     for (int i = 0; i < folders.size(); ++i)
-        request.items.append({QString::number(i), {folders[i].isEmpty() ? QCoreApplication::translate("Muxora", "No folder")
-                                                                        : session_tree::names(tree, folders[i]).join(u" / "_s)}});
+        request.items.append({QString::number(i), folders[i].isEmpty() ? QCoreApplication::translate("Muxora", "No folder")
+                                                                       : session_tree::names(tree, folders[i]).join(u" / "_s), {}, u"folder"_s});
     request.picked = [self = QPointer(this), tree, folders, from = row()->path](const QString& id) {
         if (self)
             self->change(tree, [&](auto& nodes) { session_tree::move(nodes, from, folders[id.toInt()]); });
@@ -402,13 +399,11 @@ void SessionsPage::restore()
     request.name = u"DeletedPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Deleted sessions");
     request.placeholder = QCoreApplication::translate("Muxora", "Search for a name or an address…");
-    request.acceptText = QCoreApplication::translate("Muxora", "Restore");
-    request.columns = {QCoreApplication::translate("Muxora", "Name"), QCoreApplication::translate("Muxora", "Address"),
-                       QCoreApplication::translate("Muxora", "Deleted")};
     const QList<AppSessionStore::Deleted> deleted = catalog_.sessions().deleted();
     for (int i = 0; i < deleted.size(); ++i)
-        request.items.append({QString::number(i), {deleted[i].session.name, deleted[i].session.target.text(),
-                                                   QLocale().toString(deleted[i].at.toLocalTime(), QLocale::ShortFormat)}});
+        request.items.append({QString::number(i), deleted[i].session.name,
+                              u"%1 · %2"_s.arg(deleted[i].session.target.text(), QLocale().toString(deleted[i].at.toLocalTime(), QLocale::ShortFormat)),
+                              u"server"_s});
     request.picked = [self = QPointer(this), deleted](const QString& id) {
         QString error;
         if (self && !self->catalog_.sessions().restore(deleted[id.toInt()], &error))
@@ -450,10 +445,8 @@ void SessionsPage::chooseImport()
     request.name = u"ImportPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Import sessions");
     request.placeholder = QCoreApplication::translate("Muxora", "Search for a program…");
-    request.acceptText = QCoreApplication::translate("Muxora", "Import");
-    request.columns = {QCoreApplication::translate("Muxora", "Program")};
     for (const QString& program : {u"PuTTY"_s, u"Xshell"_s, u"MobaXterm"_s})
-        request.items.append({program, {program}});
+        request.items.append({program, program, {}, {}});
     request.picked = [self = QPointer(this)](const QString& program) {
         if (!self)
             return;
@@ -474,7 +467,6 @@ void SessionsPage::importFrom(const QString& program)
     request.fields = {{nameField, xshell ? QCoreApplication::translate("Muxora", "Folder with .xsh files")
                                          : QCoreApplication::translate("Muxora", "MobaXterm.ini or an exported .mxtsessions file"),
                        DialogField::Kind::Text, QDir::toNativeSeparators(xshell ? session_import::xshellDirectory() : session_import::mobaXtermFile())}};
-    request.acceptText = QCoreApplication::translate("Muxora", "Import");
     request.minimumSize = QSize(460, 0);
     request.acceptable = [xshell](const QVariantMap& values) {
         const QFileInfo place(values.value(nameField).toString().trimmed());

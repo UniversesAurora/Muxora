@@ -342,6 +342,18 @@
         <source>Workspace information</source>
         <translation>工作区信息</translation>
     </message>
+    <message>
+        <source>No matching commands</source>
+        <translation>没有匹配的命令</translation>
+    </message>
+    <message>
+        <source>No matching windows</source>
+        <translation>没有匹配的窗口</translation>
+    </message>
+    <message>
+        <source>No matches</source>
+        <translation>没有匹配的项</translation>
+    </message>
     <message numerus="yes">
         <source>%n tabs</source>
         <translation>
@@ -1257,10 +1269,6 @@
         <translation>输入命令名称、分类或命令 ID…</translation>
     </message>
     <message>
-        <source>Category</source>
-        <translation>分类</translation>
-    </message>
-    <message>
         <source>Add Shortcut…</source>
         <translation>添加快捷键…</translation>
     </message>
@@ -1317,18 +1325,6 @@
         <translation>复制命令 ID</translation>
     </message>
     <message>
-        <source>Run</source>
-        <translation>执行</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>关闭</translation>
-    </message>
-    <message>
-        <source>No matching command is available.</source>
-        <translation>没有匹配的可执行命令。</translation>
-    </message>
-    <message>
         <source>
 The current window or content does not meet this command&apos;s conditions.</source>
         <translation>
@@ -1343,24 +1339,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>搜索窗口、所属窗口或形态…</translation>
     </message>
     <message>
-        <source>Type</source>
-        <translation>形态</translation>
-    </message>
-    <message>
-        <source>Owner workbench</source>
-        <translation>所属完整窗口</translation>
-    </message>
-    <message>
         <source>Tab</source>
         <translation>标签</translation>
-    </message>
-    <message>
-        <source>Includes all workbench and floating windows. Enter to switch; Esc to cancel.</source>
-        <translation>包含所有完整窗口和轻量浮窗。Enter 切换；Esc 取消。</translation>
-    </message>
-    <message>
-        <source>Switch</source>
-        <translation>切换</translation>
     </message>
     <message>
         <source>Cancel</source>
