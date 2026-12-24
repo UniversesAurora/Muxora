@@ -23,6 +23,10 @@ struct Look {
 };
 void setLook(QQmlEngine& engine, const Look& look);
 
+// How long the next `ToolTip` waits, in milliseconds, for a program that opens
+// some itself. It is shorter just after another.
+int toolTipDelay(QQmlEngine& engine);
+
 // Where the words of the controls are translated, for QTranslator: with
 // "_en.qm" or "_zh_CN.qm" behind it.
 QString translationCatalog();

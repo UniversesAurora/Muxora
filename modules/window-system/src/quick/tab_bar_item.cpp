@@ -242,13 +242,13 @@ void TabBarItem::hoverMoveEvent(QHoverEvent* event)
     (void)controller_.pointerMove(Qt::NoButton, local, mapToGlobal(event->position()).toPoint(),
         QGuiApplication::styleHints()->startDragDistance());
     const auto [text, area] = controller_.toolTipAt(local);
-    showToolTip(this, controller_.theme(), text, area);
+    showToolTip(this, text, area);
     synchronize();
 }
 void TabBarItem::hoverLeaveEvent(QHoverEvent* event)
 {
     event->ignore();
-    hideToolTip(this); prepare(); controller_.leave(); synchronize();
+    leaveToolTip(this); prepare(); controller_.leave(); synchronize();
 }
 
 void TabBarItem::wheelEvent(QWheelEvent* event)

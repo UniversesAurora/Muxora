@@ -28,8 +28,8 @@ void TextBarItem::geometryChange(const QRectF& now, const QRectF& previous)
     if (now.size() != previous.size()) refresh();
 }
 
-void TextBarItem::hoverEnterEvent(QHoverEvent*) { showToolTip(this, theme_, bar_.toolTip); }
-void TextBarItem::hoverLeaveEvent(QHoverEvent*) { hideToolTip(this); }
+void TextBarItem::hoverEnterEvent(QHoverEvent*) { showToolTip(this, bar_.toolTip); }
+void TextBarItem::hoverLeaveEvent(QHoverEvent*) { leaveToolTip(this); }
 
 void TextBarItem::refresh()
 {

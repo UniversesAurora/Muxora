@@ -64,8 +64,8 @@ protected:
         QQuickItem::itemChange(change, data);
         if (change == ItemActiveFocusHasChanged) refresh();
     }
-    void hoverEnterEvent(QHoverEvent*) override { hovered_ = true; refresh(); showToolTip(this, theme_, tip_); }
-    void hoverLeaveEvent(QHoverEvent*) override { hovered_ = false; refresh(); hideToolTip(this); }
+    void hoverEnterEvent(QHoverEvent*) override { hovered_ = true; refresh(); showToolTip(this, tip_); }
+    void hoverLeaveEvent(QHoverEvent*) override { hovered_ = false; refresh(); leaveToolTip(this); }
     void mousePressEvent(QMouseEvent* event) override { hideToolTip(this); event->accept(); }
     void mouseReleaseEvent(QMouseEvent* event) override
     {

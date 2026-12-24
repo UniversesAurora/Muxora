@@ -86,6 +86,9 @@ QtObject {
     readonly property color toolTip: dark ? "#4b4b49" : "#e8e8e7"
     // While it runs, the next tool tip comes sooner.
     readonly property Timer toolTipLeft: Timer { interval: 500 }
+    readonly property int toolTipDelay: toolTipLeft.running ? 250 : 1500
+    // The one that came up last. Others may still fade, but are not seen.
+    property QtObject latestToolTip: null
     // Over a window that has to wait for something open on it.
     readonly property color pale: dark ? Qt.rgba(0.078, 0.086, 0.096, 0.61) : Qt.rgba(0.667, 0.667, 0.667, 0.604)
 }

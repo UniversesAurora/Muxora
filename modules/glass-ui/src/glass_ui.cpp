@@ -27,6 +27,11 @@ void glass_ui::setLook(QQmlEngine& engine, const Look& look)
     theme->setProperty("unit", look.unit);
 }
 
+int glass_ui::toolTipDelay(QQmlEngine& engine)
+{
+    return engine.singletonInstance<QObject*>("GlassUi", "GlassTheme")->property("toolTipDelay").toInt();
+}
+
 QString glass_ui::translationCatalog()
 {
     initializeResources();

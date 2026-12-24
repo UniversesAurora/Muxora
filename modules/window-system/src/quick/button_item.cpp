@@ -74,7 +74,7 @@ void ButtonItem::setHovered(bool hovered)
 {
     if (hovered_ == hovered) return;
     hovered_ = hovered; refresh();
-    if (hovered) showToolTip(this, theme_, toolTip_); else hideToolTip(this);
+    if (hovered) showToolTip(this, toolTip_); else leaveToolTip(this);
     emit hoveredChanged(hovered);
 }
 void ButtonItem::setPressed(bool pressed) { if (pressed_ != pressed) { pressed_ = pressed; refresh(); } }
@@ -260,7 +260,7 @@ void ButtonItem::setToolTip(QString tip)
     if (toolTip_ == tip) return;
     toolTip_ = std::move(tip);
     updateAccessibleName();
-    if (hovered_) showToolTip(this, theme_, toolTip_);
+    if (hovered_) showToolTip(this, toolTip_);
 }
 
 void ButtonItem::updateAccessibleName()

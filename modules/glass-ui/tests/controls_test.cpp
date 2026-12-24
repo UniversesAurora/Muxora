@@ -56,6 +56,7 @@ private slots:
     void clicksInARowSelectAWordAndAll();
     void dragAfterClicksInARowGoesByWordsAndParagraphs_data();
     void dragAfterClicksInARowGoesByWordsAndParagraphs();
+    void onlyTheLatestToolTipIsSeen();
     void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
     void tableSelectsActivatesAndSorts();
     void tableLeavesTheSelectionToItsModel();
@@ -770,6 +771,24 @@ void ControlsTest::toolTipIsOpaqueWhenItComesBackWhileItFades()
     tip->setProperty("visible", true);
     QTRY_VERIFY(tip->property("opened").toBool());
     QCOMPARE(tip->property("opacity").toDouble(), 1.0);
+}
+
+// The one before is still fading then.
+void ControlsTest::onlyTheLatestToolTipIsSeen()
+{
+    load(R"(Item {
+        ToolTip { objectName: "first"; delay: 0; text: "First" }
+        ToolTip { objectName: "second"; delay: 0; text: "Second" }
+    })");
+    auto* first = object("first");
+    auto* second = object("second");
+    const auto seen = [](QObject* tip) { return tip->property("visible").toBool() && tip->property("contentItem").value<QQuickItem*>()->isVisible(); };
+    first->setProperty("visible", true);
+    QTRY_VERIFY(seen(first));
+    first->setProperty("visible", false);
+    second->setProperty("visible", true);
+    QTRY_VERIFY(seen(second));
+    QVERIFY(!seen(first));
 }
 
 void ControlsTest::buttonWithAToolTipIsPressedByTheLeftButtonOnly()

@@ -9,10 +9,17 @@ T.ToolTip {
     id: control
     readonly property real room: popupType === T.Popup.Window ? 8 * GlassTheme.unit : 0
     property point place
+    // Where in its parent the pointer is, from who knows better: over the
+    // frame of a window Qt does not see it.
+    property var pointerAt: null
 
     // Below the arrow of the pointer.
-    onAboutToShow: place = pointer.hovered ? Qt.point(pointer.point.position.x, pointer.point.position.y + 18 * GlassTheme.unit)
-        : Qt.point((parent.width - implicitWidth) / 2, parent.height + 6 * GlassTheme.unit)
+    onAboutToShow: {
+        GlassTheme.latestToolTip = control
+        const at = pointerAt ?? (pointer.hovered ? pointer.point.position : null)
+        place = at ? Qt.point(at.x, at.y + 18 * GlassTheme.unit)
+            : Qt.point((parent.width - implicitWidth) / 2, parent.height + 6 * GlassTheme.unit)
+    }
     onAboutToHide: GlassTheme.toolTipLeft.restart()
     x: place.x
     y: place.y
@@ -22,12 +29,13 @@ T.ToolTip {
     margins: 4 * GlassTheme.unit
     horizontalPadding: 6 * GlassTheme.unit
     verticalPadding: 3.5 * GlassTheme.unit
-    delay: GlassTheme.toolTipLeft.running ? 250 : 1500
+    delay: GlassTheme.toolTipDelay
     contentItem: Text {
         text: control.text
         font: control.font
         color: GlassTheme.label
         wrapMode: Text.Wrap
+        visible: GlassTheme.latestToolTip === control
         textFormat: Text.PlainText
         // An item of its own: with a handler the parent would take the presses
         // of all mouse buttons.
@@ -43,6 +51,7 @@ T.ToolTip {
     leftInset: -room
     rightInset: -room
     background: Item {
+        visible: GlassTheme.latestToolTip === control
         Loader {
             active: control.popupType === T.Popup.Window
             sourceComponent: PopupWindow {
