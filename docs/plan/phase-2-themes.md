@@ -6,13 +6,14 @@
 
 **阶段约束**：
 
-- **浅色主题像素不变**：注册表中 `light` 默认值和 Muxora Light 主题必须让现有界面逐像素保持原样，现有像素测试不改预期。这是迁移正确性的主要检查。
+- **换取色方式时浅色不变**：等 [8.27](phase-8-ui-quality.md#827-整体界面重做) 的新样子定下来再开始 2.3、2.4。以那时的浅色界面为基准，改成颜色 ID 前后逐像素相同，像素测试不改预期。
 - 公开结构 `window_system::Theme` 和 `setTheme()` 使用设计 §5 的类型化视图。
 - 模块不读写文件；内置主题以 Qt 资源打包在模块中，用户主题文件由宿主读取后交给模块。
 - 颜色值以设计文档 §3 为初稿，以本阶段的对比度测试为准；调整颜色让测试通过，不调整阈值。
-- 每个步骤都更新组件画廊（2.5 之后）并导出三套截图到 `out/diagnostics/ui-review/<步骤>/`。
+- 每个步骤都更新组件画廊（2.5 之后）并导出三套截图检查。
+- 界面都是 Qt Quick，没有样式表。
 
-**步骤顺序**：2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 2.7 → 2.8 → 2.9。2.10 可选。
+**步骤顺序**：2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 2.7 → 2.8 → 2.9。
 
 ---
 
@@ -60,7 +61,7 @@
 
    求值顺序：显式颜色（主题与覆盖合并后的结果）→ 当前类型的默认表达式。引用链递归求值并缓存；检测循环（循环时该颜色回退为透明并写入诊断）。
 
-4. 变换的数学定义写进源码注释：`mix` 在线性 sRGB 中按比例混合后转回 sRGB；`lighten`／`darken` 在 HSL 空间加减亮度（与 VS Code 的 `Color.lighten`／`darken` 一致：`l' = l + l·f`／`l' = l − l·f`）；结果用 8 位通道保存，避免 16 位通道在保存恢复后变化（现有 `tab_appearance.cpp` 注释说明过这个问题）。
+4. 变换的数学定义写进源码注释：`mix` 在线性 sRGB 中按比例混合后转回 sRGB；`lighten`／`darken` 在 HSL 空间加减亮度（与 VS Code 的 `Color.lighten`／`darken` 一致：`l' = l + l·f`／`l' = l − l·f`）；结果用 8 位通道保存，避免 16 位通道在保存恢复后变化（标签颜色的保存已经遇到过）。
 
 **测试**：各表达式求值；引用链；循环检测；未注册 ID 的引用；同名重复注册失败；四类主题分别解析；变换结果与手算值一致（固定数据）。
 
@@ -105,7 +106,7 @@
 
 **目标**：设计 §4 中的全部颜色 ID 注册完毕；`light` 默认值让现有界面不变。
 
-**涉及文件**：新建 `src/style/builtin_colors.{hpp,cpp}`（声明表）；`src/style/theme.cpp`；测试 `tests/color_registry_test.cpp`、新建 `tests/color_coverage_test.cpp`。
+**涉及文件**：新建 `src/style/builtin_colors.{hpp,cpp}`（声明表）；`include/window_system/theme.hpp`；测试 `tests/color_registry_test.cpp`、新建 `tests/color_coverage_test.cpp`。
 
 **实现**：
 
@@ -117,9 +118,9 @@
        u"Active tab background in a focused group."_s);
    ```
 
-   `light` 值逐个取自 `theme.cpp` 的 `defaultTheme()`、`styleSheet()` 中的 QSS 颜色、`tab_appearance.cpp` 的预设和 2.4 中要替换的硬编码颜色。逐项列一张对照表放在 `builtin_colors.cpp` 顶部注释中：“颜色 ID ← 原来的字段或 QSS 选择器”。
+   `light` 值取**实际画出来的颜色**，不是只照抄 `theme.hpp` 里 `Theme` 的字段：例如活动标签的底色在 `style/tab_visual_style.cpp` 里取的是 `surface`，悬停、按下和分隔线按透明度派生。另外两处来源是 `style/tab_appearance_values.cpp` 的标签颜色预设和 2.4 中要替换的硬编码颜色。
 2. `dark` 值使用设计 §3.1 的 Muxora Dark 阶梯和 §3.2 的做法；Muxora Black 只在其主题文件中覆盖与 Dark 不同的颜色（中性阶梯和强调色）。`hcDark`、`hcLight` 先给出合理的高对比值（黑底白字、白底黑字、边框用 `contrastBorder`），2.9 再完善。
-3. 类型化视图：`Theme defaultTheme()` 改为“用 Muxora Light 解析后填充 `Theme` 字段”，字段映射按设计 §5。
+3. 类型化视图：`Theme` 的颜色现在直接写在字段的初始值里，`defaultTheme()` 返回空的 `Theme`；改为“用 Muxora Light 解析后填充 `Theme` 字段”，字段映射按设计 §5。
 4. **覆盖检查测试**（`color_coverage_test`）：
    - 所有注册 ID 在四类主题下都能解析为非空颜色，诊断为空；
    - `Theme` 视图中每个字段都有对应 ID；
@@ -133,23 +134,22 @@
 
 **目标**：样式表、自绘控件、拖拽覆盖层、标签颜色都从解析结果取色；不再有界面硬编码颜色。
 
-**涉及文件**：`src/style/theme.cpp`（`styleSheet()` 改为从 `ResolvedColors` 生成）、`src/style/themed_controls.cpp`、`src/docking/drag_controller.cpp`（53–92 行）、`src/docking/drag_presentation.cpp`（41–46 行阴影）、`src/docking/tab_strip.cpp`、`src/docking/edge_tab_button.cpp`、`src/docking/edge_strip.cpp`、`src/chrome/*.cpp`、`src/style/tab_appearance.cpp`；`window_manager.cpp`（解析结果的保存与分发）。
+**现状**：`WindowManager` 保存主题和修订号，`QuickWorkspace` 按修订号把主题分给各窗口；QML 控件通过 `style` 对象取色（`quick/settings_style.cpp`），自绘的标签、收纳条、拖拽提示各自从 `Theme` 算颜色；`docking/drop_target.hpp` 里还有写死的 `qRgb`／`qRgba`。
 
 **实现**：
 
-1. `WindowManager::Private` 保存当前 `ResolvedColors`；`applyTheme()` 的根属性 `windowSystemThemeColors` 改为保存指向解析结果的共享句柄（`std::shared_ptr<const ResolvedColors>`，只读共享，主题变化时替换），自绘控件从最近的根读取。
-2. `styleSheet()`：QSS 模板中的 `@text` 等占位符改为颜色 ID 占位，例如 `@{tab.activeBackground}`；生成时查解析结果。模板中出现未注册 ID 时，在 Debug 构建断言、Release 写诊断。
-3. 拖拽覆盖层、阴影、标签条指示线等改用对应 ID（`muxora.dropTarget.*`、`widget.shadow` 等）。
-4. **标签颜色预设**：每个预设注册三个 ID（`muxora.tabColor.<id>.background`／`.foreground`／`.indicator`），四类默认值；浅色值等于现有预设。`TabAppearance::colors` 中用户自定义的颜色继续作为显式值，优先于注册表（保持现有用户数据语义）。深色值按设计 §3.2：背景为颜色与内容背景混合 18–28%。
-5. grep 确认没有剩余的界面硬编码颜色：
+1. `WindowManager` 保存当前 `ResolvedColors`，沿用现有的修订号分发，只读共享，主题变化时整个替换。
+2. QML 的 `style` 对象和自绘控件都从解析结果取色；派生的颜色（悬停、按下、分隔线）写成注册表里的默认值表达式，不在绘制时另算。
+3. 拖拽提示、阴影、标签条指示线等改用对应 ID（`muxora.dropTarget.*`、`widget.shadow` 等）。
+4. **标签颜色预设**：现在一个预设分普通标签组和收纳条、活动和非活动四种情况，每种有背景、文字、指示线、图标四个颜色（`TabAppearance`），用户也能逐个改。颜色 ID 要能表达全部这些，只留背景、前景、指示线三个会丢掉用户的设置；能由别的颜色算出来的用表达式写默认值。用户自定义的颜色继续作为显式值，优先于注册表。深色值按设计 §3.2：背景为颜色与内容背景混合 18–28%。
+5. 八位颜色有两种写法：主题文件按 VS Code 是 `#rrggbbaa`，现有的标签颜色设置是 Qt 的 `#aarrggbb`。各在自己的读取处转换，不共用一个解析函数。
+6. 确认没有剩余的界面硬编码颜色：
 
-   ```bash
-   grep -rnE "QColor\(\"#|QColor\([0-9]+, *[0-9]+|Qt::white|Qt::black" modules/window-system/src src
-   ```
+   搜 `QColor(`、`qRgb`、`qRgba`、`Qt::white`、`Qt::black` 和 QML 里的 `#`、`Qt.rgba`，头文件也要搜。
 
    剩余的每一处在提交说明中解释（例如测试或非界面用途）。
 
-**测试**：全部现有像素测试通过（浅色不变）；新增 `drag_presentation_test::overlayUsesRegisteredColors`：以覆盖方式把相关 ID 改成特殊值，取样覆盖层像素等于这些值。
+**测试**：全部现有像素测试通过（浅色不变）；在 `quick_drag_presentation_test` 里以覆盖方式把相关 ID 改成特殊值，取样覆盖层像素等于这些值。
 
 ---
 
@@ -164,7 +164,7 @@
 1. **对比度测试**（`theme_contrast_test`，数据驱动）：组合清单写在测试数据中，每行为“前景 ID、背景 ID、最低对比度”。至少包括：`foreground` 对 `muxora.content.background`、`sideBar.background`、`titleBar.activeBackground`、`input.background`、`menu.background`、`quickInput.background`；`tab.activeForeground`／`tab.inactiveForeground` 对各自背景；`statusBar.foreground` 对 `statusBar.background`；`list.activeSelectionForeground` 对选中背景叠加后的颜色（带透明度的背景先与底色合成再计算）；`muxora.rail.tabForeground` 对 `muxora.rail.tabBackground`；每个标签颜色预设的前景对背景；`descriptionForeground` ≥ 3.0；`focusBorder` 对相邻背景 ≥ 3.0。对 Light、Dark、Black 都执行；高对比主题正文要求 ≥ 7.0（2.9）。
 2. **状态完整性**：注册表声明每个组件的状态组（例如按钮：`button.background`、`button.hoverBackground`、按下、焦点、禁用）；测试检查每个状态组的 ID 都已注册。
 3. **组件画廊**：命令 `developer.showComponentGallery` 打开一个工作区标签，网格展示：标签条（活动、非活动、悬停、带颜色、固定）、收纳条与临时面板、工具条（正常、悬停、按下、禁用、溢出）、菜单、快速输入（8.4 之后）、按钮、输入框（正常、焦点、错误）、复选框、下拉框、列表（悬停、选中、失焦选中）、滚动条、状态栏、拖拽覆盖层的各种目标。画廊用真实组件，不用截图拼图。
-4. 命令 `developer.exportThemeGallery`：依次应用每个内置主题，把画廊 `grab()` 保存到 `out/diagnostics/theme-gallery/<主题>.png`，结束后恢复原主题。
+4. 命令 `developer.exportThemeGallery`：依次应用每个内置主题，截下画廊的图，结束后恢复原主题。模块只交出图片，存到哪里由宿主决定。
 5. 按设计 §6 的评审清单逐项检查截图，并据此调整 `muxora-dark.json`、`muxora-black.json` 和注册表的深色默认值。调整记录（改了哪些 ID、原因）写进提交说明。
 
 **测试**：`component_gallery_test`：画廊能在三个主题下构建并显示，组件数量与清单一致；导出命令生成三个文件。
@@ -177,9 +177,9 @@
 
 **目标**：设计 §2 的全部设置和两个命令。
 
-**前置**：2.5；选择主题的列表依赖 8.4 快速输入组件——8.4 未完成时先用现有命令面板容器实现，8.4 完成后替换。设置的持久化：阶段 4.1／4.4 已完成时使用设置注册表；否则先按界面语言的方式写入 `User/settings.json`（键名相同），4.4 时由注册表接管同一份数据，不导入布局字段。
+**前置**：2.5；8.4（选择主题的列表，移动时预览）。设置在注册表里声明，由现有的机制存进 `User/settings.json`。
 
-**涉及文件**：`window_manager.hpp/.cpp`（偏好状态）、新建 `src/style/theme_preference.{hpp,cpp}`、`src/commands/theme_commands.cpp`、`src/app/user_preferences.{hpp,cpp}`、`src/app/main.cpp`、`command_menus.cpp`（“视图 → 外观”子菜单）、测试 `tests/theme_preference_test.cpp`、`src/app/tests/user_preferences_test.cpp`。
+**涉及文件**：`window_manager.hpp/.cpp`（偏好状态）、新建 `src/style/theme_preference.{hpp,cpp}`、`src/commands/theme_commands.cpp`、`commands/menu_definition.cpp`（“视图”里现有的界面子菜单）、测试 `tests/theme_preference_test.cpp`。
 
 **实现**：
 
@@ -195,7 +195,6 @@
 4. 终端的[配色方案](../design/local-terminal-design.md#颜色和光标)可以给浅色和深色主题各选一个，跟着切换（Windows Terminal、Ghostty 都可以）。
 5. 命令 `workbench.action.toggleLightDarkThemes`（默认不绑定）：跟随系统开启时先关闭跟随，然后在浅色和深色首选项之间切换，并在状态栏提示一次。
 6. 设置变化、系统深浅色变化（`QStyleHints::colorSchemeChanged`）、高对比变化（2.7）都触发重新解析；同一事件循环内多次变化只解析一次。
-7. 应用：读取和保存这些设置；保存失败时回滚并显示诊断（参照语言设置的回滚写法）。
 
 **测试**：解析函数的全部组合（数据驱动）；预览与恢复；跟随系统时选择主题写入的设置键；切换命令；设置非法值的诊断；同一轮多次变化只解析一次。
 
@@ -203,7 +202,7 @@
 
 ## 2.7 系统检测与原生深色
 
-**涉及文件**：`src/platform/windows/window_frame.{hpp,cpp}`、新建 `src/platform/windows/system_appearance.{hpp,cpp}`（非 Windows 提供空实现）、`src/floating_panel.cpp`、`src/commands/popup_menu.cpp`、`tests/native_frame_test.cpp`。
+**涉及文件**：窗口的原生外观有两处：完整窗口和浮窗在 `src/platform/windows/window_frame.cpp`，菜单、命令面板、对话框这类浮层在 `src/platform/popup_frame.cpp`（8.3 合用它）。新建 `src/platform/windows/system_appearance.{hpp,cpp}`；测试 `tests/native_frame_test.cpp`。
 
 **实现**：
 
@@ -217,13 +216,11 @@
 
 ## 2.8 用户颜色覆盖、用户主题文件与 Lua
 
-**前置**：3.6（JSONC 模块）。
-
 **实现**：
 
 1. `workbench.colorCustomizations`：解析全局项与 `"[主题名]"` 作用域块（支持 `*` 通配）；优先级按设计 §2.2。非法 ID 或颜色写入诊断，其余照常生效。
 2. 用户主题：应用读取 `User/themes/*.json`（JSONC 转成 `QJsonObject` 后交给 `parseColorTheme`），调用 `registerColorTheme`；文件变化时重新加载（与设置文件相同的监听）。
-3. Lua：`muxora.theme.get()` 返回当前主题名、类型和解析后的全部颜色；`muxora.theme.update(colors)` 写入当前主题作用域的覆盖，脚本卸载时撤销；读写键统一使用颜色 ID，同步更新现有脚本。`lua-guide.md` 更新。
+3. Lua：`muxora.theme.get()` 返回当前主题名、类型和解析后的全部颜色；`muxora.theme.update(colors)` 写入当前主题作用域的覆盖，脚本卸载时撤销；读写键统一使用颜色 ID，同步更新现有脚本。现在的接口还能读写主题里的尺寸和名称，这部分保留。`lua-guide.md` 更新。
 
 **测试**：覆盖优先级（全局、作用域、通配、主题、默认）；用户主题加载、继承内置主题、错误文件不影响其他主题；Lua 颜色 ID 读写、卸载撤销。
 
@@ -232,15 +229,3 @@
 ## 2.9 高对比主题
 
 **实现**：Muxora High Contrast（`hcDark`）与 Muxora High Contrast Light（`hcLight`）。规则参照 VS Code 高对比主题：所有交互元素有 1 像素 `contrastBorder`，焦点和活动元素用 `contrastActiveBorder`；不使用半透明背景表达状态；正文对比 ≥ 7.0。对比度测试加入这两个主题。现有用半透明底色表示状态的地方要逐个改成边框，例如标签关闭按钮的悬停和按下（[标签内部排布](../design/ui-design-system.md#22-尺寸)）。
-
----
-
-## 2.10 样式实现迁移（可选，先测量）
-
-`theme.cpp` 中 `styleSheet()` 的注释说明：`QWidget::setStyle()` 只作用于单个控件，不随子控件增加和改挂传播；整棵控件树统一样式只能用 `QApplication::setStyle()`，而模块契约是不改变应用级样式。因此：
-
-1. 先用阶段 0.1 基准和阶段 1.6 之后的数据确认样式表是否仍是明显成本。
-2. 确有必要时，提供宿主可选的 `installApplicationStyle()`，模块默认仍用样式表；两条路径共用同一解析结果，用同一组像素测试覆盖。
-3. 写成设计评审后再实施。
-
-**状态**：未开始（需要数据）。

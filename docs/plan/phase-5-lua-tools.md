@@ -5,7 +5,7 @@
 **阶段约束**：
 
 - 编辑器和控制台都是普通工作区内容（`TabOptions::contentType` 分别为 `lua.editor`、`lua.console`），通过窗口系统获得拆分、浮动、侧栏固定等能力，不另做标签控件。
-- 代码放在应用侧 `src/editor/`；只依赖 Qt Widgets 和 `lua_runtime`，不依赖 Muxora 的会话或终端。
+- 代码放在应用侧 `src/editor/`；只依赖 Qt Quick 和 `lua_runtime`，不依赖 Muxora 的会话或终端。
 - 编辑器使用 Scintilla + Lexilla（宽松许可，见 [内置编辑器设计](../design/text-editor-design.md)），编译为按需加载的插件 DLL；不引入 QScintilla（GPL）和 QtWebEngine。
 - 运行时的沙箱和预算不因编辑器而放宽。语法检查只编译、不执行。
 
@@ -13,7 +13,7 @@
 
 ## 5.1 运行结果信号与 Lua 控制台
 
-**目标**：替换“运行 Lua 脚本…”的 `QInputDialog`；脚本输出、返回值和错误在控制台中可见。
+**目标**：替换“运行 Lua 脚本…”的输入对话框（`scripting_setup.cpp` 的 `LuaScriptInput`）；脚本输出、返回值和错误在控制台中可见。
 
 **涉及文件**：
 
@@ -27,14 +27,14 @@
 1. `ScriptHost` 新增信号 `void runFinished(quint64 job, lua_runtime::ScriptResult result);`。在现有 `ScriptRuntime::finished` 处理函数（`script_host.cpp` 约 202 行）中，对“由 `run()` 发起的任务”发出：`run()` 把返回的任务 ID 记入 `d->runJobs`（`QSet<quint64>`，容量受运行时的待处理任务上限约束），完成时 `take` 并发出。回调、计时器、事件任务不发出。
 2. `logMessage` 已存在，控制台直接连接。
 3. `OutputBuffer`：环形缓冲，按条数（默认 5000 条）和总字节（默认 2 MiB）双重上限淘汰最旧条目；每条记录时间、类别（输出、结果、错误、命令）和文本。纯数据类，可单测。
-4. `LuaConsole`（`QWidget`）：
+4. `LuaConsole`（Quick 内容）：
    - 上部 `QPlainTextEdit`（只读，`setMaximumBlockCount` 与缓冲上限一致），按类别着色；
    - 下部输入框（多行 `QPlainTextEdit`，最小两行），`Enter` 运行、`Shift+Enter` 换行、在首行／末行按上下键翻历史；历史最多 200 条，保存在 `User/lua-history.json`（应用负责，写入使用 `QSaveFile`）；
    - 运行时调用 `ScriptHost::run(source, "@console", context)`，`context` 用管理器当前上下文；
    - 结果格式：`ScriptResult::values` 逐个转为可读文本（字符串加引号，表和列表用紧凑 JSON），错误显示完整信息；
    - 错误中的 `@文件:行号` 或 `文件:行号:` 识别为链接，点击时发出 `openLocationRequested(QString path, int line)`，5.2 完成后由应用打开编辑器。
 5. 应用：`lua.run` 命令无参数时打开（或激活已有的）控制台标签；带 `code`／`file` 参数时保持现有行为。新增命令 `lua.console.open`（工具 → Lua）。控制台关闭不影响运行中的任务。
-6. 删除 `scripting_setup.cpp` 中的 `QInputDialog` 路径和 `input_` 成员；对应测试按新入口修订（`scripting_test.cpp` 中如有依赖 `LuaScriptInput` 对象名的断言，改为检查控制台，等效覆盖“输入脚本并运行”）。
+6. 删除 `scripting_setup.cpp` 中的 `LuaScriptInput` 对话框和 `input_` 成员；对应测试按新入口修订（`scripting_test.cpp` 中如有依赖 `LuaScriptInput` 对象名的断言，改为检查控制台，等效覆盖“输入脚本并运行”）。
 
 **测试**：
 
@@ -49,6 +49,8 @@
 ## 5.2 内置编辑器
 
 > 使用成熟的编辑器内核 Scintilla + Lexilla，并按需加载；同一个编辑器用于 Lua 和配置文件（JSON），可以以标签页或弹窗打开。设计见 [内置编辑器设计](../design/text-editor-design.md)。配置文件的智能提示在 [4.7](phase-4-settings.md#47-配置文件的智能提示)，Lua 的补全与提示在 5.3。
+
+> **开工前先重选做法**：下面写的 Qt 平台层 `ScintillaEditBase` 和退路 `QPlainTextEdit` 都是 Widgets 控件，程序已经不链接 Widgets（[已知问题](../plan.md#已知问题)）。要做到的功能不变。
 
 ### 5.2a 引入 Scintilla 与 Lexilla，编译为插件
 
@@ -181,7 +183,7 @@
 
 **实现**：
 
-1. 左侧列表（`QListView` + 模型）：`init.lua` 与各单元；列：启用开关、名称、状态（运行中、出错、已停用、加载中）、注册数量。
+1. 左侧列表（QML 列表 + 模型）：`init.lua` 与各单元；列：启用开关、名称、状态（运行中、出错、已停用、加载中）、注册数量。
 2. 右侧详情：元信息；按类别列出注册（命令可直接执行、快捷键可跳到快捷键编辑器并按命令过滤）；最近 20 条错误（时间、信息、位置链接打开编辑器）。
 3. 顶部运行时统计：内存、峰值、待处理任务、保留回调数（来自 `ScriptRuntime` 的统计函数和 `ScriptHost::resourceCounts()`），每秒刷新一次，标签不可见时停止刷新。
 4. 操作：编辑、重载此脚本、停用／启用、全部重载、打开脚本目录、新建脚本（从模板创建并在编辑器打开）。

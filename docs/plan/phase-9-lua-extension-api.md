@@ -16,10 +16,10 @@
 | 9.0 | 按需加载：没有脚本时不创建 Lua 线程和解释器 | 无 |
 | 9.1 | 运行时：多任务挂起与交互调用 | 无 |
 | 9.2 | 对话框、输入、选择、系统通知、状态栏消息 | 9.1；8.4（快速输入）、8.6（统一对话框） |
-| 9.3 | 自定义界面：描述、构建、事件、更新 | 9.1；2.4（颜色 ID）为佳 |
-| 9.4 | 自定义界面的宿主位置：面板标签与对话框 | 9.3 |
+| 9.3 | 自定义界面：描述、构建、事件、更新 | 9.1；2.3（校验颜色 ID）、2.4（用它们画） |
+| 9.4 | 自定义界面的宿主位置：面板标签与对话框 | 9.3；8.6（非模态和自定义内容） |
 | 9.5 | 存储、剪贴板、文件、网络、外部程序输出 | 9.1 |
-| 9.6 | 终端读取、写入与订阅 | 9.1；7.3 |
+| 9.6 | 终端读取、写入与订阅 | 9.1；1.8（没有界面时也有会话对象） |
 | 9.7 | 会话、本地终端、SFTP 接口 | 9.1；7.4–7.7 |
 
 9.2、9.3、9.5 可以并行（改不同的文件）；9.6、9.7 等阶段 7 相应部分完成后进行。
@@ -32,14 +32,14 @@
 
 **现状**：`AppScriptingSetup` 构造时创建 `ScriptHost`，后者在构造函数中创建 `ScriptRuntime`，`ScriptRuntime::Private` 构造时立即启动 `LuaScriptThread` 线程；`main.cpp` 调用 `scripting.start()` → `reload()` → `ScriptHost::initialize()`，即使没有 `init.lua` 也会创建解释器并执行引导脚本。另外，用户快捷键文件是在 `ScriptHost::initialized` 回调里才读取的（`scripting_setup.cpp` 中 `captureDefaultBindings`、`loadKeybindings`），`--command` 启动参数也等待这个信号。
 
-**涉及文件**：`modules/lua-runtime/src/script_runtime.cpp`（线程延迟启动）、`modules/window-system-lua/src/script_host.{hpp,cpp}`（运行时延迟创建、`ensureLoaded()`）、`src/app/scripting_setup.{hpp,cpp}`、`src/app/main.cpp`、测试 `src/app/tests/scripting_test.cpp`、`modules/window-system-lua/tests/script_host_test.cpp`、`modules/lua-runtime/tests/script_runtime_test.cpp`。
+**涉及文件**：`modules/lua-runtime/src/script_runtime.cpp`（线程延迟启动）、`modules/window-system-lua` 的 `script_host.{hpp,cpp}`（运行时延迟创建、`ensureLoaded()`）、`src/app/scripting_setup.{hpp,cpp}`、`src/app/main.cpp`、测试 `src/app/tests/scripting_test.cpp`、`modules/window-system-lua/tests/script_host_test.cpp`、`modules/lua-runtime/tests/script_runtime_test.cpp`。
 
 **实现**：
 
 1. `ScriptRuntime`：线程在第一次 `execute()`／`invoke()`／`reset()` 时才启动；新增 `bool isLoaded() const` 和 `void releaseIfIdle()`（没有排队、挂起任务和保留回调时停止线程、释放解释器）。
 2. `ScriptHost`：`ScriptRuntime` 改为第一次需要时创建（`ensureLoaded()`）；`ready()` 在未加载时返回假，但 `run()`、`invokeCommand()`、`initialize()` 会先加载。
 3. `AppScriptingSetup::start()`：
-   - 先读取用户快捷键文件（不再等待 Lua 初始化），并发出 `initialized`，让 `--command` 等待者继续；
+   - 先读取用户快捷键文件（不再等待 Lua 初始化）。没有脚本时马上发出 `initialized`，让 `--command` 等待者继续；有脚本时仍等它加载完，因为要执行的命令可能是脚本注册的；
    - 检查 `User/init.lua` 与启用的 `User/scripts/*`（阶段 5.5 之前只检查 `init.lua`），存在时才调用 `reload()` 加载 Lua；
    - 布局中有 Lua 面板标签（阶段 9.4）时也加载。
    - Lua 加载完成后，脚本注册的默认快捷键按现有流程登记，再重新应用用户快捷键规则（现有的 `captureDefaultBindings`／`loadKeybindings` 顺序保持，只是多了一次在 Lua 加载后的重新应用）。
@@ -107,7 +107,7 @@
 **实现**：
 
 1. **校验**（`ui_description`）：把 Lua 传来的嵌套表（`QVariantMap`）转成内部节点树；检查类型、属性名与类型、`id` 唯一、节点数与深度上限（设计 §5.4）；颜色属性只接受已注册的主题颜色 ID。非法描述整体拒绝并给出出错路径（例如 `children[2].children[1].type`）。
-2. **构建**（`ui_builder`）：每种节点对应一个 Muxora 控件（`ThemedCheckBox`、`ThemedComboBox`、主题数字框等现有控件，以及阶段 8 的统一组件）；布局节点映射到 `QHBoxLayout`／`QVBoxLayout`／`QGridLayout`／`QFormLayout`／`QTabWidget`／`QSplitter`／`QScrollArea`。不允许任意样式表。`code` 复用阶段 5 的编辑器控件；`terminal` 节点通过宿主回调嵌入一个已有终端会话的视图（阶段 7 之后可用）。
+2. **构建**（`ui_builder`）：每种节点对应一个 Muxora 的 Quick 控件（设置页用的那些，以及阶段 8 的统一组件）；布局节点（横排、竖排、网格、表单、分页、可拖的分割、滚动）映射到 Quick 的布局。不接受脚本给的 QML。`code` 复用阶段 5 的编辑器控件；`terminal` 节点通过宿主回调嵌入一个已有终端会话的视图（阶段 7 之后可用）。
 3. **事件**：`ui_instance` 为带 `id` 的控件连接信号，转换为事件（设计 §5.3），通过现有的回调机制发给 Lua；同一控件的 `changed` 合并到下一帧。
 4. **更新**：`ui.update` 只设置给出的属性；表格与列表的增量操作直接作用于 `ui_table_model`；`ui.replace` 替换子树（旧子树的控件删除，带 `id` 的旧控件从表中移除）。每个实例每秒最多 60 次更新，超出的合并到下一帧。
 5. **读取**：`ui.get`／`ui.values` 在界面线程读取控件当前值并返回。
@@ -118,7 +118,7 @@
 
 ## 9.4 自定义界面的宿主位置：面板标签与对话框
 
-**涉及文件**：`modules/window-system`（通用的“宿主提供内容的标签”已经存在：`addTab` 加内容控件；需要确认布局恢复时能用 `ContentFactory` 按内容类型 `lua.panel` 和面板 ID 重建）、`window-system-lua/src/script_api.cpp`（`ui.panel`、`ui.dialog`）、测试。
+**涉及文件**：`modules/window-system`（通用的“宿主提供内容的标签”已经存在：`addTab` 收内容类型和状态，内容由 `ContentFactory` 按类型 `lua.panel` 和面板 ID 创建，恢复布局时也走这里）、`window-system-lua/src/script_api.cpp`（`ui.panel`、`ui.dialog`）、测试。
 
 **实现**：
 
@@ -151,7 +151,7 @@
 
 ## 9.6 终端读取、写入与订阅
 
-**前置**：7.3（终端内容与会话对象）。
+**前置**：1.8。
 
 **涉及文件**：`src/terminal/` 中会话对象新增只读快照接口；`src/app/script_services/terminal_api.cpp`；测试使用本地终端（ConPTY）或测试用的假会话。
 

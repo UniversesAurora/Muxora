@@ -17,14 +17,14 @@
 
 **目标**：恢复布局时，窗口系统把全部标签的内容描述一次性交给宿主，宿主据此立即创建全部会话对象；每个窗格的 Quick 内容项在第一次显示时才通过工厂创建。
 
-**现状**：标签页的外壳已按需创建，但内容项没有。恢复时 `QuickWorkspace` 的 `prepareRestoredContent()` 为快照里的每个窗格调用工厂，任何一个失败就整体回滚；之后 `sync()` 也为模型里每个还没有内容的窗格调用工厂。
+**现状**：标签页的外壳已按需创建，但内容项没有。恢复时 `QuickWorkspace` 的 `prepareRestoredContent()` 为快照里的窗格调用工厂（已有同样内容的沿用），任何一个失败就整体回滚，全部成功才换掉模型；之后 `sync()` 也为模型里每个还没有内容的窗格调用工厂。终端的会话由界面项 `TerminalPane` 拥有（`src/app/terminal_setup.cpp`），所以不建界面项就没有会话。
 
-**涉及文件**：`window_manager.hpp`、`layout_persistence.cpp`（`restoreLayout`）、`quick_workspace.{hpp,cpp}`（`prepareRestoredContent`、`commitRestoredContent`、`sync`）、`quick/content_host.*`、`src/app/layout_file.cpp`（启用）、`src/workspace_host/`（占位内容拆成“对象 + 视图”，用来验证路径）、外部宿主夹具。
+**涉及文件**：`window_manager.hpp`、`layout_persistence.cpp`（`restoreLayout`）、`quick_workspace.{hpp,cpp}`（`prepareRestoredContent`、`commitRestoredContent`、`sync`）、`quick/content_host.*`、`src/app/layout_file.cpp`（启用）、`src/terminal/terminal_pane.*` 和 `src/app/terminal_setup.cpp`、`ssh_setup.cpp`（会话从界面项里拿出来，由应用按 `PaneId` 持有）、`src/workspace_host/`（占位内容同样拆开）、外部宿主夹具。
 
 **实现**：
 
-1. `restoreLayout` 增加一个选项参数，带 `contentRestored` 回调：模型提交后、创建任何内容项之前调用一次，列出全部窗格的 `TabId`、`PaneId`、`TabOptions` 和恢复后是否立即显示；可见的在前，其余按访问时间从近到远。不传选项时行为不变。
-2. 回调的约定写进头文件注释：宿主可以创建业务对象，但不能改布局，检测到 `stateId()` 变化时恢复失败并回滚；回调可能销毁管理器，按现有方式检查 `QPointer`。
+1. `restoreLayout` 增加一个选项参数，带 `contentRestored` 回调：在创建任何内容项之前调用一次，列出全部窗格的 `TabId`、`PaneId`、`TabOptions` 和恢复后是否立即显示；可见的在前，其余按访问时间从近到远。不传选项时行为不变。
+2. 回调的约定写进头文件注释：宿主可以创建业务对象，但不能改布局，检测到 `stateId()` 变化时恢复失败；现在的事务是准备好才换模型，沿用这个次序，会话对象和可见的内容项都准备好了才提交，失败时通知宿主放掉刚建的会话；回调可能销毁管理器，按现有方式检查 `QPointer`。
 3. 宿主打开“按需创建”后，恢复准备和 `sync()` 只为将要显示的窗格调用工厂，其余在标签页第一次显示时创建，每个窗格只调用一次。宿主用 `PaneId` 找到恢复时已建好的会话对象，返回它的视图。
 4. 恢复的事务保证跟着变：可见内容创建失败仍整体回滚；之后按需创建失败时，窗格里显示“无法创建内容”，并通过 `commandFailed` 报告。
 5. 关闭从未显示的标签时不调用工厂，宿主在关闭通知里按 `PaneId` 释放会话对象。取内容项的接口对这类窗格返回空，宿主不能用它判断会话是否存在。

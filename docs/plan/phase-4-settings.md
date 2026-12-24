@@ -23,21 +23,18 @@
 
 > 界面规格以 [界面设计规范 §4.9](../design/ui-design-system.md#49-设置页参照-vs-code-设置编辑器) 为准，并遵守 [界面标准](../plan.md#界面标准)。注意规范要求设置 ID 不在每行常驻显示（放进齿轮菜单），控件放在说明下方。
 
-**涉及文件**：`src/settings/settings_page.{hpp,cpp}`、`settings_view_options.cpp`、`settings_tab_appearance.cpp`；新建 `src/settings/setting_editors.{hpp,cpp}`（各类型控件工厂）；测试 `tests/pane_settings_test.cpp` 等使用设置页的测试。
+**现状**：`settings/setting_description.cpp` 从注册表生成描述，`quick/settings_page_model.cpp` 是模型，`quick/SettingsPageView.qml` 按类型（开关、选项、整数、小数、文字、JSON）生成控件，控件的对象名是 `SettingControl/<设置 ID>`。
 
 **实现**：
 
-1. 控件工厂：`QWidget* createEditor(const SettingDefinition&, SettingsRegistry&, QWidget* parent)`：
-   - `Boolean` → `ThemedCheckBox`；`Enum` → `ThemedComboBox`，用定义的默认值调用 `setDefaultData()` 标出默认项（现有设置页已按 `WindowBehavior{}`／`TabAppearance{}` 的默认值标出）；`Integer`／`Number` → 现有主题数字框；`String` → `QLineEdit`；`StringList` → 列表加“添加／删除”按钮；`Color` → 色块按钮加 `QColorDialog`；`Json` → 现有 `tabs.colors` 使用的多行编辑框，失焦时校验。
-   - 定义里指定了 `editor` 时用对应控件：`SliderWithNumber` 用现有的 `IntegerSlider`，标题长度这几项（`0–1000` 的滑条）照此声明。
-   - 控件的 `objectName` 使用设置 ID；同步更新按对象名查找控件的测试，不建立旧对象名映射。
-2. 有特殊交互的设置（`window.visibility.*` 的四个开关属于当前窗口，`workbench.language` 需要 `TranslationManager`）用“自定义编辑器”注册：`registerSettingEditor(id, factory)`，设置页优先使用。
-3. 每行布局：标题、ID（灰色小字）、说明、控件；修改过的行在左侧显示 2 像素的强调色竖条，行尾齿轮按钮菜单：“重置此设置”“复制设置 ID”“复制为 JSON”。有了修改标记和重置之后，删掉说明里“默认隐藏”“默认开启”这类写默认值的句子（目前还有三处复选框说明）。
+1. 补上缺的控件：字符串列表（添加、删除）、颜色（跟 4.1 的新类型一起）；JSON 失焦时校验。
+2. 有特殊交互的设置可以注册自己的控件，设置页优先用它；[代理的状态和“启动”按钮](phase-7-terminal-and-sessions.md#714-muxora-ssh-代理的界面) 也这样放进来。
+3. 修改过的行有标记，行尾齿轮按钮菜单：“重置此设置”“复制设置 ID”“复制为 JSON”。有了修改标记和重置之后，删掉说明里“默认隐藏”“默认开启”这类写默认值的句子。
 4. 搜索：普通文字匹配标题、说明、ID、标签；`@modified` 只显示修改过的；`@id:<前缀>`；`@tag:<标签>`。保留分类树、点击定位和随滚动同步的现有行为。
-5. 顶部增加“打开 settings.json”按钮：模块发出信号 `settingsFileRequested()`（在 `WindowManager` 上），由宿主决定打开方式。
-7. 注册表增删设置（例如 Lua 重载）时，设置页增量更新对应行，不重建整页；滚动位置和搜索词保留。
+5. 顶部增加“打开 settings.json”按钮，由宿主决定打开方式。
+6. 注册表增删设置（例如 Lua 重载）时，设置页增量更新对应行，不重建整页；滚动位置和搜索词保留。
 
-**测试**：所有现有设置页测试通过（同步使用设置 ID 查找控件）。新增：每种控件类型修改后注册表值正确；外部修改注册表后控件同步；`@modified` 过滤；重置；新增和删除设置时页面增量更新。
+**测试**（`quick-settings`、`setting-description`）：每种控件类型修改后注册表值正确；外部修改注册表后控件同步；`@modified` 过滤；重置；新增和删除设置时页面增量更新。
 
 ---
 
@@ -49,13 +46,13 @@
 
 ## 4.5 Lua 与应用声明设置
 
-**涉及文件**：`window-system-lua/src/script_api.cpp`（`settings.get`／`settings.update` 现有实现）、`lua-guide.md`、`src/app/main.cpp`。
+**涉及文件**：`window-system-lua/src/appearance_api.cpp`（`settings.get`／`settings.update` 现有实现）、`lua-guide.md`、`src/app/main.cpp`。
 
 **实现**：
 
 1. Lua 新增 `muxora.settings.register{ id=..., type=..., default=..., title=..., description=..., enum={...} }`。ID 必须以 `user.` 或脚本名前缀开头，不能覆盖内置设置；脚本卸载时注销定义，值保留在未知值表中。
 2. `settings.get`／`settings.update` 改为读写注册表，使用当前设置 ID，并同步更新脚本调用方和指南。
-3. 应用自己的设置（例如以后的 `terminal.*`、`ssh.*`）在应用入口或对应业务模块中声明，所有者为 `muxora`。`keyboard.commandsToSkipContent`（字符串数组）接到 `WindowManager::setCommandsToSkipContent`。
+3. `keyboard.commandsToSkipContent`（字符串数组，4.1）做成设置，接到 `WindowManager::setCommandsToSkipContent`；现在是写死的名单。
 
 **测试**：`window-system.lua` 中新增注册、读取、更新、卸载后值保留；非法定义被拒绝。
 

@@ -12,13 +12,13 @@
 
 ## 6.2 测试运行器合并
 
-**目标**：约 50 个窗口模块测试程序合并为三个运行器（model、widget 各一个，显示窗口的 desktop 和 input 共用一个），每次增量构建只链接三次；CTest 中的套件名称和结果文件名不变。
+**目标**：窗口模块每个套件一个的测试程序合并成几个运行器：model、widget 各一个，显示窗口的 render、desktop 和 input 共用一个，增量构建只链接这几个；CTest 中的套件名称和结果文件名不变。
 
 **涉及文件**：新建 `modules/window-system/tests/support/test_main.hpp`、`support/test_runner_main.cpp`；全部 `*_test.cpp` 的最后一行宏；`modules/window-system/tests/CMakeLists.txt`。
 
 **实现**：
 
-1. 现状：51 个文件用 `QTEST_MAIN`，6 个用 `QTEST_GUILESS_MAIN`，2 个用 `QTEST_APPLESS_MAIN`（全仓库统计，含 Lua 与应用测试）。
+1. 开工时按 `tests/CMakeLists.txt` 里的目标列出清单。除了 `QTEST_MAIN`、`QTEST_GUILESS_MAIN`、`QTEST_APPLESS_MAIN`，还有自己写 `main` 的（`font_fallback_test.cpp`）；各套件的缩放和启动方式也不同，都要保留。
 2. `test_main.hpp`：
 
    ```cpp
@@ -40,7 +40,7 @@
 
    `Name` 与 CTest 套件名一致（例如 `"sidebar-presentation"`）。
 
-3. `test_runner_main.cpp`：读取第一个参数 `--suite <name>`，找到注册项，按 `AppKind` 创建 `QApplication`／`QCoreApplication`／不创建，复制 `QTEST_MAIN` 展开后的初始化（`QTEST_SET_MAIN_SOURCE_PATH`、`app.setAttribute(Qt::AA_Use96Dpi, true)` 等——以 Qt 6.12 的 `qtest.h` 实际展开为准，逐条照抄），然后 `QTest::qExec(object, 剩余参数)`。未知套件返回非零并列出可用名称。
+3. `test_runner_main.cpp`：读取第一个参数 `--suite <name>`，找到注册项，按 `AppKind` 创建 `QGuiApplication`／`QCoreApplication`／不创建，复制 `QTEST_MAIN` 展开后的初始化（`QTEST_SET_MAIN_SOURCE_PATH`、`app.setAttribute(Qt::AA_Use96Dpi, true)` 等——以 Qt 6.12 的 `qtest.h` 实际展开为准，逐条照抄），然后 `QTest::qExec(object, 剩余参数)`。未知套件返回非零并列出可用名称。
 4. 每个测试文件把 `QTEST_MAIN(X)` 改为 `WINDOW_SYSTEM_TEST_MAIN(X, "<套件名>", Gui)`，其余不变；`#include "<文件>.moc"` 保留。
 5. `CMakeLists.txt`：三个运行器目标 `window-system-model-tests`、`window-system-widget-tests`、`window-system-desktop-tests`，各自 `target_compile_definitions(... PRIVATE WINDOW_SYSTEM_COMBINED_TESTS)` 并包含该层的全部测试源文件；`add_test(NAME window-system.<suite> COMMAND <runner> --suite <suite> -o <原结果文件>,txt)`，属性（`LABELS`、`TIMEOUT`、`RESOURCE_LOCK`）和经独立桌面启动的方式与之前相同。
 6. 同一运行器中的测试文件可能有同名的匿名命名空间辅助函数或同名的 `struct Fixture`——它们在各自的编译单元中，不冲突；但同名的非静态全局函数会在链接时冲突。逐个处理链接错误：改成 `static` 或放进匿名命名空间，不改函数内容。
@@ -131,8 +131,8 @@
 
 1. Runner：`windows-2025`（或当时最新的 Windows 镜像）。
 2. Qt 获取：先验证可行性——aqtinstall 稳定版对 Qt 6.11 之后的仓库布局有[兼容问题](https://github.com/miurahr/aqtinstall/issues/1007)。依次尝试：(1) 新版 `install-qt-action`／aqtinstall 是否已支持 6.12 的 `msvc2022_64` 套件；(2) 官方在线安装器的无人值守模式（需要 Qt 账号，凭据放在仓库机密中）。两者都不可行时，CI 只构建不依赖 Qt 的部分是没有意义的——记录为“环境阻塞”，不要用其他 Qt 版本代替。
-3. 缓存：Qt kit（按版本和编译器做键）、Lua 源码包（`FetchContent` 下载目录）。
-4. PR 工作流：安装 Qt 和 Python 3 → 构建 → `ctest -L "model|widget" --output-junit`（含翻译检查 `translations.coverage` 和 `translations.checker`，[用法](../testing.md)） → 上传 `out/test-results/` 和失败时的 `out/diagnostics/`。
+3. 工具链按 [开发环境](../development.md#工具链) 准备，依赖由 `tools/build.ps1` 安装。缓存：Qt kit（按版本和编译器做键）、`FetchContent` 的下载目录、vcpkg 的二进制缓存。
+4. PR 工作流：安装 Qt 和 Python 3 → 用 `tools/build.ps1` 构建并运行 `model`、`widget` 层（含翻译检查 `translations.coverage` 和 `translations.checker`，[用法](../testing.md)） → 上传 `out/test-results/` 和失败时的 `out/diagnostics/`。
 5. 每日工作流：全量 `ctest`、`tools/verify.ps1` 的独立模块与外部宿主部分、`-Package` 加部署夹具。桌面层在托管 runner 上可能因没有交互桌面而失败；如果失败原因是环境，结果单独标注，不与代码失败混在一起。
 6. CI 结果与本地结果分开记录；本地验证仍按 [README](../plan.md) 执行。
 
