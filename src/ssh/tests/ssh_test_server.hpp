@@ -43,6 +43,8 @@ public:
     [[nodiscard]] int connections() const { return open_; } // Now.
     [[nodiscard]] int forwards() const { return forwards_; }
     [[nodiscard]] int filesOpen() const { return filesOpen_; } // And directories.
+    // Hangs up on who has not logged in after so long. 0: never.
+    void setPatience(int milliseconds) { patience_ = milliseconds; }
     void stopAnswering() { silent_ = true; } // About files.
     // Whether the other end is still there, which it asks at times. The answer
     // to that takes a moment.
@@ -60,6 +62,7 @@ private:
     std::atomic<int> forwards_ = 0;
     std::atomic<int> filesOpen_ = 0;
     std::atomic<bool> silent_ = false;
+    std::atomic<int> patience_ = 0;
     std::atomic<int> checks_ = 0;
     std::vector<std::thread> connections_;
     std::thread listener_;

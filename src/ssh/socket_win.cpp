@@ -273,6 +273,12 @@ void endSocket(Socket::Handle socket)
     shutdown(socket, SD_BOTH);
 }
 
+bool endedByOther(Socket::Handle socket)
+{
+    WSAPOLLFD state{socket, POLLRDNORM, 0};
+    return WSAPoll(&state, 1, 0) == 1 && (state.revents & (POLLHUP | POLLERR));
+}
+
 void waitForSocket(Socket::Handle socket, bool write, int milliseconds)
 {
     WSAPOLLFD state{socket, SHORT(write ? POLLIN | POLLOUT : POLLIN), 0};

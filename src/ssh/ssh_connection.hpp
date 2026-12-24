@@ -103,6 +103,8 @@ public:
     void fitSendBuffer();
     // Repeats a call of libssh for as long as it returns `again`. Not on the loop.
     int wait(const std::function<int()>& call, int again, const std::stop_token& stop) const;
+    // As Login::waitForAnswer(), noticing when the server does not wait that long.
+    std::optional<SshAnswer> ask(const Login& login, const SshQuestion& question);
 
     // For the loop. Returns how long it may wait at most for the next one.
     QDeadlineTimer takeTurn();
@@ -114,6 +116,9 @@ private:
         void operator()(SshConnection* connection) const;
     };
 
+    // `again` is set when it only failed because the user took too long.
+    static std::shared_ptr<SshConnection> openOnce(const SshTarget& target, const SshConfig& config, const Login& login,
+                                                   bool forwards, SshError* error, bool* declined, bool* again);
     SshConnection() = default;
     ~SshConnection();
     void configure(const SshTarget& target, const Login& login);
@@ -122,7 +127,7 @@ private:
     Socket connectThrough(const SshTarget& jump, const Login& login, SshError* error);
     bool handshake(const Login& login, SshError* error);
     bool checkHostKey(const Login& login, QString* error, bool* declined);
-    bool askToTrust(const Login& login, const QString& fingerprint) const;
+    bool askToTrust(const Login& login, const QString& fingerprint);
     void takeForwardedClients();
     // Of an option like IdentityAgent. Empty for none.
     [[nodiscard]] QString agentAt(const QString& written) const;
@@ -136,6 +141,7 @@ private:
     QString name_; // user@host, for questions and messages.
     std::shared_ptr<SshConnection> via_;
     std::optional<CommandSocket> command_; // Of ProxyCommand.
+    bool outwaited_ = false; // The server hung up while the user was asked.
     std::atomic<bool> lost_ = false;
     std::atomic<bool> full_ = false;
     std::atomic<bool> runsCommands_ = true;

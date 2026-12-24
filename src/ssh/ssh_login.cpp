@@ -50,7 +50,7 @@ void SshLogin::judge(const std::optional<SshAnswer>& answer, int result)
 
 std::optional<SshAnswer> SshLogin::ask(const SshQuestion& question)
 {
-    auto answer = login_.waitForAnswer(question);
+    auto answer = connection_.ask(login_, question);
     declined_ = !answer;
     return answer;
 }

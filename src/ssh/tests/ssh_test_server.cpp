@@ -4,6 +4,7 @@
 #include "files/local_files.hpp"
 #include "ssh/socket.hpp"
 
+#include <QElapsedTimer>
 #include <QDataStream>
 #include <QDir>
 #include <QFile>
@@ -402,7 +403,11 @@ public:
         if (ssh_handle_key_exchange(session_) == SSH_OK) {
             const ssh_event event = ssh_event_new();
             ssh_event_add_session(event, session_);
+            QElapsedTimer age;
+            age.start();
             while (ssh_is_connected(session_) && !over_ && !server_.stopping_) {
+                if (const int patience = server_.patience_; patience > 0 && !loggedIn_ && age.hasExpired(patience))
+                    break;
                 if (frozen_) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
                     continue;
@@ -451,6 +456,8 @@ private:
         bool ended = false;
     };
 
+    bool loggedIn_ = false;
+
     // Connected to the client, for a shell.
     struct Caller {
         ssh_channel channel;
@@ -481,6 +488,7 @@ private:
             }
             if (authenticate(message)) {
                 ++server_.logins_;
+                loggedIn_ = true;
                 ssh_message_auth_reply_success(message, 0);
                 return true;
             }

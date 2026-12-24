@@ -104,6 +104,20 @@ Listed listed(const QByteArray& lines, const QString& host, ssh_key key)
 std::shared_ptr<SshConnection> SshConnection::open(const SshTarget& target, const SshConfig& config, const Login& login,
                                                    bool forwards, SshError* error, bool* declined)
 {
+    // The answer stays known, so that the user is only asked again for one
+    // that is good for a single time.
+    for (bool again = true; again;) {
+        *error = {};
+        if (auto connection = openOnce(target, config, login, forwards, error, declined, &again))
+            return connection;
+    }
+    return nullptr;
+}
+
+std::shared_ptr<SshConnection> SshConnection::openOnce(const SshTarget& target, const SshConfig& config, const Login& login,
+                                                       bool forwards, SshError* error, bool* declined, bool* again)
+{
+    *again = false;
     startLibrary();
     std::shared_ptr<SshConnection> connection(new SshConnection, End{});
     connection->config_ = config;
@@ -124,6 +138,7 @@ std::shared_ptr<SshConnection> SshConnection::open(const SshTarget& target, cons
         *declined = proof.declined();
         error->network = !*declined && !ssh_is_connected(connection->session_);
     }
+    *again = connection->outwaited_;
     if (*declined)
         error->text = QCoreApplication::translate("Muxora", "The login was cancelled.");
     return nullptr;
@@ -458,7 +473,7 @@ bool SshConnection::checkHostKey(const Login& login, QString* error, bool* decli
     return false;
 }
 
-bool SshConnection::askToTrust(const Login& login, const QString& fingerprint) const
+bool SshConnection::askToTrust(const Login& login, const QString& fingerprint)
 {
     SshQuestion question;
     question.title = QCoreApplication::translate("Muxora", "Trust %1?").arg(name_);
@@ -469,7 +484,14 @@ bool SshConnection::askToTrust(const Login& login, const QString& fingerprint) c
                         .arg(fingerprint);
     question.acceptText = QCoreApplication::translate("Muxora", "Trust and connect");
     question.newHost = true;
-    return login.waitForAnswer(question).has_value();
+    return ask(login, question).has_value();
+}
+
+std::optional<SshAnswer> SshConnection::ask(const Login& login, const SshQuestion& question)
+{
+    auto answer = login.waitForAnswer(question);
+    outwaited_ = answer && endedByOther(Socket::Handle(ssh_get_fd(session_)));
+    return answer;
 }
 
 std::optional<SshAnswer> SshConnection::Login::waitForAnswer(const SshQuestion& question) const

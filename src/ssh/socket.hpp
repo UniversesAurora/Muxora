@@ -77,6 +77,10 @@ void endWriting(Socket::Handle socket);
 // Whoever waits for it, on any thread, sees that it is over.
 void endSocket(Socket::Handle socket);
 
+// Whether the other side has ended its direction, even if there is still
+// something to read.
+[[nodiscard]] bool endedByOther(Socket::Handle socket);
+
 // Waits until the socket can be read, or also written.
 void waitForSocket(Socket::Handle socket, bool write, int milliseconds);
 
