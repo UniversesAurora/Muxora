@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <tuple>
+#include <vector>
 
 namespace terminal_core::detail {
 namespace {
@@ -19,6 +21,26 @@ CursorShape shape(GhosttyCursorStyle style)
     case GHOSTTY_CURSOR_STYLE_BLOCK_HOLLOW: return CursorShape::HollowBlock;
     default: return CursorShape::Block;
     }
+}
+
+// Where a program wants a part of an image, which moves with the text.
+constexpr char32_t imagePlaceholder = 0x10eeee;
+
+std::shared_ptr<const Image> copied(GhosttyKittyGraphicsImage source)
+{
+    quint32 width = 0;
+    quint32 height = 0;
+    GhosttyKittyImageFormat format{};
+    GhosttyString pixels{};
+    ghostty_kitty_graphics_image_get(source, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_WIDTH, &width);
+    ghostty_kitty_graphics_image_get(source, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_HEIGHT, &height);
+    ghostty_kitty_graphics_image_get(source, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_FORMAT, &format);
+    if (ghostty_kitty_graphics_image_get(source, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_PIXELS, &pixels) != GHOSTTY_SUCCESS)
+        return nullptr;
+    // The library turns everything else into one of these.
+    Q_ASSERT(format == GHOSTTY_KITTY_IMAGE_FORMAT_RGB || format == GHOSTTY_KITTY_IMAGE_FORMAT_RGBA);
+    return std::make_shared<const Image>(Image{QSize(int(width), int(height)), format == GHOSTTY_KITTY_IMAGE_FORMAT_RGBA,
+                                               QByteArray(reinterpret_cast<const char*>(pixels.ptr), qsizetype(pixels.len))});
 }
 
 bool same(const GhosttyRenderStateRowId& a, const GhosttyRenderStateRowId& b)
@@ -39,10 +61,11 @@ FrameReader::FrameReader()
     : state_(create<RenderStateHandle>(ghostty_render_state_new))
     , iterator_(create<RowIteratorHandle>(ghostty_render_state_row_iterator_new))
     , cells_(create<RowCellsHandle>(ghostty_render_state_row_cells_new))
+    , imageIterator_(create<ImageIteratorHandle>(ghostty_render_state_image_iterator_new))
 {
 }
 
-Frame FrameReader::read(GhosttyTerminal terminal)
+Frame FrameReader::read(GhosttyTerminal terminal, const QSize& cell)
 {
     ghostty_render_state_update(state_.get(), terminal);
     colors_ = GHOSTTY_INIT_SIZED(GhosttyRenderStateColors);
@@ -103,11 +126,69 @@ Frame FrameReader::read(GhosttyTerminal terminal)
         frame.cursor.wide = cells.value(frame.cursor.column).columns == 2;
     }
 
+    readImages(terminal, cell);
+    frame.images = images_;
+
     GhosttyTerminalScrollbar scrollbar{};
     ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &scrollbar);
     frame.totalRows = qint64(scrollbar.total);
     frame.firstRow = qint64(scrollbar.offset);
     return frame;
+}
+
+void FrameReader::readImages(GhosttyTerminal terminal, const QSize& cell)
+{
+    quint64 placements = 0;
+    ghostty_render_state_get(state_.get(), GHOSTTY_RENDER_STATE_DATA_IMAGE_PLACEMENTS_GENERATION, &placements);
+    if (placements == placements_ && cell == cell_)
+        return;
+    placements_ = placements;
+    cell_ = cell;
+
+    GhosttyKittyGraphics storage = nullptr;
+    ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_KITTY_GRAPHICS, &storage);
+    GhosttyRenderStateImageIterator iterator = imageIterator_.get();
+    ghostty_render_state_get(state_.get(), GHOSTTY_RENDER_STATE_DATA_IMAGE_ITERATOR, &iterator);
+    const auto get = [iterator]<typename T>(GhosttyRenderStateImageData data, T value) {
+        ghostty_render_state_image_get(iterator, data, &value);
+        return value;
+    };
+    struct Placed {
+        std::tuple<GhosttyImageLayer, qint32, quint32> order;
+        PlacedImage image;
+    };
+    std::vector<Placed> placed;
+    QHash<quint64, std::shared_ptr<const Image>> pixels;
+    while (ghostty_render_state_image_iterator_next(iterator)) {
+        const auto id = get(GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_ID, quint32());
+        std::shared_ptr<const Image>& image = pixels[get(GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_GENERATION, quint64())];
+        if (!image)
+            image = pixels_.value(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_GENERATION, quint64()));
+        if (!image)
+            image = copied(ghostty_kitty_graphics_image(storage, id));
+        if (!image)
+            continue;
+        const auto layer = get(GHOSTTY_RENDER_STATE_IMAGE_DATA_LAYER, GhosttyImageLayer());
+        static_assert(int(ImageLayer::AboveText) == GHOSTTY_IMAGE_LAYER_ABOVE_TEXT);
+        const QPointF position(qreal(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_VIEWPORT_COL, qint32())) * cell.width()
+                                   + get(GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_X, quint32()),
+                               qreal(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_VIEWPORT_ROW, qint32())) * cell.height()
+                                   + get(GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_Y, quint32()));
+        placed.push_back({{layer, get(GHOSTTY_RENDER_STATE_IMAGE_DATA_Z, qint32()), id},
+                          {.image = image,
+                           .layer = ImageLayer(layer),
+                           .source = QRect(int(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_X, quint32())),
+                                           int(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_Y, quint32())),
+                                           int(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_WIDTH, quint32())),
+                                           int(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_HEIGHT, quint32()))),
+                           .target = QRectF(position, QSizeF(get(GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_WIDTH, quint32()),
+                                                             get(GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_HEIGHT, quint32())))}});
+    }
+    std::ranges::stable_sort(placed, {}, &Placed::order);
+    images_.clear();
+    for (Placed& each : placed)
+        images_.append(std::move(each.image));
+    pixels_ = std::move(pixels);
 }
 
 Row FrameReader::readRow()
@@ -150,7 +231,10 @@ void FrameReader::readCell(GhosttyCell raw, int column, Row& row)
     if (hasText) {
         quint32 codepoint = 0;
         ghostty_cell_get(raw, GHOSTTY_CELL_DATA_CODEPOINT, &codepoint);
-        cell.character = codepoint;
+        if (codepoint == imagePlaceholder)
+            content = GHOSTTY_CELL_CONTENT_CODEPOINT; // What it is combined with says which part.
+        else
+            cell.character = codepoint;
     }
 
     bool styled = false;

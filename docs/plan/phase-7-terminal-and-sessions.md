@@ -90,7 +90,7 @@
 
 ## 7.9 后续完善
 
-Kitty 图形协议显示、下拉终端（全局热键）、背景透明与亚克力（这时 ClearType 无法正确合成，自动改用灰度，并在设置说明里写明）、ConPTY 之外的串口与 Telnet。串口终端还要能用 XMODEM、YMODEM 收发文件（给交换机、开发板刷固件用）：它们不像 ZMODEM 有认得出的开头，由用户用命令开始；引擎和 ZMODEM [同一套](../decisions.md#zmodem-用-synchronet-的引擎)。每项展开为子步骤后再实现。
+Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；终端核心不支持，先查有没有成熟的库可以接上）、下拉终端（全局热键）、背景透明与亚克力（这时 ClearType 无法正确合成，自动改用灰度，并在设置说明里写明）、ConPTY 之外的串口与 Telnet。串口终端还要能用 XMODEM、YMODEM 收发文件（给交换机、开发板刷固件用）：它们不像 ZMODEM 有认得出的开头，由用户用命令开始；引擎和 ZMODEM [同一套](../decisions.md#zmodem-用-synchronet-的引擎)。每项展开为子步骤后再实现。
 
 ---
 

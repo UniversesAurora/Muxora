@@ -11,6 +11,7 @@
 #include "terminal_attention.hpp"
 #include "terminal_commands.hpp"
 
+#include <terminal_view/png.hpp>
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/window_manager.hpp>
 
@@ -369,6 +370,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
                  setting("profileOrder"_L1).toVariant().toStringList()})
 {
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
+    terminal_core::setPngDecoder(terminal_view::decodePng);
     offerColorSchemes();
     registerCommands();
     new TerminalCommands(windows_, workspace_, this);
@@ -465,9 +467,10 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
     return item;
 }
 
-TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, TerminalSession::Connect connectTo, PaneId pane,
+TerminalPane* TerminalSetup::createPane(terminal_core::Options options, TerminalSession::Connect connectTo, PaneId pane,
                                         std::function<Description()> describe)
 {
+    options.imageBytes = 320'000'000; // As kitty and Ghostty.
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
     emit terminalCreated(item, pane); // What it shows from earlier is no output for the log and triggers.
     const auto description = std::make_shared<Description>(describe());

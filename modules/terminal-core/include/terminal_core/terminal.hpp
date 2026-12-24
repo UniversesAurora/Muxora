@@ -39,10 +39,19 @@ struct Options {
     // blocks of some hundred lines, so the limits are approximate.
     qsizetype historyLines = 10'000;
     qsizetype historyBytes = 64 * 1024 * 1024;
+    // For each of the two screens; the oldest go first. Only a view that draws
+    // images should allow any, as programs are told whether they can use them.
+    qsizetype imageBytes = 0;
     // Whether growing the terminal brings lines back from the history. Windows
     // pseudo consoles redraw their own screen instead and need this off.
     bool resizeRevealsHistory = true;
 };
+
+// Turns a PNG file into an image with alpha, or nothing when it is not valid.
+// Called on whichever thread writes to a terminal. Set before there is any
+// terminal; without it, programs can only send plain pixels.
+using PngDecoder = std::optional<Image> (*)(QByteArrayView file);
+void setPngDecoder(PngDecoder decoder);
 
 struct Progress {
     enum class State : quint8 { None, Normal, Error, Indeterminate, Paused };

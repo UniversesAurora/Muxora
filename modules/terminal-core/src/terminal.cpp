@@ -10,6 +10,9 @@
 
 #include <QElapsedTimer>
 #include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <limits>
 #include <span>
 
 using namespace Qt::StringLiterals;
@@ -80,8 +83,10 @@ public:
         set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES,
             size_t(options.historyLines > 0 ? options.historyBytes : 0));
         set(t, GHOSTTY_TERMINAL_OPT_RESIZE_PULL_SCROLLBACK, options.resizeRevealsHistory);
-        // Nothing draws images yet, so programs must not be told they can use them.
-        set(t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, uint64_t(0));
+        // Only what programs send themselves: the names of files, which they
+        // may send as well, would be those of this computer. The library
+        // leaves that off unless told.
+        set(t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, uint64_t(options.imageBytes));
         resize(options.size);
         setColors(options.colors);
         connectEvents();
@@ -145,7 +150,13 @@ public:
 
 Frame Terminal::Private::read()
 {
-    Frame frame = reader.read(terminal.get());
+    uint64_t nextImage = 0;
+    const auto now = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+    const bool moving = ghostty_kitty_graphics_animation_tick(get<GhosttyKittyGraphics>(terminal.get(), GHOSTTY_TERMINAL_DATA_KITTY_GRAPHICS),
+                                                              now, &nextImage) == GHOSTTY_SUCCESS;
+    Frame frame = reader.read(terminal.get(), {size.cellWidth, size.cellHeight});
+    if (moving && !frame.images.isEmpty())
+        frame.nextImageMs = int(std::min<uint64_t>(nextImage - std::min(nextImage, now), std::numeric_limits<int>::max()));
     if (highlighter && get<GhosttyTerminalScreen>(terminal.get(), GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) == GHOSTTY_TERMINAL_SCREEN_PRIMARY)
         highlighter->apply(frame);
     if (search) {
@@ -158,6 +169,7 @@ Frame Terminal::Private::read()
 void Terminal::Private::holdFrame()
 {
     held = read();
+    held->nextImageMs = -1; // It stands still.
     heldSince.start();
     // Soon the terminal only knows the links of the next picture.
     heldLinks.clear();
@@ -602,7 +614,27 @@ qsizetype Terminal::memoryBytes() const
 {
     auto usage = GHOSTTY_INIT_SIZED(GhosttyTerminalMemoryUsage);
     ghostty_terminal_get(d->terminal.get(), GHOSTTY_TERMINAL_DATA_MEMORY_USAGE, &usage);
-    return qsizetype(usage.primary_resident_bytes + usage.alternate_resident_bytes);
+    return qsizetype(usage.primary_resident_bytes + usage.primary_image_bytes + usage.alternate_resident_bytes + usage.alternate_image_bytes);
+}
+
+void setPngDecoder(PngDecoder decoder)
+{
+    static PngDecoder current = nullptr;
+    current = decoder;
+    const GhosttySysDecodePngFn decode = [](void*, const GhosttyAllocator* allocator, const uint8_t* data, size_t length, GhosttySysImage* out) {
+        const std::optional<Image> image = current({data, qsizetype(length)});
+        if (!image)
+            return false;
+        out->data = ghostty_alloc(allocator, size_t(image->pixels.size()));
+        if (!out->data)
+            return false;
+        std::memcpy(out->data, image->pixels.constData(), size_t(image->pixels.size()));
+        out->data_len = size_t(image->pixels.size());
+        out->width = uint32_t(image->size.width());
+        out->height = uint32_t(image->size.height());
+        return true;
+    };
+    ghostty_sys_set(GHOSTTY_SYS_OPT_DECODE_PNG, reinterpret_cast<const void*>(decode));
 }
 
 int columnsOf(char32_t character)

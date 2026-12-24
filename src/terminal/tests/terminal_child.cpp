@@ -54,6 +54,13 @@ int main(int argc, char** argv)
             CreateProcessA(nullptr, commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup,
                            &started);
             std::cout << "child=" << started.dwProcessId << ";" << std::endl;
+        } else if (command == "image") {
+            // One pixel over three rows.
+            const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+            DWORD mode = 0;
+            GetConsoleMode(output, &mode);
+            SetConsoleMode(output, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+            std::cout << "\x1b_Ga=T,f=24,s=1,v=1,c=3,r=3;AAAA\x1b\\\ndrawn" << std::endl;
         } else if (command == "exit") {
             return std::atoi(argument.c_str());
         } else {

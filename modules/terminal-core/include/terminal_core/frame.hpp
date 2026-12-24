@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QByteArray>
 #include <QHash>
 #include <QList>
+#include <QRect>
 #include <QString>
 #include <memory>
 
@@ -75,6 +77,28 @@ struct Cursor {
     friend bool operator==(const Cursor&, const Cursor&) = default;
 };
 
+// Red, green, blue and, when it has any, alpha, not premultiplied: a byte each,
+// and nothing between the rows.
+struct Image {
+    QSize size;
+    bool alpha = true;
+    QByteArray pixels;
+};
+
+// In the order they are drawn, from the bottom up.
+enum class ImageLayer : quint8 { BelowBackground, BelowText, AboveText };
+
+// A picture that a program has put on the screen.
+struct PlacedImage {
+    // The same object as long as its pixels stay the same.
+    std::shared_ptr<const Image> image;
+    ImageLayer layer = ImageLayer::AboveText;
+    QRect source;  // The part of the image that shows.
+    // Where to, in pixels of the terminal from its first cell. It may reach
+    // beyond the frame. Not whole numbers, as programs may ask for any size.
+    QRectF target;
+};
+
 // What the terminal shows at one moment. A value: it shares nothing with the
 // terminal, so another thread may keep and draw it. Rows that did not change
 // since the previous frame are the same objects, also after scrolling, so a
@@ -86,6 +110,8 @@ struct Frame {
     Rgb foreground = 0;
     Rgb background = 0;
     Rgb cursorColor = 0; // Zero when the program did not choose one.
+    QList<PlacedImage> images; // In the order they are drawn.
+    int nextImageMs = -1;      // Until an animated one moves on; -1 when none does.
     // Rows of history and screen together, and the first one shown.
     qint64 totalRows = 0;
     qint64 firstRow = 0;

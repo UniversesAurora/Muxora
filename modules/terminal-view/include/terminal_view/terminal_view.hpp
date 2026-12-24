@@ -125,6 +125,7 @@ private:
     bool blinkOn_ = true; // Text that blinks.
     QBasicTimer blinkTimer_;
     QBasicTimer holdTimer_;
+    QBasicTimer imageTimer_; // For animated ones.
     QBasicTimer selectionTimer_;
     // What the pressed button does: the program gets it, it selects, or it
     // opens a link.

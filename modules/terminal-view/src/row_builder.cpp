@@ -79,9 +79,15 @@ RowBuilder::RowBuilder(GlyphAtlas& atlas, const GlyphAtlas::Face& face, const Ro
 
 void RowBuilder::addRow(const Row& row, bool blinkOn, int cursorColumn)
 {
+    // Backgrounds first, since characters may reach into the next cell.
+    addBackgrounds(row);
+    addTexts(row, blinkOn, cursorColumn);
+}
+
+void RowBuilder::addBackgrounds(const Row& row)
+{
     const CellMetrics& metrics = face_.metrics;
     const int columns = int(row.cells.size());
-    // Backgrounds first, since characters may reach into the next cell.
     Rgb runColor = 0;
     int runStart = 0;
     for (int column = 0; column <= columns; ++column) {
@@ -94,6 +100,11 @@ void RowBuilder::addRow(const Row& row, bool blinkOn, int cursorColumn)
             runStart = column;
         }
     }
+}
+
+void RowBuilder::addTexts(const Row& row, bool blinkOn, int cursorColumn)
+{
+    const int columns = int(row.cells.size());
     const int hidden = Cell::Invisible | (blinkOn ? 0 : Cell::Blink);
     const QList<quint32> ligatures = face_.options.ligatures ? findLigatures(row, cursorColumn)
                                                              : QList<quint32>(columns, GlyphAtlas::unchanged);

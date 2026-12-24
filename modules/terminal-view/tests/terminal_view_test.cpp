@@ -1,5 +1,6 @@
 #include "terminal_node.hpp"
 
+#include <terminal_view/png.hpp>
 #include <terminal_view/terminal_view.hpp>
 
 #include <QInputMethodEvent>
@@ -43,6 +44,7 @@ private slots:
     void outlivesAFullAtlas();
     void drawsCursor();
     void blinksText();
+    void drawsImages();
     void drawsSelection();
     void goesToWhatIsSearchedFor();
     void sendsKeys();
@@ -75,6 +77,8 @@ void TerminalViewTest::init()
     Options options;
     options.colors.background = paper;
     options.colors.foreground = ink;
+    options.imageBytes = 1024 * 1024;
+    setPngDecoder(terminal_view::decodePng);
     Events events;
     events.output = [this](QByteArrayView bytes) { sent_ += bytes; };
     terminal_ = std::make_shared<SharedTerminal>(options, events);
@@ -460,6 +464,55 @@ void TerminalViewTest::blinksText()
         QVERIFY(shown());
         QTest::qWait(50);
     }
+}
+
+void TerminalViewTest::drawsImages()
+{
+    constexpr QRgb red = 0xffc50f1f;
+    constexpr QRgb blue = 0xff2040f0;
+    const auto place = [&](const QByteArray& control) {
+        QImage image(4, 4, QImage::Format_ARGB32);
+        image.fill(blue);
+        QByteArray file;
+        QBuffer buffer(&file);
+        QVERIFY(image.save(&buffer, "PNG"));
+        write("\x1b_Ga=T,f=100,C=1," + control + ";" + file.toBase64() + "\x1b\\");
+    };
+    const auto share = [&](const QImage& image, int column, QRgb color) {
+        const QImage cell = cells(image, column, 0);
+        return double(count(cell, color)) / (cell.width() * cell.height());
+    };
+    // Full blocks on red, with a picture over the first two of four cells.
+    const QByteArray text = "\x1b[?25l\x1b[2J\x1b[H\x1b[41m" + u"\u2588 \u2588 "_s.toUtf8() + "\x1b[H";
+    write(text);
+    place("i=1,c=2,r=1");
+    QImage image = picture();
+    QVERIFY(share(image, 0, blue) > 0.9);
+    QVERIFY(share(image, 1, blue) > 0.9);
+    QCOMPARE(share(image, 2, ink), 1.);
+    QCOMPARE(share(image, 3, red), 1.);
+
+    write("\x1b_Ga=d,d=A\x1b\\" + text);
+    place("i=1,c=2,r=1,z=-1"); // Between the text and what is behind it.
+    image = picture();
+    QCOMPARE(share(image, 0, ink), 1.);
+    QVERIFY(share(image, 1, blue) > 0.9);
+    QCOMPARE(share(image, 3, red), 1.);
+
+    write("\x1b_Ga=d,d=A\x1b\\" + text);
+    place("i=1,c=2,r=1,z=-1500000000"); // Behind all of it.
+    image = picture();
+    QCOMPARE(share(image, 0, ink), 1.);
+    QCOMPARE(share(image, 1, red), 1.);
+
+    // What does not fit is cut off, and nothing of it is left once it is gone.
+    write("\x1b[m\x1b[2J\x1b[H");
+    place("i=1,c=500,r=1");
+    image = picture();
+    QVERIFY(share(image, 0, blue) > 0.9);
+    QCOMPARE(image.pixel(image.width() - 1, image.height() / 4), paper);
+    write("\x1b_Ga=d,d=A\x1b\\");
+    QCOMPARE(count(picture(), blue), 0);
 }
 
 void TerminalViewTest::drawsSelection()

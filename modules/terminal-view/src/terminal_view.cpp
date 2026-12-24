@@ -269,6 +269,10 @@ void TerminalView::updatePolish()
         holdTimer_.start(holdRetryMs, this);
     else
         holdTimer_.stop();
+    if (frame_.nextImageMs >= 0)
+        imageTimer_.start(frame_.nextImageMs, Qt::PreciseTimer, this);
+    else
+        imageTimer_.stop();
     if (!(previous == frame_.cursor)) {
         restartCursor();
         if (hasActiveFocus())
@@ -286,7 +290,7 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
         return nullptr;
     }
     if (!terminal)
-        terminal = new TerminalNode(GlyphAtlas::forWindow(window()));
+        terminal = new TerminalNode(window(), GlyphAtlas::forWindow(window()));
 
     Picture picture;
     picture.frame = frame_;
@@ -312,7 +316,7 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
     terminal->update(picture);
     if (terminal->atlas()->full()) {
         delete terminal;
-        terminal = new TerminalNode(GlyphAtlas::forWindow(window()));
+        terminal = new TerminalNode(window(), GlyphAtlas::forWindow(window()));
         terminal->update(picture);
     }
     return terminal;
@@ -382,6 +386,9 @@ void TerminalView::timerEvent(QTimerEvent* event)
         searchOn();
     } else if (event->timerId() == holdTimer_.timerId()) {
         holdTimer_.stop();
+        requestFrame();
+    } else if (event->timerId() == imageTimer_.timerId()) {
+        imageTimer_.stop();
         requestFrame();
     } else if (event->timerId() == selectionTimer_.timerId()) {
         const bool more = terminal_ && terminal_->access([this](Terminal& terminal) {

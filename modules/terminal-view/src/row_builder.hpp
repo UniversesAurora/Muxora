@@ -42,6 +42,9 @@ public:
     // Text that blinks is left out while it is off. No ligature covers the
     // column of the cursor, so that one sees what it is on.
     void addRow(const terminal_core::Row& row, bool blinkOn = true, int cursorColumn = -1);
+    // The two halves of it, for what goes between them.
+    void addBackgrounds(const terminal_core::Row& row);
+    void addTexts(const terminal_core::Row& row, bool blinkOn, int cursorColumn);
     // One cell over the row, in the given colours: a block cursor.
     void addCell(const terminal_core::Row& row, int column, const ShownColors& colors);
     void addRectangle(const QRect& area, terminal_core::Rgb color);

@@ -23,6 +23,7 @@ using TerminalHandle = UniqueHandle<GhosttyTerminal, ghostty_terminal_free>;
 using RenderStateHandle = UniqueHandle<GhosttyRenderState, ghostty_render_state_free>;
 using RowIteratorHandle = UniqueHandle<GhosttyRenderStateRowIterator, ghostty_render_state_row_iterator_free>;
 using RowCellsHandle = UniqueHandle<GhosttyRenderStateRowCells, ghostty_render_state_row_cells_free>;
+using ImageIteratorHandle = UniqueHandle<GhosttyRenderStateImageIterator, ghostty_render_state_image_iterator_free>;
 using KeyEncoderHandle = UniqueHandle<GhosttyKeyEncoder, ghostty_key_encoder_free>;
 using KeyEventHandle = UniqueHandle<GhosttyKeyEvent, ghostty_key_event_free>;
 using MouseEncoderHandle = UniqueHandle<GhosttyMouseEncoder, ghostty_mouse_encoder_free>;

@@ -416,7 +416,7 @@ TERM 是应用读取的能力声明，不是关闭 Ghostty 现代解析能力的
 | 同步输出 DEC 2026 | 支持完整画面提交，并处理异常未释放状态。 |
 | OSC 7 当前目录 | 用于文件面板跟随，不依赖 Ghostty 专用 TERM。 |
 | OSC 52 剪贴板 | 程序不能读剪贴板。写入只接受正有键盘焦点的那个终端的请求，这样后台的程序或服务器换不掉用户在别处复制的内容。 |
-| Kitty 图片协议 | 作为增强目标，需要构建开关、图片解码、资源限制和绘制集成后才能宣告可用。 |
+| Kitty 图片协议 | 支持，见 [本地终端设计 §16](local-terminal-design.md#16-显示图片)。 |
 | Sixel、iTerm2 图片协议 | 当前 Ghostty 方案存在缺口，不列为 V0 已支持能力。 |
 | 非 UTF-8 老编码 | V0 以 UTF-8 为主，不承诺 GBK／Big5 等任意字节流自动识别。 |
 
@@ -432,7 +432,7 @@ Ghostty 当前不支持 Sixel；iTerm2 文件图片序列的解析不等于图�
 
 渲染读取稳定快照与 dirty rows，避免 UI 同时访问正在变动的状态。收到同步输出开始的 `RENDER_HOLD` 回调时，立即捕获该时点的完整显示状态，不能延后到 UI 再读取。随后继续接收、解析数据，显示保留捕获的画面，结束时提交新画面。宿主设置超时，必要时解除同步输出模式，防止画面永久冻结。具体处理遵循固定版本的 API。[增量渲染接口](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/render.h)、[同步输出宿主规则](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/terminal.h#L1545)
 
-图片功能如启用，采用成熟 PNG 解码器，并限制字节数、像素尺寸和总缓存。远端给出的本地文件路径不能直接用于读取客户端文件。[Ghostty 图片宿主接口](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/sys.h)
+图片采用成熟 PNG 解码器，并限制字节数、像素尺寸和总缓存。远端给出的本地文件路径不能用于读取客户端文件。[Ghostty 图片宿主接口](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt/sys.h)
 
 ## 8. 字体与输入法
 
@@ -768,7 +768,7 @@ X11 组件可以作为外部安装或单独可选包。VcXsrv、Cygwin runtime�
 ## 19. 本稿需要重点评审的选择
 
 - **兼容后端的适用范围与成本**：保留 libssh 主方案，验证哪些配置确实需要 OpenSSH。配置兼容 SFTP 可能增加一个小型辅助程序，要实测体积与管理成本，避免引入没有实际收益的实现分支。
-- **Ghostty 的协议缺口是否可接受**：日常现代终端作为目标，Sixel 和 iTerm2 图片目前没有覆盖；Kitty 图片仍要集成。若图片协议全覆盖成为硬要求，需要重新评估核心。
+- **Ghostty 的协议缺口是否可接受**：日常现代终端作为目标，Sixel 和 iTerm2 图片目前没有覆盖。若图片协议全覆盖成为硬要求，需要重新评估核心。
 - **文件操作的默认布局**：本稿建议完整单栏文件标签 + 可切换双栏 + 终端侧栏，三者共享功能；是否默认打开终端侧栏可以在试用后调整。
 - **目录集成的体验**：可靠跟随需要 shell 报告，不能保证未配置的任意远端 shell 自动报告目录；需要决定首次启用的引导形式。
 - **窗口内部实现**：V0 自有模型及停靠实现，Qt 基础组件按需复用；重点验证复杂状态转换、真实拖拽、跨屏和资源释放，不为实现方便降低自由度。

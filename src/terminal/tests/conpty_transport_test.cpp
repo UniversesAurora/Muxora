@@ -61,6 +61,7 @@ public:
         terminal_core::Options options;
         options.size = size;
         options.resizeRevealsHistory = false;
+        options.imageBytes = 1024 * 1024;
         terminal_core::Events events;
         events.output = [this](QByteArrayView bytes) {
             if (transport)
@@ -122,6 +123,7 @@ class ConptyTransportTest : public QObject {
 private slots:
     void talksToProgram();
     void usesItsOwnConsole();
+    void letsImagesThrough();
     void agreesOnWidths();
     void passesEnvironmentAndDirectory();
     void resizes();
@@ -152,6 +154,20 @@ void ConptyTransportTest::usesItsOwnConsole()
     Session session({child});
     QTRY_VERIFY(session.text().contains(u"ready"));
     QCOMPARE(childCount(u"OpenConsole.exe"_s), 1);
+}
+
+void ConptyTransportTest::letsImagesThrough()
+{
+    Session session({child});
+    session.type(u"image"_s);
+    QTRY_VERIFY(session.text().contains(u"drawn"));
+    QCOMPARE(session.terminal->access([](Terminal& terminal) { return terminal.frame(); }).images.size(), 1);
+    // The console does not know that the image took the cursor down. Programs
+    // that ask where it is, as PowerShell does for its prompt, must not be told
+    // a row that the image covers.
+    session.type(u"row"_s);
+    QTRY_VERIFY(!session.answer(u"row"_s).isEmpty());
+    QTRY_COMPARE(session.terminal->takeFrame().cursor.row, session.answer(u"row"_s).toInt() + 1);
 }
 
 void ConptyTransportTest::agreesOnWidths()

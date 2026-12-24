@@ -44,6 +44,19 @@ QStringList screenText(Terminal& terminal)
     return lines;
 }
 
+Options withImages(int columns, int rows)
+{
+    Options options = screen(columns, rows);
+    options.imageBytes = 1024 * 1024;
+    return options;
+}
+
+// A command of kitty's graphics protocol.
+QByteArray graphics(QByteArrayView control, QByteArrayView data = {})
+{
+    return "\x1b_G" + control + ";" + data.toByteArray().toBase64() + "\x1b\\";
+}
+
 KeyInput press(Qt::Key key, Qt::KeyboardModifiers modifiers = {}, const QString& text = {}, quint32 scanCode = 0,
                quint32 virtualKey = 0)
 {
@@ -66,6 +79,10 @@ private slots:
     void dropsHistoryAtItsLimit();
     void scrollsThroughHistory();
     void rewrapsLinesOnResize();
+    void showsImages();
+    void movesImagesWithTheText();
+    void playsAnimatedImages();
+    void takesOnlyImagesThatAreSent();
     void reportsEvents();
     void givesOutFinishedLines_data();
     void givesOutFinishedLines();
@@ -277,6 +294,96 @@ void TerminalTest::rewrapsLinesOnResize()
     QCOMPARE(screenText(terminal), (QStringList{u"012345"_s, u"6789ab"_s, {}}));
     terminal.resize({12, 3, 10, 20});
     QCOMPARE(screenText(terminal), (QStringList{u"0123456789ab"_s, {}, {}}));
+}
+
+void TerminalTest::showsImages()
+{
+    Terminal terminal(withImages(20, 5));
+    // Two pixels, twice as wide as they are high, over four cells; then one
+    // with alpha, under the text.
+    terminal.write("\x1b[2;3H" + graphics("a=T,i=1,f=24,s=2,v=1,c=4,r=1,X=5", "rgbRGB"));
+    terminal.write("\x1b[1;1H" + graphics("a=T,i=2,f=32,s=1,v=1,z=-1", "rgba"));
+    const Frame frame = terminal.frame();
+    QCOMPARE(frame.images.size(), 2);
+    const PlacedImage& below = frame.images.at(0);
+    QCOMPARE(below.layer, ImageLayer::BelowText);
+    QVERIFY(below.image->alpha);
+    QCOMPARE(below.image->pixels, "rgba"_ba);
+    QCOMPARE(below.target, QRectF(0, 0, 1, 1));
+    const PlacedImage& above = frame.images.at(1);
+    QCOMPARE(above.layer, ImageLayer::AboveText);
+    QCOMPARE(above.image->size, QSize(2, 1));
+    QCOMPARE(above.image->pixels, "rgbRGB"_ba);
+    QCOMPARE(above.source, QRect(0, 0, 2, 1));
+    QCOMPARE(above.target.topLeft(), QPointF(25, 20));
+    terminal.resize({20, 5, 12, 24}); // Another font.
+    QCOMPARE(terminal.frame().images.at(1).target.top(), 24.);
+    terminal.resize({20, 5, 10, 20});
+
+    terminal.write(graphics("a=d,d=I,i=1"));
+    QCOMPARE(terminal.frame().images.size(), 1);
+    QCOMPARE(frame.images.at(1).image->pixels, "rgbRGB"_ba); // An earlier frame keeps its own.
+}
+
+void TerminalTest::movesImagesWithTheText()
+{
+    Terminal terminal(withImages(20, 3));
+    terminal.write(graphics("a=T,i=1,f=24,s=1,v=1,c=2,r=2,C=1", "rgb"));
+    const std::shared_ptr<const Image> image = terminal.frame().images.at(0).image;
+    terminal.write("\x1b[3;1H\n");
+    const Frame scrolled = terminal.frame();
+    QCOMPARE(scrolled.images.size(), 1);
+    QCOMPARE(scrolled.images.at(0).image, image);
+    QCOMPARE(scrolled.images.at(0).target.top(), -20.);
+    terminal.write("\n\n");
+    QVERIFY(terminal.frame().images.isEmpty());
+    terminal.scrollToRow(0);
+    QCOMPARE(terminal.frame().images.at(0).target.top(), 0.);
+
+    // Part of an image that belongs to a cell, which is no text to be seen.
+    Terminal other(withImages(20, 3));
+    other.write(graphics("a=T,U=1,i=1,f=24,s=1,v=1,c=1,r=1", "rgb") + "\x1b[38;5;1m"
+                   + u"\U0010eeee\u0305\u0305x"_s.toUtf8());
+    const Frame placed = other.frame();
+    QCOMPARE(rowText(placed, 0), u" x"_s);
+    QCOMPARE(placed.images.size(), 1);
+    QCOMPARE(placed.images.at(0).layer, ImageLayer::BelowText);
+}
+
+void TerminalTest::playsAnimatedImages()
+{
+    Terminal terminal(withImages(20, 5));
+    terminal.write(graphics("a=T,i=1,f=24,s=1,v=1", "rgb"));
+    QCOMPARE(terminal.frame().nextImageMs, -1);
+    terminal.write(graphics("a=f,i=1,f=24,s=1,v=1,z=10", "RGB") + graphics("a=a,i=1,r=1,z=10") + graphics("a=a,i=1,s=3,v=1"));
+    QVERIFY(terminal.frame().nextImageMs >= 0);
+    QTRY_VERIFY(terminal.frame().images.at(0).image->pixels.startsWith("RGB"));
+    QTRY_VERIFY(terminal.frame().images.at(0).image->pixels.startsWith("rgb"));
+    // A program that draws the next picture keeps this one as it is.
+    terminal.write("\x1b[?2026h");
+    QCOMPARE(terminal.frame().nextImageMs, -1);
+}
+
+void TerminalTest::takesOnlyImagesThatAreSent()
+{
+    QTemporaryFile file(QDir::tempPath() + u"/tty-graphics-protocol-XXXXXX"_s);
+    QVERIFY(file.open());
+    file.write("rgb");
+    file.flush();
+    QByteArray sent;
+    Events events;
+    events.output = [&](QByteArrayView bytes) { sent += bytes; };
+    Terminal terminal(withImages(20, 5), events);
+    terminal.write(graphics("a=q,i=1,f=24,s=1,v=1", "rgb"));
+    QVERIFY(sent.contains("OK"));
+    // The names of files would be those of this computer, whoever sends them.
+    for (const char* medium : {"f", "t"}) {
+        sent.clear();
+        terminal.write(graphics("a=T,i=2,f=24,s=1,v=1,t="_ba + medium, file.fileName().toUtf8()));
+        QVERIFY(!sent.isEmpty() && !sent.contains("OK"));
+    }
+    QVERIFY(terminal.frame().images.isEmpty());
+    QVERIFY(QFile::exists(file.fileName()));
 }
 
 void TerminalTest::reportsEvents()
@@ -597,7 +704,7 @@ void TerminalTest::answersQueries()
     QCOMPARE(answer("\x1b[?996n"), "\x1b[?997;1n"_ba);
     // A title a program sets must not come back as if it had been typed.
     QCOMPARE(answer("\x1b]0;rm -rf\x07\x1b[21t"), QByteArray());
-    // Images are not drawn, so asking for them must not be answered with yes.
+    // Images are not allowed, so asking for them must not be answered with yes.
     QVERIFY(!answer("\x1b_Gi=1,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\").contains("OK"));
 
     terminal.write("\x1b[?2031h");

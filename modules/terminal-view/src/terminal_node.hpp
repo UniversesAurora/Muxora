@@ -3,8 +3,11 @@
 #include "link_finder.hpp"
 #include "row_builder.hpp"
 
+#include <QQuickWindow>
 #include <QSGGeometryNode>
+#include <QSGImageNode>
 #include <QSGTransformNode>
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -33,7 +36,7 @@ struct Picture {
 // scrolls and is rebuilt only when the row changed.
 class TerminalNode final : public QSGNode {
 public:
-    explicit TerminalNode(std::shared_ptr<GlyphAtlas> atlas);
+    TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atlas);
 
     void update(const Picture& picture);
     [[nodiscard]] const std::shared_ptr<GlyphAtlas>& atlas() const { return atlas_; }
@@ -54,16 +57,33 @@ private:
         QPointF position_;
     };
 
+    // Pictures of one layer, clipped to the cells.
+    class Images final : public QSGNode {
+    public:
+        void clear();
+    };
+    struct Texture {
+        std::shared_ptr<const terminal_core::Image> image;
+        std::unique_ptr<QSGTexture> texture;
+    };
+
+    void updateImages(const Picture& picture);
     void updateRows(const Picture& picture);
     void updateCursor(const Picture& picture);
     void updateLink(const Picture& picture);
 
+    QQuickWindow* window_;
     std::shared_ptr<GlyphAtlas> atlas_;
     CellMaterial material_;
     GlyphAtlas::Face face_;
     RowColors colors_;
     bool blinkOn_ = true;
     std::unique_ptr<Layer> background_;
+    std::vector<Texture> textures_;
+    std::array<Images, 3> images_; // By ImageLayer.
+    // Only while a picture lies between them and the text: otherwise each row
+    // draws its own.
+    std::vector<std::unique_ptr<Layer>> backgrounds_;
     std::vector<std::unique_ptr<Layer>> rows_;
     std::unique_ptr<Layer> link_;
     std::unique_ptr<Layer> cursor_;

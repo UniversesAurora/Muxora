@@ -47,15 +47,28 @@ void TerminalNode::Layer::moveTo(const QPointF& position)
     setMatrix(matrix);
 }
 
-TerminalNode::TerminalNode(std::shared_ptr<GlyphAtlas> atlas)
-    : atlas_(std::move(atlas))
+void TerminalNode::Images::clear()
+{
+    while (QSGNode* child = firstChild()) {
+        removeChildNode(child);
+        delete child;
+    }
+}
+
+TerminalNode::TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atlas)
+    : window_(window)
+    , atlas_(std::move(atlas))
     , material_(atlas_)
     , background_(std::make_unique<Layer>(&material_))
     , link_(std::make_unique<Layer>(&material_))
     , cursor_(std::make_unique<Layer>(&material_))
     , composition_(std::make_unique<Layer>(&material_))
 {
+    for (Images& images : images_)
+        images.setFlag(OwnedByParent, false);
     appendChildNode(background_.get());
+    for (Images& images : images_)
+        appendChildNode(&images);
     appendChildNode(link_.get());
     appendChildNode(cursor_.get());
     appendChildNode(composition_.get());
@@ -73,6 +86,7 @@ void TerminalNode::update(const Picture& picture)
     colors_ = picture.colors;
     blinkOn_ = picture.blinkOn;
 
+    updateImages(picture);
     updateRows(picture);
     updateLink(picture);
     updateCursor(picture);
@@ -84,8 +98,56 @@ void TerminalNode::update(const Picture& picture)
     background_->setVertices(background.vertices());
 }
 
+void TerminalNode::updateImages(const Picture& picture)
+{
+    for (Images& images : images_)
+        images.clear();
+    std::vector<Texture> previous = std::exchange(textures_, {});
+    const CellMetrics& metrics = face_.metrics;
+    const qreal ratio = face_.devicePixelRatio;
+    const QRectF cells(0, 0, picture.frame.columns * metrics.width, picture.frame.rows.size() * metrics.height);
+    for (const terminal_core::PlacedImage& placed : picture.frame.images) {
+        const QRectF shown = placed.target & cells;
+        if (shown.isEmpty())
+            continue;
+        const auto of = [&placed](const Texture& texture) { return texture.image == placed.image; };
+        auto texture = std::ranges::find_if(textures_, of);
+        if (texture == textures_.end()) {
+            if (const auto old = std::ranges::find_if(previous, of); old != previous.end()) {
+                textures_.push_back(std::move(*old));
+                previous.erase(old);
+            } else {
+                const terminal_core::Image& image = *placed.image;
+                const QImage pixels(reinterpret_cast<const uchar*>(image.pixels.constData()), image.size.width(), image.size.height(),
+                                    qsizetype(image.size.width()) * (image.alpha ? 4 : 3),
+                                    image.alpha ? QImage::Format_RGBA8888 : QImage::Format_RGB888);
+                textures_.push_back({placed.image, std::unique_ptr<QSGTexture>(window_->createTextureFromImage(pixels, QQuickWindow::TextureHasMipmaps))});
+            }
+            texture = std::prev(textures_.end());
+        }
+        const qreal across = placed.source.width() / placed.target.width();
+        const qreal down = placed.source.height() / placed.target.height();
+        QSGImageNode* node = window_->createImageNode();
+        node->setTexture(texture->texture.get());
+        node->setFiltering(QSGTexture::Linear);
+        node->setMipmapFiltering(QSGTexture::Linear); // Photos are often shown much smaller.
+        node->setRect(QRectF(picture.origin + shown.topLeft() / ratio, shown.size() / ratio));
+        node->setSourceRect(QRectF(placed.source.x() + (shown.x() - placed.target.x()) * across,
+                                   placed.source.y() + (shown.y() - placed.target.y()) * down,
+                                   shown.width() * across, shown.height() * down));
+        images_[size_t(placed.layer)].appendChildNode(node);
+    }
+}
+
 void TerminalNode::updateRows(const Picture& picture)
 {
+    constexpr auto belowText = size_t(terminal_core::ImageLayer::BelowText);
+    const bool apart = images_[belowText].firstChild() != nullptr;
+    if (apart != !backgrounds_.empty()) {
+        for (const auto& layer : rows_)
+            layer->row.reset();
+        backgrounds_.clear();
+    }
     const auto& wanted = picture.frame.rows;
     std::vector<std::unique_ptr<Layer>> previous = std::exchange(rows_, {});
     rows_.resize(size_t(wanted.size()));
@@ -116,15 +178,31 @@ void TerminalNode::updateRows(const Picture& picture)
                 rows_[y] = std::move(*spare);
             } else {
                 rows_[y] = std::make_unique<Layer>(&material_);
-                insertChildNodeBefore(rows_[y].get(), link_.get());
+                insertChildNodeBefore(rows_[y].get(), &images_[size_t(terminal_core::ImageLayer::AboveText)]);
             }
             RowBuilder builder(*atlas_, face_, colors_);
-            builder.addRow(*wanted.at(qsizetype(y)), blinkOn_, cursorColumn);
+            if (apart)
+                builder.addTexts(*wanted.at(qsizetype(y)), blinkOn_, cursorColumn);
+            else
+                builder.addRow(*wanted.at(qsizetype(y)), blinkOn_, cursorColumn);
             rows_[y]->setVertices(builder.vertices());
             rows_[y]->row = wanted.at(qsizetype(y));
             rows_[y]->cursorColumn = cursorColumn;
         }
         rows_[y]->moveTo(picture.origin + QPointF(0, qreal(y) * rowHeight));
+    }
+    if (!apart)
+        return;
+    backgrounds_.resize(rows_.size());
+    for (size_t y = 0; y < rows_.size(); ++y) {
+        if (!backgrounds_[y]) {
+            backgrounds_[y] = std::make_unique<Layer>(&material_);
+            insertChildNodeBefore(backgrounds_[y].get(), &images_[belowText]);
+        }
+        RowBuilder builder(*atlas_, face_, colors_);
+        builder.addBackgrounds(*wanted.at(qsizetype(y)));
+        backgrounds_[y]->setVertices(builder.vertices());
+        backgrounds_[y]->moveTo(picture.origin + QPointF(0, qreal(y) * rowHeight));
     }
 }
 
