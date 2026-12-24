@@ -20,6 +20,7 @@ private slots:
     void showsWhatIsBehindItsNewPlace_data();
     void showsWhatIsBehindItsNewPlace();
     void liesOverOtherGlass();
+    void letsThroughWhatItsBackdropDoesNotCover();
     void backdropIsOnlyUsedByVisibleGlass();
     void groupDrawsItsMembersWhereTheyAre();
     void groupOutlivesItsMembersAndTheBackdrop();
@@ -120,6 +121,14 @@ void GlassTest::liesOverOtherGlass()
     // Reaches the upper glass through the lower one.
     item("left")->setProperty("color", QColor(Qt::blue));
     QVERIFY(isBlue(at(view_.get(), {100, 100})));
+}
+
+void GlassTest::letsThroughWhatItsBackdropDoesNotCover()
+{
+    load(R"(
+    GlassBackdrop { id: empty; anchors.fill: parent }
+    Glass { x: 50; y: 50; width: 100; height: 100; radius: 20; backdrop: empty })");
+    QVERIFY(isRed(at(view_.get(), {100, 100})));
 }
 
 void GlassTest::backdropIsOnlyUsedByVisibleGlass()

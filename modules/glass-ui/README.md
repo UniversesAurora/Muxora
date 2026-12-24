@@ -23,6 +23,7 @@ Glass {                      // 玻璃放在它外面、上面
 - `material` 选材质，名字和用途见 [`GlassMaterial`](src/material/glass_recipe.hpp)。`opaqueness` 对应系统设置里 Liquid Glass 的滑杆，0 最透。`tint` 给玻璃本身上色，`formed` 从 0 到 1 让玻璃从背景里长出来。
 - `GlassBackdrop` 可以套着用：里面放玻璃，外面再放一层，就是玻璃叠玻璃。
 - 靠近时要融到一起的几块玻璃设同一个 `group: GlassGroup`，由它一次画出来，`spacing` 是开始互相吸引的距离。最多 8 块。
+- 背景里没画东西的地方，玻璃是半透明的一层，照样看得见更后面的内容。
 - 玻璃和它的背景必须在同一个窗口里，中间不能隔着 `layer.enabled`：隔着就找不到玻璃在背景的哪个位置。
 
 ## 怎么画

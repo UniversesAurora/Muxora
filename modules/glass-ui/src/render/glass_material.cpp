@@ -9,7 +9,7 @@ namespace glass_ui {
 namespace {
 
 constexpr int matrixSize = 64;
-static_assert(sizeof(GlassUniforms) == (30 + 2 * GlassNode::mostShapes) * 16);
+static_assert(sizeof(GlassUniforms) == (31 + 2 * GlassNode::mostShapes) * 16);
 
 class GlassShader final : public QSGMaterialShader {
 public:
@@ -35,6 +35,25 @@ public:
         *texture = binding == 1 ? glass->source : glass->levels;
     }
 };
+
+// The backdrop may be transparent, as the one of a knob that only has its
+// track in it. What shows through there cannot be bent, but it still gets the
+// tone of the face: this color over it does about the same.
+QVector4D blankGlass(const GlassRecipe& glass, const QColor& tint)
+{
+    const double keep = 1 - glass.faceFill.alphaF();
+    const double slope = std::lerp(1.0, keep * (glass.faceWhite - glass.faceBlack), glass.faceOpacity);
+    std::array<double, 3> color;
+    const std::array fills{glass.faceFill.redF(), glass.faceFill.greenF(), glass.faceFill.blueF()};
+    double opacity = 1 - slope;
+    for (size_t channel = 0; channel < 3; ++channel) {
+        color[channel] = glass.faceOpacity * (keep * glass.faceBlack + (1 - keep) * fills[channel]);
+        opacity = std::max(opacity, color[channel]);
+    }
+    const double share = tint.alphaF();
+    const auto tinted = [&](size_t channel, double value) { return float(std::lerp(color[channel], value, share)); };
+    return {tinted(0, tint.redF()), tinted(1, tint.greenF()), tinted(2, tint.blueF()), float(std::lerp(opacity, 1.0, share))};
+}
 
 float cosine(double angle) { return float(std::cos(angle)); }
 
@@ -87,6 +106,7 @@ void GlassSurfaceMaterial::setLook(const GlassLook& look, double pixelRatio)
     uniforms.highlightMatrix = glass.highlightMatrix;
     const bool tinted = look.tint.alpha() > 0;
     uniforms.tint = tinted ? tintMatrix(look.tint, look.dark) : ColorMatrix{};
+    uniforms.blank = blankGlass(glass, look.tint);
     uniforms.effects = vector(tinted ? look.tint.alphaF() : 0, glass.aberrationAmount, glass.aberrationHeight, 1);
 }
 

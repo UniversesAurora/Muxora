@@ -32,6 +32,7 @@ struct GlassUniforms {
     QVector4D effects;
     QVector4D light;
     QVector4D lightStyle;
+    QVector4D blank;
     std::array<QVector4D, 2 * GlassNode::mostShapes> shapes;
 };
 

@@ -159,7 +159,8 @@ vec3 faceTone(vec3 color)
     return apply(face, color);
 }
 
-vec3 faceColor(float distance, vec2 normal)
+// `solid` tells how much there is behind.
+vec3 faceColor(float distance, vec2 normal, out float solid)
 {
     float depth = -distance;
     float inner = bend(depth, refraction.x, refraction.y);
@@ -173,6 +174,7 @@ vec3 faceColor(float distance, vec2 normal)
     } else {
         color = straight(behind(bent, level));
     }
+    solid = behind(bent, level).a;
 
     if (fill.x + fill.y + fill.z > 0.0) {
         vec3 soft = straight(behind(position, levelOf(outer.w)));
@@ -271,8 +273,9 @@ void main()
     if (coverage < 1.0 && shadow.w > 0.0)
         color.a = shadow.w * falloff(field(position - shadow.xy).x / shadow.z);
     if (coverage > 0.0) {
-        vec3 below = faceColor(distance, here.yz);
-        color = mix(color, vec4(below, 1.0), coverage);
+        float solid;
+        vec3 below = faceColor(distance, here.yz, solid);
+        color = mix(color, mix(blank, vec4(below, 1.0), solid), coverage);
     }
     float dark = ringOpacity(coverage);
     color = vec4(color.rgb * (1.0 - dark), color.a + (1.0 - color.a) * dark);
@@ -280,11 +283,15 @@ void main()
     float outline = rimOpacity(distance, width, here.yz, coverage);
     if (outline > small) {
         // Outside the glass the line is made of what is behind it.
-        vec3 plain = straight(textureLod(source, sourcePoint(position), 0.0));
+        vec4 there = textureLod(source, sourcePoint(position), 0.0);
+        vec3 plain = straight(there);
         vec3 toned = mix(plain, faceTone(plain), faceStyle.x * outline);
-        vec3 full = (toned * (1.0 - color.a) + color.rgb) * exp(2.0 * rim.z * outline);
+        float darker = exp(2.0 * rim.z * outline);
+        vec3 full = (toned * (1.0 - color.a) + color.rgb) * darker;
         float alpha = color.a + (1.0 - color.a) * outline;
-        color = vec4(full - (1.0 - alpha) * plain, alpha);
+        // Where nothing is, only the darkening is left.
+        color = mix(vec4(color.rgb * darker, 1.0 - (1.0 - color.a) * darker),
+                    vec4(full - (1.0 - alpha) * plain, alpha), there.a);
     }
     if (coverage > 0.0) {
         float bright = highlightOpacity(distance, width, here.yz);
@@ -293,7 +300,9 @@ void main()
             glass = mix(glass, saturate(apply(highlightMatrix, glass)), bright);
         if (lightStyle.x + lightStyle.y > 0.0)
             glass = mix(glass, lit(glass), coverage);
-        color.rgb = glass * color.a;
+        // Nothing to brighten: as light over whatever shows through.
+        float light = bright * max(highlightMatrix[0].w, 0.0) * (1.0 - color.a);
+        color = vec4(glass * color.a + light, color.a + light);
     }
     fragColor = vec4(clamp(color.rgb, vec3(0.0), vec3(color.a)), color.a) * detail.z;
 }
