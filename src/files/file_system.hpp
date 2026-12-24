@@ -33,6 +33,8 @@ struct FileInfo {
     std::optional<quint32> permissions; // As chmod has them. None on Windows.
     std::optional<quint32> user;
     std::optional<quint32> group;
+    QString userName; // Empty where only the number is known.
+    QString groupName;
 };
 
 struct FileError {
@@ -59,7 +61,7 @@ public:
     virtual std::optional<FileInfo> info(FileError* error) = 0;
     // Waits until everything is there and closes the file.
     virtual bool finish(FileError* error) = 0;
-    // Everything before is there for certain, whatever happened after.
+    // Up to where the file is there for certain, whatever happened after.
     [[nodiscard]] virtual quint64 written() const = 0;
 };
 
@@ -71,6 +73,8 @@ public:
 
     virtual ~FileSystem() = default;
 
+    // What to call something here that has this name elsewhere.
+    [[nodiscard]] virtual QByteArray nameFor(const QByteArray& name) const { return name; }
     // Where relative paths start.
     virtual std::optional<FilePath> home(FileError* error) = 0;
     // Without "." and "..", links resolved.
@@ -95,6 +99,9 @@ public:
     virtual bool setPermissions(const FilePath& path, quint32 permissions, FileError* error) = 0;
     virtual bool setModified(const FilePath& path, qint64 seconds, FileError* error) = 0;
     virtual std::optional<quint64> freeSpace(const FilePath& directory, FileError* error) = 0;
+
+    // Whoever waits gets an error soon, and it is of no use any more.
+    virtual void abort() {}
 };
 
 } // namespace muxora

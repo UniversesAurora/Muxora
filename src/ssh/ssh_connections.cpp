@@ -92,6 +92,8 @@ Use open(const SshTarget& target, const SshConnection::Login& login, SshError* e
     entry = entries.insert(entries.end(), Entry{target, config, {}, attempt, passes});
     lock.unlock();
     std::shared_ptr<SshConnection> connection = SshConnection::open(target, config, login, passes, &attempt->error, &attempt->declined);
+    if (connection)
+        connection->serve();
     *error = attempt->error;
     if (connection && passes)
         forwards = std::shared_ptr<void>(connection.get(), [connection](void*) { connection->stopForwards(); });

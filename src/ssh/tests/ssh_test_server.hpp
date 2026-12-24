@@ -25,6 +25,8 @@ public:
         bool nobody = false;  // Hangs up on everyone, like a server that is full.
         Commands commands = Commands::Refuse;
         int shells = 0; // On one connection at a time; none: as many as there are.
+        QString files; // The directory that its files are in; none: no SFTP.
+        bool posixRename = false;
     };
 
     // The host key file is made when it is missing.
@@ -35,6 +37,8 @@ public:
     [[nodiscard]] int logins() const { return logins_; }
     [[nodiscard]] int connections() const { return open_; } // Now.
     [[nodiscard]] int forwards() const { return forwards_; }
+    [[nodiscard]] int filesOpen() const { return filesOpen_; } // And directories.
+    void stopAnswering() { silent_ = true; } // About files.
     // Whether the other end is still there, which it asks at times. The answer
     // to that takes a moment.
     [[nodiscard]] int checks() const { return checks_; }
@@ -49,6 +53,8 @@ private:
     std::atomic<int> logins_ = 0;
     std::atomic<int> open_ = 0;
     std::atomic<int> forwards_ = 0;
+    std::atomic<int> filesOpen_ = 0;
+    std::atomic<bool> silent_ = false;
     std::atomic<int> checks_ = 0;
     std::vector<std::thread> connections_;
     std::thread listener_;

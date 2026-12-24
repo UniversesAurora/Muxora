@@ -133,8 +133,7 @@ SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）�
 
 按 [文件浏览与传输设计](../design/file-transfer-design.md) 做，代码在 `src/files/`，用到 libssh 的部分在 `src/ssh/`。
 
-- **7.7a 文件系统**：接口 `src/files/file_system.hpp`、本机和 SFTP 两个实现、同一组测试跑两边。
-- **7.7b 连接**：设计 §2，每台服务器一组连接，需要问用户时退回共用。
+- **7.7b 连接**：设计 §2，每台服务器一组连接，需要问用户时退回共用。`src/files/local_files.hpp` 和 `src/ssh/sftp_files.hpp` 已经能读写本机的文件和（用一条单独的连接）服务器上的文件，还没有使用者。
 - **7.7c 传输**：设计 §3，单个文件和目录。
 - **7.7d 队列**：设计 §4。
 - **7.7e 面板**：列表模型和命令（设计 §5），替换占位的文件浏览和传输队列；目录跟随终端；从资源管理器拖入。只求能用，三种呈现的样子等新界面。

@@ -71,6 +71,8 @@ struct Moved {
 [[nodiscard]] Moved writeSocket(Socket::Handle socket, const char* bytes, int size);
 // Nothing more is going to be written.
 void endWriting(Socket::Handle socket);
+// Whoever waits for it, on any thread, sees that it is over.
+void endSocket(Socket::Handle socket);
 
 // Waits until the socket can be read, or also written.
 void waitForSocket(Socket::Handle socket, bool write, int milliseconds);

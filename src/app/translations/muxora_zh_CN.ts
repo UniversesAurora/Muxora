@@ -1550,6 +1550,26 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>和 %1 的连接断开了。</translation>
     </message>
     <message>
+        <source>It does not exist.</source>
+        <translation>不存在。</translation>
+    </message>
+    <message>
+        <source>The server does not permit it.</source>
+        <translation>服务器不允许这样做。</translation>
+    </message>
+    <message>
+        <source>It exists already.</source>
+        <translation>已经存在。</translation>
+    </message>
+    <message>
+        <source>The server cannot do that.</source>
+        <translation>服务器不支持这个操作。</translation>
+    </message>
+    <message>
+        <source>The server does not give access to files: %1</source>
+        <translation>服务器不提供文件访问：%1</translation>
+    </message>
+    <message>
         <source>The configuration file exceeds the 1 MiB limit.</source>
         <translation>配置文件超过 1 MiB 限制。</translation>
     </message>
@@ -1734,6 +1754,18 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Color scheme “%1”: “%2” is not known or no color such as #1e90ff.</source>
         <translation>配色方案“%1”：“%2”不认识，或者不是 #1e90ff 这样的颜色。</translation>
+    </message>
+    <message>
+        <source>There is a folder with this name.</source>
+        <translation>已有同名的文件夹。</translation>
+    </message>
+    <message>
+        <source>The file was changed while it was read.</source>
+        <translation>读取过程中文件被修改了。</translation>
+    </message>
+    <message>
+        <source>A folder cannot be copied into itself.</source>
+        <translation>不能把文件夹复制到它自己里面。</translation>
     </message>
 </context>
 <context>

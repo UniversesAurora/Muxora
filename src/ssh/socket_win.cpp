@@ -258,6 +258,11 @@ void endWriting(Socket::Handle socket)
     shutdown(socket, SD_SEND);
 }
 
+void endSocket(Socket::Handle socket)
+{
+    shutdown(socket, SD_BOTH);
+}
+
 void waitForSocket(Socket::Handle socket, bool write, int milliseconds)
 {
     WSAPOLLFD state{socket, SHORT(write ? POLLIN | POLLOUT : POLLIN), 0};

@@ -1552,6 +1552,26 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>The connection to %1 was lost.</translation>
     </message>
     <message>
+        <source>It does not exist.</source>
+        <translation>It does not exist.</translation>
+    </message>
+    <message>
+        <source>The server does not permit it.</source>
+        <translation>The server does not permit it.</translation>
+    </message>
+    <message>
+        <source>It exists already.</source>
+        <translation>It exists already.</translation>
+    </message>
+    <message>
+        <source>The server cannot do that.</source>
+        <translation>The server cannot do that.</translation>
+    </message>
+    <message>
+        <source>The server does not give access to files: %1</source>
+        <translation>The server does not give access to files: %1</translation>
+    </message>
+    <message>
         <source>The configuration file exceeds the 1 MiB limit.</source>
         <translation>The configuration file exceeds the 1 MiB limit.</translation>
     </message>
@@ -1737,6 +1757,18 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Color scheme “%1”: “%2” is not known or no color such as #1e90ff.</source>
         <translation>Color scheme “%1”: “%2” is not known or no color such as #1e90ff.</translation>
+    </message>
+    <message>
+        <source>There is a folder with this name.</source>
+        <translation>There is a folder with this name.</translation>
+    </message>
+    <message>
+        <source>The file was changed while it was read.</source>
+        <translation>The file was changed while it was read.</translation>
+    </message>
+    <message>
+        <source>A folder cannot be copied into itself.</source>
+        <translation>A folder cannot be copied into itself.</translation>
     </message>
 </context>
 <context>

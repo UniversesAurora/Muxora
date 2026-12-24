@@ -44,10 +44,13 @@ public:
 
     // Connects and logs in, however long that takes. Null, with an error
     // unless it was stopped, when it does not get there. Most want one from
-    // ssh_connections instead.
+    // ssh_connections instead. Until serve(), only the caller uses it.
     [[nodiscard]] static std::shared_ptr<SshConnection> open(const SshTarget& target, const SshConfig& config,
                                                              const Login& login, bool forwards, SshError* error,
                                                              bool* declined);
+
+    // Hands it to a loop, for others to use.
+    void serve();
 
     [[nodiscard]] const QString& name() const { return name_; }
     [[nodiscard]] const SshConfig& config() const { return config_; }
@@ -105,7 +108,6 @@ private:
     bool askToTrust(const Login& login, const QString& fingerprint) const;
     void takeForwardedClients();
     bool startForwards(const Login& login, QString* error);
-    void serve();
     void checkThatItAnswers();
 
     ssh_session session_ = nullptr;

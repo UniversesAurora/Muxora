@@ -110,7 +110,6 @@ std::shared_ptr<SshConnection> SshConnection::open(const SshTarget& target, cons
             connection->takeForwardedClients();
             if (forwards && !connection->startForwards(login, &error->text))
                 return nullptr;
-            connection->serve();
             return connection;
         }
         *declined = proof.declined();

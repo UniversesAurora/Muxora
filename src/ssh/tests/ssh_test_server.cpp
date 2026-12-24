@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: MIT
 #include "ssh_test_server.hpp"
 
+#include "files/local_files.hpp"
 #include "ssh/socket.hpp"
 
+#include <QDataStream>
+#include <QDir>
 #include <QFile>
+#include <QHash>
+#include <QtEndian>
 
 #include <algorithm>
 #include <chrono>
 #include <libssh/libssh.h>
 #include <libssh/callbacks.h>
 #include <libssh/server.h>
+#ifndef WITH_SERVER
+#define WITH_SERVER
+#endif
+#include <libssh/sftp.h>
 #include <list>
+#include <memory>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -32,6 +42,306 @@ void say(ssh_channel channel, const QByteArray& text)
 {
     ssh_channel_write(channel, text.constData(), uint32_t(text.size()));
 }
+
+using namespace muxora;
+using namespace Qt::StringLiterals;
+
+class FileChannel {
+public:
+    FileChannel(ssh_session session, ssh_channel channel, const SshTestServer::Accepts& accepts, std::atomic<int>& count)
+        : channel_(channel), sftp_(sftp_server_new(session, channel)), accepts_(accepts), count_(count)
+    {
+        callbacks_.userdata = this;
+        // libssh shows the entire unread buffer. Leave it there for
+        // sftp_get_client_message, which waits for a whole packet.
+        callbacks_.channel_data_function = [](ssh_session, ssh_channel, void* data, uint32_t length, int stderrData, void* self) {
+            if (stderrData)
+                return int(length);
+            auto& ready = static_cast<FileChannel*>(self)->ready_;
+            ready = 0;
+            const char* bytes = static_cast<const char*>(data);
+            while (length >= 4) {
+                const auto size = qFromBigEndian<quint32>(bytes);
+                if (size > length - 4)
+                    break;
+                ++ready;
+                bytes += 4 + size;
+                length -= 4 + size;
+            }
+            return 0;
+        };
+        ssh_callbacks_init(&callbacks_);
+        ssh_set_channel_callbacks(channel_, &callbacks_);
+    }
+
+    ~FileChannel()
+    {
+        ssh_remove_channel_callbacks(channel_, &callbacks_);
+        sftp_server_free(sftp_);
+        count_ -= int(handles_.size());
+    }
+
+    void serve()
+    {
+        while (ready_ > 0) {
+            --ready_;
+            auto message = sftp_get_client_message(sftp_);
+            if (!message) {
+                ssh_channel_close(channel_);
+                return;
+            }
+            answer(message);
+            sftp_client_message_free(message);
+        }
+    }
+
+private:
+    struct Handle {
+        FilePath path;
+        QFile file;
+        QList<FileInfo> entries;
+    };
+
+    FilePath local(QByteArray name) const
+    {
+        // Keep ordinary names readable by the test. Escape invalid UTF-8
+        // and the escape marker itself on disk only.
+        QString path = accepts_.files;
+        for (const auto& part : name.split('/')) {
+            if (part.isEmpty() || part == ".")
+                continue;
+            if (part == "..") {
+                if (path != accepts_.files)
+                    path.truncate(path.lastIndexOf(u'/'));
+                continue;
+            }
+            path += u'/';
+            if (!part.isValidUtf8() || part.startsWith('%') || part.contains('\\') || part.contains(':')
+                || part.endsWith('.') || part.endsWith(' '))
+                path += u'%' + QString::fromLatin1(part.toHex());
+            else
+                path += QString::fromUtf8(part);
+        }
+        return LocalFiles::path(path);
+    }
+
+    static QByteArray original(const QByteArray& name)
+    {
+        return name.startsWith('%') ? QByteArray::fromHex(name.mid(1)) : name;
+    }
+
+    sftp_attributes_struct attributes(const FileInfo& info, const FilePath& file) const
+    {
+        sftp_attributes_struct attr{};
+        attr.flags = SSH_FILEXFER_ATTR_SIZE | SSH_FILEXFER_ATTR_PERMISSIONS | SSH_FILEXFER_ATTR_ACMODTIME;
+        attr.size = info.size;
+        attr.atime = attr.mtime = uint32_t(info.modified.value_or(0));
+        const bool directory = info.kind == FileInfo::Kind::Directory;
+        attr.permissions = modes_.value(file.bytes, directory ? 0755 : 0644);
+        attr.permissions |= directory ? SSH_S_IFDIR : info.kind == FileInfo::Kind::Link ? SSH_S_IFLNK : SSH_S_IFREG;
+        return attr;
+    }
+
+    void answer(sftp_client_message msg)
+    {
+        using Error = FileError::Kind;
+        FileError error;
+        const auto status = [msg](uint32_t value, const char* text = "") { return sftp_reply_status(msg, value, text); };
+        const auto done = [&](bool ok) {
+            if (ok)
+                return status(SSH_FX_OK);
+            const auto text = error.text.toUtf8();
+            switch (error.kind) {
+            case Error::NotFound: return status(SSH_FX_NO_SUCH_FILE, text.constData());
+            case Error::Exists: return status(SSH_FX_FILE_ALREADY_EXISTS, text.constData());
+            case Error::Denied: return status(SSH_FX_PERMISSION_DENIED, text.constData());
+            case Error::Unsupported: return status(SSH_FX_OP_UNSUPPORTED, text.constData());
+            default: return status(SSH_FX_FAILURE, text.constData());
+            }
+        };
+        auto* handle = msg->handle ? static_cast<Handle*>(sftp_handle(sftp_, msg->handle)) : nullptr;
+        if (msg->handle && !handle) {
+            status(SSH_FX_BAD_MESSAGE);
+            return;
+        }
+        const FilePath file = handle ? handle->path : msg->filename ? local(msg->filename) : FilePath{};
+        switch (msg->type) {
+        case SSH_FXP_INIT: {
+            // libssh's version reply always advertises POSIX rename.
+            sftp_->version = 3;
+            QByteArray packet;
+            QDataStream out(&packet, QIODevice::WriteOnly);
+            out << quint32(0) << quint8(SSH_FXP_VERSION) << quint32(3);
+            if (accepts_.posixRename)
+                out << QByteArray("posix-rename@openssh.com") << QByteArray("1");
+            qToBigEndian<quint32>(quint32(packet.size() - 4), packet.data());
+            say(channel_, packet);
+            break;
+        }
+        case SSH_FXP_REALPATH:
+        case SSH_FXP_READLINK: {
+            auto target = msg->type == SSH_FXP_REALPATH ? files_.resolve(file, &error) : files_.linkTarget(file, &error);
+            if (!target) {
+                done(false);
+                break;
+            }
+            const auto relative = QDir(accepts_.files).relativeFilePath(LocalFiles::native(*target));
+            QByteArray name = "/";
+            if (relative != u"."_s) {
+                auto parts = relative.toUtf8().split('/');
+                for (auto& part : parts)
+                    part = original(part);
+                name += parts.join('/');
+            }
+            sftp_reply_name(msg, name.constData(), nullptr);
+            break;
+        }
+        case SSH_FXP_OPENDIR:
+        case SSH_FXP_OPEN: {
+            auto& opened = handles_.emplace_back();
+            opened.path = file;
+            bool ok;
+            if (msg->type == SSH_FXP_OPENDIR) {
+                ok = files_.list(file, [&](QList<FileInfo> entries) {
+                    opened.entries.append(std::move(entries));
+                    return true;
+                }, &error);
+            } else {
+                opened.file.setFileName(LocalFiles::native(file));
+                QIODevice::OpenMode mode = QIODevice::Unbuffered;
+                mode |= msg->flags & SSH_FXF_WRITE ? QIODevice::ReadWrite : QIODevice::ReadOnly;
+                if (!(msg->flags & SSH_FXF_CREAT))
+                    mode |= QIODevice::ExistingOnly;
+                if (msg->flags & SSH_FXF_EXCL)
+                    mode |= QIODevice::NewOnly;
+                if (msg->flags & SSH_FXF_TRUNC)
+                    mode |= QIODevice::Truncate;
+                ok = opened.file.open(mode);
+                if (!ok) {
+                    if (files_.stat(file, false, &error))
+                        error = {msg->flags & SSH_FXF_EXCL ? Error::Exists : Error::Denied, opened.file.errorString()};
+                }
+            }
+            const auto id = ok ? sftp_handle_alloc(sftp_, &opened) : nullptr;
+            if (!id) {
+                handles_.pop_back();
+                done(false);
+                break;
+            }
+            ++count_;
+            sftp_reply_handle(msg, id);
+            ssh_string_free(id);
+            break;
+        }
+        case SSH_FXP_READDIR:
+            if (handle->entries.isEmpty()) {
+                status(SSH_FX_EOF);
+                break;
+            }
+            for (int i = 0; i < 16 && !handle->entries.isEmpty(); ++i) {
+                auto entry = handle->entries.takeFirst();
+                auto attr = attributes(entry, file.child(entry.name));
+                const auto name = original(entry.name);
+                sftp_reply_names_add(msg, name.constData(), name.constData(), &attr);
+            }
+            sftp_reply_names(msg);
+            break;
+        case SSH_FXP_STAT:
+        case SSH_FXP_LSTAT:
+        case SSH_FXP_FSTAT: {
+            auto info = files_.stat(file, msg->type != SSH_FXP_LSTAT, &error);
+            if (!info) {
+                done(false);
+                break;
+            }
+            auto attr = attributes(*info, file);
+            if (handle && handle->file.isOpen())
+                attr.size = handle->file.size();
+            sftp_reply_attr(msg, &attr);
+            break;
+        }
+        case SSH_FXP_SETSTAT:
+        case SSH_FXP_FSETSTAT: {
+            const auto attr = msg->attr;
+            bool ok = files_.stat(file, true, &error).has_value();
+            if (ok && (attr->flags & SSH_FILEXFER_ATTR_SIZE))
+                ok = handle ? handle->file.resize(attr->size) : QFile::resize(LocalFiles::native(file), attr->size);
+            if (ok && (attr->flags & SSH_FILEXFER_ATTR_ACMODTIME))
+                ok = files_.setModified(file, attr->mtime, &error);
+            if (ok && (attr->flags & SSH_FILEXFER_ATTR_PERMISSIONS))
+                modes_[file.bytes] = attr->permissions & 07777;
+            done(ok);
+            break;
+        }
+        case SSH_FXP_READ: {
+            QByteArray data(msg->len, Qt::Uninitialized);
+            const auto n = handle->file.seek(msg->offset) ? handle->file.read(data.data(), data.size()) : -1;
+            if (n > 0)
+                sftp_reply_data(msg, data.constData(), int(n));
+            else
+                status(n == 0 ? SSH_FX_EOF : SSH_FX_FAILURE);
+            break;
+        }
+        case SSH_FXP_WRITE: {
+            const auto size = qint64(ssh_string_len(msg->data));
+            done(handle->file.seek(msg->offset)
+                 && handle->file.write(static_cast<const char*>(ssh_string_data(msg->data)), size) == size);
+            break;
+        }
+        case SSH_FXP_CLOSE:
+            sftp_handle_remove(sftp_, handle);
+            handles_.remove_if([handle](const Handle& item) { return &item == handle; });
+            --count_;
+            status(SSH_FX_OK);
+            break;
+        case SSH_FXP_MKDIR:
+            done(files_.makeDirectory(file, &error));
+            break;
+        case SSH_FXP_RMDIR:
+        case SSH_FXP_REMOVE:
+            if (files_.remove(file, msg->type == SSH_FXP_RMDIR, &error)) {
+                modes_.remove(file.bytes);
+                status(SSH_FX_OK);
+            } else {
+                done(false);
+            }
+            break;
+        case SSH_FXP_SYMLINK:
+            done(files_.makeLink(file, local(sftp_client_message_get_data(msg)), &error));
+            break;
+        case SSH_FXP_EXTENDED:
+        case SSH_FXP_RENAME: {
+            const bool replace = msg->type == SSH_FXP_EXTENDED;
+            if (replace && (!accepts_.posixRename || QByteArray(msg->submessage) != "posix-rename@openssh.com")) {
+                status(SSH_FX_OP_UNSUPPORTED);
+                break;
+            }
+            const auto to = local(sftp_client_message_get_data(msg));
+            if (files_.rename(file, to, replace, &error)) {
+                modes_.remove(to.bytes);
+                if (modes_.contains(file.bytes))
+                    modes_[to.bytes] = modes_.take(file.bytes);
+                status(SSH_FX_OK);
+            } else {
+                done(false);
+            }
+            break;
+        }
+        default:
+            status(SSH_FX_OP_UNSUPPORTED);
+        }
+    }
+
+    ssh_channel channel_;
+    sftp_session sftp_;
+    const SshTestServer::Accepts& accepts_;
+    std::atomic<int>& count_;
+    ssh_channel_callbacks_struct callbacks_{};
+    int ready_ = 0;
+    LocalFiles files_;
+    std::list<Handle> handles_;
+    QHash<QByteArray, quint32> modes_;
+};
 
 } // namespace
 
@@ -77,6 +387,7 @@ public:
             ssh_event_remove_session(event, session_);
             ssh_event_free(event);
         }
+        shells_.clear();
         ssh_disconnect(session_);
         ssh_free(session_);
         --server_.open_;
@@ -91,6 +402,7 @@ private:
         bool running = false;
         QByteArrayList environment;
         QByteArray line;
+        std::unique_ptr<FileChannel> files;
     };
     struct Forward {
         ssh_channel channel;
@@ -205,7 +517,17 @@ private:
             say(shell.channel, "welcome\r\n"); // As early as a server may.
             shell.running = true;
             break;
+        case SSH_CHANNEL_REQUEST_SUBSYSTEM:
+            if (accepts_.files.isEmpty() || QByteArray(ssh_message_channel_request_subsystem(message)) != "sftp")
+                return false;
+            shell.files = std::make_unique<FileChannel>(session_, shell.channel, accepts_, server_.filesOpen_);
+            break;
         case SSH_CHANNEL_REQUEST_EXEC:
+            if (!accepts_.files.isEmpty() && accepts_.commands != Commands::Run
+                && QByteArray(ssh_message_channel_request_command(message)) == "sftp-server") {
+                shell.files = std::make_unique<FileChannel>(session_, shell.channel, accepts_, server_.filesOpen_);
+                break;
+            }
             if (accepts_.commands == Commands::Refuse)
                 return false;
             if (accepts_.commands == Commands::HangUp) {
@@ -239,8 +561,14 @@ private:
     bool run(Shell& shell)
     {
         if (ssh_channel_is_closed(shell.channel) || ssh_channel_is_eof(shell.channel)) {
+            shell.files.reset();
             ssh_channel_free(shell.channel);
             return false;
+        }
+        if (shell.files) {
+            if (!server_.silent_)
+                shell.files->serve();
+            return true;
         }
         if (!shell.running)
             return true;
