@@ -2104,6 +2104,10 @@ This ends these programs.</translation>
         <translation>This host is not in the OpenSSH configuration any more.</translation>
     </message>
     <message>
+        <source>There is no tmux 1.8 or later on this server, so what runs here ends with the connection.</source>
+        <translation>There is no tmux 1.8 or later on this server, so what runs here ends with the connection.</translation>
+    </message>
+    <message>
         <source>Connect to %1</source>
         <translation>Connect to %1</translation>
     </message>
@@ -2122,10 +2126,6 @@ This ends these programs.</translation>
     <message>
         <source>This session was deleted.</source>
         <translation>This session was deleted.</translation>
-    </message>
-    <message>
-        <source>There is no tmux on this server, so what runs here ends with the connection.</source>
-        <translation>There is no tmux on this server, so what runs here ends with the connection.</translation>
     </message>
     <message>
         <source>This is not the address of a server: %1</source>

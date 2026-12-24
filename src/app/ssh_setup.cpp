@@ -244,7 +244,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
                                                    .asksForVariables = command.asks,
                                                    .reports = reports,
                                                    .tmuxSession = lasts ? u"muxora-"_s + pane.toString(QUuid::WithoutBraces).first(8) : QString(),
-                                                   .withoutTmux = QCoreApplication::translate("Muxora", "There is no tmux on this server, so what runs here ends with the connection.")});
+                                                   .withoutTmux = QCoreApplication::translate("Muxora", "There is no tmux 1.8 or later on this server, so what runs here ends with the connection.")});
             command.command = shell.command;
             command.mark = shell.mark;
         }

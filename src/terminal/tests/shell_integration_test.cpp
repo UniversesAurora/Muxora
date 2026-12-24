@@ -167,29 +167,32 @@ private slots:
 
     void runsInTmux_data()
     {
+        QTest::addColumn<QByteArray>("version");
         QTest::addColumn<bool>("there");
-        QTest::newRow("there") << true;
-        QTest::newRow("missing") << false;
+        QTest::newRow("there") << QByteArray("3.5a") << true;
+        QTest::newRow("too old") << QByteArray("1.7") << false;
+        QTest::newRow("missing") << QByteArray() << false;
     }
     // One that only says what it is told, and that only a login shell finds.
     void runsInTmux()
     {
+        QFETCH(QByteArray, version);
         QFETCH(bool, there);
         const auto profiles = detectProfiles(SystemProbe());
         const auto bash = std::ranges::find(profiles, u"git-bash"_s, &TerminalProfile::id);
         if (bash == profiles.end())
             QSKIP("Git Bash is not installed here.");
         const QTemporaryDir home;
-        QVERIFY(QDir(home.path()).mkpath(u"tools"_s) && QDir(home.path()).mkpath(u"work"_s));
+        QVERIFY(QDir(home.path()).mkpath(u"tools"_s) && QDir(home.path()).mkpath(u"@reports@"_s));
         const auto write = [&home](const QString& name, const QByteArray& text) {
             QFile file(home.filePath(name));
             QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) > 0);
         };
         write(u".bash_profile"_s, "PATH=~/tools:/usr/bin\necho hello\n");
-        if (there)
-            write(u"tools/tmux"_s, "#!/bin/sh\necho \"[$* in ${PWD##*/}]\"\n");
+        if (!version.isEmpty())
+            write(u"tools/tmux"_s, "#!/bin/sh\n[ \"$1\" = -V ] && echo tmux " + version + " || echo \"[$* in ${PWD##*/}]\"\n");
 
-        const RemoteShell shell = remoteShell({.directory = home.filePath(u"work"_s), .reports = false,
+        const RemoteShell shell = remoteShell({.directory = home.filePath(u"@reports@"_s), .reports = false,
                                                .tmuxSession = u"muxora-1"_s, .withoutTmux = u"It's not there!"_s});
         QProcess process;
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
@@ -201,9 +204,9 @@ private slots:
         process.closeWriteChannel();
         QVERIFY(process.waitForFinished());
         const QByteArray output = process.readAllStandardOutput();
-        QCOMPARE(output.contains("[new-session -A -s muxora-1 in work]"), there);
+        QCOMPARE(output.contains("[new-session -A -s muxora-1 in @reports@]"), there);
         QCOMPARE(output.contains("It's not there!"), !there);
-        QCOMPARE(output.contains("<work>"), !there);
+        QCOMPARE(output.contains("<@reports@>"), !there);
     }
 
     void leavesOtherProgramsAlone_data()

@@ -41,7 +41,10 @@ if [ @session@ ]; then
     # Where the shell of the user finds it, which on a Mac only a login shell does.
     muxora_tmux=$("$SHELL" -l -c 'command -v tmux' 2>/dev/null </dev/null | tail -n 1)
     if [ -x "$muxora_tmux" ]; then
-        exec "$muxora_tmux" new-session -A -s @session@
+        case $("$muxora_tmux" -V) in
+        "tmux 0."* | "tmux 1."[0-7]*) ;; # They know no -A.
+        *) exec "$muxora_tmux" new-session -A -s @session@ ;;
+        esac
     fi
     printf '%s\r\n' @missing@
 fi

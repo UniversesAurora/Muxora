@@ -35,9 +35,10 @@ RemoteShell remoteShell(const RemoteShellOptions& options)
         const bool usable = std::ranges::none_of(text, [](QChar c) { return c.category() == QChar::Other_Control; });
         return u'\'' + (usable ? text.replace(u'\'', u"'\\''"_s) : QString()) + u'\'';
     };
+    // The directory last, as it can have any name, also one of these.
     QString script = file(u"remote.sh"_s).replace(u"@mark@"_s, mark).replace(u"@asks@"_s, options.asksForVariables ? u"1"_s : QString())
                          .replace(u"@session@"_s, quoted(options.tmuxSession)).replace(u"@missing@"_s, quoted(options.withoutTmux))
-                         .replace(u"@directory@"_s, quoted(options.directory)).replace(u"@reports@"_s, options.reports ? u"1"_s : QString())
+                         .replace(u"@reports@"_s, options.reports ? u"1"_s : QString()).replace(u"@directory@"_s, quoted(options.directory))
         + unixShellScript();
     // The server hands the command to the user's shell, whichever that is. So
     // it has nothing that shells read differently: as in kitty, characters

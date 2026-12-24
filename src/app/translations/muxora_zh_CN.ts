@@ -2100,6 +2100,10 @@ This ends these programs.</source>
         <translation>这台主机已不在 OpenSSH 配置里。</translation>
     </message>
     <message>
+        <source>There is no tmux 1.8 or later on this server, so what runs here ends with the connection.</source>
+        <translation>这台服务器上没有 1.8 或更新的 tmux，所以这里运行的程序会随连接一起结束。</translation>
+    </message>
+    <message>
         <source>Connect to %1</source>
         <translation>连接 %1</translation>
     </message>
@@ -2118,10 +2122,6 @@ This ends these programs.</source>
     <message>
         <source>This session was deleted.</source>
         <translation>这个会话已经删除。</translation>
-    </message>
-    <message>
-        <source>There is no tmux on this server, so what runs here ends with the connection.</source>
-        <translation>这台服务器上没有 tmux，断开连接后，这里运行的程序会结束。</translation>
     </message>
     <message>
         <source>This is not the address of a server: %1</source>
