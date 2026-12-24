@@ -213,9 +213,15 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     const auto askUser = [self = QPointer(this), pane, held = std::make_shared<LoginSecrets::Held>()](const SshQuestion& question, const auto& reply) {
         askLater(self, {pane, {}, question, reply, held});
     };
+    const auto waits = [self = QPointer(this), pane] {
+        QMetaObject::invokeMethod(qApp, [self, pane] {
+            if (self)
+                emit self->loginWaits(pane);
+        });
+    };
     const auto host = std::make_shared<QString>(); // As the shell calls it.
     const auto use = std::make_shared<std::shared_ptr<void>>(); // Of the tunnels for terminals of the server.
-    const auto connectTo = [this, reference, askUser, pane, host, use](
+    const auto connectTo = [this, reference, askUser, waits, pane, host, use](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         const auto server = catalog_.find(reference);
@@ -242,7 +248,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             command.command = shell.command;
             command.mark = shell.mark;
         }
-        auto transport = std::make_unique<SshShellTransport>(server->target, command, askUser, size, std::move(callbacks));
+        auto transport = std::make_unique<SshShellTransport>(server->target, command, askUser, size, std::move(callbacks), waits);
         if (command.asks)
             tunnels_.whenKnown(reference, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
         return transport;
@@ -355,24 +361,20 @@ std::shared_ptr<FilePlace> SshSetup::files(const QString& reference)
     if (!server)
         return nullptr;
     const auto held = std::make_shared<LoginSecrets::Held>();
-    const auto ask = [self = QPointer(this), reference, held](bool onlyKnown) {
+    const auto ask = [self = QPointer(this), held](bool onlyKnown) {
         return [=](const SshQuestion& question, const SshReply& reply) {
-            askLater(self, {{}, {}, question, reply, held, reference, onlyKnown});
+            askLater(self, {{}, {}, question, reply, held, onlyKnown});
         };
-    };
-    const auto here = [self = QPointer(this)](auto what) {
-        QMetaObject::invokeMethod(qApp, [self, what] {
-            if (self)
-                what(*self);
-        });
     };
     const auto place = std::make_shared<ServerFiles>(reference, filesOf(*server), ServerFiles::Questions{
         .ask = ask(false),
         .known = ask(true),
-        .notice = [here](const QString& text) {
-            here([text](SshSetup& self) { self.windows_.setStatus(self.windows_.context().window, text); });
-        },
-        .over = [here, reference] { here([reference](SshSetup& self) { self.endQuestions(reference); }); }});
+        .notice = [self = QPointer(this)](const QString& text) {
+            QMetaObject::invokeMethod(qApp, [self, text] {
+                if (self)
+                    self->windows_.setStatus(self->windows_.context().window, text);
+            });
+        }});
     known = place;
     return place;
 }
@@ -384,13 +386,6 @@ void SshSetup::refreshPlaces()
         if (const auto server = catalog_.find(it.key()))
             it.value().lock()->setServer(filesOf(*server));
     }
-}
-
-void SshSetup::endQuestions(const QString& place)
-{
-    std::erase_if(questions_, [&](const Question& question) { return question.place == place && !question.onlyKnown; });
-    if (asked_.second == place)
-        windows_.closeDialog(asked_.first);
 }
 
 void SshSetup::connectQuickly(WindowId window)
@@ -453,10 +448,8 @@ QString SshSetup::serverOf(const TabOptions& terminal)
 
 WindowId SshSetup::windowFor(const Question& question) const
 {
-    if (!question.place.isEmpty())
-        return windows_.context().window;
     if (question.pane.isNull())
-        return tunnels_.state(question.tunnel).step == Tunnels::State::Step::Connecting ? windows_.context().window : WindowId();
+        return windows_.context().window;
     const auto* group = windows_.model().group(windows_.model().groupForTab(windows_.model().tabForPane(question.pane)));
     return group ? group->windowId : WindowId();
 }
@@ -464,7 +457,7 @@ WindowId SshSetup::windowFor(const Question& question) const
 void SshSetup::askLater(const QPointer<SshSetup>& self, Question question)
 {
     QMetaObject::invokeMethod(qApp, [self, question = std::move(question)] {
-        if (!self)
+        if (!self || question.question.over.stop_requested())
             return;
         if (question.question.newHost && !self->windows_.settings().value(askForNewHosts).toBool())
             question.reply(QStringList());
@@ -488,10 +481,9 @@ void SshSetup::ask(Question question)
         return;
     }
     if (!question.pane.isNull())
-        emit waitsForUser(question.pane);
+        emit loginWaits(question.pane);
     questions_.push_back(std::move(question));
-    if (!asking_)
-        askNext();
+    askNext();
 }
 
 bool SshSetup::answers(const Question& question)
@@ -501,20 +493,20 @@ bool SshSetup::answers(const Question& question)
         return false;
     const auto known = secrets_.find(secret, *question.held);
     if (known)
-        question.reply(SshAnswer({*known}, judge(secret, *known, false)));
+        question.reply(SshAnswer({*known}, judge(secret, *known)));
     return known.has_value();
 }
 
-std::function<void(bool)> SshSetup::judge(const QString& secret, const QString& text, bool remember)
+std::function<void(bool)> SshSetup::judge(const QString& secret, const QString& text)
 {
-    return [self = QPointer(this), secret, text, remember](bool right) {
+    return [self = QPointer(this), secret, text](bool right) {
         QMetaObject::invokeMethod(qApp, [=] {
             if (!self)
                 return;
             QString error;
             if (!right)
                 self->secrets_.refuse(secret, text);
-            else if (remember && !self->secrets_.save(secret, text, &error))
+            else if (!self->secrets_.accept(secret, text, &error))
                 self->windows_.setStatus(self->windows_.context().window,
                                          QCoreApplication::translate("Muxora", "The password was not saved: %1").arg(error));
         });
@@ -523,14 +515,21 @@ std::function<void(bool)> SshSetup::judge(const QString& secret, const QString& 
 
 void SshSetup::askNext()
 {
-    asking_ = false;
-    asked_ = {};
-    while (!questions_.empty()) {
-        const Question next = std::move(questions_.front());
-        questions_.pop_front();
+    if (turn_ && turn_->dialog)
+        return;
+    if (turn_ && turn_->login.stop_requested()) {
+        turnEnds_.reset();
+        turn_.reset();
+    }
+    for (;;) {
+        const auto found = std::ranges::find_if(questions_, [this](const Question& question) { return !turn_ || question.question.over == turn_->login; });
+        if (found == questions_.end())
+            return;
+        const Question next = std::move(*found);
+        questions_.erase(found);
         const WindowId window = windowFor(next);
-        if (window.isNull())
-            continue; // Closed or stopped in the meantime, which ended the login.
+        if (window.isNull() || next.question.over.stop_requested())
+            continue;
         if (answers(next)) // By what the user has just typed for another one.
             continue;
         DialogRequest request;
@@ -546,7 +545,6 @@ void SshSetup::askNext()
         const QString secret = next.question.secret;
         if (!secret.isEmpty())
             request.fields << DialogField{rememberField, next.question.rememberText, DialogField::Kind::Check, secrets_.saved(secret)};
-        request.applies = [this, next] { return !windowFor(next).isNull(); };
         const auto answer = std::make_shared<std::optional<SshAnswer>>();
         request.accepted = [this, answer, prompts, secret, held = next.held](const QVariantMap& values) {
             QStringList texts;
@@ -555,28 +553,42 @@ void SshSetup::askNext()
             answer->emplace(texts);
             if (secret.isEmpty())
                 return;
-            secrets_.hold(secret, texts.first(), *held);
-            const bool remember = values.value(rememberField).toBool();
-            if (!remember)
-                secrets_.remove(secret);
-            (*answer)->judged = judge(secret, texts.first(), remember);
+            secrets_.hold(secret, texts.first(), values.value(rememberField).toBool(), *held);
+            (*answer)->judged = judge(secret, texts.first());
         };
         // An open dialog goes with the workspace, after this object.
         request.finished = [self = QPointer(this), answer, reply = next.reply] {
             reply(*answer);
-            if (self)
-                QMetaObject::invokeMethod(self, &SshSetup::askNext, Qt::QueuedConnection);
+            if (!self)
+                return;
+            self->turn_->dialog = 0;
+            QMetaObject::invokeMethod(self, &SshSetup::askNext, Qt::QueuedConnection);
         };
         if (!next.pane.isNull())
             windows_.activateTab(windows_.model().tabForPane(next.pane)); // So that the user sees what asks.
-        asking_ = true;
-        if (const quint64 dialog = windows_.openDialog(window, std::move(request))) {
-            asked_ = {dialog, next.place};
-            return;
+        const quint64 dialog = windows_.openDialog(window, std::move(request));
+        if (!dialog) {
+            next.reply(std::nullopt);
+            continue;
         }
-        asking_ = false;
-        next.reply(std::nullopt);
+        const std::stop_token login = next.question.over;
+        turn_ = {login, dialog};
+        turnEnds_.emplace(login, [self = QPointer(this), login] {
+            QMetaObject::invokeMethod(qApp, [self, login] {
+                if (self)
+                    self->loginOver(login);
+            });
+        });
+        return;
     }
+}
+
+void SshSetup::loginOver(const std::stop_token& login)
+{
+    if (turn_ && turn_->login == login && turn_->dialog)
+        windows_.closeDialog(turn_->dialog); // Then the next one asks.
+    else
+        askNext();
 }
 
 } // namespace muxora

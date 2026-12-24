@@ -22,8 +22,10 @@ struct SshShellCommand {
 // others.
 class SshShellTransport final : public TerminalTransport {
 public:
+    // `waits` is called, on the thread that logs in, when somebody else does
+    // that for this one too.
     SshShellTransport(const SshTarget& target, const SshShellCommand& command, SshAsk ask, const terminal_core::Size& size,
-                      Callbacks callbacks);
+                      Callbacks callbacks, std::function<void()> waits = {});
     ~SshShellTransport() override;
 
     // What is written before the shell is there goes to it once it is.

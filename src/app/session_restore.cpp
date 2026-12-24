@@ -75,7 +75,7 @@ void SessionRestore::during(const std::function<void()>& restoreLayout)
 void SessionRestore::follow(TerminalPane* terminal, PaneId pane)
 {
     if (opened_.remove(pane)) {
-        waiting_ << Waiting{pane, terminal, false};
+        enqueue(pane, terminal);
         QTimer::singleShot(0, this, &SessionRestore::begin); // Once the others are there too.
         return;
     }
@@ -86,86 +86,89 @@ void SessionRestore::follow(TerminalPane* terminal, PaneId pane)
         return;
     }
     terminal->session().setMissed();
-    waiting_ << Waiting{pane, terminal, false};
-}
-
-void SessionRestore::waitsForUser(PaneId pane)
-{
-    settled(pane);
+    enqueue(pane, terminal);
 }
 
 bool SessionRestore::restartEnded()
 {
     const LayoutModel& model = windows_.model();
-    const auto before = waiting_.size();
+    bool found = false;
     for (const TabId tab : model.tabs().keys()) {
         for (const PaneId pane : model.panes(tab)) {
             auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane));
-            if (terminal && !terminal->session().running() && !terminal->session().retrying()
-                && std::ranges::find(waiting_, pane, &Waiting::pane) == waiting_.end())
-                waiting_ << Waiting{pane, terminal, terminal->started()};
+            if (!terminal || terminal->session().running() || terminal->session().retrying() || terminal->session().waiting())
+                continue;
+            enqueue(pane, terminal);
+            found = true;
         }
     }
-    if (waiting_.size() == before)
-        return false;
-    begin();
-    return true;
+    if (found)
+        begin();
+    return found;
 }
 
-void SessionRestore::begin()
+QList<SessionRestore::Entry>::iterator SessionRestore::find(PaneId pane)
 {
-    const auto visited = [this](const Waiting& waiting) {
-        const LayoutModel& model = windows_.model();
-        return model.tabs().value(model.tabForPane(waiting.pane)).visitedOrder;
-    };
-    std::ranges::stable_sort(waiting_, std::ranges::greater(), visited);
-    // What is shown did not wait for its turn, but takes one.
-    for (const Waiting& waiting : std::as_const(waiting_)) {
-        if (waiting.terminal && !waiting.started && waiting.terminal->session().running())
-            watch(waiting.pane, waiting.terminal);
-    }
-    waiting_.removeIf([this](const Waiting& waiting) { return starting_.contains(waiting.pane); });
-    count_ = waiting_.size() + starting_.size();
-    startNext();
+    return std::ranges::find(queue_, pane, &Entry::pane);
 }
 
-void SessionRestore::startNext()
+void SessionRestore::enqueue(PaneId pane, TerminalPane* terminal)
 {
-    while (!waiting_.isEmpty() && starting_.size() < windows_.settings().value(atATime).toInt()) {
-        const auto [pane, terminal, started] = waiting_.takeFirst();
-        if (!terminal || terminal->started() != started || terminal->session().running()) // The user was faster.
-            continue;
-        watch(pane, terminal);
-        if (terminal->size().isEmpty())
-            terminal->setSize(sizeFor(pane)); // Starts it, unless it has been started before.
-        if (starting_.contains(pane) && !terminal->session().running())
-            terminal->restart();
-        // Starting a program takes a moment, so let others have their turn.
-        QMetaObject::invokeMethod(this, &SessionRestore::startNext, Qt::QueuedConnection);
-        break;
-    }
-    showProgress();
-}
-
-void SessionRestore::watch(PaneId pane, TerminalPane* terminal)
-{
-    starting_.insert(pane, terminal);
+    queue_ << Entry{pane, terminal};
+    TerminalSession& session = terminal->session();
+    session.setWaiting();
+    // Also by the user, or since it is shown: that does not wait for its turn,
+    // but takes one.
+    connect(&session, &TerminalSession::started, this, [this, pane] { find(pane)->starting = true; });
     const auto over = [this, pane] { settled(pane); };
-    connect(&terminal->session(), &TerminalSession::opened, this, over);
-    connect(&terminal->session(), &TerminalSession::ended, this, over);
-    connect(&terminal->session(), &TerminalSession::retryScheduled, this, over);
+    connect(&session, &TerminalSession::opened, this, over);
+    connect(&session, &TerminalSession::ended, this, over);
+    connect(&session, &TerminalSession::retryScheduled, this, over);
     connect(terminal, &QObject::destroyed, this, over);
 }
 
 void SessionRestore::settled(PaneId pane)
 {
-    if (!starting_.contains(pane))
+    const auto entry = find(pane);
+    if (entry == queue_.end())
         return;
-    if (const auto terminal = starting_.take(pane)) {
-        terminal->session().disconnect(this);
-        terminal->disconnect(this);
+    if (entry->terminal) {
+        entry->terminal->session().disconnect(this);
+        entry->terminal->disconnect(this);
     }
+    queue_.erase(entry);
+    // Later, as more may go at the same time: those of a window that closes,
+    // or that the user disconnects.
+    QMetaObject::invokeMethod(this, &SessionRestore::startNext, Qt::QueuedConnection);
+}
+
+void SessionRestore::begin()
+{
+    const auto visited = [this](const Entry& entry) {
+        const LayoutModel& model = windows_.model();
+        return model.tabs().value(model.tabForPane(entry.pane)).visitedOrder;
+    };
+    std::ranges::stable_sort(queue_, std::ranges::greater(), visited);
+    count_ = queue_.size();
     startNext();
+}
+
+void SessionRestore::startNext()
+{
+    // A pane that was closed is deleted a moment later.
+    const auto next = std::ranges::find_if(queue_, [this](const Entry& entry) {
+        return !entry.starting && entry.terminal && !windows_.model().tabForPane(entry.pane).isNull();
+    });
+    if (next != queue_.end() && std::ranges::count(queue_, true, &Entry::starting) < windows_.settings().value(atATime).toInt()) {
+        TerminalPane* terminal = next->terminal;
+        if (terminal->size().isEmpty())
+            terminal->setSize(sizeFor(next->pane)); // Starts it, unless it has been started before.
+        if (terminal->session().waiting())
+            terminal->restart();
+        // Starting a program takes a moment, so let others have their turn.
+        QMetaObject::invokeMethod(this, &SessionRestore::startNext, Qt::QueuedConnection);
+    }
+    showProgress();
 }
 
 QSizeF SessionRestore::sizeFor(PaneId pane) const
@@ -181,7 +184,7 @@ QSizeF SessionRestore::sizeFor(PaneId pane) const
 
 void SessionRestore::showProgress()
 {
-    const qsizetype left = waiting_.size() + starting_.size();
+    const qsizetype left = queue_.size();
     windows_.setStatusItemText(progress, left ? QCoreApplication::translate("Muxora", "Connecting: %1 of %2").arg(count_ - left).arg(count_)
                                               : QString());
 }

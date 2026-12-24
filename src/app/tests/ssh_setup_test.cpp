@@ -388,7 +388,7 @@ private slots:
         inside.insert(TerminalSetup::directoryKey, u"/srv/www"_s);
         const TabId hidden = before.addTab(window, {u"box"_s, u"terminal.ssh"_s, inside});
         const TabId shown = before.addTab(window, {u"box"_s, u"terminal.ssh"_s, box});
-        connect(ssh_, &SshSetup::waitsForUser, sessions_.get(), &SessionRestore::waitsForUser);
+        connect(ssh_, &SshSetup::loginWaits, sessions_.get(), &SessionRestore::loginWaits);
         sessions_->during([&] { QVERIFY(manager_->restoreLayout(before.saveLayout()).ok); });
         if (!byItself) {
             QTRY_VERIFY(text(shown).contains(u"Enter"_s));
@@ -405,6 +405,40 @@ private slots:
         QVERIFY(manager_->execute(u"terminal.disconnectAll"_s));
         QTRY_COMPARE(server_->connections(), 0);
         QVERIFY(text(hidden).contains(u"Disconnected"_s));
+    }
+
+    // Terminals for which others log in, or for which the user has to, do not
+    // keep the rest from connecting. What the user ends does not start later.
+    void connectsSomeAtATime()
+    {
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        configure("Host box\n  Port " + QByteArray::number(server_->port()) + "\nHost silent*\n  Port " + QByteArray::number(silent.serverPort())
+                  + "\nHost *\n  HostName 127.0.0.1\n  User me\n");
+        QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        QVERIFY(manager_->settings().setValue(u"ssh.restore.maxConcurrent"_s, 1));
+        WindowManager before;
+        const WindowId window = before.createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
+        const auto add = [&](const QString& target) { return before.addTab(window, {target, u"terminal.ssh"_s, {{u"target"_s, target}}}); };
+        const TabId last = add(u"silent2"_s);
+        const TabId third = add(u"silent"_s);
+        const TabId second = add(u"box"_s);
+        const TabId shown = add(u"box"_s);
+        connect(ssh_, &SshSetup::loginWaits, sessions_.get(), &SessionRestore::loginWaits);
+        sessions_->during([&] { QVERIFY(manager_->restoreLayout(before.saveLayout()).ok); });
+        QTRY_VERIFY(terminal(third) && terminal(third)->session().running());
+        QVERIFY(terminal(shown)->session().running() && terminal(second)->session().running());
+        QVERIFY(terminal(last)->session().waiting());
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
+
+        QVERIFY(manager_->execute(u"terminal.disconnectAll"_s));
+        QTRY_VERIFY(!dialog(u"SshQuestionDialog"_s));
+        QVERIFY(manager_->activateTab(last));
+        QTRY_VERIFY(!content(last)->size().isEmpty());
+        for (const TabId tab : {shown, second, third, last}) {
+            QVERIFY(!terminal(tab)->session().running());
+            QVERIFY(text(tab).contains(u"Disconnected"_s));
+        }
     }
 
     void connectsAgainAfterTheConnectionIsLost()
@@ -501,9 +535,16 @@ private slots:
     }
 
 
-    // One question at a time, and none for a terminal that is gone.
+    // One login at a time, until it is over.
+    void asksInTurn_data()
+    {
+        QTest::addColumn<bool>("closed");
+        QTest::newRow("closed") << true;
+        QTest::newRow("disconnected") << false;
+    }
     void asksInTurn()
     {
+        QFETCH(bool, closed);
         QVERIFY(ssh_->open(u"box"_s));
         answer({});
         QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
@@ -513,8 +554,12 @@ private slots:
         QTRY_VERIFY(text(second).contains(u"127.0.0.1"_s));
         QTest::qWait(300);
         QCOMPARE(dialogs(), 1);
+        const QString title = dialog(u"SshQuestionDialog"_s)->title();
+        answer(u"wrong"_s);
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
+        QCOMPARE(dialog(u"SshQuestionDialog"_s)->title(), title);
         answered_ = dialog(u"SshQuestionDialog"_s);
-        QVERIFY(manager_->closeTab(first));
+        QVERIFY(closed ? manager_->closeTab(first) : manager_->execute(u"terminal.disconnect"_s));
         answer(u"secret"_s);
         QTRY_VERIFY(text(second).contains(u"size "_s));
         QCOMPARE(server_->logins(), 1);

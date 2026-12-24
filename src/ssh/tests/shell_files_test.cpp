@@ -29,7 +29,7 @@ private slots:
         target.directory = directory_->path();
         target.options = {u"IdentityAgent none"_s, u"StrictHostKeyChecking no"_s, u"PreferredAuthentications password"_s};
         const auto answer = [](const SshQuestion&, SshReply reply) { reply(QStringList{u"secret"_s}); };
-        ServerFiles place(u"server"_s, {target, {}}, {answer, answer, [](const QString&) {}, [] {}});
+        ServerFiles place(u"server"_s, {target, {}}, {answer, answer, [](const QString&) {}});
         files_ = place.open({}, &error_);
         QVERIFY2(files_, qPrintable(error_.text));
         QCOMPARE(place.open({}, &error_), files_);

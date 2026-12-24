@@ -167,7 +167,9 @@ void TerminalSession::start(const Size& size)
     if (running_)
         return;
     retryTimer_.stop();
+    waiting_ = false;
     size_ = size;
+    emit started();
     const int connection = ++connection_;
     beginLogin(loginScript_);
     changeActivity([](TerminalActivity& activity) { activity.programStatus({.state = terminal_core::ProgramStatus::State::Clear}); });
@@ -229,7 +231,7 @@ void TerminalSession::hangUp()
 {
     if (retrying_)
         giveUp();
-    else if (running_)
+    else if (running_ || waiting_)
         finish(++connection_, {std::nullopt, QCoreApplication::translate("Muxora", "Disconnected.")});
 }
 
@@ -356,6 +358,7 @@ void TerminalSession::finish(int connection, const TransportEnd& end)
 {
     if (connection != connection_)
         return;
+    waiting_ = false;
     leave();
     using Network = TransportEnd::Network;
     const bool mayHelp = end.network == Network::Lost || (end.network == Network::Unreachable && (retrying_ || missed_));

@@ -13,11 +13,30 @@ std::optional<QString> LoginSecrets::find(const QString& name, Held& held)
     const auto saved = store_->read(name, &error);
     if (!saved || !usable(*saved))
         return {};
-    hold(name, *saved, held);
+    know(name, *saved, held);
     return saved;
 }
 
-void LoginSecrets::hold(const QString& name, const QString& secret, Held& held)
+void LoginSecrets::hold(const QString& name, const QString& secret, bool save, Held& held)
+{
+    know(name, secret, held);
+    if (save) {
+        toSave_[name] = secret;
+    } else {
+        toSave_.remove(name);
+        store_->remove(name);
+    }
+}
+
+bool LoginSecrets::accept(const QString& name, const QString& secret, QString* error)
+{
+    if (!toSave_.contains(name) || toSave_[name] != secret)
+        return true;
+    toSave_.remove(name);
+    return store_->write(name, secret, error);
+}
+
+void LoginSecrets::know(const QString& name, const QString& secret, Held& held)
 {
     const auto known = std::make_shared<const QString>(secret);
     held[name] = known;

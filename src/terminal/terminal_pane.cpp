@@ -213,6 +213,7 @@ void TerminalPane::restart()
 
 void TerminalPane::showEnd(const TransportEnd& end)
 {
+    started_ = true; // Also one that never was, which the user has disconnected.
     using Close = TerminalBehavior::Close;
     if (behavior_.closeOnExit == Close::Always
         || (behavior_.closeOnExit == Close::AfterSuccess && end.error.isEmpty() && end.exitCode == 0)) {

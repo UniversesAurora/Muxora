@@ -42,7 +42,7 @@ private slots:
     {
         std::optional<LoginSecrets::Held> first(std::in_place);
         std::optional<LoginSecrets::Held> second(std::in_place);
-        secrets_->hold(u"a"_s, u"one"_s, *first);
+        secrets_->hold(u"a"_s, u"one"_s, false, *first);
         QCOMPARE(secrets_->find(u"a"_s, *second), u"one"_s);
         QVERIFY(!secrets_->find(u"b"_s, *second));
         first.reset();
@@ -62,10 +62,27 @@ private slots:
         secrets_->refuse(u"a"_s, u"old"_s);
         QVERIFY(!secrets_->find(u"a"_s, held));
         QCOMPARE(kept_[u"a"_s], u"old"_s); // The server may take it again another day.
-        secrets_->hold(u"a"_s, u"new"_s, held);
+        secrets_->hold(u"a"_s, u"new"_s, true, held);
         // The verdict on what another terminal tried comes late.
         secrets_->refuse(u"a"_s, u"old"_s);
         QCOMPARE(secrets_->find(u"a"_s, held), u"new"_s);
+    }
+
+    void savesWhatIsAccepted()
+    {
+        kept_[u"a"_s] = u"old"_s;
+        LoginSecrets::Held held;
+        QString error;
+        secrets_->hold(u"a"_s, u"new"_s, true, held);
+        QVERIFY(secrets_->accept(u"a"_s, u"old"_s, &error)); // Of another terminal.
+        QCOMPARE(kept_[u"a"_s], u"old"_s);
+        // Also when it takes a second login, which finds it by itself.
+        QCOMPARE(secrets_->find(u"a"_s, held), u"new"_s);
+        QVERIFY(secrets_->accept(u"a"_s, u"new"_s, &error));
+        QCOMPARE(kept_[u"a"_s], u"new"_s);
+        secrets_->hold(u"a"_s, u"once"_s, false, held);
+        QVERIFY(secrets_->accept(u"a"_s, u"once"_s, &error));
+        QVERIFY(kept_.isEmpty());
     }
 
 private:

@@ -90,6 +90,8 @@ Use open(const SshTarget& target, const SshConnection::Login& login, SshError* e
         if (!std::exchange(told, true)) {
             lock.unlock(); // It may take a while to show.
             login.progress(QCoreApplication::translate("Muxora", "Waiting for another login to %1…").arg(target.host));
+            if (login.waits)
+                login.waits();
             lock.lock();
             continue; // It may be over.
         }

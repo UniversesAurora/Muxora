@@ -37,6 +37,8 @@ public:
         std::function<void(const QString&)> progress; // What happens, for the user to read.
         std::function<void(const QString&)> notice;   // What to know also after that.
         std::stop_token stop;
+        std::stop_token over; // For the questions; open() takes care of it.
+        std::function<void()> waits; // Called when somebody else logs in for it.
         int depth = 0; // Of connections through connections.
         bool forwards = true; // Whether to pass on the ports that the configuration names.
 

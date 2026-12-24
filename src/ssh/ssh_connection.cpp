@@ -124,9 +124,15 @@ std::optional<bool> isRevoked(const QString& path, ssh_key key)
 
 } // namespace
 
-std::shared_ptr<SshConnection> SshConnection::open(const SshTarget& target, const SshConfig& config, const Login& login,
+std::shared_ptr<SshConnection> SshConnection::open(const SshTarget& target, const SshConfig& config, const Login& wanted,
                                                    bool forwards, SshError* error, bool* declined)
 {
+    Login login = wanted;
+    std::stop_source over;
+    const std::stop_callback stopped(wanted.stop, [&] { over.request_stop(); });
+    const auto end = qScopeGuard([&] { over.request_stop(); });
+    if (login.depth == 0) // A login that others go through is part of theirs.
+        login.over = over.get_token();
     // The answer stays known, so that the user is only asked again for one
     // that is good for a single time.
     for (bool again = true; again;) {
@@ -541,7 +547,9 @@ std::optional<SshAnswer> SshConnection::ask(const Login& login, const SshQuestio
 std::optional<SshAnswer> SshConnection::Login::waitForAnswer(const SshQuestion& question) const
 {
     const auto answer = std::make_shared<Answer<std::optional<SshAnswer>>>();
-    ask(question, [answer](const std::optional<SshAnswer>& value) { answer->give(value); });
+    SshQuestion asked = question;
+    asked.over = over;
+    ask(asked, [answer](const std::optional<SshAnswer>& value) { answer->give(value); });
     return answer->wait(stop).value_or(std::nullopt);
 }
 

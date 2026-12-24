@@ -4,6 +4,7 @@
 #include <QStringList>
 #include <functional>
 #include <optional>
+#include <stop_token>
 
 namespace muxora {
 
@@ -52,6 +53,9 @@ struct SshQuestion {
     // user can answer, each time.
     QString secret;
     QString rememberText; // For the choice to save it.
+    // Stopped once the login that asks is over, however it went. It may ask
+    // more until then, and nobody waits for an answer after that.
+    std::stop_token over;
 };
 
 // What the user, or somebody who remembers, answers to each prompt.

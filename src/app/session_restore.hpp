@@ -3,7 +3,6 @@
 #include <window_system/quick_workspace.hpp>
 
 #include <QObject>
-#include <QHash>
 #include <QPointer>
 #include <QSet>
 #include <functional>
@@ -35,20 +34,23 @@ public:
     // time as well, whatever the user wants after a restart.
     void takeInTurn(window_system::PaneId pane) { opened_.insert(pane); }
     void follow(TerminalPane* terminal, window_system::PaneId pane);
-    // Its login does not go on before the user has answered something.
-    void waitsForUser(window_system::PaneId pane);
+    // Its login does not go on before the user has answered something, or
+    // somebody else has logged in.
+    void loginWaits(window_system::PaneId pane) { settled(pane); }
 
 private:
-    struct Waiting {
+    struct Entry {
         window_system::PaneId pane;
         QPointer<TerminalPane> terminal;
-        bool started; // Before it was put here.
+        bool starting = false;
     };
     bool restartEnded();
+    void enqueue(window_system::PaneId pane, TerminalPane* terminal);
     void begin();
     void startNext();
-    void watch(window_system::PaneId pane, TerminalPane* terminal);
+    // It needs no turn, or none any more.
     void settled(window_system::PaneId pane);
+    [[nodiscard]] QList<Entry>::iterator find(window_system::PaneId pane);
     // As large as what is shown in its place now.
     [[nodiscard]] QSizeF sizeFor(window_system::PaneId pane) const;
     void showProgress();
@@ -57,8 +59,7 @@ private:
     window_system::QuickWorkspace& workspace_;
     bool restoring_ = false;
     QSet<window_system::PaneId> opened_; // Their terminals are created later.
-    QList<Waiting> waiting_; // The next one first.
-    QHash<window_system::PaneId, QPointer<TerminalPane>> starting_;
+    QList<Entry> queue_; // The next one first.
     qsizetype count_ = 0; // With those that are done.
 };
 

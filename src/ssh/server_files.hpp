@@ -24,7 +24,6 @@ public:
         SshAsk ask;
         SshAsk known; // Answers without the user, or with nothing.
         std::function<void(const QString&)> notice; // On any thread.
-        std::function<void()> over; // Nobody waits for the answers of `ask` any more.
     };
 
     ServerFiles(QString id, Server server, Questions questions);

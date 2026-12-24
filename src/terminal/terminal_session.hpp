@@ -32,7 +32,7 @@ public:
     [[nodiscard]] const std::shared_ptr<terminal_core::SharedTerminal>& terminal() const { return terminal_; }
 
     // Connects, the first time or again after ended(), or without waiting for
-    // the next retry.
+    // its turn or the next retry.
     void start(const terminal_core::Size& size);
     [[nodiscard]] bool running() const { return running_; }
 
@@ -43,10 +43,13 @@ public:
     // meanwhile was meant for the old one, so the new one does not get it.
     [[nodiscard]] bool retrying() const { return retrying_; }
     void giveUp();
+    // Somebody starts it once it is its turn.
+    void setWaiting() { waiting_ = true; }
+    [[nodiscard]] bool waiting() const { return waiting_; }
     // There was a connection when the application ended last. So a network that
     // is not there yet counts as one that has failed.
     void setMissed() { missed_ = true; }
-    // As the user wants, so nothing connects again by itself.
+    // As the user wants, so nothing connects by itself any more.
     void hangUp();
     // Also while a program is running, which that ends.
     void restart(const terminal_core::Size& size);
@@ -75,6 +78,7 @@ public:
     [[nodiscard]] QStringList runningPrograms() const;
 
 signals:
+    void started();
     // The program is there.
     void opened();
     void ended(const muxora::TransportEnd& end);
@@ -124,6 +128,7 @@ private:
     std::atomic<bool> hasNewOutput_ = false;
     bool showsEarlier_ = false;
     bool missed_ = false;
+    bool waiting_ = false;
     RetryWaits waits_;
     TransportEnd lastEnd_;
     terminal_core::Size size_;

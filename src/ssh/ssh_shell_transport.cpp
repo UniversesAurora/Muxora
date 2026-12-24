@@ -26,9 +26,10 @@ constexpr qsizetype queueLimit = 16 * 1024 * 1024;
 // Holds its connection, which holds it in turn until it is over.
 class SshShellTransport::Shell final : public SshUser, public std::enable_shared_from_this<Shell> {
 public:
-    Shell(const SshTarget& target, SshShellCommand command, SshAsk ask, Size size, Callbacks callbacks)
+    Shell(const SshTarget& target, SshShellCommand command, SshAsk ask, Size size, Callbacks callbacks, std::function<void()> waits)
         : target_(target)
         , ask_(std::move(ask))
+        , waits_(std::move(waits))
         , size_(size)
         , callbacks_(std::move(callbacks))
         , command_(std::move(command))
@@ -42,6 +43,7 @@ public:
             SshConnection::Login login;
             login.ask = self->ask_;
             login.stop = self->stop_.get_token();
+            login.waits = self->waits_;
             login.progress = [&](const QString& text) { self->call(&Callbacks::progress, text); };
             login.notice = [&](const QString& text) { self->notices_ << text; };
             SshError error;
@@ -388,6 +390,7 @@ private:
 
     const SshTarget target_;
     const SshAsk ask_;
+    const std::function<void()> waits_;
     std::stop_source stop_;
 
     std::mutex queueMutex_;
@@ -423,8 +426,8 @@ private:
 };
 
 SshShellTransport::SshShellTransport(const SshTarget& target, const SshShellCommand& command, SshAsk ask, const Size& size,
-                                     Callbacks callbacks)
-    : shell_(std::make_shared<Shell>(target, command, std::move(ask), size, std::move(callbacks)))
+                                     Callbacks callbacks, std::function<void()> waits)
+    : shell_(std::make_shared<Shell>(target, command, std::move(ask), size, std::move(callbacks), std::move(waits)))
 {
     shell_->connect();
 }

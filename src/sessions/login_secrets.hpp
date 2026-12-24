@@ -18,17 +18,23 @@ public:
 
     // One that is held or saved, unless it was refused.
     [[nodiscard]] std::optional<QString> find(const QString& name, Held& held);
-    void hold(const QString& name, const QString& secret, Held& held);
+    // One that the user has typed. To be saved once it is accepted; one that
+    // is not to be saved replaces what was.
+    void hold(const QString& name, const QString& secret, bool save, Held& held);
+    // What the server says to it, which may come late and more than once.
     void refuse(const QString& name, const QString& secret) { refused_[name] = secret; }
+    // False with an error when it could not be saved.
+    bool accept(const QString& name, const QString& secret, QString* error);
 
     [[nodiscard]] bool saved(const QString& name) const;
-    bool save(const QString& name, const QString& secret, QString* error) { return store_->write(name, secret, error); }
-    void remove(const QString& name) { store_->remove(name); }
 
 private:
+    void know(const QString& name, const QString& secret, Held& held);
+
     std::unique_ptr<SecretStore> store_;
     QHash<QString, std::weak_ptr<const QString>> known_;
     QHash<QString, QString> refused_; // The last one of each.
+    QHash<QString, QString> toSave_;
 };
 
 } // namespace muxora

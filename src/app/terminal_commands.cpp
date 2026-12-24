@@ -106,7 +106,7 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             return true;
         });
     const auto hangUp = [](TerminalPane* pane, const QString& type) {
-        const bool connected = type == u"terminal.ssh" && (pane->session().running() || pane->session().retrying());
+        const bool connected = type == u"terminal.ssh" && (pane->session().running() || pane->session().retrying() || pane->session().waiting());
         if (connected)
             pane->session().hangUp();
         return connected;

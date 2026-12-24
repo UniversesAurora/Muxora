@@ -52,17 +52,17 @@ public:
 
 signals:
     void creationCommandsChanged();
-    // The login of this terminal goes on once the user has answered.
-    void waitsForUser(window_system::PaneId pane);
+    // The login of this terminal goes on once the user has answered, or
+    // somebody else has logged in.
+    void loginWaits(window_system::PaneId pane);
 
 private:
     struct Question {
-        window_system::PaneId pane; // None: that of a tunnel.
+        window_system::PaneId pane; // None: not for a terminal.
         QString tunnel;
         SshQuestion question;
         SshReply reply;
         std::shared_ptr<LoginSecrets::Held> held; // By the terminal or the tunnel.
-        QString place; // Whose files somebody looks at.
         bool onlyKnown = false; // No for an answer rather than ask the user.
     };
     // Those used last that are still there.
@@ -71,20 +71,20 @@ private:
     void connectQuickly(window_system::WindowId window);
     [[nodiscard]] ServerFiles::Server filesOf(const SessionCatalog::Server& server) const;
     void refreshPlaces();
-    void endQuestions(const QString& place);
     // Called on the thread that logs in.
     static void askLater(const QPointer<SshSetup>& self, Question question);
     void ask(Question question);
     void reportProblems();
     void setUpX11();
     [[nodiscard]] bool mayRetry(const QString& reference, int attempt) const;
-    // Null once nobody waits for the answer.
+    // Null when its terminal is gone.
     [[nodiscard]] window_system::WindowId windowFor(const Question& question) const;
     // Whether the answer is known.
     bool answers(const Question& question);
     // To tell what the server makes of the answer.
-    std::function<void(bool right)> judge(const QString& secret, const QString& text, bool remember);
+    std::function<void(bool right)> judge(const QString& secret, const QString& text);
     void askNext();
+    void loginOver(const std::stop_token& login);
 
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
@@ -97,8 +97,14 @@ private:
     QHash<QString, std::shared_ptr<LoginSecrets::Held>> tunnelSecrets_;
     Tunnels tunnels_;
     std::deque<Question> questions_; // One is shown at a time.
-    bool asking_ = false;
-    std::pair<quint64, QString> asked_; // The dialog, and the place it is for.
+    // The login that asks has the turn until it is over: it may ask again,
+    // after a wrong password for one.
+    struct Turn {
+        std::stop_token login;
+        quint64 dialog = 0; // None: the user has answered.
+    };
+    std::optional<Turn> turn_;
+    std::optional<std::stop_callback<std::function<void()>>> turnEnds_;
     QHash<QString, std::weak_ptr<ServerFiles>> places_;
 };
 
