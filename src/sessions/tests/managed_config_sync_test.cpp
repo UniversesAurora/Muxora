@@ -73,7 +73,7 @@ private slots:
         f.save("Host a\n HostName one\n Port 22 # note\nHost b\n HostName two\n");
         f.sync.sync();
         QCOMPARE(f.store.sessions().size(), 2);
-        const auto first = f.read();
+        const auto first = f.read().sliced(managedNotice.size() + 1);
         const auto split = first.indexOf("# muxora-session:", 1);
         QVERIFY(split > 0);
         auto a = first.left(split);
@@ -193,7 +193,7 @@ private slots:
         f.sync.sync();
         const QString exported = f.dir.filePath("keys/" + key.toString(QUuid::WithoutBraces) + ".pub");
         QVERIFY(QFile::exists(exported));
-        QVERIFY(f.read().startsWith("ServerAliveInterval 5\nMatch originalhost open exec \"C:/muxora-agent.exe --ensure-running\"\n"));
+        QVERIFY(f.read().startsWith(managedNotice + "\nServerAliveInterval 5\nMatch originalhost open exec \"C:/muxora-agent.exe --ensure-running\"\n"));
         QVERIFY(f.read().contains("IdentityAgent //./pipe/muxora-test\n"));
         QVERIFY(f.read().contains("IdentitiesOnly yes\n"));
         QVERIFY(f.read().contains(exported.toUtf8()));
@@ -231,6 +231,77 @@ private slots:
         f.sync.sync();
         QVERIFY(!f.read().contains("Host dev"));
         QVERIFY(f.store.sessions().contains(id));
+
+        const auto left = f.store.sessions()[id];
+        f.save(f.read() + "Host dev\n    HostName other\n"); // The user's own, by the same name.
+        f.sync.sync();
+        QCOMPARE(f.store.sessions()[id], left);
+        QCOMPARE(f.store.sessions().size(), 2);
+    }
+
+    // ssh tries them in order, also those that it cannot be told of.
+    void keysKeepTheirOrder()
+    {
+        Fixture f;
+        const QUuid key = f.vault.add(u"work"_s, SshKey::generate(SshKey::Algorithm::Ed25519, {}, {}), &f.error);
+        const QString id = f.store.add(u"dev"_s, {.host = "example"}, &f.error);
+        const auto before = f.store.sessions()[id];
+        auto after = before;
+        after.options = {{"IdentityFile", QJsonArray{"one", KeyVault::reference(key), "two"}}};
+        QVERIFY2(f.store.update(before, after, &f.error), qPrintable(f.error));
+        f.sync.sync();
+        f.save(f.read() + "    Port 23\n");
+        f.sync.sync();
+        QCOMPARE(f.store.sessions()[id].target.port, 23);
+        QCOMPARE(f.store.sessions()[id].options, after.options);
+        f.save(f.read().replace("    IdentityFile two\n", "    IdentityFile two\n    IdentityFile three\n"));
+        f.sync.sync();
+        QCOMPARE(f.store.sessions()[id].options["IdentityFile"].toArray(), (QJsonArray{"one", KeyVault::reference(key), "two", "three"}));
+    }
+
+    // The old configuration goes on working when the new one cannot be written.
+    void publicPartsStayAsLongAsTheyAreNamed()
+    {
+        Fixture f;
+        f.agent.enabled = true;
+        f.sync.setAgent(f.agent);
+        const QUuid key = f.vault.add(u"work"_s, SshKey::generate(SshKey::Algorithm::Ed25519, {}, {}), &f.error);
+        const QString id = f.store.add(u"dev"_s, {.host = "example"}, &f.error);
+        const auto before = f.store.sessions()[id];
+        auto after = before;
+        after.options = {{"IdentityFile", QJsonArray{KeyVault::reference(key)}}};
+        QVERIFY2(f.store.update(before, after, &f.error), qPrintable(f.error));
+        f.sync.sync();
+        QCOMPARE(exportedKeys(f.path).size(), 1);
+
+        after = f.store.sessions()[id];
+        after.options = {};
+        QVERIFY2(f.store.update(f.store.sessions()[id], after, &f.error), qPrintable(f.error));
+        disconnect(&f.sync, &ManagedConfigSync::failed, nullptr, nullptr);
+        QSignalSpy failed(&f.sync, &ManagedConfigSync::failed);
+        QFile held(f.path); // Keeps it from being replaced.
+        QVERIFY(held.open(QIODevice::ReadOnly));
+        f.sync.sync();
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(exportedKeys(f.path).size(), 1);
+        held.close();
+        f.sync.sync();
+        QCOMPARE(exportedKeys(f.path).size(), 0);
+    }
+
+    // Without it nobody would ask what is to become of the file.
+    void theNoticeStays()
+    {
+        Fixture f;
+        QVERIFY(!f.store.add(u"dev"_s, {.host = "example"}, &f.error).isEmpty());
+        f.sync.sync();
+        const QByteArray whole = f.read();
+        f.save("# mine\n" + whole);
+        f.sync.sync();
+        QCOMPARE(f.read(), "# mine\n" + whole);
+        f.save("\xef\xbb\xbf" + QByteArray(whole).replace(managedNotice, "# mine"));
+        f.sync.sync();
+        QCOMPARE(f.read(), "\xef\xbb\xbf" + managedNotice + "\n" + QByteArray(whole).replace(managedNotice, "# mine"));
     }
 
     void repeatedDirectivesKeepTheirOrder()

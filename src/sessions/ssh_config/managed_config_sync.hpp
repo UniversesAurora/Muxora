@@ -14,7 +14,7 @@ namespace muxora::ssh {
 [[nodiscard]] QString aliasFor(QString name, const QSet<QString>& taken);
 [[nodiscard]] bool isAlias(const QString& alias);
 
-// The first line of the file, while Muxora keeps it up to date and once it
+// A line in the file, the first unless the user has put something above it, while Muxora keeps it up to date and once it
 // does not any more.
 inline constexpr QByteArrayView managedNotice = "# This file is managed by Muxora. Changes made here are synced back to Muxora.";
 inline constexpr QByteArrayView stoppedNotice = "# Muxora no longer updates this file.";
@@ -35,6 +35,10 @@ struct ManagedConflict {
     QJsonValue base, app, file;
     bool operator==(const ManagedConflict&) const = default;
 };
+
+// The public parts of keys that Muxora has put beside the file, and nothing
+// else that is there.
+[[nodiscard]] QStringList exportedKeys(const QString& path);
 
 // How other programs get at the keys that Muxora keeps.
 struct KeyAgent {
@@ -64,6 +68,7 @@ public:
 
 signals:
     void conflictsChanged();
+    void synced(); // Both sides are the same now.
     void failed(const QString& error);
 
 private:

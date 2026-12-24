@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <algorithm>
 
 using namespace Qt::StringLiterals;
 
@@ -28,7 +29,8 @@ QString relative(const QString& path, const QString& configFile)
 bool isManaged(const QString& path)
 {
     QFile file(path);
-    return file.open(QIODevice::ReadOnly) && file.readLine().trimmed() == managedNotice;
+    return file.open(QIODevice::ReadOnly)
+        && std::ranges::any_of(Document::parse(file.readAll()).lines, [](const Line& line) { return line.comment.trimmed() == managedNotice; });
 }
 
 QList<NameClash> nameClashes(const AppSessionStore& store, const SshHosts& hosts)
@@ -75,20 +77,19 @@ QString stopManaging(const QString& path, const WriteOptions& options)
 
 QString removeManaged(const QString& path, const QString& configFile, const WriteOptions& options)
 {
-    const auto result = write(Documents::read(configFile), {RemoveMuxoraInclude{relative(path, configFile)}}, options);
-    if (result.status != Status::Written)
-        return cannotWrite(configFile);
     // So that there is a backup of what is in it now.
     if (const QString error = stopManaging(path, options); !error.isEmpty())
         return error;
     if (!QFile::remove(path))
         return cannotWrite(path);
+    for (const QString& file : exportedKeys(path))
+        QFile::remove(file);
     const QString directory = QFileInfo(path).absolutePath();
-    for (const QFileInfo& file : QDir(directory + u"/keys"_s).entryInfoList({u"*.pub"_s}, QDir::Files))
-        QFile::remove(file.filePath());
     QDir(directory).rmdir(u"keys"_s); // Only when they are empty.
     QDir().rmdir(directory);
-    return {};
+    // Last: ssh does not mind when the file it names is missing.
+    const auto result = write(Documents::read(configFile), {RemoveMuxoraInclude{relative(path, configFile)}}, options);
+    return result.status == Status::Written ? QString() : cannotWrite(configFile);
 }
 
 } // namespace muxora::ssh
