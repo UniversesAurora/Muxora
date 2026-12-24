@@ -769,8 +769,152 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Search for a program…</translation>
     </message>
     <message>
+        <source>In Muxora</source>
+        <translation>In Muxora</translation>
+    </message>
+    <message>
+        <source>New private keys go to</source>
+        <translation>New private keys go to</translation>
+    </message>
+    <message>
+        <source>Other programs such as ssh and git can use files in ~/.ssh as well. In Muxora they are encrypted for your account.</source>
+        <translation>Other programs such as ssh and git can use files in ~/.ssh as well. In Muxora they are encrypted for your account.</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>New key…</translation>
+    </message>
+    <message>
+        <source>Import…</source>
+        <translation>Import…</translation>
+    </message>
+    <message>
+        <source>Copy the public key</source>
+        <translation>Copy the public key</translation>
+    </message>
+    <message>
+        <source>Move…</source>
+        <translation>Move…</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Rename…</translation>
+    </message>
+    <message>
+        <source>There are no private keys yet. With one you log in without a password.</source>
+        <translation>There are no private keys yet. With one you log in without a password.</translation>
+    </message>
+    <message>
+        <source>Fingerprint</source>
+        <translation>Fingerprint</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Place</translation>
+    </message>
+    <message>
+        <source>Used by</source>
+        <translation>Used by</translation>
+    </message>
+    <message>
+        <source>New private key</source>
+        <translation>New private key</translation>
+    </message>
+    <message>
+        <source>RSA (for old servers)</source>
+        <translation>RSA (for old servers)</translation>
+    </message>
+    <message>
+        <source>Comment</source>
+        <translation>Comment</translation>
+    </message>
+    <message>
+        <source>Passphrase (may be empty)</source>
+        <translation>Passphrase (may be empty)</translation>
+    </message>
+    <message>
+        <source>Passphrase again</source>
+        <translation>Passphrase again</translation>
+    </message>
+    <message>
+        <source>The passphrases differ.</source>
+        <translation>The passphrases differ.</translation>
+    </message>
+    <message>
+        <source>Import a private key</source>
+        <translation>Import a private key</translation>
+    </message>
+    <message>
+        <source>The file stays as it is; the key is copied.</source>
+        <translation>The file stays as it is; the key is copied.</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>File</translation>
+    </message>
+    <message>
+        <source>Passphrase, if it has one</source>
+        <translation>Passphrase, if it has one</translation>
+    </message>
+    <message>
         <source>Import</source>
         <translation>Import</translation>
+    </message>
+    <message>
+        <source>Move “%1” into Muxora?</source>
+        <translation>Move “%1” into Muxora?</translation>
+    </message>
+    <message>
+        <source>Move “%1” to ~/.ssh?</source>
+        <translation>Move “%1” to ~/.ssh?</translation>
+    </message>
+    <message>
+        <source>The file stays as well, as ssh uses it too.</source>
+        <translation>The file stays as well, as ssh uses it too.</translation>
+    </message>
+    <message>
+        <source>Also keep it where it is</source>
+        <translation>Also keep it where it is</translation>
+    </message>
+    <message>
+        <source>Rename the key</source>
+        <translation>Rename the key</translation>
+    </message>
+    <message>
+        <source>Delete the key “%1”?</source>
+        <translation>Delete the key “%1”?</translation>
+    </message>
+    <message>
+        <source>It cannot be brought back. Servers that only know this key will not let you in any more.</source>
+        <translation>It cannot be brought back. Servers that only know this key will not let you in any more.</translation>
+    </message>
+    <message>
+        <source>These sessions use it: %1</source>
+        <translation>These sessions use it: %1</translation>
+    </message>
+    <message>
+        <source>Other programs such as ssh and git use it too.</source>
+        <translation>Other programs such as ssh and git use it too.</translation>
+    </message>
+    <message>
+        <source>Also move the keys of your sessions into Muxora?</source>
+        <translation>Also move the keys of your sessions into Muxora?</translation>
+    </message>
+    <message>
+        <source>Also move the keys of your sessions to ~/.ssh?</source>
+        <translation>Also move the keys of your sessions to ~/.ssh?</translation>
+    </message>
+    <message>
+        <source>The files of these stay as well, as ssh uses them too: %1</source>
+        <translation>The files of these stay as well, as ssh uses them too: %1</translation>
+    </message>
+    <message>
+        <source>Also keep them where they are</source>
+        <translation>Also keep them where they are</translation>
+    </message>
+    <message>
+        <source>Do not move</source>
+        <translation>Do not move</translation>
     </message>
     <message>
         <source>Program</source>
@@ -1740,6 +1884,10 @@ Closing ends these programs.</translation>
         <translation>Tunnels</translation>
     </message>
     <message>
+        <source>Private keys</source>
+        <translation>Private keys</translation>
+    </message>
+    <message>
         <source>This session was deleted.</source>
         <translation>This session was deleted.</translation>
     </message>
@@ -2066,6 +2214,10 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>This is no private key, or it needs another passphrase.</source>
         <translation>This is no private key, or it needs another passphrase.</translation>
+    </message>
+    <message>
+        <source>This is no private key, or there is no .pub file next to it.</source>
+        <translation>This is no private key, or there is no .pub file next to it.</translation>
     </message>
     <message>
         <source>A session cannot have this option: %1</source>
@@ -2541,6 +2693,18 @@ They are kept in %2</translation>
     <message>
         <source>Disconnected.</source>
         <translation>Disconnected.</translation>
+    </message>
+    <message>
+        <source>This is no name for a file: %1</source>
+        <translation>This is no name for a file: %1</translation>
+    </message>
+    <message>
+        <source>There is already a file with this name: %1</source>
+        <translation>There is already a file with this name: %1</translation>
+    </message>
+    <message>
+        <source>This key has a certificate next to it, so it has to stay where it is.</source>
+        <translation>This key has a certificate next to it, so it has to stay where it is.</translation>
     </message>
 </context>
 <context>

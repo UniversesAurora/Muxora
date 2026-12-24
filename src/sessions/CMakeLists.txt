@@ -4,14 +4,14 @@ add_library(MuxoraSessions STATIC ssh_hosts.cpp ssh_hosts.hpp
     host_settings.cpp host_settings.hpp
     login_secrets.cpp login_secrets.hpp
     session_catalog.cpp session_catalog.hpp session_options.cpp session_options.hpp
-    session_import.cpp session_import.hpp session_tree.cpp session_tree.hpp
+    session_import.cpp session_import.hpp session_keys.cpp session_keys.hpp session_tree.cpp session_tree.hpp
     tunnel_store.cpp tunnel_store.hpp tunnels.cpp tunnels.hpp
     ssh_config/managed_config_sync.cpp ssh_config/managed_config_sync.hpp
     ssh_config/ssh_config_edit.cpp
     ssh_config/ssh_config_writer.cpp)
 target_compile_features(MuxoraSessions PUBLIC cxx_std_20)
 target_include_directories(MuxoraSessions PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(MuxoraSessions PUBLIC MuxoraCommon MuxoraSsh PRIVATE Jsonc)
+target_link_libraries(MuxoraSessions PUBLIC MuxoraCommon MuxoraKeys MuxoraSsh PRIVATE Jsonc)
 set_target_properties(MuxoraSessions PROPERTIES AUTOMOC ON)
 
 if(MSVC)
@@ -20,7 +20,7 @@ endif()
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Network Test)
-    foreach(suite IN ITEMS ssh-hosts host-settings ssh-config app-sessions login-secrets session-catalog session-import managed-config-sync tunnels)
+    foreach(suite IN ITEMS ssh-hosts host-settings ssh-config app-sessions login-secrets session-catalog session-import session-keys managed-config-sync tunnels)
         string(REPLACE "-" "_" source "${suite}")
         qt_add_executable(muxora-${suite}-test tests/${source}_test.cpp)
         target_link_libraries(muxora-${suite}-test PRIVATE MuxoraSessions Qt6::Test WindowSystemTestEnvironment)

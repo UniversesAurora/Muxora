@@ -236,26 +236,12 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 ---
 
-## 7.13 私钥存放与密钥管理
-
-**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §2–4、§6。
-
-**前置**：7.5（认证能用私钥登录）、7.4l（同步写入 `IdentityFile`）；设置项在 4.1 之后按注册表声明，之前按现有方式加入。
-
-**产出**：读写库 `src/keys/key_vault.hpp`、`src/keys/ssh_key.hpp`（主程序和代理共用）已经有了，还没有使用者。接下来：设置 `ssh.keys.storage`；会话中的密钥引用（路径或密钥 ID）；切换存放位置时的迁移对话框；密钥管理页；同步写入在两种位置下的处理（保管库密钥在代理关闭时不写密钥并加注释）。迁移对话框和密钥管理页是新界面，由 Claude 做。
-
-**验证**：私钥内容不出现在会话文件、布局、设置和日志里（扫描测试产生的全部文件）；迁移的三种选择，以及用户 config 引用的文件不被删除；同步写入的五种组合与设计 §2 的表格一致。
-
-**状态**：未开始（需先展开子步骤）。
-
----
-
 ## 7.14 Muxora SSH 代理
 
 **要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5：照 1Password 等工具的做法，代理是不带界面的独立程序，主程序没开也能用。
 
-**前置**：7.13。`src/agent/` 的程序已经能列出保管库里的密钥、签名、按需启动（`--ensure-running`）和退出（`--quit`），管道名由 `src/agent/agent.hpp` 给出。主程序还没有用它。
+**前置**：7.4l（同步写入 `IdentityFile`），只有同步的部分需要。`src/agent/` 的程序已经能列出保管库里的密钥、签名、按需启动（`--ensure-running`）和退出（`--quit`），管道名由 `src/agent/agent.hpp` 给出。主程序还没有用它。
 
-**产出**：系统通知和有上限的使用记录；设置 `ssh.agent.enabled`、`ssh.agent.start`；登录启动项的写入和删除；同步写入的 `IdentityAgent`、公钥 `IdentityFile`、`IdentitiesOnly` 和按需启动的 `Match exec`；部署清单加入新程序。
+**产出**：系统通知和有上限的使用记录；设置 `ssh.agent.enabled`、`ssh.agent.start`；登录启动项的写入和删除；保管库里的密钥怎样同步出去（代理开着时写 `IdentityAgent`、公钥 `IdentityFile`、`IdentitiesOnly` 和按需启动的 `Match exec`，关着时不写密钥、加一行注释），以及会话设置里“外部工具无法使用这把密钥”的提示；密钥管理页显示最近被外部程序使用的时间；部署清单加入新程序。
 
-**验证**：主程序未运行时 `login` 与 `onDemand` 两种方式都能登录；其他 Windows 用户连不上管道；关闭设置后进程退出、启动项删除；系统自带代理服务开着时互不干扰。
+**验证**：同步写入的五种组合与设计 §2 的表格一致；主程序未运行时 `login` 与 `onDemand` 两种方式都能登录；其他 Windows 用户连不上管道；关闭设置后进程退出、启动项删除；系统自带代理服务开着时互不干扰。

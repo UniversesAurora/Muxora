@@ -20,6 +20,7 @@ SessionCatalog::SessionCatalog(const QString& userDirectory, const QString& sshD
     , userDirectory_(userDirectory)
     , sshDirectory_(sshDirectory)
     , sessions_(userDirectory)
+    , keys_(userDirectory, sshDirectory.isEmpty() ? SshConfig::userDirectory() : sshDirectory, sessions_)
     , hosts_((sshDirectory.isEmpty() ? SshConfig::userDirectory() : sshDirectory) + u"/config"_s)
     , hostSettings_(userDirectory, hosts_)
 {

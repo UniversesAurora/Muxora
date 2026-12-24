@@ -1,5 +1,6 @@
 #include "ssh_setup.hpp"
 
+#include "keys_page.hpp"
 #include "sessions_page.hpp"
 #include "ssh/ssh_shell_transport.hpp"
 #include "terminal/shell_integration/unix_shell.hpp"
@@ -25,6 +26,7 @@ namespace {
 const auto terminalType = u"terminal.ssh"_s;
 const auto listType = u"sessions"_s;
 const auto tunnelsType = u"tunnels"_s;
+const auto keysType = u"keys"_s;
 const auto targetKey = u"target"_s;
 const auto askForNewHosts = u"ssh.askForNewHosts"_s;
 const auto reconnect = u"ssh.reconnect.enabled"_s;
@@ -72,6 +74,7 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
                   .kind = SettingDefinition::Kind::Text,
                   .defaultValue = QString(),
                   .perContent = true});
+    KeysPage::declareSettings(settings);
     settings.add({.category = category,
                   .id = display,
                   .title = QCoreApplication::translate("Muxora", "X server for graphical programs"),
@@ -115,6 +118,8 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
             refreshPlaces();
         if (ids.contains(display) || ids.contains(displayProgram))
             setUpX11();
+        if (ids.contains(KeysPage::storage))
+            KeysPage::offerToMove(windows_, catalog_);
     });
     setUpX11();
     QMetaObject::invokeMethod(this, &SshSetup::reportProblems, Qt::QueuedConnection); // Once there is a window.
@@ -138,6 +143,11 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Tunnels"), tunnelsType, {}}, context.group).isNull();
                              },
                              {u"file"_s, u"newTab"_s}, 9});
+    windows_.commands().add({u"ssh.keys"_s, QCoreApplication::translate("Muxora", "Private keys"), u"file"_s, {}, {},
+                             [this](const CommandContext& context) {
+                                 return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Private keys"), keysType, {}}, context.group).isNull();
+                             },
+                             {u"file"_s, u"newTab"_s}, 9});
     SessionsPage::addCommands(windows_, catalog_, listType, [this](const CommandContext& context) {
         const QQuickItem* item = workspace_.content(context.pane);
         return item ? qobject_cast<SessionsPage*>(item->property("sessions").value<QObject*>()) : nullptr;
@@ -159,6 +169,13 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         auto* page = new TunnelsPage(windows_, tunnels_, catalog_);
         QQuickItem* item = createStyledPage(engine_, windows_, u"TunnelsPage"_s, {{u"tunnels"_s, QVariant::fromValue<QObject*>(page)},
                                                                                 {u"texts"_s, TunnelsPage::texts()}});
+        page->setParent(item);
+        return item;
+    }
+    if (options.contentType == keysType) {
+        auto* page = new KeysPage(windows_, catalog_);
+        QQuickItem* item = createStyledPage(engine_, windows_, u"KeysPage"_s, {{u"keys"_s, QVariant::fromValue<QObject*>(page)},
+                                                                             {u"texts"_s, KeysPage::texts()}});
         page->setParent(item);
         return item;
     }

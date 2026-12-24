@@ -1,0 +1,58 @@
+#pragma once
+
+#include "sessions/session_catalog.hpp"
+#include "sessions/session_keys.hpp"
+
+#include <window_system/window_manager.hpp>
+
+#include <QAbstractListModel>
+#include <QVariantMap>
+
+namespace muxora {
+
+// The private keys as the page in the workspace shows and manages them.
+class KeysPage final : public QAbstractListModel {
+    Q_OBJECT
+
+public:
+    KeysPage(window_system::WindowManager& windows, SessionCatalog& catalog, QObject* parent = nullptr);
+
+    static const QString storage; // The setting for the place of new keys.
+
+    static void declareSettings(window_system::SettingsRegistry& settings);
+    // Where new keys go.
+    [[nodiscard]] static SessionKeys::Place place(const window_system::SettingsRegistry& settings);
+    // Asks whether the keys that sessions use should go to where new ones go now.
+    static void offerToMove(window_system::WindowManager& windows, SessionCatalog& catalog);
+
+    // For the page to show.
+    [[nodiscard]] static QVariantMap texts();
+
+    [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
+    [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
+    [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
+
+    Q_INVOKABLE void read(); // The files may have changed since.
+    // Those that ask do so in a dialog. For a key by its reference.
+    Q_INVOKABLE void create();
+    Q_INVOKABLE void import();
+    Q_INVOKABLE void copyPublicKey(const QString& reference);
+    Q_INVOKABLE void move(const QString& reference);
+    Q_INVOKABLE void rename(const QString& reference);
+    Q_INVOKABLE void remove(const QString& reference);
+
+private:
+    [[nodiscard]] const SessionKeys::Key* find(const QString& reference) const;
+    [[nodiscard]] QString sessionNames(const SessionKeys::Key& key) const;
+    // For a new key: its name and where it goes.
+    [[nodiscard]] QVector<window_system::DialogField> placeFields(const QString& name) const;
+    void add(const QVariantMap& values, const SshKey& key);
+    // Shows what is there now, or what went wrong.
+    void done(bool worked, const QString& error);
+
+    window_system::WindowManager& windows_;
+    SessionCatalog& catalog_;
+    QList<SessionKeys::Key> keys_;
+};
+
+} // namespace muxora

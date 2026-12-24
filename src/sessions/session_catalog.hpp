@@ -2,6 +2,7 @@
 
 #include "app_session_store.hpp"
 #include "host_settings.hpp"
+#include "session_keys.hpp"
 #include "ssh_hosts.hpp"
 
 #include <QSet>
@@ -26,6 +27,7 @@ public:
     SessionCatalog(const QString& userDirectory, const QString& sshDirectory, QObject* parent = nullptr);
 
     [[nodiscard]] AppSessionStore& sessions() { return sessions_; }
+    [[nodiscard]] SessionKeys& keys() { return keys_; }
     [[nodiscard]] const SshHosts& hosts() const { return hosts_; }
     // Why something may be missing, for the user to read.
     [[nodiscard]] QStringList problems() const;
@@ -52,6 +54,7 @@ private:
     QString userDirectory_;
     QString sshDirectory_;
     AppSessionStore sessions_;
+    SessionKeys keys_;
     SshHosts hosts_;
     HostSettings hostSettings_;
     QSet<QString> seen_; // The hosts that were ever in the configuration.

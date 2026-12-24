@@ -41,7 +41,7 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
     }
     const auto offerTabs = [&windows, &terminals] {
         windows.setTabCreationCommands("terminal.new",
-            terminals.creationMenu() + QStringList{"", "ssh.connect", "ssh.tunnels", "", "host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
+            terminals.creationMenu() + QStringList{"", "ssh.connect", "ssh.tunnels", "ssh.keys", "", "host.newTab", "host.newFilesTab", "host.newSessionsTab", "host.newTransfersTab"});
     };
     offerTabs();
     QObject::connect(&terminals, &TerminalSetup::creationCommandsChanged, &windows, offerTabs);

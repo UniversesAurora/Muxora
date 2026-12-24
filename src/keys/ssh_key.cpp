@@ -35,6 +35,21 @@ QString publicText(ssh_key key)
     return QString::fromLatin1(ssh_key_type_to_char(ssh_key_type(key))) + u' ' + QString::fromLatin1(taken(base64));
 }
 
+std::optional<QByteArray> privateFile(const QString& path, QString* error)
+{
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly))
+        return file.read(maximumFileBytes);
+    *error = file.errorString();
+    return {};
+}
+
+QString commentBeside(const QString& path)
+{
+    QFile other(path + u".pub"_s);
+    return other.open(QIODevice::ReadOnly) ? QString::fromUtf8(other.readLine(maximumFileBytes)).trimmed().section(u' ', 2) : QString();
+}
+
 } // namespace
 
 QString SshPublicKey::fingerprint() const
@@ -61,12 +76,10 @@ SshKey SshKey::generate(Algorithm algorithm, const QString& comment, const QByte
 
 std::optional<SshKey> SshKey::read(const QString& path, const QByteArray& passphrase, QString* error)
 {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        *error = file.errorString();
+    const auto content = privateFile(path, error);
+    if (!content)
         return {};
-    }
-    SshKey result{file.read(maximumFileBytes), {}};
+    SshKey result{*content, {}};
     ssh_key found = nullptr;
     // Not null for no passphrase: OpenSSL would ask for one on the console.
     if (ssh_pki_import_privkey_base64(result.privateKey, passphrase.constData(), nullptr, nullptr, &found) != SSH_OK) {
@@ -75,9 +88,24 @@ std::optional<SshKey> SshKey::read(const QString& path, const QByteArray& passph
     }
     const Key key(found, ssh_key_free);
     result.publicKey.text = publicText(found);
-    if (QFile other(path + u".pub"_s); other.open(QIODevice::ReadOnly))
-        result.publicKey.comment = QString::fromUtf8(other.readLine(maximumFileBytes)).trimmed().section(u' ', 2);
+    result.publicKey.comment = commentBeside(path);
     return result;
+}
+
+std::optional<SshKey> SshKey::readLocked(const QString& path, QString* error)
+{
+    const auto content = privateFile(path, error);
+    if (!content)
+        return {};
+    ssh_key found = nullptr;
+    const QByteArray name = path.toUtf8();
+    if (!content->startsWith("-----BEGIN ") || !content->contains(" PRIVATE KEY-----")
+        || (ssh_pki_import_pubkey_file(name + ".pub", &found) != SSH_OK && ssh_pki_import_pubkey_file(name, &found) != SSH_OK)) {
+        *error = QCoreApplication::translate("Muxora", "This is no private key, or there is no .pub file next to it.");
+        return {};
+    }
+    const Key key(found, ssh_key_free);
+    return SshKey{*content, {publicText(found), commentBeside(path)}};
 }
 
 bool SshKey::save(const QString& path, QString* error) const

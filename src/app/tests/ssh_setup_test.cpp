@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Sessions on a test server, as the user sees them. Nothing here may copy:
 // the clipboard is the user's.
+#include "keys_page.hpp"
 #include "page_items.hpp"
 #include "session_restore.hpp"
 #include "ssh_setup.hpp"
@@ -14,6 +15,7 @@
 #include <window_system/window_manager.hpp>
 
 #include <QFile>
+#include <QJsonArray>
 #include <QNetworkProxy>
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -154,6 +156,40 @@ private slots:
         QVERIFY(ssh_->catalog().sessions().sessions().isEmpty());
         QCOMPARE(manager_->model().tab(tab)->title, u"Mine"_s); // What is open stays.
         QVERIFY(terminal(tab)->session().running());
+    }
+
+    // Made on the page; it moves along with the place for new ones.
+    void aKeyOfTheUsersOwn()
+    {
+        QVERIFY(manager_->execute(u"ssh.keys"_s));
+        const TabId page = manager_->context().tab;
+        QTRY_VERIFY(content(page));
+        click(page, u"KeyNew"_s);
+        QQuickWindow* editor = nullptr;
+        QTRY_VERIFY((editor = dialog(u"NewKeyDialog"_s)) && editor->activeFocusItem());
+        type(editor, u"work"_s);
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(itemNamed(content(page), u"Key-work"_s));
+        const QString file = directory_->filePath(u"work"_s);
+        QVERIFY(QFile::exists(file));
+
+        AppSessionStore& store = ssh_->catalog().sessions();
+        QString error;
+        const QString id = store.add(u"Mine"_s, {.host = u"box"_s}, &error);
+        const auto before = store.sessions().value(id);
+        auto after = before;
+        after.options = {{u"IdentityFile"_s, QJsonArray{u'"' + file + u'"'}}};
+        QVERIFY2(store.update(before, after, &error), qPrintable(error));
+
+        QVERIFY(manager_->settings().setValue(KeysPage::storage, u"vault"_s));
+        QQuickWindow* offer = nullptr;
+        QTRY_VERIFY((offer = dialog(u"MoveKeysDialog"_s)) && offer->activeFocusItem());
+        QTest::keyClick(offer, Qt::Key_Return);
+        const auto keys = ssh_->catalog().keys().list().keys;
+        const auto moved = std::ranges::find(keys, SessionKeys::Place::Vault, &SessionKeys::Key::place);
+        QVERIFY(moved != keys.end());
+        QCOMPARE(moved->sessions, QStringList(id));
+        QVERIFY(QFile::exists(file)); // As the dialog proposes.
     }
 
     void takesSessionsFromOtherPrograms()

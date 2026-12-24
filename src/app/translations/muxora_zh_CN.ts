@@ -766,8 +766,152 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>搜索程序…</translation>
     </message>
     <message>
+        <source>In Muxora</source>
+        <translation>Muxora 内</translation>
+    </message>
+    <message>
+        <source>New private keys go to</source>
+        <translation>新私钥放在</translation>
+    </message>
+    <message>
+        <source>Other programs such as ssh and git can use files in ~/.ssh as well. In Muxora they are encrypted for your account.</source>
+        <translation>放在 ~/.ssh 里的文件，ssh、git 等程序也能用；放在 Muxora 内的按你的系统账户加密保存。</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>新建密钥…</translation>
+    </message>
+    <message>
+        <source>Import…</source>
+        <translation>导入…</translation>
+    </message>
+    <message>
+        <source>Copy the public key</source>
+        <translation>复制公钥</translation>
+    </message>
+    <message>
+        <source>Move…</source>
+        <translation>移动…</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>重命名…</translation>
+    </message>
+    <message>
+        <source>There are no private keys yet. With one you log in without a password.</source>
+        <translation>还没有私钥。用私钥登录不需要输入密码。</translation>
+    </message>
+    <message>
+        <source>Fingerprint</source>
+        <translation>指纹</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>位置</translation>
+    </message>
+    <message>
+        <source>Used by</source>
+        <translation>使用它的会话</translation>
+    </message>
+    <message>
+        <source>New private key</source>
+        <translation>新建私钥</translation>
+    </message>
+    <message>
+        <source>RSA (for old servers)</source>
+        <translation>RSA（用于旧服务器）</translation>
+    </message>
+    <message>
+        <source>Comment</source>
+        <translation>注释</translation>
+    </message>
+    <message>
+        <source>Passphrase (may be empty)</source>
+        <translation>口令（可以留空）</translation>
+    </message>
+    <message>
+        <source>Passphrase again</source>
+        <translation>再输入一次口令</translation>
+    </message>
+    <message>
+        <source>The passphrases differ.</source>
+        <translation>两次输入的口令不一样。</translation>
+    </message>
+    <message>
+        <source>Import a private key</source>
+        <translation>导入私钥</translation>
+    </message>
+    <message>
+        <source>The file stays as it is; the key is copied.</source>
+        <translation>原文件不变，只复制其中的密钥。</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>Passphrase, if it has one</source>
+        <translation>口令（有的话）</translation>
+    </message>
+    <message>
         <source>Import</source>
         <translation>导入</translation>
+    </message>
+    <message>
+        <source>Move “%1” into Muxora?</source>
+        <translation>把“%1”移到 Muxora 内？</translation>
+    </message>
+    <message>
+        <source>Move “%1” to ~/.ssh?</source>
+        <translation>把“%1”移到 ~/.ssh？</translation>
+    </message>
+    <message>
+        <source>The file stays as well, as ssh uses it too.</source>
+        <translation>ssh 也在用这个文件，所以原文件会保留。</translation>
+    </message>
+    <message>
+        <source>Also keep it where it is</source>
+        <translation>在原位置保留一份</translation>
+    </message>
+    <message>
+        <source>Rename the key</source>
+        <translation>重命名密钥</translation>
+    </message>
+    <message>
+        <source>Delete the key “%1”?</source>
+        <translation>删除密钥“%1”？</translation>
+    </message>
+    <message>
+        <source>It cannot be brought back. Servers that only know this key will not let you in any more.</source>
+        <translation>删除后无法恢复。只认这把密钥的服务器将无法再登录。</translation>
+    </message>
+    <message>
+        <source>These sessions use it: %1</source>
+        <translation>这些会话在用它：%1</translation>
+    </message>
+    <message>
+        <source>Other programs such as ssh and git use it too.</source>
+        <translation>ssh、git 等程序也在用它。</translation>
+    </message>
+    <message>
+        <source>Also move the keys of your sessions into Muxora?</source>
+        <translation>把会话用的密钥也移到 Muxora 内？</translation>
+    </message>
+    <message>
+        <source>Also move the keys of your sessions to ~/.ssh?</source>
+        <translation>把会话用的密钥也移到 ~/.ssh？</translation>
+    </message>
+    <message>
+        <source>The files of these stay as well, as ssh uses them too: %1</source>
+        <translation>这些密钥 ssh 也在用，所以原文件会保留：%1</translation>
+    </message>
+    <message>
+        <source>Also keep them where they are</source>
+        <translation>在原位置保留一份</translation>
+    </message>
+    <message>
+        <source>Do not move</source>
+        <translation>不移动</translation>
     </message>
     <message>
         <source>Program</source>
@@ -1736,6 +1880,10 @@ Closing ends these programs.</source>
         <translation>隧道</translation>
     </message>
     <message>
+        <source>Private keys</source>
+        <translation>私钥</translation>
+    </message>
+    <message>
         <source>This session was deleted.</source>
         <translation>这个会话已经删除。</translation>
     </message>
@@ -2062,6 +2210,10 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>This is no private key, or it needs another passphrase.</source>
         <translation>这不是私钥，或者口令不对。</translation>
+    </message>
+    <message>
+        <source>This is no private key, or there is no .pub file next to it.</source>
+        <translation>这不是私钥，或者旁边没有对应的 .pub 文件。</translation>
     </message>
     <message>
         <source>A session cannot have this option: %1</source>
@@ -2534,6 +2686,18 @@ They are kept in %2</source>
     <message>
         <source>Disconnected.</source>
         <translation>已断开。</translation>
+    </message>
+    <message>
+        <source>This is no name for a file: %1</source>
+        <translation>不能用作文件名：%1</translation>
+    </message>
+    <message>
+        <source>There is already a file with this name: %1</source>
+        <translation>已有同名文件：%1</translation>
+    </message>
+    <message>
+        <source>This key has a certificate next to it, so it has to stay where it is.</source>
+        <translation>这把密钥旁边有证书，只能留在原处。</translation>
     </message>
 </context>
 <context>
