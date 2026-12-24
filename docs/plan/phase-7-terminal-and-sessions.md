@@ -100,8 +100,7 @@ Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；
 
 - **macOS**：和 iTerm2 一样让系统模糊窗口后面的画面，模糊程度能调（它默认只模糊一点点，用的是未公开接口 `CGSSetWindowBackgroundBlurRadius`）。
 - **Windows 透明**：窗口带透明度，由系统合成，不用取桌面画面，Windows Terminal 也是这样。Qt 建带透明度的窗口时已经走这条路（DirectComposition）。
-- **Windows 磨砂**：由系统给出模糊好的背景（`CreateHostBackdropBrush`），自己调颜色、明暗和饱和度去贴近上面的样子，不用 DWM 配好的亚克力。系统给的已经比较糊，没法更清楚，所以做不出 iTerm2 默认那种轻微的模糊。
-- **不截取桌面**：这样窗口必须从截图里排除，否则会拍到自己，而用户截图、录屏、共享屏幕时也就看不到 Muxora。
+- **Windows 磨砂**：由系统给出模糊好的背景（`CreateHostBackdropBrush`），自己调颜色、明暗和饱和度去贴近上面的样子，不用 DWM 配好的亚克力。系统给的已经比较糊，没法更清楚。要做 iTerm2 默认那种轻微的模糊，得自己[取窗口后面的画面](phase-8-ui-quality.md#取窗口后面的画面)；终端窗口又大又一直开着，实测开销小才用。
 
 ---
 
