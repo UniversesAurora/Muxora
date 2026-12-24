@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Terminals in a real workspace with a real cmd.exe. Nothing here may copy:
-// the clipboard is the user's.
+// Terminals in a real workspace with a real cmd.exe. Nothing here may copy
+// or paste: the clipboard is the user's.
 #include "terminal_find.hpp"
 #include "terminal_histories.hpp"
 #include "terminal_setup.hpp"
@@ -10,12 +10,12 @@
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -158,12 +158,19 @@ private slots:
         QTRY_VERIFY(title().compare(systemRoot_ + u"\\System32"_s, Qt::CaseInsensitive) == 0);
     }
 
-    void theRightButtonPastesOrOpensTheMenu()
+    void keysAndTheMenuReachTheCommands()
     {
+        // With nothing selected, copying says so and leaves the clipboard.
+        QSignalSpy failed(manager_.get(), &WindowManager::commandFailed);
         auto* item = terminal(tab_);
         auto* window = item->window();
-        const QPoint at = item->mapToScene(item->boundingRect().center()).toPoint();
-        QGuiApplication::clipboard()->setText(u"pasted"_s);
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(failed.count(), 1);
+        QVERIFY(failed.at(0).first().toString().contains(u"terminal.copy"_s));
+
+        QVERIFY(item->behavior().rightButtonPastes);
+        QVERIFY(manager_->settings().setValue(u"terminal.rightClickBehavior"_s, u"menu"_s));
+        QTest::mouseClick(window, Qt::RightButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
         const auto menu = [window]() -> QWindow* {
             for (auto* other : QGuiApplication::topLevelWindows()) {
                 if (other != window && other->isVisible() && other->type() == Qt::Popup)
@@ -171,17 +178,12 @@ private slots:
             }
             return nullptr;
         };
-        QTest::mouseClick(window, Qt::RightButton, {}, at);
-        QTRY_VERIFY(text(tab_).contains(u">pasted"_s));
-        QVERIFY(!menu());
-        QVERIFY(manager_->settings().setValue(u"terminal.rightClickBehavior"_s, u"menu"_s));
-        QTest::mouseClick(window, Qt::RightButton, {}, at);
         QTRY_VERIFY(menu());
-        // What the terminal can do comes first: copying, then pasting.
-        QTest::keyClick(menu(), Qt::Key_Down);
+        // What the terminal can do comes first.
         QTest::keyClick(menu(), Qt::Key_Down);
         QTest::keyClick(menu(), Qt::Key_Return);
-        QTRY_VERIFY(text(tab_).contains(u">pastedpasted"_s));
+        QTRY_COMPARE(failed.count(), 2);
+        QVERIFY(failed.at(1).first().toString().contains(u"terminal.copy"_s));
     }
 
     void findsText()
