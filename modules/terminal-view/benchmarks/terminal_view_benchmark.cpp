@@ -275,6 +275,21 @@ int main(int argc, char* argv[])
                                        {"ms", double(timer.nsecsElapsed()) / 1e6}, {"longestStepMs", longest}};
         terminal.search({});
     });
+    // What the history takes, before and after it was compressed.
+    stage.terminal().access([&](Terminal& terminal) {
+        const qsizetype before = terminal.memoryBytes();
+        QElapsedTimer timer;
+        timer.start();
+        double longest = 0;
+        for (bool more = true; more;) {
+            QElapsedTimer step;
+            step.start();
+            more = terminal.compressHistory();
+            longest = std::max<double>(longest, double(step.nsecsElapsed()) / 1e6);
+        }
+        report["history"] = QJsonObject{{"megabytes", double(before) / 1e6}, {"compressedMegabytes", double(terminal.memoryBytes()) / 1e6},
+                                        {"ms", double(timer.nsecsElapsed()) / 1e6}, {"longestStepMs", longest}};
+    });
 
     std::puts(QJsonDocument(report).toJson().constData());
     return 0;

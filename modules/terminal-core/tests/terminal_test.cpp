@@ -111,6 +111,7 @@ private slots:
     void selectsWithPointer();
     void scrollsWhileSelecting();
     void sharesTerminalBetweenThreads();
+    void keepsQuietHistorySmall();
 };
 
 // What was written again must look the same, also at another width.
@@ -999,6 +1000,24 @@ void TerminalTest::sharesTerminalBetweenThreads()
     (void)shared.takeFrame();
     shared.write("c");
     QCOMPARE(announced, 2);
+}
+
+void TerminalTest::keepsQuietHistorySmall()
+{
+    SharedTerminal shared(screen(20, 5));
+    const auto memory = [&] { return shared.access([](const Terminal& terminal) { return terminal.memoryBytes(); }); };
+    for (int i = 0; i < 9000; ++i)
+        shared.write("line " + QByteArray::number(i) + "\r\n");
+    const qsizetype before = memory();
+    QTRY_VERIFY(memory() < before / 2);
+    // Nothing is lost by it, and what has been read is made small again.
+    shared.access([](Terminal& terminal) { terminal.scrollToRow(0); });
+    shared.notifyChanged();
+    QCOMPARE(rowText(shared.takeFrame(), 0), u"line 0"_s);
+    const qsizetype looking = memory();
+    shared.access([](Terminal& terminal) { terminal.scrollToBottom(); });
+    shared.notifyChanged();
+    QTRY_VERIFY(memory() < looking);
 }
 
 QTEST_GUILESS_MAIN(TerminalTest)

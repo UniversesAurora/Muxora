@@ -617,6 +617,20 @@ qsizetype Terminal::memoryBytes() const
     return qsizetype(usage.primary_resident_bytes + usage.primary_image_bytes + usage.alternate_resident_bytes + usage.alternate_image_bytes);
 }
 
+bool Terminal::compressHistory()
+{
+    GhosttyTerminalCompressionResult result{};
+    ghostty_terminal_compress(d->terminal.get(), GHOSTTY_TERMINAL_COMPRESSION_MODE_INCREMENTAL, &result);
+    return result == GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING;
+}
+
+quint64 Terminal::historyActivity() const
+{
+    uint64_t activity = 0;
+    ghostty_terminal_compression_activity(d->terminal.get(), &activity);
+    return activity;
+}
+
 void setPngDecoder(PngDecoder decoder)
 {
     static PngDecoder current = nullptr;

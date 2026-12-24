@@ -235,6 +235,12 @@ public:
     // Address of the link in a cell of the shown frame; empty without one.
     [[nodiscard]] QString hyperlinkAt(int column, int row) const;
     [[nodiscard]] qsizetype memoryBytes() const;
+    // Does a small part of what makes the history take less memory, and says
+    // whether there is more to do. For when nothing else happens: afterwards,
+    // reading the history takes longer once.
+    bool compressHistory();
+    // Another number when there is something new to compress.
+    [[nodiscard]] quint64 historyActivity() const;
 
 private:
     class Private;

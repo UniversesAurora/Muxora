@@ -2,6 +2,7 @@
 
 #include <terminal_core/terminal.hpp>
 
+#include <QBasicTimer>
 #include <QMutex>
 #include <QObject>
 #include <atomic>
@@ -12,6 +13,8 @@ namespace terminal_core {
 // A terminal that is filled on the thread its output arrives on and shown and
 // typed into on another. Parsing on the arriving thread keeps the interface
 // free, and typing goes straight to the terminal without waiting in a queue.
+// Once nothing changes any more, it makes the history take less memory. That
+// needs the event loop of the thread of this object.
 class SharedTerminal final : public QObject {
     Q_OBJECT
 
@@ -40,11 +43,17 @@ signals:
     // Emitted on the thread that made the change, once until takeFrame().
     void changed();
 
+protected:
+    void timerEvent(QTimerEvent* event) override;
+
 private:
     QMutex mutex_;
     std::atomic<int> waiting_ = 0;
     std::atomic<bool> announced_ = false;
     Terminal terminal_;
+    std::atomic<bool> compressing_ = false; // Or about to.
+    QBasicTimer compressTimer_;
+    quint64 historyActivity_ = 0; // When last looked at.
 };
 
 } // namespace terminal_core
