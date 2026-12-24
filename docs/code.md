@@ -99,6 +99,7 @@
 | 目录 | 内容 |
 | --- | --- |
 | `modules/window-system/` | 通用窗口系统：公开 API 在 `include/window_system/`；`src/` 下 `docking` 是布局和交互逻辑，`quick` 是呈现，`platform/windows` 是原生窗口 |
+| `modules/glass-ui/` | Liquid Glass 材质和控件库，只依赖 Qt Quick，不依赖窗口系统和业务代码：材质参数、动画、绘制、QML 类型和控件在 `src/` 下分目录 |
 | `modules/lua-runtime/`、`modules/window-system-lua/` | Lua 运行时；窗口 API 的 Lua 适配 |
 | `modules/jsonc/` | 读写带注释的 JSON，只依赖 Qt Core |
 | `modules/terminal-core/` | 终端核心，只依赖 Qt Core |

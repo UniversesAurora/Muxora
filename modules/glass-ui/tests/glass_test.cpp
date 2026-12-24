@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: MIT
+#include <QImage>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QSignalSpy>
+#include <QTest>
+#include <glass_ui/glass_ui.hpp>
+
+// Glass changes the tones of what is behind it, so these tests only ask which
+// color is behind.
+class GlassTest : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase();
+    void init();
+    void cleanup();
+    void showsWhatChangesBehind();
+    void showsWhatIsBehindItsNewPlace_data();
+    void showsWhatIsBehindItsNewPlace();
+    void liesOverOtherGlass();
+    void backdropIsOnlyUsedByVisibleGlass();
+    void groupDrawsItsMembersWhereTheyAre();
+    void groupOutlivesItsMembersAndTheBackdrop();
+    void movesToAnotherWindow();
+    void atRestDrawsNothing();
+
+private:
+    void load(const QByteArray& content);
+    QQuickItem* item(const char* name) const { return view_->rootObject()->findChild<QQuickItem*>(QLatin1String(name)); }
+    static bool isRed(const QColor& color) { return color.red() > color.blue() + 40; }
+    static bool isBlue(const QColor& color) { return color.blue() > color.red() + 40; }
+    static QColor at(QQuickWindow* window, const QPoint& point)
+    {
+        const QImage image = window->grabWindow();
+        return image.pixelColor((QPointF(point) * image.devicePixelRatio()).toPoint());
+    }
+
+    std::unique_ptr<QQmlEngine> engine_;
+    std::unique_ptr<QQuickView> view_;
+};
+
+void GlassTest::initTestCase()
+{
+    glass_ui::registerModule();
+}
+
+void GlassTest::init()
+{
+    engine_ = std::make_unique<QQmlEngine>();
+    view_ = std::make_unique<QQuickView>(engine_.get(), nullptr);
+    view_->resize(400, 200);
+    view_->show();
+    QVERIFY(QTest::qWaitForWindowExposed(view_.get()));
+}
+
+void GlassTest::cleanup()
+{
+    view_.reset();
+    engine_.reset();
+}
+
+// Red on the left half, blue on the right one.
+void GlassTest::load(const QByteArray& content)
+{
+    QQmlComponent component(engine_.get());
+    component.setData(R"(
+import QtQuick
+import GlassUi
+Item {
+    width: 400; height: 200
+    GlassBackdrop {
+        id: scenery
+        objectName: "scenery"
+        anchors.fill: parent
+        Rectangle { objectName: "left"; width: 200; height: 200; color: "red" }
+        Rectangle { objectName: "right"; x: 200; width: 200; height: 200; color: "blue" }
+    }
+)" + content + "\n}", QUrl());
+    auto* root = component.create();
+    QVERIFY2(root, qPrintable(component.errorString()));
+    view_->setContent(QUrl(), nullptr, root);
+}
+
+void GlassTest::showsWhatChangesBehind()
+{
+    load("Glass { x: 50; y: 50; width: 100; height: 100; radius: 20; backdrop: scenery }");
+    QVERIFY(isRed(at(view_.get(), {100, 100})));
+    item("left")->setProperty("color", QColor(Qt::blue));
+    QVERIFY(isBlue(at(view_.get(), {100, 100})));
+}
+
+void GlassTest::showsWhatIsBehindItsNewPlace_data()
+{
+    QTest::addColumn<QByteArray>("moved");
+    QTest::newRow("itself") << QByteArray("glass");
+    QTest::newRow("with what it is in") << QByteArray("panel");
+}
+
+void GlassTest::showsWhatIsBehindItsNewPlace()
+{
+    QFETCH(QByteArray, moved);
+    load("Item { objectName: 'panel'; width: 100; height: 100; Glass { objectName: 'glass'; y: 50; width: 100; height: 100; backdrop: scenery } }");
+    QVERIFY(isRed(at(view_.get(), {50, 100})));
+    item(moved)->setX(300);
+    QVERIFY(isBlue(at(view_.get(), {350, 100})));
+}
+
+void GlassTest::liesOverOtherGlass()
+{
+    load(R"(
+    GlassBackdrop {
+        id: panel
+        anchors.fill: parent
+        Glass { x: 20; y: 20; width: 160; height: 160; radius: 20; backdrop: scenery }
+    }
+    Glass { x: 60; y: 60; width: 80; height: 80; radius: 20; backdrop: panel })");
+    QVERIFY(isRed(at(view_.get(), {100, 100})));
+    // Reaches the upper glass through the lower one.
+    item("left")->setProperty("color", QColor(Qt::blue));
+    QVERIFY(isBlue(at(view_.get(), {100, 100})));
+}
+
+void GlassTest::backdropIsOnlyUsedByVisibleGlass()
+{
+    load("Glass { objectName: 'glass'; visible: false; width: 100; height: 100; backdrop: scenery }");
+    QCOMPARE(item("scenery")->property("used").toBool(), false);
+    item("glass")->setVisible(true);
+    QCOMPARE(item("scenery")->property("used").toBool(), true);
+    item("glass")->setProperty("formed", 0);
+    QCOMPARE(item("scenery")->property("used").toBool(), false);
+    item("glass")->setProperty("formed", 1);
+    delete item("glass");
+    QCOMPARE(item("scenery")->property("used").toBool(), false);
+}
+
+void GlassTest::groupDrawsItsMembersWhereTheyAre()
+{
+    // On white, to tell glass from what is next to it.
+    load(R"(
+    Rectangle { anchors.fill: parent }
+    GlassGroup { id: buttons; anchors.fill: parent; backdrop: scenery }
+    Glass { width: 60; height: 60; y: 70; x: 50; group: buttons }
+    Glass { objectName: 'second'; width: 60; height: 60; y: 70; x: 280; group: buttons })");
+    QVERIFY(isRed(at(view_.get(), {80, 100})));
+    QVERIFY(isBlue(at(view_.get(), {310, 100})));
+    item("second")->setX(130);
+    QVERIFY(isRed(at(view_.get(), {160, 100})));
+    QCOMPARE(at(view_.get(), {310, 100}), QColor(Qt::white));
+    item("second")->setVisible(false);
+    QCOMPARE(at(view_.get(), {160, 100}), QColor(Qt::white));
+    QVERIFY(isRed(at(view_.get(), {80, 100})));
+}
+
+void GlassTest::groupOutlivesItsMembersAndTheBackdrop()
+{
+    load(R"(
+    Rectangle { anchors.fill: parent }
+    GlassGroup { id: buttons; anchors.fill: parent; backdrop: scenery }
+    Glass { objectName: 'first'; width: 60; height: 60; y: 70; x: 50; group: buttons }
+    Glass { width: 60; height: 60; y: 70; x: 280; group: buttons })");
+    QVERIFY(isRed(at(view_.get(), {80, 100})));
+    delete item("first");
+    QCOMPARE(at(view_.get(), {80, 100}), QColor(Qt::white));
+    QVERIFY(isBlue(at(view_.get(), {310, 100})));
+    delete item("scenery");
+    QCOMPARE(at(view_.get(), {310, 100}), QColor(Qt::white));
+}
+
+void GlassTest::movesToAnotherWindow()
+{
+    load("Glass { x: 50; y: 50; width: 100; height: 100; backdrop: scenery }");
+    QVERIFY(isRed(at(view_.get(), {100, 100})));
+    QQuickWindow other;
+    other.resize(400, 200);
+    other.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&other));
+    auto* root = view_->rootObject();
+    root->setParentItem(other.contentItem());
+    QVERIFY(isRed(at(&other, {100, 100})));
+    item("left")->setProperty("color", QColor(Qt::blue));
+    QVERIFY(isBlue(at(&other, {100, 100})));
+    root->setParentItem(view_->contentItem());
+    QVERIFY(isBlue(at(view_.get(), {100, 100})));
+}
+
+void GlassTest::atRestDrawsNothing()
+{
+    load(R"(
+    GlassBackdrop {
+        id: panel
+        anchors.fill: parent
+        Glass { x: 20; y: 20; width: 160; height: 160; backdrop: scenery }
+    }
+    Glass { objectName: 'glass'; x: 60; y: 60; width: 80; height: 80; backdrop: panel })");
+    auto* glass = item("glass");
+    glass->setProperty("pressPoint", QPointF(40, 40));
+    glass->setProperty("pressed", true);
+    glass->setProperty("pressed", false);
+    QSignalSpy frames(view_.get(), &QQuickWindow::frameSwapped);
+    // The press and the frames after it end...
+    QTRY_VERIFY(([&] {
+        frames.clear();
+        QTest::qWait(200);
+        return frames.isEmpty();
+    })());
+}
+
+QTEST_MAIN(GlassTest)
+#include "glass_test.moc"

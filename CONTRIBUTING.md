@@ -30,6 +30,7 @@ Body: what changed for the user, why, and which checks actually ran.
 | --- | --- |
 | `window-system` | `modules/window-system/` 整体或跨多个部分的改动 |
 | `window-system/<部分>` | 只涉及其中一部分时使用：`model`（布局模型与事务）、`quick`（Quick 呈现：窗口、面板、控件）、`chrome`（标题、工具条、窗口控制按钮、状态栏）、`frame`（Windows 原生窗口框架与命中）、`docking`（拖动、停靠与浮窗）、`tabs`（标签栏与标签列表）、`sidebar`（收纳条与临时面板）、`commands`（命令与快捷键）、`settings`（设置页）、`persistence`（布局保存与恢复）、`style`（主题、字体、圆角等外观数据）、`tests`（多个套件共用的测试改动） |
+| `glass-ui` | `modules/glass-ui/` |
 | `lua` | `modules/lua-runtime/`、`modules/window-system-lua/` 和 Lua 接口 |
 | `app` | `src/app/` 与 `src/workspace_host/` |
 | `terminal`、`ssh`、`sftp`、`sessions`、`x11`、`editor`、`theme` | 对应的业务模块；`terminal` 含 `modules/terminal-core/`、`modules/terminal-view/` 和 `src/terminal/` |

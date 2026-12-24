@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+#include "glass_material.hpp"
+
+#include <QSGMaterialShader>
+#include <cmath>
+#include <cstring>
+
+namespace glass_ui {
+namespace {
+
+constexpr int matrixSize = 64;
+static_assert(sizeof(GlassUniforms) == (30 + 2 * GlassNode::mostShapes) * 16);
+
+class GlassShader final : public QSGMaterialShader {
+public:
+    GlassShader()
+    {
+        setShaderFileName(VertexStage, QStringLiteral(":/glass-ui/shaders/glass.vert.qsb"));
+        setShaderFileName(FragmentStage, QStringLiteral(":/glass-ui/shaders/glass.frag.qsb"));
+    }
+
+    bool updateUniformData(RenderState& state, QSGMaterial* material, QSGMaterial*) override
+    {
+        auto& uniforms = static_cast<GlassSurfaceMaterial*>(material)->uniforms;
+        uniforms.detail.setZ(state.opacity());
+        char* data = state.uniformData()->data();
+        std::memcpy(data, state.combinedMatrix().constData(), matrixSize);
+        std::memcpy(data + matrixSize, &uniforms, sizeof(uniforms));
+        return true;
+    }
+
+    void updateSampledImage(RenderState&, int binding, QSGTexture** texture, QSGMaterial* material, QSGMaterial*) override
+    {
+        const auto* glass = static_cast<GlassSurfaceMaterial*>(material);
+        *texture = binding == 1 ? glass->source : glass->levels;
+    }
+};
+
+float cosine(double angle) { return float(std::cos(angle)); }
+
+} // namespace
+
+GlassSurfaceMaterial::GlassSurfaceMaterial()
+{
+    setFlag(Blending);
+    setFlag(NoBatching); // the shader works in the coordinates of the item
+}
+
+QSGMaterialType* GlassSurfaceMaterial::type() const
+{
+    static QSGMaterialType type;
+    return &type;
+}
+
+QSGMaterialShader* GlassSurfaceMaterial::createShader(QSGRendererInterface::RenderMode) const
+{
+    return new GlassShader;
+}
+
+int GlassSurfaceMaterial::compare(const QSGMaterial* other) const
+{
+    return this == other ? 0 : this < other ? -1 : 1;
+}
+
+void GlassSurfaceMaterial::setLook(const GlassLook& look, double pixelRatio)
+{
+    dark_ = look.dark;
+    const GlassRecipe& glass = look.recipe;
+    const auto vector = [](double x, double y, double z, double w) { return QVector4D(float(x), float(y), float(z), float(w)); };
+    const double sourcePixel = std::max(glass.sourcePixel, 1 / pixelRatio);
+    uniforms.detail = vector(1 / sourcePixel, std::log2(sourcePixel), 1, look.merge);
+    uniforms.refraction = vector(glass.innerAmount, glass.innerHeight, glass.outerAmount, glass.outerHeight);
+    uniforms.outer = vector(glass.outerOpacity, glass.outerDistance, glass.blurRadius, glass.fillRadius);
+    uniforms.blurDistances = vector(glass.blurDistances[0], glass.blurDistances[1], glass.blurDistances[2], glass.blurDistances[3]);
+    uniforms.blurOpacities = vector(glass.blurOpacities[0], glass.blurOpacities[1], glass.blurOpacities[2], glass.blurOpacities[3]);
+    uniforms.fill = vector(glass.fillDarken, glass.fillLighten, glass.fillNormal, glass.bleedOpacity > 0 ? 0.5 : 0);
+    uniforms.face = toneMatrix(glass.faceWhite, glass.faceBlack, glass.faceSaturation, glass.faceFill);
+    uniforms.faceStyle = vector(glass.faceOpacity, glass.faceMaxLuminance, std::cos(glass.aberrationAngle), std::sin(glass.aberrationAngle));
+    uniforms.bleed = toneMatrix(glass.bleedWhite, glass.bleedBlack, glass.bleedSaturation);
+    uniforms.bleedStyle = vector(glass.bleed, glass.bleedRadius / 2, glass.bleedOpacity, glass.bleedDarkens);
+    uniforms.ring = vector(glass.ringWidth, glass.ringRadius, glass.ringOffset, glass.ringOpacity);
+    uniforms.shadow = vector(glass.shadowOffset.x(), glass.shadowOffset.y(), glass.shadowRadius, glass.shadowOpacity);
+    uniforms.rim = vector(glass.rimAmount, cosine(glass.rimSpread), glass.rimBias, glass.rimHeight);
+    uniforms.rimStyle = vector(glass.rimOffset, glass.ringMask, glass.lensAmount, glass.lensHeight);
+    uniforms.highlight = vector(glass.highlightHeight, cosine(glass.highlightSpread),
+                                glass.highlightHeight * glass.highlightDiffusion, cosine(glass.highlightSpread * 0.65));
+    uniforms.highlightMatrix = glass.highlightMatrix;
+    const bool tinted = look.tint.alpha() > 0;
+    uniforms.tint = tinted ? tintMatrix(look.tint, look.dark) : ColorMatrix{};
+    uniforms.effects = vector(tinted ? look.tint.alphaF() : 0, glass.aberrationAmount, glass.aberrationHeight, 1);
+}
+
+void GlassSurfaceMaterial::setLight(const QPointF& position, const PressMotion::Light& light)
+{
+    const double half = light.size / 2 * light.spread;
+    uniforms.light = {float(position.x()), float(position.y()), float(half), float(half)};
+    const float detail = uniforms.lightStyle.w();
+    uniforms.lightStyle = {float(light.wide), float(light.narrow), dark_ ? 4.0f : 5.0f / 3, detail};
+}
+
+} // namespace glass_ui

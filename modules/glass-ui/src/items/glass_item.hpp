@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "../motion/ticker.hpp"
+#include "backdrop_item.hpp"
+
+#include <QColor>
+
+namespace glass_ui {
+
+class GlassTransform;
+
+// What single glasses and groups of them share: the material and the
+// background.
+class GlassSurface : public QQuickItem {
+    Q_OBJECT
+    QML_ANONYMOUS
+    // Must not be one of the ancestors, nor be cut off from this item by a
+    // layer. Without one, nothing is drawn.
+    Q_PROPERTY(glass_ui::BackdropItem* backdrop READ backdrop WRITE setBackdrop NOTIFY backdropChanged FINAL)
+    Q_PROPERTY(glass_ui::GlassMaterial::Material material READ material WRITE setMaterial NOTIFY lookChanged FINAL)
+    Q_PROPERTY(glass_ui::GlassMaterial::State state READ glassState WRITE setGlassState NOTIFY lookChanged FINAL)
+    Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY lookChanged FINAL)
+    // How opaque: 0 the clearest, 1 the most tinted.
+    Q_PROPERTY(double opaqueness READ opaqueness WRITE setOpaqueness NOTIFY lookChanged FINAL)
+    // Colors the glass itself, as for the default button.
+    Q_PROPERTY(QColor tint READ tint WRITE setTint NOTIFY lookChanged FINAL)
+    // From nothing at 0 to the whole glass at 1, for appearing.
+    Q_PROPERTY(double formed READ formed WRITE setFormed NOTIFY lookChanged FINAL)
+public:
+    explicit GlassSurface(QQuickItem* parent = nullptr);
+    ~GlassSurface() override;
+
+    BackdropItem* backdrop() const { return backdrop_; }
+    void setBackdrop(BackdropItem* backdrop);
+    GlassMaterial::Material material() const { return traits_.material; }
+    void setMaterial(GlassMaterial::Material material);
+    GlassMaterial::State glassState() const { return traits_.state; }
+    void setGlassState(GlassMaterial::State state);
+    bool dark() const { return traits_.dark; }
+    void setDark(bool dark);
+    double opaqueness() const { return traits_.tint; }
+    void setOpaqueness(double opaqueness);
+    QColor tint() const { return tint_; }
+    void setTint(const QColor& tint);
+    double formed() const { return formed_; }
+    void setFormed(double formed);
+
+signals:
+    void backdropChanged();
+    void lookChanged();
+
+protected:
+    // Whether it draws by itself.
+    virtual bool draws() const = 0;
+    virtual double merge() const { return 0; }
+    virtual std::vector<GlassShape> shapes() const = 0;
+
+    // To call when draws() may have changed.
+    void refreshUse();
+    void itemChange(ItemChange change, const ItemChangeData& data) override;
+    void geometryChange(const QRectF& now, const QRectF& before) override;
+    QSGNode* updatePaintNode(QSGNode* node, UpdatePaintNodeData*) override;
+
+private:
+    template <typename T>
+    void change(T& member, const T& value);
+
+    QPointer<BackdropItem> backdrop_;
+    QPointer<BackdropItem> used_; // `backdrop_` while this is drawn over it
+    GlassTraits traits_;
+    QColor tint_ = Qt::transparent;
+    double formed_ = 1;
+};
+
+class GlassGroup;
+
+// A rounded rectangle of Liquid Glass.
+class Glass : public GlassSurface {
+    Q_OBJECT
+    QML_ELEMENT
+    // Of the corners; a capsule by default.
+    Q_PROPERTY(double radius READ radius WRITE setRadius RESET resetRadius NOTIFY radiusChanged FINAL)
+    // Draws this one together with others. Their materials are the group's.
+    Q_PROPERTY(glass_ui::GlassGroup* group READ group WRITE setGroup NOTIFY groupChanged FINAL)
+    // While true, the glass gives way under the pointer at `pressPoint`.
+    Q_PROPERTY(bool pressed READ pressed WRITE setPressed NOTIFY pressedChanged FINAL)
+    Q_PROPERTY(QPointF pressPoint READ pressPoint WRITE setPressPoint NOTIFY pressPointChanged FINAL)
+    // What grows and stretches with the glass, such as the button around it;
+    // the glass alone by default.
+    Q_PROPERTY(QQuickItem* flexItem READ flexItem WRITE setFlexItem NOTIFY flexItemChanged FINAL)
+public:
+    explicit Glass(QQuickItem* parent = nullptr);
+    ~Glass() override;
+
+    double radius() const { return radius_; }
+    void setRadius(double radius);
+    void resetRadius() { setRadius(-1); }
+    GlassGroup* group() const { return group_; }
+    void setGroup(GlassGroup* group);
+    bool pressed() const { return pressed_; }
+    void setPressed(bool pressed);
+    QPointF pressPoint() const { return pressPoint_; }
+    void setPressPoint(const QPointF& point);
+    QQuickItem* flexItem() const { return flexItem_; }
+    void setFlexItem(QQuickItem* item);
+
+    GlassShape shape() const;
+
+signals:
+    void radiusChanged();
+    void groupChanged();
+    void pressedChanged();
+    void pressPointChanged();
+    void flexItemChanged();
+
+protected:
+    bool draws() const override { return !group_; }
+    std::vector<GlassShape> shapes() const override;
+    void componentComplete() override;
+    void itemChange(ItemChange change, const ItemChangeData& data) override;
+    void geometryChange(const QRectF& now, const QRectF& before) override;
+    QSGNode* updatePaintNode(QSGNode* node, UpdatePaintNodeData* data) override;
+
+private:
+    void refresh();
+    void applyMotion();
+
+    double radius_ = -1;
+    QPointer<GlassGroup> group_;
+    std::shared_ptr<Anchor> anchor_ = std::make_shared<Anchor>();
+    bool pressed_ = false;
+    QPointF pressPoint_;
+    QPointer<QQuickItem> flexItem_;
+    PressMotion motion_;
+    std::unique_ptr<GlassTransform> transform_;
+    Ticker ticker_;
+};
+
+// Several glasses drawn as one: they share their material and flow together
+// where they come close. Place it below its members, covering them.
+class GlassGroup : public GlassSurface {
+    Q_OBJECT
+    QML_ELEMENT
+    // Members closer than this reach for each other.
+    Q_PROPERTY(double spacing READ spacing WRITE setSpacing NOTIFY spacingChanged FINAL)
+public:
+    using GlassSurface::GlassSurface;
+
+    double spacing() const { return spacing_; }
+    void setSpacing(double spacing);
+
+    void addMember(Glass* glass);
+    void removeMember(Glass* glass);
+
+signals:
+    void spacingChanged();
+
+protected:
+    bool draws() const override { return !members_.empty(); }
+    double merge() const override { return spacing_; }
+    std::vector<GlassShape> shapes() const override;
+
+private:
+    double spacing_ = 0;
+    std::vector<Glass*> members_;
+};
+
+} // namespace glass_ui

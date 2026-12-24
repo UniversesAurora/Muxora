@@ -27,6 +27,7 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 | 目录 | 内容 |
 | --- | --- |
 | [`modules/window-system/`](modules/window-system/README.md) | 独立的窗口系统、公开 API 和测试 |
+| [`modules/glass-ui/`](modules/glass-ui/README.md) | Liquid Glass 材质和控件库 |
 | [`modules/lua-runtime/`](modules/lua-runtime/README.md) | 在工作线程运行 Lua 的运行时 |
 | [`modules/window-system-lua/`](modules/window-system-lua/README.md) | 窗口 API 的 Lua 适配 |
 | [`modules/jsonc/`](modules/jsonc/README.md) | 读写带注释的 JSON |

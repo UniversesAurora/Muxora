@@ -1,0 +1,34 @@
+# GlassUi
+
+照最新版 macOS 复刻的 Liquid Glass 材质和控件，QML 模块名 `GlassUi`。只依赖 Qt Quick，可以独立构建。
+
+链接 `GlassUi::GlassUi`，在加载第一个组件之前调用一次 `glass_ui::registerModule()`，QML 里就能 `import GlassUi`。`GlassGallery` 把每种材质和控件都摆出来，`--save <文件>` 存一张图就退出。
+
+## 玻璃
+
+```qml
+GlassBackdrop {              // 玻璃后面的内容放在这里
+    id: page
+    anchors.fill: parent
+    Image { … }
+}
+Glass {                      // 玻璃放在它外面、上面
+    backdrop: page
+    width: 120; height: 36   // 默认是胶囊形，radius 指定圆角
+    pressed: area.pressed    // 按下时放大、被拉动、指针下发光
+    pressPoint: Qt.point(area.mouseX, area.mouseY)
+}
+```
+
+- `material` 选材质，名字和用途见 [`GlassMaterial`](src/material/glass_recipe.hpp)。`opaqueness` 对应系统设置里 Liquid Glass 的滑杆，0 最透。`tint` 给玻璃本身上色，`formed` 从 0 到 1 让玻璃从背景里长出来。
+- `GlassBackdrop` 可以套着用：里面放玻璃，外面再放一层，就是玻璃叠玻璃。
+- 靠近时要融到一起的几块玻璃设同一个 `group: GlassGroup`，由它一次画出来，`spacing` 是开始互相吸引的距离。最多 8 块。
+- 玻璃和它的背景必须在同一个窗口里，中间不能隔着 `layer.enabled`：隔着就找不到玻璃在背景的哪个位置。
+
+## 怎么画
+
+背景只在有看得见的玻璃用它时才画进纹理。`BackdropTexture` 从它做出一串越来越模糊、每级缩小一半的纹理，同一个背景上的玻璃共用；背景没变就不重做。模糊多少就读哪一级，所以大半径的模糊和小的一样快，这也是 macOS 的做法，模糊核用的就是它的。
+
+一个 `Glass` 或 `GlassGroup` 是一个四边形，形状、折射、模糊、调色、边光、阴影和按下的光都在 [`glass.frag`](src/render/glass.frag) 里一次算完，用到边缘的距离来算，和缩放无关。玻璃在背景的什么位置，是准备每一帧时从场景图的变换里算的，滚动和动画时不会慢一帧。
+
+各材质的参数由 `glassRecipe()` 按玻璃的短边、深浅色和透明度算出，数值是 macOS 27 交给自己渲染器的那些。动画是弹簧的解析解，结果和帧率无关。

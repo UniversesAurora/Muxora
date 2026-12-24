@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "../material/glass_recipe.hpp"
+#include "../motion/press_motion.hpp"
+#include "backdrop_texture.hpp"
+
+#include <QMatrix4x4>
+#include <QSGGeometryNode>
+#include <memory>
+#include <vector>
+
+namespace glass_ui {
+
+// Marks where an item is in the scene graph, for others to find it while a
+// frame is prepared. `node` is null once the item has left the scene.
+struct Anchor {
+    QSGNode* node = nullptr;
+    QMatrix4x4 toWindow() const;
+};
+
+class AnchorNode final : public QSGNode {
+public:
+    explicit AnchorNode(std::shared_ptr<Anchor> anchor);
+    ~AnchorNode() override;
+
+private:
+    std::shared_ptr<Anchor> anchor_;
+};
+
+// One rounded rectangle, from the origin of its item.
+struct GlassShape {
+    std::shared_ptr<Anchor> anchor; // null for the item that draws
+    QSizeF size;
+    double radius = 0;
+    PressMotion::Light light;
+};
+
+class GlassSurfaceMaterial;
+
+struct GlassLook {
+    GlassRecipe recipe;
+    QColor tint = Qt::transparent;
+    double merge = 0; // how far apart shapes start to flow together
+    bool dark = false;
+};
+
+// Draws one or more shapes of glass over a background as a single surface.
+class GlassNode final : public QSGNode {
+public:
+    static constexpr size_t mostShapes = 8; // as in glass.glsl
+
+    GlassNode();
+    ~GlassNode() override;
+
+    void setBackdrop(const std::shared_ptr<BackdropTexture>& texture, const std::shared_ptr<Anchor>& anchor);
+    void setLook(const GlassLook& look, double pixelRatio);
+    void setShapes(std::vector<GlassShape> shapes);
+
+    void preprocess() override;
+
+private:
+    std::shared_ptr<BackdropTexture> texture_;
+    std::shared_ptr<Anchor> backdropAnchor_;
+    QMetaObject::Connection changed_;
+    std::vector<GlassShape> shapes_;
+    double margin_ = 0;
+    QRectF bounds_; // of everything it draws
+    QSGGeometry geometry_;
+    std::unique_ptr<GlassSurfaceMaterial> material_;
+    QSGGeometryNode surface_; // a child while there is something to draw
+};
+
+} // namespace glass_ui

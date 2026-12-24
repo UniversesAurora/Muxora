@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT
+#include "motion/press_motion.hpp"
+
+#include <QTest>
+
+using namespace glass_ui;
+
+class MotionTest : public QObject {
+    Q_OBJECT
+private slots:
+    void spring_isWhereItWouldBeAtAnyFrameRate_data();
+    void spring_isWhereItWouldBeAtAnyFrameRate();
+    void spring_arrives_data();
+    void spring_arrives();
+    void spring_keepsItsSpeedForANewTarget();
+    void pressedGlass_growsAndComesBack();
+    void pulledGlass_followsThePointerALittle();
+    void lightOfAPress_staysUnderThePointer();
+};
+
+void MotionTest::spring_isWhereItWouldBeAtAnyFrameRate_data()
+{
+    QTest::addColumn<double>("damping");
+    QTest::newRow("swings") << 0.4;
+    QTest::newRow("critical") << 1.0;
+    QTest::newRow("creeps") << 1.7;
+}
+
+void MotionTest::spring_isWhereItWouldBeAtAnyFrameRate()
+{
+    QFETCH(double, damping);
+    const Spring spring{0.3, damping};
+    SpringState once{0, 5, 1};
+    SpringState often = once;
+    once.advance(spring, 0.1);
+    for (int frame = 0; frame < 24; ++frame)
+        often.advance(spring, 0.1 / 24);
+    QVERIFY(std::abs(once.value - often.value) < 1e-9);
+    QVERIFY(std::abs(once.velocity - often.velocity) < 1e-7);
+}
+
+void MotionTest::spring_arrives_data()
+{
+    spring_isWhereItWouldBeAtAnyFrameRate_data();
+}
+
+void MotionTest::spring_arrives()
+{
+    QFETCH(double, damping);
+    const Spring spring{0.3, damping};
+    SpringState state{0, 0, 1};
+    QVERIFY(!state.settled(spring, 0.01));
+    state.advance(spring, 5);
+    QVERIFY(state.settled(spring, 0.01));
+    QVERIFY(std::abs(state.value - 1) < 0.01);
+}
+
+void MotionTest::spring_keepsItsSpeedForANewTarget()
+{
+    const Spring spring{0.3, 1};
+    SpringState state{0, 0, 1};
+    state.advance(spring, 0.05);
+    const double before = state.value;
+    // Turned around, it first runs on the way it was going.
+    state.target = 0;
+    state.advance(spring, 0.001);
+    QVERIFY(state.value > before);
+}
+
+void MotionTest::pressedGlass_growsAndComesBack()
+{
+    PressMotion motion;
+    motion.setSize({80, 30});
+    QVERIFY(!motion.moving());
+    motion.press({40, 15});
+    motion.advance(5);
+    QVERIFY(motion.scale().x() > 1);
+    QVERIFY(motion.scale().y() > 1);
+    QVERIFY(motion.light().narrow > 0);
+    QVERIFY(!motion.moving()); // held still, nothing has to be drawn
+
+    motion.release();
+    QVERIFY(motion.moving());
+    motion.advance(5);
+    QVERIFY(!motion.moving());
+    QCOMPARE(motion.scale(), QPointF(1, 1));
+    QCOMPARE(motion.translation(), QPointF(0, 0));
+    QCOMPARE(motion.light().narrow, 0.0);
+    QCOMPARE(motion.light().wide, 0.0);
+}
+
+void MotionTest::pulledGlass_followsThePointerALittle()
+{
+    PressMotion motion;
+    motion.setSize({80, 30});
+    motion.press({40, 15});
+    motion.advance(5);
+    const QPointF held = motion.scale();
+    motion.move({400, 15});
+    motion.advance(5);
+    QVERIFY(motion.translation().x() > 0);
+    QVERIFY(motion.translation().x() < 360);
+    QCOMPARE(motion.translation().y(), 0.0);
+    // Stretched along the pull, thinner across it.
+    QVERIFY(motion.scale().x() > held.x());
+    QVERIFY(motion.scale().y() < held.y());
+}
+
+void MotionTest::lightOfAPress_staysUnderThePointer()
+{
+    PressMotion motion;
+    motion.setSize({200, 200});
+    motion.press({20, 20});
+    QCOMPARE(motion.light().position, QPointF(20, 20));
+    motion.move({150, 90});
+    motion.advance(5);
+    QCOMPARE(motion.light().position, QPointF(150, 90));
+    motion.release();
+    motion.advance(5);
+    // A new press lights up where it is, not on a way from the last one.
+    motion.press({30, 30});
+    QCOMPARE(motion.light().position, QPointF(30, 30));
+}
+
+QTEST_APPLESS_MAIN(MotionTest)
+#include "motion_test.moc"

@@ -51,6 +51,7 @@
 ## 模块
 
 - [WindowSystem](../modules/window-system/README.md)
+- [GlassUi](../modules/glass-ui/README.md)
 - [LuaRuntime](../modules/lua-runtime/README.md)
 - [WindowSystemLua](../modules/window-system-lua/README.md)
 - [jsonc](../modules/jsonc/README.md)
