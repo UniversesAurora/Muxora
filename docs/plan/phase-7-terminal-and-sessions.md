@@ -96,9 +96,11 @@ Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；
 
 终端背景可以选不透明、透明或磨砂，并能调浓淡。不做 Liquid Glass：终端用不上高光和折射，苹果也只把它用在内容上面的控件上。选了透明或磨砂时文字自动改用灰度平滑，并在设置说明里写明：ClearType 让一个像素的红、绿、蓝各按不同比例和背景混合，而窗口交给系统合成时每个像素只有一个透明度。
 
-- **macOS**：磨砂用系统的 `NSVisualEffectView` 垫在窗口最底层。
+磨砂的样子对标 iTerm2、macOS 自带的终端，以及 iOS 以前和最新版本的磨砂，不照 Windows 的亚克力。
+
+- **macOS**：和 iTerm2 一样让系统模糊窗口后面的画面，模糊程度能调（它默认只模糊一点点，用的是未公开接口 `CGSSetWindowBackgroundBlurRadius`）。
 - **Windows 透明**：窗口带透明度，由系统合成，不用取桌面画面，Windows Terminal 也是这样。Qt 建带透明度的窗口时已经走这条路（DirectComposition）。
-- **Windows 磨砂**：由系统给出模糊好的背景（DWM 的亚克力，或 `CreateHostBackdropBrush` 再自己调色）。模糊程度固定，改不了。
+- **Windows 磨砂**：由系统给出模糊好的背景（`CreateHostBackdropBrush`），自己调颜色、明暗和饱和度去贴近上面的样子，不用 DWM 配好的亚克力。系统给的已经比较糊，没法更清楚，所以做不出 iTerm2 默认那种轻微的模糊。
 - **不截取桌面**：这样窗口必须从截图里排除，否则会拍到自己，而用户截图、录屏、共享屏幕时也就看不到 Muxora。
 
 ---
