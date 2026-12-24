@@ -19,6 +19,13 @@ T.MenuItem {
     height: implicitHeight
     padding: 0
     onTriggered: if (menu instanceof Menu) menu.chosen = control
+    // The keys only pass over what is disabled.
+    Binding {
+        target: control
+        property: "enabled"
+        value: false
+        when: !control.visible && control.menu?.opened === true
+    }
 
     background: MenuRow {
         lit: control.lit

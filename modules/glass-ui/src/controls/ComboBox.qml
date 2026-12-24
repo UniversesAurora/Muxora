@@ -77,7 +77,7 @@ T.ComboBox {
             control.forceActiveFocus(Qt.MouseFocusReason)
             dragged = false
             row = -1
-            if (control.popup.visible) control.popup.close()
+            if (control.popup.opened) control.popup.close()
             else control.popup.open()
         }
         onPositionChanged: event => {
@@ -94,7 +94,7 @@ T.ComboBox {
             if (row >= 0) control.choose(row)
             control.popup.close()
         }
-        onCanceled: row = -1
+        onCanceled: dragged = false
     }
     // The entry just chosen, which blinks before the list fades.
     property Item chosen: null
@@ -167,6 +167,7 @@ T.ComboBox {
         enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
         exit: MenuFade { chosen: control.chosen }
         onAboutToShow: {
+            if (control.chosen) control.chosen.blinking = false // it was still going away
             control.chosen = null
             anchorRow = Math.max(0, control.currentIndex)
         }

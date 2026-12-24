@@ -54,11 +54,8 @@ T.Popup {
     readonly property real size: {
         if (GlassTheme.reduceMotion) return 1
         if (leaving) return attached ? 0.9 + 0.1 * shown : 1
-        // Both grow past their size and settle.
-        if (attached) {
-            if (shown < 0.56) return 0.9 + 0.1175 * Math.pow(shown / 0.56, 2)
-            return 1 + 0.00875 * (1 + Math.cos(Math.PI * (shown - 0.56) / 0.44))
-        }
+        if (attached) return Arrival.alertScale(shown)
+        // It too grows past its size and settles.
         if (shown < 0.6) return Math.pow(0.2 + 0.8 * shown / 0.6, 3) * 1.2
         const rest = (shown - 0.6) / 0.4
         return 1 + 0.2 * Math.cos(0.2 * Math.PI * rest) * Math.pow(1 - rest, 1.5)
@@ -71,14 +68,14 @@ T.Popup {
             property: "shown"
             from: 0
             to: 1
-            duration: control.attached ? 267 : 400
+            duration: control.attached ? Arrival.duration : 400
         }
         NumberAnimation {
             property: "opacity"
             from: 0
             to: 1
-            duration: control.attached ? 133 : GlassTheme.reduceMotion ? 150 : 400
+            duration: control.attached ? Arrival.fadeDuration : GlassTheme.reduceMotion ? 150 : 400
         }
     }
-    exit: Transition { NumberAnimation { properties: "shown,opacity"; to: 0; duration: control.attached ? 267 : 0 } }
+    exit: Transition { NumberAnimation { properties: "shown,opacity"; to: 0; duration: control.attached ? Arrival.duration : 0 } }
 }

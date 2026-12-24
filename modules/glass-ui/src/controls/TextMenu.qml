@@ -7,21 +7,27 @@ Menu {
     required property Item editor
     readonly property bool hasSelection: editor.selectedText.length > 0
     readonly property bool secret: editor instanceof TextInput && editor.echoMode !== TextInput.Normal
+    // TextInput reports these as edits of its user, TextEdit only what is typed.
+    function edit(change: var) {
+        const before = editor.text
+        change()
+        if (editor instanceof TextEdit && editor.text !== before) editor.textEdited()
+    }
     MenuItem {
         text: qsTr("Undo")
         enabled: control.editor.canUndo
-        onTriggered: control.editor.undo()
+        onTriggered: control.edit(() => control.editor.undo())
     }
     MenuItem {
         text: qsTr("Redo")
         enabled: control.editor.canRedo
-        onTriggered: control.editor.redo()
+        onTriggered: control.edit(() => control.editor.redo())
     }
     MenuSeparator {}
     MenuItem {
         text: qsTr("Cut")
         enabled: control.hasSelection && !control.editor.readOnly && !control.secret
-        onTriggered: control.editor.cut()
+        onTriggered: control.edit(() => control.editor.cut())
     }
     MenuItem {
         text: qsTr("Copy")
@@ -31,12 +37,12 @@ Menu {
     MenuItem {
         text: qsTr("Paste")
         enabled: control.editor.canPaste
-        onTriggered: control.editor.paste()
+        onTriggered: control.edit(() => control.editor.paste())
     }
     MenuItem {
         text: qsTr("Delete")
         enabled: control.hasSelection && !control.editor.readOnly
-        onTriggered: control.editor.remove(control.editor.selectionStart, control.editor.selectionEnd)
+        onTriggered: control.edit(() => control.editor.remove(control.editor.selectionStart, control.editor.selectionEnd))
     }
     MenuSeparator {}
     MenuItem {

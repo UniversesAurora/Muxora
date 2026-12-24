@@ -12,6 +12,8 @@ T.SpinBox {
     // rewrite the text under the cursor.
     property bool typing: false
     signal typed(string text)
+    // The box has read what was typed.
+    signal settled()
 
     font: GlassTheme.fontOf(controlSize)
     editable: true
@@ -27,7 +29,11 @@ T.SpinBox {
     }
     validator: null
     onValueModified: typing = false
-    onActiveFocusChanged: if (!activeFocus) typing = false
+    onActiveFocusChanged: if (!activeFocus) finish()
+    function finish() {
+        typing = false
+        settled()
+    }
     function selectAll() { contentItem.selectAll() }
     inputMethodHints: Qt.ImhFormattedNumbersOnly
 
@@ -38,7 +44,7 @@ T.SpinBox {
             control.typed(text)
         }
         // After the box has read the text.
-        onEditingFinished: Qt.callLater(() => { control.typing = false })
+        onEditingFinished: Qt.callLater(control.finish)
         font: control.font
         color: control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
         selectionColor: activeFocus ? GlassTheme.selectedText : GlassTheme.inactiveSelection

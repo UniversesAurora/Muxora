@@ -19,7 +19,7 @@ T.ProgressBar {
         RoundRect {
             id: bar
             property real sweep: 0
-            readonly property real length: control.indeterminate ? parent.width * 0.3 : control.visualPosition * parent.width
+            readonly property real length: control.indeterminate ? parent.width * 0.3 : control.position * parent.width
             x: control.indeterminate ? sweep * (parent.width - length) : control.mirrored ? parent.width - length : 0
             visible: length > 0
             width: Math.max(height, length)

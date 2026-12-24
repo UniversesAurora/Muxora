@@ -10,9 +10,10 @@ TextField {
     leftPadding: 28 * GlassTheme.unit
     rightPadding: button.visible ? 26 * GlassTheme.unit : 10 * GlassTheme.unit
     placeholderText: qsTr("Search")
+    readonly property bool clearable: length > 0 && enabled && !readOnly
     Keys.onEscapePressed: event => {
-        event.accepted = text.length > 0
-        if (event.accepted) empty()
+        event.accepted = clearable
+        if (clearable) empty()
     }
     // As if its user had deleted the text.
     function empty() {
@@ -37,7 +38,7 @@ TextField {
         width: 14 * GlassTheme.unit
         height: 14 * GlassTheme.unit
         radius: 7 * GlassTheme.unit
-        visible: control.length > 0 && control.enabled && !control.readOnly
+        visible: control.clearable
         color: area.pressed ? GlassTheme.label : GlassTheme.secondaryLabel
         Accessible.role: Accessible.Button
         Accessible.name: qsTr("Clear")

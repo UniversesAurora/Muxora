@@ -13,7 +13,7 @@ T.Popup {
     closePolicy: T.Popup.CloseOnEscape
     x: parent ? Math.round((parent.width - width) / 2) : 0
     // Slides down as it comes and back up as it goes.
-    y: parent ? Math.round((parent.height - height) / 2) - (GlassTheme.reduceMotion ? 0 : 16 * GlassTheme.unit * (1 + Math.cos(Math.PI * shown))) : 0
+    y: parent ? Math.round((parent.height - height) / 2) + Arrival.sheetOffset(shown) : 0
     padding: 20 * GlassTheme.unit
     implicitWidth: contentWidth + 2 * padding
     implicitHeight: contentHeight + 2 * padding
@@ -23,8 +23,8 @@ T.Popup {
 
     property real shown: 0
     enter: Transition {
-        NumberAnimation { property: "shown"; from: 0; to: 1; duration: 267 }
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 133 }
+        NumberAnimation { property: "shown"; from: 0; to: 1; duration: Arrival.duration }
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Arrival.fadeDuration }
     }
-    exit: Transition { NumberAnimation { properties: "shown,opacity"; to: 0; duration: 267 } }
+    exit: Transition { NumberAnimation { properties: "shown,opacity"; to: 0; duration: Arrival.duration } }
 }

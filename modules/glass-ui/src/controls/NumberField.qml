@@ -29,10 +29,20 @@ SpinBox {
         const parsed = parseFloat(text)
         return isNaN(parsed) ? value : Math.round(Math.min(maximum, Math.max(minimum, parsed)) * factor)
     }
-    onValueModified: edited(value / factor)
+    // While typing: the last number told, which is not always the one that the
+    // box ends with.
+    property var told: undefined
+    function tell(value: real) {
+        told = value
+        edited(value / factor)
+    }
+    onValueModified: tell(value)
     onTyped: text => {
-        if (emptyText && text === emptyText) { edited(minimum); return }
-        const parsed = parseFloat(text)
-        if (!isNaN(parsed) && parsed >= minimum && parsed <= maximum) edited(Math.round(parsed * factor) / factor)
+        const typed = emptyText && text === emptyText ? minimum : parseFloat(text)
+        if (typed >= minimum && typed <= maximum) tell(Math.round(typed * factor))
+    }
+    onSettled: {
+        if (told !== undefined && told !== value) tell(value)
+        told = undefined
     }
 }

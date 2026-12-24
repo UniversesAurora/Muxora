@@ -42,6 +42,7 @@ set(controls
     src/controls/FocusRing.qml
     src/controls/GlassBackdrop.qml
     src/controls/GlassPanel.qml
+    src/controls/Arrival.qml
     src/controls/GlassTheme.qml
     src/controls/ItemDelegate.qml
     src/controls/Label.qml
@@ -78,7 +79,7 @@ set(controls
     src/controls/ToolGroup.qml
     src/controls/ToolTip.qml
     src/controls/WindowBackdrop.qml)
-set_source_files_properties(src/controls/GlassTheme.qml src/controls/SymbolSet.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(src/controls/Arrival.qml src/controls/GlassTheme.qml src/controls/SymbolSet.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(fonts fonts/Phosphor.ttf fonts/Phosphor-Fill.ttf)
 foreach(file IN LISTS controls fonts)
     get_filename_component(name "${file}" NAME)

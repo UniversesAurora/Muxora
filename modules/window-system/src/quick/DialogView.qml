@@ -20,21 +20,19 @@ Item {
         running: glass.ready
         from: 0
         to: 1
-        duration: 267
+        duration: Arrival.duration
     }
-    opacity: Math.min(1, 2 * shown)
+    opacity: Math.min(1, shown * Arrival.duration / Arrival.fadeDuration)
     transform: [
         Scale {
-            readonly property real size: GlassTheme.reduceMotion || !alert.active ? 1
-                : root.shown < 0.56 ? 0.9 + 0.1175 * Math.pow(root.shown / 0.56, 2)
-                : 1 + 0.00875 * (1 + Math.cos(Math.PI * (root.shown - 0.56) / 0.44))
+            readonly property real size: alert.active ? Arrival.alertScale(root.shown) : 1
             origin.x: root.width / 2
             origin.y: root.height / 2
             xScale: size
             yScale: size
         },
         Translate {
-            y: GlassTheme.reduceMotion || alert.active ? 0 : -16 * root.unit * (1 + Math.cos(Math.PI * root.shown))
+            y: alert.active ? 0 : Arrival.sheetOffset(root.shown)
         }
     ]
 

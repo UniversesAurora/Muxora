@@ -32,10 +32,15 @@ private slots:
     void popUpButtonStaysOpenAfterAClick();
     void popUpListStaysWhereItIsWhenAnotherIsChosen();
     void menuLightsNothingWhereNothingCanBeChosen();
+    void keysPassOverHiddenMenuItems();
     void menuItemIsTriggeredOnce();
     void menuInItsOwnWindowIsSeenWithoutThePictureBehindIt();
     void spinBoxReadsItsSuffix();
+    void numberFieldEndsWithTheNumberItShows_data();
+    void numberFieldEndsWithTheNumberItShows();
     void searchFieldIsEmptiedByEscape();
+    void textMenuTellsOfItsEdits_data();
+    void textMenuTellsOfItsEdits();
     void textIsSelectedFromWhereTheDragBegan_data();
     void textIsSelectedFromWhereTheDragBegan();
     void tabLeavesTheTextArea();
@@ -49,6 +54,8 @@ private slots:
     void toolTipComesUpUnderThePointer();
     void toolTipIsOpaqueWhenItComesBackWhileItFades();
     void clicksInARowSelectAWordAndAll();
+    void dragAfterClicksInARowGoesByWordsAndParagraphs_data();
+    void dragAfterClicksInARowGoesByWordsAndParagraphs();
     void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
 
 private:
@@ -322,6 +329,32 @@ void ControlsTest::menuLightsNothingWhereNothingCanBeChosen()
     QTRY_COMPARE(menu->property("currentIndex").toInt(), -1);
 }
 
+void ControlsTest::keysPassOverHiddenMenuItems()
+{
+    load(R"(
+        GlassBackdrop { id: back; anchors.fill: parent }
+        Menu {
+            objectName: "menu"
+            backdrop: back
+            MenuItem { text: "Hidden"; visible: false }
+            MenuItem { text: "First" }
+            MenuItem { objectName: "second"; text: "Second" }
+            MenuItem { text: "Third" }
+        })");
+    auto* menu = object("menu");
+    const auto current = [&] { return menu->property("currentIndex").toInt(); };
+    QMetaObject::invokeMethod(menu, "open");
+    QTRY_VERIFY(menu->property("opened").toBool());
+    key(Qt::Key_Down);
+    QCOMPARE(current(), 1);
+    item("second")->setVisible(false);
+    key(Qt::Key_Down);
+    QCOMPARE(current(), 3);
+    item("second")->setVisible(true);
+    key(Qt::Key_Up);
+    QCOMPARE(current(), 2);
+}
+
 void ControlsTest::menuItemIsTriggeredOnce()
 {
     load(R"(
@@ -365,6 +398,8 @@ void ControlsTest::menuInItsOwnWindowIsSeenWithoutThePictureBehindIt()
         return true;
     };
     QTRY_VERIFY(seen());
+    auto* plain = object("menu")->property("background").value<QQuickItem*>()->findChild<QQuickItem*>("plainPanel");
+    QVERIFY(plain && plain->isVisible());
 }
 
 void ControlsTest::spinBoxReadsItsSuffix()
@@ -385,6 +420,63 @@ void ControlsTest::spinBoxReadsItsSuffix()
     QCOMPARE(value(), 351);
 }
 
+void ControlsTest::numberFieldEndsWithTheNumberItShows_data()
+{
+    QTest::addColumn<QByteArray>("typed");
+    QTest::addColumn<double>("number");
+    QTest::newRow("a number") << QByteArray("200") << 200.0;
+    QTest::newRow("a number, then nothing") << QByteArray("200\b\b\b") << 1500.0;
+    QTest::newRow("a number, then one too large") << QByteArray("20000") << 5000.0;
+}
+
+void ControlsTest::numberFieldEndsWithTheNumberItShows()
+{
+    QFETCH(const QByteArray, typed);
+    QFETCH(const double, number);
+    load(R"(
+        NumberField { objectName: "field"; maximum: 5000; number: 1500 }
+        Item { objectName: "elsewhere"; focus: true })");
+    auto* field = item("field");
+    QSignalSpy edited(field, SIGNAL(edited(double)));
+    field->forceActiveFocus();
+    QMetaObject::invokeMethod(field, "selectAll");
+    for (const char letter : typed) QTest::keyClick(view_.get(), letter == '\b' ? Qt::Key_Backspace : Qt::Key(letter));
+    item("elsewhere")->forceActiveFocus();
+    QCOMPARE(field->property("value").toDouble(), number);
+    QCOMPARE(edited.last().first().toDouble(), number);
+}
+
+void ControlsTest::textMenuTellsOfItsEdits_data()
+{
+    QTest::addColumn<QByteArray>("control");
+    QTest::addColumn<QString>("entry");
+    for (const auto* control : {"TextField", "TextArea"})
+        for (const auto* entry : {"Cut", "Paste", "Delete", "Undo"})
+            QTest::addRow("%s %s", control, entry) << QByteArray(control) << QString::fromLatin1(entry);
+}
+
+// A dialog stores what a field tells it.
+void ControlsTest::textMenuTellsOfItsEdits()
+{
+    QFETCH(const QByteArray, control);
+    QFETCH(const QString, entry);
+    load(control + R"( { id: field; objectName: "field"; property string told; text: "abc"; onTextEdited: told = text }
+        TextMenu { objectName: "menu"; editor: field.editor ?? field })");
+    auto* editor = object("menu")->property("editor").value<QQuickItem*>();
+    editor->forceActiveFocus();
+    QTest::keyClick(view_.get(), Qt::Key_X);
+    QVERIFY(QMetaObject::invokeMethod(editor, "selectAll"));
+    if (entry == "Paste") QVERIFY(QMetaObject::invokeMethod(editor, "copy"));
+    const auto text = [&] { return object("field")->property("text").toString(); };
+    const QString before = text();
+    if (entry == "Paste") QVERIFY(QMetaObject::invokeMethod(editor, "deselect"));
+    const QQmlListReference items(object("menu"), "contentData");
+    for (qsizetype index = 0; index < items.count(); ++index)
+        if (items.at(index)->property("text").toString() == entry) QMetaObject::invokeMethod(items.at(index), "triggered");
+    QVERIFY(text() != before);
+    QCOMPARE(object("field")->property("told").toString(), text());
+}
+
 void ControlsTest::searchFieldIsEmptiedByEscape()
 {
     load(R"(SearchField { objectName: "field"; width: 200; text: "abc" })");
@@ -394,10 +486,18 @@ void ControlsTest::searchFieldIsEmptiedByEscape()
     key(Qt::Key_Escape);
     QCOMPARE(field->property("text").toString(), "");
     QCOMPARE(edited.size(), 1);
-    // Now Escape is for whoever comes next, such as a dialog.
-    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, {});
-    QCoreApplication::sendEvent(view_.get(), &escape);
-    QVERIFY(!escape.isAccepted());
+    // Now Escape is for whoever comes next, such as a dialog. So it is when
+    // the text cannot be changed.
+    const auto escapes = [&] {
+        QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, {});
+        QCoreApplication::sendEvent(view_.get(), &escape);
+        return !escape.isAccepted();
+    };
+    QVERIFY(escapes());
+    field->setProperty("text", "abc");
+    field->setProperty("readOnly", true);
+    QVERIFY(escapes());
+    QCOMPARE(field->property("text").toString(), "abc");
 }
 
 void ControlsTest::textIsSelectedFromWhereTheDragBegan_data()
@@ -611,6 +711,39 @@ void ControlsTest::clicksInARowSelectAWordAndAll()
     QCOMPARE(selected(), QStringLiteral("one two three"));
     click(at);
     QCOMPARE(selected(), QString());
+}
+
+void ControlsTest::dragAfterClicksInARowGoesByWordsAndParagraphs_data()
+{
+    QTest::addColumn<int>("clicks");
+    QTest::addColumn<int>("to");
+    QTest::addColumn<QString>("selected");
+    QTest::newRow("word") << 2 << 13 << "five";
+    QTest::newRow("on over words") << 2 << 20 << "five six";
+    QTest::newRow("back over words") << 2 << 10 << "four five";
+    QTest::newRow("paragraph") << 3 << 13 << "four five six";
+    QTest::newRow("back over paragraphs") << 3 << 1 << "one two\nfour five six";
+    QTest::newRow("on over paragraphs") << 3 << 24 << "four five six\nseven";
+}
+
+void ControlsTest::dragAfterClicksInARowGoesByWordsAndParagraphs()
+{
+    QFETCH(const int, clicks);
+    QFETCH(const int, to);
+    load(R"(TextArea { id: area; width: 300; height: 200; text: "one two\nfour five six\nseven"
+        Component.onCompleted: editor.objectName = "text" })");
+    auto* text = item("text");
+    const auto place = [&](int position) {
+        QRectF rect;
+        QMetaObject::invokeMethod(text, "positionToRectangle", qReturnArg(rect), position);
+        return text->mapToScene(rect.center()).toPoint();
+    };
+    QTRY_VERIFY(place(5) != place(0));
+    for (int count = 1; count < clicks; ++count) click(place(14));
+    press(place(14));
+    move(place(to));
+    release(place(to));
+    QTEST(text->property("selectedText").toString().replace(QChar::ParagraphSeparator, u'\n'), "selected");
 }
 
 void ControlsTest::toolTipIsOpaqueWhenItComesBackWhileItFades()

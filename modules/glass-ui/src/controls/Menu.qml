@@ -41,12 +41,15 @@ T.Menu {
     margins: 4 * GlassTheme.unit
     overlap: 5 * GlassTheme.unit
     delegate: MenuItem {}
-    onAboutToShow: chosen = null
+    onAboutToShow: {
+        if (chosen) chosen.blinking = false // it was still going away
+        chosen = null
+    }
 
     contentItem: MenuList {
         open: control.opened
         // An open submenu keeps its item lit while the pointer is in there.
-        onHoveredNothing: if (!control.itemAt(control.currentIndex)?.subMenu?.visible) control.currentIndex = -1
+        onHoveredNothing: if (!control.itemAt(control.currentIndex)?.subMenu?.visible) ControlValue.set(control, "currentIndex", -1)
         titleColumn: (control.checkColumn ? 25 : 11) * GlassTheme.unit
         opacity: panel.ready ? 1 : 0
         implicitWidth: {
