@@ -90,7 +90,16 @@
 
 ## 7.9 后续完善
 
-Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；终端核心不支持，先查有没有成熟的库可以接上）、下拉终端（全局热键）、背景透明与亚克力（这时 ClearType 无法正确合成，自动改用灰度，并在设置说明里写明）、ConPTY 之外的串口与 Telnet。串口终端还要能用 XMODEM、YMODEM 收发文件（给交换机、开发板刷固件用）：它们不像 ZMODEM 有认得出的开头，由用户用命令开始；引擎和 ZMODEM [同一套](../decisions.md#zmodem-用-synchronet-的引擎)。每项展开为子步骤后再实现。
+Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；终端核心不支持，先查有没有成熟的库可以接上）、下拉终端（全局热键）、[背景透出桌面](#背景透出桌面)、ConPTY 之外的串口与 Telnet。串口终端还要能用 XMODEM、YMODEM 收发文件（给交换机、开发板刷固件用）：它们不像 ZMODEM 有认得出的开头，由用户用命令开始；引擎和 ZMODEM [同一套](../decisions.md#zmodem-用-synchronet-的引擎)。每项展开为子步骤后再实现。
+
+### 背景透出桌面
+
+终端背景可以选不透明、透明、磨砂或 Liquid Glass，并能调浓淡。选了后面几种时，ClearType 无法正确合成，自动改用灰度，并在设置说明里写明。
+
+- **macOS**：把系统的 `NSVisualEffectView` 或 `NSGlassEffectView` 垫在窗口最底层，Ghostty 就是这样做的。
+- **Windows 透明**：窗口带透明度，由系统合成，不用取桌面画面。
+- **Windows 磨砂**：由系统给出模糊好的背景（DWM 的亚克力，或 `CreateHostBackdropBrush` 再自己调色）。模糊程度固定，改不了。
+- **Windows Liquid Glass**：系统只给模糊后的结果，也不能让它按我们的要求折射，真要折射只能自己截取桌面。这样窗口必须从截图里排除，否则会拍到自己，而用户截图、录屏、共享屏幕时也就看不到 Muxora。所以先试磨砂加玻璃的边缘高光，做出来让用户看。
 
 ---
 
