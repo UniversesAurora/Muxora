@@ -89,7 +89,10 @@ private slots:
     {
         put(u"there/sub/kept"_s, "x");
         put(u"here/sub/kept"_s, "x");
+        put(u"here/new"_s, "y");
         QVERIFY(sync_->keep({.removeExtra = true}));
+        // Windows renames no folder while something below it is being read.
+        QTRY_VERIFY(!queue_->list().isEmpty() && queue_->list().first().state == TransferQueue::State::Done);
         QSignalSpy stopped(sync_.get(), &FolderSync::keepingStopped);
         QVERIFY(QDir(directory_->path()).rename(u"here"_s, u"elsewhere"_s));
         QVERIFY(QDir(name(u"elsewhere"_s)).removeRecursively());
