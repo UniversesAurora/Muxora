@@ -1,5 +1,7 @@
 #include "sftp_files.hpp"
 
+#include "shell_files.hpp"
+
 #include <algorithm>
 #include <deque>
 #include <fcntl.h>
@@ -136,6 +138,7 @@ struct SftpFiles::Session : FileSession {
 
     sftp_session sftp = nullptr;
     int reads = 0; // Under way, of all files.
+    std::atomic<bool> copies = true; // By a command, as far as it is known.
 };
 
 namespace {
@@ -360,6 +363,7 @@ std::shared_ptr<SftpFiles> SftpFiles::open(std::shared_ptr<SshConnection> connec
                   QCoreApplication::translate("Muxora", "The server does not give access to files: %1").arg(session->connection->lastError())};
         return nullptr;
     }
+    session->copies = command.isEmpty(); // Or else as another user.
     return std::shared_ptr<SftpFiles>(new SftpFiles(session));
 }
 
@@ -489,6 +493,19 @@ std::unique_ptr<FileWriter> SftpFiles::write(const FilePath& file, Open open, qu
         && Attributes(session_->ready() ? sftp_lstat(session_->sftp, file.bytes.constData()) : nullptr))
         *error = Session::exists();
     return nullptr;
+}
+
+// There is an extension for it, copy-data, but libssh has no call for that.
+bool SftpFiles::copy(const FilePath& from, const FilePath& to, quint64 at, quint64 size, const std::function<bool(quint64)>& reached)
+{
+    bool any = false;
+    const bool all = session_->copies && copyByCommand(session_, from, to, at, size, [&](quint64 done) {
+        any = true;
+        return reached(done);
+    });
+    if (!any)
+        session_->copies = false;
+    return all;
 }
 
 bool SftpFiles::makeDirectory(const FilePath& path, FileError* error)

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "files/file_copy.hpp"
 #include "files/local_files.hpp"
 #include "ssh/shell_files.hpp"
 #include "ssh/tests/ssh_test_server.hpp"
@@ -136,6 +137,35 @@ private slots:
         QCOMPARE(contents(path, data.size()), QByteArray());
         if (server_)
             QCOMPARE(server_->filesOpen(), 0);
+    }
+
+    // The server does it by itself, or it goes through here.
+    void copiesInOnePlace_data() { listsNames_data(); }
+    void copiesInOnePlace()
+    {
+        QByteArray data;
+        for (int i = 0; data.size() < 17'000'000; ++i) // A server does 16 MB at a time.
+            data += QByteArray::number(i) + '\0';
+        const auto from = root_.child("it's");
+        const auto to = root_.child("-copy");
+        QFile file(directory_->filePath(u"files/it's"_s)); // The shell takes its time for so much.
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(data) == data.size());
+        file.close();
+        QVERIFY(put(to, data.first(100)));
+        QFETCH(bool, shell);
+        QList<quint64> reached;
+        QCOMPARE(files_->copy(from, to, 100, quint64(data.size()), [&](quint64 done) { reached << done; return true; }), shell);
+        QCOMPARE(reached.isEmpty(), !shell);
+        QVERIFY(contents(to) == (shell ? data : data.first(100)));
+        QVERIFY(files_->remove(to, false, &error_));
+
+        FileCopy copy{from, to};
+        std::stop_source stop;
+        FileCopy::Options options;
+        options.progress = [&](quint64 done, quint64) { done > 0 && stop.request_stop(); };
+        QCOMPARE(copy.run(*files_, *files_, options, stop.get_token(), &error_), FileCopy::Result::Stopped);
+        QCOMPARE(copy.run(*files_, *files_, {}, {}, &error_), FileCopy::Result::Done);
+        QVERIFY(contents(to) == data);
     }
 
     void longPaths_data() { listsNames_data(); }

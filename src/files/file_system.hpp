@@ -100,6 +100,12 @@ public:
     // `from` only with Continue; what was there after it is gone.
     virtual std::unique_ptr<FileWriter> write(const FilePath& file, Open open, quint64 from, FileError* error) = 0;
 
+    // Fills `to`, which is there, from the same place on, and stops when
+    // `reached` returns false. For a server that can do it by itself: what goes
+    // through here would travel twice. Returns false when it did not get to
+    // the end.
+    virtual bool copy(const FilePath&, const FilePath&, quint64 /*at*/, quint64 /*size*/, const std::function<bool(quint64)>& /*reached*/) { return false; }
+
     virtual bool makeDirectory(const FilePath& path, FileError* error) = 0;
     virtual bool makeLink(const FilePath& link, const FilePath& target, FileError* error) = 0;
     // `replace`: takes the place of a file that is there, at once. Unsupported

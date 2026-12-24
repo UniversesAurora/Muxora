@@ -207,9 +207,11 @@ private:
                 queue_.upload_.take(bytes, work.stop);
             if (item.source->isServer())
                 queue_.download_.take(bytes, work.stop);
-            item.moved += bytes;
         };
-        options.progress = [&](quint64 done, quint64) {
+        options.progress = [&, before = std::optional<quint64>()](quint64 done, quint64) mutable {
+            if (before && done > *before)
+                item.moved += qint64(done - *before);
+            before = done;
             work.running->bytes = done;
             queue_.tell();
         };

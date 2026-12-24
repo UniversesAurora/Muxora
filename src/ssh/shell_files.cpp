@@ -117,6 +117,12 @@ public:
         }
     }
 
+    bool endInput(FileError* error)
+    {
+        const FileSession::Turn turn(*state_);
+        return (state_->ready() && ssh_channel_send_eof(channel_) == SSH_OK) || failed(error);
+    }
+
     bool opened(const QByteArray& script, FileError* error)
     {
         char mark[1]{};
@@ -176,11 +182,8 @@ public:
 
     bool finish(FileError* error) override
     {
-        {
-            const FileSession::Turn turn(*state_);
-            if (!state_->ready() || ssh_channel_send_eof(channel_) != SSH_OK)
-                return failed(error);
-        }
+        if (!endInput(error))
+            return false;
         char bytes[1024];
         for (;;) {
             const int n = receive(bytes, error);
@@ -274,6 +277,34 @@ std::optional<FileInfo> entry(const QByteArray& record, FileError* error)
 }
 
 } // namespace
+
+bool copyByCommand(const std::shared_ptr<FileSession>& session, const FilePath& from, const FilePath& to, quint64 at, quint64 size,
+                   const std::function<bool(quint64)>& reached)
+{
+    constexpr quint64 megabyte = 1024 * 1024;
+    constexpr quint64 step = 16; // Megabytes, for each answer. Slow disks take a second for it.
+    const quint64 begin = at / megabyte / step;
+    const quint64 end = (size + step * megabyte - 1) / megabyte / step;
+    Command command(session);
+    FileError error;
+    // Where SFTP shows other paths than the shell, `to` is not there.
+    if (!command.start("a=" + quote(from) + "; b=" + quote(to) + "; [ -f \"$a\" ] && [ -f \"$b\" ] || exit\n"
+                       "i=" + QByteArray::number(begin) + "; while [ $i -lt " + QByteArray::number(end) + " ]; do "
+                       "dd if=\"$a\" of=\"$b\" bs=1048576 count=" + QByteArray::number(step) + " skip=$((i * " + QByteArray::number(step)
+                       + ")) seek=$((i * " + QByteArray::number(step) + ")) conv=notrunc 2>/dev/null || exit; i=$((i + 1)); printf .; done", &error)
+        || !command.endInput(&error)) // Some servers run SFTP whatever they are asked for: it ends then.
+        return false;
+    char dots[64];
+    for (quint64 done = begin; done < end;) {
+        const int n = command.receive(dots, &error);
+        if (n <= 0 || std::ranges::any_of(dots, dots + n, [](char dot) { return dot != '.'; }))
+            return false;
+        done += quint64(n);
+        if (!reached(std::min(done * step * megabyte, size)))
+            return false;
+    }
+    return true;
+}
 
 std::shared_ptr<ShellFiles> ShellFiles::open(std::shared_ptr<SshConnection> connection, FileError* error)
 {
@@ -407,8 +438,10 @@ std::unique_ptr<FileWriter> ShellFiles::write(const FilePath& file, Open open, q
         script += "exec 3>\"$p\" || exit\n";
     // A channel window confirms receipt by sshd, not a write. Report the size
     // between groups of writes without waiting for a reply from the client.
+    // Without notrunc the dd of uutils, which Ubuntu has, empties a file that is
+    // open to append when there is nothing to write.
     script += "printf .; set -f; last=" + QByteArray::number(from) + "\n"
-              "while :; do msg=$(dd bs=65536 count=128 2>&1 >&3) || { printf '%s\\n' \"$msg\" >&2; exit 1; }\n"
+              "while :; do msg=$(dd bs=65536 count=128 conv=notrunc 2>&1 >&3) || { printf '%s\\n' \"${msg%%\n*}\" >&2; exit 1; }\n"
               "row=$(ls -ldnL \"$p\") || exit; set -- $row; [ \"$5\" != \"$last\" ] || break\n"
               "last=$5; printf '%s\\n' \"$last\"; done";
     if (!stream->opened(script, error))

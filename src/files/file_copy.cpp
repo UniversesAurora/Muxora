@@ -143,7 +143,7 @@ FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inP
         if (done > 0 && !writer)
             return Result::Failed;
     }
-    const std::unique_ptr<FileReader> reader = source.read(from, done, error);
+    std::unique_ptr<FileReader> reader = source.read(from, done, error);
     if (!reader)
         return Result::Failed;
     // Those of /proc say that they are empty, and are not.
@@ -170,6 +170,31 @@ FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inP
     }
     if (!writer)
         return Result::Failed;
+
+    if (&source == &target && sourceInfo->size > done + smallFile) {
+        if (!writer->finish(error))
+            return Result::Failed;
+        writer.reset();
+        const quint64 before = done;
+        options.progress(done, sourceInfo->size);
+        target.copy(from, part->file, done, sourceInfo->size, [&](quint64 reached) {
+            done = reached;
+            options.progress(done, sourceInfo->size);
+            return !stop.stop_requested();
+        });
+        // The rest, or all when it could not do that, goes through here.
+        const std::optional<FileInfo> there = target.stat(part->file, true, error);
+        if (!there)
+            return Result::Failed;
+        if (there->size < done)
+            done = before;
+        part->size = done;
+        writer = target.write(part->file, FileSystem::Open::Continue, done, error);
+        reader = writer ? source.read(from, done, error) : nullptr;
+        if (!reader)
+            return Result::Failed;
+        reader->expectedEnd = sourceInfo->size;
+    }
 
     const auto keep = [&] {
         part->size = writer->written();

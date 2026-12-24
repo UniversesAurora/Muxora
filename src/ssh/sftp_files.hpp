@@ -114,6 +114,7 @@ public:
     std::optional<FilePath> linkTarget(const FilePath& link, FileError* error) override;
     std::unique_ptr<FileReader> read(const FilePath& file, quint64 from, FileError* error) override;
     std::unique_ptr<FileWriter> write(const FilePath& file, Open open, quint64 from, FileError* error) override;
+    bool copy(const FilePath& from, const FilePath& to, quint64 at, quint64 size, const std::function<bool(quint64)>& reached) override;
     bool makeDirectory(const FilePath& path, FileError* error) override;
     bool makeLink(const FilePath& link, const FilePath& target, FileError* error) override;
     bool rename(const FilePath& from, const FilePath& to, bool replace, FileError* error) override;
