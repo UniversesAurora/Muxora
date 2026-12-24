@@ -112,7 +112,7 @@ if(WIN32)
     target_link_libraries(GlassUi PRIVATE d3dcompiler windowsapp)
 endif()
 qt_add_shaders(GlassUi glass_ui_shaders
-    PREFIX /glass-ui/shaders BASE src/render BATCHABLE GLSL "330"
+    PREFIX /glass-ui/shaders BASE src/render BATCHABLE PRECOMPILE GLSL "330"
     FILES src/render/glass.vert src/render/glass.frag src/render/soften.vert src/render/soften.frag
     OUTPUT_TARGETS glass_ui_shader_objects)
 
