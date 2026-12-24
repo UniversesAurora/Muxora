@@ -202,13 +202,12 @@
 
 ## 2.7 系统检测与原生深色
 
-**涉及文件**：窗口的原生外观有两处：完整窗口和浮窗在 `src/platform/windows/window_frame.cpp`，菜单、命令面板、对话框这类浮层在 `src/platform/popup_frame.cpp`（8.3 合用它）。新建 `src/platform/windows/system_appearance.{hpp,cpp}`；测试 `tests/native_frame_test.cpp`。
+**涉及文件**：完整窗口和浮窗的原生外观在 `src/platform/windows/window_frame.cpp`；菜单、命令面板、对话框的边框和阴影自己画，不经过系统。新建 `src/platform/windows/system_appearance.{hpp,cpp}`；测试 `tests/native_frame_test.cpp`。
 
 **实现**：
 
 1. 高对比检测：`SystemParametersInfoW(SPI_GETHIGHCONTRAST, ...)`；在一个隐藏的消息窗口（或现有顶层窗口的原生事件过滤）中监听 `WM_SETTINGCHANGE`（`lParam` 为 `"WindowsThemeElement"` 或高对比相关），变化时发信号。
-2. 深色边框：主题类型为深色或深色高对比时，对每个顶层窗口（完整窗口、浮窗、浮动面板、菜单、快速输入）调用 `DwmSetWindowAttribute(handle, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &TRUE, sizeof(BOOL))`；旧系统返回错误时忽略，并记录到现有的原生帧诊断结构。调用时机：首次准备原生帧时、主题类型变化时。
-3. 浮层的圆角和阴影在 8.3 统一处理，本步只处理深色属性。
+2. 深色边框：主题类型为深色或深色高对比时，对每个有系统边框的顶层窗口（完整窗口、浮窗、浮动面板）调用 `DwmSetWindowAttribute(handle, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &TRUE, sizeof(BOOL))`；旧系统返回错误时忽略，并记录到现有的原生帧诊断结构。调用时机：首次准备原生帧时、主题类型变化时。
 
 **测试**：`native_frame_test::darkThemeSetsImmersiveDarkMode`（完整窗口、浮窗各一行）：切换到 Muxora Dark 后用 `DwmGetWindowAttribute` 读回为真，切回浅色为假。属于 `desktop` 层；运行时确保测试窗口未被遮挡。
 

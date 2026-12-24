@@ -2,7 +2,7 @@
 // Where a menu dropped from a trigger goes on the trigger's screen: below it
 // by their left edges, else by their right edges or above, and inside the
 // work area.
-#include "platform/popup_frame.hpp"
+#include "quick/popup_menu_position.hpp"
 
 #include <QTest>
 

@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "popup_menu.hpp"
+#include "popup_menu_position.hpp"
 #include "platform/keyboard_cues.hpp"
-#include "button_item.hpp"
-#include "path_item.hpp"
 #include "qml_scene_component.hpp"
 #include "tab_icon_item.hpp"
 #include "tab_label_text_item.hpp"
-#include "tool_tip.hpp"
-#include "platform/popup_frame.hpp"
 #include <window_system/ui_scale.hpp>
 #include <window_system/interface_appearance.hpp>
 #include <QFontMetrics>
@@ -15,8 +12,6 @@
 #include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
-#include <QPainterPath>
-#include <QPlatformSurfaceEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -50,227 +45,98 @@ QStringList rowKey(const MenuItemDescription& item, int ordinal)
     return key;
 }
 
-bool sameMenuColors(const Theme& a, const Theme& b)
+bool sameBarColors(const Theme& a, const Theme& b)
 {
-    return std::tie(a.surface, a.raisedSurface, a.headerBackground, a.headerText, a.text, a.mutedText, a.border, a.accent,
-                    a.accentSoft, a.selection, a.selectionText, a.buttonHover, a.danger)
-        == std::tie(b.surface, b.raisedSurface, b.headerBackground, b.headerText, b.text, b.mutedText, b.border, b.accent,
-                    b.accentSoft, b.selection, b.selectionText, b.buttonHover, b.danger);
+    return std::tie(a.headerText, a.accentSoft, a.selection) == std::tie(b.headerText, b.accentSoft, b.selection);
 }
 
 } // namespace
 
-// Reuse retained native text and icon nodes. Controls only moves the selection
-// background and routes input; entering a row does not rebuild the menu tree.
-class MenuLabelItem final : public QQuickItem {
+// A title in the menu bar, or the icon that stands for those with no room.
+class MenuTitleItem final : public QQuickItem {
 public:
-    MenuLabelItem(const MenuItemDescription& item, const Theme& theme, const QFont& font, MenuEntry& entry, bool menuBar)
-        : item_(item), theme_(theme), font_(font), title_(new TabLabelTextItem(this)),
-          shortcut_(new TabLabelTextItem(this)), check_(new TabLabelTextItem(this)),
-          icon_(new TabIconItem(this)), arrow_(new TabIconItem(this)), menuBar_(menuBar)
+    MenuTitleItem(const MenuItemDescription& item, const Theme& theme, const QFont& font)
+        : item_(item), title_(new TabLabelTextItem(this)), icon_(new TabIconItem(this))
     {
-        const bool tab = item.kind == MenuItemDescription::Kind::Tab;
-        arrowSource_ = iconFor(QStringLiteral("chevron-right"), theme);
-        if (tab) {
-            for (const auto& action : item.rowActions) {
-                auto* button = new ButtonItem(theme, this);
-                button->setObjectName(action.id);
-                button->setIcon(iconFor(action.iconName, theme));
-                button->setToolTip(action.tooltip);
-                button->setVisible(!action.hoverOnly);
-                connect(button, &ButtonItem::clicked, &entry, [&entry, id = action.id] { entry.activateAction(id); });
-                connect(button, &ButtonItem::hoveredChanged, this, [this] { refreshActions(); });
-                actions_.append(button);
-            }
-            marker_ = new PathItem(this);
-            marker_->setFill(item.marker); marker_->setVisible(item.marker.isValid());
-        }
-        refreshDescription(true);
+        setPresentation(theme, font, true);
     }
     void setPresentation(const Theme& theme, const QFont& font, bool remeasure)
     {
         theme_ = theme; font_ = font;
         iconSource_ = iconFor(item_.iconName, theme);
-        arrowSource_ = iconFor(QStringLiteral("chevron-right"), theme);
-        for (int index = 0; index < actions_.size(); ++index) {
-            actions_.at(index)->setTheme(theme);
-            actions_.at(index)->setIcon(iconFor(item_.rowActions.at(index).iconName, theme));
-        }
         refreshDescription(remeasure);
     }
     void refreshDescription(bool remeasure)
     {
         if (remeasure) {
+            // As QMenuBar: the title's mnemonic text size within the style's
+            // 5 by 8 padding.
             const QFontMetrics metrics(font_);
-            const bool tab = item_.kind == MenuItemDescription::Kind::Tab;
-            titleWidth_ = tab ? metrics.horizontalAdvance(item_.action.title) : metrics.size(Qt::TextShowMnemonic, item_.action.title).width();
-            shortcutWidth_ = metrics.horizontalAdvance(item_.action.shortcut);
-            checkWidth_ = metrics.horizontalAdvance(QChar(0x2713));
-            iconSource_ = iconFor(item_.iconName, theme_);
-            setImplicitHeight(metrics.height() + uiPixels(10));
-            setImplicitWidth(uiPixels(22 + 24) + titleWidth_ + (shortcutWidth_ ? uiPixels(20) + shortcutWidth_ : 0));
-            if (menuBar_) {
-                // As QMenuBar: the title's mnemonic text size within the
-                // style's 5 by 8 padding.
-                setImplicitWidth(item_.iconName == QStringLiteral("menu-overflow") ? uiPixels(22) : uiPixels(16) + titleWidth_);
-                setImplicitHeight(metrics.size(Qt::TextShowMnemonic, item_.action.title.isEmpty() ? QStringLiteral(" ") : item_.action.title).height() + uiPixels(10));
-            }
-            if (tab) {
-                const int icons = item_.iconName.isEmpty() ? 0 : uiPixels(16 + 7);
-                const int count = int(actions_.size());
-                const int buttons = uiPixels(18 * count + 2 * std::max(0, count - 1));
-                setImplicitHeight(std::max(metrics.height(), uiPixels(18)) + uiPixels(4));
-                setImplicitWidth(std::clamp(uiPixels(8 + 7 + 4) + icons + titleWidth_ + buttons, uiPixels(240), uiPixels(520)));
-                elideWidth_ = -1;
-            }
+            const auto size = metrics.size(Qt::TextShowMnemonic, item_.action.title.isEmpty() ? QStringLiteral(" ") : item_.action.title);
+            titleWidth_ = size.width();
+            setImplicitSize(overflow() ? uiPixels(22) : uiPixels(16) + titleWidth_, size.height() + uiPixels(10));
         }
         refresh();
-    }
-    void setHighlighted(bool selected)
-    {
-        if (selected_ == selected) return;
-        selected_ = selected; refresh();
-    }
-    void setHovered(bool hovered)
-    {
-        hovered_ = hovered;
-        refreshActions();
-        if (hovered) showToolTip(this, theme_, item_.tooltip); else hideToolTip(this);
     }
     void setMnemonicsShown(bool shown)
     {
         if (std::exchange(mnemonicsShown_, shown) != shown) refresh();
     }
-private:
-    void refreshActions()
-    {
-        // A child tool button accepts hover before Controls sees the row.
-        // Keep the row actions exposed while either target owns that hover.
-        const bool inside = hovered_ || std::any_of(actions_.cbegin(), actions_.cend(), [](const auto* button) { return button->hovered(); });
-        for (int index = 0; index < actions_.size(); ++index)
-            if (item_.rowActions.at(index).hoverOnly) actions_.at(index)->setVisible(inside);
-    }
 protected:
     void geometryChange(const QRectF& now, const QRectF& previous) override
     {
         QQuickItem::geometryChange(now, previous);
-        if (now.size() != previous.size()) {
-            if (marker_) {
-                QPainterPath path; path.addRect(QRectF(0, 0, uiPixels(4), height()));
-                marker_->setSize(size()); marker_->setPath(path);
-            }
-            refresh();
-        }
+        if (now.size() != previous.size()) refresh();
     }
 private:
-    void text(TabLabelTextItem* target, QString value, int naturalWidth, QRect area, QColor color, TabTextRole role)
-    {
-        if (value.isEmpty() || area.isEmpty()) { target->clearLabel(); return; }
-        TabLabelPresentation label;
-        label.parts.tab = area; label.parts.title = area;
-        label.state.shape = TabShape::Row; label.state.selected = true; label.state.title = std::move(value);
-        label.state.mnemonicHidden = !mnemonicsShown_;
-        label.font = font_; label.naturalWidth = naturalWidth;
-        TabStripLabelStyle style; style.palette.text = color;
-        target->setLabel(label, style, role); target->setPosition(area.topLeft());
-    }
+    bool overflow() const { return item_.iconName == QStringLiteral("menu-overflow"); }
     void refresh()
     {
-        if (menuBar_) {
-            shortcut_->clearLabel(); check_->clearLabel(); arrow_->setVisible(false);
-            if (item_.iconName == QStringLiteral("menu-overflow")) {
-                title_->clearLabel();
-                const int extent = uiPixels(14);
-                icon_->setVisible(true);
-                icon_->setPosition({(width() - extent) / 2, (height() - extent) / 2});
-                icon_->setIcon(iconSource_, {extent, extent}, {}, true, false);
-                return;
-            }
-            text(title_, item_.action.title, titleWidth_, {uiPixels(8), 0, std::max(0, qRound(width()) - uiPixels(16)), qRound(height())},
-                theme_.headerText, TabTextRole::Title);
-            icon_->setVisible(false);
-            return;
+        icon_->setVisible(overflow());
+        const QRect area(uiPixels(8), 0, qRound(width()) - uiPixels(16), qRound(height()));
+        if (overflow()) {
+            const int extent = uiPixels(14);
+            icon_->setPosition({(width() - extent) / 2, (height() - extent) / 2});
+            icon_->setIcon(iconSource_, {extent, extent}, {}, true, false);
         }
-        if (item_.kind == MenuItemDescription::Kind::Tab) { refreshTab(); return; }
-        const int h = qRound(height()), end = qRound(width()) - uiPixels(24), start = uiPixels(22);
-        const auto ink = !item_.action.enabled ? theme_.mutedText : selected_ ? theme_.selectionText : theme_.text;
-        const int shortcutStart = std::max(start, end - shortcutWidth_);
-        const int titleEnd = shortcutWidth_ ? shortcutStart - uiPixels(20) : end;
-        text(title_, item_.action.title, titleWidth_, {start, 0, std::max(0, titleEnd - start), h}, ink, TabTextRole::Title);
-        text(shortcut_, item_.action.shortcut, shortcutWidth_, {shortcutStart, 0, shortcutWidth_, h},
-            selected_ ? ink : theme_.mutedText, TabTextRole::Literal);
-        const int extent = uiPixels(14), y = (h - extent) / 2;
-        const bool checked = item_.action.checkable && item_.action.checked.value_or(false);
-        text(check_, checked ? QString(QChar(0x2713)) : QString{}, checkWidth_, {uiPixels(3), 0, extent, h}, ink, TabTextRole::Literal);
-        // Read the flag, not isVisible(): a closed menu still lays its rows out.
-        const bool iconShown = !checked && !item_.iconName.isEmpty();
-        icon_->setVisible(iconShown);
-        if (iconShown) {
-            icon_->setPosition({qreal(uiPixels(3)), qreal(y)});
-            icon_->setIcon(iconSource_, {extent, extent}, {}, item_.action.enabled, selected_);
-        }
-        const bool submenu = item_.kind == MenuItemDescription::Kind::Submenu;
-        arrow_->setVisible(submenu);
-        if (submenu) {
-            arrow_->setPosition({qreal(qRound(width()) - uiPixels(18)), qreal(y)});
-            arrow_->setIcon(arrowSource_, {extent, extent}, {}, item_.action.enabled, selected_);
-        }
-    }
-    void refreshTab()
-    {
-        const bool selected = selected_ || item_.action.checked.value_or(false);
-        const auto ink = selected ? theme_.selectionText : theme_.text;
-        const int h = qRound(height()), extent = uiPixels(16), button = uiPixels(18);
-        int start = uiPixels(8), end = qRound(width()) - uiPixels(4);
-        shortcut_->clearLabel(); check_->clearLabel(); arrow_->setVisible(false);
-        const bool iconShown = !item_.iconName.isEmpty();
-        icon_->setVisible(iconShown);
-        if (iconShown) {
-            icon_->setPosition({qreal(start), qreal((h - extent) / 2)});
-            icon_->setIcon(iconSource_, {extent, extent}, {}, true, selected);
-            start += extent + uiPixels(7);
-        }
-        for (int index = int(actions_.size()) - 1; index >= 0; --index) {
-            end -= button;
-            actions_.at(index)->setPosition({qreal(end), qreal((h - button) / 2)});
-            actions_.at(index)->setSize({qreal(button), qreal(button)});
-            end -= uiPixels(2);
-        }
-        const int available = std::max(0, end - uiPixels(5) - start);
-        if (available != elideWidth_) {
-            elideWidth_ = available;
-            const QFontMetrics metrics(font_);
-            elided_ = metrics.elidedText(item_.action.title, Qt::ElideRight, available);
-            elidedWidth_ = metrics.horizontalAdvance(elided_);
-        }
-        text(title_, elided_, elidedWidth_, {start, 0, available, h}, ink, TabTextRole::Literal);
+        if (overflow() || item_.action.title.isEmpty() || area.isEmpty()) { title_->clearLabel(); return; }
+        TabLabelPresentation label;
+        label.parts.tab = area; label.parts.title = area;
+        label.state.shape = TabShape::Row; label.state.selected = true; label.state.title = item_.action.title;
+        label.state.mnemonicHidden = !mnemonicsShown_;
+        label.font = font_; label.naturalWidth = titleWidth_;
+        TabStripLabelStyle style; style.palette.text = theme_.headerText;
+        title_->setLabel(label, style, TabTextRole::Title); title_->setPosition(area.topLeft());
     }
     const MenuItemDescription& item_;
     Theme theme_;
     QFont font_;
-    TabLabelTextItem *title_, *shortcut_, *check_;
-    TabIconItem *icon_, *arrow_;
-    QIcon iconSource_, arrowSource_;
-    QVector<ButtonItem*> actions_;
-    PathItem* marker_ = nullptr;
-    QString elided_;
-    int elideWidth_ = -1, elidedWidth_ = 0;
-    int titleWidth_ = 0, shortcutWidth_ = 0, checkWidth_ = 0;
-    bool selected_ = false, hovered_ = false;
-    bool menuBar_ = false;
+    TabLabelTextItem* title_;
+    TabIconItem* icon_;
+    QIcon iconSource_;
+    int titleWidth_ = 0;
     bool mnemonicsShown_ = true;
 };
 
 MenuEntry::MenuEntry(MenuItemDescription description, PopupMenu& owner, bool menuBar)
     : QObject(&owner), description_(std::move(description)), owner_(owner),
-      label_(description_.kind == MenuItemDescription::Kind::Separator ? nullptr
-          : new MenuLabelItem(description_, owner.theme(), owner.menuFont(), *this, menuBar))
+      label_(menuBar ? new MenuTitleItem(description_, owner.theme(), owner.menuFont()) : nullptr)
 {
     if (label_) { label_->setParent(this); label_->setMnemonicsShown(owner.mnemonicsShown()); }
 }
 QQuickItem* MenuEntry::content() const { return label_; }
-void MenuEntry::setHighlighted(bool highlighted) { if (label_) label_->setHighlighted(highlighted); }
-void MenuEntry::setHovered(bool hovered) { if (label_) label_->setHovered(hovered); }
+// The color of a tab colors its icon, so that there must be one.
+QString MenuEntry::iconName() const
+{
+    return description_.iconName.isEmpty() && description_.marker.isValid() ? QStringLiteral("window") : description_.iconName;
+}
+QVariantList MenuEntry::rowActions() const
+{
+    QVariantList result;
+    for (const auto& action : description_.rowActions)
+        result.append(QVariantMap{{"id", action.id}, {"iconName", action.iconName}, {"tooltip", action.tooltip}, {"hoverOnly", action.hoverOnly}});
+    return result;
+}
 void MenuEntry::setMnemonicsShown(bool shown) { if (label_) label_->setMnemonicsShown(shown); }
 void MenuEntry::activate() { owner_.activate(description_); }
 void MenuEntry::activateAction(const QString& action) { owner_.activateAction(description_, action); }
@@ -304,7 +170,6 @@ PopupMenu::~PopupMenu()
     menu_.reset();
     delete std::exchange(overflow_, nullptr);
 }
-qreal PopupMenu::scale() const { return scale_; }
 
 void PopupMenu::setMnemonicsShown(bool shown)
 {
@@ -315,13 +180,14 @@ void PopupMenu::setMnemonicsShown(bool shown)
     };
     update(update, rows_);
     if (overflow_) overflow_->entry()->setMnemonicsShown(shown);
+    emit mnemonicsShownChanged();
 }
 
 void PopupMenu::setPresentation(const Theme& theme)
 {
     const auto font = QGuiApplication::font();
     const bool remeasure = font != font_ || scale_ != uiPixelsF(1);
-    if (!remeasure && sameMenuColors(theme_, theme)) return;
+    if (!remeasure && sameBarColors(theme_, theme)) return;
     theme_ = theme; font_ = font; scale_ = uiPixelsF(1);
     const QPointer<PopupMenu> self(this);
     const auto update = [&](auto&& visit, const QVector<Row>& rows) -> bool {
@@ -333,17 +199,13 @@ void PopupMenu::setPresentation(const Theme& theme)
     };
     if (!update(update, rows_)) return;
     if (overflow_) { overflow_->updatePresentation(remeasure); if (!self) return; }
-    for (auto* object : menuWindows_.keys()) {
-        static_cast<QQuickWindow*>(object)->setColor(theme_.surface);
-        if (!self) return;
-    }
     emit presentationChanged();
 }
 
 QObject* PopupMenu::buildMenu(MenuEntry* entry, QObject* parent)
 {
     auto* menu = create(SceneComponent::Menu,
-        {{"session", QVariant::fromValue(this)}, {"entry", QVariant::fromValue(entry)}, {"maximumSize", maximumSize_}}, parent);
+        {{"session", QVariant::fromValue(this)}, {"entry", QVariant::fromValue(entry)}}, parent);
     watchWindow(menu, menu->property("contentItem").value<QQuickItem*>());
     return menu;
 }
@@ -434,7 +296,6 @@ void PopupMenu::syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuIt
             }
     }
     if (menuBar || menu->property("visible").toBool()) prepareChildren(rows);
-    if (!menuBar) QMetaObject::invokeMethod(menu, "measureContent");
 }
 
 void PopupMenu::prepareChildren(QVector<Row>& rows)
@@ -466,20 +327,13 @@ void PopupMenu::watchWindow(QObject* menu, QQuickItem* content)
         // Closing a child temporarily mounts its content in the parent's
         // popup window. That window belongs to the parent menu, not this one.
         if (menuWindows_.contains(window)) return;
-        // Popup.Window defaults to transparent. Our menu has an opaque surface
-        // just like the old menu, including native text rendering.
-        window->setColor(theme_.surface);
         menuWindows_.insert(window, menu);
         connect(menu, &QObject::destroyed, this, [this, observed = QPointer<QQuickWindow>(window)] {
             if (!observed) return;
             menuWindows_.remove(observed); observed->removeEventFilter(this);
         });
         connect(window, &QObject::destroyed, this, [this, window] { menuWindows_.remove(window); });
-        const auto updateLimit = [menu, window] { menu->setProperty("maximumSize", window->screen()->availableGeometry().size()); };
-        connect(window, &QWindow::screenChanged, menu, updateLimit);
-        updateLimit();
         window->installEventFilter(this);
-        preparePopupFrame(window);
     });
 }
 
@@ -512,9 +366,6 @@ bool PopupMenu::eventFilter(QObject* object, QEvent* event)
             return true;
         }
     }
-    if (event->type() == QEvent::Show || (event->type() == QEvent::PlatformSurface
-        && static_cast<QPlatformSurfaceEvent*>(event)->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated))
-        preparePopupFrame(qobject_cast<QWindow*>(object));
     return QObject::eventFilter(object, event);
 }
 
@@ -524,9 +375,6 @@ bool PopupMenu::open(QQuickItem* anchor, QPoint globalPosition, const QVector<Me
     if (!anchor || !anchor->window() || !std::any_of(items.cbegin(), items.cend(), [](const auto& item) {
         return item.action.visible && item.kind != MenuItemDescription::Kind::Separator;
     })) return false;
-    const auto* screen = QGuiApplication::screenAt(globalPosition);
-    if (!screen) screen = anchor->window()->screen();
-    maximumSize_ = screen->availableGeometry().size();
     menu_.reset(buildMenu(nullptr, this));
     closeWithWindow(anchor);
     syncMenu(menu_.get(), rows_, items);
@@ -563,7 +411,6 @@ QQuickItem* PopupMenu::createMenuBar(QQuickItem* parent, const QVector<MenuItemD
     Q_ASSERT(!menu_ && parent && parent->window());
     menuBar_ = true;
     overflow_ = new MenuBarOverflow(*this);
-    maximumSize_ = parent->window()->screen()->availableGeometry().size();
     auto* bar = qobject_cast<QQuickItem*>(create(SceneComponent::MenuBar, {{"session", QVariant::fromValue(this)}}, this));
     menu_.reset(bar);
     bar->installEventFilter(this);
@@ -611,7 +458,7 @@ void PopupMenu::dismiss()
     if (menu_) QMetaObject::invokeMethod(menu_.get(), "dismiss");
 }
 
-bool PopupMenu::isOpen() const { return menu_ && menu_->property(menuBar_ ? "popupOpen" : "visible").toBool(); }
+bool PopupMenu::isOpen() const { return menu_ && menu_->property(menuBar_ ? "popupOpen" : "showing").toBool(); }
 
 void PopupMenu::setRefreshHandler(std::function<QVector<MenuItemDescription>()> handler)
 {

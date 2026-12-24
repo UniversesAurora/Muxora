@@ -49,7 +49,7 @@ Basic.MenuBar {
         if (session.overflow.opened) return true
         for (let index = 0; index < count; ++index) {
             const branch = menuAt(index)
-            if (branch && branch.visible) return true
+            if (branch && (branch as PopupMenuNode).showing) return true
         }
         return false
     }
@@ -90,7 +90,6 @@ Basic.MenuBar {
         implicitHeight: contentItem ? contentItem.implicitHeight : 0
         width: entry && entry.visible ? implicitWidth : 0
         contentItem: entry ? entry.content : null
-        onHighlightedChanged: if (entry) entry.setHighlighted(highlighted)
         background: Rectangle {
             color: button.down ? control.session.selection
                  : (control.session.overflow.keyboardItem && !control.popupOpen ? button.keyboardSelected : button.highlighted)

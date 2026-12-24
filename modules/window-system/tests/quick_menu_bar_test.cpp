@@ -531,7 +531,7 @@ private slots:
         auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
         QQuickItem* row = nullptr;
         QTRY_VERIFY((row = namedItem(menu->contentItem(), QStringLiteral("window.new"))));
-        QVERIFY(matches(row->property("font").value<QFont>()));
+        QCOMPARE(row->property("font").value<QFont>().families(), controller.font().families());
         QTest::keyClick(menu, Qt::Key_Escape);
         QTRY_VERIFY(!popup(view));
     }

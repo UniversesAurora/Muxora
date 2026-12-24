@@ -1,33 +1,56 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
-import QtQuick.Controls.Basic as Basic
+import GlassUi as Ui
 
-Basic.MenuItem {
+Ui.MenuItem {
     id: control
     required property PopupMenu session
     required property MenuEntry entry
-    objectName: entry ? entry.id : ""
-    text: entry ? entry.title : ""
-    visible: entry ? entry.visible : false
+    readonly property bool shown: entry?.visible ?? false
+    readonly property var actions: entry?.rowActions ?? []
+    objectName: entry?.id ?? ""
+    // The title of a tab is not a text of ours: what looks like an access key
+    // there is none.
+    text: !entry ? "" : entry.literal ? entry.title.replace(/&/g, "&&") : entry.title
+    shortcut: entry?.shortcut ?? ""
+    showsAccessKey: session.mnemonicsShown
+    icon.name: entry?.iconName ?? ""
+    icon.color: entry?.marker ?? "transparent"
+    visible: shown
     // Qt Menu's arrow navigation skips disabled rows, including retained
     // rows that are currently hidden by their command state.
-    enabled: entry ? entry.enabled && entry.visible : false
-    checkable: entry ? entry.checkable : false
-    checked: entry ? entry.checked : false
-    font: session.menuFont
-    padding: 0
-    implicitWidth: contentItem ? contentItem.implicitWidth : 0
-    implicitHeight: contentItem ? contentItem.implicitHeight : 0
-    height: entry && entry.visible ? implicitHeight : 0
-    contentItem: entry ? entry.content : null
-    indicator: null
-    arrow: null
-    onHighlightedChanged: if (entry) entry.setHighlighted(highlighted)
+    enabled: shown && entry.enabled
+    checkable: entry?.checkable ?? false
+    checked: entry?.checked ?? false
+    implicitWidth: !shown ? 0 : entry.literal ? Math.min(Math.max(naturalWidth, 220 * Ui.GlassTheme.unit), 420 * Ui.GlassTheme.unit) : naturalWidth
+    implicitHeight: shown ? 24 * Ui.GlassTheme.unit : 0
+    endRoom: actions.length * 24 * Ui.GlassTheme.unit
     hoverEnabled: true
-    onHoveredChanged: if (entry) entry.setHovered(hovered)
     onTriggered: if (entry) entry.activate()
-    background: Rectangle {
-        color: control.highlighted || (control.entry && control.entry.persistentHighlight)
-               ? control.session.selection : "transparent"
+
+    Repeater {
+        model: control.actions
+        Ui.IconButton {
+            required property var modelData
+            required property int index
+            objectName: modelData.id
+            x: control.width - (control.actions.length - index) * 24 * Ui.GlassTheme.unit - 4 * Ui.GlassTheme.unit
+            y: (control.height - height) / 2
+            visible: !modelData.hoverOnly || control.lit || control.hovered
+            icon.name: modelData.iconName
+            size: 12 * Ui.GlassTheme.unit
+            tip: modelData.tooltip
+            accented: control.lit
+            onClicked: control.entry.activateAction(modelData.id)
+        }
+    }
+    Loader {
+        active: control.hovered && (control.entry?.tooltip ?? "") !== ""
+        sourceComponent: Ui.ToolTip {
+            parent: control
+            popupType: Ui.ToolTip.Window
+            text: control.entry.tooltip
+            visible: true
+        }
     }
 }

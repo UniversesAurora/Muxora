@@ -18,7 +18,7 @@
 namespace window_system::quick {
 
 class PopupMenu;
-class MenuLabelItem;
+class MenuTitleItem;
 
 // The caller resolves state and structure; the adapter retains unchanged rows
 // while adding or retiring only the input objects whose identity changed.
@@ -27,30 +27,38 @@ class MenuEntry final : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("Created by a menu session")
     Q_PROPERTY(QString title READ title NOTIFY changed)
+    // Shown as it is: no access key is marked in it.
+    Q_PROPERTY(bool literal READ literal CONSTANT)
     Q_PROPERTY(QString id READ id CONSTANT)
+    Q_PROPERTY(QString shortcut READ shortcut NOTIFY changed)
+    Q_PROPERTY(QString iconName READ iconName NOTIFY changed)
+    Q_PROPERTY(QColor marker READ marker CONSTANT)
+    Q_PROPERTY(QVariantList rowActions READ rowActions CONSTANT)
     Q_PROPERTY(QString tooltip READ tooltip NOTIFY changed)
     Q_PROPERTY(bool visible READ visible NOTIFY changed)
     Q_PROPERTY(bool enabled READ enabled NOTIFY changed)
     Q_PROPERTY(bool checkable READ checkable NOTIFY changed)
     Q_PROPERTY(bool checked READ checked NOTIFY changed)
-    Q_PROPERTY(bool persistentHighlight READ persistentHighlight NOTIFY changed)
+    // The title in the menu bar; null for the rows of a menu.
     Q_PROPERTY(QQuickItem* content READ content CONSTANT)
 public:
     MenuEntry(MenuItemDescription description, PopupMenu& owner, bool menuBar = false);
     QString title() const { return description_.action.title; }
+    bool literal() const { return description_.kind == MenuItemDescription::Kind::Tab; }
     QString id() const { return description_.id; }
+    QString shortcut() const { return description_.action.shortcut; }
+    QString iconName() const;
+    QColor marker() const { return description_.marker.isValid() ? description_.marker : QColor(Qt::transparent); }
+    QVariantList rowActions() const;
     QString tooltip() const { return description_.tooltip; }
     bool visible() const { return description_.action.visible; }
     bool enabled() const { return description_.action.enabled; }
     bool checkable() const { return description_.action.checkable; }
     bool checked() const { return description_.action.checked.value_or(false); }
-    bool persistentHighlight() const { return description_.kind == MenuItemDescription::Kind::Tab && checked(); }
     QQuickItem* content() const;
     const QVector<MenuItemDescription>& childDescriptions() const { return description_.children; }
     void updateDescription(MenuItemDescription description);
     void updatePresentation(const Theme& theme, const QFont& font, bool remeasure);
-    Q_INVOKABLE void setHighlighted(bool highlighted);
-    Q_INVOKABLE void setHovered(bool hovered);
     void setMnemonicsShown(bool shown);
     Q_INVOKABLE void activate();
     Q_INVOKABLE void activateAction(const QString& action);
@@ -59,25 +67,23 @@ signals:
 private:
     MenuItemDescription description_;
     PopupMenu& owner_;
-    MenuLabelItem* label_;
+    MenuTitleItem* label_;
 };
 
 // One retained tree, rooted at a popup or the title's menu bar. Quick Controls
 // owns popup capture, cascades, scrolling and key routing.
-// This session owns only the description and the existing themed presentation.
+// This session owns only the description.
 class PopupMenu final : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Created by the window adapter")
+    Q_PROPERTY(bool mnemonicsShown READ mnemonicsShown NOTIFY mnemonicsShownChanged)
+    // The menu bar has these; menus look as GlassUi says.
     Q_PROPERTY(QFont menuFont READ menuFont NOTIFY presentationChanged)
     // Single colors, not a QPalette: QML turns a QPalette property into its own
     // Palette object, which reads the system's colors instead.
-    Q_PROPERTY(QColor surface READ surface NOTIFY presentationChanged)
-    Q_PROPERTY(QColor border READ border NOTIFY presentationChanged)
-    Q_PROPERTY(QColor text READ text NOTIFY presentationChanged)
     Q_PROPERTY(QColor selection READ selection NOTIFY presentationChanged)
     Q_PROPERTY(QColor hoverFill READ hoverFill NOTIFY presentationChanged)
-    Q_PROPERTY(qreal scale READ scale NOTIFY presentationChanged)
     Q_PROPERTY(MenuBarOverflow* overflow READ overflow CONSTANT)
 public:
     explicit PopupMenu(const Theme& theme, QObject* parent = nullptr);
@@ -98,11 +104,7 @@ public:
     void setMnemonicsShown(bool shown);
     [[nodiscard]] bool mnemonicsShown() const { return mnemonicsShown_; }
     QFont menuFont() const { return font_; }
-    QColor surface() const { return theme_.surface; }
-    QColor border() const { return theme_.border; }
-    QColor text() const { return theme_.text; }
     QColor selection() const { return theme_.selection; }
-    qreal scale() const;
     QColor hoverFill() const { return theme_.accentSoft; }
     const Theme& theme() const { return theme_; }
     MenuBarOverflow* overflow() const { return overflow_; }
@@ -116,6 +118,7 @@ public slots:
     void requestCatalogRefresh();
 signals:
     void presentationChanged();
+    void mnemonicsShownChanged();
     void contextMenuRequested(QPoint global);
     void triggered(window_system::MenuItemDescription item);
     void rowActionTriggered(window_system::MenuItemDescription item, QString action);
@@ -148,7 +151,6 @@ private:
     QFont font_;
     qreal scale_ = 1;
     bool mnemonicsShown_ = keyboardCuesAlwaysShown();
-    QSize maximumSize_;
     QRect trigger_;
     QPointer<QQuickItem> anchor_;
     std::unique_ptr<QObject> menu_;

@@ -57,7 +57,7 @@ target_link_libraries(WindowSystemSurfaces PUBLIC Qt6::Gui PRIVATE WindowSystem:
 
 add_library(WindowSystemPlatform STATIC
     src/input_method_scopes.cpp src/platform/input_method_state.cpp src/platform/window_order.cpp
-    src/platform/popup_frame.cpp src/platform/keyboard_cues.cpp)
+    src/platform/keyboard_cues.cpp)
 set_target_properties(WindowSystemPlatform PROPERTIES EXPORT_NAME Platform)
 target_compile_features(WindowSystemPlatform PUBLIC cxx_std_20)
 target_include_directories(WindowSystemPlatform PRIVATE src include)
@@ -138,7 +138,7 @@ add_library(WindowSystemQuick STATIC
     src/quick/masked_item.cpp src/quick/qml_scene_component.cpp
     src/quick/path_stroke_item.cpp src/quick/split_tree_item.cpp src/quick/content_host.cpp src/quick/content_bars.cpp
     src/quick/tab_bar_item.cpp src/quick/button_item.cpp src/quick/group_item.cpp
-    src/quick/popup_menu.cpp src/quick/popup_menu.hpp
+    src/quick/popup_menu.cpp src/quick/popup_menu.hpp src/quick/popup_menu_position.cpp
     src/quick/menu_bar_overflow.cpp src/quick/menu_bar_overflow.hpp
     src/quick/command_strip_item.cpp src/quick/command_strip_host_item.cpp
     src/quick/window_drag_area_item.cpp

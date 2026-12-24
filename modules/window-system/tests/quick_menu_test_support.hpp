@@ -19,4 +19,11 @@ inline QQuickItem* namedItem(QQuickItem* parent, const QString& name)
     for (auto* child : parent->childItems()) if (auto* found = namedItem(child, name)) return found;
     return nullptr;
 }
+// Where the menu lies on the screen. Its window is larger, for the shadow.
+inline QRect menuArea(QQuickWindow* menu)
+{
+    for (auto* item : menu->contentItem()->childItems())
+        if (item->inherits("QQuickPopupItem")) return QRectF(item->mapToGlobal(QPointF()), item->size()).toAlignedRect();
+    return {};
+}
 } // namespace quick_menu_test

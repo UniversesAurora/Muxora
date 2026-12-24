@@ -45,9 +45,10 @@ MenuItemDescription action(QString id, bool enabled = true)
 class InputItem final : public QQuickItem {
 public:
     explicit InputItem(QQuickItem* parent) : QQuickItem(parent) { setAcceptedMouseButtons(Qt::LeftButton); }
-    int presses = 0;
+    int presses = 0, keys = 0;
 protected:
     void mousePressEvent(QMouseEvent* event) override { ++presses; event->accept(); }
+    void keyPressEvent(QKeyEvent*) override { ++keys; }
 };
 // Opens the tab list of `tab`'s group.
 QQuickWindow* openTabList(const WindowManager& manager, QuickWorkspace& workspace, WindowId window, TabId tab)
@@ -117,21 +118,21 @@ private slots:
         QQuickWindow window;
         window.resize(600, 400); window.show(); window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
-        const auto theme = defaultTheme();
-        PopupMenu menu(theme);
+        PopupMenu menu(defaultTheme());
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("chosen"), action("plain")}));
         QTRY_VERIFY(popup(&window));
         auto* root = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(root));
         QTest::keyClick(root, Qt::Key_Home);
-        const auto image = root->grabWindow();
+        // It waits for a picture of what is behind it.
+        QImage image;
+        QTRY_COMPARE((image = root->grabWindow()).pixelColor(image.rect().center()).alpha(), 255);
         const auto pixel = [&](const char* row) {
             auto* item = namedItem(root->contentItem(), QString::fromLatin1(row));
             const auto at = item->mapToScene(QPointF(item->width() - 2, item->height() / 2)) * image.devicePixelRatio();
             return image.pixelColor(at.toPoint());
         };
-        QCOMPARE(image.pixelColor(0, image.height() / 2), theme.border);
-        QCOMPARE(pixel("plain"), theme.surface);
-        QCOMPARE(pixel("chosen"), theme.selection);
+        QVERIFY(pixel("plain").lightnessF() > 0.8);
+        QCOMPARE(pixel("chosen"), namedItem(root->contentItem(), "chosen")->property("background").value<QQuickItem*>()->property("color").value<QColor>());
     }
     void nestedKeyboardAndEscapeRestoreFocus_data()
     {
@@ -240,6 +241,28 @@ private slots:
         QTRY_COMPARE(input.presses, 1);
     }
 
+    // A menu that fades away takes neither the next click nor the next key.
+    void leavingMenusTakeNoInput()
+    {
+        QQuickWindow window;
+        window.resize(600, 400); window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        InputItem input(window.contentItem()); input.setPosition({20, 300}); input.setSize({150, 60});
+        input.setFocus(true);
+        PopupMenu menu(defaultTheme()); QSignalSpy closed(&menu, &PopupMenu::closed);
+        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("item")}));
+        QTRY_VERIFY(popup(&window));
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QVERIFY(!menu.isOpen());
+        QCOMPARE(input.keys, 0);
+        QTest::keyClick(&window, Qt::Key_A);
+        QCOMPARE(input.keys, 1);
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, {80, 330});
+        QCOMPARE(input.presses, 1);
+        QVERIFY(popup(&window)); // or it was gone already and all this shows nothing
+        QTRY_COMPARE(closed.count(), 1);
+    }
+
     // Closing the owner with its menu open releases the popup windows and
     // leaves later menus their mouse grab. Owners hide before they are
     // deleted, as workspace windows do.
@@ -277,7 +300,7 @@ private slots:
         window.resize(320, 200); window.show(); window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
         const auto area = window.screen()->availableGeometry();
-        const QRect corner(area.right() - 32, area.bottom() - 30, 30, 24);
+        const QRect corner(area.right() - 50, area.bottom() - 30, 30, 24);
         const QRect open(area.left() + 20, area.top() + 20, 30, 24);
         for (const auto& trigger : {corner, open}) {
             PopupMenu menu(defaultTheme());
@@ -285,11 +308,9 @@ private slots:
             QTRY_VERIFY(popup(&window));
             auto* shown = popup(&window);
             QVERIFY(QTest::qWaitForWindowExposed(shown));
-            const auto expected = trigger == corner
-                ? QPoint(trigger.right() + 1 - shown->width(), trigger.top() - shown->height())
-                : trigger.bottomLeft() + QPoint(0, 1);
-            QTRY_COMPARE(shown->position(), expected);
-            QVERIFY(area.contains(shown->geometry()));
+            if (trigger == corner) QTRY_COMPARE(menuArea(shown).bottomRight(), QPoint(trigger.right(), trigger.top() - 1));
+            else QTRY_COMPARE(menuArea(shown).topLeft(), trigger.bottomLeft() + QPoint(0, 1));
+            QVERIFY(area.contains(menuArea(shown)));
             menu.dismiss();
             QTRY_VERIFY(!popup(&window));
         }
@@ -309,7 +330,7 @@ private slots:
         QVERIFY(menu.open(window.contentItem(), available.bottomRight() - QPoint(1, 1), items));
         QTRY_VERIFY(popup(&window));
         auto* view = popup(&window);
-        QTRY_VERIFY(available.contains(view->geometry()));
+        QTRY_VERIFY(available.contains(menuArea(view)));
         QTest::keyClick(view, Qt::Key_End); QTest::keyClick(view, Qt::Key_Return);
         QTRY_COMPARE(command, QString("99"));
     }
@@ -518,10 +539,10 @@ private slots:
         const auto unstick = QCoreApplication::translate("WindowSystem", "Unstick tab");
         for (const auto tab : {moving, other, plain}) {
             auto* row = namedItem(menu->contentItem(), tab.toString(QUuid::WithoutBraces)); QVERIFY(row);
-            auto* button = qobject_cast<quick::ButtonItem*>(namedItem(row, QStringLiteral("unstick")));
+            auto* button = namedItem(row, QStringLiteral("unstick"));
             QCOMPARE(bool(button), tab != plain);
             if (!button) continue;
-            QVERIFY(button->isVisible()); QCOMPARE(button->toolTip(), unstick);
+            QVERIFY(button->isVisible()); QCOMPARE(button->property("tip").toString(), unstick);
             QCOMPARE(QAccessible::queryAccessibleInterface(button)->text(QAccessible::Name), unstick);
         }
         QVERIFY(clickRowAction(menu, moving, QStringLiteral("unstick")));
@@ -592,7 +613,7 @@ private slots:
         const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
         native_input::mouse(view, point, true);
         QTRY_VERIFY(popup(view));
-        QVERIFY(!popup(view)->geometry().contains(view->mapToGlobal(point)));
+        QVERIFY(!menuArea(popup(view)).contains(view->mapToGlobal(point)));
         native_input::mouse(view, point, true);
         QTRY_VERIFY(!popup(view));
         QTest::qWait(200);

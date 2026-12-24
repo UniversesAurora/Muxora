@@ -481,7 +481,7 @@ QVector<MenuItemDescription> describeTabListMenu(WindowManager* manager, GroupId
         if (appearance.showIcons && manager->tabOptions(id).showIcon) item.iconName = QStringLiteral("window");
         if (const auto preset = manager->tabColorPreset(tab->colorId)) item.marker = preset->groupInactive.line;
         if (manager->isTabSticky(id))
-            item.rowActions.append({QStringLiteral("unstick"), QStringLiteral("sticky"),
+            item.rowActions.append({QStringLiteral("unstick"), QStringLiteral("pin"),
                 QCoreApplication::translate("WindowSystem", "Unstick tab"), false});
         item.rowActions.append({QStringLiteral("close"), QStringLiteral("close"),
             QCoreApplication::translate("WindowSystem", "Close tab"), true});
