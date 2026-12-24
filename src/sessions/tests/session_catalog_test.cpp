@@ -87,6 +87,14 @@ private slots:
         QCOMPARE(catalog_->referenceTo(u"me@box"_s), u"me@box"_s); // By now an address.
     }
 
+    // With the hosts and the known keys that the administrator has set up.
+    void usesWhatTheSystemHasToo()
+    {
+        const SessionCatalog usual(directory_->filePath(u"user"_s), {});
+        QVERIFY(usual.find(u"box.example"_s)->target.directory.isEmpty());
+        QCOMPARE(catalog_->find(u"box.example"_s)->target.directory, directory_->path());
+    }
+
     // Those of the session come first, as with `ssh -o`.
     void optionsComeBeforeTheConfiguration()
     {

@@ -21,6 +21,7 @@ SessionCatalog::SessionCatalog(const QString& userDirectory, const QString& sshD
     : QObject(parent)
     , userDirectory_(userDirectory)
     , sshDirectory_(QDir::cleanPath(sshDirectory.isEmpty() ? SshConfig::userDirectory() : sshDirectory))
+    , ownSshDirectory_(sshDirectory)
     , sessions_(userDirectory)
     , keys_(userDirectory, sshDirectory_, sessions_)
     , hosts_(configFile(), managedConfigFile())
@@ -97,7 +98,7 @@ std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& refere
             return {};
         server = {target->text(), *target, hostSettings_.of(target->host)};
     }
-    server.target.directory = sshDirectory_;
+    server.target.directory = ownSshDirectory_;
     server.target.userDirectory = userDirectory_;
     return server;
 }

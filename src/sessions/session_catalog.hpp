@@ -54,6 +54,7 @@ signals:
 private:
     QString userDirectory_;
     QString sshDirectory_; // Of the OpenSSH configuration.
+    QString ownSshDirectory_; // Empty for that of the user, which goes with that of the system.
     AppSessionStore sessions_;
     SessionKeys keys_;
     SshHosts hosts_;
