@@ -57,9 +57,14 @@ TerminalAttention::TerminalAttention(WindowManager& windows, QuickWorkspace& wor
 void TerminalAttention::follow(TerminalPane* terminal, PaneId pane, std::function<Bell()> bell)
 {
     TerminalSession* session = &terminal->session();
-    connect(session, &TerminalSession::activityChanged, this, [this, session, pane, called = 0]() mutable {
+    connect(session, &QObject::destroyed, this, [pane] { removeSystemNotification(pane); });
+    connect(session, &TerminalSession::activityChanged, this, [this, session, pane, called = 0, notified = false]() mutable {
         const TerminalActivity activity = session->activity();
         windows_.setPaneActivity(pane, shown(activity));
+        if (notified && !windows_.paneActivity(pane).needsUser()) { // It went on by itself.
+            removeSystemNotification(pane);
+            notified = false;
+        }
         // Nobody has to be called to what they look at.
         if (std::exchange(called, activity.calls()) == activity.calls() || !windows_.paneActivity(pane).needsUser())
             return;
@@ -69,7 +74,7 @@ void TerminalAttention::follow(TerminalPane* terminal, PaneId pane, std::functio
 
         const LayoutModel& model = windows_.model();
         const auto tab = model.tabForPane(pane);
-        notify_({model.tab(tab)->title, activity.reason(), model.group(model.groupForTab(tab))->windowId, pane});
+        notified = notify_({model.tab(tab)->title, activity.reason(), model.group(model.groupForTab(tab))->windowId, pane});
     });
     connect(session, &TerminalSession::bellRang, this, [this, pane, bell] {
         const Bell wanted = bell();
