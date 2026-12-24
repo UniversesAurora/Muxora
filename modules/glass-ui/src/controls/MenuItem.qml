@@ -8,7 +8,8 @@ T.MenuItem {
     property string shortcut: action?.shortcut ? shortcutText(action.shortcut) : ""
     property bool blinking: false
     readonly property bool lit: ((highlighted && enabled) || (menu as Menu)?.chosen === control) && !blinking
-    readonly property real titleStart: (menu as Menu)?.checkColumn ? 25 : 12
+    readonly property real symbolStart: (menu as Menu)?.checkColumn ? 25 : 12
+    readonly property real titleStart: symbolStart + ((menu as Menu)?.symbolColumn ? 22 : 0)
 
     function shortcutText(shortcut: var): string { return typeof shortcut === "string" ? shortcut : "" }
 
@@ -24,6 +25,13 @@ T.MenuItem {
         checked: control.checked
     }
     contentItem: Item {
+        Symbol {
+            x: control.symbolStart
+            y: (parent.height - height) / 2
+            visible: name !== ""
+            name: control.icon.name
+            color: title.color
+        }
         Text {
             id: title
             x: control.titleStart

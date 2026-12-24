@@ -23,15 +23,11 @@ T.Button {
     horizontalPadding: GlassTheme.bySize(controlSize, 8, 10, 12, 14)
     spacing: 4
 
-    contentItem: Text {
-        text: control.text
-        font: control.font
+    contentItem: ButtonFace {
+        button: control
         color: !control.enabled ? GlassTheme.disabledLabel
              : control.accented ? GlassTheme.accentLabel
              : control.destructive ? GlassTheme.destructive : GlassTheme.label
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
     }
 
     background: Item {

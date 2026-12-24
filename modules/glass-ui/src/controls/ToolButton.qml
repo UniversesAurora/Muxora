@@ -14,18 +14,16 @@ T.ToolButton {
     implicitWidth: Math.max(implicitHeight, implicitContentWidth + leftPadding + rightPadding)
     padding: 0
     horizontalPadding: 12
+    spacing: 6
     onDownChanged: {
         if (!group) return
         if (down) group.pressedButton = control
         else if (group.pressedButton === control) group.pressedButton = null
     }
 
-    contentItem: Text {
-        text: control.text
-        font: control.font
+    contentItem: ButtonFace {
+        button: control
         color: control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
     }
     background: Item {
         Rectangle {

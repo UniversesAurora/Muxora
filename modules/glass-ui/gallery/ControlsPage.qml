@@ -48,12 +48,13 @@ Item {
                     Button { text: "Cancel" }
                     Button { text: "Delete"; destructive: true }
                     Button { text: "Disabled"; enabled: false }
+                    Button { icon.name: "add" }
                 }
                 Line {
                     Button { text: "Mini"; controlSize: GlassTheme.Mini }
                     Button { text: "Small"; controlSize: GlassTheme.Small }
                     Button { text: "Regular" }
-                    Button { text: "Large"; controlSize: GlassTheme.Large }
+                    Button { text: "Large"; controlSize: GlassTheme.Large; icon.name: "folder" }
                 }
             }
             Part {
@@ -139,14 +140,14 @@ Item {
         spacing: 24
         ToolGroup {
             backdrop: scenery
-            ToolButton { text: "‹" }
-            ToolButton { text: "›"; separated: true }
+            ToolButton { icon.name: "back" }
+            ToolButton { icon.name: "forward"; separated: true }
         }
         ToolGroup {
             backdrop: scenery
-            ToolButton { text: "Edit" }
+            ToolButton { text: "Edit"; icon.name: "edit" }
             ToolButton { text: "Share"; checkable: true; checked: true }
-            ToolButton { text: "More" }
+            ToolButton { icon.name: "more" }
         }
         Button { text: "Glass"; backdrop: scenery; controlSize: GlassTheme.Large }
         Button { text: "Default"; backdrop: scenery; controlSize: GlassTheme.Large; highlighted: true }
@@ -159,8 +160,8 @@ Item {
             Menu {
                 id: menu
                 backdrop: scenery
-                MenuItem { text: "New Window"; shortcut: "Ctrl+N" }
-                MenuItem { text: "New Tab"; shortcut: "Ctrl+T" }
+                MenuItem { text: "New Window"; shortcut: "Ctrl+N"; icon.name: "terminal" }
+                MenuItem { text: "New Tab"; shortcut: "Ctrl+T"; icon.name: "add" }
                 MenuSeparator {}
                 MenuItem { text: "Show Sidebar"; checkable: true; checked: true }
                 MenuItem { text: "Not now"; enabled: false }

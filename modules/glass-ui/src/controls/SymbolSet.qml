@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+pragma Singleton
+import QtQuick
+
+// What the names of symbols stand for: characters of the Phosphor icon fonts,
+// which look much like the SF Symbols of Apple. Those may only be used on
+// Apple's systems.
+QtObject {
+    readonly property string outline: outlineFont.name
+    readonly property string filled: filledFont.name
+    readonly property var characters: ({
+        add: "\uE3D4", remove: "\uE32A", close: "\uE4F6", check: "\uE182", more: "\uE1FE",
+        search: "\uE30C", settings: "\uE272", edit: "\uE3B4", trash: "\uE4A6", share: "\uEAF0",
+        copy: "\uE1CA", paste: "\uE196", link: "\uE2E2", reload: "\uE036",
+        play: "\uE3D0", stop: "\uE46C", pause: "\uE39E",
+        back: "\uE138", forward: "\uE13A", up: "\uE13C", down: "\uE136",
+        upward: "\uE08E", downward: "\uE03E", toLeft: "\uE058", toRight: "\uE06C",
+        file: "\uE230", folder: "\uE24A", terminal: "\uEAE8", browser: "\uE288",
+        server: "\uE2A0", network: "\uEDDE", key: "\uE2D6", lock: "\uE308",
+        sidebar: "\uEC24", splitRight: "\uE870", splitDown: "\uE874",
+        pin: "\uE3E2", star: "\uE46A", bell: "\uE0CE",
+        info: "\uE2CE", done: "\uE184", warning: "\uE4E0", error: "\uE4F8", question: "\uE3E8"
+    })
+
+    readonly property FontLoader outlineFont: FontLoader { source: "Phosphor.ttf" }
+    readonly property FontLoader filledFont: FontLoader { source: "Phosphor-Fill.ttf" }
+}

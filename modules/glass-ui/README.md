@@ -31,6 +31,7 @@ Glass {                      // 玻璃放在它外面、上面
 
 | 类别 | 控件 |
 | --- | --- |
+| 图标 | `Symbol` |
 | 按钮 | `Button`、`ToolGroup` 里的 `ToolButton`、`Disclosure` |
 | 选择 | `CheckBox`、`RadioButton`、`Switch`、`SegmentedControl`、`ComboBox` |
 | 数值和进度 | `Slider`、`SpinBox`、`ProgressBar`、`BusyIndicator` |
@@ -43,6 +44,8 @@ Glass {                      // 玻璃放在它外面、上面
 - `controlSize`：`GlassTheme.Mini`、`Small`、`Regular`、`Large`，和 macOS 的四档对应。
 - `backdrop`：给了就是玻璃，不给就是普通的底色。按钮和弹出的东西都有。
 - `highlighted` 的按钮是回车会按下的那个，`destructive` 表示会删东西。
+
+按钮、工具按钮和菜单项的 `icon.name`（也可以来自 `Action`）写图标的名字，按含义起，都在 [`SymbolSet`](src/controls/SymbolSet.qml) 里。图标是随模块带的 Phosphor 字体，和 SF Symbols 最像，一样有线条和实心两套；要加图标就在那里加一行，编码从它的 [图标页](https://phosphoricons.com) 查。
 
 深浅色、强调色、字体、玻璃的透明度和减弱动态效果都在单例 `GlassTheme` 里设一次，所有控件跟着变。
 

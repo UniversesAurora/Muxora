@@ -26,6 +26,7 @@ set(controls
     src/controls/Alert.qml
     src/controls/BusyIndicator.qml
     src/controls/Button.qml
+    src/controls/ButtonFace.qml
     src/controls/Card.qml
     src/controls/CardRow.qml
     src/controls/CheckBox.qml
@@ -56,6 +57,8 @@ set(controls
     src/controls/Slider.qml
     src/controls/SpinBox.qml
     src/controls/Switch.qml
+    src/controls/Symbol.qml
+    src/controls/SymbolSet.qml
     src/controls/TextArea.qml
     src/controls/TextField.qml
     src/controls/TextMenu.qml
@@ -63,8 +66,9 @@ set(controls
     src/controls/ToolGroup.qml
     src/controls/ToolTip.qml
     src/controls/WindowBackdrop.qml)
-set_source_files_properties(src/controls/GlassTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-foreach(file IN LISTS controls)
+set_source_files_properties(src/controls/GlassTheme.qml src/controls/SymbolSet.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set(fonts fonts/Phosphor.ttf fonts/Phosphor-Fill.ttf)
+foreach(file IN LISTS controls fonts)
     get_filename_component(name "${file}" NAME)
     set_source_files_properties("${file}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
 endforeach()
@@ -106,7 +110,8 @@ qt_add_qml_module(GlassUi
         src/render/glass_material.hpp
         src/render/glass_node.cpp
         src/render/glass_node.hpp
-    QML_FILES ${controls})
+    QML_FILES ${controls}
+    RESOURCES ${fonts})
 if(WIN32)
     target_sources(GlassUi PRIVATE src/platform/windows/screen_capture.cpp)
     target_link_libraries(GlassUi PRIVATE d3dcompiler windowsapp)

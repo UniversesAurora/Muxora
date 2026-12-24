@@ -12,6 +12,12 @@ T.Menu {
             if (itemAt(index)?.checkable) return true
         return false
     }
+    // The same for a symbol.
+    readonly property bool symbolColumn: {
+        for (let index = 0; index < count; ++index)
+            if (itemAt(index)?.icon?.name) return true
+        return false
+    }
     // The item just chosen, which blinks before the menu fades.
     property Item chosen: null
 
