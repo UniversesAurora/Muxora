@@ -31,6 +31,8 @@ struct WindowManager::Private {
     QHash<WindowId, QHash<WindowKind, BarVisibility>> windowVisibility;
     QHash<WindowId, WindowKind> visibilityKinds;
     QHash<PaneId, TabOptions> descriptors;
+    // While content is made for a layout that has not replaced this one yet.
+    const QHash<PaneId, TabOptions>* restoring = nullptr;
     // Folder is an insertion hint. Compare only fields saved for the pane.
     bool matchesDescriptor(PaneId pane, const TabOptions& saved) const
     {

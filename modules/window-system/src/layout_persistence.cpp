@@ -339,8 +339,10 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     }
     WindowPresenter* const presenter = d->presenter;
     if (presenter) {
+        d->restoring = &restoredPanes;
         const bool prepared = presenter->prepareRestoredContent(restoredPanes);
         if (!self) return {false, QCoreApplication::translate("WindowSystem", "The window manager was destroyed while preparing content restoration")};
+        d->restoring = nullptr;
         if (!prepared || d->presenter != presenter) return {false, QCoreApplication::translate("WindowSystem", "Content restoration failed")};
     }
     const bool previouslyBlocked = blockSignals(true);

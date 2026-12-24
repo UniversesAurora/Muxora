@@ -64,6 +64,16 @@ private slots:
         QTRY_VERIFY(file(tab, u"here"_s));
     }
 
+    void showsTheSameFolderAfterARestart()
+    {
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        const QJsonObject layout = manager_->saveLayout();
+        end();
+        start();
+        QVERIFY(manager_->restoreLayout(layout).ok);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+    }
+
     // All views and transfers together ask only once.
     void copiesToAServerAndBack()
     {

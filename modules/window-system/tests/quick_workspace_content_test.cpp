@@ -401,11 +401,12 @@ private slots:
         QVector<PaneId> made;
         bool failSecond = false;
         QPointer<QQuickItem> preparedOnly;
-        workspace.setContentFactory([&](const TabOptions& options, PaneId pane) -> QQuickItem* {
+        workspace.setContentFactory([&](const TabOptions&, PaneId pane) -> QQuickItem* {
             made.append(pane);
             if (failSecond && made.size() == 2) return nullptr;
             auto* item = qobject_cast<QQuickItem*>(component.create());
-            item->setProperty("text", options.state.value(QStringLiteral("text")));
+            // Content that keeps its own state asks the manager for it.
+            item->setProperty("text", manager.paneOptions(pane).state.value(QStringLiteral("text")));
             if (failSecond) preparedOnly = item;
             return item;
         });

@@ -126,6 +126,8 @@ public:
     // With the same content as the pane that is split, or with other content.
     PaneId splitPane(TabId tab, PaneId pane, Placement placement);
     PaneId splitPane(TabId tab, PaneId pane, Placement placement, const TabOptions& options);
+    // For content being created also when a layout is restored, though the model
+    // is still the previous one then.
     [[nodiscard]] TabOptions paneOptions(PaneId pane) const;
     // What the content needs to come back as it is now: saved with the layout
     // and given to a pane split off from this one. Changes nothing on screen.

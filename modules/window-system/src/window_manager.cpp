@@ -137,7 +137,10 @@ TabId WindowManager::addTab(WindowId window, const TabOptions& options, GroupId 
     if (self && d->model.tab(id)) activateTab(id);
     return id;
 }
-TabOptions WindowManager::paneOptions(PaneId pane) const { return d->descriptors.value(pane); }
+TabOptions WindowManager::paneOptions(PaneId pane) const
+{
+    return d->restoring && d->restoring->contains(pane) ? d->restoring->value(pane) : d->descriptors.value(pane);
+}
 bool WindowManager::setPaneState(PaneId pane, const QVariantMap& state)
 {
     const auto found = d->descriptors.find(pane);
