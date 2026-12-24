@@ -40,7 +40,7 @@ set_target_properties(MuxoraWorkspaceContent PROPERTIES AUTOMOC ON)
 target_compile_features(MuxoraWorkspaceContent PUBLIC cxx_std_20)
 target_include_directories(MuxoraWorkspaceContent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(MuxoraWorkspaceContent PUBLIC MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraSsh MuxoraSessions MuxoraFiles
-    PRIVATE Qt6::GuiPrivate)
+    PRIVATE MuxoraX11 Qt6::GuiPrivate)
 if(WIN32)
     target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/text_editor.cpp)
     target_link_libraries(MuxoraWorkspaceContent PRIVATE winmm shlwapi)

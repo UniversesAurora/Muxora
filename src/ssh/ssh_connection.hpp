@@ -18,6 +18,7 @@
 namespace muxora {
 
 class SshLoop;
+class X11Server;
 
 // Something that a connection is used for, such as a shell. It holds the
 // connection, and lives on its loop from add() on, where it also ends.
@@ -84,6 +85,19 @@ public:
     void removeForward(const SshForward& forward);
     // Those of the configuration. From any thread.
     void stopForwards();
+    // What programs on the server may use of this computer, where the
+    // configuration wants that.
+    struct Lends {
+        QString agent; // Where the one with the keys listens; empty: none.
+        QByteArray x11Cookie; // Made up, for the server to name; empty: no X11.
+        bool x11Trusted = false;
+        bool x11Missing = false; // It is wanted, but there is no X server.
+    };
+    // Before serve().
+    void prepareLends();
+    // For a shell, which has to tell the server. Nobody gets in before.
+    const Lends& lend();
+    void keep(std::shared_ptr<X11Server> server) { x11_ = std::move(server); }
     [[nodiscard]] QString lastError() const;
     // To be called often while a lot is sent.
     void fitSendBuffer();
@@ -110,6 +124,8 @@ private:
     bool checkHostKey(const Login& login, QString* error, bool* declined);
     bool askToTrust(const Login& login, const QString& fingerprint) const;
     void takeForwardedClients();
+    // Of an option like IdentityAgent. Empty for none.
+    [[nodiscard]] QString agentAt(const QString& written) const;
     bool startForwards(const Login& login, QString* error);
     void checkThatItAnswers();
 
@@ -124,6 +140,10 @@ private:
     std::atomic<bool> full_ = false;
     std::atomic<bool> runsCommands_ = true;
     std::vector<SshForward> fromServer_;
+    Lends lends_;
+    bool lent_ = false;
+    QDeadlineTimer x11Until_{QDeadlineTimer::Forever};
+    std::shared_ptr<X11Server> x11_; // Once a program has used it.
     const std::shared_ptr<SshTraffic> forwarding_ = std::make_shared<SshTraffic>(); // Of the configuration.
     const void* asking_ = nullptr;
     ssh_callbacks_struct callbacks_{};

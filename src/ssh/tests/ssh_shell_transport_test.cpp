@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 #include "ssh/ssh_shell_transport.hpp"
 #include "ssh_test_server.hpp"
+#include "x11/x11_server.hpp"
 
 #include <QDir>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QNetworkProxy>
+#include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUuid>
 #include <deque>
 
 #include <libssh/libssh.h>
@@ -757,6 +762,95 @@ private slots:
         QVERIFY2(strict.ended()->error.contains(QString::number(other.serverPort())), qPrintable(strict.ended()->error));
     }
 
+    void lendsTheAgent()
+    {
+        serve({"secret"});
+        QLocalServer agent;
+        QVERIFY(agent.listen(u"muxora-test-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        connect(&agent, &QLocalServer::newConnection, this, [&] {
+            QLocalSocket* socket = agent.nextPendingConnection();
+            connect(socket, &QLocalSocket::readyRead, this, [socket] { socket->write(socket->readAll() + " world"); });
+        });
+        configure("ForwardAgent " + agent.fullServerName().replace(u'\\', u'/').toUtf8());
+        Client client(target(), {yes, {{u"secret"_s}}});
+        client.transport().write("agent\r");
+        QTRY_VERIFY(client.output().contains("answer hello world"));
+    }
+
+    // The program on the server names what it was told, and the X server gets
+    // what it knows, here nothing.
+    void showsGraphicalPrograms()
+    {
+        serve({"secret"});
+        QTcpServer display;
+        QByteArray shown;
+        listenAsDisplay(display, shown);
+        configure("ForwardX11 yes\nForwardX11Trusted yes");
+        Client client(target(), {yes, {{u"secret"_s}}});
+        client.transport().write("cookie\r");
+        static const QRegularExpression named(u"cookie ([0-9a-f]{32})\r"_s);
+        QTRY_VERIFY(named.match(QString::fromUtf8(client.output())).hasMatch());
+        const QByteArray cookie = named.match(QString::fromUtf8(client.output())).captured(1).toUtf8();
+        client.transport().write("x11 " + cookie + '\r');
+        QTRY_VERIFY(client.output().contains("answer world"));
+        QCOMPARE(shown, QByteArray::fromHex("6c000b000000000000000000") + "hello");
+    }
+
+    void letsNobodyInWithoutBeingAsked_data()
+    {
+        QTest::addColumn<QByteArray>("command");
+        QTest::newRow("agent") << QByteArray("agent");
+        QTest::newRow("X11") << QByteArray("x11 00112233445566778899aabbccddeeff");
+    }
+    void letsNobodyInWithoutBeingAsked()
+    {
+        QFETCH(QByteArray, command);
+        serve({"secret"});
+        Client client(target(), {yes, {{u"secret"_s}}});
+        client.transport().write(command + '\r');
+        QTRY_VERIFY(client.output().contains("refused"));
+    }
+
+    // The program shows the reason that it gets in the terminal.
+    void tellsProgramsWhyNothingShowsThem()
+    {
+        serve({"secret"});
+        QTcpServer display;
+        QByteArray shown;
+        listenAsDisplay(display, shown);
+        configure("ForwardX11 yes\nForwardX11Trusted yes");
+        Client client(target(), {yes, {{u"secret"_s}}});
+        client.transport().write("cookie\r");
+        static const QRegularExpression named(u"cookie ([0-9a-f]{32})\r"_s);
+        QTRY_VERIFY(named.match(QString::fromUtf8(client.output())).hasMatch());
+        display.close();
+        client.transport().write("x11 " + named.match(QString::fromUtf8(client.output())).captured(1).toUtf8() + '\r');
+        QTRY_VERIFY(client.output().contains("There is no X server"));
+    }
+
+    void showsNothingForAWrongCookie()
+    {
+        serve({"secret"});
+        QTcpServer display;
+        QByteArray shown;
+        listenAsDisplay(display, shown);
+        configure("ForwardX11 yes\nForwardX11Trusted yes");
+        Client client(target(), {yes, {{u"secret"_s}}});
+        client.transport().write("x11 00112233445566778899aabbccddeeff\rhere\r");
+        QTRY_VERIFY(client.output().contains("[here]"));
+        QTest::qWait(100);
+        QVERIFY(shown.isEmpty());
+    }
+
+    void tellsWhenNothingShowsWindows()
+    {
+        serve({"secret"});
+        X11Server::setUp({.display = u"127.0.0.1:"_s + QString::number(freePort() - 6000)});
+        configure("ForwardX11 yes");
+        Client client(target(), {yes, {{u"secret"_s}}});
+        QTRY_VERIFY(client.output().contains("needs an X server"));
+    }
+
     void movesMuchData()
     {
         serve({"secret"});
@@ -869,6 +963,19 @@ private slots:
     }
 
 private:
+    void listenAsDisplay(QTcpServer& display, QByteArray& shown)
+    {
+        QVERIFY(display.listen(QHostAddress::LocalHost));
+        connect(&display, &QTcpServer::newConnection, this, [&] {
+            QTcpSocket* socket = display.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, this, [socket, &shown] {
+                shown += socket->readAll();
+                if (shown.endsWith("hello"))
+                    socket->write("world");
+            });
+        });
+        X11Server::setUp({.display = u"127.0.0.1:"_s + QString::number(display.serverPort() - 6000)});
+    }
     // Those the user trusts that a test server could be, as the user may
     // connect to others meanwhile.
     static QByteArrayList userServers()

@@ -65,6 +65,7 @@ private:
     static void askLater(const QPointer<SshSetup>& self, Question question);
     void ask(Question question);
     void reportProblems();
+    void setUpX11();
     [[nodiscard]] bool mayRetry(const QString& reference, int attempt) const;
     // Null once nobody waits for the answer.
     [[nodiscard]] window_system::WindowId windowFor(const Question& question) const;

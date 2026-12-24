@@ -63,10 +63,10 @@ V0 窗口壳与全部应用内控件的视觉以用户提供的 Visual Studio 20
 | 窗口壳与控件样式 | VS2019+ 参考、紫罗兰主题、统一视觉与 DPI 规范 | 顶部融合可移动菜单／工具条，底部全局状态栏，标签有可选上下栏；不采用未适配的 Qt 默认外观。 |
 | 终端状态与协议 | `libghostty-vt`，通过 C API 接入 | 复用 Ghostty 的解析、屏幕状态、历史、重排和输入编码；不移植整个 Ghostty 桌面应用。 |
 | 终端显示 | Qt 字体与绘制组件，加 Muxora 的网格显示适配 | 允许自绘上层；不自己实现字体整形器或另写 VT 状态机。 |
-| 常规 SSH 与 SFTP | libssh | 负责认证、密钥、加密、通道、SFTP 等底层能力。 |
-| OpenSSH 配置兼容、X11 转发 | 受控 OpenSSH 进程后端 | 补足 libssh 与 OpenSSH 的配置差异，并复用成熟 X11 转发流程。 |
+| 常规 SSH、SFTP 与 X11 转发 | libssh | 负责认证、密钥、加密、通道、SFTP 等底层能力。 |
+| OpenSSH 配置兼容 | 受控 OpenSSH 进程后端 | 补足 libssh 与 OpenSSH 的配置差异。 |
 | OpenSSH 后端下的 SFTP | 外部字节流 SFTP 适配，优先评估 `pkg/sftp` 小型辅助程序 | 用 OpenSSH 建立 SFTP subsystem 字节流，再交给现成 SFTP 库；避免自己实现协议或解析 `sftp ls` 文本。此组合尚需验证。 |
-| 本地 X11 显示服务 | Windows：验收过的 VcXsrv 或 Cygwin/X；macOS：XQuartz；Linux：现有 Xorg/Xwayland | 图形窗口由系统桌面与本地 X server 管理。 |
+| 本地 X11 显示服务 | [11.3](#113-本机的-x-server) | 图形窗口由系统桌面与本地 X server 管理。 |
 | 应用设置 | VS Code 风格 JSONC 用户文件、schema 与统一设置服务 | `settings.json` 和 `keybindings.json` 支持注释、校验及运行中更新；状态使用独立严格 JSON，秘密进入系统凭据库。 |
 | 构建与升级 | CMake、官方 Qt SDK、`tools/` 下的构建脚本、固定源码依赖与二进制缓存 | Qt 版本并行安装，项目固定使用版本；第三方库固定版本，升级后重新跑相关测试再发行。Go 仅在采用兼容 SFTP 辅助程序时需要。 |
 | 自动化验证 | CTest、Qt Test、可复现服务与 Windows 桌面测试环境 | 覆盖独立窗口模块、真实 SSH／SFTP／X11、显示与输入、资源和最终包；失败不以删用例或放宽标准解决。 |
@@ -75,7 +75,7 @@ V0 窗口壳与全部应用内控件的视觉以用户提供的 Visual Studio 20
 
 文档中的“支持”分为产品目标和已核实的上游能力。集成前不把“上游能解析”写成“Muxora 已经能正确显示和交互”。
 
-常规 SSH／SFTP 用 libssh。OpenSSH 用于已明确的配置兼容和 X11 场景，具体适用范围由集成验证确定；额外的 SFTP 字节流辅助程序也属于待验证方案，不预先扩大到所有连接。
+常规 SSH／SFTP 用 libssh。OpenSSH 用于已明确的配置兼容场景，具体适用范围由集成验证确定；额外的 SFTP 字节流辅助程序也属于待验证方案，不预先扩大到所有连接。
 
 用户使用一套会话、终端和文件管理功能。后端差异集中在 `ConnectionManager` 及协议适配中，设置来源、目录跟随和文件界面不各自维护后端选择逻辑。是否保留两个 SSH 后端最终取决于它们解决的问题与实际成本，不因一次选型讨论就更换整套架构。
 
@@ -279,9 +279,11 @@ V0 包含密码、公钥、加密私钥口令、可用的 SSH agent，以及 key
 
 libssh 同一 session 不被多个线程随意并发调用；由连接执行器串行管理，向 UI 发送结果和状态。具体异步策略在集成验证后固定。
 
+密钥代理转发按配置里的 `ForwardAgent`，可以是 yes，也可以是另一个代理的位置。本机没有代理在运行时不向服务器要，免得那边的程序以为有。只有打开过终端的连接才让服务器用代理。
+
 ### 6.3 OpenSSH 后端
 
-OpenSSH 后端运行经过验证的 OpenSSH 客户端，让它处理原始来源的配置、代理、认证及 X11。用绝对程序路径和参数数组启动，不把本地参数拼成 shell 命令。
+OpenSSH 后端运行经过验证的 OpenSSH 客户端，让它处理原始来源的配置、代理和认证。用绝对程序路径和参数数组启动，不把本地参数拼成 shell 命令。
 
 两后端的配置源集合必须一致。默认用户来源按正常规则读取用户及系统配置；自选来源另行定义是否包含系统配置，并在两后端一致落实。OpenSSH 的 `-F` 会改变读取范围并忽略通常的系统配置，不能在切换后端时随意添加。[OpenSSH 参数与配置说明](https://man.openbsd.org/ssh)
 
@@ -542,31 +544,29 @@ tmux、嵌套 SSH、sudo、容器和 chroot 可能导致报告来自不同主机
 
 不要求图形窗口嵌入标签页；不做跨平台外部窗口抓取和重设父窗口。终端和文件浏览器继续在 Muxora 工作区中使用。
 
-### 11.2 成熟组件负责转发
+### 11.2 转发
 
-优先由 OpenSSH 处理 X11 转发、远端 DISPLAY、Xauthority 和认证 cookie。本地 X server 负责真正显示。libssh 虽然提供 X11 请求和通道接口，但完整转发仍需宿主协调，不能写成“调用一个函数全部自动完成”。[OpenSSH X11 说明](https://man.openbsd.org/ssh#X11_FORWARDING)、[libssh 通道接口](https://api.libssh.org/stable/group__libssh__channel.html)
+转发在终端自己的连接上进行，和 Tabby、electerm、PuTTY 一样：登录后打开 shell 时，按配置里的 `ForwardX11` 向服务器要 X11 转发，由服务器设好 `DISPLAY` 和 xauth。不另开一个 OpenSSH 进程，所以登录一次就够，跳板、代理、重连也都照常。已经开着的终端不会因为改了配置就有 X11，重新连接后才有。
 
-需要在终端直接启动图形程序时，在创建 shell／exec session 前启用 X11，并使用具备转发能力的 OpenSSH 后端。若用户已经打开了 libssh 终端，再选择开启 X11，则新建一个启用转发的 OpenSSH 终端，原终端继续工作；不通过隐藏重连替换原 shell。另开辅助连接也不会让原 shell 自动获得其 DISPLAY。应用内共用同一会话入口；SSH 和 SFTP 是否实际共享 transport 取决于后端，不能保证只认证一次。
+服务器只拿到一个临时编的 cookie。图形程序连过来时先核对它，对了才换成本机 X server 的真 cookie；真 cookie 不离开本机，没有要过转发的服务器也打不开本机的窗口。
 
-X11 请求依附实际 shell／exec session，不能使用只有 `-N` 的连接冒充通用 X11 会话。子进程生命周期由 Muxora 管理，禁止自动脱离应用后留下无法管理的后台连接。
+`ForwardX11Trusted` 默认是 no，和 OpenSSH 一样：程序看不到别的窗口的内容和按键，有些程序因此不能正常工作。本机的 X server 不支持这种限制时告诉用户，不自动换成受信任。`ForwardX11Timeout` 写了才生效。
 
-原配置中的代理、认证和连接身份仍由原来源决定。开启转发属于此次运行的明确操作，不改写 SSH config；有效的 trusted／untrusted 模式需要清楚呈现，不能在失败时静默切换到更高信任模式。`-X` 的实际信任行为还受有效配置影响，不能仅凭命令参数给出错误状态。[ForwardX11Trusted](https://man.openbsd.org/ssh_config#ForwardX11Trusted)
+程序显示不出来时说清是哪一种：本机没有 X server、服务器不给转发，在终端打开时提示；X server 启动失败或不让进，作为拒绝的原因交给那个程序，由它写在终端里。
 
-### 11.3 平台方案
+### 11.3 本机的 X server
 
-| 平台 | 建议方案 | 要验证的内容 |
-| --- | --- | --- |
-| Windows，V0 | VcXsrv + 验收过的 Windows OpenSSH + xauth；保留 Cygwin OpenSSH 与 Cygwin/X 的配套方案 | 客户端版本、DISPLAY、认证文件、路径引用、askpass、信任模式和窗口管理。不能假设任意系统 `ssh.exe` 都能直接工作。 |
-| macOS，后续 | 检测和使用 XQuartz | 后续实现时验证实际 DISPLAY、xauth、Apple Silicon 和输入法；V0 不编译验收。 |
-| Linux，后续 | 使用当前桌面的 Xorg 或 Xwayland | 后续验证 DISPLAY、socket、认证与 Xwayland 是否可用；V0 不编译验收。 |
+| 平台 | 用哪个 |
+| --- | --- |
+| Windows | 已经在运行的 X server；没有就启动安装好的 VcXsrv |
+| macOS | XQuartz |
+| Linux | 当前桌面的 Xorg 或 Xwayland |
 
-平台依赖参考：[VcXsrv](https://github.com/marchaesen/vcxsrv)、[Cygwin/X](https://x.cygwin.com/)、[XQuartz](https://www.xquartz.org/)、[Xwayland 架构](https://wayland.freedesktop.org/docs/book/Xwayland.html)
+设置里可以指定 X server 的地址，或 VcXsrv 的位置。自己启动的 VcXsrv 在第一个图形程序要显示时才起来，几个连接共用，最后一个用过它的连接断开时结束；用户自己开的 X server 不动。
 
-V0 先支持检测现有安装、选择运行组件并管理自己启动的实例。后续可以提供单独的可选组件包；不要让所有只使用 SSH／SFTP 的用户承担完整 X11 包的体积。
+自己启动的 VcXsrv 总是要求 cookie，不用关闭访问控制的 `-ac`。它没有只监听本机的选项，所以第一次启动时 Windows 防火墙会问一次，选“取消”不影响使用，设置里说明了这一点。显示号从 10 开始：0 号被 VcXsrv 设成本机谁都能进。
 
-默认不用关闭访问控制的 `-ac` 作为启动方案，不把本地 X server 暴露到不必要的网络接口。失败时具体区分显示服务缺失、xauth 缺失、服务器禁用转发、认证问题和程序自身报错。
-
-SSH 认证成功不等于 X11 已就绪，需要实际转发及应用显示验证。断开图形会话可能结束依赖该连接的窗口，界面要呈现这一影响；应用退出只清理自己持有的连接和显示服务，不关闭用户原有 X server。
+VcXsrv 不随 Muxora 安装。以后可以做成单独的可选组件，不让只用 SSH 和 SFTP 的人承担它的体积。
 
 ## 12. 模块与数据边界
 
@@ -759,10 +759,9 @@ X11 组件可以作为外部安装或单独可选包。VcXsrv、Cygwin runtime�
 
 ## 19. 本稿需要重点评审的选择
 
-- **兼容后端的适用范围与成本**：保留 libssh 主方案，验证哪些配置和 X11 场景确实需要 OpenSSH。配置兼容 SFTP 可能增加一个小型辅助程序，要实测体积与管理成本，避免引入没有实际收益的实现分支。
+- **兼容后端的适用范围与成本**：保留 libssh 主方案，验证哪些配置确实需要 OpenSSH。配置兼容 SFTP 可能增加一个小型辅助程序，要实测体积与管理成本，避免引入没有实际收益的实现分支。
 - **Ghostty 的协议缺口是否可接受**：日常现代终端作为目标，Sixel 和 iTerm2 图片目前没有覆盖；Kitty 图片仍要集成。若图片协议全覆盖成为硬要求，需要重新评估核心。
 - **文件操作的默认布局**：本稿建议完整单栏文件标签 + 可切换双栏 + 终端侧栏，三者共享功能；是否默认打开终端侧栏可以在试用后调整。
 - **目录集成的体验**：可靠跟随需要 shell 报告，不能保证未配置的任意远端 shell 自动报告目录；需要决定首次启用的引导形式。
-- **X11 组件分发**：本稿先检测现有组件，再考虑独立可选包；具体 Windows 组合以验收结果固定。
 - **窗口内部实现**：V0 自有模型及停靠实现，Qt 基础组件按需复用；重点验证复杂状态转换、真实拖拽、跨屏和资源释放，不为实现方便降低自由度。
 - **资源默认值**：在首个 Windows 原型设定并测量历史、缓存和任务的上限，之后作为发行基线维护。

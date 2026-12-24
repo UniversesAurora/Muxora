@@ -1,17 +1,21 @@
 #include "ssh_connection.hpp"
 
 #include "common/answer.hpp"
+#include "local_socket.hpp"
 #include "ssh_bridge.hpp"
 #include "ssh_connections.hpp"
 #include "ssh_listeners.hpp"
 #include "ssh_login.hpp"
 #include "ssh_loop.hpp"
 #include "ssh_proxy.hpp"
+#include "x11/x11_greeting.hpp"
+#include "x11/x11_server.hpp"
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <condition_variable>
@@ -26,6 +30,11 @@ namespace muxora {
 namespace {
 
 constexpr int waitMs = 100; // Between looks at whether to stop.
+#ifdef Q_OS_WIN
+const auto usualAgent = u"\\\\.\\pipe\\openssh-ssh-agent"_s;
+#else
+const auto usualAgent = QString();
+#endif
 // In seconds.
 constexpr int handshakeTimeout = 30;
 constexpr int usualCheck = 60;
@@ -217,11 +226,8 @@ void SshConnection::configure(const SshTarget& target, const Login& login)
         set(SSH_OPTIONS_ADD_IDENTITY, literal(file));
     for (const QStringList& words : config_.lines("certificatefile"))
         set(SSH_OPTIONS_CERTIFICATE, literal(config_.expandPath(words.first())));
-    QString agent = config_.value("identityagent");
-    if (agent.startsWith(u'$') && !agent.startsWith("${"_L1))
-        agent = qEnvironmentVariable(agent.mid(1).toUtf8()); // Another way to name a variable.
-    if (!agent.isEmpty() && agent != "none"_L1 && agent != "SSH_AUTH_SOCK"_L1)
-        set(SSH_OPTIONS_IDENTITY_AGENT, config_.expandPath(agent));
+    if (const QString agent = agentAt(config_.value("identityagent")); !agent.isEmpty())
+        set(SSH_OPTIONS_IDENTITY_AGENT, agent);
 
     for (const Passed& option : passed) {
         const QString value = config_.value(option.option);
@@ -537,6 +543,46 @@ bool SshConnection::startForwards(const Login& login, QString* error)
     return true;
 }
 
+QString SshConnection::agentAt(const QString& written) const
+{
+    if (written == "none"_L1)
+        return {};
+    if (written.isEmpty() || written == "SSH_AUTH_SOCK"_L1)
+        return qEnvironmentVariable("SSH_AUTH_SOCK", usualAgent);
+    // Another way to name a variable.
+    return written.startsWith(u'$') && !written.startsWith("${"_L1) ? qEnvironmentVariable(written.mid(1).toUtf8())
+                                                                     : config_.expandPath(written);
+}
+
+void SshConnection::prepareLends()
+{
+    const QString agent = config_.value("forwardagent");
+    const bool usual = agent.compare("yes"_L1, Qt::CaseInsensitive) == 0;
+    if (!agent.isEmpty() && agent.compare("no"_L1, Qt::CaseInsensitive) != 0) {
+        lends_.agent = agentAt(usual ? config_.value("identityagent") : agent);
+        if (!lends_.agent.isEmpty() && !connectLocal(lends_.agent))
+            lends_.agent.clear(); // As ssh does, so that programs there do not count on it.
+    }
+    if (!config_.enabled("forwardx11", false))
+        return;
+    if (!X11Server::available()) {
+        lends_.x11Missing = true;
+        return;
+    }
+    lends_.x11Cookie.resize(x11_greeting::cookieSize);
+    QRandomGenerator::system()->fillRange(reinterpret_cast<quint32*>(lends_.x11Cookie.data()), lends_.x11Cookie.size() / sizeof(quint32));
+    lends_.x11Trusted = config_.enabled("forwardx11trusted", false);
+}
+
+const SshConnection::Lends& SshConnection::lend()
+{
+    // Unlike ssh, which stops after 20 minutes unless told otherwise.
+    if (const int seconds = config_.seconds("forwardx11timeout", 0); seconds > 0 && !lends_.x11Trusted && !lent_)
+        x11Until_.setRemainingTime(std::chrono::seconds(seconds));
+    lent_ = true;
+    return lends_;
+}
+
 void SshConnection::takeForwardedClients()
 {
     callbacks_.userdata = this;
@@ -551,6 +597,23 @@ void SshConnection::takeForwardedClients()
             return nullptr;
         const ssh_channel channel = ssh_channel_new(session);
         connection->join(SshBridge::fromServer(*connection, channel, forward->route));
+        return channel;
+    };
+    callbacks_.channel_open_request_auth_agent_function = [](ssh_session session, void* self) -> ssh_channel {
+        auto* connection = static_cast<SshConnection*>(self);
+        if (!connection->lent_ || connection->lends_.agent.isEmpty())
+            return nullptr;
+        const ssh_channel channel = ssh_channel_new(session);
+        connection->join(SshBridge::toAgent(*connection, channel, connection->lends_.agent));
+        return channel;
+    };
+    callbacks_.channel_open_request_x11_function = [](ssh_session session, const char*, int, void* self) -> ssh_channel {
+        auto* connection = static_cast<SshConnection*>(self);
+        const Lends& lends = connection->lends_;
+        if (!connection->lent_ || lends.x11Cookie.isEmpty() || connection->x11Until_.hasExpired())
+            return nullptr;
+        const ssh_channel channel = ssh_channel_new(session);
+        connection->join(SshBridge::toX11(*connection, channel, lends.x11Cookie, lends.x11Trusted));
         return channel;
     };
     ssh_callbacks_init(&callbacks_);

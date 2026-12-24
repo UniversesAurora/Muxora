@@ -7,6 +7,7 @@
 #include "terminal_setup.hpp"
 #include "tunnels_page.hpp"
 #include "workspace_host/quick_placeholder.hpp"
+#include "x11/x11_server.hpp"
 
 #include <window_system/window_manager.hpp>
 
@@ -30,6 +31,8 @@ const auto reconnect = u"ssh.reconnect.enabled"_s;
 const auto reconnectLimit = u"ssh.reconnect.limit"_s;
 const auto rememberField = u"remember"_s;
 const auto sftpCommand = u"ssh.sftpCommand"_s;
+const auto display = u"x11.display"_s;
+const auto displayProgram = u"x11.program"_s;
 
 } // namespace
 
@@ -62,6 +65,18 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
                   .kind = SettingDefinition::Kind::Text,
                   .defaultValue = QString(),
                   .perContent = true});
+    settings.add({.category = category,
+                  .id = display,
+                  .title = QCoreApplication::translate("Muxora", "X server for graphical programs"),
+                  .description = QCoreApplication::translate("Muxora", "Its address, such as “localhost:0”. Empty: one that is running, or else VcXsrv, which is started when a program needs it. Used by servers with ForwardX11 in their configuration."),
+                  .kind = SettingDefinition::Kind::Text,
+                  .defaultValue = QString()});
+    settings.add({.category = category,
+                  .id = displayProgram,
+                  .title = QCoreApplication::translate("Muxora", "Path of VcXsrv"),
+                  .description = QCoreApplication::translate("Muxora", "Empty: where it is usually installed. When it starts, Windows may ask whether others in the network may reach it; it works without that."),
+                  .kind = SettingDefinition::Kind::Text,
+                  .defaultValue = QString()});
 }
 
 SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSetup& terminals, QQmlEngine& engine,
@@ -91,7 +106,10 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         if (ids.contains(sftpCommand))
             refreshPlaces();
+        if (ids.contains(display) || ids.contains(displayProgram))
+            setUpX11();
     });
+    setUpX11();
     QMetaObject::invokeMethod(this, &SshSetup::reportProblems, Qt::QueuedConnection); // Once there is a window.
     connect(&tunnels_, &Tunnels::changed, this, [this](const QString& id) {
         const Tunnels::State state = tunnels_.state(id);
@@ -189,6 +207,12 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         windows_.setPaneState(pane, state);
     });
     return item;
+}
+
+void SshSetup::setUpX11()
+{
+    const SettingsRegistry& settings = windows_.settings();
+    X11Server::setUp({settings.value(display).toString().trimmed(), settings.value(displayProgram).toString().trimmed()});
 }
 
 void SshSetup::reportProblems()

@@ -41,6 +41,12 @@ QByteArray base64(ssh_key key)
     return result;
 }
 
+// What an X11 program sends first, and then "hello".
+QByteArray x11Hello(const QByteArray& cookie)
+{
+    return QByteArray::fromHex("6c000b000000120010000000") + "MIT-MAGIC-COOKIE-1" + QByteArray(2, '\0') + cookie + "hello";
+}
+
 void say(ssh_channel channel, const QByteArray& text)
 {
     ssh_channel_write(channel, text.constData(), uint32_t(text.size()));
@@ -405,6 +411,17 @@ public:
                 std::erase_if(shells_, [this](Shell& shell) { return !run(shell); });
                 std::erase_if(forwards_, [](Forward& forward) { return !move(forward); });
                 pass();
+                for (const Caller& caller : callers_) {
+                    char bytes[4096];
+                    if (const int count = ssh_channel_read_nonblocking(caller.channel, bytes, sizeof(bytes), 0); count > 0)
+                        say(caller.shell, "answer " + QByteArray(bytes, count) + "\r\n");
+                }
+                std::erase_if(callers_, [](const Caller& caller) {
+                    const bool over = ssh_channel_is_closed(caller.channel) || ssh_channel_is_eof(caller.channel);
+                    if (over)
+                        ssh_channel_free(caller.channel);
+                    return over;
+                });
             }
             ssh_event_remove_session(event, session_);
             ssh_event_free(event);
@@ -432,6 +449,12 @@ private:
         muxora::Socket target;
         QByteArray unwritten;
         bool ended = false;
+    };
+
+    // Connected to the client, for a shell.
+    struct Caller {
+        ssh_channel channel;
+        ssh_channel shell;
     };
 
     struct Listening {
@@ -536,6 +559,9 @@ private:
             shell.environment << name + '=' + ssh_message_channel_request_env_value(message);
             break;
         }
+        case SSH_CHANNEL_REQUEST_X11:
+            cookie_ = ssh_message_channel_request_x11_auth_cookie(message);
+            break;
         case SSH_CHANNEL_REQUEST_SHELL:
             say(shell.channel, "welcome\r\n"); // As early as a server may.
             shell.running = true;
@@ -671,6 +697,18 @@ private:
             say(shell.channel, "\x1b]7;file://server" + command.mid(7) + "\x1b\\");
         } else if (command == "env") {
             say(shell.channel, "env " + shell.environment.join(' ') + "\r\n");
+        } else if (command == "cookie") {
+            say(shell.channel, "cookie " + cookie_ + "\r\n");
+        } else if (command == "agent" || command.startsWith("x11 ")) {
+            const ssh_channel channel = ssh_channel_new(session_);
+            const bool agent = command == "agent";
+            if ((agent ? ssh_channel_open_auth_agent(channel) : ssh_channel_open_x11(channel, "127.0.0.1", 1)) == SSH_OK) {
+                say(channel, agent ? QByteArray("hello") : x11Hello(QByteArray::fromHex(command.mid(4))));
+                callers_.push_back({channel, shell.channel});
+            } else {
+                say(shell.channel, "refused\r\n");
+                ssh_channel_free(channel);
+            }
         } else if (command == "drop") {
             shutdown(ssh_get_fd(session_), SD_BOTH);
         } else if (command == "freeze") {
@@ -768,6 +806,8 @@ private:
     std::list<Shell> shells_; // More may come while one is served.
     std::list<Forward> forwards_;
     std::list<Listening> listening_;
+    std::vector<Caller> callers_;
+    QByteArray cookie_; // For X11, in hexadecimal digits.
 };
 
 SshTestServer::SshTestServer(const QString& hostKeyFile, const Accepts& accepts)

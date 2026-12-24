@@ -2,6 +2,7 @@
 
 #include "ssh_connections.hpp"
 #include "ssh_loop.hpp"
+#include "x11/x11_greeting.hpp"
 
 #include <QCoreApplication>
 #include <mutex>
@@ -119,11 +120,17 @@ public:
                 return true;
             // Most servers only take variables they were told to; the shell
             // works without.
-            if (step_ == Step::Environment) {
-                variables_.removeFirst();
+            if (step_ == Step::X11) {
+                if (connection_->lend().x11Missing)
+                    notices_ << QCoreApplication::translate("Muxora", "Graphical programs cannot be shown: X11 forwarding needs an X server on this computer, such as VcXsrv.");
+                else if (result != SSH_OK)
+                    notices_ << QCoreApplication::translate("Muxora", "Graphical programs cannot be shown: the server does not forward X11.");
+            } else if (step_ == Step::Environment) {
+                if (!variables_.isEmpty())
+                    variables_.removeFirst();
                 if (!variables_.isEmpty())
                     continue;
-            } else if (result != SSH_OK) {
+            } else if (result != SSH_OK && step_ != Step::Agent) {
                 return startOtherwise();
             }
             if (step_ == Step::Open)
@@ -155,7 +162,7 @@ public:
 private:
     using Network = TransportEnd::Network;
     // What is asked of the server, one after the other.
-    enum class Step { Open, Terminal, Environment, Start, Wait, Run };
+    enum class Step { Open, Terminal, Agent, X11, Environment, Start, Wait, Run };
 
     void prepare()
     {
@@ -225,8 +232,14 @@ private:
             return ssh_channel_open_session(channel_);
         case Step::Terminal:
             return ssh_channel_request_pty_size(channel_, type_.constData(), sentSize_.columns, sentSize_.rows);
+        case Step::Agent:
+            return connection_->lend().agent.isEmpty() ? SSH_OK : ssh_channel_request_auth_agent(channel_);
+        case Step::X11: {
+            const QByteArray cookie = connection_->lend().x11Cookie.toHex();
+            return cookie.isEmpty() ? SSH_OK : ssh_channel_request_x11(channel_, 0, x11_greeting::protocol, cookie.constData(), 0);
+        }
         case Step::Environment:
-            return requestVariable(variables_.first());
+            return variables_.isEmpty() ? SSH_OK : requestVariable(variables_.first());
         default:
             return command_.command.isEmpty() ? ssh_channel_request_shell(channel_)
                                               : ssh_channel_request_exec(channel_, command_.command.constData());

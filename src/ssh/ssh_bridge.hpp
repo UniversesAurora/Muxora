@@ -21,6 +21,11 @@ public:
     // Connects from here to somewhere for whoever is at the channel.
     [[nodiscard]] static std::shared_ptr<SshBridge> fromServer(SshConnection& connection, ssh_channel channel,
                                                                const SshRoute& route);
+    // To the agent of this computer that listens at the path.
+    [[nodiscard]] static std::shared_ptr<SshBridge> toAgent(SshConnection& connection, ssh_channel channel, const QString& path);
+    // To the X server of this computer, for a program that names the cookie.
+    [[nodiscard]] static std::shared_ptr<SshBridge> toX11(SshConnection& connection, ssh_channel channel, const QByteArray& cookie,
+                                                          bool trusted);
     ~SshBridge() override;
 
     bool takeTurn() override;
@@ -28,6 +33,8 @@ public:
 private:
     enum class Step { Ask, Open, Joined };
     struct Connecting;
+    // Gets a socket on a thread of its own, as that may take long.
+    using Connect = std::function<Socket(Connecting& state)>;
 
     SshBridge(SshConnection& connection, bool socketFirst, const SshRoute& route);
     void useChannel(ssh_channel channel);
@@ -48,6 +55,8 @@ private:
     Opened opened_;
     Step step_;
     ProxyConversation proxy_;
+    Connect connect_; // For the channel.
+    QByteArray cookie_; // Of X11, which the one at the channel has to name first.
     QByteArray asked_; // Read, but not used yet.
     std::shared_ptr<Connecting> connecting_;
 

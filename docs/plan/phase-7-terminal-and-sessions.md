@@ -141,11 +141,11 @@ SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）�
 
 ## 7.8 OpenSSH 后端与 X11
 
-**产出**：`src/ssh/openssh_backend`、`src/x11/`。
+**产出**：`src/ssh/openssh_backend`。
 
-**要点**：按 V0 设计第 6.3、11 节；检测已安装的 VcXsrv（或用户指定路径），按需启动，多窗口模式；SSH 会话勾选 X11 转发后设置 `DISPLAY` 与 xauth；不受信与受信转发可选。
+**要点**：按 V0 设计第 6.3 节。先列出 libssh 做不到、而用户配置里会用到的选项，再决定要不要做。会话的编辑界面里可以勾选 X11 转发和是否受信任。
 
-**验证**：xclock、xterm、GTK 和 Qt 程序；多显示器和 DPI 变化；X server 未安装时的引导提示。
+**验证**：X11 转发还没试过的：xterm、GTK 和 Qt 程序，剪贴板，键盘布局，多显示器和 DPI 变化。
 
 ---
 

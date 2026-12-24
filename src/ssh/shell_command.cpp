@@ -1,5 +1,7 @@
 #include "shell_command.hpp"
 
+#include "local_socket.hpp"
+
 #include <QEventLoop>
 #include <QStringDecoder>
 #include <QTcpSocket>
@@ -14,15 +16,8 @@ using namespace Qt::StringLiterals;
 namespace muxora {
 namespace {
 
-constexpr qint64 most = 256 * 1024; // On the way in each direction.
 constexpr int mostErrors = 4 * 1024;
 constexpr int endMs = 2000; // For a command to end by itself once there is nothing to read.
-
-void pass(QIODevice& from, QIODevice& to)
-{
-    while (from.bytesAvailable() > 0 && to.bytesToWrite() < most)
-        to.write(from.read(most));
-}
 
 // Commands of the system write in its own encoding, others often in UTF-8.
 QString decoded(const QByteArray& text)
@@ -63,17 +58,11 @@ CommandSocket CommandSocket::start(const QString& command)
     result.socket_ = std::move(ours);
     QThread* thread = QThread::create([command, errors = result.errors_, handle = theirs.release()] {
         QTcpSocket socket;
-        socket.setReadBufferSize(most);
         socket.setSocketDescriptor(qintptr(handle));
         QProcess process;
         runInShell(process, command);
         QEventLoop loop;
-        const auto in = [&] { pass(socket, process); };
-        const auto out = [&] { pass(process, socket); };
-        QObject::connect(&socket, &QTcpSocket::readyRead, &loop, in);
-        QObject::connect(&process, &QProcess::bytesWritten, &loop, in);
-        QObject::connect(&process, &QProcess::readyReadStandardOutput, &loop, out);
-        QObject::connect(&socket, &QTcpSocket::bytesWritten, &loop, out);
+        join(socket, process, loop);
         QObject::connect(&process, &QProcess::readyReadStandardError, &loop, [&] {
             const std::lock_guard lock(errors->mutex);
             errors->text = (errors->text + process.readAllStandardError()).right(mostErrors);
@@ -86,11 +75,10 @@ CommandSocket CommandSocket::start(const QString& command)
             loop.quit();
         });
         QObject::connect(&process, &QProcess::finished, &loop, &QEventLoop::quit);
-        QObject::connect(&socket, &QTcpSocket::disconnected, &loop, &QEventLoop::quit);
         process.start();
         if (process.state() != QProcess::NotRunning) // It may have failed at once.
             loop.exec();
-        out();
+        pass(process, socket);
         socket.disconnectFromHost();
         if (socket.state() != QAbstractSocket::UnconnectedState)
             socket.waitForDisconnected(endMs);

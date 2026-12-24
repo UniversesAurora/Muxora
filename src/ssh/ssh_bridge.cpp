@@ -1,7 +1,11 @@
 #include "ssh_bridge.hpp"
 
+#include "local_socket.hpp"
 #include "ssh_loop.hpp"
+#include "x11/x11_greeting.hpp"
+#include "x11/x11_server.hpp"
 
+#include <QCoreApplication>
 #include <QHostAddress>
 #include <QNetworkInterface>
 #include <array>
@@ -31,11 +35,14 @@ thread_local std::array<char, chunk> buffer; // Many bridges share few threads.
 
 } // namespace
 
-// Somebody on a thread of their own, as finding an address may take long.
 struct SshBridge::Connecting {
     std::mutex mutex;
     std::optional<Socket> result;
-    bool forbidden = false; // Known once there is a result.
+    // Known once there is a result.
+    bool forbidden = false;
+    std::shared_ptr<X11Server> x11;
+    QByteArray cookie; // That lets into it.
+    QString error;
     std::stop_source stop;
 };
 
@@ -58,6 +65,35 @@ std::shared_ptr<SshBridge> SshBridge::toServer(SshConnection& connection, Socket
 std::shared_ptr<SshBridge> SshBridge::fromServer(SshConnection& connection, ssh_channel channel, const SshRoute& route)
 {
     std::shared_ptr<SshBridge> bridge(new SshBridge(connection, false, route));
+    bridge->useChannel(channel);
+    return bridge;
+}
+
+std::shared_ptr<SshBridge> SshBridge::toAgent(SshConnection& connection, ssh_channel channel, const QString& path)
+{
+    std::shared_ptr<SshBridge> bridge(new SshBridge(connection, false, {}));
+    bridge->step_ = Step::Open;
+    bridge->connect_ = [path](Connecting&) { return connectLocal(path); };
+    bridge->useChannel(channel);
+    return bridge;
+}
+
+std::shared_ptr<SshBridge> SshBridge::toX11(SshConnection& connection, ssh_channel channel, const QByteArray& cookie, bool trusted)
+{
+    std::shared_ptr<SshBridge> bridge(new SshBridge(connection, false, {}));
+    bridge->cookie_ = cookie;
+    bridge->connect_ = [trusted](Connecting& state) {
+        const auto server = X11Server::get(&state.error);
+        const auto real = server ? server->cookie(trusted) : std::nullopt;
+        if (!real) {
+            if (server)
+                state.error = QCoreApplication::translate("Muxora", "The X server does not let in programs that are not trusted. ForwardX11Trusted lets them do everything.");
+            return Socket();
+        }
+        state.cookie = *real;
+        state.x11 = server;
+        return connectTcp(server->host(), server->port(), {}, state.stop.get_token(), &state.error);
+    };
     bridge->useChannel(channel);
     return bridge;
 }
@@ -126,6 +162,12 @@ bool SshBridge::ask()
     } else if (ssh_channel_is_eof(channel_)) {
         return false;
     }
+    if (!cookie_.isEmpty()) {
+        const auto check = x11_greeting::check(asked_, cookie_);
+        if (check == x11_greeting::Check::Right)
+            step_ = Step::Open;
+        return check != x11_greeting::Check::Wrong;
+    }
     answer(proxy_.take(asked_));
     if (proxy_.state() == ProxyConversation::State::Asked) {
         route_.host = proxy_.host();
@@ -144,6 +186,14 @@ bool SshBridge::open()
         std::exchange(opened_, {})(*done == Result::Connected ? QString() : connection_.lastError());
     if (proxy_.state() == ProxyConversation::State::Asked)
         answer(proxy_.answer(*done));
+    if (!cookie_.isEmpty()) {
+        if (*done != Result::Connected)
+            answer(x11_greeting::refusal(asked_, connecting_->error));
+        else
+            asked_ = x11_greeting::withCookie(asked_, connecting_->cookie);
+        if (connecting_->x11)
+            connection_.keep(connecting_->x11);
+    }
     if (*done != Result::Connected)
         return false;
     // What came right after the question is for the other end.
@@ -166,18 +216,20 @@ std::optional<SshBridge::Result> SshBridge::openSocket()
 {
     if (!connecting_) {
         connecting_ = std::make_shared<Connecting>();
+        if (!connect_)
+            connect_ = [route = route_](Connecting& state) {
+                TcpOptions options;
+                if (!route.toThisComputer)
+                    options.allows = [&](const QHostAddress& address) {
+                        const bool here = isThisComputer(address);
+                        state.forbidden = state.forbidden || here;
+                        return !here;
+                    };
+                return connectTcp(route.host, route.port, options, state.stop.get_token(), &state.error);
+            };
         // The loops are there until the process ends.
-        std::thread([state = connecting_, host = route_.host, port = route_.port, own = route_.toThisComputer,
-                     &loop = connection_.loop()] {
-            QString error;
-            TcpOptions options;
-            if (!own)
-                options.allows = [&](const QHostAddress& address) {
-                    const bool here = isThisComputer(address);
-                    state->forbidden = state->forbidden || here;
-                    return !here;
-                };
-            Socket socket = connectTcp(host, port, options, state->stop.get_token(), &error);
+        std::thread([state = connecting_, connect = connect_, &loop = connection_.loop()] {
+            Socket socket = connect(*state);
             {
                 const std::lock_guard lock(state->mutex);
                 state->result = std::move(socket);

@@ -1696,6 +1696,22 @@ Closing ends these programs.</translation>
         <translation>Started on the server to read and change its files, instead of the one the server has for this. For example “sudo -n /usr/lib/openssh/sftp-server” for the files of root.</translation>
     </message>
     <message>
+        <source>X server for graphical programs</source>
+        <translation>X server for graphical programs</translation>
+    </message>
+    <message>
+        <source>Its address, such as “localhost:0”. Empty: one that is running, or else VcXsrv, which is started when a program needs it. Used by servers with ForwardX11 in their configuration.</source>
+        <translation>Its address, such as “localhost:0”. Empty: one that is running, or else VcXsrv, which is started when a program needs it. Used by servers with ForwardX11 in their configuration.</translation>
+    </message>
+    <message>
+        <source>Path of VcXsrv</source>
+        <translation>Path of VcXsrv</translation>
+    </message>
+    <message>
+        <source>Empty: where it is usually installed. When it starts, Windows may ask whether others in the network may reach it; it works without that.</source>
+        <translation>Empty: where it is usually installed. When it starts, Windows may ask whether others in the network may reach it; it works without that.</translation>
+    </message>
+    <message>
         <source>Connect to a server…</source>
         <translation>Connect to a server…</translation>
     </message>
@@ -1874,6 +1890,14 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Password</source>
         <translation>Password</translation>
+    </message>
+    <message>
+        <source>Graphical programs cannot be shown: X11 forwarding needs an X server on this computer, such as VcXsrv.</source>
+        <translation>Graphical programs cannot be shown: X11 forwarding needs an X server on this computer, such as VcXsrv.</translation>
+    </message>
+    <message>
+        <source>Graphical programs cannot be shown: the server does not forward X11.</source>
+        <translation>Graphical programs cannot be shown: the server does not forward X11.</translation>
     </message>
     <message>
         <source>The shell was ended by signal %1.</source>
@@ -2413,6 +2437,18 @@ They are kept in %2</translation>
     <message>
         <source>The command failed (exit code %1).</source>
         <translation>The command failed (exit code %1).</translation>
+    </message>
+    <message>
+        <source>The X server does not let in programs that are not trusted. ForwardX11Trusted lets them do everything.</source>
+        <translation>The X server does not let in programs that are not trusted. ForwardX11Trusted lets them do everything.</translation>
+    </message>
+    <message>
+        <source>There is no X server on this computer that shows windows.</source>
+        <translation>There is no X server on this computer that shows windows.</translation>
+    </message>
+    <message>
+        <source>The X server could not be started: %1</source>
+        <translation>The X server could not be started: %1</translation>
     </message>
 </context>
 <context>

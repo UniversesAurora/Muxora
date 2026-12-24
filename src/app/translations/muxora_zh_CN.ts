@@ -1692,6 +1692,22 @@ Closing ends these programs.</source>
         <translation>在服务器上用这条命令代替它自带的 SFTP 服务。例如用“sudo -n /usr/lib/openssh/sftp-server”操作 root 的文件。</translation>
     </message>
     <message>
+        <source>X server for graphical programs</source>
+        <translation>显示图形程序的 X server</translation>
+    </message>
+    <message>
+        <source>Its address, such as “localhost:0”. Empty: one that is running, or else VcXsrv, which is started when a program needs it. Used by servers with ForwardX11 in their configuration.</source>
+        <translation>它的地址，例如“localhost:0”。留空：用正在运行的，没有就在图形程序需要时启动 VcXsrv。配置里写了 ForwardX11 的服务器会用到。</translation>
+    </message>
+    <message>
+        <source>Path of VcXsrv</source>
+        <translation>VcXsrv 的位置</translation>
+    </message>
+    <message>
+        <source>Empty: where it is usually installed. When it starts, Windows may ask whether others in the network may reach it; it works without that.</source>
+        <translation>留空：在通常的安装位置找。它启动时 Windows 可能会问是否允许网络上的其他人访问，不允许也能用。</translation>
+    </message>
+    <message>
         <source>Connect to a server…</source>
         <translation>连接服务器…</translation>
     </message>
@@ -1870,6 +1886,14 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Password</source>
         <translation>密码</translation>
+    </message>
+    <message>
+        <source>Graphical programs cannot be shown: X11 forwarding needs an X server on this computer, such as VcXsrv.</source>
+        <translation>图形程序显示不出来：X11 转发需要本机有 X server，例如 VcXsrv。</translation>
+    </message>
+    <message>
+        <source>Graphical programs cannot be shown: the server does not forward X11.</source>
+        <translation>图形程序显示不出来：服务器不提供 X11 转发。</translation>
     </message>
     <message>
         <source>The shell was ended by signal %1.</source>
@@ -2406,6 +2430,18 @@ They are kept in %2</source>
     <message>
         <source>The command failed (exit code %1).</source>
         <translation>命令执行失败（退出码 %1）。</translation>
+    </message>
+    <message>
+        <source>The X server does not let in programs that are not trusted. ForwardX11Trusted lets them do everything.</source>
+        <translation>X server 不让不受信任的程序进来。ForwardX11Trusted 会允许它们做任何事。</translation>
+    </message>
+    <message>
+        <source>There is no X server on this computer that shows windows.</source>
+        <translation>本机没有能显示窗口的 X server。</translation>
+    </message>
+    <message>
+        <source>The X server could not be started: %1</source>
+        <translation>X server 启动不了：%1</translation>
     </message>
 </context>
 <context>
