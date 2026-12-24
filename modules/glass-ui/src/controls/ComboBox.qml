@@ -4,7 +4,9 @@ import QtQuick.Templates as T
 import GlassUi
 
 // A pop-up button: its list opens on the press, with the current choice over
-// the button, and the pointer may go straight on to another one.
+// the button, and the pointer may go straight on to another one. A `flat` one,
+// for the rows of a card, shows only its choice and a round mark until the
+// pointer is on it.
 T.ComboBox {
     id: control
     property int controlSize: GlassTheme.Regular
@@ -20,17 +22,20 @@ T.ComboBox {
     FontMetrics { id: metrics; font: control.font }
     padding: 0
     leftPadding: GlassTheme.bySize(controlSize, 8, 10, 12, 14)
-    rightPadding: 24 * GlassTheme.unit
+    rightPadding: (flat ? 35.5 : 24) * GlassTheme.unit
+    hoverEnabled: true
+    readonly property bool lit: enabled && (popup.visible || mouse.pressed || hovered)
 
     contentItem: Text {
         text: control.displayText
         font: control.font
         color: control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
+        horizontalAlignment: control.flat ? Text.AlignRight : Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
     indicator: Mark {
-        x: control.width - width - 10 * GlassTheme.unit
+        x: control.width - width - (control.flat ? 9.75 : 10) * GlassTheme.unit
         y: (control.height - height) / 2
         width: 7.5 * GlassTheme.unit
         height: 10.5 * GlassTheme.unit
@@ -41,7 +46,16 @@ T.ComboBox {
         id: shape
         radius: Math.min(height / 2, GlassTheme.radiusOf(control.controlSize))
         opacity: control.enabled ? 1 : GlassTheme.disabledFill
-        color: GlassTheme.fill
+        color: control.flat && !control.lit ? "transparent" : GlassTheme.fill
+        RoundRect {
+            x: parent.width - width - 3.5 * GlassTheme.unit
+            y: (parent.height - height) / 2
+            width: 20 * GlassTheme.unit
+            height: width
+            radius: width / 2
+            visible: control.flat && !control.lit
+            color: GlassTheme.fill
+        }
         RoundRect {
             anchors.fill: parent
             visible: control.popup.visible || mouse.pressed
@@ -123,7 +137,7 @@ T.ComboBox {
         // The choice that lies over the button. It stays there when another one
         // is made, while the list goes away.
         property int anchorRow: 0
-        x: -(25 * GlassTheme.unit - control.leftPadding) - padding
+        x: control.flat ? -12.5 * GlassTheme.unit : -(25 * GlassTheme.unit - control.leftPadding) - padding
         y: -padding - anchorRow * 24 * GlassTheme.unit + (control.height - 24 * GlassTheme.unit) / 2
         width: Math.max(control.width - x, list.widest + 2 * padding)
         height: Math.min(list.contentHeight + 2 * padding, 420 * GlassTheme.unit)

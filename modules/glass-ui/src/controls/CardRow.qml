@@ -12,12 +12,12 @@ Item {
 
     width: parent?.width ?? 0
     implicitWidth: texts.implicitWidth + 16 * GlassTheme.unit + slot.implicitWidth
-    implicitHeight: Math.max(40 * GlassTheme.unit, texts.implicitHeight + 16 * GlassTheme.unit, slot.implicitHeight + 12 * GlassTheme.unit)
+    implicitHeight: Math.max(38 * GlassTheme.unit, texts.implicitHeight + 20 * GlassTheme.unit, slot.implicitHeight + 14 * GlassTheme.unit)
     Rectangle {
         visible: !root.first
         width: parent.width
         height: 1
-        color: GlassTheme.separator
+        color: GlassTheme.rowSeparator
     }
     Column {
         id: texts

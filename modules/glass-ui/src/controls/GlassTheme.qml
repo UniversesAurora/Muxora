@@ -46,6 +46,10 @@ QtObject {
     readonly property color destructive: dark ? "#ff4245" : "#ff383c"
     readonly property color window: dark ? "#1e1f24" : "#ffffff"
     readonly property color separator: ink(0.1)
+    readonly property color sidebar: dark ? "#252626" : "#ededed"
+    readonly property color inactiveSidebar: dark ? "#24262b" : "#f2f2f2"
+    readonly property color card: ink(0.03)
+    readonly property color rowSeparator: ink(0.05) // in a card
 
     readonly property color fill: ink(0.0756)         // buttons, segments
     readonly property color trackFill: ink(0.098)     // sliders, switches, check boxes

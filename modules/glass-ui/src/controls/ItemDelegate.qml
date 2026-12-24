@@ -8,6 +8,7 @@ import GlassUi
 T.ItemDelegate {
     id: control
     property bool emphasized: ListView.view ? ListView.view.activeFocus : activeFocus
+    property real cornerRadius: 6 * GlassTheme.unit
 
     readonly property bool accented: highlighted && emphasized && Window.active
 
@@ -25,7 +26,7 @@ T.ItemDelegate {
         elide: Text.ElideRight
     }
     background: RoundRect {
-        radius: 6 * GlassTheme.unit
+        radius: control.cornerRadius
         color: control.accented ? GlassTheme.selection
              : control.highlighted ? GlassTheme.inactiveSelection : "transparent"
     }

@@ -14,8 +14,8 @@ T.Control {
     Surface.color: face.color
     background: RoundRect {
         id: face
-        radius: 10 * GlassTheme.unit
-        color: GlassTheme.dark ? "#25262b" : "#f7f7f7"
+        radius: 13 * GlassTheme.unit
+        color: Qt.tint(GlassTheme.window, GlassTheme.card)
     }
     contentItem: Column { id: column }
 }

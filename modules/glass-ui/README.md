@@ -31,7 +31,7 @@ Glass {                      // 玻璃放在它外面、上面
 
 | 类别 | 控件 |
 | --- | --- |
-| 图标 | `Symbol` |
+| 图标 | `Symbol`、`SymbolTile` |
 | 按钮 | `Button`、`ToolGroup` 里的 `ToolButton`、`Disclosure` |
 | 选择 | `CheckBox`、`RadioButton`、`Switch`、`SegmentedControl`、`ComboBox` |
 | 数值和进度 | `Slider`、`SpinBox`、`NumberField`、`ProgressBar`、`BusyIndicator` |
