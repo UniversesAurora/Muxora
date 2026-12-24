@@ -202,6 +202,30 @@ private slots:
         QCOMPARE(accepted, QStringLiteral("abc"));
     }
 
+    void choosesOneOfSeveral()
+    {
+        Workspace w;
+        QVERIFY(w.show());
+        QVariant accepted;
+        DialogRequest request;
+        request.name = QStringLiteral("ChoiceDialog");
+        request.title = QStringLiteral("Choice");
+        request.fields = {{.id = QStringLiteral("what"), .label = QStringLiteral("What"), .kind = DialogField::Kind::Choice, .value = 2,
+                           .choices = {{QStringLiteral("One"), 1}, {QStringLiteral("Two"), 2}, {QStringLiteral("Three"), 3}}}};
+        request.accepted = [&](const QVariantMap& values) { accepted = values.value("what"); };
+        QVERIFY(w.manager.openDialog(w.window, request));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("ChoiceDialog"))));
+        auto* field = namedItem(dialog->contentItem(), QStringLiteral("what"));
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QCOMPARE(field->property("displayText").toString(), QStringLiteral("Two"));
+        QTest::keyClick(dialog, Qt::Key_Down);
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QTRY_VERIFY(!dialogWindow(QStringLiteral("ChoiceDialog")));
+        QCOMPARE(accepted.toInt(), 3);
+    }
+
     // Several lines take the height left over; Enter starts a line and
     // Ctrl+Enter accepts. Raising works while it is open only.
     void severalLinesAndRaising()

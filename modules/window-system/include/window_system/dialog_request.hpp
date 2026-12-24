@@ -12,7 +12,7 @@ namespace window_system {
 
 // One input of a dialog. Values are QString for text and int for numbers.
 struct DialogField {
-    enum class Kind { Text, Password, Lines, Integer, Check }; // The value of a check box is a bool.
+    enum class Kind { Text, Password, Lines, Integer, Check, Choice }; // The value of a check box is a bool.
     QString id;    // The key of its value; also its object name.
     QString label; // May hold a & mnemonic.
     Kind kind = Kind::Text;
@@ -20,6 +20,7 @@ struct DialogField {
     int minimum = 0, maximum = 0; // Integer
     QString suffix;               // Integer: a unit such as " px", only shown.
     QString emptyText;            // Integer: shown for the minimum, meaning none.
+    QVector<QPair<QString, QVariant>> choices = {}; // Choice: how each is called, and its value.
 };
 
 // A dialog over a window, shown by the presentation without blocking the

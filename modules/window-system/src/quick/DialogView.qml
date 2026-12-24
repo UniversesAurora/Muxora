@@ -30,7 +30,7 @@ Rectangle {
         // Several lines of text take the focus in their editor, not its frame.
         const target = control.editor ?? control
         target.forceActiveFocus(Qt.PopupFocusReason)
-        target.selectAll()
+        if (target.selectAll) target.selectAll()
     }
 
     FontMetrics { id: metrics; font: root.style.font }
@@ -63,7 +63,7 @@ Rectangle {
                 Label { width: parent.width; visible: text.length > 0 && field.modelData.kind !== "check"; text: field.modelData.label }
                 Loader {
                     width: parent.width
-                    sourceComponent: field.modelData.kind === "integer" ? numberField : field.modelData.kind === "check" ? checkField : textField
+                    sourceComponent: ({integer: numberField, check: checkField, choice: choiceField})[field.modelData.kind] ?? textField
                     Component {
                         id: textField
                         SettingTextField {
@@ -83,6 +83,18 @@ Rectangle {
                             text: field.modelData.label
                             checked: field.modelData.value ?? false
                             onToggled: root.dialog.setValue(field.modelData.id, checked)
+                        }
+                    }
+                    Component {
+                        id: choiceField
+                        SettingComboBox {
+                            objectName: field.modelData.id
+                            Accessible.name: field.modelData.label
+                            style: root.style
+                            model: field.modelData.choices
+                            currentChoice: field.modelData.value
+                            onActivated: root.dialog.setValue(field.modelData.id, currentValue)
+                            Component.onCompleted: root.takeFocus(this)
                         }
                     }
                     Component {
