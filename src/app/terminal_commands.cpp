@@ -2,6 +2,8 @@
 
 #include "terminal/terminal_pane.hpp"
 
+#include <window_system/settings_registry.hpp>
+
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QUrl>
@@ -16,6 +18,22 @@ namespace {
 const auto togetherStatus = u"terminal.together"_s;
 
 } // namespace
+
+bool askToEnd(WindowManager& windows, QStringList programs, const QString& title, const QString& acceptText,
+              const std::function<void()>& accepted)
+{
+    if (programs.isEmpty() || !windows.settings().value(u"terminal.confirmOnKill"_s).toBool())
+        return false;
+    programs.removeDuplicates();
+    DialogRequest question;
+    question.name = u"EndProgramsDialog"_s;
+    question.title = title;
+    question.text = QCoreApplication::translate("Muxora", "Still running: %1\n\nThis ends these programs.").arg(programs.join(u", "_s));
+    question.acceptText = acceptText;
+    question.accepted = [accepted](const QVariantMap&) { accepted(); };
+    // Without a dialog there is nobody to ask.
+    return windows.openDialog(windows.context().window, std::move(question)) != 0;
+}
 
 TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& workspace, QObject* parent)
     : QObject(parent)
@@ -77,8 +95,14 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
     windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.previousPrompt"_s << u"terminal.nextPrompt"_s);
 
     add(u"terminal.restart"_s, QCoreApplication::translate("Muxora", "Connect or start the terminal again"),
-        [](TerminalPane* pane, const CommandContext&) {
-            pane->restart();
+        [this](TerminalPane* pane, const CommandContext&) {
+            const auto restart = [pane = QPointer(pane)] {
+                if (pane)
+                    pane->restart();
+            };
+            if (!askToEnd(windows_, pane->session().runningPrograms(), QCoreApplication::translate("Muxora", "Start the terminal again?"),
+                          QCoreApplication::translate("Muxora", "Start again"), restart))
+                restart();
             return true;
         });
     const auto hangUp = [](TerminalPane* pane, const QString& type) {

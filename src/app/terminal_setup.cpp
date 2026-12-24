@@ -707,8 +707,6 @@ void TerminalSetup::registerCommands()
 
 bool TerminalSetup::mayClose()
 {
-    if (!setting("confirmOnKill"_L1).toBool())
-        return true;
     QStringList programs;
     const auto pending = windows_.pendingClose();
     for (const PaneId pane : pending.panes) {
@@ -717,22 +715,12 @@ bool TerminalSetup::mayClose()
         if (const auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane)))
             programs += terminal->session().runningPrograms();
     }
-    if (programs.isEmpty())
-        return true;
-    programs.removeDuplicates();
-    DialogRequest question;
-    question.name = u"CloseTerminalDialog"_s;
-    question.title = QCoreApplication::translate("Muxora", "Close terminals?");
-    question.text = QCoreApplication::translate("Muxora", "Still running: %1\n\nClosing ends these programs.")
-                        .arg(programs.join(u", "_s));
-    question.acceptText = QCoreApplication::translate("Muxora", "Close");
-    question.accepted = [this, pending](const QVariantMap&) {
-        closeApproved_ = pending.panes;
-        pending.repeat();
-        closeApproved_.clear();
-    };
-    // Without a dialog there is nobody to ask.
-    return windows_.openDialog(windows_.context().window, std::move(question)) == 0;
+    return !askToEnd(windows_, programs, QCoreApplication::translate("Muxora", "Close terminals?"), QCoreApplication::translate("Muxora", "Close"),
+                     [this, pending] {
+                         closeApproved_ = pending.panes;
+                         pending.repeat();
+                         closeApproved_.clear();
+                     });
 }
 
 void TerminalSetup::askToPaste(PaneId pane, const QString& text)

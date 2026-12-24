@@ -1814,6 +1814,14 @@ Detach a floating window and dock it into another window.</source>
         <translation>照这个终端添加一个…</translation>
     </message>
     <message>
+        <source>Still running: %1
+
+This ends these programs.</source>
+        <translation>仍在运行：%1
+
+继续会结束这些程序。</translation>
+    </message>
+    <message>
         <source>Copy from the terminal</source>
         <translation>从终端复制</translation>
     </message>
@@ -1836,6 +1844,14 @@ Detach a floating window and dock it into another window.</source>
     <message>
         <source>Connect or start the terminal again</source>
         <translation>重新连接或启动终端</translation>
+    </message>
+    <message>
+        <source>Start the terminal again?</source>
+        <translation>重新启动终端？</translation>
+    </message>
+    <message>
+        <source>Start again</source>
+        <translation>重新启动</translation>
     </message>
     <message>
         <source>Disconnect from the server</source>
@@ -1906,14 +1922,6 @@ Detach a floating window and dock it into another window.</source>
     <message>
         <source>Close terminals?</source>
         <translation>关闭终端？</translation>
-    </message>
-    <message>
-        <source>Still running: %1
-
-Closing ends these programs.</source>
-        <translation>仍在运行：%1
-
-关闭会结束这些程序。</translation>
     </message>
     <message>
         <source>Find in the terminal</source>

@@ -5,10 +5,16 @@
 
 #include <QObject>
 #include <QPointer>
+#include <functional>
 
 namespace muxora {
 
 class TerminalPane;
+
+// Asks the user before these programs end. False when that needs no question,
+// so that nothing is called.
+bool askToEnd(window_system::WindowManager& windows, QStringList programs, const QString& title, const QString& acceptText,
+              const std::function<void()>& accepted);
 
 // What the user can do with an open terminal, whatever is at its other end.
 class TerminalCommands final : public QObject {

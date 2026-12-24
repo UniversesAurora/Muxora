@@ -353,10 +353,23 @@ private slots:
         QVERIFY(manager_->model().tab(tab_));
     }
 
-    void closingAsksAboutRunningPrograms()
+    void asksBeforeRunningProgramsEnd()
     {
+        const PaneId pane = manager_->model().panes(tab_).first();
+        runSomething(pane);
+        QVERIFY(manager_->execute(u"terminal.restart"_s));
+        QTRY_VERIFY(dialog());
+        QTest::keyClick(dialog(), Qt::Key_Escape);
+        QTRY_VERIFY(!dialog());
+        QVERIFY(!terminal(tab_)->session().runningPrograms().isEmpty());
+        QVERIFY(manager_->execute(u"terminal.restart"_s));
+        QTRY_VERIFY(dialog());
+        QTest::keyClick(dialog(), Qt::Key_Return);
+        QTRY_VERIFY(terminal(tab_)->session().runningPrograms().isEmpty());
+        QVERIFY(terminal(tab_)->session().running());
+
         const TabId other = open(); // So that the window stays.
-        runSomething(manager_->model().panes(tab_).first());
+        runSomething(pane);
         QVERIFY(!manager_->closeTab(tab_));
         QTRY_VERIFY(dialog());
         QTest::keyClick(dialog(), Qt::Key_Escape);
@@ -526,7 +539,7 @@ private:
         type(pane, u"ping -n 60 127.0.0.1"_s);
         QTRY_VERIFY(!terminal(pane)->session().runningPrograms().isEmpty());
     }
-    static QQuickWindow* dialog(const QString& name = u"CloseTerminalDialog"_s)
+    static QQuickWindow* dialog(const QString& name = u"EndProgramsDialog"_s)
     {
         for (auto* window : QGuiApplication::topLevelWindows()) {
             if (window->isVisible() && window->objectName() == name)

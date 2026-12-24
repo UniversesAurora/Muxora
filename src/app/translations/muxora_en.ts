@@ -1817,6 +1817,14 @@ Detach a floating window and dock it into another window.</translation>
         <translation>Add a terminal like this one…</translation>
     </message>
     <message>
+        <source>Still running: %1
+
+This ends these programs.</source>
+        <translation>Still running: %1
+
+This ends these programs.</translation>
+    </message>
+    <message>
         <source>Copy from the terminal</source>
         <translation>Copy from the terminal</translation>
     </message>
@@ -1839,6 +1847,14 @@ Detach a floating window and dock it into another window.</translation>
     <message>
         <source>Connect or start the terminal again</source>
         <translation>Connect or start the terminal again</translation>
+    </message>
+    <message>
+        <source>Start the terminal again?</source>
+        <translation>Start the terminal again?</translation>
+    </message>
+    <message>
+        <source>Start again</source>
+        <translation>Start again</translation>
     </message>
     <message>
         <source>Disconnect from the server</source>
@@ -1910,14 +1926,6 @@ Detach a floating window and dock it into another window.</translation>
     <message>
         <source>Close terminals?</source>
         <translation>Close terminals?</translation>
-    </message>
-    <message>
-        <source>Still running: %1
-
-Closing ends these programs.</source>
-        <translation>Still running: %1
-
-Closing ends these programs.</translation>
     </message>
     <message>
         <source>Find in the terminal</source>
