@@ -123,7 +123,9 @@ public:
                           const WindowOptions& options = {}, WindowId owner = {});
     // The presentation creates the pane's content from paneOptions().
     TabId addTab(WindowId window, const TabOptions& options, GroupId group = {}, int insertionIndex = -1);
+    // With the same content as the pane that is split, or with other content.
     PaneId splitPane(TabId tab, PaneId pane, Placement placement);
+    PaneId splitPane(TabId tab, PaneId pane, Placement placement, const TabOptions& options);
     [[nodiscard]] TabOptions paneOptions(PaneId pane) const;
     // What the content needs to come back as it is now: saved with the layout
     // and given to a pane split off from this one. Changes nothing on screen.

@@ -466,6 +466,18 @@ private slots:
         manager.setPresenter(nullptr);
     }
 
+    void splitsOffOtherContent()
+    {
+        WindowManager manager;
+        const auto [window, tab] = createFixture(manager);
+        const auto first = manager.model().tab(tab)->activePane;
+        const auto content = manager.paneOptions(first).contentType;
+        const auto files = manager.splitPane(tab, first, Placement::Right, {"Files", "files", {{"folder", "/"}}});
+        QCOMPARE(manager.paneOptions(files).contentType, QString("files"));
+        QCOMPARE(manager.paneOptions(files).state.value("folder").toString(), QString("/"));
+        QCOMPARE(manager.paneOptions(first).contentType, content);
+    }
+
     void contextKeysDescribeTheTarget()
     {
         WindowManager manager;

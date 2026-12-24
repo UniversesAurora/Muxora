@@ -334,9 +334,13 @@ bool WindowManager::setTabIconVisible(TabId tab, bool visible)
 }
 PaneId WindowManager::splitPane(TabId tab, PaneId pane, Placement placement)
 {
+    return splitPane(tab, pane, placement, paneOptions(pane));
+}
+PaneId WindowManager::splitPane(TabId tab, PaneId pane, Placement placement, const TabOptions& options)
+{
     const auto id = d->model.splitPane(tab, pane, placement);
     if (id.isNull()) return {};
-    d->descriptors.insert(id, d->descriptors.value(pane));
+    d->descriptors.insert(id, options);
     // A layoutChanged listener may close the pane or destroy the manager.
     const QPointer<WindowManager> self(this);
     refresh();
