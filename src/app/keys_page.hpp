@@ -53,6 +53,7 @@ private:
     window_system::WindowManager& windows_;
     SessionCatalog& catalog_;
     QList<SessionKeys::Key> keys_;
+    QHash<QUuid, KeyVault::Use> uses_; // By other programs.
 };
 
 } // namespace muxora

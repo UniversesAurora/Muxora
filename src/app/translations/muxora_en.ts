@@ -610,6 +610,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Its name for ssh (empty: made from the name)</translation>
     </message>
     <message>
+        <source>Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.</source>
+        <translation>Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.</translation>
+    </message>
+    <message>
         <source>Save</source>
         <translation>Save</translation>
     </message>
@@ -831,6 +835,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Used by</source>
         <translation>Used by</translation>
+    </message>
+    <message>
+        <source>Last used by others</source>
+        <translation>Last used by others</translation>
     </message>
     <message>
         <source>New private key</source>
@@ -2849,6 +2857,50 @@ They are kept in %2</translation>
     <message>
         <source>This key has a certificate next to it, so it has to stay where it is.</source>
         <translation>This key has a certificate next to it, so it has to stay where it is.</translation>
+    </message>
+    <message>
+        <source>A program</source>
+        <translation>A program</translation>
+    </message>
+    <message>
+        <source>%1 used the key “%2”</source>
+        <translation>%1 used the key “%2”</translation>
+    </message>
+    <message>
+        <source>Muxora signed a login with it.</source>
+        <translation>Muxora signed a login with it.</translation>
+    </message>
+    <message>
+        <source>Let other programs use the keys in Muxora</source>
+        <translation>Let other programs use the keys in Muxora</translation>
+    </message>
+    <message>
+        <source>For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins and tells you each time. The keys stay in Muxora; those with a passphrase cannot be used.</source>
+        <translation>For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins and tells you each time. The keys stay in Muxora; those with a passphrase cannot be used.</translation>
+    </message>
+    <message>
+        <source>Start the Muxora SSH agent</source>
+        <translation>Start the Muxora SSH agent</translation>
+    </message>
+    <message>
+        <source>When you log in to the computer</source>
+        <translation>When you log in to the computer</translation>
+    </message>
+    <message>
+        <source>When ssh needs a key</source>
+        <translation>When ssh needs a key</translation>
+    </message>
+    <message>
+        <source>Could not change what starts when you log in to the computer.</source>
+        <translation>Could not change what starts when you log in to the computer.</translation>
+    </message>
+    <message>
+        <source>ssh cannot start the Muxora SSH agent, as there are spaces in its path. It runs only once Muxora has started.</source>
+        <translation>ssh cannot start the Muxora SSH agent, as there are spaces in its path. It runs only once Muxora has started.</translation>
+    </message>
+    <message>
+        <source>The Muxora SSH agent does not start or stop.</source>
+        <translation>The Muxora SSH agent does not start or stop.</translation>
     </message>
 </context>
 <context>

@@ -1,6 +1,6 @@
 # SSH 私钥存放与 Muxora 代理设计
 
-补充 [V0 设计 §15](v0-design.md#15-设置凭据与持久化) 的凭据规则，并与 [SSH config 修改与同步](ssh-config-sync-design.md) 配合。代理的实现步骤见 [阶段 7.14](../plan/phase-7-terminal-and-sessions.md#714-muxora-ssh-代理)。
+补充 [V0 设计 §15](v0-design.md#15-设置凭据与持久化) 的凭据规则，并与 [SSH config 修改与同步](ssh-config-sync-design.md) 配合。代理还没做的界面见 [阶段 7.14](../plan/phase-7-terminal-and-sessions.md#714-muxora-ssh-代理的界面)。
 
 ## 1. 同类软件的做法
 
@@ -62,12 +62,13 @@
 - 主程序自己的连接直接读取保管库，不经过代理。
 - 保管库变化时代理重新读取，不需要重启。
 - 同一用户同一时间只运行一个代理；设置页显示代理是否在运行，并提供“启动”按钮。
-- 关闭 `ssh.agent.enabled` 时代理退出，删除它的启动项。
+- 关闭 `ssh.agent.enabled` 时代理退出，删除它的启动项。启动项是另一份 Muxora 写的就不删。
+- 装在哪里都要能更新：部署时先让这个目录里的代理退出，Muxora 启动时再拉起来。
 
 ### 5.2 启动方式
 
 - `login`（默认，与 1Password 相同）：写入当前用户的登录启动项（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`），不需要管理员权限。主程序启动时代理不在运行，也会把它拉起来。
-- `onDemand`：不常驻。同步出去的块前面加一个 `Match host <别名> exec "<muxora-agent> --ensure-running"`，`ssh` 解析配置时先运行它：代理已在运行就立即返回，否则启动代理、等它就绪再返回。只对用了保管库密钥的同步会话生效。
+- `onDemand`：不常驻。同步文件开头加一个 `Match originalhost <别名> exec "<muxora-agent> --ensure-running"`，`ssh` 解析配置时先运行它：代理已在运行就立即返回，否则启动代理、等它就绪再返回。只对用了保管库密钥的同步会话生效。Windows 自带的 `ssh` 遇到 `exec` 里的引号会拒绝整个配置，所以程序路径带空格时写它的短文件名；磁盘没有短文件名时没法这样启动，就在 Muxora 启动时启动代理，并告诉用户。
 
 ### 5.3 管道
 
@@ -82,7 +83,7 @@
 
 ### 5.5 使用记录
 
-代理每次替外部程序签名时，发一条 Windows 系统通知（例如“ssh 使用了密钥 dev-key”），并记一条有上限的使用记录（放 `runtime.json`），主程序的密钥管理页可以查看。不逐次弹窗确认。
+代理每次替外部程序签名时，发一条系统通知（例如“ssh 使用了密钥 dev-key”），同一把密钥的新通知代替旧的；并记下每把密钥最近一次是什么时候、被哪个程序使用的，密钥管理页可以查看。不逐次弹窗确认。
 
 ## 6. 界面
 

@@ -219,12 +219,9 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 ---
 
-## 7.14 Muxora SSH 代理
+## 7.14 Muxora SSH 代理的界面
 
-**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5：照 1Password 等工具的做法，代理是不带界面的独立程序，主程序没开也能用。
+**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5.1、§6。代理本身在 `src/agent/`，由 `src/app/agent_control.hpp` 启动和停止。
 
-**前置**：`src/agent/` 的程序已经能列出保管库里的密钥、签名、按需启动（`--ensure-running`）和退出（`--quit`），管道名由 `src/agent/agent.hpp` 给出。主程序还没有用它。
-
-**产出**：系统通知和有上限的使用记录；设置 `ssh.agent.enabled`、`ssh.agent.start`；登录启动项的写入和删除；保管库里的密钥怎样同步出去（代理开着时写 `IdentityAgent`、公钥 `IdentityFile`、`IdentitiesOnly` 和按需启动的 `Match exec`，关着时不写密钥、加一行注释），以及会话设置里“外部工具无法使用这把密钥”的提示；密钥管理页显示最近被外部程序使用的时间；部署清单加入新程序。
-
-**验证**：同步写入的五种组合与设计 §2 的表格一致；主程序未运行时 `login` 与 `onDemand` 两种方式都能登录；其他 Windows 用户连不上管道；关闭设置后进程退出、启动项删除；系统自带代理服务开着时互不干扰。
+- 设置页显示代理是否在运行，并提供“启动”按钮。设置页现在只能放由声明生成的设置项。
+- 会话设置里提示“其他程序不能用这个会话的密钥”时，直接给出“开启代理”和“导出到 `~/.ssh`”两个操作；做好之前只有文字提示。

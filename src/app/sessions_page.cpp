@@ -1,5 +1,6 @@
 #include "sessions_page.hpp"
 
+#include "agent_control.hpp"
 #include "config_sync.hpp"
 #include "sessions/session_options.hpp"
 #include "ssh/ssh_config.hpp"
@@ -248,6 +249,12 @@ void SessionsPage::edit(WindowManager& windows, SessionCatalog& catalog, const S
     if (ConfigSync::wanted(windows.settings())) {
         request.fields << DialogField{syncedField, QCoreApplication::translate("Muxora", "Other programs can use the session"), DialogField::Kind::Check, session.synced}
                        << DialogField{aliasField, QCoreApplication::translate("Muxora", "Its name for ssh (empty: made from the name)"), DialogField::Kind::Text, session.alias};
+        const auto keys = catalog.keys().list().keys;
+        const bool inMuxora = std::ranges::any_of(keys, [&](const SessionKeys::Key& key) {
+            return key.place() == SessionKeys::Place::Vault && key.sessions.contains(session.id);
+        });
+        if (session.synced && inMuxora && !AgentControl::wanted(windows.settings()))
+            request.text += u"\n\n"_s + QCoreApplication::translate("Muxora", "Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.");
     }
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
     request.minimumSize = QSize(460, 0);

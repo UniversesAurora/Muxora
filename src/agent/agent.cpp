@@ -1,7 +1,5 @@
 #include "agent.hpp"
 
-#include "keys/key_vault.hpp"
-
 #include <QtEndian>
 #include <libssh/libssh.h>
 #include <openssl/ecdsa.h>
@@ -107,7 +105,7 @@ QByteArray blob(const SshPublicKey& key)
 
 } // namespace
 
-QByteArray agentReply(const KeyVault& vault, QByteArrayView request)
+QByteArray agentReply(const KeyVault& vault, QByteArrayView request, std::optional<KeyVault::Entry>* signedWith)
 {
     if (request.isEmpty())
         return failure;
@@ -132,8 +130,12 @@ QByteArray agentReply(const KeyVault& vault, QByteArrayView request)
         if (!entry.needsPassphrase && blob(entry.key) == publicKey) {
             QString error;
             const auto key = vault.find(entry.id, &error);
-            if (key)
-                return sign(*key, data, qFromBigEndian<quint32>(request.data()));
+            if (key) {
+                const QByteArray reply = sign(*key, data, qFromBigEndian<quint32>(request.data()));
+                if (signedWith && reply != failure)
+                    *signedWith = entry;
+                return reply;
+            }
         }
     }
     return failure;

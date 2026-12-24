@@ -41,6 +41,13 @@ function Update-Deployment([string]$Source, [string]$Directory, [string]$OutputR
     $taskDirectory = Assert-OutputPath $Directory $OutputRoot
     $taskList = "$taskDirectory.files.txt"
     Assert-DeploymentStopped $taskDirectory
+    # The SSH agent has no window to close. Muxora starts it again.
+    $taskAgent = Join-Path $taskDirectory 'muxora-agent.exe'
+    $taskRunning = @(Get-Process -Name muxora-agent -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $taskAgent })
+    if ($taskRunning.Count) {
+        Start-Process -FilePath $taskAgent -ArgumentList '--quit' -Wait
+        $taskRunning | Wait-Process -Timeout 10
+    }
     if (Test-Path -LiteralPath $taskList) {
         $taskOld = @(Get-Content -LiteralPath $taskList)
         foreach ($taskRelative in $taskOld) { Remove-OutputItem (Join-Path $taskDirectory $taskRelative) $taskDirectory }

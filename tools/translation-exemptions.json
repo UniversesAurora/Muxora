@@ -36,6 +36,7 @@
   {"file": "modules/window-system/src/localization/localization.cpp", "text": "简体中文", "count": 1, "reason": "Language autonym; always shown in its own language."},
   {"file": "src/app/app_commands.cpp", "text": "Muxora", "count": 2, "reason": "Product name; also used as a host default title and notification title."},
   {"file": "src/app/main.cpp", "text": "Muxora", "count": 2, "reason": "Product name; also used as a host default title and notification title."},
+  {"file": "src/platform/windows/login_command.cpp", "text": "Muxora SSH agent", "count": 1, "reason": "Name of a value in the registry, the same in every language."},
   {"file": "src/platform/windows/system_notifications.cpp", "text": "Muxora", "count": 2, "reason": "Product name."},
   {"file": "src/platform/windows/system_notifications.cpp", "text": "<toast><visual><binding template=\"ToastGeneric\"><text>", "count": 1, "reason": "XML for Windows, not a UI label."},
   {"file": "src/platform/windows/system_notifications.cpp", "text": "Could not show a notification: %ls", "count": 1, "reason": "Diagnostic log message, not a UI label."},

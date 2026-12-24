@@ -73,7 +73,7 @@ FocusScope {
         objectName: "KeysList"
         readonly property real inner: width - 16 * root.scale
         // The parts of the row, and how much of the width each has.
-        readonly property var columns: [["name", 0.2], ["type", 0.17], ["fingerprint", 0.27], ["where", 0.16], ["sessions", 0.2]]
+        readonly property var columns: [["name", 0.17], ["type", 0.13], ["fingerprint", 0.23], ["where", 0.14], ["sessions", 0.15], ["used", 0.18]]
         anchors.top: heads.bottom
         anchors.topMargin: 5 * root.scale
         anchors.bottom: parent.bottom

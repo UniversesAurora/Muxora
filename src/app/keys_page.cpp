@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QPointer>
 #include <QSysInfo>
 
@@ -28,7 +29,7 @@ const auto passphraseField = u"passphrase"_s;
 const auto againField = u"again"_s;
 const auto keepField = u"keep"_s;
 
-enum Role { Reference = Qt::UserRole, Name, Type, Fingerprint, Where, Sessions };
+enum Role { Reference = Qt::UserRole, Name, Type, Fingerprint, Where, Sessions, Used };
 
 QString placeName(Place place)
 {
@@ -75,7 +76,8 @@ QVariantMap KeysPage::texts()
             {u"type"_s, QCoreApplication::translate("Muxora", "Type")},
             {u"fingerprint"_s, QCoreApplication::translate("Muxora", "Fingerprint")},
             {u"where"_s, QCoreApplication::translate("Muxora", "Place")},
-            {u"sessions"_s, QCoreApplication::translate("Muxora", "Used by")}};
+            {u"sessions"_s, QCoreApplication::translate("Muxora", "Used by")},
+            {u"used"_s, QCoreApplication::translate("Muxora", "Last used by others")}};
 }
 
 int KeysPage::rowCount(const QModelIndex& parent) const
@@ -99,6 +101,10 @@ QVariant KeysPage::data(const QModelIndex& index, int role) const
         return key.place() == Place::Vault ? placeName(Place::Vault) : QDir::toNativeSeparators(QFileInfo(key.reference).path());
     case Sessions:
         return sessionNames(key);
+    case Used: {
+        const auto use = uses_.constFind(KeyVault::idIn(key.reference));
+        return use == uses_.cend() ? QString() : QLocale().toString(use->time.toLocalTime(), QLocale::ShortFormat) + u"  "_s + use->program;
+    }
     default:
         return {};
     }
@@ -106,7 +112,7 @@ QVariant KeysPage::data(const QModelIndex& index, int role) const
 
 QHash<int, QByteArray> KeysPage::roleNames() const
 {
-    return {{Reference, "reference"}, {Name, "name"}, {Type, "type"}, {Fingerprint, "fingerprint"}, {Where, "where"}, {Sessions, "sessions"}};
+    return {{Reference, "reference"}, {Name, "name"}, {Type, "type"}, {Fingerprint, "fingerprint"}, {Where, "where"}, {Sessions, "sessions"}, {Used, "used"}};
 }
 
 void KeysPage::read()
@@ -114,6 +120,7 @@ void KeysPage::read()
     const auto listing = catalog_.keys().list();
     beginResetModel();
     keys_ = listing.keys;
+    uses_ = catalog_.keys().vault().uses();
     endResetModel();
     if (!listing.problems.isEmpty())
         windows_.setStatus(windows_.context().window, listing.problems.join(u'\n'));

@@ -1,5 +1,6 @@
 #include "config_sync.hpp"
 
+#include "agent_control.hpp"
 #include "sessions/session_catalog.hpp"
 
 #include <window_system/settings_registry.hpp>
@@ -61,12 +62,16 @@ bool ConfigSync::wanted(const SettingsRegistry& settings)
     return settings.value(syncing).toBool();
 }
 
-ConfigSync::ConfigSync(WindowManager& windows, SessionCatalog& catalog, const QString& backupDirectory)
-    : windows_(windows), catalog_(catalog), backups_(backupDirectory)
+ConfigSync::ConfigSync(WindowManager& windows, SessionCatalog& catalog, const AgentControl& agent, const QString& backupDirectory)
+    : windows_(windows), catalog_(catalog), agent_(agent), backups_(backupDirectory)
 {
     connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         if (ids.contains(syncing))
             follow();
+    });
+    connect(&agent_, &AgentControl::changed, this, [this] {
+        if (sync_)
+            sync_->setAgent(agent_.agent());
     });
     QMetaObject::invokeMethod(this, &ConfigSync::follow, Qt::QueuedConnection); // Once there is a window.
 }
@@ -132,7 +137,7 @@ void ConfigSync::start()
     auto written = options();
     written.now = {}; // The time of each.
     sync_ = std::make_unique<ssh::ManagedConfigSync>(catalog_.sessions(), catalog_.keys().vault(), catalog_.hosts(),
-                                                    catalog_.managedConfigFile(), ssh::KeyAgent{}, written);
+                                                    catalog_.managedConfigFile(), agent_.agent(), written);
     connect(sync_.get(), &ssh::ManagedConfigSync::failed, this, &ConfigSync::report);
     connect(sync_.get(), &ssh::ManagedConfigSync::conflictsChanged, this, [this] {
         if (dialog_)

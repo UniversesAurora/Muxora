@@ -1,5 +1,5 @@
 #pragma once
-#include "system_notifications.hpp"
+#include "common/system_notifications.hpp"
 
 #include "terminal/profiles/profile_catalog.hpp"
 #include "terminal/terminal_session.hpp"

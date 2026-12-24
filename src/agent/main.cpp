@@ -1,13 +1,16 @@
 #include "agent.hpp"
 
+#include "common/json_file.hpp"
+#include "common/system_notifications.hpp"
 #include "common/user_directory.hpp"
-#include "keys/key_vault.hpp"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QProcess>
+#include <QTranslator>
 #include <QtEndian>
 #include <windows.h>
 
@@ -18,7 +21,31 @@ namespace {
 
 constexpr int maximumRequest = 256 * 1024; // As in OpenSSH.
 
-void serve(QLocalSocket* socket, const KeyVault& vault)
+// The user should know when another program logs in somewhere.
+void tell(KeyVault& vault, const KeyVault::Entry& key, QString program)
+{
+    if (const QString error = vault.recordUse(key.id, {program, QDateTime::currentDateTimeUtc()}); !error.isEmpty())
+        qWarning().noquote() << error;
+    if (program.isEmpty())
+        program = QCoreApplication::translate("Muxora", "A program");
+    // One at a time for each key: some programs log in again and again.
+    showSystemNotification({.title = QCoreApplication::translate("Muxora", "%1 used the key “%2”").arg(program, key.name),
+                            .text = QCoreApplication::translate("Muxora", "Muxora signed a login with it."), .window = {}, .pane = key.id}, [] {});
+}
+
+void installLanguage(QCoreApplication& app, const QString& userDirectory)
+{
+    JsonFile settings;
+    QString error; // The application tells of it.
+    const QString language = settings.read(userDirectory + u"/settings.json"_s, &error)
+        ? settings.value.toObject()["workbench.language"_L1].toString() : QString();
+    auto* translator = new QTranslator(&app);
+    const bool system = language.isEmpty() || language == "system"_L1;
+    if (translator->load(system ? QLocale() : QLocale(language), u"muxora"_s, u"_"_s, u":/muxora/i18n"_s))
+        app.installTranslator(translator);
+}
+
+void serve(QLocalSocket* socket, KeyVault& vault)
 {
     socket->setReadBufferSize(maximumRequest + 4);
     QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
@@ -32,10 +59,14 @@ void serve(QLocalSocket* socket, const KeyVault& vault)
             if (socket->bytesAvailable() < size + 4)
                 return;
             socket->skip(4);
-            const QByteArray reply = agentReply(vault, socket->read(size));
+            std::optional<KeyVault::Entry> key;
+            const QByteArray reply = agentReply(vault, socket->read(size), &key);
+            const QString program = key ? agentClient(socket->socketDescriptor()) : QString(); // While it waits.
             const quint32 length = qToBigEndian(quint32(reply.size()));
             socket->write(reinterpret_cast<const char*>(&length), 4);
             socket->write(reply);
+            if (key)
+                tell(vault, *key, program);
         }
     };
     QObject::connect(socket, &QLocalSocket::readyRead, socket, receive);
@@ -88,8 +119,10 @@ int main(int argc, char** argv)
     if (GetLastError() == ERROR_ALREADY_EXISTS)
         return 0;
 
-    const KeyVault vault(parser.isSet(u"user-directory"_s) ? parser.value(u"user-directory"_s)
-                                                            : resolveUserDirectory({}, app.applicationDirPath()));
+    const QString userDirectory = parser.isSet(u"user-directory"_s) ? parser.value(u"user-directory"_s)
+                                                                    : resolveUserDirectory({}, app.applicationDirPath());
+    installLanguage(app, userDirectory);
+    KeyVault vault(userDirectory);
     QLocalServer server, quit;
     server.setSocketOptions(QLocalServer::UserAccessOption);
     quit.setSocketOptions(QLocalServer::UserAccessOption);

@@ -1,5 +1,5 @@
 #pragma once
-#include "system_notifications.hpp"
+#include "common/system_notifications.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>

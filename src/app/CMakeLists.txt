@@ -32,17 +32,17 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
 # What the workspace holds: terminals, sessions, tunnels and files.
 qt_add_library(MuxoraWorkspaceContent STATIC
-    beep.cpp beep.hpp compare_page.cpp compare_page.hpp config_sync.cpp config_sync.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
+    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp config_sync.cpp config_sync.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
     ssh_setup.cpp ssh_setup.hpp terminal_attention.cpp terminal_attention.hpp terminal_commands.cpp terminal_commands.hpp
-    terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_setup.cpp terminal_setup.hpp system_notifications.hpp text_editor.hpp
+    terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_setup.cpp terminal_setup.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
 set_target_properties(MuxoraWorkspaceContent PROPERTIES AUTOMOC ON)
 target_compile_features(MuxoraWorkspaceContent PUBLIC cxx_std_20)
 target_include_directories(MuxoraWorkspaceContent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(MuxoraWorkspaceContent PUBLIC MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraSsh MuxoraSessions MuxoraFiles
-    PRIVATE MuxoraX11 Qt6::GuiPrivate)
+    PRIVATE MuxoraAgent MuxoraX11 Qt6::GuiPrivate)
 if(WIN32)
-    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
+    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/login_command.cpp ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
     target_link_libraries(MuxoraWorkspaceContent PRIVATE winmm shlwapi windowsapp)
 endif()
 
@@ -66,6 +66,7 @@ qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
 target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent Jsonc Qt6::GuiPrivate)
 muxora_deploy_terminal(muxora)
 muxora_deploy_ssh(muxora)
+add_dependencies(muxora muxora-agent) # It starts that.
 target_compile_features(muxora PRIVATE cxx_std_20)
 target_include_directories(muxora PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set_target_properties(muxora PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -137,9 +138,22 @@ if(BUILD_TESTING)
     window_system_add_desktop_test(muxora.terminal-setup muxora-terminal-setup-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-setup-results.txt,txt)
 
+    qt_add_executable(muxora-agent-control-test tests/agent_control_test.cpp)
+    target_link_libraries(muxora-agent-control-test PRIVATE MuxoraWorkspaceContent Qt6::Network Qt6::Test advapi32 WindowSystemTestEnvironment)
+    set_target_properties(muxora-agent-control-test PROPERTIES AUTOMOC ON)
+    target_compile_definitions(muxora-agent-control-test PRIVATE MUXORA_AGENT_PATH="$<TARGET_FILE:muxora-agent>")
+    add_dependencies(muxora-agent-control-test muxora-agent)
+    muxora_deploy_terminal(muxora-agent-control-test)
+    muxora_deploy_ssh(muxora-agent-control-test)
+    add_test(NAME muxora.agent-control COMMAND muxora-agent-control-test
+        -o ${CMAKE_CURRENT_BINARY_DIR}/agent-control-results.txt,txt)
+    set_tests_properties(muxora.agent-control PROPERTIES LABELS model)
+
     qt_add_executable(muxora-config-sync-test tests/config_sync_test.cpp tests/page_items.hpp)
     target_link_libraries(muxora-config-sync-test PRIVATE MuxoraWorkspaceContent Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
     set_target_properties(muxora-config-sync-test PROPERTIES AUTOMOC ON)
+    target_compile_definitions(muxora-config-sync-test PRIVATE MUXORA_AGENT_PATH="$<TARGET_FILE:muxora-agent>")
+    add_dependencies(muxora-config-sync-test muxora-agent)
     muxora_deploy_terminal(muxora-config-sync-test)
     muxora_deploy_ssh(muxora-config-sync-test)
     window_system_add_desktop_test(muxora.config-sync muxora-config-sync-test desktop

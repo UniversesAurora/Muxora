@@ -17,7 +17,7 @@
 
 按顺序：
 
-1. SSH 一次做完整：[7.4、7.5、7.6](plan/phase-7-terminal-and-sessions.md) 会话、连接和终端，7.14 密钥代理，7.7、7.8 SFTP、OpenSSH 后端和 X11 里不是界面的部分，7.10 恢复会话
+1. SSH 一次做完整：[7.4、7.5、7.6](plan/phase-7-terminal-and-sessions.md) 会话、连接和终端，7.7、7.8 SFTP、OpenSSH 后端和 X11 里不是界面的部分，7.10 恢复会话
 2. 终端其余功能：[功能对照 §1](plan/feature-parity.md#1-终端) 里还没有的，7.11 补全的数据来源，7.12
 3. [2.1](plan/phase-2-themes.md) 颜色注册表；[9.0、9.1](plan/phase-9-lua-extension-api.md)、[5.1 的运行结果信号、5.4](plan/phase-5-lua-tools.md)；[6.2 → 6.6](plan/phase-6-engineering.md)
 

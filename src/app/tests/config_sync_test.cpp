@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What the user is asked when sessions are shared with other programs.
+#include "agent_control.hpp"
 #include "config_sync.hpp"
 #include "page_items.hpp"
 #include "sessions/session_catalog.hpp"
@@ -32,8 +33,11 @@ private slots:
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
         manager_->settings().addCategory({u"ssh"_s, u"SSH"_s});
         ConfigSync::declareSettings(manager_->settings());
+        AgentControl::declareSettings(manager_->settings());
         catalog_ = std::make_unique<SessionCatalog>(directory_->filePath(u"user"_s), directory_->path());
-        sync_ = std::make_unique<ConfigSync>(*manager_, *catalog_, directory_->filePath(u"backups"_s));
+        agent_ = std::make_unique<AgentControl>(*manager_, QString::fromUtf8(MUXORA_AGENT_PATH), directory_->filePath(u"user"_s),
+                                                u"muxora-test-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        sync_ = std::make_unique<ConfigSync>(*manager_, *catalog_, *agent_, directory_->filePath(u"backups"_s));
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(700, 500)});
         QTRY_VERIFY(workspace_->window(window_));
         QString error;
@@ -43,6 +47,7 @@ private slots:
     void cleanup()
     {
         sync_.reset();
+        agent_.reset();
         catalog_.reset();
         workspace_.reset();
         manager_.reset();
@@ -145,7 +150,7 @@ private slots:
         QString error;
         QVERIFY2(catalog_->sessions().update(catalog_->sessions().sessions()[session_], after, &error), qPrintable(error));
 
-        sync_ = std::make_unique<ConfigSync>(*manager_, *catalog_, directory_->filePath(u"backups"_s));
+        sync_ = std::make_unique<ConfigSync>(*manager_, *catalog_, *agent_, directory_->filePath(u"backups"_s));
         QQuickWindow* question = nullptr;
         QTRY_VERIFY((question = dialog(u"SyncConflictsDialog"_s)) && question->activeFocusItem());
         QTest::keyClick(question, Qt::Key_Return);
@@ -205,6 +210,7 @@ private:
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;
     std::unique_ptr<SessionCatalog> catalog_;
+    std::unique_ptr<AgentControl> agent_;
     std::unique_ptr<ConfigSync> sync_;
     WindowId window_;
     QString session_;

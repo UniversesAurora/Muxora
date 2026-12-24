@@ -2,6 +2,8 @@
 
 #include "ssh_key.hpp"
 
+#include <QDateTime>
+#include <QHash>
 #include <QList>
 #include <QStringList>
 #include <QUuid>
@@ -25,6 +27,12 @@ public:
         QStringList problems; // Of files that cannot be read, for the user.
     };
 
+    // By another program, which asked the agent.
+    struct Use {
+        QString program;
+        QDateTime time;
+    };
+
     explicit KeyVault(const QString& userDirectory);
 
     // How a session names such a key where others have the path of a file.
@@ -38,6 +46,11 @@ public:
     [[nodiscard]] bool rename(const QUuid& id, const QString& name, QString* error);
     [[nodiscard]] bool remove(const QUuid& id, QString* error);
 
+    // The last one of each key.
+    [[nodiscard]] QHash<QUuid, Use> uses() const;
+    // Returns why that failed, empty when it did not.
+    [[nodiscard]] QString recordUse(const QUuid& id, const Use& use);
+
 private:
     [[nodiscard]] QString path(const QUuid& id) const;
     // Empty when it cannot be read.
@@ -45,6 +58,7 @@ private:
     [[nodiscard]] bool write(const QUuid& id, const QJsonObject& object, QString* error);
 
     QString directory_;
+    QString usesFile_; // Only the agent writes it.
 };
 
 } // namespace muxora

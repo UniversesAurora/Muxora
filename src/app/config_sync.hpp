@@ -9,6 +9,7 @@
 
 namespace muxora {
 
+class AgentControl;
 class SessionCatalog;
 
 // Keeps the sessions made here in a file that ssh and others read too, while
@@ -18,7 +19,7 @@ class ConfigSync final : public QObject {
 
 public:
     // Before it writes to a file it puts what was in it into `backupDirectory`.
-    ConfigSync(window_system::WindowManager& windows, SessionCatalog& catalog, const QString& backupDirectory);
+    ConfigSync(window_system::WindowManager& windows, SessionCatalog& catalog, const AgentControl& agent, const QString& backupDirectory);
 
     static void declareSettings(window_system::SettingsRegistry& settings);
     [[nodiscard]] static bool wanted(const window_system::SettingsRegistry& settings);
@@ -39,6 +40,7 @@ private:
 
     window_system::WindowManager& windows_;
     SessionCatalog& catalog_;
+    const AgentControl& agent_;
     QString backups_;
     std::unique_ptr<ssh::ManagedConfigSync> sync_;
     quint64 dialog_ = 0; // One at a time.

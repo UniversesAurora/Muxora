@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "system_notifications.hpp"
+#include "common/system_notifications.hpp"
 #include "common/watched_files.hpp"
 #include <window_system/command_registry.hpp>
 #include <QObject>

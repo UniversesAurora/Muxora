@@ -1,3 +1,4 @@
+#include "agent_control.hpp"
 #include "app_commands.hpp"
 #include "common/user_directory.hpp"
 #include "config_sync.hpp"
@@ -9,7 +10,7 @@
 #include "ssh_setup.hpp"
 #include "startup_options.hpp"
 #include "state_paths.hpp"
-#include "system_notifications.hpp"
+#include "common/system_notifications.hpp"
 #include "terminal_find.hpp"
 #include "terminal_histories.hpp"
 #include "terminal_setup.hpp"
@@ -71,7 +72,9 @@ int main(int argc, char* argv[])
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &histories, &muxora::TerminalHistories::follow);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory);
-    muxora::ConfigSync configSync(windows, ssh.catalog(), stateRoot + "/ssh-config-backups");
+    const muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
+        explicitStateDirectory.isEmpty() ? QString() : userDirectory);
+    muxora::ConfigSync configSync(windows, ssh.catalog(), agent, stateRoot + "/ssh-config-backups");
     muxora::SessionRestore sessions(windows, workspace);
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &sessions, &muxora::SessionRestore::follow); // Below what was there before.
     QObject::connect(&ssh, &muxora::SshSetup::waitsForUser, &sessions, &muxora::SessionRestore::waitsForUser);

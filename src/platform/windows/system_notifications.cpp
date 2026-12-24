@@ -2,7 +2,7 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.UI.Notifications.h>
 
-#include "app/system_notifications.hpp"
+#include "common/system_notifications.hpp"
 
 #include <QCoreApplication>
 #include <QSettings>

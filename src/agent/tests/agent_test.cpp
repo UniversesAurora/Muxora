@@ -142,7 +142,12 @@ private slots:
         const auto id = vault.add(u"visible"_s, key, &error);
         QVERIFY(!id.isNull());
         QCOMPARE(agentReply(vault, list), QByteArray::fromHex("0c00000001") + frame(blob(key)) + frame("work"));
-        QCOMPARE(agentReply(vault, request(key)).front(), 14);
+        std::optional<KeyVault::Entry> used;
+        QCOMPARE(agentReply(vault, request(key), &used).front(), 14);
+        QCOMPARE(used->id, id);
+        used.reset();
+        QCOMPARE(agentReply(vault, list, &used).front(), 12);
+        QVERIFY(!used); // Nobody logged in with it.
         QVERIFY(vault.remove(id, &error));
         QCOMPARE(agentReply(vault, list), QByteArray::fromHex("0c00000000"));
         QCOMPARE(agentReply(vault, request(key)), failure);
@@ -183,7 +188,7 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString name = u"muxora-test-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces);
-        const QString program = QCoreApplication::applicationDirPath() + u"/muxora-agent.exe"_s;
+        const QString program = QString::fromUtf8(MUXORA_AGENT_PATH);
         const QStringList args{u"--pipe-name"_s, name, u"--user-directory"_s, dir.path()};
         const auto quit = [&] { return QProcess::execute(program, args + QStringList{u"--quit"_s}); };
         QProcess server;

@@ -1,6 +1,7 @@
 #include "key_vault.hpp"
 
 #include "common/json_file.hpp"
+#include "common/save_file.hpp"
 #include "key_protection.hpp"
 
 #include <QCoreApplication>
@@ -25,7 +26,7 @@ SshPublicKey publicKey(const QJsonObject& object)
 } // namespace
 
 KeyVault::KeyVault(const QString& userDirectory)
-    : directory_(userDirectory + u"/keys"_s)
+    : directory_(userDirectory + u"/keys"_s), usesFile_(userDirectory + u"/key-uses.json"_s)
 {
 }
 
@@ -127,6 +128,35 @@ bool KeyVault::remove(const QUuid& id, QString* error)
         return true;
     *error = file.errorString();
     return false;
+}
+
+QHash<QUuid, KeyVault::Use> KeyVault::uses() const
+{
+    JsonFile file;
+    QString error; // Without the file nothing but the times is lost.
+    if (!file.read(usesFile_, &error))
+        return {};
+    QHash<QUuid, Use> result;
+    const QJsonObject object = file.value.toObject();
+    for (auto it = object.begin(); it != object.end(); ++it) {
+        const QJsonObject use = it->toObject();
+        result.insert(QUuid::fromString(it.key()),
+                      {use["program"_L1].toString(), QDateTime::fromString(use["time"_L1].toString(), Qt::ISODate)});
+    }
+    return result;
+}
+
+QString KeyVault::recordUse(const QUuid& id, const Use& use)
+{
+    auto all = uses();
+    all.insert(id, use);
+    QJsonObject object;
+    for (auto it = all.cbegin(); it != all.cend(); ++it) {
+        if (QFile::exists(path(it.key()))) // Else the key was deleted.
+            object.insert(it.key().toString(QUuid::WithoutBraces),
+                          QJsonObject{{"program"_L1, it->program}, {"time"_L1, it->time.toUTC().toString(Qt::ISODate)}});
+    }
+    return saveFile(usesFile_, QJsonDocument(object).toJson());
 }
 
 } // namespace muxora

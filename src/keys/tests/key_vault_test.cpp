@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimeZone>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -105,6 +106,23 @@ private slots:
         QCOMPARE(read->publicKey.comment, u"my own key"_s);
         QVERIFY(!SshKey::read(path + u".pub"_s, {}, &error_));
         QVERIFY(!SshKey::read(directory_->filePath(u"missing"_s), {}, &error_));
+    }
+
+    void remembersTheLastUse()
+    {
+        KeyVault vault(directory_->path());
+        const SshKey key = SshKey::generate(Algorithm::Ed25519, {}, {});
+        const QUuid id = vault.add(u"a"_s, key, &error_), gone = vault.add(u"b"_s, key, &error_);
+        const auto time = QDateTime::fromSecsSinceEpoch(1'000'000'000, QTimeZone::UTC);
+        QCOMPARE(vault.recordUse(id, {u"git"_s, time}), QString());
+        QCOMPARE(vault.recordUse(gone, {u"ssh"_s, time}), QString());
+        QCOMPARE(vault.uses().size(), 2);
+        QVERIFY(vault.remove(gone, &error_));
+        QCOMPARE(vault.recordUse(id, {u"scp"_s, time.addSecs(1)}), QString());
+        const auto uses = KeyVault(directory_->path()).uses();
+        QCOMPARE(uses.keys(), QList{id});
+        QCOMPARE(uses[id].program, u"scp"_s);
+        QCOMPARE(uses[id].time, time.addSecs(1));
     }
 
     void savesFilesForSsh()

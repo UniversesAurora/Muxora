@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "system_notifications.hpp"
+#include "common/system_notifications.hpp"
 #include <lua_runtime/script_runtime.hpp>
 #include <QObject>
 #include <memory>

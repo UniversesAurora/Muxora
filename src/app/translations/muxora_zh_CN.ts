@@ -608,6 +608,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>在 ssh 里的名字（留空时由会话名生成）</translation>
     </message>
     <message>
+        <source>Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.</source>
+        <translation>其他程序不能用这个会话的密钥。请在设置里打开“让其他程序使用 Muxora 内的密钥”，或把密钥移到 ~/.ssh。</translation>
+    </message>
+    <message>
         <source>Save</source>
         <translation>保存</translation>
     </message>
@@ -828,6 +832,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Used by</source>
         <translation>使用它的会话</translation>
+    </message>
+    <message>
+        <source>Last used by others</source>
+        <translation>最近被其他程序使用</translation>
     </message>
     <message>
         <source>New private key</source>
@@ -2842,6 +2850,50 @@ They are kept in %2</source>
     <message>
         <source>This key has a certificate next to it, so it has to stay where it is.</source>
         <translation>这把密钥旁边有证书，只能留在原处。</translation>
+    </message>
+    <message>
+        <source>A program</source>
+        <translation>某个程序</translation>
+    </message>
+    <message>
+        <source>%1 used the key “%2”</source>
+        <translation>%1 使用了密钥“%2”</translation>
+    </message>
+    <message>
+        <source>Muxora signed a login with it.</source>
+        <translation>Muxora 用它签名了一次登录。</translation>
+    </message>
+    <message>
+        <source>Let other programs use the keys in Muxora</source>
+        <translation>让其他程序使用 Muxora 内的密钥</translation>
+    </message>
+    <message>
+        <source>For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins and tells you each time. The keys stay in Muxora; those with a passphrase cannot be used.</source>
+        <translation>用于已经同步给其他程序的会话：后台运行一个小程序（Muxora SSH 代理）替它们签名登录，每次都会通知你。密钥不会离开 Muxora；带口令的密钥不能这样用。</translation>
+    </message>
+    <message>
+        <source>Start the Muxora SSH agent</source>
+        <translation>启动 Muxora SSH 代理</translation>
+    </message>
+    <message>
+        <source>When you log in to the computer</source>
+        <translation>登录电脑时</translation>
+    </message>
+    <message>
+        <source>When ssh needs a key</source>
+        <translation>ssh 用到密钥时</translation>
+    </message>
+    <message>
+        <source>Could not change what starts when you log in to the computer.</source>
+        <translation>无法修改登录电脑时的启动项。</translation>
+    </message>
+    <message>
+        <source>ssh cannot start the Muxora SSH agent, as there are spaces in its path. It runs only once Muxora has started.</source>
+        <translation>Muxora SSH 代理的路径里有空格，ssh 无法启动它；只有启动过 Muxora 之后代理才会运行。</translation>
+    </message>
+    <message>
+        <source>The Muxora SSH agent does not start or stop.</source>
+        <translation>Muxora SSH 代理无法启动或停止。</translation>
     </message>
 </context>
 <context>
