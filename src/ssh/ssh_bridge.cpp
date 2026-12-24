@@ -1,11 +1,14 @@
 #include "ssh_bridge.hpp"
 
+#include "keys/agent_pipe.hpp"
 #include "local_socket.hpp"
 #include "ssh_loop.hpp"
 #include "x11/x11_greeting.hpp"
 #include "x11/x11_server.hpp"
 
 #include <QCoreApplication>
+#include <QDataStream>
+#include <QDeadlineTimer>
 #include <QHostAddress>
 #include <QNetworkInterface>
 #include <array>
@@ -17,6 +20,8 @@
 #else
 #include <poll.h>
 #endif
+
+using namespace Qt::StringLiterals;
 
 namespace muxora {
 namespace {
@@ -32,6 +37,29 @@ bool isThisComputer(QHostAddress address)
 
 constexpr int chunk = 64 * 1024;
 thread_local std::array<char, chunk> buffer; // Many bridges share few threads.
+
+// As ssh says it to an agent, see PROTOCOL.agent of OpenSSH. libssh does not
+// give away what the server has signed, so others could not believe it.
+bool tellOfServer(Socket::Handle agent, const QByteArray& session)
+{
+    QByteArray message, framed;
+    QDataStream(&message, QIODevice::WriteOnly) << quint8(27) << "session-bind@openssh.com"_ba << ""_ba << session << ""_ba << quint8(1);
+    QDataStream output(&framed, QIODevice::WriteOnly); // A temporary one would take the bytes for a text that ends at a zero.
+    output << message;
+    constexpr char agreed = 6;
+    char reply[5]; // With its length.
+    int got = 0;
+    if (writeSocket(agent, framed.constData(), int(framed.size())).bytes != framed.size())
+        return false;
+    for (const QDeadlineTimer latest(std::chrono::seconds(5)); got < int(sizeof reply) && !latest.hasExpired();) {
+        waitForSocket(agent, false, 1000);
+        const Moved moved = readSocket(agent, reply + got, int(sizeof reply) - got);
+        if (moved.over)
+            return false;
+        got += moved.bytes;
+    }
+    return got == int(sizeof reply) && reply[4] == agreed;
+}
 
 } // namespace
 
@@ -69,11 +97,17 @@ std::shared_ptr<SshBridge> SshBridge::fromServer(SshConnection& connection, ssh_
     return bridge;
 }
 
-std::shared_ptr<SshBridge> SshBridge::toAgent(SshConnection& connection, ssh_channel channel, const QString& path)
+std::shared_ptr<SshBridge> SshBridge::toAgent(SshConnection& connection, ssh_channel channel, const QString& path, const QByteArray& session)
 {
     std::shared_ptr<SshBridge> bridge(new SshBridge(connection, false, {}));
     bridge->step_ = Step::Open;
-    bridge->connect_ = [path](Connecting&) { return connectLocal(path); };
+    bridge->connect_ = [path, session](Connecting&) {
+        Socket agent = connectLocal(path);
+        // Else it would take the server for Muxora itself.
+        if (agent && path.contains(agentPipePrefix) && !tellOfServer(agent.get(), session))
+            return Socket();
+        return agent;
+    };
     bridge->useChannel(channel);
     return bridge;
 }

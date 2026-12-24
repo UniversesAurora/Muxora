@@ -126,6 +126,22 @@ private slots:
         QTRY_VERIFY(signedFor(*socket));
     }
 
+    void asksByTheRulesOfNow()
+    {
+        const auto socket = connected();
+        socket->write(request_);
+        QTRY_VERIFY(dialog());
+        const HWND first = dialog();
+        QString error;
+        QVERIFY2(JsonFile::write(directory_->filePath(u"settings.json"_s), R"({"ssh.agent.enabled": true, "ssh.agent.approval": "always"})", &error), qPrintable(error));
+        QTRY_VERIFY(dialog() && dialog() != first);
+        answer(true);
+        QTRY_VERIFY(signedFor(*socket));
+        socket->readAll();
+        socket->write(request_);
+        QTRY_VERIFY(dialog());
+    }
+
     void asksAgainOnceLocked()
     {
         const auto socket = connected();

@@ -59,7 +59,14 @@ class Agent : public QObject {
 public:
     explicit Agent(const QString& userDirectory) : vault_(userDirectory) {}
 
-    void follow(const QJsonObject& settings) { approvals_.follow(settings); }
+    void follow(const QJsonObject& settings)
+    {
+        if (!approvals_.follow(settings))
+            return;
+        dialog_.reset(); // It asks by the old rules.
+        settle({});
+    }
+    void setKnowsLock(bool knows) { approvals_.setKnowsLock(knows); }
     void locked() { approvals_.locked(); }
 
     void serve(QLocalSocket* socket)
@@ -89,7 +96,7 @@ private:
 
         [[nodiscard]] KeyApprovals::Use use() const
         {
-            return {wish.key.id, client.applicationPath, wish.forServer ? client.process : QString()};
+            return {wish.key.id, client.applicationPath, wish.server};
         }
     };
 
@@ -128,37 +135,42 @@ private:
         const QString program = request.client.applicationName.isEmpty() ? QCoreApplication::translate("Muxora", "A program") : request.client.applicationName;
         const QString name = request.wish.key.name;
         QStringList text{purposeText(request.wish.purpose)};
-        if (request.wish.forServer)
-            text = {QCoreApplication::translate("Muxora", "The server that %1 is connected to asks for it, as ForwardAgent is on for this server.").arg(request.client.name)};
+        if (!request.wish.server.isEmpty())
+            text.prepend(QCoreApplication::translate("Muxora", "The server that %1 is connected to asks for it, as ForwardAgent is on for this server.").arg(request.client.name));
         if (!request.client.applicationPath.isEmpty())
             text << request.client.applicationPath;
         text << approvals_.meaning(request.use());
         text.removeAll(QString());
         dialog_ = std::make_unique<ApprovalDialog>(
-            request.wish.forServer ? QCoreApplication::translate("Muxora", "Allow a server to use the key “%1”?").arg(name)
-                                   : QCoreApplication::translate("Muxora", "Allow %1 to use the key “%2”?").arg(program, name),
+            request.wish.server.isEmpty() ? QCoreApplication::translate("Muxora", "Allow %1 to use the key “%2”?").arg(program, name)
+                                          : QCoreApplication::translate("Muxora", "Allow a server to use the key “%1”?").arg(name),
             text.join(u"\n\n"_s), approvals_.offer(request.use()), [this](bool allowed, bool allPrograms) { answered(allowed, allPrograms); });
     }
 
     void answered(bool allowed, bool allPrograms)
     {
         dialog_.reset();
-        std::vector<Request> settled{waiting_.front()};
+        const Request request = waiting_.front();
         waiting_.pop_front();
-        const auto now = QDateTime::currentDateTimeUtc();
         if (allowed) {
-            approvals_.allow(settled.front().use(), now, allPrograms);
-            sign(settled.front());
-            // The others that this was about too.
-            const auto rest = std::ranges::stable_partition(waiting_, [&](const Request& request) { return !approvals_.allows(request.use(), now); });
-            for (const Request& request : rest) {
-                sign(request);
-                settled.push_back(request);
-            }
-            waiting_.erase(rest.begin(), rest.end());
+            approvals_.allow(request.use(), QDateTime::currentDateTimeUtc(), allPrograms);
+            sign(request);
         } else {
-            send(settled.front().socket, AgentConnection::failure());
+            send(request.socket, AgentConnection::failure());
         }
+        settle({request});
+    }
+
+    // Goes on with those that are answered, and all that are allowed now.
+    void settle(std::vector<Request> settled)
+    {
+        const auto now = QDateTime::currentDateTimeUtc();
+        const auto allowed = std::ranges::stable_partition(waiting_, [&](const Request& request) { return !approvals_.allows(request.use(), now); });
+        for (const Request& request : allowed) {
+            sign(request);
+            settled.push_back(request);
+        }
+        waiting_.erase(allowed.begin(), allowed.end());
         for (const Request& request : settled)
             receive(request.socket, request.connection);
         askNext();
@@ -179,9 +191,9 @@ private:
         const QString program = request.client.name.isEmpty() ? QCoreApplication::translate("Muxora", "A program") : request.client.name;
         QString title = QCoreApplication::translate("Muxora", "%1 used the key “%2”").arg(program, key.name);
         QString text = purposeText(request.wish.purpose);
-        if (request.wish.forServer) {
+        if (!request.wish.server.isEmpty()) {
             title = QCoreApplication::translate("Muxora", "A server used the key “%1”").arg(key.name);
-            text = QCoreApplication::translate("Muxora", "%1 lets it do so, as ForwardAgent is on for this server.").arg(program);
+            text.prepend(QCoreApplication::translate("Muxora", "%1 lets it do so, as ForwardAgent is on for this server.").arg(program) + u'\n');
         }
         // One at a time for each key: some programs log in again and again.
         showSystemNotification({.title = title, .text = text, .window = {}, .pane = key.id}, [] {});
@@ -260,8 +272,7 @@ int main(int argc, char** argv)
     installLanguage(app, settings["workbench.language"_L1].toString());
     Agent agent(userDirectory);
     agent.follow(settings);
-    if (!callWhenLocked([&agent] { agent.locked(); }))
-        qWarning("Could not learn when the screen is locked.");
+    agent.setKnowsLock(callWhenLocked([&agent] { agent.locked(); }));
     QLocalServer server, quit;
     server.setSocketOptions(QLocalServer::UserAccessOption);
     quit.setSocketOptions(QLocalServer::UserAccessOption);

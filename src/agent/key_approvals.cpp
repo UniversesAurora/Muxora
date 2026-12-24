@@ -17,25 +17,26 @@ QString choice(const QJsonObject& settings, QLatin1StringView name, std::initial
 
 } // namespace
 
-void KeyApprovals::follow(const QJsonObject& settings)
+bool KeyApprovals::follow(const QJsonObject& settings)
 {
     const QString ask = choice(settings, askSetting, {forApplication, forKey, always, never});
     const QString duration = choice(settings, durationSetting, {untilLock, hours8, hours24, untilLogout});
     if (ask == ask_ && duration == duration_)
-        return;
+        return false;
     ask_ = ask;
     duration_ = duration;
     until_.clear();
+    return true;
 }
 
 QString KeyApprovals::nameOf(const Use& use) const
 {
     const QString key = use.key.toString();
-    if (ask_ == always)
+    if (!remembers())
         return {};
     // Which server that is, is not known, so it is this connection only.
-    if (!use.connection.isEmpty())
-        return key + u"server"_s + use.connection;
+    if (!use.server.isEmpty())
+        return key + u"server"_s + QString::fromLatin1(use.server.toHex());
     if (ask_ == forKey)
         return key;
     return use.application.isEmpty() ? QString() : key + use.application;
@@ -77,7 +78,7 @@ QString KeyApprovals::meaning(const Use& use) const
 {
     if (nameOf(use).isEmpty())
         return {};
-    const QString text = !use.connection.isEmpty() ? QCoreApplication::translate("Muxora", "If you allow it, you are not asked again about this server and this key %1, or until it disconnects.")
+    const QString text = !use.server.isEmpty() ? QCoreApplication::translate("Muxora", "If you allow it, you are not asked again about this server and this key %1, or until it disconnects.")
         : ask_ == forKey                           ? QCoreApplication::translate("Muxora", "If you allow it, you are not asked again about this key %1, whatever program uses it.")
                                                    : QCoreApplication::translate("Muxora", "If you allow it, you are not asked again about this program and this key %1.");
     return text.arg(duration());

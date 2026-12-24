@@ -165,7 +165,10 @@ private slots:
         QTest::addColumn<QByteArray>("data");
         QTest::addColumn<AgentConnection::Purpose>("purpose");
         const auto signature = [](const QByteArray& use) { return "SSHSIG" + frame(use) + frame({}) + frame("sha512") + frame("hash"); };
-        QTest::newRow("login") << message << AgentConnection::Purpose::Login;
+        const QByteArray login = frame("session") + '\x32' + frame("user") + frame("ssh-connection");
+        QTest::newRow("login") << login + frame("publickey") + '\1' << AgentConnection::Purpose::Login;
+        QTest::newRow("login of OpenSSH") << login + frame("publickey-hostbound-v00@openssh.com") + '\1' << AgentConnection::Purpose::Login;
+        QTest::newRow("anything") << message << AgentConnection::Purpose::Other;
         QTest::newRow("git") << signature("git") << AgentConnection::Purpose::Git;
         QTest::newRow("file") << signature("file") << AgentConnection::Purpose::Other;
         QTest::newRow("cut off") << "SSHSIG"_ba << AgentConnection::Purpose::Other;
@@ -186,7 +189,7 @@ private slots:
         QVERIFY(wish);
         QCOMPARE(wish->key.id, id);
         QCOMPARE(wish->purpose, purpose);
-        QVERIFY(!wish->forServer);
+        QCOMPARE(wish->server, "");
     }
 
     void knowsWhenAServerAsks()
@@ -198,15 +201,17 @@ private slots:
         const auto key = SshKey::generate(SshKey::Algorithm::Ed25519, {}, {});
         QVERIFY(!vault.add(u"key"_s, key, &error).isNull());
         AgentConnection connection(vault);
-        const auto bind = [&](char forwarding) {
-            return std::get<QByteArray>(connection.take(QByteArray(1, 27) + frame("session-bind@openssh.com") + frame("host") + frame("session") + frame("signature") + QByteArray(1, forwarding)));
+        const auto bind = [&](char forwarding, const QByteArray& session) {
+            return std::get<QByteArray>(connection.take(QByteArray(1, 27) + frame("session-bind@openssh.com") + frame("host") + frame(session) + frame("signature") + QByteArray(1, forwarding)));
         };
-        const auto forServer = [&] { return std::get<AgentConnection::Wish>(connection.take(request(key))).forServer; };
-        QCOMPARE(bind(0), QByteArray(1, 6));
-        QVERIFY(!forServer());
-        QCOMPARE(bind(1), QByteArray(1, 6));
-        QCOMPARE(bind(0), QByteArray(1, 6)); // Now that comes from the server.
-        QVERIFY(forServer());
+        const auto server = [&] { return std::get<AgentConnection::Wish>(connection.take(request(key))).server; };
+        QCOMPARE(bind(0, "here"), QByteArray(1, 6));
+        QCOMPARE(server(), "");
+        QCOMPARE(bind(1, "server"), QByteArray(1, 6));
+        // Now that comes from the server.
+        QCOMPARE(bind(0, "next"), QByteArray(1, 6));
+        QCOMPARE(bind(1, "allowed"), QByteArray(1, 6));
+        QCOMPARE(server(), "server");
     }
 
     // Who else may use a key once the user has allowed one program to.
@@ -227,7 +232,7 @@ private slots:
         const QUuid key = QUuid::createUuid();
         const std::pair<QChar, KeyApprovals::Use> uses[] = {
             {u'a', {key, u"terminal"_s, {}}},      {u'b', {key, u"editor"_s, {}}}, {u'c', {QUuid::createUuid(), u"terminal"_s, {}}},
-            {u's', {key, u"terminal"_s, u"1"_s}}, {u't', {key, u"terminal"_s, u"2"_s}}};
+            {u's', {key, u"terminal"_s, "1"}}, {u't', {key, u"terminal"_s, "2"}}};
         const auto now = QDateTime::currentDateTimeUtc();
         const auto letters = [&](const KeyApprovals& approvals) {
             QString result;
@@ -257,10 +262,21 @@ private slots:
         QCOMPARE(letters(approvals), allowed.isEmpty() ? QString() : allowed + u's');
     }
 
+    void alwaysAsksForWhatItDoesNotKnow_data()
+    {
+        QTest::addColumn<QString>("application");
+        QTest::addColumn<bool>("knowsLock");
+        QTest::newRow("program") << QString() << true;
+        QTest::newRow("lock") << u"terminal"_s << false;
+    }
     void alwaysAsksForWhatItDoesNotKnow()
     {
+        QFETCH(QString, application);
+        QFETCH(bool, knowsLock);
         KeyApprovals approvals;
-        const KeyApprovals::Use use{QUuid::createUuid(), {}, {}};
+        approvals.setKnowsLock(knowsLock);
+        const KeyApprovals::Use use{QUuid::createUuid(), application, {}};
+        QCOMPARE(approvals.meaning(use), QString());
         approvals.allow(use, QDateTime::currentDateTimeUtc());
         QVERIFY(!approvals.allows(use, QDateTime::currentDateTimeUtc()));
     }

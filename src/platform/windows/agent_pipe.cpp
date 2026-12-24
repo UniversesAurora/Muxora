@@ -1,4 +1,5 @@
 #include "agent/agent.hpp"
+#include "keys/agent_pipe.hpp"
 
 #include "handles.hpp"
 
@@ -21,7 +22,7 @@ QString agentPipeName(const QString& userDirectory)
     if (!GetTokenInformation(GetCurrentProcessToken(), TokenUser, user, sizeof user, &size)
         || !ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(user)->User.Sid, &sid))
         return {};
-    const QString name = QStringLiteral("muxora-agent-") + QString::fromWCharArray(sid);
+    const QString name = agentPipePrefix + QString::fromWCharArray(sid);
     LocalFree(sid);
     // A path itself may be too long for the name of a pipe.
     const QString directory = QDir::cleanPath(QDir(userDirectory).absolutePath()).toLower();
@@ -87,7 +88,7 @@ AgentClient agentClient(qintptr pipe)
     Program program = programOf(process);
     if (program.path.isEmpty())
         return {};
-    AgentClient client{QFileInfo(program.path).completeBaseName(), QStringLiteral("%1-%2").arg(process).arg(program.started), {}, {}};
+    AgentClient client{QFileInfo(program.path).completeBaseName(), {}, {}};
     // The closest one with windows; without any, the one that began it all.
     const QHash<DWORD, DWORD> parentOf = parents();
     while (!hasWindows(program.path)) {

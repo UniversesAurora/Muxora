@@ -8,6 +8,7 @@
 
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
+#include <QUuid>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -153,6 +154,7 @@ private:
     std::atomic<bool> runsCommands_ = true;
     std::vector<SshForward> fromServer_;
     Lends lends_;
+    const QByteArray agentSession_ = QUuid::createUuid().toRfc4122(); // libssh does not tell the real one.
     bool lent_ = false;
     QDeadlineTimer x11Until_{QDeadlineTimer::Forever};
     std::shared_ptr<X11Server> x11_; // Once a program has used it.

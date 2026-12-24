@@ -21,8 +21,10 @@ public:
     // Connects from here to somewhere for whoever is at the channel.
     [[nodiscard]] static std::shared_ptr<SshBridge> fromServer(SshConnection& connection, ssh_channel channel,
                                                                const SshRoute& route);
-    // To the agent of this computer that listens at the path.
-    [[nodiscard]] static std::shared_ptr<SshBridge> toAgent(SshConnection& connection, ssh_channel channel, const QString& path);
+    // To the agent of this computer that listens at the path. That of Muxora
+    // is told that a server asks, and by the session which ones are the same.
+    [[nodiscard]] static std::shared_ptr<SshBridge> toAgent(SshConnection& connection, ssh_channel channel, const QString& path,
+                                                            const QByteArray& session);
     // To the X server of this computer, for a program that names the cookie.
     [[nodiscard]] static std::shared_ptr<SshBridge> toX11(SshConnection& connection, ssh_channel channel, const QByteArray& cookie,
                                                           bool trusted);

@@ -40,7 +40,6 @@
   {"file": "src/platform/windows/login_command.cpp", "text": "Muxora SSH agent", "count": 1, "reason": "Name of a value in the registry, the same in every language."},
   {"file": "src/platform/windows/approval_dialog.cpp", "text": "Muxora", "count": 1, "reason": "Product name."},
   {"file": "src/platform/windows/approval_dialog.cpp", "text": "Could not ask the user: %08lx", "count": 1, "reason": "Diagnostic log message, not a UI label."},
-  {"file": "src/agent/main.cpp", "text": "Could not learn when the screen is locked.", "count": 1, "reason": "Diagnostic log message, not a UI label."},
   {"file": "src/platform/windows/system_notifications.cpp", "text": "Muxora", "count": 2, "reason": "Product name."},
   {"file": "src/platform/windows/system_notifications.cpp", "text": "<toast><visual><binding template=\"ToastGeneric\"><text>", "count": 1, "reason": "XML for Windows, not a UI label."},
   {"file": "src/platform/windows/system_notifications.cpp", "text": "Could not show a notification: %ls", "count": 1, "reason": "Diagnostic log message, not a UI label."},

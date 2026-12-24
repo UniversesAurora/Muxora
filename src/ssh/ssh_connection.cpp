@@ -678,7 +678,7 @@ void SshConnection::takeForwardedClients()
         if (!connection->lent_ || connection->lends_.agent.isEmpty())
             return nullptr;
         const ssh_channel channel = ssh_channel_new(session);
-        connection->join(SshBridge::toAgent(*connection, channel, connection->lends_.agent));
+        connection->join(SshBridge::toAgent(*connection, channel, connection->lends_.agent, connection->agentSession_));
         return channel;
     };
     callbacks_.channel_open_request_x11_function = [](ssh_session session, const char*, int, void* self) -> ssh_channel {

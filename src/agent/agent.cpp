@@ -10,6 +10,7 @@ namespace muxora {
 namespace {
 
 // Of the protocol: draft-ietf-sshm-ssh-agent.
+constexpr char UserAuthRequest = 50; // Of RFC 4252.
 constexpr char Failure = 5, Success = 6, RequestIdentities = 11, IdentitiesAnswer = 12, SignRequest = 13, SignResponse = 14, Extension = 27;
 constexpr quint32 RsaSha256 = 2, RsaSha512 = 4;
 
@@ -104,12 +105,20 @@ QByteArray blob(const SshPublicKey& key)
 
 AgentConnection::Purpose purposeOf(QByteArrayView data)
 {
+    using enum AgentConnection::Purpose;
     constexpr QByteArrayView signature = "SSHSIG"; // As in PROTOCOL.sshsig of OpenSSH, for what is signed.
-    if (!data.startsWith(signature))
-        return AgentConnection::Purpose::Login;
-    QByteArrayView use;
-    data.slice(signature.size());
-    return takeField(data, use) && use == "git" ? AgentConnection::Purpose::Git : AgentConnection::Purpose::Other;
+    if (data.startsWith(signature)) {
+        QByteArrayView use;
+        data.slice(signature.size());
+        return takeField(data, use) && use == "git" ? Git : Other;
+    }
+    // RFC 4252, section 7: a session and what is sent to its server.
+    QByteArrayView session, user, service, method;
+    if (!takeField(data, session) || !data.startsWith(UserAuthRequest))
+        return Other;
+    data.slice(1);
+    return takeField(data, user) && takeField(data, service) && service == "ssh-connection" && takeField(data, method)
+            && method.startsWith("publickey") ? Login : Other;
 }
 
 } // namespace
@@ -136,12 +145,14 @@ std::variant<QByteArray, AgentConnection::Wish> AgentConnection::take(QByteArray
     }
     if (request.front() == Extension) {
         request.slice(1);
-        QByteArrayView name;
-        if (!takeField(request, name) || name != "session-bind@openssh.com" || request.isEmpty())
+        QByteArrayView name, hostKey, session, signature;
+        if (!takeField(request, name) || name != "session-bind@openssh.com" || !takeField(request, hostKey)
+            || !takeField(request, session) || session.isEmpty() || !takeField(request, signature) || request.size() != 1)
             return failure();
         // ssh says so before it lets a server ask, which cannot take it back.
-        // The rest would prove which server that is.
-        forServer_ |= request.back() != 0;
+        // The signature would prove which server that is.
+        if (request.front() != 0 && server_.isEmpty())
+            server_ = session.toByteArray();
         return QByteArray(1, Success);
     }
     if (request.front() != SignRequest)
@@ -152,7 +163,7 @@ std::variant<QByteArray, AgentConnection::Wish> AgentConnection::take(QByteArray
         return failure();
     for (const auto& entry : vault_.list().entries) {
         if (!entry.needsPassphrase && blob(entry.key) == publicKey)
-            return Wish{entry, purposeOf(data), forServer_, data.toByteArray(), qFromBigEndian<quint32>(request.data())};
+            return Wish{entry, purposeOf(data), server_, data.toByteArray(), qFromBigEndian<quint32>(request.data())};
     }
     return failure();
 }

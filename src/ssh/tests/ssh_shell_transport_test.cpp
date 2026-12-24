@@ -895,19 +895,44 @@ private slots:
         QVERIFY(client.output().contains("done"));
     }
 
+    void lendsTheAgent_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("told"); // That a server asks.
+        QTest::newRow("another") << u"muxora-test-"_s << false;
+        QTest::newRow("of Muxora") << u"muxora-agent-test-"_s << true;
+    }
     void lendsTheAgent()
     {
+        QFETCH(QString, name);
+        QFETCH(bool, told);
         serve({"secret"});
         QLocalServer agent;
-        QVERIFY(agent.listen(u"muxora-test-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY(agent.listen(name + QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QByteArrayList messages;
         connect(&agent, &QLocalServer::newConnection, this, [&] {
             QLocalSocket* socket = agent.nextPendingConnection();
-            connect(socket, &QLocalSocket::readyRead, this, [socket] { socket->write(socket->readAll() + " world"); });
+            const auto answer = [&, socket] {
+                if (!socket->bytesAvailable())
+                    return;
+                messages << socket->readAll();
+                const bool first = messages.last().contains("session-bind@openssh.com");
+                socket->write(first ? QByteArray::fromHex("0000000106") : messages.last() + " world");
+            };
+            connect(socket, &QLocalSocket::readyRead, this, answer);
+            answer(); // Some may be there already.
         });
         configure("ForwardAgent " + agent.fullServerName().replace(u'\\', u'/').toUtf8());
         Client client(target(), {yes, {{u"secret"_s}}});
         client.transport().write("agent\r");
         QTRY_VERIFY(client.output().contains("answer hello world"));
+        client.transport().write("agent\r");
+        QTRY_COMPARE(client.output().count("answer hello world"), 2);
+        QCOMPARE(messages.size(), told ? 4 : 2);
+        if (told) {
+            QVERIFY(messages.first().endsWith('\1'));
+            QCOMPARE(messages.at(2), messages.first()); // It is the same server.
+        }
     }
 
     // The program on the server names what it was told, and the X server gets

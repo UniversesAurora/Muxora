@@ -14,7 +14,7 @@ public:
     struct Wish {
         KeyVault::Entry key;
         Purpose purpose;
-        bool forServer; // ssh only passed on what a server asked for.
+        QByteArray server; // The session of the server that asked, through ssh; empty for a program here.
         QByteArray data;
         quint32 flags;
     };
@@ -28,7 +28,7 @@ public:
 
 private:
     const KeyVault& vault_;
-    bool forServer_ = false;
+    QByteArray server_; // As in a wish.
 };
 
 // Of the current user, for the keys in this directory.
@@ -36,7 +36,6 @@ private:
 // Who is at the other end of a pipe. All of it is empty when it is gone.
 struct AgentClient {
     QString name;
-    QString process; // This one, and no later one with the same number.
     // What the user knows it by, such as the terminal or the editor it runs in.
     QString applicationName;
     QString applicationPath;
