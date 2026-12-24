@@ -179,9 +179,8 @@ vec3 dispersed(vec2 p, vec2 offset, float level)
 
 vec3 faceTone(vec3 color)
 {
-    float most = faceStyle.y;
-    if (most < 0.9999)
-        color *= most / max(most + (1.0 - most) * max(dot(color, luma), 0.0), small);
+    // The brighter, the more is held back: white comes out as faceStyle.y.
+    color *= 1.0 - (1.0 - faceStyle.y) * saturate(dot(color, luma));
     return apply(face, color);
 }
 
@@ -243,17 +242,25 @@ float ringOpacity(float coverage)
     return ring.w * band * mix(1.0, coverage, rimStyle.y);
 }
 
-// The outline darkens at the sides, less towards the top and the bottom...
+// Gives the light of a lobe its curve: even at an amount of 0.5.
+float shaped(float value, float amount)
+{
+    return value / max((1.0 - value) * (1.0 / amount - 2.0) + 1.0, 1e-4);
+}
+
+// The outline darkens at the sides, less towards the top and the bottom,
+// where the lobes of both sides add up...
 float rimOpacity(float distance, float width, vec2 normal, float coverage)
 {
     if (rim.w <= 0.0)
         return 0.0;
     float envelope = saturate(-(distance + rimStyle.x) / width + 0.5) * (1.0 - coverage);
-    float lobe = saturate((abs(normal.x) - rim.y) / max(1.0 - rim.y, small));
-    return envelope * pow(lobe, 1.0 + rim.x);
+    float lobes = (max(normal.x - rim.y, 0.0) + max(-normal.x - rim.y, 0.0)) / max(1.0 - rim.y, small);
+    return envelope * shaped(saturate(lobes), rim.x);
 }
 
-// ...where the light falls on it: a sharp line and a soft glow below it.
+// ...where the light falls on it: a sharp line and a soft glow below it. They
+// add up to more than the highlight alone, as they do in macOS.
 float lobe(float depth, float width, float height, float cosine, float facing, float amount, bool sharp)
 {
     if (height <= 0.0)
@@ -262,14 +269,14 @@ float lobe(float depth, float width, float height, float cosine, float facing, f
     float radial = sharp ? 1.0 - 0.75 * t : 1.0 - t;
     float edges = saturate(depth / width + 0.5) * saturate((height - depth) / width + 0.5);
     float value = radial * edges * saturate((facing - cosine) / max(1.0 - cosine, 1e-4));
-    return value / max((1.0 - value) * (1.0 / amount - 2.0) + 1.0, 1e-4);
+    return shaped(value, amount);
 }
 
 float highlightOpacity(float distance, float width, vec2 normal)
 {
     float facing = abs(normal.y);
-    return saturate(lobe(-distance, width, highlight.x, highlight.y, facing, 0.5, true)
-                    + lobe(-distance, width, highlight.z, highlight.w, facing, 0.075, false));
+    return lobe(-distance, width, highlight.x, highlight.y, facing, 0.5, true)
+         + lobe(-distance, width, highlight.z, highlight.w, facing, 0.075, false);
 }
 
 // Light under the pointer: an even square and a glare that burns out.
@@ -311,9 +318,11 @@ void main()
         // Outside the glass the line is made of what is behind it.
         vec4 there = textureLod(source, sourcePoint(position), 0.0);
         vec3 plain = straight(there);
-        vec3 toned = mix(plain, faceTone(plain), faceStyle.x * outline);
-        float darker = exp(2.0 * rim.z * outline);
-        vec3 full = (toned * (1.0 - color.a) + color.rgb) * darker;
+        // It takes on the tone of the glass, but only where that is darker.
+        vec3 toned = mix(plain, min(plain, faceTone(plain)), faceStyle.x * outline);
+        vec3 full = toned * (1.0 - color.a) + color.rgb;
+        full *= 1.0 + rim.z * outline * (3.0 - 2.0 * full);
+        float darker = 1.0 + 2.0 * rim.z * outline;
         float alpha = color.a + (1.0 - color.a) * outline;
         // Where nothing is, only the darkening is left.
         color = mix(vec4(color.rgb * darker, 1.0 - (1.0 - color.a) * darker),
@@ -323,11 +332,11 @@ void main()
         float bright = highlightOpacity(distance, width, here.yz);
         vec3 glass = straight(color);
         if (bright > 0.0)
-            glass = mix(glass, saturate(apply(highlightMatrix, glass)), bright);
+            glass = saturate(mix(glass, apply(highlightMatrix, glass), bright));
         if (lightStyle.x + lightStyle.y > 0.0)
             glass = mix(glass, lit(glass), coverage);
         // Nothing to brighten: as light over whatever shows through.
-        float light = bright * max(highlightMatrix[0].w, 0.0) * (1.0 - color.a);
+        float light = min(bright, 1.0) * max(highlightMatrix[0].w, 0.0) * (1.0 - color.a);
         color = vec4(glass * color.a + light, color.a + light);
     }
     fragColor = vec4(clamp(color.rgb, vec3(0.0), vec3(color.a)), color.a) * detail.z;

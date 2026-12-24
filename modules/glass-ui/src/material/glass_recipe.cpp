@@ -326,8 +326,8 @@ GlassRecipe activeRecipe(const GlassTraits& traits)
     return glass;
 }
 
-// Glass of a window that is not in use: no light from around it, flatter and
-// more even.
+// Glass of a window that is not in use: no light from around or on it, flatter
+// and more even.
 void deactivate(GlassRecipe& glass, const GlassTraits& traits)
 {
     const double large = ramp(traits.shortSide, 64, 160);
@@ -337,6 +337,7 @@ void deactivate(GlassRecipe& glass, const GlassTraits& traits)
     glass.rimAmount = 0.5;
     glass.rimBias = -0.1875;
     glass.rimSpread = 120 * degrees;
+    glass.highlightHeight = 0;
     if (traits.material == Menu) {
         glass.blurRadius = std::lerp(6.0, 12.0, large);
         glass.blurOpacities = {1, 1, 5 / glass.blurRadius, 5 / glass.blurRadius};

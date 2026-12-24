@@ -59,25 +59,20 @@ ColorMatrix tintMatrix(const QColor& tint, bool dark)
         }
         return result;
     }
-    // A color: the glass below only moves along the tint, not to other hues.
-    const float saturation = (highest - lowest) / highest;
-    const float gray = 1 - saturation;
-    std::array<float, 3> direction;
-    float square = 0;
-    float sum = 0;
-    for (size_t column = 0; column < 3; ++column) {
-        direction[column] = dark ? channels[column] : 1 - channels[column];
-        square += direction[column] * direction[column];
-        sum += direction[column];
-    }
+    // A color: only the luminance of the glass below counts. It moves between
+    // the tint itself and another shade of it, which is given in HSL.
+    const auto range = [](float lightness) { return 1 - std::abs(2 * lightness - 1); };
+    const float lightness = (highest + lowest) / 2;
+    const float shadeLightness = std::min(lightness * (dark ? 1.1f : 0.6f), 1.0f);
+    const float chroma = (dark ? 0.95f : 1.2f) * range(shadeLightness) / range(lightness);
+    const float tintLuma = dark ? 0.15f : 1.0f;
+    const float shadeLuma = dark ? 0.75f : 0.15f;
     for (size_t row = 0; row < 3; ++row) {
-        const float grayBias = channels[row] - (dark ? 0.0f : 0.5f);
-        const float projection = (dark ? 0.5f : 0.3f * (0.5f + 0.5f * channels[row])) / square;
+        const float shade = std::clamp(shadeLightness + chroma * (channels[row] - lightness), 0.0f, 1.0f);
+        const float gain = (shade - channels[row]) / (shadeLuma - tintLuma);
         for (size_t column = 0; column < 3; ++column)
-            result[row][column] = saturation * projection * direction[column];
-        result[row][row] += gray * 0.5f;
-        const float colorBias = dark ? channels[row] : channels[row] - sum * projection;
-        result[row][3] = saturation * colorBias + gray * grayBias;
+            result[row][column] = gain * float(luma[column]);
+        result[row][3] = channels[row] - gain * tintLuma;
     }
     return result;
 }

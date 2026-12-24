@@ -103,7 +103,13 @@ void GlassSurfaceMaterial::setLook(const GlassLook& look, double pixelRatio)
     uniforms.rimStyle = vector(glass.rimOffset, glass.ringMask, glass.lensAmount, glass.lensHeight);
     uniforms.highlight = vector(glass.highlightHeight, cosine(glass.highlightSpread),
                                 glass.highlightHeight * glass.highlightDiffusion, cosine(glass.highlightSpread * 0.65));
-    uniforms.highlightMatrix = glass.highlightMatrix;
+    // The highlight of macOS has 1.2 times the light of white. Without HDR too,
+    // where it only ends at white.
+    static const float gain = float(std::pow(1.2, 1 / 2.2));
+    for (size_t row = 0; row < glass.highlightMatrix.size(); ++row) {
+        for (size_t column = 0; column < glass.highlightMatrix[row].size(); ++column)
+            uniforms.highlightMatrix[row][column] = glass.highlightMatrix[row][column] * gain;
+    }
     const bool tinted = look.tint.alpha() > 0;
     uniforms.tint = tinted ? tintMatrix(look.tint, look.dark) : ColorMatrix{};
     uniforms.blank = blankGlass(glass, look.tint);
