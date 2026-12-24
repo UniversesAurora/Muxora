@@ -253,6 +253,16 @@ Moved writeSocket(Socket::Handle socket, const char* bytes, int size)
     return {std::max(count, 0), count < 0 && WSAGetLastError() != WSAEWOULDBLOCK};
 }
 
+// Windows only finds out how much that would be. With the 64 KB that it starts
+// with, a line with a delay of 50 ms would carry little more than 1 MB/s.
+void fitSendBuffer(Socket::Handle socket)
+{
+    ULONG ideal = 0;
+    DWORD size = 0;
+    if (WSAIoctl(socket, SIO_IDEAL_SEND_BACKLOG_QUERY, nullptr, 0, &ideal, sizeof(ideal), &size, nullptr, nullptr) == 0)
+        setsockopt(socket, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&ideal), sizeof(ideal));
+}
+
 void endWriting(Socket::Handle socket)
 {
     shutdown(socket, SD_SEND);

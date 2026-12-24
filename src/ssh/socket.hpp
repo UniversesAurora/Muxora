@@ -69,6 +69,9 @@ struct Moved {
 };
 [[nodiscard]] Moved readSocket(Socket::Handle socket, char* bytes, int size);
 [[nodiscard]] Moved writeSocket(Socket::Handle socket, const char* bytes, int size);
+// Lets as much be under way as the line can take now. To be called now and then
+// while a lot is written.
+void fitSendBuffer(Socket::Handle socket);
 // Nothing more is going to be written.
 void endWriting(Socket::Handle socket);
 // Whoever waits for it, on any thread, sees that it is over.

@@ -7,6 +7,7 @@
 #include "ssh_target.hpp"
 
 #include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -84,6 +85,8 @@ public:
     // Those of the configuration. From any thread.
     void stopForwards();
     [[nodiscard]] QString lastError() const;
+    // To be called often while a lot is sent.
+    void fitSendBuffer();
     // Repeats a call of libssh for as long as it returns `again`. Not on the loop.
     int wait(const std::function<int()>& call, int again, const std::stop_token& stop) const;
 
@@ -130,6 +133,7 @@ private:
     std::vector<std::shared_ptr<SshUser>> users_;
     std::vector<std::shared_ptr<SshUser>> joining_; // While the others take their turns.
     int shells_ = 0;
+    QElapsedTimer sendBufferFits_; // Since it was seen to.
     ssh_counter_struct received_{};
     uint64_t receivedBefore_ = 0; // At the last check.
     int unanswered_ = 0;

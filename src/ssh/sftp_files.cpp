@@ -334,6 +334,7 @@ public:
             const ssize_t sent = session.ready() ? sftp_aio_begin_write(handle_.file, from.data(), size, &aio) : SSH_ERROR;
             if (sent >= 0)
                 requests_.push_back(aio);
+            session.connection->fitSendBuffer();
             if (sent < 0 || session.late())
                 return session.failed(error);
             from = from.subspan(size_t(sent));

@@ -598,8 +598,17 @@ uint64_t SshConnection::arrived() const
     return received_.in_bytes + !ssh_is_connected(session_);
 }
 
+void SshConnection::fitSendBuffer()
+{
+    if (sendBufferFits_.isValid() && !sendBufferFits_.hasExpired(100))
+        return;
+    muxora::fitSendBuffer(Socket::Handle(ssh_get_fd(session_)));
+    sendBufferFits_.start();
+}
+
 QDeadlineTimer SshConnection::takeTurn()
 {
+    fitSendBuffer();
     size_t ended;
     do {
         std::ranges::move(joining_, std::back_inserter(users_));
