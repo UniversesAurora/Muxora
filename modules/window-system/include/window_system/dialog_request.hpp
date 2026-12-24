@@ -12,7 +12,9 @@ namespace window_system {
 
 // One input of a dialog. Values are QString for text and int for numbers.
 struct DialogField {
-    enum class Kind { Text, Password, Lines, Integer, Check, Choice }; // The value of a check box is a bool.
+    // The value of a check box is a bool. Keys records a shortcut, whose
+    // value is its portable text.
+    enum class Kind { Text, Password, Lines, Integer, Check, Choice, Keys };
     QString id;    // The key of its value; also its object name.
     QString label; // May hold a & mnemonic.
     Kind kind = Kind::Text;
@@ -46,6 +48,8 @@ struct DialogRequest {
     // What is wrong with them, shown beside the buttons. They cannot be
     // accepted until it is empty.
     std::function<QString(const QVariantMap& values)> problem;
+    // Shown there without a problem: worth knowing before accepting.
+    std::function<QString(const QVariantMap& values)> note;
     // Checked as the layout changes; the dialog closes once it returns false.
     std::function<bool()> applies;
     std::function<void(const QVariantMap& values)> accepted;

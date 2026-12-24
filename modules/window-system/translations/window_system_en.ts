@@ -115,6 +115,18 @@
         <translation>New tab</translation>
     </message>
     <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>File transfer</source>
+        <translation>File transfer</translation>
+    </message>
+    <message>
+        <source>SSH</source>
+        <translation>SSH</translation>
+    </message>
+    <message>
         <source>Temporary</source>
         <translation>Temporary</translation>
     </message>
@@ -1252,8 +1264,60 @@
         <translation>Category</translation>
     </message>
     <message>
+        <source>Add Shortcut…</source>
+        <translation>Add Shortcut…</translation>
+    </message>
+    <message>
+        <source>Edit Shortcut…</source>
+        <translation>Edit Shortcut…</translation>
+    </message>
+    <message>
+        <source>Remove Shortcut</source>
+        <translation>Remove Shortcut</translation>
+    </message>
+    <message>
+        <source>Search by Typing the Keys</source>
+        <translation>Search by Typing the Keys</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>More</translation>
+    </message>
+    <message>
+        <source>Open keybindings.json</source>
+        <translation>Open keybindings.json</translation>
+    </message>
+    <message>
+        <source>Show Default Shortcuts</source>
+        <translation>Show Default Shortcuts</translation>
+    </message>
+    <message>
         <source>Shortcut</source>
         <translation>Shortcut</translation>
+    </message>
+    <message>
+        <source>Another command has the same shortcut.</source>
+        <translation>Another command has the same shortcut.</translation>
+    </message>
+    <message>
+        <source>When</source>
+        <translation>When</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>Source</translation>
+    </message>
+    <message>
+        <source>Show Same Shortcuts</source>
+        <translation>Show Same Shortcuts</translation>
+    </message>
+    <message>
+        <source>Copy as JSON</source>
+        <translation>Copy as JSON</translation>
+    </message>
+    <message>
+        <source>Copy Command ID</source>
+        <translation>Copy Command ID</translation>
     </message>
     <message>
         <source>Run</source>
@@ -1540,68 +1604,12 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Delay before bringing an obscured window forward.</translation>
     </message>
     <message>
-        <source>Each command can have multiple bindings. A sequence may start with a combination and continue with letters, numbers, or other keys.</source>
-        <translation>Each command can have multiple bindings. A sequence may start with a combination and continue with letters, numbers, or other keys.</translation>
+        <source>The arguments are not valid JSON: %1</source>
+        <translation>The arguments are not valid JSON: %1</translation>
     </message>
     <message>
-        <source>Search commands, categories, command IDs, or shortcuts…</source>
-        <translation>Search commands, categories, command IDs, or shortcuts…</translation>
-    </message>
-    <message>
-        <source>Record keys to search</source>
-        <translation>Record keys to search</translation>
-    </message>
-    <message>
-        <source>Record keys to find bindings. Commands do not run while recording.</source>
-        <translation>Record keys to find bindings. Commands do not run while recording.</translation>
-    </message>
-    <message>
-        <source>Record shortcut to search</source>
-        <translation>Record shortcut to search</translation>
-    </message>
-    <message>
-        <source>Arguments</source>
-        <translation>Arguments</translation>
-    </message>
-    <message>
-        <source>Record a command shortcut</source>
-        <translation>Record a command shortcut</translation>
-    </message>
-    <message>
-        <source>Shortcut arguments JSON</source>
-        <translation>Shortcut arguments JSON</translation>
-    </message>
-    <message>
-        <source>Arguments (JSON object, optional)</source>
-        <translation>Arguments (JSON object, optional)</translation>
-    </message>
-    <message>
-        <source>Apply shortcut</source>
-        <translation>Apply shortcut</translation>
-    </message>
-    <message>
-        <source>Add binding</source>
-        <translation>Add binding</translation>
-    </message>
-    <message>
-        <source>Remove this binding</source>
-        <translation>Remove this binding</translation>
-    </message>
-    <message>
-        <source>No matching commands</source>
-        <translation>No matching commands</translation>
-    </message>
-    <message>
-        <source>runCommands is a regular command. Each binding defines its steps in its own args.commands array. Example: {&quot;commands&quot;:[&quot;host.newTab&quot;,{&quot;command&quot;:&quot;pane.split.right&quot;,&quot;args&quot;:{}}]}. The structure follows VS Code; each step&apos;s args currently accepts JSON objects only.</source>
-        <translation>runCommands is a regular command. Each binding defines its steps in its own args.commands array. Example: {&quot;commands&quot;:[&quot;host.newTab&quot;,{&quot;command&quot;:&quot;pane.split.right&quot;,&quot;args&quot;:{}}]}. The structure follows VS Code; each step&apos;s args currently accepts JSON objects only.</translation>
-    </message>
-    <message>
-        <source>Arguments must be a valid JSON object: %1</source>
-        <translation>Arguments must be a valid JSON object: %1</translation>
-    </message>
-    <message>
-        <source>The top level must be an object, not an array or another value</source>
-        <translation>The top level must be an object, not an array or another value</translation>
+        <source>The arguments must be a JSON object.</source>
+        <translation>The arguments must be a JSON object.</translation>
     </message>
     <message>
         <source>A command sequence requires a nonempty commands array and runs in order.</source>
@@ -1616,24 +1624,20 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Each command step&apos;s args must be a JSON object.</translation>
     </message>
     <message>
-        <source>This binding changed elsewhere. Select the command again before editing.</source>
-        <translation>This binding changed elsewhere. Select the command again before editing.</translation>
+        <source>This shortcut was changed elsewhere meanwhile.</source>
+        <translation>This shortcut was changed elsewhere meanwhile.</translation>
     </message>
     <message>
-        <source>This shortcut is already bound to: %1. Remove the other binding first.</source>
-        <translation>This shortcut is already bound to: %1. Remove the other binding first.</translation>
+        <source>The command has this shortcut already.</source>
+        <translation>The command has this shortcut already.</translation>
     </message>
     <message>
-        <source>This key sequence shares a prefix with: %1.</source>
-        <translation>This key sequence shares a prefix with: %1.</translation>
+        <source>Also used by: %1</source>
+        <translation>Also used by: %1</translation>
     </message>
     <message>
-        <source>Record keys and apply. Clear the keys and apply to remove this binding.</source>
-        <translation>Record keys and apply. Clear the keys and apply to remove this binding.</translation>
-    </message>
-    <message>
-        <source>Up to 4 key strokes, such as Ctrl+K, G, 1. Changes take effect immediately.</source>
-        <translation>Up to 4 key strokes, such as Ctrl+K, G, 1. Changes take effect immediately.</translation>
+        <source>Begins like the shortcut of: %1</source>
+        <translation>Begins like the shortcut of: %1</translation>
     </message>
     <message>
         <source>Toolbars</source>
@@ -3415,6 +3419,54 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Save</source>
         <translation>Save</translation>
+    </message>
+    <message>
+        <source>Type Shortcut</source>
+        <translation>Type Shortcut</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>None</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>Script</source>
+        <translation>Script</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>User</translation>
+    </message>
+    <message>
+        <source>All Commands</source>
+        <translation>All Commands</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>Changed</translation>
+    </message>
+    <message>
+        <source>Add Shortcut</source>
+        <translation>Add Shortcut</translation>
+    </message>
+    <message>
+        <source>Edit Shortcut</source>
+        <translation>Edit Shortcut</translation>
+    </message>
+    <message>
+        <source>Runs the commands listed in args.commands one after the other. Each is an ID, or an object with &quot;command&quot; and &quot;args&quot;.</source>
+        <translation>Runs the commands listed in args.commands one after the other. Each is an ID, or an object with &quot;command&quot; and &quot;args&quot;.</translation>
+    </message>
+    <message>
+        <source>Arguments (JSON)</source>
+        <translation>Arguments (JSON)</translation>
+    </message>
+    <message>
+        <source>Default Shortcuts</source>
+        <translation>Default Shortcuts</translation>
     </message>
 </context>
 </TS>

@@ -80,7 +80,7 @@ FocusScope {
                             // Text has room to be typed, and the whole row without a label;
                             // the rest is as wide as it needs.
                             readonly property real room: row.title ? Math.max(0.6 * row.width, row.width - row.titleWidth - 16 * root.unit) : row.width
-                            width: ["text", "password"].includes(field.kind) ? Math.round(row.title ? 0.6 * row.width : row.width)
+                            width: ["text", "password", "keys"].includes(field.kind) ? Math.round(row.title ? 0.6 * row.width : row.width)
                                 : Math.min(implicitWidth, room)
                             onReady: control => root.ready(control)
                         }
@@ -129,7 +129,7 @@ FocusScope {
         maximumLineCount: 2
         elide: Text.ElideRight
         wrapMode: Text.Wrap
-        text: root.dialog.problem
+        text: root.dialog.problem || root.dialog.note
         color: GlassTheme.secondaryLabel
         font: GlassTheme.fontOf(GlassTheme.Small)
     }

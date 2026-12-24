@@ -86,14 +86,6 @@ QKeySequence parseSequence(const QString& value)
     return sequence;
 }
 
-QString portableSequence(const QKeySequence& sequence)
-{
-    QStringList strokes;
-    for (int index = 0; index < sequence.count(); ++index)
-        strokes.append(QKeySequence(sequence[index]).toString(QKeySequence::PortableText).toLower());
-    return strokes.join(QLatin1Char(' '));
-}
-
 bool sameBinding(const CommandBinding& left, const CommandBinding& right)
 {
     return left.sequence == right.sequence && left.args == right.args && left.when == right.when;
@@ -312,10 +304,10 @@ bool UserPreferences::stageKeybindings(const window_system::CommandRegistry& com
     const auto appendRules = [&rules](const QString& id, const Bindings& defaults, const Bindings& effective) {
         if (sameBindings(defaults, effective)) return;
         for (const auto& binding : defaults)
-            rules.append(QJsonObject{{QStringLiteral("key"), portableSequence(binding.sequence)},
+            rules.append(QJsonObject{{QStringLiteral("key"), window_system::portableKeys(binding.sequence)},
                 {QStringLiteral("command"), QLatin1Char('-') + id}});
         for (const auto& binding : effective) {
-            QJsonObject rule{{QStringLiteral("key"), portableSequence(binding.sequence)}, {QStringLiteral("command"), id}};
+            QJsonObject rule{{QStringLiteral("key"), window_system::portableKeys(binding.sequence)}, {QStringLiteral("command"), id}};
             if (!binding.when.isEmpty()) rule.insert(QStringLiteral("when"), binding.when);
             if (!binding.args.isEmpty()) rule.insert(QStringLiteral("args"), QJsonObject::fromVariantMap(binding.args));
             rules.append(rule);

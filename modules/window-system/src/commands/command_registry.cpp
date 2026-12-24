@@ -85,6 +85,14 @@ std::optional<QString> normalizedWhen(const QString& when, QString* error)
     return std::get<WhenExpression>(parsed).normalized();
 }
 
+QString portableKeys(const QKeySequence& sequence)
+{
+    QStringList strokes;
+    for (int index = 0; index < sequence.count(); ++index)
+        strokes.append(QKeySequence(sequence[index]).toString(QKeySequence::PortableText).toLower());
+    return strokes.join(QLatin1Char(' '));
+}
+
 struct CommandRegistry::State {
     std::function<void()> catalogChanged;
     bool alive = true;

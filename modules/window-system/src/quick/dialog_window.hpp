@@ -27,10 +27,11 @@ class DialogWindow final : public QObject {
     Q_PROPERTY(bool resizable READ resizable CONSTANT)
     Q_PROPERTY(bool destructive READ destructive CONSTANT)
     // {id, label, kind ("text", "password", "lines", "integer", "check",
-    // "choice"), value, minimum, maximum, suffix, emptyText, choices, readOnly}
+    // "choice", "keys"), value, minimum, maximum, suffix, emptyText, choices, readOnly}
     Q_PROPERTY(QVariantList fields READ fields CONSTANT)
     Q_PROPERTY(bool acceptable READ acceptable NOTIFY valuesChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY valuesChanged)
+    Q_PROPERTY(QString note READ note NOTIFY valuesChanged)
     Q_PROPERTY(QString acceptText READ acceptText CONSTANT)
     Q_PROPERTY(QString cancelText READ cancelText CONSTANT)
     Q_PROPERTY(bool cancellable READ cancellable CONSTANT)
@@ -46,6 +47,7 @@ public:
     QVariantList fields() const { return fields_; }
     bool acceptable() const;
     QString problem() const;
+    QString note() const;
     QString acceptText() const;
     QString cancelText() const;
     bool cancellable() const { return request_.cancellable && !request_.required; }

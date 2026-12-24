@@ -1,174 +1,358 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
-import QtQuick.Layouts
+import QtQuick.Templates as T
+import GlassUi
 
-// The existing shortcuts page using the shared settings controls and style.
+// The keyboard shortcuts: categories on the left as in System Settings, one
+// line for each binding on the right as in the editor of VS Code. A double
+// click opens the binding in a dialog.
 FocusScope {
     id: root
     required property ShortcutsPageModel page
-    readonly property SettingsStyle style: page.style
-    readonly property real unit: style.unit
-    // The scroll bars draw with these; their defaults are the system's colors.
-    palette.mid: style.colors.border
-    palette.dark: style.colors.muted
-    palette.text: style.colors.text
-    Rectangle { anchors.fill: parent; color: root.style.colors.surface }
-    function syncSelection() {
-        commands.currentIndex = page.commandIndex
-        bindings.currentIndex = page.bindingIndex
-    }
-    Component.onCompleted: syncSelection()
-    Connections { target: root.page; function onChanged() { root.syncSelection() } }
+    readonly property real unit: GlassTheme.unit
+    readonly property bool narrow: width < 640 * unit
 
-    ColumnLayout {
+    function find(query: string) {
+        search.text = query
+        recording.checked = false
+    }
+    function selectTable() {
+        if (table.count === 0) return
+        if (table.currentIndex < 0) table.currentIndex = 0
+        table.forceActiveFocus(Qt.TabFocusReason)
+    }
+    Connections {
+        target: root.page
+        function onStored(row: int) {
+            table.currentIndex = row
+            table.showRow(row)
+        }
+    }
+    Keys.onPressed: event => {
+        event.accepted = event.matches(StandardKey.Find)
+        if (!event.accepted) return
+        recording.checked = false
+        search.forceActiveFocus(Qt.ShortcutFocusReason)
+        search.selectAll()
+    }
+
+    Rectangle {
         anchors.fill: parent
-        anchors.leftMargin: 24 * root.unit
-        anchors.rightMargin: 24 * root.unit
-        anchors.topMargin: 16 * root.unit
-        anchors.bottomMargin: 16 * root.unit
-        spacing: 10 * root.unit
-        Text {
-            text: qsTranslate("WindowSystem", "Keyboard shortcuts")
-            font: root.style.titleFont
-            color: root.style.colors.accent
+        color: GlassTheme.window
+    }
+
+    Rectangle {
+        id: sidebar
+        visible: !root.narrow
+        width: root.narrow ? 0 : 180 * root.unit
+        height: root.height
+        color: Window.active ? GlassTheme.sidebar : GlassTheme.inactiveSidebar
+        Rectangle {
+            x: parent.width - width
+            width: 1
+            height: parent.height
+            color: GlassTheme.ink(0.1)
         }
-        Text {
-            Layout.fillWidth: true
-            text: qsTranslate("WindowSystem", "Each command can have multiple bindings. A sequence may start with a combination and continue with letters, numbers, or other keys.")
-            font: root.style.font
-            color: root.style.colors.muted
-            wrapMode: Text.Wrap
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            SettingTextField {
-                id: search
-                objectName: "ShortcutSearch"
-                Layout.fillWidth: true
-                style: root.style
-                focus: true
-                placeholderText: qsTranslate("WindowSystem", "Search commands, categories, command IDs, or shortcuts…")
-                onTextChanged: root.page.search(text)
-            }
-            SettingButton {
-                id: recordSearch
-                objectName: "RecordShortcutSearch"
-                style: root.style
-                text: qsTranslate("WindowSystem", "Record keys to search")
-                toolTip: qsTranslate("WindowSystem", "Record keys to find bindings. Commands do not run while recording.")
-                checkable: true
-                onToggled: {
-                    if (checked) {
-                        searchCapture.sequence = ""
-                        searchCapture.forceActiveFocus()
-                    } else search.forceActiveFocus()
+        ListView {
+            id: categories
+            objectName: "ShortcutCategories"
+            anchors.fill: parent
+            anchors.margins: 10 * root.unit
+            clip: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
+            activeFocusOnTab: true
+            keyNavigationEnabled: false
+            model: root.page.categories
+            currentIndex: root.page.category
+            Keys.onUpPressed: root.page.category = Math.max(0, currentIndex - 1)
+            Keys.onDownPressed: root.page.category = Math.min(count - 1, currentIndex + 1)
+            T.ScrollBar.vertical: ScrollBar {}
+            delegate: ItemDelegate {
+                required property int index
+                required property var modelData
+                width: ListView.view.width
+                implicitHeight: 28 * root.unit
+                cornerRadius: 8 * root.unit
+                text: modelData.title
+                highlighted: ListView.isCurrentItem
+                onClicked: {
+                    categories.forceActiveFocus(Qt.MouseFocusReason)
+                    root.page.category = index
                 }
             }
         }
-        SettingKeySequenceField {
-            id: searchCapture
-            objectName: "ShortcutSearchCapture"
-            style: root.style
-            visible: recordSearch.checked
-            Accessible.name: qsTranslate("WindowSystem", "Record shortcut to search")
-            onEdited: search.text = sequence ? '"' + displayText + '"' : ""
-        }
-        SettingTable {
-            id: commands
-            objectName: "ShortcutCommands"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 80 * root.unit
-            style: root.style
-            columns: [
-                {title: qsTranslate("WindowSystem", "Command"), role: "title"},
-                {title: qsTranslate("WindowSystem", "Shortcut"), role: "shortcut", fit: true},
-                {title: qsTranslate("WindowSystem", "Category"), role: "category", fit: true}
-            ]
-            rows: root.page.commands
-            toolTipRole: "id"
-            onCurrentIndexChanged: root.page.selectCommand(currentIndex)
-            onActivated: capture.forceActiveFocus()
-        }
-        Text {
-            Layout.fillWidth: true
-            text: root.page.selectedTitle
-            font: root.style.font
-            color: root.style.colors.text
-            wrapMode: Text.Wrap
-        }
-        Text {
-            objectName: "ShortcutCommandHelp"
-            Layout.fillWidth: true
-            visible: text.length > 0
-            text: root.page.commandHelp
-            font: root.style.font
-            color: root.style.colors.muted
-            wrapMode: Text.Wrap
-        }
-        SettingTable {
-            id: bindings
-            objectName: "ShortcutBindings"
-            Layout.fillWidth: true
-            Layout.preferredHeight: 112 * root.unit
-            Layout.minimumHeight: 60 * root.unit
-            style: root.style
-            columns: [
-                {title: qsTranslate("WindowSystem", "Shortcut"), role: "shortcut", fit: true},
-                {title: qsTranslate("WindowSystem", "Arguments"), role: "arguments"}
-            ]
-            rows: root.page.bindings
-            onCurrentIndexChanged: root.page.selectBinding(currentIndex)
-        }
-        SettingKeySequenceField {
-            id: capture
-            objectName: "ShortcutCapture"
-            style: root.style
-            enabled: root.page.selected
-            sequence: root.page.sequence
-            Accessible.name: qsTranslate("WindowSystem", "Record a command shortcut")
-            onEdited: root.page.editSequence(sequence)
-        }
-        SettingTextArea {
-            objectName: "ShortcutArguments"
-            Layout.fillWidth: true
-            style: root.style
-            enabled: root.page.selected
-            text: root.page.arguments
-            placeholderText: root.page.argumentPlaceholder
-            Accessible.name: qsTranslate("WindowSystem", "Shortcut arguments JSON")
-            onTextChanged: root.page.editArguments(text)
-        }
-        Text {
-            objectName: "ShortcutDiagnostic"
-            Layout.fillWidth: true
-            text: root.page.diagnostic
-            font: root.style.font
-            color: root.style.colors.muted
-            wrapMode: Text.Wrap
-        }
-        RowLayout {
-            SettingButton {
-                objectName: "ApplyShortcut"
-                style: root.style
-                text: qsTranslate("WindowSystem", "Apply shortcut")
-                enabled: root.page.canApply
-                onClicked: root.page.apply()
+    }
+
+    Item {
+        id: content
+        x: sidebar.width
+        width: root.width - x
+        height: root.height
+
+        GlassBackdrop {
+            id: bar
+            width: parent.width
+            height: 52 * root.unit
+            Rectangle {
+                anchors.fill: parent
+                color: GlassTheme.window
             }
-            SettingButton {
+        }
+        Label {
+            objectName: "ShortcutsTitle"
+            x: 20 * root.unit
+            width: tools.x - x - 12 * root.unit
+            anchors.verticalCenter: tools.verticalCenter
+            text: root.page.categories[root.page.category]?.title ?? ""
+            elide: Text.ElideRight
+            font.pixelSize: 15 * root.unit
+            font.weight: Font.DemiBold
+            opacity: 0.83
+        }
+        component Tool: ToolButton {
+            ToolTip {
+                visible: parent.hovered
+                text: parent.Accessible.name
+            }
+        }
+        ToolGroup {
+            id: tools
+            anchors.right: options.left
+            anchors.rightMargin: 8 * root.unit
+            y: 8 * root.unit
+            backdrop: bar
+            Tool {
                 objectName: "AddShortcut"
-                style: root.style
-                text: qsTranslate("WindowSystem", "Add binding")
-                enabled: root.page.selected
-                onClicked: { root.page.startAdding(); capture.forceActiveFocus() }
+                icon.name: "add"
+                Accessible.name: qsTranslate("WindowSystem", "Add Shortcut…")
+                enabled: table.currentIndex >= 0
+                onClicked: root.page.add(table.currentIndex)
             }
-            SettingButton {
-                objectName: "ClearShortcut"
-                style: root.style
-                text: qsTranslate("WindowSystem", "Remove this binding")
-                enabled: root.page.canRemove
-                onClicked: root.page.remove()
+            Tool {
+                objectName: "EditShortcut"
+                separated: true
+                icon.name: "edit"
+                Accessible.name: qsTranslate("WindowSystem", "Edit Shortcut…")
+                enabled: table.currentIndex >= 0
+                onClicked: root.page.edit(table.currentIndex)
             }
+            Tool {
+                objectName: "RemoveShortcut"
+                separated: true
+                icon.name: "trash"
+                Accessible.name: qsTranslate("WindowSystem", "Remove Shortcut")
+                enabled: table.currentEntry?.bound ?? false
+                onClicked: root.page.remove(table.currentIndex)
+            }
+        }
+        ToolGroup {
+            id: options
+            anchors.right: field.left
+            anchors.rightMargin: 8 * root.unit
+            y: tools.y
+            backdrop: bar
+            Tool {
+                id: recording
+                objectName: "RecordShortcutSearch"
+                icon.name: "keyboard"
+                checkable: true
+                Accessible.name: qsTranslate("WindowSystem", "Search by Typing the Keys")
+                onToggled: {
+                    if (checked) {
+                        keys.sequence = ""
+                        keys.forceActiveFocus(Qt.OtherFocusReason)
+                    } else search.forceActiveFocus(Qt.OtherFocusReason)
+                }
+            }
+            Tool {
+                objectName: "ShortcutOptions"
+                separated: true
+                icon.name: "more"
+                Accessible.name: qsTranslate("WindowSystem", "More")
+                onClicked: more.popup(this, 0, height + 4 * root.unit)
+                Menu {
+                    id: more
+                    MenuItem {
+                        text: qsTranslate("WindowSystem", "Open keybindings.json")
+                        enabled: root.page.hasFile
+                        onTriggered: root.page.openFile()
+                    }
+                    MenuItem {
+                        text: qsTranslate("WindowSystem", "Show Default Shortcuts")
+                        onTriggered: root.page.showDefaults()
+                    }
+                }
+            }
+        }
+        Item {
+            id: field
+            anchors.right: parent.right
+            anchors.rightMargin: 12 * root.unit
+            y: tools.y + (tools.height - height) / 2
+            width: Math.max(110 * root.unit, Math.min(200 * root.unit, content.width - 320 * root.unit))
+            height: 28 * root.unit
+            SearchField {
+                id: search
+                objectName: "ShortcutSearch"
+                anchors.fill: parent
+                visible: !recording.checked
+                focus: true
+                // Of all, as nothing would tell what a category leaves out.
+                onTextChanged: {
+                    if (text !== "") root.page.category = 0
+                    root.page.search(text)
+                }
+                onAccepted: root.selectTable()
+                Keys.onDownPressed: root.selectTable()
+            }
+            KeyField {
+                id: keys
+                objectName: "ShortcutSearchCapture"
+                anchors.fill: parent
+                visible: recording.checked
+                cornerRadius: height / 2
+                Accessible.name: qsTranslate("WindowSystem", "Search by Typing the Keys")
+                onEdited: search.text = sequence ? '"' + displayText + '"' : ""
+                Keys.onEscapePressed: {
+                    recording.checked = false
+                    search.forceActiveFocus(Qt.OtherFocusReason)
+                }
+            }
+        }
+
+        Table {
+            id: table
+            objectName: "ShortcutTable"
+            y: bar.height
+            width: parent.width
+            height: parent.height - y
+            model: root.page
+            sortRole: root.page.sortRole
+            sortDescending: root.page.sortDescending
+            onSortRequested: (role, descending) => root.page.sort(role, descending)
+            onActivated: index => root.page.edit(index)
+            Keys.onDeletePressed: if (currentIndex >= 0) root.page.remove(currentIndex)
+            Keys.onUpPressed: event => {
+                event.accepted = currentIndex <= 0
+                if (event.accepted) search.forceActiveFocus(Qt.BacktabFocusReason)
+            }
+            columns: [
+                TableColumn {
+                    title: qsTranslate("WindowSystem", "Command")
+                    role: "title"
+                    width: 220
+                    minimumWidth: 100
+                    fills: true
+                    cell: TableCell {
+                        id: command
+                        trailing: Label {
+                            height: parent.height
+                            leftPadding: 8 * root.unit
+                            // As much as the title leaves.
+                            width: Math.min(implicitWidth, Math.max(0, command.width - command.label.implicitWidth))
+                            visible: text !== ""
+                            text: command.entry?.arguments ?? ""
+                            color: command.accented ? Qt.rgba(1, 1, 1, 0.75) : GlassTheme.secondaryLabel
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                    }
+                },
+                TableColumn {
+                    title: qsTranslate("WindowSystem", "Shortcut")
+                    role: "shortcut"
+                    width: 190
+                    minimumWidth: 80
+                    cell: TableCell {
+                        id: shortcut
+                        trailing: Symbol {
+                            visible: shortcut.entry?.clash ?? false
+                            y: (parent.height - height) / 2
+                            width: size + 6 * root.unit
+                            horizontalAlignment: Text.AlignRight
+                            name: "warning"
+                            filled: true
+                            size: 13 * root.unit
+                            color: shortcut.accented ? "white" : "#ff9500"
+                            Accessible.ignored: false
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: qsTranslate("WindowSystem", "Another command has the same shortcut.")
+                            MouseArea {
+                                id: over
+                                anchors.fill: parent
+                                acceptedButtons: Qt.NoButton
+                                hoverEnabled: true
+                            }
+                            ToolTip {
+                                visible: over.containsMouse
+                                text: parent.Accessible.name
+                            }
+                        }
+                    }
+                },
+                TableColumn {
+                    title: qsTranslate("WindowSystem", "When")
+                    role: "when"
+                    width: 150
+                    fills: true
+                    shown: content.width > 520 * root.unit
+                },
+                TableColumn {
+                    title: qsTranslate("WindowSystem", "Source")
+                    role: "source"
+                    width: 80
+                    shown: content.width > 400 * root.unit
+                }
+            ]
+            menu: Menu {
+                objectName: "ShortcutMenu"
+                MenuItem {
+                    objectName: "EditShortcutItem"
+                    text: qsTranslate("WindowSystem", "Edit Shortcut…")
+                    onTriggered: root.page.edit(table.currentIndex)
+                }
+                MenuItem {
+                    text: qsTranslate("WindowSystem", "Add Shortcut…")
+                    onTriggered: root.page.add(table.currentIndex)
+                }
+                MenuItem {
+                    text: qsTranslate("WindowSystem", "Remove Shortcut")
+                    enabled: table.currentEntry?.bound ?? false
+                    onTriggered: root.page.remove(table.currentIndex)
+                }
+                MenuItem {
+                    objectName: "ResetShortcutItem"
+                    text: qsTranslate("WindowSystem", "Reset to Default")
+                    enabled: table.currentEntry?.changed ?? false
+                    onTriggered: root.page.reset(table.currentIndex)
+                }
+                MenuSeparator {}
+                MenuItem {
+                    objectName: "SameShortcutItem"
+                    text: qsTranslate("WindowSystem", "Show Same Shortcuts")
+                    enabled: table.currentEntry?.bound ?? false
+                    onTriggered: root.find(root.page.sameKeys(table.currentIndex))
+                }
+                MenuSeparator {}
+                MenuItem {
+                    text: qsTranslate("WindowSystem", "Copy as JSON")
+                    enabled: table.currentEntry?.bound ?? false
+                    onTriggered: root.page.copyRule(table.currentIndex)
+                }
+                MenuItem {
+                    text: qsTranslate("WindowSystem", "Copy Command ID")
+                    onTriggered: root.page.copyCommand(table.currentIndex)
+                }
+            }
+        }
+        Label {
+            objectName: "ShortcutsNothingFound"
+            visible: table.count === 0
+            anchors.horizontalCenter: table.horizontalCenter
+            y: table.y + 48 * root.unit
+            text: qsTranslate("WindowSystem", "No Results")
+            color: GlassTheme.secondaryLabel
         }
     }
 }

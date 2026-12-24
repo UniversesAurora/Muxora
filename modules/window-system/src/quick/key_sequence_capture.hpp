@@ -8,7 +8,8 @@
 
 namespace window_system::quick {
 
-// Records a key sequence while focused.
+// Records a key sequence while focused. Tab goes on to the next control,
+// except within a sequence that has begun.
 // The workspace does not run shortcuts while it has the focus: it is marked
 // as a key capture (WindowManager checks the property).
 class KeySequenceCapture : public QQuickItem {

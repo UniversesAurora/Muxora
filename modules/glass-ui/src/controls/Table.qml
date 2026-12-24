@@ -12,6 +12,8 @@ FocusScope {
     property alias model: list.model
     property alias currentIndex: list.currentIndex
     readonly property alias count: list.count
+    // The selected row in the model.
+    readonly property var currentEntry: list.currentItem?.entry ?? null
     property string sortRole
     property bool sortDescending: false
     // For the row it is opened on, which is selected first.

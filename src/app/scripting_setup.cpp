@@ -133,6 +133,14 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
              },
              {QStringLiteral("tools"), QStringLiteral("Lua")},
              30});
+        // The shortcuts page offers it, too.
+        manager_->commands().add(
+            {QStringLiteral("preferences.openKeybindingsFile"),
+             QCoreApplication::translate("Muxora", "Open keyboard shortcuts (JSON)"),
+             QStringLiteral("tools"),
+             {},
+             {},
+             [self](const window_system::CommandContext &) { return self && self->openKeybindingsFile(); }});
         connect(manager_, &window_system::WindowManager::commandsChanged, this,
                 &AppScriptingSetup::stageBindings);
     }
@@ -289,6 +297,22 @@ bool AppScriptingSetup::flushKeybindings() {
         return true;
     }
     report(preferences_.diagnostic());
+    return false;
+}
+
+bool AppScriptingSetup::openKeybindingsFile() {
+    if (!flushKeybindings())
+        return false;
+    const auto path = preferences_.keybindingsPath();
+    // A new one explains itself.
+    if (!QFileInfo::exists(path) && !preferences_.saveKeybindings(manager_->commands())) {
+        report(preferences_.diagnostic());
+        return false;
+    }
+    keybindingsFile_.watch({path});
+    if (QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+        return true;
+    report(QCoreApplication::translate("Muxora", "Could not open %1.").arg(QDir::toNativeSeparators(path)));
     return false;
 }
 

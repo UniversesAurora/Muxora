@@ -115,6 +115,18 @@
         <translation>新建标签</translation>
     </message>
     <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>File transfer</source>
+        <translation>文件传输</translation>
+    </message>
+    <message>
+        <source>SSH</source>
+        <translation>SSH</translation>
+    </message>
+    <message>
         <source>Temporary</source>
         <translation>临时</translation>
     </message>
@@ -1249,8 +1261,60 @@
         <translation>分类</translation>
     </message>
     <message>
+        <source>Add Shortcut…</source>
+        <translation>添加快捷键…</translation>
+    </message>
+    <message>
+        <source>Edit Shortcut…</source>
+        <translation>修改快捷键…</translation>
+    </message>
+    <message>
+        <source>Remove Shortcut</source>
+        <translation>移除快捷键</translation>
+    </message>
+    <message>
+        <source>Search by Typing the Keys</source>
+        <translation>按下按键来搜索</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>更多</translation>
+    </message>
+    <message>
+        <source>Open keybindings.json</source>
+        <translation>打开 keybindings.json</translation>
+    </message>
+    <message>
+        <source>Show Default Shortcuts</source>
+        <translation>显示默认快捷键</translation>
+    </message>
+    <message>
         <source>Shortcut</source>
         <translation>快捷键</translation>
+    </message>
+    <message>
+        <source>Another command has the same shortcut.</source>
+        <translation>另一个命令也用了这个快捷键。</translation>
+    </message>
+    <message>
+        <source>When</source>
+        <translation>条件</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Show Same Shortcuts</source>
+        <translation>显示相同的快捷键</translation>
+    </message>
+    <message>
+        <source>Copy as JSON</source>
+        <translation>复制为 JSON</translation>
+    </message>
+    <message>
+        <source>Copy Command ID</source>
+        <translation>复制命令 ID</translation>
     </message>
     <message>
         <source>Run</source>
@@ -1534,68 +1598,12 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>显示被遮挡窗口前的等待时间。</translation>
     </message>
     <message>
-        <source>Each command can have multiple bindings. A sequence may start with a combination and continue with letters, numbers, or other keys.</source>
-        <translation>每个命令可绑定多组按键。序列支持组合键后接字母、数字或其他按键。</translation>
+        <source>The arguments are not valid JSON: %1</source>
+        <translation>参数不是有效的 JSON：%1</translation>
     </message>
     <message>
-        <source>Search commands, categories, command IDs, or shortcuts…</source>
-        <translation>搜索全部命令、分类、命令 ID 或快捷键…</translation>
-    </message>
-    <message>
-        <source>Record keys to search</source>
-        <translation>按键查询</translation>
-    </message>
-    <message>
-        <source>Record keys to find bindings. Commands do not run while recording.</source>
-        <translation>录入按键以查找绑定；查询期间不会执行命令。</translation>
-    </message>
-    <message>
-        <source>Record shortcut to search</source>
-        <translation>录入要查询的快捷键</translation>
-    </message>
-    <message>
-        <source>Arguments</source>
-        <translation>参数</translation>
-    </message>
-    <message>
-        <source>Record a command shortcut</source>
-        <translation>录入命令快捷键</translation>
-    </message>
-    <message>
-        <source>Shortcut arguments JSON</source>
-        <translation>快捷键参数 JSON</translation>
-    </message>
-    <message>
-        <source>Arguments (JSON object, optional)</source>
-        <translation>参数（JSON 对象，可留空）</translation>
-    </message>
-    <message>
-        <source>Apply shortcut</source>
-        <translation>应用快捷键</translation>
-    </message>
-    <message>
-        <source>Add binding</source>
-        <translation>添加绑定</translation>
-    </message>
-    <message>
-        <source>Remove this binding</source>
-        <translation>移除此绑定</translation>
-    </message>
-    <message>
-        <source>No matching commands</source>
-        <translation>没有匹配的命令</translation>
-    </message>
-    <message>
-        <source>runCommands is a regular command. Each binding defines its steps in its own args.commands array. Example: {&quot;commands&quot;:[&quot;host.newTab&quot;,{&quot;command&quot;:&quot;pane.split.right&quot;,&quot;args&quot;:{}}]}. The structure follows VS Code; each step&apos;s args currently accepts JSON objects only.</source>
-        <translation>runCommands 是普通命令：每条绑定用自己的 args.commands 数组定义执行步骤。例如 {&quot;commands&quot;:[&quot;host.newTab&quot;,{&quot;command&quot;:&quot;pane.split.right&quot;,&quot;args&quot;:{}}]}。结构参考 VS Code；当前每一步的 args 仅支持 JSON 对象。</translation>
-    </message>
-    <message>
-        <source>Arguments must be a valid JSON object: %1</source>
-        <translation>参数必须是有效的 JSON 对象：%1</translation>
-    </message>
-    <message>
-        <source>The top level must be an object, not an array or another value</source>
-        <translation>顶层不能是数组或其他类型</translation>
+        <source>The arguments must be a JSON object.</source>
+        <translation>参数必须是一个 JSON 对象。</translation>
     </message>
     <message>
         <source>A command sequence requires a nonempty commands array and runs in order.</source>
@@ -1610,24 +1618,20 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>组合命令中每一步的 args 必须是 JSON 对象。</translation>
     </message>
     <message>
-        <source>This binding changed elsewhere. Select the command again before editing.</source>
-        <translation>此绑定已在其他位置修改。请重新选择命令后编辑。</translation>
+        <source>This shortcut was changed elsewhere meanwhile.</source>
+        <translation>这个快捷键刚刚在别处改过了。</translation>
     </message>
     <message>
-        <source>This shortcut is already bound to: %1. Remove the other binding first.</source>
-        <translation>此快捷键已绑定到：%1。请先移除其他绑定。</translation>
+        <source>The command has this shortcut already.</source>
+        <translation>这个命令已经有这个快捷键了。</translation>
     </message>
     <message>
-        <source>This key sequence shares a prefix with: %1.</source>
-        <translation>此按键序列与以下命令有前缀关系：%1。</translation>
+        <source>Also used by: %1</source>
+        <translation>也用于：%1</translation>
     </message>
     <message>
-        <source>Record keys and apply. Clear the keys and apply to remove this binding.</source>
-        <translation>录入按键后应用；清空现有按键并应用可移除此绑定。</translation>
-    </message>
-    <message>
-        <source>Up to 4 key strokes, such as Ctrl+K, G, 1. Changes take effect immediately.</source>
-        <translation>最多 4 段按键；例如 Ctrl+K、G、1。应用后立即生效。</translation>
+        <source>Begins like the shortcut of: %1</source>
+        <translation>开头和这些命令的快捷键相同：%1</translation>
     </message>
     <message>
         <source>Toolbars</source>
@@ -3406,6 +3410,54 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Save</source>
         <translation>保存</translation>
+    </message>
+    <message>
+        <source>Type Shortcut</source>
+        <translation>请按快捷键</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
+    </message>
+    <message>
+        <source>Script</source>
+        <translation>脚本</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>用户</translation>
+    </message>
+    <message>
+        <source>All Commands</source>
+        <translation>所有命令</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>已修改</translation>
+    </message>
+    <message>
+        <source>Add Shortcut</source>
+        <translation>添加快捷键</translation>
+    </message>
+    <message>
+        <source>Edit Shortcut</source>
+        <translation>修改快捷键</translation>
+    </message>
+    <message>
+        <source>Runs the commands listed in args.commands one after the other. Each is an ID, or an object with &quot;command&quot; and &quot;args&quot;.</source>
+        <translation>依次运行 args.commands 里列出的命令。每一项是命令 ID，或者带 &quot;command&quot; 和 &quot;args&quot; 的对象。</translation>
+    </message>
+    <message>
+        <source>Arguments (JSON)</source>
+        <translation>参数（JSON）</translation>
+    </message>
+    <message>
+        <source>Default Shortcuts</source>
+        <translation>默认快捷键</translation>
     </message>
 </context>
 </TS>

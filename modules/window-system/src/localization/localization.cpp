@@ -104,7 +104,10 @@ QString commandCategoryDisplayName(const QString& identity)
         {QStringLiteral("moveGroups"), QT_TRANSLATE_NOOP("WindowSystem", "Move tab groups")},
         {QStringLiteral("tabBar"), QT_TRANSLATE_NOOP("WindowSystem", "Tab bar")},
         {QStringLiteral("toolbars"), QT_TRANSLATE_NOOP("WindowSystem", "Toolbar strips")},
-        {QStringLiteral("newTab"), QT_TRANSLATE_NOOP("WindowSystem", "New tab")}};
+        {QStringLiteral("newTab"), QT_TRANSLATE_NOOP("WindowSystem", "New tab")},
+        {QStringLiteral("terminal"), QT_TRANSLATE_NOOP("WindowSystem", "Terminal")},
+        {QStringLiteral("files"), QT_TRANSLATE_NOOP("WindowSystem", "File transfer")},
+        {QStringLiteral("ssh"), QT_TRANSLATE_NOOP("WindowSystem", "SSH")}};
     const auto found = names.constFind(identity);
     if (found != names.cend()) return QCoreApplication::translate("WindowSystem", *found);
     return identity;

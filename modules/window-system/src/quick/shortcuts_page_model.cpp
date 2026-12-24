@@ -1,186 +1,279 @@
 // SPDX-License-Identifier: MIT
 #include "shortcuts_page_model.hpp"
+#include "localization/display_names.hpp"
 #include "qml_scene_component.hpp"
 #include <window_system/window_manager.hpp>
+#include <QClipboard>
+#include <QCollator>
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QScopedValueRollback>
 #include <algorithm>
 
 namespace window_system::quick {
+namespace {
 
-ShortcutsPageModel::ShortcutsPageModel(WindowManager& manager, QObject* parent)
-    : QObject(parent), manager_(&manager), style_(new SettingsStyle(manager.interfaceTheme(), this))
+// Before the categories of the commands.
+enum { All, ChangedOnly, FirstCategory };
+
+const QString openFileCommand = QStringLiteral("preferences.openKeybindingsFile");
+
+QString sourceName(BindingSource source)
+{
+    switch (source) {
+    case BindingSource::Default: return QCoreApplication::translate("WindowSystem", "Default");
+    case BindingSource::Extension: return QCoreApplication::translate("WindowSystem", "Script");
+    case BindingSource::User: return QCoreApplication::translate("WindowSystem", "User");
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+} // namespace
+
+ShortcutsPageModel::ShortcutsPageModel(WindowManager& manager, OpenDialog openDialog, QObject* parent)
+    : QAbstractListModel(parent), manager_(&manager), openDialog_(std::move(openDialog))
 {
     connect(&manager, &WindowManager::commandsChanged, this, &ShortcutsPageModel::refresh);
-    // The manager publishes interface theme and scale changes with layouts.
-    connect(&manager, &WindowManager::layoutChanged, this, [this] { if (manager_) style_->setTheme(manager_->interfaceTheme()); });
-    search({});
+    updateCategories();
+    rows_ = found();
 }
 
-QString ShortcutsPageModel::selectedTitle() const
+QHash<int, QByteArray> ShortcutsPageModel::roleNames() const
 {
-    return commandIndex_ < 0 ? QCoreApplication::translate("WindowSystem", "No matching commands")
-        : commands_.at(commandIndex_).toMap().value("title").toString() + QStringLiteral("  ·  ") + edit_.command;
+    return {{Title, "title"}, {Command, "command"}, {Arguments, "arguments"}, {Shortcut, "shortcut"}, {When, "when"},
+        {Source, "source"}, {Bound, "bound"}, {Changed, "changed"}, {Clash, "clash"}};
 }
 
-QString ShortcutsPageModel::commandHelp() const
+QVariant ShortcutsPageModel::data(const QModelIndex& index, int role) const
 {
-    return edit_.command == QStringLiteral("runCommands") ? QCoreApplication::translate("WindowSystem",
-        "runCommands is a regular command. Each binding defines its steps in its own args.commands array. Example: {\"commands\":[\"host.newTab\",{\"command\":\"pane.split.right\",\"args\":{}}]}. The structure follows VS Code; each step's args currently accepts JSON objects only.") : QString();
-}
-
-QString ShortcutsPageModel::argumentPlaceholder() const
-{
-    return edit_.command == QStringLiteral("runCommands")
-        ? QStringLiteral("{\n  \"commands\": [\n    \"host.newTab\",\n    {\"command\": \"pane.split.right\", \"args\": {}}\n  ]\n}")
-        : QCoreApplication::translate("WindowSystem", "Arguments (JSON object, optional)");
-}
-
-void ShortcutsPageModel::rebuildCommands()
-{
-    QVariantList commands;
-    commandIndex_ = -1;
-    if (manager_) for (const auto& row : shortcutCommandRows(manager_->commands(), query_)) {
-        if (row.id == edit_.command) commandIndex_ = int(commands.size());
-        commands.append(QVariantMap{{"id", row.id}, {"title", row.cells.at(0)},
-            {"shortcut", row.cells.at(1)}, {"category", row.cells.at(2)}});
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid)) return {};
+    const auto& row = rows_.at(index.row());
+    switch (role) {
+    case Title: return row.title;
+    case Command: return row.command;
+    case Arguments: return row.arguments;
+    case Shortcut: return row.shortcut;
+    case When: return row.when;
+    case Source: return row.binding < 0 ? QString() : sourceName(row.source);
+    case Bound: return row.binding >= 0;
+    case Changed: return row.changed;
+    case Clash: return row.clash;
+    default: return {};
     }
-    if (commandIndex_ < 0 && !commands.isEmpty()) commandIndex_ = 0;
-    if (commands != commands_) { commands_ = std::move(commands); emit commandRowsChanged(); }
-    edit_.command = commandIndex_ < 0 ? QString() : commands_.at(commandIndex_).toMap().value("id").toString();
+}
+
+QVariantList ShortcutsPageModel::categories() const
+{
+    QVariantList result{QVariantMap{{"title", QCoreApplication::translate("WindowSystem", "All Commands")}},
+        QVariantMap{{"title", QCoreApplication::translate("WindowSystem", "Changed")}}};
+    for (const auto& identity : categories_)
+        result.append(QVariantMap{{"title", commandCategoryDisplayName(identity.isEmpty() ? QStringLiteral("other") : identity)}});
+    return result;
+}
+
+void ShortcutsPageModel::updateCategories()
+{
+    QStringList categories;
+    if (manager_) for (const auto& command : manager_->commands().commands())
+        if (!categories.contains(command.category)) categories.append(command.category);
+    if (categories == categories_) return;
+    const auto shown = categories_.value(category_ - FirstCategory);
+    categories_ = std::move(categories);
+    if (category_ >= FirstCategory) {
+        category_ = categories_.contains(shown) ? FirstCategory + int(categories_.indexOf(shown)) : int(All);
+        emit categoryChanged();
+    }
+    emit categoriesChanged();
+}
+
+bool ShortcutsPageModel::hasFile() const { return manager_ && manager_->commands().find(openFileCommand); }
+
+QVector<ShortcutRow> ShortcutsPageModel::found() const
+{
+    if (!manager_) return {};
+    auto rows = shortcutRows(manager_->commands(), query_);
+    if (category_ == ChangedOnly) erase_if(rows, [](const ShortcutRow& row) { return !row.changed; });
+    else if (category_ >= FirstCategory)
+        erase_if(rows, [&](const ShortcutRow& row) { return row.category != categories_.at(category_ - FirstCategory); });
+
+    const auto key = [this](const ShortcutRow& row) {
+        if (sortRole_ == QStringLiteral("shortcut")) return row.shortcut;
+        if (sortRole_ == QStringLiteral("when")) return row.when;
+        if (sortRole_ == QStringLiteral("source")) return row.binding < 0 ? QString() : sourceName(row.source);
+        return row.title;
+    };
+    QCollator order;
+    order.setCaseSensitivity(Qt::CaseInsensitive);
+    order.setNumericMode(true);
+    std::ranges::stable_sort(rows, [&](const ShortcutRow& left, const ShortcutRow& right) {
+        const auto a = key(left), b = key(right);
+        if (a.isEmpty() != b.isEmpty()) return b.isEmpty(); // Last either way.
+        if (const int difference = order.compare(a, b)) return sortDescending_ ? difference > 0 : difference < 0;
+        return order.compare(left.title, right.title) < 0;
+    });
+    return rows;
+}
+
+void ShortcutsPageModel::restart()
+{
+    beginResetModel();
+    rows_ = found();
+    endResetModel();
+}
+
+// Only the rows that differ change, so the view stays where it is.
+void ShortcutsPageModel::refresh()
+{
+    updateCategories();
+    auto rows = found();
+    // A command that lost its last binding, or got its first, keeps its row.
+    const auto same = [](const ShortcutRow& left, const ShortcutRow& right) {
+        return left.command == right.command && std::max(0, left.binding) == std::max(0, right.binding);
+    };
+    const int first = int(std::ranges::mismatch(rows_, rows, same).in1 - rows_.begin());
+    const int most = int(std::min(rows_.size(), rows.size())) - first;
+    int last = 0; // How many at the end are the same.
+    while (last < most && same(rows_.at(rows_.size() - 1 - last), rows.at(rows.size() - 1 - last))) ++last;
+    if (const int end = int(rows_.size()) - last; end > first) {
+        beginRemoveRows({}, first, end - 1);
+        rows_.remove(first, end - first);
+        endRemoveRows();
+    }
+    if (const int end = int(rows.size()) - last; end > first) {
+        beginInsertRows({}, first, end - 1);
+        rows_.insert(first, end - first, {});
+        std::copy(rows.cbegin() + first, rows.cbegin() + end, rows_.begin() + first);
+        endInsertRows();
+    }
+    for (int row = 0; row < rows.size(); ++row) {
+        if (rows_.at(row) == rows.at(row)) continue;
+        rows_[row] = rows.at(row);
+        emit dataChanged(index(row), index(row));
+    }
+}
+
+void ShortcutsPageModel::setCategory(int category)
+{
+    if (category == category_) return;
+    category_ = category;
+    emit categoryChanged();
+    restart();
 }
 
 void ShortcutsPageModel::search(const QString& query)
 {
-    if (syncing_) return;
-    const QScopedValueRollback guard(syncing_, true);
     query_ = query;
-    rebuildCommands();
-    loadBinding(0);
+    restart();
 }
 
-void ShortcutsPageModel::selectCommand(int index)
+void ShortcutsPageModel::sort(const QString& role, bool descending)
 {
-    if (syncing_ || index < 0 || index >= commands_.size() || index == commandIndex_) return;
-    const QScopedValueRollback guard(syncing_, true);
-    commandIndex_ = index;
-    edit_.command = commands_.at(index).toMap().value("id").toString();
-    loadBinding(0);
+    sortRole_ = role;
+    sortDescending_ = descending;
+    emit sorted();
+    restart();
 }
 
-void ShortcutsPageModel::selectBinding(int index)
+void ShortcutsPageModel::edit(int row) { openEditor(rows_.at(row).command, rows_.at(row).binding); }
+void ShortcutsPageModel::add(int row) { openEditor(rows_.at(row).command, -1); }
+
+void ShortcutsPageModel::openEditor(const QString& id, int binding)
 {
-    if (syncing_ || index < 0 || index >= bindings_.size() || index == edit_.binding) return;
-    const QScopedValueRollback guard(syncing_, true);
-    loadBinding(index);
+    const auto* command = manager_ ? manager_->commands().find(id) : nullptr;
+    if (!command) return;
+    const bool sequence = id == QStringLiteral("runCommands");
+    ShortcutDraft draft{.command = id, .binding = binding, .original = manager_->commands().bindings(id).value(binding)};
+    const auto drafted = [draft](const QVariantMap& values) {
+        auto result = draft;
+        result.sequence = QKeySequence::fromString(values.value(QStringLiteral("ShortcutKeys")).toString(), QKeySequence::PortableText);
+        result.when = values.value(QStringLiteral("ShortcutWhen")).toString();
+        result.arguments = values.value(QStringLiteral("ShortcutArguments")).toString();
+        return result;
+    };
+    const auto check = [owner = manager_, drafted](const QVariantMap& values) {
+        return owner ? checkShortcut(owner->commands(), drafted(values)) : ShortcutCheck{};
+    };
+
+    DialogRequest request;
+    request.name = QStringLiteral("ShortcutDialog");
+    request.title = binding < 0 ? QCoreApplication::translate("WindowSystem", "Add Shortcut") : QCoreApplication::translate("WindowSystem", "Edit Shortcut");
+    request.text = command->title.isEmpty() ? id : command->title;
+    if (sequence) request.text += QStringLiteral("\n") + QCoreApplication::translate("WindowSystem",
+        "Runs the commands listed in args.commands one after the other. Each is an ID, or an object with \"command\" and \"args\".");
+    request.fields = {
+        {QStringLiteral("ShortcutKeys"), QCoreApplication::translate("WindowSystem", "Shortcut"), DialogField::Kind::Keys,
+            draft.original.sequence.toString(QKeySequence::PortableText)},
+        {QStringLiteral("ShortcutWhen"), QCoreApplication::translate("WindowSystem", "When"), DialogField::Kind::Text, draft.original.when},
+        {QStringLiteral("ShortcutArguments"), QCoreApplication::translate("WindowSystem", "Arguments (JSON)"),
+            sequence ? DialogField::Kind::Lines : DialogField::Kind::Text,
+            sequence && binding < 0 ? QStringLiteral("{\n    \"commands\": [\n    ]\n}") : shortcutArgumentText(draft.original.args, !sequence)},
+    };
+    request.acceptable = [check](const QVariantMap& values) { return check(values).binding.has_value(); };
+    request.problem = [check](const QVariantMap& values) { return check(values).problem; };
+    request.note = [check](const QVariantMap& values) { return check(values).note; };
+    request.accepted = [self = QPointer(this), check, draft](const QVariantMap& values) {
+        const auto result = check(values);
+        if (!self || !self->manager_ || !result.binding) return;
+        auto bindings = self->manager_->commands().bindings(draft.command);
+        const int at = draft.binding < 0 ? int(bindings.size()) : draft.binding;
+        if (draft.binding < 0) bindings.append(*result.binding);
+        else bindings[at] = *result.binding;
+        self->manager_->commands().setBindings(draft.command, std::move(bindings));
+        if (!self) return;
+        self->refresh();
+        for (int row = 0; row < self->rows_.size(); ++row)
+            if (self->rows_.at(row).command == draft.command && self->rows_.at(row).binding == at) return emit self->stored(row);
+    };
+    openDialog_(std::move(request));
 }
 
-void ShortcutsPageModel::loadBinding(int index)
+void ShortcutsPageModel::remove(int row)
 {
-    const auto bindings = manager_ ? manager_->commands().bindings(edit_.command) : QVector<CommandBinding>{};
-    QVariantList rows;
-    for (const auto& binding : bindings) {
-        rows.append(QVariantMap{{"shortcut", binding.sequence.toString(QKeySequence::NativeText)},
-            {"arguments", binding.args.isEmpty() ? QString() : shortcutArgumentText(binding.args, QJsonDocument::Compact)}});
-    }
-    edit_.binding = bindings.isEmpty() || index < 0 ? -1 : std::min(index, int(bindings.size()) - 1);
-    edit_.original = edit_.binding < 0 ? CommandBinding{} : bindings.at(edit_.binding);
-    edit_.sequence = edit_.original.sequence;
-    edit_.arguments = edit_.original.args.isEmpty() ? QString() : shortcutArgumentText(edit_.original.args, QJsonDocument::Indented);
-    dirty_ = false;
-    if (rows != bindings_) { bindings_ = std::move(rows); emit bindingRowsChanged(); }
-    emit editChanged();
-    updateDiagnostic();
+    const auto line = rows_.at(row);
+    if (manager_ && line.binding >= 0) manager_->commands().removeBinding(line.command, line.binding);
 }
 
-void ShortcutsPageModel::editSequence(const QString& sequence)
-{
-    if (syncing_) return;
-    const auto parsed = QKeySequence::fromString(sequence, QKeySequence::PortableText);
-    if (parsed == edit_.sequence) return;
-    edit_.sequence = parsed;
-    dirty_ = true;
-    updateDiagnostic();
-}
-
-void ShortcutsPageModel::editArguments(const QString& text)
-{
-    if (syncing_ || text == edit_.arguments) return;
-    edit_.arguments = text;
-    dirty_ = true;
-    updateDiagnostic();
-}
-
-void ShortcutsPageModel::startAdding()
-{
-    const QScopedValueRollback guard(syncing_, true);
-    loadBinding(-1);
-}
-
-void ShortcutsPageModel::updateDiagnostic()
-{
-    check_ = manager_ ? checkShortcutEdit(manager_->commands(), edit_) : ShortcutEditCheck{};
-    emit changed();
-}
-
-void ShortcutsPageModel::refresh()
-{
-    if (committing_ || syncing_) return;
-    if (!dirty_) { search(query_); return; }
-    // Keep the draft and its original binding identity. Only the command
-    // table's binding text follows the registry while an edit is unfinished.
-    const QScopedValueRollback guard(syncing_, true);
-    if (manager_) for (auto& value : commands_) {
-        auto row = value.toMap();
-        row.insert("shortcut", shortcutBindingText(manager_->commands().bindings(row.value("id").toString())));
-        value = row;
-    }
-    emit commandRowsChanged();
-    updateDiagnostic();
-}
-
-void ShortcutsPageModel::commit(QVector<CommandBinding> bindings, int preferred)
-{
-    const QPointer<ShortcutsPageModel> self(this);
-    committing_ = true;
-    const bool changed = manager_->commands().setBindings(edit_.command, std::move(bindings));
-    if (!self) return;
-    committing_ = false;
-    if (!changed) return;
-    const QScopedValueRollback guard(syncing_, true);
-    rebuildCommands();
-    loadBinding(preferred);
-}
-
-void ShortcutsPageModel::apply()
+void ShortcutsPageModel::reset(int row)
 {
     if (!manager_) return;
-    const auto check = checkShortcutEdit(manager_->commands(), edit_);
-    if (!check.canApply) { updateDiagnostic(); return; }
-    auto bindings = manager_->commands().bindings(edit_.command);
-    int preferred = edit_.binding;
-    if (edit_.sequence.isEmpty()) bindings.removeAt(edit_.binding);
-    else if (edit_.binding >= 0) bindings[edit_.binding] = {edit_.sequence, check.arguments, edit_.original.when, BindingSource::User};
-    else { bindings.append({edit_.sequence, check.arguments, {}, BindingSource::User}); preferred = int(bindings.size()) - 1; }
-    commit(std::move(bindings), preferred);
+    const auto command = rows_.at(row).command;
+    manager_->commands().setBindings(command, manager_->commands().defaultBindings(command));
 }
 
-void ShortcutsPageModel::remove()
+void ShortcutsPageModel::copyRule(int row) const
+{
+    const auto& line = rows_.at(row);
+    if (manager_ && line.binding >= 0)
+        QGuiApplication::clipboard()->setText(shortcutRuleText(line.command, manager_->commands().bindings(line.command).value(line.binding)));
+}
+
+void ShortcutsPageModel::copyCommand(int row) const { QGuiApplication::clipboard()->setText(rows_.at(row).command); }
+QString ShortcutsPageModel::sameKeys(int row) const { return QLatin1Char('"') + rows_.at(row).shortcut + QLatin1Char('"'); }
+void ShortcutsPageModel::openFile() { if (manager_) manager_->execute(openFileCommand); }
+
+void ShortcutsPageModel::showDefaults()
 {
     if (!manager_) return;
-    const auto check = checkShortcutEdit(manager_->commands(), edit_);
-    if (!check.canRemove) { updateDiagnostic(); return; }
-    auto bindings = manager_->commands().bindings(edit_.command);
-    bindings.removeAt(edit_.binding);
-    commit(std::move(bindings), edit_.binding);
+    QStringList rules;
+    for (const auto& command : manager_->commands().commands())
+        for (const auto& binding : manager_->commands().defaultBindings(command.id)) rules.append(QStringLiteral("    ") + shortcutRuleText(command.id, binding));
+    DialogRequest request;
+    request.name = QStringLiteral("DefaultShortcuts");
+    request.title = QCoreApplication::translate("WindowSystem", "Default Shortcuts");
+    DialogField text{QStringLiteral("DefaultShortcutRules"), {}, DialogField::Kind::Lines,
+        QStringLiteral("[\n") + rules.join(QStringLiteral(",\n")) + QStringLiteral("\n]")};
+    text.readOnly = true;
+    request.fields = {text};
+    request.cancellable = false;
+    request.minimumSize = QSize(720, 480);
+    openDialog_(std::move(request));
 }
 
-QQuickItem* createShortcutsContent(WindowManager& manager)
+QQuickItem* createShortcutsContent(WindowManager& manager, ShortcutsPageModel::OpenDialog openDialog)
 {
-    auto* model = new ShortcutsPageModel(manager);
+    auto* model = new ShortcutsPageModel(manager, std::move(openDialog));
     auto* view = qobject_cast<QQuickItem*>(sceneComponent(SceneComponent::ShortcutsPage)
         .createWithInitialProperties({{"page", QVariant::fromValue(model)}}));
     Q_ASSERT(view);

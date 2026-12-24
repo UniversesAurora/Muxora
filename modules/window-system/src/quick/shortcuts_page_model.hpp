@@ -1,83 +1,86 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "settings/shortcut_edit.hpp"
-#include "settings_style.hpp"
+#include "settings/shortcut_list.hpp"
+#include <window_system/dialog_request.hpp>
+#include <QAbstractListModel>
 #include <QPointer>
 #include <QVariantList>
+#include <qqmlintegration.h>
+
+class QQuickItem;
 
 namespace window_system { class WindowManager; }
 
 namespace window_system::quick {
 
-class ShortcutsPageModel final : public QObject {
+// The lines of the shortcuts page: what a search finds in one category, in
+// the order chosen, kept up with the registry. Editing opens dialogs.
+class ShortcutsPageModel final : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Created by the Quick workspace")
-    Q_PROPERTY(SettingsStyle* style READ style CONSTANT)
-    Q_PROPERTY(QVariantList commands READ commands NOTIFY commandRowsChanged)
-    Q_PROPERTY(QVariantList bindings READ bindings NOTIFY bindingRowsChanged)
-    Q_PROPERTY(int commandIndex READ commandIndex NOTIFY changed)
-    Q_PROPERTY(int bindingIndex READ bindingIndex NOTIFY changed)
-    Q_PROPERTY(QString selectedTitle READ selectedTitle NOTIFY changed)
-    Q_PROPERTY(QString commandHelp READ commandHelp NOTIFY changed)
-    Q_PROPERTY(QString argumentPlaceholder READ argumentPlaceholder NOTIFY changed)
-    Q_PROPERTY(QString sequence READ sequence NOTIFY editChanged)
-    Q_PROPERTY(QString arguments READ arguments NOTIFY editChanged)
-    Q_PROPERTY(bool selected READ selected NOTIFY changed)
-    Q_PROPERTY(bool canApply READ canApply NOTIFY changed)
-    Q_PROPERTY(bool canRemove READ canRemove NOTIFY changed)
-    Q_PROPERTY(QString diagnostic READ diagnostic NOTIFY changed)
+    // {title}: all commands, those changed, and one for each category.
+    Q_PROPERTY(QVariantList categories READ categories NOTIFY categoriesChanged)
+    Q_PROPERTY(int category READ category WRITE setCategory NOTIFY categoryChanged)
+    Q_PROPERTY(QString sortRole READ sortRole NOTIFY sorted)
+    Q_PROPERTY(bool sortDescending READ sortDescending NOTIFY sorted)
+    // Whether the host lets the user open the file of the shortcuts.
+    Q_PROPERTY(bool hasFile READ hasFile NOTIFY categoriesChanged)
 public:
-    explicit ShortcutsPageModel(WindowManager& manager, QObject* parent = nullptr);
-    SettingsStyle* style() const { return style_; }
-    QVariantList commands() const { return commands_; }
-    QVariantList bindings() const { return bindings_; }
-    int commandIndex() const { return commandIndex_; }
-    int bindingIndex() const { return edit_.binding; }
-    QString selectedTitle() const;
-    QString commandHelp() const;
-    QString argumentPlaceholder() const;
-    QString sequence() const { return edit_.sequence.toString(QKeySequence::PortableText); }
-    QString arguments() const { return edit_.arguments; }
-    bool selected() const { return check_.selected; }
-    bool canApply() const { return check_.canApply; }
-    bool canRemove() const { return check_.canRemove; }
-    QString diagnostic() const { return check_.message; }
+    using OpenDialog = std::function<void(DialogRequest)>;
+    ShortcutsPageModel(WindowManager& manager, OpenDialog openDialog, QObject* parent = nullptr);
+
+    int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : int(rows_.size()); }
+    QVariant data(const QModelIndex& index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    QVariantList categories() const;
+    int category() const { return category_; }
+    void setCategory(int category);
+    QString sortRole() const { return sortRole_; }
+    bool sortDescending() const { return sortDescending_; }
+    bool hasFile() const;
 
     Q_INVOKABLE void search(const QString& query);
-    Q_INVOKABLE void selectCommand(int index);
-    Q_INVOKABLE void selectBinding(int index);
-    Q_INVOKABLE void editSequence(const QString& sequence);
-    Q_INVOKABLE void editArguments(const QString& text);
-    Q_INVOKABLE void startAdding();
-    Q_INVOKABLE void apply();
-    Q_INVOKABLE void remove();
+    Q_INVOKABLE void sort(const QString& role, bool descending);
+    // Each for one row.
+    Q_INVOKABLE void edit(int row);
+    Q_INVOKABLE void add(int row);
+    Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE void reset(int row);
+    Q_INVOKABLE void copyRule(int row) const;
+    Q_INVOKABLE void copyCommand(int row) const;
+    // A search for all with the keys of this row.
+    Q_INVOKABLE QString sameKeys(int row) const;
+
+    Q_INVOKABLE void openFile();
+    Q_INVOKABLE void showDefaults();
 
 signals:
-    void changed();
-    void editChanged();
-    void commandRowsChanged();
-    void bindingRowsChanged();
+    void categoriesChanged();
+    void categoryChanged();
+    void sorted();
+    // A binding was stored; its row.
+    void stored(int row);
 
 private:
+    enum Role { Title = Qt::UserRole, Command, Arguments, Shortcut, When, Source, Bound, Changed, Clash };
+    QVector<ShortcutRow> found() const;
+    void restart();
     void refresh();
-    void rebuildCommands();
-    void loadBinding(int index);
-    void updateDiagnostic();
-    void commit(QVector<CommandBinding> bindings, int preferred);
+    void updateCategories();
+    void openEditor(const QString& command, int binding);
     QPointer<WindowManager> manager_;
-    SettingsStyle* style_;
-    QVariantList commands_, bindings_;
-    int commandIndex_ = -1;
+    OpenDialog openDialog_;
+    QVector<ShortcutRow> rows_;
+    QStringList categories_; // Their identities.
+    int category_ = 0;
     QString query_;
-    ShortcutEdit edit_;
-    ShortcutEditCheck check_;
-    bool dirty_ = false;
-    bool syncing_ = false;
-    bool committing_ = false;
+    QString sortRole_ = QStringLiteral("shortcut"); // Those with one come first.
+    bool sortDescending_ = false;
 };
 
-[[nodiscard]] QQuickItem* createShortcutsContent(WindowManager& manager);
+[[nodiscard]] QQuickItem* createShortcutsContent(WindowManager& manager, ShortcutsPageModel::OpenDialog openDialog);
 
 } // namespace window_system::quick

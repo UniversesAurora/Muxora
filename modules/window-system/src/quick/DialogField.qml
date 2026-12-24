@@ -16,7 +16,7 @@ Loader {
         item.objectName = field.id
         ready(item)
     }
-    sourceComponent: ({ integer: number, check: labelled ? toggle : check, choice: choice, lines: lines })[field.kind] ?? line
+    sourceComponent: ({ integer: number, check: labelled ? toggle : check, choice: choice, lines: lines, keys: keys })[field.kind] ?? line
 
     Component {
         id: line
@@ -64,6 +64,14 @@ Loader {
             emptyText: root.field.emptyText
             number: root.field.value ?? 0
             onEdited: number => root.store(Math.round(number))
+        }
+    }
+    Component {
+        id: keys
+        KeyField {
+            Accessible.name: root.field.label
+            sequence: root.field.value ?? ""
+            onEdited: root.store(sequence)
         }
     }
     Component {

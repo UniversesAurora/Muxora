@@ -7,7 +7,6 @@
 // shortcuts page in shortcut-settings.
 #include "quick/settings_page_model.hpp"
 #include "quick/qml_scene_component.hpp"
-#include "quick/settings_style.hpp"
 #include "settings/setting_description.hpp"
 #include "style/tab_appearance_p.hpp"
 #include <QJsonArray>
@@ -57,17 +56,6 @@ void scrollTo(QQuickItem* page, QQuickItem* control)
     const qreal top = control->mapToItem(content, QPointF()).y() - 40;
     const qreal end = rows->property("contentHeight").toReal() - rows->height();
     rows->setProperty("contentY", std::clamp(top, 0.0, std::max(0.0, end)));
-}
-// Form controls on their own, from QML given here.
-std::unique_ptr<QQuickItem> createControls(quick::SettingsStyle& style, const QByteArray& body)
-{
-    QQmlComponent component(quick::sceneComponent(quick::SceneComponent::SettingsPage).engine());
-    component.setData("import QtQuick\nimport WindowSystem.Internal\nColumn {\n"
-                      "    id: root\n    required property SettingsStyle style\n    spacing: 8\n" + body + "\n}\n", QUrl());
-    std::unique_ptr<QQuickItem> item(qobject_cast<QQuickItem*>(
-        component.createWithInitialProperties({{"style", QVariant::fromValue(&style)}})));
-    if (!item) qWarning() << component.errorString();
-    return item;
 }
 void typeInto(QQuickWindow* window, QQuickItem* field, const QString& text)
 {
@@ -459,126 +447,6 @@ private slots:
         QTRY_VERIFY(!menu->property("visible").toBool());
         QVERIFY(choose(1));
         QCOMPARE(QGuiApplication::clipboard()->text(), id);
-    }
-
-    // Space toggles a check box, a number box's up
-    // arrow adds one step, and a drop-down opens and closes its list, whose
-    // rows read their labels and the default row says so.
-    void formControlsAnswerKeysArrowsAndTheirList()
-    {
-        quick::SettingsStyle style(defaultTheme());
-        auto controls = createControls(style, R"(
-            property int picked: -1
-            SettingCheckBox { objectName: "check"; style: root.style; text: "Reveal target" }
-            SettingSpinBox { objectName: "spin"; style: root.style; minimum: 200; maximum: 2000; step: 100; number: 500 }
-            SettingComboBox {
-                objectName: "combo"; style: root.style; width: 200; currentChoice: 0
-                onActivated: (index) => root.picked = index
-                model: [{label: "Top", value: 0}, {label: "Bottom", value: 1, isDefault: true}]
-            })");
-        QVERIFY(controls);
-        QQuickWindow window;
-        window.resize(400, 300);
-        controls->setParentItem(window.contentItem());
-        window.show(); window.requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(&window));
-
-        auto* check = namedItem(controls.get(), QStringLiteral("check"));
-        check->forceActiveFocus(Qt::TabFocusReason); QTRY_VERIFY(check->hasActiveFocus());
-        QTest::keyClick(&window, Qt::Key_Space); QVERIFY(check->property("checked").toBool());
-        QTest::keyClick(&window, Qt::Key_Space); QVERIFY(!check->property("checked").toBool());
-
-        auto* spin = namedItem(controls.get(), QStringLiteral("spin"));
-        spin->forceActiveFocus(Qt::TabFocusReason); QTRY_VERIFY(spin->hasActiveFocus());
-        auto* up = spin->property("up").value<QObject*>()->property("indicator").value<QQuickItem*>();
-        QTRY_VERIFY(up && up->isVisible());
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, centre(up));
-        QCOMPARE(spin->property("value").toInt(), 600);
-
-        auto* combo = namedItem(controls.get(), QStringLiteral("combo"));
-        auto* list = combo->property("popup").value<QObject*>();
-        const auto rows = [] {
-            QHash<QString, QQuickItem*> found;
-            for (auto* candidate : QGuiApplication::topLevelWindows()) {
-                auto* shown = qobject_cast<QQuickWindow*>(candidate);
-                if (!shown || !shown->isVisible()) continue;
-                for (QList<QQuickItem*> items{shown->contentItem()}; !items.isEmpty();) {
-                    auto* item = items.takeFirst();
-                    if (QByteArray(item->metaObject()->className()).contains("ItemDelegate")) found.insert(item->property("text").toString(), item);
-                    items += item->childItems();
-                }
-            }
-            return found;
-        };
-        const auto description = [](QQuickItem* row) {
-            auto* accessible = QAccessible::queryAccessibleInterface(row);
-            return accessible ? accessible->text(QAccessible::Description) : QStringLiteral("?");
-        };
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, centre(combo));
-        QTRY_VERIFY(list->property("visible").toBool());
-        QTRY_COMPARE(rows().size(), 2);
-        QCOMPARE(description(rows().value(QStringLiteral("Bottom"))), style.defaultText());
-        QVERIFY(description(rows().value(QStringLiteral("Top"))).isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(list, "close"));
-        QTRY_VERIFY(!list->property("visible").toBool());
-        QTRY_VERIFY(!popup(&window));
-        // Without a default, no row says it is one.
-        combo->setProperty("model", QVariantList{QVariantMap{{"label", "Top"}, {"value", 0}}, QVariantMap{{"label", "Bottom"}, {"value", 1}}});
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, centre(combo));
-        QTRY_COMPARE(rows().size(), 2);
-        auto* bottom = rows().value(QStringLiteral("Bottom"));
-        QVERIFY(description(bottom).isEmpty());
-        QVERIFY(QTest::qWaitForWindowExposed(bottom->window()));
-        QTest::mouseClick(bottom->window(), Qt::LeftButton, Qt::NoModifier, centre(bottom));
-        QTRY_VERIFY(!list->property("visible").toBool());
-        QCOMPARE(controls->property("picked").toInt(), 1);
-    }
-
-    // A drop-down list wider than its control and with no room below opens
-    // above it with the right edges together, as the menus do; with room it
-    // opens below with the left edges together. Neither changes the choice.
-    void dropDownListsKeepToTheirControl()
-    {
-        quick::SettingsStyle style(defaultTheme());
-        auto controls = createControls(style, R"(
-            SettingComboBox {
-                objectName: "combo"; style: root.style; width: 80; currentChoice: 0
-                model: [{label: "A first choice with a long label", value: 0}, {label: "Second", value: 1},
-                        {label: "Third", value: 2}, {label: "Fourth", value: 3}]
-            })");
-        QVERIFY(controls);
-        QQuickWindow window;
-        window.setFlags(Qt::Tool | Qt::FramelessWindowHint);
-        window.resize(320, 200);
-        controls->setParentItem(window.contentItem());
-        auto* combo = namedItem(controls.get(), QStringLiteral("combo"));
-        auto* list = combo->property("popup").value<QObject*>();
-        const auto area = window.screen()->availableGeometry();
-        for (const bool corner : {true, false}) {
-            if (corner) {
-                window.setPosition(area.right() + 1 - window.width(), area.bottom() + 1 - window.height());
-                controls->setPosition({230, 170});
-            } else {
-                window.setPosition(area.topLeft() + QPoint(20, 20));
-                controls->setPosition({});
-            }
-            window.show(); window.requestActivate();
-            QVERIFY(QTest::qWaitForWindowActive(&window));
-            const QRect trigger(combo->mapToGlobal(QPointF()).toPoint(), combo->size().toSize());
-            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, centre(combo));
-            QTRY_VERIFY(popup(&window));
-            auto* shown = popup(&window);
-            QVERIFY(QTest::qWaitForWindowExposed(shown));
-            QVERIFY(shown->width() > trigger.width());
-            const auto expected = corner
-                ? QPoint(trigger.right() + 1 - shown->width(), trigger.top() - shown->height())
-                : trigger.bottomLeft() + QPoint(0, 1);
-            QTRY_COMPARE(shown->position(), expected);
-            QVERIFY(area.contains(shown->geometry()));
-            QVERIFY(QMetaObject::invokeMethod(list, "close"));
-            QTRY_VERIFY(!popup(&window));
-            QCOMPARE(combo->property("currentIndex").toInt(), 0);
-        }
     }
 
     // Settings and shortcuts open as one tab each; opening again finds that

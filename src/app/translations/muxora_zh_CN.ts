@@ -174,6 +174,10 @@ Qt / 原生 C++，MIT 开源。</translation>
         <translation>无法打开 Lua 配置文件。</translation>
     </message>
     <message>
+        <source>Open keyboard shortcuts (JSON)</source>
+        <translation>打开键盘快捷键（JSON）</translation>
+    </message>
+    <message>
         <source>Could not restore the default keybindings before loading scripts.</source>
         <translation>无法恢复脚本加载前的默认快捷键。</translation>
     </message>
@@ -208,6 +212,10 @@ Qt / 原生 C++，MIT 开源。</translation>
     <message>
         <source>Cancel</source>
         <translation>取消</translation>
+    </message>
+    <message>
+        <source>Could not open %1.</source>
+        <translation>无法打开 %1。</translation>
     </message>
     <message>
         <source>Could not create the Lua configuration directory.</source>

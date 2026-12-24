@@ -87,7 +87,7 @@ add_library(WindowSystemCore STATIC
     src/settings/setting_description.cpp
     src/settings/setting_view_description.cpp
     src/settings/setting_tab_description.cpp
-    src/settings/shortcut_edit.cpp
+    src/settings/shortcut_list.cpp
     src/chrome/toolbar_description.cpp
     src/commands/tab_group_commands.cpp
     src/commands/tab_folder_commands.cpp
@@ -146,7 +146,7 @@ add_library(WindowSystemQuick STATIC
     src/quick/tool_tip.cpp
     src/quick/status_bar_item.cpp src/quick/text_bar_item.cpp
     src/quick/command_panel.cpp
-      src/quick/settings_page_model.cpp src/quick/shortcuts_page_model.cpp src/quick/settings_style.cpp src/quick/key_sequence_capture.cpp
+      src/quick/settings_page_model.cpp src/quick/shortcuts_page_model.cpp src/quick/key_sequence_capture.cpp
       src/quick/accessibility.cpp src/quick/tab_accessibility.cpp
     src/quick/dialog_window.cpp
     src/quick/rail_button_item.cpp src/quick/rail_item.cpp src/quick/picture_item.cpp src/quick/card_corners_item.cpp
@@ -158,8 +158,7 @@ target_compile_features(WindowSystemQuick PUBLIC cxx_std_20)
 # Its public header is in Core's include directory.
 target_include_directories(WindowSystemQuick PRIVATE src src/quick)
 foreach(menu_file IN ITEMS PopupMenuNode PopupMenuRow PopupMenuSeparator ApplicationMenuBar HoverToolTip CommandPanelView
-        SettingsPageView SettingRow SettingCheckBox SettingComboBox SettingSpinBox SettingTextField SettingSlider
-        SettingKeySequenceField SettingButton SettingTextArea SettingTable DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata)
+        SettingsPageView SettingRow KeyField DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata)
     set_source_files_properties(src/quick/${menu_file}.qml PROPERTIES QT_RESOURCE_ALIAS ${menu_file}.qml)
 endforeach()
 # The QML files are compiled into the library's resources; the object
@@ -170,9 +169,7 @@ qt_add_qml_module(WindowSystemQuick URI WindowSystem.Internal VERSION 1.0 NO_PLU
     OUTPUT_TARGETS window_system_quick_objects
     QML_FILES src/quick/PopupMenuNode.qml src/quick/PopupMenuRow.qml src/quick/PopupMenuSeparator.qml src/quick/ApplicationMenuBar.qml
         src/quick/HoverToolTip.qml src/quick/CommandPanelView.qml
-        src/quick/SettingsPageView.qml src/quick/SettingRow.qml src/quick/SettingCheckBox.qml src/quick/SettingComboBox.qml
-        src/quick/SettingSpinBox.qml src/quick/SettingTextField.qml src/quick/SettingSlider.qml
-        src/quick/SettingKeySequenceField.qml src/quick/SettingButton.qml src/quick/SettingTextArea.qml src/quick/SettingTable.qml
+        src/quick/SettingsPageView.qml src/quick/SettingRow.qml src/quick/KeyField.qml
         src/quick/DialogView.qml src/quick/DialogField.qml src/quick/DialogForm.qml src/quick/DialogShade.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml)
 target_link_libraries(WindowSystemQuick PUBLIC Qt6::Quick WindowSystem::Core PRIVATE GlassUi::GlassUi Qt6::QuickControls2 WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
 qt_add_resources(window_system_masks src/quick/window_system_masks.qrc)

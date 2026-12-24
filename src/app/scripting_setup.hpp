@@ -28,6 +28,7 @@ class AppScriptingSetup final : public QObject {
     bool reload();
     bool flushKeybindings();
     bool createConfigurationFile();
+    bool openKeybindingsFile();
     [[nodiscard]] QString configurationFilePath() const;
     [[nodiscard]] window_system_lua::ScriptHost *host() const { return host_; }
     [[nodiscard]] AppScriptServices *services() const { return services_; }

@@ -134,7 +134,7 @@
 
 **目标**：样式表、自绘控件、拖拽覆盖层、标签颜色都从解析结果取色；不再有界面硬编码颜色。
 
-**现状**：`WindowManager` 保存主题和修订号，`QuickWorkspace` 按修订号把主题分给各窗口；QML 控件通过 `style` 对象取色（`quick/settings_style.cpp`），自绘的标签、收纳条、拖拽提示各自从 `Theme` 算颜色；`docking/drop_target.hpp` 里还有写死的 `qRgb`／`qRgba`。
+**现状**：`WindowManager` 保存主题和修订号，`QuickWorkspace` 按修订号把主题分给各窗口；页面和对话框里的控件由 GlassUi 的 `GlassTheme` 取色，自绘的标签、收纳条、拖拽提示各自从 `Theme` 算颜色；`docking/drop_target.hpp` 里还有写死的 `qRgb`／`qRgba`。
 
 **实现**：
 

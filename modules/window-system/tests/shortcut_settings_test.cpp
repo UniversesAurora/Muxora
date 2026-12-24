@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Editing bindings on the Quick shortcuts page, by mouse and keyboard:
-// recording sequences that continue with plain keys, several bindings of
-// one command added, edited and removed on their own (runCommands
-// included), runCommands arguments checked before they apply and run in
-// their order, secondary bindings found by text and in conflicts, and
-// searching by recorded keys without running or editing anything, and
-// drafts kept against outside changes.
+// The shortcuts page as its user works with it: recording sequences that go
+// on with plain keys, one line and one dialog for each binding, runCommands
+// included, searching by the keys without running or changing anything, and
+// a draft that cannot overwrite a change made elsewhere. What a search finds
+// and what a draft is refused for is in shortcut_list_test.
 #include "quick_menu_test_support.hpp"
 
 #include <window_system/quick_workspace.hpp>
@@ -46,49 +44,68 @@ struct ShortcutsFixture {
     ~ShortcutsFixture() { workspace.reset(); }
     QQuickItem* item(const char* name) const { return namedItem(page, QString::fromLatin1(name)); }
     void click(QQuickItem* target) const { QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(target)); }
+    // An item of a menu, whose window goes away with it.
+    static void click(QQuickWindow* menu, const char* name)
+    {
+        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, centre(namedItem(menu->contentItem(), QString::fromLatin1(name))));
+    }
     // Replaces a field's text by typing.
-    void type(QQuickItem* field, const QString& text) const
+    static void type(QQuickItem* field, const QString& text)
     {
-        click(field);
-        QTest::keyClick(view, Qt::Key_A, Qt::ControlModifier);
-        QTest::keyClick(view, Qt::Key_Delete);
-        for (const auto letter : text) QTest::keyClick(view, letter.toLatin1());
+        auto* window = field->window();
+        field->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Delete);
+        for (const auto letter : text) QTest::keyClick(window, letter.toLatin1());
     }
-    // Shows the command alone and selects it.
-    bool search(const QString& id) const
+    // Leaves only the lines of one command.
+    void show(const QString& id) const { type(item("ShortcutSearch"), QStringLiteral("@command:") + id); }
+    QAbstractItemModel* lines() const { return item("ShortcutTable")->property("model").value<QAbstractItemModel*>(); }
+    int count() const { return lines()->rowCount(); }
+    QVariant line(int row, const char* role) const { return lines()->index(row, 0).data(lines()->roleNames().key(role)); }
+    void select(int row) const
     {
-        type(item("ShortcutSearch"), id);
-        auto* commands = item("ShortcutCommands");
-        return QTest::qWaitFor([&] {
-            const auto rows = commands->property("rows").toList();
-            return rows.size() == 1 && rows.first().toMap().value("id") == id && commands->property("currentIndex").toInt() == 0;
-        });
-    }
-    // Starts a new binding of the selected command and records keys in it.
-    void add(const QVector<std::pair<Qt::Key, Qt::KeyboardModifiers>>& keys) const
-    {
-        click(item("AddShortcut"));
-        static_cast<void>(QTest::qWaitFor([&] { return item("ShortcutCapture")->hasActiveFocus(); }));
-        for (const auto& [key, modifiers] : keys) QTest::keyClick(view, key, modifiers);
-    }
-    // The text can be taller than its box: typing starts in the box's middle.
-    void arguments(const QString& json) const { type(item("ShortcutArguments"), json); }
-    bool apply() const
-    {
-        auto* button = item("ApplyShortcut");
-        if (!QTest::qWaitFor([&] { return button->isEnabled(); })) return false;
-        click(button);
-        return true;
-    }
-    QQuickItem* row(const char* table, int index) const
-    {
-        auto* list = namedItem(item(table), QStringLiteral("SettingTableRows"));
+        auto* table = item("ShortcutTable");
+        table->setProperty("currentIndex", row);
         QQuickItem* found = nullptr;
-        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, found), Q_ARG(int, index));
-        return found;
+        QMetaObject::invokeMethod(namedItem(table, QStringLiteral("TableRows")), "itemAtIndex", Q_RETURN_ARG(QQuickItem*, found), Q_ARG(int, row));
+        QVERIFY(found);
+        click(found);
     }
-    int count(const char* table) const { return item(table)->property("count").toInt(); }
-    QString commandAt(int index) const { return item("ShortcutCommands")->property("rows").toList().value(index).toMap().value("id").toString(); }
+    static QQuickWindow* dialog()
+    {
+        for (auto* window : QGuiApplication::topLevelWindows())
+            if (window->objectName() == QLatin1String("ShortcutDialog") && window->isVisible()) return qobject_cast<QQuickWindow*>(window);
+        return nullptr;
+    }
+    // Opens the dialog for the selected line by a button of the page.
+    QQuickWindow* openDialog(const char* button) const
+    {
+        click(item(button));
+        QQuickWindow* window = nullptr;
+        if (!QTest::qWaitFor([&] { return (window = dialog()); }) || !QTest::qWaitForWindowActive(window)) return nullptr;
+        // It is ready to record.
+        return QTest::qWaitFor([&] { return namedItem(window->contentItem(), QStringLiteral("ShortcutKeys"))->hasActiveFocus(); }) ? window : nullptr;
+    }
+    using Keys = QVector<std::pair<Qt::Key, Qt::KeyboardModifiers>>;
+    static void press(QQuickWindow* window, const Keys& keys)
+    {
+        for (const auto& [key, modifiers] : keys) QTest::keyClick(window, key, modifiers);
+    }
+    static QQuickItem* field(const char* name) { return namedItem(dialog()->contentItem(), QString::fromLatin1(name)); }
+    static QString recorded() { return field("ShortcutKeys")->property("sequence").toString(); }
+    // In runCommands they are several lines, whose editor is inside.
+    static void arguments(const QString& json)
+    {
+        auto* editor = field("ShortcutArguments")->property("editor").value<QQuickItem*>();
+        type(editor ? editor : field("ShortcutArguments"), json);
+    }
+    static bool accept()
+    {
+        auto* window = dialog();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centre(field("DialogAccept")));
+        return QTest::qWaitFor([] { return !dialog(); });
+    }
     void run(const QVector<CommandBinding>& bindings) const
     {
         for (const auto& binding : bindings) {
@@ -99,6 +116,7 @@ struct ShortcutsFixture {
     }
 };
 
+const QString runCommands = QStringLiteral("runCommands");
 const auto F10 = std::pair{Qt::Key_F10, Qt::KeyboardModifiers(Qt::ControlModifier | Qt::AltModifier)};
 const auto F11 = std::pair{Qt::Key_F11, Qt::KeyboardModifiers(Qt::ControlModifier | Qt::AltModifier)};
 } // namespace
@@ -110,9 +128,9 @@ private slots:
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
     void aSequenceContinuesWithPlainLettersDigitsAndTab();
     void bindingsAreAddedEditedAndRemovedOnTheirOwn();
+    void aCommandGoesBackToItsDefault();
     void runCommandsBindingsKeepTheirOwnSteps();
-    void runCommandsArgumentsAreCheckedAndRunInOrder();
-    void secondaryBindingsCountInSearchAndConflicts();
+    void sharedKeysAreToldAndMarked();
     void recordedKeysSearchWithoutRunningOrEditing();
     void aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt();
 };
@@ -125,26 +143,43 @@ void ShortcutSettingsTest::aSequenceContinuesWithPlainLettersDigitsAndTab()
     QVERIFY(f.open());
     const QString id = QStringLiteral("workspace.closeTab");
     const auto original = f.manager->commands().bindings(id);
-    QVERIFY(f.search(id));
-    f.add({{Qt::Key_K, Qt::ControlModifier | Qt::AltModifier}, {Qt::Key_G, Qt::NoModifier}, {Qt::Key_7, Qt::NoModifier}});
-    auto* capture = f.item("ShortcutCapture");
-    QCOMPARE(capture->property("sequence").toString(), QStringLiteral("Ctrl+Alt+K, G, 7"));
-    QTest::keyClick(f.view, Qt::Key_Tab);
-    QCOMPARE(capture->property("sequence").toString(), QStringLiteral("Ctrl+Alt+K, G, 7, Tab"));
-    QVERIFY(capture->hasActiveFocus());
+    f.show(id);
+    f.select(0);
+    auto* dialog = f.openDialog("AddShortcut");
+    QVERIFY(dialog);
+    const ShortcutsFixture::Keys keys{{Qt::Key_K, Qt::ControlModifier | Qt::AltModifier}, {Qt::Key_G, Qt::NoModifier}, {Qt::Key_7, Qt::NoModifier}, {Qt::Key_Tab, Qt::NoModifier}};
+    f.press(dialog, keys);
+    QCOMPARE(f.recorded(), QStringLiteral("Ctrl+Alt+K, G, 7, Tab"));
+    QVERIFY(f.field("ShortcutKeys")->hasActiveFocus());
     // Four strokes are a whole sequence; Backspace clears it to start anew.
-    QTest::keyClick(f.view, Qt::Key_Backspace);
-    QCOMPARE(capture->property("sequence").toString(), QString());
-    QTest::keyClick(f.view, Qt::Key_K, Qt::ControlModifier | Qt::AltModifier);
-    for (const auto key : {Qt::Key_G, Qt::Key_7, Qt::Key_Tab}) QTest::keyClick(f.view, key);
-    QVERIFY(f.apply());
+    QTest::keyClick(dialog, Qt::Key_Backspace);
+    QCOMPARE(f.recorded(), QString());
+    QVERIFY(!f.field("DialogAccept")->isEnabled());
+    // Without a sequence begun Tab goes on to the next field and back.
+    QTest::keyClick(dialog, Qt::Key_Tab);
+    QVERIFY(f.field("ShortcutWhen")->hasActiveFocus());
+    QTest::keyClick(dialog, Qt::Key_Backtab, Qt::ShiftModifier);
+    f.press(dialog, keys);
+    // Enter accepts, but is a key like any other together with Ctrl.
+    QTest::keyClick(dialog, Qt::Key_Return, Qt::ControlModifier);
+    QCOMPARE(f.recorded(), QStringLiteral("Ctrl+Return"));
+    f.press(dialog, {{Qt::Key_Backspace, Qt::NoModifier}});
+    QVERIFY(f.dialog());
+    f.press(dialog, {{Qt::Key_Escape, Qt::NoModifier}});
+    QTRY_VERIFY(!f.dialog());
+    QCOMPARE(f.manager->commands().bindings(id), original);
+
+    dialog = f.openDialog("AddShortcut");
+    QVERIFY(dialog);
+    f.press(dialog, keys);
+    f.press(dialog, {{Qt::Key_Return, Qt::NoModifier}});
     QTRY_COMPARE(f.manager->commands().bindings(id).size(), original.size() + 1);
     QCOMPARE(f.manager->commands().bindings(id).first(), original.first());
     QCOMPARE(f.manager->commands().bindings(id).last().sequence, QKeySequence(QStringLiteral("Ctrl+Alt+K, G, 7, Tab")));
 }
 
-// A second binding takes its own keys and arguments; editing or removing it
-// leaves the first, and the command's shortcut is the first again.
+// A second binding takes its own keys, condition and arguments; editing or
+// removing it leaves the first, and the command's shortcut is the first again.
 void ShortcutSettingsTest::bindingsAreAddedEditedAndRemovedOnTheirOwn()
 {
     ShortcutsFixture f;
@@ -152,26 +187,60 @@ void ShortcutSettingsTest::bindingsAreAddedEditedAndRemovedOnTheirOwn()
     const QString id = QStringLiteral("workspace.closeTab");
     const auto original = f.manager->commands().bindings(id);
     QCOMPARE(original.size(), 1);
-    QVERIFY(f.search(id));
-    f.add({F10});
+    f.show(id);
+    f.select(0);
+    auto* dialog = f.openDialog("AddShortcut");
+    QVERIFY(dialog);
+    f.press(dialog, {F10});
+    f.type(f.field("ShortcutWhen"), QStringLiteral("tabCount>1"));
     f.arguments(QStringLiteral(R"({"source":"secondary","count":2})"));
-    QVERIFY(f.apply());
+    QVERIFY(f.accept());
     QTRY_COMPARE(f.manager->commands().bindings(id).size(), 2);
     QCOMPARE(f.manager->commands().bindings(id).first(), original.first());
     QCOMPARE(f.manager->commands().bindings(id).last().args.value(QStringLiteral("count")).toInt(), 2);
-    QTRY_COMPARE(f.count("ShortcutBindings"), 2);
-    f.click(f.row("ShortcutBindings", 1));
-    QTRY_COMPARE(f.item("ShortcutCapture")->property("sequence").toString(), QStringLiteral("Ctrl+Alt+F10"));
-    f.click(f.item("ShortcutCapture"));
-    QTest::keyClick(f.view, Qt::Key_F11, Qt::ControlModifier | Qt::AltModifier);
-    QVERIFY(f.apply());
+    QCOMPARE(f.manager->commands().bindings(id).last().when, QStringLiteral("tabCount > 1"));
+
+    // The new line is the selected one, ready to be changed again.
+    QCOMPARE(f.count(), 2);
+    dialog = f.openDialog("EditShortcut");
+    QVERIFY(dialog);
+    QCOMPARE(f.recorded(), QStringLiteral("Ctrl+Alt+F10"));
+    f.press(dialog, {F11});
+    QVERIFY(f.accept());
     QTRY_COMPARE(f.manager->commands().bindings(id).last().sequence, QKeySequence(QStringLiteral("Ctrl+Alt+F11")));
     QCOMPARE(f.manager->commands().bindings(id).size(), 2);
     QCOMPARE(f.manager->commands().bindings(id).first(), original.first());
     QCOMPARE(f.manager->commands().bindings(id).last().args.value(QStringLiteral("count")).toInt(), 2);
-    f.click(f.item("ClearShortcut"));
+    f.click(f.item("RemoveShortcut"));
     QTRY_COMPARE(f.manager->commands().bindings(id), original);
     QCOMPARE(f.manager->commands().find(id)->shortcut, original.first().sequence);
+    QTRY_COMPARE(f.count(), 1);
+}
+
+// Without its last binding a command keeps a line, which says that it was
+// changed and from which the default can be had again.
+void ShortcutSettingsTest::aCommandGoesBackToItsDefault()
+{
+    ShortcutsFixture f;
+    QVERIFY(f.open());
+    const QString id = QStringLiteral("workspace.closeTab");
+    const auto original = f.manager->commands().bindings(id);
+    f.show(id);
+    f.select(0);
+    QVERIFY(!f.line(0, "changed").toBool());
+    QTest::keyClick(f.view, Qt::Key_Delete);
+    QTRY_VERIFY(f.manager->commands().bindings(id).isEmpty());
+    QTRY_VERIFY(!f.line(0, "bound").toBool());
+    QCOMPARE(f.count(), 1);
+    QVERIFY(f.line(0, "changed").toBool());
+    QCOMPARE(f.item("ShortcutTable")->property("currentIndex").toInt(), 0);
+
+    QTest::keyClick(f.view, Qt::Key_Menu);
+    QQuickWindow* menu = nullptr;
+    QTRY_VERIFY((menu = popup(f.view)));
+    f.click(menu, "ResetShortcutItem");
+    QTRY_COMPARE(f.manager->commands().bindings(id), original);
+    QTRY_VERIFY(!f.line(0, "changed").toBool());
 }
 
 // Each runCommands binding keeps its own steps: editing the first binding's
@@ -184,90 +253,64 @@ void ShortcutSettingsTest::runCommandsBindingsKeepTheirOwnSteps()
     QVERIFY(f.manager->commands().add({"test.step", "Step", {}, {}, {},
         [&events](const CommandContext& context) { events.append(context.args.value("value").toString()); return true; }}));
     QVERIFY(f.open());
-    QVERIFY(f.search(QStringLiteral("runCommands")));
+    f.show(runCommands);
     for (const auto& [keys, steps] : {std::pair{F10, QStringLiteral(R"({"commands":[{"command":"test.step","args":{"value":"A1"}},{"command":"test.step","args":{"value":"A2"}}]})")},
                                       std::pair{F11, QStringLiteral(R"({"commands":[{"command":"test.step","args":{"value":"B1"}}]})")}}) {
-        const auto before = f.manager->commands().bindings(QStringLiteral("runCommands")).size();
-        f.add({keys});
+        const auto before = f.manager->commands().bindings(runCommands).size();
+        f.select(0);
+        auto* dialog = f.openDialog("AddShortcut");
+        QVERIFY(dialog);
+        f.press(dialog, {keys});
         f.arguments(steps);
-        QVERIFY(f.apply());
-        QTRY_COMPARE(f.manager->commands().bindings(QStringLiteral("runCommands")).size(), before + 1);
+        QVERIFY(f.accept());
+        QTRY_COMPARE(f.manager->commands().bindings(runCommands).size(), before + 1);
     }
-    const auto original = f.manager->commands().bindings(QStringLiteral("runCommands"));
-    QCOMPARE(original.size(), 2);
-    QTRY_COMPARE(f.count("ShortcutBindings"), 2);
+    const auto original = f.manager->commands().bindings(runCommands);
+    QCOMPARE(f.count(), 2);
     f.run(original);
     QCOMPARE(events, QStringList({"A1", "A2", "B1"}));
-    f.click(f.row("ShortcutBindings", 0));
-    QTRY_COMPARE(f.item("ShortcutCapture")->property("sequence").toString(), QStringLiteral("Ctrl+Alt+F10"));
+    f.select(0);
+    QVERIFY(f.openDialog("EditShortcut"));
+    QCOMPARE(f.recorded(), QStringLiteral("Ctrl+Alt+F10"));
     f.arguments(QStringLiteral(R"({"commands":[{"command":"test.step","args":{"value":"edited A"}}]})"));
-    QVERIFY(f.apply());
-    QTRY_VERIFY(f.manager->commands().bindings(QStringLiteral("runCommands")).first().args != original.first().args);
-    const auto edited = f.manager->commands().bindings(QStringLiteral("runCommands"));
+    QVERIFY(f.accept());
+    QTRY_VERIFY(f.manager->commands().bindings(runCommands).first().args != original.first().args);
+    const auto edited = f.manager->commands().bindings(runCommands);
     QCOMPARE(edited.size(), 2);
     QCOMPARE(edited.first().sequence, original.first().sequence);
     QCOMPARE(edited.last(), original.last());
     events.clear();
     f.run(edited);
     QCOMPARE(events, QStringList({"edited A", "B1"}));
-    f.click(f.row("ShortcutBindings", 0));
-    f.click(f.item("ClearShortcut"));
-    QTRY_COMPARE(f.manager->commands().bindings(QStringLiteral("runCommands")), (QVector<CommandBinding>{original.last()}));
-    QTRY_COMPARE(f.count("ShortcutBindings"), 1);
+    f.click(f.item("RemoveShortcut"));
+    QTRY_COMPARE(f.manager->commands().bindings(runCommands), (QVector<CommandBinding>{original.last()}));
+    QTRY_COMPARE(f.count(), 1);
 }
 
-// runCommands is a regular command with help on its steps. Arguments that
-// are not an object with existing commands and object arguments cannot
-// apply, and leave the stored binding; valid steps run in their order.
-void ShortcutSettingsTest::runCommandsArgumentsAreCheckedAndRunInOrder()
+// Keys that another command has under the same condition are told before they
+// are stored, and both lines are marked afterwards.
+void ShortcutSettingsTest::sharedKeysAreToldAndMarked()
 {
     ShortcutsFixture f;
-    QStringList events;
-    QVERIFY(f.manager->commands().add({QStringLiteral("test.first"), QStringLiteral("First"), {}, {}, {},
-        [&events](const CommandContext&) { events.append(QStringLiteral("first")); return true; }}));
-    QVERIFY(f.manager->commands().add({QStringLiteral("test.second"), QStringLiteral("Second"), {}, {}, {},
-        [&events](const CommandContext& context) { events.append(context.args.value(QStringLiteral("value")).toString()); return true; }}));
+    const auto run = [](const CommandContext&) { return true; };
+    QVERIFY(f.manager->commands().add({QStringLiteral("test.taken"), QStringLiteral("Taken"), {}, QKeySequence(QStringLiteral("Ctrl+Alt+F10")), {}, run}));
+    QVERIFY(f.manager->commands().add({QStringLiteral("test.free"), QStringLiteral("Free"), {}, {}, {}, run}));
     QVERIFY(f.open());
-    QVERIFY(f.search(QStringLiteral("runCommands")));
-    auto* help = f.item("ShortcutCommandHelp");
-    QTRY_VERIFY(help->isVisible());
-    QVERIFY(help->property("text").toString().contains(QStringLiteral("args.commands")));
-    f.add({F10});
-    f.arguments(QStringLiteral(R"({"commands":["test.first",{"command":"test.second","args":{"value":"second"}}]})"));
-    QVERIFY(f.apply());
-    QTRY_COMPARE(f.manager->commands().bindings(QStringLiteral("runCommands")).size(), 1);
-    const auto stored = f.manager->commands().bindings(QStringLiteral("runCommands"));
-    f.run(stored);
-    QCOMPARE(events, QStringList({QStringLiteral("first"), QStringLiteral("second")}));
-    auto* apply = f.item("ApplyShortcut");
-    for (const auto& invalid : {QStringLiteral("{"), QStringLiteral("[]"), QStringLiteral(R"({"commands":[]})"),
-                                QStringLiteral(R"({"commands":["missing.command"]})"),
-                                QStringLiteral(R"({"commands":[{"command":"test.first","args":[]}]})")}) {
-        f.arguments(invalid);
-        QTRY_VERIFY2(!apply->isEnabled(), qPrintable(invalid));
-        QVERIFY(!f.item("ShortcutDiagnostic")->property("text").toString().isEmpty());
-        f.click(apply);
-        QCOMPARE(f.manager->commands().bindings(QStringLiteral("runCommands")), stored);
-    }
-}
+    f.show(QStringLiteral("test.free"));
+    f.select(0);
+    auto* dialog = f.openDialog("AddShortcut");
+    QVERIFY(dialog);
+    f.press(dialog, {F10});
+    QTRY_VERIFY(f.field("DialogProblem")->property("text").toString().contains(QStringLiteral("Taken")));
+    QVERIFY(f.accept());
 
-// A command's second binding finds it by its keys' text, and recording
-// those keys for another command is a conflict that cannot apply.
-void ShortcutSettingsTest::secondaryBindingsCountInSearchAndConflicts()
-{
-    ShortcutsFixture f;
-    const QKeySequence secondary(QStringLiteral("Ctrl+Alt+F10"));
-    QVERIFY(f.manager->commands().addBinding(QStringLiteral("window.select"), {secondary, {}}));
-    QVERIFY(f.open());
-    f.type(f.item("ShortcutSearch"), secondary.toString(QKeySequence::NativeText));
-    QTRY_COMPARE(f.count("ShortcutCommands"), 1);
-    QCOMPARE(f.commandAt(0), QStringLiteral("window.select"));
-    QVERIFY(f.item("ShortcutCommands")->property("rows").toList().first().toMap().value("shortcut").toString()
-        .contains(secondary.toString(QKeySequence::NativeText)));
-    QVERIFY(f.search(QStringLiteral("workspace.closeTab")));
-    f.add({F10});
-    QTRY_VERIFY(!f.item("ShortcutDiagnostic")->property("text").toString().isEmpty());
-    QVERIFY(!f.item("ApplyShortcut")->isEnabled());
+    f.select(0);
+    QTest::keyClick(f.view, Qt::Key_Menu);
+    QQuickWindow* menu = nullptr;
+    QTRY_VERIFY((menu = popup(f.view)));
+    f.click(menu, "SameShortcutItem");
+    QTRY_COMPARE(f.count(), 2);
+    for (int row : {0, 1}) QVERIFY(f.line(row, "clash").toBool());
 }
 
 // Recorded keys narrow the list stroke by stroke, to every binding that
@@ -293,22 +336,22 @@ void ShortcutSettingsTest::recordedKeysSearchWithoutRunningOrEditing()
     QTRY_VERIFY(capture->isVisible() && capture->hasActiveFocus());
     QVERIFY(record->property("checked").toBool());
     QTest::keyClick(f.view, F10.first, F10.second);
-    QTRY_COMPARE(f.count("ShortcutCommands"), 2);
+    QTRY_COMPARE(f.count(), 2);
     QTest::keyClick(f.view, F11.first, F11.second);
-    QTRY_COMPARE(f.count("ShortcutCommands"), 1);
-    QCOMPARE(f.commandAt(0), QStringLiteral("test.recorded"));
+    QTRY_COMPARE(f.count(), 1);
+    QCOMPARE(f.line(0, "command").toString(), QStringLiteral("test.recorded"));
     f.click(record);
     QTRY_VERIFY(!capture->isVisible());
     QTRY_VERIFY(f.item("ShortcutSearch")->hasActiveFocus());
-    QCOMPARE(f.count("ShortcutCommands"), 1);
+    QCOMPARE(f.count(), 1);
     f.click(record);
     QTRY_VERIFY(capture->hasActiveFocus());
     QCOMPARE(capture->property("sequence").toString(), QString());
     QTest::keyClick(f.view, F10.first, F10.second);
     QTest::keyClick(f.view, Qt::Key_G);
     QTest::keyClick(f.view, Qt::Key_7);
-    QTRY_COMPARE(f.count("ShortcutCommands"), 1);
-    QCOMPARE(f.commandAt(0), QStringLiteral("test.longer"));
+    QTRY_COMPARE(f.count(), 1);
+    QCOMPARE(f.line(0, "command").toString(), QStringLiteral("test.longer"));
     QCOMPARE(executions, 0);
     auto* search = f.item("ShortcutSearch");
     search->forceActiveFocus();
@@ -318,29 +361,33 @@ void ShortcutSettingsTest::recordedKeysSearchWithoutRunningOrEditing()
     QTest::keyClick(f.view, Qt::Key_Delete);
     QCOMPARE(capture->property("sequence").toString(), QString());
     QCOMPARE(search->property("text").toString(), QString());
-    QTRY_VERIFY(f.count("ShortcutCommands") > 3);
+    QTRY_VERIFY(f.count() > 3);
     QCOMPARE(executions, 0);
     QCOMPARE(f.manager->commands().bindings(QStringLiteral("test.recorded")), original);
 }
 
-// Keys being edited stay when the binding changes elsewhere, and can neither
-// replace nor remove it; choosing the command again shows the new binding.
+// Keys being recorded stay when the binding changes elsewhere, and cannot
+// replace it.
 void ShortcutSettingsTest::aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt()
 {
     ShortcutsFixture f;
     QVERIFY(f.open());
     const QString id = QStringLiteral("workspace.closeTab");
-    QVERIFY(f.search(id));
-    auto* capture = f.item("ShortcutCapture");
-    f.click(capture);
-    QTest::keyClick(f.view, F11.first, F11.second);
-    QVERIFY(f.manager->commands().setShortcut(id, QKeySequence(QStringLiteral("Ctrl+Alt+F9"))));
-    QTRY_VERIFY(!f.item("ApplyShortcut")->isEnabled() && !f.item("ClearShortcut")->isEnabled());
-    QCOMPARE(capture->property("sequence").toString(), QStringLiteral("Ctrl+Alt+F11"));
-    f.type(f.item("ShortcutSearch"), QStringLiteral("workspace."));
-    QTRY_VERIFY(f.count("ShortcutCommands") > 1);
-    QVERIFY(f.search(id));
-    QTRY_COMPARE(capture->property("sequence").toString(), QStringLiteral("Ctrl+Alt+F9"));
+    f.show(id);
+    f.select(0);
+    auto* dialog = f.openDialog("EditShortcut");
+    QVERIFY(dialog);
+    f.press(dialog, {F11});
+    const QKeySequence outside(QStringLiteral("Ctrl+Alt+F9"));
+    QVERIFY(f.manager->commands().setShortcut(id, outside));
+    f.press(dialog, {{Qt::Key_Return, Qt::NoModifier}});
+    QVERIFY(f.dialog());
+    QCOMPARE(f.recorded(), QStringLiteral("Ctrl+Alt+F11"));
+    QVERIFY(!f.field("DialogProblem")->property("text").toString().isEmpty());
+    f.press(dialog, {{Qt::Key_Escape, Qt::NoModifier}});
+    QTRY_VERIFY(!f.dialog());
+    QCOMPARE(f.manager->commands().bindings(id).first().sequence, outside);
+    QTRY_COMPARE(f.line(0, "shortcut").toString(), outside.toString(QKeySequence::NativeText));
 }
 
 QTEST_MAIN(ShortcutSettingsTest)

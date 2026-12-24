@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "dialog_window.hpp"
+#include "key_sequence_capture.hpp"
 #include "qml_scene_component.hpp"
 #include <window_system/ui_scale.hpp>
 #include <QCoreApplication>
@@ -45,7 +46,7 @@ bool listOpen(const QQuickItem* item)
 DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<void()> finished, QObject* parent)
     : QObject(parent), request_(std::move(request)), finished_(std::move(finished))
 {
-    static const char* kinds[] = {"text", "password", "lines", "integer", "check", "choice"};
+    static const char* kinds[] = {"text", "password", "lines", "integer", "check", "choice", "keys"};
     for (const auto& field : std::as_const(request_.fields)) {
         QVariantList choices;
         for (const auto& [label, value] : field.choices) choices.append(QVariantMap{{"label", label}, {"value", value}});
@@ -139,6 +140,7 @@ bool DialogWindow::resizable() const
 
 bool DialogWindow::acceptable() const { return problem().isEmpty() && (!request_.acceptable || request_.acceptable(values_)); }
 QString DialogWindow::problem() const { return request_.problem ? request_.problem(values_) : QString(); }
+QString DialogWindow::note() const { return request_.note ? request_.note(values_) : QString(); }
 QString DialogWindow::acceptText() const
 {
     return request_.acceptText.isEmpty() ? QCoreApplication::translate("WindowSystem", "OK") : request_.acceptText;
@@ -160,8 +162,9 @@ void DialogWindow::accept()
     const QPointer<QQuickItem> field = window_ ? window_->activeFocusItem() : nullptr;
     // A number being typed counts once its box gives up the focus.
     if (content_) content_->forceActiveFocus();
-    if (acceptable()) finish(true);
-    else if (field) field->forceActiveFocus(); // To go on typing.
+    if (acceptable()) return finish(true);
+    emit valuesChanged(); // What it was judged by may have changed instead.
+    if (field) field->forceActiveFocus(); // To go on typing.
 }
 
 void DialogWindow::reject() { finish(false); }
@@ -203,6 +206,8 @@ bool DialogWindow::eventFilter(QObject* watched, QEvent* event)
         if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
             // Enter starts a new line in several lines of text; Ctrl+Enter accepts.
             auto* focus = window_->activeFocusItem();
+            // Together with others it is a key to record.
+            if (qobject_cast<KeySequenceCapture*>(focus) && (key->modifiers() & ~Qt::KeypadModifier)) return false;
             if (focus && focus->inherits("QQuickTextEdit") && !(key->modifiers() & Qt::ControlModifier)) return false;
             accept();
             return true;

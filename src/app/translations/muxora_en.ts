@@ -174,6 +174,10 @@ Qt / Native C++, open source under MIT.</translation>
         <translation>Could not open the Lua configuration file.</translation>
     </message>
     <message>
+        <source>Open keyboard shortcuts (JSON)</source>
+        <translation>Open keyboard shortcuts (JSON)</translation>
+    </message>
+    <message>
         <source>Could not restore the default keybindings before loading scripts.</source>
         <translation>Could not restore the default keybindings before loading scripts.</translation>
     </message>
@@ -208,6 +212,10 @@ Qt / Native C++, open source under MIT.</translation>
     <message>
         <source>Cancel</source>
         <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Could not open %1.</source>
+        <translation>Could not open %1.</translation>
     </message>
     <message>
         <source>Could not create the Lua configuration directory.</source>

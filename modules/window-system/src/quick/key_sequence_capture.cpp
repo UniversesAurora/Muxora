@@ -33,6 +33,8 @@ bool KeySequenceCapture::event(QEvent* event)
 
 void KeySequenceCapture::keyPressEvent(QKeyEvent* event)
 {
+    const bool tab = event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab;
+    if (tab && !recording_.recording() && !(event->modifiers() & ~Qt::ShiftModifier)) return event->ignore();
     event->accept();
     auto sequence = sequence_;
     const auto result = recording_.press(*event, sequence);

@@ -36,6 +36,9 @@ struct CommandBinding {
 // nullopt, with the reason in `error`, when it is invalid.
 [[nodiscard]] std::optional<QString> normalizedWhen(const QString& when, QString* error = nullptr);
 
+// Keys as keybindings.json spells them, such as "ctrl+k ctrl+s".
+[[nodiscard]] QString portableKeys(const QKeySequence& sequence);
+
 enum class ContextMenuTarget { Tab, Pane, Group, Window };
 struct ContextMenuPlacement {
     ContextMenuTarget target = ContextMenuTarget::Pane;

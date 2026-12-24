@@ -173,18 +173,19 @@ void SettingsPageModel::refresh()
 
 QQuickItem* createSettingsContent(WindowManager& manager, const TabOptions& options, PaneId pane)
 {
-    if (options.contentType == QStringLiteral("window_system.shortcuts")) return createShortcutsContent(manager);
-    if (options.contentType != QStringLiteral("window_system.settings")) return nullptr;
+    const bool shortcuts = options.contentType == QStringLiteral("window_system.shortcuts");
+    if (!shortcuts && options.contentType != QStringLiteral("window_system.settings")) return nullptr;
     const auto currentWindow = [owner = QPointer<WindowManager>(&manager), pane]() -> WindowId {
         if (!owner) return {};
         const auto& model = owner->model();
         const auto* group = model.group(model.groupForTab(model.tabForPane(pane)));
         return group ? group->windowId : WindowId{};
     };
-    auto* model = new SettingsPageModel(settingCategories(&manager), describeSettings(&manager, currentWindow),
-        [owner = QPointer<WindowManager>(&manager), currentWindow](DialogRequest request) {
-            if (owner) owner->openDialog(currentWindow(), std::move(request));
-        });
+    const auto openDialog = [owner = QPointer<WindowManager>(&manager), currentWindow](DialogRequest request) {
+        if (owner) owner->openDialog(currentWindow(), std::move(request));
+    };
+    if (shortcuts) return createShortcutsContent(manager, openDialog);
+    auto* model = new SettingsPageModel(settingCategories(&manager), describeSettings(&manager, currentWindow), openDialog);
     auto* view = qobject_cast<QQuickItem*>(sceneComponent(SceneComponent::SettingsPage)
         .createWithInitialProperties({{"page", QVariant::fromValue(model)}}));
     Q_ASSERT(view);
