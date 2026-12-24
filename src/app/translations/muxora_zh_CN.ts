@@ -1038,12 +1038,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>移动…</translation>
     </message>
     <message>
-        <source>Rename…</source>
-        <translation>重命名…</translation>
+        <source>No private keys</source>
+        <translation>没有私钥</translation>
     </message>
     <message>
-        <source>There are no private keys yet. With one you log in without a password.</source>
-        <translation>还没有私钥。用私钥登录不需要输入密码。</translation>
+        <source>With one you log in without a password.</source>
+        <translation>有了私钥，登录时不用输密码。</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>重命名…</translation>
     </message>
     <message>
         <source>Fingerprint</source>
@@ -1418,6 +1422,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>在浏览器中打开</translation>
     </message>
     <message>
+        <source>No tunnels</source>
+        <translation>没有隧道</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>运行中</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>已停止</translation>
+    </message>
+    <message>
         <source>Only this computer</source>
         <translation>仅本机</translation>
     </message>
@@ -1452,10 +1468,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>A proxy for HTTP and SOCKS; this computer connects.</source>
         <translation>HTTP 和 SOCKS 代理，流量从这台电脑出去。</translation>
-    </message>
-    <message>
-        <source>Required</source>
-        <translation>需要</translation>
     </message>
     <message>
         <source>Copy</source>

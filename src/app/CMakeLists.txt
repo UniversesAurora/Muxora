@@ -27,7 +27,7 @@ qt_add_qml_module(MuxoraWorkspaceHost URI Muxora.WorkspaceHost VERSION 1.0 RESOU
     QML_FILES ${muxora_pages}
     SOURCES ../workspace_host/placeholder_content.cpp ../workspace_host/placeholder_content.hpp
         ../workspace_host/quick_placeholder.cpp ../workspace_host/quick_placeholder.hpp)
-target_link_libraries(MuxoraWorkspaceHost PUBLIC WindowSystem::Quick Qt6::Qml)
+target_link_libraries(MuxoraWorkspaceHost PUBLIC WindowSystem::Quick Qt6::Qml PRIVATE GlassUi::GlassUi)
 target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
 # What the workspace holds: terminals, sessions, tunnels and files.
@@ -58,7 +58,7 @@ qt_add_resources(muxora muxora_translations PREFIX "/muxora/i18n"
     BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES ${muxora_translation_files})
 set(QT_I18N_SOURCE_LANGUAGE en)
 file(GLOB_RECURSE muxora_i18n_sources CONFIGURE_DEPENDS
-    "../*.hpp" "../*.cpp")
+    "../*.hpp" "../*.cpp" "../*.qml")
 list(FILTER muxora_i18n_sources EXCLUDE REGEX "/tests/")
 qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
     TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts

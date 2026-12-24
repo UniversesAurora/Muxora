@@ -1041,12 +1041,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Move…</translation>
     </message>
     <message>
-        <source>Rename…</source>
-        <translation>Rename…</translation>
+        <source>No private keys</source>
+        <translation>No private keys</translation>
     </message>
     <message>
-        <source>There are no private keys yet. With one you log in without a password.</source>
-        <translation>There are no private keys yet. With one you log in without a password.</translation>
+        <source>With one you log in without a password.</source>
+        <translation>With one you log in without a password.</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Rename…</translation>
     </message>
     <message>
         <source>Fingerprint</source>
@@ -1421,6 +1425,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Open in the browser</translation>
     </message>
     <message>
+        <source>No tunnels</source>
+        <translation>No tunnels</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Running</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Stopped</translation>
+    </message>
+    <message>
         <source>Only this computer</source>
         <translation>Only this computer</translation>
     </message>
@@ -1455,10 +1471,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>A proxy for HTTP and SOCKS; this computer connects.</source>
         <translation>A proxy for HTTP and SOCKS; this computer connects.</translation>
-    </message>
-    <message>
-        <source>Required</source>
-        <translation>Required</translation>
     </message>
     <message>
         <source>Copy</source>

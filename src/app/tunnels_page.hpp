@@ -21,9 +21,6 @@ class TunnelsPage final : public QAbstractListModel {
 public:
     TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, SessionCatalog& catalog, QObject* parent = nullptr);
 
-    // For the page to show.
-    [[nodiscard]] static QVariantMap texts();
-
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;

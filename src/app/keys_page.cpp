@@ -63,23 +63,6 @@ KeysPage::KeysPage(WindowManager& windows, SessionCatalog& catalog, QObject* par
     read();
 }
 
-QVariantMap KeysPage::texts()
-{
-    return {{u"create"_s, QCoreApplication::translate("Muxora", "New key…")},
-            {u"import"_s, QCoreApplication::translate("Muxora", "Import…")},
-            {u"copy"_s, QCoreApplication::translate("Muxora", "Copy the public key")},
-            {u"move"_s, QCoreApplication::translate("Muxora", "Move…")},
-            {u"rename"_s, QCoreApplication::translate("Muxora", "Rename…")},
-            {u"remove"_s, QCoreApplication::translate("Muxora", "Delete…")},
-            {u"empty"_s, QCoreApplication::translate("Muxora", "There are no private keys yet. With one you log in without a password.")},
-            {u"name"_s, QCoreApplication::translate("Muxora", "Name")},
-            {u"type"_s, QCoreApplication::translate("Muxora", "Type")},
-            {u"fingerprint"_s, QCoreApplication::translate("Muxora", "Fingerprint")},
-            {u"where"_s, QCoreApplication::translate("Muxora", "Place")},
-            {u"sessions"_s, QCoreApplication::translate("Muxora", "Used by")},
-            {u"used"_s, QCoreApplication::translate("Muxora", "Last used by others")}};
-}
-
 int KeysPage::rowCount(const QModelIndex& parent) const
 {
     return parent.isValid() ? 0 : int(keys_.size());
@@ -124,6 +107,12 @@ void KeysPage::read()
     endResetModel();
     if (!listing.problems.isEmpty())
         windows_.setStatus(windows_.context().window, listing.problems.join(u'\n'));
+}
+
+int KeysPage::rowOf(const QString& reference) const
+{
+    const auto* key = find(reference);
+    return key ? int(key - keys_.data()) : -1;
 }
 
 const SessionKeys::Key* KeysPage::find(const QString& reference) const

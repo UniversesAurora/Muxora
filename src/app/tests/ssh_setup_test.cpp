@@ -284,7 +284,7 @@ private slots:
         QTRY_VERIFY((editor = dialog(u"NewKeyDialog"_s)) && editor->activeFocusItem());
         type(editor, u"work"_s);
         QTest::keyClick(editor, Qt::Key_Return);
-        QTRY_VERIFY(itemNamed(content(page), u"Key-work"_s));
+        QTRY_VERIFY(itemNamed(content(page), u"TableRow/work"_s));
         const QString file = directory_->filePath(u"work"_s);
         QVERIFY(QFile::exists(file));
 
@@ -530,7 +530,7 @@ private slots:
         QVERIFY(ssh_->tunnels().store().tunnels().isEmpty());
         fill(tab, u"TunnelHostPort"_s, QString::number(web.serverPort()));
         click(tab, u"TunnelCreate"_s);
-        QTRY_VERIFY(itemNamed(content(tab), u"Tunnel-Panel"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"TableRow/Panel"_s));
 
         click(tab, u"TunnelToggle"_s);
         answer({});
@@ -543,7 +543,7 @@ private slots:
         QTRY_VERIFY(web.hasPendingConnections());
 
         fill(tab, u"TunnelName"_s, u"Metrics"_s); // Holds at once, and does not stop it.
-        QTRY_VERIFY(itemNamed(content(tab), u"Tunnel-Metrics"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"TableRow/Metrics"_s));
         QCOMPARE(ssh_->tunnels().state(id).step, Tunnels::State::Step::Open);
         click(tab, u"TunnelToggle"_s);
         QTRY_COMPARE(browser.state(), QAbstractSocket::UnconnectedState);
@@ -554,7 +554,7 @@ private slots:
         QTRY_VERIFY(question->activeFocusItem());
         QTest::keyClick(question, Qt::Key_Return);
         QTRY_VERIFY(ssh_->tunnels().store().tunnels().isEmpty());
-        QTRY_VERIFY(!itemNamed(content(tab), u"Tunnel-Metrics"_s));
+        QTRY_VERIFY(!itemNamed(content(tab), u"TableRow/Metrics"_s));
     }
 
 

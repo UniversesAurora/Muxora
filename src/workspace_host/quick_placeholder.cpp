@@ -77,6 +77,11 @@ QQuickItem* createStyled(QQmlComponent& component, WindowManager& windows, QVari
 
 } // namespace
 
+QQuickItem* createPage(QQmlEngine& engine, const QString& name, const QVariantMap& properties)
+{
+    return qobject_cast<QQuickItem*>(loadComponent(engine, name)->createWithInitialProperties(properties));
+}
+
 QQuickItem* createStyledPage(QQmlEngine& engine, WindowManager& windows, const QString& name, const QVariantMap& properties)
 {
     return createStyled(*loadComponent(engine, name), windows, properties);

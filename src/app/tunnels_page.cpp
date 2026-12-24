@@ -84,56 +84,6 @@ void TunnelsPage::toggle(const QString& id)
     runs(id) ? tunnels_.stop(id) : tunnels_.start(id);
 }
 
-QVariantMap TunnelsPage::texts()
-{
-    return {{u"create"_s, QCoreApplication::translate("Muxora", "New tunnel")},
-            {u"startAll"_s, QCoreApplication::translate("Muxora", "Start all")},
-            {u"stopAll"_s, QCoreApplication::translate("Muxora", "Stop all")},
-            {u"empty"_s, QCoreApplication::translate("Muxora", "Tunnels lead a port to somewhere else: to a page that only the server can open, to its network, or from it to yours.")},
-            {u"name"_s, QCoreApplication::translate("Muxora", "Name")},
-            {u"kind"_s, QCoreApplication::translate("Muxora", "Type")},
-            {u"listen"_s, QCoreApplication::translate("Muxora", "Listens at")},
-            {u"port"_s, QCoreApplication::translate("Muxora", "Port")},
-            {u"to"_s, QCoreApplication::translate("Muxora", "Leads to")},
-            {u"server"_s, QCoreApplication::translate("Muxora", "Server")},
-            {u"connections"_s, QCoreApplication::translate("Muxora", "Connections")},
-            {u"status"_s, QCoreApplication::translate("Muxora", "Traffic / state")},
-            {u"start"_s, QCoreApplication::translate("Muxora", "Start")},
-            {u"stop"_s, QCoreApplication::translate("Muxora", "Stop")},
-            {u"copyAddress"_s, QCoreApplication::translate("Muxora", "Copy the address")},
-            {u"browser"_s, QCoreApplication::translate("Muxora", "Open in the browser")},
-            {u"local"_s, QCoreApplication::translate("Muxora", "Local")},
-            {u"dynamic"_s, QCoreApplication::translate("Muxora", "Dynamic")},
-            {u"remote"_s, QCoreApplication::translate("Muxora", "Remote")},
-            {u"onlyHere"_s, QCoreApplication::translate("Muxora", "Only this computer")},
-            {u"onlyServer"_s, QCoreApplication::translate("Muxora", "Only the server itself")},
-            {u"everywhere"_s, QCoreApplication::translate("Muxora", "All networks")},
-            {u"fixed"_s, QCoreApplication::translate("Muxora", "A fixed address")},
-            {u"lent"_s, QCoreApplication::translate("Muxora", "Network of this computer (proxy)")},
-            {u"localHint"_s, QCoreApplication::translate("Muxora", "The server connects to it, so it can be a port that is open to the server only.")},
-            {u"dynamicHint"_s, QCoreApplication::translate("Muxora", "A proxy for HTTP and SOCKS; the server connects.")},
-            {u"remoteHint"_s, QCoreApplication::translate("Muxora", "This computer connects to it.")},
-            {u"lentHint"_s, QCoreApplication::translate("Muxora", "A proxy for HTTP and SOCKS; this computer connects.")},
-            {u"password"_s, QCoreApplication::translate("Muxora", "Password")},
-            {u"noPassword"_s, QCoreApplication::translate("Muxora", "None")},
-            {u"withPassword"_s, QCoreApplication::translate("Muxora", "Required")},
-            {u"copy"_s, QCoreApplication::translate("Muxora", "Copy")},
-            {u"another"_s, QCoreApplication::translate("Muxora", "Another one")},
-            {u"terminalsHere"_s, QCoreApplication::translate("Muxora", "New terminals of this computer use it")},
-            {u"terminalsThere"_s, QCoreApplication::translate("Muxora", "New terminals of the server use it")},
-            {u"noProxy"_s, QCoreApplication::translate("Muxora", "Except for")},
-            {u"thisComputer"_s, QCoreApplication::translate("Muxora", "May reach services of this computer itself")},
-            {u"begins"_s, QCoreApplication::translate("Muxora", "Starts")},
-            {u"manual"_s, QCoreApplication::translate("Muxora", "By hand")},
-            {u"withMuxora"_s, QCoreApplication::translate("Muxora", "With Muxora")},
-            {u"withTerminal"_s, QCoreApplication::translate("Muxora", "With terminals of the server")},
-            {u"open"_s, QCoreApplication::translate("Muxora", "For terminals that are open already:")},
-            {u"copyCommand"_s, QCoreApplication::translate("Muxora", "Copy the command")},
-            {u"save"_s, QCoreApplication::translate("Muxora", "Create")},
-            {u"cancel"_s, QCoreApplication::translate("Muxora", "Cancel")},
-            {u"remove"_s, QCoreApplication::translate("Muxora", "Delete…")}};
-}
-
 int TunnelsPage::rowCount(const QModelIndex& parent) const
 {
     return parent.isValid() ? 0 : int(ids_.size());

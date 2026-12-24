@@ -25,14 +25,12 @@ public:
     // Asks whether the keys that sessions use should go to where new ones go now.
     static void offerToMove(window_system::WindowManager& windows, SessionCatalog& catalog);
 
-    // For the page to show.
-    [[nodiscard]] static QVariantMap texts();
-
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
     Q_INVOKABLE void read(); // The files may have changed since.
+    [[nodiscard]] Q_INVOKABLE int rowOf(const QString& reference) const; // -1: not there.
     // Those that ask do so in a dialog. For a key by its reference.
     Q_INVOKABLE void create();
     Q_INVOKABLE void import();
