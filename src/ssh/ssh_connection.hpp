@@ -35,7 +35,7 @@ public:
     struct Login {
         SshAsk ask;
         std::function<void(const QString&)> progress; // What happens, for the user to read.
-        std::function<void(const QString&)> notice;   // What to know also after that.
+        std::function<void(const QString&)> notice;   // What to know also after that, or when it fails.
         std::stop_token stop;
         std::stop_token over; // For the questions; open() takes care of it.
         std::function<void()> waits; // Called when somebody else logs in for it.

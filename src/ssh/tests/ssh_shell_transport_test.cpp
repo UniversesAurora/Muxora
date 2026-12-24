@@ -258,6 +258,13 @@ private slots:
         QTRY_VERIFY2(client.output().contains("welcome"), client.output());
         QCOMPARE(client.questions().size(), 2); // About the server, and the password.
         QVERIFY2(client.output().contains("id_sk"), client.output());
+
+        // Nor may that be lost when there is no other way to log in.
+        accepts.password.clear();
+        serve(accepts);
+        Client refused(target(), {yes});
+        QTRY_VERIFY(refused.ended());
+        QVERIFY2(refused.output().contains("id_sk"), refused.output());
     }
 
     // In place of ours, and also when it fails.

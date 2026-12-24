@@ -49,6 +49,8 @@ public:
             SshError error;
             const auto [connection, forwards] = ssh_connections::open(self->target_, login, &error);
             if (!connection) {
+                for (const QString& notice : std::as_const(self->notices_))
+                    self->call(&Callbacks::received, plainOutput(u'\n' + notice));
                 self->finish({std::nullopt, error.text, error.network ? Network::Unreachable : Network::Works});
                 return;
             }
