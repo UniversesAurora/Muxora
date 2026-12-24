@@ -55,7 +55,7 @@ Codex 在别家额度不够时也可以写代码，但容易过度防御和膨�
 | Claude：写代码、审查 | `claude-opus-5-6` | high |
 | Claude：特别耗用量又不难的，例如批量识别图片 | `sonnet` | medium |
 | Codex：一般审查、审查方案、顶替写代码 | `gpt-6.2-sol` | xhigh |
-| Codex：重要改动的审查（架构、公开接口、热路径、可能丢数据、大改动），以及攒了一大批的审查 | `gpt-6.3-astra` | medium |
+| Codex：重要改动的审查（架构、公开接口、热路径、可能丢数据、大改动），以及攒了一大批的审查 | `gpt-6.3-astra` | 比较复杂的 high，一般的 medium |
 | Codex：查资料、批量核对 | `gpt-6.2-sol` | medium |
 
 - 先按擅长选。擅长的那个额度不够时，谁都可以顶上。
