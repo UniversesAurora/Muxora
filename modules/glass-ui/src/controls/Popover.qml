@@ -23,33 +23,37 @@ T.Popup {
     x: parent ? (parent.width - width) / 2 : 0
     y: !parent ? 0 : above ? -height - arrowHeight : parent.height + arrowHeight
     focus: true
-    transformOrigin: above ? T.Popup.Bottom : T.Popup.Top
 
+    // Grows out of the tip of the pointer and goes back into it.
     SpringValue {
         id: grow
-        target: 1
-        response: 0.25
-        damping: 0.9
+        damping: 0.8
+        tolerance: 0.001
     }
-    // Qt finds the place for the size it has just before.
-    onOpened: {
-        if (GlassTheme.reduceMotion) return
-        grow.jump(0.125)
+    Scale {
+        id: growth
+        readonly property point tip: panel.arrowTip ?? Qt.point(0, 0)
+        origin.x: tip.x
+        origin.y: tip.y
+        xScale: GlassTheme.reduceMotion ? 1 : Math.max(0.01, grow.value)
+        yScale: xScale
+    }
+    // Not the `scale` of the popup: Qt places it for the size it has then.
+    Component.onCompleted: background.parent.transform = [growth]
+    opacity: Math.max(0, Math.min(1, grow.value))
+    onAboutToShow: {
+        grow.response = 0.32
+        grow.jump(0)
         grow.target = 1
     }
-    scale: grow.value
-    enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
-    exit: Transition {
-        NumberAnimation {
-            property: "opacity"
-            from: 1
-            to: 0
-            duration: 128
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: [0.25, 0.1, 0.25, 1, 1, 1]
-        }
+    onAboutToHide: {
+        grow.response = 0.36
+        grow.target = 0
     }
+    // As long as the spring takes to get there.
+    exit: Transition { PauseAnimation { duration: 240 } }
     background: GlassPanel {
+        id: panel
         backdrop: control.backdrop
         material: GlassMaterial.Menu
         cornerRadius: 20

@@ -420,9 +420,10 @@ void ControlsTest::popoverGoesWhereThereIsRoom()
     auto* popover = object("popover");
     QMetaObject::invokeMethod(popover, "open");
     QTRY_VERIFY(popover->property("opened").toBool());
-    QTRY_COMPARE(popover->property("scale").toDouble(), 1.0);
     auto* content = popover->property("contentItem").value<QQuickItem*>();
-    const QRectF shown = content->mapRectToScene(QRectF(QPointF(), content->size()));
+    QRectF shown;
+    // It grows first.
+    QTRY_COMPARE((shown = content->mapRectToScene(QRectF(QPointF(), content->size()))).width(), content->width());
     const QRectF button = item("button")->mapRectToScene(QRectF(QPointF(), item("button")->size()));
     QVERIFY(QRectF(QPointF(), view_->size()).contains(shown));
     QVERIFY(below ? shown.top() > button.bottom() : shown.bottom() < button.top());
