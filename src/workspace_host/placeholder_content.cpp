@@ -16,8 +16,7 @@ QFont notesFont()
 {
     auto font = QGuiApplication::font(); font.setFamilies({QStringLiteral("Cascadia Mono"), QStringLiteral("Microsoft YaHei"), QStringLiteral("monospace")});
     font.setStyleHint(QFont::Monospace); font.setPointSizeF(11 * interfaceScale());
-    prepareFont(font);
-    return font;
+    return prepareFont(font);
 }
 QString welcomeSubtitle() { return QCoreApplication::translate("Muxora", "Arrange remote workspaces your way"); }
 QString welcomeDescription()

@@ -36,7 +36,7 @@ private slots:
         if (other) { // As a terminal's.
             font.setFamilies({QStringLiteral("Consolas"), QStringLiteral("Microsoft YaHei UI")});
             font.setStyleHint(QFont::Monospace);
-            window_system::prepareFont(font);
+            font = window_system::prepareFont(font);
         }
         // Latin, Chinese, a symbol and an emoji, which Segoe UI lacks, and
         // Devanagari, which only the system's mapping names.
@@ -55,6 +55,20 @@ private slots:
         for (int index = 0; index < database->count; ++index) populated += database->families[index]->populated;
         QVERIFY2(populated < database->count,
                  qPrintable(QStringLiteral("%1 of %2 families loaded").arg(populated).arg(database->count)));
+    }
+    void findsAFamilyByItsNameInAnotherLanguage()
+    {
+        // Qt knows a family by one name only, the system by all of them.
+        const QString english = QStringLiteral("Microsoft JhengHei"), chinese = QStringLiteral("微軟正黑體");
+        const auto installed = QFontDatabase::families();
+        if (!installed.contains(english) && !installed.contains(chinese)) QSKIP("Microsoft JhengHei is not installed");
+        const auto familyFor = [](const QString& name) {
+            QFont font;
+            font.setFamilies({name, QStringLiteral("Consolas")});
+            return window_system::prepareFont(font).families().first();
+        };
+        QVERIFY(installed.contains(familyFor(chinese)));
+        QCOMPARE(familyFor(chinese), familyFor(english));
     }
 };
 

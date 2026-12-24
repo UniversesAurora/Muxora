@@ -39,10 +39,7 @@ namespace {
 // The usual fonts stand in for what those of the user lack.
 QFont adjusted(QFont font, const QString& wanted, double size, const QJsonObject& features)
 {
-    QStringList families;
-    for (const QString& family : wanted.split(u',', Qt::SkipEmptyParts))
-        families << family.trimmed();
-    font.setFamilies(families + font.families());
+    font.setFamilies(interfaceFontFamilies(wanted) + font.families());
     font.setPointSizeF(size);
     for (auto feature = features.begin(); feature != features.end(); ++feature) {
         if (const auto tag = QFont::Tag::fromString(feature.key()))
@@ -472,15 +469,14 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
                                         std::function<Description()> describe)
 {
     options.imageBytes = 320'000'000; // As kitty and Ghostty.
-    prepareFont(TerminalPane::usualFont());
+    (void)prepareFont(TerminalPane::usualFont()); // The pane measures it before the settings apply.
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
     emit terminalCreated(item, pane); // What it shows from earlier is no output for the log and triggers.
     const auto description = std::make_shared<Description>(describe());
     const auto useViewSettings = [this, item, description] {
         const QJsonObject& own = description->settings;
-        const QFont font = adjusted(TerminalPane::usualFont(), setting("fontFamily"_L1, own).toString(), setting("fontSize"_L1, own).toDouble(),
-                                    setting("fontFeatures"_L1, own).toObject());
-        prepareFont(font);
+        const QFont font = prepareFont(adjusted(TerminalPane::usualFont(), setting("fontFamily"_L1, own).toString(),
+                                                setting("fontSize"_L1, own).toDouble(), setting("fontFeatures"_L1, own).toObject()));
         item->view().setFont(font);
         item->view().setGlyphOptions({.builtin = setting("builtinGlyphs"_L1, own).toBool(),
                                       .ligatures = setting("ligatures"_L1, own).toBool(),

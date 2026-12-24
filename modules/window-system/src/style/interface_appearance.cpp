@@ -13,7 +13,17 @@ namespace window_system {
 namespace {
 QPointer<InterfaceAppearanceController> instance;
 constexpr auto styleHint = QFont::SansSerif;
-QList<std::pair<QStringList, QFont::StyleHint>> preparedFonts; // Beside the interface's.
+struct PreparedFont {
+    QStringList requested;
+    QFont::StyleHint hint;
+    QStringList families;
+    void prepare()
+    {
+        families = resolvePlatformFontFamilies(requested);
+        prefillFontFallbacks(families, hint);
+    }
+};
+QList<PreparedFont> preparedFonts; // Beside the interface's.
 
 QStringList defaults()
 {
@@ -41,12 +51,18 @@ QStringList interfaceFontFamilies(const QString& value)
     return families;
 }
 
-void prepareFont(const QFont& font)
+QFont prepareFont(QFont font)
 {
-    const std::pair wanted(font.families(), font.styleHint());
-    if (preparedFonts.contains(wanted)) return;
-    preparedFonts.append(wanted);
-    prefillFontFallbacks(wanted.first, wanted.second);
+    auto known = std::ranges::find_if(preparedFonts, [&](const PreparedFont& other) {
+        return other.requested == font.families() && other.hint == font.styleHint();
+    });
+    if (known == preparedFonts.end()) {
+        preparedFonts.append({font.families(), font.styleHint(), {}});
+        known = std::prev(preparedFonts.end());
+        known->prepare();
+    }
+    font.setFamilies(known->families);
+    return font;
 }
 
 bool validInterfaceAppearance(const InterfaceAppearance& value)
@@ -79,7 +95,7 @@ InterfaceAppearanceController::InterfaceAppearanceController(QObject* parent)
             ? defaults() : interfaceFontFamilies(d->value.fontFamily));
         // Qt drops its fallback lists with the database.
         prefillFontFallbacks(names, styleHint);
-        for (const auto& [families, hint] : std::as_const(preparedFonts)) prefillFontFallbacks(families, hint);
+        for (auto& other : preparedFonts) other.prepare();
         if (names == d->families) return;
         d->families = names; applyAppearance();
     });

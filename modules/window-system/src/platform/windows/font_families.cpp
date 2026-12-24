@@ -229,8 +229,12 @@ QStringList resolvePlatformFontFamilies(const QStringList& requested)
             || FAILED(legacy->GetFirstMatchingFont(DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
                                                   DWRITE_FONT_STYLE_NORMAL, &font))) return {};
         ComPtr<IDWriteLocalizedStrings> names;
-        if (FAILED(font->GetInformationalStrings(DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_FAMILY_NAMES,
-                                                  &names, &exists)) || !exists || !names) return {};
+        if (SUCCEEDED(font->GetInformationalStrings(DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_FAMILY_NAMES,
+                                                     &names, &exists)) && exists && names) {
+            if (const auto name = qtFamilyName(*names.Get(), available); !name.isEmpty()) return name;
+        }
+        // Qt has a family once, by one of its names in several languages.
+        if (FAILED(legacy->GetFamilyNames(names.ReleaseAndGetAddressOf()))) return {};
         return qtFamilyName(*names.Get(), available);
     });
 }
