@@ -158,7 +158,7 @@ private slots:
     {
         QTest::addColumn<QByteArray>("data");
         QTest::addColumn<AgentConnection::Purpose>("purpose");
-        const auto signature = [](const QByteArray& use) { return "SSHSIG" + QByteArray::fromHex("00000001") + frame(use) + frame({}); };
+        const auto signature = [](const QByteArray& use) { return "SSHSIG" + frame(use) + frame({}) + frame("sha512") + frame("hash"); };
         QTest::newRow("login") << message << AgentConnection::Purpose::Login;
         QTest::newRow("git") << signature("git") << AgentConnection::Purpose::Git;
         QTest::newRow("file") << signature("file") << AgentConnection::Purpose::Other;

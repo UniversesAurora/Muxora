@@ -105,11 +105,11 @@ QByteArray blob(const SshPublicKey& key)
 
 AgentConnection::Purpose purposeOf(QByteArrayView data)
 {
-    constexpr QByteArrayView signature = "SSHSIG"; // As in PROTOCOL.sshsig of OpenSSH; its version follows.
+    constexpr QByteArrayView signature = "SSHSIG"; // As in PROTOCOL.sshsig of OpenSSH, for what is signed.
     if (!data.startsWith(signature))
         return AgentConnection::Purpose::Login;
     QByteArrayView use;
-    data = data.sliced(qMin(data.size(), signature.size() + 4));
+    data.slice(signature.size());
     return takeField(data, use) && use == "git" ? AgentConnection::Purpose::Git : AgentConnection::Purpose::Other;
 }
 
