@@ -24,6 +24,10 @@ int main(int argc, char* argv[])
         {"save", "Saves a picture of the window opened last and quits.", "file"},
     });
     options.process(application);
+    // Few frames are drawn while the screen is off, and what moves goes on by
+    // one step a frame. For a picture it has to follow the clock.
+    if (options.isSet("save"))
+        qputenv("QSG_USE_SIMPLE_ANIMATION_DRIVER", "1");
 
     glass_ui::registerModule();
     QQmlApplicationEngine engine;
