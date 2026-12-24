@@ -104,6 +104,18 @@ private slots:
         QVERIFY(!browser.canGoForward());
     }
 
+    void goesUpSeveralFoldersAtOnce()
+    {
+        FileBrowser browser(place_, {});
+        QTRY_COMPARE(browser.rowCount(), 5);
+        browser.openAddress(u"docs/deep"_s);
+        QTRY_COMPARE(browser.names().last(), u"deep"_s);
+        QCOMPARE(browser.names().at(browser.names().size() - 2), u"docs"_s);
+        browser.up(2);
+        QTRY_COMPARE(selected(browser), u"docs"_s);
+        QCOMPARE(browser.folder(), place_->start);
+    }
+
     void takesAddressesAsPeopleTypeThem_data()
     {
         QTest::addColumn<QString>("typed"); // {}: the directory of the test.

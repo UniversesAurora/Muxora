@@ -43,7 +43,6 @@ public:
 
     // For a tab that starts there. `follows`: the pane of a terminal.
     [[nodiscard]] static QVariantMap stateFor(const QString& place, const FilePath& folder, window_system::PaneId follows = {});
-    [[nodiscard]] static QVariantMap texts();
     // `at` finds the page that a command is about.
     static void addCommands(window_system::WindowManager& windows,
                             const std::function<FilesPage*(const window_system::CommandContext&)>& at);
@@ -69,6 +68,7 @@ public:
     Q_INVOKABLE void drop(int side, int row, const QList<QUrl>& urls, const QByteArray& ours);
     Q_INVOKABLE void uploadFiles(const QList<QUrl>& files);
     Q_INVOKABLE void downloadTo(const QUrl& folder);
+    Q_INVOKABLE void toggleOther();
 
     // Views of a folder; without one, of any folder there.
     void refreshWhere(const QString& place, const std::optional<FilePath>& folder, const FileBrowser* except = nullptr);
@@ -78,7 +78,8 @@ signals:
     void sidesChanged();
     void activeChanged();
     void filesWanted();  // The page asks which to upload,
-    void folderWanted(); // and into which one to download.
+    void folderWanted(); // and into which one to download,
+    void addressWanted(); // and for the path of a folder in the active view.
 
 private:
     // Some files of a place, on their way from one view to another.
@@ -109,6 +110,7 @@ private:
     void goBack() { browser().back(); }
     void goForward() { browser().forward(); }
     void goUp() { browser().up(); }
+    void goTo() { emit addressWanted(); }
     void refresh() { browser().refresh(); }
     void open();
     void edit();
@@ -130,7 +132,6 @@ private:
     void download();
     void chooseDownload() { emit folderWanted(); }
     void copyToOther();
-    void toggleOther();
     void compare() { services_.compare(*left(), *right()); }
     void toggleFollowing();
     void openTerminal();

@@ -2,16 +2,15 @@
 
 #include "files/transfer_queue.hpp"
 
+#include <glass_ui/list_model.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QAbstractListModel>
-#include <QVariantMap>
 
 namespace muxora {
 
 // The transfers as the page in the workspace shows them, and what the user can
 // do with the one that is selected.
-class TransfersPage final : public QAbstractListModel {
+class TransfersPage final : public glass_ui::ListModel {
     Q_OBJECT
     Q_PROPERTY(int current READ current WRITE setCurrent NOTIFY currentChanged)
     Q_PROPERTY(bool allPaused READ allPaused NOTIFY refreshed)
@@ -21,7 +20,6 @@ public:
 
     TransfersPage(window_system::WindowManager& windows, TransferQueue& transfers);
 
-    [[nodiscard]] static QVariantMap texts();
     static void addCommands(window_system::WindowManager& windows,
                             const std::function<TransfersPage*(const window_system::CommandContext&)>& at);
 

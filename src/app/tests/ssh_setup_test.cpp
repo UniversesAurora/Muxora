@@ -554,7 +554,7 @@ private slots:
         QTRY_VERIFY(question->activeFocusItem());
         QTest::keyClick(question, Qt::Key_Return);
         QTRY_VERIFY(ssh_->tunnels().store().tunnels().isEmpty());
-        QTRY_VERIFY(!itemNamed(content(tab), u"TableRow/Metrics"_s));
+        QTRY_COMPARE(itemNamed(content(tab), u"TunnelsList"_s)->property("count").toInt(), 0);
     }
 
 
@@ -621,11 +621,6 @@ private:
         type(question, text);
         QTest::keyClick(question, Qt::Key_Return);
         QTRY_VERIFY(dialog(u"SshQuestionDialog"_s) != answered_ || !answered_);
-    }
-    static void type(QQuickWindow* window, const QString& text)
-    {
-        for (const QChar c : text)
-            QTest::keyClick(window, c.toLatin1());
     }
     static int dialogs()
     {

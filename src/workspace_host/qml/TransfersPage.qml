@@ -1,58 +1,59 @@
 import QtQuick
+import QtQuick.Templates as T
+import GlassUi
 
-// What is being copied, and what became of the rest.
+// What is being copied, and what became of the rest: as the downloads of a
+// browser.
 FocusScope {
     id: root
     required property QtObject transfers
-    required property var texts
-    required property var colors
-    required property font bodyFont
-    required property font titleFont
-    required property font subtitleFont
-    required property font monoFont
-    required property real scale
-    readonly property real controlHeight: Math.round(metrics.height + 10 * scale)
+    readonly property real unit: GlassTheme.unit
 
-    FontMetrics { id: metrics; font: root.bodyFont }
-
-    component Label: Text {
-        color: root.colors.text
-        font: root.bodyFont
-        elide: Text.ElideRight
-        verticalAlignment: Text.AlignVCenter
-        textFormat: Text.PlainText
+    Rectangle {
+        anchors.fill: parent
+        color: GlassTheme.window
     }
-
-    Row {
-        id: actions
-        x: 8 * root.scale
-        y: 8 * root.scale
-        spacing: 8 * root.scale
-        PageButton { objectName: "TransfersPauseAll"; look: root; text: root.transfers.allPaused ? root.texts.resumeAll : root.texts.pauseAll; onClicked: root.transfers.pauseAll() }
-        PageButton { objectName: "TransfersRemoveDone"; look: root; text: root.texts.removeDone; onClicked: root.transfers.removeDone() }
+    Toolbar {
+        id: bar
+        width: parent.width
+        title: qsTranslate("Muxora", "Transfers")
+        ToolGroup {
+            ToolButton {
+                objectName: "TransfersPauseAll"
+                icon.name: root.transfers.allPaused ? "play" : "pause"
+                tip: root.transfers.allPaused ? qsTranslate("Muxora", "Go on with all") : qsTranslate("Muxora", "Pause all")
+                onClicked: root.transfers.pauseAll()
+            }
+            ToolButton {
+                objectName: "TransfersRemoveDone"
+                separated: true
+                icon.name: "clean"
+                tip: qsTranslate("Muxora", "Remove those that are done")
+                onClicked: root.transfers.removeDone()
+            }
+        }
     }
-    Label {
-        anchors.top: actions.bottom
-        anchors.topMargin: 12 * root.scale
-        x: 10 * root.scale
-        width: parent.width - 20 * root.scale
+    EmptyNote {
         visible: list.count === 0
-        color: root.colors.mutedText
-        text: root.texts.empty
+        symbol: "transfers"
+        title: qsTranslate("Muxora", "No transfers")
+        detail: qsTranslate("Muxora", "Files that are copied show up here.")
     }
 
     ListView {
         id: list
         objectName: "TransfersList"
         readonly property var windowSystemContextKeys: ({transfersFocus: true})
-        anchors.top: actions.bottom
-        anchors.topMargin: 8 * root.scale
-        anchors.bottom: parent.bottom
+        y: bar.height
         width: parent.width
-        clip: true
+        height: parent.height - y
+        bottomMargin: 6 * root.unit
+        clip: contentHeight + bottomMargin > height
         focus: true
         activeFocusOnTab: true
         boundsBehavior: Flickable.StopAtBounds
+        acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
+        T.ScrollBar.vertical: ScrollBar {}
         currentIndex: root.transfers.current
         highlightMoveDuration: 0
         keyNavigationEnabled: false
@@ -60,77 +61,97 @@ FocusScope {
         Accessible.role: Accessible.List
         Keys.onUpPressed: root.transfers.current = Math.max(0, root.transfers.current - 1)
         Keys.onDownPressed: root.transfers.current = Math.min(count - 1, root.transfers.current + 1)
-        delegate: Rectangle {
+        delegate: ItemDelegate {
             id: row
             required property var model
             required property int index
-            readonly property bool chosen: root.transfers.current === index
-            readonly property color ink: chosen ? root.colors.selectionText : root.colors.text
+            readonly property color faint: accented ? GlassTheme.accentSecondaryLabel : GlassTheme.secondaryLabel
             objectName: "Transfer-" + model.name
-            width: list.width
-            height: 2 * metrics.height + 18 * root.scale
-            color: chosen ? root.colors.selection : hover.hovered ? root.colors.buttonHover : "transparent"
-            Accessible.role: Accessible.ListItem
+            x: 10 * root.unit
+            width: list.width - 2 * x
+            implicitHeight: 58 * root.unit
+            cornerRadius: 8 * root.unit
+            highlighted: root.transfers.current === index
             Accessible.name: model.name + ", " + model.state
-            PageIcon {
-                id: icon
-                x: 8 * root.scale
-                width: 16 * root.scale
-                anchors.verticalCenter: parent.verticalCenter
-                name: row.model.upload ? "upward" : "downward"
-                color: row.ink
-            }
-            Column {
-                anchors.left: icon.right
-                anchors.leftMargin: 8 * root.scale
-                anchors.right: buttons.left
-                anchors.rightMargin: 8 * root.scale
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 3 * root.scale
-                Label { width: parent.width; text: row.model.name + "  →  " + row.model.to; color: row.ink }
-                Rectangle {
-                    width: parent.width
-                    height: 3 * root.scale
-                    radius: height / 2
-                    color: root.colors.border
-                    Rectangle {
-                        width: parent.width * row.model.progress
-                        height: parent.height
-                        radius: height / 2
-                        color: row.model.failed ? root.colors.danger : root.colors.accent
-                    }
-                }
-                Label {
-                    width: parent.width
-                    text: row.model.state + "  ·  " + row.model.detail
-                    color: row.chosen ? row.ink : row.model.failed ? root.colors.danger : root.colors.mutedText
-                }
-            }
             // Before the menu of the right button opens, and before the buttons.
             TapHandler {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onPressedChanged: if (pressed) { list.forceActiveFocus(); root.transfers.current = row.index }
-            }
-            HoverHandler { id: hover }
-            Row {
-                id: buttons
-                anchors.right: parent.right
-                anchors.rightMargin: 8 * root.scale
-                anchors.verticalCenter: parent.verticalCenter
-                PageButton {
-                    objectName: "TransferToggle"
-                    look: root
-                    visible: row.model.progress < 1 || row.model.paused
-                    drawing: row.model.paused ? "play" : "pause"
-                    text: row.model.paused ? root.texts.resume : root.texts.pause
-                    onClicked: { root.transfers.current = row.index; root.transfers.toggle() }
+                onPressedChanged: if (pressed) {
+                    list.forceActiveFocus(Qt.MouseFocusReason)
+                    root.transfers.current = row.index
                 }
-                PageButton {
-                    objectName: "TransferCancel"
-                    look: root
-                    drawing: "close"
-                    text: root.texts.cancel
-                    onClicked: { root.transfers.current = row.index; root.transfers.cancel() }
+            }
+            contentItem: Item {
+                Symbol {
+                    id: icon
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: 22 * root.unit
+                    name: row.model.upload ? "upload" : "download"
+                    color: row.accented ? GlassTheme.accentLabel : GlassTheme.accent
+                }
+                Column {
+                    x: icon.width + 10 * root.unit
+                    width: buttons.x - x - 8 * root.unit
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 3 * root.unit
+                    Row {
+                        width: parent.width
+                        spacing: 6 * root.unit
+                        Label {
+                            id: name
+                            width: Math.min(implicitWidth, 0.6 * parent.width)
+                            elide: Text.ElideMiddle
+                            text: row.model.name
+                            color: row.accented ? GlassTheme.accentLabel : GlassTheme.label
+                        }
+                        Label {
+                            width: parent.width - name.width - parent.spacing
+                            elide: Text.ElideMiddle
+                            text: "→ " + row.model.to
+                            color: row.faint
+                        }
+                    }
+                    ProgressBar {
+                        width: parent.width
+                        height: 6 * root.unit
+                        visible: row.model.progress < 1 && !row.model.failed
+                        value: row.model.progress
+                    }
+                    Label {
+                        width: parent.width
+                        elide: Text.ElideRight
+                        font: GlassTheme.fontOf(GlassTheme.Small)
+                        text: row.model.state + "  ·  " + row.model.detail
+                        color: row.model.failed && !row.accented ? GlassTheme.destructive : row.faint
+                    }
+                }
+                Row {
+                    id: buttons
+                    x: parent.width - width
+                    anchors.verticalCenter: parent.verticalCenter
+                    IconButton {
+                        objectName: "TransferToggle"
+                        visible: row.model.progress < 1 || row.model.paused
+                        icon.name: row.model.failed ? "reload" : row.model.paused ? "play" : "pause"
+                        filled: !row.model.failed
+                        accented: row.accented
+                        tip: row.model.paused ? qsTranslate("Muxora", "Go on") : qsTranslate("Muxora", "Pause")
+                        onClicked: {
+                            root.transfers.current = row.index
+                            root.transfers.toggle()
+                        }
+                    }
+                    IconButton {
+                        objectName: "TransferCancel"
+                        icon.name: "cancel"
+                        filled: true
+                        accented: row.accented
+                        tip: qsTranslate("Muxora", "Cancel or remove")
+                        onClicked: {
+                            root.transfers.current = row.index
+                            root.transfers.cancel()
+                        }
+                    }
                 }
             }
         }

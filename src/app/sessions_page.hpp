@@ -4,10 +4,10 @@
 #include "sessions/session_import.hpp"
 #include "sessions/session_tree.hpp"
 
+#include <glass_ui/list_model.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QAbstractListModel>
 #include <QVariantMap>
 #include <thread>
 
@@ -17,7 +17,7 @@ class ConfigEditor;
 
 // The sessions as the page in the workspace shows them, line by line, and
 // what the user can do with the one that is selected.
-class SessionsPage final : public QAbstractListModel {
+class SessionsPage final : public glass_ui::ListModel {
     Q_OBJECT
     Q_PROPERTY(int current READ current WRITE setCurrent NOTIFY currentChanged)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
@@ -30,8 +30,6 @@ public:
     SessionsPage(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, SessionCatalog& catalog,
                  ConfigEditor& hosts, Open open, QObject* parent = nullptr);
 
-    // For the page to show.
-    [[nodiscard]] static QVariantMap texts();
     // `at` finds the page that a command is about.
     static void addCommands(window_system::WindowManager& windows, SessionCatalog& catalog, ConfigEditor& hosts, const QString& contentType,
                             const std::function<SessionsPage*(const window_system::CommandContext&)>& at);
@@ -78,7 +76,7 @@ private:
     };
 
     void read();
-    void addRows(const QList<session_tree::Node>& nodes, const session_tree::Path& path);
+    void addRows(QList<Row>& rows, const QList<session_tree::Node>& nodes, const session_tree::Path& path);
     [[nodiscard]] const Row* row() const { return current_ < 0 ? nullptr : &rows_[current_]; }
     [[nodiscard]] bool is(std::initializer_list<Kind> kinds) const;
     [[nodiscard]] session_tree::Path folder() const; // The one that the current line is in or is.

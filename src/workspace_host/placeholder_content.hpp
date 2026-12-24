@@ -6,13 +6,9 @@
 namespace window_system { class WindowManager; }
 
 namespace muxora {
-// Text and initial layout of the preview's Quick placeholder pages.
+// Text and initial layout of the placeholder pages.
 QString notesText();
 QFont notesFont();
-QString welcomeSubtitle();
-QString welcomeDescription();
-QString welcomeTip();
-QVector<QPair<QString, QString>> welcomeActions(); // Label, command.
 
 // The Quick workspace creates content from the tab options.
 window_system::TabId addPlaceholderTab(window_system::WindowManager& windows, window_system::WindowId window,

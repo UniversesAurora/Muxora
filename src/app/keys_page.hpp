@@ -3,15 +3,15 @@
 #include "sessions/session_catalog.hpp"
 #include "sessions/session_keys.hpp"
 
+#include <glass_ui/list_model.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QAbstractListModel>
 #include <QVariantMap>
 
 namespace muxora {
 
 // The private keys as the page in the workspace shows and manages them.
-class KeysPage final : public QAbstractListModel {
+class KeysPage final : public glass_ui::ListModel {
     Q_OBJECT
 
 public:

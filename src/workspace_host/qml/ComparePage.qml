@@ -1,178 +1,230 @@
 import QtQuick
-import QtQuick.Controls.Basic as Basic
+import GlassUi
 
 // Two folders and what differs between them. A click on what is to be done
 // changes it.
 FocusScope {
     id: root
     required property QtObject comparison
-    required property var texts
-    required property var colors
-    required property font bodyFont
-    required property font titleFont
-    required property font subtitleFont
-    required property font monoFont
-    required property real scale
-    readonly property real controlHeight: Math.round(metrics.height + 10 * scale)
-    readonly property real gap: 8 * scale
-    readonly property real side: Math.min(200 * scale, width * 0.28)
+    readonly property real unit: GlassTheme.unit
     readonly property bool locked: comparison.busy || comparison.keeping
+    readonly property var actions: ({
+        right: {text: qsTranslate("Muxora", "Copy to the right"), symbol: "toRight"},
+        left: {text: qsTranslate("Muxora", "Copy to the left"), symbol: "toLeft"},
+        remove: {text: qsTranslate("Muxora", "Delete"), symbol: "trash"},
+        none: {text: qsTranslate("Muxora", "Leave as it is"), symbol: "remove"}
+    })
 
-    FontMetrics { id: metrics; font: root.bodyFont }
-
-    component Label: Text {
-        color: root.colors.text
-        font: root.bodyFont
-        elide: Text.ElideRight
-        verticalAlignment: Text.AlignVCenter
-        textFormat: Text.PlainText
+    Rectangle {
+        anchors.fill: parent
+        color: GlassTheme.window
+    }
+    Toolbar {
+        id: bar
+        width: parent.width
+        title: qsTranslate("Muxora", "Comparison")
+        subtitle: table.count === 0 ? "" : qsTranslate("Muxora", "%1 differences").arg(table.count)
+        ToolGroup {
+            ToolButton {
+                objectName: "CompareStart"
+                enabled: !root.comparison.keeping
+                icon.name: root.comparison.busy ? "stop" : "compare"
+                text: root.comparison.busy ? qsTranslate("Muxora", "Stop") : qsTranslate("Muxora", "Compare")
+                onClicked: root.comparison.busy ? root.comparison.stop() : root.comparison.compare()
+            }
+        }
+        Button {
+            objectName: "CompareApply"
+            anchors.verticalCenter: parent.verticalCenter
+            controlSize: GlassTheme.Large
+            visible: table.count > 0
+            enabled: root.comparison.chosen > 0
+            highlighted: true
+            text: qsTranslate("Muxora", "Carry out %1").arg(root.comparison.chosen)
+            onClicked: root.comparison.apply()
+        }
     }
 
+    // Which folder becomes like the other.
+    component Folder: Row {
+        id: folder
+        required property string where
+        property bool taken: false // Its files are the ones that count.
+        spacing: 6 * root.unit
+        Symbol {
+            name: "folder"
+            filled: true
+            color: folder.taken ? GlassTheme.accent : GlassTheme.secondaryLabel
+        }
+        Label {
+            width: Math.min(implicitWidth, folder.parent.width / 2 - 45 * root.unit)
+            elide: Text.ElideMiddle
+            text: folder.where
+        }
+    }
     Column {
-        id: top
-        x: root.gap
-        y: root.gap
-        width: parent.width - 2 * root.gap
-        spacing: root.gap
+        id: options
+        x: 20 * root.unit
+        y: bar.height + 4 * root.unit
+        width: parent.width - 2 * x
+        spacing: 12 * root.unit
+        bottomPadding: 12 * root.unit
         Row {
+            id: folders
             width: parent.width
-            Label { width: parent.width / 2; text: root.comparison.leftText; elide: Text.ElideMiddle }
-            Label { width: parent.width / 2; text: root.comparison.rightText; elide: Text.ElideMiddle; horizontalAlignment: Text.AlignRight }
+            spacing: 12 * root.unit
+            Folder {
+                where: root.comparison.leftText
+                taken: root.comparison.direction !== 1
+            }
+            Symbol {
+                name: ["toRight", "toLeft", "transfers"][root.comparison.direction]
+                rotation: root.comparison.direction === 2 ? 90 : 0
+                color: GlassTheme.secondaryLabel
+            }
+            Folder {
+                where: root.comparison.rightText
+                taken: root.comparison.direction !== 0
+            }
         }
         Flow {
             width: parent.width
-            spacing: root.gap
-            enabled: !root.locked
-            opacity: enabled ? 1 : 0.5
-            PageSegments {
+            spacing: 12 * root.unit
+            SegmentedControl {
                 objectName: "CompareDirection"
-                look: root
-                width: Math.min(parent.width, 330 * root.scale)
-                choices: root.texts.directions
-                value: root.comparison.direction
-                onChosen: value => root.comparison.direction = value
+                enabled: !root.locked
+                width: Math.min(implicitWidth, parent.width)
+                segments: [qsTranslate("Muxora", "Update the right"), qsTranslate("Muxora", "Update the left"), qsTranslate("Muxora", "Update both")]
+                currentIndex: root.comparison.direction
+                onActivated: index => root.comparison.direction = index
             }
-            PageChoice {
+            ComboBox {
                 objectName: "CompareBy"
-                look: root
-                width: 150 * root.scale
-                choices: root.texts.ways
-                value: root.comparison.by
-                onChosen: value => root.comparison.by = value
+                enabled: !root.locked
+                model: [qsTranslate("Muxora", "By time"), qsTranslate("Muxora", "By size"), qsTranslate("Muxora", "By time and size")]
+                currentIndex: root.comparison.by
+                onActivated: index => root.comparison.by = index
             }
         }
-        PageCheckBox {
+        CheckBox {
             objectName: "CompareRemoveExtra"
-            look: root
-            width: parent.width
             enabled: !root.locked && root.comparison.direction !== 2
-            opacity: enabled ? 1 : 0.5
-            text: root.texts.removeExtra
+            text: qsTranslate("Muxora", "Delete what is only on the side that is updated")
             checked: root.comparison.removeExtra
             onToggled: root.comparison.removeExtra = checked
         }
-        PageCheckBox {
+        CheckBox {
             objectName: "CompareKeep"
-            look: root
-            width: parent.width
             visible: root.comparison.canKeep || root.comparison.keeping
             enabled: !root.comparison.busy
-            text: root.texts.keep
-            // Set once the user has confirmed it.
-            onToggled: { const wanted = checked; checked = Qt.binding(() => root.comparison.keeping); root.comparison.setKeeping(wanted) }
+            text: qsTranslate("Muxora", "Keep it up to date from now on")
             checked: root.comparison.keeping
-        }
-        Row {
-            spacing: root.gap
-            PageButton {
-                objectName: "CompareStart"
-                look: root
-                enabled: !root.comparison.keeping
-                primary: list.count === 0
-                text: root.comparison.busy ? root.texts.stop : root.texts.compare
-                onClicked: root.comparison.busy ? root.comparison.stop() : root.comparison.compare()
+            // Set once the user has confirmed it.
+            onToggled: {
+                const wanted = checked
+                checked = Qt.binding(() => root.comparison.keeping)
+                root.comparison.setKeeping(wanted)
             }
-            PageButton {
-                objectName: "CompareApply"
-                look: root
-                visible: list.count > 0
-                enabled: root.comparison.chosen > 0
-                primary: true
-                text: root.texts.applyCount.arg(root.comparison.chosen)
-                onClicked: root.comparison.apply()
-            }
-        }
-        Label {
-            objectName: "CompareMessage"
-            width: parent.width
-            visible: text !== ""
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
-            color: root.colors.mutedText
-            text: root.comparison.message || (root.comparison.keeping ? root.texts.keeping : "")
         }
     }
 
-    ListView {
-        id: list
+    Table {
+        id: table
         objectName: "CompareList"
-        anchors.top: top.bottom
-        anchors.topMargin: root.gap
-        anchors.bottom: parent.bottom
+        y: options.y + options.height
         width: parent.width
-        clip: true
+        height: parent.height - y
+        visible: count > 0
         focus: true
-        activeFocusOnTab: true
-        boundsBehavior: Flickable.StopAtBounds
-        highlightMoveDuration: 0
         model: root.comparison
-        Accessible.role: Accessible.List
-        Basic.ScrollBar.vertical: Basic.ScrollBar {}
         Keys.onSpacePressed: if (currentIndex >= 0) root.comparison.change(currentIndex)
-        delegate: Rectangle {
-            id: row
-            required property var model
-            required property int index
-            readonly property bool chosen: ListView.isCurrentItem && list.activeFocus
-            readonly property color ink: chosen ? root.colors.selectionText : root.colors.text
-            readonly property color soft: chosen ? root.colors.selectionText : root.colors.mutedText
-            readonly property string what: root.texts.actions[model.action]
-            objectName: "Difference-" + model.path
-            width: list.width
-            height: root.controlHeight
-            color: chosen ? root.colors.selection : hover.hovered ? root.colors.buttonHover : "transparent"
-            Accessible.role: Accessible.ListItem
-            Accessible.name: model.path + ", " + what
-            HoverHandler { id: hover }
-            TapHandler { onTapped: { list.forceActiveFocus(); list.currentIndex = row.index } }
-            PageIcon {
-                x: root.gap
-                width: 16 * root.scale
-                anchors.verticalCenter: parent.verticalCenter
-                name: row.model.folder ? "folder" : "file"
-                color: row.ink
+        columns: [
+            TableColumn {
+                title: qsTranslate("Muxora", "Name")
+                role: "path"
+                sortable: false
+                width: 220
+                minimumWidth: 100
+                fills: true
+                cell: TableCell {
+                    id: name
+                    label.elide: Text.ElideMiddle
+                    leading: Symbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: name.entry?.folder ? "folder" : "file"
+                        filled: name.entry?.folder ?? false
+                        color: name.accented ? GlassTheme.accentLabel : name.entry?.folder ? GlassTheme.accent : GlassTheme.secondaryLabel
+                    }
+                }
+            },
+            TableColumn {
+                title: qsTranslate("Muxora", "Left")
+                role: "left"
+                sortable: false
+                secondary: true
+                width: 150
+                minimumWidth: 60
+                fills: true
+            },
+            TableColumn {
+                title: qsTranslate("Muxora", "Action")
+                role: "action"
+                sortable: false
+                width: 130
+                cell: TableCell {
+                    id: todo
+                    readonly property var action: root.actions[entry?.action] ?? root.actions.none
+                    readonly property color tint: accented ? GlassTheme.accentLabel : entry?.action === "remove" ? GlassTheme.destructive
+                        : entry?.action === "none" ? GlassTheme.secondaryLabel : GlassTheme.accent
+                    text: action.text
+                    label.color: tint
+                    leading: Symbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        size: 14 * root.unit
+                        name: todo.action.symbol
+                        color: todo.tint
+                    }
+                    MouseArea {
+                        objectName: "DifferenceAction"
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: todo.text
+                        Accessible.onPressAction: root.comparison.change(todo.entry.index)
+                        onClicked: {
+                            table.currentIndex = todo.entry.index
+                            table.forceActiveFocus()
+                            root.comparison.change(todo.entry.index)
+                        }
+                        ToolTip {
+                            visible: parent.containsMouse
+                            text: qsTranslate("Muxora", "Click for something else")
+                        }
+                    }
+                }
+            },
+            TableColumn {
+                title: qsTranslate("Muxora", "Right")
+                role: "right"
+                sortable: false
+                secondary: true
+                width: 150
+                minimumWidth: 60
+                fills: true
             }
-            Label {
-                x: 30 * root.scale
-                width: action.x - x - root.side
-                height: parent.height
-                text: row.model.path
-                elide: Text.ElideMiddle
-                color: row.ink
-            }
-            Label { x: action.x - root.side; width: root.side - root.gap; height: parent.height; text: row.model.left; color: row.soft; horizontalAlignment: Text.AlignRight }
-            Label { x: action.x + action.width + root.gap; width: root.side - root.gap; height: parent.height; text: row.model.right; color: row.soft }
-            PageButton {
-                id: action
-                objectName: "DifferenceAction"
-                x: parent.width - root.side - width
-                look: root
-                focusPolicy: Qt.NoFocus
-                drawing: ({right: "toRight", left: "toLeft", remove: "close", none: "nothing"})[row.model.action]
-                dangerous: row.model.action === "remove"
-                text: row.what
-                onClicked: { list.forceActiveFocus(); list.currentIndex = row.index; root.comparison.change(row.index) }
-            }
+        ]
+    }
+    Item {
+        y: table.y
+        width: parent.width
+        height: parent.height - y
+        visible: !table.visible
+        EmptyNote {
+            objectName: "CompareNote"
+            symbol: "compare"
+            title: root.comparison.busy ? qsTranslate("Muxora", "Working…") : root.comparison.keeping ? qsTranslate("Muxora", "Kept up to date")
+                : root.comparison.message || qsTranslate("Muxora", "Nothing compared yet")
+            detail: root.comparison.busy ? root.comparison.message : root.comparison.keeping ? root.comparison.message || qsTranslate("Muxora", "Every change is carried over as it is made.") : ""
         }
     }
 }

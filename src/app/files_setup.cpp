@@ -205,7 +205,7 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
         pages_.removeAll(nullptr);
         pages_ << page;
         connect(page, &FilesPage::changed, this, [this](const FileBrowser* from) { refresh(from->placeId(), {}, from); });
-        QQuickItem* item = createStyledPage(engine_, windows_, u"FilesPage"_s, {{u"files"_s, QVariant::fromValue<QObject*>(page)}, {u"texts"_s, FilesPage::texts()}});
+        QQuickItem* item = createPage(engine_, u"FilesPage"_s, {{u"files"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;
     }
@@ -213,7 +213,7 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
         return createComparison(options.state, pane);
     if (options.contentType == TransfersPage::contentType) {
         auto* page = new TransfersPage(windows_, transfers_);
-        QQuickItem* item = createStyledPage(engine_, windows_, u"TransfersPage"_s, {{u"transfers"_s, QVariant::fromValue<QObject*>(page)}, {u"texts"_s, TransfersPage::texts()}});
+        QQuickItem* item = createPage(engine_, u"TransfersPage"_s, {{u"transfers"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;
     }
@@ -242,7 +242,7 @@ QQuickItem* FilesSetup::createComparison(const QVariantMap& state, PaneId pane)
         return name + side.place->text(side.folder);
     };
     auto* page = new ComparePage(windows_, pane, std::move(sync), text(left), text(right));
-    QQuickItem* item = createStyledPage(engine_, windows_, u"ComparePage"_s, {{u"comparison"_s, QVariant::fromValue<QObject*>(page)}, {u"texts"_s, ComparePage::texts()}});
+    QQuickItem* item = createPage(engine_, u"ComparePage"_s, {{u"comparison"_s, QVariant::fromValue<QObject*>(page)}});
     page->setParent(item);
     return item;
 }

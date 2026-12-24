@@ -195,8 +195,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         auto* page = new SessionsPage(windows_, workspace_, catalog_, configEditor_, [this](const QString& reference, bool window) {
             openIn(window ? windows_.createWindow() : windows_.context().window, reference);
         });
-        QQuickItem* item = createStyledPage(engine_, windows_, u"SessionsPage"_s, {{u"sessions"_s, QVariant::fromValue<QObject*>(page)},
-                                                                                 {u"texts"_s, SessionsPage::texts()}});
+        QQuickItem* item = createPage(engine_, u"SessionsPage"_s, {{u"sessions"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;
     }

@@ -61,30 +61,12 @@ TransfersPage::TransfersPage(WindowManager& windows, TransferQueue& transfers) :
     refresh();
 }
 
-QVariantMap TransfersPage::texts()
-{
-    return {{u"empty"_s, QCoreApplication::translate("Muxora", "Files that are copied show up here.")},
-            {u"pauseAll"_s, QCoreApplication::translate("Muxora", "Pause all")},
-            {u"resumeAll"_s, QCoreApplication::translate("Muxora", "Go on with all")},
-            {u"removeDone"_s, QCoreApplication::translate("Muxora", "Remove those that are done")},
-            {u"pause"_s, QCoreApplication::translate("Muxora", "Pause")},
-            {u"resume"_s, QCoreApplication::translate("Muxora", "Go on")},
-            {u"cancel"_s, QCoreApplication::translate("Muxora", "Cancel or remove")}};
-}
-
 void TransfersPage::refresh()
 {
-    QList<Status> now = transfers_.list();
-    const bool same = std::ranges::equal(now, shown_, {}, &Status::id, &Status::id);
-    if (!same)
-        beginResetModel();
-    shown_ = std::move(now);
-    if (!same) {
-        endResetModel();
+    const int before = current();
+    update(shown_, transfers_.list(), [](const Status& a, const Status& b) { return a.id == b.id; });
+    if (current() != before)
         emit currentChanged();
-    } else if (!shown_.isEmpty()) {
-        emit dataChanged(index(0), index(int(shown_.size()) - 1));
-    }
     emit refreshed();
 }
 

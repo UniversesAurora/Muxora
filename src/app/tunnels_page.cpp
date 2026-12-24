@@ -32,7 +32,7 @@ QString kindName(const Tunnel& tunnel)
 } // namespace
 
 TunnelsPage::TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, SessionCatalog& catalog, QObject* parent)
-    : QAbstractListModel(parent), windows_(windows), tunnels_(tunnels), catalog_(catalog)
+    : ListModel(parent), windows_(windows), tunnels_(tunnels), catalog_(catalog)
 {
     clock_.setInterval(1000);
     connect(&clock_, &QTimer::timeout, this, [this] {
@@ -52,13 +52,7 @@ void TunnelsPage::readStore()
     QCollator order;
     order.setNumericMode(true);
     std::ranges::stable_sort(ids, [&](const QString& a, const QString& b) { return order.compare(known[a].name, known[b].name) < 0; });
-    if (ids_ != ids) {
-        beginResetModel();
-        ids_ = ids;
-        endResetModel();
-    } else if (!ids.isEmpty()) {
-        emit dataChanged(index(0), index(int(ids.size()) - 1));
-    }
+    update(ids_, ids, std::equal_to());
     for (const QString& id : std::as_const(ids_))
         emit tunnelChanged(id);
 }

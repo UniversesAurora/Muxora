@@ -51,16 +51,21 @@ private slots:
     {
         const TabId tab = show(LocalPlace::localId, u"here"_s);
         QTRY_VERIFY(file(tab, u"b.txt"_s));
-        auto* address = itemNamed(content(tab), u"FilesAddress"_s);
-        QVERIFY(address);
         click(tab, u"FilesUp"_s);
         QTRY_VERIFY(file(tab, u"here"_s));
-        QCOMPARE(address->property("text").toString(), QDir::toNativeSeparators(directory_->path()));
         page(tab)->left()->select(row(tab, u"server"_s), 0);
         QTest::keyClick(window(), Qt::Key_Return);
         QTRY_VERIFY(file(tab, u"a.txt"_s));
         QTest::keyClick(window(), Qt::Key_Left, Qt::AltModifier);
         QTRY_VERIFY(file(tab, u"here"_s));
+
+        QTest::keyClick(window(), Qt::Key_L, Qt::ControlModifier);
+        type(window(), u"server"_s);
+        QTest::keyClick(window(), Qt::Key_Return);
+        QTRY_VERIFY(file(tab, u"a.txt"_s));
+        click(tab, u"FilesFolder/"_s + QDir(directory_->path()).dirName());
+        QTRY_VERIFY(file(tab, u"here"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesList"_s)->hasActiveFocus()); // For the next keys.
     }
 
     void showsTheSameFolderAfterARestart()

@@ -1,265 +1,259 @@
 import QtQuick
-import QtQuick.Controls.Basic as Basic
+import GlassUi
 
-// One folder: where it is, a list of what is in it, and how much that is.
+// One folder, as a window of the Finder shows it: what is in it, and below
+// that the way to it.
 FocusScope {
     id: view
-    required property var look // The page, for colors, fonts and scale.
     required property var page
     required property var browser
     required property int side
-    readonly property real unit: look.scale
-    readonly property var columns: [
-        {key: "name", width: 0},
-        {key: "size", width: 80},
-        {key: "modified", width: 130},
-        {key: "permissions", width: 90},
-        {key: "owner", width: 80}
-    ]
-    // Those with something in them, as far as there is room beside the name.
-    readonly property int shownColumns: {
-        let room = width - 180 * unit, count = 1
-        const all = browser.place === "local" ? 3 : 5
-        while (count < all && room >= columns[count].width * unit) room -= columns[count++].width * unit
-        return count
+    readonly property real unit: GlassTheme.unit
+    readonly property var places: { // As they are now, for each folder that is opened.
+        browser.address
+        return page.places()
     }
-    readonly property real nameWidth: columns.slice(1, shownColumns).reduce((left, column) => left - column.width * unit, width)
-    // The address gets a line of its own then.
+    readonly property string placeName: places.find(place => place.value === browser.place)?.text ?? ""
     readonly property bool narrow: width < 480 * unit
+    property bool searching: false // In a narrow one, in place of the title.
     onActiveFocusChanged: if (activeFocus) page.active = side
 
-    component Label: Text {
-        color: view.look.colors.text
-        font: view.look.bodyFont
-        elide: Text.ElideRight
-        verticalAlignment: Text.AlignVCenter
-        textFormat: Text.PlainText
+    function askForAddress() {
+        address.editing = true
+        address.text = browser.address
+        address.selectAll()
+        address.forceActiveFocus(Qt.ShortcutFocusReason)
     }
 
-    Row {
-        id: tools
-        x: 6 * view.unit
-        y: 6 * view.unit
-        spacing: 2 * view.unit
-        PageButton { objectName: "FilesBack"; look: view.look; drawing: "back"; text: view.look.texts.back; enabled: view.browser.canGoBack; onClicked: { view.browser.back(); list.forceActiveFocus() } }
-        PageButton { objectName: "FilesForward"; look: view.look; drawing: "forward"; text: view.look.texts.forward; enabled: view.browser.canGoForward; onClicked: { view.browser.forward(); list.forceActiveFocus() } }
-        PageButton { objectName: "FilesUp"; look: view.look; drawing: "upward"; text: view.look.texts.up; onClicked: { view.browser.up(); list.forceActiveFocus() } }
-        PageButton { objectName: "FilesRefresh"; look: view.look; drawing: "renew"; text: view.look.texts.refresh; onClicked: { view.browser.refresh(); list.forceActiveFocus() } }
-        PageChoice {
-            objectName: "FilesPlace"
-            look: view.look
-            width: Math.min(150 * view.unit, view.width * 0.35)
-            popupWidth: 260 * view.unit
-            text: view.look.texts.place
-            choices: view.page.places()
-            value: view.browser.place
-            onPressedChanged: if (pressed) choices = view.page.places()
-            onChosen: value => view.page.setPlace(view.side, value)
+    // Those with something in them, as far as there is room beside the name.
+    function hasRoomFor(column: TableColumn): bool {
+        let room = width / unit - 200
+        for (const other of [modified, size, permissions, owner]) {
+            room -= other.width
+            if (other === column) return room >= 0
         }
-    }
-    PageField {
-        id: address
-        objectName: "FilesAddress"
-        look: view.look
-        x: view.narrow ? 6 * view.unit : tools.x + tools.width + 6 * view.unit
-        y: view.narrow ? tools.y + tools.height + 6 * view.unit : tools.y
-        width: (view.narrow ? view.width : filter.x) - 6 * view.unit - x
-        text: view.browser.address
-        Accessible.name: view.look.texts.address
-        onAccepted: { view.browser.openAddress(text); list.forceActiveFocus() }
-        Keys.onEscapePressed: { text = view.browser.address; list.forceActiveFocus() }
-        Connections {
-            target: view.browser
-            function onFolderChanged() { address.text = view.browser.address }
-        }
-    }
-    PageField {
-        id: filter
-        objectName: "FilesFilter"
-        look: view.look
-        anchors.right: parent.right
-        anchors.rightMargin: 6 * view.unit
-        y: tools.y
-        width: Math.min(140 * view.unit, view.width - 12 * view.unit - tools.x - tools.width)
-        placeholderText: view.look.texts.filter
-        onTextEdited: view.browser.filter = text
-        Keys.onEscapePressed: { view.browser.filter = ""; list.forceActiveFocus() }
-        Keys.onDownPressed: list.forceActiveFocus()
-        Connections {
-            target: view.browser
-            function onViewChanged() { if (filter.text !== view.browser.filter) filter.text = view.browser.filter }
-        }
+        return false
     }
 
-    Row {
-        id: header
-        anchors.top: address.bottom
-        anchors.topMargin: 6 * view.unit
-        Repeater {
-            model: view.shownColumns
-            Label {
-                required property int index
-                readonly property var column: view.columns[index]
-                objectName: "FilesColumn-" + column.key
-                width: index === 0 ? view.nameWidth : column.width * view.unit
-                height: 24 * view.unit
-                leftPadding: (index === 0 ? 30 : 6) * view.unit
-                color: view.look.colors.mutedText
-                text: view.look.texts[column.key] + (view.browser.sortedBy === index ? view.browser.descending ? " ▾" : " ▴" : "")
-                TapHandler { onTapped: view.browser.sortBy(parent.index) }
-            }
-        }
-    }
-    Rectangle { anchors.top: header.bottom; width: parent.width; height: view.unit; color: view.look.colors.border }
-
-    ListView {
-        id: list
-        objectName: "FilesList"
-        // For the keys of the commands.
-        readonly property var windowSystemContextKeys: ({filesFocus: true})
-        property real keptY: 0
-        property string typed: ""
-        anchors.top: header.bottom
-        anchors.topMargin: view.unit
-        anchors.bottom: status.top
+    Toolbar {
+        id: bar
         width: parent.width
-        clip: true
+        title: view.searching ? "" : view.browser.names[view.browser.names.length - 1] ?? ""
+        subtitle: {
+            if (view.searching) return ""
+            const amount = view.browser.busy ? qsTranslate("Muxora", "Working…")
+                : view.browser.selectedCount > 0 ? qsTranslate("Muxora", "%1 items, %2 selected").arg(table.count).arg(view.browser.selectedCount)
+                : qsTranslate("Muxora", "%1 items").arg(table.count)
+            return view.placeName ? view.placeName + " — " + amount : amount
+        }
+        leading: ToolGroup {
+            id: way
+            ToolButton {
+                objectName: "FilesBack"
+                icon.name: "back"
+                tip: qsTranslate("Muxora", "Back")
+                enabled: view.browser.canGoBack
+                onClicked: {
+                    view.browser.back()
+                    table.forceActiveFocus()
+                }
+            }
+            ToolButton {
+                objectName: "FilesForward"
+                separated: true
+                icon.name: "forward"
+                tip: qsTranslate("Muxora", "Forward")
+                enabled: view.browser.canGoForward
+                onClicked: {
+                    view.browser.forward()
+                    table.forceActiveFocus()
+                }
+            }
+        }
+        ToolGroup {
+            visible: !view.searching
+            ToolButton {
+                objectName: "FilesUp"
+                icon.name: "upward"
+                tip: qsTranslate("Muxora", "Up")
+                onClicked: {
+                    view.browser.up()
+                    table.forceActiveFocus()
+                }
+            }
+            ToolButton {
+                objectName: "FilesRefresh"
+                separated: true
+                icon.name: "reload"
+                tip: qsTranslate("Muxora", "Refresh")
+                onClicked: {
+                    view.browser.refresh()
+                    table.forceActiveFocus()
+                }
+            }
+            ToolButton {
+                objectName: "FilesOther"
+                visible: !view.narrow
+                separated: true
+                icon.name: "splitRight"
+                checked: view.page.right !== null
+                tip: qsTranslate("Muxora", "Show one or two folders")
+                onClicked: view.page.toggleOther()
+            }
+        }
+        ToolGroup {
+            visible: view.narrow && !view.searching
+            ToolButton {
+                objectName: "FilesSearch"
+                icon.name: "search"
+                tip: qsTranslate("Muxora", "Filter")
+                onClicked: {
+                    view.searching = true
+                    filter.forceActiveFocus(Qt.OtherFocusReason)
+                }
+            }
+        }
+        SearchField {
+            id: filter
+            objectName: "FilesFilter"
+            visible: !view.narrow || view.searching
+            implicitHeight: 36 * view.unit
+            width: view.narrow ? view.width - way.width - 32 * view.unit : Math.min(200, 100 + (view.width / view.unit - 480) / 2) * view.unit
+            placeholderText: qsTranslate("Muxora", "Filter")
+            onTextEdited: view.browser.filter = text
+            onActiveFocusChanged: if (!activeFocus && text === "") view.searching = false
+            Keys.onEscapePressed: {
+                if (clearable) empty()
+                table.forceActiveFocus()
+            }
+            Keys.onDownPressed: table.forceActiveFocus()
+            onAccepted: table.forceActiveFocus()
+            Connections {
+                target: view.browser
+                function onViewChanged() {
+                    if (filter.text !== view.browser.filter) filter.text = view.browser.filter
+                    if (view.browser.filter === "" && !filter.activeFocus) view.searching = false
+                }
+            }
+        }
+    }
+
+    Table {
+        id: table
+        objectName: "FilesList"
+        readonly property var windowSystemContextKeys: ({filesFocus: true}) // For the keys of the commands.
+        y: bar.height
+        width: parent.width
+        height: foot.y - y
         focus: true
-        activeFocusOnTab: true
-        keyNavigationEnabled: false
-        boundsBehavior: Flickable.StopAtBounds
-        // Only for who reads the list aloud.
-        currentIndex: view.browser.current
-        highlightMoveDuration: 0
-        highlightFollowsCurrentItem: false
+        rowHeight: 22 * view.unit
         model: view.browser
-        Accessible.role: Accessible.List
-        Basic.ScrollBar.vertical: Basic.ScrollBar {}
+        currentIndex: view.browser.current
+        selectedRole: "selected"
+        keepsPlace: true
+        findsTyped: true
+        draggable: true
+        sortRole: columns[view.browser.sortedBy].role
+        sortDescending: view.browser.descending
+        onSortRequested: role => view.browser.sortBy(columns.findIndex(column => column.role === role))
+        onActivated: index => view.browser.activate(index)
+        onTyped: text => view.browser.find(text)
+        onSelectionRequested: (index, modifiers) => {
+            if (index < 0) view.browser.selectNone()
+            else view.browser.select(index, modifiers & Qt.ShiftModifier ? 2 : modifiers & Qt.ControlModifier ? 1 : 0)
+        }
+        onDragStarted: {
+            if (view.page.dragFromServer(view.side)) return
+            dragged.Drag.mimeData = view.page.dragged(view.side)
+            dragged.Drag.active = true
+        }
         Connections {
             target: view.browser
-            // It starts from the top each time it gets a new list.
-            function onModelAboutToBeReset() { list.keptY = list.contentY }
-            function onModelReset() {
-                list.forceLayout()
-                list.contentY = Math.max(0, Math.min(list.keptY, list.contentHeight - list.height))
-            }
-            function onFolderChanged() { list.positionViewAtBeginning() }
-            function onSelectionChanged() { if (view.browser.current >= 0) list.positionViewAtIndex(view.browser.current, ListView.Contain) }
-        }
-        function go(to, modifiers) {
-            if (count > 0) view.browser.select(Math.max(0, Math.min(count - 1, to)), modifiers & Qt.ShiftModifier ? 2 : 0)
-        }
-        Keys.onPressed: event => {
-            const page = Math.max(1, Math.floor(height / view.look.controlHeight) - 1)
-            const steps = {[Qt.Key_Up]: -1, [Qt.Key_Down]: 1, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page, [Qt.Key_Home]: -count, [Qt.Key_End]: count}
-            if (steps[event.key] !== undefined && !(event.modifiers & Qt.AltModifier)) {
-                go(view.browser.current + steps[event.key], event.modifiers)
-            } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !event.modifiers) {
-                if (view.browser.current >= 0) view.browser.activate(view.browser.current)
-            } else if (event.text > " " && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
-                typed = typing.running ? typed + event.text : event.text
-                typing.restart()
-                view.browser.find(typed)
-            } else {
-                return
-            }
-            event.accepted = true
-        }
-        Timer { id: typing; interval: 1000 }
-
-        // Beside the files.
-        TapHandler {
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onPressedChanged: if (pressed) { list.forceActiveFocus(); if (list.itemAt(point.position.x, point.position.y + list.contentY) === null) view.browser.selectNone() }
+            function onFolderChanged() { table.showBeginning() }
+            function onSelectionChanged() { if (view.browser.current >= 0) table.showRow(view.browser.current) }
         }
 
-        delegate: Rectangle {
-            id: row
-            required property var model
-            required property int index
-            readonly property color ink: model.selected ? view.look.colors.selectionText : view.look.colors.text
-            objectName: "File-" + model.name
-            width: list.width
-            height: view.look.controlHeight
-            color: model.selected || dropArea.over === index ? view.look.colors.selection : hover.hovered ? view.look.colors.buttonHover : "transparent"
-            Accessible.role: Accessible.ListItem
-            Accessible.name: model.name
-            Accessible.selected: model.selected
-            PageIcon {
-                x: 8 * view.unit
-                width: 16 * view.unit
-                anchors.verticalCenter: parent.verticalCenter
-                name: row.model.isFolder ? "folder" : "file"
-                color: row.ink
-            }
-            Row {
-                height: parent.height
-                Repeater {
-                    model: [row.model.name + (row.model.kind === 2 ? " ↗" : ""),
-                            row.model.size === undefined ? "" : view.page.sizeText(row.model.size),
-                            row.model.modified === undefined ? "" : view.page.timeText(row.model.modified),
-                            row.model.permissions === undefined ? "" : view.page.permissionsText(row.model.permissions),
-                            row.model.owner ?? ""].slice(0, view.shownColumns)
-                    Label {
-                        required property int index
-                        required property string modelData
-                        width: index === 0 ? view.nameWidth : view.columns[index].width * view.unit
-                        height: row.height
-                        leftPadding: (index === 0 ? 30 : 6) * view.unit
-                        rightPadding: 6 * view.unit
-                        text: modelData
-                        color: index === 0 || row.model.selected ? row.ink : view.look.colors.mutedText
+        // In the order of FileBrowser::Column.
+        columns: [
+            TableColumn {
+                title: qsTranslate("Muxora", "Name")
+                role: "name"
+                width: 250
+                minimumWidth: 120
+                fills: true
+                cell: TableCell {
+                    id: cell
+                    leading: Symbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: cell.entry?.isFolder ? "folder" : "file"
+                        filled: cell.entry?.isFolder ?? false
+                        color: cell.accented ? GlassTheme.accentLabel : cell.entry?.isFolder ? GlassTheme.accent : GlassTheme.secondaryLabel
+                    }
+                    trailing: Label {
+                        height: parent.height
+                        verticalAlignment: Text.AlignVCenter
+                        text: cell.entry?.kind === 2 ? " ↗" : ""
+                        color: cell.accented ? GlassTheme.accentSecondaryLabel : GlassTheme.secondaryLabel
                     }
                 }
+            },
+            TableColumn {
+                id: size
+                title: qsTranslate("Muxora", "Size")
+                role: "size"
+                width: 80
+                secondary: true
+                alignRight: true
+                shown: view.hasRoomFor(size)
+                cell: TableCell { text: entry?.size === undefined ? "--" : view.page.sizeText(entry.size) }
+            },
+            TableColumn {
+                id: modified
+                title: qsTranslate("Muxora", "Modified")
+                role: "modified"
+                width: 152
+                secondary: true
+                shown: view.hasRoomFor(modified)
+                cell: TableCell { text: entry?.modified === undefined ? "--" : view.page.timeText(entry.modified) }
+            },
+            TableColumn {
+                id: permissions
+                title: qsTranslate("Muxora", "Permissions")
+                role: "permissions"
+                width: 90
+                secondary: true
+                shown: view.browser.place !== "local" && view.hasRoomFor(permissions)
+                cell: TableCell { text: entry?.permissions === undefined ? "--" : view.page.permissionsText(entry.permissions) }
+            },
+            TableColumn {
+                id: owner
+                title: qsTranslate("Muxora", "Owner")
+                role: "owner"
+                width: 80
+                secondary: true
+                shown: view.browser.place !== "local" && view.hasRoomFor(owner)
             }
-            HoverHandler { id: hover }
-            TapHandler {
-                // One of several that are selected may be about to be dragged.
-                onTapped: if (!point.modifiers && view.browser.selectedCount > 1) view.browser.select(row.index, 0)
-                onDoubleTapped: view.browser.activate(row.index)
-            }
-            // Before the menu of the right button opens.
-            TapHandler {
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onPressedChanged: {
-                    if (!pressed) return
-                    list.forceActiveFocus()
-                    if (point.modifiers & Qt.ShiftModifier) view.browser.select(row.index, 2)
-                    else if (point.modifiers & Qt.ControlModifier) view.browser.select(row.index, 1)
-                    else if (!row.model.selected) view.browser.select(row.index, 0)
-                }
-            }
-            DragHandler {
-                target: null
-                onActiveChanged: {
-                    if (active && view.page.dragFromServer(view.side)) return
-                    if (active) dragged.Drag.mimeData = view.page.dragged(view.side)
-                    dragged.Drag.active = active
-                }
-            }
-            Item {
-                id: dragged
-                Drag.dragType: Drag.Automatic
-                Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
-                Drag.proposedAction: Qt.MoveAction
-            }
-        }
+        ]
 
+        Item {
+            id: dragged
+            Drag.dragType: Drag.Automatic
+            Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
+            Drag.proposedAction: Qt.MoveAction
+        }
         DropArea {
-            id: dropArea
             readonly property string type: "application/x-muxora-files"
-            property int over: -1 // The folder below the mouse.
             anchors.fill: parent
             function takes(drag) { return drag.hasUrls || drag.formats.includes(type) }
-            function folderAt(x, y) {
-                const item = list.itemAt(x, y + list.contentY)
-                return item && item.model.isFolder ? item.index : -1
+            function folderAt(x: real, y: real): int {
+                const row = table.rowAt(x, y)
+                return row >= 0 && view.browser.isFolderAt(row) ? row : -1
             }
             onEntered: drag => drag.accepted = takes(drag)
-            onPositionChanged: drag => over = folderAt(drag.x, drag.y)
-            onExited: over = -1
+            onPositionChanged: drag => table.dropIndex = folderAt(drag.x, drag.y)
+            onExited: table.dropIndex = -1
             onDropped: drop => {
-                over = -1
+                table.dropIndex = -1
                 const ours = drop.formats.includes(type) ? drop.getDataAsArrayBuffer(type) : new ArrayBuffer(0)
                 view.page.drop(view.side, folderAt(drop.x, drop.y), drop.urls, ours)
                 // The files are taken care of here, whatever the other side would do after a move.
@@ -267,28 +261,134 @@ FocusScope {
             }
         }
     }
-
-    Label {
+    Rectangle {
         objectName: "FilesProblem"
-        anchors.fill: list
-        anchors.margins: 12 * view.unit
-        visible: text !== ""
-        verticalAlignment: Text.AlignTop
-        wrapMode: Text.Wrap
-        elide: Text.ElideNone
-        color: view.look.colors.mutedText
-        text: view.browser.problem
+        visible: view.browser.problem !== ""
+        y: table.y
+        width: table.width
+        height: table.height
+        color: GlassTheme.window
+        EmptyNote {
+            symbol: "warning"
+            title: qsTranslate("Muxora", "The folder cannot be shown")
+            detail: view.browser.problem
+        }
     }
 
-    Label {
-        id: status
-        objectName: "FilesStatus"
-        anchors.bottom: parent.bottom
-        x: 8 * view.unit
-        width: parent.width - 16 * view.unit
-        height: 22 * view.unit
-        color: view.look.colors.mutedText
-        text: view.browser.busy ? view.look.texts.busy
-            : view.browser.selectedCount > 0 ? view.look.texts.selected.arg(list.count).arg(view.browser.selectedCount) : view.look.texts.items.arg(list.count)
+    // The computer, the folders above this one, and room to type another path.
+    Item {
+        id: foot
+        y: parent.height - height
+        width: parent.width
+        height: 29 * view.unit
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: GlassTheme.separator
+        }
+        ComboBox {
+            id: place
+            objectName: "FilesPlace"
+            x: 8 * view.unit
+            anchors.verticalCenter: parent.verticalCenter
+            controlSize: GlassTheme.Small
+            width: Math.min(implicitWidth, 0.45 * view.width)
+            Accessible.name: qsTranslate("Muxora", "Computer")
+            model: view.places
+            textRole: "text"
+            currentIndex: view.places.findIndex(place => place.value === view.browser.place)
+            onActivated: index => {
+                view.page.setPlace(view.side, view.places[index].value)
+                table.forceActiveFocus()
+            }
+        }
+        Item {
+            id: path
+            x: place.x + place.width + 6 * view.unit
+            width: parent.width - x - 8 * view.unit
+            height: parent.height
+            visible: !address.editing
+            clip: folders.x < 0
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.IBeamCursor
+                onClicked: view.askForAddress()
+                ToolTip {
+                    visible: parent.containsMouse
+                    text: qsTranslate("Muxora", "Go to a folder by its path")
+                }
+            }
+            Row {
+                id: folders
+                x: Math.min(0, parent.width - width) // The end matters more.
+                height: parent.height
+                Repeater {
+                    model: view.browser.names
+                    delegate: Row {
+                        id: folder
+                        required property int index
+                        required property string modelData
+                        height: folders.height
+                        Mark {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: folder.index > 0
+                            width: 3 * view.unit
+                            height: 6 * view.unit
+                            path: "M 0 0 L 1 0.5 L 0 1"
+                            color: GlassTheme.tertiaryLabel
+                        }
+                        Symbol { // Of the top, which has no name.
+                            visible: folder.index === 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: 14 * view.unit
+                            name: "drive"
+                            color: mouse.containsMouse ? GlassTheme.label : GlassTheme.secondaryLabel
+                        }
+                        Label {
+                            objectName: "FilesFolder/" + folder.modelData
+                            height: parent.height
+                            leftPadding: 5 * view.unit
+                            rightPadding: 5 * view.unit
+                            verticalAlignment: Text.AlignVCenter
+                            font: GlassTheme.fontOf(GlassTheme.Small)
+                            color: mouse.containsMouse ? GlassTheme.label : GlassTheme.secondaryLabel
+                            text: folder.index === 0 ? "" : folder.modelData
+                            Accessible.role: Accessible.Button
+                            Accessible.name: folder.modelData
+                            Accessible.onPressAction: open()
+                            function open() {
+                                table.forceActiveFocus()
+                                view.browser.up(view.browser.names.length - 1 - folder.index) // This is gone then.
+                            }
+                            MouseArea {
+                                id: mouse
+                                anchors.fill: parent
+                                anchors.leftMargin: folder.index === 0 ? -14 * view.unit : 0
+                                hoverEnabled: true
+                                onClicked: parent.open()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        TextField {
+            id: address
+            objectName: "FilesAddress"
+            property bool editing: false
+            x: path.x
+            width: path.width
+            anchors.verticalCenter: parent.verticalCenter
+            controlSize: GlassTheme.Small
+            visible: editing
+            Accessible.name: qsTranslate("Muxora", "Folder")
+            onAccepted: {
+                view.browser.openAddress(text)
+                table.forceActiveFocus()
+            }
+            onActiveFocusChanged: if (!activeFocus) editing = false
+            Keys.onEscapePressed: table.forceActiveFocus()
+        }
     }
 }

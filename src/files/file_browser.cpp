@@ -106,13 +106,29 @@ void FileBrowser::travel(int by)
     go(way_[position_], from); // Which is in it, after going up.
 }
 
-void FileBrowser::up()
+void FileBrowser::up(int levels)
 {
-    if (folder_.parent() == folder_)
+    QByteArray from;
+    FilePath to = folder_;
+    while (levels-- > 0 && to.parent() != to) {
+        from = to.name();
+        to = to.parent();
+    }
+    if (to == folder_)
         return;
-    const QByteArray from = folder_.name();
-    open(folder_.parent());
+    open(to);
     selectNext_ = from;
+}
+
+QStringList FileBrowser::names() const
+{
+    QStringList names;
+    FilePath path = folder_;
+    for (; path.parent() != path; path = path.parent())
+        names.prepend(QString::fromUtf8(path.name()));
+    if (!path.bytes.isEmpty())
+        names.prepend(place_->text(path));
+    return names;
 }
 
 void FileBrowser::go(const FilePath& folder, const QByteArray& select)

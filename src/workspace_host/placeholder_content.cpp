@@ -18,19 +18,6 @@ QFont notesFont()
     font.setStyleHint(QFont::Monospace); font.setPointSizeF(11 * interfaceScale());
     return prepareFont(font);
 }
-QString welcomeSubtitle() { return QCoreApplication::translate("Muxora", "Arrange remote workspaces your way"); }
-QString welcomeDescription()
-{
-    return QCoreApplication::translate("Muxora",
-        "This is the first Muxora window system preview.\n\nDrag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.\nDetach a floating window and dock it into another window.");
-}
-QString welcomeTip() { return QCoreApplication::translate("Muxora", "Right-click a tab or floating window title bar for more layout operations."); }
-QVector<QPair<QString, QString>> welcomeActions()
-{
-    return {{QCoreApplication::translate("Muxora", "Open a terminal"), "terminal.new"},
-        {QCoreApplication::translate("Muxora", "Show all commands"), "workbench.showCommandPalette"},
-        {QCoreApplication::translate("Muxora", "Adjust window behavior"), "window.settings"}};
-}
 TabId addPlaceholderTab(WindowManager& windows, WindowId window, const TabOptions& options, GroupId group)
 {
     return windows.addTab(window, options, group);

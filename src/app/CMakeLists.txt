@@ -15,8 +15,8 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Network Qml Quick)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 # The application and its localization checks use the same compiled pages.
 set(muxora_pages)
-foreach(page IN ITEMS PlaceholderPage ComparePage FilesPage FilesView KeysPage SessionsPage TerminalFindBar TerminalScrollBar TransfersPage TunnelsPage
-        PageButton PageCheckBox PageChoice PageField PageIcon PageSegments)
+foreach(page IN ITEMS ComparePage FilesPage FilesView KeysPage NotesPage SessionsPage TerminalFindBar TerminalScrollBar TransfersPage TunnelsPage WelcomePage
+        PageButton PageField PageIcon)
     set_source_files_properties(../workspace_host/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
     list(APPEND muxora_pages ../workspace_host/qml/${page}.qml)
 endforeach()
@@ -39,7 +39,7 @@ qt_add_library(MuxoraWorkspaceContent STATIC
 set_target_properties(MuxoraWorkspaceContent PROPERTIES AUTOMOC ON)
 target_compile_features(MuxoraWorkspaceContent PUBLIC cxx_std_20)
 target_include_directories(MuxoraWorkspaceContent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(MuxoraWorkspaceContent PUBLIC MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraSsh MuxoraSessions MuxoraFiles
+target_link_libraries(MuxoraWorkspaceContent PUBLIC MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraSsh MuxoraSessions MuxoraFiles GlassUi::GlassUi
     PRIVATE MuxoraAgent MuxoraX11 Qt6::GuiPrivate)
 if(WIN32)
     target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/login_command.cpp ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
@@ -63,7 +63,7 @@ list(FILTER muxora_i18n_sources EXCLUDE REGEX "/tests/")
 qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
     TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
     LUPDATE_TARGET muxora_lupdate OPTIONS -no-obsolete -locations none -source-language en)
-target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent GlassUi::GlassUi Jsonc Qt6::GuiPrivate Qt6::Network)
+target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent Jsonc Qt6::GuiPrivate Qt6::Network)
 muxora_deploy_terminal(muxora)
 muxora_deploy_ssh(muxora)
 add_dependencies(muxora muxora-agent) # It starts that.

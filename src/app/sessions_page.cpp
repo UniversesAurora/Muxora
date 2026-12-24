@@ -63,67 +63,58 @@ Session entered(Session session, const QVariantMap& values, QString* problem)
 } // namespace
 
 SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, ConfigEditor& hosts, Open open, QObject* parent)
-    : QAbstractListModel(parent), windows_(windows), workspace_(workspace), catalog_(catalog), hosts_(hosts), open_(std::move(open))
+    : ListModel(parent), windows_(windows), workspace_(workspace), catalog_(catalog), hosts_(hosts), open_(std::move(open))
 {
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::read);
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::problemChanged);
     read();
 }
 
-QVariantMap SessionsPage::texts()
-{
-    return {{u"connect"_s, QCoreApplication::translate("Muxora", "Connect to a server…")},
-            {u"create"_s, QCoreApplication::translate("Muxora", "New session…")},
-            {u"filter"_s, QCoreApplication::translate("Muxora", "Search for a name or an address…")},
-            {u"empty"_s, QCoreApplication::translate("Muxora", "Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.")}};
-}
-
 void SessionsPage::read()
 {
     const QString kept = row() ? row()->key : QString();
-    beginResetModel();
-    current_ = -1;
-    rows_.clear();
-    const auto group = [this](const QString& name, const auto& add) {
-        const auto header = rows_.size();
-        rows_.append({.kind = Kind::Group, .name = name, .key = name});
+    QList<Row> rows;
+    const auto group = [&rows](const QString& name, const auto& add) {
+        const auto header = rows.size();
+        rows.append({.kind = Kind::Group, .name = name, .key = name});
         add();
-        if (rows_.size() == header + 1)
-            rows_.removeLast();
+        if (rows.size() == header + 1)
+            rows.removeLast();
     };
-    group(QCoreApplication::translate("Muxora", "Sessions of Muxora"), [this] { addRows(catalog_.sessions().tree(), {}); });
-    group(u"SSH config"_s, [this] {
+    group(QCoreApplication::translate("Muxora", "Sessions of Muxora"), [&] { addRows(rows, catalog_.sessions().tree(), {}); });
+    group(u"SSH config"_s, [&] {
         for (const QString& host : catalog_.hosts().names()) {
             if (host.contains(filter_, Qt::CaseInsensitive))
-                rows_.append({.kind = Kind::Host, .name = host, .reference = SessionCatalog::hostReference(host), .key = host});
+                rows.append({.kind = Kind::Host, .name = host, .reference = SessionCatalog::hostReference(host), .key = host});
         }
     });
-    endResetModel(); // The view chooses a line of its own.
+    current_ = -1;
+    update(rows_, rows, [](const Row& a, const Row& b) { return a.kind == b.kind && a.key == b.key; }); // The view chooses a line of its own.
     const auto found = std::ranges::find(rows_, kept, &Row::key);
     current_ = kept.isEmpty() || found == rows_.end() ? -1 : int(found - rows_.begin());
     emit currentChanged();
 }
 
-void SessionsPage::addRows(const QList<session_tree::Node>& nodes, const session_tree::Path& path)
+void SessionsPage::addRows(QList<Row>& rows, const QList<session_tree::Node>& nodes, const session_tree::Path& path)
 {
     for (int i = 0; i < nodes.size(); ++i) {
         const session_tree::Path here = path + session_tree::Path{i};
         if (nodes[i].id.isEmpty()) {
             const QString key = u"folder:"_s + session_tree::names(catalog_.sessions().tree(), here).join(u'\n');
             const bool open = !filter_.isEmpty() || !closed_.contains(key);
-            const auto before = rows_.size();
-            rows_.append({.kind = Kind::Folder, .name = nodes[i].name, .path = here, .key = key, .open = open});
+            const auto before = rows.size();
+            rows.append({.kind = Kind::Folder, .name = nodes[i].name, .path = here, .key = key, .open = open});
             if (open)
-                addRows(nodes[i].children, here);
-            if (!filter_.isEmpty() && rows_.size() == before + 1) // Nothing in it was found.
-                rows_.removeLast();
+                addRows(rows, nodes[i].children, here);
+            if (!filter_.isEmpty() && rows.size() == before + 1) // Nothing in it was found.
+                rows.removeLast();
             continue;
         }
         const Session session = catalog_.sessions().sessions()[nodes[i].id];
         const QString address = session.target.text();
         const QString reference = SessionCatalog::reference(session.id);
         if (session.name.contains(filter_, Qt::CaseInsensitive) || address.contains(filter_, Qt::CaseInsensitive))
-            rows_.append({.kind = Kind::Session, .name = session.name, .reference = reference, .address = address, .path = here, .key = reference});
+            rows.append({.kind = Kind::Session, .name = session.name, .reference = reference, .address = address, .path = here, .key = reference});
     }
 }
 
@@ -410,7 +401,7 @@ void SessionsPage::restore()
     PickRequest request;
     request.name = u"DeletedPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Deleted sessions");
-    request.placeholder = texts()[u"filter"_s].toString();
+    request.placeholder = QCoreApplication::translate("Muxora", "Search for a name or an address…");
     request.acceptText = QCoreApplication::translate("Muxora", "Restore");
     request.columns = {QCoreApplication::translate("Muxora", "Name"), QCoreApplication::translate("Muxora", "Address"),
                        QCoreApplication::translate("Muxora", "Deleted")};

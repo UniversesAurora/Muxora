@@ -3,9 +3,9 @@
 #include "sessions/session_catalog.hpp"
 #include "sessions/tunnels.hpp"
 
+#include <glass_ui/list_model.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QAbstractListModel>
 #include <QDeadlineTimer>
 #include <QTimer>
 #include <QVariantMap>
@@ -14,7 +14,7 @@ namespace muxora {
 
 // The tunnels as the page in the workspace shows and edits them. Settings of
 // one go back and forth as a map with the names of the fields of the page.
-class TunnelsPage final : public QAbstractListModel {
+class TunnelsPage final : public glass_ui::ListModel {
     Q_OBJECT
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged) // Of the states, for runs().
 

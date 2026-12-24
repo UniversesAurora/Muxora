@@ -19,18 +19,15 @@ class PlaceholderActions final : public QObject {
 public:
     PlaceholderActions(WindowManager& windows, QObject* parent) : QObject(parent), windows_(windows) {}
     Q_INVOKABLE void run(const QString& command) { windows_.execute(command); }
+    Q_INVOKABLE QString keys(const QString& command) const
+    {
+        const auto* known = windows_.commands().find(command);
+        return known && !known->bindings.isEmpty() ? known->bindings.first().sequence.toString(QKeySequence::NativeText) : QString();
+    }
 
 private:
     WindowManager& windows_;
 };
-
-QVariantMap texts(const QString& kind)
-{
-    if (kind == "notes") return {{"notes", notesText()}};
-    QVariantList actions;
-    for (const auto& [label, command] : welcomeActions()) actions.append(QVariantMap{{"label", label}, {"command", command}});
-    return {{"subtitle", welcomeSubtitle()}, {"description", welcomeDescription()}, {"tip", welcomeTip()}, {"actions", actions}};
-}
 
 // Colors and fonts follow the interface appearance.
 QVariantMap style(const WindowManager& windows)
@@ -89,11 +86,10 @@ QQuickItem* createStyledPage(QQmlEngine& engine, WindowManager& windows, const Q
 
 QuickWorkspace::ContentFactory quickPlaceholderFactory(WindowManager& windows, QQmlEngine& engine)
 {
-    auto page = loadComponent(engine, QStringLiteral("PlaceholderPage"));
     auto* actions = new PlaceholderActions(windows, &engine);
-    return [&windows, page, actions](const TabOptions& options, PaneId) {
-        return createStyled(*page, windows, {{"kind", options.contentType}, {"texts", texts(options.contentType)},
-            {"actions", QVariant::fromValue<QObject*>(actions)}});
+    return [&engine, actions](const TabOptions& options, PaneId) {
+        return options.contentType == "notes" ? createPage(engine, "NotesPage", {{"notes", notesText()}, {"monoFont", notesFont()}})
+                                              : createPage(engine, "WelcomePage", {{"actions", QVariant::fromValue<QObject*>(actions)}});
     };
 }
 

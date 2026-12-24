@@ -66,25 +66,6 @@ QVariantMap FilesPage::stateFor(const QString& place, const FilePath& folder, Pa
     return state;
 }
 
-QVariantMap FilesPage::texts()
-{
-    return {{u"back"_s, QCoreApplication::translate("Muxora", "Back")},
-            {u"forward"_s, QCoreApplication::translate("Muxora", "Forward")},
-            {u"up"_s, QCoreApplication::translate("Muxora", "Up")},
-            {u"refresh"_s, QCoreApplication::translate("Muxora", "Refresh")},
-            {u"place"_s, QCoreApplication::translate("Muxora", "Computer")},
-            {u"address"_s, QCoreApplication::translate("Muxora", "Folder")},
-            {u"filter"_s, QCoreApplication::translate("Muxora", "Filter")},
-            {u"name"_s, QCoreApplication::translate("Muxora", "Name")},
-            {u"size"_s, QCoreApplication::translate("Muxora", "Size")},
-            {u"modified"_s, QCoreApplication::translate("Muxora", "Modified")},
-            {u"permissions"_s, QCoreApplication::translate("Muxora", "Permissions")},
-            {u"owner"_s, QCoreApplication::translate("Muxora", "Owner")},
-            {u"items"_s, QCoreApplication::translate("Muxora", "%1 items")},
-            {u"selected"_s, QCoreApplication::translate("Muxora", "%1 items, %2 selected")},
-            {u"busy"_s, QCoreApplication::translate("Muxora", "Working…")}};
-}
-
 void FilesPage::addSide(int side, const QString& id, const FilePath& folder)
 {
     std::shared_ptr<FilePlace> place = services_.place(id);
@@ -620,6 +601,7 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
         {"back", QT_TRANSLATE_NOOP("Muxora", "Go to the folder before"), Needs::Nothing, &FilesPage::goBack, {u"Alt+Left"_s}},
         {"forward", QT_TRANSLATE_NOOP("Muxora", "Go forward again"), Needs::Nothing, &FilesPage::goForward, {u"Alt+Right"_s}},
         {"up", QT_TRANSLATE_NOOP("Muxora", "Go to the folder above"), Needs::Nothing, &FilesPage::goUp, {u"Alt+Up"_s, u"Backspace"_s}},
+        {"goTo", QT_TRANSLATE_NOOP("Muxora", "Go to a folder by its path"), Needs::Nothing, &FilesPage::goTo, {u"Ctrl+L"_s}},
         {"refresh", QT_TRANSLATE_NOOP("Muxora", "Read the folder again"), Needs::Nothing, &FilesPage::refresh, {u"F5"_s, u"Ctrl+R"_s}},
         {"showHidden", QT_TRANSLATE_NOOP("Muxora", "Show or hide hidden files"), Needs::Nothing, &FilesPage::showHidden, {u"Ctrl+H"_s}},
         {"toggleOther", QT_TRANSLATE_NOOP("Muxora", "Show one or two folders"), Needs::Nothing, &FilesPage::toggleOther},

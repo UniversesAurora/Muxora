@@ -29,8 +29,6 @@ public:
 
     ComparePage(window_system::WindowManager& windows, window_system::PaneId pane, std::unique_ptr<FolderSync> sync, QString leftText, QString rightText);
 
-    [[nodiscard]] static QVariantMap texts();
-
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;

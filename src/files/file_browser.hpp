@@ -17,6 +17,7 @@ class FileBrowser final : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QString place READ placeId NOTIFY folderChanged)
     Q_PROPERTY(QString address READ address NOTIFY folderChanged)
+    Q_PROPERTY(QStringList names READ names NOTIFY folderChanged) // Of the folder and those above, from the top.
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY folderChanged)
     Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY folderChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
@@ -48,6 +49,7 @@ public:
     void setPlace(std::shared_ptr<FilePlace> place, const FilePath& folder = {}); // Without one, to where it starts.
     [[nodiscard]] const FilePath& folder() const { return folder_; }
     [[nodiscard]] QString address() const { return place_->text(folder_); }
+    [[nodiscard]] QStringList names() const;
     [[nodiscard]] bool busy() const { return listing_ || changes_ > 0; }
     [[nodiscard]] const QString& problem() const { return problem_; }
 
@@ -57,9 +59,10 @@ public:
     Q_INVOKABLE void openAddress(const QString& text);
     // A folder; tells about a file with activated().
     Q_INVOKABLE void activate(int row);
+    [[nodiscard]] Q_INVOKABLE bool isFolderAt(int row) const { return isFolder(entries_[size_t(shown_[size_t(row)])].info); }
     Q_INVOKABLE void back() { travel(-1); }
     Q_INVOKABLE void forward() { travel(1); }
-    Q_INVOKABLE void up();
+    Q_INVOKABLE void up(int levels = 1);
     Q_INVOKABLE void refresh();
     [[nodiscard]] bool canGoBack() const { return position_ > 0; }
     [[nodiscard]] bool canGoForward() const { return position_ + 1 < way_.size(); }

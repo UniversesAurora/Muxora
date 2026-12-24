@@ -292,6 +292,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>打开终端</translation>
     </message>
     <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
         <source>Remote</source>
         <translation>远程</translation>
     </message>
@@ -334,6 +338,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Search for a name or an address…</source>
         <translation>搜索名称或地址…</translation>
+    </message>
+    <message>
+        <source>No Results</source>
+        <translation>没有结果</translation>
+    </message>
+    <message>
+        <source>No sessions</source>
+        <translation>没有会话</translation>
     </message>
     <message>
         <source>Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
@@ -382,8 +394,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>刷新</translation>
     </message>
     <message>
+        <source>The folder cannot be shown</source>
+        <translation>无法显示这个文件夹</translation>
+    </message>
+    <message>
         <source>Computer</source>
         <translation>位置</translation>
+    </message>
+    <message>
+        <source>Go to a folder by its path</source>
+        <translation>转到文件夹</translation>
     </message>
     <message>
         <source>Filter</source>
@@ -896,12 +916,40 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>之后保持最新</translation>
     </message>
     <message>
+        <source>Left</source>
+        <translation>左边</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Click for something else</source>
+        <translation>点一下换别的做法</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右边</translation>
+    </message>
+    <message>
+        <source>Kept up to date</source>
+        <translation>正在保持同步</translation>
+    </message>
+    <message>
+        <source>Nothing compared yet</source>
+        <translation>还没有比较</translation>
+    </message>
+    <message>
         <source>Every change is carried over as it is made.</source>
         <translation>正在保持最新：有变化就会更新过去。</translation>
     </message>
     <message>
         <source>Delete what is only on the side that is updated</source>
         <translation>删除被更新的一侧多出来的文件</translation>
+    </message>
+    <message>
+        <source>%1 differences</source>
+        <translation>%1 处不同</translation>
     </message>
     <message>
         <source>Update the right</source>
@@ -1608,26 +1656,8 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>让远程工作区按你的习惯排列</translation>
     </message>
     <message>
-        <source>This is the first Muxora window system preview.
-
-Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
-Detach a floating window and dock it into another window.</source>
-        <translation>这是 Muxora 的首个窗口系统预览。
-
-可以拖动标签、自由分组、拆分窗格、收纳边栏，
-也可以拖出轻量浮窗，再合并到其他窗口。</translation>
-    </message>
-    <message>
         <source>Show all commands</source>
         <translation>查看所有命令</translation>
-    </message>
-    <message>
-        <source>Adjust window behavior</source>
-        <translation>调整窗口行为</translation>
-    </message>
-    <message>
-        <source>Right-click a tab or floating window title bar for more layout operations.</source>
-        <translation>右键标签或浮窗标题栏，可以找到更多布局操作。</translation>
     </message>
     <message>
         <source>Welcome</source>
@@ -2824,6 +2854,10 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Remove those that are done</source>
         <translation>清除已完成</translation>
+    </message>
+    <message>
+        <source>No transfers</source>
+        <translation>没有传输</translation>
     </message>
     <message>
         <source>Pause</source>

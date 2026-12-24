@@ -57,7 +57,7 @@ Place KeysPage::place(const SettingsRegistry& settings)
 }
 
 KeysPage::KeysPage(WindowManager& windows, SessionCatalog& catalog, QObject* parent)
-    : QAbstractListModel(parent), windows_(windows), catalog_(catalog)
+    : ListModel(parent), windows_(windows), catalog_(catalog)
 {
     connect(&catalog_, &SessionCatalog::changed, this, &KeysPage::read); // For the sessions that use them.
     read();
@@ -101,10 +101,8 @@ QHash<int, QByteArray> KeysPage::roleNames() const
 void KeysPage::read()
 {
     const auto listing = catalog_.keys().list();
-    beginResetModel();
-    keys_ = listing.keys;
     uses_ = catalog_.keys().vault().uses();
-    endResetModel();
+    update(keys_, listing.keys, [](const SessionKeys::Key& a, const SessionKeys::Key& b) { return a.reference == b.reference; });
     if (!listing.problems.isEmpty())
         windows_.setStatus(windows_.context().window, listing.problems.join(u'\n'));
 }

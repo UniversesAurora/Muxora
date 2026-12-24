@@ -1,50 +1,44 @@
 import QtQuick
 import QtQuick.Dialogs
+import GlassUi
 
 // Files of this computer or of a server; two folders beside each other when
 // the user wants.
 FocusScope {
     id: root
     required property QtObject files
-    required property var texts
-    required property var colors
-    required property font bodyFont
-    required property font titleFont
-    required property font subtitleFont
-    required property font monoFont
-    required property real scale
-    readonly property real controlHeight: Math.round(metrics.height + 10 * scale)
+    readonly property real unit: GlassTheme.unit
 
-    FontMetrics { id: metrics; font: root.bodyFont }
-
+    Rectangle {
+        anchors.fill: parent
+        color: GlassTheme.window
+    }
     FilesView {
         id: left
         objectName: "FilesLeft"
-        look: root
         page: root.files
         browser: root.files.left
         side: 0
         focus: root.files.active === 0
-        width: right.active ? Math.floor((parent.width - root.scale) / 2) : parent.width
+        width: right.active ? Math.floor((parent.width - 1) / 2) : parent.width
         height: parent.height
     }
     Rectangle {
         visible: right.active
         x: left.width
-        width: root.scale
+        width: 1
         height: parent.height
-        color: root.colors.border
+        color: GlassTheme.separator
     }
     Loader {
         id: right
         active: root.files.right !== null
         focus: root.files.active === 1
-        x: left.width + root.scale
+        x: left.width + 1
         width: parent.width - x
         height: parent.height
         sourceComponent: FilesView {
             objectName: "FilesRight"
-            look: root
             page: root.files
             browser: root.files.right
             side: 1
@@ -53,11 +47,27 @@ FocusScope {
     }
 
     Loader { id: chooser }
-    Component { id: fileDialog; FileDialog { fileMode: FileDialog.OpenFiles; onAccepted: root.files.uploadFiles(selectedFiles) } }
-    Component { id: folderDialog; FolderDialog { onAccepted: root.files.downloadTo(selectedFolder) } }
+    Component {
+        id: fileDialog
+        FileDialog {
+            fileMode: FileDialog.OpenFiles
+            onAccepted: root.files.uploadFiles(selectedFiles)
+        }
+    }
+    Component {
+        id: folderDialog
+        FolderDialog { onAccepted: root.files.downloadTo(selectedFolder) }
+    }
     Connections {
         target: root.files
-        function onFilesWanted() { chooser.sourceComponent = fileDialog; chooser.item.open() }
-        function onFolderWanted() { chooser.sourceComponent = folderDialog; chooser.item.open() }
+        function onFilesWanted() {
+            chooser.sourceComponent = fileDialog
+            chooser.item.open()
+        }
+        function onFolderWanted() {
+            chooser.sourceComponent = folderDialog
+            chooser.item.open()
+        }
+        function onAddressWanted() { (root.files.active === 0 ? left : right.item).askForAddress() }
     }
 }

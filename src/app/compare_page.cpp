@@ -66,30 +66,6 @@ ComparePage::ComparePage(WindowManager& windows, PaneId pane, std::unique_ptr<Fo
     });
 }
 
-QVariantMap ComparePage::texts()
-{
-    return {{u"compare"_s, QCoreApplication::translate("Muxora", "Compare")},
-            {u"stop"_s, QCoreApplication::translate("Muxora", "Stop")},
-            {u"apply"_s, QCoreApplication::translate("Muxora", "Carry out")},
-            {u"applyCount"_s, QCoreApplication::translate("Muxora", "Carry out %1")},
-            {u"keep"_s, QCoreApplication::translate("Muxora", "Keep it up to date from now on")},
-            {u"keeping"_s, QCoreApplication::translate("Muxora", "Every change is carried over as it is made.")},
-            {u"removeExtra"_s, QCoreApplication::translate("Muxora", "Delete what is only on the side that is updated")},
-            {u"directions"_s, QVariantList{
-                QVariantMap{{u"text"_s, QCoreApplication::translate("Muxora", "Update the right")}, {u"value"_s, int(Direction::ToRight)}},
-                QVariantMap{{u"text"_s, QCoreApplication::translate("Muxora", "Update the left")}, {u"value"_s, int(Direction::ToLeft)}},
-                QVariantMap{{u"text"_s, QCoreApplication::translate("Muxora", "Update both")}, {u"value"_s, int(Direction::Both)}}}},
-            {u"ways"_s, QVariantList{
-                QVariantMap{{u"text"_s, QCoreApplication::translate("Muxora", "By time")}, {u"value"_s, int(By::Time)}},
-                QVariantMap{{u"text"_s, QCoreApplication::translate("Muxora", "By size")}, {u"value"_s, int(By::Size)}},
-                QVariantMap{{u"text"_s, QCoreApplication::translate("Muxora", "By time and size")}, {u"value"_s, int(By::Either)}}}},
-            {u"actions"_s, QVariantMap{
-                {u"right"_s, QCoreApplication::translate("Muxora", "Copy to the right")},
-                {u"left"_s, QCoreApplication::translate("Muxora", "Copy to the left")},
-                {u"remove"_s, QCoreApplication::translate("Muxora", "Delete")},
-                {u"none"_s, QCoreApplication::translate("Muxora", "Leave as it is")}}}};
-}
-
 int ComparePage::rowCount(const QModelIndex& parent) const
 {
     return parent.isValid() ? 0 : int(rows_.size());

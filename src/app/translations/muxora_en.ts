@@ -292,6 +292,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Open a terminal</translation>
     </message>
     <message>
+        <source>Settings</source>
+        <translation>Settings</translation>
+    </message>
+    <message>
         <source>Remote</source>
         <translation>Remote</translation>
     </message>
@@ -334,6 +338,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Search for a name or an address…</source>
         <translation>Search for a name or an address…</translation>
+    </message>
+    <message>
+        <source>No Results</source>
+        <translation>No Results</translation>
+    </message>
+    <message>
+        <source>No sessions</source>
+        <translation>No sessions</translation>
     </message>
     <message>
         <source>Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
@@ -383,8 +395,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Refresh</translation>
     </message>
     <message>
+        <source>The folder cannot be shown</source>
+        <translation>The folder cannot be shown</translation>
+    </message>
+    <message>
         <source>Computer</source>
         <translation>Computer</translation>
+    </message>
+    <message>
+        <source>Go to a folder by its path</source>
+        <translation>Go to a folder by its path</translation>
     </message>
     <message>
         <source>Filter</source>
@@ -898,12 +918,40 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Keep it up to date from now on</translation>
     </message>
     <message>
+        <source>Left</source>
+        <translation>Left</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Action</translation>
+    </message>
+    <message>
+        <source>Click for something else</source>
+        <translation>Click for something else</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Right</translation>
+    </message>
+    <message>
+        <source>Kept up to date</source>
+        <translation>Kept up to date</translation>
+    </message>
+    <message>
+        <source>Nothing compared yet</source>
+        <translation>Nothing compared yet</translation>
+    </message>
+    <message>
         <source>Every change is carried over as it is made.</source>
         <translation>Every change is carried over as it is made.</translation>
     </message>
     <message>
         <source>Delete what is only on the side that is updated</source>
         <translation>Delete what is only on the side that is updated</translation>
+    </message>
+    <message>
+        <source>%1 differences</source>
+        <translation>%1 differences</translation>
     </message>
     <message>
         <source>Update the right</source>
@@ -1611,26 +1659,8 @@ Ctrl+Shift+D     Move to floating window
         <translation>Arrange remote workspaces your way</translation>
     </message>
     <message>
-        <source>This is the first Muxora window system preview.
-
-Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
-Detach a floating window and dock it into another window.</source>
-        <translation>This is the first Muxora window system preview.
-
-Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
-Detach a floating window and dock it into another window.</translation>
-    </message>
-    <message>
         <source>Show all commands</source>
         <translation>Show all commands</translation>
-    </message>
-    <message>
-        <source>Adjust window behavior</source>
-        <translation>Adjust window behavior</translation>
-    </message>
-    <message>
-        <source>Right-click a tab or floating window title bar for more layout operations.</source>
-        <translation>Right-click a tab or floating window title bar for more layout operations.</translation>
     </message>
     <message>
         <source>Welcome</source>
@@ -2829,6 +2859,10 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Remove those that are done</source>
         <translation>Remove those that are done</translation>
+    </message>
+    <message>
+        <source>No transfers</source>
+        <translation>No transfers</translation>
     </message>
     <message>
         <source>Pause</source>
