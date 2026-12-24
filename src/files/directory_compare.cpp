@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <algorithm>
 #include <map>
+#include <set>
 
 namespace muxora {
 namespace {
@@ -65,6 +66,7 @@ std::optional<QList<CompareStep>> compareDirectories(
     while (!folders.isEmpty()) {
         const Folder folder = folders.takeLast();
         std::map<QByteArray, Pair> pairs;
+        std::set<QByteArray> skipped; // What is there cannot be compared, but is not missing either.
         const auto read = [&](FileSystem& files, FileSystem& other, const FilePath& path, auto side) {
             if (stop.stop_requested())
                 return false;
@@ -80,18 +82,23 @@ std::optional<QList<CompareStep>> compareDirectories(
             for (FileInfo& entry : entries) {
                 if (stop.stop_requested())
                     return false;
+                const QByteArray key = left.nameKey(right.nameKey(other.nameFor(entry.name)));
                 if (entry.kind == Kind::Link) {
                     auto target = files.stat(path.child(entry.name), true, error);
                     if (!target && error->kind != FileError::Kind::NotFound)
                         return false;
-                    if (!target || target->kind != Kind::File)
+                    if (!target || target->kind != Kind::File) {
+                        skipped.insert(key);
                         continue;
+                    }
                     target->name = entry.name;
                     entry = std::move(*target);
                 }
-                if (entry.kind == Kind::Other || (entry.kind == Kind::File && entry.name.endsWith(".filepart")))
+                if (entry.kind == Kind::Other || (entry.kind == Kind::File && entry.name.endsWith(".filepart"))) {
+                    skipped.insert(key);
                     continue;
-                auto& slot = pairs[left.nameKey(right.nameKey(other.nameFor(entry.name)))].*side;
+                }
+                auto& slot = pairs[key].*side;
                 if (slot) {
                     *error = {FileError::Kind::Exists, QCoreApplication::translate("Muxora", "Two names would become the same: %1 and %2.")
                         .arg(QString::fromUtf8(slot->name), QString::fromUtf8(entry.name))};
@@ -107,6 +114,8 @@ std::optional<QList<CompareStep>> compareDirectories(
         for (const auto& [name, pair] : pairs) {
             if (stop.stop_requested())
                 return {};
+            if (skipped.contains(name))
+                continue;
             const auto& a = pair.left;
             const auto& b = pair.right;
             const QByteArray path = folder.prefix + (a ? a->name : b->name);

@@ -59,6 +59,25 @@ constexpr Way ways[] = {
     {WhenExists::Skip, "skip", QT_TRANSLATE_NOOP("Muxora", "Skip")},
 };
 
+// Of a session that is not there any more.
+class MissingPlace final : public FilePlace {
+public:
+    explicit MissingPlace(QString id)
+        : id_(std::move(id))
+    {
+    }
+    QString id() const override { return id_; }
+    bool isServer() const override { return true; }
+    std::shared_ptr<FileSystem> open(const std::stop_token&, FileError* error) override
+    {
+        *error = {FileError::Kind::NotFound, QCoreApplication::translate("Muxora", "The session of this folder does not exist any more.")};
+        return nullptr;
+    }
+
+private:
+    const QString id_;
+};
+
 QString describe(const FileInfo& info)
 {
     const QString size = QLocale().formattedDataSize(qint64(info.size), 1, QLocale::DataSizeTraditionalFormat);
@@ -197,8 +216,9 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
 QQuickItem* FilesSetup::createComparison(const QVariantMap& state, PaneId pane)
 {
     const auto side = [&](const QString& placeKey, const QString& folderKey) {
-        const auto there = place(state.value(placeKey).toString());
-        return FolderSync::Side{there ? there : local_, FilePath::decoded(state.value(folderKey).toString())};
+        const QString id = state.value(placeKey).toString();
+        const auto there = place(id);
+        return FolderSync::Side{there ? there : std::make_shared<MissingPlace>(id), FilePath::decoded(state.value(folderKey).toString())};
     };
     const FolderSync::Side left = side(leftPlace, leftFolder), right = side(rightPlace, rightFolder);
     auto sync = std::make_unique<FolderSync>(left, right, transfers_, services_.copy);

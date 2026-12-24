@@ -212,6 +212,20 @@ private slots:
         QCOMPARE(page(again)->left()->folder(), page(tab)->left()->folder());
     }
 
+    // It is not to be done to this computer instead.
+    void comparesNothingWhenASessionIsGone()
+    {
+        const QString here = LocalFiles::path(directory_->filePath(u"here"_s)).encoded();
+        const TabId tab = manager_->addTab(manager_->context().window, {u"Comparison"_s, ComparePage::contentType,
+            {{u"leftPlace"_s, LocalPlace::localId}, {u"leftFolder"_s, here}, {u"rightPlace"_s, SessionCatalog::reference(u"gone"_s)}, {u"rightFolder"_s, here}}});
+        auto* comparison = content(tab)->property("comparison").value<ComparePage*>();
+        QVERIFY(comparison);
+        QTRY_VERIFY(itemNamed(content(tab), u"CompareStart"_s)->width() > 0);
+        click(tab, u"CompareStart"_s);
+        QTRY_VERIFY(comparison->message().contains(u"session"_s));
+        QCOMPARE(comparison->rowCount(), 0);
+    }
+
     void comparesFoldersAndKeepsThemAlike()
     {
         const TabId files = showServer();

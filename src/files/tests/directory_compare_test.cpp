@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -39,6 +40,27 @@ private slots:
         QVERIFY(steps && steps->isEmpty());
     }
 #endif
+
+    // What is left out on one side is not missing there.
+    void linksKeepWhatHasTheirNameOnTheOtherSide()
+    {
+        QTemporaryDir a, b, elsewhere;
+        QVERIFY(QDir(b.path()).mkpath(u"link/folder"_s) && QDir(b.path()).mkpath(u"extra"_s));
+        const QString link = a.filePath(u"link"_s);
+#ifdef Q_OS_WIN
+        QProcess::execute(u"cmd"_s, {u"/c"_s, u"mklink"_s, u"/J"_s, QDir::toNativeSeparators(link), QDir::toNativeSeparators(elsewhere.path())});
+#else
+        QFile::link(elsewhere.path(), link);
+#endif
+        QVERIFY(QFileInfo::exists(link));
+        LocalFiles files;
+        FileError error;
+        const auto steps = compareDirectories(files, files, LocalFiles::path(a.path()), LocalFiles::path(b.path()),
+                                              {.removeExtra = true}, {}, {}, &error);
+        QVERIFY(steps);
+        QCOMPARE(steps->size(), 1);
+        QCOMPARE(steps->first().path, "extra");
+    }
 
     void compare_data()
     {
