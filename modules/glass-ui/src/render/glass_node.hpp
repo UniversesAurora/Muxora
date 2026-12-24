@@ -46,6 +46,7 @@ class GlassSurfaceMaterial;
 struct GlassLook {
     GlassRecipe recipe;
     QColor tint = Qt::transparent;
+    QColor veil = Qt::transparent;
     double merge = 0; // how far apart shapes start to flow together
     bool dark = false;
 };

@@ -47,6 +47,7 @@ set(controls
     src/controls/MenuList.qml
     src/controls/MenuRow.qml
     src/controls/MenuSeparator.qml
+    src/controls/PaleWindow.qml
     src/controls/Popover.qml
     src/controls/PressHold.qml
     src/controls/ProgressBar.qml

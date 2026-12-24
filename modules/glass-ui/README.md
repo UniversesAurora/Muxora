@@ -43,6 +43,7 @@ Glass {                      // 玻璃放在它外面、上面
 
 - `controlSize`：`GlassTheme.Mini`、`Small`、`Regular`、`Large`，和 macOS 的四档对应。
 - `backdrop`：给了就是玻璃，不给就是普通的底色。按钮和弹出的东西都有。
+- `Alert` 的 `attached`：只和所在窗口有关的提问设成 `true`，它像 `Sheet` 一样出现在窗口正中，窗口变淡；不设就是关系到整个程序的那种，直接弹出来。
 - `highlighted` 的按钮是回车会按下的那个，`destructive` 表示会删东西。
 
 按钮、工具按钮和菜单项的 `icon.name`（也可以来自 `Action`）写图标的名字，按含义起，都在 [`SymbolSet`](src/controls/SymbolSet.qml) 里。图标是随模块带的 Phosphor 字体，和 SF Symbols 最像，一样有线条和实心两套；要加图标就在那里加一行，编码从它的 [图标页](https://phosphoricons.com) 查。

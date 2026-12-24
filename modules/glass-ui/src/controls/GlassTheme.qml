@@ -69,4 +69,6 @@ QtObject {
     // Panels where there is no glass.
     readonly property color panel: dark ? "#2c2c2e" : "#f6f6f6"
     readonly property color panelBorder: ink(dark ? 0.12 : 0.1)
+    // Over a window that has to wait for something open on it.
+    readonly property color pale: dark ? Qt.rgba(0.078, 0.086, 0.096, 0.61) : Qt.rgba(0.667, 0.667, 0.667, 0.604)
 }

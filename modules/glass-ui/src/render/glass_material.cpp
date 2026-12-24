@@ -9,7 +9,7 @@ namespace glass_ui {
 namespace {
 
 constexpr int matrixSize = 64;
-static_assert(sizeof(GlassUniforms) == (32 + 2 * GlassNode::mostShapes) * 16);
+static_assert(sizeof(GlassUniforms) == (33 + 2 * GlassNode::mostShapes) * 16);
 
 class GlassShader final : public QSGMaterialShader {
 public:
@@ -113,6 +113,8 @@ void GlassSurfaceMaterial::setLook(const GlassLook& look, double pixelRatio)
     const bool tinted = look.tint.alpha() > 0;
     uniforms.tint = tinted ? tintMatrix(look.tint, look.dark) : ColorMatrix{};
     uniforms.blank = blankGlass(glass, look.tint);
+    const double veil = look.veil.alphaF();
+    uniforms.veil = vector(look.veil.redF() * veil, look.veil.greenF() * veil, look.veil.blueF() * veil, veil);
     uniforms.effects = vector(tinted ? look.tint.alphaF() : 0, glass.aberrationAmount, glass.aberrationHeight, 1);
 }
 

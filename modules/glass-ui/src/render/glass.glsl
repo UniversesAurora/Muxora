@@ -31,5 +31,6 @@ layout(std140, binding = 0) uniform Uniforms {
     vec4 lightStyle;    // opacity over all of the shape, of the glare, gain of the glare; levels from `source` to `blurred`
     vec4 arrow;         // tip of the pointer of a popover, and the way it points; no way without one
     vec4 blank;         // the glass where nothing is behind it, premultiplied
+    vec4 veil;          // lies over the source, premultiplied
     vec4 shapes[2 * mostShapes]; // middle and half the size; corner radius, how circular it is along x and y, brightness
 };

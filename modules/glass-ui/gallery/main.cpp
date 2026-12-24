@@ -16,7 +16,7 @@ int main(int argc, char* argv[])
     options.addHelpOption();
     options.addOptions({
         {"page", "The page to open: controls or materials.", "name", "controls"},
-        {"open", "Opens a popup of the controls: menu, popover, alert, sheet, combo, tooltip, window or window-menu.", "name"},
+        {"open", "Opens a popup of the controls: menu, popover, alert, window-alert, sheet, combo, tooltip, window or window-menu.", "name"},
         {"dark", "Starts in dark mode."},
         {"tinted", "Starts with the glass at its most opaque."},
         {"hold", "Keeps the mouse button down at this place, given as x,y.", "place"},

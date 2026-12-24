@@ -11,6 +11,7 @@ Item {
     property int material: GlassMaterial.Menu
     property real cornerRadius: 12
     property real formed: 1
+    property color veil: "transparent"
     // Of the pointer of a popover; see Glass.
     property var arrowTip: null
     // Whether the popup is a window of its own, and the room that it then
@@ -38,6 +39,7 @@ Item {
             material: root.material
             radius: root.cornerRadius
             formed: root.formed
+            veil: root.veil
             arrowTip: root.arrowTip
             dark: GlassTheme.dark
             opaqueness: GlassTheme.opaqueness

@@ -25,6 +25,9 @@ class GlassSurface : public QQuickItem {
     Q_PROPERTY(double opaqueness READ opaqueness WRITE setOpaqueness NOTIFY lookChanged FINAL)
     // Colors the glass itself, as for the default button.
     Q_PROPERTY(QColor tint READ tint WRITE setTint NOTIFY lookChanged FINAL)
+    // A color between the backdrop and the glass, for a window that is covered
+    // by it while something is open.
+    Q_PROPERTY(QColor veil READ veil WRITE setVeil NOTIFY lookChanged FINAL)
     // From nothing at 0 to the whole glass at 1, for appearing.
     Q_PROPERTY(double formed READ formed WRITE setFormed NOTIFY lookChanged FINAL)
 public:
@@ -43,6 +46,8 @@ public:
     void setOpaqueness(double opaqueness);
     QColor tint() const { return tint_; }
     void setTint(const QColor& tint);
+    QColor veil() const { return veil_; }
+    void setVeil(const QColor& veil);
     double formed() const { return formed_; }
     void setFormed(double formed);
 
@@ -70,6 +75,7 @@ private:
     QPointer<BackdropItem> used_; // `backdrop_` while this is drawn over it
     GlassTraits traits_;
     QColor tint_ = Qt::transparent;
+    QColor veil_ = Qt::transparent;
     double formed_ = 1;
 };
 

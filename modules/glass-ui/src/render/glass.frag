@@ -104,15 +104,17 @@ float levelOf(float radius)
     return log2(texels < 2.0 ? 0.5 * texels + 1.0 : texels);
 }
 
+vec4 veiled(vec4 color) { return veil + color * (1.0 - veil.a); }
+
 // Levels below 0 lie between `source` and the first level of `blurred`.
 vec4 behind(vec2 p, float level)
 {
     vec2 uv = sourcePoint(p);
     level += detail.y;
     if (level >= 0.0)
-        return textureLod(blurred, uv, level);
+        return veiled(textureLod(blurred, uv, level));
     vec4 sharp = textureLod(source, uv, 0.0);
-    return level <= -lightStyle.w ? sharp : mix(textureLod(blurred, uv, 0.0), sharp, -level / lightStyle.w);
+    return veiled(level <= -lightStyle.w ? sharp : mix(textureLod(blurred, uv, 0.0), sharp, -level / lightStyle.w));
 }
 
 vec3 straight(vec4 color) { return color.rgb / max(color.a, small); }
@@ -305,7 +307,7 @@ void main()
     float outline = rimOpacity(distance, width, here.yz, coverage);
     if (outline > small) {
         // Outside the glass the line is made of what is behind it.
-        vec4 there = textureLod(source, sourcePoint(position), 0.0);
+        vec4 there = veiled(textureLod(source, sourcePoint(position), 0.0));
         vec3 plain = straight(there);
         // It takes on the tone of the glass, but only where that is darker.
         vec3 toned = mix(plain, min(plain, faceTone(plain)), faceStyle.x * outline);

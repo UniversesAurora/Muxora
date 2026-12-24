@@ -197,6 +197,12 @@ Item {
             onClicked: alert.open()
         }
         Button {
+            text: "Window Alert"
+            backdrop: scenery
+            controlSize: GlassTheme.Large
+            onClicked: windowAlert.open()
+        }
+        Button {
             text: "Sheet"
             backdrop: scenery
             controlSize: GlassTheme.Large
@@ -274,6 +280,14 @@ Item {
         message: "The programs in them will be ended."
         buttons: [{ text: "Close" }, { text: "Cancel", cancel: true }]
     }
+    Alert {
+        id: windowAlert
+        attached: true
+        backdrop: scenery
+        title: "Close this tab?"
+        message: "The program in it will be ended."
+        buttons: [{ text: "Close" }, { text: "Cancel", cancel: true }]
+    }
     Sheet {
         id: sheet
         contentItem: Column {
@@ -288,6 +302,7 @@ Item {
         if (open === "menu") menu.popup(menuButton, 0, menuButton.height + 4)
         else if (open === "popover") popover.open()
         else if (open === "alert") alert.open()
+        else if (open === "window-alert") windowAlert.open()
         else if (open === "sheet") sheet.open()
         else if (open === "combo") combo.popup.open()
         else if (open === "window-menu") Qt.callLater(() => windowMenu.popup(root, 250, 650))
