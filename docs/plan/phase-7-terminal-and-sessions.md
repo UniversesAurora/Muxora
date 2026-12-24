@@ -133,7 +133,7 @@ SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）�
 
 **产出**：`src/sftp/`（文件端点、传输队列）、`src/files/`（文件列表内容，model/view）。
 
-**要点**：目录跟随（OSC 7）；侧栏紧凑列表、独立标签、双栏三种呈现共用一个端点模型；`QAbstractItemModel` + `canFetchMore`／`fetchMore` 分批加载；传输队列有并发上限、断点续传、限速、冲突策略；远程编辑自动上传；从资源管理器拖入上传；拖出下载需要延迟渲染（平台层）。
+**要点**：连接和协议按 [现行决定](../decisions.md#ssh-用-libssh) 做；目录跟随（OSC 7）；侧栏紧凑列表、独立标签、双栏三种呈现共用一个端点模型；`QAbstractItemModel` + `canFetchMore`／`fetchMore` 分批加载；传输队列有并发上限、断点续传、限速、冲突策略；远程编辑自动上传；从资源管理器拖入上传；拖出下载需要延迟渲染（平台层）。
 
 **验证**：测试服务上的大目录（10 万项）首批显示时间与内存；1 GB 文件传输时内存不随文件大小增长；取消、失败恢复和续传。
 

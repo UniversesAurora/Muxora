@@ -275,7 +275,7 @@ V0 包含密码、公钥、加密私钥口令、可用的 SSH agent，以及 key
 
 配置来源会话先以原别名求值，再创建连接。不要预先塞入应用默认 User、Port、IdentityFile 等，导致显式选项覆盖用户配置。解析结果只用于本次连接，不反向写入原配置。[libssh 配置选项接口](https://gitlab.com/libssh/libssh-mirror/-/blob/libssh-0.12.2/src/options.c)
 
-一个 SSH transport 可按后端能力承载多个 shell 和 SFTP 通道。终端实例、SFTP 通道和 transport 的生命周期分别管理。为了交互公平性，必要时为大量文件传输建立独立 transport；不能假设共享一条连接就必然响应更快。
+一个 SSH transport 可以承载多个 shell。终端实例和 transport 的生命周期分别管理。文件用另外一条连接，原因见 [现行决定](../decisions.md#ssh-用-libssh)；登录沿用 [§6.1](#61-基础连接能力) 里只问一次的密码，只有用验证码登录的服务器会再问一次。
 
 libssh 同一 session 不被多个线程随意并发调用；由连接执行器串行管理，向 UI 发送结果和状态。具体异步策略在集成验证后固定。
 
