@@ -2,6 +2,8 @@
 param(
     # Measures how many of the display's refreshes a complete workspace has new content for.
     [Parameter(Mandatory, ParameterSetName = 'Frames')][switch]$Frames,
+    [Parameter(ParameterSetName = 'Frames')][ValidateSet('far', 'near', 'rows', 'divider', 'drag', 'resize', 'resize-fades', 'two', 'carry')]
+    [string[]]$Scene = @('far', 'near', 'rows', 'divider', 'drag', 'resize', 'resize-fades', 'two'),
     # Turns the display on first when it is off, and keeps it on until the end.
     [Parameter(ParameterSetName = 'Frames')][switch]$WakeDisplay,
     # Measures how long a terminal takes to draw a frame and to take a flood of output.
@@ -83,13 +85,17 @@ try {
         $taskDesktop = (Get-ChildItem -LiteralPath $taskBuild -Recurse -Filter 'window-system-test-desktop.exe' | Select-Object -First 1).FullName
         $taskWorkspace = Join-Path $taskBuild 'modules/window-system/benchmarks/window-system-quick-workspace-benchmark.exe'
         if ($WakeDisplay) { Request-Display $true }
-        foreach ($taskScene in 'far', 'near', 'rows', 'divider', 'drag', 'resize', 'resize-fades', 'two') {
+        foreach ($taskScene in $Scene) {
             $taskReport = Join-Path $taskResults "frames-$taskScene.json"
             # One at a time: they would take the time to draw from each other.
             & $taskDesktop $taskWorkspace --commit $taskCommit --scene $taskScene --frames 600 --display-wait $($WakeDisplay ? 30 : 0) --out $taskReport
             if ($LASTEXITCODE -eq 4) { throw 'The display is off: Windows gives no refresh signal and slows programs down. Not measured; -WakeDisplay turns it on.' }
             if ($LASTEXITCODE -ne 0) { throw "Scene '$taskScene' did not finish." }
             $taskMeasured = Get-Content -LiteralPath $taskReport -Raw | ConvertFrom-Json
+            if ($taskScene -eq 'carry') {
+                Write-Host ('{0,-12} p95 {1:N2} ms, longest {2:N2} ms to take a floating window into a strip' -f $taskScene, $taskMeasured.entry.p95Ms, $taskMeasured.entry.maxMs)
+                continue
+            }
             $taskInterval = $taskMeasured.submissionInterval
             $taskMissed = $taskMeasured.missedRefreshes + [int]$taskMeasured.otherMissedRefreshes
             Write-Host ('{0,-12} {1:N1} of {2:N1} frames per second, {3} refreshes missed, p95 {4:N2} ms, longest {5:N2} ms' -f $taskScene,
