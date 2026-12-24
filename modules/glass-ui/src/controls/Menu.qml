@@ -35,8 +35,10 @@ T.Menu {
     property Item chosen: null
 
     font: GlassTheme.fontOf(GlassTheme.Regular)
-    implicitWidth: contentItem.implicitWidth + 2 * padding
-    implicitHeight: contentItem.implicitHeight + 2 * padding
+    // Whole pixels, as its window has.
+    implicitWidth: Math.ceil(contentItem.implicitWidth + 2 * padding)
+    implicitHeight: Math.ceil(contentItem.implicitHeight + 2 * padding)
+    height: Math.min(implicitHeight, panel.available.height)
     padding: 5 * GlassTheme.unit
     margins: 4 * GlassTheme.unit
     overlap: 5 * GlassTheme.unit
@@ -47,6 +49,7 @@ T.Menu {
     }
 
     contentItem: MenuList {
+        id: list
         open: control.opened
         // An open submenu keeps its item lit while the pointer is in there.
         onHoveredNothing: if (!control.itemAt(control.currentIndex)?.subMenu?.visible) ControlValue.set(control, "currentIndex", -1)
@@ -59,7 +62,14 @@ T.Menu {
             return widest
         }
         model: control.contentModel
-        currentIndex: control.currentIndex
+        // The menu alone knows what is current: the list would answer with an
+        // index of its own while items move or go.
+        currentIndex: -1
+        Connections {
+            target: control
+            function onCurrentIndexChanged() { Qt.callLater(list.showCurrent) }
+        }
+        function showCurrent() { if (control.currentIndex >= 0) positionViewAtIndex(control.currentIndex, ListView.Contain) }
     }
     topInset: -panel.room
     bottomInset: -panel.room
@@ -69,6 +79,7 @@ T.Menu {
         id: panel
         backdrop: control.backdrop
         inWindow: control.popupType === T.Popup.Window
+        popup: control
     }
 
     // Menus are there at once and only fade away.

@@ -43,6 +43,13 @@ T.ToolTip {
     leftInset: -room
     rightInset: -room
     background: Item {
+        Loader {
+            active: control.popupType === T.Popup.Window
+            sourceComponent: PopupWindow {
+                popup: control
+                flipsUp: true
+            }
+        }
         RectangularShadow {
             anchors.fill: panel
             radius: panel.radius

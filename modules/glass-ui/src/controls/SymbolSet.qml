@@ -19,7 +19,7 @@ QtObject {
         file: "\uE230", folder: "\uE24A", terminal: "\uEAE8", browser: "\uE288",
         server: "\uE2A0", network: "\uEDDE", key: "\uE2D6", keyboard: "\uE2D8", lock: "\uE308",
         sidebar: "\uEC24", bookmark: "\uE0EA", eye: "\uE220", tunnel: "\uE39C", connect: "\uEB5A", transfers: "\uE098",
-        window: "\uE5DA", drive: "\uE29E", computer: "\uE560", tabs: "\uE778", splitRight: "\uE870", splitDown: "\uE874",
+        window: "\uE5DA", detach: "\uE64C", drive: "\uE29E", computer: "\uE560", tabs: "\uE778", splitRight: "\uE870", splitDown: "\uE874",
         pin: "\uE3E2", star: "\uE46A", bell: "\uE0CE",
         info: "\uE2CE", done: "\uE184", warning: "\uE4E0", error: "\uE4F8", question: "\uE3E8"
     })

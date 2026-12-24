@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Templates as T
 import GlassUi
 
 // What a popup lies on: glass over the backdrop, or a plain panel without
@@ -17,13 +18,21 @@ Item {
     // Whether the popup is a window of its own, and the room that it then
     // needs around the panel for the shadow: the negative of its insets.
     property bool inWindow: false
-    readonly property real room: inWindow ? 48 * GlassTheme.unit : 0
+    // Then also the popup.
+    property T.Popup popup
+    readonly property size available: (ownWindow.item as PopupWindow)?.available ?? Qt.size(1e6, 1e6)
+    readonly property real room: inWindow ? Math.round(48 * GlassTheme.unit) : 0
     // Until then, what lies on the panel has to wait.
     readonly property bool ready: !inWindow || (behind.item as WindowBackdrop)?.ready === true
 
     readonly property BackdropItem under: !inWindow ? backdrop
         : (behind.item as WindowBackdrop)?.available ? behind.item as WindowBackdrop : null
 
+    Loader {
+        id: ownWindow
+        active: root.inWindow && root.popup !== null
+        sourceComponent: PopupWindow { popup: root.popup }
+    }
     Loader {
         id: behind
         anchors.fill: parent

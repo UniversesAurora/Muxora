@@ -140,7 +140,7 @@ T.ComboBox {
         x: control.flat ? -12.5 * GlassTheme.unit : -(25 * GlassTheme.unit - control.leftPadding) - padding
         y: -padding - anchorRow * 24 * GlassTheme.unit + (control.height - 24 * GlassTheme.unit) / 2
         width: Math.max(control.width - x, list.widest + 2 * padding)
-        height: Math.min(list.contentHeight + 2 * padding, 420 * GlassTheme.unit)
+        height: Math.min(list.contentHeight + 2 * padding, 420 * GlassTheme.unit, panel.available.height)
         padding: 5 * GlassTheme.unit
         margins: 4 * GlassTheme.unit
         contentItem: MenuList {
@@ -163,6 +163,7 @@ T.ComboBox {
             id: panel
             backdrop: control.backdrop
             inWindow: control.popup.popupType === T.Popup.Window
+            popup: control.popup
         }
         enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
         exit: MenuFade { chosen: control.chosen }

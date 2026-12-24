@@ -12,7 +12,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS LinguistTools Quick QuickTemplates2 Sh
 # QRhi, to blur the background. Qt calls it private because it may change with
 # every version, which this project builds against anyway.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickPrivate QuickTemplates2Private)
 
 add_library(GlassUi STATIC
     include/glass_ui/glass_ui.hpp
@@ -24,7 +24,7 @@ target_include_directories(GlassUi PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/items" "${CMAKE_CURRENT_SOURCE_DIR}/src/material")
-target_link_libraries(GlassUi PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate Qt6::QuickTemplates2)
+target_link_libraries(GlassUi PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate Qt6::QuickPrivate Qt6::QuickTemplates2Private)
 
 set(controls
     src/controls/Alert.qml
@@ -110,6 +110,8 @@ qt_add_qml_module(GlassUi
         src/items/control_value.hpp
         src/items/glass_item.cpp
         src/items/glass_item.hpp
+        src/items/popup_window.cpp
+        src/items/popup_window.hpp
         src/items/round_rect.cpp
         src/items/round_rect.hpp
         src/items/slide_transform.cpp

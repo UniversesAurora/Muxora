@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <QPointer>
+#include <QQuickItem>
+
+namespace glass_ui {
+
+// In the background of a popup that is a window of its own, for what Qt does
+// not do for such a window:
+// - It puts the window where the popup fits on the screen. Qt takes the
+//   position of the window, with the room for the shadow, for the popup's.
+// - While the popup fades away, the mouse and the keyboard are no longer its.
+class PopupWindow : public QQuickItem {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QObject* popup MEMBER popup_ WRITE setPopup NOTIFY popupChanged REQUIRED FINAL)
+    // To the other side of its parent where there is no room below.
+    Q_PROPERTY(bool flipsUp MEMBER flipsUp_ FINAL)
+    // How large the popup can be on its screen.
+    Q_PROPERTY(QSizeF available READ available NOTIFY availableChanged FINAL)
+public:
+    explicit PopupWindow(QQuickItem* parent = nullptr);
+
+    void setPopup(QObject* popup);
+    QSizeF available() const { return available_; }
+
+signals:
+    void popupChanged();
+    void availableChanged();
+
+protected:
+    void itemChange(ItemChange change, const ItemChangeData& data) override;
+    bool eventFilter(QObject* object, QEvent* event) override;
+
+private slots:
+    void place();
+    void leave();
+
+private:
+    QPointer<QObject> popup_;
+    QPointer<QQuickWindow> placed_;
+    bool flipsUp_ = false;
+    bool leaving_ = false;
+    QSizeF available_{1e6, 1e6};
+};
+
+} // namespace glass_ui

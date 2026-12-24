@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+#include "popup_window.hpp"
+
+#include <QGuiApplication>
+#include <QQuickWindow>
+#include <QScreen>
+#include <QtGui/private/qguiapplication_p.h>
+#include <QtQuickTemplates2/private/qquickpopup_p_p.h>
+#include <QtQuickTemplates2/private/qquickpopupwindow_p_p.h>
+
+namespace glass_ui {
+
+PopupWindow::PopupWindow(QQuickItem* parent)
+    : QQuickItem(parent)
+{
+}
+
+void PopupWindow::setPopup(QObject* popup)
+{
+    Q_ASSERT(!popup_ && qobject_cast<QQuickPopup*>(popup));
+    popup_ = popup;
+    // Its size is asked for before there is a window.
+    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, &PopupWindow::place);
+    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, [this] { leaving_ = false; });
+    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToHide, this, &PopupWindow::leave);
+    emit popupChanged();
+}
+
+void PopupWindow::itemChange(ItemChange change, const ItemChangeData& data)
+{
+    QQuickItem::itemChange(change, data);
+    if (change != ItemSceneChange || data.window == placed_)
+        return;
+    if (placed_) {
+        disconnect(placed_, nullptr, this, nullptr);
+        placed_->removeEventFilter(this);
+    }
+    placed_ = data.window;
+    if (!placed_)
+        return;
+    placed_->installEventFilter(this);
+    connect(placed_, &QWindow::xChanged, this, &PopupWindow::place);
+    connect(placed_, &QWindow::yChanged, this, &PopupWindow::place);
+    connect(placed_, &QWindow::widthChanged, this, &PopupWindow::place);
+    connect(placed_, &QWindow::heightChanged, this, &PopupWindow::place);
+}
+
+void PopupWindow::leave()
+{
+    leaving_ = true;
+    if (!placed_)
+        return;
+    // Or no other window could become the active one until it is gone.
+    QGuiApplicationPrivate::hideModalWindow(placed_);
+    // Qt gives all input to the popup shown last, which is then the menu that
+    // this one belongs to.
+    if (auto* outer = placed_->transientParent(); outer && outer->type() == Qt::Popup)
+        QGuiApplicationPrivate::activatePopup(outer);
+}
+
+bool PopupWindow::eventFilter(QObject* object, QEvent* event)
+{
+    if (!leaving_)
+        return false;
+    if (event->isPointerEvent()) {
+        event->ignore(); // Qt then takes it to where it belongs
+        return true;
+    }
+    if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {
+        if (auto* owner = placed_->transientParent())
+            QCoreApplication::sendEvent(owner, event);
+        return true;
+    }
+    return QQuickItem::eventFilter(object, event);
+}
+
+void PopupWindow::place()
+{
+    auto* popup = qobject_cast<QQuickPopup*>(popup_);
+    if (!popup || !popup->parentItem() || !popup->parentItem()->window())
+        return;
+    const auto* d = QQuickPopupPrivate::get(popup);
+    const QPointF asked(d->x, d->y);
+    QRectF rect(popup->parentItem()->mapToGlobal(asked), popup->popupItem()->size());
+    const QScreen* screen = QGuiApplication::screenAt(rect.topLeft().toPoint());
+    if (!screen)
+        screen = popup->parentItem()->window()->screen();
+    const double margin = qMax(0.0, popup->margins());
+    const QRectF bounds = screen->availableGeometry().toRectF().adjusted(margin, margin, -margin, -margin);
+    if (available_ != bounds.size()) {
+        available_ = bounds.size();
+        emit availableChanged();
+    }
+    if (!d->popupWindow || d->popupWindow != window())
+        return;
+
+    // As Qt does it: to the other side of the item it belongs to, if it is to
+    // stay beside that, and then as far as needed.
+    const double overlap = popup->property("overlap").toDouble();
+    if (d->allowHorizontalFlip && (rect.left() < bounds.left() || rect.right() > bounds.right())) {
+        const auto* outer = qobject_cast<QQuickPopup*>(popup->parent());
+        rect.moveLeft(rect.left() - asked.x() - rect.width() + overlap - (outer ? outer->leftPadding() : 0));
+    }
+    if (flipsUp_ && (rect.top() < bounds.top() || rect.bottom() > bounds.bottom()))
+        rect.moveTop(rect.top() - asked.y() - rect.height() + overlap);
+    rect.moveLeft(qMax(bounds.left(), qMin(rect.left(), bounds.right() - rect.width())));
+    rect.moveTop(qMax(bounds.top(), qMin(rect.top(), bounds.bottom() - rect.height())));
+    window()->setPosition((rect.topLeft() - d->windowInsetsTopLeft()).toPoint());
+}
+
+} // namespace glass_ui

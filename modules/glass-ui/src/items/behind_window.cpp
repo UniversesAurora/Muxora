@@ -95,8 +95,10 @@ void BehindWindow::endCapture()
 
 void BehindWindow::setPicture(Picture picture)
 {
-    if (std::exchange(picture_, picture) != picture)
-        emit pictureChanged();
+    if (std::exchange(picture_, picture) == picture)
+        return;
+    emit pictureChanged();
+    update();
 }
 
 QSGTextureProvider* BehindWindow::textureProvider() const
@@ -174,7 +176,8 @@ QSGNode* BehindWindow::updatePaintNode(QSGNode*, UpdatePaintNodeData*)
             });
         }
     }
-    content.capture = capture_;
+    // Without a new one, an old picture is not shown either.
+    content.capture = picture_ == Missing ? nullptr : capture_;
     emit provider->textureChanged();
     return nullptr;
 }
