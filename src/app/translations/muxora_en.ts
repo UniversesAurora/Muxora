@@ -83,13 +83,11 @@
         <source>Muxora 0.1.0
 Preview
 
-Qt / Native C++, open source under MIT.
-File operations are not available yet.</source>
+Qt / Native C++, open source under MIT.</source>
         <translation>Muxora 0.1.0
 Preview
 
-Qt / Native C++, open source under MIT.
-File operations are not available yet.</translation>
+Qt / Native C++, open source under MIT.</translation>
     </message>
     <message>
         <source>Application services were closed</source>
@@ -246,42 +244,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Unknown script service: %1</translation>
     </message>
     <message>
-        <source>Muxora / Workspace notes
-
-This is a local editor. Type here and check that content survives moving between windows.
-SSH and a real terminal will follow after the window system is ready.
-
-Try these operations:
-  · Drag a tab onto the center or direction guide of a target group
-  · Drag to the desktop to create a floating window, then drag its title bar to dock it again
-  · Right-click a tab to auto-hide it in any sidebar or split its panes
-
-Ctrl+Shift+P     Command palette
-Ctrl+Shift+E     Split pane right
-Ctrl+Shift+O     Split pane down
-Ctrl+Alt+Arrow   Navigate tab groups
-Alt+Arrow        Navigate panes
-Ctrl+Shift+D     Move to floating window
-</source>
-        <translation>Muxora / Workspace notes
-
-This is a local editor. Type here and check that content survives moving between windows.
-SSH and a real terminal will follow after the window system is ready.
-
-Try these operations:
-  · Drag a tab onto the center or direction guide of a target group
-  · Drag to the desktop to create a floating window, then drag its title bar to dock it again
-  · Right-click a tab to auto-hide it in any sidebar or split its panes
-
-Ctrl+Shift+P     Command palette
-Ctrl+Shift+E     Split pane right
-Ctrl+Shift+O     Split pane down
-Ctrl+Alt+Arrow   Navigate tab groups
-Alt+Arrow        Navigate panes
-Ctrl+Shift+D     Move to floating window
-</translation>
-    </message>
-    <message>
         <source>Open a terminal</source>
         <translation>Open a terminal</translation>
     </message>
@@ -349,9 +311,275 @@ Ctrl+Shift+D     Move to floating window
         <source>What you leave empty comes from the OpenSSH configuration, or else is as usual.</source>
         <translation>What you leave empty comes from the OpenSSH configuration, or else is as usual.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n items</source>
+        <translation>
+            <numerusform>%n item</numerusform>
+            <numerusform>%n items</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Back</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Forward</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Up</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <translation>Computer</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filter</translation>
+    </message>
     <message>
         <source>Name</source>
         <translation>Name</translation>
+    </message>
+    <message>
+        <source>Modified</source>
+        <translation>Modified</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Permissions</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>Owner</translation>
+    </message>
+    <message>
+        <source>%1 items</source>
+        <translation>%1 items</translation>
+    </message>
+    <message>
+        <source>%1 items, %2 selected</source>
+        <translation>%1 items, %2 selected</translation>
+    </message>
+    <message>
+        <source>Working…</source>
+        <translation>Working…</translation>
+    </message>
+    <message>
+        <source>Move files</source>
+        <translation>Move files</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n items to %1?</source>
+        <translation>
+            <numerusform>Move %n item to %1?</numerusform>
+            <numerusform>Move %n items to %1?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copied to another computer. The originals stay where they are.</source>
+        <translation>Copied to another computer. The originals stay where they are.</translation>
+    </message>
+    <message>
+        <source>A file cannot have this name.</source>
+        <translation>A file cannot have this name.</translation>
+    </message>
+    <message>
+        <source>New file</source>
+        <translation>New file</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>New link</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Rename</translation>
+    </message>
+    <message>
+        <source>Delete files</source>
+        <translation>Delete files</translation>
+    </message>
+    <message>
+        <source>Move %1 to the recycle bin?</source>
+        <translation>Move %1 to the recycle bin?</translation>
+    </message>
+    <message>
+        <source>Delete %1? This cannot be undone.</source>
+        <translation>Delete %1? This cannot be undone.</translation>
+    </message>
+    <message>
+        <source>Properties of %1</source>
+        <translation>Properties of %1</translation>
+    </message>
+    <message>
+        <source>Size: %1</source>
+        <translation>Size: %1</translation>
+    </message>
+    <message>
+        <source>%1 bytes</source>
+        <translation>%1 bytes</translation>
+    </message>
+    <message>
+        <source>Modified: %1</source>
+        <translation>Modified: %1</translation>
+    </message>
+    <message>
+        <source>Owner: %1</source>
+        <translation>Owner: %1</translation>
+    </message>
+    <message>
+        <source>Group: %1</source>
+        <translation>Group: %1</translation>
+    </message>
+    <message>
+        <source>Permissions, as for chmod</source>
+        <translation>Permissions, as for chmod</translation>
+    </message>
+    <message>
+        <source>Also for everything in the folders</source>
+        <translation>Also for everything in the folders</translation>
+    </message>
+    <message>
+        <source>Whoever may read a folder may also enter it</source>
+        <translation>Whoever may read a folder may also enter it</translation>
+    </message>
+    <message>
+        <source>The files follow the directory of the terminal</source>
+        <translation>The files follow the directory of the terminal</translation>
+    </message>
+    <message>
+        <source>The files stay where they are when the terminal changes its directory</source>
+        <translation>The files stay where they are when the terminal changes its directory</translation>
+    </message>
+    <message>
+        <source>Bookmark removed</source>
+        <translation>Bookmark removed</translation>
+    </message>
+    <message>
+        <source>Bookmark added</source>
+        <translation>Bookmark added</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>Bookmarks</translation>
+    </message>
+    <message>
+        <source>Open the file or folder</source>
+        <translation>Open the file or folder</translation>
+    </message>
+    <message>
+        <source>Edit the file</source>
+        <translation>Edit the file</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Download</translation>
+    </message>
+    <message>
+        <source>Download to…</source>
+        <translation>Download to…</translation>
+    </message>
+    <message>
+        <source>Copy files to here…</source>
+        <translation>Copy files to here…</translation>
+    </message>
+    <message>
+        <source>Copy to the other folder</source>
+        <translation>Copy to the other folder</translation>
+    </message>
+    <message>
+        <source>Copy files</source>
+        <translation>Copy files</translation>
+    </message>
+    <message>
+        <source>Cut files</source>
+        <translation>Cut files</translation>
+    </message>
+    <message>
+        <source>Paste files</source>
+        <translation>Paste files</translation>
+    </message>
+    <message>
+        <source>Copy the path</source>
+        <translation>Copy the path</translation>
+    </message>
+    <message>
+        <source>Rename the file…</source>
+        <translation>Rename the file…</translation>
+    </message>
+    <message>
+        <source>Delete files…</source>
+        <translation>Delete files…</translation>
+    </message>
+    <message>
+        <source>Delete files for good…</source>
+        <translation>Delete files for good…</translation>
+    </message>
+    <message>
+        <source>Properties and permissions…</source>
+        <translation>Properties and permissions…</translation>
+    </message>
+    <message>
+        <source>New folder in this one…</source>
+        <translation>New folder in this one…</translation>
+    </message>
+    <message>
+        <source>New file…</source>
+        <translation>New file…</translation>
+    </message>
+    <message>
+        <source>New link…</source>
+        <translation>New link…</translation>
+    </message>
+    <message>
+        <source>Select all files</source>
+        <translation>Select all files</translation>
+    </message>
+    <message>
+        <source>Go to the folder before</source>
+        <translation>Go to the folder before</translation>
+    </message>
+    <message>
+        <source>Go forward again</source>
+        <translation>Go forward again</translation>
+    </message>
+    <message>
+        <source>Go to the folder above</source>
+        <translation>Go to the folder above</translation>
+    </message>
+    <message>
+        <source>Read the folder again</source>
+        <translation>Read the folder again</translation>
+    </message>
+    <message>
+        <source>Show or hide hidden files</source>
+        <translation>Show or hide hidden files</translation>
+    </message>
+    <message>
+        <source>Show one or two folders</source>
+        <translation>Show one or two folders</translation>
+    </message>
+    <message>
+        <source>Open a terminal in this folder</source>
+        <translation>Open a terminal in this folder</translation>
+    </message>
+    <message>
+        <source>Follow the terminal or stay in the folder</source>
+        <translation>Follow the terminal or stay in the folder</translation>
+    </message>
+    <message>
+        <source>Add or remove the bookmark of this folder</source>
+        <translation>Add or remove the bookmark of this folder</translation>
+    </message>
+    <message>
+        <source>Go to a bookmark…</source>
+        <translation>Go to a bookmark…</translation>
     </message>
     <message>
         <source>Address</source>
@@ -694,30 +922,52 @@ Ctrl+Shift+D     Move to floating window
         <translation>Type</translation>
     </message>
     <message>
-        <source>Preview</source>
-        <translation>Preview</translation>
-    </message>
-    <message>
-        <source>Directory</source>
-        <translation>Directory</translation>
-    </message>
-    <message>
-        <source>File</source>
-        <translation>File</translation>
-    </message>
-    <message>
-        <source>Transfer list
+        <source>Muxora / Workspace notes
 
-File transfer is not connected yet.
-This tab uses the same docking and window operations as other tabs.</source>
-        <translation>Transfer list
+This is a local editor. Type here and check that content survives moving between windows.
 
-File transfer is not connected yet.
-This tab uses the same docking and window operations as other tabs.</translation>
+Try these operations:
+  · Drag a tab onto the center or direction guide of a target group
+  · Drag to the desktop to create a floating window, then drag its title bar to dock it again
+  · Right-click a tab to auto-hide it in any sidebar or split its panes
+
+Ctrl+Shift+P     Command palette
+Ctrl+Shift+E     Split pane right
+Ctrl+Shift+O     Split pane down
+Ctrl+Alt+Arrow   Navigate tab groups
+Alt+Arrow        Navigate panes
+Ctrl+Shift+D     Move to floating window
+</source>
+        <translation>Muxora / Workspace notes
+
+This is a local editor. Type here and check that content survives moving between windows.
+
+Try these operations:
+  · Drag a tab onto the center or direction guide of a target group
+  · Drag to the desktop to create a floating window, then drag its title bar to dock it again
+  · Right-click a tab to auto-hide it in any sidebar or split its panes
+
+Ctrl+Shift+P     Command palette
+Ctrl+Shift+E     Split pane right
+Ctrl+Shift+O     Split pane down
+Ctrl+Alt+Arrow   Navigate tab groups
+Alt+Arrow        Navigate panes
+Ctrl+Shift+D     Move to floating window
+</translation>
     </message>
     <message>
         <source>Arrange remote workspaces your way</source>
         <translation>Arrange remote workspaces your way</translation>
+    </message>
+    <message>
+        <source>This is the first Muxora window system preview.
+
+Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
+Detach a floating window and dock it into another window.</source>
+        <translation>This is the first Muxora window system preview.
+
+Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
+Detach a floating window and dock it into another window.</translation>
     </message>
     <message>
         <source>Show all commands</source>
@@ -732,37 +982,12 @@ This tab uses the same docking and window operations as other tabs.</translation
         <translation>Right-click a tab or floating window title bar for more layout operations.</translation>
     </message>
     <message>
-        <source>This is the first Muxora window system preview.
-
-Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
-Detach a floating window and dock it into another window.
-
-Files and transfers are layout placeholders.</source>
-        <translation>This is the first Muxora window system preview.
-
-Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
-Detach a floating window and dock it into another window.
-
-Files and transfers are layout placeholders.</translation>
-    </message>
-    <message>
         <source>Welcome</source>
         <translation>Welcome</translation>
     </message>
     <message>
         <source>Workspace 1</source>
         <translation>Workspace 1</translation>
-    </message>
-    <message>
-        <source>/workspace · File view preview</source>
-        <translation>/workspace · File view preview</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n items  ·  File operations are not connected yet</source>
-        <translation>
-            <numerusform>%n item  ·  File operations are not connected yet</numerusform>
-            <numerusform>%n items  ·  File operations are not connected yet</numerusform>
-        </translation>
     </message>
     <message>
         <source>default bar visibility</source>
@@ -1360,6 +1585,14 @@ Closing ends these programs.</translation>
         <translation>0 for no limit.</translation>
     </message>
     <message>
+        <source>Command for files</source>
+        <translation>Command for files</translation>
+    </message>
+    <message>
+        <source>Started on the server to read and change its files, instead of the one the server has for this. For example “sudo -n /usr/lib/openssh/sftp-server” for the files of root.</source>
+        <translation>Started on the server to read and change its files, instead of the one the server has for this. For example “sudo -n /usr/lib/openssh/sftp-server” for the files of root.</translation>
+    </message>
+    <message>
         <source>Connect to a server…</source>
         <translation>Connect to a server…</translation>
     </message>
@@ -1727,8 +1960,111 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>Waits for your permission</translation>
     </message>
     <message>
+        <source>Waiting</source>
+        <translation>Waiting</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Paused</translation>
+    </message>
+    <message>
         <source>Waits for your answer</source>
         <translation>Waits for your answer</translation>
+    </message>
+    <message>
+        <source>Connects again: %1</source>
+        <translation>Connects again: %1</translation>
+    </message>
+    <message>
+        <source>Failed: %1</source>
+        <translation>Failed: %1</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Done</translation>
+    </message>
+    <message>
+        <source>%1 of %2 copied</source>
+        <translation>%1 of %2 copied</translation>
+    </message>
+    <message>
+        <source>%1 of %2 files</source>
+        <translation>%1 of %2 files</translation>
+    </message>
+    <message>
+        <source>%1 skipped</source>
+        <translation>%1 skipped</translation>
+    </message>
+    <message>
+        <source>%1 failed</source>
+        <translation>%1 failed</translation>
+    </message>
+    <message>
+        <source>%1:%2 left</source>
+        <translation>%1:%2 left</translation>
+    </message>
+    <message>
+        <source>Files that are copied show up here.</source>
+        <translation>Files that are copied show up here.</translation>
+    </message>
+    <message>
+        <source>Pause all</source>
+        <translation>Pause all</translation>
+    </message>
+    <message>
+        <source>Go on with all</source>
+        <translation>Go on with all</translation>
+    </message>
+    <message>
+        <source>Remove those that are done</source>
+        <translation>Remove those that are done</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Cancel or remove</source>
+        <translation>Cancel or remove</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <translation>
+            <numerusform>%1 and %n more</numerusform>
+            <numerusform>%1 and %n more</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>What was not copied</source>
+        <translation>What was not copied</translation>
+    </message>
+    <message>
+        <source>Pause the transfer or go on</source>
+        <translation>Pause the transfer or go on</translation>
+    </message>
+    <message>
+        <source>Cancel or remove the transfer</source>
+        <translation>Cancel or remove the transfer</translation>
+    </message>
+    <message>
+        <source>Show what was not copied</source>
+        <translation>Show what was not copied</translation>
+    </message>
+    <message>
+        <source>Do this transfer first</source>
+        <translation>Do this transfer first</translation>
+    </message>
+    <message>
+        <source>Do this transfer last</source>
+        <translation>Do this transfer last</translation>
+    </message>
+    <message>
+        <source>Pause all transfers or go on</source>
+        <translation>Pause all transfers or go on</translation>
+    </message>
+    <message>
+        <source>Remove the transfers that are done</source>
+        <translation>Remove the transfers that are done</translation>
     </message>
     <message>
         <source>Waits for you to log in</source>
@@ -1781,6 +2117,183 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>The file could not be replaced.</source>
         <translation>The file could not be replaced.</translation>
+    </message>
+    <message>
+        <source>Replace it</source>
+        <translation>Replace it</translation>
+    </message>
+    <message>
+        <source>Replace it if the new one is newer</source>
+        <translation>Replace it if the new one is newer</translation>
+    </message>
+    <message>
+        <source>Replace it if the size differs</source>
+        <translation>Replace it if the size differs</translation>
+    </message>
+    <message>
+        <source>Go on where it ends</source>
+        <translation>Go on where it ends</translation>
+    </message>
+    <message>
+        <source>Keep both</source>
+        <translation>Keep both</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Skip</translation>
+    </message>
+    <message>
+        <source>Files copied at the same time</source>
+        <translation>Files copied at the same time</translation>
+    </message>
+    <message>
+        <source>Limit for uploads</source>
+        <translation>Limit for uploads</translation>
+    </message>
+    <message>
+        <source>Limit for downloads</source>
+        <translation>Limit for downloads</translation>
+    </message>
+    <message>
+        <source>For all transfers together. 0 for no limit.</source>
+        <translation>For all transfers together. 0 for no limit.</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Ask</translation>
+    </message>
+    <message>
+        <source>When a file is there already</source>
+        <translation>When a file is there already</translation>
+    </message>
+    <message>
+        <source>Copies keep the time of the last change</source>
+        <translation>Copies keep the time of the last change</translation>
+    </message>
+    <message>
+        <source>Text editor</source>
+        <translation>Text editor</translation>
+    </message>
+    <message>
+        <source>The command that opens a file to edit; the file comes after it. Files of servers are sent back each time you save.</source>
+        <translation>The command that opens a file to edit; the file comes after it. Files of servers are sent back each time you save.</translation>
+    </message>
+    <message>
+        <source>The one for text files</source>
+        <translation>The one for text files</translation>
+    </message>
+    <message>
+        <source>Folders that you go to often. Easier to change on the page of the files.</source>
+        <translation>Folders that you go to often. Easier to change on the page of the files.</translation>
+    </message>
+    <message>
+        <source>Files beside the terminal</source>
+        <translation>Files beside the terminal</translation>
+    </message>
+    <message>
+        <source>Show the transfers</source>
+        <translation>Show the transfers</translation>
+    </message>
+    <message>
+        <source>Click to show the transfers</source>
+        <translation>Click to show the transfers</translation>
+    </message>
+    <message>
+        <source>Changed files that did not get to their server are kept in %1</source>
+        <translation>Changed files that did not get to their server are kept in %1</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>This computer</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n transfers</source>
+        <translation>
+            <numerusform>%n transfer</numerusform>
+            <numerusform>%n transfers</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1/s</source>
+        <translation>%1/s</translation>
+    </message>
+    <message>
+        <source>The file is there already</source>
+        <translation>The file is there already</translation>
+    </message>
+    <message>
+        <source>%1
+
+There: %2
+New: %3</source>
+        <translation>%1
+
+There: %2
+New: %3</translation>
+    </message>
+    <message>
+        <source>Do the same with all others of this transfer</source>
+        <translation>Do the same with all others of this transfer</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>Go on</translation>
+    </message>
+    <message>
+        <source>Pause the transfer</source>
+        <translation>Pause the transfer</translation>
+    </message>
+    <message>
+        <source>Programs are not started from here.</source>
+        <translation>Programs are not started from here.</translation>
+    </message>
+    <message>
+        <source>There is no program to open it.</source>
+        <translation>There is no program to open it.</translation>
+    </message>
+    <message>
+        <source>The editor could not be started: %1</source>
+        <translation>The editor could not be started: %1</translation>
+    </message>
+    <message>
+        <source>Sending %1 to the server…</source>
+        <translation>Sending %1 to the server…</translation>
+    </message>
+    <message>
+        <source>%1 is up to date on the server</source>
+        <translation>%1 is up to date on the server</translation>
+    </message>
+    <message>
+        <source>The file was changed on the server</source>
+        <translation>The file was changed on the server</translation>
+    </message>
+    <message>
+        <source>%1 is not the same any more as when you opened it.</source>
+        <translation>%1 is not the same any more as when you opened it.</translation>
+    </message>
+    <message>
+        <source>Replace it with what you have saved</source>
+        <translation>Replace it with what you have saved</translation>
+    </message>
+    <message>
+        <source>Give up your changes and get the new one</source>
+        <translation>Give up your changes and get the new one</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Later</translation>
+    </message>
+    <message>
+        <source>Your changes are not on the server: %1
+
+They are kept in %2</source>
+        <translation>Your changes are not on the server: %1
+
+They are kept in %2</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Try again</translation>
     </message>
 </context>
 <context>

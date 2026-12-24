@@ -5,12 +5,9 @@ class QQmlEngine;
 
 namespace muxora {
 // The preview's placeholder pages for the Quick workspace, from one compiled
-// QML component. Buttons on the pages run manager commands. With a
-// workspace, each file page gets its address bar above it and its
-// information line below.
+// QML component. Buttons on the pages run manager commands.
 window_system::QuickWorkspace::ContentFactory quickPlaceholderFactory(window_system::WindowManager& windows,
-                                                                      QQmlEngine& engine,
-                                                                      window_system::QuickWorkspace* workspace = nullptr);
+                                                                      QQmlEngine& engine);
 
 // An item from a QML file of this module. It is given the colors and fonts of
 // the interface, now and whenever they change.

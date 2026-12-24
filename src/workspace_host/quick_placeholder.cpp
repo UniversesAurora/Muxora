@@ -27,13 +27,6 @@ private:
 QVariantMap texts(const QString& kind)
 {
     if (kind == "notes") return {{"notes", notesText()}};
-    if (kind == "files") {
-        QVariantList rows;
-        for (const auto& row : fileRows()) rows.append(row);
-        return {{"columns", fileColumns()}, {"rows", rows}, {"address", fileAddressText()},
-            {"information", fileInformationText(rows.size())}};
-    }
-    if (kind == "transfers") return {{"text", transfersText()}};
     QVariantList actions;
     for (const auto& [label, command] : welcomeActions()) actions.append(QVariantMap{{"label", label}, {"command", command}});
     return {{"subtitle", welcomeSubtitle()}, {"description", welcomeDescription()}, {"tip", welcomeTip()}, {"actions", actions}};
@@ -89,27 +82,13 @@ QQuickItem* createStyledPage(QQmlEngine& engine, WindowManager& windows, const Q
     return createStyled(*loadComponent(engine, name), windows, properties);
 }
 
-QuickWorkspace::ContentFactory quickPlaceholderFactory(WindowManager& windows, QQmlEngine& engine, QuickWorkspace* workspace)
+QuickWorkspace::ContentFactory quickPlaceholderFactory(WindowManager& windows, QQmlEngine& engine)
 {
     auto page = loadComponent(engine, QStringLiteral("PlaceholderPage"));
-    auto address = loadComponent(engine, QStringLiteral("FileAddressBar"));
-    auto information = loadComponent(engine, QStringLiteral("FileInformationBar"));
     auto* actions = new PlaceholderActions(windows, &engine);
-    return [&windows, workspace, page, address, information, actions](const TabOptions& options, PaneId pane) -> QQuickItem* {
-        const auto pageTexts = texts(options.contentType);
-        auto* item = createStyled(*page, windows, {{"kind", options.contentType}, {"texts", pageTexts},
+    return [&windows, page, actions](const TabOptions& options, PaneId) {
+        return createStyled(*page, windows, {{"kind", options.contentType}, {"texts", texts(options.contentType)},
             {"actions", QVariant::fromValue<QObject*>(actions)}});
-        if (!item || !workspace || options.contentType != QStringLiteral("files")) return item;
-        // Set while the content is created, they show with the page.
-        const auto attach = [&](QQmlComponent& component, const QString& name, const QString& text, bool top) {
-            auto* bar = createStyled(component, windows, {{"text", text}});
-            if (!bar) return;
-            bar->setObjectName(name);
-            if (!workspace->setPaneBar(pane, bar, top)) delete bar;
-        };
-        attach(*address, QStringLiteral("FileAddressBar"), pageTexts.value("address").toString(), true);
-        attach(*information, QStringLiteral("FileInformationBar"), pageTexts.value("information").toString(), false);
-        return item;
     };
 }
 

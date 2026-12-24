@@ -54,6 +54,8 @@
 | [隧道](v0-design.md#67-隧道) | `tunnels/`，每条一个 JSONC 文件；代理的密码在系统凭据库 | 同上 |
 | SSH 私钥 | `~/.ssh` 或 `User/keys/`（系统账户加密），由 `ssh.keys.storage` 决定 | 机密，按 [SSH 私钥存放设计](ssh-key-storage-design.md) |
 | 代理的使用记录 | `runtime.json` | 丢了不影响使用 |
+| 没传完的文件：会话、路径和进度 | `transfers.json` | 丢了只是要重新传 |
+| 正在编辑的服务器文件 | 机器状态目录下的 `edits/`，每个文件一个目录 | 传回后删掉；没传上去的留给用户 |
 | 窗口、标签组、分割、标签、置顶和侧栏收纳、单个标签选的颜色 | `window-layout.json` | 工作区状态 |
 | 每种窗口新开时各栏的默认显隐，以及每个窗口自己的显隐 | `window-layout.json` | 随窗口形态变化，属于布局，见 [设置与命令](settings-and-commands-design.md) |
 | 工具条排布：有哪些工具条、在哪一行、宽度、锁定、隐藏的菜单项和状态项 | `window-layout.json` | 由拖动和右键菜单产生，结构复杂且和窗口形态绑定；和 VS Code 的视图位置一样存为状态 |

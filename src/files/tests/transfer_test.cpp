@@ -303,7 +303,7 @@ private slots:
         QTRY_COMPARE(state(queue, id), State::Failed);
         QCOMPARE(get(u"to/b"_s), "b");
         QCOMPARE(queue.failures(id).size(), 1);
-        QCOMPARE(queue.failures(id).first().file, path(u"from/a"_s));
+        QCOMPARE(queue.failures(id).first().file, path(u"from/a"_s).text());
         put(u"from/a"_s, "a");
         queue.resume(id);
         QTRY_COMPARE(state(queue, id), State::Done);

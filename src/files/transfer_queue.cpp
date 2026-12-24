@@ -16,15 +16,7 @@ constexpr auto speedOver = 3s;
 constexpr std::chrono::seconds keepOpenFor = 5s; // For what a folder that is being read may contain.
 constexpr auto graceAtEnd = 2s; // To write down how far it got.
 
-QString encoded(const FilePath& path)
-{
-    return QString::fromLatin1(path.bytes.toPercentEncoding("/ "));
-}
 
-FilePath decoded(const QJsonValue& value)
-{
-    return {QByteArray::fromPercentEncoding(value.toString().toLatin1())};
-}
 
 } // namespace
 
@@ -412,6 +404,8 @@ TransferQueue::Status TransferQueue::status(const Item& item) const
     status.from = item.from;
     status.roots = item.roots;
     status.to = item.to;
+    status.toText = item.target->text(item.to);
+    status.target = item.target->id();
     status.upload = item.target->isServer();
     status.bytes = item.bytes;
     for (const auto& running : item.running) {
@@ -445,13 +439,20 @@ QList<TransferQueue::Status> TransferQueue::list() const
     return result;
 }
 
+std::optional<TransferQueue::Status> TransferQueue::status(quint64 id) const
+{
+    const std::scoped_lock lock(mutex_);
+    const auto item = find(id);
+    return item ? std::optional(status(*item)) : std::nullopt;
+}
+
 QList<TransferQueue::Failure> TransferQueue::failures(quint64 id) const
 {
     const std::scoped_lock lock(mutex_);
     QList<Failure> result;
     if (const auto item = find(id)) {
         for (const Task& task : item->failed)
-            result.append({task.copy.from, task.error});
+            result.append({item->source->text(task.copy.from), task.error});
     }
     return result;
 }
@@ -534,10 +535,10 @@ std::optional<TransferQueue::Question> TransferQueue::question() const
 {
     const std::scoped_lock lock(mutex_);
     for (const auto& item : items_) {
-        if (item->asking.empty())
+        if (item->asking.empty() || item->paused)
             continue;
         const FileCopy& copy = item->asking.front().copy;
-        return Question{item->id, copy.from, copy.to, *copy.sourceInfo, copy.targetInfo.value_or(FileInfo())};
+        return Question{item->id, copy.from, copy.to, item->target->text(copy.to), *copy.sourceInfo, copy.targetInfo.value_or(FileInfo())};
     }
     return {};
 }
@@ -593,7 +594,7 @@ QJsonArray TransferQueue::save() const
             continue;
         QJsonArray tasks;
         const auto add = [&](const Task& task) {
-            QJsonObject saved{{u"kind"_s, int(task.kind)}, {u"from"_s, encoded(task.copy.from)}, {u"to"_s, encoded(task.copy.to)},
+            QJsonObject saved{{u"kind"_s, int(task.kind)}, {u"from"_s, task.copy.from.encoded()}, {u"to"_s, task.copy.to.encoded()},
                               {u"whenExists"_s, int(task.copy.whenExists)}, {u"size"_s, qint64(task.size)}};
             if (const auto& part = task.copy.part) {
                 saved[u"part"_s] = qint64(part->size);
@@ -606,8 +607,8 @@ QJsonArray TransferQueue::save() const
         std::ranges::for_each(item->asking, add);
         std::ranges::for_each(item->tasks, add);
         std::ranges::for_each(item->failed, add);
-        items.append(QJsonObject{{u"source"_s, item->source->id()}, {u"target"_s, item->target->id()}, {u"from"_s, encoded(item->from)},
-                                 {u"roots"_s, item->roots}, {u"to"_s, encoded(item->to)}, {u"whenExists"_s, int(item->whenExists)},
+        items.append(QJsonObject{{u"source"_s, item->source->id()}, {u"target"_s, item->target->id()}, {u"from"_s, item->from.encoded()},
+                                 {u"roots"_s, item->roots}, {u"to"_s, item->to.encoded()}, {u"whenExists"_s, int(item->whenExists)},
                                  {u"keepTimes"_s, item->keepTimes}, {u"bytes"_s, qint64(item->bytes)}, {u"allBytes"_s, qint64(item->allBytes)},
                                  {u"files"_s, item->files}, {u"allFiles"_s, item->allFiles}, {u"skipped"_s, item->skipped}, {u"tasks"_s, tasks}});
     }
@@ -624,9 +625,9 @@ void TransferQueue::restore(const QJsonArray& saved, const std::function<std::sh
         if (!item->source || !item->target)
             continue; // Its session was deleted.
         item->id = ++lastId_;
-        item->from = decoded(value[u"from"_s]);
+        item->from = FilePath::decoded(value[u"from"_s].toString());
         item->roots = value[u"roots"_s].toInt();
-        item->to = decoded(value[u"to"_s]);
+        item->to = FilePath::decoded(value[u"to"_s].toString());
         item->whenExists = WhenExists(value[u"whenExists"_s].toInt());
         item->keepTimes = value[u"keepTimes"_s].toBool();
         item->paused = true;
@@ -637,7 +638,7 @@ void TransferQueue::restore(const QJsonArray& saved, const std::function<std::sh
         item->skipped = value[u"skipped"_s].toInteger();
         for (const QJsonValue& from : value[u"tasks"_s].toArray()) {
             Task task{Task::Kind(from[u"kind"_s].toInt()),
-                      {decoded(from[u"from"_s]), decoded(from[u"to"_s]), WhenExists(from[u"whenExists"_s].toInt())},
+                      {FilePath::decoded(from[u"from"_s].toString()), FilePath::decoded(from[u"to"_s].toString()), WhenExists(from[u"whenExists"_s].toInt())},
                       quint64(from[u"size"_s].toInteger())};
             if (const QJsonValue part = from[u"part"_s]; !part.isUndefined()) {
                 task.copy.part = {quint64(part.toInteger()), quint64(from[u"sourceSize"_s].toInteger())};

@@ -1,0 +1,64 @@
+#pragma once
+
+#include "files/remote_edits.hpp"
+#include "files_page.hpp"
+
+#include <QPointer>
+
+class QQmlEngine;
+
+namespace muxora {
+
+class SshSetup;
+
+// Files of this computer and of servers in the workspace: the pages that show
+// them, the transfers, and the files of servers that are being edited.
+class FilesSetup final : public QObject {
+    Q_OBJECT
+
+public:
+    // Which transfers were not over is kept in the given directory.
+    FilesSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, SshSetup& ssh, QQmlEngine& engine,
+               const QString& stateDirectory);
+
+    static void declareSettings(window_system::SettingsRegistry& settings);
+
+    // Null for content that has nothing to do with files.
+    [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
+    [[nodiscard]] TransferQueue& transfers() { return transfers_; }
+
+    // For the end of the program. Transfers can go on after the next start.
+    void stop();
+
+private:
+    [[nodiscard]] std::shared_ptr<FilePlace> place(const QString& id);
+    [[nodiscard]] QVariantList places() const;
+    void useSettings();
+    void openFrom(const window_system::CommandContext& context);
+    void openTerminal(const std::shared_ptr<FilePlace>& place, const FilePath& folder);
+    void refresh(const QString& place, const std::optional<FilePath>& folder, const FileBrowser* except = nullptr);
+    void restoreTransfers();
+    void showProgress();
+    void askAboutExisting();
+
+    void open(const std::shared_ptr<FilePlace>& place, const FilePath& file, bool asText);
+    void show(const QString& file, bool asText);
+    void editChanged(quint64 id);
+    void ask(quint64 id, window_system::DialogRequest request);
+
+    window_system::WindowManager& windows_;
+    window_system::QuickWorkspace& workspace_;
+    SshSetup& ssh_;
+    QQmlEngine& engine_;
+    const QString transfersFile_;
+    const std::shared_ptr<FilePlace> local_;
+    TransferQueue transfers_;
+    RemoteEdits edits_;
+    FileServices services_;
+    QList<QPointer<FilesPage>> pages_;
+    QHash<quint64, bool> asText_; // Of those that are being edited.
+    QSet<quint64> asked_; // Which of them a dialog is about.
+    bool asking_ = false; // What to do with a file that exists.
+};
+
+} // namespace muxora

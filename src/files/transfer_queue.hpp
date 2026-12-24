@@ -35,6 +35,8 @@ public:
         FilePath from; // The first one.
         int roots = 1;
         FilePath to;
+        QString toText; // As its place writes it.
+        QString target; // That place.
         bool upload = false;
         FilePath current; // One of those under way.
         quint64 bytes = 0;
@@ -48,13 +50,14 @@ public:
         qint64 bytesPerSecond = 0;
     };
     struct Failure {
-        FilePath file;
+        QString file; // As its place writes it.
         QString text;
     };
     struct Question {
         quint64 id = 0;
         FilePath from;
         FilePath to;
+        QString toText; // As its place writes it.
         FileInfo source;
         FileInfo target;
     };
@@ -69,6 +72,7 @@ public:
 
     quint64 add(const Request& request);
     [[nodiscard]] QList<Status> list() const; // In the order they are done.
+    [[nodiscard]] std::optional<Status> status(quint64 id) const;
     [[nodiscard]] QList<Failure> failures(quint64 id) const;
 
     void pause(quint64 id);

@@ -1,0 +1,332 @@
+// Files on a test server and of this computer, as the user sees them. Nothing
+// here may copy: the clipboard is the user's.
+#include "files_setup.hpp"
+
+#include "../../files/local_files.hpp"
+#include "../../ssh/tests/ssh_test_server.hpp"
+#include "ssh_setup.hpp"
+#include "terminal_setup.hpp"
+
+#include <window_system/window_manager.hpp>
+
+#include <QDir>
+#include <QFile>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSaveFile>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+using namespace window_system;
+
+class FilesSetupTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(directory_->isValid());
+        for (const QString& folder : {u"server/docs"_s, u"here"_s, u"state"_s})
+            QVERIFY(QDir(directory_->path()).mkpath(folder));
+        put(u"server/a.txt"_s, "from the server");
+        put(u"here/b.txt"_s, "from here");
+        server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s),
+            SshTestServer::Accepts{.password = "secret", .commands = SshTestServer::Commands::Run, .files = directory_->filePath(u"server"_s), .posixRename = true});
+        put(u"config"_s, "IdentityAgent none\nStrictHostKeyChecking no\nHost box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\n");
+        start();
+    }
+    void cleanup()
+    {
+        end();
+        server_.reset();
+        directory_.reset();
+    }
+
+    void looksAtFoldersOfThisComputer()
+    {
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+        auto* address = item(content(tab), u"FilesAddress"_s);
+        QVERIFY(address);
+        click(tab, u"FilesUp"_s);
+        QTRY_VERIFY(file(tab, u"here"_s));
+        QCOMPARE(address->property("text").toString(), QDir::toNativeSeparators(directory_->path()));
+        page(tab)->left()->select(row(tab, u"server"_s), 0);
+        QTest::keyClick(window(), Qt::Key_Return);
+        QTRY_VERIFY(file(tab, u"a.txt"_s));
+        QTest::keyClick(window(), Qt::Key_Left, Qt::AltModifier);
+        QTRY_VERIFY(file(tab, u"here"_s));
+    }
+
+    // All views and transfers together ask only once.
+    void copiesToAServerAndBack()
+    {
+        const TabId tab = showServer();
+        page(tab)->drop(0, row(tab, u"docs"_s), {QUrl::fromLocalFile(directory_->filePath(u"here/b.txt"_s))}, {}, true);
+        QTRY_COMPARE(read(u"server/docs/b.txt"_s), "from here");
+        page(tab)->left()->select(row(tab, u"a.txt"_s), 0);
+        page(tab)->downloadTo(QUrl::fromLocalFile(directory_->filePath(u"here"_s)));
+        QTRY_COMPARE(read(u"here/a.txt"_s), "from the server");
+        QVERIFY(!dialog(u"SshQuestionDialog"_s));
+
+        // Shows what has arrived without being asked to.
+        page(tab)->drop(0, -1, {QUrl::fromLocalFile(directory_->filePath(u"here/b.txt"_s))}, {}, true);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+
+        const TabId transfers = manager_->addTab(window_, {u"Transfers"_s, u"transfers"_s, {}});
+        QTRY_COMPARE(item(content(transfers), u"TransfersList"_s)->property("count").toInt(), 3);
+        click(transfers, u"TransfersRemoveDone"_s);
+        QTRY_COMPARE(item(content(transfers), u"TransfersList"_s)->property("count").toInt(), 0);
+    }
+
+    void asksWhatToDoWithFilesThatExist()
+    {
+        put(u"server/b.txt"_s, "older");
+        const TabId tab = showServer();
+        const auto upload = [&] { page(tab)->uploadFiles({QUrl::fromLocalFile(directory_->filePath(u"here/b.txt"_s))}); };
+        upload();
+        QQuickWindow* question = nullptr;
+        QTRY_VERIFY((question = dialog(u"FileExistsDialog"_s)) && question->activeFocusItem());
+        QTest::keyClick(question, Qt::Key_Escape); // Decides nothing.
+        QTRY_VERIFY(!dialog(u"FileExistsDialog"_s));
+        QCOMPARE(read(u"server/b.txt"_s), "older");
+        QTRY_COMPARE(files_->transfers().list().first().state, TransferQueue::State::Paused);
+        files_->transfers().resume(files_->transfers().list().first().id);
+        QTRY_VERIFY((question = dialog(u"FileExistsDialog"_s)) && question->activeFocusItem());
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_COMPARE(read(u"server/b.txt"_s), "from here");
+
+        QVERIFY(manager_->settings().setValue(u"files.whenExists"_s, u"keepBoth"_s));
+        upload();
+        QTRY_VERIFY(rows(tab) == 4);
+        QVERIFY(!dialog(u"FileExistsDialog"_s));
+    }
+
+    void deletesAndRenamesOnTheServer()
+    {
+        const TabId other = showServer();
+        const TabId tab = show(u"box"_s, {});
+        QTRY_VERIFY(file(tab, u"a.txt"_s));
+        page(tab)->left()->select(row(tab, u"a.txt"_s), 0);
+        QTest::keyClick(window(), Qt::Key_F2);
+        QQuickWindow* question = nullptr;
+        QTRY_VERIFY((question = dialog(u"FileNameDialog"_s)) && question->activeFocusItem());
+        for (const char c : {'c', '/'})
+            QTest::keyClick(question, c);
+        QTest::keyClick(question, Qt::Key_Return);
+        QVERIFY(dialog(u"FileNameDialog"_s)); // That is no name.
+        QTest::keyClick(question, Qt::Key_Backspace);
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_VERIFY(file(tab, u"c"_s));
+        QCOMPARE(read(u"server/c"_s), "from the server");
+        QTRY_VERIFY(file(other, u"c"_s));
+
+        put(u"server/docs/deep"_s, "x");
+        page(tab)->left()->selectAll();
+        QTest::keyClick(window(), Qt::Key_Delete);
+        QTRY_VERIFY((question = dialog(u"DeleteFilesDialog"_s)) && question->activeFocusItem());
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_VERIFY(QDir(directory_->filePath(u"server"_s)).isEmpty());
+        QTRY_COMPARE(rows(tab), 0);
+    }
+
+    void sendsBackWhatIsEdited()
+    {
+        put(u"edited"_s, "changed here");
+        QVERIFY(manager_->settings().setValue(u"files.editor"_s, u"cmd.exe /c copy /y "_s + QDir::toNativeSeparators(directory_->filePath(u"edited"_s))));
+        const TabId tab = showServer();
+        page(tab)->left()->select(row(tab, u"a.txt"_s), 0);
+        QTest::keyClick(window(), Qt::Key_F4);
+        QTRY_COMPARE(read(u"server/a.txt"_s), "changed here");
+    }
+
+    void showsWhereTheTerminalIs()
+    {
+        const TabId terminal = manager_->addTab(window_, {u"box"_s, u"terminal.ssh"_s, {{u"target"_s, u"box"_s}, {u"directory"_s, u"/docs"_s}}});
+        answer();
+        const PaneId pane = manager_->model().panes(terminal).first();
+        QVERIFY(manager_->executeInContext(u"terminal.files"_s, {window_, manager_->model().groupForTab(terminal), terminal, pane}));
+        const PaneId beside = manager_->context().pane;
+        QVERIFY(beside != pane);
+        QTRY_VERIFY(workspace_->content(beside));
+        FilesPage* files = page(workspace_->content(beside));
+        QTRY_COMPARE(files->left()->address(), u"/docs"_s);
+        manager_->setPaneState(pane, {{u"target"_s, u"box"_s}, {u"directory"_s, u"/"_s}});
+        QTRY_COMPARE(files->left()->address(), u"/"_s);
+        files->setPlace(0, LocalPlace::localId); // Leaves the terminal alone.
+        manager_->setPaneState(pane, {{u"target"_s, u"box"_s}, {u"directory"_s, u"/docs"_s}});
+        QCOMPARE(files->left()->placeId(), LocalPlace::localId);
+        QVERIFY(files->left()->address() != u"/docs"_s);
+        QVERIFY(!dialog(u"SshQuestionDialog"_s)); // The terminal has logged in with it.
+    }
+
+    void asksNothingForAViewThatIsGone()
+    {
+        const TabId tab = show(u"box"_s, {});
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
+        QVERIFY(manager_->closeTab(tab));
+        QTRY_VERIFY(!dialog(u"SshQuestionDialog"_s));
+    }
+
+    void goesOnAfterTheNextStart()
+    {
+        const TabId tab = showServer();
+        files_->transfers().pauseAll(true);
+        page(tab)->uploadFiles({QUrl::fromLocalFile(directory_->filePath(u"here/b.txt"_s))});
+        files_->stop();
+        end();
+        start();
+        QCOMPARE(files_->transfers().list().size(), 1);
+        QCOMPARE(files_->transfers().list().first().state, TransferQueue::State::Paused); // Until the user wants.
+        files_->transfers().resume(files_->transfers().list().first().id);
+        answer();
+        QTRY_COMPARE(read(u"server/b.txt"_s), "from here");
+    }
+
+    void twoFoldersBesideEachOther()
+    {
+        const TabId tab = showServer();
+        page(tab)->setPlace(0, LocalPlace::localId);
+        page(tab)->left()->open(LocalFiles::path(directory_->filePath(u"here"_s)));
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        page(tab)->setPlace(1, u"box"_s);
+        answer(); // Nothing is connected to it any more.
+        QTRY_VERIFY(item(content(tab), u"FilesRight"_s));
+        QTRY_COMPARE(page(tab)->right()->rowCount(), 2);
+        page(tab)->setActive(0);
+        QTRY_COMPARE(rows(tab), 1);
+        page(tab)->left()->select(0, 0);
+        QVERIFY(manager_->execute(u"files.copyToOther"_s));
+        QTRY_COMPARE(read(u"server/b.txt"_s), "from here");
+
+        // Comes back as it was.
+        const QVariantMap state = manager_->paneOptions(manager_->model().panes(tab).first()).state;
+        const TabId again = manager_->addTab(window_, {u"Files"_s, u"files"_s, state});
+        QTRY_COMPARE(page(again)->right()->address(), u"/"_s);
+        QCOMPARE(page(again)->left()->folder(), page(tab)->left()->folder());
+    }
+
+private:
+    void start()
+    {
+        manager_ = std::make_unique<WindowManager>();
+        workspace_ = std::make_unique<QuickWorkspace>(*manager_);
+        engine_ = std::make_unique<QQmlEngine>();
+        TerminalSetup::declareSettings(manager_->settings());
+        SshSetup::declareSettings(manager_->settings());
+        FilesSetup::declareSettings(manager_->settings());
+        auto* terminals = new TerminalSetup(*manager_, *workspace_, {}, {});
+        auto* ssh = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->path());
+        files_ = new FilesSetup(*manager_, *workspace_, *ssh, *engine_, directory_->filePath(u"state"_s));
+        workspace_->setContentFactory([this, ssh](const TabOptions& tab, PaneId pane) {
+            QQuickItem* page = files_->create(tab, pane);
+            return page ? page : ssh->create(tab, pane);
+        });
+        window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
+        QTRY_VERIFY(window());
+    }
+    void end()
+    {
+        workspace_.reset();
+        manager_.reset();
+        engine_.reset();
+    }
+    TabId show(const QString& place, const QString& folder)
+    {
+        const TabId tab = manager_->addTab(window_, {u"Files"_s, u"files"_s,
+            FilesPage::stateFor(place, folder.isEmpty() ? FilePath() : LocalFiles::path(directory_->filePath(folder)))});
+        [&] { QVERIFY(QTest::qWaitForWindowActive(window())); }();
+        item(content(tab), u"FilesList"_s)->forceActiveFocus();
+        return tab;
+    }
+    TabId showServer()
+    {
+        const TabId tab = show(u"box"_s, {});
+        answer();
+        [&] { QTRY_VERIFY(file(tab, u"a.txt"_s)); }();
+        window()->requestActivate();
+        item(content(tab), u"FilesList"_s)->forceActiveFocus();
+        return tab;
+    }
+    void answer()
+    {
+        QQuickWindow* question = nullptr;
+        QTRY_VERIFY((question = dialog(u"SshQuestionDialog"_s)) && question->activeFocusItem());
+        for (const char c : {'s', 'e', 'c', 'r', 'e', 't'})
+            QTest::keyClick(question, c);
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"SshQuestionDialog"_s));
+    }
+    void put(const QString& name, const QByteArray& content)
+    {
+        QSaveFile file(directory_->filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(content);
+        QVERIFY(file.commit());
+    }
+    QByteArray read(const QString& name) const
+    {
+        QFile file(directory_->filePath(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+    void click(TabId tab, const QString& name)
+    {
+        QQuickItem* target = item(content(tab), name);
+        QVERIFY(target && target->isVisible());
+        QTest::mouseClick(window(), Qt::LeftButton, {}, target->mapToScene(target->boundingRect().center()).toPoint());
+    }
+    static QQuickItem* item(QQuickItem* parent, const QString& name)
+    {
+        if (parent->objectName() == name)
+            return parent;
+        for (QQuickItem* child : parent->childItems()) {
+            if (auto* found = item(child, name))
+                return found;
+        }
+        return nullptr;
+    }
+    static QQuickWindow* dialog(const QString& name)
+    {
+        for (auto* window : QGuiApplication::topLevelWindows()) {
+            if (window->isVisible() && window->objectName() == name)
+                return qobject_cast<QQuickWindow*>(window);
+        }
+        return nullptr;
+    }
+    QQuickWindow* window() const { return workspace_->window(window_); }
+    // Of a tab that has just been opened it takes a moment.
+    QQuickItem* content(TabId tab) const
+    {
+        const PaneId pane = manager_->model().panes(tab).first();
+        [&] { QTRY_VERIFY(workspace_->content(pane)); }();
+        return workspace_->content(pane);
+    }
+    static FilesPage* page(QQuickItem* content) { return qobject_cast<FilesPage*>(content->property("files").value<QObject*>()); }
+    FilesPage* page(TabId tab) const { return page(content(tab)); }
+    int rows(TabId tab) const { return page(tab)->left()->rowCount(); }
+    int row(TabId tab, const QString& name) const
+    {
+        const FileBrowser& files = *page(tab)->left();
+        for (int row = 0; row < files.rowCount(); ++row) {
+            if (files.data(files.index(row), FileBrowser::NameRole) == name)
+                return row;
+        }
+        return -1;
+    }
+    bool file(TabId tab, const QString& name) const { return row(tab, name) >= 0; }
+
+    std::unique_ptr<QTemporaryDir> directory_;
+    std::unique_ptr<SshTestServer> server_;
+    std::unique_ptr<WindowManager> manager_;
+    std::unique_ptr<QuickWorkspace> workspace_;
+    std::unique_ptr<QQmlEngine> engine_;
+    FilesSetup* files_ = nullptr;
+    WindowId window_;
+};
+
+QTEST_MAIN(FilesSetupTest)
+#include "files_setup_test.moc"

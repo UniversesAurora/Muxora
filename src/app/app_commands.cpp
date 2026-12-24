@@ -66,7 +66,7 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
             window_system::DialogRequest about;
             about.name = QStringLiteral("AboutDialog");
             about.title = QStringLiteral("Muxora");
-            about.text = QCoreApplication::translate("Muxora", "Muxora 0.1.0\nPreview\n\nQt / Native C++, open source under MIT.\nFile operations are not available yet.");
+            about.text = QCoreApplication::translate("Muxora", "Muxora 0.1.0\nPreview\n\nQt / Native C++, open source under MIT.");
             about.cancellable = false;
             return windows.openDialog(ctx.window, std::move(about)) != 0;
         }, {"help"}, 10});

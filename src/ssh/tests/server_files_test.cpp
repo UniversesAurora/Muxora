@@ -115,7 +115,8 @@ private:
         place_ = std::make_unique<ServerFiles>(u"server"_s, ServerFiles::Server{target(), {}}, ServerFiles::Questions{
             [this, answer](const SshQuestion&, SshReply reply) { ++asked_; answer(reply); },
             [this, answer](const SshQuestion&, SshReply reply) { remembers_ ? answer(reply) : reply({}); },
-            [](const QString&) {}});
+            [](const QString&) {},
+            [] {}});
     }
     [[nodiscard]] SshTarget target() const
     {

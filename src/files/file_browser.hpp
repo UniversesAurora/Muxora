@@ -15,6 +15,7 @@ namespace muxora {
 // thing after the other.
 class FileBrowser final : public QAbstractListModel {
     Q_OBJECT
+    Q_PROPERTY(QString place READ placeId NOTIFY folderChanged)
     Q_PROPERTY(QString address READ address NOTIFY folderChanged)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY folderChanged)
     Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY folderChanged)
@@ -30,7 +31,7 @@ class FileBrowser final : public QAbstractListModel {
 public:
     enum Column { Name, Size, Modified, Permissions, Owner };
     Q_ENUM(Column)
-    enum Role { NameRole = Qt::UserRole, KindRole, IsFolderRole, SizeRole, ModifiedRole, PermissionsRole, OwnerRole, SelectedRole };
+    enum Role { NameRole = Qt::UserRole, FileNameRole, KindRole, IsFolderRole, SizeRole, ModifiedRole, PermissionsRole, OwnerRole, SelectedRole };
     enum Select { Only, Toggle, Range };
     Q_ENUM(Select)
 
@@ -43,7 +44,8 @@ public:
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
     [[nodiscard]] const std::shared_ptr<FilePlace>& place() const { return place_; }
-    void setPlace(std::shared_ptr<FilePlace> place); // Goes to where that starts.
+    [[nodiscard]] QString placeId() const { return place_->id(); }
+    void setPlace(std::shared_ptr<FilePlace> place, const FilePath& folder = {}); // Without one, to where it starts.
     [[nodiscard]] const FilePath& folder() const { return folder_; }
     [[nodiscard]] QString address() const { return place_->text(folder_); }
     [[nodiscard]] bool busy() const { return listing_ || changes_ > 0; }
@@ -91,6 +93,7 @@ signals:
     void selectionChanged();
     void viewChanged();
     void activated(const muxora::FilePath& file);
+    void changed(); // By change(), at least in part.
     void changeFailed(const QString& text);
 
 private:

@@ -1,5 +1,6 @@
 #include "app_commands.hpp"
 #include "common/user_directory.hpp"
+#include "files_setup.hpp"
 #include "layout_store.hpp"
 #include "platform/windows/system_probe.hpp"
 #include "scripting_setup.hpp"
@@ -50,14 +51,17 @@ int main(int argc, char* argv[])
     window_system::QuickWorkspace workspace(windows);
     muxora::TerminalSetup::declareSettings(windows.settings());
     muxora::SshSetup::declareSettings(windows.settings());
+    muxora::FilesSetup::declareSettings(windows.settings());
     preferences.keep(windows.settings());
     muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory);
-    workspace.setContentFactory([&terminals, &ssh, placeholder = muxora::quickPlaceholderFactory(windows, qml, &workspace)](
+    muxora::FilesSetup files(windows, workspace, ssh, qml, stateRoot);
+    workspace.setContentFactory([&terminals, &ssh, &files, placeholder = muxora::quickPlaceholderFactory(windows, qml)](
         const window_system::TabOptions& tab, window_system::PaneId pane) {
         if (auto* terminal = terminals.create(tab, pane)) return terminal;
         if (auto* session = ssh.create(tab, pane)) return session;
+        if (auto* page = files.create(tab, pane)) return page;
         return placeholder(tab, pane);
     });
     QObject::connect(&interfaceAppearance, &window_system::InterfaceAppearanceController::appearanceChanged, &app, [&] {
@@ -82,7 +86,7 @@ int main(int argc, char* argv[])
     muxora::LayoutStore layout(windows, stateRoot + "/window-layout.json");
     muxora::registerApplicationCommands(windows, layout, terminals);
     // Persist provider layouts before script owners unregister their chrome.
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] { if (!options.smoke) layout.save(); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] { if (!options.smoke) layout.save(); files.stop(); });
     muxora::AppScriptingSetup scripting(&windows, preferences);
     QObject::connect(&translations, &window_system::TranslationManager::requestedLanguageChanged, &app,
         [&](window_system::UiLanguage language) {

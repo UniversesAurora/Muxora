@@ -22,9 +22,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        sourceComponent: root.kind === "notes" ? notes
-            : root.kind === "files" ? files
-            : root.kind === "transfers" ? transfers : welcome
+        sourceComponent: root.kind === "notes" ? notes : welcome
     }
 
     Component {
@@ -96,57 +94,6 @@ Item {
                 anchors.bottomMargin: 28 * root.scale
                 text: root.texts.tip
                 color: root.colors.mutedText
-            }
-        }
-    }
-
-    Component {
-        id: files
-        Column {
-            id: table
-            // The header row first; size and type keep a fixed width.
-            readonly property real side: 90 * root.scale
-            Repeater {
-                model: [root.texts.columns].concat(root.texts.rows)
-                delegate: Rectangle {
-                    id: line
-                    required property var modelData
-                    required property int index
-                    width: table.width
-                    height: 26 * root.scale
-                    color: index > 0 && index % 2 === 0 ? root.colors.raisedSurface : "transparent"
-                    Row {
-                        id: cells
-                        anchors.fill: parent
-                        anchors.leftMargin: 8 * root.scale
-                        Repeater {
-                            model: line.modelData
-                            delegate: Label {
-                                required property string modelData
-                                required property int index
-                                width: index === 0 ? cells.width - 2 * table.side : table.side
-                                height: cells.height
-                                verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight
-                                wrapMode: Text.NoWrap
-                                text: modelData
-                                color: line.index === 0 ? root.colors.mutedText : root.colors.text
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Component {
-        id: transfers
-        Item {
-            Label {
-                anchors.centerIn: parent
-                width: parent.width - 32 * root.scale
-                horizontalAlignment: Text.AlignHCenter
-                text: root.texts.text
             }
         }
     }

@@ -1,13 +1,14 @@
 #pragma once
 
 #include "files/file_place.hpp"
-#include "sftp_files.hpp"
 #include "ssh_target.hpp"
 
 #include <condition_variable>
 #include <mutex>
 
 namespace muxora {
+
+class SftpFiles;
 
 // The files of a server. Everyone who looks at them shares a connection.
 // Transfers get further ones for as long as logging in again needs no answer
@@ -23,6 +24,7 @@ public:
         SshAsk ask;
         SshAsk known; // Answers without the user, or with nothing.
         std::function<void(const QString&)> notice; // On any thread.
+        std::function<void()> over; // Nobody waits for the answers of `ask` any more.
     };
 
     ServerFiles(QString id, Server server, Questions questions);

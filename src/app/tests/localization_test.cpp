@@ -32,12 +32,6 @@ QList<QQuickItem*> textItems(QQuickItem* root)
     for (auto* child : root->childItems()) result.append(textItems(child));
     return result;
 }
-QStringList pageText(QQuickItem* root)
-{
-    QStringList result;
-    for (const auto* item : textItems(root)) result.append(item->property("text").toString());
-    return result;
-}
 }
 
 class AppLocalizationTest final : public QObject {
@@ -73,13 +67,6 @@ void AppLocalizationTest::englishHostContentAndInitialTitles()
     translations.setRequestedLanguage(UiLanguage::SimplifiedChinese);
     QCOMPARE(editor->property("text").toString(), userContent);
     QCOMPARE(translations.activeLanguage(), UiLanguage::English);
-
-    std::unique_ptr<QQuickItem> files(factory({QStringLiteral("User files"), "files", {}}, {}));
-    QVERIFY(files);
-    QCOMPARE(muxora::fileColumns().first(), QStringLiteral("Name"));
-    QCOMPARE(muxora::fileRows().first().at(2), QStringLiteral("Directory"));
-    QVERIFY(pageText(files.get()).contains(QStringLiteral("Name")));
-    QVERIFY(pageText(files.get()).contains(QStringLiteral("Directory")));
 
     const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Muxora"), QSize(800, 600)});
     muxora::populateInitialWorkspace(manager, window);

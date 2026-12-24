@@ -15,7 +15,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Qml Quick)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 # The application and its localization checks use the same compiled pages.
 set(muxora_pages)
-foreach(page IN ITEMS PlaceholderPage FileAddressBar FileInformationBar SessionsPage TerminalFindBar TunnelsPage
+foreach(page IN ITEMS PlaceholderPage FilesPage FilesView SessionsPage TerminalFindBar TransfersPage TunnelsPage
         PageButton PageCheckBox PageChoice PageField PageIcon PageSegments)
     set_source_files_properties(../workspace_host/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
     list(APPEND muxora_pages ../workspace_host/qml/${page}.qml)
@@ -30,12 +30,26 @@ qt_add_qml_module(MuxoraWorkspaceHost URI Muxora.WorkspaceHost VERSION 1.0 RESOU
 target_link_libraries(MuxoraWorkspaceHost PUBLIC WindowSystem::Quick Qt6::Qml)
 target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
+# What the workspace holds: terminals, sessions, tunnels and files.
+qt_add_library(MuxoraWorkspaceContent STATIC
+    beep.cpp beep.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp sessions_page.cpp sessions_page.hpp
+    ssh_setup.cpp ssh_setup.hpp terminal_attention.cpp terminal_attention.hpp terminal_commands.cpp terminal_commands.hpp
+    terminal_find.cpp terminal_find.hpp terminal_setup.cpp terminal_setup.hpp text_editor.hpp
+    transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
+set_target_properties(MuxoraWorkspaceContent PROPERTIES AUTOMOC ON)
+target_compile_features(MuxoraWorkspaceContent PUBLIC cxx_std_20)
+target_include_directories(MuxoraWorkspaceContent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(MuxoraWorkspaceContent PUBLIC MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraSsh MuxoraSessions MuxoraFiles
+    PRIVATE Qt6::GuiPrivate)
+if(WIN32)
+    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/text_editor.cpp)
+    target_link_libraries(MuxoraWorkspaceContent PRIVATE winmm shlwapi)
+endif()
+
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp json_file_writer.cpp json_file_writer.hpp
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp startup_options.cpp startup_options.hpp
     state_paths.cpp user_preferences.cpp
-    scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp
-    ssh_setup.cpp ssh_setup.hpp sessions_page.cpp sessions_page.hpp tunnels_page.cpp tunnels_page.hpp terminal_commands.cpp terminal_commands.hpp
-    terminal_find.cpp terminal_find.hpp terminal_attention.cpp terminal_attention.hpp beep.cpp beep.hpp terminal_setup.cpp terminal_setup.hpp)
+    scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp)
 muxora_use_utf8_process_manifest(muxora)
 set_target_properties(muxora PROPERTIES AUTOMOC ON)
 qt_add_lrelease(TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
@@ -49,12 +63,9 @@ list(FILTER muxora_i18n_sources EXCLUDE REGEX "/tests/")
 qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
     TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
     LUPDATE_TARGET muxora_lupdate OPTIONS -no-obsolete -locations none -source-language en)
-target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraSsh MuxoraSessions Jsonc Qt6::GuiPrivate)
+target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent Jsonc Qt6::GuiPrivate)
 muxora_deploy_terminal(muxora)
 muxora_deploy_ssh(muxora)
-if(WIN32)
-    target_link_libraries(muxora PRIVATE winmm)
-endif()
 target_compile_features(muxora PRIVATE cxx_std_20)
 target_include_directories(muxora PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set_target_properties(muxora PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -82,16 +93,6 @@ if(BUILD_TESTING)
     add_test(NAME muxora.localization COMMAND muxora-localization-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/localization-results.txt,txt)
     set_tests_properties(muxora.localization PROPERTIES LABELS widget)
-
-    qt_add_executable(muxora-file-page-test tests/file_page_test.cpp)
-    target_link_libraries(muxora-file-page-test PRIVATE MuxoraWorkspaceHost MuxoraWorkspaceHostplugin WindowSystemQuick Qt6::Test WindowSystemTestEnvironment)
-    target_compile_features(muxora-file-page-test PRIVATE cxx_std_20)
-    target_include_directories(muxora-file-page-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
-    set_target_properties(muxora-file-page-test PROPERTIES AUTOMOC ON)
-    qt_add_resources(muxora-file-page-test muxora_page_translations PREFIX "/muxora/i18n"
-        BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES ${muxora_translation_files})
-    window_system_add_desktop_test(muxora.file-page muxora-file-page-test desktop
-        -o ${CMAKE_CURRENT_BINARY_DIR}/file-page-results.txt,txt)
 
     qt_add_executable(muxora-state-paths-test tests/state_paths_test.cpp state_paths.cpp)
     target_link_libraries(muxora-state-paths-test PRIVATE Qt6::Core Qt6::Test WindowSystemTestEnvironment)
@@ -129,28 +130,24 @@ if(BUILD_TESTING)
         -o ${CMAKE_CURRENT_BINARY_DIR}/user-preferences-results.txt,txt)
     set_tests_properties(muxora.user-preferences PROPERTIES LABELS model)
 
-    qt_add_executable(muxora-terminal-setup-test tests/terminal_setup_test.cpp terminal_commands.cpp terminal_commands.hpp
-        terminal_find.cpp terminal_find.hpp terminal_attention.cpp terminal_attention.hpp beep.cpp beep.hpp terminal_setup.cpp terminal_setup.hpp)
-    target_link_libraries(muxora-terminal-setup-test PRIVATE MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal Qt6::Test WindowSystemTestEnvironment)
-    target_compile_features(muxora-terminal-setup-test PRIVATE cxx_std_20)
-    target_include_directories(muxora-terminal-setup-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    qt_add_executable(muxora-terminal-setup-test tests/terminal_setup_test.cpp)
+    target_link_libraries(muxora-terminal-setup-test PRIVATE MuxoraWorkspaceContent Qt6::Test WindowSystemTestEnvironment)
     set_target_properties(muxora-terminal-setup-test PROPERTIES AUTOMOC ON)
     muxora_deploy_terminal(muxora-terminal-setup-test)
     window_system_add_desktop_test(muxora.terminal-setup muxora-terminal-setup-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-setup-results.txt,txt)
 
-    qt_add_executable(muxora-ssh-setup-test tests/ssh_setup_test.cpp ssh_setup.cpp ssh_setup.hpp sessions_page.cpp sessions_page.hpp tunnels_page.cpp tunnels_page.hpp
-        terminal_commands.cpp terminal_commands.hpp terminal_attention.cpp terminal_attention.hpp beep.cpp beep.hpp terminal_setup.cpp terminal_setup.hpp ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
-    target_link_libraries(muxora-ssh-setup-test PRIVATE MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal
-        MuxoraSsh MuxoraSessions ssh ws2_32 Qt6::Test WindowSystemTestEnvironment)
-    target_compile_definitions(muxora-ssh-setup-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_compile_features(muxora-ssh-setup-test PRIVATE cxx_std_20)
-    target_include_directories(muxora-ssh-setup-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    set_target_properties(muxora-ssh-setup-test PROPERTIES AUTOMOC ON)
-    muxora_deploy_terminal(muxora-ssh-setup-test)
-    muxora_deploy_ssh(muxora-ssh-setup-test)
-    window_system_add_desktop_test(muxora.ssh-setup muxora-ssh-setup-test desktop
-        -o ${CMAKE_CURRENT_BINARY_DIR}/ssh-setup-results.txt,txt)
+    foreach(name IN ITEMS files ssh)
+        set(target muxora-${name}-setup-test)
+        qt_add_executable(${target} tests/${name}_setup_test.cpp ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
+        target_link_libraries(${target} PRIVATE MuxoraWorkspaceContent ssh ws2_32 Qt6::Test WindowSystemTestEnvironment)
+        target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+        set_target_properties(${target} PROPERTIES AUTOMOC ON)
+        muxora_deploy_terminal(${target})
+        muxora_deploy_ssh(${target})
+        window_system_add_desktop_test(muxora.${name}-setup ${target} desktop
+            -o ${CMAKE_CURRENT_BINARY_DIR}/${name}-setup-results.txt,txt)
+    endforeach()
 
     qt_add_executable(muxora-script-child tests/script_child.cpp)
     muxora_use_utf8_process_manifest(muxora-script-child)

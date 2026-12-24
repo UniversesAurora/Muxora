@@ -548,8 +548,10 @@ QString TerminalSetup::tabTitle(const Description& description, const QString& t
 bool TerminalSetup::open(const CommandContext& context, const QString& id)
 {
     const TerminalProfile* profile = profiles_.find(id);
-    return profile
-        && !windows_.addTab(context.window, {profile->name, contentType, {{profileKey, id}}}, context.group).isNull();
+    QVariantMap state{{profileKey, id}};
+    if (const QString directory = context.args.value(directoryKey).toString(); !directory.isEmpty())
+        state.insert(directoryKey, directory);
+    return profile && !windows_.addTab(context.window, {profile->name, contentType, state}, context.group).isNull();
 }
 
 QStringList TerminalSetup::creationMenu() const

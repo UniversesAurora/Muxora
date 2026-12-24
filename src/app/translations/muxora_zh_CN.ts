@@ -83,13 +83,11 @@
         <source>Muxora 0.1.0
 Preview
 
-Qt / Native C++, open source under MIT.
-File operations are not available yet.</source>
+Qt / Native C++, open source under MIT.</source>
         <translation>Muxora 0.1.0
 预览版
 
-Qt / 原生 C++，MIT 开源。
-文件功能还不能用。</translation>
+Qt / 原生 C++，MIT 开源。</translation>
     </message>
     <message>
         <source>Application services were closed</source>
@@ -246,42 +244,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>未知脚本服务：%1</translation>
     </message>
     <message>
-        <source>Muxora / Workspace notes
-
-This is a local editor. Type here and check that content survives moving between windows.
-SSH and a real terminal will follow after the window system is ready.
-
-Try these operations:
-  · Drag a tab onto the center or direction guide of a target group
-  · Drag to the desktop to create a floating window, then drag its title bar to dock it again
-  · Right-click a tab to auto-hide it in any sidebar or split its panes
-
-Ctrl+Shift+P     Command palette
-Ctrl+Shift+E     Split pane right
-Ctrl+Shift+O     Split pane down
-Ctrl+Alt+Arrow   Navigate tab groups
-Alt+Arrow        Navigate panes
-Ctrl+Shift+D     Move to floating window
-</source>
-        <translation>Muxora / 工作区草稿
-
-这是一块本地编辑区域，可以输入文字并观察移动后状态是否保留。
-SSH 与真正的终端会在窗口系统确定后接入。
-
-试试这些操作：
-  · 拖动上面的标签到目标组的中央或方向指示
-  · 拖到桌面形成轻量浮窗，再拖标题栏合并回来
-  · 右键标签，收纳到任意边栏或拆分内部窗格
-
-Ctrl+Shift+P     命令面板
-Ctrl+Shift+E     向右拆分窗格
-Ctrl+Shift+O     向下拆分窗格
-Ctrl+Alt+方向    标签组导航
-Alt+方向        内部窗格导航
-Ctrl+Shift+D     移到轻量浮窗
-</translation>
-    </message>
-    <message>
         <source>Open a terminal</source>
         <translation>打开终端</translation>
     </message>
@@ -349,9 +311,273 @@ Ctrl+Shift+D     移到轻量浮窗
         <source>What you leave empty comes from the OpenSSH configuration, or else is as usual.</source>
         <translation>留空的项按 OpenSSH 配置，配置里也没有就用默认值。</translation>
     </message>
+    <message numerus="yes">
+        <source>%n items</source>
+        <translation>
+            <numerusform>%n 项</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>后退</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>前进</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>上一级</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <translation>位置</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>筛选</translation>
+    </message>
     <message>
         <source>Name</source>
         <translation>名称</translation>
+    </message>
+    <message>
+        <source>Modified</source>
+        <translation>修改时间</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>权限</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>所有者</translation>
+    </message>
+    <message>
+        <source>%1 items</source>
+        <translation>%1 项</translation>
+    </message>
+    <message>
+        <source>%1 items, %2 selected</source>
+        <translation>%1 项，已选 %2 项</translation>
+    </message>
+    <message>
+        <source>Working…</source>
+        <translation>正在处理…</translation>
+    </message>
+    <message>
+        <source>Move files</source>
+        <translation>移动文件</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n items to %1?</source>
+        <translation>
+            <numerusform>把 %n 项移到 %1？</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copied to another computer. The originals stay where they are.</source>
+        <translation>已复制到另一台机器，原来的文件没有删除。</translation>
+    </message>
+    <message>
+        <source>A file cannot have this name.</source>
+        <translation>文件不能用这个名字。</translation>
+    </message>
+    <message>
+        <source>New file</source>
+        <translation>新建文件</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>新建链接</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Delete files</source>
+        <translation>删除文件</translation>
+    </message>
+    <message>
+        <source>Move %1 to the recycle bin?</source>
+        <translation>把 %1 移到回收站？</translation>
+    </message>
+    <message>
+        <source>Delete %1? This cannot be undone.</source>
+        <translation>删除 %1？删除后不能恢复。</translation>
+    </message>
+    <message>
+        <source>Properties of %1</source>
+        <translation>%1 的属性</translation>
+    </message>
+    <message>
+        <source>Size: %1</source>
+        <translation>大小：%1</translation>
+    </message>
+    <message>
+        <source>%1 bytes</source>
+        <translation>%1 字节</translation>
+    </message>
+    <message>
+        <source>Modified: %1</source>
+        <translation>修改时间：%1</translation>
+    </message>
+    <message>
+        <source>Owner: %1</source>
+        <translation>所有者：%1</translation>
+    </message>
+    <message>
+        <source>Group: %1</source>
+        <translation>组：%1</translation>
+    </message>
+    <message>
+        <source>Permissions, as for chmod</source>
+        <translation>权限（chmod 的写法）</translation>
+    </message>
+    <message>
+        <source>Also for everything in the folders</source>
+        <translation>文件夹里的内容也一起改</translation>
+    </message>
+    <message>
+        <source>Whoever may read a folder may also enter it</source>
+        <translation>能读的文件夹同时可以进入</translation>
+    </message>
+    <message>
+        <source>The files follow the directory of the terminal</source>
+        <translation>文件跟随终端的目录</translation>
+    </message>
+    <message>
+        <source>The files stay where they are when the terminal changes its directory</source>
+        <translation>终端换目录时，文件停在原处</translation>
+    </message>
+    <message>
+        <source>Bookmark removed</source>
+        <translation>已移除书签</translation>
+    </message>
+    <message>
+        <source>Bookmark added</source>
+        <translation>已添加书签</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>书签</translation>
+    </message>
+    <message>
+        <source>Open the file or folder</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>Edit the file</source>
+        <translation>编辑</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>下载</translation>
+    </message>
+    <message>
+        <source>Download to…</source>
+        <translation>下载到…</translation>
+    </message>
+    <message>
+        <source>Copy files to here…</source>
+        <translation>上传文件…</translation>
+    </message>
+    <message>
+        <source>Copy to the other folder</source>
+        <translation>复制到另一侧</translation>
+    </message>
+    <message>
+        <source>Copy files</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Cut files</source>
+        <translation>剪切</translation>
+    </message>
+    <message>
+        <source>Paste files</source>
+        <translation>粘贴</translation>
+    </message>
+    <message>
+        <source>Copy the path</source>
+        <translation>复制路径</translation>
+    </message>
+    <message>
+        <source>Rename the file…</source>
+        <translation>重命名…</translation>
+    </message>
+    <message>
+        <source>Delete files…</source>
+        <translation>删除…</translation>
+    </message>
+    <message>
+        <source>Delete files for good…</source>
+        <translation>永久删除…</translation>
+    </message>
+    <message>
+        <source>Properties and permissions…</source>
+        <translation>属性和权限…</translation>
+    </message>
+    <message>
+        <source>New folder in this one…</source>
+        <translation>新建文件夹…</translation>
+    </message>
+    <message>
+        <source>New file…</source>
+        <translation>新建文件…</translation>
+    </message>
+    <message>
+        <source>New link…</source>
+        <translation>新建链接…</translation>
+    </message>
+    <message>
+        <source>Select all files</source>
+        <translation>全选</translation>
+    </message>
+    <message>
+        <source>Go to the folder before</source>
+        <translation>后退</translation>
+    </message>
+    <message>
+        <source>Go forward again</source>
+        <translation>前进</translation>
+    </message>
+    <message>
+        <source>Go to the folder above</source>
+        <translation>上一级目录</translation>
+    </message>
+    <message>
+        <source>Read the folder again</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>Show or hide hidden files</source>
+        <translation>显示或隐藏隐藏文件</translation>
+    </message>
+    <message>
+        <source>Show one or two folders</source>
+        <translation>单栏或双栏</translation>
+    </message>
+    <message>
+        <source>Open a terminal in this folder</source>
+        <translation>在这里打开终端</translation>
+    </message>
+    <message>
+        <source>Follow the terminal or stay in the folder</source>
+        <translation>跟随终端的目录</translation>
+    </message>
+    <message>
+        <source>Add or remove the bookmark of this folder</source>
+        <translation>添加或移除这个目录的书签</translation>
+    </message>
+    <message>
+        <source>Go to a bookmark…</source>
+        <translation>打开书签…</translation>
     </message>
     <message>
         <source>Address</source>
@@ -694,30 +920,52 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>类型</translation>
     </message>
     <message>
-        <source>Preview</source>
-        <translation>预览</translation>
-    </message>
-    <message>
-        <source>Directory</source>
-        <translation>目录</translation>
-    </message>
-    <message>
-        <source>File</source>
-        <translation>文件</translation>
-    </message>
-    <message>
-        <source>Transfer list
+        <source>Muxora / Workspace notes
 
-File transfer is not connected yet.
-This tab uses the same docking and window operations as other tabs.</source>
-        <translation>传输列表区域
+This is a local editor. Type here and check that content survives moving between windows.
 
-文件传输尚未接入。
-这个标签与其他标签使用同一套停靠和窗口操作。</translation>
+Try these operations:
+  · Drag a tab onto the center or direction guide of a target group
+  · Drag to the desktop to create a floating window, then drag its title bar to dock it again
+  · Right-click a tab to auto-hide it in any sidebar or split its panes
+
+Ctrl+Shift+P     Command palette
+Ctrl+Shift+E     Split pane right
+Ctrl+Shift+O     Split pane down
+Ctrl+Alt+Arrow   Navigate tab groups
+Alt+Arrow        Navigate panes
+Ctrl+Shift+D     Move to floating window
+</source>
+        <translation>Muxora / 工作区草稿
+
+这是一块本地编辑区域，可以输入文字并观察移动后状态是否保留。
+
+试试这些操作：
+  · 拖动上面的标签到目标组的中央或方向指示
+  · 拖到桌面形成轻量浮窗，再拖标题栏合并回来
+  · 右键标签，收纳到任意边栏或拆分内部窗格
+
+Ctrl+Shift+P     命令面板
+Ctrl+Shift+E     向右拆分窗格
+Ctrl+Shift+O     向下拆分窗格
+Ctrl+Alt+方向    标签组导航
+Alt+方向        内部窗格导航
+Ctrl+Shift+D     移到轻量浮窗
+</translation>
     </message>
     <message>
         <source>Arrange remote workspaces your way</source>
         <translation>让远程工作区按你的习惯排列</translation>
+    </message>
+    <message>
+        <source>This is the first Muxora window system preview.
+
+Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
+Detach a floating window and dock it into another window.</source>
+        <translation>这是 Muxora 的首个窗口系统预览。
+
+可以拖动标签、自由分组、拆分窗格、收纳边栏，
+也可以拖出轻量浮窗，再合并到其他窗口。</translation>
     </message>
     <message>
         <source>Show all commands</source>
@@ -732,36 +980,12 @@ This tab uses the same docking and window operations as other tabs.</source>
         <translation>右键标签或浮窗标题栏，可以找到更多布局操作。</translation>
     </message>
     <message>
-        <source>This is the first Muxora window system preview.
-
-Drag tabs, arrange tab groups, split panes, and auto-hide tabs in sidebars.
-Detach a floating window and dock it into another window.
-
-Files and transfers are layout placeholders.</source>
-        <translation>这是 Muxora 的首个窗口系统预览。
-
-可以拖动标签、自由分组、拆分窗格、收纳边栏，
-也可以拖出轻量浮窗，再合并到其他窗口。
-
-文件和传输区域目前只用于试用布局。</translation>
-    </message>
-    <message>
         <source>Welcome</source>
         <translation>欢迎</translation>
     </message>
     <message>
         <source>Workspace 1</source>
         <translation>工作区 1</translation>
-    </message>
-    <message>
-        <source>/workspace · File view preview</source>
-        <translation>/workspace · 文件视图预览</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n items  ·  File operations are not connected yet</source>
-        <translation>
-            <numerusform>%n 项  ·  文件功能尚未接入</numerusform>
-        </translation>
     </message>
     <message>
         <source>default bar visibility</source>
@@ -1358,6 +1582,14 @@ Closing ends these programs.</source>
         <translation>0 表示不限。</translation>
     </message>
     <message>
+        <source>Command for files</source>
+        <translation>文件服务的命令</translation>
+    </message>
+    <message>
+        <source>Started on the server to read and change its files, instead of the one the server has for this. For example “sudo -n /usr/lib/openssh/sftp-server” for the files of root.</source>
+        <translation>在服务器上用这条命令代替它自带的 SFTP 服务。例如用“sudo -n /usr/lib/openssh/sftp-server”操作 root 的文件。</translation>
+    </message>
+    <message>
         <source>Connect to a server…</source>
         <translation>连接服务器…</translation>
     </message>
@@ -1724,8 +1956,110 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>等待你批准</translation>
     </message>
     <message>
+        <source>Waiting</source>
+        <translation>等待中</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>已暂停</translation>
+    </message>
+    <message>
         <source>Waits for your answer</source>
         <translation>等待你回答</translation>
+    </message>
+    <message>
+        <source>Connects again: %1</source>
+        <translation>正在重新连接：%1</translation>
+    </message>
+    <message>
+        <source>Failed: %1</source>
+        <translation>失败：%1</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <source>%1 of %2 copied</source>
+        <translation>%1／%2</translation>
+    </message>
+    <message>
+        <source>%1 of %2 files</source>
+        <translation>%1／%2 个文件</translation>
+    </message>
+    <message>
+        <source>%1 skipped</source>
+        <translation>跳过 %1 个</translation>
+    </message>
+    <message>
+        <source>%1 failed</source>
+        <translation>失败 %1 个</translation>
+    </message>
+    <message>
+        <source>%1:%2 left</source>
+        <translation>还剩 %1:%2</translation>
+    </message>
+    <message>
+        <source>Files that are copied show up here.</source>
+        <translation>上传、下载和复制的文件会列在这里。</translation>
+    </message>
+    <message>
+        <source>Pause all</source>
+        <translation>全部暂停</translation>
+    </message>
+    <message>
+        <source>Go on with all</source>
+        <translation>全部继续</translation>
+    </message>
+    <message>
+        <source>Remove those that are done</source>
+        <translation>清除已完成</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>暂停</translation>
+    </message>
+    <message>
+        <source>Cancel or remove</source>
+        <translation>取消或移除</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 and %n more</source>
+        <translation>
+            <numerusform>%1 等，另有 %n 项</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>What was not copied</source>
+        <translation>没有传成的文件</translation>
+    </message>
+    <message>
+        <source>Pause the transfer or go on</source>
+        <translation>暂停或继续</translation>
+    </message>
+    <message>
+        <source>Cancel or remove the transfer</source>
+        <translation>取消或移除</translation>
+    </message>
+    <message>
+        <source>Show what was not copied</source>
+        <translation>查看失败的文件</translation>
+    </message>
+    <message>
+        <source>Do this transfer first</source>
+        <translation>移到最前</translation>
+    </message>
+    <message>
+        <source>Do this transfer last</source>
+        <translation>移到最后</translation>
+    </message>
+    <message>
+        <source>Pause all transfers or go on</source>
+        <translation>全部暂停或继续</translation>
+    </message>
+    <message>
+        <source>Remove the transfers that are done</source>
+        <translation>清除已完成的传输</translation>
     </message>
     <message>
         <source>Waits for you to log in</source>
@@ -1778,6 +2112,182 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>The file could not be replaced.</source>
         <translation>无法替换该文件。</translation>
+    </message>
+    <message>
+        <source>Replace it</source>
+        <translation>覆盖</translation>
+    </message>
+    <message>
+        <source>Replace it if the new one is newer</source>
+        <translation>新文件较新时覆盖</translation>
+    </message>
+    <message>
+        <source>Replace it if the size differs</source>
+        <translation>大小不同时覆盖</translation>
+    </message>
+    <message>
+        <source>Go on where it ends</source>
+        <translation>从末尾接着传</translation>
+    </message>
+    <message>
+        <source>Keep both</source>
+        <translation>两个都保留</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>跳过</translation>
+    </message>
+    <message>
+        <source>Files copied at the same time</source>
+        <translation>同时传输的文件数</translation>
+    </message>
+    <message>
+        <source>Limit for uploads</source>
+        <translation>上传限速</translation>
+    </message>
+    <message>
+        <source>Limit for downloads</source>
+        <translation>下载限速</translation>
+    </message>
+    <message>
+        <source>For all transfers together. 0 for no limit.</source>
+        <translation>所有传输加起来的上限，0 表示不限。</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>每次询问</translation>
+    </message>
+    <message>
+        <source>When a file is there already</source>
+        <translation>目标文件已存在时</translation>
+    </message>
+    <message>
+        <source>Copies keep the time of the last change</source>
+        <translation>保留文件的修改时间</translation>
+    </message>
+    <message>
+        <source>Text editor</source>
+        <translation>文本编辑器</translation>
+    </message>
+    <message>
+        <source>The command that opens a file to edit; the file comes after it. Files of servers are sent back each time you save.</source>
+        <translation>打开文件用的命令，文件路径加在后面。编辑服务器上的文件时，每次保存后自动传回。</translation>
+    </message>
+    <message>
+        <source>The one for text files</source>
+        <translation>系统打开文本文件的程序</translation>
+    </message>
+    <message>
+        <source>Folders that you go to often. Easier to change on the page of the files.</source>
+        <translation>常用的目录。在文件页面里添加更方便。</translation>
+    </message>
+    <message>
+        <source>Files beside the terminal</source>
+        <translation>在旁边打开文件</translation>
+    </message>
+    <message>
+        <source>Show the transfers</source>
+        <translation>显示传输列表</translation>
+    </message>
+    <message>
+        <source>Click to show the transfers</source>
+        <translation>点击查看传输列表</translation>
+    </message>
+    <message>
+        <source>Changed files that did not get to their server are kept in %1</source>
+        <translation>有改过的文件没有传回服务器，保存在 %1</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>本机</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n transfers</source>
+        <translation>
+            <numerusform>%n 个传输</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1/s</source>
+        <translation>%1/秒</translation>
+    </message>
+    <message>
+        <source>The file is there already</source>
+        <translation>目标文件已存在</translation>
+    </message>
+    <message>
+        <source>%1
+
+There: %2
+New: %3</source>
+        <translation>%1
+
+已有的：%2
+新的：%3</translation>
+    </message>
+    <message>
+        <source>Do the same with all others of this transfer</source>
+        <translation>这次传输的其余文件也这样处理</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>继续</translation>
+    </message>
+    <message>
+        <source>Pause the transfer</source>
+        <translation>暂停传输</translation>
+    </message>
+    <message>
+        <source>Programs are not started from here.</source>
+        <translation>这里不直接运行程序。</translation>
+    </message>
+    <message>
+        <source>There is no program to open it.</source>
+        <translation>没有能打开它的程序。</translation>
+    </message>
+    <message>
+        <source>The editor could not be started: %1</source>
+        <translation>编辑器启动失败：%1</translation>
+    </message>
+    <message>
+        <source>Sending %1 to the server…</source>
+        <translation>正在把 %1 传回服务器…</translation>
+    </message>
+    <message>
+        <source>%1 is up to date on the server</source>
+        <translation>%1 已传回服务器</translation>
+    </message>
+    <message>
+        <source>The file was changed on the server</source>
+        <translation>服务器上的文件已被修改</translation>
+    </message>
+    <message>
+        <source>%1 is not the same any more as when you opened it.</source>
+        <translation>%1 和打开时不一样了。</translation>
+    </message>
+    <message>
+        <source>Replace it with what you have saved</source>
+        <translation>用你保存的内容覆盖</translation>
+    </message>
+    <message>
+        <source>Give up your changes and get the new one</source>
+        <translation>放弃你的修改，重新下载</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>以后再说</translation>
+    </message>
+    <message>
+        <source>Your changes are not on the server: %1
+
+They are kept in %2</source>
+        <translation>你的修改没有传到服务器：%1
+
+保存在 %2</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>重试</translation>
     </message>
 </context>
 <context>

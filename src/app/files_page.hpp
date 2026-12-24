@@ -1,0 +1,140 @@
+#pragma once
+
+#include "files/file_browser.hpp"
+#include "files/transfer_queue.hpp"
+
+#include <window_system/quick_workspace.hpp>
+#include <window_system/window_manager.hpp>
+
+#include <QUrl>
+#include <QVariantMap>
+#include <array>
+
+namespace muxora {
+
+// What all views of files have in common.
+struct FileServices {
+    window_system::WindowManager& windows;
+    window_system::QuickWorkspace& workspace;
+    // As the settings say when the request asks what to do with files that exist.
+    std::function<void(TransferQueue::Request)> copy;
+    std::function<std::shared_ptr<FilePlace>(const QString& id)> place; // Null: not there any more.
+    std::function<QVariantList()> places; // {text, value}, for the user to choose from.
+    // `asText`: with the text editor in any case, or else as fits the file.
+    std::function<void(const std::shared_ptr<FilePlace>&, const FilePath&, bool asText)> open;
+    std::function<void(const std::shared_ptr<FilePlace>&, const FilePath&)> openTerminal;
+};
+
+// One or two folders as a page in the workspace shows them, and what the user
+// can do with what is selected there.
+class FilesPage final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QObject* left READ left CONSTANT)
+    Q_PROPERTY(QObject* right READ right NOTIFY sidesChanged) // Null: only one is shown.
+    Q_PROPERTY(int active READ active WRITE setActive NOTIFY activeChanged)
+
+public:
+    static inline const QString contentType = QStringLiteral("files");
+    static inline const QString dragType = QStringLiteral("application/x-muxora-files");
+
+    FilesPage(const FileServices& services, window_system::PaneId pane);
+
+    // For a tab that starts there. `follows`: the pane of a terminal.
+    [[nodiscard]] static QVariantMap stateFor(const QString& place, const FilePath& folder, window_system::PaneId follows = {});
+    [[nodiscard]] static QVariantMap texts();
+    // `at` finds the page that a command is about.
+    static void addCommands(window_system::WindowManager& windows,
+                            const std::function<FilesPage*(const window_system::CommandContext&)>& at);
+
+    [[nodiscard]] FileBrowser* left() const { return sides_[0].get(); }
+    [[nodiscard]] FileBrowser* right() const { return sides_[1].get(); }
+    [[nodiscard]] int active() const { return active_; }
+    void setActive(int side);
+
+    [[nodiscard]] Q_INVOKABLE QVariantList places() const { return services_.places(); }
+    Q_INVOKABLE void setPlace(int side, const QString& id);
+    [[nodiscard]] Q_INVOKABLE QString sizeText(qint64 bytes) const;
+    [[nodiscard]] Q_INVOKABLE QString timeText(qint64 seconds) const;
+    [[nodiscard]] Q_INVOKABLE QString permissionsText(quint32 permissions) const;
+
+    // What is selected there, for dragging and for the clipboard.
+    [[nodiscard]] Q_INVOKABLE QVariantMap dragged(int side) const;
+    // Onto a folder in the list, or with -1 into the one that is shown.
+    Q_INVOKABLE void drop(int side, int row, const QList<QUrl>& urls, const QByteArray& ours, bool copy);
+    Q_INVOKABLE void uploadFiles(const QList<QUrl>& files);
+    Q_INVOKABLE void downloadTo(const QUrl& folder);
+
+    // Views of a folder; without one, of any folder there.
+    void refreshWhere(const QString& place, const std::optional<FilePath>& folder, const FileBrowser* except = nullptr);
+
+signals:
+    void changed(const muxora::FileBrowser* from); // Files, by the user.
+    void sidesChanged();
+    void activeChanged();
+    void filesWanted();  // The page asks which to upload,
+    void folderWanted(); // and into which one to download.
+
+private:
+    // Some files of a place, on their way from one view to another.
+    struct Files {
+        std::shared_ptr<FilePlace> place;
+        QList<FilePath> paths;
+        bool cut = false;
+    };
+    using Method = void (FilesPage::*)();
+    struct Action;
+
+    [[nodiscard]] FileBrowser& browser() const { return *sides_[size_t(active_)]; }
+    [[nodiscard]] QVariantMap state() const;
+    void addSide(int side, const QString& place, const FilePath& folder);
+    void save();
+    void follow(const window_system::PaneId& changed);
+    void tell(const QString& text) const;
+    [[nodiscard]] window_system::WindowId window() const;
+    [[nodiscard]] Files filesFrom(const QList<QUrl>& urls, const QByteArray& ours) const;
+    void put(const Files& files, FileBrowser& target, const FilePath& folder);
+    void copy(const Files& files, const std::shared_ptr<FilePlace>& target, const FilePath& folder);
+    void toClipboard(bool cut) const;
+    // Asks for a name and gives it to `make`, which works in the background.
+    void askForName(const QString& title, const QString& name,
+                    std::function<bool(FileSystem&, const FilePath&, FileError*)> make);
+
+    void goBack() { browser().back(); }
+    void goForward() { browser().forward(); }
+    void goUp() { browser().up(); }
+    void refresh() { browser().refresh(); }
+    void open();
+    void edit();
+    void makeFolder();
+    void makeFile();
+    void makeLink();
+    void rename();
+    void remove() { askToRemove(!browser().place()->isServer()); }
+    void removeForGood() { askToRemove(false); }
+    void askToRemove(bool trash);
+    void changeProperties();
+    void copyFiles() { toClipboard(false); }
+    void cutFiles() { toClipboard(true); }
+    void paste();
+    void copyPath();
+    void selectAll() { browser().selectAll(); }
+    void showHidden();
+    void upload() { emit filesWanted(); }
+    void download();
+    void chooseDownload() { emit folderWanted(); }
+    void copyToOther();
+    void toggleOther();
+    void toggleFollowing();
+    void openTerminal();
+    void addBookmark();
+    void goToBookmark();
+
+    const FileServices services_;
+    const window_system::PaneId pane_;
+    std::array<std::unique_ptr<FileBrowser>, 2> sides_;
+    int active_ = 0;
+    window_system::PaneId follows_; // A terminal.
+    bool following_ = false;
+};
+
+} // namespace muxora

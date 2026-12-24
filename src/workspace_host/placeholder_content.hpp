@@ -13,11 +13,6 @@ QString welcomeSubtitle();
 QString welcomeDescription();
 QString welcomeTip();
 QVector<QPair<QString, QString>> welcomeActions(); // Label, command.
-QStringList fileColumns();
-QVector<QStringList> fileRows(); // Directories first, by column.
-QString fileAddressText();
-QString fileInformationText(int count);
-QString transfersText();
 
 // The Quick workspace creates content from the tab options.
 window_system::TabId addPlaceholderTab(window_system::WindowManager& windows, window_system::WindowId window,

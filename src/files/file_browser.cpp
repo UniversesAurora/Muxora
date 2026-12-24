@@ -62,6 +62,7 @@ QVariant FileBrowser::data(const QModelIndex& index, int role) const
     switch (role) {
     case Qt::DisplayRole:
     case NameRole: return entry.name;
+    case FileNameRole: return info.name;
     case KindRole: return int(info.kind);
     case IsFolderRole: return isFolder(info);
     case SizeRole: return info.kind == FileInfo::Kind::File ? QVariant(info.size) : QVariant();
@@ -78,14 +79,14 @@ bool FileBrowser::isFolder(const FileInfo& info) const
     return info.kind == FileInfo::Kind::Directory || info.leadsToDirectory;
 }
 
-void FileBrowser::setPlace(std::shared_ptr<FilePlace> place)
+void FileBrowser::setPlace(std::shared_ptr<FilePlace> place, const FilePath& folder)
 {
     place_ = std::move(place);
     files_.reset();
     folder_ = {};
     way_.clear();
     position_ = -1;
-    open({});
+    open(folder);
 }
 
 void FileBrowser::open(const FilePath& folder)
@@ -478,6 +479,7 @@ void FileBrowser::change(Change change, const QByteArray& select)
             if (!done && !error.text.isEmpty())
                 emit self->changeFailed(error.text);
             emit self->stateChanged();
+            emit self->changed();
         });
     });
 }

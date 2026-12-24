@@ -29,6 +29,7 @@ const auto askForNewHosts = u"ssh.askForNewHosts"_s;
 const auto reconnect = u"ssh.reconnect.enabled"_s;
 const auto reconnectLimit = u"ssh.reconnect.limit"_s;
 const auto rememberField = u"remember"_s;
+const auto sftpCommand = u"ssh.sftpCommand"_s;
 
 } // namespace
 
@@ -54,6 +55,13 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = 0,
                   .minimum = 0,
                   .maximum = 9999});
+    settings.add({.category = category,
+                  .id = sftpCommand,
+                  .title = QCoreApplication::translate("Muxora", "Command for files"),
+                  .description = QCoreApplication::translate("Muxora", "Started on the server to read and change its files, instead of the one the server has for this. For example “sudo -n /usr/lib/openssh/sftp-server” for the files of root."),
+                  .kind = SettingDefinition::Kind::Text,
+                  .defaultValue = QString(),
+                  .perContent = true});
 }
 
 SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSetup& terminals, QQmlEngine& engine,
@@ -77,7 +85,12 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
 {
     connect(&catalog_, &SessionCatalog::changed, this, [this] {
         reportProblems();
+        refreshPlaces();
         emit terminals_.viewSettingsChanged();
+    });
+    connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
+        if (ids.contains(sftpCommand))
+            refreshPlaces();
     });
     QMetaObject::invokeMethod(this, &SshSetup::reportProblems, Qt::QueuedConnection); // Once there is a window.
     connect(&tunnels_, &Tunnels::changed, this, [this](const QString& id) {
@@ -188,15 +201,70 @@ void SshSetup::reportProblems()
         terminals_.reportSettings(session.name, session.settings);
 }
 
-bool SshSetup::open(const QString& reference)
+bool SshSetup::open(const QString& reference, const QString& directory)
 {
-    return openTab(windows_.context().window, reference);
+    return openTab(windows_.context().window, reference, directory);
 }
 
-bool SshSetup::openTab(WindowId window, const QString& reference)
+bool SshSetup::openTab(WindowId window, const QString& reference, const QString& directory)
 {
     const auto server = catalog_.find(reference);
-    return server && !windows_.addTab(window, {server->name, terminalType, {{targetKey, reference}}}).isNull();
+    QVariantMap state{{targetKey, reference}};
+    if (!directory.isEmpty())
+        state.insert(TerminalSetup::directoryKey, directory);
+    return server && !windows_.addTab(window, {server->name, terminalType, state}).isNull();
+}
+
+ServerFiles::Server SshSetup::filesOf(const SessionCatalog::Server& server) const
+{
+    return {server.target, windows_.settings().value(sftpCommand, server.settings).toString()};
+}
+
+std::shared_ptr<FilePlace> SshSetup::files(const QString& reference)
+{
+    std::weak_ptr<ServerFiles>& known = places_[reference];
+    if (const auto place = known.lock())
+        return place;
+    const auto server = catalog_.find(reference);
+    if (!server)
+        return nullptr;
+    const auto held = std::make_shared<LoginSecrets::Held>();
+    const auto ask = [self = QPointer(this), reference, held](bool onlyKnown) {
+        return [=](const SshQuestion& question, const SshReply& reply) {
+            askLater(self, {{}, {}, question, reply, held, reference, onlyKnown});
+        };
+    };
+    const auto here = [self = QPointer(this)](auto what) {
+        QMetaObject::invokeMethod(qApp, [self, what] {
+            if (self)
+                what(*self);
+        });
+    };
+    const auto place = std::make_shared<ServerFiles>(reference, filesOf(*server), ServerFiles::Questions{
+        .ask = ask(false),
+        .known = ask(true),
+        .notice = [here](const QString& text) {
+            here([text](SshSetup& self) { self.windows_.setStatus(self.windows_.context().window, text); });
+        },
+        .over = [here, reference] { here([reference](SshSetup& self) { self.endQuestions(reference); }); }});
+    known = place;
+    return place;
+}
+
+void SshSetup::refreshPlaces()
+{
+    places_.removeIf([](const auto& place) { return place.value().expired(); });
+    for (auto it = places_.cbegin(); it != places_.cend(); ++it) {
+        if (const auto server = catalog_.find(it.key()))
+            it.value().lock()->setServer(filesOf(*server));
+    }
+}
+
+void SshSetup::endQuestions(const QString& place)
+{
+    std::erase_if(questions_, [&](const Question& question) { return question.place == place && !question.onlyKnown; });
+    if (asked_.second == place)
+        windows_.closeDialog(asked_.first);
 }
 
 void SshSetup::connectQuickly()
@@ -222,12 +290,24 @@ bool SshSetup::mayRetry(const QString& reference, int attempt) const
 {
     if (catalog_.gone(reference))
         return false;
-    const int limit = windows_.settings().value(reconnectLimit).toInt();
-    return windows_.settings().value(reconnect).toBool() && (limit == 0 || attempt <= limit);
+    const auto [again, limit] = retries();
+    return again && (limit == 0 || attempt <= limit);
+}
+
+std::pair<bool, int> SshSetup::retries() const
+{
+    return {windows_.settings().value(reconnect).toBool(), windows_.settings().value(reconnectLimit).toInt()};
+}
+
+QString SshSetup::serverOf(const TabOptions& terminal)
+{
+    return terminal.contentType == terminalType ? terminal.state.value(targetKey).toString() : QString();
 }
 
 WindowId SshSetup::windowFor(const Question& question) const
 {
+    if (!question.place.isEmpty())
+        return windows_.context().window;
     if (question.pane.isNull())
         return tunnels_.state(question.tunnel).step == Tunnels::State::Step::Connecting ? windows_.context().window : WindowId();
     const auto* group = windows_.model().group(windows_.model().groupForTab(windows_.model().tabForPane(question.pane)));
@@ -256,6 +336,10 @@ void SshSetup::ask(Question question)
     }
     if (answers(question))
         return;
+    if (question.onlyKnown) {
+        question.reply(std::nullopt);
+        return;
+    }
     questions_.push_back(std::move(question));
     if (!asking_)
         askNext();
@@ -291,6 +375,7 @@ std::function<void(bool)> SshSetup::judge(const QString& secret, const QString& 
 void SshSetup::askNext()
 {
     asking_ = false;
+    asked_ = {};
     while (!questions_.empty()) {
         const Question next = std::move(questions_.front());
         questions_.pop_front();
@@ -336,8 +421,10 @@ void SshSetup::askNext()
         if (!next.pane.isNull())
             windows_.activateTab(windows_.model().tabForPane(next.pane)); // So that the user sees what asks.
         asking_ = true;
-        if (windows_.openDialog(window, std::move(request)))
+        if (const quint64 dialog = windows_.openDialog(window, std::move(request))) {
+            asked_ = {dialog, next.place};
             return;
+        }
         asking_ = false;
         next.reply(std::nullopt);
     }

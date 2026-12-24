@@ -1,5 +1,6 @@
 #include "server_files.hpp"
 
+#include "sftp_files.hpp"
 #include "ssh_connections.hpp"
 
 namespace muxora {
@@ -34,6 +35,7 @@ std::shared_ptr<FileSystem> ServerFiles::open(const std::stop_token& stop, FileE
     const auto attempt = attempt_ = std::make_shared<Attempt>();
     lock.unlock();
     const std::shared_ptr<SftpFiles> files = connect(questions_.ask, stop, &attempt->error);
+    questions_.over();
     lock.lock();
     shared_ = files;
     onlyOne_ = false;

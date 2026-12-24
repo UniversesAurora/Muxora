@@ -3,7 +3,7 @@
 #include "sessions/login_secrets.hpp"
 #include "sessions/session_catalog.hpp"
 #include "sessions/tunnels.hpp"
-#include "ssh/ssh_target.hpp"
+#include "ssh/server_files.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/settings_registry.hpp>
@@ -37,7 +37,14 @@ public:
     [[nodiscard]] Tunnels& tunnels() { return tunnels_; }
     // Opens a terminal in the window the user works with. For references see
     // SessionCatalog.
-    bool open(const QString& reference);
+    // `directory`: where its shell starts, when it is known.
+    bool open(const QString& reference, const QString& directory = {});
+    // The files of the server; null when there is none by this reference.
+    [[nodiscard]] std::shared_ptr<FilePlace> files(const QString& reference);
+    // By which reference a terminal knows its server; empty for one of this computer.
+    [[nodiscard]] static QString serverOf(const window_system::TabOptions& terminal);
+    // Whether to connect again when the network fails, and how often; 0: always.
+    [[nodiscard]] std::pair<bool, int> retries() const;
     void connectQuickly();
 
 private:
@@ -47,8 +54,13 @@ private:
         SshQuestion question;
         SshReply reply;
         std::shared_ptr<LoginSecrets::Held> held; // By the terminal or the tunnel.
+        QString place; // Whose files somebody looks at.
+        bool onlyKnown = false; // No for an answer rather than ask the user.
     };
-    bool openTab(window_system::WindowId window, const QString& reference);
+    bool openTab(window_system::WindowId window, const QString& reference, const QString& directory = {});
+    [[nodiscard]] ServerFiles::Server filesOf(const SessionCatalog::Server& server) const;
+    void refreshPlaces();
+    void endQuestions(const QString& place);
     // Called on the thread that logs in.
     static void askLater(const QPointer<SshSetup>& self, Question question);
     void ask(Question question);
@@ -72,6 +84,8 @@ private:
     Tunnels tunnels_;
     std::deque<Question> questions_; // One is shown at a time.
     bool asking_ = false;
+    std::pair<quint64, QString> asked_; // The dialog, and the place it is for.
+    QHash<QString, std::weak_ptr<ServerFiles>> places_;
 };
 
 } // namespace muxora

@@ -21,6 +21,9 @@ struct FilePath {
     [[nodiscard]] FilePath child(const QByteArray& name) const;
     [[nodiscard]] FilePath parent() const; // Itself at the top.
     [[nodiscard]] QByteArray name() const;
+    // To save and to get back exactly.
+    [[nodiscard]] QString encoded() const { return QString::fromLatin1(bytes.toPercentEncoding("/ ")); }
+    [[nodiscard]] static FilePath decoded(const QString& text) { return {QByteArray::fromPercentEncoding(text.toLatin1())}; }
 
     bool operator==(const FilePath&) const = default;
 };
