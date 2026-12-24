@@ -91,30 +91,32 @@ struct Offer {
                });
     }
 
-    bool find()
+    // Several may ask at once, each on a thread of its own.
+    std::optional<QList<File>> find()
     {
         const std::scoped_lock lock(mutex);
         if (found)
-            return true;
+            return list;
         list.clear();
         const auto name = [](const FileInfo& file) { return QString::fromUtf8(LocalFiles().nameFor(file.name)); };
         if (!*wanted) {
             for (const FileInfo& file : files.files)
                 list.append(File{files.folder.child(file.name), name(file), file});
-            return true;
+            return list;
         }
         const auto from = open();
         if (!from)
-            return false;
+            return {};
         FileError error;
         found = std::ranges::all_of(files.files, [&](const FileInfo& file) {
             const FilePath path = files.folder.child(file.name);
             const std::optional<FileInfo> info = from->stat(path, true, &error);
             return info && add(*from, path, name(file), *info, &error);
         });
-        if (!found)
-            files.failed(error.text);
-        return found;
+        if (found)
+            return list;
+        files.failed(error.text);
+        return {};
     }
 
     const OfferedFiles files;
@@ -210,14 +212,15 @@ public:
             return there;
         if (wanted->cfFormat == own_)
             return toMedium(offer_->files.data.constData(), size_t(offer_->files.data.size()), medium);
-        if (!offer_->find())
+        const std::optional<QList<File>> list = offer_->find();
+        if (!list)
             return E_FAIL;
         if (wanted->cfFormat == descriptor)
-            return describe(medium);
-        if (wanted->lindex < 0 || wanted->lindex >= offer_->list.size())
+            return describe(*list, medium);
+        if (wanted->lindex < 0 || wanted->lindex >= list->size())
             return DV_E_LINDEX;
         medium->tymed = TYMED_ISTREAM;
-        medium->pstm = Make<Content>(offer_, offer_->list[wanted->lindex]).Detach();
+        medium->pstm = Make<Content>(offer_, list->at(wanted->lindex)).Detach();
         return S_OK;
     }
     STDMETHODIMP EnumFormatEtc(DWORD direction, IEnumFORMATETC** formats) override
@@ -265,9 +268,8 @@ public:
     }
 
 private:
-    HRESULT describe(STGMEDIUM* medium) const
+    HRESULT describe(const QList<File>& list, STGMEDIUM* medium) const
     {
-        const QList<File>& list = offer_->list;
         std::vector<char> bytes(offsetof(FILEGROUPDESCRIPTORW, fgd) + sizeof(FILEDESCRIPTORW) * size_t(list.size()));
         auto* group = reinterpret_cast<FILEGROUPDESCRIPTORW*>(bytes.data());
         group->cItems = UINT(list.size());
