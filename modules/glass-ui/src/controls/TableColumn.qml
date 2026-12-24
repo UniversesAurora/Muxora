@@ -13,6 +13,8 @@ QtObject {
     property bool fills: false
     property bool shown: true
     property bool sortable: true
+    property bool secondary: false // Fainter than the rest.
+    property bool alignRight: false // For amounts.
     // More than the text of the role: a TableCell.
     property Component cell: null
 }

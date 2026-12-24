@@ -7,9 +7,11 @@ Item {
     id: root
     // Set by the table.
     property var entry: null // The row in the model.
-    property string role
+    property TableColumn column: null
     property bool accented: false // On the accent color.
 
+    readonly property color ink: accented ? (column?.secondary ? GlassTheme.accentSecondaryLabel : GlassTheme.accentLabel)
+        : !enabled ? GlassTheme.disabledLabel : column?.secondary ? GlassTheme.secondaryLabel : GlassTheme.label
     property alias text: label.text
     property alias label: label
     property alias leading: before.data
@@ -17,16 +19,17 @@ Item {
 
     Row {
         id: before
+        x: root.column?.alignRight ? root.width - after.width - label.width - width : 0
         height: parent.height
         rightPadding: width > 0 ? 6 * GlassTheme.unit : 0
     }
     Label {
         id: label
-        x: before.width
+        x: before.x + before.width
         width: Math.min(implicitWidth, root.width - before.width - after.width)
         height: parent.height
-        text: String(root.entry?.[root.role] ?? "")
-        color: root.accented ? "white" : enabled ? GlassTheme.label : GlassTheme.disabledLabel
+        text: String(root.entry?.[root.column?.role] ?? "")
+        color: root.ink
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }

@@ -253,7 +253,7 @@ FocusScope {
                             width: Math.min(implicitWidth, Math.max(0, command.width - command.label.implicitWidth))
                             visible: text !== ""
                             text: command.entry?.arguments ?? ""
-                            color: command.accented ? Qt.rgba(1, 1, 1, 0.75) : GlassTheme.secondaryLabel
+                            color: command.accented ? GlassTheme.accentSecondaryLabel : GlassTheme.secondaryLabel
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
                         }

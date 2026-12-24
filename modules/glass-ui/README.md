@@ -45,6 +45,7 @@ Glass {                      // 玻璃放在它外面、上面
 - `backdrop`：给了就是这块背景上的玻璃。不给时，按钮和气泡是普通的底色，菜单在单独的窗口里弹出。
 - `Alert` 的 `attached`：只和所在窗口有关的提问设成 `true`，它像 `Sheet` 一样出现在窗口正中，窗口变淡；不设就是关系到整个程序的那种，直接弹出来。
 - `Slider` 总是边拖边改 `value`，正按着时 `held` 为真；`Switch` 松开才改 `checked`。模板的 `live`、`snapMode`、`pressed` 和 `position` 在用鼠标拖动时不起作用。
+- `Table` 自己只管选中一行（`currentIndex`）。能选多行的由模型保管：`selectedRole` 写模型里哪个角色表示选中，再按 `selectionRequested` 去改。排序、按字母查找（`findsTyped`）、拖出去（`draggable`）也是这样，表格只告诉用户要什么。
 - `highlighted` 的按钮是回车会按下的那个，`destructive` 表示会删东西。
 
 按钮、工具按钮和菜单项的 `icon.name`（也可以来自 `Action`）写图标的名字，按含义起，都在 [`SymbolSet`](src/controls/SymbolSet.qml) 里。图标是随模块带的 Phosphor 字体，和 SF Symbols 最像，一样有线条和实心两套；要加图标就在那里加一行，编码从它的 [图标页](https://phosphoricons.com) 查。

@@ -58,6 +58,7 @@ private slots:
     void dragAfterClicksInARowGoesByWordsAndParagraphs();
     void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
     void tableSelectsActivatesAndSorts();
+    void tableLeavesTheSelectionToItsModel();
     void linesOfTheTableChangeTheWidthsBesideThem();
 
 private:
@@ -831,6 +832,56 @@ void ControlsTest::tableSelectsActivatesAndSorts()
     click(at(showing(table, "Name"), 0.5));
     click(at(showing(table, "Size"), 0.5));
     QCOMPARE(log(), "name true;size false;");
+}
+
+// Several rows are selected as in a file manager: a press on one of them must
+// not lose the others, as they may be about to be dragged.
+void ControlsTest::tableLeavesTheSelectionToItsModel()
+{
+    load(R"(
+        Table {
+            objectName: "table"
+            width: 400; height: 300
+            property string log
+            columns: TableColumn { role: "name"; fills: true }
+            model: ["a", "b", "c", "d"].map((name, index) => ({ name: name, chosen: index === 1 || index === 2 }))
+            selectedRole: "chosen"
+            draggable: true
+            findsTyped: true
+            onSelectionRequested: (index, modifiers) => log += index + (modifiers === Qt.ShiftModifier ? "+shift" : modifiers === Qt.ControlModifier ? "+ctrl" : "") + ";"
+            onDragStarted: index => log += "drag " + index + ";"
+            onTyped: text => log += text + ";"
+        })");
+    auto* table = item("table");
+    const auto log = [&] {
+        const auto text = table->property("log").toString();
+        table->setProperty("log", "");
+        return text;
+    };
+    const auto row = [&](const char* name) { return at(showing(table, QLatin1String(name)), 0.5); };
+    click(row("a"));
+    QCOMPARE(log(), "0;");
+    QTest::mouseClick(view_.get(), Qt::LeftButton, Qt::ControlModifier, row("d"));
+    QTest::mouseClick(view_.get(), Qt::LeftButton, Qt::ShiftModifier, row("c"));
+    QCOMPARE(log(), "3+ctrl;2+shift;");
+
+    press(row("b"));
+    QCOMPARE(log(), QString());
+    release(row("b"));
+    QCOMPARE(log(), "1;");
+    press(row("b"));
+    move(row("b") + QPoint(40, 0));
+    move(row("b") + QPoint(80, 0));
+    release(row("b") + QPoint(80, 0));
+    QCOMPARE(log(), "drag 1;");
+    QTest::mouseClick(view_.get(), Qt::RightButton, {}, row("c"));
+    QCOMPARE(log(), QString());
+
+    click({200, 280}); // Below the rows.
+    QCOMPARE(log(), "-1;");
+    key(Qt::Key_C);
+    key(Qt::Key_Space);
+    QCOMPARE(log(), "c;c ;");
 }
 
 void ControlsTest::linesOfTheTableChangeTheWidthsBesideThem()

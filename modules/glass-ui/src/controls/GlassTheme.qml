@@ -43,6 +43,7 @@ QtObject {
     readonly property color glassLabel: ink(1) // on glass that lies over anything
     readonly property color inactiveGlassLabel: ink(0.36)
     readonly property color accentLabel: "white"
+    readonly property color accentSecondaryLabel: Qt.rgba(1, 1, 1, 0.75)
     readonly property color destructive: dark ? "#ff4245" : "#ff383c"
     readonly property color window: dark ? "#1e1f24" : "#ffffff"
     readonly property color separator: ink(0.1)
