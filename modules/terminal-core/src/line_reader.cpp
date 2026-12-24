@@ -14,7 +14,8 @@ GhosttyPoint pointAt(int column, qint64 row)
     return point;
 }
 
-QByteArray formatted(GhosttyTerminal terminal, const GhosttySelection& selection, GhosttyFormatterFormat format)
+template<typename Text>
+Text formatted(GhosttyTerminal terminal, const GhosttySelection& selection, GhosttyFormatterFormat format, Text (*made)(QByteArrayView))
 {
     using FormatterHandle = UniqueHandle<GhosttyFormatter, ghostty_formatter_free>;
     const auto formatter = create<FormatterHandle>([terminal](const GhosttyAllocator* allocator, GhosttyFormatter* out) {
@@ -31,7 +32,7 @@ QByteArray formatted(GhosttyTerminal terminal, const GhosttySelection& selection
     size_t length = 0;
     if (ghostty_formatter_format_alloc(formatter.get(), nullptr, &bytes, &length) != GHOSTTY_SUCCESS)
         return {};
-    const QByteArray text(reinterpret_cast<const char*>(bytes), qsizetype(length));
+    const Text text = made({bytes, qsizetype(length)});
     ghostty_free(nullptr, bytes, length);
     return text;
 }
@@ -40,12 +41,12 @@ QByteArray formatted(GhosttyTerminal terminal, const GhosttySelection& selection
 
 QString textOf(GhosttyTerminal terminal, const GhosttySelection& selection)
 {
-    return QString::fromUtf8(formatted(terminal, selection, GHOSTTY_FORMATTER_FORMAT_PLAIN));
+    return formatted<QString>(terminal, selection, GHOSTTY_FORMATTER_FORMAT_PLAIN, [](QByteArrayView text) { return QString::fromUtf8(text); });
 }
 
 QByteArray styledTextOf(GhosttyTerminal terminal, const GhosttySelection& selection)
 {
-    return formatted(terminal, selection, GHOSTTY_FORMATTER_FORMAT_VT);
+    return formatted<QByteArray>(terminal, selection, GHOSTTY_FORMATTER_FORMAT_VT, [](QByteArrayView text) { return text.toByteArray(); });
 }
 
 LineReader::LineReader(GhosttyTerminal terminal)
