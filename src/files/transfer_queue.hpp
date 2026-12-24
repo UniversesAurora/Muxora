@@ -107,6 +107,8 @@ private:
         bool named = false; // or this is its whole name.
         quint64 size = 0; // Of a file, as counted.
         QString error;
+        bool listed = false; // See FileCopy::Options; only until the first try.
+        bool newDirectory = false;
     };
     struct Item;
     struct Work;

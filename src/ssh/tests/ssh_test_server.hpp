@@ -27,6 +27,7 @@ public:
         int shells = 0; // On one connection at a time; none: as many as there are.
         QString files; // The directory that its files are in; none: no SFTP.
         bool posixRename = false;
+        std::atomic<int>* requests = nullptr;
     };
 
     // The host key file is made when it is missing.

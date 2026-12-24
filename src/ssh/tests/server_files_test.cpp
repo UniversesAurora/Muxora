@@ -1,6 +1,8 @@
+#include "files/file_copy.hpp"
 #include "ssh/server_files.hpp"
 #include "ssh_test_server.hpp"
 
+#include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
 #include <thread>
@@ -48,6 +50,35 @@ private slots:
         QCOMPARE(place_->openForTransfer({}, &error_), one);
         QCOMPARE(place_->openForTransfer({}, &error_), one);
         QCOMPARE(asked_, 1);
+    }
+
+    void copiesSmallFileWithItsModeAndTime()
+    {
+        SshTestServer::Accepts accepts{"secret"};
+        accepts.requests = &requests_;
+        start(accepts);
+        const auto files = place_->openForTransfer({}, &error_);
+        QVERIFY2(files, qPrintable(error_.text));
+        FileCopy copy{{"/source"}, {"/copy"}};
+        QFile source(directory_->filePath(u"source"_s));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        QCOMPARE(source.write("abc"), 3);
+        source.close();
+        constexpr qint64 time = 1'600'000'000;
+        QVERIFY(files->setPermissions(copy.from, 0750, &error_));
+        QVERIFY(files->setModified(copy.from, time, &error_));
+        requests_ = 0;
+        QCOMPARE(copy.run(*files, *files, {}, {}, &error_), FileCopy::Result::Done);
+        // STAT, LSTAT, two OPENs, READ, WRITE, FSTAT, two CLOSEs, SETSTAT, and
+        // LSTAT before the RENAME, as not every server refuses to replace.
+        QVERIFY(requests_.load() <= 12);
+        const auto info = files->stat(copy.to, true, &error_);
+        QVERIFY(info);
+        QCOMPARE(info->permissions.value_or(0), 0750u);
+        QCOMPARE(info->modified.value_or(0), time);
+        QFile target(directory_->filePath(u"copy"_s));
+        QVERIFY(target.open(QIODevice::ReadOnly));
+        QCOMPARE(target.readAll(), "abc");
     }
 
     void asksOnceForAllWhoWait()
@@ -129,6 +160,7 @@ private:
     }
 
     std::unique_ptr<QTemporaryDir> directory_;
+    std::atomic<int> requests_ = 0;
     std::unique_ptr<SshTestServer> server_;
     std::unique_ptr<ServerFiles> place_;
     FileError error_;

@@ -102,6 +102,44 @@ private slots:
         QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
     }
 
+    void stoppedSmallFileIsNotPublished()
+    {
+        put(u"from/a"_s, content_.first(90'000));
+        FileCopy copy = copyOf("a");
+        copy.sourceInfo = files_.stat(copy.from, true, &error_);
+        QVERIFY(copy.sourceInfo);
+        std::stop_source stop;
+        FileCopy::Options options;
+        options.listed = true;
+        options.newDirectory = true;
+        options.progress = [&](quint64 done, quint64 size) {
+            if (done && done < size)
+                stop.request_stop();
+        };
+        QCOMPARE(copy.run(files_, files_, options, stop.get_token(), &error_), Result::Stopped);
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/a"_s)));
+    }
+
+    void asksWhenAFileAppearsInANewFolder()
+    {
+        put(u"from/a"_s, "new");
+        FileCopy copy = copyOf("a");
+        copy.sourceInfo = files_.stat(copy.from, true, &error_);
+        QVERIFY(copy.sourceInfo);
+        FileCopy::Options options;
+        options.listed = true;
+        options.newDirectory = true;
+        options.progress = [&](quint64 done, quint64) {
+            if (!done)
+                put(u"to/a"_s, "other");
+        };
+        QCOMPARE(copy.run(files_, files_, options, {}, &error_), Result::Exists);
+        QVERIFY(copy.targetInfo);
+        QCOMPARE(copy.targetInfo->size, 5);
+        QCOMPARE(get(u"to/a"_s), "other");
+        QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
+    }
+
     void startsOverWhenTheSourceIsAnother()
     {
         put(u"from/a"_s, content_);

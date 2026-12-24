@@ -141,6 +141,8 @@ private:
             if (!work.task.named)
                 copy.to = copy.to.child(target->nameFor(copy.from.name()));
             if (work.task.kind == Task::Kind::File) {
+                copy.sourceInfo = info;
+                work.task.listed = true;
                 const std::scoped_lock lock(queue_.mutex_);
                 ++item.allFiles;
                 item.allBytes += info->size;
@@ -158,7 +160,8 @@ private:
             *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "A folder cannot be copied into itself.")};
             return FileCopy::Result::Failed;
         }
-        if (!target.makeDirectory(folder.to, error)) {
+        const bool created = target.makeDirectory(folder.to, error);
+        if (!created) {
             if (error->kind != FileError::Kind::Exists)
                 return FileCopy::Result::Failed;
             const FileError exists = *error;
@@ -177,6 +180,10 @@ private:
                 task.copy.from = folder.from.child(info.name);
                 task.copy.to = folder.to.child(target.nameFor(info.name));
                 task.size = info.kind == FileInfo::Kind::File ? info.size : 0;
+                task.listed = info.kind == FileInfo::Kind::File && info.size > 0 && info.modified; // Not every server says it all.
+                if (task.listed)
+                    task.copy.sourceInfo = info;
+                task.newDirectory = created;
                 work.found.push_back(std::move(task));
             }
             return !work.stop.stop_requested();
@@ -191,6 +198,8 @@ private:
     {
         Item& item = *work.item;
         FileCopy::Options options;
+        options.listed = std::exchange(work.task.listed, false);
+        options.newDirectory = std::exchange(work.task.newDirectory, false);
         options.keepTimes = item.keepTimes;
         options.moves = [&](qint64 bytes) {
             if (item.target->isServer())

@@ -144,6 +144,8 @@ private:
 
     void answer(sftp_client_message msg)
     {
+        if (accepts_.requests)
+            ++*accepts_.requests;
         using Error = FileError::Kind;
         FileError error;
         const auto status = [msg](uint32_t value, const char* text = "") { return sftp_reply_status(msg, value, text); };

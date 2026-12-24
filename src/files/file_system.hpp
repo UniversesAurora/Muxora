@@ -53,6 +53,9 @@ struct FileError {
 class FileReader {
 public:
     virtual ~FileReader() = default;
+    // Nothing is asked for from there on; the caller sees to it that the size
+    // is still that.
+    std::optional<quint64> expectedEnd;
     // Fills as much as it has, at least one byte. 0 at the end, -1 for an error.
     virtual qint64 read(std::span<char> to, FileError* error) = 0;
     // Of the file that is open, now.
@@ -112,6 +115,15 @@ public:
     }
     virtual bool setPermissions(const FilePath& path, quint32 permissions, FileError* error) = 0;
     virtual bool setModified(const FilePath& path, qint64 seconds, FileError* error) = 0;
+    // Both, as far as it may be done.
+    virtual void keepAttributes(const FilePath& path, std::optional<quint32> permissions, std::optional<qint64> modified)
+    {
+        FileError ignored;
+        if (permissions)
+            setPermissions(path, *permissions, &ignored);
+        if (modified)
+            setModified(path, *modified, &ignored);
+    }
     virtual std::optional<quint64> freeSpace(const FilePath& directory, FileError* error) = 0;
 
     // Whoever waits gets an error soon, and it is of no use any more.

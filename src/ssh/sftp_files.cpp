@@ -255,7 +255,7 @@ private:
         const Session::Turn turn(session);
         // More with each block, so that a small file takes few.
         for (size_t added = 0; added < 2 && requests_.size() < blocksUnderWay && !end_
-                               && (session.reads < readsUnderWay || requests_.empty()); ++added) {
+                               && (!expectedEnd || next_ < *expectedEnd) && (session.reads < readsUnderWay || requests_.empty()); ++added) {
             sftp_seek64(handle_.file, next_);
             sftp_aio aio = nullptr;
             const ssize_t size = session.ready() ? sftp_aio_begin_read(handle_.file, blockSize, &aio) : SSH_ERROR;
@@ -597,6 +597,20 @@ bool SftpFiles::remove(const FilePath& path, bool directory, FileError* error)
 bool SftpFiles::setPermissions(const FilePath& path, quint32 permissions, FileError* error)
 {
     return session_->ask([&] { return sftp_chmod(session_->sftp, path.bytes.constData(), mode_t(permissions)); }, error);
+}
+
+void SftpFiles::keepAttributes(const FilePath& path, std::optional<quint32> permissions, std::optional<qint64> modified)
+{
+    if (permissions && modified) {
+        sftp_attributes_struct attributes{};
+        attributes.flags = SSH_FILEXFER_ATTR_PERMISSIONS | SSH_FILEXFER_ATTR_ACMODTIME;
+        attributes.permissions = *permissions;
+        attributes.atime = attributes.mtime = quint32(*modified);
+        FileError ignored;
+        if (session_->ask([&] { return sftp_setstat(session_->sftp, path.bytes.constData(), &attributes); }, &ignored))
+            return;
+    }
+    FileSystem::keepAttributes(path, permissions, modified);
 }
 
 bool SftpFiles::setModified(const FilePath& path, qint64 seconds, FileError* error)

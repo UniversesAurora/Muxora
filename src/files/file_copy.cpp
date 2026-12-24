@@ -6,6 +6,9 @@ namespace muxora {
 namespace {
 
 constexpr qsizetype bufferSize = 64 * 1024;
+// Up to there it is cheaper to send one again than to look first whether there
+// is something with its name. WinSCP draws the line for its .filepart here.
+constexpr quint64 smallFile = 100 * 1024;
 constexpr qsizetype longestName = 255; // Bytes, nearly everywhere.
 
 bool unchanged(const FileInfo& before, const FileInfo& after)
@@ -32,12 +35,26 @@ std::optional<FilePath> freeName(FileSystem& files, const FilePath& path, FileEr
 
 FileCopy::Result FileCopy::run(FileSystem& source, FileSystem& target, const Options& options, const std::stop_token& stop, FileError* error)
 {
-    sourceInfo = source.stat(from, true, error);
+    bool inPlace = partPath().name().size() > longestName;
+    if (options.listed && options.newDirectory && !part && !inPlace && sourceInfo->size < smallFile) {
+        targetInfo.reset();
+        const Result result = move(source, target, false, options, stop, error);
+        if (result != Result::Exists)
+            return result;
+        if (!target.remove(partPath(), false, error))
+            return Result::Failed;
+        part.reset();
+    }
+    targetInfo = target.stat(to, false, error);
+    if (!targetInfo && error->kind != FileError::Kind::NotFound)
+        return Result::Failed;
+    // An old listing must not decide whether to skip or overwrite a file.
+    if (!options.listed || targetInfo || inPlace)
+        sourceInfo = source.stat(from, true, error);
     if (!sourceInfo)
         return Result::Failed;
     if (sourceInfo->kind != FileInfo::Kind::File)
         return Result::Skipped;
-    bool inPlace = partPath().name().size() > longestName;
     if (const Result result = settle(target, &inPlace, error); result != Result::Done)
         return result;
     return move(source, target, inPlace, options, stop, error);
@@ -46,9 +63,8 @@ FileCopy::Result FileCopy::run(FileSystem& source, FileSystem& target, const Opt
 // Whether and where to write. Done: go on.
 FileCopy::Result FileCopy::settle(FileSystem& target, bool* inPlace, FileError* error)
 {
-    targetInfo = target.stat(to, false, error);
     if (!targetInfo)
-        return error->kind == FileError::Kind::NotFound ? Result::Done : Result::Failed;
+        return Result::Done;
     if (targetInfo->kind == FileInfo::Kind::Directory || targetInfo->leadsToDirectory) {
         *error = {FileError::Kind::Exists, QCoreApplication::translate("Muxora", "There is a folder with this name.")};
         return Result::Failed;
@@ -112,8 +128,14 @@ FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inP
     const std::unique_ptr<FileReader> reader = source.read(from, done, error);
     if (!reader)
         return Result::Failed;
+    // Those of /proc say that they are empty, and are not.
+    if (sourceInfo->size > 0)
+        reader->expectedEnd = sourceInfo->size;
     if (!writer && !inPlace) {
-        writer = target.write(partPath(), FileSystem::Open::Replace, 0, error);
+        // Nothing is left there from before: it could only be another one of these,
+        // whose name is the same for this system.
+        const auto open = options.newDirectory && !part ? FileSystem::Open::New : FileSystem::Open::Replace;
+        writer = target.write(partPath(), open, 0, error);
         if (writer && targetInfo && targetInfo->user) {
             const std::optional<FileInfo> mine = writer->info(error);
             if (!mine)
@@ -171,14 +193,8 @@ FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inP
 
     const FilePath& written = inPlace ? to : partPath();
     // Not everyone who may write a file may do this, and the content is there.
-    FileError none;
-    if (!inPlace) {
-        const std::optional<quint32> permissions = targetInfo ? targetInfo->permissions : sourceInfo->permissions;
-        if (permissions)
-            target.setPermissions(written, *permissions, &none);
-    }
-    if (options.keepTimes && sourceInfo->modified)
-        target.setModified(written, *sourceInfo->modified, &none);
+    const auto permissions = targetInfo ? targetInfo->permissions : sourceInfo->permissions;
+    target.keepAttributes(written, inPlace ? std::nullopt : permissions, options.keepTimes ? sourceInfo->modified : std::nullopt);
     if (!inPlace && !putInPlace(target, error))
         return !targetInfo && error->kind == FileError::Kind::Exists ? Result::Exists : Result::Failed;
     part.reset();

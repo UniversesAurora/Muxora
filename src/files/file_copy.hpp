@@ -34,6 +34,8 @@ struct FileCopy {
     };
     struct Options {
         bool keepTimes = true;
+        bool listed = false;       // sourceInfo has just been read with its folder.
+        bool newDirectory = false; // The one it goes into has just been made.
         // Before that many bytes go on their way; may wait.
         std::function<void(qint64)> moves = [](qint64) {};
         std::function<void(quint64 done, quint64 size)> progress = [](quint64, quint64) {};
