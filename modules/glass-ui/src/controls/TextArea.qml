@@ -60,7 +60,7 @@ T.Control {
                 visible: !edit.length && !edit.preeditText
                 text: edit.placeholderText
                 font: edit.font
-                color: GlassTheme.tertiaryLabel
+                color: GlassTheme.secondaryLabel
                 wrapMode: Text.Wrap
             }
         }

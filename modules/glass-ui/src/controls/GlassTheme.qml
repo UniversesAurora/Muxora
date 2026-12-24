@@ -27,13 +27,17 @@ QtObject {
         return Qt.font({ family: fontFamily, pixelSize: bySize(size, 9, 11, 13, 13) })
     }
     function heightOf(size: int): real { return bySize(size, 16, 20, 24, 28) }
-    // Of buttons and fields; the large ones are capsules.
+    // Of buttons and all that looks like one; the large ones are capsules.
     function radiusOf(size: int): real { return bySize(size, 4, 5, 6, 14) }
+    // Of what has a value in it.
+    function fieldRadiusOf(size: int): real { return bySize(size, 4, 5, 6, 7) }
 
     readonly property color label: ink(0.847)
     readonly property color secondaryLabel: ink(0.498)
     readonly property color tertiaryLabel: ink(0.259)
     readonly property color disabledLabel: ink(0.25)
+    readonly property color glassLabel: ink(1) // on glass that lies over anything
+    readonly property color inactiveGlassLabel: ink(0.36)
     readonly property color accentLabel: "white"
     readonly property color destructive: dark ? "#ff4245" : "#ff383c"
     readonly property color window: dark ? "#1e1f24" : "#ffffff"
@@ -47,10 +51,11 @@ QtObject {
     readonly property color glassHover: dark ? Qt.rgba(1, 1, 1, 0.0765) : Qt.rgba(0, 0, 0, 0.097)
 
     readonly property color accentFill: Qt.tint(accent, ink(0.0245))
-    readonly property color inactiveSwitch: dark ? "#414244" : "#d3d3d3"
-    readonly property color inactiveSlider: dark ? "#535357" : "#c5c5c5"
-    readonly property color inactiveSegment: dark ? "#4a4b50" : "#cfcfcf"
-    readonly property color inactiveCheck: dark ? "#535456" : "#c1c1c1"
+    // Instead of the accent in windows that are not active. What lies on
+    // them is drawn as a label then, no longer white.
+    readonly property color inactiveFill: ink(0.145)
+    readonly property color inactiveSegment: ink(0.131)
+    readonly property color inactiveProgress: "#aaaaaa"
 
     readonly property color field: dark ? Qt.rgba(0.0863, 0.0863, 0.0863, 0.85) : Qt.rgba(1, 1, 1, 0.85)
     readonly property color fieldBorder: dark ? Qt.rgba(1, 1, 1, 0.0471) : Qt.rgba(0, 0, 0, 0.0784)

@@ -10,7 +10,8 @@ T.ProgressBar {
     background: RoundRect {
         radius: height / 2
         color: GlassTheme.ink(0.06)
-        borderWidth: 1
+        // One pixel of the screen.
+        borderWidth: 1 / Screen.devicePixelRatio
         borderColor: GlassTheme.ink(0.07)
     }
     contentItem: Item {
@@ -24,7 +25,7 @@ T.ProgressBar {
             width: Math.max(height, length)
             height: parent.height
             radius: height / 2
-            color: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveSlider
+            color: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveProgress
             SequentialAnimation on sweep {
                 running: control.indeterminate && control.visible
                 loops: Animation.Infinite

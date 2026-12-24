@@ -64,8 +64,13 @@ T.Popup {
             id: column
             width: parent.width
             Label {
-                x: 4
-                width: parent.width - 8
+                id: heading
+                // A few words stand in the middle, anything longer reads
+                // from the left.
+                horizontalAlignment: lineCount < 2 && message.lineCount < 2 && fieldColumn.implicitHeight === 0
+                    ? Text.AlignHCenter : Text.AlignLeft
+                x: 6
+                width: parent.width - 12
                 text: control.title
                 font.weight: Font.Bold
                 wrapMode: Text.Wrap
@@ -73,8 +78,9 @@ T.Popup {
             Item { width: 1; height: message.visible ? 10 : 0 }
             Label {
                 id: message
-                x: 4
-                width: parent.width - 8
+                horizontalAlignment: heading.horizontalAlignment
+                x: 6
+                width: parent.width - 12
                 visible: text.length > 0
                 text: control.message
                 wrapMode: Text.Wrap
@@ -82,8 +88,8 @@ T.Popup {
             Item { width: 1; height: fieldColumn.implicitHeight > 0 ? 12 : 0 }
             Column {
                 id: fieldColumn
-                x: 4
-                width: parent.width - 8
+                x: 6
+                width: parent.width - 12
                 spacing: 8
             }
             Item { width: 1; height: 16 }

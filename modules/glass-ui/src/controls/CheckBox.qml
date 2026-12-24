@@ -8,6 +8,7 @@ T.CheckBox {
     property int controlSize: GlassTheme.Regular
     readonly property real boxSize: GlassTheme.bySize(controlSize, 12, 14, 16, 18)
     readonly property bool marked: checkState !== Qt.Unchecked
+    readonly property color markColor: !enabled ? GlassTheme.disabledLabel : Window.active ? "white" : GlassTheme.label
 
     font: GlassTheme.fontOf(controlSize)
     spacing: 6
@@ -22,9 +23,9 @@ T.CheckBox {
             id: box
             anchors.fill: parent
             opacity: control.enabled ? 1 : GlassTheme.disabledFill
-            radius: GlassTheme.bySize(control.controlSize, 3.5, 4.5, 5.5, 6.5)
+            radius: GlassTheme.bySize(control.controlSize, 3.5, 4.6, 5.2, 6.5)
             color: !control.marked ? GlassTheme.trackFill
-                 : control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveCheck
+                 : control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
             RoundRect {
                 anchors.fill: parent
                 visible: control.down
@@ -36,10 +37,11 @@ T.CheckBox {
             anchors.centerIn: parent
             anchors.alignWhenCentered: false
             visible: control.checkState === Qt.Checked
-            width: control.boxSize * 0.5
-            height: control.boxSize * 0.47
-            thickness: control.boxSize / 8
-            color: control.enabled ? "white" : GlassTheme.disabledLabel
+            anchors.verticalCenterOffset: control.boxSize / 64
+            width: control.boxSize * 0.47
+            height: control.boxSize * 0.44
+            thickness: control.boxSize / 7
+            color: control.markColor
             path: "M 0 0.58 L 0.34 1 L 1 0"
         }
         RoundRect {
@@ -49,7 +51,7 @@ T.CheckBox {
             width: control.boxSize * 0.41
             height: control.boxSize / 8
             radius: height / 2
-            color: control.enabled ? "white" : GlassTheme.disabledLabel
+            color: control.markColor
         }
         FocusRing {
             shown: control.visualFocus

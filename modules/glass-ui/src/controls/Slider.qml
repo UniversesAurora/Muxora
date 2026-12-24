@@ -78,7 +78,7 @@ T.Slider {
                 height: 6
                 radius: 3
                 visible: control.enabled
-                color: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveSlider
+                color: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
                 RoundRect {
                     anchors.fill: parent
                     visible: knob.lift > 0

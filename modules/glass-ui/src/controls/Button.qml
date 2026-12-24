@@ -27,7 +27,8 @@ T.Button {
         button: control
         color: !control.enabled ? GlassTheme.disabledLabel
              : control.accented ? GlassTheme.accentLabel
-             : control.destructive ? GlassTheme.destructive : GlassTheme.label
+             : control.backdrop && !control.Window.active ? GlassTheme.inactiveGlassLabel
+             : control.destructive ? GlassTheme.destructive : control.backdrop ? GlassTheme.glassLabel : GlassTheme.label
     }
 
     background: Item {

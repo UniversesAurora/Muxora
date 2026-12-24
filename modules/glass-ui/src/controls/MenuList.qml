@@ -7,6 +7,7 @@ ListView {
     id: root
     // Not while the menu goes away: it must not take another click then.
     required property bool open
+    property real titleColumn: 11
 
     implicitHeight: contentHeight
     interactive: contentHeight > height

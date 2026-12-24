@@ -6,10 +6,10 @@ import GlassUi
 T.Switch {
     id: control
     property int controlSize: GlassTheme.Regular
-    readonly property real trackWidth: GlassTheme.bySize(controlSize, 36, 44, 54, 54)
-    readonly property real trackHeight: GlassTheme.bySize(controlSize, 16, 20, 24, 24)
-    readonly property real knobWidth: GlassTheme.bySize(controlSize, 21, 26, 32, 32)
-    readonly property real knobHeight: GlassTheme.bySize(controlSize, 13, 16, 20, 20)
+    readonly property real trackWidth: GlassTheme.bySize(controlSize, 36, 44, 54, 64)
+    readonly property real trackHeight: GlassTheme.bySize(controlSize, 16, 20, 24, 28)
+    readonly property real knobWidth: GlassTheme.bySize(controlSize, 21, 26, 32, 38)
+    readonly property real knobHeight: GlassTheme.bySize(controlSize, 13, 16, 20, 24)
     // The side the knob is on, or was dragged to.
     readonly property bool atEnd: position > 0.5
 
@@ -65,9 +65,13 @@ T.Switch {
                 height: control.trackHeight
                 radius: height / 2
                 opacity: control.enabled ? 1 : GlassTheme.disabledFill
-                color: !control.atEnd ? GlassTheme.trackFill
-                     : control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveSwitch
-                Behavior on color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                // Fades when switched, but not when the window becomes active.
+                property real on: control.atEnd ? 1 : 0
+                readonly property color onColor: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
+                readonly property color offColor: GlassTheme.trackFill
+                function between(channel: string): real { return offColor[channel] + (onColor[channel] - offColor[channel]) * on }
+                color: Qt.rgba(between("r"), between("g"), between("b"), between("a"))
+                Behavior on on { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                 RoundRect {
                     anchors.fill: parent
                     visible: lens.shownLift > 0

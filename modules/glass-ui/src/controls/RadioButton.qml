@@ -20,7 +20,7 @@ T.RadioButton {
         radius: height / 2
         opacity: control.enabled ? 1 : GlassTheme.disabledFill
         color: !control.checked ? GlassTheme.trackFill
-             : control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveCheck
+             : control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
         RoundRect {
             anchors.fill: parent
             visible: control.down
@@ -34,7 +34,7 @@ T.RadioButton {
             width: control.controlSize === GlassTheme.Mini ? 4 : 5
             height: width
             radius: width / 2
-            color: "white"
+            color: control.Window.active ? "white" : GlassTheme.label
         }
         FocusRing {
             shown: control.visualFocus

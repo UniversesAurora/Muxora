@@ -5,7 +5,7 @@ import QtQuick.Templates as T
 T.TextField {
     id: control
     property int controlSize: GlassTheme.Regular
-    property real cornerRadius: Math.min(height / 2, GlassTheme.radiusOf(controlSize))
+    property real cornerRadius: Math.min(height / 2, GlassTheme.fieldRadiusOf(controlSize))
 
     font: GlassTheme.fontOf(controlSize)
     implicitWidth: 160
@@ -15,7 +15,7 @@ T.TextField {
     rightPadding: 7
     verticalAlignment: TextInput.AlignVCenter
     color: enabled ? GlassTheme.label : GlassTheme.disabledLabel
-    placeholderTextColor: GlassTheme.tertiaryLabel
+    placeholderTextColor: GlassTheme.secondaryLabel
     selectionColor: activeFocus ? GlassTheme.selectedText : GlassTheme.inactiveSelection
     selectedTextColor: color
     T.ContextMenu.menu: TextMenu { editor: control }

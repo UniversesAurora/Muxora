@@ -12,11 +12,21 @@ T.Menu {
             if (itemAt(index)?.checkable) return true
         return false
     }
-    // The same for a symbol.
-    readonly property bool symbolColumn: {
-        for (let index = 0; index < count; ++index)
-            if (itemAt(index)?.icon?.name) return true
-        return false
+    // For a symbol only those do that stand together with an item that has one,
+    // without a separator between them.
+    readonly property list<Item> besideSymbols: {
+        const result = []
+        let section = []
+        for (let index = 0; index <= count; ++index) {
+            const item = itemAt(index)
+            if (item && !(item instanceof T.MenuSeparator)) {
+                section.push(item)
+                continue
+            }
+            if (section.some(other => other.icon?.name)) result.push(...section)
+            section = []
+        }
+        return result
     }
     // The item just chosen, which blinks before the menu fades.
     property Item chosen: null
@@ -32,6 +42,7 @@ T.Menu {
 
     contentItem: MenuList {
         open: control.opened
+        titleColumn: control.checkColumn ? 25 : 11
         opacity: panel.ready ? 1 : 0
         implicitWidth: {
             let widest = 0

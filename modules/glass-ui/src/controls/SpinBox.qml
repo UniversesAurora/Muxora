@@ -42,16 +42,24 @@ T.SpinBox {
             width: parent.width - stepper.width - 4
             height: parent.height
             field: control
-            cornerRadius: GlassTheme.radiusOf(control.controlSize)
+            cornerRadius: GlassTheme.fieldRadiusOf(control.controlSize)
         }
         RoundRect {
             id: stepper
             anchors.right: parent.right
-            width: GlassTheme.bySize(control.controlSize, 14, 17, 20, 20)
+            width: GlassTheme.bySize(control.controlSize, 13, 17, 20, 23)
             height: parent.height
-            radius: GlassTheme.radiusOf(control.controlSize)
+            radius: GlassTheme.fieldRadiusOf(control.controlSize)
             color: GlassTheme.fill
             opacity: control.enabled ? 1 : GlassTheme.disabledFill
+            RoundRect {
+                anchors.centerIn: parent
+                anchors.alignWhenCentered: false
+                width: parent.width * 0.7
+                height: 1
+                radius: 0.5
+                color: GlassTheme.ink(0.136)
+            }
         }
     }
     component Half: Item {
