@@ -2,6 +2,7 @@
 // here may copy: the clipboard is the user's.
 #include "compare_page.hpp"
 #include "files_setup.hpp"
+#include "page_items.hpp"
 
 #include "../../files/local_files.hpp"
 #include "../../ssh/tests/ssh_test_server.hpp"
@@ -51,7 +52,7 @@ private slots:
     {
         const TabId tab = show(LocalPlace::localId, u"here"_s);
         QTRY_VERIFY(file(tab, u"b.txt"_s));
-        auto* address = item(content(tab), u"FilesAddress"_s);
+        auto* address = itemNamed(content(tab), u"FilesAddress"_s);
         QVERIFY(address);
         click(tab, u"FilesUp"_s);
         QTRY_VERIFY(file(tab, u"here"_s));
@@ -79,9 +80,9 @@ private slots:
         QTRY_VERIFY(file(tab, u"b.txt"_s));
 
         const TabId transfers = manager_->addTab(window_, {u"Transfers"_s, u"transfers"_s, {}});
-        QTRY_COMPARE(item(content(transfers), u"TransfersList"_s)->property("count").toInt(), 3);
+        QTRY_COMPARE(itemNamed(content(transfers), u"TransfersList"_s)->property("count").toInt(), 3);
         click(transfers, u"TransfersRemoveDone"_s);
-        QTRY_COMPARE(item(content(transfers), u"TransfersList"_s)->property("count").toInt(), 0);
+        QTRY_COMPARE(itemNamed(content(transfers), u"TransfersList"_s)->property("count").toInt(), 0);
     }
 
     void asksWhatToDoWithFilesThatExist()
@@ -196,7 +197,7 @@ private slots:
         QVERIFY(manager_->execute(u"files.toggleOther"_s));
         page(tab)->setPlace(1, u"box"_s);
         answer(); // Nothing is connected to it any more.
-        QTRY_VERIFY(item(content(tab), u"FilesRight"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesRight"_s));
         QTRY_COMPARE(page(tab)->right()->rowCount(), 2);
         page(tab)->setActive(0);
         QTRY_COMPARE(rows(tab), 1);
@@ -225,7 +226,7 @@ private slots:
         QVERIFY(tab != files);
         auto* comparison = content(tab)->property("comparison").value<ComparePage*>();
         QVERIFY(comparison);
-        QTRY_VERIFY(item(content(tab), u"CompareStart"_s)->width() > 0);
+        QTRY_VERIFY(itemNamed(content(tab), u"CompareStart"_s)->width() > 0);
         click(tab, u"CompareRemoveExtra"_s);
         click(tab, u"CompareStart"_s);
         QTRY_COMPARE(comparison->rowCount(), 3); // a.txt, b.txt, docs
@@ -279,7 +280,7 @@ private:
         const TabId tab = manager_->addTab(window_, {u"Files"_s, u"files"_s,
             FilesPage::stateFor(place, folder.isEmpty() ? FilePath() : LocalFiles::path(directory_->filePath(folder)))});
         [&] { QVERIFY(QTest::qWaitForWindowActive(window())); }();
-        item(content(tab), u"FilesList"_s)->forceActiveFocus();
+        itemNamed(content(tab), u"FilesList"_s)->forceActiveFocus();
         return tab;
     }
     TabId showServer()
@@ -288,7 +289,7 @@ private:
         answer();
         [&] { QTRY_VERIFY(file(tab, u"a.txt"_s)); }();
         window()->requestActivate();
-        item(content(tab), u"FilesList"_s)->forceActiveFocus();
+        itemNamed(content(tab), u"FilesList"_s)->forceActiveFocus();
         return tab;
     }
     void answer()
@@ -314,19 +315,9 @@ private:
     }
     void click(TabId tab, const QString& name)
     {
-        QQuickItem* target = item(content(tab), name);
-        QVERIFY(target && target->isVisible());
-        QTest::mouseClick(window(), Qt::LeftButton, {}, target->mapToScene(target->boundingRect().center()).toPoint());
-    }
-    static QQuickItem* item(QQuickItem* parent, const QString& name)
-    {
-        if (parent->objectName() == name)
-            return parent;
-        for (QQuickItem* child : parent->childItems()) {
-            if (auto* found = item(child, name))
-                return found;
-        }
-        return nullptr;
+        QQuickItem* target = nullptr;
+        QTRY_VERIFY((target = itemNamed(content(tab), name)) && target->isVisible());
+        clickItem(target);
     }
     static QQuickWindow* dialog(const QString& name)
     {

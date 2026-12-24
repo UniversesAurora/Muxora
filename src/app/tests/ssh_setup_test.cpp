@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Sessions on a test server, as the user sees them. Nothing here may copy:
 // the clipboard is the user's.
+#include "page_items.hpp"
 #include "ssh_setup.hpp"
 
 #include "../../ssh/tests/ssh_test_server.hpp"
@@ -65,19 +66,18 @@ private slots:
         QTRY_COMPARE(list->property("count").toInt(), 3);
 
         auto* view = workspace_->window(window_);
-        QVERIFY(QTest::qWaitForWindowActive(view));
         QQuickItem* first = nullptr;
         QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, first), Q_ARG(int, 1)) && first);
-        QTest::mouseClick(view, Qt::LeftButton, {}, first->mapToScene(first->boundingRect().center()).toPoint());
+        clickItem(first);
         QTest::keyClick(view, Qt::Key_Return);
         answer({});
         answer(u"wrong"_s);
         QQuickWindow* again = nullptr;
         QTRY_VERIFY((again = dialog(u"SshQuestionDialog"_s)));
-        auto* field = item(again->contentItem(), u"0"_s);
+        auto* field = itemNamed(again->contentItem(), u"0"_s);
         QVERIFY(field);
         QCOMPARE(field->property("displayText").toString(), QString()); // Not what was typed before.
-        auto* remember = item(again->contentItem(), u"remember"_s);
+        auto* remember = itemNamed(again->contentItem(), u"remember"_s);
         QVERIFY(remember && !remember->property("checked").toBool()); // Only when the user wants.
         answer(u"secret"_s);
         const TabId tab = manager_->context().tab;
@@ -117,7 +117,7 @@ private slots:
         QQuickWindow* editor = nullptr;
         QTRY_VERIFY((editor = dialog(u"SessionDialog"_s)) && editor->activeFocusItem());
         const auto enter = [&](const QString& field, const QString& text) {
-            auto* target = item(editor->contentItem(), field);
+            auto* target = itemNamed(editor->contentItem(), field);
             auto* within = target->property("editor").value<QQuickItem*>(); // Of several lines.
             (within ? within : target)->forceActiveFocus();
             type(editor, text);
@@ -128,7 +128,7 @@ private slots:
         enter(u"options"_s, u"HostName other"_s);
         QTest::keyClick(editor, Qt::Key_Return, Qt::ControlModifier);
         QVERIFY(dialog(u"SessionDialog"_s)); // That has a field of its own.
-        QVERIFY(item(editor->contentItem(), u"DialogProblem"_s)->property("text").toString().contains(u"HostName"_s));
+        QVERIFY(itemNamed(editor->contentItem(), u"DialogProblem"_s)->property("text").toString().contains(u"HostName"_s));
         QTest::keyClick(editor, Qt::Key_A, Qt::ControlModifier);
         type(editor, u"SetEnv A=1"_s);
         enter(u"user"_s, u"me"_s);
@@ -195,7 +195,7 @@ private slots:
         QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
         QVERIFY(ssh_->open(u"box"_s));
         QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
-        QVERIFY(item(dialog(u"SshQuestionDialog"_s)->contentItem(), u"0"_s)); // For the password.
+        QVERIFY(itemNamed(dialog(u"SshQuestionDialog"_s)->contentItem(), u"0"_s)); // For the password.
         QVERIFY(QFile::exists(directory_->filePath(u"known_hosts"_s)));
         answer(u"secret"_s);
         QTRY_VERIFY(text(manager_->context().tab).contains(u"size "_s));
@@ -297,11 +297,11 @@ private slots:
         fill(tab, u"TunnelServer"_s, u"box"_s);
         fill(tab, u"TunnelPort"_s, QString::number(port));
         click(tab, u"TunnelCreate"_s); // Without where it leads.
-        QTRY_VERIFY(!item(content(tab), u"TunnelProblem"_s)->property("text").toString().isEmpty());
+        QTRY_VERIFY(!itemNamed(content(tab), u"TunnelProblem"_s)->property("text").toString().isEmpty());
         QVERIFY(ssh_->tunnels().store().tunnels().isEmpty());
         fill(tab, u"TunnelHostPort"_s, QString::number(web.serverPort()));
         click(tab, u"TunnelCreate"_s);
-        QTRY_VERIFY(item(content(tab), u"Tunnel-Panel"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"Tunnel-Panel"_s));
 
         click(tab, u"TunnelToggle"_s);
         answer({});
@@ -314,7 +314,7 @@ private slots:
         QTRY_VERIFY(web.hasPendingConnections());
 
         fill(tab, u"TunnelName"_s, u"Metrics"_s); // Holds at once, and does not stop it.
-        QTRY_VERIFY(item(content(tab), u"Tunnel-Metrics"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"Tunnel-Metrics"_s));
         QCOMPARE(ssh_->tunnels().state(id).step, Tunnels::State::Step::Open);
         click(tab, u"TunnelToggle"_s);
         QTRY_COMPARE(browser.state(), QAbstractSocket::UnconnectedState);
@@ -325,7 +325,7 @@ private slots:
         QTRY_VERIFY(question->activeFocusItem());
         QTest::keyClick(question, Qt::Key_Return);
         QTRY_VERIFY(ssh_->tunnels().store().tunnels().isEmpty());
-        QTRY_VERIFY(!item(content(tab), u"Tunnel-Metrics"_s));
+        QTRY_VERIFY(!itemNamed(content(tab), u"Tunnel-Metrics"_s));
     }
 
 
@@ -358,17 +358,15 @@ private:
     void click(TabId tab, const QString& name)
     {
         QQuickItem* target = nullptr;
-        QTRY_VERIFY((target = item(content(tab), name)) && target->isVisible());
-        QQuickWindow* window = workspace_->window(window_);
-        QVERIFY(QTest::qWaitForWindowActive(window));
-        QTest::mouseClick(window, Qt::LeftButton, {}, target->mapToScene(target->boundingRect().center()).toPoint());
+        QTRY_VERIFY((target = itemNamed(content(tab), name)) && target->isVisible());
+        clickItem(target);
     }
     // Types over what a field holds.
     void fill(TabId tab, const QString& name, const QString& text)
     {
         click(tab, name);
         QQuickWindow* window = workspace_->window(window_);
-        QTRY_VERIFY(item(content(tab), name)->hasActiveFocus());
+        QTRY_VERIFY(itemNamed(content(tab), name)->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         type(window, text);
         QTest::keyClick(window, Qt::Key_Return);
@@ -383,16 +381,6 @@ private:
         type(question, text);
         QTest::keyClick(question, Qt::Key_Return);
         QTRY_VERIFY(dialog(u"SshQuestionDialog"_s) != answered_ || !answered_);
-    }
-    static QQuickItem* item(QQuickItem* parent, const QString& name)
-    {
-        if (parent->objectName() == name)
-            return parent;
-        for (QQuickItem* child : parent->childItems()) {
-            if (auto* found = item(child, name))
-                return found;
-        }
-        return nullptr;
     }
     static void type(QQuickWindow* window, const QString& text)
     {
