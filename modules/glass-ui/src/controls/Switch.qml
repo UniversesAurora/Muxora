@@ -65,13 +65,12 @@ T.Switch {
                 height: control.trackHeight
                 radius: height / 2
                 opacity: control.enabled ? 1 : GlassTheme.disabledFill
-                // Fades when switched, but not when the window becomes active.
-                property real on: control.atEnd ? 1 : 0
+                // The color goes along with the knob.
+                readonly property real on: Math.max(0, Math.min(1, travel.value))
                 readonly property color onColor: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
                 readonly property color offColor: GlassTheme.trackFill
                 function between(channel: string): real { return offColor[channel] + (onColor[channel] - offColor[channel]) * on }
                 color: Qt.rgba(between("r"), between("g"), between("b"), between("a"))
-                Behavior on on { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                 RoundRect {
                     anchors.fill: parent
                     visible: lens.shownLift > 0
