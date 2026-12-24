@@ -25,6 +25,7 @@ private slots:
     void popUpButtonTakesOneStroke();
     void popUpButtonStaysOpenAfterAClick();
     void menuItemIsTriggeredOnce();
+    void menuInItsOwnWindowIsSeenWithoutThePictureBehindIt();
     void spinBoxReadsItsSuffix();
     void searchFieldIsEmptiedByEscape();
     void tabLeavesTheTextArea();
@@ -79,7 +80,7 @@ void ControlsTest::cleanup()
 void ControlsTest::load(const QByteArray& content)
 {
     QQmlComponent component(engine_.get());
-    component.setData("import QtQuick\nimport GlassUi\nItem { id: page\n" + content + "\n}", QUrl());
+    component.setData("import QtQuick\nimport QtQuick.Templates as T\nimport GlassUi\nItem { id: page\n" + content + "\n}", QUrl());
     auto* root = qobject_cast<QQuickItem*>(component.create());
     QVERIFY2(root, qPrintable(component.errorString()));
     root->setSize(view_->size());
@@ -256,6 +257,24 @@ void ControlsTest::menuItemIsTriggeredOnce()
     click(at(entry, 0.5));
     QTRY_VERIFY(!menu->property("visible").toBool());
     QCOMPARE(view_->rootObject()->property("count").toInt(), 1);
+}
+
+// The menu waits for that picture, which never comes with the renderer used
+// here.
+void ControlsTest::menuInItsOwnWindowIsSeenWithoutThePictureBehindIt()
+{
+    load(R"(Menu { objectName: "menu"; popupType: T.Popup.Window
+        MenuItem { objectName: "first"; text: "First" } })");
+    QVERIFY(QMetaObject::invokeMethod(object("menu"), "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 20), Q_ARG(qreal, 20)));
+    const auto seen = [&] {
+        auto* shown = qobject_cast<QQuickItem*>(object("menu")->findChild<QObject*>("first"));
+        if (!shown || !shown->window() || shown->window() == view_.get() || !shown->window()->isVisible())
+            return false;
+        for (; shown; shown = shown->parentItem())
+            if (shown->opacity() == 0) return false;
+        return true;
+    };
+    QTRY_VERIFY(seen());
 }
 
 void ControlsTest::spinBoxReadsItsSuffix()

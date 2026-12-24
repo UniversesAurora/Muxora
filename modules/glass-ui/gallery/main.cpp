@@ -16,11 +16,12 @@ int main(int argc, char* argv[])
     options.addHelpOption();
     options.addOptions({
         {"page", "The page to open: controls or materials.", "name", "controls"},
-        {"open", "Opens a popup of the controls: menu, popover, alert, sheet, combo or tooltip.", "name"},
+        {"open", "Opens a popup of the controls: menu, popover, alert, sheet, combo, tooltip, window or window-menu.", "name"},
         {"dark", "Starts in dark mode."},
         {"tinted", "Starts with the glass at its most opaque."},
         {"hold", "Keeps the mouse button down at this place, given as x,y.", "place"},
-        {"save", "Saves a picture of the window and quits.", "file"},
+        {"on-top", "Keeps the windows above those of other programs."},
+        {"save", "Saves a picture of the window opened last and quits.", "file"},
     });
     options.process(application);
 
@@ -29,7 +30,7 @@ int main(int argc, char* argv[])
     auto* theme = engine.singletonInstance<QObject*>("GlassUi", "GlassTheme");
     theme->setProperty("dark", options.isSet("dark"));
     theme->setProperty("opaqueness", options.isSet("tinted") ? 1 : 0);
-    engine.setInitialProperties({{"page", options.value("page")}, {"open", options.value("open")}});
+    engine.setInitialProperties({{"page", options.value("page")}, {"open", options.value("open")}, {"onTop", options.isSet("on-top")}});
     engine.loadFromModule("GlassGallery", "Gallery");
     if (engine.rootObjects().isEmpty())
         return 1;
@@ -44,8 +45,13 @@ int main(int argc, char* argv[])
     }
     if (options.isSet("save")) {
         // Long enough for everything that moves on opening to come to rest.
-        QTimer::singleShot(1000, window, [&] {
-            QCoreApplication::exit(window->grabWindow().save(options.value("save")) ? 0 : 1);
+        QTimer::singleShot(1000, window, [&, window] {
+            QQuickWindow* shown = window;
+            for (QWindow* other : QGuiApplication::allWindows()) {
+                if (other->isVisible() && other->transientParent() == window)
+                    shown = qobject_cast<QQuickWindow*>(other);
+            }
+            QCoreApplication::exit(shown->grabWindow().save(options.value("save")) ? 0 : 1);
         });
     }
     return application.exec();

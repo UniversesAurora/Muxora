@@ -4,7 +4,7 @@ import QtQuick.Effects
 import GlassUi
 
 // What a popup lies on: glass over the backdrop, or a plain panel without
-// one.
+// one. In a window of its own the glass lies over what is behind the window.
 Item {
     id: root
     property BackdropItem backdrop
@@ -13,12 +13,28 @@ Item {
     property real formed: 1
     // Of the pointer of a popover; see Glass.
     property var arrowTip: null
+    // Whether the popup is a window of its own, and the room that it then
+    // needs around the panel for the shadow: the negative of its insets.
+    property bool inWindow: false
+    readonly property real room: inWindow ? 48 : 0
+    // Until then, what lies on the panel has to wait.
+    readonly property bool ready: !inWindow || (behind.item as WindowBackdrop)?.ready === true
+
+    readonly property BackdropItem under: !inWindow ? backdrop
+        : (behind.item as WindowBackdrop)?.available ? behind.item as WindowBackdrop : null
 
     Loader {
+        id: behind
         anchors.fill: parent
-        active: root.backdrop !== null
+        active: root.inWindow
+        sourceComponent: WindowBackdrop {}
+    }
+    Loader {
+        anchors.fill: parent
+        anchors.margins: root.room
+        active: root.under !== null
         sourceComponent: Glass {
-            backdrop: root.backdrop
+            backdrop: root.under
             material: root.material
             radius: root.cornerRadius
             formed: root.formed
@@ -29,7 +45,8 @@ Item {
     }
     Loader {
         anchors.fill: parent
-        active: root.backdrop === null
+        anchors.margins: root.room
+        active: root.under === null
         sourceComponent: Item {
             RectangularShadow {
                 anchors.fill: parent

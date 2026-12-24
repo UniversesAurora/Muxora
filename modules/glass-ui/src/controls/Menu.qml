@@ -26,6 +26,7 @@ T.Menu {
 
     contentItem: MenuList {
         open: control.opened
+        opacity: panel.ready ? 1 : 0
         implicitWidth: {
             let widest = 0
             for (let index = 0; index < control.count; ++index)
@@ -35,7 +36,15 @@ T.Menu {
         model: control.contentModel
         currentIndex: control.currentIndex
     }
-    background: GlassPanel { backdrop: control.backdrop }
+    topInset: -panel.room
+    bottomInset: -panel.room
+    leftInset: -panel.room
+    rightInset: -panel.room
+    background: GlassPanel {
+        id: panel
+        backdrop: control.backdrop
+        inWindow: control.popupType === T.Popup.Window
+    }
 
     // Menus are there at once and only fade away.
     enter: Transition { PropertyAction { property: "opacity"; value: 1 } }

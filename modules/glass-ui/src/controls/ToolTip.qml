@@ -16,16 +16,23 @@ T.ToolTip {
     verticalPadding: 4
     delay: 700
     contentItem: Text {
+        opacity: panel.ready ? 1 : 0
         text: control.text
         font: control.font
         color: GlassTheme.label
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
     }
+    topInset: -panel.room
+    bottomInset: -panel.room
+    leftInset: -panel.room
+    rightInset: -panel.room
     background: GlassPanel {
+        id: panel
         backdrop: control.backdrop
+        inWindow: control.popupType === T.Popup.Window
         material: GlassMaterial.Menu
-        cornerRadius: Math.min(height / 2, 8)
+        cornerRadius: Math.min(height / 2 - room, 8)
     }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 100 } }
     exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 150 } }

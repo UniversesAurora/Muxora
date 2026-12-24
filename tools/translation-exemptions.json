@@ -126,6 +126,7 @@
   {"file": "src/ssh/ppk_key.cpp", "text": "\n-----END OPENSSH PRIVATE KEY-----\n", "count": 1, "reason": "Part of the format of OpenSSH's keys."},
   {"file": "src/ssh/shell_files.cpp", "text": "*", "reason": "Commands for the shell of a server and what they answer in the C locale; what the user reads goes through translate()."},
   {"file": "src/workspace_host/placeholder_content.cpp", "text": "Muxora", "count": 1, "reason": "Product name; also used as a host default title and notification title."},
+  {"file": "modules/glass-ui/src/platform/windows/screen_capture.cpp", "text": "*", "reason": "A shader, and warnings for the log."},
   {"file": "src/app/config_editor.cpp", "text": "Port", "count": 1, "reason": "Keyword of the OpenSSH configuration."},
   {"file": "src/app/config_editor.cpp", "text": "User", "count": 1, "reason": "Keyword of the OpenSSH configuration."}
 ]

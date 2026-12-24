@@ -61,7 +61,8 @@ set(controls
     src/controls/TextMenu.qml
     src/controls/ToolButton.qml
     src/controls/ToolGroup.qml
-    src/controls/ToolTip.qml)
+    src/controls/ToolTip.qml
+    src/controls/WindowBackdrop.qml)
 set_source_files_properties(src/controls/GlassTheme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 foreach(file IN LISTS controls)
     get_filename_component(name "${file}" NAME)
@@ -77,6 +78,8 @@ qt_add_qml_module(GlassUi
     SOURCES
         src/items/backdrop_item.cpp
         src/items/backdrop_item.hpp
+        src/items/behind_window.cpp
+        src/items/behind_window.hpp
         src/items/control_value.cpp
         src/items/control_value.hpp
         src/items/glass_item.cpp
@@ -96,6 +99,7 @@ qt_add_qml_module(GlassUi
         src/motion/spring.cpp
         src/motion/spring.hpp
         src/motion/ticker.hpp
+        src/platform/screen_capture.hpp
         src/render/backdrop_texture.cpp
         src/render/backdrop_texture.hpp
         src/render/glass_material.cpp
@@ -103,6 +107,10 @@ qt_add_qml_module(GlassUi
         src/render/glass_node.cpp
         src/render/glass_node.hpp
     QML_FILES ${controls})
+if(WIN32)
+    target_sources(GlassUi PRIVATE src/platform/windows/screen_capture.cpp)
+    target_link_libraries(GlassUi PRIVATE d3dcompiler windowsapp)
+endif()
 qt_add_shaders(GlassUi glass_ui_shaders
     PREFIX /glass-ui/shaders BASE src/render BATCHABLE GLSL "330"
     FILES src/render/glass.vert src/render/glass.frag src/render/soften.vert src/render/soften.frag

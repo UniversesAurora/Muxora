@@ -128,6 +128,7 @@ T.ComboBox {
         contentItem: MenuList {
             id: list
             open: control.popup.opened
+            opacity: panel.ready ? 1 : 0
             readonly property real widest: {
                 let result = 0
                 for (const row of contentItem.children) result = Math.max(result, row.implicitWidth)
@@ -136,7 +137,15 @@ T.ComboBox {
             model: control.popup.visible ? control.delegateModel : null
             currentIndex: control.highlightedIndex
         }
-        background: GlassPanel { backdrop: control.backdrop }
+        topInset: -panel.room
+        bottomInset: -panel.room
+        leftInset: -panel.room
+        rightInset: -panel.room
+        background: GlassPanel {
+            id: panel
+            backdrop: control.backdrop
+            inWindow: control.popup.popupType === T.Popup.Window
+        }
         enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
         exit: MenuFade { chosen: control.chosen }
         onAboutToShow: control.chosen = null

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQuick.Templates
 import GlassUi
 
 Item {
     id: root
     // Opens one of the popups at once, to look at a picture of it.
     property string open: ""
+    property bool onTop: false
 
     component Part: Column {
         property alias title: heading.text
@@ -199,6 +201,69 @@ Item {
             controlSize: GlassTheme.Large
             onClicked: sheet.open()
         }
+        Button {
+            text: "Window"
+            backdrop: scenery
+            controlSize: GlassTheme.Large
+            onClicked: glassWindow.show()
+        }
+    }
+
+    // Its glass lies over whatever is behind it on the screen.
+    Window {
+        id: glassWindow
+        transientParent: root.Window.window
+        flags: Qt.Tool | Qt.FramelessWindowHint | (root.onTop ? Qt.WindowStaysOnTopHint : 0)
+        color: "transparent"
+        width: 360
+        height: 260
+        WindowBackdrop {
+            id: behind
+            anchors.fill: parent
+        }
+        Glass {
+            anchors.fill: parent
+            anchors.margins: 40
+            backdrop: behind
+            material: GlassMaterial.Dialog
+            radius: 26
+            dark: GlassTheme.dark
+            opaqueness: GlassTheme.opaqueness
+            Label {
+                anchors.centerIn: parent
+                text: behind.available ? "Drag me" : "Not on this system"
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 16
+                text: "Close"
+                onClicked: glassWindow.close()
+            }
+        }
+        DragHandler {
+            target: null
+            onActiveChanged: if (active) glassWindow.startSystemMove()
+        }
+    }
+
+    // The same in windows of their own, which may reach out of this one.
+    Menu {
+        id: windowMenu
+        popupType: Popup.Window
+        MenuItem { text: "New Window"; shortcut: "Ctrl+N" }
+        MenuSeparator {}
+        MenuItem { text: "Show Sidebar"; checkable: true; checked: true }
+        Menu {
+            title: "More"
+            popupType: Popup.Window
+            MenuItem { text: "First" }
+            MenuItem { text: "Second" }
+        }
+    }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: point => windowMenu.popup(root, point.position.x, point.position.y)
     }
 
     Alert {
@@ -224,5 +289,7 @@ Item {
         else if (open === "alert") alert.open()
         else if (open === "sheet") sheet.open()
         else if (open === "combo") combo.popup.open()
+        else if (open === "window-menu") Qt.callLater(() => windowMenu.popup(root, 250, 650))
+        else if (open === "window") Qt.callLater(glassWindow.show) // after its parent
     }
 }

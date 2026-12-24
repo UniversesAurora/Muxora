@@ -6,8 +6,10 @@ Window {
     id: root
     property string page: "controls"
     property string open: ""
+    property bool onTop: false
 
     visible: true
+    flags: onTop ? Qt.Window | Qt.WindowStaysOnTopHint : Qt.Window
     width: 1100
     height: 760
     title: "Glass Gallery"
@@ -27,7 +29,7 @@ Window {
             }
             Component {
                 id: controls
-                ControlsPage { open: root.open }
+                ControlsPage { open: root.open; onTop: root.onTop }
             }
         }
     }
