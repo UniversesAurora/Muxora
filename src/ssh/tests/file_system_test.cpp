@@ -144,7 +144,7 @@ private slots:
     void copiesInOnePlace()
     {
         QByteArray data;
-        for (int i = 0; data.size() < 17'000'000; ++i) // A server does 16 MB at a time.
+        for (int i = 0; data.size() < 5'000'000; ++i) // A server does 4 MB at a time.
             data += QByteArray::number(i) + '\0';
         const auto from = root_.child("it's");
         const auto to = root_.child("-copy");

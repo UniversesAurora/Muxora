@@ -220,6 +220,32 @@ private slots:
         QCOMPARE(names(u"to"_s), (QStringList{u"a"_s, u"a.filepart"_s}));
     }
 
+    // The user goes on with a file that has appeared since.
+    void goesOnWithTheTargetInsteadOfItsPart()
+    {
+        put(u"from/a"_s, content_);
+        FileCopy copy = copyOf("a");
+        std::stop_source stop;
+        FileCopy::Options options;
+        options.progress = [&](quint64 done, quint64) { done > 300'000 && stop.request_stop(); };
+        QCOMPARE(copy.run(files_, files_, options, stop.get_token(), &error_), Result::Stopped);
+        put(u"to/a"_s, content_.first(1000));
+        copy.whenExists = WhenExists::Continue;
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Done);
+        QVERIFY(get(u"to/a"_s) == content_);
+        QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
+    }
+
+    void leavesAFileAloneThatIsItsOwnTarget()
+    {
+        put(u"from/a"_s, "text");
+        FileCopy copy = copyOf("a");
+        copy.to = copy.from;
+        copy.whenExists = WhenExists::Replace;
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Failed);
+        QCOMPARE(get(u"from/a"_s), "text");
+    }
+
     void longNamesKeepTheOldFileToo()
     {
         const QString name(80, u'长'); // More than 230 bytes.
@@ -361,6 +387,33 @@ private slots:
         QTRY_COMPARE(state(queue, id), State::Done);
         QVERIFY(get(u"to/a"_s) == content_);
         QCOMPARE(connections, 2);
+    }
+
+    // For that nobody has to be connected again.
+    void cancelRemovesThePartHereWhenTheConnectionIsLost()
+    {
+        put(u"from/a"_s, content_);
+        std::atomic<int> connections = 0;
+        const auto server = std::make_shared<Place>(u"server"_s);
+        server->files = [&](FileError*) {
+            ++connections;
+            auto files = std::make_shared<TroubledFiles>();
+            files->beforeRead = [reads = 0](FileError* error) mutable {
+                *error = {Kind::Lost, u"lost"_s};
+                return ++reads < 4;
+            };
+            return files;
+        };
+        TransferQueue queue;
+        queue.setThreads(1);
+        TransferQueue::Request request = this->request({u"from/a"_s});
+        request.source = server;
+        const quint64 id = queue.add(request);
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QCOMPARE(names(u"to"_s), QStringList{u"a.filepart"_s});
+        queue.cancel(id);
+        QTRY_COMPARE(names(u"to"_s), QStringList());
+        QCOMPARE(connections, 1);
     }
 
     void asksOnceForAll()

@@ -2192,8 +2192,8 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>配色方案“%1”：“%2”不认识，或者不是 #1e90ff 这样的颜色。</translation>
     </message>
     <message>
-        <source>The target is a link to this file.</source>
-        <translation>目标是指向这个文件的链接。</translation>
+        <source>This is the same file.</source>
+        <translation>这是同一个文件。</translation>
     </message>
     <message>
         <source>There is a folder with this name.</source>

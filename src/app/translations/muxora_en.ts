@@ -2198,8 +2198,8 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>Color scheme “%1”: “%2” is not known or no color such as #1e90ff.</translation>
     </message>
     <message>
-        <source>The target is a link to this file.</source>
-        <translation>The target is a link to this file.</translation>
+        <source>This is the same file.</source>
+        <translation>This is the same file.</translation>
     </message>
     <message>
         <source>There is a folder with this name.</source>

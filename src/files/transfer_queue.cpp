@@ -267,7 +267,7 @@ std::optional<TransferQueue::Work> TransferQueue::takeWork()
     for (const auto& item : items_) {
         if (item->tasks.empty() || (!item->cancelled && (paused_ || item->paused || item->broken)))
             continue;
-        if (item->retryAt && *item->retryAt > now)
+        if (item->retryAt && *item->retryAt > now && !item->cancelled)
             continue;
         item->retryAt.reset();
         Work work{item, std::move(item->tasks.front()), item->stop.get_token(), std::make_shared<Item::Running>(), item->cancelled};
@@ -365,7 +365,7 @@ void TransferQueue::interrupt(Item& item)
     item.asking.clear();
     item.failed.clear();
     std::erase_if(item.tasks, [&](const Task& task) {
-        return !task.copy.part || task.copy.part->file == task.copy.to || item.broken || item.retryAt;
+        return !task.copy.part || task.copy.part->file == task.copy.to || (item.target->isServer() && (item.broken || item.retryAt));
     });
 }
 

@@ -282,13 +282,13 @@ bool copyByCommand(const std::shared_ptr<FileSession>& session, const FilePath& 
                    const std::function<bool(quint64)>& reached)
 {
     constexpr quint64 megabyte = 1024 * 1024;
-    constexpr quint64 step = 16; // Megabytes, for each answer. Slow disks take a second for it.
+    constexpr quint64 step = 4; // Megabytes, for each answer, which even a slow disk has to give in time.
     const quint64 begin = at / megabyte / step;
     const quint64 end = (size + step * megabyte - 1) / megabyte / step;
     Command command(session);
     FileError error;
-    // Where SFTP shows other paths than the shell, `to` is not there.
-    if (!command.start("a=" + quote(from) + "; b=" + quote(to) + "; [ -f \"$a\" ] && [ -f \"$b\" ] || exit\n"
+    // Where SFTP shows other paths than the shell, `to` is not there, or another.
+    if (!command.start("a=" + quote(from) + "; b=" + quote(to) + "; [ -f \"$a\" ] && [ -f \"$b\" ]" + (at ? "" : " && [ ! -s \"$b\" ]") + " || exit\n"
                        "i=" + QByteArray::number(begin) + "; while [ $i -lt " + QByteArray::number(end) + " ]; do "
                        "dd if=\"$a\" of=\"$b\" bs=1048576 count=" + QByteArray::number(step) + " skip=$((i * " + QByteArray::number(step)
                        + ")) seek=$((i * " + QByteArray::number(step) + ")) conv=notrunc 2>/dev/null || exit; i=$((i + 1)); printf .; done", &error)

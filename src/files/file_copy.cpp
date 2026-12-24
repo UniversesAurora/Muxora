@@ -48,6 +48,13 @@ FileCopy::Result FileCopy::run(FileSystem& source, FileSystem& target, const Opt
     targetInfo = target.stat(to, false, error);
     if (!targetInfo && error->kind != FileError::Kind::NotFound)
         return Result::Failed;
+    if (targetInfo && targetInfo->kind == FileInfo::Kind::Link) {
+        const std::optional<FileInfo> file = target.stat(to, true, error); // What would be written, if there is one.
+        if (!file && error->kind != FileError::Kind::NotFound)
+            return Result::Failed;
+        targetInfo->size = file ? file->size : 0;
+        targetInfo->modified = file ? file->modified : std::nullopt;
+    }
     // An old listing must not decide whether to skip or overwrite a file.
     if (!options.listed || targetInfo || inPlace)
         sourceInfo = source.stat(from, true, error);
@@ -63,14 +70,14 @@ FileCopy::Result FileCopy::run(FileSystem& source, FileSystem& target, const Opt
         }
         return result;
     }
-    if (inPlace && &source == &target) {
-        // To write there would empty what is to be read.
+    if (targetInfo && &source == &target) {
+        // Maybe through a link. To write there could empty what is to be read.
         const std::optional<FilePath> one = source.resolve(from, error);
         const std::optional<FilePath> other = one ? target.resolve(to, error) : std::nullopt;
         if (!other && error->kind != FileError::Kind::NotFound)
             return Result::Failed;
         if (other && one == other) {
-            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The target is a link to this file.")};
+            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "This is the same file.")};
             return Result::Failed;
         }
     }
@@ -111,8 +118,11 @@ FileCopy::Result FileCopy::settle(FileSystem& target, bool* inPlace, FileError* 
     case WhenExists::Continue:
         if (targetInfo->size >= sourceInfo->size) // A larger one is no part of it.
             return Result::Skipped;
-        if (!part)
+        if (!part || part->file != to) {
+            if (part && !target.remove(part->file, false, error))
+                return Result::Failed;
             part = {to, targetInfo->size, sourceInfo->size, sourceInfo->modified};
+        }
         *inPlace = true;
         return Result::Done;
     case WhenExists::Replace:
@@ -171,7 +181,7 @@ FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inP
     if (!writer)
         return Result::Failed;
 
-    if (&source == &target && sourceInfo->size > done + smallFile) {
+    if (&source == &target && !inPlace && sourceInfo->size > done + smallFile) {
         if (!writer->finish(error))
             return Result::Failed;
         writer.reset();
