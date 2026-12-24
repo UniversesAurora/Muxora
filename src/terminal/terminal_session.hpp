@@ -70,9 +70,9 @@ public:
     // anything else.
     void showEarlier(const QByteArray& content, const QString& remark);
     // The last rows of the normal screen, no more than fit in the bytes.
-    // Nothing without new output since the last time, and while a program has
+    // None without new output since the last time, and while a program has
     // the other screen, except at the end, when it is too late to wait.
-    [[nodiscard]] QByteArray contentToKeep(int rows, qsizetype bytes, bool atEnd);
+    [[nodiscard]] std::optional<QByteArray> contentToKeep(int rows, qsizetype bytes, bool atEnd);
 
     void resize(const terminal_core::Size& size);
     [[nodiscard]] QStringList runningPrograms() const;

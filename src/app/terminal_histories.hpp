@@ -32,7 +32,8 @@ public:
     void follow(TerminalPane* terminal, window_system::PaneId pane);
 
 private:
-    void save(bool atEnd);
+    void save(window_system::PaneId pane, bool atEnd);
+    void saveDue();
     // Before the application closes its windows. Returns once all is on disk.
     void saveForExit();
     // Of panes that were closed without this knowing.
@@ -43,6 +44,7 @@ private:
     window_system::WindowManager& windows_;
     const QString directory_;
     QHash<window_system::PaneId, TerminalPane*> terminals_;
+    QList<window_system::PaneId> due_;
     QTimer timer_;
     QThreadPool thread_; // A single one. Last: its destructor waits for it.
 };

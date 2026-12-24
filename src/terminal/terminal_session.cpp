@@ -241,14 +241,14 @@ void TerminalSession::showEarlier(const QByteArray& content, const QString& rema
     terminal_->write(content + "\x1b[m\r\n" + "\x1b[2m" + plainOutput(remark) + "\x1b[m\r\n");
 }
 
-QByteArray TerminalSession::contentToKeep(int rows, qsizetype bytes, bool atEnd)
+std::optional<QByteArray> TerminalSession::contentToKeep(int rows, qsizetype bytes, bool atEnd)
 {
     if (!hasNewOutput_)
         return {};
-    return terminal_->access([&](Terminal& terminal) {
+    return terminal_->access([&](Terminal& terminal) -> std::optional<QByteArray> {
         const bool hidden = terminal.alternateScreen();
         if (hidden && !atEnd)
-            return QByteArray();
+            return {};
         hasNewOutput_ = false;
         // Not for good, as the application may stay open after all.
         if (hidden)

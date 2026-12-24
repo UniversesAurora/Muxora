@@ -54,7 +54,8 @@ TerminalHistories::TerminalHistories(WindowManager& windows, QString directory, 
 {
     thread_.setMaxThreadCount(1);
     connect(&timer_, &QTimer::timeout, this, [this] {
-        save(false);
+        due_ = terminals_.keys();
+        saveDue();
         removeOthers();
     });
     timer_.start(std::chrono::minutes(1));
@@ -84,24 +85,34 @@ void TerminalHistories::follow(TerminalPane* terminal, PaneId pane)
 
 void TerminalHistories::saveForExit()
 {
-    save(true);
+    for (const PaneId pane : terminals_.keys())
+        save(pane, true);
     thread_.waitForDone();
 }
 
-void TerminalHistories::save(bool atEnd)
+void TerminalHistories::saveDue()
 {
-    if (!wanted())
+    if (due_.isEmpty())
         return;
-    const int rows = windows_.settings().value(restoreHistoryLines).toInt();
-    for (const auto& [pane, terminal] : terminals_.asKeyValueRange()) {
-        const QByteArray content = terminal->session().contentToKeep(rows, mostBytes, atEnd);
+    save(due_.takeFirst(), false);
+    // There may be hundreds, and the interface goes on meanwhile.
+    QMetaObject::invokeMethod(this, &TerminalHistories::saveDue, Qt::QueuedConnection);
+}
+
+void TerminalHistories::save(PaneId pane, bool atEnd)
+{
+    TerminalPane* terminal = terminals_.value(pane);
+    if (!terminal || !wanted())
+        return;
+    const auto content = terminal->session().contentToKeep(windows_.settings().value(restoreHistoryLines).toInt(), mostBytes, atEnd);
+    if (!content)
+        return;
+    thread_.start([file = fileOf(pane), content = *content] {
         if (content.isEmpty())
-            continue;
-        thread_.start([file = fileOf(pane), content] {
-            if (const QString error = saveFile(file, content); !error.isEmpty())
-                qWarning().noquote() << file << error;
-        });
-    }
+            QFile::remove(file);
+        else if (const QString error = saveFile(file, content); !error.isEmpty())
+            qWarning().noquote() << file << error;
+    });
 }
 
 void TerminalHistories::removeOthers()

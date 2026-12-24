@@ -221,13 +221,13 @@ private slots:
         show();
         output("\x1b[32mearlier\x1b[m\r\n$ ");
         auto& session = pane_->session();
-        QByteArray kept = session.contentToKeep(100, 1000, false);
+        QByteArray kept = session.contentToKeep(100, 1000, false).value();
         QVERIFY(kept.contains("earlier"));
-        QCOMPARE(session.contentToKeep(100, 1000, false), QByteArray()); // Nothing new.
+        QVERIFY(!session.contentToKeep(100, 1000, false)); // Nothing new.
         // A program that fills the screen does not count, but hides the rest only until the end.
         output("\x1b[?1049h\x1b[Heditor");
-        QCOMPARE(session.contentToKeep(100, 1000, false), QByteArray());
-        kept = session.contentToKeep(100, 1000, true);
+        QVERIFY(!session.contentToKeep(100, 1000, false));
+        kept = session.contentToKeep(100, 1000, true).value();
         QVERIFY(kept.contains("earlier") && !kept.contains("editor"));
         QVERIFY(text().contains(u"editor"_s));
         output("\x1b[?1049l");
@@ -235,8 +235,10 @@ private slots:
         for (int i = 0; i < 1000; ++i)
             many += "line " + QByteArray::number(i) + "\r\n";
         output(many);
-        const QByteArray last = session.contentToKeep(1000, 1000, false);
+        const QByteArray last = session.contentToKeep(1000, 1000, false).value();
         QVERIFY(last.size() <= 1000 && last.contains("line 999"));
+        output("\x1b[3J\x1b[2J\x1b[H");
+        QCOMPARE(session.contentToKeep(100, 1000, false), QByteArray()); // Not what the user has cleared.
 
         delete pane_;
         pane_ = new TerminalPane(std::make_unique<TerminalSession>(terminal_core::Options(), connect_), window_->contentItem());
