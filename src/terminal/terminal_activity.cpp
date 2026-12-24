@@ -156,8 +156,10 @@ void TerminalActivity::programsEnded()
 
 const TerminalActivity::Record* TerminalActivity::foremost() const
 {
+    // Of several that work, the one that tells how far it is.
+    const auto weight = [](const Record& record) { return std::pair(record.state, record.percent >= 0); };
     const auto record = std::max_element(records_.crbegin(), records_.crend(),
-                                         [](const Record& a, const Record& b) { return a.state < b.state; });
+                                         [&](const Record& a, const Record& b) { return weight(a) < weight(b); });
     return record == records_.crend() ? nullptr : &*record;
 }
 

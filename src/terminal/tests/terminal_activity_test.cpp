@@ -66,6 +66,14 @@ private slots:
         QCOMPARE(activity.state(), State::Idle);
     }
 
+    void showsTheProgressOfAnyThatWorks()
+    {
+        TerminalActivity activity;
+        activity.progressChanged({Progress::State::Normal, 40});
+        activity.programStatus(status(Reported::Working, u"other"_s));
+        QCOMPARE(activity.progress().percent, 40);
+    }
+
     void aProgramThatHasEndedDoesNotWorkAnyMore()
     {
         TerminalActivity activity;

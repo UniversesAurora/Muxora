@@ -70,12 +70,13 @@ QList<TerminalProfile> fromWindowsTerminal(const QJsonValue& settings)
 // Whether both do the same, however it is written.
 bool sameProgram(const TerminalProfile& left, const TerminalProfile& right)
 {
-    const auto plain = [](QString command) {
-        command.remove(u'"').remove(u" -nologo"_s, Qt::CaseInsensitive);
-        // Only in the path of the program are these the same.
-        const qsizetype exe = command.indexOf(u".exe"_s, 0, Qt::CaseInsensitive);
-        const qsizetype program = exe < 0 ? (command + u' ').indexOf(u' ') : exe + 4;
-        return (command.first(program).replace(u'/', u'\\').toLower() + command.sliced(program)).simplified();
+    const auto plain = [](const QString& command) {
+        // The program with quotes, or a path that may have spaces, or a word.
+        static const QRegularExpression program(uR"re(^\s*(?:"([^"]*)"|(.*?\.exe)(?=\s|$)|(\S*)))re"_s, QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression noLogo(uR"(\s-nologo(?=\s|$))"_s, QRegularExpression::CaseInsensitiveOption);
+        const auto match = program.match(command);
+        const QString path = match.captured(1) + match.captured(2) + match.captured(3);
+        return std::pair(QString(path).replace(u'/', u'\\').toLower(), command.sliced(match.capturedEnd()).remove(noLogo).trimmed());
     };
     return left.directory == right.directory && left.environment == right.environment
         && plain(left.commandLine) == plain(right.commandLine);
