@@ -67,7 +67,7 @@ windows.promoteToWorkbench(floating);
 | `WindowManager`、`QuickWorkspace` | 前者创建、激活、请求关闭、移动内容及获取布局快照；后者为每个模型窗口建 Quick 窗口，把输入转成对管理器的调用。 |
 | `WindowKind` 和窗口族 | 完整／轻量形态、唯一完整根、逻辑归属、升降级和改归属。 |
 | 类型转换／整窗移动 API | 保留稳定 ID，预检、预览并原子提交；取消和失败不关闭内容。 |
-| `TabOptions` | 内容的标题、用户起的名字（有就显示它）、图标、内容类型和宿主状态引用；标签和窗格的 ID 稳定不变。 |
+| `TabOptions` | 内容的标题、用户起的名字（有就显示它）、要不要显示图标、内容类型和宿主状态引用；标签和窗格的 ID 稳定不变。 |
 | `QuickWorkspace::ContentFactory` | 宿主按内容类型创建 `QQuickItem`；移动现有内容不重新调用创建流程。 |
 | `setCloseGuard()`、`pendingClose()`、`setContentVisibilityHandler()` | 关闭判断和内容可见性通知。要先问用户的判断先拒绝，用户同意后用 `pendingClose()` 给的函数重做同一次关闭，不阻塞事件循环。 |
 | `CommandRegistry` | 通用窗口命令与宿主业务命令的同一入口。 |
@@ -96,7 +96,7 @@ Quick 内容用 Qt Quick Layouts 的附加属性声明最小尺寸（`Layout.min
 
 公开 API 按模块版本管理，优先保证源码复用和可控迁移。V0 不承诺永久 C++ ABI、运行中换库或第三方二进制插件兼容。
 
-公共命令系统包括稳定 ID、参数 schema、执行前提、上下文与可绑定规则。所有通用公开操作都进入命令目录；宿主注册业务命令并注入用户规则，菜单、条带、面板和快捷键调用同一执行入口。模块提供按键解析与冲突诊断能力，但不读取 Muxora 的配置目录，不包含 SSH／终端模式的业务实现。[命令与快捷键规范](settings-and-commands-design.md)
+公共命令系统包括稳定 ID、参数、执行前提、上下文与可绑定规则。所有通用公开操作都进入命令目录；宿主注册业务命令并注入用户规则，菜单、条带、面板和快捷键调用同一执行入口。模块提供按键解析与冲突诊断能力，但不读取 Muxora 的配置目录，不包含 SSH／终端模式的业务实现。[命令与快捷键规范](settings-and-commands-design.md)
 
 窗口 API 显式区分创建、显示形态、逻辑归属和业务生命周期。升降级、整窗合并、族内／全局焦点 scope、悬停唤起及整族关闭均属于通用能力；宿主注入设置值及关闭许可。详见 [双窗口形态与跨窗口拖拽](floating-window-design.md)。
 
@@ -112,15 +112,18 @@ modules/window-system/
 │   ├── commands/              # 命令、焦点及键位作用域
 │   ├── chrome/                # 工具条的描述、布局与保存
 │   ├── docking/               # 停靠几何、拖动事务与投放目标
+│   ├── navigation/            # 按方向和次序找相邻的窗口、组与窗格
 │   ├── panes/                 # 递归窗格的分割布局
 │   ├── quick/                 # Qt Quick 呈现：窗口、标签栏、菜单、设置与对话框
-│   ├── style/                 # 主题令牌、标签外形与动效
+│   ├── settings/              # 设置的声明、取值与设置页的内容
+│   ├── style/                 # 主题令牌、图标、标签外形与动效
+│   ├── localization/          # 装载翻译
 │   └── platform/windows/      # 当前平台窗框与命中处理
-├── themes/                    # 通用主题资源与图标
+├── translations/              # 翻译目录
+├── benchmarks/                # 布局操作和帧率的基准
 ├── tests/                     # 布局、焦点、生命周期及 UI 场景
 │   └── fixtures/external-host/ # 不含远程业务的公开 API 验证夹具
-├── cmake/                     # 导出与依赖接入
-└── docs/                      # 模块接口和决定记录
+└── cmake/                     # 导出与依赖接入
 ```
 
 目标为 `WindowSystem::Model`（模型）、`WindowSystem::Core`（管理器、命令、设置、主题，只依赖 Qt Gui）和 `WindowSystem::Quick`（Qt Quick 呈现）。它们是构建边界，不要求一律成为独立 DLL。

@@ -105,7 +105,9 @@
 | `modules/terminal-view/` | 终端显示，依赖 Qt Quick 和终端核心 |
 | `src/app/`、`src/workspace_host/` | 应用入口；内容接入 |
 | `src/terminal/` | 终端内容，以及终端另一头的连接要实现的接口 `TerminalTransport` |
-| `src/ssh/` | 和服务器的连接：读懂 OpenSSH 配置、登录、跳板、远端 Shell。只有这里用 libssh |
+| `src/ssh/` | 和服务器的连接：读懂 OpenSSH 配置、登录、跳板、远端 Shell |
+| `src/keys/` | Muxora 保管的私钥：读写、加密存放 |
+| `src/agent/` | 把保管的私钥借给别的程序的 SSH 代理，单独一个进程 |
 | `src/sessions/` | 会话从哪里来，例如 OpenSSH 配置里的主机 |
 | `src/x11/` | 本机的 X server：找到或启动它，核对图形程序带来的 cookie |
 | `src/files/` | 本机和服务器上的文件：浏览、修改、传输 |
@@ -120,6 +122,7 @@
   - 平台代码放在窗口系统的 `platform/<系统>/` 或 Muxora 的 `src/platform/<系统>/`，对外是一个不带系统类型的函数或类，由 CMake 按系统选源文件。调用方不包含系统头文件，也不写 `#ifdef`；只有一两行差别、单独成文件反而更难读的，才在原处用 `Q_OS_*`。
   - 移植时只需补上另一个系统的那份源文件。现在不写其他系统的空实现，也不写没有使用者的平台抽象。
 - **功能和界面分开**：连接、会话、传输、终端、设置这些功能写成不依赖任何界面的类，界面只调用它们；换掉整个界面时功能代码不用改。
+- libssh 只在 `src/ssh/`、`src/keys/` 和 `src/agent/` 里用。
 - 远程路径和本地路径用不同的类型。
 - CMake 用 target 级的 include 和选项，供应方 include 用 `PRIVATE`。
 - 构建和测试只经 CMake／CTest。与平台无关的工具用 Python 3 标准库，只在 Windows 上做的事用 PowerShell 7。

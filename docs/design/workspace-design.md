@@ -224,19 +224,19 @@ Windows Terminal 的窗格分割、方向聚焦和大小调整可作为内层交
 
 | 层次 | 命令 | 行为 |
 | --- | --- | --- |
-| 窗口 | `window.focusNext/Previous`、`window.select`、`window.focusOwner` | 分别支持族内、全部窗口、仅完整窗口循环；选择目标窗口及返回所属完整根。 |
+| 窗口 | `window.focusNext`／`window.focusPrevious`（[按范围分开](floating-window-design.md#6-键盘焦点和模式切换)）、`window.select`、`window.focusOwner` | 分别支持族内、全部窗口、仅完整窗口循环；选择目标窗口及返回所属完整根。 |
 | 标签组 | `workspace.focusGroup.left/right/up/down` | 聚焦当前组指定方向的可见组。 |
 | 组内标签 | `workspace.previousTab`、`workspace.nextTab` | 在当前组内前后切换，不跳进其他组。 |
 | 当前标签的窗格 | `pane.focus.left/right/up/down` | 聚焦该标签内指定方向的窗格，不隐式越过外层标签组。 |
-| 外层大小 | `workspace.resizeGroup.direction` | 调整标签组或固定边缘区域的相关边界。 |
-| 内层大小 | `pane.resize.direction` | 调整当前窗格的相关边界。 |
+| 外层大小 | `workspace.resizeGroup.left/right/up/down` | 调整标签组或固定边缘区域的相关边界。 |
+| 内层大小 | `pane.resize.left/right/up/down` | 调整当前窗格的相关边界。 |
 | 创建内部窗格 | `pane.split.left/right/up/down` | 按指定方向插入新窗格。 |
-| 移动与收纳 | `workspace.moveTabToEdge`、`workspace.moveTabToWindow`、`workspace.moveTabToNewWindow`、`pane.moveToWindow` | 改变所属容器；新窗口显式选择 floating／workbench，保留内容实例。 |
+| 移动与收纳 | `workspace.moveTabToEdge`、`workspace.moveTabToWindow`、`workspace.detachFloating/detachWorkbench`、`pane.moveToWindow`、`pane.extractFloating/extractWorkbench` | 改变所属容器，保留内容实例；移到新窗口时，两种窗口各有一个命令。 |
 | 窗口形态与整窗操作 | `window.promote/demote`、`window.reassignFamily`、`window.moveAllTabs`、`window.redock` | 升降级、改归属、整窗合并与回停靠，同样可绑定快捷键。 |
 
 外层方向导航在当前窗口的可见标签组间进行，可以到达固定边缘区域。收起的边栏条目通过“显示边栏标签”或命令面板激活，不让方向导航跳进看不见的内容。跨窗口切换使用独立命令。
 
-方向目标按实际矩形位置寻找：先考虑方向和垂直于该方向的投影交集，再选最近邻。没有邻居时保持焦点；是否循环可配置，不能意外触发另一层导航。
+方向目标按实际矩形位置寻找：先考虑方向和垂直于该方向的投影交集，再选最近邻。那个方向没有邻居时绕回另一端，见 [窗口交互细则](window-interaction-design.md#移动与循环导航)；不会转到另一层。
 
 每个组记住最近活动标签，每个标签记住活动窗格。切回时恢复合理的编辑焦点；Esc 关闭临时展开后回到先前内容。
 

@@ -128,6 +128,12 @@ Kitty 图形协议显示、下拉终端（全局热键）、背景透明与亚�
 
 ---
 
+## 7.12 键盘标记模式
+
+设计见 [终端键盘标记模式设计](../design/terminal-mark-mode-design.md)：不用鼠标浏览、选择、复制和查找终端里的内容。已有的鼠标选择、查找和提示符跳转接着用，不另做一套。
+
+---
+
 ## 7.14 Muxora SSH 代理的界面
 
 **要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5.1、§6。代理本身在 `src/agent/`，由 `src/app/agent_control.hpp` 启动和停止。

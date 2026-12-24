@@ -130,15 +130,15 @@ Windows 系统标题栏移动循环、输入捕获和停靠预览由一个平台
 
 | 命令 | 含义 |
 | --- | --- |
-| `window.focusNext`／`window.focusPrevious` | `scope: family / all / workbenches`；族内包括根与全部浮窗，all 包括所有两种窗口，workbenches 只切完整根窗口。 |
+| `window.focusNext.family/all/workbenches`、`window.focusPrevious.family/all/workbenches` | 按范围循环切换；family 即族内包括根与全部浮窗，all 包括所有两种窗口，workbenches 只切完整根窗口。 |
 | `window.select` | 显示窗口选择器；支持按族及两种形态筛选并激活。 |
 | `window.focusOwner` | 从浮窗回到所属完整窗口，恢复其上次活动组／标签／窗格。 |
 | `window.promote`／`window.demote` | 轻量升级为完整；完整选择目标族后变为轻量。 |
 | `window.reassignFamily` | 浮窗改归另一完整窗口。 |
-| `workspace.moveTabToNewWindow`、`pane.moveToWindow` | 显式 `kind: floating / workbench`；缺参提供选择，菜单明确写出两种。 |
-| `workspace.moveTabToWindow` | 选目标窗口、组与 `placement: center / left / right / up / down / edge`。 |
-| `window.moveAllTabs` | 当前窗口全部标签按整窗规则投放；参数或选择器可指定目标和布局方式。 |
-| `window.redock` | 浮窗整批停靠回所属根窗口，默认按保留分组方式；目标位置由选择器确定。 |
+| `workspace.detachFloating/detachWorkbench`、`pane.extractFloating/extractWorkbench` | 把标签或窗格移到新的轻量或完整窗口。 |
+| `workspace.moveTabToWindow`、`pane.moveToWindow` | 选一个已有的窗口，把标签移过去，或把窗格并入它的活动标签；加 `.next`／`.previous` 移到相邻的窗口。 |
+| `window.moveAllTabs` | 当前窗口全部标签按整窗规则投放；选目标窗口，布局方式由参数指定。 |
+| `window.redock` | 浮窗整批停靠回所属根窗口的右侧，保留分组。 |
 | `window.drag.selectTarget`／`window.drag.cancel` | 仅在拖拽中使用，唤出目标列表或取消；同一拖拽控制器负责。 |
 
 默认候选：`Ctrl+Alt+PageDown/PageUp` 族内前后切换；加 Shift 为所有应用窗口前后切换；`Ctrl+Alt+Home` 返回所属根。升级、降级及移动先提供命令和自定义绑定，不强占所有常用终端组合。完整根窗口专用循环同样可绑定。系统 Alt+Tab 保持系统行为，不被应用覆盖。
@@ -147,15 +147,15 @@ Windows 系统标题栏移动循环、输入捕获和停靠预览由一个平台
 
 切换和抬前必须区分：普通窗口切换激活目标并恢复内容焦点；拖拽悬停只露出投放目标。输入前缀在实际焦点变化时取消，模式和有效选区随同 TerminalId 保持。拖拽中命令只作用于该拖拽，按键不发远端；原生移动循环中的 Esc 也交同一取消事务，不能穿透为终端输入。
 
-上下文增加 `windowKind`、`windowFamilyId`、`hasOwnerWindow`、`windowDragActive` 和 `windowHasTabs`；`windowFamilyId` 是瞬时匹配值，不要求用户在常规快捷键中硬编码 ID。以上键名是当前设计契约，实装前与完整命令目录共同校验。
+上下文键有 `windowKind`（`floating`／`workbench`）和 `dragActive`，见 [设置与命令 §8](settings-and-commands-design.md#8-vs-code-风格快捷键)。
 
 ## 7. 空窗口与关闭
 
 空组在提交后收缩；最后一个标签移走的轻量浮窗自动销毁空壳。完整工作窗口的空壳策略可在图形设置及 JSON 中选择，默认保留，显示新建／打开会话入口。
 
-`window.emptyWorkbenchAction = keep / close` 的“空”指整个窗口族都没有 WorkspaceTab，包括中央、固定区、自动隐藏区和所属浮窗。根窗口自身没有标签但仍有浮窗时必须保留：特别是把最后一个标签拖成轻量浮窗，不能立刻关闭它的归属根。欢迎空白入口是壳的空状态，不作为伪标签阻止真正的空判断。
+`window.closeEmptyWorkbench` 说的“空”指整个窗口族都没有 WorkspaceTab，包括中央、固定区、自动隐藏区和所属浮窗。根窗口自身没有标签但仍有浮窗时必须保留：特别是把最后一个标签拖成轻量浮窗，不能立刻关闭它的归属根。欢迎空白入口是壳的空状态，不作为伪标签阻止真正的空判断。
 
-设为 close 后，只有在本次移动／关闭事务成功且族真正为空时，才请求关闭完整空壳。修改设置本身不批量关闭现有空窗口；后续产生空状态的操作才应用。最后一个族为空时仍经过应用退出与任务协调，不能因 Qt 的 lastWindowClosed 信号提前退出正在传输的进程。
+打开它后，只有在本次移动／关闭事务成功且族真正为空时，才请求关闭完整空壳。修改设置本身不批量关闭现有空窗口；后续产生空状态的操作才应用。最后一个族为空时仍经过应用退出与任务协调，不能因 Qt 的 lastWindowClosed 信号提前退出正在传输的进程。
 
 关闭浮窗按钮／Alt+F4：请求关闭该浮窗里的所有内容，宿主按实际业务决定是否需提示；不会关闭所属根或其他浮窗。想保留内容回主窗，使用“停靠回所属窗口”。标题栏拖拽成功后清理源空壳是移动完成，不触发关闭内容提示。
 
@@ -169,10 +169,10 @@ Windows 系统标题栏移动循环、输入捕获和停靠预览由一个平台
 
 | 设置 | 默认 | 行为 |
 | --- | --- | --- |
-| `window.tabDragOutsideMode` | `floating` | 另可选 `workbench`，只影响标签向窗口外拖出。 |
-| `window.emptyWorkbenchAction` | `keep` | 另可选 `close`，按整个族为空判断。 |
-| `window.dragReveal.enabled` | `true` | 拖拽悬停唤起；关闭后显式目标选择仍可用。 |
-| `window.dragReveal.delayMs` | `500` | 初始允许 200–2000 ms，拖拽开始时捕获设置，不在操作中途改变计时语义。 |
+| `window.dragOutsideKind` | `floating` | 另可选 `workbench`，只影响标签向窗口外拖出。 |
+| `window.closeEmptyWorkbench` | `false` | 完整窗口空了就关闭，按整个族为空判断。 |
+| `window.revealDuringDrag` | `true` | 拖拽悬停唤起；关闭后显式目标选择仍可用。 |
+| `window.revealDelayMs` | `500` | 初始允许 200–2000 ms，拖拽开始时捕获设置，不在操作中途改变计时语义。 |
 
 恢复结构保存 WindowId、kind、FamilyId、根映射、正常几何、最大化状态、每窗 DockSurface、活动项及完整外壳布局。两种形态以同一快照提交，不能一份文件恢复窗口、一份文件恢复归属而产生中间孤儿。运行时 Normal／Visual 延续不等于把选区或模式写到磁盘。
 

@@ -38,17 +38,16 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
   "terminal.fontFamily": "JetBrains Mono, Sarasa Mono SC, monospace",
   "terminal.fontSize": 12,
   "workbench.colorTheme": "muxora-violet",
-  "window.restoreLayout": true,
+  "workbench.restoreSessions": "reconnect",
   "window.dragOutsideKind": "floating",
   "window.closeEmptyWorkbench": false,
   "window.revealDuringDrag": true,
   "window.revealDelayMs": 500,
   "window.newTabPosition": "afterActive",
-  "terminal.markMode.defaultKeymap": "vim",
 }
 ```
 
-`window.restoreLayout` 控制是否恢复，实际窗口尺寸、标签和分割树写入状态文件。设置项不包含运行时句柄、当前鼠标位置、选区正文或当前终端 Normal 模式状态。
+`workbench.restoreSessions` 控制启动时恢复什么（[恢复会话设计](session-restore-design.md)），实际窗口尺寸、标签和分割树写入状态文件。设置项不包含运行时句柄、当前鼠标位置、选区正文或当前终端 Normal 模式状态。
 
 窗口行为设置必须有同等的图形入口：拖出类型 floating／workbench、完整空窗口 keep／close、拖拽悬停唤起开关及 200–2000 ms 延迟。搜索、修改状态、说明、恢复默认及 JSON 编辑共用 schema。判空包含整个窗口族，仍有从属浮窗不能自动关根；具体默认及生效时机见 [双窗口设计](floating-window-design.md)。
 
@@ -245,11 +244,11 @@ SSH 别名的附加设置集中在一个文件里，[格式](v0-design.md#122-�
 | 文件与传输 | 导航、筛选、选取、创建／重命名／删除、上传／下载、双栏复制、目录跟随、任务取消和按实际能力重试。 |
 | X11 与状态 | 组件配置、启用转发工作流、查看诊断／任务／通知等公开操作。 |
 
-每个命令有稳定且带命名空间的 ID、标题、说明、参数 schema、可用前提和处理者。低层回调、内部资源释放等不是用户操作，不需要公开为可配置命令。命令覆盖清单随功能审查，不能只为少数按钮添加快捷键。
+每个命令有稳定且带命名空间的 ID、标题、分类、可用前提和处理者，自己检查收到的参数。低层回调、内部资源释放等不是用户操作，不需要公开为可配置命令。命令覆盖清单随功能审查，不能只为少数按钮添加快捷键。
 
 WindowSystem 提供通用命令注册、上下文及路由 API 和自己的窗口命令；Muxora 注册 SSH、终端和文件命令。宿主注入设置及用户按键规则，窗口模块不读取 Muxora 配置目录、不依赖其业务设置服务。
 
-命令执行器统一校验参数、目标与前提。`when` 控制某个入口是否显示／匹配，命令前提决定实际能否执行；修改快捷键不能绕过前提。错误与取消有明确结果，菜单和快捷键调用同一处理者。[VS Code 命令及菜单定义](https://code.visualstudio.com/api/references/contribution-points)
+命令执行器统一检查目标与前提。`when` 控制某个入口是否显示／匹配，命令前提决定实际能否执行；修改快捷键不能绕过前提。错误与取消有明确结果，菜单和快捷键调用同一处理者。[VS Code 命令及菜单定义](https://code.visualstudio.com/api/references/contribution-points)
 
 命令面板默认 `Ctrl+Shift+P`，按标题、分类、别名和 ID 搜索，显示快捷键及有界最近使用。键盘可完成参数选择和执行。打开时捕获来源 Window／Group／Tab／Pane ID；面板获得焦点后仍操作原目标，执行前重新验证目标；目标已关闭，或已换到其他窗口、标签组或标签时，命令不执行，不会改为操作当前焦点，不能误操作另一终端。[Windows Terminal 命令面板](https://learn.microsoft.com/en-us/windows/terminal/command-palette)
 
@@ -304,46 +303,33 @@ WindowSystem 提供通用命令注册、上下文及路由 API 和自己的窗�
   { "key": "ctrl+shift+p", "command": "workbench.showCommandPalette" },
   { "key": "ctrl+k ctrl+s", "command": "preferences.openKeyboardShortcuts" },
   {
-    "key": "escape",
-    "command": "keybindings.cancelPending",
-    "when": "keybindingSequencePending || terminalMarkCountPending",
-  },
-  {
-    "key": "ctrl+shift+m",
-    "command": "terminal.markMode.enter",
-    "when": "terminalFocus && terminalMode == 'remoteInput' && !textInputFocus && !imeComposing",
-  },
-  {
-    "key": "g g",
-    "command": "terminal.markMode.move",
-    "args": { "motion": "bufferStart" },
-    "when": "terminalFocus && terminalMarkMode && !textInputFocus && !imeComposing",
+    "key": "ctrl+shift+f",
+    "command": "terminal.find",
+    "when": "terminalFocus",
   },
   {
     "key": "alt+left",
     "command": "pane.focus.left",
-    "when": "workspaceFocus && !textInputFocus && !imeComposing",
+    "when": "paneCount > 1 && !textInputFocus",
   },
 ]
 ```
 
-示例命令和参数是拟定契约，具体默认键位在完整冲突检查后固定。为解除默认绑定提供 `-commandId` 规则和图形操作：匹配命令 ID 与键序列，提供 `when` 或 `args` 时进一步匹配规范化条件或参数；未提供时移除该 ID／序列的全部默认规则，不影响同命令的其他按键。重复写一条默认绑定不改变它的来源。图形删除操作生成精准移除规则，参数化移动命令不会因为删除 `j` 而丢失所有方向绑定。
+为解除默认绑定提供 `-commandId` 规则和图形操作：匹配命令 ID 与键序列，提供 `when` 或 `args` 时进一步匹配规范化条件或参数；未提供时移除该 ID／序列的全部默认规则，不影响同命令的其他按键。重复写一条默认绑定不改变它的来源。图形删除操作生成精准移除规则，参数化移动命令不会因为删除 `j` 而丢失所有方向绑定。
 
 一次按键先按键盘布局给出的字符找绑定。没有拉丁字母的布局（例如俄文）给不出字母，找不到时再按这个键在 Windows 里对应的字母找，所以 `Ctrl+Shift+V` 这类快捷键在各种布局下都能用；`Ctrl+Alt` 一起按是 AltGr，用来打字，不这样找。
 
 一次按键先去掉条件不成立和命令不可用的绑定。剩下的里面，完整匹配优先于更长序列的前缀：`g` 与 `g g` 同时可用时，按 `g` 立即执行；没有完整匹配、有前缀匹配时才等待下一个键，超时不会执行别的命令。完整匹配有多条时，用户的优先于脚本的，脚本的优先于内置的；来源相同，带条件的优先于不带条件的；再相同，先注册的优先。
 
-`when` 的写法与 VS Code 相同：上下文键单独写表示它为真，可用 `!`、`&&`、`||`、括号、`==`、`!=`、`<`、`<=`、`>`、`>=`、`=~ /正则/i`、`in` 和 `not in`。它只比较值，不运行代码；写错时指出第几个字符。条件不同的绑定可以用同一个按键，不算冲突。上下文至少包括窗口／组／标签／窗格焦点、内容类型、连接状态、`textInputFocus`、`imeComposing`、`terminalMode`、`terminalMarkMode`、`terminalVisualMode`、`keybindingSequencePending`、`terminalMarkCountPending`、选区、文件能力及平台。[VS Code 上下文机制](https://code.visualstudio.com/api/references/when-clause-contexts)
+`when` 的写法与 VS Code 相同：上下文键单独写表示它为真，可用 `!`、`&&`、`||`、括号、`==`、`!=`、`<`、`<=`、`>`、`>=`、`=~ /正则/i`、`in` 和 `not in`。它只比较值，不运行代码；写错时指出第几个字符。条件不同的绑定可以用同一个按键，不算冲突。通用的上下文键在 `modules/window-system/src/commands/context_keys.cpp`：窗口种类、标签栏等显示与否、组和标签的数量、内容类型 `contentType`、`textInputFocus`、`keybindingSequencePending`、`dragActive` 和平台；终端另有 `terminalFocus` 和 `terminalFind`。标记模式的键见 [它的设计](terminal-mark-mode-design.md#4-统一命令与快捷键)。[VS Code 上下文机制](https://code.visualstudio.com/api/references/when-clause-contexts)
 
-窗口相关上下文包括 `windowKind`、`windowFamilyId`、`hasOwnerWindow`、`windowDragActive`、`windowHasTabs`。拖拽时命令限于当前操作，原生移动循环的取消也交同一控制器，不将按键发给终端；悬停抬前不等于内容焦点变化。形态转换及显式窗口切换恢复对应实例焦点，不改变终端模式。
+拖拽时命令限于当前操作，原生移动循环的取消也交同一控制器，不将按键发给终端；悬停抬前不等于内容焦点变化。形态转换及显式窗口切换恢复对应实例焦点，不改变终端模式。
 
-连续按键进入等待状态，显示待完成序列。提供公共命令 `keybindings.cancelPending`，默认 Esc 在存在序列／计数时执行它，优先于模式退出；这次只取消等待，下一次 Esc 才按当前模式规则执行。取消键同样可以重绑。超时、焦点变化、IME 开始、规则更新或目标关闭自动取消，属于生命周期处理。
-
-待完成状态中先按同一优先级检查可配置取消命令的单次按键绑定，再匹配已开始序列的续键；取消不要求拼成 `ctrl+k escape` 一类续键。普通完整命令不会在无效续键后悄悄执行。取消键的重绑和这一路由均须覆盖自动化测试。
+连续按键进入等待状态，显示待完成序列。等待时 `Esc` 只取消等待，优先于其他含义，不能重绑；下一次 `Esc` 才按当前模式的规则执行。超时、焦点变化、输入法开始、规则更新或目标关闭时自动取消。
 
 无效续键取消并消费当前序列，不将续键重新作为一次独立输入执行，也不执行较低优先级的命令；显示取消原因。已消费的前缀、续键和取消按键不能补发 SSH 或延迟发送给另一会话。没有待完成序列时，远端输入上下文中未消费的普通输入正常进入终端编码；Normal／Visual 中未绑定键仍留在本地，不回退 SSH。需要直达远端的组合键可以解除本地规则。
 
-Normal 和三个 Visual 状态中的数字计数是这些模式限定的有界前缀，注入支持 `count` 的公共移动／选择命令，Visual 中 `5j` 可以扩选。数字追加通过 `terminal.markMode.appendCount` 等公共命令绑定；`0` 无计数时行首、有计数时追加零，由上下文规则表达。计数不在 `remoteInput` 或 `findInput` 生效。同一个解析器处理 Vim 单键和多键规则，不另建不可修改的 Vim 按键引擎。打开搜索框或命令面板后，普通字符和输入法优先输入控件，不被 `hjkl` 等规则抢走。
+标记模式的数字计数见 [它的设计](terminal-mark-mode-design.md#4-统一命令与快捷键)。打开搜索框或命令面板后，普通字符和输入法优先输入控件，不被 `hjkl` 等规则抢走。
 
 快捷键界面可搜索全部公共命令、录入按键、编辑条件和参数、查看默认／用户来源、解除／重置绑定，并显示同键与前缀冲突。提供可开启的分发诊断，记录匹配规则和目标 ID，默认不记录实际终端文本。匹配表在规则更新时编译，按键时不解析文件或线性扫描全部设置。
 
