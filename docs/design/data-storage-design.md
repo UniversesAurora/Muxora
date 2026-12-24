@@ -7,24 +7,33 @@
 **全局设置集中在一个文件，自建会话一会话一文件，快捷键和机器运行状态另存。** 不把所有内容堆进一个大 JSON，也不把每个设置项拆成一个文件。
 
 ```text
-<UserConfigRoot>/
-├── settings.json                 # 全局用户设置，JSONC
-├── keybindings.json              # 用户快捷键覆盖，JSONC
+<UserConfigRoot>/User/
+├── settings.json                  # 全局用户设置，JSONC
+├── keybindings.json               # 用户快捷键覆盖，JSONC
+├── init.lua                       # Lua 启动脚本
 ├── sessions/
 │   ├── catalog.json               # 会话文件夹和顺序
 │   ├── items/<session-id>.json    # 每个自建会话，JSONC
 │   └── deleted/<时间>_<session-id>.json
-└── ssh-alias-overrides.json       # 仅别名附加设置，JSONC
+├── ssh-alias-overrides.json       # SSH config 主机的附加设置，JSONC
+├── terminals/<名字>.json          # 每个自建的终端配置，JSONC
+├── terminal-profile-overrides.json # 检测到的终端配置的附加设置，JSONC
+├── tunnels/<id>.json              # 每条隧道，JSONC
+├── keys/                          # 保管库里的私钥
+└── key-uses.json                  # 私钥最近的使用
 
 <LocalStateRoot>/
-├── window-layout.json            # 窗口及工作区恢复，带版本的严格 JSON
-├── runtime.json                  # 少量最近操作及界面状态，严格 JSON
-└── transfers.json                # 有界任务记录，严格 JSON
+├── window-layout.json             # 窗口及工作区恢复，带版本的严格 JSON
+├── runtime.json                   # 少量最近操作及界面状态，严格 JSON
+├── transfers.json                 # 有界任务记录，严格 JSON
+├── sessions-history/<窗格>.vt     # 终端上次的内容
+├── edits/                         # 正在编辑的服务器文件
+└── ssh-config-backups/            # 改 SSH config 之前的内容
 ```
 
-两个根目录由 Qt 按系统的规定给出：用户配置在 `AppConfigLocation`，机器状态在 `StateLocation`，在 Windows 上都在当前用户的 `%LOCALAPPDATA%\Muxora\` 下面。不硬编码用户名或盘符，macOS 和 Linux 用各自的标准位置，公共服务只接收解析后的根目录。程序旁边有用户自己建的 `data/` 目录时，两者都改存到那里；`--state-dir` 指定的目录优先。[QStandardPaths](https://doc.qt.io/qt-6/qstandardpaths.html)
+两个根目录由 Qt 按系统的规定给出：用户配置在 `AppConfigLocation`，机器状态在 `StateLocation` 下的 `window-preview/`，在 Windows 上都在当前用户的 `%LOCALAPPDATA%\Muxora\` 下面。不硬编码用户名或盘符，macOS 和 Linux 用各自的标准位置，公共服务只接收解析后的根目录。程序旁边有用户自己建的 `data/` 目录时，两者都改存到那里；`--state-dir` 指定的目录优先。[QStandardPaths](https://doc.qt.io/qt-6/qstandardpaths.html)
 
-默认值由应用内配置定义提供，命令可打开只读的默认设置及默认快捷键视图，不复制一整套默认值到用户文件。缓存、日志和临时文件不混入用户设置；导出用户配置时可独立选择会话，不默认携带机器窗口坐标或任务历史。
+默认值由应用内配置定义提供，不复制一整套默认值到用户文件。缓存、日志和临时文件不混入用户设置。
 
 ## 新增的数据放哪里
 

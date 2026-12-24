@@ -9,7 +9,7 @@
 - **只记文件路径**：SecureCRT 生成的密钥默认放在 `%APPDATA%\VanDyke`，会话也可以指定任意密钥文件（[VanDyke](https://vandyke.com/support/tips/publickeyauth.html)）；PuTTY、MobaXterm、VS Code Remote-SSH 和 `ssh` 同样按路径使用密钥。好处是 `ssh`、git、VS Code 等工具能共用同一把密钥。
 - **放进自己的保管库**：Xshell 把密钥用自己的格式存在用户文档目录下，导出后才能给别的程序用（[NetSarang](https://netsarang.atlassian.net/wiki/x/OoEWFg)）；Termius 放进加密保管库，可以同步或只留在本机（[Termius](https://docs.termius.com/security/encryption-overview)）；Tabby 加密后存在自己的配置文件里（[Tabby](https://github.com/Eugeny/tabby/wiki/Vault-Encryption)）。好处是跟着软件统一管理，缺点是外部工具用不了。
 
-1Password、Bitwarden 这类密码管理器用自己的 SSH 代理解决这个缺点：私钥留在保管库里，外部 `ssh` 通过代理请求签名。在 Windows 上，它们接管 OpenSSH 的标准管道 `\\.\pipe\openssh-ssh-agent`，所以要求先停用系统自带的代理服务，同一时间也只能有一个程序持有这个管道（[1Password 社区](https://www.1password.community/developers-69/feature-request-disable-windows-ssh-agent-service-when-enabling-1pass-ssh-agent-20298)）。Muxora 两种存放方式都提供，并按这种方式提供代理（§5）。
+1Password、Bitwarden 这类密码管理器用自己的 SSH 代理解决这个缺点：私钥留在保管库里，外部 `ssh` 通过代理请求签名。在 Windows 上，它们接管 OpenSSH 的标准管道 `\\.\pipe\openssh-ssh-agent`，所以要求先停用系统自带的代理服务，同一时间也只能有一个程序持有这个管道（[1Password 社区](https://www.1password.community/developers-69/feature-request-disable-windows-ssh-agent-service-when-enabling-1pass-ssh-agent-20298)）。Muxora 两种存放方式都提供，也用代理让外部工具用保管库里的私钥，但用自己的管道，不占标准管道（§5）。
 
 ## 2. 设置
 
@@ -21,7 +21,7 @@
 | `ssh.agent.approval` | `application` | 外部工具用密钥前怎么问（§5.5） |
 | `ssh.agent.approvalDuration` | `lock` | 同意以后多久不再问（§5.5） |
 
-前三个设置回答三个不同的问题：钥匙放哪里、外部工具用不用保管库的钥匙、代理什么时候运行。会话要不要给外部工具用，由 `ssh.config.syncAppSessions` 决定。只有“钥匙在保管库、会话又要同步给外部工具”这一种组合需要代理：
+前三个设置回答三个不同的问题：钥匙放哪里、外部工具用不用保管库的钥匙、代理什么时候运行。会话要不要给外部工具用，由 `ssh.config.syncAppSessions` 决定。只有“钥匙在保管库、会话又要同步给外部工具”这一种组合需要代理（代理只提供不带口令的私钥，带口令的和“不能”那一行相同）：
 
 | 私钥位置 | 同步 config | 代理 | 同步出去的块里写什么 | 外部工具能否登录 |
 | --- | --- | --- | --- | --- |
