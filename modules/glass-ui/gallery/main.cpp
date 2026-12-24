@@ -48,8 +48,9 @@ int main(int argc, char* argv[])
         });
     }
     if (options.isSet("save")) {
-        // Long enough for everything that moves on opening to come to rest.
-        QTimer::singleShot(1000, window, [&, window] {
+        // Long enough for everything that moves on opening to come to rest, and
+        // for a tool tip to come.
+        QTimer::singleShot(2000, window, [&, window] {
             QQuickWindow* shown = window;
             for (QWindow* other : QGuiApplication::allWindows()) {
                 if (other->isVisible() && other->transientParent() == window)

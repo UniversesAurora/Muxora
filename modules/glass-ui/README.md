@@ -24,7 +24,7 @@ Glass {                      // 玻璃放在它外面、上面
 - `GlassBackdrop` 可以套着用：里面放玻璃，外面再放一层，就是玻璃叠玻璃。
 - 靠近时要融到一起的几块玻璃设同一个 `group: GlassGroup`，由它一次画出来，`spacing` 是开始互相吸引的距离。最多 8 块。
 - 背景里没画东西的地方，玻璃是半透明的一层，照样看得见更后面的内容。
-- 窗口本身是一块玻璃、要透出后面的桌面和别的窗口时，窗口背景设成透明，用 `WindowBackdrop` 当 `backdrop`。它的 `available` 说明系统能不能做到（要 Windows 11 24H2），`ready` 之前先别显示内容。`Menu`、`ComboBox` 和 `ToolTip` 的 `popupType` 设成 `Popup.Window` 时自己就这样做，系统做不到时用普通底色。
+- 窗口本身是一块玻璃、要透出后面的桌面和别的窗口时，窗口背景设成透明，用 `WindowBackdrop` 当 `backdrop`。它的 `available` 说明系统能不能做到（要 Windows 11 24H2），`ready` 之前先别显示内容。`Menu` 和 `ComboBox` 的 `popupType` 设成 `Popup.Window` 时自己就这样做，系统做不到时用普通底色。
 - 玻璃和它的背景必须在同一个窗口里，中间不能隔着 `layer.enabled`：隔着就找不到玻璃在背景的哪个位置。
 
 ## 控件

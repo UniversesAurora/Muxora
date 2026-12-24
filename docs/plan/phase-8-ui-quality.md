@@ -215,7 +215,7 @@
 - 不用苹果的 San Francisco 字体：[许可](https://developer.apple.com/fonts/)不准放进软件里，macOS 上直接用系统自带的。
 - 图标在 macOS 上用系统的 SF Symbols（`QIcon::fromTheme` 直接认它的名字），但不能用在应用图标和标志里。[许可 2.10](https://www.apple.com/legal/sla/docs/xcode.pdf) 只准用在苹果设备上运行的软件里，其他系统用 Phosphor，已经放进 GlassUi。界面代码只写图标的含义，用哪一套由各系统的代码决定。
 
-**做法**：玻璃和控件自己在 Qt Quick 里画，放在独立的 [GlassUi](../../modules/glass-ui/README.md) 里：Qt 6.12 没有封装苹果的玻璃控件，嵌进来的原生控件又总是盖在 Qt 内容上面，要在它上面再放东西就得另开子窗口。先把库做好：提示框和工具栏按钮的动画还没和真机逐帧比对，系统磨砂的退路等 [7.9](phase-7-terminal-and-sessions.md) 做终端磨砂时一起做。再和用户商量现在的界面里每个元素换成什么（[等用户](../plan.md#等用户)），画出整个软件的样子让用户挑，选定后写进 [界面设计规范](../design/ui-design-system.md)，替换里面照 VS Code 写的部分，再修订本阶段其余步骤和 [阶段 2](phase-2-themes.md) 的颜色 ID，最后写代码。
+**做法**：玻璃和控件自己在 Qt Quick 里画，放在独立的 [GlassUi](../../modules/glass-ui/README.md) 里：Qt 6.12 没有封装苹果的玻璃控件，嵌进来的原生控件又总是盖在 Qt 内容上面，要在它上面再放东西就得另开子窗口。先把库做好：系统磨砂的退路等 [7.9](phase-7-terminal-and-sessions.md) 做终端磨砂时一起做。再和用户商量现在的界面里每个元素换成什么（[等用户](../plan.md#等用户)），画出整个软件的样子让用户挑，选定后写进 [界面设计规范](../design/ui-design-system.md)，替换里面照 VS Code 写的部分，再修订本阶段其余步骤和 [阶段 2](phase-2-themes.md) 的颜色 ID，最后写代码。
 
 #### 取窗口后面的画面
 

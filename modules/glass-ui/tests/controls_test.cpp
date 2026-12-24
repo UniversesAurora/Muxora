@@ -40,6 +40,8 @@ private slots:
     void glassOfAToolGroupIsPulledByItsButtons();
     void popoverGoesWhereThereIsRoom_data();
     void popoverGoesWhereThereIsRoom();
+    void toolTipComesUpUnderThePointer();
+    void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
 
 private:
     void load(const QByteArray& content);
@@ -451,6 +453,39 @@ void ControlsTest::popoverGoesWhereThereIsRoom()
     const QRectF button = item("button")->mapRectToScene(QRectF(QPointF(), item("button")->size()));
     QVERIFY(QRectF(QPointF(), view_->size()).contains(shown));
     QVERIFY(below ? shown.top() > button.bottom() : shown.bottom() < button.top());
+}
+
+// Above the pointer or beside it, it would cover what it is about, or be left
+// for it and vanish.
+void ControlsTest::toolTipComesUpUnderThePointer()
+{
+    load(R"(Button {
+        objectName: "button"; x: 100; y: 100; width: 200; height: 60; hoverEnabled: true
+        ToolTip { objectName: "tip"; delay: 0; visible: parent.hovered; text: "Tip" }
+    })");
+    const QPoint pointer = at(item("button"), 0.25);
+    move(pointer);
+    QObject* tip = object("tip");
+    QTRY_VERIFY(tip->property("opened").toBool());
+    auto* panel = tip->property("background").value<QQuickItem*>();
+    const QRectF place = panel->mapRectToScene(panel->boundingRect());
+    QCOMPARE_GT(place.top(), pointer.y());
+    QCOMPARE_LE(place.left(), pointer.x());
+    QCOMPARE_GT(place.right(), pointer.x());
+}
+
+void ControlsTest::buttonWithAToolTipIsPressedByTheLeftButtonOnly()
+{
+    load(R"(Button {
+        objectName: "button"; width: 200; height: 60; hoverEnabled: true
+        ToolTip { visible: parent.hovered; text: "Tip" }
+    })");
+    QSignalSpy clicked(object("button"), SIGNAL(clicked()));
+    const QPoint middle = at(item("button"), 0.5);
+    QTest::mouseClick(view_.get(), Qt::RightButton, {}, middle);
+    QCOMPARE(clicked.count(), 0);
+    click(middle);
+    QCOMPARE(clicked.count(), 1);
 }
 
 QTEST_MAIN(ControlsTest)

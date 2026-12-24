@@ -185,7 +185,6 @@ Item {
                 contentItem: Label { text: "Something about the button.\nIt may take a few lines." }
             }
             ToolTip {
-                backdrop: scenery
                 visible: popoverButton.hovered || root.open === "tooltip"
                 text: "Opens a popover"
             }

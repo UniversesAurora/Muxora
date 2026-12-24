@@ -1,39 +1,69 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Templates as T
 import GlassUi
 
+// A few words about its parent, under the pointer. No glass, on macOS either.
 T.ToolTip {
     id: control
-    property BackdropItem backdrop
-    x: parent ? (parent.width - implicitWidth) / 2 : 0
-    y: parent ? parent.height + 6 : 0
+    readonly property real room: popupType === T.Popup.Window ? 8 : 0
+    property point place
+
+    // Below the arrow of the pointer.
+    onAboutToShow: place = pointer.hovered ? Qt.point(pointer.point.position.x, pointer.point.position.y + 18)
+        : Qt.point((parent.width - implicitWidth) / 2, parent.height + 6)
+    onAboutToHide: GlassTheme.toolTipLeft.restart()
+    x: place.x
+    y: place.y
     font: GlassTheme.fontOf(GlassTheme.Small)
     implicitWidth: Math.min(260, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: implicitContentHeight + topPadding + bottomPadding
     margins: 4
-    horizontalPadding: 8
-    verticalPadding: 4
-    delay: 700
+    horizontalPadding: 6
+    verticalPadding: 3.5
+    delay: GlassTheme.toolTipLeft.running ? 250 : 1500
     contentItem: Text {
-        opacity: panel.ready ? 1 : 0
         text: control.text
         font: control.font
-        color: GlassTheme.label
+        color: GlassTheme.ink(GlassTheme.dark ? 0.9 : 0.7)
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
+        // An item of its own: with a handler the parent would take the presses
+        // of all mouse buttons.
+        Item {
+            parent: control.parent
+            z: -1
+            anchors.fill: parent
+            HoverHandler { id: pointer }
+        }
     }
-    topInset: -panel.room
-    bottomInset: -panel.room
-    leftInset: -panel.room
-    rightInset: -panel.room
-    background: GlassPanel {
-        id: panel
-        backdrop: control.backdrop
-        inWindow: control.popupType === T.Popup.Window
-        material: GlassMaterial.Menu
-        cornerRadius: Math.min(height / 2 - room, 8)
+    topInset: -room
+    bottomInset: -room
+    leftInset: -room
+    rightInset: -room
+    background: Item {
+        RectangularShadow {
+            anchors.fill: panel
+            radius: panel.radius
+            blur: 7
+            offset.y: 1
+            color: Qt.rgba(0, 0, 0, GlassTheme.dark ? 0.5 : 0.3)
+        }
+        Rectangle {
+            id: panel
+            anchors.fill: parent
+            anchors.margins: control.room
+            radius: 5
+            color: GlassTheme.toolTip
+            border.width: GlassTheme.dark ? 1 / Screen.devicePixelRatio : 0
+            border.color: Qt.lighter(GlassTheme.toolTip, 1.19)
+        }
     }
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 100 } }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 150 } }
+    exit: Transition {
+        SequentialAnimation {
+            PauseAnimation { duration: 250 }
+            NumberAnimation { property: "opacity"; to: 0; duration: 500 }
+        }
+    }
 }
