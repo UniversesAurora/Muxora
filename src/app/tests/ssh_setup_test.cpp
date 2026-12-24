@@ -5,6 +5,7 @@
 #include "page_items.hpp"
 #include "session_restore.hpp"
 #include "ssh_setup.hpp"
+#include "startup_requests.hpp"
 
 #include "../../ssh/tests/ssh_test_server.hpp"
 #include "sessions/session_tree.hpp"
@@ -44,8 +45,9 @@ private slots:
         engine_ = std::make_unique<QQmlEngine>();
         TerminalSetup::declareSettings(manager_->settings());
         SshSetup::declareSettings(manager_->settings());
-        auto* terminals = new TerminalSetup(*manager_, *workspace_, {}, {});
+        auto* terminals = terminals_ = new TerminalSetup(*manager_, *workspace_, {}, {});
         SessionRestore::declareSettings(manager_->settings());
+        StartupRequests::declareSettings(manager_->settings());
         sessions_ = std::make_unique<SessionRestore>(*manager_, *workspace_);
         connect(terminals, &TerminalSetup::terminalCreated, sessions_.get(), &SessionRestore::follow);
         ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
@@ -115,6 +117,60 @@ private slots:
         answer(u"secret"_s);
         const TabId tab = manager_->context().tab;
         QTRY_VERIFY(text(tab).contains(u"size "_s));
+    }
+
+    // In the order given, also those that are hidden behind the last one.
+    void opensWhatTheCommandLineNames()
+    {
+        const QByteArray port = QByteArray::number(server_->port());
+        configure("StrictHostKeyChecking no\nHost box other\n  HostName 127.0.0.1\n  User me\n  Port " + port + "\n");
+        QTRY_VERIFY(ssh_->catalog().hosts().names().contains(u"other"_s));
+        StartupRequests requests(*manager_, *terminals_, *ssh_, *sessions_);
+        using Kind = StartupOptions::Request::Kind;
+        StartupOptions options;
+        options.requests = {{Kind::Server, u"other"_s}, {Kind::Terminal, u"none"_s}, {Kind::Server, u"box"_s}};
+        options.newWindow = true;
+        requests.open(options);
+        answer(u"secret"_s);
+        const WindowId opened = manager_->context().window;
+        QVERIFY(opened != window_);
+        const auto& model = manager_->model();
+        const auto tabs = model.group(model.groupForTab(manager_->context(opened).tab))->tabs;
+        QCOMPARE(tabs.size(), 2);
+        QCOMPARE(model.tab(tabs[0])->title, u"other"_s);
+        QCOMPARE(model.tab(tabs[1])->title, u"box"_s);
+        for (const TabId tab : tabs)
+            QTRY_VERIFY(text(tab).contains(u"size "_s));
+    }
+
+    void restoresAsTheCommandLineSays_data()
+    {
+        QTest::addColumn<bool>("opens");
+        QTest::addColumn<QString>("setting");
+        QTest::addColumn<bool>("withRequests");
+        QTest::addColumn<std::optional<bool>>("told");
+        QTest::addColumn<bool>("restores");
+        QTest::newRow("as usual") << false << u"reconnect"_s << false << std::optional<bool>() << true;
+        QTest::newRow("never") << false << u"none"_s << true << std::optional<bool>() << false;
+        QTest::newRow("with a server") << true << u"reconnect"_s << true << std::optional<bool>() << true;
+        QTest::newRow("not with a server") << true << u"reconnect"_s << false << std::optional<bool>() << false;
+        QTest::newRow("never, also with a server") << true << u"none"_s << true << std::optional<bool>() << false;
+        QTest::newRow("told to") << true << u"none"_s << false << std::optional(true) << true;
+        QTest::newRow("told not to") << true << u"reconnect"_s << true << std::optional(false) << false;
+    }
+    void restoresAsTheCommandLineSays()
+    {
+        QFETCH(bool, opens);
+        QFETCH(QString, setting);
+        QFETCH(bool, withRequests);
+        QFETCH(std::optional<bool>, told);
+        manager_->settings().setValue(u"workbench.restoreSessions"_s, setting);
+        manager_->settings().setValue(u"workbench.restoreSessionsWithRequests"_s, withRequests);
+        StartupOptions options;
+        options.restore = told;
+        if (opens)
+            options.requests = {{StartupOptions::Request::Kind::Server, u"box"_s}};
+        QTEST(StartupRequests(*manager_, *terminals_, *ssh_, *sessions_).restores(options), "restores");
     }
 
     // Enter takes the best match, and never the start of another address.
@@ -538,6 +594,7 @@ private:
     std::unique_ptr<QuickWorkspace> workspace_;
     std::unique_ptr<QQmlEngine> engine_;
     std::unique_ptr<SessionRestore> sessions_;
+    TerminalSetup* terminals_ = nullptr;
     SshSetup* ssh_ = nullptr;
     QPointer<QQuickWindow> answered_;
     WindowId window_;

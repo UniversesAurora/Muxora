@@ -34,7 +34,7 @@
   {"file": "modules/window-system/src/layout_persistence.cpp", "text": "add the field to windowRecordFields()", "count": 1, "reason": "Developer-only Q_ASSERT_X diagnostic, not a recoverable application error."},
   {"file": "modules/window-system/src/localization/localization.cpp", "text": "English", "count": 1, "reason": "Language name; the same spelling is used in both supported UI languages."},
   {"file": "modules/window-system/src/localization/localization.cpp", "text": "简体中文", "count": 1, "reason": "Language autonym; always shown in its own language."},
-  {"file": "src/app/app_commands.cpp", "text": "Muxora", "count": 2, "reason": "Product name; also used as a host default title and notification title."},
+  {"file": "src/app/app_commands.cpp", "text": "Muxora", "count": 1, "reason": "Product name; also used as a host default title and notification title."},
   {"file": "src/app/main.cpp", "text": "Muxora", "count": 2, "reason": "Product name; also used as a host default title and notification title."},
   {"file": "src/platform/windows/login_command.cpp", "text": "Muxora SSH agent", "count": 1, "reason": "Name of a value in the registry, the same in every language."},
   {"file": "src/platform/windows/system_notifications.cpp", "text": "Muxora", "count": 2, "reason": "Product name."},
@@ -119,5 +119,6 @@
   {"file": "src/sessions/ssh_config/managed_config_sync.hpp", "text": "# Muxora no longer updates this file.", "count": 1, "reason": "Written to a file that ssh reads, in the language of its format."},
   {"file": "src/ssh/ppk_key.cpp", "text": "-----BEGIN OPENSSH PRIVATE KEY-----\n", "count": 1, "reason": "Part of the format of OpenSSH's keys."},
   {"file": "src/ssh/ppk_key.cpp", "text": "\n-----END OPENSSH PRIVATE KEY-----\n", "count": 1, "reason": "Part of the format of OpenSSH's keys."},
-  {"file": "src/ssh/shell_files.cpp", "text": "*", "reason": "Commands for the shell of a server and what they answer in the C locale; what the user reads goes through translate()."}
+  {"file": "src/ssh/shell_files.cpp", "text": "*", "reason": "Commands for the shell of a server and what they answer in the C locale; what the user reads goes through translate()."},
+  {"file": "src/workspace_host/placeholder_content.cpp", "text": "Muxora", "count": 1, "reason": "Product name; also used as a host default title and notification title."}
 ]

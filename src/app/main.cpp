@@ -5,10 +5,12 @@
 #include "files_setup.hpp"
 #include "layout_store.hpp"
 #include "platform/windows/system_probe.hpp"
+#include "running_instance.hpp"
 #include "scripting_setup.hpp"
 #include "session_restore.hpp"
 #include "ssh_setup.hpp"
 #include "startup_options.hpp"
+#include "startup_requests.hpp"
 #include "state_paths.hpp"
 #include "common/system_notifications.hpp"
 #include "terminal_find.hpp"
@@ -21,6 +23,7 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QCommandLineParser>
 #include <QDebug>
 #include <QGuiApplication>
 #include <QQmlEngine>
@@ -51,11 +54,26 @@ int main(int argc, char* argv[])
     window_system::InterfaceAppearanceController interfaceAppearance(&app);
     interfaceAppearance.setAppearance(preferences.interfaceAppearance());
     const auto options = muxora::parseStartupOptions(app);
+    // The programs that check a build start one of their own.
+    const bool trial = options.smoke || !options.screenshot.isEmpty();
+    muxora::RunningInstance instance(stateRoot);
+    if (!trial) {
+        switch (instance.start(app.arguments())) {
+        case muxora::RunningInstance::Start::First:
+            break;
+        case muxora::RunningInstance::Start::HandedOver:
+            return 0;
+        case muxora::RunningInstance::Start::NoAnswer:
+            QCommandLineParser::showMessageAndExit(QCommandLineParser::MessageType::Error,
+                QCoreApplication::translate("Muxora", "Muxora is running already but does not answer.") + '\n', 6);
+        }
+    }
     window_system::WindowManager windows;
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
     muxora::TerminalSetup::declareSettings(windows.settings());
     muxora::SessionRestore::declareSettings(windows.settings());
+    muxora::StartupRequests::declareSettings(windows.settings());
     muxora::TerminalHistories::declareSettings(windows.settings());
     muxora::SshSetup::declareSettings(windows.settings());
     muxora::FilesSetup::declareSettings(windows.settings());
@@ -121,15 +139,16 @@ int main(int argc, char* argv[])
         });
     QObject::connect(&windows, &window_system::WindowManager::commandFailed, &windows, [&windows](const QString& text) { windows.setStatus(windows.context().window, text); });
     muxora::LayoutFileRestore restore;
-    if (!options.fresh && sessions.wanted()) sessions.during([&] { restore = layout.restore(); });
-    if (!restore.restored || windows.model().windows().isEmpty()) muxora::openInitialWindow(windows);
+    muxora::StartupRequests requests(windows, terminals, ssh, sessions);
+    if (requests.restores(options)) sessions.during([&] { restore = layout.restore(); });
+    if (!restore.restored || windows.model().windows().isEmpty() || options.opens() || options.newWindow) requests.open(options);
     if (settingsWrong) windows.setStatus(windows.context().window, preferences.diagnostic());
     if (!restore.message.isEmpty()) {
         qWarning().noquote() << restore.message;
         windows.setStatus(windows.context().window, restore.message);
     }
     QObject::connect(&scripting, &muxora::AppScriptingSetup::initialized, &app, [&](bool ok, const QString&) {
-        if (!options.command.isEmpty() && (!ok || !windows.execute(options.command))) app.exit(4);
+        if ((!ok && !options.command.isEmpty()) || !requests.run(options)) app.exit(4);
         // Only now, so that both see what the command did.
         if (!options.screenshot.isEmpty()) QTimer::singleShot(700, &app, [&] {
             auto* quickWindow = workspace.window(windows.context().window);
@@ -138,7 +157,16 @@ int main(int argc, char* argv[])
         if (options.smoke) QTimer::singleShot(1300, &app, [&] {
             const auto valid = windows.model().validate(); app.exit(valid.ok && !windows.model().windows().isEmpty() ? 0 : 3);
         });
-    });
+        instance.serve([&](const QStringList& arguments, const QString& workingDirectory) {
+            QString error;
+            if (const auto later = muxora::readStartupOptions(arguments, workingDirectory, &error)) {
+                requests.open(*later);
+                requests.run(*later);
+            } else {
+                windows.setStatus(windows.context().window, error); // Another version understood it.
+            }
+        });
+    }, Qt::SingleShotConnection); // Also emitted when the scripts are loaded again.
     scripting.start();
     layout.start();
     return app.exec();

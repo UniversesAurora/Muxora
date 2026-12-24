@@ -8,12 +8,56 @@
         <translation>Muxora 窗口系统预览</translation>
     </message>
     <message>
+        <source>Open a terminal on a server: a session, a host of the OpenSSH configuration, or user@host:port. Can be repeated</source>
+        <translation>打开服务器终端：会话名、OpenSSH 配置里的主机，或 user@host:port。可以写多次</translation>
+    </message>
+    <message>
+        <source>Open a terminal on this computer with this profile, by its name or ID. Can be repeated</source>
+        <translation>用这个配置打开本地终端，写名称或 ID。可以写多次</translation>
+    </message>
+    <message>
+        <source>Where terminals on this computer start; opens one with the usual profile unless --profile is given</source>
+        <translation>本地终端的起始目录；没写 --profile 时用默认配置打开一个</translation>
+    </message>
+    <message>
+        <source>Run a Lua script once all is open. Can be repeated</source>
+        <translation>全部打开后运行 Lua 脚本。可以写多次</translation>
+    </message>
+    <message>
+        <source>Open in a new window instead of the one used last</source>
+        <translation>在新窗口里打开，不用最近用过的窗口</translation>
+    </message>
+    <message>
+        <source>Open the windows of the last time, whatever the settings say</source>
+        <translation>打开上次的窗口，不管设置怎么写</translation>
+    </message>
+    <message>
         <source>Use the initial layout without loading saved state</source>
         <translation>使用初始布局，不读取保存状态</translation>
     </message>
     <message>
+        <source>The same as --restore or --fresh</source>
+        <translation>等同于 --restore 或 --fresh</translation>
+    </message>
+    <message>
         <source>Exit automatically after the startup check</source>
         <translation>启动检查后自动退出</translation>
+    </message>
+    <message>
+        <source>This belongs to no option: %1</source>
+        <translation>不知道这是哪个参数的值：%1</translation>
+    </message>
+    <message>
+        <source>--restore-sessions takes true or false, not &quot;%1&quot;.</source>
+        <translation>--restore-sessions 的值是 true 或 false，不能是“%1”。</translation>
+    </message>
+    <message>
+        <source>The options contradict each other about whether to open the windows of the last time.</source>
+        <translation>是否打开上次的窗口，几个参数互相矛盾。</translation>
+    </message>
+    <message>
+        <source>There is no such directory: %1</source>
+        <translation>没有这个目录：%1</translation>
     </message>
     <message>
         <source>Save a window screenshot after startup</source>
@@ -2860,8 +2904,8 @@ They are kept in %2</source>
         <translation>未连接，按 Enter 连接。</translation>
     </message>
     <message>
-        <source>Connecting again: %1 of %2</source>
-        <translation>正在恢复连接 %1/%2</translation>
+        <source>Connecting: %1 of %2</source>
+        <translation>正在连接：%1／%2</translation>
     </message>
     <message>
         <source>Disconnected.</source>
@@ -2938,6 +2982,22 @@ They are kept in %2</source>
     <message>
         <source>The Muxora SSH agent does not start or stop.</source>
         <translation>Muxora SSH 代理无法启动或停止。</translation>
+    </message>
+    <message>
+        <source>Muxora is running already but does not answer.</source>
+        <translation>Muxora 已经在运行，但没有响应。</translation>
+    </message>
+    <message>
+        <source>Also open the windows of the last time when started to open something</source>
+        <translation>用命令行打开终端时，也打开上次的窗口</translation>
+    </message>
+    <message>
+        <source>When the command line names a server, a profile or a directory.</source>
+        <translation>指启动参数里写了服务器、配置或目录的时候。</translation>
+    </message>
+    <message>
+        <source>There is no such server or profile: %1</source>
+        <translation>没有这个服务器或配置：%1</translation>
     </message>
 </context>
 <context>

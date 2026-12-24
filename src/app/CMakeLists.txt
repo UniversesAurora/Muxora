@@ -10,7 +10,7 @@ function(muxora_use_utf8_process_manifest target)
     target_link_options(${target} PRIVATE /MANIFEST:NO /MANIFESTUAC:NO)
 endfunction()
 
-find_package(Qt6 6.12 REQUIRED COMPONENTS Qml Quick)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Network Qml Quick)
 # beep.cpp sounds the platform bell (QGuiApplicationPrivate).
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 # The application and its localization checks use the same compiled pages.
@@ -33,7 +33,7 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 # What the workspace holds: terminals, sessions, tunnels and files.
 qt_add_library(MuxoraWorkspaceContent STATIC
     agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp config_sync.cpp config_sync.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
-    ssh_setup.cpp ssh_setup.hpp terminal_attention.cpp terminal_attention.hpp terminal_commands.cpp terminal_commands.hpp
+    ssh_setup.cpp ssh_setup.hpp startup_options.cpp startup_options.hpp startup_requests.cpp startup_requests.hpp terminal_attention.cpp terminal_attention.hpp terminal_commands.cpp terminal_commands.hpp
     terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_setup.cpp terminal_setup.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
 set_target_properties(MuxoraWorkspaceContent PROPERTIES AUTOMOC ON)
@@ -47,7 +47,7 @@ if(WIN32)
 endif()
 
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp json_file_writer.cpp json_file_writer.hpp
-    layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp startup_options.cpp startup_options.hpp
+    layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp running_instance.cpp running_instance.hpp
     state_paths.cpp user_preferences.cpp
     scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp)
 muxora_use_utf8_process_manifest(muxora)
@@ -63,7 +63,7 @@ list(FILTER muxora_i18n_sources EXCLUDE REGEX "/tests/")
 qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
     TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
     LUPDATE_TARGET muxora_lupdate OPTIONS -no-obsolete -locations none -source-language en)
-target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent Jsonc Qt6::GuiPrivate)
+target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent Jsonc Qt6::GuiPrivate Qt6::Network)
 muxora_deploy_terminal(muxora)
 muxora_deploy_ssh(muxora)
 add_dependencies(muxora muxora-agent) # It starts that.
@@ -103,6 +103,19 @@ if(BUILD_TESTING)
     add_test(NAME muxora.state-paths COMMAND muxora-state-paths-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/state-paths-results.txt,txt)
     set_tests_properties(muxora.state-paths PROPERTIES LABELS model)
+
+    qt_add_executable(muxora-startup-options-test tests/startup_options_test.cpp startup_options.cpp)
+    target_link_libraries(muxora-startup-options-test PRIVATE Qt6::Core Qt6::Test WindowSystemTestEnvironment)
+    qt_add_executable(muxora-running-instance-test tests/running_instance_test.cpp running_instance.cpp running_instance.hpp)
+    target_link_libraries(muxora-running-instance-test PRIVATE MuxoraCommon Qt6::Network Qt6::Test WindowSystemTestEnvironment)
+    foreach(name IN ITEMS startup-options running-instance)
+        target_compile_features(muxora-${name}-test PRIVATE cxx_std_20)
+        target_include_directories(muxora-${name}-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+        set_target_properties(muxora-${name}-test PROPERTIES AUTOMOC ON)
+        add_test(NAME muxora.${name} COMMAND muxora-${name}-test
+            -o ${CMAKE_CURRENT_BINARY_DIR}/${name}-results.txt,txt)
+        set_tests_properties(muxora.${name} PROPERTIES LABELS model)
+    endforeach()
 
     qt_add_executable(muxora-json-file-writer-test tests/json_file_writer_test.cpp json_file_writer.cpp json_file_writer.hpp)
     target_link_libraries(muxora-json-file-writer-test PRIVATE MuxoraCommon Qt6::Core Qt6::Test WindowSystemTestEnvironment)

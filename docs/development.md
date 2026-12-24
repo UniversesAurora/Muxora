@@ -34,7 +34,7 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 | `-Run`、`-RunArguments <参数>` | 构建后启动并传参数。构建目录里的程序不带 Qt 运行库，要经 `-Run` 启动 |
 | `-Package` | 更新本机的预览，见 [部署和打包](#部署和打包) |
 
-程序的启动参数：`--fresh` 从初始布局开始，`--state-dir <path>` 用单独的状态目录，`--command <id>` 执行一个命令。试新功能或排查时用单独的状态目录，不动用户的布局。
+程序的启动参数见 [命令行启动](design/settings-and-commands-design.md#71-命令行启动)。试新功能或排查时用 `--state-dir <path>` 指定单独的状态目录：不动用户的布局，也不会把参数交给正在运行的那个程序。
 
 `compile_commands.json` 和 `.pdb` 在构建目录里。
 

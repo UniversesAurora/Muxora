@@ -74,6 +74,11 @@ void SessionRestore::during(const std::function<void()>& restoreLayout)
 
 void SessionRestore::follow(TerminalPane* terminal, PaneId pane)
 {
+    if (opened_.remove(pane)) {
+        waiting_ << Waiting{pane, terminal, false};
+        QTimer::singleShot(0, this, &SessionRestore::begin); // Once the others are there too.
+        return;
+    }
     if (!restoring_)
         return;
     if (windows_.settings().value(restoreSessions).toString() == "layout"_L1) {
@@ -177,7 +182,7 @@ QSizeF SessionRestore::sizeFor(PaneId pane) const
 void SessionRestore::showProgress()
 {
     const qsizetype left = waiting_.size() + starting_.size();
-    windows_.setStatusItemText(progress, left ? QCoreApplication::translate("Muxora", "Connecting again: %1 of %2").arg(count_ - left).arg(count_)
+    windows_.setStatusItemText(progress, left ? QCoreApplication::translate("Muxora", "Connecting: %1 of %2").arg(count_ - left).arg(count_)
                                               : QString());
 }
 

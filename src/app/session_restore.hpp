@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <functional>
 
 namespace window_system {
@@ -30,6 +31,9 @@ public:
     [[nodiscard]] bool wanted() const;
     // Terminals that are created meanwhile are those of the last time.
     void during(const std::function<void()>& restoreLayout);
+    // This one was just opened, together with others: they connect some at a
+    // time as well, whatever the user wants after a restart.
+    void takeInTurn(window_system::PaneId pane) { opened_.insert(pane); }
     void follow(TerminalPane* terminal, window_system::PaneId pane);
     // Its login does not go on before the user has answered something.
     void waitsForUser(window_system::PaneId pane);
@@ -52,6 +56,7 @@ private:
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
     bool restoring_ = false;
+    QSet<window_system::PaneId> opened_; // Their terminals are created later.
     QList<Waiting> waiting_; // The next one first.
     QHash<window_system::PaneId, QPointer<TerminalPane>> starting_;
     qsizetype count_ = 0; // With those that are done.

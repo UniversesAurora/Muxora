@@ -183,7 +183,7 @@ void AppLocalizationTest::commandLineHelpUsesTheRequestedLanguage()
     QVERIFY2(command.waitForFinished(), qPrintable(command.errorString()));
     QCOMPARE(command.exitStatus(), QProcess::NormalExit);
     QCOMPARE(command.exitCode(), 0);
-    const auto output = QString::fromUtf8(command.readAll());
+    const auto output = QString::fromUtf8(command.readAll()).simplified(); // Long texts take several lines.
     QVERIFY2(output.contains(chinese ? QStringLiteral("Muxora 窗口系统预览")
         : QStringLiteral("Muxora window system preview")), qPrintable(output));
     QVERIFY(output.contains(chinese ? QStringLiteral("使用初始布局，不读取保存状态")

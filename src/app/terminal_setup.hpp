@@ -50,6 +50,8 @@ public:
     // What programs on this computer get besides the usual, as "name=value";
     // asked for each new one.
     void setEnvironment(std::function<QStringList()> environment) { environment_ = std::move(environment); }
+    // With the profile of this name or ID, or the usual one. False when there is none.
+    bool open(window_system::WindowId window, const QString& profile, const QString& directory);
     // One for each shell, in the order of menus; an empty one between groups.
     [[nodiscard]] QStringList creationMenu() const;
 

@@ -40,6 +40,7 @@ public:
     // SessionCatalog.
     // `directory`: where its shell starts, when it is known.
     bool open(const QString& reference, const QString& directory = {});
+    bool openIn(window_system::WindowId window, const QString& reference, const QString& directory = {});
     // The files of the server; null when there is none by this reference.
     [[nodiscard]] std::shared_ptr<FilePlace> files(const QString& reference);
     // By which reference a terminal knows its server; empty for one of this computer.
@@ -68,7 +69,6 @@ private:
     [[nodiscard]] QStringList recentServers() const;
     void offerRecent();
     void connectQuickly(window_system::WindowId window);
-    bool openTab(window_system::WindowId window, const QString& reference, const QString& directory = {});
     [[nodiscard]] ServerFiles::Server filesOf(const SessionCatalog::Server& server) const;
     void refreshPlaces();
     void endQuestions(const QString& place);

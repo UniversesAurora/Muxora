@@ -8,12 +8,56 @@
         <translation>Muxora window system preview</translation>
     </message>
     <message>
+        <source>Open a terminal on a server: a session, a host of the OpenSSH configuration, or user@host:port. Can be repeated</source>
+        <translation>Open a terminal on a server: a session, a host of the OpenSSH configuration, or user@host:port. Can be repeated</translation>
+    </message>
+    <message>
+        <source>Open a terminal on this computer with this profile, by its name or ID. Can be repeated</source>
+        <translation>Open a terminal on this computer with this profile, by its name or ID. Can be repeated</translation>
+    </message>
+    <message>
+        <source>Where terminals on this computer start; opens one with the usual profile unless --profile is given</source>
+        <translation>Where terminals on this computer start; opens one with the usual profile unless --profile is given</translation>
+    </message>
+    <message>
+        <source>Run a Lua script once all is open. Can be repeated</source>
+        <translation>Run a Lua script once all is open. Can be repeated</translation>
+    </message>
+    <message>
+        <source>Open in a new window instead of the one used last</source>
+        <translation>Open in a new window instead of the one used last</translation>
+    </message>
+    <message>
+        <source>Open the windows of the last time, whatever the settings say</source>
+        <translation>Open the windows of the last time, whatever the settings say</translation>
+    </message>
+    <message>
         <source>Use the initial layout without loading saved state</source>
         <translation>Use the initial layout without loading saved state</translation>
     </message>
     <message>
+        <source>The same as --restore or --fresh</source>
+        <translation>The same as --restore or --fresh</translation>
+    </message>
+    <message>
         <source>Exit automatically after the startup check</source>
         <translation>Exit automatically after the startup check</translation>
+    </message>
+    <message>
+        <source>This belongs to no option: %1</source>
+        <translation>This belongs to no option: %1</translation>
+    </message>
+    <message>
+        <source>--restore-sessions takes true or false, not &quot;%1&quot;.</source>
+        <translation>--restore-sessions takes true or false, not &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <source>The options contradict each other about whether to open the windows of the last time.</source>
+        <translation>The options contradict each other about whether to open the windows of the last time.</translation>
+    </message>
+    <message>
+        <source>There is no such directory: %1</source>
+        <translation>There is no such directory: %1</translation>
     </message>
     <message>
         <source>Save a window screenshot after startup</source>
@@ -2867,8 +2911,8 @@ They are kept in %2</translation>
         <translation>Not connected. Press Enter to connect.</translation>
     </message>
     <message>
-        <source>Connecting again: %1 of %2</source>
-        <translation>Connecting again: %1 of %2</translation>
+        <source>Connecting: %1 of %2</source>
+        <translation>Connecting: %1 of %2</translation>
     </message>
     <message>
         <source>Disconnected.</source>
@@ -2945,6 +2989,22 @@ They are kept in %2</translation>
     <message>
         <source>The Muxora SSH agent does not start or stop.</source>
         <translation>The Muxora SSH agent does not start or stop.</translation>
+    </message>
+    <message>
+        <source>Muxora is running already but does not answer.</source>
+        <translation>Muxora is running already but does not answer.</translation>
+    </message>
+    <message>
+        <source>Also open the windows of the last time when started to open something</source>
+        <translation>Also open the windows of the last time when started to open something</translation>
+    </message>
+    <message>
+        <source>When the command line names a server, a profile or a directory.</source>
+        <translation>When the command line names a server, a profile or a directory.</translation>
+    </message>
+    <message>
+        <source>There is no such server or profile: %1</source>
+        <translation>There is no such server or profile: %1</translation>
     </message>
 </context>
 <context>

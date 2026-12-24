@@ -13,7 +13,7 @@ namespace muxora {
 
 void openInitialWindow(window_system::WindowManager& windows)
 {
-    const auto window = windows.createWindow(window_system::WindowKind::Workbench, {"Muxora", QSize(1320, 850)});
+    const auto window = createInitialWindow(windows);
     populateInitialWorkspace(windows, window);
     windows.showWindow(window);
 }

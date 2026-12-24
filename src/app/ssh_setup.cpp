@@ -185,7 +185,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
 {
     if (options.contentType == listType) {
         auto* page = new SessionsPage(windows_, workspace_, catalog_, [this](const QString& reference, bool window) {
-            openTab(window ? windows_.createWindow() : windows_.context().window, reference);
+            openIn(window ? windows_.createWindow() : windows_.context().window, reference);
         });
         QQuickItem* item = createStyledPage(engine_, windows_, u"SessionsPage"_s, {{u"sessions"_s, QVariant::fromValue<QObject*>(page)},
                                                                                  {u"texts"_s, SessionsPage::texts()}});
@@ -286,10 +286,10 @@ void SshSetup::reportProblems()
 
 bool SshSetup::open(const QString& reference, const QString& directory)
 {
-    return openTab(windows_.context().window, reference, directory);
+    return openIn(windows_.context().window, reference, directory);
 }
 
-bool SshSetup::openTab(WindowId window, const QString& reference, const QString& directory)
+bool SshSetup::openIn(WindowId window, const QString& reference, const QString& directory)
 {
     const auto server = catalog_.find(reference);
     QVariantMap state{{targetKey, reference}};
@@ -334,7 +334,7 @@ void SshSetup::offerRecent()
         }
         const QString id = u"ssh.openRecent.%1"_s.arg(i + 1);
         commands.add({id, title, u"file"_s, {}, {}, [this, i](const CommandContext& context) {
-                          return openTab(context.window, recentServers().value(i));
+                          return openIn(context.window, recentServers().value(i));
                       }});
         recentCommands_ << id;
     }
@@ -428,7 +428,7 @@ void SshSetup::connectQuickly(WindowId window)
     };
     request.picked = [self = QPointer(this), window](const QString& reference) {
         if (self)
-            self->openTab(window, reference);
+            self->openIn(window, reference);
     };
     workspace_.pick(window, std::move(request));
 }

@@ -35,6 +35,11 @@ TabId addPlaceholderTab(WindowManager& windows, WindowId window, const TabOption
 {
     return windows.addTab(window, options, group);
 }
+WindowId createInitialWindow(WindowManager& windows)
+{
+    return windows.createWindow(WindowKind::Workbench, {"Muxora", QSize(1320, 850)});
+}
+
 void populateInitialWorkspace(WindowManager& windows, WindowId window)
 {
     const auto first = addPlaceholderTab(windows, window, {QCoreApplication::translate("Muxora", "Welcome"), "welcome", {}});
