@@ -19,6 +19,13 @@ struct Link;
 // Where output comes from, menus and the clipboard are up to its owner.
 class TerminalView : public QQuickItem {
     Q_OBJECT
+    // For a scroll bar: whether there is history, whether its end is shown, and
+    // which part of history and screen is, from 0 to 1.
+    Q_PROPERTY(bool scrollable READ scrollable NOTIFY scrollableChanged)
+    Q_PROPERTY(bool atEnd READ atEnd NOTIFY atEndChanged)
+    Q_PROPERTY(qreal scrollPosition READ scrollPosition NOTIFY scrolled)
+    Q_PROPERTY(qreal scrollSize READ scrollSize NOTIFY scrolled)
+    Q_PROPERTY(bool pointerInside READ pointerInside NOTIFY pointerInsideChanged)
 
 public:
     explicit TerminalView(QQuickItem* parent = nullptr);
@@ -51,6 +58,13 @@ public:
     void selectMatch(bool newer);
     [[nodiscard]] const terminal_core::SearchProgress& searchProgress() const { return searchProgress_; }
 
+    [[nodiscard]] bool scrollable() const { return frame_.totalRows > frame_.rows.size(); }
+    [[nodiscard]] bool atEnd() const { return frame_.firstRow + frame_.rows.size() >= frame_.totalRows; }
+    [[nodiscard]] qreal scrollPosition() const { return scrollable() ? qreal(frame_.firstRow) / qreal(frame_.totalRows) : 0; }
+    [[nodiscard]] qreal scrollSize() const { return scrollable() ? qreal(frame_.rows.size()) / qreal(frame_.totalRows) : 1; }
+    [[nodiscard]] bool pointerInside() const { return hovered_.has_value(); }
+    Q_INVOKABLE void scrollTo(qreal position);
+
     [[nodiscard]] QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
 signals:
@@ -61,6 +75,10 @@ signals:
     // A click that neither the program nor selecting used, at item units.
     void clicked(Qt::MouseButton button, QPointF position);
     void searchChanged();
+    void scrollableChanged();
+    void atEndChanged();
+    void scrolled();
+    void pointerInsideChanged();
     // Ctrl and a click on a link. The address is whatever the program wrote.
     void linkActivated(const QString& address);
 
@@ -92,6 +110,7 @@ private:
     void updateGrid();
     void updateMetrics();
     void requestFrame();
+    void setHovered(std::optional<QPointF> position);
     void searchOn();
     void restartCursor();
     void updateBlinking();

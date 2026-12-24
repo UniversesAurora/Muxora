@@ -3,6 +3,7 @@
 // or paste: the clipboard is the user's.
 #include "terminal_find.hpp"
 #include "terminal_histories.hpp"
+#include "terminal_scroll_bar.hpp"
 #include "terminal_setup.hpp"
 
 #include "terminal/terminal_pane.hpp"
@@ -184,6 +185,32 @@ private slots:
         QTest::keyClick(menu(), Qt::Key_Return);
         QTRY_COMPARE(failed.count(), 2);
         QVERIFY(failed.at(1).first().toString().contains(u"terminal.copy"_s));
+    }
+
+    void scrollsWithTheBar()
+    {
+        auto* pane = terminal(tab_);
+        auto* window = pane->window();
+        auto& view = pane->view();
+        const auto bar = [&view] { return view.findChild<QQuickItem*>(u"TerminalScrollBar"_s); };
+        type(tab_, u"for /l %i in (1,1,200) do @echo line %i"_s);
+        QTRY_VERIFY(text(tab_).contains(u"\nline 200"_s));
+        QTRY_VERIFY(bar() && view.scrollable());
+        QVERIFY(view.atEnd());
+        view.scrollTo(0.5); // It then stays in sight.
+        QTRY_VERIFY(!view.atEnd() && bar()->property("shown").toBool());
+        QTRY_COMPARE(bar()->property("position").toReal(), view.scrollPosition());
+        auto* thumb = bar()->property("contentItem").value<QQuickItem*>();
+        const QPoint from = thumb->mapToScene(QRectF({}, thumb->size()).center()).toPoint();
+        const QPoint top(from.x(), qCeil(bar()->mapToScene({}).y()));
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, (from + top) / 2);
+        QTest::mouseMove(window, top);
+        QTRY_COMPARE(view.scrollPosition(), 0.0);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, top);
+        const QPoint bottom(from.x(), qFloor(bar()->mapToScene({0, bar()->height()}).y()) - 1);
+        QTest::mouseClick(window, Qt::LeftButton, {}, bottom);
+        QTRY_VERIFY(view.atEnd());
     }
 
     void findsText()
@@ -509,6 +536,7 @@ private:
         histories_ = std::make_unique<TerminalHistories>(*manager_, histories());
         connect(terminals_, &TerminalSetup::terminalCreated, histories_.get(), &TerminalHistories::follow);
         TerminalFind::addCommands(*manager_, *workspace_, engine_);
+        connect(terminals_, &TerminalSetup::terminalCreated, terminals_, [this](TerminalPane* pane) { addScrollBar(*pane, *manager_, engine_); });
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
     }
     [[nodiscard]] QString histories() const { return directory_->filePath(u"histories"_s); }

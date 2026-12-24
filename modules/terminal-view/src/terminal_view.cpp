@@ -254,13 +254,39 @@ void TerminalView::requestFrame()
         polish();
 }
 
+void TerminalView::setHovered(std::optional<QPointF> position)
+{
+    const bool changed = position.has_value() != hovered_.has_value();
+    hovered_ = position;
+    if (changed)
+        emit pointerInsideChanged();
+}
+
+void TerminalView::scrollTo(qreal position)
+{
+    if (!terminal_)
+        return;
+    terminal_->access([&](Terminal& terminal) { terminal.scrollToRow(qRound64(position * qreal(frame_.totalRows))); });
+    requestFrame();
+}
+
 void TerminalView::updatePolish()
 {
     if (!terminal_ || !frameWanted_)
         return;
     frameWanted_ = false;
     const terminal_core::Cursor previous = frame_.cursor;
+    const bool couldScroll = scrollable();
+    const bool wasAtEnd = atEnd();
+    const auto range = [this] { return std::tuple(frame_.firstRow, frame_.rows.size(), frame_.totalRows); };
+    const auto previousRange = range();
     frame_ = terminal_->takeFrame();
+    if (couldScroll != scrollable())
+        emit scrollableChanged();
+    if (wasAtEnd != atEnd())
+        emit atEndChanged();
+    if (previousRange != range())
+        emit scrolled();
     if (searching_)
         searchOn(); // There may be output to look through.
     updateLink();
@@ -514,7 +540,7 @@ void TerminalView::mousePressEvent(QMouseEvent* event)
     pointer_ = event->position();
     // Before the program, or there would be no way to open its links.
     if (event->button() == Qt::LeftButton && event->modifiers() & Qt::ControlModifier) {
-        hovered_ = pointer_;
+        setHovered(pointer_);
         control_ = true;
         updateLink();
         if (link_) {
@@ -574,7 +600,7 @@ void TerminalView::mouseReleaseEvent(QMouseEvent* event)
     if (!terminal_)
         return;
     if (drag == Drag::Link) {
-        hovered_ = pointer_;
+        setHovered(pointer_);
         updateLink();
         if (link_ && link_->address == pressedLink_)
             emit linkActivated(pressedLink_);
@@ -609,7 +635,7 @@ void TerminalView::hoverMoveEvent(QHoverEvent* event)
 {
     const bool programWants = terminal_ && !(event->modifiers() & Qt::ShiftModifier)
         && terminal_->access([](Terminal& terminal) { return terminal.wantsMouse(); });
-    hovered_ = event->position();
+    setHovered(event->position());
     control_ = event->modifiers() & Qt::ControlModifier;
     updateLink();
     setCursor(link_ ? Qt::PointingHandCursor : programWants ? Qt::ArrowCursor : Qt::IBeamCursor);
@@ -619,7 +645,7 @@ void TerminalView::hoverMoveEvent(QHoverEvent* event)
 
 void TerminalView::hoverLeaveEvent(QHoverEvent*)
 {
-    hovered_.reset();
+    setHovered({});
     updateLink();
 }
 

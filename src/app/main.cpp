@@ -15,6 +15,7 @@
 #include "common/system_notifications.hpp"
 #include "terminal_find.hpp"
 #include "terminal_histories.hpp"
+#include "terminal_scroll_bar.hpp"
 #include "terminal_setup.hpp"
 #include "user_preferences.hpp"
 #include "workspace_host/quick_placeholder.hpp"
@@ -89,6 +90,8 @@ int main(int argc, char* argv[])
     muxora::TerminalHistories histories(windows, stateRoot + "/sessions-history");
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &histories, &muxora::TerminalHistories::follow);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
+    QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &qml,
+                     [&](muxora::TerminalPane* terminal) { muxora::addScrollBar(*terminal, windows, qml); });
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory, stateRoot);
     const muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
         explicitStateDirectory.isEmpty() ? QStringList() : QStringList{"--user-directory", userDirectory}, // Else it finds it by itself.
