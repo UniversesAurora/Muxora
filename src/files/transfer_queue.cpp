@@ -128,7 +128,7 @@ private:
         FileSystem* const target = open(item.target, work, error);
         FileSystem* const source = target && !work.cancelled ? open(item.source, work, error) : nullptr;
         if (target && work.cancelled) {
-            target->remove(copy.partPath(), false, error);
+            target->remove(copy.part->file, false, error);
             return FileCopy::Result::Done;
         }
         if (!source)
@@ -362,7 +362,9 @@ void TransferQueue::interrupt(Item& item)
     std::ranges::move(item.failed, std::back_inserter(item.tasks));
     item.asking.clear();
     item.failed.clear();
-    std::erase_if(item.tasks, [&](const Task& task) { return !task.copy.part || item.broken || item.retryAt; });
+    std::erase_if(item.tasks, [&](const Task& task) {
+        return !task.copy.part || task.copy.part->file == task.copy.to || item.broken || item.retryAt;
+    });
 }
 
 std::shared_ptr<TransferQueue::Item> TransferQueue::find(quint64 id) const
@@ -610,7 +612,8 @@ QJsonArray TransferQueue::save() const
             QJsonObject saved{{u"kind"_s, int(task.kind)}, {u"from"_s, task.copy.from.encoded()}, {u"to"_s, task.copy.to.encoded()},
                               {u"named"_s, task.named}, {u"whenExists"_s, int(task.copy.whenExists)}, {u"size"_s, qint64(task.size)}};
             if (const auto& part = task.copy.part) {
-                saved[u"part"_s] = qint64(part->size);
+                saved[u"part"_s] = part->file.encoded();
+                saved[u"partSize"_s] = qint64(part->size);
                 saved[u"sourceSize"_s] = qint64(part->sourceSize);
                 if (part->sourceModified)
                     saved[u"sourceModified"_s] = *part->sourceModified;
@@ -654,7 +657,7 @@ void TransferQueue::restore(const QJsonArray& saved, const std::function<std::sh
                       {FilePath::decoded(from[u"from"_s].toString()), FilePath::decoded(from[u"to"_s].toString()), WhenExists(from[u"whenExists"_s].toInt())},
                       from[u"named"_s].toBool(), quint64(from[u"size"_s].toInteger())};
             if (const QJsonValue part = from[u"part"_s]; !part.isUndefined()) {
-                task.copy.part = {quint64(part.toInteger()), quint64(from[u"sourceSize"_s].toInteger())};
+                task.copy.part = {FilePath::decoded(part.toString()), quint64(from[u"partSize"_s].toInteger()), quint64(from[u"sourceSize"_s].toInteger())};
                 if (const QJsonValue modified = from[u"sourceModified"_s]; !modified.isUndefined())
                     task.copy.part->sourceModified = modified.toInteger();
             }

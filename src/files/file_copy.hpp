@@ -16,8 +16,9 @@ struct FileCopy {
     FilePath to;
     WhenExists whenExists = WhenExists::Ask;
 
-    // The part that is there already, beside the target, and what it is of.
+    // The part that is there already, and what it is of.
     struct Part {
+        FilePath file; // Beside the target, or that itself.
         quint64 size = 0;
         quint64 sourceSize = 0;
         std::optional<qint64> sourceModified;
@@ -47,11 +48,10 @@ struct FileCopy {
     std::optional<FileInfo> sourceInfo; // Known once it has begun.
     std::optional<FileInfo> targetInfo; // Of the file that is in the way.
 
-    [[nodiscard]] FilePath partPath() const { return {to.bytes + ".filepart"}; }
-
 private:
     Result settle(FileSystem& target, bool* inPlace, FileError* error);
     Result move(FileSystem& source, FileSystem& target, bool inPlace, const Options& options, const std::stop_token& stop, FileError* error);
+    std::unique_ptr<FileWriter> begin(FileSystem& target, FileError* error);
     bool putInPlace(FileSystem& target, FileError* error);
 };
 

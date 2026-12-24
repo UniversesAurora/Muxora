@@ -2192,6 +2192,10 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>配色方案“%1”：“%2”不认识，或者不是 #1e90ff 这样的颜色。</translation>
     </message>
     <message>
+        <source>The target is a link to this file.</source>
+        <translation>目标是指向这个文件的链接。</translation>
+    </message>
+    <message>
         <source>There is a folder with this name.</source>
         <translation>已有同名的文件夹。</translation>
     </message>
@@ -2238,6 +2242,10 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Skip</source>
         <translation>跳过</translation>
+    </message>
+    <message>
+        <source>The session of this folder does not exist any more.</source>
+        <translation>这个目录所属的会话已经不存在了。</translation>
     </message>
     <message>
         <source>Files copied at the same time</source>

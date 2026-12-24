@@ -2198,6 +2198,10 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>Color scheme “%1”: “%2” is not known or no color such as #1e90ff.</translation>
     </message>
     <message>
+        <source>The target is a link to this file.</source>
+        <translation>The target is a link to this file.</translation>
+    </message>
+    <message>
         <source>There is a folder with this name.</source>
         <translation>There is a folder with this name.</translation>
     </message>
@@ -2244,6 +2248,10 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Skip</source>
         <translation>Skip</translation>
+    </message>
+    <message>
+        <source>The session of this folder does not exist any more.</source>
+        <translation>The session of this folder does not exist any more.</translation>
     </message>
     <message>
         <source>Files copied at the same time</source>

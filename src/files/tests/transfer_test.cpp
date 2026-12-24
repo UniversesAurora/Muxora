@@ -171,6 +171,7 @@ private slots:
         QTest::newRow("other size, has not") << WhenExists::ReplaceOtherSize << "SOURCE"_ba << true << Result::Skipped << "SOURCE"_ba;
         QTest::newRow("continue") << WhenExists::Continue << "SOU"_ba << true << Result::Done << "SOUrce"_ba;
         QTest::newRow("continue, whole") << WhenExists::Continue << "SOURCE"_ba << true << Result::Skipped << "SOURCE"_ba;
+        QTest::newRow("continue, larger") << WhenExists::Continue << "another one"_ba << true << Result::Skipped << "another one"_ba;
         QTest::newRow("keep both") << WhenExists::KeepBoth << "other"_ba << true << Result::Done << "other"_ba;
     }
     void existingFile()
@@ -193,6 +194,58 @@ private slots:
             expected.prepend(u"a (2).txt"_s);
         }
         QCOMPARE(names(u"to"_s), expected);
+    }
+
+    // Each has its own part, whatever is there already, and removes no other.
+    void partsAreNotMixedUp()
+    {
+        put(u"to/a.filepart"_s, "of somebody else");
+        put(u"from/a"_s, content_);
+        FileCopy one = copyOf("a");
+        std::ranges::reverse(content_);
+        put(u"from/b"_s, content_);
+        FileCopy other{path(u"from/b"_s), one.to};
+        for (FileCopy* copy : {&one, &other}) {
+            std::stop_source stop;
+            FileCopy::Options options;
+            options.progress = [&](quint64 done, quint64) { done > 300'000 && stop.request_stop(); };
+            QCOMPARE(copy->run(files_, files_, options, stop.get_token(), &error_), Result::Stopped);
+        }
+        QCOMPARE(one.run(files_, files_, {}, {}, &error_), Result::Done);
+        QVERIFY(get(u"to/a"_s) == get(u"from/a"_s));
+        QCOMPARE(other.run(files_, files_, {}, {}, &error_), Result::Exists);
+        other.whenExists = WhenExists::Skip;
+        QCOMPARE(other.run(files_, files_, {}, {}, &error_), Result::Skipped);
+        QCOMPARE(get(u"to/a.filepart"_s), "of somebody else");
+        QCOMPARE(names(u"to"_s), (QStringList{u"a"_s, u"a.filepart"_s}));
+    }
+
+    void longNamesKeepTheOldFileToo()
+    {
+        const QString name(80, u'长'); // More than 230 bytes.
+        put(u"from/"_s + name, content_);
+        put(u"to/"_s + name, "old");
+        FileCopy copy = copyOf(name.toUtf8());
+        copy.whenExists = WhenExists::Replace;
+        std::stop_source stop;
+        FileCopy::Options options;
+        options.progress = [&](quint64 done, quint64) { done > 0 && stop.request_stop(); };
+        QCOMPARE(copy.run(files_, files_, options, stop.get_token(), &error_), Result::Stopped);
+        QCOMPARE(get(u"to/"_s + name), "old");
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Done);
+        QVERIFY(get(u"to/"_s + name) == content_);
+        QCOMPARE(names(u"to"_s), QStringList{name});
+    }
+
+    void doesNotEmptyAFileThroughALinkToIt()
+    {
+        put(u"from/a"_s, "text");
+        if (!files_.makeLink(path(u"to/a"_s), path(u"from/a"_s), &error_))
+            QSKIP("Links to files need a permission here");
+        FileCopy copy = copyOf("a");
+        copy.whenExists = WhenExists::Replace;
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Failed);
+        QCOMPARE(get(u"from/a"_s), "text");
     }
 
     void neverLosesTheOldFile_data()

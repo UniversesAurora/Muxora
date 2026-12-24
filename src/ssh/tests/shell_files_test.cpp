@@ -72,7 +72,9 @@ private slots:
         source.close();
 
         LocalFiles local;
-        FileCopy upload{LocalFiles::path(source.fileName()), {"-remote file"}};
+        const auto home = files_->home(&error_);
+        QVERIFY(home);
+        FileCopy upload{LocalFiles::path(source.fileName()), home->child("-remote file")};
         std::stop_source stop;
         FileCopy::Options options;
         options.progress = [&](quint64 done, quint64) {
@@ -81,7 +83,7 @@ private slots:
         };
         QCOMPARE(upload.run(local, *files_, options, stop.get_token(), &error_), FileCopy::Result::Stopped);
         QVERIFY(upload.part && upload.part->size > 0 && upload.part->size < quint64(data.size()));
-        const auto partial = files_->stat(upload.partPath(), true, &error_);
+        const auto partial = files_->stat(upload.part->file, true, &error_);
         QVERIFY(partial);
         QCOMPARE(partial->size, upload.part->size);
         std::optional<quint64> resumed;

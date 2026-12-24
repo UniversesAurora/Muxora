@@ -9,7 +9,7 @@ constexpr qsizetype bufferSize = 64 * 1024;
 // Up to there it is cheaper to send one again than to look first whether there
 // is something with its name. WinSCP draws the line for its .filepart here.
 constexpr quint64 smallFile = 100 * 1024;
-constexpr qsizetype longestName = 255; // Bytes, nearly everywhere.
+constexpr qsizetype longestName = 230; // Bytes. Nearly everywhere 255, with what is added.
 
 bool unchanged(const FileInfo& before, const FileInfo& after)
 {
@@ -35,13 +35,13 @@ std::optional<FilePath> freeName(FileSystem& files, const FilePath& path, FileEr
 
 FileCopy::Result FileCopy::run(FileSystem& source, FileSystem& target, const Options& options, const std::stop_token& stop, FileError* error)
 {
-    bool inPlace = partPath().name().size() > longestName;
-    if (options.listed && options.newDirectory && !part && !inPlace && sourceInfo->size < smallFile) {
+    bool inPlace = part && part->file == to;
+    if (options.listed && options.newDirectory && !part && sourceInfo->size < smallFile) {
         targetInfo.reset();
         const Result result = move(source, target, false, options, stop, error);
         if (result != Result::Exists)
             return result;
-        if (!target.remove(partPath(), false, error))
+        if (!target.remove(part->file, false, error))
             return Result::Failed;
         part.reset();
     }
@@ -55,8 +55,25 @@ FileCopy::Result FileCopy::run(FileSystem& source, FileSystem& target, const Opt
         return Result::Failed;
     if (sourceInfo->kind != FileInfo::Kind::File)
         return Result::Skipped;
-    if (const Result result = settle(target, &inPlace, error); result != Result::Done)
+    if (const Result result = settle(target, &inPlace, error); result != Result::Done) {
+        if (result == Result::Skipped && part && part->file != to) {
+            FileError none;
+            target.remove(part->file, false, &none);
+            part.reset();
+        }
         return result;
+    }
+    if (inPlace && &source == &target) {
+        // To write there would empty what is to be read.
+        const std::optional<FilePath> one = source.resolve(from, error);
+        const std::optional<FilePath> other = one ? target.resolve(to, error) : std::nullopt;
+        if (!other && error->kind != FileError::Kind::NotFound)
+            return Result::Failed;
+        if (other && one == other) {
+            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The target is a link to this file.")};
+            return Result::Failed;
+        }
+    }
     return move(source, target, inPlace, options, stop, error);
 }
 
@@ -92,10 +109,10 @@ FileCopy::Result FileCopy::settle(FileSystem& target, bool* inPlace, FileError* 
         return Result::Done;
     }
     case WhenExists::Continue:
-        if (targetInfo->size == sourceInfo->size)
+        if (targetInfo->size >= sourceInfo->size) // A larger one is no part of it.
             return Result::Skipped;
-        if (!part && targetInfo->size < sourceInfo->size)
-            part = {targetInfo->size, sourceInfo->size, sourceInfo->modified};
+        if (!part)
+            part = {to, targetInfo->size, sourceInfo->size, sourceInfo->modified};
         *inPlace = true;
         return Result::Done;
     case WhenExists::Replace:
@@ -109,15 +126,16 @@ FileCopy::Result FileCopy::settle(FileSystem& target, bool* inPlace, FileError* 
 FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inPlace, const Options& options,
                                 const std::stop_token& stop, FileError* error)
 {
-    const Part whole{0, sourceInfo->size, sourceInfo->modified};
-    if (part && (part->sourceSize != whole.sourceSize || part->sourceModified != whole.sourceModified))
-        part.reset(); // It is of another content.
+    if (!part && inPlace)
+        part = {to};
+    if (part && (part->sourceSize != sourceInfo->size || part->sourceModified != sourceInfo->modified))
+        part = {part->file, 0, sourceInfo->size, sourceInfo->modified}; // It is of another content.
     quint64 done = part ? part->size : 0;
     std::unique_ptr<FileWriter> writer;
     if (done > 0) {
-        const std::optional<FileInfo> there = target.stat(inPlace ? to : partPath(), true, error);
+        const std::optional<FileInfo> there = target.stat(part->file, true, error);
         if (there && there->size >= done)
-            writer = target.write(inPlace ? to : partPath(), FileSystem::Open::Continue, done, error);
+            writer = target.write(part->file, FileSystem::Open::Continue, done, error);
         else if (!there && error->kind != FileError::Kind::NotFound)
             return Result::Failed;
         else
@@ -131,11 +149,10 @@ FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inP
     // Those of /proc say that they are empty, and are not.
     if (sourceInfo->size > 0)
         reader->expectedEnd = sourceInfo->size;
-    if (!writer && !inPlace) {
-        // Nothing is left there from before: it could only be another one of these,
-        // whose name is the same for this system.
-        const auto open = options.newDirectory && !part ? FileSystem::Open::New : FileSystem::Open::Replace;
-        writer = target.write(partPath(), open, 0, error);
+    if (!writer && part) {
+        writer = target.write(part->file, FileSystem::Open::Replace, 0, error);
+    } else if (!writer) {
+        writer = begin(target, error);
         if (writer && targetInfo && targetInfo->user) {
             const std::optional<FileInfo> mine = writer->info(error);
             if (!mine)
@@ -143,19 +160,18 @@ FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inP
             // A new file in the place of this one would belong to somebody else.
             if (mine->user != targetInfo->user || mine->group != targetInfo->group) {
                 writer.reset();
-                if (!target.remove(partPath(), false, error))
+                if (!target.remove(part->file, false, error))
                     return Result::Failed;
                 inPlace = true;
+                part->file = to;
+                writer = target.write(to, FileSystem::Open::Replace, 0, error);
             }
         }
     }
-    if (!writer && inPlace)
-        writer = target.write(to, FileSystem::Open::Replace, 0, error);
     if (!writer)
         return Result::Failed;
 
     const auto keep = [&] {
-        part = whole;
         part->size = writer->written();
         return Result::Failed;
     };
@@ -182,30 +198,50 @@ FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inP
     if (!after || !writer->finish(error))
         return keep();
     if (!unchanged(*sourceInfo, *after)) {
-        part.reset();
         FileError none;
         if (!inPlace)
-            target.remove(partPath(), false, &none);
+            target.remove(part->file, false, &none);
+        part.reset();
         *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The file was changed while it was read.")};
         return Result::Failed;
     }
     keep(); // All of it, for the case that what follows fails.
 
-    const FilePath& written = inPlace ? to : partPath();
     // Not everyone who may write a file may do this, and the content is there.
     const auto permissions = targetInfo ? targetInfo->permissions : sourceInfo->permissions;
-    target.keepAttributes(written, inPlace ? std::nullopt : permissions, options.keepTimes ? sourceInfo->modified : std::nullopt);
+    target.keepAttributes(part->file, inPlace ? std::nullopt : permissions, options.keepTimes ? sourceInfo->modified : std::nullopt);
     if (!inPlace && !putInPlace(target, error))
         return !targetInfo && error->kind == FileError::Kind::Exists ? Result::Exists : Result::Failed;
     part.reset();
     return Result::Done;
 }
 
+// A file of its own: another transfer may have the same target, and what an
+// earlier one has left there is not for this one to go on with.
+std::unique_ptr<FileWriter> FileCopy::begin(FileSystem& target, FileError* error)
+{
+    const QByteArray name = to.name();
+    qsizetype size = std::min(name.size(), longestName);
+    while (size < name.size() && size > 0 && (uchar(name[size]) & 0xC0) == 0x80)
+        --size; // Not in the middle of a character.
+    const FilePath first = to.parent().child(name.first(size) + ".filepart");
+    for (FilePath file = first;;) {
+        if (auto writer = target.write(file, FileSystem::Open::New, 0, error)) {
+            part = {file, 0, sourceInfo->size, sourceInfo->modified};
+            return writer;
+        }
+        const auto free = error->kind == FileError::Kind::Exists ? freeName(target, first, error) : std::nullopt;
+        if (!free)
+            return {};
+        file = *free;
+    }
+}
+
 bool FileCopy::putInPlace(FileSystem& target, FileError* error)
 {
     if (!targetInfo)
-        return target.rename(partPath(), to, false, error);
-    if (target.rename(partPath(), to, true, error))
+        return target.rename(part->file, to, false, error);
+    if (target.rename(part->file, to, true, error))
         return true;
     if (error->kind != FileError::Kind::Unsupported)
         return false;
@@ -213,7 +249,7 @@ bool FileCopy::putInPlace(FileSystem& target, FileError* error)
     if (!aside || !target.rename(to, *aside, false, error))
         return false;
     FileError none;
-    if (!target.rename(partPath(), to, false, error)) {
+    if (!target.rename(part->file, to, false, error)) {
         target.rename(*aside, to, false, &none);
         return false;
     }
