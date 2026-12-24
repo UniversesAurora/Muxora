@@ -300,6 +300,35 @@ private slots:
         QVERIFY(!pane_->session().retrying());
     }
 
+    void saysThatItEndedBelowAllText_data()
+    {
+        QTest::addColumn<QByteArray>("written");
+        QTest::addColumn<QString>("lastLine");
+        QTest::newRow("ended by itself") << QByteArray("first\r\nlast\r\n") << u"last"_s;
+        QTest::newRow("in the middle of a line") << QByteArray("first\r\nlast") << u"last"_s;
+        QTest::newRow("cursor above the text") << QByteArray("first\r\nlast\x1b[H") << u"last"_s;
+        QTest::newRow("with margins") << QByteArray("first\r\n\r\n\r\nlast\x1b[1;2r\x1b[H") << u"last"_s;
+        QTest::newRow("other screen") << QByteArray("first\r\nlast\r\n\x1b[?1049h\x1b[Heditor") << u"last"_s;
+        QTest::newRow("full screen of text") << QByteArray("line\r\n").repeated(200) + "last\x1b[H" << u"last"_s;
+    }
+    void saysThatItEndedBelowAllText()
+    {
+        QFETCH(QByteArray, written);
+        QFETCH(QString, lastLine);
+        show();
+        output(written);
+        const QString before = pane_->session().terminal()->access([](Terminal& terminal) { return terminal.allText(); });
+        end({7, {}});
+        QTRY_VERIFY(!pane_->session().running());
+        const QString after = pane_->session().terminal()->access([](Terminal& terminal) { return terminal.allText(); });
+        const qsizetype said = after.indexOf(u"The program ended with code 7."_s);
+        QVERIFY2(said >= 0, qPrintable(after));
+        QVERIFY2(after.first(said).trimmed().endsWith(u'\n' + lastLine), qPrintable(after));
+        if (!before.contains(u"editor"_s))
+            QVERIFY2(after.startsWith(before.trimmed()), qPrintable(after));
+        QVERIFY(after.indexOf(u"Press Enter"_s) > said);
+    }
+
     void saysWhyItDidNotStart()
     {
         error_ = u"No such shell"_s;

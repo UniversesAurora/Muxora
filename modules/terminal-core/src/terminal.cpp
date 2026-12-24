@@ -410,6 +410,23 @@ void Terminal::reset()
         d->search->restart();
 }
 
+void Terminal::leaveProgram()
+{
+    // Only from the other screen: this also moves the cursor back to where a
+    // program has saved it, which is the corner when none has.
+    if (alternateScreen())
+        write("\x1b[?1049l");
+    // Margins, a hidden cursor, and reports of mouse, focus and keys.
+    write("\x1b[!p\x1b[?9001l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[m");
+    // It may have stopped in the middle of what it has drawn.
+    GhosttySelection all{};
+    GhosttyPointCoordinate end{};
+    if (ghostty_terminal_select_all(d->terminal.get(), &all) == GHOSTTY_SUCCESS
+        && ghostty_terminal_point_from_grid_ref(d->terminal.get(), &all.end, GHOSTTY_POINT_TAG_ACTIVE, &end) == GHOSTTY_SUCCESS
+        && end.y > get<uint16_t>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_CURSOR_Y))
+        write("\x1b[" + QByteArray::number(end.y + 1) + "H");
+}
+
 void Terminal::scroll(int rows)
 {
     GhosttyTerminalScrollViewport request{};

@@ -183,6 +183,10 @@ public:
     void setHighlights(const QList<HighlightRule>& rules);
     // Forgets screen, history and modes, as after a new start.
     void reset();
+    // After a program that may have been cut off: ends the modes it has left
+    // on, shows the usual screen, and puts the cursor where more can be written
+    // without covering any text.
+    void leaveProgram();
 
     // Rows up are negative.
     void scroll(int rows);
