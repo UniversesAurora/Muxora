@@ -7,9 +7,9 @@
 
 #include <QMatrix4x4>
 #include <QSGGeometryNode>
+#include <QVarLengthArray>
 #include <memory>
 #include <optional>
-#include <vector>
 
 namespace glass_ui {
 
@@ -41,6 +41,9 @@ struct GlassShape {
     std::optional<QPointF> arrowTip;
 };
 
+inline constexpr qsizetype mostGlassShapes = 8; // as in glass.glsl
+using GlassShapes = QVarLengthArray<GlassShape, mostGlassShapes>;
+
 class GlassSurfaceMaterial;
 
 struct GlassLook {
@@ -55,14 +58,12 @@ struct GlassLook {
 // Draws one or more shapes of glass over a background as a single surface.
 class GlassNode final : public QSGNode {
 public:
-    static constexpr size_t mostShapes = 8; // as in glass.glsl
-
     GlassNode();
     ~GlassNode() override;
 
     void setBackdrop(const std::shared_ptr<BackdropTexture>& texture, const std::shared_ptr<Anchor>& anchor);
     void setLook(const GlassLook& look, double pixelRatio);
-    void setShapes(std::vector<GlassShape> shapes);
+    void setShapes(GlassShapes shapes);
 
     void preprocess() override;
 
@@ -70,7 +71,7 @@ private:
     std::shared_ptr<BackdropTexture> texture_;
     std::shared_ptr<Anchor> backdropAnchor_;
     QMetaObject::Connection changed_;
-    std::vector<GlassShape> shapes_;
+    GlassShapes shapes_;
     double margin_ = 0;
     QRectF bounds_; // of everything it draws
     QSGGeometry geometry_;

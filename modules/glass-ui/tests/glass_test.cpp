@@ -4,8 +4,8 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
-#include <QSignalSpy>
 #include <QTest>
+#include <atomic>
 #include <glass_ui/glass_ui.hpp>
 
 // Glass changes the tones of what is behind it, so these tests only ask which
@@ -24,6 +24,8 @@ private slots:
     void letsThroughWhatItsBackdropDoesNotCover();
     void backdropIsOnlyUsedByVisibleGlass();
     void groupDrawsItsMembersWhereTheyAre();
+    void groupUsesTheBackdropWhileAMemberIsSeen();
+    void groupTakesNoMoreThanItCanDraw();
     void groupOutlivesItsMembersAndTheBackdrop();
     void movesToAnotherWindow();
     void atRestDrawsNothing();
@@ -149,6 +151,10 @@ void GlassTest::backdropIsOnlyUsedByVisibleGlass()
     item("glass")->setProperty("formed", 0);
     QCOMPARE(item("scenery")->property("used").toBool(), false);
     item("glass")->setProperty("formed", 1);
+    item("glass")->setWidth(0);
+    QCOMPARE(item("scenery")->property("used").toBool(), false);
+    item("glass")->setWidth(100);
+    QCOMPARE(item("scenery")->property("used").toBool(), true);
     delete item("glass");
     QCOMPARE(item("scenery")->property("used").toBool(), false);
 }
@@ -169,6 +175,45 @@ void GlassTest::groupDrawsItsMembersWhereTheyAre()
     item("second")->setVisible(false);
     QCOMPARE(at(view_.get(), {160, 100}), QColor(Qt::white));
     QVERIFY(isRed(at(view_.get(), {80, 100})));
+}
+
+void GlassTest::groupUsesTheBackdropWhileAMemberIsSeen()
+{
+    load(R"(
+    GlassGroup { id: buttons; anchors.fill: parent; backdrop: scenery }
+    Glass { objectName: 'first'; width: 60; height: 60; group: buttons }
+    Glass { objectName: 'second'; visible: false; width: 60; height: 60; group: buttons })");
+    const auto used = [&] { return item("scenery")->property("used").toBool(); };
+    QVERIFY(used());
+    item("first")->setVisible(false);
+    QVERIFY(!used());
+    item("second")->setVisible(true);
+    QVERIFY(used());
+    item("second")->setHeight(0);
+    QVERIFY(!used());
+}
+
+void GlassTest::groupTakesNoMoreThanItCanDraw()
+{
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no room"));
+    QByteArray glasses;
+    for (int index = 0; index < 9; ++index)
+        glasses += "Glass { objectName: '" + QByteArray::number(index) + "'; width: 20; height: 40; y: 50; x: "
+            + QByteArray::number(22 * index) + "; backdrop: scenery; group: buttons }\n";
+    load("Rectangle { anchors.fill: parent }\nGlassGroup { id: buttons; anchors.fill: parent; backdrop: scenery }\n" + glasses);
+    QList<QQuickItem*> in, out;
+    for (int index = 0; index < 9; ++index) {
+        auto* glass = item(QByteArray::number(index));
+        (glass->property("group").value<QObject*>() ? in : out) << glass;
+        QVERIFY(isRed(at(view_.get(), glass->mapToScene({10, 20}).toPoint())));
+    }
+    QCOMPARE(out.size(), 1);
+    // With room again it can join.
+    const QVariant group = in.last()->property("group");
+    delete in.takeFirst();
+    out.first()->setProperty("group", group);
+    QCOMPARE(out.first()->property("group"), group);
+    QVERIFY(isRed(at(view_.get(), out.first()->mapToScene({10, 20}).toPoint())));
 }
 
 void GlassTest::groupOutlivesItsMembersAndTheBackdrop()
@@ -216,13 +261,15 @@ void GlassTest::atRestDrawsNothing()
     glass->setProperty("pressPoint", QPointF(40, 40));
     glass->setProperty("pressed", true);
     glass->setProperty("pressed", false);
-    QSignalSpy frames(view_.get(), &QQuickWindow::frameSwapped);
+    std::atomic_int frames = 0; // counted on the thread that draws
+    const auto counting = connect(view_.get(), &QQuickWindow::frameSwapped, view_.get(), [&] { ++frames; }, Qt::DirectConnection);
     // The press and the frames after it end...
     QTRY_VERIFY(([&] {
-        frames.clear();
+        frames = 0;
         QTest::qWait(200);
-        return frames.isEmpty();
+        return frames == 0;
     })());
+    disconnect(counting);
 }
 
 QTEST_MAIN(GlassTest)

@@ -74,9 +74,9 @@ void GlassNode::setLook(const GlassLook& look, double pixelRatio)
     surface_.markDirty(DirtyMaterial);
 }
 
-void GlassNode::setShapes(std::vector<GlassShape> shapes)
+void GlassNode::setShapes(GlassShapes shapes)
 {
-    Q_ASSERT(shapes.size() <= mostShapes);
+    Q_ASSERT(shapes.size() <= mostGlassShapes);
     shapes_ = std::move(shapes);
     surface_.markDirty(DirtyMaterial);
 }

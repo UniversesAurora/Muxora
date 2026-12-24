@@ -49,8 +49,9 @@ Item {
     Loader {
         anchors.fill: parent
         anchors.margins: root.room
-        active: root.under === null
+        active: root.under === null || (root.under as WindowBackdrop)?.missing === true
         sourceComponent: Item {
+            objectName: "plainPanel"
             RectangularShadow {
                 anchors.fill: parent
                 radius: root.cornerRadius

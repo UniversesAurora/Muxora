@@ -69,7 +69,7 @@ protected:
     // Whether it draws by itself.
     virtual bool draws() const = 0;
     virtual double merge() const { return 0; }
-    virtual std::vector<GlassShape> shapes() const = 0;
+    virtual GlassShapes shapes() const = 0;
 
     // To call when draws() may have changed.
     void refreshUse();
@@ -132,6 +132,7 @@ public:
     QQuickItem* flexItem() const { return flexItem_; }
     void setFlexItem(QQuickItem* item);
 
+    bool drawable() const { return isVisible() && !size().isEmpty(); }
     GlassShape shape() const;
 
 signals:
@@ -144,8 +145,8 @@ signals:
     void flexItemChanged();
 
 protected:
-    bool draws() const override { return !group_; }
-    std::vector<GlassShape> shapes() const override;
+    bool draws() const override { return !group_ && !size().isEmpty(); }
+    GlassShapes shapes() const override;
     void componentComplete() override;
     void itemChange(ItemChange change, const ItemChangeData& data) override;
     void geometryChange(const QRectF& now, const QRectF& before) override;
@@ -168,7 +169,7 @@ private:
     Ticker ticker_;
 };
 
-// Several glasses drawn as one: they share their material and flow together
+// Up to eight glasses drawn as one: they share their material and flow together
 // where they come close. Place it below its members, covering them.
 class GlassGroup : public GlassSurface {
     Q_OBJECT
@@ -181,16 +182,19 @@ public:
     double spacing() const { return spacing_; }
     void setSpacing(double spacing);
 
-    void addMember(Glass* glass);
+    // Whether there was still room for it.
+    [[nodiscard]] bool addMember(Glass* glass);
     void removeMember(Glass* glass);
+    // One of them moved, or began or ceased to be seen.
+    void memberChanged();
 
 signals:
     void spacingChanged();
 
 protected:
-    bool draws() const override { return !members_.empty(); }
+    bool draws() const override;
     double merge() const override { return spacing_; }
-    std::vector<GlassShape> shapes() const override;
+    GlassShapes shapes() const override;
 
 private:
     double spacing_ = 0;

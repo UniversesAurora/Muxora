@@ -10,12 +10,14 @@ BackdropItem {
     readonly property bool available: behind.available
     // Whether the window can show itself: it takes a few frames until what is
     // behind it is known.
-    readonly property bool ready: behind.ready || !behind.available
+    readonly property bool ready: behind.picture !== BehindWindow.Awaited || !behind.available
+    // Nothing came. Its glass draws nothing then, so it needs a background too.
+    readonly property bool missing: behind.picture === BehindWindow.Missing
     source: behind
 
     BehindWindow {
         id: behind
         anchors.fill: parent
-        active: root.used && root.Window.visibility !== Window.Hidden
+        active: root.used && root.Window.visibility !== Window.Hidden && root.Window.visibility !== Window.Minimized
     }
 }

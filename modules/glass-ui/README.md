@@ -22,9 +22,9 @@ Glass {                      // 玻璃放在它外面、上面
 
 - `material` 选材质，名字和用途见 [`GlassMaterial`](src/material/glass_recipe.hpp)。`opaqueness` 对应系统设置里 Liquid Glass 的滑杆，0 最透。`tint` 给玻璃本身上色，`formed` 从 0 到 1 让玻璃从背景里长出来。
 - `GlassBackdrop` 可以套着用：里面放玻璃，外面再放一层，就是玻璃叠玻璃。
-- 靠近时要融到一起的几块玻璃设同一个 `group: GlassGroup`，由它一次画出来，`spacing` 是开始互相吸引的距离。最多 8 块。
+- 靠近时要融到一起的几块玻璃设同一个 `group: GlassGroup`，由它一次画出来，`spacing` 是开始互相吸引的距离。最多 8 块，再多的不进组，自己画自己的。
 - 背景里没画东西的地方，玻璃是半透明的一层，照样看得见更后面的内容。给了 `ground` 就把那里当成这种颜色。按住的开关和滑块要用它盖住原来的轨道，颜色取自它们所在的 `Surface.color`；`Card` 已经设好，自己做的有底色的容器也要设。
-- 窗口本身是一块玻璃、要透出后面的桌面和别的窗口时，窗口背景设成透明，用 `WindowBackdrop` 当 `backdrop`。它的 `available` 说明系统能不能做到（要 Windows 11 24H2），`ready` 之前先别显示内容。没给 `backdrop` 的 `Menu` 和 `ComboBox` 自己就这样做，在单独的窗口里弹出，系统做不到时用普通底色。
+- 窗口本身是一块玻璃、要透出后面的桌面和别的窗口时，窗口背景设成透明，用 `WindowBackdrop` 当 `backdrop`。它的 `available` 说明系统能不能做到（要 Windows 11 24H2），`ready` 之前先别显示内容，`missing` 时没有取到画面，玻璃画不出来，要换成普通底色。没给 `backdrop` 的 `Menu` 和 `ComboBox` 自己就这样做，在单独的窗口里弹出，系统做不到时用普通底色。
 - 玻璃和它的背景必须在同一个窗口里，中间不能隔着 `layer.enabled`：隔着就找不到玻璃在背景的哪个位置。
 
 ## 控件
@@ -44,6 +44,7 @@ Glass {                      // 玻璃放在它外面、上面
 - `controlSize`：`GlassTheme.Mini`、`Small`、`Regular`、`Large`，和 macOS 的四档对应。
 - `backdrop`：给了就是这块背景上的玻璃。不给时，按钮和气泡是普通的底色，菜单在单独的窗口里弹出。
 - `Alert` 的 `attached`：只和所在窗口有关的提问设成 `true`，它像 `Sheet` 一样出现在窗口正中，窗口变淡；不设就是关系到整个程序的那种，直接弹出来。
+- `Slider` 总是边拖边改 `value`，正按着时 `held` 为真；`Switch` 松开才改 `checked`。模板的 `live`、`snapMode`、`pressed` 和 `position` 在用鼠标拖动时不起作用。
 - `highlighted` 的按钮是回车会按下的那个，`destructive` 表示会删东西。
 
 按钮、工具按钮和菜单项的 `icon.name`（也可以来自 `Action`）写图标的名字，按含义起，都在 [`SymbolSet`](src/controls/SymbolSet.qml) 里。图标是随模块带的 Phosphor 字体，和 SF Symbols 最像，一样有线条和实心两套；要加图标就在那里加一行，编码从它的 [图标页](https://phosphoricons.com) 查。

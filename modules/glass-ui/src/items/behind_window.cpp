@@ -60,11 +60,10 @@ BehindWindow::BehindWindow(QQuickItem* parent)
 {
     setFlag(ItemHasContents);
     connect(this, &BehindWindow::activeChanged, this, &BehindWindow::begin);
-    // Should the system refuse, the window must not stay invisible. Its glass
-    // then shows its tint alone.
+    // Should the system refuse, the window must not stay invisible.
     patience_.setSingleShot(true);
     patience_.setInterval(250);
-    connect(&patience_, &QTimer::timeout, this, [this] { setReady(true); });
+    connect(&patience_, &QTimer::timeout, this, [this] { setPicture(Missing); });
 }
 
 BehindWindow::~BehindWindow()
@@ -74,7 +73,7 @@ BehindWindow::~BehindWindow()
 
 void BehindWindow::begin()
 {
-    setReady(false);
+    setPicture(Awaited);
     if (active_) {
         patience_.start();
     } else {
@@ -91,19 +90,13 @@ void BehindWindow::endCapture()
     if (capture_)
         capture_->stop();
     capture_.reset();
+    ++captures_;
 }
 
-void BehindWindow::showNew()
+void BehindWindow::setPicture(Picture picture)
 {
-    if (active_)
-        setReady(true);
-    update();
-}
-
-void BehindWindow::setReady(bool ready)
-{
-    if (std::exchange(ready_, ready) != ready)
-        emit readyChanged();
+    if (std::exchange(picture_, picture) != picture)
+        emit pictureChanged();
 }
 
 QSGTextureProvider* BehindWindow::textureProvider() const
@@ -148,6 +141,8 @@ void BehindWindow::releaseResources()
 
 void BehindWindow::invalidateSceneGraph()
 {
+    // Perhaps the graphics card is gone, and with it all that it had.
+    endCapture();
     delete provider_;
     provider_ = nullptr;
 }
@@ -167,9 +162,15 @@ QSGNode* BehindWindow::updatePaintNode(QSGNode*, UpdatePaintNodeData*)
         content.resize(window()->rhi(), QSize(int(std::ceil(width() * ratio)), int(std::ceil(height() * ratio))));
         if (!capture_) {
             // Comes from the thread of the capture.
-            capture_ = ScreenCapture::start(window(), [item = QPointer(this), told = provider->told] {
-                if (!told->exchange(true))
-                    QMetaObject::invokeMethod(qApp, [item] { if (item) item->showNew(); }, Qt::QueuedConnection);
+            capture_ = ScreenCapture::start(window(), [item = QPointer(this), told = provider->told, number = captures_](bool there) {
+                if (there && told->exchange(true))
+                    return;
+                QMetaObject::invokeMethod(qApp, [item, number, there] {
+                    if (!item || number != item->captures_)
+                        return;
+                    item->setPicture(there ? Present : Missing);
+                    item->update();
+                }, Qt::QueuedConnection);
             });
         }
     }

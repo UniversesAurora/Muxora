@@ -21,7 +21,7 @@ public:
         double spread = 1;  // scale of the glare
     };
 
-    void setSize(const QSizeF& size) { size_ = size; }
+    void setSize(const QSizeF& size);
     void press(const QPointF& position);
     void move(const QPointF& position);
     void release();
@@ -29,7 +29,6 @@ public:
     void finish();
 
     void advance(double seconds);
-    bool active() const { return pressed_ || moving_; }
     bool moving() const { return moving_; }
 
     // Around the middle of the glass.

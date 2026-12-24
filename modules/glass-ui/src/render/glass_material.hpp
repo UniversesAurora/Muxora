@@ -36,7 +36,7 @@ struct GlassUniforms {
     QVector4D blank;
     QVector4D veil;
     QVector4D ground;
-    std::array<QVector4D, 2 * GlassNode::mostShapes> shapes;
+    std::array<QVector4D, 2 * mostGlassShapes> shapes;
 };
 
 class GlassSurfaceMaterial final : public QSGMaterial {

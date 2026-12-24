@@ -10,9 +10,6 @@
 namespace glass_ui {
 namespace {
 
-// The widest blur of any recipe reads level 7.
-constexpr int mostLevels = 8;
-
 QShader loadShader(const QString& name)
 {
     QFile file(QStringLiteral(":/glass-ui/shaders/") + name);
@@ -118,7 +115,8 @@ void BackdropTexture::update()
 void BackdropTexture::rebuild(QRhi* rhi, QRhiTexture* source, const QSize& size, QRhiResourceUpdateBatch* updates)
 {
     boundSourceId_ = source->globalResourceId();
-    const int count = std::min(mostLevels, rhi->mipLevelsForSize(size));
+    // How far the blur reaches grows with the glass, up to the smallest level.
+    const int count = rhi->mipLevelsForSize(size);
     constexpr auto format = QRhiTexture::RGBA8;
     auto* chain = rhi->newTexture(format, size, 1, QRhiTexture::MipMapped);
     chain->create();

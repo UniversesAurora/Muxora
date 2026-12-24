@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "glass_item.hpp"
 
+#include <QQmlInfo>
 #include <QQuickWindow>
 #include <algorithm>
 
@@ -110,14 +111,16 @@ void GlassSurface::itemChange(ItemChange change, const ItemChangeData& data)
 void GlassSurface::geometryChange(const QRectF& now, const QRectF& before)
 {
     QQuickItem::geometryChange(now, before);
-    if (now.size() != before.size())
+    if (now.size() != before.size()) {
+        refreshUse();
         update();
+    }
 }
 
 QSGNode* GlassSurface::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
 {
     const auto texture = used_ ? used_->texture() : nullptr;
-    auto parts = texture ? shapes() : std::vector<GlassShape>();
+    auto parts = texture ? shapes() : GlassShapes();
     if (parts.empty()) {
         delete old;
         return nullptr;
@@ -176,11 +179,13 @@ void Glass::setGroup(GlassGroup* group)
 {
     if (group == group_)
         return;
+    if (group && !group->addMember(this)) {
+        qmlWarning(this) << "The group has no room for another glass, which is drawn on its own";
+        group = nullptr;
+    }
     if (group_)
         group_->removeMember(this);
     group_ = group;
-    if (group)
-        group->addMember(this);
     emit groupChanged();
     refreshUse();
     update();
@@ -250,7 +255,7 @@ void Glass::applyMotion()
 void Glass::refresh()
 {
     if (group_)
-        group_->update();
+        group_->memberChanged();
     else
         update();
 }
@@ -268,13 +273,15 @@ void Glass::itemChange(ItemChange change, const ItemChangeData& data)
         applyMotion();
     }
     if (group_)
-        group_->update();
+        group_->memberChanged();
 }
 
 void Glass::geometryChange(const QRectF& now, const QRectF& before)
 {
     GlassSurface::geometryChange(now, before);
     motion_.setSize(now.size());
+    if (motion_.moving())
+        ticker_.start();
     // The group works out itself where its members are, but only when drawn.
     refresh();
 }
@@ -285,9 +292,9 @@ GlassShape Glass::shape() const
     return {group_ ? anchor_ : nullptr, size(), radius, brightness_, motion_.light(), group_ ? std::nullopt : arrowTip_};
 }
 
-std::vector<GlassShape> Glass::shapes() const
+GlassShapes Glass::shapes() const
 {
-    if (width() <= 0 || height() <= 0)
+    if (size().isEmpty())
         return {};
     return {shape()};
 }
@@ -317,26 +324,37 @@ void GlassGroup::setSpacing(double spacing)
     update();
 }
 
-void GlassGroup::addMember(Glass* glass)
+bool GlassGroup::addMember(Glass* glass)
 {
+    if (qsizetype(members_.size()) == mostGlassShapes)
+        return false;
     members_.push_back(glass);
-    Q_ASSERT(members_.size() <= GlassNode::mostShapes);
-    refreshUse();
-    update();
+    memberChanged();
+    return true;
 }
 
 void GlassGroup::removeMember(Glass* glass)
 {
     std::erase(members_, glass);
+    memberChanged();
+}
+
+void GlassGroup::memberChanged()
+{
     refreshUse();
     update();
 }
 
-std::vector<GlassShape> GlassGroup::shapes() const
+bool GlassGroup::draws() const
 {
-    std::vector<GlassShape> result;
+    return std::any_of(members_.begin(), members_.end(), [](const auto* glass) { return glass->drawable(); });
+}
+
+GlassShapes GlassGroup::shapes() const
+{
+    GlassShapes result;
     for (const auto* glass : members_) {
-        if (glass->isVisible() && glass->width() > 0 && glass->height() > 0)
+        if (glass->drawable())
             result.push_back(glass->shape());
     }
     return result;

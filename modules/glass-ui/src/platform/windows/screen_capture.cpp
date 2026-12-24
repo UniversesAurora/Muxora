@@ -153,14 +153,18 @@ struct Picture {
     std::unique_ptr<Comparison> comparison;
     winrt::com_ptr<ID3D11Texture2D> texture; // of the whole screen
     QRect copied;                            // the part last asked for, from the corner of the screen
+    QRect cleared;                           // the last one that stuck out
+    std::vector<quint32> empty;              // what is there
     uint64_t iteration = 0;                  // frames before it still show windows to leave out
-    std::function<void()> changed;           // null when stopped
+    std::function<void(bool there)> changed; // null when stopped
 
     // Returns the size the pool needs for the next frames if it is another.
     std::optional<SizeInt32> take(const Direct3D11CaptureFramePool& pool);
 
 private:
     bool store(const Direct3D11CaptureFrame& frame);
+
+    std::vector<QRect> parts_; // of the last frame
 };
 
 // Returns whether the comparison has to tell if there is something new.
@@ -182,21 +186,21 @@ bool Picture::store(const Direct3D11CaptureFrame& frame)
         texture = nullptr;
         winrt::check_hresult(device->CreateTexture2D(&now, nullptr, texture.put()));
         context->CopyResource(texture.get(), source.get());
-        changed();
+        changed(true);
         return false;
     }
     const QRect whole(0, 0, int(now.Width), int(now.Height));
     QRect visible;
-    std::vector<QRect> parts;
+    parts_.clear();
     for (const RectInt32& region : frame.as<IDirect3D11CaptureFrame2>().DirtyRegions()) {
-        parts.push_back(whole & QRect(region.X, region.Y, region.Width, region.Height));
-        visible |= parts.back() & copied;
+        parts_.push_back(whole & QRect(region.X, region.Y, region.Width, region.Height));
+        visible |= parts_.back() & copied;
     }
     if (!visible.isEmpty())
         comparison->record(recorder.get(), texture.get(), source.get(), visible);
-    if (parts.empty())
+    if (parts_.empty())
         return false;
-    for (const QRect& part : parts) {
+    for (const QRect& part : parts_) {
         const D3D11_BOX area = box(part);
         if (!part.isEmpty())
             recorder->CopySubresourceRegion(texture.get(), 0, area.left, area.top, 0, source.get(), 0, &area);
@@ -226,7 +230,7 @@ std::optional<SizeInt32> Picture::take(const Direct3D11CaptureFramePool& pool)
     const bool differed = comparison->differed(context.get());
     std::lock_guard lock(mutex);
     if (differed && changed)
-        changed();
+        changed(true);
     return {};
 }
 
@@ -234,6 +238,8 @@ std::optional<SizeInt32> Picture::take(const Direct3D11CaptureFramePool& pool)
 
 class ScreenCapture::Private {
 public:
+    // Takes its place above those that are open already.
+    void enter();
     // Both take long enough to be seen when a menu opens, so they are left to
     // other threads. Once ended it does not begin any more.
     void begin();
@@ -248,12 +254,13 @@ private:
 
     std::mutex mutex_;
     bool ended_ = false;
-    GraphicsCaptureSession session_{nullptr};
+    GraphicsCaptureSession session_{nullptr}; // guarded by allMutex
     Direct3D11CaptureFramePool pool_{nullptr};
     winrt::event_token arrived_;
 
     // A window opened later lies above. If the lower one saw it, both would
-    // draw anew because of each other without end.
+    // draw anew because of each other without end. In the order in which they
+    // were opened, whenever their sessions are there.
     static inline std::mutex allMutex;
     static inline std::vector<Private*> all;
     static void updateLists();
@@ -264,7 +271,13 @@ void ScreenCapture::Private::updateLists()
     std::vector<WindowId> windows;
     for (auto capture = all.rbegin(); capture != all.rend(); ++capture) {
         windows.push_back({reinterpret_cast<uint64_t>((*capture)->window)});
-        (*capture)->leaveOut(windows);
+        if (!(*capture)->session_)
+            continue;
+        try {
+            (*capture)->leaveOut(windows);
+        } catch (const winrt::hresult_error& error) { // that one's affair
+            qCWarning(log) << "cannot leave a window out:" << QString::fromStdWString(error.message().c_str());
+        }
     }
 }
 
@@ -274,6 +287,12 @@ void ScreenCapture::Private::leaveOut(const std::vector<WindowId>& windows)
         winrt::single_threaded_vector(std::vector(windows)).GetView());
     std::lock_guard lock(picture->mutex);
     picture->iteration = iteration;
+}
+
+void ScreenCapture::Private::enter()
+{
+    std::lock_guard lock(allMutex);
+    all.push_back(this);
 }
 
 void ScreenCapture::Private::begin()
@@ -296,12 +315,12 @@ void ScreenCapture::Private::begin()
     // More buffers would only make the picture lag further behind.
     const auto pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
         device, DirectXPixelFormat::B8G8R8A8UIntNormalized, 1, item.Size());
-    session_ = pool.CreateCaptureSession(item);
+    const auto session = pool.CreateCaptureSession(item);
     pool_ = pool;
-    session_.IsCursorCaptureEnabled(false);
-    session_.IsBorderRequired(false);
+    session.IsCursorCaptureEnabled(false);
+    session.IsBorderRequired(false);
     // As often as the screen is refreshed.
-    session_.MinUpdateInterval(std::chrono::milliseconds(1));
+    session.MinUpdateInterval(std::chrono::milliseconds(1));
     arrived_ = pool.FrameArrived([picture = picture, resize](const Direct3D11CaptureFramePool& pool, const auto&) {
         try {
             if (const auto size = picture->take(pool))
@@ -312,10 +331,10 @@ void ScreenCapture::Private::begin()
     });
     {
         std::lock_guard allLock(allMutex);
-        all.push_back(this);
+        session_ = session;
         updateLists();
     }
-    session_.StartCapture();
+    session.StartCapture();
 }
 
 void ScreenCapture::Private::end()
@@ -323,15 +342,17 @@ void ScreenCapture::Private::end()
     std::lock_guard lock(mutex_);
     if (std::exchange(ended_, true))
         return;
+    GraphicsCaptureSession session{nullptr};
     {
         std::lock_guard allLock(allMutex);
-        if (std::erase(all, this))
-            updateLists();
+        session = std::exchange(session_, nullptr);
+        std::erase(all, this);
+        updateLists();
     }
     if (pool_) {
         pool_.FrameArrived(arrived_);
-        if (session_)
-            session_.Close();
+        if (session)
+            session.Close();
         pool_.Close();
     }
     std::lock_guard pictureLock(picture->mutex);
@@ -368,8 +389,9 @@ bool ScreenCapture::supported()
 {
     static const bool supported = [] {
         // The render thread uses these interfaces without an apartment of its own.
-        CO_MTA_USAGE_COOKIE cookie;
-        CoIncrementMTAUsage(&cookie);
+        CO_MTA_USAGE_COOKIE cookie; // kept for as long as the program runs
+        if (FAILED(CoIncrementMTAUsage(&cookie)))
+            return false;
         try {
             return winrt::Windows::Foundation::Metadata::ApiInformation::IsApiContractPresent(
                        L"Windows.Foundation.UniversalApiContract", 19)
@@ -381,7 +403,7 @@ bool ScreenCapture::supported()
     return supported;
 }
 
-std::shared_ptr<ScreenCapture> ScreenCapture::start(QQuickWindow* window, std::function<void()> changed)
+std::shared_ptr<ScreenCapture> ScreenCapture::start(QQuickWindow* window, std::function<void(bool there)> changed)
 {
     if (!supported() || window->rhi()->backend() != QRhi::D3D11)
         return nullptr;
@@ -394,11 +416,15 @@ std::shared_ptr<ScreenCapture> ScreenCapture::start(QQuickWindow* window, std::f
     // The frames are copied on the thread they arrive on.
     d->picture->context.as<ID3D11Multithread>()->SetMultithreadProtected(TRUE);
     d->picture->changed = std::move(changed);
+    d->enter();
     QThreadPool::globalInstance()->start([d] {
         try {
             d->begin();
         } catch (const winrt::hresult_error& error) {
             qCWarning(log) << "cannot follow the screen:" << QString::fromStdWString(error.message().c_str());
+            std::lock_guard lock(d->picture->mutex);
+            if (d->picture->changed)
+                d->picture->changed(false);
         }
     });
     return std::shared_ptr<ScreenCapture>(new ScreenCapture(std::move(d)));
@@ -425,9 +451,11 @@ bool ScreenCapture::copy(QRhiTexture* target, const QPoint& origin)
     // Nothing is behind what sticks out of the screen.
     const QRect part = area & QRect(0, 0, int(screen.Width), int(screen.Height));
     auto* texture = reinterpret_cast<ID3D11Texture2D*>(target->nativeTexture().object);
-    if (part != area) {
-        const std::vector<quint32> empty(size_t(area.width()) * size_t(area.height()));
-        picture.context->UpdateSubresource(texture, 0, nullptr, empty.data(), UINT(area.width()) * 4, 0);
+    if (part == area) {
+        picture.cleared = {};
+    } else if (area != std::exchange(picture.cleared, area)) {
+        picture.empty.resize(size_t(area.width()) * size_t(area.height()));
+        picture.context->UpdateSubresource(texture, 0, nullptr, picture.empty.data(), UINT(area.width()) * 4, 0);
     }
     if (part.isEmpty())
         return true;

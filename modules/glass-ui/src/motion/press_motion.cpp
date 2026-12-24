@@ -40,6 +40,15 @@ Response responseOf(const QSizeF& size)
 
 } // namespace
 
+void PressMotion::setSize(const QSizeF& size)
+{
+    if (size == size_)
+        return;
+    size_ = size;
+    if (pressed_)
+        aim();
+}
+
 void PressMotion::press(const QPointF& position)
 {
     if (wide_.value == 0 && narrow_.value == 0) {
@@ -77,7 +86,8 @@ void PressMotion::aim()
     moving_ = true;
     const auto response = responseOf(size_);
     spring_ = pressSpring;
-    if (!pressed_) {
+    // Without a size there is nothing to grow by a share of it.
+    if (!pressed_ || size_.isEmpty()) {
         spring_ = {0.37, response.damping};
         spreadSpring_ = fadeSpring;
         scaleX_.target = scaleY_.target = 1;
@@ -130,7 +140,7 @@ bool PressMotion::settled() const
 {
     // Hundredths of a pixel, and less than one step of a color.
     const double pixels = 0.01;
-    return scaleX_.settled(spring_, pixels / size_.width()) && scaleY_.settled(spring_, pixels / size_.height())
+    return scaleX_.settled(spring_, pixels / std::max(size_.width(), 1.0)) && scaleY_.settled(spring_, pixels / std::max(size_.height(), 1.0))
         && translationX_.settled(spring_, pixels) && translationY_.settled(spring_, pixels)
         && lightX_.settled(followSpring, 0.5) && lightY_.settled(followSpring, 0.5) && wide_.settled(lightSpring, 0.002)
         && narrow_.settled(spreadSpring_, 0.002) && (!pressed_ || spread_.settled(spreadSpring_, 0.01));

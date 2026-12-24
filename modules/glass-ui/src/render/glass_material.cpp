@@ -9,7 +9,7 @@ namespace glass_ui {
 namespace {
 
 constexpr int matrixSize = 64;
-static_assert(sizeof(GlassUniforms) == (34 + 2 * GlassNode::mostShapes) * 16);
+static_assert(sizeof(GlassUniforms) == (34 + 2 * mostGlassShapes) * 16);
 
 class GlassShader final : public QSGMaterialShader {
 public:

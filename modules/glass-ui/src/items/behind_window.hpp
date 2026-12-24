@@ -18,21 +18,24 @@ class BehindWindow : public QQuickItem {
     Q_PROPERTY(bool active MEMBER active_ NOTIFY activeChanged FINAL)
     // Whether the system can do this.
     Q_PROPERTY(bool available READ available CONSTANT FINAL)
-    // Whether there is a first picture, or none came in time. It takes a few
-    // frames, in which a window had better show nothing yet.
-    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged FINAL)
+    // It takes a few frames until there is a first picture, in which a window
+    // had better show nothing yet. Missing when none came in time.
+    Q_PROPERTY(glass_ui::BehindWindow::Picture picture READ picture NOTIFY pictureChanged FINAL)
 public:
+    enum Picture { Awaited, Present, Missing };
+    Q_ENUM(Picture)
+
     explicit BehindWindow(QQuickItem* parent = nullptr);
     ~BehindWindow() override;
 
     static bool available() { return ScreenCapture::supported(); }
-    bool ready() const { return ready_; }
+    Picture picture() const { return picture_; }
     bool isTextureProvider() const override { return true; }
     QSGTextureProvider* textureProvider() const override;
 
 signals:
     void activeChanged();
-    void readyChanged();
+    void pictureChanged();
 
 protected:
     void geometryChange(const QRectF& now, const QRectF& before) override;
@@ -49,14 +52,14 @@ private:
 
     void begin();
     void endCapture();
-    void showNew();
-    void setReady(bool ready);
+    void setPicture(Picture picture);
 
     bool active_ = false;
-    bool ready_ = false;
+    Picture picture_ = Awaited;
     QTimer patience_;
     QMetaObject::Connection moved_[2];
     std::shared_ptr<ScreenCapture> capture_;
+    int captures_ = 0; // begun or ended so far
     // Lives on the render thread.
     mutable Provider* provider_ = nullptr;
 };

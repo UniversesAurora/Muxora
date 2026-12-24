@@ -17,6 +17,7 @@ private slots:
     void pressedGlass_growsAndComesBack();
     void pulledGlass_followsThePointerALittle();
     void lightOfAPress_staysUnderThePointer();
+    void pressWithoutASize_ends();
     void slidingKnob_stretchesOnItsWayAndHasItsShapeBackWhenItStops();
 };
 
@@ -128,6 +129,24 @@ void MotionTest::lightOfAPress_staysUnderThePointer()
     // A new press lights up where it is, not on a way from the last one.
     motion.press({30, 30});
     QCOMPARE(motion.light().position, QPointF(30, 30));
+}
+
+// As a glass that is held down before it is laid out, or shrinks to nothing.
+void MotionTest::pressWithoutASize_ends()
+{
+    PressMotion motion;
+    motion.press({0, 0});
+    motion.advance(5);
+    QVERIFY(!motion.moving());
+    QCOMPARE(motion.scale(), QPointF(1, 1));
+    motion.setSize({80, 30});
+    motion.advance(5);
+    QVERIFY(!motion.moving());
+    QVERIFY(motion.scale().x() > 1);
+    motion.setSize({80, 0});
+    motion.advance(5);
+    QVERIFY(!motion.moving());
+    QCOMPARE(motion.scale(), QPointF(1, 1));
 }
 
 void MotionTest::slidingKnob_stretchesOnItsWayAndHasItsShapeBackWhenItStops()

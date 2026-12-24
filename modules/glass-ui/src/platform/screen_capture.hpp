@@ -20,9 +20,10 @@ public:
     static bool supported();
 
     // For the render thread. `changed` is called on some other thread when what
-    // lies behind the area last copied is no longer the same. The window has to
-    // be on the screen. Null if it is drawn in a way this cannot be used with.
-    static std::shared_ptr<ScreenCapture> start(QQuickWindow* window, std::function<void()> changed);
+    // lies behind the area last copied is no longer the same, and with false
+    // when the system refuses to tell. The window has to be on the screen. Null
+    // if it is drawn in a way this cannot be used with.
+    static std::shared_ptr<ScreenCapture> start(QQuickWindow* window, std::function<void(bool there)> changed);
     // Ends it, which can be done on any thread and takes no time there.
     ~ScreenCapture();
     void stop();
@@ -30,9 +31,9 @@ public:
     // Whether the window is still on the screen that is followed.
     bool followsWindow() const;
 
-    // For the render thread. Fills `target` with what is behind the area of its size that begins at
-    // `origin`, in pixels from the corner of the window. False until there is
-    // a first picture.
+    // For the render thread. Fills `target` with what is behind the area of its
+    // size that begins at `origin`, in pixels from the corner of the window.
+    // False until there is a first picture.
     bool copy(QRhiTexture* target, const QPoint& origin);
 
 private:
