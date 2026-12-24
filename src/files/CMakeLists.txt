@@ -1,6 +1,7 @@
 # Files of this computer and of servers, and the way between them.
 add_library(MuxoraFiles STATIC
-    file_copy.cpp file_copy.hpp file_place.hpp file_system.cpp file_system.hpp local_files.cpp local_files.hpp
+    file_browser.cpp file_browser.hpp file_copy.cpp file_copy.hpp file_operations.cpp file_operations.hpp file_place.hpp
+    file_system.cpp file_system.hpp local_files.cpp local_files.hpp
     speed_limit.hpp transfer_queue.cpp transfer_queue.hpp)
 target_compile_features(MuxoraFiles PUBLIC cxx_std_20)
 target_include_directories(MuxoraFiles PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

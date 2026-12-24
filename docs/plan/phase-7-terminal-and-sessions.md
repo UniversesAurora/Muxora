@@ -134,7 +134,7 @@ SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）�
 按 [文件浏览与传输设计](../design/file-transfer-design.md) 做，代码在 `src/files/`，用到 libssh 的部分在 `src/ssh/`。
 
 - **7.7d 队列**：`src/files/transfer_queue.hpp` 已经能在本机（`src/files/local_files.hpp`）和服务器（`src/ssh/server_files.hpp`）之间传文件和目录，还没有使用者。剩下保存到文件和几项设置（设计 §4）。
-- **7.7e 面板**：列表模型和命令（设计 §5），替换占位的文件浏览和传输队列；目录跟随终端；从资源管理器拖入。只求能用，三种呈现的样子等新界面。
+- **7.7e 面板**：视图背后的 `src/files/file_browser.hpp` 和 `src/files/file_operations.hpp` 已经有了。剩下页面和命令（设计 §5），替换占位的文件浏览和传输队列；目录跟随终端；从资源管理器拖入。只求能用，三种呈现的样子等新界面。
 - **7.7f 远程编辑**：设计 §6。
 - **7.7g 比较和同步**：设计 §7。
 - **7.7h 拖出到资源管理器**：要延迟渲染（平台层）。

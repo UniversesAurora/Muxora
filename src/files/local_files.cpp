@@ -379,6 +379,15 @@ bool LocalFiles::setModified(const FilePath& file, qint64 seconds, FileError* er
     return result(code, error);
 }
 
+bool LocalFiles::trash(const FilePath& path, FileError* error)
+{
+    QFile file(native(path));
+    if (file.moveToTrash())
+        return true;
+    failed(file, error);
+    return false;
+}
+
 std::optional<quint64> LocalFiles::freeSpace(const FilePath& directory, FileError* error)
 {
     std::error_code code;

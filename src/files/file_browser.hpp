@@ -1,0 +1,141 @@
+#pragma once
+
+#include "common/background_jobs.hpp"
+#include "file_place.hpp"
+
+#include <QAbstractListModel>
+#include <QCollator>
+#include <QSet>
+#include <QTimer>
+
+namespace muxora {
+
+// One folder as a view shows it: sorted, filtered, with a selection, and the
+// way that led there. All work with files is done in the background, one
+// thing after the other.
+class FileBrowser final : public QAbstractListModel {
+    Q_OBJECT
+    Q_PROPERTY(QString address READ address NOTIFY folderChanged)
+    Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY folderChanged)
+    Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY folderChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(QString problem READ problem NOTIFY stateChanged) // Why there is no list.
+    Q_PROPERTY(int current READ current NOTIFY selectionChanged)
+    Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
+    Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY viewChanged)
+    Q_PROPERTY(bool showsHidden READ showsHidden WRITE setShowsHidden NOTIFY viewChanged)
+    Q_PROPERTY(int sortedBy READ sortedBy NOTIFY viewChanged)
+    Q_PROPERTY(bool descending READ descending NOTIFY viewChanged)
+
+public:
+    enum Column { Name, Size, Modified, Permissions, Owner };
+    Q_ENUM(Column)
+    enum Role { NameRole = Qt::UserRole, KindRole, IsFolderRole, SizeRole, ModifiedRole, PermissionsRole, OwnerRole, SelectedRole };
+    enum Select { Only, Toggle, Range };
+    Q_ENUM(Select)
+
+    // Without a folder it starts where the place does.
+    FileBrowser(std::shared_ptr<FilePlace> place, const FilePath& folder, QObject* parent = nullptr);
+    ~FileBrowser() override;
+
+    [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
+    [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
+    [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
+
+    [[nodiscard]] const std::shared_ptr<FilePlace>& place() const { return place_; }
+    void setPlace(std::shared_ptr<FilePlace> place); // Goes to where that starts.
+    [[nodiscard]] const FilePath& folder() const { return folder_; }
+    [[nodiscard]] QString address() const { return place_->text(folder_); }
+    [[nodiscard]] bool busy() const { return listing_ || changes_ > 0; }
+    [[nodiscard]] const QString& problem() const { return problem_; }
+
+    void open(const FilePath& folder);
+    // What the user has typed: also "~" and relative ones. Of a file it shows
+    // the folder.
+    Q_INVOKABLE void openAddress(const QString& text);
+    // A folder; tells about a file with activated().
+    Q_INVOKABLE void activate(int row);
+    Q_INVOKABLE void back() { travel(-1); }
+    Q_INVOKABLE void forward() { travel(1); }
+    Q_INVOKABLE void up();
+    Q_INVOKABLE void refresh();
+    [[nodiscard]] bool canGoBack() const { return position_ > 0; }
+    [[nodiscard]] bool canGoForward() const { return position_ + 1 < way_.size(); }
+
+    [[nodiscard]] const QString& filter() const { return filter_; }
+    void setFilter(const QString& filter);
+    [[nodiscard]] bool showsHidden() const { return showsHidden_; }
+    void setShowsHidden(bool shows);
+    [[nodiscard]] int sortedBy() const { return column_; }
+    [[nodiscard]] bool descending() const { return descending_; }
+    Q_INVOKABLE void sortBy(int column); // The other way round when it is that one already.
+
+    [[nodiscard]] int current() const; // -1: none.
+    [[nodiscard]] int selectedCount() const { return int(selected_.size()); }
+    [[nodiscard]] QList<FileInfo> selected() const; // In the order shown.
+    [[nodiscard]] QList<FilePath> selectedPaths() const;
+    Q_INVOKABLE void select(int row, int how);
+    Q_INVOKABLE void selectAll();
+    Q_INVOKABLE void selectNone();
+    // The first after the current one that starts with this.
+    Q_INVOKABLE void find(const QString& start);
+
+    // Changes files in the background, then shows the folder again with
+    // `select` selected.
+    using Change = std::function<bool(FileSystem& files, const std::stop_token& stop, FileError* error)>;
+    void change(Change change, const QByteArray& select = {});
+
+signals:
+    void folderChanged();
+    void stateChanged();
+    void selectionChanged();
+    void viewChanged();
+    void activated(const muxora::FilePath& file);
+    void changeFailed(const QString& text);
+
+private:
+    struct Entry {
+        FileInfo info;
+        QString name;
+        QCollatorSortKey key;
+    };
+    struct Listing;
+
+    void travel(int by);
+    void go(const FilePath& folder, const QByteArray& select = {}); // Without a place in the way.
+    void list(const FilePath& folder, bool keepsOld);
+    void take(std::vector<Entry> entries, bool replaces);
+    void found(const FilePath& folder);
+    void arrange();
+    void tellSelection();
+    [[nodiscard]] bool isFolder(const FileInfo& info) const;
+    [[nodiscard]] int rowOf(const QByteArray& name) const;
+    void inBackground(std::function<void(FileSystem* files, const std::stop_token& stop, FileError error)> work);
+
+    std::shared_ptr<FilePlace> place_;
+    std::shared_ptr<FileSystem> files_; // Holds the connection for as long as this is shown.
+    FilePath folder_;
+    QList<FilePath> way_;
+    int position_ = -1;
+
+    std::vector<Entry> entries_; // Sorted.
+    std::vector<int> shown_;     // Of those.
+    std::shared_ptr<Listing> listing_; // While there is one.
+    int changes_ = 0; // Under way.
+    QString problem_;
+
+    QString filter_;
+    bool showsHidden_ = false;
+    Column column_ = Name;
+    bool descending_ = false;
+
+    QSet<QByteArray> selected_;
+    QByteArray current_;
+    QByteArray anchor_; // Where a range starts.
+    QByteArray selectNext_; // Once the list is there.
+
+    QTimer idle_;
+    BackgroundJobs jobs_;
+};
+
+} // namespace muxora

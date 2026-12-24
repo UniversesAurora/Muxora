@@ -1,5 +1,5 @@
 # Small helpers that several parts of the application need.
-add_library(MuxoraCommon STATIC json_file.cpp json_file.hpp overrides_file.cpp overrides_file.hpp retry_waits.hpp save_file.cpp save_file.hpp
+add_library(MuxoraCommon STATIC background_jobs.hpp json_file.cpp json_file.hpp overrides_file.cpp overrides_file.hpp retry_waits.hpp save_file.cpp save_file.hpp
     secret_store.hpp system_encoding.hpp user_directory.cpp user_directory.hpp watched_files.cpp watched_files.hpp)
 if(WIN32)
     target_sources(MuxoraCommon PRIVATE ../platform/windows/directory_watcher.cpp ../platform/windows/directory_watcher.hpp

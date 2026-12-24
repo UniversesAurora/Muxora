@@ -11,5 +11,7 @@ function(muxora_add_files_test name)
     set_tests_properties(muxora.${name} PROPERTIES LABELS model)
 endfunction()
 
+muxora_add_files_test(file-browser)
+muxora_add_files_test(file-operations)
 muxora_add_files_test(local-files)
 muxora_add_files_test(transfer)

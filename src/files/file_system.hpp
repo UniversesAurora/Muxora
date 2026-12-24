@@ -96,6 +96,12 @@ public:
     virtual bool rename(const FilePath& from, const FilePath& to, bool replace, FileError* error) = 0;
     // A file or a link, or a directory that is empty.
     virtual bool remove(const FilePath& path, bool directory, FileError* error) = 0;
+    // To where the user can get it back from, with all that is in it.
+    virtual bool trash(const FilePath&, FileError* error)
+    {
+        *error = {FileError::Kind::Unsupported, {}};
+        return false;
+    }
     virtual bool setPermissions(const FilePath& path, quint32 permissions, FileError* error) = 0;
     virtual bool setModified(const FilePath& path, qint64 seconds, FileError* error) = 0;
     virtual std::optional<quint64> freeSpace(const FilePath& directory, FileError* error) = 0;

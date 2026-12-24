@@ -1,6 +1,6 @@
 #pragma once
 
-#include "file_system.hpp"
+#include "file_place.hpp"
 
 namespace muxora {
 
@@ -27,6 +27,18 @@ public:
     bool setPermissions(const FilePath& path, quint32 permissions, FileError* error) override;
     bool setModified(const FilePath& path, qint64 seconds, FileError* error) override;
     std::optional<quint64> freeSpace(const FilePath& directory, FileError* error) override;
+    bool trash(const FilePath& path, FileError* error) override;
+};
+
+class LocalPlace final : public FilePlace {
+public:
+    static inline const QString localId = QStringLiteral("local");
+
+    [[nodiscard]] QString id() const override { return localId; }
+    [[nodiscard]] bool isServer() const override { return false; }
+    [[nodiscard]] QString text(const FilePath& path) const override { return LocalFiles::native(path); }
+    [[nodiscard]] FilePath path(const QString& text) const override { return LocalFiles::path(text); }
+    std::shared_ptr<FileSystem> open(const std::stop_token&, FileError*) override { return std::make_shared<LocalFiles>(); }
 };
 
 } // namespace muxora
