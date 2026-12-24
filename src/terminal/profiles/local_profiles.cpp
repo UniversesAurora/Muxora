@@ -83,7 +83,9 @@ void addWsl(const SystemProbe& system, QList<TerminalProfile>& profiles)
         if (name.isEmpty() || name == u"docker-desktop"_s || name == u"docker-desktop-data"_s)
             continue;
         const QString program = quoted(system.environment(u"SystemRoot"_s) + u"/System32/wsl.exe"_s);
-        profiles.append({u"wsl:"_s + id, name, program + u" -d "_s + quoted(name) + u" --cd ~"_s});
+        // Without quotes: wsl.exe would look for a name that has them. There are
+        // no spaces in one, as WSL only takes letters, digits and "._-".
+        profiles.append({u"wsl:"_s + id, name, program + u" -d "_s + name + u" --cd ~"_s});
     }
 }
 

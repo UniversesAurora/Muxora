@@ -23,7 +23,7 @@ public:
 };
 
 const auto cmd = u"\"C:\\Windows\\System32\\cmd.exe\""_s;
-const auto wsl = u"\"C:\\Windows\\System32\\wsl.exe\" -d \"My Linux\" --cd ~"_s;
+const auto wsl = u"\"C:\\Windows\\System32\\wsl.exe\" -d My-Linux --cd ~"_s;
 const auto git = u"\"C:\\Program Files\\Git\\bin\\bash.exe\" -i -l"_s;
 
 } // namespace
@@ -43,12 +43,12 @@ private slots:
         QTest::newRow("url without a host") << cmd << u"file:///C:/"_s << u"C:\\"_s;
         QTest::newRow("unix path elsewhere") << cmd << u"/home/u"_s << QString();
         QTest::newRow("another computer") << wsl << u"file://server/home/u"_s << QString();
-        QTest::newRow("wsl") << wsl << u"file://BOX/home/u%25x"_s << u"\\\\wsl.localhost\\My Linux\\home\\u%x"_s;
-        QTest::newRow("wsl root") << wsl << u"file://localhost/"_s << u"\\\\wsl.localhost\\My Linux\\"_s;
+        QTest::newRow("wsl") << wsl << u"file://BOX/home/u%25x"_s << u"\\\\wsl.localhost\\My-Linux\\home\\u%x"_s;
+        QTest::newRow("wsl root") << wsl << u"file://localhost/"_s << u"\\\\wsl.localhost\\My-Linux\\"_s;
         QTest::newRow("wsl drive") << wsl << u"/mnt/c/a"_s << u"C:\\a"_s;
         QTest::newRow("wsl whole drive") << wsl << u"/mnt/d"_s << u"D:\\"_s;
-        QTest::newRow("wsl not a drive") << wsl << u"/mnt/data/a"_s << u"\\\\wsl.localhost\\My Linux\\mnt\\data\\a"_s;
-        QTest::newRow("wsl as windows") << wsl << u"\\\\wsl.localhost\\My Linux\\srv"_s << u"\\\\wsl.localhost\\My Linux\\srv"_s;
+        QTest::newRow("wsl not a drive") << wsl << u"/mnt/data/a"_s << u"\\\\wsl.localhost\\My-Linux\\mnt\\data\\a"_s;
+        QTest::newRow("wsl as windows") << wsl << u"\\\\wsl.localhost\\My-Linux\\srv"_s << u"\\\\wsl.localhost\\My-Linux\\srv"_s;
         QTest::newRow("wsl backslash") << wsl << u"/home/a\\b"_s << QString();
         QTest::newRow("wsl, long option") << u"wsl.exe --user u --distribution Arch"_s << u"/srv"_s << u"\\\\wsl.localhost\\Arch\\srv"_s;
         QTest::newRow("wsl by id") << u"wsl.exe --distribution-id {1}"_s << u"/srv"_s << u"\\\\wsl.localhost\\Debian\\srv"_s;

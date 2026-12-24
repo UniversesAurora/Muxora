@@ -22,7 +22,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 | Windows PowerShell | 固定位置 `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` | `powershell.exe -NoLogo` | 系统自带 5.1 |
 | PowerShell 7+ | 稳定版和预览版各取一个，按顺序找到为止：`%ProgramFiles%\PowerShell\<版本>\pwsh.exe` 里版本最高的；Microsoft Store／winget 安装的应用执行别名；`PATH` 中的 `pwsh.exe`（只用于稳定版） | `pwsh.exe -NoLogo` | 检测范围参照 Windows Terminal |
 | 命令提示符 | 固定位置 `%SystemRoot%\System32\cmd.exe` | `cmd.exe` | |
-| WSL 发行版 | 注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss\{GUID}` 下的 `DistributionName`（不运行 `wsl.exe -l`，避免在检测时唤醒 WSL 虚拟机）；跳过 `docker-desktop`、`docker-desktop-data` | `wsl.exe -d <发行版> --cd ~` | 每个发行版一个配置；默认发行版排在前面 |
+| WSL 发行版 | 注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss\{GUID}` 下的 `DistributionName`（不运行 `wsl.exe -l`，避免在检测时唤醒 WSL 虚拟机）；跳过 `docker-desktop`、`docker-desktop-data` | `wsl.exe -d <发行版> --cd ~`，发行版名字不加引号，WSL 会把引号当成名字的一部分 | 每个发行版一个配置；默认发行版排在前面 |
 | Git Bash | 注册表 `HKLM\SOFTWARE\GitForWindows` 或 `HKCU\SOFTWARE\GitForWindows` 的 `InstallPath`；回退 `%ProgramFiles%\Git` | `<安装目录>\bin\bash.exe -i -l` | 必须用 `bin\bash.exe`，不能用 `git-bash.exe`：后者是 mintty 启动器，会另开一个自己的窗口 |
 | Visual Studio 开发者命令行 | `vswhere.exe -products * -format json`（位于 `%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\`） | cmd：`cmd.exe /k "<安装目录>\Common7\Tools\VsDevCmd.bat"`；PowerShell：加载 `Microsoft.VisualStudio.DevShell.dll` 后 `Enter-VsDevShell <实例 ID>` | 每个 VS 安装各两个配置；后续阶段 |
 | MSYS2、Cygwin | 常见安装目录 | 各自的 `bash.exe --login -i` | 后续阶段 |
