@@ -9,7 +9,7 @@ namespace window_system { struct Theme; }
 
 namespace window_system::quick {
 
-enum class SceneComponent { Mask, PathStroke, Menu, MenuRow, MenuSeparator, MenuBar, ToolTip, CommandPanel, SettingsPage, Dialog, ShortcutsPage, Accessibility, DialogShade };
+enum class SceneComponent { Mask, PathStroke, Menu, MenuRow, MenuSeparator, MenuBar, ToolTip, CommandPanel, SettingsPage, Dialog, ShortcutsPage, Accessibility, DialogShade, Count };
 
 // Retained components and menus share one GUI-thread engine. Components and the
 // engine are owned by the application; created items belong to their callers.

@@ -52,7 +52,7 @@ void arrangeItems(QQuickItem* item)
 
 QQmlComponent& sceneComponent(SceneComponent kind)
 {
-    static std::array<QPointer<QQmlComponent>, 13> components;
+    static std::array<QPointer<QQmlComponent>, size_t(SceneComponent::Count)> components;
     const auto index = size_t(kind);
     Q_ASSERT(index < components.size());
     if (!components[index]) {
@@ -62,6 +62,7 @@ QQmlComponent& sceneComponent(SceneComponent kind)
             components[index]->loadUrl(QUrl(QStringLiteral("qrc:/window-system/") + name));
         } else {
             static const std::array names{"PopupMenuNode", "PopupMenuRow", "PopupMenuSeparator", "ApplicationMenuBar", "HoverToolTip", "CommandPanelView", "SettingsPageView", "DialogView", "ShortcutsPageView", "AccessibleMetadata", "DialogShade"};
+            static_assert(names.size() == components.size() - size_t(SceneComponent::Menu));
             components[index]->loadFromModule("WindowSystem.Internal", QLatin1String(names[index - size_t(SceneComponent::Menu)]));
         }
         if (components[index]->isError())
