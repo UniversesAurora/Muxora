@@ -56,6 +56,14 @@ public:
     [[nodiscard]] TerminalActivity activity() const;
     void activitySeen(); // By the user.
 
+    // What the last terminal in this place showed, from contentToKeep(). Before
+    // anything else.
+    void showEarlier(const QByteArray& content, const QString& remark);
+    // The last rows of the normal screen, no more than fit in the bytes.
+    // Nothing without new output since the last time, and while a program has
+    // the other screen, except at the end, when it is too late to wait.
+    [[nodiscard]] QByteArray contentToKeep(int rows, qsizetype bytes, bool atEnd);
+
     void resize(const terminal_core::Size& size);
     [[nodiscard]] QStringList runningPrograms() const;
 
@@ -102,6 +110,8 @@ private:
     std::function<bool(int)> retry_;
     QTimer retryTimer_;
     std::atomic<bool> retrying_ = false;
+    std::atomic<bool> hasNewOutput_ = false;
+    bool showsEarlier_ = false;
     RetryWaits waits_;
     TransportEnd lastEnd_;
     terminal_core::Size size_;

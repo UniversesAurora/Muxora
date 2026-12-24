@@ -2447,6 +2447,26 @@ They are kept in %2</source>
         <source>The X server could not be started: %1</source>
         <translation>X server 启动不了：%1</translation>
     </message>
+    <message>
+        <source>Show the text of terminals again after a restart</source>
+        <translation>重启后显示终端上次的内容</translation>
+    </message>
+    <message>
+        <source>It is kept in files that are not encrypted. Turning this off deletes them.</source>
+        <translation>内容存在没有加密的文件里，关闭这一项会删除它们。</translation>
+    </message>
+    <message>
+        <source>Lines to show again</source>
+        <translation>显示上次的多少行</translation>
+    </message>
+    <message>
+        <source>Of each terminal, at most. Fewer when they are full of colors.</source>
+        <translation>每个终端最多这么多，颜色很多时会少一些。</translation>
+    </message>
+    <message>
+        <source>Restored %1, new from here on</source>
+        <translation>以下为新连接 · %1 恢复</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

@@ -2,6 +2,7 @@
 
 #include "handles.hpp"
 
+#include <QByteArray>
 #include <QByteArrayView>
 #include <QString>
 #include <functional>
@@ -11,6 +12,8 @@ namespace terminal_core::detail {
 // Text without the blanks that fill the rest of a row. Lines that only wrapped
 // at the edge come out whole.
 [[nodiscard]] QString textOf(GhosttyTerminal terminal, const GhosttySelection& selection);
+// The same with the escape sequences that give it its looks.
+[[nodiscard]] QByteArray styledTextOf(GhosttyTerminal terminal, const GhosttySelection& selection);
 
 // Gives out lines of the normal screen as the program finishes them, which is
 // when the cursor is below: until then it may still change them, as shells do

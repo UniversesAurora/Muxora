@@ -460,6 +460,7 @@ TerminalPane* TerminalSetup::createPane(const terminal_core::Options& options, T
                                         std::function<Description()> describe)
 {
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
+    emit terminalCreated(item, pane); // What it shows from earlier is no output for the log and triggers.
     const auto description = std::make_shared<Description>(describe());
     const auto useViewSettings = [this, item, description, usual = item->view().font()] {
         const QJsonObject& own = description->settings;

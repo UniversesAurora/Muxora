@@ -171,7 +171,10 @@ void TerminalSession::start(const Size& size)
     beginLogin(loginScript_);
     changeActivity([](TerminalActivity& activity) { activity.programStatus({.state = terminal_core::ProgramStatus::State::Clear}); });
     TerminalTransport::Callbacks callbacks;
-    callbacks.received = [terminal = terminal_](QByteArrayView bytes) { terminal->write(bytes); };
+    callbacks.received = [this](QByteArrayView bytes) {
+        terminal_->write(bytes);
+        hasNewOutput_ = true;
+    };
     callbacks.ended = [this, connection](const TransportEnd& end) {
         QMetaObject::invokeMethod(this, [this, connection, end] { finish(connection, end); }, Qt::QueuedConnection);
     };
@@ -179,9 +182,9 @@ void TerminalSession::start(const Size& size)
         beginLogin({}); // Not from this text, but from what the server writes.
         terminal_->write(retrying_ ? statusLine(text) : plainOutput(text + u'\n'));
     };
-    callbacks.opened = [this, connection] {
+    callbacks.opened = [this, connection, over = connection > 1 || showsEarlier_] {
         // An empty screen, while what earlier programs wrote can be scrolled to.
-        terminal_->write(connection > 1 ? "\x1b[22J\x1b[H" : "\x1b[H\x1b[2J");
+        terminal_->write(over ? "\x1b[22J\x1b[H" : "\x1b[H\x1b[2J");
         retrying_ = false;
         beginLogin(loginScript_);
         QMetaObject::invokeMethod(this, [this, connection] {
@@ -207,6 +210,35 @@ void TerminalSession::giveUp()
     retryTimer_.stop();
     lastEnd_.network = TransportEnd::Network::Works; // No more tries.
     finish(++connection_, lastEnd_);
+}
+
+void TerminalSession::showEarlier(const QByteArray& content, const QString& remark)
+{
+    showsEarlier_ = true;
+    terminal_->write(content + "\x1b[m\r\n" + "\x1b[2m" + plainOutput(remark) + "\x1b[m\r\n");
+}
+
+QByteArray TerminalSession::contentToKeep(int rows, qsizetype bytes, bool atEnd)
+{
+    if (!hasNewOutput_)
+        return {};
+    return terminal_->access([&](Terminal& terminal) {
+        const bool hidden = terminal.alternateScreen();
+        if (hidden && !atEnd)
+            return QByteArray();
+        hasNewOutput_ = false;
+        // Not for good, as the application may stay open after all.
+        if (hidden)
+            terminal.write("\x1b[?47l");
+        QByteArray content;
+        do {
+            content = terminal.styledText(rows);
+            rows /= 2;
+        } while (content.size() > bytes && rows > 0);
+        if (hidden)
+            terminal.write("\x1b[?47h");
+        return content;
+    });
 }
 
 void TerminalSession::resize(const Size& size)

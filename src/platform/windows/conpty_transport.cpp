@@ -170,6 +170,8 @@ public:
         exitKeep_ = shared_from_this();
         SetThreadpoolWait(exitWait_, process_.get(), nullptr);
         readKeep_ = shared_from_this();
+        if (callbacks_.opened)
+            callbacks_.opened();
         read();
         return {};
     }

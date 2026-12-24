@@ -69,6 +69,7 @@ private slots:
     void reportsEvents();
     void givesOutFinishedLines_data();
     void givesOutFinishedLines();
+    void givesTextWithItsLooks();
     void findsPromptsAndOutput();
     void findsText();
     void findsPatterns_data();
@@ -94,6 +95,30 @@ private slots:
     void scrollsWhileSelecting();
     void sharesTerminalBetweenThreads();
 };
+
+// What was written again must look the same, also at another width.
+void TerminalTest::givesTextWithItsLooks()
+{
+    Terminal terminal(screen(20, 4));
+    terminal.write("gone\r\n");
+    terminal.write("\x1b[1;31mred\x1b[0m \x1b[38;5;200mpink\x1b[48;2;1;2;3m!\x1b[m\r\n\r\n");
+    terminal.write("\xe4\xbd\xa0\xe5\xa5\xbd e\xcc\x81 and a line that wraps\r\n");
+    terminal.write("\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\\r\n\r\n");
+    const QByteArray text = terminal.styledText(5);
+    Terminal again(screen(40, 6));
+    again.write(text);
+    QCOMPARE(screenText(again), QStringList({u"red pink!"_s, {}, u"\u4f60\u597d e\u0301 and a line that wraps"_s, u"link"_s, {}, {}}));
+    Terminal original(screen(40, 6));
+    original.write("\x1b[1;31mred\x1b[0m \x1b[38;5;200mpink\x1b[48;2;1;2;3m!");
+    const Row before = *original.frame().rows.first();
+    const Row after = *again.frame().rows.first();
+    for (int column = 0; column < 9; ++column) {
+        QCOMPARE(after.cells.at(column).foreground, before.cells.at(column).foreground);
+        QCOMPARE(after.cells.at(column).background, before.cells.at(column).background);
+    }
+    QCOMPARE(again.hyperlinkAt(0, 3), u"https://example.com"_s);
+    QCOMPARE(Terminal(screen(20, 4)).styledText(5), QByteArray());
+}
 
 void TerminalTest::showsOutput_data()
 {

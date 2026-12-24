@@ -178,7 +178,7 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 **产出**：`src/sessions/restore/session_descriptor.{hpp,cpp}`。
 
-每个窗格的 `TabOptions::state`（已随布局保存）中记录：内容类型、会话配置 ID 或本地终端配置 ID、上次的终端尺寸、上次报告的工作目录、文件面板路径与跟随状态、tmux 会话名（§6）、历史文件 ID。不保存任何秘密和连接参数（连接参数在恢复时从会话配置重新读取；配置已删除时按 V0 设计 §5.4 不复活，标签显示“会话配置已不存在”并只保留历史）。
+每个窗格的 `TabOptions::state`（已随布局保存）中记录：内容类型、会话配置 ID 或本地终端配置 ID、上次的终端尺寸、上次报告的工作目录、文件面板路径与跟随状态、tmux 会话名（§6）。不保存任何秘密和连接参数（连接参数在恢复时从会话配置重新读取；配置已删除时按 V0 设计 §5.4 不复活，标签显示“会话配置已不存在”并只保留历史）。
 
 **测试**：保存与读取往返；配置已删除的处理；状态中不出现密码类字段（扫描）。
 
@@ -197,17 +197,6 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 **测试**（用可复现 SSH 测试服务，7.5）：200 个会话恢复时同时握手数不超过上限；同主机限制；可见标签先连；切到排队中的标签立即连接；需要密码的会话一个接一个弹出、未轮到的不提前握手（服务端日志确认）、跳过与全部跳过、复用密码选项、等待超过服务器 `LoginGraceTime` 后提交仍能重新握手登录、密码错误重试；主机密钥变化不重试；断网暂停、恢复继续；`layout` 模式不发起任何连接（抓包或服务端日志确认）。
 
-### 7.10d 终端历史保存与显示
-
-**产出**：`src/terminal/history_store.{hpp,cpp}`。
-
-1. 格式：终端核心的单元格格式（码点或字形簇、属性、颜色），每个终端一个文件 `sessions-history/<历史 ID>.bin`，直接保存，不加密。
-2. 上限：每终端 `terminal.restoreHistoryLines`（默认 1000）行且 ≤ 512 KiB；全局 `terminal.restoreHistoryBudget`（默认 256 MiB），超出时按访问时间从旧到新截短。
-3. 写入：后台线程；正常退出时写全部；运行中每 60 秒写有新输出的终端；标签关闭时删除文件；关闭 `terminal.restoreHistory` 时删除全部。
-4. 显示：恢复后历史放在新连接上方，中间分隔线“以下为新连接 · <时间> 恢复”；历史只读，可滚动、搜索、复制、Normal 模式浏览。
-
-**测试**：往返（颜色、宽字符、组合字符）；单终端与全局上限；关闭设置后文件被删除；崩溃模拟（强制结束）后重启最多缺 60 秒内容。
-
 ### 7.10e 工作目录与 tmux 选项
 
 1. SSH：`ssh.restore.restoreDirectory` 打开时，按 [终端目录跟随](../design/v0-design.md#101-目录从哪里来) 的办法直接从上次的目录开始，不往终端里输入 `cd`；用不了脚本的服务器只在分隔线上显示上次目录。
@@ -217,8 +206,8 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 ### 7.10f 设置与异常退出
 
-1. 声明设置：`workbench.restoreSessions`（`none`／`layout`／`reconnect`，默认 `reconnect`）、`terminal.restoreHistory`、`terminal.restoreHistoryLines`、`terminal.restoreHistoryBudget`、`ssh.restore.maxConcurrent`、`ssh.restore.restoreDirectory`；命令“重新连接全部已断开的会话”“断开全部会话”。
-2. 异常退出：不需要单独处理，下次启动按同样的设置恢复（历史最多缺最后 60 秒）。
+1. 声明设置：`workbench.restoreSessions`（`none`／`layout`／`reconnect`，默认 `reconnect`）、`ssh.restore.maxConcurrent`、`ssh.restore.restoreDirectory`；命令“重新连接全部已断开的会话”“断开全部会话”。
+2. 异常退出：不需要单独处理，下次启动按同样的设置恢复。
 
 **测试**：三种模式各自的启动结果；强制结束进程后再次启动能按设置恢复。
 

@@ -199,6 +199,9 @@ public:
     [[nodiscard]] bool hasSelection() const;
     [[nodiscard]] QString selectedText() const;
     [[nodiscard]] QString allText() const; // History and screen.
+    // The last rows that hold something, with their looks: a terminal that gets
+    // this written shows them again.
+    [[nodiscard]] QByteArray styledText(qint64 rows) const;
 
     // Looks through history and screen; frames then mark what was found. An
     // empty text ends that, and so does one that is no regular expression.

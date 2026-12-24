@@ -2454,6 +2454,26 @@ They are kept in %2</translation>
         <source>The X server could not be started: %1</source>
         <translation>The X server could not be started: %1</translation>
     </message>
+    <message>
+        <source>Show the text of terminals again after a restart</source>
+        <translation>Show the text of terminals again after a restart</translation>
+    </message>
+    <message>
+        <source>It is kept in files that are not encrypted. Turning this off deletes them.</source>
+        <translation>It is kept in files that are not encrypted. Turning this off deletes them.</translation>
+    </message>
+    <message>
+        <source>Lines to show again</source>
+        <translation>Lines to show again</translation>
+    </message>
+    <message>
+        <source>Of each terminal, at most. Fewer when they are full of colors.</source>
+        <translation>Of each terminal, at most. Fewer when they are full of colors.</translation>
+    </message>
+    <message>
+        <source>Restored %1, new from here on</source>
+        <translation>Restored %1, new from here on</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

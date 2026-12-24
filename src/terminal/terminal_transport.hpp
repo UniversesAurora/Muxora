@@ -41,8 +41,9 @@ public:
         std::function<void(QByteArrayView bytes)> received;
         std::function<void(const TransportEnd& end)> ended;
         // Only of one that takes a while to connect: what it is doing, for the
-        // user to read, and that the program is about to start.
+        // user to read.
         std::function<void(const QString& text)> progress;
+        // That the output of the program comes next.
         std::function<void()> opened;
     };
 

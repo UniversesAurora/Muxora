@@ -34,7 +34,7 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 qt_add_library(MuxoraWorkspaceContent STATIC
     beep.cpp beep.hpp compare_page.cpp compare_page.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp sessions_page.cpp sessions_page.hpp
     ssh_setup.cpp ssh_setup.hpp terminal_attention.cpp terminal_attention.hpp terminal_commands.cpp terminal_commands.hpp
-    terminal_find.cpp terminal_find.hpp terminal_setup.cpp terminal_setup.hpp system_notifications.hpp text_editor.hpp
+    terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_setup.cpp terminal_setup.hpp system_notifications.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
 set_target_properties(MuxoraWorkspaceContent PROPERTIES AUTOMOC ON)
 target_compile_features(MuxoraWorkspaceContent PUBLIC cxx_std_20)

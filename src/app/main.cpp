@@ -9,6 +9,7 @@
 #include "state_paths.hpp"
 #include "system_notifications.hpp"
 #include "terminal_find.hpp"
+#include "terminal_histories.hpp"
 #include "terminal_setup.hpp"
 #include "user_preferences.hpp"
 #include "workspace_host/quick_placeholder.hpp"
@@ -51,6 +52,7 @@ int main(int argc, char* argv[])
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
     muxora::TerminalSetup::declareSettings(windows.settings());
+    muxora::TerminalHistories::declareSettings(windows.settings());
     muxora::SshSetup::declareSettings(windows.settings());
     muxora::FilesSetup::declareSettings(windows.settings());
     preferences.keep(windows.settings());
@@ -62,6 +64,8 @@ int main(int argc, char* argv[])
         });
     };
     muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory, notify);
+    muxora::TerminalHistories histories(windows, stateRoot + "/sessions-history");
+    QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &histories, &muxora::TerminalHistories::follow);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory);
     muxora::FilesSetup files(windows, workspace, ssh, qml, stateRoot);

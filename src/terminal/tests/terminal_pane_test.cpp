@@ -216,6 +216,38 @@ private slots:
         QCOMPARE(programs_.size(), before);
     }
 
+    void showsWhatWasThereBefore()
+    {
+        show();
+        output("\x1b[32mearlier\x1b[m\r\n$ ");
+        auto& session = pane_->session();
+        QByteArray kept = session.contentToKeep(100, 1000, false);
+        QVERIFY(kept.contains("earlier"));
+        QCOMPARE(session.contentToKeep(100, 1000, false), QByteArray()); // Nothing new.
+        // A program that fills the screen does not count, but hides the rest only until the end.
+        output("\x1b[?1049h\x1b[Heditor");
+        QCOMPARE(session.contentToKeep(100, 1000, false), QByteArray());
+        kept = session.contentToKeep(100, 1000, true);
+        QVERIFY(kept.contains("earlier") && !kept.contains("editor"));
+        QVERIFY(text().contains(u"editor"_s));
+        output("\x1b[?1049l");
+        QByteArray many;
+        for (int i = 0; i < 1000; ++i)
+            many += "line " + QByteArray::number(i) + "\r\n";
+        output(many);
+        const QByteArray last = session.contentToKeep(1000, 1000, false);
+        QVERIFY(last.size() <= 1000 && last.contains("line 999"));
+
+        delete pane_;
+        pane_ = new TerminalPane(std::make_unique<TerminalSession>(terminal_core::Options(), connect_), window_->contentItem());
+        pane_->session().showEarlier(kept, u"Restored"_s);
+        show();
+        QVERIFY(text().contains(u"earlier"_s) && text().contains(u"Restored"_s));
+        programs_.last()->callbacks.opened();
+        output("\x1b[2J\x1b[Hnew");
+        QVERIFY2(text().contains(u"earlier"_s) && text().contains(u"new"_s), qPrintable(text()));
+    }
+
     void stopsConnectingAgainWhenTold()
     {
         pane_->session().setRetry([](int) { return true; });

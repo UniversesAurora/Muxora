@@ -14,17 +14,16 @@ GhosttyPoint pointAt(int column, qint64 row)
     return point;
 }
 
-} // namespace
-
-QString textOf(GhosttyTerminal terminal, const GhosttySelection& selection)
+QByteArray formatted(GhosttyTerminal terminal, const GhosttySelection& selection, GhosttyFormatterFormat format)
 {
     using FormatterHandle = UniqueHandle<GhosttyFormatter, ghostty_formatter_free>;
     const auto formatter = create<FormatterHandle>([terminal](const GhosttyAllocator* allocator, GhosttyFormatter* out) {
         return ghostty_formatter_terminal_new(allocator, out, terminal);
     });
-    const GhosttyFormatterFormat plain = GHOSTTY_FORMATTER_FORMAT_PLAIN;
     const bool yes = true;
-    ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_EMIT, &plain);
+    const GhosttyFormatterExtras none = GHOSTTY_FORMATTER_EXTRAS_NONE;
+    ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_EMIT, &format);
+    ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_EXTRAS, &none);
     ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_UNWRAP, &yes);
     ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_TRIM, &yes);
     ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_SELECTION, &selection);
@@ -32,9 +31,21 @@ QString textOf(GhosttyTerminal terminal, const GhosttySelection& selection)
     size_t length = 0;
     if (ghostty_formatter_format_alloc(formatter.get(), nullptr, &bytes, &length) != GHOSTTY_SUCCESS)
         return {};
-    const QString text = QString::fromUtf8(reinterpret_cast<const char*>(bytes), qsizetype(length));
+    const QByteArray text(reinterpret_cast<const char*>(bytes), qsizetype(length));
     ghostty_free(nullptr, bytes, length);
     return text;
+}
+
+} // namespace
+
+QString textOf(GhosttyTerminal terminal, const GhosttySelection& selection)
+{
+    return QString::fromUtf8(formatted(terminal, selection, GHOSTTY_FORMATTER_FORMAT_PLAIN));
+}
+
+QByteArray styledTextOf(GhosttyTerminal terminal, const GhosttySelection& selection)
+{
+    return formatted(terminal, selection, GHOSTTY_FORMATTER_FORMAT_VT);
 }
 
 LineReader::LineReader(GhosttyTerminal terminal)

@@ -492,6 +492,22 @@ QString Terminal::allText() const
     return ghostty_terminal_select_all(d->terminal.get(), &all) == GHOSTTY_SUCCESS ? textOf(d->terminal.get(), all) : QString();
 }
 
+QByteArray Terminal::styledText(qint64 rows) const
+{
+    GhosttySelection last{};
+    if (ghostty_terminal_select_all(d->terminal.get(), &last) != GHOSTTY_SUCCESS)
+        return {};
+    GhosttyPointCoordinate end{};
+    ghostty_terminal_point_from_grid_ref(d->terminal.get(), &last.end, GHOSTTY_POINT_TAG_SCREEN, &end);
+    if (end.y >= rows) {
+        GhosttyPoint first{};
+        first.tag = GHOSTTY_POINT_TAG_SCREEN;
+        first.value.coordinate = {0, uint32_t(end.y - rows + 1)};
+        ghostty_terminal_grid_ref(d->terminal.get(), first, &last.start);
+    }
+    return styledTextOf(d->terminal.get(), last);
+}
+
 QRegularExpression SearchPattern::expression() const
 {
     QString pattern = regularExpression ? text : QRegularExpression::escape(text);

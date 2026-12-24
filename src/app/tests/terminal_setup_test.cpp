@@ -2,6 +2,7 @@
 // Terminals in a real workspace with a real cmd.exe. Nothing here may copy:
 // the clipboard is the user's.
 #include "terminal_find.hpp"
+#include "terminal_histories.hpp"
 #include "terminal_setup.hpp"
 
 #include "terminal/terminal_pane.hpp"
@@ -66,18 +67,7 @@ private slots:
     void init()
     {
         directory_ = std::make_unique<QTemporaryDir>();
-        manager_ = std::make_unique<WindowManager>();
-        workspace_ = std::make_unique<QuickWorkspace>(*manager_);
-        // Without what the user has cmd run at its start.
-        const TerminalProfile cmd{u"cmd"_s, u"cmd"_s, u"\"%1\\System32\\cmd.exe\" /d"_s.arg(systemRoot_)};
-        TerminalSetup::declareSettings(manager_->settings());
-        notifications_.clear();
-        terminals_ = new TerminalSetup(*manager_, *workspace_, {cmd}, directory_->path(), [this](const SystemNotification& notice) {
-            notifications_.append(notice);
-            return true;
-        });
-        TerminalFind::addCommands(*manager_, *workspace_, engine_);
-        workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
+        begin();
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
         tab_ = open();
         QTRY_VERIFY(terminal(tab_));
@@ -86,6 +76,7 @@ private slots:
     void cleanup()
     {
         workspace_.reset();
+        histories_.reset();
         manager_.reset();
     }
 
@@ -95,6 +86,42 @@ private slots:
         QTRY_VERIFY(text(tab_).contains(u"\n42"_s));
         type(tab_, u"echo [%TERM_PROGRAM%] [%COLORTERM%]"_s);
         QTRY_VERIFY(text(tab_).contains(u"\n[Muxora] [truecolor]"_s));
+    }
+
+    void showsTheTextAgainAfterARestart()
+    {
+        type(tab_, u"echo earl^ier"_s);
+        QTRY_VERIFY(text(tab_).contains(u"\nearlier"_s));
+        const PaneId closed = manager_->splitPane(tab_, manager_->model().panes(tab_).first(), Placement::Right);
+        QTRY_VERIFY(terminal(closed));
+        QTRY_VERIFY(text(closed).contains(u'>'));
+        const auto files = [this] { return QDir(histories()).entryList(QDir::Files); };
+        const auto restart = [&] {
+            const QJsonObject layout = manager_->saveLayout();
+            QVERIFY(manager_->requestCloseAllWindows());
+            cleanup();
+            begin();
+            QVERIFY(manager_->restoreLayout(layout).ok);
+            QTRY_VERIFY(terminal(tab_));
+        };
+        restart();
+        if (QTest::currentTestFailed())
+            return;
+        QCOMPARE(files().size(), 2);
+        QTRY_VERIFY(text(tab_).section(u"new from here on"_s, 1).contains(u'>'));
+        // The new shell clears its screen, not what was there before.
+        type(tab_, u"echo la^ter"_s);
+        QTRY_VERIFY2(text(tab_).contains(u"\nlater"_s) && text(tab_).contains(u"\nearlier"_s), qPrintable(text(tab_)));
+        // Not what the user has closed.
+        QVERIFY(manager_->closePane(tab_, closed));
+        QTRY_COMPARE(files().size(), 1);
+        QVERIFY(manager_->settings().setValue(u"terminal.restoreHistory"_s, false));
+        QTRY_COMPARE(files().size(), 0);
+        restart();
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_VERIFY(text(tab_).contains(u'>'));
+        QVERIFY(!text(tab_).contains(u"later"_s));
     }
 
     void opensEveryShellByCommand()
@@ -451,6 +478,25 @@ private slots:
     }
 
 private:
+    void begin()
+    {
+        manager_ = std::make_unique<WindowManager>();
+        workspace_ = std::make_unique<QuickWorkspace>(*manager_);
+        // Without what the user has cmd run at its start.
+        const TerminalProfile cmd{u"cmd"_s, u"cmd"_s, u"\"%1\\System32\\cmd.exe\" /d"_s.arg(systemRoot_)};
+        TerminalSetup::declareSettings(manager_->settings());
+        TerminalHistories::declareSettings(manager_->settings());
+        notifications_.clear();
+        terminals_ = new TerminalSetup(*manager_, *workspace_, {cmd}, directory_->path(), [this](const SystemNotification& notice) {
+            notifications_.append(notice);
+            return true;
+        });
+        histories_ = std::make_unique<TerminalHistories>(*manager_, histories());
+        connect(terminals_, &TerminalSetup::terminalCreated, histories_.get(), &TerminalHistories::follow);
+        TerminalFind::addCommands(*manager_, *workspace_, engine_);
+        workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
+    }
+    [[nodiscard]] QString histories() const { return directory_->filePath(u"histories"_s); }
     TabId open()
     {
         return manager_->addTab(window_, {u"cmd"_s, u"terminal.local"_s, {{u"profile"_s, u"cmd"_s}}});
@@ -496,6 +542,7 @@ private:
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;
     QList<SystemNotification> notifications_;
+    std::unique_ptr<TerminalHistories> histories_;
     TerminalSetup* terminals_ = nullptr;
     WindowId window_;
     TabId tab_;

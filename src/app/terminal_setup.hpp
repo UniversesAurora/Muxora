@@ -54,6 +54,8 @@ public:
     [[nodiscard]] QStringList creationMenu() const;
 
 signals:
+    // Nothing has been written to it yet.
+    void terminalCreated(muxora::TerminalPane* terminal, window_system::PaneId pane);
     void creationCommandsChanged();
     // Also to be emitted by those who describe terminals, when that changes.
     void viewSettingsChanged();
