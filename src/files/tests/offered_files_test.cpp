@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -57,6 +58,18 @@ private slots:
         QTRY_COMPARE(read(u"to/folder/deep/ä b.txt"_s), "text");
         QTRY_VERIFY(read(u"to/large"_s) == large);
         QTRY_VERIFY(QFile::exists(directory_->filePath(u"to/folder/empty"_s)));
+        QCOMPARE(failed_, QStringList());
+    }
+
+    void linksDoNotLeadInACircle()
+    {
+        put(u"from/folder/file"_s, "text");
+        const QString link = QDir::toNativeSeparators(directory_->filePath(u"from/folder/round"_s));
+        QProcess::execute(u"cmd"_s, {u"/c"_s, u"mklink"_s, u"/J"_s, link, QDir::toNativeSeparators(directory_->filePath(u"from"_s))});
+        QVERIFY(QFileInfo::exists(link));
+        dropAll({"folder"});
+        QTRY_COMPARE(read(u"to/folder/file"_s), "text");
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/folder/round"_s)));
         QCOMPARE(failed_, QStringList());
     }
 

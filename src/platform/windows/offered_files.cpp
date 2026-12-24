@@ -76,12 +76,12 @@ struct Offer {
         return from.list(path, [&](const QList<FileInfo>& part) { inside += part; return true; }, error)
             && std::ranges::all_of(inside, [&](FileInfo& child) {
                    const FilePath at = path.child(child.name);
-                   if (child.leadsToDirectory)
-                       return true;
                    if (child.kind == FileInfo::Kind::Link) {
                        const std::optional<FileInfo> target = from.stat(at, true, error);
                        if (!target) // It leads nowhere.
                            return error->kind == FileError::Kind::NotFound;
+                       if (target->kind == FileInfo::Kind::Directory)
+                           return true;
                        child.kind = target->kind;
                        child.size = target->size;
                    }
