@@ -101,7 +101,6 @@
   {"file": "src/sessions/session_options.cpp", "text": "IdentityFile IdentitiesOnly ProxyCommand ForwardAgent ForwardX11 ForwardX11Trusted LocalForward RemoteForward DynamicForward ServerAliveInterval ServerAliveCountMax ConnectTimeout Compression StrictHostKeyChecking UserKnownHostsFile RequestTTY RemoteCommand SetEnv CertificateFile IdentityAgent PreferredAuthentications Ciphers MACs KexAlgorithms HostKeyAlgorithms PubkeyAcceptedAlgorithms", "count": 1, "reason": "Keywords of the OpenSSH configuration."},
   {"file": "src/sessions/session_options.cpp", "text": "Command", "count": 1, "reason": "Ends keywords of the OpenSSH configuration."},
   {"file": "src/app/sessions_page.cpp", "text": "SSH config", "count": 1, "reason": "Name of the OpenSSH configuration."},
-  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "# This file is managed by Muxora. Changes made here are synced back to Muxora.", "count": 1, "reason": "Written into the OpenSSH configuration, so it is the same in every language."},
   {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "# Muxora keeps comments that it does not own. See ssh.config.syncAppSessions.", "count": 1, "reason": "Written into the OpenSSH configuration, so it is the same in every language."},
   {"file": "src/app/sessions_page.cpp", "text": "Xshell", "count": 2, "reason": "The name of a program, and what tells it apart."},
   {"file": "src/sessions/session_import.cpp", "text": "Protocol", "count": 1, "reason": "A key of the files or the registry of the other program."},
@@ -113,6 +112,10 @@
   {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION] port", "count": 1, "reason": "A key of the files or the registry of the other program."},
   {"file": "src/sessions/session_import.cpp", "text": "/NetSarang Computer", "count": 1, "reason": "A folder that the other program makes."},
   {"file": "src/keys/ssh_key.cpp", "text": " PRIVATE KEY-----", "count": 1, "reason": "Part of the format of OpenSSH's keys."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "Muxora keeps a key of this session. Others can only use it with ssh.agent.enabled, and without a passphrase.", "count": 1, "reason": "Written to a file that ssh reads, in the language of its format."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.cpp", "text": "Match originalhost ", "count": 1, "reason": "Written to a file that ssh reads, in the language of its format."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.hpp", "text": "# This file is managed by Muxora. Changes made here are synced back to Muxora.", "count": 1, "reason": "Written to a file that ssh reads, in the language of its format."},
+  {"file": "src/sessions/ssh_config/managed_config_sync.hpp", "text": "# Muxora no longer updates this file.", "count": 1, "reason": "Written to a file that ssh reads, in the language of its format."},
   {"file": "src/ssh/ppk_key.cpp", "text": "-----BEGIN OPENSSH PRIVATE KEY-----\n", "count": 1, "reason": "Part of the format of OpenSSH's keys."},
   {"file": "src/ssh/ppk_key.cpp", "text": "\n-----END OPENSSH PRIVATE KEY-----\n", "count": 1, "reason": "Part of the format of OpenSSH's keys."},
   {"file": "src/ssh/shell_files.cpp", "text": "*", "reason": "Commands for the shell of a server and what they answer in the C locale; what the user reads goes through translate()."}

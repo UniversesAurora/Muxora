@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "keys/tests/private_file.hpp"
 #include "sessions/ssh_config/ssh_config_writer.hpp"
 
 #include <QDir>
@@ -169,6 +170,7 @@ private slots:
         const WriteOptions opts{dir.filePath(u"backups"_s), 1, QDateTime::fromMSecsSinceEpoch(0, QTimeZone::UTC)};
         const InsertInclude include{u"muxora/config"_s};
         QCOMPARE(write(Documents::read(path), {include}, opts).status, Status::Written);
+        QVERIFY(isPrivateFile(path)); // Else ssh refuses all of the configuration.
         QCOMPARE(load(path), "# Added by Muxora for synced sessions (ssh.config.syncAppSessions).\nInclude muxora/config\n");
         save(path, "Include ./muxora/config\n");
         const auto docs = Documents::read(path);

@@ -72,6 +72,14 @@ private slots:
         QCOMPARE(index.files.size(), 30);
     }
 
+    // Those that the user has anyway, as sessions.
+    void leavesOutTheHostsOfOneFile()
+    {
+        write(u"config"_s, "Include managed\nHost box both\n");
+        write(u"managed"_s, "Host dev\nHost both\n");
+        QCOMPARE(SshConfigIndex::read(path(u"config"_s), path(u"managed"_s)).hosts, (QStringList{u"both"_s, u"box"_s}));
+    }
+
     // A command in the configuration would leave a file behind.
     void runsNothing()
     {

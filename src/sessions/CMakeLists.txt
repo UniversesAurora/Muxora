@@ -6,6 +6,7 @@ add_library(MuxoraSessions STATIC ssh_hosts.cpp ssh_hosts.hpp
     session_catalog.cpp session_catalog.hpp session_options.cpp session_options.hpp
     session_import.cpp session_import.hpp session_keys.cpp session_keys.hpp session_tree.cpp session_tree.hpp
     tunnel_store.cpp tunnel_store.hpp tunnels.cpp tunnels.hpp
+    ssh_config/managed_config_file.cpp ssh_config/managed_config_file.hpp
     ssh_config/managed_config_sync.cpp ssh_config/managed_config_sync.hpp
     ssh_config/ssh_config_edit.cpp
     ssh_config/ssh_config_writer.cpp)

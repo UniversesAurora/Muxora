@@ -1,5 +1,7 @@
 #include "ssh_config_writer.hpp"
 
+#include "keys/key_protection.hpp"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -80,7 +82,12 @@ Result commit(const Documents& docs, Plan current, const WriteOptions& options)
         }
     }
     for (auto it = changes.begin(); it != changes.end(); ++it) {
-        const auto replaced = replaceFile(docs.targets.value(it.key(), it.key()), it.value(), before(it.key()));
+        const QString target = docs.targets.value(it.key(), it.key());
+        auto old = before(it.key());
+        // ssh gives up on a configuration that others may write or, on Windows, even read.
+        if (QString error; !old && createPrivateFile(target, &error))
+            old = QByteArray();
+        const auto replaced = replaceFile(target, it.value(), old);
         if (replaced != Replaced::Yes) {
             result.status = replaced == Replaced::Changed ? Status::Conflict : Status::ReplaceFailed;
             break;

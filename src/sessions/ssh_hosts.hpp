@@ -15,7 +15,8 @@ struct SshConfigIndex {
     QStringList files; // Those read, and those named that are not there.
     QStringList unreadable; // Those that are there but could not be read.
 
-    [[nodiscard]] static SshConfigIndex read(const QString& configFile);
+    // `ignored` is a file in it whose hosts are left out.
+    [[nodiscard]] static SshConfigIndex read(const QString& configFile, const QString& ignored = {});
 };
 
 // The hosts in the user's OpenSSH configuration, kept up to date.
@@ -25,7 +26,7 @@ class SshHosts final : public QObject {
     Q_PROPERTY(QStringList unreadable READ unreadable NOTIFY changed)
 
 public:
-    explicit SshHosts(const QString& configFile, QObject* parent = nullptr);
+    explicit SshHosts(const QString& configFile, const QString& ignored = {}, QObject* parent = nullptr);
 
     // While a file cannot be read, also those known from before.
     [[nodiscard]] const QStringList& names() const { return index_.hosts; }
@@ -39,6 +40,7 @@ private:
     void read();
 
     QString configFile_;
+    QString ignored_;
     SshConfigIndex index_;
     WatchedFiles watched_;
     QTimer retry_; // Nothing tells when another program lets go of a file.

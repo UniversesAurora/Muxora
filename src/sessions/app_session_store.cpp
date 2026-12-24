@@ -51,6 +51,8 @@ QJsonObject toJson(const AppSessionStore::Session& session)
         object["proxy"_L1] = target.proxy;
     if (!session.alias.isEmpty())
         object["alias"_L1] = session.alias;
+    if (!session.synced)
+        object["synced"_L1] = false;
     if (!session.options.isEmpty())
         object["options"_L1] = session.options;
     if (!session.settings.isEmpty())
@@ -156,6 +158,7 @@ std::optional<AppSessionStore::Session> AppSessionStore::readSession(const QStri
                                .proxy = value["proxy"_L1].toString()},
                     .bytes = file.bytes,
                     .alias = value["alias"_L1].toString(),
+                    .synced = value["synced"_L1].toBool(true),
                     .options = value["options"_L1].toObject(),
                     .settings = value["settings"_L1].toObject(),
                     .syncSnapshot = value["syncSnapshot"_L1].toObject(),

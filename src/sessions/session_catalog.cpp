@@ -18,10 +18,10 @@ const auto prefix = u"session:"_s; // No address: what follows is no port.
 SessionCatalog::SessionCatalog(const QString& userDirectory, const QString& sshDirectory, QObject* parent)
     : QObject(parent)
     , userDirectory_(userDirectory)
-    , sshDirectory_(sshDirectory)
+    , sshDirectory_(QDir::cleanPath(sshDirectory.isEmpty() ? SshConfig::userDirectory() : sshDirectory))
     , sessions_(userDirectory)
-    , keys_(userDirectory, sshDirectory.isEmpty() ? SshConfig::userDirectory() : sshDirectory, sessions_)
-    , hosts_((sshDirectory.isEmpty() ? SshConfig::userDirectory() : sshDirectory) + u"/config"_s)
+    , keys_(userDirectory, sshDirectory_, sessions_)
+    , hosts_(configFile(), managedConfigFile())
     , hostSettings_(userDirectory, hosts_)
 {
     connect(&hosts_, &SshHosts::changed, this, &SessionCatalog::remember);

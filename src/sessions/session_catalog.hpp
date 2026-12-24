@@ -28,6 +28,10 @@ public:
 
     [[nodiscard]] AppSessionStore& sessions() { return sessions_; }
     [[nodiscard]] SessionKeys& keys() { return keys_; }
+    // That of OpenSSH, and the one in it that has the sessions made here for
+    // others to use, while the user wants that. Its hosts are not in hosts().
+    [[nodiscard]] QString configFile() const { return sshDirectory_ + u"/config"; }
+    [[nodiscard]] QString managedConfigFile() const { return sshDirectory_ + u"/muxora/config"; }
     [[nodiscard]] const SshHosts& hosts() const { return hosts_; }
     // Why something may be missing, for the user to read.
     [[nodiscard]] QStringList problems() const;
@@ -52,7 +56,7 @@ private:
     void remember();
 
     QString userDirectory_;
-    QString sshDirectory_;
+    QString sshDirectory_; // Of the OpenSSH configuration.
     AppSessionStore sessions_;
     SessionKeys keys_;
     SshHosts hosts_;

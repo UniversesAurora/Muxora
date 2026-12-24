@@ -14,11 +14,8 @@
 
 `window_system/settings_registry.hpp` 里的 `SettingsRegistry` 由 `WindowManager::settings()` 给出：应用声明设置，设置页列出它们，`src/app/user_preferences.cpp` 让它们和 `settings.json` 保持一致。还缺：
 
-1. **需要确认的变更**（供 7.4m 的 `ssh.config.syncAppSessions` 使用）：定义里加可选的确认函数，确认之前值不变，设置页显示“待确认”；拒绝时把 `settings.json` 里的值改回。
-2. 类型：字符串列表、颜色。有设置要用时再加。
-3. 单独恢复默认值。
-
-**测试**：拒绝后值和文件都是原来的；等确认时再改一次，前一次的确认作废。
+1. 类型：字符串列表、颜色。有设置要用时再加。
+2. 单独恢复默认值。
 
 ---
 

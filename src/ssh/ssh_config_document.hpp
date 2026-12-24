@@ -30,6 +30,7 @@ struct Document {
 
     static Document parse(const QByteArray& bytes);
     QByteArray toText() const;
+    QStringList aliases() const; // Names that stand for one host.
 };
 
 struct Documents {

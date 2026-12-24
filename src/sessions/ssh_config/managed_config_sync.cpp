@@ -1,20 +1,42 @@
 #include "managed_config_sync.hpp"
 
+#include "common/save_file.hpp"
 #include "sessions/session_options.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
 #include <QUuid>
+#include <algorithm>
 #include <utility>
 
 using namespace Qt::StringLiterals;
 
 namespace muxora::ssh {
+
+QString aliasFor(QString name, const QSet<QString>& taken)
+{
+    name = name.simplified().toLower().replace(u' ', u'-');
+    name.remove(QRegularExpression(uR"([^\p{L}\p{N}._-])"_s));
+    name.remove(QRegularExpression(u"^-+"_s));
+    if (name.isEmpty())
+        name = u"session"_s;
+    auto candidate = name;
+    for (int suffix = 2; taken.contains(candidate); ++suffix)
+        candidate = name + u'-' + QString::number(suffix);
+    return candidate;
+}
+
+bool isAlias(const QString& alias)
+{
+    static const QRegularExpression invalid(uR"([\s*?!,#"'\\\x00=])"_s);
+    return !alias.isEmpty() && !alias.contains(invalid) && !alias.startsWith(u'-');
+}
 
 ManagedMerge mergeManaged(const QJsonObject& base, const QJsonObject& app, const QJsonObject& file)
 {
@@ -45,6 +67,10 @@ using Session = AppSessionStore::Session;
 using Deleted = AppSessionStore::Deleted;
 
 const QByteArray marker = "# muxora-session: ";
+const QByteArray keyNote = "# muxora-key: ";
+const QString identityKey = u"IdentityFile"_s;
+const QString agentKey = u"IdentityAgent"_s;
+const QString onlyKey = u"IdentitiesOnly"_s;
 const QString aliasKey = u"Host"_s;
 const QStringList single{u"HostName"_s, u"User"_s, u"Port"_s, u"ProxyJump"_s};
 
@@ -59,18 +85,122 @@ QString keyword(const Line& line)
     return {};
 }
 
-QString generatedAlias(QString name, const QSet<QString>& taken)
-{
-    name = name.simplified().toLower().replace(u' ', u'-');
-    name.remove(QRegularExpression(uR"([^\p{L}\p{N}._-])"_s));
-    name.remove(QRegularExpression(u"^-+"_s));
-    if (name.isEmpty())
-        name = u"session"_s;
-    auto candidate = name;
-    for (int suffix = 2; taken.contains(candidate); ++suffix)
-        candidate = name + u'-' + QString::number(suffix);
-    return candidate;
-}
+// What a session has in the file for the keys of the vault, which only the
+// agent can use: their public parts, and where it listens.
+class VaultKeys {
+public:
+    VaultKeys(const KeyVault& vault, const KeyAgent& agent, const QString& configFile)
+        : agent_(agent), directory_(QFileInfo(configFile).absolutePath() + u"/keys/"_s)
+    {
+        for (const auto& entry : vault.list().entries) {
+            if (agent.enabled && !entry.needsPassphrase) // The agent cannot ask for one.
+                offered_.insert(entry.id, entry.key.text + u' ' + entry.key.comment);
+        }
+    }
+
+    // Of the values that a session has.
+    [[nodiscard]] QJsonObject written(QJsonObject values) const
+    {
+        QJsonArray files;
+        bool any = false;
+        for (const QJsonValue value : values[identityKey].toArray()) {
+            const QUuid id = KeyVault::idIn(word(value));
+            if (id.isNull())
+                files.append(value);
+            else if (offered_.contains(id))
+                files.append(session_options::quoted(path(id)));
+            any |= offered_.contains(id);
+        }
+        if (files.isEmpty())
+            values.remove(identityKey);
+        else
+            values.insert(identityKey, files);
+        if (any) {
+            values.insert(agentKey, QJsonArray{session_options::quoted(agent_.pipe)});
+            values.insert(onlyKey, QJsonArray{u"yes"_s});
+        }
+        return values;
+    }
+    // The options for `file`, when the session had those of `own` before.
+    [[nodiscard]] QJsonObject read(QJsonObject file, const QJsonObject& own) const
+    {
+        QJsonArray files;
+        for (const QJsonValue value : file[identityKey].toArray()) {
+            const QFileInfo named(word(value));
+            const QUuid id = named.path() + u'/' == directory_ ? QUuid(named.completeBaseName()) : QUuid();
+            files.append(id.isNull() ? value : session_options::quoted(KeyVault::reference(id)));
+        }
+        for (const QJsonValue value : own[identityKey].toArray()) {
+            const QUuid id = KeyVault::idIn(word(value));
+            if (!id.isNull() && !offered_.contains(id) && !files.contains(value)) // It was not in the file.
+                files.append(value);
+        }
+        if (usesAgent(file)) {
+            for (const auto& key : {agentKey, onlyKey}) {
+                file.remove(key);
+                if (own.contains(key))
+                    file.insert(key, own[key]);
+            }
+        }
+        if (files.isEmpty())
+            file.remove(identityKey);
+        else
+            file.insert(identityKey, files);
+        return file;
+    }
+
+    [[nodiscard]] bool usesAgent(const QJsonObject& values) const
+    {
+        return values[agentKey].toArray() == QJsonArray{session_options::quoted(agent_.pipe)};
+    }
+    // Whether it has a key that is not in the file.
+    [[nodiscard]] bool lacks(const Session& session) const
+    {
+        return std::ranges::any_of(session.options[identityKey].toArray(), [&](const QJsonValue& value) {
+            const QUuid id = KeyVault::idIn(word(value));
+            return !id.isNull() && !offered_.contains(id);
+        });
+    }
+    [[nodiscard]] const QString& program() const { return agent_.program; }
+
+    // The public parts next to the file, those that `sessions` use and no others.
+    [[nodiscard]] QString save(const QList<Session>& sessions) const
+    {
+        QStringList used;
+        for (const Session& session : sessions) {
+            for (const QJsonValue value : session.options[identityKey].toArray()) {
+                const QUuid id = KeyVault::idIn(word(value));
+                if (!offered_.contains(id))
+                    continue;
+                used << path(id);
+                const QByteArray text = offered_[id].toUtf8() + '\n';
+                QFile file(path(id));
+                if (file.open(QIODevice::ReadOnly) && file.readAll() == text)
+                    continue;
+                file.close();
+                if (const QString error = saveFile(path(id), text); !error.isEmpty())
+                    return error;
+            }
+        }
+        for (const QFileInfo& file : QDir(directory_).entryInfoList({u"*.pub"_s}, QDir::Files)) {
+            if (!QUuid(file.completeBaseName()).isNull() && !used.contains(file.filePath()))
+                QFile::remove(file.filePath());
+        }
+        return {};
+    }
+
+private:
+    [[nodiscard]] static QString word(const QJsonValue& value)
+    {
+        const auto line = Document::parse("IdentityFile " + value.toString().toUtf8()).lines.first();
+        return line.args.isEmpty() ? QString() : line.args.first().text;
+    }
+    [[nodiscard]] QString path(const QUuid& id) const { return directory_ + id.toString(QUuid::WithoutBraces) + u".pub"_s; }
+
+    KeyAgent agent_;
+    QString directory_;
+    QHash<QUuid, QString> offered_; // The public part of those that the agent can use.
+};
 
 QJsonObject parameters(const Session& session)
 {
@@ -93,8 +223,7 @@ bool assign(Session& session, QJsonObject values)
     session.syncSnapshot = values;
     session.syncConflict = {};
     session.alias = values.take(aliasKey).toString();
-    static const QRegularExpression invalid(uR"([\s*?!,#"'\\\x00=])"_s);
-    if (session.alias.isEmpty() || session.alias.contains(invalid) || session.alias.startsWith(u'-'))
+    if (!isAlias(session.alias))
         return false;
     auto& target = session.target;
     target.host = values.take("HostName"_L1).toString(session.alias);
@@ -122,6 +251,7 @@ struct Item {
     Deleted deleted;
     Block block;
     ManagedMerge merge;
+    QJsonObject app; // As the file would have it.
     QJsonObject pending;
 };
 
@@ -213,13 +343,15 @@ QList<QByteArray> linesFor(const QString& key, const QJsonValue& value)
 }
 
 // The ID of a session that cannot be written, or empty.
-QString render(const Document& doc, const QMap<QString, Item>& items, QByteArray& bytes)
+QString render(const Document& doc, const QMap<QString, Item>& items, const VaultKeys& keys, QByteArray& bytes)
 {
+    const auto starts = [](const Line& line) { return line.kind == Kind::Match && line.raw.contains(" --ensure-running\""); };
     const auto& nl = doc.newline;
     QList<QByteArray> rows;
-    for (const auto& line : doc.lines)
-        rows << line.raw;
+    for (const auto& line : doc.lines) // What says something about keys is written anew.
+        rows << (line.comment.startsWith(keyNote) && line.kind == Kind::Comment || starts(line) ? QByteArray() : line.raw);
     QByteArray added;
+    QByteArrayList startedFor;
     for (const auto& item : items) {
         const auto& block = item.block;
         const auto& values = item.merge.values;
@@ -252,10 +384,14 @@ QString render(const Document& doc, const QMap<QString, Item>& items, QByteArray
                     return item.after.id;
             }
         }
+        if (keys.usesAgent(values))
+            startedFor << item.after.alias.toUtf8();
+        const QByteArray note = keys.lacks(item.after) ? "    " + keyNote
+            + "Muxora keeps a key of this session. Others can only use it with ssh.agent.enabled, and without a passphrase." + nl : QByteArray();
         QMap<QString, qsizetype> last;
         const auto alias = item.after.alias.toUtf8();
         if (header < 0) {
-            added += tag + "Host " + alias + nl;
+            added += tag + "Host " + alias + nl + note;
         } else {
             if (block.mark >= 0) {
                 if (doc.lines[block.mark].comment.trimmed() != tag.trimmed())
@@ -287,18 +423,36 @@ QString render(const Document& doc, const QMap<QString, Item>& items, QByteArray
                 dest += "    " + it.key().toLatin1() + ' ' + value + nl;
             }
         }
+        if (header >= 0 && !note.isEmpty()) {
+            if (!rows[header].endsWith('\n'))
+                rows[header] += nl;
+            const auto at = rows[header].indexOf('\n', block.mark < 0 ? tag.size() : 0) + 1;
+            rows[header].insert(at, note);
+        }
     }
     bytes = doc.bom ? "\xef\xbb\xbf" : "";
+    const bool stopped = !doc.lines.isEmpty() && doc.lines.first().comment.startsWith(stoppedNotice);
+    if (stopped)
+        rows.first() = managedNotice + nl;
     if (doc.lines.isEmpty())
-        bytes += "# This file is managed by Muxora. Changes made here are synced back to Muxora." + nl
+        bytes += managedNotice + nl
                + "# Muxora keeps comments that it does not own. See ssh.config.syncAppSessions." + nl + nl;
     // A preceding wildcard could supply the first value for a new host.
     for (qsizetype i = 0; !added.isEmpty() && i < rows.size(); ++i) {
         const auto& line = doc.lines[i];
-        if (line.kind == Kind::Match || (line.kind == Kind::Host && line.value().contains('*'))) {
+        if ((line.kind == Kind::Match && !starts(line)) || (line.kind == Kind::Host && line.value().contains('*'))) {
             rows[i].prepend(added);
             added.clear();
         }
+    }
+    if (!startedFor.isEmpty() && !keys.program().isEmpty()) {
+        // Before the first block: what is there for all hosts must not become part of it.
+        const auto first = std::ranges::find_if(doc.lines, [&](const Line& line) { return line.header() && !starts(line); });
+        auto at = first - doc.lines.begin();
+        while (at > 0 && at < rows.size() + 1 && doc.lines[at - 1].kind == Kind::Comment)
+            --at;
+        (at < rows.size() ? rows[at] : added).prepend("Match originalhost " + startedFor.join(',') + " exec \""
+                                                     + keys.program().toUtf8() + " --ensure-running\"" + nl);
     }
     for (const auto& row : rows)
         bytes += row;
@@ -312,14 +466,21 @@ QString render(const Document& doc, const QMap<QString, Item>& items, QByteArray
 
 } // namespace
 
-ManagedConfigSync::ManagedConfigSync(AppSessionStore& store, const QString& path, WriteOptions options, QObject* parent)
-    : QObject(parent), store_(store), path_(path), options_(std::move(options))
+ManagedConfigSync::ManagedConfigSync(AppSessionStore& store, const KeyVault& vault, const SshHosts& hosts, const QString& path,
+                                     const KeyAgent& agent, WriteOptions options, QObject* parent)
+    : QObject(parent), store_(store), vault_(vault), hosts_(hosts), agent_(agent), path_(path), options_(std::move(options))
 {
     pending_.setSingleShot(true);
     connect(&pending_, &QTimer::timeout, this, &ManagedConfigSync::sync);
     connect(&store_, &AppSessionStore::changed, this, [this] { pending_.start(); });
     connect(&watched_, &WatchedFiles::changed, this, [this] { pending_.start(); });
     pending_.start();
+}
+
+void ManagedConfigSync::setAgent(const KeyAgent& agent)
+{
+    if (std::exchange(agent_, agent) != agent)
+        pending_.start();
 }
 
 void ManagedConfigSync::sync()
@@ -364,17 +525,20 @@ QString ManagedConfigSync::apply(const QList<Use>& choices)
             .arg(items[id].after.name);
     };
 
+    const VaultKeys keys(vault_, agent_, path_);
     for (const auto& s : store_.sessions())
         taken.insert(s.alias.toLower());
+    for (const auto& host : hosts_.names())
+        taken.insert(host.toLower());
     QList<ManagedConflict> current;
     for (auto& item : items) {
-        QJsonObject app;
-        if (!item.before.id.isEmpty() && item.deleted.file.isEmpty()) {
+        QJsonObject& app = item.app;
+        if (!item.before.id.isEmpty() && item.deleted.file.isEmpty() && item.before.synced) {
             if (item.after.alias.isEmpty()) {
-                item.after.alias = generatedAlias(item.before.name, taken);
+                item.after.alias = aliasFor(item.before.name, taken);
                 taken.insert(item.after.alias.toLower());
             }
-            app = parameters(item.after);
+            app = keys.written(parameters(item.after));
         }
         // Without the file nobody has deleted anything: it is written anew.
         const auto base = docs.targets.contains(docs.root) ? item.before.syncSnapshot : QJsonObject();
@@ -421,12 +585,20 @@ QString ManagedConfigSync::apply(const QList<Use>& choices)
             if (!assign(item.after, item.merge.values) || taken.contains(item.after.alias.toLower()))
                 return invalid(item.after.id);
             taken.insert(item.after.alias.toLower());
+            item.after.options = item.merge.values == item.app ? item.before.options : keys.read(item.after.options, item.before.options);
         }
     }
 
     QByteArray bytes;
-    if (const auto id = render(doc, items, bytes); !id.isEmpty())
+    if (const auto id = render(doc, items, keys, bytes); !id.isEmpty())
         return invalid(id);
+    QList<Session> written;
+    for (const auto& item : std::as_const(items)) {
+        if (!item.merge.values.isEmpty())
+            written << item.after;
+    }
+    if (error = keys.save(written); !error.isEmpty())
+        return error;
     if (bytes != doc.toText()) {
         QDir().mkpath(QFileInfo(path_).absolutePath());
         auto options = options_;
@@ -456,7 +628,7 @@ QString ManagedConfigSync::apply(const QList<Use>& choices)
         } else {
             if (after != item.before && !store_.update(item.before, after, &error))
                 return error;
-            if (removed && !store_.remove(after.id, &error))
+            if (removed && item.before.synced && !store_.remove(after.id, &error))
                 return error;
         }
     }

@@ -272,6 +272,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>The port is a number up to 65535.</translation>
     </message>
     <message>
+        <source>ssh cannot use this name: %1</source>
+        <translation>ssh cannot use this name: %1</translation>
+    </message>
+    <message>
         <source>New session…</source>
         <translation>New session…</translation>
     </message>
@@ -598,8 +602,20 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Further options as in an OpenSSH configuration, one in each line</translation>
     </message>
     <message>
+        <source>Other programs can use the session</source>
+        <translation>Other programs can use the session</translation>
+    </message>
+    <message>
+        <source>Its name for ssh (empty: made from the name)</source>
+        <translation>Its name for ssh (empty: made from the name)</translation>
+    </message>
+    <message>
         <source>Save</source>
         <translation>Save</translation>
+    </message>
+    <message>
+        <source>ssh already knows another host by this name: %1</source>
+        <translation>ssh already knows another host by this name: %1</translation>
     </message>
     <message>
         <source>The address, the user, the servers in between or the proxy are not written as they should be.</source>
@@ -957,8 +973,136 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Move to a folder…</translation>
     </message>
     <message>
+        <source>nothing</source>
+        <translation>nothing</translation>
+    </message>
+    <message>
+        <source>Let other programs use the sessions</source>
+        <translation>Let other programs use the sessions</translation>
+    </message>
+    <message>
+        <source>Writes them to ~/.ssh/muxora/config, so that ssh, scp, git or VS Code know them by their name. What is changed there comes back to Muxora. Passwords are never written.</source>
+        <translation>Writes them to ~/.ssh/muxora/config, so that ssh, scp, git or VS Code know them by their name. What is changed there comes back to Muxora. Passwords are never written.</translation>
+    </message>
+    <message>
+        <source>Backups of an SSH configuration</source>
+        <translation>Backups of an SSH configuration</translation>
+    </message>
+    <message>
+        <source>How many Muxora keeps of each file that it writes to.</source>
+        <translation>How many Muxora keeps of each file that it writes to.</translation>
+    </message>
+    <message>
+        <source>Let other programs use the sessions?</source>
+        <translation>Let other programs use the sessions?</translation>
+    </message>
+    <message>
+        <source>They are written to %1 and kept the same on both sides.</source>
+        <translation>They are written to %1 and kept the same on both sides.</translation>
+    </message>
+    <message>
+        <source>Your configuration already has hosts with the names of some sessions.</source>
+        <translation>Your configuration already has hosts with the names of some sessions.</translation>
+    </message>
+    <message>
+        <source>Give the session another name there</source>
+        <translation>Give the session another name there</translation>
+    </message>
+    <message>
+        <source>Leave the session out</source>
+        <translation>Leave the session out</translation>
+    </message>
+    <message>
+        <source>Use the session instead of the host</source>
+        <translation>Use the session instead of the host</translation>
+    </message>
+    <message>
+        <source>Add “Include muxora/config” at the top of ~/.ssh/config, so that they are found</source>
+        <translation>Add “Include muxora/config” at the top of ~/.ssh/config, so that they are found</translation>
+    </message>
+    <message>
+        <source>Use the sessions instead of your hosts?</source>
+        <translation>Use the sessions instead of your hosts?</translation>
+    </message>
+    <message>
+        <source>ssh and others will then connect to the session, not to your own host, for: %1</source>
+        <translation>ssh and others will then connect to the session, not to your own host, for: %1</translation>
+    </message>
+    <message>
+        <source>What about the file with the sessions?</source>
+        <translation>What about the file with the sessions?</translation>
+    </message>
+    <message>
+        <source>Other programs know the sessions from %1. The sessions in Muxora stay in any case.</source>
+        <translation>Other programs know the sessions from %1. The sessions in Muxora stay in any case.</translation>
+    </message>
+    <message>
+        <source>The file</source>
+        <translation>The file</translation>
+    </message>
+    <message>
+        <source>Keep it, but do not update it any more</source>
+        <translation>Keep it, but do not update it any more</translation>
+    </message>
+    <message>
+        <source>Remove it, and what was added to ~/.ssh/config for it</source>
+        <translation>Remove it, and what was added to ~/.ssh/config for it</translation>
+    </message>
+    <message>
+        <source>Go on synchronizing</source>
+        <translation>Go on synchronizing</translation>
+    </message>
+    <message>
+        <source>Sessions were changed on both sides</source>
+        <translation>Sessions were changed on both sides</translation>
+    </message>
+    <message>
+        <source>In Muxora and in %1. Which should hold?</source>
+        <translation>In Muxora and in %1. Which should hold?</translation>
+    </message>
+    <message>
+        <source>All of them</source>
+        <translation>All of them</translation>
+    </message>
+    <message>
+        <source>As chosen below</source>
+        <translation>As chosen below</translation>
+    </message>
+    <message>
+        <source>From the file</source>
+        <translation>From the file</translation>
+    </message>
+    <message>
+        <source>From Muxora</source>
+        <translation>From Muxora</translation>
+    </message>
+    <message>
+        <source>%1: deleted in Muxora, changed in the file</source>
+        <translation>%1: deleted in Muxora, changed in the file</translation>
+    </message>
+    <message>
+        <source>%1: deleted in the file, changed in Muxora</source>
+        <translation>%1: deleted in the file, changed in Muxora</translation>
+    </message>
+    <message>
+        <source>Keep the session</source>
+        <translation>Keep the session</translation>
+    </message>
+    <message>
         <source>Delete the session</source>
         <translation>Delete the session</translation>
+    </message>
+    <message>
+        <source>%1: %2 (was: %3)</source>
+        <translation>%1: %2 (was: %3)</translation>
+    </message>
+    <message>
+        <source>From the file: %1</source>
+        <translation>From the file: %1</translation>
+    </message>
+    <message>
+        <source>From Muxora: %1</source>
+        <translation>From Muxora: %1</translation>
     </message>
     <message>
         <source>Rename the folder…</source>

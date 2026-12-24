@@ -25,6 +25,7 @@ public:
         SshTarget target;
         QByteArray bytes; // Of its file, to notice that someone else changed it.
         QString alias = {}; // What the ssh command calls it.
+        bool synced = true; // Whether ManagedConfigSync looks after it.
         QJsonObject options = {}; // Further directives, as session_options has them.
         QJsonObject settings = {}; // Those that its terminals have for themselves, by ID.
         // Kept by ManagedConfigSync: what both sides had last, and what they

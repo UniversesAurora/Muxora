@@ -140,6 +140,27 @@ QByteArray Document::toText() const
     return result;
 }
 
+namespace {
+
+bool namesOneHost(const QString& pattern)
+{
+    return !pattern.isEmpty() && !pattern.contains(u'*') && !pattern.contains(u'?') && !pattern.startsWith(u'!');
+}
+
+} // namespace
+
+QStringList Document::aliases() const
+{
+    QStringList result;
+    for (const auto& line : lines) {
+        for (const auto& [text, start, end] : line.args) {
+            if (line.kind == Kind::Host && namesOneHost(text) && !result.contains(text))
+                result << text;
+        }
+    }
+    return result;
+}
+
 QString Documents::includePath(const QString& pattern) const
 {
     const auto name = QDir::fromNativeSeparators(pattern);
@@ -180,8 +201,7 @@ Documents Documents::read(const QString& path)
         for (const auto& line : doc.lines) {
             for (const auto& arg : line.args) {
                 const auto& text = arg.text;
-                if (line.kind == Kind::Host && !text.isEmpty() && !text.contains(u'*')
-                    && !text.contains(u'?') && !text.startsWith(u'!') && !docs.aliases.contains(text))
+                if (line.kind == Kind::Host && namesOneHost(text) && !docs.aliases.contains(text))
                     docs.aliases << text;
                 if (line.kind != Kind::Include || docs.includes.contains(text) || text.isEmpty())
                     continue;

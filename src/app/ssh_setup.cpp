@@ -1,5 +1,6 @@
 #include "ssh_setup.hpp"
 
+#include "config_sync.hpp"
 #include "keys_page.hpp"
 #include "sessions_page.hpp"
 #include "ssh/ssh_shell_transport.hpp"
@@ -75,6 +76,7 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = QString(),
                   .perContent = true});
     KeysPage::declareSettings(settings);
+    ConfigSync::declareSettings(settings);
     settings.add({.category = category,
                   .id = display,
                   .title = QCoreApplication::translate("Muxora", "X server for graphical programs"),

@@ -272,6 +272,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>端口是不超过 65535 的数字。</translation>
     </message>
     <message>
+        <source>ssh cannot use this name: %1</source>
+        <translation>ssh 不能用这个名字：%1</translation>
+    </message>
+    <message>
         <source>New session…</source>
         <translation>新建会话…</translation>
     </message>
@@ -596,8 +600,20 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>其他选项，写法和 OpenSSH 配置相同，每行一条</translation>
     </message>
     <message>
+        <source>Other programs can use the session</source>
+        <translation>其他程序也能用这个会话</translation>
+    </message>
+    <message>
+        <source>Its name for ssh (empty: made from the name)</source>
+        <translation>在 ssh 里的名字（留空时由会话名生成）</translation>
+    </message>
+    <message>
         <source>Save</source>
         <translation>保存</translation>
+    </message>
+    <message>
+        <source>ssh already knows another host by this name: %1</source>
+        <translation>ssh 里已经有叫这个名字的主机：%1</translation>
     </message>
     <message>
         <source>The address, the user, the servers in between or the proxy are not written as they should be.</source>
@@ -954,8 +970,136 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>移到文件夹…</translation>
     </message>
     <message>
+        <source>nothing</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Let other programs use the sessions</source>
+        <translation>让其他程序也能用这里的会话</translation>
+    </message>
+    <message>
+        <source>Writes them to ~/.ssh/muxora/config, so that ssh, scp, git or VS Code know them by their name. What is changed there comes back to Muxora. Passwords are never written.</source>
+        <translation>把会话写到 ~/.ssh/muxora/config，ssh、scp、git、VS Code 等就能按名字使用；在文件里做的修改也会同步回 Muxora。密码不会写进去。</translation>
+    </message>
+    <message>
+        <source>Backups of an SSH configuration</source>
+        <translation>SSH 配置的备份数量</translation>
+    </message>
+    <message>
+        <source>How many Muxora keeps of each file that it writes to.</source>
+        <translation>Muxora 改写配置文件前先备份，每个文件保留这么多份。</translation>
+    </message>
+    <message>
+        <source>Let other programs use the sessions?</source>
+        <translation>让其他程序也能用这里的会话？</translation>
+    </message>
+    <message>
+        <source>They are written to %1 and kept the same on both sides.</source>
+        <translation>会话会写到 %1，之后两边保持一致。</translation>
+    </message>
+    <message>
+        <source>Your configuration already has hosts with the names of some sessions.</source>
+        <translation>你的配置里已经有和这些会话同名的主机。</translation>
+    </message>
+    <message>
+        <source>Give the session another name there</source>
+        <translation>会话在文件里换个名字</translation>
+    </message>
+    <message>
+        <source>Leave the session out</source>
+        <translation>不同步这个会话</translation>
+    </message>
+    <message>
+        <source>Use the session instead of the host</source>
+        <translation>用会话代替原来的主机</translation>
+    </message>
+    <message>
+        <source>Add “Include muxora/config” at the top of ~/.ssh/config, so that they are found</source>
+        <translation>在 ~/.ssh/config 开头加上“Include muxora/config”，其他程序才能找到这些会话</translation>
+    </message>
+    <message>
+        <source>Use the sessions instead of your hosts?</source>
+        <translation>用会话代替你原来的主机？</translation>
+    </message>
+    <message>
+        <source>ssh and others will then connect to the session, not to your own host, for: %1</source>
+        <translation>之后 ssh 等程序用这些名字时，连接的是会话，不是你原来的主机：%1</translation>
+    </message>
+    <message>
+        <source>What about the file with the sessions?</source>
+        <translation>同步出去的文件怎么处理？</translation>
+    </message>
+    <message>
+        <source>Other programs know the sessions from %1. The sessions in Muxora stay in any case.</source>
+        <translation>其他程序通过 %1 使用这些会话。无论怎么选，Muxora 里的会话都不受影响。</translation>
+    </message>
+    <message>
+        <source>The file</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>Keep it, but do not update it any more</source>
+        <translation>保留，但不再更新</translation>
+    </message>
+    <message>
+        <source>Remove it, and what was added to ~/.ssh/config for it</source>
+        <translation>删除，并去掉 ~/.ssh/config 里为它加的内容</translation>
+    </message>
+    <message>
+        <source>Go on synchronizing</source>
+        <translation>继续同步</translation>
+    </message>
+    <message>
+        <source>Sessions were changed on both sides</source>
+        <translation>会话在两边都被改过</translation>
+    </message>
+    <message>
+        <source>In Muxora and in %1. Which should hold?</source>
+        <translation>Muxora 里和 %1 里的内容不一样，以哪边为准？</translation>
+    </message>
+    <message>
+        <source>All of them</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>As chosen below</source>
+        <translation>按下面逐项选择</translation>
+    </message>
+    <message>
+        <source>From the file</source>
+        <translation>用文件里的</translation>
+    </message>
+    <message>
+        <source>From Muxora</source>
+        <translation>用 Muxora 里的</translation>
+    </message>
+    <message>
+        <source>%1: deleted in Muxora, changed in the file</source>
+        <translation>%1：在 Muxora 里删除了，在文件里改过</translation>
+    </message>
+    <message>
+        <source>%1: deleted in the file, changed in Muxora</source>
+        <translation>%1：在文件里删除了，在 Muxora 里改过</translation>
+    </message>
+    <message>
+        <source>Keep the session</source>
+        <translation>保留会话</translation>
+    </message>
+    <message>
         <source>Delete the session</source>
         <translation>删除会话</translation>
+    </message>
+    <message>
+        <source>%1: %2 (was: %3)</source>
+        <translation>%1：%2（原来：%3）</translation>
+    </message>
+    <message>
+        <source>From the file: %1</source>
+        <translation>用文件里的：%1</translation>
+    </message>
+    <message>
+        <source>From Muxora: %1</source>
+        <translation>用 Muxora 里的：%1</translation>
     </message>
     <message>
         <source>Rename the folder…</source>

@@ -83,29 +83,12 @@
 
 **测试**：开关关闭时不出现编辑控件、所有写入入口被禁用；打开后编辑端口、增加跳板、重命名、删除各一次并检查文件；取消预览时不写入；受保护文件只读。
 
-### 7.4l 同步冲突的对话框
+### 7.4m 同步的其余部分
 
-两边同步的逻辑在 `src/sessions/ssh_config/managed_config_sync.hpp`：`conflictsChanged()` 时取 `conflicts()`，选完交给 `resolve()`。还没有人创建它，由 7.4m 的开关打开。
-
-**实现**：按 [设计 §4.3](../design/ssh-config-sync-design.md#43-双向同步) 的“冲突”做对话框（阶段 8.6 的统一对话框，内容为逐项对比表）。启动时有未处理完的冲突，主窗口显示后立即弹出；有冲突时退出程序，接入 `requestCloseAllWindows` 的关闭许可。
-
-**测试**：逐项选择、全部用文件、全部用 Muxora；`Esc` 与关闭按钮无效、未选完时“确认”不可用；对话框期间所有完整窗口和浮窗都不接受输入，而终端仍在接收并显示数据；Muxora 不在前台时不抢焦点；新冲突加入同一对话框；重启后立即重新弹出；冲突未处理时退出程序会先弹出对话框。
-
-### 7.4m 开关切换流程与 Lua 接口
-
-**实现**：
-
-1. 打开 `syncAppSessions`（设计 §4.4）：检查 `~/.ssh/config` 开头是否已有指向管理文件的 `Include`，没有时生成 `InsertInclude` 计划并单独确认（即使 `allowEditing` 关闭）；检查别名冲突，逐项让用户选择改名、不同步或以 Muxora 为准；确认后首次写入。任何一步取消都不写文件，开关保持关闭。
-2. 关闭 `syncAppSessions`（设计 §4.5）：开关被关闭的那一刻弹出选择对话框，三个按钮“保留文件”“移除文件”“取消”，不预选；`Esc` 等于取消。
-   - 设置注册表（阶段 4.1）需要支持“需要确认的设置变更”：设置定义增加 `confirmChange` 回调，返回“接受”“拒绝”或“稍后（异步确认）”；异步确认期间界面显示“正在关闭”，确认完成后才提交新值。这个能力在 4.1 中实现，本步骤使用。
-   - 选择“取消”：开关恢复为打开。
-   - 用户直接在 `settings.json` 中把值改为 `false`：检测到后弹出同样的对话框；“取消”时用 JSONC 局部修改把文件中的值改回 `true`。
-   - 冲突对话框显示期间，设置页中的这个开关暂时禁用。
-3. 打开或关闭 `allowEditing` 不改变任何文件。
-4. 设置项 `ssh.config.managedFile` 修改时：迁移管理文件（新位置写入、更新 `Include`、旧文件删除前备份），整个过程预览并确认。
-5. Lua：`muxora.ssh.config.hosts()`、`.get(alias)`、`.set(alias, options)`、`.add(alias, options, file)`、`.remove(alias)`；受两个开关约束，修改经过同样的计划、确认（`confirmWrites` 打开时在界面中确认）和写入器。
-
-**测试**：打开流程中途取消不写任何文件；冲突三种选择的结果；关闭开关时立即弹出对话框，三个按钮各自的结果，`Esc` 等于取消且开关恢复为打开；通过 `settings.json` 关闭时同样弹出，取消后文件中的值被改回且注释保留；冲突对话框显示期间开关禁用；`Include` 插入位置在第一个 `Host` 之前且保留文件开头的注释；Lua 在开关关闭时返回错误。
+- 设置 `ssh.config.managedFile`：修改时把管理文件移到新位置（新位置写入、更新 `Include`、旧文件删除前备份），先确认。
+- `ssh.config.protectedFiles` 保护 `~/.ssh/config` 时，不加 `Include`，提示用户自己加。
+- 两边冲突还没选完时退出程序：现在冲突对话框挡住所有窗口，系统关机时直接退出，下次启动再问。
+- Lua：`muxora.ssh.config.hosts()`、`.get(alias)`、`.set(alias, options)`、`.add(alias, options, file)`、`.remove(alias)`；受两个开关约束，修改经过同样的计划、确认（`confirmWrites` 打开时在界面中确认）和写入器。
 
 ---
 
@@ -240,7 +223,7 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 **要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5：照 1Password 等工具的做法，代理是不带界面的独立程序，主程序没开也能用。
 
-**前置**：7.4l（同步写入 `IdentityFile`），只有同步的部分需要。`src/agent/` 的程序已经能列出保管库里的密钥、签名、按需启动（`--ensure-running`）和退出（`--quit`），管道名由 `src/agent/agent.hpp` 给出。主程序还没有用它。
+**前置**：`src/agent/` 的程序已经能列出保管库里的密钥、签名、按需启动（`--ensure-running`）和退出（`--quit`），管道名由 `src/agent/agent.hpp` 给出。主程序还没有用它。
 
 **产出**：系统通知和有上限的使用记录；设置 `ssh.agent.enabled`、`ssh.agent.start`；登录启动项的写入和删除；保管库里的密钥怎样同步出去（代理开着时写 `IdentityAgent`、公钥 `IdentityFile`、`IdentitiesOnly` 和按需启动的 `Match exec`，关着时不写密钥、加一行注释），以及会话设置里“外部工具无法使用这把密钥”的提示；密钥管理页显示最近被外部程序使用的时间；部署清单加入新程序。
 

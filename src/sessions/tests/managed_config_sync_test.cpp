@@ -112,7 +112,7 @@ private slots:
         QCOMPARE(f.store.sessions()[s.id].target, edited.target);
         AppSessionStore reopened(f.dir.path());
         QVERIFY(!reopened.sessions()[s.id].syncConflict.isEmpty());
-        ManagedConfigSync resumed(reopened, f.path, f.options);
+        ManagedConfigSync resumed(reopened, f.vault, f.hosts, f.path, f.agent, f.options);
         resumed.sync();
         QCOMPARE(resumed.conflicts(), f.sync.conflicts());
         using Use = ManagedConfigSync::Use;
@@ -163,6 +163,74 @@ private slots:
         QCOMPARE(f.read().contains("Port 23"), keep);
         if (keep)
             QCOMPARE(f.store.sessions()[s.id].target.port, 23);
+    }
+
+    // What other programs find for a key that only Muxora has.
+    void keysOfTheVault()
+    {
+        Fixture f;
+        f.save("ServerAliveInterval 5\n");
+        const auto keyFor = [&](const QByteArray& passphrase) {
+            const SshKey made = SshKey::generate(SshKey::Algorithm::Ed25519, u"me"_s, passphrase);
+            const QUuid key = f.vault.add(u"work"_s, made, &f.error);
+            const QString name = passphrase.isEmpty() ? u"open"_s : u"locked"_s;
+            const QString id = f.store.add(name, {.host = "example"}, &f.error);
+            auto after = f.store.sessions()[id];
+            after.options = {{"IdentityFile", QJsonArray{KeyVault::reference(key)}}};
+            return f.store.update(f.store.sessions()[id], after, &f.error) ? std::pair(id, key) : std::pair(QString(), key);
+        };
+        const auto [open, key] = keyFor({});
+        const auto locked = keyFor("secret").first;
+        QVERIFY2(!open.isEmpty() && !locked.isEmpty(), qPrintable(f.error));
+        const auto options = f.store.sessions()[open].options;
+        f.sync.sync();
+        QVERIFY(!f.read().contains("Identity"));
+        QCOMPARE(f.read().count("# muxora-key: "), 2);
+
+        f.agent.enabled = true;
+        f.agent.program = u"C:/muxora-agent.exe"_s;
+        f.sync.setAgent(f.agent);
+        f.sync.sync();
+        const QString exported = f.dir.filePath("keys/" + key.toString(QUuid::WithoutBraces) + ".pub");
+        QVERIFY(QFile::exists(exported));
+        QVERIFY(f.read().startsWith("ServerAliveInterval 5\nMatch originalhost open exec \"C:/muxora-agent.exe --ensure-running\"\n"));
+        QVERIFY(f.read().contains("IdentityAgent //./pipe/muxora-test\n"));
+        QVERIFY(f.read().contains("IdentitiesOnly yes\n"));
+        QVERIFY(f.read().contains(exported.toUtf8()));
+        QCOMPARE(f.read().count("# muxora-key: "), 1); // The agent cannot ask for the passphrase.
+        QCOMPARE(f.store.sessions()[open].options, options);
+        const QByteArray settled = f.read();
+        f.sync.sync();
+        QCOMPARE(f.read(), settled);
+
+        f.save(QByteArray(settled).replace("Host open\n", "Host open\n    Port 23\n").replace("Host locked\n", "Host locked\n    Port 24\n"));
+        f.sync.sync();
+        QCOMPARE(f.store.sessions()[open].target.port, 23);
+        QCOMPARE(f.store.sessions()[locked].target.port, 24);
+        QCOMPARE(f.store.sessions()[open].options, options);
+        QVERIFY(!f.store.sessions()[locked].options.isEmpty());
+
+        f.agent.enabled = false;
+        f.sync.setAgent(f.agent);
+        f.sync.sync();
+        QVERIFY(!f.read().contains("Identity") && !f.read().contains("Match"));
+        QVERIFY(!QFile::exists(exported));
+        QCOMPARE(f.store.sessions()[open].options, options);
+    }
+
+    void leavesOutSessions()
+    {
+        Fixture f;
+        const auto id = f.store.add("dev", {.host = "example"}, &f.error);
+        f.sync.sync();
+        QVERIFY(f.read().contains("Host dev\n"));
+        const auto before = f.store.sessions()[id];
+        auto after = before;
+        after.synced = false;
+        QVERIFY2(f.store.update(before, after, &f.error), qPrintable(f.error));
+        f.sync.sync();
+        QVERIFY(!f.read().contains("Host dev"));
+        QVERIFY(f.store.sessions().contains(id));
     }
 
     void repeatedDirectivesKeepTheirOrder()
@@ -270,7 +338,7 @@ private slots:
         QVERIFY(json.write("{\"password\":\"secret\",\"credential\":\"vault\"," + bytes.mid(1)) > 0);
         json.close();
         AppSessionStore reopened(f.dir.path());
-        ManagedConfigSync sync(reopened, f.path, f.options);
+        ManagedConfigSync sync(reopened, f.vault, f.hosts, f.path, f.agent, f.options);
         sync.sync();
         const auto config = f.read();
         QVERIFY(config.contains("Host dev"));
@@ -285,7 +353,10 @@ private:
         QString path = dir.filePath("config");
         WriteOptions options{dir.filePath("backups"), 10, QDateTime::fromMSecsSinceEpoch(1000, QTimeZone::UTC)};
         AppSessionStore store{dir.path()};
-        ManagedConfigSync sync{store, path, options};
+        KeyVault vault{dir.path()};
+        SshHosts hosts{dir.filePath("others")};
+        KeyAgent agent{u"//./pipe/muxora-test"_s};
+        ManagedConfigSync sync{store, vault, hosts, path, agent, options};
         QString error;
 
         Fixture()

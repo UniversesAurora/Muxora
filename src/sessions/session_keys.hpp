@@ -28,6 +28,7 @@ public:
     // `sshDirectory` is where new files go.
     SessionKeys(const QString& userDirectory, const QString& sshDirectory, AppSessionStore& sessions);
 
+    [[nodiscard]] const KeyVault& vault() const { return vault_; }
     // Those in the vault and in the directory, and files elsewhere that sessions name.
     [[nodiscard]] Listing list() const;
     // The reference; empty when it failed. Never over another file.

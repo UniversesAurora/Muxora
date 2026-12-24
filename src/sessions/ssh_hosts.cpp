@@ -4,15 +4,21 @@
 
 namespace muxora {
 
-SshConfigIndex SshConfigIndex::read(const QString& configFile)
+SshConfigIndex SshConfigIndex::read(const QString& configFile, const QString& ignored)
 {
     const auto docs = ssh::Documents::read(configFile);
-    return {docs.aliases, docs.watched, docs.unreadable};
+    SshConfigIndex index{docs.aliases, docs.watched, docs.unreadable};
+    QStringList left, others;
+    for (auto it = docs.files.begin(); it != docs.files.end(); ++it)
+        (it.key() == ignored ? left : others) << it->aliases();
+    index.hosts.removeIf([&](const QString& host) { return left.contains(host) && !others.contains(host); });
+    return index;
 }
 
-SshHosts::SshHosts(const QString& configFile, QObject* parent)
+SshHosts::SshHosts(const QString& configFile, const QString& ignored, QObject* parent)
     : QObject(parent)
     , configFile_(configFile)
+    , ignored_(ignored)
 {
     connect(&watched_, &WatchedFiles::changed, this, &SshHosts::read);
     retry_.setSingleShot(true);
@@ -24,10 +30,10 @@ SshHosts::SshHosts(const QString& configFile, QObject* parent)
 void SshHosts::read()
 {
     const SshConfigIndex before = index_;
-    index_ = SshConfigIndex::read(configFile_);
+    index_ = SshConfigIndex::read(configFile_, ignored_);
     // What was written before the first watch began would go unnoticed.
     if (watched_.watch(index_.files)) {
-        index_ = SshConfigIndex::read(configFile_);
+        index_ = SshConfigIndex::read(configFile_, ignored_);
         watched_.watch(index_.files);
     }
     if (!index_.unreadable.isEmpty()) {

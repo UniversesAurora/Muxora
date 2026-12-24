@@ -1,5 +1,6 @@
 #include "app_commands.hpp"
 #include "common/user_directory.hpp"
+#include "config_sync.hpp"
 #include "files_setup.hpp"
 #include "layout_store.hpp"
 #include "platform/windows/system_probe.hpp"
@@ -70,6 +71,7 @@ int main(int argc, char* argv[])
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &histories, &muxora::TerminalHistories::follow);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory);
+    muxora::ConfigSync configSync(windows, ssh.catalog(), stateRoot + "/ssh-config-backups");
     muxora::SessionRestore sessions(windows, workspace);
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &sessions, &muxora::SessionRestore::follow); // Below what was there before.
     QObject::connect(&ssh, &muxora::SshSetup::waitsForUser, &sessions, &muxora::SessionRestore::waitsForUser);

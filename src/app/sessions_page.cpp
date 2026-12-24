@@ -1,5 +1,6 @@
 #include "sessions_page.hpp"
 
+#include "config_sync.hpp"
 #include "sessions/session_options.hpp"
 #include "ssh/ssh_config.hpp"
 
@@ -25,6 +26,8 @@ const auto portField = u"port"_s;
 const auto jumpsField = u"jumps"_s;
 const auto proxyField = u"proxy"_s;
 const auto optionsField = u"options"_s;
+const auto aliasField = u"alias"_s;
+const auto syncedField = u"synced"_s;
 const auto direct = u"none"_s; // As ProxyJump has it.
 
 // What was typed about a session; with a problem, not all of it.
@@ -46,6 +49,12 @@ Session entered(Session session, const QVariantMap& values, QString* problem)
         session.target.jumps = QString(jumps).remove(u' ').split(u',');
     if (const auto options = session_options::read(values.value(optionsField).toString(), problem))
         session.options = *options;
+    if (values.contains(aliasField)) {
+        session.synced = values.value(syncedField).toBool();
+        session.alias = text(aliasField);
+        if (!session.alias.isEmpty() && !ssh::isAlias(session.alias))
+            *problem = QCoreApplication::translate("Muxora", "ssh cannot use this name: %1").arg(session.alias);
+    }
     return session;
 }
 
@@ -236,11 +245,19 @@ void SessionsPage::edit(WindowManager& windows, SessionCatalog& catalog, const S
         {proxyField, QCoreApplication::translate("Muxora", "Proxy (socks5://host:port, socks4:// or http://)"), DialogField::Kind::Text, target.proxy},
         {optionsField, QCoreApplication::translate("Muxora", "Further options as in an OpenSSH configuration, one in each line"),
          DialogField::Kind::Lines, session_options::lines(session.options).join(u'\n')}};
+    if (ConfigSync::wanted(windows.settings())) {
+        request.fields << DialogField{syncedField, QCoreApplication::translate("Muxora", "Other programs can use the session"), DialogField::Kind::Check, session.synced}
+                       << DialogField{aliasField, QCoreApplication::translate("Muxora", "Its name for ssh (empty: made from the name)"), DialogField::Kind::Text, session.alias};
+    }
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
     request.minimumSize = QSize(460, 0);
-    request.problem = [session](const QVariantMap& values) {
+    request.problem = [session, catalog = QPointer(&catalog)](const QVariantMap& values) {
         QString problem;
         const Session now = entered(session, values, &problem);
+        const auto taken = [&](const Session& other) { return other.id != session.id && other.alias.compare(now.alias, Qt::CaseInsensitive) == 0; };
+        if (catalog && !now.alias.isEmpty() && now.alias != session.alias
+            && (std::ranges::any_of(catalog->sessions().sessions(), taken) || catalog->hosts().names().contains(now.alias, Qt::CaseInsensitive)))
+            problem = QCoreApplication::translate("Muxora", "ssh already knows another host by this name: %1").arg(now.alias);
         const bool complete = !now.name.isEmpty() && !now.target.host.isEmpty();
         if (problem.isEmpty() && complete && !AppSessionStore::valid(now.name, now.target))
             problem = QCoreApplication::translate("Muxora", "The address, the user, the servers in between or the proxy are not written as they should be.");

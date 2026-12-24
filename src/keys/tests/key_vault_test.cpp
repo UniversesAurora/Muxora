@@ -3,13 +3,11 @@
 
 #include <libssh/libssh.h>
 
+#include "private_file.hpp" // After winsock2.h, which libssh has.
+
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
-
-#include <windows.h>
-
-#include <aclapi.h>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -117,21 +115,7 @@ private slots:
         QVERIFY(contents(u".ssh/id"_s) == key.privateKey);
         QCOMPARE(contents(u".ssh/id.pub"_s), key.publicKey.text.toUtf8() + " me@here\n");
 
-        // ssh refuses a key that anybody else has any right to.
-        ACL* access = nullptr;
-        void* descriptor = nullptr;
-        QCOMPARE(GetNamedSecurityInfoW(path.toStdWString().c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &access,
-                                       nullptr, &descriptor), DWORD(ERROR_SUCCESS));
-        const int entries = access->AceCount;
-        ACCESS_ALLOWED_ACE* entry = nullptr;
-        alignas(TOKEN_USER) BYTE user[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
-        DWORD size = 0;
-        const bool own = GetAce(access, 0, reinterpret_cast<void**>(&entry))
-            && GetTokenInformation(GetCurrentProcessToken(), TokenUser, user, sizeof user, &size)
-            && EqualSid(&entry->SidStart, reinterpret_cast<TOKEN_USER*>(user)->User.Sid);
-        LocalFree(descriptor);
-        QCOMPARE(entries, 1);
-        QVERIFY(own);
+        QVERIFY(isPrivateFile(path)); // Else ssh refuses it.
     }
 
     void neverWritesOverFiles_data()
