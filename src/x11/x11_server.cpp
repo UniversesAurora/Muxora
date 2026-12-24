@@ -12,6 +12,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <mutex>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -42,7 +43,8 @@ int X11Server::port() const { return firstPort + display_; }
 void X11Server::setUp(const X11Settings& wanted)
 {
     const std::lock_guard lock(mutex);
-    current = wanted;
+    if (std::exchange(current, wanted) != wanted)
+        started.reset(); // Goes on for those that use it.
 }
 
 std::shared_ptr<X11Server> X11Server::running(const X11Settings& settings)

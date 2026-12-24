@@ -12,6 +12,7 @@ class OwnX11Server;
 struct X11Settings {
     QString display; // As in DISPLAY. Empty: what that says, else one that is running, else one that is started.
     QString program; // To start. Empty: one that is installed.
+    bool operator==(const X11Settings&) const = default;
 };
 
 // The X server of this computer. It shows the windows of programs that run on
