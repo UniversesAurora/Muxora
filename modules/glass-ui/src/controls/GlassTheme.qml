@@ -45,6 +45,8 @@ QtObject {
     readonly property color accentLabel: "white"
     readonly property color accentSecondaryLabel: Qt.rgba(1, 1, 1, 0.75)
     readonly property color destructive: dark ? "#ff4245" : "#ff383c"
+    readonly property color warning: dark ? "#ff9230" : "#ff8d28"
+    readonly property color good: dark ? "#30d158" : "#34c759"
     readonly property color window: dark ? "#1e1f24" : "#ffffff"
     readonly property color separator: ink(0.1)
     readonly property color sidebar: dark ? "#252626" : "#ededed"

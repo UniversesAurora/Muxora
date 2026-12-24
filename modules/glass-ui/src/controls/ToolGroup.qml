@@ -8,6 +8,8 @@ import GlassUi
 Glass {
     id: root
     default property alias buttons: row.data
+    // Over the bar that it is in, if any.
+    backdrop: (parent?.parent as Toolbar)?.ground ?? null
     property real buttonHeight: 36 * GlassTheme.unit
 
     // The button that a press began on, until the release.

@@ -9,7 +9,14 @@ T.ToolButton {
     readonly property ToolGroup group: parent?.parent as ToolGroup
     // A line that parts it from the button before.
     property bool separated: false
+    // What it does, where it shows only an icon.
+    property string tip
 
+    Accessible.name: tip || text
+    ToolTip {
+        visible: control.hovered && control.tip !== ""
+        text: control.tip
+    }
     font: GlassTheme.fontOf(GlassTheme.Regular)
     implicitHeight: group?.buttonHeight ?? 28 * GlassTheme.unit
     implicitWidth: Math.max(implicitHeight, implicitContentWidth + leftPadding + rightPadding)

@@ -36,14 +36,17 @@ set(controls
     src/controls/CardRow.qml
     src/controls/Caret.qml
     src/controls/CheckBox.qml
+    src/controls/ChoiceField.qml
     src/controls/ComboBox.qml
     src/controls/Disclosure.qml
+    src/controls/EmptyNote.qml
     src/controls/FieldFrame.qml
     src/controls/FocusRing.qml
     src/controls/GlassBackdrop.qml
     src/controls/GlassPanel.qml
     src/controls/Arrival.qml
     src/controls/GlassTheme.qml
+    src/controls/IconButton.qml
     src/controls/ItemDelegate.qml
     src/controls/Label.qml
     src/controls/LensKnob.qml
@@ -67,6 +70,7 @@ set(controls
     src/controls/SheetPanel.qml
     src/controls/Slider.qml
     src/controls/SpinBox.qml
+    src/controls/StatusDot.qml
     src/controls/Switch.qml
     src/controls/Symbol.qml
     src/controls/SymbolSet.qml
@@ -78,6 +82,7 @@ set(controls
     src/controls/TextField.qml
     src/controls/TextMenu.qml
     src/controls/TextPointer.qml
+    src/controls/Toolbar.qml
     src/controls/ToolButton.qml
     src/controls/ToolGroup.qml
     src/controls/ToolTip.qml

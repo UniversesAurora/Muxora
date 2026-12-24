@@ -90,133 +90,100 @@ FocusScope {
         width: root.width - x
         height: root.height
 
-        GlassBackdrop {
+        Toolbar {
             id: bar
+            objectName: "ShortcutsBar"
             width: parent.width
-            height: 52 * root.unit
-            Rectangle {
-                anchors.fill: parent
-                color: GlassTheme.window
-            }
-        }
-        Label {
-            objectName: "ShortcutsTitle"
-            x: 20 * root.unit
-            width: tools.x - x - 12 * root.unit
-            anchors.verticalCenter: tools.verticalCenter
-            text: root.page.categories[root.page.category]?.title ?? ""
-            elide: Text.ElideRight
-            font.pixelSize: 15 * root.unit
-            font.weight: Font.DemiBold
-            opacity: 0.83
-        }
-        component Tool: ToolButton {
-            ToolTip {
-                visible: parent.hovered
-                text: parent.Accessible.name
-            }
-        }
-        ToolGroup {
-            id: tools
-            anchors.right: options.left
-            anchors.rightMargin: 8 * root.unit
-            y: 8 * root.unit
-            backdrop: bar
-            Tool {
-                objectName: "AddShortcut"
-                icon.name: "add"
-                Accessible.name: qsTranslate("WindowSystem", "Add Shortcut…")
-                enabled: table.currentIndex >= 0
-                onClicked: root.page.add(table.currentIndex)
-            }
-            Tool {
-                objectName: "EditShortcut"
-                separated: true
-                icon.name: "edit"
-                Accessible.name: qsTranslate("WindowSystem", "Edit Shortcut…")
-                enabled: table.currentIndex >= 0
-                onClicked: root.page.edit(table.currentIndex)
-            }
-            Tool {
-                objectName: "RemoveShortcut"
-                separated: true
-                icon.name: "trash"
-                Accessible.name: qsTranslate("WindowSystem", "Remove Shortcut")
-                enabled: table.currentEntry?.bound ?? false
-                onClicked: root.page.remove(table.currentIndex)
-            }
-        }
-        ToolGroup {
-            id: options
-            anchors.right: field.left
-            anchors.rightMargin: 8 * root.unit
-            y: tools.y
-            backdrop: bar
-            Tool {
-                id: recording
-                objectName: "RecordShortcutSearch"
-                icon.name: "keyboard"
-                checkable: true
-                Accessible.name: qsTranslate("WindowSystem", "Search by Typing the Keys")
-                onToggled: {
-                    if (checked) {
-                        keys.sequence = ""
-                        keys.forceActiveFocus(Qt.OtherFocusReason)
-                    } else search.forceActiveFocus(Qt.OtherFocusReason)
+            title: root.page.categories[root.page.category]?.title ?? ""
+            ToolGroup {
+                ToolButton {
+                    objectName: "AddShortcut"
+                    icon.name: "add"
+                    tip: qsTranslate("WindowSystem", "Add Shortcut…")
+                    enabled: table.currentIndex >= 0
+                    onClicked: root.page.add(table.currentIndex)
+                }
+                ToolButton {
+                    objectName: "EditShortcut"
+                    separated: true
+                    icon.name: "edit"
+                    tip: qsTranslate("WindowSystem", "Edit Shortcut…")
+                    enabled: table.currentIndex >= 0
+                    onClicked: root.page.edit(table.currentIndex)
+                }
+                ToolButton {
+                    objectName: "RemoveShortcut"
+                    separated: true
+                    icon.name: "trash"
+                    tip: qsTranslate("WindowSystem", "Remove Shortcut")
+                    enabled: table.currentEntry?.bound ?? false
+                    onClicked: root.page.remove(table.currentIndex)
                 }
             }
-            Tool {
-                objectName: "ShortcutOptions"
-                separated: true
-                icon.name: "more"
-                Accessible.name: qsTranslate("WindowSystem", "More")
-                onClicked: more.popup(this, 0, height + 4 * root.unit)
-                Menu {
-                    id: more
-                    MenuItem {
-                        text: qsTranslate("WindowSystem", "Open keybindings.json")
-                        enabled: root.page.hasFile
-                        onTriggered: root.page.openFile()
+            ToolGroup {
+                ToolButton {
+                    id: recording
+                    objectName: "RecordShortcutSearch"
+                    icon.name: "keyboard"
+                    checkable: true
+                    tip: qsTranslate("WindowSystem", "Search by Typing the Keys")
+                    onToggled: {
+                        if (checked) {
+                            keys.sequence = ""
+                            keys.forceActiveFocus(Qt.OtherFocusReason)
+                        } else search.forceActiveFocus(Qt.OtherFocusReason)
                     }
-                    MenuItem {
-                        text: qsTranslate("WindowSystem", "Show Default Shortcuts")
-                        onTriggered: root.page.showDefaults()
+                }
+                ToolButton {
+                    objectName: "ShortcutOptions"
+                    separated: true
+                    icon.name: "more"
+                    tip: qsTranslate("WindowSystem", "More")
+                    onClicked: more.popup(this, 0, height + 4 * root.unit)
+                    Menu {
+                        id: more
+                        MenuItem {
+                            text: qsTranslate("WindowSystem", "Open keybindings.json")
+                            enabled: root.page.hasFile
+                            onTriggered: root.page.openFile()
+                        }
+                        MenuItem {
+                            text: qsTranslate("WindowSystem", "Show Default Shortcuts")
+                            onTriggered: root.page.showDefaults()
+                        }
                     }
                 }
             }
-        }
-        Item {
-            id: field
-            anchors.right: parent.right
-            anchors.rightMargin: 12 * root.unit
-            y: tools.y + (tools.height - height) / 2
-            width: Math.max(110 * root.unit, Math.min(200 * root.unit, content.width - 320 * root.unit))
-            height: 28 * root.unit
-            SearchField {
-                id: search
-                objectName: "ShortcutSearch"
-                anchors.fill: parent
-                visible: !recording.checked
-                focus: true
-                // Of all, as nothing would tell what a category leaves out.
-                onTextChanged: {
-                    if (text !== "") root.page.category = 0
-                    root.page.search(text)
+            Item {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(110 * root.unit, Math.min(200 * root.unit, content.width - 320 * root.unit))
+                height: 28 * root.unit
+                SearchField {
+                    id: search
+                    objectName: "ShortcutSearch"
+                    anchors.fill: parent
+                    visible: !recording.checked
+                    focus: true
+                    // Of all, as nothing would tell what a category leaves out.
+                    onTextChanged: {
+                        if (text !== "") root.page.category = 0
+                        root.page.search(text)
+                    }
+                    onAccepted: root.selectTable()
+                    Keys.onDownPressed: root.selectTable()
                 }
-                onAccepted: root.selectTable()
-                Keys.onDownPressed: root.selectTable()
-            }
-            KeyField {
-                id: keys
-                objectName: "ShortcutSearchCapture"
-                anchors.fill: parent
-                visible: recording.checked
-                cornerRadius: height / 2
-                Accessible.name: qsTranslate("WindowSystem", "Search by Typing the Keys")
-                onEdited: search.text = sequence ? '"' + displayText + '"' : ""
-                Keys.onEscapePressed: {
-                    recording.checked = false
-                    search.forceActiveFocus(Qt.OtherFocusReason)
+                KeyField {
+                    id: keys
+                    objectName: "ShortcutSearchCapture"
+                    anchors.fill: parent
+                    visible: recording.checked
+                    cornerRadius: height / 2
+                    Accessible.name: qsTranslate("WindowSystem", "Search by Typing the Keys")
+                    onEdited: search.text = sequence ? '"' + displayText + '"' : ""
+                    Keys.onEscapePressed: {
+                        recording.checked = false
+                        search.forceActiveFocus(Qt.OtherFocusReason)
+                    }
                 }
             }
         }
@@ -274,7 +241,7 @@ FocusScope {
                             name: "warning"
                             filled: true
                             size: 13 * root.unit
-                            color: shortcut.accented ? "white" : "#ff9500"
+                            color: shortcut.accented ? GlassTheme.accentLabel : GlassTheme.warning
                             Accessible.ignored: false
                             Accessible.role: Accessible.StaticText
                             Accessible.name: qsTranslate("WindowSystem", "Another command has the same shortcut.")

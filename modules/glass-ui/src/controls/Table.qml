@@ -8,8 +8,8 @@ import GlassUi
 // sorting: it follows sortRequested() and sets `sortRole`.
 //
 // One row is selected, `currentIndex`. Where several can be, the model keeps
-// which: `selectedRole` names the role that tells it, and selectionRequested()
-// is to be followed, also with `currentIndex`.
+// which: `selectedRole` names the role that tells it, and `currentIndex` too is
+// left to whoever follows selectionRequested().
 FocusScope {
     id: control
     property list<TableColumn> columns
@@ -34,7 +34,7 @@ FocusScope {
     signal sortRequested(role: string, descending: bool)
     // By a double click or Enter.
     signal activated(index: int)
-    // With `index` -1 beside the rows. Shift extends the selection to the row,
+    // By the user; with `index` -1 beside the rows. Shift extends the selection to the row,
     // Ctrl adds or removes it, as elsewhere.
     signal selectionRequested(index: int, modifiers: int)
     signal dragStarted(index: int)
@@ -228,8 +228,11 @@ FocusScope {
         function select(index: int, modifiers: int) {
             if (count === 0) return
             index = Math.max(0, Math.min(count - 1, index))
-            if (control.selectedRole) control.selectionRequested(index, modifiers & Qt.ShiftModifier)
-            else currentIndex = index
+            choose(index, modifiers & Qt.ShiftModifier)
+        }
+        function choose(index: int, modifiers: int) {
+            if (!control.selectedRole) currentIndex = index
+            control.selectionRequested(index, modifiers)
         }
         property string search
         Timer {
@@ -292,7 +295,7 @@ FocusScope {
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onPressed: {
                 list.forceActiveFocus(Qt.MouseFocusReason)
-                if (control.selectedRole) control.selectionRequested(-1, Qt.NoModifier)
+                list.choose(-1, Qt.NoModifier)
             }
         }
 
@@ -327,8 +330,7 @@ FocusScope {
                     drags = false
                     const modifiers = mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)
                     waits = control.selectedRole !== "" && row.chosen && !modifiers
-                    if (!control.selectedRole) list.currentIndex = row.index
-                    else if (!waits) control.selectionRequested(row.index, modifiers)
+                    if (!waits) list.choose(row.index, modifiers)
                     if (mouse.button === Qt.RightButton && control.menu) control.menu.popup()
                 }
                 onPositionChanged: mouse => {

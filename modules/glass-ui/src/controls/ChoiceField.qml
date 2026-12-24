@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+import QtQuick
+import QtQuick.Templates as T
+import GlassUi
+
+// A text field with a list of texts to pick from: a combo box.
+TextField {
+    id: control
+    property var choices: []
+    // One was picked, which the field shows now.
+    signal picked(string text)
+
+    rightPadding: button.width + 9 * GlassTheme.unit
+    function openList() {
+        list.minimumWidth = width
+        list.popup(control, 0, height + 2 * GlassTheme.unit)
+    }
+    Keys.onPressed: event => {
+        event.accepted = event.key === Qt.Key_Down && button.visible
+        if (event.accepted) openList()
+    }
+
+    RoundRect {
+        id: button
+        visible: control.enabled && !control.readOnly && control.choices.length > 0
+        anchors.right: parent.right
+        anchors.rightMargin: 4.5 * GlassTheme.unit
+        y: (control.height - height) / 2
+        width: 23 * GlassTheme.unit
+        height: control.height - 7 * GlassTheme.unit
+        radius: 4.5 * GlassTheme.unit
+        color: GlassTheme.fill
+        Accessible.role: Accessible.ButtonDropDown
+        Accessible.name: control.Accessible.name
+        Accessible.onPressAction: control.openList()
+        Mark {
+            anchors.centerIn: parent
+            width: 7.5 * GlassTheme.unit
+            height: 4 * GlassTheme.unit
+            path: "M 0 0 L 0.5 1 L 1 0"
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.ArrowCursor
+            onPressed: control.openList()
+        }
+    }
+    Menu {
+        id: list
+        property real minimumWidth: 0
+        width: Math.max(implicitWidth, minimumWidth)
+        Instantiator {
+            model: control.choices
+            delegate: MenuItem {
+                required property string modelData
+                text: modelData
+                onTriggered: {
+                    control.text = modelData
+                    control.picked(modelData)
+                }
+            }
+            onObjectAdded: (index, object) => list.insertItem(index, object as T.MenuItem)
+            onObjectRemoved: (index, object) => list.removeItem(object as T.MenuItem)
+        }
+    }
+}
