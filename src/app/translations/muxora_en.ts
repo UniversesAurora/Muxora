@@ -175,7 +175,7 @@ Qt / Native C++, open source under MIT.</translation>
 -- Reload from Tools &gt; Lua after saving this file.
 
 muxora.keymap.set(&apos;ctrl+alt+l&apos;, function(context)
-  muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua is ready.&apos;, timeout_ms = 3000 })
+  muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua is ready.&apos; })
 end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
 </source>
         <translation>-- User/init.lua runs after the workspace has been restored.
@@ -183,7 +183,7 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
 -- Reload from Tools &gt; Lua after saving this file.
 
 muxora.keymap.set(&apos;ctrl+alt+l&apos;, function(context)
-  muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua is ready.&apos;, timeout_ms = 3000 })
+  muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua is ready.&apos; })
 end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
 </translation>
     </message>
@@ -196,16 +196,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Notifications require text; the message may contain up to 8192 characters and the title up to 256.</translation>
     </message>
     <message>
-        <source>Notification duration must be between 0 and 600000 milliseconds.</source>
-        <translation>Notification duration must be between 0 and 600000 milliseconds.</translation>
-    </message>
-    <message>
-        <source>At most 16 script notifications may be shown at once.</source>
-        <translation>At most 16 script notifications may be shown at once.</translation>
-    </message>
-    <message>
-        <source>Notifications need an open window.</source>
-        <translation>Notifications need an open window.</translation>
+        <source>Could not show the system notification.</source>
+        <translation>Could not show the system notification.</translation>
     </message>
     <message>
         <source>Launching a program requires valid program and cwd strings.</source>
@@ -1241,6 +1233,14 @@ Detach a floating window and dock it into another window.</translation>
         <translation>Commands that ran at least this long call you if you are elsewhere. 0: never. The shell has to tell when commands start and end, as for the folder of the shell.</translation>
     </message>
     <message>
+        <source>Show system notifications when terminals need you</source>
+        <translation>Show system notifications when terminals need you</translation>
+    </message>
+    <message>
+        <source>Only when Muxora is in the background. The terminal bell has its own setting.</source>
+        <translation>Only when Muxora is in the background. The terminal bell has its own setting.</translation>
+    </message>
+    <message>
         <source>Bell of the terminal</source>
         <translation>Bell of the terminal</translation>
     </message>
@@ -2200,6 +2200,10 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Waits for you</source>
         <translation>Waits for you</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Failed</translation>
     </message>
     <message>
         <source>Finished after %1</source>

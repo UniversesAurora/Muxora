@@ -34,7 +34,7 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 qt_add_library(MuxoraWorkspaceContent STATIC
     beep.cpp beep.hpp compare_page.cpp compare_page.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp sessions_page.cpp sessions_page.hpp
     ssh_setup.cpp ssh_setup.hpp terminal_attention.cpp terminal_attention.hpp terminal_commands.cpp terminal_commands.hpp
-    terminal_find.cpp terminal_find.hpp terminal_setup.cpp terminal_setup.hpp text_editor.hpp
+    terminal_find.cpp terminal_find.hpp terminal_setup.cpp terminal_setup.hpp system_notifications.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
 set_target_properties(MuxoraWorkspaceContent PROPERTIES AUTOMOC ON)
 target_compile_features(MuxoraWorkspaceContent PUBLIC cxx_std_20)
@@ -42,8 +42,8 @@ target_include_directories(MuxoraWorkspaceContent PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(MuxoraWorkspaceContent PUBLIC MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraSsh MuxoraSessions MuxoraFiles
     PRIVATE MuxoraX11 Qt6::GuiPrivate)
 if(WIN32)
-    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/text_editor.cpp)
-    target_link_libraries(MuxoraWorkspaceContent PRIVATE winmm shlwapi)
+    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
+    target_link_libraries(MuxoraWorkspaceContent PRIVATE winmm shlwapi windowsapp)
 endif()
 
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp json_file_writer.cpp json_file_writer.hpp

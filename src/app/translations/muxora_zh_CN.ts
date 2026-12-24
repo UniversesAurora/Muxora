@@ -175,7 +175,7 @@ Qt / 原生 C++，MIT 开源。</translation>
 -- Reload from Tools &gt; Lua after saving this file.
 
 muxora.keymap.set(&apos;ctrl+alt+l&apos;, function(context)
-  muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua is ready.&apos;, timeout_ms = 3000 })
+  muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua is ready.&apos; })
 end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
 </source>
         <translation>-- 工作区恢复后运行 User/init.lua。
@@ -183,7 +183,7 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
 -- 保存文件后，从工具 &gt; Lua 重新加载。
 
 muxora.keymap.set(&apos;ctrl+alt+l&apos;, function(context)
-  muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua 已就绪。&apos;, timeout_ms = 3000 })
+  muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua 已就绪。&apos; })
 end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
 </translation>
     </message>
@@ -196,16 +196,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>通知需要文本；正文最多 8192 个字符，标题最多 256 个字符。</translation>
     </message>
     <message>
-        <source>Notification duration must be between 0 and 600000 milliseconds.</source>
-        <translation>通知时长必须是 0 到 600000 之间的毫秒数。</translation>
-    </message>
-    <message>
-        <source>At most 16 script notifications may be shown at once.</source>
-        <translation>最多同时显示 16 条脚本通知。</translation>
-    </message>
-    <message>
-        <source>Notifications need an open window.</source>
-        <translation>通知需要有打开的窗口。</translation>
+        <source>Could not show the system notification.</source>
+        <translation>系统通知显示不了。</translation>
     </message>
     <message>
         <source>Launching a program requires valid program and cwd strings.</source>
@@ -1238,6 +1230,14 @@ Detach a floating window and dock it into another window.</source>
         <translation>运行时间达到这么长的命令结束时，如果你不在这个终端里就提醒你。0 表示不提醒。需要 shell 报告命令的开始和结束，与报告所在目录相同。</translation>
     </message>
     <message>
+        <source>Show system notifications when terminals need you</source>
+        <translation>终端叫你时发系统通知</translation>
+    </message>
+    <message>
+        <source>Only when Muxora is in the background. The terminal bell has its own setting.</source>
+        <translation>只在 Muxora 不在前台时发。终端响铃另有设置。</translation>
+    </message>
+    <message>
         <source>Bell of the terminal</source>
         <translation>终端响铃</translation>
     </message>
@@ -2194,6 +2194,10 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Waits for you</source>
         <translation>等待你处理</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
     </message>
     <message>
         <source>Finished after %1</source>

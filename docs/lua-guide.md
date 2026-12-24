@@ -98,11 +98,13 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `toolbars` / `status` | 注册命令工具条和状态项，调整位置、宽度、弹性、按钮、文本和显隐。 |
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
 | `settings` / `theme` | 已有行为、标签外观、颜色预设、主题令牌和尺寸；语言请求重启生效。 |
-| `ui` / `app` | 非模态通知、设置／命令面板、正常退出、打开外部程序、beep 和 Windows 本地 WAV。 |
+| `ui` / `app` | Windows 系统通知、设置／命令面板、正常退出、打开外部程序、beep 和 Windows 本地 WAV。 |
 | `events` / `timers` | 订阅宿主事件、自定义 `user.*` 事件、一次／重复计时器及取消。 |
 | `clock` / `runtime` | 本地／UTC 时间、日期字段，以及 Lua 分配、队列和注册资源计数。 |
 
 接口传值和 UUID 字符串，不传 Qt 对象。省略目标 ID 的操作使用来源窗口当前目标；显式有效 ID 可以操作其他窗口。关闭仍经过宿主关闭许可。命令返回的布尔值表示操作是否接受；Lua 命令本身异步执行，后续失败会在诊断中报告。
+
+`muxora.ui.notify({ title = '构建', text = '已完成' })` 发送 Windows 系统通知。标题和正文都是字符串，标题最多 256 个字符，省略时用 Muxora，正文最多 8192 个字符。也可以只传正文字符串。显示时长由系统决定，忽略 `timeout_ms`。点击通知回到脚本所在窗口，没有来源窗口时回到当前窗口。
 
 ## 标题裁切
 

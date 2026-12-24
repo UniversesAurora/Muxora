@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | 9.0 | 按需加载：没有脚本时不创建 Lua 线程和解释器 | 无 |
 | 9.1 | 运行时：多任务挂起与交互调用 | 无 |
-| 9.2 | 对话框、输入、选择、系统通知、状态栏消息 | 9.1；8.4（快速输入）、8.6（统一对话框）、8.7（系统通知） |
+| 9.2 | 对话框、输入、选择、系统通知、状态栏消息 | 9.1；8.4（快速输入）、8.6（统一对话框） |
 | 9.3 | 自定义界面：描述、构建、事件、更新 | 9.1；2.4（颜色 ID）为佳 |
 | 9.4 | 自定义界面的宿主位置：面板标签与对话框 | 9.3 |
 | 9.5 | 存储、剪贴板、文件、网络、外部程序输出 | 9.1 |
@@ -87,7 +87,7 @@
 
 ## 9.2 对话框、输入、选择、系统通知、状态栏消息
 
-**涉及文件**：`modules/window-system-lua/src/script_api.cpp`（`ui.*` 处理函数）、`script_host.cpp`（引导脚本中的 `muxora.ui`）、`src/app/script_services.cpp`（`ui.notify` 改为系统通知，阶段 8.7）、测试 `script_host_test.cpp`、`src/app/tests/scripting_test.cpp`。
+**涉及文件**：`modules/window-system-lua/src/script_api.cpp`（`ui.*` 处理函数）、`script_host.cpp`（引导脚本中的 `muxora.ui`）、`src/app/script_services.cpp`（`ui.notify`）、测试 `script_host_test.cpp`、`src/app/tests/scripting_test.cpp`。
 
 **实现**：按设计 §4 实现 `ui.message`、`ui.confirm`、`ui.input`、`ui.pick`、`ui.status`，以及 `ui.notify` 的 `on_click`。
 

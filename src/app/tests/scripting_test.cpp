@@ -85,7 +85,7 @@ class ScriptingTest final : public QObject {
     void invalidUtf8ScriptsAreRejected_data();
     void invalidUtf8ScriptsAreRejected();
     void runCommandAcceptsInlineAndFileScripts();
-    void notificationsHaveBoundedLifetimeAndPlainText();
+    void notificationsKeepTheTextAndSourceWindow();
     void externalProgramArgumentsAreNotShellText();
     void launchCompletedObserverMayDestroyServices();
     void standardLibraryHandlesChinesePathsAndEnvironment();
@@ -319,20 +319,30 @@ void ScriptingTest::invalidUtf8ScriptsAreRejected() {
     QCOMPARE(reply.values, QVariantList{true});
     QCOMPARE(read(dir.filePath(fileName)), source);
 }
-void ScriptingTest::notificationsHaveBoundedLifetimeAndPlainText() {
+void ScriptingTest::notificationsKeepTheTextAndSourceWindow() {
     WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     const auto window = manager.createWindow();
-    QTRY_VERIFY(workspace.window(window));
-    muxora::AppScriptServices services(&manager);
-    for (int i = 0; i < 16; ++i)
-        QVERIFY(services.invoke("ui.notify", {QVariantMap{{"text", "<b>literal</b>"}, {"timeout_ms", 0}}}, {})
-                    .ok);
-    QCOMPARE(services.notificationCount(), 16);
-    QVERIFY(!services.invoke("ui.notify", {"excess"}, {}).ok);
-    services.reset();
-    QCOMPARE(services.notificationCount(), 0);
+    const auto current = manager.createWindow();
+    QVERIFY(manager.activateWindow(current));
+    muxora::SystemNotification shown;
+    muxora::AppScriptServices services(&manager, [&](const muxora::SystemNotification& notice) {
+        shown = notice;
+        return true;
+    });
+    const QVariantMap options{{"title", "A & B"}, {"text", "<b>literal</b>"}, {"timeout_ms", "ignored"}};
+    QVERIFY(services.invoke("ui.notify", {options}, {{"window", window.toString()}}).ok);
+    QCOMPARE(shown.title, QStringLiteral("A & B"));
+    QCOMPARE(shown.text, QStringLiteral("<b>literal</b>"));
+    QCOMPARE(shown.window, window);
+    QVERIFY(shown.pane.isNull());
+    QVERIFY(services.invoke("ui.notify", {"ready"}, {}).ok);
+    QCOMPARE(shown.window, current);
+    QCOMPARE(shown.title, QStringLiteral("Muxora"));
+    QCOMPARE(shown.text, QStringLiteral("ready"));
+    QVERIFY(!services.invoke("ui.notify", {42}, {}).ok);
+    QVERIFY(!services.invoke("ui.notify", {QVariantMap{{"title", 42}, {"text", "ready"}}}, {}).ok);
+    QVERIFY(!services.invoke("ui.notify", {QString(8193, u'x')}, {}).ok);
+    QVERIFY(!services.invoke("ui.notify", {QVariantMap{{"title", QString(257, u'x')}, {"text", "ready"}}}, {}).ok);
     QVERIFY(!services.invoke("app.play_sound", {QVariantMap{}}, {}).ok);
 }
 void ScriptingTest::externalProgramArgumentsAreNotShellText() {

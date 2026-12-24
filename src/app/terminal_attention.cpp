@@ -3,7 +3,9 @@
 #include "beep.hpp"
 #include "terminal/terminal_pane.hpp"
 
-#include <QCoreApplication>
+#include <window_system/settings_registry.hpp>
+
+#include <QGuiApplication>
 #include <QQuickWindow>
 
 using namespace Qt::StringLiterals;
@@ -41,10 +43,11 @@ PaneActivity shown(const TerminalActivity& activity)
 
 } // namespace
 
-TerminalAttention::TerminalAttention(WindowManager& windows, QuickWorkspace& workspace, QObject* parent)
+TerminalAttention::TerminalAttention(WindowManager& windows, QuickWorkspace& workspace, ShowNotification notify, QObject* parent)
     : QObject(parent)
     , windows_(windows)
     , workspace_(workspace)
+    , notify_(std::move(notify))
 {
     windows_.registerStatusItem({waitingStatus, {}, {}, u"workspace.nextAttention"_s});
     connect(&windows_, &WindowManager::paneActivityChanged, this, &TerminalAttention::countThem);
@@ -58,8 +61,15 @@ void TerminalAttention::follow(TerminalPane* terminal, PaneId pane, std::functio
         const TerminalActivity activity = session->activity();
         windows_.setPaneActivity(pane, shown(activity));
         // Nobody has to be called to what they look at.
-        if (std::exchange(called, activity.calls()) != activity.calls() && windows_.paneActivity(pane).needsUser())
-            flash(pane);
+        if (std::exchange(called, activity.calls()) == activity.calls() || !windows_.paneActivity(pane).needsUser())
+            return;
+        flash(pane);
+        if (!notify_ || QGuiApplication::applicationState() == Qt::ApplicationActive || !windows_.settings().value(systemNotifications).toBool())
+            return;
+
+        const LayoutModel& model = windows_.model();
+        const auto tab = model.tabForPane(pane);
+        notify_({model.tab(tab)->title, activity.reason(), model.group(model.groupForTab(tab))->windowId, pane});
     });
     connect(session, &TerminalSession::bellRang, this, [this, pane, bell] {
         const Bell wanted = bell();

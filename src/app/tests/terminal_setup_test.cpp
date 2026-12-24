@@ -71,7 +71,11 @@ private slots:
         // Without what the user has cmd run at its start.
         const TerminalProfile cmd{u"cmd"_s, u"cmd"_s, u"\"%1\\System32\\cmd.exe\" /d"_s.arg(systemRoot_)};
         TerminalSetup::declareSettings(manager_->settings());
-        terminals_ = new TerminalSetup(*manager_, *workspace_, {cmd}, directory_->path());
+        notifications_.clear();
+        terminals_ = new TerminalSetup(*manager_, *workspace_, {cmd}, directory_->path(), [this](const SystemNotification& notice) {
+            notifications_.append(notice);
+            return true;
+        });
         TerminalFind::addCommands(*manager_, *workspace_, engine_);
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
@@ -203,11 +207,41 @@ private slots:
         first->session().terminal()->write("\x1b]133;C\x07\x1b]133;D;1\x07\x1b]777;notify;Build;ready\x07");
         QTRY_COMPARE(manager_->paneActivity(pane).unread, 1); // The command was short.
         QCOMPARE(manager_->paneActivity(pane).notice, u"Build: ready"_s);
+        QVERIFY(notifications_.isEmpty());
         QVERIFY(manager_->execute(u"workspace.nextAttention"_s));
         QTRY_COMPARE(manager_->paneActivity(pane), PaneActivity());
         QCOMPARE(manager_->context().pane, pane);
         QCOMPARE(first->session().activity().unread(), 0);
         QVERIFY(manager_->panesNeedingUser().isEmpty());
+    }
+
+    void aTerminalCallsWhenMuxoraIsInTheBackground_data()
+    {
+        QTest::addColumn<bool>("disabled");
+        QTest::newRow("by default") << false;
+        QTest::newRow("system notifications off") << true;
+    }
+
+    void aTerminalCallsWhenMuxoraIsInTheBackground()
+    {
+        QFETCH(bool, disabled);
+        if (disabled)
+            QVERIFY(manager_->settings().setValue(u"notifications.system"_s, false));
+        const auto pane = manager_->context().pane;
+        workspace_->window(window_)->hide();
+        QTRY_VERIFY(!QGuiApplication::focusWindow() && QGuiApplication::applicationState() != Qt::ApplicationActive);
+        terminal(tab_)->session().terminal()->write("\x1b]777;notify;Build;ready\x07");
+        QTRY_COMPARE(manager_->paneActivity(pane).notice, u"Build: ready"_s);
+        if (disabled) {
+            QVERIFY(notifications_.isEmpty());
+            return;
+        }
+        QCOMPARE(notifications_.size(), 1);
+        const auto& notice = notifications_.first();
+        QCOMPARE(notice.title, manager_->model().tab(tab_)->title);
+        QCOMPARE(notice.text, u"Build: ready"_s);
+        QCOMPARE(notice.window, window_);
+        QCOMPARE(notice.pane, pane);
     }
 
     void picksAProfile()
@@ -461,6 +495,7 @@ private:
     QQmlEngine engine_;
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;
+    QList<SystemNotification> notifications_;
     TerminalSetup* terminals_ = nullptr;
     WindowId window_;
     TabId tab_;

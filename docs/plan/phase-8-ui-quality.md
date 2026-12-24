@@ -9,7 +9,7 @@
 - 现有测试按对象名查找控件的，新组件保留原对象名（例如 `CommandPalette`、`CommandPaletteSearch`）。依赖旧控件类型（如 `QTreeWidget` 接口）的断言，改成在新组件上检查同一行为。
 - 改变现有尺寸规格的步骤（8.10）要先得到用户确认。
 
-**前置关系**：8.3、8.8、8.18 需要 2.4；8.4、8.6、8.17 需要 8.3；8.5 需要 8.4；8.19 需要 8.17 和 8.18；8.11 需要 2.5；8.14 需要 2.9；8.9 最好在 3.4 之后；8.10 要用户确认；除 8.7 外都等 8.27 定下来。
+**前置关系**：8.3、8.8、8.18 需要 2.4；8.4、8.6、8.17 需要 8.3；8.5 需要 8.4；8.19 需要 8.17 和 8.18；8.11 需要 2.5；8.14 需要 2.9；8.9 最好在 3.4 之后；8.10 要用户确认；都等 8.27 定下来。
 
 设置页与快捷键页的界面按规范 §4.9、§4.10 分别在 [4.3](phase-4-settings.md#43-设置页由声明生成) 和 [3.8](phase-3-keybindings.md#38-快捷键编辑器重做) 中实现，本阶段不重复。
 
@@ -166,33 +166,6 @@ void showMessageDialog(QWidget* owner, MessageDialogOptions options, std::functi
 
 ---
 
-## 8.7 改用 Windows 系统通知
-
-> 不做通知中心，也不做程序内的自绘提示（[界面规范 §4.4](../design/ui-design-system.md#44-通知使用-windows-系统通知)）。
-
-**涉及文件**：`src/app/script_services.cpp`（`ui.notify` 现在用非模态 `QMessageBox`，约 104–136 行）；新建 `src/platform/windows/system_notification.{hpp,cpp}`；`src/app/tests/scripting_test.cpp`。
-
-**实现**：
-
-1. 平台层接口：
-
-   ```cpp
-   struct SystemNotification { QString title; QString text; QString tag; }; // tag 用于点击后定位窗口或标签
-   bool showSystemNotification(const SystemNotification& n, std::function<void(QString tag)> activated);
-   ```
-
-2. Windows 实现，按下面的顺序评估并在代码注释中记录选择：
-   - **首选 WinRT 通知**（`Windows.UI.Notifications.ToastNotificationManager`）：未打包的桌面程序需要应用标识：启动时调用 `SetCurrentProcessExplicitAppUserModelID(L"Muxora.Muxora")`，并在 `HKCU\Software\Classes\AppUserModelId\Muxora.Muxora` 下登记显示名（应用目前没有图标，按 AGENTS.md 暂不设计 logo，先不设图标）。项目使用 MSVC，可以直接用 Windows SDK 自带的 C++/WinRT 头文件；确实调用不通时用下一种。
-   - **备选**：`QSystemTrayIcon::showMessage`。Windows 10／11 会把它显示为系统通知，但需要一个托盘图标；只在有通知时显示托盘图标，通知消失后隐藏。
-3. 点击通知：激活 Muxora，按 `tag` 切到对应窗口或会话标签。
-4. `ui.notify` 改为调用 `showSystemNotification`；参数 `title`、`text` 保持兼容，`timeout_ms` 不再有意义（系统决定显示时长），接受但忽略，并在 `lua-guide.md` 中说明。删除程序内 `QMessageBox` 通知及其数量上限。
-5. 终端叫用户时（`TerminalAttention`，现在只闪任务栏按钮）也发系统通知，只在 Muxora 不在前台时发出；要弹哪几种的设置见 [窗格活动设计 §6](../design/pane-activity-design.md#6-主题和设置)。
-6. 系统“勿扰”或用户关闭了 Muxora 的通知时，系统会自行不显示，Muxora 不另做处理。
-
-**测试**：平台接口用可注入的实现做单元测试（参数、`tag` 回调、前后台判断）；`scripting_test` 中原来检查 `LuaNotification` 消息框的断言改为检查系统通知调用（参数、长度限制、非法参数报错保持不变）——这是用户要求的行为变化；真实系统通知的显示在桌面上试用确认，并在预览说明中如实记录。
-
----
-
 ## 8.8 空工作区
 
 **涉及文件**：`src/docking/dock_surface.cpp`（`EmptyWorkspace` 标签，约 106 行）。
@@ -293,7 +266,7 @@ void showMessageDialog(QWidget* owner, MessageDialogOptions options, std::functi
 
 ## 8.19 状态栏活动项与跳转
 
-**目标**：状态栏“活动”项（未读数、进度汇总、点开后的窗格列表），以及 `workspace.nextAttention` 命令的默认快捷键，见 [窗格活动设计 §4.2](../design/pane-activity-design.md#42-状态栏)。系统通知、任务栏进度和闪烁在 [8.7](#87-改用-windows-系统通知) 里接入同一份汇总。
+**目标**：状态栏“活动”项（未读数、进度汇总、点开后的窗格列表），以及 `workspace.nextAttention` 命令的默认快捷键，见 [窗格活动设计 §4.2](../design/pane-activity-design.md#42-状态栏)。任务栏进度接入同一份汇总。
 
 **前置**：8.17、8.18。
 

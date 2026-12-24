@@ -95,6 +95,19 @@ private slots:
         QCOMPARE(activity.state(), State::Idle);
     }
 
+    // Not for what still waits from before.
+    void saysWhatItCallsFor()
+    {
+        TerminalActivity activity;
+        activity.programStatus(status(Reported::Blocked, u"a"_s, u"Apply?"_s));
+        QCOMPARE(activity.reason(), u"Apply?"_s);
+        activity.notified({}, u"Mail"_s);
+        QCOMPARE(activity.message(), u"Apply?"_s);
+        QCOMPARE(activity.reason(), u"Mail"_s);
+        activity.programStatus(status(Reported::Error, u"b"_s));
+        QCOMPARE(activity.reason(), u"Failed"_s);
+    }
+
     void doesNotTrustTheText()
     {
         TerminalActivity activity;

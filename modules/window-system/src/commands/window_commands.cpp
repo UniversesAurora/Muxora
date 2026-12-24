@@ -428,9 +428,7 @@ void WindowManager::registerWindowCommands()
     add("workspace.nextAttention", QCoreApplication::translate("WindowSystem", "Go to the pane that needs attention"), "view", {},
         [this](const CommandContext&) {
             const auto panes = panesNeedingUser();
-            const auto pane = panes.isEmpty() ? PaneId{} : panes.first();
-            const auto tab = d->model.tabForPane(pane);
-            return !tab.isNull() && activateWindow(d->model.group(d->model.groupForTab(tab))->windowId) && activateTab(tab) && focusPane(tab, pane);
+            return !panes.isEmpty() && goToPane(panes.first());
         }, [this](const CommandContext&) { return !panesNeedingUser().isEmpty(); });
     add("workspace.pinGroup", QCoreApplication::translate("WindowSystem", "Pin sidebar tab group"), "layout", {},
         [this](const CommandContext& c) { return pinGroup(c.group, true); },

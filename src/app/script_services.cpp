@@ -2,15 +2,13 @@
 #include "script_services.hpp"
 #include "beep.hpp"
 #include <window_system/window_manager.hpp>
-#include <QGuiApplication>
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QPointer>
 #include <QProcess>
 #include <QSet>
 #include <QThread>
-#include <QTimer>
 #include <atomic>
-#include <cmath>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -23,7 +21,6 @@ using Reply = lua_runtime::ScriptResult;
 Reply failure(QString message) { return {false, {}, std::move(message)}; }
 Reply success(QVariant value = true) { return {true, {std::move(value)}, {}}; }
 
-constexpr int maximumNotifications = 16;
 constexpr int maximumLaunches = 8;
 constexpr int maximumText = 8192;
 
@@ -60,7 +57,7 @@ class DetachedLauncher final : public QObject {
 
 struct AppScriptServices::Private {
     QPointer<window_system::WindowManager> manager;
-    QSet<quint64> notifications; // Open notification dialogs.
+    ShowNotification notify;
     QSet<quint64> pending;
     quint64 nextLaunch = 0;
     std::shared_ptr<std::atomic<quint64>> generation = std::make_shared<std::atomic<quint64>>(1);
@@ -68,9 +65,10 @@ struct AppScriptServices::Private {
     DetachedLauncher *launcher = nullptr;
 };
 
-AppScriptServices::AppScriptServices(window_system::WindowManager *manager, QObject *parent)
+AppScriptServices::AppScriptServices(window_system::WindowManager *manager, ShowNotification notify, QObject *parent)
     : QObject(parent), d(std::make_unique<Private>()) {
     d->manager = manager;
+    d->notify = std::move(notify);
 }
 
 AppScriptServices::~AppScriptServices() {
@@ -87,15 +85,10 @@ AppScriptServices::~AppScriptServices() {
 void AppScriptServices::reset() {
     ++*d->generation;
     d->pending.clear();
-    const auto notifications = std::exchange(d->notifications, {});
-    if (d->manager)
-        for (const auto notification : notifications)
-            d->manager->closeDialog(notification);
 #ifdef Q_OS_WIN
     PlaySoundW(nullptr, nullptr, 0);
 #endif
 }
-int AppScriptServices::notificationCount() const { return d->notifications.size(); }
 int AppScriptServices::pendingLaunchCount() const { return d->pending.size(); }
 
 lua_runtime::ScriptResult AppScriptServices::invoke(QString method, QVariantList args, QVariantMap context) {
@@ -117,31 +110,9 @@ lua_runtime::ScriptResult AppScriptServices::invoke(QString method, QVariantList
             message.toString().size() > maximumText || title.toString().size() > 256)
             return failure(QCoreApplication::translate(
                 "Muxora", "Notifications require text; the message may contain up to 8192 characters and the title up to 256."));
-        const auto duration = options.value(QStringLiteral("timeout_ms"), 5000);
-        bool numeric = false;
-        const double milliseconds = duration.toDouble(&numeric);
-        if (!numeric || !std::isfinite(milliseconds) || milliseconds < 0 || milliseconds > 600000 ||
-            std::floor(milliseconds) != milliseconds)
-            return failure(
-                QCoreApplication::translate("Muxora", "Notification duration must be between 0 and 600000 milliseconds."));
-        if (d->notifications.size() >= maximumNotifications)
-            return failure(QCoreApplication::translate("Muxora", "At most 16 script notifications may be shown at once."));
         const auto source = QUuid(context.value(QStringLiteral("window")).toString());
-        // A script without a window of its own notifies over the current one.
-        window_system::DialogRequest notification;
-        notification.name = QStringLiteral("LuaNotification");
-        notification.title = title.toString();
-        notification.text = message.toString();
-        notification.cancellable = false;
-        notification.modal = false;
-        notification.timeoutMs = int(milliseconds);
-        const auto id = std::make_shared<quint64>(0);
-        const QPointer<AppScriptServices> self(this);
-        notification.finished = [self, id] { if (self) self->d->notifications.remove(*id); };
-        *id = d->manager->openDialog(d->manager->context(source).window, std::move(notification));
-        if (!*id)
-            return failure(QCoreApplication::translate("Muxora", "Notifications need an open window."));
-        d->notifications.insert(*id);
+        if (!d->notify({title.toString(), message.toString(), d->manager->context(source).window, {}}))
+            return failure(QCoreApplication::translate("Muxora", "Could not show the system notification."));
         return success();
     }
     if (method == QStringLiteral("app.launch")) {

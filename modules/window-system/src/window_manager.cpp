@@ -160,9 +160,8 @@ void WindowManager::seePaneActivity()
 {
     const auto pane = context().pane;
     auto activity = paneActivity(pane);
-    const bool over = activity.state == PaneActivity::State::Done || activity.state == PaneActivity::State::Error;
-    if (!QGuiApplication::focusWindow() || (!over && activity.unread == 0)) return;
-    if (over) {
+    if (!QGuiApplication::focusWindow() || !activity.needsUser()) return;
+    if (activity.state == PaneActivity::State::Done || activity.state == PaneActivity::State::Error) {
         activity.state = PaneActivity::State::Idle;
         activity.message.clear();
     }
@@ -649,6 +648,11 @@ bool WindowManager::activateTab(TabId tab)
     return true;
 }
 // The presentation focuses content itself after layoutChanged.
+bool WindowManager::goToPane(PaneId pane)
+{
+    const auto tab = d->model.tabForPane(pane);
+    return !tab.isNull() && activateWindow(d->model.group(d->model.groupForTab(tab))->windowId) && activateTab(tab) && focusPane(tab, pane);
+}
 bool WindowManager::activate(TabId tab, PaneId pane)
 {
     const QPointer<WindowManager> self(this);

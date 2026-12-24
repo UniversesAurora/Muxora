@@ -195,6 +195,11 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .suffix = u" s"_s,
                   .perContent = true});
     settings.add({.category = category,
+                  .id = TerminalAttention::systemNotifications,
+                  .title = QCoreApplication::translate("Muxora", "Show system notifications when terminals need you"),
+                  .description = QCoreApplication::translate("Muxora", "Only when Muxora is in the background. The terminal bell has its own setting."),
+                  .defaultValue = true});
+    settings.add({.category = category,
                   .id = u"terminal.bell"_s,
                   .title = QCoreApplication::translate("Muxora", "Bell of the terminal"),
                   .description = QCoreApplication::translate("Muxora", "In any case the terminal counts as one that needs you until you have been there."),
@@ -344,11 +349,11 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
 }
 
 TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, QList<TerminalProfile> detected,
-                             QString userDirectory)
+                             QString userDirectory, ShowNotification notify)
     : QObject(&workspace)
     , windows_(windows)
     , workspace_(workspace)
-    , attention_(new TerminalAttention(windows, workspace, this))
+    , attention_(new TerminalAttention(windows, workspace, std::move(notify), this))
     , profiles_({std::move(detected),
                  setting("windowsTerminalProfiles.enabled"_L1).toBool() ? ProfileCatalog::windowsTerminalFiles() : QStringList(),
                  std::move(userDirectory), setting("defaultProfile"_L1).toString(),

@@ -7,6 +7,7 @@
 #include "ssh_setup.hpp"
 #include "startup_options.hpp"
 #include "state_paths.hpp"
+#include "system_notifications.hpp"
 #include "terminal_find.hpp"
 #include "terminal_setup.hpp"
 #include "user_preferences.hpp"
@@ -53,7 +54,14 @@ int main(int argc, char* argv[])
     muxora::SshSetup::declareSettings(windows.settings());
     muxora::FilesSetup::declareSettings(windows.settings());
     preferences.keep(windows.settings());
-    muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory);
+    QObject::connect(&windows, &window_system::WindowManager::paneActivitySeen, &windows, muxora::removeSystemNotification);
+    const auto notify = [&windows](const muxora::SystemNotification& notice) {
+        return muxora::showSystemNotification(notice, [&windows, window = notice.window, pane = notice.pane] {
+            if (!windows.goToPane(pane))
+                windows.activateWindow(windows.model().window(window) ? window : windows.context().window);
+        });
+    };
+    muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory, notify);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory);
     muxora::FilesSetup files(windows, workspace, ssh, qml, stateRoot);
@@ -87,7 +95,7 @@ int main(int argc, char* argv[])
     muxora::registerApplicationCommands(windows, layout, terminals);
     // Persist provider layouts before script owners unregister their chrome.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] { if (!options.smoke) layout.save(); files.stop(); });
-    muxora::AppScriptingSetup scripting(&windows, preferences);
+    muxora::AppScriptingSetup scripting(&windows, preferences, notify);
     QObject::connect(&translations, &window_system::TranslationManager::requestedLanguageChanged, &app,
         [&](window_system::UiLanguage language) {
             const auto previous = window_system::uiLanguageFromId(preferences.language());

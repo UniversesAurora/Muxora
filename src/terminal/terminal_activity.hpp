@@ -38,6 +38,7 @@ public:
     // How often something has happened that the user is waiting for or that
     // waits for them. A bell may mean anything, so it does not count.
     [[nodiscard]] int calls() const { return calls_; }
+    [[nodiscard]] const QString& reason() const { return reason_; } // For the latest call.
     // Of the program that needs the user most.
     [[nodiscard]] State state() const;
     [[nodiscard]] QString message() const;
@@ -54,6 +55,7 @@ private:
     };
     [[nodiscard]] const Record* foremost() const;
     void addNotice(const QString& text);
+    void call(const QString& reason);
     void programsEnded();
 
     Options options_;
@@ -63,6 +65,7 @@ private:
     QString command_;
     int unread_ = 0;
     int calls_ = 0;
+    QString reason_;
     QString notice_;
 };
 

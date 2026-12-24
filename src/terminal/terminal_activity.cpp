@@ -74,7 +74,10 @@ void TerminalActivity::programStatus(const ProgramStatus& status)
     if (records_.size() == mostRecords)
         records_.removeFirst();
     records_.append(record);
-    calls_ += record.state == State::Waiting || record.state == State::Done || record.state == State::Error;
+    if (record.state == State::Waiting || record.state == State::Done || record.state == State::Error)
+        call(!record.message.isEmpty()        ? record.message
+             : record.state == State::Done ? QCoreApplication::translate("Muxora", "Done")
+                                           : QCoreApplication::translate("Muxora", "Failed"));
 }
 
 void TerminalActivity::commandMark(const CommandMark& mark, Time now)
@@ -122,7 +125,7 @@ void TerminalActivity::ended(const QString& text, bool failed)
     // As the program itself: what its parts have reported is still true.
     records_.removeIf([](const Record& record) { return record.id.isEmpty(); });
     records_.append({QString(), failed ? State::Error : State::Done, plain(text)});
-    ++calls_;
+    call(plain(text));
 }
 
 void TerminalActivity::seen()
@@ -135,8 +138,14 @@ void TerminalActivity::seen()
 void TerminalActivity::addNotice(const QString& text)
 {
     ++unread_;
-    ++calls_;
     notice_ = text;
+    call(text);
+}
+
+void TerminalActivity::call(const QString& reason)
+{
+    ++calls_;
+    reason_ = reason;
 }
 
 void TerminalActivity::programsEnded()

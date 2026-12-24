@@ -47,6 +47,11 @@ private slots:
         QCOMPARE(manager_->paneActivity(panes_[1]), PaneActivity());
         manager_->setPaneActivity(panes_[1], {.state = State::Waiting, .unread = 1});
         QCOMPARE(manager_->paneActivity(panes_[1]), PaneActivity{.state = State::Waiting});
+        manager_->setPaneActivity(panes_[2], {.state = State::Waiting});
+        QVERIFY(!seen.contains(QVariantList{panes_[2]}));
+        activate(panes_[2]);
+        QTRY_VERIFY(seen.contains(QVariantList{panes_[2]}));
+        QCOMPARE(manager_->paneActivity(panes_[2]).state, State::Waiting);
     }
 
     void goesToWhatNeedsTheUserMost()

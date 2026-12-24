@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "system_notifications.hpp"
 #include "common/watched_files.hpp"
 #include <window_system/command_registry.hpp>
 #include <QObject>
@@ -20,7 +21,7 @@ class AppScriptingSetup final : public QObject {
     Q_OBJECT
   public:
     AppScriptingSetup(window_system::WindowManager *manager, UserPreferences &preferences,
-                      QObject *parent = nullptr);
+                      ShowNotification notify = {}, QObject *parent = nullptr);
     ~AppScriptingSetup() override;
     // Call after application commands and the initial/restored workspace exist.
     void start();

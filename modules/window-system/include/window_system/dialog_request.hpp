@@ -34,8 +34,6 @@ struct DialogRequest {
     QString acceptText; // Empty: OK.
     QString cancelText; // Empty: Cancel.
     bool cancellable = true; // False: only the accept button.
-    bool modal = true;       // Blocks input to its window while open.
-    int timeoutMs = 0;       // Closes by itself after this, when nonzero.
     QSize minimumSize;       // In logical pixels; empty to fit the content.
     // Whether the values can be accepted now; always when unset.
     std::function<bool(const QVariantMap& values)> acceptable;

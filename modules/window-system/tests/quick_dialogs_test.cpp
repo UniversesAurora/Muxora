@@ -378,9 +378,7 @@ private slots:
         QTRY_VERIFY(!popup(view));
     }
 
-    // A notice without a cancel button closes by itself or with Esc, and
-    // does not block its window.
-    void aNoticeClosesByItself()
+    void escapeClosesADialogWithoutACancelButton()
     {
         Workspace w;
         QVERIFY(w.show());
@@ -390,22 +388,14 @@ private slots:
         notice.title = QStringLiteral("Notice");
         notice.text = QStringLiteral("<b>literal</b>");
         notice.cancellable = false;
-        notice.modal = false;
-        notice.timeoutMs = 300;
         notice.finished = [&] { ++finished; };
-        QVERIFY(w.manager.openDialog(w.window, notice));
-        QTRY_COMPARE(finished, 1);
-        QVERIFY(!dialogWindow(QStringLiteral("Notice")));
-
-        notice.timeoutMs = 0;
         QVERIFY(w.manager.openDialog(w.window, notice));
         QQuickWindow* dialog = nullptr;
         QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("Notice"))));
-        QCOMPARE(dialog->modality(), Qt::NonModal);
         QVERIFY(!namedItem(dialog->contentItem(), QStringLiteral("DialogCancel"))->isVisible());
         QVERIFY(QTest::qWaitForWindowActive(dialog));
         QTest::keyClick(dialog, Qt::Key_Escape);
-        QTRY_COMPARE(finished, 2);
+        QTRY_COMPARE(finished, 1);
         // No window, no dialog.
         QCOMPARE(w.manager.openDialog(WindowId::createUuid(), notice), quint64(0));
     }

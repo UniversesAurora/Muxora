@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "system_notifications.hpp"
 #include <lua_runtime/script_runtime.hpp>
 #include <QObject>
 #include <memory>
@@ -14,11 +15,10 @@ namespace muxora {
 class AppScriptServices final : public QObject {
     Q_OBJECT
   public:
-    explicit AppScriptServices(window_system::WindowManager *manager, QObject *parent = nullptr);
+    explicit AppScriptServices(window_system::WindowManager *manager, ShowNotification notify = {}, QObject *parent = nullptr);
     ~AppScriptServices() override;
     lua_runtime::ScriptResult invoke(QString method, QVariantList args, QVariantMap context);
     void reset();
-    [[nodiscard]] int notificationCount() const;
     [[nodiscard]] int pendingLaunchCount() const;
   signals:
     void launchCompleted(QString request, qint64 pid, QString error);

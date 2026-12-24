@@ -1,4 +1,5 @@
 #pragma once
+#include "system_notifications.hpp"
 
 #include "terminal/profiles/profile_catalog.hpp"
 #include "terminal/terminal_session.hpp"
@@ -24,7 +25,7 @@ public:
     static void declareSettings(window_system::SettingsRegistry& settings);
 
     TerminalSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace,
-                  QList<TerminalProfile> detected, QString userDirectory);
+                  QList<TerminalProfile> detected, QString userDirectory, ShowNotification notify = {});
 
     // Null for content that is not a terminal.
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);

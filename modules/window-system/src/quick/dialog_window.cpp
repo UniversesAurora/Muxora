@@ -10,7 +10,6 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
-#include <QTimer>
 #include <algorithm>
 
 namespace window_system::quick {
@@ -34,7 +33,7 @@ DialogWindow::DialogWindow(QWindow* owner, const Theme& theme, DialogRequest req
     window->setTitle(request_.title);
     window->setFlags(Qt::Dialog | Qt::WindowTitleHint | Qt::WindowCloseButtonHint);
     window->setTransientParent(owner);
-    window->setModality(request_.modal ? Qt::WindowModal : Qt::NonModal);
+    window->setModality(Qt::WindowModal);
     window->setColor(theme.surface);
     content_ = qobject_cast<QQuickItem*>(sceneComponent(SceneComponent::Dialog)
         .createWithInitialProperties({{"dialog", QVariant::fromValue(this)}}));
@@ -61,7 +60,6 @@ DialogWindow::DialogWindow(QWindow* owner, const Theme& theme, DialogRequest req
     content_->setSize(size);
     connect(window, &QWindow::visibleChanged, this, [this](bool visible) { if (!visible) reject(); });
     if (owner) connect(owner, &QObject::destroyed, this, &DialogWindow::reject);
-    if (request_.timeoutMs > 0) QTimer::singleShot(request_.timeoutMs, this, &DialogWindow::reject);
     window->installEventFilter(this);
     window->show();
     window->requestActivate();

@@ -21,10 +21,10 @@ constexpr auto runningStatusId = "lua.running";
 }
 
 AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, UserPreferences &preferences,
-                                     QObject *parent)
+                                     ShowNotification notify, QObject *parent)
     : QObject(parent), manager_(manager), preferences_(preferences),
       host_(new window_system_lua::ScriptHost(manager, this)),
-      services_(new AppScriptServices(manager, this)), saveTimer_(new QTimer(this)) {
+      services_(new AppScriptServices(manager, std::move(notify), this)), saveTimer_(new QTimer(this)) {
     host_->setModuleDirectory(QDir(preferences_.directory()).filePath(QStringLiteral("lua")));
     const QPointer<AppScriptServices> services(services_);
     host_->setServiceHandler([services](QString method, QVariantList args, QVariantMap context) {
@@ -310,7 +310,7 @@ bool AppScriptingSetup::createConfigurationFile() {
         "-- Put pure Lua modules in User/lua, then use require('module_name').\n"
         "-- Reload from Tools > Lua after saving this file.\n\n"
         "muxora.keymap.set('ctrl+alt+l', function(context)\n"
-        "  muxora.ui.notify({ title = 'Muxora', text = 'Lua is ready.', timeout_ms = 3000 })\n"
+        "  muxora.ui.notify({ title = 'Muxora', text = 'Lua is ready.' })\n"
         "end, { id = 'user.hello', title = 'Lua: Hello' })\n").toUtf8();
     if (file.write(source) == source.size())
         return true;

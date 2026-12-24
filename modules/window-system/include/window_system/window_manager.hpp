@@ -137,8 +137,8 @@ public:
     // The tab shows another title; nothing else in the layout has changed.
     Q_SIGNAL void tabTitleChanged(TabId tab);
     // What goes on in the content. What is done, has failed or was noticed
-    // counts only until the user is in the pane: the manager then drops it
-    // and says so.
+    // counts only until the user is in the pane: the manager then drops it.
+    // It says so whenever the user is in a pane that needed them.
     void setPaneActivity(PaneId pane, const PaneActivity& activity);
     [[nodiscard]] PaneActivity paneActivity(PaneId pane) const;
     Q_SIGNAL void paneActivityChanged(PaneId pane);
@@ -317,6 +317,8 @@ public:
     bool setWindowTitle(WindowId window, QString title);
     bool activateTab(TabId tab);
     bool focusPane(TabId tab, PaneId pane);
+    // Wherever it is.
+    bool goToPane(PaneId pane);
     [[nodiscard]] const LayoutModel& model() const;
     [[nodiscard]] CommandContext context(WindowId window = {}) const;
     // Named values that conditions of key bindings test. Global keys apply
