@@ -34,13 +34,18 @@ public:
     // The reference; empty when it failed. Never over another file.
     [[nodiscard]] QString add(const QString& name, const SshKey& key, Place place, QString* error);
     // The sessions follow. Of a file that is used elsewhere, the original
-    // stays in any case. The new reference; empty when it failed.
-    [[nodiscard]] QString move(const Key& key, bool keepOriginal, QString* error);
+    // stays in any case. The new reference; empty when it failed, and then
+    // nothing has changed.
+    [[nodiscard]] QString move(const QString& reference, bool keepOriginal, QString* error);
     [[nodiscard]] bool rename(const Key& key, const QString& name, QString* error); // In the vault.
-    [[nodiscard]] bool remove(const Key& key, QString* error);
+    // The sessions do without it.
+    [[nodiscard]] bool remove(const QString& reference, QString* error);
 
 private:
     [[nodiscard]] bool isUsedElsewhere(const QString& path, const QStringList& named) const;
+    [[nodiscard]] bool removeOnly(const QString& reference, QString* error);
+    // In all sessions or in none; an empty `to` takes it out.
+    [[nodiscard]] bool replaceInSessions(const QString& from, const QString& to, QString* error);
 
     KeyVault vault_;
     QString sshDirectory_;

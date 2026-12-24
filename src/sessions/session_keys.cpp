@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -39,6 +40,18 @@ bool isSame(const QString& reference, const QString& written)
                                                : KeyVault::idIn(written).isNull() && QFileInfo(pathOf(written)) == QFileInfo(reference);
 }
 
+// Also when it depends on the host or the user which file that is.
+bool mayBe(const QString& path, const QString& written)
+{
+    if (isSame(path, written))
+        return true;
+    static const QRegularExpression open(uR"(%[^%]|\$\{[^}]*\})"_s);
+    QStringList fixed = pathOf(written).split(open);
+    std::ranges::transform(fixed, fixed.begin(), [](const QString& part) { return QRegularExpression::escape(part); });
+    return fixed.size() > 1
+        && QRegularExpression(QRegularExpression::anchoredPattern(fixed.join(u".*"_s)), QRegularExpression::CaseInsensitiveOption).match(path).hasMatch();
+}
+
 } // namespace
 
 SessionKeys::SessionKeys(const QString& userDirectory, const QString& sshDirectory, AppSessionStore& sessions)
@@ -53,7 +66,7 @@ bool SessionKeys::isUsedElsewhere(const QString& path, const QStringList& named)
     static const QStringList usual{u"id_rsa"_s, u"id_ecdsa"_s, u"id_ecdsa_sk"_s, u"id_ed25519"_s, u"id_ed25519_sk"_s, u"id_dsa"_s, u"id_xmss"_s};
     const QFileInfo file(path);
     return (usual.contains(file.fileName()) && QFileInfo(file.path()) == QFileInfo(sshDirectory_))
-        || std::ranges::any_of(named, [&](const QString& written) { return isSame(path, written); });
+        || std::ranges::any_of(named, [&](const QString& written) { return mayBe(path, written); });
 }
 
 SessionKeys::Listing SessionKeys::list() const
@@ -93,6 +106,8 @@ SessionKeys::Listing SessionKeys::list() const
             const auto values = session.options[option].toArray();
             if (std::ranges::any_of(values, [&](const QJsonValue& value) { return isSame(key.reference, named(value)); }))
                 key.sessions << session.id;
+            else if (key.place() == Place::Files) // By a name that cannot be replaced.
+                key.usedElsewhere |= std::ranges::any_of(values, [&](const QJsonValue& value) { return mayBe(key.reference, named(value)); });
         }
     }
     QCollator order;
@@ -119,8 +134,16 @@ QString SessionKeys::add(const QString& name, const SshKey& key, Place place, QS
     return key.save(path, error) ? path : QString();
 }
 
-QString SessionKeys::move(const Key& key, bool keepOriginal, QString* error)
+QString SessionKeys::move(const QString& reference, bool keepOriginal, QString* error)
 {
+    // Who uses it may have changed since the user saw it.
+    const auto keys = list().keys;
+    const auto found = std::ranges::find(keys, reference, &Key::reference);
+    if (found == keys.end()) {
+        *error = QCoreApplication::translate("Muxora", "The key is not there any more.");
+        return {};
+    }
+    const Key& key = *found;
     const bool toVault = key.place() == Place::Files;
     // Logins find it by the name of the key, which the vault has not.
     if (toVault && QFileInfo::exists(key.reference + u"-cert.pub"_s)) {
@@ -130,24 +153,56 @@ QString SessionKeys::move(const Key& key, bool keepOriginal, QString* error)
     const auto content = toVault ? SshKey::readLocked(key.reference, error) : vault_.find(KeyVault::idIn(key.reference), error);
     if (!content)
         return {};
-    const QString reference = add(key.name, *content, toVault ? Place::Vault : Place::Files, error);
-    if (reference.isEmpty())
+    const QString moved = add(key.name, *content, toVault ? Place::Vault : Place::Files, error);
+    if (moved.isEmpty())
         return {};
-    for (const QString& id : key.sessions) {
-        const auto before = sessions_.sessions().value(id);
-        auto after = before;
-        QJsonArray values = before.options[option].toArray();
-        for (auto value : values) {
-            if (isSame(key.reference, named(value)))
-                value = session_options::quoted(reference);
-        }
-        after.options[option] = values;
-        if (!sessions_.update(before, after, error))
-            return {}; // Both are there now, so every session still has its key.
+    // The sessions first: with two keys each of them still has one.
+    if (!replaceInSessions(reference, moved, error)) {
+        QString ignored;
+        (void)removeOnly(moved, &ignored);
+        return {};
     }
-    if (!keepOriginal && !key.usedElsewhere && !remove(key, error))
+    if (!keepOriginal && !key.usedElsewhere && !removeOnly(reference, error)) {
+        QString ignored;
+        if (replaceInSessions(moved, reference, &ignored))
+            (void)removeOnly(moved, &ignored);
         return {};
-    return reference;
+    }
+    return moved;
+}
+
+bool SessionKeys::replaceInSessions(const QString& from, const QString& to, QString* error)
+{
+    QMap<QString, QJsonObject> before; // Options, by ID.
+    for (const auto& session : sessions_.sessions().values()) {
+        QJsonArray values;
+        for (const QJsonValue value : session.options[option].toArray()) {
+            if (!isSame(from, named(value)))
+                values.append(value);
+            else if (!to.isEmpty())
+                values.append(session_options::quoted(to));
+        }
+        if (values == session.options[option].toArray())
+            continue;
+        auto after = session;
+        if (values.isEmpty())
+            after.options.remove(option);
+        else
+            after.options[option] = values;
+        if (sessions_.update(session, after, error)) {
+            before.insert(session.id, session.options);
+            continue;
+        }
+        for (auto it = before.begin(); it != before.end(); ++it) {
+            const auto now = sessions_.sessions().value(it.key());
+            auto old = now;
+            old.options = it.value();
+            QString ignored;
+            (void)sessions_.update(now, old, &ignored);
+        }
+        return false;
+    }
+    return true;
 }
 
 bool SessionKeys::rename(const Key& key, const QString& name, QString* error)
@@ -155,16 +210,21 @@ bool SessionKeys::rename(const Key& key, const QString& name, QString* error)
     return vault_.rename(KeyVault::idIn(key.reference), name, error);
 }
 
-bool SessionKeys::remove(const Key& key, QString* error)
+bool SessionKeys::remove(const QString& reference, QString* error)
 {
-    if (key.place() == Place::Vault)
-        return vault_.remove(KeyVault::idIn(key.reference), error);
-    QFile file(key.reference);
+    return removeOnly(reference, error) && replaceInSessions(reference, {}, error);
+}
+
+bool SessionKeys::removeOnly(const QString& reference, QString* error)
+{
+    if (const QUuid id = KeyVault::idIn(reference); !id.isNull())
+        return vault_.remove(id, error);
+    QFile file(reference);
     if (!file.remove()) {
         *error = file.errorString();
         return false;
     }
-    QFile::remove(key.reference + u".pub"_s);
+    QFile::remove(reference + u".pub"_s);
     return true;
 }
 

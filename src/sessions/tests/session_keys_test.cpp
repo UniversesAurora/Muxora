@@ -44,7 +44,7 @@ private slots:
         QVERIFY(!key->usedElsewhere);
 
         QString error;
-        const QString kept = keys_->move(*key, false, &error);
+        const QString kept = keys_->move(key->reference, false, &error);
         QVERIFY2(!KeyVault::idIn(kept).isNull(), qPrintable(error));
         QVERIFY(!QFile::exists(path) && !QFile::exists(path + u".pub"_s));
         QCOMPARE(identity(session), kept);
@@ -54,7 +54,7 @@ private slots:
         QCOMPARE(inVault->publicKey, key->publicKey);
         QCOMPARE(inVault->sessions, QStringList(session));
 
-        QCOMPARE(keys_->move(*inVault, true, &error), path);
+        QCOMPARE(keys_->move(inVault->reference, true, &error), path);
         QCOMPARE(read(path), content);
         QVERIFY(found(kept) && found(kept)->sessions.isEmpty());
         QCOMPARE(found(path)->sessions, QStringList(session));
@@ -65,6 +65,7 @@ private slots:
         QTest::addColumn<QString>("name");
         QTest::addColumn<QByteArray>("configuration");
         QTest::newRow("named in the configuration") << u"work"_s << QByteArray("Host box\n  IdentityFile \"%1/work\"\n");
+        QTest::newRow("by the name of the host") << u"work"_s << QByteArray("Host work\n  IdentityFile \"%1/%h\"\n");
         QTest::newRow("taken by itself") << u"id_ed25519"_s << QByteArray("Host box\n");
     }
     void leavesFilesThatOthersUse()
@@ -78,8 +79,27 @@ private slots:
         const auto key = found(path);
         QVERIFY(key && key->usedElsewhere);
         QString error;
-        QVERIFY2(!keys_->move(*key, false, &error).isEmpty(), qPrintable(error));
+        QVERIFY2(!keys_->move(key->reference, false, &error).isEmpty(), qPrintable(error));
         QVERIFY(QFile::exists(path) && QFile::exists(path + u".pub"_s));
+    }
+
+    void changesAllOrNothing()
+    {
+        const QString path = add(u"work"_s, SessionKeys::Place::Files);
+        const QStringList sessions{use(path), use(path)};
+        const QString last = std::ranges::max(sessions); // They are changed by their IDs.
+        QFile held(directory_->filePath(u"user/sessions/items/%1.json"_s.arg(last))); // Keeps it from being replaced.
+        QVERIFY(held.open(QIODevice::ReadOnly));
+        QString error;
+        QVERIFY(keys_->move(path, false, &error).isEmpty());
+        QVERIFY(!error.isEmpty());
+        held.close();
+        for (const QString& session : sessions)
+            QVERIFY(identity(session).contains(u"/work"_s));
+        QCOMPARE(keys_->list().keys.size(), 1);
+        QVERIFY(QFile::exists(path));
+        QVERIFY2(!keys_->move(path, false, &error).isEmpty(), qPrintable(error));
+        QCOMPARE(keys_->list().keys.size(), 1);
     }
 
     void writesOverNoFile()
@@ -89,7 +109,7 @@ private slots:
         const auto other = found(add(u"work"_s, SessionKeys::Place::Vault));
         QVERIFY(other);
         QString error;
-        QVERIFY(keys_->move(*other, false, &error).isEmpty());
+        QVERIFY(keys_->move(other->reference, false, &error).isEmpty());
         QVERIFY(!error.isEmpty());
         QCOMPARE(read(path), content);
         QVERIFY(found(other->reference));
@@ -101,7 +121,7 @@ private slots:
         const QString path = add(u"work"_s, SessionKeys::Place::Files);
         QVERIFY(QFile::copy(path + u".pub"_s, path + u"-cert.pub"_s));
         QString error;
-        QVERIFY(keys_->move(*found(path), false, &error).isEmpty());
+        QVERIFY(keys_->move(found(path)->reference, false, &error).isEmpty());
         QVERIFY(!error.isEmpty() && QFile::exists(path));
     }
 
@@ -110,9 +130,11 @@ private slots:
         for (const auto place : {SessionKeys::Place::Files, SessionKeys::Place::Vault}) {
             const auto key = found(add(u"old"_s, place));
             QVERIFY(key);
+            const QString session = use(key->reference);
             QString error;
-            QVERIFY2(keys_->remove(*key, &error), qPrintable(error));
+            QVERIFY2(keys_->remove(key->reference, &error), qPrintable(error));
             QVERIFY(keys_->list().keys.isEmpty());
+            QVERIFY(store_->sessions().value(session).options.isEmpty());
         }
         QVERIFY(QDir(ssh_).entryList(QDir::Files).isEmpty());
     }

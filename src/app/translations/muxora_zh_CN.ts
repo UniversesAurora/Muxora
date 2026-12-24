@@ -2928,6 +2928,10 @@ They are kept in %2</source>
         <translation>已有同名文件：%1</translation>
     </message>
     <message>
+        <source>The key is not there any more.</source>
+        <translation>这把密钥已经不在了。</translation>
+    </message>
+    <message>
         <source>This key has a certificate next to it, so it has to stay where it is.</source>
         <translation>这把密钥旁边有证书，只能留在原处。</translation>
     </message>

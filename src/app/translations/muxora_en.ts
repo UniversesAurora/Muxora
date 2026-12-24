@@ -2935,6 +2935,10 @@ They are kept in %2</translation>
         <translation>There is already a file with this name: %1</translation>
     </message>
     <message>
+        <source>The key is not there any more.</source>
+        <translation>The key is not there any more.</translation>
+    </message>
+    <message>
         <source>This key has a certificate next to it, so it has to stay where it is.</source>
         <translation>This key has a certificate next to it, so it has to stay where it is.</translation>
     </message>

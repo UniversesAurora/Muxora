@@ -108,6 +108,22 @@ private slots:
         QVERIFY(!SshKey::read(directory_->filePath(u"missing"_s), {}, &error_));
     }
 
+    // The file beside it may be from an earlier key.
+    void believesTheKeyItself()
+    {
+        QString error;
+        const QString path = directory_->filePath(u"key"_s);
+        const auto key = SshKey::generate(SshKey::Algorithm::Ed25519, {}, "secret");
+        QVERIFY2(key.save(path, &error), qPrintable(error));
+        QFile beside(path + u".pub"_s);
+        QVERIFY(beside.open(QIODevice::WriteOnly));
+        beside.write(SshKey::generate(SshKey::Algorithm::Ed25519, {}, {}).publicKey.text.toLatin1());
+        beside.close();
+        const auto read = SshKey::readLocked(path, &error);
+        QVERIFY2(read, qPrintable(error));
+        QCOMPARE(read->publicKey.text, key.publicKey.text);
+    }
+
     void remembersTheLastUse()
     {
         KeyVault vault(directory_->path());

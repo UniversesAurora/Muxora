@@ -247,7 +247,7 @@ void KeysPage::move(const QString& reference)
         if (!self)
             return;
         QString error;
-        const bool moved = !self->catalog_.keys().move(key, values.value(keepField).toBool(), &error).isEmpty();
+        const bool moved = !self->catalog_.keys().move(key.reference, values.value(keepField).toBool(), &error).isEmpty();
         self->done(moved, error);
     };
     windows_.openDialog(windows_.context().window, std::move(request));
@@ -292,7 +292,7 @@ void KeysPage::remove(const QString& reference)
         if (!self)
             return;
         QString error;
-        const bool removed = self->catalog_.keys().remove(key, &error);
+        const bool removed = self->catalog_.keys().remove(key.reference, &error);
         self->done(removed, error);
     };
     windows_.openDialog(windows_.context().window, std::move(request));
@@ -327,7 +327,7 @@ void KeysPage::offerToMove(WindowManager& windows, SessionCatalog& catalog)
         QStringList problems;
         for (const auto& key : keys) {
             QString error;
-            if (catalog->keys().move(key, values.value(keepField).toBool(), &error).isEmpty())
+            if (catalog->keys().move(key.reference, values.value(keepField).toBool(), &error).isEmpty())
                 problems << key.name + u": "_s + error;
         }
         if (!problems.isEmpty())

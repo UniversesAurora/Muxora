@@ -100,7 +100,8 @@ std::optional<SshKey> SshKey::readLocked(const QString& path, QString* error)
     ssh_key found = nullptr;
     const QByteArray name = path.toUtf8();
     if (!content->startsWith("-----BEGIN ") || !content->contains(" PRIVATE KEY-----")
-        || (ssh_pki_import_pubkey_file(name + ".pub", &found) != SSH_OK && ssh_pki_import_pubkey_file(name, &found) != SSH_OK)) {
+        // The other file may be left from an earlier key, but older formats need it.
+        || (ssh_pki_import_pubkey_file(name, &found) != SSH_OK && ssh_pki_import_pubkey_file(name + ".pub", &found) != SSH_OK)) {
         *error = QCoreApplication::translate("Muxora", "This is no private key, or there is no .pub file next to it.");
         return {};
     }
