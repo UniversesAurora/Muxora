@@ -135,7 +135,7 @@ SSH 终端已经能用（`src/ssh/ssh_shell_transport`、`src/app/ssh_setup`）�
 
 - **7.7e 三种呈现的样子**：页面、命令和传输列表都能用了（`src/app/files_page.hpp`、`src/app/transfers_page.hpp`），样子等新界面。
 
-**验证**：10 万项的目录首批显示的时间与内存；1 GB 文件传输时内存不增长；取消、断线后接着传；真实的 OpenSSH 服务器。
+**验证**：在资源管理器和别的程序里拖放、粘贴服务器上的文件；真实的路由器一类没有 SFTP 的设备。
 
 ---
 
