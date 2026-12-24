@@ -30,6 +30,7 @@ class TerminalPane final : public QQuickItem {
 
 public:
     static constexpr double usualFontSize = 12; // In points, as Windows Terminal.
+    static constexpr QSizeF unseenSize{800, 600}; // Until it is shown.
 
     explicit TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem* parent = nullptr);
     ~TerminalPane() override;
@@ -42,6 +43,13 @@ public:
 
     // Whether something is being looked for; terminalFind in contextKeys().
     void setFinding(bool finding) { finding_ = finding; }
+
+    // Whether it has a size, or had one, and so has connected.
+    [[nodiscard]] bool started() const { return started_; }
+    // Does not connect before the user wants that. Says so instead.
+    void startOnEnter(const QString& text);
+    // Connects, also when it is not shown yet.
+    void restart();
 
     // Where and how TerminalBehavior says.
     bool startLog(QString* error) { return session_->startLog(behavior_.log, error); }

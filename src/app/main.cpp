@@ -4,6 +4,7 @@
 #include "layout_store.hpp"
 #include "platform/windows/system_probe.hpp"
 #include "scripting_setup.hpp"
+#include "session_restore.hpp"
 #include "ssh_setup.hpp"
 #include "startup_options.hpp"
 #include "state_paths.hpp"
@@ -52,6 +53,7 @@ int main(int argc, char* argv[])
     QQmlEngine qml;
     window_system::QuickWorkspace workspace(windows);
     muxora::TerminalSetup::declareSettings(windows.settings());
+    muxora::SessionRestore::declareSettings(windows.settings());
     muxora::TerminalHistories::declareSettings(windows.settings());
     muxora::SshSetup::declareSettings(windows.settings());
     muxora::FilesSetup::declareSettings(windows.settings());
@@ -68,6 +70,9 @@ int main(int argc, char* argv[])
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &histories, &muxora::TerminalHistories::follow);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory);
+    muxora::SessionRestore sessions(windows, workspace);
+    QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &sessions, &muxora::SessionRestore::follow); // Below what was there before.
+    QObject::connect(&ssh, &muxora::SshSetup::waitsForUser, &sessions, &muxora::SessionRestore::waitsForUser);
     muxora::FilesSetup files(windows, workspace, ssh, qml, stateRoot);
     workspace.setContentFactory([&terminals, &ssh, &files, placeholder = muxora::quickPlaceholderFactory(windows, qml)](
         const window_system::TabOptions& tab, window_system::PaneId pane) {
@@ -111,7 +116,7 @@ int main(int argc, char* argv[])
         });
     QObject::connect(&windows, &window_system::WindowManager::commandFailed, &windows, [&windows](const QString& text) { windows.setStatus(windows.context().window, text); });
     muxora::LayoutFileRestore restore;
-    if (!options.fresh) restore = layout.restore();
+    if (!options.fresh && sessions.wanted()) sessions.during([&] { restore = layout.restore(); });
     if (!restore.restored || windows.model().windows().isEmpty()) muxora::openInitialWindow(windows);
     if (settingsWrong) windows.setStatus(windows.context().window, preferences.diagnostic());
     if (!restore.message.isEmpty()) {

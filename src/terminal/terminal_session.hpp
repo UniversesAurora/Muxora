@@ -43,6 +43,13 @@ public:
     // meanwhile was meant for the old one, so the new one does not get it.
     [[nodiscard]] bool retrying() const { return retrying_; }
     void giveUp();
+    // There was a connection when the application ended last. So a network that
+    // is not there yet counts as one that has failed.
+    void setMissed() { missed_ = true; }
+    // As the user wants, so nothing connects again by itself.
+    void hangUp();
+    // Also while a program is running, which that ends.
+    void restart(const terminal_core::Size& size);
 
     // Until stopLog() or the end of this, also over several connections.
     bool startLog(const SessionLog::Options& options, QString* error);
@@ -68,6 +75,8 @@ public:
     [[nodiscard]] QStringList runningPrograms() const;
 
 signals:
+    // The program is there.
+    void opened();
     void ended(const muxora::TransportEnd& end);
     // Instead of ended().
     void retryScheduled(const muxora::TransportEnd& end, int attempt, int seconds);
@@ -94,6 +103,8 @@ private:
     void post(std::optional<QString>& value, const QString& text, void (TerminalSession::*signal)(const QString&));
     void changeActivity(const std::function<void(TerminalActivity&)>& change);
     void finish(int connection, const TransportEnd& end);
+    // Leaves the program, and the terminal as programs expect it.
+    void leave();
     void beginLogin(const LoginScript& script);
     // Has the terminal report its output if somebody needs it.
     void follow(terminal_core::Terminal& terminal);
@@ -112,6 +123,7 @@ private:
     std::atomic<bool> retrying_ = false;
     std::atomic<bool> hasNewOutput_ = false;
     bool showsEarlier_ = false;
+    bool missed_ = false;
     RetryWaits waits_;
     TransportEnd lastEnd_;
     terminal_core::Size size_;

@@ -364,6 +364,8 @@ void SshSetup::ask(Question question)
         question.reply(std::nullopt);
         return;
     }
+    if (!question.pane.isNull())
+        emit waitsForUser(question.pane);
     questions_.push_back(std::move(question));
     if (!asking_)
         askNext();

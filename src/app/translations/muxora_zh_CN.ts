@@ -1486,6 +1486,18 @@ Detach a floating window and dock it into another window.</source>
         <translation>跳到下一个提示符</translation>
     </message>
     <message>
+        <source>Connect or start the terminal again</source>
+        <translation>重新连接或启动终端</translation>
+    </message>
+    <message>
+        <source>Disconnect from the server</source>
+        <translation>断开与服务器的连接</translation>
+    </message>
+    <message>
+        <source>Disconnect from all servers</source>
+        <translation>断开全部服务器</translation>
+    </message>
+    <message>
         <source>Start or stop the log of the terminal</source>
         <translation>开始或停止记录终端日志</translation>
     </message>
@@ -2466,6 +2478,46 @@ They are kept in %2</source>
     <message>
         <source>Restored %1, new from here on</source>
         <translation>以下为新连接 · %1 恢复</translation>
+    </message>
+    <message>
+        <source>After a restart</source>
+        <translation>重启后</translation>
+    </message>
+    <message>
+        <source>Connections are made anew: what ran in a terminal is not there any more.</source>
+        <translation>连接是重新建立的，终端里原来运行的程序不会还在。</translation>
+    </message>
+    <message>
+        <source>Open the windows of the last time and connect</source>
+        <translation>打开上次的窗口并连接</translation>
+    </message>
+    <message>
+        <source>Open the windows of the last time, connect only on Enter</source>
+        <translation>打开上次的窗口，按 Enter 才连接</translation>
+    </message>
+    <message>
+        <source>Start with an empty window</source>
+        <translation>从空窗口开始</translation>
+    </message>
+    <message>
+        <source>Terminals that connect at the same time after a restart</source>
+        <translation>重启后同时连接的终端数</translation>
+    </message>
+    <message>
+        <source>Connect all terminals again that have ended</source>
+        <translation>重新连接全部已结束的终端</translation>
+    </message>
+    <message>
+        <source>Not connected. Press Enter to connect.</source>
+        <translation>未连接，按 Enter 连接。</translation>
+    </message>
+    <message>
+        <source>Connecting again: %1 of %2</source>
+        <translation>正在恢复连接 %1/%2</translation>
+    </message>
+    <message>
+        <source>Disconnected.</source>
+        <translation>已断开。</translation>
     </message>
 </context>
 <context>

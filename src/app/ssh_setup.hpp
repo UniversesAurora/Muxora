@@ -47,6 +47,10 @@ public:
     [[nodiscard]] std::pair<bool, int> retries() const;
     void connectQuickly();
 
+signals:
+    // The login of this terminal goes on once the user has answered.
+    void waitsForUser(window_system::PaneId pane);
+
 private:
     struct Question {
         window_system::PaneId pane; // None: that of a tunnel.

@@ -2,6 +2,7 @@
 // Sessions on a test server, as the user sees them. Nothing here may copy:
 // the clipboard is the user's.
 #include "page_items.hpp"
+#include "session_restore.hpp"
 #include "ssh_setup.hpp"
 
 #include "../../ssh/tests/ssh_test_server.hpp"
@@ -42,6 +43,9 @@ private slots:
         TerminalSetup::declareSettings(manager_->settings());
         SshSetup::declareSettings(manager_->settings());
         auto* terminals = new TerminalSetup(*manager_, *workspace_, {}, {});
+        SessionRestore::declareSettings(manager_->settings());
+        sessions_ = std::make_unique<SessionRestore>(*manager_, *workspace_);
+        connect(terminals, &TerminalSetup::terminalCreated, sessions_.get(), &SessionRestore::follow);
         ssh_ = new SshSetup(*manager_, *workspace_, *terminals, *engine_, directory_->filePath(u"user"_s), directory_->path());
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return ssh_->create(tab, pane); });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
@@ -50,6 +54,7 @@ private slots:
     }
     void cleanup()
     {
+        sessions_.reset();
         workspace_.reset();
         manager_.reset();
         engine_.reset();
@@ -233,6 +238,45 @@ private slots:
         QTRY_VERIFY(!terminal(tab)->session().running());
         QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
         QTRY_VERIFY(text(tab).contains(u"/srv/www"_s)); // In the command, which the server shows.
+    }
+
+    void connectsAfterARestart_data()
+    {
+        QTest::addColumn<bool>("byItself");
+        QTest::newRow("by itself") << true;
+        QTest::newRow("when the user wants") << false;
+    }
+    // Also the terminals that nobody sees.
+    void connectsAfterARestart()
+    {
+        QFETCH(bool, byItself);
+        QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        QVERIFY(manager_->settings().setValue(u"workbench.restoreSessions"_s, byItself ? u"reconnect"_s : u"layout"_s));
+        QVERIFY(manager_->settings().setValue(u"ssh.restore.maxConcurrent"_s, 1)); // So what is shown asks.
+        const QVariantMap box{{u"target"_s, u"box"_s}};
+        WindowManager before;
+        const WindowId window = before.createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
+        QVariantMap inside = box;
+        inside.insert(TerminalSetup::directoryKey, u"/srv/www"_s);
+        const TabId hidden = before.addTab(window, {u"box"_s, u"terminal.ssh"_s, inside});
+        const TabId shown = before.addTab(window, {u"box"_s, u"terminal.ssh"_s, box});
+        connect(ssh_, &SshSetup::waitsForUser, sessions_.get(), &SessionRestore::waitsForUser);
+        sessions_->during([&] { QVERIFY(manager_->restoreLayout(before.saveLayout()).ok); });
+        if (!byItself) {
+            QTRY_VERIFY(text(shown).contains(u"Enter"_s));
+            QVERIFY(text(hidden).contains(u"Enter"_s));
+            QVERIFY(manager_->execute(u"terminal.restartEnded"_s));
+        }
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(shown).contains(u"size "_s));
+        QTRY_VERIFY(text(hidden).contains(u"size "_s));
+        QVERIFY(text(hidden).contains(u"/srv/www"_s)); // In the command, which the server shows.
+        QVERIFY(!text(shown).contains(u"/srv/www"_s));
+        QCOMPARE(manager_->context().tab, shown);
+        QCOMPARE(server_->logins(), 1);
+        QVERIFY(manager_->execute(u"terminal.disconnectAll"_s));
+        QTRY_COMPARE(server_->connections(), 0);
+        QVERIFY(text(hidden).contains(u"Disconnected"_s));
     }
 
     void connectsAgainAfterTheConnectionIsLost()
@@ -421,6 +465,7 @@ private:
     std::unique_ptr<WindowManager> manager_;
     std::unique_ptr<QuickWorkspace> workspace_;
     std::unique_ptr<QQmlEngine> engine_;
+    std::unique_ptr<SessionRestore> sessions_;
     SshSetup* ssh_ = nullptr;
     QPointer<QQuickWindow> answered_;
     WindowId window_;

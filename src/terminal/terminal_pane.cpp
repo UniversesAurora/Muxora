@@ -197,6 +197,20 @@ void TerminalPane::geometryChange(const QRectF& newGeometry, const QRectF& oldGe
     }
 }
 
+void TerminalPane::startOnEnter(const QString& text)
+{
+    started_ = true;
+    session_->terminal()->write(plainOutput(text + u'\n'));
+}
+
+void TerminalPane::restart()
+{
+    started_ = true;
+    if (size().isEmpty())
+        setSize(unseenSize);
+    session_->restart(view_->gridSize());
+}
+
 void TerminalPane::showEnd(const TransportEnd& end)
 {
     using Close = TerminalBehavior::Close;

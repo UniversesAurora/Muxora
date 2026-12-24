@@ -170,8 +170,6 @@ public:
         exitKeep_ = shared_from_this();
         SetThreadpoolWait(exitWait_, process_.get(), nullptr);
         readKeep_ = shared_from_this();
-        if (callbacks_.opened)
-            callbacks_.opened();
         read();
         return {};
     }
@@ -323,6 +321,8 @@ private:
             return self->finishReading();
         {
             const std::lock_guard lock(self->callbackMutex_);
+            if (self->callbacks_.opened)
+                std::exchange(self->callbacks_.opened, nullptr)();
             if (self->callbacks_.received && count > 0)
                 self->callbacks_.received(QByteArrayView(self->readBuffer_, qsizetype(count)));
         }

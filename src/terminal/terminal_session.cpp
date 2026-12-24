@@ -1,5 +1,6 @@
 #include "terminal_session.hpp"
 
+#include <QCoreApplication>
 #include <QMetaObject>
 #include <algorithm>
 #include <utility>
@@ -188,8 +189,11 @@ void TerminalSession::start(const Size& size)
         retrying_ = false;
         beginLogin(loginScript_);
         QMetaObject::invokeMethod(this, [this, connection] {
-            if (connection == connection_)
-                waits_.opened();
+            if (connection != connection_)
+                return;
+            waits_.opened();
+            missed_ = false;
+            emit opened();
         }, Qt::QueuedConnection);
     };
     QString error;
@@ -210,6 +214,23 @@ void TerminalSession::giveUp()
     retryTimer_.stop();
     lastEnd_.network = TransportEnd::Network::Works; // No more tries.
     finish(++connection_, lastEnd_);
+}
+
+void TerminalSession::restart(const Size& size)
+{
+    ++connection_; // Whatever still comes of the old one does not count.
+    leave();
+    retrying_ = false;
+    waits_.reset();
+    start(size);
+}
+
+void TerminalSession::hangUp()
+{
+    if (retrying_)
+        giveUp();
+    else if (running_)
+        finish(++connection_, {std::nullopt, QCoreApplication::translate("Muxora", "Disconnected.")});
 }
 
 void TerminalSession::showEarlier(const QByteArray& content, const QString& remark)
@@ -314,10 +335,8 @@ void TerminalSession::post(std::optional<QString>& value, const QString& text,
     }, Qt::QueuedConnection);
 }
 
-void TerminalSession::finish(int connection, const TransportEnd& end)
+void TerminalSession::leave()
 {
-    if (connection != connection_)
-        return;
     running_ = false;
     std::unique_ptr<TerminalTransport> over; // The pane may stay for long, what it used need not.
     {
@@ -330,8 +349,15 @@ void TerminalSession::finish(int connection, const TransportEnd& end)
         terminal_->write("\x1b[?1049l\x1b[!p\x1b[?9001l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?2004l"
                          "\x1b[?25h\x1b[m");
     }
+}
+
+void TerminalSession::finish(int connection, const TransportEnd& end)
+{
+    if (connection != connection_)
+        return;
+    leave();
     using Network = TransportEnd::Network;
-    const bool mayHelp = end.network == Network::Lost || (end.network == Network::Unreachable && retrying_);
+    const bool mayHelp = end.network == Network::Lost || (end.network == Network::Unreachable && (retrying_ || missed_));
     if (mayHelp && retry_) {
         const int seconds = waits_.next();
         if (retry_(waits_.tries())) {

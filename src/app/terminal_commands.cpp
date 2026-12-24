@@ -76,6 +76,34 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
     bind(u"terminal.nextPrompt"_s, {u"Ctrl+Shift+Down"_s});
     windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.previousPrompt"_s << u"terminal.nextPrompt"_s);
 
+    add(u"terminal.restart"_s, QCoreApplication::translate("Muxora", "Connect or start the terminal again"),
+        [](TerminalPane* pane, const CommandContext&) {
+            pane->restart();
+            return true;
+        });
+    const auto hangUp = [](TerminalPane* pane, const QString& type) {
+        const bool connected = type == u"terminal.ssh" && (pane->session().running() || pane->session().retrying());
+        if (connected)
+            pane->session().hangUp();
+        return connected;
+    };
+    add(u"terminal.disconnect"_s, QCoreApplication::translate("Muxora", "Disconnect from the server"),
+        [this, hangUp](TerminalPane* pane, const CommandContext& context) {
+            return hangUp(pane, windows_.paneOptions(context.pane).contentType);
+        });
+    commands.add({u"terminal.disconnectAll"_s, QCoreApplication::translate("Muxora", "Disconnect from all servers"), u"terminal"_s, {}, {},
+                  [this, hangUp](const CommandContext&) {
+                      int count = 0;
+                      const LayoutModel& model = windows_.model();
+                      for (const TabId tab : model.tabs().keys()) {
+                          for (const PaneId pane : model.panes(tab)) {
+                              if (auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane)))
+                                  count += hangUp(terminal, windows_.paneOptions(pane).contentType);
+                          }
+                      }
+                      return count > 0;
+                  }});
+
     add(u"terminal.toggleLog"_s, QCoreApplication::translate("Muxora", "Start or stop the log of the terminal"),
         [this](TerminalPane* pane, const CommandContext& context) {
             const QString path = pane->session().logPath();

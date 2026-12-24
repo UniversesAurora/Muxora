@@ -1489,6 +1489,18 @@ Detach a floating window and dock it into another window.</translation>
         <translation>Go to the next prompt</translation>
     </message>
     <message>
+        <source>Connect or start the terminal again</source>
+        <translation>Connect or start the terminal again</translation>
+    </message>
+    <message>
+        <source>Disconnect from the server</source>
+        <translation>Disconnect from the server</translation>
+    </message>
+    <message>
+        <source>Disconnect from all servers</source>
+        <translation>Disconnect from all servers</translation>
+    </message>
+    <message>
         <source>Start or stop the log of the terminal</source>
         <translation>Start or stop the log of the terminal</translation>
     </message>
@@ -2473,6 +2485,46 @@ They are kept in %2</translation>
     <message>
         <source>Restored %1, new from here on</source>
         <translation>Restored %1, new from here on</translation>
+    </message>
+    <message>
+        <source>After a restart</source>
+        <translation>After a restart</translation>
+    </message>
+    <message>
+        <source>Connections are made anew: what ran in a terminal is not there any more.</source>
+        <translation>Connections are made anew: what ran in a terminal is not there any more.</translation>
+    </message>
+    <message>
+        <source>Open the windows of the last time and connect</source>
+        <translation>Open the windows of the last time and connect</translation>
+    </message>
+    <message>
+        <source>Open the windows of the last time, connect only on Enter</source>
+        <translation>Open the windows of the last time, connect only on Enter</translation>
+    </message>
+    <message>
+        <source>Start with an empty window</source>
+        <translation>Start with an empty window</translation>
+    </message>
+    <message>
+        <source>Terminals that connect at the same time after a restart</source>
+        <translation>Terminals that connect at the same time after a restart</translation>
+    </message>
+    <message>
+        <source>Connect all terminals again that have ended</source>
+        <translation>Connect all terminals again that have ended</translation>
+    </message>
+    <message>
+        <source>Not connected. Press Enter to connect.</source>
+        <translation>Not connected. Press Enter to connect.</translation>
+    </message>
+    <message>
+        <source>Connecting again: %1 of %2</source>
+        <translation>Connecting again: %1 of %2</translation>
+    </message>
+    <message>
+        <source>Disconnected.</source>
+        <translation>Disconnected.</translation>
     </message>
 </context>
 <context>
