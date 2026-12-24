@@ -28,6 +28,7 @@ private:
     // Brings what is done in line with the setting.
     void follow();
     void start();
+    void include();
     void askToStart();
     void askToHideHosts(const QList<std::pair<ssh::NameClash, ssh::ClashChoice>>& choices, bool include);
     void begin(const QList<std::pair<ssh::NameClash, ssh::ClashChoice>>& choices, bool include);
@@ -44,7 +45,10 @@ private:
     QString backups_;
     std::unique_ptr<ssh::ManagedConfigSync> sync_;
     quint64 dialog_ = 0; // One at a time.
-    QVariantMap picked_; // For the conflicts that the dialog shows.
+    bool askedWhen_ = false; // The setting at that time.
+    bool includes_ = false; // Once there is something to include.
+    QList<ssh::ManagedConflict> shown_; // Those that the dialog shows,
+    QVariantMap picked_; // and what is chosen for them so far.
 };
 
 } // namespace muxora

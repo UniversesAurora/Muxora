@@ -1045,6 +1045,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>How many Muxora keeps of each file that it writes to.</translation>
     </message>
     <message>
+        <source>Other programs only know the sessions once this line is in it: %1</source>
+        <translation>Other programs only know the sessions once this line is in it: %1</translation>
+    </message>
+    <message>
         <source>Let other programs use the sessions?</source>
         <translation>Let other programs use the sessions?</translation>
     </message>
@@ -1087,6 +1091,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Other programs know the sessions from %1. The sessions in Muxora stay in any case.</source>
         <translation>Other programs know the sessions from %1. The sessions in Muxora stay in any case.</translation>
+    </message>
+    <message>
+        <source>In it: %1</source>
+        <translation>In it: %1</translation>
     </message>
     <message>
         <source>The file</source>

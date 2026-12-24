@@ -111,6 +111,35 @@ private slots:
         QTRY_VERIFY(read(managed_).contains("Port 2222")); // It goes on.
     }
 
+    // Such as in settings.json. The answer to the question must not count any more.
+    void theSettingIsChangedMeanwhile()
+    {
+        want(true);
+        QTRY_VERIFY(dialog(u"StartSyncDialog"_s));
+        want(false);
+        QTRY_VERIFY(!dialog(u"StartSyncDialog"_s));
+        QVERIFY(!wanted());
+
+        start();
+        QTRY_VERIFY(read(managed_).contains("Host dev\n"));
+        want(false);
+        QTRY_VERIFY(dialog(u"StopSyncDialog"_s));
+        want(true);
+        QTRY_VERIFY(!dialog(u"StopSyncDialog"_s));
+        QVERIFY(wanted());
+        QVERIFY(QFile::exists(directory_->filePath(managed_)));
+    }
+
+    void tellsWhenOthersDoNotFindTheSessions()
+    {
+        QFile held(directory_->filePath(u"config"_s)); // Keeps it from being replaced.
+        QVERIFY(held.open(QIODevice::ReadOnly));
+        start();
+        QTRY_VERIFY(message().contains(u"Include muxora/config"_s));
+        QVERIFY(wanted());
+        QVERIFY(QFile::exists(directory_->filePath(managed_)));
+    }
+
     void sessionsNamedLikeAHost_data()
     {
         QTest::addColumn<int>("choice");
@@ -155,8 +184,15 @@ private slots:
         QTest::keyClick(question, Qt::Key_Return);
         QVERIFY(dialog(u"SyncConflictsDialog"_s)); // Nothing is chosen yet.
         choose(question, session_ + u" HostName"_s, 0);
+        // That was meant for this value and no other.
+        write(managed_, read(managed_).replace("HostName 10.0.0.2", "HostName 10.0.0.4"));
+        const QPointer<QQuickWindow> first = question;
+        QTRY_VERIFY(!first && (question = dialog(u"SyncConflictsDialog"_s)) && question->activeFocusItem());
         QTest::keyClick(question, Qt::Key_Return);
-        QTRY_COMPARE(catalog_->sessions().sessions()[session_].target.host, u"10.0.0.2"_s);
+        QVERIFY(dialog(u"SyncConflictsDialog"_s));
+        choose(question, session_ + u" HostName"_s, 0);
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_COMPARE(catalog_->sessions().sessions()[session_].target.host, u"10.0.0.4"_s);
         QTRY_VERIFY(!dialog(u"SyncConflictsDialog"_s));
     }
 
@@ -182,6 +218,11 @@ private:
         for (int i = 0; i < index; ++i)
             QTest::keyClick(window, Qt::Key_Down);
         QCOMPARE(box->property("currentIndex").toInt(), index);
+    }
+    QString message() const
+    {
+        const auto* text = itemNamed(workspace_->window(window_)->contentItem(), u"StatusMessage"_s);
+        return text ? text->property("text").toString() : QString();
     }
     static QQuickWindow* dialog(const QString& name)
     {

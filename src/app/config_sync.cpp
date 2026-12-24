@@ -26,6 +26,11 @@ const auto includeField = u"include"_s;
 const auto fileField = u"file"_s;
 const auto allField = u"all"_s;
 
+QString fieldFor(const ssh::ManagedConflict& conflict)
+{
+    return conflict.id + u' ' + conflict.key;
+}
+
 QString shown(const QJsonValue& value)
 {
     if (value.isUndefined())
@@ -66,8 +71,8 @@ ConfigSync::ConfigSync(WindowManager& windows, SessionCatalog& catalog, const Ag
     : windows_(windows), catalog_(catalog), agent_(agent), backups_(backupDirectory)
 {
     connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
-        if (ids.contains(syncing))
-            follow();
+        if (ids.contains(syncing)) // Later, as a dialog may have just changed it.
+            QMetaObject::invokeMethod(this, &ConfigSync::follow, Qt::QueuedConnection);
     });
     connect(&agent_, &AgentControl::changed, this, [this] {
         if (sync_)
@@ -111,13 +116,19 @@ void ConfigSync::open(DialogRequest request, const std::function<void()>& cancel
             cancelled();
         QMetaObject::invokeMethod(self, &ConfigSync::follow, Qt::QueuedConnection);
     };
+    askedWhen_ = wanted(windows_.settings());
     dialog_ = *id = windows_.openDialog(windows_.context().window, std::move(request));
 }
 
 void ConfigSync::follow()
 {
-    if (dialog_)
+    if (dialog_) {
+        // Whether to start or stop is no question any more when the setting
+        // was changed elsewhere. Conflicts have to be settled in any case.
+        if (!sync_ && wanted(windows_.settings()) != askedWhen_)
+            windows_.closeDialog(dialog_);
         return; // Again once it has closed.
+    }
     const bool active = ssh::isManaged(catalog_.managedConfigFile());
     if (!wanted(windows_.settings())) {
         sync_.reset(); // Nothing is written while the user is asked.
@@ -139,13 +150,31 @@ void ConfigSync::start()
     sync_ = std::make_unique<ssh::ManagedConfigSync>(catalog_.sessions(), catalog_.keys().vault(), catalog_.hosts(),
                                                     catalog_.managedConfigFile(), agent_.agent(), written);
     connect(sync_.get(), &ssh::ManagedConfigSync::failed, this, &ConfigSync::report);
+    connect(sync_.get(), &ssh::ManagedConfigSync::synced, this, &ConfigSync::include);
     connect(sync_.get(), &ssh::ManagedConfigSync::conflictsChanged, this, [this] {
+        // What was chosen was meant for the values that were shown.
+        for (const auto& conflict : std::exchange(shown_, sync_->conflicts())) {
+            if (!shown_.contains(conflict))
+                picked_.remove(fieldFor(conflict));
+        }
         if (dialog_)
             windows_.closeDialog(dialog_); // It is opened again with what there is now.
         else
             follow();
     });
     sync_->sync();
+}
+
+// Not before: ssh gives up on all of its configuration when it includes
+// something wrong.
+void ConfigSync::include()
+{
+    if (!std::exchange(includes_, false))
+        return;
+    const QString path = catalog_.managedConfigFile(), config = catalog_.configFile();
+    if (const QString error = ssh::include(path, config, options()); !error.isEmpty())
+        report(error + u' ' + QCoreApplication::translate("Muxora", "Other programs only know the sessions once this line is in it: %1")
+                                  .arg(u"Include muxora/config"_s));
 }
 
 void ConfigSync::askToStart()
@@ -215,11 +244,8 @@ void ConfigSync::begin(const Choices& choices, bool include)
             return;
         }
     }
+    includes_ = include;
     start();
-    if (!include)
-        return;
-    if (error = ssh::include(catalog_.managedConfigFile(), catalog_.configFile(), options()); !error.isEmpty())
-        report(error);
 }
 
 void ConfigSync::askHowToStop()
@@ -229,6 +255,8 @@ void ConfigSync::askHowToStop()
     request.title = QCoreApplication::translate("Muxora", "What about the file with the sessions?");
     const QString file = QDir::toNativeSeparators(catalog_.managedConfigFile());
     request.text = QCoreApplication::translate("Muxora", "Other programs know the sessions from %1. The sessions in Muxora stay in any case.").arg(file);
+    if (const QStringList hosts = ssh::Documents::read(catalog_.managedConfigFile()).aliases; !hosts.isEmpty())
+        request.text += u"\n\n"_s + QCoreApplication::translate("Muxora", "In it: %1").arg(hosts.join(u", "_s));
     request.fields = {{.id = fileField, .label = QCoreApplication::translate("Muxora", "The file"), .kind = DialogField::Kind::Choice,
                        .choices = {{QCoreApplication::translate("Muxora", "Keep it, but do not update it any more"), true},
                                    {QCoreApplication::translate("Muxora", "Remove it, and what was added to ~/.ssh/config for it"), false}}}};
@@ -262,14 +290,13 @@ void ConfigSync::askAboutConflicts()
                                                   {QCoreApplication::translate("Muxora", "From the file"), int(Use::File)},
                                                   {QCoreApplication::translate("Muxora", "From Muxora"), int(Use::App)}}};
     }
-    const auto idOf = [](const ssh::ManagedConflict& conflict) { return conflict.id + u' ' + conflict.key; };
     for (const auto& conflict : conflicts) {
         QString name = catalog_.sessions().sessions().value(conflict.id).name;
         for (const auto& deleted : catalog_.sessions().deleted()) {
             if (name.isEmpty() && deleted.session.id == conflict.id)
                 name = deleted.session.name;
         }
-        DialogField field{.id = idOf(conflict), .kind = DialogField::Kind::Choice, .value = picked_.value(idOf(conflict))};
+        DialogField field{.id = fieldFor(conflict), .kind = DialogField::Kind::Choice, .value = picked_.value(fieldFor(conflict))};
         if (conflict.key.isEmpty()) {
             const bool deletedHere = conflict.app.toObject().isEmpty();
             field.label = deletedHere ? QCoreApplication::translate("Muxora", "%1: deleted in Muxora, changed in the file").arg(name)
@@ -289,17 +316,17 @@ void ConfigSync::askAboutConflicts()
         const QVariant all = values.value(allField, -1);
         return all.toInt() < 0 ? values.value(id) : all;
     };
-    request.acceptable = [self = QPointer(this), conflicts, choice, idOf](const QVariantMap& values) {
+    request.acceptable = [self = QPointer(this), conflicts, choice](const QVariantMap& values) {
         if (self)
             self->picked_ = values; // Should another conflict come and the dialog open anew.
-        return std::ranges::all_of(conflicts, [&](const auto& conflict) { return choice(values, idOf(conflict)).isValid(); });
+        return std::ranges::all_of(conflicts, [&](const auto& conflict) { return choice(values, fieldFor(conflict)).isValid(); });
     };
-    request.accepted = [self = QPointer(this), conflicts, choice, idOf](const QVariantMap& values) {
+    request.accepted = [self = QPointer(this), conflicts, choice](const QVariantMap& values) {
         if (!self || !self->sync_)
             return;
         QList<Use> choices;
         for (const auto& conflict : conflicts)
-            choices << Use(choice(values, idOf(conflict)).toInt());
+            choices << Use(choice(values, fieldFor(conflict)).toInt());
         self->picked_.clear();
         self->sync_->resolve(choices);
     };

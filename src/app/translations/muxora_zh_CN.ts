@@ -1042,6 +1042,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>Muxora 改写配置文件前先备份，每个文件保留这么多份。</translation>
     </message>
     <message>
+        <source>Other programs only know the sessions once this line is in it: %1</source>
+        <translation>这个文件里有下面这一行，其他程序才认识这些会话：%1</translation>
+    </message>
+    <message>
         <source>Let other programs use the sessions?</source>
         <translation>让其他程序也能用这里的会话？</translation>
     </message>
@@ -1084,6 +1088,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Other programs know the sessions from %1. The sessions in Muxora stay in any case.</source>
         <translation>其他程序通过 %1 使用这些会话。无论怎么选，Muxora 里的会话都不受影响。</translation>
+    </message>
+    <message>
+        <source>In it: %1</source>
+        <translation>里面有：%1</translation>
     </message>
     <message>
         <source>The file</source>
