@@ -18,10 +18,11 @@ struct ApprovalDialog::Shown {
 };
 
 // It has a loop of its own, so it gets a thread of its own too.
-ApprovalDialog::ApprovalDialog(const QString& question, const QString& text, std::function<void(bool)> answered)
+ApprovalDialog::ApprovalDialog(const QString& question, const QString& text, const QString& more, std::function<void(bool, bool)> answered)
     : shown_(std::make_shared<Shown>())
 {
     shown_->thread = std::thread([shown = shown_.get(), later = std::weak_ptr(shown_), question = question.toStdWString(), text = text.toStdWString(),
+                                  more = more.toStdWString(),
                                   allow = QCoreApplication::translate("Muxora", "Allow").toStdWString(),
                                   refuse = QCoreApplication::translate("Muxora", "Don't Allow").toStdWString(), answered = std::move(answered)] {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -31,6 +32,7 @@ ApprovalDialog::ApprovalDialog(const QString& question, const QString& text, std
         config.pszWindowTitle = L"Muxora";
         config.pszMainInstruction = question.c_str();
         config.pszContent = text.c_str();
+        config.pszVerificationText = more.empty() ? nullptr : more.c_str();
         config.cButtons = ARRAYSIZE(buttons);
         config.pButtons = buttons;
         config.nDefaultButton = IDCANCEL; // It may come up while the user types.
@@ -51,11 +53,12 @@ ApprovalDialog::ApprovalDialog(const QString& question, const QString& text, std
             return S_OK;
         };
         int button = IDCANCEL;
-        if (const HRESULT result = TaskDialogIndirect(&config, &button, nullptr, nullptr); FAILED(result))
+        BOOL ticked = FALSE;
+        if (const HRESULT result = TaskDialogIndirect(&config, &button, nullptr, &ticked); FAILED(result))
             qWarning("Could not ask the user: %08lx", result);
-        QMetaObject::invokeMethod(qApp, [later, answered, allowed = button == IDYES] {
+        QMetaObject::invokeMethod(qApp, [later, answered, allowed = button == IDYES, ticked = ticked != FALSE] {
             if (!later.expired())
-                answered(allowed);
+                answered(allowed, ticked);
         }, Qt::QueuedConnection);
     });
 }

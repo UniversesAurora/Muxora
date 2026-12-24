@@ -137,17 +137,17 @@ private:
         dialog_ = std::make_unique<ApprovalDialog>(
             request.wish.forServer ? QCoreApplication::translate("Muxora", "Allow a server to use the key “%1”?").arg(name)
                                    : QCoreApplication::translate("Muxora", "Allow %1 to use the key “%2”?").arg(program, name),
-            text.join(u"\n\n"_s), [this](bool allowed) { answered(allowed); });
+            text.join(u"\n\n"_s), approvals_.offer(request.use()), [this](bool allowed, bool allPrograms) { answered(allowed, allPrograms); });
     }
 
-    void answered(bool allowed)
+    void answered(bool allowed, bool allPrograms)
     {
         dialog_.reset();
         std::vector<Request> settled{waiting_.front()};
         waiting_.pop_front();
         const auto now = QDateTime::currentDateTimeUtc();
         if (allowed) {
-            approvals_.allow(settled.front().use(), now);
+            approvals_.allow(settled.front().use(), now, allPrograms);
             sign(settled.front());
             // The others that this was about too.
             const auto rest = std::ranges::stable_partition(waiting_, [&](const Request& request) { return !approvals_.allows(request.use(), now); });

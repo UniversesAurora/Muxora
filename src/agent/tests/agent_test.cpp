@@ -244,6 +244,14 @@ private slots:
         QCOMPARE(letters(approvals), allowed);
         if (ask == "never"_L1)
             return;
+        // For all programs, only this key and no server.
+        QCOMPARE(approvals.offer(uses[0].second).isEmpty(), ask == "key"_L1 || ask == "always"_L1);
+        QVERIFY(approvals.offer(uses[3].second).isEmpty());
+        if (!approvals.offer(uses[0].second).isEmpty()) {
+            KeyApprovals all = approvals;
+            all.allow(uses[0].second, now, true);
+            QCOMPARE(letters(all), u"ab"_s);
+        }
         // A server is allowed by itself, for one connection.
         approvals.allow(uses[3].second, now);
         QCOMPARE(letters(approvals), allowed.isEmpty() ? QString() : allowed + u's');

@@ -10,7 +10,8 @@ namespace muxora {
 // goes away with this object, which then does not call `answered` any more.
 class ApprovalDialog {
 public:
-    ApprovalDialog(const QString& question, const QString& text, std::function<void(bool)> answered);
+    // `more` is a box to tick, unless it is empty.
+    ApprovalDialog(const QString& question, const QString& text, const QString& more, std::function<void(bool allowed, bool more)> answered);
     ~ApprovalDialog();
 
 private:

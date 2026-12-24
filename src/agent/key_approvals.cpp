@@ -45,14 +45,17 @@ bool KeyApprovals::allows(const Use& use, const QDateTime& now) const
 {
     if (!asks())
         return true;
-    const auto found = until_.constFind(nameOf(use));
-    return found != until_.cend() && (!found->isValid() || now < *found);
+    const auto allowed = [&](const QString& name) {
+        const auto found = until_.constFind(name);
+        return found != until_.cend() && (!found->isValid() || now < *found);
+    };
+    return allowed(nameOf(use)) || (offersAllPrograms(use) && allowed(use.key.toString()));
 }
 
-void KeyApprovals::allow(const Use& use, const QDateTime& now)
+void KeyApprovals::allow(const Use& use, const QDateTime& now, bool allPrograms)
 {
     using namespace std::chrono_literals;
-    if (const QString name = nameOf(use); !name.isEmpty())
+    if (const QString name = allPrograms ? use.key.toString() : nameOf(use); !name.isEmpty())
         until_[name] = duration_ == hours8 ? now.addDuration(8h) : duration_ == hours24 ? now.addDuration(24h) : QDateTime();
 }
 
@@ -62,18 +65,27 @@ void KeyApprovals::locked()
         until_.clear();
 }
 
+QString KeyApprovals::duration() const
+{
+    return duration_ == hours8 ? QCoreApplication::translate("Muxora", "for 8 hours")
+        : duration_ == hours24   ? QCoreApplication::translate("Muxora", "for 24 hours")
+        : duration_ == untilLock ? QCoreApplication::translate("Muxora", "until the screen is locked")
+                                 : QCoreApplication::translate("Muxora", "until you log out or shut down");
+}
+
 QString KeyApprovals::meaning(const Use& use) const
 {
     if (nameOf(use).isEmpty())
         return {};
-    const QString end = duration_ == hours8 ? QCoreApplication::translate("Muxora", "for 8 hours")
-        : duration_ == hours24              ? QCoreApplication::translate("Muxora", "for 24 hours")
-        : duration_ == untilLock            ? QCoreApplication::translate("Muxora", "until the screen is locked")
-                                            : QCoreApplication::translate("Muxora", "until you log out or shut down");
     const QString text = !use.connection.isEmpty() ? QCoreApplication::translate("Muxora", "If you allow it, you are not asked again about this server and this key %1, or until it disconnects.")
         : ask_ == forKey                           ? QCoreApplication::translate("Muxora", "If you allow it, you are not asked again about this key %1, whatever program uses it.")
                                                    : QCoreApplication::translate("Muxora", "If you allow it, you are not asked again about this program and this key %1.");
-    return text.arg(end);
+    return text.arg(duration());
+}
+
+QString KeyApprovals::offer(const Use& use) const
+{
+    return offersAllPrograms(use) ? QCoreApplication::translate("Muxora", "Allow all programs to use this key %1").arg(duration()) : QString();
 }
 
 } // namespace muxora

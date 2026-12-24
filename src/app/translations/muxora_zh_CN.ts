@@ -3312,6 +3312,10 @@ They are kept in %2</source>
         <translation>允许后，%1不再询问这个程序使用这把密钥。</translation>
     </message>
     <message>
+        <source>Allow all programs to use this key %1</source>
+        <translation>%1允许所有程序使用这把密钥</translation>
+    </message>
+    <message>
         <source>Allow</source>
         <translation>允许</translation>
     </message>

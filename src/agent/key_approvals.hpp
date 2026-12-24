@@ -26,14 +26,19 @@ public:
     void follow(const QJsonObject& settings);
     [[nodiscard]] bool asks() const { return ask_ != never; }
     [[nodiscard]] bool allows(const Use& use, const QDateTime& now) const;
-    void allow(const Use& use, const QDateTime& now);
+    void allow(const Use& use, const QDateTime& now, bool allPrograms = false);
     void locked();
     // What the user agrees to besides this one time.
     [[nodiscard]] QString meaning(const Use& use) const;
+    // What else to offer: the same for all programs. Empty where that is so
+    // already, or the user wants to be asked each time.
+    [[nodiscard]] QString offer(const Use& use) const;
 
 private:
     // Empty when it is to be asked again each time.
     [[nodiscard]] QString nameOf(const Use& use) const;
+    [[nodiscard]] bool offersAllPrograms(const Use& use) const { return ask_ == forApplication && use.connection.isEmpty(); }
+    [[nodiscard]] QString duration() const;
 
     QString ask_ = forApplication, duration_ = untilLock;
     QHash<QString, QDateTime> until_; // An invalid time: no such end.

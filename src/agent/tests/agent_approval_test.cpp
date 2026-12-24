@@ -88,6 +88,29 @@ private slots:
         QTRY_VERIFY(signedFor(*socket));
     }
 
+    void asksForEachProgram_data()
+    {
+        QTest::addColumn<bool>("ticked");
+        QTest::newRow("this program") << false;
+        QTest::newRow("all programs") << true;
+    }
+    void asksForEachProgram()
+    {
+        QFETCH(bool, ticked);
+        QProcess other;
+        other.start(QString::fromUtf8(OTHER_PROGRAM_PATH), {name_, QString::fromLatin1(request_.toHex())});
+        QTRY_VERIFY(dialog());
+        if (ticked)
+            SendMessageW(dialog(), TDM_CLICK_VERIFICATION, TRUE, FALSE);
+        answer(true);
+        QVERIFY(other.waitForFinished());
+        QCOMPARE(other.exitCode(), 14);
+        const auto socket = connected();
+        socket->write(request_);
+        QTRY_VERIFY(dialog() || signedFor(*socket));
+        QCOMPARE(signedFor(*socket), ticked);
+    }
+
     // Else the user answers a question that nobody has any more.
     void withdrawsTheQuestion()
     {

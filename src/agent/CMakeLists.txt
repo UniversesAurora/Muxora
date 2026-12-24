@@ -33,12 +33,15 @@ if(BUILD_TESTING)
     add_test(NAME muxora.agent COMMAND muxora-agent-test -o ${CMAKE_CURRENT_BINARY_DIR}/agent-results.txt,txt)
     set_tests_properties(muxora.agent PROPERTIES LABELS model)
 
+    qt_add_executable(muxora-agent-other-program WIN32 tests/other_program.cpp)
+    target_link_libraries(muxora-agent-other-program PRIVATE Qt6::Network)
     qt_add_executable(muxora-agent-approval-test tests/agent_approval_test.cpp)
     target_link_libraries(muxora-agent-approval-test PRIVATE MuxoraAgent Qt6::Network Qt6::Test WindowSystemTestEnvironment)
     set_target_properties(muxora-agent-approval-test PROPERTIES AUTOMOC ON)
     target_compile_options(muxora-agent-approval-test PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-    target_compile_definitions(muxora-agent-approval-test PRIVATE MUXORA_AGENT_PATH="$<TARGET_FILE:muxora-agent>")
-    add_dependencies(muxora-agent-approval-test muxora-agent)
+    target_compile_definitions(muxora-agent-approval-test PRIVATE MUXORA_AGENT_PATH="$<TARGET_FILE:muxora-agent>"
+        OTHER_PROGRAM_PATH="$<TARGET_FILE:muxora-agent-other-program>")
+    add_dependencies(muxora-agent-approval-test muxora-agent muxora-agent-other-program)
     muxora_deploy_ssh(muxora-agent-approval-test)
     window_system_add_desktop_test(muxora.agent-approval muxora-agent-approval-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/agent-approval-results.txt,txt)

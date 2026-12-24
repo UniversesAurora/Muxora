@@ -3319,6 +3319,10 @@ They are kept in %2</translation>
         <translation>If you allow it, you are not asked again about this program and this key %1.</translation>
     </message>
     <message>
+        <source>Allow all programs to use this key %1</source>
+        <translation>Allow all programs to use this key %1</translation>
+    </message>
+    <message>
         <source>Allow</source>
         <translation>Allow</translation>
     </message>
