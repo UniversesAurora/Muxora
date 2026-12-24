@@ -5,14 +5,12 @@
 #include "session_keys.hpp"
 #include "ssh_hosts.hpp"
 
-#include <QSet>
-
 namespace muxora {
 
 // The servers that the user can open, whoever defines them: sessions made
 // here, hosts of the OpenSSH configuration, and any address. Tabs, tunnels
-// and others keep a reference: "session:" with the ID, or what one types to
-// connect.
+// and others keep a reference, also over a restart: "session:" with the ID,
+// "host::" with what one types to connect to such a host, or an address.
 class SessionCatalog final : public QObject {
     Q_OBJECT
 
@@ -37,6 +35,8 @@ public:
     [[nodiscard]] QStringList problems() const;
 
     [[nodiscard]] static QString reference(const QString& sessionId);
+    // To a host of the OpenSSH configuration.
+    [[nodiscard]] static QString hostReference(const QString& host);
     // The ID in it; empty when it is not that of a session.
     [[nodiscard]] static QString sessionId(const QString& reference);
     [[nodiscard]] static bool isReference(const QString& text);
@@ -44,24 +44,20 @@ public:
     // it is neither.
     [[nodiscard]] QString referenceTo(const QString& text) const;
 
-    // Nothing for a session that is not there any more.
+    // Nothing for a session or a host that is not there any more: the name of
+    // the host could mean another server then.
     [[nodiscard]] std::optional<Server> find(const QString& reference) const;
-    // Whether what it names was deleted. A name could mean another server then.
-    [[nodiscard]] bool gone(const QString& reference) const;
 
 signals:
     void changed();
 
 private:
-    void remember();
-
     QString userDirectory_;
     QString sshDirectory_; // Of the OpenSSH configuration.
     AppSessionStore sessions_;
     SessionKeys keys_;
     SshHosts hosts_;
     HostSettings hostSettings_;
-    QSet<QString> seen_; // The hosts that were ever in the configuration.
 };
 
 } // namespace muxora

@@ -2036,6 +2036,10 @@ Closing ends these programs.</source>
         <translation>清除最近用过的服务器</translation>
     </message>
     <message>
+        <source>This host is not in the OpenSSH configuration any more.</source>
+        <translation>这台主机已不在 OpenSSH 配置里。</translation>
+    </message>
+    <message>
         <source>Connect to %1</source>
         <translation>连接 %1</translation>
     </message>

@@ -141,7 +141,7 @@ private slots:
         connect(u"0.15"_s);
         QCOMPARE(reference(), u"10.0.0.15"_s);
         connect(u"bo"_s);
-        QCOMPARE(reference(), u"box"_s);
+        QCOMPARE(reference(), SessionCatalog::hostReference(u"box"_s));
         QCOMPARE(ssh_->creationMenu().size(), 3);
         QCOMPARE(manager_->commands().find(ssh_->creationMenu().first())->title, u"Connect to box"_s);
 

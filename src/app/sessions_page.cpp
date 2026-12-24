@@ -94,7 +94,7 @@ void SessionsPage::read()
     group(u"SSH config"_s, [this] {
         for (const QString& host : catalog_.hosts().names()) {
             if (host.contains(filter_, Qt::CaseInsensitive))
-                rows_.append({.kind = Kind::Host, .name = host, .reference = host, .key = host});
+                rows_.append({.kind = Kind::Host, .name = host, .reference = SessionCatalog::hostReference(host), .key = host});
         }
     });
     endResetModel(); // The view chooses a line of its own.

@@ -254,7 +254,7 @@ QVariantList FilesSetup::places() const
     for (auto it = sessions.cbegin(); it != sessions.cend(); ++it)
         add(it->name, SessionCatalog::reference(it.key()));
     for (const QString& host : catalog.hosts().names())
-        add(host, host);
+        add(host, SessionCatalog::hostReference(host));
     return places;
 }
 

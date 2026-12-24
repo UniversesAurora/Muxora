@@ -11,7 +11,9 @@ using namespace Qt::StringLiterals;
 namespace muxora {
 namespace {
 
-const auto prefix = u"session:"_s; // No address: what follows is no port.
+// Neither is an address: what follows the first is no port.
+const auto prefix = u"session:"_s;
+const auto hostPrefix = u"host::"_s;
 
 } // namespace
 
@@ -24,17 +26,9 @@ SessionCatalog::SessionCatalog(const QString& userDirectory, const QString& sshD
     , hosts_(configFile(), managedConfigFile())
     , hostSettings_(userDirectory, hosts_)
 {
-    connect(&hosts_, &SshHosts::changed, this, &SessionCatalog::remember);
     connect(&hosts_, &SshHosts::changed, this, &SessionCatalog::changed);
     connect(&hostSettings_, &HostSettings::changed, this, &SessionCatalog::changed);
     connect(&sessions_, &AppSessionStore::changed, this, &SessionCatalog::changed);
-    remember();
-}
-
-void SessionCatalog::remember()
-{
-    for (const QString& host : hosts_.names())
-        seen_.insert(host);
 }
 
 QStringList SessionCatalog::problems() const
@@ -59,6 +53,11 @@ QString SessionCatalog::reference(const QString& sessionId)
     return prefix + sessionId;
 }
 
+QString SessionCatalog::hostReference(const QString& host)
+{
+    return hostPrefix + host;
+}
+
 QString SessionCatalog::sessionId(const QString& reference)
 {
     return reference.startsWith(prefix) ? reference.mid(prefix.size()) : QString();
@@ -66,7 +65,7 @@ QString SessionCatalog::sessionId(const QString& reference)
 
 bool SessionCatalog::isReference(const QString& text)
 {
-    return !sessionId(text).isEmpty() || SshTarget::parse(text);
+    return !sessionId(text).isEmpty() || SshTarget::parse(text.startsWith(hostPrefix) ? text.mid(hostPrefix.size()) : text);
 }
 
 QString SessionCatalog::referenceTo(const QString& text) const
@@ -76,7 +75,9 @@ QString SessionCatalog::referenceTo(const QString& text) const
             return reference(session.id);
     }
     const auto target = SshTarget::parse(text);
-    return target ? target->text() : QString();
+    if (!target)
+        return {};
+    return hosts_.names().contains(target->host) ? hostReference(target->text()) : target->text();
 }
 
 std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& reference) const
@@ -89,20 +90,16 @@ std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& refere
         server = {session->name, session->target, session->settings};
         server.target.options = session_options::lines(session->options);
     } else {
-        const auto target = SshTarget::parse(reference);
-        if (!target)
+        const bool isHost = reference.startsWith(hostPrefix);
+        const auto target = SshTarget::parse(isHost ? reference.mid(hostPrefix.size()) : reference);
+        // It may be in a file that cannot be read now.
+        if (!target || (isHost && !hosts_.names().contains(target->host) && hosts_.unreadable().isEmpty()))
             return {};
-        server = {reference, *target, hostSettings_.of(target->host)};
+        server = {target->text(), *target, hostSettings_.of(target->host)};
     }
     server.target.directory = sshDirectory_;
     server.target.userDirectory = userDirectory_;
     return server;
-}
-
-bool SessionCatalog::gone(const QString& reference) const
-{
-    const auto server = find(reference);
-    return !server || (sessionId(reference).isEmpty() && seen_.contains(server->target.host) && !hosts_.names().contains(server->target.host));
 }
 
 } // namespace muxora

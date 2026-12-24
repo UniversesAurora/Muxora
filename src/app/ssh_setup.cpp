@@ -220,9 +220,11 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         const auto server = catalog_.find(reference);
         if (!server) {
-            *error = SessionCatalog::sessionId(reference).isEmpty()
+            *error = !SessionCatalog::isReference(reference)
                 ? QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(reference)
-                : QCoreApplication::translate("Muxora", "This session was deleted.");
+                : !SessionCatalog::sessionId(reference).isEmpty()
+                ? QCoreApplication::translate("Muxora", "This session was deleted.")
+                : QCoreApplication::translate("Muxora", "This host is not in the OpenSSH configuration any more.");
             return nullptr;
         }
         host->clear();
@@ -277,7 +279,7 @@ void SshSetup::reportProblems()
     if (const QStringList problems = catalog_.problems(); !problems.isEmpty())
         windows_.setStatus(windows_.context().window, problems.join(u'\n'));
     for (const QString& host : catalog_.hosts().names())
-        terminals_.reportSettings(host, catalog_.find(host)->settings);
+        terminals_.reportSettings(host, catalog_.find(SessionCatalog::hostReference(host))->settings);
     for (const auto& session : catalog_.sessions().sessions())
         terminals_.reportSettings(session.name, session.settings);
 }
@@ -305,7 +307,7 @@ bool SshSetup::openTab(WindowId window, const QString& reference, const QString&
 QStringList SshSetup::recentServers() const
 {
     QStringList servers = recent_.references();
-    servers.removeIf([this](const QString& reference) { return catalog_.gone(reference); });
+    servers.removeIf([this](const QString& reference) { return !catalog_.find(reference); });
     return servers;
 }
 
@@ -412,7 +414,7 @@ void SshSetup::connectQuickly(WindowId window)
     for (const auto& session : catalog_.sessions().sessions())
         offer(SessionCatalog::reference(session.id));
     for (const QString& host : catalog_.hosts().names())
-        offer(host);
+        offer(SessionCatalog::hostReference(host));
     request.typed = [this, items = request.items](const QString& text) -> std::optional<PickRequest::Typed> {
         const QString reference = catalog_.referenceTo(text);
         if (reference.isEmpty())
@@ -433,7 +435,7 @@ void SshSetup::connectQuickly(WindowId window)
 
 bool SshSetup::mayRetry(const QString& reference, int attempt) const
 {
-    if (catalog_.gone(reference))
+    if (!catalog_.find(reference))
         return false;
     const auto [again, limit] = retries();
     return again && (limit == 0 || attempt <= limit);

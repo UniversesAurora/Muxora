@@ -2040,6 +2040,10 @@ Closing ends these programs.</translation>
         <translation>Forget the servers used last</translation>
     </message>
     <message>
+        <source>This host is not in the OpenSSH configuration any more.</source>
+        <translation>This host is not in the OpenSSH configuration any more.</translation>
+    </message>
+    <message>
         <source>Connect to %1</source>
         <translation>Connect to %1</translation>
     </message>

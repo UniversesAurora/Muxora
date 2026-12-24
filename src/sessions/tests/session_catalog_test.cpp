@@ -68,20 +68,23 @@ private slots:
         QVERIFY(catalog_->referenceTo(u"no address"_s).isEmpty());
     }
 
-    // Its name could mean another server then.
+    // Its name could mean another server then, also after a restart.
     void knowsWhatIsGone()
     {
         QVERIFY(catalog_->sessions().insert({{.id = u"one"_s, .name = u"Mine"_s, .target = {.host = u"mine"_s}}}, &error_));
         const QString mine = SessionCatalog::reference(u"one"_s);
-        QVERIFY(!catalog_->gone(mine));
-        QVERIFY(!catalog_->gone(u"box"_s));
-        QVERIFY(!catalog_->gone(u"never.listed"_s));
+        const QString box = catalog_->referenceTo(u"me@box"_s);
+        QCOMPARE(catalog_->find(box)->name, u"me@box"_s);
+        QVERIFY(SessionCatalog::isReference(box));
+        QVERIFY(catalog_->find(mine));
         QVERIFY(catalog_->sessions().remove(u"one"_s, &error_));
-        QVERIFY(catalog_->gone(mine));
         QVERIFY(!catalog_->find(mine));
         QVERIFY(configure("Host other\n"));
-        QTRY_VERIFY(catalog_->gone(u"box"_s));
-        QVERIFY(!catalog_->gone(u"never.listed"_s));
+        QTRY_VERIFY(!catalog_->find(box));
+        catalog_ = std::make_unique<SessionCatalog>(directory_->filePath(u"user"_s), directory_->path());
+        QVERIFY(!catalog_->find(box));
+        QVERIFY(!catalog_->find(mine));
+        QCOMPARE(catalog_->referenceTo(u"me@box"_s), u"me@box"_s); // By now an address.
     }
 
     // Those of the session come first, as with `ssh -o`.
