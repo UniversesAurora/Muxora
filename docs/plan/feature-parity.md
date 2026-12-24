@@ -4,7 +4,7 @@
 
 ## 1. 终端
 
-对标 Windows Terminal、iTerm2、Alacritty、WezTerm、kitty、Ghostty，以及带 SSH 的 Tabby、electerm、WindTerm。
+对标 Windows Terminal、iTerm2、Alacritty、WezTerm、kitty、Ghostty，以及带 SSH 的 Tabby、electerm。
 
 | 能力 | 方案要点 |
 | --- | --- |
