@@ -152,7 +152,7 @@ QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套
 | `terminal.on_output(pane, fn, { pattern })` | 有新输出时回调；给出 `pattern`（正则）时，只在新输出的行匹配时回调，匹配在 C++ 中完成，Lua 只处理命中的行。同一终端的输出按 100 ms 合并成一批 |
 | `terminal.on_command(pane, fn)` | Shell 集成（OSC 133）报告的命令结束：命令文字、退出码、耗时、输出范围 |
 | `terminal.on_title(pane, fn)`、`terminal.on_cwd(pane, fn)`、`terminal.on_bell(pane, fn)`、`terminal.on_exit(pane, fn)` | 标题、目录、响铃、进程退出 |
-| `terminal.expect(pane, pattern, timeout_ms)` | 等待写法：等到输出匹配或超时（用于登录脚本和自动化，阶段 7.6） |
+| `terminal.expect(pane, pattern, timeout_ms)` | 等待写法：等到输出匹配或超时（用于登录脚本和自动化） |
 
 数百个终端同时订阅时，回调频率按全局上限合并（默认每秒最多 200 批），超出时把多批合成一批并标记 `dropped_batches`，保证界面和终端处理不被脚本拖慢；脚本始终能通过 `terminal.text` 读到完整内容。
 

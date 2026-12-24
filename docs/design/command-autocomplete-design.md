@@ -1,6 +1,6 @@
 # 终端命令补全设计
 
-实现步骤见 [阶段 7.11](../plan/phase-7-terminal-and-sessions.md#711-终端命令补全)，在 SSH 终端（7.5、7.6）可用之后开始。
+实现步骤见 [阶段 7.11](../plan/phase-7-terminal-and-sessions.md#711-终端命令补全)。
 
 ## 1. 需求
 
