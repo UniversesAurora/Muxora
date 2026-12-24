@@ -2,7 +2,8 @@
 # and started; settings go where the system has them.
 [CmdletBinding()]
 param(
-    # Of the archive and of the directory in it. Muxora-<version>-windows-x64 when left out.
+    # Of the archive and of the directory in it. Muxora when left out: always the
+    # same, so that each one unpacks over the last.
     [ValidatePattern('^[^\\/:*?"<>|]+$')][string]$Name,
     # Where the archive goes, over one of the same name. out/dist when left out.
     [string]$OutputDirectory,
