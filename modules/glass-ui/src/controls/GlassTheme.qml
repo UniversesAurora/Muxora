@@ -50,6 +50,7 @@ QtObject {
     readonly property color inactiveSidebar: dark ? "#24262b" : "#f2f2f2"
     readonly property color card: ink(0.03)
     readonly property color rowSeparator: ink(0.05) // in a card
+    readonly property color stripe: ink(0.045) // every second row of a table
 
     readonly property color fill: ink(0.0756)         // buttons, segments
     readonly property color trackFill: ink(0.098)     // sliders, switches, check boxes

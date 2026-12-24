@@ -15,7 +15,7 @@ int main(int argc, char* argv[])
     options.setApplicationDescription("Shows every material and control of GlassUi.");
     options.addHelpOption();
     options.addOptions({
-        {"page", "The page to open: controls or materials.", "name", "controls"},
+        {"page", "The page to open: controls, materials or table.", "name", "controls"},
         {"open", "Opens a popup of the controls: menu, popover, alert, window-alert, sheet, combo, tooltip, window or window-menu.", "name"},
         {"dark", "Starts in dark mode."},
         {"tinted", "Starts with the glass at its most opaque."},

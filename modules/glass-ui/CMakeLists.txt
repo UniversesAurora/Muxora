@@ -71,6 +71,9 @@ set(controls
     src/controls/Symbol.qml
     src/controls/SymbolSet.qml
     src/controls/SymbolTile.qml
+    src/controls/Table.qml
+    src/controls/TableCell.qml
+    src/controls/TableColumn.qml
     src/controls/TextArea.qml
     src/controls/TextField.qml
     src/controls/TextMenu.qml

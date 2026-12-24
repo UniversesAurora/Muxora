@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: MIT
+import QtQuick
+
+// A column of a Table. Widths are in points of macOS.
+QtObject {
+    property string title
+    // What it shows: a role of the model or a key of its objects. It also
+    // names the column when the table is to be sorted by it.
+    property string role
+    property real width: 100
+    property real minimumWidth: 48
+    // Shares the room the others leave, in proportion to its width.
+    property bool fills: false
+    property bool shown: true
+    property bool sortable: true
+    // More than the text of the role: a TableCell.
+    property Component cell: null
+}

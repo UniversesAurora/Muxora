@@ -19,7 +19,7 @@ Window {
         anchors.fill: parent
         Loader {
             anchors.fill: parent
-            sourceComponent: root.page === "materials" ? materials : controls
+            sourceComponent: ({ materials: materials, table: table })[root.page] ?? controls
             Component {
                 id: materials
                 MaterialsPage {
@@ -27,6 +27,7 @@ Window {
                     opaqueness: GlassTheme.opaqueness
                 }
             }
+            Component { id: table; TablePage {} }
             Component {
                 id: controls
                 ControlsPage { open: root.open; onTop: root.onTop }
@@ -42,6 +43,7 @@ Window {
         buttonHeight: 32
         ToolButton { text: "Controls"; checked: root.page === "controls"; onClicked: root.page = "controls" }
         ToolButton { text: "Materials"; checked: root.page === "materials"; onClicked: root.page = "materials" }
+        ToolButton { text: "Table"; checked: root.page === "table"; onClicked: root.page = "table" }
         ToolButton { text: "Dark"; checked: GlassTheme.dark; separated: true; onClicked: GlassTheme.dark = !GlassTheme.dark }
         ToolButton {
             text: "Tinted"

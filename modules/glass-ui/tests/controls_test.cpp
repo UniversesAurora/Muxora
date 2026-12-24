@@ -57,11 +57,15 @@ private slots:
     void dragAfterClicksInARowGoesByWordsAndParagraphs_data();
     void dragAfterClicksInARowGoesByWordsAndParagraphs();
     void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
+    void tableSelectsActivatesAndSorts();
+    void linesOfTheTableChangeTheWidthsBesideThem();
 
 private:
     void load(const QByteArray& content);
     QObject* object(const char* name) const { return view_->rootObject()->findChild<QObject*>(QLatin1String(name)); }
     QQuickItem* item(const char* name) const { return qobject_cast<QQuickItem*>(object(name)); }
+    // Also what a Repeater made, which is no child object of anything here.
+    static QQuickItem* named(QQuickItem* root, const QString& name);
     // At a share of its width and half its height, in the window.
     static QPoint at(QQuickItem* item, double share)
     {
@@ -109,6 +113,14 @@ void ControlsTest::load(const QByteArray& content)
     root->setSize(view_->size());
     view_->setContent(QUrl(), nullptr, root);
     QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+}
+
+QQuickItem* ControlsTest::named(QQuickItem* root, const QString& name)
+{
+    if (root->objectName() == name) return root;
+    for (QQuickItem* child : root->childItems())
+        if (QQuickItem* found = named(child, name)) return found;
+    return nullptr;
 }
 
 QQuickItem* ControlsTest::showing(QQuickItem* root, const QString& text)
@@ -771,6 +783,83 @@ void ControlsTest::buttonWithAToolTipIsPressedByTheLeftButtonOnly()
     QCOMPARE(clicked.count(), 0);
     click(middle);
     QCOMPARE(clicked.count(), 1);
+}
+
+namespace {
+const QByteArray sampleTable = R"(
+    Table {
+        objectName: "table"
+        width: 420; height: 200
+        sortRole: "name"
+        property string log
+        columns: [
+            TableColumn { title: "Name"; role: "name"; width: 150; fills: true },
+            TableColumn { title: "Size"; role: "size"; width: 100; minimumWidth: 60 },
+            TableColumn { title: "Kind"; role: "kind"; width: 100; fills: true },
+            TableColumn { title: "Hidden"; role: "hidden"; shown: false }
+        ]
+        model: [{name: "a", size: 1, kind: "x"}, {name: "b", size: 2, kind: "y"}, {name: "c", size: 3, kind: "z"}]
+        onActivated: index => log += "open " + index + ";"
+        onSortRequested: (role, descending) => log += role + " " + descending + ";"
+    })";
+}
+
+void ControlsTest::tableSelectsActivatesAndSorts()
+{
+    load(sampleTable);
+    auto* table = item("table");
+    const auto log = [&] { return table->property("log").toString(); };
+    const auto current = [&] { return table->property("currentIndex").toInt(); };
+    QVERIFY(!showing(table, "Hidden"));
+    QCOMPARE(current(), -1);
+
+    click(at(showing(table, "b"), 0.5));
+    QCOMPARE(current(), 1);
+    QCOMPARE(log(), QString());
+    key(Qt::Key_Return);
+    key(Qt::Key_End);
+    QCOMPARE(current(), 2);
+    key(Qt::Key_Up);
+    key(Qt::Key_Up);
+    key(Qt::Key_Up);
+    QCOMPARE(current(), 0);
+    QTest::mouseDClick(view_.get(), Qt::LeftButton, {}, at(showing(table, "z"), 0.5));
+    QCOMPARE(log(), "open 1;open 2;");
+
+    // Its own column turns round, another one starts from the beginning.
+    table->setProperty("log", "");
+    click(at(showing(table, "Name"), 0.5));
+    click(at(showing(table, "Size"), 0.5));
+    QCOMPARE(log(), "name true;size false;");
+}
+
+void ControlsTest::linesOfTheTableChangeTheWidthsBesideThem()
+{
+    load(sampleTable);
+    auto* table = item("table");
+    const auto width = [&](const char* role) { return named(table, QStringLiteral("TableHeading/") + QLatin1String(role))->width(); };
+    const double all = width("name") + width("size") + width("kind");
+    QCOMPARE(all, 400);
+    const double kind = width("kind"), name = width("name");
+
+    const auto drag = [&](int by) {
+        const QPoint from = at(named(table, "TableLine/size"), 0.5);
+        press(from);
+        move(from + QPoint(by / 2, 0));
+        move(from + QPoint(by, 0));
+        release(from + QPoint(by, 0));
+    };
+    drag(-20);
+    QCOMPARE(width("name"), name - 20);
+    QCOMPARE(width("size"), 120);
+    QCOMPARE(width("kind"), kind);
+    drag(300);
+    QCOMPARE(width("size"), 60);
+    QCOMPARE(width("name") + width("size") + width("kind"), all);
+    // The room that comes or goes is for the columns that fill it.
+    table->setWidth(520);
+    QCOMPARE(width("size"), 60);
+    QCOMPARE(width("name") + width("size") + width("kind"), all + 100);
 }
 
 QTEST_MAIN(ControlsTest)
