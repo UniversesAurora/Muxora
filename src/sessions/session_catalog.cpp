@@ -17,6 +17,7 @@ const auto prefix = u"session:"_s; // No address: what follows is no port.
 
 SessionCatalog::SessionCatalog(const QString& userDirectory, const QString& sshDirectory, QObject* parent)
     : QObject(parent)
+    , userDirectory_(userDirectory)
     , sshDirectory_(sshDirectory)
     , sessions_(userDirectory)
     , hosts_((sshDirectory.isEmpty() ? SshConfig::userDirectory() : sshDirectory) + u"/config"_s)
@@ -93,6 +94,7 @@ std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& refere
         server = {reference, *target, hostSettings_.of(target->host)};
     }
     server.target.directory = sshDirectory_;
+    server.target.userDirectory = userDirectory_;
     return server;
 }
 

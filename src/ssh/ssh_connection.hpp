@@ -56,7 +56,9 @@ public:
 
     [[nodiscard]] const QString& name() const { return name_; }
     [[nodiscard]] const SshConfig& config() const { return config_; }
-    [[nodiscard]] const QStringList& keyFiles() const { return keyFiles_; } // To log in with.
+    // To log in with; or references to the vault in the directory below.
+    [[nodiscard]] const QStringList& keyFiles() const { return keyFiles_; }
+    [[nodiscard]] const QString& userDirectory() const { return userDirectory_; }
 
     // From any thread. It ends once nobody holds it, whoever still uses it.
     void add(std::shared_ptr<SshUser> user);
@@ -138,6 +140,7 @@ private:
     SshConfig config_;
     QStringList knownHosts_; // Files; new ones go into the first.
     QStringList keyFiles_;
+    QString userDirectory_;
     QString name_; // user@host, for questions and messages.
     std::shared_ptr<SshConnection> via_;
     std::optional<CommandSocket> command_; // Of ProxyCommand.

@@ -21,6 +21,7 @@ struct SshTarget {
     // Further directives, as in the configuration. They come before its own.
     QStringList options;
     QString directory; // Holds config, known_hosts and keys; empty: ~/.ssh.
+    QString userDirectory; // Of Muxora, with its KeyVault. Empty: without that.
 
     // "user@host:port", each but the host optional; IPv6 addresses with a
     // port in brackets. Empty when it is not that.

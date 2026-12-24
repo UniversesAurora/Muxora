@@ -2,11 +2,11 @@
 
 #include "ssh_connection.hpp"
 
+#include <memory>
+
 struct ssh_key_struct;
 
 namespace muxora {
-
-class PpkKey;
 
 // Proves to a server that is connected and trusted who the user is, in the
 // ways and the order that the configuration and the server allow.
@@ -19,11 +19,25 @@ public:
     [[nodiscard]] bool declined() const { return declined_; }
 
 private:
+    struct FreeKey {
+        void operator()(ssh_key_struct* key) const;
+    };
+    using Key = std::unique_ptr<ssh_key_struct, FreeKey>;
+    struct KeySource {
+        QString name; // For the user.
+        QString secret; // Names its passphrase.
+        Key publicKey; // Null when only the private one can tell.
+        // Null with this passphrase, but maybe not with another one.
+        std::function<Key(const QByteArray& passphrase, bool* hopeless)> read;
+    };
+
     int withAgent();
     int withKeyFiles();
-    int withKeyFile(const QString& file, const QString& certificateFile);
+    int withKey(const KeySource& source, const QString& certificateFile);
+    // Without a way to read it when it cannot be used.
+    KeySource open(const QString& file);
     // Asks for the passphrase if there is one. Null when it stays unknown.
-    ssh_key_struct* readKey(const QString& file, const PpkKey* ppk);
+    Key readKey(const KeySource& source);
     int withAnswers();
     int withPassword();
     std::optional<SshAnswer> ask(const SshQuestion& question);

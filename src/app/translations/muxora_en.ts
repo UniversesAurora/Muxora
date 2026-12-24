@@ -1884,6 +1884,10 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>%1 did not accept the login.</translation>
     </message>
     <message>
+        <source>A key that Muxora keeps cannot be used: %1</source>
+        <translation>A key that Muxora keeps cannot be used: %1</translation>
+    </message>
+    <message>
         <source>Passphrase of a private key</source>
         <translation>Passphrase of a private key</translation>
     </message>

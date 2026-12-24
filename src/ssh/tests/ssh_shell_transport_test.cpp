@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ssh/ssh_shell_transport.hpp"
+#include "keys/key_vault.hpp"
 #include "ssh_test_server.hpp"
 #include "x11/x11_server.hpp"
 
@@ -489,6 +490,26 @@ private slots:
         QTRY_VERIFY(client.output().contains("size"));
         QCOMPARE(client.questions().size(), 3);
         QVERIFY(client.questions().at(1).text.contains(u"id_ed25519"_s));
+    }
+
+    void usesAKeyThatMuxoraKeeps()
+    {
+        KeyVault vault(directory_->path());
+        const SshKey key = SshKey::generate(SshKey::Algorithm::Ed25519, u"me@laptop"_s, "opensesame");
+        QString error;
+        const QUuid id = vault.add(u"work"_s, key, &error);
+        QVERIFY2(!id.isNull(), qPrintable(error));
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = key.publicKey.text.section(u' ', 1).toLatin1();
+        serve(accepts);
+        configure("IdentityFile " + KeyVault::reference(QUuid::createUuid()).toUtf8() + "\nIdentityFile "
+                  + KeyVault::reference(id).toUtf8() + "\n");
+        SshTarget target = this->target();
+        target.userDirectory = directory_->path();
+        Client client(target, {yes, QStringList{u"opensesame"_s}});
+        QTRY_VERIFY2(client.output().contains("size"), client.output());
+        QCOMPARE(client.questions().at(1).text, u"work"_s);
+        QVERIFY(client.output().contains("cannot be used")); // The one that is not there.
     }
 
     void answersQuestionsOfTheServer()

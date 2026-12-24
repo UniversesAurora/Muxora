@@ -1,6 +1,7 @@
 #include "ssh_connection.hpp"
 
 #include "common/answer.hpp"
+#include "keys/key_vault.hpp"
 #include "local_socket.hpp"
 #include "ssh_bridge.hpp"
 #include "ssh_connections.hpp"
@@ -194,6 +195,7 @@ int SshConnection::wait(const std::function<int()>& call, int again, const std::
 void SshConnection::configure(const SshTarget& target, const Login& login)
 {
     name_ = config_.user() + u'@' + target.host;
+    userDirectory_ = target.userDirectory;
     for (const QString& file : config_.unreadable())
         login.notice(QCoreApplication::translate("Muxora", "This file could not be read: %1").arg(QDir::toNativeSeparators(file)));
 
@@ -237,8 +239,10 @@ void SshConnection::configure(const SshTarget& target, const Login& login)
     // For the keys of the agent, of which only these may be wanted.
     const bool only = config_.enabled("identitiesonly", false);
     ssh_options_set(session_, SSH_OPTIONS_IDENTITIES_ONLY, &only);
-    for (const QString& file : std::as_const(keyFiles_))
-        set(SSH_OPTIONS_ADD_IDENTITY, literal(file));
+    for (const QString& file : std::as_const(keyFiles_)) {
+        if (KeyVault::idIn(file).isNull())
+            set(SSH_OPTIONS_ADD_IDENTITY, literal(file));
+    }
     for (const QStringList& words : config_.lines("certificatefile"))
         set(SSH_OPTIONS_CERTIFICATE, literal(config_.expandPath(words.first())));
     if (const QString agent = agentAt(config_.value("identityagent")); !agent.isEmpty())
@@ -288,6 +292,7 @@ Socket SshConnection::connectSocket(const SshTarget& target, const Login& login,
         return {};
     }
     jump->directory = target.directory;
+    jump->userDirectory = target.userDirectory;
     jump->proxy = target.proxy;
     if (!servers.isEmpty())
         jump->jumps = servers;

@@ -15,6 +15,8 @@ using namespace Qt::StringLiterals;
 namespace muxora {
 namespace {
 
+const auto prefix = u"muxora-key:"_s;
+
 SshPublicKey publicKey(const QJsonObject& object)
 {
     return {object["publicKey"_L1].toString(), object["comment"_L1].toString()};
@@ -25,6 +27,16 @@ SshPublicKey publicKey(const QJsonObject& object)
 KeyVault::KeyVault(const QString& userDirectory)
     : directory_(userDirectory + u"/keys"_s)
 {
+}
+
+QString KeyVault::reference(const QUuid& id)
+{
+    return prefix + id.toString(QUuid::WithoutBraces);
+}
+
+QUuid KeyVault::idIn(const QString& reference)
+{
+    return reference.startsWith(prefix) ? QUuid::fromString(reference.sliced(prefix.size())) : QUuid();
 }
 
 QString KeyVault::path(const QUuid& id) const
@@ -86,7 +98,7 @@ QUuid KeyVault::add(const QString& name, const SshKey& key, QString* error)
     return written ? id : QUuid();
 }
 
-std::optional<SshKey> KeyVault::find(const QUuid& id, QString* error) const
+std::optional<SshKey> KeyVault::find(const QUuid& id, QString* error, QString* name) const
 {
     const QJsonObject object = read(id, error);
     if (object.isEmpty())
@@ -94,6 +106,8 @@ std::optional<SshKey> KeyVault::find(const QUuid& id, QString* error) const
     const QByteArray secret = unprotectForUser(QByteArray::fromBase64(object["privateKey"_L1].toString().toLatin1()), error);
     if (secret.isEmpty())
         return {};
+    if (name)
+        *name = object["name"_L1].toString();
     return SshKey{secret, publicKey(object)};
 }
 

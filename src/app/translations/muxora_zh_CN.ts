@@ -1880,6 +1880,10 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>%1 拒绝了登录。</translation>
     </message>
     <message>
+        <source>A key that Muxora keeps cannot be used: %1</source>
+        <translation>Muxora 保存的一把密钥用不了：%1</translation>
+    </message>
+    <message>
         <source>Passphrase of a private key</source>
         <translation>私钥的口令</translation>
     </message>

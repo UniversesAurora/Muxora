@@ -49,6 +49,7 @@ signals:
 private:
     void remember();
 
+    QString userDirectory_;
     QString sshDirectory_;
     AppSessionStore sessions_;
     SshHosts hosts_;

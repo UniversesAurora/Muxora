@@ -14,7 +14,7 @@ add_library(MuxoraSsh STATIC
     ssh_target.cpp ssh_target.hpp ssh_tunnel.cpp ssh_tunnel.hpp)
 target_compile_features(MuxoraSsh PUBLIC cxx_std_20)
 target_include_directories(MuxoraSsh PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(MuxoraSsh PUBLIC MuxoraFiles TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon MuxoraX11 Qt6::Network ssh OpenSSL::Crypto ws2_32)
+target_link_libraries(MuxoraSsh PUBLIC MuxoraFiles TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon MuxoraKeys MuxoraX11 Qt6::Network ssh OpenSSL::Crypto ws2_32)
 target_compile_definitions(MuxoraSsh PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
 
 if(MSVC)
