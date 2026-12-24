@@ -180,12 +180,6 @@ bool setTabIndicator(TabId tab, TabIndicator indicator, QString tooltip = {});
 
 **测试**：两个终端等着输入时按它，两个都停下，其他会话不受影响。
 
-### 7.10e tmux 选项
-
-会话选项“在 tmux 中运行”：连接后执行 `tmux new-session -A -s muxora-<标签 ID 短码>`；重连时重新接入；远端无 tmux 时提示并按普通 shell 打开。命令在会话设置中可见。
-
-**测试**：tmux 重新接入后远端进程仍在（测试服务上运行 `sleep` 并检查 PID）。
-
 ---
 
 ## 7.11 终端命令补全

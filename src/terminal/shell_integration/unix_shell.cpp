@@ -26,7 +26,7 @@ QString unixShellScript()
         .replace(u"@zshenv@\n"_s, file(u"zshenv"_s));
 }
 
-RemoteShell remoteShell(const QString& directory, bool asksForVariables)
+RemoteShell remoteShell(const RemoteShellOptions& options)
 {
     // Terminals ignore it, as it is no command they know.
     const auto mark = u"\\033]muxora\\033\\\\"_s;
@@ -35,8 +35,10 @@ RemoteShell remoteShell(const QString& directory, bool asksForVariables)
         const bool usable = std::ranges::none_of(text, [](QChar c) { return c.category() == QChar::Other_Control; });
         return u'\'' + (usable ? text.replace(u'\'', u"'\\''"_s) : QString()) + u'\'';
     };
-    QString script = file(u"remote.sh"_s).replace(u"@mark@"_s, mark).replace(u"@asks@"_s, asksForVariables ? u"1"_s : QString())
-                         .replace(u"@directory@"_s, quoted(directory)) + unixShellScript();
+    QString script = file(u"remote.sh"_s).replace(u"@mark@"_s, mark).replace(u"@asks@"_s, options.asksForVariables ? u"1"_s : QString())
+                         .replace(u"@session@"_s, quoted(options.tmuxSession)).replace(u"@missing@"_s, quoted(options.withoutTmux))
+                         .replace(u"@directory@"_s, quoted(options.directory)).replace(u"@reports@"_s, options.reports ? u"1"_s : QString())
+        + unixShellScript();
     // The server hands the command to the user's shell, whichever that is. So
     // it has nothing that shells read differently: as in kitty, characters
     // that are special in quotes are replaced by others until sh has it. Not

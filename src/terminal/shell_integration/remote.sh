@@ -35,4 +35,14 @@ fi
 case $TERM in
 xterm*|*256color) export COLORTERM="${COLORTERM:-truecolor}" ;; # Most servers do not let it through.
 esac
-MUXORA_DIRECTORY=@directory@
+muxora_directory=@directory@
+[ -z "$muxora_directory" ] || cd "$muxora_directory" 2>/dev/null
+if [ @session@ ]; then
+    # Where the shell of the user finds it, which on a Mac only a login shell does.
+    muxora_tmux=$("$SHELL" -l -c 'command -v tmux' 2>/dev/null </dev/null | tail -n 1)
+    if [ -x "$muxora_tmux" ]; then
+        exec "$muxora_tmux" new-session -A -s @session@
+    fi
+    printf '%s\r\n' @missing@
+fi
+[ "@reports@" ] || exec "${SHELL:-sh}" -l

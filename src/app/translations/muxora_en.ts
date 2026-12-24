@@ -1700,6 +1700,14 @@ Closing ends these programs.</translation>
         <translation>0 for no limit.</translation>
     </message>
     <message>
+        <source>Run terminals in tmux</source>
+        <translation>Run terminals in tmux</translation>
+    </message>
+    <message>
+        <source>Programs on the server then go on when the connection is lost or Muxora is closed, and the terminal comes back to them. Closing a terminal leaves them running too; leave the shell with “exit” to end them. The server needs tmux. The files beside a terminal do not follow the directory in tmux.</source>
+        <translation>Programs on the server then go on when the connection is lost or Muxora is closed, and the terminal comes back to them. Closing a terminal leaves them running too; leave the shell with “exit” to end them. The server needs tmux. The files beside a terminal do not follow the directory in tmux.</translation>
+    </message>
+    <message>
         <source>Command for files</source>
         <translation>Command for files</translation>
     </message>
@@ -1734,6 +1742,10 @@ Closing ends these programs.</translation>
     <message>
         <source>This session was deleted.</source>
         <translation>This session was deleted.</translation>
+    </message>
+    <message>
+        <source>There is no tmux on this server, so what runs here ends with the connection.</source>
+        <translation>There is no tmux on this server, so what runs here ends with the connection.</translation>
     </message>
     <message>
         <source>user@host:port, or the name of a session or of a host in the OpenSSH configuration</source>

@@ -1696,6 +1696,14 @@ Closing ends these programs.</source>
         <translation>0 表示不限。</translation>
     </message>
     <message>
+        <source>Run terminals in tmux</source>
+        <translation>终端在 tmux 里运行</translation>
+    </message>
+    <message>
+        <source>Programs on the server then go on when the connection is lost or Muxora is closed, and the terminal comes back to them. Closing a terminal leaves them running too; leave the shell with “exit” to end them. The server needs tmux. The files beside a terminal do not follow the directory in tmux.</source>
+        <translation>断线或关掉 Muxora 后，服务器上的程序继续运行，重新连接时接着用。关掉终端也不会结束它们，要在 shell 里输入 exit 才结束。服务器上要装有 tmux。用 tmux 时，终端旁边的文件不跟着目录走。</translation>
+    </message>
+    <message>
         <source>Command for files</source>
         <translation>文件服务的命令</translation>
     </message>
@@ -1730,6 +1738,10 @@ Closing ends these programs.</source>
     <message>
         <source>This session was deleted.</source>
         <translation>这个会话已经删除。</translation>
+    </message>
+    <message>
+        <source>There is no tmux on this server, so what runs here ends with the connection.</source>
+        <translation>这台服务器上没有 tmux，断开连接后，这里运行的程序会结束。</translation>
     </message>
     <message>
         <source>user@host:port, or the name of a session or of a host in the OpenSSH configuration</source>

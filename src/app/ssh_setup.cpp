@@ -30,6 +30,7 @@ const auto askForNewHosts = u"ssh.askForNewHosts"_s;
 const auto reconnect = u"ssh.reconnect.enabled"_s;
 const auto reconnectLimit = u"ssh.reconnect.limit"_s;
 const auto rememberField = u"remember"_s;
+const auto inTmux = u"ssh.tmux"_s;
 const auto sftpCommand = u"ssh.sftpCommand"_s;
 const auto display = u"x11.display"_s;
 const auto displayProgram = u"x11.program"_s;
@@ -58,6 +59,12 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = 0,
                   .minimum = 0,
                   .maximum = 9999});
+    settings.add({.category = category,
+                  .id = inTmux,
+                  .title = QCoreApplication::translate("Muxora", "Run terminals in tmux"),
+                  .description = QCoreApplication::translate("Muxora", "Programs on the server then go on when the connection is lost or Muxora is closed, and the terminal comes back to them. Closing a terminal leaves them running too; leave the shell with “exit” to end them. The server needs tmux. The files beside a terminal do not follow the directory in tmux."),
+                  .defaultValue = false,
+                  .perContent = true});
     settings.add({.category = category,
                   .id = sftpCommand,
                   .title = QCoreApplication::translate("Muxora", "Command for files"),
@@ -177,9 +184,15 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         host->clear();
         *use = tunnels_.terminalOpens(reference);
         SshShellCommand command{.terminal = terminals_.terminalType(server->settings).toUtf8()};
-        if (terminals_.integratesShells(server->settings)) {
+        const bool reports = terminals_.integratesShells(server->settings);
+        const bool lasts = windows_.settings().value(inTmux, server->settings).toBool();
+        if (reports || lasts) {
             command.asks = tunnels_.lendsTo(reference);
-            const RemoteShell shell = remoteShell(windows_.paneOptions(pane).state.value(TerminalSetup::directoryKey).toString(), command.asks);
+            const RemoteShell shell = remoteShell({.directory = windows_.paneOptions(pane).state.value(TerminalSetup::directoryKey).toString(),
+                                                   .asksForVariables = command.asks,
+                                                   .reports = reports,
+                                                   .tmuxSession = lasts ? u"muxora-"_s + pane.toString(QUuid::WithoutBraces).first(8) : QString(),
+                                                   .withoutTmux = QCoreApplication::translate("Muxora", "There is no tmux on this server, so what runs here ends with the connection.")});
             command.command = shell.command;
             command.mark = shell.mark;
         }

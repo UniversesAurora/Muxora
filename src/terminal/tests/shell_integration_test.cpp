@@ -130,7 +130,7 @@ private slots:
         write(u".bash_logout"_s, "echo bye > ~/left\n");
 
         // After what a file that the shell reads for commands may write.
-        const RemoteShell shell = remoteShell(there, true);
+        const RemoteShell shell = remoteShell({.directory = there, .asksForVariables = true});
         LocalProgram program{QProcess::splitCommand(bash->commandLine).first(), home.path()};
         program.commandLine = u'"' + program.commandLine + u"\" -c \"eval \\\"$COMMAND\\\"\""_s;
         program.environment.insert(u"COMMAND"_s, u"echo noise; "_s + QString::fromUtf8(shell.command));
@@ -163,6 +163,47 @@ private slots:
         transport->write("logout\r"); // Which only a login shell knows.
         QTRY_VERIFY(ended);
         QVERIFY(QFile::exists(home.filePath(u"left"_s)));
+    }
+
+    void runsInTmux_data()
+    {
+        QTest::addColumn<bool>("there");
+        QTest::newRow("there") << true;
+        QTest::newRow("missing") << false;
+    }
+    // One that only says what it is told, and that only a login shell finds.
+    void runsInTmux()
+    {
+        QFETCH(bool, there);
+        const auto profiles = detectProfiles(SystemProbe());
+        const auto bash = std::ranges::find(profiles, u"git-bash"_s, &TerminalProfile::id);
+        if (bash == profiles.end())
+            QSKIP("Git Bash is not installed here.");
+        const QTemporaryDir home;
+        QVERIFY(QDir(home.path()).mkpath(u"tools"_s) && QDir(home.path()).mkpath(u"work"_s));
+        const auto write = [&home](const QString& name, const QByteArray& text) {
+            QFile file(home.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) > 0);
+        };
+        write(u".bash_profile"_s, "PATH=~/tools:/usr/bin\necho hello\n");
+        if (there)
+            write(u"tools/tmux"_s, "#!/bin/sh\necho \"[$* in ${PWD##*/}]\"\n");
+
+        const RemoteShell shell = remoteShell({.directory = home.filePath(u"work"_s), .reports = false,
+                                               .tmuxSession = u"muxora-1"_s, .withoutTmux = u"It's not there!"_s});
+        QProcess process;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(u"SHELL"_s, u"/usr/bin/bash"_s);
+        environment.insert(u"HOME"_s, home.path());
+        process.setProcessEnvironment(environment);
+        process.start(QProcess::splitCommand(bash->commandLine).first(), {u"-c"_s, u"eval \"$0\""_s, QString::fromUtf8(shell.command)});
+        process.write("echo \"<${PWD##*/}>\"\n"); // For the shell, if there is one.
+        process.closeWriteChannel();
+        QVERIFY(process.waitForFinished());
+        const QByteArray output = process.readAllStandardOutput();
+        QCOMPARE(output.contains("[new-session -A -s muxora-1 in work]"), there);
+        QCOMPARE(output.contains("It's not there!"), !there);
+        QCOMPARE(output.contains("<work>"), !there);
     }
 
     void leavesOtherProgramsAlone_data()
