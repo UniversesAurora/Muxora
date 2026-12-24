@@ -17,9 +17,8 @@
 
 按顺序：
 
-1. SSH 一次做完整：[7.4、7.5、7.8](plan/phase-7-terminal-and-sessions.md) 里不是界面的部分；[1.8](plan/phase-1-layout-performance.md#18-启动时恢复会话对象界面按需创建) 让会话不依赖界面，恢复会话（7.10）和 9.6 都要它
-2. 终端其余功能：7.12、7.9 和 [功能对照 §1](plan/feature-parity.md#1-终端) 里还没有的，7.11 补全的数据来源
-3. [2.1](plan/phase-2-themes.md) 颜色注册表；[4.1、4.5](plan/phase-4-settings.md) 设置的其余类型和 Lua 声明；[9.0、9.1](plan/phase-9-lua-extension-api.md)、[5.1 的运行结果信号、5.4](plan/phase-5-lua-tools.md)；[6.2 → 6.6](plan/phase-6-engineering.md)
+1. 终端其余功能：7.12、7.9 和 [功能对照 §1](plan/feature-parity.md#1-终端) 里还没有的，7.11 补全的数据来源
+2. [2.1](plan/phase-2-themes.md) 颜色注册表；[4.1、4.5](plan/phase-4-settings.md) 设置的其余类型和 Lua 声明；[9.0、9.1](plan/phase-9-lua-extension-api.md)、[5.1 的运行结果信号、5.4](plan/phase-5-lua-tools.md)；[6.2 → 6.6](plan/phase-6-engineering.md)
 
 **等新界面再做**：2.2 → 2.9、3.4、3.8、3.9、4.3、4.4、4.6、4.7、5.2、5.3、5.5 → 5.7、7.7 的面板、7.11 的弹出列表、阶段 8、9.2 → 9.4。没列到的（6.7、6.8、9.5 → 9.7）排在它们依赖的步骤之后。
 
@@ -34,6 +33,7 @@
   - 智能卡继续走代理。
   - Kerberos 等有人要再做：PuTTY 和 WinSCP 用 Windows 自带的 SSPI，libssh 在 Windows 上要另装 MIT Kerberos。
   - 按主机登录不做：客户端要能读本机的主机私钥，个人电脑上用不到。
+- **决定**：[1.8 界面按需创建](plan/phase-1-layout-performance.md#18-启动时恢复会话对象界面按需创建) 建议取消。它是为了省内存，但实测一个终端的界面项只占约 8 KB、创建不到 0.3 毫秒；占内存的是历史，安静的终端已经会压缩它（1 万行从 20 MB 降到 1 MB 多）。恢复后所有连接都在，现在就做到了。改它要动恢复布局的整个流程，不值得。
 - **确认**：[8.10 尺寸规格统一](plan/phase-8-ui-quality.md#810-尺寸规格统一)。
 
 ## 已知问题

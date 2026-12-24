@@ -98,7 +98,7 @@ Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；
 
 设计见 [启动时恢复会话设计](../design/session-restore-design.md)。要点：恢复的是布局、连接目标、终端历史和工作目录；连接**重新建立**；会话对象在启动时为全部标签创建，界面控件按需创建（[1.8](phase-1-layout-performance.md#18-启动时恢复会话对象界面按需创建)）。
 
-设置、排队和按次序启动已经有了（`src/app/session_restore.cpp`），但会话还是跟着界面项一起建，等 1.8 分开；连接状态显示在标签上是 [8.18](phase-8-ui-quality.md#818-窗格活动的显示)。
+设置、排队和按次序启动已经有了（`src/app/session_restore.cpp`）；连接状态显示在标签上是 [8.18](phase-8-ui-quality.md#818-窗格活动的显示)。
 
 ### 7.10c 全部跳过
 
