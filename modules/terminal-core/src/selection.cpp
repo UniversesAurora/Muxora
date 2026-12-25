@@ -7,7 +7,7 @@
 namespace terminal_core::detail {
 namespace {
 
-GhosttyPointCoordinate cellAt(const Size& size, QPointF position)
+GhosttyPointCoordinate shownCellAt(const Size& size, QPointF position)
 {
     const int column = std::clamp(int(position.x() / size.cellWidth), 0, size.columns - 1);
     const int row = std::clamp(int(position.y() / size.cellHeight), 0, size.rows - 1);
@@ -77,7 +77,7 @@ int Selection::scrollDirection() const
 
 void Selection::scroll(const Size& size, QPointF position, bool rectangle)
 {
-    const GhosttyPointCoordinate cell = cellAt(size, position);
+    const GhosttyPointCoordinate cell = shownCellAt(size, position);
     const GhosttySurfacePosition surface{position.x(), position.y()};
     const GhosttySelectionGestureGeometry geometry{uint32_t(size.columns), uint32_t(size.cellWidth), 0,
                                                    uint32_t(size.rows * size.cellHeight)};
@@ -97,17 +97,9 @@ void Selection::selectAll()
 
 bool Selection::selectOutput()
 {
-    uint16_t row = 0;
-    size_t history = 0;
-    ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &row);
-    ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SCROLLBACK_ROWS, &history);
-    for (qint64 y = qint64(history) + row; y >= 0; --y) {
-        GhosttyPoint point{};
-        point.tag = GHOSTTY_POINT_TAG_SCREEN;
-        point.value.coordinate = {0, uint32_t(y)};
-        GhosttyGridRef cell{};
+    for (qint64 row = cursorRow(terminal_); row >= 0; --row) {
+        const GhosttyGridRef cell = cellAt(terminal_, 0, row);
         GhosttySelection selection{};
-        ghostty_terminal_grid_ref(terminal_, point, &cell);
         if (ghostty_terminal_select_output(terminal_, &cell, &selection) == GHOSTTY_SUCCESS) {
             ghostty_terminal_set(terminal_, GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
             return true;
@@ -139,7 +131,7 @@ void Selection::setPosition(GhosttySelectionGestureEvent event, const Size& size
 {
     GhosttyPoint point{};
     point.tag = GHOSTTY_POINT_TAG_VIEWPORT;
-    point.value.coordinate = cellAt(size, position);
+    point.value.coordinate = shownCellAt(size, position);
     GhosttyGridRef cell{};
     ghostty_terminal_grid_ref(terminal_, point, &cell);
     const GhosttySurfacePosition surface{position.x(), position.y()};

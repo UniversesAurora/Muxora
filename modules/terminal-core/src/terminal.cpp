@@ -1,7 +1,7 @@
 #include <terminal_core/terminal.hpp>
 
 #include "frame_reader.hpp"
-#include "handles.hpp"
+#include "grid.hpp"
 #include "highlighter.hpp"
 #include "input_encoder.hpp"
 #include "line_reader.hpp"
@@ -38,14 +38,6 @@ GhosttyString borrowed(QByteArrayView bytes)
 GhosttyColorRgb color(Rgb rgb)
 {
     return {uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb)};
-}
-
-template <typename T>
-T get(GhosttyTerminal terminal, GhosttyTerminalData data)
-{
-    T value{};
-    ghostty_terminal_get(terminal, data, &value);
-    return value;
 }
 
 // Callbacks and strings are passed as themselves, everything else by address.
@@ -537,12 +529,8 @@ QByteArray Terminal::styledText(qint64 rows) const
         return {};
     GhosttyPointCoordinate end{};
     ghostty_terminal_point_from_grid_ref(d->terminal.get(), &last.end, GHOSTTY_POINT_TAG_SCREEN, &end);
-    if (end.y >= rows) {
-        GhosttyPoint first{};
-        first.tag = GHOSTTY_POINT_TAG_SCREEN;
-        first.value.coordinate = {0, uint32_t(end.y - rows + 1)};
-        ghostty_terminal_grid_ref(d->terminal.get(), first, &last.start);
-    }
+    if (end.y >= rows)
+        last.start = cellAt(d->terminal.get(), 0, end.y - rows + 1);
     return styledTextOf(d->terminal.get(), last);
 }
 
@@ -589,7 +577,7 @@ bool Terminal::selectMatch(bool newer)
     const auto row = d->search ? d->search->select(newer) : std::nullopt;
     if (!row)
         return false;
-    const auto shown = qint64(get<GhosttyTerminalScrollbar>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_SCROLLBAR).offset);
+    const auto shown = shownRow(d->terminal.get());
     if (*row < shown || *row >= shown + d->size.rows)
         scrollToRow(std::max(qint64(0), *row - d->size.rows / 2));
     return true;

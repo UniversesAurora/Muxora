@@ -1,6 +1,6 @@
 #pragma once
 
-#include "handles.hpp"
+#include "grid.hpp"
 
 #include <terminal_core/terminal.hpp>
 
@@ -44,7 +44,6 @@ private:
     void lookBack();
     [[nodiscard]] bool complete() const { return !screenChanged_ && end_ == settled_ && begin_ == gone_; }
     void look(qint64 firstRow, qint64 endRow, std::deque<Found>& found, bool before);
-    [[nodiscard]] bool wraps(qint64 row) const;
     // Of the line that the row belongs to.
     [[nodiscard]] qint64 firstRowOf(qint64 row, qint64 limit) const;
     [[nodiscard]] qsizetype count() const { return qsizetype(history_.size() + screen_.size()); }
@@ -63,10 +62,9 @@ private:
     qint64 gone_ = 0;  // Rows that the history has dropped.
     bool screenChanged_ = true;
     // On the last row of the history, to see how many it drops.
-    using Tracked = UniqueHandle<GhosttyTrackedGridRef, ghostty_tracked_grid_ref_free>;
-    Tracked anchor_;
+    TrackedCell anchor_;
     qint64 anchorRow_ = -1;
-    Tracked selection_; // Where the match begins that was gone to.
+    TrackedCell selection_; // Where the match begins that was gone to.
 };
 
 // Rows of frames with their matches. Like the frames themselves, it keeps the

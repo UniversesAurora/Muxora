@@ -1,6 +1,6 @@
 #pragma once
 
-#include "handles.hpp"
+#include "grid.hpp"
 
 #include <QByteArray>
 #include <QByteArrayView>
@@ -32,10 +32,8 @@ public:
     [[nodiscard]] QString unfinished() const;
 
 private:
-    [[nodiscard]] qint64 cursorRow() const;
     [[nodiscard]] qint64 next() const;
     void setNext(qint64 row);
-    [[nodiscard]] bool wraps(qint64 row) const;
     [[nodiscard]] QString text(qint64 firstRow, qint64 lastRow) const;
 
     GhosttyTerminal terminal_;
@@ -43,7 +41,7 @@ private:
     enum class Sequence : quint8 { None, Escape, Control } sequence_ = Sequence::None;
     char parameter_ = 0; // Its last one.
     enum class Erased : quint8 { Nothing, Below, Screen, Everything } erased_ = Erased::Nothing;
-    UniqueHandle<GhosttyTrackedGridRef, ghostty_tracked_grid_ref_free> next_;
+    TrackedCell next_;
 };
 
 } // namespace terminal_core::detail

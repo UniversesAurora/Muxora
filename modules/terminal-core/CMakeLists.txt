@@ -19,6 +19,7 @@ add_library(TerminalCore STATIC
     include/terminal_core/terminal.hpp
     src/frame_reader.cpp
     src/frame_reader.hpp
+    src/grid.hpp
     src/handles.hpp
     src/highlighter.cpp
     src/highlighter.hpp
