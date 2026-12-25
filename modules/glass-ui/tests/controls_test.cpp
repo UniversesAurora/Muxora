@@ -390,6 +390,8 @@ void ControlsTest::submenuStaysWhileThePointerHeadsForIt()
     move(at(tall, 0.2));
     click(at(tall, 0.3));
     QTRY_VERIFY(object("tall")->property("opened").toBool());
+    // Its rows have their places from the next frame on.
+    QTRY_VERIFY(object("tall")->property("contentItem").value<QQuickItem*>()->height() > 0);
 
     // Slantwise to the submenu over the next item.
     move(at(tall, 0.3));
