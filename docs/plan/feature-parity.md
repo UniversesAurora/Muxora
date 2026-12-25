@@ -17,11 +17,11 @@
 | 完成通知 | 长命令结束（OSC 133 测得超过阈值）、OSC 9 / OSC 777 通知、OSC 9;4 进度（任务栏进度条）；窗口不在前台时发系统通知。设计见 [窗格活动](../design/pane-activity-design.md) |
 | 触发器 | 参照 iTerm2：正则匹配输出后高亮、通知、输入文字、执行命令，见 [设计](../design/local-terminal-design.md#10-触发器和登录脚本) |
 | 搜索 | 回滚内搜索，支持正则、大小写；结果高亮；与 Normal／Visual 模式（[设计](../design/terminal-mark-mode-design.md)）共用 |
-| 图形 | Kitty 图片协议，见 [设计](../design/local-terminal-design.md#16-显示图片)；Sixel 不在 Ghostty 支持范围，见 V0 设计 |
+| 图形 | Kitty 图片协议，见 [设计](../design/local-terminal-design.md#16-显示图片)；Sixel 和 iTerm2 图片见 [7.9](phase-7-terminal-and-sessions.md#sixel-和-iterm2-图片) |
 | 会话日志 | 按会话写日志文件，可选时间戳与纯文本／原始字节，见 [设计](../design/local-terminal-design.md#9-日志和保存文字) |
 | 广播输入 | 几个终端同时输入，见 [设计](../design/local-terminal-design.md#11-同时输入) |
 | 外观 | [配色方案和光标样式](../design/local-terminal-design.md#颜色和光标)；背景透明、亚克力（DWM）、背景图；光标样式；铃声（视觉、声音、任务栏闪烁） |
-| 下拉终端 | 全局热键呼出的下拉窗口（Windows Terminal 的 Quake 模式），复用轻量窗口 |
+| 下拉终端 | 全局热键呼出的下拉窗口，复用轻量窗口，见 [7.9](phase-7-terminal-and-sessions.md#下拉终端) |
 | XMODEM、YMODEM、ZMODEM | `rz`、`sz`（Xshell、MobaXterm、Tabby 都支持）和给设备刷固件（Tera Term、electerm），见 [设计](../design/local-terminal-design.md#15-在终端里传文件) |
 | 性能 | 以 vtebench 和 alacritty 的 benchmark 为基准；解析不占 GUI 线程，按帧合并绘制 |
 

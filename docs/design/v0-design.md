@@ -429,12 +429,10 @@ TERM 是应用读取的能力声明，不是关闭 Ghostty 现代解析能力的
 | OSC 7 当前目录 | 用于文件面板跟随，不依赖 Ghostty 专用 TERM。 |
 | OSC 52 剪贴板 | 程序不能读剪贴板。写入只接受正有键盘焦点的那个终端的请求，这样后台的程序或服务器换不掉用户在别处复制的内容。 |
 | Kitty 图片协议 | 支持，见 [本地终端设计 §16](local-terminal-design.md#16-显示图片)。 |
-| Sixel、iTerm2 图片协议 | 当前 Ghostty 方案存在缺口，不列为 V0 已支持能力。 |
+| Sixel、iTerm2 图片协议 | 终端核心不支持，由我们截出序列、另接解码器，见 [阶段 7.9](../plan/phase-7-terminal-and-sessions.md#sixel-和-iterm2-图片)。 |
 | 非 UTF-8 老编码 | 由用户给服务器选编码，不自动识别，见 [本地终端设计 §8](local-terminal-design.md#8-文字怎么显示)。 |
 
 Kitty 键盘协议有运行时查询和协商，不要求 TERM 必须叫 Ghostty。[键盘协议](https://sw.kovidgoyal.net/kitty/keyboard-protocol/)
-
-Ghostty 当前不支持 Sixel；iTerm2 文件图片序列的解析不等于图片显示实现。如果以后把这些协议列为必需项，应重新评估终端核心或寻找成熟扩展，不能靠改 TERM 解决。[Sixel 上游说明](https://github.com/ghostty-org/ghostty/discussions/2496)、[iTerm2 序列实现](https://github.com/ghostty-org/ghostty/blob/main/src/terminal/osc/parsers/iterm2.zig)
 
 ### 7.4 宿主适配不能遗漏的行为
 
@@ -780,7 +778,6 @@ X11 组件可以作为外部安装或单独可选包。VcXsrv、Cygwin runtime�
 ## 19. 本稿需要重点评审的选择
 
 - **兼容后端的适用范围与成本**：保留 libssh 主方案，验证哪些配置确实需要 OpenSSH。配置兼容 SFTP 可能增加一个小型辅助程序，要实测体积与管理成本，避免引入没有实际收益的实现分支。
-- **Ghostty 的协议缺口是否可接受**：日常现代终端作为目标，Sixel 和 iTerm2 图片目前没有覆盖。若图片协议全覆盖成为硬要求，需要重新评估核心。
 - **文件操作的默认布局**：本稿建议完整单栏文件标签 + 可切换双栏 + 终端侧栏，三者共享功能；是否默认打开终端侧栏可以在试用后调整。
 - **目录集成的体验**：可靠跟随需要 shell 报告，不能保证未配置的任意远端 shell 自动报告目录；需要决定首次启用的引导形式。
 - **窗口内部实现**：V0 自有模型及停靠实现，Qt 基础组件按需复用；重点验证复杂状态转换、真实拖拽、跨屏和资源释放，不为实现方便降低自由度。
