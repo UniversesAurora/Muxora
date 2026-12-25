@@ -1,16 +1,14 @@
 #include <QCoreApplication>
 #include <window_system/command_registry.hpp>
+#include "commands/command_steps.hpp"
 #include "commands/when_expression.hpp"
 #include <QMetaType>
 #include <QScopeGuard>
 #include <algorithm>
-
 #include <tuple>
+
 namespace window_system {
 namespace {
-constexpr int maximumCommandDepth = 16;
-constexpr int maximumCommandSteps = 256;
-
 bool normalizeBindings(QVector<CommandBinding>& bindings)
 {
     QVector<CommandBinding> normalized;
@@ -34,43 +32,6 @@ bool normalizeBindings(QVector<CommandBinding>& bindings)
         normalized.append(binding);
     }
     bindings = std::move(normalized);
-    return true;
-}
-
-struct CommandStep {
-    QString id;
-    QVariantMap args;
-};
-
-// Validate and bound the whole description before executing its first command.
-// Nested runCommands are flattened before execution and context resolution.
-bool parseSteps(const QVariantMap& args, QVector<CommandStep>& steps, int depth = 0)
-{
-    if (depth >= maximumCommandDepth || !args.contains(QStringLiteral("commands"))) return false;
-    const auto value = args.value(QStringLiteral("commands"));
-    if (value.metaType().id() != QMetaType::QVariantList && value.metaType().id() != QMetaType::QStringList) return false;
-    const auto entries = value.toList();
-    if (entries.isEmpty() || entries.size() > maximumCommandSteps) return false;
-    for (const auto& entry : entries) {
-        CommandStep step;
-        if (entry.metaType().id() == QMetaType::QString) step.id = entry.toString();
-        else if (entry.metaType().id() == QMetaType::QVariantMap) {
-            const auto object = entry.toMap();
-            if (object.value(QStringLiteral("command")).metaType().id() != QMetaType::QString) return false;
-            step.id = object.value(QStringLiteral("command")).toString();
-            if (object.contains(QStringLiteral("args"))) {
-                if (object.value(QStringLiteral("args")).metaType().id() != QMetaType::QVariantMap) return false;
-                step.args = object.value(QStringLiteral("args")).toMap();
-            }
-        } else return false;
-        if (step.id.trimmed().isEmpty()) return false;
-        if (step.id == QStringLiteral("runCommands")) {
-            if (!parseSteps(step.args, steps, depth + 1)) return false;
-        } else {
-            if (steps.size() >= maximumCommandSteps) return false;
-            steps.append(std::move(step));
-        }
-    }
     return true;
 }
 }
@@ -143,7 +104,7 @@ struct CommandRegistry::State {
         if (!alive) return false;
         if (id == QStringLiteral("runCommands")) {
             QVector<CommandStep> steps;
-            if (!parseSteps(context.args, steps) || steps.size() > maximumCommandSteps - call->steps) return false;
+            if (!parseCommandSteps(context.args, steps) || steps.size() > maximumCommandSteps - call->steps) return false;
             const auto resolve = compositeResolver;
             bool first = true;
             for (const auto& step : steps) {
@@ -202,13 +163,6 @@ bool CommandRegistry::remove(const QString& id)
 {
     if (id == QStringLiteral("runCommands")) return false;
     const auto state = state_;
-    // One that the user set back to a default is that default again: with its
-    // source it ranks as before, and as after the next start.
-    for (auto it = bindings.begin(); it != bindings.end(); ++it)
-        for (auto& binding : it.value())
-            for (const auto& usual : state->defaults.value(it.key()))
-                if (binding.source == BindingSource::User && std::tie(binding.sequence, binding.args, binding.when) == std::tie(usual.sequence, usual.args, usual.when))
-                    binding.source = usual.source;
     const auto found = state->indexById.constFind(id);
     if (found == state->indexById.cend()) return false;
     state->commands.removeAt(*found);
@@ -248,6 +202,13 @@ bool CommandRegistry::setBindingsBatch(QHash<QString, QVector<CommandBinding>> b
     const auto state = state_;
     for (auto it = bindings.begin(); it != bindings.end(); ++it)
         if (!state->find(it.key()) || !normalizeBindings(it.value())) return false;
+    // One that the user set back to a default is that default again: with its
+    // source it ranks as before, and as after the next start.
+    for (auto it = bindings.begin(); it != bindings.end(); ++it)
+        for (auto& binding : it.value())
+            for (const auto& usual : state->defaults.value(it.key()))
+                if (binding.source == BindingSource::User && std::tie(binding.sequence, binding.args, binding.when) == std::tie(usual.sequence, usual.args, usual.when))
+                    binding.source = usual.source;
     bool anyChanged = false;
     for (auto& command : state->commands) if (bindings.contains(command.id)) {
         const auto replacement = bindings.value(command.id);

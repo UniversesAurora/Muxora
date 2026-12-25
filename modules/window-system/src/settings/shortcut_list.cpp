@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "shortcut_list.hpp"
+#include "commands/command_steps.hpp"
 #include "commands/panel_rows.hpp"
 #include "localization/display_names.hpp"
 #include <QCoreApplication>
@@ -53,16 +54,12 @@ QString argumentProblem(const CommandRegistry& registry, const ShortcutDraft& dr
         arguments = document.object().toVariantMap();
     }
     if (draft.command != QStringLiteral("runCommands")) return {};
-    const auto steps = QJsonObject::fromVariantMap(arguments).value(QStringLiteral("commands")).toArray();
-    if (steps.isEmpty()) return QCoreApplication::translate("WindowSystem", "A command sequence requires a nonempty commands array and runs in order.");
-    for (const auto& step : steps) {
-        const auto object = step.toObject();
-        const auto id = step.isString() ? step.toString() : object.value(QStringLiteral("command")).toString();
-        if (!registry.find(id))
-            return QCoreApplication::translate("WindowSystem", "The command sequence contains an unknown or missing command ID: %1").arg(id);
-        if (const auto args = object.value(QStringLiteral("args")); !args.isUndefined() && !args.isObject())
-            return QCoreApplication::translate("WindowSystem", "Each command step's args must be a JSON object.");
-    }
+    QString problem;
+    QVector<CommandStep> steps;
+    if (!parseCommandSteps(arguments, steps, &problem)) return problem;
+    for (const auto& step : std::as_const(steps))
+        if (!registry.find(step.id))
+            return QCoreApplication::translate("WindowSystem", "The command sequence contains an unknown or missing command ID: %1").arg(step.id);
     return {};
 }
 

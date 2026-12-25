@@ -107,6 +107,9 @@ void ShortcutListTest::argumentsAreChecked_data()
     QTest::newRow("array") << draft << QStringLiteral("[]") << false;
     QTest::newRow("steps") << steps << QStringLiteral(R"({"commands": ["save", {"command": "split", "args": {"a": 1}}]})") << true;
     QTest::newRow("no steps") << steps << QString() << false;
+    QTest::newRow("sequence among the steps") << steps << QStringLiteral(R"({"commands": [{"command": "runCommands", "args": {"commands": ["save"]}}]})") << true;
+    QTest::newRow("sequence without steps") << steps << QStringLiteral(R"({"commands": ["runCommands"]})") << false;
+    QTest::newRow("unknown in a sequence") << steps << QStringLiteral(R"({"commands": [{"command": "runCommands", "args": {"commands": ["nothing"]}}]})") << false;
     QTest::newRow("empty steps") << steps << QStringLiteral(R"({"commands": []})") << false;
     QTest::newRow("unknown step") << steps << QStringLiteral(R"({"commands": ["missing.command"]})") << false;
     QTest::newRow("arguments of a step") << steps << QStringLiteral(R"({"commands": [{"command": "save", "args": []}]})") << false;
@@ -155,12 +158,12 @@ void ShortcutListTest::aDraftNeedsKeysAndTheBindingItBeganWith()
     QCOMPARE(checkShortcut(*registry_, edited).binding->source, BindingSource::Default);
     edited.sequence = QKeySequence("Ctrl+F9");
     QCOMPARE(checkShortcut(*registry_, edited).binding->source, BindingSource::User);
-    QVERIFY(registry_->setBindings("save", {{QKeySequence("Ctrl+F10")}}));
-    check = checkShortcut(*registry_, edited);
-    QVERIFY(!check.binding && !check.problem.isEmpty());
     // Edited back to it, it is the default again.
     QVERIFY(registry_->setBindings("save", {{QKeySequence("Ctrl+S"), {}, {}, BindingSource::User}}));
     QCOMPARE(registry_->bindings("save").first().source, BindingSource::Default);
+    QVERIFY(registry_->setBindings("save", {{QKeySequence("Ctrl+F10")}}));
+    check = checkShortcut(*registry_, edited);
+    QVERIFY(!check.binding && !check.problem.isEmpty());
 }
 
 QTEST_MAIN(ShortcutListTest)

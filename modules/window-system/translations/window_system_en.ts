@@ -1596,8 +1596,16 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>A command sequence requires a nonempty commands array and runs in order.</translation>
     </message>
     <message>
+        <source>The command sequences are nested too deeply.</source>
+        <translation>The command sequences are nested too deeply.</translation>
+    </message>
+    <message>
         <source>The command sequence contains an unknown or missing command ID: %1</source>
         <translation>The command sequence contains an unknown or missing command ID: %1</translation>
+    </message>
+    <message>
+        <source>A command sequence can have at most %1 steps.</source>
+        <translation>A command sequence can have at most %1 steps.</translation>
     </message>
     <message>
         <source>Each command step&apos;s args must be a JSON object.</source>

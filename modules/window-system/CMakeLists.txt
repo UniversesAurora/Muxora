@@ -82,6 +82,7 @@ add_library(WindowSystemCore STATIC
     src/commands/when_expression.cpp
     src/commands/menu_definition.cpp
     src/commands/menu_description.cpp
+    src/commands/command_steps.cpp
     src/commands/panel_rows.cpp
     src/commands/dialogs.cpp
     src/settings/settings_registry.cpp

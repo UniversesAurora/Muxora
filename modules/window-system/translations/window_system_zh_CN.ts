@@ -1590,8 +1590,16 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>组合命令需要非空的 commands 数组，按数组顺序执行。</translation>
     </message>
     <message>
+        <source>The command sequences are nested too deeply.</source>
+        <translation>命令序列嵌套得太深。</translation>
+    </message>
+    <message>
         <source>The command sequence contains an unknown or missing command ID: %1</source>
         <translation>组合命令包含未知或缺失的命令 ID：%1</translation>
+    </message>
+    <message>
+        <source>A command sequence can have at most %1 steps.</source>
+        <translation>一个命令序列最多 %1 步。</translation>
     </message>
     <message>
         <source>Each command step&apos;s args must be a JSON object.</source>
