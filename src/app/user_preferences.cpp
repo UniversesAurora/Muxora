@@ -262,12 +262,7 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
                     && (!rule.contains(QStringLiteral("when")) || binding.when == *when);
             }), values.end());
         } else {
-            CommandBinding binding{sequence, rule.value(QStringLiteral("args")).toObject().toVariantMap(), *when};
-            // Editing one of a command's bindings saves all of them, so a rule
-            // that repeats a default is still that default.
-            const auto defaults = commands.defaultBindings(command);
-            if (std::none_of(defaults.cbegin(), defaults.cend(), [&](const CommandBinding& item) { return sameBinding(item, binding); }))
-                binding.source = window_system::BindingSource::User;
+            const CommandBinding binding{sequence, rule.value(QStringLiteral("args")).toObject().toVariantMap(), *when, window_system::BindingSource::User};
             auto& values = bindings[command];
             if (std::none_of(values.cbegin(), values.cend(), [&binding](const CommandBinding& existing) { return sameBinding(existing, binding); }))
                 values.append(binding);
@@ -282,7 +277,8 @@ bool UserPreferences::loadKeybindings(window_system::CommandRegistry& commands)
     }
     userRules_ = rules;
     persistedRules_ = rules;
-    observedBindings_ = std::move(bindings);
+    observedBindings_.clear();
+    for (const auto& command : commands.commands()) observedBindings_.insert(command.id, command.bindings);
     keybindingsWritable_ = true;
     return true;
 }

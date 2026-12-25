@@ -5,6 +5,7 @@
 #include <QScopeGuard>
 #include <algorithm>
 
+#include <tuple>
 namespace window_system {
 namespace {
 constexpr int maximumCommandDepth = 16;
@@ -201,6 +202,13 @@ bool CommandRegistry::remove(const QString& id)
 {
     if (id == QStringLiteral("runCommands")) return false;
     const auto state = state_;
+    // One that the user set back to a default is that default again: with its
+    // source it ranks as before, and as after the next start.
+    for (auto it = bindings.begin(); it != bindings.end(); ++it)
+        for (auto& binding : it.value())
+            for (const auto& usual : state->defaults.value(it.key()))
+                if (binding.source == BindingSource::User && std::tie(binding.sequence, binding.args, binding.when) == std::tie(usual.sequence, usual.args, usual.when))
+                    binding.source = usual.source;
     const auto found = state->indexById.constFind(id);
     if (found == state->indexById.cend()) return false;
     state->commands.removeAt(*found);

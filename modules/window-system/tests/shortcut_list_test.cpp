@@ -158,6 +158,9 @@ void ShortcutListTest::aDraftNeedsKeysAndTheBindingItBeganWith()
     QVERIFY(registry_->setBindings("save", {{QKeySequence("Ctrl+F10")}}));
     check = checkShortcut(*registry_, edited);
     QVERIFY(!check.binding && !check.problem.isEmpty());
+    // Edited back to it, it is the default again.
+    QVERIFY(registry_->setBindings("save", {{QKeySequence("Ctrl+S"), {}, {}, BindingSource::User}}));
+    QCOMPARE(registry_->bindings("save").first().source, BindingSource::Default);
 }
 
 QTEST_MAIN(ShortcutListTest)
