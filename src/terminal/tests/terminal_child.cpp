@@ -46,13 +46,13 @@ int main(int argc, char** argv)
             for (int i = 0; i < std::atoi(argument.c_str()); ++i)
                 std::cout << "line " << i << "\n";
             std::cout << "printed" << std::endl;
-        } else if (command == "child") {
-            // argument: the program to start and leave running.
+        } else if (command == "child" || command == "suspended") {
+            // argument: the program to start and leave running, or not yet running.
             STARTUPINFOA startup{sizeof(startup)};
             PROCESS_INFORMATION started{};
             std::string commandLine = argument;
-            CreateProcessA(nullptr, commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup,
-                           &started);
+            CreateProcessA(nullptr, commandLine.data(), nullptr, nullptr, FALSE, command == "child" ? 0 : CREATE_SUSPENDED, nullptr,
+                           nullptr, &startup, &started);
             std::cout << "child=" << started.dwProcessId << ";" << std::endl;
         } else if (command == "image") {
             // One pixel over three rows.

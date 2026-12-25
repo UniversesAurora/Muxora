@@ -55,6 +55,20 @@ PTP_CALLBACK_ENVIRON ioThreads()
     return environment;
 }
 
+bool hasParent(DWORD process)
+{
+    const auto snapshot = ownFile(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+    PROCESSENTRY32W entry{sizeof(entry)};
+    QSet<DWORD> running;
+    DWORD parent = 0;
+    for (BOOL more = Process32FirstW(snapshot.get(), &entry); more; more = Process32NextW(snapshot.get(), &entry)) {
+        running << entry.th32ProcessID;
+        if (entry.th32ProcessID == process)
+            parent = entry.th32ParentProcessID;
+    }
+    return running.contains(parent);
+}
+
 QSet<DWORD> childrenOf(DWORD process)
 {
     const auto snapshot = ownFile(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
@@ -65,6 +79,25 @@ QSet<DWORD> childrenOf(DWORD process)
             children << entry.th32ProcessID;
     }
     return children;
+}
+
+bool isSuspended(DWORD process)
+{
+    const auto snapshot = ownFile(CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0));
+    THREADENTRY32 entry{sizeof(entry)};
+    for (BOOL more = Thread32First(snapshot.get(), &entry); more; more = Thread32Next(snapshot.get(), &entry)) {
+        if (entry.th32OwnerProcessID != process)
+            continue;
+        const UniqueHandle thread(OpenThread(THREAD_SUSPEND_RESUME, FALSE, entry.th32ThreadID));
+        if (!thread)
+            return false;
+        // Only this tells how often it was suspended before.
+        const DWORD before = SuspendThread(thread.get());
+        ResumeThread(thread.get());
+        if (before == 0 || before == DWORD(-1))
+            return false;
+    }
+    return true;
 }
 
 struct Pipe {
@@ -229,11 +262,6 @@ public:
 
     QStringList runningPrograms() const
     {
-        std::vector<char> memory(sizeof(JOBOBJECT_BASIC_PROCESS_ID_LIST) + 1024 * sizeof(ULONG_PTR));
-        auto* list = reinterpret_cast<JOBOBJECT_BASIC_PROCESS_ID_LIST*>(memory.data());
-        if (!QueryInformationJobObject(job_.get(), JobObjectBasicProcessIdList, list, DWORD(memory.size()), nullptr)
-            && GetLastError() != ERROR_MORE_DATA)
-            return {};
         const auto pathOf = [](DWORD id) {
             const UniqueHandle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id));
             wchar_t path[MAX_PATH * 4];
@@ -247,8 +275,7 @@ public:
         const QString starter = pathOf(processId_);
         const QSet<DWORD> started = childrenOf(processId_);
         QStringList programs;
-        for (DWORD i = 0; i < list->NumberOfProcessIdsInList; ++i) {
-            const auto id = DWORD(list->ProcessIdList[i]);
+        for (const DWORD id : processes()) {
             if (id == processId_)
                 continue;
             const QString path = pathOf(id);
@@ -262,10 +289,33 @@ public:
     }
 
 private:
+    // The program and all that it started, with or without a console.
+    std::vector<DWORD> processes() const
+    {
+        std::vector<char> memory(sizeof(JOBOBJECT_BASIC_PROCESS_ID_LIST) + 1024 * sizeof(ULONG_PTR));
+        auto* list = reinterpret_cast<JOBOBJECT_BASIC_PROCESS_ID_LIST*>(memory.data());
+        if (!QueryInformationJobObject(job_.get(), JobObjectBasicProcessIdList, list, DWORD(memory.size()), nullptr)
+            && GetLastError() != ERROR_MORE_DATA)
+            return {};
+        return {list->ProcessIdList, list->ProcessIdList + list->NumberOfProcessIdsInList};
+    }
+
+    // MSYS and Cygwin create programs suspended. When a shell of theirs is
+    // ended before it lets one go, nobody else will, and the console waits for
+    // that program for ever.
+    void endStrandedPrograms() const
+    {
+        for (const DWORD id : processes()) {
+            const UniqueHandle process(OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, id));
+            if (process && !hasParent(id) && isSuspended(id))
+                TerminateProcess(process.get(), 1);
+        }
+    }
+
     DWORD launch(const LocalProgram& program)
     {
-        // Only to know what runs in the terminal. It ends nothing: closing the
-        // console does that for the programs in it.
+        // Only to know what runs in the terminal. It ends nothing by itself:
+        // closing the console does that for the programs in it.
         job_.reset(CreateJobObjectW(nullptr, nullptr));
 
         SIZE_T size = 0;
@@ -345,6 +395,12 @@ private:
         // What the program still printed comes out before the pipe ends.
         self->closeConsole();
         self->finish();
+        // Usually nothing is left by now. What is may take the five seconds that
+        // Windows gives it, and then leave a program behind.
+        for (int i = 0; i < 100 && self->finished_ < 2; ++i) {
+            Sleep(100);
+            self->endStrandedPrograms();
+        }
     }
 
     // The program ended and its output was read: the second one to come here

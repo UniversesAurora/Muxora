@@ -130,6 +130,7 @@ private slots:
     void agreesOnRowsAfterResizing();
     void reportsExitAfterLastOutput();
     void endsProgramsInTheConsole();
+    void endsWithAProgramThatNeverRan();
     void namesRunningPrograms();
     void reportsFailureToStart();
     void isDestroyedDuringOutput();
@@ -250,6 +251,19 @@ void ConptyTransportTest::endsProgramsInTheConsole()
     QTRY_VERIFY(session.ended);
     QTRY_COMPARE(WaitForSingleObject(shell.get(), 0), WAIT_OBJECT_0);
     QTRY_COMPARE(WaitForSingleObject(started.get(), 0), WAIT_OBJECT_0);
+}
+
+// Git Bash creates programs suspended, and may be ended before it lets one go.
+void ConptyTransportTest::endsWithAProgramThatNeverRan()
+{
+    Session session({child});
+    session.type(u"suspended "_s + child + u" wait"_s);
+    QTRY_VERIFY(!session.answer(u"child"_s).isEmpty());
+    const auto stranded = openProcess(session.answer(u"child"_s).toLongLong());
+    QVERIFY(stranded);
+    session.transport->close();
+    QTRY_VERIFY(session.ended);
+    QCOMPARE(WaitForSingleObject(stranded.get(), 0), WAIT_OBJECT_0);
 }
 
 void ConptyTransportTest::namesRunningPrograms()
