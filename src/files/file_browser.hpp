@@ -113,6 +113,8 @@ private:
     void take(std::vector<Entry> entries, bool replaces);
     void found(const FilePath& folder);
     void arrange();
+    void rearrange(); // For what is shown and in which order; the files are the same.
+    void keepShownSelected();
     void tellSelection();
     [[nodiscard]] bool isFolder(const FileInfo& info) const;
     [[nodiscard]] int rowOf(const QByteArray& name) const;

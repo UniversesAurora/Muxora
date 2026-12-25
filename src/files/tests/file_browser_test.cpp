@@ -81,6 +81,27 @@ private slots:
         QCOMPARE(names(browser), u"file10 File9"_s);
     }
 
+    // What is current and selected is told again, as the rows are others.
+    void theSelectionFollowsTheFiles()
+    {
+        FileBrowser browser(place_, {});
+        QTRY_COMPARE(browser.rowCount(), 5);
+        browser.select(rowOf(browser, u"b"_s), FileBrowser::Only);
+        browser.select(rowOf(browser, u"File9"_s), FileBrowser::Toggle);
+        QSignalSpy told(&browser, &FileBrowser::selectionChanged);
+        browser.sortBy(FileBrowser::Name);
+        QCOMPARE(told.size(), 1);
+        QCOMPARE(browser.current(), rowOf(browser, u"File9"_s));
+        QCOMPARE(browser.selectedCount(), 2);
+        browser.setFilter(u"b"_s); // Nothing is done to those that are not seen.
+        QCOMPARE(told.size(), 2);
+        QCOMPARE(browser.current(), -1);
+        QCOMPARE(selected(browser), u"b"_s);
+        QCOMPARE(browser.selectedCount(), 1);
+        browser.setFilter({});
+        QCOMPARE(browser.selectedCount(), 1);
+    }
+
     void findsTheWayBack()
     {
         FileBrowser browser(place_, {});

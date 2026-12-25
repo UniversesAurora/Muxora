@@ -298,11 +298,9 @@ void FileBrowser::list(const FilePath& folder, bool keepsOld)
         tell([folders](FileBrowser& browser) {
             browser.listing_.reset();
             if (!folders.isEmpty()) {
-                browser.beginResetModel();
                 for (Entry& entry : browser.entries_)
                     entry.info.leadsToDirectory = folders.contains(entry.info.name);
-                browser.arrange();
-                browser.endResetModel();
+                browser.rearrange();
             }
             emit browser.stateChanged();
         });
@@ -327,7 +325,7 @@ void FileBrowser::found(const FilePath& folder)
         folder_ = way_[position_] = folder;
         emit folderChanged();
     }
-    selected_.removeIf([&](const QByteArray& name) { return rowOf(name) < 0; });
+    keepShownSelected();
     if (const int row = rowOf(std::exchange(selectNext_, {})); row >= 0)
         select(row, Only);
     else
@@ -357,36 +355,48 @@ void FileBrowser::arrange()
     }
 }
 
+void FileBrowser::rearrange()
+{
+    beginResetModel();
+    arrange();
+    endResetModel();
+    keepShownSelected();
+    emit viewChanged();
+    tellSelection(); // Also where the current one is now.
+}
+
+// Nothing may happen to files that the user does not see.
+void FileBrowser::keepShownSelected()
+{
+    QSet<QByteArray> kept;
+    for (const int entry : shown_) {
+        if (const QByteArray& name = entries_[size_t(entry)].info.name; selected_.contains(name))
+            kept << name;
+    }
+    selected_ = std::move(kept);
+}
+
 void FileBrowser::setFilter(const QString& filter)
 {
     if (filter_ == filter)
         return;
-    beginResetModel();
     filter_ = filter;
-    arrange();
-    endResetModel();
-    emit viewChanged();
+    rearrange();
 }
 
 void FileBrowser::setShowsHidden(bool shows)
 {
     if (showsHidden_ == shows)
         return;
-    beginResetModel();
     showsHidden_ = shows;
-    arrange();
-    endResetModel();
-    emit viewChanged();
+    rearrange();
 }
 
 void FileBrowser::sortBy(int column)
 {
-    beginResetModel();
     descending_ = column == column_ && !descending_;
     column_ = Column(column);
-    arrange();
-    endResetModel();
-    emit viewChanged();
+    rearrange();
 }
 
 int FileBrowser::rowOf(const QByteArray& name) const
