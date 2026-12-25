@@ -16,6 +16,7 @@ find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickPrivate QuickTemplates2Priv
 
 add_library(GlassUi STATIC
     include/glass_ui/glass_ui.hpp
+    include/glass_ui/list_model.hpp
     src/glass_ui.cpp)
 add_library(GlassUi::GlassUi ALIAS GlassUi)
 set_target_properties(GlassUi PROPERTIES AUTOMOC ON)

@@ -46,8 +46,11 @@ private slots:
         QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
         model.show({u"a"_s, u"b"_s, u"c"_s});
         const QPersistentModelIndex first = model.index(0), last = model.index(2);
+        QStringList told; // Once, when all of them are there.
+        connect(&model, &glass_ui::ListModel::updated, this, [&] { told += model.rows; });
         model.show(now);
         QCOMPARE(model.rows, now);
+        QCOMPARE(told, now);
         QTEST(first.row(), "first");
         QTEST(last.row(), "last");
     }
