@@ -2,7 +2,8 @@
 import QtQuick
 
 // The bar over a page: `leading` tool groups, its title with a line below it,
-// and more groups at the end. The title gives way to them.
+// and more groups at the end. The title gives way to them. It has to lie over
+// the view below, which goes on under it as ScrollEdge says.
 Item {
     id: root
     property alias title: label.text
@@ -10,15 +11,25 @@ Item {
     property alias leading: before.data
     default property alias groups: after.data
     readonly property alias ground: ground // What the glass of the groups lies over.
+    // What scrolls under it, and the height of a header between the two.
+    property Flickable view: null
+    property real headerHeight: 0
 
     implicitHeight: 52 * GlassTheme.unit
+    z: view ? 1 : 0
 
     GlassBackdrop {
         id: ground
-        anchors.fill: parent
+        width: parent.width
+        height: parent.height + root.headerHeight
         Rectangle {
             anchors.fill: parent
             color: GlassTheme.window
+        }
+        ScrollEdge {
+            anchors.fill: parent
+            view: root.view
+            strong: root.headerHeight > 0
         }
     }
     Row {

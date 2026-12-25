@@ -66,6 +66,7 @@ set(controls
     src/controls/ProgressBar.qml
     src/controls/RadioButton.qml
     src/controls/ScrollBar.qml
+    src/controls/ScrollEdge.qml
     src/controls/SearchField.qml
     src/controls/SegmentedControl.qml
     src/controls/Sheet.qml
@@ -153,7 +154,7 @@ endif()
 qt_add_shaders(GlassUi glass_ui_shaders
     PREFIX /glass-ui/shaders BASE src/render BATCHABLE PRECOMPILE GLSL "330"
     FILES src/render/glass.vert src/render/glass.frag src/render/round_rect.vert src/render/round_rect.frag
-          src/render/soften.vert src/render/soften.frag
+          src/render/scroll_edge.frag src/render/soften.vert src/render/soften.frag
     OUTPUT_TARGETS glass_ui_shader_objects)
 
 # The controls have a few words of their own.

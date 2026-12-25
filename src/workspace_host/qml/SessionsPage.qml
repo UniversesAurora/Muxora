@@ -16,6 +16,7 @@ FocusScope {
     Toolbar {
         id: bar
         width: parent.width
+        view: notice.visible ? null : list
         leading: SearchField {
             id: search
             objectName: "SessionsFilter"
@@ -68,7 +69,8 @@ FocusScope {
         height: parent.height - y
         topMargin: 4 * root.unit
         bottomMargin: 8 * root.unit
-        clip: contentHeight + topMargin + bottomMargin > height
+        clip: notice.visible
+        displayMarginBeginning: Math.ceil(y)
         focus: true
         activeFocusOnTab: true
         boundsBehavior: Flickable.StopAtBounds

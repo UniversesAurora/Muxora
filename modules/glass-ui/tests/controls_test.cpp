@@ -64,6 +64,7 @@ private slots:
     void tableSelectsActivatesAndSorts();
     void tableLeavesTheSelectionToItsModel();
     void linesOfTheTableChangeTheWidthsBesideThem();
+    void rowsUnderTheBarAreNotForThePointer();
 
 private:
     void load(const QByteArray& content);
@@ -1053,6 +1054,38 @@ void ControlsTest::linesOfTheTableChangeTheWidthsBesideThem()
     table->setWidth(520);
     QCOMPARE(width("size"), 60);
     QCOMPARE(width("name") + width("size") + width("kind"), all + 100);
+}
+
+// They are seen there, blurred, but the bar and the header are what one means.
+void ControlsTest::rowsUnderTheBarAreNotForThePointer()
+{
+    load(R"(
+        Toolbar { id: bar; objectName: "bar"; width: 420; title: "Title" }
+        Table {
+            objectName: "table"
+            bar: bar
+            y: bar.height; width: 420; height: 200
+            property string log
+            columns: TableColumn { title: "Name"; role: "name"; width: 150; fills: true }
+            model: Array.from({length: 40}, (none, index) => ({name: "row " + index}))
+            onSelectionRequested: index => log += index + ";"
+            onSortRequested: log += "sort;"
+        })");
+    auto* table = item("table");
+    const auto log = [&] {
+        const QString text = table->property("log").toString();
+        table->setProperty("log", "");
+        return text;
+    };
+    item("bar")->property("view").value<QQuickItem*>()->setProperty("contentY", 300);
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    click(at(item("bar"), 0.5));
+    QCOMPARE(log(), QString());
+    const QPoint header = table->mapToScene({200, 10}).toPoint();
+    click(header);
+    QCOMPARE(log(), "sort;");
+    click(header + QPoint(0, 60));
+    QVERIFY(!log().isEmpty());
 }
 
 QTEST_MAIN(ControlsTest)

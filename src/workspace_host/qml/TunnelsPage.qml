@@ -114,6 +114,7 @@ FocusScope {
         Table {
             id: table
             objectName: "TunnelsList"
+            bar: bar
             y: bar.height
             width: parent.width
             height: parent.height - y

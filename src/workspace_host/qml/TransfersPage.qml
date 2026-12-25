@@ -17,6 +17,7 @@ FocusScope {
         id: bar
         width: parent.width
         title: qsTranslate("Muxora", "Transfers")
+        view: list
         ToolGroup {
             ToolButton {
                 objectName: "TransfersPauseAll"
@@ -48,7 +49,7 @@ FocusScope {
         width: parent.width
         height: parent.height - y
         bottomMargin: 6 * root.unit
-        clip: contentHeight + bottomMargin > height
+        displayMarginBeginning: Math.ceil(y)
         focus: true
         activeFocusOnTab: true
         boundsBehavior: Flickable.StopAtBounds

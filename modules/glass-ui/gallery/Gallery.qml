@@ -7,6 +7,7 @@ Window {
     property string page: "controls"
     property string open: ""
     property bool onTop: false
+    property real scroll: 0
 
     visible: true
     flags: onTop ? Qt.Window | Qt.WindowStaysOnTopHint : Qt.Window
@@ -27,7 +28,7 @@ Window {
                     opaqueness: GlassTheme.opaqueness
                 }
             }
-            Component { id: table; TablePage {} }
+            Component { id: table; TablePage { scroll: root.scroll } }
             Component {
                 id: controls
                 ControlsPage { open: root.open; onTop: root.onTop }

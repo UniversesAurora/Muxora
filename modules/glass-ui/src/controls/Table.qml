@@ -25,6 +25,8 @@ FocusScope {
     property T.Menu menu: null
     // Whether a row that is dragged goes to dragStarted().
     property bool draggable: false
+    // The bar right above, if the rows are to scroll under it.
+    property Toolbar bar: null
     // The row that something dragged would go to.
     property int dropIndex: -1
     // Stays where it is when the model is reset.
@@ -46,7 +48,7 @@ FocusScope {
     // The row at a point of the table, or -1.
     function rowAt(x: real, y: real): int {
         const at = mapToItem(list.contentItem, x, y)
-        return y < list.y ? -1 : list.indexAt(at.x, at.y)
+        return y < header.height ? -1 : list.indexAt(at.x, at.y)
     }
 
     readonly property real unit: GlassTheme.unit
@@ -113,10 +115,21 @@ FocusScope {
     }
     Component { id: plain; TableCell {} }
 
+    Binding { target: control.bar; property: "view"; value: list }
+    Binding { target: control.bar; property: "headerHeight"; value: header.height }
     Item {
         id: header
-        width: parent.width
+        parent: control.bar ?? control
+        y: control.bar?.height ?? 0
+        z: 1
+        visible: control.visible
+        width: control.width
         height: 28 * control.unit
+        ScrollEdge {
+            anchors.fill: parent
+            view: control.bar ? null : list
+            strong: true
+        }
         Repeater {
             model: control.shown
             delegate: Item {
@@ -197,164 +210,170 @@ FocusScope {
         radius: 6 * control.unit
         color: GlassTheme.stripe
     }
-    // The stripes go on where the rows end.
     Item {
-        anchors.fill: list
-        clip: true
-        Repeater {
-            model: Math.max(0, Math.ceil((list.height - list.topMargin) / control.rowHeight) - list.count)
-            delegate: Stripe {
-                required property int index
-                y: list.topMargin + (list.count + index) * control.rowHeight
-                visible: (list.count + index) % 2 === 1
-            }
-        }
-    }
-    ListView {
-        id: list
-        objectName: "TableRows"
-        y: header.height
+        y: -(control.bar?.height ?? 0)
         width: parent.width
         height: parent.height - y
-        topMargin: 5 * control.unit
-        bottomMargin: 5 * control.unit
-        clip: contentHeight + topMargin + bottomMargin > height
-        focus: true
-        activeFocusOnTab: true
-        currentIndex: -1
-        keyNavigationEnabled: false
-        reuseItems: true
-        highlightMoveDuration: 0
-        highlightResizeDuration: 0
-        boundsBehavior: Flickable.StopAtBounds
-        acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
-        T.ScrollBar.vertical: ScrollBar {}
-        Accessible.role: Accessible.Table
+        clip: list.contentHeight + list.topMargin + list.bottomMargin > list.height
+        // The stripes go on where the rows end.
+        Item {
+            anchors.fill: list
+            clip: true
+            Repeater {
+                model: Math.max(0, Math.ceil((list.height - list.topMargin) / control.rowHeight) - list.count)
+                delegate: Stripe {
+                    required property int index
+                    y: list.topMargin + (list.count + index) * control.rowHeight
+                    visible: (list.count + index) % 2 === 1
+                }
+            }
+        }
+        ListView {
+            id: list
+            objectName: "TableRows"
+            y: parent.height - height
+            width: parent.width
+            height: control.height - header.height
+            displayMarginBeginning: Math.ceil(y)
+            topMargin: 5 * control.unit
+            bottomMargin: 5 * control.unit
+            focus: true
+            activeFocusOnTab: true
+            currentIndex: -1
+            keyNavigationEnabled: false
+            reuseItems: true
+            highlightMoveDuration: 0
+            highlightResizeDuration: 0
+            boundsBehavior: Flickable.StopAtBounds
+            acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
+            T.ScrollBar.vertical: ScrollBar {}
+            Accessible.role: Accessible.Table
 
-        readonly property int page: Math.max(1, Math.floor(height / control.rowHeight) - 1)
-        function select(index: int, modifiers: int) {
-            if (count === 0) return
-            index = Math.max(0, Math.min(count - 1, index))
-            choose(index, modifiers & Qt.ShiftModifier)
-        }
-        function choose(index: int, modifiers: int) {
-            if (!control.selectedRole) currentIndex = index
-            control.selectionRequested(index, modifiers)
-        }
-        property string search
-        Timer {
-            id: pause
-            interval: 1000
-        }
-        property real kept: 0
-        Connections {
-            target: control.keepsPlace ? control.model : null
-            function onModelAboutToBeReset() { list.kept = list.contentY }
-            function onModelReset() {
-                list.forceLayout()
-                list.contentY = list.kept
-                list.returnToBounds()
+            readonly property int page: Math.max(1, Math.floor(height / control.rowHeight) - 1)
+            function select(index: int, modifiers: int) {
+                if (count === 0) return
+                index = Math.max(0, Math.min(count - 1, index))
+                choose(index, modifiers & Qt.ShiftModifier)
             }
-        }
-        Keys.onPressed: event => {
-            event.accepted = true
-            if (event.modifiers & (Qt.AltModifier | Qt.ControlModifier)) {
-                event.accepted = false
-                return
+            function choose(index: int, modifiers: int) {
+                if (!control.selectedRole) currentIndex = index
+                control.selectionRequested(index, modifiers)
             }
-            switch (event.key) {
-            case Qt.Key_Up:
-                if (currentIndex === 0) event.accepted = false // Perhaps on to what is above.
-                else select(currentIndex - 1, event.modifiers)
-                break
-            case Qt.Key_Down: select(currentIndex + 1, event.modifiers); break
-            case Qt.Key_Home: select(0, event.modifiers); break
-            case Qt.Key_End: select(count - 1, event.modifiers); break
-            case Qt.Key_PageUp: select(currentIndex - page, event.modifiers); break
-            case Qt.Key_PageDown: select(currentIndex + page, event.modifiers); break
-            case Qt.Key_Return:
-            case Qt.Key_Enter: if (currentItem) control.activated(currentIndex); break
-            case Qt.Key_Menu:
-                if (control.menu) openMenu()
-                else event.accepted = false
-                break
-            case Qt.Key_F10:
-                if (control.menu && event.modifiers === Qt.ShiftModifier) openMenu()
-                else event.accepted = false
-                break
-            default:
-                // A space only within a word: by itself it is for the row.
-                event.accepted = control.findsTyped && (event.text > " " || (event.text === " " && pause.running))
-                if (!event.accepted) return
-                search = pause.running ? search + event.text : event.text
-                pause.restart()
-                control.typed(search)
+            property string search
+            Timer {
+                id: pause
+                interval: 1000
             }
-        }
-        function openMenu() {
-            if (currentItem) control.menu.popup(currentItem, Qt.point(control.inset + 8 * control.unit, currentItem.height))
-        }
+            property real kept: 0
+            Connections {
+                target: control.keepsPlace ? control.model : null
+                function onModelAboutToBeReset() { list.kept = list.contentY }
+                function onModelReset() {
+                    list.forceLayout()
+                    list.contentY = list.kept
+                    list.returnToBounds()
+                }
+            }
+            Keys.onPressed: event => {
+                event.accepted = true
+                if (event.modifiers & (Qt.AltModifier | Qt.ControlModifier)) {
+                    event.accepted = false
+                    return
+                }
+                switch (event.key) {
+                case Qt.Key_Up:
+                    if (currentIndex === 0) event.accepted = false // Perhaps on to what is above.
+                    else select(currentIndex - 1, event.modifiers)
+                    break
+                case Qt.Key_Down: select(currentIndex + 1, event.modifiers); break
+                case Qt.Key_Home: select(0, event.modifiers); break
+                case Qt.Key_End: select(count - 1, event.modifiers); break
+                case Qt.Key_PageUp: select(currentIndex - page, event.modifiers); break
+                case Qt.Key_PageDown: select(currentIndex + page, event.modifiers); break
+                case Qt.Key_Return:
+                case Qt.Key_Enter: if (currentItem) control.activated(currentIndex); break
+                case Qt.Key_Menu:
+                    if (control.menu) openMenu()
+                    else event.accepted = false
+                    break
+                case Qt.Key_F10:
+                    if (control.menu && event.modifiers === Qt.ShiftModifier) openMenu()
+                    else event.accepted = false
+                    break
+                default:
+                    // A space only within a word: by itself it is for the row.
+                    event.accepted = control.findsTyped && (event.text > " " || (event.text === " " && pause.running))
+                    if (!event.accepted) return
+                    search = pause.running ? search + event.text : event.text
+                    pause.restart()
+                    control.typed(search)
+                }
+            }
+            function openMenu() {
+                if (currentItem) control.menu.popup(currentItem, Qt.point(control.inset + 8 * control.unit, currentItem.height))
+            }
 
-        MouseArea {
-            parent: list
-            z: -1
-            anchors.fill: parent
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onPressed: {
-                list.forceActiveFocus(Qt.MouseFocusReason)
-                list.choose(-1, Qt.NoModifier)
-            }
-        }
-
-        delegate: Item {
-            id: row
-            required property int index
-            required property var model
-            readonly property var entry: model.modelData ?? model
-            readonly property bool chosen: control.selectedRole ? entry[control.selectedRole] ?? false : ListView.isCurrentItem
-            readonly property bool accented: control.dropIndex === index || (chosen && list.activeFocus && Window.active)
-            objectName: "TableRow/" + (entry[control.shown[0]?.role] ?? "")
-            width: list.width
-            height: control.rowHeight
-            Accessible.role: Accessible.ListItem
-            Accessible.name: control.shown.map(column => entry[column.role] ?? "").filter(text => text !== "").join(", ")
-            Accessible.selected: chosen
-            Accessible.onPressAction: control.activated(index)
-            Stripe {
-                visible: row.accented || row.chosen || row.index % 2 === 1
-                color: row.accented ? GlassTheme.selection : row.chosen ? GlassTheme.inactiveSelection : GlassTheme.stripe
-            }
             MouseArea {
+                parent: list
+                z: -1
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                preventStealing: true
-                property point start
-                property bool waits: false // One of several, which may all be dragged.
-                property bool drags: false
-                onPressed: mouse => {
+                onPressed: {
                     list.forceActiveFocus(Qt.MouseFocusReason)
-                    start = Qt.point(mouse.x, mouse.y)
-                    drags = false
-                    const modifiers = mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)
-                    waits = control.selectedRole !== "" && row.chosen && !modifiers
-                    if (!waits) list.choose(row.index, modifiers)
-                    if (mouse.button === Qt.RightButton && control.menu) control.menu.popup()
+                    list.choose(-1, Qt.NoModifier)
                 }
-                onPositionChanged: mouse => {
-                    if (!control.draggable || drags || !(mouse.buttons & Qt.LeftButton)
-                        || Math.hypot(mouse.x - start.x, mouse.y - start.y) < Application.styleHints.startDragDistance) return
-                    drags = true
-                    control.dragStarted(row.index)
-                }
-                onClicked: mouse => {
-                    if (waits && !drags && mouse.button === Qt.LeftButton) control.selectionRequested(row.index, Qt.NoModifier)
-                }
-                onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) control.activated(row.index) }
             }
-            Cells {
-                row: row.index
-                entry: row.entry
-                accented: row.accented
+
+            delegate: Item {
+                id: row
+                required property int index
+                required property var model
+                readonly property var entry: model.modelData ?? model
+                readonly property bool chosen: control.selectedRole ? entry[control.selectedRole] ?? false : ListView.isCurrentItem
+                readonly property bool accented: control.dropIndex === index || (chosen && list.activeFocus && Window.active)
+                objectName: "TableRow/" + (entry[control.shown[0]?.role] ?? "")
+                width: list.width
+                height: control.rowHeight
+                Accessible.role: Accessible.ListItem
+                Accessible.name: control.shown.map(column => entry[column.role] ?? "").filter(text => text !== "").join(", ")
+                Accessible.selected: chosen
+                Accessible.onPressAction: control.activated(index)
+                Stripe {
+                    visible: row.accented || row.chosen || row.index % 2 === 1
+                    color: row.accented ? GlassTheme.selection : row.chosen ? GlassTheme.inactiveSelection : GlassTheme.stripe
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    preventStealing: true
+                    property point start
+                    property bool waits: false // One of several, which may all be dragged.
+                    property bool drags: false
+                    onPressed: mouse => {
+                        list.forceActiveFocus(Qt.MouseFocusReason)
+                        start = Qt.point(mouse.x, mouse.y)
+                        drags = false
+                        const modifiers = mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)
+                        waits = control.selectedRole !== "" && row.chosen && !modifiers
+                        if (!waits) list.choose(row.index, modifiers)
+                        if (mouse.button === Qt.RightButton && control.menu) control.menu.popup()
+                    }
+                    onPositionChanged: mouse => {
+                        if (!control.draggable || drags || !(mouse.buttons & Qt.LeftButton)
+                            || Math.hypot(mouse.x - start.x, mouse.y - start.y) < Application.styleHints.startDragDistance) return
+                        drags = true
+                        control.dragStarted(row.index)
+                    }
+                    onClicked: mouse => {
+                        if (waits && !drags && mouse.button === Qt.LeftButton) control.selectionRequested(row.index, Qt.NoModifier)
+                    }
+                    onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) control.activated(row.index) }
+                }
+                Cells {
+                    row: row.index
+                    entry: row.entry
+                    accented: row.accented
+                }
             }
         }
     }

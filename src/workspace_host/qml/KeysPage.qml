@@ -75,6 +75,7 @@ FocusScope {
     Table {
         id: table
         objectName: "KeysList"
+        bar: bar
         y: bar.height
         width: parent.width
         height: parent.height - y

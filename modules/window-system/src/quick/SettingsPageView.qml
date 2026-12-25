@@ -263,7 +263,6 @@ FocusScope {
             y: bar.height
             width: parent.width
             height: parent.height - y
-            clip: true
             contentHeight: column.y + column.height + 20 * root.unit
             boundsBehavior: Flickable.StopAtBounds
             acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
@@ -282,56 +281,30 @@ FocusScope {
                 }
             }
         }
-        // The page goes away under it.
-        GlassBackdrop {
+        Toolbar {
             id: bar
             width: parent.width
-            height: 52 * root.unit
-            Rectangle {
-                anchors.fill: parent
-                color: GlassTheme.window
+            title: root.page.pages[root.page.current]?.title ?? ""
+            view: flick
+            leading: ToolGroup {
+                ToolButton {
+                    id: back
+                    objectName: "SettingsBack"
+                    icon.name: "back"
+                    Accessible.name: qsTranslate("WindowSystem", "Back")
+                    enabled: root.narrow ? !root.listShown : root.page.canGoBack
+                    onClicked: root.narrow ? root.listShown = true : root.page.goBack()
+                }
+                ToolButton {
+                    objectName: "SettingsForward"
+                    visible: !root.narrow
+                    separated: true
+                    icon.name: "forward"
+                    Accessible.name: qsTranslate("WindowSystem", "Forward")
+                    enabled: root.page.canGoForward
+                    onClicked: root.page.goForward()
+                }
             }
-            Rectangle {
-                y: parent.height - height
-                width: parent.width
-                height: 1
-                visible: flick.contentY > 0
-                color: GlassTheme.separator
-            }
-        }
-        ToolGroup {
-            id: tools
-            x: 8 * root.unit
-            y: 8 * root.unit
-            backdrop: bar
-            ToolButton {
-                id: back
-                objectName: "SettingsBack"
-                icon.name: "back"
-                Accessible.name: qsTranslate("WindowSystem", "Back")
-                enabled: root.narrow ? !root.listShown : root.page.canGoBack
-                onClicked: root.narrow ? root.listShown = true : root.page.goBack()
-            }
-            ToolButton {
-                objectName: "SettingsForward"
-                visible: !root.narrow
-                separated: true
-                icon.name: "forward"
-                Accessible.name: qsTranslate("WindowSystem", "Forward")
-                enabled: root.page.canGoForward
-                onClicked: root.page.goForward()
-            }
-        }
-        Label {
-            objectName: "SettingsTitle"
-            x: tools.x + tools.width + 12 * root.unit
-            width: parent.width - x - 20 * root.unit
-            anchors.verticalCenter: tools.verticalCenter
-            text: root.page.pages[root.page.current]?.title ?? ""
-            elide: Text.ElideRight
-            font.pixelSize: 15 * root.unit
-            font.weight: Font.DemiBold
-            opacity: 0.83
         }
     }
 

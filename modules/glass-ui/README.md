@@ -27,6 +27,10 @@ Glass {                      // 玻璃放在它外面、上面
 - 窗口本身是一块玻璃、要透出后面的桌面和别的窗口时，窗口背景设成透明，用 `WindowBackdrop` 当 `backdrop`。它的 `available` 说明系统能不能做到（要 Windows 11 24H2），`ready` 之前先别显示内容，`missing` 时没有取到画面，玻璃画不出来，要换成普通底色。没给 `backdrop` 的 `Menu` 和 `ComboBox` 自己就这样做，在单独的窗口里弹出，系统做不到时用普通底色。
 - 玻璃和它的背景必须在同一个窗口里，中间不能隔着 `layer.enabled`：隔着就找不到玻璃在背景的哪个位置。
 
+## 滚到栏下面的内容
+
+`Toolbar` 的 `view` 指定紧接在它下面的滚动视图，滚出顶边的内容就在栏下面变模糊、变淡。视图不能自己裁剪（`clip`），列表还要把 `displayMarginBeginning` 设成栏的高度，那里才有行。`Table` 只要设 `bar`，表头也一起算进去。栏要自己画时用 `ScrollEdge`。
+
 ## 控件
 
 | 类别 | 控件 |
@@ -36,7 +40,7 @@ Glass {                      // 玻璃放在它外面、上面
 | 选择 | `CheckBox`、`RadioButton`、`Switch`、`SegmentedControl`、`ComboBox` |
 | 数值和进度 | `Slider`、`SpinBox`、`NumberField`、`ProgressBar`、`BusyIndicator` |
 | 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
-| 列表和布局 | `Table` 和 `TableColumn`、`ItemDelegate`、`ScrollBar`、`Card` 和 `CardRow`、`RoundRect` |
+| 列表和布局 | `Table` 和 `TableColumn`、`ItemDelegate`、`ScrollBar`、`ScrollEdge`、`Card` 和 `CardRow`、`RoundRect` |
 | 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
 
 大多数是 Qt Quick Templates 的子类，属性和信号照旧，另外加了：

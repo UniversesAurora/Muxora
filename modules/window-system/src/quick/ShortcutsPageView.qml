@@ -198,6 +198,7 @@ FocusScope {
         Table {
             id: table
             objectName: "ShortcutTable"
+            bar: bar
             y: bar.height
             width: parent.width
             height: parent.height - y

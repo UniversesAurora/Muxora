@@ -142,6 +142,7 @@ FocusScope {
         id: table
         objectName: "FilesList"
         readonly property var windowSystemContextKeys: ({filesFocus: true}) // For the keys of the commands.
+        bar: bar
         y: bar.height
         width: parent.width
         height: foot.y - y
@@ -264,6 +265,7 @@ FocusScope {
     }
     Rectangle {
         objectName: "FilesProblem"
+        z: 2 // Over the header, which is in the bar.
         visible: view.browser.problem !== ""
         y: table.y
         width: table.width

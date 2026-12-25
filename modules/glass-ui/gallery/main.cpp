@@ -17,6 +17,7 @@ int main(int argc, char* argv[])
     options.addOptions({
         {"page", "The page to open: controls, materials or table.", "name", "controls"},
         {"open", "Opens a popup of the controls: menu, popover, alert, window-alert, sheet, combo, tooltip, window or window-menu.", "name"},
+        {"scroll", "Scrolls the table by so much.", "length", "0"},
         {"dark", "Starts in dark mode."},
         {"tinted", "Starts with the glass at its most opaque."},
         {"hold", "Keeps the mouse button down at this place, given as x,y.", "place"},
@@ -34,7 +35,7 @@ int main(int argc, char* argv[])
     auto* theme = engine.singletonInstance<QObject*>("GlassUi", "GlassTheme");
     theme->setProperty("dark", options.isSet("dark"));
     theme->setProperty("opaqueness", options.isSet("tinted") ? 1 : 0);
-    engine.setInitialProperties({{"page", options.value("page")}, {"open", options.value("open")}, {"onTop", options.isSet("on-top")}});
+    engine.setInitialProperties({{"page", options.value("page")}, {"open", options.value("open")}, {"onTop", options.isSet("on-top")}, {"scroll", options.value("scroll").toDouble()}});
     engine.loadFromModule("GlassGallery", "Gallery");
     if (engine.rootObjects().isEmpty())
         return 1;

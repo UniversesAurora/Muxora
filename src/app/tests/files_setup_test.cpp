@@ -257,9 +257,10 @@ private slots:
     void aNarrowNameLeavesTheOtherColumns()
     {
         const TabId tab = show(LocalPlace::localId, u"here"_s);
-        auto* list = itemNamed(content(tab), u"FilesList"_s);
+        auto* view = content(tab);
+        auto* list = itemNamed(view, u"FilesList"_s);
         QQuickItem* line = nullptr;
-        QTRY_VERIFY((line = itemNamed(list, u"TableLine/size"_s)));
+        QTRY_VERIFY((line = itemNamed(view, u"TableLine/size"_s)));
         QVERIFY(QTest::qWaitForWindowActive(window()) && QQuickTest::qWaitForPolish(window()));
         const QPoint from = line->mapToScene(line->boundingRect().center()).toPoint();
         const QPoint to(list->mapToScene({}).toPoint().x() + 1, from.y()); // Further than it can go.
@@ -267,9 +268,9 @@ private slots:
         QTest::mouseMove(window(), (from + to) / 2);
         QTest::mouseMove(window(), to);
         QTest::mouseRelease(window(), Qt::LeftButton, {}, to);
-        const auto* name = itemNamed(list, u"TableHeading/name"_s);
-        const auto* size = itemNamed(list, u"TableHeading/size"_s);
-        QVERIFY(name && size && itemNamed(list, u"TableHeading/modified"_s));
+        const auto* name = itemNamed(view, u"TableHeading/name"_s);
+        const auto* size = itemNamed(view, u"TableHeading/size"_s);
+        QVERIFY(name && size && itemNamed(view, u"TableHeading/modified"_s));
         QVERIFY(size->width() > name->width());
     }
 
