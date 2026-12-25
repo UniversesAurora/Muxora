@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -199,5 +200,5 @@ private:
     std::unique_ptr<WindowManager> manager_;
 };
 
-QTEST_MAIN(SettingsRegistryTest)
+WINDOW_SYSTEM_TEST_MAIN(SettingsRegistryTest, "settings-registry", Gui)
 #include "settings_registry_test.moc"

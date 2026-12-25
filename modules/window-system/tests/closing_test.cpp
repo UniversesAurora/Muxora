@@ -11,6 +11,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -361,5 +362,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(ClosingTest)
+WINDOW_SYSTEM_TEST_MAIN(ClosingTest, "closing", Gui)
 #include "closing_test.moc"

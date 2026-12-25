@@ -9,6 +9,7 @@
 #include <QScopedValueRollback>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -326,5 +327,5 @@ void TabAppearanceTest::omittedFieldsUseTheirOwnDefaults()
     QVERIFY(manager.settings().load({}).isEmpty()); QCOMPARE(manager.tabAppearance(), TabAppearance{});
 }
 
-QTEST_MAIN(TabAppearanceTest)
+WINDOW_SYSTEM_TEST_MAIN(TabAppearanceTest, "tab-appearance", Gui)
 #include "tab_appearance_test.moc"

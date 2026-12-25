@@ -20,6 +20,7 @@
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -386,5 +387,5 @@ void StatusBarTest::emptyCommandItemsPreserveVisibilityPreferences()
     QVERIFY(manager.setStatusItemText("running", {})); QTRY_VERIFY(!item->isVisible());
 }
 
-QTEST_MAIN(StatusBarTest)
+WINDOW_SYSTEM_TEST_MAIN(StatusBarTest, "status-bar", Gui)
 #include "status_bar_test.moc"

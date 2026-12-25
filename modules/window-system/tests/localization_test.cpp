@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -108,5 +109,5 @@ void LocalizationTest::englishIsTheDefaultLanguage()
     QCOMPARE(QCoreApplication::translate("WindowSystem", "Settings"), QStringLiteral("Settings"));
 }
 
-QTEST_MAIN(LocalizationTest)
+WINDOW_SYSTEM_TEST_MAIN(LocalizationTest, "localization", Gui)
 #include "localization_test.moc"

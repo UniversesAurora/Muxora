@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 #include <limits>
 
@@ -485,5 +486,5 @@ void MultirowToolbarTest::aNewRowCanBeCommittedBeyondTheFormerSecondRow()
     QCOMPARE(saved.last(), QJsonValue(QJsonArray{"moving"}));
 }
 
-QTEST_MAIN(MultirowToolbarTest)
+WINDOW_SYSTEM_TEST_MAIN(MultirowToolbarTest, "multirow-toolbar", Gui)
 #include "multirow_toolbar_test.moc"

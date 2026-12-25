@@ -4,6 +4,7 @@
 
 #include <QImage>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QTransform>
 #include <algorithm>
 #include <cmath>
@@ -210,5 +211,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(SurfaceElevationTest)
+WINDOW_SYSTEM_TEST_MAIN(SurfaceElevationTest, "surface-elevation", Core)
 #include "surface_elevation_test.moc"

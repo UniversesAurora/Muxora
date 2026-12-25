@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <functional>
 #include <limits>
 #include <memory>
@@ -736,5 +737,5 @@ void ViewStateTest::zenDefaultScopePersistsAndRejectsInvalidValues()
     QVERIFY(restored.model().tab(fixture.tab));
 }
 
-QTEST_MAIN(ViewStateTest)
+WINDOW_SYSTEM_TEST_MAIN(ViewStateTest, "view-state", Gui)
 #include "view_state_test.moc"

@@ -8,6 +8,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -106,5 +107,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickForegroundResourcesTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickForegroundResourcesTest, "quick-foreground-resources", Gui)
 #include "quick_foreground_resources_test.moc"

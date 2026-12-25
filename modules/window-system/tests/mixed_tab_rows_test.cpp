@@ -3,6 +3,7 @@
 // In-memory widgets only; no show(), native input or visual assertions.
 #include "tab_strip_harness.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -78,5 +79,5 @@ void MixedTabRowsTest::oneExpansionOpensBothCollapsingSections()
     bar.setDragExpanded(false); QCOMPARE(bar.reservedSize({340, 600}).height(), closed);
 }
 
-QTEST_MAIN(MixedTabRowsTest)
+WINDOW_SYSTEM_TEST_MAIN(MixedTabRowsTest, "mixed-tab-rows", Gui)
 #include "mixed_tab_rows_test.moc"

@@ -23,6 +23,7 @@
 #include <QScreen>
 #include <QStyleHints>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QTimer>
 #include <functional>
 #include <qt_windows.h>
@@ -404,5 +405,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(NativePointerTest)
+WINDOW_SYSTEM_TEST_MAIN(NativePointerTest, "native-pointer", Gui)
 #include "native_pointer_test.moc"

@@ -5,6 +5,7 @@
 #include "docking/tab_wheel_controller.hpp"
 
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using Action = TabWheelDecision::Action;
@@ -207,5 +208,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TabWheelControllerTest)
+WINDOW_SYSTEM_TEST_MAIN(TabWheelControllerTest, "tab-wheel-controller", None)
 #include "tab_wheel_controller_test.moc"

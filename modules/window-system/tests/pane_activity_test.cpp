@@ -7,6 +7,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using State = PaneActivity::State;
@@ -92,5 +93,5 @@ private:
     std::array<PaneId, 4> panes_;
 };
 
-QTEST_MAIN(PaneActivityTest)
+WINDOW_SYSTEM_TEST_MAIN(PaneActivityTest, "pane-activity", Gui)
 #include "pane_activity_test.moc"

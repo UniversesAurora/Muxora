@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -211,5 +212,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickTabBarsTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickTabBarsTest, "quick-tab-bars", Gui)
 #include "quick_tab_bars_test.moc"

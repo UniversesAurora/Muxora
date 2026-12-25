@@ -25,6 +25,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QWheelEvent>
 #include <algorithm>
 #include <climits>
@@ -712,5 +713,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickRailTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickRailTest, "quick-rail", Gui)
 #include "quick_rail_test.moc"

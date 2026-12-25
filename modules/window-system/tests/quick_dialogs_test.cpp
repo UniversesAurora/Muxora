@@ -11,6 +11,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -647,5 +648,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickDialogsTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickDialogsTest, "quick-dialogs", Gui)
 #include "quick_dialogs_test.moc"

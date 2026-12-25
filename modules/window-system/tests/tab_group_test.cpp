@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -389,5 +390,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(TabGroupTest)
+WINDOW_SYSTEM_TEST_MAIN(TabGroupTest, "tab-group", Gui)
 #include "tab_group_test.moc"

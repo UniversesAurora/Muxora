@@ -29,6 +29,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -1277,5 +1278,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickWorkspaceTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickWorkspaceTest, "quick-workspace", Gui)
 #include "quick_workspace_test.moc"

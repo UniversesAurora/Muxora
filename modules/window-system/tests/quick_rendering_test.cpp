@@ -15,6 +15,7 @@
 #include <QSGRendererInterface>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -387,5 +388,5 @@ private slots:
 
 };
 
-QTEST_MAIN(QuickRenderingTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickRenderingTest, "quick-rendering", Gui)
 #include "quick_rendering_test.moc"

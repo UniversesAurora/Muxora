@@ -121,6 +121,7 @@ pwsh tools/test-summary.ps1 -BuildDirectory out/build/dev-release -Output out/te
 pwsh tools/build.ps1 -Configuration Debug -Test -TestName "tab-layout|quick-tab-strip"
 ```
 
+- `modules/window-system/tests/` 的套件每层编成一个程序（`desktop`、`render` 和 `input` 共用一个），免得改一处要链接一百多个；直接运行时用 `--suite <套件名>` 选一个。测试文件末尾写 `WINDOW_SYSTEM_TEST_MAIN(类名, "<套件名>", Gui|Core|None)`，代替 `QTEST_MAIN`。
 - `desktop` 和 `render` 套件由 CTest 经 `window-system-test-desktop` 启动，它给每个套件新建一个 Windows 桌面（`CreateDesktop`，不是任务视图里的虚拟桌面）。窗口不出现在用户的桌面上，别的程序抢不走焦点；屏幕关着也能跑。新套件用 `window_system_add_suite` 或 `window_system_add_desktop_test` 登记，就会这样运行。
 - `input` 套件也经它启动（加 `--input`），但留在用户的桌面上，因为真实鼠标只在那里；结束后指针放回原处。新用例不用 `SendInput`：Windows 会当成有人在操作而点亮屏幕，见 [测试笔记](notes/desktop-testing.md#桌面和输入)。
 - 单独运行一个程序，或临时脚本要显示窗口时，也经它启动：`out/build/dev-release/modules/window-system/tests/window-system-test-desktop.exe --scale 1 <程序> [参数]`。Qt 的 `bin` 目录要在 `PATH` 里。

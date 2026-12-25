@@ -16,7 +16,7 @@ pwsh tools/build.ps1 -Configuration Debug -QtRoot $qtKit -Test -TestLabel "model
 
 libssh 由 vcpkg 按 `vcpkg.json` 编译，装在 `out/vcpkg/`，各构建目录共用。脚本用 Visual Studio 自带的 vcpkg（安装时勾选“vcpkg 包管理器”），设了 `VCPKG_ROOT` 就用那一份。第一次要几分钟，之后只在 `vcpkg.json`、`vcpkg-configuration.json` 或 `third_party/vcpkg-ports/` 改动后重编。
 
-升级 Qt 时与旧版本并行安装，用单独的构建目录验证，通过后再切换。
+升级 Qt 时与旧版本并行安装，核对 `modules/window-system/tests/support/test_runner_main.cpp` 的初始化是否仍与新版本 `qtest.h` 中 `QTEST_MAIN` 的展开一致，用单独的构建目录验证，通过后再切换。
 
 `.local/` 不提交，新克隆里没有，缺了也能构建和开发。`.local/environment.md` 由助手在每台电脑上自己写，写明本机的 Qt 源码、调试符号、离线文档、编译器、调试器和 `reference/` 里各项目的位置。没有这个文件时到 Qt 根目录下找：`<版本>/Src/`、`Docs/`、`Examples/`，套件的 `bin/*.pdb`；`reference/` 里的同类项目需要时再浅克隆。
 

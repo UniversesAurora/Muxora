@@ -2,6 +2,7 @@
 #include <window_system/layout_model.hpp>
 
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -179,5 +180,5 @@ void MovementModelTest::invalidTransfersAreAtomic()
     QVERIFY(model.tabForPane({}).isNull());
 }
 
-QTEST_APPLESS_MAIN(MovementModelTest)
+WINDOW_SYSTEM_TEST_MAIN(MovementModelTest, "movement-model", None)
 #include "movement_model_test.moc"

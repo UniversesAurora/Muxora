@@ -14,6 +14,7 @@
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <iterator>
 #include <memory>
 #ifdef Q_OS_WIN
@@ -109,6 +110,7 @@ private:
 } // namespace
 #endif
 
+namespace {
 // Two tabs of QML text editors in one Quick window, driven by real clicks.
 struct Editors {
     Editors() : component(&engine), workspace(std::make_unique<QuickWorkspace>(manager))
@@ -147,6 +149,7 @@ struct Editors {
     WindowId window;
     TabId first, second;
 };
+} // namespace
 
 class InputMethodNativeTest final : public QObject {
     Q_OBJECT
@@ -240,5 +243,5 @@ private slots:
 #endif
     }
 };
-QTEST_MAIN(InputMethodNativeTest)
+WINDOW_SYSTEM_TEST_MAIN(InputMethodNativeTest, "input-method-native", Gui)
 #include "input_method_native_test.moc"

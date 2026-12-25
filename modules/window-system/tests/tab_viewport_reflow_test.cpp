@@ -4,6 +4,7 @@
 // unshown/hidden geometry, changed active ID, horizontal/independent lanes.
 #include "docking/tab_viewport_state.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -92,5 +93,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TabViewportReflowTest)
+WINDOW_SYSTEM_TEST_MAIN(TabViewportReflowTest, "tab-viewport-reflow", None)
 #include "tab_viewport_reflow_test.moc"

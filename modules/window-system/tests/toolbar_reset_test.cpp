@@ -13,6 +13,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace quick_menu_test;
@@ -203,5 +204,5 @@ void ToolbarResetTest::closingTheWindowDismissesItsPicker()
     QCOMPARE(failures.count(), 0);
 }
 
-QTEST_MAIN(ToolbarResetTest)
+WINDOW_SYSTEM_TEST_MAIN(ToolbarResetTest, "toolbar-reset", Gui)
 #include "toolbar_reset_test.moc"

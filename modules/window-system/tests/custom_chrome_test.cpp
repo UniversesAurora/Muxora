@@ -14,6 +14,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 #include <optional>
 
@@ -295,5 +296,5 @@ void CustomChromeTest::renamingPreservesContentAndTheFactoryDescriptor() {
     QCOMPARE(manager.saveLayout(), before);
 }
 
-QTEST_MAIN(CustomChromeTest)
+WINDOW_SYSTEM_TEST_MAIN(CustomChromeTest, "custom-chrome", Gui)
 #include "custom_chrome_test.moc"

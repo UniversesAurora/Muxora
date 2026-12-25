@@ -11,6 +11,7 @@
 #include <QGlyphRun>
 #include <QGuiApplication>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QTextLayout>
 
 class FontFallbackTest final : public QObject {
@@ -72,11 +73,6 @@ private slots:
     }
 };
 
-int main(int argc, char** argv)
-{
-    QGuiApplication app(argc, argv);
-    FontFallbackTest test;
-    return QTest::qExec(&test, argc, argv);
-}
+WINDOW_SYSTEM_TEST_MAIN(FontFallbackTest, "font-fallback", Gui)
 
 #include "font_fallback_test.moc"

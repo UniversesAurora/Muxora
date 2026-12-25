@@ -7,6 +7,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -110,5 +111,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickSplitTreeTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickSplitTreeTest, "quick-split-tree", Gui)
 #include "quick_split_tree_test.moc"

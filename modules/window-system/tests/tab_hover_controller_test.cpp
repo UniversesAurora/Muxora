@@ -2,6 +2,7 @@
 #include "docking/tab_hover_controller.hpp"
 #include "docking/tab_column_peek.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using Fade = TabHoverTransition::Fade;
@@ -93,5 +94,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TabHoverControllerTest)
+WINDOW_SYSTEM_TEST_MAIN(TabHoverControllerTest, "tab-hover-controller", None)
 #include "tab_hover_controller_test.moc"

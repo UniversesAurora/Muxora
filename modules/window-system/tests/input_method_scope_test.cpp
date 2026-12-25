@@ -5,6 +5,7 @@
 #include <QGuiApplication>
 #include <QJsonObject>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QWindow>
 #include <algorithm>
 
@@ -216,5 +217,5 @@ private slots:
         }
     }
 };
-QTEST_MAIN(InputMethodScopeTest)
+WINDOW_SYSTEM_TEST_MAIN(InputMethodScopeTest, "input-method-scope", Gui)
 #include "input_method_scope_test.moc"

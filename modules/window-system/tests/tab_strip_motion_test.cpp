@@ -4,6 +4,7 @@
 // frame times itself; the curves are covered by frame-motion.
 #include "tab_strip_harness.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -99,5 +100,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(TabStripMotionTest)
+WINDOW_SYSTEM_TEST_MAIN(TabStripMotionTest, "tab-strip-motion", Gui)
 #include "tab_strip_motion_test.moc"

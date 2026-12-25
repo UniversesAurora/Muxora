@@ -5,6 +5,7 @@
 #include "platform/font_families.hpp"
 #include <QGuiApplication>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <limits>
 
 using namespace window_system;
@@ -41,5 +42,5 @@ void InterfaceAppearanceTest::familyAliasesPreserveFallbacks()
     QCOMPARE(mapped, QStringList({"Typographic Family", "Typographic Family", "Missing Family", "SECOND"}));
     QCOMPARE(lookedUp, QStringList({"Legacy Family", "Missing Family"}));
 }
-QTEST_MAIN(InterfaceAppearanceTest)
+WINDOW_SYSTEM_TEST_MAIN(InterfaceAppearanceTest, "interface-appearance", Gui)
 #include "interface_appearance_test.moc"

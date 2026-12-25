@@ -6,6 +6,7 @@
 #include "docking/dock_guides.hpp"
 #include <QHash>
 #include <QtTest/QTest>
+#include "support/test_main.hpp"
 #include <iterator>
 
 using namespace window_system;
@@ -270,5 +271,5 @@ void DockGuidesGeometryTest::edgeGuidesStayInTheirOwnSideBand()
     QVERIFY(inset(bounds, pinned, Edge(edge)) > inset(bounds, hiding, Edge(edge)));
 }
 
-QTEST_APPLESS_MAIN(DockGuidesGeometryTest)
+WINDOW_SYSTEM_TEST_MAIN(DockGuidesGeometryTest, "dock-guides-geometry", None)
 #include "dock_guides_geometry_test.moc"

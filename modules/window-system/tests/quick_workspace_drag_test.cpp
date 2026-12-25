@@ -27,6 +27,7 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QQmlEngine>
 #include <QQmlComponent>
 #include <algorithm>
@@ -891,5 +892,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickWorkspaceDragTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickWorkspaceDragTest, "quick-workspace-drag", Gui)
 #include "quick_workspace_drag_test.moc"

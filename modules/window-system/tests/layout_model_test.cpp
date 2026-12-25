@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QSize>
 #include <QTest>
+#include "support/test_main.hpp"
 
 #include <limits>
 
@@ -1164,5 +1165,5 @@ void LayoutModelTest::stateIdChangesOnEveryCommit()
     QCOMPARE(copy.stateId(), state);
 }
 
-QTEST_GUILESS_MAIN(LayoutModelTest)
+WINDOW_SYSTEM_TEST_MAIN(LayoutModelTest, "layout-model", Core)
 #include "layout_model_test.moc"

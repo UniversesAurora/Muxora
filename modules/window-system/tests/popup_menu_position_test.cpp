@@ -5,6 +5,7 @@
 #include "quick/popup_menu_position.hpp"
 
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -32,5 +33,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(PopupMenuPositionTest)
+WINDOW_SYSTEM_TEST_MAIN(PopupMenuPositionTest, "popup-menu-position", None)
 #include "popup_menu_position_test.moc"

@@ -14,6 +14,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <cmath>
 
 using namespace window_system;
@@ -302,5 +303,5 @@ void MovementTest::hidingAShownGroupLeavesItsPanelClosed()
     QCOMPARE(dock->peekTab(), tab); QCOMPARE(workspace.content(pane), content.data());
 }
 
-QTEST_MAIN(MovementTest)
+WINDOW_SYSTEM_TEST_MAIN(MovementTest, "movement", Gui)
 #include "movement_test.moc"

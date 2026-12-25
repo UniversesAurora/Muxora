@@ -5,6 +5,7 @@
 #include "docking/tab_group_controller.hpp"
 #include "tab_strip_harness.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 #include <algorithm>
 
 using namespace window_system;
@@ -208,5 +209,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(StickyTabStripTest)
+WINDOW_SYSTEM_TEST_MAIN(StickyTabStripTest, "sticky-tab-strip", Gui)
 #include "sticky_tab_strip_test.moc"

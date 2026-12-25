@@ -4,6 +4,7 @@
 #include "fake_window_presenter.hpp"
 #include <QJsonArray>
 #include <QTest>
+#include "support/test_main.hpp"
 using namespace window_system;
 
 namespace {
@@ -161,5 +162,5 @@ void VisibilityProfileTest::invalidProfileRejectedAtomically()
     QCOMPARE(presenter.restores, 0); QCOMPARE(manager.saveLayout(), before);
     manager.setPresenter(nullptr);
 }
-QTEST_MAIN(VisibilityProfileTest)
+WINDOW_SYSTEM_TEST_MAIN(VisibilityProfileTest, "visibility-profile", Gui)
 #include "visibility_profile_test.moc"

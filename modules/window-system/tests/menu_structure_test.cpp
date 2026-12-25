@@ -18,6 +18,7 @@
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -351,5 +352,5 @@ void MenuStructureTest::aChosenCommandIsDroppedWithItsWorkspace()
     QCOMPARE(executions, 0);
 }
 
-QTEST_MAIN(MenuStructureTest)
+WINDOW_SYSTEM_TEST_MAIN(MenuStructureTest, "menu-structure", Gui)
 #include "menu_structure_test.moc"

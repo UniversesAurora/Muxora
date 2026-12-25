@@ -6,6 +6,7 @@
 #include "docking/tab_rows_state.hpp"
 
 #include <QTest>
+#include "support/test_main.hpp"
 #include <array>
 #include <limits>
 
@@ -233,5 +234,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(FrameMotionTest)
+WINDOW_SYSTEM_TEST_MAIN(FrameMotionTest, "frame-motion", None)
 #include "frame_motion_test.moc"

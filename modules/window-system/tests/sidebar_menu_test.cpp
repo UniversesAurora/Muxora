@@ -14,6 +14,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace quick_menu_test;
@@ -196,5 +197,5 @@ void SidebarMenuTest::sidebarContextMenuCanPinTheClickedInactiveTab()
     QVERIFY(content);
 }
 
-QTEST_MAIN(SidebarMenuTest)
+WINDOW_SYSTEM_TEST_MAIN(SidebarMenuTest, "sidebar-menu", Gui)
 #include "sidebar_menu_test.moc"

@@ -41,6 +41,7 @@
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <algorithm>
 #include <functional>
 #include <memory>
@@ -823,5 +824,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickDragDropsTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickDragDropsTest, "quick-drag-drops", Gui)
 #include "quick_drag_drops_test.moc"

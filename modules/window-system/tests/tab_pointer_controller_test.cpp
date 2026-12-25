@@ -4,6 +4,7 @@
 // matching/moved release, drag threshold and model-driven cancellation.
 #include "docking/tab_pointer_controller.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using Action = TabPointerDecision::Action;
@@ -109,5 +110,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TabPointerControllerTest)
+WINDOW_SYSTEM_TEST_MAIN(TabPointerControllerTest, "tab-pointer-controller", None)
 #include "tab_pointer_controller_test.moc"

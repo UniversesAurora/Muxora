@@ -15,6 +15,7 @@
 #include <QContextMenuEvent>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QRegularExpression>
 #include <functional>
 #include <memory>
@@ -598,5 +599,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickMenuBarTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickMenuBarTest, "quick-menu-bar", Gui)
 #include "quick_menu_bar_test.moc"

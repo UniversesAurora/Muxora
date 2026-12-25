@@ -3,6 +3,7 @@
 // no current tab, Home/End, empty-strip acceptance and expanded Escape.
 #include "docking/tab_keyboard_controller.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using Action = TabKeyboardDecision::Action;
@@ -48,5 +49,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TabKeyboardControllerTest)
+WINDOW_SYSTEM_TEST_MAIN(TabKeyboardControllerTest, "tab-keyboard-controller", None)
 #include "tab_keyboard_controller_test.moc"

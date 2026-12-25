@@ -33,6 +33,7 @@
 #include <QScreen>
 #include <QStyleHints>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -623,5 +624,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickDragPresentationTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickDragPresentationTest, "quick-drag-presentation", Gui)
 #include "quick_drag_presentation_test.moc"

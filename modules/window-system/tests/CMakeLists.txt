@@ -6,26 +6,36 @@ target_include_directories(WindowSystemTestEnvironment SYSTEM INTERFACE
     $<TARGET_PROPERTY:Qt6::CorePrivate,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:Qt6::GuiPrivate,INTERFACE_INCLUDE_DIRECTORIES>)
 
-# One test executable per suite: <suite>_test.cpp, its label from
-# docs/testing.md. LINK defaults to WindowSystem::Core; SOURCES adds sources
-# compiled into it; SCALE is the one its windows have.
+# A program for each layer that runs one of its suites at a time, so that a
+# change in the library links three of them and not a hundred.
+foreach(runner IN ITEMS model widget desktop)
+    qt_add_executable(window-system-${runner}-tests support/test_runner_main.cpp)
+    target_compile_features(window-system-${runner}-tests PRIVATE cxx_std_20)
+    target_include_directories(window-system-${runner}-tests PRIVATE . ../src ../include)
+    target_link_libraries(window-system-${runner}-tests PRIVATE Qt6::Gui Qt6::Test WindowSystemTestEnvironment)
+    set_target_properties(window-system-${runner}-tests PROPERTIES AUTOMOC ON)
+endforeach()
+
+# <suite>_test.cpp, with its label from docs/testing.md. LINK defaults to
+# WindowSystem::Core; SOURCES adds sources compiled into the program; SCALE is
+# the one its windows have.
 function(window_system_add_suite suite label)
     cmake_parse_arguments(PARSE_ARGV 2 arg "" "SCALE" "LINK;SOURCES")
     if(NOT arg_LINK)
         set(arg_LINK WindowSystem::Core)
     endif()
+    set(target window-system-${label}-tests)
+    if(label MATCHES "^(render|input)$")
+        set(target window-system-desktop-tests)
+    endif()
     string(REPLACE "-" "_" source_name ${suite})
-    qt_add_executable(window-system-${suite}-test ${source_name}_test.cpp ${arg_SOURCES})
-    target_link_libraries(window-system-${suite}-test PRIVATE ${arg_LINK} Qt6::Test WindowSystemTestEnvironment)
-    target_compile_features(window-system-${suite}-test PRIVATE cxx_std_20)
-    target_include_directories(window-system-${suite}-test PRIVATE ../src ../include)
-    set_target_properties(window-system-${suite}-test PROPERTIES AUTOMOC ON)
-    set(results -o ${CMAKE_CURRENT_BINARY_DIR}/${suite}-results.txt,txt)
-    if(label MATCHES "^(desktop|render|input)$")
-        window_system_add_desktop_test(window-system.${suite} window-system-${suite}-test ${label}
-            SCALE "${arg_SCALE}" ${results})
+    target_sources(${target} PRIVATE ${source_name}_test.cpp ${arg_SOURCES})
+    target_link_libraries(${target} PRIVATE ${arg_LINK})
+    set(arguments --suite ${suite} -o ${CMAKE_CURRENT_BINARY_DIR}/${suite}-results.txt,txt)
+    if(target STREQUAL "window-system-desktop-tests")
+        window_system_add_desktop_test(window-system.${suite} ${target} ${label} SCALE "${arg_SCALE}" ${arguments})
     else()
-        add_test(NAME window-system.${suite} COMMAND window-system-${suite}-test ${results})
+        add_test(NAME window-system.${suite} COMMAND ${target} ${arguments})
         set_tests_properties(window-system.${suite} PROPERTIES LABELS ${label})
     endif()
 endfunction()
@@ -39,8 +49,8 @@ foreach(suite IN ITEMS layout-model tab-ordering-model tab-folder-model movement
 endforeach()
 window_system_add_suite(toolbar-layout model LINK WindowSystemPresentation)
 window_system_add_suite(dock-guides-geometry model LINK WindowSystem::Model)
-window_system_add_suite(quick-path model LINK Qt6::Gui
-    SOURCES ../src/quick/path_geometry.cpp ../src/docking/surface_geometry.cpp ../src/style/rounded_path.cpp)
+window_system_add_suite(quick-path model LINK WindowSystemSurfaces
+    SOURCES ../src/quick/path_geometry.cpp)
 # The surface geometry, renderer and shared raster resources link only to
 # Qt Gui, just as the Quick adapter prepares GUI-thread resources.
 foreach(suite IN ITEMS surface-elevation tab-carrier-presentation tab-label-store tab-strip-arrangement)
@@ -83,7 +93,8 @@ window_system_add_suite(interface-appearance widget LINK WindowSystemQuick)
 window_system_add_suite(setting-descriptions widget)
 window_system_add_suite(settings-registry widget)
 window_system_add_suite(drop-target model)
-window_system_add_suite(popup-menu-position model LINK WindowSystemQuick)
+window_system_add_suite(popup-menu-position model LINK Qt6::Core
+    SOURCES ../src/quick/popup_menu_position.cpp)
 window_system_add_suite(window-normalization model LINK Qt6::Gui)
 window_system_add_suite(color-registry model)
 window_system_add_suite(when-expression model)
@@ -108,8 +119,6 @@ if(WIN32)
     window_system_add_suite(quick-native-frame desktop LINK WindowSystemQuick WindowSystemPlatform user32)
     window_system_add_suite(native-pointer input LINK WindowSystemQuick user32)
     window_system_add_suite(native-frame render LINK WindowSystemQuick WindowSystemPlatform user32 dwmapi)
-    target_link_libraries(window-system-caption-strip-test PRIVATE user32 dwmapi)
-    target_link_libraries(window-system-quick-popup-menu-test PRIVATE dwmapi)
 endif()
 
 qt_add_executable(window-system-overlay-fixture fixtures/clickthrough-overlay/main.cpp)
@@ -118,7 +127,7 @@ target_compile_features(window-system-overlay-fixture PRIVATE cxx_std_20)
 if(WIN32)
     target_link_libraries(window-system-overlay-fixture PRIVATE user32)
 endif()
-add_dependencies(window-system-quick-drag-drops-test window-system-overlay-fixture)
+add_dependencies(window-system-desktop-tests window-system-overlay-fixture)
 
 # Layers follow docs/testing.md. These suites create no visible window.
 set(window_system_model_suites pinned-layout pinned-positions tab-layout)
@@ -132,24 +141,15 @@ foreach(label model widget)
 endforeach()
 window_system_add_suite(input-method-native desktop LINK WindowSystemQuick)
 if(WIN32)
-    target_link_libraries(window-system-input-method-native-test PRIVATE user32 imm32 ole32 uuid)
+    target_link_libraries(window-system-desktop-tests PRIVATE user32 dwmapi imm32 ole32 uuid)
     window_system_add_suite(shortcut-priority desktop LINK WindowSystemPlatform)
 endif()
 
 # Benchmark statistics only exist when the opt-in benchmark build is enabled.
 if(WINDOW_SYSTEM_BUILD_BENCHMARKS)
-    qt_add_executable(window-system-benchmark-support-test benchmark_support_test.cpp
-        ../benchmarks/benchmark_support.cpp)
-    target_link_libraries(window-system-benchmark-support-test PRIVATE Qt6::Gui Qt6::Test WindowSystemTestEnvironment)
-    target_include_directories(window-system-benchmark-support-test PRIVATE ../benchmarks)
-    target_compile_features(window-system-benchmark-support-test PRIVATE cxx_std_20)
-    set_target_properties(window-system-benchmark-support-test PROPERTIES AUTOMOC ON)
-    if(WIN32)
-        target_link_libraries(window-system-benchmark-support-test PRIVATE psapi)
-    endif()
-    add_test(NAME window-system.benchmark-support COMMAND window-system-benchmark-support-test
-        -o ${CMAKE_CURRENT_BINARY_DIR}/benchmark-support-results.txt,txt)
-    set_tests_properties(window-system.benchmark-support PROPERTIES LABELS model)
+    window_system_add_suite(benchmark-support model LINK Qt6::Gui $<$<PLATFORM_ID:Windows>:psapi>
+        SOURCES ../benchmarks/benchmark_support.cpp)
+    target_include_directories(window-system-model-tests PRIVATE ../benchmarks)
 endif()
 
 # MSVC reads sources in the system code page unless told otherwise; these

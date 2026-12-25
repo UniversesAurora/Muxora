@@ -26,6 +26,7 @@
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QWheelEvent>
 #include <memory>
 
@@ -577,5 +578,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickStripDragTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickStripDragTest, "quick-strip-drag", Gui)
 #include "quick_strip_drag_test.moc"

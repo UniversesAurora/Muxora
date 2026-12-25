@@ -24,6 +24,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <cmath>
 #include <iterator>
 
@@ -700,5 +701,5 @@ void NativeFrameTest::nativePaintMessagesCannotReplaceTheCustomClient()
     QVERIFY(configuration.nonClientEnabled); QCOMPARE(configuration.nonClientResult, qint32(S_OK));
 }
 
-QTEST_MAIN(NativeFrameTest)
+WINDOW_SYSTEM_TEST_MAIN(NativeFrameTest, "native-frame", Gui)
 #include "native_frame_test.moc"

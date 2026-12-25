@@ -2,6 +2,7 @@
 // Slot geometry is a Qt Core contract, independent of font or paint devices.
 #include "style/tab_label_geometry.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -56,5 +57,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TabLabelGeometryTest)
+WINDOW_SYSTEM_TEST_MAIN(TabLabelGeometryTest, "tab-label-geometry", None)
 #include "tab_label_geometry_test.moc"

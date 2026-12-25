@@ -16,6 +16,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <functional>
 #include <memory>
 
@@ -230,5 +231,5 @@ void PaneBarPolicyTest::aRestoredLayoutKeepsThePoliciesAndTakesNewBars()
     QVERIFY(area(bar).left() >= content.left() - 1 && area(bar).right() <= content.right() + 1);
 }
 
-QTEST_MAIN(PaneBarPolicyTest)
+WINDOW_SYSTEM_TEST_MAIN(PaneBarPolicyTest, "pane-bar-policy", Gui)
 #include "pane_bar_policy_test.moc"

@@ -25,6 +25,7 @@
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <functional>
 #include <memory>
 #ifdef Q_OS_WIN
@@ -1192,5 +1193,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickPopupMenuTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickPopupMenuTest, "quick-popup-menu", Gui)
 #include "quick_popup_menu_test.moc"

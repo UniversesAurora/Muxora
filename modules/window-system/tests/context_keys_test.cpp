@@ -6,6 +6,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -52,5 +53,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(ContextKeysTest)
+WINDOW_SYSTEM_TEST_MAIN(ContextKeysTest, "context-keys", Gui)
 #include "context_keys_test.moc"

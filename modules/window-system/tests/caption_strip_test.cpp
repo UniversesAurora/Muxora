@@ -15,6 +15,7 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QtMath>
 
 #ifdef Q_OS_WIN
@@ -586,5 +587,5 @@ void CaptionStripTest::expandedCloseReachesEveryScreenCorner()
 }
 #endif
 
-QTEST_MAIN(CaptionStripTest)
+WINDOW_SYSTEM_TEST_MAIN(CaptionStripTest, "caption-strip", Gui)
 #include "caption_strip_test.moc"

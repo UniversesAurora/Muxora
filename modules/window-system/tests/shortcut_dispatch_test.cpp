@@ -11,6 +11,7 @@
 #include <QQuickWindow>
 #include <QShortcut>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QTimer>
 #include <functional>
 #include <memory>
@@ -564,5 +565,5 @@ void ShortcutDispatchTest::dispatchFollowsCatalogAndBindingChanges()
     QCOMPARE(editors.text(fixture.pane), QStringLiteral("x"));
 }
 
-QTEST_MAIN(ShortcutDispatchTest)
+WINDOW_SYSTEM_TEST_MAIN(ShortcutDispatchTest, "shortcut-dispatch", Gui)
 #include "shortcut_dispatch_test.moc"

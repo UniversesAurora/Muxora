@@ -32,6 +32,7 @@
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QWheelEvent>
 #include <algorithm>
 
@@ -820,5 +821,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickTabStripTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickTabStripTest, "quick-tab-strip", Gui)
 #include "quick_tab_strip_test.moc"

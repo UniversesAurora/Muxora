@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/color_registry.hpp>
 
+#include "support/test_main.hpp"
+
 #include <QTest>
 #include <utility>
 
@@ -328,5 +330,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(ColorRegistryTest)
+WINDOW_SYSTEM_TEST_MAIN(ColorRegistryTest, "color-registry", Core)
 #include "color_registry_test.moc"

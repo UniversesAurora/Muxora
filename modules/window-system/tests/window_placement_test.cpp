@@ -12,6 +12,7 @@
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -313,5 +314,5 @@ void WindowPlacementTest::closingTheLastWindowSavesWhereItJustMoved()
     QCOMPARE(recordGeometry(windowRecord(saved, id)), QRect(100, 120, 640, 480));
 }
 
-QTEST_MAIN(WindowPlacementTest)
+WINDOW_SYSTEM_TEST_MAIN(WindowPlacementTest, "window-placement", Gui)
 #include "window_placement_test.moc"

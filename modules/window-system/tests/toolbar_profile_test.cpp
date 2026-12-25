@@ -13,6 +13,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -419,5 +420,5 @@ void ToolbarProfileTest::synchronousSavingObservesOnlyTheCompletedRestore()
     QCOMPARE(windowRecord(saves[0], second).value("strips"), windowRecord(snapshot, second).value("strips"));
 }
 
-QTEST_MAIN(ToolbarProfileTest)
+WINDOW_SYSTEM_TEST_MAIN(ToolbarProfileTest, "toolbar-profile", Gui)
 #include "toolbar_profile_test.moc"

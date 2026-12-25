@@ -2,6 +2,7 @@
 // Stable-gap edge thresholds, without widgets, clocks or animated geometry.
 #include "docking/tab_layout.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -246,5 +247,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TabReorderTest)
+WINDOW_SYSTEM_TEST_MAIN(TabReorderTest, "tab-reorder", None)
 #include "tab_reorder_test.moc"

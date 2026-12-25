@@ -4,6 +4,7 @@
 #include "settings/shortcut_list.hpp"
 
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -166,5 +167,5 @@ void ShortcutListTest::aDraftNeedsKeysAndTheBindingItBeganWith()
     QVERIFY(!check.binding && !check.problem.isEmpty());
 }
 
-QTEST_MAIN(ShortcutListTest)
+WINDOW_SYSTEM_TEST_MAIN(ShortcutListTest, "shortcut-list", Gui)
 #include "shortcut_list_test.moc"

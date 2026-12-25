@@ -13,6 +13,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <algorithm>
 
 using namespace window_system;
@@ -291,5 +292,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickTabBarInputTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickTabBarInputTest, "quick-tab-bar-input", Gui)
 #include "quick_tab_bar_input_test.moc"

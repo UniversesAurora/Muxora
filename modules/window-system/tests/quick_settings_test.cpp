@@ -34,6 +34,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <algorithm>
 #include <memory>
 
@@ -972,5 +973,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickSettingsTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickSettingsTest, "quick-settings", Gui)
 #include "quick_settings_test.moc"

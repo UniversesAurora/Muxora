@@ -2,6 +2,7 @@
 #include "commands/when_expression.hpp"
 
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -112,5 +113,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(WhenExpressionTest)
+WINDOW_SYSTEM_TEST_MAIN(WhenExpressionTest, "when-expression", Core)
 #include "when_expression_test.moc"

@@ -9,6 +9,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 #include <utility>
 
@@ -546,5 +547,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(CommandsTest)
+WINDOW_SYSTEM_TEST_MAIN(CommandsTest, "commands", Gui)
 #include "commands_test.moc"

@@ -11,6 +11,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <utility>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -162,5 +163,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickWorkspaceLifecycleTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickWorkspaceLifecycleTest, "quick-workspace-lifecycle", Gui)
 #include "quick_workspace_lifecycle_test.moc"

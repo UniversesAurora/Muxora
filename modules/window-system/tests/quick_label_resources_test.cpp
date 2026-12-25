@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -146,5 +147,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickLabelResourcesTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickLabelResourcesTest, "quick-label-resources", Gui)
 #include "quick_label_resources_test.moc"

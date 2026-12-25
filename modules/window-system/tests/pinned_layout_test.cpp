@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QSet>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <algorithm>
 
 using namespace window_system;
@@ -304,5 +305,5 @@ void PinnedLayoutTest::malformedExplicitTreesAreRejectedAtomically()
     QCOMPARE(model.toJson(), before); QCOMPARE(model.revision(), revision); comparePinnedMembership(model);
 }
 
-QTEST_APPLESS_MAIN(PinnedLayoutTest)
+WINDOW_SYSTEM_TEST_MAIN(PinnedLayoutTest, "pinned-layout", None)
 #include "pinned_layout_test.moc"

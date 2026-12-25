@@ -3,6 +3,7 @@
 #include <QKeySequence>
 #include <QScopeGuard>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <qt_windows.h>
 
 using namespace window_system;
@@ -37,5 +38,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(ShortcutPriorityTest)
+WINDOW_SYSTEM_TEST_MAIN(ShortcutPriorityTest, "shortcut-priority", Core)
 #include "shortcut_priority_test.moc"

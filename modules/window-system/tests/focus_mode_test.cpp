@@ -21,6 +21,7 @@
 #include <QQuickWindow>
 #include <QSet>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -663,5 +664,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(FocusModeTest)
+WINDOW_SYSTEM_TEST_MAIN(FocusModeTest, "focus-mode", Gui)
 #include "focus_mode_test.moc"

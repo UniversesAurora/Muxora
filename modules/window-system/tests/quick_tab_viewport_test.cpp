@@ -17,6 +17,7 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QWheelEvent>
 #include <algorithm>
 #include <array>
@@ -474,5 +475,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickTabViewportTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickTabViewportTest, "quick-tab-viewport", Gui)
 #include "quick_tab_viewport_test.moc"

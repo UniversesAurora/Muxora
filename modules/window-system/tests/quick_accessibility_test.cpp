@@ -16,6 +16,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace quick_menu_test;
@@ -260,5 +261,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickAccessibilityTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickAccessibilityTest, "quick-accessibility", Gui)
 #include "quick_accessibility_test.moc"

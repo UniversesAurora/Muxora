@@ -20,6 +20,7 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QTimer>
 
 #include <limits>
@@ -1191,5 +1192,5 @@ void ChromeInteractionTest::flexibleSpaceTurnsElasticSizingOnAndOff()
     }
 }
 
-QTEST_MAIN(ChromeInteractionTest)
+WINDOW_SYSTEM_TEST_MAIN(ChromeInteractionTest, "chrome-interaction", Gui)
 #include "chrome_interaction_test.moc"

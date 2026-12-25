@@ -12,6 +12,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -457,5 +458,5 @@ void ShortcutSettingsTest::aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt()
     QTRY_COMPARE(f.line(0, "shortcut").toString(), outside.toString(QKeySequence::NativeText));
 }
 
-QTEST_MAIN(ShortcutSettingsTest)
+WINDOW_SYSTEM_TEST_MAIN(ShortcutSettingsTest, "shortcut-settings", Gui)
 #include "shortcut_settings_test.moc"

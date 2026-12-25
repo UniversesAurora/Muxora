@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 Q_DECLARE_METATYPE(QVector<StripWidthInput>)
@@ -199,5 +200,5 @@ void ToolbarLayoutTest::vacancyFillsFromTheAnchoredSide()
     if (change) { QCOMPARE(change->index, target); QCOMPARE(change->requestedWidth, width); }
 }
 
-QTEST_GUILESS_MAIN(ToolbarLayoutTest)
+WINDOW_SYSTEM_TEST_MAIN(ToolbarLayoutTest, "toolbar-layout", Core)
 #include "toolbar_layout_test.moc"

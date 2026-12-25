@@ -16,6 +16,7 @@
 #include <QContextMenuEvent>
 #include <QJsonArray>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace quick_menu_test;
@@ -398,5 +399,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickToolbarTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickToolbarTest, "quick-toolbar", Gui)
 #include "quick_toolbar_test.moc"

@@ -6,6 +6,7 @@
 
 #include <QGuiApplication>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -204,5 +205,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(TabLabelPresentationTest)
+WINDOW_SYSTEM_TEST_MAIN(TabLabelPresentationTest, "tab-label-presentation", Gui)
 #include "tab_label_presentation_test.moc"

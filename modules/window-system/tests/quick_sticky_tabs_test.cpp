@@ -15,6 +15,7 @@
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace window_system::quick;
@@ -225,5 +226,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickStickyTabsTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickStickyTabsTest, "quick-sticky-tabs", Gui)
 #include "quick_sticky_tabs_test.moc"

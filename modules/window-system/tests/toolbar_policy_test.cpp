@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 using namespace quick_toolbar_test;
@@ -297,5 +298,5 @@ void ToolbarPolicyTest::sizingCommandChangesOnlyTheRequestedStrip()
     QVERIFY(!manager.toolbarState(id, "menu")->elastic);
 }
 
-QTEST_MAIN(ToolbarPolicyTest)
+WINDOW_SYSTEM_TEST_MAIN(ToolbarPolicyTest, "toolbar-policy", Gui)
 #include "toolbar_policy_test.moc"

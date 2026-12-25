@@ -15,6 +15,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 #include <optional>
 
@@ -287,5 +288,5 @@ void ExtensionApiTest::aCreationQueryMayDestroyTheWindowHost() {
     open(anchor);
     QVERIFY(!s); QVERIFY(!group);
 }
-QTEST_MAIN(ExtensionApiTest)
+WINDOW_SYSTEM_TEST_MAIN(ExtensionApiTest, "extension-api", Gui)
 #include "extension_api_test.moc"

@@ -5,6 +5,7 @@
 // over them. Carrying a real tab there is in quick-drag-drops.
 #include "docking/drop_target.hpp"
 #include <QtTest/QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -126,5 +127,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(DropTargetTest)
+WINDOW_SYSTEM_TEST_MAIN(DropTargetTest, "drop-target", None)
 #include "drop_target_test.moc"

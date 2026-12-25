@@ -4,6 +4,7 @@
 
 #include <QGuiApplication>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QTextLayout>
 
 using namespace window_system;
@@ -36,5 +37,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(EdgeTabLabelTest)
+WINDOW_SYSTEM_TEST_MAIN(EdgeTabLabelTest, "edge-tab-label", Gui)
 #include "edge_tab_label_test.moc"

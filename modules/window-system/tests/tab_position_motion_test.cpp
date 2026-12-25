@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "docking/tab_position_motion.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -43,5 +44,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TabPositionMotionTest)
+WINDOW_SYSTEM_TEST_MAIN(TabPositionMotionTest, "tab-position-motion", None)
 #include "tab_position_motion_test.moc"

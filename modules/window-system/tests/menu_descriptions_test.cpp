@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -541,5 +542,5 @@ void MenuDescriptionsTest::tabBarMenusOfferTheirOwnKindOfBar()
     QCOMPARE(manager.model().groupForTab(tab), group); QVERIFY(manager.model().validate().ok);
 }
 
-QTEST_MAIN(MenuDescriptionsTest)
+WINDOW_SYSTEM_TEST_MAIN(MenuDescriptionsTest, "menu-descriptions", Gui)
 #include "menu_descriptions_test.moc"

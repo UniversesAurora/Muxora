@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 #include <optional>
 
@@ -263,5 +264,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickGroupTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickGroupTest, "quick-group", Gui)
 #include "quick_group_test.moc"

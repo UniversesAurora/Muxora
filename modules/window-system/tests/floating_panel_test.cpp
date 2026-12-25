@@ -17,6 +17,7 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <functional>
 #include <memory>
 #ifdef Q_OS_WIN
@@ -460,5 +461,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(FloatingPanelTest)
+WINDOW_SYSTEM_TEST_MAIN(FloatingPanelTest, "floating-panel", Gui)
 #include "floating_panel_test.moc"

@@ -19,6 +19,7 @@
 
 #include <QRandomGenerator>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -701,5 +702,5 @@ void TabLayoutTest::scrollingPreservesPackedGeometry()
     }
 }
 
-QTEST_MAIN(TabLayoutTest)
+WINDOW_SYSTEM_TEST_MAIN(TabLayoutTest, "tab-layout", Gui)
 #include "tab_layout_test.moc"

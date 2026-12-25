@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -195,5 +196,5 @@ void TabCreationTest::executionMayDestroyManager()
     QPointer<WindowManager> guard = manager.get(); auto* raw = manager.get();
     QVERIFY(!raw->requestNewTab(window, group)); QVERIFY(!guard);
 }
-QTEST_MAIN(TabCreationTest)
+WINDOW_SYSTEM_TEST_MAIN(TabCreationTest, "tab-creation", Gui)
 #include "tab_creation_test.moc"

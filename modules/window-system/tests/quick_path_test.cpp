@@ -3,6 +3,7 @@
 #include "docking/surface_geometry.hpp"
 
 #include <QTest>
+#include "support/test_main.hpp"
 #include <QTransform>
 #include <array>
 #include <cmath>
@@ -394,5 +395,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(QuickPathTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickPathTest, "quick-path", Core)
 #include "quick_path_test.moc"

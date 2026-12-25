@@ -23,6 +23,7 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -317,5 +318,5 @@ void PaneMinimumTest::contentResizedByTheLayoutMayReleaseTheWorkspace()
     QTRY_VERIFY(!view && !content);
 }
 
-QTEST_MAIN(PaneMinimumTest)
+WINDOW_SYSTEM_TEST_MAIN(PaneMinimumTest, "pane-minimum", Gui)
 #include "pane_minimum_test.moc"

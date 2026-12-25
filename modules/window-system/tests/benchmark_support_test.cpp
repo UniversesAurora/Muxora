@@ -2,6 +2,7 @@
 #include "benchmark_support.hpp"
 
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system::benchmark;
 
@@ -31,5 +32,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(BenchmarkSupportTest)
+WINDOW_SYSTEM_TEST_MAIN(BenchmarkSupportTest, "benchmark-support", None)
 #include "benchmark_support_test.moc"

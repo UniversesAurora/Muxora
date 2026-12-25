@@ -23,6 +23,7 @@
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <algorithm>
 #include <memory>
 
@@ -587,5 +588,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(PeekSizeTest)
+WINDOW_SYSTEM_TEST_MAIN(PeekSizeTest, "peek-size", Gui)
 #include "peek_size_test.moc"

@@ -6,6 +6,7 @@
 #include <window_system/window_manager.hpp>
 #include <QJsonObject>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <algorithm>
 
 using namespace window_system;
@@ -61,5 +62,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(SettingDescriptionsTest)
+WINDOW_SYSTEM_TEST_MAIN(SettingDescriptionsTest, "setting-descriptions", Gui)
 #include "setting_descriptions_test.moc"

@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <algorithm>
 
 using namespace window_system;
@@ -395,5 +396,5 @@ void PinnedPositionsTest::malformedDormantTreesAreRejectedAtomically() {
     QVERIFY(model.validate());
 }
 
-QTEST_GUILESS_MAIN(PinnedPositionsTest)
+WINDOW_SYSTEM_TEST_MAIN(PinnedPositionsTest, "pinned-positions", Core)
 #include "pinned_positions_test.moc"

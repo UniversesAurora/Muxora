@@ -2,6 +2,7 @@
 // Shared label redirection and planar presence, without a window.
 #include "docking/tab_presence_state.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -53,5 +54,5 @@ private slots:
 
 };
 
-QTEST_APPLESS_MAIN(LabelPresenceTest)
+WINDOW_SYSTEM_TEST_MAIN(LabelPresenceTest, "label-presence", None)
 #include "label_presence_test.moc"

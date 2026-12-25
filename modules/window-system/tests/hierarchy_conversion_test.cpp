@@ -5,6 +5,7 @@
 #include <window_system/window_manager.hpp>
 #include <QJsonObject>
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 namespace {
@@ -236,5 +237,5 @@ void HierarchyConversionTest::tabsShowTheTitleOfTheirContentUntilTheyHaveAName()
     QCOMPARE(title(tab), manager.paneOptions(manager.model().tab(tab)->activePane).title);
 }
 
-QTEST_MAIN(HierarchyConversionTest)
+WINDOW_SYSTEM_TEST_MAIN(HierarchyConversionTest, "hierarchy-conversion", Gui)
 #include "hierarchy_conversion_test.moc"

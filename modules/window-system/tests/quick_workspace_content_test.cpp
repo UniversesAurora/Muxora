@@ -18,6 +18,7 @@
 #include <QMouseEvent>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
@@ -1134,5 +1135,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickWorkspaceContentTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickWorkspaceContentTest, "quick-workspace-content", Gui)
 #include "quick_workspace_content_test.moc"

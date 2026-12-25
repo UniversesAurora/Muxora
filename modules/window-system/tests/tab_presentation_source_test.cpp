@@ -4,6 +4,7 @@
 // capture as the strip it leaves. Checks owned data, never rendered appearance.
 #include "tab_strip_harness.hpp"
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -71,5 +72,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(TabPresentationSourceTest)
+WINDOW_SYSTEM_TEST_MAIN(TabPresentationSourceTest, "tab-presentation-source", Gui)
 #include "tab_presentation_source_test.moc"

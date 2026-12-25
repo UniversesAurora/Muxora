@@ -4,6 +4,7 @@
 #include "platform/window_placement.hpp"
 
 #include <QTest>
+#include "support/test_main.hpp"
 
 using namespace window_system;
 
@@ -46,5 +47,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(WindowNormalizationTest)
+WINDOW_SYSTEM_TEST_MAIN(WindowNormalizationTest, "window-normalization", None)
 #include "window_normalization_test.moc"

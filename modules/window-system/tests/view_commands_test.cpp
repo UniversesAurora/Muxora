@@ -15,6 +15,7 @@
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <memory>
 #include <utility>
 
@@ -474,5 +475,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(ViewCommandsTest)
+WINDOW_SYSTEM_TEST_MAIN(ViewCommandsTest, "view-commands", Gui)
 #include "view_commands_test.moc"

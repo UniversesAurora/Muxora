@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QRandomGenerator>
 #include <QTest>
+#include "support/test_main.hpp"
 using namespace window_system;
 
 namespace {
@@ -390,5 +391,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(TabFolderModelTest)
+WINDOW_SYSTEM_TEST_MAIN(TabFolderModelTest, "tab-folder-model", Core)
 #include "tab_folder_model_test.moc"

@@ -14,6 +14,7 @@
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 
 #include <memory>
 #include <qt_windows.h>
@@ -230,5 +231,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(QuickNativeFrameTest)
+WINDOW_SYSTEM_TEST_MAIN(QuickNativeFrameTest, "quick-native-frame", Gui)
 #include "quick_native_frame_test.moc"

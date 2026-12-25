@@ -2,6 +2,7 @@
 #include <window_system/layout_model.hpp>
 #include <QJsonArray>
 #include <QTest>
+#include "support/test_main.hpp"
 using namespace window_system;
 
 class TabOrderingModelTest final : public QObject {
@@ -505,5 +506,5 @@ private slots:
         LayoutModel railRejected; QVERIFY(!railRejected.fromJson(rail));
     }
 };
-QTEST_GUILESS_MAIN(TabOrderingModelTest)
+WINDOW_SYSTEM_TEST_MAIN(TabOrderingModelTest, "tab-ordering-model", Core)
 #include "tab_ordering_model_test.moc"

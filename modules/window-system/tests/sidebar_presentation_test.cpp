@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include "support/test_main.hpp"
 #include <optional>
 
 using namespace window_system;
@@ -220,5 +221,5 @@ void SidebarPresentationTest::hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningAT
     QCOMPARE(qRound(surface->peek()->mapToItem(surface, QPointF()).x()), 0);
     QVERIFY(surface->edgeBarRects().isEmpty());
 }
-QTEST_MAIN(SidebarPresentationTest)
+WINDOW_SYSTEM_TEST_MAIN(SidebarPresentationTest, "sidebar-presentation", Gui)
 #include "sidebar_presentation_test.moc"
