@@ -381,7 +381,7 @@ private slots:
         request.minimumSize = QSize(400, 0);
         request.fields = {
             {QStringLiteral("kind"), QStringLiteral("Kind"), DialogField::Kind::Text, QStringLiteral("short"), 0, 0, {}, {},
-             {{QStringLiteral("short"), QStringLiteral("short")}, {QStringLiteral("long"), QStringLiteral("long")}}}};
+             {{QStringLiteral("Not many"), QStringLiteral("short")}, {QStringLiteral("Many"), QStringLiteral("long")}}}};
         for (int i = 0; i < 4; ++i) {
             DialogField field{QString::number(i), QStringLiteral("Field"), DialogField::Kind::Text, QStringLiteral("kept")};
             field.shown = isLong;
@@ -397,8 +397,10 @@ private slots:
         QVERIFY(last && button);
         QVERIFY(!last->isVisible());
         const int height = dialog->height();
-        QTest::keyClick(dialog, Qt::Key_A, Qt::ControlModifier);
-        for (const char letter : QByteArrayLiteral("long")) QTest::keyClick(dialog, letter);
+        QTRY_VERIFY(namedItem(dialog->contentItem(), QStringLiteral("kind"))->hasActiveFocus());
+        QTest::keyClick(dialog, Qt::Key_Down);
+        QTRY_VERIFY(popup(dialog) && popup(dialog)->isExposed());
+        for (const auto key : {Qt::Key_Down, Qt::Key_Down, Qt::Key_Return}) QTest::keyClick(dialog, key);
         QTRY_VERIFY(last->isVisible());
         QTRY_VERIFY(last->mapToScene(QPointF(0, last->height())).y() < button->mapToScene({}).y()); // Without scrolling.
         QTest::keyClick(dialog, Qt::Key_A, Qt::ControlModifier);

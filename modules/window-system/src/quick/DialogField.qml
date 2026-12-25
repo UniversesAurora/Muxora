@@ -34,6 +34,7 @@ Loader {
             Accessible.name: root.field.label
             text: root.field.value ?? ""
             choices: root.field.choices.map(choice => choice.label)
+            values: root.field.choices.map(choice => choice.value)
             onTextEdited: root.store(text)
             onPicked: text => root.store(text)
         }

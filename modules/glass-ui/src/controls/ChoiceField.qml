@@ -7,6 +7,8 @@ import GlassUi
 TextField {
     id: control
     property var choices: []
+    // What the field gets for each, if that is not what the list says.
+    property var values: choices
     // One was picked, which the field shows now.
     signal picked(string text)
 
@@ -53,10 +55,11 @@ TextField {
             model: control.choices
             delegate: MenuItem {
                 required property string modelData
+                required property int index
                 text: modelData
                 onTriggered: {
-                    control.text = modelData
-                    control.picked(modelData)
+                    control.text = control.values[index]
+                    control.picked(control.text)
                 }
             }
             onObjectAdded: (index, object) => list.insertItem(index, object as T.MenuItem)
