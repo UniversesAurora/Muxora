@@ -104,9 +104,12 @@ add_library(WindowSystemCore STATIC
     src/commands/toolbar_move_command.cpp
     src/commands/peek_size_command.cpp
     src/commands/command_dialogs.cpp
+    src/style/color_expression.cpp
+    src/style/color_registry.cpp
     src/style/theme.cpp
     src/style/interface_appearance.cpp
     src/style/tab_appearance.cpp
+    include/window_system/color_registry.hpp
     include/window_system/window_manager.hpp
     include/window_system/pane_activity.hpp
     include/window_system/localization.hpp

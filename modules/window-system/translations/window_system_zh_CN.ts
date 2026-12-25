@@ -3479,5 +3479,13 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <source>This is a list of shortcuts, such as &quot;ctrl+shift+v&quot;.</source>
         <translation>这里是一组快捷键，例如 &quot;ctrl+shift+v&quot;。</translation>
     </message>
+    <message>
+        <source>Circular color reference: %1</source>
+        <translation>颜色循环引用：%1</translation>
+    </message>
+    <message>
+        <source>Color %1 references unknown color %2</source>
+        <translation>颜色 %1 引用了不存在的颜色 %2</translation>
+    </message>
 </context>
 </TS>

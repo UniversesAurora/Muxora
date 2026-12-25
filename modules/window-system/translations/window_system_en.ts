@@ -3488,5 +3488,13 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <source>This is a list of shortcuts, such as &quot;ctrl+shift+v&quot;.</source>
         <translation>This is a list of shortcuts, such as &quot;ctrl+shift+v&quot;.</translation>
     </message>
+    <message>
+        <source>Circular color reference: %1</source>
+        <translation>Circular color reference: %1</translation>
+    </message>
+    <message>
+        <source>Color %1 references unknown color %2</source>
+        <translation>Color %1 references unknown color %2</translation>
+    </message>
 </context>
 </TS>

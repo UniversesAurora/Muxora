@@ -13,63 +13,13 @@
 - 每个步骤都更新组件画廊（2.5 之后）并导出三套截图检查。
 - 界面都是 Qt Quick，没有样式表。
 
-**步骤顺序**：2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 2.7 → 2.8 → 2.9。
-
----
-
-## 2.1 颜色注册表核心
-
-**目标**：可注册颜色 ID、表达默认值、按主题类型解析的纯数据模块。
-
-**涉及文件**：新建 `include/window_system/color_registry.hpp`、`src/style/color_registry.cpp`、`src/style/color_expression.{hpp,cpp}`（内部）；`modules/window-system/CMakeLists.txt`；新测试 `tests/color_registry_test.cpp`（model 层）。
-
-**实现**：
-
-1. 公开类型：
-
-   ```cpp
-   enum class ColorThemeType { Light, Dark, HighContrastDark, HighContrastLight };
-   class ColorId {                       // 注册后得到的轻量句柄，内部为下标
-   public:
-       [[nodiscard]] int index() const noexcept;
-       [[nodiscard]] bool isValid() const noexcept;
-   };
-   struct ColorDefaults { QString light, dark, hcDark, hcLight; }; // 每项是一个默认值表达式
-   class ColorRegistry {
-   public:
-       static ColorRegistry& instance();   // 进程内唯一；只在 GUI 线程修改
-       ColorId registerColor(QString id, ColorDefaults defaults, QString description);
-       [[nodiscard]] ColorId find(QStringView id) const;
-       [[nodiscard]] QString idOf(ColorId color) const;
-       [[nodiscard]] int count() const;
-   };
-   ```
-
-   单例的理由：颜色 ID 是全局词汇表（与 VS Code 相同），多个 `WindowManager` 共享；注册只追加，不删除，因此下标稳定。在头文件注释中写明。
-
-2. 默认值表达式（设计 §1.1）：`#rrggbb`、`#rrggbbaa`、`ref(id)`、`transparent(id, a)`、`mix(id1, id2, t)`、`lighten(id, f)`、`darken(id, f)`、`none`。`color_expression` 中实现解析（注册时解析一次并保存语法树，非法表达式让注册失败）和求值。
-3. 解析器：
-
-   ```cpp
-   class ResolvedColors {               // 一次解析的结果，按 ColorId 下标访问
-   public:
-       [[nodiscard]] QColor color(ColorId id) const;
-       [[nodiscard]] ColorThemeType type() const;
-   };
-   ResolvedColors resolveColors(ColorThemeType type, const QHash<QString, QColor>& explicitColors, QStringList& diagnostics);
-   ```
-
-   求值顺序：显式颜色（主题与覆盖合并后的结果）→ 当前类型的默认表达式。引用链递归求值并缓存；检测循环（循环时该颜色回退为透明并写入诊断）。
-
-4. 变换的数学定义写进源码注释：`mix` 在线性 sRGB 中按比例混合后转回 sRGB；`lighten`／`darken` 在 HSL 空间加减亮度（与 VS Code 的 `Color.lighten`／`darken` 一致：`l' = l + l·f`／`l' = l − l·f`）；结果用 8 位通道保存，避免 16 位通道在保存恢复后变化（标签颜色的保存已经遇到过）。
-
-**测试**：各表达式求值；引用链；循环检测；未注册 ID 的引用；同名重复注册失败；四类主题分别解析；变换结果与手算值一致（固定数据）。
+**步骤顺序**：2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 2.7 → 2.8 → 2.9。
 
 ---
 
 ## 2.2 颜色主题定义与内置主题
 
-**涉及文件**：新建 `include/window_system/color_theme.hpp`、`src/style/color_theme.cpp`；新建资源目录 `modules/window-system/themes/`（`muxora-light.json`、`muxora-dark.json`、`muxora-black.json`）及 `themes.qrc`；`CMakeLists.txt`；新测试 `tests/color_theme_test.cpp`。
+**涉及文件**：复用 `modules/window-system/include/window_system/color_registry.hpp` 的 `ColorThemeType` 与解析接口；新建 `include/window_system/color_theme.hpp`、`src/style/color_theme.cpp`；新建资源目录 `modules/window-system/themes/`（`muxora-light.json`、`muxora-dark.json`、`muxora-black.json`）及 `themes.qrc`；`CMakeLists.txt`；新测试 `tests/color_theme_test.cpp`。
 
 **实现**：
 
