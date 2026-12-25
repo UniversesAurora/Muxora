@@ -10,7 +10,7 @@ namespace session_import {
 struct Result {
     QList<AppSessionStore::Session> sessions;
     QList<AppSessionStore::Node> tree; // All of them, in the folders they were in.
-    int otherKinds = 0; // Not SSH.
+    int otherKinds = 0; // For what Muxora does not know, or cannot read.
     int unusable = 0;   // Without an address, or damaged.
     // Names of those that had a key or a proxy that does not work here.
     QStringList incomplete;

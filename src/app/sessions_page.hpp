@@ -34,6 +34,9 @@ public:
     static void addCommands(window_system::WindowManager& windows, SessionCatalog& catalog, ConfigEditor& hosts, const QString& contentType,
                             const std::function<SessionsPage*(const window_system::CommandContext&)>& at);
 
+    // For what is there, in lists.
+    [[nodiscard]] static QString symbol(const SessionTarget& target);
+
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
@@ -70,6 +73,7 @@ private:
         QString name;
         QString reference; // Of a session or host.
         QString address;
+        QString symbol;
         session_tree::Path path; // Of a session or folder.
         QString key; // Tells it from others while names stay.
         bool open = true;
@@ -83,9 +87,6 @@ private:
     // Not when `tree` is not what is there any more.
     void change(QList<session_tree::Node> tree, const std::function<void(QList<session_tree::Node>&)>& change);
     void nameFolder(const QString& title, const QString& name, const std::function<void(const QString&)>& named);
-    // A new one without an ID.
-    static void edit(window_system::WindowManager& windows, SessionCatalog& catalog, const AppSessionStore::Session& session,
-                     const session_tree::Path& folder = {});
     void chooseImport();
     void importFrom(const QString& program);
     void import(const QString& program, const session_import::Result& found);

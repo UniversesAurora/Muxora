@@ -5,7 +5,7 @@ add_library(MuxoraSessions STATIC ssh_hosts.cpp ssh_hosts.hpp
     login_secrets.cpp login_secrets.hpp
     recent_servers.cpp recent_servers.hpp
     session_catalog.cpp session_catalog.hpp session_options.cpp session_options.hpp
-    session_import.cpp session_import.hpp session_keys.cpp session_keys.hpp session_tree.cpp session_tree.hpp
+    session_import.cpp session_import.hpp session_keys.cpp session_keys.hpp session_target.cpp session_target.hpp session_tree.cpp session_tree.hpp
     tunnel_store.cpp tunnel_store.hpp tunnels.cpp tunnels.hpp
     ssh_config/managed_config_file.cpp ssh_config/managed_config_file.hpp
     ssh_config/managed_config_sync.cpp ssh_config/managed_config_sync.hpp
@@ -13,7 +13,7 @@ add_library(MuxoraSessions STATIC ssh_hosts.cpp ssh_hosts.hpp
     ssh_config/ssh_config_writer.cpp)
 target_compile_features(MuxoraSessions PUBLIC cxx_std_20)
 target_include_directories(MuxoraSessions PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(MuxoraSessions PUBLIC MuxoraCommon MuxoraKeys MuxoraSsh PRIVATE Jsonc)
+target_link_libraries(MuxoraSessions PUBLIC MuxoraCommon MuxoraDevices MuxoraKeys MuxoraSsh PRIVATE Jsonc)
 set_target_properties(MuxoraSessions PROPERTIES AUTOMOC ON)
 
 if(MSVC)

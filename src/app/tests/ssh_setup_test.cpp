@@ -276,6 +276,56 @@ private slots:
         QVERIFY(terminal(tab)->session().running());
     }
 
+    // From the dialog to what the other side gets of it.
+    void aTelnetSessionOfTheUsersOwn()
+    {
+        QTcpServer device;
+        device.setProxy(QNetworkProxy::NoProxy);
+        QVERIFY(device.listen(QHostAddress::LocalHost));
+        click(list_, u"SessionsNew"_s);
+        QQuickWindow* editor = nullptr;
+        QTRY_VERIFY((editor = dialog(u"SessionDialog"_s)) && editor->activeFocusItem());
+        const auto field = [&](const QString& name) { return itemNamed(editor->contentItem(), name); };
+        const auto enter = [&](const QString& name, const QString& text) {
+            field(name)->forceActiveFocus();
+            type(editor, text);
+        };
+        enter(u"name"_s, u"Switch"_s);
+        field(u"kind"_s)->forceActiveFocus();
+        QTest::keyClick(editor, Qt::Key_T);
+        QTRY_VERIFY(!field(u"user"_s)->isVisible());
+        enter(u"host"_s, u"127.0.0.1"_s);
+        enter(u"port"_s, QString::number(device.serverPort()));
+        field(u"encoding"_s)->forceActiveFocus();
+        QTest::keyClick(editor, Qt::Key_G);
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_COMPARE(ssh_->catalog().sessions().sessions().size(), 1);
+
+        click(list_, u"Session-Switch"_s);
+        QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
+        const TabId tab = manager_->context().tab;
+        QTRY_VERIFY(device.hasPendingConnections());
+        QTcpSocket* line = device.nextPendingConnection();
+        line->write("\xc4\xe3\xba\xc3>"); // GB18030.
+        QTRY_VERIFY(text(tab).contains(u"你好>"_s));
+        QVERIFY(manager_->execute(u"terminal.sendBreak"_s));
+        QTRY_COMPARE(line->peek(100), "\xff\xf3"_ba);
+        QVERIFY(!manager_->execute(u"terminal.files"_s)); // Only SSH has some.
+    }
+
+    // The next time the port has it from the start.
+    void changesTheSpeedOfASerialPort()
+    {
+        QVERIFY(ssh_->open(u"serial://NOPORT:9600"_s));
+        const TabId tab = manager_->context().tab;
+        QTRY_VERIFY(text(tab).contains(u"NOPORT"_s)); // Why it does not work.
+        QVERIFY(manager_->execute(u"terminal.changeBaudRate"_s));
+        QTRY_VERIFY(dialog(u"BaudRatePicker"_s) && dialog(u"BaudRatePicker"_s)->activeFocusItem());
+        type(dialog(u"BaudRatePicker"_s), u"74880"_s);
+        QTest::keyClick(dialog(u"BaudRatePicker"_s), Qt::Key_Return);
+        QTRY_COMPARE(SshSetup::serverOf(manager_->paneOptions(manager_->model().panes(tab).first())), u"serial://NOPORT:74880"_s);
+    }
+
     // Made on the page; it moves along with the place for new ones.
     void aKeyOfTheUsersOwn()
     {
@@ -293,7 +343,7 @@ private slots:
 
         AppSessionStore& store = ssh_->catalog().sessions();
         QString error;
-        const QString id = store.add(u"Mine"_s, {.host = u"box"_s}, &error);
+        const QString id = store.add(u"Mine"_s, SshTarget{.host = u"box"_s}, &error);
         const auto before = store.sessions().value(id);
         auto after = before;
         after.options = {{u"IdentityFile"_s, QJsonArray{u'"' + file + u'"'}}};
@@ -330,7 +380,7 @@ private slots:
         QTest::keyClick(dialog(u"ImportedDialog"_s), Qt::Key_Return);
         const auto& store = ssh_->catalog().sessions();
         QCOMPARE(store.sessions().size(), 1);
-        QCOMPARE(store.sessions().first().target.text(), u"me@db.example:22"_s);
+        QCOMPARE(session_target::text(store.sessions().first().target), u"me@db.example:22"_s);
         QCOMPARE(session_tree::names(store.tree(), session_tree::find(store.tree(), store.sessions().firstKey()).first(2)),
                  QStringList({u"MobaXterm"_s, u"Work"_s}));
     }

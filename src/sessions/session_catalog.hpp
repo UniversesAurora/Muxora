@@ -7,8 +7,8 @@
 
 namespace muxora {
 
-// The servers that the user can open, whoever defines them: sessions made
-// here, hosts of the OpenSSH configuration, and any address. Tabs, tunnels
+// The servers and devices that the user can open, whoever defines them:
+// sessions made here, hosts of the OpenSSH configuration, and any address. Tabs, tunnels
 // and others keep a reference, also over a restart: "session:" with the ID,
 // "host::" with what one types to connect to such a host, or an address.
 class SessionCatalog final : public QObject {
@@ -17,7 +17,7 @@ class SessionCatalog final : public QObject {
 public:
     struct Server {
         QString name;
-        SshTarget target;
+        SessionTarget target;
         QJsonObject settings; // Those that its terminals have for themselves, by ID.
     };
 
@@ -39,7 +39,8 @@ public:
     [[nodiscard]] static QString hostReference(const QString& host);
     // The ID in it; empty when it is not that of a session.
     [[nodiscard]] static QString sessionId(const QString& reference);
-    [[nodiscard]] static bool isReference(const QString& text);
+    // To something for SSH, as far as one can tell without looking for it.
+    [[nodiscard]] static bool isSshReference(const QString& text);
     // The same, unless it is to the host `from`: then to `to`.
     [[nodiscard]] static QString withHost(const QString& reference, const QString& from, const QString& to);
     // To be told before the hosts are read again: what Muxora keeps for one

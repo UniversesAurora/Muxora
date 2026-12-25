@@ -64,7 +64,7 @@ QString SessionCatalog::sessionId(const QString& reference)
     return reference.startsWith(prefix) ? reference.mid(prefix.size()) : QString();
 }
 
-bool SessionCatalog::isReference(const QString& text)
+bool SessionCatalog::isSshReference(const QString& text)
 {
     return !sessionId(text).isEmpty() || SshTarget::parse(text.startsWith(hostPrefix) ? text.mid(hostPrefix.size()) : text);
 }
@@ -84,10 +84,11 @@ QString SessionCatalog::referenceTo(const QString& text) const
         if (session.name == text.trimmed())
             return reference(session.id);
     }
-    const auto target = SshTarget::parse(text);
+    const auto target = session_target::parse(text);
     if (!target)
         return {};
-    return hosts_.names().contains(target->host) ? hostReference(target->text()) : target->text();
+    const auto* ssh = std::get_if<SshTarget>(&*target);
+    return ssh && hosts_.names().contains(ssh->host) ? hostReference(ssh->text()) : session_target::text(*target);
 }
 
 std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& reference) const
@@ -98,7 +99,10 @@ std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& refere
         if (session == sessions_.sessions().constEnd())
             return {};
         server = {session->name, session->target, session->settings};
-        server.target.options = session_options::lines(session->options);
+        if (auto* ssh = std::get_if<SshTarget>(&server.target))
+            ssh->options = session_options::lines(session->options);
+    } else if (const auto device = session_target::parse(reference); device && !std::holds_alternative<SshTarget>(*device)) {
+        server = {session_target::text(*device), *device, {}};
     } else {
         const bool isHost = reference.startsWith(hostPrefix);
         const auto target = SshTarget::parse(isHost ? reference.mid(hostPrefix.size()) : reference);
@@ -107,8 +111,10 @@ std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& refere
             return {};
         server = {target->text(), *target, hostSettings_.of(target->host)};
     }
-    server.target.directory = ownSshDirectory_;
-    server.target.userDirectory = userDirectory_;
+    if (auto* ssh = std::get_if<SshTarget>(&server.target)) {
+        ssh->directory = ownSshDirectory_;
+        ssh->userDirectory = userDirectory_;
+    }
     return server;
 }
 

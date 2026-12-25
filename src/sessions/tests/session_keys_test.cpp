@@ -158,7 +158,7 @@ private:
     QString use(const QString& path)
     {
         QString error;
-        const QString id = store_->add(u"box"_s, {.host = u"box"_s}, &error);
+        const QString id = store_->add(u"box"_s, SshTarget{.host = u"box"_s}, &error);
         const auto before = store_->sessions().value(id);
         auto after = before;
         after.options = {{u"IdentityFile"_s, QJsonArray{u'"' + QString(path).replace(u'\\', u"\\\\"_s) + u'"'}}};

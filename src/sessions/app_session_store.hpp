@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/watched_files.hpp"
-#include "ssh/ssh_target.hpp"
+#include "session_target.hpp"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -22,10 +22,10 @@ public:
     struct Session {
         QString id;
         QString name;
-        SshTarget target;
+        SessionTarget target;
         QByteArray bytes; // Of its file, to notice that someone else changed it.
         QString alias = {}; // What the ssh command calls it.
-        bool synced = true; // Whether ManagedConfigSync looks after it.
+        bool synced = true; // Whether ManagedConfigSync looks after it. Never, unless it is for SSH.
         QJsonObject options = {}; // Further directives, as session_options has them.
         QJsonObject settings = {}; // Those that its terminals have for themselves, by ID.
         // Kept by ManagedConfigSync: what both sides had last, and what they
@@ -65,15 +65,14 @@ public:
     [[nodiscard]] const QMap<QString, QString>& problems() const { return problems_; } // By file.
 
     // The new ID; empty when it fails.
-    QString add(const QString& name, const SshTarget& target, QString* error);
+    QString add(const QString& name, const SessionTarget& target, QString* error);
     // Fails when the file is not as it was in `before` any more.
-    bool update(const Session& before, const QString& name, const SshTarget& target, QString* error);
+    bool update(const Session& before, const QString& name, const SessionTarget& target, QString* error);
     bool update(const Session& before, const Session& after, QString* error);
     bool updateDeleted(const Deleted& before, const Session& after, QString* error);
     // With IDs that are new. None of them, unless all are valid().
     bool insert(const QList<Session>& sessions, QString* error);
-    // The rules for what the user types to connect also keep passwords out.
-    static bool valid(const QString& name, const SshTarget& target);
+    static bool valid(const QString& name, const SessionTarget& target);
     bool remove(const QString& id, QString* error);
     bool restore(const Deleted& deleted, QString* error);
     bool setTree(const QList<Node>& tree, QString* error);

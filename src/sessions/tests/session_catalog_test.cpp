@@ -47,7 +47,7 @@ private slots:
     {
         const AppSessionStore::Session session{.id = u"one"_s,
                                                .name = u"Mine"_s,
-                                               .target = {.host = u"mine.example"_s, .port = 2200},
+                                               .target = SshTarget{.host = u"mine.example"_s, .port = 2200},
                                                .options = {{u"IdentityFile"_s, QJsonArray{u"~/.ssh/mine"_s}}},
                                                .settings = {{u"terminal.fontSize"_s, 20}}};
         QVERIFY2(catalog_->sessions().insert({session}, &error_), qPrintable(error_));
@@ -57,25 +57,27 @@ private slots:
         QVERIFY(mine);
         QCOMPARE(mine->name, u"Mine"_s);
         QCOMPARE(mine->settings, session.settings);
-        const SshConfig config = SshConfig::resolve(mine->target);
+        const SshConfig config = SshConfig::resolve(std::get<SshTarget>(mine->target));
         QCOMPARE(config.host(), u"mine.example"_s);
         QCOMPARE(config.port(), 2200);
         QCOMPARE(config.value("identityfile"), u"~/.ssh/mine"_s);
 
-        QCOMPARE(catalog_->find(catalog_->referenceTo(u"box"_s))->target.host, u"box"_s);
+        QCOMPARE(std::get<SshTarget>(catalog_->find(catalog_->referenceTo(u"box"_s))->target).host, u"box"_s);
         const auto typed = catalog_->find(catalog_->referenceTo(u"me@other:22"_s));
-        QCOMPARE(typed->target.user, u"me"_s);
+        QCOMPARE(std::get<SshTarget>(typed->target).user, u"me"_s);
+        for (const QString& device : {u"telnet://switch.example:2323"_s, u"serial://COM3:9600"_s})
+            QCOMPARE(session_target::text(catalog_->find(catalog_->referenceTo(device))->target), device);
         QVERIFY(catalog_->referenceTo(u"no address"_s).isEmpty());
     }
 
     // Its name could mean another server then, also after a restart.
     void knowsWhatIsGone()
     {
-        QVERIFY(catalog_->sessions().insert({{.id = u"one"_s, .name = u"Mine"_s, .target = {.host = u"mine"_s}}}, &error_));
+        QVERIFY(catalog_->sessions().insert({{.id = u"one"_s, .name = u"Mine"_s, .target = SshTarget{.host = u"mine"_s}}}, &error_));
         const QString mine = SessionCatalog::reference(u"one"_s);
         const QString box = catalog_->referenceTo(u"me@box"_s);
         QCOMPARE(catalog_->find(box)->name, u"me@box"_s);
-        QVERIFY(SessionCatalog::isReference(box));
+        QVERIFY(SessionCatalog::isSshReference(box));
         QVERIFY(catalog_->find(mine));
         QVERIFY(catalog_->sessions().remove(u"one"_s, &error_));
         QVERIFY(!catalog_->find(mine));
@@ -91,8 +93,8 @@ private slots:
     void usesWhatTheSystemHasToo()
     {
         const SessionCatalog usual(directory_->filePath(u"user"_s), {});
-        QVERIFY(usual.find(u"box.example"_s)->target.directory.isEmpty());
-        QCOMPARE(catalog_->find(u"box.example"_s)->target.directory, directory_->path());
+        QVERIFY(std::get<SshTarget>(usual.find(u"box.example"_s)->target).directory.isEmpty());
+        QCOMPARE(std::get<SshTarget>(catalog_->find(u"box.example"_s)->target).directory, directory_->path());
     }
 
     // Those of the session come first, as with `ssh -o`.
@@ -152,7 +154,7 @@ private slots:
         const auto before = SshConfig::resolve({.host = u"box"_s, .directory = directory_->path()});
         const auto copy = session_options::copyOf(before);
         QVERIFY(configure(""));
-        SshTarget target = copy.target;
+        SshTarget target = std::get<SshTarget>(copy.target);
         target.options = session_options::lines(copy.options);
         target.directory = directory_->path();
         QCOMPARE(target.jumps, (QStringList{u"a"_s, u"b:22"_s}));

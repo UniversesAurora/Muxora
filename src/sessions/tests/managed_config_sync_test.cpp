@@ -46,14 +46,14 @@ private slots:
     void exportBatchRenameDeleteRestore()
     {
         Fixture f;
-        const auto id = f.store.add("Dev Box*!?", {.host = "example", .port = 22}, &f.error);
+        const auto id = f.store.add("Dev Box*!?", SshTarget{.host = "example", .port = 22}, &f.error);
         QVERIFY2(!id.isEmpty(), qPrintable(f.error));
         f.sync.sync();
         QVERIFY(f.read().contains("Host dev-box\n"));
         auto session = f.store.sessions()[id];
         session.alias = "prod";
         for (int port : {23, 24, 25}) {
-            session.target.port = port;
+            std::get<SshTarget>(session.target).port = port;
             QVERIFY(f.store.update(f.store.sessions()[id], session, &f.error));
         }
         QTRY_VERIFY(f.read().contains("Port 25"));
@@ -81,7 +81,7 @@ private slots:
         QVERIFY(f.store.sessions().contains(id));
         f.save(first.mid(split) + a.replace("Host a", "Host c").replace("Port 22", "Port 24"));
         QTRY_COMPARE(f.store.sessions().value(id).alias, u"c"_s);
-        QCOMPARE(f.store.sessions()[id].target.port, 24);
+        QCOMPARE(std::get<SshTarget>(f.store.sessions()[id].target).port, 24);
         QCOMPARE(f.store.sessions()[id].name, u"a"_s);
         f.save(first.mid(split) + a.mid(a.indexOf("Host c")));
         f.sync.sync();
@@ -93,6 +93,19 @@ private slots:
         QCOMPARE(f.store.deleted().first().session.id, id);
     }
 
+    void aSessionThatIsNotForSshAnyMoreLeavesTheFile()
+    {
+        Fixture f;
+        f.save("# mine\nHost dev\n Port 22\nHost *\n Foo bar\n");
+        f.sync.sync();
+        const auto before = f.store.sessions().first();
+        QVERIFY2(f.store.update(before, before.name, TelnetTarget{u"dev"_s}, &f.error), qPrintable(f.error));
+        f.sync.sync();
+        QVERIFY(!f.read().contains("Host dev"));
+        QVERIFY(f.read().contains("Host *"));
+        QVERIFY(f.store.sessions()[before.id].target == SessionTarget(TelnetTarget{u"dev"_s}));
+    }
+
     void conflictAcrossRestart()
     {
         Fixture f;
@@ -101,15 +114,15 @@ private slots:
         QCOMPARE(f.store.sessions().size(), 1);
         auto s = f.store.sessions().first();
         auto edited = s;
-        edited.target.port = 23;
-        edited.target.user = "b";
+        std::get<SshTarget>(edited.target).port = 23;
+        std::get<SshTarget>(edited.target).user = "b";
         QVERIFY(f.store.update(s, edited, &f.error));
         const auto external = f.read().replace("22 #", "24 #").replace("User a", "User c");
         f.save(external);
         f.sync.sync();
         QCOMPARE(f.sync.conflicts().size(), 2);
         QCOMPARE(f.read(), external);
-        QCOMPARE(f.store.sessions()[s.id].target, edited.target);
+        QCOMPARE(std::get<SshTarget>(f.store.sessions()[s.id].target), std::get<SshTarget>(edited.target));
         AppSessionStore reopened(f.dir.path());
         QVERIFY(!reopened.sessions()[s.id].syncConflict.isEmpty());
         ManagedConfigSync resumed(reopened, f.vault, f.hosts, f.path, f.agent, f.options);
@@ -122,7 +135,7 @@ private slots:
         resumed.resolve(choices);
         QVERIFY(resumed.conflicts().isEmpty());
         QCOMPARE(f.read(), QByteArray(external).replace("24 #", "23 #"));
-        QCOMPARE(reopened.sessions()[s.id].target.user, u"c"_s);
+        QCOMPARE(std::get<SshTarget>(reopened.sessions()[s.id].target).user, u"c"_s);
         QVERIFY(reopened.sessions()[s.id].syncConflict.isEmpty());
     }
 
@@ -149,7 +162,7 @@ private slots:
             QVERIFY(f.store.remove(s.id, &f.error));
             f.save(f.read().replace("Port 22", "Port 23"));
         } else {
-            auto t = s.target;
+            auto t = std::get<SshTarget>(s.target);
             t.port = 23;
             QVERIFY(f.store.update(s, s.name, t, &f.error));
             f.save("# removed\n");
@@ -162,7 +175,7 @@ private slots:
         QCOMPARE(f.store.sessions().contains(s.id), keep);
         QCOMPARE(f.read().contains("Port 23"), keep);
         if (keep)
-            QCOMPARE(f.store.sessions()[s.id].target.port, 23);
+            QCOMPARE(std::get<SshTarget>(f.store.sessions()[s.id].target).port, 23);
     }
 
     // What other programs find for a key that only Muxora has.
@@ -174,7 +187,7 @@ private slots:
             const SshKey made = SshKey::generate(SshKey::Algorithm::Ed25519, u"me"_s, passphrase);
             const QUuid key = f.vault.add(u"work"_s, made, &f.error);
             const QString name = passphrase.isEmpty() ? u"open"_s : u"locked"_s;
-            const QString id = f.store.add(name, {.host = "example"}, &f.error);
+            const QString id = f.store.add(name, SshTarget{.host = "example"}, &f.error);
             auto after = f.store.sessions()[id];
             after.options = {{"IdentityFile", QJsonArray{KeyVault::reference(key)}}};
             return f.store.update(f.store.sessions()[id], after, &f.error) ? std::pair(id, key) : std::pair(QString(), key);
@@ -205,8 +218,8 @@ private slots:
 
         f.save(QByteArray(settled).replace("Host open\n", "Host open\n    Port 23\n").replace("Host locked\n", "Host locked\n    Port 24\n"));
         f.sync.sync();
-        QCOMPARE(f.store.sessions()[open].target.port, 23);
-        QCOMPARE(f.store.sessions()[locked].target.port, 24);
+        QCOMPARE(std::get<SshTarget>(f.store.sessions()[open].target).port, 23);
+        QCOMPARE(std::get<SshTarget>(f.store.sessions()[locked].target).port, 24);
         QCOMPARE(f.store.sessions()[open].options, options);
         QVERIFY(!f.store.sessions()[locked].options.isEmpty());
 
@@ -221,7 +234,7 @@ private slots:
     void leavesOutSessions()
     {
         Fixture f;
-        const auto id = f.store.add("dev", {.host = "example"}, &f.error);
+        const auto id = f.store.add("dev", SshTarget{.host = "example"}, &f.error);
         f.sync.sync();
         QVERIFY(f.read().contains("Host dev\n"));
         const auto before = f.store.sessions()[id];
@@ -244,7 +257,7 @@ private slots:
     {
         Fixture f;
         const QUuid key = f.vault.add(u"work"_s, SshKey::generate(SshKey::Algorithm::Ed25519, {}, {}), &f.error);
-        const QString id = f.store.add(u"dev"_s, {.host = "example"}, &f.error);
+        const QString id = f.store.add(u"dev"_s, SshTarget{.host = "example"}, &f.error);
         const auto before = f.store.sessions()[id];
         auto after = before;
         after.options = {{"IdentityFile", QJsonArray{"one", KeyVault::reference(key), "two"}}};
@@ -252,7 +265,7 @@ private slots:
         f.sync.sync();
         f.save(f.read() + "    Port 23\n");
         f.sync.sync();
-        QCOMPARE(f.store.sessions()[id].target.port, 23);
+        QCOMPARE(std::get<SshTarget>(f.store.sessions()[id].target).port, 23);
         QCOMPARE(f.store.sessions()[id].options, after.options);
         f.save(f.read().replace("    IdentityFile two\n", "    IdentityFile two\n    IdentityFile three\n"));
         f.sync.sync();
@@ -266,7 +279,7 @@ private slots:
         f.agent.enabled = true;
         f.sync.setAgent(f.agent);
         const QUuid key = f.vault.add(u"work"_s, SshKey::generate(SshKey::Algorithm::Ed25519, {}, {}), &f.error);
-        const QString id = f.store.add(u"dev"_s, {.host = "example"}, &f.error);
+        const QString id = f.store.add(u"dev"_s, SshTarget{.host = "example"}, &f.error);
         const auto before = f.store.sessions()[id];
         auto after = before;
         after.options = {{"IdentityFile", QJsonArray{KeyVault::reference(key)}}};
@@ -293,7 +306,7 @@ private slots:
     void theNoticeStays()
     {
         Fixture f;
-        QVERIFY(!f.store.add(u"dev"_s, {.host = "example"}, &f.error).isEmpty());
+        QVERIFY(!f.store.add(u"dev"_s, SshTarget{.host = "example"}, &f.error).isEmpty());
         f.sync.sync();
         const QByteArray whole = f.read();
         f.save("# mine\n" + whole);
@@ -323,7 +336,7 @@ private slots:
         Fixture f;
         f.save("Host dev\nHost *\n User fallback\n");
         for (int i = 0; i < 2; ++i)
-            QVERIFY(!f.store.add("Dev", {.host = "box"}, &f.error).isEmpty());
+            QVERIFY(!f.store.add("Dev", SshTarget{.host = "box"}, &f.error).isEmpty());
         f.sync.sync();
         const auto bytes = f.read();
         QVERIFY(bytes.contains("Host dev-2\n"));
@@ -350,7 +363,7 @@ private slots:
     void missingFileIsWrittenAnew()
     {
         Fixture f;
-        QVERIFY(!f.store.add("dev", {.host = "box"}, &f.error).isEmpty());
+        QVERIFY(!f.store.add("dev", SshTarget{.host = "box"}, &f.error).isEmpty());
         f.sync.sync();
         const auto before = f.read();
         QVERIFY(QFile::remove(f.path));
@@ -372,7 +385,7 @@ private slots:
         QCOMPARE(failed.size(), 1);
         QVERIFY(failed.first().first().toString().contains(QString::number(wrong.count('\n'))));
         QCOMPARE(f.read(), wrong);
-        QCOMPARE(f.store.sessions().first().target.port, 22);
+        QCOMPARE(std::get<SshTarget>(f.store.sessions().first().target).port, 22);
     }
 
     void choicesExpireWhenFileChanges()
@@ -383,7 +396,7 @@ private slots:
         QCOMPARE(f.store.sessions().size(), 1);
         const auto before = f.store.sessions().first();
         auto after = before;
-        after.target.port = 23;
+        std::get<SshTarget>(after.target).port = 23;
         QVERIFY(f.store.update(before, after, &f.error));
         f.save(f.read().replace("Port 22", "Port 24"));
         f.sync.sync();
@@ -399,7 +412,7 @@ private slots:
     void credentialsStayLocal()
     {
         Fixture f;
-        const auto id = f.store.add("dev", {.host = "box", .proxy = "socks5://private@proxy:1080"}, &f.error);
+        const auto id = f.store.add("dev", SshTarget{.host = "box", .proxy = "socks5://private@proxy:1080"}, &f.error);
         QVERIFY2(!id.isEmpty(), qPrintable(f.error));
         const auto path = f.dir.filePath("sessions/items/" + id + ".json");
         QFile json(path);

@@ -112,6 +112,7 @@
   {"file": "src/sessions/session_import.cpp", "text": "Protocol", "count": 1, "reason": "A key of the files or the registry of the other program."},
   {"file": "src/sessions/session_import.cpp", "text": "Default Settings", "count": 1, "reason": "A key of the files or the registry of the other program."},
   {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION] protocol", "count": 1, "reason": "A key of the files or the registry of the other program."},
+  {"file": "src/app/session_dialog.cpp", "text": "Telnet", "count": 1, "reason": "Name of the protocol."},
   {"file": "src/sessions/session_import.cpp", "text": "Sessions", "count": 1, "reason": "A key of the files or the registry of the other program."},
   {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION] host", "count": 1, "reason": "A key of the files or the registry of the other program."},
   {"file": "src/sessions/session_import.cpp", "text": "[CONNECTION:AUTHENTICATION] username", "count": 1, "reason": "A key of the files or the registry of the other program."},

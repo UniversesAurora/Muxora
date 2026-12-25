@@ -2,6 +2,7 @@
 
 #include "agent_control.hpp"
 #include "config_sync.hpp"
+#include "devices/serial_transport.hpp"
 #include "keys_page.hpp"
 #include "sessions_page.hpp"
 #include "ssh/ssh_shell_transport.hpp"
@@ -27,7 +28,7 @@ using namespace window_system;
 
 namespace {
 
-const auto terminalType = u"terminal.ssh"_s;
+const auto terminalType = u"terminal.ssh"_s; // Also of those that are reached in another way.
 const auto listType = u"sessions"_s;
 const auto tunnelsType = u"tunnels"_s;
 const auto keysType = u"keys"_s;
@@ -128,8 +129,10 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                 .retries = [this](const QString& server, int attempt) { return mayRetry(server, attempt); },
                 .find = [this](const QString& server) {
                     const auto found = catalog_.find(server);
-                    return found ? std::optional(found->target) : std::nullopt;
+                    const auto* target = found ? std::get_if<SshTarget>(&found->target) : nullptr;
+                    return target ? std::optional(*target) : std::nullopt;
                 }})
+    , devices_(new DeviceConnections(windows, workspace, terminalType, this))
 {
     connect(&catalog_, &SessionCatalog::changed, this, [this] {
         reportProblems();
@@ -183,6 +186,14 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Private keys"), keysType, {}}, context.group).isNull();
                              },
                              {u"file"_s, u"newTab"_s}, 9});
+    connect(devices_, &DeviceConnections::baudRateChanged, this, [this](PaneId pane, const SerialTarget& now) {
+        QVariantMap state = windows_.paneOptions(pane).state;
+        if (!SessionCatalog::sessionId(state.value(targetKey).toString()).isEmpty())
+            return; // A session stays as the user has saved it.
+        state.insert(targetKey, now.text());
+        windows_.setPaneState(pane, state);
+        emit terminals_.viewSettingsChanged(); // Its name.
+    });
     SessionsPage::addCommands(windows_, catalog_, configEditor_, listType, [this](const CommandContext& context) {
         const QQuickItem* item = workspace_.content(context.pane);
         return item ? qobject_cast<SessionsPage*>(item->property("sessions").value<QObject*>()) : nullptr;
@@ -233,7 +244,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         const QString reference = serverNow();
         const auto server = catalog_.find(reference);
         if (!server) {
-            *error = !SessionCatalog::isReference(reference)
+            *error = !SessionCatalog::isSshReference(reference)
                 ? QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(reference)
                 : !SessionCatalog::sessionId(reference).isEmpty()
                 ? QCoreApplication::translate("Muxora", "This session was deleted.")
@@ -242,7 +253,12 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }
         host->clear();
         *use = tunnels_.terminalOpens(reference);
-        SshShellCommand command{.terminal = terminals_.terminalType(server->settings).toUtf8()};
+        if (const auto* target = std::get_if<SerialTarget>(&server->target))
+            return devices_->open(pane, *target, std::move(callbacks));
+        const QByteArray terminalName = terminals_.terminalType(server->settings).toUtf8();
+        if (const auto* target = std::get_if<TelnetTarget>(&server->target))
+            return devices_->open(pane, *target, terminalName.isEmpty() ? "xterm-256color"_ba : terminalName, size, std::move(callbacks));
+        SshShellCommand command{.terminal = terminalName};
         const bool reports = terminals_.integratesShells(server->settings);
         const bool lasts = windows_.settings().value(inTmux, server->settings).toBool();
         if (reports || lasts) {
@@ -255,15 +271,24 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             command.command = shell.command;
             command.mark = shell.mark;
         }
-        auto transport = std::make_unique<SshShellTransport>(server->target, command, askUser, size, std::move(callbacks), waits);
+        auto transport = std::make_unique<SshShellTransport>(std::get<SshTarget>(server->target), command, askUser, size, std::move(callbacks), waits);
         if (command.asks)
             tunnels_.whenKnown(reference, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
         return transport;
     };
     TerminalPane* item = terminals_.createPane({}, connectTo, pane, [this, reference, name = options.title]() -> TerminalSetup::Description {
         const auto server = catalog_.find(reference());
-        return server ? TerminalSetup::Description{server->name, server->target.host, server->settings, true} : TerminalSetup::Description{name};
+        if (!server)
+            return {.name = name, .remote = true};
+        const auto host = std::visit([]<class T>(const T& target) {
+            if constexpr (std::is_same_v<T, SerialTarget>)
+                return target.port;
+            else
+                return target.host;
+        }, server->target);
+        return {server->name, host, server->settings, true};
     });
+    connect(item, &QObject::destroyed, devices_, [devices = devices_, pane] { devices->forget(pane); });
     connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
     item->session().setRetry([this, reference](int attempt) { return mayRetry(reference(), attempt); });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, host](const QString& report) {
@@ -378,9 +403,15 @@ void SshSetup::offerRecent()
     emit creationCommandsChanged();
 }
 
+bool SshSetup::hasFiles(const QString& reference) const
+{
+    const auto server = catalog_.find(reference);
+    return server && std::holds_alternative<SshTarget>(server->target);
+}
+
 ServerFiles::Server SshSetup::filesOf(const SessionCatalog::Server& server) const
 {
-    return {server.target, windows_.settings().value(sftpCommand, server.settings).toString()};
+    return {std::get<SshTarget>(server.target), windows_.settings().value(sftpCommand, server.settings).toString()};
 }
 
 std::shared_ptr<FilePlace> SshSetup::files(const QString& reference)
@@ -388,9 +419,9 @@ std::shared_ptr<FilePlace> SshSetup::files(const QString& reference)
     std::weak_ptr<ServerFiles>& known = places_[reference];
     if (const auto place = known.lock())
         return place;
-    const auto server = catalog_.find(reference);
-    if (!server)
+    if (!hasFiles(reference))
         return nullptr;
+    const auto server = catalog_.find(reference);
     const auto held = std::make_shared<LoginSecrets::Held>();
     const auto ask = [self = QPointer(this), held](bool onlyKnown) {
         return [=](const SshQuestion& question, const SshReply& reply) {
@@ -414,8 +445,8 @@ void SshSetup::refreshPlaces()
 {
     places_.removeIf([](const auto& place) { return place.value().expired(); });
     for (auto it = places_.cbegin(); it != places_.cend(); ++it) {
-        if (const auto server = catalog_.find(it.key()))
-            it.value().lock()->setServer(filesOf(*server));
+        if (hasFiles(it.key()))
+            it.value().lock()->setServer(filesOf(*catalog_.find(it.key())));
     }
 }
 
@@ -424,14 +455,14 @@ void SshSetup::connectQuickly(WindowId window)
     PickRequest request;
     request.name = u"ConnectPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Connect to a server");
-    request.placeholder = QCoreApplication::translate("Muxora", "Search, or type user@host:port…");
+    request.placeholder = QCoreApplication::translate("Muxora", "Search, or type user@host:port or telnet://host:port…");
     const auto offer = [&](const QString& reference) {
         if (std::ranges::any_of(request.items, [&](const auto& item) { return item.id == reference; }))
             return;
         const auto server = catalog_.find(reference);
         // Others have themselves for an address, or what OpenSSH makes of them.
-        const QString address = SessionCatalog::sessionId(reference).isEmpty() ? QString() : server->target.text();
-        request.items.append({reference, server->name, address, u"server"_s});
+        const QString address = SessionCatalog::sessionId(reference).isEmpty() ? QString() : session_target::text(server->target);
+        request.items.append({reference, server->name, address, SessionsPage::symbol(server->target)});
     };
     for (const QString& reference : recentServers())
         offer(reference);
@@ -439,6 +470,9 @@ void SshSetup::connectQuickly(WindowId window)
         offer(SessionCatalog::reference(session.id));
     for (const QString& host : catalog_.hosts().names())
         offer(SessionCatalog::hostReference(host));
+    static const auto portPrefix = u"port:"_s; // Not an address: the speed is still to be asked for.
+    for (const auto& [name, description] : serialPorts())
+        request.items.append({portPrefix + name, name, description, SessionsPage::symbol(SerialTarget())});
     request.typed = [this, items = request.items](const QString& text) -> std::optional<PickRequest::Typed> {
         const QString reference = catalog_.referenceTo(text);
         if (reference.isEmpty())
@@ -451,10 +485,30 @@ void SshSetup::connectQuickly(WindowId window)
         return PickRequest::Typed{{reference, QCoreApplication::translate("Muxora", "Connect to “%1”").arg(reference), {}, u"connect"_s}, reference.contains(whole)};
     };
     request.picked = [self = QPointer(this), window](const QString& reference) {
-        if (self)
+        if (self && reference.startsWith(portPrefix))
+            self->connectToPort(window, reference.mid(portPrefix.size()));
+        else if (self)
             self->openIn(window, reference);
     };
     workspace_.pick(window, std::move(request));
+}
+
+void SshSetup::connectToPort(WindowId window, const QString& port)
+{
+    SerialTarget target{.port = port};
+    // As the last time.
+    for (const QString& reference : recentServers()) {
+        const auto server = catalog_.find(reference);
+        if (const auto* known = std::get_if<SerialTarget>(&server->target); known && known->port == port) {
+            target.baudRate = known->baudRate;
+            break;
+        }
+    }
+    devices_->chooseBaudRate(window, port, target.baudRate, [self = QPointer(this), window, target](int rate) mutable {
+        target.baudRate = rate;
+        if (self)
+            self->openIn(window, target.text());
+    });
 }
 
 bool SshSetup::mayRetry(const QString& reference, int attempt) const

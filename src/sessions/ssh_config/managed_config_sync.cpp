@@ -226,7 +226,7 @@ QJsonObject parameters(const Session& session)
 {
     auto values = session.options;
     values.insert(aliasKey, session.alias);
-    const auto& target = session.target;
+    const auto& target = std::get<SshTarget>(session.target);
     if (target.host != session.alias || session.syncSnapshot.contains("HostName"_L1))
         values.insert("HostName"_L1, target.host);
     if (!target.user.isEmpty())
@@ -245,7 +245,9 @@ bool assign(Session& session, QJsonObject values)
     session.alias = values.take(aliasKey).toString();
     if (!isAlias(session.alias))
         return false;
-    auto& target = session.target;
+    if (!std::holds_alternative<SshTarget>(session.target))
+        session.target = SshTarget(); // The user has made it something else here, but takes what the file has.
+    auto& target = std::get<SshTarget>(session.target);
     target.host = values.take("HostName"_L1).toString(session.alias);
     target.user = values.take("User"_L1).toString();
     const auto port = values.take("Port"_L1);

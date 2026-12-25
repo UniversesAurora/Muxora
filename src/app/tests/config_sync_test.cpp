@@ -42,7 +42,7 @@ private slots:
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(700, 500)});
         QTRY_VERIFY(workspace_->window(window_));
         QString error;
-        session_ = catalog_->sessions().add(u"Dev"_s, {.host = u"10.0.0.1"_s}, &error);
+        session_ = catalog_->sessions().add(u"Dev"_s, SshTarget{.host = u"10.0.0.1"_s}, &error);
         QVERIFY2(!session_.isEmpty(), qPrintable(error));
     }
     void cleanup()
@@ -83,7 +83,7 @@ private slots:
 
         const QByteArray left = read(managed_);
         auto after = catalog_->sessions().sessions()[session_];
-        after.target.port = 2222;
+        std::get<SshTarget>(after.target).port = 2222;
         QString error;
         QVERIFY2(catalog_->sessions().update(catalog_->sessions().sessions()[session_], after, &error), qPrintable(error));
         QTest::qWait(50);
@@ -107,7 +107,7 @@ private slots:
         QTRY_VERIFY(wanted());
         QTRY_VERIFY(!dialog(u"StopSyncDialog"_s));
         auto after = catalog_->sessions().sessions()[session_];
-        after.target.port = 2222;
+        std::get<SshTarget>(after.target).port = 2222;
         QString error;
         QVERIFY2(catalog_->sessions().update(catalog_->sessions().sessions()[session_], after, &error), qPrintable(error));
         QTRY_VERIFY(read(managed_).contains("Port 2222")); // It goes on.
@@ -176,7 +176,7 @@ private slots:
         sync_.reset(); // Both sides change while Muxora does not run.
         write(managed_, read(managed_).replace("HostName 10.0.0.1", "HostName 10.0.0.2"));
         auto after = catalog_->sessions().sessions()[session_];
-        after.target.host = u"10.0.0.3"_s;
+        std::get<SshTarget>(after.target).host = u"10.0.0.3"_s;
         QString error;
         QVERIFY2(catalog_->sessions().update(catalog_->sessions().sessions()[session_], after, &error), qPrintable(error));
 
@@ -194,7 +194,7 @@ private slots:
         QVERIFY(dialog(u"SyncConflictsDialog"_s));
         choose(question, session_ + u" HostName"_s, 0);
         QTest::keyClick(question, Qt::Key_Return);
-        QTRY_COMPARE(catalog_->sessions().sessions()[session_].target.host, u"10.0.0.4"_s);
+        QTRY_COMPARE(std::get<SshTarget>(catalog_->sessions().sessions()[session_].target).host, u"10.0.0.4"_s);
         QTRY_VERIFY(!dialog(u"SyncConflictsDialog"_s));
     }
 

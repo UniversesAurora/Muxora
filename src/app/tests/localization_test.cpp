@@ -88,12 +88,12 @@ void AppLocalizationTest::hostCatalogsAreComplete()
         const auto error = translation_test::validateCatalog(catalog);
         QVERIFY2(error.isEmpty(), qPrintable(error));
         for (const auto& message : catalog.messages) {
-            const auto context = message.context.toUtf8(), source = message.source.toUtf8();
+            const auto context = message.context.toUtf8(), source = message.source.toUtf8(), comment = message.comment.toUtf8();
             for (const int count : (message.plural ? QList<int>{0, 1, 2} : QList<int>{-1})) {
                 const int form = message.plural && language == UiLanguage::English && count != 1 ? 1 : 0;
                 auto expected = message.forms[form];
                 if (message.plural) expected.replace(QStringLiteral("%n"), QString::number(count));
-                QCOMPARE(QCoreApplication::translate(context.constData(), source.constData(), nullptr, count), expected);
+                QCOMPARE(QCoreApplication::translate(context.constData(), source.constData(), comment.constData(), count), expected);
             }
         }
     }

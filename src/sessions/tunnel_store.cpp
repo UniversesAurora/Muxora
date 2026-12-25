@@ -57,7 +57,7 @@ std::optional<Tunnel> fromJson(const QJsonValue& value)
     const QString server = text("server"_L1);
     const auto forward = SshForward::parse(words);
     const QString start = value["start"_L1].toString(starts[Tunnel::Start::Manual]);
-    if (text("name"_L1).trimmed().isEmpty() || !SessionCatalog::isReference(server) || !forward || !isPort(forward->port)
+    if (text("name"_L1).trimmed().isEmpty() || !SessionCatalog::isSshReference(server) || !forward || !isPort(forward->port)
         || (words.size() > 1 && !isPort(forward->route.port))
         || !(atServer || type == (words.size() > 1 ? "local"_L1 : "dynamic"_L1)) || !starts.values().contains(start))
         return {};

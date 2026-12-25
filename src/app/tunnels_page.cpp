@@ -94,8 +94,10 @@ QHash<int, QByteArray> TunnelsPage::roleNames() const
 QStringList TunnelsPage::servers() const
 {
     QStringList names;
-    for (const auto& session : catalog_.sessions().sessions())
-        names << session.name;
+    for (const auto& session : catalog_.sessions().sessions()) {
+        if (std::holds_alternative<SshTarget>(session.target))
+            names << session.name;
+    }
     return names + catalog_.hosts().names();
 }
 
@@ -199,7 +201,7 @@ QString TunnelsPage::save(const QVariantMap& settings)
     }
     Tunnel tunnel = tunnels_.store().tunnels().value(id);
     const QString server = catalog_.referenceTo(text(u"server"_s));
-    if (server.isEmpty()) {
+    if (const auto found = catalog_.find(server); !found || !std::holds_alternative<SshTarget>(found->target)) {
         emit failed(QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(text(u"server"_s)));
         return {};
     }

@@ -90,15 +90,11 @@
 
 ## 7.9 后续完善
 
-Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；终端核心不支持，先查有没有成熟的库可以接上）、下拉终端（全局热键）、[背景透出桌面](#背景透出桌面)、[Telnet 和串口](#telnet-和串口)。每项展开为子步骤后再实现。
+Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；终端核心不支持，先查有没有成熟的库可以接上）、下拉终端（全局热键）、[背景透出桌面](#背景透出桌面)、[用 XMODEM 和 YMODEM 收发文件](#用-xmodem-和-ymodem-收发文件)。每项展开为子步骤后再实现。
 
-### Telnet 和串口
+### 用 XMODEM 和 YMODEM 收发文件
 
-连接本身有了（`src/devices/telnet_transport.hpp`、`src/devices/serial_transport.hpp`），还没有入口。入口由用户定过再做，建议：
-
-1. **快速连接**：能输入 `telnet://主机:端口`；电脑上现有的串口也列出来，名称旁写设备说明。选了串口再问波特率，上次对这个串口用的排第一。Tabby 和 electerm 都是这样。
-2. **保存成会话**：新建会话时选 SSH、Telnet 或串口，各有各的参数；会话树、最近用过、恢复布局和 SSH 一样用。会话文件多一个类型，`SshTarget` 之外的两种不参与 SSH 配置同步，也不出现在文件、隧道的服务器列表里。
-3. **命令**：发送中断信号（Break，进交换机的恢复模式要用）、改波特率、用 XMODEM、YMODEM 收发文件（给交换机、开发板刷固件用）。后两种不像 ZMODEM 有认得出的开头，由用户用命令开始；引擎和 ZMODEM [同一套](../decisions.md#zmodem-用-synchronet-的引擎)。
+给交换机、开发板刷固件用。它们不像 ZMODEM 有认得出的开头，由用户用命令开始；引擎和 ZMODEM [同一套](../decisions.md#zmodem-用-synchronet-的引擎)。
 
 ### 背景透出桌面
 

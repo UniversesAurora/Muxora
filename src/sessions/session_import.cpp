@@ -33,10 +33,9 @@ QStringList linesOf(const QString& fileName)
     return (decode.hasError() ? fromSystemEncoding(bytes) : text).split(u'\n');
 }
 
-void add(Result& result, Session session, const QString& port, const QStringList& folders = {})
+void add(Result& result, Session session, const QStringList& folders = {})
 {
-    session.target.port = port.isEmpty() ? 0 : port.toInt();
-    if (session.target.port < 0 || !AppSessionStore::valid(session.name, session.target)) {
+    if (!AppSessionStore::valid(session.name, session.target)) {
         ++result.unusable;
         return;
     }
@@ -57,7 +56,7 @@ void useKey(Session& session, const QString& file)
     session.options.insert(u"IdentityFile"_s, QJsonArray{session_options::quoted(QDir::fromNativeSeparators(file))});
 }
 
-void readPuttyOptions(Session& session, const QSettings& key, Result& result)
+void readPuttyOptions(Session& session, SshTarget& target, const QSettings& key, Result& result)
 {
     useKey(session, key.value(u"PublicKeyFile"_s).toString());
     const int interval = key.value(u"PingInterval"_s).toInt() * 60 + key.value(u"PingIntervalSecs"_s).toInt();
@@ -71,7 +70,7 @@ void readPuttyOptions(Session& session, const QSettings& key, Result& result)
         proxy.setHost(key.value(u"ProxyHost"_s).toString());
         proxy.setPort(key.value(u"ProxyPort"_s).toInt());
         proxy.setUserName(key.value(u"ProxyUsername"_s).toString());
-        session.target.proxy = proxy.toString(QUrl::FullyEncoded);
+        target.proxy = proxy.toString(QUrl::FullyEncoded);
     } else if (method > 3) {
         result.incomplete << session.name;
     }
@@ -93,6 +92,25 @@ void readPuttyOptions(Session& session, const QSettings& key, Result& result)
     }
 }
 
+SerialTarget puttySerial(const QSettings& key)
+{
+    using Parity = SerialTarget::Parity;
+    using StopBits = SerialTarget::StopBits;
+    using FlowControl = SerialTarget::FlowControl;
+    // What it uses for one that is not there.
+    const auto number = [&](const QString& name, int usual) { return key.value(name, usual).toInt(); };
+    const int parity = number(u"SerialParity"_s, 0);
+    const int halfBits = number(u"SerialStopHalfbits"_s, 2);
+    const int flowControl = number(u"SerialFlowControl"_s, 1);
+    return {.port = key.value(u"SerialLine"_s).toString().trimmed(),
+            .baudRate = number(u"SerialSpeed"_s, 9600),
+            .dataBits = number(u"SerialDataBits"_s, 8),
+            .parity = parity == 1 ? Parity::Odd : parity == 2 ? Parity::Even : parity == 3 ? Parity::Mark : parity == 4 ? Parity::Space : Parity::None,
+            .stopBits = halfBits == 3 ? StopBits::OneAndHalf : halfBits == 4 ? StopBits::Two : StopBits::One,
+            // The other one with lines, DSR and DTR, does not exist here.
+            .flowControl = flowControl == 1 ? FlowControl::Software : flowControl > 1 ? FlowControl::Hardware : FlowControl::None};
+}
+
 } // namespace
 
 Result putty(const QString& key)
@@ -106,13 +124,24 @@ Result putty(const QString& key)
         Session session{.name = QUrl::fromPercentEncoding(group.toLatin1())};
         const QString address = sessions.value(u"HostName"_s).toString().trimmed(); // Perhaps with the user.
         const qsizetype at = address.lastIndexOf(u'@');
-        session.target.host = address.mid(at + 1);
-        session.target.user = at > 0 ? address.first(at) : sessions.value(u"UserName"_s).toString();
-        if (sessions.value(u"Protocol"_s).toString() != "ssh"_L1) {
+        const QString host = address.mid(at + 1);
+        const int port = sessions.value(u"PortNumber"_s).toInt();
+        const QString protocol = sessions.value(u"Protocol"_s).toString();
+        if (session.name == "Default Settings"_L1 && address.isEmpty()) {
+            // Not one that the user has made.
+        } else if (protocol == "ssh"_L1) {
+            SshTarget target{.host = host, .user = at > 0 ? address.first(at) : sessions.value(u"UserName"_s).toString(), .port = port};
+            readPuttyOptions(session, target, sessions, result);
+            session.target = target;
+            add(result, std::move(session));
+        } else if (protocol == "telnet"_L1 || protocol == "raw"_L1) { // Without Telnet at the other side nothing asks for it.
+            session.target = TelnetTarget{.host = host, .port = port};
+            add(result, std::move(session));
+        } else if (protocol == "serial"_L1) {
+            session.target = puttySerial(sessions);
+            add(result, std::move(session));
+        } else {
             ++result.otherKinds;
-        } else if (!address.isEmpty() || session.name != "Default Settings"_L1) {
-            readPuttyOptions(session, sessions, result);
-            add(result, std::move(session), sessions.value(u"PortNumber"_s).toString());
         }
         sessions.endGroup();
     }
@@ -143,8 +172,10 @@ Result xshell(const QString& directory)
             folder = folder.sliced(sessions + 8);
         add(result,
             {.name = entry.completeBaseName(),
-             .target = {.host = values[u"[CONNECTION] host"_s], .user = values[u"[CONNECTION:AUTHENTICATION] username"_s]}},
-            values[u"[CONNECTION] port"_s], folder == u"." ? QStringList() : folder.split(u'/', Qt::SkipEmptyParts));
+             .target = SshTarget{.host = values[u"[CONNECTION] host"_s],
+                                 .user = values[u"[CONNECTION:AUTHENTICATION] username"_s],
+                                 .port = values[u"[CONNECTION] port"_s].toInt()}},
+            folder == u"." ? QStringList() : folder.split(u'/', Qt::SkipEmptyParts));
     }
     return result;
 }
@@ -176,19 +207,21 @@ Result mobaXterm(const QString& fileName)
             ++result.otherKinds;
             continue;
         }
-        Session session{.name = name, .target = {.host = fields.value(1), .user = fields.value(3)}};
-        if (session.target.user == "<default>"_L1)
-            session.target.user.clear();
+        Session session{.name = name};
+        SshTarget target{.host = fields.value(1), .user = fields.value(3), .port = fields.value(2).toInt()};
+        if (target.user == "<default>"_L1)
+            target.user.clear();
         const auto list = [&](int field) { return fields.value(field).split(u"__PIPE__"_s); };
         QStringList jumps;
         for (int i = 0; i < list(8).size() && !list(8)[i].isEmpty(); ++i)
             jumps << SshTarget{.host = list(8)[i], .user = list(10).value(i), .port = list(9).value(i).toInt()}.text();
         if (!jumps.isEmpty())
-            session.target.jumps = jumps;
+            target.jumps = jumps;
         useKey(session, fields.value(14).replace("_CurrentDrive_"_L1, "C"_L1));
         if (fields.value(19).toInt() != 0) // A proxy; which one a number means is not known.
             result.incomplete << name;
-        add(result, std::move(session), fields.value(2), folders);
+        session.target = target;
+        add(result, std::move(session), folders);
     }
     result.incomplete.removeDuplicates();
     return result;

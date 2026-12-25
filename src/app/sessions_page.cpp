@@ -1,8 +1,7 @@
 #include "sessions_page.hpp"
 
-#include "agent_control.hpp"
 #include "config_editor.hpp"
-#include "config_sync.hpp"
+#include "session_dialog.hpp"
 #include "sessions/session_options.hpp"
 #include "ssh/ssh_config.hpp"
 
@@ -10,7 +9,6 @@
 #include <QDir>
 #include <QLocale>
 #include <QPointer>
-#include <QUuid>
 
 using namespace Qt::StringLiterals;
 
@@ -22,43 +20,6 @@ using Session = AppSessionStore::Session;
 namespace {
 
 const auto nameField = u"name"_s;
-const auto hostField = u"host"_s;
-const auto userField = u"user"_s;
-const auto portField = u"port"_s;
-const auto jumpsField = u"jumps"_s;
-const auto proxyField = u"proxy"_s;
-const auto optionsField = u"options"_s;
-const auto aliasField = u"alias"_s;
-const auto syncedField = u"synced"_s;
-const auto direct = u"none"_s; // As ProxyJump has it.
-
-// What was typed about a session; with a problem, not all of it.
-Session entered(Session session, const QVariantMap& values, QString* problem)
-{
-    const auto text = [&](const QString& field) { return values.value(field).toString().trimmed(); };
-    session.name = text(nameField);
-    session.target.host = text(hostField);
-    session.target.user = text(userField);
-    bool number = true;
-    session.target.port = text(portField).isEmpty() ? 0 : text(portField).toUShort(&number);
-    if (!number)
-        *problem = QCoreApplication::translate("Muxora", "The port is a number up to 65535.");
-    session.target.proxy = text(proxyField);
-    session.target.jumps.reset();
-    if (const QString jumps = text(jumpsField); jumps == direct)
-        session.target.jumps = QStringList();
-    else if (!jumps.isEmpty())
-        session.target.jumps = QString(jumps).remove(u' ').split(u',');
-    if (const auto options = session_options::read(values.value(optionsField).toString(), problem))
-        session.options = *options;
-    if (values.contains(aliasField)) {
-        session.synced = values.value(syncedField).toBool();
-        session.alias = text(aliasField);
-        if (!session.alias.isEmpty() && !ssh::isAlias(session.alias))
-            *problem = QCoreApplication::translate("Muxora", "ssh cannot use this name: %1").arg(session.alias);
-    }
-    return session;
-}
 
 } // namespace
 
@@ -85,7 +46,7 @@ void SessionsPage::read()
     group(u"SSH config"_s, [&] {
         for (const QString& host : catalog_.hosts().names()) {
             if (host.contains(filter_, Qt::CaseInsensitive))
-                rows.append({.kind = Kind::Host, .name = host, .reference = SessionCatalog::hostReference(host), .key = host});
+                rows.append({.kind = Kind::Host, .name = host, .reference = SessionCatalog::hostReference(host), .symbol = symbol(SshTarget()), .key = host});
         }
     });
     current_ = -1;
@@ -103,7 +64,7 @@ void SessionsPage::addRows(QList<Row>& rows, const QList<session_tree::Node>& no
             const QString key = u"folder:"_s + session_tree::names(catalog_.sessions().tree(), here).join(u'\n');
             const bool open = !filter_.isEmpty() || !closed_.contains(key);
             const auto before = rows.size();
-            rows.append({.kind = Kind::Folder, .name = nodes[i].name, .path = here, .key = key, .open = open});
+            rows.append({.kind = Kind::Folder, .name = nodes[i].name, .symbol = u"folder"_s, .path = here, .key = key, .open = open});
             if (open)
                 addRows(rows, nodes[i].children, here);
             if (!filter_.isEmpty() && rows.size() == before + 1) // Nothing in it was found.
@@ -111,10 +72,10 @@ void SessionsPage::addRows(QList<Row>& rows, const QList<session_tree::Node>& no
             continue;
         }
         const Session session = catalog_.sessions().sessions()[nodes[i].id];
-        const QString address = session.target.text();
+        const QString address = session_target::text(session.target);
         const QString reference = SessionCatalog::reference(session.id);
         if (session.name.contains(filter_, Qt::CaseInsensitive) || address.contains(filter_, Qt::CaseInsensitive))
-            rows.append({.kind = Kind::Session, .name = session.name, .reference = reference, .address = address, .path = here, .key = reference});
+            rows.append({.kind = Kind::Session, .name = session.name, .reference = reference, .address = address, .symbol = symbol(session.target), .path = here, .key = reference});
     }
 }
 
@@ -126,7 +87,7 @@ int SessionsPage::rowCount(const QModelIndex& parent) const
 QHash<int, QByteArray> SessionsPage::roleNames() const
 {
     return {{Qt::UserRole, "kind"}, {Qt::UserRole + 1, "name"}, {Qt::UserRole + 2, "address"},
-            {Qt::UserRole + 3, "depth"}, {Qt::UserRole + 4, "open"}};
+            {Qt::UserRole + 3, "depth"}, {Qt::UserRole + 4, "open"}, {Qt::UserRole + 5, "symbol"}};
 }
 
 QVariant SessionsPage::data(const QModelIndex& index, int role) const
@@ -140,8 +101,14 @@ QVariant SessionsPage::data(const QModelIndex& index, int role) const
     case 2: return row.address;
     case 3: return std::max(0, int(row.path.size()) - 1);
     case 4: return row.open;
+    case 5: return row.symbol;
     }
     return {};
+}
+
+QString SessionsPage::symbol(const SessionTarget& target)
+{
+    return std::holds_alternative<SerialTarget>(target) ? u"connect"_s : u"server"_s;
 }
 
 void SessionsPage::setCurrent(int row)
@@ -220,79 +187,9 @@ void SessionsPage::change(QList<session_tree::Node> tree, const std::function<vo
         tell(windows_, error);
 }
 
-void SessionsPage::edit(WindowManager& windows, SessionCatalog& catalog, const Session& session, const session_tree::Path& folder)
-{
-    const bool isNew = session.id.isEmpty();
-    const SshTarget& target = session.target;
-    DialogRequest request;
-    request.name = u"SessionDialog"_s;
-    request.title = isNew ? QCoreApplication::translate("Muxora", "New session") : QCoreApplication::translate("Muxora", "Edit the session");
-    request.text = QCoreApplication::translate("Muxora", "What you leave empty comes from the OpenSSH configuration, or else is as usual.");
-    request.fields = {
-        {nameField, QCoreApplication::translate("Muxora", "Name"), DialogField::Kind::Text, session.name},
-        {hostField, QCoreApplication::translate("Muxora", "Address"), DialogField::Kind::Text, target.host},
-        {userField, QCoreApplication::translate("Muxora", "User"), DialogField::Kind::Text, target.user},
-        {portField, QCoreApplication::translate("Muxora", "Port"), DialogField::Kind::Text, target.port ? QString::number(target.port) : QString()},
-        {jumpsField, QCoreApplication::translate("Muxora", "Through these servers (user@host:port, separated by commas; none for directly)"),
-         DialogField::Kind::Text, !target.jumps ? QString() : target.jumps->isEmpty() ? direct : target.jumps->join(u", "_s)},
-        {proxyField, QCoreApplication::translate("Muxora", "Proxy (socks5://host:port, socks4:// or http://)"), DialogField::Kind::Text, target.proxy},
-        {optionsField, QCoreApplication::translate("Muxora", "Further options as in an OpenSSH configuration, one in each line"),
-         DialogField::Kind::Lines, session_options::lines(session.options).join(u'\n')}};
-    if (ConfigSync::wanted(windows.settings())) {
-        request.fields << DialogField{syncedField, QCoreApplication::translate("Muxora", "Other programs can use the session"), DialogField::Kind::Check, session.synced}
-                       << DialogField{aliasField, QCoreApplication::translate("Muxora", "Its name for ssh (empty: made from the name)"), DialogField::Kind::Text, session.alias};
-        const auto keys = catalog.keys().list().keys;
-        const bool inMuxora = std::ranges::any_of(keys, [&](const SessionKeys::Key& key) {
-            return key.place() == SessionKeys::Place::Vault && key.sessions.contains(session.id);
-        });
-        if (session.synced && inMuxora && !AgentControl::wanted(windows.settings()))
-            request.text += u"\n\n"_s + QCoreApplication::translate("Muxora", "Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.");
-    }
-    request.acceptText = QCoreApplication::translate("Muxora", "Save");
-    request.minimumSize = QSize(460, 0);
-    request.problem = [session, catalog = QPointer(&catalog)](const QVariantMap& values) {
-        QString problem;
-        const Session now = entered(session, values, &problem);
-        const auto taken = [&](const Session& other) { return other.id != session.id && other.alias.compare(now.alias, Qt::CaseInsensitive) == 0; };
-        if (catalog && !now.alias.isEmpty() && now.alias != session.alias
-            && (std::ranges::any_of(catalog->sessions().sessions(), taken) || catalog->hosts().names().contains(now.alias, Qt::CaseInsensitive)))
-            problem = QCoreApplication::translate("Muxora", "ssh already knows another host by this name: %1").arg(now.alias);
-        const bool complete = !now.name.isEmpty() && !now.target.host.isEmpty();
-        if (problem.isEmpty() && complete && !AppSessionStore::valid(now.name, now.target))
-            problem = QCoreApplication::translate("Muxora", "The address, the user, the servers in between or the proxy are not written as they should be.");
-        return problem;
-    };
-    request.acceptable = [](const QVariantMap& values) {
-        return !values.value(nameField).toString().trimmed().isEmpty() && !values.value(hostField).toString().trimmed().isEmpty();
-    };
-    request.accepted = [&windows, catalog = QPointer(&catalog), session, folder, isNew](const QVariantMap& values) {
-        if (!catalog)
-            return;
-        AppSessionStore& store = catalog->sessions();
-        QString error;
-        Session after = entered(session, values, &error);
-        if (!isNew) {
-            if (!store.update(session, after, &error))
-                tell(windows, error);
-            return;
-        }
-        after.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        if (!store.insert({after}, &error)) {
-            tell(windows, error);
-            return;
-        }
-        QList<session_tree::Node> tree = store.tree();
-        const auto* place = session_tree::at(tree, folder);
-        session_tree::move(tree, session_tree::find(tree, after.id), place && place->id.isEmpty() ? folder : session_tree::Path());
-        if (!store.setTree(tree, &error))
-            tell(windows, error);
-    };
-    windows.openDialog(windows.context().window, std::move(request));
-}
-
 void SessionsPage::create()
 {
-    edit(windows_, catalog_, {}, folder());
+    editSession(windows_, catalog_, {}, folder());
 }
 
 void SessionsPage::edit()
@@ -301,7 +198,7 @@ void SessionsPage::edit()
         hosts_.edit(row()->name);
         return;
     }
-    edit(windows_, catalog_, catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)]);
+    editSession(windows_, catalog_, catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)]);
 }
 
 // Of a host, what its configuration says now. That may run commands, so it
@@ -311,17 +208,17 @@ void SessionsPage::copy()
     if (is({Kind::Session})) {
         Session session = catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)];
         session = {.name = session.name, .target = session.target, .options = session.options, .settings = session.settings};
-        edit(windows_, catalog_, session, folder());
+        editSession(windows_, catalog_, session, folder());
         return;
     }
-    const auto server = catalog_.find(row()->reference);
+    const auto server = catalog_.find(row()->reference); // Hosts are always for SSH.
     copying_ = std::jthread([self = QPointer(this), server = *server](const std::stop_token& stop) {
-        Session session = session_options::copyOf(SshConfig::resolve(server.target, stop));
+        Session session = session_options::copyOf(SshConfig::resolve(std::get<SshTarget>(server.target), stop));
         session.name = server.name;
         session.settings = server.settings;
         QMetaObject::invokeMethod(qApp, [self, session] {
             if (self)
-                edit(self->windows_, self->catalog_, session);
+                editSession(self->windows_, self->catalog_, session);
         });
     });
 }
@@ -403,8 +300,8 @@ void SessionsPage::restore()
     const QList<AppSessionStore::Deleted> deleted = catalog_.sessions().deleted();
     for (int i = 0; i < deleted.size(); ++i)
         request.items.append({QString::number(i), deleted[i].session.name,
-                              u"%1 · %2"_s.arg(deleted[i].session.target.text(), QLocale().toString(deleted[i].at.toLocalTime(), QLocale::ShortFormat)),
-                              u"server"_s});
+                              u"%1 · %2"_s.arg(session_target::text(deleted[i].session.target), QLocale().toString(deleted[i].at.toLocalTime(), QLocale::ShortFormat)),
+                              symbol(deleted[i].session.target)});
     request.picked = [self = QPointer(this), deleted](const QString& id) {
         QString error;
         if (self && !self->catalog_.sessions().restore(deleted[id.toInt()], &error))
@@ -427,7 +324,7 @@ void SessionsPage::import(const QString& program, const session_import::Result& 
     }
     QStringList lines{QCoreApplication::translate("Muxora", "Sessions imported: %1").arg(found.sessions.size())};
     if (found.otherKinds > 0)
-        lines << QCoreApplication::translate("Muxora", "Left out, as they are not for SSH: %1").arg(found.otherKinds);
+        lines << QCoreApplication::translate("Muxora", "Left out, as Muxora cannot open or read their kind: %1").arg(found.otherKinds);
     if (found.unusable > 0)
         lines << QCoreApplication::translate("Muxora", "Left out, as they have no valid address: %1").arg(found.unusable);
     if (!found.incomplete.isEmpty())
@@ -517,7 +414,7 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
                                 if (SessionsPage* page = at(context))
                                     page->create();
                                 else
-                                    edit(windows, catalog, {});
+                                    editSession(windows, catalog, {});
                                 return true;
                             },
                             .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, 9}}});

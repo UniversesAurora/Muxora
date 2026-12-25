@@ -43,7 +43,8 @@
 | 自定义 shell | 登录后执行的命令、远端 shell 路径、环境变量、工作目录 |
 | 主机密钥 | `known_hosts` 管理界面；首次连接和密钥变化的明确提示 |
 | 会话操作 | 复制会话、在新标签／新窗口打开、批量连接文件夹 |
-| 本地终端 | 见 [本地终端设计](../design/local-terminal-design.md)：ConPTY 运行 Windows PowerShell、PowerShell 7、cmd、各 WSL 发行版（不经过 SSH）、Git Bash、VS 开发者命令行；自动检测、自建配置、可选读取 Windows Terminal 配置（只读）；串口和 Telnet 放在后续 |
+| 本地终端 | 见 [本地终端设计](../design/local-terminal-design.md)：ConPTY 运行 Windows PowerShell、PowerShell 7、cmd、各 WSL 发行版（不经过 SSH）、Git Bash、VS 开发者命令行；自动检测、自建配置、可选读取 Windows Terminal 配置（只读） |
+| Telnet 和串口 | 和 SSH 一样存成会话、快速连接、自动重连，见 [设计](../design/v0-design.md#68-telnet-和串口) |
 
 ## 3. SFTP
 

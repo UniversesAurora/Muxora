@@ -91,9 +91,10 @@ std::optional<QJsonObject> read(const QString& text, QString* error)
 AppSessionStore::Session copyOf(const SshConfig& config)
 {
     AppSessionStore::Session session;
-    session.target = {.host = config.host(), .user = config.value("user"), .port = config.value("port").toInt()};
+    SshTarget target{.host = config.host(), .user = config.value("user"), .port = config.value("port").toInt()};
     if (const QString jumps = config.value("proxyjump"); !jumps.isEmpty() && jumps != "none"_L1)
-        session.target.jumps = jumps.split(u',');
+        target.jumps = jumps.split(u',');
+    session.target = target;
     for (const QString& keyword : keywords()) {
         const bool command = keyword.endsWith("Command"_L1); // The rest of its line, whatever is in it.
         QJsonArray values;

@@ -360,6 +360,71 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>文件夹刚才有变化，请重试。</translation>
     </message>
     <message>
+        <source>The address or the port is not written as it should be.</source>
+        <translation>地址或端口写得不对。</translation>
+    </message>
+    <message>
+        <source>The serial port is a name without spaces, such as COM3, and the baud rate a number.</source>
+        <translation>串口是不带空格的名称，例如 COM3；波特率是数字。</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>连接方式</translation>
+    </message>
+    <message>
+        <source>Serial port</source>
+        <translation>串口</translation>
+    </message>
+    <message>
+        <source>Baud rate</source>
+        <translation>波特率</translation>
+    </message>
+    <message>
+        <source>Data bits</source>
+        <translation>数据位</translation>
+    </message>
+    <message>
+        <source>Parity</source>
+        <translation>校验</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <comment>serial port</comment>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Even</source>
+        <translation>偶校验</translation>
+    </message>
+    <message>
+        <source>Odd</source>
+        <translation>奇校验</translation>
+    </message>
+    <message>
+        <source>Always 0 (space)</source>
+        <translation>固定为 0（Space）</translation>
+    </message>
+    <message>
+        <source>Always 1 (mark)</source>
+        <translation>固定为 1（Mark）</translation>
+    </message>
+    <message>
+        <source>Stop bits</source>
+        <translation>停止位</translation>
+    </message>
+    <message>
+        <source>Flow control</source>
+        <translation>流控</translation>
+    </message>
+    <message>
+        <source>Hardware (RTS/CTS)</source>
+        <translation>硬件（RTS/CTS）</translation>
+    </message>
+    <message>
+        <source>Software (XON/XOFF)</source>
+        <translation>软件（XON/XOFF）</translation>
+    </message>
+    <message>
         <source>New session</source>
         <translation>新建会话</translation>
     </message>
@@ -370,6 +435,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>What you leave empty comes from the OpenSSH configuration, or else is as usual.</source>
         <translation>留空的项按 OpenSSH 配置，配置里也没有就用默认值。</translation>
+    </message>
+    <message>
+        <source>Without a port it is %1.</source>
+        <translation>不填端口就是 %1。</translation>
     </message>
     <message numerus="yes">
         <source>%n items</source>
@@ -1034,10 +1103,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>已导入会话：%1 个</translation>
     </message>
     <message>
-        <source>Left out, as they are not for SSH: %1</source>
-        <translation>不是 SSH 而跳过：%1 个</translation>
-    </message>
-    <message>
         <source>Left out, as they have no valid address: %1</source>
         <translation>没有有效地址而跳过：%1 个</translation>
     </message>
@@ -1208,6 +1273,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Do not move</source>
         <translation>不移动</translation>
+    </message>
+    <message>
+        <source>Left out, as Muxora cannot open or read their kind: %1</source>
+        <translation>跳过了 Muxora 不能打开或读不了的类型：%1 个</translation>
     </message>
     <message>
         <source>Import sessions from %1</source>
@@ -2382,6 +2451,10 @@ This ends these programs.</source>
         <translation>清除最近用过的服务器</translation>
     </message>
     <message>
+        <source>Search, or type user@host:port or telnet://host:port…</source>
+        <translation>搜索，或输入 user@host:port、telnet://host:port…</translation>
+    </message>
+    <message>
         <source>This host is not in the OpenSSH configuration any more.</source>
         <translation>这台主机已不在 OpenSSH 配置里。</translation>
     </message>
@@ -2420,10 +2493,6 @@ This ends these programs.</source>
     <message>
         <source>Connect to a server</source>
         <translation>连接服务器</translation>
-    </message>
-    <message>
-        <source>Search, or type user@host:port…</source>
-        <translation>搜索，或输入 用户@主机:端口…</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -2658,8 +2727,8 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>无法创建用户配置目录。</translation>
     </message>
     <message>
-        <source>Invalid session name or SSH connection settings.</source>
-        <translation>会话名称或 SSH 连接设置无效。</translation>
+        <source>Invalid session name or connection settings.</source>
+        <translation>会话的名称或连接设置无效。</translation>
     </message>
     <message>
         <source>The file was changed by someone else meanwhile.</source>
@@ -3636,6 +3705,34 @@ They are kept in %2</source>
     <message>
         <source>For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast.</source>
         <translation>用于 Telnet 和串口设备：粘贴的内容来得太快会丢时，每行之间等一会儿。</translation>
+    </message>
+    <message>
+        <source>Baud rate of %1</source>
+        <translation>%1 的波特率</translation>
+    </message>
+    <message>
+        <source>Choose, or type another one…</source>
+        <translation>选择，或输入其他数值…</translation>
+    </message>
+    <message>
+        <source>Send a break</source>
+        <translation>发送中断信号（Break）</translation>
+    </message>
+    <message>
+        <source>Change the baud rate…</source>
+        <translation>更改波特率…</translation>
+    </message>
+    <message>
+        <source>Telnet: interrupt the program</source>
+        <translation>Telnet：中断程序</translation>
+    </message>
+    <message>
+        <source>Telnet: skip the rest of the output</source>
+        <translation>Telnet：跳过剩余的输出</translation>
+    </message>
+    <message>
+        <source>Telnet: ask whether the server is there</source>
+        <translation>Telnet：询问服务器是否还在</translation>
     </message>
 </context>
 <context>

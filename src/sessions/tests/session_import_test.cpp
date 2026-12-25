@@ -35,7 +35,10 @@ private slots:
         write(u"With user"_s, {{u"Protocol"_s, u"ssh"_s}, {u"HostName"_s, u"me@host"_s}, {u"UserName"_s, u"other"_s}});
         write(u"Default%20Settings"_s, {{u"Protocol"_s, u"ssh"_s}});
         write(u"Empty"_s, {{u"Protocol"_s, u"ssh"_s}});
-        write(u"Serial"_s, {{u"Protocol"_s, u"serial"_s}});
+        write(u"Switch"_s, {{u"Protocol"_s, u"telnet"_s}, {u"HostName"_s, u"switch.example"_s}, {u"PortNumber"_s, 2323}});
+        write(u"Board"_s, {{u"Protocol"_s, u"serial"_s}, {u"SerialLine"_s, u"COM7"_s}, {u"SerialSpeed"_s, 57600}, {u"SerialDataBits"_s, 7},
+                           {u"SerialStopHalfbits"_s, 4}, {u"SerialParity"_s, 2}, {u"SerialFlowControl"_s, 2}});
+        write(u"Old"_s, {{u"Protocol"_s, u"rlogin"_s}});
         software.sync();
         QCOMPARE(software.status(), QSettings::NoError);
 
@@ -43,13 +46,18 @@ private slots:
         QCOMPARE(result.otherKinds, 1);
         QCOMPARE(result.unusable, 1);
         QVERIFY(result.incomplete.isEmpty());
-        QCOMPARE(result.sessions.size(), 2);
-        QCOMPARE(result.tree.size(), 2);
-        QCOMPARE(result.sessions[1].target.text(), u"me@host"_s);
-        const auto& session = result.sessions.first();
+        QCOMPARE(result.sessions.size(), 4);
+        QCOMPARE(result.tree.size(), 4);
+        const auto named = [&](const QString& name) { return *std::ranges::find(result.sessions, name, &AppSessionStore::Session::name); };
+        QCOMPARE(session_target::text(named(u"With user"_s).target), u"me@host"_s);
+        QCOMPARE(session_target::text(named(u"Switch"_s).target), u"telnet://switch.example:2323"_s);
+        const SerialTarget board{.port = u"COM7"_s, .baudRate = 57600, .dataBits = 7, .parity = SerialTarget::Parity::Even,
+                                 .stopBits = SerialTarget::StopBits::Two, .flowControl = SerialTarget::FlowControl::Hardware};
+        QVERIFY(named(u"Board"_s).target == SessionTarget(board));
+        const auto session = named(u"Build server"_s);
         QCOMPARE(session.name, u"Build server"_s);
-        QCOMPARE(session.target.text(), u"dev@build.example:2200"_s);
-        QCOMPARE(session.target.proxy, u"socks5://guest@proxy.example:1080"_s);
+        QCOMPARE(session_target::text(session.target), u"dev@build.example:2200"_s);
+        QCOMPARE(std::get<SshTarget>(session.target).proxy, u"socks5://guest@proxy.example:1080"_s);
         const QJsonObject expected{
             {u"IdentityFile"_s, QJsonArray{u"\"C:/my keys/id.ppk\""_s}},
             {u"ServerAliveInterval"_s, QJsonArray{u"70"_s}},
@@ -81,7 +89,7 @@ private slots:
         QCOMPARE(result.unusable, 1);
         QCOMPARE(result.sessions.size(), 1);
         QCOMPARE(result.sessions.first().name, u"primary"_s);
-        QCOMPARE(result.sessions.first().target.text(), u"开发@db.example:2222"_s);
+        QCOMPARE(session_target::text(result.sessions.first().target), u"开发@db.example:2222"_s);
         QCOMPARE(foldersOf(result, 0), QStringList({u"work"_s, u"db"_s}));
     }
 
@@ -103,11 +111,11 @@ private slots:
         QCOMPARE(result.incomplete, QStringList{u"primary"_s}); // Its proxy.
         QCOMPARE(result.sessions.size(), 2);
         QVERIFY(result.sessions[0].name.startsWith(u"caf"_s));
-        QCOMPARE(result.sessions[0].target.text(), u"localhost:22"_s);
+        QCOMPARE(session_target::text(result.sessions[0].target), u"localhost:22"_s);
         QCOMPARE(foldersOf(result, 0), QStringList());
         const auto& session = result.sessions[1];
-        QCOMPARE(session.target.text(), u"me@db.example:2222"_s);
-        QCOMPARE(session.target.jumps, QStringList({u"a@one:22"_s, u"b@two:2200"_s}));
+        QCOMPARE(session_target::text(session.target), u"me@db.example:2222"_s);
+        QCOMPARE(std::get<SshTarget>(session.target).jumps, QStringList({u"a@one:22"_s, u"b@two:2200"_s}));
         QCOMPARE(session.options, QJsonObject({{u"IdentityFile"_s, QJsonArray{u"C:/keys/id"_s}}}));
         QCOMPARE(foldersOf(result, 1), QStringList({u"work"_s, u"db"_s}));
     }

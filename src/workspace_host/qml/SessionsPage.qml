@@ -137,7 +137,7 @@ FocusScope {
                     visible: !row.heading
                     x: 16 * root.unit
                     anchors.verticalCenter: parent.verticalCenter
-                    name: row.folder ? "folder" : "server"
+                    name: row.model.symbol
                     filled: row.folder
                     color: row.accented ? GlassTheme.accentLabel : GlassTheme.accent
                 }

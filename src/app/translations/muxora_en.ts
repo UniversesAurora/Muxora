@@ -360,6 +360,71 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>The folders have changed meanwhile.</translation>
     </message>
     <message>
+        <source>The address or the port is not written as it should be.</source>
+        <translation>The address or the port is not written as it should be.</translation>
+    </message>
+    <message>
+        <source>The serial port is a name without spaces, such as COM3, and the baud rate a number.</source>
+        <translation>The serial port is a name without spaces, such as COM3, and the baud rate a number.</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Connection</translation>
+    </message>
+    <message>
+        <source>Serial port</source>
+        <translation>Serial port</translation>
+    </message>
+    <message>
+        <source>Baud rate</source>
+        <translation>Baud rate</translation>
+    </message>
+    <message>
+        <source>Data bits</source>
+        <translation>Data bits</translation>
+    </message>
+    <message>
+        <source>Parity</source>
+        <translation>Parity</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <comment>serial port</comment>
+        <translation>None</translation>
+    </message>
+    <message>
+        <source>Even</source>
+        <translation>Even</translation>
+    </message>
+    <message>
+        <source>Odd</source>
+        <translation>Odd</translation>
+    </message>
+    <message>
+        <source>Always 0 (space)</source>
+        <translation>Always 0 (space)</translation>
+    </message>
+    <message>
+        <source>Always 1 (mark)</source>
+        <translation>Always 1 (mark)</translation>
+    </message>
+    <message>
+        <source>Stop bits</source>
+        <translation>Stop bits</translation>
+    </message>
+    <message>
+        <source>Flow control</source>
+        <translation>Flow control</translation>
+    </message>
+    <message>
+        <source>Hardware (RTS/CTS)</source>
+        <translation>Hardware (RTS/CTS)</translation>
+    </message>
+    <message>
+        <source>Software (XON/XOFF)</source>
+        <translation>Software (XON/XOFF)</translation>
+    </message>
+    <message>
         <source>New session</source>
         <translation>New session</translation>
     </message>
@@ -370,6 +435,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>What you leave empty comes from the OpenSSH configuration, or else is as usual.</source>
         <translation>What you leave empty comes from the OpenSSH configuration, or else is as usual.</translation>
+    </message>
+    <message>
+        <source>Without a port it is %1.</source>
+        <translation>Without a port it is %1.</translation>
     </message>
     <message numerus="yes">
         <source>%n items</source>
@@ -1037,10 +1106,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Sessions imported: %1</translation>
     </message>
     <message>
-        <source>Left out, as they are not for SSH: %1</source>
-        <translation>Left out, as they are not for SSH: %1</translation>
-    </message>
-    <message>
         <source>Left out, as they have no valid address: %1</source>
         <translation>Left out, as they have no valid address: %1</translation>
     </message>
@@ -1211,6 +1276,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Do not move</source>
         <translation>Do not move</translation>
+    </message>
+    <message>
+        <source>Left out, as Muxora cannot open or read their kind: %1</source>
+        <translation>Left out, as Muxora cannot open or read their kind: %1</translation>
     </message>
     <message>
         <source>Import sessions from %1</source>
@@ -2386,6 +2455,10 @@ This ends these programs.</translation>
         <translation>Forget the servers used last</translation>
     </message>
     <message>
+        <source>Search, or type user@host:port or telnet://host:port…</source>
+        <translation>Search, or type user@host:port or telnet://host:port…</translation>
+    </message>
+    <message>
         <source>This host is not in the OpenSSH configuration any more.</source>
         <translation>This host is not in the OpenSSH configuration any more.</translation>
     </message>
@@ -2424,10 +2497,6 @@ This ends these programs.</translation>
     <message>
         <source>Connect to a server</source>
         <translation>Connect to a server</translation>
-    </message>
-    <message>
-        <source>Search, or type user@host:port…</source>
-        <translation>Search, or type user@host:port…</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -2662,8 +2731,8 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>Cannot create the user configuration directory.</translation>
     </message>
     <message>
-        <source>Invalid session name or SSH connection settings.</source>
-        <translation>Invalid session name or SSH connection settings.</translation>
+        <source>Invalid session name or connection settings.</source>
+        <translation>Invalid session name or connection settings.</translation>
     </message>
     <message>
         <source>The file was changed by someone else meanwhile.</source>
@@ -3643,6 +3712,34 @@ They are kept in %2</translation>
     <message>
         <source>For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast.</source>
         <translation>For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast.</translation>
+    </message>
+    <message>
+        <source>Baud rate of %1</source>
+        <translation>Baud rate of %1</translation>
+    </message>
+    <message>
+        <source>Choose, or type another one…</source>
+        <translation>Choose, or type another one…</translation>
+    </message>
+    <message>
+        <source>Send a break</source>
+        <translation>Send a break</translation>
+    </message>
+    <message>
+        <source>Change the baud rate…</source>
+        <translation>Change the baud rate…</translation>
+    </message>
+    <message>
+        <source>Telnet: interrupt the program</source>
+        <translation>Telnet: interrupt the program</translation>
+    </message>
+    <message>
+        <source>Telnet: skip the rest of the output</source>
+        <translation>Telnet: skip the rest of the output</translation>
+    </message>
+    <message>
+        <source>Telnet: ask whether the server is there</source>
+        <translation>Telnet: ask whether the server is there</translation>
     </message>
 </context>
 <context>

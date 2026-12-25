@@ -169,7 +169,9 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
     windows_.commands().add({.id = u"terminal.files"_s, .title = QCoreApplication::translate("Muxora", "Files beside the terminal"),
                              .category = u"terminal"_s,
                              .enabled = [this](const CommandContext& context) {
-                                 return windows_.paneOptions(context.pane).contentType.startsWith("terminal."_L1);
+                                 const TabOptions terminal = windows_.paneOptions(context.pane);
+                                 const QString server = SshSetup::serverOf(terminal);
+                                 return terminal.contentType.startsWith("terminal."_L1) && (server.isEmpty() || ssh_.hasFiles(server));
                              },
                              .execute = [this](const CommandContext& context) {
                                  openFrom(context);
@@ -270,8 +272,10 @@ QVariantList FilesSetup::places() const
     const auto add = [&](const QString& name, const QString& reference) { places << QVariantMap{{u"text"_s, name}, {u"value"_s, reference}}; };
     const SessionCatalog& catalog = ssh_.catalog();
     const auto& sessions = ssh_.catalog().sessions().sessions();
-    for (auto it = sessions.cbegin(); it != sessions.cend(); ++it)
-        add(it->name, SessionCatalog::reference(it.key()));
+    for (auto it = sessions.cbegin(); it != sessions.cend(); ++it) {
+        if (std::holds_alternative<SshTarget>(it->target))
+            add(it->name, SessionCatalog::reference(it.key()));
+    }
     for (const QString& host : catalog.hosts().names())
         add(host, SessionCatalog::hostReference(host));
     return places;

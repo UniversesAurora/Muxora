@@ -1,0 +1,289 @@
+#include "session_dialog.hpp"
+
+#include "agent_control.hpp"
+#include "config_sync.hpp"
+#include "devices/serial_transport.hpp"
+#include "sessions/session_options.hpp"
+#include "terminal_text.hpp"
+
+#include <QCoreApplication>
+#include <QPointer>
+#include <QUuid>
+
+using namespace Qt::StringLiterals;
+
+namespace muxora {
+
+using namespace window_system;
+using Session = AppSessionStore::Session;
+
+namespace {
+
+const auto nameField = u"name"_s;
+const auto kindField = u"kind"_s;
+const auto encodingField = u"encoding"_s;
+// Of servers.
+const auto hostField = u"host"_s;
+const auto portField = u"port"_s;
+// Of SSH.
+const auto userField = u"user"_s;
+const auto jumpsField = u"jumps"_s;
+const auto proxyField = u"proxy"_s;
+const auto optionsField = u"options"_s;
+const auto aliasField = u"alias"_s;
+const auto syncedField = u"synced"_s;
+const auto direct = u"none"_s; // As ProxyJump has it.
+// Of serial ports.
+const auto serialPortField = u"serialPort"_s;
+const auto baudRateField = u"baudRate"_s;
+const auto dataBitsField = u"dataBits"_s;
+const auto parityField = u"parity"_s;
+const auto stopBitsField = u"stopBits"_s;
+const auto flowControlField = u"flowControl"_s;
+// Of all but SSH.
+const auto enterField = u"enterSends"_s;
+const auto echoField = u"localEcho"_s;
+
+enum Kind { Ssh, Telnet, Serial }; // As SessionTarget has them.
+
+Kind kindOf(const QVariantMap& values) { return Kind(values.value(kindField).toInt()); }
+
+QString text(const QVariantMap& values, const QString& field) { return values.value(field).toString().trimmed(); }
+
+// Nothing, with the reason, when it is not a port.
+std::optional<int> port(const QVariantMap& values, int usual, QString* problem)
+{
+    bool number = true;
+    const int port = text(values, portField).isEmpty() ? usual : text(values, portField).toUShort(&number);
+    if (!number)
+        *problem = QCoreApplication::translate("Muxora", "The port is a number up to 65535.");
+    return number ? std::optional(port) : std::nullopt;
+}
+
+void readSsh(Session& session, const QVariantMap& values, QString* problem)
+{
+    SshTarget target{.host = text(values, hostField), .user = text(values, userField),
+                     .port = port(values, 0, problem).value_or(0), .proxy = text(values, proxyField)};
+    if (const QString jumps = text(values, jumpsField); jumps == direct)
+        target.jumps = QStringList();
+    else if (!jumps.isEmpty())
+        target.jumps = QString(jumps).remove(u' ').split(u',');
+    session.target = target;
+    if (const auto options = session_options::read(values.value(optionsField).toString(), problem))
+        session.options = *options;
+    if (values.contains(aliasField)) {
+        session.synced = values.value(syncedField).toBool();
+        session.alias = text(values, aliasField);
+        if (!session.alias.isEmpty() && !ssh::isAlias(session.alias))
+            *problem = QCoreApplication::translate("Muxora", "ssh cannot use this name: %1").arg(session.alias);
+    }
+}
+
+// What was typed about a session; with a problem, not all of it.
+Session entered(Session session, const QVariantMap& values, QString* problem)
+{
+    session.name = text(values, nameField);
+    const Kind kind = kindOf(values);
+    if (kind == Ssh) {
+        readSsh(session, values, problem);
+        return session;
+    }
+    // What only SSH has. The snapshot of the synchronization stays, which
+    // takes the session out of the file for others.
+    session.options = {};
+    session.alias.clear();
+    if (kind == Telnet) {
+        session.target = TelnetTarget{text(values, hostField), port(values, TelnetTarget::usualPort, problem).value_or(TelnetTarget::usualPort)};
+        return session;
+    }
+    session.target = SerialTarget{.port = text(values, serialPortField),
+                                  .baudRate = text(values, baudRateField).toInt(),
+                                  .dataBits = values.value(dataBitsField).toInt(),
+                                  .parity = SerialTarget::Parity(values.value(parityField).toInt()),
+                                  .stopBits = SerialTarget::StopBits(values.value(stopBitsField).toInt()),
+                                  .flowControl = SerialTarget::FlowControl(values.value(flowControlField).toInt())};
+    return session;
+}
+
+QString invalid(Kind kind)
+{
+    switch (kind) {
+    case Ssh: return QCoreApplication::translate("Muxora", "The address, the user, the servers in between or the proxy are not written as they should be.");
+    case Telnet: return QCoreApplication::translate("Muxora", "The address or the port is not written as it should be.");
+    case Serial: return QCoreApplication::translate("Muxora", "The serial port is a name without spaces, such as COM3, and the baud rate a number.");
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+// Settings of terminals that a session often needs for itself, by field.
+const QMap<QString, QString>& ownSettings()
+{
+    static const QMap<QString, QString> ids{
+        {encodingField, terminal_text::encoding}, {enterField, terminal_text::enterSends}, {echoField, terminal_text::localEcho}};
+    return ids;
+}
+
+DialogField settingField(const SettingsRegistry& settings, const QJsonObject& own, const QString& field)
+{
+    const QString id = ownSettings()[field];
+    const SettingDefinition& setting = *settings.find(id);
+    DialogField result{field, setting.title, setting.kind == SettingDefinition::Kind::Toggle ? DialogField::Kind::Check : DialogField::Kind::Choice,
+                       settings.value(id, own).toVariant()};
+    for (const auto& choice : setting.choices)
+        result.choices.append({choice.label, choice.value.toVariant()});
+    return result;
+}
+
+// One that is as for all terminals goes on following them.
+void readSettings(const SettingsRegistry& settings, QJsonObject& own, const QVariantMap& values)
+{
+    for (const auto& [field, id] : ownSettings().asKeyValueRange()) {
+        if (const auto value = QJsonValue::fromVariant(values.value(field)); value == settings.value(id))
+            own.remove(id);
+        else
+            own.insert(id, value);
+    }
+}
+
+QVector<DialogField> fields(const SettingsRegistry& settings, const Session& session)
+{
+    const auto of = [](std::initializer_list<Kind> kinds) {
+        return [kinds = QList<Kind>(kinds)](const QVariantMap& values) { return kinds.contains(kindOf(values)); };
+    };
+    using Field = DialogField::Kind;
+    const auto add = [](QVector<DialogField>& all, DialogField field, const auto& shown) {
+        field.shown = shown;
+        all.append(std::move(field));
+    };
+    // What the other kinds show when the user changes to them.
+    const auto* ssh = std::get_if<SshTarget>(&session.target);
+    const auto* telnet = std::get_if<TelnetTarget>(&session.target);
+    const auto* serial = std::get_if<SerialTarget>(&session.target);
+    const SshTarget server = ssh ? *ssh : SshTarget{.host = telnet ? telnet->host : QString()};
+    const SerialTarget device = serial ? *serial : SerialTarget();
+    const int portNumber = telnet ? telnet->port : server.port;
+
+    QVector<DialogField> all{
+        {nameField, QCoreApplication::translate("Muxora", "Name"), Field::Text, session.name},
+        {.id = kindField, .label = QCoreApplication::translate("Muxora", "Connection"), .kind = Field::Choice, .value = int(session.target.index()),
+         .choices = {{u"SSH"_s, Ssh}, {u"Telnet"_s, Telnet}, {QCoreApplication::translate("Muxora", "Serial port"), Serial}}}};
+    add(all, {hostField, QCoreApplication::translate("Muxora", "Address"), Field::Text, server.host}, of({Ssh, Telnet}));
+    add(all, {userField, QCoreApplication::translate("Muxora", "User"), Field::Text, server.user}, of({Ssh}));
+    add(all, {portField, QCoreApplication::translate("Muxora", "Port"), Field::Text, portNumber ? QString::number(portNumber) : QString()}, of({Ssh, Telnet}));
+    add(all, {jumpsField, QCoreApplication::translate("Muxora", "Through these servers (user@host:port, separated by commas; none for directly)"),
+              Field::Text, !server.jumps ? QString() : server.jumps->isEmpty() ? direct : server.jumps->join(u", "_s)}, of({Ssh}));
+    add(all, {proxyField, QCoreApplication::translate("Muxora", "Proxy (socks5://host:port, socks4:// or http://)"), Field::Text, server.proxy}, of({Ssh}));
+    add(all, {optionsField, QCoreApplication::translate("Muxora", "Further options as in an OpenSSH configuration, one in each line"),
+              Field::Lines, session_options::lines(session.options).join(u'\n')}, of({Ssh}));
+
+    DialogField port{serialPortField, QCoreApplication::translate("Muxora", "Serial port"), Field::Text, device.port};
+    for (const auto& [name, description] : serialPorts())
+        port.choices.append({description.isEmpty() ? name : u"%1 · %2"_s.arg(name, description), name});
+    if (device.port.isEmpty() && !port.choices.isEmpty())
+        port.value = port.choices.first().second;
+    add(all, port, of({Serial}));
+    DialogField baudRate{baudRateField, QCoreApplication::translate("Muxora", "Baud rate"), Field::Text, QString::number(device.baudRate)};
+    for (const int rate : SerialTarget::usualBaudRates())
+        baudRate.choices.append({QString::number(rate), QString::number(rate)});
+    add(all, baudRate, of({Serial}));
+    add(all, {.id = dataBitsField, .label = QCoreApplication::translate("Muxora", "Data bits"), .kind = Field::Choice, .value = device.dataBits,
+              .choices = {{u"8"_s, 8}, {u"7"_s, 7}, {u"6"_s, 6}, {u"5"_s, 5}}}, of({Serial}));
+    using Parity = SerialTarget::Parity;
+    add(all, {.id = parityField, .label = QCoreApplication::translate("Muxora", "Parity"), .kind = Field::Choice, .value = int(device.parity),
+              .choices = {{QCoreApplication::translate("Muxora", "None", "serial port"), int(Parity::None)},
+                          {QCoreApplication::translate("Muxora", "Even"), int(Parity::Even)},
+                          {QCoreApplication::translate("Muxora", "Odd"), int(Parity::Odd)},
+                          {QCoreApplication::translate("Muxora", "Always 0 (space)"), int(Parity::Space)},
+                          {QCoreApplication::translate("Muxora", "Always 1 (mark)"), int(Parity::Mark)}}}, of({Serial}));
+    DialogField stopBits{.id = stopBitsField, .label = QCoreApplication::translate("Muxora", "Stop bits"), .kind = Field::Choice, .value = int(device.stopBits)};
+    for (int i = 0; i < SerialTarget::stopBitCounts().size(); ++i)
+        stopBits.choices.append({SerialTarget::stopBitCounts()[i], i});
+    add(all, stopBits, of({Serial}));
+    using FlowControl = SerialTarget::FlowControl;
+    add(all, {.id = flowControlField, .label = QCoreApplication::translate("Muxora", "Flow control"), .kind = Field::Choice, .value = int(device.flowControl),
+              .choices = {{QCoreApplication::translate("Muxora", "None", "serial port"), int(FlowControl::None)},
+                          {QCoreApplication::translate("Muxora", "Hardware (RTS/CTS)"), int(FlowControl::Hardware)},
+                          {QCoreApplication::translate("Muxora", "Software (XON/XOFF)"), int(FlowControl::Software)}}}, of({Serial}));
+
+    all.append(settingField(settings, session.settings, encodingField));
+    add(all, settingField(settings, session.settings, enterField), of({Telnet, Serial}));
+    add(all, settingField(settings, session.settings, echoField), of({Serial}));
+
+    if (ConfigSync::wanted(settings)) {
+        add(all, {syncedField, QCoreApplication::translate("Muxora", "Other programs can use the session"), Field::Check, session.synced || !ssh}, of({Ssh}));
+        add(all, {aliasField, QCoreApplication::translate("Muxora", "Its name for ssh (empty: made from the name)"), Field::Text, session.alias}, of({Ssh}));
+    }
+    return all;
+}
+
+void tell(WindowManager& windows, const QString& problem)
+{
+    windows.setStatus(windows.context().window, problem);
+}
+
+} // namespace
+
+void editSession(WindowManager& windows, SessionCatalog& catalog, const Session& session, const session_tree::Path& folder)
+{
+    const bool isNew = session.id.isEmpty();
+    DialogRequest request;
+    request.name = u"SessionDialog"_s;
+    request.title = isNew ? QCoreApplication::translate("Muxora", "New session") : QCoreApplication::translate("Muxora", "Edit the session");
+    request.fields = fields(windows.settings(), session);
+    if (ConfigSync::wanted(windows.settings()) && session.synced && !AgentControl::wanted(windows.settings())
+        && std::ranges::any_of(catalog.keys().list().keys, [&](const SessionKeys::Key& key) {
+               return key.place() == SessionKeys::Place::Vault && key.sessions.contains(session.id);
+           }))
+        request.text = QCoreApplication::translate("Muxora", "Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.");
+    request.acceptText = QCoreApplication::translate("Muxora", "Save");
+    request.minimumSize = QSize(460, 0);
+    const auto complete = [](const QVariantMap& values) {
+        return !text(values, nameField).isEmpty() && !text(values, kindOf(values) == Serial ? serialPortField : hostField).isEmpty();
+    };
+    request.problem = [session, complete, catalog = QPointer(&catalog)](const QVariantMap& values) {
+        QString problem;
+        const Session now = entered(session, values, &problem);
+        const auto taken = [&](const Session& other) { return other.id != session.id && other.alias.compare(now.alias, Qt::CaseInsensitive) == 0; };
+        if (catalog && !now.alias.isEmpty() && now.alias != session.alias
+            && (std::ranges::any_of(catalog->sessions().sessions(), taken) || catalog->hosts().names().contains(now.alias, Qt::CaseInsensitive)))
+            problem = QCoreApplication::translate("Muxora", "ssh already knows another host by this name: %1").arg(now.alias);
+        if (problem.isEmpty() && complete(values) && !AppSessionStore::valid(now.name, now.target))
+            problem = invalid(kindOf(values));
+        return problem;
+    };
+    request.acceptable = complete;
+    request.note = [](const QVariantMap& values) {
+        switch (kindOf(values)) {
+        case Ssh: return QCoreApplication::translate("Muxora", "What you leave empty comes from the OpenSSH configuration, or else is as usual.");
+        case Telnet: return QCoreApplication::translate("Muxora", "Without a port it is %1.").arg(TelnetTarget::usualPort);
+        case Serial: return QString();
+        }
+        Q_UNREACHABLE_RETURN({});
+    };
+    request.accepted = [&windows, catalog = QPointer(&catalog), session, folder, isNew](const QVariantMap& values) {
+        if (!catalog)
+            return;
+        AppSessionStore& store = catalog->sessions();
+        QString error;
+        Session after = entered(session, values, &error);
+        readSettings(windows.settings(), after.settings, values);
+        if (!isNew) {
+            if (!store.update(session, after, &error))
+                tell(windows, error);
+            return;
+        }
+        after.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        if (!store.insert({after}, &error)) {
+            tell(windows, error);
+            return;
+        }
+        QList<session_tree::Node> tree = store.tree();
+        const auto* place = session_tree::at(tree, folder);
+        session_tree::move(tree, session_tree::find(tree, after.id), place && place->id.isEmpty() ? folder : session_tree::Path());
+        if (!store.setTree(tree, &error))
+            tell(windows, error);
+    };
+    windows.openDialog(windows.context().window, std::move(request));
+}
+
+} // namespace muxora

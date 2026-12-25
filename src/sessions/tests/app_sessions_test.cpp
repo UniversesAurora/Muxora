@@ -27,14 +27,17 @@ private slots:
 
     void savesWhatIsSetAndLeavesTheRestToTheConfiguration_data()
     {
-        QTest::addColumn<SshTarget>("target");
-        QTest::newRow("only a host") << SshTarget{.host = u"host.example"_s};
-        QTest::newRow("directly") << SshTarget{.host = u"2001:db8::1"_s, .user = u"dev"_s, .port = 2222, .jumps = QStringList()};
-        QTest::newRow("jumps") << SshTarget{.host = u"host"_s, .jumps = QStringList{u"one"_s, u"dev@two:2200"_s}};
+        QTest::addColumn<SessionTarget>("target");
+        QTest::newRow("only a host") << SessionTarget(SshTarget{.host = u"host.example"_s});
+        QTest::newRow("directly") << SessionTarget(SshTarget{.host = u"2001:db8::1"_s, .user = u"dev"_s, .port = 2222, .jumps = QStringList()});
+        QTest::newRow("jumps") << SessionTarget(SshTarget{.host = u"host"_s, .jumps = QStringList{u"one"_s, u"dev@two:2200"_s}});
+        QTest::newRow("Telnet") << SessionTarget(TelnetTarget{u"switch.example"_s, 2323});
+        QTest::newRow("serial") << SessionTarget(SerialTarget{.port = u"COM12"_s, .baudRate = 74880, .dataBits = 7, .parity = SerialTarget::Parity::Odd,
+                                                             .stopBits = SerialTarget::StopBits::OneAndHalf, .flowControl = SerialTarget::FlowControl::Software});
     }
     void savesWhatIsSetAndLeavesTheRestToTheConfiguration()
     {
-        QFETCH(SshTarget, target);
+        QFETCH(SessionTarget, target);
         const QString id = store_->add(u"New"_s, target, &error_);
         QVERIFY2(!id.isEmpty(), qPrintable(error_));
         const AppSessionStore reopened(directory_->path());
@@ -46,12 +49,12 @@ private slots:
     {
         QVERIFY(write(u"items/a.json"_s, "{"));
         QTRY_COMPARE(store_->problems().keys(), QStringList(path(u"items/a.json"_s)));
-        QCOMPARE(store_->sessions()[u"a"_s].target.host, u"a.example"_s); // As it was.
+        QCOMPARE(std::get<SshTarget>(store_->sessions()[u"a"_s].target).host, u"a.example"_s); // As it was.
         QCOMPARE(AppSessionStore(directory_->path()).sessions().keys(), QStringList(u"b"_s));
 
         QVERIFY(write(u"items/a.json"_s, R"({"name": "A", "host": "mended.example"})"));
         QTRY_VERIFY(store_->problems().isEmpty());
-        QCOMPARE(store_->sessions()[u"a"_s].target.host, u"mended.example"_s);
+        QCOMPARE(std::get<SshTarget>(store_->sessions()[u"a"_s].target).host, u"mended.example"_s);
     }
 
     void followsFilesThatComeAndGo()
@@ -69,11 +72,11 @@ private slots:
     {
         QVERIFY(write(u"items/a.json"_s, "{\n  // Mine.\n  \"name\": \"A\",\n  \"host\": \"a.example\",\n"
                                          "  \"user\": \"dev\",\n  \"later\": [1, ], // Theirs.\n}\n"));
-        QTRY_COMPARE(store_->sessions()[u"a"_s].target.user, u"dev"_s);
-        QVERIFY2(store_->update(store_->sessions()[u"a"_s], u"New"_s, {.host = u"a.example"_s, .port = 22}, &error_),
+        QTRY_COMPARE(std::get<SshTarget>(store_->sessions()[u"a"_s].target).user, u"dev"_s);
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], u"New"_s, SshTarget{.host = u"a.example"_s, .port = 22}, &error_),
                  qPrintable(error_));
         QCOMPARE(store_->sessions()[u"a"_s].name, u"New"_s);
-        QVERIFY((store_->sessions()[u"a"_s].target == SshTarget{.host = u"a.example"_s, .port = 22}));
+        QVERIFY((std::get<SshTarget>(store_->sessions()[u"a"_s].target) == SshTarget{.host = u"a.example"_s, .port = 22}));
         const QByteArray now = read(u"items/a.json"_s);
         QVERIFY2(now.startsWith("{\n  // Mine.\n  \"name\": \"New\",") && now.contains("\"later\": [1, ]")
                      && now.contains("// Theirs."),
@@ -85,10 +88,10 @@ private slots:
         const auto before = store_->sessions()[u"a"_s];
         const QByteArray theirs = R"({"name": "A", "host": "theirs.example"})";
         QVERIFY(write(u"items/a.json"_s, theirs));
-        QVERIFY(!store_->update(before, u"Mine"_s, before.target, &error_));
+        QVERIFY(!store_->update(before, u"Mine"_s, std::get<SshTarget>(before.target), &error_));
         QVERIFY(!error_.isEmpty());
         QCOMPARE(read(u"items/a.json"_s), theirs);
-        QCOMPARE(store_->sessions()[u"a"_s].target.host, u"theirs.example"_s);
+        QCOMPARE(std::get<SshTarget>(store_->sessions()[u"a"_s].target).host, u"theirs.example"_s);
     }
 
     void restoresWhatWasDeleted()
@@ -143,8 +146,8 @@ private slots:
     // They would be readable by everyone who can read the file.
     void takesNoPasswords()
     {
-        QVERIFY(store_->add(u"New"_s, {.host = u"dev:secret@host"_s}, &error_).isEmpty());
-        QVERIFY(store_->add(u"New"_s, {.host = u"host"_s, .jumps = QStringList(u"dev:secret@jump"_s)}, &error_).isEmpty());
+        QVERIFY(store_->add(u"New"_s, SshTarget{.host = u"dev:secret@host"_s}, &error_).isEmpty());
+        QVERIFY(store_->add(u"New"_s, SshTarget{.host = u"host"_s, .jumps = QStringList(u"dev:secret@jump"_s)}, &error_).isEmpty());
         QCOMPARE(QDir(path(u"items"_s)).entryList(QDir::Files).size(), 2);
     }
 

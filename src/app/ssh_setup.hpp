@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config_editor.hpp"
+#include "device_connections.hpp"
 #include "sessions/login_secrets.hpp"
 #include "sessions/recent_servers.hpp"
 #include "sessions/session_catalog.hpp"
@@ -21,7 +22,8 @@ namespace muxora {
 class TerminalSetup;
 
 // Shells on servers in the workspace: their terminals, the list of sessions,
-// quick connect, and the questions while logging in.
+// quick connect, and the questions while logging in. What is reached without
+// SSH is opened here too, by DeviceConnections.
 class SshSetup final : public QObject {
     Q_OBJECT
 
@@ -44,7 +46,9 @@ public:
     // `directory`: where its shell starts, when it is known.
     bool open(const QString& reference, const QString& directory = {});
     bool openIn(window_system::WindowId window, const QString& reference, const QString& directory = {});
-    // The files of the server; null when there is none by this reference.
+    // Only those that are reached with SSH.
+    [[nodiscard]] bool hasFiles(const QString& reference) const;
+    // The files of the server; null when there are none by this reference.
     [[nodiscard]] std::shared_ptr<FilePlace> files(const QString& reference);
     // By which reference a terminal knows its server; empty for one of this computer.
     [[nodiscard]] static QString serverOf(const window_system::TabOptions& terminal);
@@ -72,6 +76,7 @@ private:
     [[nodiscard]] QStringList recentServers() const;
     void offerRecent();
     void connectQuickly(window_system::WindowId window);
+    void connectToPort(window_system::WindowId window, const QString& port); // Asks for its speed.
     [[nodiscard]] ServerFiles::Server filesOf(const SessionCatalog::Server& server) const;
     void refreshPlaces();
     // Called on the thread that logs in.
@@ -103,6 +108,7 @@ private:
     LoginSecrets secrets_;
     QHash<QString, std::shared_ptr<LoginSecrets::Held>> tunnelSecrets_;
     Tunnels tunnels_;
+    DeviceConnections* devices_;
     std::deque<Question> questions_; // One is shown at a time.
     // The login that asks has the turn until it is over: it may ask again,
     // after a wrong password for one.
