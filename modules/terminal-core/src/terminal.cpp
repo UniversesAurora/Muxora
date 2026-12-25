@@ -3,6 +3,7 @@
 #include "frame_reader.hpp"
 #include "grid.hpp"
 #include "highlighter.hpp"
+#include "image_protocols.hpp"
 #include "input_encoder.hpp"
 #include "line_reader.hpp"
 #include "marking.hpp"
@@ -69,7 +70,10 @@ public:
         , size(options.size)
         , terminal(newTerminal(options.size))
         , selection(terminal.get())
+        , imageBytes(options.imageBytes)
     {
+        if (imageBytes > 0)
+            images.emplace(imageBytes);
         GhosttyTerminal t = terminal.get();
         set(t, GHOSTTY_TERMINAL_OPT_USERDATA, this);
         set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, size_t(options.historyLines));
@@ -145,6 +149,8 @@ public:
     FrameReader reader;
     InputEncoder input;
     Selection selection;
+    qsizetype imageBytes;
+    std::optional<ImageProtocols> images; // When there may be any.
     std::optional<Highlighter> highlighter;
     std::optional<Search> search;
     std::optional<Marking> marking;
@@ -248,6 +254,16 @@ void Terminal::Private::connectEvents()
             *out = static_cast<Private*>(userdata)->dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT;
             return true;
         }));
+    if (images)
+        set(t, GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES,
+            GhosttyTerminalDeviceAttributesFn([](GhosttyTerminal, void*, GhosttyDeviceAttributes* out) {
+                out->primary.conformance_level = GHOSTTY_DA_CONFORMANCE_VT220;
+                out->primary.features[0] = GHOSTTY_DA_FEATURE_SIXEL;
+                out->primary.features[1] = GHOSTTY_DA_FEATURE_ANSI_COLOR;
+                out->primary.num_features = 2;
+                out->secondary.device_type = GHOSTTY_DA_DEVICE_TYPE_VT220;
+                return true;
+            }));
     set(t, GHOSTTY_TERMINAL_OPT_RENDER_HOLD,
         GhosttyTerminalRenderHoldFn([](GhosttyTerminal, void* userdata, bool begins) {
             auto* d = static_cast<Private*>(userdata);
@@ -349,7 +365,10 @@ void Terminal::write(QByteArrayView bytes)
     for (QByteArrayView rest = bytes; !rest.isEmpty();) {
         const QByteArrayView part = rest.first(d->lines ? d->lines->untilRead(rest) : rest.size());
         rest = rest.sliced(part.size());
-        ghostty_terminal_vt_write(d->terminal.get(), reinterpret_cast<const uint8_t*>(part.data()), size_t(part.size()));
+        if (d->images)
+            d->images->write(d->terminal.get(), d->size, d->events.reported, part);
+        else
+            ghostty_terminal_vt_write(d->terminal.get(), reinterpret_cast<const uint8_t*>(part.data()), size_t(part.size()));
         if (d->lines)
             d->lines->read(d->listener.line);
         if (d->search)
@@ -455,6 +474,8 @@ void Terminal::setColors(const Colors& colors)
 void Terminal::reset()
 {
     ghostty_terminal_reset(d->terminal.get());
+    if (d->images)
+        d->images.emplace(d->imageBytes);
     d->held.reset();
     if (d->search)
         d->search->restart();
@@ -795,12 +816,23 @@ quint64 Terminal::historyActivity() const
     return activity;
 }
 
-void setPngDecoder(PngDecoder decoder)
+namespace {
+ImageDecoder currentDecoder = nullptr;
+}
+
+ImageDecoder detail::imageDecoder()
 {
-    static PngDecoder current = nullptr;
-    current = decoder;
+    return currentDecoder;
+}
+
+void setImageDecoder(ImageDecoder decoder)
+{
+    currentDecoder = decoder;
     const GhosttySysDecodePngFn decode = [](void*, const GhosttyAllocator* allocator, const uint8_t* data, size_t length, GhosttySysImage* out) {
-        const std::optional<Image> image = current({data, qsizetype(length)});
+        const QByteArrayView file(data, qsizetype(length));
+        if (!file.startsWith("\x89PNG"))
+            return false;
+        const std::optional<Image> image = currentDecoder(file, [](QSize size) { return size; });
         if (!image)
             return false;
         out->data = ghostty_alloc(allocator, size_t(image->pixels.size()));

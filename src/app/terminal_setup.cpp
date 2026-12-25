@@ -12,7 +12,7 @@
 #include "terminal_commands.hpp"
 #include "terminal_text.hpp"
 
-#include <terminal_view/png.hpp>
+#include <terminal_view/image.hpp>
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/interface_appearance.hpp>
 #include <window_system/window_manager.hpp>
@@ -379,7 +379,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
                  setting("profileOrder"_L1).toVariant().toStringList()})
 {
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
-    terminal_core::setPngDecoder(terminal_view::decodePng);
+    terminal_core::setImageDecoder(terminal_view::decodeImage);
     offerColorSchemes();
     registerCommands();
     new TerminalCommands(windows_, workspace_, this);

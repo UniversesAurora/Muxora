@@ -1,6 +1,6 @@
 #include "terminal_node.hpp"
 
-#include <terminal_view/png.hpp>
+#include <terminal_view/image.hpp>
 #include <terminal_view/terminal_view.hpp>
 
 #include <QInputMethodEvent>
@@ -79,7 +79,7 @@ void TerminalViewTest::init()
     options.colors.background = paper;
     options.colors.foreground = ink;
     options.imageBytes = 1024 * 1024;
-    setPngDecoder(terminal_view::decodePng);
+    setImageDecoder(terminal_view::decodeImage);
     Events events;
     events.typed = events.reported = [this](QByteArrayView bytes) { sent_ += bytes; };
     terminal_ = std::make_shared<SharedTerminal>(options, events);
@@ -514,6 +514,17 @@ void TerminalViewTest::drawsImages()
     QCOMPARE(image.pixel(image.width() - 1, image.height() / 4), paper);
     write("\x1b_Ga=d,d=A\x1b\\");
     QCOMPARE(count(picture(), blue), 0);
+
+    // Non-PNG files sent with iTerm2's protocol go through QImageReader too.
+    QImage bmpImage(4, 4, QImage::Format_ARGB32);
+    bmpImage.fill(blue);
+    QByteArray bmp;
+    QBuffer bmpBuffer(&bmp);
+    QVERIFY(bmpImage.save(&bmpBuffer, "BMP"));
+    write("\x1b[H\x1b]1337;File=inline=1;width=2;height=1:" + bmp.toBase64() + "\x07");
+    image = picture();
+    QVERIFY(share(image, 0, blue) > 0.9);
+    QVERIFY(share(image, 1, blue) > 0.9);
 }
 
 void TerminalViewTest::drawsSelection()

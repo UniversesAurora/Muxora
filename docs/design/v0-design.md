@@ -428,8 +428,7 @@ TERM 是应用读取的能力声明，不是关闭 Ghostty 现代解析能力的
 | 同步输出 DEC 2026 | 支持完整画面提交，并处理异常未释放状态。 |
 | OSC 7 当前目录 | 用于文件面板跟随，不依赖 Ghostty 专用 TERM。 |
 | OSC 52 剪贴板 | 程序不能读剪贴板。写入只接受正有键盘焦点的那个终端的请求，这样后台的程序或服务器换不掉用户在别处复制的内容。 |
-| Kitty 图片协议 | 支持，见 [本地终端设计 §16](local-terminal-design.md#16-显示图片)。 |
-| Sixel、iTerm2 图片协议 | 终端核心不支持，由我们截出序列、另接解码器，见 [阶段 7.9](../plan/phase-7-terminal-and-sessions.md#sixel-和-iterm2-图片)。 |
+| Kitty、Sixel、iTerm2 图片协议 | 支持，见 [本地终端设计 §16](local-terminal-design.md#16-显示图片)。 |
 | 非 UTF-8 老编码 | 由用户给服务器选编码，不自动识别，见 [本地终端设计 §8](local-terminal-design.md#8-文字怎么显示)。 |
 
 Kitty 键盘协议有运行时查询和协商，不要求 TERM 必须叫 Ghostty。[键盘协议](https://sw.kovidgoyal.net/kitty/keyboard-protocol/)

@@ -57,6 +57,23 @@ QByteArray graphics(QByteArrayView control, QByteArrayView data = {})
     return "\x1b_G" + control + ";" + data.toByteArray().toBase64() + "\x1b\\";
 }
 
+// An image file of one color, as decodeSample() reads it: "IMG", width,
+// height and the color.
+QByteArray sampleFile(int width, int height, QByteArrayView color = "\x10\x20\x30\xff")
+{
+    return "IMG"_ba + char(width) + char(height) + color;
+}
+
+std::optional<Image> decodeSample(QByteArrayView file, const std::function<QSize(QSize)>& sizeFor)
+{
+    if (file.size() != 9 || !file.startsWith("IMG"))
+        return std::nullopt;
+    const QSize size = sizeFor({file.at(3), file.at(4)});
+    if (size.isEmpty())
+        return std::nullopt;
+    return Image{size, true, file.last(4).toByteArray().repeated(size.width() * size.height())};
+}
+
 KeyInput press(Qt::Key key, Qt::KeyboardModifiers modifiers = {}, const QString& text = {}, quint32 scanCode = 0,
                quint32 virtualKey = 0)
 {
@@ -87,6 +104,16 @@ private slots:
     void scrollsThroughHistory();
     void rewrapsLinesOnResize();
     void showsImages();
+    void showsSixelAndItermImages_data();
+    void showsSixelAndItermImages();
+    void placesCursorAfterImages_data();
+    void placesCursorAfterImages();
+    void sizesItermImages_data();
+    void sizesItermImages();
+    void refusesImagesOverLimit_data();
+    void refusesImagesOverLimit();
+    void dropsCancelledImages_data();
+    void dropsCancelledImages();
     void movesImagesWithTheText();
     void playsAnimatedImages();
     void takesOnlyImagesThatAreSent();
@@ -350,6 +377,247 @@ void TerminalTest::showsImages()
     terminal.write(graphics("a=d,d=I,i=1"));
     QCOMPARE(terminal.frame().images.size(), 1);
     QCOMPARE(frame.images.at(1).image->pixels, "rgbRGB"_ba); // An earlier frame keeps its own.
+}
+
+void TerminalTest::showsSixelAndItermImages_data()
+{
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<QSize>("size");
+    QTest::addColumn<QByteArray>("pixels");
+    QTest::addColumn<QStringList>("text");
+
+    const QByteArray red("\xff\x00\x00\xff", 4);
+    const QByteArray green("\x00\xff\x00\xff", 4);
+    const QByteArray blue("\x00\x00\xff\xff", 4);
+    const QByteArray paper("\x0c\x0c\x0c\xff", 4);
+    const QByteArray clear("\x00\x00\x00\x00", 4);
+
+    QTest::newRow("sixel with opaque background")
+        << "hi\r\n\x1bP0;0;0q\"1;1;2;2#1;2;100;0;0@\x1b\\ok"_ba
+        << QSize(2, 2) << (red + paper + paper + paper)
+        << QStringList{u"hi"_s, u"ok"_s, {}, {}};
+    QTest::newRow("sixel with transparent background")
+        << "hi\r\n\x1bP0;1;0q\"1;1;2;2#1;2;100;0;0@\x1b\\ok"_ba
+        << QSize(2, 2) << (red + clear + clear + clear)
+        << QStringList{u"hi"_s, u"ok"_s, {}, {}};
+    QTest::newRow("sixel across bands")
+        << "\x1bPq#1;2;0;100;0!3~-#2;2;0;0;100!2@\x1b\\"_ba
+        << QSize(3, 7) << (green.repeated(18) + blue + blue + paper)
+        << QStringList{{}, {}, {}, {}};
+
+    const QByteArray translucent("\x11\x22\x33\x40", 4);
+    QTest::newRow("iterm inline image with alpha")
+        << ("hi\r\n\x1b]1337;File=inline=1:" + sampleFile(2, 2, translucent).toBase64() + "\x07ok")
+        << QSize(2, 2) << translucent.repeated(4)
+        << QStringList{u"hi"_s, u" ok"_s, {}, {}};
+
+    const QByteArray solid("\x44\x55\x66\xff", 4);
+    const QByteArray b64 = sampleFile(2, 2, solid).toBase64();
+    QTest::newRow("iterm multipart image")
+        << ("hi\r\n\x1b]1337;MultipartFile=inline=1;size=21\x07\x1b]1337;FilePart=" + b64.first(8)
+            + "\x07\x1b]1337;FilePart=" + b64.sliced(8) + "\x1b\\\x1b]1337;FileEnd\x1b\\ok")
+        << QSize(2, 2) << solid.repeated(4)
+        << QStringList{u"hi"_s, u" ok"_s, {}, {}};
+}
+
+void TerminalTest::showsSixelAndItermImages()
+{
+    QFETCH(QByteArray, output);
+    QFETCH(QSize, size);
+    QFETCH(QByteArray, pixels);
+    QFETCH(QStringList, text);
+    const auto restore = qScopeGuard([] { setImageDecoder(nullptr); });
+    setImageDecoder(decodeSample);
+
+    const auto verify = [&](Terminal& terminal) {
+        const Frame frame = terminal.frame();
+        QCOMPARE(screenText(terminal), text);
+        QCOMPARE(frame.images.size(), 1);
+        QCOMPARE(frame.images.first().image->size, size);
+        QCOMPARE(frame.images.first().image->pixels, pixels);
+    };
+
+    Terminal whole(withImages(10, 4));
+    QByteArray logged;
+    whole.setListener({[&](QByteArrayView bytes) { logged.append(bytes); }, {}});
+    whole.write(output);
+    verify(whole);
+    QCOMPARE(logged, output);
+
+    Terminal bytewise(withImages(10, 4));
+    for (const char byte : output)
+        bytewise.write({&byte, 1});
+    verify(bytewise);
+    QCOMPARE(cursorOf(bytewise), cursorOf(whole));
+    QCOMPARE(bytewise.frame().images.first().target, whole.frame().images.first().target);
+
+    for (qsizetype cut = 1; cut < output.size(); ++cut) {
+        Terminal split(withImages(10, 4));
+        split.write(output.first(cut));
+        split.write(output.sliced(cut));
+        verify(split);
+    }
+}
+
+void TerminalTest::placesCursorAfterImages_data()
+{
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<int>("cursorRow");
+    QTest::addColumn<int>("cursorColumn");
+    QTest::addColumn<qint64>("firstRow");
+    QTest::addColumn<QPointF>("imageOrigin");
+    QTest::addColumn<QStringList>("text");
+
+    const QByteArray iterm = sampleFile(4, 4).toBase64();
+    QTest::newRow("sixel stays at start column of last band")
+        << "\x1b[1;3H\x1bPq\"1;1;15;25#1;2;100;0;0@\x1b\\x"_ba
+        << 1 << 3 << qint64(0) << QPointF(20, 0) << QStringList{{}, u"  x"_s, {}};
+    QTest::newRow("sixel at bottom row scrolls screen up")
+        << "0\r\n1\r\n  \x1bPq\"1;1;15;40#1;2;100;0;0@\x1b\\"_ba
+        << 2 << 2 << qint64(1) << QPointF(20, 20) << QStringList{u"1"_s, {}, {}};
+    QTest::newRow("sixel mode 8452 moves cursor to right of image")
+        << "\x1b[?8452h\x1b[1;3H\x1bPq\"1;1;15;25#1;2;100;0;0@\x1b\\x"_ba
+        << 1 << 5 << qint64(0) << QPointF(20, 0) << QStringList{{}, u"    x"_s, {}};
+    QTest::newRow("sixel display mode draws at origin without scrolling")
+        << "0\r\n1\r\n  \x1b[?80h\x1bPq\"1;1;15;45#1;2;100;0;0@\x1b\\x"_ba
+        << 2 << 3 << qint64(0) << QPointF(0, 0) << QStringList{u"0"_s, u"1"_s, u"  x"_s};
+    QTest::newRow("iterm at bottom row scrolls and moves right")
+        << ("0\r\n1\r\n  \x1b]1337;File=inline=1;width=2;height=2;preserveAspectRatio=0:" + iterm + "\x07x")
+        << 2 << 5 << qint64(1) << QPointF(20, 20) << QStringList{u"1"_s, {}, u"    x"_s};
+    QTest::newRow("iterm doNotMoveCursor leaves cursor in place")
+        << ("\x1b[2;4H\x1b]1337;File=inline=1;width=2;height=2;doNotMoveCursor=1:" + iterm + "\x07x")
+        << 1 << 4 << qint64(0) << QPointF(30, 20) << QStringList{{}, u"   x"_s, {}};
+    QTest::newRow("unfinished kitty stream does not swallow sixel")
+        << "\x1b_Ga=T,f=32,s=1,v=1,m=1;AAAA\x1b\\\x1bPq\"1;1;10;20#1;2;100;0;0@\x1b\\"_ba
+        << 0 << 0 << qint64(0) << QPointF(0, 0) << QStringList{{}, {}, {}};
+}
+
+void TerminalTest::placesCursorAfterImages()
+{
+    QFETCH(QByteArray, output);
+    QFETCH(int, cursorRow);
+    QFETCH(int, cursorColumn);
+    QFETCH(qint64, firstRow);
+    QFETCH(QPointF, imageOrigin);
+    QFETCH(QStringList, text);
+    const auto restore = qScopeGuard([] { setImageDecoder(nullptr); });
+    setImageDecoder(decodeSample);
+
+    Terminal terminal(withImages(10, 3));
+    terminal.write(output);
+    const Frame frame = terminal.frame();
+    QCOMPARE(cursorOf(terminal), std::pair(cursorRow, cursorColumn));
+    QCOMPARE(frame.firstRow, firstRow);
+    QCOMPARE(frame.images.size(), 1);
+    QCOMPARE(frame.images.first().target.topLeft(), imageOrigin);
+    QCOMPARE(screenText(terminal), text);
+}
+
+void TerminalTest::sizesItermImages_data()
+{
+    QTest::addColumn<QByteArray>("arguments");
+    QTest::addColumn<QSizeF>("expected");
+
+    // 10x4 cells of 10x20 pixels (100x80 viewport), source image 4x2 (2:1).
+    QTest::newRow("auto") << "inline=1"_ba << QSizeF(4, 2);
+    QTest::newRow("width in cells") << "inline=1;width=4"_ba << QSizeF(40, 20);
+    QTest::newRow("height in cells") << "inline=1;height=2"_ba << QSizeF(80, 40);
+    QTest::newRow("pixels stretched") << "inline=1;width=30px;height=20px;preserveAspectRatio=0"_ba << QSizeF(30, 20);
+    QTest::newRow("pixels preserving aspect ratio") << "inline=1;width=30px;height=30px"_ba << QSizeF(30, 15);
+    QTest::newRow("percent stretched") << "inline=1;width=50%;height=50%;preserveAspectRatio=0"_ba << QSizeF(50, 40);
+    QTest::newRow("percent preserving aspect ratio") << "inline=1;width=50%;height=50%"_ba << QSizeF(50, 25);
+    QTest::newRow("missing inline=1 ignored") << "width=4;height=2"_ba << QSizeF();
+    QTest::newRow("inline=0 ignored") << "inline=0;width=4;height=2"_ba << QSizeF();
+}
+
+void TerminalTest::sizesItermImages()
+{
+    QFETCH(QByteArray, arguments);
+    QFETCH(QSizeF, expected);
+    const auto restore = qScopeGuard([] { setImageDecoder(nullptr); });
+    setImageDecoder(decodeSample);
+
+    Terminal terminal(withImages(10, 4));
+    terminal.write("\x1b]1337;File=" + arguments + ":" + sampleFile(4, 2).toBase64() + "\x07");
+    const Frame frame = terminal.frame();
+    if (expected.isEmpty()) {
+        QVERIFY(frame.images.isEmpty());
+        QCOMPARE(cursorOf(terminal), std::pair(0, 0));
+    } else {
+        QCOMPARE(frame.images.size(), 1);
+        QCOMPARE(frame.images.first().target.size(), expected);
+    }
+}
+
+void TerminalTest::refusesImagesOverLimit_data()
+{
+    QTest::addColumn<qsizetype>("limitBytes");
+    QTest::addColumn<QByteArray>("output");
+
+    QTest::newRow("images disabled ignores sixel")
+        << qsizetype(0) << "\x1bPq\"1;1;2;2#1;2;100;0;0@\x1b\\ok"_ba;
+    QTest::newRow("images disabled ignores iterm")
+        << qsizetype(0) << ("\x1b]1337;File=inline=1:" + sampleFile(2, 2).toBase64() + "\x07ok");
+    QTest::newRow("sixel raster attributes over limit")
+        << qsizetype(256) << "\x1bPq\"1;1;10;10#1;2;100;0;0@\x1b\\ok"_ba;
+    QTest::newRow("sixel streamed bands over limit")
+        << qsizetype(256) << "\x1bPq#1;2;100;0;0!12~-!12~\x1b\\ok"_ba;
+    QTest::newRow("iterm file over limit")
+        << qsizetype(256) << ("\x1b]1337;File=inline=1:" + sampleFile(10, 10).toBase64() + "\x07ok");
+    QTest::newRow("iterm multipart over limit")
+        << qsizetype(64)
+        << ("\x1b]1337;MultipartFile=inline=1\x07"
+            + ("\x1b]1337;FilePart=" + QByteArray(1024, 'A') + "\x07").repeated(70)
+            + "\x1b]1337;FileEnd\x07ok");
+}
+
+void TerminalTest::refusesImagesOverLimit()
+{
+    QFETCH(qsizetype, limitBytes);
+    QFETCH(QByteArray, output);
+    const auto restore = qScopeGuard([] { setImageDecoder(nullptr); });
+    setImageDecoder(decodeSample);
+
+    Options options = screen(10, 3);
+    options.imageBytes = limitBytes;
+    Terminal terminal(options);
+    terminal.write(output);
+    QVERIFY(terminal.frame().images.isEmpty());
+    QCOMPARE(screenText(terminal), (QStringList{u"ok"_s, {}, {}}));
+}
+
+void TerminalTest::dropsCancelledImages_data()
+{
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<QString>("text");
+
+    const QByteArray part = sampleFile(2, 2).toBase64().first(12);
+    QTest::newRow("sixel cancelled by CAN") << "a\x1bPq\"1;1;10;20#1;2;100;0;0~\x18""b"_ba << u"ab"_s;
+    QTest::newRow("sixel cancelled by SUB") << "a\x1bPq\"1;1;10;20#1;2;100;0;0~\x1a""b"_ba << u"ab"_s;
+    QTest::newRow("sixel interrupted by escape without backslash") << "a\x1bPq#1;2;100;0;0~\x1b[31mb"_ba << u"ab"_s;
+    QTest::newRow("iterm cancelled by CAN") << ("a\x1b]1337;File=inline=1:" + part + "\x18""b") << u"ab"_s;
+    QTest::newRow("iterm multipart cancelled mid-part")
+        << ("a\x1b]1337;MultipartFile=inline=1\x07\x1b]1337;FilePart=" + part + "\x18""b\x1b]1337;FileEnd\x07""c")
+        << u"abc"_s;
+}
+
+void TerminalTest::dropsCancelledImages()
+{
+    QFETCH(QByteArray, output);
+    QFETCH(QString, text);
+    const auto restore = qScopeGuard([] { setImageDecoder(nullptr); });
+    setImageDecoder(decodeSample);
+
+    Terminal whole(withImages(10, 3));
+    whole.write(output);
+    QVERIFY(whole.frame().images.isEmpty());
+    QCOMPARE(rowText(whole.frame(), 0), text);
+
+    Terminal bytewise(withImages(10, 3));
+    for (const char byte : output)
+        bytewise.write({&byte, 1});
+    QVERIFY(bytewise.frame().images.isEmpty());
+    QCOMPARE(rowText(bytewise.frame(), 0), text);
 }
 
 void TerminalTest::movesImagesWithTheText()
@@ -733,6 +1001,9 @@ void TerminalTest::answersQueries()
     QCOMPARE(answer("\x1b]0;rm -rf\x07\x1b[21t"), QByteArray());
     // Images are not allowed, so asking for them must not be answered with yes.
     QVERIFY(!answer("\x1b_Gi=1,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\").contains("OK"));
+    QCOMPARE(answer("\x1b[c"), "\x1b[?62;22c"_ba);
+    QCOMPARE(answer("\x1b[?1;1;0S"), QByteArray());
+    QCOMPARE(answer("\x1b]1337;ReportCellSize\x07"), QByteArray());
 
     terminal.write("\x1b[?2031h");
     sent.clear();
@@ -740,6 +1011,19 @@ void TerminalTest::answersQueries()
     light.background = 0xffffffff;
     terminal.setColors(light);
     QCOMPARE(sent, "\x1b[?997;2n"_ba);
+
+    Terminal graphical(withImages(20, 3), events);
+    const auto graphicalAnswer = [&](QByteArrayView query) {
+        sent.clear();
+        for (const char byte : query)
+            graphical.write({&byte, 1});
+        return sent;
+    };
+    QCOMPARE(graphicalAnswer("\x1b[c"), "\x1b[?62;4;22c"_ba);
+    QCOMPARE(graphicalAnswer("\x1b[>c"), "\x1b[>1;0;0c"_ba);
+    QCOMPARE(graphicalAnswer("\x1b[?1;1;0S"), "\x1b[?1;0;4096S"_ba);
+    QCOMPARE(graphicalAnswer("\x1b[?2;1;0S"), "\x1b[?2;0;200;60S"_ba);
+    QCOMPARE(graphicalAnswer("\x1b]1337;ReportCellSize\x07"), "\x1b]1337;ReportCellSize=20.0;10.0;1.0\x1b\\"_ba);
 }
 
 void TerminalTest::encodesKeys_data()

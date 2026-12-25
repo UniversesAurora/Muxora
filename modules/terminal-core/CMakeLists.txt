@@ -11,6 +11,10 @@ if(NOT TARGET Muxora::GhosttyVt)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/ghostty"
         "${CMAKE_CURRENT_BINARY_DIR}/third_party/ghostty")
 endif()
+if(NOT TARGET Muxora::NodeSixel)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/node-sixel"
+        "${CMAKE_CURRENT_BINARY_DIR}/third_party/node-sixel")
+endif()
 
 add_library(TerminalCore STATIC
     include/terminal_core/frame.hpp
@@ -23,6 +27,8 @@ add_library(TerminalCore STATIC
     src/handles.hpp
     src/highlighter.cpp
     src/highlighter.hpp
+    src/image_protocols.cpp
+    src/image_protocols.hpp
     src/input_encoder.cpp
     src/input_encoder.hpp
     src/line_reader.cpp
@@ -31,6 +37,8 @@ add_library(TerminalCore STATIC
     src/marking.hpp
     src/search.cpp
     src/search.hpp
+    src/sixel_image.cpp
+    src/sixel_image.hpp
     src/selection.cpp
     src/selection.hpp
     src/shared_terminal.cpp
@@ -39,7 +47,7 @@ add_library(TerminalCore::Core ALIAS TerminalCore)
 set_target_properties(TerminalCore PROPERTIES AUTOMOC ON)
 target_compile_features(TerminalCore PUBLIC cxx_std_20)
 target_include_directories(TerminalCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(TerminalCore PUBLIC Qt6::Core PRIVATE Muxora::GhosttyVt)
+target_link_libraries(TerminalCore PUBLIC Qt6::Core PRIVATE Muxora::GhosttyVt Muxora::NodeSixel)
 
 if(MSVC)
     target_compile_options(TerminalCore PRIVATE /W4 /permissive- /utf-8)

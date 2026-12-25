@@ -10,7 +10,7 @@
 - 按键默认用传统编码，和 xterm 一致；程序协商了 Kitty 键盘协议、`modifyOtherKeys` 或 Windows 控制台的按键记录后才用新的。
 - `setListener()` 给出程序写的原始字节，以及一行行写完的文字（光标离开那一行才算写完），日志和按内容触发的功能用它。不用时没有开销。
 - `SharedTerminal` 在内容不再变化后把看不见的历史分小步压缩，读到时自动还原；它所在的线程要有事件循环。直接用 `Terminal` 的，自己在空闲时调用 `compressHistory()`。
-- 图片（Kitty 图片协议）只在 `Options::imageBytes` 不为零时接收，否则告诉程序不支持；要收 PNG，先用 `setPngDecoder()` 给出解码函数。像素不变时前后两个 `Frame` 里是同一个 `Image`。
+- 图片（Kitty、Sixel 和 iTerm2 图片协议）只在 `Options::imageBytes` 不为零时接收，否则忽略并告诉程序不支持；要解码 PNG 和其他图片文件，先用 `setImageDecoder()` 给出解码函数。像素不变时前后两个 `Frame` 里是同一个 `Image`。
 - 剪贴板只能写不能读，写之前问宿主；不回报标题，防止程序借它伪造输入。
 
 协议解析用 [libghostty-vt](../../docs/decisions.md#终端核心用-libghostty-vt)，它的类型只出现在 `src/` 里。

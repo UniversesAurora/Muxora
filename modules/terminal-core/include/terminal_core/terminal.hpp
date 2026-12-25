@@ -47,11 +47,12 @@ struct Options {
     bool resizeRevealsHistory = true;
 };
 
-// Turns a PNG file into an image with alpha, or nothing when it is not valid.
-// Called on whichever thread writes to a terminal. Set before there is any
-// terminal; without it, programs can only send plain pixels.
-using PngDecoder = std::optional<Image> (*)(QByteArrayView file);
-void setPngDecoder(PngDecoder decoder);
+// Turns an image file into an image with alpha, or nothing when it is not
+// valid. sizeFor() gives the size to scale it to from the one it has, or an
+// empty one to refuse it. Called on whichever thread writes to a terminal. Set
+// before there is any terminal; without it, programs can only send pixels.
+using ImageDecoder = std::optional<Image> (*)(QByteArrayView file, const std::function<QSize(QSize)>& sizeFor);
+void setImageDecoder(ImageDecoder decoder);
 
 struct Progress {
     enum class State : quint8 { None, Normal, Error, Indeterminate, Paused };

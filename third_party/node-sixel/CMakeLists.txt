@@ -1,0 +1,10 @@
+add_library(MuxoraNodeSixel STATIC decoder.cpp decoder.hpp)
+add_library(Muxora::NodeSixel ALIAS MuxoraNodeSixel)
+target_compile_features(MuxoraNodeSixel PUBLIC cxx_std_20)
+target_include_directories(MuxoraNodeSixel SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+
+if(MSVC)
+    target_compile_options(MuxoraNodeSixel PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(MuxoraNodeSixel PRIVATE -Wall -Wextra -Wpedantic)
+endif()

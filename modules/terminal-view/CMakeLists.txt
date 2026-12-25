@@ -18,7 +18,7 @@ endif()
 
 add_library(TerminalView STATIC
     include/terminal_view/glyph_options.hpp
-    include/terminal_view/png.hpp
+    include/terminal_view/image.hpp
     include/terminal_view/terminal_view.hpp
     src/box_glyphs.cpp
     src/box_glyphs.hpp
@@ -26,9 +26,9 @@ add_library(TerminalView STATIC
     src/cell_material.hpp
     src/glyph_atlas.cpp
     src/glyph_atlas.hpp
+    src/image.cpp
     src/link_finder.cpp
     src/link_finder.hpp
-    src/png.cpp
     src/row_builder.cpp
     src/row_builder.hpp
     src/terminal_node.cpp
