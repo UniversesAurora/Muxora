@@ -8,6 +8,8 @@
 #include <QSet>
 #include <QTimer>
 #include <atomic>
+#include <deque>
+#include <map>
 #include <memory>
 
 namespace lua_runtime::detail {
@@ -16,13 +18,13 @@ struct SharedStatistics {
     std::atomic<quint64> memory{0};
     std::atomic<quint64> peak{0};
     std::atomic<int> pending{0};
+    std::atomic<int> suspended{0};
     std::atomic<int> pendingRejections{0};
     std::atomic<int> retainedCallbacks{0};
     std::atomic<quint64> queuedBytes{0};
     std::atomic<int> pendingLogs{0};
     std::atomic<quint64> generation{1};
     std::atomic<quint64> cancellation{1};
-    std::atomic<quint64> activeHostJob{0};
     std::atomic<qint64> executionStarted{0};
     std::atomic<bool> stopping{false};
 };
@@ -45,6 +47,7 @@ class ScriptWorker final : public QObject {
     ScriptWorker(RuntimeLimits limits, std::shared_ptr<SharedStatistics> statistics);
     ~ScriptWorker() override;
     void enqueue(ScriptJob job);
+    void setHostInteractive(quint64 job, quint64 generation, quint64 cancellation);
     void hostReply(quint64 job, quint64 generation, quint64 cancellation, ScriptResult result);
     void releaseCallback(const QString &id);
     void reset(quint64 generation);
@@ -60,6 +63,10 @@ class ScriptWorker final : public QObject {
 
   private:
     friend struct ScriptWorkerTestAccess;
+    struct HostRequest {
+        QString method;
+        QVariantList arguments;
+    };
     struct ActiveJob {
         ScriptJob job;
         lua_State *coroutine = nullptr;
@@ -68,14 +75,18 @@ class ScriptWorker final : public QObject {
         int hostCoroutineReference = -2;
         int logMessages = 0;
         bool awaitingHost = false;
+        qint64 deadlineMs = 0; // Of the host call; none if 0.
         bool aborted = false;
         QString abortReason;
         ScriptResult reply;
+        HostRequest pendingRequest;
     };
 
     RuntimeLimits limits_;
     std::shared_ptr<SharedStatistics> statistics_;
     QQueue<ScriptJob> queue_;
+    std::deque<std::unique_ptr<ActiveJob>> resumable_;
+    std::map<quint64, std::unique_ptr<ActiveJob>> suspended_; // By job, so that all end in order.
     std::unique_ptr<ActiveJob> active_;
     lua_State *state_ = nullptr;
     QHash<QString, int> callbacks_;
@@ -108,10 +119,14 @@ class ScriptWorker final : public QObject {
     void schedulePump();
     void pump();
     void resume(int arguments);
+    void updateHostDeadline();
+    void expireHostDeadlines();
+    std::unique_ptr<ActiveJob> takeSuspended(quint64 job);
     void finish(ScriptResult result);
+    void finishJob(std::unique_ptr<ActiveJob> job, ScriptResult result);
     void deliver(ScriptJob job, ScriptResult result);
     void finishQueued(ScriptJob job, const QString &error);
-    void disposeCoroutine();
+    void disposeCoroutine(ActiveJob &job);
     bool stale(const ScriptJob &job) const;
     bool checkCurrentStop();
     void setAbort(QString message);

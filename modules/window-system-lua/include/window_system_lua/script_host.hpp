@@ -18,7 +18,7 @@ namespace window_system_lua {
 
 // Owns one script generation and its registrations. Lua is loaded when there
 // is something to run, and released when it has been idle for a while, holds no
-// callbacks and has no configuration. Only stable IDs and value
+// suspended tasks or callbacks and has no configuration. Only stable IDs and value
 // descriptions cross the worker boundary; Qt objects stay on the GUI thread.
 class ScriptHost final : public QObject {
     Q_OBJECT

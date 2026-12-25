@@ -12,6 +12,7 @@ namespace lua_runtime::detail {
 RuntimeLimits normalizedLimits(RuntimeLimits limits) {
     limits.hostReplyTimeoutMs = qMax(1, limits.hostReplyTimeoutMs);
     limits.maximumPendingJobs = qMax(1, limits.maximumPendingJobs);
+    limits.maximumSuspendedJobs = qMax(1, limits.maximumSuspendedJobs);
     limits.maximumCallbacks = qMax(1, limits.maximumCallbacks);
     limits.maximumSourceBytes = qMax(1, limits.maximumSourceBytes);
     limits.maximumQueuedBytes = qMax<quint64>(1, limits.maximumQueuedBytes);

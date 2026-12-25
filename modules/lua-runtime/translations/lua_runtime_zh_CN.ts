@@ -56,6 +56,10 @@
         <translation>宿主操作需要可让出的 Lua 任务</translation>
     </message>
     <message>
+        <source>Too many suspended Lua tasks</source>
+        <translation>挂起等待的 Lua 任务太多</translation>
+    </message>
+    <message>
         <source>Host method cannot be empty</source>
         <translation>宿主方法不能为空</translation>
     </message>

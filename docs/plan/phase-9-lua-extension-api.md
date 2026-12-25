@@ -13,44 +13,14 @@
 
 | 步骤 | 内容 | 前置 |
 | --- | --- | --- |
-| 9.1 | 运行时：多任务挂起与交互调用 | 无 |
-| 9.2 | 对话框、输入、选择、系统通知、状态栏消息 | 9.1；8.4（快速输入）、8.6（统一对话框） |
-| 9.3 | 自定义界面：描述、构建、事件、更新 | 9.1；2.3（校验颜色 ID）、2.4（用它们画） |
+| 9.2 | 对话框、输入、选择、系统通知、状态栏消息 | 8.4（快速输入）、8.6（统一对话框） |
+| 9.3 | 自定义界面：描述、构建、事件、更新 | 2.3（校验颜色 ID）、2.4（用它们画） |
 | 9.4 | 自定义界面的宿主位置：面板标签与对话框 | 9.3；8.6（非模态和自定义内容） |
-| 9.5 | 存储、剪贴板、文件、网络、外部程序输出 | 9.1 |
-| 9.6 | 终端读取、写入与订阅 | 9.1 |
-| 9.7 | 会话、本地终端、SFTP 接口 | 9.1；7.4–7.7 |
+| 9.5 | 存储、剪贴板、文件、网络、外部程序输出 | 无 |
+| 9.6 | 终端读取、写入与订阅 | 无 |
+| 9.7 | 会话、本地终端、SFTP 接口 | 7.4–7.7 |
 
 9.2、9.3、9.5 可以并行（改不同的文件）；9.6、9.7 等阶段 7 相应部分完成后进行。
-
----
-
-## 9.1 运行时：多任务挂起与交互调用
-
-**目标**：一个脚本等待宿主回复（尤其是等待用户回答对话框）时，其他脚本照常运行；交互调用不受 30 秒超时限制。
-
-**涉及文件**：`modules/lua-runtime/src/script_worker.{hpp,cpp}`、`include/lua_runtime/script_runtime.hpp`（`RuntimeLimits`、`HostHandler` 的回复方式）、`modules/window-system-lua/src/script_host.cpp`、`modules/lua-runtime/tests/script_runtime_test.cpp`。
-
-**现状**：`ScriptWorker` 只有一个 `active_`；`pump()` 在 `active_` 存在时直接返回，所以任务在 `hostCall` 中挂起等待回复时，队列中的其他任务全部排队；`hostDeadline_` 在 `hostReplyTimeoutMs`（30 秒）后中止任务。
-
-**实现**：
-
-1. `active_` 改为“正在执行的任务”（最多一个）加“挂起的任务表” `QHash<quint64, std::unique_ptr<ActiveJob>> suspended_`。任务在 `hostCall` 中让出后移入挂起表，`pump()` 继续取下一个排队任务执行。
-2. 宿主回复到达时（`hostReply`），把对应任务放回“可恢复”队列；`pump()` 优先恢复可恢复任务，再取新任务。所有任务共用一个 `lua_State`，各自是独立协程（现有设计已经是每任务一个协程），因此不需要多个解释器。
-3. 每个挂起任务有自己的截止时间：普通宿主调用沿用 `hostReplyTimeoutMs`；交互调用无截止时间。用一个按截止时间排序的计时器统一检查，不为每个任务建一个 `QTimer`。
-4. 交互调用的标记：`HostHandler` 返回值增加一种“稍后回复”的形式（例如返回 `ScriptResult` 中带 `deferred = true` 和一个回复令牌），宿主之后用令牌调用 `ScriptRuntime::reply(token, result)`；交互调用在请求中声明 `interactive = true`。
-5. 上限：`RuntimeLimits::maximumSuspendedJobs`（默认 64）；超出时新的宿主调用立即失败并报错。
-6. 取消：脚本重载、卸载、`cancelAll()` 时，所有挂起任务以 `"cancelled"` 错误结束；交互界面（对话框等）由宿主关闭。
-7. 9.8 之后没有执行预算；挂起中的任务同样可以被“请求停止”结束。
-8. 回调写法：`ui.confirm(spec, fn)` 这类接口由 Lua 引导脚本实现为“启动一个新任务执行等待写法，完成后调用 `fn`”，不另写一套宿主逻辑。
-
-**测试**：
-
-- 任务 A 等待一个延迟回复的宿主调用，期间任务 B、C 完成；A 随后恢复并得到正确结果。
-- 交互调用等待 60 秒（测试中用可注入的时钟或缩短的普通超时对照）不被中止；普通调用照常超时。
-- 64 个挂起任务后第 65 个立即失败；全部回复后计数归零。
-- 重载时挂起任务以 `cancelled` 结束，`lua-lifecycle` 的资源归零检查通过。
-- 原有运行时测试（取消、洪泛等，9.8 之后的版本）全部通过。
 
 ---
 
@@ -63,7 +33,7 @@
 1. `ui.message`／`ui.confirm` 使用统一对话框（8.6）；`modal` 取 `false`／`"window"`／`"app"`，对应非模态、窗口模态、应用模态；对话框所属窗口取调用上下文的窗口。
 2. `ui.input`／`ui.pick` 使用快速输入（8.4）。`validate` 是 Lua 函数：宿主在输入变化时（合并到下一帧）调用它，结果显示为校验信息；校验回调运行超过 1 秒时界面不再等待它，先按“无错误”显示并记录日志，回调结束后再更新校验信息（不中止回调）。
 3. 每个脚本同时打开的对话框最多 8 个；超出时报错。
-4. 全部为交互调用（9.1），支持等待写法和回调写法。
+4. 全部为交互调用（返回 `ScriptResult::interactive()`，用 `ScriptRuntime::currentHostJob()` 取得任务 ID 后经 `reply()` 回复，并连接 `hostCallCancelled` 在停止、重载或卸载时关闭对话框），支持等待写法和回调写法；回调写法（如 `ui.confirm(spec, fn)`）由 Lua 引导脚本实现为启动一个新任务执行等待写法、完成后调用 `fn`，不另写一套宿主逻辑。
 
 **测试**：每个接口的等待写法和回调写法；三种模态；`validate` 阻止提交；取消返回 `nil`；重载时打开的对话框被关闭且任务得到 `cancelled`；上限。
 
@@ -112,7 +82,7 @@
 2. `clipboard.text()`／`clipboard.set_text(text)`：`QGuiApplication::clipboard()`，大小上限与值传输一致。
 3. `files.watch(path, fn)`／`files.unwatch(id)`：基于 `QFileSystemWatcher` 并去抖动，每脚本最多 64 个监听；文件读写用标准库 `io`。
 4. `http.request{ method, url, headers, body, timeout_ms }`：`QNetworkAccessManager`，异步（普通宿主调用，不是交互调用），响应体上限 16 MiB，超时默认 30 秒。
-5. `app.run{ program, args, cwd, timeout_ms }`：启动进程并在结束后返回退出码与输出（标准输出和错误合计上限 16 MiB）；与现有 `app.launch`（不等待）共用参数校验。它和标准库的 `io.popen` 的区别是：按参数数组启动、不经过 shell，等待期间任务挂起而不阻塞其他脚本（需要 9.1）。
+5. `app.run{ program, args, cwd, timeout_ms }`：启动进程并在结束后返回退出码与输出（标准输出和错误合计上限 16 MiB）；与现有 `app.launch`（不等待）共用参数校验。它和标准库的 `io.popen` 的区别是：按参数数组启动、不经过 shell，等待期间任务挂起而不阻塞其他脚本。
 
 **测试**：每项的正常与上限情况；存储在重载后保留、卸载脚本后文件保留；`http` 使用本地 `QTcpServer` 测试桩；`app.run` 使用现有的测试子程序。
 

@@ -69,6 +69,9 @@ class ScriptHostTest final : public QObject {
     void runsWithoutInitialization();
     void releasesLuaOnceNothingNeedsIt_data();
     void releasesLuaOnceNothingNeedsIt();
+    void suspendedInteractiveServiceKeepsLuaLoadedUntilAnswered();
+    void reloadAndUnloadCloseWaitingInteractiveServices_data();
+    void reloadAndUnloadCloseWaitingInteractiveServices();
     void keepsWhatAConfigurationHasDefined();
     void releasesLuaAfterAConfigurationWithoutUse_data();
     void releasesLuaAfterAConfigurationWithoutUse();
@@ -157,6 +160,89 @@ void ScriptHostTest::releasesLuaOnceNothingNeedsIt() {
     reply = run(host, "return temporary==nil, #muxora.windows.list()");
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QCOMPARE(reply.values, (QVariantList{true, 1}));
+}
+void ScriptHostTest::suspendedInteractiveServiceKeepsLuaLoadedUntilAnswered() {
+    WindowManager manager;
+    addModelTab(manager, manager.createWindow());
+    ScriptHost host(&manager);
+    host.setIdleTimeout(std::chrono::milliseconds(25));
+    quint64 waitingJob = 0;
+    QVERIFY(host.registerService("fixture.prompt", [&](QString, QVariantList, QVariantMap) {
+        waitingJob = host.runtime()->currentHostJob();
+        return ScriptResult::interactive();
+    }));
+    QSignalSpy finished(host.runtime(), &lua_runtime::ScriptRuntime::finished);
+    const auto promptJob = host.run("temporary=19; return muxora.call('fixture.prompt')");
+    QVERIFY(promptJob != 0);
+    QTRY_VERIFY(waitingJob == promptJob);
+
+    waitUntilAnotherIsReleased();
+    QVERIFY(host.runtime()->isLoaded());
+    const auto whileWaiting = run(host, "return temporary, #muxora.windows.list()");
+    QVERIFY2(whileWaiting.ok, qPrintable(whileWaiting.error));
+    QCOMPARE(whileWaiting.values, (QVariantList{19, 1}));
+
+    waitUntilAnotherIsReleased();
+    QVERIFY(host.runtime()->isLoaded());
+    QVERIFY(host.runtime()->reply(waitingJob, {true, {QStringLiteral("accepted")}, {}}));
+    QTRY_VERIFY(std::any_of(finished.cbegin(), finished.cend(), [&](const QVariantList &item) {
+        return item.at(0).toULongLong() == promptJob &&
+               qvariant_cast<ScriptResult>(item.at(1)).values == QVariantList{QStringLiteral("accepted")};
+    }));
+    QTRY_VERIFY(!host.runtime()->isLoaded());
+}
+void ScriptHostTest::reloadAndUnloadCloseWaitingInteractiveServices_data() {
+    QTest::addColumn<bool>("reload");
+    QTest::newRow("reload") << true;
+    QTest::newRow("unload") << false;
+}
+void ScriptHostTest::reloadAndUnloadCloseWaitingInteractiveServices() {
+    QFETCH(bool, reload);
+    WindowManager manager;
+    addModelTab(manager, manager.createWindow());
+    ScriptHost host(&manager);
+    QSet<quint64> openPrompts;
+    QVERIFY(host.registerService("fixture.prompt", [&](QString, QVariantList, QVariantMap) {
+        openPrompts.insert(host.runtime()->currentHostJob());
+        return ScriptResult::interactive();
+    }));
+    connect(host.runtime(), &lua_runtime::ScriptRuntime::hostCallCancelled, &host, [&](quint64 job) {
+        openPrompts.remove(job);
+    });
+    QVERIFY(initialize(host, "generation=1"));
+    QSignalSpy finished(host.runtime(), &lua_runtime::ScriptRuntime::finished);
+    const auto first = host.run("return muxora.call('fixture.prompt')");
+    const auto second = host.run("return muxora.call('fixture.prompt')");
+    QVERIFY(first != 0 && second != 0);
+    QTRY_COMPARE(openPrompts.size(), 2);
+
+    if (reload) {
+        QVERIFY(initialize(host, "generation=2"));
+    } else {
+        QSignalSpy reset(host.runtime(), &lua_runtime::ScriptRuntime::resetFinished);
+        host.unload();
+        QTRY_COMPARE(reset.size(), 1);
+    }
+    QVERIFY(openPrompts.isEmpty());
+    QCOMPARE(host.runtime()->suspendedJobs(), 0);
+    for (const quint64 job : {first, second}) {
+        const auto it = std::find_if(finished.cbegin(), finished.cend(),
+                                     [job](const QVariantList &item) { return item.at(0).toULongLong() == job; });
+        QVERIFY(it != finished.cend());
+        const auto result = qvariant_cast<ScriptResult>(it->at(1));
+        QVERIFY(!result.ok);
+        QVERIFY2(result.error.contains("cancelled", Qt::CaseInsensitive), qPrintable(result.error));
+    }
+    if (reload) {
+        const auto reply = run(host, "return generation");
+        QVERIFY2(reply.ok, qPrintable(reply.error));
+        QCOMPARE(reply.values, QVariantList{2});
+    } else {
+        QCOMPARE(host.runtime()->memoryBytes(), 0ULL);
+        QCOMPARE(host.runtime()->retainedCallbacks(), 0);
+        for (const auto &count : host.resourceCounts())
+            QCOMPARE(count.toLongLong(), 0);
+    }
 }
 // Code that is run later may use what it has defined.
 void ScriptHostTest::keepsWhatAConfigurationHasDefined() {

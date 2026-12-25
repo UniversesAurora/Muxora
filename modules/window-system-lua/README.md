@@ -15,7 +15,7 @@
 
 首次构建下载固定的官方 Lua 5.5.1 源码并在构建目录编译，不要求系统安装 Lua。Lua 的许可和 `__gc` hook 构建适配见 [依赖说明](../../third_party/lua/README.md)。
 
-在 GUI 线程创建 [ScriptHost](include/window_system_lua/script_host.hpp)，传入仍然有效的 `WindowManager`。`luaTypeDeclarations()` 返回给编辑器补全用的 LuaLS 类型声明，和引导脚本出自同一份接口目录。通过 `setModuleDirectory()` 指定纯 Lua 模块目录，再调用 `initialize(source, name)`；结果由 `initialized` 异步返回。该目录的 `?.lua` 和 `?/init.lua` 模板放在标准 `package.path` 的默认路径之前，加载与缓存遵循 Lua。引导脚本以可让出的 Lua 调用标准搜索器和加载器，模块顶层可以直接调用 `muxora.*`，用法见 [Lua 使用说明](../../docs/lua-guide.md#标准库与模块)。`run()` 不需要先初始化，但在初始化期间返回 0。Lua 在第一次有东西要运行时加载；没有配置和保留的回调时，空闲 5 分钟（`setIdleTimeout()`）后释放。脚本线程等待 UI 回执时让出，GUI 线程不等待 Lua 执行结束。
+在 GUI 线程创建 [ScriptHost](include/window_system_lua/script_host.hpp)，传入仍然有效的 `WindowManager`。`luaTypeDeclarations()` 返回给编辑器补全用的 LuaLS 类型声明，和引导脚本出自同一份接口目录。通过 `setModuleDirectory()` 指定纯 Lua 模块目录，再调用 `initialize(source, name)`；结果由 `initialized` 异步返回。该目录的 `?.lua` 和 `?/init.lua` 模板放在标准 `package.path` 的默认路径之前，加载与缓存遵循 Lua。引导脚本以可让出的 Lua 调用标准搜索器和加载器，模块顶层可以直接调用 `muxora.*`，用法见 [Lua 使用说明](../../docs/lua-guide.md#标准库与模块)。`run()` 不需要先初始化，但在初始化期间返回 0。Lua 在第一次有东西要运行时加载；没有配置、待完成或挂起的任务和保留的回调时，空闲 5 分钟（`setIdleTimeout()`）后释放。脚本线程等待 UI 回执时让出，其他任务继续运行，GUI 线程不等待 Lua 执行结束。
 
 `scriptError` 与 `logMessage` 由宿主接收和展示。适配器自有诊断在产生处使用 `WindowSystem` 翻译上下文，随宿主安装的目录显示；用户脚本输出及 Lua 标准加载器错误保持原文。文字覆盖检查见 [测试](../../docs/testing.md)。`unload()` 撤销脚本资源并取消旧任务；重新 `initialize()` 建立新一代 VM。运行时的重置完成通知核验最新代次，延迟到达的旧通知不会重新启动初始化。相同 ID 的工具条更新定义且保留布局，不再声明的贡献被移除。宿主应在清理脚本贡献前保存需要保留的窗口布局。
 
@@ -35,7 +35,7 @@
 - `setServiceHandler()` 设置应用级兜底服务处理器。内置 API 和已注册组件方法优先，未识别方法才交给它；宿主负责返回明确错误。
 - `publishEvent(name, payload, context)` 发布 JSON 风格值事件，回调收到 `{ name, data }` 及上下文。组件负责定义自己的事件字段、粒度和连接归属。
 
-服务处理器在宿主线程执行，只应做短操作；耗时工作交给组件自己的异步设施，以请求 ID 和完成事件返回。组件提供者负责移除命令、工具条、状态项和事件源，不能把业务对象交给 Lua 长期持有。示例方法名不表示当前已接入 SSH／SFTP。
+服务处理器在宿主线程执行，只应做短操作；需要等待异步完成或用户操作时，通过 `runtime()->currentHostJob()` 记下任务 ID 并返回 `ScriptResult::deferred()` 或 `ScriptResult::interactive()`，完成后调用 `runtime()->reply(jobId, result)`，同时连接 `runtime()->hostCallCancelled(jobId)` 在停止、重载、卸载或超时时关闭等待中的界面或取消异步请求。组件提供者负责移除命令、工具条、状态项和事件源，不能把业务对象交给 Lua 长期持有。示例方法名不表示当前已接入 SSH／SFTP。
 
 ## 数据与生命周期
 

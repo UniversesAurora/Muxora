@@ -96,6 +96,12 @@ class ScriptRuntimeTest final : public QObject {
     void translationCatalogCoversBothLanguages();
     void startsOnlyWithSomethingToRun();
     void releasesOnlyWhenIdle();
+    void suspendedTasksDoNotBlockOtherTasks();
+    void resumableTasksRunBeforeQueuedTasksInArrivalOrder();
+    void interactiveCallsOutliveOrdinaryHostTimeouts();
+    void suspendedTaskCountIsBounded();
+    void stoppingOrResettingCancelsSuspendedTasks_data();
+    void stoppingOrResettingCancelsSuspendedTasks();
     void standardValuesAndContext();
     void hostCallsYieldToTheOwnerAndReturnMultipleValues();
     void explicitNullValuesSurviveHostRoundTrips_data();
@@ -193,13 +199,26 @@ void ScriptRuntimeTest::releasesOnlyWhenIdle() {
     runtime.releaseIfIdle();
     QVERIFY(runtime.isLoaded()); // That is still to run.
 
+    quint64 waitingJob = 0;
+    runtime.setHostHandler([&](QString, QVariantList, QVariantMap) {
+        waitingJob = runtime.currentHostJob();
+        return ScriptResult::interactive();
+    });
+    QSignalSpy finished(&runtime, &ScriptRuntime::finished);
+    const auto suspended = runtime.execute(QStringLiteral("return muxora._host('prompt')"));
+    QVERIFY(suspended != 0);
+    QTRY_VERIFY(waitingJob != 0 && !runtime.isRunning());
+    runtime.releaseIfIdle();
+    QVERIFY(runtime.isLoaded());
+    QVERIFY(runtime.reply(waitingJob, {true, {QStringLiteral("done")}, {}}));
+    QCOMPARE(waitFor(finished, suspended).values, QVariantList{QStringLiteral("done")});
+
     const auto created = evaluate(runtime, QStringLiteral("return muxora._callback(function() return kept end)"));
     QVERIFY2(created.ok, qPrintable(created.error));
     const auto callback = created.values.constFirst().toString();
     QTRY_VERIFY(!runtime.isRunning());
     runtime.releaseIfIdle();
     QVERIFY(runtime.isLoaded());
-    QSignalSpy finished(&runtime, &ScriptRuntime::finished);
     QCOMPARE(waitFor(finished, runtime.invoke(callback)).values, QVariantList{1});
 
     runtime.releaseCallback(callback);
@@ -210,6 +229,196 @@ void ScriptRuntimeTest::releasesOnlyWhenIdle() {
     const auto fresh = evaluate(runtime, QStringLiteral("return kept==nil"));
     QVERIFY2(fresh.ok, qPrintable(fresh.error));
     QCOMPARE(fresh.values, QVariantList{true});
+}
+
+void ScriptRuntimeTest::suspendedTasksDoNotBlockOtherTasks() {
+    ScriptRuntime runtime;
+    quint64 deferredJob = 0;
+    runtime.setHostHandler([&](QString method, QVariantList arguments, QVariantMap) {
+        if (method == QStringLiteral("wait")) {
+            deferredJob = runtime.currentHostJob();
+            return ScriptResult::deferred();
+        }
+        return ScriptResult{true, {arguments.value(0).toInt() * 10}, {}};
+    });
+    QSignalSpy finished(&runtime, &ScriptRuntime::finished);
+    const auto first = runtime.execute(QStringLiteral(
+        "return coroutine.wrap(function() local a,b=muxora._host('wait'); return a,b end)()"));
+    QVERIFY(first != 0);
+    QTRY_VERIFY(deferredJob == first && runtime.suspendedJobs() == 1 && !runtime.isRunning());
+
+    const auto second = evaluate(runtime, QStringLiteral("shared='ready'; return muxora._host('now', 3)"));
+    QVERIFY2(second.ok, qPrintable(second.error));
+    QCOMPARE(second.values, QVariantList{30});
+    const auto third = evaluate(runtime, QStringLiteral("return shared, muxora._host('now', 4)"));
+    QVERIFY2(third.ok, qPrintable(third.error));
+    QCOMPARE(third.values, (QVariantList{QStringLiteral("ready"), 40}));
+    QCOMPARE(runtime.suspendedJobs(), 1);
+
+    QVERIFY(runtime.reply(deferredJob, {true, {QStringLiteral("answered"), 99}, {}}));
+    const auto resumed = waitFor(finished, first);
+    QVERIFY2(resumed.ok, qPrintable(resumed.error));
+    QCOMPARE(resumed.values, (QVariantList{QStringLiteral("answered"), 99}));
+    QCOMPARE(runtime.suspendedJobs(), 0);
+}
+
+void ScriptRuntimeTest::resumableTasksRunBeforeQueuedTasksInArrivalOrder() {
+    using namespace lua_runtime::detail;
+    const auto statistics = std::make_shared<SharedStatistics>();
+    ScriptWorker worker(RuntimeLimits{}, statistics);
+    QSignalSpy requested(&worker, &ScriptWorker::hostRequested);
+    QSignalSpy finished(&worker, &ScriptWorker::jobFinished);
+    const auto makeJob = [](quint64 id, const char *source) {
+        ScriptJob job;
+        job.id = id;
+        job.generation = 1;
+        job.cancellation = 1;
+        job.name = "=order-test";
+        job.source = source;
+        return job;
+    };
+    worker.enqueue(makeJob(1, "order={}; local answer=muxora._host('wait'); order[#order+1]='S1:'..answer"));
+    worker.enqueue(makeJob(2, "local answer=muxora._host('wait'); order[#order+1]='S2:'..answer"));
+    QTRY_COMPARE(requested.size(), 2);
+    QCOMPARE(finished.size(), 0);
+
+    // Queue new work and replies on the worker's own thread before pump() runs,
+    // so the observation depends only on the scheduler and not OS thread races.
+    worker.enqueue(makeJob(3, "order[#order+1]='N1'"));
+    worker.hostReply(2, 1, 1, {true, {QStringLiteral("second")}, {}});
+    worker.hostReply(1, 1, 1, {true, {QStringLiteral("first")}, {}});
+    worker.enqueue(makeJob(4, "order[#order+1]='N2'; return order"));
+
+    QTRY_COMPARE(finished.size(), 4);
+    const auto finalResult = qvariant_cast<ScriptResult>(finished.at(3).at(1));
+    QVERIFY2(finalResult.ok, qPrintable(finalResult.error));
+    QCOMPARE(finalResult.values.constFirst().toStringList(),
+             (QStringList{QStringLiteral("S2:second"), QStringLiteral("S1:first"),
+                          QStringLiteral("N1"), QStringLiteral("N2")}));
+}
+
+void ScriptRuntimeTest::interactiveCallsOutliveOrdinaryHostTimeouts() {
+    RuntimeLimits limits;
+    limits.hostReplyTimeoutMs = 60;
+    ScriptRuntime runtime(limits);
+    quint64 interactiveJob = 0;
+    quint64 deferredJob = 0;
+    runtime.setHostHandler([&](QString method, QVariantList, QVariantMap) {
+        if (method == QStringLiteral("interactive")) {
+            interactiveJob = runtime.currentHostJob();
+            return ScriptResult::interactive();
+        }
+        deferredJob = runtime.currentHostJob();
+        return ScriptResult::deferred();
+    });
+    QSignalSpy finished(&runtime, &ScriptRuntime::finished);
+    QSignalSpy cancelled(&runtime, &ScriptRuntime::hostCallCancelled);
+
+    const auto interactive = runtime.execute(QStringLiteral("return muxora._host('interactive')"));
+    QVERIFY(interactive != 0);
+    QTRY_VERIFY(interactiveJob == interactive);
+
+    const auto ordinary = runtime.execute(QStringLiteral("return muxora._host('deferred')"));
+    QVERIFY(ordinary != 0);
+    const auto timedOut = waitFor(finished, ordinary);
+    QVERIFY(!timedOut.ok);
+    QVERIFY2(timedOut.error.contains(QStringLiteral("timed out")), qPrintable(timedOut.error));
+    QCOMPARE(cancelled.size(), 1);
+    QCOMPARE(cancelled.constFirst().constFirst().toULongLong(), deferredJob);
+    QVERIFY(!runtime.reply(deferredJob, {true, {QStringLiteral("late")}, {}}));
+
+    QCOMPARE(runtime.suspendedJobs(), 1);
+    QVERIFY(runtime.reply(interactiveJob, {true, {QStringLiteral("confirmed")}, {}}));
+    const auto completed = waitFor(finished, interactive);
+    QVERIFY2(completed.ok, qPrintable(completed.error));
+    QCOMPARE(completed.values, QVariantList{QStringLiteral("confirmed")});
+    QCOMPARE(runtime.suspendedJobs(), 0);
+}
+
+void ScriptRuntimeTest::suspendedTaskCountIsBounded() {
+    ScriptRuntime runtime;
+    QCOMPARE(runtime.limits().maximumSuspendedJobs, 64);
+    QVector<quint64> heldJobs;
+    runtime.setHostHandler([&](QString, QVariantList, QVariantMap) {
+        heldJobs.append(runtime.currentHostJob());
+        return ScriptResult::interactive();
+    });
+    QSignalSpy finished(&runtime, &ScriptRuntime::finished);
+    for (int i = 0; i < 64; ++i)
+        QVERIFY(runtime.execute(QStringLiteral("return muxora._host('hold')")) != 0);
+    QTRY_COMPARE(heldJobs.size(), 64);
+    QCOMPARE(runtime.suspendedJobs(), 64);
+
+    const auto overflow = evaluate(runtime, QStringLiteral("return muxora._host('hold')"));
+    QVERIFY(!overflow.ok);
+    QVERIFY2(overflow.error.contains(QStringLiteral("suspended")), qPrintable(overflow.error));
+    QCOMPARE(heldJobs.size(), 64);
+
+    for (int i = 0; i < heldJobs.size(); ++i)
+        QVERIFY(runtime.reply(heldJobs.at(i), {true, {i + 1}, {}}));
+    for (int i = 0; i < heldJobs.size(); ++i) {
+        const auto resumed = waitFor(finished, heldJobs.at(i));
+        QVERIFY2(resumed.ok, qPrintable(resumed.error));
+        QCOMPARE(resumed.values, QVariantList{i + 1});
+    }
+    QCOMPARE(runtime.suspendedJobs(), 0);
+    QCOMPARE(runtime.pendingJobs(), 0);
+
+    const auto afterDrain = runtime.execute(QStringLiteral("return muxora._host('hold')"));
+    QTRY_COMPARE(heldJobs.size(), 65);
+    QVERIFY(runtime.reply(heldJobs.constLast(), {true, {65}, {}}));
+    QCOMPARE(waitFor(finished, afterDrain).values, QVariantList{65});
+    QCOMPARE(runtime.suspendedJobs(), 0);
+}
+
+void ScriptRuntimeTest::stoppingOrResettingCancelsSuspendedTasks_data() {
+    QTest::addColumn<bool>("resetRuntime");
+    QTest::newRow("cancel-all") << false;
+    QTest::newRow("reset") << true;
+}
+
+void ScriptRuntimeTest::stoppingOrResettingCancelsSuspendedTasks() {
+    QFETCH(bool, resetRuntime);
+    ScriptRuntime runtime;
+    QVector<quint64> waiting;
+    runtime.setHostHandler([&](QString method, QVariantList, QVariantMap) {
+        waiting.append(runtime.currentHostJob());
+        return method == QStringLiteral("interactive") ? ScriptResult::interactive()
+                                                       : ScriptResult::deferred();
+    });
+    QVector<quint64> cancelledNotifications;
+    bool lateReplyAccepted = false;
+    connect(&runtime, &ScriptRuntime::hostCallCancelled, &runtime, [&](quint64 jobId) {
+        cancelledNotifications.append(jobId);
+        lateReplyAccepted = lateReplyAccepted || runtime.reply(jobId, {true, {false}, {}});
+    });
+    QSignalSpy finished(&runtime, &ScriptRuntime::finished);
+    QSignalSpy reset(&runtime, &ScriptRuntime::resetFinished);
+
+    const auto first = runtime.execute(QStringLiteral("return muxora._host('deferred')"));
+    const auto second = runtime.execute(QStringLiteral("return muxora._host('interactive')"));
+    QTRY_COMPARE(waiting.size(), 2);
+
+    if (resetRuntime)
+        runtime.reset();
+    else
+        runtime.cancelAll();
+
+    QCOMPARE(cancelledNotifications, (QVector<quint64>{first, second}));
+    QVERIFY(!lateReplyAccepted);
+    for (const quint64 job : {first, second}) {
+        const auto stopped = waitFor(finished, job);
+        QVERIFY(!stopped.ok);
+        QVERIFY2(stopped.error.contains(QStringLiteral("cancelled")), qPrintable(stopped.error));
+    }
+    if (resetRuntime) {
+        QTRY_COMPARE(reset.size(), 1);
+        QCOMPARE(runtime.memoryBytes(), 0ULL);
+    }
+    QCOMPARE(runtime.suspendedJobs(), 0);
+    const auto recovered = evaluate(runtime, QStringLiteral("return 19"));
+    QVERIFY2(recovered.ok, qPrintable(recovered.error));
+    QCOMPARE(recovered.values, QVariantList{19});
 }
 
 void ScriptRuntimeTest::standardValuesAndContext() {

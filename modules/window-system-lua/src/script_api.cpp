@@ -72,6 +72,7 @@ void ScriptHost::Private::installScriptApi() {
         counts["lua_bytes"] = engine->memoryBytes();
         counts["lua_peak_bytes"] = engine->peakMemoryBytes();
         counts["pending_jobs"] = engine->pendingJobs();
+        counts["suspended_jobs"] = engine->suspendedJobs();
         counts["retained_callbacks"] = engine->retainedCallbacks();
         return result(counts);
     };

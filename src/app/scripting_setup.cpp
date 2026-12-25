@@ -86,7 +86,9 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
              QStringLiteral("tools"),
              {},
              [self](const window_system::CommandContext &) {
-                 return self && !self->shuttingDown_ && self->host_->runtime()->isRunning();
+                 return self && !self->shuttingDown_ &&
+                        (self->host_->runtime()->isRunning() ||
+                         self->host_->runtime()->suspendedJobs() > 0);
              },
              [self](const window_system::CommandContext &) {
                  if (!self || self->shuttingDown_)

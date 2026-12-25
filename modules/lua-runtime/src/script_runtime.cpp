@@ -6,8 +6,9 @@
 #include <QPointer>
 #include <QThread>
 #include <QTimer>
-#include <exception>
 #include <chrono>
+#include <exception>
+#include <utility>
 
 // Resources in a static library are registered only when referenced.
 static void initializeLuaRuntimeTranslations() { Q_INIT_RESOURCE(lua_runtime_translations); }
@@ -27,6 +28,8 @@ struct ScriptRuntime::Private {
     QThread *thread = nullptr;
     detail::ScriptWorker *worker = nullptr;
     HostHandler hostHandler;
+    QList<quint64> pendingHostCalls; // Jobs with a deferred or interactive one.
+    quint64 currentHostJob = 0;
     quint64 nextJob = 0;
     QTimer executionPoll;
     quint64 pendingReset = 0;
@@ -36,6 +39,30 @@ struct ScriptRuntime::Private {
     static qint64 clockMilliseconds() {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
                    std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    static void normalizeHostResult(ScriptResult &result, const RuntimeLimits &limits) {
+        result.mode = ScriptResult::ReplyMode::Immediate;
+        if (result.ok) {
+            try {
+                detail::measureValue(result.values, limits);
+            } catch (const std::exception &error) {
+                result = {false, {}, QString::fromUtf8(error.what())};
+            }
+        }
+        if (!result.ok)
+            result.values.clear();
+        result.error = result.error.left(limits.maximumLogMessageBytes);
+    }
+
+    void cancelHostCalls() {
+        const auto cancelled = std::exchange(pendingHostCalls, {});
+        const QPointer<ScriptRuntime> guard(owner);
+        for (const auto job : cancelled) {
+            emit owner->hostCallCancelled(job);
+            if (!guard)
+                return;
+        }
     }
 
     void reportExecution() {
@@ -83,6 +110,12 @@ struct ScriptRuntime::Private {
                          [this](quint64 id, ScriptResult result, quint64 bytes) {
                              statistics->pending.fetch_sub(1, std::memory_order_release);
                              statistics->queuedBytes.fetch_sub(bytes, std::memory_order_release);
+                             const QPointer<ScriptRuntime> guard(this->owner);
+                             if (pendingHostCalls.removeOne(id)) { // It has timed out.
+                                 emit this->owner->hostCallCancelled(id);
+                                 if (!guard)
+                                     return;
+                             }
                              emit this->owner->finished(id, std::move(result));
                          });
         QObject::connect(worker, &detail::ScriptWorker::logReady, owner, [this](QString message) {
@@ -100,18 +133,16 @@ struct ScriptRuntime::Private {
             [this](quint64 id, quint64 generation, quint64 cancellation, QString method,
                    QVariantList arguments, QVariantMap context) {
                 if (generation != statistics->generation.load(std::memory_order_acquire) ||
-                    cancellation != statistics->cancellation.load(std::memory_order_acquire) ||
-                    id != statistics->activeHostJob.load(std::memory_order_acquire))
+                    cancellation != statistics->cancellation.load(std::memory_order_acquire))
                     return;
                 const QPointer<ScriptRuntime> guard(this->owner);
                 const auto handler = hostHandler;
                 const int maximumErrorLength = limits.maximumLogMessageBytes;
+                const auto previousHostJob = std::exchange(currentHostJob, id);
                 ScriptResult result{false, {}, QCoreApplication::translate("LuaRuntime", "No Lua host handler is installed")};
                 try {
                     if (handler)
                         result = handler(std::move(method), std::move(arguments), std::move(context));
-                    if (guard && result.ok)
-                        detail::measureValue(result.values, guard->d->limits);
                 } catch (const std::exception &error) {
                     result = {false, {}, QString::fromUtf8(error.what()).left(maximumErrorLength)};
                 } catch (...) {
@@ -120,13 +151,30 @@ struct ScriptRuntime::Private {
                 if (!guard)
                     return;
                 auto &current = *guard->d;
-                if (!result.ok)
-                    result.values.clear();
-                result.error = result.error.left(current.limits.maximumLogMessageBytes);
-                if (generation != current.statistics->generation.load(std::memory_order_acquire) ||
-                    cancellation != current.statistics->cancellation.load(std::memory_order_acquire) ||
-                    id != current.statistics->activeHostJob.load(std::memory_order_acquire))
+                current.currentHostJob = previousHostJob;
+                const bool staleNow =
+                    generation != current.statistics->generation.load(std::memory_order_acquire) ||
+                    cancellation != current.statistics->cancellation.load(std::memory_order_acquire);
+                if (result.mode != ScriptResult::ReplyMode::Immediate) {
+                    if (staleNow) {
+                        emit current.owner->hostCallCancelled(id);
+                        return;
+                    }
+                    current.pendingHostCalls.append(id);
+                    if (result.mode == ScriptResult::ReplyMode::Interactive) {
+                        auto *target = current.worker;
+                        QMetaObject::invokeMethod(
+                            target,
+                            [target, id, generation, cancellation] {
+                                target->setHostInteractive(id, generation, cancellation);
+                            },
+                            Qt::QueuedConnection);
+                    }
                     return;
+                }
+                if (staleNow)
+                    return;
+                normalizeHostResult(result, current.limits);
                 auto *target = current.worker;
                 QMetaObject::invokeMethod(
                     target,
@@ -207,6 +255,29 @@ void ScriptRuntime::setHostHandler(HostHandler handler) {
     d->hostHandler = std::move(handler);
 }
 
+quint64 ScriptRuntime::currentHostJob() const {
+    d->requireOwnerThread();
+    return d->currentHostJob;
+}
+
+bool ScriptRuntime::reply(quint64 jobId, ScriptResult result) {
+    d->requireOwnerThread();
+    Q_ASSERT(result.mode == ScriptResult::ReplyMode::Immediate);
+    if (!d->pendingHostCalls.removeOne(jobId))
+        return false;
+    Private::normalizeHostResult(result, d->limits);
+    auto *target = d->worker;
+    const auto generation = d->statistics->generation.load(std::memory_order_acquire);
+    const auto cancellation = d->statistics->cancellation.load(std::memory_order_acquire);
+    QMetaObject::invokeMethod(
+        target,
+        [target, jobId, generation, cancellation, result = std::move(result)]() mutable {
+            target->hostReply(jobId, generation, cancellation, std::move(result));
+        },
+        Qt::QueuedConnection);
+    return true;
+}
+
 quint64 ScriptRuntime::execute(QString source, QString name, QVariantMap context) {
     d->requireOwnerThread();
     d->ensureLoaded();
@@ -275,6 +346,7 @@ void ScriptRuntime::reset() {
         if (d->pendingReset == generation)
             emit resetBlocked();
     });
+    d->cancelHostCalls();
 }
 
 void ScriptRuntime::cancelAll() {
@@ -284,6 +356,7 @@ void ScriptRuntime::cancelAll() {
     d->statistics->cancellation.fetch_add(1, std::memory_order_acq_rel);
     auto *worker = d->worker;
     QMetaObject::invokeMethod(worker, [worker] { worker->cancel(); }, Qt::QueuedConnection);
+    d->cancelHostCalls();
 }
 
 bool ScriptRuntime::isLoaded() const {
@@ -317,6 +390,9 @@ bool ScriptRuntime::isLongRunning() const {
 quint64 ScriptRuntime::memoryBytes() const { return d->statistics->memory.load(std::memory_order_acquire); }
 quint64 ScriptRuntime::peakMemoryBytes() const { return d->statistics->peak.load(std::memory_order_acquire); }
 int ScriptRuntime::pendingJobs() const { return d->statistics->pending.load(std::memory_order_acquire); }
+int ScriptRuntime::suspendedJobs() const {
+    return d->statistics->suspended.load(std::memory_order_acquire);
+}
 int ScriptRuntime::pendingRejections() const {
     return d->statistics->pendingRejections.load(std::memory_order_acquire);
 }

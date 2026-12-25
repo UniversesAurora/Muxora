@@ -17,14 +17,29 @@ namespace lua_runtime {
 [[nodiscard]] QString translationCatalog();
 
 struct ScriptResult {
+    enum class ReplyMode {
+        Immediate,
+        Deferred,
+        Interactive,
+    };
+
     bool ok = false;
     QVariantList values;
     QString error;
+    ReplyMode mode = ReplyMode::Immediate;
+
+    [[nodiscard]] static ScriptResult deferred() {
+        return {false, {}, {}, ReplyMode::Deferred};
+    }
+    [[nodiscard]] static ScriptResult interactive() {
+        return {false, {}, {}, ReplyMode::Interactive};
+    }
 };
 
 struct RuntimeLimits {
     int hostReplyTimeoutMs = 30'000;
     int maximumPendingJobs = 128;
+    int maximumSuspendedJobs = 64;
     int maximumCallbacks = 1'000'000;
     int maximumSourceBytes = 64 * 1024 * 1024;
     quint64 maximumQueuedBytes = 256 * 1024 * 1024;
@@ -39,7 +54,11 @@ struct RuntimeLimits {
 // The worker thread and interpreter start on the first execute(), invoke() or
 // reset(), and releaseIfIdle() stops them once no work or callbacks remain.
 // Host handlers run on this object's thread; no QObject or raw application
-// pointer is exposed to Lua. Each accepted job has one finished() signal.
+// pointer is exposed to Lua. Each accepted job runs in its own coroutine on
+// one Lua state and has one finished() signal. While a job awaits a deferred
+// or interactive host reply, other jobs continue to run; execution order is
+// deterministic: resumable jobs run before newly queued jobs, and jobs of the
+// same kind run in arrival order.
 class ScriptRuntime final : public QObject {
     Q_OBJECT
   public:
@@ -52,6 +71,11 @@ class ScriptRuntime final : public QObject {
     ScriptRuntime &operator=(const ScriptRuntime &) = delete;
 
     void setHostHandler(HostHandler handler);
+    // Nonzero only while HostHandler runs. Handlers returning ScriptResult::deferred()
+    // or ScriptResult::interactive() pass this job ID to reply() later; interactive
+    // calls do not expire after hostReplyTimeoutMs.
+    [[nodiscard]] quint64 currentHostJob() const;
+    bool reply(quint64 jobId, ScriptResult result);
     // A nonzero ID receives one asynchronous result, including validation or
     // capacity errors. If rejection replies are also full, returns 0 without
     // accepting the request or posting finished(). Callers must handle 0.
@@ -80,6 +104,7 @@ class ScriptRuntime final : public QObject {
     [[nodiscard]] quint64 memoryBytes() const;
     [[nodiscard]] quint64 peakMemoryBytes() const;
     [[nodiscard]] int pendingJobs() const;
+    [[nodiscard]] int suspendedJobs() const;
     [[nodiscard]] int pendingRejections() const;
     [[nodiscard]] int retainedCallbacks() const;
     [[nodiscard]] RuntimeLimits limits() const;
@@ -87,6 +112,9 @@ class ScriptRuntime final : public QObject {
 
   signals:
     void finished(quint64 jobId, lua_runtime::ScriptResult result);
+    // Emitted when a deferred or interactive host call ends via cancelAll(),
+    // reset() or timeout, so waiting host UI can close.
+    void hostCallCancelled(quint64 jobId);
     void logMessage(QString message);
     void resetFinished();
     void runningChanged(bool running);

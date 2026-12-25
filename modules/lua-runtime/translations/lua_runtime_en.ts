@@ -56,6 +56,10 @@
         <translation>Host operations require a yieldable Lua task</translation>
     </message>
     <message>
+        <source>Too many suspended Lua tasks</source>
+        <translation>Too many suspended Lua tasks</translation>
+    </message>
+    <message>
         <source>Host method cannot be empty</source>
         <translation>Host method cannot be empty</translation>
     </message>

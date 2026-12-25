@@ -86,13 +86,8 @@ ScriptWorker::ScriptWorker(RuntimeLimits limits, std::shared_ptr<SharedStatistic
     : limits_(limits), statistics_(std::move(statistics)) {
     hostDeadline_.setParent(this);
     hostDeadline_.setSingleShot(true);
-    connect(&hostDeadline_, &QTimer::timeout, this, [this] {
-        if (!active_ || !active_->awaitingHost)
-            return;
-        setAbort(QCoreApplication::translate("LuaRuntime", "Lua host operation timed out"));
-        finish(failure(active_->abortReason));
-        schedulePump();
-    });
+    hostDeadline_.setTimerType(Qt::PreciseTimer);
+    connect(&hostDeadline_, &QTimer::timeout, this, [this] { expireHostDeadlines(); });
 }
 
 ScriptWorker::~ScriptWorker() { closeState(); }
@@ -402,6 +397,13 @@ bool ScriptWorker::ensureState() {
 }
 
 void ScriptWorker::closeState() {
+    hostDeadline_.stop();
+    if (!suspended_.empty()) {
+        statistics_->suspended.fetch_sub(static_cast<int>(suspended_.size()), std::memory_order_release);
+        suspended_.clear();
+    }
+    resumable_.clear();
+    active_.reset();
     if (!state_)
         return;
     cleanup_ = true;
@@ -440,7 +442,21 @@ void ScriptWorker::schedulePump() {
 }
 
 void ScriptWorker::pump() {
-    if (active_ || queue_.isEmpty() || shutdown_)
+    if (active_ || shutdown_)
+        return;
+    while (!resumable_.empty()) {
+        auto next = std::move(resumable_.front());
+        resumable_.pop_front();
+        if (stale(next->job)) {
+            finishJob(std::move(next),
+                      failure(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled")));
+            continue;
+        }
+        active_ = std::move(next);
+        resume(0);
+        return;
+    }
+    if (queue_.isEmpty())
         return;
     ScriptJob job = queue_.dequeue();
     if (stale(job)) {
@@ -458,6 +474,7 @@ void ScriptWorker::pump() {
     lua_pushcfunction(state_, prepare);
     statistics_->executionStarted.store(executionClock(), std::memory_order_release);
     const int status = lua_pcall(state_, 0, 0, 0);
+    statistics_->executionStarted.store(0, std::memory_order_release);
     if (status != LUA_OK) {
         finish(failure(stackError(state_, status)));
         lua_settop(state_, 0);
@@ -518,7 +535,19 @@ void ScriptWorker::resume(int arguments) {
     } else if (status == LUA_YIELD && active_->awaitingHost && results == 1 &&
                lua_touserdata(active_->coroutine, -1) == &hostYieldMarker) {
         lua_pop(active_->coroutine, results);
-        hostDeadline_.start(limits_.hostReplyTimeoutMs);
+        auto suspended = std::move(active_);
+        auto request = std::move(suspended->pendingRequest);
+        suspended->deadlineMs = executionClock() + limits_.hostReplyTimeoutMs;
+        const auto id = suspended->job.id;
+        const auto generation = suspended->job.generation;
+        const auto cancellation = suspended->job.cancellation;
+        auto context = suspended->job.context;
+        suspended_.emplace(id, std::move(suspended));
+        statistics_->suspended.fetch_add(1, std::memory_order_release);
+        updateHostDeadline();
+        emit hostRequested(id, generation, cancellation, std::move(request.method),
+                           std::move(request.arguments), std::move(context));
+        schedulePump();
         return;
     } else if (status != LUA_OK) {
         finish(failure(status == LUA_YIELD ? QCoreApplication::translate("LuaRuntime", "Unexpected Lua coroutine suspension")
@@ -537,12 +566,45 @@ void ScriptWorker::resume(int arguments) {
     schedulePump();
 }
 
+void ScriptWorker::updateHostDeadline() {
+    qint64 earliest = 0;
+    for (const auto &[id, entry] : suspended_)
+        if (entry->deadlineMs && (!earliest || entry->deadlineMs < earliest))
+            earliest = entry->deadlineMs;
+    if (earliest)
+        hostDeadline_.start(std::chrono::milliseconds(qMax<qint64>(0, earliest - executionClock())));
+    else
+        hostDeadline_.stop();
+}
+
+std::unique_ptr<ScriptWorker::ActiveJob> ScriptWorker::takeSuspended(quint64 job) {
+    const auto found = suspended_.find(job);
+    if (found == suspended_.end())
+        return {};
+    auto entry = std::move(found->second);
+    suspended_.erase(found);
+    statistics_->suspended.fetch_sub(1, std::memory_order_release);
+    return entry;
+}
+
+void ScriptWorker::expireHostDeadlines() {
+    const qint64 now = executionClock();
+    for (auto next = suspended_.begin(); next != suspended_.end();) {
+        const auto &[id, entry] = *next++;
+        if (entry->deadlineMs && entry->deadlineMs <= now)
+            finishJob(takeSuspended(id), failure(QCoreApplication::translate("LuaRuntime", "Lua host operation timed out")));
+    }
+    updateHostDeadline();
+}
+
 int ScriptWorker::hostCall(lua_State *state) {
     auto *worker = self(state);
     if (!worker->active_ || worker->cleanup_ || !lua_isyieldable(state))
         return luaL_error(state, "%s", QCoreApplication::translate("LuaRuntime", "Host operations require a yieldable Lua task").toUtf8().constData());
     if (!worker->checkCurrentStop())
         return checkStop(state);
+    if (worker->suspended_.size() >= static_cast<size_t>(worker->limits_.maximumSuspendedJobs))
+        return luaL_error(state, "%s", QCoreApplication::translate("LuaRuntime", "Too many suspended Lua tasks").toUtf8().constData());
     try {
         ValueBudget budget{worker->limits_};
         const auto method = readText(state, 1, budget);
@@ -557,10 +619,8 @@ int ScriptWorker::hostCall(lua_State *state) {
         active.hostCoroutine = state;
         lua_pushthread(state);
         active.hostCoroutineReference = luaL_ref(state, LUA_REGISTRYINDEX);
+        active.pendingRequest = {method, std::move(arguments)};
         active.awaitingHost = true;
-        worker->statistics_->activeHostJob.store(active.job.id, std::memory_order_release);
-        emit worker->hostRequested(active.job.id, active.job.generation, active.job.cancellation, method,
-                                   std::move(arguments), active.job.context);
     } catch (const ValueError &error) {
         return luaL_error(state, "%s", error.what());
     }
@@ -568,15 +628,23 @@ int ScriptWorker::hostCall(lua_State *state) {
     return lua_yieldk(state, 1, static_cast<lua_KContext>(worker->active_->job.id), hostContinuation);
 }
 
-void ScriptWorker::hostReply(quint64 job, quint64 generation, quint64 cancellation, ScriptResult result) {
-    if (!active_ || !active_->awaitingHost || active_->job.id != job ||
-        active_->job.generation != generation || active_->job.cancellation != cancellation ||
-        stale(active_->job))
+void ScriptWorker::setHostInteractive(quint64 job, quint64 generation, quint64 cancellation) {
+    const auto it = suspended_.find(job);
+    if (it == suspended_.end() || it->second->job.generation != generation || it->second->job.cancellation != cancellation)
         return;
-    hostDeadline_.stop();
-    statistics_->activeHostJob.store(0, std::memory_order_release);
-    active_->reply = std::move(result);
-    resume(0);
+    it->second->deadlineMs = 0;
+    updateHostDeadline();
+}
+
+void ScriptWorker::hostReply(quint64 job, quint64 generation, quint64 cancellation, ScriptResult result) {
+    const auto it = suspended_.find(job);
+    if (it == suspended_.end() || it->second->job.generation != generation || it->second->job.cancellation != cancellation)
+        return;
+    auto resumed = takeSuspended(job);
+    updateHostDeadline();
+    resumed->reply = std::move(result);
+    resumable_.push_back(std::move(resumed));
+    schedulePump();
 }
 
 int ScriptWorker::hostContinuation(lua_State *state, int, lua_KContext context) {
@@ -695,35 +763,38 @@ QString ScriptWorker::stackError(lua_State *state, int status) const {
     return trace;
 }
 
-void ScriptWorker::disposeCoroutine() {
-    if (!active_ || !active_->coroutine)
+void ScriptWorker::disposeCoroutine(ActiveJob &job) {
+    if (!state_ || !job.coroutine)
         return;
     const bool previousCleanup = cleanup_;
     cleanup_ = true;
-    if (active_->hostCoroutineReference >= 0) {
-        if (active_->hostCoroutine != active_->coroutine) {
-            lua_sethook(active_->hostCoroutine, hook, LUA_MASKCOUNT, 1);
-            lua_closethread(active_->hostCoroutine, state_);
+    if (job.hostCoroutineReference >= 0) {
+        if (job.hostCoroutine != job.coroutine) {
+            lua_sethook(job.hostCoroutine, hook, LUA_MASKCOUNT, 1);
+            lua_closethread(job.hostCoroutine, state_);
         }
-        luaL_unref(state_, LUA_REGISTRYINDEX, active_->hostCoroutineReference);
+        luaL_unref(state_, LUA_REGISTRYINDEX, job.hostCoroutineReference);
+        job.hostCoroutineReference = LUA_NOREF;
+        job.hostCoroutine = nullptr;
     }
-    lua_sethook(active_->coroutine, hook, LUA_MASKCOUNT, 1);
-    lua_closethread(active_->coroutine, state_);
-    luaL_unref(state_, LUA_REGISTRYINDEX, active_->reference);
-    active_->coroutine = nullptr;
+    lua_sethook(job.coroutine, hook, LUA_MASKCOUNT, 1);
+    lua_closethread(job.coroutine, state_);
+    luaL_unref(state_, LUA_REGISTRYINDEX, job.reference);
+    job.reference = LUA_NOREF;
+    job.coroutine = nullptr;
     cleanup_ = previousCleanup;
+}
+
+void ScriptWorker::finishJob(std::unique_ptr<ActiveJob> job, ScriptResult result) {
+    disposeCoroutine(*job);
+    deliver(std::move(job->job), std::move(result));
 }
 
 void ScriptWorker::finish(ScriptResult result) {
     if (!active_)
         return;
-    hostDeadline_.stop();
     statistics_->executionStarted.store(0, std::memory_order_release);
-    statistics_->activeHostJob.store(0, std::memory_order_release);
-    disposeCoroutine();
-    auto job = std::move(active_->job);
-    active_.reset();
-    deliver(std::move(job), std::move(result));
+    finishJob(std::move(active_), std::move(result));
 }
 
 void ScriptWorker::finishQueued(ScriptJob job, const QString &error) {
@@ -768,13 +839,20 @@ void ScriptWorker::releaseCallback(const QString &id) {
 }
 
 void ScriptWorker::cancel() {
+    const auto cancelledMessage = QCoreApplication::translate("LuaRuntime", "Lua task was cancelled");
     if (active_ && stale(active_->job))
-        finish(failure(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled")));
+        finish(failure(cancelledMessage));
+    for (auto next = suspended_.begin(); next != suspended_.end();) {
+        const auto &[id, entry] = *next++;
+        if (stale(entry->job))
+            finishJob(takeSuspended(id), failure(cancelledMessage));
+    }
+    updateHostDeadline();
     QQueue<ScriptJob> retained;
     while (!queue_.isEmpty()) {
         auto job = queue_.dequeue();
         if (stale(job))
-            finishQueued(std::move(job), QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"));
+            finishQueued(std::move(job), cancelledMessage);
         else
             retained.enqueue(std::move(job));
     }
