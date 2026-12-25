@@ -10,18 +10,13 @@
 
 ## 6.6 持续集成
 
-**目标**：每个 PR 自动构建并运行 `model`、`widget` 层；每日运行 `desktop` 层和部署夹具。
-
-**涉及文件**：新建 `.github/workflows/ci.yml`、`.github/workflows/nightly.yml`。
+**目标**：在每次推送都构建并跑 `model`、`widget` 层的 `.github/workflows/ci.yml` 之外，再查静态问题和内存错误，每日跑 `desktop` 层和部署夹具。
 
 **实现**：
 
-1. Runner：`windows-2025`（或当时最新的 Windows 镜像）。
-2. Qt 获取：先验证可行性——aqtinstall 稳定版对 Qt 6.11 之后的仓库布局有[兼容问题](https://github.com/miurahr/aqtinstall/issues/1007)。依次尝试：(1) 新版 `install-qt-action`／aqtinstall 是否已支持 6.12 的 `msvc2022_64` 套件；(2) 官方在线安装器的无人值守模式（需要 Qt 账号，凭据放在仓库机密中）。两者都不可行时，CI 只构建不依赖 Qt 的部分是没有意义的——记录为“环境阻塞”，不要用其他 Qt 版本代替。
-3. 工具链按 [开发环境](../development.md#工具链) 准备，依赖由 `tools/build.ps1` 安装。缓存：Qt kit（按版本和编译器做键）、`FetchContent` 的下载目录、vcpkg 的二进制缓存。
-4. PR 工作流：安装 Qt 和 Python 3 → 按 [格式和静态检查](../code.md#格式和静态检查) 跑 `clang-tidy` → 用 `tools/build.ps1` 构建并运行 `model`、`widget` 层，再用 `-Configuration Asan` 跑一遍（含翻译检查 `translations.coverage` 和 `translations.checker`，[用法](../testing.md)） → 上传 `out/test-results/` 和失败时的 `out/diagnostics/`。
-5. 每日工作流：全量 `ctest`、`tools/verify.ps1` 的独立模块与外部宿主部分、`-Package` 加部署夹具。桌面层在托管 runner 上可能因没有交互桌面而失败；如果失败原因是环境，结果单独标注，不与代码失败混在一起。
-6. CI 结果与本地结果分开记录；本地验证仍按 [README](../plan.md) 执行。
+1. aqtinstall 出了支持 Qt 6.12 的正式版后，`ci.yml` 改用正式版，不再指定它主分支的提交。
+2. 按 [格式和静态检查](../code.md#格式和静态检查) 跑 `clang-tidy`，再用 `-Configuration Asan` 跑一遍 `model`、`widget` 层。太慢就放进每日工作流。
+3. 每日工作流 `.github/workflows/nightly.yml`：全量 `ctest`、`tools/verify.ps1` 的独立模块与外部宿主部分、`-Package` 加部署夹具。桌面层在托管 runner 上可能因没有交互桌面而失败；如果失败原因是环境，结果单独标注，不与代码失败混在一起。
 
 ---
 
