@@ -439,8 +439,11 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
     if (options.contentType != contentType)
         return nullptr;
     const QString id = options.state.value(profileKey).toString();
+    // Of the shell that runs. Its profile, or what WSL starts by default, may be
+    // another one by the time it names a path.
+    const auto paths = std::make_shared<std::optional<ShellPaths>>();
     // Looked up when it starts, so that starting again takes what changed.
-    const auto connectTo = [this, id, pane](const terminal_core::Size& size,
+    const auto connectTo = [this, id, pane, paths](const terminal_core::Size& size,
                                                       TerminalTransport::Callbacks callbacks,
                                                       QString* error) -> std::unique_ptr<TerminalTransport> {
         const TerminalProfile* profile = profiles_.find(id);
@@ -451,6 +454,7 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
         LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integratesShells(profile->settings), transferKey_);
         for (const QString& variable : environment_ ? environment_() : QStringList())
             program.environment.insert(variable.section(u'=', 0, 0), variable.section(u'=', 1));
+        paths->emplace(profile->commandLine, SystemProbe());
         auto transport = ConptyTransport::start(program, size, std::move(callbacks), error);
         if (!transport)
             *error = QCoreApplication::translate("Muxora", "The terminal could not be started: %1").arg(*error);
@@ -462,24 +466,27 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
         const TerminalProfile* profile = profiles_.find(id);
         return profile ? Description{.name = profile->name, .settings = profile->settings} : Description{.name = title};
     });
-    connect(&item->session(), &TerminalSession::directoryReported, this, [this, id, pane](const QString& location) {
-        const TerminalProfile* profile = profiles_.find(id);
-        const QString directory = profile ? ShellPaths(profile->commandLine, SystemProbe()).toWindows(location) : QString();
+    connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, paths](const QString& location) {
+        const QString directory = *paths ? (*paths)->toWindows(location) : QString();
         QVariantMap state = windows_.paneOptions(pane).state;
         if (directory.isEmpty())
             return;
         state.insert(directoryKey, directory);
         windows_.setPaneState(pane, state);
     });
-    connect(&item->session(), &TerminalSession::unknownCommand, item, [this, id, pane, item](const QString& command) {
+    connect(&item->session(), &TerminalSession::unknownCommand, item, [this, id, pane, item, paths](const QString& command) {
         const auto transfer = ShellTransfer::parse(command, transferKey_);
         const TerminalProfile* profile = profiles_.find(id);
-        if (!transfer || !profile)
+        if (!transfer || !profile || !*paths)
             return;
-        const ShellPaths paths(profile->commandLine, SystemProbe());
         QStringList there;
-        for (const QString& path : transfer->paths)
-            there << paths.toWindows(path);
+        for (const QString& path : transfer->paths) {
+            there << (*paths)->toWindows(path);
+            if (there.last().isEmpty()) {
+                windows_.setStatus(windowOf(pane), QCoreApplication::translate("Muxora", "Windows cannot reach %1.").arg(path));
+                return;
+            }
+        }
         if (transfer->toUser) {
             askForReceiveFolder(pane, item, profile->name, profile->settings, [this, there](const QString& folder) {
                 if (!folder.isEmpty())

@@ -2036,6 +2036,10 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>%1 的这些设置无效：%2</translation>
     </message>
     <message>
+        <source>Windows cannot reach %1.</source>
+        <translation>Windows 访问不到 %1。</translation>
+    </message>
+    <message>
         <source>A trigger could not run the command %1.</source>
         <translation>触发器无法执行命令 %1。</translation>
     </message>

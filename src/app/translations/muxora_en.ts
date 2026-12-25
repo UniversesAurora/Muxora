@@ -2039,6 +2039,10 @@ Ctrl+Shift+D     Move to floating window
         <translation>Settings of %1 that are not valid: %2</translation>
     </message>
     <message>
+        <source>Windows cannot reach %1.</source>
+        <translation>Windows cannot reach %1.</translation>
+    </message>
+    <message>
         <source>A trigger could not run the command %1.</source>
         <translation>A trigger could not run the command %1.</translation>
     </message>
