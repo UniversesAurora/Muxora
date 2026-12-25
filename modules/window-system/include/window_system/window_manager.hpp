@@ -475,6 +475,9 @@ private:
     void cancelPendingShortcut(); // The user has not finished it.
     bool dispatchShortcutKey(QKeyEvent* key, WindowId window, QObject* receiver);
     WindowId presentDetachedWindow(WindowId id, TabId tab);
+    // The shortcuts of global commands.
+    void refreshGlobalHotkeys();
+    void pressGlobalHotkey(QKeyCombination combination);
     // Gives a window just made from `source`'s tabs its options, then shows it.
     WindowId adoptDetachedWindow(WindowId created, WindowId source, WindowKind kind, TabId activate);
     void showPaneMenu(TabId tab, PaneId pane, QPoint globalPosition, QObject* content);

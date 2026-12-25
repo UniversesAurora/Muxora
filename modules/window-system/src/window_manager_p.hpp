@@ -3,6 +3,7 @@
 #include "commands/when_expression.hpp"
 #include "docking/drag_transaction.hpp"
 #include "input_method_scopes.hpp"
+#include "platform/global_hotkeys.hpp"
 #include "platform/shortcut_priority.hpp"
 #include <QPointer>
 #include <QTimer>
@@ -121,6 +122,8 @@ struct WindowManager::Private {
     QVector<BindingCandidate> shortcutCandidates(QKeyCombination first);
     // Those of all bindings.
     QList<QKeyCombination> strokesWithPriority() const;
+    QList<QKeyCombination> globalStrokes; // Those wanted; the system may refuse some.
+    std::optional<GlobalHotkeys> globalHotkeys;
     ShortcutPriority shortcutPriority{[this] { return strokesWithPriority(); }};
     QSet<QString> defaultCommandsToSkipContent;
     QSet<QString> commandsToSkipContent;

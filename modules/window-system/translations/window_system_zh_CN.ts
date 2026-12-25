@@ -127,6 +127,10 @@
         <translation>SSH</translation>
     </message>
     <message>
+        <source>%1 works only in this program: another program has it already.</source>
+        <translation>%1 只在本应用里有效：它已经被别的程序占用。</translation>
+    </message>
+    <message>
         <source>Temporary</source>
         <translation>临时</translation>
     </message>

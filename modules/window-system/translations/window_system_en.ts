@@ -127,6 +127,10 @@
         <translation>SSH</translation>
     </message>
     <message>
+        <source>%1 works only in this program: another program has it already.</source>
+        <translation>%1 works only in this program: another program has it already.</translation>
+    </message>
+    <message>
         <source>Temporary</source>
         <translation>Temporary</translation>
     </message>

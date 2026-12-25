@@ -1,6 +1,7 @@
 # In every test program, also those of the other modules.
 add_library(WindowSystemTestEnvironment INTERFACE)
 target_sources(WindowSystemTestEnvironment INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/test_environment.cpp")
+target_include_directories(WindowSystemTestEnvironment INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 find_package(Qt6 REQUIRED COMPONENTS CorePrivate GuiPrivate)
 target_include_directories(WindowSystemTestEnvironment SYSTEM INTERFACE
     $<TARGET_PROPERTY:Qt6::CorePrivate,INTERFACE_INCLUDE_DIRECTORIES>

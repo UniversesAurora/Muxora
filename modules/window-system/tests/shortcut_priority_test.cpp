@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
+// Shortcuts that this program and others have for the whole computer.
 #include "platform/shortcut_priority.hpp"
+#include <window_system/window_manager.hpp>
 #include <QKeySequence>
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QTest>
 #include "support/test_main.hpp"
 #include <qt_windows.h>
@@ -36,7 +39,40 @@ private slots:
         release.commit();
         QCOMPARE(hotkeysOfOtherPrograms(shortcuts), QList<QKeyCombination>());
     }
+
+    void shortcutOfAGlobalCommand_isKnownToTheSystemWhileItIsSet()
+    {
+        const QKeySequence shortcut("Ctrl+Alt+Shift+Meta+F20");
+        if (!hotkeysOfOtherPrograms({shortcut[0]}).isEmpty()) QSKIP("A program on this computer has this hotkey already.");
+        WindowManager manager;
+        QVERIFY(!manager.addTab(manager.createWindow(), {"Tab", "test", {}}).isNull());
+        int runs = 0;
+        QVERIFY(manager.commands().add({.id = "global", .title = "Global", .category = "test",
+            .execute = [&runs](const CommandContext&) { return ++runs > 0; }, .global = true}));
+        QVERIFY(manager.commands().setShortcut("global", shortcut));
+        QTRY_VERIFY(!hotkeysOfOtherPrograms({shortcut[0]}).isEmpty());
+        // What Windows sends when the keys are pressed.
+        QVERIFY(PostThreadMessageW(GetCurrentThreadId(), WM_HOTKEY, 0, 0));
+        QTRY_COMPARE(runs, 1);
+        QVERIFY(manager.commands().setShortcut("global", {}));
+        QTRY_VERIFY(hotkeysOfOtherPrograms({shortcut[0]}).isEmpty());
+    }
+
+    void globalShortcutHeldByAnotherProgram_isReported()
+    {
+        const QKeySequence shortcut("Ctrl+Alt+Shift+Meta+F21");
+        if (!RegisterHotKey(nullptr, 100, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_WIN, VK_F21))
+            QSKIP("A program on this computer has this hotkey already.");
+        const auto release = qScopeGuard([] { UnregisterHotKey(nullptr, 100); });
+        WindowManager manager;
+        QSignalSpy failed(&manager, &WindowManager::commandFailed);
+        QVERIFY(manager.commands().add({.id = "global", .title = "Global", .category = "test",
+            .execute = [](const CommandContext&) { return true; }, .global = true}));
+        QVERIFY(manager.commands().setShortcut("global", shortcut));
+        QTRY_COMPARE(failed.size(), 1);
+        QVERIFY(failed.first().first().toString().contains(shortcut.toString(QKeySequence::NativeText)));
+    }
 };
 
-WINDOW_SYSTEM_TEST_MAIN(ShortcutPriorityTest, "shortcut-priority", Core)
+WINDOW_SYSTEM_TEST_MAIN(ShortcutPriorityTest, "shortcut-priority", Gui)
 #include "shortcut_priority_test.moc"

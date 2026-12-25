@@ -49,13 +49,46 @@ QList<QKeyCombination> WindowManager::Private::strokesWithPriority() const
         for (const auto& binding : command.bindings) {
             const auto& sequence = binding.sequence;
             if (sequence.count() <= next || (next > 0 && pendingKeys.matches(sequence) != QKeySequence::PartialMatch)) continue;
+            if (globalHotkeys->has(sequence[next])) continue;
             if (hasPriority(settings, sequence, next) && !result.contains(sequence[next])) result.append(sequence[next]);
         }
     return result;
 }
+void WindowManager::refreshGlobalHotkeys()
+{
+    QList<QKeyCombination> strokes;
+    for (const auto& command : d->commands.commands())
+        if (command.global)
+            for (const auto& binding : command.bindings)
+                if (binding.sequence.count() == 1 && !strokes.contains(binding.sequence[0])) strokes.append(binding.sequence[0]);
+    if (strokes == d->globalStrokes) return;
+    d->globalStrokes = strokes;
+    const auto refused = d->globalHotkeys->set(strokes);
+    d->shortcutPriority.refresh();
+    for (const auto stroke : refused)
+        emit commandFailed(QCoreApplication::translate("WindowSystem", "%1 works only in this program: another program has it already.")
+            .arg(QKeySequence(stroke).toString(QKeySequence::NativeText)));
+}
+void WindowManager::pressGlobalHotkey(QKeyCombination combination)
+{
+    // The window in front gets no key press for it.
+    if (auto* focus = QGuiApplication::focusObject(); focus && focus->property("windowSystemKeyCapture").toBool()) {
+        QKeyEvent press(QEvent::KeyPress, combination.key(), combination.keyboardModifiers());
+        QCoreApplication::sendEvent(focus, &press);
+        return;
+    }
+    for (const auto& candidate : d->shortcutCandidates(combination)) {
+        if (candidate.sequence.count() != 1 || !d->commands.find(candidate.command)->global) continue;
+        auto target = context();
+        target.args = candidate.args;
+        executeInContext(candidate.command, target);
+        return;
+    }
+}
 WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_unique<Private>())
 {
     Q_ASSERT(qApp);
+    d->globalHotkeys.emplace([this](QKeyCombination combination) { pressGlobalHotkey(combination); });
     declareWindowBehavior(d->settings);
     declareTabAppearance(d->settings);
     declareShortcutPriority(d->settings);
@@ -116,6 +149,8 @@ WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_uni
         });
     });
     qApp->installEventFilter(this); registerWindowCommands();
+    // Later: many change at once, and what goes wrong needs a window to be told in.
+    connect(this, &WindowManager::commandsChanged, this, &WindowManager::refreshGlobalHotkeys, Qt::QueuedConnection);
     d->theme = scaledInterfaceTheme(d->authoredTheme);
     if (auto* appearance = InterfaceAppearanceController::applicationInstance())
         connect(appearance, &InterfaceAppearanceController::appearanceChanged, this, [this] { setTheme(d->authoredTheme); });
@@ -1030,7 +1065,8 @@ bool WindowManager::dispatchShortcutKey(QKeyEvent* key, WindowId windowId, QObje
         for (const auto& candidate : candidates) {
             const auto match = sequence.matches(candidate.sequence);
             if (match == QKeySequence::NoMatch) continue;
-            if (contentCaptures && !d->commandsToSkipContent.contains(candidate.command)) continue;
+            if (contentCaptures && !d->commandsToSkipContent.contains(candidate.command)
+                && !d->commands.find(candidate.command)->global) continue;
             if (candidate.when && !candidate.when->evaluate(lookup)) continue;
             auto target = ctx; target.args = candidate.args;
             const bool enabled = !candidate.enabled || candidate.enabled(target);

@@ -69,6 +69,8 @@ struct Command {
     // Whether menus have it at all there. Those that only cannot run now stay
     // in them, unavailable.
     std::function<bool(const CommandContext&)> visible = {};
+    // Its shortcuts of one stroke work whatever program is in front.
+    bool global = false;
 };
 
 // A host registers operations here. Menus, the palette and keyboard all invoke
