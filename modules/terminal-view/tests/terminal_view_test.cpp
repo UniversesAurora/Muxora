@@ -48,6 +48,7 @@ private slots:
     void drawsSelection();
     void goesToWhatIsSearchedFor();
     void sendsKeys();
+    void keepsInputWhileMarking();
     void selectsWithMouse();
     void leavesMouseToProgram();
     void opensLinks();
@@ -565,6 +566,32 @@ void TerminalViewTest::sendsKeys()
     QCoreApplication::sendEvent(view_, &control);
     QVERIFY(control.isAccepted());
     QCOMPARE(sent_, "a\x1b[A\x03");
+}
+
+void TerminalViewTest::keepsInputWhileMarking()
+{
+    // The program wants the mouse and to know when keys are let go.
+    write("one two\r\nthree\x1b[?1002h\x1b[?1006h\x1b[>2u");
+    (void)picture();
+    view_->forceActiveFocus();
+    sent_.clear();
+    view_->startMarking();
+    QVERIFY(!view_->inputMethodQuery(Qt::ImEnabled).toBool());
+    QTest::keyClick(window_.get(), Qt::Key_X);
+    QTest::keyClick(window_.get(), Qt::Key_Return);
+    QTest::keyClick(window_.get(), Qt::Key_C, Qt::ControlModifier);
+    QInputMethodEvent composed;
+    composed.setCommitString(u"\u4e2d"_s);
+    QCoreApplication::sendEvent(view_, &composed);
+    QTest::mouseClick(window_.get(), Qt::LeftButton, {}, cellCenter(1, 0));
+    QTest::wheelEvent(window_.get(), cellCenter(1, 0), {0, 120});
+    // The key that ends it is let go afterwards.
+    QTest::keyPress(window_.get(), Qt::Key_I);
+    view_->stopMarking();
+    QTest::keyRelease(window_.get(), Qt::Key_I);
+    QCOMPARE(sent_, "");
+    QTest::keyClick(window_.get(), Qt::Key_X);
+    QVERIFY(!sent_.isEmpty());
 }
 
 void TerminalViewTest::selectsWithMouse()

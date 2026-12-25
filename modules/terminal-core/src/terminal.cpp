@@ -182,7 +182,10 @@ void Terminal::Private::takeOver(QPointF position)
     if (!marking)
         return;
     const GhosttyPointCoordinate cell = shownCellAt(size, position);
-    marking->takeOver(cell.x, shownRow(terminal.get()) + cell.y);
+    if (selection.exists())
+        marking->takeOver();
+    else
+        marking->put(cell.x, shownRow(terminal.get()) + cell.y);
 }
 
 void Terminal::Private::holdFrame()
@@ -402,11 +405,13 @@ void Terminal::sendFocus(bool focused)
 
 bool Terminal::wantsMouse() const
 {
-    return get<bool>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING);
+    return !d->marking && get<bool>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING);
 }
 
 bool Terminal::sendMouse(const MouseInput& input)
 {
+    if (d->marking)
+        return false;
     if (wantsMouse()) {
         d->send(d->input.mouse(d->terminal.get(), d->size, input));
         return true;
@@ -527,11 +532,16 @@ void Terminal::scrollSelection(QPointF position, bool rectangle)
 void Terminal::selectAll()
 {
     d->selection.selectAll();
+    if (d->marking)
+        d->marking->takeOver();
 }
 
 bool Terminal::selectOutput()
 {
-    return d->selection.selectOutput();
+    const bool found = d->selection.selectOutput();
+    if (found && d->marking)
+        d->marking->takeOver();
+    return found;
 }
 
 void Terminal::clearSelection()

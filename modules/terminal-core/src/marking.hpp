@@ -20,8 +20,10 @@ public:
     void moveTo(int column, qint64 row);
     void select(MarkSelection selection);
     void swapEnds();
-    // Goes on from what the pointer has selected, or from where it has clicked.
-    void takeOver(int column, qint64 row);
+    // Goes on from where the pointer has clicked, or from what something else
+    // has selected.
+    void put(int column, qint64 row);
+    void takeOver();
 
     // Around whatever changes the text: what is shown stays where it is. What
     // was selected may be gone afterwards, and then nothing is.

@@ -140,9 +140,10 @@ void TerminalView::setMatchColors(terminal_core::Rgb background, terminal_core::
     update();
 }
 
-void TerminalView::search(const terminal_core::SearchPattern& pattern)
+void TerminalView::search(const terminal_core::SearchPattern& pattern, bool newer)
 {
-    searching_ = nothingShown_ = !pattern.text.isEmpty();
+    searching_ = goesToMatch_ = !pattern.text.isEmpty();
+    matchBelow_ = newer;
     terminal_->access([&](Terminal& terminal) { terminal.search(pattern); });
     searchProgress_ = {};
     emit searchChanged();
@@ -152,7 +153,8 @@ void TerminalView::search(const terminal_core::SearchPattern& pattern)
 
 void TerminalView::selectMatch(bool newer)
 {
-    terminal_->access([newer](Terminal& terminal) { terminal.selectMatch(newer); });
+    matchBelow_ = newer;
+    goesToMatch_ = !terminal_->access([newer](Terminal& terminal) { return terminal.selectMatch(newer); });
     searchOn();
     requestFrame();
 }
@@ -167,8 +169,8 @@ void TerminalView::searchOn()
     while (more && !deadline.hasExpired())
         more = terminal_->access([](Terminal& terminal) { return terminal.searchOn(); });
     const auto progress = terminal_->access([this](Terminal& terminal) {
-        if (nothingShown_ && terminal.selectMatch())
-            nothingShown_ = false;
+        if (goesToMatch_ && terminal.selectMatch(matchBelow_))
+            goesToMatch_ = false;
         return terminal.searchProgress();
     });
     if (!more)
@@ -180,6 +182,51 @@ void TerminalView::searchOn()
     requestFrame();
     searchProgress_ = progress;
     emit searchChanged();
+}
+
+void TerminalView::startMarking()
+{
+    terminal_->access([](Terminal& terminal) { terminal.startMarking(); });
+    updateMarking();
+    requestFrame();
+}
+
+void TerminalView::stopMarking()
+{
+    terminal_->access([](Terminal& terminal) { terminal.stopMarking(); });
+    updateMarking();
+    requestFrame();
+}
+
+void TerminalView::moveMark(terminal_core::MarkMotion motion, int count)
+{
+    terminal_->access([&](Terminal& terminal) { terminal.moveMark(motion, count); });
+    requestFrame();
+}
+
+void TerminalView::selectFromMark(terminal_core::MarkSelection selection)
+{
+    terminal_->access([&](Terminal& terminal) { terminal.selectFromMark(selection); });
+    updateMarking();
+    requestFrame();
+}
+
+void TerminalView::swapMark()
+{
+    terminal_->access([](Terminal& terminal) { terminal.swapMark(); });
+    requestFrame();
+}
+
+void TerminalView::updateMarking()
+{
+    const auto marking = terminal_ ? terminal_->access([](Terminal& terminal) { return terminal.marking(); }) : std::nullopt;
+    if (marking == marking_)
+        return;
+    const bool input = marking.has_value() != marking_.has_value();
+    marking_ = marking;
+    if (input)
+        updateInputMethod(Qt::ImEnabled); // Keys are no text to compose now.
+    emit markingChanged();
 }
 
 void TerminalView::setPadding(qreal padding)
@@ -281,6 +328,10 @@ void TerminalView::updatePolish()
     const auto range = [this] { return std::tuple(frame_.firstRow, frame_.rows.size(), frame_.totalRows); };
     const auto previousRange = range();
     frame_ = terminal_->takeFrame();
+    const bool hadMarked = marking_.value_or(terminal_core::MarkSelection::None) != terminal_core::MarkSelection::None;
+    updateMarking();
+    if (hadMarked && marking_ == terminal_core::MarkSelection::None)
+        emit markedTextGone();
     if (couldScroll != scrollable())
         emit scrollableChanged();
     if (wasAtEnd != atEnd())
@@ -477,8 +528,11 @@ void TerminalView::keyPressEvent(QKeyEvent* event)
         control_ = true;
         updateLink();
     }
-    sendKey(*event, event->isAutoRepeat() ? KeyInput::Action::Repeat : KeyInput::Action::Press);
     event->accept();
+    if (marking_)
+        return;
+    sentKeys_ << event->nativeScanCode();
+    sendKey(*event, event->isAutoRepeat() ? KeyInput::Action::Repeat : KeyInput::Action::Press);
 }
 
 void TerminalView::keyReleaseEvent(QKeyEvent* event)
@@ -489,8 +543,9 @@ void TerminalView::keyReleaseEvent(QKeyEvent* event)
         control_ = false;
         updateLink();
     }
-    // Qt reports a release before every repeat; the key is still down.
-    if (!event->isAutoRepeat())
+    // Qt reports a release before every repeat; the key is still down. One
+    // that was pressed for a command is none of the program's business.
+    if (!event->isAutoRepeat() && sentKeys_.remove(event->nativeScanCode()))
         sendKey(*event, KeyInput::Action::Release);
     event->accept();
 }
@@ -498,7 +553,7 @@ void TerminalView::keyReleaseEvent(QKeyEvent* event)
 void TerminalView::inputMethodEvent(QInputMethodEvent* event)
 {
     composition_ = event->preeditString();
-    if (terminal_ && !event->commitString().isEmpty()) {
+    if (terminal_ && !marking_ && !event->commitString().isEmpty()) {
         terminal_->access([&](Terminal& terminal) {
             terminal.sendText(event->commitString());
             terminal.scrollToBottom();
@@ -517,7 +572,7 @@ void TerminalView::inputMethodEvent(QInputMethodEvent* event)
 QVariant TerminalView::inputMethodQuery(Qt::InputMethodQuery query) const
 {
     switch (query) {
-    case Qt::ImEnabled: return terminal_ != nullptr;
+    case Qt::ImEnabled: return terminal_ != nullptr && !marking_;
     case Qt::ImCursorRectangle: return cellRectangle(frame_.cursor.column, frame_.cursor.row);
     case Qt::ImFont: return font_;
     case Qt::ImHints: return int(Qt::ImhNoPredictiveText | Qt::ImhNoAutoUppercase | Qt::ImhMultiLine);
@@ -563,6 +618,7 @@ void TerminalView::mousePressEvent(QMouseEvent* event)
     terminal_->access([&](Terminal& terminal) {
         terminal.pressSelection(toTerminal(pointer_), qint64(event->timestamp()) * 1'000'000, interval * 1'000'000);
     });
+    updateMarking();
     requestFrame();
 }
 
@@ -586,6 +642,7 @@ void TerminalView::mouseMoveEvent(QMouseEvent* event)
             terminal.dragSelection(toTerminal(pointer_), rectangle_);
             return terminal.selectionScroll() != 0;
         });
+        updateMarking();
         if (scrolls && !selectionTimer_.isActive())
             selectionTimer_.start(selectionScrollMs, this);
         requestFrame();
@@ -697,6 +754,7 @@ void TerminalView::focusOutEvent(QFocusEvent* event)
     if (terminal_)
         terminal_->access([](Terminal& terminal) { terminal.sendFocus(false); });
     composition_.clear();
+    sentKeys_.clear();
     control_ = false;
     updateLink();
     restartCursor();

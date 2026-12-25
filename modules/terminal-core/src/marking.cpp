@@ -291,23 +291,24 @@ void Marking::swapEnds()
     show(place->y);
 }
 
-void Marking::takeOver(int column, qint64 row)
+void Marking::put(int column, qint64 row)
+{
+    selection_ = MarkSelection::None;
+    moveTo(column, row);
+}
+
+void Marking::takeOver()
 {
     readSize();
     GhosttySelection selected{};
     GhosttyPointCoordinate start{}, end{};
-    if (ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SELECTION, &selected) == GHOSTTY_SUCCESS
-        && ghostty_terminal_point_from_grid_ref(terminal_, &selected.start, GHOSTTY_POINT_TAG_SCREEN, &start) == GHOSTTY_SUCCESS
-        && ghostty_terminal_point_from_grid_ref(terminal_, &selected.end, GHOSTTY_POINT_TAG_SCREEN, &end) == GHOSTTY_SUCCESS) {
-        selection_ = selected.rectangle ? MarkSelection::Block : MarkSelection::Characters;
-        track(anchor_, terminal_, pointAt(start.x, start.y));
-        put(snapped({end.y, end.x}));
-        wantedColumn_ = end.x;
-        return;
-    }
-    selection_ = MarkSelection::None;
-    put(snapped({row, column}));
-    wantedColumn_ = column;
+    ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SELECTION, &selected);
+    ghostty_terminal_point_from_grid_ref(terminal_, &selected.start, GHOSTTY_POINT_TAG_SCREEN, &start);
+    ghostty_terminal_point_from_grid_ref(terminal_, &selected.end, GHOSTTY_POINT_TAG_SCREEN, &end);
+    selection_ = selected.rectangle ? MarkSelection::Block : MarkSelection::Characters;
+    track(anchor_, terminal_, pointAt(start.x, start.y));
+    put(snapped({end.y, end.x}));
+    wantedColumn_ = end.x;
 }
 
 void Marking::hold()

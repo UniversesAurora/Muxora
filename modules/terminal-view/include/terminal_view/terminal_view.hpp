@@ -53,10 +53,20 @@ public:
 
     // Marks where the terminal has the text and goes to the newest place. That
     // takes a while; searchChanged() tells of what was found. An empty text
-    // ends it.
-    void search(const terminal_core::SearchPattern& pattern);
+    // ends it. While marking, it goes to the next place above or below instead.
+    void search(const terminal_core::SearchPattern& pattern, bool newer = false);
     void selectMatch(bool newer);
     [[nodiscard]] const terminal_core::SearchProgress& searchProgress() const { return searchProgress_; }
+
+    // The user goes through the text with keys, see Terminal::startMarking().
+    // Until that ends, nothing that is typed or clicked reaches the program.
+    void startMarking();
+    void stopMarking();
+    [[nodiscard]] const std::optional<terminal_core::MarkSelection>& marking() const { return marking_; }
+    // These only while marking.
+    void moveMark(terminal_core::MarkMotion motion, int count = 1);
+    void selectFromMark(terminal_core::MarkSelection selection);
+    void swapMark();
 
     [[nodiscard]] bool scrollable() const { return frame_.totalRows > frame_.rows.size(); }
     [[nodiscard]] bool atEnd() const { return frame_.firstRow + frame_.rows.size() >= frame_.totalRows; }
@@ -75,6 +85,9 @@ signals:
     // A click that neither the program nor selecting used, at item units.
     void clicked(Qt::MouseButton button, QPointF position);
     void searchChanged();
+    void markingChanged();
+    // The text that was selected while marking is not there any more.
+    void markedTextGone();
     void scrollableChanged();
     void atEndChanged();
     void scrolled();
@@ -112,6 +125,7 @@ private:
     void requestFrame();
     void setHovered(std::optional<QPointF> position);
     void searchOn();
+    void updateMarking();
     void restartCursor();
     void updateBlinking();
     void updateLink();
@@ -133,7 +147,10 @@ private:
     terminal_core::Rgb currentMatchBackground_ = 0xfff2a57e;
     terminal_core::Rgb matchForeground_ = 0xff000000;
     bool searching_ = false;
-    bool nothingShown_ = false; // Not yet at the first match.
+    bool goesToMatch_ = false; // As soon as one is known.
+    bool matchBelow_ = false;  // Which way.
+    std::optional<terminal_core::MarkSelection> marking_;
+    QSet<quint32> sentKeys_; // Those down that the program knows of, by scan code.
     terminal_core::SearchProgress searchProgress_;
     QBasicTimer searchTimer_;
     QString composition_;
