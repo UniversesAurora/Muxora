@@ -19,7 +19,7 @@ void declareShortcutPriority(SettingsRegistry& settings);
 // Whether the user is to choose them.
 [[nodiscard]] bool choosesShortcutPriority(const SettingsRegistry& settings);
 void setShortcutPriority(SettingsRegistry& settings, const QKeySequence& shortcut, bool priority);
-// The strokes of the shortcut that go before other programs, none without priority.
-[[nodiscard]] QList<QKeyCombination> strokesWithPriority(const SettingsRegistry& settings, const QKeySequence& shortcut);
+// Whether a stroke of the shortcut goes before other programs, while those before it are made.
+[[nodiscard]] bool hasPriority(const SettingsRegistry& settings, const QKeySequence& shortcut, int stroke = 0);
 
 } // namespace window_system

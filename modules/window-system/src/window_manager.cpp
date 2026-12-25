@@ -42,11 +42,15 @@ QVector<WindowManager::Private::BindingCandidate> WindowManager::Private::shortc
 }
 QList<QKeyCombination> WindowManager::Private::strokesWithPriority() const
 {
+    // Only those that can come next: alone, a later stroke of a sequence means nothing here.
+    const int next = pendingKeys.count();
     QList<QKeyCombination> result;
     for (const auto& command : commands.commands())
-        for (const auto& binding : command.bindings)
-            for (const auto stroke : window_system::strokesWithPriority(settings, binding.sequence))
-                if (!result.contains(stroke)) result.append(stroke);
+        for (const auto& binding : command.bindings) {
+            const auto& sequence = binding.sequence;
+            if (sequence.count() <= next || (next > 0 && pendingKeys.matches(sequence) != QKeySequence::PartialMatch)) continue;
+            if (hasPriority(settings, sequence, next) && !result.contains(sequence[next])) result.append(sequence[next]);
+        }
     return result;
 }
 WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_unique<Private>())
@@ -890,6 +894,7 @@ void WindowManager::focusWindowCycle(bool forward, const QString& scope)
 void WindowManager::clearPendingShortcut()
 {
     const auto window = d->keyWindow;
+    if (!d->pendingKeys.isEmpty()) d->shortcutPriority.refresh();
     d->pendingKeys = {}; d->keyWindow = WindowId{}; d->keyFocus.clear(); d->keyContext = {};
     d->keyTimer->stop();
     setTransientStatus(window, {});
@@ -1036,6 +1041,7 @@ bool WindowManager::dispatchShortcutKey(QKeyEvent* key, WindowId windowId, QObje
         return true;
     }
     if (partial && validCommandContext(ctx)) {
+        d->shortcutPriority.refresh();
         d->pendingKeys = sequence; d->keyWindow = windowId; d->keyFocus = receiver; d->keyContext = ctx;
         d->keyTimer->start(1500); key->accept();
         setTransientStatus(windowId, QCoreApplication::translate("WindowSystem", "Waiting for next key: %1").arg(sequence.toString()));

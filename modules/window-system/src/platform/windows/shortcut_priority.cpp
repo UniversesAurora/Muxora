@@ -58,10 +58,10 @@ UINT heldModifiers()
 // Raw input can be asked for without the hotkeys of other programs, which
 // then get no key while this one is in front. That goes for all of them, so
 // it only lasts as long as a key of ours is down.
-void ignoreHotkeys(bool ignore)
+[[nodiscard]] bool ignoreHotkeys(bool ignore)
 {
     const RAWINPUTDEVICE keyboard{0x01, 0x06, DWORD(ignore ? RIDEV_NOHOTKEYS : RIDEV_REMOVE), nullptr};
-    RegisterRawInputDevices(&keyboard, 1, sizeof(keyboard));
+    return RegisterRawInputDevices(&keyboard, 1, sizeof(keyboard));
 }
 
 // Windows asks this thread about every key while the hook is there, and all
@@ -80,7 +80,7 @@ protected:
         if (!hook) return;
         exec();
         UnhookWindowsHookEx(hook);
-        if (ignoring_) ignoreHotkeys(false);
+        if (ignoring_) ignoring_ = !ignoreHotkeys(false);
     }
 
 private:
@@ -92,10 +92,8 @@ private:
                 && std::ranges::any_of(std::as_const(current_->taken_), [key, held = heldModifiers()](const Hotkey& hotkey) {
                        return hotkey.key == key && hotkey.modifiers == held;
                    });
-            if (ours != current_->ignoring_) {
-                ignoreHotkeys(ours);
-                current_->ignoring_ = ours;
-            }
+            // If it fails, the next key tries again.
+            if (ours != current_->ignoring_ && ignoreHotkeys(ours)) current_->ignoring_ = ours;
         }
         return CallNextHookEx(nullptr, code, message, data);
     }

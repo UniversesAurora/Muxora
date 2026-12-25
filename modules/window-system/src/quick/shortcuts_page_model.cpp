@@ -113,7 +113,7 @@ QVector<ShortcutRow> ShortcutsPageModel::found() const
     else if (category_ >= FirstCategory)
         erase_if(rows, [&](const ShortcutRow& row) { return row.category != categories_.at(category_ - FirstCategory); });
 
-    for (auto& row : rows) row.priority = !strokesWithPriority(manager_->settings(), keys(row)).isEmpty();
+    for (auto& row : rows) row.priority = !keys(row).isEmpty() && hasPriority(manager_->settings(), keys(row));
 
     const auto key = [this](const ShortcutRow& row) {
         if (sortRole_ == QStringLiteral("shortcut")) return row.shortcut;

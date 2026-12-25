@@ -49,16 +49,13 @@ void setShortcutPriority(SettingsRegistry& settings, const QKeySequence& shortcu
     settings.setValue(chosenSetting, list);
 }
 
-QList<QKeyCombination> strokesWithPriority(const SettingsRegistry& settings, const QKeySequence& shortcut)
+bool hasPriority(const SettingsRegistry& settings, const QKeySequence& shortcut, int stroke)
 {
-    const bool chosenOnly = choosesShortcutPriority(settings);
-    if (chosenOnly ? !settings.value(chosenSetting).toArray().contains(portableKeys(shortcut)) : settings.value(scopeSetting).toString() == none) return {};
-    QList<QKeyCombination> result;
-    for (int i = 0; i < shortcut.count(); ++i)
-        // Function keys and the like alone mostly mean something in one place
-        // only; elsewhere the other program keeps them, unless chosen.
-        if (chosenOnly || shortcut[i].keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) result.append(shortcut[i]);
-    return result;
+    if (choosesShortcutPriority(settings)) return settings.value(chosenSetting).toArray().contains(portableKeys(shortcut));
+    // Function keys and the like alone mostly mean something in one place only;
+    // elsewhere the other program keeps them, unless chosen.
+    return settings.value(scopeSetting).toString() == all
+        && (stroke > 0 || shortcut[stroke].keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
 }
 
 } // namespace window_system
