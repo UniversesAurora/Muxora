@@ -64,7 +64,7 @@ target_include_directories(WindowSystemPlatform PRIVATE src include)
 target_link_libraries(WindowSystemPlatform PUBLIC Qt6::Gui PRIVATE WindowSystem::Model)
 if(WIN32)
     target_sources(WindowSystemPlatform PRIVATE src/platform/windows/window_frame.cpp src/platform/windows/window_menu.cpp
-        src/platform/windows/click_through.cpp)
+        src/platform/windows/click_through.cpp src/platform/windows/shortcut_priority.cpp)
     target_link_libraries(WindowSystemPlatform PRIVATE dwmapi user32 imm32 ole32 uuid Qt6::GuiPrivate)
 endif()
 

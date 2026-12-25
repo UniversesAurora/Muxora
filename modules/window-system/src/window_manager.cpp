@@ -39,6 +39,19 @@ QVector<WindowManager::Private::BindingCandidate> WindowManager::Private::shortc
     }
     return bindingIndex.value(first.toCombined());
 }
+QList<QKeyCombination> WindowManager::Private::strokesWithPriority() const
+{
+    QList<QKeyCombination> result;
+    for (const auto& command : commands.commands())
+        for (const auto& binding : command.bindings)
+            for (int i = 0; i < binding.sequence.count(); ++i)
+                // Function keys and the like alone mostly mean something in
+                // one place only; elsewhere the other program keeps them.
+                if (const auto stroke = binding.sequence[i];
+                    stroke.keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)
+                    && !result.contains(stroke)) result.append(stroke);
+    return result;
+}
 WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_unique<Private>())
 {
     Q_ASSERT(qApp);
@@ -81,12 +94,14 @@ WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_uni
     d->commands.setBindingsChangedHandler([owner] {
         if (!owner) return;
         ++owner->d->bindingsRevision;
+        owner->d->shortcutPriority.refresh();
         owner->cancelPendingShortcut();
         emit owner->commandsChanged();
     });
     d->commands.setCatalogChangedHandler([owner] {
         if (!owner) return;
         ++owner->d->bindingsRevision;
+        owner->d->shortcutPriority.refresh();
         owner->cancelPendingShortcut();
         if (owner->d->catalogRefreshPending) return;
         owner->d->catalogRefreshPending = true;

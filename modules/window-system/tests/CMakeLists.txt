@@ -132,6 +132,7 @@ endforeach()
 window_system_add_suite(input-method-native desktop LINK WindowSystemQuick)
 if(WIN32)
     target_link_libraries(window-system-input-method-native-test PRIVATE user32 imm32 ole32 uuid)
+    window_system_add_suite(shortcut-priority desktop LINK WindowSystemPlatform)
 endif()
 
 # Benchmark statistics only exist when the opt-in benchmark build is enabled.

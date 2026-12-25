@@ -28,7 +28,6 @@
 
 - **试用**：Quick 版整体；窗口外侧缩放边框（四边四角、贴靠、不同缩放的屏幕之间移动）；标签栏的拖动、竖向、标签夹、卡片和阴影；平滑滚动；界面字体和缩放；真实输入法切换；读屏软件。
 - **定外观**：主窗口四周的侧栏、工具条、标题栏、状态栏和整体配色怎么改（[8.27](plan/phase-8-ui-quality.md#827-整体界面重做)）。[标签栏](plan/phase-8-ui-quality.md#标签栏)已有初步方向，等一起定下来再做。商量之前不动这些；其余界面不用等。一起定：加号以外能展开菜单的按钮要不要和菜单[接成一体](design/surface-elevation-design.md#9-以后按钮与菜单接成一体)，macOS 的菜单和按钮是分开的。
-- **终端里 `Ctrl+V` 默认粘贴**：Windows Terminal、VS Code（Windows）、electerm 都是，建议我们在 Windows 上也这样，原来的 `Ctrl+Shift+V` 和 `Shift+Insert` 不变；`Ctrl+V` 不再送给程序，vim 的矩形选择改按 `Ctrl+Q`。做好之前可以自己在快捷键页加。
 - **决定**：智能卡、安全密钥、Kerberos、按主机登录要不要支持（[7.8](plan/phase-7-terminal-and-sessions.md#78-openssh-后端与-x11)）。安全密钥放进 SSH 代理就能用。建议不做 OpenSSH 后端：
   - 安全密钥（YubiKey 之类）继续走代理，等有人有实物再直接支持。对标的软件里没有一个直接支持；不用实物只能用 OpenSSH 的模拟密钥试签名，试不到 Windows 弹窗和触摸。到时由 libssh 认密钥，签名交给 Windows 自带的 WebAuthn。
   - 智能卡继续走代理。

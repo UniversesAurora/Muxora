@@ -3,6 +3,7 @@
 #include "commands/when_expression.hpp"
 #include "docking/drag_transaction.hpp"
 #include "input_method_scopes.hpp"
+#include "platform/shortcut_priority.hpp"
 #include <QPointer>
 #include <QTimer>
 #include <QSet>
@@ -118,6 +119,9 @@ struct WindowManager::Private {
     QHash<int, QVector<BindingCandidate>> bindingIndex;
     std::optional<quint64> bindingIndexRevision;
     QVector<BindingCandidate> shortcutCandidates(QKeyCombination first);
+    // The strokes of all bindings that go before other programs' hotkeys.
+    QList<QKeyCombination> strokesWithPriority() const;
+    ShortcutPriority shortcutPriority{[this] { return strokesWithPriority(); }};
     QSet<QString> commandsToSkipContent;
     bool catalogRefreshPending = false;
     QTimer* keyTimer = nullptr;

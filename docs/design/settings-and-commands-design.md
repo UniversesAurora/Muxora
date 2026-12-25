@@ -319,6 +319,8 @@ WindowSystem 提供通用命令注册、上下文及路由 API 和自己的窗�
 
 一次按键先按键盘布局给出的字符找绑定。没有拉丁字母的布局（例如俄文）给不出字母，找不到时再按这个键在 Windows 里对应的字母找，所以 `Ctrl+Shift+V` 这类快捷键在各种布局下都能用；`Ctrl+Alt` 一起按是 AltGr，用来打字，不这样找。反过来，用 AltGr 打出来的字符（德语键盘的 `{`、`@`）和小键盘上的键，除了带着修饰键找，也按打出来的字符本身找。
 
+Muxora 在前台时，它的快捷键优先于别的程序的全局热键：剪贴板、截图一类工具占用了同样的组合，在 Muxora 里按下仍然执行 Muxora 的命令，切到别的窗口后照旧归那个工具。只对绑定了命令、带 `Ctrl`、`Alt` 或 `Win` 的组合这样做；想让给那个工具，解除这个绑定。单独的功能键（`F3` 之类）多半只在某个界面里有用，被占用时仍归那个工具。只在 Windows 上需要。
+
 一次按键先去掉条件不成立和命令不可用的绑定。剩下的里面，完整匹配优先于更长序列的前缀：`g` 与 `g g` 同时可用时，按 `g` 立即执行；没有完整匹配、有前缀匹配时才等待下一个键，超时不会执行别的命令。完整匹配有多条时，用户的优先于脚本的，脚本的优先于内置的；来源相同，带条件的优先于不带条件的；再相同，先注册的优先。
 
 `when` 的写法与 VS Code 相同：上下文键单独写表示它为真，可用 `!`、`&&`、`||`、括号、`==`、`!=`、`<`、`<=`、`>`、`>=`、`=~ /正则/i`、`in` 和 `not in`。它只比较值，不运行代码；写错时指出第几个字符。条件不同的绑定可以用同一个按键，不算冲突。通用的上下文键在 `modules/window-system/src/commands/context_keys.cpp`：窗口种类、标签栏等显示与否、组和标签的数量、内容类型 `contentType`、`textInputFocus`、`keybindingSequencePending`、`dragActive` 和平台；终端另有 `terminalFocus` 和 `terminalFind`。标记模式的键见 [它的设计](terminal-mark-mode-design.md#4-统一命令与快捷键)。[VS Code 上下文机制](https://code.visualstudio.com/api/references/when-clause-contexts)
