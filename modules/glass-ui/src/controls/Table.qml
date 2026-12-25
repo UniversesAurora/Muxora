@@ -25,7 +25,9 @@ FocusScope {
     property T.Menu menu: null
     // Whether a row that is dragged goes to dragStarted().
     property bool draggable: false
-    // The bar right above, if the rows are to scroll under it.
+    // The bar right above, if the rows are to scroll under it. It has to be
+    // there whenever the table is: the header is in it. Tables of which one is
+    // shown at a time may have the same.
     property Toolbar bar: null
     // The row that something dragged would go to.
     property int dropIndex: -1
@@ -115,14 +117,15 @@ FocusScope {
     }
     Component { id: plain; TableCell {} }
 
-    Binding { target: control.bar; property: "view"; value: list }
-    Binding { target: control.bar; property: "headerHeight"; value: header.height }
+    Binding { target: control.bar; when: control.visible; property: "view"; value: list; restoreMode: Binding.RestoreNone }
+    Binding { target: control.bar; when: control.visible; property: "headerHeight"; value: header.height; restoreMode: Binding.RestoreNone }
     Item {
         id: header
         parent: control.bar ?? control
         y: control.bar?.height ?? 0
         z: 1
         visible: control.visible
+        enabled: control.enabled
         width: control.width
         height: 28 * control.unit
         ScrollEdge {

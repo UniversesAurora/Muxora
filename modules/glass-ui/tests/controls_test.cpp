@@ -1070,7 +1070,8 @@ void ControlsTest::rowsUnderTheBarAreNotForThePointer()
             model: Array.from({length: 40}, (none, index) => ({name: "row " + index}))
             onSelectionRequested: index => log += index + ";"
             onSortRequested: log += "sort;"
-        })");
+        }
+        Table { bar: bar; y: bar.height; width: 420; height: 200; visible: false })");
     auto* table = item("table");
     const auto log = [&] {
         const QString text = table->property("log").toString();
@@ -1086,6 +1087,9 @@ void ControlsTest::rowsUnderTheBarAreNotForThePointer()
     QCOMPARE(log(), "sort;");
     click(header + QPoint(0, 60));
     QVERIFY(!log().isEmpty());
+    table->setEnabled(false);
+    click(header);
+    QCOMPARE(log(), QString());
 }
 
 QTEST_MAIN(ControlsTest)

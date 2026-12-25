@@ -21,7 +21,7 @@ Item {
     GlassBackdrop {
         id: ground
         width: parent.width
-        height: parent.height + root.headerHeight
+        height: parent.height + (root.view?.visible ? root.headerHeight : 0)
         Rectangle {
             anchors.fill: parent
             color: GlassTheme.window
