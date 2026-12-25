@@ -24,6 +24,10 @@ std::optional<CommandActionDescription> describeCommandAction(
     CommandActionDescription result;
     result.title = definition.title;
     result.enabled = enabled;
+    if (definition.visible) {
+        result.visible = definition.visible(context);
+        if (!owner) return std::nullopt;
+    }
     const auto* window = manager->model().window(context.window);
     const auto* group = manager->model().group(context.group);
 
@@ -256,10 +260,17 @@ void appendApplicationContributions(Nodes& nodes, CommandMenuSurface surface,
     const QPointer<WindowManager> owner(manager);
     const auto declared = declaredMenuCommands(surface);
     const auto commands = manager->commands().commands();
-    for (const auto& definition : commands) {
+    const auto isOffered = [&](const Command& definition) {
         const auto exclusion = surface == CommandMenuSurface::FloatingApplication
             ? floatingMenuExclusion(definition.id) : applicationMenuExclusion(definition.id);
-        if (declared.contains(definition.id) || !exclusion.isEmpty()) continue;
+        return !declared.contains(definition.id) && exclusion.isEmpty();
+    };
+    QSet<QString> alternates; // They are where the other one is.
+    for (const auto& definition : commands) {
+        if (isOffered(definition)) alternates.insert(definition.alternate);
+    }
+    for (const auto& definition : commands) {
+        if (!isOffered(definition) || alternates.contains(definition.id)) continue;
         auto resolved = describeItems({CommandMenuItem::action(definition.id)}, manager, context);
         if (!owner) return;
         if (!manager->commands().find(definition.id)) continue;
@@ -275,7 +286,6 @@ void appendApplicationContributions(Nodes& nodes, CommandMenuSurface surface,
         node.order = definition.menuOrder;
         node.sortTitle = definition.title;
         node.contribution = true;
-        node.alternateId.clear(); // This menu has them all.
         insertOrdered(applicationPath(nodes, path), std::move(node));
     }
 }

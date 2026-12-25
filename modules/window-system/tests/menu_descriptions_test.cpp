@@ -89,6 +89,7 @@ private slots:
     void layoutMenusIdentifyTheSourceObjectAndConversionTarget();
     void groupContextMenusDoNotPretendToOperateOnASingleTab();
     void contributionsFollowTheirPathOrderAndCategory();
+    void contributionsLeaveOutAlternatesAndWhatDoesNotApply();
     void rowsFollowChecksPinsAndTheirOwnWindow();
     void tabAndPaneMenusKeepTheirScopeAndGroups();
     void floatingMenusAreLocalAndStayClassified();
@@ -239,6 +240,30 @@ void MenuDescriptionsTest::contributionsFollowTheirPathOrderAndCategory()
     verifySeparators(tree);
     QHash<QString, int> again; walk(describeApplicationMenu(CommandMenuSurface::Application, &manager, window), again);
     QCOMPARE(again, occurrences);
+}
+
+// A command that takes another's place while a key is held is not listed as
+// well, and one that has no meaning where the menu is stays out of it.
+void MenuDescriptionsTest::contributionsLeaveOutAlternatesAndWhatDoesNotApply()
+{
+    WindowManager manager;
+    const auto window = manager.createWindow(); manager.addTab(window, TabOptions{"One", "label", {}});
+    const auto run = [](const CommandContext&) { return true; };
+    bool applies = false;
+    QVERIFY(manager.commands().add({.id = "item.purge", .title = "Purge", .category = "items", .execute = run}));
+    QVERIFY(manager.commands().add({.id = "item.remove", .title = "Remove", .category = "items", .execute = run, .alternate = "item.purge"}));
+    QVERIFY(manager.commands().add({.id = "item.fetch", .title = "Fetch", .category = "items", .execute = run,
+                                    .visible = [&](const CommandContext&) { return applies; }}));
+    const auto shown = [&] {
+        QStringList names;
+        const auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
+        for (const auto& item : menuAt(tree, {"extensions", "items"})->children)
+            if (item.action.visible) names << item.id + (item.alternateId.isEmpty() ? QString() : '/' + item.alternateId);
+        return names;
+    };
+    QCOMPARE(shown(), QStringList{"item.remove/item.purge"});
+    applies = true;
+    QCOMPARE(shown(), (QStringList{"item.fetch", "item.remove/item.purge"}));
 }
 
 // A bar toggle shows its own window's state; pinning rows follow where the

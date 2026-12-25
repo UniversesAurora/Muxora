@@ -66,6 +66,9 @@ struct Command {
     // The command that takes its place in a menu while Shift is held, Option on
     // macOS. Nobody sees it there, so it needs a key or a place of its own too.
     QString alternate = {};
+    // Whether menus have it at all there. Those that only cannot run now stay
+    // in them, unavailable.
+    std::function<bool(const CommandContext&)> visible = {};
 };
 
 // A host registers operations here. Menus, the palette and keyboard all invoke

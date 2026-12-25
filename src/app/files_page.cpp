@@ -646,7 +646,11 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
                                     return true;
                                 },
                                 .contextMenus = listed ? QVector<ContextMenuPlacement>{{ContextMenuTarget::Pane, {}, contentType, order++}} : QVector<ContextMenuPlacement>{},
-                                .alternate = action.alternate ? u"files."_s + QLatin1StringView(action.alternate) : QString()});
+                                .alternate = action.alternate ? u"files."_s + QLatin1StringView(action.alternate) : QString(),
+                                .visible = [at, needs = action.needs](const CommandContext& context) {
+                                    const FilesPage* page = at(context);
+                                    return needs != Needs::Elsewhere || (page && page->elsewhere());
+                                }});
         if (!bindings.isEmpty())
             windows.commands().setBindings(id, bindings);
     }

@@ -76,7 +76,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 `Command::menuPath` 指定主菜单与子菜单，例如 `{"file"}` 或 `{"tools", "extensions"}`；路径的每一段是英文 ID，内置菜单是 `file`、`view`、`layout`、`window`、`tools`、`help`，显示名由窗口系统翻译，其他名称按原文显示；`menuOrder` 控制同组顺序。未指定路径的宿主命令按类别放入扩展分组。菜单增量接收新命令，显示当前快捷键，执行时仍走注册表；内部带参数的操作及工具条定制项不重复堆进主菜单。完整窗口默认采用“文件、视图、布局、窗口、工具、帮助”，设置统一从“工具 → 设置”打开。标签、窗格和窗口右键菜单复用同一组语义分类。
 
-`Command::contextMenus` 为右键菜单贡献 `ContextMenuPlacement`，可选择 Tab、Pane、Group 或 Window，并设置子菜单 `path`、`order` 和可选 `contentType`。内容类型按目标标签的 `TabOptions::contentType` 过滤，空类型匹配全部。指定了内容类型的排在菜单最前面，其余的排在最后；菜单操作使用打开菜单时捕获的上下文，目标失效后不会改为操作当前焦点。未来 SSH／SFTP 组件可以通过这些元数据增加菜单，不需要修改窗口类。命令的显示文本由提供者负责翻译。`Command::alternate` 写另一个命令的 ID：在菜单里按住 `Shift`（macOS 是 `Option`）时，这一项换成那个命令。
+`Command::contextMenus` 为右键菜单贡献 `ContextMenuPlacement`，可选择 Tab、Pane、Group 或 Window，并设置子菜单 `path`、`order` 和可选 `contentType`。内容类型按目标标签的 `TabOptions::contentType` 过滤，空类型匹配全部。指定了内容类型的排在菜单最前面，其余的排在最后；菜单操作使用打开菜单时捕获的上下文，目标失效后不会改为操作当前焦点。未来 SSH／SFTP 组件可以通过这些元数据增加菜单，不需要修改窗口类。命令的显示文本由提供者负责翻译。`Command::alternate` 写另一个命令的 ID：在菜单里按住 `Shift`（macOS 是 `Option`）时，这一项换成那个命令。`Command::visible` 说明这个命令在当前位置有没有意义，没有就不出现在菜单里；只是暂时不能执行的用 `enabled`，留在菜单里变灰。
 
 轻量浮窗也提供菜单，默认放在标题同一行最左侧；执行使用本浮窗的 Window／Tab／Pane 上下文。它保留内容、布局和窗口操作，省去退出整个应用、保存／重置完整工作区等入口，不创建完整工作区按钮条或全局状态栏。浮窗条带 ID 为 `floating-menu`，与完整窗口的 `menu` 分开保存；升降级保留完整菜单的位置和定制，恢复浮窗时局部菜单与标题同行。
 
