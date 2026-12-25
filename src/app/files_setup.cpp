@@ -226,8 +226,10 @@ void FilesSetup::copyHere(const QStringList& files, const QString& folder, bool 
     QList<FilePath> from;
     for (const QString& file : files)
         from << LocalFiles::path(file);
-    services_.copy({.source = local_, .target = local_, .from = from, .to = LocalFiles::path(folder),
-                    .whenExists = keepBoth ? WhenExists::KeepBoth : WhenExists::Ask});
+    // Not by way of the services, which put the user's setting for Ask.
+    transfers_.add({.source = local_, .target = local_, .from = from, .to = LocalFiles::path(folder),
+                    .whenExists = keepBoth ? WhenExists::KeepBoth : WhenExists::Ask,
+                    .keepTimes = windows_.settings().value(keepTimes).toBool()});
 }
 
 QQuickItem* FilesSetup::createComparison(const QVariantMap& state, PaneId pane)

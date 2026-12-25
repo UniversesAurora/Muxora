@@ -122,6 +122,20 @@ private slots:
         QVERIFY(!dialog(u"FileExistsDialog"_s));
     }
 
+    // What a program in a terminal asks for, which could be any folder.
+    void copiesFromATerminalAskWhateverIsSet()
+    {
+        QVERIFY(QDir(directory_->path()).mkpath(u"here/docs"_s));
+        put(u"here/docs/b.txt"_s, "older");
+        QVERIFY(manager_->settings().setValue(u"files.whenExists"_s, u"replace"_s));
+        files_->copyHere({directory_->filePath(u"here/b.txt"_s)}, directory_->filePath(u"here/docs"_s), false);
+        QQuickWindow* question = nullptr;
+        QTRY_VERIFY((question = dialog(u"FileExistsDialog"_s)) && question->activeFocusItem());
+        QCOMPARE(read(u"here/docs/b.txt"_s), "older");
+        QTest::keyClick(question, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"FileExistsDialog"_s));
+    }
+
     void deletesAndRenamesOnTheServer()
     {
         const TabId other = showServer();
