@@ -34,6 +34,19 @@ T.Menu {
     // The item just chosen, which blinks before the menu fades.
     property Item chosen: null
 
+    // Before nothing is current, its item has to give back the focus: Qt would
+    // take it from the window that the menu belongs to, not from the menu's
+    // own, and leave that window with an item of the menu as the one in focus.
+    // It crashes once the menu is gone.
+    function releaseCurrent() {
+        const item = itemAt(currentIndex)
+        if (item) item.focus = false
+    }
+    function clearCurrent() {
+        releaseCurrent()
+        ControlValue.set(control, "currentIndex", -1)
+    }
+
     font: GlassTheme.fontOf(GlassTheme.Regular)
     // Whole pixels, as its window has.
     implicitWidth: Math.ceil(contentItem.implicitWidth + 2 * padding)
@@ -49,12 +62,13 @@ T.Menu {
         if (chosen) chosen.blinking = false // it was still going away
         chosen = null
     }
+    onAboutToHide: releaseCurrent() // Qt clears it once the menu is hidden.
 
     contentItem: MenuList {
         id: list
         open: control.opened
         // An open submenu keeps its item lit while the pointer is in there.
-        onHoveredNothing: if (!control.itemAt(control.currentIndex)?.subMenu?.visible) ControlValue.set(control, "currentIndex", -1)
+        onHoveredNothing: if (!control.itemAt(control.currentIndex)?.subMenu?.visible) control.clearCurrent()
         titleColumn: (control.checkColumn ? 25 : 11) * GlassTheme.unit
         opacity: panel.ready ? 1 : 0
         implicitWidth: {

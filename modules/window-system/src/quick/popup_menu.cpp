@@ -255,7 +255,7 @@ void PopupMenu::syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuIt
         if (at >= 0 && at < rows.size()) selected = rows.at(at).item;
         // Qt keeps a current-item pointer as well as its numeric index. Clear
         // both before mutation, then restore the surviving identity once.
-        menu->setProperty("currentIndex", -1);
+        QMetaObject::invokeMethod(menu, "clearCurrent");
     }
     auto previous = std::move(rows);
     rows = {};
@@ -288,7 +288,7 @@ void PopupMenu::syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuIt
         overflow_->sync(items, buttons);
     }
     if (structureChanged && !menuBar) {
-        menu->setProperty("currentIndex", -1);
+        QMetaObject::invokeMethod(menu, "clearCurrent");
         for (int index = 0; selected && index < rows.size(); ++index)
             if (rows.at(index).item == selected && rows.at(index).entry->visible() && rows.at(index).entry->enabled()) {
                 menu->setProperty("currentIndex", index);

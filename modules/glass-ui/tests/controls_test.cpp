@@ -32,6 +32,7 @@ private slots:
     void popUpButtonStaysOpenAfterAClick();
     void popUpListStaysWhereItIsWhenAnotherIsChosen();
     void menuLightsNothingWhereNothingCanBeChosen();
+    void menuInItsOwnWindowLeavesTheFocusWhereItWas();
     void keysPassOverHiddenMenuItems();
     void menuItemIsTriggeredOnce();
     void menuInItsOwnWindowIsSeenWithoutThePictureBehindIt();
@@ -343,6 +344,43 @@ void ControlsTest::menuLightsNothingWhereNothingCanBeChosen()
     QTRY_COMPARE(menu->property("currentIndex").toInt(), 0);
     move({450, 390});
     QTRY_COMPARE(menu->property("currentIndex").toInt(), -1);
+}
+
+// Qt takes the focus of a menu's item from the window that the menu belongs to.
+// That window was left with an item of the menu as the one in focus, and the
+// program crashed once the menu was gone.
+void ControlsTest::menuInItsOwnWindowLeavesTheFocusWhereItWas()
+{
+    load(R"(
+        Item { objectName: "page"; focus: true }
+        Menu {
+            objectName: "menu"
+            popupType: T.Popup.Window
+            MenuItem { objectName: "copy"; text: "Copy" }
+            MenuItem { objectName: "paste"; text: "Paste"; enabled: false }
+        })");
+    auto* page = item("page");
+    page->forceActiveFocus();
+    auto* menu = object("menu");
+    const auto current = [&] { return menu->property("currentIndex").toInt(); };
+    // No item has it while the menu's window is the active one.
+    const auto left = [&] { return !view_->activeFocusItem() || view_->activeFocusItem() == page; };
+    QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 20), Q_ARG(qreal, 20));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto* copy = item("copy");
+    QTRY_VERIFY(copy->window() != view_.get());
+    QVERIFY(QQuickTest::qWaitForPolish(copy->window()));
+    QTest::mouseMove(copy->window(), at(copy, 0.4));
+    QTest::mouseMove(copy->window(), at(copy, 0.5));
+    QTRY_COMPARE(current(), 0);
+    QTest::mouseMove(copy->window(), at(item("paste"), 0.5));
+    QTRY_COMPARE(current(), -1);
+    QVERIFY(left());
+    QTest::keyClick(copy->window(), Qt::Key_Down);
+    QCOMPARE(current(), 0);
+    QMetaObject::invokeMethod(menu, "close");
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QVERIFY(left());
 }
 
 void ControlsTest::keysPassOverHiddenMenuItems()
