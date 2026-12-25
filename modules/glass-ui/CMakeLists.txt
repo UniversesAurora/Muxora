@@ -112,6 +112,8 @@ qt_add_qml_module(GlassUi
         src/items/control_value.hpp
         src/items/glass_item.cpp
         src/items/glass_item.hpp
+        src/items/live_layer.cpp
+        src/items/live_layer.hpp
         src/items/popup_window.cpp
         src/items/popup_window.hpp
         src/items/round_rect.cpp
