@@ -3472,6 +3472,98 @@ They are kept in %2</translation>
         <source>The transfer failed.</source>
         <translation>The transfer failed.</translation>
     </message>
+    <message>
+        <source>%1: type again</source>
+        <translation>%1: type again</translation>
+    </message>
+    <message>
+        <source>Browse the terminal with the keyboard</source>
+        <translation>Browse the terminal with the keyboard</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: type again</source>
+        <translation>Browsing the terminal: type again</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: one step back</source>
+        <translation>Browsing the terminal: one step back</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: how often to do what comes next</source>
+        <translation>Browsing the terminal: how often to do what comes next</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: move</source>
+        <translation>Browsing the terminal: move</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: go to the character typed next</source>
+        <translation>Browsing the terminal: go to the character typed next</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: go to that character again</source>
+        <translation>Browsing the terminal: go to that character again</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: select characters, lines or a block</source>
+        <translation>Browsing the terminal: select characters, lines or a block</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: select the word</source>
+        <translation>Browsing the terminal: select the word</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: go to the other end of the selection</source>
+        <translation>Browsing the terminal: go to the other end of the selection</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: copy the selection, or what a move goes over</source>
+        <translation>Browsing the terminal: copy the selection, or what a move goes over</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: find</source>
+        <translation>Browsing the terminal: find</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: find the word</source>
+        <translation>Browsing the terminal: find the word</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: go to the next place found</source>
+        <translation>Browsing the terminal: go to the next place found</translation>
+    </message>
+    <message>
+        <source>What was selected is no longer there</source>
+        <translation>What was selected is no longer there</translation>
+    </message>
+    <message>
+        <source>Browsing</source>
+        <translation>Browsing</translation>
+    </message>
+    <message>
+        <source>Selecting characters</source>
+        <translation>Selecting characters</translation>
+    </message>
+    <message>
+        <source>Selecting lines</source>
+        <translation>Selecting lines</translation>
+    </message>
+    <message>
+        <source>Selecting a block</source>
+        <translation>Selecting a block</translation>
+    </message>
+    <message>
+        <source>%1: select nothing</source>
+        <translation>%1: select nothing</translation>
+    </message>
+    <message>
+        <source>Type the character to go to</source>
+        <translation>Type the character to go to</translation>
+    </message>
+    <message>
+        <source>%1 times at most</source>
+        <translation>%1 times at most</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

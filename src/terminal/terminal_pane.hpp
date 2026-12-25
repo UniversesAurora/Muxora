@@ -45,6 +45,11 @@ public:
 
     // Whether something is being looked for; terminalFind in contextKeys().
     void setFinding(bool finding) { finding_ = finding; }
+    // While marking: whether a count was typed, terminalMarkCount there, and
+    // whether the next key is a character and no command.
+    void setMarkInput(bool counted, bool character) { markCounted_ = counted; markCharacter_ = character; }
+    // As terminalMode in contextKeys() has it.
+    static QString modeName(const std::optional<terminal_core::MarkSelection>& marking);
 
     // Whether it has a size, or had one, and so has connected.
     [[nodiscard]] bool started() const { return started_; }
@@ -89,6 +94,8 @@ private:
     QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.
     bool started_ = false;
     bool finding_ = false;
+    bool markCounted_ = false;
+    bool markCharacter_ = false;
 };
 
 } // namespace muxora

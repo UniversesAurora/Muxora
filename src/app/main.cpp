@@ -14,6 +14,7 @@
 #include "state_paths.hpp"
 #include "common/system_notifications.hpp"
 #include "terminal_find.hpp"
+#include "terminal_marks.hpp"
 #include "terminal_histories.hpp"
 #include "terminal_scroll_bar.hpp"
 #include "terminal_setup.hpp"
@@ -92,6 +93,7 @@ int main(int argc, char* argv[])
     muxora::TerminalHistories histories(windows, stateRoot + "/sessions-history");
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &histories, &muxora::TerminalHistories::follow);
     muxora::TerminalFind::addCommands(windows, workspace, qml);
+    muxora::TerminalMarks::addCommands(windows, workspace, qml);
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &qml,
                      [&](muxora::TerminalPane* terminal) { muxora::addScrollBar(*terminal, qml); });
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory, stateRoot);

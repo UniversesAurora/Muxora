@@ -3465,6 +3465,98 @@ They are kept in %2</source>
         <source>The transfer failed.</source>
         <translation>传输失败。</translation>
     </message>
+    <message>
+        <source>%1: type again</source>
+        <translation>%1：继续输入</translation>
+    </message>
+    <message>
+        <source>Browse the terminal with the keyboard</source>
+        <translation>标记模式：用键盘浏览和选择</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: type again</source>
+        <translation>标记模式：退出，继续输入</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: one step back</source>
+        <translation>标记模式：退一步</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: how often to do what comes next</source>
+        <translation>标记模式：下一个操作重复几次</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: move</source>
+        <translation>标记模式：移动</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: go to the character typed next</source>
+        <translation>标记模式：跳到接下来输入的字符</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: go to that character again</source>
+        <translation>标记模式：再跳到那个字符</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: select characters, lines or a block</source>
+        <translation>标记模式：选择字符、整行或矩形区域</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: select the word</source>
+        <translation>标记模式：选择单词</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: go to the other end of the selection</source>
+        <translation>标记模式：移到选区另一端</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: copy the selection, or what a move goes over</source>
+        <translation>标记模式：复制选区，或移动经过的内容</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: find</source>
+        <translation>标记模式：查找</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: find the word</source>
+        <translation>标记模式：查找光标处的单词</translation>
+    </message>
+    <message>
+        <source>Browsing the terminal: go to the next place found</source>
+        <translation>标记模式：转到下一个匹配</translation>
+    </message>
+    <message>
+        <source>What was selected is no longer there</source>
+        <translation>选中的内容已经不在了</translation>
+    </message>
+    <message>
+        <source>Browsing</source>
+        <translation>标记模式</translation>
+    </message>
+    <message>
+        <source>Selecting characters</source>
+        <translation>选择字符</translation>
+    </message>
+    <message>
+        <source>Selecting lines</source>
+        <translation>选择整行</translation>
+    </message>
+    <message>
+        <source>Selecting a block</source>
+        <translation>选择矩形区域</translation>
+    </message>
+    <message>
+        <source>%1: select nothing</source>
+        <translation>%1：取消选择</translation>
+    </message>
+    <message>
+        <source>Type the character to go to</source>
+        <translation>输入要跳到的字符</translation>
+    </message>
+    <message>
+        <source>%1 times at most</source>
+        <translation>最多重复 %1 次</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

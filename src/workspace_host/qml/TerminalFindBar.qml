@@ -17,14 +17,18 @@ FocusScope {
         field.selectAll()
     }
 
+    function show(text: string) {
+        field.text = text
+    }
+
     objectName: "TerminalFindBar"
     width: Math.min(row.implicitWidth + 16 * unit, parent ? parent.width - 20 * unit : 0)
     height: 44 * unit
     x: parent ? parent.width - width - 10 * unit : 0
     y: 10 * unit
     Keys.onEscapePressed: find.close()
-    Keys.onReturnPressed: event => find.go(event.modifiers & Qt.ShiftModifier)
-    Keys.onEnterPressed: event => find.go(event.modifiers & Qt.ShiftModifier)
+    Keys.onReturnPressed: event => find.accept(event.modifiers & Qt.ShiftModifier)
+    Keys.onEnterPressed: event => find.accept(event.modifiers & Qt.ShiftModifier)
 
     TerminalGlass { terminal: root.terminal }
     // What is under it belongs to the terminal.

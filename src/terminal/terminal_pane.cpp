@@ -106,8 +106,28 @@ TerminalPane::~TerminalPane()
 
 QVariantMap TerminalPane::contextKeys() const
 {
-    return {{QStringLiteral("contentCapturesKeys"), true}, {QStringLiteral("terminalFocus"), true},
-            {QStringLiteral("terminalFind"), finding_}};
+    using terminal_core::MarkSelection;
+    const auto& marking = view_->marking();
+    return {{QStringLiteral("contentCapturesKeys"), !marking || markCharacter_}, {QStringLiteral("terminalFocus"), true},
+            {QStringLiteral("terminalFind"), finding_},
+            {QStringLiteral("terminalMode"), modeName(marking)},
+            {QStringLiteral("terminalMarkMode"), marking.has_value()},
+            {QStringLiteral("terminalVisualMode"), marking.value_or(MarkSelection::None) != MarkSelection::None},
+            {QStringLiteral("terminalMarkCount"), markCounted_}};
+}
+
+QString TerminalPane::modeName(const std::optional<terminal_core::MarkSelection>& marking)
+{
+    using enum terminal_core::MarkSelection;
+    if (!marking)
+        return QStringLiteral("remoteInput");
+    switch (*marking) {
+    case None: return QStringLiteral("normal");
+    case Characters: return QStringLiteral("visualChar");
+    case Lines: return QStringLiteral("visualLine");
+    case Block: return QStringLiteral("visualBlock");
+    }
+    Q_UNREACHABLE_RETURN({});
 }
 
 bool TerminalPane::event(QEvent* event)
@@ -136,6 +156,7 @@ void TerminalPane::paste()
     const QString text = QGuiApplication::clipboard()->text();
     if (text.isEmpty())
         return;
+    view_->stopMarking(); // It is as good as typing.
     unconfirmed_.clear();
     for (const auto& pane : QList<QPointer<TerminalPane>>{this} + companions_) {
         if (!pane || !pane->session_->running())
@@ -176,7 +197,7 @@ void TerminalPane::setCompanions(const QList<TerminalPane*>& panes)
 
 bool TerminalPane::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == view_ && started_ && event->type() == QEvent::KeyPress) {
+    if (watched == view_ && started_ && !view_->marking() && event->type() == QEvent::KeyPress) {
         const auto* pressed = static_cast<QKeyEvent*>(event);
         const int key = pressed->key();
         if (session_->retrying() && key == Qt::Key_C && pressed->modifiers() == Qt::ControlModifier) {
@@ -213,6 +234,7 @@ void TerminalPane::restart()
     started_ = true;
     if (size().isEmpty())
         setSize(unseenSize);
+    view_->stopMarking();
     session_->restart(view_->gridSize());
 }
 

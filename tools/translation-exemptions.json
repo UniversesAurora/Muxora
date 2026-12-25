@@ -127,5 +127,7 @@
   {"file": "modules/glass-ui/src/items/glass_item.cpp", "text": "The group has no room for another glass, which is drawn on its own", "count": 1, "reason": "A warning to the programmer, in the log."},
   {"file": "modules/glass-ui/src/platform/windows/screen_capture.cpp", "text": "*", "reason": "A shader, and warnings for the log."},
   {"file": "src/app/config_editor.cpp", "text": "Port", "count": 1, "reason": "Keyword of the OpenSSH configuration."},
-  {"file": "src/app/config_editor.cpp", "text": "User", "count": 1, "reason": "Keyword of the OpenSSH configuration."}
+  {"file": "src/app/config_editor.cpp", "text": "User", "count": 1, "reason": "Keyword of the OpenSSH configuration."},
+  {"file": "src/app/terminal_marks.cpp", "text": "terminalFocus && terminalMarkMode", "count": 1, "reason": "Condition of key bindings."},
+  {"file": "src/app/terminal_marks.cpp", "text": "terminalFocus && !terminalMarkMode", "count": 1, "reason": "Condition of key bindings."}
 ]
