@@ -47,6 +47,8 @@ public:
         std::function<void(const QString& text)> progress;
         // That the output of the program comes next.
         std::function<void()> opened;
+        // What the user typed, where the other side does not show it.
+        std::function<void(QByteArrayView bytes)> echoed;
     };
 
     virtual ~TerminalTransport() = default;

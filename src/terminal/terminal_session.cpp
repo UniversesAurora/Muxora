@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QMetaObject>
+#include <QScopedValueRollback>
 #include <algorithm>
 #include <utility>
 
@@ -16,7 +17,8 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
     , connect_(std::move(connect))
 {
     terminal_core::Events events;
-    events.output = [this](QByteArrayView bytes) { send(bytes); };
+    events.typed = [this](QByteArrayView bytes) { send(bytes); };
+    events.reported = [this](QByteArrayView bytes) { report(bytes); };
     events.clipboardWrite = [this](const QString& text) {
         post(clipboardText_, text, &TerminalSession::clipboardRequested);
         return true;
@@ -131,6 +133,8 @@ void TerminalSession::lineFinished(const QString& text)
 {
     if (log_)
         log_->addLine(text);
+    if (echoing_)
+        return;
     if (const auto answer = login_.answer(text, true))
         type(*answer);
     for (const Trigger& trigger : std::as_const(triggers_)) {
@@ -145,13 +149,14 @@ void TerminalSession::lineFinished(const QString& text)
 
 void TerminalSession::outputTaken(const Terminal& terminal, QByteArrayView bytes)
 {
-    if (!login_.finished()) {
+    if (!echoing_ && !login_.finished()) {
         if (const auto answer = login_.answer(terminal.unfinishedLine(), false))
             type(*answer);
     }
     if (!log_)
         return;
-    log_->addBytes(bytes);
+    if (!echoing_)
+        log_->addBytes(bytes);
     if (log_->write())
         return;
     QMetaObject::invokeMethod(this, [this, error = log_->error()] {
@@ -181,6 +186,16 @@ void TerminalSession::start(const Size& size)
     callbacks.received = [this](QByteArrayView bytes) {
         const std::lock_guard lock(transferMutex_);
         take(bytes);
+    };
+    callbacks.echoed = [this](QByteArrayView bytes) {
+        const std::lock_guard lock(transferMutex_);
+        QByteArray buffer;
+        terminal_->access([&](Terminal& terminal) {
+            const QScopedValueRollback echoing(echoing_, true);
+            terminal.write(output_.shown(bytes, buffer));
+        });
+        terminal_->notifyChanged();
+        hasNewOutput_ = true;
     };
     callbacks.ended = [this, connection](const TransportEnd& end) {
         QMetaObject::invokeMethod(this, [this, connection, end] { finish(connection, end); }, Qt::QueuedConnection);
@@ -301,6 +316,13 @@ void TerminalSession::send(QByteArrayView bytes)
     } else if (!pass(bytes)) {
         emit inputRefused();
     }
+}
+
+void TerminalSession::report(QByteArrayView bytes)
+{
+    const std::lock_guard lock(transportMutex_);
+    if (transport_ && !retrying_ && transferring_ == ActiveTransfer::None)
+        transport_->writeData(bytes);
 }
 
 bool TerminalSession::pass(QByteArrayView bytes)

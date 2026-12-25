@@ -399,7 +399,7 @@ void TerminalTest::takesOnlyImagesThatAreSent()
     file.flush();
     QByteArray sent;
     Events events;
-    events.output = [&](QByteArrayView bytes) { sent += bytes; };
+    events.reported = [&](QByteArrayView bytes) { sent += bytes; };
     Terminal terminal(withImages(20, 5), events);
     terminal.write(graphics("a=q,i=1,f=24,s=1,v=1", "rgb"));
     QVERIFY(sent.contains("OK"));
@@ -699,7 +699,7 @@ void TerminalTest::asksBeforeReplacingClipboard()
     QStringList requested;
     QByteArray sent;
     Events events;
-    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.reported = [&](QByteArrayView bytes) { sent.append(bytes); };
     events.clipboardWrite = [&](const QString& text) {
         requested.append(text);
         return false;
@@ -718,7 +718,7 @@ void TerminalTest::answersQueries()
 {
     QByteArray sent;
     Events events;
-    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.reported = [&](QByteArrayView bytes) { sent.append(bytes); };
     Terminal terminal(screen(20, 3), events);
     const auto answer = [&](QByteArrayView query) {
         sent.clear();
@@ -796,7 +796,7 @@ void TerminalTest::encodesKeys()
     QFETCH(QByteArray, expected);
     QByteArray sent;
     Events events;
-    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.typed = [&](QByteArrayView bytes) { sent.append(bytes); };
     Terminal terminal(screen(20, 3), events);
     terminal.write(modes);
     terminal.sendKey(input);
@@ -807,7 +807,7 @@ void TerminalTest::recordsKeysForWindowsConsoles()
 {
     QByteArray sent;
     Events events;
-    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.typed = [&](QByteArrayView bytes) { sent.append(bytes); };
     Terminal terminal(screen(20, 3), events);
     terminal.write("\x1b[?9001h");
     KeyInput key = press(Qt::Key_C, Qt::ControlModifier, u"\x03"_s, 0x2e, 0x43);
@@ -823,7 +823,7 @@ void TerminalTest::sendsPastes()
 {
     QByteArray sent;
     Events events;
-    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.typed = [&](QByteArrayView bytes) { sent.append(bytes); };
     Terminal terminal(screen(20, 3), events);
     QCOMPARE(terminal.paste(u"caf\u00e9"_s), PasteResult::Sent);
     QCOMPARE(sent, "caf\u00e9"_ba);
@@ -842,7 +842,7 @@ void TerminalTest::sendsMouseOnlyWhenWanted()
 {
     QByteArray sent;
     Events events;
-    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.reported = [&](QByteArrayView bytes) { sent.append(bytes); };
     Terminal terminal(screen(20, 5), events);
     const MouseInput click{MouseInput::Action::Press, MouseInput::Button::Left, {}, {25, 45}};
     QVERIFY(!terminal.sendMouse(click));
@@ -865,7 +865,7 @@ void TerminalTest::turnsWheelIntoArrowsOnAlternateScreen()
 {
     QByteArray sent;
     Events events;
-    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.typed = [&](QByteArrayView bytes) { sent.append(bytes); };
     Terminal terminal(screen(20, 5), events);
     const MouseInput wheel{MouseInput::Action::Press, MouseInput::Button::WheelUp, {}, {5, 5}};
     QVERIFY(!terminal.sendMouse(wheel));
@@ -879,7 +879,7 @@ void TerminalTest::sendsFocusOnlyWhenWanted()
 {
     QByteArray sent;
     Events events;
-    events.output = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.reported = [&](QByteArrayView bytes) { sent.append(bytes); };
     Terminal terminal(screen(20, 5), events);
     terminal.sendFocus(true);
     QCOMPARE(sent, QByteArray());

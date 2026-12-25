@@ -347,6 +347,10 @@ private slots:
         QTcpSocket* line = device.nextPendingConnection();
         line->write("ready>");
         QTRY_VERIFY(text(tab).contains(u"ready>"_s));
+        // Not part of the line that the user writes here.
+        line->write("\x1b[6n");
+        QTRY_COMPARE(line->peek(100), "\x1b[1;7R"_ba);
+        line->readAll();
         QVERIFY(manager_->settings().setValue(u"terminal.receiveFolder"_s, directory_->path()));
         QVERIFY(manager_->execute(u"terminal.ymodem.receive"_s));
         QTRY_COMPARE(line->peek(100), "C"_ba); // It asks for the first block.

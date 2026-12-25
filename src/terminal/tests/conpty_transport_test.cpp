@@ -63,7 +63,7 @@ public:
         options.resizeRevealsHistory = false;
         options.imageBytes = 1024 * 1024;
         terminal_core::Events events;
-        events.output = [this](QByteArrayView bytes) {
+        events.typed = events.reported = [this](QByteArrayView bytes) {
             if (transport)
                 transport->write(bytes);
             else

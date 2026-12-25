@@ -10,6 +10,7 @@
 #include "selection.hpp"
 
 #include <QElapsedTimer>
+#include <QScopedValueRollback>
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -113,13 +114,19 @@ public:
         std::ranges::transform(colors.palette, palette.begin(), color);
         ghostty_terminal_set(t, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, palette.data());
         if (dark != wasDark && mode(t, GHOSTTY_MODE_REPORT_COLOR_SCHEME))
-            send(dark ? "\x1b[?997;1n" : "\x1b[?997;2n");
+            report(dark ? "\x1b[?997;1n" : "\x1b[?997;2n");
     }
 
-    void send(QByteArrayView bytes) const
+    void type(QByteArrayView bytes) const
     {
-        if (events.output && !bytes.isEmpty())
-            events.output(bytes);
+        if (events.typed && !bytes.isEmpty())
+            events.typed(bytes);
+    }
+
+    void report(QByteArrayView bytes) const
+    {
+        if (events.reported && !bytes.isEmpty())
+            events.reported(bytes);
     }
 
     void connectEvents();
@@ -133,6 +140,7 @@ public:
     std::optional<LineReader> lines; // When somebody listens.
     Size size;
     bool dark = true;
+    bool pasting = false; // What the library sends meanwhile is what the user does.
     TerminalHandle terminal;
     FrameReader reader;
     InputEncoder input;
@@ -226,7 +234,8 @@ void Terminal::Private::connectEvents()
     GhosttyTerminal t = terminal.get();
     set(t, GHOSTTY_TERMINAL_OPT_WRITE_PTY,
         GhosttyTerminalWritePtyFn([](GhosttyTerminal, void* userdata, const uint8_t* data, size_t length) {
-            static_cast<Private*>(userdata)->send({data, qsizetype(length)});
+            const auto* d = static_cast<const Private*>(userdata);
+            d->pasting ? d->type({data, qsizetype(length)}) : d->report({data, qsizetype(length)});
         }));
     set(t, GHOSTTY_TERMINAL_OPT_SIZE,
         GhosttyTerminalSizeFn([](GhosttyTerminal, void* userdata, GhosttySizeReportSize* out) {
@@ -370,13 +379,13 @@ void Terminal::sendKey(const KeyInput& input)
 {
     // The program still hears that a key it knows of is up again.
     if (!d->marking || input.action == KeyInput::Action::Release)
-        d->send(d->input.key(d->terminal.get(), input));
+        d->type(d->input.key(d->terminal.get(), input));
 }
 
 void Terminal::sendText(const QString& text)
 {
     if (!d->marking)
-        d->send(text.toUtf8());
+        d->type(text.toUtf8());
 }
 
 PasteResult Terminal::paste(const QString& text, bool confirmed)
@@ -394,6 +403,7 @@ PasteResult Terminal::paste(const QString& text, bool confirmed)
         const auto& bytes = *static_cast<const QByteArray*>(userdata);
         return writer.write(writer.userdata, reinterpret_cast<const uint8_t*>(bytes.constData()), size_t(bytes.size()));
     };
+    const QScopedValueRollback pasting(d->pasting, true);
     bool pasted = false;
     return ghostty_terminal_paste(d->terminal.get(), &request, &pasted) == GHOSTTY_REJECTED
         ? PasteResult::NeedsConfirmation
@@ -403,7 +413,7 @@ PasteResult Terminal::paste(const QString& text, bool confirmed)
 void Terminal::sendFocus(bool focused)
 {
     if (mode(d->terminal.get(), GHOSTTY_MODE_FOCUS_EVENT))
-        d->send(focused ? "\x1b[I" : "\x1b[O");
+        d->report(focused ? "\x1b[I" : "\x1b[O");
 }
 
 bool Terminal::wantsMouse() const
@@ -416,7 +426,7 @@ bool Terminal::sendMouse(const MouseInput& input)
     if (d->marking)
         return false;
     if (wantsMouse()) {
-        d->send(d->input.mouse(d->terminal.get(), d->size, input));
+        d->report(d->input.mouse(d->terminal.get(), d->size, input));
         return true;
     }
     // Full-screen programs without mouse support have no history to scroll;

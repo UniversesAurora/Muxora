@@ -172,7 +172,7 @@ private:
             action(io);
         for (const Input& input : std::as_const(inputs)) {
             if (input.typed)
-                pass(io, protocol_->typed(input.bytes));
+                pass(io, protocol_->typed(input.bytes), &Callbacks::echoed);
             else
                 send(io, protocol_->data(input.bytes));
         }
@@ -216,15 +216,15 @@ private:
             const QByteArray bytes = io.read(readSize);
             if (bytes.isEmpty())
                 return;
-            pass(io, protocol_->received(bytes));
+            pass(io, protocol_->received(bytes), &Callbacks::received);
         }
     }
 
-    void pass(QIODevice& io, const DeviceProtocol::Step& step)
+    void pass(QIODevice& io, const DeviceProtocol::Step& step, std::function<void(QByteArrayView)> Callbacks::* show)
     {
         send(io, step.sent);
         if (!step.shown.isEmpty())
-            call(&Callbacks::received, QByteArrayView(step.shown));
+            call(show, QByteArrayView(step.shown));
     }
 
     static void send(QIODevice& io, const QByteArray& bytes)

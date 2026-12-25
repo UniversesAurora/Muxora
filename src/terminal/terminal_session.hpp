@@ -128,7 +128,8 @@ signals:
 private:
     enum class ActiveTransfer { None, Zmodem, Xmodem, Ymodem };
 
-    void send(QByteArrayView bytes);
+    void send(QByteArrayView bytes); // By the user.
+    void report(QByteArrayView bytes); // By the terminal itself.
     [[nodiscard]] bool pass(QByteArrayView bytes); // To the program, of the terminal.
     void take(QByteArrayView bytes); // From the program. With transferMutex_.
     void beginTransfer(ActiveTransfer kind); // With transferMutex_.
@@ -153,6 +154,7 @@ private:
     std::unique_ptr<SessionLog> log_;
     QList<Trigger> triggers_;
     LoginScript login_; // Of this connection.
+    bool echoing_ = false; // Or triggers would answer what they have sent.
     std::function<bool(int)> retry_;
     QTimer retryTimer_;
     std::atomic<bool> retrying_ = false;

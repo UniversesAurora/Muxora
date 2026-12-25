@@ -87,9 +87,11 @@ struct CommandMark {
 // or input, on that thread: they must not call the terminal back, and should
 // only store or post what they are given. Unset ones are skipped.
 struct Events {
-    // Bytes for the program: encoded input and answers to its queries, in the
-    // order in which they have to be sent.
-    std::function<void(QByteArrayView)> output;
+    // Bytes for the program, in the order in which they have to be sent: what
+    // the user types, and what the terminal itself tells, such as answers to
+    // queries, the focus and the pointer.
+    std::function<void(QByteArrayView)> typed;
+    std::function<void(QByteArrayView)> reported;
     std::function<void(const QString& title)> titleChanged;
     // As reported: a file URL (OSC 7) or a plain path (OSC 9;9).
     std::function<void(const QString& location)> workingDirectoryChanged;

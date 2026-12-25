@@ -483,6 +483,8 @@ private slots:
         show();
         QSignalSpy triggered(&pane_->session(), &TerminalSession::triggered);
         pane_->session().setTriggers({{QRegularExpression(u"error (\\d+)"_s), {}, u"help $1\n"_s, {}}});
+        programs_.first()->callbacks.echoed("error 7\r\n"); // Of the user, not of the program.
+        QVERIFY(text().contains(u"error 7"_s));
         output("error 4");
         QCOMPARE(programs_.first()->received, ""); // There may be more of it.
         output("2\r\n");

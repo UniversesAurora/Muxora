@@ -81,7 +81,7 @@ void TerminalViewTest::init()
     options.imageBytes = 1024 * 1024;
     setPngDecoder(terminal_view::decodePng);
     Events events;
-    events.output = [this](QByteArrayView bytes) { sent_ += bytes; };
+    events.typed = events.reported = [this](QByteArrayView bytes) { sent_ += bytes; };
     terminal_ = std::make_shared<SharedTerminal>(options, events);
     window_ = std::make_unique<QQuickWindow>();
     window_->setColor(Qt::black);
