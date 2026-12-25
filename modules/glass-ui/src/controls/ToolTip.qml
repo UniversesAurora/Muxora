@@ -78,10 +78,7 @@ T.ToolTip {
     }
     // It may come back while it fades.
     enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
-    exit: Transition {
-        SequentialAnimation {
-            PauseAnimation { duration: 250 }
-            NumberAnimation { property: "opacity"; to: 0; duration: 500 }
-        }
-    }
+    // On macOS it stays for 0.25 s and takes 0.5 s to fade. Users of Windows
+    // find that slow.
+    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 150 } }
 }
