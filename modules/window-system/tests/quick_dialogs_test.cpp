@@ -369,6 +369,46 @@ private slots:
         QCOMPARE(entered.value(QStringLiteral("99")).toString(), QStringLiteral("x"));
     }
 
+    // As each kind of thing to enter has settings of its own.
+    void showsWhatBelongsToTheOtherValues()
+    {
+        Workspace w;
+        QVERIFY(w.show());
+        QVariantMap accepted;
+        const auto isLong = [](const QVariantMap& values) { return values.value("kind").toString() == "long"; };
+        DialogRequest request;
+        request.name = QStringLiteral("KindsDialog");
+        request.minimumSize = QSize(400, 0);
+        request.fields = {
+            {QStringLiteral("kind"), QStringLiteral("Kind"), DialogField::Kind::Text, QStringLiteral("short"), 0, 0, {}, {},
+             {{QStringLiteral("short"), QStringLiteral("short")}, {QStringLiteral("long"), QStringLiteral("long")}}}};
+        for (int i = 0; i < 4; ++i) {
+            DialogField field{QString::number(i), QStringLiteral("Field"), DialogField::Kind::Text, QStringLiteral("kept")};
+            field.shown = isLong;
+            request.fields << field;
+        }
+        request.accepted = [&](const QVariantMap& values) { accepted = values; };
+        QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("KindsDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        auto* last = namedItem(dialog->contentItem(), QStringLiteral("3"));
+        auto* button = namedItem(dialog->contentItem(), QStringLiteral("DialogAccept"));
+        QVERIFY(last && button);
+        QVERIFY(!last->isVisible());
+        const int height = dialog->height();
+        QTest::keyClick(dialog, Qt::Key_A, Qt::ControlModifier);
+        for (const char letter : QByteArrayLiteral("long")) QTest::keyClick(dialog, letter);
+        QTRY_VERIFY(last->isVisible());
+        QTRY_VERIFY(last->mapToScene(QPointF(0, last->height())).y() < button->mapToScene({}).y()); // Without scrolling.
+        QTest::keyClick(dialog, Qt::Key_A, Qt::ControlModifier);
+        for (const char letter : QByteArrayLiteral("short")) QTest::keyClick(dialog, letter);
+        QTRY_COMPARE(dialog->height(), height);
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QTRY_COMPARE(accepted.value("kind").toString(), QStringLiteral("short"));
+        QCOMPARE(accepted.value("3").toString(), QStringLiteral("kept"));
+    }
+
     void severalLinesAndRaising()
     {
         Workspace w;

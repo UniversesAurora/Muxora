@@ -11,12 +11,14 @@ FocusScope {
     id: root
     required property DialogWindow dialog
     signal ready(Item control)
+    function shows(field: var): bool { return dialog.shown.includes(field.id) }
 
     readonly property real unit: GlassTheme.unit
     readonly property real margin: 20 * unit
     readonly property var rows: dialog.fields.filter(field => field.kind !== "lines")
     readonly property var lines: dialog.fields.filter(field => field.kind === "lines")
-    readonly property real linesHeight: lines.length * 130 * unit // that they need
+    readonly property int shownLines: lines.filter(shows).length
+    readonly property real linesHeight: shownLines * 130 * unit // that they need
     implicitWidth: Math.max(440 * unit, buttons.implicitWidth + 2 * margin)
     implicitHeight: margin + top.height + linesHeight + 16 * unit + buttons.height + margin
 
@@ -73,6 +75,7 @@ FocusScope {
                         id: row
                         required property var modelData
                         title: modelData.label
+                        visible: root.shows(modelData)
                         DialogField {
                             dialog: root.dialog
                             field: row.modelData
@@ -93,15 +96,16 @@ FocusScope {
             x: root.margin
             y: root.margin + top.height
             width: root.width - 2 * x
-            height: root.lines.length ? Math.max(root.linesHeight, fields.room - y) : 0
-            visible: root.lines.length > 0
+            height: root.shownLines ? Math.max(root.linesHeight, fields.room - y) : 0
+            visible: root.shownLines > 0
             Repeater {
                 model: root.lines
                 delegate: Item {
                     id: part
                     required property var modelData
                     width: area.width
-                    height: area.height / root.lines.length
+                    visible: root.shows(modelData)
+                    height: area.height / Math.max(1, root.shownLines)
                     Label {
                         id: label
                         y: 10 * root.unit

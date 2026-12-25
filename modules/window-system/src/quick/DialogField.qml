@@ -16,7 +16,8 @@ Loader {
         item.objectName = field.id
         ready(item)
     }
-    sourceComponent: ({ integer: number, check: labelled ? toggle : check, choice: choice, lines: lines, keys: keys })[field.kind] ?? line
+    sourceComponent: ({ integer: number, check: labelled ? toggle : check, choice: choice, lines: lines, keys: keys })[field.kind]
+        ?? (field.choices.length > 0 ? combo : line)
 
     Component {
         id: line
@@ -25,6 +26,16 @@ Loader {
             text: root.field.value ?? ""
             echoMode: root.field.kind === "password" ? TextInput.Password : TextInput.Normal
             onTextEdited: root.store(text)
+        }
+    }
+    Component {
+        id: combo
+        ChoiceField {
+            Accessible.name: root.field.label
+            text: root.field.value ?? ""
+            choices: root.field.choices.map(choice => choice.label)
+            onTextEdited: root.store(text)
+            onPicked: text => root.store(text)
         }
     }
     Component {

@@ -29,6 +29,8 @@ class DialogWindow final : public QObject {
     // {id, label, kind ("text", "password", "lines", "integer", "check",
     // "choice", "keys"), value, minimum, maximum, suffix, emptyText, choices, readOnly}
     Q_PROPERTY(QVariantList fields READ fields CONSTANT)
+    // The IDs of those that are there now.
+    Q_PROPERTY(QStringList shown READ shown NOTIFY shownChanged)
     Q_PROPERTY(bool acceptable READ acceptable NOTIFY valuesChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY valuesChanged)
     Q_PROPERTY(QString note READ note NOTIFY valuesChanged)
@@ -45,6 +47,7 @@ public:
     bool resizable() const;
     bool destructive() const { return request_.destructive; }
     QVariantList fields() const { return fields_; }
+    QStringList shown() const { return shown_; }
     bool acceptable() const;
     QString problem() const;
     QString note() const;
@@ -61,17 +64,22 @@ public:
 
 signals:
     void valuesChanged();
+    void shownChanged();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void finish(bool accepted);
+    QStringList fieldsToShow() const;
+    void fitHeight();
     void tellFinished();
     DialogRequest request_;
     std::function<void()> finished_;
     QVariantList fields_;
     QVariantMap values_;
+    QStringList shown_;
+    int contentHeight_ = 0; // that the window has room for
     QPointer<QQuickWindow> window_;
     QQuickItem* content_ = nullptr;
     QPointer<QQuickItem> shade_; // in the owner

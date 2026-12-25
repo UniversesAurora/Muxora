@@ -53,6 +53,7 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
             {"suffix", field.suffix}, {"emptyText", field.emptyText}, {"choices", choices}, {"readOnly", field.readOnly}});
         values_.insert(field.id, field.value);
     }
+    shown_ = fieldsToShow();
     const auto [window, content] = createFloatingWindow(this, owner, SceneComponent::Dialog, {{"dialog", QVariant::fromValue(this)}});
     window_ = window;
     content_ = content;
@@ -71,6 +72,9 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
     window->setGeometry(geometry);
     window->setMinimumSize(geometry.size().boundedTo(QSize(qCeil(content_->implicitWidth()), qCeil(content_->implicitHeight()))));
     content_->setSize(geometry.size());
+    contentHeight_ = qCeil(content_->implicitHeight());
+    if (std::any_of(request_.fields.begin(), request_.fields.end(), [](const auto& field) { return bool(field.shown); }))
+        connect(content_, &QQuickItem::implicitHeightChanged, this, &DialogWindow::fitHeight);
     shade_ = shadeOver(owner);
     connect(window, &QWindow::visibleChanged, this, [this](bool visible) { if (!visible) reject(); });
     if (owner) connect(owner, &QObject::destroyed, this, &DialogWindow::reject);
@@ -137,7 +141,32 @@ void DialogWindow::setValue(const QString& id, const QVariant& value)
 {
     if (!values_.contains(id) || values_.value(id) == value) return;
     values_.insert(id, value);
+    if (auto shown = fieldsToShow(); shown != shown_) {
+        shown_ = std::move(shown);
+        emit shownChanged();
+    }
     emit valuesChanged();
+}
+
+QStringList DialogWindow::fieldsToShow() const
+{
+    QStringList shown;
+    for (const auto& field : request_.fields) if (!field.shown || field.shown(values_)) shown << field.id;
+    return shown;
+}
+
+// The top stays where it is, as far as the screen has room below.
+void DialogWindow::fitHeight()
+{
+    const int more = qCeil(content_->implicitHeight()) - std::exchange(contentHeight_, qCeil(content_->implicitHeight()));
+    if (!window_ || more == 0) return;
+    const QRect available = window_->screen()->availableGeometry();
+    QRect geometry = window_->geometry();
+    geometry.setHeight(std::min(geometry.height() + more, available.height()));
+    geometry.moveTop(std::max(available.top(), std::min(geometry.top(), available.bottom() + 1 - geometry.height())));
+    window_->setMinimumHeight(std::min(contentHeight_, geometry.height()));
+    window_->setGeometry(geometry);
+    content_->setSize(geometry.size());
 }
 
 void DialogWindow::accept()
