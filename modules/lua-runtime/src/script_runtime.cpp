@@ -366,7 +366,12 @@ bool ScriptRuntime::isLoaded() const {
 
 void ScriptRuntime::releaseIfIdle() {
     d->requireOwnerThread();
-    if (!d->thread || !d->isIdle())
+    if (!d->thread)
+        return;
+    // What was reported last may be of a job that has ended since.
+    const QPointer<ScriptRuntime> guard(this);
+    d->reportExecution();
+    if (!guard || !d->isIdle())
         return;
     d->executionPoll.stop();
     d->statistics->generation.fetch_add(1, std::memory_order_acq_rel);

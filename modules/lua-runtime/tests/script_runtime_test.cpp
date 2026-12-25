@@ -96,6 +96,7 @@ class ScriptRuntimeTest final : public QObject {
     void translationCatalogCoversBothLanguages();
     void startsOnlyWithSomethingToRun();
     void releasesOnlyWhenIdle();
+    void releasesRightAfterALongJob();
     void suspendedTasksDoNotBlockOtherTasks();
     void resumableTasksRunBeforeQueuedTasksInArrivalOrder();
     void interactiveCallsOutliveOrdinaryHostTimeouts();
@@ -229,6 +230,26 @@ void ScriptRuntimeTest::releasesOnlyWhenIdle() {
     const auto fresh = evaluate(runtime, QStringLiteral("return kept==nil"));
     QVERIFY2(fresh.ok, qPrintable(fresh.error));
     QCOMPARE(fresh.values, QVariantList{true});
+}
+
+void ScriptRuntimeTest::releasesRightAfterALongJob() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto end = directory.filePath(QStringLiteral("end"));
+    ScriptRuntime runtime;
+    QSignalSpy finished(&runtime, &ScriptRuntime::finished);
+    QSignalSpy running(&runtime, &ScriptRuntime::runningChanged);
+    const auto job = runtime.execute(QStringLiteral("local path=(...).path;repeat local file=io.open(path) until file;return true"), {},
+                                     {{QStringLiteral("path"), end}});
+    QTRY_COMPARE(running.count(), 1);
+    connect(&runtime, &ScriptRuntime::finished, &runtime, &ScriptRuntime::releaseIfIdle);
+    QFile file(end);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    while (runtime.isRunning()) // Without events, so that nothing more is reported before the end.
+        QThread::yieldCurrentThread();
+    QVERIFY(waitFor(finished, job).ok);
+    QVERIFY(!runtime.isLoaded()); // Nobody asks a second time.
+    QCOMPARE(running.count(), 2);
 }
 
 void ScriptRuntimeTest::suspendedTasksDoNotBlockOtherTasks() {
