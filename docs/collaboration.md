@@ -15,10 +15,11 @@
 
 ## 什么时候叫别的助手
 
-默认由主导自己做，写代码和查资料都不派出去：Codex 只管审查，审一次就很耗额度，留给审查用。到了下面的时机就直接叫，不用先问用户：
+能用一份说明讲清楚的活，尽量派给 agy：写代码、查资料、读同类产品的源码、整理测试和文档、翻译。主导留着架构、难题、界面外观，以及核对和提交。Codex 只管审查，审一次就很耗额度，别的不派给它。到了下面的时机就直接叫，不用先问用户：
 
 | 时机 | 派什么 | 要不要叫 |
 | --- | --- | --- |
+| 有一件能单独说清楚的活，做完自己核对得了 | 实现或调查，给 agy | 应该叫 |
 | 动手前，要改架构、公开接口、保存的数据格式，或做法有几种拿不准 | 审查方案：说明目标和打算怎么做，请对方找漏洞 | 应该叫 |
 | 一整块功能做完了 | 审查这一块的全部改动，见下面 | 必须 |
 
@@ -39,7 +40,7 @@
 | 助手 | 优先做 | 怎么用 |
 | --- | --- | --- |
 | Claude | 架构、难题、写代码、界面外观 | 当主导，也可以被调用 |
-| Antigravity（agy） | 文档、界面文案、翻译等给人看的文字；也能写代码 | 只当主导 |
+| Antigravity（agy） | 量大、说得清楚的活：写代码、调查、整理测试；文档、界面文案、翻译等给人看的文字 | 当主导，也可以被调用 |
 | Codex | 审查 | 只在审查时被调用；用户直接找它时一样当主导 |
 
 Codex 写的代码容易过度防御和膨胀，它当主导时写的代码也按 [多余的东西](review.md#多余的东西) 先查一遍。新的界面外观不交给它。
@@ -50,11 +51,12 @@ Codex 写的代码容易过度防御和膨胀，它当主导时写的代码也�
 | --- | --- | --- |
 | Claude：写代码、审查 | `claude-opus-5-6` | high |
 | Claude：特别耗用量又不难的，例如批量识别图片 | `sonnet` | medium |
+| agy：实现、调查 | `gemini-4-carbon-high` | 模型名里已含 |
 | Codex：审查一整块功能 | `gpt-6.3-astra` | 比较复杂的 high，一般的 medium |
 | Codex：审查方案 | `gpt-6.2-sol` | xhigh |
 
-- 写的人不审查自己的改动，也不开自己的子代理来审：Claude 写的由 Codex 审，Codex 写的由 Claude 审。对方的额度不够时，在计划的“进行中”写明哪一块等审查、从哪个提交开始，告诉用户，先做别的。
-- 派活前查额度：Codex 用 `python tools/codex-usage.py`；Claude 在桌面应用里用 `get_usage` 工具；其他的问用户。剩下的额度要够对方把这件事做完，不够就不派，免得做到一半停下。例外是 5 小时额度马上要重置：没用完的会作废，照样派，用完了等重置后用 `resume` 接着做；查不到就问用户。
+- 写的人不审查自己的改动，也不开自己的子代理来审：Claude 写的由 Codex 审，Codex 写的由 Claude 审，agy 写的先由主导逐行核对，再随整块交给 Codex 审。对方的额度不够时，在计划的“进行中”写明哪一块等审查、从哪个提交开始，告诉用户，先做别的。
+- 派活前查额度：Codex 用 `python tools/codex-usage.py`；Claude 在桌面应用里用 `get_usage` 工具；agy 用 `agy usage`。剩下的额度要够对方把这件事做完，不够就不派，免得做到一半停下。例外是 5 小时额度马上要重置：没用完的会作废，照样派，用完了等重置后用 `resume` 接着做；查不到就问用户。
 - 不为用掉额度而多写代码。
 
 ## 规则
@@ -117,7 +119,17 @@ claude -p --resume <session_id> --permission-mode plan --model <模型> --effort
 
 **Antigravity（agy）**
 
-不从别的工具后台调用 `agy -p`：条款允许，但有账号因此被停用。它只当主导，由用户直接对话。别的主导想让它做事时，把任务说明写到 `.local/task.md`（没有这个目录就新建），请用户在它的对话里说“做 .local/task.md”。
+```bash
+# 新会话。结果 JSON 里有 status、response 和 conversation_id。plan 是只读；实现任务改成 accept-edits
+agy -p "Do the task in $d/task.txt" --model <模型> --mode plan --sandbox --add-dir "$d" --output-format json --print-timeout 30m < /dev/null > "$d/reply.json"
+# 继续已有的对话
+agy -p "Do the task in $d/followup.txt" --conversation <conversation_id> --model <模型> --mode plan --sandbox --add-dir "$d" --output-format json --print-timeout 30m < /dev/null > "$d/reply.json"
+```
+
+- 只用官方支持的方式：官方原版的 `agy`，走 [无界面模式](https://antigravity.google/docs/cli/headless/)。[服务条款](https://antigravity.google/terms/) 和 [常见问题](https://antigravity.google/docs/faq/) 写明，这样从别的助手里把它当工具调用是允许的。
+- 条款禁止、会被停号的：把它的登录凭据用在别的软件里、改动或绕过它、把它当成裸模型接口接到别的助手循环里、几个人共用一个账号。
+- 条款改过，以后还会改：它报 403 或者说违反条款时马上停用，重新读上面两页，并告诉用户。
+- 不用 `--dangerously-skip-permissions`。没人能点确认，要问的操作会被拒绝，所以构建和测试由主导跑。
 
 ## 换一个助手接着做
 
