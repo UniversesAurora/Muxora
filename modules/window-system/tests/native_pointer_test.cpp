@@ -109,13 +109,22 @@ void pointer(QWindow* window, QPointF global)
 
 // On the user's desktop other programs have windows too, and Windows does not
 // let a program in the background raise its own over them. Making it topmost
-// for a moment does.
+// for a moment does. Nor may it take the foreground, except for a thread that
+// shares its input with the one that has it. Qt calls the window active also
+// without, but Windows then gives its move loop no moves of the pointer.
 bool activateOnTop(QWindow* window)
 {
+    const HWND native = HWND(window->winId());
     for (const HWND place : {HWND_TOPMOST, HWND_NOTOPMOST})
-        SetWindowPos(HWND(window->winId()), place, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(native, place, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    const DWORD self = GetCurrentThreadId();
+    const DWORD holder = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+    const bool shared = holder && holder != self && AttachThreadInput(self, holder, TRUE);
     window->requestActivate();
-    return QTest::qWaitForWindowActive(window);
+    SetForegroundWindow(native);
+    if (shared) AttachThreadInput(self, holder, FALSE);
+    return QTest::qWaitForWindowActive(window)
+        && QTest::qWaitFor([&] { return GetForegroundWindow() == native; });
 }
 
 // A tab's label center, in global coordinates.
