@@ -253,8 +253,9 @@ class ScreenCapture::Private {
 public:
     // Takes its place above those that are open already.
     void enter();
-    // Both take long enough to be seen when a menu opens, so they are left to
-    // other threads. Once ended it does not begin any more.
+    // All of these take long enough to be seen when a menu opens, so they are
+    // left to other threads. Once ended it does not begin any more.
+    void tellThoseBelow();
     void begin();
     void end();
 
@@ -263,7 +264,8 @@ public:
     std::shared_ptr<Picture> picture = std::make_shared<Picture>();
 
 private:
-    void leaveOut(const std::vector<WindowId>& windows);
+    // With allMutex: leaves out this window and those above.
+    void updateList();
 
     std::mutex mutex_;
     bool ended_ = false;
@@ -276,30 +278,30 @@ private:
     // were opened, whenever their sessions are there.
     static inline std::mutex allMutex;
     static inline std::vector<Private*> all;
-    static void updateLists();
 };
 
-void ScreenCapture::Private::updateLists()
+void ScreenCapture::Private::updateList()
 {
+    if (!session_) // it does this itself once it begins
+        return;
     std::vector<WindowId> windows;
-    for (auto capture = all.rbegin(); capture != all.rend(); ++capture) {
+    for (auto capture = std::ranges::find(all, this); capture != all.end(); ++capture)
         windows.push_back({reinterpret_cast<uint64_t>((*capture)->window)});
-        if (!(*capture)->session_)
-            continue;
-        try {
-            (*capture)->leaveOut(windows);
-        } catch (const winrt::hresult_error& error) { // that one's affair
-            qCWarning(log) << "cannot leave a window out:" << QString::fromStdWString(error.message().c_str());
-        }
+    try {
+        const auto iteration = session_.as<IDisplayGraphicsCaptureSession>().SetWindowExclusionList(
+            winrt::single_threaded_vector(std::move(windows)).GetView());
+        std::lock_guard lock(picture->mutex);
+        picture->iteration = iteration;
+    } catch (const winrt::hresult_error& error) { // that one's affair
+        qCWarning(log) << "cannot leave a window out:" << QString::fromStdWString(error.message().c_str());
     }
 }
 
-void ScreenCapture::Private::leaveOut(const std::vector<WindowId>& windows)
+void ScreenCapture::Private::tellThoseBelow()
 {
-    const auto iteration = session_.as<IDisplayGraphicsCaptureSession>().SetWindowExclusionList(
-        winrt::single_threaded_vector(std::vector(windows)).GetView());
-    std::lock_guard lock(picture->mutex);
-    picture->iteration = iteration;
+    std::lock_guard lock(allMutex);
+    for (auto capture = all.begin(); capture != std::ranges::find(all, this); ++capture)
+        (*capture)->updateList();
 }
 
 void ScreenCapture::Private::enter()
@@ -348,7 +350,7 @@ void ScreenCapture::Private::begin()
     {
         std::lock_guard allLock(allMutex);
         session_ = session;
-        updateLists();
+        updateList();
     }
     if (!picture->blank)
         session.StartCapture();
@@ -363,8 +365,10 @@ void ScreenCapture::Private::end()
     {
         std::lock_guard allLock(allMutex);
         session = std::exchange(session_, nullptr);
+        const auto below = std::vector(all.begin(), std::ranges::find(all, this));
         std::erase(all, this);
-        updateLists();
+        for (Private* capture : below)
+            capture->updateList();
     }
     if (pool_) {
         pool_.FrameArrived(arrived_);
@@ -435,6 +439,8 @@ std::shared_ptr<ScreenCapture> ScreenCapture::start(QQuickWindow* window, bool b
     d->picture->blank = blank;
     d->picture->changed = std::move(changed);
     d->enter();
+    // At the same time, so that they know before there is anything to see.
+    QThreadPool::globalInstance()->start([d] { d->tellThoseBelow(); });
     QThreadPool::globalInstance()->start([d] {
         try {
             d->begin();
