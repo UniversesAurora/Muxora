@@ -11,6 +11,7 @@ namespace glass_ui {
 // - It puts the window where the popup fits on the screen. Qt takes the
 //   position of the window, with the room for the shadow, for the popup's.
 // - While the popup fades away, the mouse and the keyboard are no longer its.
+// - A click in a menu does not make it the active window.
 class PopupWindow : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT

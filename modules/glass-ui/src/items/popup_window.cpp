@@ -5,6 +5,7 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QtGui/private/qguiapplication_p.h>
+#include <QtQuickTemplates2/private/qquickmenu_p.h>
 #include <QtQuickTemplates2/private/qquickpopup_p_p.h>
 #include <QtQuickTemplates2/private/qquickpopupwindow_p_p.h>
 
@@ -39,6 +40,18 @@ void PopupWindow::itemChange(ItemChange change, const ItemChangeData& data)
     if (!placed_)
         return;
     placed_->installEventFilter(this);
+    // A click in a menu must not make it the active window: it would come up
+    // over its open submenu, and the window it belongs to would look inactive.
+    // Keys reach it all the same.
+    if (qobject_cast<QQuickMenu*>(popup_))
+        placed_->setFlag(Qt::WindowDoesNotAcceptFocus);
+    // The window stays for the next time, and Windows shows it again where it
+    // was among the others: below the menu that this one belongs to, if that
+    // was brought to the front in the meantime.
+    connect(placed_, &QWindow::visibleChanged, this, [this](bool visible) {
+        if (visible)
+            placed_->raise();
+    });
     connect(placed_, &QWindow::xChanged, this, &PopupWindow::place);
     connect(placed_, &QWindow::yChanged, this, &PopupWindow::place);
     connect(placed_, &QWindow::widthChanged, this, &PopupWindow::place);

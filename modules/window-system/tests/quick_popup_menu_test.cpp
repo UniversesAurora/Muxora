@@ -228,6 +228,40 @@ private slots:
         QTRY_VERIFY(!popup(&window));
     }
 
+#ifdef Q_OS_WIN
+    // The menus of the bar stay for the next time, and Windows brings a window
+    // back to where it was among the others.
+    void submenuIsAboveItsMenuEachTime()
+    {
+        QQuickWindow window;
+        window.resize(600, 400); window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto branch = action("branch"); branch.kind = MenuItemDescription::Kind::Submenu;
+        branch.children = {action("leaf")};
+        auto root = action("root"); root.kind = MenuItemDescription::Kind::Submenu;
+        root.children = {branch};
+        PopupMenu menu(defaultTheme());
+        auto* bar = menu.createMenuBar(window.contentItem(), {root});
+        bar->setSize({600, bar->implicitHeight()});
+        auto* button = namedItem(bar, QStringLiteral("root")); QVERIFY(button);
+        for (int round = 0; round < 3; ++round) {
+            QVERIFY(QMetaObject::invokeMethod(button, "click"));
+            QTRY_VERIFY(popup(&window));
+            auto* outer = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(outer));
+            QTest::keyClick(outer, Qt::Key_Home);
+            QTest::keyClick(outer, Qt::Key_Right);
+            QTRY_VERIFY(popup(outer));
+            auto* inner = popup(outer); QVERIFY(QTest::qWaitForWindowExposed(inner));
+            auto* below = reinterpret_cast<HWND>(inner->winId());
+            while (below && below != reinterpret_cast<HWND>(outer->winId())) below = GetWindow(below, GW_HWNDNEXT);
+            QVERIFY2(below, "The submenu lies below its menu");
+            outer->raise(); // as Windows does with a window that is clicked
+            menu.dismiss();
+            QTRY_VERIFY(!popup(&window) && !inner->isVisible());
+        }
+    }
+#endif
+
     void outsideClickOnlyDismissesAndReleasesCapture()
     {
         QQuickWindow window;
