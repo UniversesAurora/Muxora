@@ -1,6 +1,6 @@
 #pragma once
 
-#include "socket.hpp"
+#include "common/socket.hpp"
 
 #include <QList>
 #include <atomic>

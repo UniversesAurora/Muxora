@@ -5,7 +5,7 @@ find_package(OpenSSL 3.2 REQUIRED COMPONENTS Crypto)
 add_library(MuxoraSsh STATIC
     local_socket.cpp local_socket.hpp server_files.cpp server_files.hpp
     ppk_key.cpp ppk_key.hpp
-    proxy_conversation.cpp proxy_conversation.hpp shell_command.cpp shell_command.hpp socket.hpp socket_win.cpp
+    proxy_conversation.cpp proxy_conversation.hpp shell_command.cpp shell_command.hpp
     sftp_files.cpp sftp_files.hpp shell_files.cpp shell_files.hpp
     ssh_bridge.cpp ssh_bridge.hpp
     ssh_config.cpp ssh_config.hpp ssh_config_document.cpp ssh_config_document.hpp ssh_connection.cpp ssh_connection.hpp

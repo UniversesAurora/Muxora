@@ -112,7 +112,7 @@
 | `src/sessions/` | 会话从哪里来，例如 OpenSSH 配置里的主机 |
 | `src/x11/` | 本机的 X server：找到或启动它，核对图形程序带来的 cookie |
 | `src/files/` | 本机和服务器上的文件：浏览、修改、传输 |
-| `src/common/` | 几处都要用的小工具：监视文件、读写用户的 JSON 文件 |
+| `src/common/` | 几处都要用的小工具：监视文件、读写用户的 JSON 文件、TCP 连接 |
 | `src/platform/windows/` | Muxora 自己用到的 Windows 功能，例如伪控制台 |
 | `third_party/` | 固定版本的依赖和许可证 |
 

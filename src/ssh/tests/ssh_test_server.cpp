@@ -2,7 +2,7 @@
 #include "ssh_test_server.hpp"
 
 #include "files/local_files.hpp"
-#include "ssh/socket.hpp"
+#include "common/socket.hpp"
 
 #include <QElapsedTimer>
 #include <QDataStream>

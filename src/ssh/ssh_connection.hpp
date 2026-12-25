@@ -1,7 +1,7 @@
 #pragma once
 
 #include "shell_command.hpp"
-#include "socket.hpp"
+#include "common/socket.hpp"
 #include "ssh_config.hpp"
 #include "ssh_forward.hpp"
 #include "ssh_target.hpp"

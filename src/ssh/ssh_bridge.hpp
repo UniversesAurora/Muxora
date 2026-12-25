@@ -1,7 +1,7 @@
 #pragma once
 
 #include "proxy_conversation.hpp"
-#include "socket.hpp"
+#include "common/socket.hpp"
 #include "ssh_connection.hpp"
 
 #include <libssh/callbacks.h>

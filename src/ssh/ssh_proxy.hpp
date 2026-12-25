@@ -1,6 +1,6 @@
 #pragma once
 
-#include "socket.hpp"
+#include "common/socket.hpp"
 #include "ssh_target.hpp"
 
 #include <QString>

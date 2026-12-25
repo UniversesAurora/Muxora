@@ -2,7 +2,7 @@
 
 #include "common/answer.hpp"
 #include "shell_command.hpp"
-#include "socket.hpp"
+#include "common/socket.hpp"
 #include "ssh_config_document.hpp"
 
 #include <QCryptographicHash>
