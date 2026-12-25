@@ -680,6 +680,7 @@ void TerminalSetup::addProfile(const TerminalProfile& original)
          original.commandLine},
         {u"directory"_s, QCoreApplication::translate("Muxora", "Start in (your own folder when empty)"),
          DialogField::Kind::Text, original.directory}};
+    request.acceptText = QCoreApplication::translate("Muxora", "Add");
     request.minimumSize = QSize(420, 0);
     const auto entered = [original](const QVariantMap& values) {
         const auto value = [&values](const QString& id) { return values.value(id).toString().trimmed(); };

@@ -565,7 +565,8 @@ void SshSetup::askNext()
         request.name = u"SshQuestionDialog"_s;
         request.title = next.question.title;
         request.text = next.question.text;
-            request.minimumSize = QSize(380, 0);
+        request.acceptText = next.question.acceptText;
+        request.minimumSize = QSize(380, 0);
         for (const SshQuestion::Prompt& prompt : next.question.prompts)
             request.fields << DialogField{QString::number(request.fields.size()), prompt.label,
                                           prompt.hidden ? DialogField::Kind::Password : DialogField::Kind::Text, QString()};

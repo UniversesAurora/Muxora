@@ -248,6 +248,7 @@ void SessionsPage::edit(WindowManager& windows, SessionCatalog& catalog, const S
         if (session.synced && inMuxora && !AgentControl::wanted(windows.settings()))
             request.text += u"\n\n"_s + QCoreApplication::translate("Muxora", "Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.");
     }
+    request.acceptText = QCoreApplication::translate("Muxora", "Save");
     request.minimumSize = QSize(460, 0);
     request.problem = [session, catalog = QPointer(&catalog)](const QVariantMap& values) {
         QString problem;
@@ -467,6 +468,7 @@ void SessionsPage::importFrom(const QString& program)
     request.fields = {{nameField, xshell ? QCoreApplication::translate("Muxora", "Folder with .xsh files")
                                          : QCoreApplication::translate("Muxora", "MobaXterm.ini or an exported .mxtsessions file"),
                        DialogField::Kind::Text, QDir::toNativeSeparators(xshell ? session_import::xshellDirectory() : session_import::mobaXtermFile())}};
+    request.acceptText = QCoreApplication::translate("Muxora", "Import");
     request.minimumSize = QSize(460, 0);
     request.acceptable = [xshell](const QVariantMap& values) {
         const QFileInfo place(values.value(nameField).toString().trimmed());

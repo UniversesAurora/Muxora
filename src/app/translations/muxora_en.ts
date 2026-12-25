@@ -2067,6 +2067,10 @@ Ctrl+Shift+D     Move to floating window
         <translation>Start in (your own folder when empty)</translation>
     </message>
     <message>
+        <source>Add</source>
+        <translation>Add</translation>
+    </message>
+    <message>
         <source>New terminal, choose which…</source>
         <translation>New terminal, choose which…</translation>
     </message>

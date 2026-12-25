@@ -76,6 +76,9 @@ private slots:
         QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, first), Q_ARG(int, 1)) && first);
         clickItem(first);
         QTest::keyClick(view, Qt::Key_Return);
+        QQuickWindow* trust = nullptr;
+        QTRY_VERIFY((trust = dialog(u"SshQuestionDialog"_s)));
+        QCOMPARE(itemNamed(trust->contentItem(), u"DialogAccept"_s)->property("text").toString(), u"Trust and connect"_s); // What it does.
         answer({});
         answer(u"wrong"_s);
         QQuickWindow* again = nullptr;
@@ -555,10 +558,10 @@ private slots:
         QTest::keyClick(question, Qt::Key_Return);
         QTRY_VERIFY(ssh_->tunnels().store().tunnels().isEmpty());
         QTRY_COMPARE(itemNamed(content(tab), u"TunnelsList"_s)->property("count").toInt(), 0);
+        QVERIFY(!itemNamed(content(tab), u"TunnelSettings"_s)->isVisible()); // A change there would bring it back.
     }
 
 
-        QVERIFY(!itemNamed(content(tab), u"TunnelSettings"_s)->isVisible()); // A change there would bring it back.
     // One login at a time, until it is over.
     void asksInTurn_data()
     {

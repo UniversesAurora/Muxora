@@ -2064,6 +2064,10 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>起始目录（留空为用户文件夹）</translation>
     </message>
     <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
         <source>New terminal, choose which…</source>
         <translation>新建终端，选择哪一种…</translation>
     </message>
