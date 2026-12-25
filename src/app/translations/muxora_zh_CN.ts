@@ -372,6 +372,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>连接方式</translation>
     </message>
     <message>
+        <source>Raw TCP</source>
+        <translation>Raw TCP</translation>
+    </message>
+    <message>
         <source>Serial port</source>
         <translation>串口</translation>
     </message>
@@ -2495,8 +2499,8 @@ This ends these programs.</source>
         <translation>清除最近用过的服务器</translation>
     </message>
     <message>
-        <source>Search, or type user@host:port or telnet://host:port…</source>
-        <translation>搜索，或输入 user@host:port、telnet://host:port…</translation>
+        <source>Search, or type user@host:port, telnet://host:port or raw://host:port…</source>
+        <translation>搜索，或输入 user@host:port、telnet://host:port、raw://host:port…</translation>
     </message>
     <message>
         <source>This host is not in the OpenSSH configuration any more.</source>
@@ -3743,20 +3747,20 @@ They are kept in %2</source>
         <translation>只有回车（CR）</translation>
     </message>
     <message>
-        <source>Show what is typed at serial ports</source>
-        <translation>串口显示键入的内容</translation>
+        <source>Show what is typed</source>
+        <translation>显示键入的内容</translation>
     </message>
     <message>
-        <source>For devices that do not send it back. With Telnet, the server says who shows it.</source>
-        <translation>用于不回显的设备。Telnet 由服务器决定谁来显示。</translation>
+        <source>For serial ports and raw TCP connections whose other side does not send it back. With SSH and Telnet, the server does.</source>
+        <translation>用于对方不回显的串口和 Raw TCP 连接。SSH 和 Telnet 由服务器回显。</translation>
+    </message>
+    <message>
+        <source>For Telnet, raw TCP and serial devices that lose part of what is pasted, as they cannot take it so fast.</source>
+        <translation>用于粘贴太快会丢内容的 Telnet、Raw TCP 和串口设备。</translation>
     </message>
     <message>
         <source>Pause after each line sent</source>
         <translation>每发一行后停顿</translation>
-    </message>
-    <message>
-        <source>For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast.</source>
-        <translation>用于 Telnet 和串口设备：粘贴的内容来得太快会丢时，每行之间等一会儿。</translation>
     </message>
     <message>
         <source>Baud rate of %1</source>

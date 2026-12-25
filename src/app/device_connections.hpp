@@ -11,8 +11,8 @@
 
 namespace muxora {
 
-// Terminals that are reached with Telnet or at a serial port: opening them,
-// and what their user can tell the other side besides typing.
+// Terminals that are reached without SSH: opening them, and what their user
+// can tell the other side besides typing.
 class DeviceConnections final : public QObject {
     Q_OBJECT
 
@@ -23,6 +23,8 @@ public:
 
     [[nodiscard]] std::unique_ptr<TerminalTransport> open(window_system::PaneId pane, const TelnetTarget& target, const QByteArray& terminal,
                                                           const terminal_core::Size& size, TerminalTransport::Callbacks callbacks);
+    [[nodiscard]] std::unique_ptr<TerminalTransport> open(window_system::PaneId pane, const RawTarget& target,
+                                                          TerminalTransport::Callbacks callbacks);
     // At the speed that the user has chosen in this terminal since.
     [[nodiscard]] std::unique_ptr<TerminalTransport> open(window_system::PaneId pane, const SerialTarget& target,
                                                           TerminalTransport::Callbacks callbacks);

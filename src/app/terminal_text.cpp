@@ -65,14 +65,14 @@ void declareSettings(SettingsRegistry& settings)
                   .perContent = true});
     settings.add({.category = category,
                   .id = localEcho,
-                  .title = QCoreApplication::translate("Muxora", "Show what is typed at serial ports"),
-                  .description = QCoreApplication::translate("Muxora", "For devices that do not send it back. With Telnet, the server says who shows it."),
+                  .title = QCoreApplication::translate("Muxora", "Show what is typed"),
+                  .description = QCoreApplication::translate("Muxora", "For serial ports and raw TCP connections whose other side does not send it back. With SSH and Telnet, the server does."),
                   .defaultValue = false,
                   .perContent = true});
     settings.add({.category = category,
                   .id = linePause,
                   .title = QCoreApplication::translate("Muxora", "Pause after each line sent"),
-                  .description = QCoreApplication::translate("Muxora", "For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast."),
+                  .description = QCoreApplication::translate("Muxora", "For Telnet, raw TCP and serial devices that lose part of what is pasted, as they cannot take it so fast."),
                   .kind = Kind::Integer,
                   .defaultValue = 0,
                   .minimum = 0,

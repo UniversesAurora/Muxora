@@ -256,6 +256,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         *use = tunnels_.terminalOpens(reference);
         if (const auto* target = std::get_if<SerialTarget>(&server->target))
             return devices_->open(pane, *target, std::move(callbacks));
+        if (const auto* target = std::get_if<RawTarget>(&server->target))
+            return devices_->open(pane, *target, std::move(callbacks));
         const QByteArray terminalName = terminals_.terminalType(server->settings).toUtf8();
         if (const auto* target = std::get_if<TelnetTarget>(&server->target))
             return devices_->open(pane, *target, terminalName.isEmpty() ? "xterm-256color"_ba : terminalName, size, std::move(callbacks));
@@ -462,7 +464,7 @@ void SshSetup::connectQuickly(WindowId window)
     PickRequest request;
     request.name = u"ConnectPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Connect to a server");
-    request.placeholder = QCoreApplication::translate("Muxora", "Search, or type user@host:port or telnet://host:port…");
+    request.placeholder = QCoreApplication::translate("Muxora", "Search, or type user@host:port, telnet://host:port or raw://host:port…");
     const auto offer = [&](const QString& reference) {
         if (std::ranges::any_of(request.items, [&](const auto& item) { return item.id == reference; }))
             return;

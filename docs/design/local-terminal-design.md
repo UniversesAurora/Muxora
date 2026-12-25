@@ -137,8 +137,8 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - **编码**（`terminal.encoding`，默认 UTF-8）：在 GB18030、Big5、Shift_JIS 等常见的编码里选。不自动识别，因为几个字节常常在几种编码里都说得通。
 - **回车键、退格键发送什么**（`terminal.enterSends` 默认 CR，`terminal.backspaceSends` 默认 DEL）。
 - **输出的换行方式**（`terminal.outputNewline`，默认 CR LF）：有的设备只发其中一个，不补齐就会每行越来越靠右，或者叠在一行里。
-- **串口显示键入的内容**（`terminal.localEcho`，默认关）：用于不回显的设备。Telnet 有协商，由服务器决定，不看这一项。
-- **每发一行后停顿**（`terminal.linePauseMs`，默认 0）：只用于 Telnet 和串口，粘贴很多行时有的设备来不及收。
+- **显示键入的内容**（`terminal.localEcho`，默认关）：用于串口和不经协议的 TCP 连接上不回显的设备。SSH 和 Telnet 由对端决定，不看这一项。
+- **每发一行后停顿**（`terminal.linePauseMs`，默认 0）：只用于 Telnet、不经协议的 TCP 和串口，粘贴很多行时有的设备来不及收。
 
 在终端里用 XMODEM、YMODEM、ZMODEM 传的文件不经过这些转换。
 

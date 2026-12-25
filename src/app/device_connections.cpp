@@ -1,8 +1,8 @@
 #include "device_connections.hpp"
 
 #include "devices/serial_transport.hpp"
+#include "devices/tcp_transport.hpp"
 #include "devices/telnet_protocol.hpp"
-#include "devices/telnet_transport.hpp"
 
 #include <QCoreApplication>
 #include <QIODevice>
@@ -29,6 +29,12 @@ std::unique_ptr<TerminalTransport> DeviceConnections::open(PaneId pane, const Te
     auto transport = openTelnet(target, terminal, size, std::move(callbacks));
     connections_.insert(pane, {transport->access()});
     return transport;
+}
+
+std::unique_ptr<TerminalTransport> DeviceConnections::open(PaneId pane, const RawTarget& target, TerminalTransport::Callbacks callbacks)
+{
+    forget(pane);
+    return openRaw(target, std::move(callbacks));
 }
 
 std::unique_ptr<TerminalTransport> DeviceConnections::open(PaneId pane, const SerialTarget& target, TerminalTransport::Callbacks callbacks)

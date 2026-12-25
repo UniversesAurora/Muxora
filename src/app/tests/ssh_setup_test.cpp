@@ -313,6 +313,48 @@ private slots:
         QVERIFY(!manager_->execute(u"terminal.files"_s)); // Only SSH has some.
     }
 
+    void aRawSessionOfTheUsersOwn()
+    {
+        QTcpServer device;
+        device.setProxy(QNetworkProxy::NoProxy);
+        QVERIFY(device.listen(QHostAddress::LocalHost));
+        click(list_, u"SessionsNew"_s);
+        QQuickWindow* editor = nullptr;
+        QTRY_VERIFY((editor = dialog(u"SessionDialog"_s)) && editor->activeFocusItem());
+        const auto field = [&](const QString& name) { return itemNamed(editor->contentItem(), name); };
+        const auto enter = [&](const QString& name, const QString& text) {
+            field(name)->forceActiveFocus();
+            type(editor, text);
+        };
+        enter(u"name"_s, u"Device"_s);
+        field(u"kind"_s)->forceActiveFocus();
+        QTest::keyClick(editor, Qt::Key_R);
+        QTRY_VERIFY(!field(u"user"_s)->isVisible());
+        enter(u"host"_s, u"127.0.0.1"_s);
+        QVERIFY(!field(u"DialogAccept"_s)->isEnabled());
+        enter(u"port"_s, QString::number(device.serverPort()));
+        QTRY_VERIFY(field(u"DialogAccept"_s)->isEnabled());
+        field(u"localEcho"_s)->forceActiveFocus();
+        QTest::keyClick(editor, Qt::Key_Space);
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_COMPARE(ssh_->catalog().sessions().sessions().size(), 1);
+
+        click(list_, u"Session-Device"_s);
+        auto* view = workspace_->window(window_);
+        QTest::keyClick(view, Qt::Key_Return);
+        const TabId tab = manager_->context().tab;
+        QTRY_VERIFY(device.hasPendingConnections());
+        QTcpSocket* line = device.nextPendingConnection();
+        QVERIFY(!manager_->execute(u"terminal.sendBreak"_s));
+        QVERIFY(!manager_->execute(u"terminal.files"_s));
+        line->write("\xff\xfb\x01ready>");
+        QTRY_VERIFY(text(tab).contains(u"ready>"_s));
+        for (const QChar c : u"hi\r"_s)
+            QTest::keyClick(view, c.toLatin1());
+        QTRY_VERIFY(text(tab).contains(u"ready>hi"_s));
+        QTRY_COMPARE(line->peek(100), "hi\r"_ba);
+    }
+
     // Without changing it for all others.
     void changesTheEncodingOfOneTerminal()
     {

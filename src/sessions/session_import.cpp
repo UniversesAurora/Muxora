@@ -137,6 +137,9 @@ Result putty(const QString& key)
         } else if (protocol == "telnet"_L1) {
             session.target = TelnetTarget{.host = host, .port = port};
             add(result, std::move(session));
+        } else if (protocol == "raw"_L1) {
+            session.target = RawTarget{.host = host, .port = port};
+            add(result, std::move(session));
         } else if (protocol == "serial"_L1) {
             session.target = puttySerial(sessions);
             add(result, std::move(session));

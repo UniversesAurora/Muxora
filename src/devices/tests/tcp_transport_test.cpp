@@ -1,5 +1,6 @@
-#include "devices/telnet_transport.hpp"
+#include "devices/tcp_transport.hpp"
 
+#include <QNetworkProxy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QtTest>
@@ -13,7 +14,7 @@ namespace {
 // The user's side. The callbacks come on another thread.
 class Client {
 public:
-    explicit Client(int port)
+    explicit Client(int port, bool raw = false)
     {
         TerminalTransport::Callbacks callbacks;
         callbacks.received = [this](QByteArrayView bytes) {
@@ -24,7 +25,9 @@ public:
             const std::lock_guard lock(mutex_);
             end_ = end;
         };
-        transport = openTelnet({u"127.0.0.1"_s, port}, "xterm-256color", {80, 24, 8, 16}, std::move(callbacks));
+        transport = raw
+            ? openRaw({u"127.0.0.1"_s, port}, std::move(callbacks))
+            : openTelnet({u"127.0.0.1"_s, port}, "xterm-256color", {80, 24, 8, 16}, std::move(callbacks));
     }
 
     [[nodiscard]] QByteArray output()
@@ -49,13 +52,14 @@ public:
 
 } // namespace
 
-class TelnetTransportTest : public QObject {
+class TcpTransportTest : public QObject {
     Q_OBJECT
 
 private slots:
     void init()
     {
         server_ = std::make_unique<QTcpServer>();
+        server_->setProxy(QNetworkProxy::NoProxy);
         QVERIFY(server_->listen(QHostAddress::LocalHost));
     }
 
@@ -71,6 +75,22 @@ private slots:
         QTRY_VERIFY(client.output().endsWith("hello"));
         client.transport->write("x");
         QTRY_COMPARE(server->peek(100), QByteArray("\xff\xfd\x01x"));
+    }
+
+    void leavesEveryByteAsItIsWithoutAProtocol()
+    {
+        Client client(server_->serverPort(), true);
+        QTcpSocket* server = accepted();
+        QVERIFY(server);
+        const QByteArray fromServer("\xff\xfb\x01\r\0a\xff", 7);
+        server->write(fromServer);
+        QTRY_COMPARE(client.output(), fromServer);
+        client.transport->resize({100, 30, 8, 16});
+        const QByteArray typed("b\r\xff\x00" "c", 5);
+        const QByteArray data("\r\n\xff", 3);
+        QVERIFY(client.transport->write(typed));
+        QVERIFY(client.transport->writeData(data));
+        QTRY_COMPARE(server->peek(100), typed + data);
     }
 
     // Devices without flow control lose what comes while they are busy.
@@ -163,5 +183,5 @@ private:
     std::unique_ptr<QTcpServer> server_;
 };
 
-QTEST_GUILESS_MAIN(TelnetTransportTest)
-#include "telnet_transport_test.moc"
+QTEST_GUILESS_MAIN(TcpTransportTest)
+#include "tcp_transport_test.moc"

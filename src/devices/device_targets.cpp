@@ -3,6 +3,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 #include <algorithm>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -14,28 +15,66 @@ bool hasSpaces(const QString& text)
     return std::ranges::any_of(text, [](QChar c) { return c.isSpace() || c.category() == QChar::Other_Control; });
 }
 
+std::optional<std::pair<QString, int>> parseTcpUrl(const QString& text, QLatin1StringView scheme, int defaultPort = -1)
+{
+    const QUrl url(text.trimmed(), QUrl::StrictMode);
+    if (url.scheme() != scheme || !url.isValid() || !url.userInfo().isEmpty()
+        || (!url.path().isEmpty() && url.path() != "/"_L1) || url.hasQuery() || url.hasFragment())
+        return {};
+    return std::pair{url.host(), url.port(defaultPort)};
+}
+
+QString tcpUrlText(const QString& scheme, const QString& host, int port, int omittedPort = -1)
+{
+    const QString address = scheme + u"://"_s + (host.contains(u':') ? u'[' + host + u']' : host);
+    return port == omittedPort ? address : address + u':' + QString::number(port);
+}
+
+bool validTcpTarget(const QString& host, int port)
+{
+    QUrl url;
+    url.setHost(host, QUrl::StrictMode);
+    return !url.host().isEmpty() && port > 0 && port <= 65535;
+}
+
 } // namespace
 
 std::optional<TelnetTarget> TelnetTarget::parse(const QString& text)
 {
-    const QUrl url(text.trimmed(), QUrl::StrictMode);
-    if (url.scheme() != "telnet"_L1 || !url.isValid() || (!url.path().isEmpty() && url.path() != "/"_L1))
+    const auto parsed = parseTcpUrl(text, "telnet"_L1, usualPort);
+    if (!parsed)
         return {};
-    const TelnetTarget target{url.host(), url.port(usualPort)};
+    const TelnetTarget target{parsed->first, parsed->second};
     return target.valid() ? std::optional(target) : std::nullopt;
 }
 
 QString TelnetTarget::text() const
 {
-    const QString address = u"telnet://"_s + (host.contains(u':') ? u'[' + host + u']' : host);
-    return port == usualPort ? address : address + u':' + QString::number(port);
+    return tcpUrlText(u"telnet"_s, host, port, usualPort);
 }
 
 bool TelnetTarget::valid() const
 {
-    QUrl url;
-    url.setHost(host, QUrl::StrictMode);
-    return !url.host().isEmpty() && port > 0 && port <= 65535;
+    return validTcpTarget(host, port);
+}
+
+std::optional<RawTarget> RawTarget::parse(const QString& text)
+{
+    const auto parsed = parseTcpUrl(text, "raw"_L1);
+    if (!parsed)
+        return {};
+    const RawTarget target{parsed->first, parsed->second};
+    return target.valid() ? std::optional(target) : std::nullopt;
+}
+
+QString RawTarget::text() const
+{
+    return tcpUrlText(u"raw"_s, host, port);
+}
+
+bool RawTarget::valid() const
+{
+    return validTcpTarget(host, port);
 }
 
 const QStringList& SerialTarget::parities()

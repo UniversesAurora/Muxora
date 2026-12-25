@@ -99,10 +99,14 @@
 ```
 
 ```jsonc
+{"name": "串口服务器", "kind": "raw", "host": "device.example.com", "port": 4001}
+```
+
+```jsonc
 {"name": "开发板", "kind": "serial", "port": "COM3", "baudRate": 115200, "dataBits": 8, "parity": "none", "stopBits": "1", "flowControl": "none"}
 ```
 
-串口除 `port` 外都可以省略，默认就是上面这些。
+Telnet 省略 `port` 时为 23；`raw` 没有默认端口，`port` 必填；串口除 `port` 外都可以省略，默认就是上面这些。
 
 `sessions/catalog.json` 的根是数组。每项是一个会话 ID，或一个用 `name` 和 `items` 表示的文件夹。下例把一个会话放进文件夹，另一个留在根目录。
 

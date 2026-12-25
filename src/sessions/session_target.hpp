@@ -9,13 +9,13 @@
 namespace muxora {
 
 // What a session connects to.
-using SessionTarget = std::variant<SshTarget, TelnetTarget, SerialTarget>;
+using SessionTarget = std::variant<SshTarget, TelnetTarget, RawTarget, SerialTarget>;
 
 namespace session_target {
 
 // What one types to connect to it, though it may leave out some of it.
 [[nodiscard]] QString text(const SessionTarget& target);
-// From "telnet://…", "serial://…" or an address for SSH.
+// From "telnet://…", "raw://…", "serial://…" or an address for SSH.
 [[nodiscard]] std::optional<SessionTarget> parse(const QString& text);
 // The rules for what the user types to connect also keep passwords out.
 [[nodiscard]] bool valid(const SessionTarget& target);

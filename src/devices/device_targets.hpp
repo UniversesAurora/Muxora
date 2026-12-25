@@ -22,6 +22,19 @@ struct TelnetTarget {
     bool operator==(const TelnetTarget&) const = default;
 };
 
+struct RawTarget {
+    QString host;
+    int port = 0;
+
+    // "raw://host:port", with IPv6 addresses in brackets. Empty when it is not
+    // that.
+    [[nodiscard]] static std::optional<RawTarget> parse(const QString& text);
+    [[nodiscard]] QString text() const;
+    [[nodiscard]] bool valid() const;
+
+    bool operator==(const RawTarget&) const = default;
+};
+
 struct SerialTarget {
     enum class Parity { None, Even, Odd, Space, Mark };
     enum class StopBits { One, OneAndHalf, Two };

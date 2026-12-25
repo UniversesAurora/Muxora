@@ -7,9 +7,11 @@
 
 namespace muxora {
 
-// A terminal on a server or a device that is reached with Telnet. Also for
-// what only knows plain TCP: it asks for nothing, so all goes through.
+// A terminal on a server or a device that is reached with Telnet.
 [[nodiscard]] std::unique_ptr<DeviceTransport> openTelnet(const TelnetTarget& target, const QByteArray& terminal,
                                                            const terminal_core::Size& size, TerminalTransport::Callbacks callbacks);
+
+// A plain TCP connection, over which every byte goes as it is.
+[[nodiscard]] std::unique_ptr<DeviceTransport> openRaw(const RawTarget& target, TerminalTransport::Callbacks callbacks);
 
 } // namespace muxora

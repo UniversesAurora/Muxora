@@ -13,6 +13,7 @@ namespace {
 // Of those that are not for SSH.
 constexpr auto kindKey = "kind"_L1;
 const auto telnetKind = u"telnet"_s;
+const auto rawKind = u"raw"_s;
 const auto serialKind = u"serial"_s;
 
 bool valid(const SshTarget& target)
@@ -24,6 +25,7 @@ bool valid(const SshTarget& target)
                                [](const QString& jump) { return SshTarget::parse(jump).has_value(); });
 }
 bool valid(const TelnetTarget& target) { return target.valid(); }
+bool valid(const RawTarget& target) { return target.valid(); }
 bool valid(const SerialTarget& target) { return target.valid(); }
 
 QJsonObject toJson(const SshTarget& target)
@@ -45,6 +47,11 @@ QJsonObject toJson(const TelnetTarget& target)
     return {{kindKey, telnetKind}, {"host"_L1, target.host}, {"port"_L1, target.port}};
 }
 
+QJsonObject toJson(const RawTarget& target)
+{
+    return {{kindKey, rawKind}, {"host"_L1, target.host}, {"port"_L1, target.port}};
+}
+
 QJsonObject toJson(const SerialTarget& target)
 {
     return {{kindKey, serialKind},
@@ -64,6 +71,8 @@ std::optional<SessionTarget> read(const QJsonValue& value)
     const QString kind = value[kindKey].toString();
     if (kind == telnetKind)
         return TelnetTarget{.host = value["host"_L1].toString(), .port = number(value["port"_L1], TelnetTarget::usualPort)};
+    if (kind == rawKind)
+        return RawTarget{.host = value["host"_L1].toString(), .port = number(value["port"_L1], 0)};
     if (kind == serialKind) {
         SerialTarget target{.port = value["port"_L1].toString()};
         target.baudRate = number(value["baudRate"_L1], target.baudRate);
@@ -102,6 +111,8 @@ QString text(const SessionTarget& target)
 std::optional<SessionTarget> parse(const QString& text)
 {
     if (auto target = TelnetTarget::parse(text))
+        return target;
+    if (auto target = RawTarget::parse(text))
         return target;
     if (auto target = SerialTarget::parse(text))
         return target;

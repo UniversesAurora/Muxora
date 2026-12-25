@@ -372,6 +372,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Connection</translation>
     </message>
     <message>
+        <source>Raw TCP</source>
+        <translation>Raw TCP</translation>
+    </message>
+    <message>
         <source>Serial port</source>
         <translation>Serial port</translation>
     </message>
@@ -2499,8 +2503,8 @@ This ends these programs.</translation>
         <translation>Forget the servers used last</translation>
     </message>
     <message>
-        <source>Search, or type user@host:port or telnet://host:port…</source>
-        <translation>Search, or type user@host:port or telnet://host:port…</translation>
+        <source>Search, or type user@host:port, telnet://host:port or raw://host:port…</source>
+        <translation>Search, or type user@host:port, telnet://host:port or raw://host:port…</translation>
     </message>
     <message>
         <source>This host is not in the OpenSSH configuration any more.</source>
@@ -3750,20 +3754,20 @@ They are kept in %2</translation>
         <translation>Only return (CR)</translation>
     </message>
     <message>
-        <source>Show what is typed at serial ports</source>
-        <translation>Show what is typed at serial ports</translation>
+        <source>Show what is typed</source>
+        <translation>Show what is typed</translation>
     </message>
     <message>
-        <source>For devices that do not send it back. With Telnet, the server says who shows it.</source>
-        <translation>For devices that do not send it back. With Telnet, the server says who shows it.</translation>
+        <source>For serial ports and raw TCP connections whose other side does not send it back. With SSH and Telnet, the server does.</source>
+        <translation>For serial ports and raw TCP connections whose other side does not send it back. With SSH and Telnet, the server does.</translation>
+    </message>
+    <message>
+        <source>For Telnet, raw TCP and serial devices that lose part of what is pasted, as they cannot take it so fast.</source>
+        <translation>For Telnet, raw TCP and serial devices that lose part of what is pasted, as they cannot take it so fast.</translation>
     </message>
     <message>
         <source>Pause after each line sent</source>
         <translation>Pause after each line sent</translation>
-    </message>
-    <message>
-        <source>For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast.</source>
-        <translation>For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast.</translation>
     </message>
     <message>
         <source>Baud rate of %1</source>

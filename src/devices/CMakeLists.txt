@@ -1,7 +1,7 @@
 # Terminals at the other end of a plain connection.
 find_package(Qt6 REQUIRED COMPONENTS Network SerialPort)
-add_library(MuxoraDevices STATIC device_protocol.cpp device_protocol.hpp device_targets.cpp device_targets.hpp device_transport.cpp device_transport.hpp serial_transport.cpp serial_transport.hpp telnet_protocol.cpp telnet_protocol.hpp
-    telnet_transport.cpp telnet_transport.hpp)
+add_library(MuxoraDevices STATIC device_protocol.cpp device_protocol.hpp device_targets.cpp device_targets.hpp device_transport.cpp device_transport.hpp serial_transport.cpp serial_transport.hpp tcp_transport.cpp tcp_transport.hpp
+    telnet_protocol.cpp telnet_protocol.hpp)
 target_compile_features(MuxoraDevices PUBLIC cxx_std_20)
 target_include_directories(MuxoraDevices PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(MuxoraDevices PUBLIC TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon Qt6::Network Qt6::SerialPort)
@@ -12,7 +12,7 @@ endif()
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    foreach(name device-protocol device-targets serial-transport telnet-protocol telnet-transport)
+    foreach(name device-protocol device-targets serial-transport tcp-transport telnet-protocol)
         string(REPLACE - _ file ${name})
         qt_add_executable(muxora-${name}-test tests/${file}_test.cpp)
         target_link_libraries(muxora-${name}-test PRIVATE MuxoraDevices Qt6::Network Qt6::Test WindowSystemTestEnvironment)

@@ -65,7 +65,7 @@ private slots:
         QCOMPARE(std::get<SshTarget>(catalog_->find(catalog_->referenceTo(u"box"_s))->target).host, u"box"_s);
         const auto typed = catalog_->find(catalog_->referenceTo(u"me@other:22"_s));
         QCOMPARE(std::get<SshTarget>(typed->target).user, u"me"_s);
-        for (const QString& device : {u"telnet://switch.example:2323"_s, u"serial://COM3:9600"_s})
+        for (const QString& device : {u"telnet://switch.example:2323"_s, u"raw://device.example:4001"_s, u"serial://COM3:9600"_s})
             QCOMPARE(session_target::text(catalog_->find(catalog_->referenceTo(device))->target), device);
         QVERIFY(catalog_->referenceTo(u"no address"_s).isEmpty());
     }

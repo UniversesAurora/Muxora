@@ -32,6 +32,7 @@ private slots:
         QTest::newRow("directly") << SessionTarget(SshTarget{.host = u"2001:db8::1"_s, .user = u"dev"_s, .port = 2222, .jumps = QStringList()});
         QTest::newRow("jumps") << SessionTarget(SshTarget{.host = u"host"_s, .jumps = QStringList{u"one"_s, u"dev@two:2200"_s}});
         QTest::newRow("Telnet") << SessionTarget(TelnetTarget{u"switch.example"_s, 2323});
+        QTest::newRow("raw") << SessionTarget(RawTarget{u"device.example"_s, 4001});
         QTest::newRow("serial") << SessionTarget(SerialTarget{.port = u"COM12"_s, .baudRate = 74880, .dataBits = 7, .parity = SerialTarget::Parity::Odd,
                                                              .stopBits = SerialTarget::StopBits::OneAndHalf, .flowControl = SerialTarget::FlowControl::Software});
     }
@@ -43,6 +44,13 @@ private slots:
         const AppSessionStore reopened(directory_->path());
         QCOMPARE(reopened.sessions()[id].name, u"New"_s);
         QVERIFY(reopened.sessions()[id].target == target);
+    }
+
+    void rawNeedsAPort()
+    {
+        QVERIFY(write(u"items/c.json"_s, R"({"name": "C", "kind": "raw", "host": "c.example"})"));
+        QTRY_COMPARE(store_->problems().keys(), QStringList(path(u"items/c.json"_s)));
+        QVERIFY(!store_->sessions().contains(u"c"_s));
     }
 
     void aBrokenFileIsNamedAndHarmsNoOther()
