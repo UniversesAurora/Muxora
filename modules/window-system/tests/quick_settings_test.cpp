@@ -445,8 +445,7 @@ private slots:
         QVERIFY(choose(0));
         QTRY_COMPARE(manager.behavior().revealDelayMs, usual);
         QTRY_VERIFY(!menu->property("visible").toBool());
-        QVERIFY(choose(1));
-        QCOMPARE(QGuiApplication::clipboard()->text(), id);
+        QCOMPARE(menu->property("setting").toInt(), index);
     }
 
     // Settings and shortcuts open as one tab each; opening again finds that

@@ -341,7 +341,7 @@ FocusScope {
         property int setting: -1
         function openFor(setting: int) {
             menu.setting = setting
-            reset.enabled = !root.page.isDefault(setting)
+            reset.enabled = root.page.editable[setting] && !root.page.isDefault(setting)
             popup()
         }
         MenuItem {
