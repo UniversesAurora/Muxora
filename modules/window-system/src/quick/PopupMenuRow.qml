@@ -25,8 +25,10 @@ Ui.MenuItem {
     implicitWidth: !shown ? 0 : entry.literal ? Math.min(Math.max(naturalWidth, 220 * Ui.GlassTheme.unit), 420 * Ui.GlassTheme.unit) : naturalWidth
     implicitHeight: shown ? 24 * Ui.GlassTheme.unit : 0
     endRoom: actions.length * 24 * Ui.GlassTheme.unit
-    hoverEnabled: true
-    onTriggered: if (entry) entry.activate()
+    onTriggered: {
+        if (subMenu) session.prepareSubmenu(subMenu) // An access key opens it without pointing at it.
+        if (entry) entry.activate()
+    }
 
     Repeater {
         model: control.actions
@@ -36,7 +38,7 @@ Ui.MenuItem {
             objectName: modelData.id
             x: control.width - (control.actions.length - index) * 24 * Ui.GlassTheme.unit - 4 * Ui.GlassTheme.unit
             y: (control.height - height) / 2
-            visible: !modelData.hoverOnly || control.lit || control.hovered
+            visible: !modelData.hoverOnly || control.lit
             icon.name: modelData.iconName
             size: 12 * Ui.GlassTheme.unit
             tip: modelData.tooltip
@@ -45,7 +47,7 @@ Ui.MenuItem {
         }
     }
     Loader {
-        active: control.hovered && (control.entry?.tooltip ?? "") !== ""
+        active: control.lit && (control.entry?.tooltip ?? "") !== ""
         sourceComponent: Ui.ToolTip {
             parent: control
             popupType: Ui.ToolTip.Window

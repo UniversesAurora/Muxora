@@ -208,9 +208,10 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(button, "click"));
         QTRY_VERIFY(popup(&window));
         auto* first = popup(&window);
+        QVERIFY(!entry("deep"));
+        QTest::keyClick(first, Qt::Key_Down);
         QVERIFY(entry("deep"));
         QVERIFY(!entry("new-leaf"));
-        QTest::keyClick(first, Qt::Key_Down);
         QTest::keyClick(first, Qt::Key_Right);
         QTRY_VERIFY(popup(first));
         auto* second = popup(first);

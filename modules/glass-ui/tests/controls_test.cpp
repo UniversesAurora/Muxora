@@ -32,6 +32,8 @@ private slots:
     void popUpButtonStaysOpenAfterAClick();
     void popUpListStaysWhereItIsWhenAnotherIsChosen();
     void menuLightsNothingWhereNothingCanBeChosen();
+    void submenuStaysWhileThePointerHeadsForIt();
+    void clickThatClosesAMenuGoesNowhereElse();
     void menuInItsOwnWindowLeavesTheFocusWhereItWas();
     void keysPassOverHiddenMenuItems();
     void menuItemIsTriggeredOnce();
@@ -329,8 +331,8 @@ void ControlsTest::menuLightsNothingWhereNothingCanBeChosen()
         Menu {
             objectName: "menu"
             backdrop: back
-            MenuItem { objectName: "copy"; text: "Copy"; hoverEnabled: true }
-            MenuItem { objectName: "paste"; text: "Paste"; enabled: false; hoverEnabled: true }
+            MenuItem { objectName: "copy"; text: "Copy" }
+            MenuItem { objectName: "paste"; text: "Paste"; enabled: false }
         })");
     auto* menu = object("menu");
     QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 50), Q_ARG(qreal, 50));
@@ -344,6 +346,77 @@ void ControlsTest::menuLightsNothingWhereNothingCanBeChosen()
     QTRY_COMPARE(menu->property("currentIndex").toInt(), 0);
     move({450, 390});
     QTRY_COMPARE(menu->property("currentIndex").toInt(), -1);
+}
+
+void ControlsTest::submenuStaysWhileThePointerHeadsForIt()
+{
+    load(R"(
+        GlassBackdrop { id: back; anchors.fill: parent }
+        Menu {
+            objectName: "menu"
+            backdrop: back
+            Menu {
+                objectName: "tall"; title: "Tall"; backdrop: back
+                Repeater { model: 8; MenuItem { text: "Row" } }
+            }
+            Menu { objectName: "other"; title: "Other"; backdrop: back; MenuItem { text: "Row" } }
+            MenuItem { text: "Plain" }
+        })");
+    auto* menu = object("menu");
+    const auto current = [&] { return menu->property("currentIndex").toInt(); };
+    const auto open = [&](const char* name) { return object(name)->property("visible").toBool(); };
+    QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 20), Q_ARG(qreal, 20));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    auto* rows = view_->contentItem();
+    auto* tall = showing(rows, "Tall");
+    auto* other = showing(rows, "Other");
+    auto* plain = showing(rows, "Plain");
+    QVERIFY(tall && other && plain);
+
+    // A click opens it as well, and is no choice that would leave it lit.
+    move(at(tall, 0.2));
+    click(at(tall, 0.3));
+    QTRY_VERIFY(object("tall")->property("opened").toBool());
+
+    // Slantwise to the submenu over the next item.
+    move(at(tall, 0.3));
+    move(at(other, 0.8));
+    QCOMPARE(current(), 0);
+    QVERIFY(open("tall"));
+    // Where the pointer stays, it was meant.
+    QTRY_COMPARE(current(), 1);
+    QVERIFY(!open("tall"));
+    QTRY_VERIFY(open("other"));
+
+    // Straight to another item.
+    move(at(other, 0.3));
+    move(at(plain, 0.3));
+    QCOMPARE(current(), 2);
+    QVERIFY(!open("other"));
+    for (auto* row : {tall, other, plain}) {
+        QVariant lit;
+        for (auto* up = row; up && !lit.isValid(); up = up->parentItem())
+            lit = up->property("lit");
+        QCOMPARE(lit.toBool(), row == plain);
+    }
+}
+
+void ControlsTest::clickThatClosesAMenuGoesNowhereElse()
+{
+    load(R"(
+        property int presses: 0
+        GlassBackdrop { id: back; anchors.fill: parent }
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: ++page.presses }
+        Menu { objectName: "menu"; backdrop: back; MenuItem { text: "Only" } })");
+    auto* menu = object("menu");
+    for (const auto button : {Qt::LeftButton, Qt::RightButton}) {
+        QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 20), Q_ARG(qreal, 20));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::mouseClick(view_.get(), button, {}, {450, 390});
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(view_->rootObject()->property("presses").toInt(), 0);
+    }
 }
 
 // Qt takes the focus of a menu's item from the window that the menu belongs to.

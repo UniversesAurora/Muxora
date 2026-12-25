@@ -56,6 +56,7 @@ set(controls
     src/controls/MenuFade.qml
     src/controls/MenuItem.qml
     src/controls/MenuList.qml
+    src/controls/MenuPointer.qml
     src/controls/MenuRow.qml
     src/controls/MenuSeparator.qml
     src/controls/NumberField.qml

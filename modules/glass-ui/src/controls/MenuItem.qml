@@ -31,7 +31,8 @@ T.MenuItem {
     implicitHeight: visible ? 24 * GlassTheme.unit : 0
     height: implicitHeight
     padding: 0
-    onTriggered: if (menu instanceof Menu) menu.chosen = control
+    hoverEnabled: false // The menu itself follows the pointer.
+    onTriggered: if (menu instanceof Menu && !subMenu) menu.chosen = control
     // The keys only pass over what is disabled.
     Binding {
         target: control

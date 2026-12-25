@@ -12,8 +12,6 @@ Ui.Menu {
     title: entry ? entry.title : ""
     enabled: !entry || (entry.enabled && entry.visible)
     popupType: T.Popup.Window
-    modal: true // the click that closes it goes nowhere else
-    dim: false
     cascade: true
     delegate: PopupMenuRow {
         session: control.session
@@ -26,10 +24,13 @@ Ui.Menu {
     // using this popup after aboutToShow returns, so query after it unwinds.
     onAboutToShow: {
         showing = true
-        // Qt measures and selects a submenu before opening it. Prepare its
-        // rows one level ahead, using the retained description only.
-        session.prepareSubmenus(control)
         if (entry) session.requestCatalogRefresh()
+    }
+    // Qt measures and selects a submenu before opening it. Its rows are made
+    // once it may come to that, as all of them together would hold up a menu.
+    onCurrentIndexChanged: {
+        const submenu = itemAt(currentIndex)?.subMenu
+        if (submenu) session.prepareSubmenu(submenu)
     }
     function insertBranch(index: int, child: QtObject): Item {
         insertMenu(index, child as PopupMenuNode)

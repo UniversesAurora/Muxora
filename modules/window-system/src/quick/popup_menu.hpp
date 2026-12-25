@@ -112,7 +112,7 @@ public:
     void activateAction(const MenuItemDescription& item, const QString& action);
     void setRefreshHandler(std::function<QVector<MenuItemDescription>()> handler);
     Q_INVOKABLE void finished();
-    Q_INVOKABLE void prepareSubmenus(QObject* menu);
+    Q_INVOKABLE void prepareSubmenu(QObject* submenu);
 public slots:
     void requestRefresh();
     void requestCatalogRefresh();
@@ -138,7 +138,7 @@ private:
         bool childrenPrepared = false;
     };
     QObject* buildMenu(MenuEntry* entry, QObject* parent);
-    void prepareChildren(QVector<Row>& rows);
+    void prepare(Row& row);
     Row createRow(QObject* menu, const MenuItemDescription& item, int index, bool menuBar);
     void syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuItemDescription>& items, bool menuBar = false);
     void removeRow(QObject* menu, const Row& row);

@@ -295,29 +295,27 @@ void PopupMenu::syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuIt
                 break;
             }
     }
-    if (menuBar || menu->property("visible").toBool()) prepareChildren(rows);
+    if (menuBar)
+        for (auto& row : rows) prepare(row);
 }
 
-void PopupMenu::prepareChildren(QVector<Row>& rows)
+void PopupMenu::prepare(Row& row)
 {
-    for (auto& row : rows) {
-        if (!row.submenu || row.childrenPrepared) continue;
-        row.childrenPrepared = true;
-        syncMenu(row.submenu, row.children, row.entry->childDescriptions());
-    }
+    if (!row.submenu || row.childrenPrepared) return;
+    row.childrenPrepared = true;
+    syncMenu(row.submenu, row.children, row.entry->childDescriptions());
 }
 
-void PopupMenu::prepareSubmenus(QObject* menu)
+void PopupMenu::prepareSubmenu(QObject* submenu)
 {
-    if (menu == menu_.get()) { prepareChildren(rows_); return; }
-    const auto prepare = [&](auto&& visit, QVector<Row>& rows) -> bool {
+    const auto find = [&](auto&& visit, QVector<Row>& rows) -> bool {
         for (auto& row : rows) {
-            if (row.submenu == menu) { prepareChildren(row.children); return true; }
+            if (row.submenu == submenu) { prepare(row); return true; }
             if (visit(visit, row.children)) return true;
         }
         return false;
     };
-    prepare(prepare, rows_);
+    find(find, rows_);
 }
 
 void PopupMenu::watchWindow(QObject* menu, QQuickItem* content)

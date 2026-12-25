@@ -8,8 +8,9 @@ ListView {
     // Not while the menu goes away: it must not take another click then.
     required property bool open
     property real titleColumn: 11 * GlassTheme.unit
-    // The pointer went to where nothing can be chosen.
-    signal hoveredNothing()
+    // Where the pointer is, in the window, and the item that can be chosen there.
+    signal pointed(row: Item, at: point)
+    signal unpointed()
 
     implicitHeight: contentHeight
     interactive: contentHeight > height
@@ -17,9 +18,10 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     HoverHandler {
         function check() {
+            if (!hovered) { root.unpointed(); return }
             const at = root.contentItem.mapFromItem(root, point.position)
-            const row = hovered ? root.itemAt(at.x, at.y) : null
-            if (!row?.enabled || row instanceof T.MenuSeparator) root.hoveredNothing()
+            const row = root.itemAt(at.x, at.y)
+            root.pointed(row?.enabled && !(row instanceof T.MenuSeparator) ? row : null, point.scenePosition)
         }
         onHoveredChanged: check()
         onPointChanged: check()

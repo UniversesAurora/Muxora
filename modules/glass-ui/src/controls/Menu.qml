@@ -9,6 +9,8 @@ T.Menu {
     // of its own, whose glass lies over whatever is behind.
     property BackdropItem backdrop
     popupType: backdrop ? T.Popup.Item : T.Popup.Window
+    modal: true // The click that closes it goes nowhere else.
+    dim: false
     // The titles leave room for a check mark once an item can have one.
     readonly property bool checkColumn: {
         for (let index = 0; index < count; ++index)
@@ -42,9 +44,26 @@ T.Menu {
         const item = itemAt(currentIndex)
         if (item) item.focus = false
     }
+    function choose(item: Item) {
+        for (let index = 0; index < count; ++index)
+            if (itemAt(index) === item) ControlValue.set(control, "currentIndex", index)
+    }
     function clearCurrent() {
         releaseCurrent()
         ControlValue.set(control, "currentIndex", -1)
+    }
+
+    // Makes way for the submenu of another item.
+    property bool replaced: false
+    function makeWay() {
+        const inner = itemAt(currentIndex)?.subMenu as Menu
+        if (inner?.visible) inner.makeWay()
+        replaced = true
+        close()
+    }
+    MenuPointer {
+        id: pointer
+        menu: control
     }
 
     font: GlassTheme.fontOf(GlassTheme.Regular)
@@ -61,14 +80,16 @@ T.Menu {
     onAboutToShow: {
         if (chosen) chosen.blinking = false // it was still going away
         chosen = null
+        replaced = false
+        pointer.reset()
     }
     onAboutToHide: releaseCurrent() // Qt clears it once the menu is hidden.
 
     contentItem: MenuList {
         id: list
         open: control.opened
-        // An open submenu keeps its item lit while the pointer is in there.
-        onHoveredNothing: if (!control.itemAt(control.currentIndex)?.subMenu?.visible) control.clearCurrent()
+        onPointed: (row, at) => pointer.move(row, at)
+        onUnpointed: pointer.leave()
         titleColumn: (control.checkColumn ? 25 : 11) * GlassTheme.unit
         opacity: panel.ready ? 1 : 0
         implicitWidth: {
@@ -98,7 +119,11 @@ T.Menu {
         popup: control
     }
 
-    // Menus are there at once and only fade away.
+    // Menus are there at once and only fade away, unless another takes over.
     enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
-    exit: MenuFade { chosen: control.chosen }
+    exit: replaced ? null : fade
+    MenuFade {
+        id: fade
+        chosen: control.chosen
+    }
 }
