@@ -20,7 +20,6 @@ FocusScope {
             id: search
             objectName: "SessionsFilter"
             width: bar.width - actions.width - 36 * root.unit
-            implicitHeight: 36 * root.unit
             placeholderText: qsTranslate("Muxora", "Search for a name or an address…")
             onTextChanged: root.sessions.filter = text
             Keys.onDownPressed: list.forceActiveFocus(Qt.TabFocusReason)

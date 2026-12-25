@@ -6,6 +6,7 @@ import GlassUi
 // Backspace or its button.
 KeySequenceCapture {
     id: control
+    property BackdropItem backdrop
     property real cornerRadius: GlassTheme.fieldRadiusOf(GlassTheme.Regular)
     readonly property real unit: GlassTheme.unit
     implicitWidth: 160 * unit
@@ -22,6 +23,7 @@ KeySequenceCapture {
         anchors.fill: parent
         field: control
         cornerRadius: control.cornerRadius
+        backdrop: control.backdrop
     }
     Label {
         x: 7 * control.unit

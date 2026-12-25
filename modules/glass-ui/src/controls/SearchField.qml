@@ -2,10 +2,12 @@
 import QtQuick
 import GlassUi
 
-// A text field with a magnifier that clears itself with Escape.
+// A text field with a magnifier that clears itself with Escape. In a toolbar it
+// is of glass and as high as the groups of buttons.
 TextField {
     id: control
-    implicitHeight: 28 * GlassTheme.unit
+    backdrop: (parent?.parent as Toolbar)?.ground ?? null
+    implicitHeight: (backdrop ? 36 : 28) * GlassTheme.unit
     cornerRadius: height / 2
     leftPadding: 28 * GlassTheme.unit
     rightPadding: button.visible ? 26 * GlassTheme.unit : 10 * GlassTheme.unit

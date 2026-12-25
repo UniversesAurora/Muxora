@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 T.TextField {
     id: control
     property int controlSize: GlassTheme.Regular
+    property BackdropItem backdrop
     property real cornerRadius: Math.min(height / 2, GlassTheme.fieldRadiusOf(controlSize))
 
     font: GlassTheme.fontOf(controlSize)
@@ -24,6 +26,7 @@ T.TextField {
     background: FieldFrame {
         field: control
         cornerRadius: control.cornerRadius
+        backdrop: control.backdrop
     }
     TextPointer { editor: control }
     Text {

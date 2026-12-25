@@ -162,9 +162,10 @@ FocusScope {
             Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(110 * root.unit, Math.min(200 * root.unit, content.width - 320 * root.unit))
-                height: 28 * root.unit
+                height: search.implicitHeight
                 SearchField {
                     id: search
+                    backdrop: bar.ground
                     objectName: "ShortcutSearch"
                     anchors.fill: parent
                     visible: !recording.checked
@@ -182,6 +183,7 @@ FocusScope {
                     objectName: "ShortcutSearchCapture"
                     anchors.fill: parent
                     visible: recording.checked
+                    backdrop: bar.ground
                     cornerRadius: height / 2
                     Accessible.name: qsTranslate("WindowSystem", "Search by Typing the Keys")
                     onEdited: search.text = sequence ? '"' + displayText + '"' : ""

@@ -117,7 +117,6 @@ FocusScope {
             id: filter
             objectName: "FilesFilter"
             visible: !view.narrow || view.searching
-            implicitHeight: 36 * view.unit
             width: view.narrow ? view.width - way.width - 32 * view.unit : Math.min(200, 100 + (view.width / view.unit - 480) / 2) * view.unit
             placeholderText: qsTranslate("Muxora", "Filter")
             function follow() {
