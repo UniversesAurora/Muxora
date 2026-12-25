@@ -2450,6 +2450,14 @@ This ends these programs.</translation>
         <translation>This file could not be read: %1</translation>
     </message>
     <message>
+        <source>There is no serial port %1.</source>
+        <translation>There is no serial port %1.</translation>
+    </message>
+    <message>
+        <source>Another program is using the serial port %1.</source>
+        <translation>Another program is using the serial port %1.</translation>
+    </message>
+    <message>
         <source>Connecting to %1…</source>
         <translation>Connecting to %1…</translation>
     </message>

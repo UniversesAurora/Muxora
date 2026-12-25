@@ -1,0 +1,25 @@
+# Terminals at the other end of a plain connection.
+find_package(Qt6 REQUIRED COMPONENTS Network SerialPort)
+add_library(MuxoraDevices STATIC device_transport.cpp device_transport.hpp serial_transport.cpp serial_transport.hpp telnet_protocol.cpp telnet_protocol.hpp
+    telnet_transport.cpp telnet_transport.hpp)
+target_compile_features(MuxoraDevices PUBLIC cxx_std_20)
+target_include_directories(MuxoraDevices PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(MuxoraDevices PUBLIC TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon Qt6::Network Qt6::SerialPort)
+
+if(MSVC)
+    target_compile_options(MuxoraDevices PRIVATE /W4 /permissive- /utf-8)
+endif()
+
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    foreach(name serial-transport telnet-protocol telnet-transport)
+        string(REPLACE - _ file ${name})
+        qt_add_executable(muxora-${name}-test tests/${file}_test.cpp)
+        target_link_libraries(muxora-${name}-test PRIVATE MuxoraDevices Qt6::Network Qt6::Test WindowSystemTestEnvironment)
+        set_target_properties(muxora-${name}-test PROPERTIES AUTOMOC ON)
+        target_compile_options(muxora-${name}-test PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+        muxora_deploy_terminal(muxora-${name}-test)
+        add_test(NAME muxora.${name} COMMAND muxora-${name}-test -o ${CMAKE_CURRENT_BINARY_DIR}/${name}-results.txt,txt)
+        set_tests_properties(muxora.${name} PROPERTIES LABELS model)
+    endforeach()
+endif()

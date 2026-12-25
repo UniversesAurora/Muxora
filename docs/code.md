@@ -107,6 +107,7 @@
 | `src/app/`、`src/workspace_host/` | 应用入口；内容接入 |
 | `src/terminal/` | 终端内容，以及终端另一头的连接要实现的接口 `TerminalTransport` |
 | `src/ssh/` | 和服务器的连接：读懂 OpenSSH 配置、登录、跳板、远端 Shell |
+| `src/devices/` | 不经过 SSH 的连接：Telnet 和串口 |
 | `src/keys/` | Muxora 保管的私钥：读写、加密存放 |
 | `src/agent/` | 把保管的私钥借给别的程序的 SSH 代理，单独一个进程 |
 | `src/sessions/` | 会话从哪里来，例如 OpenSSH 配置里的主机 |

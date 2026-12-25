@@ -1,0 +1,149 @@
+#include "devices/telnet_transport.hpp"
+
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QtTest>
+#include <mutex>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+
+namespace {
+
+// The user's side. The callbacks come on another thread.
+class Client {
+public:
+    explicit Client(int port)
+    {
+        TerminalTransport::Callbacks callbacks;
+        callbacks.received = [this](QByteArrayView bytes) {
+            const std::lock_guard lock(mutex_);
+            output_ += bytes;
+        };
+        callbacks.ended = [this](const TransportEnd& end) {
+            const std::lock_guard lock(mutex_);
+            end_ = end;
+        };
+        transport = openTelnet({u"127.0.0.1"_s, port}, "xterm-256color", {80, 24, 8, 16}, std::move(callbacks));
+    }
+
+    [[nodiscard]] QByteArray output()
+    {
+        const std::lock_guard lock(mutex_);
+        return output_;
+    }
+    [[nodiscard]] std::optional<TransportEnd> end()
+    {
+        const std::lock_guard lock(mutex_);
+        return end_;
+    }
+
+private:
+    std::mutex mutex_;
+    QByteArray output_;
+    std::optional<TransportEnd> end_;
+
+public:
+    std::unique_ptr<TerminalTransport> transport; // Ends before what it calls.
+};
+
+} // namespace
+
+class TelnetTransportTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        server_ = std::make_unique<QTcpServer>();
+        QVERIFY(server_->listen(QHostAddress::LocalHost));
+    }
+
+    void talksToServer()
+    {
+        Client client(server_->serverPort());
+        client.transport->write("early\r");
+        QTcpSocket* server = accepted();
+        QVERIFY(server);
+        QTRY_COMPARE(server->peek(100), QByteArray("early\r\n"));
+        server->readAll();
+        server->write("\xff\xfb\x01hello"); // It shows what it gets.
+        QTRY_VERIFY(client.output().endsWith("hello"));
+        client.transport->write("x");
+        QTRY_COMPARE(server->peek(100), QByteArray("\xff\xfd\x01x"));
+    }
+
+    void showsLastOutputBeforeEnd()
+    {
+        Client client(server_->serverPort());
+        QTcpSocket* server = accepted();
+        QVERIFY(server);
+        const QByteArray much(1024 * 1024, 'x');
+        server->write(much + "bye");
+        server->disconnectFromHost();
+        QTRY_VERIFY(client.end());
+        QCOMPARE(client.output().size(), much.size() + 3);
+        QVERIFY(!client.end()->failed()); // Logging out is no error.
+    }
+
+    void tellsLostConnection()
+    {
+        Client client(server_->serverPort());
+        QTcpSocket* server = accepted();
+        QVERIFY(server);
+        // The system resets a connection that is closed with something unread.
+        server->setReadBufferSize(1);
+        client.transport->write("unread\r");
+        QTRY_VERIFY(server->bytesAvailable());
+        server->abort();
+        QTRY_VERIFY(client.end());
+        QCOMPARE(client.end()->network, TransportEnd::Network::Lost);
+    }
+
+    void tellsUnreachableServer()
+    {
+        const int port = server_->serverPort();
+        server_->close();
+        Client client(port);
+        QTRY_VERIFY_WITH_TIMEOUT(client.end(), 20000);
+        QCOMPARE(client.end()->network, TransportEnd::Network::Unreachable);
+        QVERIFY(client.end()->error.contains(u"127.0.0.1"_s));
+    }
+
+    void leavesOutputWithServerWhileHeld()
+    {
+        Client client(server_->serverPort());
+        QTcpSocket* server = accepted();
+        QVERIFY(server);
+        server->write("a");
+        QTRY_COMPARE(client.output(), QByteArray("a"));
+        client.transport->hold(true);
+        server->write(QByteArray(1024 * 1024, 'b'));
+        QTest::qWait(100);
+        QCOMPARE(client.output(), QByteArray("a"));
+        client.transport->hold(false);
+        QTRY_COMPARE(client.output().size(), 1024 * 1024 + 1);
+    }
+
+    void closes()
+    {
+        Client client(server_->serverPort());
+        QTcpSocket* server = accepted();
+        QVERIFY(server);
+        client.transport->close();
+        QTRY_VERIFY(client.end());
+        QTRY_COMPARE(server->state(), QAbstractSocket::UnconnectedState);
+    }
+
+private:
+    QTcpSocket* accepted()
+    {
+        const bool waiting = server_->hasPendingConnections() || server_->waitForNewConnection(10000);
+        return waiting ? server_->nextPendingConnection() : nullptr;
+    }
+
+    std::unique_ptr<QTcpServer> server_;
+};
+
+QTEST_GUILESS_MAIN(TelnetTransportTest)
+#include "telnet_transport_test.moc"

@@ -2446,6 +2446,14 @@ This ends these programs.</source>
         <translation>这个文件读不出来：%1</translation>
     </message>
     <message>
+        <source>There is no serial port %1.</source>
+        <translation>没有串口 %1。</translation>
+    </message>
+    <message>
+        <source>Another program is using the serial port %1.</source>
+        <translation>串口 %1 正被别的程序占用。</translation>
+    </message>
+    <message>
         <source>Connecting to %1…</source>
         <translation>正在连接 %1…</translation>
     </message>

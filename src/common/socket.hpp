@@ -80,6 +80,12 @@ void endWriting(Socket::Handle socket);
 // Whoever waits for it, on any thread, sees that it is over.
 void endSocket(Socket::Handle socket);
 
+// A second handle of the same socket, which goes on until both are closed.
+[[nodiscard]] Socket sameSocket(Socket::Handle socket);
+// Whether the connection broke, and was not ended by one of both sides. To be
+// asked once there is nothing more to read.
+[[nodiscard]] bool isBroken(Socket::Handle socket);
+
 // Whether the other side has ended its direction, even if there is still
 // something to read.
 [[nodiscard]] bool endedByOther(Socket::Handle socket);

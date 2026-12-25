@@ -2,7 +2,7 @@
 
 ## 工具链
 
-需要 PowerShell 7、Python 3.10 以上、Git，Visual Studio 2022 的 C++ 桌面开发工作负载，以及 Qt 6.12 的 MSVC 2022 64-bit 套件。Qt 用 Qt Online Installer 装在仓库外，安装时勾选 Qt 6.12 下的 MSVC 2022 64-bit、Additional Libraries 下的 Qt Shader Tools，以及 Build Tools 下的 CMake（3.25 以上）和 Ninja：脚本只用 Qt 目录里的 `Tools/CMake_64` 和 `Tools/Ninja`。
+需要 PowerShell 7、Python 3.10 以上、Git，Visual Studio 2022 的 C++ 桌面开发工作负载，以及 Qt 6.12 的 MSVC 2022 64-bit 套件。Qt 用 Qt Online Installer 装在仓库外，安装时勾选 Qt 6.12 下的 MSVC 2022 64-bit、Additional Libraries 下的 Qt Shader Tools 和 Qt Serial Port，以及 Build Tools 下的 CMake（3.25 以上）和 Ninja：脚本只用 Qt 目录里的 `Tools/CMake_64` 和 `Tools/Ninja`。
 
 新电脑第一次构建时用 `-QtRoot` 指到套件目录，以后不用再写：
 

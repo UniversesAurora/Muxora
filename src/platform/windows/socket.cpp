@@ -281,6 +281,20 @@ void endSocket(Socket::Handle socket)
     shutdown(socket, SD_BOTH);
 }
 
+Socket sameSocket(Socket::Handle socket)
+{
+    WSAPROTOCOL_INFOW info;
+    if (WSADuplicateSocketW(socket, GetCurrentProcessId(), &info) != 0)
+        return {};
+    return Socket(WSASocketW(info.iAddressFamily, info.iSocketType, info.iProtocol, &info, 0, WSA_FLAG_OVERLAPPED));
+}
+
+bool isBroken(Socket::Handle socket)
+{
+    char byte;
+    return recv(socket, &byte, 1, MSG_PEEK) < 0 && WSAGetLastError() != WSAEWOULDBLOCK;
+}
+
 bool endedByOther(Socket::Handle socket)
 {
     WSAPOLLFD state{socket, POLLRDNORM, 0};
