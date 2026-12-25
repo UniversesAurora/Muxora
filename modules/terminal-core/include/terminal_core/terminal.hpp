@@ -101,6 +101,9 @@ struct Events {
     // The program wants to replace the clipboard (OSC 52). Returns whether
     // that is allowed. Programs can never read the clipboard.
     std::function<bool(const QString& text)> clipboardWrite;
+    // An OSC that terminals do not know, from its number on: for what somebody
+    // has agreed on with a program.
+    std::function<void(const QString& content)> unknownCommand;
 };
 
 // Follows what the program writes, for example to keep it in a file. Called

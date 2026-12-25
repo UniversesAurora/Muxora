@@ -103,6 +103,7 @@ int main(int argc, char* argv[])
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &sessions, &muxora::SessionRestore::follow); // Below what was there before.
     QObject::connect(&ssh, &muxora::SshSetup::loginWaits, &sessions, &muxora::SessionRestore::loginWaits);
     muxora::FilesSetup files(windows, workspace, ssh, qml, stateRoot);
+    QObject::connect(&terminals, &muxora::TerminalSetup::transferRequested, &files, &muxora::FilesSetup::copyHere);
     workspace.setContentFactory([&terminals, &ssh, &files, placeholder = muxora::quickPlaceholderFactory(windows, qml)](
         const window_system::TabOptions& tab, window_system::PaneId pane) {
         if (auto* terminal = terminals.create(tab, pane)) return terminal;

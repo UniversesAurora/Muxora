@@ -9,7 +9,7 @@ add_library(MuxoraTerminal STATIC
     shell_integration/unix_shell.cpp shell_integration/unix_shell.hpp)
 qt_add_resources(MuxoraTerminal muxora_unix_shell PREFIX "/muxora/shell_integration" BASE shell_integration
     FILES shell_integration/start.sh shell_integration/remote.sh shell_integration/remote_command.sh
-        shell_integration/bashrc shell_integration/zshenv)
+        shell_integration/bashrc shell_integration/zshenv shell_integration/transfer)
 qt_add_resources(MuxoraTerminal muxora_color_schemes PREFIX "/muxora" FILES color_schemes.json)
 if(WIN32)
     target_sources(MuxoraTerminal PRIVATE

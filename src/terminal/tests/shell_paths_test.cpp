@@ -49,7 +49,7 @@ private slots:
         QTest::newRow("wsl whole drive") << wsl << u"/mnt/d"_s << u"D:\\"_s;
         QTest::newRow("wsl not a drive") << wsl << u"/mnt/data/a"_s << u"\\\\wsl.localhost\\My-Linux\\mnt\\data\\a"_s;
         QTest::newRow("wsl as windows") << wsl << u"\\\\wsl.localhost\\My-Linux\\srv"_s << u"\\\\wsl.localhost\\My-Linux\\srv"_s;
-        QTest::newRow("wsl backslash") << wsl << u"/home/a\\b"_s << QString();
+        QTest::newRow("wsl names that Windows cannot have") << wsl << u"/home/a\\b:c"_s << u"\\\\wsl.localhost\\My-Linux\\home\\a\uf05cb\uf03ac"_s;
         QTest::newRow("wsl, long option") << u"wsl.exe --user u --distribution Arch"_s << u"/srv"_s << u"\\\\wsl.localhost\\Arch\\srv"_s;
         QTest::newRow("wsl by id") << u"wsl.exe --distribution-id {1}"_s << u"/srv"_s << u"\\\\wsl.localhost\\Debian\\srv"_s;
         QTest::newRow("wsl command with options") << u"wsl.exe -- ssh -d x"_s << u"/srv"_s << u"\\\\wsl.localhost\\Debian\\srv"_s;

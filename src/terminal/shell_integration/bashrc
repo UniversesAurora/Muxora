@@ -4,6 +4,7 @@ unset ENV
 set +o posix
 shopt -u inherit_errexit 2>/dev/null
 HISTFILE=~/.bash_history
+@transfer@
 [ ! -r /etc/profile ] || . /etc/profile
 for muxora_file in ~/.bash_profile ~/.bash_login ~/.profile; do
     if [ -r "$muxora_file" ]; then

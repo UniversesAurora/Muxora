@@ -27,6 +27,9 @@ public:
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
     [[nodiscard]] TransferQueue& transfers() { return transfers_; }
 
+    // Those of this computer, as Windows names them.
+    void copyHere(const QStringList& files, const QString& folder, bool keepBoth);
+
     // For the end of the program. Transfers can go on after the next start.
     void stop();
 

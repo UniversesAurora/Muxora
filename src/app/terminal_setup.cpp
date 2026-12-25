@@ -81,7 +81,7 @@ DWORD attributesOf(const QString& path)
     return attributes == INVALID_FILE_ATTRIBUTES ? 0 : attributes;
 }
 
-LocalProgram programFor(const TerminalProfile& profile, const QString& directory, bool integrated)
+LocalProgram programFor(const TerminalProfile& profile, const QString& directory, bool integrated, const QString& transferKey)
 {
     LocalProgram program{profile.commandLine, QDir::homePath()};
     const ShellPaths paths(profile.commandLine, SystemProbe());
@@ -102,7 +102,7 @@ LocalProgram programFor(const TerminalProfile& profile, const QString& directory
     QStringList shared = program.environment.value(u"WSLENV"_s).split(u':', Qt::SkipEmptyParts);
     shared << u"TERM_PROGRAM"_s << u"COLORTERM"_s;
     program.environment.insert(u"WSLENV"_s, shared.join(u':'));
-    prepareShell(program, directory, integrated);
+    prepareShell(program, directory, integrated, transferKey);
     return program;
 }
 
@@ -448,7 +448,7 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
             *error = QCoreApplication::translate("Muxora", "This shell is not installed any more.");
             return nullptr;
         }
-        LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integratesShells(profile->settings));
+        LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integratesShells(profile->settings), transferKey_);
         for (const QString& variable : environment_ ? environment_() : QStringList())
             program.environment.insert(variable.section(u'=', 0, 0), variable.section(u'=', 1));
         auto transport = ConptyTransport::start(program, size, std::move(callbacks), error);
@@ -470,6 +470,28 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
             return;
         state.insert(directoryKey, directory);
         windows_.setPaneState(pane, state);
+    });
+    connect(&item->session(), &TerminalSession::unknownCommand, item, [this, id, pane, item](const QString& command) {
+        const auto transfer = ShellTransfer::parse(command, transferKey_);
+        const TerminalProfile* profile = profiles_.find(id);
+        if (!transfer || !profile)
+            return;
+        const ShellPaths paths(profile->commandLine, SystemProbe());
+        QStringList there;
+        for (const QString& path : transfer->paths)
+            there << paths.toWindows(path);
+        if (transfer->toUser) {
+            askForReceiveFolder(pane, item, profile->name, profile->settings, [this, there](const QString& folder) {
+                if (!folder.isEmpty())
+                    emit transferRequested(there, folder, true);
+            });
+        } else {
+            chooseFiles(QCoreApplication::translate("Muxora", "Files to send to %1").arg(profile->name), workspace_.window(windowOf(pane)), item,
+                        [this, folder = there.first()](const QStringList& chosen) {
+                            if (!chosen.isEmpty())
+                                emit transferRequested(chosen, folder, false);
+                        });
+        }
     });
     return item;
 }
@@ -535,13 +557,8 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
             tell(QCoreApplication::translate("Muxora", "A trigger could not run the command %1.").arg(trigger.command));
     });
     connect(&item->session(), &TerminalSession::filesOffered, item, [this, item, pane, description](int transfer) {
-        const QString folder = setting("receiveFolder"_L1, description->settings).toString();
-        if (QDir::isAbsolutePath(folder) && QDir(folder).exists()) {
-            item->session().receiveFiles(transfer, folder);
-            return;
-        }
-        chooseFolder(QCoreApplication::translate("Muxora", "Folder for files from %1").arg(description->name), workspace_.window(windowOf(pane)), item,
-                     [item, transfer](const QString& chosen) { item->session().receiveFiles(transfer, chosen); });
+        askForReceiveFolder(pane, item, description->name, description->settings,
+                            [item, transfer](const QString& folder) { item->session().receiveFiles(transfer, folder); });
     });
     connect(&item->session(), &TerminalSession::filesRequested, item, [this, item, pane, description](int transfer) {
         chooseFiles(QCoreApplication::translate("Muxora", "Files to send to %1").arg(description->name), workspace_.window(windowOf(pane)), item,
@@ -575,6 +592,16 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
             [this, pane](const QString& text) { askToPaste(pane, text); });
     connect(item, &TerminalPane::linkActivated, this, [this, pane](const QString& address) { openLink(pane, address); });
     return item;
+}
+
+void TerminalSetup::askForReceiveFolder(PaneId pane, TerminalPane* terminal, const QString& name, const QJsonObject& own,
+                                        std::function<void(const QString& folder)> done)
+{
+    const QString folder = setting("receiveFolder"_L1, own).toString();
+    if (QDir::isAbsolutePath(folder) && QDir(folder).exists())
+        done(folder);
+    else
+        chooseFolder(QCoreApplication::translate("Muxora", "Folder for files from %1").arg(name), workspace_.window(windowOf(pane)), terminal, std::move(done));
 }
 
 QString TerminalSetup::tabTitle(const Description& description, const QString& title, const QString& directory) const

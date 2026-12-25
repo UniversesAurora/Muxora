@@ -112,6 +112,58 @@ private slots:
         QTRY_VERIFY(ended); // Then its directory can be removed.
     }
 
+    // The functions of WSL, which not every computer has, in Git Bash.
+    void namesTheFilesToTransfer()
+    {
+        const auto profiles = detectProfiles(SystemProbe());
+        const auto bash = std::ranges::find(profiles, u"git-bash"_s, &TerminalProfile::id);
+        if (bash == profiles.end())
+            QSKIP("Git Bash is not installed here.");
+        const QTemporaryDir home;
+        const QString file = home.filePath(u"it's; 100% \u4e2d"_s);
+        QFile written(file);
+        QVERIFY(written.open(QIODevice::WriteOnly));
+        written.close();
+
+        LocalProgram program{bash->commandLine, home.path()};
+        program.environment.insert(u"HOME"_s, home.path());
+        prepareShell(program, {}, true);
+        program.environment.insert(u"MUXORA_FILES"_s, u"key"_s);
+        std::mutex mutex;
+        QStringList commands;
+        terminal_core::Events events;
+        events.unknownCommand = [&](const QString& command) {
+            const std::lock_guard lock(mutex);
+            commands << command;
+        };
+        SharedTerminal terminal({}, events);
+        std::atomic<bool> ended = false;
+        TerminalTransport::Callbacks callbacks;
+        callbacks.received = [&](QByteArrayView bytes) { terminal.write(bytes); };
+        callbacks.ended = [&](const TransportEnd&) { ended = true; };
+        QString error;
+        const auto transport = ConptyTransport::start(program, {120, 30, 8, 16}, callbacks, &error);
+        QVERIFY2(transport, qPrintable(error));
+        const ShellPaths paths(bash->commandLine, SystemProbe());
+        // What it asked for last, with paths as Windows names them.
+        const auto asked = [&](bool toUser) {
+            const std::lock_guard lock(mutex);
+            const auto transfer = commands.isEmpty() ? std::nullopt : ShellTransfer::parse(commands.last(), u"key"_s);
+            return transfer && transfer->toUser == toUser ? QFileInfo(paths.toWindows(transfer->paths.value(0))).canonicalFilePath() : QString();
+        };
+        transport->write("sz -b missing it*\r");
+        QTRY_COMPARE_WITH_TIMEOUT(asked(true), QFileInfo(file).canonicalFilePath(), 20000);
+        QVERIFY(terminal.access([](Terminal& shown) {
+            shown.selectAll();
+            return shown.selectedText();
+        }).contains(u"sz: cannot open missing"_s));
+        QVERIFY(!ShellTransfer::parse(commands.last(), u"another"_s));
+        transport->write("rz\r");
+        QTRY_COMPARE(asked(false), QFileInfo(home.path()).canonicalFilePath());
+        transport->close();
+        QTRY_VERIFY(ended); // Then its directory can be removed.
+    }
+
     // With Git Bash as the shell of the account.
     void startsTheShellOfAServer()
     {

@@ -221,6 +221,15 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
     return nullptr;
 }
 
+void FilesSetup::copyHere(const QStringList& files, const QString& folder, bool keepBoth)
+{
+    QList<FilePath> from;
+    for (const QString& file : files)
+        from << LocalFiles::path(file);
+    services_.copy({.source = local_, .target = local_, .from = from, .to = LocalFiles::path(folder),
+                    .whenExists = keepBoth ? WhenExists::KeepBoth : WhenExists::Ask});
+}
+
 QQuickItem* FilesSetup::createComparison(const QVariantMap& state, PaneId pane)
 {
     const auto side = [&](const QString& placeKey, const QString& folderKey) {

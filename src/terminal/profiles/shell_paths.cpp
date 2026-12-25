@@ -105,8 +105,15 @@ QString ShellPaths::fromUnix(const QString& path) const
 {
     if (!distribution_.isEmpty()) {
         const QString drive = fromDrive(path, u"/mnt/"_s);
-        // A backslash in a name there would be a separator here.
-        return !drive.isEmpty() ? drive : path.contains(u'\\') ? QString() : wslShare + distribution_ + path;
+        if (!drive.isEmpty())
+            return drive;
+        // What no name can have here is moved to a private range, as WSL does.
+        QString there = path;
+        for (QChar& c : there) {
+            if (u"\\\"*:<>?|"_s.contains(c))
+                c = QChar(0xF000 + c.unicode());
+        }
+        return wslShare + distribution_ + there;
     }
     if (!root_.isEmpty()) {
         if (path == u"/tmp" || path.startsWith(u"/tmp/"_s))

@@ -1,0 +1,39 @@
+# In WSL, where the console of Windows lets nothing of ZMODEM through. Muxora can
+# reach the files itself, and only needs their names. A command of the user's own
+# with one of these names still comes first, as their files are read after this.
+if [ -n "$MUXORA_FILES" ]; then
+    muxora_files=$MUXORA_FILES
+    unset MUXORA_FILES
+    muxora_transfer() {
+        local kind=$1 file names=
+        shift
+        for file; do
+            # Windows follows no links in there.
+            file=$(readlink -f -- "$file") || return
+            file=${file//\%/%25}
+            names="$names;${file//;/%3B}"
+        done
+        printf '\e]7879;%s;%s%s\e\\' "$muxora_files" "$kind" "$names"
+    }
+    function sz {
+        local file
+        local -a files
+        files=()
+        for file; do
+            case $file in
+            -*) continue ;; # Its options are about the protocol.
+            esac
+            if [ -r "$file" ]; then
+                files+=("$file")
+            else
+                printf 'sz: cannot open %s\n' "$file" >&2
+            fi
+        done
+        if [ ${#files[@]} -eq 0 ]; then
+            echo 'usage: sz file ...' >&2
+            return 2
+        fi
+        muxora_transfer sz "${files[@]}"
+    }
+    function rz { muxora_transfer rz .; }
+fi

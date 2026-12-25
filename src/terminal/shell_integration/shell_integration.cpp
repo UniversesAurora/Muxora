@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QUrl>
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -16,6 +17,7 @@ namespace {
 
 const auto startVariable = u"MUXORA_START"_s;
 const auto directoryVariable = u"MUXORA_DIRECTORY"_s;
+const auto transferVariable = u"MUXORA_FILES"_s;
 // Goes through several programs that each take quotes in their own way, so
 // the script itself is in the variable.
 const auto runStart = uR"( -c "eval \"$MUXORA_START\"")"_s;
@@ -28,7 +30,7 @@ QString powerShellScript()
     return QString::fromUtf8(file.readAll());
 }
 
-void prepareWsl(LocalProgram& program, const QString& directory, bool integrated)
+void prepareWsl(LocalProgram& program, const QString& directory, bool integrated, const QString& transferKey)
 {
     if (directory.isEmpty() && !integrated)
         return;
@@ -37,16 +39,18 @@ void prepareWsl(LocalProgram& program, const QString& directory, bool integrated
     program.commandLine += u" --exec sh"_s + runStart + (integrated ? QString() : u" - plain"_s);
     program.environment.insert(startVariable, unixShellScript());
     program.environment.insert(directoryVariable, directory);
+    if (integrated)
+        program.environment.insert(transferVariable, transferKey);
     // The names of variables that WSL takes over: only on the way there, and
     // one of them as a path.
     QStringList shared = program.environment.value(u"WSLENV"_s).split(u':', Qt::SkipEmptyParts);
-    shared << startVariable + u"/u"_s << directoryVariable + u"/up"_s;
+    shared << startVariable + u"/u"_s << directoryVariable + u"/up"_s << transferVariable + u"/u"_s;
     program.environment.insert(u"WSLENV"_s, shared.join(u':'));
 }
 
 } // namespace
 
-void prepareShell(LocalProgram& program, const QString& directory, bool integrated)
+void prepareShell(LocalProgram& program, const QString& directory, bool integrated, const QString& transferKey)
 {
     const QStringList command = QProcess::splitCommand(program.commandLine);
     const QString path = QDir::fromNativeSeparators(command.value(0)).toLower();
@@ -59,7 +63,7 @@ void prepareShell(LocalProgram& program, const QString& directory, bool integrat
     };
     if (name == u"wsl") {
         if (!WslArguments(arguments).hasCommand)
-            prepareWsl(program, directory, integrated);
+            prepareWsl(program, directory, integrated, transferKey);
     } else if (!integrated) {
         return;
     } else if (name == u"cmd") {
@@ -78,6 +82,17 @@ void prepareShell(LocalProgram& program, const QString& directory, bool integrat
         program.environment.insert(startVariable, unixShellScript());
         program.environment.insert(u"SHELL"_s, u"/usr/bin/bash"_s);
     }
+}
+
+std::optional<ShellTransfer> ShellTransfer::parse(const QString& command, const QString& key)
+{
+    QStringList parts = command.split(u';');
+    if (parts.size() < 4 || parts.at(0) != u"7879" || parts.at(1) != key || (parts.at(2) != u"sz" && parts.at(2) != u"rz"))
+        return {};
+    ShellTransfer transfer{.toUser = parts.at(2) == u"sz"};
+    for (const QString& path : parts.sliced(3))
+        transfer.paths << QUrl::fromPercentEncoding(path.toUtf8());
+    return transfer;
 }
 
 } // namespace muxora

@@ -97,6 +97,8 @@ signals:
     void directoryReported(const QString& location);
     // The program calls the terminal something (OSC 0 and 2).
     void titleReported(const QString& title);
+    // See terminal_core::Events.
+    void unknownCommand(const QString& content);
     // Once for many changes.
     void activityChanged();
     void bellRang();

@@ -25,6 +25,9 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
     events.workingDirectoryChanged = [this](const QString& location) {
         post(directory_, location, &TerminalSession::directoryReported);
     };
+    events.unknownCommand = [this](const QString& content) {
+        QMetaObject::invokeMethod(this, &TerminalSession::unknownCommand, Qt::QueuedConnection, content);
+    };
     events.programStatus = [this](const terminal_core::ProgramStatus& status) {
         changeActivity([&](TerminalActivity& activity) { activity.programStatus(status); });
     };

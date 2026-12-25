@@ -9,6 +9,7 @@
 #include <window_system/settings_registry.hpp>
 
 #include <QObject>
+#include <QUuid>
 
 namespace muxora {
 
@@ -59,6 +60,8 @@ signals:
     // Nothing has been written to it yet.
     void terminalCreated(muxora::TerminalPane* terminal, window_system::PaneId pane);
     void creationCommandsChanged();
+    // A shell of this computer has files for the user, or a place for some.
+    void transferRequested(const QStringList& files, const QString& folder, bool keepBoth);
     // Also to be emitted by those who describe terminals, when that changes.
     void viewSettingsChanged();
 
@@ -75,6 +78,9 @@ private:
     // Fills in the pattern that the user has set.
     [[nodiscard]] QString tabTitle(const Description& description, const QString& title, const QString& directory) const;
     [[nodiscard]] bool mayClose();
+    // Empty when the user wants none.
+    void askForReceiveFolder(window_system::PaneId pane, TerminalPane* terminal, const QString& name, const QJsonObject& own,
+                             std::function<void(const QString& folder)> done);
     void askToPaste(window_system::PaneId pane, const QString& text);
     void openLink(window_system::PaneId pane, const QString& address);
     [[nodiscard]] window_system::WindowId windowOf(window_system::PaneId pane) const;
@@ -83,6 +89,7 @@ private:
     window_system::QuickWorkspace& workspace_;
     TerminalAttention* attention_;
     ProfileCatalog profiles_;
+    const QString transferKey_ = QUuid::createUuid().toString(QUuid::Id128); // See ShellTransfer.
     std::function<QStringList()> environment_;
     QStringList creationCommands_;
     QVector<window_system::PaneId> closeApproved_;

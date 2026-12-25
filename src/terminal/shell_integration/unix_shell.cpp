@@ -23,7 +23,8 @@ QString unixShellScript()
 {
     return file(u"start.sh"_s)
         .replace(u"@bashrc@\n"_s, file(u"bashrc"_s))
-        .replace(u"@zshenv@\n"_s, file(u"zshenv"_s));
+        .replace(u"@zshenv@\n"_s, file(u"zshenv"_s))
+        .replace(u"@transfer@\n"_s, file(u"transfer"_s));
 }
 
 RemoteShell remoteShell(const RemoteShellOptions& options)

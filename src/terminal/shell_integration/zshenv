@@ -3,6 +3,7 @@ command rmdir -- "$ZDOTDIR"
 # From here on Zsh reads the user's files, starting with the one it missed.
 if [[ -n $MUXORA_ZDOTDIR ]]; then ZDOTDIR=$MUXORA_ZDOTDIR; else unset ZDOTDIR; fi
 unset MUXORA_ZDOTDIR
+@transfer@
 [[ ! -r ${ZDOTDIR-$HOME}/.zshenv ]] || . "${ZDOTDIR-$HOME}/.zshenv"
 
 muxora_precmd() {

@@ -278,6 +278,15 @@ void Terminal::Private::connectEvents()
                         mark.exitCode = event->exit_code;
                     static_cast<Private*>(userdata)->events.commandMark(mark);
                 }));
+    if (events.unknownCommand) {
+        set(t, GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE,
+            GhosttyTerminalUnknownSequenceFn([](GhosttyTerminal, void* userdata, const GhosttyTerminalUnknownSequence* sequence) {
+                if (sequence->tag == GHOSTTY_TERMINAL_UNKNOWN_SEQUENCE_OSC && !sequence->value.osc.truncated)
+                    static_cast<Private*>(userdata)->events.unknownCommand(text(sequence->value.osc.content));
+            }));
+        const size_t limit = 1'000'000; // Reserved by none that is shorter.
+        ghostty_terminal_set(t, GHOSTTY_TERMINAL_OPT_UNKNOWN_MAX_BYTES, &limit);
+    }
     if (events.clipboardWrite)
         set(t, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE,
             GhosttyTerminalClipboardWriteFn(
