@@ -174,6 +174,7 @@ public:
         client.setCaptionHovered = [](QObject* button, bool hovered, QPointF) { static_cast<quick::ButtonItem*>(button)->setHovered(hovered); };
         client.setCaptionPressed = [](QObject* button, bool pressed) { static_cast<quick::ButtonItem*>(button)->setPressed(pressed); };
         client.activateCaption = [](QObject* button) { static_cast<quick::ButtonItem*>(button)->click(); };
+        client.fixedTop = manager.model().isIndependent(id);
         setNativeFrameClient(this, std::move(client));
         applyNativeFrame(this);
 #endif
@@ -1121,7 +1122,7 @@ void QuickWorkspace::sync()
             if (placement.first.isValid()) window->place(placement.first, placement.second);
             // Not show(), which is showNormal(): a view mode may have made
             // the window full screen already.
-            else window->setVisible(true);
+            else if (!model.isIndependent(id)) window->setVisible(true);
         }
     }
     for (auto it = d->panes.begin(); it != d->panes.end();) {

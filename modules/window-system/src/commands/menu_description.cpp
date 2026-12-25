@@ -31,9 +31,8 @@ std::optional<CommandActionDescription> describeCommandAction(
     const auto* window = manager->model().window(context.window);
     const auto* group = manager->model().group(context.group);
 
-    if (id == "window.promote") result.visible = window && window->kind == WindowKind::Floating;
     if (id == "window.demote") result.visible = window && window->kind == WindowKind::Workbench && enabled;
-    if (id == "window.redock" || id == "window.reassignFamily") result.visible = window && window->kind == WindowKind::Floating && enabled;
+    if (id == "window.promote" || id == "window.redock" || id == "window.reassignFamily") result.visible = window && window->kind == WindowKind::Floating && enabled;
     if (id == "window.drag.selectTarget" || id == "window.drag.cancel") result.visible = enabled;
     if (id == "workspace.pinTab" || id == "workspace.pinGroup") result.visible = group && group->location == GroupLocation::AutoHide;
     if (id == "tab.stick" || id == "tab.unstick") result.visible = enabled;

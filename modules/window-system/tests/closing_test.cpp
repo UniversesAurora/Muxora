@@ -54,6 +54,29 @@ private slots:
         QVERIFY(manager.model().windows().isEmpty());
     }
 
+    // The program ends with its last workbench, so what is open besides has to
+    // be asked about too, and the next start knows nothing of it.
+    void theLastWorkbenchTakesIndependentWindowsWithIt()
+    {
+        WindowManager manager;
+        const auto first = manager.createWindow(), second = manager.createWindow();
+        const auto firstTab = add(manager, first, "First");
+        add(manager, second, "Second");
+        const auto independent = manager.createWindow(WindowKind::Floating, {.independent = true});
+        const auto tab = add(manager, independent, "Independent");
+        QVector<QVector<TabId>> asked;
+        manager.setCloseGuard([&](const QVector<TabId>& tabs) { asked.append(tabs); return true; });
+        QJsonObject saved;
+        connect(&manager, &WindowManager::lastWindowAboutToClose, &manager, [&] { saved = manager.saveLayout(); });
+        QVERIFY(manager.requestCloseWindow(second));
+        QVERIFY(manager.model().window(independent) && saved.isEmpty());
+        QVERIFY(manager.requestCloseWindow(first));
+        QCOMPARE(asSet(asked.last()), (QSet<QUuid>{firstTab, tab}));
+        QVERIFY(manager.model().windows().isEmpty());
+        QVERIFY(manager.restoreLayout(saved));
+        QCOMPARE(manager.model().windowOrder(), QVector<WindowId>{first});
+    }
+
     // A guard that asks the user refuses first and repeats the request later.
     void aRefusedCloseCanBeRepeated_data()
     {

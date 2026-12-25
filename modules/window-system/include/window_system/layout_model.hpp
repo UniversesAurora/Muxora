@@ -142,6 +142,10 @@ public:
     [[nodiscard]] QVector<WindowId> windowOrder() const;
     [[nodiscard]] GroupId groupForTab(TabId id) const;
     [[nodiscard]] WindowId familyRoot(FamilyId id) const;
+    // A floating window that belongs to no workbench. The host shows and hides
+    // it, it is not saved, and what is dragged out of it becomes a workbench.
+    [[nodiscard]] bool isIndependent(WindowId id) const;
+    [[nodiscard]] LayoutModel withoutIndependentWindows() const;
     [[nodiscard]] QVector<GroupId> centralGroups(WindowId id) const;
     // Where a new tab goes that names no group: the active group, or the one
     // in the centre used last when the active group is at an edge. Null
@@ -175,6 +179,7 @@ public:
     [[nodiscard]] std::optional<NodeOwner> ownerOfNode(QUuid node) const;
 
     // Failed identifier-returning operations return a null UUID without changes.
+    // A floating window without an owner is independent.
     WindowId createWindow(WindowKind kind = WindowKind::Workbench,
                           WindowId ownerWorkbench = {});
     // A new tab joins `folder` when given; it must be next to that folder's
@@ -320,6 +325,7 @@ private:
     void eraseEmptyGroup(GroupId id);
     void eraseEmptyFloatingWindows();
     WindowId createWindowUnchecked(WindowKind kind, WindowId ownerWorkbench);
+    WindowId createDetachedUnchecked(WindowKind kind, WindowId source);
     GroupId createGroupUnchecked(WindowId windowId);
     void unlinkGroupUnchecked(GroupId groupId);
     void eraseTabUnchecked(TabId tabId);

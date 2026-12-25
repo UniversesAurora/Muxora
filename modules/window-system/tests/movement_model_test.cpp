@@ -27,6 +27,21 @@ void compareSlots(LayoutTree before, LayoutTree after)
 class MovementModelTest final : public QObject {
     Q_OBJECT
 private slots:
+    // A floating window would belong to one that the host hides.
+    void whatLeavesAnIndependentWindow_becomesAWorkbench()
+    {
+        LayoutModel model;
+        QVERIFY(!model.addTab(model.createWindow(), "Main").isNull());
+        const auto independent = model.createWindow(WindowKind::Floating);
+        const auto tab = model.addTab(independent, "Moved"), grouped = model.addTab(independent, "Grouped");
+        QVERIFY(!model.addTab(independent, "Stays").isNull());
+        QVERIFY(model.isIndependent(independent));
+        QCOMPARE(model.window(model.detachTab(tab, WindowKind::Floating))->kind, WindowKind::Workbench);
+        QVERIFY(model.moveTab(grouped, model.groupForTab(grouped), Placement::Right));
+        const auto group = model.groupForTab(grouped);
+        QCOMPARE(model.window(model.detachGroup(group, WindowKind::Floating))->kind, WindowKind::Workbench);
+        QVERIFY(model.validate() && model.isIndependent(independent));
+    }
     void paneTransferRetainsLeafAndCollapsesSource_data();
     void paneTransferRetainsLeafAndCollapsesSource();
     void paneTransferToExistingAndEmptyWindows_data();

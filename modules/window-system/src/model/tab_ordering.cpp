@@ -263,8 +263,7 @@ WindowId LayoutModel::detachGroup(GroupId source, WindowKind kind)
         if (!visibleGroup(model.group(source)) || (kind != WindowKind::Workbench && kind != WindowKind::Floating))
             return bad(QCoreApplication::translate("WindowSystem", "A group detach requires a visible group and valid window kind."));
         const auto originalWindow = model.group(source)->windowId;
-        const auto owner = model.familyRoot(model.window(originalWindow)->familyId);
-        created = model.createWindowUnchecked(kind, owner);
+        created = model.createDetachedUnchecked(kind, originalWindow);
         return model.moveGroupToWindow(source, created);
     });
     return result ? created : WindowId{};

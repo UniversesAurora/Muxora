@@ -62,7 +62,7 @@ QVector<PanelRow> windowSelectorRows(WindowManager* manager, const QString& quer
     const auto& model = manager->model();
     for (const auto id : model.windowOrder()) {
         const auto* record = model.window(id);
-        if (!record) continue;
+        if (!record || model.isIndependent(id)) continue;
         const QString title = manager->windowCaption(id);
         const bool workbench = record->kind == WindowKind::Workbench;
         const QString kind = workbench ? QCoreApplication::translate("WindowSystem", "Workbench window", "window type")

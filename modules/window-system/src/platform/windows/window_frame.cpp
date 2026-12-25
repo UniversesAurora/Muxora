@@ -242,12 +242,12 @@ QObject* nativeCaptionButtonAt(QWindow* window, const QPointF& position)
 
 // Drops the axes a fixed window size cannot change from a native sizing hit.
 // What remains of a corner is its other edge; nothing left is a plain border.
-LRESULT allowedResizeHit(LRESULT hit, bool resizeX, bool resizeY)
+LRESULT allowedResizeHit(LRESULT hit, bool resizeX, bool resizeTop, bool resizeY)
 {
     if (hit < HTLEFT || hit > HTBOTTOMRIGHT) return hit;
     const bool left = resizeX && (hit == HTLEFT || hit == HTTOPLEFT || hit == HTBOTTOMLEFT);
     const bool right = resizeX && (hit == HTRIGHT || hit == HTTOPRIGHT || hit == HTBOTTOMRIGHT);
-    const bool top = resizeY && (hit == HTTOP || hit == HTTOPLEFT || hit == HTTOPRIGHT);
+    const bool top = resizeTop && (hit == HTTOP || hit == HTTOPLEFT || hit == HTTOPRIGHT);
     const bool bottom = resizeY && (hit == HTBOTTOM || hit == HTBOTTOMLEFT || hit == HTBOTTOMRIGHT);
     if (!left && !right && !top && !bottom) return HTBORDER;
     return top ? (left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP) :
@@ -633,18 +633,19 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
         if (!IsZoomed(msg->hwnd) && !fullScreenRequested(window)) {
             const bool resizeX = window->minimumWidth() < window->maximumWidth();
             const bool resizeY = window->minimumHeight() < window->maximumHeight();
+            const bool resizeTop = resizeY && !frameState(window)->client.fixedTop;
             RECT client{};
             GetClientRect(msg->hwnd, &client);
             MapWindowPoints(msg->hwnd, nullptr, reinterpret_cast<POINT*>(&client), 2);
             if (!PtInRect(&client, point)) {
                 // The invisible left, right and bottom border: Windows' own
                 // edges and corners, less the axes a fixed size cannot change.
-                *result = allowedResizeHit(DefWindowProcW(msg->hwnd, msg->message, msg->wParam, msg->lParam), resizeX, resizeY);
+                *result = allowedResizeHit(DefWindowProcW(msg->hwnd, msg->message, msg->wParam, msg->lParam), resizeX, resizeTop, resizeY);
                 return true;
             }
             // The top has no border outside the client. A thin band at the
             // top of the custom caption resizes instead.
-            if (resizeY && point.y < bounds.top + resizeBorder(msg->hwnd, window)) { *result = HTTOP; return true; }
+            if (resizeTop && point.y < bounds.top + resizeBorder(msg->hwnd, window)) { *result = HTTOP; return true; }
         }
         *result = HTCLIENT;
         // Keep title movement in Qt: a floating title carries the whole-window

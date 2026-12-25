@@ -121,7 +121,7 @@ void TabDrag::beginWindow(WindowId window, QPoint pressGlobal)
     const auto* record = manager_.model().window(window);
     auto* surface = surfaces_(window);
     auto* quickWindow = surface ? surface->window() : nullptr;
-    if (active_ || !record || record->kind != WindowKind::Floating || !quickWindow) return;
+    if (active_ || !record || record->kind != WindowKind::Floating || manager_.model().isIndependent(window) || !quickWindow) return;
     tab_ = TabId(); folder_ = FolderId(); sticky_ = false;
     sourceWindow_ = window; sourceGroup_ = GroupId(); sourceIndex_ = -1; sourceRail_.reset();
     detached_ = true; movingWindow_ = window; moving_ = quickWindow;

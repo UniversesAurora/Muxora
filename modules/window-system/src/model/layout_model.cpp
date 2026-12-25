@@ -301,6 +301,17 @@ WindowId LayoutModel::familyRoot(FamilyId id) const
     }
     return {};
 }
+bool LayoutModel::isIndependent(WindowId id) const
+{
+    const auto* record = window(id);
+    return record && familyRoot(record->familyId).isNull();
+}
+LayoutModel LayoutModel::withoutIndependentWindows() const
+{
+    auto rest = *this;
+    for (const auto id : windowOrder_) if (isIndependent(id)) rest.closeWindow(id);
+    return rest;
+}
 QVector<GroupId> LayoutModel::centralGroups(WindowId id) const
 {
     QVector<GroupId> result;
@@ -436,7 +447,7 @@ OperationResult LayoutModel::transact(const std::function<OperationResult(Layout
 WindowId LayoutModel::createWindowUnchecked(WindowKind kind, WindowId ownerWorkbench)
 {
     const auto id = QUuid::createUuid();
-    const auto familyId = kind == WindowKind::Workbench
+    const auto familyId = kind == WindowKind::Workbench || ownerWorkbench.isNull()
         ? QUuid::createUuid() : windows_[ownerWorkbench].familyId;
     WindowRecord record;
     record.id = id;
@@ -446,11 +457,16 @@ WindowId LayoutModel::createWindowUnchecked(WindowKind kind, WindowId ownerWorkb
     windowOrder_.append(id);
     return id;
 }
+WindowId LayoutModel::createDetachedUnchecked(WindowKind kind, WindowId source)
+{
+    const auto owner = familyRoot(windows_[source].familyId);
+    return createWindowUnchecked(owner.isNull() ? WindowKind::Workbench : kind, owner);
+}
 WindowId LayoutModel::createWindow(WindowKind kind, WindowId ownerWorkbench)
 {
     WindowId created;
     const auto result = transact([&](LayoutModel& model) {
-        if (kind == WindowKind::Floating) {
+        if (kind == WindowKind::Floating && !ownerWorkbench.isNull()) {
             const auto* owner = model.window(ownerWorkbench);
             if (!owner || owner->kind != WindowKind::Workbench)
                 return failure(QCoreApplication::translate("WindowSystem", "A floating window needs an existing workbench owner."));
@@ -913,8 +929,7 @@ WindowId LayoutModel::detachFolder(FolderId folderId, WindowKind kind)
     const auto tabs = folderTabs(folderId);
     const auto record = *folder(folderId);
     const auto result = transact([&](LayoutModel& model) {
-        const auto family = model.windows_[model.groups_[sourceId].windowId].familyId;
-        created = model.createWindowUnchecked(kind, model.familyRoot(family));
+        created = model.createDetachedUnchecked(kind, model.groups_[sourceId].windowId);
         const auto target = model.createGroupUnchecked(created);
         QHash<TabId, FolderId> folders;
         for (const auto tab : tabs) {
@@ -1427,8 +1442,7 @@ WindowId LayoutModel::detachTab(TabId tabId, WindowKind kind)
     const auto result = transact([&](LayoutModel& model) {
         const auto source = model.groupForTab(tabId);
         if (source.isNull()) return failure(QCoreApplication::translate("WindowSystem", "The tab does not exist."));
-        const auto family = model.windows_[model.groups_[source].windowId].familyId;
-        created = model.createWindowUnchecked(kind, model.familyRoot(family));
+        created = model.createDetachedUnchecked(kind, model.groups_[source].windowId);
         const auto target = model.createGroupUnchecked(created);
         auto moved = model.moveTabUnchecked(tabId, target, Placement::Center, -1);
         if (moved) model.eraseEmptyFloatingWindows();
@@ -1813,7 +1827,7 @@ OperationResult LayoutModel::validate() const
     if (windowOrder_.size() != windows_.size()) return failure(QCoreApplication::translate("WindowSystem", "Window ordering is incomplete."));
     QSet<QUuid> objectIds;
     QSet<QUuid> orderedWindows;
-    QHash<FamilyId, int> roots;
+    QHash<FamilyId, int> roots, members;
     QSet<FamilyId> families;
     for (auto id : windowOrder_) {
         if (!windows_.contains(id) || orderedWindows.contains(id)) return failure(QCoreApplication::translate("WindowSystem", "Window ordering contains invalid references."));
@@ -1831,12 +1845,13 @@ OperationResult LayoutModel::validate() const
         if (record.kind != WindowKind::Workbench && record.kind != WindowKind::Floating)
             return failure(QCoreApplication::translate("WindowSystem", "A window kind is invalid."));
         families.insert(record.familyId);
+        ++members[record.familyId];
         if (record.kind == WindowKind::Workbench) ++roots[record.familyId];
         if (!record.activeGroup.isNull() && (!groups_.contains(record.activeGroup)
             || groups_[record.activeGroup].windowId != record.id)) return failure(QCoreApplication::translate("WindowSystem", "The active group is not in its window."));
     }
     for (auto family : families)
-        if (roots.value(family) != 1) return failure(QCoreApplication::translate("WindowSystem", "Each window family must have exactly one workbench root."));
+        if (roots.value(family) != 1 && members.value(family) != 1) return failure(QCoreApplication::translate("WindowSystem", "Each window family must have exactly one workbench root."));
     for (auto iterator = groups_.cbegin(); iterator != groups_.cend(); ++iterator) {
         const auto& record = iterator.value();
         if (iterator.key() != record.id || !registerId(record.id) || !windows_.contains(record.windowId))

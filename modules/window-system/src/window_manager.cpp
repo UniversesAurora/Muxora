@@ -131,9 +131,10 @@ WindowId WindowManager::createWindow(WindowKind kind, const WindowOptions& optio
         if (!statusItemIds().contains(item) || hidden.contains(item)) return {};
         hidden.insert(item);
     }
-    if (kind == WindowKind::Floating && owner.isNull()) {
+    if (kind == WindowKind::Floating && owner.isNull() && !options.independent) {
         const auto ctx = context(); const auto* record = d->model.window(ctx.window);
         if (record) owner = d->model.familyRoot(record->familyId);
+        if (owner.isNull()) return {};
     }
     const auto id = d->model.createWindow(kind, owner);
     if (id.isNull()) return {};
@@ -399,6 +400,9 @@ bool WindowManager::requestCloseWindow(WindowId window)
     if (d->closeAllPending) return false;
     const auto* record = d->model.window(window); if (!record) return false;
     if (d->closeRequests.contains(window)) return false;
+    // The last workbench takes the independent windows with it.
+    if (auto others = d->model.withoutIndependentWindows(); others.windows().size() < d->model.windows().size()
+        && others.closeWindow(window) && others.windows().isEmpty()) return requestCloseAllWindows();
     const auto kind = record->kind;
     const auto family = record->familyId;
     QPointer<WindowManager> self(this);
@@ -525,6 +529,7 @@ WindowId WindowManager::detachTab(TabId tab, WindowKind kind)
 WindowId WindowManager::adoptDetachedWindow(WindowId id, WindowId sourceWindow, WindowKind kind, TabId tab)
 {
     if (id.isNull()) return {};
+    kind = d->model.window(id)->kind; // From an independent window it is always a workbench.
     const auto source = context(sourceWindow);
     auto options = d->options.value(source.window); options.size = QSize(880, 560);
     const auto bars = d->visibilityProfiles.value(kind);
@@ -604,6 +609,7 @@ TabId WindowManager::extractPane(TabId tab, PaneId pane, WindowKind kind)
 {
     if (!d->model.panes(tab).contains(pane)) return {};
     if (d->model.panes(tab).size() == 1) { detachTab(tab, kind); return tab; }
+    if (d->model.isIndependent(d->model.group(d->model.groupForTab(tab))->windowId)) kind = WindowKind::Workbench;
     auto candidate = d->model;
     const auto sourceWindow = candidate.group(candidate.groupForTab(tab))->windowId;
     const auto root = candidate.familyRoot(candidate.window(sourceWindow)->familyId);
@@ -883,7 +889,7 @@ void WindowManager::focusWindowCycle(bool forward, const QString& scope)
     QVector<WindowId> targets;
     for (const auto id : d->model.windowOrder()) {
         const auto* record = d->model.window(id);
-        if (!d->presenter || d->presenter->isWindowMinimized(id)) continue;
+        if (!d->presenter || d->presenter->isWindowMinimized(id) || d->model.isIndependent(id)) continue;
         if (scope == "family" && record->familyId != source->familyId) continue;
         if (scope == "workbenches" && record->kind != WindowKind::Workbench) continue;
         targets << id;

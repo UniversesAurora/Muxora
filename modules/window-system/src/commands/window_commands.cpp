@@ -206,9 +206,13 @@ void WindowManager::registerWindowCommands()
         [this](const CommandContext& c) { return !detachTab(c.tab, WindowKind::Floating).isNull(); }, hasTab);
     add("workspace.detachWorkbench", QCoreApplication::translate("WindowSystem", "Move current tab to a workbench window"), "window", {},
         [this](const CommandContext& c) { return !detachTab(c.tab, WindowKind::Workbench).isNull(); }, hasTab);
+    const auto hasOwner = [this](const CommandContext& c) {
+        const auto* w = d->model.window(c.window);
+        return w && w->kind == WindowKind::Floating && !d->model.isIndependent(c.window);
+    };
     add("window.promote", QCoreApplication::translate("WindowSystem", "Convert floating window to workbench window"), "window", {},
         [this](const CommandContext& c) { return promoteWindow(c.window); },
-        [this](const CommandContext& c) { const auto* w = d->model.window(c.window); return w && w->kind == WindowKind::Floating; });
+        hasOwner);
     const auto otherWorkbench = [this](const CommandContext& c) {
         return [this, c](WindowId id) { return id != c.window && d->model.window(id)->kind == WindowKind::Workbench; };
     };
@@ -225,7 +229,7 @@ void WindowManager::registerWindowCommands()
             if (target.isNull()) return offerWindows(c, "window.reassignFamily", otherWorkbench(c));
             return reassignFamily(c.window, target);
         },
-        [this](const CommandContext& c) { const auto* w = d->model.window(c.window); return w && w->kind == WindowKind::Floating; });
+        hasOwner);
     add("window.focusOwner", QCoreApplication::translate("WindowSystem", "Return to owner workbench"), "window", QKeySequence("Ctrl+Alt+Home"),
         [this](const CommandContext& c) { const auto* w = d->model.window(c.window); if (!w) return false; const auto root = d->model.familyRoot(w->familyId); showWindow(root); activateTab(context(root).tab); return true; }, hasWindow);
     struct CycleScope { QString id; const char* next; const char* previous; };
@@ -249,7 +253,7 @@ void WindowManager::registerWindowCommands()
             if (!applyResult(result)) return false;
             showWindow(root);
             return true;
-        }, [this](const CommandContext& c) { const auto* w = d->model.window(c.window); return w && w->kind == WindowKind::Floating; });
+        }, hasOwner);
     add("window.moveAllTabs", QCoreApplication::translate("WindowSystem", "Move all tabs in this window…"), "window", {},
         [this, offerWindows](const CommandContext& c) {
             const auto source = c.args.value("source", c.window).toUuid();

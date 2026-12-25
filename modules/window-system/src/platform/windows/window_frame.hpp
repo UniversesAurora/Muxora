@@ -25,6 +25,7 @@ struct NativeFrameClient {
     std::function<void(QObject*, bool)> setCaptionPressed;
     std::function<void(QObject*)> activateCaption;
     std::function<void()> frameMarginsChanged;
+    bool fixedTop = false; // The upper edge does not resize.
 };
 
 void setNativeFrameClient(QWindow* window, NativeFrameClient client);

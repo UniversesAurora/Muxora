@@ -178,13 +178,14 @@ QJsonObject WindowManager::saveLayout() const
     // insertion gaps or transient edge presentation coordinates.
     if (d->drag->hasStableLayout()) return d->drag->stableLayout();
     auto layout = saveViewLayout();
-    layout.insert("model", d->model.toJson());
+    layout.insert("model", d->model.withoutIndependentWindows().toJson());
     return layout;
 }
 QJsonObject WindowManager::saveViewLayout() const
 {
     QJsonArray windows, panes;
-    for (const auto id : d->model.windowOrder()) {
+    const auto saved = d->model.withoutIndependentWindows();
+    for (const auto id : saved.windowOrder()) {
         // A window no presentation has placed keeps everything but its
         // position, which restoring then chooses.
         const auto placed = d->presenter ? d->presenter->normalGeometry(id) : QRect();
@@ -214,7 +215,7 @@ QJsonObject WindowManager::saveViewLayout() const
 #endif
         windows.append(record);
     }
-    for (auto it = d->descriptors.cbegin(); it != d->descriptors.cend(); ++it)
+    for (auto it = d->descriptors.cbegin(); it != d->descriptors.cend(); ++it) if (!saved.tabForPane(it.key()).isNull())
         panes.append(QJsonObject{{"id", it.key().toString(QUuid::WithoutBraces)}, {"title", it->title}, {"name", it->name},
             {"type", it->contentType}, {"state", QJsonObject::fromVariantMap(it->state)}, {"showIcon", it->showIcon},
             {"topBarSharing", it->topBarSharing == PaneBarSharing::Shared ? "shared" : "perPane"},

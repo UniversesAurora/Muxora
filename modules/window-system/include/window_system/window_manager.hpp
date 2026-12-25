@@ -35,6 +35,8 @@ struct WindowOptions {
     QStringList hiddenStatusItems;
     // False lets an embedding host opt out of the last edited kind defaults.
     bool inheritVisibilityProfile = true;
+    // Only for a floating window: see LayoutModel::isIndependent().
+    bool independent = false;
 };
 
 enum class NewTabPosition { Beginning, BeforeActive, AfterActive, End };
