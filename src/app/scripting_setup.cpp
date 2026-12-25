@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <QCoreApplication>
 #include "scripting_setup.hpp"
+#include "common/save_file.hpp"
 #include "script_services.hpp"
 #include "user_preferences.hpp"
 #include <window_system/window_manager.hpp>
@@ -174,6 +175,7 @@ bool AppScriptingSetup::reload() {
     initializationError_.clear();
     const auto path = configurationFilePath();
     if (QFileInfo::exists(path)) {
+        syncTypeDeclarations();
         QString source;
         readScript(path, source, initializationError_);
         host_->initialize(source, QStringLiteral("@") + path);
@@ -201,6 +203,18 @@ void AppScriptingSetup::finishLoading(bool ok, const QString &error) {
 
 QString AppScriptingSetup::configurationFilePath() const {
     return QDir(preferences_.directory()).filePath(QStringLiteral("init.lua"));
+}
+
+void AppScriptingSetup::syncTypeDeclarations() {
+    const auto path = QDir(preferences_.directory()).filePath(QStringLiteral("types/muxora.d.lua"));
+    const auto declarations = window_system_lua::luaTypeDeclarations();
+    {
+        QFile existing(path);
+        if (existing.open(QIODevice::ReadOnly) && existing.readAll() == declarations)
+            return;
+    }
+    if (const auto error = saveFile(path, declarations); !error.isEmpty())
+        report(error);
 }
 
 bool AppScriptingSetup::readScript(QString path, QString &source, QString &error) const {
@@ -327,8 +341,10 @@ bool AppScriptingSetup::openKeybindingsFile() {
 
 bool AppScriptingSetup::createConfigurationFile() {
     const auto path = configurationFilePath();
-    if (QFileInfo::exists(path))
+    if (QFileInfo::exists(path)) {
+        syncTypeDeclarations();
         return true;
+    }
     if (!QDir().mkpath(preferences_.directory())) {
         report(QCoreApplication::translate("Muxora", "Could not create the Lua configuration directory."));
         return false;
@@ -345,8 +361,10 @@ bool AppScriptingSetup::createConfigurationFile() {
         "muxora.keymap.set('ctrl+alt+l', function(context)\n"
         "  muxora.ui.notify({ title = 'Muxora', text = 'Lua is ready.' })\n"
         "end, { id = 'user.hello', title = 'Lua: Hello' })\n").toUtf8();
-    if (file.write(source) == source.size())
+    if (file.write(source) == source.size()) {
+        syncTypeDeclarations();
         return true;
+    }
     report(file.errorString());
     return false;
 }

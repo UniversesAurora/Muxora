@@ -20,12 +20,14 @@ $taskInit = Join-Path $taskUser 'init.lua'
 $taskLayout = Join-Path $taskState 'window-layout.json'
 $taskModules = Assert-OutputPath (Join-Path $taskUser 'lua') $taskOutput
 $taskModule = Join-Path $taskModules '部署模块.lua'
+$taskTypesDirectory = Assert-OutputPath (Join-Path $taskUser 'types') $taskOutput
+$taskTypes = Join-Path $taskTypesDirectory 'muxora.d.lua'
 $taskUnicodeDirectory = Assert-OutputPath (Join-Path $taskState '中文 文件') $taskOutput
 $taskOriginal = Join-Path $taskUnicodeDirectory '原始文件.txt'
 $taskRenamed = Join-Path $taskUnicodeDirectory '重命名文件.txt'
 $taskOwnedFiles = @($taskInit, $taskLayout, (Join-Path $taskUser 'keybindings.jsonc'),
     (Join-Path $taskUser 'keybindings.json'), (Join-Path $taskUser 'settings.json'),
-    $taskModule, $taskOriginal, $taskRenamed)
+    $taskModule, $taskTypes, $taskOriginal, $taskRenamed)
 foreach ($taskFile in $taskOwnedFiles) {
     Assert-OutputPath $taskFile $taskOutput | Out-Null
     if (Test-Path -LiteralPath $taskFile) { Remove-Item -LiteralPath $taskFile -Force }
@@ -163,7 +165,7 @@ return {value='模块正文',window=context.window}
             Assert-OutputPath $taskFile $taskOutput | Out-Null
             if (Test-Path -LiteralPath $taskFile) { Remove-Item -LiteralPath $taskFile -Force }
         }
-        foreach ($taskDirectory in @($taskModules,$taskUnicodeDirectory,$taskUser,$taskState)) {
+        foreach ($taskDirectory in @($taskModules,$taskTypesDirectory,$taskUnicodeDirectory,$taskUser,$taskState)) {
             Assert-OutputPath $taskDirectory $taskOutput | Out-Null
             if ((Test-Path -LiteralPath $taskDirectory) -and !(Get-ChildItem -LiteralPath $taskDirectory -Force)) {
                 Remove-Item -LiteralPath $taskDirectory

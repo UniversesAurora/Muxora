@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: MIT
+#include "api_catalog.hpp"
 #include <window_system_lua/script_host.hpp>
 #include <window_system/window_manager.hpp>
 #include "../../window-system/tests/fake_window_presenter.hpp"
+#include <lauxlib.h>
 #include <QGuiApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QPointer>
+#include <QScopeGuard>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
 #include <chrono>
+#include <algorithm>
 #include <memory>
 
 using namespace window_system;
@@ -65,6 +70,9 @@ class ScriptHostTest final : public QObject {
     void releasesLuaOnceNothingNeedsIt_data();
     void releasesLuaOnceNothingNeedsIt();
     void keepsWhatAConfigurationHasDefined();
+    void apiCatalogMatchesRegisteredHostHandlers();
+    void typeDeclarationsCompileAsLuaChunk();
+    void everyFunctionIsInTheCatalog();
     void foldersApiFollowsTheModel();
     void stateAndLiveQueriesUseValuesOnly();
     void sameCommandPrefixBindingsAreAtomicAndRestoreOnUnload_data();
@@ -159,6 +167,58 @@ void ScriptHostTest::keepsWhatAConfigurationHasDefined() {
     const auto reply = run(host, "return configured");
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QCOMPARE(reply.values, QVariantList{73});
+}
+void ScriptHostTest::apiCatalogMatchesRegisteredHostHandlers() {
+    WindowManager manager;
+    ScriptHost host(&manager);
+    QVERIFY(initialize(host));
+    QSet<QString> catalogHandlers;
+    for (const auto &entry : window_system_lua::luaApiCatalog())
+        if (entry.hostHandler[0])
+            catalogHandlers.insert(QString::fromUtf8(entry.hostHandler));
+    const auto registered = window_system_lua::registeredHostHandlers(host);
+    const QSet<QString> actualHandlers(registered.cbegin(), registered.cend());
+    auto missing = (actualHandlers - catalogHandlers).values();
+    auto extra = (catalogHandlers - actualHandlers).values();
+    missing.sort();
+    extra.sort();
+    QCOMPARE(missing, QStringList{});
+    QCOMPARE(extra, QStringList{});
+}
+void ScriptHostTest::typeDeclarationsCompileAsLuaChunk() {
+    const auto declarations = window_system_lua::luaTypeDeclarations();
+    QVERIFY(declarations.startsWith("---@meta\n"));
+    lua_State *state = luaL_newstate();
+    QVERIFY(state != nullptr);
+    const auto close = qScopeGuard([&] { lua_close(state); });
+    const int status = luaL_loadbufferx(state, declarations.constData(),
+                                        static_cast<size_t>(declarations.size()), "@muxora.d.lua", "t");
+    QVERIFY2(status == LUA_OK, status == LUA_OK ? "" : lua_tostring(state, -1));
+}
+void ScriptHostTest::everyFunctionIsInTheCatalog() {
+    QStringList described;
+    for (const auto &function : window_system_lua::luaApiCatalog())
+        described.append(QLatin1StringView(function.group) + '.' + QLatin1StringView(function.name));
+    WindowManager manager;
+    ScriptHost host(&manager);
+    const auto reply = run(host, R"lua(
+        local names = {}
+        local function collect(group, members)
+          for name, member in pairs(members) do
+            if type(member)=='function' and name:sub(1,1)~='_' then names[#names+1] = group..'.'..name end
+          end
+        end
+        collect('', muxora)
+        for name, member in pairs(muxora) do if type(member)=='table' then collect(name, member) end end
+        return names
+    )lua");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    auto existing = reply.values.value(0).toStringList();
+    // A service may not take the name of one of the groups.
+    QVERIFY(!host.registerService("folders.extra", [](QString, QVariantList, QVariantMap) { return ScriptResult{}; }));
+    described.sort();
+    existing.sort();
+    QCOMPARE(existing, described);
 }
 void ScriptHostTest::foldersApiFollowsTheModel() {
     // Tab folders (tab strip design 12) through the Lua adapter.

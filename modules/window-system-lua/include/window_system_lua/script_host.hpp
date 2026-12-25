@@ -2,6 +2,7 @@
 #pragma once
 #include <lua_runtime/script_runtime.hpp>
 #include <window_system/command_registry.hpp>
+#include <QByteArray>
 #include <QObject>
 #include <chrono>
 #include <functional>
@@ -11,6 +12,9 @@ namespace window_system {
 class WindowManager;
 }
 namespace window_system_lua {
+
+// LuaLS type declarations (---@meta) for the muxora global table.
+[[nodiscard]] QByteArray luaTypeDeclarations();
 
 // Owns one script generation and its registrations. Lua is loaded when there
 // is something to run, and released when it has been idle for a while, holds no
@@ -46,6 +50,7 @@ class ScriptHost final : public QObject {
     void logMessage(QString message);
 
   private:
+    friend QStringList registeredHostHandlers(const ScriptHost &host);
     struct Private;
     std::unique_ptr<Private> d;
 };

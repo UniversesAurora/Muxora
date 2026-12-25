@@ -6,7 +6,7 @@
 
 - Lua 仍在独立线程运行，Qt 对象不暴露给 Lua；界面由宿主按描述创建，使用 Muxora 的统一组件和主题颜色 ID，遵守 [界面标准](../plan.md#界面标准)。
 - 每项新能力都有上限，并在 `script_lifecycle_test` 的重载循环中验证资源归零。
-- 新接口加入 API 描述单一来源（阶段 5.4），同步生成类型声明与 `lua-guide.md` 中的表格。
+- 新接口加入 `modules/window-system-lua/src/api_catalog.cpp`，自动进入引导脚本分组和 `User/types/muxora.d.lua` 类型声明，并同步更新 `lua-guide.md` 中的表格。
 - 窗口模块（`modules/window-system`）只提供通用能力（例如“宿主提供内容的标签”），不出现 Lua 相关代码；Lua 适配放在 `modules/window-system-lua`，业务接口（终端、会话）放在应用侧。
 
 **依赖**：

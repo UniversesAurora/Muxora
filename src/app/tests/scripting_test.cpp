@@ -80,6 +80,7 @@ class ScriptingTest final : public QObject {
     void reloadRetainsUserOverridesWithoutWritingIntermediateState();
     void editedKeybindingsApplyAtOnce();
     void missingConfigurationDoesNotCreateUserFiles();
+    void typeDeclarationsFollowTheProgram();
     void generatedConfigurationUsesRequestedLanguage_data();
     void generatedConfigurationUsesRequestedLanguage();
     void malformedConfigurationKeepsBuiltinCommandsAndUserFiles();
@@ -235,6 +236,20 @@ void ScriptingTest::missingConfigurationDoesNotCreateUserFiles() {
     QVERIFY(!QFileInfo::exists(dir.filePath("keybindings.json")));
     QVERIFY(setup.createConfigurationFile());
     QVERIFY(read(dir.filePath("init.lua")).contains("muxora.keymap.set"));
+}
+void ScriptingTest::typeDeclarationsFollowTheProgram() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("types/muxora.d.lua");
+    WindowManager manager;
+    manager.createWindow();
+    muxora::UserPreferences preferences(directory.path());
+    muxora::AppScriptingSetup setup(&manager, preferences);
+    QVERIFY(setup.createConfigurationFile());
+    QCOMPARE(read(path), window_system_lua::luaTypeDeclarations());
+    QVERIFY(write(path, "---@meta\n")); // Of an older version.
+    setup.start();
+    QCOMPARE(read(path), window_system_lua::luaTypeDeclarations());
 }
 void ScriptingTest::generatedConfigurationUsesRequestedLanguage_data() {
     QTest::addColumn<bool>("chinese");

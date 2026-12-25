@@ -90,54 +90,15 @@
 
 ## 5.3 Lua 补全与悬停说明
 
-**前置**：5.2；补全数据在 5.4 完成前从运行时读取，5.4 完成后改用 API 描述。
+**前置**：5.2。
 
 **实现**：
 
-1. 数据源（纯函数，可单测）：`QVector<CompletionItem> complete(const QString& text, int cursor)`。光标前的限定名（`a.b.c`，忽略字符串和注释内）决定范围：没有点时给 Lua 关键字、当前文件的标识符、顶层 API 表名；`muxora.` 后给 API 分组；`muxora.tabs.` 后给该分组的函数。
-2. 5.4 之前的 API 名称：Lua 加载后执行一次只读查询（遍历 `muxora` 表），结果缓存，重载后刷新；Lua 未加载时不为了补全而加载 Lua，只提供关键字和当前文件的标识符。
-3. 显示：用 Scintilla 的补全列表（`SCI_AUTOCSHOW`）；`Ctrl+Space` 触发，输入 `.` 后自动触发；悬停说明和参数提示用 Scintilla 的提示框（`SCN_DWELLSTART` + `SCI_CALLTIPSHOW`）。
-4. 语法检查：编辑停止 500 毫秒后在沙箱中只编译（`muxora._compile`），错误用波浪下划线指示器标出并在悬停时显示。Lua 未加载时，检查请求会触发按需加载（这是用户主动在编辑 Lua，属于“需要时才加载”）。
+1. 数据源（纯函数，可单测）：`QVector<CompletionItem> complete(const QString& text, int cursor)`。光标前的限定名（`a.b.c`，忽略字符串和注释内）决定范围：没有点时给 Lua 关键字、当前文件的标识符、顶层 API 表名；`muxora.` 后给 API 分组；`muxora.tabs.` 后给该分组的函数。接口的名称、参数和说明来自 [接口目录](../../modules/window-system-lua/src/api_catalog.cpp) 的 `luaApiCatalog()`，不需要加载 Lua。
+2. 显示：用 Scintilla 的补全列表（`SCI_AUTOCSHOW`）；`Ctrl+Space` 触发，输入 `.` 后自动触发；悬停说明和参数提示用 Scintilla 的提示框（`SCN_DWELLSTART` + `SCI_CALLTIPSHOW`）。
+3. 语法检查：编辑停止 500 毫秒后在沙箱中只编译（`muxora._compile`），错误用波浪下划线指示器标出并在悬停时显示。Lua 未加载时，检查请求会触发按需加载（这是用户主动在编辑 Lua，属于“需要时才加载”）。
 
-**测试**：各上下文的补全结果；字符串和注释中不触发；悬停与参数提示；语法错误标记与清除；API 缓存刷新。
-
----
-
-## 5.4 API 描述单一来源
-
-**目标**：一份 API 描述同时生成运行时的分组声明、补全数据、LuaLS 类型声明和文档中的 API 表。
-
-**涉及文件**：新建 `modules/window-system-lua/src/api_catalog.{hpp,cpp}`；修改 `script_host.cpp`（现在第 31–66 行附近用 `api('tabs','list new close …')` 字符串表声明分组）；新建工具目标 `window-system-lua-api-docs`（只在显式构建时运行）；`docs/lua-guide.md`。
-
-**实现**：
-
-1. 描述结构：
-
-   ```cpp
-   struct LuaApiParameter { const char* name; const char* type; bool optional; const char* description; };
-   struct LuaApiFunction { const char* group; const char* name; std::span<const LuaApiParameter> parameters; const char* returns; const char* description; };
-   std::span<const LuaApiFunction> luaApiCatalog();
-   ```
-
-   说明文字用英文（类型声明文件面向编辑器），界面中文说明仍放在 `lua-guide.md`。
-
-2. `script_host.cpp` 的引导脚本中，`api(prefix, names)` 的名字字符串改为由目录生成：C++ 在初始化时拼出每个分组的名字列表并作为参数传入引导脚本。生成的结果必须与现有字符串逐个一致——先写一个测试比较两者，迁移完成后删除旧字符串。
-3. 每个宿主处理函数（`handlers["tabs.list"]` 等）必须在目录中有对应项。测试：遍历处理函数表和目录，二者集合相等（缺少描述或多余描述都失败）。处理函数表目前是 `ScriptHost::Private` 内部的 `QHash`，为测试提供一个只读的名称列表函数。
-4. 生成 LuaLS 声明文件：应用首次启动或 Lua 版本号变化时写入 `User/types/muxora.d.lua`：
-
-   ```lua
-   ---@meta
-   muxora = {}
-   muxora.tabs = {}
-   ---@param window? string
-   ---@return table[]
-   function muxora.tabs.list(window) end
-   ```
-
-   这样用户在 VS Code 中打开 `User/` 目录、安装 Lua 插件即可补全。
-5. 5.3 的补全改为直接读取目录（包括参数提示）。
-
-**测试**：目录与处理函数集合相等；生成的引导分组与旧字符串一致；声明文件可被 `luaL_loadbufferx` 编译（语法正确）。
+**测试**：各上下文的补全结果；字符串和注释中不触发；悬停与参数提示；语法错误标记与清除。
 
 ---
 
@@ -195,6 +156,6 @@
 
 ## 5.7 可选语言服务
 
-**前置**：5.2–5.4。
+**前置**：5.2、5.3。
 
 **实现要点**：检测 `PATH` 或设置项 `lua.languageServer.path` 中的 lua-language-server；默认关闭（`lua.languageServer.enabled`）。启用后按需启动一个进程，用 `QProcess` 走标准输入输出的 LSP（JSON-RPC，带 `Content-Length` 头）。只实现 `initialize`、`textDocument/didOpen`、`didChange`、`publishDiagnostics`、`completion`、`hover`。所有编辑器标签关闭 60 秒后结束进程。消息队列和诊断数量都有上限。

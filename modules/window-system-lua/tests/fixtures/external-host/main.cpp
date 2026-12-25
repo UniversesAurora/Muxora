@@ -7,6 +7,8 @@
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
+    if (!window_system_lua::luaTypeDeclarations().startsWith("---@meta\n"))
+        return 1;
     // The installed package has no presentation; the manager runs alone.
     window_system::WindowManager windows;
     const auto window = windows.createWindow();

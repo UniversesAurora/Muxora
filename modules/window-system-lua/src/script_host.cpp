@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <QCoreApplication>
+#include "api_catalog.hpp"
 #include "script_host_p.hpp"
 #include <QDir>
 #include <QSignalBlocker>
@@ -32,14 +33,11 @@ end
 muxora.context = function() return host('context') end
 muxora.call = host
 muxora.version = { api = 1, lua = _VERSION }
-muxora.runtime = api('runtime','stats')
-muxora.clock = api('clock','now')
-muxora.commands = api('commands', 'list execute remove')
+for _, group in ipairs(apiGroups) do muxora[group[1]] = api(group[1], group[2]) end
 function muxora.commands.register(spec, fn)
   assert(type(spec)=='table' and type(fn)=='function', registrationError)
   return registerCallback(fn,function(id) return host('commands.register',spec,id) end)
 end
-muxora.keymap = api('keymap','remove')
 function muxora.keymap.set(keys, target, options)
   options = options or {}
   if type(target)=='function' then
@@ -53,22 +51,7 @@ function muxora.keymap.set(keys, target, options)
   end
   return host('keymap.set',keys,target,options)
 end
-muxora.windows = api('windows','list new close activate promote demote set_owner set_visibility visibility set_mode mode set_zen zen resize move set_title state set_state')
-muxora.tabs = api('tabs','list new close activate rename color sticky icon move move_to_window reorder detach sort set_bar_sharing set_bar appearance set_appearance into_tab to_group')
-muxora.groups = api('groups','list rename close move merge swap detach to_window to_edge to_center into_tab to_tab')
-muxora.folders = api('folders','list new add_tab remove_tab rename color collapse ungroup close move to_group to_window detach merge to_new_group from_group')
-muxora.panes = api('panes','list split close focus move swap detach set_bar to_tab')
-muxora.sidebar = api('sidebar','move pin pin_all set_size size reset_size')
-muxora.toolbars = api('toolbars','list register remove state move visible width elastic item_visible locked reset_size')
-muxora.status = api('status','set register remove items update visible')
-muxora.layout = api('layout','snapshot restore')
-muxora.settings = api('settings','get update')
-muxora.theme = api('theme','get update')
-muxora.ui = api('ui','settings command_palette window_selector notify')
-muxora.app = api('app','launch play_sound exit')
-muxora.events = api('events','off emit')
 function muxora.events.on(name, fn) return registerCallback(fn,function(id)return host('events.on',name,id)end) end
-muxora.timers = api('timers','cancel')
 function muxora.timers.after(ms, fn) return registerCallback(fn,function(id)return host('timers.create',ms,id,false)end) end
 function muxora.timers.every(ms, fn) return registerCallback(fn,function(id)return host('timers.create',ms,id,true)end) end
 if moduleDirectory ~= '' then
@@ -133,7 +116,7 @@ QString ScriptHost::Private::bootstrapSource() const {
     return QStringLiteral("local moduleDirectory = %1; local registrationError = %2\n")
                .arg(luaString(directory), luaString(QCoreApplication::translate(
                    "WindowSystem", "register expects a descriptor and function"))) +
-           QString::fromUtf8(bootstrap);
+           QString::fromUtf8(luaBootstrapGroups()) + QString::fromUtf8(bootstrap);
 }
 bool ScriptHost::Private::ensureReady() {
     if (!isReady && !initializing && !unloading)
@@ -332,12 +315,10 @@ ScriptHost::~ScriptHost() {
 void ScriptHost::setServiceHandler(ServiceHandler handler) { d->services = std::move(handler); }
 bool ScriptHost::registerService(QString method, ServiceHandler handler, QObject *owner) {
     static const QRegularExpression syntax(QStringLiteral("^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$"));
-    static const QStringList reserved{"commands", "keymap",  "windows",  "tabs",   "groups",
-                                      "panes",    "sidebar", "toolbars", "status", "layout",
-                                      "settings", "theme",   "ui",       "app",    "events",
-                                      "timers",   "module",  "runtime",  "clock"};
+    const auto group = method.section('.', 0, 0);
+    const auto isOwn = [&](const LuaApiFunction &function) { return group == QLatin1StringView(function.group); };
     if (!handler || method.size() > 128 || !syntax.match(method).hasMatch() || d->handlers.contains(method) ||
-        d->componentServices.contains(method) || reserved.contains(method.section('.', 0, 0)) ||
+        d->componentServices.contains(method) || group == QLatin1StringView("module") || std::ranges::any_of(luaApiCatalog(), isOwn) ||
         d->componentServices.size() >= 128 || (owner && owner->thread() != thread()))
         return false;
     const auto token = ++d->nextResource;

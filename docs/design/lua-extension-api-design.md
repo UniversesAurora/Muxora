@@ -176,7 +176,7 @@ QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套
 
 ## 8. 开发体验
 
-- 阶段 5 的编辑器、控制台、补全和类型声明文件覆盖全部新接口（API 描述单一来源，阶段 5.4）。
+- `modules/window-system-lua/src/api_catalog.cpp` 的接口目录和 `User/types/muxora.d.lua` 类型声明文件覆盖全部新接口；[阶段 5](../plan/phase-5-lua-tools.md) 的内置编辑器、控制台和补全共用同一份描述。
 - `lua-guide.md` 为每个分组给出可直接运行的示例；“工具 → Lua → 示例”可以把示例复制到 `User/scripts/` 并打开。
 - 脚本出错时，错误堆栈中的位置可点击，在编辑器中打开。
 

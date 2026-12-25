@@ -40,6 +40,7 @@ class AppScriptingSetup final : public QObject {
     void finishLoading(bool ok, const QString &error);
     bool runCommand(const window_system::CommandContext &context);
     bool readScript(QString path, QString &source, QString &error) const;
+    void syncTypeDeclarations();
     void report(const QString &message);
     void stageBindings();
     void reloadChangedKeybindings();

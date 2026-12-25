@@ -2,7 +2,7 @@
 
 从“工具 → Lua → 打开 Lua 配置文件”进入 `User/init.lua`，保存后选择“重新加载 Lua 配置”。没有配置文件时不会自动创建或执行其他目录的脚本。“运行 Lua 脚本…”可以运行一次输入的代码。
 
-普通安装的 `User` 在系统用户配置目录，便携运行在 `data/User`；指定 `--state-dir` 时使用该隔离目录的 `User`。`init.lua` 和“运行 Lua 脚本”的文件入口使用 UTF-8 文本；模块默认放在 `User/lua`。
+普通安装的 `User` 在系统用户配置目录，便携运行在 `data/User`；指定 `--state-dir` 时使用该隔离目录的 `User`。`init.lua` 和“运行 Lua 脚本”的文件入口使用 UTF-8 文本；模块默认放在 `User/lua`。有 `init.lua` 时，程序会写好 `User/types/muxora.d.lua` 并随版本更新：用装了 Lua 语言服务（`lua-language-server`）的编辑器打开 `User` 目录，就有 `muxora.*` 的补全、参数类型和说明。
 
 首次从菜单创建配置文件时，模板的说明和示例命令标题使用当前界面语言。切换语言不会修改已有 `init.lua`。Muxora 自有的接口诊断随界面语言显示；脚本输出、用户抛出的错误及 Lua 标准错误保留原文。
 

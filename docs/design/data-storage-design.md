@@ -11,6 +11,7 @@
 ├── settings.json                  # 全局用户设置，JSONC
 ├── keybindings.json               # 用户快捷键覆盖，JSONC
 ├── init.lua                       # Lua 启动脚本
+├── types/muxora.d.lua             # 供外部编辑器补全的 LuaLS 类型声明
 ├── sessions/
 │   ├── catalog.json               # 会话文件夹和顺序
 │   ├── items/<session-id>.json    # 每个自建会话，JSONC
@@ -59,6 +60,7 @@
 | 各范围当前输入法和输入模式 | 不保存 | 只在本次运行中有效，见 [输入法状态](window-interaction-design.md#输入法状态) |
 | 标签外观 `tabs.*`：位置、多行、图标、编号、标题裁切、置顶标签、配色列表 | `settings.json` | 同上；配色列表是用户定义的数据，跟着用户走 |
 | 快捷键 | `keybindings.json` | 用户偏好，规则列表单独成文件 |
+| Lua 类型声明 | `User/types/muxora.d.lua` | 有 `init.lua` 时由程序按接口目录生成并随版本更新，外部编辑器打开 `User/` 就有补全 |
 | 自建 SSH 会话、文件夹、顺序和最近删除 | [`sessions/`](#应用自建会话) | 单个文件损坏时，其余会话仍可使用 |
 | [隧道](v0-design.md#67-隧道) | `tunnels/`，每条一个 JSONC 文件；代理的密码在系统凭据库 | 同上 |
 | SSH 私钥 | `~/.ssh` 或 `User/keys/`（系统账户加密），由 `ssh.keys.storage` 决定 | 机密，按 [SSH 私钥存放设计](ssh-key-storage-design.md) |

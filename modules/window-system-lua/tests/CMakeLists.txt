@@ -1,5 +1,6 @@
 qt_add_executable(window-system-lua-test script_host_test.cpp)
-target_link_libraries(window-system-lua-test PRIVATE WindowSystemLua::Host Qt6::Test WindowSystemTestEnvironment)
+target_link_libraries(window-system-lua-test PRIVATE WindowSystemLua::Host Muxora::Lua Qt6::Test WindowSystemTestEnvironment)
+target_include_directories(window-system-lua-test PRIVATE ../src)
 set_target_properties(window-system-lua-test PROPERTIES AUTOMOC ON)
 add_test(NAME window-system.lua COMMAND window-system-lua-test
     -o ${CMAKE_CURRENT_BINARY_DIR}/script-host-results.txt,txt)
