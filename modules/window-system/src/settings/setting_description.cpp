@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "setting_description.hpp"
+#include "shortcut_priority_settings.hpp"
 #include <window_system/interface_appearance.hpp>
 #include <window_system/localization.hpp>
 #include <window_system/window_manager.hpp>
@@ -68,8 +69,7 @@ QVector<SettingCategory> settingCategories(WindowManager* manager)
         result.append({.id = id, .title = title, .symbol = symbol, .color = color});
     };
     const QColor gray(0x8e8e93), blue(0x3b86f3);
-    if (TranslationManager::applicationInstance())
-        page(QStringLiteral("application"), QCoreApplication::translate("WindowSystem", "General"), QStringLiteral("settings"), gray);
+    page(QStringLiteral("application"), QCoreApplication::translate("WindowSystem", "General"), QStringLiteral("settings"), gray);
     if (InterfaceAppearanceController::applicationInstance())
         page(QStringLiteral("interface"), QCoreApplication::translate("WindowSystem", "Appearance"), QStringLiteral("appearance"), blue);
     result += manager->settings().categories();
@@ -152,6 +152,7 @@ QVector<SettingDescription> describeSettings(WindowManager* manager, const std::
     }
 
     for (const auto& setting : manager->settings().definitions()) {
+        if (isShortcutChoiceSetting(setting.id)) continue;
         auto row = described(setting, &manager->settings());
         describeTabControl(row, manager);
         if (setting.id == "window.revealDelayMs") {

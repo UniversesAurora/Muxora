@@ -90,6 +90,7 @@ add_library(WindowSystemCore STATIC
     src/settings/setting_view_description.cpp
     src/settings/setting_tab_description.cpp
     src/settings/shortcut_list.cpp
+    src/settings/shortcut_priority_settings.cpp
     src/chrome/toolbar_description.cpp
     src/commands/tab_group_commands.cpp
     src/commands/tab_folder_commands.cpp

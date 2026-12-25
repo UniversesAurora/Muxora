@@ -495,7 +495,7 @@ private slots:
             }
         }
         QCOMPARE(ids, allSettingKeys());
-        QCOMPARE(titles, (QStringList{QStringLiteral("标签"), QStringLiteral("窗口")}));
+        QCOMPARE(titles, (QStringList{QStringLiteral("通用"), QStringLiteral("标签"), QStringLiteral("窗口")}));
     }
 
     // A search lists the settings that have every word in their title, text,
@@ -527,7 +527,7 @@ private slots:
         QVERIFY(found(QString()).isEmpty());
         QVERIFY(!results->isVisible() && !nothing->isVisible());
 
-        QCOMPARE(currentPage(model), QStringLiteral("tabs"));
+        QCOMPARE(currentPage(model), QStringLiteral("application"));
         const auto id = QStringLiteral("window.zenFullscreenMode"); // The last one of its page.
         QCOMPARE(found(id).size(), 1);
         QTest::keyClick(view, Qt::Key_Return);
@@ -561,8 +561,10 @@ private slots:
         const auto click = [&](const char* id) {
             QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(namedItem(page, QStringLiteral("SettingsPage/") + QLatin1String(id))));
         };
-        QCOMPARE(currentPage(model), QStringLiteral("tabs"));
+        QCOMPARE(currentPage(model), QStringLiteral("application"));
         QVERIFY(!model->canGoBack() && !model->canGoForward());
+        click("tabs");
+        QTRY_COMPARE(currentPage(model), QStringLiteral("tabs"));
         controlOf(page, QStringLiteral("tabs.preventStickyClose"));
         QVERIFY(rows->property("contentY").toReal() > 0);
         click("window");
@@ -574,7 +576,11 @@ private slots:
         QTRY_COMPARE(currentPage(model), QStringLiteral("window"));
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(namedItem(page, QStringLiteral("SettingsBack"))));
         QTRY_COMPARE(currentPage(model), QStringLiteral("tabs"));
+        QTest::keyClick(view, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(currentPage(model), QStringLiteral("application"));
         QVERIFY(!model->canGoBack());
+        QTest::keyClick(view, Qt::Key_Right, Qt::AltModifier);
+        QTRY_COMPARE(currentPage(model), QStringLiteral("tabs"));
         QTest::keyClick(view, Qt::Key_Right, Qt::AltModifier);
         QTRY_COMPARE(currentPage(model), QStringLiteral("window"));
         QVERIFY(model->canGoForward());

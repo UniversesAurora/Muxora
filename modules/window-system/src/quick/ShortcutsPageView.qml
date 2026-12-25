@@ -12,6 +12,29 @@ FocusScope {
     readonly property real unit: GlassTheme.unit
     readonly property bool narrow: width < 640 * unit
 
+    // A symbol after the keys, and what it says under the pointer.
+    component Note: Symbol {
+        id: symbol
+        required property string note
+        anchors.verticalCenter: parent.verticalCenter
+        width: size + 6 * root.unit
+        horizontalAlignment: Text.AlignRight
+        size: 13 * root.unit
+        Accessible.ignored: false
+        Accessible.role: Accessible.StaticText
+        Accessible.name: note
+        MouseArea {
+            id: over
+            anchors.fill: parent
+            acceptedButtons: Qt.NoButton
+            hoverEnabled: true
+        }
+        ToolTip {
+            visible: over.containsMouse
+            text: symbol.note
+        }
+    }
+
     function find(query: string) {
         search.text = query
         recording.checked = false
@@ -242,27 +265,20 @@ FocusScope {
                     minimumWidth: 80
                     cell: TableCell {
                         id: shortcut
-                        trailing: Symbol {
-                            visible: shortcut.entry?.clash ?? false
-                            y: (parent.height - height) / 2
-                            width: size + 6 * root.unit
-                            horizontalAlignment: Text.AlignRight
-                            name: "warning"
-                            filled: true
-                            size: 13 * root.unit
-                            color: shortcut.accented ? GlassTheme.accentLabel : GlassTheme.warning
-                            Accessible.ignored: false
-                            Accessible.role: Accessible.StaticText
-                            Accessible.name: qsTranslate("WindowSystem", "Another command has the same shortcut.")
-                            MouseArea {
-                                id: over
-                                anchors.fill: parent
-                                acceptedButtons: Qt.NoButton
-                                hoverEnabled: true
+                        trailing: Row {
+                            height: parent.height
+                            Note {
+                                visible: root.page.choosesPriority && (shortcut.entry?.priority ?? false)
+                                name: "keyboard"
+                                color: shortcut.accented ? GlassTheme.accentSecondaryLabel : GlassTheme.secondaryLabel
+                                note: qsTranslate("WindowSystem", "Goes before the same shortcut of other programs.")
                             }
-                            ToolTip {
-                                visible: over.containsMouse
-                                text: parent.Accessible.name
+                            Note {
+                                visible: shortcut.entry?.clash ?? false
+                                name: "warning"
+                                filled: true
+                                color: shortcut.accented ? GlassTheme.accentLabel : GlassTheme.warning
+                                note: qsTranslate("WindowSystem", "Another command has the same shortcut.")
                             }
                         }
                     }
@@ -304,6 +320,15 @@ FocusScope {
                     onTriggered: root.page.reset(table.currentIndex)
                 }
                 MenuSeparator {}
+                // Only where it is the user's choice; otherwise it tells how it is.
+                MenuItem {
+                    objectName: "ShortcutPriorityItem"
+                    text: qsTranslate("WindowSystem", "Goes Before Other Programs")
+                    checkable: true
+                    checked: table.currentEntry?.priority ?? false
+                    enabled: root.page.choosesPriority && (table.currentEntry?.bound ?? false)
+                    onTriggered: root.page.togglePriority(table.currentIndex)
+                }
                 MenuItem {
                     objectName: "SameShortcutItem"
                     text: qsTranslate("WindowSystem", "Show Same Shortcuts")

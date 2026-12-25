@@ -119,7 +119,7 @@ struct WindowManager::Private {
     QHash<int, QVector<BindingCandidate>> bindingIndex;
     std::optional<quint64> bindingIndexRevision;
     QVector<BindingCandidate> shortcutCandidates(QKeyCombination first);
-    // The strokes of all bindings that go before other programs' hotkeys.
+    // Those of all bindings.
     QList<QKeyCombination> strokesWithPriority() const;
     ShortcutPriority shortcutPriority{[this] { return strokesWithPriority(); }};
     QSet<QString> commandsToSkipContent;

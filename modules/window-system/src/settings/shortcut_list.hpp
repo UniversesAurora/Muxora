@@ -18,6 +18,7 @@ struct ShortcutRow {
     bool changed = false; // The command does not have its default bindings.
     // Another binding has the same keys under the same condition.
     bool clash = false;
+    bool priority = false; // It goes before other programs. The page adds this.
     bool operator==(const ShortcutRow&) const = default;
 };
 

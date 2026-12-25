@@ -1,4 +1,5 @@
 #include "settings/setting_description.hpp"
+#include "settings/shortcut_priority_settings.hpp"
 #include "style/tab_appearance_p.hpp"
 #include <QCoreApplication>
 #include "window_manager_p.hpp"
@@ -44,12 +45,8 @@ QList<QKeyCombination> WindowManager::Private::strokesWithPriority() const
     QList<QKeyCombination> result;
     for (const auto& command : commands.commands())
         for (const auto& binding : command.bindings)
-            for (int i = 0; i < binding.sequence.count(); ++i)
-                // Function keys and the like alone mostly mean something in
-                // one place only; elsewhere the other program keeps them.
-                if (const auto stroke = binding.sequence[i];
-                    stroke.keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)
-                    && !result.contains(stroke)) result.append(stroke);
+            for (const auto stroke : window_system::strokesWithPriority(settings, binding.sequence))
+                if (!result.contains(stroke)) result.append(stroke);
     return result;
 }
 WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_unique<Private>())
@@ -57,11 +54,13 @@ WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_uni
     Q_ASSERT(qApp);
     declareWindowBehavior(d->settings);
     declareTabAppearance(d->settings);
+    declareShortcutPriority(d->settings);
     connect(&d->settings, &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         bool behavior = false, appearance = false;
         for (const auto& id : ids) {
             behavior |= id.startsWith("window.");
             appearance |= id.startsWith("tabs.");
+            if (isShortcutPrioritySetting(id)) d->shortcutPriority.refresh();
         }
         if (!behavior && !appearance) return;
         const auto before = d->behavior;

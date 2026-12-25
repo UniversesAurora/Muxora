@@ -2,6 +2,8 @@
 #include "shortcuts_page_model.hpp"
 #include "localization/display_names.hpp"
 #include "qml_scene_component.hpp"
+#include "settings/shortcut_priority_settings.hpp"
+#include <window_system/settings_registry.hpp>
 #include <window_system/window_manager.hpp>
 #include <QClipboard>
 #include <QCollator>
@@ -36,6 +38,11 @@ ShortcutsPageModel::ShortcutsPageModel(WindowManager& manager, OpenDialog openDi
     : ListModel(parent), manager_(&manager), openDialog_(std::move(openDialog))
 {
     connect(&manager, &WindowManager::commandsChanged, this, &ShortcutsPageModel::refresh);
+    connect(&manager.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
+        if (!std::ranges::any_of(ids, isShortcutPrioritySetting)) return;
+        refresh();
+        emit choosesPriorityChanged();
+    });
     updateCategories();
     rows_ = found();
 }
@@ -43,7 +50,7 @@ ShortcutsPageModel::ShortcutsPageModel(WindowManager& manager, OpenDialog openDi
 QHash<int, QByteArray> ShortcutsPageModel::roleNames() const
 {
     return {{Title, "title"}, {Command, "command"}, {Arguments, "arguments"}, {Shortcut, "shortcut"}, {When, "when"},
-        {Source, "source"}, {Bound, "bound"}, {Changed, "changed"}, {Clash, "clash"}};
+        {Source, "source"}, {Bound, "bound"}, {Changed, "changed"}, {Clash, "clash"}, {Priority, "priority"}};
 }
 
 QVariant ShortcutsPageModel::data(const QModelIndex& index, int role) const
@@ -60,6 +67,7 @@ QVariant ShortcutsPageModel::data(const QModelIndex& index, int role) const
     case Bound: return row.binding >= 0;
     case Changed: return row.changed;
     case Clash: return row.clash;
+    case Priority: return row.priority;
     default: return {};
     }
 }
@@ -90,6 +98,13 @@ void ShortcutsPageModel::updateCategories()
 
 bool ShortcutsPageModel::hasFile() const { return manager_ && manager_->commands().find(openFileCommand); }
 
+bool ShortcutsPageModel::choosesPriority() const { return manager_ && choosesShortcutPriority(manager_->settings()); }
+
+QKeySequence ShortcutsPageModel::keys(const ShortcutRow& row) const
+{
+    return manager_->commands().bindings(row.command).value(row.binding).sequence;
+}
+
 QVector<ShortcutRow> ShortcutsPageModel::found() const
 {
     if (!manager_) return {};
@@ -97,6 +112,8 @@ QVector<ShortcutRow> ShortcutsPageModel::found() const
     if (category_ == ChangedOnly) erase_if(rows, [](const ShortcutRow& row) { return !row.changed; });
     else if (category_ >= FirstCategory)
         erase_if(rows, [&](const ShortcutRow& row) { return row.category != categories_.at(category_ - FirstCategory); });
+
+    for (auto& row : rows) row.priority = !strokesWithPriority(manager_->settings(), keys(row)).isEmpty();
 
     const auto key = [this](const ShortcutRow& row) {
         if (sortRole_ == QStringLiteral("shortcut")) return row.shortcut;
@@ -235,6 +252,12 @@ void ShortcutsPageModel::reset(int row)
     if (!manager_) return;
     const auto command = rows_.at(row).command;
     manager_->commands().setBindings(command, manager_->commands().defaultBindings(command));
+}
+
+void ShortcutsPageModel::togglePriority(int row)
+{
+    const auto line = rows_.at(row);
+    if (manager_ && line.binding >= 0) setShortcutPriority(manager_->settings(), keys(line), !line.priority);
 }
 
 void ShortcutsPageModel::copyRule(int row) const

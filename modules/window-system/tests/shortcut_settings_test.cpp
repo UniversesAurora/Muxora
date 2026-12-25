@@ -132,6 +132,7 @@ private slots:
     void theSelectedLineIsTheSameWhateverIsShown();
     void runCommandsBindingsKeepTheirOwnSteps();
     void sharedKeysAreToldAndMarked();
+    void chosenShortcutsGoBeforeOtherPrograms();
     void recordedKeysSearchWithoutRunningOrEditing();
     void aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt();
 };
@@ -317,6 +318,38 @@ void ShortcutSettingsTest::sharedKeysAreToldAndMarked()
     f.click(menu, "SameShortcutItem");
     QTRY_COMPARE(f.count(), 2);
     for (int row : {0, 1}) QVERIFY(f.line(row, "clash").toBool());
+}
+
+void ShortcutSettingsTest::chosenShortcutsGoBeforeOtherPrograms()
+{
+    ShortcutsFixture f;
+    const auto run = [](const CommandContext&) { return true; };
+    QVERIFY(f.manager->commands().add({QStringLiteral("test.one"), QStringLiteral("One"), {}, QKeySequence(QStringLiteral("Ctrl+Alt+F10")), {}, run}));
+    QVERIFY(f.manager->commands().add({QStringLiteral("test.function"), QStringLiteral("Function"), {}, QKeySequence(QStringLiteral("F10")), {}, run}));
+    QVERIFY(f.open());
+    const auto priority = [&](const char* command) {
+        f.show(QLatin1String(command));
+        return f.line(0, "priority").toBool();
+    };
+    // All of them do, but not a function key alone.
+    QVERIFY(priority("test.one"));
+    QVERIFY(!priority("test.function"));
+    QVERIFY(f.manager->settings().setValue(QStringLiteral("keyboard.beforeOtherPrograms"), QStringLiteral("none")));
+    QVERIFY(!priority("test.one"));
+
+    // Only those chosen, whatever keys they have.
+    QVERIFY(f.manager->settings().setValue(QStringLiteral("keyboard.beforeOtherPrograms"), QStringLiteral("chosen")));
+    for (const bool chosen : {true, false}) {
+        QCOMPARE(priority("test.function"), !chosen);
+        f.select(0);
+        QTest::keyClick(f.view, Qt::Key_Menu);
+        QQuickWindow* menu = nullptr;
+        QTRY_VERIFY((menu = popup(f.view)));
+        f.click(menu, "ShortcutPriorityItem");
+        QTRY_COMPARE(f.line(0, "priority").toBool(), chosen);
+        QTRY_VERIFY(!popup(f.view));
+        QVERIFY(!priority("test.one"));
+    }
 }
 
 // Recorded keys narrow the list stroke by stroke, to every binding that

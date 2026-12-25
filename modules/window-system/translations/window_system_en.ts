@@ -1304,6 +1304,10 @@
         <translation>Shortcut</translation>
     </message>
     <message>
+        <source>Goes before the same shortcut of other programs.</source>
+        <translation>Goes before the same shortcut of other programs.</translation>
+    </message>
+    <message>
         <source>Another command has the same shortcut.</source>
         <translation>Another command has the same shortcut.</translation>
     </message>
@@ -1314,6 +1318,10 @@
     <message>
         <source>Source</source>
         <translation>Source</translation>
+    </message>
+    <message>
+        <source>Goes Before Other Programs</source>
+        <translation>Goes Before Other Programs</translation>
     </message>
     <message>
         <source>Show Same Shortcuts</source>
@@ -3455,6 +3463,30 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Default Shortcuts</source>
         <translation>Default Shortcuts</translation>
+    </message>
+    <message>
+        <source>Shortcuts that other programs use too</source>
+        <translation>Shortcuts that other programs use too</translation>
+    </message>
+    <message>
+        <source>Some programs, such as clipboard and screenshot tools, take key combinations in all windows. This decides who gets them while this application is in front. To choose some, right-click them on the shortcuts page.</source>
+        <translation>Some programs, such as clipboard and screenshot tools, take key combinations in all windows. This decides who gets them while this application is in front. To choose some, right-click them on the shortcuts page.</translation>
+    </message>
+    <message>
+        <source>This application</source>
+        <translation>This application</translation>
+    </message>
+    <message>
+        <source>This application, only those chosen</source>
+        <translation>This application, only those chosen</translation>
+    </message>
+    <message>
+        <source>The other program</source>
+        <translation>The other program</translation>
+    </message>
+    <message>
+        <source>This is a list of shortcuts, such as &quot;ctrl+shift+v&quot;.</source>
+        <translation>This is a list of shortcuts, such as &quot;ctrl+shift+v&quot;.</translation>
     </message>
 </context>
 </TS>

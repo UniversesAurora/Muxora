@@ -28,6 +28,8 @@ class ShortcutsPageModel final : public glass_ui::ListModel {
     Q_PROPERTY(bool sortDescending READ sortDescending NOTIFY sorted)
     // The selected row, -1 for none. It stays the same binding whatever is shown.
     Q_PROPERTY(int current READ current WRITE setCurrent NOTIFY updated)
+    // Whether the user chooses which shortcuts go before other programs.
+    Q_PROPERTY(bool choosesPriority READ choosesPriority NOTIFY choosesPriorityChanged)
     // Whether the host lets the user open the file of the shortcuts.
     Q_PROPERTY(bool hasFile READ hasFile NOTIFY categoriesChanged)
 public:
@@ -45,6 +47,7 @@ public:
     bool sortDescending() const { return sortDescending_; }
     int current() const;
     void setCurrent(int row);
+    bool choosesPriority() const;
     bool hasFile() const;
 
     Q_INVOKABLE void search(const QString& query);
@@ -54,6 +57,7 @@ public:
     Q_INVOKABLE void add(int row);
     Q_INVOKABLE void remove(int row);
     Q_INVOKABLE void reset(int row);
+    Q_INVOKABLE void togglePriority(int row);
     Q_INVOKABLE void copyRule(int row) const;
     Q_INVOKABLE void copyCommand(int row) const;
     // A search for all with the keys of this row.
@@ -65,13 +69,15 @@ public:
 signals:
     void categoriesChanged();
     void categoryChanged();
+    void choosesPriorityChanged();
     void sorted();
     // A binding was stored; its row.
     void stored(int row);
 
 private:
-    enum Role { Title = Qt::UserRole, Command, Arguments, Shortcut, When, Source, Bound, Changed, Clash };
+    enum Role { Title = Qt::UserRole, Command, Arguments, Shortcut, When, Source, Bound, Changed, Clash, Priority };
     QVector<ShortcutRow> found() const;
+    QKeySequence keys(const ShortcutRow& row) const;
     void restart();
     void refresh();
     void updateCategories();
