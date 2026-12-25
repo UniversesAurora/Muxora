@@ -191,6 +191,7 @@ public:
     // What is there of the line that the listener gets next.
     [[nodiscard]] QString unfinishedLine() const;
 
+    // Neither these nor the text below while marking.
     void sendKey(const KeyInput& input);
     // Text from an input method, which is neither a key nor a paste.
     void sendText(const QString& text);

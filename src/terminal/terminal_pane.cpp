@@ -159,7 +159,7 @@ void TerminalPane::paste()
     view_->stopMarking(); // It is as good as typing.
     unconfirmed_.clear();
     for (const auto& pane : QList<QPointer<TerminalPane>>{this} + companions_) {
-        if (!pane || !pane->session_->running())
+        if (!pane || !pane->session_->running() || pane->view_->marking())
             continue;
         const PasteResult result = pane->session_->terminal()->access([&](Terminal& terminal) {
             terminal.scrollToBottom();
@@ -197,7 +197,8 @@ void TerminalPane::setCompanions(const QList<TerminalPane*>& panes)
 
 bool TerminalPane::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == view_ && started_ && !view_->marking() && event->type() == QEvent::KeyPress) {
+    if (watched == view_ && started_ && !view_->marking() && event->type() == QEvent::KeyPress
+        && !static_cast<QKeyEvent*>(event)->isAutoRepeat()) {
         const auto* pressed = static_cast<QKeyEvent*>(event);
         const int key = pressed->key();
         if (session_->retrying() && key == Qt::Key_C && pressed->modifiers() == Qt::ControlModifier) {

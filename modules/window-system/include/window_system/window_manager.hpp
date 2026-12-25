@@ -399,6 +399,8 @@ signals:
     void commandsChanged();
     void layoutChanged();
     void commandFailed(const QString& message);
+    // The first keys of a shortcut were pressed, but not all of them.
+    void shortcutAbandoned();
     void allWindowsClosed();
     // Emitted before an approved close removes the final window. The layout
     // is still available for the host to persist synchronously.
@@ -466,7 +468,8 @@ private:
     WindowId adjacentWindow(WindowId window, bool forward) const;
     void resizeActive(Placement direction, bool panes, const CommandContext& target);
     void focusWindowCycle(bool forward, const QString& scope);
-    void cancelPendingShortcut();
+    void clearPendingShortcut();
+    void cancelPendingShortcut(); // The user has not finished it.
     bool dispatchShortcutKey(QKeyEvent* key, WindowId window, QObject* receiver);
     WindowId presentDetachedWindow(WindowId id, TabId tab);
     // Gives a window just made from `source`'s tabs its options, then shows it.

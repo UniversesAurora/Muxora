@@ -90,6 +90,7 @@ private slots:
         // Which is a command else.
         QTest::newRow("to a digit") << QByteArray("jjf3") << 2 << 6;
         QTest::newRow("to a character given up") << QByteArray("f\x1bl") << 0 << 1;
+        QTest::newRow("a count given up with the keys after it") << QByteArray("3gxl") << 0 << 1;
         QTest::newRow("to the end") << QByteArray("G") << 3 << 0;
         QTest::newRow("to the end and back") << QByteArray("Ggg") << 0 << 0;
         QTest::newRow("to the end of the paragraph") << QByteArray("}") << 3 << 0;
@@ -141,6 +142,43 @@ private slots:
         QCOMPARE(place(), std::pair(0, column));
         QCOMPARE(pane_->view().marking(), terminal_core::MarkSelection::None);
         QCOMPARE(received_, QByteArray());
+    }
+
+    void waitsForACharacterAfterThePalette()
+    {
+        browse();
+        QQuickItem palette;
+        palette.setParentItem(pane_->window()->contentItem());
+        palette.forceActiveFocus();
+        QVERIFY(manager_->execute(u"terminal.markMode.moveToCharacter"_s));
+        pane_->view().forceActiveFocus();
+        press("g");
+        QCOMPARE(place(), std::pair(0, 11));
+    }
+
+    // Which would otherwise go on in the program.
+    void leavesNothingOfTheKeyHeldDown()
+    {
+        browse();
+        press("i");
+        QKeyEvent held(QEvent::KeyPress, Qt::Key_I, Qt::NoModifier, u"i"_s, true);
+        QCoreApplication::sendEvent(pane_->window(), &held);
+        QVERIFY(!pane_->view().marking());
+        QCOMPARE(received_, QByteArray());
+    }
+
+    void hearsNothingFromOtherTerminals()
+    {
+        browse();
+        TerminalPane other(std::make_unique<TerminalSession>(terminal_core::Options(),
+            [](const terminal_core::Size&, TerminalTransport::Callbacks, QString*) { return nullptr; }));
+        other.setCompanions({&other, pane_});
+        QKeyEvent key(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, u"x"_s);
+        QCoreApplication::sendEvent(&other.view(), &key);
+        QCOMPARE(received_, QByteArray());
+        press("i");
+        QCoreApplication::sendEvent(&other.view(), &key);
+        QCOMPARE(received_, "x");
     }
 
     void goesStepByStep()

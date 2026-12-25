@@ -368,12 +368,15 @@ QString Terminal::unfinishedLine() const
 
 void Terminal::sendKey(const KeyInput& input)
 {
-    d->send(d->input.key(d->terminal.get(), input));
+    // The program still hears that a key it knows of is up again.
+    if (!d->marking || input.action == KeyInput::Action::Release)
+        d->send(d->input.key(d->terminal.get(), input));
 }
 
 void Terminal::sendText(const QString& text)
 {
-    d->send(text.toUtf8());
+    if (!d->marking)
+        d->send(text.toUtf8());
 }
 
 PasteResult Terminal::paste(const QString& text, bool confirmed)

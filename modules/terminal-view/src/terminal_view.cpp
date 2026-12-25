@@ -552,7 +552,9 @@ void TerminalView::keyPressEvent(QKeyEvent* event)
         updateLink();
     }
     event->accept();
-    if (marking_)
+    // One that was pressed for a command, or elsewhere, and is still down now
+    // that the command is done is no input.
+    if (marking_ || (event->isAutoRepeat() && !sentKeys_.contains(event->nativeScanCode())))
         return;
     sentKeys_ << event->nativeScanCode();
     sendKey(*event, event->isAutoRepeat() ? KeyInput::Action::Repeat : KeyInput::Action::Press);

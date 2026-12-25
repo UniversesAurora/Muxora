@@ -318,7 +318,11 @@ TerminalMarks::TerminalMarks(TerminalPane& pane, WindowManager& windows, QQmlEng
     connect(&view, &TerminalView::markedTextGone, this, [this] {
         say(QCoreApplication::translate("Muxora", "What was selected is no longer there"));
     });
-    connect(&view, &QQuickItem::activeFocusChanged, this, [this] { setInput(0, false); });
+    connect(&view, &QQuickItem::activeFocusChanged, this, [this](bool focused) {
+        if (!focused) // It comes back after a command from the palette.
+            setInput(0, false);
+    });
+    connect(&windows, &WindowManager::shortcutAbandoned, this, [this] { setInput(0, false); });
     view.installEventFilter(this);
     sign_ = createPage(engine, u"TerminalMarkSign"_s, {{u"marks"_s, QVariant::fromValue<QObject*>(this)}, {u"terminal"_s, QVariant::fromValue<QQuickItem*>(&view)}});
     sign_->setParent(this);

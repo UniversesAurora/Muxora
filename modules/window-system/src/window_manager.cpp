@@ -873,12 +873,18 @@ void WindowManager::focusWindowCycle(bool forward, const QString& scope)
     const auto next = (targets.indexOf(ctx.window) + (forward ? 1 : targets.size() - 1) + targets.size()) % targets.size();
     showWindow(targets[next]); activateTab(context(targets[next]).tab);
 }
-void WindowManager::cancelPendingShortcut()
+void WindowManager::clearPendingShortcut()
 {
     const auto window = d->keyWindow;
     d->pendingKeys = {}; d->keyWindow = WindowId{}; d->keyFocus.clear(); d->keyContext = {};
     d->keyTimer->stop();
     setTransientStatus(window, {});
+}
+void WindowManager::cancelPendingShortcut()
+{
+    const bool pending = !d->pendingKeys.isEmpty();
+    clearPendingShortcut();
+    if (pending) emit shortcutAbandoned();
 }
 
 void WindowManager::setCommandsToSkipContent(const QStringList& ids) { d->commandsToSkipContent = {ids.cbegin(), ids.cend()}; }
@@ -1007,7 +1013,7 @@ bool WindowManager::dispatchShortcutKey(QKeyEvent* key, WindowId windowId, QObje
         return false;
     }
     if (!exact.isEmpty()) {
-        cancelChord(); key->accept();
+        clearPendingShortcut(); key->accept();
         auto target = ctx; target.args = exactArgs;
         // The command may destroy this manager; the flag lives in its state.
         d->dispatchingShortcut = true;
