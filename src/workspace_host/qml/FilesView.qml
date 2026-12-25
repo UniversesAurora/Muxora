@@ -9,14 +9,12 @@ FocusScope {
     required property var browser
     required property int side
     readonly property real unit: GlassTheme.unit
-    readonly property var places: { // As they are now, for each folder that is opened.
-        browser.address
-        return page.places()
-    }
+    readonly property var places: page.places
     readonly property string placeName: places.find(place => place.value === browser.place)?.text ?? ""
     readonly property bool narrow: width < 480 * unit
     property bool searching: false // In a narrow one, in place of the title.
     onActiveFocusChanged: if (activeFocus) page.active = side
+    onBrowserChanged: filter.follow()
 
     function askForAddress() {
         address.editing = true
@@ -122,6 +120,10 @@ FocusScope {
             width: view.narrow ? view.width - way.width - 32 * view.unit : Math.min(200, 100 + (view.width / view.unit - 480) / 2) * view.unit
             placeholderText: qsTranslate("Muxora", "Filter")
             onTextEdited: view.browser.filter = text
+            function follow() {
+                if (text !== view.browser.filter) text = view.browser.filter
+                if (view.browser.filter === "" && !activeFocus) view.searching = false
+            }
             onActiveFocusChanged: if (!activeFocus && text === "") view.searching = false
             Keys.onEscapePressed: {
                 if (clearable) empty()
@@ -131,10 +133,7 @@ FocusScope {
             onAccepted: table.forceActiveFocus()
             Connections {
                 target: view.browser
-                function onViewChanged() {
-                    if (filter.text !== view.browser.filter) filter.text = view.browser.filter
-                    if (view.browser.filter === "" && !filter.activeFocus) view.searching = false
-                }
+                function onViewChanged() { filter.follow() }
             }
         }
     }

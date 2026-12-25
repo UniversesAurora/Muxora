@@ -204,6 +204,7 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
         auto* page = new FilesPage(services_, pane);
         pages_.removeAll(nullptr);
         pages_ << page;
+        connect(&ssh_.catalog(), &SessionCatalog::changed, page, &FilesPage::placesChanged);
         connect(page, &FilesPage::changed, this, [this](const FileBrowser* from) { refresh(from->placeId(), {}, from); });
         QQuickItem* item = createPage(engine_, u"FilesPage"_s, {{u"files"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);

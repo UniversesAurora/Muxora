@@ -33,6 +33,7 @@ class FilesPage final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QObject* left READ left NOTIFY sidesChanged)
     Q_PROPERTY(QObject* right READ right NOTIFY sidesChanged) // Null: only one is shown.
+    Q_PROPERTY(QVariantList places READ places NOTIFY placesChanged)
     Q_PROPERTY(int active READ active WRITE setActive NOTIFY activeChanged)
 
 public:
@@ -52,7 +53,7 @@ public:
     [[nodiscard]] int active() const { return active_; }
     void setActive(int side);
 
-    [[nodiscard]] Q_INVOKABLE QVariantList places() const { return services_.places(); }
+    [[nodiscard]] QVariantList places() const { return services_.places(); }
     Q_INVOKABLE void setPlace(int side, const QString& id) { setPlace(side, id, {}); }
     void setPlace(int side, const QString& id, const FilePath& folder);
     [[nodiscard]] Q_INVOKABLE QString sizeText(qint64 bytes) const;
@@ -76,6 +77,7 @@ public:
 signals:
     void changed(const muxora::FileBrowser* from); // Files, by the user.
     void sidesChanged();
+    void placesChanged();
     void activeChanged();
     void filesWanted();  // The page asks which to upload,
     void folderWanted(); // and into which one to download,
