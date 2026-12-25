@@ -2,7 +2,9 @@
 
 #include "handles.hpp"
 
-#include <QtTypes>
+#include <QString>
+#include <algorithm>
+#include <array>
 #include <optional>
 
 // Places in history and screen, by row from the oldest line that is kept.
@@ -32,6 +34,28 @@ inline GhosttyGridRef cellAt(GhosttyTerminal terminal, int column, qint64 row)
     GhosttyGridRef cell{};
     ghostty_terminal_grid_ref(terminal, pointAt(column, row), &cell);
     return cell;
+}
+
+// Adds what a cell shows, if anything was written there. Returns false for one
+// that belongs to the wide character beside it.
+inline bool appendCell(const GhosttyGridRef& ref, GhosttyCell cell, QString& text)
+{
+    GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
+    GhosttyCellContentTag content = GHOSTTY_CELL_CONTENT_CODEPOINT;
+    ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
+    ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CONTENT_TAG, &content);
+    if (wide == GHOSTTY_CELL_WIDE_SPACER_TAIL || wide == GHOSTTY_CELL_WIDE_SPACER_HEAD)
+        return false;
+    std::array<uint32_t, 16> characters{};
+    size_t count = 1;
+    if (content == GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME)
+        ghostty_grid_ref_graphemes(&ref, characters.data(), characters.size(), &count);
+    else if (content == GHOSTTY_CELL_CONTENT_CODEPOINT)
+        ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CODEPOINT, characters.data());
+    if (characters[0] != 0)
+        for (size_t i = 0; i < std::min(count, characters.size()); ++i)
+            text += QChar::fromUcs4(characters[i]);
+    return true;
 }
 
 // Whether the line goes on in the next row.

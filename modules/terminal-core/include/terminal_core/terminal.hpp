@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QByteArrayView>
+#include <QPoint>
 #include <QRegularExpression>
 #include <array>
 #include <functional>
@@ -81,7 +82,15 @@ struct CommandMark {
 
     Kind kind = Kind::PromptStart;
     std::optional<int> exitCode; // CommandEnd only, when reported.
-    QString commandLine;         // OutputStart only, when reported.
+    QString commandLine;         // OutputStart only: as reported, or as it was on the screen.
+};
+
+// What the user has typed at the prompt of a shell with integration (OSC 133).
+struct CommandLine {
+    QString text; // Up to the cursor.
+    QPoint start; // Column and row of the shown frame, above it when scrolled out.
+
+    friend bool operator==(const CommandLine&, const CommandLine&) = default;
 };
 
 // What a terminal tells its owner. Called while the terminal processes output
@@ -296,6 +305,8 @@ public:
     [[nodiscard]] QString title() const;
     [[nodiscard]] QString workingDirectory() const;
     [[nodiscard]] bool alternateScreen() const;
+    // None while a command runs, on the other screen and while marking.
+    [[nodiscard]] std::optional<CommandLine> commandLine() const;
     // Address of the link in a cell of the shown frame; empty without one.
     [[nodiscard]] QString hyperlinkAt(int column, int row) const;
     [[nodiscard]] qsizetype memoryBytes() const;

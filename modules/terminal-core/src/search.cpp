@@ -1,7 +1,6 @@
 #include "search.hpp"
 
 #include <algorithm>
-#include <array>
 #include <utility>
 
 namespace terminal_core::detail {
@@ -21,26 +20,13 @@ void appendText(GhosttyTerminal terminal, qint64 row, int columns, QString& text
         ref.x = uint16_t(column);
         GhosttyCell cell = 0;
         ghostty_grid_ref_cell(&ref, &cell);
-        std::array<uint32_t, 16> characters{' '};
-        size_t count = 1;
-        if (cell != 0) {
-            GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
-            GhosttyCellContentTag content = GHOSTTY_CELL_CONTENT_CODEPOINT;
-            ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
-            ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CONTENT_TAG, &content);
-            if (wide == GHOSTTY_CELL_WIDE_SPACER_TAIL || wide == GHOSTTY_CELL_WIDE_SPACER_HEAD)
-                continue;
-            if (content == GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME)
-                ghostty_grid_ref_graphemes(&ref, characters.data(), characters.size(), &count);
-            else if (content == GHOSTTY_CELL_CONTENT_CODEPOINT)
-                ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CODEPOINT, characters.data());
-            if (characters[0] == 0)
-                characters[0] = ' ';
-        }
-        for (size_t i = 0; i < std::min(count, characters.size()); ++i)
-            text += QChar::fromUcs4(characters[i]);
+        const qsizetype before = text.size();
+        if (cell != 0 && !appendCell(ref, cell, text))
+            continue;
+        if (text.size() == before)
+            text += u' ';
         columnsOfText.resize(text.size(), column);
-        if (characters[0] != ' ')
+        if (text[before] != u' ')
             length = text.size();
     }
     text.truncate(length);

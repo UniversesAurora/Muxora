@@ -16,7 +16,8 @@ function global:prompt {
 if (Get-Command PSConsoleHostReadLine -ErrorAction Ignore) {
     $global:MuxoraReadLine = $function:PSConsoleHostReadLine
     function global:PSConsoleHostReadLine {
-        & $global:MuxoraReadLine
-        [Console]::Write([char]27 + ']133;C' + [char]27 + '\')
+        $private:line = & $global:MuxoraReadLine
+        if (-not [string]::IsNullOrWhiteSpace($line)) { [Console]::Write([char]27 + ']133;C' + [char]27 + '\') }
+        $line
     }
 }

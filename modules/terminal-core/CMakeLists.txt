@@ -35,6 +35,8 @@ add_library(TerminalCore STATIC
     src/line_reader.hpp
     src/marking.cpp
     src/marking.hpp
+    src/prompt_input.cpp
+    src/prompt_input.hpp
     src/search.cpp
     src/search.hpp
     src/sixel_image.cpp

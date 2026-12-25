@@ -7,6 +7,7 @@
 #include "input_encoder.hpp"
 #include "line_reader.hpp"
 #include "marking.hpp"
+#include "prompt_input.hpp"
 #include "search.hpp"
 #include "selection.hpp"
 
@@ -70,6 +71,7 @@ public:
         , size(options.size)
         , terminal(newTerminal(options.size))
         , selection(terminal.get())
+        , promptInput(terminal.get())
         , imageBytes(options.imageBytes)
     {
         if (imageBytes > 0)
@@ -149,6 +151,7 @@ public:
     FrameReader reader;
     InputEncoder input;
     Selection selection;
+    PromptInput promptInput;
     qsizetype imageBytes;
     std::optional<ImageProtocols> images; // When there may be any.
     std::optional<Highlighter> highlighter;
@@ -314,17 +317,24 @@ void Terminal::Private::connectEvents()
                         {ProgramStatus::State(report->state), ProgramStatus::Need(report->kind), report->progress,
                          text(report->id), text(report->title), text(report->message)});
                 }));
-    if (events.commandMark)
-        set(t, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT,
-            GhosttyTerminalSemanticPromptFn(
-                [](GhosttyTerminal, void* userdata, const GhosttyTerminalSemanticPrompt* event) {
-                    static_assert(int(CommandMark::Kind::CommandEnd) + 1 == GHOSTTY_SEMANTIC_PROMPT_COMMAND_END);
-                    CommandMark mark{CommandMark::Kind(event->kind - GHOSTTY_SEMANTIC_PROMPT_PROMPT_START), {},
-                                     text(event->command)};
-                    if (event->has_exit_code)
-                        mark.exitCode = event->exit_code;
-                    static_cast<Private*>(userdata)->events.commandMark(mark);
-                }));
+    set(t, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT,
+        GhosttyTerminalSemanticPromptFn(
+            [](GhosttyTerminal, void* userdata, const GhosttyTerminalSemanticPrompt* event) {
+                static_assert(int(CommandMark::Kind::CommandEnd) + 1 == GHOSTTY_SEMANTIC_PROMPT_COMMAND_END);
+                auto* d = static_cast<Private*>(userdata);
+                CommandMark mark{CommandMark::Kind(event->kind - GHOSTTY_SEMANTIC_PROMPT_PROMPT_START), {},
+                                 text(event->command)};
+                if (event->has_exit_code)
+                    mark.exitCode = event->exit_code;
+                if (mark.kind == CommandMark::Kind::OutputStart && mark.commandLine.isEmpty())
+                    if (const auto typed = d->promptInput.read()) // Its first blanks may tell shells not to remember it.
+                        mark.commandLine = typed->text.first(typed->text.lastIndexOf(QRegularExpression(u"\\S"_s)) + 1);
+                d->promptInput.follow(*event);
+                if (d->events.commandMark)
+                    d->events.commandMark(mark);
+            }));
+    set(t, GHOSTTY_TERMINAL_OPT_RESET,
+        GhosttyTerminalResetFn([](GhosttyTerminal, void* userdata) { static_cast<Private*>(userdata)->promptInput.clear(); }));
     if (events.unknownCommand) {
         set(t, GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE,
             GhosttyTerminalUnknownSequenceFn([](GhosttyTerminal, void* userdata, const GhosttyTerminalUnknownSequence* sequence) {
@@ -474,6 +484,7 @@ void Terminal::setColors(const Colors& colors)
 void Terminal::reset()
 {
     ghostty_terminal_reset(d->terminal.get());
+    d->promptInput.clear();
     if (d->images)
         d->images.emplace(d->imageBytes);
     d->held.reset();
@@ -485,6 +496,7 @@ void Terminal::reset()
 
 void Terminal::leaveProgram()
 {
+    d->promptInput.clear();
     // Only from the other screen: this also moves the cursor back to where a
     // program has saved it, which is the corner when none has.
     if (alternateScreen())
@@ -788,6 +800,11 @@ bool Terminal::alternateScreen() const
 {
     return get<GhosttyTerminalScreen>(d->terminal.get(), GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN)
         == GHOSTTY_TERMINAL_SCREEN_ALTERNATE;
+}
+
+std::optional<CommandLine> Terminal::commandLine() const
+{
+    return d->marking || alternateScreen() ? std::nullopt : d->promptInput.read();
 }
 
 QString Terminal::hyperlinkAt(int column, int row) const

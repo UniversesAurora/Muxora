@@ -89,6 +89,18 @@ std::optional<std::pair<int, int>> cursorOf(Terminal& terminal)
 
 } // namespace
 
+namespace terminal_core {
+
+char* toString(const CommandLine& line)
+{
+    return QTest::toString(u"CommandLine(%1, start=(%2,%3))"_s
+                               .arg(line.text)
+                               .arg(line.start.x())
+                               .arg(line.start.y()));
+}
+
+} // namespace terminal_core
+
 class TerminalTest : public QObject {
     Q_OBJECT
 
@@ -163,6 +175,13 @@ private slots:
     void searchesFromMark();
     void pointerMovesMark();
     void scrollsWhileSelecting();
+    void identifiesCommandLine_data();
+    void identifiesCommandLine();
+    void commandLineFollowsResize_data();
+    void commandLineFollowsResize();
+    void hidesCommandLineWhileMarkingOrReset();
+    void capturesExecutedCommandLine_data();
+    void capturesExecutedCommandLine();
     void sharesTerminalBetweenThreads();
     void keepsQuietHistorySmall();
 };
@@ -1665,6 +1684,212 @@ void TerminalTest::scrollsWhileSelecting()
     QCOMPARE(terminal.selectedText(), u"1\n2\n3\n4"_s);
     terminal.releaseSelection();
     QCOMPARE(terminal.selectionScroll(), 0);
+}
+
+void TerminalTest::identifiesCommandLine_data()
+{
+    QTest::addColumn<int>("columns");
+    QTest::addColumn<int>("rows");
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<std::optional<CommandLine>>("expected");
+
+    using Opt = std::optional<CommandLine>;
+    QTest::newRow("without shell integration")
+        << 20 << 4 << "$ git status"_ba << Opt{};
+    QTest::newRow("prompt started before input start")
+        << 20 << 4 << "\x1b]133;A\x07$ "_ba << Opt{};
+    QTest::newRow("empty prompt")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07"_ba << Opt{CommandLine{u""_s, {2, 0}}};
+    QTest::newRow("plain input")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07git status"_ba << Opt{CommandLine{u"git status"_s, {2, 0}}};
+    QTest::newRow("cursor in middle")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07git status\x1b[6D"_ba << Opt{CommandLine{u"git "_s, {2, 0}}};
+    QTest::newRow("trailing space before cursor")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07git "_ba << Opt{CommandLine{u"git "_s, {2, 0}}};
+    QTest::newRow("erased spaces after cursor")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07git hi\b\b  \b\b"_ba << Opt{CommandLine{u"git "_s, {2, 0}}};
+    QTest::newRow("wide characters and combining clusters")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07" "e\xcc\x81\xe4\xb8\xad\xf0\x9f\x9a\x80x\x1b[3D"_ba
+        << Opt{CommandLine{u"e\u0301\u4e2d"_s, {2, 0}}};
+    QTest::newRow("multi-line prompt")
+        << 20 << 4 << "\x1b]133;A\x07user@host ~/work\r\n> \x1b]133;B\x07make -j8"_ba
+        << Opt{CommandLine{u"make -j8"_s, {2, 1}}};
+    QTest::newRow("multi-line prompt with empty input line")
+        << 20 << 4 << "\x1b]133;A\x07user@host ~/work\r\n\x1b]133;B\x07ls"_ba
+        << Opt{CommandLine{u"ls"_s, {0, 1}}};
+    QTest::newRow("prompt ending at right edge")
+        << 10 << 4 << "\x1b]133;A\x07" "0123456789\x1b]133;B\x07ls"_ba
+        << Opt{CommandLine{u"ls"_s, {0, 1}}};
+    QTest::newRow("wrapped command")
+        << 10 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07" "0123456789abc"_ba
+        << Opt{CommandLine{u"0123456789abc"_s, {2, 0}}};
+    QTest::newRow("wrapped command with cursor on first row")
+        << 10 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07" "0123456789abc\x1b[1;5H"_ba
+        << Opt{CommandLine{u"01"_s, {2, 0}}};
+    QTest::newRow("wrapped command at pending-wrap edge")
+        << 10 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07" "01234567"_ba
+        << Opt{CommandLine{u"01234567"_s, {2, 0}}};
+    QTest::newRow("wide character wrapped across edge")
+        << 10 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07" "abcdefg\xe4\xb8\xadx"_ba
+        << Opt{CommandLine{u"abcdefg\u4e2dx"_s, {2, 0}}};
+    QTest::newRow("multi-line command with continuation prompt")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07" "echo \\\r\n\x1b]133;P;k=c\x07> \x1b]133;B\x07hello"_ba
+        << Opt{CommandLine{u"echo \\\nhello"_s, {2, 0}}};
+    QTest::newRow("marked right prompt")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07\x1b]133;P;k=r\x07\x1b[15G[main]\x1b[3G\x1b]133;B\x07git "_ba
+        << Opt{CommandLine{u"git "_s, {2, 0}}};
+    QTest::newRow("unmarked right prompt")
+        << 20 << 4 << "\x1b]133;A\x07% \x1b]133;B\x07\x1b[12C[main]\r\x1b[2Cgit "_ba
+        << Opt{CommandLine{u"git "_s, {2, 0}}};
+    QTest::newRow("shell completion menu below cursor excluded")
+        << 20 << 4 << "\x1b]133;A\x07% \x1b]133;B\x07git ch\r\ncheckout  cherry\x1b[1;9H"_ba
+        << Opt{CommandLine{u"git ch"_s, {2, 0}}};
+    QTest::newRow("zsh PS1-only 133;B redraw")
+        << 20 << 4 << "\x1b]133;A\x07% \x1b]133;B\x07git st\r\x1b[K(new) % \x1b]133;B\x07git status"_ba
+        << Opt{CommandLine{u"git status"_s, {8, 0}}};
+    QTest::newRow("full 133;A and 133;B redraw")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07ls\r\x1b[K\x1b]133;A\x07[main]$ \x1b]133;B\x07ls -la"_ba
+        << Opt{CommandLine{u"ls -la"_s, {8, 0}}};
+    QTest::newRow("command running after 133;C")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07make\r\n\x1b]133;C\x07" "building"_ba << Opt{};
+    QTest::newRow("command ended after 133;D before next prompt")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07make\r\n\x1b]133;C\x07ok\r\n\x1b]133;D;0\x07"_ba << Opt{};
+    QTest::newRow("alternate screen")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07vim\x1b[?1049h\x1b]133;A\x07$ \x1b]133;B\x07inside"_ba << Opt{};
+    QTest::newRow("leaves alternate screen while command still running")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07vim\r\n\x1b]133;C\x07\x1b[?1049h~\x1b[?1049l"_ba << Opt{};
+    QTest::newRow("full reset clears prompt state")
+        << 20 << 4 << "\x1b]133;A\x07$ \x1b]133;B\x07ls\x1b" "c$ ls"_ba << Opt{};
+    QTest::newRow("start scrolled above viewport")
+        << 20 << 2
+        << "\x1b]133;A\x07$ \x1b]133;B\x07" "echo one\\\r\n\x1b]133;P;k=c\x07> \x1b]133;B\x07two\\\r\n\x1b]133;P;k=c\x07> \x1b]133;B\x07three"_ba
+        << Opt{CommandLine{u"echo one\\\ntwo\\\nthree"_s, {2, -1}}};
+}
+
+void TerminalTest::identifiesCommandLine()
+{
+    QFETCH(int, columns);
+    QFETCH(int, rows);
+    QFETCH(QByteArray, output);
+    QFETCH(std::optional<CommandLine>, expected);
+
+    Terminal whole(screen(columns, rows));
+    whole.write(output);
+    QCOMPARE(whole.commandLine(), expected);
+
+    Terminal bytewise(screen(columns, rows));
+    for (const char byte : output)
+        bytewise.write({&byte, 1});
+    QCOMPARE(bytewise.commandLine(), expected);
+}
+
+void TerminalTest::commandLineFollowsResize_data()
+{
+    QTest::addColumn<int>("initialColumns");
+    QTest::addColumn<QByteArray>("beforeResize");
+    QTest::addColumn<int>("resizedColumns");
+    QTest::addColumn<QByteArray>("afterResize");
+    QTest::addColumn<std::optional<CommandLine>>("expected");
+
+    using Opt = std::optional<CommandLine>;
+    QTest::newRow("narrowing wraps prompt and input")
+        << 20 << "\x1b]133;A\x07user@host:~/proj$ \x1b]133;B\x07git status"_ba
+        << 10 << QByteArray() << Opt{CommandLine{u"git status"_s, {8, 1}}};
+    QTest::newRow("narrowing empty prompt keeps start aligned")
+        << 20 << "\x1b]133;A\x07user@host:~/proj$ \x1b]133;B\x07"_ba
+        << 10 << "ls"_ba << Opt{CommandLine{u"ls"_s, {8, 1}}};
+    QTest::newRow("widening unwraps wrapped command")
+        << 10 << "\x1b]133;A\x07$ \x1b]133;B\x07" "0123456789ab"_ba
+        << 20 << QByteArray() << Opt{CommandLine{u"0123456789ab"_s, {2, 0}}};
+    QTest::newRow("widening right-edge prompt unwraps onto same row")
+        << 10 << "\x1b]133;A\x07" "0123456789\x1b]133;B\x07ls"_ba
+        << 20 << QByteArray() << Opt{CommandLine{u"ls"_s, {10, 0}}};
+    QTest::newRow("resize followed by SIGWINCH prompt redraw")
+        << 20 << "\x1b]133;A\x07user@host$ \x1b]133;B\x07git st"_ba
+        << 12 << "\r\x1b[A\x1b[Jshort$ \x1b]133;B\x07git st"_ba
+        << Opt{CommandLine{u"git st"_s, {7, 0}}};
+}
+
+void TerminalTest::commandLineFollowsResize()
+{
+    QFETCH(int, initialColumns);
+    QFETCH(QByteArray, beforeResize);
+    QFETCH(int, resizedColumns);
+    QFETCH(QByteArray, afterResize);
+    QFETCH(std::optional<CommandLine>, expected);
+
+    Terminal terminal(screen(initialColumns, 4));
+    terminal.write(beforeResize);
+    terminal.resize({resizedColumns, 4, 10, 20});
+    if (!afterResize.isEmpty())
+        terminal.write(afterResize);
+    QCOMPARE(terminal.commandLine(), expected);
+}
+
+void TerminalTest::hidesCommandLineWhileMarkingOrReset()
+{
+    Terminal terminal(screen(20, 3));
+    terminal.write("old 1\r\nold 2\r\nold 3\r\n\x1b]133;A\x07$ \x1b]133;B\x07git status");
+    QCOMPARE(terminal.commandLine(), (CommandLine{u"git status"_s, {2, 2}}));
+
+    terminal.scroll(-1);
+    QCOMPARE(terminal.commandLine(), (CommandLine{u"git status"_s, {2, 3}}));
+    terminal.scrollToBottom();
+
+    terminal.startMarking();
+    QCOMPARE(terminal.commandLine(), std::nullopt);
+    terminal.stopMarking();
+    QCOMPARE(terminal.commandLine(), (CommandLine{u"git status"_s, {2, 2}}));
+
+    terminal.write("\r\n\x1b]133;A\x07$ \x1b]133;B\x07pwd");
+    QVERIFY(terminal.commandLine().has_value());
+    terminal.leaveProgram();
+    QCOMPARE(terminal.commandLine(), std::nullopt);
+
+    terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07pwd");
+    QVERIFY(terminal.commandLine().has_value());
+    terminal.reset();
+    QCOMPARE(terminal.commandLine(), std::nullopt);
+}
+
+void TerminalTest::capturesExecutedCommandLine_data()
+{
+    QTest::addColumn<int>("columns");
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<QString>("expected");
+
+    QTest::newRow("single-line command with echoed newline and trailing spaces")
+        << 20 << "\x1b]133;A\x07$ \x1b]133;B\x07git status   \r\n\x1b]133;C\x07"_ba
+        << u"git status"_s;
+    QTest::newRow("wrapped command")
+        << 10 << "\x1b]133;A\x07$ \x1b]133;B\x07" "echo hello world\r\n\x1b]133;C\x07"_ba
+        << u"echo hello world"_s;
+    QTest::newRow("multi-line command with continuation prompt")
+        << 20 << "\x1b]133;A\x07$ \x1b]133;B\x07" "for x in a b; do\r\n\x1b]133;P;k=c\x07> \x1b]133;B\x07  echo $x\r\n\x1b]133;P;k=c\x07> \x1b]133;B\x07" "done\r\n\x1b]133;C\x07"_ba
+        << u"for x in a b; do\n  echo $x\ndone"_s;
+    QTest::newRow("right prompt excluded on execution")
+        << 20 << "\x1b]133;A\x07% \x1b]133;B\x07\x1b[12C[main]\r\x1b[2Cls -la\r\n\x1b]133;C\x07"_ba
+        << u"ls -la"_s;
+    QTest::newRow("explicit cmdline_url overrides screen")
+        << 20 << "\x1b]133;A\x07$ \x1b]133;B\x07shown\r\n\x1b]133;C;cmdline_url=git%20diff\x07"_ba
+        << u"git diff"_s;
+}
+
+void TerminalTest::capturesExecutedCommandLine()
+{
+    QFETCH(int, columns);
+    QFETCH(QByteArray, output);
+    QFETCH(QString, expected);
+
+    QString captured;
+    Events events;
+    events.commandMark = [&](const CommandMark& mark) {
+        if (mark.kind == CommandMark::Kind::OutputStart)
+            captured = mark.commandLine;
+    };
+    Terminal terminal(screen(columns, 5), events);
+    terminal.write(output);
+    QCOMPARE(captured, expected);
 }
 
 void TerminalTest::sharesTerminalBetweenThreads()

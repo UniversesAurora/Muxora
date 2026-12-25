@@ -1,0 +1,86 @@
+#include "prompt_input.hpp"
+
+namespace terminal_core::detail {
+namespace {
+
+// Longer ones are rather the output of a command whose start was not reported.
+constexpr qint64 mostRows = 256;
+
+int cursorColumn(GhosttyTerminal terminal)
+{
+    return get<uint16_t>(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X) + get<bool>(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP);
+}
+
+} // namespace
+
+void PromptInput::follow(const GhosttyTerminalSemanticPrompt& mark)
+{
+    switch (mark.kind) {
+    case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START:
+        isAside_ = mark.prompt_kind != GHOSTTY_SEMANTIC_PROMPT_PROMPT_PRIMARY;
+        if (!isAside_)
+            clear();
+        break;
+    case GHOSTTY_SEMANTIC_PROMPT_INPUT_START:
+        // Also without a prompt before it, as shells draw theirs again.
+        if (!isAside_ || !promptEnd_)
+            start();
+        isAside_ = false;
+        break;
+    default:
+        clear();
+        break;
+    }
+}
+
+void PromptInput::clear()
+{
+    promptEnd_.reset();
+}
+
+void PromptInput::start()
+{
+    const int column = cursorColumn(terminal_);
+    hasPrompt_ = column > 0;
+    track(promptEnd_, terminal_, pointAt(hasPrompt_ ? column - 1 : 0, cursorRow(terminal_)));
+}
+
+std::optional<CommandLine> PromptInput::read() const
+{
+    const auto promptEnd = pointOf(promptEnd_);
+    if (!promptEnd)
+        return std::nullopt;
+    const int columns = get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_COLS);
+    const qint64 startRow = promptEnd->y;
+    const int startColumn = promptEnd->x + hasPrompt_;
+    const qint64 endRow = cursorRow(terminal_);
+    const int endColumn = cursorColumn(terminal_);
+    if (std::pair(endRow, endColumn) < std::pair(startRow, startColumn) || endRow - startRow > mostRows)
+        return std::nullopt;
+
+    QString text;
+    for (qint64 row = startRow; row <= endRow; ++row) {
+        bool isPrompt = row > startRow && !wraps(terminal_, row - 1); // Perhaps one of a further line.
+        if (isPrompt)
+            text += u'\n';
+        GhosttyGridRef ref = cellAt(terminal_, 0, row);
+        for (int column = row == startRow ? startColumn : 0; column < (row == endRow ? endColumn : columns); ++column) {
+            ref.x = uint16_t(column);
+            GhosttyCell cell = 0;
+            ghostty_grid_ref_cell(&ref, &cell);
+            GhosttyCellSemanticContent content = GHOSTTY_CELL_SEMANTIC_OUTPUT;
+            ghostty_cell_get(cell, GHOSTTY_CELL_DATA_SEMANTIC_CONTENT, &content);
+            if (isPrompt && content == GHOSTTY_CELL_SEMANTIC_PROMPT)
+                continue;
+            isPrompt = false;
+            const qsizetype before = text.size();
+            // A prompt at the right has its own mark, or is beyond blank cells.
+            if (content != GHOSTTY_CELL_SEMANTIC_INPUT || (appendCell(ref, cell, text) && text.size() == before))
+                break;
+        }
+    }
+    const bool isAtEdge = startColumn == columns;
+    return CommandLine{text, QPoint(isAtEdge ? 0 : startColumn, int(startRow + isAtEdge - shownRow(terminal_)))};
+}
+
+} // namespace terminal_core::detail
