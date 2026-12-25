@@ -89,6 +89,8 @@ private slots:
     void sourceThenConditionThenOrderDecide();
     void aFalseConditionDoesNotReserveAPrefix();
     void capturingContentGetsAllButTheSkippingCommands();
+    void findsACharacterHoweverItIsTyped_data();
+    void findsACharacterHoweverItIsTyped();
     void aPendingChordYieldsToCapturingContent();
 };
 
@@ -174,6 +176,35 @@ void ShortcutDispatchTest::capturingContentGetsAllButTheSkippingCommands()
     editor->setProperty("windowSystemContextKeys", {});
     QTest::keyClick(window, Qt::Key_X);
     QCOMPARE(ordinary, 1);
+}
+
+void ShortcutDispatchTest::findsACharacterHoweverItIsTyped_data()
+{
+    QTest::addColumn<QString>("shortcut");
+    QTest::addColumn<Qt::Key>("key");
+    QTest::addColumn<Qt::KeyboardModifiers>("modifiers");
+    QTest::addColumn<QString>("text");
+    QTest::newRow("on the number pad") << "Enter" << Qt::Key_Enter << Qt::KeyboardModifiers(Qt::KeypadModifier) << "\r";
+#ifdef Q_OS_WIN
+    QTest::newRow("with AltGr") << "{" << Qt::Key_BraceLeft << Qt::KeyboardModifiers(Qt::ControlModifier | Qt::AltModifier) << "{";
+#endif
+}
+
+void ShortcutDispatchTest::findsACharacterHoweverItIsTyped()
+{
+    QFETCH(QString, shortcut);
+    QFETCH(Qt::Key, key);
+    QFETCH(Qt::KeyboardModifiers, modifiers);
+    QFETCH(QString, text);
+    WindowManager manager;
+    Editors editors(manager);
+    const auto fixture = createFixture(manager);
+    int calls = 0;
+    QVERIFY(manager.commands().add({"found", "Found", "Test", QKeySequence(shortcut), {}, [&](const CommandContext&) { ++calls; return true; }}));
+    QVERIFY(focusEditor(manager, editors, fixture));
+    QKeyEvent press(QEvent::KeyPress, key, modifiers, text);
+    QCoreApplication::sendEvent(editors.window(fixture.window), &press);
+    QCOMPARE(calls, 1);
 }
 
 void ShortcutDispatchTest::aPendingChordYieldsToCapturingContent()

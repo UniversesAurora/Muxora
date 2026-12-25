@@ -935,6 +935,15 @@ bool WindowManager::dispatchShortcutKey(QKeyEvent* key, WindowId windowId, QObje
         && key->modifiers().testFlag(Qt::ControlModifier) != key->modifiers().testFlag(Qt::AltModifier))
         if (const QKeyCombination latin(key->modifiers(), Qt::Key(letter)); !strokes.contains(latin)) strokes.append(latin);
 #endif
+    if (const auto pressed = key->modifiers(); !strokes.isEmpty()) {
+        Qt::KeyboardModifiers others = pressed & ~Qt::KeypadModifier;
+#ifdef Q_OS_WIN
+        // Where AltGr types the character, it is no part of the shortcut.
+        if (pressed.testFlags(Qt::ControlModifier | Qt::AltModifier) && !key->text().isEmpty() && key->text().front().isPrint())
+            others &= ~(Qt::ControlModifier | Qt::AltModifier);
+#endif
+        if (others != pressed) strokes.append(QKeyCombination(others, Qt::Key(key->key())));
+    }
     if (strokes.isEmpty()) return false;
     if (!d->pendingKeys.isEmpty() && key->key() == Qt::Key_Escape) {
         key->accept();
