@@ -250,6 +250,29 @@ private slots:
         QCOMPARE(window.flags(), flags);
     }
 
+    void aClickOpensASubmenuAndChoosesNothingInIt()
+    {
+        QQuickWindow window;
+        window.resize(600, 400); window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto branch = action("branch"); branch.kind = MenuItemDescription::Kind::Submenu;
+        branch.children = {action("leaf"), action("other leaf")};
+        PopupMenu menu(defaultTheme());
+        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("item"), branch}));
+        QTRY_VERIFY(popup(&window));
+        auto* outer = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(outer));
+        auto* row = namedItem(outer->contentItem(), QStringLiteral("branch")); QVERIFY(row);
+        native_input::mouse(outer, row->mapToScene(row->boundingRect().center()).toPoint(), true);
+        QTRY_VERIFY(popup(outer));
+        auto* inner = popup(outer); QVERIFY(QTest::qWaitForWindowExposed(inner));
+        QVERIFY(row->property("lit").toBool());
+        for (const auto* id : {"leaf", "other leaf"})
+            QVERIFY(!namedItem(inner->contentItem(), QString::fromLatin1(id))->property("lit").toBool());
+        // The keys go on from there.
+        QTest::keyClick(inner, Qt::Key_Right);
+        QTRY_VERIFY(namedItem(inner->contentItem(), QStringLiteral("leaf"))->property("lit").toBool());
+    }
+
     void outsideClickOnlyDismissesAndReleasesCapture()
     {
         QQuickWindow window;

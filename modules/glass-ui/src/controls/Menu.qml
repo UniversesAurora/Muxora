@@ -74,6 +74,7 @@ T.Menu {
         replaced = true
         close()
     }
+    function openBranch(item: Item) { pointer.openNow(item) }
     MenuPointer {
         id: pointer
         menu: control

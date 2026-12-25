@@ -387,6 +387,12 @@ bool PopupMenu::eventFilter(QObject* object, QEvent* event)
             const bool entersBranch = key == Qt::Key_Right && selected >= 0 && selected < rows_.size() && rows_.at(selected).submenu;
             if (!entersBranch) { rootNavigation_(key == Qt::Key_Right); event->accept(); return true; }
         }
+        if (key == Qt::Key_Left || key == Qt::Key_Right) {
+            Q_ASSERT(menu);
+            bool crossed = false;
+            QMetaObject::invokeMethod(menu, "crossUnchosen", qReturnArg(crossed), key == Qt::Key_Right);
+            if (crossed) { event->accept(); return true; }
+        }
         if (key == Qt::Key_Home || key == Qt::Key_End) {
             Q_ASSERT(menu);
             QMetaObject::invokeMethod(menu, "selectBoundary", Q_ARG(bool, key == Qt::Key_End));

@@ -44,6 +44,14 @@ T.MenuItem {
         when: !control.visible && control.menu?.opened === true
     }
 
+    // Qt would take a click for the key that opens the submenu, which also goes
+    // to its first item.
+    MouseArea {
+        anchors.fill: parent
+        visible: control.subMenu !== null
+        onPressed: (control.menu as Menu)?.openBranch(control)
+    }
+
     background: MenuRow {
         lit: control.lit
         checked: control.checked

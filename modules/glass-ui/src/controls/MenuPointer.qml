@@ -66,6 +66,14 @@ QtObject {
         if ((row as MenuItem)?.subMenu) opening.start()
     }
 
+    // Without waiting any longer.
+    function openNow(row: Item) {
+        take(row)
+        opening.stop()
+        const submenu = (row as MenuItem)?.subMenu
+        if (submenu && !submenu.visible) submenu.open()
+    }
+
     // On macOS a submenu is there 220 ms after its item is lit. Making its
     // window takes the rest of that.
     property Timer opening: Timer {

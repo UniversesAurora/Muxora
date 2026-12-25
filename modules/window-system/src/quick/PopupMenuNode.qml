@@ -44,6 +44,15 @@ Ui.Menu {
         }
     }
     function showAt(anchor: Item, point: point): void { popup(anchor, point) }
+    // In a submenu that the pointer opened nothing is chosen yet, and Qt has no
+    // use there for the keys that go into it and back.
+    function crossUnchosen(into: bool): bool {
+        if (!(parent instanceof T.MenuItem) || currentIndex >= 0) return false
+        if (into) selectBoundary(false)
+        else close()
+        return true
+    }
+
     function selectBoundary(last: bool): void {
         for (let offset = 0; offset < count; ++offset) {
             const index = last ? count - 1 - offset : offset
