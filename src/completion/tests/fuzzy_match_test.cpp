@@ -32,6 +32,9 @@ private slots:
             << true << QList<FuzzyRange>{{0, 6}, {15, 2}};
         QTest::newRow("one of multiple words missing") << u"docker compose"_s << u"docker logs"_s
             << false << QList<FuzzyRange>{};
+        const QString pasted(100, u'a');
+        QTest::newRow("a long word as it is") << u"echo "_s + pasted << pasted << true << QList<FuzzyRange>{{5, 100}};
+        QTest::newRow("a long word in pieces") << QString(50, u'a') + u'-' + QString(50, u'a') << pasted << false << QList<FuzzyRange>{};
         QTest::newRow("chinese characters") << u"echo 部署生产服务器"_s << u"生产"_s
             << true << QList<FuzzyRange>{{7, 2}};
     }

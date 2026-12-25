@@ -24,6 +24,8 @@ namespace muxora {
 
 namespace {
 
+// A pasted script must not push out everything else.
+constexpr qsizetype longestCommand = 64 * 1024;
 constexpr double msPerHour = 3'600'000.0;
 constexpr double sameDirectoryBonus = 1.0;
 constexpr double zeroExitCodeBonus = 0.5;
@@ -31,7 +33,7 @@ constexpr double sequenceWeight = 1.5;
 
 bool shouldRecord(QStringView command) noexcept
 {
-    if (command.isEmpty() || command.front().isSpace())
+    if (command.isEmpty() || command.size() > longestCommand || command.front().isSpace())
         return false;
     return std::ranges::none_of(command, [](QChar ch) {
         return ch != u'\n' && ch.category() == QChar::Other_Control;
@@ -81,7 +83,20 @@ JsonFileWriter& CommandHistory::writerFor(const QString& path)
 
 void CommandHistory::trim(Host& data) const
 {
-    while (int(data.entries.size()) > maximumEntries_) {
+    // No more than about what the file can keep.
+    const auto isFull = [&] {
+        if (int(data.entries.size()) > maximumEntries_)
+            return true;
+        qsizetype characters = 0;
+        for (const Entry& entry : data.entries)
+            characters += entry.command.size() + entry.lastDirectory.size();
+        for (const auto& predecessors : std::as_const(data.after)) {
+            for (auto it = predecessors.keyBegin(); it != predecessors.keyEnd(); ++it)
+                characters += it->size();
+        }
+        return characters > JsonFile::maximumBytes;
+    };
+    while (isFull()) {
         const auto oldest = std::ranges::min_element(data.entries, std::less{}, &Entry::lastUsed);
         data.after.remove(oldest->command);
         for (auto& predecessors : data.after)
@@ -211,13 +226,17 @@ void CommandHistory::clear(const QString& host)
 
 void CommandHistory::clearAll()
 {
-    for (auto it = hosts_.begin(); it != hosts_.end(); ++it) {
-        *it = Host{};
-        writerFor(pathFor(it.key())).removeLater();
-    }
+    for (Host& data : hosts_)
+        data = Host{};
+    for (const auto& [path, writer] : writers_)
+        writer->removeLater();
+    // Without a thread for each of the hosts of earlier times.
     const QDir dir(directory_);
-    for (const QString& name : dir.entryList({u"host-*.json"_s}, QDir::Files))
-        writerFor(dir.filePath(name)).removeLater();
+    for (const QString& name : dir.entryList({u"host-*.json"_s}, QDir::Files)) {
+        const QString path = dir.filePath(name);
+        if (!writers_.contains(path) && !QFile::remove(path))
+            writerFor(path).removeLater(); // Which keeps the reason.
+    }
 }
 
 CommandHistory::Host& CommandHistory::ensureLoaded(const QString& host)

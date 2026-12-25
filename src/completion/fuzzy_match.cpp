@@ -20,7 +20,7 @@ constexpr int gapOpenCost = 2;
 constexpr int gapCharCost = 1;
 constexpr qsizetype maxLeadingPenalty = 30;
 constexpr int impossibleScore = -1'000'000'000;
-constexpr qsizetype stackWordLimit = 64;
+constexpr qsizetype longestFuzzyWord = 64;
 
 bool isHan(QChar ch) noexcept
 {
@@ -67,6 +67,17 @@ std::optional<WordPlacement> scoreWord(QStringView original,
     if (m > n)
         return std::nullopt;
 
+    if (m > longestFuzzyWord) { // Pasted, not abbreviated: to be found as it is.
+        const qsizetype start = folded.indexOf(word);
+        if (start < 0)
+            return std::nullopt;
+        for (qsizetype i = 0; hits && i < m; ++i)
+            hits->push_back(start + i);
+        const int score = int(m) * hitScore + int(m - 1) * consecutiveBonus + boundaryBonus(original, folded, start)
+            - int(std::min(start, maxLeadingPenalty));
+        return WordPlacement{score, start, start + m - 1};
+    }
+
     qsizetype scan = 0;
     for (const QChar qch : word) {
         scan = folded.indexOf(qch, scan) + 1;
@@ -74,13 +85,7 @@ std::optional<WordPlacement> scoreWord(QStringView original,
             return std::nullopt;
     }
 
-    std::array<Row, stackWordLimit> stackRows{};
-    std::vector<Row> heapRows;
-    Row* rows = stackRows.data();
-    if (m > stackWordLimit) {
-        heapRows.resize(size_t(m));
-        rows = heapRows.data();
-    }
+    std::array<Row, longestFuzzyWord> rows{};
 
     std::vector<qsizetype> back;
     if (hits)

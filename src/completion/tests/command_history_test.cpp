@@ -232,6 +232,7 @@ private slots:
                     .at = utcAt(1'000 + i * 1'000),
                 }));
             }
+            QVERIFY(history.candidates(u"box"_s).size() < 80);
         }
 
         CommandHistory reopened(directory.path(), 5000, [] { return utcAt(1'000'000); });
