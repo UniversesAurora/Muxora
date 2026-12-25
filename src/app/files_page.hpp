@@ -130,6 +130,8 @@ private:
     void copyPath();
     void selectAll() { browser().selectAll(); }
     void showHidden();
+    // On a server or a share, such as the files of WSL.
+    [[nodiscard]] bool elsewhere() const;
     void upload() { emit filesWanted(); }
     void download();
     void chooseDownload() { emit folderWanted(); }

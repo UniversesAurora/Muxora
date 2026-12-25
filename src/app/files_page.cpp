@@ -34,7 +34,7 @@ const auto permissionsField = u"permissions"_s;
 const auto belowField = u"below"_s;
 const auto entersField = u"enters"_s;
 
-enum class Needs { Nothing, Some, One, Server, Both };
+enum class Needs { Nothing, Some, One, Elsewhere, Both };
 
 QString joinedNames(const QList<FileInfo>& infos)
 {
@@ -189,6 +189,11 @@ OfferedFiles FilesPage::offered(int side) const
                         self->tell(text);
                 });
             }};
+}
+
+bool FilesPage::elsewhere() const
+{
+    return browser().place()->isServer() || LocalFiles::native(browser().folder()).startsWith(u"\\\\"_s);
 }
 
 bool FilesPage::dragFromServer(int side) const
@@ -580,8 +585,8 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
     const Action actions[] = {
         {"open", QT_TRANSLATE_NOOP("Muxora", "Open the file or folder"), Needs::One, &FilesPage::open},
         {"edit", QT_TRANSLATE_NOOP("Muxora", "Edit the file"), Needs::Some, &FilesPage::edit, {u"F4"_s}},
-        {"download", QT_TRANSLATE_NOOP("Muxora", "Download"), Needs::Server, &FilesPage::download},
-        {"downloadTo", QT_TRANSLATE_NOOP("Muxora", "Download to…"), Needs::Server, &FilesPage::chooseDownload},
+        {"download", QT_TRANSLATE_NOOP("Muxora", "Download"), Needs::Elsewhere, &FilesPage::download},
+        {"downloadTo", QT_TRANSLATE_NOOP("Muxora", "Download to…"), Needs::Elsewhere, &FilesPage::chooseDownload},
         {"upload", QT_TRANSLATE_NOOP("Muxora", "Copy files to here…"), Needs::Nothing, &FilesPage::upload},
         {"copyToOther", QT_TRANSLATE_NOOP("Muxora", "Copy to the other folder"), Needs::Some, &FilesPage::copyToOther},
         {"copy", QT_TRANSLATE_NOOP("Muxora", "Copy files"), Needs::Some, &FilesPage::copyFiles, {u"Ctrl+C"_s, u"Ctrl+Ins"_s}},
@@ -619,7 +624,7 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
             if (needs == Needs::Both)
                 return page.right() != nullptr;
             const int selected = page.browser().selectedCount();
-            return needs == Needs::Nothing || (needs == Needs::One ? selected == 1 : selected > 0 && (needs == Needs::Some || page.browser().place()->isServer()));
+            return needs == Needs::Nothing || (needs == Needs::One ? selected == 1 : selected > 0 && (needs == Needs::Some || page.elsewhere()));
         };
         QVector<CommandBinding> bindings;
         for (const QString& key : action.keys)
