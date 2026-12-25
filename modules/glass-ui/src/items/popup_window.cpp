@@ -27,6 +27,13 @@ void PopupWindow::setPopup(QObject* popup)
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, &PopupWindow::place);
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, [this] { leaving_ = pressedHere_ = false; });
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToHide, this, &PopupWindow::leave);
+    // Qt forgets to hide the window of a submenu that goes after the menu it
+    // belongs to: it has no transient parent any more. The window is not seen,
+    // but Qt goes on giving all input to it.
+    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::closed, this, [popup] {
+        if (auto* own = QQuickPopupPrivate::get(static_cast<QQuickPopup*>(popup))->popupWindow)
+            own->hide();
+    });
     attach();
     emit popupChanged();
 }

@@ -35,6 +35,7 @@ private slots:
     void submenuStaysWhileThePointerHeadsForIt();
     void clickThatClosesAMenuGoesNowhereElse();
     void menuInItsOwnWindowLeavesTheFocusWhereItWas();
+    void choosingInASubmenuClosesBothWindows();
     void keysPassOverHiddenMenuItems();
     void menuItemIsTriggeredOnce();
     void menuInItsOwnWindowIsSeenWithoutThePictureBehindIt();
@@ -465,6 +466,35 @@ void ControlsTest::menuInItsOwnWindowLeavesTheFocusWhereItWas()
     QMetaObject::invokeMethod(menu, "close");
     QTRY_VERIFY(!menu->property("visible").toBool());
     QVERIFY(left());
+}
+
+// Qt gives all input to a menu whose window stays.
+void ControlsTest::choosingInASubmenuClosesBothWindows()
+{
+    load(R"(
+        Menu {
+            objectName: "menu"
+            popupType: T.Popup.Window
+            Menu {
+                objectName: "submenu"
+                title: "More"
+                popupType: T.Popup.Window
+                MenuItem { objectName: "copy"; text: "Copy" }
+            }
+        })");
+    auto* menu = object("menu");
+    auto* submenu = object("submenu");
+    QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 20), Q_ARG(qreal, 20));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QMetaObject::invokeMethod(submenu, "open");
+    QTRY_VERIFY(submenu->property("opened").toBool());
+    auto* copy = item("copy");
+    QPointer<QWindow> window = copy->window();
+    QVERIFY(window && window != view_.get());
+    QVERIFY(QQuickTest::qWaitForPolish(copy->window()));
+    QTest::mouseClick(copy->window(), Qt::LeftButton, {}, at(copy, 0.5));
+    QTRY_VERIFY(!menu->property("visible").toBool() && !submenu->property("visible").toBool());
+    QTRY_VERIFY(!window || !window->isVisible());
 }
 
 void ControlsTest::keysPassOverHiddenMenuItems()

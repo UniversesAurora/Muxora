@@ -35,7 +35,11 @@ T.MenuItem {
     height: implicitHeight
     padding: 0
     hoverEnabled: false // The menu itself follows the pointer.
-    onTriggered: if (menu instanceof Menu && !subMenu) menu.chosen = control
+    // All open menus wait for it to blink, and go together.
+    onTriggered: {
+        if (subMenu) return
+        for (let open = menu as Menu; open; open = (open.parent as MenuItem)?.menu as Menu) open.chosen = control
+    }
     // The keys only pass over what is disabled.
     Binding {
         target: control

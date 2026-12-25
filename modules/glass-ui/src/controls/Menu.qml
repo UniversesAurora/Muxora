@@ -33,7 +33,7 @@ T.Menu {
         }
         return result
     }
-    // The item just chosen, which blinks before the menu fades.
+    // The item just chosen, here or in a submenu, which blinks before the menu fades.
     property Item chosen: null
 
     // Before nothing is current, its item has to give back the focus: Qt would
