@@ -120,16 +120,18 @@ claude -p --resume <session_id> --permission-mode plan --model <模型> --effort
 **Antigravity（agy）**
 
 ```bash
-# 新会话。结果 JSON 里有 status、response 和 conversation_id。plan 是只读；实现任务改成 accept-edits
-agy -p "Do the task in $d/task.txt" --model <模型> --mode plan --sandbox --add-dir "$d" --output-format json --print-timeout 30m < /dev/null > "$d/reply.json"
+# 新会话。结果 JSON 里有 status、response 和 conversation_id
+agy -p "Do the task in $d/task.txt" --model <模型> --dangerously-skip-permissions --add-dir "$d" --output-format json --print-timeout 30m < /dev/null > "$d/reply.json"
 # 继续已有的对话
-agy -p "Do the task in $d/followup.txt" --conversation <conversation_id> --model <模型> --mode plan --sandbox --add-dir "$d" --output-format json --print-timeout 30m < /dev/null > "$d/reply.json"
+agy -p "Do the task in $d/followup.txt" --conversation <conversation_id> --model <模型> --dangerously-skip-permissions --add-dir "$d" --output-format json --print-timeout 30m < /dev/null > "$d/reply.json"
 ```
 
 - 只用官方支持的方式：官方原版的 `agy`，走 [无界面模式](https://antigravity.google/docs/cli/headless/)。[服务条款](https://antigravity.google/terms/) 和 [常见问题](https://antigravity.google/docs/faq/) 写明，这样从别的助手里把它当工具调用是允许的。
 - 条款禁止、会被停号的：把它的登录凭据用在别的软件里、改动或绕过它、把它当成裸模型接口接到别的助手循环里、几个人共用一个账号。
 - 条款改过，以后还会改：它报 403 或者说违反条款时马上停用，重新读上面两页，并告诉用户。
-- 不用 `--dangerously-skip-permissions`。没人能点确认，要问的操作会被拒绝，所以构建和测试由主导跑。
+- 用 `--dangerously-skip-permissions`（它的 turbo）：别的模式在无界面时一遇到要确认的操作就拒绝并停下，连工作目录外的任务说明都读不了。这样没有沙箱挡着，所以写代码的任务总在单独的 worktree 里做，说明里写清只能写那个目录、不提交、不推送；只读的任务做完看一眼 `git status`。
+- 派一批活之前先 `agy update`，它更新得很勤。更新时不能有 `agy` 在运行。
+- `status` 是 `SUCCESS` 不代表做完了：还要看 `response` 是不是空的、有没有 `denied_actions`。
 
 ## 换一个助手接着做
 
