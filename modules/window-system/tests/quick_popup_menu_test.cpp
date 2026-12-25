@@ -1078,6 +1078,13 @@ private slots:
         const auto middle = [](QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
         using native_input::Button;
 
+        // The press that closes the list is over by the time of the next one.
+        native_input::mouse(&window, middle(combo), Button::Click);
+        QTRY_VERIFY(popup(&window));
+        QVERIFY(QTest::qWaitForWindowExposed(popup(&window)));
+        native_input::mouse(&window, {5, 5}, Button::Click);
+        QTRY_VERIFY(!popup(&window));
+
         native_input::mouse(&window, middle(combo), Button::Press);
         QTRY_VERIFY(popup(&window));
         QVERIFY(QTest::qWaitForWindowExposed(popup(&window)));

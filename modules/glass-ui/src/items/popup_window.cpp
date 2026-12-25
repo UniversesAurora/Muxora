@@ -25,7 +25,7 @@ void PopupWindow::setPopup(QObject* popup)
     popup_ = popup;
     // Its size is asked for before there is a window.
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, &PopupWindow::place);
-    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, [this] { leaving_ = false; });
+    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, [this] { leaving_ = pressedHere_ = false; });
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToHide, this, &PopupWindow::leave);
     attach();
     emit popupChanged();
@@ -51,6 +51,7 @@ void PopupWindow::attach()
     if (placed_) {
         disconnect(placed_, nullptr, this, nullptr);
         placed_->removeEventFilter(this);
+        ++showing_;
         setCloaked(placed_, true); // Qt hides it next.
     }
     placed_ = own;
@@ -88,17 +89,19 @@ void PopupWindow::uncover()
     if (!ready_ || !placed_ || !placed_->isVisible())
         return;
     struct Job final : QRunnable {
-        explicit Job(PopupWindow* item) : item(item) {}
+        explicit Job(PopupWindow* item) : item(item), showing(item->showing_) {}
         void run() override
         {
-            QMetaObject::invokeMethod(qApp, [item = item] {
-                if (item && item->ready_ && item->placed_ && item->placed_->isVisible())
+            QMetaObject::invokeMethod(qApp, [item = item, showing = showing] {
+                if (item && item->placed_ && item->showing_ == showing)
                     setCloaked(item->placed_, false);
             }, Qt::QueuedConnection);
         }
         QPointer<PopupWindow> item;
+        int showing;
     };
     placed_->scheduleRenderJob(new Job(this), QQuickWindow::AfterSwapStage);
+    placed_->update();
 }
 
 void PopupWindow::leave()
