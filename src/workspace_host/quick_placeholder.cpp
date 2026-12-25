@@ -12,8 +12,15 @@ namespace {
 
 class PlaceholderActions final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(int revision MEMBER revision_ NOTIFY changed) // Of what keys() tells.
 public:
-    PlaceholderActions(WindowManager& windows, QObject* parent) : QObject(parent), windows_(windows) {}
+    PlaceholderActions(WindowManager& windows, QObject* parent) : QObject(parent), windows_(windows)
+    {
+        connect(&windows, &WindowManager::commandsChanged, this, [this] {
+            ++revision_;
+            emit changed();
+        });
+    }
     Q_INVOKABLE void run(const QString& command) { windows_.execute(command); }
     Q_INVOKABLE QString keys(const QString& command) const
     {
@@ -21,8 +28,12 @@ public:
         return known && !known->bindings.isEmpty() ? known->bindings.first().sequence.toString(QKeySequence::NativeText) : QString();
     }
 
+signals:
+    void changed();
+
 private:
     WindowManager& windows_;
+    int revision_ = 0;
 };
 
 } // namespace

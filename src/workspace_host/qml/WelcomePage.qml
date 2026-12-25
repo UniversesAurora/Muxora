@@ -72,7 +72,10 @@ FocusScope {
                         x: parent.width - width
                         height: parent.height
                         verticalAlignment: Text.AlignVCenter
-                        text: root.actions.keys(row.modelData.command)
+                        text: {
+                            root.actions.revision
+                            return root.actions.keys(row.modelData.command)
+                        }
                         color: GlassTheme.secondaryLabel
                     }
                 }
