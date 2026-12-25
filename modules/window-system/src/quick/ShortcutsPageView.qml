@@ -16,15 +16,20 @@ FocusScope {
         search.text = query
         recording.checked = false
     }
+    function select(row: int) {
+        root.page.current = row
+        table.currentIndex = row
+    }
     function selectTable() {
         if (table.count === 0) return
-        if (table.currentIndex < 0) table.currentIndex = 0
+        if (table.currentIndex < 0) select(0)
         table.forceActiveFocus(Qt.TabFocusReason)
     }
     Connections {
         target: root.page
+        function onUpdated() { table.currentIndex = root.page.current }
         function onStored(row: int) {
-            table.currentIndex = row
+            root.select(row)
             table.showRow(row)
         }
     }
@@ -198,6 +203,7 @@ FocusScope {
             sortRole: root.page.sortRole
             sortDescending: root.page.sortDescending
             onSortRequested: (role, descending) => root.page.sort(role, descending)
+            onSelectionRequested: index => root.page.current = index
             onActivated: index => root.page.edit(index)
             Keys.onDeletePressed: if (currentIndex >= 0) root.page.remove(currentIndex)
             Keys.onUpPressed: event => {

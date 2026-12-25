@@ -121,6 +121,24 @@ void ShortcutsPageModel::restart()
     beginResetModel();
     rows_ = found();
     endResetModel();
+    emit updated();
+}
+
+int ShortcutsPageModel::current() const
+{
+    int current = -1;
+    for (int row = 0; row < rows_.size(); ++row) {
+        if (rows_.at(row).command != command_) continue;
+        if (rows_.at(row).binding == binding_) return row;
+        current = row; // Another of the command, when that one is gone.
+    }
+    return current;
+}
+
+void ShortcutsPageModel::setCurrent(int row)
+{
+    command_ = row < 0 ? QString() : rows_.at(row).command;
+    binding_ = row < 0 ? -1 : rows_.at(row).binding;
 }
 
 void ShortcutsPageModel::refresh()
@@ -200,7 +218,6 @@ void ShortcutsPageModel::openEditor(const QString& id, int binding)
         else bindings[at] = *result.binding;
         self->manager_->commands().setBindings(draft.command, std::move(bindings));
         if (!self) return;
-        self->refresh();
         for (int row = 0; row < self->rows_.size(); ++row)
             if (self->rows_.at(row).command == draft.command && self->rows_.at(row).binding == at) return emit self->stored(row);
     };

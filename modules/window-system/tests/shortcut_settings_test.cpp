@@ -129,6 +129,7 @@ private slots:
     void aSequenceContinuesWithPlainLettersDigitsAndTab();
     void bindingsAreAddedEditedAndRemovedOnTheirOwn();
     void aCommandGoesBackToItsDefault();
+    void theSelectedLineIsTheSameWhateverIsShown();
     void runCommandsBindingsKeepTheirOwnSteps();
     void sharedKeysAreToldAndMarked();
     void recordedKeysSearchWithoutRunningOrEditing();
@@ -371,6 +372,34 @@ void ShortcutSettingsTest::recordedKeysSearchWithoutRunningOrEditing()
 void ShortcutSettingsTest::aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt()
 {
     ShortcutsFixture f;
+// What the buttons and keys are for is the binding that was selected, wherever
+// it is, and nothing while it is not shown.
+void ShortcutSettingsTest::theSelectedLineIsTheSameWhateverIsShown()
+{
+    ShortcutsFixture f;
+    QVERIFY(f.open());
+    auto* table = f.item("ShortcutTable");
+    const auto selected = [&] { return table->property("currentIndex").toInt(); };
+    auto* rows = namedItem(table, QStringLiteral("TableRows"));
+    rows->forceActiveFocus();
+    QTest::keyClick(f.view, Qt::Key_End);
+    QCOMPARE(selected(), f.count() - 1);
+    const auto command = f.line(selected(), "command");
+    f.show(QStringLiteral("workspace.closeTab"));
+    QTRY_COMPARE(f.count(), 1);
+    QCOMPARE(selected(), -1);
+    QVERIFY(!f.item("EditShortcut")->isEnabled());
+    rows->forceActiveFocus();
+    QTest::keyClick(f.view, Qt::Key_Return);
+    QTest::keyClick(f.view, Qt::Key_Delete);
+    QVERIFY(!f.dialog());
+    QCOMPARE(f.manager->commands().bindings(QStringLiteral("workspace.closeTab")).size(), 1);
+    f.type(f.item("ShortcutSearch"), {});
+    QTRY_VERIFY(f.count() > 3);
+    QVERIFY(selected() >= 0);
+    QCOMPARE(f.line(selected(), "command"), command);
+}
+
     QVERIFY(f.open());
     const QString id = QStringLiteral("workspace.closeTab");
     f.show(id);

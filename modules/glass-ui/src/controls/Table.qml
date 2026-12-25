@@ -267,7 +267,7 @@ FocusScope {
             case Qt.Key_PageUp: select(currentIndex - page, event.modifiers); break
             case Qt.Key_PageDown: select(currentIndex + page, event.modifiers); break
             case Qt.Key_Return:
-            case Qt.Key_Enter: if (currentIndex >= 0) control.activated(currentIndex); break
+            case Qt.Key_Enter: if (currentItem) control.activated(currentIndex); break
             case Qt.Key_Menu:
                 if (control.menu) openMenu()
                 else event.accepted = false

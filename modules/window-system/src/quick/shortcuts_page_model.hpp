@@ -26,6 +26,8 @@ class ShortcutsPageModel final : public glass_ui::ListModel {
     Q_PROPERTY(int category READ category WRITE setCategory NOTIFY categoryChanged)
     Q_PROPERTY(QString sortRole READ sortRole NOTIFY sorted)
     Q_PROPERTY(bool sortDescending READ sortDescending NOTIFY sorted)
+    // The selected row, -1 for none. It stays the same binding whatever is shown.
+    Q_PROPERTY(int current READ current WRITE setCurrent NOTIFY updated)
     // Whether the host lets the user open the file of the shortcuts.
     Q_PROPERTY(bool hasFile READ hasFile NOTIFY categoriesChanged)
 public:
@@ -41,6 +43,8 @@ public:
     void setCategory(int category);
     QString sortRole() const { return sortRole_; }
     bool sortDescending() const { return sortDescending_; }
+    int current() const;
+    void setCurrent(int row);
     bool hasFile() const;
 
     Q_INVOKABLE void search(const QString& query);
@@ -77,6 +81,8 @@ private:
     QVector<ShortcutRow> rows_;
     QStringList categories_; // Their identities.
     int category_ = 0;
+    QString command_; // The selected one,
+    int binding_ = -1; // and which of its bindings.
     QString query_;
     QString sortRole_ = QStringLiteral("shortcut"); // Those with one come first.
     bool sortDescending_ = false;
