@@ -1,5 +1,6 @@
 #pragma once
 
+#include "background_node.hpp"
 #include "link_finder.hpp"
 #include "row_builder.hpp"
 
@@ -19,6 +20,7 @@ struct Picture {
     QFont font;
     qreal devicePixelRatio = 1;
     GlyphOptions glyphOptions;
+    BackgroundPicture background;
     QSizeF size;   // Of the item.
     QPointF origin; // Of the first cell, in item units.
     RowColors colors;
@@ -79,6 +81,7 @@ private:
     RowColors colors_;
     bool blinkOn_ = true;
     std::unique_ptr<Layer> background_;
+    BackgroundNode backgroundPicture_;
     std::vector<Texture> textures_;
     std::array<Images, 3> images_; // By ImageLayer.
     // Only while a picture lies between them and the text: otherwise each row

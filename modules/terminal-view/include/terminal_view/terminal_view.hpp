@@ -1,6 +1,7 @@
 #pragma once
 
 #include <terminal_core/shared_terminal.hpp>
+#include <terminal_view/background_picture.hpp>
 #include <terminal_view/glyph_options.hpp>
 
 #include <QBasicTimer>
@@ -46,6 +47,8 @@ public:
     // A zero foreground keeps the text's own colours.
     void setSelectionColors(terminal_core::Rgb background, terminal_core::Rgb foreground);
     void setMatchColors(terminal_core::Rgb background, terminal_core::Rgb current, terminal_core::Rgb foreground);
+    [[nodiscard]] const BackgroundPicture& backgroundPicture() const { return background_; }
+    void setBackgroundPicture(const BackgroundPicture& picture);
     // Free space around the cells, in item units.
     void setPadding(qreal padding);
 
@@ -147,6 +150,7 @@ private:
     terminal_core::Size grid_;
     QFont font_;
     GlyphOptions glyphOptions_;
+    BackgroundPicture background_;
     qreal padding_ = 0;
     terminal_core::Rgb selectionBackground_ = 0xff264f78;
     terminal_core::Rgb selectionForeground_ = 0;

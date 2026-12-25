@@ -13,6 +13,7 @@
 
 using namespace Qt::StringLiterals;
 using namespace terminal_core;
+using terminal_view::BackgroundPicture;
 using terminal_view::TerminalView;
 
 namespace {
@@ -45,6 +46,8 @@ private slots:
     void drawsCursor();
     void blinksText();
     void drawsImages();
+    void drawsAPictureBehindTheText_data();
+    void drawsAPictureBehindTheText();
     void drawsSelection();
     void goesToWhatIsSearchedFor();
     void sendsKeys();
@@ -525,6 +528,59 @@ void TerminalViewTest::drawsImages()
     image = picture();
     QVERIFY(share(image, 0, blue) > 0.9);
     QVERIFY(share(image, 1, blue) > 0.9);
+}
+
+void TerminalViewTest::drawsAPictureBehindTheText_data()
+{
+    using enum BackgroundPicture::Fit;
+    QTest::addColumn<BackgroundPicture::Fit>("fit");
+    QTest::addColumn<Qt::Alignment>("position");
+    // What shows on the left, near the middle and on the right, above and below.
+    QTest::addColumn<QByteArray>("shown");
+    const Qt::Alignment center = Qt::AlignCenter;
+    QTest::newRow("fill, top") << Fill << (Qt::AlignTop | Qt::AlignHCenter) << QByteArray("rgb rgb");
+    QTest::newRow("fill, bottom") << Fill << (Qt::AlignBottom | Qt::AlignHCenter) << QByteArray("cmy cmy");
+    QTest::newRow("whole") << Whole << center << QByteArray("-g- -m-");
+    QTest::newRow("whole, left") << Whole << (Qt::AlignLeft | Qt::AlignVCenter) << QByteArray("r-- c--");
+    QTest::newRow("stretch") << Stretch << center << QByteArray("rgb cmy");
+    QTest::newRow("actual, right") << Actual << (Qt::AlignRight | Qt::AlignVCenter) << QByteArray("--b --y");
+    QTest::newRow("tile") << Tile << (Qt::AlignLeft | Qt::AlignTop) << QByteArray("rbb cyy");
+}
+
+void TerminalViewTest::drawsAPictureBehindTheText()
+{
+    QFETCH(BackgroundPicture::Fit, fit);
+    QFETCH(Qt::Alignment, position);
+    QFETCH(QByteArray, shown);
+    const QHash<char, QRgb> colors{{'r', 0xffff0000}, {'g', 0xff00ff00}, {'b', 0xff0000ff}, {'c', 0xff00ffff}, {'m', 0xffff00ff}, {'y', 0xffffff00}, {'-', paper}};
+    // A quarter as wide as the terminal, and as high.
+    QImage blocks(3, 2, QImage::Format_RGB32);
+    for (int i = 0; i < 6; ++i)
+        blocks.setPixel(i % 3, i / 3, colors["rgbcmy"[i]]);
+    const QSize size = (QSizeF(100, 200) * window_->effectiveDevicePixelRatio()).toSize();
+    const BackgroundPicture background{std::make_shared<const QImage>(blocks.scaled(size)), fit, position};
+    view_->setBackgroundPicture(background);
+    write("\x1b[?25l\r\n" + u"\u2588\x1b[41m "_s.toUtf8()); // In the second row, away from the places below.
+    const QImage image = picture();
+    QByteArray found;
+    for (const qreal y : {0.05, 0.8}) {
+        for (const qreal x : {1 / 16., 15 / 32., 15 / 16.})
+            found += colors.key(image.pixel(int(x * image.width()), int(y * image.height())), '?');
+    }
+    QCOMPARE(found, QByteArray(shown).replace(" ", ""));
+    // The text and its own background stay as they are.
+    const QImage block = cells(image, 0, 1);
+    QCOMPARE(count(block, ink), block.width() * block.height());
+    const QImage red = cells(image, 1, 1);
+    QCOMPARE(count(red, 0xffc50f1f), red.width() * red.height());
+
+    BackgroundPicture faint = background;
+    faint.opacity = 0;
+    view_->setBackgroundPicture(faint);
+    QCOMPARE(QColor(picture().pixel(image.width() / 16, image.height() / 20)), QColor(paper));
+    view_->setBackgroundPicture(background);
+    view_->setBackgroundPicture({});
+    QCOMPARE(QColor(picture().pixel(image.width() / 16, image.height() / 20)), QColor(paper));
 }
 
 void TerminalViewTest::drawsSelection()

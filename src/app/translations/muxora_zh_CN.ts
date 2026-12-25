@@ -2097,6 +2097,10 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>线条、方块和 Powerline 符号填满格子，连接处没有缝隙。关闭后使用字体里的图形。</translation>
     </message>
     <message>
+        <source>The background picture %1 cannot be shown: %2</source>
+        <translation>背景图 %1 显示不了：%2</translation>
+    </message>
+    <message>
         <source>Settings of %1 that are not valid: %2</source>
         <translation>%1 的这些设置无效：%2</translation>
     </message>
@@ -3821,6 +3825,82 @@ They are kept in %2</source>
     <message>
         <source>Always on top</source>
         <translation>总在最前</translation>
+    </message>
+    <message>
+        <source>Background picture</source>
+        <translation>背景图</translation>
+    </message>
+    <message>
+        <source>The path of an image file. Leave empty for none.</source>
+        <translation>图片文件的路径，留空就没有。</translation>
+    </message>
+    <message>
+        <source>Strength of the background picture</source>
+        <translation>背景图的浓淡</translation>
+    </message>
+    <message>
+        <source>The lower, the more of the background color shows, and the easier the text is to read.</source>
+        <translation>越低，背景色露出越多，文字越清楚。</translation>
+    </message>
+    <message>
+        <source>Size of the background picture</source>
+        <translation>背景图的铺法</translation>
+    </message>
+    <message>
+        <source>Fills the terminal</source>
+        <translation>填满终端</translation>
+    </message>
+    <message>
+        <source>Shows all of it</source>
+        <translation>显示整张</translation>
+    </message>
+    <message>
+        <source>Stretched</source>
+        <translation>拉伸</translation>
+    </message>
+    <message>
+        <source>Its own size</source>
+        <translation>原始大小</translation>
+    </message>
+    <message>
+        <source>Tiled</source>
+        <translation>平铺</translation>
+    </message>
+    <message>
+        <source>Position of the background picture</source>
+        <translation>背景图的位置</translation>
+    </message>
+    <message>
+        <source>Which part stays when it does not fit, or where it is when it is smaller.</source>
+        <translation>放不下时留下哪一部分，比终端小时放在哪里。</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>居中</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>上</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>下</translation>
+    </message>
+    <message>
+        <source>Top left</source>
+        <translation>左上</translation>
+    </message>
+    <message>
+        <source>Top right</source>
+        <translation>右上</translation>
+    </message>
+    <message>
+        <source>Bottom left</source>
+        <translation>左下</translation>
+    </message>
+    <message>
+        <source>Bottom right</source>
+        <translation>右下</translation>
     </message>
 </context>
 <context>

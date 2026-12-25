@@ -20,7 +20,7 @@
 | 图形 | Kitty、Sixel 和 iTerm2 图片协议，见 [设计](../design/local-terminal-design.md#16-显示图片) |
 | 会话日志 | 按会话写日志文件，可选时间戳与纯文本／原始字节，见 [设计](../design/local-terminal-design.md#9-日志和保存文字) |
 | 广播输入 | 几个终端同时输入，见 [设计](../design/local-terminal-design.md#11-同时输入) |
-| 外观 | [配色方案和光标样式](../design/local-terminal-design.md#颜色和光标)；背景透明、亚克力（DWM）、背景图；光标样式；铃声（视觉、声音、任务栏闪烁） |
+| 外观 | [配色方案、背景图和光标样式](../design/local-terminal-design.md#颜色和光标)；[背景透出桌面](phase-7-terminal-and-sessions.md#背景透出桌面)；铃声（视觉、声音、任务栏闪烁） |
 | 下拉终端 | 全局热键呼出的下拉窗口，见 [设计](../design/local-terminal-design.md#17-下拉终端) |
 | XMODEM、YMODEM、ZMODEM | `rz`、`sz`（Xshell、MobaXterm、Tabby 都支持）和给设备刷固件（Tera Term、electerm），见 [设计](../design/local-terminal-design.md#15-在终端里传文件) |
 | 性能 | 以 vtebench 和 alacritty 的 benchmark 为基准；解析不占 GUI 线程，按帧合并绘制 |

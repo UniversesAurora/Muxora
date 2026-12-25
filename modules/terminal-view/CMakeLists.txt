@@ -17,9 +17,12 @@ if(NOT TARGET TerminalCore::Core)
 endif()
 
 add_library(TerminalView STATIC
+    include/terminal_view/background_picture.hpp
     include/terminal_view/glyph_options.hpp
     include/terminal_view/image.hpp
     include/terminal_view/terminal_view.hpp
+    src/background_node.cpp
+    src/background_node.hpp
     src/box_glyphs.cpp
     src/box_glyphs.hpp
     src/cell_material.cpp

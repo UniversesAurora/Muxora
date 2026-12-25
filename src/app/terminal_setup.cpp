@@ -9,6 +9,7 @@
 #include "terminal/shell_integration/shell_integration.hpp"
 #include "terminal/terminal_pane.hpp"
 #include "terminal_attention.hpp"
+#include "terminal_backgrounds.hpp"
 #include "terminal_commands.hpp"
 #include "terminal_text.hpp"
 
@@ -320,6 +321,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .title = QCoreApplication::translate("Muxora", "Let the cursor of the terminal blink"),
                   .defaultValue = false,
                   .perContent = true});
+    TerminalBackgrounds::declareSettings(settings, colors);
     settings.add({.category = text,
                   .id = u"terminal.fontFamily"_s,
                   .title = QCoreApplication::translate("Muxora", "Terminal font"),
@@ -373,6 +375,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
     , windows_(windows)
     , workspace_(workspace)
     , attention_(new TerminalAttention(windows, workspace, std::move(notify), this))
+    , backgrounds_(new TerminalBackgrounds(this))
     , profiles_({std::move(detected),
                  setting("windowsTerminalProfiles.enabled"_L1).toBool() ? ProfileCatalog::windowsTerminalFiles() : QStringList(),
                  std::move(userDirectory), setting("defaultProfile"_L1).toString(),
@@ -397,6 +400,9 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
     });
     QMetaObject::invokeMethod(this, report, Qt::QueuedConnection); // Once there is a window.
     windows_.setCloseGuard([this](const QVector<TabId>&) { return mayClose(); });
+    connect(backgrounds_, &TerminalBackgrounds::failed, this, [this](const QString& file, const QString& error) {
+        windows_.setStatus(windows_.context().window, QCoreApplication::translate("Muxora", "The background picture %1 cannot be shown: %2").arg(QDir::toNativeSeparators(file), error));
+    });
 }
 
 QJsonValue TerminalSetup::setting(QLatin1StringView name, const QJsonObject& own) const
@@ -544,6 +550,7 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         item->session().setTriggers(triggers);
         const ColorScheme scheme = ColorScheme::find(setting("colorScheme"_L1, own).toString(), ColorScheme::read(setting("colorSchemes"_L1)));
         item->view().setSelectionColors(scheme.selectionBackground, scheme.selectionForeground);
+        item->view().setBackgroundPicture(backgrounds_->picture(windows_.settings(), own));
         item->session().terminal()->access([&](terminal_core::Terminal& terminal) {
             terminal.setColors(scheme.colors);
             terminal.setHighlights(Trigger::highlights(triggers, scheme.colors));
@@ -557,6 +564,10 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         item->session().setLoginScript(LoginScript(setting("loginScript"_L1, own)));
     };
     useViewSettings();
+    connect(backgrounds_, &TerminalBackgrounds::loaded, item, [this, item, description](const QString& file) {
+        if (TerminalBackgrounds::file(windows_.settings(), description->settings) == file)
+            item->view().setBackgroundPicture(backgrounds_->picture(windows_.settings(), description->settings));
+    });
     attention_->follow(item, pane, [this, description] {
         const QString bell = setting("bell"_L1, description->settings).toString();
         return TerminalAttention::Bell{.sounds = bell == u"sound" || bell == u"both", .flashes = bell == u"taskbar" || bell == u"both"};

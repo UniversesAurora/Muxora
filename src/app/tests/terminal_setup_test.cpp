@@ -143,6 +143,29 @@ private slots:
         QTRY_VERIFY(columns() < before);
     }
 
+    void showsTheBackgroundPictureOfTheUser()
+    {
+        const auto shown = [this](PaneId pane) { return terminal(pane)->view().backgroundPicture().image; };
+        const QString file = directory_->filePath(u"picture.png"_s);
+        QImage picture(30, 20, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        QVERIFY(picture.save(file));
+        const PaneId first = manager_->model().panes(tab_).first();
+        QVERIFY(manager_->settings().setValue(u"terminal.background.image"_s, file));
+        QTRY_VERIFY(shown(first));
+        QCOMPARE(shown(first)->pixelColor(0, 0), QColor(Qt::red));
+        // A second terminal takes no memory of its own for it.
+        const PaneId second = manager_->splitPane(tab_, first, Placement::Right);
+        QTRY_VERIFY(terminal(second));
+        QTRY_COMPARE(shown(second), shown(first));
+
+        const auto* status = terminal(first)->window()->contentItem()->findChild<QQuickItem*>(u"StatusMessage"_s);
+        QVERIFY(status);
+        QVERIFY(manager_->settings().setValue(u"terminal.background.image"_s, directory_->filePath(u"missing.png"_s)));
+        QTRY_VERIFY(status->property("text").toString().contains(u"missing.png"_s));
+        QVERIFY(!shown(first) && !shown(second));
+    }
+
     void showsTheTitleThatTheUserWants()
     {
         const auto title = [this] { return manager_->model().tab(tab_)->title; };

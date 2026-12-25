@@ -67,6 +67,7 @@ TerminalNode::TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atl
     for (Images& images : images_)
         images.setFlag(OwnedByParent, false);
     appendChildNode(background_.get());
+    appendChildNode(&backgroundPicture_);
     for (Images& images : images_)
         appendChildNode(&images);
     appendChildNode(link_.get());
@@ -96,6 +97,7 @@ void TerminalNode::update(const Picture& picture)
     background.addRectangle({0, 0, qCeil(picture.size.width() * ratio), qCeil(picture.size.height() * ratio)},
                             colors_.background);
     background_->setVertices(background.vertices());
+    backgroundPicture_.update(window_, picture.background, picture.size, ratio);
 }
 
 void TerminalNode::updateImages(const Picture& picture)

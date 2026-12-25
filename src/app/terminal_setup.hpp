@@ -14,6 +14,7 @@
 namespace muxora {
 
 class TerminalAttention;
+class TerminalBackgrounds;
 class TerminalPane;
 
 // Terminals in the workspace: their content, commands, and the questions
@@ -89,6 +90,7 @@ private:
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
     TerminalAttention* attention_;
+    TerminalBackgrounds* backgrounds_;
     ProfileCatalog profiles_;
     const QString transferKey_ = QUuid::createUuid().toString(QUuid::Id128); // See ShellTransfer.
     std::function<QStringList()> environment_;

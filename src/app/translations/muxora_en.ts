@@ -2100,6 +2100,10 @@ Ctrl+Shift+D     Move to floating window
         <translation>Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font.</translation>
     </message>
     <message>
+        <source>The background picture %1 cannot be shown: %2</source>
+        <translation>The background picture %1 cannot be shown: %2</translation>
+    </message>
+    <message>
         <source>Settings of %1 that are not valid: %2</source>
         <translation>Settings of %1 that are not valid: %2</translation>
     </message>
@@ -3828,6 +3832,82 @@ They are kept in %2</translation>
     <message>
         <source>Always on top</source>
         <translation>Always on top</translation>
+    </message>
+    <message>
+        <source>Background picture</source>
+        <translation>Background picture</translation>
+    </message>
+    <message>
+        <source>The path of an image file. Leave empty for none.</source>
+        <translation>The path of an image file. Leave empty for none.</translation>
+    </message>
+    <message>
+        <source>Strength of the background picture</source>
+        <translation>Strength of the background picture</translation>
+    </message>
+    <message>
+        <source>The lower, the more of the background color shows, and the easier the text is to read.</source>
+        <translation>The lower, the more of the background color shows, and the easier the text is to read.</translation>
+    </message>
+    <message>
+        <source>Size of the background picture</source>
+        <translation>Size of the background picture</translation>
+    </message>
+    <message>
+        <source>Fills the terminal</source>
+        <translation>Fills the terminal</translation>
+    </message>
+    <message>
+        <source>Shows all of it</source>
+        <translation>Shows all of it</translation>
+    </message>
+    <message>
+        <source>Stretched</source>
+        <translation>Stretched</translation>
+    </message>
+    <message>
+        <source>Its own size</source>
+        <translation>Its own size</translation>
+    </message>
+    <message>
+        <source>Tiled</source>
+        <translation>Tiled</translation>
+    </message>
+    <message>
+        <source>Position of the background picture</source>
+        <translation>Position of the background picture</translation>
+    </message>
+    <message>
+        <source>Which part stays when it does not fit, or where it is when it is smaller.</source>
+        <translation>Which part stays when it does not fit, or where it is when it is smaller.</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Center</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Top</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Bottom</translation>
+    </message>
+    <message>
+        <source>Top left</source>
+        <translation>Top left</translation>
+    </message>
+    <message>
+        <source>Top right</source>
+        <translation>Top right</translation>
+    </message>
+    <message>
+        <source>Bottom left</source>
+        <translation>Bottom left</translation>
+    </message>
+    <message>
+        <source>Bottom right</source>
+        <translation>Bottom right</translation>
     </message>
 </context>
 <context>

@@ -251,6 +251,14 @@ void TerminalView::updateMarking()
     emit markingChanged();
 }
 
+void TerminalView::setBackgroundPicture(const BackgroundPicture& picture)
+{
+    if (picture == background_)
+        return;
+    background_ = picture;
+    update();
+}
+
 void TerminalView::setPadding(qreal padding)
 {
     padding_ = padding;
@@ -397,6 +405,7 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
     picture.font = font_;
     picture.devicePixelRatio = pixelRatio();
     picture.glyphOptions = glyphOptions_;
+    picture.background = background_;
     picture.size = size();
     picture.origin = origin();
     picture.colors = {frame_.foreground, frame_.background, selectionBackground_, selectionForeground_,
