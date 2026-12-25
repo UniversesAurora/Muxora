@@ -1,6 +1,7 @@
 #include "terminal_commands.hpp"
 
 #include "terminal/terminal_pane.hpp"
+#include "terminal_text.hpp"
 
 #include <window_system/settings_registry.hpp>
 
@@ -128,6 +129,22 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                       return count > 0;
                   }});
 
+    // Of those whose text can have another form than that of this computer.
+    const auto addRemote = [&](const QString& id, const QString& title, const Handler& run, int menuOrder) {
+        const auto applies = [this](const CommandContext& context) { return terminalAt(context) && windows_.paneOptions(context.pane).contentType == "terminal.ssh"_L1; };
+        commands.add({.id = id, .title = title, .category = u"terminal"_s,
+                      .enabled = applies,
+                      .execute = [this, run](const CommandContext& context) { return run(terminalAt(context), context); },
+                      .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, menuOrder}}});
+    };
+    addRemote(u"terminal.chooseEncoding"_s, QCoreApplication::translate("Muxora", "Encoding of this terminal…"),
+              [this](TerminalPane*, const CommandContext& context) { return chooseEncoding(context); }, 18);
+    addRemote(u"terminal.toggleBytes"_s, QCoreApplication::translate("Muxora", "Show the output as bytes, or as text again"),
+              [](TerminalPane* pane, const CommandContext&) {
+                  pane->session().setShowsBytes(!pane->session().showsBytes());
+                  return true;
+              }, 19);
+
     add(u"terminal.toggleLog"_s, QCoreApplication::translate("Muxora", "Start or stop the log of the terminal"),
         [this](TerminalPane* pane, const CommandContext& context) {
             const QString path = pane->session().logPath();
@@ -188,6 +205,24 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                   }});
     windows_.registerStatusItem({togetherStatus, {}, QCoreApplication::translate("Muxora", "Click to stop typing together"),
                                  u"terminal.together.stop"_s});
+}
+
+bool TerminalCommands::chooseEncoding(const CommandContext& context)
+{
+    PickRequest request;
+    request.name = u"EncodingPicker"_s;
+    request.title = QCoreApplication::translate("Muxora", "Encoding of this terminal");
+    request.placeholder = QCoreApplication::translate("Muxora", "Search for an encoding…");
+    for (const auto& choice : windows_.settings().find(terminal_text::encoding)->choices)
+        request.items.append({choice.value.toString(), choice.label, {}, {}});
+    request.picked = [this, guard = QPointer(this), pane = context.pane](const QString& encoding) {
+        if (!guard || !windows_.model().tabs().contains(windows_.model().tabForPane(pane)))
+            return;
+        QVariantMap state = windows_.paneOptions(pane).state;
+        state.insert(terminal_text::encodingKey, encoding);
+        windows_.setPaneState(pane, state);
+    };
+    return workspace_.pick(context.window, std::move(request));
 }
 
 TerminalPane* TerminalCommands::terminalAt(const CommandContext& context) const

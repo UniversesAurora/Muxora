@@ -513,7 +513,15 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
     emit terminalCreated(item, pane); // What it shows from earlier is no output for the log and triggers.
     const auto description = std::make_shared<Description>(describe());
-    const auto useViewSettings = [this, item, description] {
+    const auto useTextOptions = [this, item, pane, description] {
+        if (!description->remote)
+            return;
+        QJsonObject own = description->settings;
+        if (const QVariant chosen = windows_.paneOptions(pane).state.value(terminal_text::encodingKey); chosen.isValid())
+            own.insert(terminal_text::encoding, chosen.toString());
+        item->session().setTextOptions(terminal_text::options(windows_.settings(), own));
+    };
+    const auto useViewSettings = [this, item, description, useTextOptions] {
         const QJsonObject& own = description->settings;
         const QFont font = prepareFont(adjusted(TerminalPane::usualFont(), setting("fontFamily"_L1, own).toString(),
                                                 setting("fontSize"_L1, own).toDouble(), setting("fontFeatures"_L1, own).toObject()));
@@ -545,8 +553,7 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         const int seconds = setting("longCommandSeconds"_L1, own).toInt();
         item->session().setActivityOptions({.longCommand = seconds > 0 ? std::optional(std::chrono::seconds(seconds)) : std::nullopt,
                                             .programsReport = setting("allowProgramStatus"_L1, own).toBool()});
-        if (description->remote)
-            item->session().setTextOptions(terminal_text::options(windows_.settings(), own));
+        useTextOptions();
         item->session().setLoginScript(LoginScript(setting("loginScript"_L1, own)));
     };
     useViewSettings();
@@ -583,9 +590,11 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         *reported = title;
         showTitle();
     });
-    connect(&windows_, &WindowManager::paneStateChanged, item, [pane, showTitle](PaneId changed) {
-        if (changed == pane)
-            showTitle();
+    connect(&windows_, &WindowManager::paneStateChanged, item, [pane, showTitle, useTextOptions](PaneId changed) {
+        if (changed != pane)
+            return;
+        showTitle();
+        useTextOptions();
     });
     connect(this, &TerminalSetup::viewSettingsChanged, item, [description, describe, useViewSettings, showTitle] {
         *description = describe();

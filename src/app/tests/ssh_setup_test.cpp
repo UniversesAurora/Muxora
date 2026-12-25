@@ -313,6 +313,28 @@ private slots:
         QVERIFY(!manager_->execute(u"terminal.files"_s)); // Only SSH has some.
     }
 
+    // Without changing it for all others.
+    void changesTheEncodingOfOneTerminal()
+    {
+        QTcpServer device;
+        device.setProxy(QNetworkProxy::NoProxy);
+        QVERIFY(device.listen(QHostAddress::LocalHost));
+        QVERIFY(ssh_->open(u"telnet://127.0.0.1:%1"_s.arg(device.serverPort())));
+        const TabId tab = manager_->context().tab;
+        QTRY_VERIFY(device.hasPendingConnections());
+        QTcpSocket* line = device.nextPendingConnection();
+        QVERIFY(manager_->execute(u"terminal.chooseEncoding"_s));
+        QTRY_VERIFY(dialog(u"EncodingPicker"_s) && dialog(u"EncodingPicker"_s)->activeFocusItem());
+        type(dialog(u"EncodingPicker"_s), u"GB18030"_s);
+        QTest::keyClick(dialog(u"EncodingPicker"_s), Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"EncodingPicker"_s));
+        line->write("\xc4\xe3\xba\xc3>");
+        QTRY_VERIFY(text(tab).contains(u"你好>"_s));
+        QVERIFY(manager_->execute(u"terminal.toggleBytes"_s));
+        line->write("\x1b[31mA");
+        QTRY_VERIFY(text(tab).contains(u"1b"_s, Qt::CaseInsensitive));
+    }
+
     // The next time the port has it from the start.
     void changesTheSpeedOfASerialPort()
     {

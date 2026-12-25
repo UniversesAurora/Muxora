@@ -2205,6 +2205,14 @@ This ends these programs.</source>
         <translation>断开全部服务器</translation>
     </message>
     <message>
+        <source>Encoding of this terminal…</source>
+        <translation>这个终端的编码…</translation>
+    </message>
+    <message>
+        <source>Show the output as bytes, or as text again</source>
+        <translation>把输出显示为字节，或恢复为文字</translation>
+    </message>
+    <message>
         <source>Start or stop the log of the terminal</source>
         <translation>开始或停止记录终端日志</translation>
     </message>
@@ -2247,6 +2255,14 @@ This ends these programs.</source>
     <message>
         <source>Click to stop typing together</source>
         <translation>点击停止同时输入</translation>
+    </message>
+    <message>
+        <source>Encoding of this terminal</source>
+        <translation>这个终端的编码</translation>
+    </message>
+    <message>
+        <source>Search for an encoding…</source>
+        <translation>搜索编码…</translation>
     </message>
     <message numerus="yes">
         <source>Typing into %n terminals</source>

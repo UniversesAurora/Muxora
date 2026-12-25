@@ -2208,6 +2208,14 @@ This ends these programs.</translation>
         <translation>Disconnect from all servers</translation>
     </message>
     <message>
+        <source>Encoding of this terminal…</source>
+        <translation>Encoding of this terminal…</translation>
+    </message>
+    <message>
+        <source>Show the output as bytes, or as text again</source>
+        <translation>Show the output as bytes, or as text again</translation>
+    </message>
+    <message>
         <source>Start or stop the log of the terminal</source>
         <translation>Start or stop the log of the terminal</translation>
     </message>
@@ -2250,6 +2258,14 @@ This ends these programs.</translation>
     <message>
         <source>Click to stop typing together</source>
         <translation>Click to stop typing together</translation>
+    </message>
+    <message>
+        <source>Encoding of this terminal</source>
+        <translation>Encoding of this terminal</translation>
+    </message>
+    <message>
+        <source>Search for an encoding…</source>
+        <translation>Search for an encoding…</translation>
     </message>
     <message numerus="yes">
         <source>Typing into %n terminals</source>
