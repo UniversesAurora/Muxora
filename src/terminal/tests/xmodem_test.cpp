@@ -275,6 +275,87 @@ private slots:
         QCOMPARE(read(to(u"file.bin"_s)), QByteArray(128, '\0'));
     }
 
+    // The CRC of this block is what two missing bytes were taken for.
+    void refusesABlockWithoutItsCheck()
+    {
+        QByteArray answers;
+        End receiver([&](QByteArrayView bytes) {
+            const std::lock_guard lock(wireMutex_);
+            answers += bytes;
+            return true;
+        });
+        const auto answered = [&](const QByteArray& expected) {
+            const std::lock_guard lock(wireMutex_);
+            return answers == expected;
+        };
+        receiver.transfer->receive(TransferProtocol::Xmodem, to(u"file.bin"_s));
+        QTRY_VERIFY(answered("C"));
+        const QByteArray content = QByteArray(126, '\0') + "\x84\xcf";
+        receiver.transfer->received("\x01\x01\xfe" + content);
+        QTRY_VERIFY_WITH_TIMEOUT(answered("CC"), 10'000);
+        receiver.transfer->received("\x01\x01\xfe" + content + "\xff\xff");
+        QTRY_VERIFY(answered("CC\x06"));
+    }
+
+    void sendsShorterBlocksOnlyToWhoRefusesLongOnes_data()
+    {
+        QTest::addColumn<QByteArray>("answer");
+        QTest::addColumn<char>("fourth");
+        QTest::newRow("refused") << QByteArray("\x15") << '\x01';
+        QTest::newRow("damaged on the way, perhaps accepted") << QByteArray("x") << '\x02';
+    }
+    void sendsShorterBlocksOnlyToWhoRefusesLongOnes()
+    {
+        QFETCH(const QByteArray, answer);
+        QFETCH(const char, fourth);
+        write(from(u"file.bin"_s), everyByte(2048));
+        QByteArray blocks; // How each begins.
+        End sender([&](QByteArrayView bytes) {
+            const std::lock_guard lock(wireMutex_);
+            if (bytes.front() == '\x01' || bytes.front() == '\x02')
+                blocks += bytes.front();
+            return true;
+        });
+        const auto sent = [&] {
+            const std::lock_guard lock(wireMutex_);
+            return blocks.size();
+        };
+        sender.transfer->send(TransferProtocol::Xmodem, {from(u"file.bin"_s)});
+        sender.transfer->received("C");
+        for (int i = 1; i < 4; ++i) {
+            QTRY_COMPARE(sent(), i);
+            sender.transfer->received(answer);
+        }
+        QTRY_COMPARE(sent(), 4);
+        QCOMPARE(blocks, QByteArray(3, '\x02') + fourth);
+    }
+
+    void refusesAnUnreadableSize()
+    {
+        QByteArray answers;
+        End receiver([&](QByteArrayView bytes) {
+            const std::lock_guard lock(wireMutex_);
+            answers += bytes;
+            return true;
+        });
+        receiver.transfer->receive(TransferProtocol::Ymodem, to({}));
+        QTRY_VERIFY(([&] {
+            const std::lock_guard lock(wireMutex_);
+            return answers == "C";
+        }()));
+        QByteArray header("test.bin\0" "3x", 11);
+        header.append(128 - header.size(), '\0');
+        uint crc = 0;
+        for (const char byte : std::as_const(header)) {
+            crc ^= uint(uchar(byte)) << 8;
+            for (int bit = 0; bit < 8; ++bit)
+                crc = (crc << 1) ^ (crc & 0x8000 ? 0x11021 : 0);
+        }
+        receiver.transfer->received(QByteArray("\x01\x00\xff", 3) + header + char(crc >> 8) + char(crc));
+        QTRY_VERIFY(receiver.finished);
+        QVERIFY(QDir(to({})).isEmpty(QDir::Files));
+    }
+
     void cancelsTransfer_data()
     {
         QTest::addColumn<TransferProtocol>("protocol");

@@ -80,6 +80,31 @@ correct("*(xm->mode) &= ~(GMODE | CRC);"
 correct("case NAK:       /* checksum */"
     "case NAK:       /* checksum */
 				xm->block_size = XMODEM_MIN_BLOCK_SIZE;")
+# What did not arrive was taken for bytes of the check, and could match.
+correct("crc = getcom(xm->byte_timeout) << 8;
+			crc |= getcom(xm->byte_timeout);"
+    "if ((i = getcom(xm->byte_timeout)) == NOINP)
+				break;
+			crc = i << 8;
+			if ((i = getcom(xm->byte_timeout)) == NOINP)
+				break;
+			crc |= i;")
+correct("chksum = getcom(xm->byte_timeout);"
+    "{
+			if ((i = getcom(xm->byte_timeout)) == NOINP)
+				break;
+			chksum = i;
+		}")
+# A side that has the first block, but whose answer was lost, would take the
+# shorter one for the same and miss the rest. One that refuses each has not.
+correct("if (xmodem_get_ack(xm, /* tries: */ 5, block_num) != ACK) {"
+    "const int answer = xmodem_get_ack(xm, /* tries: */ 5, block_num);
+			if (answer != ACK) {
+				if (answer == NAK || answer == 'C')
+					refused++;")
+correct("if (xm->errors == 3 && block_num == 1 &&" "if (refused == 3 && xm->errors == 3 && block_num == 1 &&")
+correct("BOOL             sent_header = FALSE;" "BOOL             sent_header = FALSE;
+	unsigned         refused = 0;")
 file(CONFIGURE OUTPUT xmodem.c CONTENT "${engine}" @ONLY)
 
 add_library(MuxoraSynchronet STATIC

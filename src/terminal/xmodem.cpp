@@ -50,7 +50,7 @@ std::optional<HeaderInfo> parseHeader(QByteArrayView block)
     const char* first = fields.data();
     const char* last = first + fields.size();
     const auto [afterSize, sizeError] = std::from_chars(first, last, size, 10);
-    if (sizeError != std::errc{} || size > uint64_t(std::numeric_limits<qint64>::max()))
+    if (sizeError != std::errc{} || (afterSize < last && *afterSize != ' ') || size > uint64_t(std::numeric_limits<qint64>::max()))
         return {};
     header.size = qint64(size);
     const char* timeStart = afterSize;
