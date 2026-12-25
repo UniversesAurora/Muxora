@@ -45,7 +45,6 @@
 修好就删掉这一行。
 
 - 用户报告过悬停最大化按钮时没有出现贴靠布局，没能复现。
-- 用户的一台电脑上，SSH 和 Git Bash 里 `Ctrl+Shift+C`、`Ctrl+Shift+V` 没反应，`Shift+Insert` 和右键菜单正常；PowerShell 正常只是因为它自己认这两个键。另一台电脑用真实按键没能复现。键盘布局或输入法给不出字母的情况已经处理，等用户在那台电脑上确认是不是它；还不行就看设置的快捷键页录到的是什么键。
 - 展开多行标签和相邻标签切换时，每轮还有 1–2 帧约 30 毫秒。
 - 全部后台测试一起跑时，`view-commands` 的 `toolbarMoveMenusChooseExistingAndNewBottomRows(existing)` 失败过一次：选完工具条后没等到第二层菜单。单独反复跑没重现，原因不明。
 - 全部后台测试一起跑时，`view-state` 的 `invalidPanelSizeArgumentsAreAtomic(too-large)` 超时过一次，它平时只要几毫秒，里面也没有等待。加压反复跑没重现，原因不明。
