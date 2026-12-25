@@ -336,8 +336,9 @@ public:
     [[nodiscard]] QVariantMap contextKeys(const CommandContext& target) const;
     // Content such as a terminal declares the context key contentCapturesKeys
     // to get every key while it has the focus, except for the bindings of
-    // these commands.
+    // these commands and what keyboard.commandsToSkipContent adds or removes.
     void setCommandsToSkipContent(const QStringList& ids);
+    void addCommandsToSkipContent(const QStringList& ids);
     [[nodiscard]] QStringList commandsToSkipContent() const;
     [[nodiscard]] WindowBehavior behavior() const;
     void setBehavior(const WindowBehavior& behavior);

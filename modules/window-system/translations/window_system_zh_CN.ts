@@ -215,10 +215,6 @@
         <translation>布局版本无效</translation>
     </message>
     <message>
-        <source>Invalid new tab position</source>
-        <translation>新建标签位置无效</translation>
-    </message>
-    <message>
         <source>Invalid tab bar visibility setting</source>
         <translation>标签栏显示设置无效</translation>
     </message>
@@ -2370,16 +2366,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>转换标签需要可见的标签和标签组分割方向。</translation>
     </message>
     <message>
-        <source>Invalid fullscreen mode</source>
-        <translation>全屏模式无效</translation>
-    </message>
-    <message>
         <source>Tab position must be top, bottom, left or right</source>
         <translation>标签位置只能是 top、bottom、left 或 right</translation>
-    </message>
-    <message>
-        <source>Unknown tab appearance field</source>
-        <translation>未知的标签外观字段</translation>
     </message>
     <message>
         <source>Colors must be an array</source>
@@ -2394,20 +2382,40 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>预设颜色无效</translation>
     </message>
     <message>
+        <source>Expected a number</source>
+        <translation>需要一个数字</translation>
+    </message>
+    <message>
+        <source>Unsupported setting field: %1</source>
+        <translation>不支持的设置字段：%1</translation>
+    </message>
+    <message>
+        <source>Unsupported setting type: %1</source>
+        <translation>不支持的设置类型：%1</translation>
+    </message>
+    <message>
         <source>Unknown setting</source>
         <translation>未知的设置项</translation>
     </message>
     <message>
-        <source>Invalid window kind</source>
-        <translation>窗口类型无效</translation>
+        <source>Invalid setting value</source>
+        <translation>设置的值无效</translation>
     </message>
     <message>
-        <source>Caption button order must be windows, reversed or macos</source>
-        <translation>窗口按钮顺序必须是 windows、reversed 或 macos</translation>
+        <source>Invalid interface font or zoom setting.</source>
+        <translation>界面字体或缩放设置无效。</translation>
+    </message>
+    <message>
+        <source>Invalid or duplicate setting ID</source>
+        <translation>设置 ID 无效或已被使用</translation>
     </message>
     <message>
         <source>Unsupported language</source>
         <translation>不支持此语言</translation>
+    </message>
+    <message>
+        <source>Unknown tab appearance field</source>
+        <translation>未知的标签外观字段</translation>
     </message>
     <message>
         <source>Theme name is too long</source>
@@ -3018,10 +3026,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>当前标签收纳到下边栏</translation>
     </message>
     <message>
-        <source>Invalid input method scope</source>
-        <translation>输入法记忆范围无效</translation>
-    </message>
-    <message>
         <source>Remember input method for</source>
         <translation>输入法记忆范围</translation>
     </message>
@@ -3480,12 +3484,24 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>这里是一组快捷键，例如 &quot;ctrl+shift+v&quot;。</translation>
     </message>
     <message>
+        <source>Shortcuts that work in terminals and editors</source>
+        <translation>在终端和编辑器里也有效的快捷键</translation>
+    </message>
+    <message>
+        <source>IDs of further commands whose shortcuts are not passed on to a terminal or an editor. With &quot;-&quot; before it, a command that has this already leaves its shortcuts to them.</source>
+        <translation>再加哪些命令（写命令 ID），它们的快捷键不交给终端和编辑器。前面加“-”则相反：原本这样的命令，快捷键改为交给它们。</translation>
+    </message>
+    <message>
         <source>Circular color reference: %1</source>
         <translation>颜色循环引用：%1</translation>
     </message>
     <message>
         <source>Color %1 references unknown color %2</source>
         <translation>颜色 %1 引用了不存在的颜色 %2</translation>
+    </message>
+    <message>
+        <source>This is a list of strings.</source>
+        <translation>这里是一个字符串列表。</translation>
     </message>
 </context>
 </TS>

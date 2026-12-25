@@ -215,10 +215,6 @@
         <translation>Invalid layout version</translation>
     </message>
     <message>
-        <source>Invalid new tab position</source>
-        <translation>Invalid new tab position</translation>
-    </message>
-    <message>
         <source>Invalid tab bar visibility setting</source>
         <translation>Invalid tab bar visibility setting</translation>
     </message>
@@ -2376,16 +2372,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Converting a tab needs a visible tab and a group split direction.</translation>
     </message>
     <message>
-        <source>Invalid fullscreen mode</source>
-        <translation>Invalid fullscreen mode</translation>
-    </message>
-    <message>
         <source>Tab position must be top, bottom, left or right</source>
         <translation>Tab position must be top, bottom, left or right</translation>
-    </message>
-    <message>
-        <source>Unknown tab appearance field</source>
-        <translation>Unknown tab appearance field</translation>
     </message>
     <message>
         <source>Colors must be an array</source>
@@ -2400,20 +2388,40 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Invalid preset color</translation>
     </message>
     <message>
+        <source>Expected a number</source>
+        <translation>Expected a number</translation>
+    </message>
+    <message>
+        <source>Unsupported setting field: %1</source>
+        <translation>Unsupported setting field: %1</translation>
+    </message>
+    <message>
+        <source>Unsupported setting type: %1</source>
+        <translation>Unsupported setting type: %1</translation>
+    </message>
+    <message>
         <source>Unknown setting</source>
         <translation>Unknown setting</translation>
     </message>
     <message>
-        <source>Invalid window kind</source>
-        <translation>Invalid window kind</translation>
+        <source>Invalid setting value</source>
+        <translation>Invalid setting value</translation>
     </message>
     <message>
-        <source>Caption button order must be windows, reversed or macos</source>
-        <translation>Caption button order must be windows, reversed or macos</translation>
+        <source>Invalid interface font or zoom setting.</source>
+        <translation>Invalid interface font or zoom setting.</translation>
+    </message>
+    <message>
+        <source>Invalid or duplicate setting ID</source>
+        <translation>Invalid or duplicate setting ID</translation>
     </message>
     <message>
         <source>Unsupported language</source>
         <translation>Unsupported language</translation>
+    </message>
+    <message>
+        <source>Unknown tab appearance field</source>
+        <translation>Unknown tab appearance field</translation>
     </message>
     <message>
         <source>Theme name is too long</source>
@@ -3024,10 +3032,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Auto-hide current tab on the bottom sidebar</translation>
     </message>
     <message>
-        <source>Invalid input method scope</source>
-        <translation>Invalid input method scope</translation>
-    </message>
-    <message>
         <source>Remember input method for</source>
         <translation>Remember input method for</translation>
     </message>
@@ -3489,12 +3493,24 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>This is a list of shortcuts, such as &quot;ctrl+shift+v&quot;.</translation>
     </message>
     <message>
+        <source>Shortcuts that work in terminals and editors</source>
+        <translation>Shortcuts that work in terminals and editors</translation>
+    </message>
+    <message>
+        <source>IDs of further commands whose shortcuts are not passed on to a terminal or an editor. With &quot;-&quot; before it, a command that has this already leaves its shortcuts to them.</source>
+        <translation>IDs of further commands whose shortcuts are not passed on to a terminal or an editor. With &quot;-&quot; before it, a command that has this already leaves its shortcuts to them.</translation>
+    </message>
+    <message>
         <source>Circular color reference: %1</source>
         <translation>Circular color reference: %1</translation>
     </message>
     <message>
         <source>Color %1 references unknown color %2</source>
         <translation>Color %1 references unknown color %2</translation>
+    </message>
+    <message>
+        <source>This is a list of strings.</source>
+        <translation>This is a list of strings.</translation>
     </message>
 </context>
 </TS>

@@ -58,8 +58,7 @@ void TerminalFind::addCommands(WindowManager& windows, QuickWorkspace& workspace
     commands.setBindings(u"terminal.find"_s, {{find, {}, u"terminalFocus"_s}, {find, {}, u"terminalFind"_s}});
     commands.setBindings(u"terminal.findOlder"_s, {{QKeySequence(u"F3"_s), {}, u"terminalFind"_s}});
     commands.setBindings(u"terminal.findNewer"_s, {{QKeySequence(u"Shift+F3"_s), {}, u"terminalFind"_s}});
-    windows.setCommandsToSkipContent(windows.commandsToSkipContent()
-                                     << u"terminal.find"_s << u"terminal.findOlder"_s << u"terminal.findNewer"_s);
+    windows.addCommandsToSkipContent({u"terminal.find"_s, u"terminal.findOlder"_s, u"terminal.findNewer"_s});
 }
 
 TerminalFind* TerminalFind::of(const TerminalPane& pane)

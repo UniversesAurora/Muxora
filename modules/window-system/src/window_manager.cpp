@@ -65,6 +65,7 @@ WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_uni
             behavior |= id.startsWith("window.");
             appearance |= id.startsWith("tabs.");
             if (isShortcutPrioritySetting(id)) d->shortcutPriority.refresh();
+            if (isSkipContentSetting(id)) d->refreshCommandsToSkipContent();
         }
         if (!behavior && !appearance) return;
         const auto before = d->behavior;
@@ -906,7 +907,22 @@ void WindowManager::cancelPendingShortcut()
     if (pending) emit shortcutAbandoned();
 }
 
-void WindowManager::setCommandsToSkipContent(const QStringList& ids) { d->commandsToSkipContent = {ids.cbegin(), ids.cend()}; }
+void WindowManager::Private::refreshCommandsToSkipContent()
+{
+    commandsToSkipContent = effectiveCommandsToSkipContent(settings, defaultCommandsToSkipContent);
+}
+
+void WindowManager::setCommandsToSkipContent(const QStringList& ids)
+{
+    d->defaultCommandsToSkipContent.clear();
+    addCommandsToSkipContent(ids);
+}
+void WindowManager::addCommandsToSkipContent(const QStringList& ids)
+{
+    for (const auto& id : ids)
+        if (!id.isEmpty()) d->defaultCommandsToSkipContent.insert(id);
+    d->refreshCommandsToSkipContent();
+}
 QStringList WindowManager::commandsToSkipContent() const
 {
     auto ids = d->commandsToSkipContent.values();

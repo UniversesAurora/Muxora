@@ -802,6 +802,25 @@ private slots:
         QCOMPARE(creations, 0);
     }
 
+    // Settings declared or removed while the page is open, as a script does on
+    // load or reload, appear and go away without reopening the page.
+    void settingsDeclaredAndRemovedWhileThePageIsOpen()
+    {
+        SettingsFixture f;
+        auto* page = f.open(); QVERIFY(page);
+        auto* model = pageModel(page);
+        const auto id = QStringLiteral("user.hosts");
+        model->search(id);
+        QVERIFY(model->results().isEmpty());
+        f.manager->settings().add({.category = QStringLiteral("application"), .id = id,
+            .title = QStringLiteral("Hosts"), .kind = SettingDefinition::Kind::StringList, .defaultValue = QJsonArray()});
+        QCOMPARE(model->results().size(), 1);
+        QVERIFY(controlOf(page, id));
+        f.manager->settings().remove(id);
+        QVERIFY(model->results().isEmpty());
+        QTRY_VERIFY(!namedItem(page, QStringLiteral("SettingRow/") + id));
+    }
+
     void settingNotificationsMayCloseThePageOrTheHost_data()
     {
         QTest::addColumn<QString>("setting"); QTest::addColumn<bool>("host");

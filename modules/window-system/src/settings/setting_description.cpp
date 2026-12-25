@@ -31,7 +31,8 @@ QJsonValue fromJsonText(const QString& text)
 SettingDescription described(const SettingDefinition& setting, QPointer<SettingsRegistry> registry)
 {
     using Kind = SettingDescription::Kind;
-    static constexpr Kind kinds[] = {Kind::Toggle, Kind::Choice, Kind::Integer, Kind::Real, Kind::Text, Kind::Json};
+    static constexpr Kind kinds[] = {Kind::Toggle, Kind::Choice, Kind::Integer, Kind::Real, Kind::Text, Kind::Json, Kind::Json};
+    static_assert(std::size(kinds) == int(SettingDefinition::Kind::Json) + 1);
     SettingDescription result{setting.category, setting.id, setting.title, setting.description, kinds[int(setting.kind)]};
     for (const auto& choice : setting.choices) result.choices.append({choice.label, choice.value.toVariant()});
     result.defaultValue = setting.defaultValue.toVariant();

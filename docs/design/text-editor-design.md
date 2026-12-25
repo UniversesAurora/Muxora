@@ -52,7 +52,7 @@
 
 | 文件 | 结构描述的来源 |
 | --- | --- |
-| `settings.json` | 设置注册表（阶段 4.1）：每个设置的 ID、类型、默认值、枚举值及说明、范围 |
+| `settings.json` | [设置注册表](../../modules/window-system/include/window_system/settings_registry.hpp)：每个设置的 ID、类型、默认值、枚举值及说明、范围 |
 | `keybindings.json` | 命令注册表（全部命令 ID、标题、参数说明）、按键名称、上下文键（阶段 3.1，用于 `when`） |
 | 主题文件 | 颜色注册表（阶段 2）：全部颜色 ID 及说明 |
 

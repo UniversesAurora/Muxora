@@ -13,6 +13,7 @@ namespace {
 
 const QString scopeSetting = QStringLiteral("keyboard.beforeOtherPrograms");
 const QString chosenSetting = QStringLiteral("keyboard.shortcutsBeforeOtherPrograms");
+const QString skipContentSetting = QStringLiteral("keyboard.commandsToSkipContent");
 const QString all = QStringLiteral("all"), chosen = QStringLiteral("chosen"), none = QStringLiteral("none");
 
 } // namespace
@@ -32,9 +33,25 @@ void declareShortcutPriority(SettingsRegistry& settings)
             return std::ranges::all_of(value.toArray(), [](const auto& keys) { return keys.isString(); }) ? QString()
                 : QCoreApplication::translate("WindowSystem", "This is a list of shortcuts, such as \"ctrl+shift+v\".");
         }});
+    settings.add({.category = "application", .id = skipContentSetting,
+        .title = QCoreApplication::translate("WindowSystem", "Shortcuts that work in terminals and editors"),
+        .description = QCoreApplication::translate("WindowSystem", "IDs of further commands whose shortcuts are not passed on to a terminal or an editor. With \"-\" before it, a command that has this already leaves its shortcuts to them."),
+        .kind = SettingDefinition::Kind::StringList, .defaultValue = QJsonArray()});
 }
 
 bool isShortcutPrioritySetting(const QString& id) { return id == scopeSetting || id == chosenSetting; }
+bool isSkipContentSetting(const QString& id) { return id == skipContentSetting; }
+
+QSet<QString> effectiveCommandsToSkipContent(const SettingsRegistry& settings, const QSet<QString>& defaults)
+{
+    auto result = defaults;
+    for (const auto& entry : settings.value(skipContentSetting).toArray()) {
+        const auto id = entry.toString();
+        if (id.startsWith(QLatin1Char('-'))) result.remove(id.sliced(1));
+        else if (!id.isEmpty()) result.insert(id);
+    }
+    return result;
+}
 bool isShortcutChoiceSetting(const QString& id) { return id == chosenSetting; }
 
 bool choosesShortcutPriority(const SettingsRegistry& settings) { return settings.value(scopeSetting).toString() == chosen; }

@@ -4,6 +4,8 @@
 #include <QKeyCombination>
 #include <QKeySequence>
 #include <QList>
+#include <QSet>
+#include <QString>
 
 namespace window_system {
 
@@ -13,6 +15,8 @@ class SettingsRegistry;
 // those the user has chosen on the shortcuts page, or none.
 void declareShortcutPriority(SettingsRegistry& settings);
 [[nodiscard]] bool isShortcutPrioritySetting(const QString& id);
+[[nodiscard]] bool isSkipContentSetting(const QString& id);
+[[nodiscard]] QSet<QString> effectiveCommandsToSkipContent(const SettingsRegistry& settings, const QSet<QString>& defaults);
 // The settings page leaves this one to the shortcuts page.
 [[nodiscard]] bool isShortcutChoiceSetting(const QString& id);
 

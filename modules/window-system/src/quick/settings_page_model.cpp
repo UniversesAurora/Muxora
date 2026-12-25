@@ -59,21 +59,36 @@ int SettingsPageModel::pageOf(const SettingDescription& setting) const
     return int(std::ranges::find(pages_, pageId(setting.category), &SettingCategory::id) - pages_.begin());
 }
 
-void SettingsPageModel::show(int page)
+void SettingsPageModel::buildSections()
 {
-    if (page == current_) return;
-    current_ = page;
     sections_.clear();
     for (const auto& part : std::as_const(parts_)) {
-        if (pageId(part.id) != pages_.at(page).id) continue;
+        if (pageId(part.id) != pages_.at(current_).id) continue;
         QVariantList settings;
         for (int index = 0; index < settings_.size(); ++index)
             if (settings_.at(index).category == part.id) settings.append(describe(settings_.at(index), index));
         if (settings.isEmpty()) continue;
         // The page has its title above already.
-        const bool section = part.id != pages_.at(page).id;
+        const bool section = part.id != pages_.at(current_).id;
         sections_.append(QVariantMap{{"title", section ? part.title : QString()}, {"description", part.description}, {"settings", settings}});
     }
+}
+
+void SettingsPageModel::setSettings(QVector<SettingDescription> settings)
+{
+    settings_ = std::move(settings);
+    refresh();
+    buildSections();
+    emit sectionsChanged();
+    search(query_);
+}
+
+void SettingsPageModel::show(int page)
+{
+    if (page == current_) return;
+    current_ = page;
+    buildSections();
+    emit sectionsChanged();
 }
 
 void SettingsPageModel::open(int page)
@@ -108,6 +123,7 @@ void SettingsPageModel::goForward()
 
 void SettingsPageModel::search(const QString& query)
 {
+    query_ = query;
     const auto words = query.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
     results_.clear();
     for (int index = 0; !words.isEmpty() && index < settings_.size(); ++index) {
@@ -193,6 +209,10 @@ QQuickItem* createSettingsContent(WindowManager& manager, const TabOptions& opti
     model->setParent(view);
     view->setObjectName(QStringLiteral("SettingsPage"));
     // Settings changed elsewhere, from a menu, a script, a file or another page.
+    QObject::connect(&manager.settings(), &SettingsRegistry::definitionsChanged, model,
+        [model, owner = QPointer<WindowManager>(&manager), currentWindow] {
+            if (owner) model->setSettings(describeSettings(owner, currentWindow));
+        });
     QObject::connect(&manager.settings(), &SettingsRegistry::changed, model, &SettingsPageModel::refresh);
     QObject::connect(&manager, &WindowManager::layoutChanged, model, &SettingsPageModel::refresh);
     if (auto* translations = TranslationManager::applicationInstance())

@@ -85,7 +85,7 @@ CardRow {
             maximumLength: root.setting.maximumLength > 0 ? root.setting.maximumLength : 32767
             placeholderText: root.setting.placeholder
             // Typing keeps its text; a change made elsewhere shows once it leaves.
-            Binding on text { value: root.value ?? ""; when: !field.activeFocus; restoreMode: Binding.RestoreNone }
+            Binding on text { value: typeof root.value === "string" ? root.value : ""; when: !field.activeFocus; restoreMode: Binding.RestoreNone }
             onEditingFinished: root.write(text)
         }
     }
@@ -95,7 +95,7 @@ CardRow {
         step: root.setting.step
         decimals: root.setting.decimals
         suffix: root.setting.suffix
-        number: root.value ?? 0
+        number: typeof root.value === "number" ? root.value : 0
         onEdited: number => root.write(root.setting.kind === "real" ? number : Math.round(number))
     }
     Component {
@@ -113,7 +113,7 @@ CardRow {
                 from: root.setting.minimum
                 to: root.setting.sliderMaximum
                 stepSize: 1
-                value: root.value ?? 0
+                value: typeof root.value === "number" ? root.value : 0
                 onMoved: root.write(Math.round(value))
             }
             Number { Accessible.name: root.title }

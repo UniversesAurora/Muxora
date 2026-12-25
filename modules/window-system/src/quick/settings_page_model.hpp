@@ -27,7 +27,7 @@ class SettingsPageModel final : public QObject {
     Q_PROPERTY(int current READ current NOTIFY currentChanged) // An index in `pages`.
     // Of the current page: {title, description, settings}, those as describe()
     // makes them. `setting` in them is the index in `values` and `editable`.
-    Q_PROPERTY(QVariantList sections READ sections NOTIFY currentChanged)
+    Q_PROPERTY(QVariantList sections READ sections NOTIFY sectionsChanged)
     Q_PROPERTY(QVariantList values READ values NOTIFY valuesChanged)
     Q_PROPERTY(QVariantList editable READ editable NOTIFY valuesChanged)
     // {setting, title, place}
@@ -47,6 +47,8 @@ public:
     QVariantList results() const { return results_; }
     bool canGoBack() const { return at_ > 0; }
     bool canGoForward() const { return at_ + 1 < visited_.size(); }
+
+    void setSettings(QVector<SettingDescription> settings);
 
     Q_INVOKABLE void open(int page);
     // Opens the page of a setting and has the view point it out.
@@ -70,6 +72,7 @@ public:
 
 signals:
     void currentChanged();
+    void sectionsChanged();
     void valuesChanged();
     void resultsChanged();
     void revealed(int setting);
@@ -79,10 +82,12 @@ private:
     QVector<SettingDescription> settings_;
     OpenDialog openDialog_;
     QVariantList sections_, values_, editable_, results_;
+    QString query_;
     int current_ = -1;
     QVector<int> visited_; // Pages, in the order seen.
     int at_ = -1;          // In `visited_`.
 
+    void buildSections();
     void show(int page);
     int pageOf(const SettingDescription& setting) const;
 };

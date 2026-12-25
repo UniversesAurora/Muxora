@@ -122,7 +122,9 @@ struct WindowManager::Private {
     // Those of all bindings.
     QList<QKeyCombination> strokesWithPriority() const;
     ShortcutPriority shortcutPriority{[this] { return strokesWithPriority(); }};
+    QSet<QString> defaultCommandsToSkipContent;
     QSet<QString> commandsToSkipContent;
+    void refreshCommandsToSkipContent();
     bool catalogRefreshPending = false;
     QTimer* keyTimer = nullptr;
     struct NavigationAnchor {

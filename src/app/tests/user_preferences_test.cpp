@@ -107,6 +107,14 @@ void UserPreferencesTest::windowSettings_data()
     row("tabs.stickyTabsOnSeparateRow", true, &TabAppearance::stickyTabsOnSeparateRow, true);
     row("tabs.preventStickyClose", "mouse", &TabAppearance::preventStickyClose, StickyTabCloseGuard::Mouse);
     row("tabs.colors", QJsonArray{}, &TabAppearance::colors, QVector<TabColorPreset>{});
+    QTest::newRow("keyboard.commandsToSkipContent")
+        << QStringLiteral("keyboard.commandsToSkipContent")
+        << QJsonValue(QJsonArray{QStringLiteral("user.extra"), QStringLiteral("-window.new")})
+        << Check([](const WindowManager& manager) {
+               const auto skipping = manager.commandsToSkipContent();
+               return skipping.contains(QStringLiteral("user.extra"))
+                   && !skipping.contains(QStringLiteral("window.new"));
+           });
 }
 
 void UserPreferencesTest::windowSettings()
@@ -126,6 +134,7 @@ void UserPreferencesTest::windowSettings()
         QVERIFY2(matches(manager), qPrintable(preferences.diagnostic()));
         manager.setBehavior({});
         QVERIFY(manager.setTabAppearance({}));
+        QVERIFY(manager.settings().setValue(QStringLiteral("keyboard.commandsToSkipContent"), QJsonArray{}));
         QVERIFY(!matches(manager));
         QVERIFY(!read(path).contains(id.toUtf8()));
         QVERIFY(manager.settings().setValue(id, stored));

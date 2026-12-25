@@ -34,6 +34,7 @@ private slots:
         add(u"integer"_s, Kind::Integer, 5);
         add(u"real"_s, Kind::Real, 5);
         add(u"text"_s, Kind::Text, QString());
+        add(u"strings"_s, Kind::StringList, QJsonArray());
         add(u"json"_s, Kind::Json, QJsonObject());
     }
 
@@ -57,6 +58,10 @@ private slots:
         row("too small", u"real"_s, 0.5, false);
         row("number as text", u"real"_s, u"5"_s, false);
         row("text", u"text"_s, u"any"_s, true);
+        row("string list", u"strings"_s, QJsonArray{u"first"_s, u"second"_s}, true);
+        row("empty string list", u"strings"_s, QJsonArray(), true);
+        row("number in string list", u"strings"_s, QJsonArray{u"first"_s, 2}, false);
+        row("text for string list", u"strings"_s, u"first"_s, false);
         row("object", u"json"_s, QJsonObject{{u"a"_s, 1}}, true);
         row("array for an object", u"json"_s, QJsonArray{1}, false);
         row("unknown", u"nobody"_s, 1, false);
@@ -138,6 +143,13 @@ private slots:
         QVERIFY(change(u"integer"_s, 6));
         QVERIFY(change(u"real"_s, 6.5));
         QVERIFY(change(u"text"_s, u"mine"_s));
+        const auto strings = described(u"strings"_s);
+        QVERIFY(strings.problem(u"[\"first\", \"second\"]"_s).isEmpty());
+        QVERIFY(strings.write(u"[\"first\", \"second\"]"_s));
+        QCOMPARE(manager_->settings().value(u"strings"_s), QJsonValue(QJsonArray{u"first"_s, u"second"_s}));
+        QVERIFY(!strings.problem(u"[1]"_s).isEmpty());
+        QVERIFY(!strings.write(u"[1]"_s));
+        QCOMPARE(manager_->settings().value(u"strings"_s), QJsonValue(QJsonArray{u"first"_s, u"second"_s}));
         const auto json = described(u"json"_s);
         QVERIFY(json.problem(u"{\"a\": 1}"_s).isEmpty());
         QVERIFY(json.write(u"{\"a\": 1}"_s));
@@ -145,6 +157,42 @@ private slots:
         QVERIFY(!json.problem(u"{\"a\": "_s).isEmpty());
         QVERIFY(!json.write(u"{\"a\": "_s));
         QCOMPARE(manager_->settings().value(u"json"_s), QJsonValue(QJsonObject{{u"a"_s, 1}}));
+    }
+
+    void unregisteredSettingsKeepTheirValuesUntilDeclaredAgain()
+    {
+        auto& settings = manager_->settings();
+        settings.load({{u"user.early"_s, u"from-file"_s}, {u"user.wrong"_s, 99}});
+
+        settings.add({.category = u"host"_s, .id = u"user.early"_s, .title = u"Early"_s, .kind = Kind::Text, .defaultValue = u"usual"_s});
+        QCOMPARE(settings.value(u"user.early"_s), QJsonValue(u"from-file"_s));
+
+        settings.add({.category = u"host"_s, .id = u"user.wrong"_s, .title = u"Wrong"_s, .kind = Kind::Text, .defaultValue = u"usual"_s});
+        QCOMPARE(settings.value(u"user.wrong"_s), QJsonValue(u"usual"_s));
+        settings.remove(u"user.wrong"_s);
+        QVERIFY(!settings.find(u"user.wrong"_s));
+
+        QVERIFY(settings.setValue(u"user.early"_s, u"edited"_s));
+        settings.remove(u"user.early"_s);
+        QVERIFY(!settings.find(u"user.early"_s));
+        QVERIFY(!settings.setValue(u"user.early"_s, u"later"_s));
+
+        settings.add({.category = u"host"_s, .id = u"user.early"_s, .title = u"Early"_s, .kind = Kind::Text, .defaultValue = u"usual"_s});
+        QCOMPARE(settings.value(u"user.early"_s), QJsonValue(u"edited"_s));
+    }
+
+    void commandsToSkipContentSettingAddsAndRemovesCommands()
+    {
+        auto& settings = manager_->settings();
+        manager_->setCommandsToSkipContent({u"builtIn.keep"_s, u"builtIn.drop"_s});
+        QVERIFY(settings.setValue(u"keyboard.commandsToSkipContent"_s, QJsonArray{u"user.added"_s, u"-builtIn.drop"_s}));
+        QCOMPARE(manager_->commandsToSkipContent(), (QStringList{u"builtIn.keep"_s, u"user.added"_s}));
+
+        manager_->addCommandsToSkipContent({u"host.keep"_s, u"host.drop"_s});
+        QCOMPARE(manager_->commandsToSkipContent(), (QStringList{u"builtIn.keep"_s, u"host.drop"_s, u"host.keep"_s, u"user.added"_s}));
+
+        QVERIFY(settings.setValue(u"keyboard.commandsToSkipContent"_s, QJsonArray{u"-host.drop"_s}));
+        QCOMPARE(manager_->commandsToSkipContent(), (QStringList{u"builtIn.drop"_s, u"builtIn.keep"_s, u"host.keep"_s}));
     }
 
 private:

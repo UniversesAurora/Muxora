@@ -27,6 +27,7 @@ struct SettingDefinition {
         Integer,
         Real,
         Text,
+        StringList,
         Json, // An object or an array, as the default is.
     };
     struct Choice {
@@ -60,6 +61,8 @@ public:
     void addCategory(const SettingCategory& category) { categories_ << category; }
     // The id is new, and the default valid.
     void add(const SettingDefinition& definition);
+    // Its value is kept for when it is declared again.
+    void remove(const QString& id);
     // For choices that come and go.
     void setChoices(const QString& id, const QVector<SettingDefinition::Choice>& choices);
 
@@ -76,6 +79,7 @@ public:
     // declared are not looked at.
     [[nodiscard]] QStringList invalid(const QJsonObject& own) const;
     // Whether the setting can have this value.
+    [[nodiscard]] static bool valid(const SettingDefinition& setting, const QJsonValue& value, QString* error = nullptr);
     [[nodiscard]] bool accepts(const QString& id, const QJsonValue& value, QString* error = nullptr) const;
     // False when it cannot.
     bool setValue(const QString& id, const QJsonValue& value, QString* error = nullptr);
@@ -87,6 +91,7 @@ public:
     QStringList load(const QJsonObject& values);
 
 signals:
+    void definitionsChanged();
     // After all of them have their new values.
     void changed(const QStringList& ids);
 
@@ -94,6 +99,7 @@ private:
     QVector<SettingCategory> categories_;
     QVector<SettingDefinition> definitions_;
     QJsonObject values_; // Of all definitions.
+    QJsonObject undeclared_; // Values of settings that may be declared later.
 };
 
 } // namespace window_system

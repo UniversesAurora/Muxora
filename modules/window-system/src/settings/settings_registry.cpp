@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/settings_registry.hpp>
 
+#include <QCoreApplication>
+#include <QJsonArray>
 #include <algorithm>
 #include <cmath>
 
 namespace window_system {
-namespace {
-
-bool valid(const SettingDefinition& setting, const QJsonValue& value, QString* error = nullptr)
+bool SettingsRegistry::valid(const SettingDefinition& setting, const QJsonValue& value, QString* error)
 {
     using enum SettingDefinition::Kind;
     const auto inRange = [&] { return value.isDouble() && value.toDouble() >= setting.minimum && value.toDouble() <= setting.maximum; };
@@ -17,10 +17,14 @@ bool valid(const SettingDefinition& setting, const QJsonValue& value, QString* e
             || std::ranges::find(setting.choices, value, &SettingDefinition::Choice::value) != setting.choices.end();
     case Integer: return inRange() && std::trunc(value.toDouble()) == value.toDouble();
     case Real: return inRange();
-    case Toggle:
-    case Text: return value.type() == setting.defaultValue.type();
+    case Toggle: return value.isBool();
+    case Text: return value.isString();
+    case StringList:
+        if (value.isArray() && std::ranges::all_of(value.toArray(), [](const auto& item) { return item.isString(); })) return true;
+        if (error) *error = QCoreApplication::translate("WindowSystem", "This is a list of strings.");
+        return false;
     case Json: {
-        if (value.type() != setting.defaultValue.type()) return false;
+        if (value.type() != setting.defaultValue.type() || !(value.isObject() || value.isArray())) return false;
         if (!setting.jsonError) return true;
         const auto problem = setting.jsonError(value);
         if (error) *error = problem;
@@ -30,13 +34,23 @@ bool valid(const SettingDefinition& setting, const QJsonValue& value, QString* e
     Q_UNREACHABLE_RETURN(false);
 }
 
-} // namespace
-
 void SettingsRegistry::add(const SettingDefinition& definition)
 {
     Q_ASSERT_X(!find(definition.id) && valid(definition, definition.defaultValue), "SettingsRegistry::add", qPrintable(definition.id));
     definitions_ << definition;
-    values_.insert(definition.id, definition.defaultValue);
+    const auto kept = undeclared_.take(definition.id);
+    values_.insert(definition.id, valid(definition, kept) ? kept : definition.defaultValue);
+    emit definitionsChanged();
+}
+
+void SettingsRegistry::remove(const QString& id)
+{
+    const auto setting = std::ranges::find(definitions_, id, &SettingDefinition::id);
+    Q_ASSERT(setting != definitions_.end());
+    const auto value = values_.take(id);
+    if (value != setting->defaultValue) undeclared_.insert(id, value);
+    definitions_.erase(setting);
+    emit definitionsChanged();
 }
 
 void SettingsRegistry::setChoices(const QString& id, const QVector<SettingDefinition::Choice>& choices)
@@ -44,6 +58,7 @@ void SettingsRegistry::setChoices(const QString& id, const QVector<SettingDefini
     const auto setting = std::ranges::find(definitions_, id, &SettingDefinition::id);
     Q_ASSERT(setting != definitions_.end());
     setting->choices = choices;
+    emit definitionsChanged();
 }
 
 const SettingDefinition* SettingsRegistry::find(const QString& id) const
@@ -112,6 +127,8 @@ QStringList SettingsRegistry::load(const QJsonObject& values)
         values_.insert(setting.id, value);
         different << setting.id;
     }
+    undeclared_ = values;
+    for (const auto& setting : std::as_const(definitions_)) undeclared_.remove(setting.id);
     if (!different.isEmpty()) emit changed(different);
     return invalid;
 }

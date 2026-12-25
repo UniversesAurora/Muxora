@@ -59,6 +59,12 @@ int main(int argc, char** argv)
     if (!scope || window_system::inputMethodScopeKey(*scope) != QStringLiteral("tab")) return 125;
     behavior.inputMethodScope = *scope;
     windows.setBehavior(behavior);
+    windows.addCommandsToSkipContent({"external.new"});
+    if (!windows.settings().setValue("keyboard.commandsToSkipContent", QJsonArray{"external.extra", "-window.new"})
+        || !windows.commandsToSkipContent().contains("external.new")
+        || !windows.commandsToSkipContent().contains("external.extra")
+        || windows.commandsToSkipContent().contains("window.new")
+        || !windows.settings().setValue("keyboard.commandsToSkipContent", QJsonArray{})) return 126;
     if (!windows.requestNewTab(root)) return 105;
     QCoreApplication::processEvents();
     const auto firstCreated = windows.context(root).tab;

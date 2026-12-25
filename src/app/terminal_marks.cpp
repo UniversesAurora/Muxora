@@ -159,7 +159,7 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
                   .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 4},
                                    {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 4}}});
     commands.setBindings(enter, keys({u"ctrl+shift+m"_s}, u"terminalFocus && !terminalMarkMode"_s));
-    windows.setCommandsToSkipContent(windows.commandsToSkipContent() << enter);
+    windows.addCommandsToSkipContent({enter});
 
     const auto exit = u"terminal.markMode.exit"_s;
     add(exit, QCoreApplication::translate("Muxora", "Browsing the terminal: type again"), [](TerminalMarks& marks, const QVariantMap&, int) {

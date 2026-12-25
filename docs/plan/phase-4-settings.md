@@ -10,12 +10,6 @@
 
 ---
 
-## 4.1 设置注册表的其余部分
-
-`window_system/settings_registry.hpp` 里的 `SettingsRegistry` 由 `WindowManager::settings()` 给出：应用声明设置，设置页列出它们，`src/app/user_preferences.cpp` 让它们和 `settings.json` 保持一致。还缺的类型：字符串列表、颜色。有设置要用时再加。
-
----
-
 ## 4.3 设置页由声明生成
 
 界面见 [界面设计规范 §4.9](../design/ui-design-system.md#49-设置页)。
@@ -24,7 +18,7 @@
 
 **实现**：
 
-1. 补上缺的控件：字符串列表（添加、删除）、颜色（跟 4.1 的新类型一起）。
+1. 字符串列表改用行内添加和删除的控件（现在用对话框改 JSON）。
 2. 有特殊交互的设置可以注册自己的控件，设置页优先用它；[代理的状态和“启动”按钮](phase-7-terminal-and-sessions.md#714-muxora-ssh-代理的界面) 也这样放进来。
 3. 能只看改过的设置。能看出哪些改过以后，删掉说明里“默认隐藏”“默认开启”这类写默认值的句子。
 4. 增加打开 `settings.json` 的入口，由宿主决定打开方式。
@@ -40,23 +34,9 @@
 
 ---
 
-## 4.5 Lua 与应用声明设置
-
-**涉及文件**：`window-system-lua/src/appearance_api.cpp`（`settings.get`／`settings.update` 现有实现）、`lua-guide.md`、`src/app/main.cpp`。
-
-**实现**：
-
-1. Lua 新增 `muxora.settings.register{ id=..., type=..., default=..., title=..., description=..., enum={...} }`。ID 必须以 `user.` 或脚本名前缀开头，不能覆盖内置设置；脚本卸载时注销定义，值保留在未知值表中。
-2. `settings.get`／`settings.update` 改为读写注册表，使用当前设置 ID，并同步更新脚本调用方和指南。
-3. `keyboard.commandsToSkipContent`（字符串数组，4.1）做成设置，接到 `WindowManager::setCommandsToSkipContent`；现在是写死的名单。
-
-**测试**：`window-system.lua` 中新增注册、读取、更新、卸载后值保留；非法定义被拒绝。
-
----
-
 ## 4.6 配置文件（Profile，后续）
 
-在 4.1–4.5 稳定后再设计。要点：一个 Profile 是一组 `settings.json`、`keybindings.json`、`init.lua` 和布局的组合，位于 `User/profiles/<name>/`；切换时整体替换注册表值、绑定和脚本，窗口布局可选是否切换。写成独立设计文档后再拆步骤。导出配置时可以单独选择带不带会话，不带窗口坐标和任务历史。
+在 4.3、4.4 稳定后再设计。要点：一个 Profile 是一组 `settings.json`、`keybindings.json`、`init.lua` 和布局的组合，位于 `User/profiles/<name>/`；切换时整体替换注册表值、绑定和脚本，窗口布局可选是否切换。写成独立设计文档后再拆步骤。导出配置时可以单独选择带不带会话，不带窗口坐标和任务历史。
 
 **状态**：未开始（需要设计）。
 
@@ -66,7 +46,7 @@
 
 **目标**：在内置编辑器中编辑 `settings.json`、`keybindings.json`、主题文件时，像 VS Code 一样补全键和值、悬停显示说明、标出未知或错误的设置（[内置编辑器设计 §5](../design/text-editor-design.md#5-编辑配置文件时的智能提示)）。
 
-**前置**：5.2（编辑器）、`modules/jsonc`（要加上按位置查路径）、4.1（设置注册表）、3.1（上下文键）、2.2（颜色主题与颜色注册表）。
+**前置**：5.2（编辑器）、`modules/jsonc`（要加上按位置查路径）、2.2（颜色主题与颜色注册表）。
 
 **涉及文件**：新建 `src/editor/plugin/json_language_service.{hpp,cpp}`、`src/app/config_schemas.{hpp,cpp}`（从注册表生成结构描述）、测试 `src/app/tests/json_language_service_test.cpp`。
 

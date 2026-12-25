@@ -90,7 +90,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 | `tabs.stickySizing` | 置顶标签的尺寸，对应 VS Code 的 `workbench.editor.pinnedTabSizing`：`normal`（默认，和普通标签一样）、`compact`（宽 38，只显示图标，没有图标时显示标题首字，没有置顶按钮）、`shrink`（显示编号、图标和标题开头，标题长度由 `tabs.shrinkStickyTitleWidth` 限制，保留置顶按钮）。置顶段的滚动行为见[置顶段在单行里](tab-strip-design.md#32-置顶段在单行里)，多行时不冻结置顶段。 |
 | `tabs.shrinkStickyTitleWidth` | 收缩时置顶标签的标题最大长度，和 `tabs.maximumTitleWidth` 一样只限制文字，编号、图标和置顶按钮另占位置；单位、范围和控件与它相同（`px`，整数 `0–1000000`，`0` 不显示标题文字），默认 `40`，有图标时整个标签和 VS Code 固定的 80 差不多宽。标题短于限制时按原长显示。和普通标题裁切分开算：`tabs.clipTitles` 开关和长度都不影响收缩的置顶标签。VS Code 没有这一项；只在 `tabs.stickySizing` 为 `shrink` 时生效，设置页里其他尺寸下不可编辑但保留数值。 |
 | `tabs.stickyTabsOnSeparateRow` | 默认 `false`，对应 VS Code 的 `workbench.editor.pinnedTabsOnSeparateRow`。开启后置顶段单独排列，可以与普通段选择不同的单行、多行和始终显示所有行设置，见 [标签栏设计 §3.6](tab-strip-design.md#36-置顶标签单独一行)。只用于横向标签栏。 |
-| `tabs.preventStickyClose` | 哪些关闭方式不关置顶标签，对应 VS Code 的 `workbench.editor.preventPinnedEditorClose`：`keyboardAndMouse`（默认）、`keyboard`、`mouse`、`never`。按键指从快捷键执行的关闭当前标签（`workspace.closeTab`），以及会连带关闭标签的关闭窗格（`pane.close`，标签只剩这一个窗格时）；被拦下时和 VS Code 一样切到本组第一个未置顶的标签，本组没有就切到同一窗口其他组的第一个未置顶标签，都没有就什么也不做。鼠标指中键点击。菜单、命令面板、标签列表的关闭按钮、API 和 Lua 照常关闭。Lua 中取值写作 `keyboard_and_mouse`、`keyboard`、`mouse`、`never`。 |
+| `tabs.preventStickyClose` | 哪些关闭方式不关置顶标签，对应 VS Code 的 `workbench.editor.preventPinnedEditorClose`：`keyboardAndMouse`（默认）、`keyboard`、`mouse`、`never`。按键指从快捷键执行的关闭当前标签（`workspace.closeTab`），以及会连带关闭标签的关闭窗格（`pane.close`，标签只剩这一个窗格时）；被拦下时和 VS Code 一样切到本组第一个未置顶的标签，本组没有就切到同一窗口其他组的第一个未置顶标签，都没有就什么也不做。鼠标指中键点击。菜单、命令面板、标签列表的关闭按钮、API 和 Lua 照常关闭。Lua 的 `tabs.set_appearance` 中取值写作 `keyboard_and_mouse`、`keyboard`、`mouse`、`never`，`settings` 接口与配置文件一致。 |
 
 置顶标签的尺寸和关闭保护在设置页“标签”里单独的“置顶标签”一组。两段的排列开关和共用展开方式也可从标签栏右键菜单修改。
 
@@ -345,7 +345,7 @@ Muxora 在前台时，它的快捷键优先于别的程序的全局热键：剪�
 
 ### 8.1 终端里的按键
 
-终端、代码编辑器这类内容自己要用 `Ctrl+W`、`Ctrl+K` 等按键，获得焦点时声明上下文键 `contentCapturesKeys`，之后按键都归它，只有少数命令例外：在窗口、标签、分组、窗格之间切换，新建和关闭，拆分窗格，全屏，命令面板和设置。例外的命令可以由用户增减，脚本和用户的绑定也按命令是否在例外里决定。`Ctrl+T` 在这类内容里归内容，用 `Ctrl+Shift+T` 新建标签、`Ctrl+Shift+W` 关闭窗格，后两个在哪里都能用。只有一个窗格时，`Alt+方向键` 不切换窗格，留给内容。
+终端、代码编辑器这类内容自己要用 `Ctrl+W`、`Ctrl+K` 等按键，获得焦点时声明上下文键 `contentCapturesKeys`，之后按键都归它，只有少数命令例外：在窗口、标签、分组、窗格之间切换，新建和关闭，拆分窗格，全屏，命令面板和设置。设置 `keyboard.commandsToSkipContent`（字符串列表）可由用户增减例外命令，写命令 ID 增加例外，写 `-命令ID` 将默认例外的按键交回内容；脚本和用户的绑定也按命令是否在有效例外里决定。`Ctrl+T` 在这类内容里归内容，用 `Ctrl+Shift+T` 新建标签、`Ctrl+Shift+W` 关闭窗格，后两个在哪里都能用。只有一个窗格时，`Alt+方向键` 不切换窗格，留给内容。
 
 内容用控件的动态属性 `windowSystemContextKeys` 声明上下文键，焦点所在控件和它外层控件的都算，里层的优先；所以终端里的搜索框可以声明 `contentCapturesKeys` 为假，收回按键。
 

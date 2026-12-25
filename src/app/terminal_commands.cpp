@@ -74,7 +74,7 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             return true;
         }, 1);
     bind(u"terminal.paste"_s, {u"Ctrl+Shift+V"_s, u"Shift+Ins"_s});
-    windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.copy"_s << u"terminal.paste"_s);
+    windows_.addCommandsToSkipContent({u"terminal.copy"_s, u"terminal.paste"_s});
 
     add(u"terminal.selectOutput"_s, QCoreApplication::translate("Muxora", "Select the output of the last command"),
         [](TerminalPane* pane, const CommandContext&) {
@@ -95,7 +95,7 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
     add(u"terminal.nextPrompt"_s, QCoreApplication::translate("Muxora", "Go to the next prompt"), goToPrompt(1));
     bind(u"terminal.previousPrompt"_s, {u"Ctrl+Shift+Up"_s});
     bind(u"terminal.nextPrompt"_s, {u"Ctrl+Shift+Down"_s});
-    windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.previousPrompt"_s << u"terminal.nextPrompt"_s);
+    windows_.addCommandsToSkipContent({u"terminal.previousPrompt"_s, u"terminal.nextPrompt"_s});
 
     add(u"terminal.restart"_s, QCoreApplication::translate("Muxora", "Connect or start the terminal again"),
         [this](TerminalPane* pane, const CommandContext&) {

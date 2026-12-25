@@ -694,7 +694,6 @@ void TerminalSetup::offerProfiles()
     const QList<TerminalProfile>& profiles = profiles_.profiles();
     while (creationCommands_.size() > profiles.size())
         commands.remove(creationCommands_.takeLast());
-    QStringList skipping = windows_.commandsToSkipContent();
     for (int i = 0; i < profiles.size(); ++i) {
         const QString title = QCoreApplication::translate("Muxora", "New terminal: %1").arg(profiles.at(i).name);
         if (i < creationCommands_.size()) {
@@ -708,10 +707,8 @@ void TerminalSetup::offerProfiles()
                       [this, i](const CommandContext& context) { return open(context, profiles_.profiles().at(i).id); },
                       {u"file"_s, u"newTab"_s}, 2 + std::min(i, 7)});
         creationCommands_ << id;
-        if (!skipping.contains(id))
-            skipping << id;
     }
-    windows_.setCommandsToSkipContent(skipping);
+    windows_.addCommandsToSkipContent(creationCommands_);
     QVector<SettingDefinition::Choice> choices{{QCoreApplication::translate("Muxora", "The first one"), QString()}};
     for (const TerminalProfile& profile : profiles)
         choices.append({profile.name, profile.id});
@@ -784,7 +781,7 @@ void TerminalSetup::registerCommands()
                       addProfile(*profileAt(context));
                       return true;
                   }});
-    windows_.setCommandsToSkipContent(windows_.commandsToSkipContent() << u"terminal.new"_s);
+    windows_.addCommandsToSkipContent({u"terminal.new"_s});
 }
 
 bool TerminalSetup::mayClose()
