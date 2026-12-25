@@ -90,6 +90,7 @@ private slots:
     void groupContextMenusDoNotPretendToOperateOnASingleTab();
     void contributionsFollowTheirPathOrderAndCategory();
     void contributionsLeaveOutAlternatesAndWhatDoesNotApply();
+    void wheelRowsStayInTheMenuWithOneRow();
     void rowsFollowChecksPinsAndTheirOwnWindow();
     void tabAndPaneMenusKeepTheirScopeAndGroups();
     void floatingMenusAreLocalAndStayClassified();
@@ -264,6 +265,21 @@ void MenuDescriptionsTest::contributionsLeaveOutAlternatesAndWhatDoesNotApply()
     QCOMPARE(shown(), QStringList{"item.remove/item.purge"});
     applies = true;
     QCOMPARE(shown(), (QStringList{"item.fetch", "item.remove/item.purge"}));
+}
+
+// With one row again, opening rows with the wheel keeps its mark in the menu
+// but cannot be chosen.
+void MenuDescriptionsTest::wheelRowsStayInTheMenuWithOneRow()
+{
+    WindowManager manager; const auto window = manager.createWindow();
+    manager.addTab(window, TabOptions{"One", "label", {}});
+    const auto wheel = [&] { return stateOf(manager, "presentation.toggleWheelExpandRows", window); };
+    QVERIFY(manager.execute("presentation.toggleMultiline"));
+    QVERIFY(manager.execute("presentation.toggleAllRows", {{"visible", false}}));
+    QVERIFY(manager.execute("presentation.toggleWheelExpandRows"));
+    QVERIFY(wheel().enabled); QCOMPARE(wheel().checked, std::optional<bool>(true));
+    QVERIFY(manager.execute("presentation.toggleMultiline"));
+    QVERIFY(wheel().visible && !wheel().enabled); QCOMPARE(wheel().checked, std::optional<bool>(true));
 }
 
 // A bar toggle shows its own window's state; pinning rows follow where the

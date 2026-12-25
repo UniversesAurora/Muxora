@@ -108,6 +108,7 @@ class ScriptRuntimeTest final : public QObject {
     void protectedCallsCannotSwallowAStopRequest_data();
     void protectedCallsCannotSwallowAStopRequest();
     void allStandardLibrariesAreAvailable();
+    void loadAcceptsBinaryAndLargeChunks();
     void sourceAndQueueLimitsAreEnforced();
     void rejectionRepliesRemainBoundedUnderFlood_data();
     void rejectionRepliesRemainBoundedUnderFlood();
@@ -487,6 +488,18 @@ void ScriptRuntimeTest::allStandardLibrariesAreAvailable() {
         {{QStringLiteral("path"), directory.filePath(QStringLiteral("runtime.txt"))}});
     QVERIFY2(io.ok, qPrintable(io.error));
     QCOMPARE(io.values.constFirst().toString(), QStringLiteral("standard IO"));
+}
+
+// The limits of the host are not for what a script loads itself.
+void ScriptRuntimeTest::loadAcceptsBinaryAndLargeChunks() {
+    ScriptRuntime runtime;
+    const auto result = evaluate(runtime, QStringLiteral(
+        "local binary=string.dump(function()return 42 end);"
+        "local large=string.rep(' ',2*1024*1024)..'return 17';"
+        "return assert(load(binary))(),assert(load(large))()"));
+    QVERIFY2(result.ok, qPrintable(result.error));
+    QCOMPARE(result.values.at(0).toInt(), 42);
+    QCOMPARE(result.values.at(1).toInt(), 17);
 }
 
 void ScriptRuntimeTest::sourceAndQueueLimitsAreEnforced() {

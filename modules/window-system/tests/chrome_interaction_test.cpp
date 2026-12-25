@@ -600,8 +600,10 @@ void ChromeInteractionTest::slidingTheFollowingHandleRestoresPreviouslyCompresse
     const auto compressed = h.rowPoint(0, 95);
     h.startDrag("title", compressed);
     h.drop(compressed);
+    QCOMPARE(h.order(0), (QStringList{"tools", "title"}));
     QVERIFY(h.width("tools") < originalWidth);
     QVERIFY(!h.overflow("tools").isEmpty());
+    QVERIFY(h.bounds("title").left() > h.bounds("tools").right());
     const auto expanded = h.rowPoint(0, originalWidth + 35);
     h.startDrag("title", expanded);
     h.drop(expanded);
