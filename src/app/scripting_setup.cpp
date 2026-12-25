@@ -158,6 +158,9 @@ void AppScriptingSetup::start() {
     if (started_)
         return;
     started_ = true;
+    // Many commands get their bindings only after they were added.
+    if (manager_)
+        manager_->commands().captureDefaultBindings();
     reload();
 }
 

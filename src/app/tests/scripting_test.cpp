@@ -109,12 +109,18 @@ void ScriptingTest::startupLoadsScriptCommandsBeforeUserBindings() {
     WindowManager manager;
     auto window = manager.createWindow();
     manager.addTab(window, {"Editor", "notes", {}});
+    // As those of the terminal and the files get theirs.
+    const QVector<CommandBinding> copyKeys{{QKeySequence("Ctrl+Shift+C"), {}, "terminalFocus"}};
+    QVERIFY(manager.commands().add({"host.copy", "Copy", "test", {}, {}, [](const CommandContext&) { return true; }}));
+    QVERIFY(manager.commands().setBindings("host.copy", copyKeys));
     muxora::UserPreferences prefs(dir.path());
     muxora::AppScriptingSetup setup(&manager, prefs);
     QSignalSpy initialized(&setup, &muxora::AppScriptingSetup::initialized);
     setup.start();
     QTRY_COMPARE(initialized.size(), 1);
     QVERIFY2(initialized[0][0].toBool(), qPrintable(initialized[0][1].toString()));
+    QCOMPARE(manager.commands().bindings("host.copy"), copyKeys);
+    QCOMPARE(manager.commands().defaultBindings("host.copy"), copyKeys);
     QCOMPARE(manager.commands().bindings("user.action"),
              (QVector<CommandBinding>{{QKeySequence("Ctrl+Alt+F6"), {}, {}, BindingSource::User}}));
     QVERIFY(manager.execute("user.action", {}, window));
