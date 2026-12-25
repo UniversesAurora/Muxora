@@ -23,12 +23,13 @@ FocusScope {
         address.forceActiveFocus(Qt.ShortcutFocusReason)
     }
 
-    // Those with something in them, as far as there is room beside the name.
+    // Those with something in them, as far as there is room beside the name. A
+    // name that the user made narrower leaves just what the others got.
     function hasRoomFor(column: TableColumn): bool {
-        let room = width / unit - 200
+        let room = table.room - Math.min(180, name.width)
         for (const other of [modified, size, permissions, owner]) {
             room -= other.width
-            if (other === column) return room >= 0
+            if (other === column) return room > -0.5
         }
         return false
     }
@@ -119,11 +120,11 @@ FocusScope {
             implicitHeight: 36 * view.unit
             width: view.narrow ? view.width - way.width - 32 * view.unit : Math.min(200, 100 + (view.width / view.unit - 480) / 2) * view.unit
             placeholderText: qsTranslate("Muxora", "Filter")
-            onTextEdited: view.browser.filter = text
             function follow() {
                 if (text !== view.browser.filter) text = view.browser.filter
                 if (view.browser.filter === "" && !activeFocus) view.searching = false
             }
+            onTextEdited: view.browser.filter = text
             onActiveFocusChanged: if (!activeFocus && text === "") view.searching = false
             Keys.onEscapePressed: {
                 if (clearable) empty()
@@ -176,6 +177,7 @@ FocusScope {
         // In the order of FileBrowser::Column.
         columns: [
             TableColumn {
+                id: name
                 title: qsTranslate("Muxora", "Name")
                 role: "name"
                 width: 250

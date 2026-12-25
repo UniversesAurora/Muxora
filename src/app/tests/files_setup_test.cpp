@@ -226,6 +226,39 @@ private slots:
         QCOMPARE(page(again)->left()->folder(), page(tab)->left()->folder());
     }
 
+    // The side that stays brings its own filter along.
+    void oneOfTwoFoldersKeepsItsFilter()
+    {
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        page(tab)->left()->setFilter(u"left"_s);
+        page(tab)->right()->setFilter(u"right"_s);
+        page(tab)->setActive(1);
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        QCOMPARE(page(tab)->left()->filter(), u"right"_s);
+        QTRY_COMPARE(itemNamed(content(tab), u"FilesFilter"_s)->property("text").toString(), u"right"_s);
+    }
+
+    // The room it gives up is what the next one gets.
+    void aNarrowNameLeavesTheOtherColumns()
+    {
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        auto* list = itemNamed(content(tab), u"FilesList"_s);
+        QQuickItem* line = nullptr;
+        QTRY_VERIFY((line = itemNamed(list, u"TableLine/size"_s)));
+        QVERIFY(QTest::qWaitForWindowActive(window()) && QQuickTest::qWaitForPolish(window()));
+        const QPoint from = line->mapToScene(line->boundingRect().center()).toPoint();
+        const QPoint to(list->mapToScene({}).toPoint().x() + 1, from.y()); // Further than it can go.
+        QTest::mousePress(window(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(window(), (from + to) / 2);
+        QTest::mouseMove(window(), to);
+        QTest::mouseRelease(window(), Qt::LeftButton, {}, to);
+        const auto* name = itemNamed(list, u"TableHeading/name"_s);
+        const auto* size = itemNamed(list, u"TableHeading/size"_s);
+        QVERIFY(name && size && itemNamed(list, u"TableHeading/modified"_s));
+        QVERIFY(size->width() > name->width());
+    }
+
     // It is not to be done to this computer instead.
     void comparesNothingWhenASessionIsGone()
     {

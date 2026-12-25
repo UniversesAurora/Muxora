@@ -52,6 +52,8 @@ FocusScope {
     readonly property real unit: GlassTheme.unit
     readonly property real inset: 10 * unit
     property real rowHeight: 24 * unit
+    // For the columns, in their unit.
+    readonly property real room: (width - 2 * inset) / unit
     readonly property var shown: columns.filter(column => column.shown)
     readonly property var widths: {
         let fixed = 0, filling = 0
@@ -59,7 +61,7 @@ FocusScope {
             if (column.fills) filling += column.width
             else fixed += column.width
         }
-        const share = Math.max(0, (width - 2 * inset) / unit - fixed) / filling
+        const share = Math.max(0, room - fixed) / filling
         return shown.map(column => unit * (column.fills ? Math.max(column.minimumWidth, share * column.width) : column.width))
     }
     // Moves the line after a column. Everything beyond the next one stays.
@@ -69,7 +71,11 @@ FocusScope {
         const change = Math.max(before.minimumWidth - now[index], Math.min(now[index + 1] - after.minimumWidth, by / unit))
         now[index] += change
         now[index + 1] -= change
-        shown.forEach((column, at) => column.width = now[at])
+        // What gets less first, or they need more room than there is meanwhile
+        // and a column that goes away for want of it takes the line along.
+        const all = shown
+        all.forEach((column, at) => column.width = Math.min(column.width, now[at]))
+        all.forEach((column, at) => column.width = now[at])
     }
 
     implicitWidth: 400 * unit
