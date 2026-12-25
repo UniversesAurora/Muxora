@@ -11,7 +11,10 @@ function global:prompt {
     $private:report = $start + '133;D;' + $code + $end
     if ($PWD.Provider.Name -eq 'FileSystem') { $report += $start + '9;9;' + $PWD.ProviderPath + $end }
     if (-not $ok) { Write-Error 'x' -ErrorAction Ignore }
-    $report + $start + '133;A' + $end + (& $global:MuxoraPrompt) + $start + '133;B' + $end
+    # Images can have moved the cursor by more rows than the console knows. What it
+    # does not understand, an empty APC, makes it ask the terminal when PSReadLine
+    # wants to know the row.
+    $report + [char]27 + '_' + $end + $start + '133;A' + $end + (& $global:MuxoraPrompt) + $start + '133;B' + $end
 }
 if (Get-Command PSConsoleHostReadLine -ErrorAction Ignore) {
     $global:MuxoraReadLine = $function:PSConsoleHostReadLine

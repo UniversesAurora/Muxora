@@ -112,6 +112,77 @@ private slots:
         QTRY_VERIFY(ended); // Then its directory can be removed.
     }
 
+    void whatIsTypedAfterASixelImageStaysAtThePrompt_data()
+    {
+        QTest::addColumn<QString>("shell");
+        QTest::addColumn<QString>("options");
+        QTest::newRow("cmd") << u"cmd"_s << u" /d"_s;
+        QTest::newRow("Windows PowerShell") << u"powershell"_s << u" -NoProfile"_s;
+        QTest::newRow("PowerShell") << u"pwsh"_s << u" -NoProfile"_s;
+    }
+    void whatIsTypedAfterASixelImageStaysAtThePrompt()
+    {
+        QFETCH(QString, shell);
+        QFETCH(QString, options);
+        const auto profiles = detectProfiles(SystemProbe());
+        const auto profile = std::ranges::find(profiles, shell, &TerminalProfile::id);
+        if (profile == profiles.end())
+            QSKIP("Not installed here.");
+        const QTemporaryDir home;
+        // 162 pixels high: eleven rows here, and nine for the console.
+        QFile image(home.filePath(u"image"_s));
+        QVERIFY(image.open(QIODevice::WriteOnly));
+        image.write("\x1bPq#1" + QByteArray("~-").repeated(26) + "~\x1b\\\n");
+        image.close();
+        LocalProgram program{profile->commandLine + options, home.path()};
+        program.environment.insert(u"PROMPT"_s, u"mine$G "_s);
+        prepareShell(program, {}, true);
+        if (shell != u"cmd") {
+            const auto start = u" -Command \""_s;
+            const qsizetype at = program.commandLine.indexOf(start);
+            QVERIFY2(at >= 0, qPrintable(program.commandLine));
+            program.commandLine.insert(at + start.size(), u"Set-PSReadLineOption -HistorySaveStyle SaveNothing; function prompt { 'mine> ' }; "_s);
+        }
+
+        terminal_core::Options screen;
+        screen.size = {80, 30, 8, 16};
+        screen.imageBytes = 1024 * 1024;
+        std::mutex starting;
+        std::unique_ptr<ConptyTransport> transport;
+        terminal_core::Events events;
+        events.reported = [&](QByteArrayView bytes) { transport->write(bytes); };
+        SharedTerminal terminal(screen, events);
+        std::atomic<bool> ended = false;
+        TerminalTransport::Callbacks callbacks;
+        callbacks.received = [&](QByteArrayView bytes) {
+            const std::lock_guard wait(starting);
+            terminal.write(bytes);
+        };
+        callbacks.ended = [&](const TransportEnd&) { ended = true; };
+        QString error;
+        {
+            const std::lock_guard hold(starting);
+            transport = ConptyTransport::start(program, screen.size, callbacks, &error);
+        }
+        QVERIFY2(transport, qPrintable(error));
+        const auto text = [&] {
+            return terminal.access([](Terminal& shown) {
+                shown.selectAll();
+                const QString all = shown.selectedText();
+                shown.clearSelection();
+                return all;
+            });
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(text().contains(u"mine>"_s), qPrintable(text()), 8000);
+        transport->write("type image\r");
+        QTRY_COMPARE_WITH_TIMEOUT(text().count(u"mine>"_s), 2, 10000);
+        transport->write("words");
+        QTRY_VERIFY(text().contains(u"words"_s));
+        QVERIFY2(text().endsWith(u"mine> words"_s), qPrintable(text()));
+        transport->close();
+        QTRY_VERIFY(ended);
+    }
+
     // The functions of WSL, which not every computer has, in Git Bash.
     void namesTheFilesToTransfer()
     {

@@ -68,7 +68,7 @@ void prepareShell(LocalProgram& program, const QString& directory, bool integrat
         return;
     } else if (name == u"cmd") {
         // The prompt is all that cmd can be told to do, and it looks as before.
-        program.environment.insert(u"PROMPT"_s, u"$e]9;9;$P$e\\$e]133;A$e\\"_s
+        program.environment.insert(u"PROMPT"_s, u"$e]9;9;$P$e\\$e_$e\\$e]133;A$e\\"_s
             + program.environment.value(u"PROMPT"_s, u"$P$G"_s) + u"$e]133;B$e\\"_s);
     } else if ((name == u"pwsh" || name == u"powershell")
                && only({u"-NoLogo"_s, u"-NoProfile"_s, u"-NoExit"_s, u"-Login"_s})) {
