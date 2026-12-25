@@ -480,6 +480,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>删除 %1？删除后不能恢复。</translation>
     </message>
     <message>
+        <source>Delete for good, not to the recycle bin</source>
+        <translation>永久删除，不放进回收站</translation>
+    </message>
+    <message>
         <source>Properties of %1</source>
         <translation>%1 的属性</translation>
     </message>

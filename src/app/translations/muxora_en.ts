@@ -482,6 +482,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Delete %1? This cannot be undone.</translation>
     </message>
     <message>
+        <source>Delete for good, not to the recycle bin</source>
+        <translation>Delete for good, not to the recycle bin</translation>
+    </message>
+    <message>
         <source>Properties of %1</source>
         <translation>Properties of %1</translation>
     </message>

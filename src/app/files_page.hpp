@@ -120,7 +120,7 @@ private:
     void makeFile();
     void makeLink();
     void rename();
-    void remove() { askToRemove(!browser().place()->isServer()); }
+    void remove() { askToRemove(!elsewhere()); } // There is no recycle bin then.
     void removeForGood() { askToRemove(false); }
     void askToRemove(bool trash);
     void changeProperties();

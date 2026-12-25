@@ -423,9 +423,13 @@ void FilesPage::askToRemove(bool trash)
                          : QCoreApplication::translate("Muxora", "Delete %1? This cannot be undone.").arg(what);
     request.acceptText = QCoreApplication::translate("Muxora", "Delete");
     request.destructive = !trash;
-    request.accepted = [side = QPointer(&browser()), paths = browser().selectedPaths(), trash](const QVariantMap&) {
+    const QString forGood = u"DeleteForGood"_s;
+    if (trash)
+        request.fields = {{.id = forGood, .label = QCoreApplication::translate("Muxora", "Delete for good, not to the recycle bin"), .kind = DialogField::Kind::Check}};
+    request.accepted = [side = QPointer(&browser()), paths = browser().selectedPaths(), forGood, asked = trash](const QVariantMap& values) {
         if (!side)
             return;
+        const bool trash = asked && !values.value(forGood).toBool();
         side->change([paths, trash](FileSystem& files, const std::stop_token& stop, FileError* error) {
             return std::ranges::all_of(paths, [&](const FilePath& path) {
                 return trash ? !stop.stop_requested() && files.trash(path, error) : removeTree(files, path, stop, error);
@@ -578,6 +582,7 @@ struct FilesPage::Action {
     Needs needs;
     Method run;
     QStringList keys = {};
+    const char* alternate = nullptr; // See Command::alternate. That one is not in the menu itself.
 };
 
 void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPage*(const CommandContext&)>& at)
@@ -594,7 +599,7 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
         {"paste", QT_TRANSLATE_NOOP("Muxora", "Paste files"), Needs::Nothing, &FilesPage::paste, {u"Ctrl+V"_s, u"Shift+Ins"_s}},
         {"copyPath", QT_TRANSLATE_NOOP("Muxora", "Copy the path"), Needs::Nothing, &FilesPage::copyPath, {u"Ctrl+Shift+C"_s}},
         {"rename", QT_TRANSLATE_NOOP("Muxora", "Rename the file…"), Needs::One, &FilesPage::rename, {u"F2"_s}},
-        {"delete", QT_TRANSLATE_NOOP("Muxora", "Delete files…"), Needs::Some, &FilesPage::remove, {u"Del"_s}},
+        {"delete", QT_TRANSLATE_NOOP("Muxora", "Delete files…"), Needs::Some, &FilesPage::remove, {u"Del"_s}, "deleteForGood"},
         {"deleteForGood", QT_TRANSLATE_NOOP("Muxora", "Delete files for good…"), Needs::Some, &FilesPage::removeForGood, {u"Shift+Del"_s}},
         {"properties", QT_TRANSLATE_NOOP("Muxora", "Properties and permissions…"), Needs::Some, &FilesPage::changeProperties, {u"Alt+Return"_s}},
         {"newFolder", QT_TRANSLATE_NOOP("Muxora", "New folder in this one…"), Needs::Nothing, &FilesPage::makeFolder, {u"Ctrl+Shift+N"_s}},
@@ -616,6 +621,7 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
     };
     int order = 0;
     for (const Action& action : actions) {
+        const bool listed = std::ranges::none_of(actions, [&](const Action& other) { return qstrcmp(other.alternate, action.id) == 0; });
         const auto canRun = [needs = action.needs, run = action.run](const FilesPage& page) {
             if (run == &FilesPage::copyToOther && !page.right())
                 return false;
@@ -639,7 +645,8 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
                                     (at(context)->*run)();
                                     return true;
                                 },
-                                .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++}}});
+                                .contextMenus = listed ? QVector<ContextMenuPlacement>{{ContextMenuTarget::Pane, {}, contentType, order++}} : QVector<ContextMenuPlacement>{},
+                                .alternate = action.alternate ? u"files."_s + QLatin1StringView(action.alternate) : QString()});
         if (!bindings.isEmpty())
             windows.commands().setBindings(id, bindings);
     }
