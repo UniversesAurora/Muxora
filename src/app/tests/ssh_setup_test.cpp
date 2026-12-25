@@ -558,6 +558,7 @@ private slots:
     }
 
 
+        QVERIFY(!itemNamed(content(tab), u"TunnelSettings"_s)->isVisible()); // A change there would bring it back.
     // One login at a time, until it is over.
     void asksInTurn_data()
     {

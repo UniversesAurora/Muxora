@@ -1582,6 +1582,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>服务器的网络（代理）</translation>
     </message>
     <message>
+        <source>This tunnel was deleted.</source>
+        <translation>这条隧道已经删除。</translation>
+    </message>
+    <message>
         <source>Where should the tunnel lead?</source>
         <translation>还没有填隧道通向哪里。</translation>
     </message>

@@ -30,10 +30,14 @@ FocusScope {
         edit("")
         name.forceActiveFocus(Qt.OtherFocusReason)
     }
-    function leave() {
+    function close() {
         selected = ""
         editing = false
         table.currentIndex = -1
+        table.focus = true
+    }
+    function leave() {
+        close()
         table.forceActiveFocus(Qt.OtherFocusReason)
     }
     function change(name: string, value: var) {
@@ -61,8 +65,8 @@ FocusScope {
         target: root.tunnels
         function onFailed(text) { root.problem = text }
         function onTunnelChanged(id) { if (id === root.selected && !root.problem) root.draft = root.tunnels.settings(id) }
-        function onModelReset() {
-            if (root.selected && !root.tunnels.has(root.selected)) root.leave()
+        function onUpdated() {
+            if (root.selected && !root.tunnels.has(root.selected)) root.close()
             else table.currentIndex = root.tunnels.rowOf(root.selected)
         }
     }
@@ -511,9 +515,10 @@ FocusScope {
                                 id: secret
                                 Accessible.name: qsTranslate("Muxora", "Password")
                                 echoMode: TextInput.Password
+                                // To ask for the password makes one if there is none.
                                 value: {
                                     root.draft
-                                    return root.selected ? root.tunnels.password(root.selected) : ""
+                                    return root.selected && panel.proxy && root.draft.password ? root.tunnels.password(root.selected) : ""
                                 }
                                 onChanged: value => root.tunnels.setPassword(root.selected, value)
                             }

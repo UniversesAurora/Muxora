@@ -17,6 +17,8 @@ namespace {
 
 using Step = Tunnels::State::Step;
 
+enum Role { Id = Qt::UserRole, Name, Kind, Listen, To, Server, Connections, Status, StepRole, Opens };
+
 QString kindOf(const Tunnel& tunnel)
 {
     return tunnel.atServer ? u"remote"_s : tunnel.isProxy() ? u"dynamic"_s : u"local"_s;
@@ -37,7 +39,7 @@ TunnelsPage::TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels
     clock_.setInterval(1000);
     connect(&clock_, &QTimer::timeout, this, [this] {
         if (!ids_.isEmpty())
-            emit dataChanged(index(0), index(int(ids_.size()) - 1));
+            emit dataChanged(index(0), index(int(ids_.size()) - 1), {Connections, Status});
     });
     connect(&tunnels_, &Tunnels::changed, this, &TunnelsPage::refresh);
     connect(&tunnels_.store(), &TunnelStore::changed, this, &TunnelsPage::readStore);
@@ -85,11 +87,8 @@ int TunnelsPage::rowCount(const QModelIndex& parent) const
 
 QHash<int, QByteArray> TunnelsPage::roleNames() const
 {
-    const QByteArrayList names{"tunnelId", "name", "kind", "listen", "to", "server", "connections", "status", "step", "opens"};
-    QHash<int, QByteArray> roles;
-    for (int i = 0; i < names.size(); ++i)
-        roles.insert(Qt::UserRole + i, names[i]);
-    return roles;
+    return {{Id, "tunnelId"}, {Name, "name"}, {Kind, "kind"}, {Listen, "listen"}, {To, "to"}, {Server, "server"},
+            {Connections, "connections"}, {Status, "status"}, {StepRole, "step"}, {Opens, "opens"}};
 }
 
 QStringList TunnelsPage::servers() const
@@ -130,25 +129,25 @@ QVariant TunnelsPage::data(const QModelIndex& index, int role) const
     const Tunnel tunnel = tunnels_.store().tunnels()[id];
     const QStringList words = tunnel.forward.words();
     const Step step = tunnels_.state(id).step;
-    switch (role - Qt::UserRole) {
-    case 0: return id;
-    case 1: return tunnel.name;
-    case 2: return kindName(tunnel);
-    case 3:
+    switch (role) {
+    case Id: return id;
+    case Name: return tunnel.name;
+    case Kind: return kindName(tunnel);
+    case Listen:
         return (tunnel.atServer ? QCoreApplication::translate("Muxora", "Server %1") : QCoreApplication::translate("Muxora", "This computer %1"))
             .arg(tunnel.forward.address.isEmpty() ? u':' + words.first() : words.first());
-    case 4:
+    case To:
         return !tunnel.isProxy() ? words.at(1)
              : tunnel.atServer   ? QCoreApplication::translate("Muxora", "Network of this computer (proxy)")
                                  : QCoreApplication::translate("Muxora", "Network of the server (proxy)");
-    case 5: return serverName(tunnel);
-    case 6: {
+    case Server: return serverName(tunnel);
+    case Connections: {
         const SshTraffic* traffic = step == Step::Open ? tunnels_.traffic(id) : nullptr;
         return traffic && traffic->connections > 0 ? QString::number(traffic->connections) : QString();
     }
-    case 7: return status(id);
-    case 8: return QStringList{u"stopped"_s, u"connecting"_s, u"open"_s, u"waiting"_s, u"failed"_s}[int(step)];
-    case 9: return !tunnel.atServer && !tunnel.isProxy();
+    case Status: return status(id);
+    case StepRole: return QStringList{u"stopped"_s, u"connecting"_s, u"open"_s, u"waiting"_s, u"failed"_s}[int(step)];
+    case Opens: return !tunnel.atServer && !tunnel.isProxy();
     }
     return {};
 }
@@ -193,7 +192,12 @@ QVariantMap TunnelsPage::settings(const QString& id) const
 QString TunnelsPage::save(const QVariantMap& settings)
 {
     const auto text = [&](const QString& name) { return settings[name].toString().trimmed(); };
-    Tunnel tunnel = tunnels_.store().tunnels().value(text(u"id"_s));
+    const QString id = text(u"id"_s);
+    if (!id.isEmpty() && !has(id)) {
+        emit failed(QCoreApplication::translate("Muxora", "This tunnel was deleted."));
+        return {};
+    }
+    Tunnel tunnel = tunnels_.store().tunnels().value(id);
     const QString server = catalog_.referenceTo(text(u"server"_s));
     if (server.isEmpty()) {
         emit failed(QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(text(u"server"_s)));

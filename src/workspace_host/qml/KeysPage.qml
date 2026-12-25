@@ -5,16 +5,16 @@ import GlassUi
 FocusScope {
     id: root
     required property QtObject keys
-    readonly property string selected: table.currentEntry?.reference ?? ""
+    property string selected // Its reference.
     readonly property bool renames: selected.startsWith("muxora-key:") // Can have another name.
 
     onVisibleChanged: if (visible) keys.read()
-    // The same key again after the list was read anew.
-    property string kept
     Connections {
         target: root.keys
-        function onModelAboutToBeReset() { root.kept = root.selected }
-        function onModelReset() { table.currentIndex = root.keys.rowOf(root.kept) }
+        function onUpdated() {
+            table.currentIndex = root.keys.rowOf(root.selected)
+            if (table.currentIndex < 0) root.selected = ""
+        }
     }
 
     Rectangle {
@@ -81,6 +81,7 @@ FocusScope {
         visible: count > 0
         focus: true
         model: root.keys
+        onSelectionRequested: root.selected = currentEntry?.reference ?? ""
         onActivated: if (root.renames) root.keys.rename(root.selected)
         Keys.onDeletePressed: if (root.selected) root.keys.remove(root.selected)
         columns: [

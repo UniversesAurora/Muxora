@@ -1585,6 +1585,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Network of the server (proxy)</translation>
     </message>
     <message>
+        <source>This tunnel was deleted.</source>
+        <translation>This tunnel was deleted.</translation>
+    </message>
+    <message>
         <source>Where should the tunnel lead?</source>
         <translation>Where should the tunnel lead?</translation>
     </message>
