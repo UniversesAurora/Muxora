@@ -70,6 +70,8 @@ class ScriptHostTest final : public QObject {
     void releasesLuaOnceNothingNeedsIt_data();
     void releasesLuaOnceNothingNeedsIt();
     void keepsWhatAConfigurationHasDefined();
+    void releasesLuaAfterAConfigurationWithoutUse_data();
+    void releasesLuaAfterAConfigurationWithoutUse();
     void apiCatalogMatchesRegisteredHostHandlers();
     void typeDeclarationsCompileAsLuaChunk();
     void everyFunctionIsInTheCatalog();
@@ -167,6 +169,23 @@ void ScriptHostTest::keepsWhatAConfigurationHasDefined() {
     const auto reply = run(host, "return configured");
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QCOMPARE(reply.values, QVariantList{73});
+}
+void ScriptHostTest::releasesLuaAfterAConfigurationWithoutUse_data() {
+    QTest::addColumn<QString>("source");
+    QTest::newRow("empty") << QString();
+    QTest::newRow("broken") << QStringLiteral("this is not Lua");
+}
+void ScriptHostTest::releasesLuaAfterAConfigurationWithoutUse() {
+    QFETCH(QString, source);
+    WindowManager manager;
+    addModelTab(manager, manager.createWindow());
+    ScriptHost host(&manager);
+    host.setIdleTimeout(std::chrono::milliseconds(25));
+    QSignalSpy initialized(&host, &ScriptHost::initialized);
+    host.initialize(source, QStringLiteral("@init.lua"));
+    QTRY_COMPARE(initialized.size(), 1);
+    QCOMPARE(initialized[0][0].toBool(), source.isEmpty());
+    QTRY_VERIFY(!host.runtime()->isLoaded());
 }
 void ScriptHostTest::apiCatalogMatchesRegisteredHostHandlers() {
     WindowManager manager;

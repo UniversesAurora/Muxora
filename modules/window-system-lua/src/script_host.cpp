@@ -201,6 +201,8 @@ void ScriptHost::Private::clearResources(bool preserveChrome) {
 void ScriptHost::Private::finishInitialization(bool ok, QString error) {
     initializing = false;
     isReady = ok;
+    keepsLoaded = keepsLoaded && ok;
+    waitForIdle();
     const QPointer<ScriptHost> owner(q);
     if (!ok) {
         clearResources();

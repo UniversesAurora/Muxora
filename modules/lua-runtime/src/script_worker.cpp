@@ -105,18 +105,18 @@ void *ScriptWorker::allocate(void *user, void *pointer, size_t oldSize, size_t n
     auto *worker = static_cast<ScriptWorker *>(user);
     const auto previous = pointer ? static_cast<quint64>(oldSize) : 0;
     auto &statistics = *worker->statistics_;
-    const auto used = statistics.memory.load(std::memory_order_relaxed);
+    // Another worker may be closing at the same time, see releaseIfIdle().
     if (!newSize) {
         std::free(pointer);
-        statistics.memory.store(used - previous, std::memory_order_relaxed);
+        statistics.memory.fetch_sub(previous, std::memory_order_relaxed);
         return nullptr;
     }
     const auto requested = static_cast<quint64>(newSize);
     void *result = std::realloc(pointer, newSize);
     if (!result)
         return nullptr;
-    const auto current = used - previous + requested;
-    statistics.memory.store(current, std::memory_order_relaxed);
+    const auto change = requested - previous; // Wraps around when it shrinks.
+    const auto current = statistics.memory.fetch_add(change, std::memory_order_relaxed) + change;
     auto peak = statistics.peak.load(std::memory_order_relaxed);
     while (current > peak &&
            !statistics.peak.compare_exchange_weak(peak, current, std::memory_order_relaxed)) {
