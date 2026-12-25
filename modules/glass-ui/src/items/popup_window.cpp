@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "popup_window.hpp"
 
+#include "../platform/window_cloak.hpp"
+
 #include <QGuiApplication>
 #include <QQuickWindow>
+#include <QRunnable>
 #include <QScreen>
 #include <QtGui/private/qguiapplication_p.h>
 #include <QtQuickTemplates2/private/qquickmenu_p.h>
@@ -48,6 +51,7 @@ void PopupWindow::attach()
     if (placed_) {
         disconnect(placed_, nullptr, this, nullptr);
         placed_->removeEventFilter(this);
+        setCloaked(placed_, true); // Qt hides it next.
     }
     placed_ = own;
     if (!placed_)
@@ -62,13 +66,39 @@ void PopupWindow::attach()
     // was among the others: below the menu that this one belongs to, if that
     // was brought to the front in the meantime.
     connect(placed_, &QWindow::visibleChanged, this, [this](bool visible) {
-        if (visible)
+        if (visible) {
             placed_->raise();
+            uncover();
+        }
     });
     connect(placed_, &QWindow::xChanged, this, &PopupWindow::place);
     connect(placed_, &QWindow::yChanged, this, &PopupWindow::place);
     connect(placed_, &QWindow::widthChanged, this, &PopupWindow::place);
     connect(placed_, &QWindow::heightChanged, this, &PopupWindow::place);
+}
+
+void PopupWindow::setReady(bool ready)
+{
+    ready_ = ready;
+    uncover();
+}
+
+void PopupWindow::uncover()
+{
+    if (!ready_ || !placed_ || !placed_->isVisible())
+        return;
+    struct Job final : QRunnable {
+        explicit Job(PopupWindow* item) : item(item) {}
+        void run() override
+        {
+            QMetaObject::invokeMethod(qApp, [item = item] {
+                if (item && item->ready_ && item->placed_ && item->placed_->isVisible())
+                    setCloaked(item->placed_, false);
+            }, Qt::QueuedConnection);
+        }
+        QPointer<PopupWindow> item;
+    };
+    placed_->scheduleRenderJob(new Job(this), QQuickWindow::AfterSwapStage);
 }
 
 void PopupWindow::leave()

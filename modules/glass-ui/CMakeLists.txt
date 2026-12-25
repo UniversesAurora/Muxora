@@ -136,6 +136,7 @@ qt_add_qml_module(GlassUi
         src/motion/spring.hpp
         src/motion/ticker.hpp
         src/platform/screen_capture.hpp
+        src/platform/window_cloak.hpp
         src/render/backdrop_texture.cpp
         src/render/backdrop_texture.hpp
         src/render/corner.hpp
@@ -146,8 +147,8 @@ qt_add_qml_module(GlassUi
     QML_FILES ${controls}
     RESOURCES ${fonts})
 if(WIN32)
-    target_sources(GlassUi PRIVATE src/platform/windows/screen_capture.cpp)
-    target_link_libraries(GlassUi PRIVATE d3dcompiler windowsapp)
+    target_sources(GlassUi PRIVATE src/platform/windows/screen_capture.cpp src/platform/windows/window_cloak.cpp)
+    target_link_libraries(GlassUi PRIVATE d3dcompiler dwmapi windowsapp)
 endif()
 qt_add_shaders(GlassUi glass_ui_shaders
     PREFIX /glass-ui/shaders BASE src/render BATCHABLE PRECOMPILE GLSL "330"

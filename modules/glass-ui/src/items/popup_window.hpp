@@ -20,12 +20,16 @@ class PopupWindow : public QQuickItem {
     Q_PROPERTY(QObject* popup MEMBER popup_ WRITE setPopup NOTIFY popupChanged REQUIRED FINAL)
     // To the other side of its parent where there is no room below.
     Q_PROPERTY(bool flipsUp MEMBER flipsUp_ FINAL)
+    // Whether it has something to show. Until it has drawn that, the window is
+    // kept off the screen.
+    Q_PROPERTY(bool ready MEMBER ready_ WRITE setReady FINAL)
     // How large the popup can be on its screen.
     Q_PROPERTY(QSizeF available READ available NOTIFY availableChanged FINAL)
 public:
     explicit PopupWindow(QQuickItem* parent = nullptr);
 
     void setPopup(QObject* popup);
+    void setReady(bool ready);
     QSizeF available() const { return available_; }
 
 signals:
@@ -44,10 +48,12 @@ private slots:
 
 private:
     void attach();
+    void uncover();
 
     QPointer<QObject> popup_;
     QPointer<QQuickWindow> placed_;
     bool flipsUp_ = false;
+    bool ready_ = false;
     bool leaving_ = false;
     bool pressedHere_ = false;
     QSizeF available_{1e6, 1e6};

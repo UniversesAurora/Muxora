@@ -108,6 +108,7 @@ if(WIN32)
     window_system_add_suite(native-pointer input LINK WindowSystemQuick user32)
     window_system_add_suite(native-frame render LINK WindowSystemQuick WindowSystemPlatform user32 dwmapi)
     target_link_libraries(window-system-caption-strip-test PRIVATE user32 dwmapi)
+    target_link_libraries(window-system-quick-popup-menu-test PRIVATE dwmapi)
 endif()
 
 qt_add_executable(window-system-overlay-fixture fixtures/clickthrough-overlay/main.cpp)

@@ -36,6 +36,7 @@ Item {
         active: root.inWindow && root.popup !== null
         sourceComponent: PopupWindow {
             popup: root.popup
+            ready: root.ready
             onHeldMoved: at => root.heldMoved(at)
             onLetGo: root.letGo()
         }

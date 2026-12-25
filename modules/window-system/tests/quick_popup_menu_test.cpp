@@ -27,6 +27,9 @@
 #include <QTest>
 #include <functional>
 #include <memory>
+#ifdef Q_OS_WIN
+#include <dwmapi.h>
+#endif
 
 using namespace window_system;
 using window_system::quick::PopupMenu;
@@ -230,6 +233,34 @@ private slots:
             outer->raise(); // as Windows does with a window that is clicked
             menu.dismiss();
             QTRY_VERIFY(!popup(&window) && !inner->isVisible());
+        }
+    }
+
+    // Windows shows a window again with the picture it had when it was hidden.
+    void aMenuThatOpensAgainDoesNotShowWhatItHadBefore()
+    {
+        const auto onScreen = [](QWindow* menu) {
+            DWORD cloaked = 0;
+            const auto got = DwmGetWindowAttribute(reinterpret_cast<HWND>(menu->winId()), DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+            return SUCCEEDED(got) && !cloaked;
+        };
+        QQuickWindow window;
+        window.resize(600, 400); window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto root = action("root"); root.kind = MenuItemDescription::Kind::Submenu;
+        root.children = {action("leaf")};
+        PopupMenu menu(defaultTheme());
+        auto* bar = menu.createMenuBar(window.contentItem(), {root});
+        bar->setSize({600, bar->implicitHeight()});
+        auto* button = namedItem(bar, QStringLiteral("root")); QVERIFY(button);
+        for (int round = 0; round < 2; ++round) {
+            QVERIFY(QMetaObject::invokeMethod(button, "click"));
+            QTRY_VERIFY(popup(&window));
+            auto* opened = popup(&window);
+            QTRY_VERIFY(onScreen(opened));
+            menu.dismiss();
+            QTRY_VERIFY(!opened->isVisible());
+            QVERIFY(!onScreen(opened));
         }
     }
 #endif
