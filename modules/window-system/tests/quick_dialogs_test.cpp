@@ -277,12 +277,12 @@ private slots:
         QFETCH(bool, click);
         auto w = std::make_unique<Workspace>();
         QVERIFY(w->show());
-        int finished = 0;
+        QStringList order;
         DialogRequest request;
         request.name = QStringLiteral("LastDialog");
         request.title = QStringLiteral("Close?");
-        request.accepted = [&](const QVariantMap&) { w.reset(); };
-        request.finished = [&] { ++finished; };
+        request.accepted = [&](const QVariantMap&) { w.reset(); order << QStringLiteral("accepted"); };
+        request.finished = [&] { order << QStringLiteral("finished"); };
         QVERIFY(w->manager.openDialog(w->window, std::move(request)));
         QPointer<QQuickWindow> dialog;
         QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("LastDialog"))));
@@ -291,7 +291,7 @@ private slots:
         else QTest::keyClick(dialog, Qt::Key_Return);
         QVERIFY(!w);
         QTRY_VERIFY(!dialog);
-        QCOMPARE(finished, 1);
+        QCOMPARE(order, (QStringList{QStringLiteral("accepted"), QStringLiteral("finished")}));
     }
 
     // Several lines take the height left over; Enter starts a line and

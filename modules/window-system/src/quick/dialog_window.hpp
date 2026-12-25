@@ -67,6 +67,7 @@ protected:
 
 private:
     void finish(bool accepted);
+    void tellFinished();
     DialogRequest request_;
     std::function<void()> finished_;
     QVariantList fields_;
@@ -76,6 +77,7 @@ private:
     QPointer<QQuickItem> shade_; // in the owner
     bool done_ = false;
     bool finishing_ = false; // finish() is still on the stack
+    bool abandoned_ = false;
 };
 
 // The Quick workspace's dialogs, over its windows.

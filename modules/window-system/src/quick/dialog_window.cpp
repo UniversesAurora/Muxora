@@ -88,6 +88,11 @@ DialogWindow::~DialogWindow()
     // The view goes while the dialog it reads is still whole.
     delete window_.data();
     if (shade_) shade_->setProperty("open", false);
+    tellFinished();
+}
+
+void DialogWindow::tellFinished()
+{
     if (const auto finished = std::exchange(finished_, nullptr)) finished();
 }
 
@@ -97,9 +102,9 @@ void DialogWindow::abandon()
         delete this;
         return;
     }
-    // A button of it still handles its click. finish() deletes it later.
+    // A button of it still handles its click. finish() ends it later.
     setParent(nullptr);
-    if (const auto finished = std::exchange(finished_, nullptr)) finished();
+    abandoned_ = true;
 }
 
 bool DialogWindow::question() const
@@ -162,9 +167,10 @@ void DialogWindow::finish(bool accepted)
     if (shade_) shade_->setProperty("open", false);
     // The window is gone first, so what accepting does (a script that opens
     // or activates windows) is not undone by the owner taking focus back.
-    // Without `finished_` hiding the window made the workspace go away.
-    if (accepted && finished_ && request_.accepted) request_.accepted(values_);
+    // Hiding the window may have made the workspace go away.
+    if (accepted && !abandoned_ && request_.accepted) request_.accepted(values_);
     finishing_ = false;
+    if (abandoned_) tellFinished(); // Not later: the program may be ending.
     deleteLater();
 }
 
@@ -207,10 +213,8 @@ QuickDialogs::~QuickDialogs()
 
 void QuickDialogs::open(quint64 id, WindowId window, const DialogRequest& request, std::function<void()> finished)
 {
-    auto* dialog = new DialogWindow(windows_(window), request, [this, id, finished = std::move(finished)] {
-        dialogs_.remove(id);
-        finished();
-    }, owner_);
+    dialogs_.removeIf([](const auto& dialog) { return dialog->isNull(); });
+    auto* dialog = new DialogWindow(windows_(window), request, std::move(finished), owner_);
     dialogs_.insert(id, dialog);
     dialog->show();
 }
