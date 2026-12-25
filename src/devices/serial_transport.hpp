@@ -18,7 +18,8 @@ struct SerialPort {
 [[nodiscard]] std::unique_ptr<DeviceTransport> openSerial(const SerialTarget& target, TerminalTransport::Callbacks callbacks);
 
 // To be called with the device of such a transport.
-void setBaudRate(QIODevice& port, int baudRate);
+// Returns why not, when the port then goes on at the speed it had.
+[[nodiscard]] QString setBaudRate(QIODevice& port, int baudRate);
 // What many boot loaders and switches wait for.
 void sendBreak(QIODevice& port);
 

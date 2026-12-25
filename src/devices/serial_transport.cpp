@@ -94,9 +94,11 @@ std::unique_ptr<DeviceTransport> openSerial(const SerialTarget& target, Terminal
                                              std::make_unique<DeviceProtocol>(), std::move(callbacks));
 }
 
-void setBaudRate(QIODevice& port, int baudRate)
+QString setBaudRate(QIODevice& port, int baudRate)
 {
-    static_cast<QSerialPort&>(port).setBaudRate(baudRate);
+    // One that the driver does not take is no lost connection.
+    const QSignalBlocker blocker(port);
+    return static_cast<QSerialPort&>(port).setBaudRate(baudRate) ? QString() : port.errorString();
 }
 
 void sendBreak(QIODevice& port)

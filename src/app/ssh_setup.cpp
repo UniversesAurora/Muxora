@@ -192,6 +192,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
             return; // A session stays as the user has saved it.
         state.insert(targetKey, now.text());
         windows_.setPaneState(pane, state);
+        remember(now.text());
         emit terminals_.viewSettingsChanged(); // Its name.
     });
     SessionsPage::addCommands(windows_, catalog_, configEditor_, listType, [this](const CommandContext& context) {
@@ -258,6 +259,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         const QByteArray terminalName = terminals_.terminalType(server->settings).toUtf8();
         if (const auto* target = std::get_if<TelnetTarget>(&server->target))
             return devices_->open(pane, *target, terminalName.isEmpty() ? "xterm-256color"_ba : terminalName, size, std::move(callbacks));
+        devices_->forget(pane);
         SshShellCommand command{.terminal = terminalName};
         const bool reports = terminals_.integratesShells(server->settings);
         const bool lasts = windows_.settings().value(inTmux, server->settings).toBool();
@@ -359,11 +361,16 @@ bool SshSetup::openIn(WindowId window, const QString& reference, const QString& 
         state.insert(TerminalSetup::directoryKey, directory);
     if (!server || windows_.addTab(window, {server->name, terminalType, state}).isNull())
         return false;
-    if (windows_.settings().value(recentCount).toInt() > 0) {
-        recent_.add(reference);
-        offerRecent();
-    }
+    remember(reference);
     return true;
+}
+
+void SshSetup::remember(const QString& reference)
+{
+    if (windows_.settings().value(recentCount).toInt() <= 0)
+        return;
+    recent_.add(reference);
+    offerRecent();
 }
 
 QStringList SshSetup::recentServers() const

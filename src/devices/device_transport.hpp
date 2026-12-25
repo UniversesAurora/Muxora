@@ -22,9 +22,9 @@ public:
     // when there is none to return. Need not do so once stopped.
     using Open = std::function<std::unique_ptr<QIODevice>(const std::stop_token& stop, const Finish& finish)>;
 
-    // Has something done with the device on its thread, unless it is over.
-    // Outlives the transport.
-    using Access = std::function<void(std::function<void(QIODevice& device)>)>;
+    // Has something done with the device on its thread. False when none is
+    // open. Outlives the transport.
+    using Access = std::function<bool(std::function<void(QIODevice& device)>)>;
 
     // `opening` tells the user what takes so long.
     DeviceTransport(Open open, const QString& opening, std::unique_ptr<DeviceProtocol> protocol, Callbacks callbacks);

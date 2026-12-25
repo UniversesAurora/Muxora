@@ -226,22 +226,29 @@ void TerminalCommands::addTransfers()
                                  },
                                  .contextMenus = {{ContextMenuTarget::Pane, {u"XMODEM/YMODEM"_s}, u"terminal.ssh"_s, order++}}});
     };
-    add(u"terminal.xmodem.receive"_s, QCoreApplication::translate("Muxora", "Receive a file with XMODEM…"), [](TerminalPane* pane, QWindow* window) {
+    // Meanwhile the terminal may have been connected again, perhaps to another device.
+    const auto ifStillThere = [](TerminalPane* pane, auto transfer) {
+        return [pane, transfer, connection = pane->session().connection()](const auto& chosen) {
+            if (pane->session().connection() == connection)
+                transfer(pane->session(), chosen);
+        };
+    };
+    add(u"terminal.xmodem.receive"_s, QCoreApplication::translate("Muxora", "Receive a file with XMODEM…"), [=](TerminalPane* pane, QWindow* window) {
         chooseNewFile(QCoreApplication::translate("Muxora", "Save the received file as"), window, pane,
-                      [pane](const QString& file) { pane->session().receiveFiles(TransferProtocol::Xmodem, file); });
+                      ifStillThere(pane, [](TerminalSession& session, const QString& file) { session.receiveFiles(TransferProtocol::Xmodem, file); }));
     });
-    add(u"terminal.xmodem.send"_s, QCoreApplication::translate("Muxora", "Send a file with XMODEM…"), [](TerminalPane* pane, QWindow* window) {
-        chooseFile(QCoreApplication::translate("Muxora", "File to send"), window, pane, [pane](const QString& file) {
+    add(u"terminal.xmodem.send"_s, QCoreApplication::translate("Muxora", "Send a file with XMODEM…"), [=](TerminalPane* pane, QWindow* window) {
+        chooseFile(QCoreApplication::translate("Muxora", "File to send"), window, pane, ifStillThere(pane, [](TerminalSession& session, const QString& file) {
             if (!file.isEmpty())
-                pane->session().sendFiles(TransferProtocol::Xmodem, {file});
-        });
+                session.sendFiles(TransferProtocol::Xmodem, {file});
+        }));
     });
-    add(u"terminal.ymodem.receive"_s, QCoreApplication::translate("Muxora", "Receive files with YMODEM…"), [](TerminalPane* pane, QWindow*) {
-        emit pane->receiveFolderNeeded([pane](const QString& folder) { pane->session().receiveFiles(TransferProtocol::Ymodem, folder); });
+    add(u"terminal.ymodem.receive"_s, QCoreApplication::translate("Muxora", "Receive files with YMODEM…"), [=](TerminalPane* pane, QWindow*) {
+        emit pane->receiveFolderNeeded(ifStillThere(pane, [](TerminalSession& session, const QString& folder) { session.receiveFiles(TransferProtocol::Ymodem, folder); }));
     });
-    add(u"terminal.ymodem.send"_s, QCoreApplication::translate("Muxora", "Send files with YMODEM…"), [](TerminalPane* pane, QWindow* window) {
+    add(u"terminal.ymodem.send"_s, QCoreApplication::translate("Muxora", "Send files with YMODEM…"), [=](TerminalPane* pane, QWindow* window) {
         chooseFiles(QCoreApplication::translate("Muxora", "Files to send"), window, pane,
-                    [pane](const QStringList& files) { pane->session().sendFiles(TransferProtocol::Ymodem, files); });
+                    ifStillThere(pane, [](TerminalSession& session, const QStringList& files) { session.sendFiles(TransferProtocol::Ymodem, files); }));
     });
 }
 

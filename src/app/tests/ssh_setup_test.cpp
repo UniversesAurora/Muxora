@@ -372,6 +372,8 @@ private slots:
         type(dialog(u"BaudRatePicker"_s), u"74880"_s);
         QTest::keyClick(dialog(u"BaudRatePicker"_s), Qt::Key_Return);
         QTRY_COMPARE(SshSetup::serverOf(manager_->paneOptions(manager_->model().panes(tab).first())), u"serial://NOPORT:74880"_s);
+        QFile state(directory_->filePath(u"state/runtime.json"_s));
+        QVERIFY(state.open(QIODevice::ReadOnly) && state.readAll().contains("NOPORT:74880")); // To offer it first.
     }
 
     // Made on the page; it moves along with the place for new ones.

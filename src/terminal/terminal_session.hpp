@@ -67,6 +67,8 @@ public:
     // device does.
     void setShowsBytes(bool shows);
     [[nodiscard]] bool showsBytes() const { return showsBytes_; }
+    // Another number for each. What the user chooses for one is not for the next.
+    [[nodiscard]] int connection() const { return connection_; }
     // For each connection from the next on.
     void setLoginScript(const LoginScript& script) { loginScript_ = script; }
 

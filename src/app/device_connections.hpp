@@ -26,7 +26,7 @@ public:
     // At the speed that the user has chosen in this terminal since.
     [[nodiscard]] std::unique_ptr<TerminalTransport> open(window_system::PaneId pane, const SerialTarget& target,
                                                           TerminalTransport::Callbacks callbacks);
-    // Once the terminal is closed.
+    // Once the terminal is closed, or connected in another way.
     void forget(window_system::PaneId pane) { connections_.remove(pane); }
 
     // Offers the usual ones, `first` at the top.
@@ -44,6 +44,8 @@ private:
     };
     void addCommands(const QString& contentType);
     void changeBaudRate(const window_system::CommandContext& context);
+    // Since the user was asked, it may have been closed or connected elsewhere.
+    [[nodiscard]] bool isAt(window_system::PaneId pane, const QString& port) const;
 
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;

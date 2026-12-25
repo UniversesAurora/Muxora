@@ -75,6 +75,7 @@ private:
     // Those used last that are still there.
     [[nodiscard]] QStringList recentServers() const;
     void offerRecent();
+    void remember(const QString& reference); // Among the recent ones, if the user wants that.
     void connectQuickly(window_system::WindowId window);
     void connectToPort(window_system::WindowId window, const QString& port); // Asks for its speed.
     [[nodiscard]] ServerFiles::Server filesOf(const SessionCatalog::Server& server) const;

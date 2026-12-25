@@ -3767,6 +3767,10 @@ They are kept in %2</source>
         <translation>选择，或输入其他数值…</translation>
     </message>
     <message>
+        <source>%1 does not work at %2 baud: %3</source>
+        <translation>%1 不支持 %2 波特：%3</translation>
+    </message>
+    <message>
         <source>Send a break</source>
         <translation>发送中断信号（Break）</translation>
     </message>

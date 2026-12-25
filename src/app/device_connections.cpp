@@ -65,14 +65,32 @@ void DeviceConnections::chooseBaudRate(WindowId window, const QString& port, int
 void DeviceConnections::changeBaudRate(const CommandContext& context)
 {
     const SerialTarget& now = *connections_[context.pane].used;
-    chooseBaudRate(context.window, now.port, now.baudRate, [self = QPointer(this), pane = context.pane](int rate) {
-        if (!self || !self->connections_.contains(pane)) // The user may have closed it meanwhile.
+    chooseBaudRate(context.window, now.port, now.baudRate, [self = QPointer(this), window = context.window, pane = context.pane, port = now.port](int rate) {
+        if (!self || !self->isAt(pane, port))
             return;
-        Connection& connection = self->connections_[pane];
-        connection.used->baudRate = rate;
-        connection.access([rate](QIODevice& port) { setBaudRate(port, rate); });
-        emit self->baudRateChanged(pane, *connection.used);
+        const auto done = [self, window, pane, port, rate](const QString& error) {
+            if (!self || !self->isAt(pane, port))
+                return;
+            if (!error.isEmpty()) {
+                self->windows_.setStatus(window, QCoreApplication::translate("Muxora", "%1 does not work at %2 baud: %3").arg(port).arg(rate).arg(error));
+                return;
+            }
+            SerialTarget& used = *self->connections_[pane].used;
+            used.baudRate = rate;
+            emit self->baudRateChanged(pane, used);
+        };
+        const bool open = self->connections_[pane].access([done, rate](QIODevice& device) {
+            QMetaObject::invokeMethod(qApp, [done, error = setBaudRate(device, rate)] { done(error); });
+        });
+        if (!open)
+            done({}); // For the next time.
     });
+}
+
+bool DeviceConnections::isAt(PaneId pane, const QString& port) const
+{
+    const auto found = connections_.constFind(pane);
+    return found != connections_.constEnd() && found->used && found->used->port == port;
 }
 
 void DeviceConnections::addCommands(const QString& contentType)

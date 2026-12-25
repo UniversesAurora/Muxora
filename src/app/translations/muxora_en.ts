@@ -3774,6 +3774,10 @@ They are kept in %2</translation>
         <translation>Choose, or type another one…</translation>
     </message>
     <message>
+        <source>%1 does not work at %2 baud: %3</source>
+        <translation>%1 does not work at %2 baud: %3</translation>
+    </message>
+    <message>
         <source>Send a break</source>
         <translation>Send a break</translation>
     </message>

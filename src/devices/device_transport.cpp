@@ -85,13 +85,14 @@ public:
         return true;
     }
 
-    void run(std::function<void(QIODevice&)> action)
+    bool run(std::function<void(QIODevice&)> action)
     {
         const std::lock_guard lock(mutex_);
         if (!loop_)
-            return;
+            return false;
         actions_.append(std::move(action));
         wake();
+        return true;
     }
 
     void setText(const TextOptions& options)
@@ -291,8 +292,8 @@ void DeviceTransport::close() { device_->close(); }
 DeviceTransport::Access DeviceTransport::access() const
 {
     return [device = std::weak_ptr(device_)](std::function<void(QIODevice&)> action) {
-        if (const auto still = device.lock())
-            still->run(std::move(action));
+        const auto still = device.lock();
+        return still && still->run(std::move(action));
     };
 }
 
