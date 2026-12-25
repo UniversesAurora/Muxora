@@ -26,38 +26,13 @@ FocusScope {
     Keys.onReturnPressed: event => find.go(event.modifiers & Qt.ShiftModifier)
     Keys.onEnterPressed: event => find.go(event.modifiers & Qt.ShiftModifier)
 
-    // The part of the terminal that the glass bends. The terminal draws itself
-    // as always; only this part is drawn once more.
-    BackdropItem {
-        id: behind
+    TerminalGlass { terminal: root.terminal }
+    // What is under it belongs to the terminal.
+    MouseArea {
         anchors.fill: parent
-        anchors.margins: -10 * root.unit
-        source: part
-        ShaderEffectSource {
-            id: part
-            anchors.fill: parent
-            opacity: 0
-            // Given a source before it is in a window, it counts itself twice as
-            // a user of that window and leaves it once: the source would keep
-            // pointing to the window for ever.
-            sourceItem: Window.window ? root.terminal : null
-            sourceRect: Qt.rect(root.x + behind.x, root.y + behind.y, width, height)
-        }
-    }
-    Glass {
-        anchors.fill: parent
-        backdrop: behind
-        material: GlassMaterial.Keyboard
-        dark: GlassTheme.dark
-        opaqueness: GlassTheme.opaqueness
-        unit: GlassTheme.unit
-        // What is under it belongs to the terminal.
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.AllButtons
-            hoverEnabled: true
-            onWheel: wheel => wheel.accepted = true
-        }
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        onWheel: wheel => wheel.accepted = true
     }
     component Option: ToolButton {
         anchors.verticalCenter: parent?.verticalCenter
