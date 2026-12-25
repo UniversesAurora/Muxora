@@ -18,7 +18,7 @@ public:
     enum class Result { Ignored, Cleared, Recorded };
 
     // The sequence after one key press. Modifier keys and repeats change
-    // nothing; Backspace or Delete alone clears outside a recording.
+    // nothing; Backspace alone clears outside a recording.
     Result press(const QKeyEvent& event, QKeySequence& sequence)
     {
         switch (event.key()) {
@@ -28,8 +28,7 @@ public:
         default: break;
         }
         if (event.isAutoRepeat()) return Result::Ignored;
-        if (!recording_ && event.modifiers() == Qt::NoModifier
-            && (event.key() == Qt::Key_Backspace || event.key() == Qt::Key_Delete)) {
+        if (!recording_ && event.modifiers() == Qt::NoModifier && event.key() == Qt::Key_Backspace) {
             sequence = {};
             return Result::Cleared;
         }

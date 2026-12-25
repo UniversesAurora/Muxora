@@ -152,7 +152,12 @@ void ShortcutSettingsTest::aSequenceContinuesWithPlainLettersDigitsAndTab()
     f.press(dialog, keys);
     QCOMPARE(f.recorded(), QStringLiteral("Ctrl+Alt+K, G, 7, Tab"));
     QVERIFY(f.field("ShortcutKeys")->hasActiveFocus());
-    // Four strokes are a whole sequence; Backspace clears it to start anew.
+    // Four strokes are a whole sequence; the next starts anew, and Backspace
+    // clears it where none has begun.
+    QTest::keyClick(dialog, Qt::Key_Delete);
+    QCOMPARE(f.recorded(), QStringLiteral("Del"));
+    f.field("ShortcutWhen")->forceActiveFocus();
+    f.field("ShortcutKeys")->forceActiveFocus();
     QTest::keyClick(dialog, Qt::Key_Backspace);
     QCOMPARE(f.recorded(), QString());
     QVERIFY(!f.field("DialogAccept")->isEnabled());
@@ -359,7 +364,7 @@ void ShortcutSettingsTest::recordedKeysSearchWithoutRunningOrEditing()
     QTRY_VERIFY(search->hasActiveFocus());
     capture->forceActiveFocus();
     QTRY_VERIFY(capture->hasActiveFocus());
-    QTest::keyClick(f.view, Qt::Key_Delete);
+    QTest::keyClick(f.view, Qt::Key_Backspace);
     QCOMPARE(capture->property("sequence").toString(), QString());
     QCOMPARE(search->property("text").toString(), QString());
     QTRY_VERIFY(f.count() > 3);
@@ -367,11 +372,6 @@ void ShortcutSettingsTest::recordedKeysSearchWithoutRunningOrEditing()
     QCOMPARE(f.manager->commands().bindings(QStringLiteral("test.recorded")), original);
 }
 
-// Keys being recorded stay when the binding changes elsewhere, and cannot
-// replace it.
-void ShortcutSettingsTest::aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt()
-{
-    ShortcutsFixture f;
 // What the buttons and keys are for is the binding that was selected, wherever
 // it is, and nothing while it is not shown.
 void ShortcutSettingsTest::theSelectedLineIsTheSameWhateverIsShown()
@@ -400,6 +400,11 @@ void ShortcutSettingsTest::theSelectedLineIsTheSameWhateverIsShown()
     QCOMPARE(f.line(selected(), "command"), command);
 }
 
+// Keys being recorded stay when the binding changes elsewhere, and cannot
+// replace it.
+void ShortcutSettingsTest::aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt()
+{
+    ShortcutsFixture f;
     QVERIFY(f.open());
     const QString id = QStringLiteral("workspace.closeTab");
     f.show(id);
