@@ -3806,6 +3806,22 @@ They are kept in %2</source>
         <source>The command history file could not be read (%1). It was kept as %2.</source>
         <translation>无法读取命令历史文件（%1），已保留为 %2。</translation>
     </message>
+    <message>
+        <source>Drop-down terminal</source>
+        <translation>下拉终端</translation>
+    </message>
+    <message>
+        <source>Comes with the shortcut of the command &quot;Drop-down terminal&quot;, also while another program is in front. It has none until you choose one in the keyboard shortcuts.</source>
+        <translation>用命令“下拉终端”的快捷键呼出，在别的程序里也有效。默认没有快捷键，请在快捷键设置里选一个。</translation>
+    </message>
+    <message>
+        <source>Hide when it loses focus</source>
+        <translation>失去焦点时收起</translation>
+    </message>
+    <message>
+        <source>Always on top</source>
+        <translation>总在最前</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

@@ -31,7 +31,7 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
 # What the workspace holds: terminals, sessions, tunnels and files.
 qt_add_library(MuxoraWorkspaceContent STATIC
-    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp file_chooser.cpp file_chooser.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
+    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_chooser.cpp file_chooser.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
     ssh_setup.cpp ssh_setup.hpp startup_options.cpp startup_options.hpp startup_requests.cpp startup_requests.hpp terminal_attention.cpp terminal_attention.hpp terminal_commands.cpp terminal_commands.hpp
     terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_marks.cpp terminal_marks.hpp terminal_scroll_bar.cpp terminal_scroll_bar.hpp terminal_setup.cpp terminal_setup.hpp terminal_text.cpp terminal_text.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
@@ -41,7 +41,7 @@ target_include_directories(MuxoraWorkspaceContent PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(MuxoraWorkspaceContent PUBLIC MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraDevices MuxoraSsh MuxoraSessions MuxoraFiles GlassUi::GlassUi
     PRIVATE MuxoraAgent MuxoraX11 Qt6::GuiPrivate)
 if(WIN32)
-    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/login_command.cpp ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
+    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/dropdown_window.cpp ../platform/windows/login_command.cpp ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
     target_link_libraries(MuxoraWorkspaceContent PRIVATE winmm shlwapi windowsapp)
 endif()
 
@@ -137,6 +137,13 @@ if(BUILD_TESTING)
     muxora_deploy_terminal(muxora-terminal-setup-test)
     window_system_add_desktop_test(muxora.terminal-setup muxora-terminal-setup-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-setup-results.txt,txt)
+
+    qt_add_executable(muxora-dropdown-terminal-test tests/dropdown_terminal_test.cpp)
+    target_link_libraries(muxora-dropdown-terminal-test PRIVATE MuxoraWorkspaceContent Qt6::Test WindowSystemTestEnvironment)
+    set_target_properties(muxora-dropdown-terminal-test PROPERTIES AUTOMOC ON)
+    muxora_deploy_terminal(muxora-dropdown-terminal-test)
+    window_system_add_desktop_test(muxora.dropdown-terminal muxora-dropdown-terminal-test desktop
+        -o ${CMAKE_CURRENT_BINARY_DIR}/dropdown-terminal-results.txt,txt)
 
     qt_add_executable(muxora-terminal-marks-test tests/terminal_marks_test.cpp)
     target_link_libraries(muxora-terminal-marks-test PRIVATE MuxoraWorkspaceContent Qt6::Test WindowSystemTestEnvironment)

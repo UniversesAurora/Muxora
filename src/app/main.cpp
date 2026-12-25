@@ -2,6 +2,7 @@
 #include "app_commands.hpp"
 #include "common/user_directory.hpp"
 #include "config_sync.hpp"
+#include "dropdown_terminal.hpp"
 #include "files_setup.hpp"
 #include "layout_store.hpp"
 #include "platform/windows/system_probe.hpp"
@@ -76,6 +77,7 @@ int main(int argc, char* argv[])
     window_system::QuickWorkspace workspace(windows);
     QQmlEngine& qml = workspace.engine();
     muxora::TerminalSetup::declareSettings(windows.settings());
+    muxora::DropdownTerminal::declareSettings(windows.settings());
     muxora::SessionRestore::declareSettings(windows.settings());
     muxora::StartupRequests::declareSettings(windows.settings());
     muxora::TerminalHistories::declareSettings(windows.settings());
@@ -132,6 +134,7 @@ int main(int argc, char* argv[])
     QObject::connect(&windows, &window_system::WindowManager::allWindowsClosed, &app, [&] {
         QTimer::singleShot(0, &app, [&] { if (windows.model().windows().isEmpty()) app.quit(); });
     });
+    new muxora::DropdownTerminal(windows, workspace, terminals); // Belongs to the workspace.
     muxora::LayoutStore layout(windows, stateRoot + "/window-layout.json");
     muxora::registerApplicationCommands(windows, layout, terminals, ssh);
     // Persist provider layouts before script owners unregister their chrome.

@@ -3813,6 +3813,22 @@ They are kept in %2</translation>
         <source>The command history file could not be read (%1). It was kept as %2.</source>
         <translation>The command history file could not be read (%1). It was kept as %2.</translation>
     </message>
+    <message>
+        <source>Drop-down terminal</source>
+        <translation>Drop-down terminal</translation>
+    </message>
+    <message>
+        <source>Comes with the shortcut of the command &quot;Drop-down terminal&quot;, also while another program is in front. It has none until you choose one in the keyboard shortcuts.</source>
+        <translation>Comes with the shortcut of the command &quot;Drop-down terminal&quot;, also while another program is in front. It has none until you choose one in the keyboard shortcuts.</translation>
+    </message>
+    <message>
+        <source>Hide when it loses focus</source>
+        <translation>Hide when it loses focus</translation>
+    </message>
+    <message>
+        <source>Always on top</source>
+        <translation>Always on top</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>
