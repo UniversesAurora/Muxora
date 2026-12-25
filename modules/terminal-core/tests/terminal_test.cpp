@@ -63,6 +63,13 @@ KeyInput press(Qt::Key key, Qt::KeyboardModifiers modifiers = {}, const QString&
     return {KeyInput::Action::Press, key, modifiers, text, scanCode, virtualKey};
 }
 
+// Row and column of the cursor; nothing while it is not shown.
+std::optional<std::pair<int, int>> cursorOf(Terminal& terminal)
+{
+    const Cursor cursor = terminal.frame().cursor;
+    return cursor.visible ? std::optional(std::pair(cursor.row, cursor.column)) : std::nullopt;
+}
+
 } // namespace
 
 class TerminalTest : public QObject {
@@ -109,6 +116,16 @@ private slots:
     void tellsWhichRowsWrap();
     void tellsWhichRowsBlink();
     void selectsWithPointer();
+    void movesMark_data();
+    void movesMark();
+    void selectsFromMark_data();
+    void selectsFromMark();
+    void scrollsWithMark();
+    void markStaysOnItsText();
+    void markLosesWhatIsGone_data();
+    void markLosesWhatIsGone();
+    void searchesFromMark();
+    void pointerMovesMark();
     void scrollsWhileSelecting();
     void sharesTerminalBetweenThreads();
     void keepsQuietHistorySmall();
@@ -957,6 +974,214 @@ void TerminalTest::selectsWithPointer()
     terminal.clearSelection();
     QCOMPARE(terminal.selectedText(), QString());
     QCOMPARE(terminal.frame().rows.at(0)->selectionStart, -1);
+}
+
+void TerminalTest::movesMark_data()
+{
+    using enum MarkMotion;
+    QTest::addColumn<QByteArray>("text");
+    QTest::addColumn<QList<MarkMotion>>("motions"); // From the first cell.
+    QTest::addColumn<int>("row");
+    QTest::addColumn<int>("column");
+    const QByteArray lines = "ab cd:ef\r\n\r\n  g \u4e2d\u6587 h";
+    QTest::newRow("next word") << lines << QList{WordStart} << 0 << 3;
+    QTest::newRow("a separator is a word") << lines << QList{WordStart, WordStart} << 0 << 5;
+    QTest::newRow("next word in another line") << lines << QList{WordStart, WordStart, WordStart, WordStart} << 2 << 2;
+    QTest::newRow("no further word") << lines << QList{Bottom, LineEnd, WordStart} << 2 << 9;
+    QTest::newRow("big words have separators") << lines << QList{BigWordStart, BigWordStart} << 2 << 2;
+    QTest::newRow("end of the word") << lines << QList{WordEnd} << 0 << 1;
+    QTest::newRow("end of the next word") << lines << QList{WordEnd, WordEnd} << 0 << 4;
+    QTest::newRow("end of a word of wide characters") << lines << QList{Bottom, WordEnd} << 2 << 6;
+    QTest::newRow("end of a big word") << lines << QList{BigWordEnd, BigWordEnd} << 0 << 7;
+    QTest::newRow("back to the start of the word") << lines << QList{WordEnd, WordBack} << 0 << 0;
+    QTest::newRow("back to a word in another line") << lines << QList{Bottom, WordBack} << 0 << 6;
+    QTest::newRow("back to a big word") << lines << QList{Bottom, BigWordBack} << 0 << 3;
+    QTest::newRow("right over a wide character") << lines << QList{Bottom, WordStart, Right} << 2 << 6;
+    QTest::newRow("left over a wide character") << lines << QList{Bottom, LineEnd, Left, Left, Left} << 2 << 4;
+    QTest::newRow("not left into another line") << lines << QList{Down, Left} << 1 << 0;
+    QTest::newRow("down over a short line") << lines << QList{LineEnd, Down, Down, Up, Up} << 0 << 7;
+    QTest::newRow("down to a wide character") << lines << QList{LineEnd, Down, Down} << 2 << 6;
+    QTest::newRow("not below the text") << lines << QList{Down, Down, Down, Down} << 2 << 0;
+    QTest::newRow("first text of the line") << lines << QList{Bottom, LineStart, LineText} << 2 << 2;
+    QTest::newRow("start of the line") << lines << QList{Bottom, LineStart} << 2 << 0;
+    QTest::newRow("middle of the screen") << lines << QList{ShownMiddle} << 2 << 2;
+    const QByteArray wrapped = "  0123456789abc\r\nd"; // Over two rows of ten.
+    QTest::newRow("end of a wrapped line") << wrapped << QList{LineEnd} << 1 << 4;
+    QTest::newRow("start of a wrapped line") << wrapped << QList{Down, LineStart} << 0 << 0;
+    QTest::newRow("first text of a wrapped line") << wrapped << QList{Down, LineText} << 0 << 2;
+    QTest::newRow("a word over the edge") << wrapped << QList{WordStart, WordEnd} << 1 << 4;
+    QTest::newRow("right over the edge") << wrapped << QList{Down, Left, Right} << 1 << 0;
+    QTest::newRow("left over the edge") << wrapped << QList{Down, Left} << 0 << 9;
+}
+
+void TerminalTest::movesMark()
+{
+    QFETCH(QByteArray, text);
+    QFETCH(QList<MarkMotion>, motions);
+    QFETCH(int, row);
+    QFETCH(int, column);
+    Terminal terminal(screen(10, 6));
+    terminal.write(text);
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::Top);
+    terminal.moveMark(MarkMotion::LineStart);
+    for (const MarkMotion motion : motions)
+        terminal.moveMark(motion);
+    QCOMPARE(cursorOf(terminal), std::pair(row, column));
+}
+
+void TerminalTest::selectsFromMark_data()
+{
+    using enum MarkMotion;
+    QTest::addColumn<MarkSelection>("selection");
+    QTest::addColumn<QList<MarkMotion>>("motions"); // From the "3" on.
+    QTest::addColumn<QString>("selected");
+    QTest::newRow("one character") << MarkSelection::Characters << QList<MarkMotion>{} << u"3"_s;
+    QTest::newRow("characters over the edge") << MarkSelection::Characters << QList{LineEnd} << u"3456789ab"_s;
+    QTest::newRow("characters backwards") << MarkSelection::Characters << QList{LineStart} << u"0123"_s;
+    QTest::newRow("over a wide character") << MarkSelection::Characters << QList{Bottom, Right} << u"3456789ab\n\u4e2d\u6587"_s;
+    QTest::newRow("whole lines") << MarkSelection::Lines << QList<MarkMotion>{} << u"0123456789ab"_s;
+    QTest::newRow("whole lines, backwards") << MarkSelection::Lines << QList{Bottom, Up} << u"0123456789ab"_s;
+    QTest::newRow("a block") << MarkSelection::Block << QList{Left, Left, Down} << u"123\nb"_s;
+    QTest::newRow("a block with a wide character") << MarkSelection::Block << QList{Bottom} << u"0123\nab\n\u4e2d\u6587"_s;
+}
+
+void TerminalTest::selectsFromMark()
+{
+    QFETCH(MarkSelection, selection);
+    QFETCH(QList<MarkMotion>, motions);
+    QFETCH(QString, selected);
+    Terminal terminal(screen(10, 6));
+    terminal.write("0123456789ab\r\n\u4e2d\u6587c");
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::Top);
+    terminal.moveMark(MarkMotion::Right, 3);
+    terminal.selectFromMark(selection);
+    for (const MarkMotion motion : motions)
+        terminal.moveMark(motion);
+    QCOMPARE(terminal.selectedText(), selected);
+    // The other end moves when the ends are swapped, and nothing stays when
+    // the selection ends.
+    const auto end = cursorOf(terminal);
+    terminal.swapMark();
+    QCOMPARE(cursorOf(terminal), std::pair(0, 3));
+    terminal.swapMark();
+    QCOMPARE(cursorOf(terminal), end);
+    terminal.selectFromMark(MarkSelection::None);
+    QVERIFY(!terminal.hasSelection());
+}
+
+void TerminalTest::scrollsWithMark()
+{
+    Terminal terminal(screen(10, 4));
+    for (int i = 0; i < 20; ++i)
+        terminal.write(QByteArray::number(i) + "\r\n");
+    terminal.write("end");
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::PageUp);
+    QCOMPARE(screenText(terminal), (QStringList{u"13"_s, u"14"_s, u"15"_s, u"16"_s}));
+    QCOMPARE(cursorOf(terminal).value().first, 3);
+    terminal.moveMark(MarkMotion::HalfPageUp, 2);
+    QCOMPARE(screenText(terminal).first(), u"9"_s);
+    terminal.moveMark(MarkMotion::Top);
+    QCOMPARE(screenText(terminal).first(), u"0"_s);
+    terminal.moveMark(MarkMotion::Down, 5);
+    QCOMPARE(screenText(terminal).last(), u"5"_s);
+    // To see where one was before is no reason to go elsewhere.
+    terminal.stopMarking();
+    QCOMPARE(screenText(terminal).last(), u"end"_s);
+    terminal.scrollToRow(5);
+    terminal.startMarking();
+    QCOMPARE(cursorOf(terminal), std::pair(0, 0));
+    QCOMPARE(screenText(terminal).first(), u"5"_s);
+}
+
+void TerminalTest::markStaysOnItsText()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("one\r\ntwo\r\nthree");
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::Up);
+    terminal.moveMark(MarkMotion::LineStart);
+    terminal.selectFromMark(MarkSelection::Characters);
+    terminal.moveMark(MarkMotion::LineEnd);
+    const QStringList shown = screenText(terminal);
+    terminal.write("\r\nfour\r\nfive\r\nsix");
+    QCOMPARE(screenText(terminal), shown);
+    QCOMPARE(cursorOf(terminal), std::pair(1, 2));
+    terminal.resize({5, 3, 10, 20});
+    QCOMPARE(terminal.selectedText(), u"two"_s);
+    terminal.moveMark(MarkMotion::Down);
+    QCOMPARE(terminal.selectedText(), u"two\nthr"_s);
+}
+
+void TerminalTest::markLosesWhatIsGone_data()
+{
+    QTest::addColumn<QByteArray>("output");
+    QByteArray lines;
+    for (int i = 0; i < 5000; ++i)
+        lines += "\r\nline";
+    QTest::newRow("dropped from the history") << lines;
+    QTest::newRow("another screen") << QByteArray("\x1b[?1049h");
+    QTest::newRow("the terminal starts anew") << QByteArray("\x1b""c");
+}
+
+void TerminalTest::markLosesWhatIsGone()
+{
+    QFETCH(QByteArray, output);
+    Options options = screen(10, 3);
+    options.historyLines = 100;
+    Terminal terminal(options);
+    terminal.write("one\r\ntwo");
+    terminal.startMarking();
+    terminal.selectFromMark(MarkSelection::Lines);
+    QVERIFY(terminal.hasSelection());
+    terminal.write(output);
+    QCOMPARE(terminal.marking(), MarkSelection::None);
+    QVERIFY(!terminal.hasSelection());
+    terminal.moveMark(MarkMotion::Top); // It goes on with what there is.
+    QCOMPARE(cursorOf(terminal), std::pair(0, 0));
+}
+
+void TerminalTest::searchesFromMark()
+{
+    Terminal terminal(screen(10, 6));
+    terminal.write("ab\r\nab ab\r\nend\r\nab");
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::Top);
+    terminal.moveMark(MarkMotion::Down, 2);
+    terminal.rememberMark();
+    terminal.search({u"ab"_s});
+    while (terminal.searchOn()) {}
+    QVERIFY(terminal.selectMatch(false));
+    QCOMPARE(cursorOf(terminal), std::pair(1, 3));
+    QVERIFY(terminal.selectMatch(false));
+    QCOMPARE(cursorOf(terminal), std::pair(1, 0));
+    terminal.returnMark();
+    QCOMPARE(cursorOf(terminal), std::pair(2, 0));
+    terminal.selectFromMark(MarkSelection::Characters);
+    QVERIFY(terminal.selectMatch(true));
+    QCOMPARE(terminal.selectedText(), u"end\na"_s);
+    QVERIFY(terminal.selectMatch(true)); // Round at the end.
+    QCOMPARE(cursorOf(terminal), std::pair(0, 0));
+}
+
+void TerminalTest::pointerMovesMark()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("one two\r\nthree");
+    terminal.startMarking();
+    terminal.selectFromMark(MarkSelection::Lines);
+    terminal.pressSelection({45, 5}, 0, 0);
+    terminal.releaseSelection();
+    QCOMPARE(terminal.marking(), MarkSelection::None);
+    QCOMPARE(cursorOf(terminal), std::pair(0, 4));
+    terminal.pressSelection({1, 5}, 1'000, 0);
+    terminal.dragSelection({19, 5});
+    terminal.releaseSelection();
+    QCOMPARE(terminal.marking(), MarkSelection::Characters);
+    terminal.moveMark(MarkMotion::WordEnd);
+    QCOMPARE(terminal.selectedText(), u"one"_s);
 }
 
 void TerminalTest::scrollsWhileSelecting()

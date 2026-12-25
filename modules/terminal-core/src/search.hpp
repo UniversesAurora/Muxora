@@ -22,8 +22,10 @@ public:
 
     // Takes notice of what was written, and looks on. False once all is seen.
     bool advance();
-    // Returns the row of the terminal that the match is in.
-    std::optional<qint64> select(bool newer);
+    // The next match from the one that was gone to last, or from a cell of the
+    // terminal. From there it may not be known yet, as long as advance() has
+    // more to do. Returns where it begins.
+    std::optional<GhosttyPointCoordinate> select(bool newer, const std::optional<GhosttyPointCoordinate>& from = {});
     [[nodiscard]] SearchProgress progress() const;
     // By row of what the terminal shows, as of the last advance().
     [[nodiscard]] QHash<int, QList<Match>> shown(const Size& size) const;

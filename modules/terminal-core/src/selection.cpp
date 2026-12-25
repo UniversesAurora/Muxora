@@ -3,9 +3,9 @@
 #include "line_reader.hpp"
 
 #include <algorithm>
+#include <vector>
 
 namespace terminal_core::detail {
-namespace {
 
 GhosttyPointCoordinate shownCellAt(const Size& size, QPointF position)
 {
@@ -13,8 +13,6 @@ GhosttyPointCoordinate shownCellAt(const Size& size, QPointF position)
     const int row = std::clamp(int(position.y() / size.cellHeight), 0, size.rows - 1);
     return {uint16_t(column), uint32_t(row)};
 }
-
-} // namespace
 
 Selection::Selection(GhosttyTerminal terminal)
     : terminal_(terminal)
@@ -30,6 +28,11 @@ Selection::Selection(GhosttyTerminal terminal)
     drag_ = event(GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_DRAG);
     release_ = event(GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_RELEASE);
     tick_ = event(GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_AUTOSCROLL_TICK);
+    std::vector<uint32_t> ends(blanks.begin(), blanks.end());
+    ends.insert(ends.end(), wordSeparators.begin(), wordSeparators.end());
+    const GhosttyCodepoints codepoints{ends.data(), ends.size()};
+    for (GhosttySelectionGestureEvent selecting : {press_.get(), drag_.get(), tick_.get()})
+        ghostty_selection_gesture_event_set(selecting, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_WORD_BOUNDARY_CODEPOINTS, &codepoints);
 }
 
 Selection::~Selection()

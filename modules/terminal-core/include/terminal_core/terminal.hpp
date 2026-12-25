@@ -142,6 +142,18 @@ struct SearchProgress {
     friend bool operator==(const SearchProgress&, const SearchProgress&) = default;
 };
 
+// How keys move the user's own place in the text. Lines count as one where they
+// only wrap at the edge; "big" words end at blanks only.
+enum class MarkMotion : quint8 {
+    Left, Right, Up, Down,
+    WordStart, WordEnd, WordBack, BigWordStart, BigWordEnd, BigWordBack,
+    LineStart, LineText, LineEnd,
+    ShownTop, ShownMiddle, ShownBottom,
+    HalfPageUp, HalfPageDown, PageUp, PageDown,
+    Top, Bottom,
+};
+enum class MarkSelection : quint8 { None, Characters, Lines, Block };
+
 enum class PasteResult : quint8 {
     Sent,
     // The text could run commands by itself, for example because it has line
@@ -227,6 +239,25 @@ public:
     // Goes to the next match, the newest first, and round at the end. Shows it.
     bool selectMatch(bool newer = false);
     [[nodiscard]] SearchProgress searchProgress() const;
+
+    // Marking gives the user a place of their own in history and screen, which
+    // frames show as the cursor, to go through the text and select it with keys.
+    // What is shown stays while the program writes on. Pointer and search move
+    // the place too. Ending it shows the newest output.
+    void startMarking();
+    void stopMarking();
+    // What is selected from the place on; nothing at all when not marking.
+    // Becomes None by itself when the program or a limit removes that text.
+    [[nodiscard]] std::optional<MarkSelection> marking() const;
+    // These only while marking.
+    void moveMark(MarkMotion motion, int count = 1);
+    void selectFromMark(MarkSelection selection);
+    void swapMark(); // To the other end of what is selected.
+    // While the user still types what to search for: returnMark() goes back to
+    // where the first rememberMark() was, until keepMark().
+    void rememberMark();
+    void returnMark();
+    void keepMark();
 
     // The picture to show now. While a program holds its output back to draw
     // a complete screen, this stays at the last finished one, for a second at

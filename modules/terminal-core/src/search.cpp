@@ -185,23 +185,27 @@ qsizetype Search::selected() const
     return index < count() && at(index).first == start ? index : -1;
 }
 
-std::optional<qint64> Search::select(bool newer)
+std::optional<GhosttyPointCoordinate> Search::select(bool newer, const std::optional<GhosttyPointCoordinate>& from)
 {
     if (screenChanged_)
         lookAtScreen();
     if (count() == 0)
         return std::nullopt;
     qsizetype index = newer ? 0 : count() - 1;
-    if (const auto point = pointOf(selection_)) {
+    if (const auto point = from ? from : pointOf(selection_)) {
         // From where the last one was, though it may have been written over.
         const Position start{gone_ + point->y, point->x};
-        const qsizetype next = indexFrom(start);
-        const bool there = next < count() && at(next).first == start;
-        index = ((newer ? next + there : next - 1) + count()) % count();
+        const qsizetype around = indexFrom(start);
+        const bool there = around < count();
+        index = newer ? around + (there && at(around).first <= start) : around - !(there && at(around).first < start);
+        const bool round = index < 0 || index == count();
+        if (from && !complete() && (round || end_ < settled_ || start.row < begin_))
+            return std::nullopt;
+        index = (index + count()) % count();
     }
     const Position& start = at(index).first;
     track(selection_, terminal_, pointAt(start.column, start.row - gone_));
-    return start.row - gone_;
+    return GhosttyPointCoordinate{uint16_t(start.column), uint32_t(start.row - gone_)};
 }
 
 SearchProgress Search::progress() const

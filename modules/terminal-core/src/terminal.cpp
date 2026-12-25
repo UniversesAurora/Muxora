@@ -5,6 +5,7 @@
 #include "highlighter.hpp"
 #include "input_encoder.hpp"
 #include "line_reader.hpp"
+#include "marking.hpp"
 #include "search.hpp"
 #include "selection.hpp"
 
@@ -87,10 +88,14 @@ public:
     void resize(const Size& newSize)
     {
         size = newSize;
+        if (marking)
+            marking->hold();
         ghostty_terminal_resize(terminal.get(), uint16_t(size.columns), uint16_t(size.rows), uint32_t(size.cellWidth),
                                 uint32_t(size.cellHeight));
         if (search)
             search->restart();
+        if (marking)
+            marking->check();
     }
 
     void setColors(const Colors& colors)
@@ -120,6 +125,7 @@ public:
     void connectEvents();
     Frame read();
     void holdFrame();
+    void takeOver(QPointF position);
     QString hyperlinkAt(int column, int row) const;
 
     Events events;
@@ -133,6 +139,7 @@ public:
     Selection selection;
     std::optional<Highlighter> highlighter;
     std::optional<Search> search;
+    std::optional<Marking> marking;
     MarkedRows marked;
     // The finished picture shown while the program draws the next one.
     std::optional<Frame> held;
@@ -155,7 +162,27 @@ Frame Terminal::Private::read()
         search->advance(); // Or its matches would be those of an earlier frame.
         marked.apply(frame, search->shown(size));
     }
+    if (marking) {
+        const auto place = marking->place();
+        const qint64 row = place ? place->y - frame.firstRow : -1;
+        frame.cursor = {};
+        if (row >= 0 && row < frame.rows.size()) {
+            const QList<Cell>& cells = frame.rows.at(row)->cells;
+            frame.cursor = {.column = place->x, .row = int(row), .visible = true,
+                            .wide = place->x < cells.size() && cells.at(place->x).columns == 2};
+        }
+    }
     return frame;
+}
+
+// The pointer has selected something, or nothing.
+void Terminal::Private::takeOver(QPointF position)
+{
+    held.reset();
+    if (!marking)
+        return;
+    const GhosttyPointCoordinate cell = shownCellAt(size, position);
+    marking->takeOver(cell.x, shownRow(terminal.get()) + cell.y);
 }
 
 void Terminal::Private::holdFrame()
@@ -305,6 +332,8 @@ Terminal::~Terminal() = default;
 
 void Terminal::write(QByteArrayView bytes)
 {
+    if (d->marking)
+        d->marking->hold();
     for (QByteArrayView rest = bytes; !rest.isEmpty();) {
         const QByteArrayView part = rest.first(d->lines ? d->lines->untilRead(rest) : rest.size());
         rest = rest.sliced(part.size());
@@ -314,6 +343,8 @@ void Terminal::write(QByteArrayView bytes)
         if (d->search)
             d->search->changed();
     }
+    if (d->marking)
+        d->marking->check();
     if (d->listener.bytes)
         d->listener.bytes(bytes);
 }
@@ -409,6 +440,8 @@ void Terminal::reset()
     d->held.reset();
     if (d->search)
         d->search->restart();
+    if (d->marking)
+        d->marking.emplace(d->terminal.get());
 }
 
 void Terminal::leaveProgram()
@@ -466,13 +499,13 @@ void Terminal::scrollToPrompt(int count)
 void Terminal::pressSelection(QPointF position, qint64 timeNs, qint64 repeatIntervalNs)
 {
     d->selection.press(d->size, position, timeNs, repeatIntervalNs);
-    d->held.reset();
+    d->takeOver(position);
 }
 
 void Terminal::dragSelection(QPointF position, bool rectangle)
 {
     d->selection.drag(d->size, position, rectangle);
-    d->held.reset();
+    d->takeOver(position);
 }
 
 void Terminal::releaseSelection()
@@ -488,7 +521,7 @@ int Terminal::selectionScroll() const
 void Terminal::scrollSelection(QPointF position, bool rectangle)
 {
     d->selection.scroll(d->size, position, rectangle);
-    d->held.reset();
+    d->takeOver(position);
 }
 
 void Terminal::selectAll()
@@ -574,13 +607,79 @@ bool Terminal::searchOn()
 bool Terminal::selectMatch(bool newer)
 {
     d->held.reset();
-    const auto row = d->search ? d->search->select(newer) : std::nullopt;
-    if (!row)
+    if (!d->search)
         return false;
-    const auto shown = shownRow(d->terminal.get());
-    if (*row < shown || *row >= shown + d->size.rows)
-        scrollToRow(std::max(qint64(0), *row - d->size.rows / 2));
+    const auto place = d->search->select(newer, d->marking ? d->marking->place() : std::nullopt);
+    if (!place)
+        return false;
+    const qint64 row = place->y;
+    const qint64 shown = shownRow(d->terminal.get());
+    if (row < shown || row >= shown + d->size.rows)
+        scrollToRow(row - d->size.rows / 2);
+    if (d->marking)
+        d->marking->moveTo(place->x, row);
     return true;
+}
+
+void Terminal::startMarking()
+{
+    d->held.reset();
+    if (!d->marking)
+        d->marking.emplace(d->terminal.get());
+}
+
+void Terminal::stopMarking()
+{
+    if (!d->marking)
+        return;
+    d->marking.reset();
+    clearSelection();
+    scrollToBottom();
+}
+
+std::optional<MarkSelection> Terminal::marking() const
+{
+    return d->marking ? std::optional(d->marking->selection()) : std::nullopt;
+}
+
+void Terminal::moveMark(MarkMotion motion, int count)
+{
+    Q_ASSERT(d->marking);
+    d->held.reset();
+    d->marking->move(motion, count);
+}
+
+void Terminal::selectFromMark(MarkSelection selection)
+{
+    Q_ASSERT(d->marking);
+    d->held.reset();
+    d->marking->select(selection);
+}
+
+void Terminal::swapMark()
+{
+    Q_ASSERT(d->marking);
+    d->held.reset();
+    d->marking->swapEnds();
+}
+
+void Terminal::rememberMark()
+{
+    Q_ASSERT(d->marking);
+    d->marking->remember();
+}
+
+void Terminal::returnMark()
+{
+    Q_ASSERT(d->marking);
+    d->held.reset();
+    d->marking->goBack();
+}
+
+void Terminal::keepMark()
+{
+    Q_ASSERT(d->marking);
+    d->marking->settle();
 }
 
 SearchProgress Terminal::searchProgress() const

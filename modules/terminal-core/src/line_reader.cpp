@@ -14,10 +14,11 @@ Text formatted(GhosttyTerminal terminal, const GhosttySelection& selection, Ghos
         return ghostty_formatter_terminal_new(allocator, out, terminal);
     });
     const bool yes = true;
+    const bool unwrap = !selection.rectangle; // Each row of a block is one of its own.
     const GhosttyFormatterExtras none = GHOSTTY_FORMATTER_EXTRAS_NONE;
     ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_EMIT, &format);
     ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_EXTRAS, &none);
-    ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_UNWRAP, &yes);
+    ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_UNWRAP, &unwrap);
     ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_TRIM, &yes);
     ghostty_formatter_set(formatter.get(), GHOSTTY_FORMATTER_OPT_SELECTION, &selection);
     uint8_t* bytes = nullptr;

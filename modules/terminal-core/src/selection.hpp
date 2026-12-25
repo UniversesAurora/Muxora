@@ -4,7 +4,16 @@
 
 #include <terminal_core/terminal.hpp>
 
+#include <string_view>
+
 namespace terminal_core::detail {
+
+// Where words end, when selecting them with the pointer and when moving by them.
+inline constexpr std::u32string_view blanks{U"\0 \t", 3};
+inline constexpr std::u32string_view wordSeparators = U"'\"\u2502`|:;,()[]{}<>$";
+
+// Of what is shown, the nearest to pixels from the corner of its first cell.
+[[nodiscard]] GhosttyPointCoordinate shownCellAt(const Size& size, QPointF position);
 
 // Selecting with a pointer: by character, word or line, depending on the
 // number of clicks, and on past the edge of the screen.
