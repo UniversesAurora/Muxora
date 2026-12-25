@@ -148,9 +148,20 @@ bool PopupWindow::eventFilter(QObject* object, QEvent* event)
     if (event->type() == QEvent::MouseButtonPress && !leaving_ && placed_->type() == Qt::Popup) {
         const auto* mouse = static_cast<QMouseEvent*>(event);
         if (isOutsideOfAll(mouse->globalPosition())) {
+            // Qt takes what is not accepted to the window it came for, which is
+            // one of ours where only its shadow is.
+            QWindow* below = placed_;
+            bool inShadow = false;
+            for (; below && below->type() == Qt::Popup; below = below->transientParent())
+                inShadow = inShadow || below->geometry().contains(mouse->globalPosition().toPoint());
             closeAll();
-            // Qt takes what is not accepted to the window below.
-            event->setAccepted(mouse->button() != Qt::RightButton);
+            const bool passes = mouse->button() == Qt::RightButton;
+            event->setAccepted(!passes || inShadow);
+            if (passes && inShadow && below && below->geometry().contains(mouse->globalPosition().toPoint())) {
+                QMouseEvent same(mouse->type(), below->mapFromGlobal(mouse->globalPosition()), mouse->globalPosition(),
+                                 mouse->button(), mouse->buttons(), mouse->modifiers(), mouse->pointingDevice());
+                QCoreApplication::sendEvent(below, &same);
+            }
             return true;
         }
     }

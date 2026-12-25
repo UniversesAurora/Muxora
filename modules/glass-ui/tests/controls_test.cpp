@@ -421,9 +421,11 @@ void ControlsTest::pressOutsideOfAMenu_data()
 {
     QTest::addColumn<Qt::MouseButton>("button");
     QTest::addColumn<bool>("submenu");
-    QTest::newRow("left") << Qt::LeftButton << false;
-    QTest::newRow("right") << Qt::RightButton << false;
-    QTest::newRow("right, with a submenu") << Qt::RightButton << true;
+    QTest::addColumn<bool>("shadow");
+    QTest::newRow("left") << Qt::LeftButton << false << false;
+    QTest::newRow("right") << Qt::RightButton << false << false;
+    QTest::newRow("right, with a submenu") << Qt::RightButton << true << false;
+    QTest::newRow("right, in the shadow of the menu") << Qt::RightButton << false << true;
 }
 
 // It closes the menu and does nothing else, but the right button opens the menu
@@ -432,6 +434,7 @@ void ControlsTest::pressOutsideOfAMenu()
 {
     QFETCH(Qt::MouseButton, button);
     QFETCH(bool, submenu);
+    QFETCH(bool, shadow);
     load(R"(
         property int presses: 0
         property int chosen: 0
@@ -451,7 +454,7 @@ void ControlsTest::pressOutsideOfAMenu()
                 MenuItem { objectName: "only"; text: "Only"; onTriggered: ++page.chosen }
             }
         }
-        MouseArea { anchors.fill: parent; onPressed: ++page.presses })");
+        MouseArea { anchors.fill: parent; onPressed: ++page.presses; onReleased: ++page.presses })");
     const auto open = [&](const char* menu) { auto* shown = object(menu); return shown && shown->property("opened").toBool(); };
     QTest::mouseClick(view_.get(), Qt::RightButton, {}, at(item("one"), 0.1));
     QTRY_VERIFY(open("first"));
@@ -460,11 +463,21 @@ void ControlsTest::pressOutsideOfAMenu()
         QTest::keyClick(view_.get(), Qt::Key_Right);
         QTRY_VERIFY(open("inner"));
     }
-    QTest::mousePress(view_.get(), button, {}, at(item("other"), 0.1));
+    if (shadow) { // The system gives the press to the window of the menu.
+        auto* first = object("first")->property("contentItem").value<QQuickItem*>()->window();
+        QVERIFY(first && first != view_.get());
+        const QPoint corner(first->width() - 3, first->height() - 3);
+        item("other")->setPosition(view_->mapFromGlobal(first->mapToGlobal(corner)) - QPoint(10, 10));
+        QTest::mousePress(first, button, {}, corner);
+    } else {
+        QTest::mousePress(view_.get(), button, {}, at(item("other"), 0.1));
+    }
     QTRY_VERIFY(!object("first")->property("visible").toBool());
     QVERIFY(!open("inner"));
     QCOMPARE(view_->rootObject()->property("presses").toInt(), 0);
     if (button == Qt::LeftButton) {
+        QTest::mouseRelease(view_.get(), button, {}, at(item("other"), 0.1));
+        QCOMPARE(view_->rootObject()->property("presses").toInt(), 0);
         QVERIFY(!open("second"));
         return;
     }
