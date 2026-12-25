@@ -29,7 +29,7 @@ public:
     explicit RemoteEdits(QString baseDirectory, QObject* parent = nullptr);
     ~RemoteEdits() override;
 
-    quint64 open(std::shared_ptr<FilePlace> place, FilePath file);
+    quint64 open(const std::shared_ptr<FilePlace>& place, FilePath file);
     [[nodiscard]] QList<Status> list() const;
     [[nodiscard]] Status status(quint64 id) const;
     void overwrite(quint64 id);

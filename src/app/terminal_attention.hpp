@@ -25,7 +25,7 @@ public:
     };
 
     TerminalAttention(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, ShowNotification notify, QObject* parent);
-    void follow(TerminalPane* terminal, window_system::PaneId pane, std::function<Bell()> bell);
+    void follow(TerminalPane* terminal, window_system::PaneId pane, const std::function<Bell()>& bell);
 
 private:
     void flash(window_system::PaneId pane);

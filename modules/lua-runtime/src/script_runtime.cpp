@@ -278,7 +278,7 @@ bool ScriptRuntime::reply(quint64 jobId, ScriptResult result) {
     return true;
 }
 
-quint64 ScriptRuntime::execute(QString source, QString name, QVariantMap context) {
+quint64 ScriptRuntime::execute(const QString &source, const QString &name, QVariantMap context) {
     d->requireOwnerThread();
     d->ensureLoaded();
     const auto id = ++d->nextJob;

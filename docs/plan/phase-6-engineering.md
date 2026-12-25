@@ -1,74 +1,10 @@
-# 阶段 6：工程（格式与检查、诊断构建、CI）
+# 阶段 6：工程（CI、拆分大文件）
 
 **目的**：降低构建和测试成本，让问题更早暴露，为业务接入准备结构。
 
 **阶段约束**：
 
 - 纯重构步骤（6.7）不改变任何行为，验证以现有测试和部署夹具为准；提交说明写明“无行为变化”。
-- 不改变 Release 默认编译选项。新增的告警、检查和诊断构建都通过默认关闭的选项或单独的预设启用。
-- 格式化只作用于本次修改的行，不做全仓库重排。
-
----
-
-## 6.3 格式与静态检查配置
-
-**涉及文件**：新建 `.clang-format`、`.clang-tidy`；`docs/code.md`（说明用法）；可选 `tools/format-changed.ps1`。
-
-**实现**：
-
-1. `.clang-format`（贴近现有代码；先在几个文件上试运行，调整到改动最少）：
-
-   ```yaml
-   BasedOnStyle: LLVM
-   IndentWidth: 4
-   ColumnLimit: 120
-   AllowShortFunctionsOnASingleLine: All
-   AllowShortIfStatementsOnASingleLine: WithoutElse
-   AllowShortLoopsOnASingleLine: true
-   BreakBeforeBraces: Custom
-   BraceWrapping: { AfterFunction: true, AfterClass: false, AfterNamespace: false }
-   PointerAlignment: Left
-   NamespaceIndentation: None
-   SortIncludes: Never
-   ```
-
-   `modules/lua-runtime` 现有代码使用不同风格（指针右对齐、`  public:` 缩进），在该目录放一个单独的 `.clang-format` 保持其风格。
-
-2. 使用方式：只格式化改动行，`git clang-format --diff origin/main`；`tools/format-changed.ps1` 包装这条命令。CI 中检查新增改动是否已格式化，不检查历史代码。
-3. `.clang-tidy`：
-
-   ```yaml
-   Checks: >
-     -*,bugprone-*,-bugprone-easily-swappable-parameters,
-     performance-*,modernize-use-override,modernize-use-nullptr,modernize-loop-convert,
-     readability-container-size-empty
-   WarningsAsErrors: ''
-   HeaderFilterRegex: '(modules|src)/.*'
-   ```
-
-   运行需要 `compile_commands.json`（预设已开启 `CMAKE_EXPORT_COMPILE_COMMANDS`）和 clang-tidy（Visual Studio 的“C++ Clang 工具”组件自带，能读 MSVC 头文件）。工具不存在时脚本给出说明并退出，不算失败也不算通过。
-4. 首次运行的结果保存到 `out/diagnostics/clang-tidy-baseline.txt`，按类别统计数量，写进提交说明；修复放到后续单独的提交中，每类一个提交。
-
----
-
-## 6.4 诊断构建（ASan／UBSan）
-
-**目标**：有一个可以检测越界、释放后使用和未定义行为的构建，用于 `model` 与 `widget` 层测试。
-
-**实现**（Release 用 MSVC（[现行决定：MSVC 工具链](../decisions.md#msvc-工具链)），诊断构建直接走 MSVC，不需要另一套 Qt）：
-
-- 新增用户预设 `diag-msvc-asan`，与 Release 共用 `msvc2022_64` 套件和 `tools/toolchain.ps1` 载入的编译环境：`CMAKE_BUILD_TYPE=RelWithDebInfo`、对本项目目标加 `/fsanitize=address /Zi`（目标级选项，不改全局）。Qt 本身不带 ASan 插桩，越界检查覆盖本项目的代码。MSVC 的 ASan 不包含泄漏检测，泄漏仍靠现有的对象与句柄回落测试。
-- UBSan：MSVC 没有对应功能。可选用 clang-cl（使用 MSVC 的 ABI 和标准库，能链接同一套 Qt）加 `-fsanitize=undefined`，作为第二条诊断构建；不可用时记录“环境阻塞”。
-
-`tools/diagnose.ps1`：选择可用路线、配置到 `out/build/diag-*`、构建、运行 `ctest -L "model|widget"`，结果写入 `out/test-results/diag-*.xml`。工具链不存在时明确报告“环境阻塞”，不能写成通过。
-
-**完成标准**：MSVC ASan 构建可用并完成一次运行；发现的问题逐个登记到计划的“已知问题”，修复各自单独提交并附回归测试。
-
----
-
-## 6.5 应用目标的严格告警（可选开关）
-
-**实现**：`src/app/CMakeLists.txt` 增加 `option(MUXORA_STRICT_WARNINGS "Enable strict warnings for application targets" OFF)`；开启时对 `muxora` 及应用测试目标加 `-Wall -Wextra -Wpedantic`（MSVC 为 `/W4 /permissive-`）。默认关闭，不改变 Release 默认构建。开启后修复告警，修复不改变行为。CI 中开启。
 
 ---
 
@@ -83,7 +19,7 @@
 1. Runner：`windows-2025`（或当时最新的 Windows 镜像）。
 2. Qt 获取：先验证可行性——aqtinstall 稳定版对 Qt 6.11 之后的仓库布局有[兼容问题](https://github.com/miurahr/aqtinstall/issues/1007)。依次尝试：(1) 新版 `install-qt-action`／aqtinstall 是否已支持 6.12 的 `msvc2022_64` 套件；(2) 官方在线安装器的无人值守模式（需要 Qt 账号，凭据放在仓库机密中）。两者都不可行时，CI 只构建不依赖 Qt 的部分是没有意义的——记录为“环境阻塞”，不要用其他 Qt 版本代替。
 3. 工具链按 [开发环境](../development.md#工具链) 准备，依赖由 `tools/build.ps1` 安装。缓存：Qt kit（按版本和编译器做键）、`FetchContent` 的下载目录、vcpkg 的二进制缓存。
-4. PR 工作流：安装 Qt 和 Python 3 → 用 `tools/build.ps1` 构建并运行 `model`、`widget` 层（含翻译检查 `translations.coverage` 和 `translations.checker`，[用法](../testing.md)） → 上传 `out/test-results/` 和失败时的 `out/diagnostics/`。
+4. PR 工作流：安装 Qt 和 Python 3 → 按 [格式和静态检查](../code.md#格式和静态检查) 跑 `clang-tidy` → 用 `tools/build.ps1` 构建并运行 `model`、`widget` 层，再用 `-Configuration Asan` 跑一遍（含翻译检查 `translations.coverage` 和 `translations.checker`，[用法](../testing.md)） → 上传 `out/test-results/` 和失败时的 `out/diagnostics/`。
 5. 每日工作流：全量 `ctest`、`tools/verify.ps1` 的独立模块与外部宿主部分、`-Package` 加部署夹具。桌面层在托管 runner 上可能因没有交互桌面而失败；如果失败原因是环境，结果单独标注，不与代码失败混在一起。
 6. CI 结果与本地结果分开记录；本地验证仍按 [README](../plan.md) 执行。
 

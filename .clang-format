@@ -1,0 +1,15 @@
+# For the lines of a change, not for whole files. Lines are broken where the
+# author did it (ColumnLimit 0).
+BasedOnStyle: LLVM
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 0
+AllowShortBlocksOnASingleLine: Always
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+BreakBeforeBinaryOperators: NonAssignment
+BreakBeforeBraces: Custom
+BraceWrapping: { AfterFunction: true }
+PointerAlignment: Left
+SortIncludes: Never

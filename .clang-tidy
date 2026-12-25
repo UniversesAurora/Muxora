@@ -1,0 +1,35 @@
+# Left out: what is only a matter of style, and what warns about code that is
+# right far more often than about a mistake.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-bitwise-pointer-cast,
+  -bugprone-branch-clone,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -bugprone-float-loop-counter,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-inc-dec-in-conditions,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-narrowing-conversions,
+  -bugprone-non-zero-enum-to-bool-conversion,
+  -bugprone-parent-virtual-call,
+  -bugprone-signed-bitwise,
+  -bugprone-switch-missing-default-case,
+  -bugprone-throwing-static-initialization,
+  -bugprone-unchecked-optional-access,
+  -bugprone-unhandled-code-paths,
+  performance-*,
+  -performance-enum-size,
+  -performance-implicit-conversion-in-loop,
+  -performance-inefficient-vector-operation,
+  -performance-no-automatic-move,
+  -performance-no-int-to-ptr,
+  modernize-loop-convert,
+  modernize-use-nullptr,
+  modernize-use-override,
+  readability-container-size-empty
+HeaderFilterRegex: '(modules|src)[\\/]((?!third_party).)*$'
+CheckOptions:
+  bugprone-unused-return-value.AllowCastToVoid: true

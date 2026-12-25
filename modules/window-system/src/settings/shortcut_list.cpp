@@ -27,7 +27,7 @@ struct Query {
             else (kind == QStringLiteral("command") ? command : kind == QStringLiteral("when") ? when : source) = value;
             text.remove(match.capturedStart(), match.capturedLength());
         }
-        words = text;
+        words = std::move(text);
     }
     bool finds(const ShortcutRow& row, const QKeySequence& sequence) const
     {
@@ -124,7 +124,7 @@ ShortcutCheck checkShortcut(const CommandRegistry& registry, const ShortcutDraft
     QString error;
     const auto when = normalizedWhen(draft.when, &error);
     if (!when) {
-        result.problem = error;
+        result.problem = std::move(error);
         return result;
     }
     CommandBinding binding{draft.sequence, {}, *when, BindingSource::User};

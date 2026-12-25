@@ -226,7 +226,7 @@ TabId WindowManager::addTabRecord(WindowId window, const TabOptions& options, Gr
     if (!owner || insertionIndex < -1) return {};
     auto target = group.isNull() ? d->model.groupForNewTab(window) : group;
     FolderId folder = options.folder.isNull() ? std::exchange(d->newTabFolder, {}) : options.folder;
-    if (!folder.isNull() && d->model.groupForFolder(folder).isNull()) folder = {};
+    if (!folder.isNull() && d->model.groupForFolder(folder).isNull()) folder = FolderId();
     if (!folder.isNull()) {
         target = d->model.groupForFolder(folder);
         const auto* in = d->model.group(target);
@@ -308,7 +308,7 @@ bool WindowManager::requestNewTab(WindowId window, GroupId group, QString comman
     ctx.pane = tab ? tab->activePane : PaneId{};
     const auto previous = std::exchange(d->newTabFolder, folder);
     const QPointer<WindowManager> self(this);
-    const bool result = executeResolved(command, std::move(ctx), true);
+    const bool result = executeResolved(command, ctx, true);
     if (self) d->newTabFolder = previous;
     return result;
 }
@@ -733,7 +733,7 @@ SettingsRegistry& WindowManager::settings() { return d->settings; }
 bool WindowManager::execute(const QString& command, const QVariantMap& args, WindowId window)
 {
     auto ctx = context(window); ctx.args = args;
-    return executeResolved(command, std::move(ctx));
+    return executeResolved(command, ctx);
 }
 bool WindowManager::validCommandContext(const CommandContext& ctx) const
 {
@@ -753,7 +753,7 @@ bool WindowManager::executeInContext(const QString& command, const CommandContex
 {
     return validCommandContext(ctx) && executeResolved(command, ctx, true);
 }
-bool WindowManager::executeResolved(const QString& command, CommandContext ctx, bool requireGroup)
+bool WindowManager::executeResolved(const QString& command, const CommandContext& ctx, bool requireGroup)
 {
     const QPointer<WindowManager> self(this);
     const bool executed = requireGroup ? d->commands.executeValidated(command, ctx)
@@ -867,9 +867,9 @@ void WindowManager::resizeActive(Placement direction, bool panes, const CommandC
         : group && group->location == GroupLocation::Pinned ? d->model.pinnedLayout(ctx.window, group->edge)
         : (window ? window->central : LayoutTree{});
     const auto orientation = direction == Placement::Left || direction == Placement::Right ? Qt::Horizontal : Qt::Vertical;
-    std::function<bool(LayoutTree)> adjust = [&](LayoutTree node) {
+    std::function<bool(LayoutTree)> adjust = [&](const LayoutTree& node) {
         if (!node || node->isLeaf()) return false;
-        std::function<bool(LayoutTree)> contains = [&](LayoutTree child) { return child && (child->isLeaf() ? child->itemId == target : contains(child->first) || contains(child->second)); };
+        std::function<bool(LayoutTree)> contains = [&](const LayoutTree& child) { return child && (child->isLeaf() ? child->itemId == target : contains(child->first) || contains(child->second)); };
         if (adjust(contains(node->first) ? node->first : node->second)) return true;
         if (node->orientation != orientation) return false;
         const auto delta = direction == Placement::Left || direction == Placement::Top ? -0.05 : 0.05;

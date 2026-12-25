@@ -53,7 +53,8 @@ public:
                             Clock clock = [] { return QDateTime::currentDateTimeUtc(); });
 
     bool record(const QString& host, const Execution& execution);
-    [[nodiscard]] QList<Entry> candidates(const QString& host, const Query& query = {});
+    [[nodiscard]] QList<Entry> candidates(const QString& host, const Query& query);
+    [[nodiscard]] QList<Entry> candidates(const QString& host) { return candidates(host, {}); }
 
     void clear(const QString& host);
     void clearAll();

@@ -69,7 +69,7 @@ public:
     virtual ~DialogPresenter() = default;
     // `finished` runs once when the dialog closes, after `accepted` if it was
     // accepted. It may run before open() returns.
-    virtual void open(quint64 id, WindowId window, const DialogRequest& request, std::function<void()> finished) = 0;
+    virtual void open(quint64 id, WindowId window, DialogRequest request, std::function<void()> finished) = 0;
     virtual void close(quint64 id) = 0;
     virtual void raise(quint64 id) = 0;
 };

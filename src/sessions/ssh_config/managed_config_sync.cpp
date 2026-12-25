@@ -258,7 +258,7 @@ bool assign(Session& session, QJsonObject values)
     const auto jumps = values.take("ProxyJump"_L1);
     if (!jumps.isUndefined())
         target.jumps = jumps.toString() == "none"_L1 ? QStringList{} : jumps.toString().split(u',');
-    session.options = values;
+    session.options = std::move(values);
     return AppSessionStore::valid(session.name, target);
 }
 

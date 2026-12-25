@@ -42,7 +42,7 @@ public:
     // A terminal that pastes, copies and closes like all others. `describe`
     // is asked again with each viewSettingsChanged().
     [[nodiscard]] TerminalPane* createPane(terminal_core::Options options, TerminalSession::Connect connectTo,
-                                           window_system::PaneId pane, std::function<Description()> describe);
+                                           window_system::PaneId pane, const std::function<Description()>& describe);
     // Whether shells are to report their directory.
     [[nodiscard]] bool integratesShells(const QJsonObject& own) const;
     // For servers, as in TERM; empty when nothing is chosen.

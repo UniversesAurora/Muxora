@@ -82,7 +82,7 @@ private:
 
 class TabNode final : public QAccessibleInterface, public QAccessibleActionInterface {
 public:
-    TabNode(TabList* owner, NodeKey key) : owner_(owner), key_(std::move(key))
+    TabNode(TabList* owner, NodeKey key) : owner_(owner), key_(key)
     {
         name_ = text(QAccessible::Name); description_ = text(QAccessible::Description);
         expanded_ = state().expanded;

@@ -8,7 +8,7 @@
 namespace window_system {
 void registerInterfaceAppearanceCommands(WindowManager* manager)
 {
-    const auto add = [manager](const char* id, const char* title, QKeySequence shortcut, int step, bool zoom) {
+    const auto add = [manager](const char* id, const char* title, const QKeySequence& shortcut, int step, bool zoom) {
         manager->commands().add({id, QCoreApplication::translate("WindowSystem", title), "view", shortcut,
             [](const CommandContext&) { return InterfaceAppearanceController::applicationInstance() != nullptr; },
             [step, zoom](const CommandContext&) {

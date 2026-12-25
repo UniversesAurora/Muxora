@@ -87,7 +87,7 @@ void Tunnels::open(const QString& id)
     running.retry.stop();
     const int run = running.run = ++runs_;
     // On the thread of this object, and only as long as it is about this run.
-    const auto later = [self = QPointer(this), id, run](auto call) {
+    const auto later = [self = QPointer(this), id, run](const auto& call) {
         QMetaObject::invokeMethod(qApp, [self, id, run, call] {
             if (!self)
                 return;

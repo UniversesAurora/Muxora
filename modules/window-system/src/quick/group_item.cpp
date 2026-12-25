@@ -10,6 +10,7 @@
 #include "tab_bar_item.hpp"
 #include "tab_label_text_item.hpp"
 #include "style/tab_label_geometry.hpp"
+#include <ranges>
 #include <window_system/ui_scale.hpp>
 
 #include <QCoreApplication>
@@ -420,7 +421,7 @@ QSize GroupItem::preferredSize() const { return group_->preferredSize(contentMin
 
 TabViewportState GroupItem::captureViewportState() const { return group_->captureViewportState(); }
 void GroupItem::setResizing(bool resizing) { edit([&] { group_->setResizing(resizing); }); }
-void GroupItem::restoreViewportState(TabViewportState state) { edit([&] { group_->restoreViewportState(std::move(state)); }); }
+void GroupItem::restoreViewportState(TabViewportState state) { edit([&] { group_->restoreViewportState(state); }); }
 void GroupItem::restoreScrollOffset(int offset) { edit([&] { group_->restoreScrollOffset(offset); }); }
 
 QRect GroupItem::contentRect() const { return group_->placement().geometry.content; }
@@ -769,9 +770,9 @@ void GroupItem::placeControls(const TabGroupPlacement& placement)
         const bool ending = shown && !compact && !end.isEmpty();
         list_->setVisible(ending);
         if (ending) { x -= metrics.listWidth; place(list_, QRect(x, end.top(), metrics.listWidth, row)); x -= metrics.controlGap; }
-        for (auto it = sidebar_.rbegin(); it != sidebar_.rend(); ++it) {
-            (*it)->setVisible(ending);
-            if (ending) { x -= uiPixels(20); place(*it, QRect(x, end.top(), uiPixels(20), row)); x -= metrics.controlGap; }
+        for (auto& it : std::views::reverse(sidebar_)) {
+            it->setVisible(ending);
+            if (ending) { x -= uiPixels(20); place(it, QRect(x, end.top(), uiPixels(20), row)); x -= metrics.controlGap; }
         }
         if (ending && placement.nameShown) {
             const auto font = nameFont();
@@ -824,9 +825,9 @@ void GroupItem::placeControls(const TabGroupPlacement& placement)
     iconMode_->setToolTip(group_->iconMode() ? QCoreApplication::translate("WindowSystem", "Show tab titles")
                                               : QCoreApplication::translate("WindowSystem", "Show only tab icons"));
     if (toggleShown) fromEnd(iconMode_, QSize(uiPixels(26), row));
-    for (auto it = sidebar_.rbegin(); it != sidebar_.rend(); ++it) {
-        (*it)->setVisible(footerShown && controls.actions);
-        if (footerShown && controls.actions) fromEnd(*it, QSize(uiPixels(20), row));
+    for (auto& it : std::views::reverse(sidebar_)) {
+        it->setVisible(footerShown && controls.actions);
+        if (footerShown && controls.actions) fromEnd(it, QSize(uiPixels(20), row));
     }
     if (geometry.titleVisible)
         setText(title_, geometry.title.translated(geometry.panel.topLeft()), group_->groupName(), nameFont(), theme_.mutedText);

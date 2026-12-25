@@ -518,9 +518,9 @@ void TransferQueue::moveTo(quint64 id, int position)
     const auto from = std::ranges::find_if(items_, [&](const auto& item) { return item->id == id; });
     if (from == items_.end())
         return;
-    const auto item = *from;
+    auto item = std::move(*from);
     items_.erase(from);
-    items_.insert(std::next(items_.begin(), std::clamp(position, 0, int(items_.size()))), item);
+    items_.insert(std::next(items_.begin(), std::clamp(position, 0, int(items_.size()))), std::move(item));
     tell();
 }
 

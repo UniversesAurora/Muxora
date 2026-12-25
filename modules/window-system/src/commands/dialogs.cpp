@@ -39,10 +39,11 @@ quint64 WindowManager::openDialog(WindowId window, DialogRequest request)
         });
     }
     const QPointer<WindowManager> self(this);
-    presenter->open(id, window, request, [self, id, finished = request.finished] {
+    auto finished = [self, id, finished = request.finished] {
         if (self) self->d->openDialogs.remove(id);
         if (finished) finished();
-    });
+    };
+    presenter->open(id, window, std::move(request), std::move(finished));
     return id;
 }
 

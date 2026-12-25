@@ -569,7 +569,7 @@ void ScriptingTest::applicationRestorePreservesExplicitWindowTitle() {
     child.setArguments({"--state-dir", directory.path()});
     child.start();
     QVERIFY(child.waitForStarted());
-    QVERIFY2(child.waitForFinished(10000), qPrintable(child.errorString()));
+    QVERIFY2(child.waitForFinished(), qPrintable(child.errorString()));
     QCOMPARE(child.exitStatus(), QProcess::NormalExit);
     QCOMPARE(child.exitCode(), 0);
     const auto restored = QJsonDocument::fromJson(read(directory.filePath("window-layout.json"))).object();

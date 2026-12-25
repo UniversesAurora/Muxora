@@ -30,15 +30,15 @@ class DetachedLauncher final : public QObject {
     explicit DetachedLauncher(std::shared_ptr<std::atomic<quint64>> generation)
         : generation_(std::move(generation)) {}
   public slots:
-    void launch(quint64 id, quint64 generation, QString program, QStringList arguments, QString directory) {
+    void launch(quint64 id, quint64 generation, const QString& program, const QStringList& arguments, const QString& directory) {
         if (generation_->load() != generation)
             return;
         // QProcess is only a launch descriptor here. startDetached transfers
         // process ownership to the OS, and output cannot fill an unread pipe.
         QProcess process;
-        process.setProgram(std::move(program));
-        process.setArguments(std::move(arguments));
-        process.setWorkingDirectory(std::move(directory));
+        process.setProgram(program);
+        process.setArguments(arguments);
+        process.setWorkingDirectory(directory);
         process.setStandardInputFile(QProcess::nullDevice());
         process.setStandardOutputFile(QProcess::nullDevice());
         process.setStandardErrorFile(QProcess::nullDevice());
@@ -91,7 +91,7 @@ void AppScriptServices::reset() {
 }
 int AppScriptServices::pendingLaunchCount() const { return d->pending.size(); }
 
-lua_runtime::ScriptResult AppScriptServices::invoke(QString method, QVariantList args, QVariantMap context) {
+lua_runtime::ScriptResult AppScriptServices::invoke(const QString& method, QVariantList args, const QVariantMap& context) {
     if (!d->manager)
         return failure(QCoreApplication::translate("Muxora", "Script services have been closed."));
     if (method == QStringLiteral("app.exit")) {

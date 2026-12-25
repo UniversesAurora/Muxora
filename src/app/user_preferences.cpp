@@ -135,7 +135,7 @@ void UserPreferences::readSettings()
     appearance.fontSize = size.toInt(appearance.fontSize);
     appearance.zoomLevel = zoom.toDouble(appearance.zoomLevel);
     if ((family.isUndefined() || family.isString()) && (size.isUndefined() || size.toDouble() == size.toInt(-1)) && (zoom.isUndefined() || zoom.isDouble())
-        && window_system::validInterfaceAppearance(appearance)) interfaceAppearance_ = appearance;
+        && window_system::validInterfaceAppearance(appearance)) interfaceAppearance_ = std::move(appearance);
     else problems << QCoreApplication::translate("WindowSystem", "Invalid interface font or zoom setting.");
     const auto language = settings_.value(QStringLiteral("workbench.language"));
     if (language.isUndefined() || supportedLanguage(language.toString())) language_ = language.toString(QStringLiteral("system"));

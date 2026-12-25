@@ -259,7 +259,7 @@ ScriptHost::ScriptHost(window_system::WindowManager *manager, QObject *parent)
         if (!d->bootstrapJob)
             d->finishInitialization(false, QCoreApplication::translate("WindowSystem", "Lua runtime is overloaded"));
     });
-    connect(d->engine, &lua_runtime::ScriptRuntime::finished, this, [this](quint64 job, Reply reply) {
+    connect(d->engine, &lua_runtime::ScriptRuntime::finished, this, [this](quint64 job, const Reply &reply) {
         const QPointer<ScriptHost> owner(this);
         d->waitForIdle();
         const auto resource = d->callbackJobs.take(job);
@@ -295,7 +295,7 @@ ScriptHost::ScriptHost(window_system::WindowManager *manager, QObject *parent)
                 d->finishInitialization(false, reply.error);
                 return;
             }
-            d->initializeJob = d->engine->execute(std::move(d->pendingSource), std::move(d->pendingName));
+            d->initializeJob = d->engine->execute(std::exchange(d->pendingSource, {}), std::exchange(d->pendingName, {}));
             if (!d->initializeJob)
                 d->finishInitialization(false, QCoreApplication::translate("WindowSystem", "Lua runtime is overloaded"));
             return;
@@ -386,14 +386,14 @@ void ScriptHost::unload() {
     if (owner && d->engine->isLoaded())
         d->engine->reset();
 }
-quint64 ScriptHost::run(QString source, QString name, window_system::CommandContext context) {
+quint64 ScriptHost::run(const QString &source, const QString &name, window_system::CommandContext context) {
     if (!d->ensureReady())
         return 0;
     if (context.window.isNull() && d->manager)
         context = d->manager->context();
-    return d->engine->execute(std::move(source), std::move(name), contextMap(context));
+    return d->engine->execute(source, name, contextMap(context));
 }
-bool ScriptHost::invokeCommand(QString command, const window_system::CommandContext &context) {
+bool ScriptHost::invokeCommand(const QString &command, const window_system::CommandContext &context) {
     const auto callback = d->commandCallbacks.value(command);
     if (!d->isReady || callback.isEmpty())
         return false;

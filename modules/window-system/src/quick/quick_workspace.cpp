@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <ranges>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include "button_item.hpp"
@@ -706,7 +707,7 @@ struct QuickWorkspace::Private final : WindowPresenter {
         QVector<QVariantMap> declared; // From the focused item outwards.
         for (auto* item = focus; item; item = item->parentItem())
             if (const auto value = item->property("windowSystemContextKeys"); value.isValid()) declared.append(value.toMap());
-        for (auto map = declared.crbegin(); map != declared.crend(); ++map) keys.insert(*map);
+        for (const auto& map : std::views::reverse(declared)) keys.insert(map);
         return keys;
     }
     QHash<GroupId, QRect> groupRects(WindowId id) const override
@@ -759,7 +760,7 @@ struct QuickWorkspace::Private final : WindowPresenter {
             if (!self) return;
         }
         for (auto it = prepared.cbegin(); it != prepared.cend(); ++it) {
-            const auto item = it.value();
+            const auto& item = it.value();
             const bool adopted = item && host.adopt(it.key(), item);
             if (!self) return;
             if (adopted) panes.insert(it.key());
@@ -1137,7 +1138,7 @@ void QuickWorkspace::sync()
             // Opening the panel activates its tab again, which asks to
             // reveal it again. Left pending, a later sync would reopen the
             // panel after something else closed it.
-            if (d->revealing == tab) d->revealing = {};
+            if (d->revealing == tab) d->revealing = TabId();
         }
     }
     finishProjection();

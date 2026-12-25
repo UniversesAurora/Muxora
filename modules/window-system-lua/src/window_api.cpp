@@ -47,7 +47,7 @@ QVariantMap tabValue(const TabRecord &t) {
 QVariantMap visibilityValue(BarVisibility v) {
     return {{"tabs", v.tabBars}, {"sidebar", v.sideBars}, {"toolbars", v.toolbars}, {"status", v.statusBar}};
 }
-ViewMode viewMode(QString mode) {
+ViewMode viewMode(const QString &mode) {
     if (mode == "normal")
         return ViewMode::Normal;
     if (mode == "window")
@@ -71,14 +71,14 @@ QString modeName(ViewMode mode) {
     }
     return {};
 }
-ToolbarArea toolbarArea(QString area) {
+ToolbarArea toolbarArea(const QString &area) {
     if (area == "top")
         return ToolbarArea::Top;
     if (area == "bottom")
         return ToolbarArea::Bottom;
     throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Toolbar area must be top or bottom").toUtf8().constData());
 }
-WindowKind windowKind(QString kind) {
+WindowKind windowKind(const QString &kind) {
     if (kind == "floating")
         return WindowKind::Floating;
     if (kind == "workbench")

@@ -8,7 +8,7 @@ namespace {
 bool directional(Placement placement) {
     return placement >= Placement::Left && placement <= Placement::Bottom;
 }
-LayoutTree join(LayoutTree target, LayoutTree added, Placement placement) {
+LayoutTree join(const LayoutTree& target, const LayoutTree& added, Placement placement) {
     LayoutNode node;
     node.id = QUuid::createUuid();
     node.orientation =
@@ -18,7 +18,7 @@ LayoutTree join(LayoutTree target, LayoutTree added, Placement placement) {
     node.second = before ? target : added;
     return std::make_shared<LayoutNode>(std::move(node));
 }
-LayoutTree find(LayoutTree tree, PaneId pane) {
+LayoutTree find(const LayoutTree& tree, PaneId pane) {
     if (!tree)
         return {};
     if (tree->isLeaf())
@@ -27,7 +27,7 @@ LayoutTree find(LayoutTree tree, PaneId pane) {
         return found;
     return find(tree->second, pane);
 }
-LayoutTree replace(LayoutTree tree, PaneId pane, LayoutTree replacement) {
+LayoutTree replace(LayoutTree tree, PaneId pane, const LayoutTree& replacement) {
     if (tree->isLeaf())
         return tree->itemId == pane ? replacement : tree;
     const auto first = replace(tree->first, pane, replacement),

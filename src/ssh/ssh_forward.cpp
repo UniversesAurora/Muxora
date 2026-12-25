@@ -11,7 +11,7 @@ std::optional<SshForward> SshForward::parse(const QStringList& words)
     // An address in brackets may have colons of its own.
     static const QRegularExpression listening(u"^(?:(\\[[^\\]]*\\]|[^:\\[\\]]*):)?(\\d+)$"_s);
     static const QRegularExpression target(u"^(\\[[^\\]]*\\]|[^:\\[\\]]+):(\\d+)$"_s);
-    const auto bare = [](QString address) { return address.startsWith(u'[') ? address.mid(1, address.size() - 2) : address; };
+    const auto bare = [](const QString& address) { return address.startsWith(u'[') ? address.mid(1, address.size() - 2) : address; };
     SshForward forward;
     const auto from = listening.match(words.value(0));
     if (!from.hasMatch() || words.size() > 2)

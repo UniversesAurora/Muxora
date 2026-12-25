@@ -80,7 +80,7 @@ class ScriptRuntime final : public QObject {
     // capacity errors. If rejection replies are also full, returns 0 without
     // accepting the request or posting finished(). Callers must handle 0.
     // Lua chunks are text-only; successful return values use JSON-like data.
-    quint64 execute(QString source, QString name = {}, QVariantMap context = {});
+    quint64 execute(const QString &source, const QString &name = {}, QVariantMap context = {});
     // _callback(function) retains the function until releaseCallback()/reset().
     // Invocations pass the context as argument 1 and the event as argument 2.
     quint64 invoke(QString callbackId, QVariantMap context = {}, QVariant event = {});

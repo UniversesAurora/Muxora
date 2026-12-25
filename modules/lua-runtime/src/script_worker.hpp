@@ -124,8 +124,8 @@ class ScriptWorker final : public QObject {
     std::unique_ptr<ActiveJob> takeSuspended(quint64 job);
     void finish(ScriptResult result);
     void finishJob(std::unique_ptr<ActiveJob> job, ScriptResult result);
-    void deliver(ScriptJob job, ScriptResult result);
-    void finishQueued(ScriptJob job, const QString &error);
+    void deliver(const ScriptJob &job, ScriptResult result);
+    void finishQueued(const ScriptJob &job, const QString &error);
     void disposeCoroutine(ActiveJob &job);
     bool stale(const ScriptJob &job) const;
     bool checkCurrentStop();

@@ -392,9 +392,9 @@ struct Editor {
                 const auto end = blockEnd(doc.lines, i);
                 result.previous << line.value();
                 if (!replacement.isEmpty()) {
-                    for (auto it = args.crbegin(); it != args.crend(); ++it) {
-                        if (it->text == alias)
-                            rows[i].replace(it->start, it->end - it->start, replacement.toUtf8());
+                    for (const auto& arg : std::views::reverse(args)) {
+                        if (arg.text == alias)
+                            rows[i].replace(arg.start, arg.end - arg.start, replacement.toUtf8());
                     }
                 } else if (args.size() == 1 && split) {
                     result.issue = Issue::Missing;

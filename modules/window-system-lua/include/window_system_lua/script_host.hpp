@@ -38,8 +38,8 @@ class ScriptHost final : public QObject {
     void initialize(QString source = {}, QString name = QStringLiteral("init.lua"));
     void unload();
     // Needs no initialize() before.
-    quint64 run(QString source, QString name = {}, window_system::CommandContext context = {});
-    bool invokeCommand(QString command, const window_system::CommandContext &context);
+    quint64 run(const QString &source, const QString &name = {}, window_system::CommandContext context = {});
+    bool invokeCommand(const QString &command, const window_system::CommandContext &context);
     void publishEvent(QString name, QVariant payload = {}, QVariantMap context = {});
     [[nodiscard]] bool ready() const;
     [[nodiscard]] QVariantMap resourceCounts() const;

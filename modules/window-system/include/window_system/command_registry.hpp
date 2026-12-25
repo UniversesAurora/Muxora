@@ -85,7 +85,7 @@ public:
     bool remove(const QString& id);
     bool setTitle(const QString& id, const QString& title);
     // Replaces every binding; an empty sequence removes them all.
-    bool setShortcut(const QString& id, QKeySequence shortcut);
+    bool setShortcut(const QString& id, const QKeySequence& shortcut);
     bool setBindings(const QString& id, QVector<CommandBinding> bindings);
     // Validate all entries first, then publish one change notification. No
     // observer can see a partially replaced set of conflicting shortcuts.

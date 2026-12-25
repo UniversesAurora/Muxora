@@ -28,7 +28,7 @@ QJsonValue fromJsonText(const QString& text)
     return document.isObject() ? QJsonValue(document.object()) : QJsonValue();
 }
 
-SettingDescription described(const SettingDefinition& setting, QPointer<SettingsRegistry> registry)
+SettingDescription described(const SettingDefinition& setting, const QPointer<SettingsRegistry>& registry)
 {
     using Kind = SettingDescription::Kind;
     static constexpr Kind kinds[] = {Kind::Toggle, Kind::Choice, Kind::Integer, Kind::Real, Kind::Text, Kind::Json, Kind::Json};

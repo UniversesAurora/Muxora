@@ -14,6 +14,7 @@
 #include "tab_bar_item.hpp"
 #include "tab_content_item.hpp"
 #include "docking/dock_values.hpp"
+#include <ranges>
 #include <window_system/ui_scale.hpp>
 #include <window_system/window_manager.hpp>
 
@@ -130,7 +131,7 @@ void DockSurfaceItem::syncRails()
             const auto& before = railTabs_[size_t(edge)];
             if (anchor && !std::equal(tabs.cbegin(), tabs.cend(), before.cbegin(), before.cend(),
                                       [](const auto& now, const auto& was) { return now.first == was.first; }))
-                anchor->tab = {};
+                anchor->tab = TabId();
             railTabs_[size_t(edge)] = tabs;
             if (!tabs.isEmpty()) {
                 rail = new RailItem(edge, theme, this);
@@ -221,7 +222,7 @@ void DockSurfaceItem::closePeek()
     // closing one is no longer the current panel by then.
     const QPointer<PeekItem> closing = std::exchange(peek_, nullptr);
     if (window()) window()->removeEventFilter(this);
-    peekGroup_ = {}; peekTab_ = {};
+    peekGroup_ = GroupId(); peekTab_ = TabId();
     for (const auto& rail : rails_)
         if (rail) for (auto* button : rail->buttons()) button->setChecked(false);
     const QPointer<DockSurfaceItem> self(this);
@@ -308,12 +309,12 @@ LayoutTree DockSurfaceItem::composedTree(QSize area)
         splits.append({edge, axis, double(leading ? extent : region.available - extent) / region.available});
     }
     auto tree = central_;
-    for (auto it = splits.crbegin(); it != splits.crend(); ++it) {
-        const auto& region = pinned_[size_t(it->edge)];
+    for (const auto& split : std::views::reverse(splits)) {
+        const auto& region = pinned_[size_t(split.edge)];
         if (!tree) { tree = region.tree; continue; }
-        const bool leading = it->edge == Edge::Left || it->edge == Edge::Top;
+        const bool leading = split.edge == Edge::Left || split.edge == Edge::Top;
         auto node = std::make_shared<LayoutNode>();
-        node->id = region.split; node->orientation = it->axis; node->ratio = it->ratio;
+        node->id = region.split; node->orientation = split.axis; node->ratio = split.ratio;
         node->first = leading ? region.tree : tree;
         node->second = leading ? tree : region.tree;
         tree = std::move(node);
@@ -394,8 +395,8 @@ PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, TabBarItem
     // Finish the previous hold before opening another menu on the same strip.
     // Its later closed notification must not collapse the new menu's strip.
     delete menu_.data();
-    tabListGroup_ = {};
-    newTabMenuGroup_ = {};
+    tabListGroup_ = GroupId();
+    newTabMenuGroup_ = GroupId();
     auto* menu = new PopupMenu(manager_.interfaceTheme(), this);
     menu_ = menu;
     const QPointer<WindowManager> owner(&manager_);

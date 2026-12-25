@@ -421,7 +421,7 @@ void ScriptWorker::closeState() {
 
 void ScriptWorker::enqueue(ScriptJob job) {
     if (stale(job)) {
-        finishQueued(std::move(job), QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"));
+        finishQueued(job, QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"));
         return;
     }
     queue_.enqueue(std::move(job));
@@ -460,12 +460,12 @@ void ScriptWorker::pump() {
         return;
     ScriptJob job = queue_.dequeue();
     if (stale(job)) {
-        finishQueued(std::move(job), QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"));
+        finishQueued(job, QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"));
         schedulePump();
         return;
     }
     if (!ensureState()) {
-        finishQueued(std::move(job), initializationError_);
+        finishQueued(job, initializationError_);
         schedulePump();
         return;
     }
@@ -787,7 +787,7 @@ void ScriptWorker::disposeCoroutine(ActiveJob &job) {
 
 void ScriptWorker::finishJob(std::unique_ptr<ActiveJob> job, ScriptResult result) {
     disposeCoroutine(*job);
-    deliver(std::move(job->job), std::move(result));
+    deliver(job->job, std::move(result));
 }
 
 void ScriptWorker::finish(ScriptResult result) {
@@ -797,11 +797,11 @@ void ScriptWorker::finish(ScriptResult result) {
     finishJob(std::move(active_), std::move(result));
 }
 
-void ScriptWorker::finishQueued(ScriptJob job, const QString &error) {
-    deliver(std::move(job), failure(error));
+void ScriptWorker::finishQueued(const ScriptJob &job, const QString &error) {
+    deliver(job, failure(error));
 }
 
-void ScriptWorker::deliver(ScriptJob job, ScriptResult result) {
+void ScriptWorker::deliver(const ScriptJob &job, ScriptResult result) {
     quint64 outputBytes = 0;
     if (result.ok) {
         try {
@@ -852,7 +852,7 @@ void ScriptWorker::cancel() {
     while (!queue_.isEmpty()) {
         auto job = queue_.dequeue();
         if (stale(job))
-            finishQueued(std::move(job), cancelledMessage);
+            finishQueued(job, cancelledMessage);
         else
             retained.enqueue(std::move(job));
     }

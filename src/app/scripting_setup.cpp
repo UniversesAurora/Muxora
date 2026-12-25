@@ -28,9 +28,9 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
       services_(new AppScriptServices(manager, std::move(notify), this)), saveTimer_(new QTimer(this)) {
     host_->setModuleDirectory(QDir(preferences_.directory()).filePath(QStringLiteral("lua")));
     const QPointer<AppScriptServices> services(services_);
-    host_->setServiceHandler([services](QString method, QVariantList args, QVariantMap context) {
+    host_->setServiceHandler([services](const QString& method, QVariantList args, const QVariantMap& context) {
         return services
-                   ? services->invoke(std::move(method), std::move(args), std::move(context))
+                   ? services->invoke(method, std::move(args), context)
                    : lua_runtime::ScriptResult{false, {}, QCoreApplication::translate("Muxora", "Application services were closed")};
     });
     connect(services_, &AppScriptServices::eventPublished, host_,

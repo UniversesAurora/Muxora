@@ -18,10 +18,10 @@ void WindowManager::registerWindowCommands()
 {
     registerTabPresentationCommands(this);
     registerInterfaceAppearanceCommands(this);
-    auto add = [this](QString id, QString title, QString category, QKeySequence shortcut,
+    auto add = [this](QString id, QString title, QString category, const QKeySequence& shortcut,
                       std::function<bool(const CommandContext&)> handler,
                       std::function<bool(const CommandContext&)> enabled = {}, QString alternate = {}) {
-        d->commands.add({.id = std::move(id), .title = std::move(title), .category = std::move(category), .shortcut = std::move(shortcut),
+        d->commands.add({.id = std::move(id), .title = std::move(title), .category = std::move(category), .shortcut = shortcut,
                          .enabled = std::move(enabled), .execute = std::move(handler), .alternate = std::move(alternate)});
     };
     auto hasTab = [this](const CommandContext& c) { return d->model.tab(c.tab) != nullptr; };

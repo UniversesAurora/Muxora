@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <utility>
 #include <window_system/layout_model.hpp>
 
 #include <QSet>
@@ -14,7 +15,7 @@ LayoutTree leaf(GroupId group) {
     return std::make_shared<LayoutNode>(std::move(node));
 }
 
-LayoutTree copySkeleton(LayoutTree tree) {
+LayoutTree copySkeleton(const LayoutTree& tree) {
     if (!tree)
         return {};
     auto node = *tree;
@@ -24,7 +25,7 @@ LayoutTree copySkeleton(LayoutTree tree) {
     return std::make_shared<LayoutNode>(std::move(node));
 }
 
-void collect(LayoutTree tree, QVector<GroupId> &groups) {
+void collect(const LayoutTree& tree, QVector<GroupId> &groups) {
     if (!tree)
         return;
     if (tree->isLeaf()) {
@@ -35,7 +36,7 @@ void collect(LayoutTree tree, QVector<GroupId> &groups) {
     collect(tree->second, groups);
 }
 
-bool contains(LayoutTree tree, GroupId group) {
+bool contains(const LayoutTree& tree, GroupId group) {
     return tree && (tree->isLeaf() ? tree->itemId == group
                                    : contains(tree->first, group) || contains(tree->second, group));
 }
@@ -79,7 +80,7 @@ struct Ancestor {
     bool first;
 };
 
-bool pathTo(LayoutTree tree, GroupId group, QVector<Ancestor> &path) {
+bool pathTo(const LayoutTree& tree, GroupId group, QVector<Ancestor> &path) {
     if (!tree)
         return false;
     if (tree->isLeaf())
@@ -98,7 +99,7 @@ bool pathTo(LayoutTree tree, GroupId group, QVector<Ancestor> &path) {
 // The smallest surviving sibling ancestor preserves every edit inside that
 // live subtree. Only its missing sibling slot is reconstructed, never a saved
 // whole-side layout or another group's current split ratio.
-LayoutTree anchorFor(LayoutTree tree, const QSet<GroupId> &siblings) {
+LayoutTree anchorFor(const LayoutTree& tree, const QSet<GroupId> &siblings) {
     if (!tree)
         return {};
     if (tree->isLeaf())
@@ -115,7 +116,7 @@ struct LiveSplit {
 
 using LiveSplits = QHash<QSet<GroupId>, LiveSplit>;
 
-QSet<GroupId> indexLiveSplits(LayoutTree tree, LiveSplits &splits) {
+QSet<GroupId> indexLiveSplits(const LayoutTree& tree, LiveSplits &splits) {
     if (!tree)
         return {};
     if (tree->isLeaf())
@@ -155,7 +156,7 @@ QSet<GroupId> refreshLiveSplits(LayoutTree &remembered, const QSet<GroupId> &liv
     return groups;
 }
 
-bool insertRememberedSlot(LayoutTree &tree, LayoutTree remembered, GroupId group) {
+bool insertRememberedSlot(LayoutTree &tree, const LayoutTree& remembered, GroupId group) {
     if (contains(tree, group))
         return true;
     QVector<Ancestor> path;

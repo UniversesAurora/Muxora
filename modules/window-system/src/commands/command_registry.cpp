@@ -187,10 +187,10 @@ void CommandRegistry::setCatalogChangedHandler(std::function<void()> handler)
 {
     state_->catalogChanged = std::move(handler);
 }
-bool CommandRegistry::setShortcut(const QString& id, QKeySequence shortcut)
+bool CommandRegistry::setShortcut(const QString& id, const QKeySequence& shortcut)
 {
     QVector<CommandBinding> replacement;
-    if (!shortcut.isEmpty()) replacement.append({std::move(shortcut), {}});
+    if (!shortcut.isEmpty()) replacement.append({shortcut, {}});
     return setBindings(id, std::move(replacement));
 }
 bool CommandRegistry::setBindings(const QString& id, QVector<CommandBinding> bindings)

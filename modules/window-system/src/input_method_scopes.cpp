@@ -27,7 +27,7 @@ InputMethodScopes::InputMethodScopes(std::unique_ptr<InputMethodBackend> backend
 
 void InputMethodScopes::reset()
 {
-    states_.clear(); active_ = {}; focus_.clear(); modelState_ = 0;
+    states_.clear(); active_ = QUuid(); focus_.clear(); modelState_ = 0;
 }
 
 void InputMethodScopes::setScope(InputMethodScope scope)
@@ -75,7 +75,7 @@ void InputMethodScopes::synchronize(const LayoutModel& model)
         if (!live.contains(it.key())) it = states_.erase(it); else ++it;
     // Keep the previous identity until focus reaches the destination, even
     // when it was deleted. The surviving destination must still be restored.
-    if (live.isEmpty()) { active_ = {}; focus_.clear(); }
+    if (live.isEmpty()) { active_ = QUuid(); focus_.clear(); }
 }
 
 void InputMethodScopes::focus(const LayoutModel& model, PaneId pane, QWindow* window)

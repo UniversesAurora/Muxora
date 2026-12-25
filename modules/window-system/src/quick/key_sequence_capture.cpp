@@ -41,7 +41,7 @@ void KeySequenceCapture::keyPressEvent(QKeyEvent* event)
     if (result == KeyRecording::Result::Ignored) return;
     if (result == KeyRecording::Result::Recorded) pause_.start(KeyRecording::pauseMs, this);
     if (sequence != sequence_) {
-        sequence_ = sequence;
+        sequence_ = std::move(sequence);
         emit sequenceChanged();
     }
     emit edited();

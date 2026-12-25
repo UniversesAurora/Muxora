@@ -144,7 +144,7 @@ RemoteEdits::~RemoteEdits()
     }
 }
 
-quint64 RemoteEdits::open(std::shared_ptr<FilePlace> place, FilePath file)
+quint64 RemoteEdits::open(const std::shared_ptr<FilePlace>& place, FilePath file)
 {
     for (auto& [key, edit] : edits_) {
         if (edit.place->id() != place->id() || edit.status.remote != file)

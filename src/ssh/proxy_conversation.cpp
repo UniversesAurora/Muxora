@@ -162,7 +162,7 @@ QByteArray ProxyConversation::takeHttp(QByteArray& input)
             return http("400 Bad Request");
     } else {
         constexpr QByteArrayView scheme("http://");
-        const QByteArray address = request.at(1);
+        const QByteArray& address = request.at(1);
         if (address.first(std::min(scheme.size(), address.size())).toLower() != scheme)
             return http("400 Bad Request");
         const auto isPath = [](char c) { return c == '/' || c == '?'; };

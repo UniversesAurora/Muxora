@@ -270,7 +270,7 @@ void editSession(WindowManager& windows, SessionCatalog& catalog, const Session&
         return problem;
     };
     request.acceptable = complete;
-    request.note = [](const QVariantMap& values) {
+    request.note = [](const QVariantMap& values) -> QString {
         switch (kindOf(values)) {
         case Ssh: return QCoreApplication::translate("Muxora", "What you leave empty comes from the OpenSSH configuration, or else is as usual.");
         case Telnet: return QCoreApplication::translate("Muxora", "Without a port it is %1.").arg(TelnetTarget::usualPort);

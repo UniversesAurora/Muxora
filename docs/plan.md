@@ -18,7 +18,7 @@
 按顺序：
 
 1. 终端其余功能：7.9 和 [功能对照 §1](plan/feature-parity.md#1-终端) 里还没有的，7.11 补全的数据来源
-2. [5.1 的运行结果信号](plan/phase-5-lua-tools.md)；[6.3 → 6.6](plan/phase-6-engineering.md)
+2. [5.1 的运行结果信号](plan/phase-5-lua-tools.md)；[6.6](plan/phase-6-engineering.md)
 
 **等新界面再做**：2.2 → 2.9、[3.4、3.9](plan/phase-3-keybindings.md)、4.3、4.4、4.6、4.7、5.2 → 5.7、7.7 的面板、7.11 的弹出列表、阶段 8、9.2 → 9.4。没列到的（6.7、6.8、9.5 → 9.7）排在它们依赖的步骤之后。
 
@@ -45,7 +45,7 @@
 - 全部后台测试一起跑时，`view-state` 的 `invalidPanelSizeArgumentsAreAtomic(too-large)` 超时过一次，它平时只要几毫秒，里面也没有等待。加压反复跑没重现，原因不明。
 - 高对比度主题下，没有焦点的卡片在圆角处的边线略细。
 - 5.2 内置编辑器的方案和现状冲突：Scintilla 的 Qt 控件 `ScintillaEditBase` 是 `QWidget`，而程序已经不链接 Qt Widgets。开工前重选做法，并改 [编辑器设计](design/text-editor-design.md)。
-- 从没验证过：多块不同缩放的屏幕、ASan 和长时间运行、Windows 10。
+- 从没验证过：多块不同缩放的屏幕、长时间运行、Windows 10。
 
 ## 步骤的共同要求
 

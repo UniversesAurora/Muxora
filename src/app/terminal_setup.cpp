@@ -506,7 +506,7 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 }
 
 TerminalPane* TerminalSetup::createPane(terminal_core::Options options, TerminalSession::Connect connectTo, PaneId pane,
-                                        std::function<Description()> describe)
+                                        const std::function<Description()>& describe)
 {
     options.imageBytes = 320'000'000; // As kitty and Ghostty.
     (void)prepareFont(TerminalPane::usualFont()); // The pane measures it before the settings apply.

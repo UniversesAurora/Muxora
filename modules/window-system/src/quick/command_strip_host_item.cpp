@@ -591,7 +591,7 @@ void CommandStripHostItem::insertDraggedStrip(int row, QPoint position)
     for (int item = 0; item < entries.size(); ++item) {
         const auto* strip = strips_.value(entries.at(item)).data();
         if (!strip || !visible(entries.at(item))) continue;
-        if (position.x() < strip->x() + strip->minimumWidth() / 2) break;
+        if (position.x() < strip->x() + strip->minimumWidth() / 2.0) break;
         index = item + 1;
         if (position.x() < strip->x() + strip->width()) break;
     }

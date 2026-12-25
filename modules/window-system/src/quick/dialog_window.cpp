@@ -240,10 +240,10 @@ QuickDialogs::~QuickDialogs()
     for (const auto& dialog : dialogs) if (dialog) dialog->abandon();
 }
 
-void QuickDialogs::open(quint64 id, WindowId window, const DialogRequest& request, std::function<void()> finished)
+void QuickDialogs::open(quint64 id, WindowId window, DialogRequest request, std::function<void()> finished)
 {
     dialogs_.removeIf([](const auto& dialog) { return dialog->isNull(); });
-    auto* dialog = new DialogWindow(windows_(window), request, std::move(finished), owner_);
+    auto* dialog = new DialogWindow(windows_(window), std::move(request), std::move(finished), owner_);
     dialogs_.insert(id, dialog);
     dialog->show();
 }

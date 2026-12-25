@@ -1,0 +1,8 @@
+BasedOnStyle: InheritParentConfig
+AccessModifierOffset: -2
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+BreakBeforeBinaryOperators: None
+BreakBeforeBraces: Attach
+PointerAlignment: Right

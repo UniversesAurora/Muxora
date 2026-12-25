@@ -93,7 +93,7 @@ class QuickDialogs final : public DialogPresenter {
 public:
     QuickDialogs(QObject* owner, std::function<QWindow*(WindowId)> windows);
     ~QuickDialogs() override;
-    void open(quint64 id, WindowId window, const DialogRequest& request, std::function<void()> finished) override;
+    void open(quint64 id, WindowId window, DialogRequest request, std::function<void()> finished) override;
     void close(quint64 id) override;
     void raise(quint64 id) override;
 

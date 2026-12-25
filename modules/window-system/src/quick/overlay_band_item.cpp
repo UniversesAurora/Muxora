@@ -65,7 +65,7 @@ void OverlayBandItem::prepareImage()
     shade.setColorAt(1, clear);
     QPainter painter(&image);
     painter.fillRect(image.rect(), shade);
-    prepared_->image = image;
+    prepared_->image = std::move(image);
     prepared_->resourceRevision = ++resourceRevision_;
     update();
 }

@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
+    # Asan finds reads and writes outside of memory and after it was freed.
+    [ValidateSet('Debug', 'Release', 'Asan')][string]$Configuration = 'Debug',
     [string]$QtRoot,
     # Only this target, for example muxora_lupdate. Not with cmake directly:
     # outside the environment prepared here it may record the compiler's
@@ -40,10 +41,10 @@ try {
     $taskUserPresets = @{
         version = 6
         configurePresets = @(
-            @{ name = 'dev-debug'; inherits = 'debug'; cacheVariables = @{
-                CMAKE_PREFIX_PATH = $taskPrefixPath; CMAKE_CXX_COMPILER = $taskCompiler; CMAKE_MAKE_PROGRAM = $taskNinja } },
-            @{ name = 'dev-release'; inherits = 'release'; cacheVariables = @{
-                CMAKE_PREFIX_PATH = $taskPrefixPath; CMAKE_CXX_COMPILER = $taskCompiler; CMAKE_MAKE_PROGRAM = $taskNinja } }
+            foreach ($taskName in 'debug', 'release', 'asan') {
+                @{ name = "dev-$taskName"; inherits = $taskName; cacheVariables = @{
+                    CMAKE_PREFIX_PATH = $taskPrefixPath; CMAKE_CXX_COMPILER = $taskCompiler; CMAKE_MAKE_PROGRAM = $taskNinja } }
+            }
         )
     }
     $taskUserPresets | ConvertTo-Json -Depth 8 |

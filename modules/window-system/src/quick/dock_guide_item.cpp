@@ -84,7 +84,8 @@ void DockGuideItem::setTarget(const DropTarget& target, int count, bool whole)
     TabStripLabelStyle style;
     style.palette.text = Qt::white;
     caption_->setLabel(presentation, style, TabTextRole::Literal);
-    caption_->setPosition(QPointF(label.left() + (label.width() - natural) / 2, label.top()));
+    const int left = label.left() + (label.width() - natural) / 2;
+    caption_->setPosition(QPointF(left, label.top()));
     caption_->setVisible(true);
 }
 

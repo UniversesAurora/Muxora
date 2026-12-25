@@ -117,7 +117,7 @@ void FileBrowser::up(int levels)
     if (to == folder_)
         return;
     open(to);
-    selectNext_ = from;
+    selectNext_ = std::move(from);
 }
 
 QStringList FileBrowser::names() const

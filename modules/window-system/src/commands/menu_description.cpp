@@ -201,7 +201,7 @@ void appendTabColors(Nodes& nodes, WindowManager* manager, const CommandContext&
         node.menuId = QStringLiteral("TabColorChoices");
         node.menuTitle = QCoreApplication::translate("WindowSystem", "Set tab color");
         const auto* tab = manager->model().tab(context.tab);
-        const auto add = [&node, tab](QString title, QString id) {
+        const auto add = [&node, tab](QString title, const QString& id) {
             Node choice;
             choice.kind = Node::Kind::TabColor;
             choice.id = id;

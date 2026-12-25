@@ -55,7 +55,7 @@ bool parseCommandSteps(const QVariantMap& args, QVector<CommandStep>& steps, QSt
 {
     QString reason;
     if (parse(args, steps, 0, reason)) return true;
-    if (problem) *problem = reason;
+    if (problem) *problem = std::move(reason);
     return false;
 }
 

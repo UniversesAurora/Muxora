@@ -78,7 +78,7 @@ LayoutTree replaceRatio(LayoutTree tree, QUuid nodeId, double ratio, bool& found
     return std::make_shared<LayoutNode>(std::move(node));
 }
 
-void collect(LayoutTree tree, QVector<QUuid>& items)
+void collect(const LayoutTree& tree, QVector<QUuid>& items)
 {
     if (!tree) return;
     if (tree->isLeaf()) items.append(tree->itemId);
@@ -88,7 +88,7 @@ void collect(LayoutTree tree, QVector<QUuid>& items)
     }
 }
 
-LayoutTree findLeaf(LayoutTree tree, QUuid itemId)
+LayoutTree findLeaf(const LayoutTree& tree, QUuid itemId)
 {
     if (!tree) return {};
     if (tree->isLeaf()) return tree->itemId == itemId ? tree : LayoutTree{};
@@ -114,7 +114,7 @@ LayoutTree swapLeafItems(LayoutTree tree, QUuid firstId, QUuid secondId)
 }
 
 QString uuidText(QUuid id) { return id.toString(QUuid::WithoutBraces); }
-QJsonValue treeJson(LayoutTree tree)
+QJsonValue treeJson(const LayoutTree& tree)
 {
     if (!tree) return QJsonValue(QJsonValue::Null);
     QJsonObject result{{"id", uuidText(tree->id)}};
@@ -686,7 +686,7 @@ void LayoutModel::normalizeFoldersUnchecked()
         // keeps its longest (the first among equals); the others leave it.
         for (int index = 0; index < group.tabs.size(); ++index) {
             auto& tab = tabs_[group.tabs.at(index)];
-            if (group.location == GroupLocation::AutoHide || index < group.stickyTabs || !known.contains(tab.folder)) tab.folder = {};
+            if (group.location == GroupLocation::AutoHide || index < group.stickyTabs || !known.contains(tab.folder)) tab.folder = FolderId();
         }
         QHash<FolderId, QPair<int, int>> kept; // start, length
         for (int index = 0; index < group.tabs.size();) {
@@ -701,7 +701,7 @@ void LayoutModel::normalizeFoldersUnchecked()
             auto& tab = tabs_[group.tabs.at(index)];
             if (tab.folder.isNull()) continue;
             const auto run = kept.value(tab.folder);
-            if (index < run.first || index >= run.first + run.second) tab.folder = {};
+            if (index < run.first || index >= run.first + run.second) tab.folder = FolderId();
             else seen.insert(tab.folder);
         }
         group.folders.erase(std::remove_if(group.folders.begin(), group.folders.end(),
@@ -796,7 +796,7 @@ OperationResult LayoutModel::removeTabFromFolder(TabId tabId)
         int end = -1;
         for (int index = 0; index < group.tabs.size(); ++index) if (model.tabs_[group.tabs.at(index)].folder == folderId) end = index;
         group.tabs.insert(end < 0 ? group.tabs.size() : end + 1, tabId);
-        model.tabs_[tabId].folder = {};
+        model.tabs_[tabId].folder = FolderId();
         return success();
     });
 }
@@ -816,7 +816,7 @@ OperationResult LayoutModel::ungroupFolder(FolderId folderId)
     const auto groupId = groupForFolder(folderId);
     if (groupId.isNull()) return failure(QCoreApplication::translate("WindowSystem", "Unknown tab folder."));
     return transact([&](LayoutModel& model) {
-        for (const auto id : model.groups_[groupId].tabs) if (model.tabs_[id].folder == folderId) model.tabs_[id].folder = {};
+        for (const auto id : model.groups_[groupId].tabs) if (model.tabs_[id].folder == folderId) model.tabs_[id].folder = FolderId();
         return success();
     });
 }
@@ -1040,7 +1040,7 @@ OperationResult LayoutModel::moveTabUnchecked(TabId tabId, GroupId targetGroup,
         const auto before = at > target.stickyTabs ? folderOfTab(target.tabs.at(at - 1)) : FolderId{};
         const auto after = at + 1 < target.tabs.size() ? folderOfTab(target.tabs.at(at + 1)) : FolderId{};
         if (!before.isNull() && before == after) folder = before;
-        else if (folder != before && folder != after) folder = {};
+        else if (folder != before && folder != after) folder = FolderId();
     }
     target.activeTab = tabId;
     windows_[targetWindow].activeGroup = destinationId;
@@ -1902,7 +1902,7 @@ OperationResult LayoutModel::validate() const
     QSet<PaneId> placedPanes;
     int nodeCount = 0;
     std::function<OperationResult(LayoutTree, int, const std::function<OperationResult(QUuid)>&)> walk;
-    walk = [&](LayoutTree tree, int depth, const auto& visit) -> OperationResult {
+    walk = [&](const LayoutTree& tree, int depth, const auto& visit) -> OperationResult {
         if (!tree) return success();
         if (depth > maximumTreeDepth || ++nodeCount > maximumRecords || tree->id.isNull()
             || treeIds.contains(tree->id) || objectIds.contains(tree->id) || dormantGroupIds.contains(tree->id))
@@ -2151,11 +2151,11 @@ OperationResult LayoutModel::fromJson(const QJsonObject& json)
         } else if (record.edge == Edge::Top || record.edge == Edge::Bottom) record.edgeExtent = 170;
         if (object.contains("tabStripWidth")) {
             const auto width = object.value("tabStripWidth");
-            const double value = width.toDouble();
-            if (!width.isDouble() || std::floor(value) != value
-                || (value != 0 && (value < minimumVerticalTabWidth || value > maximumVerticalTabWidth)))
+            const double pixels = width.toDouble();
+            if (!width.isDouble() || std::floor(pixels) != pixels
+                || (pixels != 0 && (pixels < minimumVerticalTabWidth || pixels > maximumVerticalTabWidth)))
                 return failure(QCoreApplication::translate("WindowSystem", "A vertical tab bar width must be 0 or an integer from 67 to 480."));
-            record.tabStripWidth = int(value);
+            record.tabStripWidth = int(pixels);
         }
         if (object.contains("name")) {
             const auto name = object.value("name");
@@ -2166,11 +2166,11 @@ OperationResult LayoutModel::fromJson(const QJsonObject& json)
         if (object.contains("folders")) {
             if (!object.value("folders").isArray())
                 return failure(QCoreApplication::translate("WindowSystem", "A group's tab folders must be a list."));
-            for (const auto& value : object.value("folders").toArray()) {
-                const auto entry = value.toObject();
+            for (const auto& folderValue : object.value("folders").toArray()) {
+                const auto entry = folderValue.toObject();
                 TabFolderRecord folder;
                 folder.id = reader.id(entry, "id");
-                if (!value.isObject() || !entry.value("name").isString() || !entry.value("colorId").isString()
+                if (!folderValue.isObject() || !entry.value("name").isString() || !entry.value("colorId").isString()
                     || !entry.value("collapsed").isBool() || entry.value("name").toString().size() > 256)
                     return failure(QCoreApplication::translate("WindowSystem", "A tab folder needs an ID, a name, a color and a collapsed flag."));
                 folder.name = entry.value("name").toString(); folder.colorId = entry.value("colorId").toString();

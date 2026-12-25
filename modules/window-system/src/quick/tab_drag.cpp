@@ -67,7 +67,7 @@ TabDrag::~TabDrag() { if (active_) stop(); }
 void TabDrag::beginTab(WindowId window, GroupId group, TabId tab, const DragStart& start)
 {
     if (active_ || !manager_.model().tab(tab)) return;
-    tab_ = tab; folder_ = {};
+    tab_ = tab; folder_ = FolderId();
     sticky_ = manager_.isTabSticky(tab);
     begin(window, group, start);
 }
@@ -77,10 +77,10 @@ void TabDrag::beginRailTab(WindowId window, Edge edge, TabId tab, const DragStar
     auto* surface = surfaces_(window);
     auto* rail = surface ? surface->rail(edge) : nullptr;
     if (active_ || !rail || !manager_.model().tab(tab)) return;
-    tab_ = tab; folder_ = {}; sticky_ = false;
+    tab_ = tab; folder_ = FolderId(); sticky_ = false;
     sourceWindow_ = window; sourceGroup_ = manager_.model().groupForTab(tab); sourceRail_ = edge;
     sourceIndex_ = int(manager_.model().autoHiddenTabs(window, edge).indexOf(tab));
-    detached_ = false; movingWindow_ = {}; moving_ = nullptr;
+    detached_ = false; movingWindow_ = WindowId(); moving_ = nullptr;
     grab_ = start.anchor;
     rail->setDraggedTab(tab);
     // Its own place stays open; otherwise the next button would slide into it
@@ -92,7 +92,7 @@ void TabDrag::beginRailTab(WindowId window, Edge edge, TabId tab, const DragStar
 void TabDrag::beginFolder(WindowId window, GroupId group, FolderId folder, const DragStart& start)
 {
     if (active_ || !manager_.model().folder(folder)) return;
-    tab_ = {}; folder_ = folder;
+    tab_ = TabId(); folder_ = folder;
     sticky_ = false;
     begin(window, group, start);
 }
@@ -106,7 +106,7 @@ void TabDrag::begin(WindowId window, GroupId group, const DragStart& start)
     // A folder's place is its first tab's.
     const auto first = tab_.isNull() ? manager_.model().folderTabs(folder_).value(0) : tab_;
     sourceIndex_ = int(manager_.model().group(group)->tabs.indexOf(first));
-    detached_ = false; movingWindow_ = {}; moving_ = nullptr;
+    detached_ = false; movingWindow_ = WindowId(); moving_ = nullptr;
     grab_ = start.anchor;
     if (!grab_.sourceSize.isValid())
         grab_ = folder_.isNull() ? view->tabGrabAnchor(tab_, start.pressGlobal) : view->folderGrabAnchor(folder_, start.pressGlobal);
@@ -122,8 +122,8 @@ void TabDrag::beginWindow(WindowId window, QPoint pressGlobal)
     auto* surface = surfaces_(window);
     auto* quickWindow = surface ? surface->window() : nullptr;
     if (active_ || !record || record->kind != WindowKind::Floating || !quickWindow) return;
-    tab_ = {}; folder_ = {}; sticky_ = false;
-    sourceWindow_ = window; sourceGroup_ = {}; sourceIndex_ = -1; sourceRail_.reset();
+    tab_ = TabId(); folder_ = FolderId(); sticky_ = false;
+    sourceWindow_ = window; sourceGroup_ = GroupId(); sourceIndex_ = -1; sourceRail_.reset();
     detached_ = true; movingWindow_ = window; moving_ = quickWindow;
     grab_ = {};
     originalPosition_ = quickWindow->position();
@@ -317,7 +317,7 @@ void TabDrag::stop(bool restoreCarrier)
     if (std::exchange(systemMoving_, false)) ReleaseCapture();
 #endif
     revealTimer_.stop();
-    revealCandidate_ = revealedWindow_ = {};
+    revealCandidate_ = revealedWindow_ = WindowId();
     contentPicture_ = carriedPicture_ = {};
     ++pictureRequest_;
     qApp->removeNativeEventFilter(this);
@@ -329,7 +329,7 @@ void TabDrag::stop(bool restoreCarrier)
             surface->clearDragHover(QCursor::pos());
         }
     if (moving_) moving_->setMouseGrabEnabled(false);
-    forcedWindow_ = {};
+    forcedWindow_ = WindowId();
     // An open window list closes and then deletes itself.
     if (chooser_) chooser_->dismiss();
     // A window dropped into a strip stays hidden until it closes.

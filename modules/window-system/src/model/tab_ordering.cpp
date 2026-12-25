@@ -13,7 +13,7 @@ LayoutTree groupLeaf(QUuid item)
     LayoutNode node; node.id = QUuid::createUuid(); node.itemId = item;
     return std::make_shared<LayoutNode>(std::move(node));
 }
-LayoutTree replaceGroup(LayoutTree tree, GroupId item, const LayoutTree& replacement)
+LayoutTree replaceGroup(const LayoutTree& tree, GroupId item, const LayoutTree& replacement)
 {
     if (!tree) return {};
     if (tree->isLeaf()) return tree->itemId == item ? replacement : tree;

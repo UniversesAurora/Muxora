@@ -2,6 +2,7 @@
 #include "status_bar_item.hpp"
 #include "tab_label_text_item.hpp"
 #include "tool_tip.hpp"
+#include <ranges>
 #include <window_system/ui_scale.hpp>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
@@ -193,7 +194,7 @@ void StatusBarItem::relayout()
         right -= width + spacing;
     };
     if (shown(workspace_)) place(workspace_, std::min(workspace_->naturalWidth(), uiPixels(320)));
-    for (auto it = custom_.crbegin(); it != custom_.crend(); ++it) if (auto* entry = it->data()) {
+    for (const auto& it : std::views::reverse(custom_)) if (auto* entry = it.data()) {
         const bool entryShown = shown(entry);
         entry->setVisible(entryShown);
         if (entryShown) place(entry, entry->naturalWidth());

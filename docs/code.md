@@ -130,6 +130,18 @@
 - CMake 用 target 级的 include 和选项，供应方 include 用 `PRIVATE`。
 - 构建和测试只经 CMake／CTest。与平台无关的工具用 Python 3 标准库，只在 Windows 上做的事用 PowerShell 7。
 
+## 格式和静态检查
+
+用 LLVM 自带的命令，`bin` 目录要在 `PATH` 里。
+
+```powershell
+git clang-format --force --extensions cpp,hpp HEAD     # 只整理这次改过的行
+python "$(Split-Path (Get-Command clang-tidy).Source)/run-clang-tidy" -quiet -hide-progress -p out/build/dev-debug '^(?!.*(out|tests|third_party|benchmarks)[\\/]).*(modules|src)[\\/].*\.cpp$'     # 先构建 Debug
+```
+
+- 格式规则照现有代码定（`.clang-format`），不重排没改到的代码；Lua 的两个模块写法不同，各有一份。它把一行里并列的几个短语句拆开时，按读起来清楚的来，不必照它。
+- `.clang-tidy` 只留常常说对的检查，现在一条告警都没有；出现新的就改代码，确实说错了再把那一项关掉并写明原因。它用 clang 解析，所以也会指出 MSVC 接受而 clang 编不过的写法。自动修复（`-fix`）要逐行看过：它看不出引用的东西随后会被删掉。
+
 ## 依赖
 
 - 一直用官方最新的正式发布版，不用测试版；看到有新的就升级，不等包管理器跟上。确实和别的依赖不兼容时留在能用的最新版，把原因记进 [已知问题](plan.md#已知问题)。

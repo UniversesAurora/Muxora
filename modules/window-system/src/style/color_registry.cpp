@@ -45,7 +45,7 @@ ColorId ColorRegistry::registerColor(QString id, const ColorDefaults& defaults, 
     const int index = int(state_->entries.size());
     state_->byId.insert(id, index);
     state_->entries.append(State::Entry{std::move(id), std::move(description),
-                                        {std::move(*light), std::move(*dark), std::move(*hcDark), std::move(*hcLight)}});
+                                        {*light, *dark, *hcDark, *hcLight}});
     return ColorId(index);
 }
 

@@ -17,7 +17,7 @@ class AppScriptServices final : public QObject {
   public:
     explicit AppScriptServices(window_system::WindowManager *manager, ShowNotification notify = {}, QObject *parent = nullptr);
     ~AppScriptServices() override;
-    lua_runtime::ScriptResult invoke(QString method, QVariantList args, QVariantMap context);
+    lua_runtime::ScriptResult invoke(const QString& method, QVariantList args, const QVariantMap& context);
     void reset();
     [[nodiscard]] int pendingLaunchCount() const;
   signals:

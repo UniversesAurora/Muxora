@@ -54,7 +54,7 @@ TerminalAttention::TerminalAttention(WindowManager& windows, QuickWorkspace& wor
     connect(&windows_, &WindowManager::layoutChanged, this, &TerminalAttention::countThem); // Panes go.
 }
 
-void TerminalAttention::follow(TerminalPane* terminal, PaneId pane, std::function<Bell()> bell)
+void TerminalAttention::follow(TerminalPane* terminal, PaneId pane, const std::function<Bell()>& bell)
 {
     TerminalSession* session = &terminal->session();
     connect(session, &QObject::destroyed, this, [pane] { removeSystemNotification(pane); });

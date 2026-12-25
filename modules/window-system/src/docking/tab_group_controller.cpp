@@ -177,7 +177,7 @@ void TabGroupController::setAppearance(const TabAppearance& appearance, bool pin
             anchor = Anchor{leading, strip_.contentTabRect(leading).left() - offset - inset, false};
         }
     }
-    appearance_ = next; pinned_ = pinned;
+    appearance_ = std::move(next); pinned_ = pinned;
     strip_.setAppearance(appearance_, placement);
     (void)place();
     changes_.layout = true;
@@ -337,7 +337,7 @@ void TabGroupController::restoreViewportState(TabViewportState state)
     if (strip_.collapsible() && state.rowsExpanded) strip_.setExpanded(*state.rowsExpanded, false, false);
     pendingScrollOffset_.reset();
     if (resizeStart_) resizeStart_ = state;
-    pendingViewportState_ = std::move(state);
+    pendingViewportState_ = state;
     applyPendingViewportState();
     queueViewportReflow();
 }

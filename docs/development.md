@@ -28,7 +28,7 @@ pwsh tools/build.ps1 -Configuration Debug -Run
 
 | 参数 | 作用 |
 | --- | --- |
-| `-Configuration Debug` / `Release` | 构建类型，产物在 `out/build/dev-debug`、`out/build/dev-release` |
+| `-Configuration Debug` / `Release` / `Asan` | 构建类型，产物在 `out/build/dev-debug`、`out/build/dev-release`、`out/build/dev-asan`。`Asan` 在读写越界、用了已释放的内存时当场停下并说明在哪，查不出泄漏；怀疑这类问题时，和测试一起跑 |
 | `-QtRoot <path>` | 指定 Qt 套件 |
 | `-Test`、`-TestLabel <正则>`、`-TestName <正则>` | 构建后跑测试；只跑某一层；只跑某几个套件，见 [测试](testing.md#怎么跑) |
 | `-Run`、`-RunArguments <参数>` | 构建后启动并传参数。构建目录里的程序不带 Qt 运行库，要经 `-Run` 启动 |

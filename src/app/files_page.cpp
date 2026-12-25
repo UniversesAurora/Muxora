@@ -131,7 +131,7 @@ void FilesPage::setPlace(int side, const QString& id, const FilePath& folder)
     if (!place)
         return;
     if (side == 0 && id != left()->placeId())
-        follows_ = {}; // That is another computer's terminal now.
+        follows_ = window_system::PaneId(); // That is another computer's terminal now.
     sides_[size_t(side)]->setPlace(std::move(place), folder);
 }
 
@@ -509,7 +509,7 @@ void FilesPage::toggleOther()
     if (right()) {
         if (active_ == 1) {
             std::swap(sides_[0], sides_[1]); // The one the user works with stays.
-            follows_ = {}; // That was the other one.
+            follows_ = window_system::PaneId(); // That was the other one.
         }
         setActive(0);
         const auto gone = std::exchange(sides_[1], nullptr);

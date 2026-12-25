@@ -482,7 +482,7 @@ private:
     void syncVisibilityKind(WindowId window);
     void reconcileWindowViewState(WindowId window);
     void leaveFocusScopeFor(TabId tab, PaneId pane);
-    bool executeResolved(const QString& commandId, CommandContext context, bool requireGroup = false);
+    bool executeResolved(const QString& commandId, const CommandContext& context, bool requireGroup = false);
     bool validCommandContext(const CommandContext& context) const;
 };
 
