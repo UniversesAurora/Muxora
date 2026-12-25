@@ -2,11 +2,13 @@
 // The cases that need the real pointer, gathered here because they run on the
 // user's desktop: hover tips ask Windows where the pointer is, and a window
 // dragged by its title or torn out of a strip moves in the system's modal
-// loop, which follows only the real pointer. Anything a message can drive belongs in the
+// loop, which follows only the real pointer. Glass is here as well: only the
+// user's screen, when it is on, has a picture for it. Anything a message can drive belongs in the
 // other suites, see native_input.hpp.
 #include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
+#include "quick/popup_menu.hpp"
 #include "quick/tab_bar_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include <window_system/quick_workspace.hpp>
@@ -240,6 +242,37 @@ private slots:
         pointer(view, bar->mapToGlobal(QPointF(bar->controller().titleRect(1).center())).toPoint());
         QTRY_COMPARE(shownTip(), QStringLiteral("Renamed tab"));
     }
+    // The time the menu waits for the picture of the screen used to run on
+    // after the picture had come, and then took it away again.
+    void theGlassOfAMenuStays()
+    {
+        QQuickWindow window;
+        window.setGeometry(QRect(window.screen()->availableGeometry().topLeft() + QPoint(100, 100), QSize(600, 400)));
+        window.show();
+        QVERIFY(activateOnTop(&window));
+        quick::PopupMenu menu(defaultTheme());
+        MenuItemDescription row;
+        row.id = QStringLiteral("row"); row.action.title = row.id;
+        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {row}));
+        const auto picture = [&]() -> QString {
+            for (auto* candidate : QGuiApplication::topLevelWindows()) {
+                auto* view = qobject_cast<QQuickWindow*>(candidate);
+                if (!view || view == &window || !view->isVisible()) continue;
+                QList<QQuickItem*> items{view->contentItem()};
+                while (!items.isEmpty()) {
+                    auto* item = items.takeFirst();
+                    if (item->inherits("glass_ui::BehindWindow")) return item->property("picture").toString();
+                    items += item->childItems();
+                }
+            }
+            return {};
+        };
+        QTRY_COMPARE(picture(), QStringLiteral("Present"));
+        // Longer than it waits; that nothing happens can only be waited for.
+        QTest::qWait(500);
+        QCOMPARE(picture(), QStringLiteral("Present"));
+    }
+
     void aWindowDraggedByItsTitleDropsIntoAStrip()
     {
         WindowManager manager;

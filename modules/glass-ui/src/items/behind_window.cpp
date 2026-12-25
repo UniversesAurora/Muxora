@@ -95,6 +95,8 @@ void BehindWindow::endCapture()
 
 void BehindWindow::setPicture(Picture picture)
 {
+    if (picture != Awaited)
+        patience_.stop();
     if (std::exchange(picture_, picture) == picture)
         return;
     emit pictureChanged();
