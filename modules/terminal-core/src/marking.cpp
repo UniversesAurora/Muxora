@@ -1,5 +1,6 @@
 #include "marking.hpp"
 
+#include "line_reader.hpp"
 #include "selection.hpp"
 
 #include <algorithm>
@@ -42,12 +43,13 @@ void Marking::readSize()
         --lastRow_;
 }
 
-const std::vector<Marking::Kind>& Marking::kinds(qint64 row)
+void Marking::read(qint64 row)
 {
     if (row == readRow_)
-        return kinds_;
+        return;
     readRow_ = row;
     kinds_.assign(size_t(columns_), Kind::Blank);
+    characters_.assign(size_t(columns_), 0);
     GhosttyGridRef ref = cellAt(terminal_, 0, row);
     for (int column = 0; column < columns_; ++column) {
         ref.x = uint16_t(column);
@@ -59,12 +61,24 @@ const std::vector<Marking::Kind>& Marking::kinds(qint64 row)
         uint32_t character = 0;
         ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
         ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CODEPOINT, &character);
+        characters_[size_t(column)] = char32_t(character);
         if (wide == GHOSTTY_CELL_WIDE_SPACER_TAIL || wide == GHOSTTY_CELL_WIDE_SPACER_HEAD)
             kinds_[size_t(column)] = Kind::Filler;
         else if (blanks.find(char32_t(character)) == blanks.npos)
             kinds_[size_t(column)] = wordSeparators.find(char32_t(character)) == wordSeparators.npos ? Kind::Word : Kind::Separator;
     }
+}
+
+const std::vector<Marking::Kind>& Marking::kinds(qint64 row)
+{
+    read(row);
     return kinds_;
+}
+
+char32_t Marking::character(const Place& place)
+{
+    read(place.row);
+    return characters_[size_t(place.column)];
 }
 
 Marking::Kind Marking::kind(const Place& place, bool big)
@@ -184,6 +198,57 @@ Marking::Place Marking::wordBack(Place place, bool big)
     return place;
 }
 
+Marking::Place Marking::bracket(Place place)
+{
+    constexpr std::u32string_view brackets = U"()[]{}"; // Each next to its other one.
+    const Place start = place;
+    size_t found = brackets.find(character(place));
+    while (found == brackets.npos) {
+        const auto step = next(place);
+        if (!step || step->newLine)
+            return start;
+        place = step->place;
+        found = brackets.find(character(place));
+    }
+    const char32_t same = brackets[found], other = brackets[found ^ 1];
+    const bool on = found % 2 == 0;
+    int open = 1;
+    while (const auto step = on ? next(place) : previous(place)) {
+        place = step->place;
+        const char32_t here = character(place);
+        open += here == same ? 1 : here == other ? -1 : 0;
+        if (open == 0)
+            return place;
+    }
+    return start;
+}
+
+Marking::Place Marking::paragraph(Place place, bool on)
+{
+    const qint64 last = on ? lastRow_ : 0;
+    const int step = on ? 1 : -1;
+    qint64 row = place.row;
+    while (row != last && blank(row))
+        row += step;
+    while (row != last && !blank(row))
+        row += step;
+    return {row, on && !blank(row) ? lastText(row) : 0};
+}
+
+Marking::Place Marking::prompt(Place place, bool on)
+{
+    for (qint64 row = place.row + (on ? 1 : -1); row >= 0 && row <= lastRow_; row += on ? 1 : -1) {
+        const GhosttyGridRef cell = cellAt(terminal_, 0, row);
+        GhosttyRow data{};
+        GhosttyRowSemanticPrompt prompt = GHOSTTY_ROW_SEMANTIC_NONE;
+        ghostty_grid_ref_row(&cell, &data);
+        ghostty_row_get(data, GHOSTTY_ROW_DATA_SEMANTIC_PROMPT, &prompt);
+        if (prompt == GHOSTTY_ROW_SEMANTIC_PROMPT)
+            return {row, firstText(row)};
+    }
+    return place;
+}
+
 Marking::Place Marking::moved(Place place, MarkMotion motion)
 {
     const auto startOf = [this](qint64 row) { return Place{row, firstText(row)}; };
@@ -216,45 +281,109 @@ Marking::Place Marking::moved(Place place, MarkMotion motion)
         const qint64 row = lastRowOfLine(place.row);
         return {row, lastText(row)};
     }
+    case MarkMotion::Bracket: return bracket(place);
+    case MarkMotion::ParagraphBack: return paragraph(place, false);
+    case MarkMotion::ParagraphOn: return paragraph(place, true);
+    case MarkMotion::PromptBack: return prompt(place, false);
+    case MarkMotion::PromptOn: return prompt(place, true);
     case MarkMotion::ShownTop: return startOf(std::min(shownRow(terminal_), lastRow_));
     case MarkMotion::ShownMiddle: return startOf(std::min(shownRow(terminal_) + (rows_ - 1) / 2, lastRow_));
     case MarkMotion::ShownBottom: return startOf(std::min(shownRow(terminal_) + rows_ - 1, lastRow_));
     case MarkMotion::Top: return startOf(0);
     case MarkMotion::Bottom: return startOf(lastRow_);
-    case MarkMotion::HalfPageUp:
-    case MarkMotion::HalfPageDown:
-    case MarkMotion::PageUp:
-    case MarkMotion::PageDown: break; // By rows, in move().
+    default: break; // scrolled()
     }
     Q_UNREACHABLE_RETURN(place);
 }
 
+Marking::Place Marking::moved(Place place, MarkMotion motion, int count)
+{
+    for (; count > 0; --count) {
+        const Place before = std::exchange(place, moved(place, motion));
+        if (place == before)
+            break;
+    }
+    return place;
+}
+
+std::optional<Marking::Place> Marking::scrolled(Place place, MarkMotion motion, int count)
+{
+    using enum MarkMotion;
+    const qint64 top = shownRow(terminal_);
+    switch (motion) {
+    case HalfPageUp:
+    case HalfPageDown:
+    case PageUp:
+    case PageDown: {
+        // The place stays where it was in what is shown.
+        const bool half = motion == HalfPageUp || motion == HalfPageDown;
+        const bool up = motion == HalfPageUp || motion == PageUp;
+        const qint64 rows = qint64(half ? std::max(rows_ / 2, 1) : rows_) * count * (up ? -1 : 1);
+        scrollTo(top + rows);
+        return Place{std::clamp(place.row + rows, qint64(0), lastRow_), wantedColumn_};
+    }
+    case RowUp:
+    case RowDown: {
+        scrollTo(top + (motion == RowUp ? -count : count));
+        const qint64 shown = shownRow(terminal_);
+        const qint64 row = std::min(std::clamp(place.row, shown, shown + rows_ - 1), lastRow_);
+        return row == place.row ? place : Place{row, wantedColumn_};
+    }
+    case ToTop: scrollTo(place.row); return place;
+    case ToMiddle: scrollTo(place.row - (rows_ - 1) / 2); return place;
+    case ToBottom: scrollTo(place.row - rows_ + 1); return place;
+    default: return std::nullopt;
+    }
+}
+
 void Marking::move(MarkMotion motion, int count)
 {
-    const auto from = pointOf(mark_);
-    Q_ASSERT(from && count > 0); // check() sees to it.
+    Q_ASSERT(count > 0);
     readSize();
-    Place place{from->y, from->x};
-    const bool half = motion == MarkMotion::HalfPageUp || motion == MarkMotion::HalfPageDown;
-    const bool pageUp = motion == MarkMotion::PageUp || motion == MarkMotion::HalfPageUp;
-    const bool page = pageUp || motion == MarkMotion::PageDown || motion == MarkMotion::HalfPageDown;
-    if (page) {
-        // What is shown moves along, so the place stays where it was in there.
-        const qint64 rows = qint64(half ? std::max(rows_ / 2, 1) : rows_) * count * (pageUp ? -1 : 1);
-        scrollTo(shownRow(terminal_) + rows);
-        place = {std::clamp(place.row + rows, qint64(0), lastRow_), wantedColumn_};
-    } else {
-        for (int i = 0; i < count; ++i) {
-            const Place before = place;
-            place = moved(place, motion);
-            if (place == before)
-                break;
-        }
-    }
-    place.column = std::min(place.column, columns_ - 1);
-    if (!page && motion != MarkMotion::Up && motion != MarkMotion::Down)
+    Place place = placeNow();
+    if (const auto moved = scrolled(place, motion, count))
+        return go(*moved);
+    place = moved(place, motion, count);
+    if (motion != MarkMotion::Up && motion != MarkMotion::Down)
         wantedColumn_ = place.column;
-    put(snapped(place));
+    go(place);
+}
+
+bool Marking::move(const MarkCharacter& wanted, int count, bool again)
+{
+    readSize();
+    Place place = placeNow();
+    const auto step = [&](const Place& from) -> std::optional<Place> {
+        const auto step = wanted.forward ? next(from) : previous(from);
+        return step && !step->newLine ? std::optional(step->place) : std::nullopt;
+    };
+    if (wanted.before && again)
+        place = step(place).value_or(place);
+    Place before = place;
+    while (const auto here = step(place)) {
+        before = place;
+        place = *here;
+        if (character(place) != wanted.character || --count > 0)
+            continue;
+        if (wanted.before)
+            place = before;
+        wantedColumn_ = place.column;
+        go(place);
+        return true;
+    }
+    return false;
+}
+
+Marking::Place Marking::placeNow() const
+{
+    const auto place = pointOf(mark_);
+    Q_ASSERT(place); // check() sees to it.
+    return {place->y, place->x};
+}
+
+void Marking::go(const Place& place)
+{
+    put(snapped({place.row, std::min(place.column, columns_ - 1)}));
     show(place.row);
     apply();
 }
@@ -276,6 +405,88 @@ void Marking::select(MarkSelection selection)
     }
     selection_ = selection;
     readSize();
+    apply();
+}
+
+std::optional<std::pair<Marking::Place, Marking::Place>> Marking::wordAt(const Place& place, bool big)
+{
+    Place first = place, last = place;
+    const Kind word = kind(place, big);
+    if (word == Kind::Blank)
+        return std::nullopt;
+    for (auto step = previous(first); step && !step->newLine && kind(step->place, big) == word; step = previous(first))
+        first = step->place;
+    for (auto step = next(last); step && !step->newLine && kind(step->place, big) == word; step = next(last))
+        last = step->place;
+    return std::pair(first, last);
+}
+
+bool Marking::selectWord(bool big)
+{
+    readSize();
+    const auto word = wordAt(placeNow(), big);
+    if (!word)
+        return false;
+    selectBetween(word->first, word->second, MarkSelection::Characters);
+    show(word->second.row);
+    return true;
+}
+
+QString Marking::goToWord()
+{
+    readSize();
+    const auto word = wordAt(placeNow(), false);
+    if (!word)
+        return {};
+    const auto& [first, last] = *word;
+    wantedColumn_ = first.column;
+    go(first);
+    return textOf(terminal_, {cellAt(terminal_, first.column, first.row), cellAt(terminal_, last.column, last.row), false});
+}
+
+bool Marking::selectOver(MarkMotion motion, int count)
+{
+    using enum MarkMotion;
+    readSize();
+    const Place from = placeNow();
+    const Place to = snapped(moved(from, motion, count));
+    Place first = std::min(from, to), last = std::max(from, to);
+    if (motion == Up || motion == Down || motion == Top || motion == Bottom
+        || motion == ShownTop || motion == ShownMiddle || motion == ShownBottom) {
+        selectBetween(first, last, MarkSelection::Lines);
+        return true;
+    }
+    if (motion == WordStart || motion == BigWordStart) {
+        // As far as the next word, but not over the end of the line, and with
+        // all of the last word there is.
+        const bool big = motion == BigWordStart;
+        auto step = previous(to);
+        const bool inWord = to == from || (!step->newLine && kind(step->place, big) == kind(to, big));
+        if (!inWord) {
+            last = step->place;
+            while (step && !step->newLine && kind(step->place) == Kind::Blank)
+                step = previous(step->place);
+            if (step && step->newLine) { // It is the first one of its line.
+                last = step->place;
+                while (last > first && kind(last) == Kind::Blank)
+                    last = previous(last)->place;
+            }
+        }
+    } else if (motion != WordEnd && motion != BigWordEnd && motion != LineEnd && motion != Bracket) {
+        if (first == last)
+            return false;
+        last = previous(last)->place; // The motion ends before the one it goes to.
+    }
+    selectBetween(first, last, MarkSelection::Characters);
+    return true;
+}
+
+void Marking::selectBetween(const Place& first, const Place& last, MarkSelection selection)
+{
+    track(anchor_, terminal_, pointAt(first.column, first.row));
+    selection_ = selection;
+    wantedColumn_ = last.column;
+    put(last);
     apply();
 }
 

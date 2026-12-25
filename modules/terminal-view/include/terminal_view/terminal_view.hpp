@@ -25,6 +25,8 @@ class TerminalView : public QQuickItem {
     Q_PROPERTY(bool atEnd READ atEnd NOTIFY atEndChanged)
     Q_PROPERTY(qreal scrollPosition READ scrollPosition NOTIFY scrolled)
     Q_PROPERTY(qreal scrollSize READ scrollSize NOTIFY scrolled)
+    // For what lies over the text and should not cover this.
+    Q_PROPERTY(QRectF cursorRectangle READ cursorRectangle NOTIFY cursorMoved)
     Q_PROPERTY(bool pointerInside READ pointerInside NOTIFY pointerInsideChanged)
 
 public:
@@ -65,13 +67,17 @@ public:
     [[nodiscard]] const std::optional<terminal_core::MarkSelection>& marking() const { return marking_; }
     // These only while marking.
     void moveMark(terminal_core::MarkMotion motion, int count = 1);
+    bool moveMark(const terminal_core::MarkCharacter& wanted, int count = 1, bool again = false);
     void selectFromMark(terminal_core::MarkSelection selection);
+    bool selectWordAtMark(bool big = false);
+    bool selectOver(terminal_core::MarkMotion motion, int count = 1);
     void swapMark();
 
     [[nodiscard]] bool scrollable() const { return frame_.totalRows > frame_.rows.size(); }
     [[nodiscard]] bool atEnd() const { return frame_.firstRow + frame_.rows.size() >= frame_.totalRows; }
     [[nodiscard]] qreal scrollPosition() const { return scrollable() ? qreal(frame_.firstRow) / qreal(frame_.totalRows) : 0; }
     [[nodiscard]] qreal scrollSize() const { return scrollable() ? qreal(frame_.rows.size()) / qreal(frame_.totalRows) : 1; }
+    [[nodiscard]] QRectF cursorRectangle() const { return cellRectangle(frame_.cursor.column, frame_.cursor.row); }
     [[nodiscard]] bool pointerInside() const { return hovered_.has_value(); }
     Q_INVOKABLE void scrollTo(qreal position);
 
@@ -91,6 +97,7 @@ signals:
     void scrollableChanged();
     void atEndChanged();
     void scrolled();
+    void cursorMoved();
     void pointerInsideChanged();
     // Ctrl and a click on a link. The address is whatever the program wrote.
     void linkActivated(const QString& address);

@@ -204,11 +204,33 @@ void TerminalView::moveMark(terminal_core::MarkMotion motion, int count)
     requestFrame();
 }
 
+bool TerminalView::moveMark(const terminal_core::MarkCharacter& wanted, int count, bool again)
+{
+    requestFrame();
+    return terminal_->access([&](Terminal& terminal) { return terminal.moveMark(wanted, count, again); });
+}
+
 void TerminalView::selectFromMark(terminal_core::MarkSelection selection)
 {
     terminal_->access([&](Terminal& terminal) { terminal.selectFromMark(selection); });
     updateMarking();
     requestFrame();
+}
+
+bool TerminalView::selectWordAtMark(bool big)
+{
+    const bool selected = terminal_->access([&](Terminal& terminal) { return terminal.selectWordAtMark(big); });
+    updateMarking();
+    requestFrame();
+    return selected;
+}
+
+bool TerminalView::selectOver(terminal_core::MarkMotion motion, int count)
+{
+    const bool selected = terminal_->access([&](Terminal& terminal) { return terminal.selectOver(motion, count); });
+    updateMarking();
+    requestFrame();
+    return selected;
 }
 
 void TerminalView::swapMark()
@@ -354,6 +376,7 @@ void TerminalView::updatePolish()
         restartCursor();
         if (hasActiveFocus())
             updateInputMethod(Qt::ImCursorRectangle);
+        emit cursorMoved();
     }
     update();
 }
@@ -573,7 +596,7 @@ QVariant TerminalView::inputMethodQuery(Qt::InputMethodQuery query) const
 {
     switch (query) {
     case Qt::ImEnabled: return terminal_ != nullptr && !marking_;
-    case Qt::ImCursorRectangle: return cellRectangle(frame_.cursor.column, frame_.cursor.row);
+    case Qt::ImCursorRectangle: return cursorRectangle();
     case Qt::ImFont: return font_;
     case Qt::ImHints: return int(Qt::ImhNoPredictiveText | Qt::ImhNoAutoUppercase | Qt::ImhMultiLine);
     default: return QQuickItem::inputMethodQuery(query);

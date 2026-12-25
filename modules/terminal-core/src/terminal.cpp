@@ -659,11 +659,39 @@ void Terminal::moveMark(MarkMotion motion, int count)
     d->marking->move(motion, count);
 }
 
+bool Terminal::moveMark(const MarkCharacter& wanted, int count, bool again)
+{
+    Q_ASSERT(d->marking);
+    d->held.reset();
+    return d->marking->move(wanted, count, again);
+}
+
 void Terminal::selectFromMark(MarkSelection selection)
 {
     Q_ASSERT(d->marking);
     d->held.reset();
     d->marking->select(selection);
+}
+
+bool Terminal::selectWordAtMark(bool big)
+{
+    Q_ASSERT(d->marking);
+    d->held.reset();
+    return d->marking->selectWord(big);
+}
+
+QString Terminal::goToWordAtMark()
+{
+    Q_ASSERT(d->marking);
+    d->held.reset();
+    return d->marking->goToWord();
+}
+
+bool Terminal::selectOver(MarkMotion motion, int count)
+{
+    Q_ASSERT(d->marking);
+    d->held.reset();
+    return d->marking->selectOver(motion, count);
 }
 
 void Terminal::swapMark()

@@ -120,6 +120,11 @@ private slots:
     void movesMark();
     void selectsFromMark_data();
     void selectsFromMark();
+    void movesMarkToCharacters_data();
+    void movesMarkToCharacters();
+    void selectsWordAtMark();
+    void selectsOverMotions_data();
+    void selectsOverMotions();
     void scrollsWithMark();
     void markStaysOnItsText();
     void markLosesWhatIsGone_data();
@@ -1005,6 +1010,19 @@ void TerminalTest::movesMark_data()
     QTest::newRow("first text of the line") << lines << QList{Bottom, LineStart, LineText} << 2 << 2;
     QTest::newRow("start of the line") << lines << QList{Bottom, LineStart} << 2 << 0;
     QTest::newRow("middle of the screen") << lines << QList{ShownMiddle} << 2 << 2;
+    const QByteArray nested = "a (b[)\r\n]c)\r\n(";
+    QTest::newRow("to the bracket that closes") << nested << QList{Bracket} << 0 << 5;
+    QTest::newRow("back to the bracket that opens") << nested << QList{Bracket, Bracket} << 0 << 2;
+    QTest::newRow("over the end of the line") << nested << QList{WordStart, WordStart, WordStart, Bracket} << 1 << 0;
+    QTest::newRow("no bracket belongs to it") << nested << QList{Down, Right, Bracket} << 1 << 1;
+    const QByteArray paragraphs = "a\r\nb\r\n\r\n\r\nc\r\nd";
+    QTest::newRow("to the end of the paragraph") << paragraphs << QList{ParagraphOn} << 2 << 0;
+    QTest::newRow("to the end of the last paragraph") << paragraphs << QList{ParagraphOn, ParagraphOn} << 5 << 0;
+    QTest::newRow("to the start of the paragraph") << paragraphs << QList{Bottom, ParagraphBack} << 3 << 0;
+    QTest::newRow("to the start of the first paragraph") << paragraphs << QList{Bottom, ParagraphBack, ParagraphBack} << 0 << 0;
+    const QByteArray prompts = "\x1b]133;A\x07$ a\r\n\x1b]133;C\x07x\r\n\x1b]133;A\x07$ b\r\n\x1b]133;C\x07y";
+    QTest::newRow("to the next prompt") << prompts << QList{PromptOn, PromptOn} << 2 << 0;
+    QTest::newRow("to the prompt before") << prompts << QList{Bottom, PromptBack, PromptBack} << 0 << 0;
     const QByteArray wrapped = "  0123456789abc\r\nd"; // Over two rows of ten.
     QTest::newRow("end of a wrapped line") << wrapped << QList{LineEnd} << 1 << 4;
     QTest::newRow("start of a wrapped line") << wrapped << QList{Down, LineStart} << 0 << 0;
@@ -1071,6 +1089,97 @@ void TerminalTest::selectsFromMark()
     QVERIFY(!terminal.hasSelection());
 }
 
+void TerminalTest::movesMarkToCharacters_data()
+{
+    QTest::addColumn<QList<MarkCharacter>>("characters"); // All but the first one again.
+    QTest::addColumn<int>("count");
+    QTest::addColumn<int>("column"); // From the 6th on, in "a.b.c.d.e".
+    const MarkCharacter on{U'.'}, back{U'.', false}, before{U'.', true, true}, behind{U'.', false, true};
+    QTest::newRow("on") << QList{on} << 1 << 7;
+    QTest::newRow("on again") << QList{on, on} << 1 << 7; // There is only one.
+    QTest::newRow("back") << QList{back} << 1 << 3;
+    QTest::newRow("back, by count") << QList{back} << 2 << 1;
+    QTest::newRow("next to it") << QList{before} << 1 << 6;
+    QTest::newRow("back next to it") << QList{behind} << 1 << 4;
+    QTest::newRow("back next to it again") << QList{behind, behind} << 1 << 2;
+    QTest::newRow("none") << QList{MarkCharacter{U'x'}} << 1 << 5;
+    QTest::newRow("not that many") << QList{on} << 2 << 5;
+}
+
+void TerminalTest::movesMarkToCharacters()
+{
+    QFETCH(QList<MarkCharacter>, characters);
+    QFETCH(int, count);
+    QFETCH(int, column);
+    Terminal terminal(screen(10, 3));
+    terminal.write("a.b.c.d.e\r\n...");
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::Top);
+    terminal.moveMark(MarkMotion::Right, 5);
+    for (qsizetype i = 0; i < characters.size(); ++i)
+        terminal.moveMark(characters[i], count, i > 0);
+    QCOMPARE(cursorOf(terminal), std::pair(0, column));
+}
+
+void TerminalTest::selectsWordAtMark()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("a: /usr/local/bin;x");
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::Top);
+    terminal.moveMark(MarkMotion::Right, 2);
+    QVERIFY(!terminal.selectWordAtMark()); // A blank.
+    terminal.moveMark(MarkMotion::Right, 4);
+    QVERIFY(terminal.selectWordAtMark());
+    QCOMPARE(terminal.selectedText(), u"/usr/local/bin"_s);
+    QVERIFY(terminal.selectWordAtMark(true));
+    QCOMPARE(terminal.selectedText(), u"/usr/local/bin;x"_s);
+    terminal.selectFromMark(MarkSelection::None);
+    terminal.moveMark(MarkMotion::Top);
+    terminal.moveMark(MarkMotion::Right, 6);
+    QCOMPARE(terminal.goToWordAtMark(), u"/usr/local/bin"_s);
+    QCOMPARE(cursorOf(terminal), std::pair(0, 3));
+}
+
+void TerminalTest::selectsOverMotions_data()
+{
+    using enum MarkMotion;
+    QTest::addColumn<QByteArray>("text");
+    QTest::addColumn<int>("column"); // In the first line.
+    QTest::addColumn<MarkMotion>("motion");
+    QTest::addColumn<int>("count");
+    QTest::addColumn<QString>("selected"); // Nothing when there is none.
+    const QByteArray lines = "one two  \r\n  three f(x)\r\nlast";
+    QTest::newRow("to the next word") << lines << 0 << WordStart << 1 << u"one"_s;
+    QTest::newRow("not into the next line") << lines << 4 << WordStart << 1 << u"two"_s;
+    QTest::newRow("words over a line") << lines << 4 << WordStart << 2 << u"two\n  three"_s;
+    QTest::newRow("the last word") << QByteArray("one two") << 4 << WordStart << 1 << u"two"_s;
+    QTest::newRow("the last word of one character") << QByteArray("one t") << 4 << WordStart << 1 << u"t"_s;
+    QTest::newRow("with the end of the word") << lines << 0 << WordEnd << 1 << u"one"_s;
+    QTest::newRow("back, without the character at the place") << lines << 6 << WordBack << 1 << u"tw"_s;
+    QTest::newRow("to the end of the line") << lines << 1 << LineEnd << 1 << u"ne two"_s;
+    QTest::newRow("nothing before the line") << lines << 0 << LineStart << 1 << QString();
+    QTest::newRow("whole lines") << lines << 1 << Down << 1 << u"one two\n  three f(x)"_s;
+    QTest::newRow("with the other bracket") << QByteArray("f(x) y") << 1 << Bracket << 1 << u"(x)"_s;
+}
+
+void TerminalTest::selectsOverMotions()
+{
+    QFETCH(QByteArray, text);
+    QFETCH(int, column);
+    QFETCH(MarkMotion, motion);
+    QFETCH(int, count);
+    QFETCH(QString, selected);
+    Terminal terminal(screen(20, 5));
+    terminal.write(text);
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::Top);
+    if (column > 0)
+        terminal.moveMark(MarkMotion::Right, column);
+    QCOMPARE(terminal.selectOver(motion, count), !selected.isEmpty());
+    QCOMPARE(terminal.selectedText(), selected);
+}
+
 void TerminalTest::scrollsWithMark()
 {
     Terminal terminal(screen(10, 4));
@@ -1087,6 +1196,19 @@ void TerminalTest::scrollsWithMark()
     QCOMPARE(screenText(terminal).first(), u"0"_s);
     terminal.moveMark(MarkMotion::Down, 5);
     QCOMPARE(screenText(terminal).last(), u"5"_s);
+    // Only what is shown moves, until the place would be out of sight.
+    terminal.moveMark(MarkMotion::RowDown);
+    QCOMPARE(screenText(terminal).last(), u"6"_s);
+    QCOMPARE(cursorOf(terminal).value().first, 2);
+    terminal.moveMark(MarkMotion::RowDown, 4);
+    QCOMPARE(screenText(terminal).first(), u"7"_s);
+    QCOMPARE(cursorOf(terminal).value().first, 0);
+    terminal.moveMark(MarkMotion::ToBottom);
+    QCOMPARE(screenText(terminal).last(), u"7"_s);
+    terminal.moveMark(MarkMotion::ToMiddle);
+    QCOMPARE(screenText(terminal).at(1), u"7"_s);
+    terminal.moveMark(MarkMotion::ToTop);
+    QCOMPARE(screenText(terminal).first(), u"7"_s);
     // To see where one was before is no reason to go elsewhere.
     terminal.stopMarking();
     QCOMPARE(screenText(terminal).last(), u"end"_s);

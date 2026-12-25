@@ -132,6 +132,7 @@ struct SearchPattern {
     bool regularExpression = false;
 
     [[nodiscard]] QRegularExpression expression() const;
+    friend bool operator==(const SearchPattern&, const SearchPattern&) = default;
 };
 
 struct SearchProgress {
@@ -148,11 +149,22 @@ enum class MarkMotion : quint8 {
     Left, Right, Up, Down,
     WordStart, WordEnd, WordBack, BigWordStart, BigWordEnd, BigWordBack,
     LineStart, LineText, LineEnd,
+    Bracket, // To the one that belongs to the next one in the line.
+    ParagraphBack, ParagraphOn, // To the empty line around it.
+    PromptBack, PromptOn, // Needs the shell's integration, as scrollToPrompt().
     ShownTop, ShownMiddle, ShownBottom,
-    HalfPageUp, HalfPageDown, PageUp, PageDown,
     Top, Bottom,
+    // What is shown moves, and the place only as far as it has to.
+    HalfPageUp, HalfPageDown, PageUp, PageDown, RowUp, RowDown,
+    ToTop, ToMiddle, ToBottom, // The place itself is shown there.
 };
 enum class MarkSelection : quint8 { None, Characters, Lines, Block };
+// Where to go in the line: onto a character, or next to it.
+struct MarkCharacter {
+    char32_t character = 0;
+    bool forward = true;
+    bool before = false;
+};
 
 enum class PasteResult : quint8 {
     Sent,
@@ -251,7 +263,17 @@ public:
     [[nodiscard]] std::optional<MarkSelection> marking() const;
     // These only while marking.
     void moveMark(MarkMotion motion, int count = 1);
+    // To the count-th one. False when there is none. Again, it passes the one
+    // that it already stands next to.
+    bool moveMark(const MarkCharacter& wanted, int count = 1, bool again = false);
     void selectFromMark(MarkSelection selection);
+    // These select from the first character to the place. False when there is
+    // nothing: the word at the place, and what a motion goes over, in whole
+    // lines when it goes by lines. The second shows nothing else.
+    bool selectWordAtMark(bool big = false);
+    bool selectOver(MarkMotion motion, int count = 1);
+    // Goes to the start of the word there. Empty when there is none.
+    QString goToWordAtMark();
     void swapMark(); // To the other end of what is selected.
     // While the user still types what to search for: returnMark() goes back to
     // where the first rememberMark() was, until keepMark().

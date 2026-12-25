@@ -4,6 +4,7 @@
 
 #include <terminal_core/terminal.hpp>
 
+#include <utility>
 #include <vector>
 
 namespace terminal_core::detail {
@@ -17,8 +18,12 @@ public:
 
     [[nodiscard]] MarkSelection selection() const { return selection_; }
     void move(MarkMotion motion, int count);
+    bool move(const MarkCharacter& wanted, int count, bool again);
     void moveTo(int column, qint64 row);
     void select(MarkSelection selection);
+    bool selectWord(bool big);
+    QString goToWord();
+    bool selectOver(MarkMotion motion, int count);
     void swapEnds();
     // Goes on from where the pointer has clicked, or from what something else
     // has selected.
@@ -50,7 +55,9 @@ private:
         bool newLine = false;
     };
 
+    void read(qint64 row);
     [[nodiscard]] const std::vector<Kind>& kinds(qint64 row);
+    [[nodiscard]] char32_t character(const Place& place);
     [[nodiscard]] Kind kind(const Place& place, bool big = false);
     [[nodiscard]] bool blank(qint64 row);
     [[nodiscard]] int firstText(qint64 row);
@@ -63,11 +70,22 @@ private:
     [[nodiscard]] Place wordStart(Place place, bool big);
     [[nodiscard]] Place wordEnd(Place place, bool big);
     [[nodiscard]] Place wordBack(Place place, bool big);
+    // Its first and last character.
+    [[nodiscard]] std::optional<std::pair<Place, Place>> wordAt(const Place& place, bool big);
+    [[nodiscard]] Place bracket(Place place);
+    [[nodiscard]] Place paragraph(Place place, bool on);
+    [[nodiscard]] Place prompt(Place place, bool on);
     [[nodiscard]] Place moved(Place place, MarkMotion motion);
+    [[nodiscard]] Place moved(Place place, MarkMotion motion, int count);
+    // Of motions that move what is shown.
+    [[nodiscard]] std::optional<Place> scrolled(Place place, MarkMotion motion, int count);
 
     void begin();
     void readSize();
+    [[nodiscard]] Place placeNow() const;
     void put(const Place& place);
+    void go(const Place& place);
+    void selectBetween(const Place& first, const Place& last, MarkSelection selection);
     void show(qint64 row);
     void scrollTo(qint64 firstRow);
     void apply();
@@ -86,7 +104,8 @@ private:
     int rows_ = 0;
     qint64 lastRow_ = 0;
     qint64 readRow_ = -1;
-    std::vector<Kind> kinds_; // Of that row.
+    std::vector<Kind> kinds_; // Of that row, as the next one.
+    std::vector<char32_t> characters_;
 };
 
 } // namespace terminal_core::detail
