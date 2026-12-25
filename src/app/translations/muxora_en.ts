@@ -3572,6 +3572,78 @@ They are kept in %2</translation>
         <source>%1 times at most</source>
         <translation>%1 times at most</translation>
     </message>
+    <message>
+        <source>Servers and devices</source>
+        <translation>Servers and devices</translation>
+    </message>
+    <message>
+        <source>Encoding of text</source>
+        <translation>Encoding of text</translation>
+    </message>
+    <message>
+        <source>Of servers and devices that do not use UTF-8. Programs on this computer always do.</source>
+        <translation>Of servers and devices that do not use UTF-8. Programs on this computer always do.</translation>
+    </message>
+    <message>
+        <source>Enter sends</source>
+        <translation>Enter sends</translation>
+    </message>
+    <message>
+        <source>Return (CR)</source>
+        <translation>Return (CR)</translation>
+    </message>
+    <message>
+        <source>Line feed (LF)</source>
+        <translation>Line feed (LF)</translation>
+    </message>
+    <message>
+        <source>Both (CR LF)</source>
+        <translation>Both (CR LF)</translation>
+    </message>
+    <message>
+        <source>Backspace sends</source>
+        <translation>Backspace sends</translation>
+    </message>
+    <message>
+        <source>Change it where Backspace writes ^? or ^H instead of deleting.</source>
+        <translation>Change it where Backspace writes ^? or ^H instead of deleting.</translation>
+    </message>
+    <message>
+        <source>Lines of the output end with</source>
+        <translation>Lines of the output end with</translation>
+    </message>
+    <message>
+        <source>Change it when lines start further and further to the right, or all are written over one another.</source>
+        <translation>Change it when lines start further and further to the right, or all are written over one another.</translation>
+    </message>
+    <message>
+        <source>Return and line feed (CR LF)</source>
+        <translation>Return and line feed (CR LF)</translation>
+    </message>
+    <message>
+        <source>Only line feed (LF)</source>
+        <translation>Only line feed (LF)</translation>
+    </message>
+    <message>
+        <source>Only return (CR)</source>
+        <translation>Only return (CR)</translation>
+    </message>
+    <message>
+        <source>Show what is typed at serial ports</source>
+        <translation>Show what is typed at serial ports</translation>
+    </message>
+    <message>
+        <source>For devices that do not send it back. With Telnet, the server says who shows it.</source>
+        <translation>For devices that do not send it back. With Telnet, the server says who shows it.</translation>
+    </message>
+    <message>
+        <source>Pause after each line sent</source>
+        <translation>Pause after each line sent</translation>
+    </message>
+    <message>
+        <source>For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast.</source>
+        <translation>For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

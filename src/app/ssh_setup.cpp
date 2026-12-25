@@ -262,7 +262,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     };
     TerminalPane* item = terminals_.createPane({}, connectTo, pane, [this, reference, name = options.title]() -> TerminalSetup::Description {
         const auto server = catalog_.find(reference());
-        return server ? TerminalSetup::Description{server->name, server->target.host, server->settings} : TerminalSetup::Description{name};
+        return server ? TerminalSetup::Description{server->name, server->target.host, server->settings, true} : TerminalSetup::Description{name};
     });
     connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
     item->session().setRetry([this, reference](int attempt) { return mayRetry(reference(), attempt); });

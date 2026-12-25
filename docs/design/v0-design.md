@@ -418,7 +418,7 @@ TERM 是应用读取的能力声明，不是关闭 Ghostty 现代解析能力的
 | OSC 52 剪贴板 | 程序不能读剪贴板。写入只接受正有键盘焦点的那个终端的请求，这样后台的程序或服务器换不掉用户在别处复制的内容。 |
 | Kitty 图片协议 | 支持，见 [本地终端设计 §16](local-terminal-design.md#16-显示图片)。 |
 | Sixel、iTerm2 图片协议 | 当前 Ghostty 方案存在缺口，不列为 V0 已支持能力。 |
-| 非 UTF-8 老编码 | V0 以 UTF-8 为主，不承诺 GBK／Big5 等任意字节流自动识别。 |
+| 非 UTF-8 老编码 | 由用户给服务器选编码，不自动识别，见 [本地终端设计 §8](local-terminal-design.md#8-文字怎么显示)。 |
 
 Kitty 键盘协议有运行时查询和协商，不要求 TERM 必须叫 Ghostty。[键盘协议](https://sw.kovidgoyal.net/kitty/keyboard-protocol/)
 

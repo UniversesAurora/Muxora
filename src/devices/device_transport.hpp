@@ -11,7 +11,7 @@ class QIODevice;
 
 namespace muxora {
 
-class TelnetProtocol;
+class DeviceProtocol;
 
 // What a terminal is connected to through a device of Qt, such as a socket. It
 // has a thread of its own, since opening one can take long.
@@ -22,17 +22,23 @@ public:
     // when there is none to return. Need not do so once stopped.
     using Open = std::function<std::unique_ptr<QIODevice>(const std::stop_token& stop, const Finish& finish)>;
 
-    // `opening` tells the user what takes so long. Without a protocol the bytes
-    // go through as they are.
-    DeviceTransport(Open open, const QString& opening, std::unique_ptr<TelnetProtocol> protocol, Callbacks callbacks);
+    // Has something done with the device on its thread, unless it is over.
+    // Outlives the transport.
+    using Access = std::function<void(std::function<void(QIODevice& device)>)>;
+
+    // `opening` tells the user what takes so long.
+    DeviceTransport(Open open, const QString& opening, std::unique_ptr<DeviceProtocol> protocol, Callbacks callbacks);
     ~DeviceTransport() override;
 
     // What is written before the device is open goes to it once it is.
     bool write(QByteArrayView bytes) override;
+    bool writeData(QByteArrayView bytes) override;
+    void setText(const TextOptions& options) override;
     [[nodiscard]] qsizetype waiting() const override;
     void hold(bool hold) override;
     void resize(const terminal_core::Size& size) override;
     void close() override;
+    [[nodiscard]] Access access() const;
 
 private:
     class Device;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "terminal/text_options.hpp"
+
 #include <terminal_core/terminal.hpp>
 
 #include <QByteArray>
@@ -52,6 +54,12 @@ public:
     // Returns false, and sends nothing, when the other side has not taken what
     // it was sent for so long that no more is kept.
     virtual bool write(QByteArrayView bytes) = 0;
+    // The same with what nobody types, such as a file, for those who treat
+    // that in another way.
+    virtual bool writeData(QByteArrayView bytes) { return write(bytes); }
+    // What is written and received has this encoding already; the rest is for
+    // those who show what is typed themselves.
+    virtual void setText(const TextOptions&) {}
     // How much of that it still has, for whoever has a lot to write. 0 where
     // that does not happen.
     [[nodiscard]] virtual qsizetype waiting() const { return 0; }

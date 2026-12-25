@@ -35,6 +35,7 @@ public:
         QString name;
         QString host = {}; // Of a server.
         QJsonObject settings = {};
+        bool remote = false; // Its text can have another form than that of this computer.
     };
     // Where the shell is, in the state of a pane.
     static inline const QString directoryKey = QStringLiteral("directory");

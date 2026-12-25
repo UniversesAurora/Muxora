@@ -208,6 +208,9 @@ void TerminalSession::start(const Size& size)
         const std::lock_guard lock(transportMutex_);
         previous = std::exchange(transport_, connect_(size, std::move(callbacks), &error));
         running_ = transport_ != nullptr;
+        if (running_)
+            transport_->setText(input_.options());
+        input_.setOptions(input_.options()); // Without the rest of what was before.
     }
     if (!running_)
         finish(connection, {std::nullopt, error});
@@ -295,7 +298,31 @@ void TerminalSession::send(QByteArrayView bytes)
 bool TerminalSession::pass(QByteArrayView bytes)
 {
     const std::lock_guard lock(transportMutex_);
-    return !transport_ || retrying_ || transport_->write(bytes);
+    if (!transport_ || retrying_)
+        return true;
+    QByteArray buffer;
+    return transport_->write(input_.sent(bytes, buffer));
+}
+
+void TerminalSession::setTextOptions(const TextOptions& options)
+{
+    {
+        const std::lock_guard lock(transportMutex_);
+        if (options == input_.options())
+            return;
+        input_.setOptions(options);
+        if (transport_)
+            transport_->setText(options);
+    }
+    const std::lock_guard lock(transferMutex_);
+    output_.setOptions(options);
+}
+
+void TerminalSession::setShowsBytes(bool shows)
+{
+    showsBytes_ = shows;
+    const std::lock_guard lock(transferMutex_);
+    output_.setShowsBytes(shows);
 }
 
 void TerminalSession::take(QByteArrayView bytes)
@@ -305,12 +332,16 @@ void TerminalSession::take(QByteArrayView bytes)
         return;
     }
     const auto start = transferStart_.find(bytes);
-    terminal_->write(start ? bytes.first(start->before) : bytes);
+    QByteArray buffer;
+    terminal_->write(output_.shown(start ? bytes.first(start->before) : bytes, buffer));
     hasNewOutput_ = true;
     if (!start)
         return;
     ZmodemTransfer::Callbacks callbacks;
-    callbacks.send = [this](QByteArrayView sent) { return pass(sent); };
+    callbacks.send = [this](QByteArrayView sent) {
+        const std::lock_guard lock(transportMutex_);
+        return !transport_ || transport_->writeData(sent);
+    };
     callbacks.waiting = [this] {
         const std::lock_guard lock(transportMutex_);
         return transport_ ? transport_->waiting() : 0;
@@ -428,6 +459,7 @@ void TerminalSession::leave()
         const std::lock_guard lock(transferMutex_);
         transfer = std::move(transfer_);
         transferStart_ = {};
+        output_.setOptions(output_.options()); // Without the rest of a character.
         transferring_ = false;
     }
     transfer.reset();

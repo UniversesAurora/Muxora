@@ -37,6 +37,8 @@
   {"file": "src/app/config_sync.cpp", "text": "Include muxora/config", "count": 1, "reason": "Line of an OpenSSH configuration."},
   {"file": "src/app/app_commands.cpp", "text": "Muxora", "count": 1, "reason": "Product name; also used as a host default title and notification title."},
   {"file": "src/app/main.cpp", "text": "Muxora", "count": 2, "reason": "Product name; also used as a host default title and notification title."},
+  {"file": "src/app/terminal_text.cpp", "text": "BS (^H)", "count": 1, "reason": "Name of a control character; the same in both supported UI languages."},
+  {"file": "src/app/terminal_text.cpp", "text": "GB18030 (GBK, GB2312)", "count": 1, "reason": "Names of encodings; the same in both supported UI languages."},
   {"file": "src/platform/windows/login_command.cpp", "text": "Muxora SSH agent", "count": 1, "reason": "Name of a value in the registry, the same in every language."},
   {"file": "src/platform/windows/approval_dialog.cpp", "text": "Muxora", "count": 1, "reason": "Product name."},
   {"file": "src/platform/windows/approval_dialog.cpp", "text": "Could not ask the user: %08lx", "count": 1, "reason": "Diagnostic log message, not a UI label."},

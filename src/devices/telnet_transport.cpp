@@ -1,7 +1,6 @@
 #include "telnet_transport.hpp"
 
 #include "common/socket.hpp"
-#include "device_transport.hpp"
 #include "telnet_protocol.hpp"
 
 #include <QTcpSocket>
@@ -13,7 +12,7 @@ using Network = TransportEnd::Network;
 // While nobody takes its output, a server waits for this much to be read.
 constexpr qint64 readBuffer = 256 * 1024;
 
-std::unique_ptr<TerminalTransport> openTelnet(const TelnetTarget& target, const QByteArray& terminal, const terminal_core::Size& size,
+std::unique_ptr<DeviceTransport> openTelnet(const TelnetTarget& target, const QByteArray& terminal, const terminal_core::Size& size,
                                               TerminalTransport::Callbacks callbacks)
 {
     const auto open = [target](const std::stop_token& stop, const DeviceTransport::Finish& finish) -> std::unique_ptr<QIODevice> {

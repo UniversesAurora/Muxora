@@ -1,9 +1,10 @@
 #include "serial_transport.hpp"
 
-#include "device_transport.hpp"
-#include "telnet_protocol.hpp"
+#include "device_protocol.hpp"
 
 #include <QSerialPort>
+#include <QSerialPortInfo>
+#include <QTimer>
 
 namespace muxora {
 
@@ -57,7 +58,15 @@ TransportEnd whyNotOpen(const QSerialPort& port, const QString& name)
 
 } // namespace
 
-std::unique_ptr<TerminalTransport> openSerial(const SerialTarget& target, TerminalTransport::Callbacks callbacks)
+QList<SerialPort> serialPorts()
+{
+    QList<SerialPort> ports;
+    for (const QSerialPortInfo& info : QSerialPortInfo::availablePorts())
+        ports.append({info.portName(), info.description()});
+    return ports;
+}
+
+std::unique_ptr<DeviceTransport> openSerial(const SerialTarget& target, TerminalTransport::Callbacks callbacks)
 {
     const auto open = [target](const std::stop_token&, const DeviceTransport::Finish& finish) -> std::unique_ptr<QIODevice> {
         auto port = std::make_unique<QSerialPort>(target.port);
@@ -81,7 +90,21 @@ std::unique_ptr<TerminalTransport> openSerial(const SerialTarget& target, Termin
         });
         return port;
     };
-    return std::make_unique<DeviceTransport>(open, QCoreApplication::translate("Muxora", "Connecting to %1…").arg(target.port), nullptr, std::move(callbacks));
+    return std::make_unique<DeviceTransport>(open, QCoreApplication::translate("Muxora", "Connecting to %1…").arg(target.port),
+                                             std::make_unique<DeviceProtocol>(), std::move(callbacks));
+}
+
+void setBaudRate(QIODevice& port, int baudRate)
+{
+    static_cast<QSerialPort&>(port).setBaudRate(baudRate);
+}
+
+void sendBreak(QIODevice& port)
+{
+    constexpr std::chrono::milliseconds length{400}; // As PuTTY, within what POSIX has for tcsendbreak().
+    auto& serial = static_cast<QSerialPort&>(port);
+    serial.setBreakEnabled(true);
+    QTimer::singleShot(length, &serial, [&serial] { serial.setBreakEnabled(false); });
 }
 
 } // namespace muxora

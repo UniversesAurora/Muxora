@@ -1,9 +1,10 @@
 #include "device_transport.hpp"
 
-#include "telnet_protocol.hpp"
+#include "device_protocol.hpp"
 
 #include <QEventLoop>
 #include <QIODevice>
+#include <QTimer>
 #include <atomic>
 #include <mutex>
 #include <optional>
@@ -15,13 +16,23 @@ namespace {
 constexpr qsizetype queueLimit = 16 * 1024 * 1024;
 constexpr qsizetype readSize = 64 * 1024;
 
+// The end of the first line in the bytes; 0 when there is none.
+qsizetype endOfLine(const QByteArray& bytes)
+{
+    for (qsizetype i = 0; i < bytes.size(); ++i) {
+        if (bytes[i] == '\n' || (bytes[i] == '\r' && bytes.mid(i + 1, 1) != "\n"))
+            return i + 1;
+    }
+    return 0;
+}
+
 } // namespace
 
 // Its thread keeps it, and nobody waits for that: looking up the name of a
 // server cannot be stopped.
 class DeviceTransport::Device final {
 public:
-    Device(Open open, const QString& opening, std::unique_ptr<TelnetProtocol> protocol, Callbacks callbacks)
+    Device(Open open, const QString& opening, std::unique_ptr<DeviceProtocol> protocol, Callbacks callbacks)
         : open_(std::move(open))
         , opening_(opening)
         , protocol_(std::move(protocol))
@@ -61,20 +72,39 @@ public:
         callbacks_ = {};
     }
 
-    bool write(QByteArrayView bytes)
+    bool write(QByteArrayView bytes, bool typed)
     {
         const std::lock_guard lock(mutex_);
-        if (queued_.size() + unsent_ > queueLimit)
+        if (queuedSize_ + unsent_ > queueLimit)
             return false;
-        queued_ += bytes;
+        if (queued_.isEmpty() || queued_.last().typed != typed)
+            queued_.append({{}, typed});
+        queued_.last().bytes += bytes;
+        queuedSize_ += bytes.size();
         wake();
         return true;
+    }
+
+    void run(std::function<void(QIODevice&)> action)
+    {
+        const std::lock_guard lock(mutex_);
+        if (!loop_)
+            return;
+        actions_.append(std::move(action));
+        wake();
+    }
+
+    void setText(const TextOptions& options)
+    {
+        const std::lock_guard lock(mutex_);
+        text_ = options;
+        wake();
     }
 
     qsizetype waiting()
     {
         const std::lock_guard lock(mutex_);
-        return queued_.size() + unsent_;
+        return queuedSize_ + unsent_;
     }
 
     void hold(bool hold)
@@ -107,6 +137,11 @@ public:
     }
 
 private:
+    struct Input {
+        QByteArray bytes;
+        bool typed = true;
+    };
+
     // With the mutex locked.
     void wake()
     {
@@ -116,25 +151,63 @@ private:
 
     void work(QIODevice& io)
     {
-        QByteArray typed;
+        QList<Input> inputs;
+        QList<std::function<void(QIODevice&)>> actions;
         std::optional<terminal_core::Size> size;
+        std::optional<TextOptions> text;
         {
             const std::lock_guard lock(mutex_);
-            typed.swap(queued_);
+            actions.swap(actions_);
             size.swap(size_);
-            unsent_ += typed.size(); // So that waiting() never misses it.
+            text.swap(text_);
+            if (text)
+                linePause_ = text->linePause;
+            inputs = nextInputs();
         }
-        if (protocol_ && size)
+        if (text)
+            protocol_->setText(*text);
+        if (size)
             send(io, protocol_->resized(*size));
-        if (protocol_ && !typed.isEmpty())
-            pass(io, protocol_->typed(typed));
-        else
-            send(io, typed);
+        for (const auto& action : std::as_const(actions))
+            action(io);
+        for (const Input& input : std::as_const(inputs)) {
+            if (input.typed)
+                pass(io, protocol_->typed(input.bytes));
+            else
+                send(io, protocol_->data(input.bytes));
+        }
         unsent_ = io.bytesToWrite();
         if (stop_.stop_requested())
             loop_->quit();
         else
             read(io); // What came before anyone listened, or while it was held.
+    }
+
+    // With the mutex locked: what can be sent now. The device may need a while
+    // after each line.
+    QList<Input> nextInputs()
+    {
+        QList<Input> inputs;
+        while (!queued_.isEmpty() && !pausing_) {
+            Input& first = queued_.first();
+            const qsizetype line = first.typed && linePause_.count() > 0 ? endOfLine(first.bytes) : 0;
+            if (line == 0) {
+                inputs.append(queued_.takeFirst());
+            } else {
+                inputs.append({first.bytes.first(line), true});
+                first.bytes.remove(0, line);
+                if (first.bytes.isEmpty())
+                    queued_.removeFirst();
+                pausing_ = true;
+                QTimer::singleShot(linePause_, loop_, [this] {
+                    pausing_ = false;
+                    work_();
+                });
+            }
+            queuedSize_ -= inputs.last().bytes.size();
+            unsent_ += inputs.last().bytes.size(); // So that waiting() never misses it.
+        }
+        return inputs;
     }
 
     void read(QIODevice& io)
@@ -143,14 +216,11 @@ private:
             const QByteArray bytes = io.read(readSize);
             if (bytes.isEmpty())
                 return;
-            if (protocol_)
-                pass(io, protocol_->received(bytes));
-            else
-                call(&Callbacks::received, QByteArrayView(bytes));
+            pass(io, protocol_->received(bytes));
         }
     }
 
-    void pass(QIODevice& io, const TelnetProtocol::Step& step)
+    void pass(QIODevice& io, const DeviceProtocol::Step& step)
     {
         send(io, step.sent);
         if (!step.shown.isEmpty())
@@ -178,20 +248,25 @@ private:
     std::atomic<qsizetype> unsent_ = 0; // Of what the thread has taken from the queue.
 
     std::mutex mutex_;
-    QByteArray queued_;
+    QList<Input> queued_;
+    qsizetype queuedSize_ = 0;
+    QList<std::function<void(QIODevice&)>> actions_;
     std::optional<terminal_core::Size> size_; // That the other side does not know yet.
+    std::optional<TextOptions> text_;
     QEventLoop* loop_ = nullptr; // While the device is open.
     std::function<void()> work_;
 
     // Of the thread.
-    const std::unique_ptr<TelnetProtocol> protocol_;
+    const std::unique_ptr<DeviceProtocol> protocol_;
+    std::chrono::milliseconds linePause_{0};
+    bool pausing_ = false;
 
     // Held during a callback.
     std::mutex callbacksMutex_;
     Callbacks callbacks_;
 };
 
-DeviceTransport::DeviceTransport(Open open, const QString& opening, std::unique_ptr<TelnetProtocol> protocol, Callbacks callbacks)
+DeviceTransport::DeviceTransport(Open open, const QString& opening, std::unique_ptr<DeviceProtocol> protocol, Callbacks callbacks)
     : device_(std::make_shared<Device>(std::move(open), opening, std::move(protocol), std::move(callbacks)))
 {
     std::thread([device = device_] { device->run(); }).detach();
@@ -199,7 +274,11 @@ DeviceTransport::DeviceTransport(Open open, const QString& opening, std::unique_
 
 DeviceTransport::~DeviceTransport() { device_->drop(); }
 
-bool DeviceTransport::write(QByteArrayView bytes) { return device_->write(bytes); }
+bool DeviceTransport::write(QByteArrayView bytes) { return device_->write(bytes, true); }
+
+bool DeviceTransport::writeData(QByteArrayView bytes) { return device_->write(bytes, false); }
+
+void DeviceTransport::setText(const TextOptions& options) { device_->setText(options); }
 
 qsizetype DeviceTransport::waiting() const { return device_->waiting(); }
 
@@ -208,5 +287,13 @@ void DeviceTransport::hold(bool hold) { device_->hold(hold); }
 void DeviceTransport::resize(const terminal_core::Size& size) { device_->resize(size); }
 
 void DeviceTransport::close() { device_->close(); }
+
+DeviceTransport::Access DeviceTransport::access() const
+{
+    return [device = std::weak_ptr(device_)](std::function<void(QIODevice&)> action) {
+        if (const auto still = device.lock())
+            still->run(std::move(action));
+    };
+}
 
 } // namespace muxora

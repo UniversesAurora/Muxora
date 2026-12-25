@@ -3565,6 +3565,78 @@ They are kept in %2</source>
         <source>%1 times at most</source>
         <translation>最多重复 %1 次</translation>
     </message>
+    <message>
+        <source>Servers and devices</source>
+        <translation>服务器和设备</translation>
+    </message>
+    <message>
+        <source>Encoding of text</source>
+        <translation>文字编码</translation>
+    </message>
+    <message>
+        <source>Of servers and devices that do not use UTF-8. Programs on this computer always do.</source>
+        <translation>用于不使用 UTF-8 的服务器和设备。本机的程序都用 UTF-8。</translation>
+    </message>
+    <message>
+        <source>Enter sends</source>
+        <translation>回车键发送</translation>
+    </message>
+    <message>
+        <source>Return (CR)</source>
+        <translation>回车（CR）</translation>
+    </message>
+    <message>
+        <source>Line feed (LF)</source>
+        <translation>换行（LF）</translation>
+    </message>
+    <message>
+        <source>Both (CR LF)</source>
+        <translation>回车加换行（CR LF）</translation>
+    </message>
+    <message>
+        <source>Backspace sends</source>
+        <translation>退格键发送</translation>
+    </message>
+    <message>
+        <source>Change it where Backspace writes ^? or ^H instead of deleting.</source>
+        <translation>按退格键出现 ^? 或 ^H 而没有删除时，改用另一个。</translation>
+    </message>
+    <message>
+        <source>Lines of the output end with</source>
+        <translation>输出的换行方式</translation>
+    </message>
+    <message>
+        <source>Change it when lines start further and further to the right, or all are written over one another.</source>
+        <translation>每行的开头越来越靠右，或者各行叠在一起时，改成对应的一种。</translation>
+    </message>
+    <message>
+        <source>Return and line feed (CR LF)</source>
+        <translation>回车加换行（CR LF）</translation>
+    </message>
+    <message>
+        <source>Only line feed (LF)</source>
+        <translation>只有换行（LF）</translation>
+    </message>
+    <message>
+        <source>Only return (CR)</source>
+        <translation>只有回车（CR）</translation>
+    </message>
+    <message>
+        <source>Show what is typed at serial ports</source>
+        <translation>串口显示键入的内容</translation>
+    </message>
+    <message>
+        <source>For devices that do not send it back. With Telnet, the server says who shows it.</source>
+        <translation>用于不回显的设备。Telnet 由服务器决定谁来显示。</translation>
+    </message>
+    <message>
+        <source>Pause after each line sent</source>
+        <translation>每发一行后停顿</translation>
+    </message>
+    <message>
+        <source>For Telnet and serial devices that lose part of what is pasted, as they cannot take it so fast.</source>
+        <translation>用于 Telnet 和串口设备：粘贴的内容来得太快会丢时，每行之间等一会儿。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

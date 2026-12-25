@@ -73,6 +73,24 @@ private slots:
         QTRY_COMPARE(server->peek(100), QByteArray("\xff\xfd\x01x"));
     }
 
+    // Devices without flow control lose what comes while they are busy.
+    void waitsAfterEachLine()
+    {
+        Client client(server_->serverPort());
+        QTcpSocket* server = accepted();
+        QVERIFY(server);
+        server->write("\xff\xfb\x01"); // It shows what it gets.
+        QTRY_COMPARE(server->peek(100), QByteArray("\xff\xfd\x01"));
+        server->readAll();
+        QElapsedTimer time;
+        time.start();
+        client.transport->setText({.linePause = std::chrono::milliseconds(100)});
+        client.transport->write("a\rb\rc");
+        QTRY_COMPARE(server->peek(100), QByteArray("a\r\0b\r\0c", 7));
+        QVERIFY(time.elapsed() >= 180); // Twice, less what timers may be early.
+        QTRY_COMPARE(client.transport->waiting(), 0);
+    }
+
     void showsLastOutputBeforeEnd()
     {
         Client client(server_->serverPort());

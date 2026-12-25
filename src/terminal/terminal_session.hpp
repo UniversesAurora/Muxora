@@ -8,6 +8,7 @@
 #include "terminal/output_rules.hpp"
 #include "terminal/session_log.hpp"
 #include "terminal/terminal_activity.hpp"
+#include "terminal/text_conversion.hpp"
 #include "terminal/zmodem.hpp"
 #include <QObject>
 #include <QTimer>
@@ -60,6 +61,11 @@ public:
     void stopLog();
     [[nodiscard]] QString logPath() const; // Empty without a log.
     void setTriggers(const QList<Trigger>& triggers);
+    void setTextOptions(const TextOptions& options);
+    // Whether to show what the program sends as bytes, to find out what a
+    // device does.
+    void setShowsBytes(bool shows);
+    [[nodiscard]] bool showsBytes() const { return showsBytes_; }
     // For each connection from the next on.
     void setLoginScript(const LoginScript& script) { loginScript_ = script; }
 
@@ -115,7 +121,7 @@ signals:
 
 private:
     void send(QByteArrayView bytes);
-    [[nodiscard]] bool pass(QByteArrayView bytes); // To the program.
+    [[nodiscard]] bool pass(QByteArrayView bytes); // To the program, of the terminal.
     void take(QByteArrayView bytes); // From the program. With transferMutex_.
     // Passes on, on the thread of this object, the last of many.
     void post(std::optional<QString>& value, const QString& text, void (TerminalSession::*signal)(const QString&));
@@ -142,6 +148,7 @@ private:
     std::atomic<bool> retrying_ = false;
     std::atomic<bool> hasNewOutput_ = false;
     bool showsEarlier_ = false;
+    bool showsBytes_ = false;
     bool missed_ = false;
     bool waiting_ = false;
     RetryWaits waits_;
@@ -152,9 +159,11 @@ private:
     // first output waits until there is something to send it with.
     std::mutex transportMutex_;
     std::unique_ptr<TerminalTransport> transport_;
+    TextConversion input_; // Also with this mutex.
     // What the terminal calls must not take it, as it is held while bytes are
     // written to the terminal.
     std::mutex transferMutex_;
+    TextConversion output_;
     ZmodemStart transferStart_;
     std::unique_ptr<ZmodemTransfer> transfer_;
     int transferNumber_ = 0; // Of this one, or the last.

@@ -5,7 +5,8 @@ endif()
 add_subdirectory("${PROJECT_SOURCE_DIR}/third_party/synchronet" "${CMAKE_CURRENT_BINARY_DIR}/third_party/synchronet")
 add_library(MuxoraTerminal STATIC
     color_scheme.cpp color_scheme.hpp output_rules.cpp output_rules.hpp session_log.cpp session_log.hpp terminal_activity.cpp terminal_activity.hpp
-    terminal_pane.cpp terminal_pane.hpp terminal_session.cpp terminal_session.hpp terminal_transport.hpp zmodem.cpp zmodem.hpp
+    terminal_pane.cpp terminal_pane.hpp terminal_session.cpp terminal_session.hpp terminal_transport.hpp text_conversion.cpp text_conversion.hpp
+    text_options.hpp zmodem.cpp zmodem.hpp
     shell_integration/unix_shell.cpp shell_integration/unix_shell.hpp)
 qt_add_resources(MuxoraTerminal muxora_unix_shell PREFIX "/muxora/shell_integration" BASE shell_integration
     FILES shell_integration/start.sh shell_integration/remote.sh shell_integration/remote_command.sh

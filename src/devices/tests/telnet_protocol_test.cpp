@@ -147,6 +147,25 @@ private slots:
         QTEST(terminal.selectedText().trimmed(), "line");
     }
 
+    void writesLinesInTheEncodingOfTheServer()
+    {
+        TelnetProtocol telnet = protocol();
+        telnet.setText({.encoding = "GB18030"});
+        QCOMPARE(telnet.typed("\xd6").shown, QByteArray());
+        QCOMPARE(telnet.typed("\xd0\xce\xc4").shown, QByteArray("\xd6\xd0\xce\xc4"));
+        QCOMPARE(telnet.typed("\x7f").shown, QByteArray("\b \b\b \b"));
+        QCOMPARE(telnet.typed("\r").sent, QByteArray("\xd6\xd0\r\n"));
+    }
+
+    // Also where the server shows nothing of what it gets.
+    void sendsFilesAsTheyAre()
+    {
+        TelnetProtocol telnet = protocol();
+        QCOMPARE(telnet.data("a\r\n\xff"), "a\r" + NUL + "\n" + IAC + IAC);
+        std::ignore = telnet.received(IAC + DO + BINARY);
+        QCOMPARE(telnet.data("a\r\n\xff"), "a\r\n" + IAC + IAC);
+    }
+
     void sendsUnfinishedLineWhenServerTakesOver()
     {
         TelnetProtocol telnet = protocol();

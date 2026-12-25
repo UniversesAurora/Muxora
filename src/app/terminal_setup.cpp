@@ -10,6 +10,7 @@
 #include "terminal/terminal_pane.hpp"
 #include "terminal_attention.hpp"
 #include "terminal_commands.hpp"
+#include "terminal_text.hpp"
 
 #include <terminal_view/png.hpp>
 #include <terminal_view/terminal_view.hpp>
@@ -129,6 +130,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
     settings.addCategory({.id = mouse, .title = QCoreApplication::translate("Muxora", "Mouse and clipboard")});
     settings.addCategory({.id = notices, .title = QCoreApplication::translate("Muxora", "Notifications")});
     settings.addCategory({.id = programs, .title = QCoreApplication::translate("Muxora", "Shells and servers")});
+    terminal_text::declareSettings(settings);
     settings.addCategory({.id = logs, .title = QCoreApplication::translate("Muxora", "Logs")});
     settings.addCategory({.id = u"terminal/restart"_s, .title = QCoreApplication::translate("Muxora", "After a restart")});
     settings.add({.category = category,
@@ -543,6 +545,8 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         const int seconds = setting("longCommandSeconds"_L1, own).toInt();
         item->session().setActivityOptions({.longCommand = seconds > 0 ? std::optional(std::chrono::seconds(seconds)) : std::nullopt,
                                             .programsReport = setting("allowProgramStatus"_L1, own).toBool()});
+        if (description->remote)
+            item->session().setTextOptions(terminal_text::options(windows_.settings(), own));
         item->session().setLoginScript(LoginScript(setting("loginScript"_L1, own)));
     };
     useViewSettings();

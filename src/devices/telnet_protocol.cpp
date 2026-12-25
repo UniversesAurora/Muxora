@@ -1,12 +1,12 @@
 #include "telnet_protocol.hpp"
 
 #include <QString>
-#include <array>
+#include <utility>
 
 namespace muxora {
 namespace {
 
-enum Command : uchar { End = 240, Interrupt = 244, Begin = 250, Will = 251, Wont = 252, Do = 253, Dont = 254, Escape = 255 };
+enum Byte : uchar { End = 240, Begin = 250, Will = 251, Wont = 252, Do = 253, Dont = 254, Escape = 255 };
 enum Option : uchar { Binary = 0, Echo = 1, EachKey = 3, TerminalType = 24, WindowSize = 31 };
 constexpr char is = 0;
 constexpr char send = 1;
@@ -14,39 +14,14 @@ constexpr char send = 1;
 // Longer than any that a server has reason to send.
 constexpr qsizetype longestDetails = 1024;
 
-QByteArray message(std::initializer_list<uchar> bytes)
+QByteArray bytesOf(std::initializer_list<uchar> bytes)
 {
     return QByteArray(reinterpret_cast<const char*>(std::data(bytes)), qsizetype(bytes.size()));
 }
 
 QByteArray details(uchar option, const QByteArray& content)
 {
-    return message({Escape, Begin, option}) + QByteArray(content).replace('\xff', "\xff\xff") + message({Escape, End});
-}
-
-bool isControl(char32_t character)
-{
-    return character < 0x20 || character == 0x7f;
-}
-
-// How long the key or character is that the text begins with; 0 when more of
-// it has to come.
-qsizetype lengthOfFirst(QByteArrayView text)
-{
-    const auto first = uchar(text.front());
-    if (first == 0x1b) {
-        if (text.size() < 2)
-            return 1; // The key Esc itself, which comes alone.
-        if (text[1] != '[' && text[1] != 'O')
-            return 2;
-        for (qsizetype i = 2; i < text.size(); ++i) {
-            if (text[i] >= 0x40 && text[i] <= 0x7e)
-                return i + 1;
-        }
-        return 0;
-    }
-    const int length = first < 0xc0 ? 1 : first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
-    return text.size() < length ? 0 : length;
+    return bytesOf({Escape, Begin, option}) + QByteArray(content).replace('\xff', "\xff\xff") + bytesOf({Escape, End});
 }
 
 } // namespace
@@ -57,7 +32,7 @@ TelnetProtocol::TelnetProtocol(const QByteArray& terminal, const terminal_core::
 {
 }
 
-TelnetProtocol::Step TelnetProtocol::received(QByteArrayView bytes)
+DeviceProtocol::Step TelnetProtocol::received(QByteArrayView bytes)
 {
     Step step;
     step.shown.reserve(bytes.size());
@@ -130,11 +105,11 @@ void TelnetProtocol::negotiate(uchar option, Step& step)
     if (known)
         inUse = on;
     const bool agreed = on && known;
-    step.sent += message({Escape, ours ? (agreed ? Will : Wont) : (agreed ? Do : Dont), option});
+    step.sent += bytesOf({Escape, ours ? (agreed ? Will : Wont) : (agreed ? Do : Dont), option});
     if (agreed && ours && option == WindowSize)
         step.sent += sizeReport();
     if (!line_.isEmpty() && !writesLines()) // The server takes over in the middle of one.
-        step.sent += encoded(std::exchange(line_, {}));
+        step.sent += text(encoded(std::exchange(line_, {})));
 }
 
 void TelnetProtocol::answer(Step& step) const
@@ -152,7 +127,7 @@ QByteArray TelnetProtocol::resized(const terminal_core::Size& size)
 
 QByteArray TelnetProtocol::sizeReport() const
 {
-    return details(WindowSize, message({uchar(size_.columns >> 8), uchar(size_.columns), uchar(size_.rows >> 8), uchar(size_.rows)}));
+    return details(WindowSize, bytesOf({uchar(size_.columns >> 8), uchar(size_.columns), uchar(size_.rows >> 8), uchar(size_.rows)}));
 }
 
 bool TelnetProtocol::writesLines() const
@@ -160,49 +135,53 @@ bool TelnetProtocol::writesLines() const
     return !theirs_[Echo] && !theirs_[EachKey];
 }
 
-QByteArray TelnetProtocol::encoded(QByteArrayView text) const
+QByteArray TelnetProtocol::message(Command command)
 {
-    QByteArray bytes = text.toByteArray();
-    bytes.replace('\xff', "\xff\xff");
-    if (!ours_[Binary])
-        bytes.replace('\r', QByteArrayView("\r\0", 2));
-    return bytes;
+    return bytesOf({Escape, uchar(command)});
 }
 
-TelnetProtocol::Step TelnetProtocol::typed(QByteArrayView bytes)
+QByteArray TelnetProtocol::data(QByteArrayView bytes)
+{
+    QByteArray sent = text(bytes);
+    if (!ours_[Binary])
+        sent.replace("\r\n", QByteArrayView("\r\0\n", 3)); // Which the server could take for one new line.
+    return sent;
+}
+
+QByteArray TelnetProtocol::text(QByteArrayView bytes) const
+{
+    QByteArray sent;
+    sent.reserve(bytes.size());
+    for (qsizetype i = 0; i < bytes.size(); ++i) {
+        sent += bytes[i];
+        if (uchar(bytes[i]) == Escape)
+            sent += bytes[i];
+        else if (bytes[i] == '\r' && !ours_[Binary] && (i + 1 == bytes.size() || bytes[i + 1] != '\n'))
+            sent += '\0'; // Else the next byte would belong to it.
+    }
+    return sent;
+}
+
+DeviceProtocol::Step TelnetProtocol::typed(QByteArrayView bytes)
 {
     Step step;
-    if (theirs_[Echo]) {
-        step.sent = encoded(bytes);
-        return step;
-    }
+    const QList<char32_t> typed = characters(bytes);
     const bool lines = writesLines();
     if (!lines)
-        step.sent = encoded(bytes);
-    rest_ += bytes;
-    qsizetype done = 0;
-    while (done < rest_.size()) {
-        const QByteArrayView left = QByteArrayView(rest_).sliced(done);
-        const qsizetype length = lengthOfFirst(left);
-        if (length == 0)
-            break;
-        done += length;
-        const QByteArrayView first = left.first(length);
-        if (first.front() == '\x1b')
-            continue; // Nothing here moves in the line.
-        const char32_t character = QString::fromUtf8(first).toUcs4().value(0);
-        if (character == '\r') {
+        step.sent = text(bytes);
+    if (theirs_[Echo])
+        return step;
+    for (const char32_t character : typed) {
+        if (character == U'\r' || character == U'\n') {
             step.shown += "\r\n";
             if (lines)
-                step.sent += encoded(std::exchange(line_, {})) + "\r\n";
-        } else if (!lines) {
-            if (!isControl(character))
-                step.shown += first;
-        } else {
+                step.sent += text(encoded(std::exchange(line_, {})) + (character == U'\r' ? "\r\n" : "\n"));
+        } else if (lines) {
             write(character, step);
+        } else if (!isControl(character)) {
+            step.shown += encoded(QString::fromUcs4(&character, 1));
         }
     }
-    rest_.remove(0, done);
     return step;
 }
 
@@ -215,16 +194,16 @@ void TelnetProtocol::write(char32_t character, Step& step)
     if (character == interrupt) {
         line_.clear();
         step.shown += "^C\r\n";
-        step.sent += message({Escape, Interrupt});
+        step.sent += message(Command::Interrupt);
     } else if (character == backspace || character == deleteBack) {
         erase(step);
     } else if (character == deleteLine) {
         while (!line_.isEmpty())
             erase(step);
     } else if (!isControl(character)) {
-        const QByteArray text = QString::fromUcs4(&character, 1).toUtf8();
-        line_ += text;
-        step.shown += text;
+        const QString written = QString::fromUcs4(&character, 1);
+        line_ += written;
+        step.shown += encoded(written);
     }
 }
 
@@ -233,11 +212,9 @@ void TelnetProtocol::erase(Step& step)
 {
     int columns = 0;
     while (!line_.isEmpty() && columns == 0) {
-        qsizetype start = line_.size() - 1;
-        while (start > 0 && (uchar(line_[start]) & 0xc0) == 0x80)
-            --start;
-        columns = terminal_core::columnsOf(QString::fromUtf8(line_.sliced(start)).toUcs4().value(0));
-        line_.truncate(start);
+        const QStringView last = QStringView(line_).last(line_.back().isLowSurrogate() ? 2 : 1);
+        columns = terminal_core::columnsOf(last.toUcs4().front());
+        line_.chop(last.size());
     }
     step.shown += QByteArray("\b \b").repeated(columns);
 }
