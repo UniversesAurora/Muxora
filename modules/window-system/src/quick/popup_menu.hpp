@@ -31,6 +31,9 @@ class MenuEntry final : public QObject {
     Q_PROPERTY(bool literal READ literal CONSTANT)
     Q_PROPERTY(QString id READ id CONSTANT)
     Q_PROPERTY(QString shortcut READ shortcut NOTIFY changed)
+    // Of the one it turns into, or has turned from, while the menu is open.
+    Q_PROPERTY(QString otherTitle READ otherTitle NOTIFY changed)
+    Q_PROPERTY(QString otherShortcut READ otherShortcut NOTIFY changed)
     Q_PROPERTY(QString iconName READ iconName NOTIFY changed)
     Q_PROPERTY(QColor marker READ marker CONSTANT)
     Q_PROPERTY(QVariantList rowActions READ rowActions CONSTANT)
@@ -43,21 +46,24 @@ class MenuEntry final : public QObject {
     Q_PROPERTY(QQuickItem* content READ content CONSTANT)
 public:
     MenuEntry(MenuItemDescription description, PopupMenu& owner, bool menuBar = false);
-    QString title() const { return description_.action.title; }
+    QString title() const { return action().title; }
     bool literal() const { return description_.kind == MenuItemDescription::Kind::Tab; }
     QString id() const { return description_.id; }
-    QString shortcut() const { return description_.action.shortcut; }
+    QString shortcut() const { return action().shortcut; }
+    QString otherTitle() const { return other().title; }
+    QString otherShortcut() const { return other().shortcut; }
     QString iconName() const;
     QColor marker() const { return description_.marker.isValid() ? description_.marker : QColor(Qt::transparent); }
     QVariantList rowActions() const;
     QString tooltip() const { return description_.tooltip; }
-    bool visible() const { return description_.action.visible; }
-    bool enabled() const { return description_.action.enabled; }
-    bool checkable() const { return description_.action.checkable; }
-    bool checked() const { return description_.action.checked.value_or(false); }
+    bool visible() const { return action().visible; }
+    bool enabled() const { return action().enabled; }
+    bool checkable() const { return action().checkable; }
+    bool checked() const { return action().checked.value_or(false); }
     QQuickItem* content() const;
     const QVector<MenuItemDescription>& childDescriptions() const { return description_.children; }
     void updateDescription(MenuItemDescription description);
+    void setAlternate(bool shown);
     void updatePresentation(const Theme& theme, const QFont& font, bool remeasure);
     void setMnemonicsShown(bool shown);
     Q_INVOKABLE void activate();
@@ -65,7 +71,10 @@ public:
 signals:
     void changed();
 private:
+    const CommandActionDescription& action() const { return alternate_ ? description_.alternateAction : description_.action; }
+    const CommandActionDescription& other() const { return alternate_ ? description_.action : description_.alternateAction; }
     MenuItemDescription description_;
+    bool alternate_ = false;
     PopupMenu& owner_;
     MenuTitleItem* label_;
 };
@@ -144,6 +153,7 @@ private:
     void removeRow(QObject* menu, const Row& row);
     void watchWindow(QObject* menu, QQuickItem* content);
     void closeWithWindow(QQuickItem* item);
+    void setAlternates(bool shown);
     void refresh();
     void queueRefresh(bool force);
     void syncMenuBar();
@@ -151,6 +161,7 @@ private:
     QFont font_;
     qreal scale_ = 1;
     bool mnemonicsShown_ = keyboardCuesAlwaysShown();
+    bool alternates_ = false;
     QRect trigger_;
     QPointer<QQuickItem> anchor_;
     std::unique_ptr<QObject> menu_;

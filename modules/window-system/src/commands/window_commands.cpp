@@ -20,8 +20,9 @@ void WindowManager::registerWindowCommands()
     registerInterfaceAppearanceCommands(this);
     auto add = [this](QString id, QString title, QString category, QKeySequence shortcut,
                       std::function<bool(const CommandContext&)> handler,
-                      std::function<bool(const CommandContext&)> enabled = {}) {
-        d->commands.add({std::move(id), std::move(title), std::move(category), std::move(shortcut), std::move(enabled), std::move(handler)});
+                      std::function<bool(const CommandContext&)> enabled = {}, QString alternate = {}) {
+        d->commands.add({.id = std::move(id), .title = std::move(title), .category = std::move(category), .shortcut = std::move(shortcut),
+                         .enabled = std::move(enabled), .execute = std::move(handler), .alternate = std::move(alternate)});
     };
     auto hasTab = [this](const CommandContext& c) { return d->model.tab(c.tab) != nullptr; };
     auto hasWindow = [this](const CommandContext& c) { return d->model.window(c.window) != nullptr; };
@@ -163,7 +164,7 @@ void WindowManager::registerWindowCommands()
         return true;
     };
     add("workspace.closeTab", QCoreApplication::translate("WindowSystem", "Close current tab"), "file", QKeySequence("Ctrl+W"),
-        [this, shortcutKeepsSticky](const CommandContext& c) { return shortcutKeepsSticky(c.tab) || closeTab(c.tab); }, hasTab);
+        [this, shortcutKeepsSticky](const CommandContext& c) { return shortcutKeepsSticky(c.tab) || closeTab(c.tab); }, hasTab, "workspace.closeTabs.others");
     add("window.close", QCoreApplication::translate("WindowSystem", "Close current window"), "window", QKeySequence("Alt+F4"),
         [this](const CommandContext& c) { return requestCloseWindow(c.window); }, hasWindow);
     const auto setDisplayState = [this](const CommandContext& c, Qt::WindowState state) {

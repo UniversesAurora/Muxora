@@ -36,6 +36,9 @@ struct MenuItemDescription {
     QString menuId;
     QString menuTitle;
     CommandActionDescription action;
+    // See Command::alternate; empty without one.
+    QString alternateId;
+    CommandActionDescription alternateAction;
     QVector<MenuItemDescription> children;
     QVariantMap arguments;
     QStringList path;

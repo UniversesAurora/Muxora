@@ -12,6 +12,7 @@
 #include "quick/tab_bar_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "native_input.hpp"
+#include "platform/keyboard_cues.hpp"
 #include "quick_menu_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -1086,6 +1087,34 @@ private slots:
         QTRY_COMPARE(triggered.count(), 1);
         QCOMPARE(triggered.first().first().value<MenuItemDescription>().id, QString("leaf"));
         QTRY_VERIFY(!popup(&window));
+    }
+
+    void holdingShiftTurnsAnItemIntoItsAlternate()
+    {
+        QQuickWindow window;
+        window.resize(600, 400); window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto remove = action("remove");
+        remove.alternateId = "purge";
+        remove.alternateAction.title = "remove without a way back";
+        PopupMenu menu(defaultTheme());
+        QSignalSpy triggered(&menu, &PopupMenu::triggered);
+        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(50, 50)), {action("other"), remove}));
+        QTRY_VERIFY(popup(&window));
+        auto* shown = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(shown));
+        auto* row = namedItem(shown->contentItem(), QStringLiteral("remove")); QVERIFY(row);
+        const auto title = [row] { return row->property("text").toString(); };
+        const qreal width = row->width();
+        QTest::keyPress(shown, alternateKey);
+        QCOMPARE(title(), QString("remove without a way back"));
+        QTest::keyRelease(shown, alternateKey);
+        QCOMPARE(title(), QString("remove"));
+        QTest::keyPress(shown, alternateKey, alternateModifier);
+        QCOMPARE(row->width(), width);
+        QTest::mouseClick(shown, Qt::LeftButton, alternateModifier, row->mapToScene(row->boundingRect().center()).toPoint());
+        QTRY_COMPARE(triggered.count(), 1);
+        QCOMPARE(triggered.first().first().value<MenuItemDescription>().commandId, QString("purge"));
+        QTest::keyRelease(&window, alternateKey);
     }
 
     void theWindowSelectorStartsOnItsOwnWindow()

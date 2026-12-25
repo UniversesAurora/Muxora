@@ -98,6 +98,12 @@ Nodes describeItems(const QVector<CommandMenuItem>& items, WindowManager* manage
             if (!owner) return {};
             if (action) node.action = *action;
             else { node.action.visible = false; node.action.enabled = false; }
+            if (const auto* definition = manager->commands().find(item.id); definition && !definition->alternate.isEmpty()) {
+                node.alternateId = definition->alternate;
+                if (const auto alternate = describeCommandAction(manager, node.alternateId, context)) node.alternateAction = *alternate;
+                else node.alternateId.clear();
+                if (!owner) return {};
+            }
         } else if (!item.id.isEmpty()) {
             node.kind = Node::Kind::Submenu;
             node.path = parentPath + QStringList{item.pathKey};
@@ -269,6 +275,7 @@ void appendApplicationContributions(Nodes& nodes, CommandMenuSurface surface,
         node.order = definition.menuOrder;
         node.sortTitle = definition.title;
         node.contribution = true;
+        node.alternateId.clear(); // This menu has them all.
         insertOrdered(applicationPath(nodes, path), std::move(node));
     }
 }

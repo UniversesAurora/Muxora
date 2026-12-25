@@ -63,6 +63,9 @@ struct Command {
     // the first sequence to shortcut for existing hosts and presentation code.
     QVector<CommandBinding> bindings = {};
     QVector<ContextMenuPlacement> contextMenus = {};
+    // The command that takes its place in a menu while Shift is held, Option on
+    // macOS. Nobody sees it there, so it needs a key or a place of its own too.
+    QString alternate = {};
 };
 
 // A host registers operations here. Menus, the palette and keyboard all invoke

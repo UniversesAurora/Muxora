@@ -138,7 +138,20 @@ QVariantList MenuEntry::rowActions() const
     return result;
 }
 void MenuEntry::setMnemonicsShown(bool shown) { if (label_) label_->setMnemonicsShown(shown); }
-void MenuEntry::activate() { owner_.activate(description_); }
+void MenuEntry::activate()
+{
+    auto chosen = description_;
+    if (alternate_) {
+        chosen.id = chosen.commandId = description_.alternateId;
+        chosen.action = description_.alternateAction;
+    }
+    owner_.activate(chosen);
+}
+void MenuEntry::setAlternate(bool shown)
+{
+    shown = shown && !description_.alternateId.isEmpty();
+    if (std::exchange(alternate_, shown) != shown) emit changed();
+}
 void MenuEntry::activateAction(const QString& action) { owner_.activateAction(description_, action); }
 void MenuEntry::updatePresentation(const Theme& theme, const QFont& font, bool remeasure)
 {
@@ -149,8 +162,9 @@ void MenuEntry::updateDescription(MenuItemDescription next)
 {
     const bool remeasure = description_.action.title != next.action.title
         || description_.action.shortcut != next.action.shortcut || description_.iconName != next.iconName;
-    const bool updated = description_.action != next.action || description_.tooltip != next.tooltip || remeasure;
+    const bool updated = description_.action != next.action || description_.alternateAction != next.alternateAction || description_.tooltip != next.tooltip || remeasure;
     description_ = std::move(next);
+    alternate_ = alternate_ && !description_.alternateId.isEmpty();
     if (!updated) return;
     if (label_) label_->refreshDescription(remeasure);
     emit changed();
@@ -181,6 +195,15 @@ void PopupMenu::setMnemonicsShown(bool shown)
     update(update, rows_);
     if (overflow_) overflow_->entry()->setMnemonicsShown(shown);
     emit mnemonicsShownChanged();
+}
+
+void PopupMenu::setAlternates(bool shown)
+{
+    if (std::exchange(alternates_, shown) == shown) return;
+    const auto update = [&](auto&& visit, const QVector<Row>& rows) -> void {
+        for (const auto& row : rows) { row.entry->setAlternate(shown); visit(visit, row.children); }
+    };
+    update(update, rows_);
 }
 
 void PopupMenu::setPresentation(const Theme& theme)
@@ -215,6 +238,7 @@ PopupMenu::Row PopupMenu::createRow(QObject* menu, const MenuItemDescription& it
     Row row;
     row.key = rowKey(item, index);
     row.entry = new MenuEntry(item, *this, menuBar);
+    row.entry->setAlternate(alternates_);
     if (item.kind == MenuItemDescription::Kind::Submenu) {
         row.submenu = buildMenu(row.entry, menu);
         QQuickItem* delegate = nullptr;
@@ -337,6 +361,12 @@ void PopupMenu::watchWindow(QObject* menu, QQuickItem* content)
 
 bool PopupMenu::eventFilter(QObject* object, QEvent* event)
 {
+    if (menuWindows_.contains(object)) {
+        if (event->type() == QEvent::Show)
+            setAlternates(QGuiApplication::queryKeyboardModifiers().testFlag(alternateModifier));
+        else if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && static_cast<QKeyEvent*>(event)->key() == alternateKey)
+            setAlternates(event->type() == QEvent::KeyPress);
+    }
     if (menuWindows_.contains(object) && ((overflow_ && overflow_->handlePopupEvent(event))
         || (keyboardHandler_ && keyboardHandler_(event)))) return true;
     if (menuBar_ && object == menu_.get()) {

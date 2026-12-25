@@ -14,9 +14,12 @@ T.MenuItem {
     property real endRoom: 0
     readonly property bool lit: ((highlighted && enabled) || (menu as Menu)?.chosen === control) && !blinking
     readonly property real symbolStart: (menu as Menu)?.checkColumn ? 25 * GlassTheme.unit : 11 * GlassTheme.unit
-    readonly property real naturalWidth: titleStart + title.implicitWidth + 12 * GlassTheme.unit + (keys.text ? 28 * GlassTheme.unit + keys.implicitWidth : 0) + (subMenu ? 24 * GlassTheme.unit : 0) + endRoom
+    readonly property real naturalWidth: widthFor(title.implicitWidth, keys.implicitWidth)
     readonly property real titleStart: symbolStart + ((menu as Menu)?.besideSymbols.includes(control) ? 21 * GlassTheme.unit : 0)
 
+    function widthFor(title: real, keys: real): real {
+        return titleStart + title + 12 * GlassTheme.unit + (keys > 0 ? 28 * GlassTheme.unit + keys : 0) + (subMenu ? 24 * GlassTheme.unit : 0) + endRoom
+    }
     // Translations add the key in brackets where their script has no such
     // letter: 打开(&O).
     function title(text: string): string {
