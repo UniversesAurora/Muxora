@@ -39,11 +39,12 @@ private slots:
         write(u"Board"_s, {{u"Protocol"_s, u"serial"_s}, {u"SerialLine"_s, u"COM7"_s}, {u"SerialSpeed"_s, 57600}, {u"SerialDataBits"_s, 7},
                            {u"SerialStopHalfbits"_s, 4}, {u"SerialParity"_s, 2}, {u"SerialFlowControl"_s, 2}});
         write(u"Old"_s, {{u"Protocol"_s, u"rlogin"_s}});
+        write(u"Bytes"_s, {{u"Protocol"_s, u"raw"_s}, {u"HostName"_s, u"device.example"_s}, {u"PortNumber"_s, 4001}}); // Telnet would change some.
         software.sync();
         QCOMPARE(software.status(), QSettings::NoError);
 
         const auto result = session_import::putty(u"Software/"_s + key);
-        QCOMPARE(result.otherKinds, 1);
+        QCOMPARE(result.otherKinds, 2);
         QCOMPARE(result.unusable, 1);
         QVERIFY(result.incomplete.isEmpty());
         QCOMPARE(result.sessions.size(), 4);

@@ -134,7 +134,7 @@ Result putty(const QString& key)
             readPuttyOptions(session, target, sessions, result);
             session.target = target;
             add(result, std::move(session));
-        } else if (protocol == "telnet"_L1 || protocol == "raw"_L1) { // Without Telnet at the other side nothing asks for it.
+        } else if (protocol == "telnet"_L1) {
             session.target = TelnetTarget{.host = host, .port = port};
             add(result, std::move(session));
         } else if (protocol == "serial"_L1) {
