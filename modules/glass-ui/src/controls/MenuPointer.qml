@@ -8,7 +8,7 @@ import QtQuick
 QtObject {
     id: root
     required property Menu menu
-    // The last place on the item with the open submenu.
+    // The last place on the item that is lit.
     property point from
     // Reached on the way to the submenu.
     property Item passed: null
@@ -20,14 +20,12 @@ QtObject {
 
     function move(row: Item, at: point) {
         const submenu = openSubmenu()
-        if (submenu && row === menu.itemAt(menu.currentIndex)) {
-            patience.stop()
-            from = at
-        } else if (submenu && isHeadingFor(submenu, at)) {
+        if (submenu && row !== menu.itemAt(menu.currentIndex) && isHeadingFor(submenu, at)) {
             passed = row
             if (!patience.running) patience.start()
         } else {
             patience.stop()
+            from = at
             take(row)
         }
     }
@@ -63,7 +61,10 @@ QtObject {
         if (row) menu.choose(row)
         else menu.clearCurrent()
         before?.makeWay()
-        if ((row as MenuItem)?.subMenu) opening.start()
+        if ((row as MenuItem)?.subMenu) {
+            opening.row = row
+            opening.start()
+        }
     }
 
     // Without waiting any longer.
@@ -77,8 +78,10 @@ QtObject {
     // On macOS a submenu is there 220 ms after its item is lit. Making its
     // window takes the rest of that.
     property Timer opening: Timer {
+        property Item row
         interval: 160
-        onTriggered: root.menu.itemAt(root.menu.currentIndex)?.subMenu?.open()
+        // The keys may have gone on to another item.
+        onTriggered: if (row && row === root.menu.itemAt(root.menu.currentIndex)) (row as MenuItem).subMenu.open()
     }
     // As long as macOS waits for the pointer to arrive.
     property Timer patience: Timer {

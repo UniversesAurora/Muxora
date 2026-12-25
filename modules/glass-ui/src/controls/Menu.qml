@@ -66,7 +66,7 @@ T.Menu {
         if (outer) outer.follow(at)
     }
 
-    // Makes way for the submenu of another item.
+    // Goes at once, while the menu it belongs to stays.
     property bool replaced: false
     function makeWay() {
         const inner = itemAt(currentIndex)?.subMenu as Menu
@@ -95,9 +95,11 @@ T.Menu {
         if (chosen) chosen.blinking = false // it was still going away
         chosen = null
         replaced = false
-        pointer.reset()
     }
-    onAboutToHide: releaseCurrent() // Qt clears it once the menu is hidden.
+    onAboutToHide: {
+        pointer.reset()
+        releaseCurrent() // Qt clears it once the menu is hidden.
+    }
 
     contentItem: MenuList {
         id: list

@@ -375,6 +375,15 @@ void ControlsTest::submenuStaysWhileThePointerHeadsForIt()
     auto* plain = showing(rows, "Plain");
     QVERIFY(tall && other && plain);
 
+    // Nothing opens any more once the menu goes away.
+    move(at(tall, 0.2));
+    QTRY_COMPARE(current(), 0);
+    QMetaObject::invokeMethod(menu, "close");
+    QTRY_VERIFY(!open("menu"));
+    QVERIFY(!open("tall"));
+    QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 20), Q_ARG(qreal, 20));
+    QTRY_VERIFY(menu->property("opened").toBool());
+
     // A click opens it as well, and is no choice that would leave it lit.
     move(at(tall, 0.2));
     click(at(tall, 0.3));
