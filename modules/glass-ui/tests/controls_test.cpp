@@ -284,6 +284,7 @@ void ControlsTest::popUpButtonTakesOneStroke()
     QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
     move(at(third, 0.3));
     move(at(third, 0.5));
+    QTest::qWait(250); // A shorter press is a click, however far it goes.
     release(at(third, 0.5));
     QCOMPARE(combo->property("currentIndex").toInt(), 2);
     QCOMPARE(activated.size(), 1);

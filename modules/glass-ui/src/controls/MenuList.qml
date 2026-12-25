@@ -16,12 +16,15 @@ ListView {
     interactive: contentHeight > height
     clip: interactive
     boundsBehavior: Flickable.StopAtBounds
+    function pointAt(place: point) {
+        const at = contentItem.mapFromItem(root, place)
+        const row = itemAt(at.x, at.y)
+        pointed(row?.enabled && !(row instanceof T.MenuSeparator) ? row : null, mapToItem(null, place))
+    }
     HoverHandler {
         function check() {
-            if (!hovered) { root.unpointed(); return }
-            const at = root.contentItem.mapFromItem(root, point.position)
-            const row = root.itemAt(at.x, at.y)
-            root.pointed(row?.enabled && !(row instanceof T.MenuSeparator) ? row : null, point.scenePosition)
+            if (hovered) root.pointAt(point.position)
+            else root.unpointed()
         }
         onHoveredChanged: check()
         onPointChanged: check()

@@ -26,6 +26,40 @@ T.ComboBox {
     hoverEnabled: true
     readonly property bool lit: enabled && (popup.visible || mouse.pressed || hovered)
 
+    // The press that opened the list may go straight on to an entry, which the
+    // release then takes. A click leaves the list open, and so does one by a
+    // hand that is not quite still: too short to have read the list, or
+    // hardly moved.
+    QtObject {
+        id: stroke
+        property bool held: false
+        property bool goesOn: false
+        property int row: -1 // under the pointer
+        property point start
+        property double begun
+
+        function begin(at: point) {
+            held = true
+            goesOn = false
+            row = -1
+            start = at
+            begun = Date.now()
+        }
+        function move(at: point) {
+            if (!held) return
+            if (Math.hypot(at.x - start.x, at.y - start.y) >= Application.styleHints.startDragDistance) goesOn = true
+            const inside = list.contentItem.mapFromGlobal(at)
+            row = list.indexAt(inside.x, inside.y)
+        }
+        function end() {
+            if (!held) return
+            held = false
+            if (!goesOn || Date.now() - begun < 200 || !control.popup.visible) return
+            if (row >= 0) control.choose(row)
+            control.popup.close()
+        }
+    }
+
     contentItem: Text {
         text: control.displayText
         font: control.font
@@ -70,31 +104,21 @@ T.ComboBox {
 
     MouseArea {
         id: mouse
-        property int row: -1 // under the pointer that opened the list
-        property bool dragged: false
         anchors.fill: parent
         onPressed: event => {
             control.forceActiveFocus(Qt.MouseFocusReason)
-            dragged = false
-            row = -1
-            if (control.popup.opened) control.popup.close()
-            else control.popup.open()
+            if (control.popup.opened) {
+                control.popup.close()
+            } else {
+                stroke.begin(mapToGlobal(event.x, event.y))
+                control.popup.open()
+            }
         }
-        onPositionChanged: event => {
-            if (!pressed) return
-            if (Math.abs(event.x - mouse.pressX) + Math.abs(event.y - mouse.pressY) > 3) dragged = true
-            const at = list.contentItem.mapFromGlobal(mapToGlobal(event.x, event.y))
-            if (dragged) row = list.indexAt(at.x, at.y)
-        }
-        property real pressX
-        property real pressY
-        onPressedChanged: if (pressed) { pressX = mouseX; pressY = mouseY }
-        onReleased: {
-            if (!dragged || !control.popup.visible) return
-            if (row >= 0) control.choose(row)
-            control.popup.close()
-        }
-        onCanceled: dragged = false
+        // A list in a window of its own gets the pointer, and Qt then tells
+        // this window the place in that one.
+        readonly property bool follows: control.popup.popupType === T.Popup.Item
+        onPositionChanged: event => { if (pressed && follows) stroke.move(mapToGlobal(event.x, event.y)) }
+        onReleased: if (follows) stroke.end()
     }
     // The entry just chosen, which blinks before the list fades.
     property Item chosen: null
@@ -110,7 +134,7 @@ T.ComboBox {
         required property var model
         property bool blinking: false
         readonly property bool lit: !blinking && (control.chosen ? control.chosen === entry
-            : (mouse.pressed && mouse.dragged ? mouse.row : control.highlightedIndex) === index)
+            : (stroke.held && stroke.goesOn ? stroke.row : control.highlightedIndex) === index)
         onClicked: control.chosen = entry
         text: model[control.textRole] ?? model.modelData
         width: ListView.view?.width ?? 0
@@ -164,6 +188,8 @@ T.ComboBox {
             backdrop: control.backdrop
             inWindow: control.popup.popupType === T.Popup.Window
             popup: control.popup
+            onHeldMoved: at => stroke.move(at)
+            onLetGo: stroke.end()
         }
         enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
         exit: MenuFade { chosen: control.chosen }

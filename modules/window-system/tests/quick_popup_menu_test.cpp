@@ -1010,6 +1010,84 @@ private slots:
 
     // The window selector starts on its own window. The command palette and
     // the selector's filter are in floating-panel.
+    // With a list in a window of its own, which Windows sends the pointer to.
+    void popUpButtonFollowsThePress()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import GlassUi; Item { width: 300; height: 200; ComboBox { objectName: 'combo'; x: 40; y: 80; model: ['First', 'Second', 'Third'] } }", QUrl());
+        std::unique_ptr<QQuickItem> page(qobject_cast<QQuickItem*>(component.create()));
+        QVERIFY2(page, qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.resize(300, 200);
+        page->setParentItem(window.contentItem());
+        window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto* combo = namedItem(page.get(), QStringLiteral("combo"));
+        const auto current = [&] { return combo->property("currentIndex").toInt(); };
+        const auto row = [&](const QString& text) {
+            QList<QQuickItem*> items{popup(&window)->contentItem()};
+            while (!items.isEmpty()) {
+                auto* item = items.takeFirst();
+                if (item->property("text") == text && item->inherits("QQuickItemDelegate")) return item;
+                items += item->childItems();
+            }
+            return static_cast<QQuickItem*>(nullptr);
+        };
+        const auto middle = [](QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
+        using native_input::Button;
+
+        native_input::mouse(&window, middle(combo), Button::Press);
+        QTRY_VERIFY(popup(&window));
+        QVERIFY(QTest::qWaitForWindowExposed(popup(&window)));
+        QTRY_VERIFY(row("Third"));
+        QTest::qWait(250); // A shorter press is a click, however far it goes.
+        native_input::mouse(popup(&window), middle(row("Second")), Button::Untouched);
+        native_input::mouse(popup(&window), middle(row("Third")), Button::Untouched);
+        QTRY_VERIFY(row("Third")->property("lit").toBool());
+        native_input::mouse(popup(&window), middle(row("Third")), Button::Release);
+        QTRY_COMPARE(current(), 2);
+        QTRY_VERIFY(!popup(&window));
+
+        // A hand that shakes makes no stroke of a click.
+        native_input::mouse(&window, middle(combo), Button::Press);
+        QTRY_VERIFY(popup(&window));
+        native_input::mouse(&window, middle(combo) + QPoint(4, 3), Button::Release);
+        native_input::mouse(popup(&window), middle(row("First")), Button::Click);
+        QTRY_COMPARE(current(), 0);
+        QTRY_VERIFY(!popup(&window));
+    }
+
+    void menuFollowsThePressThatOpenedIt()
+    {
+        QQuickWindow window;
+        window.resize(600, 400); window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto branch = action("branch"); branch.kind = MenuItemDescription::Kind::Submenu;
+        branch.children = {action("leaf")};
+        auto root = action("root"); root.kind = MenuItemDescription::Kind::Submenu;
+        root.children = {action("first"), branch};
+        PopupMenu menu(defaultTheme());
+        QSignalSpy triggered(&menu, &PopupMenu::triggered);
+        auto* bar = menu.createMenuBar(window.contentItem(), {root});
+        bar->setSize({600, bar->implicitHeight()});
+        const auto middle = [](QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
+        using native_input::Button;
+        native_input::mouse(&window, middle(namedItem(bar, QStringLiteral("root"))), Button::Press);
+        QTRY_VERIFY(popup(&window));
+        auto* outer = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(outer));
+        native_input::mouse(outer, middle(namedItem(outer->contentItem(), QStringLiteral("branch"))), Button::Untouched);
+        QTRY_VERIFY(popup(outer));
+        auto* inner = popup(outer); QVERIFY(QTest::qWaitForWindowExposed(inner));
+        auto* leaf = namedItem(inner->contentItem(), QStringLiteral("leaf")); QVERIFY(leaf);
+        native_input::mouse(inner, middle(leaf), Button::Untouched);
+        QTRY_VERIFY(leaf->property("lit").toBool());
+        native_input::mouse(inner, middle(leaf), Button::Release);
+        QTRY_COMPARE(triggered.count(), 1);
+        QCOMPARE(triggered.first().first().value<MenuItemDescription>().id, QString("leaf"));
+        QTRY_VERIFY(!popup(&window));
+    }
+
     void theWindowSelectorStartsOnItsOwnWindow()
     {
         WindowManager manager;

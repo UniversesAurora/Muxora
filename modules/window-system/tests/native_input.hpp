@@ -32,10 +32,13 @@ struct LeaveFilter final : QAbstractNativeEventFilter {
 };
 #endif
 
-// Moves the pointer to a point of the window and optionally clicks it.
-inline void mouse(QWindow* window, QPoint local, bool click = false)
+enum class Button { Untouched, Press, Release, Click };
+
+// Moves the pointer to a point of the window and then uses the left button.
+inline void mouse(QWindow* window, QPoint local, Button button)
 {
     if (QTest::currentTestFailed()) return;
+    static bool down = false;
 #ifdef Q_OS_WIN
     static HWND hovered = nullptr;
     static LeaveFilter leaves;
@@ -61,15 +64,21 @@ inline void mouse(QWindow* window, QPoint local, bool click = false)
     };
     // Qt takes the first move that brings the pointer into its windows only
     // as an entry and drops it, so the pointer arrives from the point beside.
-    send(WM_MOUSEMOVE, 0, -1);
-    send(WM_MOUSEMOVE, 0);
-    if (!click) return;
-    send(WM_LBUTTONDOWN, MK_LBUTTON);
-    send(WM_LBUTTONUP, 0);
+    const WPARAM held = down ? MK_LBUTTON : 0;
+    send(WM_MOUSEMOVE, held, -1);
+    send(WM_MOUSEMOVE, held);
+    if (button == Button::Press || button == Button::Click) send(WM_LBUTTONDOWN, MK_LBUTTON);
+    if (button == Button::Release || button == Button::Click) send(WM_LBUTTONUP, 0);
 #else
-    if (click) QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, local);
-    else QTest::mouseMove(window, local);
+    QTest::mouseMove(window, local);
+    if (button == Button::Press || button == Button::Click) QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, local);
+    if (button == Button::Release || button == Button::Click) QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, local);
 #endif
+    if (button != Button::Untouched) down = button == Button::Press;
+}
+inline void mouse(QWindow* window, QPoint local, bool click = false)
+{
+    mouse(window, local, click ? Button::Click : Button::Untouched);
 }
 
 } // namespace native_input

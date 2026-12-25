@@ -20,6 +20,9 @@ Item {
     property bool inWindow: false
     // Then also the popup.
     property T.Popup popup
+    // For a press that was made before that window came.
+    signal heldMoved(at: point)
+    signal letGo()
     readonly property size available: (ownWindow.item as PopupWindow)?.available ?? Qt.size(1e6, 1e6)
     readonly property real room: inWindow ? Math.round(48 * GlassTheme.unit) : 0
     // Until then, what lies on the panel has to wait.
@@ -31,7 +34,11 @@ Item {
     Loader {
         id: ownWindow
         active: root.inWindow && root.popup !== null
-        sourceComponent: PopupWindow { popup: root.popup }
+        sourceComponent: PopupWindow {
+            popup: root.popup
+            onHeldMoved: at => root.heldMoved(at)
+            onLetGo: root.letGo()
+        }
     }
     Loader {
         id: behind

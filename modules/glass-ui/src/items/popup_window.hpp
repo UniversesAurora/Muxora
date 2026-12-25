@@ -12,6 +12,8 @@ namespace glass_ui {
 //   position of the window, with the room for the shadow, for the popup's.
 // - While the popup fades away, the mouse and the keyboard are no longer its.
 // - A click in a menu does not make it the active window.
+// - It tells what becomes of a press that was made before the window came. Qt
+//   sends the pointer to the popup from then on, whose items know of no press.
 class PopupWindow : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT
@@ -29,6 +31,8 @@ public:
 signals:
     void popupChanged();
     void availableChanged();
+    void heldMoved(QPointF at); // On the screen.
+    void letGo();
 
 protected:
     void itemChange(ItemChange change, const ItemChangeData& data) override;
@@ -43,6 +47,7 @@ private:
     QPointer<QQuickWindow> placed_;
     bool flipsUp_ = false;
     bool leaving_ = false;
+    bool pressedHere_ = false;
     QSizeF available_{1e6, 1e6};
 };
 

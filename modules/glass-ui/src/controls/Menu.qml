@@ -53,6 +53,19 @@ T.Menu {
         ControlValue.set(control, "currentIndex", -1)
     }
 
+    // The press that opened a menu may go straight on to an item. The pointer
+    // is the last menu's then, also over the others.
+    function follow(at: point) {
+        const place = list.mapFromGlobal(at)
+        if (list.contains(place)) {
+            list.pointAt(place)
+            return
+        }
+        pointer.leave()
+        const outer = (parent as MenuItem)?.menu as Menu
+        if (outer) outer.follow(at)
+    }
+
     // Makes way for the submenu of another item.
     property bool replaced: false
     function makeWay() {
@@ -117,6 +130,7 @@ T.Menu {
         backdrop: control.backdrop
         inWindow: control.popupType === T.Popup.Window
         popup: control
+        onHeldMoved: at => control.follow(at)
     }
 
     // Menus are there at once and only fade away, unless another takes over.

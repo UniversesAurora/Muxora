@@ -73,8 +73,16 @@ void PopupWindow::leave()
 
 bool PopupWindow::eventFilter(QObject* object, QEvent* event)
 {
-    if (!leaving_)
+    if (event->type() == QEvent::MouseButtonPress)
+        pressedHere_ = true;
+    if (!leaving_) {
+        const auto* mouse = event->isSinglePointEvent() ? static_cast<QSinglePointEvent*>(event) : nullptr;
+        if (event->type() == QEvent::MouseMove && !pressedHere_ && mouse->buttons())
+            emit heldMoved(mouse->globalPosition());
+        else if (event->type() == QEvent::MouseButtonRelease && !std::exchange(pressedHere_, false))
+            emit letGo();
         return false;
+    }
     if (event->isPointerEvent()) {
         event->ignore(); // Qt then takes it to where it belongs
         return true;
