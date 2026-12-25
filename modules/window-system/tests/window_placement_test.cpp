@@ -78,12 +78,9 @@ private slots:
     void firstFullscreenHasAVisibleRestorePlacement_data();
     void firstFullscreenHasAVisibleRestorePlacement();
     void movingAndResizingNotifyTheHost();
+    void freshManagerRestoresNormalPlacement_data();
     void freshManagerRestoresNormalPlacement();
-    void aWindowClosedInFullscreenRestoresItsNormalPlacement_data();
-    void aWindowClosedInFullscreenRestoresItsNormalPlacement();
     void maximizeStateChangeNotifiesTheHost();
-    void maximizedAndMinimizedPreserveNormalPlacement_data();
-    void maximizedAndMinimizedPreserveNormalPlacement();
     void partiallyOffscreenSnapshotsBecomeReachable();
     void restoringOverAnExistingMaximizedWindowHonorsNormalState();
     void closingTheLastWindowSavesWhereItJustMoved();
@@ -171,82 +168,68 @@ void WindowPlacementTest::movingAndResizingNotifyTheHost()
     QCOMPARE(changed.size(), 0);
 }
 
+void WindowPlacementTest::freshManagerRestoresNormalPlacement_data()
+{
+    QTest::addColumn<bool>("floating");
+    QTest::addColumn<bool>("maximized");
+    QTest::addColumn<bool>("fullscreen");
+    QTest::addColumn<bool>("minimized");
+    QTest::newRow("normal") << false << false << false << false;
+    QTest::newRow("fullscreen-normal") << false << false << true << false;
+    QTest::newRow("fullscreen-maximized") << false << true << true << false;
+    QTest::newRow("normal-floating-minimized") << true << false << false << true;
+    QTest::newRow("maximized-workbench-minimized") << false << true << false << true;
+}
+
+// Normal, maximized, minimized, full screen and zen windows save their normal
+// placement and maximized state; full screen, zen and minimization themselves
+// are not saved.
 void WindowPlacementTest::freshManagerRestoresNormalPlacement()
 {
+    QFETCH(bool, floating); QFETCH(bool, maximized); QFETCH(bool, fullscreen); QFETCH(bool, minimized);
     WindowManager original;
     QuickWorkspace originalWorkspace(original);
     useContentFactory(originalWorkspace);
-    const auto id = createFixture(original, false);
+    const auto id = createFixture(original, floating);
     QTRY_VERIFY(originalWorkspace.window(id));
     auto* window = originalWorkspace.window(id); QVERIFY(window);
     const auto expected = visibleFixtureGeometry(qApp->primaryScreen());
     window->setGeometry(expected); original.showWindow(id);
     QVERIFY(QTest::qWaitForWindowExposed(window));
     QTRY_COMPARE(window->geometry(), expected);
+    if (maximized) {
+        window->showMaximized(); QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowMaximized));
+        QTRY_COMPARE(recordGeometry(windowRecord(original.saveLayout(), id)), expected);
+        QVERIFY(windowRecord(original.saveLayout(), id).value("maximized").toBool());
+    }
+    if (fullscreen) {
+        QVERIFY(original.setViewMode(id, ViewMode::WindowFullscreen));
+        QVERIFY(original.setZenMode(id, true));
+        QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowFullScreen));
+    }
+    if (minimized) {
+        window->showMinimized(); QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowMinimized));
+    }
     const auto snapshot = original.saveLayout();
-    originalWorkspace.window(id)->hide();
-    WindowManager restored;
-    QuickWorkspace restoredWorkspace(restored);
-    useContentFactory(restoredWorkspace);
-
-    QVERIFY(restored.restoreLayout(snapshot));
-    QTRY_VERIFY(restoredWorkspace.window(id));
-    auto* result = restoredWorkspace.window(id); QVERIFY(result);
-    QVERIFY(QTest::qWaitForWindowExposed(result));
-    QTRY_COMPARE(result->geometry(), expected);
-    QVERIFY(!result->windowStates().testFlag(Qt::WindowMaximized));
-    QCOMPARE(restored.model().window(id)->kind, original.model().window(id)->kind);
-    QCOMPARE(recordGeometry(windowRecord(restored.saveLayout(), id)), expected);
-}
-
-void WindowPlacementTest::aWindowClosedInFullscreenRestoresItsNormalPlacement_data()
-{
-    QTest::addColumn<bool>("maximized");
-    QTest::newRow("normal") << false; QTest::newRow("maximized") << true;
-}
-
-// Full screen and zen are not saved: the layout has the place, and the
-// maximized state, the window had before them.
-void WindowPlacementTest::aWindowClosedInFullscreenRestoresItsNormalPlacement()
-{
-    QFETCH(bool, maximized);
-    WindowManager original;
-    QuickWorkspace originalWorkspace(original);
-    useContentFactory(originalWorkspace);
-    const auto id = createFixture(original, false);
-    QTRY_VERIFY(originalWorkspace.window(id));
-    auto* window = originalWorkspace.window(id);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    const auto normal = visibleFixtureGeometry(qApp->primaryScreen());
-    window->setGeometry(normal); QTRY_COMPARE(window->geometry(), normal);
-    if (maximized) { window->showMaximized(); QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowMaximized)); }
-    QVERIFY(original.setViewMode(id, ViewMode::WindowFullscreen));
-    QVERIFY(original.setZenMode(id, true));
-    QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowFullScreen));
-    const auto snapshot = original.saveLayout();
-    QCOMPARE(recordGeometry(windowRecord(snapshot, id)), normal);
+    QCOMPARE(recordGeometry(windowRecord(snapshot, id)), expected);
     QCOMPARE(windowRecord(snapshot, id).value("maximized").toBool(), maximized);
     window->hide();
+
     WindowManager restored;
     QuickWorkspace restoredWorkspace(restored);
     useContentFactory(restoredWorkspace);
     QVERIFY(restored.restoreLayout(snapshot));
     QCOMPARE(restored.viewMode(id), ViewMode::Normal); QVERIFY(!restored.zenMode(id));
     QTRY_VERIFY(restoredWorkspace.window(id));
-    auto* result = restoredWorkspace.window(id);
+    auto* result = restoredWorkspace.window(id); QVERIFY(result);
     QVERIFY(QTest::qWaitForWindowExposed(result));
     QVERIFY(!result->windowStates().testFlag(Qt::WindowFullScreen));
+    QVERIFY(!result->windowStates().testFlag(Qt::WindowMinimized));
     QTRY_COMPARE(result->windowStates().testFlag(Qt::WindowMaximized), maximized);
-    if (!maximized) QTRY_COMPARE(result->geometry(), normal);
-    QCOMPARE(recordGeometry(windowRecord(restored.saveLayout(), id)), normal);
-}
-
-void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement_data()
-{
-    QTest::addColumn<bool>("floating");
-    QTest::addColumn<bool>("maximized");
-    QTest::newRow("normal-floating-minimized") << true << false;
-    QTest::newRow("maximized-workbench-minimized") << false << true;
+    QCOMPARE(restored.model().window(id)->kind, original.model().window(id)->kind);
+    QCOMPARE(recordGeometry(windowRecord(restored.saveLayout(), id)), expected);
+    if (minimized) result->showNormal();
+    if (!maximized || minimized) QTRY_COMPARE(result->geometry(), expected);
 }
 
 void WindowPlacementTest::maximizeStateChangeNotifiesTheHost()
@@ -269,43 +252,6 @@ void WindowPlacementTest::maximizeStateChangeNotifiesTheHost()
     QTRY_VERIFY(saved.value("maximized").toBool());
     window->showNormal();
     QTRY_VERIFY(!saved.value("maximized").toBool());
-}
-
-void WindowPlacementTest::maximizedAndMinimizedPreserveNormalPlacement()
-{
-    QFETCH(bool, floating); QFETCH(bool, maximized);
-    WindowManager original;
-    QuickWorkspace originalWorkspace(original);
-    useContentFactory(originalWorkspace);
-    const auto id = createFixture(original, floating);
-    QTRY_VERIFY(originalWorkspace.window(id));
-    auto* window = originalWorkspace.window(id);
-    const auto expected = visibleFixtureGeometry(qApp->primaryScreen());
-    window->setGeometry(expected); original.showWindow(id);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    QTRY_COMPARE(window->geometry(), expected);
-    if (maximized) {
-        window->showMaximized(); QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowMaximized));
-        QTRY_COMPARE(recordGeometry(windowRecord(original.saveLayout(), id)), expected);
-        QVERIFY(windowRecord(original.saveLayout(), id).value("maximized").toBool());
-    }
-    window->showMinimized(); QTRY_VERIFY(window->windowStates().testFlag(Qt::WindowMinimized));
-    const auto snapshot = original.saveLayout();
-    QCOMPARE(recordGeometry(windowRecord(snapshot, id)), expected);
-    QCOMPARE(windowRecord(snapshot, id).value("maximized").toBool(), maximized);
-    window->hide();
-    WindowManager restored;
-    QuickWorkspace restoredWorkspace(restored);
-    useContentFactory(restoredWorkspace);
-    QVERIFY(restored.restoreLayout(snapshot));
-    QTRY_VERIFY(restoredWorkspace.window(id));
-    auto* result = restoredWorkspace.window(id);
-    QVERIFY(QTest::qWaitForWindowExposed(result));
-    QTRY_COMPARE(result->windowStates().testFlag(Qt::WindowMaximized), maximized);
-    QVERIFY(!result->windowStates().testFlag(Qt::WindowMinimized));
-    QCOMPARE(recordGeometry(windowRecord(restored.saveLayout(), id)), expected);
-    result->showNormal();
-    QTRY_COMPARE(result->geometry(), expected);
 }
 
 void WindowPlacementTest::partiallyOffscreenSnapshotsBecomeReachable()

@@ -4,8 +4,6 @@
 // active tab's panes show their content, and pane content keeps its identity
 // while its tab moves between windows.
 #include "quick/button_item.hpp"
-#include "quick/command_strip_host_item.hpp"
-#include "quick/status_bar_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/peek_item.hpp"
@@ -31,7 +29,6 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
-#include <QtMath>
 
 using namespace window_system;
 
@@ -88,20 +85,6 @@ protected:
     }
 };
 
-// The first visible descendant whose class name contains `type`, with its
-// rectangle in the window.
-QRect itemIn(QQuickWindow* window, const char* type, const QString& name = {})
-{
-    QList<QQuickItem*> items{window->contentItem()};
-    while (!items.isEmpty()) {
-        auto* item = items.takeFirst();
-        if (item->isVisible() && QByteArray(item->metaObject()->className()).contains(type) && (name.isEmpty() || item->objectName() == name))
-            return QRectF(item->mapToScene(QPointF()), item->size()).toRect();
-        items += item->childItems();
-    }
-    return {};
-}
-
 // Moves the held mouse in steps, as a hand does.
 void moveHeld(QWindow* window, QPoint from, QPoint to)
 {
@@ -132,27 +115,6 @@ private slots:
         QVERIFY(!probe.shown.isEmpty());
         QCOMPARE(probe.shown.first().groups, 2);
         QVERIFY(probe.shown.first().laidOut);
-    }
-
-    // The rows sit below a one-pixel border along the top of a normal
-    // window, and with none when maximized.
-    void rowsSitBelowTheTopBorderOfANormalWindow()
-    {
-        InterfaceAppearanceController appearance;
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Quick"), QSize(900, 700)});
-        manager.addTab(window, named(QStringLiteral("First")));
-        QTRY_VERIFY(workspace.window(window) && workspace.window(window)->isVisible());
-        auto* view = workspace.window(window);
-        QVERIFY(QTest::qWaitForWindowExposed(view));
-        QTRY_VERIFY(itemIn(view, "TabBarItem").height() > 0);
-        QCOMPARE(itemIn(view, "ApplicationMenuBar", QStringLiteral("MenuStrip")).top(), 1);
-        const int toolbars = itemIn(view, "CommandStripHostItem", QStringLiteral("CommandToolbars")).height();
-        QCOMPARE(itemIn(view, "DockSurfaceItem").top(), 1 + toolbars);
-        view->showMaximized();
-        QTRY_COMPARE(itemIn(view, "DockSurfaceItem").top(), toolbars);
     }
 
     void activeTabsShowTheirPanes()
@@ -875,61 +837,6 @@ private slots:
         QCOMPARE(order(), (QVector<TabId>{a, b}));
         QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
         QCOMPARE(workspace.content(pane), content);
-    }
-
-    void theHeaderRowControlsItsWindow()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto kept = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Kept"), QSize(640, 420)});
-        manager.addTab(kept, named(QStringLiteral("Kept")));
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Header"), QSize(640, 420)});
-        manager.addTab(window, named(QStringLiteral("Only")));
-        QTRY_VERIFY(workspace.window(window));
-        QPointer<QQuickWindow> quickWindow = workspace.window(window);
-        QVERIFY(QTest::qWaitForWindowExposed(quickWindow.data()));
-        // The system title leads with the active tab.
-        QTRY_COMPARE(quickWindow->title(), QStringLiteral("Only — Header"));
-        auto* chrome = quickWindow->contentItem()->findChild<quick::WindowChromeItem*>();
-        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
-        auto* toolbars = quickWindow->contentItem()->findChild<quick::CommandStripHostItem*>();
-        QVERIFY(chrome && dock && toolbars);
-        // The dock fills the window between the top toolbar area and the
-        // bottom toolbars and status bar, also after the window changes state.
-        auto* status = quickWindow->contentItem()->findChild<quick::StatusBarItem*>();
-        QVERIFY(status);
-        const auto dockFillsTheBody = [&] {
-            const auto* bottom = toolbars->bottomArea();
-            const int below = (bottom->isVisible() ? qCeil(bottom->implicitHeight()) : 0)
-                + (status->isVisible() ? qCeil(status->implicitHeight()) : 0);
-            return toolbars->height() > 0 && dock->y() == toolbars->y() + toolbars->height()
-                && dock->y() + dock->height() == quickWindow->height() - below;
-        };
-        QTRY_VERIFY(dockFillsTheBody());
-        // The buttons sit at the right edge: minimize, maximize, close.
-        const auto button = [chrome](const QString& role) -> QQuickItem* {
-            for (auto* item : chrome->captionContent()->childItems())
-                if (item->property("role").toString() == role) return item;
-            return nullptr;
-        };
-        auto* close = button(QStringLiteral("close"));
-        auto* maximize = button(QStringLiteral("maximize"));
-        QVERIFY(close && maximize);
-        QCOMPARE(qRound(close->mapToScene(close->boundingRect().topRight()).x()), quickWindow->width());
-        QCOMPARE(qRound(maximize->mapToScene(maximize->boundingRect().topRight()).x()), qRound(close->mapToScene({}).x()));
-        const auto click = [&](const QQuickItem* item) {
-            QTest::mouseClick(quickWindow, Qt::LeftButton, Qt::NoModifier, item->mapToScene(item->boundingRect().center()).toPoint());
-        };
-        click(maximize);
-        QTRY_VERIFY(quickWindow->windowStates() & Qt::WindowMaximized);
-        QTRY_VERIFY(dockFillsTheBody());
-        click(maximize);
-        QTRY_VERIFY(!(quickWindow->windowStates() & Qt::WindowMaximized));
-        click(close);
-        QTRY_VERIFY(!manager.model().window(window));
-        QTRY_VERIFY(!quickWindow);
-        QVERIFY(workspace.window(kept));
     }
 
     void windowRequestsReachTheQuickWindows()

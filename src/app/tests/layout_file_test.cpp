@@ -48,8 +48,8 @@ private slots:
     void missingFileIsNotAnError();
     void invalidSettingResetsOnlyItsSection_data();
     void invalidSettingResetsOnlyItsSection();
-    void invalidStructureKeepsTheFile();
-    void unreadableFileKeepsTheFile();
+    void invalidFileKeepsTheFile_data();
+    void invalidFileKeepsTheFile();
 };
 
 void LayoutFileTest::validFileRestoresWithoutCopy()
@@ -108,30 +108,26 @@ void LayoutFileTest::invalidSettingResetsOnlyItsSection()
     QVERIFY(result.message.contains(QDir::toNativeSeparators(QDir(directory.path()).filePath(kept.first()))));
 }
 
-void LayoutFileTest::invalidStructureKeepsTheFile()
+void LayoutFileTest::invalidFileKeepsTheFile_data()
 {
+    QTest::addColumn<QByteArray>("original");
+    auto layout = savedLayout();
+    layout.insert("schemaVersion", 99);
+    QTest::newRow("invalidStructure") << QJsonDocument(layout).toJson();
+    QTest::newRow("unreadableFile") << QByteArray("{ not json");
+}
+
+void LayoutFileTest::invalidFileKeepsTheFile()
+{
+    QFETCH(QByteArray, original);
     QTemporaryDir directory; QVERIFY(directory.isValid());
     const auto path = directory.filePath("window-layout.json");
-    auto layout = savedLayout(); layout.insert("schemaVersion", 99);
-    const auto original = QJsonDocument(layout).toJson();
     QVERIFY(write(path, original));
     WindowManager manager;
     const auto result = muxora::restoreLayoutFile(manager, path);
     QVERIFY(!result.restored); QVERIFY(manager.model().windows().isEmpty()); QVERIFY(!result.message.isEmpty());
     const auto kept = copies(directory);
     QCOMPARE(kept.size(), 1); QCOMPARE(read(QDir(directory.path()).filePath(kept.first())), original);
-}
-
-void LayoutFileTest::unreadableFileKeepsTheFile()
-{
-    QTemporaryDir directory; QVERIFY(directory.isValid());
-    const auto path = directory.filePath("window-layout.json");
-    QVERIFY(write(path, "{ not json"));
-    WindowManager manager;
-    const auto result = muxora::restoreLayoutFile(manager, path);
-    QVERIFY(!result.restored); QVERIFY(!result.message.isEmpty());
-    const auto kept = copies(directory);
-    QCOMPARE(kept.size(), 1); QCOMPARE(read(QDir(directory.path()).filePath(kept.first())), QByteArray("{ not json"));
 }
 
 QTEST_MAIN(LayoutFileTest)

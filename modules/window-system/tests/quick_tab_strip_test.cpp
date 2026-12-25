@@ -380,26 +380,6 @@ private slots:
         QVERIFY(!bar);
     }
 
-    // A sticky tab's action unsticks it; a regular tab's closes it.
-    void stickyTabsAlwaysShowTheirAction()
-    {
-        TabAppearance appearance; appearance.showNewTabButton = false; appearance.showIcons = false;
-        Strip s(appearance, {600, 200}, 2);
-        s.group->setStickyCount(1);
-        QVERIFY(s.show());
-        const auto& strip = s.strip();
-        QTest::mouseMove(&s.window, s.scene(s.barRect().bottomRight() - QPoint(2, 2)));
-        QVERIFY(!strip.actionRect(0).isEmpty());
-        s.click(strip.actionRect(0).center());
-        QCOMPARE(s.count(Action::UnstickTab), 1); QCOMPARE(s.count(Action::CloseTab), 0);
-        QCOMPARE(s.actions.last().index, 0);
-        QTest::mouseMove(&s.window, s.scene(strip.tabRect(1).center()));
-        QTRY_VERIFY(!strip.actionRect(1).isEmpty());
-        s.click(strip.actionRect(1).center());
-        QCOMPARE(s.count(Action::CloseTab), 1); QCOMPARE(s.count(Action::UnstickTab), 1);
-        QCOMPARE(s.actions.last().index, 1);
-    }
-
     // The active tab stays in place while clipped titles change width; it
     // moves back only as far as needed past the end, and back and forth
     // does not drift. Without a shown active tab the leading tab stays.

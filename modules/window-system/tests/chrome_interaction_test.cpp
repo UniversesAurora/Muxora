@@ -49,7 +49,6 @@ private slots:
     void outsidePopupDismissalRestoresNativeHover_data();
     void outsidePopupDismissalRestoresNativeHover();
     void toolbarDragImmediatelyMovesThePresentationAndCancelsCleanly();
-    void slidingTheFollowingHandleCompressesThePreviousStrip();
     void slidingTheFollowingHandleRestoresPreviouslyCompressedButtons();
     void removingFollowingStripsRepairsTheVacatedBoundary_data();
     void removingFollowingStripsRepairsTheVacatedBoundary();
@@ -588,27 +587,8 @@ void ChromeInteractionTest::toolbarDragImmediatelyMovesThePresentationAndCancels
     QCOMPARE(h.order(0), QStringList{"tools"});
 }
 
-// Dragging the next strip's handle left compresses the previous strip, which
-// overflows; the two do not overlap.
-void ChromeInteractionTest::slidingTheFollowingHandleCompressesThePreviousStrip()
-{
-    Host h(800);
-    h.addActions("tools", 12);
-    h.addContent("title", 100, StripSizing::Elastic);
-    h.arrange({{"tools", "title"}}, false);
-    h.show();
-    const int originalWidth = h.width("tools");
-    const auto destination = h.rowPoint(0, 100);
-    h.startDrag("title", destination);
-    h.drop(destination);
-    QCOMPARE(h.order(0), (QStringList{"tools", "title"}));
-    QVERIFY(h.width("tools") < originalWidth);
-    QVERIFY(!h.overflow("tools").isEmpty());
-    QVERIFY(h.bounds("title").left() > h.bounds("tools").right());
-}
-
-// Dragging the boundary back restores the compressed buttons; Esc on a third
-// compression keeps them.
+// Dragging the next boundary left compresses the previous strip into overflow;
+// dragging it back restores the buttons, and Esc on a third compression keeps them.
 void ChromeInteractionTest::slidingTheFollowingHandleRestoresPreviouslyCompressedButtons()
 {
     Host h(900);

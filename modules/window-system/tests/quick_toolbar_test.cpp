@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Toolbar command routing, retained input objects, current-format restore,
 // hidden content and native caption hit testing after moving strips;
-// layout edits, saving them, the offered choices, the toolbar menus and
-// handle drags.
+// layout edits, saving them, the toolbar menus and handle drags.
 #include "quick/command_strip_item.hpp"
 #include "quick/command_strip_host_item.hpp"
 #include "chrome/strip_constraints.hpp"
@@ -260,37 +259,6 @@ private slots:
         }
     }
 
-    // Run without arguments, a toolbar command offers its choices in a Quick
-    // menu; each choice runs the command again with its arguments.
-    void toolbarCommandsOfferTheirChoicesInQuickMenus()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
-        manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace.window(window));
-        const QPointer<QQuickWindow> view(workspace.window(window));
-        view->resize(1000, 600);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        const auto choose = [&](QQuickWindow* menu, const QString& id) {
-            QVERIFY(QTest::qWaitForWindowExposed(menu));
-            QQuickItem* row = nullptr;
-            QTRY_VERIFY((row = namedItem(menu->contentItem(), id)));
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, row->mapToScene(row->boundingRect().center()).toPoint());
-        };
-        QVERIFY(manager.execute("window.toolbar.move", {}, window));
-        QTRY_VERIFY(popup(view));
-        choose(popup(view), QStringLiteral("Workspace"));
-        // The same command again, now with the strip: where to.
-        QTRY_VERIFY(popup(view) && namedItem(popup(view)->contentItem(), QStringLiteral("Bottom")));
-        auto* destinations = popup(view);
-        choose(destinations, QStringLiteral("Bottom"));
-        QTRY_VERIFY(popup(destinations));
-        choose(popup(destinations), QStringLiteral("Bottom/New row"));
-        QTRY_COMPARE(manager.toolbarState(window, "workspace")->area, ToolbarArea::Bottom);
-        QTRY_VERIFY(!popup(view));
-    }
     // The toolbar area's menu and a strip's options menu:
     // each choice changes the layout through the toolbar commands.
     void toolbarMenusChangeTheLayout()

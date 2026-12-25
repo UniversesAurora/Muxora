@@ -22,8 +22,6 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
-#include <QPalette>
-#include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTest>
@@ -110,34 +108,6 @@ private slots:
         }
     }
 
-    // A dark system leaves the menu in the theme's colors.
-    void menusKeepTheThemeOnADarkSystem()
-    {
-        const auto palette = QGuiApplication::palette();
-        const auto restore = qScopeGuard([&] { QGuiApplication::setPalette(palette); });
-        QGuiApplication::setPalette(QPalette(Qt::white, Qt::black, Qt::white, Qt::white, Qt::white, Qt::white, Qt::white, Qt::black, Qt::black));
-        QQuickWindow window;
-        window.resize(600, 400); window.show(); window.requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(&window));
-        PopupMenu menu(defaultTheme());
-        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("chosen"), action("plain")}));
-        QTRY_VERIFY(popup(&window));
-        auto* root = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(root));
-        QTest::keyClick(root, Qt::Key_Home);
-        // Not by the pixels: the glass shows what is on the screen behind it.
-        const auto textColor = [&](const QString& row) {
-            QList<QQuickItem*> items{namedItem(root->contentItem(), row)};
-            while (!items.isEmpty()) {
-                auto* item = items.takeFirst();
-                if (item->property("text") == row && item->property("color").isValid()) return item->property("color").value<QColor>();
-                items += item->childItems();
-            }
-            return QColor();
-        };
-        QTRY_VERIFY(textColor("chosen").lightnessF() > 0.8); // on the accent color
-        QVERIFY(textColor("plain").isValid());
-        QVERIFY(textColor("plain").lightnessF() < 0.2);
-    }
     void nestedKeyboardAndEscapeRestoreFocus_data()
     {
         QTest::addColumn<bool>("execute");

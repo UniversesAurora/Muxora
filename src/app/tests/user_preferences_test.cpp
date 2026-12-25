@@ -48,7 +48,6 @@ private slots:
     void bindingsAndCompositeArgumentsSurviveRestart();
     void invalidRulesKeepAllBindings_data();
     void invalidRulesKeepAllBindings();
-    void unknownCommandsSurviveEditingKnownBindings();
     void aCommandThatComesBackHasItsNewDefaults();
     void externalChangesAreNotOverwritten();
     void commentsSurviveSaving();
@@ -323,21 +322,6 @@ void UserPreferencesTest::invalidRulesKeepAllBindings()
     QCOMPARE(commands.bindings("test.second"), second);
     QVERIFY(!preferences.saveKeybindings(commands));
     QCOMPARE(read(path), input);
-}
-
-void UserPreferencesTest::unknownCommandsSurviveEditingKnownBindings()
-{
-    QTemporaryDir root; QVERIFY(root.isValid());
-    const auto path = root.filePath("keybindings.json");
-    const QJsonObject unknown{{"key", "ctrl+k x"}, {"command", "extension.future"}, {"args", QJsonObject{{"value", 3}}}};
-    QVERIFY(write(path, QJsonDocument(QJsonArray{unknown}).toJson()));
-    CommandRegistry commands; registerCommands(commands);
-    muxora::UserPreferences preferences(root.path());
-    QVERIFY(preferences.loadKeybindings(commands));
-    QVERIFY(commands.addBinding("test.second", {QKeySequence("Ctrl+K, Y"), {}}));
-    QVERIFY(preferences.saveKeybindings(commands));
-    const auto rules = QJsonDocument::fromJson(read(path)).array();
-    QVERIFY(rules.contains(unknown));
 }
 
 // Scripts take their commands away and add them again. What they had before

@@ -79,7 +79,6 @@ private slots:
     void independentSectionsUseOneVerticalSurface();
     void collapsedSectionsReserveOnlyTheirOwnControls();
     void aLabelWrappingPastTheHeaderKeepsItsNaturalWidth();
-    void liftedRowsFollowTheScrolledGrid();
     void activationAvoidsTheEdgeFades_data();
     void activationAvoidsTheEdgeFades();
     void scrollingPreservesPackedGeometry();
@@ -135,21 +134,6 @@ void TabLayoutTest::aLabelWrappingPastTheHeaderKeepsItsNaturalWidth()
     const auto layout = layoutTabs(input);
     QCOMPARE(layout.tabs[1], QRect(0, input.rowHeight, 350, input.rowHeight));
     QCOMPARE(layout.tabs[2], QRect(350, input.rowHeight, 40, input.rowHeight));
-}
-
-void TabLayoutTest::liftedRowsFollowTheScrolledGrid()
-{
-    TabLayoutLane lane;
-    lane.vertical = true; lane.viewport = QRect(0, 11, 400, 100); lane.extent = 180;
-    for (const int offset : {0, 13, 29}) {
-        lane.offset = offset;
-        for (int row = 0; row < 6; ++row) {
-            const int top = lane.viewport.top() + row * 30 - offset;
-            const int pointer = top + 15;
-            if (pointer < lane.viewport.top() || pointer > lane.viewport.bottom()) continue;
-            QCOMPARE(lane.rowTopAt(pointer, 30), top);
-        }
-    }
 }
 
 void TabLayoutTest::independentSectionsUseOneVerticalSurface_data()

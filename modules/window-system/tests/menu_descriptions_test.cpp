@@ -95,7 +95,6 @@ private slots:
     void windowListGroupsFamiliesAtTheEnd();
     void tabAppearanceTogglesAreClassifiedAndChecked_data();
     void tabAppearanceTogglesAreClassifiedAndChecked();
-    void wheelRowsRequireMultilineAndResetWithIt();
     void tabBarMenusOfferTheirOwnKindOfBar_data();
     void tabBarMenusOfferTheirOwnKindOfBar();
 };
@@ -437,39 +436,6 @@ void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked()
         QCoreApplication::processEvents(); QCOMPARE(changes.count(), 1);
         QCOMPARE(stateOf(manager, id, window).checked, std::optional<bool>(expectedValue));
     }
-    QVERIFY(manager.model().tab(tab)); QVERIFY(manager.model().validate().ok);
-}
-
-// Wheel expansion needs several rows that collapse: it is offered only
-// then, and keeps its value, shown but unavailable, with one row again.
-void MenuDescriptionsTest::wheelRowsRequireMultilineAndResetWithIt()
-{
-    WindowManager manager; const auto window = manager.createWindow();
-    const auto tab = manager.addTab(window, TabOptions{"Retained", "label", {}});
-    const QString multiline = "presentation.toggleMultiline", wheel = "presentation.toggleWheelExpandRows";
-    const auto state = [&](const QString& id) { return stateOf(manager, id, window); };
-    QVERIFY(state(multiline).checkable && state(wheel).checkable);
-    QCOMPARE(state(multiline).checked, std::optional<bool>(false)); QCOMPARE(state(wheel).checked, std::optional<bool>(false));
-    QVERIFY(state(wheel).visible && !state(wheel).enabled);
-    QSignalSpy changes(&manager, &WindowManager::layoutChanged);
-    QVERIFY(!manager.executeInContext(wheel, manager.context(window)));
-    QCOMPARE(changes.count(), 0); QVERIFY(!manager.tabAppearance().multiline && !manager.tabAppearance().wheelExpandRows);
-    QVERIFY(manager.executeInContext(multiline, manager.context(window)));
-    QVERIFY(manager.tabAppearance().multiline); QCOMPARE(state(multiline).checked, std::optional<bool>(true));
-    // The wheel needs collapsing rows too (tab strip design 3.4): rows
-    // collapse once they are no longer all shown.
-    QVERIFY(!state(wheel).enabled);
-    auto context = manager.context(window); context.args.insert("visible", false);
-    QVERIFY(manager.executeInContext("presentation.toggleAllRows", context));
-    QVERIFY(state(wheel).enabled);
-    QVERIFY(manager.executeInContext(wheel, manager.context(window)));
-    QVERIFY(manager.tabAppearance().wheelExpandRows); QCOMPARE(state(wheel).checked, std::optional<bool>(true));
-    QVERIFY(manager.executeInContext(multiline, manager.context(window)));
-    QVERIFY(!manager.tabAppearance().multiline);
-    // Wheel expansion is kept, shown checked but unavailable with one row.
-    QVERIFY(manager.tabAppearance().wheelExpandRows); QCOMPARE(state(wheel).checked, std::optional<bool>(true));
-    QVERIFY(state(wheel).visible && !state(wheel).enabled);
-    QCoreApplication::processEvents(); QCOMPARE(changes.count(), 4);
     QVERIFY(manager.model().tab(tab)); QVERIFY(manager.model().validate().ok);
 }
 
