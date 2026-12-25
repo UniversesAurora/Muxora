@@ -33,7 +33,8 @@ private slots:
     void popUpListStaysWhereItIsWhenAnotherIsChosen();
     void menuLightsNothingWhereNothingCanBeChosen();
     void submenuStaysWhileThePointerHeadsForIt();
-    void clickThatClosesAMenuGoesNowhereElse();
+    void pressOutsideOfAMenu_data();
+    void pressOutsideOfAMenu();
     void menuInItsOwnWindowLeavesTheFocusWhereItWas();
     void choosingInASubmenuClosesBothWindows();
     void keysPassOverHiddenMenuItems();
@@ -416,21 +417,65 @@ void ControlsTest::submenuStaysWhileThePointerHeadsForIt()
     }
 }
 
-void ControlsTest::clickThatClosesAMenuGoesNowhereElse()
+void ControlsTest::pressOutsideOfAMenu_data()
 {
+    QTest::addColumn<Qt::MouseButton>("button");
+    QTest::addColumn<bool>("submenu");
+    QTest::newRow("left") << Qt::LeftButton << false;
+    QTest::newRow("right") << Qt::RightButton << false;
+    QTest::newRow("right, with a submenu") << Qt::RightButton << true;
+}
+
+// It closes the menu and does nothing else, but the right button opens the menu
+// of what it is on right away.
+void ControlsTest::pressOutsideOfAMenu()
+{
+    QFETCH(Qt::MouseButton, button);
+    QFETCH(bool, submenu);
     load(R"(
         property int presses: 0
-        GlassBackdrop { id: back; anchors.fill: parent }
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: ++page.presses }
-        Menu { objectName: "menu"; backdrop: back; MenuItem { text: "Only" } })");
-    auto* menu = object("menu");
-    for (const auto button : {Qt::LeftButton, Qt::RightButton}) {
-        QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 20), Q_ARG(qreal, 20));
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QTest::mouseClick(view_.get(), button, {}, {450, 390});
-        QTRY_VERIFY(!menu->property("visible").toBool());
-        QCOMPARE(view_->rootObject()->property("presses").toInt(), 0);
+        property int chosen: 0
+        Item {
+            objectName: "one"
+            width: 100; height: 60
+            T.ContextMenu.menu: Menu {
+                objectName: "first"
+                Menu { objectName: "inner"; title: "More"; MenuItem { text: "Inside" } }
+            }
+        }
+        Item {
+            objectName: "other"
+            x: 380; y: 320; width: 100; height: 60
+            T.ContextMenu.menu: Menu {
+                objectName: "second"
+                MenuItem { objectName: "only"; text: "Only"; onTriggered: ++page.chosen }
+            }
+        }
+        MouseArea { anchors.fill: parent; onPressed: ++page.presses })");
+    const auto open = [&](const char* menu) { auto* shown = object(menu); return shown && shown->property("opened").toBool(); };
+    QTest::mouseClick(view_.get(), Qt::RightButton, {}, at(item("one"), 0.1));
+    QTRY_VERIFY(open("first"));
+    if (submenu) {
+        QTest::keyClick(view_.get(), Qt::Key_Down);
+        QTest::keyClick(view_.get(), Qt::Key_Right);
+        QTRY_VERIFY(open("inner"));
     }
+    QTest::mousePress(view_.get(), button, {}, at(item("other"), 0.1));
+    QTRY_VERIFY(!object("first")->property("visible").toBool());
+    QVERIFY(!open("inner"));
+    QCOMPARE(view_->rootObject()->property("presses").toInt(), 0);
+    if (button == Qt::LeftButton) {
+        QVERIFY(!open("second"));
+        return;
+    }
+    // The same press goes on to an item and chooses it.
+    QTRY_VERIFY(open("second"));
+    auto* only = item("only");
+    QTRY_VERIFY(only->height() > 0 && QQuickTest::qWaitForPolish(only->window()));
+    for (const double share : {0.4, 0.5})
+        QTest::mouseMove(view_.get(), view_->mapFromGlobal(only->mapToGlobal(only->width() * share, only->height() / 2).toPoint()));
+    QTest::mouseRelease(view_.get(), button, {}, view_->mapFromGlobal(only->mapToGlobal(only->width() / 2, only->height() / 2).toPoint()));
+    QTRY_COMPARE(view_->rootObject()->property("chosen").toInt(), 1);
 }
 
 // Qt takes the focus of a menu's item from the window that the menu belongs to.

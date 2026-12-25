@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "glass_ui/glass_ui.hpp"
 
+#include <QGuiApplication>
 #include <QQmlEngine>
+#include <QStyleHints>
 
 void qml_register_types_GlassUi();
 
@@ -16,6 +18,8 @@ void glass_ui::registerModule()
 {
     initializeResources();
     qml_register_types_GlassUi();
+    // As on macOS: one press can open a menu and go on to an item of it.
+    QGuiApplication::styleHints()->setContextMenuTrigger(Qt::ContextMenuTrigger::Press);
 }
 
 void glass_ui::setLook(QQmlEngine& engine, const Look& look)

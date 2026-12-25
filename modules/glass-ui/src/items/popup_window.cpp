@@ -124,8 +124,36 @@ void PopupWindow::leave()
         QGuiApplicationPrivate::activatePopup(outer);
 }
 
+bool PopupWindow::isOutsideOfAll(QPointF at) const
+{
+    for (QWindow* window = placed_; window && window->type() == Qt::Popup; window = window->transientParent()) {
+        auto* own = qobject_cast<QQuickPopupWindow*>(window);
+        if (!own || QQuickPopupPrivate::get(own->popup())->contains(own->contentItem()->mapFromGlobal(at)))
+            return false;
+    }
+    return true;
+}
+
+void PopupWindow::closeAll()
+{
+    for (QWindow* window = placed_; window && window->type() == Qt::Popup;) {
+        auto* popup = static_cast<QQuickPopupWindow*>(window)->popup();
+        window = window->transientParent();
+        popup->close();
+    }
+}
+
 bool PopupWindow::eventFilter(QObject* object, QEvent* event)
 {
+    if (event->type() == QEvent::MouseButtonPress && !leaving_ && placed_->type() == Qt::Popup) {
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        if (isOutsideOfAll(mouse->globalPosition())) {
+            closeAll();
+            // Qt takes what is not accepted to the window below.
+            event->setAccepted(mouse->button() != Qt::RightButton);
+            return true;
+        }
+    }
     if (event->type() == QEvent::MouseButtonPress)
         pressedHere_ = true;
     if (!leaving_) {

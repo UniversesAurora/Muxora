@@ -74,10 +74,11 @@ FocusScope {
             cornerRadius: 8 * root.unit
             highlighted: root.transfers.current === index
             Accessible.name: model.name + ", " + model.state
-            // Before the menu of the right button opens, and before the buttons.
-            TapHandler {
+            // Before the menu of the right button opens, for which Qt leaves no
+            // room with a TapHandler, and before the buttons.
+            PointHandler {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onPressedChanged: if (pressed) {
+                onActiveChanged: if (active) {
                     list.forceActiveFocus(Qt.MouseFocusReason)
                     root.transfers.current = row.index
                 }

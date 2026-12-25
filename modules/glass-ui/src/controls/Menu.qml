@@ -9,7 +9,7 @@ T.Menu {
     // of its own, whose glass lies over whatever is behind.
     property BackdropItem backdrop
     popupType: backdrop ? T.Popup.Item : T.Popup.Window
-    modal: true // The click that closes it goes nowhere else.
+    modal: true // The click that closes it goes nowhere else; see PopupWindow.
     dim: false
     // The titles leave room for a check mark once an item can have one.
     readonly property bool checkColumn: {

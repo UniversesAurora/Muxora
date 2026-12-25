@@ -12,6 +12,8 @@ namespace glass_ui {
 //   position of the window, with the room for the shadow, for the popup's.
 // - While the popup fades away, the mouse and the keyboard are no longer its.
 // - A click in a menu does not make it the active window.
+// - A press outside closes it, with the menus it belongs to, and goes nowhere
+//   else, but the right button opens the menu of what is there right away.
 // - It tells what becomes of a press that was made before the window came. Qt
 //   sends the pointer to the popup from then on, whose items know of no press.
 class PopupWindow : public QQuickItem {
@@ -49,6 +51,8 @@ private slots:
 private:
     void attach();
     void uncover();
+    bool isOutsideOfAll(QPointF at) const; // Also of the menus it belongs to.
+    void closeAll();
 
     QPointer<QObject> popup_;
     QPointer<QQuickWindow> placed_;

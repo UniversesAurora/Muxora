@@ -110,10 +110,11 @@ FocusScope {
             highlighted: ListView.isCurrentItem
             Accessible.name: model.address ? model.name + ", " + model.address : model.name
             onDoubleClicked: root.sessions.activate()
-            // Before the menu of the right button opens.
-            TapHandler {
+            // Before the menu of the right button opens, for which Qt leaves no
+            // room with a TapHandler.
+            PointHandler {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onPressedChanged: if (pressed) {
+                onActiveChanged: if (active) {
                     list.forceActiveFocus(Qt.MouseFocusReason)
                     list.currentIndex = row.index
                 }
