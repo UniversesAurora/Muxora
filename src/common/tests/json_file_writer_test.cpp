@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: MIT
-#include "json_file_writer.hpp"
+#include "common/json_file_writer.hpp"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -40,6 +40,13 @@ private slots:
             for (int number = 102; number <= 200; ++number) writer.writeLater(numbered(number));
         }
         QCOMPARE(read(path).value("number").toInt(), 200);
+
+        {
+            JsonFileWriter writer(path);
+            for (int number = 201; number <= 250; ++number) writer.writeLater(numbered(number));
+            writer.removeLater();
+        }
+        QVERIFY(!QFileInfo::exists(path));
     }
 
     void failuresAreReportedAndKeepTheFile()
@@ -56,6 +63,7 @@ private slots:
         writer.writeLater(numbered(3));
         QTRY_COMPARE(failures.count(), 1);
         QVERIFY(!failures.first().first().toString().isEmpty());
+        QVERIFY(!writer.lastError().isEmpty());
         QCOMPARE(read(path).value("number").toInt(), 1);
         QVERIFY(held.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser));
     }

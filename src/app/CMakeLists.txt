@@ -45,7 +45,7 @@ if(WIN32)
     target_link_libraries(MuxoraWorkspaceContent PRIVATE winmm shlwapi windowsapp)
 endif()
 
-qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp json_file_writer.cpp json_file_writer.hpp
+qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp running_instance.cpp running_instance.hpp
     state_paths.cpp user_preferences.cpp
     scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp)
@@ -115,15 +115,6 @@ if(BUILD_TESTING)
             -o ${CMAKE_CURRENT_BINARY_DIR}/${name}-results.txt,txt)
         set_tests_properties(muxora.${name} PROPERTIES LABELS model)
     endforeach()
-
-    qt_add_executable(muxora-json-file-writer-test tests/json_file_writer_test.cpp json_file_writer.cpp json_file_writer.hpp)
-    target_link_libraries(muxora-json-file-writer-test PRIVATE MuxoraCommon Qt6::Core Qt6::Test WindowSystemTestEnvironment)
-    target_compile_features(muxora-json-file-writer-test PRIVATE cxx_std_20)
-    target_include_directories(muxora-json-file-writer-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    set_target_properties(muxora-json-file-writer-test PROPERTIES AUTOMOC ON)
-    add_test(NAME muxora.json-file-writer COMMAND muxora-json-file-writer-test
-        -o ${CMAKE_CURRENT_BINARY_DIR}/json-file-writer-results.txt,txt)
-    set_tests_properties(muxora.json-file-writer PROPERTIES LABELS model)
 
     qt_add_executable(muxora-layout-file-test tests/layout_file_test.cpp layout_file.cpp layout_file.hpp)
     target_link_libraries(muxora-layout-file-test PRIVATE WindowSystem::Core Qt6::Test WindowSystemTestEnvironment)

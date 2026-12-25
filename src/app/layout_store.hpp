@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "json_file_writer.hpp"
+#include "common/json_file_writer.hpp"
 #include "layout_file.hpp"
 
 #include <QObject>
