@@ -24,19 +24,32 @@ void PopupWindow::setPopup(QObject* popup)
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, &PopupWindow::place);
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, [this] { leaving_ = false; });
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToHide, this, &PopupWindow::leave);
+    attach();
     emit popupChanged();
 }
 
 void PopupWindow::itemChange(ItemChange change, const ItemChangeData& data)
 {
     QQuickItem::itemChange(change, data);
-    if (change != ItemSceneChange || data.window == placed_)
+    if (change == ItemSceneChange)
+        attach();
+}
+
+void PopupWindow::attach()
+{
+    // Before its first time in a window of its own, Qt puts the popup into the
+    // one it belongs to, which must not be taken for the popup's.
+    auto* popup = qobject_cast<QQuickPopup*>(popup_);
+    QQuickWindow* own = popup ? QQuickPopupPrivate::get(popup)->popupWindow : nullptr;
+    if (own != window())
+        own = nullptr;
+    if (own == placed_)
         return;
     if (placed_) {
         disconnect(placed_, nullptr, this, nullptr);
         placed_->removeEventFilter(this);
     }
-    placed_ = data.window;
+    placed_ = own;
     if (!placed_)
         return;
     placed_->installEventFilter(this);

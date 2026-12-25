@@ -234,6 +234,22 @@ private slots:
     }
 #endif
 
+    // Windows keeps a window that takes no focus off the taskbar and Alt+Tab.
+    void aMenuLeavesTheFlagsOfItsWindowAlone()
+    {
+        QQuickWindow window;
+        window.resize(600, 400); window.show(); window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        const auto flags = window.flags();
+        PopupMenu menu(defaultTheme());
+        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("item")}));
+        QTRY_VERIFY(popup(&window));
+        QCOMPARE(window.flags(), flags);
+        menu.dismiss();
+        QTRY_VERIFY(!popup(&window));
+        QCOMPARE(window.flags(), flags);
+    }
+
     void outsideClickOnlyDismissesAndReleasesCapture()
     {
         QQuickWindow window;

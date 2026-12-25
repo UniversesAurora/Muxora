@@ -43,6 +43,8 @@ private slots:
     void leave();
 
 private:
+    void attach();
+
     QPointer<QObject> popup_;
     QPointer<QQuickWindow> placed_;
     bool flipsUp_ = false;
