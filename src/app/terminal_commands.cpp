@@ -1,5 +1,6 @@
 #include "terminal_commands.hpp"
 
+#include "file_chooser.hpp"
 #include "terminal/terminal_pane.hpp"
 #include "terminal_text.hpp"
 
@@ -7,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QQuickWindow>
 #include <QUrl>
 #include <utility>
 
@@ -144,6 +146,7 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                   pane->session().setShowsBytes(!pane->session().showsBytes());
                   return true;
               }, 19);
+    addTransfers();
 
     add(u"terminal.toggleLog"_s, QCoreApplication::translate("Muxora", "Start or stop the log of the terminal"),
         [this](TerminalPane* pane, const CommandContext& context) {
@@ -205,6 +208,41 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                   }});
     windows_.registerStatusItem({togetherStatus, {}, QCoreApplication::translate("Muxora", "Click to stop typing together"),
                                  u"terminal.together.stop"_s});
+}
+
+void TerminalCommands::addTransfers()
+{
+    int order = 20;
+    const auto add = [&](const QString& id, const QString& title, const std::function<void(TerminalPane*, QWindow*)>& run) {
+        const auto applies = [this](const CommandContext& context) {
+            const TerminalPane* pane = terminalAt(context);
+            return pane && windows_.paneOptions(context.pane).contentType == "terminal.ssh"_L1 && pane->session().running();
+        };
+        windows_.commands().add({.id = id, .title = title, .category = u"terminal"_s,
+                                 .enabled = applies,
+                                 .execute = [this, run](const CommandContext& context) {
+                                     run(terminalAt(context), workspace_.window(context.window));
+                                     return true;
+                                 },
+                                 .contextMenus = {{ContextMenuTarget::Pane, {u"XMODEM/YMODEM"_s}, u"terminal.ssh"_s, order++}}});
+    };
+    add(u"terminal.xmodem.receive"_s, QCoreApplication::translate("Muxora", "Receive a file with XMODEM…"), [](TerminalPane* pane, QWindow* window) {
+        chooseNewFile(QCoreApplication::translate("Muxora", "Save the received file as"), window, pane,
+                      [pane](const QString& file) { pane->session().receiveFiles(TransferProtocol::Xmodem, file); });
+    });
+    add(u"terminal.xmodem.send"_s, QCoreApplication::translate("Muxora", "Send a file with XMODEM…"), [](TerminalPane* pane, QWindow* window) {
+        chooseFile(QCoreApplication::translate("Muxora", "File to send"), window, pane, [pane](const QString& file) {
+            if (!file.isEmpty())
+                pane->session().sendFiles(TransferProtocol::Xmodem, {file});
+        });
+    });
+    add(u"terminal.ymodem.receive"_s, QCoreApplication::translate("Muxora", "Receive files with YMODEM…"), [](TerminalPane* pane, QWindow*) {
+        emit pane->receiveFolderNeeded([pane](const QString& folder) { pane->session().receiveFiles(TransferProtocol::Ymodem, folder); });
+    });
+    add(u"terminal.ymodem.send"_s, QCoreApplication::translate("Muxora", "Send files with YMODEM…"), [](TerminalPane* pane, QWindow* window) {
+        chooseFiles(QCoreApplication::translate("Muxora", "Files to send"), window, pane,
+                    [pane](const QStringList& files) { pane->session().sendFiles(TransferProtocol::Ymodem, files); });
+    });
 }
 
 bool TerminalCommands::chooseEncoding(const CommandContext& context)

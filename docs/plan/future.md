@@ -40,7 +40,7 @@
 | tmux 控制模式集成（tmux 窗口直接映射为标签和窗格） | [启动时恢复会话设计 §6](../design/session-restore-design.md#6-想让远端程序在断线和重启后继续运行) |
 | 别人发布的 Lua 扩展包及其权限声明 | [Lua 扩展 API 设计 §2](../design/lua-extension-api-design.md#2-不变的原则) |
 | 可选的 Lua 语言服务（lua-language-server） | [实现阶段 5.7](phase-5-lua-tools.md#57-可选语言服务) |
-| 下拉终端、给串口用的 XMODEM 和 YMODEM | [实现阶段 7.9](phase-7-terminal-and-sessions.md#79-后续完善) |
+| 下拉终端 | [实现阶段 7.9](phase-7-terminal-and-sessions.md#79-后续完善) |
 | RDP／VNC、原生 Wayland 转发、FTP／WebDAV、插件市场、多人协作 | [V0 设计 §3](../design/v0-design.md#3-v0-范围) 末尾 |
 | Lua 按月、按年、按时区的日历触发器 | [Lua 脚本设计](../design/lua-scripting-design.md#目标与边界) |
 | macOS 与 Linux 版本 | [V0 设计 §1](../design/v0-design.md#1-要做什么) |

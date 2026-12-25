@@ -335,6 +335,28 @@ private slots:
         QTRY_VERIFY(text(tab).contains(u"1b"_s, Qt::CaseInsensitive));
     }
 
+    // Without a question, as there is a folder for them.
+    void receivesFilesWithYmodem()
+    {
+        QTcpServer device;
+        device.setProxy(QNetworkProxy::NoProxy);
+        QVERIFY(device.listen(QHostAddress::LocalHost));
+        QVERIFY(ssh_->open(u"telnet://127.0.0.1:%1"_s.arg(device.serverPort())));
+        const TabId tab = manager_->context().tab;
+        QTRY_VERIFY(device.hasPendingConnections());
+        QTcpSocket* line = device.nextPendingConnection();
+        line->write("ready>");
+        QTRY_VERIFY(text(tab).contains(u"ready>"_s));
+        QVERIFY(manager_->settings().setValue(u"terminal.receiveFolder"_s, directory_->path()));
+        QVERIFY(manager_->execute(u"terminal.ymodem.receive"_s));
+        QTRY_COMPARE(line->peek(100), "C"_ba); // It asks for the first block.
+        QTRY_VERIFY(text(tab).contains(u"YMODEM"_s));
+        terminal(tab)->session().terminal()->access([](auto& keys) { keys.sendText(u"\x03"_s); });
+        QTRY_VERIFY(line->peek(100).contains("\x18\x18"));
+        line->write("switch>");
+        QTRY_VERIFY(text(tab).contains(u"switch>"_s));
+    }
+
     // The next time the port has it from the start.
     void changesTheSpeedOfASerialPort()
     {

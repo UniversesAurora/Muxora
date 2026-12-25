@@ -280,14 +280,22 @@ void TerminalSession::resize(const Size& size)
 
 QStringList TerminalSession::runningPrograms() const
 {
-    if (transferring_)
+    switch (transferring_.load()) {
+    case ActiveTransfer::None:
+        return running_ ? transport_->runningPrograms() : QStringList();
+    case ActiveTransfer::Zmodem:
         return {QStringLiteral("rz/sz")};
-    return running_ ? transport_->runningPrograms() : QStringList();
+    case ActiveTransfer::Xmodem:
+        return {QStringLiteral("XMODEM")};
+    case ActiveTransfer::Ymodem:
+        return {QStringLiteral("YMODEM")};
+    }
+    Q_UNREACHABLE_RETURN(QStringList());
 }
 
 void TerminalSession::send(QByteArrayView bytes)
 {
-    if (transferring_) {
+    if (transferring_ != ActiveTransfer::None) {
         if (bytes.contains('\x03'))
             QMetaObject::invokeMethod(this, &TerminalSession::cancelTransfer, Qt::QueuedConnection);
     } else if (!pass(bytes)) {
@@ -337,7 +345,18 @@ void TerminalSession::take(QByteArrayView bytes)
     hasNewOutput_ = true;
     if (!start)
         return;
-    ZmodemTransfer::Callbacks callbacks;
+    terminal_->write(statusLine(start->programSends
+                                    ? QCoreApplication::translate("Muxora", "Choose the folder for the files. Ctrl+C cancels.")
+                                    : QCoreApplication::translate("Muxora", "Choose the files to send. Ctrl+C cancels.")));
+    beginTransfer(ActiveTransfer::Zmodem);
+    transfer_->received(start->rest);
+    QMetaObject::invokeMethod(this, start->programSends ? &TerminalSession::filesOffered : &TerminalSession::filesRequested,
+                              Qt::QueuedConnection, transferNumber_);
+}
+
+void TerminalSession::beginTransfer(ActiveTransfer kind)
+{
+    FileTransfer::Callbacks callbacks;
     callbacks.send = [this](QByteArrayView sent) {
         const std::lock_guard lock(transportMutex_);
         return !transport_ || transport_->writeData(sent);
@@ -362,17 +381,13 @@ void TerminalSession::take(QByteArrayView bytes)
                 return;
             const QByteArray rest = transfer_->rest();
             transfer_.reset();
-            transferring_ = false;
+            transferring_ = ActiveTransfer::None;
             take(rest);
         }, Qt::QueuedConnection);
     };
-    callbacks.tell(start->programSends ? QCoreApplication::translate("Muxora", "Choose the folder for the files. Ctrl+C cancels.")
-                                       : QCoreApplication::translate("Muxora", "Choose the files to send. Ctrl+C cancels."), false);
-    transfer_ = std::make_unique<ZmodemTransfer>(std::move(callbacks));
-    transfer_->received(start->rest);
-    transferring_ = true;
-    QMetaObject::invokeMethod(this, start->programSends ? &TerminalSession::filesOffered : &TerminalSession::filesRequested,
-                              Qt::QueuedConnection, number);
+    transferStart_ = {};
+    transfer_ = std::make_unique<FileTransfer>(std::move(callbacks));
+    transferring_ = kind;
 }
 
 void TerminalSession::receiveFiles(int transfer, const QString& folder)
@@ -387,6 +402,31 @@ void TerminalSession::sendFiles(int transfer, const QStringList& files)
     const std::lock_guard lock(transferMutex_);
     if (transfer_ && transfer == transferNumber_)
         files.isEmpty() ? transfer_->cancel() : transfer_->send(files);
+}
+
+void TerminalSession::receiveFiles(TransferProtocol protocol, const QString& target)
+{
+    if (!target.isEmpty())
+        startTransfer(protocol, [&] { transfer_->receive(protocol, target); });
+}
+
+void TerminalSession::sendFiles(TransferProtocol protocol, const QStringList& files)
+{
+    Q_ASSERT(protocol == TransferProtocol::Ymodem || files.size() <= 1);
+    if (!files.isEmpty())
+        startTransfer(protocol, [&] { transfer_->send(protocol, files); });
+}
+
+void TerminalSession::startTransfer(TransferProtocol protocol, const std::function<void()>& start)
+{
+    const std::lock_guard lock(transferMutex_);
+    if (!running_ || retrying_ || transfer_)
+        return;
+    const bool several = protocol == TransferProtocol::Ymodem;
+    beginTransfer(several ? ActiveTransfer::Ymodem : ActiveTransfer::Xmodem);
+    terminal_->write(statusLine(QCoreApplication::translate("Muxora", "Waiting for the other side to start %1. Ctrl+C cancels.")
+                                    .arg(several ? QStringLiteral("YMODEM") : QStringLiteral("XMODEM"))));
+    start();
 }
 
 void TerminalSession::cancelTransfer()
@@ -454,13 +494,13 @@ void TerminalSession::leave()
         over = std::move(transport_);
     }
     over.reset(); // Now, as it may still be writing to the terminal.
-    std::unique_ptr<ZmodemTransfer> transfer;
+    std::unique_ptr<FileTransfer> transfer;
     {
         const std::lock_guard lock(transferMutex_);
         transfer = std::move(transfer_);
         transferStart_ = {};
         output_.setOptions(output_.options()); // Without the rest of a character.
-        transferring_ = false;
+        transferring_ = ActiveTransfer::None;
     }
     transfer.reset();
     if (!retrying_) {

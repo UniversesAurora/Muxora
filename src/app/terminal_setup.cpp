@@ -271,8 +271,8 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .perContent = true});
     settings.add({.category = programs,
                   .id = u"terminal.receiveFolder"_s,
-                  .title = QCoreApplication::translate("Muxora", "Folder for files from sz"),
-                  .description = QCoreApplication::translate("Muxora", "The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over."),
+                  .title = QCoreApplication::translate("Muxora", "Folder for received files"),
+                  .description = QCoreApplication::translate("Muxora", "For sz and YMODEM. The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over."),
                   .kind = Kind::Text,
                   .defaultValue = QString(),
                   .perContent = true});
@@ -577,6 +577,9 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
     connect(&item->session(), &TerminalSession::filesOffered, item, [this, item, pane, description](int transfer) {
         askForReceiveFolder(pane, item, description->name, description->settings,
                             [item, transfer](const QString& folder) { item->session().receiveFiles(transfer, folder); });
+    });
+    connect(item, &TerminalPane::receiveFolderNeeded, item, [this, item, pane, description](const TerminalPane::FolderChosen& done) {
+        askForReceiveFolder(pane, item, description->name, description->settings, done);
     });
     connect(&item->session(), &TerminalSession::filesRequested, item, [this, item, pane, description](int transfer) {
         chooseFiles(QCoreApplication::translate("Muxora", "Files to send to %1").arg(description->name), workspace_.window(windowOf(pane)), item,

@@ -1,7 +1,7 @@
 #pragma once
 
-// What the engine takes from the libraries of Synchronet. Include it before
-// zmodem.h.
+// What the engines take from the libraries of Synchronet. Include it before
+// xmodem.h and zmodem.h.
 
 #include <errno.h>
 #include <inttypes.h>
@@ -21,9 +21,40 @@ typedef unsigned long ulong;
 #define MAX_PATH 260
 #endif
 
-enum { NOINP = -1 }; // Nothing was received in time.
+#ifndef SOH
+#define SOH 0x01
+#define STX 0x02
+#define ETX 0x03
+#define EOT 0x04
+#define ENQ 0x05
+#define ACK 0x06
+#define DLE 0x10
+#define XON 0x11
+#define XOFF 0x13
+#define NAK 0x15
+#define CAN 0x18
+#define CTRL_Z 0x1a
+#endif
+
+// Distinct from the positive control bytes that xmodem_get_block() also returns.
+enum {
+    SUCCESS = 0,
+    NOINP = -1, // Nothing was received in time.
+    FAILURE = -2,
+    NOT_XMODEM = -3,
+    NOT_YMODEM = -4,
+};
+
+enum {
+    XMODEM = 1 << 0,
+    YMODEM = 1 << 1,
+    CRC = 1 << 2,
+    GMODE = 1 << 3,
+};
 
 #ifndef __cplusplus
+
+typedef unsigned int uint;
 
 #ifdef _WIN32
 // It would not get beyond 2 GB with those of the C library.
@@ -43,6 +74,7 @@ enum { NOINP = -1 }; // Nothing was received in time.
 #define TRUE 1
 #define FALSE 0
 #define INT_TO_BOOL(value) ((value) != 0)
+#define SLEEP(milliseconds) ((void)(milliseconds))
 enum { LOG_ERR = 3, LOG_WARNING, LOG_NOTICE, LOG_INFO, LOG_DEBUG };
 
 #define SAFECOPY(to, from) snprintf(to, sizeof(to), "%s", from)

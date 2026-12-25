@@ -1,4 +1,4 @@
-ZMODEM engine of Synchronet (zmodem.c, zmodem.h)
+X/Y/ZMODEM engines of Synchronet (xmodem.c, xmodem.h, zmodem.c, zmodem.h)
 https://www.synchro.net/
 
 Copyright (c) 2003-2026 Rob Swindell

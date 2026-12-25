@@ -5,6 +5,7 @@
 #include <terminal_core/shared_terminal.hpp>
 
 #include "common/retry_waits.hpp"
+#include "terminal/file_transfer.hpp"
 #include "terminal/output_rules.hpp"
 #include "terminal/session_log.hpp"
 #include "terminal/terminal_activity.hpp"
@@ -74,6 +75,11 @@ public:
     // program gets no other input, and Ctrl+C cancels as well.
     void receiveFiles(int transfer, const QString& folder);
     void sendFiles(int transfer, const QStringList& files);
+    // Starts an XMODEM or YMODEM transfer when none is under way and the user
+    // has chosen something. For XMODEM, `target` is the file to write and
+    // `files` has one file; for YMODEM, `target` is the folder.
+    void receiveFiles(TransferProtocol protocol, const QString& target);
+    void sendFiles(TransferProtocol protocol, const QStringList& files);
 
     void setActivityOptions(const TerminalActivity::Options& options);
     [[nodiscard]] TerminalActivity activity() const;
@@ -120,9 +126,13 @@ signals:
     void filesRequested(int transfer);
 
 private:
+    enum class ActiveTransfer { None, Zmodem, Xmodem, Ymodem };
+
     void send(QByteArrayView bytes);
     [[nodiscard]] bool pass(QByteArrayView bytes); // To the program, of the terminal.
     void take(QByteArrayView bytes); // From the program. With transferMutex_.
+    void beginTransfer(ActiveTransfer kind); // With transferMutex_.
+    void startTransfer(TransferProtocol protocol, const std::function<void()>& start);
     // Passes on, on the thread of this object, the last of many.
     void post(std::optional<QString>& value, const QString& text, void (TerminalSession::*signal)(const QString&));
     void changeActivity(const std::function<void(TerminalActivity&)>& change);
@@ -165,9 +175,9 @@ private:
     std::mutex transferMutex_;
     TextConversion output_;
     ZmodemStart transferStart_;
-    std::unique_ptr<ZmodemTransfer> transfer_;
+    std::unique_ptr<FileTransfer> transfer_;
     int transferNumber_ = 0; // Of this one, or the last.
-    std::atomic<bool> transferring_ = false;
+    std::atomic<ActiveTransfer> transferring_ = ActiveTransfer::None;
     mutable std::mutex postedMutex_;
     std::optional<QString> clipboardText_; // Not passed on yet, as the next.
     std::optional<QString> directory_;

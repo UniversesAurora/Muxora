@@ -1992,14 +1992,6 @@ Ctrl+Shift+D     Move to floating window
         <translation>In your documents unless the path is complete. ${profile}: the name of the terminal or server, ${host}: the server, ${date} and ${time}: when the log starts. A file that exists is never written over.</translation>
     </message>
     <message>
-        <source>Folder for files from sz</source>
-        <translation>Folder for files from sz</translation>
-    </message>
-    <message>
-        <source>The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over.</source>
-        <translation>The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over.</translation>
-    </message>
-    <message>
         <source>Content of logs</source>
         <translation>Content of logs</translation>
     </message>
@@ -2122,6 +2114,14 @@ Ctrl+Shift+D     Move to floating window
     <message>
         <source>Files to send to %1</source>
         <translation>Files to send to %1</translation>
+    </message>
+    <message>
+        <source>Folder for received files</source>
+        <translation>Folder for received files</translation>
+    </message>
+    <message>
+        <source>For sz and YMODEM. The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over.</source>
+        <translation>For sz and YMODEM. The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over.</translation>
     </message>
     <message>
         <source>New terminal: %1</source>
@@ -2258,6 +2258,34 @@ This ends these programs.</translation>
     <message>
         <source>Click to stop typing together</source>
         <translation>Click to stop typing together</translation>
+    </message>
+    <message>
+        <source>Receive a file with XMODEM…</source>
+        <translation>Receive a file with XMODEM…</translation>
+    </message>
+    <message>
+        <source>Save the received file as</source>
+        <translation>Save the received file as</translation>
+    </message>
+    <message>
+        <source>Send a file with XMODEM…</source>
+        <translation>Send a file with XMODEM…</translation>
+    </message>
+    <message>
+        <source>File to send</source>
+        <translation>File to send</translation>
+    </message>
+    <message>
+        <source>Receive files with YMODEM…</source>
+        <translation>Receive files with YMODEM…</translation>
+    </message>
+    <message>
+        <source>Send files with YMODEM…</source>
+        <translation>Send files with YMODEM…</translation>
+    </message>
+    <message>
+        <source>Files to send</source>
+        <translation>Files to send</translation>
     </message>
     <message>
         <source>Encoding of this terminal</source>
@@ -3334,6 +3362,10 @@ They are kept in %2</translation>
         <translation>Choose the files to send. Ctrl+C cancels.</translation>
     </message>
     <message>
+        <source>Waiting for the other side to start %1. Ctrl+C cancels.</source>
+        <translation>Waiting for the other side to start %1. Ctrl+C cancels.</translation>
+    </message>
+    <message>
         <source>This is no name for a file: %1</source>
         <translation>This is no name for a file: %1</translation>
     </message>
@@ -3548,6 +3580,10 @@ They are kept in %2</translation>
     <message>
         <source>Sent %1 (%2)</source>
         <translation>Sent %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Receiving %1: %2, %3/s. Ctrl+C cancels.</source>
+        <translation>Receiving %1: %2, %3/s. Ctrl+C cancels.</translation>
     </message>
     <message>
         <source>Canceling the transfer…</source>

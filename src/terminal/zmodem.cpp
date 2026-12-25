@@ -1,58 +1,20 @@
 #include "zmodem.hpp"
 
-#include "files/file_copy.hpp"
+#include "file_transfer.hpp"
 #include "files/local_files.hpp"
+
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <algorithm>
+#include <cctype>
+#include <memory>
 
 #include <support.h>
 extern "C" {
 #include <zmodem.h>
 }
 
-#include <QCoreApplication>
-#include <QDeadlineTimer>
-#include <QElapsedTimer>
-#include <QFile>
-#include <QFileInfo>
-#include <QLocale>
-#include <algorithm>
-#include <cctype>
-#include <chrono>
-#include <cstdio>
-#include <memory>
-#include <utility>
-
 namespace muxora {
-
-namespace {
-
-constexpr char cancelByte = 0x18;
-constexpr int cancelCount = 5; // In a row they end a transfer, and never occur in one.
-constexpr qsizetype outputBlock = 16 * 1024;
-// What the connection may still have to send before there is more for it. The
-// protocol has a limit of its own, but it is made for lines that lose bytes.
-constexpr qsizetype mostWaiting = 256 * 1024;
-// Of what the other side sends: while the user chooses, or where the disk is
-// slower than the connection.
-constexpr qsizetype mostReceived = 4 * 1024 * 1024;
-// For an answer. All that is on the way comes first, which over a slow
-// connection takes a while.
-constexpr unsigned answerSeconds = 60;
-constexpr int tellInterval = 100; // Milliseconds.
-
-using File = std::unique_ptr<std::FILE, decltype([](std::FILE* file) { std::fclose(file); })>;
-
-// None when it cannot be opened, with "x" also when there is one already.
-File openFile(const QString& path, const char* mode)
-{
-    return File(std::fopen(QFile::encodeName(path).constData(), mode));
-}
-
-QString sizeText(qint64 bytes)
-{
-    return QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat);
-}
-
-} // namespace
 
 std::optional<ZmodemStart::Found> ZmodemStart::find(QByteArrayView output)
 {
@@ -70,7 +32,7 @@ std::optional<ZmodemStart::Found> ZmodemStart::find(QByteArrayView output)
         return true;
     };
     qsizetype begun = all.size();
-    for (qsizetype at = all.indexOf(cancelByte); at >= 0; at = all.indexOf(cancelByte, at + 1)) {
+    for (qsizetype at = all.indexOf(char(CAN)); at >= 0; at = all.indexOf(char(CAN), at + 1)) {
         if (at < 2 || !startsAt(at - 2))
             continue;
         begun = at - 2;
@@ -86,9 +48,9 @@ std::optional<ZmodemStart::Found> ZmodemStart::find(QByteArrayView output)
     return {};
 }
 
-class ZmodemTransfer::Engine {
+class FileTransfer::ZmodemEngine {
 public:
-    explicit Engine(ZmodemTransfer& transfer)
+    explicit ZmodemEngine(FileTransfer& transfer)
         : transfer_(transfer)
     {
         zmodem_init(&zm_, this, nullptr, progress, sendByte, receiveByte, isConnected, isCanceled, isDataWaiting, nullptr);
@@ -150,44 +112,15 @@ private:
             return true;
         }
         LocalFiles files;
-        FileError error;
-        FilePath target = folder.child(files.nameFor(name));
-        const FilePath wanted = target.parent().child(target.name() + ".filepart");
-        std::optional<FilePath> part = wanted;
-        File file = openFile(LocalFiles::native(*part), "wbx");
-        while (!file && errno == EEXIST && (part = freeName(files, wanted, &error)))
-            file = openFile(LocalFiles::native(*part), "wbx");
-        if (!file) {
-            tellFailure(name, part ? qt_error_string() : error.text);
-            return false;
-        }
-        begin(name, QCoreApplication::translate("Muxora", "Receiving %1: %2% of %3, %4/s. Ctrl+C cancels."));
-        // The size it was said to have is only an estimate. It is all there once
-        // the other side says that it ends here.
-        const bool complete = zmodem_recv_file_data(&zm_, file.get(), 0) <= zm_.max_errors
-            && zm_.rxd_header_pos == uint32_t(zm_.current_file_pos);
-        bool written = !std::ferror(file.get());
-        written = std::fclose(file.release()) == 0 && written;
-        if (!written || !complete || zm_.cancelled || transfer_.gone_) {
-            if (!written)
-                tellFailure(name, QCoreApplication::translate("Muxora", "It could not be written."));
-            files.remove(*part, false, &error);
-            return false;
-        }
-        if (zm_.current_file_time > 0)
-            files.setModified(*part, zm_.current_file_time, &error);
-        while (!files.rename(*part, target, false, &error)) {
-            const auto free = error.kind == FileError::Kind::Exists ? freeName(files, target, &error) : std::nullopt;
-            if (!free) {
-                tellFailure(name, error.text);
-                files.remove(*part, false, &error);
-                return false;
-            }
-            target = *free;
-        }
-        transfer_.callbacks_.tell(QCoreApplication::translate("Muxora", "Received %1 (%2)")
-                                      .arg(LocalFiles::native(target), sizeText(zm_.current_file_pos)), true);
-        return true;
+        return transfer_.saveReceivedFile(folder.child(files.nameFor(name)), name, [this, &name](std::FILE* file) {
+            transfer_.beginProgress(name, zm_.current_file_size, false);
+            // The size it was said to have is only an estimate. It is all there
+            // once the other side says that it ends here.
+            const bool complete = zmodem_recv_file_data(&zm_, file, 0) <= zm_.max_errors
+                && zm_.rxd_header_pos == uint32_t(zm_.current_file_pos)
+                && !zm_.cancelled;
+            return ReceivedFile{complete, zm_.current_file_pos, zm_.current_file_time};
+        });
     }
 
     bool sendFile(const QString& path, qint64 size)
@@ -195,15 +128,15 @@ private:
         const QByteArray name = QFileInfo(path).fileName().toUtf8();
         const File file = openFile(path, "rb");
         if (!file || size > ZMODEM_FILE_SIZE_MAX) {
-            tellFailure(name, file ? QCoreApplication::translate("Muxora", "It is too large for ZMODEM.") : qt_error_string());
+            transfer_.tellFailure(name, file ? QCoreApplication::translate("Muxora", "It is too large for ZMODEM.") : qt_error_string());
             return true; // The others may do.
         }
-        begin(name, QCoreApplication::translate("Muxora", "Sending %1: %2% of %3, %4/s. Ctrl+C cancels."));
+        transfer_.beginProgress(name, size, true);
         if (!zmodem_send_file(&zm_, QByteArray(name).data(), file.get(), false, nullptr, nullptr))
             return false;
-        transfer_.callbacks_.tell((zm_.file_skipped ? QCoreApplication::translate("Muxora", "The server did not take %1 (%2). It may have one already.")
-                                                    : QCoreApplication::translate("Muxora", "Sent %1 (%2)"))
-                                      .arg(QString::fromUtf8(name), sizeText(size)), true);
+        transfer_.tell((zm_.file_skipped ? QCoreApplication::translate("Muxora", "The server did not take %1 (%2). It may have one already.")
+                                         : QCoreApplication::translate("Muxora", "Sent %1 (%2)"))
+                           .arg(QString::fromUtf8(name), sizeText(size)), true);
         return true;
     }
 
@@ -224,56 +157,34 @@ private:
         }
     }
 
-    void tellFailure(const QByteArray& name, const QString& why)
-    {
-        transfer_.callbacks_.tell(QString::fromUtf8(name) + u": " + why, true);
-    }
-
-    void begin(const QByteArray& name, const QString& text)
-    {
-        name_ = QString::fromUtf8(name);
-        text_ = text;
-        time_.start();
-        told_ = -tellInterval;
-    }
-
-    static Engine& self(void* engine) { return *static_cast<Engine*>(engine); }
+    static ZmodemEngine& self(void* engine) { return *static_cast<ZmodemEngine*>(engine); }
 
     static void progress(void* engine, int64_t position)
     {
-        Engine& e = self(engine);
-        const qint64 now = e.time_.elapsed();
-        if (now - e.told_ < tellInterval)
-            return;
-        e.told_ = now;
-        const qint64 size = std::max<qint64>(e.zm_.current_file_size, position);
-        e.transfer_.callbacks_.tell(e.text_.arg(e.name_, QString::number(size ? position * 100 / size : 100), sizeText(size),
-                                                sizeText(position * 1000 / std::max<qint64>(now, 1))), false);
+        self(engine).transfer_.reportProgress(position);
     }
 
     static int sendByte(void* engine, BYTE byte, unsigned)
     {
-        ZmodemTransfer& t = self(engine).transfer_;
-        t.output_ += char(byte);
-        return t.output_.size() < outputBlock || t.flush() ? 0 : 1;
+        return self(engine).transfer_.putByte(byte) ? 0 : 1;
     }
 
     static int receiveByte(void* engine, unsigned seconds)
     {
-        Engine& e = self(engine);
-        if (!isDataWaiting(engine, seconds))
+        ZmodemEngine& e = self(engine);
+        const int byte = e.transfer_.getByte(seconds);
+        if (byte == NOINP)
             return NOINP;
-        const char byte = e.transfer_.input_[e.transfer_.read_++];
         // The engine does not count those it drops after an error.
         if (!e.canceledThere())
-            e.cancels_ = byte == cancelByte ? e.cancels_ + 1 : 0;
-        return uchar(byte);
+            e.cancels_ = char(byte) == cancelByte ? e.cancels_ + 1 : 0;
+        return byte;
     }
 
     // As much as is there and stands for itself.
     static size_t receiveSpan(void* engine, uint8_t* to, size_t size, const uint8_t* plain)
     {
-        ZmodemTransfer& t = self(engine).transfer_;
+        FileTransfer& t = self(engine).transfer_;
         size_t count = 0;
         while (count < size && t.read_ < t.input_.size() && plain[uchar(t.input_[t.read_])])
             to[count++] = uint8_t(t.input_[t.read_++]);
@@ -284,140 +195,35 @@ private:
 
     static BOOL isDataWaiting(void* engine, unsigned seconds)
     {
-        ZmodemTransfer& t = self(engine).transfer_;
-        if (t.read_ < t.input_.size())
-            return true;
-        if (seconds > 0)
-            t.flush(); // Or there is nothing to wait for.
-        return t.wait(int(seconds) * 1000);
+        return self(engine).transfer_.waitForInput(seconds);
     }
 
-    static BOOL isConnected(void* engine) { return !self(engine).transfer_.gone_; }
-    static BOOL isCanceled(void* engine) { return self(engine).transfer_.canceled_ || self(engine).canceledThere(); }
+    static BOOL isConnected(void* engine) { return !self(engine).transfer_.gone(); }
+    static BOOL isCanceled(void* engine) { return self(engine).transfer_.canceled() || self(engine).canceledThere(); }
 
-    ZmodemTransfer& transfer_;
+    FileTransfer& transfer_;
     zmodem_t zm_;
     int cancels_ = 0; // In a row.
-    QString name_;
-    QString text_;
-    QElapsedTimer time_;
-    qint64 told_ = 0;
 };
 
-ZmodemTransfer::ZmodemTransfer(Callbacks callbacks)
-    : callbacks_(std::move(callbacks))
+void FileTransfer::receive(const QString& folder)
 {
-}
-
-ZmodemTransfer::~ZmodemTransfer()
-{
-    const std::lock_guard lock(mutex_);
-    gone_ = true;
-    wake_.notify_one();
-}
-
-void ZmodemTransfer::received(QByteArrayView bytes)
-{
-    const std::lock_guard lock(mutex_);
-    received_ += bytes;
-    if (!held_ && received_.size() > mostReceived)
-        callbacks_.hold(held_ = true);
-    wake_.notify_one();
-}
-
-void ZmodemTransfer::receive(const QString& folder)
-{
-    start([folder](Engine& engine) { return engine.receive(folder); });
-}
-
-void ZmodemTransfer::send(const QStringList& files)
-{
-    start([files](Engine& engine) { return engine.send(files); });
-}
-
-void ZmodemTransfer::cancel()
-{
-    {
-        const std::lock_guard lock(mutex_);
-        canceled_ = true;
-        interrupted_ = thread_.joinable();
-        wake_.notify_one();
-    }
-    start([](Engine&) { return false; });
-}
-
-QByteArray ZmodemTransfer::rest()
-{
-    thread_.join();
-    if (held_)
-        callbacks_.hold(false);
-    return input_.sliced(read_) + received_;
-}
-
-void ZmodemTransfer::start(std::function<bool(Engine&)> work)
-{
-    if (thread_.joinable())
-        return;
-    thread_ = std::jthread([this, work = std::move(work)] {
-        const auto engine = std::make_unique<Engine>(*this);
-        if (!work(*engine) && !gone_)
-            leave(engine->canceledThere());
-        flush();
-        if (!gone_)
-            callbacks_.finished();
+    start([this, folder](bool* canceledThere) {
+        const auto engine = std::make_unique<ZmodemEngine>(*this);
+        const bool ok = engine->receive(folder);
+        *canceledThere = engine->canceledThere();
+        return ok;
     });
 }
 
-bool ZmodemTransfer::wait(int milliseconds)
+void FileTransfer::send(const QStringList& files)
 {
-    if (read_ < input_.size())
-        return true;
-    std::unique_lock lock(mutex_);
-    wake_.wait_for(lock, std::chrono::milliseconds(milliseconds), [this] { return !received_.isEmpty() || interrupted_ || gone_; });
-    if (interrupted_)
-        return false;
-    input_ = std::exchange(received_, {});
-    read_ = 0;
-    if (held_)
-        callbacks_.hold(held_ = false);
-    return !input_.isEmpty();
-}
-
-bool ZmodemTransfer::flush()
-{
-    if (output_.isEmpty())
-        return true;
-    std::unique_lock lock(mutex_);
-    while (!interrupted_ && !gone_ && callbacks_.waiting() > mostWaiting)
-        wake_.wait_for(lock, std::chrono::milliseconds(5));
-    lock.unlock();
-    return callbacks_.send(std::exchange(output_, {}));
-}
-
-// Has the program end the transfer too, and drops what of it was on the way,
-// so that the terminal goes on with what the program writes next.
-void ZmodemTransfer::leave(bool canceledThere)
-{
-    {
-        const std::lock_guard lock(mutex_);
-        interrupted_ = false;
-    }
-    if (!canceledThere) {
-        callbacks_.tell(QCoreApplication::translate("Muxora", "Canceling the transfer…"), false);
-        output_ += QByteArray(10, cancelByte) + QByteArray(10, '\b');
-        flush();
-        int count = 0;
-        // It answers with the same, unless it is not there any more. Then
-        // something else may write without an end.
-        const QDeadlineTimer latest(std::chrono::seconds{answerSeconds});
-        while (count < cancelCount && !latest.hasExpired() && wait(3000))
-            count = input_[read_++] == cancelByte ? count + 1 : 0;
-    }
-    while (wait(50) && (input_[read_] == cancelByte || input_[read_] == '\b'))
-        ++read_;
-    callbacks_.tell(canceled_        ? QCoreApplication::translate("Muxora", "The transfer was canceled.")
-                    : canceledThere ? QCoreApplication::translate("Muxora", "The program has canceled the transfer.")
-                                    : QCoreApplication::translate("Muxora", "The transfer failed."), true);
+    start([this, files](bool* canceledThere) {
+        const auto engine = std::make_unique<ZmodemEngine>(*this);
+        const bool ok = engine->send(files);
+        *canceledThere = engine->canceledThere();
+        return ok;
+    });
 }
 
 } // namespace muxora

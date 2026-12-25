@@ -26,6 +26,8 @@ private:
     // Puts all of them in the group of those that get the same input, or takes
     // them out when they are in it.
     void toggleTogether(const QList<TerminalPane*>& panes);
+    // With the protocols that the user has to start on both sides.
+    void addTransfers();
     void useTogether(QList<QPointer<TerminalPane>> panes);
     bool chooseEncoding(const window_system::CommandContext& context);
     // Where the log would go.

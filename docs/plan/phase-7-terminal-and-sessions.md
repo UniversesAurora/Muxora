@@ -90,11 +90,7 @@
 
 ## 7.9 后续完善
 
-Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；终端核心不支持，先查有没有成熟的库可以接上）、下拉终端（全局热键）、[背景透出桌面](#背景透出桌面)、[用 XMODEM 和 YMODEM 收发文件](#用-xmodem-和-ymodem-收发文件)。每项展开为子步骤后再实现。
-
-### 用 XMODEM 和 YMODEM 收发文件
-
-给交换机、开发板刷固件用。它们不像 ZMODEM 有认得出的开头，由用户用命令开始；引擎和 ZMODEM [同一套](../decisions.md#zmodem-用-synchronet-的引擎)。
+Sixel 和 iTerm2 图片（Windows Terminal、WezTerm、iTerm2 都支持 Sixel；终端核心不支持，先查有没有成熟的库可以接上）、下拉终端（全局热键）、[背景透出桌面](#背景透出桌面)。每项展开为子步骤后再实现。
 
 ### 背景透出桌面
 

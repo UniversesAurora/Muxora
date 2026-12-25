@@ -16,6 +16,7 @@ muxora_add_terminal_test(color-scheme)
 muxora_add_terminal_test(output-rules)
 muxora_add_terminal_test(terminal-activity)
 muxora_add_terminal_test(text-conversion)
+muxora_add_terminal_test(xmodem)
 muxora_add_terminal_test(zmodem)
 muxora_add_terminal_test(terminal-pane)
 set_tests_properties(muxora.terminal-pane PROPERTIES LABELS widget

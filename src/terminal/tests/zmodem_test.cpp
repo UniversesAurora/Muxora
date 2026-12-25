@@ -1,5 +1,6 @@
 // Transfers between two ends within the test. What rz and sz themselves write
 // at the start is as lrzsz has it.
+#include "terminal/file_transfer.hpp"
 #include "terminal/zmodem.hpp"
 
 #include <QDateTime>
@@ -45,10 +46,10 @@ struct End {
     QStringList said;
     std::function<void()> progressed;
     std::function<void()> ended;
-    std::unique_ptr<ZmodemTransfer> transfer;
+    std::unique_ptr<FileTransfer> transfer;
 
     explicit End(std::function<bool(QByteArrayView)> send)
-        : transfer(std::make_unique<ZmodemTransfer>(ZmodemTransfer::Callbacks{
+        : transfer(std::make_unique<FileTransfer>(FileTransfer::Callbacks{
               std::move(send),
               [] { return qsizetype(0); },
               [this](bool hold) { held = hold; },

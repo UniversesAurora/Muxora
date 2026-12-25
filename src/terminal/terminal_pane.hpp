@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QVariantMap>
+#include <functional>
 #include <memory>
 
 namespace terminal_view {
@@ -30,6 +31,7 @@ class TerminalPane final : public QQuickItem {
     Q_PROPERTY(QVariantMap windowSystemContextKeys READ contextKeys)
 
 public:
+    using FolderChosen = std::function<void(const QString& folder)>;
     static constexpr double usualFontSize = 12; // In points, as Windows Terminal.
     static QFont usualFont();
     static constexpr QSizeF unseenSize{800, 600}; // Until it is shown.
@@ -76,6 +78,8 @@ signals:
     void pasteNeedsConfirmation(const QString& text);
     // The user wants to open what the program wrote.
     void linkActivated(const QString& address);
+    // The user wants to get files, and may have a folder for them already.
+    void receiveFolderNeeded(const muxora::TerminalPane::FolderChosen& done);
 
 protected:
     bool event(QEvent* event) override;

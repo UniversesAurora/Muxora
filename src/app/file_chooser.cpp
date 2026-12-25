@@ -32,6 +32,10 @@ void choose(QFileDialogOptions::FileMode mode, const QString& title, QWindow* wi
         const auto options = QFileDialogOptions::create();
         options->setWindowTitle(title);
         options->setFileMode(mode);
+        if (mode == QFileDialogOptions::AnyFile) {
+            options->setAcceptMode(QFileDialogOptions::AcceptSave);
+            options->setOption(QFileDialogOptions::DontConfirmOverwrite);
+        }
         dialog->setOptions(options);
         QObject::connect(dialog, &QPlatformDialogHelper::accept, dialog, [finish] { finish(true); });
         QObject::connect(dialog, &QPlatformDialogHelper::reject, dialog, [finish] { finish(false); });
@@ -41,6 +45,12 @@ void choose(QFileDialogOptions::FileMode mode, const QString& title, QWindow* wi
     QMetaObject::invokeMethod(context, [finish] { finish(false); }, Qt::QueuedConnection);
 }
 
+void chooseOne(QFileDialogOptions::FileMode mode, const QString& title, QWindow* window, QObject* context,
+               std::function<void(const QString&)> done)
+{
+    choose(mode, title, window, context, [done = std::move(done)](const QStringList& names) { done(names.value(0)); });
+}
+
 } // namespace
 
 void chooseFiles(const QString& title, QWindow* window, QObject* context, std::function<void(const QStringList&)> done)
@@ -48,9 +58,19 @@ void chooseFiles(const QString& title, QWindow* window, QObject* context, std::f
     choose(QFileDialogOptions::ExistingFiles, title, window, context, std::move(done));
 }
 
+void chooseFile(const QString& title, QWindow* window, QObject* context, std::function<void(const QString&)> done)
+{
+    chooseOne(QFileDialogOptions::ExistingFile, title, window, context, std::move(done));
+}
+
+void chooseNewFile(const QString& title, QWindow* window, QObject* context, std::function<void(const QString&)> done)
+{
+    chooseOne(QFileDialogOptions::AnyFile, title, window, context, std::move(done));
+}
+
 void chooseFolder(const QString& title, QWindow* window, QObject* context, std::function<void(const QString&)> done)
 {
-    choose(QFileDialogOptions::Directory, title, window, context, [done = std::move(done)](const QStringList& names) { done(names.value(0)); });
+    chooseOne(QFileDialogOptions::Directory, title, window, context, std::move(done));
 }
 
 } // namespace muxora

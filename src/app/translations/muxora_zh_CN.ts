@@ -1989,14 +1989,6 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>不是完整路径时放在“文档”文件夹里。${profile}：终端或服务器的名称，${host}：服务器，${date}、${time}：开始记录的日期和时间。不会覆盖已有的文件。</translation>
     </message>
     <message>
-        <source>Folder for files from sz</source>
-        <translation>sz 发来的文件存到</translation>
-    </message>
-    <message>
-        <source>The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over.</source>
-        <translation>完整路径。留空或文件夹不存在时每次询问。不会覆盖已有的文件。</translation>
-    </message>
-    <message>
         <source>Content of logs</source>
         <translation>日志内容</translation>
     </message>
@@ -2119,6 +2111,14 @@ Ctrl+Shift+D     移到轻量浮窗
     <message>
         <source>Files to send to %1</source>
         <translation>选择要发到 %1 的文件</translation>
+    </message>
+    <message>
+        <source>Folder for received files</source>
+        <translation>存放收到的文件的文件夹</translation>
+    </message>
+    <message>
+        <source>For sz and YMODEM. The complete path. Muxora asks when it is empty or there is no such folder. A file that exists is never written over.</source>
+        <translation>用于 sz 和 YMODEM。填完整路径；留空或文件夹不存在时会询问。已有的文件不会被覆盖。</translation>
     </message>
     <message>
         <source>New terminal: %1</source>
@@ -2255,6 +2255,34 @@ This ends these programs.</source>
     <message>
         <source>Click to stop typing together</source>
         <translation>点击停止同时输入</translation>
+    </message>
+    <message>
+        <source>Receive a file with XMODEM…</source>
+        <translation>用 XMODEM 接收文件…</translation>
+    </message>
+    <message>
+        <source>Save the received file as</source>
+        <translation>把收到的文件存为</translation>
+    </message>
+    <message>
+        <source>Send a file with XMODEM…</source>
+        <translation>用 XMODEM 发送文件…</translation>
+    </message>
+    <message>
+        <source>File to send</source>
+        <translation>要发送的文件</translation>
+    </message>
+    <message>
+        <source>Receive files with YMODEM…</source>
+        <translation>用 YMODEM 接收文件…</translation>
+    </message>
+    <message>
+        <source>Send files with YMODEM…</source>
+        <translation>用 YMODEM 发送文件…</translation>
+    </message>
+    <message>
+        <source>Files to send</source>
+        <translation>要发送的文件</translation>
     </message>
     <message>
         <source>Encoding of this terminal</source>
@@ -3327,6 +3355,10 @@ They are kept in %2</source>
         <translation>请选择要发送的文件，按 Ctrl+C 取消。</translation>
     </message>
     <message>
+        <source>Waiting for the other side to start %1. Ctrl+C cancels.</source>
+        <translation>正在等待对方开始 %1。按 Ctrl+C 取消。</translation>
+    </message>
+    <message>
         <source>This is no name for a file: %1</source>
         <translation>不能用作文件名：%1</translation>
     </message>
@@ -3541,6 +3573,10 @@ They are kept in %2</source>
     <message>
         <source>Sent %1 (%2)</source>
         <translation>已发送 %1（%2）</translation>
+    </message>
+    <message>
+        <source>Receiving %1: %2, %3/s. Ctrl+C cancels.</source>
+        <translation>正在接收 %1：%2，%3/秒。按 Ctrl+C 取消。</translation>
     </message>
     <message>
         <source>Canceling the transfer…</source>

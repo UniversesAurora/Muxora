@@ -32,9 +32,9 @@ SSH 和 SFTP 用 libssh（LGPL，动态链接），经 vcpkg 固定版本。没�
 
 文件传输用 libssh 自带的 SFTP，不自己实现协议：解析服务器发来的数据容易留下漏洞，应当由有人持续维护的库来做。它除了读写文件内容，其余调用都会一直等到服务器回答，所以文件不和终端共用连接，也不在搬运终端数据的线程上做。这样服务器的磁盘卡住或正在传大文件时，终端不受影响。WinSCP 的后台传输也是另开连接；WezTerm 让文件和终端共用一条，等回答时那条连接上的终端跟着停，所以没有照做。
 
-## ZMODEM 用 Synchronet 的引擎
+## ZMODEM、XMODEM、YMODEM 用 Synchronet 的引擎
 
-协议部分用 Synchronet 的 `zmodem.c`（BSD，SyncTERM 也用它，二十多年一直有人维护），不自己实现；`src/terminal/zmodem.cpp` 只管文件、进度和取消。同一处的 `xmodem.c` 有 XMODEM 和 YMODEM，许可证相同，要做时接着用它。这两个文件之外的 Synchronet 源码是 GPL 或 LGPL，不能带进来，所以它们用到的少量辅助函数由 `third_party/synchronet/support.*` 自己写。
+协议部分用 Synchronet 的 `zmodem.c` 和 `xmodem.c`（BSD，SyncTERM 也用它们，二十多年一直有人维护），不自己实现：前者负责 ZMODEM，后者负责 XMODEM 和 YMODEM。`src/terminal/file_transfer.cpp` 管线程、缓冲、文件落盘、进度和取消，`src/terminal/zmodem.cpp` 和 `src/terminal/xmodem.cpp` 各自对接协议。`zmodem.*` 和 `xmodem.*` 之外的 Synchronet 源码是 GPL 或 LGPL，不能带进来，所以它们用到的少量辅助定义和函数由 `third_party/synchronet/support.*` 自己写。
 
 没有选别的：lrzsz 是 GPL；Rust 的 zmodem2 只有 ZMODEM，还要引入 Rust 工具链；libxyzm 太新，对方跳过一个文件时会丢下后面的；Kermit 95 和 Tera Term 的代码和各自的程序缠在一起。
 
