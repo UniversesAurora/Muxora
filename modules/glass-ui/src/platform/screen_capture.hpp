@@ -21,9 +21,10 @@ public:
 
     // For the render thread. `changed` is called on some other thread when what
     // lies behind the area last copied is no longer the same, and with false
-    // when the system refuses to tell. The window has to be on the screen. Null
-    // if it is drawn in a way this cannot be used with.
-    static std::shared_ptr<ScreenCapture> start(QQuickWindow* window, std::function<void(bool there)> changed);
+    // when the system refuses to tell. The window has to be on the screen; when
+    // it is still blank there, the first picture comes sooner. Null if it is
+    // drawn in a way this cannot be used with.
+    static std::shared_ptr<ScreenCapture> start(QQuickWindow* window, bool blank, std::function<void(bool there)> changed);
     // Ends it, which can be done on any thread and takes no time there.
     ~ScreenCapture();
     void stop();

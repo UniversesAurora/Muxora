@@ -166,7 +166,7 @@ QSGNode* BehindWindow::updatePaintNode(QSGNode*, UpdatePaintNodeData*)
         content.resize(window()->rhi(), QSize(int(std::ceil(width() * ratio)), int(std::ceil(height() * ratio))));
         if (!capture_) {
             // Comes from the thread of the capture.
-            capture_ = ScreenCapture::start(window(), [item = QPointer(this), told = provider->told, number = captures_](bool there) {
+            capture_ = ScreenCapture::start(window(), picture_ == Awaited, [item = QPointer(this), told = provider->told, number = captures_](bool there) {
                 if (there && told->exchange(true))
                     return;
                 QMetaObject::invokeMethod(qApp, [item, number, there] {
