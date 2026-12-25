@@ -95,6 +95,44 @@ private slots:
         QCOMPARE(w.manager.model().tab(w.manager.model().orderedTabs(w.window).last())->title, QStringLiteral("Notes"));
     }
 
+    void questionHoldsAllOfItsParts_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QVector<DialogField>>("fields");
+        const QString one = QStringLiteral("Move notes.txt to the recycle bin?");
+        const DialogField check{QStringLiteral("check"), QStringLiteral("Delete for good, not to the recycle bin"), DialogField::Kind::Check, false};
+        const DialogField typed{QStringLiteral("typed"), QStringLiteral("Name"), DialogField::Kind::Text, QString()};
+        QTest::newRow("text") << one << QVector<DialogField>{};
+        QTest::newRow("several lines") << QStringList(4, one).join(QLatin1Char(' ')) << QVector<DialogField>{};
+        QTest::newRow("check box") << one << QVector<DialogField>{check};
+        QTest::newRow("text to type and check box") << one << QVector<DialogField>{typed, check};
+    }
+
+    void questionHoldsAllOfItsParts()
+    {
+        QFETCH(QString, text);
+        QFETCH(QVector<DialogField>, fields);
+        Workspace w;
+        QVERIFY(w.show());
+        DialogRequest request;
+        request.name = QStringLiteral("QuestionDialog");
+        request.title = QStringLiteral("Delete files");
+        request.text = text;
+        request.fields = fields;
+        QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("QuestionDialog"))));
+        QVERIFY(QTest::qWaitForWindowExposed(dialog));
+        const auto* view = dialog->contentItem()->childItems().constFirst();
+        const qreal room = view->property("room").toReal();
+        const QRectF card = QRectF(QPointF(), dialog->size()).marginsRemoved(QMarginsF(room, room, room, room));
+        const auto* button = namedItem(dialog->contentItem(), QStringLiteral("DialogAccept"));
+        QVERIFY(button);
+        const auto place = [&] { return button->mapRectToItem(view, button->boundingRect()); };
+        // As far from the bottom as from the side.
+        QTRY_COMPARE(qRound(card.bottom() - place().bottom()), qRound(card.right() - place().right()));
+    }
+
     void saysWhyItCannotBeAccepted()
     {
         Workspace w;

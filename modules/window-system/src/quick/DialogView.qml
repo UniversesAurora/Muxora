@@ -10,9 +10,9 @@ Item {
     required property DialogWindow dialog
     readonly property real unit: GlassTheme.unit
     readonly property real room: alert.active ? glass.room : sheet.room
-    readonly property Item card: alert.active ? alert.item : form.item
-    implicitWidth: card.implicitWidth + 2 * room
-    implicitHeight: card.implicitHeight + 2 * room
+    readonly property Item body: alert.active ? alert : form
+    implicitWidth: body.implicitWidth + body.anchors.leftMargin + body.anchors.rightMargin
+    implicitHeight: body.implicitHeight + body.anchors.topMargin + body.anchors.bottomMargin
 
     // It comes as attached alerts and sheets do.
     property real shown: 0
