@@ -77,6 +77,7 @@ class ScriptingTest final : public QObject {
   private slots:
     void startupWithoutScriptsDoesNotLoadLua();
     void startupLoadsScriptCommandsBeforeUserBindings();
+    void scriptSettingsPersistInSettingsFileAcrossReload();
     void reloadRetainsUserOverridesWithoutWritingIntermediateState();
     void editedKeybindingsApplyAtOnce();
     void missingConfigurationDoesNotCreateUserFiles();
@@ -153,6 +154,38 @@ void ScriptingTest::startupLoadsScriptCommandsBeforeUserBindings() {
     QCOMPARE(reply.values[0].toInt(), 1);
     QVERIFY(setup.flushKeybindings());
     QCOMPARE(read(dir.filePath("keybindings.json")), rules);
+}
+void ScriptingTest::scriptSettingsPersistInSettingsFileAcrossReload() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(write(dir.filePath("settings.json"), R"({"user.port":2222})"));
+    QVERIFY(write(dir.filePath("init.lua"), R"(
+      assert(muxora.settings.register({id='user.port',type='integer',default=22,minimum=1,maximum=65535}))
+      assert(muxora.settings.register({id='user.hosts',type='stringList',default={}}))
+      assert(muxora.settings.get('user.port')==2222)
+      assert(muxora.settings.update({['user.hosts']={'alpha','beta'}}))
+    )"));
+    WindowManager manager;
+    manager.createWindow();
+    muxora::UserPreferences prefs(dir.path());
+    prefs.keep(manager.settings());
+    muxora::AppScriptingSetup setup(&manager, prefs);
+    QSignalSpy initialized(&setup, &muxora::AppScriptingSetup::initialized);
+    setup.start();
+    QTRY_COMPARE(initialized.size(), 1);
+    QVERIFY2(initialized[0][0].toBool(), qPrintable(initialized[0][1].toString()));
+    QCOMPARE(manager.settings().value("user.port").toInt(), 2222);
+    QCOMPARE(manager.settings().value("user.hosts").toArray(), (QJsonArray{"alpha", "beta"}));
+    const auto saved = QJsonDocument::fromJson(read(dir.filePath("settings.json"))).object();
+    QCOMPARE(saved.value("user.port").toInt(), 2222);
+    QCOMPARE(saved.value("user.hosts").toArray(), (QJsonArray{"alpha", "beta"}));
+
+    QVERIFY(write(dir.filePath("init.lua"), ""));
+    QVERIFY(setup.reload());
+    QTRY_COMPARE(initialized.size(), 2);
+    QVERIFY(initialized.last()[0].toBool());
+    QVERIFY(!manager.settings().find("user.port"));
+    QCOMPARE(QJsonDocument::fromJson(read(dir.filePath("settings.json"))).object(), saved);
 }
 void ScriptingTest::reloadRetainsUserOverridesWithoutWritingIntermediateState() {
     QTemporaryDir dir;

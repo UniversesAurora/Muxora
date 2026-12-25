@@ -97,7 +97,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `sidebar` | 收纳、固定、整侧固定及独立记忆的临时展开宽高。 |
 | `toolbars` / `status` | 注册命令工具条和状态项，调整位置、宽度、弹性、按钮、文本和显隐。 |
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
-| `settings` / `theme` | 已有行为、标签外观、颜色预设、主题令牌和尺寸；语言请求重启生效。 |
+| `settings` / `theme` | 按设置 ID 读写与声明设置项；主题令牌和尺寸；语言请求重启生效。 |
 | `ui` / `app` | Windows 系统通知、设置／命令面板、正常退出、打开外部程序、beep 和 Windows 本地 WAV。 |
 | `events` / `timers` | 订阅宿主事件、自定义 `user.*` 事件、一次／重复计时器及取消。 |
 | `clock` / `runtime` | 本地／UTC 时间、日期字段，以及 Lua 分配、队列和注册资源计数。 |
@@ -117,8 +117,8 @@ assert(muxora.tabs.set_appearance({
   clip_sidebar_titles = true,
   maximum_sidebar_title_width = 80
 }))
--- The settings API edits the same appearance; sidebar values stay unchanged.
-assert(muxora.settings.update({ clip_tab_titles = false }))
+-- The settings API edits the same setting by its registry ID; sidebar values stay unchanged.
+assert(muxora.settings.update({ ['tabs.clipTitles'] = false }))
 ```
 
 非法类型、非整数或越界长度会报告错误，不部分应用其他修改；关闭开关保留设置值。`layout.snapshot()`／`layout.restore()` 同样保存和恢复此策略。
@@ -143,9 +143,35 @@ assert(muxora.tabs.set_appearance({
 
 `groups.rename(group_id, name)` 给标签组命名，空字符串去掉名字，`group_id` 为 `nil` 时使用当前组；`groups.list()` 的每一项有 `name`。布尔字段 `show_group_names` 决定标签栏是否显示名字。
 
-## 输入法记忆
+## 设置与输入法记忆
 
-`settings.get().input_method_scope` 和 `settings.update({input_method_scope='tab'})` 读写输入法记忆范围。可选值为 `application`、`window`、`floatingWindow`、`tabGroup`、`tab`（默认）、`pane`，含义见 [输入法状态](design/window-interaction-design.md#输入法状态)。修改范围会清空本次运行记下的状态；设置值随窗口行为保存，输入法状态不跨重启。无效值会报错，同一调用里的其他设置也不会应用。
+`settings.get()` 返回当前已声明的全部设置（按 `settings.json` 中的设置 ID 索引），`settings.get(id)` 读取单个设置，`settings.update({ [id] = value, ... })` 原子校验并写入注册表。任一项未知或取值不合法时整次调用报错，不部分修改。
+
+例如，`settings.get('window.inputMethodScope')` 和 `settings.update({ ['window.inputMethodScope'] = 'tab' })` 读写输入法记忆范围。可选值为 `application`、`window`、`floatingWindow`、`tabGroup`、`tab`（默认）、`pane`，含义见 [输入法状态](design/window-interaction-design.md#输入法状态)。修改范围会清空本次运行记下的状态；设置值随用户设置保存，输入法状态不跨重启。
+
+脚本也可以通过 `muxora.settings.register` 声明自己的设置项，使其进入设置注册表和设置页，并随 `User/settings.json` 保存：
+
+```lua
+assert(muxora.settings.register({
+  id = 'user.deploy_targets',
+  type = 'stringList',
+  default = { 'staging' },
+  title = '部署目标',
+  description = '默认发布到的环境列表。',
+}))
+assert(muxora.settings.register({
+  id = 'user.deploy_mode',
+  type = 'string',
+  enum = { 'rolling', 'canary' },
+  default = 'rolling',
+  title = '部署方式',
+}))
+
+assert(muxora.settings.update({ ['user.deploy_targets'] = { 'staging', 'prod' } }))
+local targets = muxora.settings.get('user.deploy_targets')
+```
+
+`id` 必须以 `user.` 或当前脚本文件名（如 `deploy.lua` 的 `deploy.`）开头，不能占用内置命名空间或覆盖已有设置。`type` 可以是 `'boolean'`、`'integer'`、`'number'`（这两种可以加 `minimum`、`maximum`）、`'string'`（加 `enum` 就只能从里面选）、`'stringList'` 和 `'object'`。脚本卸载或重载时设置项跟着消失，改过的值留在 `settings.json`，再次声明时恢复。
 
 ## 窗口状态与浮动面板
 
@@ -204,7 +230,7 @@ assert(muxora.tabs.sticky())        -- 置顶当前标签
 assert(muxora.tabs.sticky(nil, false))
 ```
 
-置顶标签的尺寸是标签外观字段 `sticky_tab_sizing`，取 `'normal'`、`'compact'` 或 `'shrink'`，收缩时的标题最大长度是整数字段 `shrink_sticky_title_width`；布尔字段 `sticky_tabs_on_separate_row` 让置顶标签单独占一行；`prevent_sticky_close` 取 `'keyboard_and_mouse'`、`'keyboard'`、`'mouse'` 或 `'never'`，决定关闭快捷键和中键是否放过置顶标签。这些字段都能用 `tabs.appearance()`／`tabs.set_appearance()` 和 `settings.get()`／`settings.update()` 读写，含义见 [标签外观设置](design/settings-and-commands-design.md#31-标签外观与颜色)；类型或取值不对时报告错误，不部分应用。
+置顶标签的尺寸是标签外观字段 `sticky_tab_sizing`，取 `'normal'`、`'compact'` 或 `'shrink'`，收缩时的标题最大长度是整数字段 `shrink_sticky_title_width`；布尔字段 `sticky_tabs_on_separate_row` 让置顶标签单独占一行；`prevent_sticky_close` 取 `'keyboard_and_mouse'`、`'keyboard'`、`'mouse'` 或 `'never'`，决定关闭快捷键和中键是否放过置顶标签。这些字段可用 `tabs.appearance()`／`tabs.set_appearance()` 读写，对应的设置 ID（`tabs.stickySizing`、`tabs.shrinkStickyTitleWidth`、`tabs.stickyTabsOnSeparateRow`、`tabs.preventStickyClose`，其中默认值为 `'keyboardAndMouse'`）也可用 `settings.get()`／`settings.update()` 读写，含义见 [标签外观设置](design/settings-and-commands-design.md#31-标签外观与颜色)；类型或取值不对时报告错误，不部分应用。
 
 ```lua
 assert(muxora.tabs.set_appearance({ sticky_tab_sizing = 'compact' }))

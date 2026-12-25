@@ -596,5 +596,6 @@ void ScriptHost::Private::installWindowApi() {
         return result(true);
     };
     installAppearanceApi();
+    installSettingsApi();
 }
 } // namespace window_system_lua

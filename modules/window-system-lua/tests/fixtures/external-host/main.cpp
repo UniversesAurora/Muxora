@@ -68,6 +68,9 @@ int main(int argc, char **argv) {
     QTimer::singleShot(10000, &app, [&] { app.exit(6); });
     host.initialize(
         "assert(muxora.call('contract.echo','Ready')=='Ready');"
+        "assert(muxora.settings.register({id='user.hosts',type='stringList',default={}}));"
+        "assert(muxora.settings.update({['user.hosts']={'alpha'}}));"
+        "assert(muxora.settings.get('user.hosts')[1]=='alpha');"
         "muxora.commands.register({id='user.action',title='Action'},function()end);"
         "assert(muxora.toolbars.register({id='user.tools',title='Tools',commands={'user.action'}}));"
         "assert(muxora.status.register({id='user.status',text='Ready'}))");

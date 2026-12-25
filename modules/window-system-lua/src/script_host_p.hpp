@@ -120,7 +120,7 @@ struct ScriptHost::Private {
     QHash<QString, Handler> handlers;
     QHash<QString, QString> commandCallbacks;
     QHash<QString, QVector<window_system::CommandBinding>> previousBindings;
-    QSet<QString> ownedToolbars, ownedStatusItems;
+    QSet<QString> ownedSettings, ownedToolbars, ownedStatusItems;
     QSet<QString> retainedToolbars, retainedStatusItems;
     struct Subscription {
         QString event, callback;
@@ -193,6 +193,7 @@ struct ScriptHost::Private {
     void installHierarchyApi();
     void installScriptApi();
     void installAppearanceApi();
+    void installSettingsApi();
     void finishInitialization(bool ok, QString error = {});
     void invokeTracked(const QString &resource, const QString &callback, QVariant event = {});
     bool removeSubscription(const QString &id);

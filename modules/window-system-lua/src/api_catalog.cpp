@@ -381,8 +381,14 @@ constexpr LuaApiParameter statusVisibleParams[] = {
 constexpr LuaApiParameter layoutRestoreParams[] = {
     {"snapshot", "table", false, "Layout snapshot table returned by layout.snapshot()."},
 };
+constexpr LuaApiParameter settingsGetParams[] = {
+    {"id", "string", true, "Setting identifier, or nil to return a table of all settings."},
+};
 constexpr LuaApiParameter settingsUpdateParams[] = {
-    {"values", "table", false, "Window behavior, tab appearance or language fields to update."},
+    {"values", "table", false, "Map of setting identifiers to values to validate and apply atomically."},
+};
+constexpr LuaApiParameter settingsRegisterParams[] = {
+    {"spec", "table", false, "Setting descriptor with user.* or <script>.* id, type, default, and optional title, description, enum, minimum and maximum."},
 };
 constexpr LuaApiParameter themeUpdateParams[] = {
     {"values", "table", false, "Theme name, color tokens or metrics subtable to update."},
@@ -770,12 +776,15 @@ constexpr LuaApiFunction catalog[] = {
      "Restore a workspace layout snapshot after consulting the close guard.",
      "layout.restore", true},
 
-    {"settings", "get", {}, "table",
-     "Return current window behavior, tab appearance and requested UI language settings.",
+    {"settings", "get", settingsGetParams, "any",
+     "Return one setting's value, or a table of all registered settings when id is omitted.",
      "settings.get", true},
     {"settings", "update", settingsUpdateParams, "boolean",
-     "Atomically validate and apply window behavior and tab appearance settings.",
+     "Atomically validate and apply settings in the settings registry by setting ID.",
      "settings.update", true},
+    {"settings", "register", settingsRegisterParams, "boolean",
+     "Register a script-owned setting in the settings registry.",
+     "settings.register", false},
 
     {"theme", "get", {}, "table",
      "Return the active theme name, ARGB color tokens and layout metrics.",

@@ -114,6 +114,9 @@ class ScriptHostTest final : public QObject {
     void layoutSnapshotsPreserveEmptyArrays();
     void appearanceAndComponentBarsUseTypedDescriptions();
     void settingsRejectWrongValuesAndChangeNothing();
+    void scriptSettingsRegisterReadUpdateAndSurviveUnload();
+    void invalidScriptSettingsAreRejected_data();
+    void invalidScriptSettingsAreRejected();
     void componentServicesFollowProviderLifetime();
     void rejectedRegistrationsReleaseFunctionReferences();
     void failingPeriodicCallbacksStopAndReleaseTheirReferences();
@@ -398,7 +401,7 @@ void ScriptHostTest::stateAndLiveQueriesUseValuesOnly() {
     QCOMPARE(reply.values[2].toList().size(), 1);
     QCOMPARE(reply.values[3].toList().size(), manager.commands().commands().size());
     reply = run(
-        host, "return muxora.settings.update({multiline=true,show_tab_numbers=true}),muxora.settings.get()");
+        host, "return muxora.settings.update({['tabs.multiline']=true,['tabs.showNumbers']=true}),muxora.settings.get()");
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QVERIFY(manager.tabAppearance().multiline);
     QVERIFY(manager.tabAppearance().showNumbers);
@@ -1219,7 +1222,7 @@ void ScriptHostTest::appearanceAndComponentBarsUseTypedDescriptions() {
       appearance.colors[1].group_active.background='#fefefe'
       assert(muxora.tabs.set_appearance(appearance))
       assert(muxora.theme.update({name='Lua theme',metrics={spacing=3},accent='#663399'}))
-      assert(muxora.settings.update({new_tab_position='end',drag_outside_kind='workbench'}))
+      assert(muxora.settings.update({['window.newTabPosition']='end',['window.dragOutsideKind']='workbench'}))
       return muxora.theme.get().name,muxora.tabs.appearance().colors[1].group_active.background
     )");
     QVERIFY2(reply.ok, qPrintable(reply.error));
@@ -1234,43 +1237,61 @@ void ScriptHostTest::settingsRejectWrongValuesAndChangeNothing() {
     ScriptHost host(&manager);
     QVERIFY(initialize(host));
     const auto reply = run(host, R"(
-      -- name, values that are taken, values that are refused, whether the
-      -- tab appearance has it as well
-      local cases={
-        {'clip_tab_titles',{true,false},{'true',1},true},
-        {'clip_sidebar_titles',{true,false},{'true',1},true},
-        {'maximum_tab_title_width',{0,1000000,137},{-1,1000001,160.5,'160',false,math.huge,0/0},true},
-        {'maximum_sidebar_title_width',{0,1000000,113},{-1,1000001,160.5,'160',false,math.huge,0/0},true},
-        {'row_expansion',{'overlay','push'},{'unfold',1},true},
-        {'vertical_tab_width',{67,480,201},{66,481,'201'},true},
-        {'sticky_tab_sizing',{'normal','compact','shrink'},{'tiny','Compact',1,true},true},
-        {'sticky_tabs_on_separate_row',{true},{'false',0},true},
-        {'shrink_sticky_title_width',{120},{-1,1000001,'120',true},true},
-        {'prevent_sticky_close',{'keyboard','mouse','never','keyboard_and_mouse'},{'keyboardAndMouse','always',false},true},
-        {'input_method_scope',{'application','window','floatingWindow','tabGroup','tab','pane'},{'bad','Tab',false,4,{}},false},
-        {'caption_button_order',{'windows','macos'},{'mac',1},false},
-      }
-      for _,case in ipairs(cases) do
-        local name,good,bad,appearance=table.unpack(case)
-        local writers={muxora.settings.update}
-        if appearance then writers[2]=muxora.tabs.set_appearance end
-        for _,write in ipairs(writers) do
+      local function check(cases, read, write, sentinel, sentinelDefault)
+        for _,case in ipairs(cases) do
+          local name,good,bad=table.unpack(case)
           for _,value in ipairs(good) do
-            local before=muxora.settings.get()
+            local before=read()
             assert(write({[name]=value}),name)
             for other,kept in pairs(before) do
-              assert(other==name or type(kept)=='table' or muxora.settings.get()[other]==kept,name..' changed '..other)
+              assert(other==name or type(kept)=='table' or read()[other]==kept,name..' changed '..other)
             end
-            assert(muxora.settings.get()[name]==value,name)
-            assert(not appearance or muxora.tabs.appearance()[name]==value,name)
+            local now=read()[name]
+            if type(value)=='table' then
+              assert(type(now)=='table' and #now==#value,name)
+              for i,item in ipairs(value) do assert(now[i]==item,name) end
+            else
+              assert(now==value,name)
+              if read==muxora.settings.get then assert(muxora.settings.get(name)==value,name) end
+            end
           end
           for _,value in ipairs(bad) do
-            assert(not pcall(write,{[name]=value,multiline=true}),name..' took '..tostring(value))
-            assert(muxora.settings.get()[name]==good[#good],name)
-            assert(not muxora.settings.get().multiline,name)
+            assert(not pcall(write,{[name]=value,[sentinel]=not sentinelDefault}),name..' took '..tostring(value))
+            assert(read()[sentinel]==sentinelDefault,name)
           end
         end
       end
+      check({
+        {'tabs.clipTitles',{true,false},{'true',1}},
+        {'tabs.clipSidebarTitles',{true,false},{'true',1}},
+        {'tabs.maximumTitleWidth',{0,1000000,137},{-1,1000001,160.5,'160',false,math.huge,0/0}},
+        {'tabs.maximumSidebarTitleWidth',{0,1000000,113},{-1,1000001,160.5,'160',false,math.huge,0/0}},
+        {'tabs.rowExpansion',{'overlay','push'},{'unfold',1}},
+        {'tabs.verticalTabWidth',{67,480,201},{66,481,'201'}},
+        {'tabs.stickySizing',{'normal','compact','shrink'},{'tiny','Compact',1,true}},
+        {'tabs.stickyTabsOnSeparateRow',{true},{'false',0}},
+        {'tabs.shrinkStickyTitleWidth',{120},{-1,1000001,'120',true}},
+        {'tabs.preventStickyClose',{'keyboard','mouse','never','keyboardAndMouse'},{'keyboard_and_mouse','always',false}},
+        {'window.inputMethodScope',{'application','window','floatingWindow','tabGroup','tab','pane'},{'bad','Tab',false,4,{}}},
+        {'window.captionButtonOrder',{'windows','macos'},{'mac',1}},
+        {'keyboard.commandsToSkipContent',{{},{'user.extra','-window.new'}},{'user.extra',false,{1},{a='b'}}},
+      }, muxora.settings.get, muxora.settings.update, 'tabs.multiline', false)
+      assert(not pcall(muxora.settings.get, 'no.such.setting'))
+      assert(not pcall(muxora.settings.update, {['no.such.setting']=true}))
+
+      check({
+        {'clip_tab_titles',{true,false},{'true',1}},
+        {'clip_sidebar_titles',{true,false},{'true',1}},
+        {'maximum_tab_title_width',{0,1000000,137},{-1,1000001,160.5,'160',false,math.huge,0/0}},
+        {'maximum_sidebar_title_width',{0,1000000,113},{-1,1000001,160.5,'160',false,math.huge,0/0}},
+        {'row_expansion',{'overlay','push'},{'unfold',1}},
+        {'vertical_tab_width',{67,480,201},{66,481,'201'}},
+        {'sticky_tab_sizing',{'normal','compact','shrink'},{'tiny','Compact',1,true}},
+        {'sticky_tabs_on_separate_row',{true},{'false',0}},
+        {'shrink_sticky_title_width',{120},{-1,1000001,'120',true}},
+        {'prevent_sticky_close',{'keyboard','mouse','never','keyboard_and_mouse'},{'keyboardAndMouse','always',false}},
+      }, muxora.tabs.appearance, muxora.tabs.set_appearance, 'multiline', false)
+
       -- Whatever can be read can be written back.
       assert(muxora.settings.update(muxora.settings.get()))
       assert(muxora.tabs.set_appearance(muxora.tabs.appearance()))
@@ -1281,6 +1302,106 @@ void ScriptHostTest::settingsRejectWrongValuesAndChangeNothing() {
     QCOMPARE(manager.tabAppearance().stickySizing, StickyTabSizing::Shrink);
     QCOMPARE(manager.behavior().inputMethodScope, InputMethodScope::Pane);
     QCOMPARE(manager.behavior().captionButtonOrder, CaptionButtonOrder::MacOS);
+    QVERIFY(manager.commandsToSkipContent().contains(QStringLiteral("user.extra")));
+    QVERIFY(!manager.commandsToSkipContent().contains(QStringLiteral("window.new")));
+}
+void ScriptHostTest::scriptSettingsRegisterReadUpdateAndSurviveUnload() {
+    QTemporaryDir modules;
+    QVERIFY(modules.isValid());
+    {
+        QFile helper(modules.filePath(QStringLiteral("helper.lua")));
+        QVERIFY(helper.open(QIODevice::WriteOnly));
+        helper.write("assert(muxora.settings.register({id='helper.mode',type='string',enum={'fast','safe'},default='fast'}))\nreturn true\n");
+    }
+    WindowManager manager;
+    manager.settings().load({{QStringLiteral("user.preloaded"), QStringLiteral("from-file")}});
+    ScriptHost host(&manager);
+    host.setModuleDirectory(modules.path());
+    const QString script = R"lua(
+        require('helper')
+        assert(muxora.settings.register({id='user.preloaded',type='string',default='usual',title='Preloaded'}))
+        assert(muxora.settings.register({id='user.flag',type='boolean',default=false,description='Unchanged default'}))
+        assert(muxora.settings.register({id='user.port',type='integer',default=22,minimum=1,maximum=65535}))
+        assert(muxora.settings.register({id='user.scale',type='number',default=1.25,minimum=0.5,maximum=4.0}))
+        assert(muxora.settings.register({id='plugin.hosts',type='stringList',default={}}))
+    )lua";
+    QSignalSpy initialized(&host, &ScriptHost::initialized);
+    host.initialize(script, QStringLiteral("@scripts/plugin.lua"));
+    QVERIFY(initialized.wait(10000) || !initialized.isEmpty());
+    QVERIFY2(initialized.first()[0].toBool(), qPrintable(initialized.first()[1].toString()));
+
+    auto reply = run(host, R"lua(
+        assert(muxora.settings.get('user.preloaded')=='from-file')
+        assert(muxora.settings.get('helper.mode')=='fast')
+        assert(muxora.settings.get()['user.flag']==false)
+        assert(muxora.settings.update({
+          ['user.port']=2222,
+          ['user.scale']=2.5,
+          ['helper.mode']='safe',
+          ['plugin.hosts']={'alpha','beta'},
+        }))
+        assert(not pcall(muxora.settings.update,{['user.port']=70000}))
+        assert(not pcall(muxora.settings.update,{['helper.mode']='other'}))
+        assert(not pcall(muxora.settings.update,{['plugin.hosts']={'alpha',1}}))
+        return muxora.settings.get('user.port'), muxora.settings.get('plugin.hosts')
+    )lua");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QCOMPARE(reply.values[0].toInt(), 2222);
+    QCOMPARE(reply.values[1].toStringList(), (QStringList{QStringLiteral("alpha"), QStringLiteral("beta")}));
+
+    host.unload();
+    QVERIFY(!manager.settings().find(QStringLiteral("user.preloaded")));
+    QVERIFY(!manager.settings().find(QStringLiteral("user.flag")));
+    QVERIFY(!manager.settings().find(QStringLiteral("user.port")));
+    QVERIFY(!manager.settings().find(QStringLiteral("helper.mode")));
+    QVERIFY(!manager.settings().find(QStringLiteral("plugin.hosts")));
+
+    initialized.clear();
+    host.initialize(script, QStringLiteral("@scripts/plugin.lua"));
+    QVERIFY(initialized.wait(10000) || !initialized.isEmpty());
+    QVERIFY2(initialized.first()[0].toBool(), qPrintable(initialized.first()[1].toString()));
+    reply = run(host, "return muxora.settings.get('user.port'), muxora.settings.get('helper.mode'), muxora.settings.get('plugin.hosts'), muxora.settings.get('user.flag')");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QCOMPARE(reply.values[0].toInt(), 2222);
+    QCOMPARE(reply.values[1].toString(), QStringLiteral("safe"));
+    QCOMPARE(reply.values[2].toStringList(), (QStringList{QStringLiteral("alpha"), QStringLiteral("beta")}));
+    QCOMPARE(reply.values[3].toBool(), false);
+}
+void ScriptHostTest::invalidScriptSettingsAreRejected_data() {
+    QTest::addColumn<QString>("chunkName");
+    QTest::addColumn<QString>("code");
+    const auto row = [](const char *name, const char *code, const char *chunk = "init.lua") {
+        QTest::newRow(name) << QString::fromLatin1(chunk) << QString::fromLatin1(code);
+    };
+    row("non-table", "muxora.settings.register('user.bad')");
+    row("builtin-override", "muxora.settings.register({id='tabs.multiline',type='boolean',default=true})");
+    row("reserved-prefix-even-matching-script", "muxora.settings.register({id='window.extra',type='boolean',default=true})", "@scripts/window.lua");
+    row("foreign-prefix", "muxora.settings.register({id='other.flag',type='boolean',default=true})", "@scripts/plugin.lua");
+    row("init-is-not-a-prefix", "muxora.settings.register({id='init.flag',type='boolean',default=true})", "@User/init.lua");
+    row("missing-dot", "muxora.settings.register({id='userflag',type='boolean',default=true})");
+    row("duplicate-id", "muxora.settings.register({id='user.dup',type='boolean',default=false}); muxora.settings.register({id='user.dup',type='boolean',default=true})");
+    row("unknown-field", "muxora.settings.register({id='user.bad',type='boolean',default=true,unknown=1})");
+    row("unknown-type", "muxora.settings.register({id='user.bad',type='color',default='#ffffff'})");
+    row("missing-default", "muxora.settings.register({id='user.bad',type='string'})");
+    row("boolean-string-default", "muxora.settings.register({id='user.bad',type='boolean',default='true'})");
+    row("integer-float-default", "muxora.settings.register({id='user.bad',type='integer',default=1.5})");
+    row("integer-out-of-range", "muxora.settings.register({id='user.bad',type='integer',default=20,minimum=1,maximum=10})");
+    row("integer-inverted-range", "muxora.settings.register({id='user.bad',type='integer',default=5,minimum=10,maximum=1})");
+    row("enum-empty-choices", "muxora.settings.register({id='user.bad',type='string',enum={},default='a'})");
+    row("enum-default-outside-choices", "muxora.settings.register({id='user.bad',type='string',enum={'a','b'},default='c'})");
+    row("string-list-non-string", "muxora.settings.register({id='user.bad',type='stringList',default={'ok',2}})");
+}
+void ScriptHostTest::invalidScriptSettingsAreRejected() {
+    QFETCH(QString, chunkName);
+    QFETCH(QString, code);
+    WindowManager manager;
+    const auto before = manager.settings().definitions().size();
+    ScriptHost host(&manager);
+    QSignalSpy initialized(&host, &ScriptHost::initialized);
+    host.initialize(code, chunkName);
+    QVERIFY(initialized.wait(10000) || !initialized.isEmpty());
+    QVERIFY(!initialized.first()[0].toBool());
+    QCOMPARE(manager.settings().definitions().size(), before);
 }
 void ScriptHostTest::componentServicesFollowProviderLifetime() {
     WindowManager manager;

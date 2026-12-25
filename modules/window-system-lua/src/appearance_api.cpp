@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include <QCoreApplication>
 #include "script_host_p.hpp"
-#include <window_system/localization.hpp>
 #include <array>
 
 namespace window_system_lua {
 using namespace window_system;
 namespace {
-constexpr std::array behaviorBooleans{
-    std::pair{"close_empty_window", &WindowBehavior::closeEmptyWorkbench},
-    std::pair{"reveal_during_drag", &WindowBehavior::revealDuringDrag},
-    std::pair{"hide_single_tab_main", &WindowBehavior::hideSingleTabWorkbench},
-    std::pair{"hide_toolbar_options_when_locked", &WindowBehavior::hideToolbarOptionsWhenLocked},
-    std::pair{"hide_single_tab_floating", &WindowBehavior::hideSingleTabFloating}};
 constexpr std::array appearanceBooleans{std::pair{"multiline", &TabAppearance::multiline},
                                         std::pair{"show_all_rows", &TabAppearance::showAllRows},
                                         std::pair{"sticky_multiline", &TabAppearance::stickyMultiline},
@@ -77,30 +70,6 @@ constexpr std::array presetStates{std::pair{"group_active", &TabColorPreset::gro
                                   std::pair{"group_inactive", &TabColorPreset::groupInactive},
                                   std::pair{"sidebar_active", &TabColorPreset::autoHideActive},
                                   std::pair{"sidebar_inactive", &TabColorPreset::autoHideInactive}};
-// Indexed by CaptionButtonOrder.
-const QStringList captionOrders{"windows", "reversed", "macos"};
-QString mode(ViewMode value) {
-    switch (value) {
-    case ViewMode::Normal:
-        return "normal";
-    case ViewMode::WindowFullscreen:
-        return "window";
-    case ViewMode::GroupFullscreen:
-        return "group";
-    case ViewMode::PaneFullscreen:
-        return "pane";
-    }
-    return {};
-}
-ViewMode fullscreen(const QString &name) {
-    if (name == "window")
-        return ViewMode::WindowFullscreen;
-    if (name == "group")
-        return ViewMode::GroupFullscreen;
-    if (name == "pane")
-        return ViewMode::PaneFullscreen;
-    throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Invalid fullscreen mode").toUtf8().constData());
-}
 // Indexed by TabBarPlacement and TabRowExpansion.
 const QStringList tabPlacements{"top", "bottom", "left", "right"};
 const QStringList rowExpansions{"push", "overlay"};
@@ -140,7 +109,7 @@ QVariantMap appearanceValue(const TabAppearance &value) {
     map["colors"] = colors;
     return map;
 }
-// Fields both tabs.set_appearance and settings.update take.
+// Those tabs.set_appearance takes beside the colors.
 QSet<QString> appearanceFields() {
     QSet<QString> names{"tab_position", "pinned_tab_position", "row_expansion", "vertical_tab_width",
                         "maximum_tab_title_width", "maximum_sidebar_title_width",
@@ -215,87 +184,6 @@ void readAppearance(const QVariantMap &map, TabAppearance &value) {
 }
 } // namespace
 void ScriptHost::Private::installAppearanceApi() {
-    handlers["settings.get"] = [this](const Args &, const Context &) {
-        const auto behavior = manager->behavior();
-        auto values = appearanceValue(manager->tabAppearance());
-        values.remove("colors");
-        for (const auto &[name, field] : behaviorBooleans)
-            values[name] = behavior.*field;
-        values["reveal_delay_ms"] = behavior.revealDelayMs;
-        values["zen_fullscreen"] = mode(behavior.zenFullscreenMode);
-        values["drag_outside_kind"] =
-            behavior.dragOutsideKind == WindowKind::Floating ? "floating" : "workbench";
-        const QStringList positions{"beginning", "before_active", "after_active", "end"};
-        values["new_tab_position"] = positions[int(behavior.newTabPosition)];
-        values["caption_button_order"] = captionOrders[int(behavior.captionButtonOrder)];
-        values["input_method_scope"] = inputMethodScopeKey(behavior.inputMethodScope);
-        if (const auto *language = TranslationManager::applicationInstance())
-            values["language"] = uiLanguageId(language->requestedLanguage());
-        return result(values);
-    };
-    handlers["settings.update"] = [this](const Args &a, const Context &) {
-        const auto map = object(a, 0);
-        auto behavior = manager->behavior();
-        auto appearance = manager->tabAppearance();
-        auto known = appearanceFields();
-        known.unite({"reveal_delay_ms", "zen_fullscreen", "drag_outside_kind", "new_tab_position", "language",
-                     "caption_button_order", "input_method_scope"});
-        for (const auto &[name, field] : behaviorBooleans) {
-            known.insert(name);
-            if (map.contains(name))
-                behavior.*field = boolean({map[name]}, 0);
-        }
-        for (const auto &key : map.keys())
-            if (!known.contains(key))
-                throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Unknown setting").toUtf8().constData());
-        readAppearance(map, appearance);
-        if (map.contains("input_method_scope")) {
-            const auto parsed = inputMethodScopeFromKey(text({map["input_method_scope"]}, 0));
-            if (!parsed)
-                throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Invalid input method scope").toUtf8().constData());
-            behavior.inputMethodScope = *parsed;
-        }
-        behavior.revealDelayMs = number(map.value("reveal_delay_ms"), behavior.revealDelayMs, 200, 2000);
-        if (map.contains("zen_fullscreen"))
-            behavior.zenFullscreenMode = fullscreen(text({map["zen_fullscreen"]}, 0));
-        if (map.contains("drag_outside_kind")) {
-            const auto kind = text({map["drag_outside_kind"]}, 0);
-            if (kind != "floating" && kind != "workbench")
-                throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Invalid window kind").toUtf8().constData());
-            behavior.dragOutsideKind = kind == "floating" ? WindowKind::Floating : WindowKind::Workbench;
-        }
-        if (map.contains("new_tab_position")) {
-            const QStringList positions{"beginning", "before_active", "after_active", "end"};
-            const auto index = positions.indexOf(text({map["new_tab_position"]}, 0));
-            if (index < 0)
-                throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Invalid new tab position").toUtf8().constData());
-            behavior.newTabPosition = NewTabPosition(index);
-        }
-        if (map.contains("caption_button_order")) {
-            const auto index = captionOrders.indexOf(text({map["caption_button_order"]}, 0));
-            if (index < 0)
-                throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Caption button order must be windows, reversed or macos").toUtf8().constData());
-            behavior.captionButtonOrder = CaptionButtonOrder(index);
-        }
-        QPointer<TranslationManager> language = TranslationManager::applicationInstance();
-        UiLanguage requested = UiLanguage::System;
-        if (map.contains("language")) {
-            const auto name = text({map["language"]}, 0);
-            if (!language || (name != "system" && name != "en" && name != "zh_CN"))
-                throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Unsupported language").toUtf8().constData());
-            requested = uiLanguageFromId(name);
-        }
-        const QPointer<ScriptHost> owner(q);
-        const auto windows = manager;
-        if (!windows->setTabAppearance(appearance) || !owner || !windows)
-            return result(false);
-        windows->setBehavior(behavior);
-        if (!owner || !windows)
-            return result(false);
-        if (map.contains("language") && language)
-            language->setRequestedLanguage(requested);
-        return result(true);
-    };
     handlers["tabs.appearance"] = [this](const Args &, const Context &) {
         return result(appearanceValue(manager->tabAppearance()));
     };

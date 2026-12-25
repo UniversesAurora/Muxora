@@ -54,6 +54,18 @@ end
 function muxora.events.on(name, fn) return registerCallback(fn,function(id)return host('events.on',name,id)end) end
 function muxora.timers.after(ms, fn) return registerCallback(fn,function(id)return host('timers.create',ms,id,false)end) end
 function muxora.timers.every(ms, fn) return registerCallback(fn,function(id)return host('timers.create',ms,id,true)end) end
+do
+  local getinfo = debug.getinfo
+  function muxora.settings.register(spec)
+    local caller = ''
+    for level = 2, 16 do
+      local info = getinfo(level, 'S')
+      if not info then break end
+      if info.source ~= '@muxora/api' and info.source ~= '=[C]' then caller = info.source; break end
+    end
+    return host('settings.register', spec, caller)
+  end
+end
 if moduleDirectory ~= '' then
   package.path = moduleDirectory..'/?.lua;'..moduleDirectory..'/?/init.lua;'..package.path
 end
@@ -179,6 +191,7 @@ void ScriptHost::Private::clearResources(bool preserveChrome) {
         retainedToolbars = std::exchange(toolbars, {});
         retainedStatusItems = std::exchange(status, {});
     }
+    const auto settings = std::exchange(ownedSettings, {});
     const auto bindings = std::exchange(previousBindings, {});
     const auto commands = std::exchange(commandCallbacks, {});
     const QPointer<ScriptHost> owner(q);
@@ -195,6 +208,9 @@ void ScriptHost::Private::clearResources(bool preserveChrome) {
     for (const auto &id : commands.keys())
         if (windows)
             windows->commands().remove(id);
+    for (const auto &id : settings)
+        if (windows)
+            windows->settings().remove(id);
     if (owner)
         owner->d->unloading = false;
 }
