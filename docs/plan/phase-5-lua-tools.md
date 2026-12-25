@@ -11,25 +11,24 @@
 
 ---
 
-## 5.1 运行结果信号与 Lua 控制台
+## 5.1 Lua 控制台
 
 **目标**：替换“运行 Lua 脚本…”的输入对话框（`scripting_setup.cpp` 的 `LuaScriptInput`）；脚本输出、返回值和错误在控制台中可见。
 
 **涉及文件**：
 
-- `modules/window-system-lua/include/window_system_lua/script_host.hpp`、`src/script_host.cpp`：新增信号；
 - 新建 `src/editor/lua_console.{hpp,cpp}`、`src/editor/output_buffer.{hpp,cpp}`；
 - `src/app/scripting_setup.{hpp,cpp}`（`lua.run` 改为打开控制台）、`src/app/CMakeLists.txt`；
 - 新测试 `src/app/tests/lua_console_test.cpp`、`src/app/tests/output_buffer_test.cpp`。
 
 **实现**：
 
-1. `ScriptHost` 新增信号 `void runFinished(quint64 job, lua_runtime::ScriptResult result);`。在现有 `ScriptRuntime::finished` 处理函数（`script_host.cpp` 约 202 行）中，对“由 `run()` 发起的任务”发出：`run()` 把返回的任务 ID 记入 `d->runJobs`（`QSet<quint64>`，容量受运行时的待处理任务上限约束），完成时 `take` 并发出。回调、计时器、事件任务不发出。
+1. `ScriptHost::run()` 返回任务编号，`ScriptHost::runtime()` 的 `finished` 信号带着同一个编号和结果；控制台记下自己发起的编号，只认这些。不另加信号。
 2. `logMessage` 已存在，控制台直接连接。
 3. `OutputBuffer`：环形缓冲，按条数（默认 5000 条）和总字节（默认 2 MiB）双重上限淘汰最旧条目；每条记录时间、类别（输出、结果、错误、命令）和文本。纯数据类，可单测。
 4. `LuaConsole`（Quick 内容）：
-   - 上部 `QPlainTextEdit`（只读，`setMaximumBlockCount` 与缓冲上限一致），按类别着色；
-   - 下部输入框（多行 `QPlainTextEdit`，最小两行），`Enter` 运行、`Shift+Enter` 换行、在首行／末行按上下键翻历史；历史最多 200 条，保存在 `User/lua-history.json`（应用负责，写入使用 `QSaveFile`）；
+   - 上部是只读的输出列表，按类别着色，条数与缓冲上限一致；
+   - 下部是多行输入框（最小两行），`Enter` 运行、`Shift+Enter` 换行、在首行／末行按上下键翻历史；历史最多 200 条，保存在 `User/lua-history.json`（应用负责，写入使用 `QSaveFile`）；
    - 运行时调用 `ScriptHost::run(source, "@console", context)`，`context` 用管理器当前上下文；
    - 结果格式：`ScriptResult::values` 逐个转为可读文本（字符串加引号，表和列表用紧凑 JSON），错误显示完整信息；
    - 错误中的 `@文件:行号` 或 `文件:行号:` 识别为链接，点击时发出 `openLocationRequested(QString path, int line)`，5.2 完成后由应用打开编辑器。
@@ -40,7 +39,6 @@
 
 - `output_buffer_test`：条数上限、字节上限、超长单条（截断并标记）、淘汰顺序。
 - `lua_console_test`：输入 `return 1 + 1` 得到结果行 `2`；`print("x")` 得到输出行；语法错误显示错误行并识别位置链接；历史翻页；同时运行两段脚本时结果按任务 ID 对应，不串行。
-- `script_host_test`：`runFinished` 只对 `run()` 发出一次；重载后旧任务的结果不发出（与现有代次规则一致）。
 
 **验证**：`window-system.lua`、`window-system.lua-lifecycle`、`muxora.scripting`、新套件。
 
