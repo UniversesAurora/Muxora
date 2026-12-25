@@ -3793,6 +3793,18 @@ They are kept in %2</translation>
         <source>Telnet: ask whether the server is there</source>
         <translation>Telnet: ask whether the server is there</translation>
     </message>
+    <message>
+        <source>The command history file does not contain an entry list.</source>
+        <translation>The command history file does not contain an entry list.</translation>
+    </message>
+    <message>
+        <source>The command history file could not be read (%1) and could not be renamed, so it will not be overwritten.</source>
+        <translation>The command history file could not be read (%1) and could not be renamed, so it will not be overwritten.</translation>
+    </message>
+    <message>
+        <source>The command history file could not be read (%1). It was kept as %2.</source>
+        <translation>The command history file could not be read (%1). It was kept as %2.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

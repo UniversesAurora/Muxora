@@ -3786,6 +3786,18 @@ They are kept in %2</source>
         <source>Telnet: ask whether the server is there</source>
         <translation>Telnet：询问服务器是否还在</translation>
     </message>
+    <message>
+        <source>The command history file does not contain an entry list.</source>
+        <translation>命令历史文件里没有记录列表。</translation>
+    </message>
+    <message>
+        <source>The command history file could not be read (%1) and could not be renamed, so it will not be overwritten.</source>
+        <translation>无法读取命令历史文件（%1），也无法给它改名，因此不会覆盖它。</translation>
+    </message>
+    <message>
+        <source>The command history file could not be read (%1). It was kept as %2.</source>
+        <translation>无法读取命令历史文件（%1），已保留为 %2。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

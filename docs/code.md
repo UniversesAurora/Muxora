@@ -106,6 +106,7 @@
 | `modules/terminal-view/` | 终端显示，依赖 Qt Quick 和终端核心 |
 | `src/app/`、`src/workspace_host/` | 应用入口；内容接入 |
 | `src/terminal/` | 终端内容，以及终端另一头的连接要实现的接口 `TerminalTransport` |
+| `src/completion/` | 终端里输入命令时的补全数据：按主机的历史记录、匹配和排序 |
 | `src/ssh/` | 和服务器的连接：读懂 OpenSSH 配置、登录、跳板、远端 Shell |
 | `src/devices/` | 不经过 SSH 的连接：Telnet 和串口 |
 | `src/keys/` | Muxora 保管的私钥：读写、加密存放 |

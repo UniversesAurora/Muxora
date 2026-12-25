@@ -28,6 +28,7 @@
 ├── runtime.json                   # 少量最近操作及界面状态，严格 JSON
 ├── transfers.json                 # 有界任务记录，严格 JSON
 ├── sessions-history/<窗格>.vt     # 终端上次的内容
+├── command-history/host-<主机>.json # 按主机的终端命令补全历史，严格 JSON
 ├── edits/                         # 正在编辑的服务器文件
 └── ssh-config-backups/            # 改 SSH config 之前的内容
 ```
@@ -66,6 +67,7 @@
 | SSH 私钥 | `~/.ssh` 或 `User/keys/`（系统账户加密），由 `ssh.keys.storage` 决定 | 机密，按 [SSH 私钥存放设计](ssh-key-storage-design.md) |
 | 每把私钥最近一次被外部程序使用的时间和程序 | `User/key-uses.json`，只由代理写 | 丢了不影响使用；代理和主程序不写同一个文件 |
 | 最近用过的服务器 | `runtime.json` | 丢了不影响使用；设置里写的是菜单里列几个 |
+| 执行过的终端命令（补全历史） | `command-history/`，每台主机一个文件 | 丢了不影响使用；按主机分文件，用时才读 |
 | 没传完的文件：会话、路径和进度 | `transfers.json` | 丢了只是要重新传 |
 | 正在编辑的服务器文件 | 机器状态目录下的 `edits/`，每个文件一个目录 | 传回后删掉；没传上去的留给用户 |
 | 窗口、标签组、分割、标签、置顶和侧栏收纳、单个标签选的颜色 | `window-layout.json` | 工作区状态 |
