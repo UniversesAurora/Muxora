@@ -151,15 +151,22 @@ private slots:
             const auto transfer = commands.isEmpty() ? std::nullopt : ShellTransfer::parse(commands.last(), u"key"_s);
             return transfer && transfer->toUser == toUser ? QFileInfo(paths.toWindows(transfer->paths.value(0))).canonicalFilePath() : QString();
         };
+        const auto shown = [&] {
+            return terminal.access([](Terminal& all) {
+                all.selectAll();
+                return all.selectedText();
+            });
+        };
         transport->write("sz -b missing it*\r");
         QTRY_COMPARE_WITH_TIMEOUT(asked(true), QFileInfo(file).canonicalFilePath(), 20000);
-        QVERIFY(terminal.access([](Terminal& shown) {
-            shown.selectAll();
-            return shown.selectedText();
-        }).contains(u"sz: cannot open missing"_s));
+        QVERIFY(shown().contains(u"sz: cannot open missing"_s));
         QVERIFY(!ShellTransfer::parse(commands.last(), u"another"_s));
         transport->write("rz\r");
         QTRY_COMPARE(asked(false), QFileInfo(home.path()).canonicalFilePath());
+        // Without its last character it would be the folder that exists.
+        transport->write("mkdir a a$'\\n'; cd a$'\\n'; rz\r");
+        QTRY_VERIFY(shown().contains(u"rz: cannot name"_s));
+        QCOMPARE(commands.size(), 2);
         transport->close();
         QTRY_VERIFY(ended); // Then its directory can be removed.
     }

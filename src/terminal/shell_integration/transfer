@@ -8,8 +8,16 @@ if [ -n "$MUXORA_FILES" ]; then
         local kind=$1 file names=
         shift
         for file; do
-            # Windows follows no links in there.
-            file=$(readlink -f -- "$file") || return
+            # Windows follows no links in there. The end keeps a line feed that
+            # the name ends in, which would be another file without it.
+            file=$(readlink -f -- "$file" && echo .) || return
+            file=${file%??}
+            case $file in
+            *[[:cntrl:]]*) # Windows has no such names.
+                printf '%s: cannot name %q to Windows\n' "$kind" "$file" >&2
+                return 1
+                ;;
+            esac
             file=${file//\%/%25}
             names="$names;${file//;/%3B}"
         done
