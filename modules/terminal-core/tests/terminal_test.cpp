@@ -127,6 +127,10 @@ private slots:
     void selectsOverMotions();
     void scrollsWithMark();
     void markStaysOnItsText();
+    void markGoesOnInANarrowerTerminal();
+    void markKeepsToWhatWasWritten();
+    void keepsWhatIsShownAfterAProgram();
+    void copiesNothingInPlaceOfWhatWasCleared();
     void markLosesWhatIsGone_data();
     void markLosesWhatIsGone();
     void searchesFromMark();
@@ -1155,12 +1159,15 @@ void TerminalTest::selectsOverMotions_data()
     QTest::newRow("words over a line") << lines << 4 << WordStart << 2 << u"two\n  three"_s;
     QTest::newRow("the last word") << QByteArray("one two") << 4 << WordStart << 1 << u"two"_s;
     QTest::newRow("the last word of one character") << QByteArray("one t") << 4 << WordStart << 1 << u"t"_s;
+    QTest::newRow("a last word of one character, by count") << QByteArray("one t") << 0 << WordStart << 2 << u"one t"_s;
     QTest::newRow("with the end of the word") << lines << 0 << WordEnd << 1 << u"one"_s;
     QTest::newRow("back, without the character at the place") << lines << 6 << WordBack << 1 << u"tw"_s;
     QTest::newRow("to the end of the line") << lines << 1 << LineEnd << 1 << u"ne two"_s;
     QTest::newRow("nothing before the line") << lines << 0 << LineStart << 1 << QString();
     QTest::newRow("whole lines") << lines << 1 << Down << 1 << u"one two\n  three f(x)"_s;
     QTest::newRow("with the other bracket") << QByteArray("f(x) y") << 1 << Bracket << 1 << u"(x)"_s;
+    QTest::newRow("to a bracket that is not there") << QByteArray("f(x y") << 1 << Bracket << 1 << QString();
+    QTest::newRow("a word before a wide one that did not fit") << QByteArray("0123456789012345678\u4e2d") << 0 << LineEnd << 1 << u"0123456789012345678\u4e2d"_s;
 }
 
 void TerminalTest::selectsOverMotions()
@@ -1235,6 +1242,59 @@ void TerminalTest::markStaysOnItsText()
     QCOMPARE(terminal.selectedText(), u"two"_s);
     terminal.moveMark(MarkMotion::Down);
     QCOMPARE(terminal.selectedText(), u"two\nthr"_s);
+}
+
+void TerminalTest::markGoesOnInANarrowerTerminal()
+{
+    Terminal terminal(screen(10, 4));
+    terminal.write("abcd\u4e2d\r\n12345678");
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::Bottom);
+    terminal.moveMark(MarkMotion::LineEnd);
+    terminal.resize({5, 4, 10, 20});
+    QVERIFY(terminal.selectOver(MarkMotion::Up, 1));
+    // The wide character has no room at the end of the first row.
+    terminal.selectFromMark(MarkSelection::None);
+    terminal.moveMark(MarkMotion::Top);
+    terminal.moveMark(MarkMotion::Right, 3);
+    terminal.selectFromMark(MarkSelection::Characters);
+    QCOMPARE(terminal.selectedText(), u"d"_s);
+}
+
+void TerminalTest::markKeepsToWhatWasWritten()
+{
+    Terminal terminal(screen(10, 6));
+    terminal.write("one\r\ntwo");
+    terminal.startMarking();
+    terminal.pressSelection({5, 110}, 0, 0); // Far below.
+    terminal.releaseSelection();
+    terminal.moveMark(MarkMotion::ParagraphOn);
+    QCOMPARE(cursorOf(terminal).value().first, 1);
+}
+
+void TerminalTest::keepsWhatIsShownAfterAProgram()
+{
+    Terminal terminal(screen(10, 3));
+    for (int i = 0; i < 20; ++i)
+        terminal.write(QByteArray::number(i) + "\r\n");
+    terminal.write("end\x1b[?1049h");
+    terminal.startMarking();
+    terminal.write("\x1b[?1049l");
+    QCOMPARE(screenText(terminal).last(), u"end"_s);
+}
+
+void TerminalTest::copiesNothingInPlaceOfWhatWasCleared()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("one\r\ntwo\r\n");
+    terminal.startMarking();
+    terminal.moveMark(MarkMotion::Top);
+    terminal.selectFromMark(MarkSelection::Lines);
+    terminal.write("more"); // Which leaves it as it was.
+    QCOMPARE(terminal.selectedText(), u"one"_s);
+    terminal.write("\x1b[H\x1b[2Jnew");
+    QCOMPARE(terminal.marking(), MarkSelection::None);
+    QCOMPARE(terminal.selectedText(), QString());
 }
 
 void TerminalTest::markLosesWhatIsGone_data()

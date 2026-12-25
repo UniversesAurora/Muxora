@@ -62,8 +62,10 @@ void Marking::read(qint64 row)
         ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
         ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CODEPOINT, &character);
         characters_[size_t(column)] = char32_t(character);
-        if (wide == GHOSTTY_CELL_WIDE_SPACER_TAIL || wide == GHOSTTY_CELL_WIDE_SPACER_HEAD)
-            kinds_[size_t(column)] = Kind::Filler;
+        if (wide == GHOSTTY_CELL_WIDE_SPACER_TAIL)
+            kinds_[size_t(column)] = Kind::Half;
+        else if (wide == GHOSTTY_CELL_WIDE_SPACER_HEAD)
+            kinds_[size_t(column)] = Kind::Gap;
         else if (blanks.find(char32_t(character)) == blanks.npos)
             kinds_[size_t(column)] = wordSeparators.find(char32_t(character)) == wordSeparators.npos ? Kind::Word : Kind::Separator;
     }
@@ -103,14 +105,15 @@ int Marking::lastText(qint64 row)
 {
     const auto& cells = kinds(row);
     int column = columns_ - 1;
-    while (column > 0 && (cells[size_t(column)] == Kind::Blank || cells[size_t(column)] == Kind::Filler))
+    while (column > 0 && (cells[size_t(column)] == Kind::Blank || cells[size_t(column)] >= Kind::Half))
         --column;
     return column;
 }
 
 Marking::Place Marking::snapped(Place place)
 {
-    while (place.column > 0 && kind(place) == Kind::Filler)
+    place.column = std::min(place.column, columns_ - 1);
+    while (place.column > 0 && kind(place) >= Kind::Half)
         --place.column;
     return place;
 }
@@ -119,7 +122,7 @@ std::optional<Marking::Step> Marking::next(const Place& place)
 {
     Place next = place;
     while (++next.column < columns_) {
-        if (kind(next) != Kind::Filler)
+        if (kind(next) < Kind::Half)
             return Step{next, false};
     }
     if (place.row >= lastRow_)
@@ -339,6 +342,8 @@ std::optional<Marking::Place> Marking::scrolled(Place place, MarkMotion motion, 
 void Marking::move(MarkMotion motion, int count)
 {
     Q_ASSERT(count > 0);
+    if (motion == MarkMotion::Bracket)
+        count = 1; // It would only go to and fro.
     readSize();
     Place place = placeNow();
     if (const auto moved = scrolled(place, motion, count))
@@ -374,16 +379,18 @@ bool Marking::move(const MarkCharacter& wanted, int count, bool again)
     return false;
 }
 
-Marking::Place Marking::placeNow() const
+Marking::Place Marking::placeNow()
 {
     const auto place = pointOf(mark_);
     Q_ASSERT(place); // check() sees to it.
-    return {place->y, place->x};
+    if (place->y <= lastRow_)
+        return {place->y, place->x};
+    return snapped({lastRow_, place->x}); // The rows below were cleared.
 }
 
 void Marking::go(const Place& place)
 {
-    put(snapped({place.row, std::min(place.column, columns_ - 1)}));
+    put(snapped(place));
     show(place.row);
     apply();
 }
@@ -391,7 +398,7 @@ void Marking::go(const Place& place)
 void Marking::moveTo(int column, qint64 row)
 {
     readSize();
-    put(snapped({row, column}));
+    put(snapped({std::min(row, lastRow_), column}));
     wantedColumn_ = column;
     apply();
 }
@@ -447,9 +454,12 @@ QString Marking::goToWord()
 bool Marking::selectOver(MarkMotion motion, int count)
 {
     using enum MarkMotion;
+    if (motion == Bracket)
+        count = 1;
     readSize();
     const Place from = placeNow();
-    const Place to = snapped(moved(from, motion, count));
+    const Place almost = moved(from, motion, count - 1);
+    const Place to = snapped(count > 0 ? moved(almost, motion, 1) : almost);
     Place first = std::min(from, to), last = std::max(from, to);
     if (motion == Up || motion == Down || motion == Top || motion == Bottom
         || motion == ShownTop || motion == ShownMiddle || motion == ShownBottom) {
@@ -461,7 +471,7 @@ bool Marking::selectOver(MarkMotion motion, int count)
         // all of the last word there is.
         const bool big = motion == BigWordStart;
         auto step = previous(to);
-        const bool inWord = to == from || (!step->newLine && kind(step->place, big) == kind(to, big));
+        const bool inWord = to == almost || (!step->newLine && kind(step->place, big) == kind(to, big));
         if (!inWord) {
             last = step->place;
             while (step && !step->newLine && kind(step->place) == Kind::Blank)
@@ -472,7 +482,10 @@ bool Marking::selectOver(MarkMotion motion, int count)
                     last = previous(last)->place;
             }
         }
-    } else if (motion != WordEnd && motion != BigWordEnd && motion != LineEnd && motion != Bracket) {
+    } else if (motion == Bracket) {
+        if (first == last)
+            return false; // There is none.
+    } else if (motion != WordEnd && motion != BigWordEnd && motion != LineEnd) {
         if (first == last)
             return false;
         last = previous(last)->place; // The motion ends before the one it goes to.
@@ -522,24 +535,62 @@ void Marking::takeOver()
     wantedColumn_ = end.x;
 }
 
-void Marking::hold()
+void Marking::hold(bool writes)
 {
     track(top_, terminal_, pointAt(0, shownRow(terminal_)));
+    textBefore_.reset();
+    if (!writes || selection_ == MarkSelection::None)
+        return;
+    const auto first = pointOf(first_);
+    const qint64 changeable = historyRows(terminal_);
+    const int column = first->y >= changeable || selection_ == MarkSelection::Block ? first->x : 0;
+    track(changeable_, terminal_, pointAt(column, std::max(qint64(first->y), changeable)));
+    textBefore_ = changeableText();
+}
+
+QString Marking::changeableText()
+{
+    GhosttySelection selected{};
+    const auto first = pointOf(changeable_);
+    GhosttyPointCoordinate last{};
+    if (!first || ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SELECTION, &selected) != GHOSTTY_SUCCESS
+        || ghostty_terminal_point_from_grid_ref(terminal_, &selected.end, GHOSTTY_POINT_TAG_SCREEN, &last) != GHOSTTY_SUCCESS || last.y < first->y)
+        return {};
+    selected.start = cellAt(terminal_, first->x, first->y);
+    return textOf(terminal_, selected);
 }
 
 void Marking::check()
 {
+    if (screen_ != get<GhosttyTerminalScreen>(terminal_, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN))
+        return begin(); // Which shows what it showed when it was left.
     const auto top = pointOf(top_);
     if (const qint64 row = top ? qint64(top->y) : 0; row != shownRow(terminal_))
         scrollTo(row);
     GhosttySelection selected{};
     const bool selectionLost = selection_ != MarkSelection::None
-        && (!pointOf(anchor_) || ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SELECTION, &selected) != GHOSTTY_SUCCESS);
-    if (selectionLost || !pointOf(mark_)
-        || screen_ != get<GhosttyTerminalScreen>(terminal_, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN))
+        && (!pointOf(anchor_) || !pointOf(first_) || ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SELECTION, &selected) != GHOSTTY_SUCCESS
+            || (textBefore_ && *textBefore_ != changeableText()));
+    if (!pointOf(mark_))
         return begin();
+    if (selectionLost)
+        selection_ = MarkSelection::None;
     readSize();
+    correct(mark_);
+    if (selection_ != MarkSelection::None)
+        correct(anchor_);
     apply(); // A line may wrap elsewhere now.
+}
+
+void Marking::correct(TrackedCell& cell)
+{
+    const auto now = pointOf(cell);
+    Place place{now->y, now->x};
+    if (kind(place) == Kind::Gap && place.row < lastRow_)
+        place = {place.row + 1, 0};
+    else
+        place = snapped(place);
+    track(cell, terminal_, pointAt(place.column, place.row));
 }
 
 void Marking::remember()
@@ -595,9 +646,10 @@ void Marking::apply()
     } else {
         // With the second half of a wide character.
         Place& right = selection_ == MarkSelection::Block && first.column > last.column ? first : last;
-        if (right.column + 1 < columns_ && kind({right.row, right.column + 1}) == Kind::Filler)
+        if (right.column + 1 < columns_ && kind({right.row, right.column + 1}) == Kind::Half)
             ++right.column;
     }
+    track(first_, terminal_, pointAt(selection_ == MarkSelection::Block ? std::min(first.column, last.column) : first.column, first.row));
     const GhosttySelection selection{cellAt(terminal_, first.column, first.row), cellAt(terminal_, last.column, last.row),
                                      selection_ == MarkSelection::Block};
     ghostty_terminal_set(terminal_, GHOSTTY_TERMINAL_OPT_SELECTION, &selection);

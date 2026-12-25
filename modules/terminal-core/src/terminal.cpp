@@ -89,7 +89,7 @@ public:
     {
         size = newSize;
         if (marking)
-            marking->hold();
+            marking->hold(false);
         ghostty_terminal_resize(terminal.get(), uint16_t(size.columns), uint16_t(size.rows), uint32_t(size.cellWidth),
                                 uint32_t(size.cellHeight));
         if (search)
@@ -336,7 +336,7 @@ Terminal::~Terminal() = default;
 void Terminal::write(QByteArrayView bytes)
 {
     if (d->marking)
-        d->marking->hold();
+        d->marking->hold(true);
     for (QByteArrayView rest = bytes; !rest.isEmpty();) {
         const QByteArrayView part = rest.first(d->lines ? d->lines->untilRead(rest) : rest.size());
         rest = rest.sliced(part.size());

@@ -30,9 +30,10 @@ public:
     void put(int column, qint64 row);
     void takeOver();
 
-    // Around whatever changes the text: what is shown stays where it is. What
-    // was selected may be gone afterwards, and then nothing is.
-    void hold();
+    // Around whatever changes the text, by writing to it or only its size: what
+    // is shown stays where it is. What was selected may be gone afterwards, and
+    // then nothing is.
+    void hold(bool writes);
     void check();
 
     [[nodiscard]] std::optional<GhosttyPointCoordinate> place() const { return pointOf(mark_); }
@@ -47,9 +48,9 @@ private:
         int column = 0;
         friend auto operator<=>(const Place&, const Place&) = default;
     };
-    // The second half of a wide character and what is left free before one that
-    // did not fit are nothing to stop at.
-    enum class Kind : quint8 { Blank, Separator, Word, Filler };
+    // The second half of a wide character and what is left free at the end of a
+    // row where one did not fit are nothing to stop at.
+    enum class Kind : quint8 { Blank, Separator, Word, Half, Gap };
     struct Step {
         Place place;
         bool newLine = false;
@@ -82,7 +83,11 @@ private:
 
     void begin();
     void readSize();
-    [[nodiscard]] Place placeNow() const;
+    [[nodiscard]] Place placeNow();
+    // From where it was when lines wrapped elsewhere.
+    void correct(TrackedCell& cell);
+    // What is selected of the rows that a program can still write to.
+    [[nodiscard]] QString changeableText();
     void put(const Place& place);
     void go(const Place& place);
     void selectBetween(const Place& first, const Place& last, MarkSelection selection);
@@ -96,7 +101,11 @@ private:
     TrackedCell mark_;
     TrackedCell anchor_; // The other end of the selection.
     TrackedCell before_; // To go back to.
-    TrackedCell top_;    // The first row shown, between hold() and check().
+    TrackedCell first_;  // Where what is selected begins.
+    // Between hold() and check().
+    TrackedCell top_; // The first row shown.
+    TrackedCell changeable_; // Where changeableText() begins.
+    std::optional<QString> textBefore_;
     int wantedColumn_ = 0; // Of moves up and down, also over shorter lines.
 
     // Only while moving.
