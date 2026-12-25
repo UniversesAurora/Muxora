@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+#include <chrono>
 #include <memory>
 
 using namespace window_system;
@@ -48,9 +49,22 @@ TabId addModelTab(WindowManager &manager, WindowId window, QString name = "Edito
     return manager.addTab(window, {std::move(name), "test.editor", {}});
 }
 } // namespace
+// Long enough for one with the same timeout that began before.
+void waitUntilAnotherIsReleased() {
+    WindowManager manager;
+    ScriptHost host(&manager);
+    host.setIdleTimeout(std::chrono::milliseconds(25));
+    QVERIFY(run(host, "return 1").ok);
+    QTRY_VERIFY(!host.runtime()->isLoaded());
+}
+
 class ScriptHostTest final : public QObject {
     Q_OBJECT
   private slots:
+    void runsWithoutInitialization();
+    void releasesLuaOnceNothingNeedsIt_data();
+    void releasesLuaOnceNothingNeedsIt();
+    void keepsWhatAConfigurationHasDefined();
     void foldersApiFollowsTheModel();
     void stateAndLiveQueriesUseValuesOnly();
     void sameCommandPrefixBindingsAreAtomicAndRestoreOnUnload_data();
@@ -91,6 +105,61 @@ class ScriptHostTest final : public QObject {
     void rejectedRegistrationsReleaseFunctionReferences();
     void failingPeriodicCallbacksStopAndReleaseTheirReferences();
 };
+void ScriptHostTest::runsWithoutInitialization() {
+    WindowManager manager;
+    addModelTab(manager, manager.createWindow());
+    ScriptHost host(&manager);
+    host.publishEvent("user.ignored", 1);
+    host.unload();
+    QVERIFY(!host.runtime()->isLoaded());
+    const auto reply = run(host, "return #muxora.windows.list()");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QCOMPARE(reply.values, QVariantList{1});
+}
+void ScriptHostTest::releasesLuaOnceNothingNeedsIt_data() {
+    QTest::addColumn<QString>("needs");
+    QTest::addColumn<QString>("ends");
+    QTest::newRow("nothing") << QStringLiteral("temporary=42") << QString();
+    QTest::newRow("command")
+        << QStringLiteral("muxora.commands.register({id='user.idle',title='Idle'},function()end)")
+        << QStringLiteral("assert(muxora.commands.remove('user.idle'))");
+    QTest::newRow("subscription") << QStringLiteral("sub=muxora.events.on('user.idle',function()end)")
+                                  << QStringLiteral("assert(muxora.events.off(sub))");
+    QTest::newRow("timer") << QStringLiteral("timer=muxora.timers.every(3600000,function()end)")
+                           << QStringLiteral("assert(muxora.timers.cancel(timer))");
+}
+void ScriptHostTest::releasesLuaOnceNothingNeedsIt() {
+    QFETCH(QString, needs);
+    QFETCH(QString, ends);
+    WindowManager manager;
+    addModelTab(manager, manager.createWindow());
+    ScriptHost host(&manager);
+    host.setIdleTimeout(std::chrono::milliseconds(25));
+    auto reply = run(host, needs);
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    if (!ends.isEmpty()) {
+        waitUntilAnotherIsReleased();
+        QVERIFY(host.runtime()->isLoaded());
+        reply = run(host, ends);
+        QVERIFY2(reply.ok, qPrintable(reply.error));
+    }
+    QTRY_VERIFY(!host.runtime()->isLoaded());
+    reply = run(host, "return temporary==nil, #muxora.windows.list()");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QCOMPARE(reply.values, (QVariantList{true, 1}));
+}
+// Code that is run later may use what it has defined.
+void ScriptHostTest::keepsWhatAConfigurationHasDefined() {
+    WindowManager manager;
+    addModelTab(manager, manager.createWindow());
+    ScriptHost host(&manager);
+    host.setIdleTimeout(std::chrono::milliseconds(25));
+    QVERIFY(initialize(host, "configured=73"));
+    waitUntilAnotherIsReleased();
+    const auto reply = run(host, "return configured");
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QCOMPARE(reply.values, QVariantList{73});
+}
 void ScriptHostTest::foldersApiFollowsTheModel() {
     // Tab folders (tab strip design 12) through the Lua adapter.
     WindowManager manager; const auto window = manager.createWindow();

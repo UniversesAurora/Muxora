@@ -141,8 +141,13 @@ struct ScriptHost::Private {
     QSet<QString> pendingResources;
     QString moduleDirectory, pendingSource, pendingName;
     quint64 bootstrapJob = 0, initializeJob = 0, nextResource = 0;
+    QTimer idleTimer;
+    bool keepsLoaded = false; // What a configuration has defined, code that runs later may use.
     bool isReady = false, initializing = false, unloading = false;
     explicit Private(ScriptHost *owner, window_system::WindowManager *windows);
+    QString bootstrapSource() const;
+    bool ensureReady();
+    void waitForIdle();
     window_system::CommandContext current(const Context &source) const;
     QUuid target(const Args &args, int index, const Context &source, Target kind) const {
         if (index < args.size() && args[index].isValid() && !args[index].isNull() &&

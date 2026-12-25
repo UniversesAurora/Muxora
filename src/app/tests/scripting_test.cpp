@@ -75,6 +75,7 @@ lua_runtime::ScriptResult evaluate(window_system_lua::ScriptHost *host, QString 
 class ScriptingTest final : public QObject {
     Q_OBJECT
   private slots:
+    void startupWithoutScriptsDoesNotLoadLua();
     void startupLoadsScriptCommandsBeforeUserBindings();
     void reloadRetainsUserOverridesWithoutWritingIntermediateState();
     void editedKeybindingsApplyAtOnce();
@@ -95,6 +96,28 @@ class ScriptingTest final : public QObject {
     void blockedReloadReportsThePendingStop();
     void blockedStandardCallDoesNotDelayProcessExit();
 };
+void ScriptingTest::startupWithoutScriptsDoesNotLoadLua() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(write(dir.filePath("keybindings.json"), R"([{"key":"ctrl+alt+f6","command":"host.builtIn"}])"));
+    WindowManager manager;
+    const auto window = manager.createWindow();
+    manager.addTab(window, {"Content", "notes", {}});
+    int runs = 0;
+    QVERIFY(manager.commands().add(
+        {"host.builtIn", "Built-in", "test", {}, {}, [&](const CommandContext &) { ++runs; return true; }}));
+    muxora::UserPreferences prefs(dir.path());
+    muxora::AppScriptingSetup setup(&manager, prefs);
+    QSignalSpy initialized(&setup, &muxora::AppScriptingSetup::initialized);
+    setup.start();
+    QTRY_COMPARE(initialized.size(), 1);
+    QVERIFY(initialized[0][0].toBool());
+    QCOMPARE(manager.commands().bindings("host.builtIn"),
+             (QVector<CommandBinding>{{QKeySequence("Ctrl+Alt+F6"), {}, {}, BindingSource::User}}));
+    QVERIFY(!setup.host()->runtime()->isLoaded());
+    QVERIFY(manager.execute("lua.run", {{"code", "muxora.commands.execute('host.builtIn')"}}, window));
+    QTRY_COMPARE(runs, 1);
+}
 void ScriptingTest::startupLoadsScriptCommandsBeforeUserBindings() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());

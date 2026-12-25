@@ -24,8 +24,8 @@ struct ScriptRuntime::Private {
     ScriptRuntime *owner;
     RuntimeLimits limits;
     std::shared_ptr<detail::SharedStatistics> statistics = std::make_shared<detail::SharedStatistics>();
-    QThread *thread = new QThread;
-    detail::ScriptWorker *worker;
+    QThread *thread = nullptr;
+    detail::ScriptWorker *worker = nullptr;
     HostHandler hostHandler;
     quint64 nextJob = 0;
     QTimer executionPoll;
@@ -56,16 +56,29 @@ struct ScriptRuntime::Private {
     }
 
     Private(ScriptRuntime *owner, RuntimeLimits requested)
-        : owner(owner), limits(detail::normalizedLimits(requested)),
-          worker(new detail::ScriptWorker(limits, statistics)) {
-        worker->moveToThread(thread);
-        thread->setObjectName(QStringLiteral("LuaScriptThread"));
-        QObject::connect(thread, &QThread::finished, worker, &QObject::deleteLater);
-        QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+        : owner(owner), limits(detail::normalizedLimits(requested)) {
         executionPoll.setParent(owner);
         executionPoll.setInterval(25);
         QObject::connect(&executionPoll, &QTimer::timeout, owner, [this] { reportExecution(); });
-        executionPoll.start();
+    }
+
+    bool isIdle() const {
+        return pendingReset == 0 &&
+               statistics->pending.load(std::memory_order_acquire) == 0 &&
+               statistics->pendingRejections.load(std::memory_order_acquire) == 0 &&
+               statistics->pendingLogs.load(std::memory_order_acquire) == 0 &&
+               statistics->retainedCallbacks.load(std::memory_order_acquire) == 0 && !reportedRunning;
+    }
+
+    void ensureLoaded() {
+        if (thread)
+            return;
+        thread = new QThread;
+        thread->setObjectName(QStringLiteral("LuaScriptThread"));
+        worker = new detail::ScriptWorker(limits, statistics);
+        worker->moveToThread(thread);
+        QObject::connect(thread, &QThread::finished, worker, &QObject::deleteLater);
+        QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
         QObject::connect(worker, &detail::ScriptWorker::jobFinished, owner,
                          [this](quint64 id, ScriptResult result, quint64 bytes) {
                              statistics->pending.fetch_sub(1, std::memory_order_release);
@@ -122,6 +135,7 @@ struct ScriptRuntime::Private {
                     },
                     Qt::QueuedConnection);
             });
+        executionPoll.start();
         thread->start();
     }
 
@@ -173,6 +187,8 @@ ScriptRuntime::ScriptRuntime(const RuntimeLimits &limits, QObject *parent)
 
 ScriptRuntime::~ScriptRuntime() {
     d->requireOwnerThread();
+    if (!d->thread)
+        return;
     d->executionPoll.stop();
     d->statistics->stopping.store(true, std::memory_order_release);
     d->statistics->cancellation.fetch_add(1, std::memory_order_acq_rel);
@@ -193,6 +209,7 @@ void ScriptRuntime::setHostHandler(HostHandler handler) {
 
 quint64 ScriptRuntime::execute(QString source, QString name, QVariantMap context) {
     d->requireOwnerThread();
+    d->ensureLoaded();
     const auto id = ++d->nextJob;
     if (source.size() > d->limits.maximumSourceBytes)
         return d->reject(id, QCoreApplication::translate("LuaRuntime", "Lua source exceeds its configured byte limit"));
@@ -217,6 +234,7 @@ quint64 ScriptRuntime::execute(QString source, QString name, QVariantMap context
 
 quint64 ScriptRuntime::invoke(QString callbackId, QVariantMap context, QVariant event) {
     d->requireOwnerThread();
+    d->ensureLoaded();
     const auto id = ++d->nextJob;
     if (callbackId.isEmpty() || callbackId.size() > 128)
         return d->reject(id, QCoreApplication::translate("LuaRuntime", "Invalid Lua callback ID"));
@@ -236,7 +254,7 @@ quint64 ScriptRuntime::invoke(QString callbackId, QVariantMap context, QVariant 
 
 void ScriptRuntime::releaseCallback(QString callbackId) {
     d->requireOwnerThread();
-    if (callbackId.isEmpty() || callbackId.size() > 128)
+    if (!d->worker || callbackId.isEmpty() || callbackId.size() > 128)
         return;
     auto *worker = d->worker;
     QMetaObject::invokeMethod(
@@ -246,6 +264,7 @@ void ScriptRuntime::releaseCallback(QString callbackId) {
 
 void ScriptRuntime::reset() {
     d->requireOwnerThread();
+    d->ensureLoaded();
     const auto generation = d->statistics->generation.fetch_add(1, std::memory_order_acq_rel) + 1;
     d->pendingReset = generation;
     d->statistics->cancellation.fetch_add(1, std::memory_order_acq_rel);
@@ -260,9 +279,30 @@ void ScriptRuntime::reset() {
 
 void ScriptRuntime::cancelAll() {
     d->requireOwnerThread();
+    if (!d->worker)
+        return;
     d->statistics->cancellation.fetch_add(1, std::memory_order_acq_rel);
     auto *worker = d->worker;
     QMetaObject::invokeMethod(worker, [worker] { worker->cancel(); }, Qt::QueuedConnection);
+}
+
+bool ScriptRuntime::isLoaded() const {
+    d->requireOwnerThread();
+    return d->thread != nullptr;
+}
+
+void ScriptRuntime::releaseIfIdle() {
+    d->requireOwnerThread();
+    if (!d->thread || !d->isIdle())
+        return;
+    d->executionPoll.stop();
+    d->statistics->generation.fetch_add(1, std::memory_order_acq_rel);
+    // The thread closes the interpreter on its own and then goes, along with
+    // the worker. Until then both may exist beside those that come next.
+    auto *worker = std::exchange(d->worker, nullptr);
+    d->thread = nullptr;
+    disconnect(worker, nullptr, this, nullptr);
+    QMetaObject::invokeMethod(worker, [worker] { worker->shutdown(); }, Qt::QueuedConnection);
 }
 
 bool ScriptRuntime::isRunning() const {

@@ -21,7 +21,8 @@ int main(int argc, char **argv) {
             [](QString, QVariantList args, QVariantMap) {
                 return lua_runtime::ScriptResult{true, {args.value(0)}, {}};
             },
-            &provider))
+            &provider) ||
+        host.runtime()->isLoaded())
         return 2;
     quint64 checkJob = 0;
     QObject::connect(&host, &window_system_lua::ScriptHost::initialized, &app, [&](bool ok, QString error) {

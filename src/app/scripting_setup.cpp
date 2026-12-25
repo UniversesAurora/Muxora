@@ -53,20 +53,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
     connect(host_->runtime(), &lua_runtime::ScriptRuntime::resetBlocked, this, [this] {
         report(QCoreApplication::translate("Muxora", "The script is still running. A stop has been requested."));
     });
-    connect(host_, &window_system_lua::ScriptHost::initialized, this, [this](bool ok, const QString &error) {
-        if (shuttingDown_ || !manager_)
-            return;
-        manager_->commands().captureDefaultBindings();
-        if (!preferences_.loadKeybindings(manager_->commands()))
-            report(preferences_.diagnostic());
-        keybindingsFile_.watch({preferences_.keybindingsPath()});
-        loading_ = false;
-        const auto diagnostic = initializationError_.isEmpty() ? error : initializationError_;
-        if (!diagnostic.isEmpty())
-            report(QCoreApplication::translate("Muxora", "Failed to load Lua configuration: %1").arg(diagnostic));
-        manager_->commandsChanged();
-        emit initialized(ok && initializationError_.isEmpty(), diagnostic);
-    });
+    connect(host_, &window_system_lua::ScriptHost::initialized, this, &AppScriptingSetup::finishLoading);
     saveTimer_->setSingleShot(true);
     saveTimer_->setInterval(300);
     connect(saveTimer_, &QTimer::timeout, this, [this] { flushKeybindings(); });
@@ -84,7 +71,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
                                   QStringLiteral("tools"),
                                   {},
                                   [self](const window_system::CommandContext &) {
-                                      return self && self->host_->ready() && !self->loading_ &&
+                                      return self && !self->loading_ &&
                                              !self->shuttingDown_;
                                   },
                                   [self](const window_system::CommandContext &context) {
@@ -185,12 +172,31 @@ bool AppScriptingSetup::reload() {
     }
     services_->reset();
     initializationError_.clear();
-    QString source;
     const auto path = configurationFilePath();
-    if (QFileInfo::exists(path))
+    if (QFileInfo::exists(path)) {
+        QString source;
         readScript(path, source, initializationError_);
-    host_->initialize(source, QStringLiteral("@") + path);
+        host_->initialize(source, QStringLiteral("@") + path);
+    } else { // Lua is loaded when something is to run.
+        host_->unload();
+        QMetaObject::invokeMethod(this, [this] { finishLoading(true, {}); }, Qt::QueuedConnection);
+    }
     return true;
+}
+
+void AppScriptingSetup::finishLoading(bool ok, const QString &error) {
+    if (shuttingDown_ || !manager_)
+        return;
+    manager_->commands().captureDefaultBindings();
+    if (!preferences_.loadKeybindings(manager_->commands()))
+        report(preferences_.diagnostic());
+    keybindingsFile_.watch({preferences_.keybindingsPath()});
+    loading_ = false;
+    const auto diagnostic = initializationError_.isEmpty() ? error : initializationError_;
+    if (!diagnostic.isEmpty())
+        report(QCoreApplication::translate("Muxora", "Failed to load Lua configuration: %1").arg(diagnostic));
+    manager_->commandsChanged();
+    emit initialized(ok && initializationError_.isEmpty(), diagnostic);
 }
 
 QString AppScriptingSetup::configurationFilePath() const {
@@ -223,7 +229,7 @@ bool AppScriptingSetup::readScript(QString path, QString &source, QString &error
 }
 
 bool AppScriptingSetup::runCommand(const window_system::CommandContext &context) {
-    if (!manager_ || !host_->ready())
+    if (!manager_ || loading_)
         return false;
     const auto &args = context.args;
     if (args.contains(QStringLiteral("code")) || args.contains(QStringLiteral("file"))) {

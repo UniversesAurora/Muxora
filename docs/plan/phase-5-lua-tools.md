@@ -95,7 +95,7 @@
 **实现**：
 
 1. 数据源（纯函数，可单测）：`QVector<CompletionItem> complete(const QString& text, int cursor)`。光标前的限定名（`a.b.c`，忽略字符串和注释内）决定范围：没有点时给 Lua 关键字、当前文件的标识符、顶层 API 表名；`muxora.` 后给 API 分组；`muxora.tabs.` 后给该分组的函数。
-2. 5.4 之前的 API 名称：Lua 加载后执行一次只读查询（遍历 `muxora` 表），结果缓存，重载后刷新；Lua 未加载时（阶段 9.0 的按需加载）不为了补全而加载 Lua，只提供关键字和当前文件的标识符。
+2. 5.4 之前的 API 名称：Lua 加载后执行一次只读查询（遍历 `muxora` 表），结果缓存，重载后刷新；Lua 未加载时不为了补全而加载 Lua，只提供关键字和当前文件的标识符。
 3. 显示：用 Scintilla 的补全列表（`SCI_AUTOCSHOW`）；`Ctrl+Space` 触发，输入 `.` 后自动触发；悬停说明和参数提示用 Scintilla 的提示框（`SCN_DWELLSTART` + `SCI_CALLTIPSHOW`）。
 4. 语法检查：编辑停止 500 毫秒后在沙箱中只编译（`muxora._compile`），错误用波浪下划线指示器标出并在悬停时显示。Lua 未加载时，检查请求会触发按需加载（这是用户主动在编辑 Lua，属于“需要时才加载”）。
 

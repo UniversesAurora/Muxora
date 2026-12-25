@@ -2,7 +2,7 @@
 
 Qt Core 与官方 Lua 5.5.1 的嵌入运行时。它不依赖窗口、终端、SSH 或 Muxora 配置。
 
-链接 `LuaRuntime::Runtime`，在宿主线程创建 `ScriptRuntime`。`execute` 和 `invoke` 返回非零任务 ID 时，结果通过 `finished` 异步返回；UI 线程不等待解释器。校验失败或任务队列已满时，使用另一条有界错误回执队列，其容量同样为 `maximumPendingJobs`。错误回执队列也已满时返回 `0`，表示请求未被接纳，而且不会再投递该请求的 `finished`；宿主必须处理这个返回值。`HostHandler` 在宿主线程执行，Lua 协程在等待回执时让出，恢复前核验任务、取消和 VM 代次。
+链接 `LuaRuntime::Runtime`，在宿主线程创建 `ScriptRuntime`。第一次调用 `execute`、`invoke` 或 `reset` 时才启动线程和解释器；`releaseIfIdle()` 在没有任务和保留的回调时把它们释放。`execute` 和 `invoke` 返回非零任务 ID 时，结果通过 `finished` 异步返回；UI 线程不等待解释器。校验失败或任务队列已满时，使用另一条有界错误回执队列，其容量同样为 `maximumPendingJobs`。错误回执队列也已满时返回 `0`，表示请求未被接纳，而且不会再投递该请求的 `finished`；宿主必须处理这个返回值。`HostHandler` 在宿主线程执行，Lua 协程在等待回执时让出，恢复前核验任务、取消和 VM 代次。
 
 本地脚本使用完整 Lua 标准库，没有时间、指令数或 Lua 堆内存预算。`cancelAll` 请求停止当前和已排队的任务；正常运行只保留计数检查和用户请求的钩子事件，停止后才加密检查，保护调用、嵌套协程和用户 debug 钩子不能吞掉停止请求。保留的用户协程在新任务中恢复后回到正常检查频率。用户协程内的宿主调用逐层转发私有让出标记，普通 `coroutine.yield` 仍保持标准的参数和返回值。`debug.sethook`／`gethook` 保存用户钩子的函数、事件和计数，不移除运行时的停止检查。
 

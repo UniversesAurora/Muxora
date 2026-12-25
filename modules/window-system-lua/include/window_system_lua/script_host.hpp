@@ -3,6 +3,7 @@
 #include <lua_runtime/script_runtime.hpp>
 #include <window_system/command_registry.hpp>
 #include <QObject>
+#include <chrono>
 #include <functional>
 #include <memory>
 
@@ -11,7 +12,9 @@ class WindowManager;
 }
 namespace window_system_lua {
 
-// Owns one script generation and its registrations. Only stable IDs and value
+// Owns one script generation and its registrations. Lua is loaded when there
+// is something to run, and released when it has been idle for a while, holds no
+// callbacks and has no configuration. Only stable IDs and value
 // descriptions cross the worker boundary; Qt objects stay on the GUI thread.
 class ScriptHost final : public QObject {
     Q_OBJECT
@@ -27,8 +30,10 @@ class ScriptHost final : public QObject {
     // On the next initialize(), prepend directory/?.lua and directory/?/init.lua
     // to the standard package.path. Module loading and caching follow Lua.
     void setModuleDirectory(QString directory);
+    void setIdleTimeout(std::chrono::milliseconds timeout);
     void initialize(QString source = {}, QString name = QStringLiteral("init.lua"));
     void unload();
+    // Needs no initialize() before.
     quint64 run(QString source, QString name = {}, window_system::CommandContext context = {});
     bool invokeCommand(QString command, const window_system::CommandContext &context);
     void publishEvent(QString name, QVariant payload = {}, QVariantMap context = {});

@@ -118,9 +118,32 @@ os.exit = function() return host('app.exit') end
 } // namespace
 ScriptHost::Private::Private(ScriptHost *owner, window_system::WindowManager *windows)
     : q(owner), manager(windows), engine(new lua_runtime::ScriptRuntime(owner)) {
+    idleTimer.setSingleShot(true);
+    idleTimer.setInterval(std::chrono::minutes(5));
+    QObject::connect(&idleTimer, &QTimer::timeout, owner, [this] {
+        engine->releaseIfIdle();
+        isReady = isReady && engine->isLoaded();
+    });
     installWindowApi();
     installHierarchyApi();
     installScriptApi();
+}
+QString ScriptHost::Private::bootstrapSource() const {
+    const auto directory = QDir::fromNativeSeparators(moduleDirectory);
+    return QStringLiteral("local moduleDirectory = %1; local registrationError = %2\n")
+               .arg(luaString(directory), luaString(QCoreApplication::translate(
+                   "WindowSystem", "register expects a descriptor and function"))) +
+           QString::fromUtf8(bootstrap);
+}
+bool ScriptHost::Private::ensureReady() {
+    if (!isReady && !initializing && !unloading)
+        isReady = engine->execute(bootstrapSource(), QStringLiteral("@muxora/api")) != 0;
+    return isReady;
+}
+// Begins again with each result, as there may have been the last callback.
+void ScriptHost::Private::waitForIdle() {
+    if (!keepsLoaded && !initializing)
+        idleTimer.start();
 }
 window_system::CommandContext ScriptHost::Private::current(const Context &source) const {
     if (!manager)
@@ -227,19 +250,17 @@ ScriptHost::ScriptHost(window_system::WindowManager *manager, QObject *parent)
     });
     connect(d->engine, &lua_runtime::ScriptRuntime::logMessage, this, &ScriptHost::logMessage);
     connect(d->engine, &lua_runtime::ScriptRuntime::resetFinished, this, [this] {
-        if (d->initializing) {
-            const auto directory = QDir::fromNativeSeparators(d->moduleDirectory);
-            const auto source = QStringLiteral("local moduleDirectory = %1; local registrationError = %2\n")
-                                    .arg(luaString(directory), luaString(QCoreApplication::translate(
-                                        "WindowSystem", "register expects a descriptor and function"))) +
-                                QString::fromUtf8(bootstrap);
-            d->bootstrapJob = d->engine->execute(source, QStringLiteral("@muxora/api"));
-            if (!d->bootstrapJob)
-                d->finishInitialization(false, QCoreApplication::translate("WindowSystem", "Lua runtime is overloaded"));
+        if (!d->initializing) {
+            d->waitForIdle();
+            return;
         }
+        d->bootstrapJob = d->engine->execute(d->bootstrapSource(), QStringLiteral("@muxora/api"));
+        if (!d->bootstrapJob)
+            d->finishInitialization(false, QCoreApplication::translate("WindowSystem", "Lua runtime is overloaded"));
     });
     connect(d->engine, &lua_runtime::ScriptRuntime::finished, this, [this](quint64 job, Reply reply) {
         const QPointer<ScriptHost> owner(this);
+        d->waitForIdle();
         const auto resource = d->callbackJobs.take(job);
         if (!resource.isEmpty())
             d->pendingResources.remove(resource);
@@ -339,8 +360,11 @@ bool ScriptHost::removeService(const QString &method) {
     return true;
 }
 void ScriptHost::setModuleDirectory(QString directory) { d->moduleDirectory = std::move(directory); }
+void ScriptHost::setIdleTimeout(std::chrono::milliseconds timeout) { d->idleTimer.setInterval(timeout); }
 void ScriptHost::initialize(QString source, QString name) {
     const QPointer<ScriptHost> owner(this);
+    d->idleTimer.stop();
+    d->keepsLoaded = !source.isEmpty();
     const bool preserveChrome = !d->initializing;
     d->isReady = false;
     d->initializing = false;
@@ -358,12 +382,13 @@ void ScriptHost::unload() {
     const QPointer<ScriptHost> owner(this);
     d->isReady = false;
     d->initializing = false;
+    d->keepsLoaded = false;
     d->clearResources();
-    if (owner)
+    if (owner && d->engine->isLoaded())
         d->engine->reset();
 }
 quint64 ScriptHost::run(QString source, QString name, window_system::CommandContext context) {
-    if (!d->isReady)
+    if (!d->ensureReady())
         return 0;
     if (context.window.isNull() && d->manager)
         context = d->manager->context();

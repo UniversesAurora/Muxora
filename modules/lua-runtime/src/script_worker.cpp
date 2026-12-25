@@ -412,8 +412,9 @@ void ScriptWorker::closeState() {
     state_ = nullptr;
     cleanup_ = false;
     executingUserHooks_.clear();
+    // Not all: another worker may have some already, see releaseIfIdle().
+    statistics_->retainedCallbacks.fetch_sub(int(callbacks_.size()), std::memory_order_release);
     callbacks_.clear();
-    statistics_->retainedCallbacks.store(0, std::memory_order_release);
 }
 
 void ScriptWorker::enqueue(ScriptJob job) {

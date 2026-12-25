@@ -37,6 +37,7 @@ class AppScriptingSetup final : public QObject {
     void diagnostic(QString message);
 
   private:
+    void finishLoading(bool ok, const QString &error);
     bool runCommand(const window_system::CommandContext &context);
     bool readScript(QString path, QString &source, QString &error) const;
     void report(const QString &message);

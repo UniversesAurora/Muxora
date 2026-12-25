@@ -94,6 +94,8 @@ class ScriptRuntimeTest final : public QObject {
     Q_OBJECT
   private slots:
     void translationCatalogCoversBothLanguages();
+    void startsOnlyWithSomethingToRun();
+    void releasesOnlyWhenIdle();
     void standardValuesAndContext();
     void hostCallsYieldToTheOwnerAndReturnMultipleValues();
     void explicitNullValuesSurviveHostRoundTrips_data();
@@ -171,6 +173,43 @@ void ScriptRuntimeTest::translationCatalogCoversBothLanguages() {
         QCOMPARE(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"), QString::fromUtf8(expected));
         QVERIFY(QCoreApplication::removeTranslator(&translator));
     }
+}
+
+void ScriptRuntimeTest::startsOnlyWithSomethingToRun() {
+    ScriptRuntime runtime;
+    runtime.cancelAll();
+    runtime.releaseCallback(QStringLiteral("1:1"));
+    runtime.releaseIfIdle();
+    QVERIFY(!runtime.isLoaded());
+    const auto result = evaluate(runtime, QStringLiteral("return 42"));
+    QVERIFY2(result.ok, qPrintable(result.error));
+    QCOMPARE(result.values, QVariantList{42});
+    QVERIFY(runtime.isLoaded());
+}
+
+void ScriptRuntimeTest::releasesOnlyWhenIdle() {
+    ScriptRuntime runtime;
+    QVERIFY(runtime.execute(QStringLiteral("kept=1")) != 0);
+    runtime.releaseIfIdle();
+    QVERIFY(runtime.isLoaded()); // That is still to run.
+
+    const auto created = evaluate(runtime, QStringLiteral("return muxora._callback(function() return kept end)"));
+    QVERIFY2(created.ok, qPrintable(created.error));
+    const auto callback = created.values.constFirst().toString();
+    QTRY_VERIFY(!runtime.isRunning());
+    runtime.releaseIfIdle();
+    QVERIFY(runtime.isLoaded());
+    QSignalSpy finished(&runtime, &ScriptRuntime::finished);
+    QCOMPARE(waitFor(finished, runtime.invoke(callback)).values, QVariantList{1});
+
+    runtime.releaseCallback(callback);
+    QTRY_VERIFY((runtime.releaseIfIdle(), !runtime.isLoaded()));
+    QTRY_COMPARE(runtime.memoryBytes(), 0ULL);
+
+    QVERIFY(!waitFor(finished, runtime.invoke(callback)).ok); // Of the interpreter that is gone.
+    const auto fresh = evaluate(runtime, QStringLiteral("return kept==nil"));
+    QVERIFY2(fresh.ok, qPrintable(fresh.error));
+    QCOMPARE(fresh.values, QVariantList{true});
 }
 
 void ScriptRuntimeTest::standardValuesAndContext() {

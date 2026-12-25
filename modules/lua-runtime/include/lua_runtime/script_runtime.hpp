@@ -36,9 +36,10 @@ struct RuntimeLimits {
 };
 
 // All operations except statistics are called on this object's owning thread.
-// The interpreter runs on one private worker thread. Host handlers run on this
-// object's thread; no QObject or raw application pointer is exposed to Lua.
-// Each accepted job has exactly one asynchronous finished() notification.
+// The worker thread and interpreter start on the first execute(), invoke() or
+// reset(), and releaseIfIdle() stops them once no work or callbacks remain.
+// Host handlers run on this object's thread; no QObject or raw application
+// pointer is exposed to Lua. Each accepted job has one finished() signal.
 class ScriptRuntime final : public QObject {
     Q_OBJECT
   public:
@@ -66,6 +67,10 @@ class ScriptRuntime final : public QObject {
     // Cooperatively stop existing jobs. A blocking standard-library C call
     // cannot observe this request until it returns; later jobs remain usable.
     void cancelAll();
+    [[nodiscard]] bool isLoaded() const;
+    // Stops the worker thread and frees the interpreter when no queued or
+    // suspended jobs, pending resets or retained callbacks exist.
+    void releaseIfIdle();
 
     // True only while executing Lua or a synchronous standard-library call,
     // not while awaiting a host reply. These accessors are thread-safe.
