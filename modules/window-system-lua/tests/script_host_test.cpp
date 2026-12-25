@@ -680,7 +680,8 @@ void ScriptHostTest::eventCallbacksAreBoundedAndCanUnsubscribe() {
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QCOMPARE(reply.values[0].toInt(), 1);
     QCOMPARE(host.resourceCounts()["subscriptions"].toInt(), 0);
-    QCOMPARE(host.runtime()->pendingJobs(), 0);
+    // The callback waits for the answer of off(), and others run meanwhile.
+    QTRY_COMPARE(host.runtime()->pendingJobs(), 0);
     QCOMPARE(errors.size(), 1);
     QVERIFY(errors.first()[0].toString().contains("backlog limit exceeded"));
     QCOMPARE(host.resourceCounts()["deferred_events"].toInt(), 0);
