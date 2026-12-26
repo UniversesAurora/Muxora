@@ -100,24 +100,23 @@ void GlassNode::preprocess()
     QRectF bounds;
     int count = 0;
     const PressMotion::Light* light = nullptr;
-    QPointF lightPosition;
+    QMatrix4x4 lightToItem;
     int lit = 0;
     if (surface.source && surface.levels && backdropAnchor_->node) {
         for (const auto& shape : shapes_) {
             QRectF rect(QPointF(), shape.size);
-            QPointF glare = shape.light.position;
+            QMatrix4x4 matrix;
             if (shape.anchor) {
                 if (!shape.anchor->node)
                     continue;
-                const QMatrix4x4 matrix = toItem * shape.anchor->toWindow();
+                matrix = toItem * shape.anchor->toWindow();
                 rect = matrix.mapRect(rect);
-                glare = matrix.map(glare);
             }
             if (rect.isEmpty())
                 continue;
-            if (!light || shape.light.wide + shape.light.narrow > light->wide + light->narrow) {
+            if (!light || shape.light.glares[0].opacity > light->glares[0].opacity) {
                 light = &shape.light;
-                lightPosition = glare;
+                lightToItem = matrix;
                 lit = count;
             }
             const double radius = std::clamp(shape.radius, 0.01, std::min(rect.width(), rect.height()) / 2);
@@ -145,7 +144,7 @@ void GlassNode::preprocess()
         surface.uniforms.sourceY = row(1, size.height());
         surface.uniforms.effects.setW(float(count));
         surface.uniforms.lightStyle.setW(float(texture_->sourceDetail()));
-        surface.setLight(lightPosition, *light, lit);
+        surface.setLight(*light, lightToItem, lit);
         bounds.adjust(-margin_, -margin_, margin_, margin_);
         surface.field = nullptr;
         if (field_) {

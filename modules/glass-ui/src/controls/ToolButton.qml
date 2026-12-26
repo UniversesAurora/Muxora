@@ -26,6 +26,7 @@ T.ToolButton {
 
     contentItem: ButtonFace {
         button: control
+        glass: control.group
         color: control.enabled ? GlassTheme.glassLabel : GlassTheme.disabledLabel
     }
     background: Item {

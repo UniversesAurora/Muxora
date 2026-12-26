@@ -255,6 +255,12 @@ void Glass::applyMotion()
     const auto* item = flexItem_ ? flexItem_.get() : this;
     transform_->set(motion_, {item->width() / 2, item->height() / 2});
     refresh();
+    const auto glares = motion_.light().glares;
+    const bool lit = glares[0].opacity > 0 || glares[1].opacity > 0;
+    if (lit || lit_) {
+        lit_ = lit;
+        emit lightChanged();
+    }
     if (!motion_.moving())
         ticker_.stop();
 }

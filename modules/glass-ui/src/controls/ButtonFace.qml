@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 // The symbol and the text of a button, in its middle.
 Item {
     id: root
     required property T.AbstractButton button
     required property color color
+    // Whose light falls on them when it is pressed.
+    property Glass glass
+    readonly property color litColor: {
+        if (!glass?.lit) return color
+        const glare = glass.glareAt(mapToItem(glass, width / 2, height / 2))
+        return Qt.tint(color, Qt.rgba(1, 1, 1, glare))
+    }
     readonly property bool hasSymbol: button.icon.name !== "" && button.display !== T.AbstractButton.TextOnly
     readonly property bool hasText: button.text !== "" && button.display !== T.AbstractButton.IconOnly
     // As large as SF Symbols are beside text of this size.
@@ -25,7 +33,7 @@ Item {
             visible: root.hasSymbol
             name: root.button.icon.name
             size: root.symbolSize
-            color: root.color
+            color: root.litColor
         }
         Text {
             id: title
@@ -35,7 +43,7 @@ Item {
             visible: root.hasText
             text: root.button.text
             font: root.button.font
-            color: root.color
+            color: root.litColor
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }

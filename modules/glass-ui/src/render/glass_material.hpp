@@ -30,7 +30,7 @@ struct GlassUniforms {
     ColorMatrix highlightMatrix;
     ColorMatrix tint;
     QVector4D effects;
-    QVector4D light;
+    std::array<QVector4D, 2> glares;
     QVector4D lightStyle;
     QVector4D arrow;
     QVector4D blank;
@@ -48,8 +48,8 @@ public:
     int compare(const QSGMaterial* other) const override;
 
     void setLook(const GlassLook& look, double pixelRatio);
-    // `shape` is the index of the pressed glass.
-    void setLight(const QPointF& position, const PressMotion::Light& light, int shape);
+    // `shape` is the index of the pressed glass, `toItem` leads out of it.
+    void setLight(const PressMotion::Light& light, const QMatrix4x4& toItem, int shape);
 
     GlassUniforms uniforms;
     QSGTexture* source = nullptr;

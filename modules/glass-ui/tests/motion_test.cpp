@@ -20,6 +20,8 @@ private slots:
     void spring_keepsItsSpeedForANewTarget();
     void pressedGlass_growsAndComesBack();
     void pulledGlass_followsThePointerALittle();
+    void pressedButton_movesAsInIpadOs_data();
+    void pressedButton_movesAsInIpadOs();
     void lightOfAPress_staysUnderThePointer();
     void pressWithoutASize_ends();
     void heldKnob_hasItsShapeBackWhenItStops();
@@ -97,7 +99,7 @@ void MotionTest::pressedGlass_growsAndComesBack()
     motion.advance(5);
     QVERIFY(motion.scale().x() > 1);
     QVERIFY(motion.scale().y() > 1);
-    QVERIFY(motion.light().narrow > 0);
+    QVERIFY(motion.light().glares[0].opacity > 0);
     QVERIFY(!motion.moving()); // held still, nothing has to be drawn
 
     motion.release();
@@ -112,7 +114,7 @@ void MotionTest::pressedGlass_growsAndComesBack()
     QVERIFY(!motion.moving());
     QCOMPARE(motion.scale(), QPointF(1, 1));
     QCOMPARE(motion.translation(), QPointF(0, 0));
-    QCOMPARE(motion.light().narrow, 0.0);
+    QCOMPARE(motion.light().glares[0].opacity, 0.0);
     QCOMPARE(motion.light().wide, 0.0);
 }
 
@@ -133,20 +135,108 @@ void MotionTest::pulledGlass_followsThePointerALittle()
     QVERIFY(motion.scale().y() < held.y());
 }
 
+// Pressed in the middle, pulled out of the glass and past it, and released.
+struct Pull {
+    double from, till; // seconds
+    QPointF to;
+};
+struct Seen {
+    double time;
+    QPointF scale, translation;
+};
+
+void MotionTest::pressedButton_movesAsInIpadOs_data()
+{
+    QTest::addColumn<QSizeF>("size");
+    QTest::addColumn<QList<Pull>>("pulls");
+    QTest::addColumn<double>("released");
+    QTest::addColumn<QList<Seen>>("seen");
+    QTest::newRow("round") << QSizeF(44, 44) << QList<Pull>{{0.5905, 0.6905, {130, 22}}, {1.2265, 1.3465, {-40, 22}}} << 1.892
+                           << QList<Seen>{{0.0760, {1.256, 1.256}, {0, 0}},
+                                          {0.1761, {1.392, 1.392}, {0, 0}},
+                                          {0.3760, {1.362, 1.362}, {0, 0}},
+                                          {0.7260, {1.393, 1.334}, {1.79, 0}},
+                                          {0.8260, {1.414, 1.314}, {3.00, 0}},
+                                          {1.3761, {1.374, 1.353}, {-0.25, 0}},
+                                          {1.7761, {1.386, 1.341}, {-1.39, 0}},
+                                          {1.9761, {1.172, 1.152}, {-0.52, 0}},
+                                          {2.1261, {0.895, 0.908}, {0.24, 0}},
+                                          {2.3260, {1.030, 1.027}, {-0.08, 0}}};
+    QTest::newRow("long") << QSizeF(200, 44) << QList<Pull>{{0.6475, 0.7475, {100, 150}}, {1.2575, 1.3575, {280, 22}}} << 1.901
+                          << QList<Seen>{{0.1341, {1.077, 1.077}, {0, 0}},
+                                         {0.8341, {1.064, 1.097}, {0, 0.79}},
+                                         {1.2346, {1.061, 1.099}, {0, 0.90}},
+                                         {1.4341, {1.092, 1.068}, {2.97, 0.09}},
+                                         {1.8341, {1.097, 1.063}, {3.84, 0}},
+                                         {2.0341, {1.010, 1.007}, {0.38, 0}},
+                                         {2.1340, {0.991, 0.994}, {-0.33, 0}}};
+}
+
+void MotionTest::pressedButton_movesAsInIpadOs()
+{
+    QFETCH(QSizeF, size);
+    QFETCH(QList<Pull>, pulls);
+    QFETCH(double, released);
+    QFETCH(QList<Seen>, seen);
+    PressMotion motion;
+    motion.setSize(size);
+    const QPointF middle(size.width() / 2, size.height() / 2);
+    motion.press(middle);
+    constexpr double step = 0.001;
+    double time = 0;
+    for (const Seen& expected : seen) {
+        for (; time < expected.time; time += step) {
+            QPointF from = middle;
+            for (const Pull& pull : pulls) {
+                if (time >= pull.from && time < pull.till + step)
+                    motion.move(from + (pull.to - from) * std::min(1.0, (time - pull.from) / (pull.till - pull.from)));
+                from = pull.to;
+            }
+            if (time < released && time + step >= released)
+                motion.release();
+            motion.advance(step);
+        }
+        const QPointF scale = motion.scale() - expected.scale;
+        const QPointF translation = motion.translation() - expected.translation;
+        if (std::max(std::abs(scale.x()), std::abs(scale.y())) > 0.015
+            || std::max(std::abs(translation.x()), std::abs(translation.y())) > 0.2)
+            QFAIL(qPrintable(QStringLiteral("after %1 s: scale %2, %3, moved by %4, %5")
+                                 .arg(expected.time).arg(motion.scale().x()).arg(motion.scale().y()).arg(motion.translation().x()).arg(motion.translation().y())));
+    }
+}
+
 void MotionTest::lightOfAPress_staysUnderThePointer()
 {
     PressMotion motion;
     motion.setSize({200, 200});
     motion.press({20, 20});
-    QCOMPARE(motion.light().position, QPointF(20, 20));
+    QCOMPARE(motion.light().glares[0].position, QPointF(20, 20));
+    QCOMPARE(motion.glareAt({20, 20}), 0.0); // not yet
     motion.move({150, 90});
     motion.advance(5);
-    QCOMPARE(motion.light().position, QPointF(150, 90));
+    QCOMPARE(motion.light().glares[0].position, QPointF(150, 90));
+    motion.move({-40, 90}); // outside it goes no further than the edge
+    motion.advance(5);
+    QCOMPARE(motion.light().glares[0].position, QPointF(0, 90));
+    // What the glass carries is lit most where the light is.
+    QVERIFY(motion.glareAt({0, 90}) > motion.glareAt({100, 90}));
+    QVERIFY(motion.glareAt({100, 90}) > 0);
     motion.release();
     motion.advance(5);
-    // A new press lights up where it is, not on a way from the last one.
     motion.press({30, 30});
-    QCOMPARE(motion.light().position, QPointF(30, 30));
+    QCOMPARE(motion.light().glares[0].position, QPointF(30, 30));
+    motion.advance(0.1);
+    motion.release();
+    motion.advance(0.1);
+    // A new press lights up where it is, while the light of the last one goes on fading.
+    const auto last = motion.light().glares[0];
+    motion.press({90, 60});
+    QCOMPARE(motion.light().glares[0].position, QPointF(90, 60));
+    QCOMPARE(motion.light().glares[1].position, QPointF(30, 30));
+    QCOMPARE(motion.light().glares[1].opacity, last.opacity);
+    motion.advance(0.1);
+    QVERIFY(motion.light().glares[1].opacity < last.opacity);
+    QVERIFY(motion.light().glares[1].radius > last.radius);
 }
 
 // As a glass that is held down before it is laid out, or shrinks to nothing.

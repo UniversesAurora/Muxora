@@ -254,14 +254,17 @@ vec3 lit(vec3 color)
     int count = int(effects.w);
     for (int index = 0; index < count; ++index)
         color += shapes[2 * index + 1].w * within(index);
-    vec2 from = position - light.xy;
     if (lightStyle.x > 0.0) {
         vec3 brighter = mix(vec3(dot(color, luma)), color, 1.2) + 0.05;
-        color += lightStyle.x * within(int(light.w)) * (brighter - color);
+        color += lightStyle.x * within(int(lightStyle.y)) * (saturate(brighter) - color);
     }
-    if (lightStyle.y > 0.0) {
-        float glare = 0.38 * exp(-dot(from, from) / (2.55 * light.z * light.z));
-        color += lightStyle.y * glare * (lightStyle.z * mix(vec3(dot(color, luma)), color, 1.5) - color);
+    for (int index = 0; index < 2; ++index) {
+        vec4 glare = glares[index];
+        if (glare.w > 0.0) {
+            vec2 from = position - glare.xy;
+            float opacity = 0.38 * glare.w * exp(-dot(from, from) / (2.55 * glare.z * glare.z));
+            color += opacity * (saturate(lightStyle.z * mix(vec3(dot(color, luma)), color, 1.5)) - color);
+        }
     }
     return saturate(color);
 }
@@ -304,7 +307,7 @@ void main()
         vec3 glass = straight(color);
         if (bright > 0.0)
             glass = saturate(mix(glass, apply(highlightMatrix, glass), bright));
-        if (lightStyle.x + lightStyle.y > 0.0)
+        if (lightStyle.x + glares[0].w + glares[1].w > 0.0)
             glass = mix(glass, lit(glass), coverage);
         // Nothing to brighten: as light over whatever shows through.
         float light = min(bright, 1.0) * max(highlightMatrix[0].w, 0.0) * (1.0 - color.a);

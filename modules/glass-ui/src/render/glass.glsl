@@ -28,8 +28,8 @@ layout(std140, binding = 0) uniform Uniforms {
     vec4 highlightMatrix[3];
     vec4 tint[3];
     vec4 effects;       // opacity of the tint, aberration amount and height, number of shapes
-    vec4 light;         // where it was pressed, half the size of the glare, index of the pressed shape
-    vec4 lightStyle;    // opacity over all of the shape, of the glare, gain of the glare; levels from `source` to `blurred`
+    vec4 glares[2];     // place, radius and opacity
+    vec4 lightStyle;    // opacity over all of the pressed shape, its index, gain of the glares; levels from `source` to `blurred`
     vec4 arrow;         // tip of the pointer of a popover, and the way it points; no way without one
     vec4 blank;         // the glass where nothing is behind it, premultiplied
     vec4 veil;          // lies over the source, premultiplied

@@ -23,12 +23,14 @@ public:
         Menu, // does not grow, and swings along when the pointer goes up or down quickly
     };
 
+    struct Glare {
+        QPointF position; // in the glass
+        double radius = 0;
+        double opacity = 0;
+    };
     struct Light {
-        QPointF position;   // in the glass
-        double size = 0;    // of the glare
-        double wide = 0;    // opacity of the light over all of the glass
-        double narrow = 0;  // opacity of the glare
-        double spread = 1;  // scale of the glare
+        double wide = 0;              // opacity of the light over all of the glass
+        std::array<Glare, 2> glares; // the one of this press, and what is left of the one before
     };
 
     void setKind(Kind kind) { kind_ = kind; }
@@ -46,8 +48,16 @@ public:
     QPointF scale() const { return {scaleX_.value, scaleY_.value}; }
     QPointF translation() const { return {translationX_.value * scaleX_.value, translationY_.value * scaleY_.value}; }
     Light light() const;
+    // How much of what is drawn there the glares cover.
+    double glareAt(const QPointF& position) const;
 
 private:
+    struct Spot {
+        SpringState opacity;
+        SpringState spread{1, 0, 1};
+    };
+
+    static void fade(Spot& spot);
     void aim();
     void swing(double seconds);
     bool settled() const;
@@ -67,8 +77,9 @@ private:
     SpringState lightX_;
     SpringState lightY_;
     SpringState wide_;
-    SpringState narrow_;
-    SpringState spread_{1, 0, 1};
+    Spot spot_; // the glare
+    Spot lastSpot_;
+    QPointF lastPosition_;
     SpringState swing_; // goes up and down after the pointer in a menu
 };
 

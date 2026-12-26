@@ -10,7 +10,6 @@
 namespace glass_ui {
 namespace {
 
-constexpr Spring pressSpring{0.3, 0.62};
 constexpr Spring followSpring{0.15, 1};
 constexpr Spring lightSpring{0.1, 1};
 constexpr Spring fadeSpring{0.5, 1};
@@ -29,8 +28,8 @@ struct Response {
     Spring back;
 };
 
-// Read from the layers of a glass button of iPadOS 27 while it was pressed,
-// pulled and released, in sizes from 120 x 44 to 240 x 240. Buttons of a
+// Read from the layers of glass buttons of iPadOS 27 while they were pressed,
+// pulled and released, in sizes from 44 x 44 to 240 x 240. Buttons of a
 // desktop are lower than any there: they grow by the same share of their height.
 Response responseOf(PressMotion::Kind kind, const QSizeF& size)
 {
@@ -38,16 +37,20 @@ Response responseOf(PressMotion::Kind kind, const QSizeF& size)
         return {.lift = 0, .stiffness = 6000, .inside = 40, .wide = 0, .narrow = 0.5, .dissipation = 50, .following = {0.15, 0.5}, .back = {0.6, 0.5}};
     constexpr double button = 44;
     const double shorter = std::min(size.width(), size.height());
+    const double longer = std::max(size.width(), size.height());
+    const double lift = 16 * std::min(shorter / button, 1.0);
+    if (longer < 120)
+        return {lift, 2000, 0.25, 1, 1, 50, {0.262, 0.625}, {0.4, 0.375}};
     const double large = std::clamp((shorter - button) / 116, 0.0, 1.0);
-    const double wide = std::clamp((std::max(size.width(), size.height()) - 120) / 40, 0.0, 1.0);
-    return {std::lerp(16 * std::min(shorter / button, 1.0), 4.0, large),
+    const double wide = std::clamp((longer - button) / 116, 0.0, 1.0);
+    return {std::lerp(lift, 4.0, large),
             std::lerp(6000.0, 24000.0, large),
             0.25,
             1 - large,
             std::lerp(0.3, 0.2, large),
             50,
-            pressSpring,
-            {0.37, std::lerp(0.52, 0.6, wide)}};
+            {std::lerp(0.262, 0.314, wide), 0.625},
+            {std::lerp(0.4, 0.36, wide), std::lerp(0.375, 0.6, wide)}};
 }
 
 } // namespace
@@ -63,12 +66,12 @@ void PressMotion::setSize(const QSizeF& size)
 
 void PressMotion::press(const QPointF& position)
 {
-    if (wide_.value == 0 && narrow_.value == 0) {
-        // The light of the last press is gone: this one starts where it is.
-        lightX_ = {position.x(), 0, position.x()};
-        lightY_ = {position.y(), 0, position.y()};
-        spread_ = {1, 0, 1};
-    }
+    lastSpot_ = spot_;
+    lastPosition_ = {lightX_.value, lightY_.value};
+    fade(lastSpot_);
+    spot_ = {};
+    lightX_ = {position.x(), 0, position.x()};
+    lightY_ = {position.y(), 0, position.y()};
     swing_ = {};
     start_ = position_ = position;
     pressed_ = true;
@@ -92,9 +95,15 @@ void PressMotion::release()
 
 void PressMotion::finish()
 {
-    for (auto* state : {&scaleX_, &scaleY_, &translationX_, &translationY_, &lightX_, &lightY_, &wide_, &narrow_, &spread_, &swing_})
+    for (auto* state : {&scaleX_, &scaleY_, &translationX_, &translationY_, &lightX_, &lightY_, &wide_, &spot_.opacity, &spot_.spread, &lastSpot_.opacity, &lastSpot_.spread, &swing_})
         state->finish();
     moving_ = false;
+}
+
+void PressMotion::fade(Spot& spot)
+{
+    spot.opacity.target = 0;
+    spot.spread.target = 4;
 }
 
 void PressMotion::aim()
@@ -108,8 +117,8 @@ void PressMotion::aim()
         spreadSpring_ = fadeSpring;
         scaleX_.target = scaleY_.target = 1;
         translationX_.target = translationY_.target = 0;
-        wide_.target = narrow_.target = 0;
-        spread_.target = 4;
+        wide_.target = 0;
+        fade(spot_);
         return;
     }
     const double longer = std::max(size_.width(), size_.height());
@@ -128,13 +137,14 @@ void PressMotion::aim()
     translationX_.target = size_.width() * std::copysign(pullX, position_.x() - start_.x());
     translationY_.target = size_.height() * std::copysign(pullY, position_.y() - start_.y());
 
-    lightX_.target = position_.x();
-    lightY_.target = position_.y();
+    // The light stays at the edge that the pointer left by.
+    lightX_.target = std::clamp(position_.x(), 0.0, size_.width());
+    lightY_.target = std::clamp(position_.y(), 0.0, size_.height());
     wide_.target = response.wide;
     const QPointF travel = position_ - start_;
     const bool away = std::hypot(travel.x(), travel.y()) > response.dissipation;
-    narrow_.target = away ? response.narrow / 2 : response.narrow;
-    spread_.target = away ? 2 : 1;
+    spot_.opacity.target = away ? response.narrow / 2 : response.narrow;
+    spot_.spread.target = away ? 2 : 1;
     spreadSpring_ = away ? fadeSpring : lightSpring;
 }
 
@@ -174,8 +184,10 @@ void PressMotion::advance(double seconds)
     lightX_.advance(followSpring, seconds);
     lightY_.advance(followSpring, seconds);
     wide_.advance(pressed_ ? lightSpring : fadeSpring, seconds);
-    narrow_.advance(spreadSpring_, seconds);
-    spread_.advance(spreadSpring_, seconds);
+    spot_.opacity.advance(spreadSpring_, seconds);
+    spot_.spread.advance(spreadSpring_, seconds);
+    lastSpot_.opacity.advance(fadeSpring, seconds);
+    lastSpot_.spread.advance(fadeSpring, seconds);
     if (settled())
         finish();
 }
@@ -189,16 +201,29 @@ bool PressMotion::settled() const
     return scaleX_.settled(spring_, pixels / std::max(size_.width(), 1.0)) && scaleY_.settled(spring_, pixels / std::max(size_.height(), 1.0))
         && translationX_.settled(spring_, pixels) && translationY_.settled(spring_, pixels)
         && lightX_.settled(followSpring, 0.5) && lightY_.settled(followSpring, 0.5) && wide_.settled(lightSpring, 0.002)
-        && narrow_.settled(spreadSpring_, 0.002) && (!pressed_ || spread_.settled(spreadSpring_, 0.01));
+        && spot_.opacity.settled(spreadSpring_, 0.002) && lastSpot_.opacity.settled(fadeSpring, 0.002)
+        && (!pressed_ || spot_.spread.settled(spreadSpring_, 0.01));
 }
 
 PressMotion::Light PressMotion::light() const
 {
-    return {{lightX_.value, lightY_.value},
-            std::min(1.5 * std::min(size_.width(), size_.height()), 160.0),
-            wide_.value,
-            narrow_.value,
-            spread_.value};
+    const double radius = std::min(1.5 * std::min(size_.width(), size_.height()), 160.0) / 2;
+    return {wide_.value,
+            {{{{lightX_.value, lightY_.value}, radius * spot_.spread.value, spot_.opacity.value},
+              {lastPosition_, radius * lastSpot_.spread.value, lastSpot_.opacity.value}}}};
+}
+
+double PressMotion::glareAt(const QPointF& position) const
+{
+    // As `lit` in glass.frag draws them.
+    double clear = 1;
+    for (const Glare& glare : light().glares) {
+        if (glare.opacity > 0) {
+            const QPointF from = position - glare.position;
+            clear *= 1 - 0.38 * glare.opacity * std::exp(-QPointF::dotProduct(from, from) / (2.55 * glare.radius * glare.radius));
+        }
+    }
+    return 1 - clear;
 }
 
 } // namespace glass_ui

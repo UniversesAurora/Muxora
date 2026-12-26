@@ -9,7 +9,7 @@ namespace glass_ui {
 namespace {
 
 constexpr int matrixSize = 64;
-static_assert(sizeof(GlassUniforms) == (35 + 2 * mostGlassShapes) * 16);
+static_assert(sizeof(GlassUniforms) == (36 + 2 * mostGlassShapes) * 16);
 
 class GlassShader final : public QSGMaterialShader {
 public:
@@ -123,12 +123,15 @@ void GlassSurfaceMaterial::setLook(const GlassLook& look, double pixelRatio)
     uniforms.effects = vector(tinted ? look.tint.alphaF() : 0, glass.aberrationAmount, glass.aberrationHeight, 1);
 }
 
-void GlassSurfaceMaterial::setLight(const QPointF& position, const PressMotion::Light& light, int shape)
+void GlassSurfaceMaterial::setLight(const PressMotion::Light& light, const QMatrix4x4& toItem, int shape)
 {
-    const double half = light.size / 2 * light.spread;
-    uniforms.light = {float(position.x()), float(position.y()), float(half), float(shape)};
+    for (size_t index = 0; index < light.glares.size(); ++index) {
+        const PressMotion::Glare& glare = light.glares[index];
+        const QPointF position = toItem.map(glare.position);
+        uniforms.glares[index] = {float(position.x()), float(position.y()), float(glare.radius), float(glare.opacity)};
+    }
     const float detail = uniforms.lightStyle.w();
-    uniforms.lightStyle = {float(light.wide), float(light.narrow), dark_ ? 4.0f : 5.0f / 3, detail};
+    uniforms.lightStyle = {float(light.wide), float(shape), dark_ ? 4.0f : 5.0f / 3, detail};
 }
 
 } // namespace glass_ui

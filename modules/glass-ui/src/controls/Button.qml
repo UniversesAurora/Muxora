@@ -27,6 +27,7 @@ T.Button {
 
     contentItem: ButtonFace {
         button: control
+        glass: pane.item as Glass
         color: !control.enabled ? GlassTheme.disabledLabel
              : control.accented ? GlassTheme.accentLabel
              : control.backdrop && !control.Window.active ? GlassTheme.inactiveGlassLabel
@@ -48,6 +49,7 @@ T.Button {
             }
         }
         Loader {
+            id: pane
             anchors.fill: parent
             active: control.backdrop !== null
             sourceComponent: Glass {
@@ -61,7 +63,7 @@ T.Button {
                 flexItem: control
                 pressed: hold.held && !GlassTheme.reduceMotion
                 pressPoint: hold.position
-                brightness: (hold.held || control.hovered) && control.enabled && !control.accented ? GlassTheme.glassLight : 0
+                brightness: control.hovered && !hold.held && control.enabled && !control.accented ? GlassTheme.glassLight : 0
                 Behavior on brightness { NumberAnimation { duration: GlassTheme.hoverFade } }
             }
         }
