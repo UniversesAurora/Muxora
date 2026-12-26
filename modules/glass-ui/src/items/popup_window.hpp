@@ -25,7 +25,8 @@ class PopupWindow : public QQuickItem {
     // Whether it has all it needs to show itself. Until it has drawn that, the
     // window is kept off the screen.
     Q_PROPERTY(bool ready MEMBER ready_ WRITE setReady FINAL)
-    // How large the popup can be on its screen.
+    // How large the popup can be: as wide as its screen, and as high as the
+    // highest window of the application: longer lists scroll.
     Q_PROPERTY(QSizeF available READ available NOTIFY availableChanged FINAL)
 public:
     explicit PopupWindow(QQuickItem* parent = nullptr);

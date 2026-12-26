@@ -43,6 +43,7 @@ set(controls
     src/controls/ColorPanel.qml
     src/controls/ComboBox.qml
     src/controls/Disclosure.qml
+    src/controls/DisclosureMark.qml
     src/controls/DropLevel.qml
     src/controls/DropMenu.qml
     src/controls/DropMenuItem.qml

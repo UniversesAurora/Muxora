@@ -327,11 +327,13 @@ FocusScope {
                 x: Math.min(0, parent.width - width) // The end matters more.
                 height: parent.height
                 Repeater {
+                    id: steps
                     model: view.browser.names
                     delegate: Row {
                         id: folder
                         required property int index
                         required property string modelData
+                        readonly property Item arrow: chevron
                         height: folders.height
                         // Opens the folders beside this one.
                         Item {
@@ -344,21 +346,11 @@ FocusScope {
                             height: parent.height
                             Accessible.role: Accessible.ButtonMenu
                             Accessible.name: qsTranslate("Muxora", "Folders beside %1").arg(folder.modelData)
-                            Accessible.onPressAction: beside.find(folder.index, title)
-                            RoundRect {
+                            Accessible.onPressAction: beside.find(folder.index)
+                            DisclosureMark {
                                 anchors.centerIn: parent
-                                width: 13 * view.unit
-                                height: 18 * view.unit
-                                radius: 5 * view.unit
-                                visible: around.containsMouse || chevron.opens
-                                color: GlassTheme.fill
-                            }
-                            Mark {
-                                anchors.centerIn: parent
-                                width: 3 * view.unit
-                                height: 6 * view.unit
-                                rotation: chevron.opens ? 90 : 0
-                                path: "M 0 0 L 1 0.5 L 0 1"
+                                unit: 6 / 7 * view.unit
+                                open: chevron.opens
                                 color: around.containsMouse || chevron.opens ? GlassTheme.label : GlassTheme.tertiaryLabel
                             }
                             MouseArea {
@@ -368,7 +360,7 @@ FocusScope {
                                 anchors.rightMargin: -3 * view.unit
                                 hoverEnabled: true
                                 cursorShape: Qt.ArrowCursor
-                                onClicked: beside.find(folder.index, title)
+                                onClicked: beside.find(folder.index)
                             }
                         }
                         Symbol { // Of the top, which has no name.
@@ -408,22 +400,20 @@ FocusScope {
                 }
             }
         }
-        // Only its list is seen, with the folder of the way over its name.
+        // Only its list is seen, above the arrow that asked for it.
         ComboBox {
             id: beside
             objectName: "FilesBeside"
             property int level: -1
             readonly property bool opened: popup.visible
-            function find(index: int, title: Item) {
+            function find(index: int) {
                 level = index
-                const at = title.mapToItem(foot, 0, 0)
-                x = at.x
-                width = title.width
                 view.browser.findBeside(view.browser.names.length - 1 - index)
             }
+            width: 0
             height: parent.height
-            leftPadding: 5 * view.unit
             controlSize: GlassTheme.Small
+            opensAbove: true
             opacity: 0
             z: -1 // The path gets the pointer.
             activeFocusOnTab: false
@@ -436,6 +426,9 @@ FocusScope {
             Connections {
                 target: view.browser
                 function onBesideFound(names: list<string>, current: int) {
+                    const folder = steps.itemAt(beside.level)
+                    if (!folder) return // The way is another one by now.
+                    beside.x = folder.arrow.mapToItem(foot, 0, 0).x
                     beside.model = names
                     beside.currentIndex = current
                     beside.forceActiveFocus() // For the keys.

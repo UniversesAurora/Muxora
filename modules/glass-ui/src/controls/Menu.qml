@@ -47,7 +47,7 @@ MenuBase {
     // Whole pixels, as its window has.
     implicitWidth: Math.ceil(contentItem.implicitWidth + 2 * padding)
     implicitHeight: Math.ceil(contentItem.implicitHeight + 2 * padding)
-    // No larger than the screen; the titles give way.
+    // No larger than there is room for; the titles give way.
     width: Math.min(implicitWidth, panel.available.width)
     height: Math.min(implicitHeight, panel.available.height)
     padding: 5 * GlassTheme.unit

@@ -37,6 +37,8 @@ private slots:
     void popUpButtonStaysOpenAfterAClick();
     void popUpListStaysWhereItIsWhenAnotherIsChosen();
     void popUpListLightsWhatIsUnderThePointer();
+    void popUpListScrollsOnlyWhereTheWindowIsTooLow_data();
+    void popUpListScrollsOnlyWhereTheWindowIsTooLow();
     void menuLightsNothingWhereNothingCanBeChosen();
     void menuThatMovesUnderThePointerKeepsItsChoice();
     void heldButtonAndAClickedOneOpenTheMenuInTheSamePlace();
@@ -445,6 +447,42 @@ void ControlsTest::popUpListLightsWhatIsUnderThePointer()
         move(at(row, 0.5));
         QTRY_COMPARE(lit(), QString(name));
     }
+}
+
+void ControlsTest::popUpListScrollsOnlyWhereTheWindowIsTooLow_data()
+{
+    QTest::addColumn<bool>("ownWindow");
+    QTest::addColumn<int>("entries");
+    QTest::addColumn<bool>("scrolls");
+    for (const bool own : {false, true}) {
+        const char* where = own ? "window" : "item";
+        QTest::addRow("few, %s", where) << own << 3 << false;
+        QTest::addRow("as many as fit, %s", where) << own << 13 << false;
+        QTest::addRow("too many, %s", where) << own << 40 << true;
+    }
+}
+
+void ControlsTest::popUpListScrollsOnlyWhereTheWindowIsTooLow()
+{
+    QFETCH(bool, ownWindow);
+    QFETCH(int, entries);
+    QFETCH(bool, scrolls);
+    // A size of the text at which nothing ends on whole pixels.
+    engine_->singletonInstance<QObject*>("GlassUi", "GlassTheme")->setProperty("unit", 1.07);
+    load(ownWindow ? QByteArray(popUpButton).replace("backdrop: back;", "") : QByteArray(popUpButton));
+    auto* combo = item("combo");
+    QStringList model;
+    for (int index = 0; index < entries; ++index) model += QString::number(index);
+    combo->setProperty("model", model);
+    auto* popup = combo->property("popup").value<QObject*>();
+    QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto* list = popup->property("contentItem").value<QQuickItem*>();
+    QTRY_COMPARE(list->window() != view_.get(), ownWindow);
+    QTRY_VERIFY(showing(list, "0"));
+    QTRY_COMPARE(list->property("interactive").toBool(), scrolls);
+    if (scrolls) QTRY_VERIFY(popup->property("height").toDouble() > view_->height() - 20);
+    QVERIFY(popup->property("height").toDouble() <= view_->height());
 }
 
 void ControlsTest::menuLightsNothingWhereNothingCanBeChosen()

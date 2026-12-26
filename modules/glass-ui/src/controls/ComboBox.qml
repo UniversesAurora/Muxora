@@ -11,6 +11,8 @@ T.ComboBox {
     id: control
     property int controlSize: GlassTheme.Regular
     property BackdropItem backdrop // of the list, as in Menu
+    // The list stands above it, like a menu, and not over it.
+    property bool opensAbove: false
 
     font: GlassTheme.fontOf(controlSize)
     implicitHeight: GlassTheme.heightOf(controlSize)
@@ -161,10 +163,12 @@ T.ComboBox {
         // The choice that lies over the button. It stays there when another one
         // is made, while the list goes away.
         property int anchorRow: 0
-        x: control.flat ? -12.5 * GlassTheme.unit : -(25 * GlassTheme.unit - control.leftPadding) - padding
-        y: -padding - anchorRow * 24 * GlassTheme.unit + (control.height - 24 * GlassTheme.unit) / 2
+        x: control.opensAbove ? 0 : control.flat ? -12.5 * GlassTheme.unit : -(25 * GlassTheme.unit - control.leftPadding) - padding
+        y: control.opensAbove ? -height - 2 * GlassTheme.unit : -padding - anchorRow * 24 * GlassTheme.unit + (control.height - 24 * GlassTheme.unit) / 2
+        // Whole pixels, as its window has, or the list could be scrolled by a part of one.
+        implicitHeight: Math.ceil(contentItem.implicitHeight + 2 * padding)
         width: Math.max(control.width - x, list.widest + 2 * padding)
-        height: Math.min(list.contentHeight + 2 * padding, 420 * GlassTheme.unit, panel.available.height)
+        height: Math.min(implicitHeight, panel.available.height)
         padding: 5 * GlassTheme.unit
         margins: 4 * GlassTheme.unit
         contentItem: MenuList {

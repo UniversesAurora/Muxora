@@ -22,7 +22,13 @@ Item {
     // For a press that was made before that window came.
     signal heldMoved(at: point)
     signal letGo()
-    readonly property size available: (ownWindow.item as PopupWindow)?.available ?? Qt.size(1e6, 1e6)
+    // How large the popup can be.
+    readonly property size available: {
+        if (inWindow) return (ownWindow.item as PopupWindow)?.available ?? Qt.size(1e6, 1e6)
+        const over = T.Overlay.overlay
+        const margins = 2 * Math.max(0, popup?.margins ?? 0)
+        return over ? Qt.size(over.width - margins, over.height - margins) : Qt.size(1e6, 1e6)
+    }
     readonly property real room: inWindow ? Math.round(48 * GlassTheme.unit) : 0
     // Until then, what lies on the panel has to wait.
     readonly property bool ready: !inWindow || (behind.item as WindowBackdrop)?.ready === true

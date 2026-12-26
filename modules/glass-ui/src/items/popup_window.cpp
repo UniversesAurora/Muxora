@@ -200,8 +200,14 @@ void PopupWindow::place()
         screen = popup->parentItem()->window()->screen();
     const double margin = qMax(0.0, popup->margins());
     const QRectF bounds = screen->availableGeometry().toRectF().adjusted(margin, margin, -margin, -margin);
-    if (available_ != bounds.size()) {
-        available_ = bounds.size();
+    int highest = popup->parentItem()->window()->height();
+    for (const QWindow* other : QGuiApplication::topLevelWindows()) {
+        if (other->isVisible() && other->type() == Qt::Window)
+            highest = qMax(highest, other->height());
+    }
+    const QSizeF available(bounds.width(), qMin(bounds.height(), double(highest)));
+    if (available_ != available) {
+        available_ = available;
         emit availableChanged();
     }
     if (!d->popupWindow || d->popupWindow != window())
