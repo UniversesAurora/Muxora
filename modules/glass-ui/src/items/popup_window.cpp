@@ -23,6 +23,7 @@ void PopupWindow::setPopup(QObject* popup)
 {
     Q_ASSERT(!popup_ && qobject_cast<QQuickPopup*>(popup));
     popup_ = popup;
+    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::heightChanged, this, &PopupWindow::place);
     // Its size is asked for before there is a window.
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, &PopupWindow::place);
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, [this] { leaving_ = pressedHere_ = false; });
@@ -213,6 +214,8 @@ void PopupWindow::place()
     if (!d->popupWindow || d->popupWindow != window())
         return;
 
+    if (above_)
+        rect.translate(0, -rect.height());
     // As Qt does it: to the other side of the item it belongs to, if it is to
     // stay beside that, and then as far as needed.
     const double overlap = popup->property("overlap").toDouble();

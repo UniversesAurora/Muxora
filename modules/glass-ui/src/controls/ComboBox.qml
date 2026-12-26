@@ -164,7 +164,7 @@ T.ComboBox {
         // is made, while the list goes away.
         property int anchorRow: 0
         x: control.opensAbove ? 0 : control.flat ? -12.5 * GlassTheme.unit : -(25 * GlassTheme.unit - control.leftPadding) - padding
-        y: control.opensAbove ? -height - 2 * GlassTheme.unit : -padding - anchorRow * 24 * GlassTheme.unit + (control.height - 24 * GlassTheme.unit) / 2
+        y: control.opensAbove ? -2 * GlassTheme.unit - (panel.inWindow ? 0 : height) : -padding - anchorRow * 24 * GlassTheme.unit + (control.height - 24 * GlassTheme.unit) / 2
         // Whole pixels, as its window has, or the list could be scrolled by a part of one.
         implicitHeight: Math.ceil(contentItem.implicitHeight + 2 * padding)
         width: Math.max(control.width - x, list.widest + 2 * padding)
@@ -192,6 +192,7 @@ T.ComboBox {
             backdrop: control.backdrop
             inWindow: control.popup.popupType === T.Popup.Window
             popup: control.popup
+            above: control.opensAbove
             onHeldMoved: at => stroke.move(at)
             onLetGo: stroke.end()
         }

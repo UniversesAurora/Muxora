@@ -75,6 +75,13 @@ private slots:
         click(tab, u"FilesBeside/here"_s);
         const auto* menu = itemNamed(content(tab), u"FilesBeside"_s)->property("popup").value<QObject*>();
         QTRY_VERIFY(menu->property("opened").toBool());
+        // At the arrow, whatever the length of the list.
+        const QPointF arrow = itemNamed(content(tab), u"FilesBeside/here"_s)->mapToGlobal(QPointF());
+        const auto* list = menu->property("contentItem").value<QQuickItem*>();
+        QTRY_VERIFY(list->height() > 40);
+        QTRY_COMPARE_LE(list->mapToGlobal(QPointF(0, list->height())).y(), arrow.y());
+        QCOMPARE_GT(list->mapToGlobal(QPointF(0, list->height())).y(), arrow.y() - 20);
+        QCOMPARE_LT(qAbs(list->mapToGlobal(QPointF()).x() - arrow.x()), 20.0);
         QTest::keyClick(window(), Qt::Key_Down); // From this one to the next.
         QTest::keyClick(window(), Qt::Key_Return);
         QTRY_VERIFY(file(tab, u"a.txt"_s));

@@ -19,6 +19,7 @@ Item {
     property bool inWindow: false
     // Then also the popup.
     property T.Popup popup
+    property bool above: false // See PopupWindow.
     // For a press that was made before that window came.
     signal heldMoved(at: point)
     signal letGo()
@@ -41,6 +42,7 @@ Item {
         active: root.inWindow && root.popup !== null
         sourceComponent: PopupWindow {
             popup: root.popup
+            above: root.above
             ready: root.ready
             onHeldMoved: at => root.heldMoved(at)
             onLetGo: root.letGo()
