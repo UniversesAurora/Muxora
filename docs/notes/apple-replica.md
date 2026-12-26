@@ -61,3 +61,8 @@
 | [Liquid Glass for Windows](https://github.com/retro7/liquid-glass-windows) | 拿 iPhone 录屏比对静止玻璃的办法：滚动时把被挡住的背景拼回来，再按边缘、中间、外圈分别算误差 | 只比了标签栏，录屏是深色、最透的那一档 |
 | [Glass HQ liquid-glass](https://github.com/Glass-HQ/liquid-glass) | 静止的玻璃；拿模拟器里的真控件逐帧对比的工具 | 菜单展开的过程和真机差得明显 |
 | [Liquid Glass QML](https://github.com/Hachimi2333/liquid-glass-qml) | 在 Qt Quick 里取背景、画玻璃的写法 | 没有照真机量，菜单只有淡入 |
+| [macdowsOS Widget](https://github.com/aiboqiao6/macdowsOS-Widget) | 也是 Qt 程序。菜单玻璃随大小变化的弯折、模糊、透色和阴影，与我们从 macOS 核对过的配方逐项相同；控制中心、聚焦搜索、通知和程序坞各有一套配方，要做这几样时先看它 | 没有普通的开关、按钮和滑块；通用的那种玻璃用的是自己调的常数 |
+| [GoldenGate](https://github.com/trungkiengrxer/GoldenGateGlassBackport) | 用鼠标按玻璃按钮的数值，和 hyprk 各自读出来却相同；一次点击比一帧还短时怎样照样算完动画 | 附带的玻璃读数来自上一代 macOS，配方已经变了 |
+| [Tern](https://github.com/stencil-hq/tern) 的设计资料 | 各档控件的高度、菜单的行高和分隔线，和真机一样；每个数都注明是量的、官方说的还是猜的；对话框、表单和侧边栏的边距最全 | 没有玻璃和控件动画的数值；它自己的界面有意不照搬苹果 |
+
+下面几个只在特定场合用得上：[lg-test](https://github.com/Quince-Pie/lg-test) 讲怎样可靠地拍下真机的玻璃（先确认没有开“减弱透明度”，拍到的帧要带时钟），[walle](https://github.com/Quince-Pie/walle) 用它的结果画静止的圆形玻璃，两个都是上一代 macOS；[TrafficLightKit](https://github.com/jstw8/TrafficLightKit) 只画窗口的红黄绿按钮；[qt-liquid-glass](https://github.com/fsalinas26/qt-liquid-glass) 直接调用 macOS 自己的玻璃，没有画法可参考。
