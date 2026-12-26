@@ -15,8 +15,10 @@ if(WIN32)
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 endif()
 
-add_library(WindowSystemModel STATIC src/model/layout_model.cpp src/model/tab_ordering.cpp
-    src/model/pinned_layout.cpp src/model/pinned_positions.cpp src/model/hierarchy_conversion.cpp)
+add_library(WindowSystemModel STATIC src/model/layout_model.cpp src/model/tab_folders.cpp
+    src/model/edge_groups.cpp src/model/layout_validation.cpp src/model/layout_json.cpp
+    src/model/tab_ordering.cpp src/model/pinned_layout.cpp src/model/pinned_positions.cpp
+    src/model/hierarchy_conversion.cpp)
 add_library(WindowSystem::Model ALIAS WindowSystemModel)
 set_target_properties(WindowSystemModel PROPERTIES EXPORT_NAME Model)
 target_compile_features(WindowSystemModel PUBLIC cxx_std_20)
