@@ -39,6 +39,7 @@ private slots:
     void choosingInASubmenuClosesBothWindows();
     void keysPassOverHiddenMenuItems();
     void menuItemIsTriggeredOnce();
+    void menuOfAButtonGivesTheButtonBack();
     void menuInItsOwnWindowIsSeenWithoutThePictureBehindIt();
     void spinBoxReadsItsSuffix();
     void numberFieldEndsWithTheNumberItShows_data();
@@ -608,6 +609,40 @@ void ControlsTest::menuItemIsTriggeredOnce()
     click(at(entry, 0.5));
     QTRY_VERIFY(!menu->property("visible").toBool());
     QCOMPARE(view_->rootObject()->property("count").toInt(), 1);
+}
+
+void ControlsTest::menuOfAButtonGivesTheButtonBack()
+{
+    load(R"(
+        property string chosen
+        GlassBackdrop { id: back; anchors.fill: parent }
+        ToolGroup {
+            objectName: "button"
+            backdrop: back
+            ToolButton { icon.name: "add" }
+            DropMenu {
+                objectName: "menu"
+                parent: button
+                backdrop: back
+                DropMenuItem { text: "First"; onTriggered: page.chosen += text }
+                DropMenuItem { text: "Second"; onTriggered: page.chosen += text }
+            }
+            id: button
+        }
+    )");
+    auto* menu = object("menu");
+    auto* button = qobject_cast<QQuickItem*>(object("button"));
+    QMetaObject::invokeMethod(menu, "open");
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QCOMPARE(button->opacity(), 0.0); // The menu has it now.
+    auto* second = showing(view_->contentItem(), "Second");
+    QVERIFY(second);
+    // Where it is once the menu has come out of the button.
+    QTRY_VERIFY(qFuzzyCompare(second->mapToScene({100, 0}).x() - second->mapToScene({0, 0}).x(), 100));
+    click(at(second, 0.5));
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QCOMPARE(view_->rootObject()->property("chosen").toString(), QStringLiteral("Second"));
+    QCOMPARE(button->opacity(), 1.0);
 }
 
 // The menu waits for that picture, which never comes with the renderer used

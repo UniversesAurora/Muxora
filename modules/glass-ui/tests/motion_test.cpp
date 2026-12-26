@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "motion/menu_motion.hpp"
 #include "motion/press_motion.hpp"
 #include "motion/slide_motion.hpp"
 
@@ -19,6 +20,9 @@ private slots:
     void lightOfAPress_staysUnderThePointer();
     void pressWithoutASize_ends();
     void slidingKnob_stretchesOnItsWayAndHasItsShapeBackWhenItStops();
+    void menu_comesOutOfItsButtonAndGoesBack_data();
+    void menu_comesOutOfItsButtonAndGoesBack();
+    void menu_turnsBackOnItsWay();
 };
 
 void MotionTest::spring_isWhereItWouldBeAtAnyFrameRate_data()
@@ -171,6 +175,66 @@ void MotionTest::slidingKnob_stretchesOnItsWayAndHasItsShapeBackWhenItStops()
     QVERIFY(motion.settled());
     QCOMPARE(motion.scale(), QPointF(1, 1));
     QCOMPARE(motion.translation(), QPointF(0, 0));
+}
+
+namespace {
+
+const QRectF button(300, 0, 28, 28);
+const QRectF rows(138, 0, 190, 260);
+
+// Whether it came to rest within some seconds.
+bool settles(MenuMotion& motion)
+{
+    for (int frame = 0; frame < 300 && !motion.settled(); ++frame)
+        motion.advance(1 / 60.0);
+    return motion.settled();
+}
+
+} // namespace
+
+void MotionTest::menu_comesOutOfItsButtonAndGoesBack_data()
+{
+    QTest::addColumn<bool>("still");
+    QTest::newRow("flowing") << false;
+    QTest::newRow("fading") << true;
+}
+
+void MotionTest::menu_comesOutOfItsButtonAndGoesBack()
+{
+    QFETCH(bool, still);
+    MenuMotion motion;
+    motion.setStill(still);
+    motion.setPlaces(button, rows, 24);
+
+    motion.setOpen(true);
+    motion.advance(1 / 60.0);
+    QCOMPARE(button.adjusted(-20, -20, 20, 20).contains(motion.menu().rect), !still);
+    QVERIFY(settles(motion));
+    QCOMPARE(motion.menu().rect, rows);
+    QCOMPARE(motion.menu().radius, 24.0);
+    QCOMPARE(motion.menuShown(), 1.0);
+    QCOMPARE(motion.buttonShown(), 0.0);
+    QCOMPARE(motion.blur(), 0.0);
+
+    motion.setOpen(false);
+    QVERIFY(settles(motion));
+    QCOMPARE(motion.button().rect, button);
+    QCOMPARE(motion.menuShown(), 0.0);
+    QCOMPARE(motion.buttonShown(), 1.0);
+}
+
+void MotionTest::menu_turnsBackOnItsWay()
+{
+    MenuMotion motion;
+    motion.setPlaces(button, rows, 24);
+    motion.setOpen(true);
+    for (int frame = 0; frame < 8; ++frame)
+        motion.advance(1 / 60.0);
+    const QRectF before = motion.menu().rect;
+    motion.setOpen(false);
+    QCOMPARE(motion.menu().rect, before);
+    QVERIFY(settles(motion));
+    QCOMPARE(motion.button().rect, button);
 }
 
 QTEST_APPLESS_MAIN(MotionTest)

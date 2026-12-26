@@ -41,7 +41,7 @@ Glass {                      // 玻璃放在它外面、上面
 | 数值和进度 | `Slider`、`SpinBox`、`NumberField`、`ProgressBar`、`BusyIndicator` |
 | 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
 | 列表和布局 | `Table` 和 `TableColumn`、`ItemDelegate`、`ScrollBar`、`ScrollEdge`、`Card` 和 `CardRow`、`RoundRect` |
-| 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
+| 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、从圆按钮里展开的 `DropMenu` 和 `DropMenuItem`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
 
 大多数是 Qt Quick Templates 的子类，属性和信号照旧，另外加了：
 

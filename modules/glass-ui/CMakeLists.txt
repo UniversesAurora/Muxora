@@ -40,6 +40,8 @@ set(controls
     src/controls/ChoiceField.qml
     src/controls/ComboBox.qml
     src/controls/Disclosure.qml
+    src/controls/DropMenu.qml
+    src/controls/DropMenuItem.qml
     src/controls/EmptyNote.qml
     src/controls/FieldFrame.qml
     src/controls/FocusRing.qml
@@ -115,6 +117,8 @@ qt_add_qml_module(GlassUi
         src/items/glass_item.hpp
         src/items/live_layer.cpp
         src/items/live_layer.hpp
+        src/items/menu_morph.cpp
+        src/items/menu_morph.hpp
         src/items/popup_window.cpp
         src/items/popup_window.hpp
         src/items/round_rect.cpp
@@ -129,6 +133,8 @@ qt_add_qml_module(GlassUi
         src/material/color_matrix.hpp
         src/material/glass_recipe.cpp
         src/material/glass_recipe.hpp
+        src/motion/menu_motion.cpp
+        src/motion/menu_motion.hpp
         src/motion/press_motion.cpp
         src/motion/press_motion.hpp
         src/motion/slide_motion.cpp
