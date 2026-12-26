@@ -219,10 +219,11 @@ private slots:
         QTRY_VERIFY(text(tab_).contains(u"\nline 200"_s));
         QTRY_VERIFY(bar() && view.scrollable());
         QVERIFY(view.atEnd());
-        view.scrollTo(0.5); // It then stays in sight.
         auto* thumb = bar()->property("contentItem").value<QQuickItem*>();
+        view.scrollTo(0.5);
         QTRY_VERIFY(!view.atEnd() && thumb->isVisible());
         QTRY_COMPARE(bar()->property("position").toReal(), view.scrollPosition());
+        QTRY_VERIFY(!thumb->isVisible()); // Though earlier output is still shown.
         const QPoint from = thumb->mapToScene(QRectF({}, thumb->size()).center()).toPoint();
         const QPoint top(from.x(), qCeil(bar()->mapToScene({}).y()));
         QTest::mouseMove(window, from); // The bar takes the pointer only from here on.

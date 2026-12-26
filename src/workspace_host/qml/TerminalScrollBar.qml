@@ -2,8 +2,7 @@ import QtQuick
 import QtQuick.Templates as T
 import GlassUi
 
-// Lies over the right edge of a terminal's view, and stays while that shows
-// something else than its end.
+// Lies over the right edge of a terminal's view.
 ScrollBar {
     id: bar
     required property QtObject view
@@ -15,10 +14,13 @@ ScrollBar {
     anchors.right: parent ? parent.right : undefined
     orientation: Qt.Vertical
     visible: scrollable
-    kept: scrollable && !view.atEnd
     showsMoves: false // New output moves it all the time.
     knobColor: "#7f7f7f" // On dark and light terminals, whatever the interface looks like.
     onPositionChanged: if (pressed) view.scrollTo(position)
+    Connections {
+        target: bar.view
+        function onBrowsed() { bar.show() }
+    }
 
     // Not while it is out of sight, for the same reason.
     Binding on position {

@@ -10,8 +10,7 @@ T.ScrollBar {
     id: control
     readonly property real inset: 3 * GlassTheme.unit
     readonly property real thickness: Math.round(6 + 5 * grown) * GlassTheme.unit
-    property bool kept: false      // in sight though nothing moves
-    property bool showsMoves: true // comes into sight when something moves
+    property bool showsMoves: true // comes into sight when something moves; else with show()
     property color knobColor: GlassTheme.ink(0.5)
     property bool wide: false
     property real grown: 0
@@ -25,7 +24,8 @@ T.ScrollBar {
     minimumSize: 26 * GlassTheme.unit / Math.max(26 * GlassTheme.unit, orientation === Qt.Vertical ? availableHeight : availableWidth)
     visible: policy !== T.ScrollBar.AlwaysOff && size < 1
     // Keys scroll too, without a gesture.
-    onPositionChanged: if (showsMoves) still.restart()
+    onPositionChanged: if (showsMoves) show()
+    function show() { still.restart() }
     Timer { id: still; interval: 1 }
 
     // Watches from what the bar lies in: Qt tells of two siblings that lie over
@@ -74,7 +74,7 @@ T.ScrollBar {
         visible: opacity > 0
         states: State {
             name: "shown"
-            when: control.active || pointer.inStrip || still.running || control.kept || control.policy === T.ScrollBar.AlwaysOn
+            when: control.active || pointer.inStrip || still.running || control.policy === T.ScrollBar.AlwaysOn
             PropertyChanges { knob.opacity: 1 }
         }
         transitions: Transition {

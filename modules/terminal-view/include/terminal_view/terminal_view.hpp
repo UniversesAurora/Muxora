@@ -23,7 +23,6 @@ class TerminalView : public QQuickItem {
     // For a scroll bar: whether there is history, whether its end is shown, and
     // which part of history and screen is, from 0 to 1.
     Q_PROPERTY(bool scrollable READ scrollable NOTIFY scrollableChanged)
-    Q_PROPERTY(bool atEnd READ atEnd NOTIFY atEndChanged)
     Q_PROPERTY(qreal scrollPosition READ scrollPosition NOTIFY scrolled)
     Q_PROPERTY(qreal scrollSize READ scrollSize NOTIFY scrolled)
     // For what lies over the text and should not cover this.
@@ -99,8 +98,9 @@ signals:
     // The text that was selected while marking is not there any more.
     void markedTextGone();
     void scrollableChanged();
-    void atEndChanged();
     void scrolled();
+    // Somewhere else in the history is seen; not just more output at its end.
+    void browsed();
     void cursorMoved();
     // Ctrl and a click on a link. The address is whatever the program wrote.
     void linkActivated(const QString& address);

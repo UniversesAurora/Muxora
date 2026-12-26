@@ -364,10 +364,10 @@ void TerminalView::updatePolish()
         emit markedTextGone();
     if (couldScroll != scrollable())
         emit scrollableChanged();
-    if (wasAtEnd != atEnd())
-        emit atEndChanged();
     if (previousRange != range())
         emit scrolled();
+    if (std::get<0>(previousRange) != frame_.firstRow && !(wasAtEnd && atEnd()))
+        emit browsed();
     if (searching_)
         searchOn(); // There may be output to look through.
     updateLink();
