@@ -320,10 +320,23 @@ FocusScope {
                 parent: list
                 z: -1
                 anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onPressed: {
                     list.forceActiveFocus(Qt.MouseFocusReason)
                     list.choose(-1, Qt.NoModifier)
+                }
+            }
+            // Before a menu opens for what is chosen then. Qt asks for none
+            // where a MouseArea takes the right button.
+            PointHandler {
+                parent: list
+                acceptedButtons: Qt.RightButton
+                onActiveChanged: {
+                    if (!active) return
+                    list.forceActiveFocus(Qt.MouseFocusReason)
+                    const at = list.contentItem.mapFromItem(list, point.position)
+                    const row = list.itemAtIndex(list.indexAt(at.x, at.y))
+                    if (!row?.chosen) list.choose(row?.index ?? -1, Qt.NoModifier)
+                    if (row && control.menu) control.menu.popup()
                 }
             }
 
@@ -347,7 +360,6 @@ FocusScope {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     preventStealing: true
                     property point start
                     property bool waits: false // One of several, which may all be dragged.
@@ -359,18 +371,17 @@ FocusScope {
                         const modifiers = mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)
                         waits = control.selectedRole !== "" && row.chosen && !modifiers
                         if (!waits) list.choose(row.index, modifiers)
-                        if (mouse.button === Qt.RightButton && control.menu) control.menu.popup()
                     }
                     onPositionChanged: mouse => {
-                        if (!control.draggable || drags || !(mouse.buttons & Qt.LeftButton)
+                        if (!control.draggable || drags
                             || Math.hypot(mouse.x - start.x, mouse.y - start.y) < Application.styleHints.startDragDistance) return
                         drags = true
                         control.dragStarted(row.index)
                     }
-                    onClicked: mouse => {
-                        if (waits && !drags && mouse.button === Qt.LeftButton) control.selectionRequested(row.index, Qt.NoModifier)
+                    onClicked: {
+                        if (waits && !drags) control.selectionRequested(row.index, Qt.NoModifier)
                     }
-                    onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) control.activated(row.index) }
+                    onDoubleClicked: control.activated(row.index)
                 }
                 Cells {
                     row: row.index

@@ -81,6 +81,29 @@ private slots:
         QTRY_VERIFY(itemNamed(content(tab), u"FilesList"_s)->hasActiveFocus());
     }
 
+    void aRightClickOffersWhatCanBeDoneWithTheFile()
+    {
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+        const auto menu = [this]() -> QWindow* {
+            for (auto* other : QGuiApplication::topLevelWindows()) {
+                if (other != window() && other->isVisible() && other->type() == Qt::Popup)
+                    return other;
+            }
+            return nullptr;
+        };
+        for (const auto button : {Qt::RightButton, Qt::LeftButton, Qt::RightButton}) {
+            QQuickItem* row = itemNamed(content(tab), u"TableRow/b.txt"_s);
+            QTest::mouseClick(window(), button, {}, row->mapToScene(row->boundingRect().center()).toPoint());
+            QCOMPARE(page(tab)->left()->selectedCount(), 1);
+            if (button == Qt::RightButton) {
+                QTRY_VERIFY(menu());
+                QTest::keyClick(menu(), Qt::Key_Escape);
+                QTRY_VERIFY(!menu());
+            }
+        }
+    }
+
     void showsTheSameFolderAfterARestart()
     {
         const TabId tab = show(LocalPlace::localId, u"here"_s);
