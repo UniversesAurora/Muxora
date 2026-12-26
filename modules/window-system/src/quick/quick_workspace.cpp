@@ -303,7 +303,9 @@ public:
         status_->setVisible(status);
         if (changed) layoutChildren();
         const bool fullscreen = state.mode != ViewMode::Normal;
-        if (fullscreen == bool(windowStates() & Qt::WindowFullScreen)) return;
+        // Once: when it has left full screen some other way, its view mode ends
+        // a moment later, and a sync before that must not bring it back.
+        if (std::exchange(fullScreenApplied_, fullscreen) == fullscreen || fullscreen == bool(windowStates() & Qt::WindowFullScreen)) return;
         applyingViewState_ = true;
         if (fullscreen) {
             normalStates_ = windowStates() & Qt::WindowMaximized;
@@ -626,6 +628,7 @@ struct QuickWorkspace::Private final : WindowPresenter {
           }) {}
     QuickWorkspace& owner;
     WindowManager& manager;
+    bool fullScreenApplied_ = false;
     quick::ContentHost host;
     quick::ContentBars bars;
     QHash<WindowId, QPointer<WorkspaceQuickWindow>> windows;
