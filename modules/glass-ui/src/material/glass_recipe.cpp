@@ -159,9 +159,9 @@ GlassRecipe lens(double m, bool ofSwitch, bool dark)
     glass.highlightSpread = 80 * degrees;
     glass.highlightMatrix = standardHighlight;
     glass.sourcePixel = 0;
+    glass.lensHeight = m;
     if (ofSwitch) {
         glass.lensAmount = 0.25 * m;
-        glass.lensHeight = m;
         glass.aberrationAmount = m / 19;
         glass.aberrationHeight = m / 1.8;
         glass.aberrationAngle = -15 * degrees;
@@ -399,14 +399,55 @@ GlassRecipe glassRecipe(const GlassTraits& traits)
 
 GlassRecipe GlassRecipe::formed(double progress) const
 {
+    // What the glass of Apple begins from. Everything goes from there to the
+    // finished glass at once, some of it twice: as strong as the tone of the
+    // face is, so far is the tone itself on its way.
+    GlassRecipe none;
+    none.outerDistance = 0;
+    none.faceOpacity = 0;
+    none.shadowOffset = {0, 8};
+    none.rimAmount = 0.4;
+    none.rimSpread = 75 * degrees;
+    none.rimBias = -0.25;
+    none.highlightHeight = highlightHeight;
+    none.highlightSpread = highlightSpread;
+    none.highlightDiffusion = 0;
+    none.highlightOpacity = 0;
+    none.aberrationAngle = 90 * degrees;
+    none.sourcePixel = 0;
+
     GlassRecipe result = *this;
     for (const auto member : {
-             &GlassRecipe::innerAmount, &GlassRecipe::outerOpacity, &GlassRecipe::blurRadius, &GlassRecipe::fillRadius,
-             &GlassRecipe::fillDarken, &GlassRecipe::fillLighten, &GlassRecipe::fillNormal, &GlassRecipe::faceOpacity,
-             &GlassRecipe::bleedOpacity, &GlassRecipe::ringOpacity, &GlassRecipe::shadowOpacity, &GlassRecipe::rimHeight,
-             &GlassRecipe::rimOffset, &GlassRecipe::highlightHeight, &GlassRecipe::lensAmount,
-             &GlassRecipe::aberrationAmount, &GlassRecipe::sourcePixel})
-        result.*member *= progress;
+             &GlassRecipe::innerAmount, &GlassRecipe::innerHeight, &GlassRecipe::outerAmount, &GlassRecipe::outerHeight,
+             &GlassRecipe::outerOpacity, &GlassRecipe::outerDistance, &GlassRecipe::blurRadius, &GlassRecipe::fillRadius,
+             &GlassRecipe::fillDarken, &GlassRecipe::fillLighten, &GlassRecipe::fillNormal, &GlassRecipe::faceWhite,
+             &GlassRecipe::faceBlack, &GlassRecipe::faceSaturation, &GlassRecipe::faceOpacity,
+             &GlassRecipe::faceMaxLuminance, &GlassRecipe::bleed, &GlassRecipe::bleedRadius, &GlassRecipe::bleedOpacity,
+             &GlassRecipe::bleedWhite, &GlassRecipe::bleedBlack, &GlassRecipe::bleedSaturation, &GlassRecipe::ringWidth,
+             &GlassRecipe::ringRadius, &GlassRecipe::ringOffset, &GlassRecipe::ringOpacity, &GlassRecipe::ringMask,
+             &GlassRecipe::shadowRadius, &GlassRecipe::shadowOpacity, &GlassRecipe::rimAmount, &GlassRecipe::rimSpread,
+             &GlassRecipe::rimBias, &GlassRecipe::rimHeight, &GlassRecipe::rimOffset, &GlassRecipe::highlightDiffusion,
+             &GlassRecipe::highlightOpacity, &GlassRecipe::aberrationAmount, &GlassRecipe::aberrationHeight,
+             &GlassRecipe::aberrationAngle, &GlassRecipe::sourcePixel})
+        result.*member = std::lerp(none.*member, this->*member, progress);
+    for (size_t index = 0; index < blurDistances.size(); ++index) {
+        result.blurDistances[index] *= progress;
+        result.blurOpacities[index] *= progress;
+    }
+    result.shadowOffset = none.shadowOffset + (shadowOffset - none.shadowOffset) * progress;
+    result.faceFill.setAlphaF(float(std::clamp(faceFill.alphaF() * progress, 0.0, 1.0)));
+
+    if (lensHeight > 0) {
+        // The other way round: a lens begins soft and strongly bent. On an iPad
+        // it blurs by 6 and bends by 50, up to 36 inwards, when it is 24 high;
+        // by the end it has become 1.6 times as high.
+        const double left = (1 - progress) / (1 + 0.6 * progress);
+        result.lensAmount = std::lerp(lensAmount, 50.0 / 24 * lensHeight, left);
+        result.lensHeight = std::lerp(lensHeight, 36.0 / 24 * lensHeight, left);
+        result.blurRadius = std::max(0.0, 6.0 / 24 * lensHeight * left);
+        result.blurDistances = {};
+        result.blurOpacities = {1, 1, 1, 1};
+    }
     return result;
 }
 

@@ -11,7 +11,6 @@ Item {
     property BackdropItem backdrop
     property int material: GlassMaterial.Menu
     property real cornerRadius: 12 * GlassTheme.unit
-    property real formed: 1
     property color veil: "transparent"
     // Of the pointer of a popover; see Glass.
     property var arrowTip: null
@@ -55,7 +54,6 @@ Item {
             backdrop: root.under
             material: root.material
             radius: root.cornerRadius
-            formed: root.formed
             veil: root.veil
             arrowTip: root.arrowTip
             dark: GlassTheme.dark

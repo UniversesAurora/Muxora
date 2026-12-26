@@ -32,6 +32,13 @@ void SpringState::advance(const Spring& spring, double seconds)
     value = target + position;
 }
 
+void SpringState::aim(double newTarget, const Spring& spring, double impulse)
+{
+    const double frequency = 2 * std::numbers::pi / spring.response;
+    velocity += impulse * frequency * frequency * (newTarget - target);
+    target = newTarget;
+}
+
 bool SpringState::settled(const Spring& spring, double tolerance) const
 {
     // The largest distance still possible with the energy that is left.

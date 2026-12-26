@@ -115,9 +115,11 @@ struct GlassRecipe {
     double highlightHeight = 1;
     double highlightSpread = 0;    // radians
     double highlightDiffusion = 8; // how much deeper the soft light reaches; 0 for none
+    double highlightOpacity = 1;
     ColorMatrix highlightMatrix{};
 
-    // Lenses bend what is behind once more, outwards, and split its colors.
+    // Lenses, which have a height here, bend what is behind once more,
+    // outwards, and split its colors. That of a slider only does while it forms.
     double lensAmount = 0;
     double lensHeight = 0;
     double aberrationAmount = 0;

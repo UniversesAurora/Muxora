@@ -5,7 +5,7 @@
 
 layout(location = 0) in vec4 shape;
 layout(location = 1) flat in vec4 edge;
-layout(location = 2) flat in vec4 fillColor;
+layout(location = 2) in vec4 fillColor;
 layout(location = 3) flat in vec4 borderColor;
 layout(location = 0) out vec4 fragColor;
 

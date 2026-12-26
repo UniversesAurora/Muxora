@@ -11,32 +11,42 @@ Item {
     required property int material
     required property real restWidth
     required property real restHeight
-    required property real growth // of the lens
+    required property real enlargement // of the lens
     required property point center
-    // From the white knob at 0 to the lens at 1; it may swing past them.
-    required property real lift
     required property bool held
 
     // Of what the track lies on; it can only be seen through the lens.
     property color ground: "transparent"
     onHeldChanged: if (held) ground = Surface.under(GlassTheme.window)
 
-    readonly property real shownLift: Math.max(0, Math.min(1, lift))
-    readonly property real size: GlassTheme.reduceMotion ? 1 : 1 + (growth - 1) * lift
-    width: restWidth * size
-    height: restHeight * size
+    // From the white knob at 0 to the lens at 1.
+    readonly property real lift: Math.max(0, Math.min(1, lens.glass))
+    // How far the knob goes past an end when it is pulled `beyond` it: less
+    // and less.
+    function pull(beyond: real): real {
+        const most = restHeight / 2
+        const given = 0.55 * Math.abs(beyond)
+        return Math.sign(beyond) * given * most / (given + most)
+    }
+
+    width: lens.restSize.width + (lens.heldSize.width - lens.restSize.width) * lens.growth
+    height: lens.restSize.height + (lens.heldSize.height - lens.restSize.height) * lens.growth
     x: center.x - width / 2
     y: center.y - height / 2
-    transform: SlideTransform {
-        held: root.held && !GlassTheme.reduceMotion
+    transform: LensTransform {
+        id: lens
+        held: root.held
+        stretches: !GlassTheme.reduceMotion
         position: root.center
-        size: Qt.size(root.width, root.height)
+        restSize: Qt.size(root.restWidth, root.restHeight)
+        readonly property real enlargement: GlassTheme.reduceMotion ? 1 : root.enlargement
+        heldSize: Qt.size(root.restWidth * enlargement, root.restHeight * enlargement)
     }
 
     component Shadow: RectangularShadow {
         anchors.fill: parent
         radius: height / 2
-        color: Qt.rgba(0, 0, 0, 0.1 * (1 - 0.7 * root.shownLift))
+        color: Qt.rgba(0, 0, 0, 0.1 * (1 - 0.7 * root.lift))
     }
     Shadow { blur: 12 * GlassTheme.unit; offset.y: 3 * GlassTheme.unit }
     Shadow { blur: 2 * GlassTheme.unit; offset.y: 1 * GlassTheme.unit }
@@ -47,12 +57,12 @@ Item {
         dark: GlassTheme.dark
         unit: GlassTheme.unit
         ground: root.ground
-        formed: root.shownLift
+        formed: Math.max(0, lens.glass) // it swings past the finished glass
     }
     RoundRect {
         anchors.fill: parent
         visible: opacity > 0
-        opacity: 1 - root.shownLift
+        opacity: 1 - root.lift
         radius: height / 2
         color: "white"
     }

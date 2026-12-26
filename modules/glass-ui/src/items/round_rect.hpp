@@ -14,6 +14,8 @@ class RoundRect : public QQuickItem {
     QML_ELEMENT
     Q_PROPERTY(double radius READ radius WRITE setRadius NOTIFY radiusChanged FINAL)
     Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY colorChanged FINAL)
+    // The color at the right side, if it changes on the way from the left.
+    Q_PROPERTY(QColor farColor READ farColor WRITE setFarColor RESET resetFarColor NOTIFY farColorChanged FINAL)
     // The color is added to what is below, as light, instead of covering it.
     Q_PROPERTY(bool additive READ additive WRITE setAdditive NOTIFY additiveChanged FINAL)
     Q_PROPERTY(double borderWidth READ borderWidth WRITE setBorderWidth NOTIFY borderWidthChanged FINAL)
@@ -25,6 +27,9 @@ public:
     void setRadius(double radius);
     QColor color() const { return color_; }
     void setColor(const QColor& color);
+    QColor farColor() const { return farColor_; }
+    void setFarColor(const QColor& color);
+    void resetFarColor() { setFarColor({}); }
     bool additive() const { return additive_; }
     void setAdditive(bool additive);
     double borderWidth() const { return borderWidth_; }
@@ -35,6 +40,7 @@ public:
 signals:
     void radiusChanged();
     void colorChanged();
+    void farColorChanged();
     void additiveChanged();
     void borderWidthChanged();
     void borderColorChanged();
@@ -45,6 +51,7 @@ protected:
 private:
     double radius_ = 0;
     QColor color_ = Qt::white;
+    QColor farColor_;
     bool additive_ = false;
     double borderWidth_ = 0;
     QColor borderColor_ = Qt::transparent;

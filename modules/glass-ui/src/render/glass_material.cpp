@@ -88,7 +88,7 @@ void GlassSurfaceMaterial::setLook(const GlassLook& look, double pixelRatio)
     const GlassRecipe& glass = look.recipe;
     const auto vector = [](double x, double y, double z, double w) { return QVector4D(float(x), float(y), float(z), float(w)); };
     const double sourcePixel = std::max(glass.sourcePixel, 1 / pixelRatio);
-    uniforms.detail = vector(1 / sourcePixel, std::log2(sourcePixel), 1, 0);
+    uniforms.detail = vector(1 / sourcePixel, std::log2(sourcePixel), 1, glass.highlightOpacity);
     uniforms.refraction = vector(glass.innerAmount, glass.innerHeight, glass.outerAmount, glass.outerHeight);
     uniforms.outer = vector(glass.outerOpacity, glass.outerDistance, glass.blurRadius, glass.fillRadius);
     uniforms.blurDistances = vector(glass.blurDistances[0], glass.blurDistances[1], glass.blurDistances[2], glass.blurDistances[3]);
@@ -103,7 +103,7 @@ void GlassSurfaceMaterial::setLook(const GlassLook& look, double pixelRatio)
     uniforms.rim = vector(glass.rimAmount, cosine(glass.rimSpread), glass.rimBias, glass.rimHeight);
     uniforms.rimStyle = vector(glass.rimOffset, glass.ringMask, glass.lensAmount, glass.lensHeight);
     uniforms.highlight = vector(glass.highlightHeight, cosine(glass.highlightSpread),
-                                glass.highlightHeight * glass.highlightDiffusion, cosine(glass.highlightSpread * 0.65));
+                                glass.highlightHeight * glass.highlightDiffusion, cosine(glass.highlightSpread * 0.65 * glass.highlightOpacity));
     // The highlight of macOS has 1.2 times the light of white. Without HDR too,
     // where it only ends at white.
     static const float gain = float(std::pow(1.2, 1 / 2.2));

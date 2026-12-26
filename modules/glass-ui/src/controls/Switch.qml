@@ -21,8 +21,7 @@ T.Switch {
     implicitWidth: trackWidth + (text ? spacing + implicitContentWidth : 0)
     implicitHeight: Math.max(trackHeight, implicitContentHeight)
 
-    // The knob goes with the pointer from where it was taken, and gives way less
-    // and less past the ends.
+    // The knob goes with the pointer from where it was taken.
     MouseArea {
         id: mouse
         property real grabbed: 0 // position of the pointer when the knob was at 0
@@ -33,12 +32,9 @@ T.Switch {
         anchors.fill: parent
         preventStealing: true
         function along(x: real): real { return (control.mirrored ? -x : x) / control.way }
-        function pull(reach: real): real {
-            const beyond = 0.55 * Math.max(-reach, reach - 1) * control.way
-            if (beyond <= 0) return reach
-            const most = control.knobHeight / 2
-            const given = beyond * most / (beyond + most) / control.way
-            return reach < 0 ? -given : 1 + given
+        function place(): real {
+            const end = Math.max(0, Math.min(1, reach))
+            return end + knob.pull((reach - end) * control.way) / control.way
         }
         onPressed: event => {
             control.forceActiveFocus(Qt.MouseFocusReason)
@@ -49,11 +45,8 @@ T.Switch {
             held = true
         }
         onPositionChanged: event => {
-            const next = along(event.x) - grabbed
-            // Small steps are followed at once, longer ones in a short while.
-            travel.enabled = travel.value !== travel.target || Math.abs(next - reach) * control.way > GlassTheme.unit
-            reach = next
-            if (on ? next <= 0 : next >= 1) {
+            reach = along(event.x) - grabbed
+            if (on ? reach <= 0 : reach >= 1) {
                 on = !on
                 turned = true
             }
@@ -61,28 +54,22 @@ T.Switch {
         onReleased: finish(turned ? on : !control.checked)
         onCanceled: finish(control.checked)
         function finish(on: bool) {
-            travel.enabled = true
             held = false
             if (on !== control.checked) control.click()
         }
     }
     SpringValue {
         id: travel
-        target: mouse.held ? mouse.pull(mouse.reach) : control.checked ? 1 : 0
+        target: mouse.held ? mouse.place() : control.checked ? 1 : 0
         response: 0.3
         damping: 1
     }
     SpringValue {
         id: tone
         target: control.shownOn ? 1 : 0
-        response: 0.68
+        response: target ? 0.68 : 0.4
+        tolerance: 0.001
         damping: 1
-    }
-    SpringValue {
-        id: lift
-        target: mouse.held || control.pressed ? 1 : 0
-        response: target ? 0.24 : 0.49
-        damping: target ? 0.55 : 0.7
     }
 
     indicator: Item {
@@ -105,26 +92,32 @@ T.Switch {
                 opacity: control.enabled ? 1 : GlassTheme.disabledFill
                 readonly property color onColor: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
                 readonly property color offColor: GlassTheme.trackFill
-                function between(channel: string): real { return offColor[channel] + (onColor[channel] - offColor[channel]) * tone.value }
-                color: Qt.rgba(between("r"), between("g"), between("b"), between("a"))
+                // The color comes in from the left as a long, soft edge: a
+                // ramp of 8 widths of the track, which moves by 9.
+                function colorAt(share: real): color {
+                    const on = Math.max(0, Math.min(1, (9 * tone.value - share) / 8))
+                    const between = channel => offColor[channel] + (onColor[channel] - offColor[channel]) * on
+                    return Qt.rgba(between("r"), between("g"), between("b"), between("a"))
+                }
+                color: colorAt(control.mirrored ? 1 : 0)
+                farColor: colorAt(control.mirrored ? 0 : 1)
                 RoundRect {
                     anchors.fill: parent
-                    visible: lens.shownLift > 0
-                    opacity: lens.shownLift
+                    visible: knob.lift > 0
+                    opacity: knob.lift
                     radius: parent.radius
                     color: GlassTheme.pressed
                 }
             }
         }
         LensKnob {
-            id: lens
+            id: knob
             track: backdrop
             material: GlassMaterial.SwitchLens
             restWidth: control.knobWidth
             restHeight: control.knobHeight
-            growth: 1.57
-            held: mouse.held
-            lift: lift.value
+            enlargement: 1.57
+            held: mouse.held || control.pressed
             center: Qt.point(control.inset + control.knobWidth / 2 + (control.mirrored ? 1 - travel.value : travel.value) * control.way,
                              control.trackHeight / 2)
         }

@@ -27,6 +27,7 @@ private slots:
     void switchGoesWhereItIsDragged();
     void switchKnobStaysWithThePointer();
     void barOfTheSliderReachesTheEnds();
+    void trackOfTheSliderGoesAlongPastAnEnd();
     void segmentIsChosenOnRelease();
     void popUpButtonTakesOneStroke();
     void popUpButtonStaysOpenAfterAClick();
@@ -282,6 +283,23 @@ void ControlsTest::barOfTheSliderReachesTheEnds()
     QTRY_COMPARE(bar->width(), slider->width());
     slider->setProperty("value", 0);
     QTRY_COMPARE(bar->width(), 0.0);
+}
+
+void ControlsTest::trackOfTheSliderGoesAlongPastAnEnd()
+{
+    load(R"(Slider { objectName: "slider"; x: 50; y: 20; width: 200; value: 0.9 })");
+    auto* slider = item("slider");
+    const auto* bar = item("bar");
+    const auto end = [&] { return bar->mapToItem(slider, QPointF(bar->width(), 0)).x(); };
+    press(at(slider, 0.9));
+    move(at(slider, 1) + QPoint(60, 0));
+    QCOMPARE(slider->property("value").toDouble(), 1.0);
+    QTRY_VERIFY(end() > slider->width() + 3);
+    QVERIFY(bar->height() < 5);
+    release(at(slider, 1) + QPoint(60, 0));
+    QTRY_COMPARE(end(), slider->width());
+    QCOMPARE(bar->height(), 6.0);
+    QCOMPARE(slider->property("value").toDouble(), 1.0);
 }
 
 void ControlsTest::segmentIsChosenOnRelease()

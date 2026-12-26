@@ -142,7 +142,13 @@ vec3 faceColor(float distance, vec2 normal, out float solid)
 {
     float depth = -distance;
     float inner = bend(depth, refraction.x, refraction.y);
-    vec2 bent = position + (inner + bend(depth, rimStyle.z, rimStyle.w)) * normal;
+    vec2 bent = position + inner * normal;
+    if (rimStyle.z != 0.0) {
+        // The glass of a lens lies over what the lens has already bent. On an
+        // iPad the lens bends towards the ends of a long shape (roundness 0.5).
+        vec3 there = shapeField(bent, shapes[0], shapes[1], 0.0);
+        bent += bend(-there.x, rimStyle.z, rimStyle.w) * there.yz;
+    }
     float level = levelOf(layeredRadius(distance + inner));
     vec3 color;
     float aberration = bend(depth, effects.y, effects.z);
@@ -228,8 +234,9 @@ float lobe(float depth, float width, float height, float cosine, float facing, f
 float highlightOpacity(float distance, float width, vec2 normal)
 {
     float facing = abs(normal.y);
-    return lobe(-distance, width, highlight.x, highlight.y, facing, 0.5, true)
-         + lobe(-distance, width, highlight.z, highlight.w, facing, 0.075, false);
+    // The glow comes in after the line, with the opacity of both.
+    return detail.w * (lobe(-distance, width, highlight.x, highlight.y, facing, 0.5, true)
+                       + lobe(-distance, width, highlight.z, highlight.w, facing, 0.075 * detail.w, false));
 }
 
 // Whether this place is in the shape. Where shapes overlap they share it.

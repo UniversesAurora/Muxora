@@ -13,8 +13,12 @@ T.Slider {
 
     readonly property real knobWidth: 20 * GlassTheme.unit
     readonly property real knobHeight: 16 * GlassTheme.unit
-    readonly property real travel: width - knobWidth
-    readonly property real knobMiddle: knobWidth / 2 + place.value * travel
+    readonly property real knobMiddle: trackStart + knobWidth / 2 + place.value * (trackLength - knobWidth)
+
+    // Pulled past an end, the track goes along a little, longer and thinner.
+    readonly property real trackLength: width + 0.73 * Math.abs(pulled.value)
+    readonly property real trackStart: 0.77 * pulled.value - (trackLength - width) / 2
+    readonly property real trackHeight: (6 - 4 * Math.min(1, Math.abs(pulled.value) / (knobHeight / 2))) * GlassTheme.unit
 
     implicitWidth: 160 * GlassTheme.unit
     implicitHeight: 16 * GlassTheme.unit
@@ -22,17 +26,26 @@ T.Slider {
     // handled here; the template keeps the keys and the wheel.
     MouseArea {
         id: mouse
-        property real grab: 0 // from the middle of the knob
+        property real grab: 0   // from the middle of the knob
+        property real beyond: 0 // how far it is past an end
         anchors.fill: parent
         preventStealing: true
         function follow(x: real) {
-            const share = Math.max(0, Math.min(1, (x - grab - control.knobWidth / 2) / control.travel))
+            const way = control.width - control.knobWidth
+            const along = x - grab - control.knobWidth / 2
+            const share = Math.max(0, Math.min(1, along / way))
+            beyond = along - share * way
             const value = control.valueAt(control.mirrored ? 1 - share : share)
             if (value === control.value) return
             ControlValue.set(control, "value", value)
             control.moved()
         }
+        function letGo() {
+            pulled.enabled = true
+            beyond = 0
+        }
         onPressed: event => {
+            pulled.enabled = false
             control.forceActiveFocus(Qt.MouseFocusReason)
             const from = event.x - control.knobMiddle
             const onKnob = Math.abs(from) <= control.knobWidth / 2
@@ -41,6 +54,8 @@ T.Slider {
             if (!onKnob) follow(event.x)
         }
         onPositionChanged: event => follow(event.x)
+        onReleased: letGo()
+        onCanceled: letGo()
     }
     SpringValue {
         id: place
@@ -52,49 +67,58 @@ T.Slider {
         onValueChanged: if (value === target) enabled = false
     }
 
-    // The knob covers the end of the bar, which still reaches the end of the
-    // track with it.
-    component AtEnd: SpringValue {
-        response: 0.05
+    SpringValue {
+        id: pulled
+        target: GlassTheme.reduceMotion ? 0 : knob.pull(mouse.beyond)
+        response: 0.4
         damping: 1
     }
-    AtEnd { id: empty; target: place.value <= 0 ? 1 : 0 }
-    AtEnd { id: full; target: place.value >= 1 ? 1 : 0 }
-    readonly property real barEnd: knobMiddle + (full.value - empty.value) * knobWidth / 2
+
+    // The bar ends below the middle of the knob, but reaches the ends of the
+    // track with it: over the last bit of the way it goes there.
+    readonly property real barLength: {
+        const share = place.value
+        const covered = knobWidth * Math.min(1, Math.min(share, 1 - share) / 0.02)
+        return covered / 2 + share * (trackLength - covered)
+    }
 
     background: GlassBackdrop {
         id: backdrop
-        x: -12 * GlassTheme.unit
-        y: (control.height - 16 * GlassTheme.unit) / 2 - 12 * GlassTheme.unit
-        width: control.width + 24 * GlassTheme.unit
-        height: 40 * GlassTheme.unit
+        // For the lens past an end.
+        readonly property real room: 20 * GlassTheme.unit
+        x: -room
+        y: (control.height - 16 * GlassTheme.unit) / 2 - room
+        width: control.width + 2 * room
+        height: 16 * GlassTheme.unit + 2 * room
         Item {
-            x: 12 * GlassTheme.unit
-            y: 12 * GlassTheme.unit
+            x: backdrop.room
+            y: backdrop.room
             width: control.width
             height: 16 * GlassTheme.unit
             RoundRect {
-                y: 5 * GlassTheme.unit
-                width: parent.width
-                height: 6 * GlassTheme.unit
-                radius: 3 * GlassTheme.unit
+                id: track
+                x: control.trackStart
+                y: 8 * GlassTheme.unit - height / 2
+                width: control.trackLength
+                height: control.trackHeight
+                radius: height / 2
                 opacity: control.enabled ? 1 : GlassTheme.disabledFill
                 color: GlassTheme.trackFill
             }
             RoundRect {
-                x: control.mirrored ? control.barEnd : 0
-                y: 5 * GlassTheme.unit
+                x: track.x + (control.mirrored ? control.barLength : 0)
+                y: track.y
                 objectName: "bar"
-                width: control.mirrored ? control.width - x : control.barEnd
-                height: 6 * GlassTheme.unit
-                radius: 3 * GlassTheme.unit
+                width: control.mirrored ? track.width - control.barLength : control.barLength
+                height: track.height
+                radius: track.radius
                 visible: control.enabled
                 color: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
                 RoundRect {
                     anchors.fill: parent
                     visible: knob.lift > 0
                     opacity: knob.lift
-                    radius: 3 * GlassTheme.unit
+                    radius: parent.radius
                     color: GlassTheme.ink(0.098)
                 }
             }
@@ -102,7 +126,7 @@ T.Slider {
                 model: control.ticks
                 RoundRect {
                     required property int index
-                    x: control.knobWidth / 2 + (control.ticks > 1 ? index / (control.ticks - 1) : 0) * control.travel - GlassTheme.unit
+                    x: control.knobWidth / 2 + (control.ticks > 1 ? index / (control.ticks - 1) : 0) * (control.width - control.knobWidth) - GlassTheme.unit
                     y: 14 * GlassTheme.unit
                     width: 2 * GlassTheme.unit
                     height: 2 * GlassTheme.unit
@@ -118,16 +142,8 @@ T.Slider {
         material: GlassMaterial.SliderLens
         restWidth: control.knobWidth
         restHeight: control.knobHeight
-        growth: 1.25
+        enlargement: 1.25
         held: control.held
-        lift: control.held ? 1 : 0
-        Behavior on lift {
-            NumberAnimation {
-                duration: 144
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: [0.275, 0.240, 0.437, 0.912, 1, 1]
-            }
-        }
         center: Qt.point(control.knobMiddle, control.height / 2)
         FocusRing {
             shown: control.visualFocus

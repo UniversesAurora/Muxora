@@ -20,6 +20,9 @@ struct SpringState {
     double target = 0;
 
     void advance(const Spring& spring, double seconds);
+    // Changes the target. With an `impulse` the spring takes over some of the
+    // speed that the change stands for, as those of the system may.
+    void aim(double newTarget, const Spring& spring, double impulse = 0);
     // Whether the rest of the way, forth and back, stays within `tolerance`.
     bool settled(const Spring& spring, double tolerance) const;
     void finish();

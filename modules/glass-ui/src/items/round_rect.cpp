@@ -115,6 +115,15 @@ void RoundRect::setColor(const QColor& color)
     update();
 }
 
+void RoundRect::setFarColor(const QColor& color)
+{
+    if (farColor_ == color)
+        return;
+    farColor_ = color;
+    emit farColorChanged();
+    update();
+}
+
 void RoundRect::setAdditive(bool additive)
 {
     if (additive_ == additive)
@@ -144,8 +153,9 @@ void RoundRect::setBorderColor(const QColor& color)
 
 QSGNode* RoundRect::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
 {
+    const QColor far = farColor_.isValid() ? farColor_ : color_;
     const bool bordered = borderWidth_ > 0 && borderColor_.alpha() > 0;
-    if (width() <= 0 || height() <= 0 || (color_.alpha() == 0 && !bordered)) {
+    if (width() <= 0 || height() <= 0 || (color_.alpha() == 0 && far.alpha() == 0 && !bordered)) {
         delete old;
         return nullptr;
     }
@@ -156,9 +166,9 @@ QSGNode* RoundRect::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
     const double radius = std::clamp(radius_, 0.01, std::min(width(), height()) / 2);
     const std::array corner{float(radius), circular(width(), radius), circular(height(), radius),
                             bordered ? float(borderWidth_) : 0};
-    auto fill = premultiplied(color_);
+    std::array fills{premultiplied(color_), premultiplied(far)};
     if (additive_)
-        fill[3] = 0;
+        fills[0][3] = fills[1][3] = 0;
     const auto border = premultiplied(borderColor_);
     // The edge is soft over a pixel, which may lie half outside.
     constexpr float room = 1;
@@ -166,7 +176,7 @@ QSGNode* RoundRect::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
     for (int index = 0; index < 4; ++index) {
         const float x = (index & 1 ? 1 : -1) * (halfWidth + room);
         const float y = (index & 2 ? 1 : -1) * (halfHeight + room);
-        vertices[index] = {halfWidth + x, halfHeight + y, {x, y, halfWidth, halfHeight}, corner, fill, border};
+        vertices[index] = {halfWidth + x, halfHeight + y, {x, y, halfWidth, halfHeight}, corner, fills[index & 1], border};
     }
     node->markDirty(QSGNode::DirtyGeometry);
     return node;

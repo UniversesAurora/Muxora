@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "press_motion.hpp"
 
+#include "soft_limit.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -46,16 +48,6 @@ Response responseOf(PressMotion::Kind kind, const QSizeF& size)
             50,
             pressSpring,
             {0.37, std::lerp(0.52, 0.6, wide)}};
-}
-
-// Bends off beyond the limits instead of stopping there.
-double limited(double scale)
-{
-    constexpr double least = 0.9;
-    constexpr double most = 1.1;
-    constexpr double tail = (most - least) / 3;
-    const double nearest = std::clamp(scale, least, most);
-    return nearest + tail * std::tanh(0.55 * (scale - nearest) / tail);
 }
 
 } // namespace
@@ -155,8 +147,8 @@ void PressMotion::swing(double seconds)
     aim();
     const double speed = swing_.velocity / 9000;
     const double taller = 1 + 32 * speed / size_.height();
-    scaleX_.target = limited(scaleX_.target * (1 - 50 * speed / size_.width()));
-    scaleY_.target = limited(scaleY_.target * taller);
+    scaleX_.target = softLimit(scaleX_.target * (1 - 50 * speed / size_.width()), 0.9, 1.1);
+    scaleY_.target = softLimit(scaleY_.target * taller, 0.9, 1.1);
     translationY_.target -= 0.7 * size_.height() * (1 - taller);
     // Such a spring also takes over some of the speed of its target.
     const double stiffness = std::pow(2 * std::numbers::pi / spring_.response, 2);

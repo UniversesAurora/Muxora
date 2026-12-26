@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
+#include "material/glass_recipe.hpp"
+#include "motion/lens_motion.hpp"
 #include "motion/menu_motion.hpp"
 #include "motion/press_motion.hpp"
-#include "motion/slide_motion.hpp"
 #include "motion/submenu_motion.hpp"
 
 #include <QLineF>
@@ -21,7 +22,9 @@ private slots:
     void pulledGlass_followsThePointerALittle();
     void lightOfAPress_staysUnderThePointer();
     void pressWithoutASize_ends();
-    void slidingKnob_stretchesOnItsWayAndHasItsShapeBackWhenItStops();
+    void heldKnob_hasItsShapeBackWhenItStops();
+    void tappedSwitch_movesAsInIpadOs();
+    void liftedKnob_turnsToGlassAsInIpadOs();
     void menu_comesOutOfItsButtonAndGoesBack_data();
     void menu_comesOutOfItsButtonAndGoesBack();
     void menu_turnsBackOnItsWay();
@@ -164,28 +167,63 @@ void MotionTest::pressWithoutASize_ends()
     QCOMPARE(motion.scale(), QPointF(1, 1));
 }
 
-void MotionTest::slidingKnob_stretchesOnItsWayAndHasItsShapeBackWhenItStops()
+void MotionTest::heldKnob_hasItsShapeBackWhenItStops()
 {
-    SlideMotion motion;
-    motion.setSize({26, 20});
+    LensMotion motion;
+    motion.setSizes({20, 16}, {26, 20});
+    motion.hold();
     const double frame = 1.0 / 120;
-    motion.advance(frame, {0, 10}, true);
-    QVERIFY(motion.settled());
     double x = 0;
     double widest = 1;
-    for (int count = 1; count <= 24; ++count) {
+    for (int count = 0; count <= 24; ++count) {
         x += count; // ever faster
-        motion.advance(frame, {x, 10}, true);
+        motion.advance(frame, {x, 10});
         widest = std::max(widest, motion.scale().x());
     }
     QVERIFY(widest > 1.01);
     QVERIFY(!motion.settled());
     // Still held, but the pointer stands still.
     for (int count = 0; count < 600 && !motion.settled(); ++count)
-        motion.advance(frame, {x, 10}, true);
+        motion.advance(frame, {x, 10});
     QVERIFY(motion.settled());
     QCOMPARE(motion.scale(), QPointF(1, 1));
     QCOMPARE(motion.translation(), QPointF(0, 0));
+    QCOMPARE(motion.growth(), 1.0);
+}
+
+// A finger on a switch for 60 ms. The numbers are those of its layers on an
+// iPad, in points: how wide and high the knob is drawn, and where its middle is.
+void MotionTest::tappedSwitch_movesAsInIpadOs()
+{
+    const QSizeF atRest(37, 24);
+    const QSizeF held(58, 38.33);
+    LensMotion motion;
+    motion.setSizes(atRest, held);
+    SpringState way{20.5, 0, 20.5};
+    motion.hold();
+    struct Seen {
+        int milliseconds;
+        double width, height, middle;
+    };
+    const Seen seen[]{{170, 60.9, 39.5, 35.7}, {270, 54.8, 34.1, 40.4}, {370, 41.7, 27.1, 42.4}, {470, 35.9, 24.2, 42.9}, {570, 35.4, 23.7, 42.8}, {720, 36.9, 24.1, 42.5}};
+    int time = 0;
+    for (const auto& expected : seen) {
+        for (; time < expected.milliseconds; time += 10) {
+            if (time == 60) {
+                motion.release();
+                way.target = 42.5;
+            }
+            way.advance({0.3, 1}, 0.01);
+            motion.advance(0.01, {way.value, 14});
+        }
+        const QSizeF size = atRest + (held - atRest) * motion.growth();
+        const double width = size.width() * motion.scale().x();
+        const double height = size.height() * motion.scale().y();
+        const double middle = way.value + motion.translation().x();
+        const auto differs = [](double ours, double theirs) { return std::abs(ours - theirs) > 2; };
+        if (differs(width, expected.width) || differs(height, expected.height) || differs(middle, expected.middle))
+            QFAIL(qPrintable(QStringLiteral("after %1 ms: %2 x %3 at %4").arg(time).arg(width).arg(height).arg(middle)));
+    }
 }
 
 namespace {
@@ -202,6 +240,24 @@ bool settles(MenuMotion& motion)
 }
 
 } // namespace
+
+// How far the lens has formed, how high it is by then, how much it bends and
+// blurs what is behind it.
+void MotionTest::liftedKnob_turnsToGlassAsInIpadOs()
+{
+    struct Seen {
+        double formed, height, bend, blur;
+    };
+    const Seen seen[]{{0.280, 28.0, 38.5, 4.32}, {0.756, 34.8, 19.0, 1.46}, {1.026, 38.7, 7.9, 0}, {1.111, 39.9, 4.5, 0}};
+    for (const auto& expected : seen) {
+        GlassTraits traits;
+        traits.material = GlassMaterial::SwitchLens;
+        traits.shortSide = expected.height;
+        const GlassRecipe glass = glassRecipe(traits).formed(expected.formed);
+        if (std::abs(glass.lensAmount - expected.bend) > 1 || std::abs(glass.blurRadius - expected.blur) > 0.1)
+            QFAIL(qPrintable(QStringLiteral("at %1: bends %2, blurs %3").arg(expected.formed).arg(glass.lensAmount).arg(glass.blurRadius)));
+    }
+}
 
 void MotionTest::menu_comesOutOfItsButtonAndGoesBack_data()
 {

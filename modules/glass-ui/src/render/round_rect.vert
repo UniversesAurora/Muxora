@@ -9,7 +9,7 @@ layout(location = 4) in vec4 border;
 
 layout(location = 0) out vec4 shape;
 layout(location = 1) flat out vec4 edge;
-layout(location = 2) flat out vec4 fillColor;
+layout(location = 2) out vec4 fillColor; // may change from side to side
 layout(location = 3) flat out vec4 borderColor;
 
 layout(std140, binding = 0) uniform Uniforms {

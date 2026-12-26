@@ -119,6 +119,8 @@ qt_add_qml_module(GlassUi
         src/items/control_value.hpp
         src/items/glass_item.cpp
         src/items/glass_item.hpp
+        src/items/lens_transform.cpp
+        src/items/lens_transform.hpp
         src/items/live_layer.cpp
         src/items/live_layer.hpp
         src/items/menu_morph.cpp
@@ -129,8 +131,6 @@ qt_add_qml_module(GlassUi
         src/items/popup_window.hpp
         src/items/round_rect.cpp
         src/items/round_rect.hpp
-        src/items/slide_transform.cpp
-        src/items/slide_transform.hpp
         src/items/spring_value.cpp
         src/items/spring_value.hpp
         src/items/submenu_morph.cpp
@@ -141,12 +141,13 @@ qt_add_qml_module(GlassUi
         src/material/color_matrix.hpp
         src/material/glass_recipe.cpp
         src/material/glass_recipe.hpp
+        src/motion/lens_motion.cpp
+        src/motion/lens_motion.hpp
         src/motion/menu_motion.cpp
         src/motion/menu_motion.hpp
         src/motion/press_motion.cpp
         src/motion/press_motion.hpp
-        src/motion/slide_motion.cpp
-        src/motion/slide_motion.hpp
+        src/motion/soft_limit.hpp
         src/motion/spring.cpp
         src/motion/spring.hpp
         src/motion/submenu_motion.cpp
