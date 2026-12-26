@@ -11,9 +11,9 @@
 #include "style/tab_appearance_p.hpp"
 #include <QJsonArray>
 #include "quick_menu_test_support.hpp"
+#include "quick_tabs.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
-#include "quick/tab_bar_item.hpp"
 #include "translation_checks.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -539,7 +539,7 @@ private slots:
         QTRY_VERIFY(shown());
         // The results stay for another look; the arrows go through them.
         QVERIFY(results->isVisible());
-        QVERIFY(found(QStringLiteral("tabs.sticky")).size() > 1);
+        QVERIFY(found(QStringLiteral("sticky")).size() > 1);
         QTest::keyClick(view, Qt::Key_Down);
         QTRY_VERIFY(results->hasActiveFocus());
         QTest::keyClick(view, Qt::Key_Down);
@@ -646,13 +646,13 @@ private slots:
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(reveal));
         QTRY_VERIFY(manager.behavior().revealDuringDrag);
         QTRY_VERIFY(delay->isEnabled());
-        auto* shrink = numberField(control("tabs.shrinkStickyTitleWidth"));
-        QVERIFY(shrink);
-        for (const auto sizing : {StickyTabSizing::Shrink, StickyTabSizing::Compact}) {
+        auto* sidebarWidth = numberField(control("tabs.maximumSidebarTitleWidth"));
+        QVERIFY(sidebarWidth);
+        for (const bool clip : {true, false}) {
             auto appearance = manager.tabAppearance();
-            appearance.stickySizing = sizing;
+            appearance.clipSidebarTitles = clip;
             QVERIFY(manager.setTabAppearance(appearance));
-            QTRY_COMPARE(shrink->isEnabled(), sizing == StickyTabSizing::Shrink);
+            QTRY_COMPARE(sidebarWidth->isEnabled(), clip);
         }
     }
 
@@ -665,16 +665,16 @@ private slots:
         SettingsFixture f;
         auto& manager = *f.manager;
         auto appearance = manager.tabAppearance();
-        appearance.clipTitles = true;
+        appearance.clipSidebarTitles = true;
         QVERIFY(manager.setTabAppearance(appearance));
         auto* page = f.open(); QVERIFY(page);
         auto* view = page->window();
-        auto* control = controlOf(page, QStringLiteral("tabs.maximumTitleWidth"));
+        auto* control = controlOf(page, QStringLiteral("tabs.maximumSidebarTitleWidth"));
         auto* field = control ? numberField(control) : nullptr;
         auto* search = namedItem(page, QStringLiteral("SettingsSearch"));
         QVERIFY(field && search);
-        const auto width = [&] { return manager.tabAppearance().maximumTitleWidth; };
-        const int other = manager.tabAppearance().maximumSidebarTitleWidth;
+        const auto width = [&] { return manager.tabAppearance().maximumSidebarTitleWidth; };
+        const int other = manager.tabAppearance().minimumTabWidth;
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(field));
         QTRY_VERIFY(field->hasActiveFocus());
         const auto query = search->property("text").toString();
@@ -693,7 +693,7 @@ private slots:
         QTest::keyClick(view, Qt::Key_Return);
         QTRY_VERIFY(input->property("text").toString() != QStringLiteral("1732"));
         QCOMPARE(width(), 1732);
-        QCOMPARE(manager.tabAppearance().maximumSidebarTitleWidth, other);
+        QCOMPARE(manager.tabAppearance().minimumTabWidth, other);
         QVERIFY(field->hasActiveFocus());
         QTest::keyClick(view, Qt::Key_Up);
         QTRY_COMPARE(width(), 1733);
@@ -710,36 +710,36 @@ private slots:
         QCOMPARE(search->property("text").toString(), query);
     }
 
-    // Typing, stepping or dragging a title width keeps the same page in its
-    // group, does not scroll it, and keeps its tab fully shown in a strip of
-    // many tabs whose widths change.
-    void titleWidthEditsKeepThePageAndItsPlace()
+    // Typing or stepping a tab width and dragging a title-width slider keep the
+    // same page in its group, do not scroll it, and keep its tab fully shown in
+    // a strip of many tabs whose widths change.
+    void tabWidthEditsKeepThePageAndItsPlace()
     {
         SettingsFixture f(QSize(900, 650), 30);
         auto& manager = *f.manager;
         auto appearance = manager.tabAppearance();
-        appearance.clipTitles = true;
+        appearance.clipSidebarTitles = true;
         QVERIFY(manager.setTabAppearance(appearance));
         QPointer<QQuickItem> page = f.open(); QVERIFY(page);
         auto* view = page->window();
         const auto tab = f.tab(page);
         auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
-        auto* control = controlOf(page, QStringLiteral("tabs.maximumTitleWidth"));
-        auto* field = control ? numberField(control) : nullptr;
-        QQuickItem* slider = nullptr;
-        if (control) for (auto* child : control->childItems()) if (child->property("visualPosition").isValid()) slider = child;
-        QVERIFY(field && slider);
+        auto* minControl = controlOf(page, QStringLiteral("tabs.minimumTabWidth"));
+        auto* minField = minControl ? numberField(minControl) : nullptr;
+        QVERIFY(minField);
         auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
         auto* content = rows->property("contentItem").value<QQuickItem*>();
-        rows->setProperty("contentY", control->mapToItem(content, QPointF()).y() - 30);
-        const qreal offset = rows->property("contentY").toReal();
+        rows->setProperty("contentY", minControl->mapToItem(content, QPointF()).y() - 30);
+        qreal offset = rows->property("contentY").toReal();
         QVERIFY(offset > 0 && offset < rows->property("contentHeight").toReal() - rows->height());
         const auto settingsShown = [&] {
+            quick::arrangeItems(view->contentItem());
             auto* group = dock->group(manager.model().groupForTab(tab));
-            if (!group || group->currentTab() != tab) return false;
-            const auto& strip = group->tabBar()->controller();
-            const auto shown = strip.tabRect(strip.currentIndex());
-            return !shown.isEmpty() && strip.scrollViewport().contains(shown);
+            if (!group || group->current() != tab) return false;
+            auto* item = test::tabItem(group, tab);
+            if (!item || !item->isVisible()) return false;
+            const QRect shown = QRectF(item->mapToGlobal(QPointF()), item->size()).toRect();
+            return group->barRectGlobal().adjusted(-1, -1, 1, 1).contains(shown);
         };
         QTRY_VERIFY(settingsShown());
         const auto unchanged = [&](const char* step) {
@@ -747,13 +747,20 @@ private slots:
             QVERIFY2(qFuzzyCompare(rows->property("contentY").toReal(), offset), step);
             QVERIFY2(settingsShown(), step);
         };
-        const auto width = [&] { return manager.tabAppearance().maximumTitleWidth; };
-        typeInto(view, field, QStringLiteral("300"));
-        QTRY_COMPARE(width(), 300);
+        typeInto(view, minField, QStringLiteral("240"));
+        QTRY_COMPARE(manager.tabAppearance().minimumTabWidth, 240);
         unchanged("typing");
         QTest::keyClick(view, Qt::Key_Up);
-        QTRY_COMPARE(width(), 301);
+        QTRY_COMPARE(manager.tabAppearance().minimumTabWidth, 241);
         unchanged("step");
+
+        auto* control = controlOf(page, QStringLiteral("tabs.maximumSidebarTitleWidth"));
+        auto* field = control ? numberField(control) : nullptr;
+        QQuickItem* slider = nullptr;
+        if (control) for (auto* child : control->childItems()) if (child->property("visualPosition").isValid()) slider = child;
+        QVERIFY(field && slider);
+        offset = rows->property("contentY").toReal();
+        const auto width = [&] { return manager.tabAppearance().maximumSidebarTitleWidth; };
         // The slider begins at its value, as far as it reaches.
         const QPoint start = slider->mapToScene(QPointF(slider->property("knobMiddle").toReal(), slider->height() / 2)).toPoint();
         QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, start);
@@ -826,7 +833,7 @@ private slots:
     {
         QTest::addColumn<QString>("setting"); QTest::addColumn<bool>("host");
         // One setting for each kind of control; they share the write itself.
-        for (const auto* id : {"window.revealDuringDrag", "window.newTabPosition", "window.revealDelayMs", "tabs.maximumTitleWidth"})
+        for (const auto* id : {"window.revealDuringDrag", "window.newTabPosition", "window.revealDelayMs", "tabs.maximumSidebarTitleWidth"})
             for (const bool host : {false, true})
                 QTest::addRow("%s-%s", id, host ? "host" : "tab") << QString::fromLatin1(id) << host;
     }
@@ -838,7 +845,7 @@ private slots:
         QFETCH(QString, setting); QFETCH(bool, host);
         SettingsFixture f;
         auto appearance = f.manager->tabAppearance();
-        appearance.clipTitles = true; // The width can be edited.
+        appearance.clipSidebarTitles = true; // The width can be edited.
         QVERIFY(f.manager->setTabAppearance(appearance));
         QPointer<QQuickItem> page = f.open(); QVERIFY(page);
         QPointer<QQuickWindow> view = page->window();
@@ -934,14 +941,14 @@ private slots:
         SettingsFixture f(QSize(780, 480));
         auto& manager = *f.manager;
         auto appearance = manager.tabAppearance();
-        appearance.clipTitles = true;
+        appearance.clipSidebarTitles = true;
         QVERIFY(manager.setTabAppearance(appearance));
         auto* page = f.open(); QVERIFY(page);
         auto* view = page->window();
         auto* model = pageModel(page);
         auto* rows = namedItem(page, QStringLiteral("SettingsRows"));
         const auto values = model->values();
-        for (const auto* id : {"tabs.rowExpansion", "window.revealDelayMs", "tabs.maximumTitleWidth", "window.revealDuringDrag"}) {
+        for (const auto* id : {"tabs.centralPlacement", "window.revealDelayMs", "tabs.maximumSidebarTitleWidth", "window.revealDuringDrag"}) {
             auto* control = controlOf(page, QLatin1String(id)); QVERIFY(control);
             // The control sits mid-page, so one notch either way keeps it under the pointer.
             auto* content = rows->property("contentItem").value<QQuickItem*>();

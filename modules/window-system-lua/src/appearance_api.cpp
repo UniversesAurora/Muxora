@@ -8,14 +8,11 @@ using namespace window_system;
 namespace {
 constexpr std::array appearanceBooleans{std::pair{"multiline", &TabAppearance::multiline},
                                         std::pair{"show_all_rows", &TabAppearance::showAllRows},
-                                        std::pair{"sticky_multiline", &TabAppearance::stickyMultiline},
-                                        std::pair{"sticky_show_all_rows", &TabAppearance::stickyShowAllRows},
                                         std::pair{"wheel_expand_rows", &TabAppearance::wheelExpandRows},
                                         std::pair{"show_tab_icons", &TabAppearance::showIcons},
                                         std::pair{"show_tab_numbers", &TabAppearance::showNumbers},
                                         std::pair{"show_sidebar_icons", &TabAppearance::showSidebarIcons},
                                         std::pair{"show_sidebar_numbers", &TabAppearance::showSidebarNumbers},
-                                        std::pair{"clip_tab_titles", &TabAppearance::clipTitles},
                                         std::pair{"clip_sidebar_titles", &TabAppearance::clipSidebarTitles},
                                         std::pair{"show_new_tab_button", &TabAppearance::showNewTabButton},
                                         std::pair{"sticky_tabs_on_separate_row", &TabAppearance::stickyTabsOnSeparateRow},
@@ -29,11 +26,9 @@ constexpr std::array themeColors{std::pair{"background", &Theme::background},
                                  std::pair{"mutedText", &Theme::mutedText},
                                  std::pair{"border", &Theme::border},
                                  std::pair{"accent", &Theme::accent},
-                                 std::pair{"accentHover", &Theme::accentHover},
                                  std::pair{"accentSoft", &Theme::accentSoft},
                                  std::pair{"buttonHover", &Theme::buttonHover},
                                  std::pair{"activeTab", &Theme::activeTab},
-                                 std::pair{"inactiveTab", &Theme::inactiveTab},
                                  std::pair{"edgeTabBackground", &Theme::edgeTabBackground},
                                  std::pair{"edgeTabHover", &Theme::edgeTabHover},
                                  std::pair{"edgeTabText", &Theme::edgeTabText},
@@ -42,21 +37,16 @@ constexpr std::array themeColors{std::pair{"background", &Theme::background},
                                  std::pair{"selection", &Theme::selection},
                                  std::pair{"selectionText", &Theme::selectionText},
                                  std::pair{"focus", &Theme::focus},
-                                 std::pair{"danger", &Theme::danger},
-                                 std::pair{"checkedIndicatorText", &Theme::checkedIndicatorText},
-                                 std::pair{"widgetShadow", &Theme::widgetShadow},
-                                 std::pair{"surfaceEdge", &Theme::surfaceEdge}};
+                                 std::pair{"danger", &Theme::danger}};
 struct Metric {
     const char *name;
     int ThemeMetrics::*field;
     int minimum;
     int maximum;
 };
-constexpr std::array metrics{Metric{"control_height", &ThemeMetrics::controlHeight, 8, 256},
-                             Metric{"header_height", &ThemeMetrics::headerHeight, 8, 256},
+constexpr std::array metrics{Metric{"header_height", &ThemeMetrics::headerHeight, 8, 256},
                              Metric{"status_height", &ThemeMetrics::statusHeight, 8, 256},
                              Metric{"edge_thickness", &ThemeMetrics::edgeThickness, 8, 256},
-                             Metric{"pane_header_height", &ThemeMetrics::paneHeaderHeight, 8, 256},
                              Metric{"splitter_width", &ThemeMetrics::splitterWidth, 1, 16},
                              Metric{"group_splitter_width", &ThemeMetrics::groupSplitterWidth, 1, 16},
                              Metric{"corner_radius", &ThemeMetrics::cornerRadius, 0, 32},
@@ -79,8 +69,7 @@ TabBarPlacement tabPlacement(const QVariant &value) {
         throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Tab position must be top, bottom, left or right").toUtf8().constData());
     return TabBarPlacement(index);
 }
-// Indexed by StickyTabSizing and StickyTabCloseGuard.
-const QStringList stickySizings{"normal", "compact", "shrink"};
+// Indexed by StickyTabCloseGuard.
 const QStringList stickyCloseGuards{"keyboard_and_mouse", "keyboard", "mouse", "never"};
 QVariantMap appearanceValue(const TabAppearance &value) {
     QVariantMap map;
@@ -90,10 +79,9 @@ QVariantMap appearanceValue(const TabAppearance &value) {
     map["pinned_tab_position"] = tabPlacements.value(int(value.pinnedPlacement));
     map["row_expansion"] = rowExpansions.value(int(value.rowExpansion));
     map["vertical_tab_width"] = value.verticalTabWidth;
-    map["maximum_tab_title_width"] = value.maximumTitleWidth;
+    map["minimum_tab_width"] = value.minimumTabWidth;
+    map["maximum_sticky_tab_width"] = value.maximumStickyTabWidth;
     map["maximum_sidebar_title_width"] = value.maximumSidebarTitleWidth;
-    map["sticky_tab_sizing"] = stickySizings.value(int(value.stickySizing));
-    map["shrink_sticky_title_width"] = value.shrinkStickyTitleWidth;
     map["prevent_sticky_close"] = stickyCloseGuards.value(int(value.preventStickyClose));
     QVariantList colors;
     for (const auto &preset : value.colors) {
@@ -112,8 +100,8 @@ QVariantMap appearanceValue(const TabAppearance &value) {
 // Those tabs.set_appearance takes beside the colors.
 QSet<QString> appearanceFields() {
     QSet<QString> names{"tab_position", "pinned_tab_position", "row_expansion", "vertical_tab_width",
-                        "maximum_tab_title_width", "maximum_sidebar_title_width",
-                        "sticky_tab_sizing", "shrink_sticky_title_width", "prevent_sticky_close"};
+                        "minimum_tab_width", "maximum_sticky_tab_width", "maximum_sidebar_title_width",
+                        "prevent_sticky_close"};
     for (const auto &[name, field] : appearanceBooleans)
         names.insert(name);
     return names;
@@ -135,20 +123,14 @@ void readAppearance(const QVariantMap &map, TabAppearance &value) {
     if (map.contains("vertical_tab_width"))
         value.verticalTabWidth = number(map["vertical_tab_width"], value.verticalTabWidth,
             minimumVerticalTabWidth, maximumVerticalTabWidth);
-    if (map.contains("maximum_tab_title_width"))
-        value.maximumTitleWidth = number(map["maximum_tab_title_width"], value.maximumTitleWidth,
-            minimumTabTitleWidth, maximumTabTitleWidth);
+    if (map.contains("minimum_tab_width"))
+        value.minimumTabWidth = number(map["minimum_tab_width"], value.minimumTabWidth,
+            minimumTabWidthLimit, maximumTabWidthLimit);
+    if (map.contains("maximum_sticky_tab_width"))
+        value.maximumStickyTabWidth = number(map["maximum_sticky_tab_width"], value.maximumStickyTabWidth,
+            minimumTabWidthLimit, maximumTabWidthLimit);
     if (map.contains("maximum_sidebar_title_width"))
         value.maximumSidebarTitleWidth = number(map["maximum_sidebar_title_width"], value.maximumSidebarTitleWidth,
-            minimumTabTitleWidth, maximumTabTitleWidth);
-    if (map.contains("sticky_tab_sizing")) {
-        const auto index = stickySizings.indexOf(text({map["sticky_tab_sizing"]}, 0));
-        if (index < 0)
-            throw std::runtime_error(QCoreApplication::translate("WindowSystem", "Sticky tab sizing must be normal, compact or shrink").toUtf8().constData());
-        value.stickySizing = StickyTabSizing(index);
-    }
-    if (map.contains("shrink_sticky_title_width"))
-        value.shrinkStickyTitleWidth = number(map["shrink_sticky_title_width"], value.shrinkStickyTitleWidth,
             minimumTabTitleWidth, maximumTabTitleWidth);
     if (map.contains("prevent_sticky_close")) {
         const auto index = stickyCloseGuards.indexOf(text({map["prevent_sticky_close"]}, 0));

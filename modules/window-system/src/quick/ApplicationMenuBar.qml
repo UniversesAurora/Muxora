@@ -89,6 +89,7 @@ Basic.MenuBar {
         implicitWidth: contentItem ? contentItem.implicitWidth : 0
         implicitHeight: contentItem ? contentItem.implicitHeight : 0
         width: entry && entry.visible ? implicitWidth : 0
+        height: control.height
         contentItem: entry ? entry.content : null
         background: Rectangle {
             color: button.down ? control.session.selection

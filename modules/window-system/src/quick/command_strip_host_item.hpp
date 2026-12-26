@@ -32,6 +32,10 @@ public:
     void setContent(QString id, QString title, QQuickItem* content, StripConstraints constraints,
                     StripSizing sizing = StripSizing::Content, std::function<QVector<MenuItemDescription>()> items = {},
                     bool options = false);
+    // Of content with several lines the height of the first, which the other
+    // strips in its row stay beside. It may show more of them than it asks
+    // room for.
+    void setLineHeight(const QString& id, int height);
     QQuickItem* bottomArea() const { return bottom_; }
     int minimumWidth() const { return minimumWidth_; }
     [[nodiscard]] QStringList excludedItems(const QString& id) const { return layout_.strips.value(id).excluded; }
@@ -53,6 +57,8 @@ public:
     [[nodiscard]] bool toolbarsLocked() const override { return layout_.locked; }
 protected:
     void geometryChange(const QRectF& now, const QRectF& previous) override;
+    // In the frame of the change, with everything that depends on it.
+    void updatePolish() override { relayout(); }
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseUngrabEvent() override;
@@ -63,7 +69,6 @@ private:
     void normalizeLayout(const QHash<QString, StripLayoutPreferences>& defaults);
     void syncViews(const QVector<CommandToolbarDescription>& descriptions, const Theme& theme, bool hideOptionsWhenLocked);
     void relayout();
-    void requestLayout();
     StripConstraints constraintsFor(const QString& id) const;
     [[nodiscard]] int rowOf(const QString& id) const;
     // The least stored width the layout file accepts for the strip.
@@ -108,6 +113,7 @@ private:
     const Content* content(const QString& id) const;
     void watchStrip(CommandStripItem* strip);
     QHash<QString, QPointer<CommandStripItem>> strips_;
+    QHash<QString, int> lineHeights_;
     QVector<Content> contents_;
     StripLayoutSnapshot layout_;
     QHash<QString, QString> titles_;
@@ -120,7 +126,6 @@ private:
     QQuickItem* bottom_;
     int minimumWidth_ = 0;
     bool arranging_ = false;
-    bool layoutPending_ = false;
 };
 
 } // namespace window_system::quick

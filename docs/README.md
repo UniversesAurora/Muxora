@@ -19,8 +19,7 @@
 | [工作区与导航](design/workspace-design.md) | 四边栏、中央标签组、标签内窗格 |
 | [浮动与完整窗口](design/floating-window-design.md) | 两种窗口、窗口族、整窗拖拽与合并 |
 | [窗口交互细则](design/window-interaction-design.md) | 拖拽、边栏、临时面板、工具条、全屏、缩放边框 |
-| [标签栏](design/tab-strip-design.md) | 外观、横竖排列、置顶、收起、拖动和动画 |
-| [表面与阴影](design/surface-elevation-design.md) | 卡片与活动标签接成一体、用阴影表示焦点 |
+| [标签栏](design/tab-strip-design.md) | 外观、横竖排列、多行、置顶、拖动和标签夹 |
 | [Quick 呈现](design/quick-rendering-design.md) | 场景图、帧驱动、资源预算 |
 | [界面设计规范](design/ui-design-system.md) | 尺寸、字体、交互规则和组件规格 |
 | [主题系统](design/theme-system-design.md) | 颜色注册表、主题定义和切换 |

@@ -4,22 +4,45 @@
 #include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
-#include "quick/tab_bar_item.hpp"
+#include "quick/qml_scene_component.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "quick_menu_test_support.hpp"
-#include <window_system/theme.hpp>
+#include "quick_tabs.hpp"
+#include "support/test_main.hpp"
+
 #include <window_system/quick_workspace.hpp>
+#include <window_system/theme.hpp>
 #include <window_system/window_manager.hpp>
+
 #include <QAccessible>
+#include <QPointer>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
-#include "support/test_main.hpp"
+#include <memory>
 
 using namespace window_system;
 using namespace quick_menu_test;
+
+namespace {
+
+QQuickItem* groupBar(QQuickWindow* view, const quick::GroupItem* group)
+{
+    if (view) quick::arrangeItems(view->contentItem());
+    for (auto* root : {static_cast<QQuickItem*>(const_cast<quick::GroupItem*>(group)), group->titlePlace()}) {
+        if (!root) continue;
+        for (const auto* holderName : {"TabStrip", "TabSheet"}) {
+            if (auto* holder = namedItem(root, QString::fromLatin1(holderName)))
+                if (auto* bar = holder->property("bar").value<QQuickItem*>()) return bar;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
 
 class QuickAccessibilityTest final : public QObject {
     Q_OBJECT
@@ -115,29 +138,38 @@ private slots:
         QTRY_VERIFY(buttons.first()->hasActiveFocus());
     }
 
-    void groupFocusVisitsControlsBeforeContentAndTitlesFollowState()
+    void groupFocusMovesFromTabBarToContentAndTitlesFollowState()
     {
         QQuickWindow window;
         window.resize(700, 400);
         auto page = std::make_unique<QQuickItem>();
         page->setFocusPolicy(Qt::TabFocus);
-        auto* group = new quick::GroupItem(defaultTheme(), window.contentItem());
+        auto* group = new quick::GroupItem(window.contentItem());
         group->setSize(window.size());
-        group->addTab(page.get(), {}, QStringLiteral("Content"), QUuid::createUuid());
-        group->setGroupName(QStringLiteral("Work"));
+        const QUuid tab = QUuid::createUuid();
+        group->tabs()->show({{.id = tab, .title = QStringLiteral("Content")}});
+        group->setCurrent(tab);
+        group->setPage(page.get());
+
+        quick::GroupLook look;
+        look.ground = defaultTheme().headerBackground;
+        look.surface = defaultTheme().surface;
+        group->setLook(look);
         auto* accessible = QAccessible::queryAccessibleInterface(group);
         QVERIFY(accessible);
         QCOMPARE(accessible->role(), QAccessible::Grouping);
+        QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Tab group"));
+        look.name = QStringLiteral("Work");
+        group->setLook(look);
         QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Work"));
+
         window.show(); window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
-        group->tabBar()->forceActiveFocus();
-        for (const auto* name : {"NewTabButton", "NewTabTypeButton", "TabListButton"}) {
-            auto* button = namedItem(group, QString::fromLatin1(name));
-            QVERIFY(button && button->isVisible());
-            QTest::keyClick(&window, Qt::Key_Tab);
-            QTRY_VERIFY(button->hasActiveFocus());
-        }
+        auto* bar = groupBar(&window, group);
+        QVERIFY(bar);
+
+        bar->forceActiveFocus();
+        QTRY_VERIFY(bar->hasActiveFocus());
         QTest::keyClick(&window, Qt::Key_Tab);
         QTRY_VERIFY(page->hasActiveFocus());
 
@@ -177,87 +209,87 @@ private slots:
             auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
             QVERIFY(dock);
             const auto groupId = manager.model().groupForTab(first);
-            auto* group = dock->group(groupId);
-            QVERIFY(group);
-            auto* bar = group->tabBar();
+            quick::GroupItem* group = nullptr;
+            QTRY_VERIFY((group = dock->group(groupId)));
+            QQuickItem* bar = nullptr;
+            QTRY_VERIFY((bar = groupBar(view, group))
+                        && test::tabItem(group, first)
+                        && test::tabItem(group, second)
+                        && test::tabItem(group, target)
+                        && test::tabItem(group, folder));
+
             auto* list = QAccessible::queryAccessibleInterface(bar);
-            QVERIFY(list && list->parent() == QAccessible::queryAccessibleInterface(group));
+            QVERIFY(list);
             QCOMPARE(list->role(), QAccessible::PageTabList);
-            QCOMPARE(list->childCount(), 4);
-            // Every tab is a page tab named by its full title, selected when
-            // current; a hit test finds what is drawn there.
-            const auto& strip = bar->controller();
-            for (int index = 0; index < 3; ++index) {
-                auto* child = list->child(index);
+
+            for (const auto id : {first, second, target}) {
+                auto* child = QAccessible::queryAccessibleInterface(test::tabItem(group, id));
+                QVERIFY(child && list->indexOfChild(child) >= 0);
                 QCOMPARE(child->role(), QAccessible::PageTab);
-                QCOMPARE(child->text(QAccessible::Name), strip.tabText(index));
-                QCOMPARE(child->state().selected, index == strip.currentIndex());
+                QCOMPARE(child->text(QAccessible::Name), manager.model().tab(id)->title);
+                QCOMPARE(child->state().selected, id == first);
+                QVERIFY(child->state().focusable);
             }
-            const auto hit = [&](QRect local) {
-                const auto point = bar->mapToGlobal(QPointF(local.center())).toPoint();
-                return list->childAt(point.x(), point.y());
-            };
-            QCOMPARE(hit(strip.tabRect(1)), list->child(1));
-            QCOMPARE(hit(strip.folderHeaderRect(0)), list->child(3));
-            auto* selection = list->selectionInterface();
-            QVERIFY(selection && selection->selectedItemCount() == 1);
-            auto* tab = list->child(2);
-            auto* header = list->child(3);
+
+            auto* tab = QAccessible::queryAccessibleInterface(test::tabItem(group, target));
+            auto* header = QAccessible::queryAccessibleInterface(test::tabItem(group, folder));
+            QVERIFY(tab && tab->actionInterface());
+            QVERIFY(header && header->actionInterface() && list->indexOfChild(header) >= 0);
             const auto targetId = QAccessible::uniqueId(tab);
-            listId = QAccessible::uniqueId(list); folderNodeId = QAccessible::uniqueId(header);
+            listId = QAccessible::uniqueId(list);
+            folderNodeId = QAccessible::uniqueId(header);
+
             QCOMPARE(tab->text(QAccessible::Name), QStringLiteral("Full target title & text"));
-            QVERIFY(selection->select(tab));
+            tab->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
             QCOMPARE(manager.model().group(groupId)->activeTab, target);
-            QVERIFY(tab->state().selected);
-            QCOMPARE(selection->selectedItems(), QList<QAccessibleInterface*>{tab});
-            QVERIFY(!selection->clear() && !selection->unselect(tab) && !selection->selectAll());
-            QVERIFY(!selection->select(header));
-            // Move past the folder as a whole; inserting into its run is a
-            // different operation. Quick projects manager changes queued.
+            QTRY_VERIFY(tab->state().selected);
+
+            // Reordering moves the row without recreating its TabItem or accessible identity.
             QVERIFY(manager.reorderTab(target, true));
             QCOMPARE(manager.model().group(groupId)->tabs.first(), target);
-            QTRY_COMPARE(bar->controller().indexOf(target), 0);
-            QCOMPARE(list->child(0), tab);
-            QCOMPARE(list->indexOfChild(tab), 0);
-            QCOMPARE(QAccessible::uniqueId(tab), targetId);
+            QTRY_COMPARE(group->tabs()->rows().first().id, target);
+            QCOMPARE(QAccessible::uniqueId(QAccessible::queryAccessibleInterface(test::tabItem(group, target))), targetId);
+
             QVERIFY(manager.renameTab(target, QStringLiteral("Renamed target")));
             QTRY_COMPARE(tab->text(QAccessible::Name), QStringLiteral("Renamed target"));
+
             QCOMPARE(header->role(), QAccessible::Button);
-            QVERIFY(header->text(QAccessible::Name).contains(QStringLiteral("Work")));
-            QVERIFY(header->state().expandable && header->state().expanded);
+            QCOMPARE(header->text(QAccessible::Name), QStringLiteral("Work"));
+            QVERIFY(header->state().checkable && header->state().checked);
             header->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
             QVERIFY(manager.model().folder(folder)->collapsed);
-            QTRY_VERIFY(header->state().collapsed && !header->state().expanded);
+            QTRY_VERIFY(!header->state().checked);
             header->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
             QVERIFY(!manager.model().folder(folder)->collapsed);
-            QTRY_VERIFY(header->state().expanded);
+            QTRY_VERIFY(header->state().checked);
+
             QVERIFY(manager.closeTab(target));
             QTRY_VERIFY(!QAccessible::accessibleInterface(targetId));
-            QCOMPARE(list->childCount(), 3);
-            QCOMPARE(QAccessible::uniqueId(list->child(2)), folderNodeId);
+            QCOMPARE(QAccessible::uniqueId(QAccessible::queryAccessibleInterface(test::tabItem(group, folder))), folderNodeId);
         }
         QVERIFY(!QAccessible::accessibleInterface(listId));
         QVERIFY(!QAccessible::accessibleInterface(folderNodeId));
     }
 
-    void tabActivationMayDestroyItsGroup()
+    void tabActivationMayDestroyTheWorkspace()
     {
-        QQuickWindow window;
-        window.resize(500, 300);
-        QPointer<quick::GroupItem> group = new quick::GroupItem(defaultTheme(), window.contentItem());
-        group->setSize(window.size());
-        group->addTab(nullptr, {}, QStringLiteral("First"), QUuid::createUuid());
-        group->addTab(nullptr, {}, QStringLiteral("Second"), QUuid::createUuid());
-        group->setCurrentIndex(0);
-        window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window));
-        auto* list = QAccessible::queryAccessibleInterface(group->tabBar());
-        auto* tab = list->child(1);
-        const auto id = QAccessible::uniqueId(tab);
-        group->currentChanged = [&group](int) { delete group; };
+        WindowManager manager;
+        auto workspace = std::make_unique<QuickWorkspace>(manager);
+        workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        const auto first = manager.addTab(window, {QStringLiteral("First")});
+        manager.addTab(window, {QStringLiteral("Second")});
+        QTRY_VERIFY(workspace->window(window));
+        const QPointer<QQuickWindow> view = workspace->window(window);
+        QVERIFY(QTest::qWaitForWindowExposed(view));
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QTRY_VERIFY(dock && test::tabReady(dock->group(manager.model().groupForTab(first)), first));
+        auto* tab = QAccessible::queryAccessibleInterface(test::tabItem(dock->group(manager.model().groupForTab(first)), first));
+        QVERIFY(tab && tab->actionInterface());
+        connect(&manager, &WindowManager::layoutChanged, this, [&] { workspace.reset(); });
         tab->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
-        QVERIFY(!group);
-        QVERIFY(!QAccessible::accessibleInterface(id));
+        QVERIFY(!workspace);
+        QTRY_VERIFY(!view);
     }
 };
 

@@ -28,6 +28,8 @@ public:
     void setContent(QQuickItem* content, StripConstraints constraints);
     void syncContent(const Theme& theme, const StripLayoutPreferences& preferences, bool hideEmptyOptions);
     void setLocked(bool locked);
+    // The content may lie over what is below the strip.
+    void setOverflowing(bool overflowing);
     int minimumWidth() const;
     [[nodiscard]] QStringList itemIds() const;
     std::function<void(const QString& command, const QVariantMap& arguments)> triggered;

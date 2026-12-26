@@ -169,7 +169,7 @@ Black 的内容区与最外层同为纯黑，层次只靠标题行、输入框�
 | 菜单 | `menubar.selectionBackground`、`menubar.selectionForeground`、`menu.background`、`menu.foreground`、`menu.selectionBackground`、`menu.selectionForeground`、`menu.separatorBackground`、`menu.border` |
 | 工具条 | `toolbar.hoverBackground`、`toolbar.activeBackground`、`toolbar.hoverOutline`、`muxora.toolbarStrip.background`、`muxora.toolbarStrip.handle`、`muxora.toolbarStrip.dropIndicator` |
 | 标签 | `editorGroupHeader.tabsBackground`、`editorGroupHeader.tabsBorder`、`tab.activeBackground`、`tab.activeForeground`、`tab.activeBorderTop`、`tab.inactiveBackground`、`tab.inactiveForeground`、`tab.hoverBackground`、`tab.hoverForeground`、`tab.unfocusedActiveBackground`、`tab.unfocusedActiveForeground`、`tab.border`、`tab.dragAndDropBorder`、`muxora.tab.scrollbar`、`muxora.tab.closeHoverBackground` |
-| 分组与分割 | `editorGroup.border`、`editorGroup.dropBackground`、`muxora.surface.edge`（表面轮廓影，见 [表面与阴影设计](surface-elevation-design.md#21-不同主题)）、`muxora.paneSplitter.background`、`muxora.groupSplitter.background` |
+| 分组与分割 | `editorGroup.border`、`editorGroup.dropBackground`、`muxora.paneSplitter.background`、`muxora.groupSplitter.background` |
 | 侧栏与收纳条 | `sideBar.background`、`sideBar.foreground`、`sideBar.border`、`sideBarSectionHeader.background`、`muxora.rail.background`、`muxora.rail.tabBackground`、`muxora.rail.tabForeground`、`muxora.rail.tabHoverBackground`、`muxora.rail.activeIndicator`、`muxora.peek.background`、`muxora.peek.border`、`muxora.peek.headerBackground` |
 | 窗格附加栏 | `muxora.paneBar.background`、`muxora.paneBar.foreground`、`muxora.paneBar.border` |
 | 状态栏 | `statusBar.background`、`statusBar.foreground`、`statusBar.border`、`statusBarItem.hoverBackground`、`statusBarItem.prominentBackground`、`statusBarItem.prominentForeground`、`statusBarItem.errorBackground`、`statusBarItem.warningBackground` |
@@ -198,18 +198,16 @@ Black 的内容区与最外层同为纯黑，层次只靠标题行、输入框�
 | `headerBackground` / `headerText` | `titleBar.activeBackground` / `titleBar.activeForeground` |
 | `text` / `mutedText` | `foreground` / `descriptionForeground` |
 | `border` | `widget.border` |
-| `widgetShadow` / `surfaceEdge` | `widget.shadow` / `muxora.surface.edge` |
-| `accent` / `accentHover` / `accentSoft` | `button.background` / `button.hoverBackground` / `muxora.accentSoft` |
+| `accent` / `accentSoft` | `button.background` / `muxora.accentSoft` |
 | `buttonHover` | `toolbar.hoverBackground` |
-| `activeTab` / `inactiveTab` | `tab.activeBackground` / `tab.inactiveBackground` |
+| `activeTab` | `tab.activeBackground` |
 | `edgeTabBackground` / `edgeTabHover` / `edgeTabText` | `muxora.rail.tabBackground` / `muxora.rail.tabHoverBackground` / `muxora.rail.tabForeground` |
 | `statusBackground` / `statusText` | `statusBar.background` / `statusBar.foreground` |
 | `selection` / `selectionText` | `list.activeSelectionBackground` / `list.activeSelectionForeground` |
 | `focus` | `focusBorder` |
 | `danger` | `errorForeground` |
-| `checkedIndicatorText` | `checkbox.foreground` |
 
-阴影倍率由 `surfaceShadowMultiplier` 提供，高对比绘制由 `highContrast` 明确指定，不按主题显示名称猜测。默认中性轮廓与倍率随表面深浅解析，宿主提供的自定义值保留；规则见 [表面与阴影设计](surface-elevation-design.md#21-不同主题)。
+高对比绘制由 `highContrast` 明确指定，不按主题显示名称猜测。
 
 `setTheme(const Theme&)` 继续可用：传入的字段转换为一组临时颜色覆盖。宿主若需要更多颜色，使用新的按 ID 查询接口。
 
@@ -217,7 +215,7 @@ Black 的内容区与最外层同为纯黑，层次只靠标题行、输入框�
 
 窗口前后台是独立的颜色状态，不等于控件是否有键盘焦点、是否选中或所在标签组是否活动。需要跟随窗口变化的颜色分别提供前台值和后台值，组件取值时只看所属顶层窗口的激活状态；同一窗口内切换标签组不改变这组颜色。
 
-当前控件通过 `style/window_state_color.hpp` 的 `WindowStateColor` 保存这一对颜色，也可以直接提供两种不同的值。`neutralInactive()` 为需要淡出主题色的部位生成中性灰后台值，保留明度和透明度。颜色在主题更新时计算，绘制时只选择已有值；控件响应 Qt 的激活状态事件重绘，不新增轮询或每次重新解析主题。首先用于竖向紧凑置顶标签的描边、悬停及按下填充、段间分隔线；其他控件需要时复用这一方式，不因此统一修改所有控件。原始彩色图标和用户为标签指定的颜色不作全局去色。
+颜色在主题更新时计算，绘制时只选择已有值，不新增轮询或每次重新解析主题。原始彩色图标和用户为标签指定的颜色不作全局去色。
 
 颜色注册表实施后，这些值改由组件对应的前后台颜色 ID 填入，保持状态与取值分离。
 

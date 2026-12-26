@@ -10,10 +10,9 @@
 #include "rail_button_item.hpp"
 #include "rail_item.hpp"
 #include "split_tree_item.hpp"
-#include "tab_drag.hpp"
-#include "tab_bar_item.hpp"
 #include "tab_content_item.hpp"
 #include "docking/dock_values.hpp"
+#include "style/tab_appearance_p.hpp"
 #include <ranges>
 #include <window_system/ui_scale.hpp>
 #include <window_system/window_manager.hpp>
@@ -25,18 +24,17 @@
 #include <QMetaProperty>
 #include <QMouseEvent>
 #include <QQuickWindow>
+#include <QScopeGuard>
 
 namespace window_system::quick {
 
 DockSurfaceItem::DockSurfaceItem(WindowManager& manager, ContentHost& host, ContentBars& bars, WindowId window, QQuickItem* parent)
     : QQuickItem(parent), manager_(manager), host_(host), bars_(bars), window_(window),
-      center_(new SplitTreeItem(this)), foreground_(new QQuickItem(this)), guides_(new DockGuideItem(this))
+      center_(new SplitTreeItem(this)), guides_(new DockGuideItem(this))
 {
-    foreground_->setZ(10);
     guides_->setZ(20);
     divider_ = std::max(1, manager.interfaceTheme().metrics.groupSplitterWidth);
-    center_->setDividerMetrics(divider_, TabMetrics{}.resizeBand);
-    connect(center_, &SplitTreeItem::dividerDragged, this, &DockSurfaceItem::setResizing);
+    center_->setDividerMetrics(divider_, dividerBand);
     connect(center_, &SplitTreeItem::ratioRequested, this, [this](QUuid node, double ratio) {
         for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
             if (pinned_[size_t(edge)].split == node) return resizePinned(edge, ratio);
@@ -48,11 +46,7 @@ void DockSurfaceItem::geometryChange(const QRectF& now, const QRectF& previous)
 {
     QQuickItem::geometryChange(now, previous);
     if (now.size() != previous.size()) layoutCenter();
-}
-
-void DockSurfaceItem::setResizing(bool resizing)
-{
-    for (const auto& view : std::as_const(groups_)) if (view) view->setResizing(resizing);
+    if (drag_) drag_->layoutMoved(window());
 }
 
 void DockSurfaceItem::layoutCenter()
@@ -81,13 +75,11 @@ void DockSurfaceItem::layoutCenter()
         rails_[size_t(Edge::Bottom)]->setSize(QSizeF(w, bottom));
     }
     inner_ = QRect(left, top, std::max(0, w - left - right), std::max(0, h - top - bottom));
-    const int margin = uiPixels(surfaceOuterMargin);
-    const QSize area(std::max(0, inner_.width() - 2 * margin), std::max(0, inner_.height() - 2 * margin));
+    const QSize area(std::max(0, inner_.width() - 2 * margin_), std::max(0, inner_.height() - 2 * margin_));
     center_->setTree(composedTree(area));
-    center_->setPosition(inner_.topLeft() + QPointF(margin, margin));
+    center_->setPosition(inner_.topLeft() + QPointF(margin_, margin_));
     center_->setSize(area);
     if (released_) return;
-    foreground_->setSize(size());
     guides_->setSize(size());
     placePeek();
 }
@@ -97,8 +89,7 @@ void DockSurfaceItem::setTheme(const Theme& theme)
     // Groups restyle in place; the rails rebuild at the new thickness, as
     // they do when their tabs change.
     divider_ = std::max(1, theme.metrics.groupSplitterWidth);
-    center_->setDividerMetrics(divider_, TabMetrics{}.resizeBand);
-    for (const auto& view : std::as_const(groups_)) if (view) view->setTheme(theme);
+    center_->setDividerMetrics(divider_, dividerBand);
     for (auto& tabs : railTabs_) tabs.clear();
     syncRails();
     layoutCenter();
@@ -126,7 +117,7 @@ void DockSurfaceItem::syncRails()
         if (rebuilt) {
             // Buttons keep no state worth carrying; the scroll position does.
             // Tabs added, closed or moved keep the offset; changed titles
-            // keep the anchor tab in place (tab strip design 3.1).
+            // keep the anchor tab in place.
             if (rail) { anchor = rail->scrollAnchor(); delete rail.data(); }
             const auto& before = railTabs_[size_t(edge)];
             if (anchor && !std::equal(tabs.cbegin(), tabs.cend(), before.cbegin(), before.cend(),
@@ -333,9 +324,9 @@ void DockSurfaceItem::resizePinned(Edge edge, double ratio)
     layoutCenter();
     const bool across = edge == Edge::Left || edge == Edge::Right;
     QVector<QPair<GroupId, int>> extents;
-    for (auto it = locations_.cbegin(); it != locations_.cend(); ++it) {
+    for (auto it = groups_.cbegin(); it != groups_.cend(); ++it) {
         const auto* record = manager_.model().group(it.key());
-        if (it.value() != GroupLocation::Pinned || !record || record->edge != edge) continue;
+        if (!record || record->location != GroupLocation::Pinned || record->edge != edge) continue;
         const auto rect = center_->leafRect(it.key());
         extents.append({it.key(), across ? rect.width() : rect.height()});
     }
@@ -367,44 +358,44 @@ TabContentItem* DockSurfaceItem::page(TabId tab)
 void DockSurfaceItem::releaseGroup(GroupId id)
 {
     if (const auto view = groups_.take(id)) {
-        view->changeTabs([&] { for (const auto tab : builtTabs_.value(id)) view->takePage(tab); });
+        view->setVisible(false);
+        view->setPage(nullptr);
+        view->setTitlePlace(nullptr);
         view->deleteLater();
     }
-    builtTabs_.remove(id);
-    locations_.remove(id);
 }
 
 PopupMenu* DockSurfaceItem::showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context,
-                               QPoint global, TabBarItem* strip, QQuickItem* editor)
+                               QPoint global, GroupItem* bar, QQuickItem* editor)
 {
-    auto* menu = createMenu(context, strip, editor);
+    auto* menu = createMenu(context, bar, editor);
     if (!menu->open(this, global, items)) { delete menu; return nullptr; }
     return menu;
 }
 
 PopupMenu* DockSurfaceItem::showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context,
-                               const QRect& trigger, TabBarItem* strip)
+                               const QRect& trigger, GroupItem* bar)
 {
-    auto* menu = createMenu(context, strip, nullptr);
+    auto* menu = createMenu(context, bar, nullptr);
     if (!menu->open(this, trigger, items)) { delete menu; return nullptr; }
     return menu;
 }
 
-PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, TabBarItem* strip, QQuickItem* editor)
+PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, GroupItem* bar, QQuickItem* editor)
 {
-    // Finish the previous hold before opening another menu on the same strip.
-    // Its later closed notification must not collapse the new menu's strip.
+    // The end of the one before must not fold up the bar of the new one.
     delete menu_.data();
     tabListGroup_ = GroupId();
     newTabMenuGroup_ = GroupId();
     auto* menu = new PopupMenu(manager_.interfaceTheme(), this);
     menu_ = menu;
     const QPointer<WindowManager> owner(&manager_);
-    const QPointer<TabBarItem> bar(strip);
     const QPointer<QQuickItem> edit(editor);
-    if (bar) bar->setPopupOpen(true);
     connect(menu, &PopupMenu::closed, menu, &QObject::deleteLater);
-    connect(menu, &QObject::destroyed, this, [bar] { if (bar) bar->setPopupOpen(false); });
+    if (bar) {
+        bar->setBusy(true);
+        connect(menu, &QObject::destroyed, bar, [bar] { bar->setBusy(false); });
+    }
     const auto tabAction = [owner, context](const MenuItemDescription& item, const QString& action) {
         if (!owner) return;
         const auto tab = item.arguments.value(QStringLiteral("tab")).toUuid();
@@ -435,26 +426,23 @@ PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, TabBarItem
 }
 
 void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, GroupId group, TabId tab,
-                                      QPoint global, TabBarItem* strip)
+                                      QPoint global, GroupItem* bar)
 {
     const auto* record = manager_.model().group(group);
-    if (!record || record->windowId != window_ || (!tab.isNull() && !record->tabs.contains(tab))) {
-        if (strip) strip->setPopupOpen(false);
-        return;
-    }
+    if (!record || record->windowId != window_ || (!tab.isNull() && !record->tabs.contains(tab))) return;
     auto captured = manager_.context(window_);
     captured.group = group; captured.tab = tab.isNull() ? record->activeTab : tab;
     const auto* target = manager_.model().tab(captured.tab);
     captured.pane = target ? target->activePane : PaneId{};
-    showContextMenu(surface, captured, global, strip);
+    showContextMenu(surface, captured, global, bar);
 }
 
 void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, const CommandContext& captured,
-                                      QPoint global, TabBarItem* strip, QQuickItem* source)
+                                      QPoint global, GroupItem* group, QQuickItem* source)
 {
     Q_ASSERT(captured.window == window_);
     const QPointer<DockSurfaceItem> self(this);
-    const QPointer<TabBarItem> bar(strip);
+    const QPointer<GroupItem> bar(group);
     const QPointer<WindowManager> owner(&manager_);
     const QPointer<QQuickItem> editor(surface == CommandMenuSurface::Pane ? textEditorFor(source) : nullptr);
     const auto valid = [owner, captured] {
@@ -478,11 +466,7 @@ void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, const CommandC
         return items;
     };
     const auto items = describe();
-    if (!self || !owner) return;
-    if (!valid()) {
-        if (bar) bar->setPopupOpen(false);
-        return;
-    }
+    if (!self || !owner || !valid()) return;
     auto* menu = showMenu(items, captured, global, bar, editor);
     if (!menu) return;
     menu->setRefreshHandler(describe);
@@ -500,158 +484,175 @@ void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, const CommandC
     }
 }
 
-GroupItem* DockSurfaceItem::ensureGroup(GroupId id, const GroupRecord& record)
+GroupItem* DockSurfaceItem::ensureGroup(GroupId id)
 {
-    if (locations_.value(id, record.location) != record.location) releaseGroup(id);
     if (auto existing = groups_.value(id)) return existing;
-    auto* view = new GroupItem(manager_.interfaceTheme(), center_);
-    view->setForegroundLayer(foreground_);
+    auto* view = new GroupItem(center_);
     groups_.insert(id, view);
-    locations_.insert(id, record.location);
-    if (record.location == GroupLocation::Pinned)
-        view->setPinnedActions([this, id] {
-            if (const auto* current = manager_.model().group(id)) manager_.pinTab(current->activeTab, false);
-        }, [this, edge = record.edge] { manager_.pinEdge(window_, edge, false); });
-    const auto tabAt = [view](int index) { return view->tabBar()->controller().tabData(index).toUuid(); };
-    view->pageRequested = [this](TabId tab) -> QQuickItem* { return page(tab); };
-    view->currentChanged = [this, tabAt](int index) {
-        if (syncing_ || index < 0) return;
-        manager_.activateTab(tabAt(index));
-    };
-    view->stripAction = [this, view, id, tabAt](const TabPointerDecision& decision) {
-        using Action = TabPointerDecision::Action;
-        const auto folderId = [view](int folder) {
-            const auto& folders = view->tabBar()->controller().folders();
-            return folder >= 0 && folder < folders.size() ? folders.at(folder).id : QUuid{};
-        };
-        switch (decision.action) {
-        case Action::CloseTab: manager_.closeTab(tabAt(decision.index)); break;
-        case Action::UnstickTab: manager_.setTabSticky(tabAt(decision.index), false); break;
-        case Action::ToggleFolder:
-            if (const auto* record = manager_.model().folder(folderId(decision.index))) {
-                auto changed = *record; changed.collapsed = !changed.collapsed;
-                manager_.updateTabFolder(changed);
-            }
-            break;
-        case Action::AddTabToFolder: manager_.requestNewTab(window_, id, {}, folderId(decision.index)); break;
-        case Action::DragTab: if (drag_) drag_->beginTab(window_, id, tabAt(decision.index), decision.start); break;
-        case Action::DragFolder: if (drag_) drag_->beginFolder(window_, id, folderId(decision.index), decision.start); break;
-        default: break;
-        }
-    };
-    view->newTabRequested = [this, id] { manager_.requestNewTab(window_, id); };
-    view->stripMenuRequested = [this, view, id, tabAt](int tab, int folder, QPoint global) {
-        if (folder >= 0) {
-            const auto& folders = view->tabBar()->controller().folders();
-            const auto tabs = manager_.model().folderTabs(folders.at(folder).id);
-            if (tabs.isEmpty()) { view->tabBar()->setPopupOpen(false); return; }
-            const auto* group = manager_.model().group(id);
-            const auto target = group && tabs.contains(group->activeTab) ? group->activeTab : tabs.value(0);
-            showContextMenu(CommandMenuSurface::TabFolder, id, target, global, view->tabBar());
-        } else showContextMenu(tab >= 0 ? CommandMenuSurface::Tab : CommandMenuSurface::Group,
-            id, tab >= 0 ? tabAt(tab) : TabId{}, global, view->tabBar());
-    };
-    view->groupMenuRequested = [this, id](QPoint global) { showContextMenu(CommandMenuSurface::Group, id, {}, global); };
-    view->newTabMenuRequested = [this, view, id](QRect trigger) {
-        if (menu_ && menu_->isOpen() && newTabMenuGroup_ == id) { menu_->dismiss(); return; }
-        const QPointer<DockSurfaceItem> self(this);
-        const QPointer<GroupItem> group(view);
-        const QPointer<TabBarItem> bar(view->tabBar());
-        const QPointer<WindowManager> owner(&manager_);
-        auto captured = manager_.context(window_); captured.group = id;
-        const auto describe = [owner, window = window_, id] {
-            return owner ? describeTabCreationMenu(owner, window, id) : QVector<MenuItemDescription>{};
-        };
-        const auto items = describe();
-        if (!self || !group || !owner) return;
-        auto* menu = showMenu(items, captured, trigger, bar);
-        if (!menu) return;
-        menu->setRefreshHandler(describe);
-        connect(owner, &WindowManager::commandsChanged, menu, &PopupMenu::requestRefresh);
-        connect(owner, &WindowManager::layoutChanged, menu, &PopupMenu::requestRefresh);
-        newTabMenuGroup_ = id;
-        group->setNewTabMenuOpen(true);
-        connect(menu, &PopupMenu::closed, group, [group] { group->setNewTabMenuOpen(false); });
-        connect(menu, &QObject::destroyed, group, [group] { group->setNewTabMenuOpen(false); });
-    };
-    view->tabListRequested = [this, view, id](QRect trigger) {
-        if (menu_ && menu_->isOpen() && tabListGroup_ == id) { menu_->dismiss(); return; }
-        auto captured = manager_.context(window_); captured.group = id;
-        auto* menu = showMenu(describeTabListMenu(&manager_, id), captured, trigger, view->tabBar());
-        if (!menu) return;
-        tabListGroup_ = id;
-        view->setTabListOpen(true);
-        connect(menu, &PopupMenu::closed, view, [view] { view->setTabListOpen(false); });
-        connect(menu, &QObject::destroyed, view, [view] { view->setTabListOpen(false); });
-    };
-    view->verticalStateChanged = [this, id](int width, bool iconsOnly) {
-        if (manager_.model().group(id)) manager_.setGroupTabStrip(id, width, iconsOnly);
-    };
-    view->isActiveGroup = [this, id] {
-        const auto* record = manager_.model().window(window_);
-        return record && record->activeGroup == id;
-    };
+    connect(view, &GroupItem::asked, this, [this, id](GroupItem::Ask what, QUuid item, QRect where) {
+        ++answering_;
+        const auto answered = qScopeGuard([this] { --answering_; });
+        answer(id, what, item, where);
+    });
+    connect(view, &GroupItem::dropped, this, [this, id](QUuid item, const TabSpot& spot) {
+        ++answering_;
+        const auto answered = qScopeGuard([this] { --answering_; });
+        if (manager_.model().folder(item))
+            manager_.moveTabFolderToGroup(item, id, indexOf(id, spot, manager_.model().folderTabs(item)));
+        else manager_.moveTab(item, id, Placement::Center, indexOf(id, spot, {item}), spot.pinned, spot.folder);
+        // It glides from the pointer to its place, not back first.
+        if (!released_) syncTabs(id);
+    });
+    // Its tabs are laid out later than the sync that shows them.
+    connect(view, &GroupItem::minimumChanged, &host_, &ContentHost::minimumChanged);
+    connect(view, &GroupItem::columnChanged, this, [this, id](int width, bool folded) { manager_.setGroupTabStrip(id, width, folded); });
     return view;
 }
 
-std::optional<TabVisualState> DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record)
+void DockSurfaceItem::answer(GroupId group, GroupItem::Ask what, QUuid item, QRect where)
 {
     const auto& model = manager_.model();
-    const auto shownTab = view.currentTab();
-    auto& strip = view.tabBar()->controller();
-    std::optional<TabViewportState> viewport;
-    std::optional<TabVisualState> previous;
-    // When tabs come, go or move between the sticky and regular runs, the strip plays the change from how it looked. A
-    // drag shows its own motion.
-    const bool built = builtTabs_.contains(record.id);
-    const int active = int(record.tabs.indexOf(record.activeTab));
-    if (built && (builtTabs_.value(record.id) != record.tabs || strip.stickyCount() != record.stickyTabs)
-        && !(drag_ && drag_->isActive()))
-        previous = strip.captureVisualState();
-    if (builtTabs_.value(record.id) != record.tabs) {
-        // Pages keep their identity; only the strip's entries are replaced,
-        // and the tabs keep their place on screen (tab strip design 3.5).
-        if (built) viewport = view.captureViewportState();
-        view.changeTabs([&] {
-            for (const auto tab : builtTabs_.value(record.id)) view.takePage(tab);
-            for (const auto tab : record.tabs) view.addTab(nullptr, {}, model.tab(tab)->title, tab);
-            // Otherwise the first tab would build and show its page.
-            strip.setCurrentIndex(active);
-        });
-        builtTabs_.insert(record.id, record.tabs);
-    }
-    view.tabBar()->edit([&] {
-        for (int index = 0; index < record.tabs.size(); ++index) {
-            const auto& tab = *model.tab(record.tabs.at(index));
-            strip.setTabText(index, tab.title);
-            strip.setTabToolTip(index, tab.title);
-            const bool icon = manager_.tabOptions(tab.id).showIcon;
-            if (icon == strip.tabIcon(index).isNull())
-                strip.setTabIcon(index, icon ? iconFor(QStringLiteral("window"), manager_.interfaceTheme()) : QIcon{});
-            strip.setTabMetadata(index, tab);
+    const auto* record = model.group(group);
+    if (!record) return; // Until the next sync.
+    const auto* folder = model.folder(item);
+    switch (what) {
+    case GroupItem::Choose: manager_.activateTab(item); break;
+    case GroupItem::MiddleClick:
+        if (model.isTabSticky(item) && guardsMiddleClick(manager_.tabAppearance().preventStickyClose)) break;
+        [[fallthrough]];
+    case GroupItem::Close: manager_.closeTab(item); break;
+    case GroupItem::Unpin: manager_.setTabSticky(item, false); break;
+    case GroupItem::FoldFolder:
+        if (folder) {
+            auto changed = *folder;
+            changed.collapsed = !changed.collapsed;
+            manager_.updateTabFolder(changed);
         }
-        strip.setFolders(stripFolders(model, record));
-    });
-    view.setAppearance(manager_.tabAppearance(), record.location == GroupLocation::Pinned);
-    view.setStickyCount(record.stickyTabs);
-    view.setGroupName(record.name);
-    view.setVerticalState(record.tabStripWidth, record.tabStripIconsOnly);
-    // Only a newly active tab is revealed; a rebuilt strip keeps its place.
-    if (active >= 0 && record.activeTab != shownTab) view.setCurrentIndex(active);
-    if (released_) return previous; // The new page's content may have resized.
-    if (viewport) view.restoreViewportState(*viewport);
-    if (auto* page = pages_.value(record.activeTab).data()) page->sync();
-    if (released_) return previous;
-    const auto* windowRecord = model.window(window_);
-    view.setGroupFocused(window() && window()->isActive() && windowRecord && windowRecord->activeGroup == record.id);
-    return previous;
+        break;
+    case GroupItem::NewInFolder: manager_.requestNewTab(window_, group, {}, item); break;
+    case GroupItem::Menu:
+        if (folder) {
+            const auto tabs = model.folderTabs(item);
+            showContextMenu(CommandMenuSurface::TabFolder, group, tabs.contains(record->activeTab) ? record->activeTab : tabs.value(0),
+                            where.topLeft(), groups_.value(group));
+        } else showContextMenu(item.isNull() ? CommandMenuSurface::Group : CommandMenuSurface::Tab, group, item, where.topLeft(), groups_.value(group));
+        break;
+    case GroupItem::NewTab: manager_.requestNewTab(window_, group); break;
+    case GroupItem::NewTabMenu: showNewTabMenu(group, where); break;
+    case GroupItem::TabList: showTabList(group, where); break;
+    case GroupItem::UnpinCurrent: manager_.pinTab(record->activeTab, false); break;
+    case GroupItem::UnpinAll: manager_.pinEdge(window_, record->edge, false); break;
+    case GroupItem::Detach:
+        if (!drag_) break;
+        if (folder) drag_->beginFolder(window_, group, item, where.topLeft());
+        else drag_->beginTab(window_, group, item, where.topLeft());
+        break;
+    }
+}
+
+void DockSurfaceItem::showNewTabMenu(GroupId id, QRect trigger)
+{
+    if (menu_ && menu_->isOpen() && newTabMenuGroup_ == id) return menu_->dismiss();
+    const QPointer<DockSurfaceItem> self(this);
+    const QPointer<WindowManager> owner(&manager_);
+    auto captured = manager_.context(window_);
+    captured.group = id;
+    const auto describe = [owner, window = window_, id] {
+        return owner ? describeTabCreationMenu(owner, window, id) : QVector<MenuItemDescription>{};
+    };
+    const auto items = describe();
+    if (!self || !owner) return;
+    auto* menu = showMenu(items, captured, trigger, groups_.value(id));
+    if (!menu) return;
+    menu->setRefreshHandler(describe);
+    connect(owner, &WindowManager::commandsChanged, menu, &PopupMenu::requestRefresh);
+    connect(owner, &WindowManager::layoutChanged, menu, &PopupMenu::requestRefresh);
+    newTabMenuGroup_ = id;
+}
+
+void DockSurfaceItem::showTabList(GroupId id, QRect trigger)
+{
+    if (menu_ && menu_->isOpen() && tabListGroup_ == id) return menu_->dismiss();
+    auto captured = manager_.context(window_);
+    captured.group = id;
+    if (showMenu(describeTabListMenu(&manager_, id), captured, trigger, groups_.value(id))) tabListGroup_ = id;
+}
+
+QColor DockSurfaceItem::tint(const QString& colorId) const
+{
+    const auto preset = manager_.tabColorPreset(colorId);
+    return preset ? preset->groupActive.line : QColor(Qt::transparent);
+}
+
+QList<TabRow> DockSurfaceItem::rowsOf(const GroupRecord& record) const
+{
+    const auto& model = manager_.model();
+    const auto appearance = manager_.tabAppearance();
+    const bool pinned = record.location == GroupLocation::Pinned;
+    QList<TabRow> rows;
+    FolderId within;
+    for (int index = 0; index < record.tabs.size(); ++index) {
+        const auto& tab = *model.tab(record.tabs.at(index));
+        const auto* folder = model.folder(tab.folder);
+        if (folder && folder->id != within)
+            rows.append({.id = folder->id, .head = true, .folder = folder->id, .tint = tint(folder->colorId), .title = folder->name,
+                         .symbol = folder->icon, .count = int(model.folderTabs(folder->id).size()), .folded = folder->collapsed});
+        within = tab.folder;
+        // Of a folded folder only the current tab is left.
+        if (folder && folder->collapsed && tab.id != record.activeTab) continue;
+        const bool numbered = pinned ? appearance.showSidebarNumbers : appearance.showNumbers;
+        const bool symbols = pinned ? appearance.showSidebarIcons : appearance.showIcons;
+        rows.append({.id = tab.id, .pinned = index < record.stickyTabs, .folder = tab.folder, .tint = tint(tab.colorId),
+                     .title = numbered ? QStringLiteral("%1  %2").arg(index + 1).arg(tab.title) : tab.title,
+                     .symbol = symbols ? manager_.tabSymbol(tab.id) : QString()});
+    }
+    return rows;
+}
+
+void DockSurfaceItem::syncTabs(GroupId group)
+{
+    const auto view = groups_.value(group);
+    const auto* record = manager_.model().group(group);
+    if (!view || !record) return;
+    view->tabs()->show(rowsOf(*record));
+    view->setCurrent(record->activeTab);
+}
+
+void DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record, bool barShown)
+{
+    const auto appearance = manager_.tabAppearance();
+    const auto theme = manager_.interfaceTheme();
+    const bool pinned = record.location == GroupLocation::Pinned;
+    const auto placement = pinned ? appearance.pinnedPlacement : appearance.centralPlacement;
+    const auto* window = manager_.model().window(window_);
+    GroupLook look;
+    look.shown = barShown;
+    look.upright = placement == TabBarPlacement::Left || placement == TabBarPlacement::Right;
+    look.atEnd = placement == TabBarPlacement::Right || placement == TabBarPlacement::Bottom;
+    look.rows = appearance.multiline;
+    look.allRows = appearance.showAllRows;
+    look.overContent = appearance.rowExpansion == TabRowExpansion::Overlay;
+    look.wheelOpens = appearance.wheelExpandRows;
+    look.pinnedApart = appearance.stickyTabsOnSeparateRow;
+    look.plus = appearance.showNewTabButton;
+    look.panel = pinned;
+    look.strong = this->window() && this->window()->isActive() && window && window->activeGroup == record.id;
+    look.folded = record.tabStripIconsOnly;
+    look.leastWidth = appearance.minimumTabWidth;
+    look.greatestPinnedWidth = appearance.maximumStickyTabWidth;
+    look.columnWidth = record.tabStripWidth ? record.tabStripWidth : appearance.verticalTabWidth;
+    if (appearance.showGroupNames) look.name = record.name;
+    look.ground = theme.headerBackground;
+    look.surface = theme.surface;
+    view.setLook(look);
+    syncTabs(record.id);
+    view.setPage(page(record.activeTab));
 }
 
 void DockSurfaceItem::sync()
 {
     const auto* record = manager_.model().window(window_);
     if (!record) return;
-    syncing_ = true;
     const auto& model = manager_.model();
     central_ = record->central;
     for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom}) {
@@ -667,17 +668,25 @@ void DockSurfaceItem::sync()
     const bool centralStrips = state.effective.tabBars && !manager_.singleTabHidesTabBar(window_);
     QHash<QUuid, QPointer<QQuickItem>> leaves;
     QHash<QUuid, QSize> minima;
-    QHash<GroupId, TabVisualState> transitions;
     for (const auto& group : model.groups()) {
         if (group.windowId != window_) continue;
         if (focusGroup_.isNull() ? group.location == GroupLocation::AutoHide : group.id != focusGroup_) continue;
-        auto* view = ensureGroup(group.id, group);
-        if (auto previous = syncGroup(*view, group)) transitions.insert(group.id, std::move(*previous));
+        auto* view = ensureGroup(group.id);
+        syncGroup(*view, group, !state.zen && (group.location != GroupLocation::Central || centralStrips));
         if (released_) return;
-        view->setTabBarVisible(!state.zen && (group.location != GroupLocation::Central || centralStrips));
         leaves.insert(group.id, view);
-        if (auto* page = pages_.value(group.activeTab).data()) view->setContentMinimum(page->minimumSize());
-        minima.insert(group.id, view->minimumSize());
+    }
+    // A bar alone in the window takes the place of its title, and one beside
+    // the page needs no frame around that.
+    auto* alone = leaves.size() == 1 ? groups_.value(leaves.cbegin().key()).data() : nullptr;
+    titleTaken_ = titlePlace_ && alone && alone->look().shown && !alone->look().upright && !alone->look().atEnd;
+    margin_ = alone && (alone->look().upright || !alone->look().shown) ? 0 : uiPixels(groupMargin);
+    for (auto it = leaves.cbegin(); it != leaves.cend(); ++it) {
+        auto* view = groups_.value(it.key()).data();
+        view->setTitlePlace(titleTaken_ ? titlePlace_.data() : nullptr);
+        view->setMargins(QMargins(margin_, titleTaken_ ? 0 : margin_, margin_, margin_));
+        const auto* page = pages_.value(model.group(it.key())->activeTab).data();
+        minima.insert(it.key(), view->minimumSize(page ? page->minimumSize() : QSize{}));
     }
     for (const auto id : groups_.keys())
         if (!leaves.contains(id)) releaseGroup(id);
@@ -701,10 +710,6 @@ void DockSurfaceItem::sync()
     }
     center_->setLeaves(leaves, minima);
     layoutCenter();
-    if (released_) return;
-    for (auto it = transitions.begin(); it != transitions.end(); ++it) if (auto* view = groups_.value(it.key()).data())
-        view->tabBar()->edit([&] { view->tabBar()->controller().transitionFrom(std::move(it.value())); });
-    syncing_ = false;
 }
 
 void DockSurfaceItem::release()
@@ -727,7 +732,7 @@ QHash<GroupId, QRect> DockSurfaceItem::groupRects() const
 QRect DockSurfaceItem::groupContentRect(GroupId group) const
 {
     const auto view = groups_.value(group);
-    return view ? view->contentRectGlobal() : QRect{};
+    return view ? view->pageRectGlobal() : QRect{};
 }
 
 QRect DockSurfaceItem::centralRectGlobal() const
@@ -740,7 +745,11 @@ QHash<GroupId, QRect> DockSurfaceItem::tabBarRects() const
     QHash<GroupId, QRect> result;
     for (auto it = groups_.cbegin(); it != groups_.cend(); ++it)
         if (it.value() && it.value()->isVisible())
-            if (const auto strip = it.value()->stripRectGlobal(); !strip.isEmpty()) result.insert(it.key(), strip);
+            if (const auto bar = it.value()->barRectGlobal(); !bar.isEmpty()) {
+                // What is in it already does not fall out at once.
+                const int hold = it.key() == guestGroup_ ? uiPixels(15) : 0;
+                result.insert(it.key(), bar.adjusted(-hold, -hold, hold, hold));
+            }
     return result;
 }
 
@@ -749,17 +758,12 @@ QVector<DockStrip> DockSurfaceItem::dockStrips() const
     QVector<DockStrip> result;
     for (const auto& view : groups_)
         if (view && view->isVisible())
-            if (const auto panel = view->stripPanelRectGlobal(); !panel.isEmpty()) result.append({panel, view->stripEdge()});
+            if (const auto bar = view->barRectGlobal(); !bar.isEmpty()) {
+                const auto& look = view->look();
+                result.append({bar, look.upright ? look.atEnd ? Edge::Right : Edge::Left : look.atEnd ? Edge::Bottom : Edge::Top});
+            }
     return result;
 }
-
-int DockSurfaceItem::tabInsertionIndex(GroupId group, QPoint global, TabLayoutInput::Carried carried) const
-{
-    const auto view = groups_.value(group);
-    return view ? view->insertionIndex(global, carried) : -1;
-}
-
-std::optional<bool> DockSurfaceItem::tabInsertionRow(GroupId, QPoint) const { return std::nullopt; }
 
 QHash<Edge, QRect> DockSurfaceItem::edgeBarRects() const
 {
@@ -785,89 +789,34 @@ QRect DockSurfaceItem::edgeTabInsertionRect(Edge edge, int) const
     return gap.isEmpty() ? edgeBarRects().value(edge) : gap;
 }
 
-void DockSurfaceItem::setDraggedTab(TabId tab)
+void DockSurfaceItem::showGuest(GroupId group, const TabRow& guest, QPoint global)
 {
-    for (const auto& view : groups_) if (view) view->setDraggedTab(tab);
+    if (guestGroup_ != group)
+        if (const auto previous = groups_.value(std::exchange(guestGroup_, group))) previous->dismissGuest();
+    if (const auto view = groups_.value(group)) view->carryGuest(guest, global);
 }
 
-void DockSurfaceItem::setDraggedFolder(FolderId folder)
+TabSpot DockSurfaceItem::dropGuest(QUuid now)
 {
-    for (const auto& view : groups_) if (view) view->setDraggedFolder(folder);
+    const auto view = groups_.value(std::exchange(guestGroup_, {}));
+    Q_ASSERT(view);
+    return view->dropGuest(now);
 }
 
-void DockSurfaceItem::showInsertion(GroupId group, int index, const QVector<CarriedLabel>& carried, bool carriedSticky,
-                                    TabLayoutInput::Carried kind)
+int DockSurfaceItem::indexOf(GroupId id, const TabSpot& spot, const QVector<TabId>& moving) const
 {
-    if (insertionGroup_ != group)
-        if (const auto previous = groups_.value(std::exchange(insertionGroup_, group))) previous->setInsertionPreview(-1, {}, false, kind);
-    if (const auto view = groups_.value(group)) view->setInsertionPreview(index, carried, carriedSticky, kind);
+    const auto& model = manager_.model();
+    const auto& group = *model.group(id);
+    int index = 0;
+    for (const auto tab : group.tabs) {
+        if (tab == spot.before || (!spot.before.isNull() && model.tab(tab)->folder == spot.before)) return index;
+        if (!moving.contains(tab)) ++index;
+    }
+    return index;
 }
 
 void DockSurfaceItem::showGuides(const DropTarget& target, int count, bool whole) { guides_->setTarget(target, count, whole); }
 void DockSurfaceItem::clearGuides() { guides_->clear(); }
-
-void DockSurfaceItem::setDragPresentation(bool compact)
-{
-    for (const auto& view : groups_) if (view) view->setDragPresentation(compact);
-    if (std::exchange(dragPresentation_, compact) == compact) return;
-    if (const auto changed = dragPresentationChanged) changed();
-}
-
-bool DockSurfaceItem::setDragTabStyle(const DockSurfaceItem& target, GroupId group, bool sticky)
-{
-    const auto* view = target.groups_.value(group).data();
-    if (!view) return false;
-    bool changed = false;
-    for (const auto& carried : groups_) if (carried) changed = carried->setDragTabStyle(*view, sticky) || changed;
-    return changed;
-}
-
-// Every visible strip's tabs, in this item's coordinates, with the first strip's anchor and current tab.
-TabDragVisual DockSurfaceItem::dragLabelVisual() const
-{
-    TabDragVisual visual;
-    QRect bounds;
-    QPoint anchor;
-    for (const auto& view : groups_) if (view && view->isVisible()) {
-        const auto rect = view->carrierBounds();
-        if (rect.isEmpty()) continue;
-        const auto offset = view->mapToItem(this, QPointF()).toPoint();
-        if (visual.pieces.isEmpty()) anchor = offset + view->carrierAnchor();
-        bounds |= rect.translated(offset);
-        visual.pieces.append(view->carrierPiece(offset));
-        if (visual.identity.isNull() && !view->currentTab().isNull()) {
-            visual.active = view->currentTabRect().translated(offset);
-            visual.identity = view->currentTab();
-        }
-    }
-    if (visual.empty()) return visual;
-    for (auto& piece : visual.pieces) piece.offset -= bounds.topLeft();
-    visual.size = bounds.size();
-    visual.anchor = anchor - bounds.topLeft();
-    visual.active.translate(-bounds.topLeft());
-    return visual;
-}
-
-LabelPositions DockSurfaceItem::carrierDropPositions() const
-{
-    QRect bounds;
-    for (const auto& view : groups_) if (view && view->isVisible())
-        bounds |= view->carrierBounds().translated(view->mapToItem(this, QPointF()).toPoint());
-    LabelPositions positions;
-    for (const auto& view : groups_) if (view && view->isVisible() && !view->carrierBounds().isEmpty()) {
-        const auto offset = view->mapToItem(this, QPointF()).toPoint() - bounds.topLeft();
-        const auto rects = view->carrierTabRects();
-        for (auto it = rects.cbegin(); it != rects.cend(); ++it) positions.insert(it.key(), it.value().translated(offset));
-    }
-    return positions;
-}
-
-void DockSurfaceItem::showIncoming(GroupId group, const TabDragVisual& visual, QPoint global)
-{
-    if (incomingGroup_ != group)
-        if (const auto previous = groups_.value(std::exchange(incomingGroup_, group))) previous->setIncomingVisual({}, {});
-    if (const auto view = groups_.value(group)) view->setIncomingVisual(visual, global);
-}
 
 QImage DockSurfaceItem::activeContentPicture() const
 {
@@ -885,8 +834,8 @@ void DockSurfaceItem::takeActiveContentPicture(std::function<void(QImage)> taken
 void DockSurfaceItem::showContentPreview(GroupId group, const QImage& picture)
 {
     if (previewGroup_ != group)
-        if (const auto previous = groups_.value(std::exchange(previewGroup_, group))) previous->setContentPreview({});
-    if (const auto view = groups_.value(group)) view->setContentPreview(picture);
+        if (const auto previous = groups_.value(std::exchange(previewGroup_, group))) previous->setPagePreview({});
+    if (const auto view = groups_.value(group)) view->setPagePreview(picture);
 }
 
 void DockSurfaceItem::showRailInsertion(std::optional<Edge> edge, int index, int extent)
@@ -914,7 +863,7 @@ int DockSurfaceItem::railExtent(Edge edge, const QVector<TabId>& tabs) const
     return extent;
 }
 
-// The carrier over a rail (tab strip design 6.7), painted by the target as the strips paint theirs: the buttons the tabs would get
+// The carrier over a rail, painted by the target: the buttons the tabs would get
 // there, numbered as railExtent() measures them, the first one centered on
 // the pointer.
 void DockSurfaceItem::showRailCarrier(std::optional<Edge> edge, const QVector<TabId>& tabs, QPoint global)
@@ -963,36 +912,23 @@ QRect DockSurfaceItem::railInsertionRectGlobal(Edge edge) const
 
 void DockSurfaceItem::clearDragPresentation()
 {
-    showInsertion({}, -1, {}, false, TabLayoutInput::Carried::Tab);
-    showIncoming({}, {}, {});
+    showGuest({}, {}, {});
     showContentPreview({}, {});
     showRailInsertion({}, -1, 0);
     showRailCarrier({}, {}, {});
     for (const auto& rail : rails_) if (rail) rail->setDraggedTab({});
     clearGuides();
-    for (const auto& view : groups_) if (view) {
-        view->clearLiftedTab();
-        view->setDraggedTab({});
-        view->setDraggedFolder({});
-    }
 }
 
 void DockSurfaceItem::setDragHover(QPoint global)
 {
-    for (const auto& view : groups_) if (view) view->setDragHover(global);
     for (const auto& rail : rails_) if (rail) rail->setDragHover(global);
-}
-
-void DockSurfaceItem::clearDragHover(QPoint global)
-{
-    for (const auto& view : groups_) if (view) view->clearDragHover(global);
-    for (const auto& rail : rails_) if (rail) rail->setDragHover(QPoint(-100000, -100000));
 }
 
 bool DockSurfaceItem::scrollStripAt(QPoint global, QPoint delta, bool smooth)
 {
     for (const auto& view : groups_)
-        if (view && view->isVisible() && view->scrollStripAt(global, delta, smooth)) return true;
+        if (view && view->isVisible() && view->scrollBar(global, -(delta.y() ? delta.y() : delta.x()), smooth)) return true;
     for (const auto& rail : rails_)
         if (rail && rail->isVisible() && rail->viewportRectGlobal().contains(global)) {
             rail->scrollByWheel(delta, smooth);
@@ -1009,13 +945,12 @@ QRect DockSurfaceItem::groupRect(GroupId id) const { return center_->leafRect(id
 
 QSize DockSurfaceItem::minimumSize() const
 {
-    const int margin = uiPixels(surfaceOuterMargin);
     const auto thickness = [this](Edge edge) {
         const auto& rail = rails_[size_t(edge)];
         return rail && rail->isVisible() ? rail->thickness() : 0;
     };
-    return center_->minimumSize() + QSize(2 * margin + thickness(Edge::Left) + thickness(Edge::Right),
-                                          2 * margin + thickness(Edge::Top) + thickness(Edge::Bottom));
+    return center_->minimumSize() + QSize(2 * margin_ + thickness(Edge::Left) + thickness(Edge::Right),
+                                          2 * margin_ + thickness(Edge::Top) + thickness(Edge::Bottom));
 }
 
 } // namespace window_system::quick

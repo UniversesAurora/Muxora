@@ -7,6 +7,7 @@
 #include "translation_checks.hpp"
 #include "commands/menu_definition.hpp"
 #include "commands/menu_description.hpp"
+#include "commands/tab_presentation_commands.hpp"
 #include <window_system/window_manager.hpp>
 #include <QHash>
 #include <QSet>
@@ -48,6 +49,7 @@ void walk(const QVector<MenuItemDescription>& items, QHash<QString, int>& occurr
         if (!item.commandId.isEmpty() && item.kind != MenuItemDescription::Kind::TabColor
             && item.kind != MenuItemDescription::Kind::Window)
             ++occurrences[item.commandId];
+        if (item.kind == MenuItemDescription::Kind::Submenu && !item.commandId.isEmpty()) continue;
         walk(item.children, occurrences);
     }
 }
@@ -100,6 +102,8 @@ private slots:
     void tabAppearanceTogglesAreClassifiedAndChecked();
     void tabBarMenusOfferTheirOwnKindOfBar_data();
     void tabBarMenusOfferTheirOwnKindOfBar();
+    void tabFolderMenuOffersIconChoicesAndUpdatesSelection();
+    void tabListMenuUsesContentSymbolsAndRespectsIconVisibility();
 };
 
 void MenuDescriptionsTest::applicationTreeUsesSemanticGroupsAndCoversEveryCommand()
@@ -421,7 +425,8 @@ void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked_data()
     QTest::addColumn<bool>("floating"); QTest::addColumn<QString>("id");
     QTest::newRow("floating") << true << QStringLiteral("presentation.toggleIcons");
     for (const auto* id : {"presentation.toggleIcons", "presentation.toggleNewTabButton", "presentation.toggleNumbers",
-                           "presentation.toggleTitleClipping", "presentation.toggleSidebarTitleClipping", "presentation.toggleMultiline", "presentation.toggleWheelExpandRows"})
+                           "presentation.toggleSidebarTitleClipping", "presentation.toggleMultiline", "presentation.toggleAllRows",
+                           "presentation.toggleWheelExpandRows"})
         QTest::newRow(id) << false << QString::fromLatin1(id);
 }
 
@@ -432,8 +437,13 @@ void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked()
 {
     QFETCH(bool, floating); QFETCH(QString, id);
     WindowManager manager;
-    if (id == "presentation.toggleWheelExpandRows") {
-        auto appearance = manager.tabAppearance(); appearance.multiline = true; appearance.stickyMultiline = true; appearance.showAllRows = false; appearance.stickyShowAllRows = false; appearance.rowExpansion = TabRowExpansion::Push;
+    if (id == "presentation.toggleAllRows" || id == "presentation.toggleWheelExpandRows") {
+        auto appearance = manager.tabAppearance();
+        appearance.multiline = true;
+        if (id == "presentation.toggleWheelExpandRows") {
+            appearance.showAllRows = false;
+            appearance.rowExpansion = TabRowExpansion::Push;
+        }
         QVERIFY(manager.setTabAppearance(appearance));
     }
     const auto owner = manager.createWindow();
@@ -444,8 +454,7 @@ void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked()
     const auto* menu = menuAt(tree, {"view", sidebar ? "sidebarAppearance" : "tabBar"}); QVERIFY(menu);
     const QStringList expected = sidebar ? QStringList{"presentation.toggleSidebarIcons", "presentation.toggleSidebarNumbers", "presentation.toggleSidebarTitleClipping"}
         : QStringList{"presentation.toggleIcons", "presentation.toggleNewTabButton", "presentation.toggleNumbers",
-            "presentation.toggleTitleClipping", "presentation.toggleMultiline", "presentation.toggleAllRows",
-            "presentation.toggleStickyMultiline", "presentation.toggleStickyAllRows", "presentation.toggleWheelExpandRows"};
+            "presentation.toggleMultiline", "presentation.toggleAllRows", "presentation.toggleWheelExpandRows"};
     QCOMPARE(ids(menu->children), expected);
     QHash<QString, int> occurrences; walk(tree, occurrences);
     for (const auto& command : expected) {
@@ -462,9 +471,9 @@ void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked()
         if (id == "presentation.toggleIcons") return appearance.showIcons;
         if (id == "presentation.toggleNewTabButton") return appearance.showNewTabButton;
         if (id == "presentation.toggleNumbers") return appearance.showNumbers;
-        if (id == "presentation.toggleTitleClipping") return appearance.clipTitles;
         if (id == "presentation.toggleSidebarTitleClipping") return appearance.clipSidebarTitles;
         if (id == "presentation.toggleMultiline") return appearance.multiline;
+        if (id == "presentation.toggleAllRows") return appearance.showAllRows;
         return appearance.wheelExpandRows;
     };
     const bool initial = value(manager.tabAppearance());
@@ -540,6 +549,81 @@ void MenuDescriptionsTest::tabBarMenusOfferTheirOwnKindOfBar()
     QCOMPARE(pinned ? manager.tabAppearance().pinnedPlacement : manager.tabAppearance().centralPlacement, TabBarPlacement::Bottom);
     QCOMPARE(pinned ? manager.tabAppearance().centralPlacement : manager.tabAppearance().pinnedPlacement, TabBarPlacement::Top);
     QCOMPARE(manager.model().groupForTab(tab), group); QVERIFY(manager.model().validate().ok);
+}
+
+void MenuDescriptionsTest::tabFolderMenuOffersIconChoicesAndUpdatesSelection()
+{
+    WindowManager manager;
+    const auto window = manager.createWindow();
+    const auto first = manager.addTab(window, TabOptions{"First", "label", {}});
+    const auto second = manager.addTab(window, TabOptions{"Second", "label", {}});
+    const auto folder = manager.createTabFolder({first, second}, QStringLiteral("Work"), QStringLiteral("blue"));
+    QVERIFY(!folder.isNull());
+    QVERIFY(manager.activateTab(first));
+
+    const auto captured = manager.context(window);
+    const auto menu = describeContextMenu(CommandMenuSurface::TabFolder, &manager, captured);
+    QHash<QString, int> occurrences;
+    walk(menu, occurrences);
+    const auto declarations = declaredMenuCommands(CommandMenuSurface::TabFolder);
+    QCOMPARE(QSet<QString>(declarations.cbegin(), declarations.cend()).size(), declarations.size());
+    for (const auto& id : declarations) {
+        QVERIFY2(manager.commands().find(id), qPrintable(id));
+        QCOMPARE(occurrences.value(id), 1);
+    }
+    verifySeparators(menu);
+
+    const auto* iconMenu = itemWithId(menu, QStringLiteral("tabFolder.setIcon"));
+    QVERIFY(iconMenu);
+    QCOMPARE(iconMenu->kind, MenuItemDescription::Kind::Submenu);
+    QCOMPARE(iconMenu->menuId, QStringLiteral("FolderIconChoices"));
+    const auto icons = tabFolderIcons();
+    QCOMPARE(iconMenu->children.size(), icons.size());
+    for (int index = 0; index < icons.size(); ++index) {
+        const auto& choice = iconMenu->children.at(index);
+        QCOMPARE(choice.commandId, QStringLiteral("tabFolder.setIcon"));
+        QCOMPARE(choice.arguments.value(QStringLiteral("icon")).toString(), icons.at(index).first);
+        QCOMPARE(choice.iconName, icons.at(index).first);
+        QCOMPARE(choice.action.title, icons.at(index).second);
+        QVERIFY(choice.action.checkable);
+        QCOMPARE(choice.action.checked, std::optional<bool>(icons.at(index).first.isEmpty()));
+    }
+
+    const auto* star = itemWithId(iconMenu->children, QStringLiteral("star"));
+    QVERIFY(star);
+    auto chosen = captured;
+    chosen.args = star->arguments;
+    QVERIFY(manager.executeInContext(star->commandId, chosen));
+    QCOMPARE(manager.model().folder(folder)->icon, QStringLiteral("star"));
+
+    const auto refreshed = describeContextMenu(CommandMenuSurface::TabFolder, &manager, captured);
+    const auto* refreshedIcons = itemWithId(refreshed, QStringLiteral("tabFolder.setIcon"));
+    QVERIFY(refreshedIcons);
+    QCOMPARE(itemWithId(refreshedIcons->children, QStringLiteral("default"))->action.checked, std::optional<bool>(false));
+    QCOMPARE(itemWithId(refreshedIcons->children, QStringLiteral("star"))->action.checked, std::optional<bool>(true));
+}
+
+void MenuDescriptionsTest::tabListMenuUsesContentSymbolsAndRespectsIconVisibility()
+{
+    WindowManager manager;
+    manager.setContentSymbol(QStringLiteral("terminal"), QStringLiteral("terminal"));
+    const auto window = manager.createWindow();
+    const auto registered = manager.addTab(window, TabOptions{QStringLiteral("Shell"), QStringLiteral("terminal"), {}});
+    const auto group = manager.model().groupForTab(registered);
+    manager.addTab(window, TabOptions{QStringLiteral("Notes"), QStringLiteral("unregistered"), {}}, group);
+    manager.addTab(window, TabOptions{QStringLiteral("Plain"), QStringLiteral("terminal"), {}, false}, group);
+
+    const auto list = describeTabListMenu(&manager, group);
+    QCOMPARE(list.size(), 3);
+    QCOMPARE(list.at(0).iconName, QStringLiteral("terminal"));
+    QCOMPARE(list.at(1).iconName, QStringLiteral("window"));
+    QVERIFY(list.at(2).iconName.isEmpty());
+
+    auto appearance = manager.tabAppearance();
+    appearance.showIcons = false;
+    QVERIFY(manager.setTabAppearance(appearance));
+    for (const auto& row : describeTabListMenu(&manager, group))
+        QVERIFY(row.iconName.isEmpty());
 }
 
 WINDOW_SYSTEM_TEST_MAIN(MenuDescriptionsTest, "menu-descriptions", Gui)

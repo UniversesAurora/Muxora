@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "menu_description.hpp"
+#include "tab_presentation_commands.hpp"
 #include <window_system/window_manager.hpp>
 #include <QPointer>
 #include <QCoreApplication>
@@ -46,12 +47,9 @@ std::optional<CommandActionDescription> describeCommandAction(
     else if (id == "presentation.toggleSidebarNumbers") appearanceChecked = manager->tabAppearance().showSidebarNumbers;
     else if (id == "presentation.toggleNewTabButton") appearanceChecked = manager->tabAppearance().showNewTabButton;
     else if (id == "presentation.toggleNumbers") appearanceChecked = manager->tabAppearance().showNumbers;
-    else if (id == "presentation.toggleTitleClipping") appearanceChecked = manager->tabAppearance().clipTitles;
     else if (id == "presentation.toggleSidebarTitleClipping") appearanceChecked = manager->tabAppearance().clipSidebarTitles;
     else if (id == "presentation.toggleMultiline") appearanceChecked = manager->tabAppearance().multiline;
     else if (id == "presentation.toggleAllRows") appearanceChecked = manager->tabAppearance().showAllRows;
-    else if (id == "presentation.toggleStickyMultiline") appearanceChecked = manager->tabAppearance().stickyMultiline;
-    else if (id == "presentation.toggleStickyAllRows") appearanceChecked = manager->tabAppearance().stickyShowAllRows;
     else if (id == "presentation.toggleWheelExpandRows") appearanceChecked = manager->tabAppearance().wheelExpandRows;
     result.checkable = appearanceChecked.has_value() || id == "window.tabBars.toggle" || id == "window.sideBars.toggle"
         || id == "window.toolbars.toggle" || id == "window.statusBar.toggle" || id == "window.zen.toggle"
@@ -193,26 +191,43 @@ void appendContextContributions(Nodes& nodes, CommandMenuSurface surface,
     nodes += Nodes{separator} + general;
 }
 
-void appendTabColors(Nodes& nodes, WindowManager* manager, const CommandContext& context)
+// Instead of the panel that asks for one, a menu shows what there is.
+void appendTabChoices(Nodes& nodes, WindowManager* manager, const CommandContext& context)
 {
-    for (auto& node : nodes) if (node.commandId == QStringLiteral("tab.color.set")) {
-        node.kind = Node::Kind::Submenu;
-        node.menuId = QStringLiteral("TabColorChoices");
-        node.menuTitle = QCoreApplication::translate("WindowSystem", "Set tab color");
-        const auto* tab = manager->model().tab(context.tab);
-        const auto add = [&node, tab](QString title, const QString& id) {
-            Node choice;
-            choice.kind = Node::Kind::TabColor;
-            choice.id = id;
-            choice.commandId = QStringLiteral("tab.color.set");
-            choice.arguments.insert(QStringLiteral("color"), id);
-            choice.action.title = std::move(title);
-            choice.action.checkable = true;
-            choice.action.checked = tab && tab->colorId == id;
-            node.children.append(std::move(choice));
-        };
-        add(QCoreApplication::translate("WindowSystem", "Default color"), {});
-        for (const auto& preset : manager->tabAppearance().colors) add(tabColorDisplayName(preset), preset.id);
+    const auto* tab = manager->model().tab(context.tab);
+    const auto* folder = tab ? manager->model().folder(tab->folder) : nullptr;
+    const auto add = [](Node& node, const QString& argument, const QString& value, QString title, const QString& current) {
+        Node choice;
+        choice.kind = argument == QStringLiteral("color") ? Node::Kind::TabColor : Node::Kind::Command;
+        choice.id = value.isEmpty() ? QStringLiteral("default") : value;
+        choice.commandId = node.commandId;
+        choice.arguments.insert(argument, value);
+        choice.action.title = std::move(title);
+        choice.action.checkable = true;
+        choice.action.checked = value == current;
+        node.children.append(std::move(choice));
+    };
+    for (auto& node : nodes) {
+        const bool ofFolder = node.commandId.startsWith(QStringLiteral("tabFolder.set"));
+        if (node.commandId == QStringLiteral("tab.color.set") || node.commandId == QStringLiteral("tabFolder.setColor")) {
+            node.kind = Node::Kind::Submenu;
+            node.menuId = ofFolder ? QStringLiteral("FolderColorChoices") : QStringLiteral("TabColorChoices");
+            node.menuTitle = ofFolder ? QCoreApplication::translate("WindowSystem", "Set tab folder color")
+                                      : QCoreApplication::translate("WindowSystem", "Set tab color");
+            const auto current = ofFolder ? folder ? folder->colorId : QString() : tab ? tab->colorId : QString();
+            add(node, QStringLiteral("color"), {}, ofFolder ? QCoreApplication::translate("WindowSystem", "Automatic color")
+                                                            : QCoreApplication::translate("WindowSystem", "Default color"), current);
+            for (const auto& preset : manager->tabAppearance().colors)
+                add(node, QStringLiteral("color"), preset.id, tabColorDisplayName(preset), current);
+        } else if (node.commandId == QStringLiteral("tabFolder.setIcon")) {
+            node.kind = Node::Kind::Submenu;
+            node.menuId = QStringLiteral("FolderIconChoices");
+            node.menuTitle = QCoreApplication::translate("WindowSystem", "Set tab folder icon");
+            for (const auto& [icon, title] : tabFolderIcons()) {
+                add(node, QStringLiteral("icon"), icon, title, folder ? folder->icon : QString());
+                node.children.last().iconName = icon;
+            }
+        }
     }
 }
 
@@ -341,8 +356,8 @@ QVector<MenuItemDescription> describeContextMenu(
     if (!owner) return {};
     appendContextContributions(result, surface, manager, context);
     if (!owner) return {};
-    if (surface == CommandMenuSurface::Tab || surface == CommandMenuSurface::Group)
-        appendTabColors(result, manager, context);
+    if (surface == CommandMenuSurface::Tab || surface == CommandMenuSurface::Group || surface == CommandMenuSurface::TabFolder)
+        appendTabChoices(result, manager, context);
     tidy(result);
     return result;
 }
@@ -429,7 +444,7 @@ QVector<MenuItemDescription> describeTabPresentationMenu(
         return result;
     }
     for (const auto* id : {pinned ? "presentation.toggleSidebarIcons" : "presentation.toggleIcons", "presentation.toggleNewTabButton",
-                           pinned ? "presentation.toggleSidebarNumbers" : "presentation.toggleNumbers", "presentation.toggleTitleClipping"})
+                           pinned ? "presentation.toggleSidebarNumbers" : "presentation.toggleNumbers"})
         if (!addFlag(QString::fromLatin1(id))) return {};
     const auto appearance = manager->tabAppearance();
     const auto current = pinned ? appearance.pinnedPlacement : appearance.centralPlacement;
@@ -457,12 +472,8 @@ QVector<MenuItemDescription> describeTabPresentationMenu(
     if (current == TabBarPlacement::Top || current == TabBarPlacement::Bottom) {
         QStringList flags{QStringLiteral("presentation.toggleMultiline")};
         if (appearance.multiline) flags.append(QStringLiteral("presentation.toggleAllRows"));
-        if (appearance.stickyTabsOnSeparateRow) {
-            flags.append(QStringLiteral("presentation.toggleStickyMultiline"));
-            if (appearance.stickyMultiline) flags.append(QStringLiteral("presentation.toggleStickyAllRows"));
-        }
         for (const auto& id : flags) if (!addFlag(id)) return {};
-        if (appearance.multiline || appearance.stickyMultiline) {
+        if (appearance.multiline) {
             addChoices(QCoreApplication::translate("WindowSystem", "Expanded tab rows"), QStringLiteral("TabRowExpansionMenu"),
                 QStringLiteral("presentation.setRowExpansion"), QStringLiteral("mode"), tabRowExpansionNames(),
                 {QCoreApplication::translate("WindowSystem", "Push the content"), QCoreApplication::translate("WindowSystem", "Overlay the content")},
@@ -494,7 +505,7 @@ QVector<MenuItemDescription> describeTabListMenu(WindowManager* manager, GroupId
         item.action.checkable = true;
         item.action.checked = id == record->activeTab;
         item.arguments.insert(QStringLiteral("tab"), id);
-        if (appearance.showIcons && manager->tabOptions(id).showIcon) item.iconName = QStringLiteral("window");
+        if (appearance.showIcons) item.iconName = manager->tabSymbol(id);
         if (const auto preset = manager->tabColorPreset(tab->colorId)) item.marker = preset->groupInactive.line;
         if (manager->isTabSticky(id))
             item.rowActions.append({QStringLiteral("unstick"), QStringLiteral("pin"),

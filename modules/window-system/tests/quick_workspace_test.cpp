@@ -10,9 +10,9 @@
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
 #include "quick/split_tree_item.hpp"
-#include "quick/tab_bar_item.hpp"
 #include "quick/tab_content_item.hpp"
 #include "quick/window_chrome_item.hpp"
+#include "quick_tabs.hpp"
 #include <window_system/interface_appearance.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -80,7 +80,7 @@ protected:
         Shown state{int(groups.size()), !groups.isEmpty()};
         for (auto* group : groups)
             state.laidOut = state.laidOut && group->width() > 0 && group->height() > 0
-                && group->tabBar()->width() > 0 && group->tabBar()->height() > 0;
+                && group->page() && group->page()->width() > 0 && group->page()->height() > 0;
         shown.append(state);
         return false;
     }
@@ -116,6 +116,8 @@ private slots:
         QVERIFY(!probe.shown.isEmpty());
         QCOMPARE(probe.shown.first().groups, 2);
         QVERIFY(probe.shown.first().laidOut);
+        for (auto* group : workspace.window(window)->contentItem()->findChildren<quick::GroupItem*>())
+            QTRY_VERIFY(!group->barRectGlobal().isEmpty());
     }
 
     void activeTabsShowTheirPanes()
@@ -140,15 +142,15 @@ private slots:
         QTRY_VERIFY(shownIn(filesContent, quickWindow));
         QVERIFY(!shownIn(shellContent, quickWindow));
         auto* group = groupOf(quickWindow);
-        QVERIFY(group); QCOMPARE(group->count(), 2); QCOMPARE(group->currentIndex(), 1);
+        QVERIFY(group); QCOMPARE(group->tabs()->rowCount(), 2); QCOMPARE(group->current(), files);
         // The pane fills the group's content area.
-        const auto content = group->contentRect();
-        QCOMPARE(filesContent->mapRectToItem(group, filesContent->boundingRect()).toRect(), content);
+        QTRY_VERIFY(!group->barRectGlobal().isEmpty());
+        QTRY_COMPARE(QRectF(filesContent->mapToGlobal(QPointF()), filesContent->size()).toRect(), group->pageRectGlobal());
 
         manager.activateTab(shell);
         QTRY_VERIFY(shownIn(shellContent, quickWindow));
         QVERIFY(!shownIn(filesContent, quickWindow));
-        QCOMPARE(group->currentIndex(), 0);
+        QCOMPARE(group->current(), shell);
 
         // A split shows both panes side by side within the same area.
         const auto split = manager.splitPane(shell, shellPane, Placement::Right);
@@ -162,7 +164,7 @@ private slots:
         // Closing a tab removes its label and releases its content.
         manager.closeTab(files);
         QTRY_VERIFY(!filesContent);
-        QCOMPARE(group->count(), 1);
+        QCOMPARE(group->tabs()->rowCount(), 1);
         QVERIFY(shownIn(shellContent, quickWindow));
     }
 
@@ -190,6 +192,10 @@ private slots:
         const auto pages = [&] { return view->contentItem()->findChildren<quick::TabContentItem*>().size(); };
         const auto before = groups();
         QCOMPARE(before.size(), 2); QCOMPARE(pages(), 2);
+        for (auto* group : before) QTRY_VERIFY(!group->barRectGlobal().isEmpty());
+        auto* originGroup = view->contentItem()->findChild<quick::DockSurfaceItem*>()->group(origin);
+        QTRY_COMPARE(QRectF(contentOf(tabs.at(2))->mapToGlobal(QPointF()), contentOf(tabs.at(2))->size()).toRect(),
+                     originGroup->pageRectGlobal());
         int resized = 0;
         connect(contentOf(tabs.at(2)), &QQuickItem::heightChanged, this, [&] { ++resized; });
 
@@ -222,8 +228,8 @@ private slots:
         manager.activateTab(moving);
         QTRY_VERIFY(shownIn(content, workspace.window(second)));
         QCOMPARE(workspace.content(pane), content.data());
-        QCOMPARE(groupOf(workspace.window(first))->count(), 1);
-        QCOMPARE(groupOf(workspace.window(second))->count(), 2);
+        QCOMPARE(groupOf(workspace.window(first))->tabs()->rowCount(), 1);
+        QCOMPARE(groupOf(workspace.window(second))->tabs()->rowCount(), 2);
     }
 
     void pinnedRegionsSitAroundTheCenterAndKeepTheirExtent()
@@ -409,7 +415,9 @@ private slots:
         QTRY_VERIFY(shownIn(aContent, quickWindow));
         QVERIFY(aContent->width() > 120); QVERIFY(aContent->height() > 80);
         QVERIFY(!shownIn(workspace.content(manager.model().tab(b)->activePane), quickWindow));
-        QVERIFY(dock->peek()->findChildren<quick::TabBarItem*>().isEmpty());
+        const auto peekItems = dock->peek()->findChildren<QQuickItem*>();
+        QVERIFY(std::none_of(peekItems.cbegin(), peekItems.cend(),
+                             [](const QQuickItem* item) { return item->inherits("glass_ui::TabFlow"); }));
         quick::ButtonItem* pin = nullptr;
         for (auto* button : dock->peek()->findChildren<quick::ButtonItem*>())
             if (button->toolTip() == QCoreApplication::translate("WindowSystem", "Pin and reserve layout space")) pin = button;
@@ -423,12 +431,14 @@ private slots:
         QCOMPARE(workspace.content(manager.model().tab(a)->activePane), aContent);
         QTRY_VERIFY(shownIn(aContent, quickWindow));
         auto* pinned = dock->group(manager.model().groupForTab(a)); QVERIFY(pinned);
-        QVERIFY(pinned->findChild<quick::ButtonItem*>(QStringLiteral("TabListButton")));
+        QVERIFY(pinned->findChild<QQuickItem*>(QStringLiteral("TabListButton")));
         for (const auto* tip : {"Unpin current tab", "Unpin all sidebar tabs"}) {
-            bool found = false;
-            for (auto* button : pinned->findChildren<quick::ButtonItem*>())
-                found |= button->isVisible() && button->toolTip() == QCoreApplication::translate("WindowSystem", tip);
-            QVERIFY2(found, tip);
+            QTRY_VERIFY([&] {
+                for (auto* button : pinned->findChildren<QQuickItem*>())
+                    if (shownIn(button, quickWindow) && button->property("tip").toString() == QCoreApplication::translate("WindowSystem", tip))
+                        return true;
+                return false;
+            }());
         }
         QVERIFY(manager.model().validate().ok);
     }
@@ -452,34 +462,41 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
         auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
         QVERIFY(dock);
-        const auto action = [&](QQuickItem* in, const char* tip) -> quick::ButtonItem* {
-            for (auto* button : in->findChildren<quick::ButtonItem*>())
-                if (button->isVisible() && button->toolTip() == QCoreApplication::translate("WindowSystem", tip)) return button;
+        const auto action = [&](QQuickItem* in, const char* tip) -> QQuickItem* {
+            const auto expected = QCoreApplication::translate("WindowSystem", tip);
+            quick::arrangeItems(quickWindow->contentItem());
+            for (auto* item : in->findChildren<QQuickItem*>()) {
+                if (!shownIn(item, quickWindow)) continue;
+                const auto* button = qobject_cast<quick::ButtonItem*>(item);
+                const auto text = button ? button->toolTip() : item->property("tip").toString();
+                if (text == expected) return item;
+            }
             return nullptr;
         };
-        const auto click = [&](quick::ButtonItem* button) {
+        const auto click = [&](QQuickItem* button) {
             QTest::mouseClick(quickWindow, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
         };
         const auto location = [&](TabId tab) { return manager.model().group(manager.model().groupForTab(tab))->location; };
         QTRY_VERIFY(dock->rail(Edge::Left));
-        auto* pinAll = action(dock->rail(Edge::Left), "Pin all sidebar tabs");
-        QVERIFY(pinAll);
+        QQuickItem* pinAll = nullptr;
+        QTRY_VERIFY((pinAll = action(dock->rail(Edge::Left), "Pin all sidebar tabs")));
         click(pinAll);
         QTRY_COMPARE(location(a), GroupLocation::Pinned);
         QCOMPARE(location(b), GroupLocation::Pinned);
         QTRY_VERIFY(!dock->rail(Edge::Left));
         QVERIFY(manager.activateTab(a));
         QTRY_VERIFY(dock->group(manager.model().groupForTab(a)));
-        auto* unpin = action(dock->group(manager.model().groupForTab(a)), "Unpin current tab");
-        QVERIFY(unpin);
-        QVERIFY(action(dock->group(manager.model().groupForTab(a)), "Unpin all sidebar tabs"));
+        QQuickItem* unpin = nullptr;
+        QTRY_VERIFY((unpin = action(dock->group(manager.model().groupForTab(a)), "Unpin current tab")));
+        QTRY_VERIFY(action(dock->group(manager.model().groupForTab(a)), "Unpin all sidebar tabs"));
         click(unpin);
         QTRY_COMPARE(location(a), GroupLocation::AutoHide);
         QCOMPARE(location(b), GroupLocation::Pinned);
         QVERIFY(manager.pinTab(a, true));
         QTRY_VERIFY(dock->group(manager.model().groupForTab(a)));
-        QTRY_VERIFY(action(dock->group(manager.model().groupForTab(a)), "Unpin all sidebar tabs"));
-        click(action(dock->group(manager.model().groupForTab(a)), "Unpin all sidebar tabs"));
+        QQuickItem* unpinAll = nullptr;
+        QTRY_VERIFY((unpinAll = action(dock->group(manager.model().groupForTab(a)), "Unpin all sidebar tabs")));
+        click(unpinAll);
         QTRY_COMPARE(location(a), GroupLocation::AutoHide);
         QCOMPARE(location(b), GroupLocation::AutoHide);
         QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 2);
@@ -924,11 +941,11 @@ private slots:
         const auto shown = [&](PaneId pane) { return shownIn(workspace.content(pane), quickWindow); };
 
         // Tab bars follow their setting.
-        QVERIFY(!dock->group(left)->stripRect().isEmpty());
+        QTRY_VERIFY(!dock->group(left)->barRectGlobal().isEmpty());
         QVERIFY(manager.setTabBarsVisible(window, false));
-        QTRY_VERIFY(dock->group(left)->stripRect().isEmpty() && dock->group(right)->stripRect().isEmpty());
+        QTRY_VERIFY(dock->group(left)->barRectGlobal().isEmpty() && dock->group(right)->barRectGlobal().isEmpty());
         QVERIFY(manager.setTabBarsVisible(window, true));
-        QTRY_VERIFY(!dock->group(left)->stripRect().isEmpty());
+        QTRY_VERIFY(!dock->group(left)->barRectGlobal().isEmpty());
 
         // Window fullscreen keeps the layout.
         QVERIFY(manager.setViewMode(window, ViewMode::WindowFullscreen));
@@ -952,14 +969,14 @@ private slots:
         // Zen hides the header row and the strips.
         QVERIFY(manager.setZenMode(window, true));
         QTRY_VERIFY(!chrome->isVisible());
-        QTRY_VERIFY(dock->group(left)->stripRect().isEmpty());
+        QTRY_VERIFY(dock->group(left)->barRectGlobal().isEmpty());
 
         // Back to normal: the window, both groups and both panes return.
         QVERIFY(manager.setViewMode(window, ViewMode::Normal));
         QTRY_VERIFY(!(quickWindow->windowStates() & Qt::WindowFullScreen));
         QTRY_VERIFY(chrome->isVisible() && dock->group(left) && dock->group(right));
         QTRY_VERIFY(shown(top) && shown(bottom));
-        QVERIFY(!dock->group(left)->stripRect().isEmpty());
+        QTRY_VERIFY(!dock->group(left)->barRectGlobal().isEmpty());
 
         // Leaving full screen some other way ends the view mode.
         QVERIFY(manager.setViewMode(window, ViewMode::WindowFullscreen));
@@ -974,7 +991,7 @@ private slots:
         QTRY_VERIFY(workspace.window(floating));
         auto* floatingDock = workspace.window(floating)->contentItem()->findChild<quick::DockSurfaceItem*>();
         QTRY_VERIFY(floatingDock->group(manager.model().groupForTab(single)));
-        QTRY_VERIFY(floatingDock->group(manager.model().groupForTab(single))->stripRect().isEmpty());
+        QTRY_VERIFY(floatingDock->group(manager.model().groupForTab(single))->barRectGlobal().isEmpty());
 
         // Titles name the active tab, and a floating window says what it is.
         QTRY_COMPARE(workspace.window(floating)->title(), QStringLiteral("Single — Single · Floating window"));
@@ -1250,29 +1267,43 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(view));
         const auto pane = manager.model().tab(tab)->activePane;
         QPointer<QQuickItem> content = workspace.content(pane); QVERIFY(content);
-        quick::TabBarItem* bar = nullptr;
-        QTRY_VERIFY((bar = view->contentItem()->findChild<quick::TabBarItem*>()));
-        const auto icon = bar->controller().metrics().iconSize;
-        const auto size = bar->controller().tabRect(0).size();
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
+        const auto firstGroup = manager.model().groupForTab(tab);
+        QTRY_VERIFY(dock && test::tabReady(dock->group(firstGroup), tab));
+        const auto* firstItem = test::tabItem(dock->group(firstGroup), tab);
+        const qreal height = firstItem->height();
+        const qreal width = firstItem->width();
+        const qreal symbol = firstItem->property("symbolSize").toReal();
         auto value = controller.appearance(); value.zoomLevel = 1;
         QVERIFY(controller.setAppearance(value));
         QCOMPARE(workspace.window(window), view);
         QCOMPARE(workspace.content(pane), content.data());
-        QTRY_VERIFY(bar->controller().metrics().iconSize > icon);
-        const auto area = [](QSize value) { return value.width() * value.height(); };
-        QTRY_VERIFY(area(bar->controller().tabRect(0).size()) > area(size));
+        QTRY_VERIFY(test::tabReady(dock->group(firstGroup), tab)
+                    && test::tabItem(dock->group(firstGroup), tab)->height() > height
+                    && test::tabItem(dock->group(firstGroup), tab)->property("symbolSize").toReal() > symbol);
+        if (TabBarPlacement(placement) == TabBarPlacement::Left)
+            QTRY_VERIFY(test::tabItem(dock->group(firstGroup), tab)->width() > width);
         const auto second = manager.createWindow(WindowKind::Floating, {QStringLiteral("Second"), QSize(600, 400)}, window);
-        manager.addTab(second, named(QStringLiteral("Second tab")));
+        const auto secondTab = manager.addTab(second, named(QStringLiteral("Second tab")));
+        manager.addTab(second, named(QStringLiteral("Other tab")));
         QTRY_VERIFY(workspace.window(second));
-        quick::TabBarItem* secondBar = nullptr;
-        QTRY_VERIFY((secondBar = workspace.window(second)->contentItem()->findChild<quick::TabBarItem*>()));
-        QTRY_COMPARE(secondBar->controller().metrics().iconSize, bar->controller().metrics().iconSize);
+        QVERIFY(QTest::qWaitForWindowExposed(workspace.window(second)));
+        auto* secondDock = workspace.window(second)->contentItem()->findChild<quick::DockSurfaceItem*>();
+        const auto secondGroup = manager.model().groupForTab(secondTab);
+        QTRY_VERIFY(secondDock && test::tabReady(secondDock->group(secondGroup), secondTab));
+        QCOMPARE(test::tabItem(secondDock->group(secondGroup), secondTab)->height(),
+                 test::tabItem(dock->group(firstGroup), tab)->height());
+        QCOMPARE(test::tabItem(secondDock->group(secondGroup), secondTab)->property("symbolSize").toReal(),
+                 test::tabItem(dock->group(firstGroup), tab)->property("symbolSize").toReal());
         for (int step = 0; step < 8; ++step) {
             value.zoomLevel = 0.5; QVERIFY(controller.setAppearance(value));
             value.zoomLevel = 0; QVERIFY(controller.setAppearance(value));
         }
-        QTRY_COMPARE(bar->controller().metrics().iconSize, icon);
-        QTRY_COMPARE(bar->controller().tabRect(0).size(), size);
+        QTRY_VERIFY(test::tabReady(dock->group(firstGroup), tab)
+                    && qFuzzyCompare(test::tabItem(dock->group(firstGroup), tab)->height(), height));
+        QTRY_COMPARE(test::tabItem(dock->group(firstGroup), tab)->property("symbolSize").toReal(), symbol);
+        if (TabBarPlacement(placement) == TabBarPlacement::Left)
+            QTRY_VERIFY(qFuzzyCompare(test::tabItem(dock->group(firstGroup), tab)->width(), width));
         QCOMPARE(workspace.window(window), view);
         QCOMPARE(workspace.content(pane), content.data());
     }

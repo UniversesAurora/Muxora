@@ -2,12 +2,13 @@
 #include "window_chrome_item.hpp"
 #include "accessibility.hpp"
 #include "button_item.hpp"
-#include "tab_label_text_item.hpp"
+#include "text_item.hpp"
 #include <window_system/ui_scale.hpp>
 
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QGuiApplication>
+#include <QtMath>
 #include <algorithm>
 #include <array>
 
@@ -15,11 +16,16 @@ namespace window_system::quick {
 namespace {
 constexpr int captionButtonWidth = 42;
 constexpr int titleMargin = 7;
+constexpr int tabMargin = 6;
+constexpr int tabRowHeight = 28;
+constexpr int dragRoom = 40; // Beside the tabs, to move the window.
+constexpr int leastTabRoom = 240;
 } // namespace
 
 WindowChromeItem::WindowChromeItem(const Theme& theme, QQuickItem* parent)
     : WindowDragAreaItem(parent), theme_(theme), caption_(new QQuickItem(this)), minimize_(new ButtonItem(theme, caption_)),
-      maximize_(new ButtonItem(theme, caption_)), close_(new ButtonItem(theme, caption_)), title_(new TabLabelTextItem(this))
+      maximize_(new ButtonItem(theme, caption_)), close_(new ButtonItem(theme, caption_)), title_(new TextItem(this)),
+      tabPlace_(new QQuickItem(this))
 {
     accessibility_ = attachAccessibility(this, QAccessible::TitleBar);
     attachAccessibility(caption_, QAccessible::ToolBar, QCoreApplication::translate("WindowSystem", "Window controls"));
@@ -27,6 +33,7 @@ WindowChromeItem::WindowChromeItem(const Theme& theme, QQuickItem* parent)
     minimize_->setProperty("role", QStringLiteral("minimize"));
     maximize_->setProperty("role", QStringLiteral("maximize"));
     close_->setProperty("role", QStringLiteral("close"));
+    connect(tabPlace_, &QQuickItem::childrenRectChanged, this, &WindowChromeItem::relayout);
     connect(caption_, &QQuickItem::widthChanged, this, &WindowChromeItem::layoutCaption);
     connect(caption_, &QQuickItem::heightChanged, this, &WindowChromeItem::layoutCaption);
     for (auto* button : {minimize_, maximize_, close_}) button->setShape(ButtonItem::Shape::Caption);
@@ -37,7 +44,7 @@ WindowChromeItem::WindowChromeItem(const Theme& theme, QQuickItem* parent)
     connect(maximize_, &ButtonItem::clicked, this, [this] { if (maximizeRequested) maximizeRequested(); });
     connect(close_, &ButtonItem::clicked, this, [this] { if (closeRequested) closeRequested(); });
     connect(qGuiApp, &QGuiApplication::fontDatabaseChanged, this, [this] {
-        measureTitle(); title_->clearLabel(); requestLayout();
+        measureTitle(); title_->clear(); polish();
     });
     setTheme(theme);
 }
@@ -67,11 +74,18 @@ void WindowChromeItem::setTitle(const QString& title)
     relayout();
 }
 
+void WindowChromeItem::setTabsShown(bool shown)
+{
+    if (tabsShown_ == shown) return;
+    tabsShown_ = shown;
+    relayout();
+}
+
 void WindowChromeItem::measureTitle()
 {
     titleFont_ = QGuiApplication::font();
     const QFontMetrics metrics(titleFont_);
-    titleWidth_ = titleText_.isEmpty() ? 0 : metrics.horizontalAdvance(titleText_);
+    titleWidth_ = titleText_.isEmpty() ? 0 : TextItem::width(titleText_, titleFont_);
     titleHeight_ = metrics.height();
 }
 
@@ -100,20 +114,20 @@ ButtonItem* WindowChromeItem::captionButtonAt(QPointF position) const
 void WindowChromeItem::geometryChange(const QRectF& now, const QRectF& previous)
 {
     QQuickItem::geometryChange(now, previous);
-    if (now.size() != previous.size()) layoutTitle();
+    if (now.size() == previous.size()) return;
+    layoutTitle();
+    if (std::exchange(roomForTabs_, hasRoomForTabs()) != roomForTabs_ && roomForTabsChanged) roomForTabsChanged();
 }
 
-void WindowChromeItem::requestLayout()
-{
-    if (layoutPending_) return;
-    layoutPending_ = true;
-    QMetaObject::invokeMethod(this, [this] { layoutPending_ = false; relayout(); }, Qt::QueuedConnection);
-}
+bool WindowChromeItem::hasRoomForTabs() const { return width() <= 0 || width() - uiPixels(tabMargin) - uiPixels(dragRoom) >= uiPixels(leastTabRoom); }
 
 void WindowChromeItem::relayout()
 {
     setImplicitWidth(titleWidth_ + 2 * uiPixels(titleMargin));
-    setImplicitHeight(std::max(rowHeight(), titleHeight_));
+    const auto withTabs = [](qreal height) { return qCeil(height) + 2 * uiPixels(tabMargin); };
+    const int line = std::max({rowHeight(), titleHeight_, tabsShown_ ? withTabs(uiPixels(tabRowHeight)) : 0});
+    setImplicitHeight(std::max(line, tabsShown_ ? withTabs(tabPlace_->childrenRect().height()) : 0));
+    if (std::exchange(lineHeight_, line) != line && lineHeightChanged) lineHeightChanged();
     caption_->setImplicitWidth(3 * uiPixels(captionButtonWidth));
     caption_->setImplicitHeight(rowHeight());
     layoutCaption();
@@ -122,16 +136,13 @@ void WindowChromeItem::relayout()
 
 void WindowChromeItem::layoutTitle()
 {
+    tabPlace_->setPosition(QPointF(uiPixels(tabMargin), uiPixels(tabMargin)));
+    tabPlace_->setSize(QSizeF(std::max(0.0, width() - uiPixels(tabMargin) - uiPixels(dragRoom)), std::max(0.0, height() - 2 * uiPixels(tabMargin))));
+    title_->setVisible(!tabsShown_);
     const int textWidth = std::min(titleWidth_, std::max(0, int(width()) - 2 * uiPixels(titleMargin)));
-    if (titleText_.isEmpty() || textWidth <= 0) { title_->clearLabel(); return; }
+    if (titleText_.isEmpty() || textWidth <= 0) { title_->clear(); return; }
     const QRect text(0, 0, textWidth, int(height()));
-    TabLabelPresentation label;
-    label.parts.tab = text; label.parts.title = text;
-    label.state.shape = TabShape::Row; label.state.selected = true; label.state.title = titleText_;
-    label.font = titleFont_; label.naturalWidth = titleWidth_;
-    TabStripLabelStyle style;
-    style.palette.text = theme_.headerText;
-    title_->setLabel(label, style, TabTextRole::Literal);
+    title_->show({.text = titleText_, .font = titleFont_, .color = theme_.headerText, .room = text.size()});
     title_->setPosition(QPointF((width() - textWidth) / 2, 0));
 }
 
@@ -144,10 +155,9 @@ void WindowChromeItem::layoutCaption()
         : std::array{minimize_, maximize_, close_};
     const int controls = int(buttons.size()) * button;
     int x = leading ? 0 : int(caption_->width()) - controls;
-    const qreal y = (caption_->height() - rowHeight()) / 2;
     for (auto* item : buttons) {
-        item->setPosition(QPointF(x, y));
-        item->setSize(QSizeF(button, rowHeight()));
+        item->setPosition(QPointF(x, 0));
+        item->setSize(QSizeF(button, caption_->height()));
         x += button;
     }
 }
@@ -155,7 +165,7 @@ void WindowChromeItem::layoutCaption()
 bool WindowChromeItem::event(QEvent* event)
 {
     if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::DevicePixelRatioChange) {
-        measureTitle(); title_->clearLabel(); requestLayout();
+        measureTitle(); title_->clear(); polish();
     }
     return WindowDragAreaItem::event(event);
 }

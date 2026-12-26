@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "docking/tab_layout.hpp"
 #include "style/scroll_motion_state.hpp"
 #include <window_system/layout_model.hpp>
 #include <window_system/theme.hpp>
@@ -75,7 +74,6 @@ private:
     [[nodiscard]] int axis(QPointF point) const { return int(vertical_ ? point.y() : point.x()); }
     void syncScrollbar();
     void scheduleMotion();
-    void rebuildReorderLayout() const;
 
     Edge edge_;
     bool vertical_;
@@ -98,9 +96,6 @@ private:
     ScrollMotionState motion_;
     QElapsedTimer clock_;
     QMetaObject::Connection frameConnection_;
-    mutable TabLayoutInput reorderInput_;
-    mutable TabLayout reorderLayout_;
-    mutable bool reorderLayoutValid_ = false;
 };
 
 } // namespace window_system::quick

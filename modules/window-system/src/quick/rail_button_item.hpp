@@ -16,7 +16,7 @@ namespace window_system::quick {
 
 class PathItem;
 class TabIconItem;
-class TabLabelTextItem;
+class TextItem;
 
 // One auto-hide tab on a sidebar rail, as EdgeTabButton draws it: the rail
 // color or the tab's preset, a two-pixel line on the inner side, and the
@@ -87,9 +87,9 @@ private:
     PathItem* fill_;
     PathItem* line_;
     QQuickItem* content_;
-    TabLabelTextItem* numberText_;
+    TextItem* numberText_;
     TabIconItem* iconItem_;
-    TabLabelTextItem* titleText_;
+    TextItem* titleText_;
 };
 
 } // namespace window_system::quick

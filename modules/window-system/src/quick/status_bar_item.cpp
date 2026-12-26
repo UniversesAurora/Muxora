@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "status_bar_item.hpp"
-#include "tab_label_text_item.hpp"
+#include "text_item.hpp"
 #include "tool_tip.hpp"
 #include <ranges>
 #include <window_system/ui_scale.hpp>
@@ -22,7 +22,7 @@ namespace window_system::quick {
 class StatusEntryItem final : public QQuickItem {
 public:
     StatusEntryItem(QQuickItem* parent, QString id, bool command)
-        : QQuickItem(parent), id_(std::move(id)), command_(command), text_(new TabLabelTextItem(this))
+        : QQuickItem(parent), id_(std::move(id)), command_(command), text_(new TextItem(this))
     {
         setFlag(ItemHasContents, command_);
         if (!command_) return;
@@ -39,7 +39,7 @@ public:
         value_ = text; tip_ = tip; theme_ = theme; font_ = font;
         setProperty("text", value_); // For accessibility and inspection.
         setProperty("toolTip", tip_);
-        naturalWidth_ = QFontMetrics(font_).horizontalAdvance(value_);
+        naturalWidth_ = TextItem::width(value_, font_);
         refresh();
     }
     int naturalWidth() const { return naturalWidth_ + (command_ ? uiPixels(8) : 0); }
@@ -88,19 +88,14 @@ private:
         const QRect area(inset, 0, std::max(0, qRound(width()) - 2 * inset), qRound(height()));
         // Only a command entry draws a fill of its own.
         if (command_) update();
-        if (value_.isEmpty() || area.isEmpty()) { text_->clearLabel(); return; }
-        TabLabelPresentation label;
-        label.parts.tab = area; label.parts.title = area;
-        label.state.shape = TabShape::Row; label.state.selected = true; label.state.title = value_;
-        label.font = font_; label.naturalWidth = naturalWidth_;
-        TabStripLabelStyle style;
-        style.palette.text = command_ && (hovered_ || hasActiveFocus()) ? theme_.text : theme_.statusText;
-        text_->setLabel(label, style);
+        if (value_.isEmpty() || area.isEmpty()) { text_->clear(); return; }
+        text_->show({.text = value_, .font = font_,
+                     .color = command_ && (hovered_ || hasActiveFocus()) ? theme_.text : theme_.statusText, .room = area.size()});
         text_->setPosition(area.topLeft());
     }
     QString id_;
     bool command_;
-    TabLabelTextItem* text_;
+    TextItem* text_;
     QString value_, tip_;
     Theme theme_;
     QFont font_;

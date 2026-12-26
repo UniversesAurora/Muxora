@@ -2,7 +2,7 @@
 #include "platform/input_method_state.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
-#include "quick/tab_bar_item.hpp"
+#include "quick_tabs.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <QGuiApplication>
@@ -131,12 +131,14 @@ struct Editors {
     // Clicks the tab's title, then its editor, as a user would.
     bool select(TabId tab)
     {
-        auto* dock = view()->contentItem()->findChild<quick::DockSurfaceItem*>();
-        auto* group = dock ? dock->group(manager.model().groupForTab(tab)) : nullptr;
-        if (!group) return false;
-        auto* bar = group->tabBar();
-        const auto title = bar->controller().tabRect(bar->controller().indexOf(tab)).center();
-        QTest::mouseClick(view(), Qt::LeftButton, {}, bar->mapToScene(title).toPoint());
+        quick::GroupItem* group = nullptr;
+        if (!QTest::qWaitFor([&] {
+                auto* dock = view() ? view()->contentItem()->findChild<quick::DockSurfaceItem*>() : nullptr;
+                group = dock ? dock->group(manager.model().groupForTab(tab)) : nullptr;
+                return test::tabReady(group, tab);
+            }))
+            return false;
+        QTest::mouseClick(view(), Qt::LeftButton, {}, view()->mapFromGlobal(test::tabPoint(group, tab)));
         if (!QTest::qWaitFor([&] { return editor(tab) && editor(tab)->isVisible(); })) return false;
         QTest::mouseClick(view(), Qt::LeftButton, {}, editor(tab)->mapToScene(QPointF(10, 10)).toPoint());
         return QTest::qWaitFor([&] { return editor(tab)->hasActiveFocus(); });

@@ -10,7 +10,6 @@
 #include "quick/peek_item.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
-#include "quick/tab_bar_item.hpp"
 #include "quick/tab_content_item.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -45,10 +44,22 @@ QQuickItem* bar()
 
 bool shown(const QQuickItem* item)
 {
-    if (!item || !item->window() || item->width() <= 0 || item->height() <= 0) return false;
+    if (!item || !item->window()) return false;
+    if (item->width() <= 0 || item->height() <= 0) {
+        item->window()->update();
+        return false;
+    }
     for (auto* ancestor = item; ancestor; ancestor = ancestor->parentItem())
         if (!ancestor->isVisible()) return false;
     return true;
+}
+
+QQuickItem* tabBarOf(const quick::GroupItem* group)
+{
+    if (!group) return nullptr;
+    auto* holder = group->findChild<QQuickItem*>(QStringLiteral("TabStrip"));
+    if (!holder) holder = group->findChild<QQuickItem*>(QStringLiteral("TabSheet"));
+    return holder ? holder->property("bar").value<QQuickItem*>() : nullptr;
 }
 
 QRect globalArea(const QQuickItem* item) { return {item->mapToGlobal(QPointF()).toPoint(), item->size().toSize()}; }
@@ -161,7 +172,7 @@ private slots:
         QTRY_VERIFY(insetEqually(dock->groupRects().value(group), room(dock)));
         const auto scopedEdges = dock->edgeBarRects().keys();
         QCOMPARE(QSet<Edge>(scopedEdges.cbegin(), scopedEdges.cend()), QSet<Edge>(railEdges.cbegin(), railEdges.cend()));
-        QCOMPARE(dock->tabBarRects().size(), 1);
+        QTRY_COMPARE(dock->tabBarRects().size(), 1);
         QVERIFY(shown(target)); QVERIFY(!shown(first)); QVERIFY(!shown(third));
         QCOMPARE(f.content(targetTab), target.data());
         QCOMPARE(manager.model().toJson(), model);
@@ -231,7 +242,7 @@ private slots:
         const auto targetFrame = page->paneRects().value(targetPane);
         QCOMPARE(targetFrame.width(), qRound(page->width()));
         QCOMPARE(targetFrame.height(), qRound(page->height()) - (sharedTop ? 22 : 0) - (sharedBottom ? 22 : 0));
-        QCOMPARE(f.dock(id)->tabBarRects().size(), 1);
+        QTRY_COMPARE(f.dock(id)->tabBarRects().size(), 1);
         QVERIFY(manager.setTabBarsVisible(id, false));
         QTRY_VERIFY(f.dock(id)->tabBarRects().isEmpty());
         QCOMPARE(manager.viewMode(id), ViewMode::PaneFullscreen); QVERIFY(shown(target));
@@ -479,10 +490,8 @@ private slots:
         QVERIFY(manager.activateTab(tab));
         QVERIFY(manager.setViewMode(id, ViewMode::WindowFullscreen));
         QQuickItem* focus = navigation;
-        if (!attached) {
-            QTRY_VERIFY(f.dock(id)->group(manager.model().groupForTab(side)));
-            focus = f.dock(id)->group(manager.model().groupForTab(side))->tabBar();
-        }
+        if (!attached)
+            QTRY_VERIFY((focus = tabBarOf(f.dock(id)->group(manager.model().groupForTab(side)))));
         QTRY_VERIFY(shown(focus));
         focus->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(focus->hasActiveFocus());
@@ -514,8 +523,8 @@ private slots:
         QVERIFY(f.show(first));
         QVERIFY(manager.setViewMode(first, ViewMode::WindowFullscreen));
         QTRY_VERIFY(f.view(first)->windowStates() & Qt::WindowFullScreen);
-        QTRY_VERIFY(f.dock(first)->group(manager.model().groupForTab(side)));
-        auto* header = f.dock(first)->group(manager.model().groupForTab(side))->tabBar();
+        QQuickItem* header = nullptr;
+        QTRY_VERIFY((header = tabBarOf(f.dock(first)->group(manager.model().groupForTab(side)))) && shown(header));
         header->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(header->hasActiveFocus());
         QCOMPARE(manager.context(first).tab, tab);

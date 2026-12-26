@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "button_item.hpp"
-#include "style/rounded_path.hpp"
 #include "accessibility.hpp"
 #include "tool_tip.hpp"
 #include "path_item.hpp"
 #include "tab_icon_item.hpp"
-#include "tab_label_text_item.hpp"
+#include "text_item.hpp"
 #include <window_system/ui_scale.hpp>
 
 #include <QFontMetrics>
@@ -16,40 +15,9 @@
 #include <algorithm>
 
 namespace window_system::quick {
-namespace {
-constexpr qreal splitRadius = 6;
-
-QPainterPath outline(QRectF area, ButtonItem::Shape shape, qreal radius)
-{
-    QPainterPath path;
-    if (shape == ButtonItem::Shape::Tool || shape == ButtonItem::Shape::Caption || radius <= 0) { path.addRect(area); return path; }
-    // Rounded only on the outer side; the side facing the other part is square.
-    const bool start = shape == ButtonItem::Shape::SplitStart;
-    radius = std::min({radius, area.width() / 2, area.height() / 2});
-    const qreal reach = cornerReach(radius, std::min(area.width(), area.height()) / 2);
-    const QPointF along(reach, 0), down(0, reach);
-    path.moveTo(start ? area.right() : area.left(), area.top());
-    if (start) {
-        path.lineTo(area.topLeft() + along);
-        cornerTo(path, area.topLeft(), area.topLeft() + down, radius, reach);
-        path.lineTo(area.bottomLeft() - down);
-        cornerTo(path, area.bottomLeft(), area.bottomLeft() + along, radius, reach);
-        path.lineTo(area.right(), area.bottom());
-    } else {
-        path.lineTo(area.topRight() - along);
-        cornerTo(path, area.topRight(), area.topRight() + down, radius, reach);
-        path.lineTo(area.bottomRight() - down);
-        cornerTo(path, area.bottomRight(), area.bottomRight() - along, radius, reach);
-        path.lineTo(area.left(), area.bottom());
-    }
-    path.closeSubpath();
-    return path;
-}
-} // namespace
-
 ButtonItem::ButtonItem(const Theme& theme, QQuickItem* parent)
     : QQuickItem(parent), theme_(theme), fill_(new PathItem(this)), border_(new PathItem(this)),
-      icon_(new TabIconItem(this)), text_(new TabLabelTextItem(this))
+      icon_(new TabIconItem(this)), text_(new TextItem(this))
 {
     setFocusPolicy(Qt::TabFocus);
     accessibility_ = attachAccessibility(this, QAccessible::Button);
@@ -84,11 +52,6 @@ void ButtonItem::setText(const QString& text, const QFont& font)
     label_ = text; font_ = font; refresh();
     updateAccessibleName();
 }
-void ButtonItem::setIconRail(std::optional<int> inset, Qt::Edge edge)
-{
-    if (iconRail_ == inset && iconEdge_ == edge) return;
-    iconRail_ = inset; iconEdge_ = edge; refresh();
-}
 void ButtonItem::setCheckable(bool checkable)
 {
     if (checkable_ == checkable) return;
@@ -102,8 +65,6 @@ void ButtonItem::setChecked(bool checked)
     accessibility_->setProperty("checked", checked);
     refresh();
 }
-void ButtonItem::setDown(bool down) { if (down_ != down) { down_ = down; refresh(); } }
-void ButtonItem::setEmphasized(bool emphasized) { if (emphasized_ != emphasized) { emphasized_ = emphasized; refresh(); } }
 
 void ButtonItem::geometryChange(const QRectF& now, const QRectF& previous)
 {
@@ -114,19 +75,18 @@ void ButtonItem::geometryChange(const QRectF& now, const QRectF& previous)
 void ButtonItem::refresh()
 {
     const QRectF area(QPointF(), size());
-    const bool pressed = (pressed_ && (hovered_ || keyboardPressed_)) || down_ || checked_;
+    const bool pressed = (pressed_ && (hovered_ || keyboardPressed_)) || checked_;
     const bool caption = shape_ == Shape::Caption;
-    const bool split = shape_ == Shape::SplitStart || shape_ == Shape::SplitEnd;
     QColor fill;
     if (caption) { if (pressed || hovered_) fill = destructive_ ? theme_.danger : theme_.buttonHover; }
-    else if (split) fill = pressed ? theme_.selection : emphasized_ || hovered_ ? theme_.buttonHover : theme_.raisedSurface;
     else if (pressed) fill = theme_.selection;
     else if (hovered_) fill = theme_.buttonHover;
     const bool filled = fill.isValid() && !area.isEmpty();
     fill_->setVisible(filled);
     if (filled) {
-        fill_->setSize(size()); fill_->setFill(fill);
-        fill_->setPath(outline(area, shape_, uiPixelsF(splitRadius)));
+        QPainterPath path;
+        path.addRect(area);
+        fill_->setSize(size()); fill_->setFill(fill); fill_->setPath(path);
     }
     // Tool buttons show a one-pixel accent frame while hovered or pressed.
     const bool focused = hasActiveFocus() && activeFocusOnTab();
@@ -143,10 +103,7 @@ void ButtonItem::refresh()
     const int extent = std::max(1, std::min({uiPixels(caption ? 16 : iconExtent_), int(area.width()) - uiPixels(2), int(area.height()) - uiPixels(2)}));
     const QSize iconSize(extent, extent);
     QRect glyph;
-    if (iconRail_) {
-        const int center = iconEdge_ == Qt::RightEdge ? int(area.width()) - *iconRail_ : *iconRail_;
-        glyph = QRect(center - extent / 2, (int(area.height()) - extent) / 2, extent, extent);
-    } else if (label_.isEmpty()) {
+    if (label_.isEmpty()) {
         glyph = QRect((int(area.width()) - extent) / 2, (int(area.height()) - extent) / 2, extent, extent);
     } else {
         glyph = QRect(uiPixels(4), (int(area.height()) - extent) / 2, extent, extent);
@@ -157,34 +114,21 @@ void ButtonItem::refresh()
         icon_->setPosition(glyph.topLeft());
         icon_->setIcon(icon, iconSize, {}, isEnabled(), checked_);
     }
-    if (label_.isEmpty() || area.isEmpty()) { text_->clearLabel(); return; }
-    const bool right = iconRail_ && iconEdge_ == Qt::RightEdge;
-    const int natural = QFontMetrics(font_).horizontalAdvance(label_);
+    if (label_.isEmpty() || area.isEmpty()) { text_->clear(); return; }
+    const int natural = TextItem::width(label_, font_);
     // Text alone is centred; next to an icon it starts after the glyph.
     const QRect textArea = icon.isNull()
         ? QRect(std::max(0, (int(area.width()) - natural) / 2), 0, std::min(natural, int(area.width())), int(area.height()))
-        : right ? QRect(2, 0, std::max(0, glyph.left() - 8), int(area.height()))
         : QRect(glyph.right() + 7, 0, std::max(0, int(area.width()) - glyph.right() - 9), int(area.height()));
-    TabLabelPresentation label;
-    label.parts.tab = textArea; label.parts.title = textArea;
-    label.state.shape = TabShape::Row; label.state.selected = true; label.state.title = label_;
-    label.font = font_; label.direction = right ? Qt::RightToLeft : Qt::LeftToRight;
-    label.naturalWidth = natural;
-    TabStripLabelStyle style;
-    style.palette.text = isEnabled() ? theme_.text : theme_.mutedText;
-    text_->setLabel(label, style, TabTextRole::Literal);
+    text_->show({.text = label_, .font = font_, .color = isEnabled() ? theme_.text : theme_.mutedText, .room = textArea.size()});
     text_->setPosition(textArea.topLeft());
 }
 
 void ButtonItem::mousePressEvent(QMouseEvent* event)
 {
     hideToolTip(this);
-    if (event->button() == Qt::RightButton) {
-        event->accept();
-        emit contextMenuRequested(event->globalPosition().toPoint());
-        return;
-    }
-    pressed_ = true; event->accept(); refresh();
+    event->accept();
+    if (event->button() == Qt::LeftButton) { pressed_ = true; refresh(); }
 }
 
 void ButtonItem::mouseReleaseEvent(QMouseEvent* event)

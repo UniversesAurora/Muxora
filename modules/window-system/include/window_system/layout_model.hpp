@@ -65,13 +65,15 @@ struct WindowRecord {
     GroupId recentCentralGroup; // The last active one in the centre; it may be gone.
 };
 
-// Tab folders (tab strip design 12) gather adjacent tabs of one strip: a
-// name, a color from the tab color presets, and whether it is collapsed.
+// Tab folders gather adjacent tabs of one strip: a
+// name, a color from the tab color presets, an icon instead of the dot, and
+// whether it is collapsed.
 using FolderId = QUuid;
 struct TabFolderRecord {
     FolderId id;
     QString name;
     QString colorId;
+    QString icon;
     bool collapsed = false;
     bool operator==(const TabFolderRecord&) const = default;
 };
@@ -239,10 +241,10 @@ public:
     OperationResult activatePane(TabId tabId, PaneId paneId);
     // At the end of a sticky run, `sticky` decides whether a dropped tab
     // joins it; without it the tab keeps its state. Elsewhere the position
-    // decides (tab strip design 5). `folder` likewise decides the tab folder
+    // decides. `folder` likewise decides the tab folder
     // at a folder's edge (a null ID for none); without it a tab placed
     // between two tabs of one folder joins it, and one that leaves its
-    // folder's tabs leaves the folder (tab strip design 12).
+    // folder's tabs leaves the folder.
     OperationResult moveTab(TabId tabId, GroupId targetGroup,
                             Placement placement = Placement::Center,
                             int insertionIndex = -1, std::optional<bool> sticky = {},
@@ -273,7 +275,7 @@ public:
     OperationResult demoteWindow(WindowId windowId, WindowId targetWorkbench);
     OperationResult reassignFamily(WindowId floatingWindow, WindowId targetWorkbench);
     // Tab folders come along. A non-null `asFolder` instead gathers every
-    // tab into a new folder of that identity (tab strip design 12).
+    // tab into a new folder of that identity.
     OperationResult moveAllTabs(WindowId sourceWindow, GroupId targetGroup,
                                 Placement placement = Placement::Center, int insertionIndex = -1,
                                 std::optional<bool> sticky = {}, FolderId asFolder = {});

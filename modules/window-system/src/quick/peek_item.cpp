@@ -3,7 +3,7 @@
 #include <QContextMenuEvent>
 #include "button_item.hpp"
 #include "path_item.hpp"
-#include "tab_label_text_item.hpp"
+#include "text_item.hpp"
 #include "docking/peek_metrics.hpp"
 #include <window_system/ui_scale.hpp>
 
@@ -65,7 +65,7 @@ private:
 } // namespace
 
 PeekItem::PeekItem(const Theme& theme, QQuickItem* parent)
-    : QQuickItem(parent), theme_(theme), surface_(new PathItem(this)), frame_(new PathItem(this)), title_(new TabLabelTextItem(this)),
+    : QQuickItem(parent), theme_(theme), surface_(new PathItem(this)), frame_(new PathItem(this)), title_(new TextItem(this)),
       pin_(new ButtonItem(theme, this)), close_(new ButtonItem(theme, this))
 {
     // Clicks on the panel's empty parts stay on the panel.
@@ -187,15 +187,9 @@ void PeekItem::relayout()
     pin_->setPosition(QPointF(close_->x() - uiPixels(2) - button, top));
     const QRect text(0, 0, std::max(0, int(pin_->x()) - uiPixels(8)), header);
     if (titleText_.isEmpty() || text.isEmpty()) {
-        title_->clearLabel();
+        title_->clear();
     } else {
-        TabLabelPresentation label;
-        label.parts.tab = text; label.parts.title = text;
-        label.state.shape = TabShape::Row; label.state.selected = true; label.state.title = titleText_;
-        label.font = font_; label.naturalWidth = QFontMetrics(font_).horizontalAdvance(titleText_);
-        TabStripLabelStyle style;
-        style.palette.text = theme_.text;
-        title_->setLabel(label, style, TabTextRole::Literal);
+        title_->show({.text = titleText_, .font = font_, .color = theme_.text, .room = text.size()});
         title_->setPosition(QPointF(1 + uiPixels(6), 1));
     }
     if (page_) {

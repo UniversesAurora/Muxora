@@ -12,7 +12,7 @@
 namespace window_system::quick {
 
 class ButtonItem;
-class TabLabelTextItem;
+class TextItem;
 
 // The title content of a window strip. Caption content is owned here too,
 // but its visual parent belongs to a separate strip in the same registry.
@@ -27,6 +27,15 @@ public:
     void setTheme(const Theme& theme);
     // Only change the visual parent: QObject ownership stays with this item.
     [[nodiscard]] QQuickItem* captionContent() const { return caption_; }
+    // Where the tabs of the window lie instead of its title, as long as they do.
+    [[nodiscard]] QQuickItem* tabPlace() const { return tabPlace_; }
+    // With several rows of tabs that of the first.
+    [[nodiscard]] int lineHeight() const { return lineHeight_; }
+    void setTabsShown(bool shown);
+    // Not in a narrow window, whether they are here or not. Assumed until
+    // the window has its size, so that they do not start in another place.
+    [[nodiscard]] bool hasRoomForTabs() const;
+    std::function<void()> roomForTabsChanged;
     void setButtonOrder(CaptionButtonOrder order);
     // Maximized or full screen: the middle button restores.
     void setExpanded(bool expanded);
@@ -34,15 +43,17 @@ public:
     // maximize (restore), for the Win11 Snap flyout, while it can be used.
     // Minimize and close stay Qt hits, so Windows shows no caption tooltip.
     [[nodiscard]] ButtonItem* captionButtonAt(QPointF position) const;
+    std::function<void()> lineHeightChanged;
     std::function<void()> minimizeRequested;
     std::function<void()> closeRequested;
 
 protected:
     bool event(QEvent* event) override;
     void geometryChange(const QRectF& now, const QRectF& previous) override;
+    // In the frame of the change, with everything that depends on it.
+    void updatePolish() override { relayout(); }
 
 private:
-    void requestLayout();
     void relayout();
     void layoutTitle();
     void layoutCaption();
@@ -52,14 +63,17 @@ private:
     ButtonItem* minimize_;
     ButtonItem* maximize_;
     ButtonItem* close_;
-    TabLabelTextItem* title_;
+    TextItem* title_;
+    QQuickItem* tabPlace_;
+    bool tabsShown_ = false;
+    bool roomForTabs_ = true;
     QString titleText_;
     QFont titleFont_;
     int titleWidth_ = 0;
     int titleHeight_ = 0;
+    int lineHeight_ = 0;
     CaptionButtonOrder order_ = CaptionButtonOrder::Windows;
     bool expanded_ = false;
-    bool layoutPending_ = false;
     QObject* accessibility_;
 };
 

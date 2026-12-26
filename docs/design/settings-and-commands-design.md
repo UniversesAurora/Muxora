@@ -67,44 +67,40 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 
 | 图形设置键 | 值与默认值 |
 | --- | --- |
-| `tabs.centralPlacement` | 普通标签栏位置：`top`（默认）、`bottom`、`left` 或 `right`；左右是竖向标签栏，见 [标签栏设计 §4](tab-strip-design.md#4-竖向标签栏)（`left`／`right` 随 8.23 实现）。 |
+| `tabs.centralPlacement` | 普通标签栏位置：`top`（默认）、`bottom`、`left` 或 `right`；左右是 [竖向标签栏](tab-strip-design.md#4-竖向标签栏)。 |
 | `tabs.pinnedPlacement` | 固定侧栏标签栏位置，取值同上，默认 `top`，独立于普通栏。 |
-| `tabs.verticalTabWidth` | 竖向标签栏的默认宽度，单位 `px`；范围和默认值见 [标签栏设计 §4](tab-strip-design.md#4-竖向标签栏)，拖动调整后的宽度保存在各组的布局里。 |
-| `tabs.multiline` | 普通段多行排列，默认 `false`；开启后排满换行，不使用横向滚动条。置顶标签未独占一段时也使用这项设置。只用于横向标签栏。 |
-| `tabs.showAllRows` | 默认 `true`，始终显示普通段所有行；关闭后平时只显示活动标签所在行。仅在 `tabs.multiline` 开启时生效，否则保留值。 |
-| `tabs.stickyMultiline` | 默认 `false`，独立控制置顶段是否使用多行；只在 `tabs.stickyTabsOnSeparateRow` 开启时生效，否则保留值。 |
-| `tabs.stickyShowAllRows` | 默认 `true`，始终显示置顶段所有行；关闭后平时只显示该段的活动行。仅在置顶段单独排列且开启多行时生效，否则保留值。 |
-| `tabs.rowExpansion` | 置顶段和普通段共用的展开方式：`push` 推开内容、`overlay`（默认）浮层覆盖内容。所有收起的段一起展开和收起，见 [标签栏设计 §3.4](tab-strip-design.md#34-收起与展开)。 |
-| `tabs.wheelExpandRows` | 默认 `false`。存在可收起的多行段时，用滚轮展开和收起；方向、横向滚动优先级与滚到边界后的保护见 [标签栏设计 §3.4](tab-strip-design.md#34-收起与展开)。不可用时保留值，设置页和菜单显示为不可用。 |
+| `tabs.minimumTabWidth` | 横向标签最窄缩到多少，再多就左右滑动，单位 `px`，默认 `120`，`40–400`。 |
+| `tabs.verticalTabWidth` | 竖向标签栏的默认宽度，单位 `px`，默认 `240`，`210–400`；拖动调整后的宽度保存在各组的布局里。 |
+| `tabs.multiline` | 默认 `false`；开启后标签放不下就换行。只用于横向标签栏。 |
+| `tabs.showAllRows` | 默认 `true`，始终显示所有行；关闭后平时只显示活动标签所在行。仅在 `tabs.multiline` 开启时生效，否则保留值。 |
+| `tabs.rowExpansion` | 收起的行怎样展开：`push` 推开内容、`overlay`（默认）盖在内容上，见 [多行](tab-strip-design.md#31-多行)。 |
+| `tabs.wheelExpandRows` | 默认 `false`，用滚轮展开和收起，规则见 [多行](tab-strip-design.md#31-多行)。不可用时保留值，设置页和菜单显示为不可用。 |
 | `tabs.showIcons` | 默认 `true`；仅控制中央标签栏，开启时仍尊重单标签的宿主设置。 |
-| `tabs.showNewTabButton` | 默认 `true`，同时控制末尾加号与类型下拉，隐藏不移除新建命令。 |
-| `tabs.showGroupNames` | 默认 `true`；在标签栏右端显示有名字的标签组的名称，见 [标签栏设计 §13](tab-strip-design.md#13-标签组名称)。 |
+| `tabs.showNewTabButton` | 默认 `true`，标签栏旁的新建按钮；隐藏不移除新建命令。 |
+| `tabs.showGroupNames` | 默认 `true`；在标签栏旁显示有名字的标签组的名称，见 [标签组名称](tab-strip-design.md#13-标签组名称)。 |
 | `tabs.showNumbers` | 默认 `false`；编号位于图标左侧，使用本栏当前顺序，从 1 开始。 |
 | `tabs.showSidebarIcons` | 默认 `false`；固定和非固定侧栏的独立图标开关，仍尊重宿主逐标签设置。 |
 | `tabs.showSidebarNumbers` | 默认 `false`；固定栏按本组编号，非固定条按整侧连续编号。 |
-| `tabs.clipTitles` | 默认 `false`；开启后限制普通及固定侧栏标签栏的标题。 |
-| `tabs.maximumTitleWidth` | 普通及固定标签栏的文字最大长度，显示单位为 `px`，对应 Qt 逻辑像素，默认 `160`，允许整数 `0–1000000`；`0` 不显示标题文字，图标和操作按钮保留。关闭裁切时保留数值但不限制自然长度。 |
-| `tabs.clipSidebarTitles` | 默认 `false`；独立控制四边非固定收纳条的标题裁切，不影响普通及固定标签栏。 |
-| `tabs.maximumSidebarTitleWidth` | 非固定收纳条的文字最大长度，单位、默认值和范围与 `tabs.maximumTitleWidth` 相同，数值独立保存。 |
+| `tabs.clipSidebarTitles` | 默认 `false`；限制四边非固定收纳条的标题长度。 |
+| `tabs.maximumSidebarTitleWidth` | 非固定收纳条的文字最大长度，单位 `px`，对应 Qt 逻辑像素，默认 `160`，允许整数 `0–1000000`；`0` 不显示标题文字。关闭限制时保留数值。 |
 | `tabs.colors` | 整体替换预设数组，缺省使用内置颜色。 |
-| `tabs.stickySizing` | 置顶标签的尺寸，对应 VS Code 的 `workbench.editor.pinnedTabSizing`：`normal`（默认，和普通标签一样）、`compact`（宽 38，只显示图标，没有图标时显示标题首字，没有置顶按钮）、`shrink`（显示编号、图标和标题开头，标题长度由 `tabs.shrinkStickyTitleWidth` 限制，保留置顶按钮）。置顶段的滚动行为见[置顶段在单行里](tab-strip-design.md#32-置顶段在单行里)，多行时不冻结置顶段。 |
-| `tabs.shrinkStickyTitleWidth` | 收缩时置顶标签的标题最大长度，和 `tabs.maximumTitleWidth` 一样只限制文字，编号、图标和置顶按钮另占位置；单位、范围和控件与它相同（`px`，整数 `0–1000000`，`0` 不显示标题文字），默认 `40`，有图标时整个标签和 VS Code 固定的 80 差不多宽。标题短于限制时按原长显示。和普通标题裁切分开算：`tabs.clipTitles` 开关和长度都不影响收缩的置顶标签。VS Code 没有这一项；只在 `tabs.stickySizing` 为 `shrink` 时生效，设置页里其他尺寸下不可编辑但保留数值。 |
-| `tabs.stickyTabsOnSeparateRow` | 默认 `false`，对应 VS Code 的 `workbench.editor.pinnedTabsOnSeparateRow`。开启后置顶段单独排列，可以与普通段选择不同的单行、多行和始终显示所有行设置，见 [标签栏设计 §3.6](tab-strip-design.md#36-置顶标签单独一行)。只用于横向标签栏。 |
+| `tabs.maximumStickyTabWidth` | [置顶单独一行](tab-strip-design.md#32-置顶单独一行)时标签最宽多少，单位 `px`，默认 `200`，`40–400`。 |
+| `tabs.stickyTabsOnSeparateRow` | 默认 `false`，对应 VS Code 的 `workbench.editor.pinnedTabsOnSeparateRow`。只用于横向标签栏。 |
 | `tabs.preventStickyClose` | 哪些关闭方式不关置顶标签，对应 VS Code 的 `workbench.editor.preventPinnedEditorClose`：`keyboardAndMouse`（默认）、`keyboard`、`mouse`、`never`。按键指从快捷键执行的关闭当前标签（`workspace.closeTab`），以及会连带关闭标签的关闭窗格（`pane.close`，标签只剩这一个窗格时）；被拦下时和 VS Code 一样切到本组第一个未置顶的标签，本组没有就切到同一窗口其他组的第一个未置顶标签，都没有就什么也不做。鼠标指中键点击。菜单、命令面板、标签列表的关闭按钮、API 和 Lua 照常关闭。Lua 的 `tabs.set_appearance` 中取值写作 `keyboard_and_mouse`、`keyboard`、`mouse`、`never`，`settings` 接口与配置文件一致。 |
 
-置顶标签的尺寸和关闭保护在设置页“标签”里单独的“置顶标签”一组。两段的排列开关和共用展开方式也可从标签栏右键菜单修改。
+置顶标签的几项在设置页“标签”里单独的“置顶标签”一组。
 
-图标、新建入口、编号和多行开关也可从标签栏右键菜单修改。普通位置与固定位置分别控制标签栏位置。命令 `presentation.toggleIcons`、`presentation.toggleNewTabButton`、`presentation.toggleNumbers`、`presentation.toggleMultiline`、`presentation.toggleAllRows`、`presentation.toggleStickyMultiline`、`presentation.toggleStickyAllRows`、`presentation.toggleWheelExpandRows` 共用这些字段；带 `visible` 参数时必须是布尔值。`presentation.setRowExpansion` 使用字符串参数 `mode` 选择 `push` 或 `overlay`。不适用的开关保留原值，命令按设置的适用条件启用。
+图标、新建入口、编号和多行开关也可从标签栏右键菜单修改。普通位置与固定位置分别控制标签栏位置。命令 `presentation.toggleIcons`、`presentation.toggleNewTabButton`、`presentation.toggleNumbers`、`presentation.toggleMultiline`、`presentation.toggleAllRows`、`presentation.toggleWheelExpandRows` 共用这些字段；带 `visible` 参数时必须是布尔值。`presentation.setRowExpansion` 使用字符串参数 `mode` 选择 `push` 或 `overlay`。不适用的开关保留原值，命令按设置的适用条件启用。
 
-两套裁切开关和长度控件放在设置页“标签”的同一组，明确标注普通／固定栏与非固定收纳条；各自关闭时禁用整组控件并保留数值。每项在同一行放滑条和 Qt 数字框，数字框保留上下微调按钮，后缀使用 `px`。滑条覆盖 `0–1000`，数字框支持该设置的完整范围；超出滑条范围的输入仍原样保留，不能被滑条夹回边界。
+标题长度放在设置页“标签”里，关闭限制时禁用并保留数值。同一行放滑条和数字框，后缀使用 `px`。滑条覆盖 `0–1000`，数字框支持完整范围；超出滑条范围的输入仍原样保留，不能被滑条夹回边界。
 
 单位后缀只用于显示。界面读取开头的整数，用户删除或修改后缀后，确认或离开输入框时恢复为 `px`，不换算单位、不弹窗。没有数字或数值越界时保留最近的有效值；允许编辑中暂时清空。JSON、C++ 和 Lua 接口仍严格要求范围内的整数，不接受带单位的字符串。滑条与数字框即时同步，更新不卸载正在操作的控件，也不转移输入焦点。说明只写该设置的效果，不添加滑条操作教程或重复解释单位。
 
-普通／固定栏右键菜单使用 `presentation.toggleTitleClipping`，非固定收纳条使用 `presentation.toggleSidebarTitleClipping`；全局菜单和命令面板可分别修改。长度只限制文字，不包含图标、编号、关闭按钮或内边距。逻辑像素随屏幕缩放映射到物理像素，不按字符数或主屏 DPR 计算；字体变更后重新测量自然宽度。左右收纳条限制旋转后文字的长轴，不能把它理解为条带厚度。
+非固定收纳条的右键菜单、全局菜单和命令面板用 `presentation.toggleSidebarTitleClipping` 切换。长度只限制文字，不包含图标、编号或内边距。左右收纳条限制旋转后文字的长轴，不能把它理解为条带厚度。
 
-布局快照显式保存两套值，缺少可选字段时使用各自默认值。C++ 外观、Lua 外观和设置接口中的局部更新只修改指定字段，不让一套值覆盖另一套；非法值原子拒绝。格式维护遵守 [工程约束](../code.md)。
+C++ 外观、Lua 外观和设置接口中的局部更新只修改指定字段；非法值原子拒绝。格式维护遵守 [工程约束](../code.md)。
 
-标题始终保留完整字符串。绘制只显示文字开头在可用区域内的部分，允许截到字形中间，不产生省略号；提示、可访问名称、完整标签列表和宿主内容仍使用完整标题。单行、多行、上下位置及拖拽中的真实标签、标签预览与插入空位按各自呈现样式使用同一规则，来回拖动不修改标题或混用两套长度。标签被视口进一步压缩时仍直接裁切，图标及操作目标不与文字重叠；菜单、临时面板标题和窗口标题工具条不受此设置影响。
+标题始终保留完整字符串，放不下时末尾是省略号；提示、可访问名称、标签列表和宿主内容仍使用完整标题。
 
 颜色预设包含 `id`、`name` 和四种完整状态：`groupActive`、`groupInactive` 用于普通或固定标签栏，`autoHideActive`、`autoHideInactive` 用于非固定侧栏。每种状态必须包含 `background`、`text`、`line`、`icon` 四个颜色；颜色格式为 `#RRGGBB` 或 `#AARRGGBB`。默认提供灰、蓝、红、金、绿、粉、紫、青、橙九项；未指定单标签颜色时继续使用主题默认值，非固定侧栏保留原紫色配色。
 
@@ -124,7 +120,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 
 单标签只保存 `colorId`，不复制整套预设。`tab.color.set` 的 `color` 参数为空时恢复默认；未知 ID 拒绝设置。颜色列表更换后不能按数组位置误关联到其他颜色，找不到原 ID 时使用主题默认显示。标签的选择随布局恢复。
 
-分割标签组以 `GroupId` 管理，支持六种排序、整组方向移动、移到已有窗口和关闭组。排序使用名称、打开次序和访问次序，不通过重建标签或业务内容完成重排。同一条标签栏里给标签归类的标签夹见 [标签栏设计 §12](tab-strip-design.md#12-标签夹)，它的名称、颜色和折叠状态随布局保存，不另设保存或恢复关闭标签夹的文件。
+分割标签组以 `GroupId` 管理，支持六种排序、整组方向移动、移到已有窗口和关闭组。排序使用名称、打开次序和访问次序，不通过重建标签或业务内容完成重排。同一条标签栏里给标签归类的标签夹见 [标签夹](tab-strip-design.md#12-标签夹)，它的名称、颜色、图标和折叠状态随布局保存，不另设保存或恢复关闭标签夹的文件。
 
 ### 3.2 JSONC 用户文件
 

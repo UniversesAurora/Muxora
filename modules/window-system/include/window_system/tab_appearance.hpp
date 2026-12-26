@@ -10,25 +10,23 @@ namespace window_system {
 
 // Left and right make a vertical tab strip beside the content.
 enum class TabBarPlacement { Top, Bottom, Left, Right };
-// Both sections share one expansion surface and one open/closed state.
+// Of the rows that only show when they are asked for.
 enum class TabRowExpansion { Push, Overlay };
-// How sticky tabs are sized, as VS Code's workbench.editor.pinnedTabSizing:
-// their natural width, only an icon or initial, or the start of the title.
-enum class StickyTabSizing { Normal, Compact, Shrink };
 // Which ways of closing leave a sticky tab open, as VS Code's
 // workbench.editor.preventPinnedEditorClose: the close-tab shortcut, a
 // middle click, both or neither.
 enum class StickyTabCloseGuard { KeyboardAndMouse, Keyboard, Mouse, Never };
 
-inline constexpr int compactStickyTabWidth = 38;
+// As wide as the tabs of a window of macOS get at least, and the range that
+// the settings allow for this and for tabs that are pinned.
+inline constexpr int minimumTabWidthLimit = 40;
+inline constexpr int maximumTabWidthLimit = 400;
+inline constexpr int defaultMinimumTabWidth = 120;
+inline constexpr int defaultMaximumStickyTabWidth = 200;
 
 inline constexpr int minimumTabTitleWidth = 0;
 inline constexpr int maximumTabTitleWidth = 1000000;
 inline constexpr int defaultTabTitleWidth = 160;
-// Shrunk sticky tabs limit only their title text, separately from the regular
-// title clipping. With an icon, the default makes a tab about as wide as VS
-// Code's fixed 80.
-inline constexpr int defaultShrinkStickyTitleWidth = 40;
 
 // Every state is explicit. Hosts need not derive text or icon colors from a
 // background, and the auto-hide rail remains independent of central tabs.
@@ -57,30 +55,26 @@ struct TabAppearance {
     TabBarPlacement pinnedPlacement = TabBarPlacement::Top;
     bool multiline = false;
     bool showAllRows = true;
-    bool stickyMultiline = false;
-    bool stickyShowAllRows = true;
     TabRowExpansion rowExpansion = TabRowExpansion::Overlay;
-    // The wheel follows the bar edge; horizontal lanes take precedence.
     bool wheelExpandRows = false;
+    // Tabs share their bar evenly. When it gets too narrow for that, they
+    // are this wide and scroll.
+    int minimumTabWidth = defaultMinimumTabWidth;
     int verticalTabWidth = defaultVerticalTabWidth;
     bool showIcons = true;
     bool showNewTabButton = true;
     bool showNumbers = false;
-    // Show named groups' names in their strips (tab strip design 13).
+    // Show named groups' names in their strips.
     bool showGroupNames = true;
     bool showSidebarIcons = false;
     bool showSidebarNumbers = false;
-    // Limit only the displayed text in Qt logical pixels, never the stored
-    // title or the space reserved for icons, numbers, and close controls.
-    bool clipTitles = false;
-    int maximumTitleWidth = defaultTabTitleWidth;
-    // Auto-hide rails have a separate text extent from regular and pinned bars.
+    // On the rails of hidden sidebars. Limits the displayed text in Qt logical
+    // pixels, never the stored title or the space of icons and numbers.
     bool clipSidebarTitles = false;
     int maximumSidebarTitleWidth = defaultTabTitleWidth;
-    // Compact and shrunk sticky tabs stay in view while the other tabs of a
-    // single-row strip scroll under them.
-    StickyTabSizing stickySizing = StickyTabSizing::Normal;
-    int shrinkStickyTitleWidth = defaultShrinkStickyTitleWidth;
+    // Sticky tabs stay in view while the others scroll, as wide as their
+    // titles up to this.
+    int maximumStickyTabWidth = defaultMaximumStickyTabWidth;
     // Sticky tabs take a row of their own above the other tabs, as VS Code's
     // workbench.editor.pinnedTabsOnSeparateRow.
     bool stickyTabsOnSeparateRow = false;

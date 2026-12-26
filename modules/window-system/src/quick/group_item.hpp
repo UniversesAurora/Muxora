@@ -1,215 +1,181 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "docking/tab_drag_visual.hpp"
-#include "docking/tab_group_controller.hpp"
-#include <window_system/layout_model.hpp>
+#include "tab_model.hpp"
 
-#include <QElapsedTimer>
-#include <QHash>
+#include <QColor>
+#include <QImage>
+#include <QMargins>
 #include <QPointer>
 #include <QQuickItem>
-#include <QTimer>
 #include <functional>
-#include <memory>
+#include <qqmlintegration.h>
 
 namespace window_system::quick {
 
-class ButtonItem;
-class GroupSurfaceItem;
-class PathItem;
-class CardCornersItem;
 class PictureItem;
-class TabBarItem;
-class TabLabelTextItem;
 
-// A tab group in Quick: its strip beside its pages, on a card. The rules for
-// placing the strip, the card, the column and the viewport belong to the
-// shared TabGroupController; this item applies them and owns the controls.
-// Pages are items owned by their host; the group only parents the current one.
+// How a group of tabs looks, as far as it does not follow from its tabs.
+struct GroupLook {
+    Q_GADGET
+    QML_VALUE_TYPE(groupLook)
+    Q_PROPERTY(bool shown MEMBER shown)
+    Q_PROPERTY(bool upright MEMBER upright)
+    Q_PROPERTY(bool atEnd MEMBER atEnd)
+    Q_PROPERTY(bool rows MEMBER rows)
+    Q_PROPERTY(bool allRows MEMBER allRows)
+    Q_PROPERTY(bool overContent MEMBER overContent)
+    Q_PROPERTY(bool wheelOpens MEMBER wheelOpens)
+    Q_PROPERTY(bool pinnedApart MEMBER pinnedApart)
+    Q_PROPERTY(bool plus MEMBER plus)
+    Q_PROPERTY(bool panel MEMBER panel)
+    Q_PROPERTY(bool strong MEMBER strong)
+    Q_PROPERTY(bool folded MEMBER folded)
+    Q_PROPERTY(double leastWidth MEMBER leastWidth)
+    Q_PROPERTY(double greatestPinnedWidth MEMBER greatestPinnedWidth)
+    Q_PROPERTY(double columnWidth MEMBER columnWidth)
+    Q_PROPERTY(QString name MEMBER name)
+    Q_PROPERTY(QColor ground MEMBER ground)
+    Q_PROPERTY(QColor surface MEMBER surface)
+public:
+    bool shown = true;        // The bar.
+    bool upright = false;     // It is at a side,
+    bool atEnd = false;       // at the right one or at the bottom.
+    bool rows = false;        // As many as the tabs need,
+    bool allRows = true;      // or one until they are opened,
+    bool overContent = true;  // which then lie over what is below.
+    bool wheelOpens = false;
+    bool pinnedApart = false; // In a row of their own.
+    bool plus = true;
+    bool panel = false;       // At a side of the window, from where its tabs can be put away.
+    bool strong = true;       // What the window is about right now.
+    bool folded = false;      // A column with only the symbols.
+    double leastWidth = 120;
+    double greatestPinnedWidth = 200;
+    double columnWidth = 240;
+    QString name;
+    QColor ground;            // Of the window.
+    QColor surface;           // Of the content.
+    bool operator==(const GroupLook&) const = default;
+};
+
+// Where tabs go that are dropped into a bar: before a tab or folder, or to the
+// end, and into a folder or none.
+struct TabSpot {
+    QUuid before;
+    bool pinned = false;
+    QUuid folder;
+};
+
+// A group of tabs: their bar and the page of the current one. What it looks
+// like is in TabGroupView.qml. It changes nothing by itself, it asks.
 class GroupItem final : public QQuickItem {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("")
+    Q_PROPERTY(QAbstractItemModel* tabs READ tabs CONSTANT FINAL)
+    Q_PROPERTY(int current READ currentNumber NOTIFY currentChanged FINAL)
+    Q_PROPERTY(window_system::quick::GroupLook look READ look NOTIFY lookChanged FINAL)
+    // Without the room to the window's edges and to other groups.
+    Q_PROPERTY(QRectF frame READ frame NOTIFY frameChanged FINAL)
+    // In the title bar of the window: the bar lies there if there is one.
+    Q_PROPERTY(QQuickItem* titlePlace READ titlePlace NOTIFY titlePlaceChanged FINAL)
+    // A menu of the bar is open.
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged FINAL)
 public:
-    explicit GroupItem(const Theme& theme, QQuickItem* parent = nullptr);
+    enum Ask {
+        Choose, Close, MiddleClick, Unpin, FoldFolder, NewInFolder, // a tab or folder
+        Menu, // the same or none, at a place
+        NewTab, NewTabMenu, TabList, UnpinCurrent, UnpinAll, // from a button
+        Detach // a tab or folder that is still held
+    };
+    Q_ENUM(Ask)
+
+    explicit GroupItem(QQuickItem* parent = nullptr);
     ~GroupItem() override;
 
-    [[nodiscard]] TabBarItem* tabBar() const { return bar_; }
-    [[nodiscard]] TabGroupController& group() { return *group_; }
-    // The window-level layer that draws dragged labels above other groups.
-    void setForegroundLayer(QQuickItem* layer);
+    [[nodiscard]] TabModel* tabs() const { return tabs_; }
+    [[nodiscard]] QUuid current() const { return current_; }
+    void setCurrent(QUuid tab);
+    [[nodiscard]] const GroupLook& look() const { return look_; }
+    void setLook(const GroupLook& look);
+    void setMargins(QMargins margins);
+    [[nodiscard]] QRectF frame() const { return QRectF(QPointF(), size()).marginsRemoved(margins_); }
+    [[nodiscard]] QQuickItem* titlePlace() const { return titlePlace_; }
+    void setTitlePlace(QQuickItem* place);
+    [[nodiscard]] bool busy() const { return busy_; }
+    void setBusy(bool busy);
 
-    // A null page is created through pageRequested when its tab is shown.
-    void addTab(QQuickItem* page, const QIcon& icon, const QString& title, TabId id);
-    // Removes the tab; returns its page, reparented to nothing, or null.
-    QQuickItem* takePage(TabId id);
-    // Adds and removes any number of tabs, then shows the current page and
-    // lays out once.
-    void changeTabs(const std::function<void()>& change);
-    void setCurrentIndex(int index);
-    [[nodiscard]] int currentIndex() const;
-    [[nodiscard]] int count() const;
-    [[nodiscard]] QQuickItem* page(TabId id) const { return pages_.value(id); }
+    // The page of the current tab, which belongs to the host.
+    void setPage(QQuickItem* page);
+    [[nodiscard]] QQuickItem* page() const { return page_; }
+    // With what the bar takes.
+    [[nodiscard]] QSize minimumSize(QSize ofPage) const;
 
-    void setTheme(const Theme& theme);
-    void setAppearance(const TabAppearance& appearance, bool pinned = false);
-    void setStickyCount(int count);
-    void setTabMetadata(int index, const TabRecord& tab);
-    void setGroupName(const QString& name);
-    void setVerticalState(int width, bool iconMode);
-    void setTabBarVisible(bool visible);
-    void setContentEdgeToEdge(bool enabled);
-    void setGroupFocused(bool focused);
-    void setPinnedActions(std::function<void()> current, std::function<void()> all);
-    void setTabListOpen(bool open);
-    void setNewTabMenuOpen(bool open);
-    // The largest minimum any page declares; the column never takes it.
-    void setContentMinimum(QSize minimum);
-    [[nodiscard]] QSize minimumSize() const;
-    [[nodiscard]] QSize preferredSize() const;
+    [[nodiscard]] QRect pageRectGlobal() const;
+    // Empty while no bar is shown.
+    [[nodiscard]] QRect barRectGlobal() const;
 
-    [[nodiscard]] TabViewportState captureViewportState() const;
-    void restoreViewportState(TabViewportState state);
-    void setResizing(bool resizing);
-    void restoreScrollOffset(int offset);
-    // In this item's coordinates.
-    [[nodiscard]] QRect contentRect() const;
-    [[nodiscard]] QRect stripRect() const;
+    // Tabs carried over the bar by the pointer: they have a place in it at
+    // once, as the current one unless they are a folder. dropGuest() tells
+    // which, and from then on they are the tab or folder `now`, until the next
+    // show() of the model.
+    void carryGuest(const TabRow& guest, QPoint global);
+    [[nodiscard]] TabSpot dropGuest(QUuid now);
+    void dismissGuest();
+    // False where there is nothing to scroll.
+    bool scrollBar(QPoint global, qreal distance, bool smooth);
 
-    // Dragging, in global coordinates.
-    [[nodiscard]] QRect contentRectGlobal() const;
-    [[nodiscard]] QRect stripRectGlobal() const;
-    // A column's panel body; the strip otherwise.
-    [[nodiscard]] QRect stripPanelRectGlobal() const;
-    [[nodiscard]] Edge stripEdge() const;
-    [[nodiscard]] DragAnchor tabGrabAnchor(TabId tab, QPoint global) const;
-    [[nodiscard]] DragAnchor folderGrabAnchor(FolderId folder, QPoint global);
-    [[nodiscard]] int insertionIndex(QPoint global, TabLayoutInput::Carried carried);
-    void setDraggedTab(TabId tab);
-    void setDraggedFolder(FolderId folder);
-    void setLiftedTab(QPoint global, const DragAnchor& grab);
-    void clearLiftedTab();
-    void setInsertionPreview(int index, const QVector<CarriedLabel>& carried, bool carriedSticky, TabLayoutInput::Carried kind);
-    [[nodiscard]] bool insertionSticky() const;
-    [[nodiscard]] FolderId insertionFolder() const;
-    [[nodiscard]] QRect insertionPreviewRectGlobal() const;
-    // A carried window's strip shows only its tabs and takes the target
-    // strip's look; the target then paints its label.
-    // Leaving the compact presentation restores the strip's own look.
-    void setDragPresentation(bool compact);
-    bool setDragTabStyle(const GroupItem& target, bool sticky);
-    // The strip's tabs as a carried label, in this item's coordinates.
-    [[nodiscard]] QRect carrierBounds() const;
-    [[nodiscard]] QPoint carrierAnchor() const;
-    [[nodiscard]] TabCarrierPiece carrierPiece(QPoint offset);
-    [[nodiscard]] TabId currentTab() const;
-    [[nodiscard]] QRect currentTabRect() const;
-    // An empty visual clears it.
-    void setIncomingVisual(TabDragVisual visual, QPoint global);
-    [[nodiscard]] QRect incomingRectGlobal() const;
-    // The shown page as a picture, global device pixels at the window's
-    // ratio; null without a page.
+    // A picture of the page now, or as it is next drawn, and one in its place.
     [[nodiscard]] QImage pagePicture() const;
-    // The same with the next frame, without holding the GUI thread for it;
-    // the page's transparent parts stay so.
     void takePagePicture(std::function<void(QImage)> taken) const;
-    // A picture over the pages while a carried tab is over the strip; a
-    // null one shows the pages again.
-    void setContentPreview(QImage picture);
-    // A wheel step over the strip during a drag, as the strip takes one.
-    bool scrollStripAt(QPoint global, QPoint delta, bool smooth);
-    // A drag over the strip: collapsed rows show
-    // in full and the pointer near a scrolling edge scrolls the strip. The
-    // clear keeps a column open while the pointer is still over its panel.
-    void setDragHover(QPoint global);
-    void clearDragHover(QPoint global);
-    // A carrier's tab rectangles in this item's coordinates.
-    [[nodiscard]] LabelPositions carrierTabRects() const;
-    // Where the dropped tabs start, global: the lifted tab, or the incoming
-    // label laid out as the carrier showed it. settleDroppedTabs() slides
-    // them from there once the model has moved them.
-    [[nodiscard]] LabelPositions captureDropPositions(std::optional<LabelPositions> carrier) const;
-    void settleDroppedTabs(const LabelPositions& global);
+    void setPagePreview(QImage picture);
 
-    std::function<QQuickItem*(TabId)> pageRequested;
-    std::function<void(int)> currentChanged;
-    // Close, unstick, drag and folder actions decided by the strip.
-    std::function<void(const TabPointerDecision&)> stripAction;
-    // A tab's or folder's context menu; both -1 over empty strip.
-    std::function<void(int, int, QPoint)> stripMenuRequested;
-    std::function<void()> newTabRequested;
-    // Global rectangle of the button that asked, for anchoring a popup.
-    std::function<void(QRect)> newTabMenuRequested;
-    std::function<void(QRect)> tabListRequested;
-    std::function<void(QPoint)> groupMenuRequested;
-    std::function<void(int, bool)> verticalStateChanged;
-    std::function<bool()> isActiveGroup;
-    std::function<void()> minimumSizeChanged;
+    // From the view.
+    Q_INVOKABLE void ask(window_system::quick::GroupItem::Ask what, int tab = 0, QRectF where = {});
+    Q_INVOKABLE void drop(int tab, int before, bool pinned, int folder);
+    Q_INVOKABLE void changeColumn(double width, bool folded);
+
+signals:
+    void currentChanged();
+    void lookChanged();
+    void frameChanged();
+    void titlePlaceChanged();
+    void busyChanged();
+    void minimumChanged(); // of what lies around the page
+
+    void asked(window_system::quick::GroupItem::Ask what, QUuid id, QRect where); // in global coordinates
+    void dropped(QUuid id, const window_system::quick::TabSpot& spot);
+    void columnChanged(int width, bool folded);
+
+    // To the view.
+    void guestCame(int tab, QPointF global);
+    void guestMoved(QPointF global);
+    void guestDropped();
+    void guestLeft();
+    void scrolled(QPointF global, qreal distance, bool smooth);
 
 protected:
     void geometryChange(const QRectF& now, const QRectF& previous) override;
-    void updatePolish() override;
-    void itemChange(ItemChange change, const ItemChangeData& data) override;
-    void hoverEnterEvent(QHoverEvent* event) override;
-    void hoverMoveEvent(QHoverEvent* event) override;
-    void hoverLeaveEvent(QHoverEvent* event) override;
+
+private slots:
+    void fitPage();
 
 private:
-    template <class Apply> void edit(Apply&& apply);
-    void prepareGroup();
-    void applyGroupChanges();
-    void layoutChildren();
-    void placeControls(const TabGroupPlacement& placement);
-    void applyStripControls();
-    void syncSurface();
-    void syncCard(const TabGroupGeometry& geometry);
-    void scheduleMotion();
-    void advanceMotion();
-    void resolvePage(TabId tab);
-    void showCurrentPage();
-    void attachWindow(QQuickWindow* window);
-    [[nodiscard]] bool vertical() const;
-    // A vertical strip's panel body, footer included; empty otherwise.
-    [[nodiscard]] QRect columnPanelRect() const;
-    void setColumnHovered(bool hovered);
-    [[nodiscard]] QRect globalRect(const QQuickItem* item) const;
+    [[nodiscard]] int currentNumber() const;
 
-    Theme theme_;
-    TabBarItem* bar_;
-    std::unique_ptr<TabGroupController> group_;
-    GroupSurfaceItem* surface_;
-    // The card under the pages, and its rounded corners over them.
-    PathItem* card_;
-    CardCornersItem* corners_;
-    QQuickItem* content_;
-    QQuickItem* pageLayer_;
+    TabModel* const tabs_ = new TabModel(this);
+    QUuid current_;
+    GroupLook look_;
+    QMargins margins_;
+    QPointer<QQuickItem> titlePlace_;
+    bool busy_ = false;
+    QQuickItem* view_ = nullptr;
+    QQuickItem* place_ = nullptr; // of the page, in the view
+    QPointer<QQuickItem> page_;
     PictureItem* preview_ = nullptr;
-    ButtonItem* create_;
-    ButtonItem* types_;
-    ButtonItem* list_;
-    ButtonItem* count_;
-    ButtonItem* iconMode_;
-    QVector<ButtonItem*> sidebar_;
-    TabLabelTextItem* name_;
-    TabLabelTextItem* title_;
-    QQuickItem* resizeHandle_;
-    QHash<TabId, QPointer<QQuickItem>> pages_;
-    QPointer<QQuickItem> shownPage_;
-    QPointer<QQuickWindow> window_;
-    QMetaObject::Connection frameConnection_;
-    QVector<QMetaObject::Connection> windowConnections_;
-    QElapsedTimer clock_;
-    QTimer autoScroll_;
-    QPoint scrollDirection_;
-    QSize contentMinimum_;
-    QSize countSize_;
-    bool layingOut_ = false;
-    bool surfaceHeld_ = false;
-    bool changingTabs_ = false;
-    void applyReflow();
-    bool reflowQueued_ = false;
-    bool columnHovered_ = false;
-    bool newTabMenuOpen_ = false;
-    QObject* accessibility_;
+    std::optional<TabSpot> spot_; // of a guest just dropped
+    QObject* accessibility_ = nullptr;
 };
 
 } // namespace window_system::quick

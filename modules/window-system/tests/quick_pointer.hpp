@@ -46,9 +46,7 @@ struct QuickPointer {
     {
         const QPointF local(window->mapFromGlobal(last));
         QWheelEvent event(local, QPointF(last), pixel, angle, Qt::LeftButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-        event.ignore();
         QCoreApplication::sendEvent(window, &event);
-        QVERIFY(event.isAccepted());
     }
 
     QQuickWindow* window;

@@ -68,7 +68,7 @@ namespace {
 // The stored names are English sources; the display name is translated only
 // while a built-in preset still has its own ID and name.
 //
-// One tonal scale per hue (tab strip design 9): a pastel for a resting tab,
+// One tonal scale per hue: a pastel for a resting tab,
 // a near-white tint for the active tab (it still reads as joined to the
 // white content), a dark text of the same hue, and a vivid line color that
 // tab folders and auto-hide rails use. The pastels share one lightness, so

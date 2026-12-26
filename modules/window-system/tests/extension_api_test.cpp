@@ -2,13 +2,12 @@
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 #include "commands/menu_description.hpp"
-#include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/popup_menu.hpp"
-#include "quick/tab_bar_item.hpp"
 #include "quick/window_drag_area_item.hpp"
 #include "quick_menu_test_support.hpp"
+#include "quick_tabs.hpp"
 #include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QPointer>
@@ -52,6 +51,13 @@ void click(QQuickWindow* menu, const QString& id)
     auto* row = namedItem(menu->contentItem(), id);
     QVERIFY(row);
     QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, row->mapToScene(row->boundingRect().center()).toPoint());
+}
+QQuickItem* newTabButtonOf(const quick::GroupItem* group)
+{
+    if (!group || !group->window()) return nullptr;
+    quick::arrangeItems(group->window()->contentItem());
+    auto* button = group->findChild<QQuickItem*>(QStringLiteral("NewTabButton"));
+    return button && button->isVisible() && button->width() > 0 ? button : nullptr;
 }
 }
 
@@ -147,10 +153,9 @@ void ExtensionApiTest::closedContextTargetsCannotAffectAnotherTab() {
     auto& manager = s.manager;
     const auto first = manager.addTab(s.window, {"A", "test", {}});
     auto* view = s.show(); QVERIFY(view);
-    auto* bar = s.dock()->group(manager.model().groupForTab(first))->tabBar();
-    const auto point = bar->controller().tabRect(0).center();
-    QContextMenuEvent event(QContextMenuEvent::Mouse, point, bar->mapToGlobal(point).toPoint());
-    QCoreApplication::sendEvent(bar, &event);
+    quick::GroupItem* group = nullptr;
+    QTRY_VERIFY((group = s.dock()->group(manager.model().groupForTab(first))) && test::tabReady(group, first));
+    QTest::mouseClick(view, Qt::RightButton, {}, view->mapFromGlobal(test::tabPoint(group, first)));
     QTRY_VERIFY(popup(view));
     QPointer<quick::PopupMenu> open = s.menu(); QVERIFY(open);
     auto captured = manager.context(s.window);
@@ -262,7 +267,8 @@ void ExtensionApiTest::theNewTabButtonCreatesInItsOwnGroup() {
     QVERIFY(manager.setTabCreationCommands("test.new", {"test.new"}));
     QVERIFY(manager.activateTab(right));
     auto* view = s.show(); QVERIFY(view);
-    auto* button = s.dock()->group(group)->findChild<quick::ButtonItem*>("NewTabButton"); QVERIFY(button);
+    QQuickItem* button = nullptr;
+    QTRY_VERIFY((button = newTabButtonOf(s.dock()->group(group))));
     QTest::mouseClick(view, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
     QTRY_COMPARE(received.size(), 1);
     QCOMPARE(received.first().group, group); QCOMPARE(received.first().tab, left);
@@ -279,14 +285,17 @@ void ExtensionApiTest::aCreationQueryMayDestroyTheWindowHost() {
     QVERIFY(s->manager.commands().add({"test.destroy", "Destroy", "Test", {},
         [&](const CommandContext&) { if (armed) s.reset(); return true; }, [](const CommandContext&) { return true; }}));
     QVERIFY(s->manager.setTabCreationCommands("test.destroy", {"test.destroy"}));
-    QVERIFY(s->show());
+    auto* view = s->show(); QVERIFY(view);
+    QPointer<QQuickWindow> window = view;
     QPointer<quick::GroupItem> group = s->dock()->group(s->manager.model().groupForTab(tab)); QVERIFY(group);
-    const auto* button = group->findChild<quick::ButtonItem*>("NewTabTypeButton"); QVERIFY(button);
-    const auto open = group->newTabMenuRequested;
-    const QRect anchor(button->mapToGlobal(QPointF()).toPoint(), button->size().toSize());
+    QQuickItem* button = nullptr;
+    QTRY_VERIFY((button = newTabButtonOf(group)));
+    const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
     armed = true;
-    open(anchor);
-    QVERIFY(!s); QVERIFY(!group);
+    QTest::mouseClick(view, Qt::RightButton, {}, point);
+    QVERIFY(!s);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QTRY_VERIFY(!window && !group);
 }
 WINDOW_SYSTEM_TEST_MAIN(ExtensionApiTest, "extension-api", Gui)
 #include "extension_api_test.moc"

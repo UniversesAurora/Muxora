@@ -9,8 +9,8 @@
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/popup_menu.hpp"
-#include "quick/tab_bar_item.hpp"
 #include "quick/window_chrome_item.hpp"
+#include "quick_tabs.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
@@ -21,6 +21,7 @@
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QScreen>
+#include <QSet>
 #include <QStyleHints>
 #include <QTest>
 #include "support/test_main.hpp"
@@ -128,22 +129,11 @@ bool activateOnTop(QWindow* window)
         && QTest::qWaitFor([&] { return GetForegroundWindow() == native; });
 }
 
-// A tab's label center, in global coordinates.
-QPoint tabPoint(quick::GroupItem* group, TabId tab)
-{
-    auto* bar = group->tabBar();
-    const auto& strip = bar->controller();
-    const auto label = strip.tabLayout().tabs.at(strip.indexOf(tab)).translated(strip.tabOrigin());
-    return bar->mapToGlobal(QPointF(label.center())).toPoint();
-}
-
 // A point just inside a tab's leading edge, in global coordinates.
-QPoint tabLead(quick::GroupItem* group, int index)
+QPoint tabLead(const quick::GroupItem* group, TabId tab)
 {
-    auto* bar = group->tabBar();
-    const auto& strip = bar->controller();
-    const auto label = strip.tabLayout().tabs.at(index).translated(strip.tabOrigin());
-    return bar->mapToGlobal(QPointF(label.left() + 4, label.center().y())).toPoint();
+    auto* item = test::tabItem(group, tab);
+    return item ? item->mapToGlobal(QPointF(8, item->height() / 2)).toPoint() : QPoint();
 }
 
 // The title row's middle, where a torn-out window is held.
@@ -206,34 +196,43 @@ private slots:
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
         const auto window = manager.createWindow();
         manager.addTab(window, {QStringLiteral("First tab")});
-        const auto second = manager.addTab(window, {QStringLiteral("Second tab")});
+        // A tab shows a hover tip when its full title cannot fit on the bar.
+        const auto secondTitle = QStringLiteral("Second tab — a title too long to fit in full on this tab bar without truncation");
+        const auto renamedTitle = QStringLiteral("Renamed tab — a title too long to fit in full on this tab bar without truncation");
+        const auto second = manager.addTab(window, {secondTitle});
+        const auto group = manager.model().groupForTab(second);
         QTRY_VERIFY(workspace.window(window));
         const QPointer<QQuickWindow> view(workspace.window(window));
-        view->resize(900, 500);
+        view->resize(720, 500);
         QVERIFY(activateOnTop(view));
         const auto shownTip = [&]() -> QString {
-            for (auto* candidate : QGuiApplication::topLevelWindows()) {
-                auto* tip = qobject_cast<QQuickWindow*>(candidate);
-                if (!tip || tip == view || !tip->isVisible() || tip->transientParent() != view) continue;
-                QList<QQuickItem*> items{tip->contentItem()};
-                while (!items.isEmpty()) {
-                    auto* item = items.takeFirst();
-                    if (const auto text = item->property("text"); text.isValid() && !text.toString().isEmpty()) return text.toString();
-                    items += item->childItems();
+            QString found;
+            QSet<const QObject*> seen;
+            const auto walk = [&](const auto& self, QObject* object) -> void {
+                if (!found.isEmpty() || !object || seen.contains(object)) return;
+                seen.insert(object);
+                if (object->inherits("QQuickToolTip") && object->property("opened").toBool()) {
+                    auto* content = object->property("contentItem").value<QQuickItem*>();
+                    if (content && content->isVisible()) {
+                        found = object->property("text").toString();
+                        return;
+                    }
                 }
-            }
-            return {};
+                for (auto* child : object->children()) self(self, child);
+                if (auto* item = qobject_cast<QQuickItem*>(object))
+                    for (auto* child : item->childItems()) self(self, child);
+            };
+            walk(walk, view->contentItem());
+            return found;
         };
-        auto* create = view->contentItem()->findChild<quick::ButtonItem*>(QStringLiteral("NewTabButton"));
-        QVERIFY(create);
+        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
+        QTRY_VERIFY(dock && test::tabReady(dock->group(group), second));
+        QQuickItem* create = nullptr;
+        QTRY_VERIFY((create = view->contentItem()->findChild<QQuickItem*>(QStringLiteral("NewTabButton"))) && create->isVisible());
         pointer(view, create->mapToGlobal(create->boundingRect().center()).toPoint());
         QTRY_COMPARE(shownTip(), QStringLiteral("New tab"));
-        QPointer<quick::TabBarItem> bar;
-        for (auto* item : view->contentItem()->findChildren<quick::TabBarItem*>()) if (item->isVisible()) bar = item;
-        QVERIFY(bar);
-        const auto title = bar->controller().tabRect(1).center();
-        pointer(view, bar->mapToGlobal(QPointF(title)).toPoint());
-        QTRY_COMPARE(shownTip(), QStringLiteral("Second tab"));
+        pointer(view, test::tabPoint(dock->group(group), second));
+        QTRY_COMPARE(shownTip(), secondTitle);
         // A tab's content has no tip.
         auto* content = workspace.content(manager.model().tab(second)->activePane);
         QVERIFY(content);
@@ -248,9 +247,10 @@ private slots:
         QTRY_COMPARE(shownTip(), static_cast<quick::ButtonItem*>(maximize)->toolTip());
 
         // A renamed tab's tip follows.
-        QVERIFY(manager.renameTab(second, QStringLiteral("Renamed tab")));
-        pointer(view, bar->mapToGlobal(QPointF(bar->controller().titleRect(1).center())).toPoint());
-        QTRY_COMPARE(shownTip(), QStringLiteral("Renamed tab"));
+        QVERIFY(manager.renameTab(second, renamedTitle));
+        QTRY_COMPARE(test::tabItem(dock->group(group), second)->property("title").toString(), renamedTitle);
+        pointer(view, test::tabPoint(dock->group(group), second));
+        QTRY_COMPARE(shownTip(), renamedTitle);
     }
     // The time the menu waits for the picture of the screen used to run on
     // after the picture had come, and then took it away again.
@@ -302,15 +302,16 @@ private slots:
         host->setPosition(available.topLeft() + QPoint(12, 12));
         QVERIFY(activateOnTop(host));
         auto* dock = host->contentItem()->findChild<quick::DockSurfaceItem*>();
-        QTRY_VERIFY(dock->group(left) && dock->group(right) && dock->group(left)->count() == 2);
+        QTRY_VERIFY(dock && dock->group(left) && dock->group(right) && dock->group(left)->tabs()->rowCount() == 2
+            && test::tabReady(dock->group(right), kept));
 
-        // The window moves in the system's loop until the strip opens a gap.
+        // The window moves in the system's loop until the strip welcomes the guest.
         const auto floating = manager.detachTab(floated, WindowKind::Floating);
         QTRY_VERIFY(workspace.window(floating));
         auto* carried = workspace.window(floating);
         carried->setPosition(host->position() + QPoint(80, 220));
         QVERIFY(QTest::qWaitForWindowExposed(carried));
-        QTRY_VERIFY(dock->group(right) && dock->group(right)->count() == 1);
+        QTRY_VERIFY(dock->group(right) && dock->group(right)->tabs()->rowCount() == 1 && test::tabReady(dock->group(right), kept));
         auto* title = carried->contentItem()->findChild<quick::WindowChromeItem*>(); QVERIFY(title);
         const auto grip = title->mapToGlobal(title->boundingRect().center()).toPoint();
         const auto error = drive({
@@ -318,8 +319,8 @@ private slots:
             {"carry", [] { return QGuiApplication::mouseButtons().testFlag(Qt::LeftButton); },
              [&] { pointer(carried, grip + QPoint(0, 40)); }},
             {"system loop", [] { return inSystemMove(); },
-             [&] { pointer(host, tabPoint(dock->group(right), kept) + QPoint(30, 0)); }},
-            {"gap", [&] { return !dock->group(right)->insertionPreviewRectGlobal().isEmpty(); },
+             [&] { pointer(host, test::tabPoint(dock->group(right), kept) + QPoint(30, 0)); }},
+            {"guest", [&] { return !inSystemMove() && dock->group(right)->tabs()->guest().has_value(); },
              [&] { leftButton(false); }},
         });
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -336,7 +337,7 @@ private slots:
     {
         WindowManager manager;
         auto appearance = manager.tabAppearance();
-        appearance.multiline = true; appearance.stickyMultiline = true;
+        appearance.multiline = true;
         appearance.stickyTabsOnSeparateRow = true; appearance.showNewTabButton = false;
         QVERIFY(manager.setTabAppearance(appearance));
         QuickWorkspace workspace(manager);
@@ -350,8 +351,10 @@ private slots:
         const auto first = manager.addTabToNewGroup(window, named(QStringLiteral("Target tab 0")), source, Placement::Right);
         const auto target = manager.model().groupForTab(first);
         QVERIFY(manager.setTabSticky(first, true));
+        QVector<TabId> targetTabs{first};
         for (int i = 1; i < 8; ++i) {
             const auto tab = manager.addTab(window, named(QStringLiteral("Target tab %1").arg(i)), target);
+            targetTabs << tab;
             if (i < 3) QVERIFY(manager.setTabSticky(tab, true));
         }
         const auto pane = manager.model().tab(moving)->activePane;
@@ -360,24 +363,30 @@ private slots:
         host->setPosition(available.topLeft() + QPoint(12, 12));
         QVERIFY(activateOnTop(host));
         auto* dock = host->contentItem()->findChild<quick::DockSurfaceItem*>();
-        QTRY_VERIFY(dock->group(source) && dock->group(target) && dock->group(target)->count() == 8);
+        QTRY_VERIFY(dock && test::tabReady(dock->group(source), moving) && dock->group(target)
+            && dock->group(target)->tabs()->rowCount() == 8 && test::tabReady(dock->group(target), targetTabs[3])
+            && test::tabReady(dock->group(target), targetTabs[7]));
         QTRY_VERIFY(workspace.content(pane));
         const QPointer<QQuickItem> page = workspace.content(pane);
         const auto windowOf = [&](TabId tab) { return manager.model().group(manager.model().groupForTab(tab))->windowId; };
 
-        const auto start = tabPoint(dock->group(source), moving);
+        const auto start = test::tabPoint(dock->group(source), moving);
         const auto outside = dock->groupContentRect(source).center() + QPoint(0, 120);
-        const auto atFirst = [&] { return tabLead(dock->group(target), 3); };
-        const auto atLast = [&] { return tabLead(dock->group(target), 7); };
-        const auto gap = [&] { return dock->group(target)->insertionPreviewRectGlobal(); };
+        const auto atFirst = [&] { return tabLead(dock->group(target), targetTabs[3]); };
+        const auto atLast = [&] { return test::tabPoint(dock->group(target), targetTabs[7]); };
+        const auto guestRect = [&]() -> QRect {
+            const auto& guest = dock->group(target)->tabs()->guest();
+            auto* item = guest ? test::tabItem(dock->group(target), guest->id) : nullptr;
+            return item && item->isVisible() ? QRectF(item->mapToGlobal(QPointF()), item->size()).toRect() : QRect();
+        };
         QQuickWindow* carrier = nullptr;
-        QRect firstGap;
+        QRect firstGuest;
         const auto overStrip = [&] {
-            return !inSystemMove() && carrier && carrier->opacity() == 0.0 && !gap().isEmpty()
-                && dock->group(target)->incomingRectGlobal().contains(QCursor::pos());
+            const auto rect = guestRect();
+            return !inSystemMove() && carrier && carrier->opacity() == 0.0 && !rect.isEmpty() && rect.contains(QCursor::pos());
         };
         const auto inLoop = [&] {
-            return inSystemMove() && carrier && carrier->opacity() == 1.0 && dock->group(target)->incomingRectGlobal().isEmpty();
+            return inSystemMove() && carrier && carrier->opacity() == 1.0 && !dock->group(target)->tabs()->guest().has_value();
         };
         const auto error = drive({
             {"press", [] { return true; }, [&] { pointer(host, start); leftButton(true); }},
@@ -388,11 +397,13 @@ private slots:
              [&] { carrier = workspace.window(windowOf(moving)); pointer(host, outside + QPoint(60, 30)); }},
             {"follow", [&] { return carrier && (titlePoint(carrier) - QCursor::pos()).manhattanLength() <= 2; },
              [&] { pointer(host, atFirst()); }},
-            {"strip", overStrip, [&] { firstGap = gap(); pointer(host, atLast()); }},
-            {"gap follows", [&] { return overStrip() && gap() != firstGap; }, [&] { pointer(host, outside); }},
+            {"strip", overStrip, [&] { firstGuest = guestRect(); pointer(host, atLast()); }},
+            {"gap follows", [&] { return overStrip() && guestRect().center().y() > firstGuest.center().y(); },
+             [&] { pointer(host, outside); }},
             {"system loop again", inLoop, [&] { pointer(host, atFirst()); }},
-            {"strip again", overStrip, [&] { firstGap = gap(); pointer(host, atLast()); }},
-            {"gap follows again", [&] { return overStrip() && gap() != firstGap; }, [&] { leftButton(false); }},
+            {"strip again", overStrip, [&] { firstGuest = guestRect(); pointer(host, atLast()); }},
+            {"gap follows again", [&] { return overStrip() && guestRect().center().y() > firstGuest.center().y(); },
+             [&] { leftButton(false); }},
         });
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QTRY_COMPARE(manager.model().groupForTab(moving), target);

@@ -16,10 +16,7 @@ void registerTabPresentationCommands(WindowManager* manager)
                 if (!retained) return false;
                 const auto appearance = retained->tabAppearance();
                 if (field == &TabAppearance::showAllRows) return appearance.multiline;
-                if (field == &TabAppearance::stickyMultiline) return appearance.stickyTabsOnSeparateRow;
-                if (field == &TabAppearance::stickyShowAllRows) return appearance.stickyTabsOnSeparateRow && appearance.stickyMultiline;
-                if (field == &TabAppearance::wheelExpandRows) return (appearance.multiline && !appearance.showAllRows)
-                    || (appearance.stickyTabsOnSeparateRow && appearance.stickyMultiline && !appearance.stickyShowAllRows);
+                if (field == &TabAppearance::wheelExpandRows) return appearance.multiline && !appearance.showAllRows;
                 return true;
             }, [retained, field](const CommandContext& context) {
                 if (!retained) return false;
@@ -36,12 +33,9 @@ void registerTabPresentationCommands(WindowManager* manager)
     registerFlag("presentation.toggleNumbers", QCoreApplication::translate("WindowSystem", "Show tab numbers"), &TabAppearance::showNumbers);
     registerFlag("presentation.toggleSidebarIcons", QCoreApplication::translate("WindowSystem", "Show sidebar tab icons"), &TabAppearance::showSidebarIcons);
     registerFlag("presentation.toggleSidebarNumbers", QCoreApplication::translate("WindowSystem", "Show sidebar tab numbers"), &TabAppearance::showSidebarNumbers);
-    registerFlag("presentation.toggleTitleClipping", QCoreApplication::translate("WindowSystem", "Clip long regular and pinned tab titles"), &TabAppearance::clipTitles);
     registerFlag("presentation.toggleSidebarTitleClipping", QCoreApplication::translate("WindowSystem", "Clip long auto-hide sidebar tab titles"), &TabAppearance::clipSidebarTitles);
-    registerFlag("presentation.toggleMultiline", QCoreApplication::translate("WindowSystem", "Show regular tabs in multiple rows"), &TabAppearance::multiline);
-    registerFlag("presentation.toggleAllRows", QCoreApplication::translate("WindowSystem", "Always show all regular tab rows"), &TabAppearance::showAllRows);
-    registerFlag("presentation.toggleStickyMultiline", QCoreApplication::translate("WindowSystem", "Show sticky tabs in multiple rows"), &TabAppearance::stickyMultiline);
-    registerFlag("presentation.toggleStickyAllRows", QCoreApplication::translate("WindowSystem", "Always show all sticky tab rows"), &TabAppearance::stickyShowAllRows);
+    registerFlag("presentation.toggleMultiline", QCoreApplication::translate("WindowSystem", "Show tabs in multiple rows"), &TabAppearance::multiline);
+    registerFlag("presentation.toggleAllRows", QCoreApplication::translate("WindowSystem", "Always show all tab rows"), &TabAppearance::showAllRows);
     registerFlag("presentation.toggleWheelExpandRows", QCoreApplication::translate("WindowSystem", "Expand tab rows with mouse wheel"), &TabAppearance::wheelExpandRows);
     for (const bool pinned : {false, true}) manager->commands().add({
         pinned ? QStringLiteral("presentation.setPinnedPlacement") : QStringLiteral("presentation.setCentralPlacement"),
@@ -60,7 +54,7 @@ void registerTabPresentationCommands(WindowManager* manager)
             const auto appearance = retained->tabAppearance();
             const auto horizontal = [](TabBarPlacement place) { return place == TabBarPlacement::Top || place == TabBarPlacement::Bottom; };
             return (horizontal(appearance.centralPlacement) || horizontal(appearance.pinnedPlacement))
-                && (appearance.multiline || (appearance.stickyTabsOnSeparateRow && appearance.stickyMultiline));
+                && appearance.multiline;
         },
         [retained](const CommandContext& context) {
             if (!retained || context.args.value("mode").metaType().id() != QMetaType::QString) return false;

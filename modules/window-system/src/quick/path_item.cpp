@@ -6,7 +6,7 @@
 
 namespace window_system::quick {
 
-PathItem::PathItem(QQuickItem* parent, PathAntialiasing mode) : QQuickItem(parent), antialiasing_(mode)
+PathItem::PathItem(QQuickItem* parent) : QQuickItem(parent)
 {
     setFlag(ItemHasContents);
     prepare({});
@@ -15,7 +15,6 @@ PathItem::PathItem(QQuickItem* parent, PathAntialiasing mode) : QQuickItem(paren
 bool PathItem::prepare(const QPainterPath& path)
 {
     PathGeometryOptions options;
-    options.antialiasing = antialiasing_ == PathAntialiasing::Coverage;
     options.devicePixelRatio = window() ? window()->effectiveDevicePixelRatio() : 1;
     cache_.update(path, options);
     update();
@@ -29,13 +28,6 @@ bool PathItem::setPath(const QPainterPath& path)
     // change. A rejected mesh stays empty until the caller supplies a new path.
     path_ = accepted ? path : QPainterPath{};
     return accepted;
-}
-
-void PathItem::setAntialiasingMode(PathAntialiasing mode)
-{
-    if (antialiasing_ == mode) return;
-    antialiasing_ = mode;
-    prepare(path_);
 }
 
 void PathItem::setFill(const QColor& fill)

@@ -4,8 +4,7 @@
 #include "docking/drag_transaction.hpp"
 #include "docking/drop_target.hpp"
 #include "docking/drag_start.hpp"
-#include "docking/tab_drag_visual.hpp"
-#include "docking/tab_strip_controller.hpp"
+#include "tab_model.hpp"
 
 #include <QAbstractNativeEventFilter>
 #include <QImage>
@@ -26,18 +25,17 @@ namespace window_system::quick {
 
 class DockSurfaceItem;
 
-// A tab or folder carried with the mouse across the Quick windows. Within
-// its own strip the tab is lifted and
-// follows the pointer. Leaving the strip tears it out into a floating window
-// that follows the pointer; over a strip or rail the target opens its gap,
-// over content the dock shows its guides. Targets come from the shared
+// A tab or folder carried with the mouse across the Quick windows, from where
+// it left its own bar, which moves its tabs by itself. It is torn out into a
+// floating window that follows the pointer; a bar takes it in among its tabs,
+// a rail opens a gap, and over content the dock shows its guides. Targets come from the shared
 // dropTargetAt() and drops go through the manager. Released elsewhere, the
 // tab stays in its new window; Escape puts it back. A floating window
 // dragged by its title is carried the same way, with all its tabs, and so
-// is a folder once torn out. With the real mouse the carried window moves
+// is a folder. With the real mouse the carried window moves
 // in the system's move loop, as a title drag does, and targets follow the
-// moves it reports. Over a strip or rail the window hides, the target
-// paints its tabs at the pointer, and the drag takes the mouse back from
+// moves it reports. Over a bar or rail the window hides, the target
+// has its tabs, and the drag takes the mouse back from
 // the loop until the pointer leaves. A target the pointer rests on comes
 // to the front after the behavior's delay.
 class PopupMenu;
@@ -56,13 +54,15 @@ public:
     using Checkpoint = std::function<Snapshot()>;
     void setCheckpoint(Checkpoint checkpoint) { checkpoint_ = std::move(checkpoint); }
     ~TabDrag() override;
-    void beginTab(WindowId window, GroupId group, TabId tab, const DragStart& start);
-    void beginFolder(WindowId window, GroupId group, FolderId folder, const DragStart& start);
+    void beginTab(WindowId window, GroupId group, TabId tab, QPoint global);
+    void beginFolder(WindowId window, GroupId group, FolderId folder, QPoint global);
     // An auto-hide tab from its rail: it moves among the rail's buttons, and
     // tears out like a strip's tab once the pointer leaves the rail.
     void beginRailTab(WindowId window, Edge edge, TabId tab, const DragStart& start);
     // A floating window by its title, from where the button went down.
     void beginWindow(WindowId window, QPoint pressGlobal);
+    // What lies under the pointer may be something else now, though that is still.
+    void layoutMoved(const QWindow* window);
     void cancel() override;
     // Tab during a drag: a list of the other windows, the chosen one becomes
     // the target window and comes forward.
@@ -74,8 +74,6 @@ public:
     // A change from outside ends the drag where it is.
     void releaseForMutation() override;
     [[nodiscard]] const DropTarget& target() const { return target_; }
-    // The torn-out window while it follows the pointer.
-
 protected:
     // Mouse moves and the release reach the window holding the mouse; they
     // are read there, before any item.
@@ -84,30 +82,29 @@ protected:
     bool nativeEventFilter(const QByteArray& type, void* message, qintptr* result) override;
 
 private:
-    void begin(WindowId window, GroupId group, const DragStart& start);
     void track(QPoint global);
     void queueSystemMove();
     // Once per event-loop turn, at the pointer's last place; after a window
     // moved or resized, without the guides on screen.
-    void queueUpdate(bool layoutMoved = false);
+    void queueUpdate();
     void enterSystemMove();
     void systemMoveEnded(quint64 generation);
     bool detach(QPoint global);
     void update(QPoint global);
     void finish(QPoint global);
     void stop(bool restoreCarrier = true);
-    [[nodiscard]] TabDragVisual carriedLabel(DockSurfaceItem& target);
-    void restoreCarrier();
+    void hideCarrier();
     void showCarrier();
     void leaveSystemMove();
     void releaseSystemMove();
     [[nodiscard]] WindowId windowAt(QPoint global) const;
     [[nodiscard]] DropTarget hit(QPoint global) const;
-    [[nodiscard]] bool overSourceStrip(QPoint global) const;
     [[nodiscard]] bool carriedExists() const;
-    [[nodiscard]] QVector<CarriedLabel> carriedLabels(const QVector<TabId>& tabs) const;
+    // As one tab, or as the head of the folder.
+    [[nodiscard]] TabRow carriedRow(const QVector<TabId>& tabs) const;
     [[nodiscard]] QVector<TabId> carriedTabs() const;
-    [[nodiscard]] TabLayoutInput::Carried carried() const;
+    // A window with all its tabs.
+    [[nodiscard]] bool carriesWindow() const { return tab_.isNull() && folder_.isNull(); }
 
     WindowManager& manager_;
     SurfaceLookup surfaces_;
@@ -120,10 +117,9 @@ private:
     FolderId folder_;
     WindowId sourceWindow_;
     GroupId sourceGroup_;
+    // Among the buttons of the rail that the drag started on.
     int sourceIndex_ = -1;
     DragAnchor grab_;
-    bool sticky_ = false;
-    bool lifted_ = false;
     bool active_ = false;
     bool detached_ = false;
     WindowId movingWindow_;
@@ -142,12 +138,10 @@ private:
     bool systemMoving_ = false;
     // Over a strip: the loop is ending and the drag takes the mouse back.
     bool leavingSystemMove_ = false;
-    // The carried window shows only its tabs, in the target strip's look.
-    bool carrierCompact_ = false;
-    // Over a strip or a rail the target paints the tabs; the window hides.
+    // Over a bar or a rail the target has the tabs; the window hides.
     bool carrierHidden_ = false;
     // The carried content, taken while the window is carried in the open and
-    // shown by the target once it is over a strip.
+    // shown by the target once it is over a bar.
     void takeCarriedPicture();
     QImage carriedPicture_;
     quint64 pictureRequest_ = 0;

@@ -3,8 +3,9 @@
 // Dimensions: command/user focus, tab/window changes, late subscriptions,
 // shared/per-pane bars, tab/pane ownership, fullscreen and zen.
 #include "quick/dock_surface_item.hpp"
+#include "quick/group_item.hpp"
 #include "quick/peek_item.hpp"
-#include "quick/tab_bar_item.hpp"
+#include "quick_tabs.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <QHash>
@@ -111,12 +112,13 @@ private slots:
         QVERIFY(manager.focusPane(first, pane));
         QTRY_VERIFY(editor->hasActiveFocus());
         if (change == QLatin1String("theme")) {
-            bool renamed = false;
-            for (auto* bar : view->contentItem()->findChildren<quick::TabBarItem*>())
-                for (int i = 0; i < bar->controller().count(); ++i)
-                    if (bar->controller().tabData(i).toUuid() == last)
-                        renamed = bar->controller().tabText(i) == QStringLiteral("Renamed");
-            QVERIFY(renamed);
+            auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
+            QVERIFY(dock);
+            QTRY_VERIFY([&] {
+                auto* group = dock->group(manager.model().groupForTab(last));
+                auto* tab = group ? test::tabItem(group, last) : nullptr;
+                return tab && tab->property("title").toString() == QStringLiteral("Renamed");
+            }());
         }
     }
 

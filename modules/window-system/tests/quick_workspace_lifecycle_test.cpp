@@ -2,7 +2,6 @@
 // Content lifetime during reentrant layout and repeated window transitions.
 // Dimensions: ratio command/surface resize, tab/group removal.
 #include "quick/dock_surface_item.hpp"
-#include "quick/tab_bar_item.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <QPointer>
@@ -40,9 +39,12 @@ private slots:
         });
         const auto project = [&] {
             QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-            for (const auto id : manager.model().windowOrder()) if (auto* view = workspace.window(id))
-                for (auto* bar : view->contentItem()->findChildren<quick::TabBarItem*>()) bar->setAnimationPolicy(false);
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        };
+        const auto hasLeavingTabs = [](const QQuickWindow* window) {
+            for (const auto* item : window->contentItem()->findChildren<QQuickItem*>())
+                if (item->inherits("glass_ui::TabItem") && item->property("leaving").toBool()) return true;
+            return false;
         };
         const auto root = manager.createWindow();
         const auto anchor = manager.addTab(root, {QStringLiteral("Anchor")});
@@ -104,6 +106,8 @@ private slots:
             QCOMPARE(manager.model().windows().size(), 1);
             QCOMPARE(manager.model().groups().size(), 1);
             QCOMPARE(manager.model().tabs().size(), 1);
+            QTRY_VERIFY(!hasLeavingTabs(rootView));
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             const auto objects = rootView->findChildren<QObject*>().size();
             if (iteration == 3) baselineObjects = objects;
             else if (iteration > 3) QCOMPARE(objects, baselineObjects);

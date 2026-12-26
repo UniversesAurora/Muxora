@@ -134,6 +134,10 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                 }})
     , devices_(new DeviceConnections(windows, workspace, terminalType, this))
 {
+    windows_.setContentSymbol(terminalType, u"terminal"_s);
+    windows_.setContentSymbol(listType, u"server"_s);
+    windows_.setContentSymbol(tunnelsType, u"tunnel"_s);
+    windows_.setContentSymbol(keysType, u"key"_s);
     connect(&catalog_, &SessionCatalog::changed, this, [this] {
         reportProblems();
         refreshPlaces();

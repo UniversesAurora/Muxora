@@ -10,8 +10,8 @@
 #include "quick/group_item.hpp"
 #include "quick/popup_menu.hpp"
 #include "quick/status_bar_item.hpp"
-#include "quick/tab_bar_item.hpp"
 #include "quick_menu_test_support.hpp"
+#include "quick_tabs.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <QContextMenuEvent>
@@ -69,6 +69,7 @@ quick::CommandStripItem* stripItem(QQuickWindow* view, const QString& id)
         if (item->property("stripId").toString() == id) return item;
     return nullptr;
 }
+
 } // namespace
 
 class MenuStructureTest final : public QObject {
@@ -165,19 +166,17 @@ void MenuStructureTest::contextMenusMoveTheClickedTabOrPane()
     auto* view = f.show(source); QVERIFY(view);
     QPointer<QQuickItem> content;
     QTRY_VERIFY((content = f.workspace->content(clickedPane)));
-    QPoint point;
     if (paneMenu) {
         QTRY_VERIFY(content->window() == view && content->width() > 0);
-        point = content->mapToScene(content->boundingRect().center()).toPoint();
+        const auto point = content->mapToScene(content->boundingRect().center()).toPoint();
+        QContextMenuEvent event(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
+        QCoreApplication::sendEvent(view, &event);
     } else {
         auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
-        QTRY_VERIFY(dock->group(manager.model().groupForTab(clickedTab)));
-        auto* bar = dock->group(manager.model().groupForTab(clickedTab))->tabBar();
-        QTRY_VERIFY(!bar->controller().tabRect(bar->controller().indexOf(clickedTab)).isEmpty());
-        point = bar->mapToScene(bar->controller().tabRect(bar->controller().indexOf(clickedTab)).center()).toPoint();
+        quick::GroupItem* group = nullptr;
+        QTRY_VERIFY((group = dock->group(manager.model().groupForTab(clickedTab))) && test::tabReady(group, clickedTab));
+        QTest::mouseClick(view, Qt::RightButton, {}, view->mapFromGlobal(test::tabPoint(group, clickedTab)));
     }
-    QContextMenuEvent event(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
-    QCoreApplication::sendEvent(view, &event);
     QTRY_VERIFY(popup(view));
     auto* menu = popup(view);
     for (const auto& branch : paneMenu ? QStringList{"pane.move", "pane.move.tab"} : QStringList{"tab.move", "tab.move.window"}) {

@@ -92,6 +92,8 @@ WindowManager::WindowManager(QObject* parent) : QObject(parent), d(std::make_uni
     declareWindowBehavior(d->settings);
     declareTabAppearance(d->settings);
     declareShortcutPriority(d->settings);
+    setContentSymbol(QStringLiteral("window_system.settings"), QStringLiteral("settings"));
+    setContentSymbol(QStringLiteral("window_system.shortcuts"), QStringLiteral("keyboard"));
     connect(&d->settings, &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         bool behavior = false, appearance = false;
         for (const auto& id : ids) {
@@ -377,6 +379,12 @@ bool WindowManager::setPaneTextBar(PaneId pane, bool top, const std::optional<Te
 
 WindowOptions WindowManager::windowOptions(WindowId window) const { return d->options.value(window); }
 
+void WindowManager::setContentSymbol(const QString& contentType, const QString& symbol) { d->contentSymbols.insert(contentType, symbol); }
+QString WindowManager::tabSymbol(TabId tab) const
+{
+    const auto options = tabOptions(tab);
+    return options.showIcon ? d->contentSymbols.value(options.contentType, QStringLiteral("window")) : QString();
+}
 TabOptions WindowManager::tabOptions(TabId tab) const
 {
     const auto* record = d->model.tab(tab);

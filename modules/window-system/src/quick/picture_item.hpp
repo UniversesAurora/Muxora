@@ -13,7 +13,7 @@ namespace window_system::quick {
 // hands it to `taken` unless `context` is gone by then.
 void takePicture(QQuickItem& item, QSize size, QObject* context, std::function<void(QImage)> taken);
 
-// A still picture of content (tab strip design 6.4): at its own size from the top left, the rest of the
+// A still picture of content: at its own size from the top left, the rest of the
 // item filled with the picture's bottom-right color. A picture may be
 // transparent; a null one draws nothing.
 class PictureItem final : public QQuickItem {

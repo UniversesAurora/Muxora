@@ -11,11 +11,9 @@ namespace window_system {
 
 /// All dimensions are device-independent pixels; Qt supplies the screen scale.
 struct ThemeMetrics {
-    int controlHeight = 24;
     int headerHeight = 32;
     int statusHeight = 22; // Minimum; larger fonts still expand the global status bar.
     int edgeThickness = 22;
-    int paneHeaderHeight = 22;
     int splitterWidth = 1;
     int cornerRadius = 2;
     int padding = 6;
@@ -39,11 +37,9 @@ struct Theme {
     QColor mutedText = QColor(QStringLiteral("#6e6e73"));
     QColor border = QColor(QStringLiteral("#d0d0d4"));
     QColor accent = QColor(QStringLiteral("#007aff"));
-    QColor accentHover = QColor(QStringLiteral("#0068d9"));
     QColor accentSoft = QColor(QStringLiteral("#d9eaff"));
     QColor buttonHover = QColor(QStringLiteral("#e4e4e7"));
     QColor activeTab = QColor(QStringLiteral("#e0e0e3"));
-    QColor inactiveTab = QColor(QStringLiteral("#d9d9dc"));
     QColor edgeTabBackground = QColor(QStringLiteral("#dadade"));
     QColor edgeTabHover = QColor(QStringLiteral("#cdcdd2"));
     QColor edgeTabText = QColor(QStringLiteral("#3a3a3c"));
@@ -53,10 +49,6 @@ struct Theme {
     QColor selectionText = QColor(QStringLiteral("#1d1d1f"));
     QColor focus = QColor(QStringLiteral("#0a7aff"));
     QColor danger = QColor(QStringLiteral("#e0333a"));
-    QColor checkedIndicatorText = QColor(QStringLiteral("#ffffff"));
-    QColor widgetShadow = Qt::black;
-    QColor surfaceEdge = QColor::fromRgbF(0, 0, 0, 0.07f);
-    qreal surfaceShadowMultiplier = 1;
     bool highContrast = false;
     Metrics metrics;
 };

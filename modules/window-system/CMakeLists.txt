@@ -28,8 +28,7 @@ target_link_libraries(WindowSystemModel PUBLIC Qt6::Core)
 # Presentation state and layout, apart from how they are drawn. This
 # target has no widget, scene graph or platform-window dependency.
 add_library(WindowSystemPresentation STATIC
-    src/docking/tab_layout.cpp src/docking/tab_wheel_controller.cpp
-    src/docking/tab_drag_geometry.cpp src/style/frame_motion.cpp src/style/scroll_motion_state.cpp
+    src/style/scroll_motion_state.cpp
     src/chrome/strip_layout.cpp
     src/chrome/strip_layout_state.cpp
     src/panes/split_tree_layout.cpp)
@@ -40,16 +39,8 @@ target_link_libraries(WindowSystemPresentation PRIVATE Qt6::Core)
 
 # GUI values and bounded surface resources the Quick items draw from.
 add_library(WindowSystemSurfaces STATIC
-    src/style/elevation.cpp src/style/rounded_path.cpp src/docking/surface_geometry.cpp
-    src/style/tab_visual_style.cpp src/style/tab_outline.cpp src/style/edge_tab_label.cpp
-    src/style/theme_resources.cpp src/style/tab_departure.cpp
-    src/style/tab_appearance_values.cpp
-    src/docking/tab_incoming_state.cpp src/docking/tab_label_store.cpp
-    src/docking/tab_strip_arrangement.cpp src/docking/tab_group_geometry.cpp
-    src/docking/tab_group_surface.cpp src/docking/tab_group_controller.cpp
-    src/docking/tab_strip_controller.cpp src/docking/tab_strip_controller_layout.cpp
-    src/docking/tab_strip_controller_input.cpp src/docking/tab_strip_controller_motion.cpp
-    src/docking/tab_strip_frame.cpp src/docking/tab_foreground_frame.cpp src/docking/drop_target.cpp)
+    src/style/edge_tab_label.cpp
+    src/style/theme_resources.cpp src/style/tab_appearance_values.cpp src/docking/drop_target.cpp)
 set_target_properties(WindowSystemSurfaces PROPERTIES EXPORT_NAME Surfaces)
 target_compile_features(WindowSystemSurfaces PUBLIC cxx_std_20)
 target_include_directories(WindowSystemSurfaces PRIVATE src include)
@@ -126,7 +117,7 @@ target_include_directories(WindowSystemCore PUBLIC
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(WindowSystemCore PUBLIC WindowSystem::Model Qt6::Gui PRIVATE WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
 
-find_package(Qt6 6.12 REQUIRED GLOBAL COMPONENTS Quick QuickControls2 QuickShapes ShaderTools)
+find_package(Qt6 6.12 REQUIRED GLOBAL COMPONENTS Quick QuickControls2 QuickShapes)
 include(tests/desktop_test.cmake)
 # Its controls. A build with Muxora has them already.
 if(NOT TARGET GlassUi::GlassUi)
@@ -137,14 +128,10 @@ endif()
 # The Qt Quick presentation of the manager.
 add_library(WindowSystemQuick STATIC
     src/quick/path_geometry.cpp src/quick/path_item.cpp
-    src/quick/body_shadow_item.cpp src/quick/anchor_shadow_item.cpp
-    src/quick/group_surface_item.cpp src/quick/tab_label_text_item.cpp
-    src/quick/tab_icon_item.cpp src/quick/tab_label_item.cpp
-    src/quick/tab_folder_item.cpp src/quick/overlay_band_item.cpp
-    src/quick/tab_strip_item.cpp src/quick/tab_carrier_item.cpp src/quick/tab_foreground_item.cpp
-    src/quick/masked_item.cpp src/quick/qml_scene_component.cpp
+    src/quick/text_item.cpp src/quick/tab_icon_item.cpp
+    src/quick/qml_scene_component.cpp src/quick/tab_model.cpp
     src/quick/path_stroke_item.cpp src/quick/split_tree_item.cpp src/quick/content_host.cpp src/quick/content_bars.cpp
-    src/quick/tab_bar_item.cpp src/quick/button_item.cpp src/quick/group_item.cpp
+    src/quick/button_item.cpp src/quick/group_item.cpp
     src/quick/popup_menu.cpp src/quick/popup_menu.hpp src/quick/popup_menu_position.cpp
     src/quick/menu_bar_overflow.cpp src/quick/menu_bar_overflow.hpp
     src/quick/command_strip_item.cpp src/quick/command_strip_host_item.cpp
@@ -154,9 +141,9 @@ add_library(WindowSystemQuick STATIC
     src/quick/status_bar_item.cpp src/quick/text_bar_item.cpp
     src/quick/floating_window.cpp src/quick/command_panel.cpp
       src/quick/settings_page_model.cpp src/quick/shortcuts_page_model.cpp src/quick/key_sequence_capture.cpp
-      src/quick/accessibility.cpp src/quick/tab_accessibility.cpp
+      src/quick/accessibility.cpp
     src/quick/dialog_window.cpp
-    src/quick/rail_button_item.cpp src/quick/rail_item.cpp src/quick/picture_item.cpp src/quick/card_corners_item.cpp
+    src/quick/rail_button_item.cpp src/quick/rail_item.cpp src/quick/picture_item.cpp
     src/quick/tab_content_item.cpp src/quick/peek_item.cpp src/quick/window_chrome_item.cpp src/quick/dock_guide_item.cpp src/quick/tab_drag.cpp src/quick/dock_surface_item.cpp src/quick/quick_workspace.cpp
     include/window_system/quick_workspace.hpp)
 add_library(WindowSystem::Quick ALIAS WindowSystemQuick)
@@ -165,7 +152,8 @@ target_compile_features(WindowSystemQuick PUBLIC cxx_std_20)
 # Its public header is in Core's include directory.
 target_include_directories(WindowSystemQuick PRIVATE src src/quick)
 foreach(menu_file IN ITEMS PopupMenuNode PopupMenuRow PopupMenuSeparator ApplicationMenuBar HoverToolTip CommandPanelView
-        SettingsPageView SettingRow KeyField DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata)
+        SettingsPageView SettingRow KeyField DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata PathStroke
+        TabGroupView TabStrip NewTabButton GroupButton TabAnswers DockGuides)
     set_source_files_properties(src/quick/${menu_file}.qml PROPERTIES QT_RESOURCE_ALIAS ${menu_file}.qml)
 endforeach()
 # The QML files are compiled into the library's resources; the object
@@ -177,13 +165,10 @@ qt_add_qml_module(WindowSystemQuick URI WindowSystem.Internal VERSION 1.0 NO_PLU
     QML_FILES src/quick/PopupMenuNode.qml src/quick/PopupMenuRow.qml src/quick/PopupMenuSeparator.qml src/quick/ApplicationMenuBar.qml
         src/quick/HoverToolTip.qml src/quick/CommandPanelView.qml
         src/quick/SettingsPageView.qml src/quick/SettingRow.qml src/quick/KeyField.qml
-        src/quick/DialogView.qml src/quick/DialogField.qml src/quick/DialogForm.qml src/quick/DialogShade.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml)
+        src/quick/DialogView.qml src/quick/DialogField.qml src/quick/DialogForm.qml src/quick/DialogShade.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml src/quick/PathStroke.qml
+        src/quick/TabGroupView.qml src/quick/TabStrip.qml src/quick/NewTabButton.qml src/quick/GroupButton.qml src/quick/TabAnswers.qml
+        src/quick/DockGuides.qml)
 target_link_libraries(WindowSystemQuick PUBLIC Qt6::Quick WindowSystem::Core PRIVATE GlassUi::GlassUi Qt6::QuickControls2 WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
-qt_add_resources(window_system_masks src/quick/window_system_masks.qrc)
-target_sources(WindowSystemQuick PRIVATE ${window_system_masks})
-qt_add_shaders(WindowSystemQuick window_system_mask_shaders
-    PREFIX /window-system/shaders BASE src/quick FILES src/quick/alpha_mask.frag
-    OUTPUT_TARGETS window_system_shader_objects)
 
 # Keep editable Qt Linguist sources in version control; compiled catalogs are
 # generated and embedded for SDK-independent deployment and module consumers.
@@ -256,7 +241,7 @@ if(WINDOW_SYSTEM_BUILD_BENCHMARKS)
 endif()
 
 install(TARGETS WindowSystemModel WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform WindowSystemCore
-        WindowSystemQuick ${window_system_quick_objects} ${window_system_shader_objects} EXPORT WindowSystemTargets
+        WindowSystemQuick ${window_system_quick_objects} EXPORT WindowSystemTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     OBJECTS DESTINATION ${CMAKE_INSTALL_LIBDIR}/objects
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

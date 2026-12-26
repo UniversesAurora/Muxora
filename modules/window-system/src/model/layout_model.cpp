@@ -680,7 +680,7 @@ OperationResult LayoutModel::setGroupTabStrip(GroupId groupId, int width, bool i
     const auto* record = group(groupId);
     if (!record) return failure(QCoreApplication::translate("WindowSystem", "Unknown tab group."));
     if (width != 0 && (width < minimumVerticalTabWidth || width > maximumVerticalTabWidth))
-        return failure(QCoreApplication::translate("WindowSystem", "The vertical tab bar width must be an integer from 67 to 480 logical pixels"));
+        return failure(QCoreApplication::translate("WindowSystem", "The vertical tab bar width must be an integer from 210 to 400 logical pixels"));
     if (record->tabStripWidth == width && record->tabStripIconsOnly == iconsOnly) return success();
     return transact([&](LayoutModel& model) {
         auto& target = model.groups_[groupId];
@@ -781,7 +781,7 @@ OperationResult LayoutModel::createFolder(QVector<TabId> tabs, FolderId folderId
             group.tabs.insert(position + index, tabs.at(index));
             model.tabs_[tabs.at(index)].folder = folderId;
         }
-        group.folders.append({folderId, name.trimmed().left(256), colorId, false});
+        group.folders.append({folderId, name.trimmed().left(256), colorId, {}, false});
         return success();
     });
 }
@@ -980,7 +980,7 @@ OperationResult LayoutModel::convertGroupToFolder(GroupId sourceId, GroupId targ
             folders.insert(tab, folderId);
         }
         // A named group's name becomes the folder's.
-        model.carryFoldersUnchecked(folders, {{folderId, name, {}, false}}, targetId);
+        model.carryFoldersUnchecked(folders, {{folderId, name, {}, {}, false}}, targetId);
         model.eraseEmptyFloatingWindows();
         return success();
     });
@@ -1557,7 +1557,7 @@ OperationResult LayoutModel::moveAllTabsUnchecked(WindowId sourceWindow, GroupId
         for (auto tabId : ordered) folders.insert(tabId, asFolder.isNull() ? folderOfTab(tabId) : asFolder);
         if (asFolder.isNull()) {
             for (const auto& group : groups_) if (group.windowId == sourceWindow) records += group.folders;
-        } else records.append({asFolder, {}, {}, false});
+        } else records.append({.id = asFolder});
         auto index = insertionIndex;
         for (auto tabId : ordered) {
             // A drop decides every carried tab's stickiness, as one block;
@@ -1869,7 +1869,7 @@ OperationResult LayoutModel::validate() const
         // never empty and never on a rail.
         QSet<FolderId> folders, used, finished;
         for (const auto& folder : record.folders) {
-            if (!registerId(folder.id) || folder.name.size() > 256 || folder.colorId.size() > 128 || record.location == GroupLocation::AutoHide)
+            if (!registerId(folder.id) || folder.name.size() > 256 || folder.colorId.size() > 128 || folder.icon.size() > 64 || record.location == GroupLocation::AutoHide)
                 return failure(QCoreApplication::translate("WindowSystem", "A tab folder is invalid."));
             folders.insert(folder.id);
         }
@@ -2067,7 +2067,7 @@ QJsonObject LayoutModel::toJson() const
                 {"name", groupRecord.name}, {"folders", [&] {
                     QJsonArray folders;
                     for (const auto& folder : groupRecord.folders)
-                        folders.append(QJsonObject{{"id", uuidText(folder.id)}, {"name", folder.name}, {"colorId", folder.colorId},
+                        folders.append(QJsonObject{{"id", uuidText(folder.id)}, {"name", folder.name}, {"colorId", folder.colorId}, {"icon", folder.icon},
                                                    {"collapsed", folder.collapsed}});
                     return folders;
                 }()}});
@@ -2169,7 +2169,7 @@ OperationResult LayoutModel::fromJson(const QJsonObject& json)
             const double pixels = width.toDouble();
             if (!width.isDouble() || std::floor(pixels) != pixels
                 || (pixels != 0 && (pixels < minimumVerticalTabWidth || pixels > maximumVerticalTabWidth)))
-                return failure(QCoreApplication::translate("WindowSystem", "A vertical tab bar width must be 0 or an integer from 67 to 480."));
+                return failure(QCoreApplication::translate("WindowSystem", "A vertical tab bar width must be 0 or an integer from 210 to 400."));
             record.tabStripWidth = int(pixels);
         }
         if (object.contains("name")) {
@@ -2186,9 +2186,11 @@ OperationResult LayoutModel::fromJson(const QJsonObject& json)
                 TabFolderRecord folder;
                 folder.id = reader.id(entry, "id");
                 if (!folderValue.isObject() || !entry.value("name").isString() || !entry.value("colorId").isString()
+                    || (entry.contains("icon") && !entry.value("icon").isString())
                     || !entry.value("collapsed").isBool() || entry.value("name").toString().size() > 256)
                     return failure(QCoreApplication::translate("WindowSystem", "A tab folder needs an ID, a name, a color and a collapsed flag."));
                 folder.name = entry.value("name").toString(); folder.colorId = entry.value("colorId").toString();
+                folder.icon = entry.value("icon").toString();
                 folder.collapsed = entry.value("collapsed").toBool();
                 record.folders.append(folder);
             }

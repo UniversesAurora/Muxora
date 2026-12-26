@@ -43,4 +43,4 @@
 | RDP／VNC、原生 Wayland 转发、FTP／WebDAV、插件市场、多人协作 | [V0 设计 §3](../design/v0-design.md#3-v0-范围) 末尾 |
 | Lua 按月、按年、按时区的日历触发器 | [Lua 脚本设计](../design/lua-scripting-design.md#目标与边界) |
 | macOS 与 Linux 版本，同时用 clang 自带的 UBSan 查未定义行为（MSVC 没有） | [V0 设计 §1](../design/v0-design.md#1-要做什么) |
-| 按工作目录或 SSH 主机自动建标签夹，像 Kero 按项目分组会话 | [标签栏设计 §12](../design/tab-strip-design.md#12-标签夹) |
+| 按工作目录或 SSH 主机自动建标签夹，像 Kero 按项目分组会话 | [标签栏设计 · 标签夹](../design/tab-strip-design.md#12-标签夹) |

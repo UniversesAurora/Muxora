@@ -114,7 +114,6 @@ void RailItem::layoutTrack()
     trackExtent_ = std::max(0, position - (placed ? gapSize : 0));
     track_->setSize(vertical_ ? QSizeF(thickness, std::max(trackExtent_, viewportLength))
                               : QSizeF(std::max(trackExtent_, viewportLength), thickness));
-    reorderLayoutValid_ = false;
     setOffset(offset_);
     setImplicitSize(vertical_ ? thickness : implicitWidth(), vertical_ ? implicitHeight() : thickness);
     if (thicker) if (const auto callback = thicknessChanged) callback();
@@ -152,52 +151,28 @@ QRect RailItem::viewportRectGlobal() const
     return QRect(viewport_->mapToGlobal(QPointF()).toPoint(), viewport_->size().toSize());
 }
 
-void RailItem::rebuildReorderLayout() const
-{
-    reorderInput_ = {}; reorderLayout_ = {};
-    reorderLayoutValid_ = true;
-    if (previewIndex_ < 0) return;
-    reorderInput_.orientation = vertical_ ? TabLayoutInput::Orientation::Vertical : TabLayoutInput::Orientation::Horizontal;
-    reorderInput_.width = int(track_->width()); reorderInput_.height = int(track_->height());
-    reorderInput_.rowHeight = thickness_; reorderInput_.rowGap = uiPixels(spacing); reorderInput_.insertion = -1;
-    for (auto* button : buttons_) if (button != dragged_) {
-        const QRect rect(button->position().toPoint(), button->size().toSize());
-        reorderInput_.extents.append(vertical_ ? rect.height() : rect.width());
-        reorderLayout_.order.append(int(reorderLayout_.tabs.size()));
-        reorderLayout_.tabs.append(rect); reorderLayout_.lanes.append(0);
-    }
-    reorderLayout_.size = track_->size().toSize();
-    TabLayoutLane lane;
-    lane.viewport = QRect(QPoint(), track_->size().toSize()); lane.extent = trackExtent_; lane.vertical = vertical_;
-    reorderLayout_.laneList.append(lane);
-    if (!gap_.isEmpty()) {
-        reorderInput_.insertion = previewIndex_; reorderInput_.block = {previewExtent_};
-        reorderLayout_.gap.append(gap_); reorderLayout_.gapLane = 0;
-    }
-}
-
 int RailItem::insertionIndex(QPoint global, QRect carriedGlobal) const
 {
     const auto viewport = viewportRectGlobal();
     if (!viewport.contains(global)) return -1;
-    if (previewIndex_ >= 0 && !carriedGlobal.isEmpty()) {
-        if (!reorderLayoutValid_) rebuildReorderLayout();
-        if (!reorderLayout_.gap.isEmpty()) {
-            const auto visible = carriedGlobal.intersected(viewport);
-            if (visible.isEmpty()) return reorderInput_.insertion;
-            const auto origin = track_->mapToGlobal(QPointF()).toPoint();
-            return tabReorderAt(reorderInput_, reorderLayout_, visible.translated(-origin), global - origin).index;
-        }
+    QVector<RailButtonItem*> others;
+    for (auto* button : buttons_) if (button != dragged_) others.append(button);
+    const auto middle = [&](int index) { return axis(others[index]->position() + QPointF(others[index]->width() / 2, others[index]->height() / 2)); };
+    // A neighbour makes room as soon as the carried tab covers its middle.
+    if (previewIndex_ >= 0 && carriedGlobal.intersects(viewport)) {
+        const QRectF carried(track_->mapFromGlobal(QPointF(carriedGlobal.topLeft())), carriedGlobal.size());
+        int index = previewIndex_;
+        while (index < others.size() && axis(carried.bottomRight()) > middle(index)) ++index;
+        if (index == previewIndex_)
+            while (index > 0 && axis(carried.topLeft()) < middle(index - 1)) --index;
+        return index;
     }
     // A gap captures its own index, so the shifted neighbor cannot make a
     // stationary pointer alternate between two slots.
     if (previewIndex_ >= 0 && insertionPreviewRect().contains(global)) return previewIndex_;
     const int position = axis(track_->mapFromGlobal(QPointF(global)));
     int index = 0;
-    for (auto* button : buttons_) if (button != dragged_) {
-        if (position < axis(button->position() + QPointF(button->width() / 2, button->height() / 2))) return index;
-        ++index;
-    }
+    while (index < others.size() && position >= middle(index)) ++index;
     return index;
 }
 

@@ -3,7 +3,7 @@
 #include "accessibility.hpp"
 #include "path_item.hpp"
 #include "tab_icon_item.hpp"
-#include "tab_label_text_item.hpp"
+#include "text_item.hpp"
 #include "style/edge_tab_label.hpp"
 
 #include <QFontMetrics>
@@ -21,7 +21,7 @@ namespace window_system::quick {
 RailButtonItem::RailButtonItem(const Theme& theme, TabId tab, QString title, bool vertical, int thickness, QQuickItem* parent)
     : QQuickItem(parent), theme_(theme), tab_(tab), title_(std::move(title)), vertical_(vertical), thickness_(thickness),
       fill_(new PathItem(this)), line_(new PathItem(this)), content_(new QQuickItem(this)),
-      numberText_(new TabLabelTextItem(content_)), iconItem_(new TabIconItem(content_)), titleText_(new TabLabelTextItem(content_))
+      numberText_(new TextItem(content_)), iconItem_(new TabIconItem(content_)), titleText_(new TextItem(content_))
 {
     setFocusPolicy(Qt::StrongFocus);
     accessibility_ = attachAccessibility(this, QAccessible::Button, title_);
@@ -63,7 +63,8 @@ namespace {
 QSize buttonSize(QSize title, const QFont& font, bool icon, int number, int thickness, bool clip, int maximumTitleWidth)
 {
     const int across = std::max(thickness, title.height() + uiPixels(4));
-    return {edgeTabExtent(QFontMetrics(font), title.width(), icon, number, across, clip, maximumTitleWidth), across};
+    const auto parts = edgeTabParts(QFontMetrics(font), title.width(), icon, number, clip, maximumTitleWidth);
+    return {std::max(across, 2 * uiPixels(edgeTabPadding) + parts.width()), across};
 }
 } // namespace
 
@@ -72,7 +73,7 @@ QSize RailButtonItem::titleSize() const
     const auto font = QGuiApplication::font();
     const auto direction = QGuiApplication::layoutDirection();
     if (!titleSize_ || titleSize_->font != font || titleSize_->direction != direction)
-        titleSize_ = TitleSize{font, direction, edgeTabTitleSize(title_, font, direction)};
+        titleSize_ = TitleSize{font, direction, edgeTabTitleSize(oneLine(title_), font, direction)};
     return titleSize_->size;
 }
 
@@ -85,7 +86,7 @@ QSize RailButtonItem::preferredSize() const
 int RailButtonItem::extent(const QString& title, bool icon, int number, int thickness, bool clip, int maximumTitleWidth)
 {
     const auto font = QGuiApplication::font();
-    return buttonSize(edgeTabTitleSize(title, font, QGuiApplication::layoutDirection()), font, icon, number, thickness, clip, maximumTitleWidth).width();
+    return buttonSize(edgeTabTitleSize(oneLine(title), font, QGuiApplication::layoutDirection()), font, icon, number, thickness, clip, maximumTitleWidth).width();
 }
 
 void RailButtonItem::geometryChange(const QRectF& now, const QRectF& previous)
@@ -120,18 +121,12 @@ void RailButtonItem::refresh()
                                     clipTitles_, maximumTitleWidth_);
     // The extent matches the label exactly; a longer button centers it and
     // a shorter one cuts the title.
-    const int span = int(std::min<qint64>(std::max(0, frame.width() - 2 * uiPixels(edgeTabPadding)), tabLabelWidth(parts)));
+    const int span = std::min(std::max(0, frame.width() - 2 * uiPixels(edgeTabPadding)), parts.width());
     const QRect label(std::max(uiPixels(edgeTabPadding), (frame.width() - span) / 2), 0, span, frame.height());
-    const auto rects = layoutTabLabel(label, parts, direction);
-    const auto text = [&](TabLabelTextItem* item, const QRect& rect, const QString& value) {
-        if (rect.isEmpty() || value.isEmpty()) { item->clearLabel(); item->setVisible(false); return; }
-        TabLabelPresentation presentation;
-        presentation.parts.tab = rect; presentation.parts.title = rect;
-        presentation.state.shape = TabShape::Row; presentation.state.selected = true; presentation.state.title = value;
-        presentation.font = font; presentation.direction = direction;
-        presentation.naturalWidth = metrics.horizontalAdvance(value);
-        TabStripLabelStyle style; style.palette.text = ink;
-        item->setLabel(presentation, style, TabTextRole::Literal);
+    const auto rects = layoutEdgeTab(label, parts, direction);
+    const auto text = [&](TextItem* item, const QRect& rect, const QString& value) {
+        if (rect.isEmpty() || value.isEmpty()) { item->setVisible(false); return; }
+        item->show({.text = value, .font = font, .color = ink, .room = rect.size(), .direction = direction});
         item->setPosition(rect.topLeft()); item->setVisible(true);
     };
     text(numberText_, rects.number, number_ > 0 ? QString::number(number_) : QString());

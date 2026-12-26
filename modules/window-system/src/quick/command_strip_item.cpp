@@ -137,6 +137,13 @@ QStringList CommandStripItem::itemIds() const
     return result;
 }
 
+void CommandStripItem::setOverflowing(bool overflowing)
+{
+    setClip(!overflowing);
+    viewport_->setClip(!overflowing);
+    setZ(overflowing ? 1 : 0);
+}
+
 int CommandStripItem::minimumWidth() const { return constraints_.compressible ? chromeMinimumWidth() : qCeil(implicitWidth()); }
 
 void CommandStripItem::updateMetrics()
@@ -238,12 +245,14 @@ void CommandStripItem::updateArrows()
     if (arrowSize_ == more_->size() && arrowScale_ == interfaceScale() && arrowColor_ == theme_.text && arrowsOverflow_ == overflow) return;
     arrowSize_ = more_->size(); arrowScale_ = interfaceScale(); arrowColor_ = theme_.text; arrowsOverflow_ = overflow;
     QPainterPath arrows;
-    const qreal center = more_->width() / 2.0;
+    const qreal center = more_->width() / 2.0, middle = height() / 2;
     if (overflow) {
-        arrows.moveTo(center - uiPixelsF(2), uiPixelsF(7)); arrows.lineTo(center, uiPixelsF(9)); arrows.lineTo(center - uiPixelsF(2), uiPixelsF(11));
-        arrows.moveTo(center + uiPixelsF(1), uiPixelsF(7)); arrows.lineTo(center + uiPixelsF(3), uiPixelsF(9)); arrows.lineTo(center + uiPixelsF(1), uiPixelsF(11));
+        for (const qreal left : {center - uiPixelsF(2), center + uiPixelsF(1)}) {
+            arrows.moveTo(left, middle - uiPixelsF(7)); arrows.lineTo(left + uiPixelsF(2), middle - uiPixelsF(5)); arrows.lineTo(left, middle - uiPixelsF(3));
+        }
     }
-    arrows.moveTo(center - uiPixelsF(3), height() - uiPixelsF(11)); arrows.lineTo(center, height() - uiPixelsF(8)); arrows.lineTo(center + uiPixelsF(3), height() - uiPixelsF(11));
+    const qreal top = middle + (overflow ? uiPixelsF(3) : -uiPixelsF(1.5));
+    arrows.moveTo(center - uiPixelsF(3), top); arrows.lineTo(center, top + uiPixelsF(3)); arrows.lineTo(center + uiPixelsF(3), top);
     arrows_->setSize(more_->size()); arrows_->setStroke(arrows, theme_.text, uiPixelsF(1));
 }
 

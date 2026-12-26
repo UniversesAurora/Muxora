@@ -8,7 +8,7 @@
 
 namespace window_system::quick {
 
-class TabLabelTextItem;
+class TextItem;
 
 // A manager's text bar in a Quick page, shown as plain text: the interface
 // font and text color, 6 pixels on
@@ -30,7 +30,7 @@ private:
     TextBar bar_;
     Theme theme_;
     QFont font_;
-    TabLabelTextItem* text_;
+    TextItem* text_;
 };
 
 } // namespace window_system::quick

@@ -88,7 +88,7 @@ Items groupOperations()
 }
 Items folderOperations()
 {
-    return {command("tabFolder.rename"), command("tabFolder.setColor"), command("tabFolder.toggleCollapsed"), command("tabFolder.newTab"), separator(),
+    return {command("tabFolder.rename"), command("tabFolder.setIcon"), command("tabFolder.setColor"), command("tabFolder.toggleCollapsed"), command("tabFolder.newTab"), separator(),
         group("tabFolder.order", "reorderFolder", QT_TRANSLATE_NOOP("WindowSystem", "Reorder this tab folder in its bar"), {command("tabFolder.moveBackward"), command("tabFolder.moveForward")}),
         group("tabFolder.move", "moveFolder", QT_TRANSLATE_NOOP("WindowSystem", "Move this tab folder"), {
             group("tabFolder.move.group", "moveToAdjacentGroup", QT_TRANSLATE_NOOP("WindowSystem", "Move into adjacent tab group"), directions("tabFolder.move.")),
@@ -142,9 +142,8 @@ const QVector<CommandMenuItem>& commandMenuDefinition(CommandMenuSurface surface
             group("view.visibility", "visibility", QT_TRANSLATE_NOOP("WindowSystem", "Visibility"), {command("window.toolbars.toggle"), command("window.statusBar.toggle"),
                 command("window.tabBars.toggle"), command("window.sideBars.toggle")}),
             group("view.tabAppearance", "tabBar", QT_TRANSLATE_NOOP("WindowSystem", "Tab bar"), {command("presentation.toggleIcons"), command("presentation.toggleNewTabButton"),
-                command("presentation.toggleNumbers"), command("presentation.toggleTitleClipping"), separator(), command("presentation.toggleMultiline"),
-                command("presentation.toggleAllRows"), command("presentation.toggleStickyMultiline"), command("presentation.toggleStickyAllRows"),
-                command("presentation.toggleWheelExpandRows")}),
+                command("presentation.toggleNumbers"), separator(), command("presentation.toggleMultiline"),
+                command("presentation.toggleAllRows"), command("presentation.toggleWheelExpandRows")}),
             group("view.sidebarAppearance", "sidebarAppearance", QT_TRANSLATE_NOOP("WindowSystem", "Sidebar tabs"), {command("presentation.toggleSidebarIcons"), command("presentation.toggleSidebarNumbers"),
                 command("presentation.toggleSidebarTitleClipping")}),
             group("view.fullscreen", "fullscreen", QT_TRANSLATE_NOOP("WindowSystem", "Fullscreen"), {command("window.fullscreen.toggle"), command("window.fullscreen.group"),

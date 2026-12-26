@@ -85,11 +85,10 @@ void UserPreferencesTest::windowSettings_data()
     row("window.zenFullscreenMode", "group", &WindowBehavior::zenFullscreenMode, ViewMode::GroupFullscreen);
     row("tabs.centralPlacement", "left", &TabAppearance::centralPlacement, TabBarPlacement::Left);
     row("tabs.pinnedPlacement", "right", &TabAppearance::pinnedPlacement, TabBarPlacement::Right);
-    row("tabs.verticalTabWidth", 201, &TabAppearance::verticalTabWidth, 201);
+    row("tabs.verticalTabWidth", 280, &TabAppearance::verticalTabWidth, 280);
+    row("tabs.minimumTabWidth", 150, &TabAppearance::minimumTabWidth, 150);
     row("tabs.multiline", true, &TabAppearance::multiline, true);
     row("tabs.showAllRows", false, &TabAppearance::showAllRows, false);
-    row("tabs.stickyMultiline", true, &TabAppearance::stickyMultiline, true);
-    row("tabs.stickyShowAllRows", false, &TabAppearance::stickyShowAllRows, false);
     row("tabs.rowExpansion", "push", &TabAppearance::rowExpansion, TabRowExpansion::Push);
     row("tabs.wheelExpandRows", true, &TabAppearance::wheelExpandRows, true);
     row("tabs.showIcons", false, &TabAppearance::showIcons, false);
@@ -98,12 +97,9 @@ void UserPreferencesTest::windowSettings_data()
     row("tabs.showGroupNames", false, &TabAppearance::showGroupNames, false);
     row("tabs.showSidebarIcons", true, &TabAppearance::showSidebarIcons, true);
     row("tabs.showSidebarNumbers", true, &TabAppearance::showSidebarNumbers, true);
-    row("tabs.clipTitles", true, &TabAppearance::clipTitles, true);
-    row("tabs.maximumTitleWidth", 137, &TabAppearance::maximumTitleWidth, 137);
     row("tabs.clipSidebarTitles", true, &TabAppearance::clipSidebarTitles, true);
     row("tabs.maximumSidebarTitleWidth", 243, &TabAppearance::maximumSidebarTitleWidth, 243);
-    row("tabs.stickySizing", "shrink", &TabAppearance::stickySizing, StickyTabSizing::Shrink);
-    row("tabs.shrinkStickyTitleWidth", 91, &TabAppearance::shrinkStickyTitleWidth, 91);
+    row("tabs.maximumStickyTabWidth", 260, &TabAppearance::maximumStickyTabWidth, 260);
     row("tabs.stickyTabsOnSeparateRow", true, &TabAppearance::stickyTabsOnSeparateRow, true);
     row("tabs.preventStickyClose", "mouse", &TabAppearance::preventStickyClose, StickyTabCloseGuard::Mouse);
     row("tabs.colors", QJsonArray{}, &TabAppearance::colors, QVector<TabColorPreset>{});
@@ -148,13 +144,14 @@ void UserPreferencesTest::windowSettings()
 void UserPreferencesTest::invalidWindowSettingsUseDefaults()
 {
     QTemporaryDir root; QVERIFY(root.isValid());
-    QVERIFY(write(root.filePath("settings.json"), R"({"window.revealDelayMs":199,"tabs.showIcons":0,"tabs.colors":[{}],"tabs.stickySizing":"small"})"));
+    QVERIFY(write(root.filePath("settings.json"),
+        R"({"window.revealDelayMs":199,"tabs.showIcons":0,"tabs.colors":[{}],"tabs.minimumTabWidth":39,"tabs.maximumStickyTabWidth":401})"));
     WindowManager manager;
     muxora::UserPreferences preferences(root.path());
     preferences.keep(manager.settings());
     QCOMPARE(manager.behavior().revealDelayMs, WindowBehavior{}.revealDelayMs);
     QCOMPARE(manager.tabAppearance(), TabAppearance{});
-    for (const auto* id : {"window.revealDelayMs", "tabs.showIcons", "tabs.colors", "tabs.stickySizing"})
+    for (const auto* id : {"window.revealDelayMs", "tabs.showIcons", "tabs.colors", "tabs.minimumTabWidth", "tabs.maximumStickyTabWidth"})
         QVERIFY2(preferences.diagnostic().contains(id), id);
 }
 

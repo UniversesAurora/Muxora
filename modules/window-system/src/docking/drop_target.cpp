@@ -19,7 +19,10 @@ DropTarget dropTargetAt(const DropSurface& surface, const LayoutModel& model, co
     const auto global = query.global;
     DropTarget result;
     result.windowRect = surface.globalRect();
-    if (!result.windowRect.contains(global)) return {};
+    // The bar of a window with a single group lies in its title, above the
+    // rest of the surface.
+    const auto barGroup = keyAt(surface.tabBarRects(), global);
+    if (!result.windowRect.contains(global) && barGroup.isNull()) return {};
     const auto groups = surface.groupRects();
     result.group = keyAt(groups, global);
     bool retainedCross = false;
@@ -47,14 +50,10 @@ DropTarget dropTargetAt(const DropSurface& surface, const LayoutModel& model, co
     }
     // A visible tab strip is an insertion target. Content bodies and invisible
     // edge margins deliberately have no implicit drop operation.
-    const auto bars = surface.tabBarRects();
-    const auto barGroup = keyAt(bars, global);
     if (!retainedCross && !result.accepted && !barGroup.isNull()) {
-        result.accepted = true; result.group = barGroup; result.toEdge = false;
+        result.accepted = true; result.group = barGroup; result.toTabBar = true;
         result.placement = Placement::Center;
         result.groupRect = groups.value(barGroup);
-        result.insertionIndex = surface.tabInsertionIndex(barGroup, global, query.carried);
-        result.insertionRow = surface.tabInsertionRow(barGroup, global);
     }
     // The content geometry already excludes strips on any side. Treating a
     // full-height vertical strip as a top header reduces the guide area to
@@ -87,38 +86,14 @@ DropTarget dropTargetAt(const DropSurface& surface, const LayoutModel& model, co
         case Placement::Bottom: result.preview.setTop(center.y()); break;
         case Placement::Center: break;
         }
-        if (result.insertionIndex >= 0) {
-            const auto strip = bars.value(result.group);
-            result.preview = QRect(global.x() - 2, strip.top(), 4, strip.height());
-        }
     }
     return result;
 }
 
 bool selectsGuide(const DropTarget& target, const DockGuide& guide)
 {
-    return target.accepted && target.insertionIndex < 0 && target.toEdge == guide.toEdge
+    return target.accepted && !target.toTabBar && !target.toEdgeBar && target.toEdge == guide.toEdge
         && (guide.toEdge ? target.edge == guide.edge && target.pinned == guide.pinned : target.placement == guide.placement);
-}
-
-QRect guideMark(const DockGuide& guide)
-{
-    const auto square = guide.rect;
-    const int padding = std::clamp(square.width() / 5, 2, 6);
-    auto inner = square.adjusted(padding, padding, -padding, -padding);
-    if (guide.toEdge) {
-        const int thickness = guide.pinned ? 8 : 3;
-        if (guide.edge == Edge::Left) inner.setWidth(thickness);
-        if (guide.edge == Edge::Right) inner.setLeft(inner.right() - thickness);
-        if (guide.edge == Edge::Top) inner.setHeight(thickness);
-        if (guide.edge == Edge::Bottom) inner.setTop(inner.bottom() - thickness);
-    } else {
-        if (guide.placement == Placement::Left) inner.setWidth(inner.width() / 2);
-        if (guide.placement == Placement::Right) inner.setLeft(inner.center().x());
-        if (guide.placement == Placement::Top) inner.setHeight(inner.height() / 2);
-        if (guide.placement == Placement::Bottom) inner.setTop(inner.center().y());
-    }
-    return inner;
 }
 
 QString dropCaption(const DropTarget& target, int count, bool whole)
@@ -126,8 +101,9 @@ QString dropCaption(const DropTarget& target, int count, bool whole)
     if (target.toEdgeBar) return QCoreApplication::translate("WindowSystem", "Insert %n sidebar tabs", nullptr, count);
     if (target.toEdge) return target.pinned ? QCoreApplication::translate("WindowSystem", "Pin in sidebar")
                                             : QCoreApplication::translate("WindowSystem", "Auto-hide on sidebar");
-    if (target.insertionIndex >= 0) return QCoreApplication::translate("WindowSystem", "Insert %n tabs", nullptr, count);
-    if (target.placement == Placement::Center) return QCoreApplication::translate("WindowSystem", "Merge %n tabs", nullptr, count);
+    if (target.placement == Placement::Center)
+        return count == 1 ? QCoreApplication::translate("WindowSystem", "Add to this tab group")
+                          : QCoreApplication::translate("WindowSystem", "Merge %n tabs", nullptr, count);
     return whole ? QCoreApplication::translate("WindowSystem", "Dock while preserving tab groups")
                  : QCoreApplication::translate("WindowSystem", "Create adjacent tab group");
 }

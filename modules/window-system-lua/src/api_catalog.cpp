@@ -221,6 +221,10 @@ constexpr LuaApiParameter foldersColorParams[] = {
     {"folder_id", "string", false, "Tab folder ID."},
     {"color_id", "string", true, "Color preset ID, or empty/nil for automatic coloring."},
 };
+constexpr LuaApiParameter foldersIconParams[] = {
+    {"folder_id", "string", false, "Tab folder ID."},
+    {"icon", "string", true, "Icon name as the command tabFolder.setIcon offers it, or empty/nil for the dot."},
+};
 constexpr LuaApiParameter foldersCollapseParams[] = {
     {"folder_id", "string", false, "Tab folder ID."},
     {"collapsed", "boolean", true, "Whether the folder is collapsed (defaults to true)."},
@@ -638,6 +642,9 @@ constexpr LuaApiFunction catalog[] = {
     {"folders", "color", foldersColorParams, "boolean",
      "Set a tab folder's color preset or reset to automatic coloring.",
      "folders.color", true},
+    {"folders", "icon", foldersIconParams, "boolean",
+     "Set a tab folder's icon or reset it to the dot.",
+     "folders.icon", true},
     {"folders", "collapse", foldersCollapseParams, "boolean",
      "Collapse or expand a tab folder.",
      "folders.collapse", true},

@@ -336,7 +336,7 @@ void ScriptHost::Private::installWindowApi() {
     handlers["groups.rename"] = [this](const Args &a, const Context &c) {
         return result(manager->renameGroup(target(a, 0, c, Target::Group), text(a, 1)));
     };
-    // Tab folders (tab strip design 12): IDs as text, as for groups and tabs.
+    // Tab folders: IDs as text, as for groups and tabs.
     handlers["folders.list"] = [this](const Args &a, const Context &c) {
         QVariantList list;
         if (const auto *group = manager->model().group(target(a, 0, c, Target::Group)))
@@ -345,7 +345,7 @@ void ScriptHost::Private::installWindowApi() {
                 for (const auto id : manager->model().folderTabs(f.id))
                     tabs.append(idText(id));
                 list.append(QVariantMap{{"id", idText(f.id)}, {"group", idText(group->id)}, {"name", f.name},
-                                        {"color", f.colorId}, {"collapsed", f.collapsed}, {"tabs", tabs}});
+                                        {"color", f.colorId}, {"icon", f.icon}, {"collapsed", f.collapsed}, {"tabs", tabs}});
             }
         return result(list);
     };
@@ -380,6 +380,10 @@ void ScriptHost::Private::installWindowApi() {
     handlers["folders.color"] = [folderChange](const Args &a, const Context &) {
         const auto color = text(a, 1, QString());
         return folderChange(a, [&](TabFolderRecord &f) { f.colorId = color; });
+    };
+    handlers["folders.icon"] = [folderChange](const Args &a, const Context &) {
+        const auto icon = text(a, 1, QString());
+        return folderChange(a, [&](TabFolderRecord &f) { f.icon = icon; });
     };
     handlers["folders.collapse"] = [folderChange](const Args &a, const Context &) {
         const auto collapsed = boolean(a, 1, true);

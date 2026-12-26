@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "text_bar_item.hpp"
-#include "tab_label_text_item.hpp"
+#include "text_item.hpp"
 #include "tool_tip.hpp"
 #include <window_system/ui_scale.hpp>
 #include <QFontMetrics>
@@ -9,7 +9,7 @@
 namespace window_system::quick {
 
 TextBarItem::TextBarItem(TextBar bar, const Theme& theme, QQuickItem* parent)
-    : QQuickItem(parent), bar_(std::move(bar)), theme_(theme), text_(new TabLabelTextItem(this))
+    : QQuickItem(parent), bar_(std::move(bar)), theme_(theme), text_(new TextItem(this))
 {
     setAcceptHoverEvents(!bar_.toolTip.isEmpty());
     setProperty("text", bar_.text); // For accessibility and inspection.
@@ -37,18 +37,10 @@ void TextBarItem::refresh()
     const QFontMetrics metrics(font_);
     const int margin = uiPixels(6);
     setImplicitHeight(metrics.height());
-    setImplicitWidth(metrics.horizontalAdvance(bar_.text) + 2 * margin);
+    setImplicitWidth(TextItem::width(bar_.text, font_) + 2 * margin);
     const QRect area(margin, 0, std::max(0, qRound(width()) - 2 * margin), qRound(height()));
-    if (bar_.text.isEmpty() || area.isEmpty()) { text_->clearLabel(); return; }
-    TabLabelPresentation label;
-    label.parts.tab = area; label.parts.title = area;
-    label.state.shape = TabShape::Row; label.state.selected = true;
-    // Plain text: an & is a character, not an access key.
-    label.state.title = QString(bar_.text).replace(QLatin1Char('&'), QStringLiteral("&&"));
-    label.font = font_; label.naturalWidth = metrics.horizontalAdvance(bar_.text);
-    TabStripLabelStyle style;
-    style.palette.text = theme_.text;
-    text_->setLabel(label, style);
+    if (bar_.text.isEmpty() || area.isEmpty()) { text_->clear(); return; }
+    text_->show({.text = bar_.text, .font = font_, .color = theme_.text, .room = area.size()});
     text_->setPosition(area.topLeft());
 }
 

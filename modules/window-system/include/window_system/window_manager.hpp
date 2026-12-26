@@ -216,11 +216,11 @@ public:
     [[nodiscard]] bool isTabSticky(TabId tab) const;
     // A vertical tab strip's width (0: the appearance default) and icon mode.
     bool setGroupTabStrip(GroupId group, int width, bool iconsOnly);
-    // A name for a tab group (tab strip design 13); empty removes it.
+    // A name for a tab group; empty removes it.
     bool renameGroup(GroupId group, QString name);
     // The group's name, or "Tab group: <its active tab>" without one.
     [[nodiscard]] QString groupDisplayName(GroupId group) const;
-    // Tab folders (tab strip design 12). A folder's tabs are adjacent in one
+    // Tab folders. A folder's tabs are adjacent in one
     // tab strip; an empty color ID picks a color automatically.
     FolderId createTabFolder(const QVector<TabId>& tabs, QString name = {}, QString colorId = {});
     bool addTabToFolder(TabId tab, FolderId folder);
@@ -260,6 +260,11 @@ public:
     GroupId convertTabToGroup(TabId tab, Placement placement = Placement::Right);
     TabId extractPaneToTab(TabId tab, PaneId pane);
     [[nodiscard]] TabOptions tabOptions(TabId tab) const;
+    // What tabs with this kind of content show before their title: a name of
+    // the symbol set of glass-ui. Others show a window.
+    void setContentSymbol(const QString& contentType, const QString& symbol);
+    // Empty when the tab is to have none.
+    [[nodiscard]] QString tabSymbol(TabId tab) const;
     // The title, size and bar choices a window was created or restored with.
     [[nodiscard]] WindowOptions windowOptions(WindowId window) const;
     bool closeTab(TabId tab);

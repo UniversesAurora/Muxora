@@ -9,7 +9,6 @@ namespace {
 
 const QStringList& keys(TabBarPlacement) { return tabBarPlacementNames(); }
 const QStringList& keys(TabRowExpansion) { return tabRowExpansionNames(); }
-QStringList keys(StickyTabSizing) { return {"normal", "compact", "shrink"}; }
 QStringList keys(StickyTabCloseGuard) { return {"keyboardAndMouse", "keyboard", "mouse", "never"}; }
 
 template <class T>
@@ -20,10 +19,9 @@ void fields(auto& value, auto visit)
     visit("tabs.centralPlacement", value.centralPlacement);
     visit("tabs.pinnedPlacement", value.pinnedPlacement);
     visit("tabs.verticalTabWidth", value.verticalTabWidth);
+    visit("tabs.minimumTabWidth", value.minimumTabWidth);
     visit("tabs.multiline", value.multiline);
     visit("tabs.showAllRows", value.showAllRows);
-    visit("tabs.stickyMultiline", value.stickyMultiline);
-    visit("tabs.stickyShowAllRows", value.stickyShowAllRows);
     visit("tabs.rowExpansion", value.rowExpansion);
     visit("tabs.wheelExpandRows", value.wheelExpandRows);
     visit("tabs.showIcons", value.showIcons);
@@ -32,12 +30,9 @@ void fields(auto& value, auto visit)
     visit("tabs.showGroupNames", value.showGroupNames);
     visit("tabs.showSidebarIcons", value.showSidebarIcons);
     visit("tabs.showSidebarNumbers", value.showSidebarNumbers);
-    visit("tabs.clipTitles", value.clipTitles);
-    visit("tabs.maximumTitleWidth", value.maximumTitleWidth);
     visit("tabs.clipSidebarTitles", value.clipSidebarTitles);
     visit("tabs.maximumSidebarTitleWidth", value.maximumSidebarTitleWidth);
-    visit("tabs.stickySizing", value.stickySizing);
-    visit("tabs.shrinkStickyTitleWidth", value.shrinkStickyTitleWidth);
+    visit("tabs.maximumStickyTabWidth", value.maximumStickyTabWidth);
     visit("tabs.stickyTabsOnSeparateRow", value.stickyTabsOnSeparateRow);
     visit("tabs.preventStickyClose", value.preventStickyClose);
 }
@@ -70,31 +65,28 @@ void declareTabAppearance(SettingsRegistry& settings)
         .description = QCoreApplication::translate("WindowSystem", "The width of new vertical tab bars. Drag a vertical tab bar's edge to resize it on its own."),
         .kind = Kind::Integer, .defaultValue = defaults.verticalTabWidth,
         .minimum = minimumVerticalTabWidth, .maximum = maximumVerticalTabWidth, .suffix = QStringLiteral(" px")});
+    settings.add({.category = "tabs", .id = "tabs.minimumTabWidth",
+        .title = QCoreApplication::translate("WindowSystem", "Minimum tab width"),
+        .description = QCoreApplication::translate("WindowSystem", "Tabs share the width of their bar evenly. When they would get narrower than this, they scroll or take another row."),
+        .kind = Kind::Integer, .defaultValue = defaults.minimumTabWidth,
+        .minimum = minimumTabWidthLimit, .maximum = maximumTabWidthLimit, .suffix = QStringLiteral(" px")});
     settings.add({.category = "tabs/rows", .id = "tabs.multiline",
-        .title = QCoreApplication::translate("WindowSystem", "Show regular tabs in multiple rows"),
-        .description = QCoreApplication::translate("WindowSystem", "Wrap tabs to additional rows instead of using a horizontal scrollbar."),
+        .title = QCoreApplication::translate("WindowSystem", "Show tabs in multiple rows"),
+        .description = QCoreApplication::translate("WindowSystem", "Put tabs that do not fit into more rows instead of scrolling them."),
         .kind = Kind::Toggle, .defaultValue = defaults.multiline});
     settings.add({.category = "tabs/rows", .id = "tabs.showAllRows",
-        .title = QCoreApplication::translate("WindowSystem", "Always show all regular tab rows"),
-        .description = QCoreApplication::translate("WindowSystem", "When off, show the active row until the shared tab panel is expanded."),
+        .title = QCoreApplication::translate("WindowSystem", "Always show all tab rows"),
+        .description = QCoreApplication::translate("WindowSystem", "When off, only one row shows until the others are opened."),
         .kind = Kind::Toggle, .defaultValue = defaults.showAllRows});
-    settings.add({.category = "tabs/sticky", .id = "tabs.stickyMultiline",
-        .title = QCoreApplication::translate("WindowSystem", "Show sticky tabs in multiple rows"),
-        .description = QCoreApplication::translate("WindowSystem", "Use a separate row layout for sticky tabs when they have their own section."),
-        .kind = Kind::Toggle, .defaultValue = defaults.stickyMultiline});
-    settings.add({.category = "tabs/sticky", .id = "tabs.stickyShowAllRows",
-        .title = QCoreApplication::translate("WindowSystem", "Always show all sticky tab rows"),
-        .description = QCoreApplication::translate("WindowSystem", "When off, sticky rows expand and collapse together with regular rows."),
-        .kind = Kind::Toggle, .defaultValue = defaults.stickyShowAllRows});
     settings.add({.category = "tabs/rows", .id = "tabs.rowExpansion",
         .title = QCoreApplication::translate("WindowSystem", "Expanded tab rows"),
-        .description = QCoreApplication::translate("WindowSystem", "Sticky and regular tabs share one expanded panel and the same expansion behavior."),
+        .description = QCoreApplication::translate("WindowSystem", "What opening the other rows does with the content."),
         .kind = Kind::Choice, .defaultValue = key(defaults.rowExpansion),
         .choices = {choice(QCoreApplication::translate("WindowSystem", "Push the content"), TabRowExpansion::Push),
             choice(QCoreApplication::translate("WindowSystem", "Overlay the content"), TabRowExpansion::Overlay)}});
     settings.add({.category = "tabs/rows", .id = "tabs.wheelExpandRows",
         .title = QCoreApplication::translate("WindowSystem", "Expand tab rows with mouse wheel"),
-        .description = QCoreApplication::translate("WindowSystem", "Expand toward the content and collapse away from it. Horizontal tab scrolling takes priority."),
+        .description = QCoreApplication::translate("WindowSystem", "Turning the wheel towards the content opens the other rows, turning it away closes them."),
         .kind = Kind::Toggle, .defaultValue = defaults.wheelExpandRows});
     settings.add({.category = "tabs/content", .id = "tabs.showIcons",
         .title = QCoreApplication::translate("WindowSystem", "Show tab icons"),
@@ -102,7 +94,7 @@ void declareTabAppearance(SettingsRegistry& settings)
         .kind = Kind::Toggle, .defaultValue = defaults.showIcons});
     settings.add({.category = "tabs/content", .id = "tabs.showNewTabButton",
         .title = QCoreApplication::translate("WindowSystem", "Show new tab button"),
-        .description = QCoreApplication::translate("WindowSystem", "Show the plus button and type menu after the last tab. When hidden, menus, commands, and shortcuts can still create tabs."),
+        .description = QCoreApplication::translate("WindowSystem", "Show the plus button at the end of the tab bar. A right click on it lists what can be opened. When hidden, menus, commands, and shortcuts can still create tabs."),
         .kind = Kind::Toggle, .defaultValue = defaults.showNewTabButton});
     settings.add({.category = "tabs/content", .id = "tabs.showNumbers",
         .title = QCoreApplication::translate("WindowSystem", "Show tab numbers"),
@@ -120,36 +112,20 @@ void declareTabAppearance(SettingsRegistry& settings)
         .title = QCoreApplication::translate("WindowSystem", "Show sidebar tab numbers"),
         .description = QCoreApplication::translate("WindowSystem", "Show numbers in pinned and auto-hide sidebar bars independently. Hidden by default. Number pinned bars separately and each auto-hide side continuously, starting at 1."),
         .kind = Kind::Toggle, .defaultValue = defaults.showSidebarNumbers});
-    settings.add({.category = "tabs/titles", .id = "tabs.clipTitles",
-        .title = QCoreApplication::translate("WindowSystem", "Clip long regular and pinned tab titles"),
-        .description = QCoreApplication::translate("WindowSystem", "Clip titles that exceed the display limit without adding an ellipsis. Applies to regular tabs and pinned sidebar tab bars."),
-        .kind = Kind::Toggle, .defaultValue = defaults.clipTitles});
-    settings.add({.category = "tabs/titles", .id = "tabs.maximumTitleWidth",
-        .title = QCoreApplication::translate("WindowSystem", "Maximum regular and pinned tab title width"),
-        .description = QCoreApplication::translate("WindowSystem", "Clip title text that exceeds this length."),
-        .kind = Kind::Integer, .defaultValue = defaults.maximumTitleWidth,
-        .minimum = minimumTabTitleWidth, .maximum = maximumTabTitleWidth, .suffix = QStringLiteral(" px")});
     settings.add({.category = "tabs/titles", .id = "tabs.clipSidebarTitles",
         .title = QCoreApplication::translate("WindowSystem", "Clip long auto-hide sidebar tab titles"),
-        .description = QCoreApplication::translate("WindowSystem", "Clip titles in auto-hide sidebar rails without adding an ellipsis. Regular and pinned tabs use their own settings."),
+        .description = QCoreApplication::translate("WindowSystem", "Shorten long titles in auto-hide sidebar rails."),
         .kind = Kind::Toggle, .defaultValue = defaults.clipSidebarTitles});
     settings.add({.category = "tabs/titles", .id = "tabs.maximumSidebarTitleWidth",
         .title = QCoreApplication::translate("WindowSystem", "Maximum auto-hide sidebar tab title length"),
-        .description = QCoreApplication::translate("WindowSystem", "Clip title text that exceeds this length."),
+        .description = QCoreApplication::translate("WindowSystem", "Longer titles end in an ellipsis."),
         .kind = Kind::Integer, .defaultValue = defaults.maximumSidebarTitleWidth,
         .minimum = minimumTabTitleWidth, .maximum = maximumTabTitleWidth, .suffix = QStringLiteral(" px")});
-    settings.add({.category = "tabs/sticky", .id = "tabs.stickySizing",
-        .title = QCoreApplication::translate("WindowSystem", "Sticky tab size"),
-        .description = QCoreApplication::translate("WindowSystem", "Compact and shrunk sticky tabs stay at the start of a single-row tab bar while the other tabs scroll."),
-        .kind = Kind::Choice, .defaultValue = key(defaults.stickySizing),
-        .choices = {choice(QCoreApplication::translate("WindowSystem", "Normal"), StickyTabSizing::Normal),
-            choice(QCoreApplication::translate("WindowSystem", "Compact: icon or first letter only"), StickyTabSizing::Compact),
-            choice(QCoreApplication::translate("WindowSystem", "Shrink: the start of the title"), StickyTabSizing::Shrink)}});
-    settings.add({.category = "tabs/sticky", .id = "tabs.shrinkStickyTitleWidth",
-        .title = QCoreApplication::translate("WindowSystem", "Shrunk sticky tab title width"),
-        .description = QCoreApplication::translate("WindowSystem", "Clip the title of a shrunk sticky tab that exceeds this length. Separate from the regular title clipping."),
-        .kind = Kind::Integer, .defaultValue = defaults.shrinkStickyTitleWidth,
-        .minimum = minimumTabTitleWidth, .maximum = maximumTabTitleWidth, .suffix = QStringLiteral(" px")});
+    settings.add({.category = "tabs/sticky", .id = "tabs.maximumStickyTabWidth",
+        .title = QCoreApplication::translate("WindowSystem", "Maximum sticky tab width"),
+        .description = QCoreApplication::translate("WindowSystem", "On a row of their own, sticky tabs are all this wide while they fit."),
+        .kind = Kind::Integer, .defaultValue = defaults.maximumStickyTabWidth,
+        .minimum = minimumTabWidthLimit, .maximum = maximumTabWidthLimit, .suffix = QStringLiteral(" px")});
     settings.add({.category = "tabs/sticky", .id = "tabs.stickyTabsOnSeparateRow",
         .title = QCoreApplication::translate("WindowSystem", "Show sticky tabs on a separate row"),
         .description = QCoreApplication::translate("WindowSystem", "Sticky tabs take their own row above the other tabs and stay in place while those scroll. Drag a tab between the rows to stick or unstick it."),
@@ -199,23 +175,11 @@ void describeTabControl(SettingDescription& setting, WindowManager* owner)
 {
     if (setting.id == "tabs.multiline") setting.enabled = [owner] { return rowsAvailable(owner->tabAppearance()); };
     if (setting.id == "tabs.showAllRows") setting.enabled = [owner] { return rowsAvailable(owner->tabAppearance()) && owner->tabAppearance().multiline; };
-    if (setting.id == "tabs.stickyMultiline") setting.enabled = [owner] { return rowsAvailable(owner->tabAppearance()) && owner->tabAppearance().stickyTabsOnSeparateRow; };
-    if (setting.id == "tabs.stickyShowAllRows") setting.enabled = [owner] {
+    if (setting.id == "tabs.rowExpansion" || setting.id == "tabs.wheelExpandRows") setting.enabled = [owner] {
         const auto& appearance = owner->tabAppearance();
-        return rowsAvailable(appearance) && appearance.stickyTabsOnSeparateRow && appearance.stickyMultiline;
+        return rowsAvailable(appearance) && appearance.multiline && !appearance.showAllRows;
     };
-    if (setting.id == "tabs.rowExpansion") setting.enabled = [owner] {
-        const auto& appearance = owner->tabAppearance();
-        return rowsAvailable(appearance) && (appearance.multiline || (appearance.stickyTabsOnSeparateRow && appearance.stickyMultiline));
-    };
-    if (setting.id == "tabs.wheelExpandRows") setting.enabled = [owner] {
-        const auto& appearance = owner->tabAppearance();
-        return rowsAvailable(appearance) && ((appearance.multiline && !appearance.showAllRows)
-            || (appearance.stickyTabsOnSeparateRow && appearance.stickyMultiline && !appearance.stickyShowAllRows));
-    };
-    if (setting.id == "tabs.maximumTitleWidth") setting.enabled = [owner] { return owner->tabAppearance().clipTitles; };
     if (setting.id == "tabs.maximumSidebarTitleWidth") setting.enabled = [owner] { return owner->tabAppearance().clipSidebarTitles; };
-    if (setting.id == "tabs.shrinkStickyTitleWidth") setting.enabled = [owner] { return owner->tabAppearance().stickySizing == StickyTabSizing::Shrink; };
     if (setting.id.endsWith("TitleWidth")) {
         setting.kind = SettingDescription::Kind::IntegerSlider;
         setting.sliderMaximum = 1000;

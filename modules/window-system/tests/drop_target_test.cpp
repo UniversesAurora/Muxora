@@ -6,6 +6,7 @@
 #include "docking/drop_target.hpp"
 #include <QtTest/QTest>
 #include "support/test_main.hpp"
+#include <functional>
 
 using namespace window_system;
 
@@ -38,10 +39,8 @@ struct Surface final : DropSurface {
     QHash<GroupId, QRect> groupRects() const override { return groups; }
     QRect groupContentRect(GroupId group) const override { return groups.value(group).adjusted(0, stripHeight, 0, 0); }
     QRect centralRectGlobal() const override { return groups.value(central); }
-    QHash<GroupId, QRect> tabBarRects() const override { return {{central, strip(groups.value(central))}, {pinned, strip(groups.value(pinned))}}; }
+    QHash<GroupId, QRect> tabBarRects() const override { return {{central, titleBar.isEmpty() ? strip(groups.value(central)) : titleBar}, {pinned, strip(groups.value(pinned))}}; }
     QVector<DockStrip> dockStrips() const override { return {{strip(groups.value(central)), Edge::Top}, {strip(groups.value(pinned)), Edge::Top}}; }
-    int tabInsertionIndex(GroupId, QPoint, TabLayoutInput::Carried) const override { return 1; }
-    std::optional<bool> tabInsertionRow(GroupId, QPoint) const override { return {}; }
     QHash<Edge, QRect> edgeBarRects() const override { return {{rail, railRect}}; }
     int edgeTabInsertionIndex(Edge, QPoint, QRect) const override { return 2; }
     QRect edgeTabInsertionRect(Edge, int) const override { return railRect; }
@@ -58,6 +57,7 @@ struct Surface final : DropSurface {
     GroupId central, pinned;
     QHash<GroupId, QRect> groups;
     QRect railRect;
+    QRect titleBar;
 };
 
 void addSides()
@@ -116,14 +116,43 @@ private slots:
     {
         const Surface surface(Edge::Left);
         const auto strip = surface.at(Surface::strip(surface.groups.value(surface.central)).center());
-        QVERIFY(strip.accepted && !strip.toEdge);
-        QCOMPARE(strip.group, surface.central); QCOMPARE(strip.insertionIndex, 1);
+        QVERIFY(strip.accepted && strip.toTabBar && !strip.toEdge && !strip.toEdgeBar);
+        QCOMPARE(strip.group, surface.central);
+        // The bar of a window with a single group is in its title, above all this.
+        Surface titled(Edge::Left);
+        titled.titleBar = QRect(titled.bounds.left(), titled.bounds.top() - 40, 300, 34);
+        const auto title = titled.at(titled.titleBar.center());
+        QVERIFY(title.accepted && title.toTabBar);
+        QCOMPARE(title.group, titled.central);
+        QVERIFY(!titled.at(titled.titleBar.center() + QPoint(300, 0)).accepted);
         const auto rail = surface.at(surface.railRect.center());
-        QVERIFY(rail.accepted && rail.toEdgeBar && !rail.pinned);
+        QVERIFY(rail.accepted && rail.toEdgeBar && !rail.toTabBar && !rail.pinned);
         QCOMPARE(rail.edge, surface.rail); QCOMPARE(rail.insertionIndex, 2);
         const auto content = surface.groupContentRect(surface.central);
         QVERIFY(!surface.at(content.center() + QPoint(120, 120)).accepted);
         QVERIFY(surface.at(surface.bounds.topLeft() - QPoint(5, 5)).guides.isEmpty());
+    }
+
+    void captionsDescribeEachAcceptedDrop()
+    {
+        const Surface surface(Edge::Left);
+        const auto shown = surface.at(surface.groupContentRect(surface.central).center());
+        const auto guideAt = [&](const std::function<bool(const DockGuide&)>& match) {
+            for (const auto& guide : shown.guides) if (match(guide)) return surface.at(guide.rect.center(), &shown);
+            return DropTarget{};
+        };
+        const auto center = guideAt([](const DockGuide& g) { return !g.toEdge && g.placement == Placement::Center; });
+        QCOMPARE(dropCaption(center, 1, false), QStringLiteral("Add to this tab group"));
+        QCOMPARE(dropCaption(center, 3, true), QStringLiteral("Merge 3 tabs"));
+        const auto adjacent = guideAt([](const DockGuide& g) { return !g.toEdge && g.placement == Placement::Right; });
+        QCOMPARE(dropCaption(adjacent, 1, false), QStringLiteral("Create adjacent tab group"));
+        QCOMPARE(dropCaption(adjacent, 2, true), QStringLiteral("Dock while preserving tab groups"));
+        const auto pinned = guideAt([](const DockGuide& g) { return g.toEdge && g.pinned; });
+        QCOMPARE(dropCaption(pinned, 1, false), QStringLiteral("Pin in sidebar"));
+        const auto hidden = guideAt([](const DockGuide& g) { return g.toEdge && !g.pinned; });
+        QCOMPARE(dropCaption(hidden, 1, false), QStringLiteral("Auto-hide on sidebar"));
+        const auto rail = surface.at(surface.railRect.center());
+        QCOMPARE(dropCaption(rail, 2, false), QStringLiteral("Insert 2 sidebar tabs"));
     }
 };
 

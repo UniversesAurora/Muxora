@@ -12,9 +12,7 @@
 | `WindowSystem::Core` | 窗口管理器、命令、设置与工具栏描述、布局保存、主题和本地化；与呈现无关，依赖 Model 和 Qt Gui。 |
 | `WindowSystem::Quick` | Qt Quick 呈现（`QuickWorkspace`）；依赖 Core、Qt Quick 和控件库 [`GlassUi`](../glass-ui/README.md)。QML 文件编译进库的资源，安装时连同资源对象库一起导出。 |
 
-内部 `WindowSystemPresentation` 只依赖 Qt Core，包含纯标签布局与槽位几何、输入/悬停决策、列展开、多行展开会话与帧值、标签出现退出、动作按钮淡入淡出、本地提起与换位落位状态、滚轮控制器、平滑滚动冲量状态、滚动条捕获/透明度、活动/提起/接合表面状态、标签组展开/焦点、拖动限位和按帧取样的动画；Quick 目标链接它。安装时作为 `WindowSystem::Presentation` 依赖导出，没有供宿主直接调用的公开头文件。它不拥有窗口、输入设备或 GPU 资源。
-
-内部 `WindowSystemSurfaces` 使用 Qt Gui 和上述呈现层，提供共用的接合几何、阴影缓存、有界小图、标签绘制值、外部载荷状态、标签数据/测量存储、条带布局与控件占位编排、标签组外壳/内容/底栏布局、背板/竖栏外壳自有帧及栅格适配、文字缓存、默认主题与矢量图标。Quick 保留同一主体九宫格和接合处局部图像及裁剪范围。静态标签内容与样式用不可变值共享，活动、悬停和几何单独取样；栏内基础层、退出层与窗口级拖动前景使用自有分层帧，文字缓存归各绘制适配器持有。`TabStripController` 持有真实标签状态与帧，按外部单调时间推进；Quick 的 `TabBarItem` 只适配输入、控件及通知，不另存一份状态。它随静态库依赖导出为 `WindowSystem::Surfaces`，没有新的宿主头文件。
+内部 `WindowSystemPresentation` 只依赖 Qt Core，是工具条排布、窗格分割和平滑滚动的纯计算；`WindowSystemSurfaces` 另用 Qt Gui，是收纳条标签的尺寸、落点、默认主题和图标。两者随静态库依赖导出，没有供宿主调用的头文件，也不拥有窗口、输入设备或 GPU 资源。
 
 内部 `WindowSystemPlatform` 以 Qt Gui 和模型身份承载 QWindow 原生框架、系统菜单与输入法状态；安装时随静态依赖导出，不提供新的宿主头文件。内容和输入法值类型集中在 `content_options.hpp`，`window_manager.hpp` 包含它。
 
@@ -28,7 +26,7 @@ Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[�
 
 `WindowSystem::Quick` 额外依赖 Qt Quick、Qt Quick Controls、Qt Quick Shapes 和构建期的 Qt ShaderTools。宿主只用公开头文件 `quick_workspace.hpp`：`QuickWorkspace` 接在 `WindowManager` 上，按模型为每个窗口建 Quick 窗口，窗格内容由宿主的工厂创建，换窗口时保留同一个内容实例。
 
-标签栏的状态和动画由 `TabStripController` 持有，它在 GUI 线程捕获只读的基础层和前景层，交出后不再改变；`TabBarItem` 只转交输入和窗口帧时钟，`TabStripItem` 与 `TabForegroundItem` 分别绘制两层，前景放在窗口最上面。
+标签栏是 GlassUi 的 `TabBar`。`GroupItem` 把一个标签组和它的内容放在一起，`TabModel` 告诉标签栏有哪些标签，用户的操作由 `DockSurfaceItem` 转给 `WindowManager`；模型改变之前标签栏不改自己的内容。
 
 附加栏用 `QuickWorkspace::setTabBar(tab, item, top)` 和 `setPaneBar(pane, item, top)` 设置，`top` 区分上下栏，传空移除。成功时工作区接管项，失败时仍由调用者持有；栏高取隐含高度。共享方式与显隐规则见 [附加栏设计](../../docs/design/window-system-design.md#71-标签自己的上下附加栏)。
 
@@ -39,8 +37,6 @@ Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[�
 入口为 [WindowManager](include/window_system/window_manager.hpp)，独立模型见 [LayoutModel](include/window_system/layout_model.hpp)。实际宿主组装见 [Muxora 启动入口](../../src/app/main.cpp) 与 [内容接入](../../src/workspace_host/placeholder_content.cpp)。
 
 `LayoutModel::revision()` 统计同一个模型的已提交修改；宿主整体替换模型（恢复快照、回退到副本）后数值可能重复。需要判断“模型是否还是原来那份”时使用 `stateId()`：副本共享同一个值，每次成功修改或 `fromJson()` 都换成进程内的新值，默认构造的模型为 0。它不写入快照。
-
-标题裁切的两套长度通过 `TabAppearance` 设置；有效范围和零值含义见 [标签外观设置](../../docs/design/settings-and-commands-design.md#31-标签外观与颜色)。宿主配置的数值类型严格校验。
 
 `LayoutModel::ownerOfNode(node)` 返回分割节点所在的布局树：窗口的中央树、某一侧的固定树，或某个标签的窗格树。已提交的模型上为 O(1)；叶节点、未知 ID 和固定侧的恢复骨架返回空。它只描述模型，不涉及宿主为这棵树创建的控件。
 
@@ -54,7 +50,7 @@ Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[�
 
 `setContentVisibilityHandler()` 报告每个 Pane 的内容是否实际可见，供宿主释放 GPU 缓存这类只在显示时需要的资源。安装后先收到一次完整快照，之后每个事件循环最多一批；跨顶层窗口移动时在改挂前同步报告隐藏。哪些情况算显示、回调里能做什么，见 [通用窗口系统设计 §3.1](../../docs/design/window-system-design.md#31-标签视图与内容可见性)。
 
-Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用上下位置；Tab 的附加栏作为默认栏。`pinTab()` 只处理当前标签，`pinEdge()` 明确处理该侧全部标签。`setTabSticky()` 把标签置于本组标签栏最前面（与固定到侧栏无关），`isTabSticky()` 查询，尺寸由 `TabAppearance::stickySizing` 和 `shrinkStickyTitleWidth` 决定；模型中 `GroupRecord::stickyTabs` 是开头连续置顶的标签数，规则见 [标签栏设计 · 置顶标签](../../docs/design/tab-strip-design.md#5-置顶标签)。标签图标可通过 `TabOptions::showIcon` 或 `setTabIconVisible()` 控制；中央栏使用 `TabAppearance::showIcons`，固定和非固定侧栏使用 `showSidebarIcons`，开启时仍尊重单标签设置。
+Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用上下位置；Tab 的附加栏作为默认栏。`pinTab()` 只处理当前标签，`pinEdge()` 明确处理该侧全部标签。`setTabSticky()` 把标签置于本组标签栏最前面（与固定到侧栏无关），`isTabSticky()` 查询；模型中 `GroupRecord::stickyTabs` 是开头连续置顶的标签数，规则见 [标签栏设计 · 置顶标签](../../docs/design/tab-strip-design.md#6-置顶标签)。每种内容的图标用 `setContentSymbol()` 登记；单个标签可通过 `TabOptions::showIcon` 或 `setTabIconVisible()` 控制；中央栏使用 `TabAppearance::showIcons`，固定和非固定侧栏使用 `showSidebarIcons`，开启时仍尊重单标签设置。
 
 达到拖动阈值后，鼠标仍在原标签条或收纳条内时只显示标签预览，内容留在原处。首次离条才移入真实轻量窗口并清理空组，Esc 恢复原布局和控件实例。标签条按释放位置插入，内容区不隐式合并。详见 [交互细则](../../docs/design/window-interaction-design.md)。
 
@@ -144,17 +140,15 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 `WindowBehavior::inputMethodScope` 选择输入法记忆范围，默认 `InputMethodScope::Tab`。`inputMethodScopeKey()`／`inputMethodScopeFromKey()` 在枚举与稳定字符串之间转换，未知值返回空字符串／`nullopt`；`setBehavior()` 拒绝无效枚举且不部分应用。设置页复用现有下拉框，选择范围随行为保存，实际输入状态不序列化。层级、继承和临时界面的规则见 [输入法状态](../../docs/design/window-interaction-design.md#输入法状态)。Windows 后端保存活动 TSF 配置、键盘布局和全部输入模式；其他平台暂不读写系统状态。
 
-每组最后一个标签后是组合的新建按钮与类型下拉，样式和间距见 [新建入口](../../docs/design/tab-strip-design.md#81-新建入口)；右键任一按钮也打开类型菜单。宿主先注册创建内容的命令，再调用 `setTabCreationCommands(defaultCommand, choices)`；`choices` 里的空字符串在菜单里分组，`tabCreationCommands()` 返回配置后的顺序。`requestNewTab(window, group, command)` 和按钮使用同一处理函数，并把被点击组的稳定 ID 传入命令；不依赖另一个组当前是否聚焦。空目录不创建内容，未知、重复命令或无效目标返回失败。
-
-标签条尺寸变化时的滚动规则见 [标签栏设计 · 条带尺寸变化](../../docs/design/tab-strip-design.md#条带尺寸变化)，模块内部实现，不需要宿主参与。
+标签栏旁是新建按钮，右键它打开类型菜单，见 [新建和标签列表](../../docs/design/tab-strip-design.md#8-新建和标签列表)。宿主先注册创建内容的命令，再调用 `setTabCreationCommands(defaultCommand, choices)`；`choices` 里的空字符串在菜单里分组，`tabCreationCommands()` 返回配置后的顺序。`requestNewTab(window, group, command)` 和按钮使用同一处理函数，并把被点击组的稳定 ID 传入命令；不依赖另一个组当前是否聚焦。空目录不创建内容，未知、重复命令或无效目标返回失败。
 
 ### 标签外观、排序与整组移动
 
-[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于 `Top` 或 `Bottom`。中央栏使用 `showIcons`、`showNumbers`；固定和非固定侧栏使用独立的 `showSidebarIcons`、`showSidebarNumbers`，默认均关闭。编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；菜单含本栏适用的显隐、多行和上下位置设置。
+[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于哪一边。中央栏使用 `showIcons`、`showNumbers`；固定和非固定侧栏使用独立的 `showSidebarIcons`、`showSidebarNumbers`，默认均关闭。编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；菜单含本栏适用的显隐、多行和上下位置设置。
 
-`multiline`／`showAllRows` 控制普通段的多行与始终显示所有行；`stickyTabsOnSeparateRow` 开启后，置顶段独立使用 `stickyMultiline`／`stickyShowAllRows`。`rowExpansion`（`TabRowExpansion::Push`／`Overlay`）和 `wheelExpandRows` 为两段共用：配置收起的段一起展开或收起，展开区域内部仍支持单行段横向滚动。适用条件、上下镜像方向及滚轮优先级见 [收起与展开](../../docs/design/tab-strip-design.md#34-收起与展开)。拖动按实际行和显示矩形计算插入位置与换行空位，隐藏行不接收投放；从原条带的可见行之间移动不拆窗，首次离开整个条带才形成真实浮窗。
+`minimumTabWidth` 是横向标签最窄的宽度，`maximumStickyTabWidth` 是单独一行的置顶标签最宽的宽度。`multiline`、`showAllRows`、`rowExpansion`（`TabRowExpansion::Push`／`Overlay`）和 `wheelExpandRows` 控制多行，见 [多行](../../docs/design/tab-strip-design.md#31-多行)。
 
-`clipTitles`／`maximumTitleWidth` 控制普通及固定标签栏，`clipSidebarTitles`／`maximumSidebarTitleWidth` 独立控制四边非固定收纳条。两者均直接裁切而不生成省略号，图标、编号、关闭目标另占空间；完整标题、提示及可访问名称保留，拖拽预览按呈现样式选择对应策略。单位、默认值、允许范围见 [标签外观设置](../../docs/design/settings-and-commands-design.md#31-标签外观与颜色)，头文件提供范围常量。设置页、`presentation.toggleTitleClipping`／`presentation.toggleSidebarTitleClipping` 命令和布局快照共用同一份外观。
+`clipSidebarTitles`／`maximumSidebarTitleWidth` 限制四边非固定收纳条的标题长度，完整标题、提示及可访问名称保留。单位、默认值、允许范围见 [标签外观设置](../../docs/design/settings-and-commands-design.md#31-标签外观与颜色)，头文件提供范围常量。
 
 `setTabColor(tab, colorId)` 选择稳定颜色 ID，空 ID 恢复主题默认，未知 ID 返回 `false`。`tabColorPreset(id)` 查询当前预设。`TabAppearance::colors` 可整体替换默认列表，每项 `TabColorPreset` 分别含普通栏、非固定收纳条的活动／非活动状态；每个 `TabVisualColors` 明确指定 `background`、`text`、`line`、`icon`。当前设置页提供严格 JSON 数组编辑，完整字段、格式和范围见 [设置设计](../../docs/design/settings-and-commands-design.md)。这不代表完整 JSONC 用户设置服务已完成。
 
@@ -239,5 +233,3 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 - [测试](../../docs/testing.md)
 
 运行 `pwsh tools/verify.ps1` 验证 Muxora、独立模块、安装后的外部接入及部署启动。用例由程序断言模型、几何、颜色、输入结果与内容身份，结果可自行运行复现；不依赖人工或模型阅读截图，不使用 computer use 执行测试。安装后的外部夹具还检查颜色、排序和整组跨窗移动。
-
-表面阴影使用 `Theme::widgetShadow`、`surfaceEdge` 和 `surfaceShadowMultiplier`，`highContrast` 控制高对比绘制；接合几何、层级与缓存规则见 [表面与阴影设计](../../docs/design/surface-elevation-design.md)。

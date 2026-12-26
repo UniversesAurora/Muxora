@@ -2,7 +2,6 @@
 // The built-in settings without a page: which settings can be edited with
 // which others, and their defaults.
 #include "settings/setting_description.hpp"
-#include "style/tab_appearance_p.hpp"
 #include <window_system/window_manager.hpp>
 #include <QJsonObject>
 #include <QTest>
@@ -24,16 +23,12 @@ private slots:
         row("wheel-one-row", wheel, {{"multiline", false}}, false);
         row("wheel-all-rows-shown", wheel, {{"multiline", true}, {"showAllRows", true}}, false);
         row("wheel-rows-folded", wheel, {{"multiline", true}, {"showAllRows", false}}, true);
-        row("wheel-sticky-rows-folded", wheel, {{"multiline", false}, {"stickyTabsOnSeparateRow", true},
-            {"stickyMultiline", true}, {"stickyShowAllRows", false}}, true);
         row("wheel-vertical-bars", wheel, {{"multiline", true}, {"showAllRows", false},
             {"centralPlacement", "left"}, {"pinnedPlacement", "right"}}, false);
-        row("title-width-clipped", "tabs.maximumTitleWidth", {{"clipTitles", true}, {"clipSidebarTitles", false}}, true);
-        row("title-width-sidebar-clipped", "tabs.maximumTitleWidth", {{"clipTitles", false}, {"clipSidebarTitles", true}}, false);
-        row("sidebar-width-clipped", "tabs.maximumSidebarTitleWidth", {{"clipTitles", false}, {"clipSidebarTitles", true}}, true);
-        row("sidebar-width-title-clipped", "tabs.maximumSidebarTitleWidth", {{"clipTitles", true}, {"clipSidebarTitles", false}}, false);
-        row("shrunk-width-shrinking", "tabs.shrinkStickyTitleWidth", {{"stickySizing", "shrink"}}, true);
-        row("shrunk-width-compact", "tabs.shrinkStickyTitleWidth", {{"stickySizing", "compact"}}, false);
+        row("all-rows-one-row", "tabs.showAllRows", {{"multiline", false}}, false);
+        row("all-rows-multiline", "tabs.showAllRows", {{"multiline", true}}, true);
+        row("sidebar-width-clipped", "tabs.maximumSidebarTitleWidth", {{"clipSidebarTitles", true}}, true);
+        row("sidebar-width-unclipped", "tabs.maximumSidebarTitleWidth", {{"clipSidebarTitles", false}}, false);
     }
     void aSettingAppliesOnlyWithTheOnesItNeeds()
     {
@@ -58,6 +53,28 @@ private slots:
             if (!setting.id.startsWith("window.visibility.")) QVERIFY2(setting.read() == setting.defaultValue, qPrintable(setting.id));
             for (const auto& choice : setting.choices)
                 QVERIFY2(!choice.label.contains(QStringLiteral("default"), Qt::CaseInsensitive), qPrintable(choice.label));
+        }
+    }
+
+    void tabWidthSettingsExposeTheirDefaultsLimitsAndValidateWrites()
+    {
+        WindowManager manager;
+        const auto settings = describeSettings(&manager, [] { return WindowId{}; });
+        for (const auto& [id, expectedDefault, field] : {
+                 std::tuple{QStringLiteral("tabs.minimumTabWidth"), defaultMinimumTabWidth, &TabAppearance::minimumTabWidth},
+                 std::tuple{QStringLiteral("tabs.maximumStickyTabWidth"), defaultMaximumStickyTabWidth, &TabAppearance::maximumStickyTabWidth}}) {
+            const auto setting = std::find_if(settings.cbegin(), settings.cend(), [&](const auto& value) { return value.id == id; });
+            QVERIFY2(setting != settings.cend(), qPrintable(id));
+            QCOMPARE(setting->defaultValue.toInt(), expectedDefault);
+            QCOMPARE(int(setting->minimum), minimumTabWidthLimit);
+            QCOMPARE(int(setting->maximum), maximumTabWidthLimit);
+            QVERIFY(setting->write(minimumTabWidthLimit));
+            QCOMPARE(manager.tabAppearance().*field, minimumTabWidthLimit);
+            QVERIFY(setting->write(maximumTabWidthLimit));
+            QCOMPARE(manager.tabAppearance().*field, maximumTabWidthLimit);
+            QVERIFY(!setting->write(minimumTabWidthLimit - 1));
+            QVERIFY(!setting->write(maximumTabWidthLimit + 1));
+            QCOMPARE(setting->read().toInt(), maximumTabWidthLimit);
         }
     }
 };

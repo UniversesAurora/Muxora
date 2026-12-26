@@ -311,12 +311,12 @@
         <translation>Show new tab button</translation>
     </message>
     <message>
-        <source>Show tab numbers</source>
-        <translation>Show tab numbers</translation>
+        <source>Show the plus button at the end of the tab bar. A right click on it lists what can be opened. When hidden, menus, commands, and shortcuts can still create tabs.</source>
+        <translation>Show the plus button at the end of the tab bar. A right click on it lists what can be opened. When hidden, menus, commands, and shortcuts can still create tabs.</translation>
     </message>
     <message>
-        <source>Clip long regular and pinned tab titles</source>
-        <translation>Clip long regular and pinned tab titles</translation>
+        <source>Show tab numbers</source>
+        <translation>Show tab numbers</translation>
     </message>
     <message>
         <source>Clip long auto-hide sidebar tab titles</source>
@@ -1160,22 +1160,6 @@
         <translation>Show sidebar tab numbers</translation>
     </message>
     <message>
-        <source>Show regular tabs in multiple rows</source>
-        <translation>Show regular tabs in multiple rows</translation>
-    </message>
-    <message>
-        <source>Always show all regular tab rows</source>
-        <translation>Always show all regular tab rows</translation>
-    </message>
-    <message>
-        <source>Show sticky tabs in multiple rows</source>
-        <translation>Show sticky tabs in multiple rows</translation>
-    </message>
-    <message>
-        <source>Always show all sticky tab rows</source>
-        <translation>Always show all sticky tab rows</translation>
-    </message>
-    <message>
         <source>Expand tab rows with mouse wheel</source>
         <translation>Expand tab rows with mouse wheel</translation>
     </message>
@@ -1186,6 +1170,14 @@
     <message>
         <source>Central tab bar position</source>
         <translation>Central tab bar position</translation>
+    </message>
+    <message>
+        <source>Set tab folder color</source>
+        <translation>Set tab folder color</translation>
+    </message>
+    <message>
+        <source>Set tab folder icon</source>
+        <translation>Set tab folder icon</translation>
     </message>
     <message>
         <source>Expanded tab rows</source>
@@ -1383,10 +1375,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Close tab</translation>
     </message>
     <message>
-        <source>Choose new tab type</source>
-        <translation>Choose new tab type</translation>
-    </message>
-    <message>
         <source>All tabs</source>
         <translation>All tabs</translation>
     </message>
@@ -1417,12 +1405,9 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <source>Auto-hide on sidebar</source>
         <translation>Auto-hide on sidebar</translation>
     </message>
-    <message numerus="yes">
-        <source>Insert %n tabs</source>
-        <translation>
-            <numerusform>Insert %n tab</numerusform>
-            <numerusform>Insert %n tabs</numerusform>
-        </translation>
+    <message>
+        <source>Add to this tab group</source>
+        <translation>Add to this tab group</translation>
     </message>
     <message numerus="yes">
         <source>Merge %n tabs</source>
@@ -1478,10 +1463,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Expanded tab rows must push or overlay the content</source>
         <translation>Expanded tab rows must push or overlay the content</translation>
-    </message>
-    <message>
-        <source>The vertical tab bar width must be an integer from 67 to 480 logical pixels</source>
-        <translation>The vertical tab bar width must be an integer from 67 to 480 logical pixels</translation>
     </message>
     <message>
         <source>Invalid tab color list</source>
@@ -1704,32 +1685,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Choose the tab position for pinned sidebar panels independently.</translation>
     </message>
     <message>
-        <source>Wrap tabs to additional rows instead of using a horizontal scrollbar.</source>
-        <translation>Wrap tabs to additional rows instead of using a horizontal scrollbar.</translation>
-    </message>
-    <message>
         <source>Place central tab bars above, below or beside the content. Left and right show the tabs as a vertical list.</source>
         <translation>Place central tab bars above, below or beside the content. Left and right show the tabs as a vertical list.</translation>
-    </message>
-    <message>
-        <source>When off, show the active row until the shared tab panel is expanded.</source>
-        <translation>When off, show the active row until the shared tab panel is expanded.</translation>
-    </message>
-    <message>
-        <source>Use a separate row layout for sticky tabs when they have their own section.</source>
-        <translation>Use a separate row layout for sticky tabs when they have their own section.</translation>
-    </message>
-    <message>
-        <source>When off, sticky rows expand and collapse together with regular rows.</source>
-        <translation>When off, sticky rows expand and collapse together with regular rows.</translation>
-    </message>
-    <message>
-        <source>Sticky and regular tabs share one expanded panel and the same expansion behavior.</source>
-        <translation>Sticky and regular tabs share one expanded panel and the same expansion behavior.</translation>
-    </message>
-    <message>
-        <source>Expand toward the content and collapse away from it. Horizontal tab scrolling takes priority.</source>
-        <translation>Expand toward the content and collapse away from it. Horizontal tab scrolling takes priority.</translation>
     </message>
     <message>
         <source>Vertical tab bar width</source>
@@ -1740,12 +1697,44 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>The width of new vertical tab bars. Drag a vertical tab bar&apos;s edge to resize it on its own.</translation>
     </message>
     <message>
+        <source>Minimum tab width</source>
+        <translation>Minimum tab width</translation>
+    </message>
+    <message>
+        <source>Tabs share the width of their bar evenly. When they would get narrower than this, they scroll or take another row.</source>
+        <translation>Tabs share the width of their bar evenly. When they would get narrower than this, they scroll or take another row.</translation>
+    </message>
+    <message>
+        <source>Show tabs in multiple rows</source>
+        <translation>Show tabs in multiple rows</translation>
+    </message>
+    <message>
+        <source>Put tabs that do not fit into more rows instead of scrolling them.</source>
+        <translation>Put tabs that do not fit into more rows instead of scrolling them.</translation>
+    </message>
+    <message>
+        <source>Always show all tab rows</source>
+        <translation>Always show all tab rows</translation>
+    </message>
+    <message>
+        <source>When off, only one row shows until the others are opened.</source>
+        <translation>When off, only one row shows until the others are opened.</translation>
+    </message>
+    <message>
+        <source>What opening the other rows does with the content.</source>
+        <translation>What opening the other rows does with the content.</translation>
+    </message>
+    <message>
+        <source>Turning the wheel towards the content opens the other rows, turning it away closes them.</source>
+        <translation>Turning the wheel towards the content opens the other rows, turning it away closes them.</translation>
+    </message>
+    <message>
         <source>Applies to central tab bars independently of sidebars. Per-tab icon visibility set by the host still applies.</source>
         <translation>Applies to central tab bars independently of sidebars. Per-tab icon visibility set by the host still applies.</translation>
     </message>
     <message>
-        <source>Show the plus button and type menu after the last tab. When hidden, menus, commands, and shortcuts can still create tabs.</source>
-        <translation>Show the plus button and type menu after the last tab. When hidden, menus, commands, and shortcuts can still create tabs.</translation>
+        <source>Shorten long titles in auto-hide sidebar rails.</source>
+        <translation>Shorten long titles in auto-hide sidebar rails.</translation>
     </message>
     <message>
         <source>Show central tab numbers before the icon, starting at 1 in each tab bar.</source>
@@ -1768,24 +1757,20 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Show numbers in pinned and auto-hide sidebar bars independently. Hidden by default. Number pinned bars separately and each auto-hide side continuously, starting at 1.</translation>
     </message>
     <message>
-        <source>Clip titles that exceed the display limit without adding an ellipsis. Applies to regular tabs and pinned sidebar tab bars.</source>
-        <translation>Clip titles that exceed the display limit without adding an ellipsis. Applies to regular tabs and pinned sidebar tab bars.</translation>
-    </message>
-    <message>
-        <source>Maximum regular and pinned tab title width</source>
-        <translation>Maximum regular and pinned tab title width</translation>
-    </message>
-    <message>
-        <source>Clip title text that exceeds this length.</source>
-        <translation>Clip title text that exceeds this length.</translation>
-    </message>
-    <message>
-        <source>Clip titles in auto-hide sidebar rails without adding an ellipsis. Regular and pinned tabs use their own settings.</source>
-        <translation>Clip titles in auto-hide sidebar rails without adding an ellipsis. Regular and pinned tabs use their own settings.</translation>
-    </message>
-    <message>
         <source>Maximum auto-hide sidebar tab title length</source>
         <translation>Maximum auto-hide sidebar tab title length</translation>
+    </message>
+    <message>
+        <source>Longer titles end in an ellipsis.</source>
+        <translation>Longer titles end in an ellipsis.</translation>
+    </message>
+    <message>
+        <source>Maximum sticky tab width</source>
+        <translation>Maximum sticky tab width</translation>
+    </message>
+    <message>
+        <source>On a row of their own, sticky tabs are all this wide while they fit.</source>
+        <translation>On a row of their own, sticky tabs are all this wide while they fit.</translation>
     </message>
     <message>
         <source>Tab colors</source>
@@ -1870,6 +1855,10 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Unknown tab group.</source>
         <translation>Unknown tab group.</translation>
+    </message>
+    <message>
+        <source>The vertical tab bar width must be an integer from 210 to 400 logical pixels</source>
+        <translation>The vertical tab bar width must be an integer from 210 to 400 logical pixels</translation>
     </message>
     <message>
         <source>A tab folder needs new identity and at least one tab.</source>
@@ -2268,8 +2257,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>An edge extent must be a bounded integer.</translation>
     </message>
     <message>
-        <source>A vertical tab bar width must be 0 or an integer from 67 to 480.</source>
-        <translation>A vertical tab bar width must be 0 or an integer from 67 to 480.</translation>
+        <source>A vertical tab bar width must be 0 or an integer from 210 to 400.</source>
+        <translation>A vertical tab bar width must be 0 or an integer from 210 to 400.</translation>
     </message>
     <message>
         <source>A tab group name must be text of at most 256 characters.</source>
@@ -2676,32 +2665,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>&amp;Close	Alt+F4</translation>
     </message>
     <message>
-        <source>Sticky tab sizing must be normal, compact or shrink</source>
-        <translation>Sticky tab sizing must be normal, compact or shrink</translation>
-    </message>
-    <message>
         <source>Sticky tabs</source>
         <translation>Sticky tabs</translation>
-    </message>
-    <message>
-        <source>Sticky tab size</source>
-        <translation>Sticky tab size</translation>
-    </message>
-    <message>
-        <source>Normal</source>
-        <translation>Normal</translation>
-    </message>
-    <message>
-        <source>Compact: icon or first letter only</source>
-        <translation>Compact: icon or first letter only</translation>
-    </message>
-    <message>
-        <source>Shrink: the start of the title</source>
-        <translation>Shrink: the start of the title</translation>
-    </message>
-    <message>
-        <source>Compact and shrunk sticky tabs stay at the start of a single-row tab bar while the other tabs scroll.</source>
-        <translation>Compact and shrunk sticky tabs stay at the start of a single-row tab bar while the other tabs scroll.</translation>
     </message>
     <message>
         <source>Show sticky tabs on a separate row</source>
@@ -2738,14 +2703,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Sticky tab close protection must be keyboard_and_mouse, keyboard, mouse or never</source>
         <translation>Sticky tab close protection must be keyboard_and_mouse, keyboard, mouse or never</translation>
-    </message>
-    <message>
-        <source>Shrunk sticky tab title width</source>
-        <translation>Shrunk sticky tab title width</translation>
-    </message>
-    <message>
-        <source>Clip the title of a shrunk sticky tab that exceeds this length. Separate from the regular title clipping.</source>
-        <translation>Clip the title of a shrunk sticky tab that exceeds this length. Separate from the regular title clipping.</translation>
     </message>
     <message>
         <source>Swap tab group left</source>
@@ -3088,6 +3045,78 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Automatic color</translation>
     </message>
     <message>
+        <source>Dot</source>
+        <translation>Dot</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Folder</translation>
+    </message>
+    <message>
+        <source>Star</source>
+        <translation>Star</translation>
+    </message>
+    <message>
+        <source>Bookmark</source>
+        <translation>Bookmark</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <translation>Computer</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Drive</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>Network</translation>
+    </message>
+    <message>
+        <source>Globe</source>
+        <translation>Globe</translation>
+    </message>
+    <message>
+        <source>Document</source>
+        <translation>Document</translation>
+    </message>
+    <message>
+        <source>Pencil</source>
+        <translation>Pencil</translation>
+    </message>
+    <message>
+        <source>Gear</source>
+        <translation>Gear</translation>
+    </message>
+    <message>
+        <source>Magnifier</source>
+        <translation>Magnifier</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Key</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>Lock</translation>
+    </message>
+    <message>
+        <source>Eye</source>
+        <translation>Eye</translation>
+    </message>
+    <message>
+        <source>Bell</source>
+        <translation>Bell</translation>
+    </message>
+    <message>
+        <source>Set tab folder icon…</source>
+        <translation>Set tab folder icon…</translation>
+    </message>
+    <message>
         <source>Collapse or expand tab folder</source>
         <translation>Collapse or expand tab folder</translation>
     </message>
@@ -3218,31 +3247,13 @@ The current window or content does not meet this command&apos;s conditions.</tra
             <numerusform>Tab folder: %1 (%n tabs)</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <source>%n tab(s)</source>
-        <translation>
-            <numerusform>%n tab</numerusform>
-            <numerusform>%n tabs</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Tab folder, %1</source>
-        <translation>Tab folder, %1</translation>
-    </message>
-    <message>
-        <source>Tab folder %1, %2</source>
-        <translation>Tab folder %1, %2</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more tab(s) in other rows; click to expand</source>
-        <translation>
-            <numerusform>%n more tab in other rows; click to expand</numerusform>
-            <numerusform>%n more tabs in other rows; click to expand</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Collapse other rows</source>
         <translation>Collapse other rows</translation>
+    </message>
+    <message>
+        <source>Show all rows</source>
+        <translation>Show all rows</translation>
     </message>
     <message>
         <source>Zoom in</source>

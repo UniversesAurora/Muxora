@@ -58,6 +58,19 @@ QVector<MenuItemDescription> windowMenus(WindowManager* manager, WindowId id)
         ? CommandMenuSurface::FloatingApplication : CommandMenuSurface::Application, manager, id);
 }
 
+// Lays the parts of a window out in the frame in which a bar gets another
+// height, so that what is below moves along with it.
+class LayoutItem final : public QQuickItem {
+public:
+    LayoutItem(std::function<void()> lay, QQuickItem* parent) : QQuickItem(parent), lay_(std::move(lay)) {}
+
+protected:
+    void updatePolish() override { lay_(); }
+
+private:
+    std::function<void()> lay_;
+};
+
 // A workspace window: the header row above the dock, in a native frame
 // without the system caption. Closing asks the manager, which may refuse.
 class WorkspaceQuickWindow final : public QQuickWindow {
@@ -101,20 +114,25 @@ public:
         chrome_->carryRequested = [this, &drag](QPoint press) { drag.beginWindow(id_, press); };
         dock = new quick::DockSurfaceItem(manager, host, bars, id, contentItem());
         dock->setTabDrag(&drag);
-        dock->dragPresentationChanged = [this] { layoutChildren(); };
         frameLine_ = new quick::PathItem(contentItem());
         frameLine_->setZ(1);
         frameLine_->setFill(theme.border);
         toolbars_ = new quick::CommandStripHostItem(contentItem());
         toolbars_->maximizeRequested = chrome_->maximizeRequested;
+        chrome_->roomForTabsChanged = [this] { QMetaObject::invokeMethod(this, [this] { if (!released_) syncDock(); }, Qt::QueuedConnection); };
+        chrome_->lineHeightChanged = [this] { toolbars_->setLineHeight(QStringLiteral("title"), chrome_->lineHeight()); };
         toolbars_->carriesTabs = chrome_->carriesTabs;
         toolbars_->carryRequested = chrome_->carryRequested;
         toolbars_->triggered = [owner = QPointer<WindowManager>(&manager), id](const QString& command, const QVariantMap& arguments) {
             if (owner) owner->execute(command, arguments, id);
         };
-        connect(toolbars_, &QQuickItem::implicitHeightChanged, this, [this] { layoutChildren(); }, Qt::QueuedConnection);
-        connect(toolbars_->bottomArea(), &QQuickItem::implicitHeightChanged, this, [this] { layoutChildren(); }, Qt::QueuedConnection);
-        connect(status_, &QQuickItem::implicitHeightChanged, this, [this] { layoutChildren(); }, Qt::QueuedConnection);
+        auto* layout = new LayoutItem([this] {
+            placeChildren();
+            // This may resize the window, which must not happen amid a frame.
+            QMetaObject::invokeMethod(this, [this] { applyMinimum(); }, Qt::QueuedConnection);
+        }, contentItem());
+        for (auto* bar : {static_cast<QQuickItem*>(toolbars_), toolbars_->bottomArea(), static_cast<QQuickItem*>(status_)})
+            connect(bar, &QQuickItem::implicitHeightChanged, layout, &QQuickItem::polish);
         status_->triggered = [owner = QPointer<WindowManager>(&manager), id](const QString& item, const QString& command) {
             if (!owner || !owner->model().window(id)) return;
             // Only an item still defined with that command acts.
@@ -203,6 +221,16 @@ public:
         toolbars_->committed = std::move(commit);
     }
 
+    // With a single tab bar at the top, that takes the place of the title.
+    void syncDock()
+    {
+        const auto title = toolbars_->toolbarState(QStringLiteral("title"));
+        const bool shown = manager_.windowViewState(id_).effective.toolbars && title && title->visible;
+        dock->setTitlePlace(shown && chrome_->hasRoomForTabs() ? chrome_->tabPlace() : nullptr);
+        dock->sync();
+        if (!released_) chrome_->setTabsShown(dock->titleTaken());
+    }
+
     // Applying the view state: any view mode is full screen, and the header row, which holds the toolbars there, follows
     // the toolbars' visibility.
     // The rectangle to save: the window's own while neither maximized nor
@@ -227,17 +255,13 @@ public:
     }
     // The window is never smaller than its content, toolbars and status bar
     // need, nor than a minimum the host set, and grows when they need more.
-    // A carried window has no minimum so its compact presentation can shrink.
     void applyMinimum()
     {
-        QSize minimum;
-        if (!dock->dragPresentation()) {
-            const auto body = dock->minimumSize();
-            const int tools = toolbars_->isVisible() ? qCeil(toolbars_->implicitHeight() + toolbars_->bottomArea()->implicitHeight()) : 0;
-            const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
-            minimum = QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools + status)
-                .expandedTo(hostMinimum_);
-        }
+        const auto body = dock->minimumSize();
+        const int tools = toolbars_->isVisible() ? qCeil(toolbars_->implicitHeight() + toolbars_->bottomArea()->implicitHeight()) : 0;
+        const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
+        const auto minimum = QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools + status)
+            .expandedTo(hostMinimum_);
         appliedMinimum_ = minimum;
         setMinimumSize(minimum);
     }
@@ -321,7 +345,7 @@ public:
     // dragged divider saves its extent, or during a sync, as when content
     // resizes in a layout pass: Qt and the sync must finish first. Until
     // then the window does nothing.
-    bool delivering() const { return delivering_ > 0; }
+    bool delivering() const { return delivering_ > 0 || dock->answering(); }
     void release()
     {
         released_ = true;
@@ -329,8 +353,6 @@ public:
         // Nothing may reach the manager from here on: neither this window
         // nor the items listening to it.
         disconnect();
-        for (auto* source : std::initializer_list<QObject*>{toolbars_, toolbars_->bottomArea(), status_})
-            disconnect(source, nullptr, this, nullptr);
         QCoreApplication::removePostedEvents(this, QEvent::MetaCall);
         dock->release();
         hide();
@@ -425,10 +447,6 @@ protected:
 #ifdef Q_OS_WIN
     bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override
     {
-        // Only sizing sends WM_SIZING; a move ends with the same message.
-        const auto id = static_cast<const MSG*>(message)->message;
-        if (dock && id == WM_SIZING) dock->setResizing(true);
-        else if (dock && id == WM_EXITSIZEMOVE) dock->setResizing(false);
         if (handleNativeFrame(this, message, result)) return true;
         return QQuickWindow::nativeEvent(type, message, result);
     }
@@ -525,10 +543,16 @@ private:
     // bar along the window's bottom edge.
     void layoutChildren()
     {
+        placeChildren();
+        applyMinimum();
+    }
+
+    void placeChildren()
+    {
         // Inside the native frame a normal window keeps a border line along
         // its top; an expanded or carried window has none.
         const bool framed = !(windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen))
-            && manager_.viewMode(id_) == ViewMode::Normal && !dock->dragPresentation();
+            && manager_.viewMode(id_) == ViewMode::Normal;
         const int inset = framed ? 1 : 0;
         frameLine_->setVisible(framed);
         if (framed) {
@@ -547,7 +571,6 @@ private:
         status_->setSize({qreal(width()), qreal(status)});
         dock->setPosition(QPointF(0, inset + top));
         dock->setSize(QSizeF(width(), std::max(0, height() - inset - top - bottom - status)));
-        applyMinimum();
     }
 
     // Each status entry with whether it shows.
@@ -605,6 +628,7 @@ private:
     QPointer<QQuickItem> menuBar_;
     Qt::WindowStates normalStates_;
     bool applyingViewState_ = false;
+    bool fullScreenApplied_ = false;
     QRect normalGeometry_;
     bool maximizedBeforeMinimized_ = false;
     QTimer placementTimer_;
@@ -628,7 +652,6 @@ struct QuickWorkspace::Private final : WindowPresenter {
           }) {}
     QuickWorkspace& owner;
     WindowManager& manager;
-    bool fullScreenApplied_ = false;
     quick::ContentHost host;
     quick::ContentBars bars;
     QHash<WindowId, QPointer<WorkspaceQuickWindow>> windows;
@@ -1106,7 +1129,7 @@ void QuickWorkspace::sync()
         if (!creating) window->syncToolbars(toolbars, d->manager.toolbarLayout(id));
         if (!self) return;
         const auto placement = creating ? d->placements.take(id) : std::pair<QRect, bool>{};
-        window->dock->sync();
+        window->syncDock();
         if (!self) return; // Content resized in the layout may release the workspace.
         window->followTheme(d->manager.d->themeRevision);
         if (!self) return;
@@ -1154,7 +1177,9 @@ void QuickWorkspace::sync()
     // focus. A cross-window move restores the pane's surviving editor.
     const bool restoreBar = previousBarFocus && previousBarPane == pane && previousBarFocus->isVisible()
         && previousBarFocus->window() == window;
-    if (pane != d->focusedPane || window != d->focusedWindow || hadContentFocus || !previousBarPane.isNull()) {
+    // A tab bar that had the focus may be gone, which leaves it nowhere.
+    const bool lost = !window->contentItem()->scopedFocusItem();
+    if (pane != d->focusedPane || window != d->focusedWindow || hadContentFocus || !previousBarPane.isNull() || lost) {
         d->focusedPane = pane;
         d->focusedWindow = window;
         if (restoreBar) previousBarFocus->forceActiveFocus(); else d->host.focus(pane);

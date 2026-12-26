@@ -4,7 +4,7 @@
 #include "platform/keyboard_cues.hpp"
 #include "qml_scene_component.hpp"
 #include "tab_icon_item.hpp"
-#include "tab_label_text_item.hpp"
+#include "text_item.hpp"
 #include <window_system/ui_scale.hpp>
 #include <window_system/interface_appearance.hpp>
 #include <QFontMetrics>
@@ -56,7 +56,7 @@ bool sameBarColors(const Theme& a, const Theme& b)
 class MenuTitleItem final : public QQuickItem {
 public:
     MenuTitleItem(const MenuItemDescription& item, const Theme& theme, const QFont& font)
-        : item_(item), title_(new TabLabelTextItem(this)), icon_(new TabIconItem(this))
+        : item_(item), title_(new TextItem(this)), icon_(new TabIconItem(this))
     {
         setPresentation(theme, font, true);
     }
@@ -71,10 +71,8 @@ public:
         if (remeasure) {
             // As QMenuBar: the title's mnemonic text size within the style's
             // 5 by 8 padding.
-            const QFontMetrics metrics(font_);
-            const auto size = metrics.size(Qt::TextShowMnemonic, item_.action.title.isEmpty() ? QStringLiteral(" ") : item_.action.title);
-            titleWidth_ = size.width();
-            setImplicitSize(overflow() ? uiPixels(22) : uiPixels(16) + titleWidth_, size.height() + uiPixels(10));
+            const int title = TextItem::width(item_.action.title, font_, TextLine::Keys::Underlined);
+            setImplicitSize(overflow() ? uiPixels(22) : uiPixels(16) + title, QFontMetrics(font_).height() + uiPixels(10));
         }
         refresh();
     }
@@ -99,22 +97,17 @@ private:
             icon_->setPosition({(width() - extent) / 2, (height() - extent) / 2});
             icon_->setIcon(iconSource_, {extent, extent}, {}, true, false);
         }
-        if (overflow() || item_.action.title.isEmpty() || area.isEmpty()) { title_->clearLabel(); return; }
-        TabLabelPresentation label;
-        label.parts.tab = area; label.parts.title = area;
-        label.state.shape = TabShape::Row; label.state.selected = true; label.state.title = item_.action.title;
-        label.state.mnemonicHidden = !mnemonicsShown_;
-        label.font = font_; label.naturalWidth = titleWidth_;
-        TabStripLabelStyle style; style.palette.text = theme_.headerText;
-        title_->setLabel(label, style, TabTextRole::Title); title_->setPosition(area.topLeft());
+        if (overflow() || item_.action.title.isEmpty() || area.isEmpty()) { title_->clear(); return; }
+        title_->show({.text = item_.action.title, .keys = mnemonicsShown_ ? TextLine::Keys::Underlined : TextLine::Keys::Hidden,
+                      .font = font_, .color = theme_.headerText, .room = area.size()});
+        title_->setPosition(area.topLeft());
     }
     const MenuItemDescription& item_;
     Theme theme_;
     QFont font_;
-    TabLabelTextItem* title_;
+    TextItem* title_;
     TabIconItem* icon_;
     QIcon iconSource_;
-    int titleWidth_ = 0;
     bool mnemonicsShown_ = true;
 };
 

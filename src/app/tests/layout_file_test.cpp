@@ -56,19 +56,32 @@ void LayoutFileTest::validFileRestoresWithoutCopy()
 {
     QTemporaryDir directory; QVERIFY(directory.isValid());
     const auto path = directory.filePath("window-layout.json");
-    auto layout = savedLayout();
+    FolderId folder;
+    QJsonObject layout;
+    {
+        WindowManager source;
+        const auto window = source.createWindow();
+        const auto first = source.addTab(window, {"First", "label", {}});
+        const auto second = source.addTab(window, {"Second", "label", {}});
+        folder = source.createTabFolder({first, second}, "Work", "blue");
+        QVERIFY(!folder.isNull());
+        QVERIFY(source.execute("tabFolder.setIcon", {{"folder", folder}, {"icon", "star"}}, window));
+        layout = source.saveLayout();
+    }
     QVERIFY(!layout.contains("behavior"));
     QVERIFY(!layout.contains("tabAppearance"));
     layout.insert("behavior", QJsonObject{{"newTabPosition", 99}});
-    layout.insert("tabAppearance", QJsonObject{{"maximumTitleWidth", -1}});
+    layout.insert("tabAppearance", QJsonObject{{"minimumTabWidth", -1}});
     QVERIFY(write(path, QJsonDocument(layout).toJson()));
     WindowManager manager;
-    QVERIFY(manager.settings().setValue("tabs.maximumTitleWidth", 321));
+    QVERIFY(manager.settings().setValue("tabs.minimumTabWidth", 220));
     QVERIFY(manager.settings().setValue("window.newTabPosition", "beginning"));
     const auto result = muxora::restoreLayoutFile(manager, path);
     QVERIFY(result.restored); QVERIFY(result.message.isEmpty());
     QCOMPARE(manager.behavior().newTabPosition, NewTabPosition::Beginning);
-    QCOMPARE(manager.model().tabs().size(), 2); QCOMPARE(manager.tabAppearance().maximumTitleWidth, 321);
+    QCOMPARE(manager.model().tabs().size(), 2);
+    QCOMPARE(manager.model().folder(folder)->icon, QStringLiteral("star"));
+    QCOMPARE(manager.tabAppearance().minimumTabWidth, 220);
     QVERIFY(copies(directory).isEmpty());
 }
 

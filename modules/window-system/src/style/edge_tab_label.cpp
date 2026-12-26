@@ -40,4 +40,22 @@ QSize edgeTabTitleSize(QString title, const QFont& font, Qt::LayoutDirection dir
                  int(std::ceil(bounds.bottom()) - std::floor(bounds.top())));
 }
 
+EdgeTabRects layoutEdgeTab(const QRect& area, const EdgeTabParts& parts, Qt::LayoutDirection direction)
+{
+    int x = 0;
+    const auto take = [&](int width, int height) {
+        const int shown = std::clamp(area.width() - x, 0, width);
+        if (shown == 0) return QRect();
+        const QRect rect(direction == Qt::RightToLeft ? area.right() + 1 - x - shown : area.left() + x,
+                         area.top() + (area.height() - height) / 2, shown, height);
+        x += width + uiPixels(edgeTabGap);
+        return rect;
+    };
+    EdgeTabRects rects;
+    rects.number = take(parts.number, area.height());
+    rects.icon = take(parts.icon, parts.icon);
+    rects.title = take(parts.title, area.height());
+    return rects;
+}
+
 } // namespace window_system

@@ -311,12 +311,12 @@
         <translation>显示新建标签按钮</translation>
     </message>
     <message>
-        <source>Show tab numbers</source>
-        <translation>显示标签编号</translation>
+        <source>Show the plus button at the end of the tab bar. A right click on it lists what can be opened. When hidden, menus, commands, and shortcuts can still create tabs.</source>
+        <translation>在标签栏旁显示加号按钮，右键点它可以选择打开什么。隐藏后仍可用菜单、命令和快捷键新建标签。</translation>
     </message>
     <message>
-        <source>Clip long regular and pinned tab titles</source>
-        <translation>裁切普通及固定侧栏的过长标签标题</translation>
+        <source>Show tab numbers</source>
+        <translation>显示标签编号</translation>
     </message>
     <message>
         <source>Clip long auto-hide sidebar tab titles</source>
@@ -1157,22 +1157,6 @@
         <translation>显示侧边栏标签编号</translation>
     </message>
     <message>
-        <source>Show regular tabs in multiple rows</source>
-        <translation>普通标签使用多行排列</translation>
-    </message>
-    <message>
-        <source>Always show all regular tab rows</source>
-        <translation>始终显示所有普通标签行</translation>
-    </message>
-    <message>
-        <source>Show sticky tabs in multiple rows</source>
-        <translation>置顶标签使用多行排列</translation>
-    </message>
-    <message>
-        <source>Always show all sticky tab rows</source>
-        <translation>始终显示所有置顶标签行</translation>
-    </message>
-    <message>
         <source>Expand tab rows with mouse wheel</source>
         <translation>滚轮展开标签行</translation>
     </message>
@@ -1183,6 +1167,14 @@
     <message>
         <source>Central tab bar position</source>
         <translation>普通标签栏位置</translation>
+    </message>
+    <message>
+        <source>Set tab folder color</source>
+        <translation>设置标签夹颜色</translation>
+    </message>
+    <message>
+        <source>Set tab folder icon</source>
+        <translation>设置标签夹图标</translation>
     </message>
     <message>
         <source>Expanded tab rows</source>
@@ -1380,10 +1372,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>关闭标签</translation>
     </message>
     <message>
-        <source>Choose new tab type</source>
-        <translation>选择新建标签类型</translation>
-    </message>
-    <message>
         <source>All tabs</source>
         <translation>所有标签</translation>
     </message>
@@ -1413,11 +1401,9 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <source>Auto-hide on sidebar</source>
         <translation>收纳到边栏</translation>
     </message>
-    <message numerus="yes">
-        <source>Insert %n tabs</source>
-        <translation>
-            <numerusform>插入 %n 个标签</numerusform>
-        </translation>
+    <message>
+        <source>Add to this tab group</source>
+        <translation>加入此标签组</translation>
     </message>
     <message numerus="yes">
         <source>Merge %n tabs</source>
@@ -1472,10 +1458,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Expanded tab rows must push or overlay the content</source>
         <translation>标签行展开方式必须是推开内容或覆盖内容</translation>
-    </message>
-    <message>
-        <source>The vertical tab bar width must be an integer from 67 to 480 logical pixels</source>
-        <translation>竖向标签栏宽度必须是 67 到 480 之间的整数逻辑像素</translation>
     </message>
     <message>
         <source>Invalid tab color list</source>
@@ -1698,32 +1680,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>单独设置固定侧栏面板的标签位置。</translation>
     </message>
     <message>
-        <source>Wrap tabs to additional rows instead of using a horizontal scrollbar.</source>
-        <translation>标签排满一行后换行，不使用横向滚动条。</translation>
-    </message>
-    <message>
         <source>Place central tab bars above, below or beside the content. Left and right show the tabs as a vertical list.</source>
         <translation>中央标签栏放在内容上方、下方或旁边。放在左右时，标签竖着排成列表。</translation>
-    </message>
-    <message>
-        <source>When off, show the active row until the shared tab panel is expanded.</source>
-        <translation>关闭后只显示当前标签所在行，展开后显示其余行。</translation>
-    </message>
-    <message>
-        <source>Use a separate row layout for sticky tabs when they have their own section.</source>
-        <translation>置顶标签独占一段时，单独设置多行排列。</translation>
-    </message>
-    <message>
-        <source>When off, sticky rows expand and collapse together with regular rows.</source>
-        <translation>关闭后，置顶标签行与普通标签行一起展开、收起。</translation>
-    </message>
-    <message>
-        <source>Sticky and regular tabs share one expanded panel and the same expansion behavior.</source>
-        <translation>置顶标签和普通标签共用一个展开区域，展开方式相同。</translation>
-    </message>
-    <message>
-        <source>Expand toward the content and collapse away from it. Horizontal tab scrolling takes priority.</source>
-        <translation>向内容方向滚动展开，反方向收起。鼠标所在段的横向滚动优先。</translation>
     </message>
     <message>
         <source>Vertical tab bar width</source>
@@ -1734,12 +1692,44 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>新竖向标签栏的宽度。拖动某个竖向标签栏的边缘可以单独调整它的宽度。</translation>
     </message>
     <message>
+        <source>Minimum tab width</source>
+        <translation>标签最小宽度</translation>
+    </message>
+    <message>
+        <source>Tabs share the width of their bar evenly. When they would get narrower than this, they scroll or take another row.</source>
+        <translation>标签平分标签栏的宽度。再窄就小于这个宽度时，改为左右滑动或换行。</translation>
+    </message>
+    <message>
+        <source>Show tabs in multiple rows</source>
+        <translation>多行显示标签</translation>
+    </message>
+    <message>
+        <source>Put tabs that do not fit into more rows instead of scrolling them.</source>
+        <translation>放不下的标签换到下一行，不再左右滑动。</translation>
+    </message>
+    <message>
+        <source>Always show all tab rows</source>
+        <translation>始终显示所有标签行</translation>
+    </message>
+    <message>
+        <source>When off, only one row shows until the others are opened.</source>
+        <translation>关闭后平时只显示一行，需要时再展开其他行。</translation>
+    </message>
+    <message>
+        <source>What opening the other rows does with the content.</source>
+        <translation>展开其他行时怎样处理下面的内容。</translation>
+    </message>
+    <message>
+        <source>Turning the wheel towards the content opens the other rows, turning it away closes them.</source>
+        <translation>朝内容方向滚动滚轮展开其他行，反方向收起。</translation>
+    </message>
+    <message>
         <source>Applies to central tab bars independently of sidebars. Per-tab icon visibility set by the host still applies.</source>
         <translation>控制普通中央标签栏，不影响侧边栏；仍遵循宿主为单个标签隐藏图标的设置。</translation>
     </message>
     <message>
-        <source>Show the plus button and type menu after the last tab. When hidden, menus, commands, and shortcuts can still create tabs.</source>
-        <translation>显示标签尾部的加号和类型下拉。隐藏后仍可使用菜单、命令或快捷键新建。</translation>
+        <source>Shorten long titles in auto-hide sidebar rails.</source>
+        <translation>缩短自动隐藏侧栏里过长的标题。</translation>
     </message>
     <message>
         <source>Show central tab numbers before the icon, starting at 1 in each tab bar.</source>
@@ -1762,24 +1752,20 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>独立控制固定侧栏标签栏和非固定收纳条的编号，默认隐藏；固定组按本栏、非固定收纳条按同一侧全部标签顺序从 1 开始。</translation>
     </message>
     <message>
-        <source>Clip titles that exceed the display limit without adding an ellipsis. Applies to regular tabs and pinned sidebar tab bars.</source>
-        <translation>超过最大显示宽度的标题直接裁切，不添加省略号。适用于普通标签栏和固定侧栏标签栏。</translation>
-    </message>
-    <message>
-        <source>Maximum regular and pinned tab title width</source>
-        <translation>普通及固定侧栏标签标题最大显示宽度</translation>
-    </message>
-    <message>
-        <source>Clip title text that exceeds this length.</source>
-        <translation>标题超出这个长度时，截断多出的文字。</translation>
-    </message>
-    <message>
-        <source>Clip titles in auto-hide sidebar rails without adding an ellipsis. Regular and pinned tabs use their own settings.</source>
-        <translation>直接裁切非固定侧边栏收纳条中的标题，不添加省略号。普通标签和固定侧栏使用独立于收纳条的设置。</translation>
-    </message>
-    <message>
         <source>Maximum auto-hide sidebar tab title length</source>
         <translation>非固定收纳条标签标题最大显示长度</translation>
+    </message>
+    <message>
+        <source>Longer titles end in an ellipsis.</source>
+        <translation>更长的标题末尾显示省略号。</translation>
+    </message>
+    <message>
+        <source>Maximum sticky tab width</source>
+        <translation>置顶标签最大宽度</translation>
+    </message>
+    <message>
+        <source>On a row of their own, sticky tabs are all this wide while they fit.</source>
+        <translation>置顶标签单独一行时，放得下就都是这个宽度。</translation>
     </message>
     <message>
         <source>Tab colors</source>
@@ -1864,6 +1850,10 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Unknown tab group.</source>
         <translation>标签组不存在。</translation>
+    </message>
+    <message>
+        <source>The vertical tab bar width must be an integer from 210 to 400 logical pixels</source>
+        <translation>竖向标签栏宽度必须是 210 到 400 之间的整数（逻辑像素）</translation>
     </message>
     <message>
         <source>A tab folder needs new identity and at least one tab.</source>
@@ -2262,8 +2252,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>侧边分区尺寸必须是有效范围内的整数。</translation>
     </message>
     <message>
-        <source>A vertical tab bar width must be 0 or an integer from 67 to 480.</source>
-        <translation>竖向标签栏宽度必须是 0 或 67 到 480 之间的整数。</translation>
+        <source>A vertical tab bar width must be 0 or an integer from 210 to 400.</source>
+        <translation>竖向标签栏宽度必须是 0，或 210 到 400 之间的整数。</translation>
     </message>
     <message>
         <source>A tab group name must be text of at most 256 characters.</source>
@@ -2670,32 +2660,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>关闭(&amp;C)	Alt+F4</translation>
     </message>
     <message>
-        <source>Sticky tab sizing must be normal, compact or shrink</source>
-        <translation>置顶标签尺寸只能是 normal、compact 或 shrink</translation>
-    </message>
-    <message>
         <source>Sticky tabs</source>
         <translation>置顶标签</translation>
-    </message>
-    <message>
-        <source>Sticky tab size</source>
-        <translation>置顶标签尺寸</translation>
-    </message>
-    <message>
-        <source>Normal</source>
-        <translation>正常</translation>
-    </message>
-    <message>
-        <source>Compact: icon or first letter only</source>
-        <translation>紧凑：只显示图标或首字</translation>
-    </message>
-    <message>
-        <source>Shrink: the start of the title</source>
-        <translation>收缩：显示标题开头</translation>
-    </message>
-    <message>
-        <source>Compact and shrunk sticky tabs stay at the start of a single-row tab bar while the other tabs scroll.</source>
-        <translation>紧凑和收缩时，单行标签栏滚动时置顶的标签留在开头，其他标签在它们下面滚动。</translation>
     </message>
     <message>
         <source>Show sticky tabs on a separate row</source>
@@ -2732,14 +2698,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Sticky tab close protection must be keyboard_and_mouse, keyboard, mouse or never</source>
         <translation>置顶标签关闭保护只能是 keyboard_and_mouse、keyboard、mouse 或 never</translation>
-    </message>
-    <message>
-        <source>Shrunk sticky tab title width</source>
-        <translation>收缩时置顶标签标题最大显示宽度</translation>
-    </message>
-    <message>
-        <source>Clip the title of a shrunk sticky tab that exceeds this length. Separate from the regular title clipping.</source>
-        <translation>置顶标签尺寸为“收缩”时，标题超出这个长度就截断多出的文字。和普通标签的标题裁切分开设置。</translation>
     </message>
     <message>
         <source>Swap tab group left</source>
@@ -3082,6 +3040,78 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>自动颜色</translation>
     </message>
     <message>
+        <source>Dot</source>
+        <translation>圆点</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Star</source>
+        <translation>星形</translation>
+    </message>
+    <message>
+        <source>Bookmark</source>
+        <translation>书签</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>服务器</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <translation>电脑</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>硬盘</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>网络</translation>
+    </message>
+    <message>
+        <source>Globe</source>
+        <translation>地球</translation>
+    </message>
+    <message>
+        <source>Document</source>
+        <translation>文档</translation>
+    </message>
+    <message>
+        <source>Pencil</source>
+        <translation>铅笔</translation>
+    </message>
+    <message>
+        <source>Gear</source>
+        <translation>齿轮</translation>
+    </message>
+    <message>
+        <source>Magnifier</source>
+        <translation>放大镜</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>钥匙</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>锁</translation>
+    </message>
+    <message>
+        <source>Eye</source>
+        <translation>眼睛</translation>
+    </message>
+    <message>
+        <source>Bell</source>
+        <translation>铃铛</translation>
+    </message>
+    <message>
+        <source>Set tab folder icon…</source>
+        <translation>设置标签夹图标…</translation>
+    </message>
+    <message>
         <source>Collapse or expand tab folder</source>
         <translation>收起或展开标签夹</translation>
     </message>
@@ -3211,29 +3241,13 @@ The current window or content does not meet this command&apos;s conditions.</sou
             <numerusform>标签夹：%1（%n 个标签）</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <source>%n tab(s)</source>
-        <translation>
-            <numerusform>%n 个标签</numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Tab folder, %1</source>
-        <translation>标签夹，%1</translation>
-    </message>
-    <message>
-        <source>Tab folder %1, %2</source>
-        <translation>标签夹 %1，%2</translation>
-    </message>
-    <message numerus="yes">
-        <source>%n more tab(s) in other rows; click to expand</source>
-        <translation>
-            <numerusform>其他行还有 %n 个标签，点击展开</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Collapse other rows</source>
         <translation>收起其他行</translation>
+    </message>
+    <message>
+        <source>Show all rows</source>
+        <translation>显示所有行</translation>
     </message>
     <message>
         <source>Zoom in</source>

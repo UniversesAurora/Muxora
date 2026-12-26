@@ -93,7 +93,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `commands` | 列出、注册、注销和执行命令，复用菜单、快捷键与命令面板路径。 |
 | `windows` | 查询、新建、关闭、激活、最小化／最大化／还原、升降级、窗口族、几何、标题、栏显隐、全屏和禅模式。 |
 | `tabs` / `groups` / `panes` | 查询、创建、分割、重命名、移动、合并、交换、组／标签／窗格转换、拆出、关闭、颜色、图标及附加栏。 |
-| `folders` | 标签夹的查询、建立、加入和移出、命名、颜色、折叠、解散、关闭、移动、合并，以及与标签组互相转换。 |
+| `folders` | 标签夹的查询、建立、加入和移出、命名、颜色、图标、折叠、解散、关闭、移动、合并，以及与标签组互相转换。 |
 | `sidebar` | 收纳、固定、整侧固定及独立记忆的临时展开宽高。 |
 | `toolbars` / `status` | 注册命令工具条和状态项，调整位置、宽度、弹性、按钮、文本和显隐。 |
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
@@ -108,34 +108,31 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 
 ## 标题裁切
 
-普通及固定标签栏使用 `clip_tab_titles`／`maximum_tab_title_width`，四边非固定收纳条独立使用 `clip_sidebar_titles`／`maximum_sidebar_title_width`。两套值均可通过标签外观或设置接口读取、修改；单位、默认值、范围见 [标签外观设置](design/settings-and-commands-design.md#31-标签外观与颜色)。只限制显示范围，不修改标题字符串，提示和完整标签列表仍显示完整标题。
+四边非固定收纳条使用 `clip_sidebar_titles`／`maximum_sidebar_title_width`（对应设置 ID `tabs.clipSidebarTitles`／`tabs.maximumSidebarTitleWidth`），可通过标签外观或设置接口读取、修改；单位、默认值、范围见 [标签外观设置](design/settings-and-commands-design.md#31-标签外观与颜色)。只限制显示范围，不修改标题字符串，提示和完整标签列表仍显示完整标题。
 
 ```lua
 assert(muxora.tabs.set_appearance({
-  clip_tab_titles = true,
-  maximum_tab_title_width = 120,
   clip_sidebar_titles = true,
   maximum_sidebar_title_width = 80
 }))
--- The settings API edits the same setting by its registry ID; sidebar values stay unchanged.
-assert(muxora.settings.update({ ['tabs.clipTitles'] = false }))
+-- The settings API edits the same setting by its registry ID.
+assert(muxora.settings.update({ ['tabs.clipSidebarTitles'] = false }))
 ```
 
-非法类型、非整数或越界长度会报告错误，不部分应用其他修改；关闭开关保留设置值。`layout.snapshot()`／`layout.restore()` 同样保存和恢复此策略。
+非法类型、非整数或越界长度会报告错误，不部分应用其他修改；关闭开关保留设置值。
 
 ## 标签栏排列
 
 `tab_position`／`pinned_tab_position` 取 `'top'`、`'bottom'`、`'left'` 或 `'right'`，左右是竖向标签栏，默认宽度通过整数字段 `vertical_tab_width` 设置。宽度范围见 [标签栏设计 §4](design/tab-strip-design.md#4-竖向标签栏)。
 
-横向时，`multiline` 和 `show_all_rows` 控制普通段的多行排列与始终显示所有行；`sticky_tabs_on_separate_row` 开启后，置顶段独立使用 `sticky_multiline` 和 `sticky_show_all_rows`。两段共用 `row_expansion`（`'push'` 或 `'overlay'`）与 `wheel_expand_rows`，所有收起的段一起展开或收起。一段可以横向滚动、另一段多行展开。滚轮优先滚动鼠标下有横向溢出的段；纵向滚动到收起边界时有防止误收起的停顿保护。交互见 [标签栏设计 §3.4](design/tab-strip-design.md#34-收起与展开)，取值和默认值见 [标签外观设置](design/settings-and-commands-design.md#31-标签外观与颜色)。
+横向时，标签均分标签栏宽度，窄到整数字段 `minimum_tab_width`（`tabs.minimumTabWidth`，默认 `120`，允许整数 `40–400`）时不再继续变窄，单行下横向滚动，开启 `multiline` 后换到下一行。`show_all_rows` 为 `false` 时平时只显示一行，按 `row_expansion`（`'push'` 或 `'overlay'`）与 `wheel_expand_rows` 展开或收起其他行；`sticky_tabs_on_separate_row` 让置顶标签单独占上面一行。交互见 [标签栏设计 §3.1](design/tab-strip-design.md#31-多行)，取值和默认值见 [标签外观设置](design/settings-and-commands-design.md#31-标签外观与颜色)。
 
 ```lua
 assert(muxora.tabs.set_appearance({
+    minimum_tab_width = 120,
     multiline = true,
     show_all_rows = false,
     sticky_tabs_on_separate_row = true,
-    sticky_multiline = true,
-    sticky_show_all_rows = false,
     row_expansion = 'overlay',
     wheel_expand_rows = true,
 }))
@@ -203,37 +200,38 @@ muxora.ui.command_palette(nil, {
 
 ## 标签夹
 
-标签夹把一条标签栏里相邻的标签归成一类（[标签栏设计 §12](design/tab-strip-design.md#12-标签夹)）。`folders.list(group_id)` 返回组里的标签夹，每项有 `id`、`group`、`name`、`color`、`collapsed` 和按顺序排列的 `tabs`；`tabs.list()` 的每个标签有 `folder`（不在标签夹里时为空字符串），`groups.list()` 的每个组有 `folders`。
+标签夹把一条标签栏里相邻的标签归成一类（[标签栏设计 §12](design/tab-strip-design.md#12-标签夹)）。`folders.list(group_id)` 返回组里的标签夹，每项有 `id`、`group`、`name`、`color`、`icon`、`collapsed` 和按顺序排列的 `tabs`；`tabs.list()` 的每个标签有 `folder`（不在标签夹里时为空字符串），`groups.list()` 的每个组有 `folders`。
 
 | 操作 | 说明 |
 | --- | --- |
 | `folders.new(tab_or_tabs, { name, color })` | 把一个或一组标签放进新标签夹，返回它的 ID；标签收拢到第一个标签的位置。置顶标签和收纳条里的标签不能放进标签夹。 |
 | `folders.add_tab(folder_id, tab_id)` ／ `folders.remove_tab(tab_id)` | 加入已有标签夹（排到末尾），或移出到标签夹后面。 |
-| `folders.rename(folder_id, name)` ／ `folders.color(folder_id, color)` ／ `folders.collapse(folder_id, collapsed)` | 名字、颜色预设 ID（空字符串为自动取色）和折叠状态。 |
+| `folders.rename(folder_id, name)` ／ `folders.color(folder_id, color)` ／ `folders.icon(folder_id, icon)` ／ `folders.collapse(folder_id, collapsed)` | 名字、颜色预设 ID（空字符串或 `nil` 为自动取色）、图标名（同 `tabFolder.setIcon` 提供的图标，空字符串或 `nil` 恢复圆点；未知图标返回 `false`）和折叠状态。 |
 | `folders.ungroup(folder_id)` ／ `folders.close(folder_id)` | 解散（标签留下），或经关闭许可关闭里面的全部标签。 |
 | `folders.move(folder_id, steps)` | 在本栏里越过若干个标签或标签夹，循环。 |
-| `folders.to_group(folder_id, group_id, index)` ／ `folders.to_window(folder_id, window_id)` ／ `folders.detach(folder_id, kind)` | 整夹移到别的组、窗口或新窗口，名字、颜色和折叠状态不变。 |
+| `folders.to_group(folder_id, group_id, index)` ／ `folders.to_window(folder_id, window_id)` ／ `folders.detach(folder_id, kind)` | 整夹移到别的组、窗口或新窗口，名字、颜色、图标和折叠状态不变。 |
 | `folders.merge(source_id, target_id)` | 并入另一个标签夹。 |
 | `folders.to_new_group(folder_id, side)` ／ `folders.from_group(group_id, target_group_id)` | 标签夹成为旁边的新标签组；或把一个组的全部标签作为新标签夹并入另一个组。 |
 
 ```lua
 local folder = muxora.folders.new(muxora.context().tab, { name = 'Servers', color = 'blue' })
+assert(muxora.folders.icon(folder, 'server'))
 assert(muxora.folders.collapse(folder, true))
 ```
 
 ## 置顶标签
 
-`tabs.sticky(tab_id, sticky)` 置顶或取消置顶标签，`sticky` 省略时为 `true`，`tab_id` 为 `nil` 时使用当前标签；非固定收纳条里的标签不能置顶，返回 `false`。`groups.list()` 每个组的 `sticky_tabs` 是置顶标签的数量，它们就是 `tabs` 列表开头的那几个。规则见 [标签栏设计 · 置顶标签](design/tab-strip-design.md#5-置顶标签)。
+`tabs.sticky(tab_id, sticky)` 置顶或取消置顶标签，`sticky` 省略时为 `true`，`tab_id` 为 `nil` 时使用当前标签；非固定收纳条里的标签不能置顶，返回 `false`。`groups.list()` 每个组的 `sticky_tabs` 是置顶标签的数量，它们就是 `tabs` 列表开头的那几个。规则见 [标签栏设计 · 置顶标签](design/tab-strip-design.md#6-置顶标签)。
 
 ```lua
 assert(muxora.tabs.sticky())        -- 置顶当前标签
 assert(muxora.tabs.sticky(nil, false))
 ```
 
-置顶标签的尺寸是标签外观字段 `sticky_tab_sizing`，取 `'normal'`、`'compact'` 或 `'shrink'`，收缩时的标题最大长度是整数字段 `shrink_sticky_title_width`；布尔字段 `sticky_tabs_on_separate_row` 让置顶标签单独占一行；`prevent_sticky_close` 取 `'keyboard_and_mouse'`、`'keyboard'`、`'mouse'` 或 `'never'`，决定关闭快捷键和中键是否放过置顶标签。这些字段可用 `tabs.appearance()`／`tabs.set_appearance()` 读写，对应的设置 ID（`tabs.stickySizing`、`tabs.shrinkStickyTitleWidth`、`tabs.stickyTabsOnSeparateRow`、`tabs.preventStickyClose`，其中默认值为 `'keyboardAndMouse'`）也可用 `settings.get()`／`settings.update()` 读写，含义见 [标签外观设置](design/settings-and-commands-design.md#31-标签外观与颜色)；类型或取值不对时报告错误，不部分应用。
+置顶标签在其他标签滚动时保持可见，宽度随标题到整数字段 `maximum_sticky_tab_width` 为止（默认 `200`，允许整数 `40–400`）；布尔字段 `sticky_tabs_on_separate_row` 让置顶标签单独占一行；`prevent_sticky_close` 取 `'keyboard_and_mouse'`、`'keyboard'`、`'mouse'` 或 `'never'`，决定关闭快捷键和中键是否放过置顶标签。这些字段可用 `tabs.appearance()`／`tabs.set_appearance()` 读写，对应的设置 ID（`tabs.maximumStickyTabWidth`、`tabs.stickyTabsOnSeparateRow`、`tabs.preventStickyClose`，其中默认值为 `'keyboardAndMouse'`）也可用 `settings.get()`／`settings.update()` 读写，含义见 [标签外观设置](design/settings-and-commands-design.md#31-标签外观与颜色)；类型或取值不对时报告错误，不部分应用。
 
 ```lua
-assert(muxora.tabs.set_appearance({ sticky_tab_sizing = 'compact' }))
+assert(muxora.tabs.set_appearance({ maximum_sticky_tab_width = 180 }))
 ```
 
 ## 标签组、标签与窗格转换
@@ -330,5 +328,3 @@ end)
 `runtime.stats()` 提供 Lua 当前／峰值字节、待处理任务和各类注册资源计数。这些数字不包含 Qt 界面、应用缓存或外部程序占用，不能代表整个进程的内存。
 
 应用部署检查可以独立运行 `pwsh tools/tests/lua-deployment-test.ps1`。它使用隔离状态目录和已部署的程序，断言 Lua 启动、命令、保存与重启后的工具区和栏显隐；不计算校验值或读取截图。执行前应关闭固定部署目录中的程序。
-
-主题的 `widgetShadow` 和 `surfaceEdge` 可通过 `muxora.theme.get()`／`muxora.theme.update()` 读写，分别对应阴影与中性轮廓色；规则见 [表面设计](design/surface-elevation-design.md#21-不同主题)。

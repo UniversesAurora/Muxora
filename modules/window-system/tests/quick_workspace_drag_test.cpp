@@ -3,55 +3,38 @@
 // group, window or rail; a folder tears out with its tabs, and a floating
 // window joins a strip by its title. A drag shows a collapsed strip's rows
 // and scrolls another window's strip. What a drag does in and out of its
-// own strip is in quick-strip-drag.
+// own strip is in quick-drag-drops.
 #include "docking/drop_target.hpp"
+#include "platform/window_order.hpp"
 #include "quick/dock_guide_item.hpp"
-#include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/picture_item.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
-#include "quick/tab_bar_item.hpp"
 #include "quick/window_chrome_item.hpp"
-#include "platform/window_order.hpp"
 #include "quick_pointer.hpp"
 #include "quick_settle.hpp"
+#include "quick_tabs.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
 #include <QGuiApplication>
 #include <QPointer>
-#include <QStyleHints>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QRegularExpression>
 #include <QTest>
 #include "support/test_main.hpp"
-#include <QQmlEngine>
-#include <QQmlComponent>
 #include <algorithm>
+#include <cmath>
 
 using namespace window_system;
 
 namespace {
 
 TabOptions named(const QString& title) { return {title, QStringLiteral("test"), {}}; }
-
-// A tab's label center, in window coordinates.
-QPoint tabPoint(quick::GroupItem* group, TabId tab)
-{
-    auto* bar = group->tabBar();
-    const auto& strip = bar->controller();
-    const auto label = strip.tabLayout().tabs.at(strip.indexOf(tab)).translated(strip.tabOrigin());
-    return bar->mapToScene(QPointF(label.center())).toPoint();
-}
-
-// Moves the held mouse in steps, as a hand does.
-void moveHeld(QWindow* window, QPoint from, QPoint to)
-{
-    for (int step = 1; step <= 8; ++step) QTest::mouseMove(window, from + (to - from) * step / 8);
-}
 
 } // namespace
 
@@ -74,56 +57,58 @@ private slots:
         auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
         QVERIFY(dock);
         const auto tabs = [&](GroupId group) { return manager.model().group(group)->tabs; };
+        test::QuickPointer pointer(quickWindow);
 
-        // Within its strip the tab is lifted and dropped where the gap is.
-        QTRY_VERIFY(dock->group(first) && dock->group(first)->count() == 3);
-        auto from = tabPoint(dock->group(first), a);
-        auto to = tabPoint(dock->group(first), c) + QPoint(20, 0);
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, from);
-        moveHeld(quickWindow, from, to);
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, to);
+        // Within its bar the tab follows the pointer and moves on release.
+        QTRY_VERIFY(test::tabReady(dock->group(first), a) && test::tabReady(dock->group(first), c));
+        auto from = test::tabPoint(dock->group(first), a);
+        auto to = test::tabPoint(dock->group(first), c);
+        pointer.press(from);
+        pointer.move(to);
+        pointer.release(to);
         QTRY_COMPARE(tabs(first), (QVector<TabId>{b, c, a}));
 
-        // Onto another group's strip: the tab joins it there.
+        // Onto another group's bar: the tab tears out, joins as a guest, and drops there.
         QVERIFY(manager.moveTab(c, first, Placement::Right));
         const auto second = manager.model().groupForTab(c);
         QVERIFY(second != first);
-        QTRY_VERIFY(dock->group(second) && dock->group(second)->count() == 1 && dock->group(first)->count() == 2);
-        // The strip paints the carried label at the pointer and places the gap
-        // by the label's edges: a tab's width past
-        // the last tab's middle puts it after that tab.
-        from = tabPoint(dock->group(first), a);
-        const auto& secondStrip = dock->group(second)->tabBar()->controller();
-        to = tabPoint(dock->group(second), c) + QPoint(secondStrip.tabRect(secondStrip.indexOf(c)).width(), 0);
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, from);
-        moveHeld(quickWindow, from, to);
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, to);
+        QTRY_VERIFY(test::tabReady(dock->group(first), a) && test::tabReady(dock->group(second), c));
+        from = test::tabPoint(dock->group(first), a);
+        to = test::tabPoint(dock->group(second), c) + QPoint(30, 0);
+        pointer.press(from);
+        pointer.move(from + QPoint(0, 80));
+        QTRY_VERIFY(manager.model().groupForTab(a) != first);
+        pointer.move(to);
+        QTRY_VERIFY(dock->group(second)->tabs()->guest().has_value());
+        pointer.release(to);
         QTRY_COMPARE(tabs(second), (QVector<TabId>{c, a}));
         QCOMPARE(tabs(first), QVector<TabId>{b});
         QCOMPARE(manager.model().window(window)->activeGroup, second);
 
         // Escape ends the drag where it is; nothing moves.
-        QTRY_VERIFY(dock->group(second)->count() == 2);
-        from = tabPoint(dock->group(second), a);
-        to = tabPoint(dock->group(first), b) + QPoint(30, 0);
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, from);
-        moveHeld(quickWindow, from, to);
-        QTest::keyClick(quickWindow, Qt::Key_Escape);
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, to);
-        QTest::qWait(50);
-        QCOMPARE(tabs(second), (QVector<TabId>{c, a}));
+        QTRY_VERIFY(test::tabReady(dock->group(second), a) && test::tabReady(dock->group(first), b));
+        from = test::tabPoint(dock->group(second), a);
+        to = test::tabPoint(dock->group(first), b) + QPoint(30, 0);
+        pointer.press(from);
+        pointer.move(from + QPoint(0, 80));
+        QTRY_VERIFY(manager.model().groupForTab(a) != second);
+        pointer.move(to);
+        QTRY_VERIFY(dock->group(first)->tabs()->guest().has_value());
+        pointer.escape();
+        QTRY_COMPARE(tabs(second), (QVector<TabId>{c, a}));
         QCOMPARE(tabs(first), QVector<TabId>{b});
 
-        // Torn out of its strip, the tab's window follows the pointer. Its
+        // Torn out of its bar, the tab's window follows the pointer. Its
         // group was the only other one, so the remaining group fills the
         // window; over its content the guides show, and the lower one docks
         // the tab in a new group below it.
         const int leftEdge = dock->groupRect(first).left();
-        from = tabPoint(dock->group(first), b);
+        QTRY_VERIFY(test::tabReady(dock->group(first), b));
+        from = test::tabPoint(dock->group(first), b);
         const auto lifted = from + QPoint(0, 120);
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, from);
-        moveHeld(quickWindow, from, lifted);
-        QVERIFY(!manager.model().group(first));
+        pointer.press(from);
+        pointer.move(lifted);
+        QTRY_VERIFY(!manager.model().group(first));
         QTRY_COMPARE(dock->groupRect(second).left(), leftEdge);
         DropQuery query;
         query.global = dock->groupContentRect(second).center();
@@ -131,21 +116,19 @@ private slots:
         const auto below = std::find_if(guides.cbegin(), guides.cend(),
             [](const DockGuide& guide) { return !guide.toEdge && guide.placement == Placement::Bottom; });
         QVERIFY(below != guides.cend());
-        to = quickWindow->mapFromGlobal(below->rect.center());
-        moveHeld(quickWindow, lifted, to);
+        to = below->rect.center();
+        pointer.move(to);
         auto* overlay = dock->findChild<quick::DockGuideItem*>();
         QVERIFY(overlay);
-        const auto shown = overlay->childItems();
-        QVERIFY(std::any_of(shown.cbegin(), shown.cend(), [](const QQuickItem* item) { return item->isVisible(); }));
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, to);
+        QVERIFY(!overlay->squares().isEmpty() && overlay->selected() >= 0);
+        pointer.release(to);
         QTRY_COMPARE(manager.model().group(manager.model().groupForTab(b))->windowId, window);
         const auto third = manager.model().groupForTab(b);
         QVERIFY(third != second);
         QTRY_VERIFY(dock->group(third));
         QTRY_VERIFY(dock->groupRect(third).top() > dock->groupRect(second).top());
         QCOMPARE(dock->groupRect(third).left(), dock->groupRect(second).left());
-        const auto after = overlay->childItems();
-        QVERIFY(std::none_of(after.cbegin(), after.cend(), [](const QQuickItem* item) { return item->isVisible(); }));
+        QVERIFY(overlay->squares().isEmpty() && overlay->preview().isEmpty());
     }
 
     void tabsDragIntoAnotherWindow()
@@ -168,7 +151,8 @@ private slots:
         auto* targetDock = to->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto sourceGroup = manager.model().groupForTab(moving);
         const auto targetGroup = manager.model().groupForTab(other);
-        QTRY_VERIFY(sourceDock->group(sourceGroup) && targetDock->group(targetGroup));
+        QTRY_VERIFY(sourceDock && targetDock && test::tabReady(sourceDock->group(sourceGroup), moving)
+                    && test::tabReady(targetDock->group(targetGroup), other));
         QTRY_COMPARE(to->position(), from->frameGeometry().topRight() + QPoint(40, 0));
         // Another window covers the target's right half.
         auto behavior = manager.behavior(); behavior.revealDelayMs = 50; manager.setBehavior(behavior);
@@ -181,28 +165,25 @@ private slots:
         const auto front = [&] { return stackedWindowAt(covered, [&](const QWindow* window) { return window == to || window == &cover; }); };
         QTRY_COMPARE(front(), &cover);
 
-        // The source window holds the mouse, as under the system's capture,
-        // while the pointer crosses into the target; QTest notes each such event.
-        // Resting on the target brings it to the front.
-        const QRegularExpression outside(QStringLiteral("occurs outside target window"));
-        const auto start = tabPoint(sourceDock->group(sourceGroup), moving);
-        const auto end = from->mapFromGlobal(to->mapToGlobal(tabPoint(targetDock->group(targetGroup), other) + QPoint(30, 0)));
-        QTest::mousePress(from, Qt::LeftButton, {}, start);
-        for (int step = 1; step <= 8; ++step)
-            if (!from->geometry().contains(from->mapToGlobal(start + (end - start) * step / 8)))
-                QTest::ignoreMessage(QtWarningMsg, outside);
-        moveHeld(from, start, end);
+        // Resting on the target brings it to the front and welcomes the guest tab.
+        test::QuickPointer pointer(from);
+        const auto start = test::tabPoint(sourceDock->group(sourceGroup), moving);
+        const auto end = test::tabPoint(targetDock->group(targetGroup), other) + QPoint(30, 0);
+        pointer.press(start);
+        pointer.move(start + QPoint(0, 80));
+        QTRY_VERIFY(manager.model().groupForTab(moving) != sourceGroup);
+        pointer.move(end);
+        QTRY_VERIFY(targetDock->group(targetGroup)->tabs()->guest().has_value());
         QTRY_COMPARE(front(), to);
-        QTest::ignoreMessage(QtWarningMsg, outside);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, end);
+        pointer.release(end);
         QTRY_COMPARE(manager.model().group(targetGroup)->tabs, (QVector<TabId>{other, moving}));
         QCOMPARE(manager.model().group(sourceGroup)->tabs, QVector<TabId>{staying});
-        QTRY_COMPARE(targetDock->group(targetGroup)->count(), 2);
+        QTRY_COMPARE(targetDock->group(targetGroup)->tabs()->rowCount(), 2);
     }
 
-    // Tab during a drag: the tab tears out, a list of
-    // the other windows opens, and the chosen one comes back from the
-    // taskbar to receive the drop. Esc then returns the tab.
+    // Tab during a drag: a list of the other windows opens, and the chosen
+    // one comes back from the taskbar to receive the drop. Esc then returns
+    // the tab.
     void tabDuringADragChoosesTheTargetWindow()
     {
         WindowManager manager;
@@ -222,13 +203,13 @@ private slots:
         from->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(from));
         auto* dock = from->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto sourceGroup = manager.model().groupForTab(moving);
-        QTRY_VERIFY(dock->group(sourceGroup));
-        const auto start = tabPoint(dock->group(sourceGroup), moving);
-        QTest::mousePress(from, Qt::LeftButton, {}, start);
-        moveHeld(from, start, start + QPoint(12, 0));
-        QTest::keyClick(from, Qt::Key_Tab);
-        // The tab is now in a floating window, which anchors the list.
+        QTRY_VERIFY(dock && test::tabReady(dock->group(sourceGroup), moving));
+        test::QuickPointer pointer(from);
+        const auto start = test::tabPoint(dock->group(sourceGroup), moving);
+        pointer.press(start);
+        pointer.move(start + QPoint(0, 80));
         QTRY_VERIFY(manager.model().groupForTab(moving) != sourceGroup);
+        QTest::keyClick(from, Qt::Key_Tab);
         QQuickWindow* list = nullptr;
         QTRY_VERIFY((list = [&]() -> QQuickWindow* {
             for (auto* window : QGuiApplication::topLevelWindows())
@@ -249,19 +230,17 @@ private slots:
         }()));
         QTest::mouseClick(list, Qt::LeftButton, Qt::NoModifier, row->mapToScene(row->boundingRect().center()).toPoint());
         QTRY_VERIFY(to && !(to->windowStates() & Qt::WindowMinimized));
-        QTest::keyClick(from, Qt::Key_Escape);
+        pointer.escape();
         QTRY_COMPARE(manager.model().groupForTab(moving), sourceGroup);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, start);
     }
-    // A tab dropped among the sticky tabs becomes sticky, one dropped among
-    // the others does not, and the gap shows where it lands: in a run of
-    // compact sticky tabs the gap is a compact tab's width and elsewhere the
-    // carried tab's own; on a separate sticky row, the row decides. Right
-    // after the sticky tabs, a drop on the sticky row stays sticky.
+
+    // A tab dropped among the sticky tabs becomes sticky, and one dropped
+    // among the others does not, whether sticky tabs share the row or sit on
+    // a row of their own.
     void stickyDropsFollowTheSegmentTheyLandIn_data()
     {
         QTest::addColumn<bool>("separateRow");
-        QTest::newRow("compactRun") << false;
+        QTest::newRow("sameRow") << false;
         QTest::newRow("separateRow") << true;
     }
     void stickyDropsFollowTheSegmentTheyLandIn()
@@ -270,8 +249,7 @@ private slots:
         WindowManager manager;
         auto appearance = manager.tabAppearance();
         appearance.showIcons = false; appearance.showNewTabButton = false;
-        if (separateRow) appearance.stickyTabsOnSeparateRow = true;
-        else appearance.stickySizing = StickyTabSizing::Compact;
+        appearance.stickyTabsOnSeparateRow = separateRow;
         QVERIFY(manager.setTabAppearance(appearance));
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -284,48 +262,22 @@ private slots:
         auto* quickWindow = workspace.window(window);
         QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
         auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
-        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 5);
-        const auto drag = [&](TabId tab, int target, bool sticky) {
-            auto* view = dock->group(group); QVERIFY(view);
-            auto* bar = view->tabBar();
-            const auto& strip = bar->controller();
-            const int from = strip.indexOf(tab);
-            const int natural = strip.naturalTabWidth(from);
-            const int compact = strip.tabRect(from == 0 ? 1 : 0).width();
-            const auto start = tabPoint(view, tab);
-            QTest::mousePress(quickWindow, Qt::LeftButton, {}, start);
-            moveHeld(quickWindow, start, start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 3, 0));
-            const int rowY = strip.tabRect(0).center().y() + (separateRow && !sticky ? strip.metrics().rowHeight : 0);
-            const auto viewport = strip.scrollViewport();
-            // The first point where two steps in a row show the gap there:
-            // the preview answers the move before it.
-            QPoint point;
-            bool matched = false;
-            for (int x = viewport.left() + 1; x < viewport.right(); x += 2) {
-                const auto candidate = bar->mapToScene(QPointF(x, rowY)).toPoint();
-                QTest::mouseMove(quickWindow, candidate);
-                const bool match = strip.dropIndex() == target && strip.dropSticky() == sticky;
-                if (match && matched) { point = candidate; break; }
-                matched = match;
-            }
-            QVERIFY(!point.isNull());
-            if (!separateRow) QCOMPARE(strip.dropPreviewRect().width(), sticky ? compact : natural);
-            QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, point);
-            QTRY_COMPARE(manager.model().group(group)->tabs.indexOf(tab), target);
-            QCOMPARE(manager.isTabSticky(tab), sticky);
-            QTRY_COMPARE(dock->group(group)->tabBar()->controller().indexOf(tab), target);
+        test::QuickPointer pointer(quickWindow);
+        const auto dragOnto = [&](TabId dragged, TabId over, int expectedIndex, bool sticky) {
+            auto* view = dock->group(group);
+            QTRY_VERIFY(test::tabReady(view, dragged) && test::tabReady(view, over));
+            const auto start = test::tabPoint(view, dragged);
+            const auto destination = test::tabPoint(view, over);
+            pointer.press(start);
+            pointer.move(destination);
+            pointer.release(destination);
+            QTRY_COMPARE(manager.model().group(group)->tabs.indexOf(dragged), expectedIndex);
+            QCOMPARE(manager.isTabSticky(dragged), sticky);
         };
-        if (separateRow) {
-            drag(ids[2], 2, true);  // end of the sticky row: [0 1 2 | 3 4]
-            drag(ids[1], 2, false); // start of the other row: [0 2 | 1 3 4]
-            drag(ids[4], 0, true);  // start of the sticky row: [4 0 2 | 1 3]
-            QCOMPARE(manager.model().group(group)->stickyTabs, 3);
-        } else {
-            drag(ids[4], 0, true);  // into the run: [4 0 1 | 2 3]
-            drag(ids[0], 3, false); // out of it: [4 1 | 2 0 3]
-            drag(ids[1], 1, true);  // right after the run, still sticky: [4 1 | 2 0 3]
-            QCOMPARE(manager.model().group(group)->stickyTabs, 2);
-        }
+        dragOnto(ids[4], ids[0], 0, true);  // [4 0 1 | 2 3]
+        QCOMPARE(manager.model().group(group)->stickyTabs, 3);
+        dragOnto(ids[0], ids[3], 4, false); // [4 1 | 2 3 0]
+        QCOMPARE(manager.model().group(group)->stickyTabs, 2);
         QVERIFY(manager.model().validate());
     }
 
@@ -333,7 +285,7 @@ private slots:
     {
         // Every row takes drops while a drag is over a collapsed strip, over
         // the pages rather than pushing them; the rows fold again once the
-        // pointer leaves or the drag ends (tab strip design 3.4).
+        // pointer leaves or the drag ends.
         WindowManager manager;
         auto appearance = manager.tabAppearance();
         appearance.multiline = true; appearance.showAllRows = false; appearance.rowExpansion = TabRowExpansion::Push;
@@ -349,48 +301,38 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
         auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto group = manager.model().groupForTab(tabs[0]);
-        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 30);
+        QTRY_VERIFY(dock && test::tabReady(dock->group(group), tabs[0]));
         auto* view = dock->group(group);
-        const auto& strip = view->tabBar()->controller();
-        QTRY_VERIFY(strip.hiddenTabs() > 0);
-        const auto content = view->contentRect();
+        const int singleRow = view->barRectGlobal().height();
+        QVERIFY(singleRow > 0);
+        const auto content = view->pageRectGlobal();
 
-        const auto start = tabPoint(view, tabs[0]);
-        const auto over = start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 10, 0);
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, start);
-        moveHeld(quickWindow, start, over);
-        QCOMPARE(strip.hiddenTabs(), 0);
-        QVERIFY(strip.overlayActive());
-        QCOMPARE(view->contentRect(), content);
+        test::QuickPointer pointer(quickWindow);
+        const auto start = test::tabPoint(view, tabs[0]);
+        const auto over = start + QPoint(20, 0);
+        pointer.press(start);
+        pointer.move(over);
+        QTRY_VERIFY(view->barRectGlobal().height() > singleRow * 2);
+        QCOMPARE(view->pageRectGlobal(), content);
 
-        const QRegularExpression outside(QStringLiteral("occurs outside target window"));
-        const auto away = quickWindow->mapFromGlobal(quickWindow->frameGeometry().topRight() + QPoint(300, 120));
-        for (int step = 1; step <= 8; ++step)
-            if (!quickWindow->geometry().contains(quickWindow->mapToGlobal(over + (away - over) * step / 8)))
-                QTest::ignoreMessage(QtWarningMsg, outside);
-        moveHeld(quickWindow, over, away);
-        QVERIFY(manager.model().group(manager.model().groupForTab(tabs[0]))->windowId != window);
-        QVERIFY(strip.hiddenTabs() > 0);
-        // The rows fold back with an animation; the overlay ends with it.
-        QTRY_VERIFY(!strip.overlayActive());
+        const auto away = quickWindow->frameGeometry().topRight() + QPoint(300, 120);
+        pointer.move(away);
+        QTRY_VERIFY(manager.model().group(manager.model().groupForTab(tabs[0]))->windowId != window);
+        QTRY_COMPARE(view->barRectGlobal().height(), singleRow);
 
-        for (int step = 1; step <= 8; ++step)
-            if (!quickWindow->geometry().contains(quickWindow->mapToGlobal(away + (over - away) * step / 8)))
-                QTest::ignoreMessage(QtWarningMsg, outside);
-        moveHeld(quickWindow, away, over);
-        QCOMPARE(strip.hiddenTabs(), 0);
-        QTest::keyClick(quickWindow, Qt::Key_Escape);
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, over);
+        pointer.move(over);
+        QTRY_VERIFY(view->tabs()->guest().has_value());
+        QTRY_VERIFY(view->barRectGlobal().height() > singleRow * 2);
+        QCOMPARE(view->pageRectGlobal(), content);
+        pointer.escape();
         QTRY_COMPARE(manager.model().groupForTab(tabs[0]), group);
-        QVERIFY(strip.hiddenTabs() > 0);
-        QTRY_VERIFY(!strip.overlayActive());
-        QCOMPARE(view->contentRect(), content);
+        QTRY_COMPARE(view->barRectGlobal().height(), singleRow);
+        QCOMPARE(view->pageRectGlobal(), content);
     }
 
     // Another window's strip scrolls under a carried tab, though the source
     // window holds the mouse: by the wheel, and while the pointer rests near
-    // its end, until it leaves. The strip's own drags are in
-    // quick-strip-drag.
+    // its end, until it leaves.
     void aDragScrollsAnotherWindowsStrip()
     {
         WindowManager manager;
@@ -412,30 +354,33 @@ private slots:
         auto* dock = target->contentItem()->findChild<quick::DockSurfaceItem*>();
         auto* sourceDock = from->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto group = manager.model().groupForTab(tabs[0]);
-        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 25);
-        QTRY_VERIFY(sourceDock->group(manager.model().groupForTab(moving)));
-        auto* bar = dock->group(group)->tabBar();
-        const auto& strip = bar->controller();
-        const auto viewport = strip.scrollViewport();
-        const QRect area(bar->mapToGlobal(QPointF(viewport.topLeft())).toPoint(), viewport.size());
+        const auto sourceGroup = manager.model().groupForTab(moving);
+        QTRY_VERIFY(dock && sourceDock && test::tabReady(dock->group(group), tabs[0])
+                    && test::tabReady(sourceDock->group(sourceGroup), moving));
+        auto* flow = test::tabFlow(dock->group(group));
+        QVERIFY(flow);
+        QTRY_VERIFY(flow->property("range").toDouble() > 200);
+        const auto viewRect = flow->property("view").toRectF();
+        const QRect area(flow->mapToGlobal(viewRect.topLeft()).toPoint(), viewRect.size().toSize());
+
         test::QuickPointer pointer(from);
-        pointer.press(from->mapToGlobal(tabPoint(sourceDock->group(manager.model().groupForTab(moving)), moving)));
+        const auto start = test::tabPoint(sourceDock->group(sourceGroup), moving);
+        pointer.press(start);
+        pointer.move(start + QPoint(0, 80));
+        QTRY_VERIFY(manager.model().groupForTab(moving) != sourceGroup);
         pointer.move(area.center());
-        QVERIFY(!dock->group(group)->insertionPreviewRectGlobal().isEmpty());
-        const int before = strip.scrollOffset();
+        QTRY_VERIFY(dock->group(group)->tabs()->guest().has_value());
+        const double before = flow->property("scroll").toDouble();
         pointer.wheel({}, {0, -120});
-        QTRY_VERIFY(strip.scrollOffset() > before);
-        const int wheeled = strip.scrollOffset();
+        QTRY_VERIFY(flow->property("scroll").toDouble() > before);
+        const double wheeled = flow->property("scroll").toDouble();
         pointer.move({area.right() - 6, area.center().y()});
-        QTRY_VERIFY(strip.scrollOffset() > wheeled + 20);
-        // The gap the tab would drop into stays shown in the scrolled view.
-        const auto gap = dock->group(group)->insertionPreviewRectGlobal();
-        QVERIFY(!gap.isEmpty());
-        QVERIFY(area.intersects(gap));
+        QTRY_VERIFY(flow->property("scroll").toDouble() > wheeled + 20);
         pointer.jump(target->frameGeometry().topRight() + QPoint(200, 100));
-        const int stopped = strip.scrollOffset();
+        QTRY_VERIFY(!dock->group(group)->tabs()->guest().has_value());
+        const double stopped = flow->property("scroll").toDouble();
         QTest::qWait(150);
-        QCOMPARE(strip.scrollOffset(), stopped);
+        QCOMPARE(flow->property("scroll").toDouble(), stopped);
         pointer.escape();
         QTRY_COMPARE(manager.model().group(manager.model().groupForTab(moving))->windowId, source);
         QVERIFY(manager.model().validate());
@@ -448,7 +393,7 @@ private slots:
     {
         WindowManager manager;
         auto appearance = manager.tabAppearance();
-        appearance.multiline = true; appearance.stickyMultiline = true; appearance.showNewTabButton = false;
+        appearance.multiline = true; appearance.showNewTabButton = false;
         QVERIFY(manager.setTabAppearance(appearance));
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -461,37 +406,32 @@ private slots:
         auto* quickWindow = workspace.window(window);
         QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
         auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
-        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 9);
+        QTRY_VERIFY(dock && test::tabReady(dock->group(group), tabs[0]) && test::tabReady(dock->group(group), tabs[6]));
         auto* view = dock->group(group);
-        auto* bar = view->tabBar();
-        const auto& strip = bar->controller();
-        QTRY_VERIFY(strip.tabRect(6).top() > strip.tabRect(0).bottom());
+        QTRY_VERIFY(test::tabPoint(view, tabs[6]).y() > test::tabPoint(view, tabs[0]).y() + 20);
         const auto pane = manager.model().tab(source)->activePane;
         QPointer<QQuickItem> page = workspace.content(pane);
         QVERIFY(page);
 
-        const auto start = tabPoint(view, source);
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, start);
-        moveHeld(quickWindow, start, start + QPoint(QGuiApplication::styleHints()->startDragDistance() + 3, 0));
+        test::QuickPointer pointer(quickWindow);
+        const auto start = test::tabPoint(view, source);
+        pointer.press(start);
+        pointer.move(start + QPoint(15, 0));
+        QCoreApplication::processEvents();
         QCOMPARE(manager.model().windows().size(), 1);
-        // Onto a later row: still this strip, the gap one row high there.
-        const auto later = strip.tabRect(6);
-        const auto destination = bar->mapToScene(QPointF(later.left() + 4, later.center().y())).toPoint();
-        moveHeld(quickWindow, start, destination);
+        // Onto a later row: still this bar, not torn off.
+        const auto destination = test::tabPoint(view, tabs[6]);
+        pointer.move(destination);
+        QCoreApplication::processEvents();
         QCOMPARE(manager.model().windows().size(), 1);
-        const auto gap = view->insertionPreviewRectGlobal();
-        QVERIFY(!gap.isEmpty());
-        QCOMPARE(gap.height(), strip.metrics().rowHeight);
-        QVERIFY(view->stripRectGlobal().contains(gap));
         // Past every row it tears off, with its page.
-        const auto bounds = view->stripRectGlobal();
-        const auto outside = quickWindow->mapFromGlobal(QPoint(bounds.center().x(), bounds.bottom() + 60));
-        moveHeld(quickWindow, destination, outside);
+        const auto bounds = view->barRectGlobal();
+        const QPoint outside(bounds.center().x(), bounds.bottom() + 60);
+        pointer.move(outside);
         QTRY_COMPARE(manager.model().windows().size(), 2);
         QCOMPARE(manager.model().tab(source)->activePane, pane);
         QCOMPARE(workspace.content(pane), page.data());
-        QTest::keyClick(quickWindow, Qt::Key_Escape);
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, outside);
+        pointer.escape();
         QTRY_COMPARE(manager.model().windows().size(), 1);
         QCOMPARE(manager.model().group(group)->tabs, tabs);
         QCOMPARE(workspace.content(pane), page.data());
@@ -514,12 +454,13 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
         auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto central = manager.model().groupForTab(moving);
-        QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 2 && dock->group(central));
+        QTRY_VERIFY(dock && dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 2
+                    && test::tabReady(dock->group(central), moving));
         const auto rail = [&] { return manager.model().autoHiddenTabs(window, Edge::Left); };
-        // A rail button's point a quarter along it, in window coordinates.
+        // A rail button's point a quarter along it, in global coordinates.
         const auto along = [&](TabId tab, qreal fraction) {
             for (auto* button : dock->rail(Edge::Left)->buttons()) if (button->tab() == tab)
-                return button->mapToScene(QPointF(button->width() / 2, button->height() * fraction)).toPoint();
+                return button->mapToGlobal(QPointF(button->width() / 2, button->height() * fraction)).toPoint();
             return QPoint();
         };
 
@@ -527,11 +468,14 @@ private slots:
         // between the two; the rail opens a gap while the tab is over it.
         // The torn-out window hides there and the tab shows under the
         // pointer as the checked rail button it will become.
-        auto from = tabPoint(dock->group(central), moving);
-        auto to = along(second, 0.25);
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, from);
-        moveHeld(quickWindow, from, to);
-        QVERIFY(!dock->railInsertionRectGlobal(Edge::Left).isEmpty());
+        test::QuickPointer pointer(quickWindow);
+        const auto from = test::tabPoint(dock->group(central), moving);
+        const auto to = along(second, 0.25);
+        pointer.press(from);
+        pointer.move(from + QPoint(0, 80));
+        QTRY_VERIFY(manager.model().groupForTab(moving) != central);
+        pointer.move(to);
+        QTRY_VERIFY(!dock->railInsertionRectGlobal(Edge::Left).isEmpty());
         const auto carrier = workspace.window(manager.model().group(manager.model().groupForTab(moving))->windowId);
         QVERIFY(carrier && carrier != quickWindow);
         QCOMPARE(carrier->opacity(), 0.0);
@@ -539,117 +483,15 @@ private slots:
             const auto buttons = dock->findChildren<quick::RailButtonItem*>();
             const auto found = std::find_if(buttons.cbegin(), buttons.cend(), [&](const quick::RailButtonItem* button) {
                 return button->tab() == moving && button->isVisible()
-                    && button->mapRectToScene(button->boundingRect()).contains(QPointF(to));
+                    && QRectF(button->mapToGlobal(QPointF()), button->size()).contains(QPointF(to));
             });
             return found == buttons.cend() ? nullptr : *found;
         };
         QVERIFY(carried() && carried()->isChecked());
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, to);
+        pointer.release(to);
         QTRY_COMPARE(rail(), (QVector<TabId>{first, moving, second}));
         QVERIFY(dock->railInsertionRectGlobal(Edge::Left).isEmpty());
         QVERIFY(!carried() || dock->rail(Edge::Left)->isAncestorOf(carried()));
-    }
-
-    // The tabs' and the sidebar's title limits each shape what a drag shows
-    // in their own place: the gap in the source strip, the gap a strip opens for the torn-out
-    // tab, and the gap and carried button on every rail. The tab keeps its
-    // title, group and content throughout; Escape restores the layout. The
-    // limits are then swapped and the same holds.
-    void eachTitleLimitShapesTheDragInItsOwnPlace()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        auto appearance = manager.tabAppearance();
-        appearance.showIcons = false; appearance.showSidebarIcons = false;
-        appearance.showNumbers = false; appearance.showSidebarNumbers = false;
-        appearance.clipTitles = true; appearance.maximumTitleWidth = 73;
-        appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 137;
-        QVERIFY(manager.setTabAppearance(appearance));
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Drag title limits"), QSize(900, 650)});
-        const QString title(25, QLatin1Char('W'));
-        const auto anchor = manager.addTab(window, named(title));
-        const auto anchorGroup = manager.model().groupForTab(anchor);
-        const QVector<Edge> edges{Edge::Left, Edge::Right, Edge::Top, Edge::Bottom};
-        QHash<Edge, TabId> sides;
-        for (const auto edge : edges) {
-            sides.insert(edge, manager.addTab(window, named(title), anchorGroup));
-            QVERIFY(manager.moveTabToEdge(sides[edge], edge));
-        }
-        const auto moving = manager.addTab(window, named(title), anchorGroup);
-        const auto pane = manager.model().tab(moving)->activePane;
-        QTRY_VERIFY(workspace.window(window));
-        auto* quickWindow = workspace.window(window);
-        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
-        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
-        QVERIFY(dock);
-        QTRY_VERIFY(dock->group(anchorGroup) && dock->rail(Edge::Bottom));
-        QTRY_VERIFY(workspace.content(pane));
-        const QPointer<QQuickItem> content = workspace.content(pane);
-        const auto vertical = [](Edge edge) { return edge == Edge::Left || edge == Edge::Right; };
-        const auto along = [&](Edge edge, QSize size) { return vertical(edge) ? size.height() : size.width(); };
-        const auto button = [&](Edge edge, TabId tab) -> quick::RailButtonItem* {
-            if (auto* rail = dock->rail(edge))
-                for (auto* found : rail->buttons()) if (found->tab() == tab) return found;
-            return nullptr;
-        };
-        const auto railLength = [&](Edge edge) { return along(edge, button(edge, sides[edge])->size().toSize()); };
-        const auto strip = [&]() -> const TabStripController& { return dock->group(anchorGroup)->tabBar()->controller(); };
-        const auto stripWidth = [&] { return strip().tabRect(strip().indexOf(anchor)).width(); };
-        const auto toGlobal = [&](QPoint scene) { return quickWindow->mapToGlobal(scene); };
-        test::QuickPointer pointer(quickWindow);
-        int previousStrip = 0, previousRail = 0;
-        for (int policy = 0; policy < 2; ++policy) {
-            if (policy) {
-                appearance.maximumTitleWidth = 137; appearance.maximumSidebarTitleWidth = 73;
-                QVERIFY(manager.setTabAppearance(appearance));
-                QTRY_VERIFY(stripWidth() > previousStrip);
-                QTRY_VERIFY(railLength(Edge::Left) < previousRail);
-            }
-            previousStrip = stripWidth(); previousRail = railLength(Edge::Left);
-            const auto before = manager.model().toJson();
-
-            // Lifted in its own strip: a gap as long as its label there.
-            const auto start = toGlobal(tabPoint(dock->group(anchorGroup), moving));
-            pointer.press(start);
-            pointer.move(start + QPoint(20, 0));
-            QCOMPARE(strip().dropPreviewRect().width(), previousStrip);
-            QCOMPARE(manager.model().toJson(), before);
-            QCOMPARE(workspace.content(pane), content.data());
-
-            // Torn out over the content, then over the strip: its gap takes
-            // the strip's limit.
-            pointer.move(dock->centralRectGlobal().center());
-            const auto carrier = manager.model().group(manager.model().groupForTab(moving))->windowId;
-            QVERIFY(carrier != window);
-            const auto bar = dock->group(anchorGroup)->tabBar();
-            pointer.move(toGlobal(bar->mapToScene(QPointF(bar->width() / 2, bar->height() / 2)).toPoint()));
-            QTRY_COMPARE(strip().dropPreviewRect().width(), previousStrip);
-
-            // Over each rail: the gap and the carried button take the
-            // sidebar's limit.
-            for (const auto edge : edges) {
-                const auto area = dock->edgeBarRects().value(edge);
-                QVERIFY(!area.isEmpty());
-                pointer.move(vertical(edge) ? QPoint(area.center().x(), area.top() + 8) : QPoint(area.left() + 8, area.center().y()));
-                QTRY_COMPARE(along(edge, dock->railInsertionRectGlobal(edge).size()), railLength(edge));
-                quick::RailButtonItem* carried = nullptr;
-                for (auto* found : dock->findChildren<quick::RailButtonItem*>())
-                    if (found->tab() == moving && found->isVisible()) carried = found;
-                QVERIFY(carried);
-                QCOMPARE(along(edge, carried->size().toSize()), railLength(edge));
-                QCOMPARE(carried->title(), title);
-                QCOMPARE(manager.model().group(manager.model().groupForTab(moving))->windowId, carrier);
-                QCOMPARE(manager.model().tab(moving)->title, title);
-                QCOMPARE(manager.model().tab(moving)->activePane, pane);
-                QCOMPARE(workspace.content(pane), content.data());
-            }
-            pointer.escape();
-            QTRY_VERIFY(!manager.model().window(carrier));
-            QCOMPARE(manager.model().toJson(), before);
-            QCOMPARE(workspace.content(pane), content.data());
-            QVERIFY(manager.model().validate().ok);
-        }
     }
 
     void aFolderTearsOutWithItsTabs()
@@ -670,56 +512,44 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(from));
         auto* dock = from->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto group = manager.model().groupForTab(kept);
-        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 3);
-        const auto header = [&](GroupId holder) {
-            auto* bar = dock->group(holder)->tabBar();
-            return bar->mapToScene(QPointF(bar->controller().folderHeaderRect(0).center())).toPoint();
-        };
+        QTRY_VERIFY(dock && test::tabReady(dock->group(group), folder));
         const auto windowOf = [&](TabId tab) { return manager.model().group(manager.model().groupForTab(tab))->windowId; };
-        const QRegularExpression outside(QStringLiteral("occurs outside target window"));
-        const auto moveFrom = [&](QPoint start, QPoint end) {
-            for (int step = 1; step <= 8; ++step)
-                if (!from->geometry().contains(from->mapToGlobal(start + (end - start) * step / 8)))
-                    QTest::ignoreMessage(QtWarningMsg, outside);
-            moveHeld(from, start, end);
-        };
+        test::QuickPointer pointer(from);
         const auto tearOut = [&](GroupId holder) {
-            const auto start = header(holder);
-            const auto end = from->mapFromGlobal(from->frameGeometry().topRight() + QPoint(300, 120));
-            QTest::mousePress(from, Qt::LeftButton, {}, start);
-            moveFrom(start, end);
+            const auto start = test::tabPoint(dock->group(holder), folder);
+            const auto end = from->frameGeometry().topRight() + QPoint(300, 120);
+            pointer.press(start);
+            pointer.move(end);
             return end;
         };
 
         // Out of the strip the folder moves whole into a new window; Escape
         // puts it back where it was.
-        auto end = tearOut(group);
+        tearOut(group);
+        QTRY_VERIFY(windowOf(first) != source);
         const auto created = windowOf(first);
-        QVERIFY(created != source);
         QCOMPARE(windowOf(second), created);
         QCOMPARE(manager.model().tab(first)->folder, folder);
         QCOMPARE(manager.model().group(group)->tabs, QVector<TabId>{kept});
-        QTest::keyClick(from, Qt::Key_Escape);
-        QTest::ignoreMessage(QtWarningMsg, outside);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, end);
+        pointer.escape();
         QTRY_COMPARE(manager.model().group(group)->tabs, (QVector<TabId>{kept, first, second}));
         QCOMPARE(manager.model().tab(second)->folder, folder);
         QTRY_VERIFY(!workspace.window(created));
 
         // On a guide it docks whole as its own group, still a folder.
-        QTRY_VERIFY(dock->group(group) && dock->group(group)->count() == 3);
-        end = tearOut(group);
+        QTRY_VERIFY(test::tabReady(dock->group(group), folder));
+        tearOut(group);
+        QTRY_VERIFY(windowOf(first) != source);
         const auto carrier = windowOf(first);
-        QVERIFY(carrier != source);
         DropQuery query;
         query.global = dock->groupContentRect(group).center();
         const auto guides = dropTargetAt(*dock, manager.model(), query).guides;
         const auto below = std::find_if(guides.cbegin(), guides.cend(),
             [](const DockGuide& guide) { return !guide.toEdge && guide.placement == Placement::Bottom; });
         QVERIFY(below != guides.cend());
-        const auto guide = from->mapFromGlobal(below->rect.center());
-        moveFrom(end, guide);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, guide);
+        const auto guide = below->rect.center();
+        pointer.move(guide);
+        pointer.release(guide);
         QTRY_COMPARE(windowOf(first), source);
         const auto docked = manager.model().groupForTab(first);
         QVERIFY(docked != group);
@@ -730,9 +560,10 @@ private slots:
         QTRY_VERIFY(!workspace.window(carrier));
 
         // Released outside, it stays in its window, still a folder.
-        end = tearOut(docked);
-        QTest::ignoreMessage(QtWarningMsg, outside);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, end);
+        QTRY_VERIFY(test::tabReady(dock->group(docked), folder));
+        const auto end = tearOut(docked);
+        QTRY_VERIFY(windowOf(first) != source);
+        pointer.release(end);
         QTest::qWait(50);
         const auto torn = windowOf(first);
         QVERIFY(torn != source);
@@ -745,22 +576,22 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(tornWindow));
         auto* tornDock = tornWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto holder = manager.model().groupForTab(first);
-        QTRY_VERIFY(tornDock->group(holder) && tornDock->group(holder)->count() == 2);
+        QTRY_VERIFY(tornDock && test::tabReady(tornDock->group(holder), folder));
         QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 1);
         auto* button = dock->rail(Edge::Left)->buttons().first();
-        const auto start = [&] {
-            auto* bar = tornDock->group(holder)->tabBar();
-            return bar->mapToScene(QPointF(bar->controller().folderHeaderRect(0).center())).toPoint();
-        }();
-        const auto onRail = button->mapToScene(QPointF(button->width() / 2, button->height() * 0.75)).toPoint();
-        // One move tears the folder out into a new window and the emptied
-        // one closes; later events go to the window under the pointer.
-        const auto tornOut = from->mapFromGlobal(tornWindow->mapToGlobal(start + QPoint(0, 150)));
-        QTest::mousePress(tornWindow, Qt::LeftButton, {}, start);
-        QTest::mouseMove(tornWindow, start + QPoint(0, 150));
-        QVERIFY(windowOf(first) != torn);
-        moveFrom(tornOut, onRail);
-        QTest::mouseRelease(from, Qt::LeftButton, {}, onRail);
+        const auto start = test::tabPoint(tornDock->group(holder), folder);
+        const auto onRail = button->mapToGlobal(QPointF(button->width() / 2, button->height() * 0.75)).toPoint();
+        // Tearing the folder out into a new window closes the emptied one;
+        // later events go through a surviving window to the drag filter.
+        const auto tornOut = start + QPoint(0, 150);
+        test::QuickPointer tornPointer(tornWindow);
+        tornPointer.press(start);
+        tornPointer.jump(start + QPoint(12, 0));
+        tornPointer.jump(tornOut);
+        QTRY_VERIFY(windowOf(first) != torn);
+        pointer.last = tornOut;
+        pointer.move(onRail);
+        pointer.release(onRail);
         QTRY_COMPARE(manager.model().autoHiddenTabs(source, Edge::Left), (QVector<TabId>{railed, first, second}));
         QVERIFY(!manager.model().folder(folder));
     }
@@ -784,9 +615,8 @@ private slots:
         auto* window = workspace.window(id);
         QVERIFY(QTest::qWaitForWindowExposed(window));
         auto* dock = window->contentItem()->findChild<quick::DockSurfaceItem*>();
-        QTRY_VERIFY(dock && dock->group(manager.model().groupForTab(tab)));
+        QTRY_VERIFY(dock && test::tabReady(dock->group(manager.model().groupForTab(tab)), tab));
         auto* group = dock->group(manager.model().groupForTab(tab));
-        // The group's shadow follows the window's focus.
         QTRY_VERIFY(window->isActive());
         const auto pane = manager.model().tab(tab)->activePane;
         QTRY_VERIFY(workspace.content(pane) && workspace.content(pane)->width() > 0);
@@ -798,8 +628,10 @@ private slots:
         QCOMPARE(taken.size(), page.size());
         QCOMPARE(taken.devicePixelRatio(), page.devicePixelRatio());
         workspace.content(pane)->setOpacity(0);
+        quick_settle::settle();
         QVERIFY(group->pagePicture().convertToFormat(QImage::Format_RGB32) != page);
-        group->setContentPreview(taken);
+        group->setPagePreview(taken);
+        quick_settle::settle();
         const auto shown = group->pagePicture().convertToFormat(QImage::Format_RGB32);
         int difference = 0;
         for (int y = 0; y < page.height(); ++y) for (int x = 0; x < page.width(); ++x) {
@@ -829,62 +661,47 @@ private slots:
         QTRY_COMPARE(carried->position(), beside);
         auto* targetDock = to->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto group = manager.model().groupForTab(other);
-        QTRY_VERIFY(targetDock->group(group));
+        QTRY_VERIFY(targetDock && test::tabReady(targetDock->group(group), other));
         auto* carriedDock = carried->contentItem()->findChild<quick::DockSurfaceItem*>();
-        QTRY_VERIFY(carriedDock->group(manager.model().groupForTab(second)));
-        const auto carriedContent = carriedDock->group(manager.model().groupForTab(second))->contentRect().size();
+        const auto carriedGroup = manager.model().groupForTab(second);
+        QTRY_VERIFY(carriedDock && test::tabReady(carriedDock->group(carriedGroup), second));
+        auto* chrome = carried->contentItem()->findChild<quick::WindowChromeItem*>();
+        QVERIFY(chrome && chrome->width() > 50);
+        const auto carriedContent = carriedDock->group(carriedGroup)->pageRectGlobal().size();
         const auto preview = [&] {
             const auto* picture = targetDock->group(group)->findChild<quick::PictureItem*>();
             return picture && picture->isVisible() ? picture->picture() : QImage{};
         };
 
-        // The title starts the drag once the pointer has moved; the window
-        // then follows it, here by events to the window under the pointer.
-        const QPoint title(carried->width() / 2, quick::WindowChromeItem::rowHeight() / 2);
-        const auto drop = tabPoint(targetDock->group(group), other) + QPoint(30, 0);
-        const QRegularExpression outside(QStringLiteral("occurs outside target window"));
+        // The drag room beside the title bar's tabs carries the whole window.
+        const auto drop = test::tabPoint(targetDock->group(group), other) + QPoint(30, 0);
+        test::QuickPointer targetPointer(to);
         const auto carry = [&] {
-            QTest::mousePress(carried, Qt::LeftButton, {}, title);
-            QTest::mouseMove(carried, title + QPoint(-30, 0));
-            const auto start = to->mapFromGlobal(carried->mapToGlobal(title));
-            for (int step = 1; step <= 8; ++step)
-                if (!to->geometry().contains(to->mapToGlobal(start + (drop - start) * step / 8)))
-                    QTest::ignoreMessage(QtWarningMsg, outside);
-            moveHeld(to, start, drop);
+            const auto title = chrome->mapToGlobal(QPointF(chrome->width() - 16, chrome->height() / 2)).toPoint();
+            test::QuickPointer carriedPointer(carried);
+            carriedPointer.press(title);
+            carriedPointer.move(title + QPoint(-30, 0));
+            targetPointer.last = title + QPoint(-30, 0);
+            targetPointer.move(drop);
         };
 
         // Escape puts the window back where it was.
         carry();
         QVERIFY(carried->position() != beside);
-        QVERIFY(!targetDock->group(group)->insertionPreviewRectGlobal().isEmpty());
-        // Over the strip the window hides and the strip paints its tabs at
-        // the pointer; the group shows the carried content's picture at its
-        // own size.
+        QTRY_VERIFY(targetDock->group(group)->tabs()->guest().has_value());
         QCOMPARE(carried->opacity(), 0.0);
-        QVERIFY(targetDock->group(group)->incomingRectGlobal().contains(to->mapToGlobal(drop)));
         QCOMPARE(preview().deviceIndependentSize().toSize(), carriedContent);
-        // The carried strip shows its tabs alone, without its controls.
-        const auto controlsShown = [&] {
-            QVector<bool> shown;
-            for (const char* name : {"NewTabButton", "NewTabTypeButton", "TabListButton"}) {
-                auto* control = carriedDock->group(manager.model().groupForTab(second))->findChild<quick::ButtonItem*>(QLatin1String(name));
-                shown << (control && control->isVisible());
-            }
-            return shown;
-        };
-        QCOMPARE(controlsShown(), (QVector<bool>{false, false, false}));
-        QTest::keyClick(to, Qt::Key_Escape);
-        QTest::mouseRelease(to, Qt::LeftButton, {}, drop);
+        targetPointer.escape();
         QCOMPARE(carried->position(), beside);
         QCOMPARE(carried->opacity(), 1.0);
-        QTRY_COMPARE(controlsShown(), (QVector<bool>{true, true, true}));
-        QVERIFY(targetDock->group(group)->incomingRectGlobal().isEmpty());
+        QVERIFY(!targetDock->group(group)->tabs()->guest().has_value());
         QVERIFY(preview().isNull());
         QCOMPARE(manager.model().group(group)->tabs, QVector<TabId>{other});
 
         // Dropped on the strip, all its tabs join it and the window closes.
         carry();
-        QTest::mouseRelease(to, Qt::LeftButton, {}, drop);
+        QTRY_VERIFY(targetDock->group(group)->tabs()->guest().has_value());
+        targetPointer.release(drop);
         QTRY_COMPARE(manager.model().group(group)->tabs, (QVector<TabId>{other, first, second}));
         QTRY_VERIFY(preview().isNull());
         QVERIFY(!manager.model().window(floating));

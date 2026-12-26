@@ -7,7 +7,25 @@
 #include <QPointer>
 
 namespace window_system {
-// Tab folder commands (tab strip design 12). Each acts on the folder named by
+QVector<QPair<QString, QString>> tabFolderIcons()
+{
+    static constexpr QPair<const char*, const char*> icons[] = {
+        {"", QT_TRANSLATE_NOOP("WindowSystem", "Dot")}, {"folder", QT_TRANSLATE_NOOP("WindowSystem", "Folder")},
+        {"star", QT_TRANSLATE_NOOP("WindowSystem", "Star")}, {"bookmark", QT_TRANSLATE_NOOP("WindowSystem", "Bookmark")},
+        {"terminal", QT_TRANSLATE_NOOP("WindowSystem", "Terminal")}, {"server", QT_TRANSLATE_NOOP("WindowSystem", "Server")},
+        {"computer", QT_TRANSLATE_NOOP("WindowSystem", "Computer")}, {"drive", QT_TRANSLATE_NOOP("WindowSystem", "Drive")},
+        {"network", QT_TRANSLATE_NOOP("WindowSystem", "Network")}, {"browser", QT_TRANSLATE_NOOP("WindowSystem", "Globe")},
+        {"file", QT_TRANSLATE_NOOP("WindowSystem", "Document")}, {"edit", QT_TRANSLATE_NOOP("WindowSystem", "Pencil")},
+        {"settings", QT_TRANSLATE_NOOP("WindowSystem", "Gear")}, {"search", QT_TRANSLATE_NOOP("WindowSystem", "Magnifier")},
+        {"key", QT_TRANSLATE_NOOP("WindowSystem", "Key")}, {"lock", QT_TRANSLATE_NOOP("WindowSystem", "Lock")},
+        {"eye", QT_TRANSLATE_NOOP("WindowSystem", "Eye")}, {"bell", QT_TRANSLATE_NOOP("WindowSystem", "Bell")}};
+    QVector<QPair<QString, QString>> result;
+    for (const auto& [icon, title] : icons)
+        result.append({QString::fromLatin1(icon), QCoreApplication::translate("WindowSystem", title)});
+    return result;
+}
+
+// Tab folder commands. Each acts on the folder named by
 // the "folder" argument, or else on the context tab's folder.
 void WindowManager::registerTabFolderCommands()
 {
@@ -89,6 +107,16 @@ void WindowManager::registerTabFolderCommands()
         }
         const auto color = c.args.value("color").toString();
         return changeFolder(c, [&](TabFolderRecord& folder) { folder.colorId = color; });
+    }, inFolder);
+    add("tabFolder.setIcon", QCoreApplication::translate("WindowSystem", "Set tab folder icon…"), [this, changeFolder](const CommandContext& c) {
+        if (!c.args.contains("icon")) {
+            CommandChoices choices;
+            for (const auto& [icon, title] : tabFolderIcons()) choices.append({{title}, {{"icon", icon}}});
+            offerChoices(c, "tabFolder.setIcon", choices);
+            return true;
+        }
+        const auto icon = c.args.value("icon").toString();
+        return changeFolder(c, [&](TabFolderRecord& folder) { folder.icon = icon; });
     }, inFolder);
     add("tabFolder.toggleCollapsed", QCoreApplication::translate("WindowSystem", "Collapse or expand tab folder"), [changeFolder](const CommandContext& c) {
         return changeFolder(c, [](TabFolderRecord& folder) { folder.collapsed = !folder.collapsed; });

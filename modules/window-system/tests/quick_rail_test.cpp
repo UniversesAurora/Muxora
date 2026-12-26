@@ -11,18 +11,19 @@
 #include "quick/peek_item.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
-#include "quick/tab_bar_item.hpp"
-#include "style/tab_label_geometry.hpp"
+#include "quick_tabs.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <window_system/interface_appearance.hpp>
 
+#include <QFontMetrics>
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QJsonObject>
 #include <QPointer>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include "support/test_main.hpp"
@@ -140,7 +141,6 @@ bool shown(const QQuickItem* item)
 
 Edge rowEdge() { QFETCH(int, edge); return Edge(edge); }
 int along(Edge edge, QSizeF size) { return int(edge == Edge::Left || edge == Edge::Right ? size.height() : size.width()); }
-int along(Edge edge, QPoint point) { return edge == Edge::Left || edge == Edge::Right ? point.y() : point.x(); }
 
 // The offset stays put for longer than the first auto-scroll step waits.
 void verifyStill(const RailItem& rail)
@@ -458,9 +458,10 @@ private slots:
 
     // A title shorter than the limit is not stretched to it; a zero limit
     // leaves the rail's thickness; a title too long for any item stops at
-    // the label limit, across no thicker than its text, still whole.
+    // Qt's item limit, across no thicker than its text, still whole.
     void titleLengthsStayWithinTheirLimits()
     {
+        constexpr int maximumItemExtent = 0x00ffffff;
         const int thickness = defaultTheme().metrics.edgeThickness;
         QCOMPARE(RailButtonItem::extent(QStringLiteral("i"), false, 0, thickness, true, 160),
                  RailButtonItem::extent(QStringLiteral("i"), false, 0, thickness, false, 160));
@@ -468,21 +469,21 @@ private slots:
 
         // Measure only: no window, so nothing is drawn at this length.
         const auto original = QGuiApplication::font();
+        const auto restoreFont = qScopeGuard([&] { QGuiApplication::setFont(original); });
         auto font = original; font.setPixelSize(1024);
         QGuiApplication::setFont(font);
         const QString title(24000, QLatin1Char('W'));
-        QVERIFY(qint64(QFontMetrics(font).horizontalAdvance(title)) > tabLabelMaximumExtent);
-        const int extent = RailButtonItem::extent(title, true, 123, thickness, false, 0);
+        QVERIFY(qint64(QFontMetrics(font).horizontalAdvance(title)) > maximumItemExtent);
+        const int extent = RailButtonItem::extent(title, false, 0, thickness, false, 0);
         for (const bool vertical : {false, true}) {
             RailButtonItem button(defaultTheme(), QUuid::createUuid(), title, vertical, thickness);
             const auto size = button.preferredSize();
-            QCOMPARE(vertical ? size.height() : size.width(), tabLabelMaximumExtent);
+            QCOMPARE(vertical ? size.height() : size.width(), extent);
+            QVERIFY(extent > thickness && extent <= maximumItemExtent);
             const int across = vertical ? size.width() : size.height();
             QVERIFY(across >= thickness); QVERIFY(across < 4 * 1024);
             QCOMPARE(button.title(), title);
         }
-        QGuiApplication::setFont(original);
-        QCOMPARE(extent, tabLabelMaximumExtent);
     }
 
     // The rail is rebuilt as the title limit changes; the tab at the
@@ -558,9 +559,10 @@ private slots:
         // The center strip shows the tab's own icon; its setting is the host's.
         const auto centerIcon = [&] {
             auto* group = w.dock()->group(w.manager.model().groupForTab(center));
-            return !group->tabBar()->controller().tabIcon(0).isNull();
+            auto* item = group ? test::tabItem(group, center) : nullptr;
+            return item && !item->property("symbol").toString().isEmpty();
         };
-        QVERIFY(centerIcon());
+        QTRY_VERIFY(centerIcon());
         QVERIFY(w.manager.setTabIconVisible(center, false));
         QTRY_VERIFY(!centerIcon()); QVERIFY(!w.manager.tabOptions(center).showIcon);
         QVERIFY(w.manager.setTabIconVisible(center, true));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A complete Quick workspace in use: the manager, QuickWorkspace, menus,
 // toolbars, status bar and tab surfaces, with plain host content.
-// Measures submission cadence and the GUI thread's shadow rasterization;
+// Measures submission cadence and step work on the GUI thread;
 // not display photons, GPU execution time or input latency.
 //
 // Every submission is one step of the scene, except where noted:
@@ -16,8 +16,8 @@
 //   two        two windows: one moves a divider, the other works like far
 //   carry      take a floating window into and out of a strip; reports how long
 //              the mouse move that enters the strip keeps the GUI thread
-#include "quick/tab_bar_item.hpp"
-#include "style/elevation.hpp"
+#include "../../glass-ui/src/items/tab_flow.hpp"
+#include "quick/group_item.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
@@ -70,6 +70,15 @@ bool write(const QJsonObject& report, const QString& path)
     return file.open(QIODevice::WriteOnly) && file.write(json) == json.size() && file.commit();
 }
 
+glass_ui::TabItem* findTabItem(QQuickItem* parent, int tabId)
+{
+    for (auto* child : parent->childItems()) {
+        if (auto* tab = qobject_cast<glass_ui::TabItem*>(child); tab && tab->tabId() == tabId) return tab;
+        if (auto* found = findTabItem(child, tabId)) return found;
+    }
+    return nullptr;
+}
+
 #ifdef Q_OS_WIN
 bool displayOn()
 {
@@ -119,14 +128,11 @@ int runCarry(QGuiApplication& app, WindowManager& manager, QuickWorkspace& works
         QCoreApplication::sendEvent(window, &event);
         return spent.nsecsElapsed() / 1.e6;
     };
-    const auto strip = manager.model().window(targetId)->activeGroup;
-    QRect bar;
-    for (auto* item : target->contentItem()->findChildren<QQuickItem*>())
-        if (item->inherits("window_system::quick::TabBarItem") && item->isVisible() && item->width() > item->height())
-            bar = QRect(item->mapToGlobal(QPointF()).toPoint(), item->size().toSize());
-    if (strip.isNull() || bar.isEmpty()) return 3;
-    const auto inside = QPoint(bar.center().x(), bar.center().y());
-    const auto outside = inside + QPoint(0, 300);
+    const auto* group = target->contentItem()->findChild<quick::GroupItem*>();
+    const QRect bar = group ? group->barRectGlobal() : QRect{};
+    if (!group || bar.isEmpty()) return 3;
+    const auto inside = bar.center();
+    const auto outside = inside + (bar.width() > bar.height() ? QPoint(0, 300) : QPoint(300, 0));
     QList<double> entries;
     const auto title = carried->mapToGlobal(QPoint(carried->width() / 2, 16));
     send(carried, QEvent::MouseButtonPress, title);
@@ -214,19 +220,34 @@ int main(int argc, char** argv)
         if (started.elapsed() > 10000) return 3;
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     }
+    auto* mainWindow = workspace.window(windowId);
+    quick::GroupItem* group = nullptr;
+    glass_ui::TabFlow* flow = nullptr;
+    glass_ui::TabItem* firstTab = nullptr;
+    while (!flow || !firstTab || !firstTab->isVisible()) {
+        group = mainWindow->contentItem()->findChild<quick::GroupItem*>();
+        flow = group ? group->findChild<glass_ui::TabFlow*>() : nullptr;
+        firstTab = flow ? findTabItem(flow, group->tabs()->number(first)) : nullptr;
+        if (flow && firstTab && firstTab->isVisible()) break;
+        if (started.elapsed() > 10000) return 3;
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    }
     // The first window paces the run; the other one updates on its own.
-    QVector<QQuickWindow*> windows{workspace.window(windowId)};
+    QVector<QQuickWindow*> windows{mainWindow};
     if (two) {
         windows.prepend(workspace.window(dividedId));
         const auto corner = windows.first()->screen()->availableGeometry().topLeft();
         windows.first()->setPosition(corner); windows.last()->setPosition(corner + QPoint(size.width(), 0));
     }
-    quick::TabBarItem* bar = nullptr;
-    if (scene == "rows") for (auto* item : windows.first()->contentItem()->findChildren<quick::TabBarItem*>())
-        if (item->controller().collapsible()) bar = item;
-    if (scene == "rows" && !bar) return 3;
+    QQuickItem* strip = nullptr;
+    if (scene == "rows") {
+        strip = group->findChild<QQuickItem*>(QStringLiteral("TabStrip"));
+        if (!strip || !strip->property("more").toBool()) return 3;
+    }
     // Pressed on the first tab once the strip is laid out.
     const bool dragging = scene == "drag", everyFrame = divided || dragging || scene.startsWith("resize");
+    const bool column = flow->arrangement() == glass_ui::TabFlow::Column;
+    const auto stepOffset = [column](int distance) { return column ? QPoint(0, distance) : QPoint(distance, 0); };
     QPoint pressed;
     const auto pointer = [&](QEvent::Type type, QPoint local) {
         QMouseEvent event(type, QPointF(local), QPointF(windows.first()->mapToGlobal(local)), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
@@ -234,10 +255,10 @@ int main(int argc, char** argv)
         QCoreApplication::sendEvent(windows.first(), &event);
     };
     if (dragging) {
-        for (auto* item : windows.first()->contentItem()->findChildren<quick::TabBarItem*>())
-            if (item->isVisible() && item->width() > item->height()) pressed = item->mapToScene(QPointF(60, item->height() / 2)).toPoint();
-        if (pressed.isNull()) return 3;
+        pressed = firstTab->mapToScene(QPointF(firstTab->width() / 2, firstTab->height() / 2)).toPoint();
         pointer(QEvent::MouseButtonPress, pressed);
+        pointer(QEvent::MouseMove, pressed + stepOffset(8));
+        if (!flow->dragging()) return 3;
     }
     const auto split = divided ? manager.model().window(dividedId)->central->id : QUuid{};
 
@@ -247,8 +268,6 @@ int main(int argc, char** argv)
     QMutex mutex;
     std::vector<Track> tracks(size_t(windows.size()));
     QList<double> steps;
-    ElevationRenderer shadowCache; // Shares the GUI thread's elevation cache.
-    ElevationCacheStats warm;
     bool warmed = false;
     for (qsizetype index = 0; index < windows.size(); ++index)
         QObject::connect(windows[index], &QQuickWindow::frameSwapped, windows[index], [&, index] {
@@ -267,7 +286,7 @@ int main(int argc, char** argv)
         {
             QMutexLocker lock(&mutex);
             complete = std::all_of(tracks.cbegin(), tracks.cend(), [&](const Track& track) { return track.swaps.size() >= count; });
-            if (tracks.front().seen >= warmUp && !warmed) { warm = shadowCache.cacheStats(); warmed = true; }
+            if (tracks.front().seen >= warmUp) warmed = true;
         }
         // quit() asks the windows to close first; the workspace hands closing to
         // the manager and refuses, which would cancel quitting.
@@ -281,9 +300,9 @@ int main(int argc, char** argv)
         if (turn || everyFrame) {
             QElapsedTimer spent; spent.start();
             if (divided) manager.execute(QStringLiteral("layout.setRatio"), {{"node", split}, {"ratio", 0.5 + 0.2 * std::sin(frame / 20.)}}, dividedId);
-            if (dragging) pointer(QEvent::MouseMove, pressed + QPoint(qRound(300 * (1 - std::cos(frame / 40.))), 0));
+            if (dragging) pointer(QEvent::MouseMove, pressed + stepOffset(qRound(300 * (1 - std::cos(frame / 40.)))));
             else if (scene.startsWith("resize")) windows.first()->resize(size - QSize(qRound(150 * (1 - std::cos(frame / 40.))), qRound(100 * (1 - std::cos(frame / 40.)))));
-            else if (turn && bar) bar->edit([&] { bar->controller().setExpanded(!bar->controller().expanded()); });
+            else if (turn && strip) strip->setProperty("open", !strip->property("open").toBool());
             else if (turn && scene != "divider") manager.activateTab(frame / 30 % 2 ? second : first);
             QCoreApplication::sendPostedEvents();
             if (warmed) steps.append(spent.nsecsElapsed() / 1.e6);
@@ -315,14 +334,12 @@ int main(int argc, char** argv)
         {"commit", parser.value("commit")}, {"qt", qVersion()}, {"complete", complete}, {"exitCode", result}, {"timedOut", failed},
         {"scene", scene}, {"placement", placement}, {"tabs", tabCount},
         {"scope", "WindowManager and QuickWorkspace with menus, toolbars, status bar and plain QQuickItem content; the scene's step runs every 30 submissions (a divider, a drag or a resize every submission) while every frame is requested"},
-        {"timing", "frameSwapped submission intervals, wall time of a step with its first queued work, and shadow image generation on the GUI thread; not compositor presentation, GPU execution or input latency"},
+        {"timing", "frameSwapped submission intervals and wall time of a step with its first queued work on the GUI thread; not compositor presentation, GPU execution or input latency"},
         {"refreshHz", refresh}, {"dpr", windows.first()->effectiveDevicePixelRatio()},
         {"logicalSize", QJsonArray{windows.first()->width(), windows.first()->height()}},
         {"submissionInterval", summary(tracks.front().swaps)}, {"overTwoRefreshCycles", overTwo(tracks.front())},
         {"shownFrames", shown}, {"missedRefreshes", missed(tracks.front(), shown)},
-        {"stepWork", summary(steps)},
-        {"warmGeneratedShadowImages", qint64(shadowCache.cacheStats().generatedImages - warm.generatedImages)},
-        {"warmShadowGenerationMs", (shadowCache.cacheStats().generationNs - warm.generationNs) / 1.e6}};
+        {"stepWork", summary(steps)}};
     if (two) {
         report.insert("otherSubmissionInterval", summary(tracks.back().swaps));
         report.insert("otherMissedRefreshes", missed(tracks.back(), tracks.back().swaps.size()));

@@ -147,6 +147,9 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                         {{leftPlace, left.placeId()}, {leftFolder, left.folder().encoded()}, {rightPlace, right.placeId()}, {rightFolder, right.folder().encoded()}}});
                 }}
 {
+    windows_.setContentSymbol(FilesPage::contentType, u"folder"_s);
+    windows_.setContentSymbol(ComparePage::contentType, u"compare"_s);
+    windows_.setContentSymbol(TransfersPage::contentType, u"transfers"_s);
     useSettings();
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &FilesSetup::useSettings);
     connect(&transfers_, &TransferQueue::changed, this, &FilesSetup::showProgress);

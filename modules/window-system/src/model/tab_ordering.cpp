@@ -109,7 +109,7 @@ OperationResult LayoutModel::sortTabs(GroupId groupId, TabSortOrder sorting)
         };
         std::stable_sort(tabs.begin(), tabs.begin() + group.stickyTabs, order);
         // A tab folder sorts inside, then moves as one item, ranked by its
-        // first tab (tab strip design 12).
+        // first tab.
         QVector<QVector<TabId>> items;
         for (auto index = group.stickyTabs; index < tabs.size(); ++index) {
             const auto folder = model.tabs_[tabs.at(index)].folder;

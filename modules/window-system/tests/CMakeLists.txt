@@ -41,32 +41,23 @@ function(window_system_add_suite suite label)
     endif()
 endfunction()
 
-foreach(suite IN ITEMS frame-motion tab-position-motion label-presence tab-label-geometry tab-reorder
-        tab-pointer-controller tab-hover-controller tab-keyboard-controller tab-wheel-controller tab-drag-geometry)
-    window_system_add_suite(${suite} model LINK WindowSystemPresentation)
-endforeach()
-foreach(suite IN ITEMS layout-model tab-ordering-model tab-folder-model movement-model tab-viewport-reflow)
+foreach(suite IN ITEMS layout-model tab-ordering-model tab-folder-model movement-model)
     window_system_add_suite(${suite} model LINK WindowSystem::Model)
 endforeach()
 window_system_add_suite(toolbar-layout model LINK WindowSystemPresentation)
 window_system_add_suite(dock-guides-geometry model LINK WindowSystem::Model)
 window_system_add_suite(quick-path model LINK WindowSystemSurfaces
     SOURCES ../src/quick/path_geometry.cpp)
-# The surface geometry, renderer and shared raster resources link only to
-# Qt Gui, just as the Quick adapter prepares GUI-thread resources.
-foreach(suite IN ITEMS surface-elevation tab-carrier-presentation tab-label-store tab-strip-arrangement)
-    window_system_add_suite(${suite} widget LINK WindowSystemSurfaces)
-endforeach()
 
-foreach(suite IN ITEMS quick-tab-bar-input quick-strip-resources quick-rail quick-tab-bars quick-tab-viewport
-        quick-sticky-tabs quick-tab-strip quick-strip-drag quick-drag-presentation quick-drag-drops
+window_system_add_suite(tab-model model LINK WindowSystemQuick)
+
+foreach(suite IN ITEMS quick-rail quick-drag-drops
         quick-workspace quick-workspace-content quick-workspace-lifecycle quick-toolbar
         quick-settings quick-dialogs quick-accessibility quick-menu-bar quick-group)
     window_system_add_suite(${suite} desktop LINK WindowSystemQuick)
 endforeach()
 # These read back what was drawn.
-foreach(suite IN ITEMS quick-text-resources quick-label-resources quick-carrier-resources quick-foreground-resources
-        quick-rendering quick-workspace-drag quick-popup-menu)
+foreach(suite IN ITEMS quick-workspace-drag quick-popup-menu)
     window_system_add_suite(${suite} render LINK WindowSystemQuick)
 endforeach()
 window_system_add_suite(visibility-profile widget)
@@ -131,9 +122,9 @@ endif()
 add_dependencies(window-system-desktop-tests window-system-overlay-fixture)
 
 # Layers follow docs/testing.md. These suites create no visible window.
-set(window_system_model_suites pinned-layout pinned-positions tab-layout)
-set(window_system_widget_suites menu-descriptions sticky-tab-strip tab-strip-motion mixed-tab-rows tab-appearance edge-tab-label input-method-scope
-    tab-label-presentation tab-presentation-source external-presentation)
+set(window_system_model_suites pinned-layout pinned-positions)
+set(window_system_widget_suites menu-descriptions tab-appearance edge-tab-label input-method-scope
+    external-presentation)
 
 foreach(label model widget)
     foreach(suite IN LISTS window_system_${label}_suites)

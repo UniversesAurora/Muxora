@@ -45,8 +45,8 @@ CommandStripHostItem::~CommandStripHostItem()
 void CommandStripHostItem::watchStrip(CommandStripItem* strip)
 {
     strip->dragStarted = [this, strip](QPoint global, QPoint offset) { beginDrag(strip->property("stripId").toString(), global, offset); };
-    connect(strip, &QQuickItem::implicitWidthChanged, this, &CommandStripHostItem::requestLayout);
-    connect(strip, &QQuickItem::implicitHeightChanged, this, &CommandStripHostItem::requestLayout);
+    connect(strip, &QQuickItem::implicitWidthChanged, this, &QQuickItem::polish);
+    connect(strip, &QQuickItem::implicitHeightChanged, this, &QQuickItem::polish);
 }
 
 void CommandStripHostItem::setContent(QString id, QString title, QQuickItem* content, StripConstraints constraints,
@@ -80,13 +80,6 @@ void CommandStripHostItem::setContent(QString id, QString title, QQuickItem* con
     }
     strips_.insert(id, strip); contents_.append({std::move(id), content, constraints, sizing, std::move(items), options});
     watchStrip(strip);
-}
-
-void CommandStripHostItem::requestLayout()
-{
-    if (layoutPending_) return;
-    layoutPending_ = true;
-    QMetaObject::invokeMethod(this, [this] { layoutPending_ = false; relayout(); }, Qt::QueuedConnection);
 }
 
 void CommandStripHostItem::sync(const QVector<CommandToolbarDescription>& descriptions, const QJsonObject& saved, const Theme& theme, bool hideOptionsWhenLocked)
@@ -695,23 +688,33 @@ void CommandStripHostItem::geometryChange(const QRectF& now, const QRectF& previ
     if (now.size() != previous.size()) relayout();
 }
 
+void CommandStripHostItem::setLineHeight(const QString& id, int height)
+{
+    if (auto* strip = strips_.value(id).data()) strip->setOverflowing(true);
+    if (std::exchange(lineHeights_[id], height) != height) polish();
+}
+
 void CommandStripHostItem::relayout()
 {
     if (arranging_) return;
     const QScopedValueRollback guard(arranging_, true);
     QVarLengthArray<StripAreaRowInput, 8> inputs;
+    QVarLengthArray<int, 8> lines;
     minimumWidth_ = 0;
     for (int row = 0; row < layout_.rows.size(); ++row) {
-        int height = 0, count = 0, minimum = 0;
+        int height = 0, line = 0, count = 0, minimum = 0;
         for (const auto& id : layout_.rows.at(row)) {
             const auto preference = layout_.strips.value(id);
             if (!preference.visible) continue;
             const auto* strip = strips_.value(id).data();
-            height = std::max(height, qCeil(strip->implicitHeight())); ++count;
+            const int wanted = qCeil(strip->implicitHeight());
+            height = std::max(height, wanted); ++count;
+            line = std::max(line, std::min(wanted, lineHeights_.value(id, wanted)));
             minimum += strip->minimumWidth();
         }
         minimumWidth_ = std::max(minimumWidth_, minimum + std::max(0, count - 1) * uiPixels(stripSpacing));
         inputs.append({layout_.areas.at(row), height, count > 0});
+        lines.append(line);
     }
     auto areas = layoutStripAreas({inputs.constData(), size_t(inputs.size())});
     rowRects_ = QVector<QRectF>(layout_.rows.size());
@@ -739,7 +742,7 @@ void CommandStripHostItem::relayout()
             auto* strip = strips_.value(visible.at(index)).data();
             strip->setParentItem(parent);
             strip->setPosition({qreal(bounds.positions.at(index)), qreal(y)});
-            strip->setSize({qreal(bounds.widths.at(index)), qreal(height)});
+            strip->setSize({qreal(bounds.widths.at(index)), qreal(lineHeights_.contains(visible.at(index)) ? height : lines.at(row))});
         }
     }
 }

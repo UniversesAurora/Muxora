@@ -3,17 +3,17 @@
 // rows, keyboard cascades, outside capture, screen edge, owner destruction.
 #include "quick/popup_menu.hpp"
 #include <window_system/localization.hpp>
-#include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/peek_item.hpp"
+#include "quick/qml_scene_component.hpp"
 #include "quick/rail_item.hpp"
 #include "quick/rail_button_item.hpp"
-#include "quick/tab_bar_item.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "native_input.hpp"
 #include "platform/keyboard_cues.hpp"
 #include "quick_menu_test_support.hpp"
+#include "quick_tabs.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <window_system/interface_appearance.hpp>
@@ -53,13 +53,29 @@ protected:
     void mousePressEvent(QMouseEvent* event) override { ++presses; event->accept(); }
     void keyPressEvent(QKeyEvent*) override { ++keys; }
 };
+QQuickItem* groupControl(QQuickWindow* view, const quick::GroupItem* group, const QString& name)
+{
+    if (!group) return nullptr;
+    if (view) quick::arrangeItems(view->contentItem());
+    for (auto* root : {static_cast<QQuickItem*>(const_cast<quick::GroupItem*>(group)), group->titlePlace()})
+        if (auto* found = root ? namedItem(root, name) : nullptr) return found;
+    return nullptr;
+}
+void makeStripCrowded(WindowManager& manager)
+{
+    auto appearance = manager.tabAppearance();
+    appearance.minimumTabWidth = 360;
+    manager.setTabAppearance(appearance);
+}
 // Opens the tab list of `tab`'s group.
 QQuickWindow* openTabList(const WindowManager& manager, QuickWorkspace& workspace, WindowId window, TabId tab)
 {
     auto* view = workspace.window(window);
     auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
-    auto* button = dock->group(manager.model().groupForTab(tab))->findChild<quick::ButtonItem*>("TabListButton");
-    if (!button) return nullptr;
+    auto* group = dock ? dock->group(manager.model().groupForTab(tab)) : nullptr;
+    QQuickItem* button = nullptr;
+    if (!QTest::qWaitFor([&] { return (button = groupControl(view, group, QStringLiteral("TabListButton"))) && button->isVisible() && button->width() > 0; }))
+        return nullptr;
     QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
     if (!QTest::qWaitFor([&] { return popup(view); }) || !QTest::qWaitForWindowExposed(popup(view))) return nullptr;
     return popup(view);
@@ -459,11 +475,10 @@ private slots:
             QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier,
                 button->mapToScene(button->boundingRect().center()).toPoint());
         } else {
-            auto* group = dock->group(manager.model().groupForTab(target)); QVERIFY(group);
-            auto* bar = group->tabBar();
-            const auto point = bar->controller().tabRect(bar->controller().indexOf(target)).center();
-            QContextMenuEvent event(QContextMenuEvent::Mouse, bar->mapToScene(point).toPoint(), bar->mapToGlobal(point).toPoint());
-            QCoreApplication::sendEvent(view, &event);
+            quick::GroupItem* group = nullptr;
+            QTRY_VERIFY((group = dock->group(manager.model().groupForTab(target))));
+            QTRY_VERIFY([&] { quick::arrangeItems(view->contentItem()); auto* item = test::tabItem(group, target); return item && item->isVisible() && item->opacity() == 1.0; }());
+            QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, view->mapFromGlobal(test::tabPoint(group, target)));
         }
         QTRY_VERIFY(popup(view));
         QCOMPARE(manager.context().tab, source == 2 ? target : first);
@@ -518,22 +533,17 @@ private slots:
     {
         QFETCH(QString, operation);
         WindowManager manager;
+        makeStripCrowded(manager);
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("List"), QSize(480, 300)});
         const auto first = manager.addTab(window, {QStringLiteral("First")});
         const auto target = manager.addTab(window, {QStringLiteral("Target & title")});
         QVERIFY(manager.activateTab(first));
         QTRY_VERIFY(workspace.window(window));
         auto* view = workspace.window(window); QVERIFY(view);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
-        auto* group = dock->group(manager.model().groupForTab(target)); QVERIFY(group);
-        auto* button = group->findChild<quick::ButtonItem*>("TabListButton"); QVERIFY(button);
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier,
-            button->mapToScene(button->boundingRect().center()).toPoint());
-        QTRY_VERIFY(popup(view));
-        auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
+        auto* menu = openTabList(manager, workspace, window, target); QVERIFY(menu);
         auto* row = namedItem(menu->contentItem(), target.toString(QUuid::WithoutBraces)); QVERIFY(row);
         QVERIFY(manager.reorderTab(target, false));
         if (!operation.isEmpty()) {
@@ -565,7 +575,14 @@ private slots:
         auto* view = workspace.window(window);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
         auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
-        QTRY_VERIFY(dock->group(manager.model().groupForTab(tabs[0]))->tabBar()->controller().scrollOffset() > 0);
+        quick::GroupItem* group = nullptr;
+        QTRY_VERIFY((group = dock->group(manager.model().groupForTab(tabs[0]))));
+        QTRY_VERIFY([&] {
+            auto* strip = groupControl(view, group, QStringLiteral("TabStrip"));
+            auto* bar = strip ? strip->property("bar").value<QQuickItem*>() : nullptr;
+            auto* flow = bar ? bar->property("flow").value<QQuickItem*>() : nullptr;
+            return flow && flow->property("range").toDouble() > 0;
+        }());
         auto* menu = openTabList(manager, workspace, window, tabs[0]); QVERIFY(menu);
         qreal previous = -1;
         for (const auto tab : tabs) {
@@ -597,9 +614,10 @@ private slots:
     void tabListUnsticksWithoutActivatingOrClosing()
     {
         WindowManager manager;
+        makeStripCrowded(manager);
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Unstick"), QSize(480, 300)});
         const auto moving = manager.addTab(window, {QStringLiteral("First")});
         const auto other = manager.addTab(window, {QStringLiteral("Second")});
         const auto plain = manager.addTab(window, {QStringLiteral("Third")});
@@ -652,9 +670,10 @@ private slots:
     void tabListUnstickKeepsItsTargetWhenTheListCloses()
     {
         WindowManager manager;
+        makeStripCrowded(manager);
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Close race"), QSize(480, 300)});
         QVector<TabId> tabs;
         for (int index = 0; index < 5; ++index) tabs << manager.addTab(window, {QStringLiteral("Entry %1").arg(index)});
         QVERIFY(manager.setTabSticky(tabs[0], true)); QVERIFY(manager.setTabSticky(tabs[1], true));
@@ -679,17 +698,20 @@ private slots:
     void tabListButtonTogglesItsList()
     {
         WindowManager manager;
+        makeStripCrowded(manager);
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Toggle"), QSize(480, 300)});
         const auto tab = manager.addTab(window, {QStringLiteral("One")});
+        manager.addTab(window, {QStringLiteral("Two")});
         QTRY_VERIFY(workspace.window(window));
         auto* view = workspace.window(window);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
         auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
         quick::GroupItem* group = nullptr;
         QTRY_VERIFY((group = dock->group(manager.model().groupForTab(tab))));
-        auto* button = group->findChild<quick::ButtonItem*>("TabListButton"); QVERIFY(button);
+        QQuickItem* button = nullptr;
+        QTRY_VERIFY((button = groupControl(view, group, QStringLiteral("TabListButton"))) && button->isVisible() && button->width() > 0);
         const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
         native_input::mouse(view, point, true);
         QTRY_VERIFY(popup(view));
@@ -709,9 +731,10 @@ private slots:
     void tabListMarksTheActiveTabWithoutChangingSelection()
     {
         WindowManager manager;
+        makeStripCrowded(manager);
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Active mark"), QSize(480, 300)});
         QVector<TabId> tabs;
         for (int index = 0; index < 3; ++index) tabs << manager.addTab(window, {QStringLiteral("Entry %1").arg(index)});
         QVERIFY(manager.setTabColor(tabs[1], QStringLiteral("red")));
@@ -719,12 +742,8 @@ private slots:
         QTRY_VERIFY(workspace.window(window));
         auto* view = workspace.window(window);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
-        auto* button = dock->group(manager.model().groupForTab(tabs[0]))->findChild<quick::ButtonItem*>("TabListButton");
-        QVERIFY(button);
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
-        QTRY_VERIFY(popup(view));
-        auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
+        auto* menu = openTabList(manager, workspace, window, tabs[0]);
+        QVERIFY(menu);
         const auto marks = [&] {
             QVector<bool> checked;
             for (const auto tab : tabs) {
@@ -837,11 +856,11 @@ private slots:
         auto* view = workspace->window(window);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
         auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
-        auto* bar = dock->group(manager.model().groupForTab(tab))->tabBar();
+        quick::GroupItem* group = nullptr;
+        QTRY_VERIFY((group = dock->group(manager.model().groupForTab(tab))));
+        QTRY_VERIFY([&] { quick::arrangeItems(view->contentItem()); auto* item = test::tabItem(group, tab); return item && item->isVisible() && item->opacity() == 1.0; }());
         QVERIFY(manager.commands().add(std::move(command)));
-        const auto point = bar->controller().tabRect(0).center();
-        QContextMenuEvent event(QContextMenuEvent::Mouse, point, bar->mapToGlobal(point).toPoint());
-        QCoreApplication::sendEvent(bar, &event);
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, view->mapFromGlobal(test::tabPoint(group, tab)));
         QVERIFY(!workspace);
         QVERIFY(manager.model().tab(tab));
     }
@@ -955,9 +974,11 @@ private slots:
         auto* view = workspace.window(window);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
         auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>(); QVERIFY(dock);
-        auto* group = dock->group(targetGroup); QVERIFY(group);
-        auto* button = group->findChild<quick::ButtonItem*>("NewTabTypeButton"); QVERIFY(button);
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+        quick::GroupItem* group = nullptr;
+        QTRY_VERIFY((group = dock->group(targetGroup)));
+        QQuickItem* button = nullptr;
+        QTRY_VERIFY((button = groupControl(view, group, QStringLiteral("NewTabButton"))) && button->isVisible());
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
         QTRY_VERIFY(popup(view));
         auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
         auto* create = namedItem(menu->contentItem(), QStringLiteral("test.create")); QVERIFY(create);

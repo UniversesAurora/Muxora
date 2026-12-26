@@ -381,6 +381,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
                  std::move(userDirectory), setting("defaultProfile"_L1).toString(),
                  setting("profileOrder"_L1).toVariant().toStringList()})
 {
+    windows_.setContentSymbol(contentType, u"terminal"_s);
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
     terminal_core::setImageDecoder(terminal_view::decodeImage);
     offerColorSchemes();

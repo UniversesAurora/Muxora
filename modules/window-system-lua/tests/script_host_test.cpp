@@ -339,22 +339,34 @@ void ScriptHostTest::foldersApiFollowsTheModel() {
     QVERIFY2(reply.ok, qPrintable(reply.error));
     const QUuid folder(reply.values[0].toString()); QVERIFY(manager.model().folder(folder));
     QCOMPARE(manager.model().folderTabs(folder), (QVector<TabId>{a, c}));
-    reply = run(host, QString("local list = muxora.folders.list('%1'); return #list, list[1].name, list[1].color, #list[1].tabs").arg(id(group)));
+    reply = run(host, QString("local list = muxora.folders.list('%1'); return #list, list[1].name, list[1].color, list[1].icon, #list[1].tabs").arg(id(group)));
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QCOMPARE(reply.values[0].toInt(), 1); QCOMPARE(reply.values[1].toString(), QStringLiteral("Work"));
-    QCOMPARE(reply.values[2].toString(), QStringLiteral("blue")); QCOMPARE(reply.values[3].toInt(), 2);
-    reply = run(host, QString("return muxora.folders.rename('%1','Logs'), muxora.folders.collapse('%1', true), muxora.folders.add_tab('%1','%2')")
+    QCOMPARE(reply.values[2].toString(), QStringLiteral("blue")); QVERIFY(reply.values[3].toString().isEmpty());
+    QCOMPARE(reply.values[4].toInt(), 2);
+    reply = run(host, QString("return muxora.folders.rename('%1','Logs'), muxora.folders.icon('%1','star'), muxora.folders.collapse('%1', true), muxora.folders.add_tab('%1','%2')")
         .arg(id(folder), id(b)));
     QVERIFY2(reply.ok, qPrintable(reply.error));
-    QVERIFY(reply.values[0].toBool() && reply.values[1].toBool() && reply.values[2].toBool());
-    QCOMPARE(manager.model().folder(folder)->name, QStringLiteral("Logs")); QVERIFY(manager.model().folder(folder)->collapsed);
+    QVERIFY(reply.values[0].toBool() && reply.values[1].toBool() && reply.values[2].toBool() && reply.values[3].toBool());
+    QCOMPARE(manager.model().folder(folder)->name, QStringLiteral("Logs"));
+    QCOMPARE(manager.model().folder(folder)->icon, QStringLiteral("star"));
+    QVERIFY(manager.model().folder(folder)->collapsed);
     QCOMPARE(manager.model().folderTabs(folder).size(), 3);
-    reply = run(host, QString("return muxora.tabs.list('%1')[1].folder").arg(id(group)));
-    QVERIFY2(reply.ok, qPrintable(reply.error)); QCOMPARE(reply.values[0].toString(), id(folder));
-    // Unknown colors and folders are refused; nothing changes.
-    reply = run(host, QString("return muxora.folders.color('%1','no-such-color')").arg(id(folder)));
-    QVERIFY2(reply.ok, qPrintable(reply.error)); QVERIFY(!reply.values[0].toBool());
+    reply = run(host, QString("return muxora.folders.list('%1')[1].icon, muxora.tabs.list('%1')[1].folder").arg(id(group)));
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QCOMPARE(reply.values[0].toString(), QStringLiteral("star"));
+    QCOMPARE(reply.values[1].toString(), id(folder));
+    // Unknown colors, icons and folders are refused; nothing changes.
+    reply = run(host, QString("return muxora.folders.color('%1','no-such-color'), muxora.folders.icon('%1','no-such-icon')").arg(id(folder)));
+    QVERIFY2(reply.ok, qPrintable(reply.error));
+    QVERIFY(!reply.values[0].toBool() && !reply.values[1].toBool());
+    QCOMPARE(manager.model().folder(folder)->icon, QStringLiteral("star"));
+    reply = run(host, QString("return muxora.folders.icon('%1')").arg(id(folder)));
+    QVERIFY2(reply.ok, qPrintable(reply.error)); QVERIFY(reply.values[0].toBool());
+    QVERIFY(manager.model().folder(folder)->icon.isEmpty());
     reply = run(host, QString("return muxora.folders.rename('%1','x')").arg(id(QUuid::createUuid())));
+    QVERIFY(!reply.ok);
+    reply = run(host, QString("return muxora.folders.icon('%1','star')").arg(id(QUuid::createUuid())));
     QVERIFY(!reply.ok);
     reply = run(host, QString("return muxora.folders.ungroup('%1')").arg(id(folder)));
     QVERIFY2(reply.ok, qPrintable(reply.error)); QVERIFY(reply.values[0].toBool()); QVERIFY(!manager.model().folder(folder));
@@ -1263,15 +1275,13 @@ void ScriptHostTest::settingsRejectWrongValuesAndChangeNothing() {
         end
       end
       check({
-        {'tabs.clipTitles',{true,false},{'true',1}},
         {'tabs.clipSidebarTitles',{true,false},{'true',1}},
-        {'tabs.maximumTitleWidth',{0,1000000,137},{-1,1000001,160.5,'160',false,math.huge,0/0}},
         {'tabs.maximumSidebarTitleWidth',{0,1000000,113},{-1,1000001,160.5,'160',false,math.huge,0/0}},
+        {'tabs.minimumTabWidth',{40,400,150},{39,401,120.5,'120',false,math.huge,0/0}},
+        {'tabs.maximumStickyTabWidth',{40,400,260},{39,401,200.5,'200',false,math.huge,0/0}},
         {'tabs.rowExpansion',{'overlay','push'},{'unfold',1}},
-        {'tabs.verticalTabWidth',{67,480,201},{66,481,'201'}},
-        {'tabs.stickySizing',{'normal','compact','shrink'},{'tiny','Compact',1,true}},
+        {'tabs.verticalTabWidth',{210,400,280},{209,401,240.5,'280'}},
         {'tabs.stickyTabsOnSeparateRow',{true},{'false',0}},
-        {'tabs.shrinkStickyTitleWidth',{120},{-1,1000001,'120',true}},
         {'tabs.preventStickyClose',{'keyboard','mouse','never','keyboardAndMouse'},{'keyboard_and_mouse','always',false}},
         {'window.inputMethodScope',{'application','window','floatingWindow','tabGroup','tab','pane'},{'bad','Tab',false,4,{}}},
         {'window.captionButtonOrder',{'windows','macos'},{'mac',1}},
@@ -1281,15 +1291,13 @@ void ScriptHostTest::settingsRejectWrongValuesAndChangeNothing() {
       assert(not pcall(muxora.settings.update, {['no.such.setting']=true}))
 
       check({
-        {'clip_tab_titles',{true,false},{'true',1}},
         {'clip_sidebar_titles',{true,false},{'true',1}},
-        {'maximum_tab_title_width',{0,1000000,137},{-1,1000001,160.5,'160',false,math.huge,0/0}},
         {'maximum_sidebar_title_width',{0,1000000,113},{-1,1000001,160.5,'160',false,math.huge,0/0}},
+        {'minimum_tab_width',{40,400,150},{39,401,120.5,'120',false,math.huge,0/0}},
+        {'maximum_sticky_tab_width',{40,400,260},{39,401,200.5,'200',false,math.huge,0/0}},
         {'row_expansion',{'overlay','push'},{'unfold',1}},
-        {'vertical_tab_width',{67,480,201},{66,481,'201'}},
-        {'sticky_tab_sizing',{'normal','compact','shrink'},{'tiny','Compact',1,true}},
+        {'vertical_tab_width',{210,400,280},{209,401,240.5,'280'}},
         {'sticky_tabs_on_separate_row',{true},{'false',0}},
-        {'shrink_sticky_title_width',{120},{-1,1000001,'120',true}},
         {'prevent_sticky_close',{'keyboard','mouse','never','keyboard_and_mouse'},{'keyboardAndMouse','always',false}},
       }, muxora.tabs.appearance, muxora.tabs.set_appearance, 'multiline', false)
 
@@ -1298,9 +1306,10 @@ void ScriptHostTest::settingsRejectWrongValuesAndChangeNothing() {
       assert(muxora.tabs.set_appearance(muxora.tabs.appearance()))
     )");
     QVERIFY2(reply.ok, qPrintable(reply.error));
-    QCOMPARE(manager.tabAppearance().maximumTitleWidth, 137);
+    QCOMPARE(manager.tabAppearance().minimumTabWidth, 150);
+    QCOMPARE(manager.tabAppearance().maximumStickyTabWidth, 260);
+    QCOMPARE(manager.tabAppearance().verticalTabWidth, 280);
     QCOMPARE(manager.tabAppearance().maximumSidebarTitleWidth, 113);
-    QCOMPARE(manager.tabAppearance().stickySizing, StickyTabSizing::Shrink);
     QCOMPARE(manager.behavior().inputMethodScope, InputMethodScope::Pane);
     QCOMPARE(manager.behavior().captionButtonOrder, CaptionButtonOrder::MacOS);
     QVERIFY(manager.commandsToSkipContent().contains(QStringLiteral("user.extra")));

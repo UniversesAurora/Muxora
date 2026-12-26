@@ -294,7 +294,9 @@ void CaptionStripTest::titleKeepsItsMinimumFullNameAndDoubleClick()
     QVERIFY(content);
     auto* chrome = f.chrome(); QVERIFY(chrome);
     const auto doubleClick = [&] {
-        QTest::mouseDClick(f.view, Qt::LeftButton, Qt::NoModifier, chrome->mapToScene(chrome->boundingRect().center()).toPoint());
+        // Beside the tabs, which take most of the title bar.
+        QTest::mouseDClick(f.view, Qt::LeftButton, Qt::NoModifier,
+                           chrome->mapToScene(QPointF(chrome->width() - 16, chrome->height() / 2)).toPoint());
     };
     doubleClick(); QTRY_VERIFY(f.maximized());
     doubleClick(); QTRY_VERIFY(!f.maximized());

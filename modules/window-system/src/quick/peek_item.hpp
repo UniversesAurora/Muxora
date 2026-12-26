@@ -16,7 +16,7 @@ namespace window_system::quick {
 
 class ButtonItem;
 class PathItem;
-class TabLabelTextItem;
+class TextItem;
 
 // The panel an auto-hide tab opens over its window: an accent frame, a title row with pin and close actions, and
 // the tab's page below it. The page stays owned by the dock surface. Thin
@@ -56,7 +56,7 @@ private:
     Theme theme_;
     PathItem* surface_;
     PathItem* frame_;
-    TabLabelTextItem* title_;
+    TextItem* title_;
     ButtonItem* pin_;
     ButtonItem* close_;
     QPointer<QQuickItem> page_;

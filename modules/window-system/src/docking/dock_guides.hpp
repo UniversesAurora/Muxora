@@ -206,14 +206,14 @@ inline QVector<DockGuide> dockGuides(QRect bounds, QRect group, bool splitGroup 
     if (available.isEmpty()) return guides;
     auto obstacles = edgeStrips.values();
     for (const auto& strip : strips) obstacles.append(strip.rect);
-    const int cell = uiPixels(28);
+    const int cell = uiPixels(28), step = cell + uiPixels(4);
     for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom}) {
         QPoint outer, inward;
         switch (edge) {
-        case Edge::Left: outer = {available.left() + 6, available.center().y() - cell / 2}; inward = {cell, 0}; break;
-        case Edge::Right: outer = {available.right() - cell - 5, available.center().y() - cell / 2}; inward = {-cell, 0}; break;
-        case Edge::Top: outer = {available.center().x() - cell / 2, available.top() + 6}; inward = {0, cell}; break;
-        case Edge::Bottom: outer = {available.center().x() - cell / 2, available.bottom() - cell - 5}; inward = {0, -cell}; break;
+        case Edge::Left: outer = {available.left() + 6, available.center().y() - cell / 2}; inward = {step, 0}; break;
+        case Edge::Right: outer = {available.right() - cell - 5, available.center().y() - cell / 2}; inward = {-step, 0}; break;
+        case Edge::Top: outer = {available.center().x() - cell / 2, available.top() + 6}; inward = {0, step}; break;
+        case Edge::Bottom: outer = {available.center().x() - cell / 2, available.bottom() - cell - 5}; inward = {0, -step}; break;
         }
         const QRect initial = QRect(outer, QSize(cell, cell)).united(QRect(outer + inward, QSize(cell, cell)));
         const auto placed = placeEdgeGuidePair(initial, available, obstacles, edge == Edge::Left || edge == Edge::Right);

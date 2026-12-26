@@ -118,7 +118,7 @@ public:
             }
         } else if (name_ == QStringLiteral("sticky") || name_ == QStringLiteral("sticky-vertical")) {
             // Kept at the front: a bar with an arrow pointing to it. It is
-            // not the pin of pinned sidebars (tab strip design 5).
+            // not the pin of pinned sidebars.
             painter->save();
             if (name_ == QStringLiteral("sticky-vertical")) { painter->translate(8, 8); painter->rotate(90); painter->translate(-8, -8); }
             painter->drawLine(QPointF(3.5, 3), QPointF(3.5, 13));
@@ -242,11 +242,9 @@ Theme darkTheme()
     theme.mutedText = QColor(0x9a, 0x9a, 0x9f);
     theme.border = QColor(0x3e, 0x3f, 0x45);
     theme.accent = QColor(0x0a, 0x84, 0xff);
-    theme.accentHover = QColor(0x40, 0x9c, 0xff);
     theme.accentSoft = QColor(0x17, 0x37, 0x5d);
     theme.buttonHover = QColor(0x39, 0x3a, 0x40);
     theme.activeTab = QColor(0x3d, 0x3e, 0x44);
-    theme.inactiveTab = QColor(0x2e, 0x2f, 0x34);
     theme.edgeTabBackground = QColor(0x34, 0x35, 0x3a);
     theme.edgeTabHover = QColor(0x45, 0x46, 0x4c);
     theme.edgeTabText = QColor(0xe6, 0xe6, 0xe7);
@@ -256,7 +254,6 @@ Theme darkTheme()
     theme.selectionText = QColor(0xff, 0xff, 0xff);
     theme.focus = QColor(0x3b, 0x9b, 0xff);
     theme.danger = QColor(0xff, 0x42, 0x45);
-    theme.surfaceEdge = QColor::fromRgbF(1, 1, 1, 0.1f);
     return theme;
 }
 

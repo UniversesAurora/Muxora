@@ -72,6 +72,7 @@ private slots:
         QCOMPARE(shape(s.model, s.group), expected);
         QCOMPARE(s.model.folder(id)->name, QString("work"));
         QCOMPARE(s.model.folder(id)->colorId, QString("blue"));
+        QVERIFY(s.model.folder(id)->icon.isEmpty());
         QCOMPARE(s.model.groupForFolder(id), s.group);
     }
     void creatingRejectsWhatCannotBeAFolder()
@@ -157,11 +158,16 @@ private slots:
         const auto id = QUuid::createUuid();
         QVERIFY(s.model.createFolder(pick(s, "a"), id));
         auto record = *s.model.folder(id);
-        record.name = "n"; record.colorId = "red"; record.collapsed = true;
+        record.name = "n"; record.colorId = "red"; record.icon = "star"; record.collapsed = true;
         QVERIFY(s.model.updateFolder(record));
         QCOMPARE(*s.model.folder(id), record);
+        const auto committed = record;
         record.name = QString(257, 'x');
         QVERIFY(!s.model.updateFolder(record));
+        record = committed;
+        record.icon = QString(65, 'x');
+        QVERIFY(!s.model.updateFolder(record));
+        QCOMPARE(*s.model.folder(id), committed);
         record.id = QUuid::createUuid();
         QVERIFY(!s.model.updateFolder({record.id}));
         QCOMPARE(shape(s.model, s.group), QString("[a]b"));
@@ -201,14 +207,14 @@ private slots:
         auto s = strip(3);
         const auto id = QUuid::createUuid();
         QVERIFY(s.model.createFolder(pick(s, "ab"), id, "work", "green"));
-        QVERIFY(s.model.updateFolder({id, "work", "green", true}));
+        QVERIFY(s.model.updateFolder({id, "work", "green", "folder", true}));
         const auto other = s.model.createWindow();
         const auto x = s.model.addTab(other, "x");
         const auto target = s.model.groupForTab(x);
         QVERIFY(s.model.moveFolderToGroup(id, target, 0));
         QCOMPARE(shape(s.model, target), QString("[ab]x"));
         QCOMPARE(shape(s.model, s.group), QString("c"));
-        QCOMPARE(*s.model.folder(id), (TabFolderRecord{id, "work", "green", true}));
+        QCOMPARE(*s.model.folder(id), (TabFolderRecord{id, "work", "green", "folder", true}));
         QVERIFY(s.model.group(s.group)->folders.isEmpty());
         // Moving every tab of a group ends that group; the folder moves on.
         auto lone = strip(1);
@@ -226,6 +232,7 @@ private slots:
         const auto detached = s.model.groupForFolder(id);
         QCOMPARE(s.model.group(detached)->windowId, window);
         QCOMPARE(shape(s.model, detached), QString("[ab]"));
+        QCOMPARE(s.model.folder(id)->icon, QString("folder"));
         QVERIFY(s.model.validate());
     }
     void wholeWindowsAndMergedGroupsKeepTheirFolders()
@@ -294,7 +301,7 @@ private slots:
         auto s = strip(4);
         const auto id = QUuid::createUuid();
         QVERIFY(s.model.createFolder(pick(s, "bc"), id, "name", "purple"));
-        QVERIFY(s.model.updateFolder({id, "name", "purple", true}));
+        QVERIFY(s.model.updateFolder({id, "name", "purple", "terminal", true}));
         LayoutModel restored;
         QVERIFY(restored.fromJson(s.model.toJson()));
         QCOMPARE(*restored.folder(id), *s.model.folder(id));
@@ -308,6 +315,8 @@ private slots:
         QTest::newRow("sticky tab in a folder") << "sticky";
         QTest::newRow("folder without tabs") << "empty";
         QTest::newRow("folder field of the wrong type") << "type";
+        QTest::newRow("folder icon of the wrong type") << "iconType";
+        QTest::newRow("folder icon too long") << "iconLength";
     }
     void persistenceRejectsBrokenFolders()
     {
@@ -335,12 +344,20 @@ private slots:
         if (damage == "sticky") group.insert("stickyTabs", 2);
         if (damage == "empty") {
             auto folders = group.value("folders").toArray();
-            folders.append(QJsonObject{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)}, {"name", ""}, {"colorId", ""}, {"collapsed", false}});
+            folders.append(QJsonObject{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)}, {"name", ""}, {"colorId", ""}, {"icon", ""}, {"collapsed", false}});
             group.insert("folders", folders);
         }
         if (damage == "type") {
             auto folders = group.value("folders").toArray(); auto folder = folders.at(0).toObject();
             folder.insert("collapsed", "yes"); folders.replace(0, folder); group.insert("folders", folders);
+        }
+        if (damage == "iconType") {
+            auto folders = group.value("folders").toArray(); auto folder = folders.at(0).toObject();
+            folder.insert("icon", 123); folders.replace(0, folder); group.insert("folders", folders);
+        }
+        if (damage == "iconLength") {
+            auto folders = group.value("folders").toArray(); auto folder = folders.at(0).toObject();
+            folder.insert("icon", QString(65, 'x')); folders.replace(0, folder); group.insert("folders", folders);
         }
         groups.replace(0, group);
         json.insert("groups", groups); json.insert("tabs", tabs);

@@ -10,18 +10,16 @@ namespace window_system::quick {
 
 class PathItem;
 class TabIconItem;
-class TabLabelTextItem;
+class TextItem;
 
 // A compact tool button:
 // transparent at rest; hover fill with an accent border on hover; the
-// selection fill with an accent border while pressed or checked. A split
-// part instead has a raised fill and rounds only its outer side, without a
-// border, and its owner emphasizes both parts together. A caption button is
-// flat, as the window's minimize, maximize and close buttons.
+// selection fill with an accent border while pressed or checked. A caption
+// button is flat, as the window's minimize, maximize and close buttons.
 class ButtonItem final : public QQuickItem {
     Q_OBJECT
 public:
-    enum class Shape { Tool, SplitStart, SplitEnd, Caption };
+    enum class Shape { Tool, Caption };
 
     explicit ButtonItem(const Theme& theme, QQuickItem* parent = nullptr);
     void setTheme(const Theme& theme);
@@ -33,13 +31,9 @@ public:
     // A caption button that closes: hover and press use the danger fill.
     void setDestructive(bool destructive);
     void setText(const QString& text, const QFont& font);
-    // Keep the icon at a fixed distance from one edge while text appears.
-    void setIconRail(std::optional<int> inset, Qt::Edge edge = Qt::LeftEdge);
     void setCheckable(bool checkable);
     void setChecked(bool checked);
     [[nodiscard]] bool isChecked() const { return checked_; }
-    void setDown(bool down);
-    void setEmphasized(bool emphasized);
     [[nodiscard]] bool hovered() const { return hovered_; }
     [[nodiscard]] const QString& toolTip() const { return toolTip_; }
     void setToolTip(QString tip);
@@ -52,7 +46,6 @@ public:
 
 signals:
     void clicked();
-    void contextMenuRequested(QPoint global);
     void hoveredChanged(bool hovered);
 
 protected:
@@ -78,20 +71,16 @@ private:
     PathItem* fill_;
     PathItem* border_;
     TabIconItem* icon_;
-    TabLabelTextItem* text_;
+    TextItem* text_;
     QIcon iconSource_;
     QIcon activeIcon_;
     QString label_;
     QFont font_;
     QString toolTip_;
-    std::optional<int> iconRail_;
-    Qt::Edge iconEdge_ = Qt::LeftEdge;
     bool checkable_ = false;
     bool checked_ = false;
     bool hovered_ = false;
     bool pressed_ = false;
-    bool down_ = false;
-    bool emphasized_ = false;
     bool destructive_ = false;
     int iconExtent_ = 14;
     bool keyboardPressed_ = false;

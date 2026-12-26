@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QVariantMap>
+
 class QQmlComponent;
 class QQmlEngine;
 class QQuickItem;
@@ -9,12 +11,15 @@ namespace window_system { struct Theme; }
 
 namespace window_system::quick {
 
-enum class SceneComponent { Mask, PathStroke, Menu, MenuRow, MenuSeparator, MenuBar, ToolTip, CommandPanel, SettingsPage, Dialog, ShortcutsPage, Accessibility, DialogShade, Count };
+enum class SceneComponent { PathStroke, Menu, MenuRow, MenuSeparator, MenuBar, ToolTip, CommandPanel, SettingsPage, Dialog, ShortcutsPage, Accessibility, DialogShade, TabGroup, DockGuides, Count };
 
 // Retained components and menus share one GUI-thread engine. Components and the
 // engine are owned by the application; created items belong to their callers.
 [[nodiscard]] QQmlEngine& sceneEngine();
 [[nodiscard]] QQmlComponent& sceneComponent(SceneComponent kind);
+
+// An item that belongs to the one it lies in and is created with these values.
+[[nodiscard]] QQuickItem* createSceneItem(SceneComponent kind, QQuickItem& parent, const QVariantMap& values);
 
 // Gives the controls of GlassUi the colors of the theme, and the font, text
 // size and zoom of the interface.

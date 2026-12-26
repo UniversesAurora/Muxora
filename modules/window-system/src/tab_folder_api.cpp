@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "window_manager_p.hpp"
+#include "commands/tab_presentation_commands.hpp"
+#include <algorithm>
 #include <QPointer>
 
 namespace window_system {
@@ -14,6 +16,7 @@ bool WindowManager::removeTabFromFolder(TabId tab) { return applyResult(d->model
 bool WindowManager::updateTabFolder(const TabFolderRecord& folder)
 {
     if (!folder.colorId.isEmpty() && !tabColorPreset(folder.colorId)) return false;
+    if (std::ranges::none_of(tabFolderIcons(), [&](const auto& icon) { return icon.first == folder.icon; })) return false;
     auto changed = folder; changed.name = changed.name.trimmed();
     return applyResult(d->model.updateFolder(changed));
 }

@@ -13,8 +13,8 @@ Theme scaledInterfaceTheme(const Theme& theme)
 {
     auto resolved = theme;
     auto& m = resolved.metrics;
-    for (auto* value : {&m.controlHeight, &m.headerHeight, &m.statusHeight,
-         &m.edgeThickness, &m.paneHeaderHeight, &m.splitterWidth, &m.cornerRadius,
+    for (auto* value : {&m.headerHeight, &m.statusHeight,
+         &m.edgeThickness, &m.splitterWidth, &m.cornerRadius,
          &m.padding, &m.spacing, &m.iconSize, &m.groupSplitterWidth}) *value = uiPixels(*value);
     // Font size is independent of interface zoom. Rails must fit the current
     // interface font, and their geometry must agree with the dock surface's insets.
