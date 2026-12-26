@@ -15,10 +15,15 @@ TabItem {
     readonly property real buttonSize: (column ? 20 : 16) * GlassTheme.unit
     readonly property real symbolSize: (column ? 16 : 13) * GlassTheme.unit
     readonly property real gap: (column ? 10 : 5) * GlassTheme.unit
-    // Only the pinned ones that show their title have a button without the
-    // pointer: it is what tells them apart.
-    readonly property bool unpins: amongPinned && !compact && !column
     readonly property bool closes: !amongPinned && !compact && !leaving
+    readonly property bool unpins: amongPinned && !compact && !column
+    // A pin says so where nothing else tells a pinned tab from the others.
+    readonly property bool marked: unpins && !bar.pinnedApart
+    readonly property bool shaded: amongPinned && (column ? !bar.stacked : compact)
+    // In a line the button takes the place of the symbol, so that nothing is
+    // kept free for it and the tab stays even. At the side the pointer is on
+    // the symbols as the bar unfolds, where a click must not close anything.
+    readonly property bool swaps: !column && symbol !== "" && !marked
     // Rows begin at the left, all other tabs have their content in the middle.
     readonly property bool listed: column && (!amongPinned || bar.stacked)
     readonly property real centered: column && !bar.stacked ? pinnedness.value : column ? 0 : 1
@@ -29,25 +34,29 @@ TabItem {
     Accessible.selected: current
     Accessible.onPressAction: bar.flow.choose(tab)
 
-    // Room for the button is kept always: the title would jump otherwise as
-    // the pointer comes.
+    // Where the button has a place of its own, that is kept always: the title
+    // would jump otherwise as the pointer comes.
+    readonly property real before: column || symbol !== "" || marked ? sideRoom : buttonRoom
+    readonly property real after: listed && !amongPinned ? 2 * gap + buttonSize : column ? sideRoom : before
+    readonly property real sideRoom: (column ? 10 : 8) * GlassTheme.unit
     readonly property real buttonRoom: 25 * GlassTheme.unit
-    readonly property real before: column ? gap : buttonRoom
-    readonly property real after: listed && !amongPinned ? 2 * gap + buttonSize : 8 * GlassTheme.unit
+    readonly property real markRoom: marked ? buttonSize + gap : 0
+    readonly property real symbolRoom: symbol !== "" ? symbolSize + gap : 0
 
     // For the width that the tab is about to have: the text is not cut anew
     // on the way there. Where it will not be seen, it fades as it is.
     function measure() {
-        if (compact || restWidth < 60 * GlassTheme.unit) return
-        roomy = symbol !== "" && (column || restWidth >= 90 * GlassTheme.unit)
-        titleRoom = Math.max(0, restWidth - before - after - (roomy ? symbolSize + gap : 0))
+        const wide = listed ? restWidth + bar.restWidth - bar.width : restWidth
+        if (compact || wide < 60 * GlassTheme.unit) return
+        titleRoom = Math.max(0, wide - before - after - markRoom - symbolRoom)
     }
-    property bool roomy: symbol !== "" // for the symbol beside the title
     property real titleRoom: 0
     onRestWidthChanged: measure()
     onCompactChanged: measure()
     onBeforeChanged: measure()
     onAfterChanged: measure()
+    onMarkRoomChanged: measure()
+    onSymbolRoomChanged: measure()
 
     SpringValue {
         id: pinnedness
@@ -56,12 +65,18 @@ TabItem {
         response: 0.344
         tolerance: 0.002
     }
-    // A pinned tab always lies on something.
+    SpringValue {
+        id: shade
+        target: tab.shaded ? 1 : 0
+        enabled: !GlassTheme.reduceMotion
+        response: 0.344
+        tolerance: 0.002
+    }
     RoundRect {
         anchors.fill: parent
         radius: height / 2
         color: GlassTheme.ink(GlassTheme.dark ? 0.07 : 0.05)
-        opacity: pinnedness.value
+        opacity: shade.value
         visible: opacity > 0 && !tab.current
     }
     RoundRect {
@@ -85,34 +100,32 @@ TabItem {
 
     Item {
         id: content
-        readonly property real groupWidth: symbolSpace.visible ? symbolSpace.width + (label.visible ? label.width : -tab.gap) : label.width
+        readonly property real alone: tab.markRoom + (tab.symbol !== "" ? tab.symbolSize : 0)
+        readonly property real groupWidth: tab.markRoom + tab.symbolRoom + label.width
         // Where the symbol alone is, it is in the middle as well.
         readonly property real atSide: Math.min(tab.gap, (tab.width - tab.symbolSize) / 2)
-        readonly property real inMiddle: Math.max((tab.width - shown) / 2, tab.before * label.opacity)
         // The title gives its room away as it fades.
-        readonly property real shown: symbolSpace.visible ? tab.symbolSize + (groupWidth - tab.symbolSize) * label.opacity : groupWidth
+        readonly property real shown: alone + (groupWidth - alone) * label.opacity
+        readonly property real inMiddle: Math.max((tab.width - shown) / 2, tab.before * label.opacity)
+        readonly property real start: atSide + (inMiddle - atSide) * tab.centered
         width: tab.width
         height: tab.height
         clip: tab.width < groupWidth + 2 * tab.gap
-        opacity: tab.compact ? 1 : Math.max(0, Math.min(1, tab.width / (16 * GlassTheme.unit) - 1.5))
-        Item {
+        opacity: tab.compact || tab.column ? 1 : Math.max(0, Math.min(1, tab.width / (16 * GlassTheme.unit) - 1.5))
+        Symbol {
             id: symbolSpace
-            // Where there is little room, the title has more use for it.
-            readonly property bool shown: tab.symbol !== "" && (tab.compact || tab.roomy)
-            x: content.atSide + (content.inMiddle - content.atSide) * tab.centered
-            width: shown ? tab.symbolSize + tab.gap : 0
-            height: parent.height
-            visible: shown
-            Symbol {
-                y: (parent.height - height) / 2
-                size: tab.symbolSize
-                name: tab.symbol
-                color: label.color
-            }
+            x: content.start + tab.markRoom
+            y: (tab.height - height) / 2
+            size: tab.symbolSize
+            name: tab.symbol
+            color: label.color
+            visible: tab.symbol !== "" && opacity > 0
+            opacity: tab.swaps ? 1 - action.opacity : 1
+            scale: 0.7 + 0.3 * opacity
         }
         Text {
             id: label
-            x: symbolSpace.x + symbolSpace.width
+            x: content.start + tab.markRoom + tab.symbolRoom
             height: parent.height
             width: Math.min(Math.ceil(implicitWidth), tab.titleRoom)
             verticalAlignment: Text.AlignVCenter
@@ -132,10 +145,13 @@ TabItem {
 
     Loader {
         id: action
-        active: (tab.closes && (tab.hovered || opacity > 0) && tab.restWidth > 60 * GlassTheme.unit) || tab.unpins
-        opacity: tab.unpins || (tab.hovered && tab.closes) ? 1 : 0
+        readonly property bool wanted: tab.marked || (tab.hovered && (tab.closes || tab.unpins))
+        active: (wanted || opacity > 0) && tab.restWidth > 60 * GlassTheme.unit
+        opacity: wanted ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 160 } }
-        x: tab.column ? tab.width - width - 8 * GlassTheme.unit : 5 * GlassTheme.unit
+        x: tab.column ? tab.width - width - 8 * GlassTheme.unit
+            : tab.marked ? content.start
+            : tab.swaps ? content.start + (tab.symbolSize - width) / 2 : 5 * GlassTheme.unit
         y: (tab.height - height) / 2
         sourceComponent: T.AbstractButton {
             id: button

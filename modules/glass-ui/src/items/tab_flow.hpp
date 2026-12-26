@@ -83,7 +83,7 @@ public:
     bool stacked() const { return shape_.stacked; }
     void setStacked(bool stacked) { reshape(shape_.stacked, stacked); }
     bool slim() const { return shape_.slim; }
-    void setSlim(bool slim) { reshape(shape_.slim, slim); }
+    void setSlim(bool slim);
     double unit() const { return shape_.unit; }
     void setUnit(double unit) { reshape(shape_.unit, unit); }
     double leastWidth() const { return shape_.leastWidth; }
@@ -166,6 +166,7 @@ private:
     void place(Tab& tab, const TabPlace& place, bool glides);
     void placeTroughs(const TabLayout& next, bool glides);
     QRectF onPixels(const QRectF& rect) const;
+    QRectF inColumn(QRectF rect) const;
     void movePill();
     void tellStates();
     void showNow();

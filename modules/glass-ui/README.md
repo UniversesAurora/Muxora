@@ -40,7 +40,7 @@ Glass {                      // 玻璃放在它外面、上面
 | 选择 | `CheckBox`、`RadioButton`、`Switch`、`SegmentedControl`、`ComboBox` |
 | 数值和进度 | `Slider`、`SpinBox`、`NumberField`、`ProgressBar`、`BusyIndicator` |
 | 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
-| 标签 | `TabBar` |
+| 标签 | `TabBar`、`TabSheet`（竖在一侧的面板，收起后鼠标移上去会展开） |
 | 列表和布局 | `Table` 和 `TableColumn`、`ItemDelegate`、`ScrollBar`、`ScrollEdge`、`Card` 和 `CardRow`、`RoundRect` |
 | 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、从圆按钮里展开的 `DropMenu` 和它的 `DropMenuItem`、`DropSubmenu`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
 

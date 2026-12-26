@@ -18,8 +18,9 @@ namespace glass_ui {
 namespace {
 
 constexpr double kLiftedGrowth = 0.05;
-// How far from the bar NSTabBar lets go of a tab that is dragged.
-constexpr double kDetachDistance = 76;
+// How far from the bar a dragged tab comes off, as in Chrome. NSTabBar keeps it
+// for 76, but what is beside the bar are places to drop it at here.
+constexpr double kDetachDistance = 15;
 constexpr double kScrollZone = 24; // at the ends, during a drag
 constexpr double kScrollSpeed = 700;
 constexpr double kSettled = 0.05;
@@ -220,6 +221,15 @@ void TabFlow::setPill(QQuickItem* pill)
 
 // Places
 
+void TabFlow::setSlim(bool slim)
+{
+    if (shape_.slim == slim)
+        return;
+    shape_.slim = slim;
+    polish(); // The tabs go with the edge of the bar, which gets narrow or wide now.
+    emit shapeChanged();
+}
+
 void TabFlow::disturb()
 {
     glides_ = true;
@@ -288,7 +298,7 @@ void TabFlow::arrange()
     // Tabs keep to the edge of the bar while only its size changes.
     bool glides = glides_ || shown != laidOut_;
     for (int i = 0; !glides && i < next.count(); ++i)
-        glides = shown[i]->line != next.places[i].line || shown[i]->compact != next.places[i].compact;
+        glides = shown[i]->line != next.places[i].line || (!column && shown[i]->compact != next.places[i].compact);
     glides = glides && ready_ && !still_;
     glides_ = false;
 
@@ -458,6 +468,16 @@ void TabFlow::step(double seconds)
     showNow();
 }
 
+// The width of a column changes in its own time, while tabs may be on their way
+// between tiles and lines: they stay whole and within it.
+QRectF TabFlow::inColumn(QRectF rect) const
+{
+    const QRectF& area = layout_.area;
+    rect.setWidth(std::clamp(rect.width(), std::min(rect.height(), area.width()), area.width()));
+    rect.moveLeft(std::clamp(rect.left(), area.left(), area.right() - rect.width()));
+    return rect;
+}
+
 void TabFlow::showNow()
 {
     const bool column = shape_.arrangement == TabArrangement::Column;
@@ -484,11 +504,11 @@ void TabFlow::showNow()
         if (!tab.placed)
             continue;
         const double z = tab.leaving ? -4 : tab.motion.appearing() ? (&tab == chosen ? -2 : -3) : &tab == lifted_ ? 5 : &tab == chosen ? 2 : 0;
-        show(tab.item, tab, tab.motion.rect(), z);
+        show(tab.item, tab, column && &tab != lifted_ ? inColumn(tab.motion.rect()) : tab.motion.rect(), z);
     }
     if (pill_) {
         if (chosen && chosen->placed) {
-            const QRectF at = chosen->motion.rect();
+            const QRectF at = column && chosen != lifted_ ? inColumn(chosen->motion.rect()) : chosen->motion.rect();
             const QRectF shift = pillShift_.now();
             // On its way to another tab it goes below the text of all.
             const double z = shift.isNull() && shift.topLeft().isNull() ? chosen->item->z() - 0.5 : -1;

@@ -86,6 +86,7 @@ set(controls
     src/controls/SymbolTile.qml
     src/controls/TabBar.qml
     src/controls/TabFace.qml
+    src/controls/TabSheet.qml
     src/controls/Table.qml
     src/controls/TableCell.qml
     src/controls/TableColumn.qml

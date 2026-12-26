@@ -60,7 +60,7 @@ Item {
             borderWidth: 1
             borderColor: GlassTheme.ink(0.08)
             Text {
-                x: root.between(0, (root.folded ? 52 : root.sideWidth) + 16, aside.value) + 14
+                x: root.between(0, sheet.takenWidth + 16, aside.value) + 14
                 y: 12
                 font.family: "Cascadia Mono"
                 font.pixelSize: 13
@@ -168,44 +168,18 @@ Item {
         y: bar.y + bar.openTrough.bottom - 28
     }
 
-    // At the side: a sheet of glass. Folded up it only has the symbols, and
-    // comes out over the terminal while the pointer is in it.
-    Glass {
+    TabSheet {
         id: sheet
-        readonly property bool unfolded: root.folded && unfolds.shown
         visible: aside.value > 0.001
         x: 8 - (1 - aside.value) * (width + 24)
         y: root.barHeight + 8
-        width: sheetWidth.value
         height: parent.height - y - 8
         backdrop: scenery
-        material: GlassMaterial.Sidebar
-        radius: 26
-        dark: GlassTheme.dark
-        opaqueness: GlassTheme.opaqueness
-
-        SpringValue {
-            id: sheetWidth
-            target: root.folded && !sheet.unfolded ? 52 : root.sideWidth
-            enabled: !edge.pressed && !GlassTheme.reduceMotion
-            response: 0.344
-        }
-        HoverHandler { id: inSheet }
-        Timer {
-            id: unfolds
-            property bool shown: false
-            readonly property bool wanted: root.folded && (inSheet.hovered || side.dragging || tabMenu.visible)
-            interval: wanted ? 250 : 350
-            running: wanted !== shown
-            onTriggered: shown = wanted
-        }
-        TabBar {
-            id: side
-            width: sheet.width
-            height: sheet.height - 48
-            arrangement: TabFlow.Column
-            stacked: root.folded
-            slim: root.folded && !sheet.unfolded
+        folded: root.folded
+        fullWidth: root.sideWidth
+        busy: tabMenu.visible
+        onWidthChosen: width => root.sideWidth = width
+        bar {
             model: root.upright || sheet.visible ? tabSet.list : null
             current: tabSet.current
             onChosen: tab => tabSet.current = tab
@@ -213,7 +187,7 @@ Item {
             onUnpinWanted: tab => tabSet.pin(tab, false)
             onMenuWanted: tab => tabSet.showMenu(tab)
             onDropped: (tab, index, pinned) => tabSet.place(tab, index, pinned)
-            onDetached: (tab, at) => root.detach(tab, side.mapToGlobal(at))
+            onDetached: (tab, at) => root.detach(tab, sheet.bar.mapToGlobal(at))
         }
         TabPlus {
             tabs: tabSet
@@ -223,18 +197,6 @@ Item {
             x: 12
             y: sheet.height - 40
             alignRight: false
-        }
-        MouseArea {
-            id: edge
-            property real from: 0
-            property real was: 0
-            enabled: !root.folded
-            x: sheet.width - 4
-            width: 8
-            height: sheet.height
-            cursorShape: Qt.SizeHorCursor
-            onPressed: event => { from = mapToItem(root, event.x, 0).x; was = root.sideWidth }
-            onPositionChanged: event => root.sideWidth = Math.max(210, Math.min(400, was + mapToItem(root, event.x, 0).x - from))
         }
     }
     Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: tabSet.step(1) }

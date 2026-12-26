@@ -18,6 +18,8 @@ Item {
     // only the symbols of all.
     property alias stacked: flow.stacked
     property alias slim: flow.slim
+    // The width that it is about to have, where that changes in between.
+    property real restWidth: width
     property alias leastWidth: flow.leastWidth
     property alias greatestPinnedWidth: flow.greatestPinnedWidth
     property alias greatestHeight: flow.greatestHeight

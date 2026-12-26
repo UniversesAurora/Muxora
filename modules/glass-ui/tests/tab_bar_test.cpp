@@ -34,6 +34,7 @@ private slots:
     void escapeEndsADragWithoutAnyChange();
     void closeButtonOnlyCloses();
     void closedTabIsNotThereForThePointer();
+    void foldedSheetStaysOutWhileItsWidthIsChanged();
 
 private:
     void add(int count);
@@ -315,6 +316,38 @@ void TabBarTest::closedTabIsNotThereForThePointer()
     // The one below, or none: not the closed one again.
     QVERIFY(!view_->rootObject()->property("asked").toString().contains("undefined"));
     QTRY_VERIFY(!tab(4));
+}
+
+void TabBarTest::foldedSheetStaysOutWhileItsWidthIsChanged()
+{
+    QQmlComponent component(engine_.get());
+    component.setData(R"(
+        import QtQuick
+        import GlassUi
+        TabSheet {
+            y: 100; height: 250; folded: true
+            backdrop: scenery
+            onWidthChosen: width => fullWidth = width
+            GlassBackdrop { id: scenery }
+        })", QUrl());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties({{"parent", QVariant::fromValue(view_->rootObject())}}));
+    auto* sheet = qobject_cast<QQuickItem*>(made.get());
+    QVERIFY2(sheet, qPrintable(component.errorString()));
+    const double narrow = sheet->width();
+    const double wide = sheet->property("fullWidth").toDouble();
+    move({int(narrow / 2), 200});
+    QTRY_COMPARE(sheet->width(), wide);
+
+    const QPoint edge(int(wide), 200);
+    move(edge);
+    QTest::mousePress(view_.get(), Qt::LeftButton, {}, edge);
+    move(edge + QPoint(20, 0));
+    move(edge + QPoint(60, 0));
+    release(edge + QPoint(60, 0));
+    QCOMPARE(sheet->property("fullWidth").toDouble(), wide + 60);
+    QTRY_COMPARE(sheet->width(), wide + 60);
+    move({700, 200});
+    QTRY_COMPARE(sheet->width(), narrow);
 }
 
 int main(int argc, char** argv)
