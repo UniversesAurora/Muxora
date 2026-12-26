@@ -26,12 +26,16 @@ ListView {
         pointed(row?.enabled && !(row instanceof T.MenuSeparator) ? row : null, mapToItem(null, place))
     }
     HoverHandler {
+        property point last
         function check() {
+            last = point.scenePosition
             if (hovered) root.pointAt(point.position)
             else root.unpointed()
         }
         onHoveredChanged: check()
-        onPointChanged: check()
+        // Rows that move under a pointer at rest are not chosen by it, as while
+        // the menu still grows.
+        onPointChanged: if (point.scenePosition !== last) check()
     }
     T.ScrollBar.vertical: ScrollBar {}
     MouseArea {
