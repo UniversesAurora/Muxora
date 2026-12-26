@@ -43,6 +43,7 @@
 代码里看不出来、容易再踩的坑。动手前按主题查，发现过时的当场删。
 
 - [Qt Quick](notes/qt-quick.md)：生命周期与重入、菜单、焦点、布局、绘制和帧
+- [复刻苹果控件](notes/apple-replica.md)：怎么量真机、容易漏掉的细节、哪个参考项目可信
 - [Windows](notes/windows.md)：窗口框架、命中、DPI、输入法、字体
 - [测试](notes/desktop-testing.md)：桌面输入、等待条件、悬停和崩溃排查
 - [Lua](notes/lua.md)：钩子、协程、阻塞调用
