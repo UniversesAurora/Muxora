@@ -229,6 +229,37 @@ Theme defaultTheme()
     return {};
 }
 
+Theme darkTheme()
+{
+    Theme theme;
+    theme.name = QStringLiteral("Muxora Dark");
+    theme.background = QColor(0x17, 0x18, 0x1b);
+    theme.surface = QColor(0x1e, 0x1f, 0x24);
+    theme.raisedSurface = QColor(0x2c, 0x2d, 0x32);
+    theme.headerBackground = QColor(0x26, 0x27, 0x2b);
+    theme.headerText = QColor(0xe6, 0xe6, 0xe7);
+    theme.text = QColor(0xdf, 0xdf, 0xe0);
+    theme.mutedText = QColor(0x9a, 0x9a, 0x9f);
+    theme.border = QColor(0x3e, 0x3f, 0x45);
+    theme.accent = QColor(0x0a, 0x84, 0xff);
+    theme.accentHover = QColor(0x40, 0x9c, 0xff);
+    theme.accentSoft = QColor(0x17, 0x37, 0x5d);
+    theme.buttonHover = QColor(0x39, 0x3a, 0x40);
+    theme.activeTab = QColor(0x3d, 0x3e, 0x44);
+    theme.inactiveTab = QColor(0x2e, 0x2f, 0x34);
+    theme.edgeTabBackground = QColor(0x34, 0x35, 0x3a);
+    theme.edgeTabHover = QColor(0x45, 0x46, 0x4c);
+    theme.edgeTabText = QColor(0xe6, 0xe6, 0xe7);
+    theme.statusBackground = QColor(0x21, 0x22, 0x26);
+    theme.statusText = QColor(0xb9, 0xb9, 0xbd);
+    theme.selection = QColor(0x0b, 0x4a, 0x8f);
+    theme.selectionText = QColor(0xff, 0xff, 0xff);
+    theme.focus = QColor(0x3b, 0x9b, 0xff);
+    theme.danger = QColor(0xff, 0x42, 0x45);
+    theme.surfaceEdge = QColor::fromRgbF(1, 1, 1, 0.1f);
+    return theme;
+}
+
 QIcon iconFor(QString name, const Theme& theme, QSize size)
 {
     name = canonicalIconName(std::move(name));

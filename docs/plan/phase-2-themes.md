@@ -133,6 +133,7 @@
 
 **实现**：
 
+0. 现在 `src/app/main.cpp` 在系统深浅色变化时直接换 `defaultTheme()` 和 `darkTheme()`，由这一步的解析接管。
 1. 偏好结构包含设计 §2 表中的七个设置（`workbench.colorCustomizations` 在 2.8 处理）。
 2. 解析函数是纯函数，单独测试：
 

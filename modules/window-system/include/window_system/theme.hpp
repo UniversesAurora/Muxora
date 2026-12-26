@@ -24,34 +24,35 @@ struct ThemeMetrics {
     int groupSplitterWidth = 1;
 };
 
-/// Value tokens also available to hosts that paint their own content.
+/// Value tokens also available to hosts that paint their own content. By default
+/// the light ones, neutral as those of macOS.
 struct Theme {
     using Metrics = ThemeMetrics;
 
-    QString name = QStringLiteral("Violet Light");
-    QColor background = QColor(QStringLiteral("#756487"));
+    QString name = QStringLiteral("Muxora Light");
+    QColor background = QColor(QStringLiteral("#e3e3e6"));
     QColor surface = QColor(QStringLiteral("#ffffff"));
-    QColor raisedSurface = QColor(QStringLiteral("#f0ebf7"));
-    QColor headerBackground = QColor(QStringLiteral("#ddd5ed"));
-    QColor headerText = QColor(QStringLiteral("#2c2338"));
-    QColor text = QColor(QStringLiteral("#2b2633"));
-    QColor mutedText = QColor(QStringLiteral("#716779"));
-    QColor border = QColor(QStringLiteral("#aa9cb9"));
-    QColor accent = QColor(QStringLiteral("#7545a7"));
-    QColor accentHover = QColor(QStringLiteral("#653693"));
-    QColor accentSoft = QColor(QStringLiteral("#e8dcf6"));
-    QColor buttonHover = QColor(QStringLiteral("#f1e8fb"));
-    QColor activeTab = QColor(QStringLiteral("#ead9fa"));
-    QColor inactiveTab = QColor(QStringLiteral("#c8bad8"));
-    QColor edgeTabBackground = QColor(QStringLiteral("#6A568C"));
-    QColor edgeTabHover = QColor(QStringLiteral("#8970AF"));
-    QColor edgeTabText = QColor(QStringLiteral("#ffffff"));
-    QColor statusBackground = QColor(QStringLiteral("#51366b"));
-    QColor statusText = QColor(QStringLiteral("#ffffff"));
-    QColor selection = QColor(QStringLiteral("#e0cbf2"));
-    QColor selectionText = QColor(QStringLiteral("#2c173d"));
-    QColor focus = QColor(QStringLiteral("#8e4fc4"));
-    QColor danger = QColor(QStringLiteral("#c42b42"));
+    QColor raisedSurface = QColor(QStringLiteral("#f0f0f2"));
+    QColor headerBackground = QColor(QStringLiteral("#f3f3f4"));
+    QColor headerText = QColor(QStringLiteral("#262626"));
+    QColor text = QColor(QStringLiteral("#262626"));
+    QColor mutedText = QColor(QStringLiteral("#6e6e73"));
+    QColor border = QColor(QStringLiteral("#d0d0d4"));
+    QColor accent = QColor(QStringLiteral("#007aff"));
+    QColor accentHover = QColor(QStringLiteral("#0068d9"));
+    QColor accentSoft = QColor(QStringLiteral("#d9eaff"));
+    QColor buttonHover = QColor(QStringLiteral("#e4e4e7"));
+    QColor activeTab = QColor(QStringLiteral("#e0e0e3"));
+    QColor inactiveTab = QColor(QStringLiteral("#d9d9dc"));
+    QColor edgeTabBackground = QColor(QStringLiteral("#dadade"));
+    QColor edgeTabHover = QColor(QStringLiteral("#cdcdd2"));
+    QColor edgeTabText = QColor(QStringLiteral("#3a3a3c"));
+    QColor statusBackground = QColor(QStringLiteral("#ececee"));
+    QColor statusText = QColor(QStringLiteral("#4a4a4d"));
+    QColor selection = QColor(QStringLiteral("#cfe3ff"));
+    QColor selectionText = QColor(QStringLiteral("#1d1d1f"));
+    QColor focus = QColor(QStringLiteral("#0a7aff"));
+    QColor danger = QColor(QStringLiteral("#e0333a"));
     QColor checkedIndicatorText = QColor(QStringLiteral("#ffffff"));
     QColor widgetShadow = Qt::black;
     QColor surfaceEdge = QColor::fromRgbF(0, 0, 0, 0.07f);
@@ -61,6 +62,8 @@ struct Theme {
 };
 
 [[nodiscard]] Theme defaultTheme();
+/// The same for a dark appearance: what lies further in front is lighter.
+[[nodiscard]] Theme darkTheme();
 /// Resolves authored dimensions for the application interface zoom.
 [[nodiscard]] Theme scaledInterfaceTheme(const Theme& theme);
 

@@ -33,6 +33,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSignalBlocker>
+#include <QStyleHints>
 #include <QTimer>
 #include <utility>
 
@@ -74,6 +75,12 @@ int main(int argc, char* argv[])
         }
     }
     window_system::WindowManager windows;
+    const auto takeSystemColors = [&windows] {
+        const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+        windows.setTheme(dark ? window_system::darkTheme() : window_system::defaultTheme());
+    };
+    takeSystemColors();
+    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &windows, takeSystemColors);
     window_system::QuickWorkspace workspace(windows);
     QQmlEngine& qml = workspace.engine();
     muxora::TerminalSetup::declareSettings(windows.settings());
