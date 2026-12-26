@@ -20,6 +20,9 @@ ListView {
     interactive: contentHeight > height
     clip: interactive
     boundsBehavior: Flickable.StopAtBounds
+    // The menu moves with the keys. The list would take them from it whenever it
+    // can be scrolled, which it also believes for a moment before it is laid out.
+    keyNavigationEnabled: false
     function pointAt(place: point) {
         const at = contentItem.mapFromItem(root, place)
         const row = itemAt(at.x, at.y)
