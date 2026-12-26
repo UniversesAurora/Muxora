@@ -14,6 +14,10 @@ constexpr Spring followSpring{0.15, 1};
 constexpr Spring lightSpring{0.1, 1};
 constexpr Spring fadeSpring{0.5, 1};
 constexpr Spring swingSpring{0.574, 0.548};
+// iPadOS does not limit how far a finger pulls, since it does not go far. A
+// mouse does, and Apple lets that hardly pull at all. Here the glass gives way
+// as to a finger, up to about where one would end, and little beyond.
+constexpr double farthestPull = 0.05;
 
 struct Response {
     double lift;        // added to the longer side
@@ -128,7 +132,7 @@ void PressMotion::aim()
         const double total = std::abs(to - from);
         const double inside = std::abs(std::clamp(to, 0.0, side) - from);
         const double share = kind_ == Kind::Menu ? response.inside / side : response.inside;
-        return (total - inside + inside * share) / response.stiffness;
+        return softLimit((total - inside + inside * share) / response.stiffness, 0, farthestPull);
     };
     const double pullX = pull(start_.x(), position_.x(), size_.width());
     const double pullY = pull(start_.y(), position_.y(), size_.height());

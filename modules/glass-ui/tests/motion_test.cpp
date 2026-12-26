@@ -19,6 +19,8 @@ private slots:
     void spring_arrives();
     void spring_keepsItsSpeedForANewTarget();
     void pressedGlass_growsAndComesBack();
+    void glassPulledFarAway_keepsItsShape_data();
+    void glassPulledFarAway_keepsItsShape();
     void pulledGlass_followsThePointerALittle();
     void pressedButton_movesAsInIpadOs_data();
     void pressedButton_movesAsInIpadOs();
@@ -133,6 +135,37 @@ void MotionTest::pulledGlass_followsThePointerALittle()
     // Stretched along the pull, thinner across it.
     QVERIFY(motion.scale().x() > held.x());
     QVERIFY(motion.scale().y() < held.y());
+}
+
+// A mouse goes much further than the finger that all this is made for.
+void MotionTest::glassPulledFarAway_keepsItsShape_data()
+{
+    QTest::addColumn<PressMotion::Kind>("kind");
+    QTest::addColumn<QSizeF>("size");
+    QTest::newRow("round button") << PressMotion::Kind::Button << QSizeF(28, 28);
+    QTest::newRow("long button") << PressMotion::Kind::Button << QSizeF(200, 36);
+    QTest::newRow("menu") << PressMotion::Kind::Menu << QSizeF(236, 316);
+}
+
+void MotionTest::glassPulledFarAway_keepsItsShape()
+{
+    QFETCH(PressMotion::Kind, kind);
+    QFETCH(QSizeF, size);
+    PressMotion motion;
+    motion.setKind(kind);
+    motion.setSize(size);
+    const QPointF middle(size.width() / 2, size.height() / 2);
+    motion.press(middle);
+    motion.advance(5);
+    const QPointF held = motion.scale();
+    for (const QPointF& way : {QPointF(3000, 0), QPointF(0, -3000)}) {
+        motion.move(middle + way);
+        motion.advance(5);
+        const QPointF change = motion.scale() - held;
+        QVERIFY2(std::max(std::abs(change.x()), std::abs(change.y())) < 0.1, qPrintable(QDebug::toString(motion.scale())));
+        QVERIFY2(std::hypot(motion.translation().x() / size.width(), motion.translation().y() / size.height()) < 0.15,
+                 qPrintable(QDebug::toString(motion.translation())));
+    }
 }
 
 // Pressed in the middle, pulled out of the glass and past it, and released.
