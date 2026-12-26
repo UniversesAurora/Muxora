@@ -10,6 +10,7 @@
 #include <QTest>
 #include <QtQuickTest>
 #include <glass_ui/glass_ui.hpp>
+#include <algorithm>
 
 using glass_ui::Glass;
 
@@ -61,6 +62,7 @@ private slots:
     void numberFieldEndsWithTheNumberItShows_data();
     void numberFieldEndsWithTheNumberItShows();
     void searchFieldIsEmptiedByEscape();
+    void hintStaysInsideItsField();
     void textMenuTellsOfItsEdits_data();
     void textMenuTellsOfItsEdits();
     void textIsSelectedFromWhereTheDragBegan_data();
@@ -1090,6 +1092,17 @@ void ControlsTest::textMenuTellsOfItsEdits()
         if (items.at(index)->property("text").toString() == entry) QMetaObject::invokeMethod(items.at(index), "triggered");
     QVERIFY(text() != before);
     QCOMPARE(object("field")->property("told").toString(), text());
+}
+
+void ControlsTest::hintStaysInsideItsField()
+{
+    load(R"(SearchField { objectName: "field"; width: 90; placeholderText: "Search for a name or an address" })");
+    auto* field = item("field");
+    const auto parts = field->findChildren<QQuickItem*>();
+    const auto hint = std::ranges::find_if(parts, [&](auto* part) { return part->property("text") == field->property("placeholderText"); });
+    QVERIFY(hint != parts.end());
+    QVERIFY((*hint)->property("contentWidth").toReal() > 0);
+    QVERIFY((*hint)->x() + (*hint)->property("contentWidth").toReal() <= field->width());
 }
 
 void ControlsTest::searchFieldIsEmptiedByEscape()

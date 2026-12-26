@@ -31,7 +31,7 @@ T.TextField {
     TextPointer { editor: control }
     Text {
         x: control.leftPadding
-        width: control.availableWidth
+        width: control.width - control.leftPadding - control.rightPadding
         height: control.height
         visible: !control.length && !control.preeditText
         text: control.placeholderText
