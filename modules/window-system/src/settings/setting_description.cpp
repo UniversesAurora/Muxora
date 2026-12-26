@@ -31,10 +31,10 @@ QJsonValue fromJsonText(const QString& text)
 SettingDescription described(const SettingDefinition& setting, const QPointer<SettingsRegistry>& registry)
 {
     using Kind = SettingDescription::Kind;
-    static constexpr Kind kinds[] = {Kind::Toggle, Kind::Choice, Kind::Integer, Kind::Real, Kind::Text, Kind::Json, Kind::Json};
-    static_assert(std::size(kinds) == int(SettingDefinition::Kind::Json) + 1);
+    static constexpr Kind kinds[] = {Kind::Toggle, Kind::Choice, Kind::Integer, Kind::Real, Kind::Text, Kind::Json, Kind::Json, Kind::Color};
+    static_assert(std::size(kinds) == int(SettingDefinition::Kind::Color) + 1);
     SettingDescription result{setting.category, setting.id, setting.title, setting.description, kinds[int(setting.kind)]};
-    for (const auto& choice : setting.choices) result.choices.append({choice.label, choice.value.toVariant()});
+    for (const auto& choice : setting.choices) result.choices.append({choice.label, choice.value.toVariant(), choice.color});
     result.defaultValue = setting.defaultValue.toVariant();
     result.minimum = setting.minimum;
     result.maximum = setting.maximum;
@@ -71,7 +71,8 @@ QVector<SettingCategory> settingCategories(WindowManager* manager)
     };
     const QColor gray(0x8e8e93), blue(0x3b86f3);
     page(QStringLiteral("application"), QCoreApplication::translate("WindowSystem", "General"), QStringLiteral("settings"), gray);
-    if (InterfaceAppearanceController::applicationInstance())
+    const auto& declared = manager->settings().definitions();
+    if (InterfaceAppearanceController::applicationInstance() || std::ranges::find(declared, QStringLiteral("interface"), &SettingDefinition::category) != declared.end())
         page(QStringLiteral("interface"), QCoreApplication::translate("WindowSystem", "Appearance"), QStringLiteral("appearance"), blue);
     result += manager->settings().categories();
     page(QStringLiteral("tabs"), QCoreApplication::translate("WindowSystem", "Tabs"), QStringLiteral("tabs"), QColor(0xaf52de));

@@ -48,7 +48,7 @@ target_link_libraries(WindowSystemSurfaces PUBLIC Qt6::Gui PRIVATE WindowSystem:
 
 add_library(WindowSystemPlatform STATIC
     src/input_method_scopes.cpp src/platform/input_method_state.cpp src/platform/window_order.cpp
-    src/platform/keyboard_cues.cpp)
+    src/platform/keyboard_cues.cpp src/platform/system_accent.cpp)
 set_target_properties(WindowSystemPlatform PROPERTIES EXPORT_NAME Platform)
 target_compile_features(WindowSystemPlatform PUBLIC cxx_std_20)
 target_include_directories(WindowSystemPlatform PRIVATE src include)
@@ -99,6 +99,7 @@ add_library(WindowSystemCore STATIC
     src/style/color_expression.cpp
     src/style/color_registry.cpp
     src/style/theme.cpp
+    src/style/system_theme.cpp
     src/style/interface_appearance.cpp
     src/style/tab_appearance.cpp
     include/window_system/color_registry.hpp

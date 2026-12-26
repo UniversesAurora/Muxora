@@ -29,10 +29,12 @@ struct SettingDefinition {
         Text,
         StringList,
         Json, // An object or an array, as the default is.
+        Color, // One of `choices`, or "#rrggbb".
     };
     struct Choice {
         QString label;
         QJsonValue value;
+        QColor color; // Color
     };
     QString category;
     QString id;

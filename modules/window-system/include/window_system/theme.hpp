@@ -56,6 +56,8 @@ struct Theme {
 [[nodiscard]] Theme defaultTheme();
 /// The same for a dark appearance: what lies further in front is lighter.
 [[nodiscard]] Theme darkTheme();
+/// With another accent color, also in all that is made of it.
+[[nodiscard]] Theme withAccent(Theme theme, const QColor& accent);
 /// Resolves authored dimensions for the application interface zoom.
 [[nodiscard]] Theme scaledInterfaceTheme(const Theme& theme);
 

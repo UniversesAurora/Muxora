@@ -38,6 +38,8 @@ set(controls
     src/controls/Caret.qml
     src/controls/CheckBox.qml
     src/controls/ChoiceField.qml
+    src/controls/ColorDots.qml
+    src/controls/ColorPanel.qml
     src/controls/ComboBox.qml
     src/controls/Disclosure.qml
     src/controls/DropLevel.qml

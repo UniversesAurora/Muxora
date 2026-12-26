@@ -9,6 +9,21 @@
 
 namespace window_system {
 
+Theme withAccent(Theme theme, const QColor& accent)
+{
+    const bool dark = theme.surface.lightnessF() < 0.5;
+    const auto over = [&](double share) {
+        const auto mix = [share](float top, float below) { return float(top * share + below * (1 - share)); };
+        return QColor::fromRgbF(mix(accent.redF(), theme.surface.redF()), mix(accent.greenF(), theme.surface.greenF()),
+                                mix(accent.blueF(), theme.surface.blueF()));
+    };
+    theme.accent = accent;
+    theme.accentSoft = over(dark ? 0.28 : 0.15);
+    theme.selection = over(dark ? 0.5 : 0.2);
+    theme.focus = accent;
+    return theme;
+}
+
 Theme scaledInterfaceTheme(const Theme& theme)
 {
     auto resolved = theme;

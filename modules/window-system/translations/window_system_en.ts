@@ -1437,6 +1437,26 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Red</translation>
     </message>
     <message>
+        <source>Yellow</source>
+        <translation>Yellow</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Graphite</translation>
+    </message>
+    <message>
+        <source>The color chosen in the system</source>
+        <translation>The color chosen in the system</translation>
+    </message>
+    <message>
+        <source>Accent color</source>
+        <translation>Accent color</translation>
+    </message>
+    <message>
+        <source>The color of selections, buttons and switches.</source>
+        <translation>The color of selections, buttons and switches.</translation>
+    </message>
+    <message>
         <source>Gold</source>
         <translation>Gold</translation>
     </message>

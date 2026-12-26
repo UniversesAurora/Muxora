@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
 
@@ -11,10 +12,13 @@ bool SettingsRegistry::valid(const SettingDefinition& setting, const QJsonValue&
 {
     using enum SettingDefinition::Kind;
     const auto inRange = [&] { return value.isDouble() && value.toDouble() >= setting.minimum && value.toDouble() <= setting.maximum; };
+    const auto chosen = [&] { return std::ranges::find(setting.choices, value, &SettingDefinition::Choice::value) != setting.choices.end(); };
     switch (setting.kind) {
-    case Choice:
-        return (setting.otherText && value.isString())
-            || std::ranges::find(setting.choices, value, &SettingDefinition::Choice::value) != setting.choices.end();
+    case Choice: return (setting.otherText && value.isString()) || chosen();
+    case Color: {
+        static const QRegularExpression rgb(QRegularExpression::anchoredPattern(QStringLiteral("#[0-9a-fA-F]{6}")));
+        return chosen() || rgb.match(value.toString()).hasMatch();
+    }
     case Integer: return inRange() && std::trunc(value.toDouble()) == value.toDouble();
     case Real: return inRange();
     case Toggle: return value.isBool();

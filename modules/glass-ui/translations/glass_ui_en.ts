@@ -2,6 +2,24 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="en">
 <context>
+    <name>ColorDots</name>
+    <message>
+        <source>Another color…</source>
+        <translation>Another color…</translation>
+    </message>
+</context>
+<context>
+    <name>ColorPanel</name>
+    <message>
+        <source>Hue</source>
+        <translation>Hue</translation>
+    </message>
+    <message>
+        <source>Number of the color</source>
+        <translation>Number of the color</translation>
+    </message>
+</context>
+<context>
     <name>FolderFace</name>
     <message>
         <source>Folder</source>

@@ -24,8 +24,8 @@ QVariantMap describe(const SettingDescription& setting, int index)
 {
     QVariantList choices;
     for (const auto& choice : setting.choices)
-        choices.append(QVariantMap{{"label", choice.label}, {"value", choice.value}});
-    static const char* kinds[] = {"toggle", "choice", "integer", "real", "text", "slider", "json"};
+        choices.append(QVariantMap{{"label", choice.label}, {"value", choice.value}, {"color", choice.color}});
+    static const char* kinds[] = {"toggle", "choice", "integer", "real", "text", "slider", "json", "color"};
     // What a JSON text may hold is explained where it is written.
     return {{"setting", index}, {"id", setting.id}, {"title", setting.title},
         {"description", setting.kind == SettingDescription::Kind::Json ? QString() : setting.description},

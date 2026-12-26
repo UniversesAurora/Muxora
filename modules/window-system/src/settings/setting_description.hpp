@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QColor>
 #include <QString>
 #include <QVariant>
 #include <QVector>
@@ -16,19 +17,20 @@ struct TabAppearance;
 // presentation. The control follows the kind (settings design §3): a switch,
 // a pop-up button, a number box with an optional unit, a text field, a slider
 // over the common part of a number's range next to a number box for all of
-// it, or a button that opens a JSON text.
+// it, a button that opens a JSON text, or a row of colors.
 struct SettingDescription {
-    enum class Kind { Toggle, Choice, Integer, Real, Text, IntegerSlider, Json };
+    enum class Kind { Toggle, Choice, Integer, Real, Text, IntegerSlider, Json, Color };
     struct Choice {
         QString label;
         QVariant value;
+        QColor color; // Color
     };
     QString category; // The ID of a page or section.
     QString id;       // The setting's stable ID.
     QString title;
     QString description;
     Kind kind = Kind::Toggle;
-    QVector<Choice> choices; // Choice
+    QVector<Choice> choices; // Choice and Color
     QVariant defaultValue;
     double minimum = 0, maximum = 0, step = 1;
     int decimals = 0;        // Real

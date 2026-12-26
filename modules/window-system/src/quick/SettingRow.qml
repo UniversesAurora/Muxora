@@ -49,7 +49,7 @@ CardRow {
 
     Loader {
         id: control
-        readonly property var kinds: ({ toggle: toggle, choice: choice, text: line, slider: slider, json: json })
+        readonly property var kinds: ({ toggle: toggle, choice: choice, text: line, slider: slider, json: json, color: color })
         enabled: root.page.editable[root.setting.setting] === true
         sourceComponent: kinds[root.setting.kind] ?? number
         onLoaded: {
@@ -75,6 +75,14 @@ CardRow {
             model: root.setting.choices
             currentIndex: root.setting.choices.findIndex(choice => choice.value === root.value)
             onActivated: index => root.write(root.setting.choices[index].value)
+        }
+    }
+    Component {
+        id: color
+        ColorDots {
+            colors: root.setting.choices
+            value: root.value ?? ""
+            onChosen: value => root.write(value)
         }
     }
     Component {

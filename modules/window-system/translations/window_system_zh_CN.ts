@@ -1432,6 +1432,26 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>红色</translation>
     </message>
     <message>
+        <source>Yellow</source>
+        <translation>黄色</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>石墨色</translation>
+    </message>
+    <message>
+        <source>The color chosen in the system</source>
+        <translation>系统里选的颜色</translation>
+    </message>
+    <message>
+        <source>Accent color</source>
+        <translation>强调色</translation>
+    </message>
+    <message>
+        <source>The color of selections, buttons and switches.</source>
+        <translation>选中的内容、按钮和开关用的颜色。</translation>
+    </message>
+    <message>
         <source>Gold</source>
         <translation>金色</translation>
     </message>

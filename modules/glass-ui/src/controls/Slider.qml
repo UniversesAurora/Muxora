@@ -8,6 +8,8 @@ T.Slider {
     id: control
     // Marks under the track, evenly from end to end.
     property int ticks: 0
+    // Of the track, where the colors say what a place on it means.
+    property Gradient colors: null
     // Whether the knob is held.
     readonly property bool held: mouse.pressed
 
@@ -104,6 +106,12 @@ T.Slider {
                 radius: height / 2
                 opacity: control.enabled ? 1 : GlassTheme.disabledFill
                 color: GlassTheme.trackFill
+                Rectangle {
+                    anchors.fill: parent
+                    visible: control.colors
+                    radius: parent.radius
+                    gradient: control.colors
+                }
             }
             RoundRect {
                 x: track.x + (control.mirrored ? control.barLength : 0)
@@ -112,7 +120,7 @@ T.Slider {
                 width: control.mirrored ? track.width - control.barLength : control.barLength
                 height: track.height
                 radius: track.radius
-                visible: control.enabled
+                visible: control.enabled && !control.colors
                 color: control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
                 RoundRect {
                     anchors.fill: parent
