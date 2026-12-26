@@ -163,7 +163,7 @@ QSGNode* RoundRect::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
     const float halfWidth = float(width() / 2);
     const float halfHeight = float(height() / 2);
     // A corner without any radius would divide by it.
-    const double radius = std::clamp(radius_, 0.01, std::min(width(), height()) / 2);
+    const double radius = std::min(std::max(radius_, 0.01), std::min(width(), height()) / 2);
     const std::array corner{float(radius), circular(width(), radius), circular(height(), radius),
                             bordered ? float(borderWidth_) : 0};
     std::array fills{premultiplied(color_), premultiplied(far)};

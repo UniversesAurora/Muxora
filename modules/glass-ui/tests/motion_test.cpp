@@ -288,6 +288,17 @@ void MotionTest::pressWithoutASize_ends()
     motion.advance(5);
     QVERIFY(!motion.moving());
     QCOMPARE(motion.scale(), QPointF(1, 1));
+
+    PressMotion menu; // which is still swinging then
+    menu.setKind(PressMotion::Kind::Menu);
+    menu.setSize({200, 300});
+    menu.press({100, 100});
+    menu.move({100, 250});
+    menu.advance(0.05);
+    menu.setSize({200, 0});
+    menu.move({100, 200});
+    menu.advance(5);
+    QVERIFY(!menu.moving());
 }
 
 void MotionTest::heldKnob_hasItsShapeBackWhenItStops()

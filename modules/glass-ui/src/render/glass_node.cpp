@@ -119,7 +119,7 @@ void GlassNode::preprocess()
                 lightToItem = matrix;
                 lit = count;
             }
-            const double radius = std::clamp(shape.radius, 0.01, std::min(rect.width(), rect.height()) / 2);
+            const double radius = std::min(std::max(shape.radius, 0.01), std::min(rect.width(), rect.height()) / 2);
             surface.uniforms.shapes[2 * count] = {float(rect.center().x()), float(rect.center().y()), float(rect.width() / 2), float(rect.height() / 2)};
             surface.uniforms.shapes[2 * count + 1] = {float(radius), circular(rect.width(), radius), circular(rect.height(), radius), float(shape.brightness)};
             ++count;

@@ -200,7 +200,7 @@ bool PressMotion::settled() const
 {
     // Hundredths of a pixel, and less than one step of a color.
     const double pixels = 0.01;
-    if (kind_ == Kind::Menu && pressed_ && !swing_.settled(swingSpring, 0.1))
+    if (kind_ == Kind::Menu && pressed_ && !size_.isEmpty() && !swing_.settled(swingSpring, 0.1))
         return false;
     return scaleX_.settled(spring_, pixels / std::max(size_.width(), 1.0)) && scaleY_.settled(spring_, pixels / std::max(size_.height(), 1.0))
         && translationX_.settled(spring_, pixels) && translationY_.settled(spring_, pixels)
