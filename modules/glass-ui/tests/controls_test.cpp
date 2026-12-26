@@ -35,6 +35,7 @@ private slots:
     void popUpButtonTakesOneStroke();
     void popUpButtonStaysOpenAfterAClick();
     void popUpListStaysWhereItIsWhenAnotherIsChosen();
+    void popUpListLightsWhatIsUnderThePointer();
     void menuLightsNothingWhereNothingCanBeChosen();
     void menuThatMovesUnderThePointerKeepsItsChoice();
     void heldButtonAndAClickedOneOpenTheMenuInTheSamePlace();
@@ -418,6 +419,29 @@ void ControlsTest::popUpListStaysWhereItIsWhenAnotherIsChosen()
     const double y = popup->property("y").toDouble();
     combo->setProperty("currentIndex", 2);
     QCOMPARE(popup->property("y").toDouble(), y);
+}
+
+void ControlsTest::popUpListLightsWhatIsUnderThePointer()
+{
+    load(popUpButton);
+    auto* combo = item("combo");
+    click(at(combo, 0.5));
+    QTRY_VERIFY(combo->property("popup").value<QObject*>()->property("opened").toBool());
+    auto* list = combo->property("popup").value<QObject*>()->property("contentItem").value<QQuickItem*>();
+    const auto lit = [&] {
+        QStringList names;
+        for (auto* row : list->property("contentItem").value<QQuickItem*>()->childItems())
+            if (row->property("lit").toBool()) names += row->property("text").toString();
+        return names.join(' ');
+    };
+    for (const auto* name : {"Third", "Second", "First", "Third"}) {
+        QQuickItem* row = nullptr;
+        QTRY_VERIFY((row = showing(list, name)));
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        move(at(row, 0.4));
+        move(at(row, 0.5));
+        QTRY_COMPARE(lit(), QString(name));
+    }
 }
 
 void ControlsTest::menuLightsNothingWhereNothingCanBeChosen()
