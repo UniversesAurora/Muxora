@@ -15,6 +15,8 @@ FocusScope {
     property bool searching: false // In a narrow one, in place of the title.
     onActiveFocusChanged: if (activeFocus) page.active = side
     onBrowserChanged: filter.follow()
+    TapHandler { acceptedButtons: Qt.BackButton; onTapped: back.click() }
+    TapHandler { acceptedButtons: Qt.ForwardButton; onTapped: forward.click() }
 
     function askForAddress() {
         address.editing = true
@@ -48,6 +50,7 @@ FocusScope {
         leading: ToolGroup {
             id: way
             ToolButton {
+                id: back
                 objectName: "FilesBack"
                 icon.name: "back"
                 tip: qsTranslate("Muxora", "Back")
@@ -58,6 +61,7 @@ FocusScope {
                 }
             }
             ToolButton {
+                id: forward
                 objectName: "FilesForward"
                 separated: true
                 icon.name: "forward"

@@ -104,6 +104,22 @@ private slots:
         }
     }
 
+    void buttonsAtTheSideOfTheMouseGoBackAndForward()
+    {
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+        page(tab)->left()->up(1);
+        QTRY_VERIFY(!file(tab, u"b.txt"_s));
+        const auto press = [&](Qt::MouseButton button) {
+            const QQuickItem* list = itemNamed(content(tab), u"FilesList"_s);
+            QTest::mouseClick(window(), button, {}, list->mapToScene(list->boundingRect().center()).toPoint());
+        };
+        press(Qt::BackButton);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+        press(Qt::ForwardButton);
+        QTRY_VERIFY(!file(tab, u"b.txt"_s));
+    }
+
     void showsTheSameFolderAfterARestart()
     {
         const TabId tab = show(LocalPlace::localId, u"here"_s);
