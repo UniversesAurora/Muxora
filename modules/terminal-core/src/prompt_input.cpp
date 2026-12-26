@@ -15,6 +15,9 @@ int cursorColumn(GhosttyTerminal terminal)
 
 void PromptInput::follow(const GhosttyTerminalSemanticPrompt& mark)
 {
+    if (get<GhosttyTerminalScreen>(terminal_, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) != GHOSTTY_TERMINAL_SCREEN_PRIMARY)
+        return;
+    integrated_ = true;
     switch (mark.kind) {
     case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START:
         isAside_ = mark.prompt_kind != GHOSTTY_SEMANTIC_PROMPT_PROMPT_PRIMARY;
@@ -38,6 +41,14 @@ void PromptInput::clear()
     promptEnd_.reset();
 }
 
+void PromptInput::reset()
+{
+    promptEnd_.reset();
+    hasPrompt_ = false;
+    isAside_ = false;
+    integrated_ = false;
+}
+
 void PromptInput::start()
 {
     const int column = cursorColumn(terminal_);
@@ -45,16 +56,29 @@ void PromptInput::start()
     track(promptEnd_, terminal_, pointAt(hasPrompt_ ? column - 1 : 0, cursorRow(terminal_)));
 }
 
-std::optional<CommandLine> PromptInput::read() const
+std::optional<CommandLine> PromptInput::read(bool manual) const
 {
-    const auto promptEnd = pointOf(promptEnd_);
-    if (!promptEnd)
-        return std::nullopt;
     const int columns = get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_COLS);
-    const qint64 startRow = promptEnd->y;
-    const int startColumn = promptEnd->x + hasPrompt_;
     const qint64 endRow = cursorRow(terminal_);
     const int endColumn = cursorColumn(terminal_);
+    const auto promptEnd = pointOf(promptEnd_);
+    if (!promptEnd) {
+        if (!manual || integrated_)
+            return std::nullopt;
+        QString text;
+        GhosttyGridRef ref = cellAt(terminal_, 0, endRow);
+        for (int column = 0; column < std::min(endColumn, columns); ++column) {
+            ref.x = uint16_t(column);
+            GhosttyCell cell = 0;
+            ghostty_grid_ref_cell(&ref, &cell);
+            const qsizetype before = text.size();
+            if (appendCell(ref, cell, text) && text.size() == before)
+                text += u' ';
+        }
+        return CommandLine{text, QPoint(0, int(endRow - shownRow(terminal_))), false};
+    }
+    const qint64 startRow = promptEnd->y;
+    const int startColumn = promptEnd->x + hasPrompt_;
     if (std::pair(endRow, endColumn) < std::pair(startRow, startColumn) || endRow - startRow > mostRows)
         return std::nullopt;
 

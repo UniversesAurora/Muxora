@@ -19,6 +19,14 @@
 
 namespace muxora {
 
+struct FinishedCommand {
+    QString command;
+    QString directory;
+    int exitCode = 0;
+
+    friend bool operator==(const FinishedCommand&, const FinishedCommand&) = default;
+};
+
 // A terminal together with what is at its other end. It outlives connections:
 // when one ends, the terminal keeps its content and can be connected again.
 class TerminalSession final : public QObject {
@@ -97,6 +105,11 @@ public:
 
     void resize(const terminal_core::Size& size);
     [[nodiscard]] QStringList runningPrograms() const;
+    void setBroadcasting(bool broadcasting);
+    [[nodiscard]] bool broadcasting() const { return broadcasting_; }
+    // None while not connected, transferring files or broadcasting input.
+    [[nodiscard]] std::optional<terminal_core::CommandLine> commandLine(bool manual = false) const;
+    [[nodiscard]] QString reportedDirectory() const;
 
 signals:
     void started();
@@ -113,6 +126,8 @@ signals:
     void titleReported(const QString& title);
     // See terminal_core::Events.
     void unknownCommand(const QString& content);
+    // Only of shells that report command start and end (OSC 133).
+    void commandFinished(const muxora::FinishedCommand& command);
     // Once for many changes.
     void activityChanged();
     void bellRang();
@@ -160,6 +175,8 @@ private:
     std::function<bool(int)> retry_;
     QTimer retryTimer_;
     std::atomic<bool> retrying_ = false;
+    std::atomic<bool> connecting_ = false;
+    std::atomic<bool> broadcasting_ = false;
     std::atomic<bool> hasNewOutput_ = false;
     bool showsEarlier_ = false;
     bool showsBytes_ = false;
@@ -186,10 +203,13 @@ private:
     std::optional<QString> clipboardText_; // Not passed on yet, as the next.
     std::optional<QString> directory_;
     std::optional<QString> title_;
+    QString reportedHost_;
+    QString currentDirectory_;
+    std::optional<FinishedCommand> pendingCommand_;
     TerminalActivity activity_;
     bool activityPosted_ = false;
     int connection_ = 0;
-    bool running_ = false;
+    std::atomic<bool> running_ = false;
 };
 
 } // namespace muxora

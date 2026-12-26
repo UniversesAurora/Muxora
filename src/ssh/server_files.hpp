@@ -33,6 +33,8 @@ public:
 
     [[nodiscard]] QString id() const override { return id_; }
     [[nodiscard]] bool isServer() const override { return true; }
+    // The one already open, without connecting when there is none.
+    [[nodiscard]] std::shared_ptr<FileSystem> existing();
     std::shared_ptr<FileSystem> open(const std::stop_token& stop, FileError* error) override;
     std::shared_ptr<FileSystem> openForTransfer(const std::stop_token& stop, FileError* error) override;
 

@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringView>
 #include <functional>
 #include <map>
 #include <memory>
@@ -13,6 +14,9 @@
 #include <vector>
 
 namespace muxora {
+
+// Rejects empty, whitespace-prefixed, oversized and control-character strings.
+[[nodiscard]] bool isRecordableCommand(QStringView command) noexcept;
 
 // Commands run through Muxora, kept in one file per host and read only when a
 // host is first touched. Shared across all windows of the process.
@@ -48,11 +52,23 @@ public:
         int limit = 0; // <= 0 returns all matching candidates.
     };
 
+    struct RankedEntry {
+        Entry entry;
+        bool prefix = false;
+        int fuzzy = 0;
+        double history = 0.0;
+    };
+
+    [[nodiscard]] static double historyScore(int count, const QDateTime& lastUsed, qint64 nowMs,
+                                             bool sameDirectory = false, bool zeroExitCode = false,
+                                             int followedPrevious = 0) noexcept;
+
     explicit CommandHistory(QString directory,
                             int maximumEntries = defaultMaximumEntries,
                             Clock clock = [] { return QDateTime::currentDateTimeUtc(); });
 
     bool record(const QString& host, const Execution& execution);
+    [[nodiscard]] QList<RankedEntry> rank(const QString& host, const Query& query);
     [[nodiscard]] QList<Entry> candidates(const QString& host, const Query& query);
     [[nodiscard]] QList<Entry> candidates(const QString& host) { return candidates(host, {}); }
 

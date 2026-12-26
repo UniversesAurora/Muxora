@@ -1,0 +1,161 @@
+// Command-line detection and finished-command reporting across session states.
+#include "terminal/terminal_session.hpp"
+
+#include <QCoreApplication>
+#include <QTest>
+#include <memory>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+
+namespace {
+
+struct FakeProgram {
+    TerminalTransport::Callbacks callbacks;
+    terminal_core::Size size;
+    QByteArray sent;
+};
+
+class FakeTransport final : public TerminalTransport {
+public:
+    explicit FakeTransport(std::shared_ptr<FakeProgram> program)
+        : program_(std::move(program))
+    {
+    }
+
+    bool write(QByteArrayView bytes) override
+    {
+        program_->sent += bytes;
+        return true;
+    }
+    void resize(const terminal_core::Size& size) override { program_->size = size; }
+    void close() override {}
+
+private:
+    std::shared_ptr<FakeProgram> program_;
+};
+
+struct Harness {
+    std::shared_ptr<FakeProgram> program;
+    std::unique_ptr<TerminalSession> session;
+    QList<FinishedCommand> finished;
+
+    explicit Harness(const terminal_core::Size& size = {80, 24, 8, 16})
+    {
+        session = std::make_unique<TerminalSession>(
+            terminal_core::Options{.size = size},
+            [this](const terminal_core::Size& current, TerminalTransport::Callbacks callbacks, QString*) {
+                program = std::make_shared<FakeProgram>(FakeProgram{std::move(callbacks), current, {}});
+                return std::make_unique<FakeTransport>(program);
+            });
+        QObject::connect(session.get(), &TerminalSession::commandFinished, session.get(),
+                         [this](const FinishedCommand& command) { finished.append(command); });
+    }
+
+    void startAndOpen(const terminal_core::Size& size = {80, 24, 8, 16}) const
+    {
+        session->start(size);
+        program->callbacks.opened();
+    }
+};
+
+QByteArray runCommand(QByteArrayView command, int exitCode = 0, QByteArrayView nextDirectory = {})
+{
+    QByteArray bytes = "\x1b]133;A\x07$ \x1b]133;B\x07";
+    bytes += command;
+    bytes += "\r\n\x1b]133;C\x07out\r\n\x1b]133;D;" + QByteArray::number(exitCode) + "\x07";
+    if (!nextDirectory.isEmpty())
+        bytes += "\x1b]7;file://box" + nextDirectory + "\x1b\\";
+    return bytes;
+}
+
+} // namespace
+
+class TerminalSessionTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void excludesCommandLineWhenSessionCannotAcceptCompletion()
+    {
+        Harness h;
+        QCOMPARE(h.session->commandLine(), std::nullopt);
+        QCOMPARE(h.session->commandLine(true), std::nullopt);
+
+        // Progress text before the remote shell opens is not an editable command line.
+        h.session->start({80, 24, 8, 16});
+        h.program->callbacks.progress(u"Connecting…"_s);
+        QCOMPARE(h.session->commandLine(true), std::nullopt);
+
+        h.program->callbacks.opened();
+        h.program->callbacks.received("\x1b]133;A\x07$ \x1b]133;B\x07git st");
+        QCOMPARE(h.session->commandLine(), (terminal_core::CommandLine{u"git st"_s, {2, 0}, true}));
+
+        // Broadcasting input disables completion and recording.
+        h.session->setBroadcasting(true);
+        QCOMPARE(h.session->commandLine(), std::nullopt);
+        QCOMPARE(h.session->commandLine(true), std::nullopt);
+        h.program->callbacks.received("\r\n\x1b]133;C\x07\x1b]133;D;0\x07");
+        QCoreApplication::processEvents();
+        QVERIFY(h.finished.isEmpty());
+        h.session->setBroadcasting(false);
+
+        // ZMODEM transfer suspends command-line input until cancelled or finished.
+        h.program->callbacks.received("\x1b]133;A\x07$ \x1b]133;B\x07sz a.bin\r\nrz\r**\x18" "B00000000000000\r\x8a\x11");
+        QCOMPARE(h.session->commandLine(), std::nullopt);
+        QCOMPARE(h.session->commandLine(true), std::nullopt);
+
+        // Disconnecting clears command-line availability.
+        h.session->hangUp();
+        QCOMPARE(h.session->commandLine(), std::nullopt);
+        QCOMPARE(h.session->commandLine(true), std::nullopt);
+    }
+
+    void recordsFinishedCommandsWithPreExecutionDirectoryAndExitCode()
+    {
+        Harness h;
+        h.startAndOpen();
+
+        // Startup 133;D, empty Enter, and Ctrl+C prompt abort without 133;C are not executed commands.
+        h.program->callbacks.received("\x1b]133;D;0\x07\x1b]7;file://box/home/me\x1b\\\x1b]133;A\x07$ \x1b]133;B\x07");
+        h.program->callbacks.received("\r\n\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07partial^C\r\n\x1b]133;D;130\x07");
+        // Directory changes reported after 133;D belong to the next command, not to `cd` itself;
+        // percent-encoded OSC 7 URLs decode to paths, and nested hosts do not overwrite the session host's path.
+        h.program->callbacks.received(runCommand("cd '/var/my log'", 0, "/var/my%20log"));
+        h.program->callbacks.received("\x1b]7;file://nested-host/tmp\x1b\\");
+        h.program->callbacks.received(runCommand("grep -R fatal .", 2));
+        QCoreApplication::processEvents();
+
+        QCOMPARE(h.session->reportedDirectory(), u"/var/my log"_s);
+        QCOMPARE(h.finished, (QList<FinishedCommand>{
+            {u"cd '/var/my log'"_s, u"/home/me"_s, 0},
+            {u"grep -R fatal ."_s, u"/var/my log"_s, 2},
+        }));
+    }
+
+    void dropsUnfinishedCommandOnReconnectAndRetry()
+    {
+        Harness h;
+        h.session->setRetry([](int attempt) { return attempt == 1; });
+        h.startAndOpen();
+
+        // Start a command (133;C), then lose the network before 133;D arrives.
+        h.program->callbacks.received("\x1b]7;file://box/srv\x1b\\\x1b]133;A\x07$ \x1b]133;B\x07sleep 300\r\n\x1b]133;C\x07");
+        h.program->callbacks.ended({std::nullopt, u"Connection lost"_s, TransportEnd::Network::Lost});
+        QCoreApplication::processEvents();
+        QVERIFY(h.session->retrying());
+        QCOMPARE(h.session->commandLine(), std::nullopt);
+
+        // Reconnect immediately; the new shell's initial 133;D;0 must not record `sleep 300` as succeeded.
+        h.startAndOpen();
+        h.program->callbacks.received("\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07");
+        h.program->callbacks.received(runCommand("uptime", 0));
+        QCoreApplication::processEvents();
+
+        QCOMPARE(h.finished, (QList<FinishedCommand>{
+            {u"uptime"_s, QString(), 0},
+        }));
+    }
+};
+
+QTEST_GUILESS_MAIN(TerminalSessionTest)
+#include "terminal_session_test.moc"

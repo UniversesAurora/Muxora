@@ -4041,6 +4041,14 @@ They are kept in %2</translation>
         <source>Storage values cannot be nil; use storage.remove to delete a key.</source>
         <translation>Storage values cannot be nil; use storage.remove to delete a key.</translation>
     </message>
+    <message>
+        <source>Remote completion is limited on %1: the server refused to run commands.</source>
+        <translation>Remote completion is limited on %1: the server refused to run commands.</translation>
+    </message>
+    <message>
+        <source>Remote completion is limited on %1: the server did not allow an extra channel.</source>
+        <translation>Remote completion is limited on %1: the server did not allow an extra channel.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

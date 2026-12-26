@@ -7,6 +7,8 @@
 
 namespace muxora {
 
+class SshConnection;
+
 // A command that a server is asked to run instead of the shell, and that
 // becomes the shell. Not every server can, so it writes a mark once it does;
 // without that the shell itself is opened after all.
@@ -34,6 +36,10 @@ public:
     void hold(bool hold) override;
     // Gives the command what it asks for. From any thread, also later.
     [[nodiscard]] std::function<void(const QByteArray& answer)> teller() const;
+    // The logged-in connection while the shell uses one, and the resolved
+    // user@host[:port] of the server. From any thread.
+    [[nodiscard]] std::shared_ptr<SshConnection> connection() const;
+    [[nodiscard]] QString server() const;
     void resize(const terminal_core::Size& size) override;
     void close() override;
 

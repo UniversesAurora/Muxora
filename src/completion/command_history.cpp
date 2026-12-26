@@ -31,15 +31,6 @@ constexpr double sameDirectoryBonus = 1.0;
 constexpr double zeroExitCodeBonus = 0.5;
 constexpr double sequenceWeight = 1.5;
 
-bool shouldRecord(QStringView command) noexcept
-{
-    if (command.isEmpty() || command.size() > longestCommand || command.front().isSpace())
-        return false;
-    return std::ranges::none_of(command, [](QChar ch) {
-        return ch != u'\n' && ch.category() == QChar::Other_Control;
-    });
-}
-
 // Encodes uppercase letters too so case-distinct host keys do not share a file
 // on Windows or macOS.
 QString encodeHostKey(const QString& host)
@@ -58,6 +49,30 @@ QString renameInvalidFile(const QString& path, const QString& encodedHost, const
 }
 
 } // namespace
+
+bool isRecordableCommand(QStringView command) noexcept
+{
+    if (command.isEmpty() || command.size() > longestCommand || command.front().isSpace())
+        return false;
+    return std::ranges::none_of(command, [](QChar ch) {
+        return ch != u'\n' && ch.category() == QChar::Other_Control;
+    });
+}
+
+double CommandHistory::historyScore(int count, const QDateTime& lastUsed, qint64 nowMs,
+                                    bool sameDirectory, bool zeroExitCode, int followedPrevious) noexcept
+{
+    const double frequency = 1.0 + std::log2(double(std::max(1, count)));
+    const double ageHours = double(std::max<qint64>(0, nowMs - lastUsed.toMSecsSinceEpoch())) / msPerHour;
+    double score = frequency / (1.0 + std::sqrt(ageHours));
+    if (sameDirectory)
+        score += sameDirectoryBonus;
+    if (zeroExitCode)
+        score += zeroExitCodeBonus;
+    if (followedPrevious > 0)
+        score += sequenceWeight * (1.0 + std::log2(double(followedPrevious)));
+    return score;
+}
 
 CommandHistory::CommandHistory(QString directory, int maximumEntries, Clock clock)
     : directory_(std::move(directory))
@@ -120,13 +135,13 @@ QString CommandHistory::problem(const QString& host) const
 bool CommandHistory::record(const QString& host, const Execution& execution)
 {
     Q_ASSERT(!host.isEmpty());
-    if (!shouldRecord(execution.command))
+    if (!isRecordableCommand(execution.command))
         return false;
 
     Host& data = ensureLoaded(host);
     const QDateTime when = (execution.at.isValid() ? execution.at : clock_()).toUTC();
     const QString previous = execution.previousCommand.value_or(data.lastCommand);
-    if (!previous.isEmpty() && shouldRecord(previous))
+    if (!previous.isEmpty() && isRecordableCommand(previous))
         ++data.after[execution.command][previous];
     data.lastCommand = execution.command;
 
@@ -143,7 +158,7 @@ bool CommandHistory::record(const QString& host, const Execution& execution)
     return true;
 }
 
-QList<CommandHistory::Entry> CommandHistory::candidates(const QString& host, const Query& query)
+QList<CommandHistory::RankedEntry> CommandHistory::rank(const QString& host, const Query& query)
 {
     Q_ASSERT(!host.isEmpty());
     Host& data = ensureLoaded(host);
@@ -166,19 +181,14 @@ QList<CommandHistory::Entry> CommandHistory::candidates(const QString& host, con
     std::vector<Scored> matches;
     matches.reserve(data.entries.size());
     const auto add = [&](const StoredEntry& entry, bool prefix, int fuzzy) {
-        const double frequency = 1.0 + std::log2(double(std::max(1, entry.count)));
-        const double ageHours = double(std::max<qint64>(0, nowMs - entry.lastUsed.toMSecsSinceEpoch())) / msPerHour;
-        double history = frequency / (1.0 + std::sqrt(ageHours));
-        if (!query.directory.isEmpty() && entry.lastDirectory == query.directory)
-            history += sameDirectoryBonus;
-        if (entry.lastExitCode == 0)
-            history += zeroExitCodeBonus;
+        int followed = 0;
         if (!query.previousCommand.isEmpty()) {
-            if (const auto it = data.after.constFind(entry.command); it != data.after.cend()) {
-                if (const int followed = it->value(query.previousCommand, 0); followed > 0)
-                    history += sequenceWeight * (1.0 + std::log2(double(followed)));
-            }
+            if (const auto it = data.after.constFind(entry.command); it != data.after.cend())
+                followed = it->value(query.previousCommand, 0);
         }
+        const double history = historyScore(entry.count, entry.lastUsed, nowMs,
+                                            !query.directory.isEmpty() && entry.lastDirectory == query.directory,
+                                            entry.lastExitCode == 0, followed);
         matches.push_back({&entry, prefix, fuzzy, history, prefix && entry.command.startsWith(query.input)});
     };
 
@@ -210,10 +220,20 @@ QList<CommandHistory::Entry> CommandHistory::candidates(const QString& host, con
     else
         std::sort(matches.begin(), matches.end(), better);
 
-    QList<Entry> result;
+    QList<RankedEntry> result;
     result.reserve(qsizetype(wanted));
     for (size_t i = 0; i < wanted; ++i)
-        result.append(*matches[i].entry);
+        result.append({*matches[i].entry, matches[i].prefix, matches[i].fuzzy, matches[i].history});
+    return result;
+}
+
+QList<CommandHistory::Entry> CommandHistory::candidates(const QString& host, const Query& query)
+{
+    const QList<RankedEntry> ranked = rank(host, query);
+    QList<Entry> result;
+    result.reserve(ranked.size());
+    for (const RankedEntry& item : ranked)
+        result.append(item.entry);
     return result;
 }
 
@@ -281,13 +301,13 @@ CommandHistory::Host CommandHistory::loadHost(const QString& host)
         const QJsonObject obj = item.toObject();
         const QString command = obj["command"_L1].toString();
         const int count = obj["count"_L1].toInt();
-        if (!shouldRecord(command) || count <= 0 || seen.contains(command))
+        if (!isRecordableCommand(command) || count <= 0 || seen.contains(command))
             continue;
         seen.insert(command);
         const QJsonObject afterObj = obj["after"_L1].toObject();
         QHash<QString, int> predecessors;
         for (auto it = afterObj.begin(); it != afterObj.end(); ++it) {
-            if (const int times = it.value().toInt(); times > 0 && shouldRecord(it.key()))
+            if (const int times = it.value().toInt(); times > 0 && isRecordableCommand(it.key()))
                 predecessors.insert(it.key(), times);
         }
         if (!predecessors.isEmpty())

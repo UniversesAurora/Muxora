@@ -5,7 +5,7 @@ find_package(OpenSSL 3.2 REQUIRED COMPONENTS Crypto)
 add_library(MuxoraSsh STATIC
     local_socket.cpp local_socket.hpp server_files.cpp server_files.hpp
     ppk_key.cpp ppk_key.hpp
-    proxy_conversation.cpp proxy_conversation.hpp shell_command.cpp shell_command.hpp
+    proxy_conversation.cpp proxy_conversation.hpp remote_completion.cpp remote_completion.hpp shell_command.cpp shell_command.hpp
     sftp_files.cpp sftp_files.hpp shell_files.cpp shell_files.hpp
     ssh_bridge.cpp ssh_bridge.hpp
     ssh_config.cpp ssh_config.hpp ssh_config_document.cpp ssh_config_document.hpp ssh_connection.cpp ssh_connection.hpp
@@ -14,7 +14,7 @@ add_library(MuxoraSsh STATIC
     ssh_target.cpp ssh_target.hpp ssh_tunnel.cpp ssh_tunnel.hpp)
 target_compile_features(MuxoraSsh PUBLIC cxx_std_20)
 target_include_directories(MuxoraSsh PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(MuxoraSsh PUBLIC MuxoraFiles TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon MuxoraKeys MuxoraX11 Qt6::Network ssh OpenSSL::Crypto ws2_32)
+target_link_libraries(MuxoraSsh PUBLIC MuxoraCompletion MuxoraFiles TerminalCore::Core Qt6::Core PRIVATE MuxoraCommon MuxoraKeys MuxoraX11 Qt6::Network ssh OpenSSL::Crypto ws2_32)
 target_compile_definitions(MuxoraSsh PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
 
 if(MSVC)

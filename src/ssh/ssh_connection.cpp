@@ -760,7 +760,12 @@ QDeadlineTimer SshConnection::takeTurn()
         checkThatItAnswers();
     if (!ssh_is_connected(session_))
         lost_ = true;
-    return lost_ ? QDeadlineTimer(0) : nextCheck_; // So that the users see it.
+    if (lost_)
+        return QDeadlineTimer(0); // So that the users see it.
+    QDeadlineTimer next = nextCheck_;
+    for (const std::shared_ptr<SshUser>& user : users_)
+        next = std::min(next, user->nextTurn());
+    return next;
 }
 
 void SshConnection::checkThatItAnswers()

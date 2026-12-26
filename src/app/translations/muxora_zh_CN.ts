@@ -4034,6 +4034,14 @@ They are kept in %2</source>
         <source>Storage values cannot be nil; use storage.remove to delete a key.</source>
         <translation>存储的值不能是 nil；删除键请用 storage.remove。</translation>
     </message>
+    <message>
+        <source>Remote completion is limited on %1: the server refused to run commands.</source>
+        <translation>%1 上的远端补全受限：服务器不允许运行命令。</translation>
+    </message>
+    <message>
+        <source>Remote completion is limited on %1: the server did not allow an extra channel.</source>
+        <translation>%1 上的远端补全受限：服务器不允许再开一个通道。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

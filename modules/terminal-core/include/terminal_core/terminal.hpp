@@ -85,10 +85,12 @@ struct CommandMark {
     QString commandLine;         // OutputStart only: as reported, or as it was on the screen.
 };
 
-// What the user has typed at the prompt of a shell with integration (OSC 133).
+// What the user has typed at the prompt of a shell with integration (OSC 133),
+// or on the cursor's row when asked manually without integration.
 struct CommandLine {
     QString text; // Up to the cursor.
     QPoint start; // Column and row of the shown frame, above it when scrolled out.
+    bool integrated = true;
 
     friend bool operator==(const CommandLine&, const CommandLine&) = default;
 };
@@ -305,8 +307,11 @@ public:
     [[nodiscard]] QString title() const;
     [[nodiscard]] QString workingDirectory() const;
     [[nodiscard]] bool alternateScreen() const;
-    // None while a command runs, on the other screen and while marking.
-    [[nodiscard]] std::optional<CommandLine> commandLine() const;
+    // None while a command runs, on the other screen, while selecting and
+    // while marking. Without the shell's integration, `manual` takes the text
+    // left of the cursor on its row.
+    [[nodiscard]] std::optional<CommandLine> commandLine(bool manual = false) const;
+    void clearCommandLine();
     // Address of the link in a cell of the shown frame; empty without one.
     [[nodiscard]] QString hyperlinkAt(int column, int row) const;
     [[nodiscard]] qsizetype memoryBytes() const;

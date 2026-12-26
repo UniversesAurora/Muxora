@@ -93,10 +93,11 @@ namespace terminal_core {
 
 char* toString(const CommandLine& line)
 {
-    return QTest::toString(u"CommandLine(%1, start=(%2,%3))"_s
+    return QTest::toString(u"CommandLine(%1, start=(%2,%3), integrated=%4)"_s
                                .arg(line.text)
                                .arg(line.start.x())
-                               .arg(line.start.y()));
+                               .arg(line.start.y())
+                               .arg(line.integrated));
 }
 
 } // namespace terminal_core
@@ -177,9 +178,11 @@ private slots:
     void scrollsWhileSelecting();
     void identifiesCommandLine_data();
     void identifiesCommandLine();
+    void identifiesManualCommandLine_data();
+    void identifiesManualCommandLine();
     void commandLineFollowsResize_data();
     void commandLineFollowsResize();
-    void hidesCommandLineWhileMarkingOrReset();
+    void hidesCommandLineWhileMarkingSelectingOrReset();
     void capturesExecutedCommandLine_data();
     void capturesExecutedCommandLine();
     void sharesTerminalBetweenThreads();
@@ -1783,6 +1786,43 @@ void TerminalTest::identifiesCommandLine()
     QCOMPARE(bytewise.commandLine(), expected);
 }
 
+void TerminalTest::identifiesManualCommandLine_data()
+{
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<std::optional<CommandLine>>("expected");
+
+    using Opt = std::optional<CommandLine>;
+    QTest::newRow("plain row left of cursor")
+        << "$ git status\x1b[4D"_ba << Opt{CommandLine{u"$ git st"_s, {0, 0}, false}};
+    QTest::newRow("wide characters on second row")
+        << "welcome\r\n> \xe4\xb8\xad\xe6\x96\x87x\b"_ba << Opt{CommandLine{u"> \u4e2d\u6587"_s, {0, 1}, false}};
+    QTest::newRow("empty start of row")
+        << "first\r\n"_ba << Opt{CommandLine{u""_s, {0, 1}, false}};
+    QTest::newRow("integrated prompt stays integrated")
+        << "\x1b]133;A\x07$ \x1b]133;B\x07git st"_ba << Opt{CommandLine{u"git st"_s, {2, 0}, true}};
+    QTest::newRow("integrated command running refuses manual fallback")
+        << "\x1b]133;A\x07$ \x1b]133;B\x07sudo -s\r\n\x1b]133;C\x07Password: "_ba << Opt{};
+    QTest::newRow("integrated prompt before 133;B refuses manual fallback")
+        << "\x1b]133;A\x07$ "_ba << Opt{};
+    QTest::newRow("alternate screen refuses manual fallback")
+        << "\x1b[?1049hvim"_ba << Opt{};
+    QTest::newRow("alternate screen 133;B does not leak after leaving it")
+        << "\x1b]133;A\x07$ \x1b]133;B\x07vim\r\n\x1b]133;C\x07\x1b[?1049h\x1b]133;A\x07$ \x1b]133;B\x07inside\x1b[?1049l"_ba << Opt{};
+    QTest::newRow("full reset allows manual fallback again")
+        << "\x1b]133;A\x07$ \x1b]133;B\x07make\r\n\x1b]133;C\x07\x1b" "c$ ls"_ba
+        << Opt{CommandLine{u"$ ls"_s, {0, 0}, false}};
+}
+
+void TerminalTest::identifiesManualCommandLine()
+{
+    QFETCH(QByteArray, output);
+    QFETCH(std::optional<CommandLine>, expected);
+
+    Terminal terminal(screen(20, 4));
+    terminal.write(output);
+    QCOMPARE(terminal.commandLine(true), expected);
+}
+
 void TerminalTest::commandLineFollowsResize_data()
 {
     QTest::addColumn<int>("initialColumns");
@@ -1826,7 +1866,7 @@ void TerminalTest::commandLineFollowsResize()
     QCOMPARE(terminal.commandLine(), expected);
 }
 
-void TerminalTest::hidesCommandLineWhileMarkingOrReset()
+void TerminalTest::hidesCommandLineWhileMarkingSelectingOrReset()
 {
     Terminal terminal(screen(20, 3));
     terminal.write("old 1\r\nold 2\r\nold 3\r\n\x1b]133;A\x07$ \x1b]133;B\x07git status");
@@ -1836,10 +1876,30 @@ void TerminalTest::hidesCommandLineWhileMarkingOrReset()
     QCOMPARE(terminal.commandLine(), (CommandLine{u"git status"_s, {2, 3}}));
     terminal.scrollToBottom();
 
+    // Pointer press hides the command line until release; an active selection hides it until cleared.
+    terminal.pressSelection({5, 5}, 0, 0);
+    QCOMPARE(terminal.commandLine(), std::nullopt);
+    QCOMPARE(terminal.commandLine(true), std::nullopt);
+    terminal.releaseSelection();
+    QCOMPARE(terminal.commandLine(), (CommandLine{u"git status"_s, {2, 2}}));
+
+    terminal.pressSelection({1, 5}, 1'000, 0);
+    terminal.dragSelection({30, 5});
+    terminal.releaseSelection();
+    QVERIFY(terminal.hasSelection());
+    QCOMPARE(terminal.commandLine(), std::nullopt);
+    QCOMPARE(terminal.commandLine(true), std::nullopt);
+    terminal.clearSelection();
+    QCOMPARE(terminal.commandLine(), (CommandLine{u"git status"_s, {2, 2}}));
+
     terminal.startMarking();
     QCOMPARE(terminal.commandLine(), std::nullopt);
     terminal.stopMarking();
     QCOMPARE(terminal.commandLine(), (CommandLine{u"git status"_s, {2, 2}}));
+
+    terminal.clearCommandLine();
+    QCOMPARE(terminal.commandLine(), std::nullopt);
+    QCOMPARE(terminal.commandLine(true), (CommandLine{u"$ git status"_s, {0, 2}, false}));
 
     terminal.write("\r\n\x1b]133;A\x07$ \x1b]133;B\x07pwd");
     QVERIFY(terminal.commandLine().has_value());

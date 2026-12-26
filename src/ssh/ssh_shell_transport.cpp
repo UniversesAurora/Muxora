@@ -33,6 +33,7 @@ public:
         , ask_(std::move(ask))
         , waits_(std::move(waits))
         , size_(size)
+        , server_(target.text())
         , callbacks_(std::move(callbacks))
         , command_(std::move(command))
     {
@@ -61,6 +62,9 @@ public:
             {
                 const std::lock_guard lock(self->queueMutex_);
                 self->loop_ = &connection->loop();
+                self->activeConnection_ = connection;
+                const SshConfig& cfg = connection->config();
+                self->server_ = SshTarget{cfg.host(), cfg.user(), cfg.port()}.text();
             }
             self->connection_ = connection;
             self->forwards_ = forwards;
@@ -103,6 +107,18 @@ public:
         const std::lock_guard lock(queueMutex_);
         size_ = size;
         wake();
+    }
+
+    std::shared_ptr<SshConnection> activeConnection()
+    {
+        const std::lock_guard lock(queueMutex_);
+        return activeConnection_.lock();
+    }
+
+    QString server()
+    {
+        const std::lock_guard lock(queueMutex_);
+        return server_;
     }
 
     void close()
@@ -358,6 +374,7 @@ private:
         {
             const std::lock_guard lock(queueMutex_);
             loop_ = nullptr;
+            activeConnection_.reset();
         }
         forwards_.reset();
         connection_.reset();
@@ -433,6 +450,8 @@ private:
 
     std::mutex queueMutex_;
     Size size_;
+    QString server_;
+    std::weak_ptr<SshConnection> activeConnection_;
     QByteArray queued_;
     std::optional<QByteArray> answer_; // For the command that asks.
     qsizetype unsent_ = 0; // Of what the loop has taken from the queue.
@@ -484,6 +503,10 @@ std::function<void(const QByteArray&)> SshShellTransport::teller() const
 {
     return [shell = shell_](const QByteArray& answer) { shell->tell(answer); };
 }
+
+std::shared_ptr<SshConnection> SshShellTransport::connection() const { return shell_->activeConnection(); }
+
+QString SshShellTransport::server() const { return shell_->server(); }
 
 void SshShellTransport::resize(const Size& size) { shell_->resize(size); }
 

@@ -191,6 +191,7 @@ void TerminalPane::setCompanions(const QList<TerminalPane*>& panes)
         companions_ << pane;
         terminals << pane->session_->terminal();
     }
+    session_->setBroadcasting(!companions_.isEmpty());
     view_->setCompanions(terminals);
     togetherFrame_->setVisible(!companions_.isEmpty());
 }

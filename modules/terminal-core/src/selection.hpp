@@ -33,6 +33,7 @@ public:
     bool selectOutput();
     void clear();
     [[nodiscard]] bool exists() const;
+    [[nodiscard]] bool active() const { return selecting_ || exists(); }
     [[nodiscard]] QString text() const;
 
 private:
@@ -47,6 +48,7 @@ private:
     EventHandle drag_;
     EventHandle release_;
     EventHandle tick_;
+    bool selecting_ = false;
 };
 
 } // namespace terminal_core::detail

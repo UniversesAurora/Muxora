@@ -17,8 +17,10 @@ public:
 
     void follow(const GhosttyTerminalSemanticPrompt& mark);
     void clear();
-    // From its start to the cursor.
-    [[nodiscard]] std::optional<CommandLine> read() const;
+    void reset();
+    // From its start to the cursor; `manual` falls back to the cursor's row
+    // only when the shell has not reported prompts at all.
+    [[nodiscard]] std::optional<CommandLine> read(bool manual = false) const;
 
 private:
     void start();
@@ -27,8 +29,9 @@ private:
     // The last cell of the prompt. One that is still blank would not move with
     // the cursor when the window gets narrower.
     TrackedCell promptEnd_;
-    bool hasPrompt_ = false; // Otherwise promptEnd_ is where the input starts.
-    bool isAside_ = false;   // In a prompt at the right or of a further line.
+    bool hasPrompt_ = false;  // Otherwise promptEnd_ is where the input starts.
+    bool isAside_ = false;    // In a prompt at the right or of a further line.
+    bool integrated_ = false; // The shell reports prompts with OSC 133.
 };
 
 } // namespace terminal_core::detail

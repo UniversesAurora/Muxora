@@ -1,5 +1,7 @@
 #include "terminal_session.hpp"
 
+#include "terminal/shell_integration/unix_shell.hpp"
+
 #include <QCoreApplication>
 #include <QMetaObject>
 #include <QScopedValueRollback>
@@ -11,6 +13,17 @@ namespace muxora {
 using terminal_core::SharedTerminal;
 using terminal_core::Size;
 using terminal_core::Terminal;
+
+namespace {
+
+bool hasDrivePrefix(QStringView path) noexcept
+{
+    return path.size() >= 3 && path[1] == u':'
+        && ((path[0] >= u'a' && path[0] <= u'z') || (path[0] >= u'A' && path[0] <= u'Z'))
+        && (path[2] == u'/' || path[2] == u'\\');
+}
+
+} // namespace
 
 TerminalSession::TerminalSession(const terminal_core::Options& options, Connect connect, QObject* parent)
     : QObject(parent)
@@ -25,6 +38,24 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
     };
     events.titleChanged = [this](const QString& title) { post(title_, title, &TerminalSession::titleReported); };
     events.workingDirectoryChanged = [this](const QString& location) {
+        {
+            const std::lock_guard lock(postedMutex_);
+            if (const auto parsed = ReportedDirectory::parse(location)) {
+                if (reportedHost_.isEmpty())
+                    reportedHost_ = parsed->host;
+                if (reportedHost_ == parsed->host) {
+                    QString path = parsed->path;
+                    if (path.startsWith(u'/') && hasDrivePrefix(QStringView(path).sliced(1)))
+                        path.remove(0, 1);
+                    currentDirectory_ = std::move(path);
+                }
+            } else {
+                QString path = location;
+                if (path.size() > 1 && path.startsWith(u'"') && path.endsWith(u'"'))
+                    path = path.sliced(1, path.size() - 2);
+                currentDirectory_ = std::move(path);
+            }
+        }
         post(directory_, location, &TerminalSession::directoryReported);
     };
     events.unknownCommand = [this](const QString& content) {
@@ -37,6 +68,22 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
         changeActivity([&](TerminalActivity& activity) { activity.progressChanged(progress); });
     };
     events.commandMark = [this](const terminal_core::CommandMark& mark) {
+        std::optional<FinishedCommand> finished;
+        {
+            const std::lock_guard lock(postedMutex_);
+            if (mark.kind == terminal_core::CommandMark::Kind::CommandEnd && pendingCommand_) {
+                pendingCommand_->exitCode = mark.exitCode.value_or(0);
+                finished = std::move(pendingCommand_);
+            }
+            pendingCommand_.reset();
+            if (mark.kind == terminal_core::CommandMark::Kind::OutputStart && !mark.commandLine.isEmpty() && !broadcasting_)
+                pendingCommand_ = FinishedCommand{mark.commandLine, currentDirectory_, 0};
+        }
+        if (finished) {
+            QMetaObject::invokeMethod(this, [this, command = std::move(*finished)] {
+                emit commandFinished(command);
+            }, Qt::QueuedConnection);
+        }
         changeActivity([&](TerminalActivity& activity) { activity.commandMark(mark, std::chrono::steady_clock::now()); });
     };
     events.notification = [this](const QString& title, const QString& body) {
@@ -177,6 +224,14 @@ void TerminalSession::start(const Size& size)
         return;
     retryTimer_.stop();
     waiting_ = false;
+    connecting_ = false;
+    {
+        const std::lock_guard lock(postedMutex_);
+        reportedHost_.clear();
+        currentDirectory_.clear();
+        pendingCommand_.reset();
+    }
+    terminal_->access([](Terminal& terminal) { terminal.clearCommandLine(); });
     size_ = size;
     emit started();
     const int connection = ++connection_;
@@ -184,6 +239,7 @@ void TerminalSession::start(const Size& size)
     changeActivity([](TerminalActivity& activity) { activity.programStatus({.state = terminal_core::ProgramStatus::State::Clear}); });
     TerminalTransport::Callbacks callbacks;
     callbacks.received = [this](QByteArrayView bytes) {
+        connecting_ = false;
         const std::lock_guard lock(transferMutex_);
         take(bytes);
     };
@@ -201,12 +257,21 @@ void TerminalSession::start(const Size& size)
         QMetaObject::invokeMethod(this, [this, connection, end] { finish(connection, end); }, Qt::QueuedConnection);
     };
     callbacks.progress = [this](const QString& text) {
+        connecting_ = true;
         beginLogin({}); // Not from this text, but from what the server writes.
         terminal_->write(retrying_ ? statusLine(text) : plainOutput(text + u'\n'));
     };
     callbacks.opened = [this, connection, over = connection > 1 || showsEarlier_, script = loginScript_] {
+        {
+            const std::lock_guard lock(postedMutex_);
+            reportedHost_.clear();
+            currentDirectory_.clear();
+            pendingCommand_.reset();
+        }
         // An empty screen, while what earlier programs wrote can be scrolled to.
         terminal_->write(over ? "\x1b[22J\x1b[H" : "\x1b[H\x1b[2J");
+        terminal_->access([](Terminal& terminal) { terminal.clearCommandLine(); });
+        connecting_ = false;
         retrying_ = false;
         beginLogin(script);
         QMetaObject::invokeMethod(this, [this, connection] {
@@ -306,6 +371,28 @@ QStringList TerminalSession::runningPrograms() const
         return {QStringLiteral("YMODEM")};
     }
     Q_UNREACHABLE_RETURN(QStringList());
+}
+
+void TerminalSession::setBroadcasting(bool broadcasting)
+{
+    broadcasting_ = broadcasting;
+    if (broadcasting) {
+        const std::lock_guard lock(postedMutex_);
+        pendingCommand_.reset();
+    }
+}
+
+std::optional<terminal_core::CommandLine> TerminalSession::commandLine(bool manual) const
+{
+    if (!running_ || retrying_ || connecting_ || transferring_.load() != ActiveTransfer::None || broadcasting_)
+        return std::nullopt;
+    return terminal_->access([manual](const Terminal& terminal) { return terminal.commandLine(manual); });
+}
+
+QString TerminalSession::reportedDirectory() const
+{
+    const std::lock_guard lock(postedMutex_);
+    return currentDirectory_;
 }
 
 void TerminalSession::send(QByteArrayView bytes)
@@ -510,6 +597,11 @@ void TerminalSession::post(std::optional<QString>& value, const QString& text,
 void TerminalSession::leave()
 {
     running_ = false;
+    connecting_ = false;
+    {
+        const std::lock_guard lock(postedMutex_);
+        pendingCommand_.reset();
+    }
     std::unique_ptr<TerminalTransport> over; // The pane may stay for long, what it used need not.
     {
         const std::lock_guard lock(transportMutex_);
@@ -528,6 +620,8 @@ void TerminalSession::leave()
     if (!retrying_) {
         terminal_->access([](Terminal& terminal) { terminal.leaveProgram(); });
         terminal_->notifyChanged();
+    } else {
+        terminal_->access([](Terminal& terminal) { terminal.clearCommandLine(); });
     }
 }
 

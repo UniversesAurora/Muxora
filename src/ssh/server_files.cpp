@@ -16,6 +16,14 @@ void ServerFiles::setServer(const Server& server)
     server_ = server;
 }
 
+std::shared_ptr<FileSystem> ServerFiles::existing()
+{
+    const std::scoped_lock lock(mutex_);
+    if (auto files = shared_.lock(); files && !files->lost())
+        return files;
+    return nullptr;
+}
+
 std::shared_ptr<FileSystem> ServerFiles::open(const std::stop_token& stop, FileError* error)
 {
     std::unique_lock lock(mutex_);

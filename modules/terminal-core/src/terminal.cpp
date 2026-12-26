@@ -319,14 +319,16 @@ void Terminal::Private::connectEvents()
                 }));
     set(t, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT,
         GhosttyTerminalSemanticPromptFn(
-            [](GhosttyTerminal, void* userdata, const GhosttyTerminalSemanticPrompt* event) {
+            [](GhosttyTerminal terminal, void* userdata, const GhosttyTerminalSemanticPrompt* event) {
                 static_assert(int(CommandMark::Kind::CommandEnd) + 1 == GHOSTTY_SEMANTIC_PROMPT_COMMAND_END);
                 auto* d = static_cast<Private*>(userdata);
+                const bool primary = get<GhosttyTerminalScreen>(terminal, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN)
+                    == GHOSTTY_TERMINAL_SCREEN_PRIMARY;
                 CommandMark mark{CommandMark::Kind(event->kind - GHOSTTY_SEMANTIC_PROMPT_PROMPT_START), {},
-                                 text(event->command)};
+                                 primary ? text(event->command) : QString()};
                 if (event->has_exit_code)
                     mark.exitCode = event->exit_code;
-                if (mark.kind == CommandMark::Kind::OutputStart && mark.commandLine.isEmpty())
+                if (primary && mark.kind == CommandMark::Kind::OutputStart && mark.commandLine.isEmpty())
                     if (const auto typed = d->promptInput.read()) // Its first blanks may tell shells not to remember it.
                         mark.commandLine = typed->text.first(typed->text.lastIndexOf(QRegularExpression(u"\\S"_s)) + 1);
                 d->promptInput.follow(*event);
@@ -334,7 +336,7 @@ void Terminal::Private::connectEvents()
                     d->events.commandMark(mark);
             }));
     set(t, GHOSTTY_TERMINAL_OPT_RESET,
-        GhosttyTerminalResetFn([](GhosttyTerminal, void* userdata) { static_cast<Private*>(userdata)->promptInput.clear(); }));
+        GhosttyTerminalResetFn([](GhosttyTerminal, void* userdata) { static_cast<Private*>(userdata)->promptInput.reset(); }));
     if (events.unknownCommand) {
         set(t, GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE,
             GhosttyTerminalUnknownSequenceFn([](GhosttyTerminal, void* userdata, const GhosttyTerminalUnknownSequence* sequence) {
@@ -484,7 +486,7 @@ void Terminal::setColors(const Colors& colors)
 void Terminal::reset()
 {
     ghostty_terminal_reset(d->terminal.get());
-    d->promptInput.clear();
+    d->promptInput.reset();
     if (d->images)
         d->images.emplace(d->imageBytes);
     d->held.reset();
@@ -496,7 +498,7 @@ void Terminal::reset()
 
 void Terminal::leaveProgram()
 {
-    d->promptInput.clear();
+    d->promptInput.reset();
     // Only from the other screen: this also moves the cursor back to where a
     // program has saved it, which is the corner when none has.
     if (alternateScreen())
@@ -802,9 +804,14 @@ bool Terminal::alternateScreen() const
         == GHOSTTY_TERMINAL_SCREEN_ALTERNATE;
 }
 
-std::optional<CommandLine> Terminal::commandLine() const
+std::optional<CommandLine> Terminal::commandLine(bool manual) const
 {
-    return d->marking || alternateScreen() ? std::nullopt : d->promptInput.read();
+    return d->marking || alternateScreen() || d->selection.active() ? std::nullopt : d->promptInput.read(manual);
+}
+
+void Terminal::clearCommandLine()
+{
+    d->promptInput.reset();
 }
 
 QString Terminal::hyperlinkAt(int column, int row) const

@@ -122,14 +122,12 @@
 
 **前置**：7.5；路径来源复用 7.7 的 SFTP 通道（没有时用 `exec` 通道）；只有弹窗要等 8.4（快速输入的列表样式），命令行识别、历史和远端来源可以先做。
 
-开始前按本阶段开头的约定展开为子步骤文档，建议的切分：
+命令行识别、命令历史记录、bash／zsh／fish 历史解析与常用命令的参数规格与多来源合并（`src/completion/command_history.hpp`、`src/completion/shell_history.hpp`、`src/completion/command_completion.hpp`）以及远端辅助 `exec` 通道和路径读取（`src/ssh/remote_completion.hpp`）已经就绪。剩余工作：
 
-1. **命令行识别**：`Terminal::commandLine()` 已给出输入的文字和起点；还要在未连接、传输文件和广播输入时排除，以及没有集成时的手动模式。命令结束时把它连同执行前的目录和退出码记进历史；重连时丢掉没结束的那条，否则新 shell 的第一个 `133;D` 会让它算作成功。
-2. **历史存储与匹配**：按主机的历史文件、上限与淘汰、匹配与排序打分（`src/completion/command_history.hpp`）；“清除补全历史”命令。
-3. **弹窗与按键**：弹窗控件、只发送按键的接受方式、`Enter` 不替换、行内提示；快捷键上下文 `terminalAutocompleteVisible`。
-4. **远端来源**：辅助 `exec` 通道（每连接最多一个、空闲关闭、被拒绝后降级）、远端历史、路径，以及执行 `src/completion/command_specs.hpp` 给出的动态参数命令。
-5. **Shell 集成注入**：bash、zsh、fish 的内联注入，不写远端文件；失败退回普通 shell。
-6. **片段、密码提示与 Lua 来源**。
+1. **弹窗、按键与设置接入**：弹窗控件、只发送按键的接受方式、`Enter` 不替换、行内提示；快捷键上下文 `terminalAutocompleteVisible`；把 `src/completion/command_completion.hpp` 和 `src/ssh/remote_completion.hpp` 接入应用设置与“打开补全”“清除补全历史”“清除当前主机的补全历史”命令。
+2. **动态参数**：经本地进程或辅助 `exec` 通道执行 `src/completion/command_specs.hpp` 给出的只读命令（`Completion::commands`），把输出的每一行并进 `CommandCompletion` 的候选；规格说只要文件或文件夹时，不再列其他路径。
+3. **Shell 集成注入**：bash、zsh、fish 的内联注入，不写远端文件；失败退回普通 shell。
+4. **片段、密码提示与 Lua 来源**。
 
 **验证**：设计文档 §5；真实主机为本机 Windows OpenSSH、WSL、Ubuntu 虚拟机，测试中对 `~/.ssh/config` 和服务器的任何临时改动在结束后还原。
 

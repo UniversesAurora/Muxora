@@ -43,6 +43,7 @@ Selection::~Selection()
 void Selection::press(const Size& size, QPointF position, qint64 timeNs, qint64 repeatIntervalNs)
 {
     clear();
+    selecting_ = true;
     setPosition(press_.get(), size, position);
     const auto time = uint64_t(timeNs);
     const auto interval = uint64_t(repeatIntervalNs);
@@ -66,6 +67,7 @@ void Selection::drag(const Size& size, QPointF position, bool rectangle)
 
 void Selection::release()
 {
+    selecting_ = false;
     ghostty_selection_gesture_event(gesture_, terminal_, release_.get(), nullptr);
 }
 
@@ -113,6 +115,7 @@ bool Selection::selectOutput()
 
 void Selection::clear()
 {
+    selecting_ = false;
     ghostty_terminal_set(terminal_, GHOSTTY_TERMINAL_OPT_SELECTION, nullptr);
 }
 

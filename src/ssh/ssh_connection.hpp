@@ -28,6 +28,8 @@ public:
     virtual ~SshUser() = default;
     // Called whenever something may have happened. False once it is over.
     virtual bool takeTurn() = 0;
+    // How long the loop may wait before the next turn.
+    [[nodiscard]] virtual QDeadlineTimer nextTurn() const { return QDeadlineTimer(QDeadlineTimer::Forever); }
 };
 
 // A session with a server that is logged in, which many can use at a time.
