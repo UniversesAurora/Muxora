@@ -27,6 +27,12 @@ Glass {
     state: Window.active ? GlassMaterial.Active : GlassMaterial.Inactive
     pressed: heldButton !== null && !GlassTheme.reduceMotion
     pressPoint: hold.position
+    // One button is lit as a whole, as a Button of glass is. Of several, it is
+    // only the ground of the one that is pointed at.
+    brightness: hover.hovered && !hold.held && single && !(row.visibleChildren[0] as T.ToolButton)?.checked
+        && row.visibleChildren[0].enabled ? GlassTheme.glassLight : 0
+    Behavior on brightness { NumberAnimation { duration: GlassTheme.hoverFade } }
+    HoverHandler { id: hover }
     Row {
         id: row
         height: parent.height

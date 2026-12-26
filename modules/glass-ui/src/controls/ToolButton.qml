@@ -40,9 +40,9 @@ T.ToolButton {
         RoundRect {
             anchors.fill: parent
             anchors.margins: 2 * GlassTheme.unit
-            // Alone in its glass it only moves with it.
+            // Alone in its glass it is that which is lit and moves.
             readonly property bool shown: control.down ? !control.group?.single || GlassTheme.reduceMotion
-                : control.hovered && control.enabled && !control.checked
+                : control.hovered && !control.group?.single && control.enabled && !control.checked
             visible: opacity > 0
             opacity: shown ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: GlassTheme.hoverFade } }
