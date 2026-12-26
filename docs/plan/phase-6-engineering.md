@@ -10,7 +10,7 @@
 
 ## 6.6 持续集成
 
-**目标**：在每次推送都构建并跑 `model`、`widget` 层的 `.github/workflows/ci.yml` 之外，再查静态问题和内存错误，每日跑 `desktop` 层和部署夹具。
+**目标**：`.github/workflows/ci.yml` 构建并跑 `model`、`widget` 层，正式发布前只能手动启动，开始发布时改回每次推送都跑。除此之外，再查静态问题和内存错误，每日跑 `desktop` 层和部署夹具。
 
 **实现**：
 
