@@ -61,6 +61,7 @@ TabShell {
                 visible: folder.symbol !== ""
                 anchors.centerIn: parent
                 name: folder.symbol
+                shaded: true
                 size: folder.markSize
                 color: folder.markColor
             }

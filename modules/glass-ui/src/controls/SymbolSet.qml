@@ -8,6 +8,9 @@ import QtQuick
 QtObject {
     readonly property string outline: outlineFont.name
     readonly property string filled: filledFont.name
+    // Its characters are the areas that the lines of the outline enclose. The
+    // lines themselves are the ones after each, and the same as in the outline.
+    readonly property string areas: areasFont.name
     readonly property var characters: ({
         add: "\uE3D4", remove: "\uE32A", close: "\uE4F6", check: "\uE182", more: "\uE1FE",
         search: "\uE30C", settings: "\uE272", appearance: "\uE6C8", edit: "\uE3B4", trash: "\uE4A6", share: "\uEAF0",
@@ -26,4 +29,5 @@ QtObject {
 
     readonly property FontLoader outlineFont: FontLoader { source: "Phosphor.ttf" }
     readonly property FontLoader filledFont: FontLoader { source: "Phosphor-Fill.ttf" }
+    readonly property FontLoader areasFont: FontLoader { source: "Phosphor-Duotone.ttf" }
 }

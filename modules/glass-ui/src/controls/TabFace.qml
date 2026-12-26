@@ -134,6 +134,7 @@ TabShell {
             y: (tab.height - height) / 2
             size: tab.symbolSize
             name: tab.symbol
+            shaded: true
             color: tab.tint.a > 0 ? Qt.tint(GlassTheme.label, Qt.alpha(tab.tint, 0.75)) : label.color
             visible: tab.symbol !== "" && opacity > 0
             opacity: tab.swaps ? 1 - action.opacity : 1
