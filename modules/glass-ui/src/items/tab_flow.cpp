@@ -197,7 +197,7 @@ void TabFlow::setCurrent(int tab)
     if (current_ == tab)
         return;
     current_ = tab;
-    slides_ = !choosing_;
+    slides_ = std::exchange(chosen_, 0) != tab;
     // One that is carried over the bar is only passing by: the tabs stay where
     // they are for it, and when the one from before is the current one again.
     if (!guest_ || held_->item->tabId() != tab) {
@@ -210,9 +210,8 @@ void TabFlow::setCurrent(int tab)
 
 void TabFlow::choose(TabItem* tab)
 {
-    choosing_ = true;
+    chosen_ = tab->tabId() == current_ ? 0 : tab->tabId();
     emit chosen(tab->tabId());
-    choosing_ = false;
 }
 
 int TabFlow::tabBeside(int tab, int by) const

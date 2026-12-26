@@ -224,7 +224,7 @@ private:
 
     int current_ = -1;
     int stayed_ = -1; // The last current one that was not carried over the bar.
-    bool choosing_ = false;
+    int chosen_ = 0; // The one last clicked, which may become the current one later.
     bool slides_ = false;
     QPointer<QQuickItem> pill_;
     TabItem* pillOwner_ = nullptr;

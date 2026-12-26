@@ -51,6 +51,7 @@ private slots:
     void closedTabIsNotThereForThePointer();
     void foldedSheetStaysOutWhileItsWidthIsChanged();
     void sheetFoldsWhenItsEdgeIsMovedFarIn();
+    void whatIsUnderASheetGetsNothingOfThePointer();
 
 private:
     void add(int count);
@@ -136,7 +137,8 @@ void TabBarTest::init()
                 objectName: "bar"
                 width: 700
                 current: 3
-                onChosen: tab => { page.asked += "choose "; current = tab }
+                // As in a program that decides about it first.
+                onChosen: tab => { page.asked += "choose "; Qt.callLater(() => current = tab) }
                 onCloseWanted: tab => { page.asked += "close "; tabs.remove(page.indexOf(tab)) }
                 onMiddleClicked: tab => closeWanted(tab)
                 onMenuWanted: tab => page.asked += "menu " + tab + " "
@@ -213,7 +215,7 @@ void TabBarTest::clickChoosesATabAndNothingSlides()
     bool slid = false;
     connect(flow_, &TabFlow::moved, this, [&] { slid = slid || (current() == 5 && pill() != rectOf(tab(5))); });
     click(middleOf(5));
-    QCOMPARE(current(), 5);
+    QTRY_COMPARE(current(), 5);
     QTRY_COMPARE(pill(), rectOf(tab(5)));
     QVERIFY(!slid);
 }
@@ -598,6 +600,46 @@ void TabBarTest::foldedSheetStaysOutWhileItsWidthIsChanged()
     QTRY_COMPARE(sheet->width(), wide + 60);
     move({700, 200});
     QTRY_COMPARE(sheet->width(), narrow);
+}
+
+// Over a text the pointer stays an arrow, and the tabs still have their menu.
+void TabBarTest::whatIsUnderASheetGetsNothingOfThePointer()
+{
+    QQmlComponent component(engine_.get());
+    component.setData(R"(
+        import QtQuick
+        import GlassUi
+        MouseArea {
+            property string asked
+            anchors.fill: parent
+            anchors.topMargin: 100
+            cursorShape: Qt.IBeamCursor
+            acceptedButtons: Qt.AllButtons
+            onPressed: asked += "page "
+            onWheel: asked += "page "
+            TabSheet {
+                height: 250
+                backdrop: scenery
+                GlassBackdrop { id: scenery }
+                bar.model: ListModel {
+                    ListElement { tabId: 1; pinned: false; folder: 0; head: false; tint: "transparent"; title: "One"; symbol: "terminal"; count: 1; folded: false }
+                }
+                bar.onMenuWanted: tab => parent.asked += "menu " + tab + " "
+            }
+        })", QUrl());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties({{"parent", QVariant::fromValue(view_->rootObject())}}));
+    QVERIFY2(made, qPrintable(component.errorString()));
+    move({500, 200});
+    QTRY_COMPARE(view_->cursor().shape(), Qt::IBeamCursor);
+    const QPoint onTab(100, 130);
+    const QPoint belowTabs(120, 330);
+    move(onTab);
+    QTRY_COMPARE(view_->cursor().shape(), Qt::ArrowCursor);
+    QTest::mouseClick(view_.get(), Qt::RightButton, {}, onTab);
+    QTest::mouseClick(view_.get(), Qt::RightButton, {}, belowTabs);
+    click(belowTabs);
+    QTest::wheelEvent(view_.get(), belowTabs, {0, 120});
+    QCOMPARE(made->property("asked").toString(), "menu 1 menu 0 ");
 }
 
 void TabBarTest::sheetFoldsWhenItsEdgeIsMovedFarIn()
