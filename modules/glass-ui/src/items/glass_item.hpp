@@ -68,8 +68,9 @@ signals:
 protected:
     // Whether it draws by itself.
     virtual bool draws() const = 0;
-    virtual double merge() const { return 0; }
     virtual GlassShapes shapes() const = 0;
+    // The short side that the look of the glass follows.
+    virtual double thickness(const GlassShapes& shapes) const;
 
     // To call when draws() may have changed.
     void refreshUse();
@@ -77,9 +78,10 @@ protected:
     void geometryChange(const QRectF& now, const QRectF& before) override;
     QSGNode* updatePaintNode(QSGNode* node, UpdatePaintNodeData*) override;
 
-private:
     template <typename T>
     void change(T& member, const T& value);
+
+private:
 
     QPointer<BackdropItem> backdrop_;
     QPointer<BackdropItem> used_; // `backdrop_` while this is drawn over it
@@ -90,6 +92,16 @@ private:
     double unit_ = 1;
     double formed_ = 1;
 };
+
+template <typename T>
+void GlassSurface::change(T& member, const T& value)
+{
+    if (member == value)
+        return;
+    member = value;
+    emit lookChanged();
+    update();
+}
 
 class GlassGroup;
 
@@ -169,18 +181,28 @@ private:
     Ticker ticker_;
 };
 
-// Up to eight glasses drawn as one: they share their material and flow together
-// where they come close. Place it below its members, covering them.
+// Up to eight glasses drawn as one with the same material. Place it below its
+// members, covering them.
 class GlassGroup : public GlassSurface {
     Q_OBJECT
     QML_ELEMENT
-    // Members closer than this reach for each other.
-    Q_PROPERTY(double spacing READ spacing WRITE setSpacing NOTIFY spacingChanged FINAL)
+    // From 0 on, their outline is blurred by this much, so that members close
+    // to each other flow together. It is then the texture of this item, for
+    // drops.frag. Below 0, as by default, each has its own sharp outline.
+    Q_PROPERTY(double softness READ softness WRITE setSoftness NOTIFY lookChanged FINAL)
+    // The glass is as thick as one of this short side; 0 for the largest member.
+    Q_PROPERTY(double shortSide READ shortSide WRITE setShortSide NOTIFY lookChanged FINAL)
 public:
     using GlassSurface::GlassSurface;
+    ~GlassGroup() override;
 
-    double spacing() const { return spacing_; }
-    void setSpacing(double spacing);
+    double softness() const { return softness_; }
+    void setSoftness(double softness) { change(softness_, softness); }
+    double shortSide() const { return shortSide_; }
+    void setShortSide(double side) { change(shortSide_, side); }
+
+    bool isTextureProvider() const override { return true; }
+    QSGTextureProvider* textureProvider() const override;
 
     // Whether there was still room for it.
     [[nodiscard]] bool addMember(Glass* glass);
@@ -188,17 +210,22 @@ public:
     // One of them moved, or began or ceased to be seen.
     void memberChanged();
 
-signals:
-    void spacingChanged();
-
 protected:
     bool draws() const override;
-    double merge() const override { return spacing_; }
     GlassShapes shapes() const override;
+    double thickness(const GlassShapes& shapes) const override;
+    QSGNode* updatePaintNode(QSGNode* node, UpdatePaintNodeData* data) override;
+    void releaseResources() override;
+
+private slots:
+    void invalidateSceneGraph(); // called by the window
 
 private:
-    double spacing_ = 0;
+    double softness_ = -1;
+    double shortSide_ = 0;
     std::vector<Glass*> members_;
+    // Belongs to the render thread, which makes it when it is first asked for.
+    mutable FieldTexture* field_ = nullptr;
 };
 
 } // namespace glass_ui

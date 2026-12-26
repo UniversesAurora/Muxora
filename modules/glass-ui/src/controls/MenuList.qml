@@ -8,6 +8,7 @@ ListView {
     // Not while the menu goes away: it must not take another click then.
     required property bool open
     property real titleColumn: 11 * GlassTheme.unit
+    property real gap: 11 * GlassTheme.unit // of a separator
     // Where the pointer is, in the window, and the item that can be chosen there.
     signal pointed(row: Item, at: point)
     signal unpointed()

@@ -1,59 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "backdrop_texture.hpp"
 
-#include <QFile>
-#include <QQuickWindow>
 #include <algorithm>
 #include <cmath>
-#include <rhi/qrhi.h>
+#include <utility>
 
 namespace glass_ui {
-namespace {
-
-QShader loadShader(const QString& name)
-{
-    QFile file(QStringLiteral(":/glass-ui/shaders/") + name);
-    const bool opened = file.open(QIODevice::ReadOnly);
-    Q_ASSERT(opened);
-    return QShader::fromSerialized(file.readAll());
-}
-
-QRhiCommandBuffer* currentCommands(QQuickWindow* window)
-{
-    // A window drawn by a QQuickRenderControl has no swap chain.
-    if (auto* swapChain = window->swapChain())
-        return swapChain->currentFrameCommandBuffer();
-    return static_cast<QRhiCommandBuffer*>(
-        window->rendererInterface()->getResource(window, QSGRendererInterface::RhiRedirectCommandBuffer));
-}
-
-} // namespace
-
-class BackdropTexture::Levels final : public QSGTexture {
-public:
-    explicit Levels(QRhiTexture* texture)
-        : texture_(texture)
-    {
-        setFiltering(Linear);
-        setMipmapFiltering(Linear);
-        setHorizontalWrapMode(ClampToEdge);
-        setVerticalWrapMode(ClampToEdge);
-    }
-
-    qint64 comparisonKey() const override { return qint64(texture_->globalResourceId()); }
-    QRhiTexture* rhiTexture() const override { return texture_.get(); }
-    QSize textureSize() const override { return texture_->pixelSize(); }
-    bool hasAlphaChannel() const override { return true; }
-    bool hasMipmaps() const override { return true; }
-
-private:
-    Resource<QRhiTexture> texture_;
-};
-
-void BackdropTexture::Release::operator()(QRhiResource* resource) const
-{
-    resource->deleteLater();
-}
 
 BackdropTexture::BackdropTexture(QQuickWindow* window)
     : window_(window)
@@ -79,11 +31,6 @@ void BackdropTexture::setSource(QSGTextureProvider* provider, const QSizeF& size
         size_ = size;
         dirty_ = true;
     }
-}
-
-QSGTexture* BackdropTexture::levels() const
-{
-    return levels_.get();
 }
 
 void BackdropTexture::update()
@@ -120,7 +67,7 @@ void BackdropTexture::rebuild(QRhi* rhi, QRhiTexture* source, const QSize& size,
     constexpr auto format = QRhiTexture::RGBA8;
     auto* chain = rhi->newTexture(format, size, 1, QRhiTexture::MipMapped);
     chain->create();
-    levels_ = std::make_unique<Levels>(chain);
+    levels_ = std::make_unique<DrawnTexture>(chain);
     if (!sampler_) {
         sampler_.reset(rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
                                        QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
@@ -168,16 +115,8 @@ void BackdropTexture::rebuild(QRhi* rhi, QRhiTexture* source, const QSize& size,
 
 void BackdropTexture::render(QRhiCommandBuffer* commands, QRhiResourceUpdateBatch* updates)
 {
-    for (const auto& level : steps_) {
-        const QSize pixels = level.texture->pixelSize();
-        commands->beginPass(level.target.get(), Qt::transparent, {1, 0}, updates);
-        updates = nullptr;
-        commands->setGraphicsPipeline(pipeline_.get());
-        commands->setViewport({0, 0, float(pixels.width()), float(pixels.height())});
-        commands->setShaderResources(level.bindings.get());
-        commands->draw(3);
-        commands->endPass();
-    }
+    for (const auto& level : steps_)
+        drawOver(commands, level.target.get(), pipeline_.get(), level.bindings.get(), std::exchange(updates, nullptr));
     auto* copies = window_->rhi()->nextResourceUpdateBatch();
     for (size_t index = 0; index < steps_.size(); ++index) {
         QRhiTextureCopyDescription copy;

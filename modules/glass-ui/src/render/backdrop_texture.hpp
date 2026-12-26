@@ -1,27 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "offscreen.hpp"
+
 #include <QPointer>
-#include <QSGTexture>
 #include <QSGTextureProvider>
 #include <QSizeF>
-#include <memory>
 #include <vector>
-
-QT_BEGIN_NAMESPACE
-class QQuickWindow;
-class QRhi;
-class QRhiBuffer;
-class QRhiCommandBuffer;
-class QRhiGraphicsPipeline;
-class QRhiRenderPassDescriptor;
-class QRhiResource;
-class QRhiResourceUpdateBatch;
-class QRhiSampler;
-class QRhiShaderResourceBindings;
-class QRhiTexture;
-class QRhiTextureRenderTarget;
-QT_END_NAMESPACE
 
 namespace glass_ui {
 
@@ -43,7 +28,7 @@ public:
 
     // Null until there is something to show.
     QSGTexture* source() const { return source_; }
-    QSGTexture* levels() const;
+    QSGTexture* levels() const { return levels_.get(); }
     // By how many levels the source is more detailed than level 0.
     double sourceDetail() const { return sourceDetail_; }
     QSizeF size() const { return size_; }
@@ -52,19 +37,12 @@ signals:
     void changed();
 
 private:
-    // Commands of the current frame may still use what is let go of.
-    struct Release {
-        void operator()(QRhiResource* resource) const;
-    };
-    template <typename T>
-    using Resource = std::unique_ptr<T, Release>;
     struct Level {
         Resource<QRhiTexture> texture;
         Resource<QRhiTextureRenderTarget> target;
         Resource<QRhiBuffer> uniforms;
         Resource<QRhiShaderResourceBindings> bindings;
     };
-    class Levels;
 
     void rebuild(QRhi* rhi, QRhiTexture* source, const QSize& size, QRhiResourceUpdateBatch* updates);
     void render(QRhiCommandBuffer* commands, QRhiResourceUpdateBatch* updates);
@@ -81,7 +59,7 @@ private:
     Resource<QRhiRenderPassDescriptor> pass_;
     Resource<QRhiGraphicsPipeline> pipeline_;
     std::vector<Level> steps_;
-    std::unique_ptr<Levels> levels_;
+    std::unique_ptr<DrawnTexture> levels_;
 };
 
 } // namespace glass_ui

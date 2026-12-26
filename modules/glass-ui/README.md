@@ -22,7 +22,7 @@ Glass {                      // 玻璃放在它外面、上面
 
 - `material` 选材质，名字和用途见 [`GlassMaterial`](src/material/glass_recipe.hpp)。`opaqueness` 对应系统设置里 Liquid Glass 的滑杆，0 最透。`tint` 给玻璃本身上色，`formed` 从 0 到 1 让玻璃从背景里长出来。
 - `GlassBackdrop` 可以套着用：里面放玻璃，外面再放一层，就是玻璃叠玻璃。
-- 靠近时要融到一起的几块玻璃设同一个 `group: GlassGroup`，由它一次画出来，`spacing` 是开始互相吸引的距离。最多 8 块，再多的不进组，自己画自己的。
+- 靠近时要融到一起的几块玻璃设同一个 `group: GlassGroup`，由它一次画出来，`softness` 是融合的程度：它们合起来的轮廓模糊多宽，不设就只是并在一起。最多 8 块，再多的不进组，自己画自己的。
 - 背景里没画东西的地方，玻璃是半透明的一层，照样看得见更后面的内容。给了 `ground` 就把那里当成这种颜色。按住的开关和滑块要用它盖住原来的轨道，颜色取自它们所在的 `Surface.color`；`Card` 已经设好，自己做的有底色的容器也要设。
 - 窗口本身是一块玻璃、要透出后面的桌面和别的窗口时，窗口背景设成透明，用 `WindowBackdrop` 当 `backdrop`。它的 `available` 说明系统能不能做到（要 Windows 11 24H2），`ready` 之前先别显示内容，`missing` 时没有取到画面，玻璃画不出来，要换成普通底色。没给 `backdrop` 的 `Menu` 和 `ComboBox` 自己就这样做，在单独的窗口里弹出，系统做不到时用普通底色。
 - 玻璃和它的背景必须在同一个窗口里，中间不能隔着 `layer.enabled`：隔着就找不到玻璃在背景的哪个位置。
@@ -67,7 +67,7 @@ Glass {                      // 玻璃放在它外面、上面
 
 背景只在有看得见的玻璃用它时才画进纹理。`BackdropTexture` 从它做出一串越来越模糊、每级缩小一半的纹理，同一个背景上的玻璃共用；背景没变就不重做。模糊多少就读哪一级，所以大半径的模糊和小的一样快，这也是 macOS 的做法，模糊核用的就是它的。
 
-一个 `Glass` 或 `GlassGroup` 是一个四边形，形状、折射、模糊、调色、边光、阴影和按下的光都在 [`glass.frag`](src/render/glass.frag) 里一次算完，用到边缘的距离来算，和缩放无关。玻璃在背景的什么位置，是准备每一帧时从场景图的变换里算的，滚动和动画时不会慢一帧。
+一个 `Glass` 或 `GlassGroup` 是一个四边形，形状、折射、模糊、调色、边光、阴影和按下的光都在 [`glass.frag`](src/render/glass.frag) 里一次算完，用到边缘的距离来算，和缩放无关。设了 `softness` 的 `GlassGroup` 先由 [`field.frag`](src/render/field.frag) 把合起来的轮廓（到边缘的距离和方向）画成一张模糊的纹理，玻璃再照它画。`DropMenu` 展开和收回时，菜单里的文字和按钮上的图标也照同一张纹理在 [`drops.frag`](src/render/drops.frag) 里弯曲和裁切，所以像隔着一滴水看过去；各部分怎么动在 [`MenuMotion`](src/motion/menu_motion.hpp)。玻璃在背景的什么位置，是准备每一帧时从场景图的变换里算的，滚动和动画时不会慢一帧。
 
 窗口后面的画面由 [`ScreenCapture`](src/platform/screen_capture.hpp) 抓取整个显示器，排除玻璃所在的窗口和比它后打开的玻璃窗口。画面一直留在显卡里，只有玻璃后面那一块真的变了才重画；窗口隐藏时停止抓取。
 

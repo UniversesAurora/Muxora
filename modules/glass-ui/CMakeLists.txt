@@ -147,10 +147,13 @@ qt_add_qml_module(GlassUi
         src/render/backdrop_texture.cpp
         src/render/backdrop_texture.hpp
         src/render/corner.hpp
+        src/render/field_texture.cpp
+        src/render/field_texture.hpp
         src/render/glass_material.cpp
         src/render/glass_material.hpp
         src/render/glass_node.cpp
         src/render/glass_node.hpp
+        src/render/offscreen.hpp
     QML_FILES ${controls}
     RESOURCES ${fonts})
 if(WIN32)
@@ -159,7 +162,7 @@ if(WIN32)
 endif()
 qt_add_shaders(GlassUi glass_ui_shaders
     PREFIX /glass-ui/shaders BASE src/render BATCHABLE PRECOMPILE GLSL "330"
-    FILES src/render/glass.vert src/render/glass.frag src/render/round_rect.vert src/render/round_rect.frag
+    FILES src/render/drops.frag src/render/field.frag src/render/glass.vert src/render/glass.frag src/render/round_rect.vert src/render/round_rect.frag
           src/render/scroll_edge.frag src/render/soften.vert src/render/soften.frag
     OUTPUT_TARGETS glass_ui_shader_objects)
 

@@ -8,13 +8,20 @@
 namespace glass_ui {
 
 // How a menu of iOS comes out of a round glass button and goes back into it:
-// two drops of one glass, the menu growing from the button while what is left
-// of the button shrinks into it. Lengths are in points. The course and its
-// numbers are those of the morph of Glass HQ's liquid-glass, which follows iOS 27.
+// as two drops of one glass whose outline is blurred. The menu grows from the
+// middle of the button, while what is left of the button shrinks into it. The
+// rows and the symbol of the button are bent at that outline as by the rim of
+// a lens. Lengths are points of iOS.
+//
+// The course and its numbers follow UiUi, Copyright (c) 2025-2026 ktiays, MIT
+// license (third_party/licenses/uiui.txt), and the layers of iOS 27.3 during
+// such an animation.
 class MenuMotion {
 public:
     // Where the two are at rest, and the corners of the menu.
     void setPlaces(const QRectF& button, const QRectF& menu, double corner);
+    // How much larger the button is when the menu opens, as while it is pressed.
+    void setPressedScale(double scale) { pressedScale_ = scale; }
     // Without movement, both only fade.
     void setStill(bool still) { still_ = still; }
     void setOpen(bool open);
@@ -25,17 +32,23 @@ public:
         QRectF rect;
         double radius = 0;
         double scale = 1; // of what is on it
+        double blur = 0;  // of what is on it, in its own points
+        double shown = 0; // how opaque that is
+        double glass = 0; // and the glass of its thickness, which both have
     };
-    Drop menu() const { return menu_.drop(); }
-    Drop button() const { return button_.drop(); }
-    // How much of what is on them shows.
-    double menuShown() const { return menuShown_.state.value; }
-    double buttonShown() const { return buttonShown_.state.value; }
-    // The rows come out of focus and a little larger.
-    double blur() const;
-    double zoom() const { return zoom_.state.value; }
-    // How far the two reach for each other.
-    double merge() const { return merge_.state.value; }
+    Drop menu() const;
+    Drop button() const;
+
+    // How far the outline of both together is blurred.
+    double softness() const { return softness_.state.value; }
+
+    // What the lens does with what is on them.
+    struct Lens {
+        double scale = 1; // about the middle of the menu
+        double height = 0; // how far inwards the rim reaches
+        double amount = 0; // by how much it bends at the edge, negative inwards
+    };
+    Lens lens() const { return {lensScale_.state.value, lensHeight_.state.value, lensAmount_.state.value}; }
 
 private:
     struct Moving {
@@ -53,7 +66,7 @@ private:
         double radius = 0;
     };
     struct Blob {
-        Moving x, y, width, height, scale, radius, fall;
+        Moving x, y, width, height, scale, radius, kick;
 
         void to(const Shape& shape, const Spring& way);
         void jump(const Shape& shape);
@@ -66,23 +79,34 @@ private:
     Shape openMenu() const;
     Shape restingButton() const;
     Shape swallowedButton() const;
-    double fall() const;
-    void reach(double time);
+    double kick() const;
+    void rest(bool open);
+    void aim();
+    void begin();
+    void move(double seconds);
+    void takeSteps(double from, double to);
+    double contentBlur(double part, double scale) const;
 
     QRectF buttonPlace_;
     QRectF menuPlace_;
     double corner_ = 0;
+    double pressedScale_ = 1;
     bool still_ = false;
     bool open_ = false;
     bool settled_ = true;
+    bool fromRest_ = true; // or turned back on the way
     double time_ = 0; // since it was opened or closed
     Blob menu_;
     Blob button_;
     Moving menuShown_;
-    Moving buttonShown_{{1, 0, 1}, {}};
-    Moving blur_;
-    Moving zoom_{{1, 0, 1}, {}};
-    Moving merge_;
+    // Both are drawn twice, as the button and over it as the menu.
+    Moving menuLayer_;
+    Moving menuStays_; // the menu fades away sooner than the button comes
+    Moving softness_;
+    Moving lensBlur_;
+    Moving lensScale_{{1, 0, 1}, {}};
+    Moving lensHeight_;
+    Moving lensAmount_;
 };
 
 } // namespace glass_ui

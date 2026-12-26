@@ -17,8 +17,10 @@ class MenuMorph : public QObject {
     Q_PROPERTY(QRectF buttonPlace MEMBER buttonPlace_ WRITE setButtonPlace NOTIFY placesChanged FINAL)
     Q_PROPERTY(QRectF menuPlace MEMBER menuPlace_ WRITE setMenuPlace NOTIFY placesChanged FINAL)
     Q_PROPERTY(double corner MEMBER corner_ WRITE setCorner NOTIFY placesChanged FINAL)
-    // How long a point of macOS is here.
+    // How long a point of iOS is here.
     Q_PROPERTY(double unit MEMBER unit_ WRITE setUnit NOTIFY placesChanged FINAL)
+    // How much larger the button is when the menu opens.
+    Q_PROPERTY(double pressedScale MEMBER pressedScale_ WRITE setPressedScale NOTIFY pressedScaleChanged FINAL)
     Q_PROPERTY(bool still MEMBER still_ WRITE setStill NOTIFY stillChanged FINAL)
     Q_PROPERTY(bool open READ open WRITE setOpen NOTIFY openChanged FINAL)
     Q_PROPERTY(bool moving READ moving NOTIFY movingChanged FINAL)
@@ -31,10 +33,16 @@ class MenuMorph : public QObject {
     Q_PROPERTY(double buttonRadius READ buttonRadius NOTIFY moved FINAL)
     Q_PROPERTY(double buttonScale READ buttonScale NOTIFY moved FINAL)
     Q_PROPERTY(double buttonShown READ buttonShown NOTIFY moved FINAL)
-    // The rows are this much larger still, about the middle of the menu.
-    Q_PROPERTY(double zoom READ zoom NOTIFY moved FINAL)
-    Q_PROPERTY(double blur READ blur NOTIFY moved FINAL)
-    Q_PROPERTY(double merge READ merge NOTIFY moved FINAL)
+    // How opaque the glass of either is, which has the outline of both.
+    Q_PROPERTY(double menuGlass READ menuGlass NOTIFY moved FINAL)
+    Q_PROPERTY(double buttonGlass READ buttonGlass NOTIFY moved FINAL)
+    // For drops.frag.
+    Q_PROPERTY(double menuBlur READ menuBlur NOTIFY moved FINAL)
+    Q_PROPERTY(double buttonBlur READ buttonBlur NOTIFY moved FINAL)
+    Q_PROPERTY(double softness READ softness NOTIFY moved FINAL)
+    Q_PROPERTY(double lensScale READ lensScale NOTIFY moved FINAL)
+    Q_PROPERTY(double lensHeight READ lensHeight NOTIFY moved FINAL)
+    Q_PROPERTY(double lensAmount READ lensAmount NOTIFY moved FINAL)
 public:
     explicit MenuMorph(QObject* parent = nullptr);
 
@@ -42,6 +50,7 @@ public:
     void setMenuPlace(const QRectF& place);
     void setCorner(double corner);
     void setUnit(double unit);
+    void setPressedScale(double scale);
     void setStill(bool still);
     bool open() const { return open_; }
     void setOpen(bool open);
@@ -50,17 +59,23 @@ public:
     QRectF menuRect() const { return shown(motion_.menu().rect); }
     double menuRadius() const { return motion_.menu().radius * unit_; }
     double menuScale() const { return motion_.menu().scale; }
-    double menuShown() const { return motion_.menuShown(); }
+    double menuShown() const { return motion_.menu().shown; }
     QRectF buttonRect() const { return shown(motion_.button().rect); }
     double buttonRadius() const { return motion_.button().radius * unit_; }
     double buttonScale() const { return motion_.button().scale; }
-    double buttonShown() const { return motion_.buttonShown(); }
-    double zoom() const { return motion_.zoom(); }
-    double blur() const { return motion_.blur() * unit_; }
-    double merge() const { return motion_.merge() * unit_; }
+    double buttonShown() const { return motion_.button().shown; }
+    double menuGlass() const { return motion_.menu().glass; }
+    double buttonGlass() const { return motion_.button().glass; }
+    double menuBlur() const { return motion_.menu().blur * unit_; }
+    double buttonBlur() const { return motion_.button().blur * unit_; }
+    double softness() const { return motion_.softness() * unit_; }
+    double lensScale() const { return motion_.lens().scale; }
+    double lensHeight() const { return motion_.lens().height * unit_; }
+    double lensAmount() const { return motion_.lens().amount * unit_; }
 
 signals:
     void placesChanged();
+    void pressedScaleChanged();
     void stillChanged();
     void openChanged();
     void movingChanged();
@@ -75,6 +90,7 @@ private:
     QRectF menuPlace_;
     double corner_ = 0;
     double unit_ = 1;
+    double pressedScale_ = 1;
     bool still_ = false;
     bool open_ = false;
     bool moving_ = false;

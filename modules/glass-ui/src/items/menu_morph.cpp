@@ -56,6 +56,15 @@ void MenuMorph::setUnit(double unit)
     place();
 }
 
+void MenuMorph::setPressedScale(double scale)
+{
+    if (scale == pressedScale_)
+        return;
+    pressedScale_ = scale;
+    motion_.setPressedScale(scale);
+    emit pressedScaleChanged();
+}
+
 void MenuMorph::setStill(bool still)
 {
     if (still == still_)

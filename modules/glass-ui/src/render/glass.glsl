@@ -9,7 +9,7 @@ layout(std140, binding = 0) uniform Uniforms {
     mat4 matrix;
     vec4 sourceX;       // factors of x, y and 1 for the texture coordinate
     vec4 sourceY;
-    vec4 detail;        // pixels per length that blurs count in, the level they start from, opacity of the item, how much shapes merge
+    vec4 detail;        // pixels per length that blurs count in, the level they start from, opacity of the item
     vec4 refraction;    // inner amount and height, outer amount and height
     vec4 outer;         // opacity, distance; blur radius, radius of the fill
     vec4 blurDistances;
@@ -33,5 +33,6 @@ layout(std140, binding = 0) uniform Uniforms {
     vec4 blank;         // the glass where nothing is behind it, premultiplied
     vec4 veil;          // lies over the source, premultiplied
     vec4 ground;        // lies under it, premultiplied
+    vec4 extent;        // of the item where the shapes are blurred, else 0
     vec4 shapes[2 * mostShapes]; // middle and half the size; corner radius, how circular it is along x and y, brightness
 };

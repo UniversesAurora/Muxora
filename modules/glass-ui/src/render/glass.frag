@@ -9,6 +9,7 @@
 
 layout(binding = 1) uniform sampler2D source;  // what is behind
 layout(binding = 2) uniform sampler2D blurred; // the same, softer from level to level
+layout(binding = 3) uniform sampler2D softShape; // see field.frag
 
 layout(location = 0) in vec2 position;
 layout(location = 0) out vec4 fragColor;
@@ -26,38 +27,6 @@ vec3 apply(vec4 rows[3], vec3 color)
 }
 
 // --- Shape -----------------------------------------------------------------
-
-// Distance to the edge and the direction away from it.
-vec3 shapeField(vec2 p, vec4 rect, vec4 corner)
-{
-    vec2 local = p - rect.xy;
-    vec2 signs = vec2(local.x >= 0.0 ? 1.0 : -1.0, local.y >= 0.0 ? 1.0 : -1.0);
-    vec2 a = abs(local);
-    vec2 q = a - rect.zw + mix(corner.x * expansion, corner.x, max(corner.y, corner.z));
-    vec2 outside = max(vec2(0.0), q);
-    float square = dot(outside, outside);
-    vec2 direction = q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-    if (square > 0.0)
-        direction = outside / sqrt(square);
-    // On large glass the light runs around it rather than along its sides.
-    vec2 ellipse = vec2(a.x, rect.z * a.y / rect.w);
-    if (dot(ellipse, ellipse) > 0.0)
-        direction = normalize(mix(direction, normalize(ellipse), fill.w));
-    return vec3(edgeDistance(a, rect.zw, corner.xyz), direction * signs);
-}
-
-// Joins two shapes where their edges face each other closer than `reach`.
-vec3 merge(vec3 a, vec3 b, float reach)
-{
-    vec2 apart = a.yz - b.yz;
-    float k = reach * min(1.0, 0.25 * dot(apart, apart));
-    vec3 nearer = a.x <= b.x ? a : b;
-    if (k <= 1e-5)
-        return nearer;
-    float h = max(k - abs(a.x - b.x), 0.0) / k;
-    float share = 0.5 * h * h;
-    return vec3(nearer.x - k * h * h * h / 6.0, mix(b.yz, a.yz, a.x <= b.x ? 1.0 - share : share));
-}
 
 // A right angle with a round tip that flares out into the edge it stands on.
 vec3 withArrow(vec3 body, vec2 p)
@@ -85,12 +54,16 @@ vec3 withArrow(vec3 body, vec2 p)
 
 vec3 field(vec2 p)
 {
-    vec3 result = shapeField(p, shapes[0], shapes[1]);
+    if (extent.x > 0.0)
+        return texture(softShape, p / extent.xy).xyz;
+    vec3 result = shapeField(p, shapes[0], shapes[1], fill.w);
     if (arrow.z != 0.0 || arrow.w != 0.0)
         result = withArrow(result, p);
     int count = int(effects.w);
-    for (int index = 1; index < count; ++index)
-        result = merge(shapeField(p, shapes[2 * index], shapes[2 * index + 1]), result, detail.w);
+    for (int index = 1; index < count; ++index) {
+        vec3 next = shapeField(p, shapes[2 * index], shapes[2 * index + 1], fill.w);
+        result = next.x < result.x ? next : result;
+    }
     return result;
 }
 
@@ -259,7 +232,7 @@ float highlightOpacity(float distance, float width, vec2 normal)
          + lobe(-distance, width, highlight.z, highlight.w, facing, 0.075, false);
 }
 
-// Whether this place is in the shape. Where shapes flow together they share it.
+// Whether this place is in the shape. Where shapes overlap they share it.
 float within(int index)
 {
     vec4 shape = shapes[2 * index];

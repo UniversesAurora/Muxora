@@ -81,6 +81,14 @@ void GlassNode::setShapes(GlassShapes shapes)
     surface_.markDirty(DirtyMaterial);
 }
 
+void GlassNode::setField(FieldTexture* field, const QSizeF& extent, double spread)
+{
+    field_ = field;
+    extent_ = extent;
+    spread_ = spread;
+    surface_.markDirty(DirtyMaterial);
+}
+
 void GlassNode::preprocess()
 {
     auto& surface = *material_;
@@ -139,6 +147,12 @@ void GlassNode::preprocess()
         surface.uniforms.lightStyle.setW(float(texture_->sourceDetail()));
         surface.setLight(lightPosition, *light, lit);
         bounds.adjust(-margin_, -margin_, margin_, margin_);
+        surface.field = nullptr;
+        if (field_) {
+            field_->draw(std::span(surface.uniforms.shapes).first(2 * size_t(count)), extent_, spread_, surface.uniforms.fill.w());
+            surface.field = field_->texture();
+        }
+        surface.uniforms.extent = surface.field ? QVector4D(float(extent_.width()), float(extent_.height()), 0, 0) : QVector4D();
     }
     if (bounds == bounds_)
         return;

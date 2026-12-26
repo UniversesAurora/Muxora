@@ -32,3 +32,23 @@ float edgeDistance(vec2 a, vec2 extents, vec3 corner)
     float contour = mix(alongX, alongY, clamp(0.5 - side + side * t, 0.0, 1.0)) - 1.0;
     return min(max(q.x, q.y), 0.0) + extent * contour;
 }
+
+// Distance to the edge of a shape as in glass.glsl and the direction away from
+// it. On large glass the light runs around it rather than along its sides, by
+// `roundness`.
+vec3 shapeField(vec2 p, vec4 rect, vec4 corner, float roundness)
+{
+    vec2 local = p - rect.xy;
+    vec2 signs = vec2(local.x >= 0.0 ? 1.0 : -1.0, local.y >= 0.0 ? 1.0 : -1.0);
+    vec2 a = abs(local);
+    vec2 q = a - rect.zw + mix(corner.x * expansion, corner.x, max(corner.y, corner.z));
+    vec2 outside = max(vec2(0.0), q);
+    float square = dot(outside, outside);
+    vec2 direction = q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    if (square > 0.0)
+        direction = outside / sqrt(square);
+    vec2 ellipse = vec2(a.x, rect.z * a.y / rect.w);
+    if (dot(ellipse, ellipse) > 0.0)
+        direction = normalize(mix(direction, normalize(ellipse), roundness));
+    return vec3(edgeDistance(a, rect.zw, corner.xyz), direction * signs);
+}

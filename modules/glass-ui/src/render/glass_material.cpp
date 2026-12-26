@@ -9,7 +9,7 @@ namespace glass_ui {
 namespace {
 
 constexpr int matrixSize = 64;
-static_assert(sizeof(GlassUniforms) == (34 + 2 * mostGlassShapes) * 16);
+static_assert(sizeof(GlassUniforms) == (35 + 2 * mostGlassShapes) * 16);
 
 class GlassShader final : public QSGMaterialShader {
 public:
@@ -32,7 +32,8 @@ public:
     void updateSampledImage(RenderState&, int binding, QSGTexture** texture, QSGMaterial* material, QSGMaterial*) override
     {
         const auto* glass = static_cast<GlassSurfaceMaterial*>(material);
-        *texture = binding == 1 ? glass->source : glass->levels;
+        // Without a field the shader does not read it, but something has to be there.
+        *texture = binding == 1 ? glass->source : binding == 3 && glass->field ? glass->field : glass->levels;
     }
 };
 
@@ -87,7 +88,7 @@ void GlassSurfaceMaterial::setLook(const GlassLook& look, double pixelRatio)
     const GlassRecipe& glass = look.recipe;
     const auto vector = [](double x, double y, double z, double w) { return QVector4D(float(x), float(y), float(z), float(w)); };
     const double sourcePixel = std::max(glass.sourcePixel, 1 / pixelRatio);
-    uniforms.detail = vector(1 / sourcePixel, std::log2(sourcePixel), 1, look.merge);
+    uniforms.detail = vector(1 / sourcePixel, std::log2(sourcePixel), 1, 0);
     uniforms.refraction = vector(glass.innerAmount, glass.innerHeight, glass.outerAmount, glass.outerHeight);
     uniforms.outer = vector(glass.outerOpacity, glass.outerDistance, glass.blurRadius, glass.fillRadius);
     uniforms.blurDistances = vector(glass.blurDistances[0], glass.blurDistances[1], glass.blurDistances[2], glass.blurDistances[3]);

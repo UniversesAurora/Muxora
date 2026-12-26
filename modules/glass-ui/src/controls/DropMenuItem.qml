@@ -4,7 +4,9 @@ import QtQuick.Templates as T
 
 T.MenuItem {
     id: control
-    property color symbolColor: GlassTheme.label
+    // As in iOS, stronger than the text of a menu of macOS.
+    readonly property color ink: GlassTheme.dark ? "white" : "black"
+    property color symbolColor: ink
     readonly property real room: 14 * GlassTheme.unit
     readonly property real titleStart: icon.name ? room + 27 * GlassTheme.unit : room
 
@@ -35,7 +37,7 @@ T.MenuItem {
             text: control.text
             textFormat: Text.PlainText
             font: control.font
-            color: control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
+            color: control.enabled ? control.ink : GlassTheme.disabledLabel
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }

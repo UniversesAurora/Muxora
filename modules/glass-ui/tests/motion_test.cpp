@@ -3,6 +3,7 @@
 #include "motion/press_motion.hpp"
 #include "motion/slide_motion.hpp"
 
+#include <QLineF>
 #include <QTest>
 
 using namespace glass_ui;
@@ -23,6 +24,9 @@ private slots:
     void menu_comesOutOfItsButtonAndGoesBack_data();
     void menu_comesOutOfItsButtonAndGoesBack();
     void menu_turnsBackOnItsWay();
+    void menu_movesAsInIos_data();
+    void menu_movesAsInIos();
+    void menu_comesOutOfItsButtonThoughItsSizeIsKnownLater();
 };
 
 void MotionTest::spring_isWhereItWouldBeAtAnyFrameRate_data()
@@ -212,15 +216,15 @@ void MotionTest::menu_comesOutOfItsButtonAndGoesBack()
     QVERIFY(settles(motion));
     QCOMPARE(motion.menu().rect, rows);
     QCOMPARE(motion.menu().radius, 24.0);
-    QCOMPARE(motion.menuShown(), 1.0);
-    QCOMPARE(motion.buttonShown(), 0.0);
-    QCOMPARE(motion.blur(), 0.0);
+    QCOMPARE(motion.menu().shown, 1.0);
+    QCOMPARE(motion.menu().blur, 0.0);
+    QCOMPARE(motion.button().shown, 0.0);
 
     motion.setOpen(false);
     QVERIFY(settles(motion));
     QCOMPARE(motion.button().rect, button);
-    QCOMPARE(motion.menuShown(), 0.0);
-    QCOMPARE(motion.buttonShown(), 1.0);
+    QCOMPARE(motion.menu().shown, 0.0);
+    QCOMPARE(motion.button().shown, 1.0);
 }
 
 void MotionTest::menu_turnsBackOnItsWay()
@@ -235,6 +239,66 @@ void MotionTest::menu_turnsBackOnItsWay()
     QCOMPARE(motion.menu().rect, before);
     QVERIFY(settles(motion));
     QCOMPARE(motion.button().rect, button);
+}
+
+// Where the two are in the layers of iOS 27.3 during the animation.
+void MotionTest::menu_movesAsInIos_data()
+{
+    QTest::addColumn<bool>("opening");
+    QTest::addColumn<double>("milliseconds");
+    QTest::addColumn<QPointF>("menuMiddle");
+    QTest::addColumn<QSizeF>("menuSize");
+    QTest::addColumn<QPointF>("buttonMiddle");
+    QTest::newRow("a drop at the button") << true << 49.5 << QPointF(333.6, 167.0) << QSizeF(74.9, 83.0) << QPointF(354.9, 121.9);
+    QTest::newRow("thrown away") << true << 82.9 << QPointF(304.6, 229.8) << QSizeF(135.7, 165.2) << QPointF(347.6, 132);
+    QTest::newRow("an egg") << true << 116.1 << QPointF(280.2, 275.9) << QSizeF(186.7, 244.4) << QPointF(341.6, 140.5);
+    QTest::newRow("swinging back") << true << 182.8 << QPointF(253.4, 293.8) << QSizeF(242.8, 342.6) << QPointF(334.9, 149.8);
+    QTest::newRow("a little too large") << true << 249.5 << QPointF(246.9, 278.5) << QSizeF(256.4, 368.1) << QPointF();
+    QTest::newRow("leaving") << false << 50.7 << QPointF(266.8, 289.2) << QSizeF(214.7, 292.1) << QPointF();
+    QTest::newRow("shrinking") << false << 133.9 << QPointF(315.2, 206.8) << QSizeF(113.4, 133.5) << QPointF(350.3, 112.9);
+    QTest::newRow("nearly a button") << false << 233.9 << QPointF(351.2, 131.5) << QSizeF(38.1, 39.6) << QPointF(359.3, 100.7);
+}
+
+void MotionTest::menu_movesAsInIos()
+{
+    QFETCH(bool, opening);
+    QFETCH(double, milliseconds);
+    QFETCH(QPointF, menuMiddle);
+    QFETCH(QSizeF, menuSize);
+    QFETCH(QPointF, buttonMiddle);
+    MenuMotion motion;
+    motion.setPressedScale(1.06);
+    motion.setPlaces({340, 90, 44, 44}, {125, 88.67, 250, 356}, 32);
+    motion.setOpen(true);
+    if (!opening) {
+        QVERIFY(settles(motion));
+        motion.setOpen(false);
+    }
+    motion.advance(milliseconds / 1000.0);
+
+    const auto near = [](QPointF is, QPointF should) { return QLineF(is, should).length() < 1.5; };
+    const QRectF menu = motion.menu().rect;
+    QVERIFY2(near(menu.center(), menuMiddle), qPrintable(QDebug::toString(menu)));
+    QVERIFY2(near({menu.width(), menu.height()}, {menuSize.width(), menuSize.height()}), qPrintable(QDebug::toString(menu)));
+    const QPointF middle = motion.button().rect.center();
+    QVERIFY2(buttonMiddle.isNull() || near(middle, buttonMiddle), qPrintable(QDebug::toString(middle)));
+}
+
+// The rows are laid out only once the menu is open.
+void MotionTest::menu_comesOutOfItsButtonThoughItsSizeIsKnownLater()
+{
+    MenuMotion motion;
+    motion.setPlaces(button, QRectF(rows.topLeft(), QSizeF(20, 10)), 24);
+    motion.setOpen(true);
+    motion.setPlaces(button, rows, 24);
+    MenuMotion known;
+    known.setPlaces(button, rows, 24);
+    known.setOpen(true);
+    for (MenuMotion* each : {&motion, &known})
+        each->advance(0.05);
+    QCOMPARE(motion.menu().rect, known.menu().rect);
+    QCOMPARE(motion.menu().radius, known.menu().radius);
+    QCOMPARE(motion.button().rect, known.button().rect);
 }
 
 QTEST_APPLESS_MAIN(MotionTest)

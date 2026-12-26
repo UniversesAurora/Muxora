@@ -4,6 +4,8 @@
 #include <QQmlInfo>
 #include <QQuickWindow>
 #include <algorithm>
+#include <private/qquickwindow_p.h>
+#include <utility>
 
 namespace glass_ui {
 
@@ -41,16 +43,6 @@ GlassSurface::~GlassSurface()
 {
     if (used_)
         used_->removeUser();
-}
-
-template <typename T>
-void GlassSurface::change(T& member, const T& value)
-{
-    if (member == value)
-        return;
-    member = value;
-    emit lookChanged();
-    update();
 }
 
 void GlassSurface::setMaterial(GlassMaterial::Material material) { change(traits_.material, material); }
@@ -117,6 +109,14 @@ void GlassSurface::geometryChange(const QRectF& now, const QRectF& before)
     }
 }
 
+double GlassSurface::thickness(const GlassShapes& shapes) const
+{
+    double result = 0;
+    for (const auto& shape : shapes)
+        result = std::max(result, std::min(shape.size.width(), shape.size.height()));
+    return result;
+}
+
 QSGNode* GlassSurface::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
 {
     const auto texture = used_ ? used_->texture() : nullptr;
@@ -129,13 +129,11 @@ QSGNode* GlassSurface::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
     if (!node)
         node = new GlassNode;
     GlassTraits traits = traits_;
-    for (const auto& part : parts)
-        traits.shortSide = std::max(traits.shortSide, std::min(part.size.width(), part.size.height()));
     const double ratio = window()->effectiveDevicePixelRatio();
-    traits.shortSide /= unit_;
+    traits.shortSide = thickness(parts) / unit_;
     traits.pixelRatio = ratio * unit_;
     node->setBackdrop(texture, used_->anchor());
-    node->setLook({glassRecipe(traits).formed(formed_).scaled(unit_), tint_, veil_, ground_, merge(), traits.dark}, ratio);
+    node->setLook({glassRecipe(traits).formed(formed_).scaled(unit_), tint_, veil_, ground_, traits.dark}, ratio);
     node->setShapes(std::move(parts));
     return node;
 }
@@ -315,13 +313,41 @@ QSGNode* Glass::updatePaintNode(QSGNode* node, UpdatePaintNodeData* data)
     return GlassSurface::updatePaintNode(node, data);
 }
 
-void GlassGroup::setSpacing(double spacing)
+GlassGroup::~GlassGroup()
 {
-    if (spacing == spacing_)
-        return;
-    spacing_ = spacing;
-    emit spacingChanged();
-    update();
+    releaseResources();
+}
+
+QSGTextureProvider* GlassGroup::textureProvider() const
+{
+    if (!field_)
+        field_ = new FieldTexture(window());
+    return field_;
+}
+
+void GlassGroup::releaseResources()
+{
+    if (field_)
+        QQuickWindowQObjectCleanupJob::schedule(window(), field_);
+    field_ = nullptr;
+}
+
+void GlassGroup::invalidateSceneGraph()
+{
+    delete std::exchange(field_, nullptr);
+}
+
+QSGNode* GlassGroup::updatePaintNode(QSGNode* old, UpdatePaintNodeData* data)
+{
+    auto* node = static_cast<GlassNode*>(GlassSurface::updatePaintNode(old, data));
+    if (node)
+        node->setField(softness_ >= 0 ? static_cast<FieldTexture*>(textureProvider()) : nullptr, size(), softness_);
+    return node;
+}
+
+double GlassGroup::thickness(const GlassShapes& shapes) const
+{
+    return shortSide_ > 0 ? shortSide_ : GlassSurface::thickness(shapes);
 }
 
 bool GlassGroup::addMember(Glass* glass)

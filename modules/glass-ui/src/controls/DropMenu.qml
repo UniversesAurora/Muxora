@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Templates as T
 import GlassUi
 
@@ -32,7 +31,11 @@ T.Menu {
 
     enter: null
     // Until it is a button again.
-    exit: Transition { PauseAnimation { duration: 600 } }
+    exit: Transition { PauseAnimation { duration: GlassTheme.reduceMotion ? 250 : 600 } }
+    onAboutToShow: {
+        const right = parent.mapToItem(parent.parent, parent.width, 0).x
+        morph.pressedScale = (right - parent.mapToItem(parent.parent, 0, 0).x) / parent.width
+    }
     Binding {
         target: control.parent
         property: "opacity"
@@ -40,11 +43,42 @@ T.Menu {
         when: control.visible
     }
 
+    component DropGlass: GlassGroup {
+        id: glass
+        property bool hasMenu: true
+        property bool hasButton: true
+        anchors.fill: parent
+        anchors.margins: -120 * GlassTheme.unit
+        backdrop: control.backdrop
+        dark: GlassTheme.dark
+        opaqueness: GlassTheme.opaqueness
+        unit: GlassTheme.unit
+        softness: morph.moving ? morph.softness : -1
+        Glass {
+            group: glass
+            visible: glass.hasMenu
+            x: morph.menuRect.x - glass.x
+            y: morph.menuRect.y - glass.y
+            width: morph.menuRect.width
+            height: morph.menuRect.height
+            radius: morph.menuRadius
+        }
+        Glass {
+            group: glass
+            visible: glass.hasButton
+            x: morph.buttonRect.x - glass.x
+            y: morph.buttonRect.y - glass.y
+            width: morph.buttonRect.width
+            height: morph.buttonRect.height
+            radius: morph.buttonRadius
+        }
+    }
+
     MenuMorph {
         id: morph
         open: control.opened
         still: GlassTheme.reduceMotion
-        unit: GlassTheme.unit
+        unit: GlassTheme.unit * 13 / 17 // The text of a menu here and in iOS.
         corner: control.cornerRadius
         menuPlace: Qt.rect(0, 0, control.width, control.height)
         buttonPlace: Qt.rect(-control.x, -control.y, control.parent?.width ?? 0, control.parent?.height ?? 0)
@@ -61,84 +95,80 @@ T.Menu {
         }
         model: control.contentModel
         currentIndex: control.currentIndex
-        titleColumn: 14 * GlassTheme.unit
-
-        // It hangs from the top of its glass at its own width.
-        readonly property real drawnScale: Math.max(0.001, morph.menuScale * morph.zoom)
-        readonly property point origin: Qt.point(
-            morph.menuRect.x + (morph.menuRect.width - control.width * drawnScale) / 2 + control.padding * drawnScale,
-            morph.menuRect.y + morph.menuRect.height * (1 - morph.zoom) / 2 + control.padding * drawnScale)
-        opacity: morph.menuShown
+        gap: 16 * GlassTheme.unit
+        opacity: morph.moving ? 1 : morph.menuShown
+        // Where it is drawn on the way, for the pointer.
         transform: [
-            Scale { xScale: list.drawnScale; yScale: list.drawnScale },
-            Translate { x: list.origin.x - control.padding; y: list.origin.y - control.padding }
+            Translate { x: control.padding - control.width / 2; y: control.padding },
+            Scale { xScale: morph.menuScale; yScale: morph.menuScale },
+            Translate { x: morph.menuRect.x + morph.menuRect.width / 2 - control.padding; y: morph.menuRect.y - control.padding }
         ]
-        layer.enabled: morph.moving
-        layer.effect: MultiEffect {
-            autoPaddingEnabled: false
-            blurEnabled: morph.blur > 0.05
-            blurMax: 16
-            blur: Math.min(1, morph.blur / list.drawnScale / blurMax)
-            maskEnabled: true
-            maskSource: outline
-        }
-        Item {
-            id: outline
-            parent: control.background
-            width: list.width
-            height: list.height
-            visible: false
-            layer.enabled: morph.moving
-            RoundRect {
-                x: (morph.menuRect.x - list.origin.x) / list.drawnScale
-                y: (morph.menuRect.y - list.origin.y) / list.drawnScale
-                width: morph.menuRect.width / list.drawnScale
-                height: morph.menuRect.height / list.drawnScale
-                radius: morph.menuRadius / list.drawnScale
-                color: "black"
-            }
-        }
     }
 
     background: Item {
-        GlassGroup {
+        // The glass of the button turns into that of the menu. As in iOS, a
+        // little more shows through both halfway.
+        DropGlass {
+            visible: opacity > 0
+            opacity: morph.buttonGlass
+            shortSide: Math.min(morph.buttonPlace.width, morph.buttonPlace.height)
+            hasMenu: !morph.still
+        }
+        DropGlass {
             id: drops
-            anchors.fill: parent
-            anchors.margins: -120 * GlassTheme.unit
-            backdrop: control.backdrop
-            material: GlassMaterial.Menu
-            dark: GlassTheme.dark
-            opaqueness: GlassTheme.opaqueness
-            unit: GlassTheme.unit
-            spacing: morph.merge
-            formed: GlassTheme.reduceMotion ? morph.menuShown : 1
-        }
-        Glass {
-            group: drops
-            x: morph.menuRect.x
-            y: morph.menuRect.y
-            width: morph.menuRect.width
-            height: morph.menuRect.height
-            radius: morph.menuRadius
-        }
-        Glass {
-            group: drops
-            visible: morph.moving && !GlassTheme.reduceMotion
-            x: morph.buttonRect.x
-            y: morph.buttonRect.y
-            width: morph.buttonRect.width
-            height: morph.buttonRect.height
-            radius: morph.buttonRadius
+            opacity: morph.menuGlass
+            shortSide: Math.min(control.width, control.height)
+            hasButton: morph.moving && !morph.still
         }
         Symbol {
-            x: morph.buttonRect.x + (morph.buttonRect.width - width) / 2
-            y: morph.buttonRect.y + (morph.buttonRect.height - height) / 2
-            visible: opacity > 0
+            id: symbol
+            x: morph.buttonPlace.x + (morph.buttonPlace.width - width) / 2
+            y: morph.buttonPlace.y + (morph.buttonPlace.height - height) / 2
             name: control.symbol
             size: control.symbolSize
-            scale: morph.buttonScale
-            opacity: morph.buttonShown
+            opacity: morph.moving ? 1 : morph.buttonShown
             color: GlassTheme.glassLabel
+        }
+        // On the way both are drawn as seen through the glass.
+        LiveLayer {
+            id: rowsLayer
+            sourceItem: morph.moving ? list : null
+            hideSource: true
+            sourceRect: Qt.rect(-control.padding, -control.padding, control.width, control.height)
+            mipmap: true
+            visible: false
+        }
+        LiveLayer {
+            id: symbolLayer
+            readonly property real room: 8 * GlassTheme.unit // for its blur
+            sourceItem: morph.moving ? symbol : null
+            hideSource: true
+            sourceRect: Qt.rect(-room, -room, symbol.width + 2 * room, symbol.height + 2 * room)
+            mipmap: true
+            visible: false
+        }
+        ShaderEffect {
+            anchors.fill: drops
+            visible: morph.moving
+            fragmentShader: "qrc:/glass-ui/shaders/drops.frag.qsb"
+            property Item field: drops
+            property Item rows: rowsLayer
+            property Item symbol: symbolLayer
+            function onDrops(rect: rect): rect { return Qt.rect(rect.x - drops.x, rect.y - drops.y, rect.width, rect.height) }
+            property rect menuRect: onDrops(morph.menuRect)
+            property rect buttonRect: onDrops(morph.buttonRect)
+            property size extent: Qt.size(width, height)
+            property size menuSize: Qt.size(control.width, control.height)
+            property size symbolSize: Qt.size(symbolLayer.sourceRect.width, symbolLayer.sourceRect.height)
+            property real menuScale: morph.menuScale
+            property real menuShown: morph.menuShown
+            property real menuBlur: morph.menuBlur
+            property real buttonScale: morph.buttonScale
+            property real buttonShown: morph.buttonShown
+            property real buttonBlur: morph.buttonBlur
+            property real lensScale: morph.lensScale
+            property real lensHeight: morph.lensHeight
+            property real lensAmount: morph.lensAmount
         }
     }
 }

@@ -36,6 +36,7 @@ struct GlassUniforms {
     QVector4D blank;
     QVector4D veil;
     QVector4D ground;
+    QVector4D extent;
     std::array<QVector4D, 2 * mostGlassShapes> shapes;
 };
 
@@ -53,6 +54,7 @@ public:
     GlassUniforms uniforms;
     QSGTexture* source = nullptr;
     QSGTexture* levels = nullptr;
+    QSGTexture* field = nullptr; // null where `uniforms.extent` is 0
 
 private:
     bool dark_ = false;

@@ -4,6 +4,7 @@
 #include "../material/glass_recipe.hpp"
 #include "../motion/press_motion.hpp"
 #include "backdrop_texture.hpp"
+#include "field_texture.hpp"
 
 #include <QMatrix4x4>
 #include <QSGGeometryNode>
@@ -41,7 +42,6 @@ struct GlassShape {
     std::optional<QPointF> arrowTip;
 };
 
-inline constexpr qsizetype mostGlassShapes = 8; // as in glass.glsl
 using GlassShapes = QVarLengthArray<GlassShape, mostGlassShapes>;
 
 class GlassSurfaceMaterial;
@@ -51,7 +51,6 @@ struct GlassLook {
     QColor tint = Qt::transparent;
     QColor veil = Qt::transparent;
     QColor ground = Qt::transparent;
-    double merge = 0; // how far apart shapes start to flow together
     bool dark = false;
 };
 
@@ -64,6 +63,9 @@ public:
     void setBackdrop(const std::shared_ptr<BackdropTexture>& texture, const std::shared_ptr<Anchor>& anchor);
     void setLook(const GlassLook& look, double pixelRatio);
     void setShapes(GlassShapes shapes);
+    // Blurs the outline of all shapes by `spread`, over an item of this size,
+    // as long as there is a field to draw it into.
+    void setField(FieldTexture* field, const QSizeF& extent, double spread);
 
     void preprocess() override;
 
@@ -72,6 +74,9 @@ private:
     std::shared_ptr<Anchor> backdropAnchor_;
     QMetaObject::Connection changed_;
     GlassShapes shapes_;
+    QPointer<FieldTexture> field_;
+    QSizeF extent_;
+    double spread_ = 0;
     double margin_ = 0;
     QRectF bounds_; // of everything it draws
     QSGGeometry geometry_;
