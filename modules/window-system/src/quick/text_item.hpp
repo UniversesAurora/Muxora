@@ -34,6 +34,7 @@ public:
     explicit TextItem(QQuickItem* parent = nullptr);
     void show(const TextLine& line);
     void clear() { show({}); }
+    [[nodiscard]] QString shown() const { return layout_.text(); }
     // As wide as show() needs to leave nothing out.
     [[nodiscard]] static int width(const QString& text, const QFont& font, TextLine::Keys keys = TextLine::Keys::Literal);
 

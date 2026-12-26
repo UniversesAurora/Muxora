@@ -2,10 +2,12 @@
 #include <window_system/localization.hpp>
 #include "style/tab_appearance_p.hpp"
 #include "localization/display_names.hpp"
+#include "quick/text_item.hpp"
 #include "translation_checks.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QGuiApplication>
 #include <QSignalSpy>
 #include <QTest>
 #include "support/test_main.hpp"
@@ -21,6 +23,7 @@ private slots:
     void customColorNamesRemainContent();
     void embeddedTranslationsMatchTheCatalogs();
     void englishIsTheDefaultLanguage();
+    void chineseTitlesWithAccessKeysAreShownWhole();
 };
 
 void LocalizationTest::stableLanguageIds()
@@ -107,6 +110,20 @@ void LocalizationTest::englishIsTheDefaultLanguage()
     TranslationManager translations;
     QCOMPARE(translations.activeLanguage(), UiLanguage::English);
     QCOMPARE(QCoreApplication::translate("WindowSystem", "Settings"), QStringLiteral("Settings"));
+}
+
+// The title is of two scripts, unlike the English ones.
+void LocalizationTest::chineseTitlesWithAccessKeysAreShownWhole()
+{
+    using quick::TextLine;
+    const QString title = QStringLiteral("文件(&F)");
+    const QFont font = QGuiApplication::font();
+    const int width = quick::TextItem::width(title, font, TextLine::Keys::Underlined);
+    quick::TextItem item;
+    item.show({.text = title, .keys = TextLine::Keys::Underlined, .font = font, .room = {width, 30}});
+    QCOMPARE(item.shown(), QStringLiteral("文件(F)"));
+    item.show({.text = title, .keys = TextLine::Keys::Underlined, .font = font, .room = {width - 4, 30}});
+    QVERIFY(item.shown().endsWith(QChar(0x2026)));
 }
 
 WINDOW_SYSTEM_TEST_MAIN(LocalizationTest, "localization", Gui)

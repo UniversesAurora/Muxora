@@ -18,12 +18,37 @@ QString oneLine(const QString& text)
     return line;
 }
 
+namespace {
+
+struct Plain {
+    QString text;
+    QList<qsizetype> keys; // Where the access keys are.
+};
+
+// Without the marks of access keys. Qt counts them when it elides a text of
+// several scripts, and would cut a title that fits.
+Plain plain(const QString& source, TextLine::Keys keys)
+{
+    if (keys == TextLine::Keys::Literal) return {oneLine(source), {}};
+    Plain result;
+    const QString line = oneLine(source);
+    for (qsizetype index = 0; index < line.size(); ++index) {
+        if (line[index] == QLatin1Char('&')) {
+            if (++index == line.size()) break;
+            if (line[index] != QLatin1Char('&')) result.keys.append(result.text.size());
+        }
+        result.text.append(line[index]);
+    }
+    return result;
+}
+
+} // namespace
+
 TextItem::TextItem(QQuickItem* parent) : QQuickItem(parent) { setFlag(ItemHasContents); }
 
 int TextItem::width(const QString& text, const QFont& font, TextLine::Keys keys)
 {
-    const int flags = Qt::TextSingleLine | (keys == TextLine::Keys::Literal ? 0 : Qt::TextShowMnemonic);
-    return int(std::ceil(QFontMetricsF(font).size(flags, oneLine(text)).width()));
+    return int(std::ceil(QFontMetricsF(font).size(Qt::TextSingleLine, plain(text, keys).text).width()));
 }
 
 void TextItem::show(const TextLine& line)
@@ -31,21 +56,15 @@ void TextItem::show(const TextLine& line)
     if (line_ == line) return;
     line_ = line;
     setSize(line.room);
-    const QFontMetricsF metrics(line.font);
-    const bool literal = line.keys == TextLine::Keys::Literal;
-    const QString source = metrics.elidedText(oneLine(line.text), Qt::ElideRight, line.room.width(), literal ? 0 : Qt::TextShowMnemonic);
-    QString text;
+    const Plain whole = plain(line.text, line.keys);
+    const QString text = QFontMetricsF(line.font).elidedText(whole.text, Qt::ElideRight, line.room.width());
     QList<QTextLayout::FormatRange> underlines;
-    for (qsizetype index = 0; index < source.size(); ++index) {
-        if (!literal && source[index] == QLatin1Char('&')) {
-            if (++index == source.size()) break;
-            if (source[index] != QLatin1Char('&') && line.keys == TextLine::Keys::Underlined) {
-                QTextLayout::FormatRange underline{int(text.size()), 1, {}};
-                underline.format.setFontUnderline(true);
-                underlines.append(underline);
-            }
+    if (line.keys == TextLine::Keys::Underlined && text == whole.text) {
+        for (const auto key : whole.keys) {
+            QTextLayout::FormatRange underline{int(key), 1, {}};
+            underline.format.setFontUnderline(true);
+            underlines.append(underline);
         }
-        text.append(source[index]);
     }
     QTextOption option(line.direction == Qt::RightToLeft ? Qt::AlignRight | Qt::AlignAbsolute : Qt::AlignLeft);
     option.setWrapMode(QTextOption::NoWrap);
