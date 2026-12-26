@@ -41,6 +41,9 @@ Item {
     // are more bars, the current tab of the others stands out less.
     property bool strong: true
 
+    // At the side: that is the right one of the window.
+    property bool onRight: false
+
     // Less where what the bar lies on takes the place of the trough.
     property real troughStrength: 1
 

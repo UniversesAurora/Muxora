@@ -160,7 +160,8 @@ Item {
                 visible: root.look.plus
                 owner: root.group
                 backdrop: tabs.backdrop
-                x: 12 * GlassTheme.unit
+                // Where it is as the bar is folded up: the pointer may already be on it.
+                x: tabs.onRight ? tabs.width - width - 12 * GlassTheme.unit : 12 * GlassTheme.unit
                 y: tabs.height - 40 * GlassTheme.unit
             }
             ToolGroup {
@@ -169,7 +170,7 @@ Item {
                 opacity: Math.max(0, 2 * tabs.unfolded - 1)
                 buttonHeight: 28 * GlassTheme.unit
                 backdrop: tabs.backdrop
-                x: tabs.width - width - 12 * GlassTheme.unit
+                x: tabs.onRight ? 12 * GlassTheme.unit : tabs.width - width - 12 * GlassTheme.unit
                 y: tabs.height - 40 * GlassTheme.unit
                 GroupButton { visible: root.look.panel; owner: root.group; asks: GroupItem.UnpinCurrent; icon.name: "unpin"; tip: qsTranslate("WindowSystem", "Unpin current tab") }
                 GroupButton { visible: root.look.panel; owner: root.group; asks: GroupItem.UnpinAll; icon.name: "window"; tip: qsTranslate("WindowSystem", "Unpin all sidebar tabs") }

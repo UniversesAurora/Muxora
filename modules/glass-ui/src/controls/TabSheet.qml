@@ -92,6 +92,7 @@ Glass {
         height: root.height - root.head - root.foot
         arrangement: TabFlow.Column
         stacked: root.folded
+        onRight: root.onRight
         slim: root.narrow
     }
     MouseArea {

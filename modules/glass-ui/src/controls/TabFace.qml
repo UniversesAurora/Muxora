@@ -22,10 +22,12 @@ TabShell {
     readonly property bool marked: unpins && !bar.pinnedApart
     readonly property bool shaded: amongPinned && (column ? !bar.stacked : compact)
     // In a line the button takes the place of the symbol, so that nothing is
-    // kept free for it and the tab stays even. At the side the pointer is on
-    // the symbols as the bar unfolds, where a click must not close anything.
-    // Nor in the middle of a tab, where the symbol is beside a very short title.
-    readonly property bool swaps: !column && symbol !== "" && !marked && label.implicitWidth >= buttonSize
+    // kept free for it and the tab stays even. Not in the middle of a tab,
+    // where the symbol is beside a very short title.
+    // In a column it lies away from the edge of the window: there the pointer
+    // is as the bar unfolds, and a click must not close anything.
+    readonly property bool closesAtEnd: column && !bar.onRight
+    readonly property bool swaps: symbol !== "" && !marked && (column ? bar.onRight : label.implicitWidth >= buttonSize)
     // Rows begin at the left, all other tabs have their content in the middle.
     readonly property bool listed: column && (!amongPinned || bar.stacked)
     readonly property real centered: column && !bar.stacked ? pinnedness.value : column ? 0 : 1
@@ -38,8 +40,8 @@ TabShell {
 
     // Where the button has a place of its own, that is kept always: the title
     // would jump otherwise as the pointer comes.
-    readonly property real before: column || swaps || marked ? sideRoom : buttonRoom
-    readonly property real after: listed && !amongPinned ? 2 * gap + buttonSize : column ? sideRoom : before
+    readonly property real before: closesAtEnd || swaps || marked ? sideRoom : column ? sideRoom + buttonSize : buttonRoom
+    readonly property real after: listed && !amongPinned && closesAtEnd ? 2 * gap + buttonSize : column ? sideRoom : before
     readonly property real sideRoom: indent + (column ? 10 : 8) * GlassTheme.unit
     readonly property real buttonRoom: 25 * GlassTheme.unit
     readonly property real markRoom: marked ? buttonSize + gap : 0
@@ -174,7 +176,7 @@ TabShell {
         active: wanted || opacity > 0
         opacity: wanted ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 160 } }
-        x: tab.column ? tab.width - width - 8 * GlassTheme.unit
+        x: tab.closesAtEnd ? tab.width - width - 8 * GlassTheme.unit
             : tab.marked ? content.start
             : tab.swaps ? content.start + (tab.symbolSize - width) / 2 : 5 * GlassTheme.unit
         y: (tab.height - height) / 2

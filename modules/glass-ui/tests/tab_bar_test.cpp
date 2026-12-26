@@ -52,10 +52,14 @@ private slots:
     void foldedSheetStaysOutWhileItsWidthIsChanged();
     void sheetFoldsWhenItsEdgeIsMovedFarIn();
     void whatIsUnderASheetGetsNothingOfThePointer();
+    void clickOnASymbolChoosesTheTabAsTheSheetUnfolds_data();
+    void clickOnASymbolChoosesTheTabAsTheSheetUnfolds();
+
 
 private:
     void add(int count);
-    TabItem* tab(int id) const;
+    TabItem* tab(int id) const { return tab(id, flow_); }
+    static TabItem* tab(int id, const TabFlow* flow);
     QRectF rectOf(const QQuickItem* item) const { return item->mapRectToItem(bar_, QRectF(0, 0, item->width(), item->height())); }
     QPoint middleOf(int id) const { return tab(id)->mapToScene({tab(id)->width() / 2, tab(id)->height() / 2}).toPoint(); }
     QRectF trough() const { return flow_->openTrough(); }
@@ -180,7 +184,7 @@ void TabBarTest::add(int count)
         QMetaObject::invokeMethod(view_->rootObject(), "add", QVariant(false));
 }
 
-TabItem* TabBarTest::tab(int id) const
+TabItem* TabBarTest::tab(int id, const TabFlow* flow)
 {
     TabItem* found = nullptr;
     const auto look = [&](const auto& self, const QQuickItem* parent) -> void {
@@ -191,7 +195,7 @@ TabItem* TabBarTest::tab(int id) const
             self(self, child);
         }
     };
-    look(look, flow_);
+    look(look, flow);
     return found;
 }
 
@@ -640,6 +644,53 @@ void TabBarTest::whatIsUnderASheetGetsNothingOfThePointer()
     click(belowTabs);
     QTest::wheelEvent(view_.get(), belowTabs, {0, 120});
     QCOMPARE(made->property("asked").toString(), "menu 1 menu 0 ");
+}
+
+// The pointer that was on the symbol is then on the tab, not on what closes it.
+void TabBarTest::clickOnASymbolChoosesTheTabAsTheSheetUnfolds_data()
+{
+    QTest::addColumn<bool>("onRight");
+    QTest::newRow("left") << false;
+    QTest::newRow("right") << true;
+}
+
+void TabBarTest::clickOnASymbolChoosesTheTabAsTheSheetUnfolds()
+{
+    QFETCH(bool, onRight);
+    QQmlComponent component(engine_.get());
+    component.setData(R"(
+        import QtQuick
+        import GlassUi
+        TabSheet {
+            property string asked
+            x: onRight ? parent.width - width : 0
+            y: 100; height: 250; folded: true
+            backdrop: scenery
+            GlassBackdrop { id: scenery }
+            bar.current: 1
+            bar.model: ListModel {
+                ListElement { tabId: 1; pinned: false; folder: 0; head: false; tint: "transparent"; title: "First tab"; symbol: "terminal"; count: 1; folded: false }
+                ListElement { tabId: 2; pinned: false; folder: 0; head: false; tint: "transparent"; title: "Second tab"; symbol: "terminal"; count: 1; folded: false }
+            }
+            bar.onChosen: tab => asked += "choose " + tab + " "
+            bar.onCloseWanted: tab => asked += "close " + tab + " "
+        })", QUrl());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties(
+        {{"parent", QVariant::fromValue(view_->rootObject())}, {"onRight", onRight}}));
+    auto* sheet = qobject_cast<QQuickItem*>(made.get());
+    QVERIFY2(sheet, qPrintable(component.errorString()));
+    auto* flow = sheet->findChild<TabFlow*>();
+    QVERIFY(flow);
+    TabItem* second = nullptr;
+    QTRY_VERIFY((second = tab(2, flow)));
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    const QPoint symbol = second->mapToScene(second->boundingRect().center()).toPoint();
+    move(symbol);
+    QTRY_COMPARE(sheet->width(), sheet->property("fullWidth").toDouble());
+    // What closes the tab has come by then.
+    QTRY_VERIFY(second->property("closes").toBool());
+    click(symbol);
+    QCOMPARE(made->property("asked").toString(), "choose 2 ");
 }
 
 void TabBarTest::sheetFoldsWhenItsEdgeIsMovedFarIn()

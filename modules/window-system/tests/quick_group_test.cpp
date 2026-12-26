@@ -1005,6 +1005,49 @@ private slots:
         }
     }
 
+    // The pointer goes to the button for a new tab in the folded sheet, which
+    // unfolds then: the button has to stay under it.
+    void newTabButtonStaysUnderThePointer_data()
+    {
+        QTest::addColumn<TabBarPlacement>("placement");
+        QTest::newRow("left") << TabBarPlacement::Left;
+        QTest::newRow("right") << TabBarPlacement::Right;
+    }
+
+    void newTabButtonStaysUnderThePointer()
+    {
+        QFETCH(TabBarPlacement, placement);
+        WorkspaceFixture f;
+        auto appearance = f.manager.tabAppearance();
+        appearance.centralPlacement = placement;
+        QVERIFY(f.manager.setTabAppearance(appearance));
+        Command create;
+        create.id = QStringLiteral("test.new");
+        create.title = QStringLiteral("New");
+        create.execute = [&](const CommandContext& ctx) { return !f.addTab(ctx.window, QStringLiteral("Added"), ctx.group).isNull(); };
+        QVERIFY(f.manager.commands().add(std::move(create)));
+        QVERIFY(f.manager.setTabCreationCommands(QStringLiteral("test.new"), {QStringLiteral("test.new")}));
+
+        const auto window = f.openWindow({900, 480});
+        const auto tab = f.addTab(window, QStringLiteral("First"));
+        const auto groupId = f.manager.model().groupForTab(tab);
+        QVERIFY(f.manager.setGroupTabStrip(groupId, 0, true));
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        GroupItem* group = nullptr;
+        QTRY_VERIFY(f.dock(window) && (group = f.dock(window)->group(groupId)));
+        QQuickItem* sheet = nullptr;
+        QQuickItem* plus = nullptr;
+        QTRY_VERIFY((sheet = groupControl(view, group, QStringLiteral("TabSheet")))
+                    && sheet->width() == sheet->property("foldedWidth").toDouble()
+                    && (plus = groupControl(view, group, QStringLiteral("NewTabButton"))) && plus->isVisible());
+        const QPoint at = sceneCenter(plus);
+        QTest::mouseMove(view, at);
+        QTRY_COMPARE(sheet->width(), sheet->property("fullWidth").toDouble());
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_COMPARE(f.manager.model().group(groupId)->tabs.size(), 2);
+    }
+
     // Resizing a vertical tab sheet's inner edge and toggling icon-only mode
     // save into the group's layout record and survive a layout restore.
     void verticalColumnResizeAndFoldPersist_data()
