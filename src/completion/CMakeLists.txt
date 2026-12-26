@@ -1,5 +1,10 @@
-# History and candidate ranking for terminal command completion.
-add_library(MuxoraCompletion STATIC command_history.cpp command_history.hpp fuzzy_match.cpp fuzzy_match.hpp)
+# History, command specs and candidate ranking for terminal command completion.
+add_library(MuxoraCompletion STATIC
+    command_history.cpp command_history.hpp
+    command_specs.cpp command_specs.hpp
+    fuzzy_match.cpp fuzzy_match.hpp)
+file(GLOB muxora_command_specs CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "specs/*.json")
+qt_add_resources(MuxoraCompletion muxora_command_specs PREFIX "/muxora/command_specs" BASE specs FILES ${muxora_command_specs})
 target_compile_features(MuxoraCompletion PUBLIC cxx_std_20)
 target_include_directories(MuxoraCompletion PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(MuxoraCompletion PUBLIC MuxoraCommon Qt6::Core)
@@ -10,7 +15,7 @@ endif()
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    foreach(name command-history fuzzy-match)
+    foreach(name command-history command-specs fuzzy-match)
         string(REPLACE - _ file ${name})
         qt_add_executable(muxora-${name}-test tests/${file}_test.cpp)
         target_link_libraries(muxora-${name}-test PRIVATE MuxoraCompletion Qt6::Test WindowSystemTestEnvironment)

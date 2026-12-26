@@ -43,7 +43,7 @@
 | Muxora 记录的历史 | 通过 Muxora 执行过的命令，按主机（本地终端按 shell 配置）分别记录，带执行次数、最后执行时间、执行时的目录和退出码 | 只在有 Shell 集成时记录（从 `133;B` 到 `133;C` 之间的命令文本）。以空格开头的命令不记录（与 `HISTCONTROL=ignorespace` 一致）。每台主机最多 5000 条、1 MiB，超出淘汰最久未用的。存为普通文件，不加密（与 [启动时恢复会话设计](session-restore-design.md) 的历史文件一致），设置中提供“清除补全历史” |
 | 远端 shell 历史 | 读取远端的 `~/.bash_history`、`~/.zsh_history` 等（只读） | 第一次弹出时通过一个 `exec` 通道读取最后 2000 行，结果只在内存中，该主机的最后一个会话关闭时释放。可在设置中关闭 |
 | 路径 | 当前目录（或已输入的路径前缀所在目录）下的条目 | 优先复用已打开的 SFTP 通道列目录，没有时开一个 `exec` 通道执行只读命令；每次最多 500 项，结果按目录缓存 30 秒；本地终端直接读文件系统（WSL 走 `\\wsl$` 路径换算，见 [本地终端设计](local-terminal-design.md)） |
-| 命令规格 | 常用命令（`git`、`docker`、`systemctl`、`kubectl`、`apt`、`ssh` 等）的子命令、选项和参数说明 | 采用开源的 [Fig autocomplete 规格](https://github.com/withfig/autocomplete)（MIT 许可，Amazon 维护，社区持续更新）转换成 JSON，按命令名分文件，第一次需要该命令时才读入；动态参数（例如 `git checkout` 后的分支名）通过 `exec` 通道运行规格中声明的只读命令获取 |
+| 命令规格 | 常用命令（`git`、`docker`、`systemctl`、`kubectl`、`apt`、`ssh` 等）的子命令、选项和参数说明 | 由 `tools/convert-command-specs.mjs` 生成按命令名拆分的 JSON（`src/completion/specs/`），编入程序资源，第一次用到某个命令时才由 `src/completion/command_specs.hpp` 读入；保留文件、文件夹模板和按行输出候选的固定只读命令（例如 `kubectl get` 的资源名、`git` 的标签），只读命令由调用方经本地进程或 `exec` 通道获取 |
 | 片段 | 用户保存的命令片段（会话管理器的“快速命令”） | 按名称或内容匹配 |
 | 密码提示 | 检测到 `password:`、`[sudo] password for` 等提示时，列出该主机已保存的凭据名称 | 只显示名称，选中后由凭据库直接把密码写入终端，Muxora 界面和日志中不出现明文；绝不自动发送 |
 | Lua 扩展 | 脚本注册自己的建议来源 | 见 §3.6 |

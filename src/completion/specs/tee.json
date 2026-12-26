@@ -1,0 +1,1 @@
+{"name":"tee","options":[{"name":"-a","description":"Append the output to the files rather than overwriting them"},{"name":"-i","description":"Ignore the SIGINT signal"}],"args":[{"variadic":true,"files":true}]}

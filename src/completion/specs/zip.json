@@ -1,0 +1,1 @@
+{"name":"zip","options":[{"name":"-r","description":"Package and compress a directory and its contents, recursively"},{"name":"-e"},{"name":"-s","args":[{}]},{"name":"-d","args":[{"files":true}]},{"name":"-9","description":"Archive a directory and its contents with the highest level [9] of compression"}],"args":[{},{"folders":true}]}
