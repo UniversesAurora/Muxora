@@ -22,7 +22,7 @@ ToolGroup {
     Timer { running: plus.openAtOnce && plus.visible; interval: 1000; onTriggered: newMenu.show() }
     DropMenu {
         id: newMenu
-        parent: plus
+        button: plus
         backdrop: plus.window
         alignRight: plus.alignRight
         DropMenuItem { text: "PowerShell"; icon.name: "terminal"; onTriggered: plus.tabs.add(text, "terminal") }

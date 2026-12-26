@@ -17,8 +17,7 @@ Item {
     }
     readonly property bool hasSymbol: button.icon.name !== "" && button.display !== T.AbstractButton.TextOnly
     readonly property bool hasText: button.text !== "" && button.display !== T.AbstractButton.IconOnly
-    // As large as SF Symbols are beside text of this size.
-    readonly property real symbolSize: Math.round(button.font.pixelSize * 16 / 13)
+    readonly property real symbolSize: GlassTheme.symbolSize(button.font)
     readonly property real textStart: hasSymbol ? symbolSize + button.spacing : 0
 
     implicitWidth: hasText ? textStart + title.implicitWidth : symbolSize

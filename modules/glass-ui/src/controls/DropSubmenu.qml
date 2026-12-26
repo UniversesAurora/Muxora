@@ -79,7 +79,11 @@ DropLevel {
         folding = false
         folded.jump(1)
     }
-    onAboutToHide: if (over && outer.opened) outer.clearCurrent()
+    // The keys go on from the row they came from, the pointer does not.
+    function goBack() {
+        close()
+        outer.clearCurrent()
+    }
     exit: Transition { PauseAnimation { duration: !control.over ? 400 : 700 } }
 
     header: over ? title : null
@@ -96,7 +100,7 @@ DropLevel {
                 titled: morph.titled
                 wasLit: !control.leaving
                 Accessible.role: Accessible.Button
-                onClicked: control.close()
+                onClicked: control.goBack()
             }
             Rectangle {
                 x: 12 * control.point
@@ -108,7 +112,17 @@ DropLevel {
         }
     }
 
+    closePolicy: over ? T.Popup.CloseOnEscape : T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent | T.Popup.CloseMultiple
     background: Item {
+        id: ground
+        // A click anywhere beside it leads back, and chooses nothing there.
+        MouseArea {
+            anchors.fill: parent
+            anchors.margins: -1e4
+            visible: control.over && control.opened
+            acceptedButtons: Qt.AllButtons
+            onClicked: mouse => { if (!ground.contains(mapToItem(ground, mouse.x, mouse.y))) control.goBack() }
+        }
         GlassGroup {
             id: glass
             anchors.fill: parent

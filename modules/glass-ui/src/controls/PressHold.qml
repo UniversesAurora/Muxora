@@ -9,10 +9,13 @@ PointHandler {
     property point position
     // Changes after `position`, so that a press begins where the pointer is.
     property bool held: false
+    // Let go, not taken away by something else.
+    signal released()
 
     onActiveChanged: {
         if (active) start = position = point.position
         held = active
     }
     onPointChanged: if (active) position = point.position
+    onGrabChanged: transition => { if (transition === PointerDevice.UngrabPassive) released() }
 }

@@ -73,6 +73,7 @@ MenuBase {
         const at = list.contentItem.mapFromItem(null, scene)
         return list.itemAt(at.x, at.y)
     }
+    function endHold() { for (let each = control; each; each = each.inner) each.held = false }
     function levelAt(scene: point): DropLevel {
         const within = inner?.levelAt(scene) ?? null
         if (within || covered) return within
@@ -92,7 +93,7 @@ MenuBase {
     }
     // The row where it began has the click itself.
     function letGo(scene: point, began: Item) {
-        for (let each = control; each; each = each.inner) each.held = false
+        if (!opened) return
         const level = levelAt(scene)
         const row = level?.itemAt(level.currentIndex) as DropMenuItem
         if (!row || row === began || !row.contains(row.mapFromItem(null, scene))) return
@@ -109,8 +110,12 @@ MenuBase {
         return !covers(submenu as DropLevel) ? 100 : held ? 500 : -1
     }
 
-    // Also turns back one that is still going away.
-    function show() { MenuOpener.open(control) }
+    // Also turns back one that is still going away. Nothing is left of what was
+    // chosen on that way out.
+    function show() {
+        if (leaving) clearCurrent()
+        MenuOpener.open(control)
+    }
 
     popupType: T.Popup.Item
     dim: false
@@ -132,8 +137,6 @@ MenuBase {
     delegate: DropMenuItem {}
     // Stops the way out, on which it may still be.
     enter: Transition { PauseAnimation { duration: 0 } }
-    // Nothing is left of what was chosen on the way out.
-    onAboutToShow: clearCurrent()
     onAboutToHide: held = false
 
     readonly property MenuList list: contentItem as MenuList
@@ -201,24 +204,19 @@ MenuBase {
             parent: list
             anchors.fill: parent
             z: 2
-            // Goes back from the submenu that lies over it.
-            MouseArea {
-                anchors.fill: parent
-                visible: control.covered
-                onClicked: control.inner?.close()
-            }
             PressHold {
                 id: hold
                 property Item began: null
                 onHeldChanged: {
-                    const at = cover.mapToItem(null, position)
                     if (held) {
+                        const at = cover.mapToItem(null, position)
                         began = control.rowAt(at)
                         control.outermost.holdAt(at)
                     } else {
-                        control.outermost.letGo(at, began)
+                        control.outermost.endHold()
                     }
                 }
+                onReleased: control.outermost.letGo(cover.mapToItem(null, position), began)
                 onPositionChanged: if (held) control.outermost.holdAt(cover.mapToItem(null, position))
             }
         }

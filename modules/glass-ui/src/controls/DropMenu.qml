@@ -2,30 +2,33 @@
 import QtQuick
 import GlassUi
 
-// A menu as iPadOS has it, which comes out of the round glass button that is
-// its parent and lies where the button was. Its submenus are DropSubmenus. For
-// all others, see Menu.
+// A menu as iPadOS has it, which comes out of a round glass button and lies
+// where the button was. Its submenus are DropSubmenus. For all others, see Menu.
 DropLevel {
     id: control
+    required property Item button
     // On the button; it goes into the menu with it.
     property string symbol: "add"
-    property real symbolSize: 14 * GlassTheme.unit
+    property real symbolSize: GlassTheme.symbolSize(font)
 
-    modal: true
-    x: alignRight && parent ? parent.width - width : 0
+    modal: !leaving // The rest of the window does not wait for the way back.
+    // Not the button, which a press that opens the menu has pulled out of place.
+    parent: button.parent
+    x: button.x + (alignRight ? button.width - width : 0)
+    y: button.y
     drawn: morph.menuRect
     drawnScale: morph.menuScale
     drawnOpacity: morph.moving ? 1 : morph.menuShown
     hinge: Qt.point(morph.buttonPlace.x + morph.buttonPlace.width / 2, morph.buttonPlace.y + morph.buttonPlace.height / 2)
 
-    // Until it is a button again.
-    exit: Transition { PauseAnimation { duration: GlassTheme.reduceMotion ? 250 : 600 } }
+    // Until all is at rest: sooner, the button would jump to its place.
+    exit: Transition { PauseAnimation { duration: GlassTheme.reduceMotion ? 250 : 800 } }
     onAboutToShow: {
-        const right = parent.mapToItem(parent.parent, parent.width, 0).x
-        morph.pressedScale = (right - parent.mapToItem(parent.parent, 0, 0).x) / parent.width
+        const right = button.mapToItem(parent, button.width, 0).x
+        morph.pressedScale = button.width > 0 ? (right - button.mapToItem(parent, 0, 0).x) / button.width : 1
     }
     Binding {
-        target: control.parent
+        target: control.button
         property: "opacity"
         value: 0
         when: control.visible
@@ -74,20 +77,20 @@ DropLevel {
         unit: control.point
         corner: control.cornerRadius
         menuPlace: Qt.rect(0, 0, control.width, control.height)
-        buttonPlace: Qt.rect(-control.x, -control.y, control.parent?.width ?? 0, control.parent?.height ?? 0)
+        buttonPlace: Qt.rect(control.button.x - control.x, control.button.y - control.y, control.button.width, control.button.height)
     }
 
     background: Item {
         // The press that opened it may go straight on to a row. Above what the
         // button consists of: the item that takes the press ends its way.
         Item {
-            parent: control.parent
+            parent: control.button
             anchors.fill: parent
             z: 1
             PressHold {
                 property Item began: null // the row that came up under it, until it leaves that
                 property bool followed: false
-                function scene(place: point): point { return control.parent.mapToItem(null, place) }
+                function scene(place: point): point { return control.button.mapToItem(null, place) }
                 onPositionChanged: {
                     if (!held || !control.opened) return
                     if (!followed) began = control.rowAt(scene(start))
@@ -96,14 +99,16 @@ DropLevel {
                     control.holdAt(scene(position))
                 }
                 onHeldChanged: {
-                    if (!held && followed) control.letGo(scene(position), began)
-                    followed = false
+                    if (held) followed = false
+                    else control.endHold()
                 }
+                onReleased: if (followed) control.letGo(scene(position), began)
             }
         }
         // The glass of the button turns into that of the menu. As in iOS, a
         // little more shows through both halfway.
         DropGlass {
+            id: buttonDrops
             visible: opacity > 0
             opacity: morph.buttonGlass
             shortSide: Math.min(morph.buttonPlace.width, morph.buttonPlace.height)
@@ -137,7 +142,8 @@ DropLevel {
         }
         DropRows {
             level: control
-            field: drops
+            // The one that is seen: the outline of the other stays as it was.
+            field: morph.still || morph.menuGlass > morph.buttonGlass ? drops : buttonDrops
             visible: morph.moving
             symbol: symbolLayer
             buttonRect: onDrops(morph.buttonRect)

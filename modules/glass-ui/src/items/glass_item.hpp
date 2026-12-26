@@ -200,7 +200,8 @@ class GlassGroup : public GlassSurface {
     QML_ELEMENT
     // From 0 on, their outline is blurred by this much, so that members close
     // to each other flow together. It is then the texture of this item, for
-    // drops.frag. Below 0, as by default, each has its own sharp outline.
+    // drops.frag, but only drawn while the item is seen: at an opacity of 0 it
+    // stays as it was. Below 0, as by default, each has its own sharp outline.
     Q_PROPERTY(double softness READ softness WRITE setSoftness NOTIFY lookChanged FINAL)
     // The glass is as thick as one of this short side; 0 for the largest member.
     Q_PROPERTY(double shortSide READ shortSide WRITE setShortSide NOTIFY lookChanged FINAL)

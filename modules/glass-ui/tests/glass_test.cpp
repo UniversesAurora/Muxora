@@ -5,7 +5,10 @@
 #include <QQuickItem>
 #include <QQuickView>
 #include <QTest>
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <cmath>
 #include <glass_ui/glass_ui.hpp>
 
 // Glass changes the tones of what is behind it, so these tests only ask which
@@ -29,6 +32,7 @@ private slots:
     void groupOutlivesItsMembersAndTheBackdrop();
     void movesToAnotherWindow();
     void atRestDrawsNothing();
+    void menuGivesItsButtonBackAsItIs();
 
 private:
     void load(const QByteArray& content);
@@ -53,6 +57,8 @@ void GlassTest::initTestCase()
 void GlassTest::init()
 {
     engine_ = std::make_unique<QQmlEngine>();
+    // The test environment asks for less motion, which is part of what is tested here.
+    engine_->singletonInstance<QObject*>("GlassUi", "GlassTheme")->setProperty("reduceMotion", false);
     view_ = std::make_unique<QQuickView>(engine_.get(), nullptr);
     view_->resize(400, 200);
     view_->show();
@@ -270,6 +276,63 @@ void GlassTest::atRestDrawsNothing()
         return frames == 0;
     })());
     disconnect(counting);
+}
+
+// The menu draws the button itself until it is gone. Nobody should see where
+// one takes over from the other.
+void GlassTest::menuGivesItsButtonBackAsItIs()
+{
+    load(R"(
+        ToolGroup {
+            id: button
+            x: 340; y: 20
+            buttonHeight: 28
+            backdrop: scenery
+            state: GlassMaterial.Active
+            ToolButton { icon.name: "add"; implicitWidth: implicitHeight; horizontalPadding: 0 }
+        }
+        DropMenu {
+            objectName: "menu"
+            button: button
+            alignRight: true
+            backdrop: scenery
+            Repeater { model: 10; DropMenuItem { text: "Row" } }
+        }
+    )");
+    item("right")->setProperty("color", QColor(Qt::white));
+    view_->rootObject()->setHeight(500);
+    QTRY_COMPARE(view_->height(), 500);
+    // How much of the symbol there is in each quarter of the button.
+    const auto ink = [this] {
+        const QImage image = view_->grabWindow();
+        const double ratio = image.devicePixelRatio();
+        std::array<double, 4> quarters{};
+        for (int y = int(26 * ratio); y < int(42 * ratio); ++y) {
+            for (int x = int(346 * ratio); x < int(362 * ratio); ++x)
+                quarters[size_t(2 * (y >= 34 * ratio) + (x >= 354 * ratio))] += std::max(0, 235 - qGray(image.pixel(x, y)));
+        }
+        return quarters;
+    };
+    const auto before = ink();
+    QVERIFY(std::ranges::min(before) > 0);
+    auto* menu = view_->rootObject()->findChild<QObject*>("menu");
+    QMetaObject::invokeMethod(menu, "show");
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QTest::qWait(500); // until nothing of it moves any more
+    QMetaObject::invokeMethod(menu, "close");
+    auto last = before;
+    int pictures = 0;
+    for (;; ++pictures) {
+        QTest::qWait(1);
+        const auto now = ink();
+        if (!menu->property("visible").toBool())
+            break;
+        last = now;
+    }
+    QVERIFY(pictures > 1);
+    for (size_t quarter = 0; quarter < 4; ++quarter)
+        QVERIFY2(std::abs(last[quarter] - before[quarter]) < 0.05 * before[quarter],
+                 qPrintable(QStringLiteral("quarter %1: %2, then %3").arg(quarter).arg(last[quarter]).arg(before[quarter])));
 }
 
 QTEST_MAIN(GlassTest)

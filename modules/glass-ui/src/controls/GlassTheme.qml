@@ -30,6 +30,8 @@ QtObject {
     function fontOf(size: int): font {
         return ControlFont.sized(baseFont, bySize(size, 9, 11, 13, 13))
     }
+    // As large as SF Symbols are beside such text.
+    function symbolSize(beside: font): real { return Math.round(beside.pixelSize * 16 / 13) }
     function heightOf(size: int): real { return bySize(size, 16, 20, 24, 28) }
     // Of buttons and all that looks like one; the large ones are capsules.
     function radiusOf(size: int): real { return bySize(size, 4, 5, 6, 14) }

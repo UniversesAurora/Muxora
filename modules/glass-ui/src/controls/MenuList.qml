@@ -25,17 +25,22 @@ ListView {
         const row = itemAt(at.x, at.y)
         pointed(row?.enabled && !(row instanceof T.MenuSeparator) ? row : null, mapToItem(null, place))
     }
-    HoverHandler {
-        property point last
-        function check() {
-            last = point.scenePosition
-            if (hovered) root.pointAt(point.position)
-            else root.unpointed()
+    // Not in the list itself, which would hand it on to what scrolls in it.
+    Item {
+        parent: root
+        anchors.fill: parent
+        HoverHandler {
+            property point last
+            function check() {
+                last = point.scenePosition
+                if (hovered) root.pointAt(point.position)
+                else root.unpointed()
+            }
+            onHoveredChanged: check()
+            // Rows that move under a pointer at rest are not chosen by it, as
+            // while the menu still grows.
+            onPointChanged: if (point.scenePosition !== last) check()
         }
-        onHoveredChanged: check()
-        // Rows that move under a pointer at rest are not chosen by it, as while
-        // the menu still grows.
-        onPointChanged: if (point.scenePosition !== last) check()
     }
     T.ScrollBar.vertical: ScrollBar {}
     MouseArea {
