@@ -5,7 +5,7 @@ import GlassUi
 // The tabs at a side of the window, on a sheet of glass as in Safari of macOS
 // 27. Folded up it has only the symbols, and comes out over what is beside it
 // while the pointer is in it. What else is in it lies in the room below the
-// tabs, `foot` high.
+// tabs, `foot` high, and above them, `head` high.
 //
 // Apple has nothing that unfolds by itself. It has to keep up with the
 // pointer: on its way at once and slower at the end, not by the spring of the
@@ -17,6 +17,7 @@ Glass {
     property real fullWidth: 240 * GlassTheme.unit
     property real leastWidth: 210 * GlassTheme.unit
     property real greatestWidth: 400 * GlassTheme.unit
+    property real head: 0
     property real foot: 48 * GlassTheme.unit
     property bool onRight: false
     // Something that belongs to it, such as a menu, is open.
@@ -25,7 +26,11 @@ Glass {
     property real takenWidth: folded ? foldedWidth : fullWidth
     readonly property real foldedWidth: 52 * GlassTheme.unit
     readonly property bool narrow: folded && !comesOut
-    signal widthChosen(width: real)
+    // Right now, from 0 to 1, for what is only there beside the symbols.
+    readonly property real unfolded: Math.max(0, Math.min(1, (width - foldedWidth) / (fullWidth - foldedWidth)))
+    // By its edge: also folded, when that is moved far in, and out again.
+    signal widthChosen(width: real, folded: bool)
+    signal usualWidthChosen()
 
     property bool comesOut: false
     readonly property bool wanted: within.hovered || edge.pressed || bar.dragging || busy
@@ -35,12 +40,12 @@ Glass {
         else if (folded) delay.start()
     }
     // Under the pointer it stays until that leaves.
-    onFoldedChanged: comesOut = folded && wanted
+    onFoldedChanged: comesOut = folded && wanted && !edge.pressed
 
     component Unfold: NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-    Behavior on takenWidth { enabled: !edge.pressed && !GlassTheme.reduceMotion; Unfold {} }
+    Behavior on takenWidth { enabled: !edge.leads && !GlassTheme.reduceMotion; Unfold {} }
     width: narrow ? foldedWidth : fullWidth
-    Behavior on width { enabled: !edge.pressed && !GlassTheme.reduceMotion; Unfold {} }
+    Behavior on width { enabled: !edge.leads && !GlassTheme.reduceMotion; Unfold {} }
 
     material: GlassMaterial.Sidebar
     radius: 26 * GlassTheme.unit
@@ -54,9 +59,10 @@ Glass {
 
     TabBar {
         id: bar
+        y: root.head
         width: root.width
         restWidth: root.narrow ? root.foldedWidth : root.fullWidth
-        height: root.height - root.foot
+        height: root.height - root.head - root.foot
         arrangement: TabFlow.Column
         stacked: root.folded
         slim: root.narrow
@@ -65,13 +71,24 @@ Glass {
         id: edge
         property real from: 0
         property real before: 0
+        property bool wasFolded: false
+        // The width is where the pointer is, except while it folds or unfolds.
+        readonly property bool leads: pressed && !folding.running
         function along(event: MouseEvent): real { return mapToItem(null, event.x, 0).x * (root.onRight ? -1 : 1) }
-        visible: !root.narrow
+        visible: !root.narrow || pressed
         x: (root.onRight ? 0 : root.width) - width / 2
         width: 8 * GlassTheme.unit
         height: root.height
         cursorShape: Qt.SizeHorCursor
-        onPressed: event => { from = along(event); before = root.fullWidth }
-        onPositionChanged: event => root.widthChosen(Math.max(root.leastWidth, Math.min(root.greatestWidth, before + along(event) - from)))
+        onPressed: event => { from = along(event); before = root.fullWidth; wasFolded = root.folded }
+        onPositionChanged: event => {
+            const width = before + along(event) - from
+            const folds = !wasFolded && width < (root.leastWidth + root.foldedWidth) / 2
+            if (!wasFolded && folds !== root.folded) folding.restart()
+            // Folded it keeps the width from before, to have it again.
+            root.widthChosen(folds ? before : Math.max(root.leastWidth, Math.min(root.greatestWidth, width)), folds || wasFolded)
+        }
+        onDoubleClicked: root.usualWidthChosen()
+        Timer { id: folding; interval: 200 }
     }
 }

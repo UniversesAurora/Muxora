@@ -36,6 +36,7 @@ private slots:
     void tabsFillTheBarWithoutLyingOverEachOther_data();
     void tabsFillTheBarWithoutLyingOverEachOther();
     void fewTabsAreSeenAtTheEndsOfALine();
+    void allTabsFitIntoTheNeededWidth();
     void currentTabIsWhole_data();
     void currentTabIsWhole();
     void tabsInRowsAreAsWideAsAsked();
@@ -101,6 +102,21 @@ void TabLayoutTest::fewTabsAreSeenAtTheEndsOfALine()
         const TabLayout layout = arrangeTabs({.width = 700, .leastWidth = 120, .scroll = scroll}, 90, 0, 45);
         const auto pressed = std::ranges::count_if(layout.places, [](const TabPlace& place) { return place.rect.width() > 0 && place.rect.width() < 119; });
         QVERIFY2(pressed <= 8, qPrintable(QString::number(pressed)));
+    }
+}
+
+// Whether a button for the tabs out of sight is shown depends on it.
+void TabLayoutTest::allTabsFitIntoTheNeededWidth()
+{
+    std::vector<TabTraits> traits(9);
+    traits[4] = {70, 4};
+    traits[5].head = traits[6].head = 4;
+    for (const int pinned : {0, 1, 3}) {
+        TabBarShape shape{.width = 300};
+        shape.width = arrangeTabs(shape, 9, pinned, 0, traits).needed;
+        QVERIFY(arrangeTabs(shape, 9, pinned, 0, traits).range < kTolerance);
+        shape.width -= 1;
+        QVERIFY(arrangeTabs(shape, 9, pinned, 0, traits).range > kTolerance);
     }
 }
 

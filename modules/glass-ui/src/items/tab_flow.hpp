@@ -54,6 +54,10 @@ class TabFlow : public QQuickItem {
 
     Q_PROPERTY(QRectF view READ view NOTIFY arranged FINAL)
     Q_PROPERTY(double range READ range NOTIFY arranged FINAL)
+    // At which all tabs fit into one line.
+    Q_PROPERTY(double neededWidth READ neededWidth NOTIFY arranged FINAL)
+    // The implicit height when nothing moves any more.
+    Q_PROPERTY(double restHeight READ restHeight NOTIFY arranged FINAL)
     Q_PROPERTY(double scroll READ scroll WRITE setScroll NOTIFY arranged FINAL)
     Q_PROPERTY(bool dragging READ dragging NOTIFY arranged FINAL)
 public:
@@ -101,6 +105,8 @@ public:
     double lift() const { return lift_.value; }
     QRectF view() const { return layout_.view; }
     double range() const { return layout_.range; }
+    double neededWidth() const { return layout_.needed; }
+    double restHeight() const { return layout_.height; }
     double scroll() const { return shape_.scroll; }
     void setScroll(double scroll);
     bool dragging() const { return held_ != nullptr; }
@@ -120,7 +126,7 @@ public:
     Q_INVOKABLE void take(glass_ui::TabItem* tab, QPointF at);
     // A tab from elsewhere, which the model has just got anywhere: it is under
     // the pointer from now on. Whoever brings it also takes it away again.
-    void welcome(int tab, QPointF at);
+    Q_INVOKABLE void welcome(int tab, QPointF at);
     Q_INVOKABLE void carry(QPointF at);
     Q_INVOKABLE void drop();
     Q_INVOKABLE void cancel();

@@ -43,6 +43,7 @@ private slots:
     void closeButtonOnlyCloses();
     void closedTabIsNotThereForThePointer();
     void foldedSheetStaysOutWhileItsWidthIsChanged();
+    void sheetFoldsWhenItsEdgeIsMovedFarIn();
 
 private:
     void add(int count);
@@ -489,6 +490,40 @@ void TabBarTest::foldedSheetStaysOutWhileItsWidthIsChanged()
     QTRY_COMPARE(sheet->width(), wide + 60);
     move({700, 200});
     QTRY_COMPARE(sheet->width(), narrow);
+}
+
+void TabBarTest::sheetFoldsWhenItsEdgeIsMovedFarIn()
+{
+    QQmlComponent component(engine_.get());
+    component.setData(R"(
+        import QtQuick
+        import GlassUi
+        TabSheet {
+            y: 100; height: 250
+            backdrop: scenery
+            onWidthChosen: (width, folds) => { fullWidth = width; folded = folds }
+            GlassBackdrop { id: scenery }
+        })", QUrl());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties({{"parent", QVariant::fromValue(view_->rootObject())}}));
+    auto* sheet = qobject_cast<QQuickItem*>(made.get());
+    QVERIFY2(sheet, qPrintable(component.errorString()));
+    const double wide = sheet->width();
+    const QPoint edge(int(wide), 200);
+    move(edge);
+    press(edge);
+    move({int(wide) - 10, 200});
+    move({40, 200});
+    QVERIFY(sheet->property("folded").toBool());
+    QTRY_COMPARE(sheet->width(), sheet->property("foldedWidth").toDouble());
+
+    move(edge + QPoint(30, 0));
+    QVERIFY(!sheet->property("folded").toBool());
+    move({40, 200});
+    release({40, 200});
+    QVERIFY(sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), wide);
+    move({700, 200});
+    QTRY_COMPARE(sheet->width(), sheet->property("foldedWidth").toDouble());
 }
 
 int main(int argc, char** argv)

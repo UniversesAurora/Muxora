@@ -632,6 +632,7 @@ void TabFlow::welcome(int id, QPointF at)
     lift_ = still_ ? SpringState{} : SpringState{1, 0, 1};
     glides_ = true;
     arrange();
+    held_->motion.appear(held_->motion.end(), false); // It has been in sight all the time.
     followPointer();
     showNow();
 }

@@ -241,6 +241,17 @@ void fillLine(TabLayout& layout, const Line& line, double top, double height, do
     }
 }
 
+double neededWidth(const TabBarShape& shape, int count, int pinned, std::span<const TabTraits> traits)
+{
+    const double gap = kGap * shape.unit;
+    double width = 2 * kInset * shape.unit;
+    if (pinned > 0 && !shape.pinnedApart)
+        width += pinned * (kPinnedWidth * shape.unit + gap) + (pinned < count ? kPinnedLineRoom * shape.unit : 0) - gap;
+    for (int i = pinned; i < count; ++i)
+        width += (!traits.empty() && traits[i].width > 0 ? traits[i].width : shape.leastWidth) + (i > pinned ? gap : 0);
+    return width;
+}
+
 void arrangeLines(const TabBarShape& shape, TabLayout& layout, int count, int pinned, int current, std::span<const TabTraits> traits)
 {
     const double unit = shape.unit;
@@ -372,6 +383,7 @@ TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int curre
         inset = kColumnInset;
     } else {
         arrangeLines(shape, layout, count, pinned, current, traits);
+        layout.needed = neededWidth(shape, count, pinned, traits);
     }
     inset *= shape.unit;
     layout.area = QRectF(0, 0, shape.width, layout.height).adjusted(inset, inset, -inset, -inset);

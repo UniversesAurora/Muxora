@@ -55,7 +55,7 @@ Glass {                      // 玻璃放在它外面、上面
 - `TabBar` 不改模型，只说用户要什么：选中（`chosen`）、关闭、取消置顶、右键菜单、拖到哪里（`dropped`）、拖出去（`detached`），由程序去改。模型要有 `tabId`、`pinned`、`title`、`symbol` 四个角色，置顶的排在前面。它的高度（`implicitHeight`）随标签一起变化，下面的内容绑在上面就一起动。
 - `highlighted` 的按钮是回车会按下的那个，`destructive` 表示会删东西。
 
-按钮、工具按钮和菜单项的 `icon.name`（也可以来自 `Action`）写图标的名字，按含义起，都在 [`SymbolSet`](src/controls/SymbolSet.qml) 里。图标是随模块带的 Phosphor 字体，和 SF Symbols 最像，一样有线条和实心两套；要加图标就在那里加一行，编码从它的 [图标页](https://phosphoricons.com) 查。
+按钮、工具按钮和菜单项的 `icon.name`（也可以来自 `Action`）写图标的名字，按含义起，都在 [`SymbolSet`](src/controls/SymbolSet.qml) 里。图标是随模块带的 Phosphor 字体，和 SF Symbols 最像，一样有线条、实心和双色几套；要加图标就在那里加一行，编码从它的 [图标页](https://phosphoricons.com) 查。
 
 深浅色、强调色、字体、玻璃的透明度和减弱动态效果都在单例 `GlassTheme` 里设一次，所有控件跟着变；从 C++ 用 `glass_ui::setLook()` 设。字体（`baseFont`）只管用哪种字，大小和所有尺寸一样乘上 `GlassTheme.unit`。
 

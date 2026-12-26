@@ -53,6 +53,7 @@ struct TabLayout {
     QRectF area;       // where a tab can be dragged
     QRectF pinnedLine; // between the pinned and the other tabs, if anything is
     double height = 0;
+    double needed = 0; // the width at which all tabs fit into one line
     double range = 0;  // how far the two parts can be scrolled
     double pinnedRange = 0;
     // Where the tabs of a scrolling line begin and the last one ends, before

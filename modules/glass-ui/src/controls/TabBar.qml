@@ -26,6 +26,8 @@ Item {
     property alias greatestPinnedWidth: flow.greatestPinnedWidth
     property alias greatestHeight: flow.greatestHeight
     readonly property alias dragging: flow.dragging
+    // Off where a wheel over the bar does something else.
+    property bool wheelScrolls: true
     readonly property alias openTrough: flow.openTrough
     readonly property TabFlow flow: flow
     readonly property bool column: arrangement === TabFlow.Column
@@ -130,6 +132,7 @@ Item {
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: event => root.menuWanted(0, event.position) }
     Shortcut { sequence: "Escape"; enabled: flow.dragging; onActivated: flow.cancel() }
     WheelHandler {
+        enabled: root.wheelScrolls
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         orientation: Qt.Vertical
         // A wheel goes by a tab or so, a touch pad says how far.
