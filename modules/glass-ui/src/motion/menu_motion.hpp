@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "opening_motion.hpp"
 #include "spring.hpp"
 
 #include <QRectF>
@@ -16,17 +17,16 @@ namespace glass_ui {
 // The course and its numbers follow UiUi, Copyright (c) 2025-2026 ktiays, MIT
 // license (third_party/licenses/uiui.txt), and the layers of iOS 27.3 during
 // such an animation.
-class MenuMotion {
+class MenuMotion final : public OpeningMotion {
 public:
     // Where the two are at rest, and the corners of the menu.
     void setPlaces(const QRectF& button, const QRectF& menu, double corner);
     // How much larger the button is when the menu opens, as while it is pressed.
     void setPressedScale(double scale) { pressedScale_ = scale; }
-    // Without movement, both only fade.
-    void setStill(bool still) { still_ = still; }
-    void setOpen(bool open);
-    void advance(double seconds);
-    bool settled() const { return settled_; }
+    void setStill(bool still) override { still_ = still; }
+    void setOpen(bool open) override;
+    void advance(double seconds) override;
+    bool settled() const override { return settled_; }
 
     struct Drop {
         QRectF rect;

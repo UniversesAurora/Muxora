@@ -127,6 +127,8 @@ qt_add_qml_module(GlassUi
         src/items/menu_morph.hpp
         src/items/menu_opener.cpp
         src/items/menu_opener.hpp
+        src/items/morph.cpp
+        src/items/morph.hpp
         src/items/popup_window.cpp
         src/items/popup_window.hpp
         src/items/round_rect.cpp
@@ -145,6 +147,7 @@ qt_add_qml_module(GlassUi
         src/motion/lens_motion.hpp
         src/motion/menu_motion.cpp
         src/motion/menu_motion.hpp
+        src/motion/opening_motion.hpp
         src/motion/press_motion.cpp
         src/motion/press_motion.hpp
         src/motion/soft_limit.hpp

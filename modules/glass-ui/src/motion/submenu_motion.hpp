@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "opening_motion.hpp"
 #include "spring.hpp"
 
 #include <QRectF>
@@ -14,16 +15,15 @@ namespace glass_ui {
 // The course over the menu follows UiUi, Copyright (c) 2025-2026 ktiays, MIT
 // license (third_party/licenses/uiui.txt); all numbers were read from the
 // layers of iOS and iPadOS 27.3.
-class SubmenuMotion {
+class SubmenuMotion final : public OpeningMotion {
 public:
     // At rest, and where the row is that opens it.
     void setPlaces(const QRectF& menu, const QRectF& row);
     void setOver(bool over) { over_ = over; }
-    // Without movement, it only fades.
-    void setStill(bool still) { still_ = still; }
-    void setOpen(bool open);
-    void advance(double seconds);
-    bool settled() const { return settled_; }
+    void setStill(bool still) override { still_ = still; }
+    void setOpen(bool open) override;
+    void advance(double seconds) override;
+    bool settled() const override { return settled_; }
 
     // The part of it that is seen, from its top left.
     QRectF rect() const;

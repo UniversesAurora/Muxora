@@ -41,7 +41,7 @@ DropLevel {
     property bool folding: false
     readonly property bool allLeave: leaving && !outermost.opened
     onAllLeaveChanged: {
-        if (!allLeave) return
+        if (!allLeave || GlassTheme.reduceMotion) return
         folding = true
         folded.target = 0
     }
@@ -79,6 +79,7 @@ DropLevel {
         folding = false
         folded.jump(1)
     }
+    onClosed: morph.finish()
     // The keys go on from the row they came from, the pointer does not.
     function goBack() {
         close()
