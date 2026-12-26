@@ -40,6 +40,7 @@ Glass {                      // 玻璃放在它外面、上面
 | 选择 | `CheckBox`、`RadioButton`、`Switch`、`SegmentedControl`、`ComboBox` |
 | 数值和进度 | `Slider`、`SpinBox`、`NumberField`、`ProgressBar`、`BusyIndicator` |
 | 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
+| 标签 | `TabBar` |
 | 列表和布局 | `Table` 和 `TableColumn`、`ItemDelegate`、`ScrollBar`、`ScrollEdge`、`Card` 和 `CardRow`、`RoundRect` |
 | 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、从圆按钮里展开的 `DropMenu` 和它的 `DropMenuItem`、`DropSubmenu`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
 
@@ -51,6 +52,7 @@ Glass {                      // 玻璃放在它外面、上面
 - `Slider` 总是边拖边改 `value`，正按着时 `held` 为真；`Switch` 松开才改 `checked`。模板的 `live`、`snapMode`、`pressed` 和 `position` 在用鼠标拖动时不起作用。
 - 列表的模型继承 [`ListModel`](include/glass_ui/list_model.hpp)，内容变了就把新的一整份交给 `update`：它只增删变了的行，视图留在原处，选中的行也还在。排序变了的行对视图来说是另一行，所以按内容记住选中项的页面在 `updated` 里重新找一次。
 - `Table` 自己只管选中一行（`currentIndex`）。能选多行的由模型保管：`selectedRole` 写模型里哪个角色表示选中，再按 `selectionRequested` 去改。排序、按字母查找（`findsTyped`）、拖出去（`draggable`）也是这样，表格只告诉用户要什么。
+- `TabBar` 不改模型，只说用户要什么：选中（`chosen`）、关闭、取消置顶、右键菜单、拖到哪里（`dropped`）、拖出去（`detached`），由程序去改。模型要有 `tabId`、`pinned`、`title`、`symbol` 四个角色，置顶的排在前面。它的高度（`implicitHeight`）随标签一起变化，下面的内容绑在上面就一起动。
 - `highlighted` 的按钮是回车会按下的那个，`destructive` 表示会删东西。
 
 按钮、工具按钮和菜单项的 `icon.name`（也可以来自 `Action`）写图标的名字，按含义起，都在 [`SymbolSet`](src/controls/SymbolSet.qml) 里。图标是随模块带的 Phosphor 字体，和 SF Symbols 最像，一样有线条和实心两套；要加图标就在那里加一行，编码从它的 [图标页](https://phosphoricons.com) 查。

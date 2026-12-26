@@ -9,15 +9,21 @@ Item {
     required property BackdropItem backdrop // Of the whole window, for the menu.
     property int look: 0
     property string open: ""
-    readonly property bool upright: look >= 4
-    readonly property bool floating: look === 4
-    property bool narrow: false
-    property real sideWidth: narrow ? 58 : 220
-    Behavior on sideWidth { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+    readonly property bool upright: look === 4
+    // What the bar at the top looks like, also while it goes to the side.
+    property int above: 0
+    onLookChanged: if (!upright) above = look
+    Component.onCompleted: if (!upright) above = look
+    readonly property bool inTitle: above === 1
+    property bool folded: false
+    property real sideWidth: 240
     readonly property real barHeight: 52
-    property real tabsTop: upright || look === 1 ? barHeight
-        : barHeight + (look === 2 && tabSet.pinned.count > 0 ? 34 : 0) + under.height + 8
-    Behavior on tabsTop { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+    // All that a change of the look moves goes as the tabs do.
+    component Share: SpringValue { response: 0.344; tolerance: 0.001; enabled: !GlassTheme.reduceMotion }
+    Share { id: aside; target: root.upright ? 1 : 0 }
+    Share { id: raised; target: root.inTitle ? 1 : 0 }
+    function between(from: real, to: real, share: real): real { return from + (to - from) * share }
 
     TabSet {
         id: tabSet
@@ -41,18 +47,20 @@ Item {
         id: scenery
         anchors.fill: parent
         Rectangle { anchors.fill: parent; color: GlassTheme.dark ? "#26272b" : "#f3f3f4" }
-        // The terminal, which goes on below a floating side bar.
+        // The terminal, which goes on below the sheet at the side.
         RoundRect {
-            x: root.floating ? 0 : root.upright ? root.sideWidth + 1 : 8
-            y: root.tabsTop
-            width: parent.width - x - (root.upright ? 0 : 8)
-            height: parent.height - y - (root.upright ? 0 : 8)
-            radius: root.upright ? 0 : 12
+            id: terminal
+            readonly property real inset: 8 * (1 - aside.value)
+            x: inset
+            y: root.between(root.between(bar.y + bar.height + 8, root.barHeight, raised.value), root.barHeight, aside.value)
+            width: parent.width - 2 * x
+            height: parent.height - y - inset
+            radius: 1.5 * inset
             color: GlassTheme.dark ? "#16171a" : "#ffffff"
             borderWidth: 1
             borderColor: GlassTheme.ink(0.08)
             Text {
-                x: (root.floating ? root.sideWidth + 16 : 0) + 14
+                x: root.between(0, (root.folded ? 52 : root.sideWidth) + 16, aside.value) + 14
                 y: 12
                 font.family: "Cascadia Mono"
                 font.pixelSize: 13
@@ -60,6 +68,27 @@ Item {
                 color: GlassTheme.dark ? "#d4d6da" : "#2a2c30"
                 text: "$ git status\nOn branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean\n$ cmake --build out/build\n[182/182] Linking CXX executable muxora.exe\n$ ls src\napp  completion  devices  editor  platform  sessions  ssh  terminal\n$ _"
             }
+        }
+        // Below glass as well: the button beside it, and the menu out of that.
+        TabBar {
+            id: bar
+            readonly property real titleX: splits.x + splits.width + 12
+            visible: aside.value < 0.999
+            opacity: 1 - aside.value
+            x: root.between(8, titleX, raised.value)
+            y: root.between(root.barHeight, 12, raised.value)
+            width: root.between(parent.width - 16, trailing.x - 12 - titleX, raised.value) - 34
+            arrangement: root.above === 3 ? TabFlow.Rows : TabFlow.Row
+            pinnedApart: root.above === 2
+            greatestHeight: root.height * 0.4
+            model: tabSet.list
+            current: tabSet.current
+            onChosen: tab => tabSet.current = tab
+            onCloseWanted: tab => tabSet.close(tab)
+            onUnpinWanted: tab => tabSet.pin(tab, false)
+            onMenuWanted: tab => tabSet.showMenu(tab)
+            onDropped: (tab, index, pinned) => tabSet.place(tab, index, pinned)
+            onDetached: (tab, at) => root.detach(tab, bar.mapToGlobal(at))
         }
     }
 
@@ -69,7 +98,7 @@ Item {
         x: 10
         y: 8
         backdrop: scenery
-        ToolButton { icon.name: "sidebar"; tip: "侧栏"; onClicked: root.narrow = !root.narrow }
+        ToolButton { icon.name: "sidebar"; tip: "侧栏"; onClicked: root.folded = !root.folded }
     }
     ToolGroup {
         id: splits
@@ -81,7 +110,8 @@ Item {
     }
     Glass {
         id: field
-        visible: root.look !== 1
+        visible: opacity > 0
+        opacity: 1 - raised.value
         x: Math.max(splits.x + splits.width + 12, (parent.width - width) / 2)
         y: 10
         width: Math.min(420, trailing.x - splits.x - splits.width - 24)
@@ -125,75 +155,105 @@ Item {
         }
     }
 
-    // 1: In the row of the title bar.
-    Item {
-        visible: root.look === 1
-        x: splits.x + splits.width + 12
-        y: 12
-        width: trailing.x - x - 12
-        height: 28
-        TabTrough { width: parent.width - 34; tabs: tabSet; leastWidth: 92 }
-        TabPlus { tabs: tabSet; window: root.backdrop; backdrop: scenery; openAtOnce: root.open === "drop"; x: parent.width - 28; visible: root.look === 1 }
-    }
-    // 2: The pinned ones in a row of their own.
-    TabTrough {
-        id: pinnedRow
-        visible: root.look === 2 && tabSet.pinned.count > 0
-        x: 8
-        y: root.barHeight
-        width: Math.min(implicitWidth, parent.width - 16)
+    // The same glass as the bar has at its end.
+    TabPlus {
+        id: plus
         tabs: tabSet
-        openShown: false
-        natural: true
+        window: root.backdrop
+        backdrop: scenery
+        openAtOnce: root.open === "drop" && !root.upright
+        visible: opacity > 0
+        opacity: 1 - aside.value
+        x: bar.x + bar.width + 6
+        y: bar.y + bar.openTrough.bottom - 28
     }
-    // 0, 2, 3: Below the title bar.
-    Item {
-        id: under
-        visible: !root.upright && root.look !== 1
-        x: 8
-        y: root.barHeight + (pinnedRow.visible ? 34 : 0)
-        width: parent.width - 16
-        height: trough.height
-        TabTrough {
-            id: trough
-            width: parent.width - 34
-            height: implicitHeight
-            tabs: tabSet
-            pinnedShown: root.look !== 2
-            wrapped: root.look === 3
-            leastWidth: root.look === 3 ? 190 : 120
-            Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-        }
-        TabPlus { tabs: tabSet; window: root.backdrop; backdrop: scenery; openAtOnce: root.open === "drop"; x: parent.width - 28; visible: under.visible }
-    }
-    // 4 and 5: At the side, as a sheet of glass or as a part of the window.
+
+    // At the side: a sheet of glass. Folded up it only has the symbols, and
+    // comes out over the terminal while the pointer is in it.
     Glass {
         id: sheet
-        visible: root.floating
-        x: 8
+        readonly property bool unfolded: root.folded && unfolds.shown
+        visible: aside.value > 0.001
+        x: 8 - (1 - aside.value) * (width + 24)
         y: root.barHeight + 8
-        width: root.sideWidth
+        width: sheetWidth.value
         height: parent.height - y - 8
         backdrop: scenery
         material: GlassMaterial.Sidebar
-        radius: 18
+        radius: 26
         dark: GlassTheme.dark
         opaqueness: GlassTheme.opaqueness
-    }
-    TabSide {
-        id: side
-        visible: root.upright
-        x: root.floating ? sheet.x : 0
-        y: root.floating ? sheet.y : root.barHeight
-        width: root.sideWidth
-        height: parent.height - y - (root.floating ? 8 : 0)
-        narrow: root.narrow
-        tabs: tabSet
-        TabPlus { tabs: tabSet; window: root.backdrop; backdrop: scenery; openAtOnce: root.open === "drop";
-            x: 14
-            y: side.height - 40
-            visible: root.upright
+
+        SpringValue {
+            id: sheetWidth
+            target: root.folded && !sheet.unfolded ? 52 : root.sideWidth
+            enabled: !edge.pressed && !GlassTheme.reduceMotion
+            response: 0.344
+        }
+        HoverHandler { id: inSheet }
+        Timer {
+            id: unfolds
+            property bool shown: false
+            readonly property bool wanted: root.folded && (inSheet.hovered || side.dragging || tabMenu.visible)
+            interval: wanted ? 250 : 350
+            running: wanted !== shown
+            onTriggered: shown = wanted
+        }
+        TabBar {
+            id: side
+            width: sheet.width
+            height: sheet.height - 48
+            arrangement: TabFlow.Column
+            stacked: root.folded
+            slim: root.folded && !sheet.unfolded
+            model: root.upright || sheet.visible ? tabSet.list : null
+            current: tabSet.current
+            onChosen: tab => tabSet.current = tab
+            onCloseWanted: tab => tabSet.close(tab)
+            onUnpinWanted: tab => tabSet.pin(tab, false)
+            onMenuWanted: tab => tabSet.showMenu(tab)
+            onDropped: (tab, index, pinned) => tabSet.place(tab, index, pinned)
+            onDetached: (tab, at) => root.detach(tab, side.mapToGlobal(at))
+        }
+        TabPlus {
+            tabs: tabSet
+            window: root.backdrop
+            backdrop: scenery
+            openAtOnce: root.open === "drop" && root.upright
+            x: 12
+            y: sheet.height - 40
             alignRight: false
         }
+        MouseArea {
+            id: edge
+            property real from: 0
+            property real was: 0
+            enabled: !root.folded
+            x: sheet.width - 4
+            width: 8
+            height: sheet.height
+            cursorShape: Qt.SizeHorCursor
+            onPressed: event => { from = mapToItem(root, event.x, 0).x; was = root.sideWidth }
+            onPositionChanged: event => root.sideWidth = Math.max(210, Math.min(400, was + mapToItem(root, event.x, 0).x - from))
+        }
+    }
+    Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: tabSet.step(1) }
+    Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: tabSet.step(-1) }
+
+    Component {
+        id: ownWindow
+        Window {
+            id: own
+            visible: true
+            width: 640
+            height: 400
+            color: GlassTheme.dark ? "#16171a" : "#ffffff"
+            onClosing: destroy()
+        }
+    }
+    function detach(tab: int, at: point) {
+        const title = tabSet.list.get(tabSet.indexOf(tab)).title
+        tabSet.close(tab)
+        ownWindow.createObject(null, { title: title, x: at.x - 80, y: at.y + 10 })
     }
 }

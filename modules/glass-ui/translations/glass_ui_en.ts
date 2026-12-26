@@ -13,6 +13,17 @@
     </message>
 </context>
 <context>
+    <name>TabFace</name>
+    <message>
+        <source>Unpin</source>
+        <translation>Unpin</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Close</translation>
+    </message>
+</context>
+<context>
     <name>TextMenu</name>
     <message>
         <source>Undo</source>

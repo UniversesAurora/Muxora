@@ -1,0 +1,664 @@
+// SPDX-License-Identifier: MIT
+#include "tab_flow.hpp"
+
+#include <QHash>
+#include <QJSValue>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QtQmlModels/private/qqmlchangeset_p.h>
+#include <QtQmlModels/private/qqmldelegatemodel_p.h>
+
+#include <algorithm>
+#include <cmath>
+#include <ranges>
+
+namespace glass_ui {
+
+namespace {
+
+constexpr double kLiftedGrowth = 0.05;
+// How far from the bar NSTabBar lets go of a tab that is dragged.
+constexpr double kDetachDistance = 76;
+constexpr double kScrollZone = 24; // at the ends, during a drag
+constexpr double kScrollSpeed = 700;
+constexpr double kSettled = 0.05;
+
+double distanceTo(double low, double high, double x) { return std::max({0.0, low - x, x - high}); }
+
+double distanceTo(const QRectF& rect, QPointF at)
+{
+    return std::hypot(distanceTo(rect.left(), rect.right(), at.x()), distanceTo(rect.top(), rect.bottom(), at.y()));
+}
+
+} // namespace
+
+TabFlow::TabFlow(QQuickItem* parent)
+    : QQuickItem(parent)
+    , scroller_(new QQuickItem(this))
+    , ticker_(this, [this](double seconds) { step(seconds); })
+{
+    height_ = {};
+    pillShift_.jump({});
+    pinnedLine_.jump({});
+    view_.jump({});
+    pinnedTrough_.leave();
+    openTrough_.leave();
+}
+
+TabFlow::~TabFlow()
+{
+    for (const auto& tab : all_)
+        tabsModel_->release(tab->item);
+}
+
+// The tabs and the model
+
+void TabFlow::setModel(const QVariant& model)
+{
+    source_ = model.metaType() == QMetaType::fromType<QJSValue>() ? model.value<QJSValue>().toVariant() : model;
+    rebuild();
+    emit modelChanged();
+}
+
+void TabFlow::setDelegate(QQmlComponent* delegate)
+{
+    if (delegate_ == delegate)
+        return;
+    delegate_ = delegate;
+    rebuild();
+    emit delegateChanged();
+}
+
+void TabFlow::componentComplete()
+{
+    QQuickItem::componentComplete();
+    rebuild();
+}
+
+void TabFlow::rebuild()
+{
+    if (!isComponentComplete())
+        return;
+    held_ = lifted_ = nullptr;
+    pillOwner_ = nullptr;
+    while (!all_.empty())
+        destroy(all_.back().get());
+    order_.clear();
+    leaving_.clear();
+    laidOut_.clear();
+    ready_ = false;
+    tabsModel_.reset();
+    if (!source_.isValid() || !delegate_)
+        return;
+    tabsModel_ = std::make_unique<QQmlDelegateModel>(qmlContext(this));
+    tabsModel_->setDelegate(delegate_);
+    tabsModel_->setModel(source_);
+    tabsModel_->componentComplete();
+    connect(tabsModel_.get(), &QQmlInstanceModel::modelUpdated, this, &TabFlow::applyChanges);
+    for (int i = 0; i < tabsModel_->count(); ++i)
+        order_.push_back(create(i));
+    disturb();
+}
+
+void TabFlow::applyChanges(const QQmlChangeSet& changes, bool reset)
+{
+    if (reset) {
+        QMetaObject::invokeMethod(this, &TabFlow::rebuild, Qt::QueuedConnection);
+        return;
+    }
+    QHash<QQmlChangeSet::MoveKey, Tab*> onTheMove;
+    for (const QQmlChangeSet::Change& change : changes.removes()) {
+        const auto from = order_.begin() + change.start();
+        const auto to = order_.begin() + change.end();
+        for (auto tab = from; tab != to; ++tab) {
+            if (change.isMove())
+                onTheMove.insert(change.moveKey(change.start() + int(tab - from)), *tab);
+            else
+                letGo(*tab);
+        }
+        order_.erase(from, to);
+    }
+    for (const QQmlChangeSet::Change& change : changes.inserts()) {
+        for (int i = change.start(); i < change.end(); ++i)
+            order_.insert(order_.begin() + i, change.isMove() ? onTheMove.value(change.moveKey(i)) : create(i));
+    }
+    disturb();
+}
+
+TabFlow::Tab* TabFlow::create(int index)
+{
+    auto* item = qobject_cast<TabItem*>(tabsModel_->object(index, QQmlIncubator::Synchronous));
+    Q_ASSERT(item); // what the delegate has to be
+    auto tab = std::make_unique<Tab>();
+    tab->item = item;
+    tab->pinned = item->pinned();
+    item->setParentItem(this);
+    item->setVisible(false); // until it has a place
+    connect(item, &TabItem::told, this, [this, tab = tab.get()] {
+        if (tab == held_ || tab->pinned == tab->item->pinned()) {
+            tellStates();
+            return;
+        }
+        tab->pinned = tab->item->pinned();
+        disturb();
+    });
+    all_.push_back(std::move(tab));
+    return all_.back().get();
+}
+
+// The tab is not in the model any more. It fades out where it is, below the
+// others, which move over it.
+void TabFlow::letGo(Tab* tab)
+{
+    std::erase(laidOut_, tab);
+    const bool flew = tab == held_ && away_;
+    if (tab == held_)
+        endDrag();
+    if (flew || !tab->placed) {
+        destroy(tab);
+        return;
+    }
+    tab->leaving = true;
+    tab->item->setEnabled(false);
+    tab->motion.leave();
+    leaving_.push_back(tab);
+}
+
+void TabFlow::destroy(Tab* tab)
+{
+    if (tab == lifted_)
+        lifted_ = nullptr;
+    if (tab->item == pillOwner_)
+        pillOwner_ = nullptr;
+    tab->item->disconnect(this);
+    if (tabsModel_->release(tab->item) & QQmlInstanceModel::Destroyed)
+        tab->item->setParentItem(nullptr);
+    std::erase_if(all_, [&](const auto& one) { return one.get() == tab; });
+}
+
+TabFlow::Tab* TabFlow::find(const QQuickItem* item) const
+{
+    const auto found = std::ranges::find_if(order_, [&](const Tab* tab) { return tab->item == item; });
+    return found == order_.end() ? nullptr : *found;
+}
+
+TabFlow::Tab* TabFlow::currentTab() const
+{
+    const auto found = std::ranges::find_if(order_, [&](const Tab* tab) { return tab->item->tabId() == current_; });
+    return found == order_.end() ? nullptr : *found;
+}
+
+void TabFlow::setCurrent(int tab)
+{
+    if (current_ == tab)
+        return;
+    current_ = tab;
+    slides_ = !choosing_;
+    reveals_ = true;
+    disturb();
+    emit currentChanged();
+}
+
+void TabFlow::choose(TabItem* tab)
+{
+    choosing_ = true;
+    emit chosen(tab->tabId());
+    choosing_ = false;
+}
+
+void TabFlow::setPill(QQuickItem* pill)
+{
+    if (pill_ == pill)
+        return;
+    pill_ = pill;
+    if (pill)
+        pill->setParentItem(this);
+    disturb();
+    emit pillChanged();
+}
+
+// Places
+
+void TabFlow::disturb()
+{
+    glides_ = true;
+    polish();
+}
+
+void TabFlow::geometryChange(const QRectF& now, const QRectF& before)
+{
+    QQuickItem::geometryChange(now, before);
+    if (now.width() != before.width() || (shape_.arrangement == TabArrangement::Column && now.height() != before.height()))
+        polish();
+}
+
+void TabFlow::itemChange(ItemChange change, const ItemChangeData& data)
+{
+    QQuickItem::itemChange(change, data);
+    if (change == ItemDevicePixelRatioHasChanged)
+        polish();
+}
+
+void TabFlow::updatePolish() { arrange(); }
+
+TabFlow::Tabs TabFlow::shownOrder() const
+{
+    Tabs shown = order_;
+    if (!held_)
+        return shown;
+    std::erase(shown, held_);
+    if (!away_)
+        shown.insert(shown.begin() + std::clamp(slot_, 0, int(shown.size())), held_);
+    return shown;
+}
+
+// Edges between the pixels of the screen look blurred.
+QRectF TabFlow::onPixels(const QRectF& rect) const
+{
+    const double density = window() ? window()->effectiveDevicePixelRatio() : 1;
+    const auto snapped = [&](double x) { return std::round(x * density) / density; };
+    return QRectF(QPointF(snapped(rect.left()), snapped(rect.top())), QPointF(snapped(rect.right()), snapped(rect.bottom())));
+}
+
+void TabFlow::arrange()
+{
+    const bool column = shape_.arrangement == TabArrangement::Column;
+    if (!tabsModel_ || width() <= 0 || (column && height() <= 0))
+        return;
+    const Tabs shown = shownOrder();
+    const int pinned = int(std::ranges::count_if(shown, &Tab::pinned));
+    const auto chosen = std::ranges::find(shown, currentTab());
+    const int current = chosen == shown.end() ? -1 : int(chosen - shown.begin());
+    shape_.width = width();
+    shape_.height = column ? height() : greatestHeight_;
+
+    TabLayout next = arrangeTabs(shape_, int(shown.size()), pinned, current);
+    const auto scrollTo = [&](double& scroll, double wanted) {
+        if (scroll == wanted)
+            return;
+        scroll = wanted;
+        next = arrangeTabs(shape_, int(shown.size()), pinned, current);
+    };
+    scrollTo(shape_.scroll, std::clamp(shape_.scroll, 0.0, next.range));
+    scrollTo(shape_.pinnedScroll, std::clamp(shape_.pinnedScroll, 0.0, next.pinnedRange));
+    if (reveals_ && !held_ && current >= 0)
+        scrollTo(current < pinned && shape_.pinnedApart && !column ? shape_.pinnedScroll : shape_.scroll, scrollToTab(shape_, next, pinned, current));
+
+    // Tabs keep to the edge of the bar while only its size changes.
+    bool glides = glides_ || shown != laidOut_;
+    for (int i = 0; !glides && i < next.count(); ++i)
+        glides = shown[i]->line != next.places[i].line || shown[i]->compact != next.places[i].compact;
+    glides = glides && ready_ && !still_;
+    glides_ = false;
+
+    placeTroughs(next, glides);
+    for (int i = 0; i < next.count(); ++i)
+        place(*shown[i], next.places[i], glides);
+    // Those that leave go up with the lines that are not needed any more.
+    for (Tab* tab : leaving_) {
+        QRectF rect = tab->motion.end();
+        const double over = rect.bottom() - next.area.bottom();
+        if (!column && over > 0)
+            tab->motion.aim(rect.translated(0, -over));
+    }
+    laidOut_ = shown;
+    layout_ = std::move(next);
+    ready_ = true;
+    movePill();
+    tellStates();
+    start();
+    showNow();
+    emit arranged();
+}
+
+void TabFlow::placeTroughs(const TabLayout& next, bool glides)
+{
+    const auto put = [&](TabMotion& trough, const QRectF& wanted) {
+        const QRectF rect = onPixels(wanted);
+        if (rect.isEmpty())
+            ready_ ? trough.leave() : trough.appear({}, true);
+        else if (trough.leaves())
+            trough.appear(rect, ready_);
+        else
+            glides ? trough.aim(rect) : trough.shift(rect);
+    };
+    put(pinnedTrough_, next.pinnedTrough);
+    put(openTrough_, next.openTrough);
+    // It is as wide as the bar at any time, also when that makes for another
+    // number of tabs in a line.
+    RectMotion& open = openTrough_.way();
+    open.width = {open.width.target, 0, open.width.target};
+
+    const auto follow = [&](RectMotion& motion, const QRectF& wanted) {
+        const QRectF rect = onPixels(wanted);
+        if (!ready_ || still_ || rect.isEmpty() || motion.end().isEmpty())
+            motion.jump(rect);
+        else
+            glides ? motion.aim(rect) : motion.shift(rect);
+    };
+    follow(pinnedLine_, next.pinnedLine);
+    follow(view_, next.view);
+
+    if (!glides)
+        height_.value += next.height - height_.target;
+    height_.target = next.height;
+}
+
+void TabFlow::place(Tab& tab, const TabPlace& place, bool glides)
+{
+    const QRectF rect = onPixels(place.rect);
+    const int line = std::exchange(tab.line, place.line);
+    tab.compact = place.compact;
+    if (!std::exchange(tab.placed, true)) {
+        // In a new line it comes along with the edge of the bar.
+        const bool below = shape_.arrangement != TabArrangement::Column && place.line > (laidOut_.empty() ? 0 : laidOut_.back()->line);
+        const double behind = below && glides ? height_.value - height_.target : 0;
+        tab.motion.appear(rect.translated(0, behind), ready_);
+        tab.motion.aim(rect);
+    } else if (&tab == held_) {
+        // Only its size: it is where the pointer is.
+        tab.motion.way().width.target = rect.width();
+        tab.motion.way().height.target = rect.height();
+    } else if (!glides) {
+        tab.motion.shift(rect);
+    } else if (line != place.line && shape_.arrangement != TabArrangement::Column && &tab != currentTab()) {
+        tab.motion.hop(rect);
+    } else {
+        tab.motion.aim(rect);
+    }
+}
+
+void TabFlow::movePill()
+{
+    const Tab* tab = currentTab();
+    if (!tab) {
+        pillOwner_ = nullptr;
+    } else if (tab->item != pillOwner_) {
+        const Tab* before = find(pillOwner_);
+        pillShift_.finish();
+        if (before && slides_ && !still_ && !tab->motion.appearing()) {
+            const QRectF from = before->motion.rect();
+            const QRectF to = tab->motion.rect();
+            pillShift_.jump(QRectF(from.topLeft() - to.topLeft(), from.size() - to.size()));
+            pillShift_.aim({});
+        }
+        pillOwner_ = tab->item;
+    }
+    slides_ = false;
+}
+
+void TabFlow::tellStates()
+{
+    const auto quiet = [&](const Tab* tab) { return tab->item->tabId() != current_ && !tab->item->hovered() && tab != held_; };
+    for (const auto& one : all_) {
+        const Tab* tab = one.get();
+        TabItem::State state;
+        state.current = tab->item->tabId() == current_ && !tab->leaving;
+        state.amongPinned = tab->pinned;
+        state.compact = tab->compact;
+        state.held = tab == held_;
+        state.leaving = tab->leaving;
+        state.restWidth = tab->motion.end().width();
+        const auto place = std::ranges::find(laidOut_, tab);
+        if (place != laidOut_.end() && place != laidOut_.begin() && shape_.arrangement != TabArrangement::Column) {
+            const Tab* before = *(place - 1);
+            state.parted = before->line == tab->line && !before->pinned && !tab->pinned && quiet(before) && quiet(tab);
+        }
+        tab->item->setState(state);
+    }
+}
+
+// Movement
+
+void TabFlow::start() { ticker_.start(); }
+
+void TabFlow::step(double seconds)
+{
+    scrollAtEnds(seconds);
+    bool settled = !held_;
+    for (const auto& tab : all_) {
+        tab->motion.advance(seconds);
+        settled = settled && tab->motion.settled();
+    }
+    for (TabMotion* trough : {&pinnedTrough_, &openTrough_}) {
+        trough->advance(seconds);
+        settled = settled && trough->settled();
+    }
+    for (RectMotion* motion : {&pinnedLine_, &view_, &pillShift_}) {
+        motion->advance(seconds);
+        settled = settled && motion->settled(kSettled);
+    }
+    height_.advance(kTabSpring, seconds);
+    lift_.advance(kTabSpring, seconds);
+    settled = settled && height_.settled(kTabSpring, kSettled) && lift_.settled(kTabSpring, 0.002);
+    if (settled) {
+        for (const auto& tab : all_)
+            tab->motion.finish();
+        for (TabMotion* trough : {&pinnedTrough_, &openTrough_})
+            trough->finish();
+        for (RectMotion* motion : {&pinnedLine_, &view_, &pillShift_})
+            motion->finish();
+        height_.finish();
+        lift_.finish();
+        lifted_ = nullptr;
+        ticker_.stop();
+    }
+    const Tabs gone = [&] {
+        Tabs tabs;
+        std::ranges::copy_if(leaving_, std::back_inserter(tabs), [](const Tab* tab) { return tab->motion.gone(); });
+        return tabs;
+    }();
+    for (Tab* tab : gone) {
+        std::erase(leaving_, tab);
+        destroy(tab);
+    }
+    if (held_)
+        followPointer();
+    showNow();
+}
+
+void TabFlow::showNow()
+{
+    const bool column = shape_.arrangement == TabArrangement::Column;
+    const QRectF view = view_.now();
+    scroller_->setPosition(view.topLeft());
+    scroller_->setSize(view.size());
+    scroller_->setClip(layout_.range > 0 && shape_.arrangement != TabArrangement::Row);
+
+    const Tab* chosen = currentTab();
+    const auto show = [&](QQuickItem* item, const Tab& tab, const QRectF& rect, double z) {
+        const bool scrolls = shape_.arrangement != TabArrangement::Row && !tab.pinned && &tab != lifted_;
+        QQuickItem* parent = scrolls ? scroller_ : this;
+        if (item->parentItem() != parent)
+            item->setParentItem(parent);
+        item->setPosition(rect.topLeft() - (scrolls ? view.topLeft() : QPointF()));
+        item->setSize(rect.size());
+        item->setOpacity(tab.motion.opacity());
+        item->setZ(z);
+        item->setScale(&tab == lifted_ ? 1 + kLiftedGrowth * lift_.value : 1);
+        item->setVisible(tab.motion.opacity() > 0 && rect.width() > 0.5 && (!scrolls || !scroller_->clip() || rect.intersects(view)));
+    };
+    for (const auto& one : all_) {
+        const Tab& tab = *one;
+        if (!tab.placed)
+            continue;
+        const double z = tab.leaving ? -4 : tab.motion.appearing() ? (&tab == chosen ? -2 : -3) : &tab == lifted_ ? 5 : &tab == chosen ? 2 : 0;
+        show(tab.item, tab, tab.motion.rect(), z);
+    }
+    if (pill_) {
+        if (chosen && chosen->placed) {
+            const QRectF at = chosen->motion.rect();
+            const QRectF shift = pillShift_.now();
+            // On its way to another tab it goes below the text of all.
+            const double z = shift.isNull() && shift.topLeft().isNull() ? chosen->item->z() - 0.5 : -1;
+            show(pill_, *chosen, QRectF(at.topLeft() + shift.topLeft(), at.size() + shift.size()), z);
+        } else {
+            pill_->setVisible(false);
+        }
+    }
+    if (!column)
+        setImplicitHeight(height_.value);
+    emit moved();
+}
+
+// Scrolling
+
+void TabFlow::setScroll(double scroll)
+{
+    const double wanted = std::clamp(scroll, 0.0, layout_.range);
+    if (wanted == shape_.scroll)
+        return;
+    shape_.scroll = wanted;
+    reveals_ = false;
+    polish();
+}
+
+bool TabFlow::scrollBy(double distance, QPointF at, bool smooth)
+{
+    const bool inPinned = !layout_.pinnedTrough.isEmpty() && at.y() < layout_.pinnedTrough.bottom();
+    const double range = inPinned ? layout_.pinnedRange : layout_.range;
+    if (range <= 0)
+        return false;
+    double& scroll = inPinned ? shape_.pinnedScroll : shape_.scroll;
+    scroll = std::clamp(scroll + distance, 0.0, range);
+    reveals_ = false;
+    glides_ = glides_ || smooth;
+    polish();
+    return true;
+}
+
+// Dragging
+
+void TabFlow::take(TabItem* item, QPointF at)
+{
+    Tab* tab = find(item);
+    if (!tab || held_)
+        return;
+    const QRectF rect = tab->motion.rect();
+    held_ = lifted_ = tab;
+    pointer_ = at;
+    grab_ = {(at.x() - rect.x()) / std::max(1.0, rect.width()), (at.y() - rect.y()) / std::max(1.0, rect.height())};
+    slot_ = int(std::ranges::find(order_, tab) - order_.begin());
+    away_ = false;
+    lift_.target = still_ ? 0 : 1;
+    disturb();
+    start();
+}
+
+void TabFlow::carry(QPointF at)
+{
+    if (!held_)
+        return;
+    pointer_ = at;
+    followPointer();
+    showNow();
+}
+
+void TabFlow::followPointer()
+{
+    const QRectF bar(0, 0, width(), layout_.height);
+    const int slot = slot_;
+    const bool pinned = held_->pinned;
+    const bool away = away_;
+    if (away_ ? bar.contains(pointer_) : distanceTo(bar, pointer_) > kDetachDistance * shape_.unit)
+        away_ = !away_;
+    if (!away_)
+        slot_ = slotAt(pointer_);
+    if (slot_ != slot || held_->pinned != pinned || away_ != away) {
+        glides_ = true;
+        arrange();
+    }
+    RectMotion& way = held_->motion.way();
+    const QSizeF size(way.width.value, way.height.value);
+    QPointF corner = pointer_ - QPointF(grab_.x() * size.width(), grab_.y() * size.height());
+    if (!away_) {
+        const QRectF& area = layout_.area;
+        corner = {std::clamp(corner.x(), area.left(), std::max(area.left(), area.right() - size.width())),
+                  std::clamp(corner.y(), area.top(), std::max(area.top(), area.bottom() - size.height()))};
+    }
+    way.x = {corner.x(), 0, corner.x()};
+    way.y = {corner.y(), 0, corner.y()};
+}
+
+// The tab that is dragged takes the place that the pointer is in, and becomes
+// a pinned one among those.
+int TabFlow::slotAt(QPointF at)
+{
+    Tab* nearest = nullptr;
+    QRectF place;
+    const auto closer = [&](const QRectF& rect) {
+        const double line = distanceTo(rect.top(), rect.bottom(), at.y());
+        const double nearestLine = distanceTo(place.top(), place.bottom(), at.y());
+        return line != nearestLine ? line < nearestLine
+                                   : distanceTo(rect.left(), rect.right(), at.x()) < distanceTo(place.left(), place.right(), at.x());
+    };
+    for (int i = 0; i < int(laidOut_.size()); ++i) {
+        const QRectF& rect = layout_.places[i].rect;
+        if (nearest && !closer(rect))
+            continue;
+        nearest = laidOut_[i];
+        place = rect;
+    }
+    if (!nearest)
+        return 0;
+    if (nearest == held_)
+        return slot_;
+    held_->pinned = nearest->pinned;
+    const int index = int(std::ranges::find(laidOut_, nearest) - laidOut_.begin());
+    const bool comesBack = std::ranges::find(laidOut_, held_) == laidOut_.end();
+    const bool column = shape_.arrangement == TabArrangement::Column && !nearest->pinned;
+    const bool behind = column ? at.y() > place.center().y() : at.x() > place.center().x();
+    return comesBack && behind ? index + 1 : index;
+}
+
+void TabFlow::scrollAtEnds(double seconds)
+{
+    if (!held_ || away_ || held_->pinned || layout_.range <= 0)
+        return;
+    const bool line = shape_.arrangement == TabArrangement::Row;
+    const double at = line ? pointer_.x() : pointer_.y();
+    const double low = line ? layout_.view.left() : layout_.view.top();
+    const double high = line ? layout_.view.right() : layout_.view.bottom();
+    const double zone = kScrollZone * shape_.unit;
+    const double push = std::clamp((at - high) / zone + 1, 0.0, 1.0) - std::clamp((low - at) / zone + 1, 0.0, 1.0);
+    const double wanted = std::clamp(shape_.scroll + push * kScrollSpeed * shape_.unit * seconds, 0.0, layout_.range);
+    if (wanted == shape_.scroll)
+        return;
+    shape_.scroll = wanted;
+    arrange();
+}
+
+void TabFlow::drop()
+{
+    if (!held_)
+        return;
+    Tab* tab = held_;
+    const int id = tab->item->tabId();
+    if (away_) {
+        emit detached(id, pointer_);
+    } else {
+        const int index = int(std::ranges::find(order_, tab) - order_.begin());
+        if (slot_ != index || tab->pinned != tab->item->pinned())
+            emit dropped(id, slot_, tab->pinned);
+    }
+    if (held_ == tab)
+        endDrag();
+}
+
+void TabFlow::cancel()
+{
+    if (held_)
+        endDrag();
+}
+
+void TabFlow::endDrag()
+{
+    held_->pinned = held_->item->pinned();
+    held_ = nullptr;
+    away_ = false;
+    lift_.target = 0;
+    disturb();
+}
+
+} // namespace glass_ui

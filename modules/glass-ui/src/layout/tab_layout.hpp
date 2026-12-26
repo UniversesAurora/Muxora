@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <QRectF>
+
+#include <vector>
+
+namespace glass_ui {
+
+enum class TabArrangement {
+    Row,   // one line, which scrolls when the tabs would get too narrow
+    Rows,  // goes on in the next line instead
+    Column // at a side: the pinned ones as tiles, the others below each other
+};
+
+// All that the places of tabs depend on. Lengths are logical pixels, those
+// that the program does not choose follow from `unit`.
+struct TabBarShape {
+    TabArrangement arrangement = TabArrangement::Row;
+    bool pinnedApart = false; // not in a column: the pinned ones have a line of their own above
+    bool stacked = false;     // in a column: the pinned ones below each other, not as tiles
+    bool slim = false;        // a column with room for the symbols only
+    double width = 0;
+    double height = 0;        // of a column, or the most that rows may take; 0 is no limit
+    double unit = 1;
+    double leastWidth = 120;
+    double greatestPinnedWidth = 200; // of pinned ones apart, which do not fill the line
+    double scroll = 0;        // of the tabs that are not pinned
+    double pinnedScroll = 0;  // of those that are, where they are apart
+};
+
+struct TabPlace {
+    QRectF rect;
+    int line = 0;         // counted from the top, over both parts
+    bool compact = false; // has only room for the symbol
+};
+
+struct TabLayout {
+    std::vector<TabPlace> places;
+    // What the tabs lie in; empty where there is none.
+    QRectF pinnedTrough;
+    QRectF openTrough;
+    // The part that the tabs scroll in, where they leave it at the ends
+    // instead of being pressed together.
+    QRectF view;
+    QRectF area;       // where a tab can be dragged
+    QRectF pinnedLine; // between the pinned and the other tabs, if anything is
+    double height = 0;
+    double range = 0;  // how far the two parts can be scrolled
+    double pinnedRange = 0;
+
+    int count() const { return int(places.size()); }
+};
+
+// The first `pinned` of `count` tabs are the pinned ones. The `current` one is
+// never covered at the ends of a line; -1 is none.
+TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current);
+
+// The scroll position nearest to the one in `shape` that shows a whole tab.
+double scrollToTab(const TabBarShape& shape, const TabLayout& layout, int pinned, int tab);
+
+} // namespace glass_ui

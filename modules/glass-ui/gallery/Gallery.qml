@@ -49,7 +49,7 @@ Window {
         anchors.bottomMargin: 58
         buttonHeight: 32
         Repeater {
-            model: ["访达", "标题栏同排", "置顶一行", "多行", "竖向浮起", "竖向贴边"]
+            model: ["单行", "标题栏同排", "置顶一行", "多行", "竖向"]
             ToolButton {
                 required property int index
                 required property string modelData

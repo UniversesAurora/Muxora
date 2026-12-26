@@ -12,7 +12,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS LinguistTools Quick QuickTemplates2 Sh
 # QRhi, to blur the background. Qt calls it private because it may change with
 # every version, which this project builds against anyway.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickPrivate QuickTemplates2Private)
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QmlModelsPrivate QuickPrivate QuickTemplates2Private)
 
 add_library(GlassUi STATIC
     include/glass_ui/glass_ui.hpp
@@ -25,7 +25,7 @@ target_include_directories(GlassUi PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/items" "${CMAKE_CURRENT_SOURCE_DIR}/src/material")
-target_link_libraries(GlassUi PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate Qt6::QuickPrivate Qt6::QuickTemplates2Private)
+target_link_libraries(GlassUi PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate Qt6::QmlModelsPrivate Qt6::QuickPrivate Qt6::QuickTemplates2Private)
 
 set(controls
     src/controls/Alert.qml
@@ -84,6 +84,8 @@ set(controls
     src/controls/Symbol.qml
     src/controls/SymbolSet.qml
     src/controls/SymbolTile.qml
+    src/controls/TabBar.qml
+    src/controls/TabFace.qml
     src/controls/Table.qml
     src/controls/TableCell.qml
     src/controls/TableColumn.qml
@@ -139,6 +141,11 @@ qt_add_qml_module(GlassUi
         src/items/submenu_morph.hpp
         src/items/surface.cpp
         src/items/surface.hpp
+        src/items/tab_flow.cpp
+        src/items/tab_flow.hpp
+        src/items/tab_item.hpp
+        src/layout/tab_layout.cpp
+        src/layout/tab_layout.hpp
         src/material/color_matrix.cpp
         src/material/color_matrix.hpp
         src/material/glass_recipe.cpp
@@ -155,6 +162,8 @@ qt_add_qml_module(GlassUi
         src/motion/spring.hpp
         src/motion/submenu_motion.cpp
         src/motion/submenu_motion.hpp
+        src/motion/tab_motion.cpp
+        src/motion/tab_motion.hpp
         src/motion/ticker.hpp
         src/platform/screen_capture.hpp
         src/platform/window_cloak.hpp
