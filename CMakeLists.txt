@@ -29,7 +29,7 @@ if(BUILD_TESTING)
     # Compares a fresh extraction of every first-party source with the
     # catalogs, using this build's own lupdate, and checks that the checker
     # rejects each broken input it is meant to catch.
-    find_package(Qt6 6.12 REQUIRED COMPONENTS LinguistTools)
+    find_package(Qt6 6.12 REQUIRED COMPONENTS LinguistTools QmlTools)
     find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
     add_test(NAME translations.coverage
         COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check-translations.py"
@@ -37,5 +37,8 @@ if(BUILD_TESTING)
     add_test(NAME translations.checker
         COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/tests/translations-test.py"
             --lupdate "$<TARGET_FILE:Qt6::lupdate>")
-    set_tests_properties(translations.coverage translations.checker PROPERTIES TIMEOUT 300 LABELS model)
+    add_test(NAME qml.properties
+        COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check-qml.py"
+            --qmllint "$<TARGET_FILE:Qt6::qmllint>" --build "${PROJECT_BINARY_DIR}")
+    set_tests_properties(translations.coverage translations.checker qml.properties PROPERTIES TIMEOUT 300 LABELS model)
 endif()
