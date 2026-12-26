@@ -328,8 +328,10 @@ void TabFlow::arrange()
     };
     scrollTo(shape_.scroll, std::clamp(shape_.scroll, 0.0, next.range));
     scrollTo(shape_.pinnedScroll, std::clamp(shape_.pinnedScroll, 0.0, next.pinnedRange));
-    if (reveals_ && !held_ && current >= 0)
+    if (reveals_ && !held_ && current >= 0) {
+        wheel_.stop();
         scrollTo(current < pinned && shape_.pinnedApart && !column ? shape_.pinnedScroll : shape_.scroll, scrollToTab(shape_, next, pinned, current, traits));
+    }
 
     // Tabs keep to the edge of the bar while only its size changes.
     bool glides = glides_ || shown != laidOut_;
@@ -486,8 +488,12 @@ void TabFlow::start() { ticker_.start(); }
 
 void TabFlow::step(double seconds)
 {
+    if (wheel_.running()) {
+        (wheelsPinned_ ? shape_.pinnedScroll : shape_.scroll) = wheel_.advance(seconds);
+        arrange();
+    }
     scrollAtEnds(seconds);
-    bool settled = !held_;
+    bool settled = !held_ && !wheel_.running();
     for (const auto& tab : all_) {
         tab->motion.advance(seconds);
         settled = settled && tab->motion.settled();
@@ -596,6 +602,7 @@ void TabFlow::showNow()
 
 void TabFlow::setScroll(double scroll)
 {
+    wheel_.stop();
     const double wanted = std::clamp(scroll, 0.0, layout_.range);
     if (wanted == shape_.scroll)
         return;
@@ -612,12 +619,20 @@ bool TabFlow::scrollBy(double distance, QPointF at, bool smooth)
     if (range <= 0 || (rows && folded_))
         return false;
     double& scroll = inPinned ? shape_.pinnedScroll : shape_.scroll;
+    if (inPinned != std::exchange(wheelsPinned_, inPinned))
+        wheel_.stop();
+    reveals_ = false;
+    if (smooth && !still_) {
+        wheel_.scrollBy(distance, scroll, 0, range);
+        if (wheel_.running())
+            start();
+        return wheel_.running() || !rows;
+    }
+    wheel_.stop();
     const double wanted = std::clamp(scroll + distance, 0.0, range);
     if (rows && wanted == scroll)
         return false;
     scroll = wanted;
-    reveals_ = false;
-    glides_ = glides_ || smooth;
     polish();
     return true;
 }
@@ -779,6 +794,7 @@ void TabFlow::scrollAtEnds(double seconds)
     const double wanted = std::clamp(shape_.scroll + push * kScrollSpeed * shape_.unit * seconds, 0.0, layout_.range);
     if (wanted == shape_.scroll)
         return;
+    wheel_.stop();
     shape_.scroll = wanted;
     arrange();
 }

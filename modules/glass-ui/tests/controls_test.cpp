@@ -7,6 +7,7 @@
 #include <QQuickItem>
 #include <QQuickView>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QTest>
 #include <QtQuickTest>
 #include <glass_ui/glass_ui.hpp>
@@ -83,6 +84,8 @@ private slots:
     void dragAfterClicksInARowGoesByWordsAndParagraphs();
     void onlyTheLatestToolTipIsSeen();
     void scrollBarTakesThePointerOnlyFromItsKnobOn();
+    void whatHasABarFollowsAWheelHoweverFastItTurns();
+    void aWheelGoesOnOutsideWhatCannotScrollFurther();
     void progressBarEndsAtTheLatestValue();
     void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
     void tableSelectsActivatesAndSorts();
@@ -1493,6 +1496,49 @@ void ControlsTest::buttonWithAToolTipIsPressedByTheLeftButtonOnly()
     QCOMPARE(clicked.count(), 0);
     click(middle);
     QCOMPARE(clicked.count(), 1);
+}
+
+void ControlsTest::whatHasABarFollowsAWheelHoweverFastItTurns()
+{
+    load(R"(
+    ListView {
+        objectName: "list"
+        width: 200; height: 300
+        boundsBehavior: Flickable.StopAtBounds
+        model: 2000
+        delegate: Item { width: 200; height: 20 }
+        T.ScrollBar.vertical: ScrollBar {}
+    })");
+    auto* list = item("list");
+    const auto place = [&] { return list->property("contentY").toDouble(); };
+    const int lines = QGuiApplication::styleHints()->wheelScrollLines();
+    for (int i = 0; i < 60; ++i)
+        QTest::wheelEvent(view_.get(), QPointF(100, 100), {0, -120});
+    QTRY_COMPARE(place(), 60 * lines * 100 / 3.0);
+    QTest::wheelEvent(view_.get(), QPointF(100, 100), {0, 120});
+    QTRY_COMPARE(place(), 59 * lines * 100 / 3.0);
+}
+
+void ControlsTest::aWheelGoesOnOutsideWhatCannotScrollFurther()
+{
+    load(R"(
+    Flickable {
+        objectName: "outer"
+        width: 200; height: 300; contentHeight: 3000
+        T.ScrollBar.vertical: ScrollBar {}
+        Flickable {
+            objectName: "inner"
+            width: 200; height: 200; contentHeight: 220
+            T.ScrollBar.vertical: ScrollBar {}
+        }
+    })");
+    QTest::wheelEvent(view_.get(), QPointF(100, 100), {0, -120});
+    QTRY_COMPARE(item("inner")->property("contentY").toDouble(), 20.0);
+    QCOMPARE(item("outer")->property("contentY").toDouble(), 0.0);
+    QTRY_VERIFY([&] {
+        QTest::wheelEvent(view_.get(), QPointF(100, 100), {0, -120});
+        return item("outer")->property("contentY").toDouble() > 0;
+    }());
 }
 
 namespace {

@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Templates as T
 import GlassUi
 
-// Lies over what scrolls, and shows while that moves or the pointer is in its
-// strip. It takes the pointer only once that has been on the knob: then it gets
+// Lies over what scrolls and lets the wheel scroll it. Shows while that moves or the pointer is in its
+// strip, and takes the pointer only once that has been on the knob: then it gets
 // wide, and stays so until it goes. The times are those of macOS 27.3.
 T.ScrollBar {
     id: control
@@ -27,6 +27,11 @@ T.ScrollBar {
     onPositionChanged: if (showsMoves) show()
     function show() { still.restart() }
     Timer { id: still; interval: 1 }
+    WheelScroll {
+        view: control.parent
+        orientation: control.orientation
+        still: GlassTheme.reduceMotion
+    }
 
     // Watches from what the bar lies in: Qt tells of two siblings that lie over
     // each other only the upper one, and then the content would not be hovered.

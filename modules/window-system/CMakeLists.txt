@@ -28,7 +28,6 @@ target_link_libraries(WindowSystemModel PUBLIC Qt6::Core)
 # Presentation state and layout, apart from how they are drawn. This
 # target has no widget, scene graph or platform-window dependency.
 add_library(WindowSystemPresentation STATIC
-    src/style/scroll_motion_state.cpp
     src/chrome/strip_layout.cpp
     src/chrome/strip_layout_state.cpp
     src/panes/split_tree_layout.cpp)

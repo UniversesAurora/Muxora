@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "style/scroll_motion_state.hpp"
 #include <window_system/layout_model.hpp>
 #include <window_system/theme.hpp>
 
-#include <QElapsedTimer>
 #include <QPointer>
 #include <QQuickItem>
 #include <QTimer>
 #include <functional>
 #include <optional>
+
+namespace glass_ui { class WheelMotion; }
 
 namespace window_system::quick {
 
@@ -73,7 +73,6 @@ private:
     [[nodiscard]] int viewportExtent() const;
     [[nodiscard]] int axis(QPointF point) const { return int(vertical_ ? point.y() : point.x()); }
     void syncScrollbar();
-    void scheduleMotion();
 
     Edge edge_;
     bool vertical_;
@@ -93,9 +92,7 @@ private:
     int scrollDirection_ = 0;
     bool hovered_ = false;
     QTimer autoScroll_;
-    ScrollMotionState motion_;
-    QElapsedTimer clock_;
-    QMetaObject::Connection frameConnection_;
+    glass_ui::WheelMotion* wheel_;
 };
 
 } // namespace window_system::quick

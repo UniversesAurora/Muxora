@@ -6,6 +6,7 @@
 #include "rail_button_item.hpp"
 #include "size_limits.hpp"
 #include "system_animations.hpp"
+#include <glass_ui/wheel_motion.hpp>
 #include <window_system/ui_scale.hpp>
 
 #include <QPainterPath>
@@ -23,20 +24,21 @@ constexpr int hoverMargin = 24;
 
 RailItem::RailItem(Edge edge, const Theme& theme, QQuickItem* parent)
     : QQuickItem(parent), edge_(edge), vertical_(edge == Edge::Left || edge == Edge::Right), theme_(theme),
-      viewport_(new QQuickItem(this)), track_(new QQuickItem(viewport_)), thumb_(new PathItem(this))
+      viewport_(new QQuickItem(this)), track_(new QQuickItem(viewport_)), thumb_(new PathItem(this)),
+      wheel_(new glass_ui::WheelMotion(this))
 {
     attachAccessibility(this, QAccessible::ToolBar, QCoreApplication::translate("WindowSystem", "Auto-hide sidebars"));
     setAcceptHoverEvents(true);
     viewport_->setClip(true);
     thumb_->setZ(2); thumb_->setVisible(false);
     thumb_->setObjectName(QStringLiteral("RailScrollBar"));
-    clock_.start();
     autoScroll_.setInterval(200);
     connect(&autoScroll_, &QTimer::timeout, this, [this] {
         const int old = offset_;
         setOffset(offset_ + scrollDirection_ * 12);
         if (offset_ == old) autoScroll_.stop(); else autoScroll_.setInterval(35);
     });
+    connect(wheel_, &glass_ui::WheelMotion::moved, this, [this](double to) { setOffset(qRound(to)); });
     layoutTrack();
 }
 
@@ -220,7 +222,7 @@ void RailItem::setDragHover(QPoint global)
 
 void RailItem::restoreScrollOffset(int offset)
 {
-    motion_.stopAt(offset_);
+    wheel_->stop();
     setOffset(offset);
 }
 
@@ -276,21 +278,9 @@ void RailItem::relayout(const ScrollAnchor& anchor)
 void RailItem::scrollByWheel(QPoint delta, bool smooth)
 {
     const int distance = vertical_ ? (delta.y() ? delta.y() : delta.x()) : (delta.x() ? delta.x() : delta.y());
-    if (!smooth || !systemAnimationsEnabled() || !window()) { motion_.stopAt(offset_); setOffset(offset_ - distance); return; }
-    motion_.scrollBy(-distance, offset_, 0, maximumOffset(), clock_.nsecsElapsed());
-    scheduleMotion();
-}
-
-void RailItem::scheduleMotion()
-{
-    if (motion_.needsFrame() && window() && !frameConnection_) {
-        frameConnection_ = connect(window(), &QQuickWindow::afterAnimating, this, [this] {
-            if (motion_.advance(clock_.nsecsElapsed())) setOffset(qRound(motion_.value()));
-            if (!motion_.needsFrame()) { disconnect(frameConnection_); frameConnection_ = {}; }
-            else window()->update();
-        });
-        window()->update();
-    }
+    if (!smooth) wheel_->stop();
+    wheel_->setStill(!smooth || !systemAnimationsEnabled());
+    wheel_->turn(-distance, offset_, 0, maximumOffset());
 }
 
 void RailItem::geometryChange(const QRectF& now, const QRectF& previous)

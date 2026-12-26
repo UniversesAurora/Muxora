@@ -3,6 +3,7 @@
 #include "motion/lens_motion.hpp"
 #include "motion/menu_motion.hpp"
 #include "motion/press_motion.hpp"
+#include "motion/scroll_motion.hpp"
 #include "motion/submenu_motion.hpp"
 
 #include <QLineF>
@@ -18,6 +19,8 @@ private slots:
     void spring_arrives_data();
     void spring_arrives();
     void spring_keepsItsSpeedForANewTarget();
+    void turnedWheel_scrollsAllTheWay();
+    void turnedWheel_losesNoTimeToTurnsWithinAFrame();
     void pressedGlass_growsAndComesBack();
     void glassPulledFarAway_keepsItsShape_data();
     void glassPulledFarAway_keepsItsShape();
@@ -90,6 +93,41 @@ void MotionTest::spring_keepsItsSpeedForANewTarget()
     state.target = 0;
     state.advance(spring, 0.001);
     QVERIFY(state.value > before);
+}
+
+void MotionTest::turnedWheel_scrollsAllTheWay()
+{
+    ScrollMotion motion;
+    double at = 0;
+    for (int i = 0; i < 5; ++i) {
+        motion.scrollBy(100, at, 0, 10000);
+        const double next = motion.advance(0.02);
+        QVERIFY(next > at);
+        at = next;
+    }
+    while (motion.running())
+        at = motion.advance(0.02);
+    QCOMPARE(at, 500.0);
+    motion.scrollBy(-800, at, 0, 10000);
+    while (motion.running())
+        at = motion.advance(0.02);
+    QCOMPARE(at, 0.0);
+}
+
+// A wheel that spins freely turns several times between two frames.
+void MotionTest::turnedWheel_losesNoTimeToTurnsWithinAFrame()
+{
+    ScrollMotion once, often;
+    double a = 0, b = 0;
+    for (int frame = 0; frame < 30; ++frame) {
+        once.scrollBy(400, a, 0, 1e6);
+        for (int i = 0; i < 4; ++i)
+            often.scrollBy(100, b, 0, 1e6);
+        a = once.advance(0.008);
+        b = often.advance(0.008);
+    }
+    QVERIFY(a > 3000);
+    QVERIFY(std::abs(a - b) < a / 20);
 }
 
 void MotionTest::pressedGlass_growsAndComesBack()

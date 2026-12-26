@@ -2,6 +2,7 @@
 #pragma once
 
 #include "../layout/tab_layout.hpp"
+#include "../motion/scroll_motion.hpp"
 #include "../motion/tab_motion.hpp"
 #include "../motion/ticker.hpp"
 #include "tab_item.hpp"
@@ -219,6 +220,8 @@ private:
     Tabs leaving_; // not in the model any more, but still seen
 
     TabBarShape shape_;
+    ScrollMotion wheel_;
+    bool wheelsPinned_ = false; // or the other tabs
     double greatestHeight_ = 0;
     bool folded_ = false;
     bool still_ = false;
