@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Templates as T
 import QtQml.Models
 import GlassUi
 
@@ -129,19 +130,23 @@ Item {
             }
         }
     }
-    TapHandler { acceptedButtons: Qt.RightButton; onTapped: event => root.menuWanted(0, event.position) }
+    T.ContextMenu.onRequested: at => root.menuWanted(0, at)
     Shortcut { sequence: "Escape"; enabled: flow.dragging; onActivated: flow.cancel() }
-    WheelHandler {
+    // Either way of a wheel or a touch pad goes along the tabs. A handler
+    // passes over what turns only the other way, so each way has its own.
+    component Wheel: WheelHandler {
         enabled: root.wheelScrolls
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        orientation: Qt.Vertical
         // A wheel goes by a tab or so, a touch pad says how far.
         onWheel: event => {
+            const along = turn => orientation === Qt.Horizontal ? turn.x : turn.y
             const fine = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0
-            const by = fine ? event.pixelDelta.x + event.pixelDelta.y : (event.angleDelta.x + event.angleDelta.y) / 120 * 80 * GlassTheme.unit
+            const by = fine ? along(event.pixelDelta) : along(event.angleDelta) / 120 * 80 * GlassTheme.unit
             event.accepted = flow.scrollBy(-by, Qt.point(event.x, event.y), !fine)
         }
     }
+    Wheel { orientation: Qt.Vertical }
+    Wheel { orientation: Qt.Horizontal }
     ScrollBar {
         visible: root.arrangement !== TabFlow.Row && !root.slim && size < 1
         orientation: Qt.Vertical

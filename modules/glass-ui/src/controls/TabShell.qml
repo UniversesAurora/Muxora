@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQuick.Templates as T
 import GlassUi
 
 // What a tab and the head of a folder have in common in a TabBar: they can be
@@ -47,13 +48,9 @@ TabItem {
     }
 
     HoverHandler { id: hover; enabled: !shell.buried }
-    hovered: hover.hovered && !shell.buried
-    TapHandler {
-        enabled: !shell.buried
-        acceptedButtons: Qt.RightButton
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: event => shell.bar.menuWanted(shell.tabId, shell.mapToItem(shell.bar, event.position))
-    }
+    hovered: hover.hovered
+    // Not a TapHandler: what lies below would open its menu as well.
+    T.ContextMenu.onRequested: at => shell.bar.menuWanted(shell.buried ? 0 : shell.tabId, shell.mapToItem(shell.bar, at))
     DragHandler {
         target: null
         dragThreshold: 4

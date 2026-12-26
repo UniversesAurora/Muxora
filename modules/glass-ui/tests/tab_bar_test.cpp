@@ -44,6 +44,9 @@ private slots:
     void arrowKeysGoThroughTheTabs();
     void tabDraggedAwayLeavesTheBar();
     void escapeEndsADragWithoutAnyChange();
+    void rightClickAsksOnceForTheMenuOfWhatIsThere();
+    void wheelGoesAlongTheTabsEitherWay_data();
+    void wheelGoesAlongTheTabsEitherWay();
     void closeButtonOnlyCloses();
     void closedTabIsNotThereForThePointer();
     void foldedSheetStaysOutWhileItsWidthIsChanged();
@@ -92,10 +95,10 @@ void TabBarTest::init()
         Item {
             id: page
             property int next: 1
+            property bool putsBack: false
             property string asked
             function row(tab, pinned, folder, head) {
                 return { tabId: tab, pinned: pinned, folder: folder, head: head, tint: "#208020", title: "Tab " + tab, symbol: "terminal",
-            property bool putsBack: false
                          count: 1, folded: false }
             }
             function add(pinned) {
@@ -136,6 +139,7 @@ void TabBarTest::init()
                 onChosen: tab => { page.asked += "choose "; current = tab }
                 onCloseWanted: tab => { page.asked += "close "; tabs.remove(page.indexOf(tab)) }
                 onMiddleClicked: tab => closeWanted(tab)
+                onMenuWanted: tab => page.asked += "menu " + tab + " "
                 onFolderClicked: tab => page.asked += "fold " + tab
                 onDropped: (tab, before, pinned, folder) => {
                     const from = page.indexOf(tab)
@@ -380,10 +384,6 @@ void TabBarTest::draggedFolderTakesItsTabsAlong()
     QTRY_VERIFY(tab(7)->isVisible() && tab(7)->opacity() == 1);
 }
 
-// Its tabs have scrolled below it, where the pointer does not get to them.
-void TabBarTest::headAtTheTopOfAColumnTakesTheClick()
-{
-    QMetaObject::invokeMethod(view_->rootObject(), "addFolder", QVariant(12));
 void TabBarTest::narrowFolderDoesNotJumpToAndFroOverAWideTab_data()
 {
     QTest::addColumn<int>("moves");
@@ -410,6 +410,10 @@ void TabBarTest::narrowFolderDoesNotJumpToAndFroOverAWideTab()
     QCOMPARE(order(), before);
 }
 
+// Its tabs have scrolled below it, where the pointer does not get to them.
+void TabBarTest::headAtTheTopOfAColumnTakesTheClick()
+{
+    QMetaObject::invokeMethod(view_->rootObject(), "addFolder", QVariant(12));
     bar_->setSize({240, 400});
     flow_->setArrangement(TabFlow::Column);
     QTRY_COMPARE(tab(3)->width(), tab(3)->restWidth());
@@ -432,10 +436,6 @@ void TabBarTest::tabFromElsewhereIsUnderThePointer()
     QTRY_COMPARE(order(), "12.3645");
 }
 
-void TabBarTest::arrowKeysGoThroughTheTabs()
-{
-    bar_->forceActiveFocus(Qt::TabFocusReason);
-    QTest::keyClick(view_.get(), Qt::Key_Right);
 void TabBarTest::tabsStayWhereTheyAreAsOneIsCarriedOverThem()
 {
     add(12);
@@ -476,6 +476,10 @@ void TabBarTest::tabPulledOutIsAskedForOnce()
     QCOMPARE(order(), "12.345");
 }
 
+void TabBarTest::arrowKeysGoThroughTheTabs()
+{
+    bar_->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(view_.get(), Qt::Key_Right);
     QCOMPARE(current(), 4);
     QTest::keyClick(view_.get(), Qt::Key_Left);
     QTest::keyClick(view_.get(), Qt::Key_Left);
@@ -503,6 +507,39 @@ void TabBarTest::escapeEndsADragWithoutAnyChange()
     release(to);
     waitUntilStill();
     QCOMPARE(order(), "12.345");
+}
+
+void TabBarTest::rightClickAsksOnceForTheMenuOfWhatIsThere()
+{
+    QTest::mouseClick(view_.get(), Qt::RightButton, {}, middleOf(4));
+    QCOMPARE(view_->rootObject()->property("asked").toString(), "menu 4 ");
+    // Where a column has no tabs.
+    bar_->setSize({240, 400});
+    flow_->setArrangement(TabFlow::Column);
+    QTRY_COMPARE(tab(3)->width(), tab(3)->restWidth());
+    QTest::mouseClick(view_.get(), Qt::RightButton, {}, QPoint(120, 380));
+    QCOMPARE(view_->rootObject()->property("asked").toString(), "menu 4 menu 0 ");
+    QCOMPARE(current(), 3);
+}
+
+void TabBarTest::wheelGoesAlongTheTabsEitherWay_data()
+{
+    QTest::addColumn<QPoint>("turn");
+    QTest::newRow("wheel") << QPoint(0, -120);
+    QTest::newRow("tilted wheel") << QPoint(-120, 0);
+}
+
+void TabBarTest::wheelGoesAlongTheTabsEitherWay()
+{
+    QFETCH(QPoint, turn);
+    add(12);
+    waitUntilStill();
+    flow_->setProperty("scroll", 0);
+    QTRY_COMPARE(flow_->property("scroll").toDouble(), 0.0);
+    const QPointF at = flow_->openTrough().center();
+    QWheelEvent wheel(at, view_->mapToGlobal(at), {}, turn, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(view_.get(), &wheel);
+    QTRY_VERIFY(flow_->property("scroll").toDouble() > 40);
 }
 
 void TabBarTest::closeButtonOnlyCloses()
