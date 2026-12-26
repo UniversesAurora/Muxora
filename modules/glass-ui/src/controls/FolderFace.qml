@@ -26,6 +26,7 @@ TabShell {
     Accessible.onPressAction: bar.folderClicked(tabId)
     Accessible.onToggleAction: bar.folderClicked(tabId)
     TapHandler {
+        enabled: !folder.naming
         gesturePolicy: TapHandler.DragThreshold
         onTapped: if (!plus.hovered) folder.bar.folderClicked(folder.tabId)
     }
@@ -70,7 +71,7 @@ TabShell {
         Text {
             height: parent.height
             verticalAlignment: Text.AlignVCenter
-            visible: text !== ""
+            visible: text !== "" && !folder.naming
             opacity: folder.worded ? 1 : 0
             width: Math.min(Math.ceil(implicitWidth), folder.column ? folder.width - 120 * GlassTheme.unit : 130 * GlassTheme.unit)
             text: folder.title
@@ -82,6 +83,18 @@ TabShell {
                 font.weight = Font.Medium
                 return font
             }
+        }
+        Loader {
+            active: folder.naming
+            visible: active
+            y: (parent.height - height) / 2
+            width: {
+                if (folder.column) return Math.max(0, folder.width - 70 * GlassTheme.unit)
+                const text = (item as NameField)?.contentWidth ?? 0
+                return Math.max(70 * GlassTheme.unit, Math.min(130 * GlassTheme.unit, text + 14 * GlassTheme.unit))
+            }
+            height: 20 * GlassTheme.unit
+            sourceComponent: NameField { shell: folder; name: folder.title; placeholderText: qsTr("Folder Name") }
         }
         Text {
             height: parent.height
@@ -108,7 +121,7 @@ TabShell {
     IconButton {
         id: plus
         visible: folder.column && !folder.narrow && opacity > 0
-        opacity: folder.hovered ? 1 : 0
+        opacity: folder.hovered && !folder.naming ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
         x: folder.width - 26 * GlassTheme.unit - width
         anchors.verticalCenter: parent.verticalCenter

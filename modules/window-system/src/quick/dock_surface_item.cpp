@@ -504,6 +504,13 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id)
     const auto keepKinds = [this, view, id] { if (view->busy() && !view->kinds().isEmpty()) offerKinds(*view, id); };
     connect(&manager_, &WindowManager::commandsChanged, view, keepKinds);
     connect(&manager_, &WindowManager::layoutChanged, view, keepKinds);
+    connect(view, &GroupItem::named, this, [this](QUuid item, const QString& name) {
+        if (const auto* folder = manager_.model().folder(item)) {
+            auto changed = *folder;
+            changed.name = name;
+            manager_.updateTabFolder(changed);
+        } else manager_.renameTab(item, name);
+    });
     connect(view, &GroupItem::columnChanged, this, [this, id](int width, bool folded) { manager_.setGroupTabStrip(id, width, folded); });
     return view;
 }
@@ -912,6 +919,18 @@ void DockSurfaceItem::clearDragPresentation()
 void DockSurfaceItem::setDragHover(QPoint global)
 {
     for (const auto& rail : rails_) if (rail) rail->setDragHover(global);
+}
+
+bool DockSurfaceItem::nameInPlace(QUuid item)
+{
+    const auto& model = manager_.model();
+    // Of a pinned tab there may be only the symbol.
+    if (model.isTabSticky(item)) return false;
+    const auto group = model.folder(item) ? model.groupForFolder(item) : model.groupForTab(item);
+    const auto view = groups_.value(group);
+    if (!view || !view->isVisible()) return false;
+    syncTabs(group); // It may be a new one.
+    return view->startNaming(item);
 }
 
 bool DockSurfaceItem::scrollStripAt(QPoint global, QPoint delta, bool smooth)

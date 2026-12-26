@@ -123,7 +123,7 @@
 ## 11. 以后要放到标签上的
 
 - 窗格活动（[8.18](../plan/phase-8-ui-quality.md#818-窗格活动的显示)）：进度和状态放在图标的位置。
-- 行内重命名（[8.5](../plan/phase-8-ui-quality.md#85-标签行内重命名)）：编辑框放在标题的位置。
+- 行内重命名：右键菜单的“重命名…”，或焦点在标签栏上时按 `F2`，标题的位置变成编辑框，原来的名字全选。`Enter` 或点别处确认，`Esc` 取消，焦点回到原来的地方。收起的竖向栏先展开。看不到标题的（置顶标签、收纳条里的）用对话框问。
 
 ## 12. 标签夹
 
@@ -145,10 +145,11 @@
 
 **操作。** 都有命令，可以绑定快捷键，也出现在菜单里：
 
+- 新建的标签夹马上在夹头上起名，和访达新建文件夹一样；按 `Esc` 就先不起名。
 - 标签右键菜单：“添加到新标签夹”“添加到标签夹 ›”（列出本组的标签夹）“移出标签夹”。
 - 夹头右键菜单：重命名、颜色 ›、图标 ›、折叠／展开、在此新建标签、解散标签夹（标签留下，只去掉标签夹）、关闭标签夹（关闭里面的全部标签，经关闭许可）、移到新窗口、移到已有窗口 ›、在标签组之间移动。
 - 命令按现有层级（窗口 › 标签组 › 标签 › 窗格）的同一套动作补齐，标签夹作为标签组和标签之间的一层，能平移、上移成更高一层、下移成更低一层：
-  - **建立与编辑**：`tabFolder.new`（把当前标签或选定的标签放进新标签夹）、`tabFolder.addTab`（放进已有标签夹，可选目标）、`tabFolder.removeTab`、`tabFolder.rename`（行内编辑夹名，[8.5](../plan/phase-8-ui-quality.md#85-标签行内重命名)）、`tabFolder.setColor`、`tabFolder.setIcon`、`tabFolder.toggleCollapsed`、`tabFolder.collapseAll`、`tabFolder.expandAll`、`tabFolder.ungroup`、`tabFolder.close`。
+  - **建立与编辑**：`tabFolder.new`（把当前标签或选定的标签放进新标签夹）、`tabFolder.addTab`（放进已有标签夹，可选目标）、`tabFolder.removeTab`、`tabFolder.rename`（行内编辑夹名）、`tabFolder.setColor`、`tabFolder.setIcon`、`tabFolder.toggleCollapsed`、`tabFolder.collapseAll`、`tabFolder.expandAll`、`tabFolder.ungroup`、`tabFolder.close`。
   - **同层平移**：`tabFolder.moveBackward`／`moveForward`（整夹在标签栏里和相邻的标签或标签夹交换位置，在本栏内循环）；`tabFolder.move.left/right/up/down`（移到本窗口那个方向的可见标签组，循环规则与标签、标签组的方向移动相同）；`tabFolder.moveWindow`（移到已有窗口，可选目标，`.next`／`.previous` 按创建顺序循环）；`tabFolder.detachFloating`、`tabFolder.detachWorkbench`（移到新的轻量或完整窗口）；`tabFolder.merge`（并入另一个标签夹，可选目标，`next`／`previous` 为本栏前后相邻的标签夹）；`tabFolder.focus.next`／`previous`（切到下一个、上一个标签夹的第一个标签，必要时展开它）。
   - **向上一层**：`tabFolder.convertToGroup.left/right/up/down`（标签夹的标签成为一个新的标签组，放在当前组的那一边，与 `tab.convertToGroup` 对应）；移到新窗口即成为一个窗口。
   - **向下一层**：`group.convertToFolder`（把一个标签组的全部标签作为一个标签夹并入指定的标签组，加 `.left/right/up/down` 并入那个方向的，与 `group.convertToTab` 对应）；`window.moveAllTabs` 增加“作为标签夹”参数，把整个窗口的标签收进目标组的一个新标签夹；`tabFolder.ungroup` 让标签夹回到普通标签。

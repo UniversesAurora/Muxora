@@ -66,12 +66,15 @@ private slots:
         QTest::failOnWarning(QRegularExpression(".*(Unable to assign|TypeError|ReferenceError|Binding loop|No such method).*"));
     }
 
-    // Renaming asks for the name with the current one selected; Enter
-    // applies it, Esc leaves the tab as it was.
+    // Where the name cannot be changed in its place, as of a pinned tab, a
+    // dialog asks for it with the current one selected; Enter applies it, Esc
+    // leaves the tab as it was.
     void renamingAsksForTheName()
     {
         Workspace w;
         QVERIFY(w.show());
+        const TabId second = w.manager.model().orderedTabs(w.window).last();
+        QVERIFY(w.manager.setTabSticky(second, true));
         QVERIFY(w.manager.execute(QStringLiteral("tab.rename"), {}, w.window));
         QQuickWindow* dialog = nullptr;
         QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("RenameTabDialog"))));
@@ -84,7 +87,7 @@ private slots:
         QCOMPARE(field->property("selectedText").toString(), QStringLiteral("Second"));
         for (const char letter : QByteArrayLiteral("Notes")) QTest::keyClick(dialog, letter);
         QTest::keyClick(dialog, Qt::Key_Return);
-        QTRY_COMPARE(w.manager.model().tab(w.manager.model().orderedTabs(w.window).last())->title, QStringLiteral("Notes"));
+        QTRY_COMPARE(w.manager.model().tab(second)->title, QStringLiteral("Notes"));
         QTRY_VERIFY(!dialogWindow(QStringLiteral("RenameTabDialog")));
 
         QVERIFY(w.manager.execute(QStringLiteral("tab.rename"), {}, w.window));
@@ -93,7 +96,7 @@ private slots:
         QTest::keyClick(dialog, 'x');
         QTest::keyClick(dialog, Qt::Key_Escape);
         QTRY_VERIFY(!dialogWindow(QStringLiteral("RenameTabDialog")));
-        QCOMPARE(w.manager.model().tab(w.manager.model().orderedTabs(w.window).last())->title, QStringLiteral("Notes"));
+        QCOMPARE(w.manager.model().tab(second)->title, QStringLiteral("Notes"));
     }
 
     void questionHoldsAllOfItsParts_data()
@@ -197,6 +200,7 @@ private slots:
         Workspace w;
         QVERIFY(w.show());
         QVERIFY(w.manager.activateTab(w.tab));
+        QVERIFY(w.manager.setTabSticky(w.tab, true));
         QVERIFY(w.manager.execute(QStringLiteral("tab.rename"), {}, w.window));
         QTRY_VERIFY(dialogWindow(QStringLiteral("RenameTabDialog")));
         QVERIFY(w.manager.closeTab(w.tab));

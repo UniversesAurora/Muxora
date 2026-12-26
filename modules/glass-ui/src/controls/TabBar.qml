@@ -47,6 +47,10 @@ Item {
     // Less where what the bar lies on takes the place of the trough.
     property real troughStrength: 1
 
+    // The tab or folder whose name is being changed in its place, or 0.
+    property int naming: 0
+    signal named(tab: int, name: string)
+
     signal chosen(tab: int)
     signal closeWanted(tab: int)
     signal middleClicked(tab: int)
@@ -68,6 +72,7 @@ Item {
         event.accepted = true
         if (tab !== 0) chosen(tab)
         else if (event.key === Qt.Key_Delete) closeWanted(current)
+        else if (event.key === Qt.Key_F2) naming = current
         else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
             const pill = flow.pill
             menuWanted(current, pill.mapToItem(root, pill.width / 2, pill.height))

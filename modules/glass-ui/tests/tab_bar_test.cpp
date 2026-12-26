@@ -54,7 +54,8 @@ private slots:
     void whatIsUnderASheetGetsNothingOfThePointer();
     void clickOnASymbolChoosesTheTabAsTheSheetUnfolds_data();
     void clickOnASymbolChoosesTheTabAsTheSheetUnfolds();
-
+    void nameIsChangedInItsPlace_data();
+    void nameIsChangedInItsPlace();
 
 private:
     void add(int count);
@@ -691,6 +692,35 @@ void TabBarTest::clickOnASymbolChoosesTheTabAsTheSheetUnfolds()
     QTRY_VERIFY(second->property("closes").toBool());
     click(symbol);
     QCOMPARE(made->property("asked").toString(), "choose 2 ");
+}
+
+void TabBarTest::nameIsChangedInItsPlace_data()
+{
+    QTest::addColumn<int>("key");
+    QTest::addColumn<QString>("name");
+    QTest::newRow("return") << int(Qt::Key_Return) << "New";
+    QTest::newRow("escape") << int(Qt::Key_Escape) << "";
+    QTest::newRow("another item gets the focus") << 0 << "New";
+}
+
+void TabBarTest::nameIsChangedInItsPlace()
+{
+    QFETCH(int, key);
+    QFETCH(QString, name);
+    QSignalSpy named(bar_, SIGNAL(named(int,QString)));
+    QQuickItem before(view_->rootObject());
+    before.forceActiveFocus();
+    bar_->setProperty("naming", 3);
+    QTRY_VERIFY(!before.hasActiveFocus());
+    for (const char letter : QByteArrayLiteral("New")) QTest::keyClick(view_.get(), letter);
+    // The bar has no use for the keys of the field.
+    QTest::keyClick(view_.get(), Qt::Key_Right);
+    QCOMPARE(view_->rootObject()->property("asked").toString(), "");
+    if (key != 0) QTest::keyClick(view_.get(), Qt::Key(key));
+    else before.forceActiveFocus();
+    QCOMPARE(named.value(0).value(1).toString(), name);
+    QCOMPARE(bar_->property("naming").toInt(), 0);
+    QVERIFY(before.hasActiveFocus());
 }
 
 void TabBarTest::sheetFoldsWhenItsEdgeIsMovedFarIn()

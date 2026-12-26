@@ -54,6 +54,22 @@ void WindowManager::registerTabFolderCommands()
         auto changed = *record; change(changed);
         return updateTabFolder(changed);
     };
+    // Where it is shown, or else in a dialog.
+    const auto askForName = [this](const CommandContext& c, FolderId id) {
+        const auto* record = d->model.folder(id);
+        if (!record) return false;
+        if (d->nameInPlace && d->nameInPlace(d->model.group(d->model.groupForFolder(id))->windowId, id)) return true;
+        const QPointer<WindowManager> owner(this);
+        return askForText(*this, c.window, QStringLiteral("RenameFolderDialog"), QCoreApplication::translate("WindowSystem", "Rename tab folder…"),
+            QCoreApplication::translate("WindowSystem", "Tab folder name (empty for none)"), record->name,
+            [owner, id] { return owner && owner->model().folder(id); },
+            [owner, id](const QString& name) {
+                const auto* folder = owner ? owner->model().folder(id) : nullptr;
+                if (!folder) return;
+                auto changed = *folder; changed.name = name;
+                owner->updateTabFolder(changed);
+            });
+    };
     // Offers the strip's other folders; each runs the command again with its
     // targetFolder.
     const auto offerFolders = [this](const CommandContext& c, const QString& command, GroupId groupId, FolderId except) {
@@ -65,11 +81,13 @@ void WindowManager::registerTabFolderCommands()
         return !choices.isEmpty();
     };
     // Making and editing.
-    add("tabFolder.new", QCoreApplication::translate("WindowSystem", "Add tab to new tab folder"), [this](const CommandContext& c) {
+    add("tabFolder.new", QCoreApplication::translate("WindowSystem", "Add tab to new tab folder"), [this, askForName](const CommandContext& c) {
         QVector<TabId> tabs;
         if (c.args.contains("tabs")) for (const auto& value : c.args.value("tabs").toList()) tabs.append(value.toUuid());
         else tabs.append(c.tab);
-        return !createTabFolder(tabs, c.args.value("name").toString(), c.args.value("color").toString()).isNull();
+        const auto folder = createTabFolder(tabs, c.args.value("name").toString(), c.args.value("color").toString());
+        if (!folder.isNull() && !c.args.contains("name")) askForName(c, folder);
+        return !folder.isNull();
     }, foldable);
     add("tabFolder.addTab", QCoreApplication::translate("WindowSystem", "Add tab to a tab folder…"), [this, offerFolders](const CommandContext& c) {
         const auto* tab = d->model.tab(c.tab);
@@ -84,21 +102,13 @@ void WindowManager::registerTabFolderCommands()
     add("tabFolder.removeTab", QCoreApplication::translate("WindowSystem", "Remove tab from its tab folder"),
         [this](const CommandContext& c) { return removeTabFromFolder(c.tab); },
         [this](const CommandContext& c) { const auto* tab = d->model.tab(c.tab); return tab && !tab->folder.isNull(); });
-    add("tabFolder.rename", QCoreApplication::translate("WindowSystem", "Rename tab folder…"), [this, folderOf, changeFolder](const CommandContext& c) {
-        const auto* record = d->model.folder(folderOf(c));
-        if (!record) return false;
+    add("tabFolder.rename", QCoreApplication::translate("WindowSystem", "Rename tab folder…"), [folderOf, changeFolder, askForName](const CommandContext& c) {
         if (c.args.contains("name")) {
             if (c.args.value("name").metaType().id() != QMetaType::QString) return false;
             const auto name = c.args.value("name").toString();
             return changeFolder(c, [&](TabFolderRecord& folder) { folder.name = name; });
         }
-        const QPointer<WindowManager> owner(this);
-        return askForText(*this, c.window, QStringLiteral("RenameFolderDialog"), QCoreApplication::translate("WindowSystem", "Rename tab folder…"),
-            QCoreApplication::translate("WindowSystem", "Tab folder name (empty for none)"), record->name,
-            [owner, folderOf, c] { return owner && owner->model().folder(folderOf(c)); },
-            [owner, changeFolder, c](const QString& name) {
-                if (owner) changeFolder(c, [&](TabFolderRecord& folder) { folder.name = name; });
-            });
+        return askForName(c, folderOf(c));
     }, inFolder);
     add("tabFolder.setColor", QCoreApplication::translate("WindowSystem", "Set tab folder color…"), [this, changeFolder](const CommandContext& c) {
         if (!c.args.contains("color")) {

@@ -1005,6 +1005,51 @@ private slots:
         }
     }
 
+    // A folder made from the menu of a tab is named right away, in its place.
+    void newFolderIsNamedInItsPlace_data()
+    {
+        QTest::addColumn<TabBarPlacement>("placement");
+        QTest::newRow("line") << TabBarPlacement::Top;
+        QTest::newRow("folded column") << TabBarPlacement::Left;
+    }
+
+    void newFolderIsNamedInItsPlace()
+    {
+        QFETCH(TabBarPlacement, placement);
+        WorkspaceFixture f;
+        auto appearance = f.manager.tabAppearance();
+        appearance.centralPlacement = placement;
+        QVERIFY(f.manager.setTabAppearance(appearance));
+        const auto window = f.openWindow({900, 480});
+        const auto tab = f.addTab(window, QStringLiteral("First"));
+        const auto other = f.addTab(window, QStringLiteral("Second"));
+        const auto groupId = f.manager.model().groupForTab(tab);
+        if (placement == TabBarPlacement::Left) QVERIFY(f.manager.setGroupTabStrip(groupId, 0, true));
+
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        GroupItem* group = nullptr;
+        QTRY_VERIFY(f.dock(window) && (group = f.dock(window)->group(groupId)));
+        QTRY_VERIFY(settledTab(view, group, other));
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, view->mapFromGlobal(test::tabPoint(group, other)));
+        QTRY_VERIFY(popup(view));
+        auto* menu = popup(view);
+        QVERIFY(QTest::qWaitForWindowExposed(menu));
+        auto* row = namedItem(menu->contentItem(), QStringLiteral("tabFolder.new"));
+        QVERIFY(row);
+        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, sceneCenter(row));
+        QTRY_VERIFY(!popup(view));
+
+        const auto folder = f.manager.model().tab(other)->folder;
+        QVERIFY(!folder.isNull());
+        auto* bar = tabBarOf(view, group);
+        QTRY_VERIFY(bar && view->activeFocusItem() && view->activeFocusItem() != bar && bar->isAncestorOf(view->activeFocusItem()));
+        for (const char letter : QByteArrayLiteral("Work")) QTest::keyClick(view, letter);
+        QTest::keyClick(view, Qt::Key_Return);
+        QTRY_COMPARE(f.manager.model().folder(folder)->name, QStringLiteral("Work"));
+        QVERIFY(!bar->isAncestorOf(view->activeFocusItem()));
+    }
+
     // The pointer goes to the button for a new tab in the folded sheet, which
     // unfolds then: the button has to stay under it.
     void newTabButtonStaysUnderThePointer_data()

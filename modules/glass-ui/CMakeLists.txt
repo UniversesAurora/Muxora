@@ -70,6 +70,7 @@ set(controls
     src/controls/MenuPointer.qml
     src/controls/MenuRow.qml
     src/controls/MenuSeparator.qml
+    src/controls/NameField.qml
     src/controls/NumberField.qml
     src/controls/PaleWindow.qml
     src/controls/Page.qml
@@ -153,9 +154,9 @@ qt_add_qml_module(GlassUi
         src/items/tab_flow.cpp
         src/items/tab_flow.hpp
         src/items/tab_item.hpp
-        src/layout/tab_layout.cpp
         src/items/wheel_scroll.cpp
         src/items/wheel_scroll.hpp
+        src/layout/tab_layout.cpp
         src/layout/tab_layout.hpp
         src/material/color_matrix.cpp
         src/material/color_matrix.hpp
@@ -168,9 +169,9 @@ qt_add_qml_module(GlassUi
         src/motion/opening_motion.hpp
         src/motion/press_motion.cpp
         src/motion/press_motion.hpp
-        src/motion/soft_limit.hpp
         src/motion/scroll_motion.cpp
         src/motion/scroll_motion.hpp
+        src/motion/soft_limit.hpp
         src/motion/spring.cpp
         src/motion/spring.hpp
         src/motion/submenu_motion.cpp
@@ -178,8 +179,8 @@ qt_add_qml_module(GlassUi
         src/motion/tab_motion.cpp
         src/motion/tab_motion.hpp
         src/motion/ticker.hpp
-        src/platform/screen_capture.hpp
         src/motion/wheel_motion.cpp
+        src/platform/screen_capture.hpp
         src/platform/window_cloak.hpp
         src/render/backdrop_texture.cpp
         src/render/backdrop_texture.hpp

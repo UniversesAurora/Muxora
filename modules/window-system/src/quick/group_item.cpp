@@ -156,6 +156,14 @@ void GroupItem::dismissGuest()
     emit currentChanged();
 }
 
+bool GroupItem::startNaming(QUuid id)
+{
+    const int number = tabs_->number(id);
+    if (!look_.shown || number == 0) return false;
+    emit namingWanted(number);
+    return true;
+}
+
 bool GroupItem::scrollBar(QPoint global, qreal distance, bool smooth)
 {
     if (!barRectGlobal().contains(global)) return false;

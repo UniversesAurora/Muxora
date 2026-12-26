@@ -893,6 +893,10 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
     });
     d->dialogs = std::make_unique<quick::QuickDialogs>(this, [this](WindowId window) -> QWindow* { return d->windows.value(window); });
     manager.d->dialogPresenter = d->dialogs.get();
+    manager.d->nameInPlace = [this](WindowId window, QUuid item) {
+        const auto view = d->windows.value(window);
+        return view && view->dock->nameInPlace(item);
+    };
     manager.d->toolbarEditors = [this](WindowId window) -> ToolbarEditor* {
         const auto view = d->windows.value(window);
         if (!view) return nullptr;
@@ -974,6 +978,7 @@ QQmlEngine& QuickWorkspace::engine() { return quick::sceneEngine(); }
 QuickWorkspace::~QuickWorkspace()
 {
     d->manager.d->toolbarEditors = {};
+    d->manager.d->nameInPlace = {};
     d->manager.d->dialogPresenter = nullptr;
     d->dialogs.reset();
     d->host.setVisibilityHandler({});

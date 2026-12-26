@@ -165,14 +165,22 @@ TabShell {
             readonly property real least: tab.symbolSize + 24 * GlassTheme.unit
             readonly property real range: tab.restWidth > least ? Math.min(32 * GlassTheme.unit, tab.restWidth - least) : 32 * GlassTheme.unit
             opacity: Math.min(shown, Math.max(0, (tab.width - least) / range))
-            visible: opacity > 0
+            visible: opacity > 0 && !tab.naming
             onImplicitWidthChanged: tab.measure()
         }
     }
 
     Loader {
+        active: tab.naming
+        x: label.x - 4 * GlassTheme.unit
+        y: (tab.height - height) / 2
+        width: Math.max(0, tab.width - x - 8 * GlassTheme.unit)
+        height: 20 * GlassTheme.unit
+        sourceComponent: NameField { shell: tab; name: tab.title; font: label.font }
+    }
+    Loader {
         id: action
-        readonly property bool wanted: tab.marked || (tab.hovered && (tab.closes || tab.unpins))
+        readonly property bool wanted: tab.naming ? false : tab.marked || (tab.hovered && (tab.closes || tab.unpins))
         active: wanted || opacity > 0
         opacity: wanted ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 160 } }
@@ -224,12 +232,12 @@ TabShell {
     }
     ToolTip {
         text: tab.title
-        visible: tab.hovered && !tab.held && !tab.bar.dragging && (tab.compact || label.truncated || !label.visible)
+        visible: tab.hovered && !tab.held && !tab.naming && !tab.bar.dragging && (tab.compact || label.truncated || !label.visible)
     }
 
     draggable: !(action.item as T.AbstractButton)?.down
     TapHandler {
-        enabled: !tab.buried
+        enabled: !tab.buried && !tab.naming
         onPressedChanged: if (pressed && !(action.item as T.AbstractButton)?.hovered) tab.bar.flow.choose(tab)
     }
     TapHandler { enabled: !tab.buried; acceptedButtons: Qt.MiddleButton; onTapped: tab.bar.middleClicked(tab.tabId) }

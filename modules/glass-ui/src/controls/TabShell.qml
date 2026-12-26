@@ -9,6 +9,7 @@ TabItem {
     id: shell
     required property TabBar bar
     readonly property bool column: bar.arrangement === TabFlow.Column
+    readonly property bool naming: bar.naming === tabId
     property bool draggable: true
     default property alias content: content.data
 
@@ -54,7 +55,7 @@ TabItem {
     DragHandler {
         target: null
         dragThreshold: 4
-        enabled: shell.held || (shell.draggable && !shell.buried)
+        enabled: shell.held || (shell.draggable && !shell.buried && !shell.naming)
         function place(): point { return shell.bar.flow.mapFromItem(null, centroid.scenePosition) }
         onActiveChanged: active ? shell.bar.flow.take(shell, place()) : Qt.callLater(shell.bar.flow.drop)
         onCentroidChanged: if (active) shell.bar.flow.carry(place())

@@ -34,7 +34,7 @@ Glass {
     signal usualWidthChosen()
 
     property bool comesOut: false
-    readonly property bool wanted: within.hovered || edge.pressed || bar.dragging || busy
+    readonly property bool wanted: within.hovered || edge.pressed || bar.dragging || bar.naming !== 0 || busy
     onWantedChanged: {
         if (!wanted) comesOut = false
         else if (folded && !within.hovered) comesOut = true

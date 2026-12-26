@@ -26,8 +26,19 @@
         <translation>Folder</translation>
     </message>
     <message>
+        <source>Folder Name</source>
+        <translation>Folder Name</translation>
+    </message>
+    <message>
         <source>New Tab in Folder</source>
         <translation>New Tab in Folder</translation>
+    </message>
+</context>
+<context>
+    <name>NameField</name>
+    <message>
+        <source>Name</source>
+        <translation>Name</translation>
     </message>
 </context>
 <context>

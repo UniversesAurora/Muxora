@@ -364,6 +364,8 @@ void WindowManager::registerCustomChromeCommands() {
                          if (!tab)
                              return false;
                          const auto id = c.tab;
+                         if (owner->d->nameInPlace && owner->d->nameInPlace(owner->model().group(owner->model().groupForTab(id))->windowId, id))
+                             return true;
                          return askForText(*owner, c.window, QStringLiteral("RenameTabDialog"),
                              QCoreApplication::translate("WindowSystem", "Rename tab…"), QCoreApplication::translate("WindowSystem", "Tab name (empty: what its content is called)"), tab->title,
                              [owner, id] { return owner && owner->model().tab(id); },

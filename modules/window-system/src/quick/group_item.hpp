@@ -130,6 +130,9 @@ public:
     void carryGuest(const TabRow& guest, QPoint global);
     [[nodiscard]] TabSpot dropGuest(QUuid now);
     void dismissGuest();
+    // Lets the name of a tab or folder be changed in its place. False where
+    // the bar does not show it.
+    bool startNaming(QUuid id);
     // False where there is nothing to scroll.
     bool scrollBar(QPoint global, qreal distance, bool smooth);
 
@@ -141,6 +144,7 @@ public:
     // From the view.
     Q_INVOKABLE void ask(window_system::quick::GroupItem::Ask what, int tab = 0, QRectF where = {});
     Q_INVOKABLE void drop(int tab, int before, bool pinned, int folder);
+    Q_INVOKABLE void name(int tab, const QString& name) { emit named(tabs_->id(tab), name); }
     Q_INVOKABLE void newTab(const QString& kind) { emit kindChosen(kind); }
     Q_INVOKABLE void changeColumn(double width, bool folded);
 
@@ -156,9 +160,11 @@ signals:
     void asked(window_system::quick::GroupItem::Ask what, QUuid id, QRect where); // in global coordinates
     void dropped(QUuid id, const window_system::quick::TabSpot& spot);
     void kindChosen(const QString& kind);
+    void named(QUuid id, const QString& name);
     void columnChanged(int width, bool folded);
 
     // To the view.
+    void namingWanted(int tab);
     void guestCame(int tab, QPointF global);
     void guestMoved(QPointF global);
     void guestDropped();

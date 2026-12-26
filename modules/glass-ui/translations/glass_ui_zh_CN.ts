@@ -26,8 +26,19 @@
         <translation>标签夹</translation>
     </message>
     <message>
+        <source>Folder Name</source>
+        <translation>标签夹名称</translation>
+    </message>
+    <message>
         <source>New Tab in Folder</source>
         <translation>在标签夹里新建标签</translation>
+    </message>
+</context>
+<context>
+    <name>NameField</name>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
     </message>
 </context>
 <context>

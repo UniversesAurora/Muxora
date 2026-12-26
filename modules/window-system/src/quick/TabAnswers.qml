@@ -17,12 +17,14 @@ Item {
         function onUnpinWanted(tab: int) { root.group.ask(GroupItem.Unpin, tab) }
         function onFolderClicked(folder: int) { root.group.ask(GroupItem.FoldFolder, folder) }
         function onNewInFolderWanted(folder: int) { root.group.ask(GroupItem.NewInFolder, folder) }
+        function onNamed(tab: int, name: string) { root.group.name(tab, name) }
         function onMenuWanted(tab: int, at: point) { root.askAt(GroupItem.Menu, tab, at) }
         function onDetached(tab: int, at: point) { root.askAt(GroupItem.Detach, tab, at) }
         function onDropped(tab: int, before: int, pinned: bool, folder: int) { root.group.drop(tab, before, pinned, folder) }
     }
     Connections {
         target: root.group
+        function onNamingWanted(tab: int) { root.bar.naming = tab }
         function onGuestCame(tab: int, global: point) { root.bar.flow.welcome(tab, root.inBar(global)) }
         function onGuestMoved(global: point) { root.bar.flow.carry(root.inBar(global)) }
         function onGuestDropped() { root.bar.flow.drop() }

@@ -82,6 +82,8 @@ struct WindowManager::Private {
     // presentation committed it, and the presentation's editor of a window.
     QHash<WindowId, QHash<WindowKind, QJsonObject>> toolbarLayouts;
     std::function<ToolbarEditor*(WindowId)> toolbarEditors;
+    // Lets the user name a tab or tab folder where it is shown, if it is.
+    std::function<bool(WindowId, QUuid)> nameInPlace;
     // The presentation's dialogs; the open ones by ID with what makes them
     // close as the layout changes.
     DialogPresenter* dialogPresenter = nullptr;

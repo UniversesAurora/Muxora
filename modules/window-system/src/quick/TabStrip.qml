@@ -196,7 +196,7 @@ Item {
     }
     HoverHandler { id: within }
     Timer {
-        running: root.open && root.passing && root.lies && !within.hovered && !bar.dragging && !root.group.busy
+        running: root.open && root.passing && root.lies && !within.hovered && !bar.dragging && bar.naming === 0 && !root.group.busy
         interval: 400
         onTriggered: root.open = false
     }

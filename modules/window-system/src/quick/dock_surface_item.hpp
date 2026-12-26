@@ -111,6 +111,9 @@ public:
     void setDragHover(QPoint global);
     // A wheel step during a drag goes to the strip or rail under the
     // pointer; false when none scrolls.
+    // Lets the user name a tab or tab folder in its bar. False where that
+    // does not show it, or not its name.
+    bool nameInPlace(QUuid item);
     bool scrollStripAt(QPoint global, QPoint delta, bool smooth);
 
     // Runs a chosen command item in the given context; tab, text editing
