@@ -8,10 +8,12 @@ import GlassUi
 TabShell {
     id: folder
     required property string title
+    required property string symbol // a dot without one
     required property int count // of all its tabs
     required property bool folded
 
-    readonly property real symbolSize: (column ? 17 : 14) * GlassTheme.unit
+    readonly property real markSize: symbol !== "" || column ? (column ? 17 : 14) * GlassTheme.unit : 9 * GlassTheme.unit
+    readonly property color markColor: tint.a > 0 ? tint : GlassTheme.secondaryLabel
     readonly property bool narrow: width < 60 * GlassTheme.unit
     // The words only where they fit.
     readonly property bool worded: column ? !narrow : restWidth >= ownWidth - 1
@@ -39,17 +41,29 @@ TabShell {
     Row {
         id: row
         // In a column it begins where the symbols of the tabs are.
-        x: folder.column && !folder.narrow ? 10 * GlassTheme.unit : folder.worded && !folder.column ? 9 * GlassTheme.unit : (folder.width - folder.symbolSize) / 2
+        x: folder.column && !folder.narrow ? 10 * GlassTheme.unit : folder.worded && !folder.column ? 9 * GlassTheme.unit : (folder.width - folder.markSize) / 2
         height: parent.height
         spacing: (folder.column ? 9 : 5) * GlassTheme.unit
         opacity: folder.buried ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 150 } }
-        Symbol {
-            anchors.verticalCenter: parent.verticalCenter
-            name: "folder"
-            filled: true
-            size: folder.symbolSize
-            color: folder.tint
+        Item {
+            width: folder.markSize
+            height: parent.height
+            RoundRect {
+                visible: folder.symbol === ""
+                anchors.centerIn: parent
+                width: (folder.column ? 11 : 9) * GlassTheme.unit
+                height: width
+                radius: width / 2
+                color: folder.markColor
+            }
+            Symbol {
+                visible: folder.symbol !== ""
+                anchors.centerIn: parent
+                name: folder.symbol
+                size: folder.markSize
+                color: folder.markColor
+            }
         }
         Text {
             height: parent.height
