@@ -96,7 +96,7 @@ Item {
         y: root.inTitle ? 0 : root.look.atEnd ? root.frame.y + root.frame.height - height : root.frame.y
         width: root.inTitle ? parent?.width ?? 0 : root.frame.width
         height: item?.implicitHeight ?? 0
-        sourceComponent: TabStrip { objectName: "TabStrip"; group: root.group }
+        sourceComponent: TabStrip { objectName: "TabStrip"; group: root.group; under: root.inTitle ? null : scenery }
     }
 
     // Only the part below the sheet is drawn once more for the glass.

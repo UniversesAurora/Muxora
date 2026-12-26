@@ -40,6 +40,8 @@ class TabFlow : public QQuickItem {
     Q_PROPERTY(double greatestPinnedWidth READ greatestPinnedWidth WRITE setGreatestPinnedWidth NOTIFY shapeChanged FINAL)
     // Of rows, which scroll beyond it. 0 is no limit.
     Q_PROPERTY(double greatestHeight READ greatestHeight WRITE setGreatestHeight NOTIFY shapeChanged FINAL)
+    // Of several rows only the one with the current tab is seen.
+    Q_PROPERTY(bool folded READ folded WRITE setFolded NOTIFY shapeChanged FINAL)
     // Tabs only fade then, they do not move.
     Q_PROPERTY(bool still MEMBER still_ NOTIFY shapeChanged FINAL)
 
@@ -97,6 +99,9 @@ public:
     double greatestHeight() const { return greatestHeight_; }
     void setGreatestHeight(double height) { reshape(greatestHeight_, height); }
 
+    bool folded() const { return folded_; }
+    void setFolded(bool folded);
+
     QRectF pinnedTrough() const { return pinnedTrough_.rect(); }
     QRectF openTrough() const { return openTrough_.rect(); }
     double pinnedTroughOpacity() const { return pinnedTrough_.opacity(); }
@@ -117,7 +122,7 @@ public:
     // The next tab before or after another one, or 0.
     Q_INVOKABLE int tabBeside(int tab, int by) const;
     // By a wheel over `at`, or a touch pad that does not need any smoothing.
-    // False if there is nothing to scroll there.
+    // False if there is nothing to scroll there, and at the end of rows.
     Q_INVOKABLE bool scrollBy(double distance, QPointF at, bool smooth);
 
     // Dragging, with places in the coordinates of this item. Nothing changes
@@ -215,6 +220,7 @@ private:
 
     TabBarShape shape_;
     double greatestHeight_ = 0;
+    bool folded_ = false;
     bool still_ = false;
     TabLayout layout_;
     Tabs laidOut_; // whose places `layout_` has

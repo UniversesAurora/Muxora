@@ -17,6 +17,7 @@
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPointer>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -783,6 +784,13 @@ private slots:
         const QRect singleBar = group->barRectGlobal();
         const QRect initialPage = group->pageRectGlobal();
         QVERIFY(!singleBar.isEmpty() && !initialPage.isEmpty());
+        // The row with the current tab, whichever that is.
+        const auto* strip = groupControl(view, group, QStringLiteral("TabStrip"));
+        for (const int at : {0, 11}) {
+            QVERIFY(f.manager.activateTab(tabs[at]));
+            QTRY_VERIFY(settledTab(view, group, tabs[at]));
+            QTRY_VERIFY(singleBar.contains(test::tabPoint(group, tabs[at])));
+        }
 
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(rowsButton));
         QTRY_VERIFY(group->barRectGlobal().height() > singleBar.height() + 10);
@@ -795,13 +803,43 @@ private slots:
             QVERIFY(group->barRectGlobal().height() > singleBar.height() + 10);
 
             QTRY_VERIFY((rowsButton = groupControl(view, group, QStringLiteral("TabRowsButton"))) && rowsButton->isVisible());
+            // The page comes back with the rows, not before them.
+            auto* look = qmlEngine(rowsButton)->singletonInstance<QObject*>("GlassUi", "GlassTheme");
+            const auto still = look->property("reduceMotion");
+            look->setProperty("reduceMotion", false);
+            const auto restore = qScopeGuard([&] { look->setProperty("reduceMotion", still); });
+            auto* bar = tabBarOf(view, group);
+            int pictures = 0, together = 0;
+            const auto watch = connect(bar, &QQuickItem::implicitHeightChanged, bar, [&] {
+                ++pictures;
+                together += strip->property("takenHeight").toDouble() == bar->implicitHeight();
+            });
             QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(rowsButton));
+            QTRY_COMPARE(group->barRectGlobal().height(), singleBar.height());
+            disconnect(watch);
+            QVERIFY(pictures > 1);
+            QCOMPARE(together, pictures);
         } else {
             QCOMPARE(group->pageRectGlobal(), initialPage);
             QVERIFY(group->barRectGlobal().intersects(group->pageRectGlobal()));
             const QPoint uncovered(initialPage.center().x(), initialPage.bottom() - 12);
             QVERIFY(!group->barRectGlobal().contains(uncovered));
             QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, view->mapFromGlobal(uncovered));
+            QTRY_COMPARE(group->barRectGlobal().height(), singleBar.height());
+
+            // They also come out under a pointer that rests on the button, and
+            // go with it unless that is clicked.
+            const auto rest = [&] {
+                QTest::mouseMove(view, sceneCenter(rowsButton));
+                QTRY_VERIFY(group->barRectGlobal().height() > singleBar.height() + 10);
+            };
+            rest();
+            QTest::mouseMove(view, view->mapFromGlobal(uncovered));
+            QTRY_COMPARE(group->barRectGlobal().height(), singleBar.height());
+            rest();
+            QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(rowsButton));
+            QVERIFY(!strip->property("passing").toBool()); // Nothing closes them when the pointer leaves.
+            QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(rowsButton));
         }
 
         QTRY_COMPARE(group->barRectGlobal().height(), singleBar.height());

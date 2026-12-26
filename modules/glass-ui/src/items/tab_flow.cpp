@@ -245,6 +245,16 @@ void TabFlow::setSlim(bool slim)
     emit shapeChanged();
 }
 
+void TabFlow::setFolded(bool folded)
+{
+    if (folded_ == folded)
+        return;
+    folded_ = folded;
+    reveals_ = reveals_ || folded;
+    disturb();
+    emit shapeChanged();
+}
+
 void TabFlow::disturb()
 {
     glides_ = true;
@@ -297,7 +307,7 @@ void TabFlow::arrange()
     const auto chosen = std::ranges::find(shown, currentTab());
     const int current = chosen == shown.end() ? -1 : int(chosen - shown.begin());
     shape_.width = width();
-    shape_.height = column ? height() : greatestHeight_;
+    shape_.height = column ? height() : folded_ ? 1 : greatestHeight_; // One line there is always.
 
     std::vector<TabTraits> traits(shown.size());
     for (int i = 0; i < int(shown.size()); ++i) {
@@ -535,7 +545,8 @@ void TabFlow::showNow()
     const QRectF view = view_.now();
     scroller_->setPosition(view.topLeft());
     scroller_->setSize(view.size());
-    scroller_->setClip(layout_.range > 0 && shape_.arrangement != TabArrangement::Row);
+    const bool unfolding = shape_.arrangement == TabArrangement::Rows && std::abs(view.height() - layout_.view.height()) > 0.5;
+    scroller_->setClip(shape_.arrangement != TabArrangement::Row && (layout_.range > 0 || unfolding));
     const auto stuck = std::ranges::find_if(order_, [&](const Tab* tab) { return column && tab->stuck && tab != lifted_; });
     const double covered = stuck == order_.end() ? 0 : std::clamp((*stuck)->motion.rect().bottom() - view.top(), 0.0, view.height());
     below_->setPosition({0, covered});
@@ -551,7 +562,9 @@ void TabFlow::showNow()
             item->setParentItem(parent);
         item->setPosition(rect.topLeft() - (scrolls ? view.topLeft() : QPointF()) - QPointF(0, goesBelow ? covered : 0));
         item->setSize(rect.size());
-        item->setOpacity(tab.motion.opacity());
+        // Rows come and go with the room for them.
+        const double room = scrolls && unfolding ? std::clamp((view.bottom() - rect.top()) / rect.height(), 0.0, 1.0) : 1;
+        item->setOpacity(tab.motion.opacity() * room * room);
         item->setZ(z);
         item->setScale(&tab == lifted_ ? 1 + kLiftedGrowth * lift_.value : 1);
         item->setVisible(tab.motion.opacity() > 0 && rect.width() > 0.5 && (!scrolls || !scroller_->clip() || rect.intersects(view)));
@@ -595,10 +608,14 @@ bool TabFlow::scrollBy(double distance, QPointF at, bool smooth)
 {
     const bool inPinned = !layout_.pinnedTrough.isEmpty() && at.y() < layout_.pinnedTrough.bottom();
     const double range = inPinned ? layout_.pinnedRange : layout_.range;
-    if (range <= 0)
+    const bool rows = shape_.arrangement == TabArrangement::Rows && !inPinned;
+    if (range <= 0 || (rows && folded_))
         return false;
     double& scroll = inPinned ? shape_.pinnedScroll : shape_.scroll;
-    scroll = std::clamp(scroll + distance, 0.0, range);
+    const double wanted = std::clamp(scroll + distance, 0.0, range);
+    if (rows && wanted == scroll)
+        return false;
+    scroll = wanted;
     reveals_ = false;
     glides_ = glides_ || smooth;
     polish();

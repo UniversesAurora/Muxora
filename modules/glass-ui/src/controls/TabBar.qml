@@ -26,9 +26,13 @@ Item {
     property alias leastWidth: flow.leastWidth
     property alias greatestPinnedWidth: flow.greatestPinnedWidth
     property alias greatestHeight: flow.greatestHeight
+    property alias folded: flow.folded
     readonly property alias dragging: flow.dragging
-    // Off where a wheel over the bar does something else.
-    property bool wheelScrolls: true
+    // A wheel over the bar that scrolls nothing here, by its angle upwards. A
+    // handler of what the bar is in gets none: this one takes them all.
+    signal wheelLeft(turn: real)
+    // When a wheel last scrolled the tabs, in milliseconds.
+    property double wheeled: 0
     readonly property alias openTrough: flow.openTrough
     readonly property TabFlow flow: flow
     readonly property bool column: arrangement === TabFlow.Column
@@ -36,6 +40,9 @@ Item {
     // Whether it belongs to what the window is about right now. Where there
     // are more bars, the current tab of the others stands out less.
     property bool strong: true
+
+    // Less where what the bar lies on takes the place of the trough.
+    property real troughStrength: 1
 
     signal chosen(tab: int)
     signal closeWanted(tab: int)
@@ -77,7 +84,7 @@ Item {
         borderColor: GlassTheme.ink(GlassTheme.dark ? 0.05 : 0.04)
     }
     Trough { place: flow.pinnedTrough; opacity: flow.pinnedTroughOpacity }
-    Trough { place: flow.openTrough; opacity: flow.openTroughOpacity }
+    Trough { place: flow.openTrough; opacity: flow.openTroughOpacity * root.troughStrength }
     Rectangle {
         x: flow.pinnedLine.x
         y: flow.pinnedLine.y
@@ -135,14 +142,14 @@ Item {
     // Either way of a wheel or a touch pad goes along the tabs. A handler
     // passes over what turns only the other way, so each way has its own.
     component Wheel: WheelHandler {
-        enabled: root.wheelScrolls
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         // A wheel goes by a tab or so, a touch pad says how far.
         onWheel: event => {
             const along = turn => orientation === Qt.Horizontal ? turn.x : turn.y
             const fine = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0
             const by = fine ? along(event.pixelDelta) : along(event.angleDelta) / 120 * 80 * GlassTheme.unit
-            event.accepted = flow.scrollBy(-by, Qt.point(event.x, event.y), !fine)
+            if (flow.scrollBy(-by, Qt.point(event.x, event.y), !fine)) root.wheeled = Date.now()
+            else if (orientation === Qt.Vertical) root.wheelLeft(event.angleDelta.y)
         }
     }
     Wheel { orientation: Qt.Vertical }

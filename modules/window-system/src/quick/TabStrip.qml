@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
-import QtQuick.Effects
+import QtQuick.Templates as T
 import GlassUi
 import WindowSystem.Internal
 
@@ -11,23 +11,34 @@ Item {
     required property GroupItem group
     readonly property groupLook look: group.look
     readonly property alias bar: bar
+    // What it lies on, where that is not the title bar of the window.
+    property BackdropItem under: null
 
-    // Of several rows only one may be shown, until the others are opened.
+    // Of several rows only the one with the current tab may be shown, until
+    // the others are opened.
     readonly property bool folds: look.rows && !look.allRows
     property bool open: false
-    property bool openedByWheel: false
+    // It closes again when the pointer leaves.
+    property bool passing: false
     onFoldsChanged: open = false
     onCrowdedChanged: if (!crowded) open = false
-    function show(all: bool, byWheel: bool) { openedByWheel = byWheel; open = all }
+    function show(all: bool, passing: bool) { root.passing = passing; open = all }
     // Tabs that are dragged can go into every row.
     readonly property bool allShown: open || (folds && bar.dragging)
-    readonly property bool lies: folds && (look.overContent || !open)
+    // Whether the rows come out over the page, or push it away. It stays so
+    // until they are gone again: the page would jump otherwise. For a drag the
+    // page never moves.
+    property bool over: true
+    onAllShownChanged: if (allShown) over = look.overContent || !open
+    readonly property bool lies: folds && over
     // What it takes from the page, right now and when nothing moves any more.
     readonly property real takenHeight: lies ? foldedHeight : bar.implicitHeight
     readonly property real restHeight: lies ? foldedHeight : bar.flow.restHeight
     property real foldedHeight: 28 * GlassTheme.unit
     Binding on foldedHeight { when: !root.allShown; value: bar.flow.restHeight; restoreMode: Binding.RestoreNone }
     implicitHeight: takenHeight
+    // For what follows the pointer, also in rows over the page.
+    containmentMask: area
     // Of the bar, also where it lies over the page, for what is dragged there.
     readonly property Item area: area
     Item {
@@ -49,44 +60,61 @@ Item {
     readonly property real endWidth: (name.visible ? name.width + gap : 0) + (panel.visible ? panel.width + gap : 0)
         + (plus.visible ? plus.width + gap : 0)
 
-    // Over the page the rows need a ground of their own.
+    // Over the page the trough turns into a sheet of glass while it grows.
     Item {
         id: sheet
-        anchors.fill: area
-        anchors.margins: -root.gap
-        visible: root.lies && bar.implicitHeight > root.foldedHeight + 0.5
-        RectangularShadow {
+        readonly property rect place: bar.openTrough
+        readonly property real out: Math.max(0, bar.implicitHeight - root.foldedHeight)
+        x: place.x
+        y: bar.y + place.y
+        width: place.width
+        height: place.height
+        visible: root.lies && out > 0.5
+        Glass {
             anchors.fill: parent
-            radius: ground.radius
-            blur: 24 * GlassTheme.unit
-            offset.y: 6 * GlassTheme.unit
-            color: Qt.rgba(0, 0, 0, GlassTheme.dark ? 0.45 : 0.2)
+            id: glass
+            opacity: Math.min(1, sheet.out / (14 * GlassTheme.unit))
+            backdrop: root.under ?? contents
+            material: GlassMaterial.Sidebar
+            radius: 14 * GlassTheme.unit
+            dark: GlassTheme.dark
+            opaqueness: GlassTheme.opaqueness
+            unit: GlassTheme.unit
         }
-        RoundRect {
-            id: ground
-            anchors.fill: parent
-            radius: 18 * GlassTheme.unit
-            color: root.look.ground
-            borderWidth: 1
-            borderColor: GlassTheme.ink(0.08)
-        }
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+        // With a MouseArea there would be no menus here.
+        T.Pane { anchors.fill: parent; T.ContextMenu.onRequested: at => bar.menuWanted(0, mapToItem(bar, at)) }
+        HoverHandler { blocking: true; cursorShape: Qt.ArrowCursor } // not that of the page
+    }
+    WindowContents {
+        id: contents
+        readonly property real reach: 60 * GlassTheme.unit
+        readonly property point at: sheet.visible ? sheet.mapToItem(null, 0, 0) : Qt.point(0, 0)
+        user: root
+        inPopup: false
+        x: at.x - reach
+        y: at.y - reach
+        width: sheet.width + 2 * reach
+        height: sheet.height + 2 * reach
     }
 
     TabBar {
         id: bar
         y: area.y
         width: Math.max(0, root.width - root.endWidth - (hidden.visible ? hidden.width + root.gap : 0))
-        arrangement: root.look.rows && (root.look.allRows || root.allShown) ? TabFlow.Rows : TabFlow.Row
+        arrangement: root.look.rows ? TabFlow.Rows : TabFlow.Row
+        folded: root.folds && !root.allShown
         pinnedApart: root.look.pinnedApart
         leastWidth: root.look.leastWidth * GlassTheme.unit
         greatestPinnedWidth: root.look.greatestPinnedWidth * GlassTheme.unit
-        greatestHeight: root.group.height * (root.lies ? 0.5 : 0.4)
-        wheelScrolls: !(root.folds && root.look.wheelOpens) || (root.open && flow.range > 0)
+        greatestHeight: Math.max(root.group.height * (root.lies ? 0.5 : 0.4), root.foldedHeight + 26 * GlassTheme.unit)
         strong: root.look.strong
+        // In the dark glass is lighter than what is around it by itself, and
+        // the current tab would no longer stand out.
+        troughStrength: sheet.visible && GlassTheme.dark ? 1 - glass.opacity : 1
         model: root.group.tabs
         current: root.group.current
-        onCurrentChanged: if (root.lies) root.open = false
+        onWheelLeft: turn => root.wheel(turn)
+        onCurrentChanged: if (root.lies && !dragging) root.open = false
     }
     TabAnswers { group: root.group; bar: bar }
 
@@ -98,7 +126,8 @@ Item {
     Row {
         id: end
         anchors.right: parent.right
-        y: bar.y + bar.openTrough.y + bar.openTrough.height - height
+        // In the row that stays where it is when there are more.
+        y: bar.y + bar.openTrough.y + (root.look.atEnd ? bar.openTrough.height - height : 0)
         spacing: root.gap
         Text {
             id: name
@@ -137,24 +166,37 @@ Item {
                 icon.name: root.open === root.look.atEnd ? "down" : "up"
                 tip: !root.look.rows ? qsTranslate("WindowSystem", "All tabs")
                     : root.open ? qsTranslate("WindowSystem", "Collapse other rows") : qsTranslate("WindowSystem", "Show all rows")
-                onClicked: if (root.look.rows) root.show(!root.open, false)
+                // At rest on it is enough where the page stays as it is; a click
+                // then keeps them open.
+                onClicked: {
+                    rest.stop()
+                    if (root.look.rows) root.show(!root.open || root.passing, false)
+                }
+                onHoveredChanged: hovered && root.look.rows && root.look.overContent ? rest.start() : rest.stop()
+                Timer { id: rest; interval: 250; onTriggered: if (!root.open) root.show(true, true) }
             }
         }
         NewTabButton { id: plus; visible: root.look.plus && root.roomForPlus; owner: root.group; backdrop: below }
     }
 
     // Towards the page the wheel opens the rows, and closes them away from it.
-    WheelHandler {
-        enabled: root.folds && root.look.wheelOpens
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: event => {
-            const towards = event.angleDelta.y < 0 !== root.look.atEnd
-            if (event.angleDelta.y !== 0 && towards !== root.open) root.show(towards, true)
-        }
+    function wheel(turn: real) {
+        if (!folds || !look.wheelOpens || turn === 0) return
+        const towards = turn < 0 !== look.atEnd
+        // What scrolled the rows to their end does not close them as well: the
+        // wheel has to rest first.
+        const now = Date.now()
+        const goesOn = open && bar.flow.range > 0 && now - bar.wheeled < 250
+        if (goesOn) bar.wheeled = now
+        else if (towards !== open && (more || !towards)) show(towards, true)
     }
-    HoverHandler { id: within; margin: 12 * GlassTheme.unit }
+    WheelHandler {
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: event => root.wheel(event.angleDelta.y)
+    }
+    HoverHandler { id: within }
     Timer {
-        running: root.open && root.openedByWheel && !within.hovered && !bar.dragging && !root.group.busy
+        running: root.open && root.passing && root.lies && !within.hovered && !bar.dragging && !root.group.busy
         interval: 400
         onTriggered: root.open = false
     }
@@ -167,7 +209,8 @@ Item {
         visible: root.open && root.lies
         acceptedButtons: Qt.AllButtons
         onPressed: event => {
-            if (!sheet.contains(sheet.mapFromItem(this, event.x, event.y))) root.open = false
+            const has = item => item.contains(item.mapFromItem(this, event.x, event.y))
+            if (!has(sheet) && !has(end)) root.open = false
             event.accepted = false
         }
     }

@@ -245,6 +245,10 @@ double neededWidth(const TabBarShape& shape, int count, int pinned, std::span<co
 {
     const double gap = kGap * shape.unit;
     double width = 2 * kInset * shape.unit;
+    if (shape.arrangement == TabArrangement::Rows) {
+        const int cells = shape.pinnedApart ? count - pinned : count;
+        return width + cells * (shape.leastWidth + gap) - (cells > 0 ? gap : 0);
+    }
     if (pinned > 0 && !shape.pinnedApart)
         width += pinned * (kPinnedWidth * shape.unit + gap) + (pinned < count ? kPinnedLineRoom * shape.unit : 0) - gap;
     for (int i = pinned; i < count; ++i)
