@@ -16,6 +16,18 @@ bool within(const QRectF& outer, const QRectF& inner)
         && inner.top() >= outer.top() - kTolerance && inner.bottom() <= outer.bottom() + kTolerance;
 }
 
+// Folders with some tabs around them; the last one is folded.
+std::vector<TabTraits> foldersOf(int count)
+{
+    std::vector<TabTraits> traits(count);
+    for (const auto& [head, end] : {std::pair(3, 12), std::pair(12, 14), std::pair(20, 32), std::pair(35, 36)}) {
+        for (int i = head; i < end; ++i)
+            traits[i].head = head;
+        traits[head].width = 70;
+    }
+    return traits;
+}
+
 } // namespace
 
 class TabLayoutTest : public QObject {
@@ -30,6 +42,10 @@ private slots:
     void rowsEndAtTheGreatestHeight();
     void tabIsInSightAfterScrollingToIt_data();
     void tabIsInSightAfterScrollingToIt();
+    void headStaysInSightWithItsTabs_data();
+    void headStaysInSightWithItsTabs();
+    void tabsOfAFolderMoveSteadily_data();
+    void tabsOfAFolderMoveSteadily();
 };
 
 void TabLayoutTest::tabsFillTheBarWithoutLyingOverEachOther_data()
@@ -144,11 +160,79 @@ void TabLayoutTest::tabIsInSightAfterScrollingToIt()
     QFETCH(const TabArrangement, arrangement);
     TabBarShape shape{.arrangement = arrangement, .width = 400, .height = 200};
     for (const int tab : {39, 20, 2, 38, 0}) {
-        shape.scroll = scrollToTab(shape, arrangeTabs(shape, 40, 0, tab), 0, tab);
-        const TabLayout layout = arrangeTabs(shape, 40, 0, tab);
+        const std::vector<TabTraits> traits = foldersOf(40);
+        shape.scroll = scrollToTab(shape, arrangeTabs(shape, 40, 0, tab, traits), 0, tab, traits);
+        const TabLayout layout = arrangeTabs(shape, 40, 0, tab, traits);
         const QRectF rect = layout.places[tab].rect;
         QVERIFY(within(layout.view, rect));
-        QVERIFY(rect.width() >= shape.leastWidth - kTolerance);
+        QVERIFY(rect.width() >= (traits[tab].width > 0 ? traits[tab].width : shape.leastWidth) - kTolerance);
+        const int head = traits[tab].head;
+        QVERIFY(arrangement == TabArrangement::Rows || head < 0 || head == tab || !rect.intersects(layout.places[head].rect));
+    }
+}
+
+void TabLayoutTest::headStaysInSightWithItsTabs_data()
+{
+    QTest::addColumn<TabArrangement>("arrangement");
+    QTest::addColumn<int>("current");
+    QTest::newRow("line") << TabArrangement::Row << -1;
+    QTest::newRow("line, current one in the folder") << TabArrangement::Row << 8;
+    QTest::newRow("line, current one after the folder") << TabArrangement::Row << 13;
+    QTest::newRow("column") << TabArrangement::Column << -1;
+}
+
+void TabLayoutTest::headStaysInSightWithItsTabs()
+{
+    QFETCH(const TabArrangement, arrangement);
+    QFETCH(const int, current);
+    const bool line = arrangement == TabArrangement::Row;
+    const std::vector<TabTraits> traits = foldersOf(40);
+    TabBarShape shape{.arrangement = arrangement, .width = line ? 700.0 : 240.0, .height = 300};
+    const double range = arrangeTabs(shape, 40, 0, current, traits).range;
+    for (; shape.scroll < range; shape.scroll += 7) {
+        const TabLayout layout = arrangeTabs(shape, 40, 0, current, traits);
+        for (int i = 0; i < layout.count(); ++i) {
+            if (traits[i].head < 0 || traits[i].head == i)
+                continue;
+            const QRectF& head = layout.places[traits[i].head].rect;
+            const QRectF& rect = layout.places[i].rect;
+            // At the right end they are pressed together.
+            const double seen = line ? rect.width() - shape.leastWidth + 1 : std::min(rect.bottom(), layout.view.bottom()) - std::max({layout.view.top(), head.bottom(), rect.top()});
+            if (seen <= kTolerance)
+                continue;
+            QVERIFY(line ? head.width() >= traits[traits[i].head].width - kTolerance : head.top() >= layout.view.top() - kTolerance && head.top() < layout.view.bottom());
+            QVERIFY(!line || rect.left() >= head.right() - kTolerance);
+        }
+        for (int i = 1; line && i < layout.count(); ++i)
+            QVERIFY(layout.places[i].rect.left() >= layout.places[i - 1].rect.right() - kTolerance);
+    }
+}
+
+void TabLayoutTest::tabsOfAFolderMoveSteadily_data()
+{
+    headStaysInSightWithItsTabs_data();
+}
+
+// Without jumps where a head begins to stay or is pushed away. Only what gets
+// too narrow to be seen gives its last two pixels to the next one.
+void TabLayoutTest::tabsOfAFolderMoveSteadily()
+{
+    QFETCH(const TabArrangement, arrangement);
+    QFETCH(const int, current);
+    const bool line = arrangement == TabArrangement::Row;
+    const std::vector<TabTraits> traits = foldersOf(40);
+    TabBarShape shape{.arrangement = arrangement, .width = line ? 700.0 : 240.0, .height = 300};
+    const double range = arrangeTabs(shape, 40, 0, current, traits).range;
+    TabLayout before = arrangeTabs(shape, 40, 0, current, traits);
+    for (; shape.scroll < range; shape.scroll += 1) {
+        const TabLayout layout = arrangeTabs(shape, 40, 0, current, traits);
+        for (int i = 0; i < layout.count(); ++i) {
+            if (!layout.places[i].rect.intersects(layout.view) && !before.places[i].rect.intersects(layout.view))
+                continue;
+            const QPointF way = layout.places[i].rect.topLeft() - before.places[i].rect.topLeft();
+            QVERIFY2(way.manhattanLength() < 5, qPrintable(QStringLiteral("%1 at %2: %3").arg(i).arg(shape.scroll).arg(way.manhattanLength())));
+        }
+        before = layout;
     }
 }
 

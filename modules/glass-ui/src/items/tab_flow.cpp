@@ -37,6 +37,7 @@ double distanceTo(const QRectF& rect, QPointF at)
 TabFlow::TabFlow(QQuickItem* parent)
     : QQuickItem(parent)
     , scroller_(new QQuickItem(this))
+    , below_(new QQuickItem(scroller_))
     , ticker_(this, [this](double seconds) { step(seconds); })
 {
     height_ = {};
@@ -294,19 +295,27 @@ void TabFlow::arrange()
     shape_.width = width();
     shape_.height = column ? height() : greatestHeight_;
 
-    std::vector<double> widths(shown.size());
-    std::ranges::transform(shown, widths.begin(), [](const Tab* tab) { return tab->item->head() ? tab->item->ownWidth() : 0; });
-    TabLayout next = arrangeTabs(shape_, int(shown.size()), pinned, current, widths);
+    std::vector<TabTraits> traits(shown.size());
+    for (int i = 0; i < int(shown.size()); ++i) {
+        const TabItem& item = *shown[i]->item;
+        if (item.head())
+            traits[i] = {item.ownWidth(), i};
+        else if (const int head = i > 0 ? traits[i - 1].head : -1; head >= 0) {
+            const int folder = shown[i] == held_ ? folderAt(shown, i) : item.folder();
+            traits[i].head = folder == shown[head]->item->folder() ? head : -1;
+        }
+    }
+    TabLayout next = arrangeTabs(shape_, int(shown.size()), pinned, current, traits);
     const auto scrollTo = [&](double& scroll, double wanted) {
         if (scroll == wanted)
             return;
         scroll = wanted;
-        next = arrangeTabs(shape_, int(shown.size()), pinned, current, widths);
+        next = arrangeTabs(shape_, int(shown.size()), pinned, current, traits);
     };
     scrollTo(shape_.scroll, std::clamp(shape_.scroll, 0.0, next.range));
     scrollTo(shape_.pinnedScroll, std::clamp(shape_.pinnedScroll, 0.0, next.pinnedRange));
     if (reveals_ && !held_ && current >= 0)
-        scrollTo(current < pinned && shape_.pinnedApart && !column ? shape_.pinnedScroll : shape_.scroll, scrollToTab(shape_, next, pinned, current));
+        scrollTo(current < pinned && shape_.pinnedApart && !column ? shape_.pinnedScroll : shape_.scroll, scrollToTab(shape_, next, pinned, current, traits));
 
     // Tabs keep to the edge of the bar while only its size changes.
     bool glides = glides_ || shown != laidOut_;
@@ -379,6 +388,7 @@ void TabFlow::place(Tab& tab, const TabPlace& place, bool glides)
     const QRectF rect = onPixels(place.rect);
     const int line = std::exchange(tab.line, place.line);
     tab.compact = place.compact;
+    tab.stuck = place.stuck;
     if (!std::exchange(tab.placed, true) || std::exchange(tab.hidden, false)) {
         // In a new line it comes along with the edge of the bar.
         const bool below = shape_.arrangement != TabArrangement::Column && place.line > (laidOut_.empty() ? 0 : laidOut_.back()->line);
@@ -441,12 +451,16 @@ void TabFlow::tellStates()
             state.parted = before->line == tab->line && folderOf(before) == folderOf(tab) && bare(before) && bare(tab);
         }
         if (const int folder = folderOf(tab); folder != 0 && place != laidOut_.end()) {
-            const auto goesOn = [&](const Tab* other) {
-                return folderOf(other) == folder && other->line == tab->line && other->motion.end().width() > 0;
+            // Past those of which nothing is seen at the end of a line.
+            const auto goesOn = [&](auto from, auto to) {
+                for (; from != to && folderOf(*from) == folder && (*from)->line == tab->line; ++from)
+                    if ((*from)->motion.end().width() > 0)
+                        return true;
+                return false;
             };
             state.inFolder = true;
-            state.folderBegins = place == laidOut_.begin() || !goesOn(*(place - 1));
-            state.folderEnds = place + 1 == laidOut_.end() || !goesOn(*(place + 1));
+            state.folderBegins = !goesOn(std::make_reverse_iterator(place), laidOut_.rend());
+            state.folderEnds = !goesOn(place + 1, laidOut_.end());
         }
         tab->item->setState(state);
     }
@@ -518,14 +532,20 @@ void TabFlow::showNow()
     scroller_->setPosition(view.topLeft());
     scroller_->setSize(view.size());
     scroller_->setClip(layout_.range > 0 && shape_.arrangement != TabArrangement::Row);
+    const auto stuck = std::ranges::find_if(order_, [&](const Tab* tab) { return column && tab->stuck && tab != lifted_; });
+    const double covered = stuck == order_.end() ? 0 : std::clamp((*stuck)->motion.rect().bottom() - view.top(), 0.0, view.height());
+    below_->setPosition({0, covered});
+    below_->setSize({view.width(), view.height() - covered});
+    below_->setClip(covered > 0);
 
     const Tab* chosen = currentTab();
     const auto show = [&](QQuickItem* item, const Tab& tab, const QRectF& rect, double z) {
         const bool scrolls = shape_.arrangement != TabArrangement::Row && !tab.pinned && &tab != lifted_;
-        QQuickItem* parent = scrolls ? scroller_ : this;
+        const bool goesBelow = scrolls && !(column && tab.stuck);
+        QQuickItem* parent = goesBelow ? below_ : scrolls ? scroller_ : this;
         if (item->parentItem() != parent)
             item->setParentItem(parent);
-        item->setPosition(rect.topLeft() - (scrolls ? view.topLeft() : QPointF()));
+        item->setPosition(rect.topLeft() - (scrolls ? view.topLeft() : QPointF()) - QPointF(0, goesBelow ? covered : 0));
         item->setSize(rect.size());
         item->setOpacity(tab.motion.opacity());
         item->setZ(z);
@@ -667,7 +687,8 @@ int TabFlow::slotAt(QPointF at)
     };
     for (int i = 0; i < int(laidOut_.size()); ++i) {
         const QRectF& rect = layout_.places[i].rect;
-        if (nearest && !closer(rect))
+        // Behind the head of a folder that is kept there are tabs of it.
+        if (layout_.places[i].stuck || (nearest && !closer(rect)))
             continue;
         nearest = laidOut_[i];
         place = rect;

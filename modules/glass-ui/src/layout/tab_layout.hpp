@@ -30,10 +30,16 @@ struct TabBarShape {
     double pinnedScroll = 0;  // of those that are, where they are apart
 };
 
+struct TabTraits {
+    double width = 0; // that it keeps in a line that scrolls, or 0
+    int head = -1;    // which of the tabs is the head of the folder that it is in, itself for that one
+};
+
 struct TabPlace {
     QRectF rect;
     int line = 0;         // counted from the top, over both parts
     bool compact = false; // has only room for the symbol
+    bool stuck = false;   // the head of a folder, kept at the end that its tabs have scrolled out at
 };
 
 struct TabLayout {
@@ -58,11 +64,12 @@ struct TabLayout {
 };
 
 // The first `pinned` of `count` tabs are the pinned ones. The `current` one is
-// never covered at the ends of a line; -1 is none. `widths` has the width of
-// each that keeps its own in a line that scrolls, and 0 for all others.
-TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current, std::span<const double> widths = {});
+// never covered at the ends of a line; -1 is none. The head of a folder stays
+// in sight as long as any of its tabs. `traits` has those of every tab, or of
+// none.
+TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current, std::span<const TabTraits> traits = {});
 
 // The scroll position nearest to the one in `shape` that shows a whole tab.
-double scrollToTab(const TabBarShape& shape, const TabLayout& layout, int pinned, int tab);
+double scrollToTab(const TabBarShape& shape, const TabLayout& layout, int pinned, int tab, std::span<const TabTraits> traits = {});
 
 } // namespace glass_ui

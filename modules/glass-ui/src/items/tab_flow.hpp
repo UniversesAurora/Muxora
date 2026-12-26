@@ -153,6 +153,7 @@ private:
         TabMotion motion;
         int line = 0;
         bool compact = false;
+        bool stuck = false;
         bool pinned = false; // as it is shown
         bool hidden = false; // while its folder is dragged
         bool placed = false;
@@ -222,6 +223,7 @@ private:
     TabItem* pillOwner_ = nullptr;
     RectMotion pillShift_; // from the current tab
     QQuickItem* scroller_ = nullptr; // clips the tabs that scroll out of a bar
+    QQuickItem* below_ = nullptr;    // in it, those that go below the head of their folder
 
     TabMotion pinnedTrough_;
     TabMotion openTrough_;

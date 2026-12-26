@@ -35,6 +35,7 @@ private slots:
     void draggedTabJoinsAFolderBetweenItsTabs();
     void draggedFolderTakesItsTabsAlong_data();
     void draggedFolderTakesItsTabsAlong();
+    void headAtTheTopOfAColumnTakesTheClick();
     void tabFromElsewhereIsUnderThePointer();
     void arrowKeysGoThroughTheTabs();
     void tabDraggedAwayLeavesTheBar();
@@ -129,6 +130,7 @@ void TabBarTest::init()
                 onChosen: tab => { page.asked += "choose "; current = tab }
                 onCloseWanted: tab => { page.asked += "close "; tabs.remove(page.indexOf(tab)) }
                 onMiddleClicked: tab => closeWanted(tab)
+                onFolderClicked: tab => page.asked += "fold " + tab
                 onDropped: (tab, before, pinned, folder) => {
                     const from = page.indexOf(tab)
                     tabs.setProperty(from, "pinned", pinned)
@@ -370,6 +372,20 @@ void TabBarTest::draggedFolderTakesItsTabsAlong()
     release(to);
     QTRY_COMPARE(this->order(), order);
     QTRY_VERIFY(tab(7)->isVisible() && tab(7)->opacity() == 1);
+}
+
+// Its tabs have scrolled below it, where the pointer does not get to them.
+void TabBarTest::headAtTheTopOfAColumnTakesTheClick()
+{
+    QMetaObject::invokeMethod(view_->rootObject(), "addFolder", QVariant(12));
+    bar_->setSize({240, 400});
+    flow_->setArrangement(TabFlow::Column);
+    QTRY_COMPARE(tab(3)->width(), tab(3)->restWidth());
+    QTRY_VERIFY(flow_->range() > 200);
+    flow_->setScroll(200);
+    QTRY_VERIFY(tab(6)->isVisible() && tab(6)->opacity() == 1 && rectOf(tab(6)).top() == flow_->view().top());
+    click(middleOf(6));
+    QTRY_COMPARE(view_->rootObject()->property("asked").toString(), "fold 6");
 }
 
 void TabBarTest::tabFromElsewhereIsUnderThePointer()

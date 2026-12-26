@@ -82,60 +82,166 @@ struct Line {
 
 // Shares a line equally between tabs, none narrower than `least`, but for
 // those with a width of their own.
-Line shareLine(double left, double right, int count, double least, double greatest, double gap, std::span<const double> widths = {})
+Line shareLine(double left, double right, int count, double least, double greatest, double gap, std::span<const TabTraits> tabs = {})
 {
     const double room = std::max(0.0, right - left);
     double taken = 0;
     int shared = count;
-    for (const double width : widths) {
-        taken += width > 0 ? width + gap : 0;
-        shared -= width > 0;
+    for (const TabTraits& tab : tabs) {
+        taken += tab.width > 0 ? tab.width + gap : 0;
+        shared -= tab.width > 0;
     }
     const double share = (room + gap - taken) / std::max(1, shared) - gap;
     const double width = std::max(0.0, std::max(std::min(least, room), std::min(share, greatest)));
     Line line{left, right, 0, {0}};
     for (int i = 0; i < count; ++i)
-        line.edges.push_back(line.edges.back() + (!widths.empty() && widths[i] > 0 ? widths[i] : width) + gap);
+        line.edges.push_back(line.edges.back() + (!tabs.empty() && tabs[i].width > 0 ? tabs[i].width : width) + gap);
     line.range = std::max(0.0, line.edges.back() - gap - room);
     return line;
 }
 
+// Where the tabs of a line that scrolls are seen. The head of a folder goes no
+// further than to the left end. Its tabs are pressed together behind it there,
+// until the first tab after the folder gets to the head and pushes it away.
+class LineFiller {
+public:
+    struct Extent {
+        double from = 0;
+        double to = 0;
+    };
+    // `tabs` are those from `first` on in the traits of all.
+    LineFiller(const Line& line, double start, double sliver, std::span<const TabTraits> tabs, int first, int chosen)
+        : line_(line), start_(start), sliver_(sliver), tabs_(tabs), first_(first), chosen_(chosen), extents_(line.edges.size() - 1)
+    {
+        usual_ = line.edges.back() / double(std::max<size_t>(1, extents_.size()));
+        double widest = 0;
+        for (int i = 0; i < int(tabs_.size()); ++i)
+            widest = std::max(widest, isHead(i) ? width(i) : 0);
+        // Otherwise little more than the head would be left.
+        sticks_ = widest > 0 && line.right - line.left > widest + 2 * usual_;
+    }
+
+    double edge(int i) const { return start_ + line_.edges[i]; }
+    double width(int i) const { return line_.edges[i + 1] - line_.edges[i]; }
+    const Extent& operator[](int i) const { return extents_[i]; }
+
+    void fillAll(double low, double high)
+    {
+        const int count = int(extents_.size());
+        fill(0, count, low, high);
+        if (chosen_ < 0 || line_.range <= 0)
+            return;
+        // The current one is whole, and the head of its folder in front of it.
+        // The others share what is left at their sides and between them.
+        const int head = !sticks_ || tabs_[chosen_].head < 0 ? chosen_ : tabs_[chosen_].head - first_;
+        const double pitch = width(chosen_);
+        const auto [from, to] = extents_[chosen_];
+        const double wanted = from > edge(chosen_) ? from : std::min(edge(chosen_), to - pitch);
+        const double place = std::clamp(wanted, low, std::max(low, high - pitch));
+        const double front = head == chosen_ ? place : std::max(low, std::min(edge(head), place - width(head)));
+        fill(0, head, low, front);
+        if (head != chosen_) {
+            put(head, front, std::min(front + width(head), place));
+            press(head + 1, chosen_, extents_[head].to, place, edge(head + 1));
+        }
+        put(chosen_, place, place + pitch);
+        fill(chosen_ + 1, count, place + pitch, high);
+    }
+
+private:
+    void put(int i, double from, double to) { extents_[i] = {from, to}; }
+    // Presses the tabs from `a` to before `b` into [low, high].
+    void fill(int a, int b, double low, double high)
+    {
+        int head = -1;
+        const auto hasCurrent = [&] { return head >= 0 && chosen_ > head && chosen_ < endOf(head); };
+        for (int i = a; sticks_ && i < b && edge(i) < low + usual_ && !hasCurrent(); ++i)
+            head = isHead(i) ? i : head;
+        if (head < 0) {
+            press(a, b, low, high, edge(a));
+            return;
+        }
+        const int end = endOf(head);
+        // The folder of the current tab stays as long as that does.
+        const bool ends = end <= b && !hasCurrent();
+        const double wide = width(head);
+        if (ends && edge(end) - wide < low) {
+            // Pushed away: right before the first tab after the folder.
+            const Squeeze squeeze(low, high, edge(end) - wide, edge(b), usual_, sliver_);
+            for (int i = a; i < head; ++i)
+                put(i, low, low);
+            const double after = squeeze(edge(end));
+            put(head, low, after);
+            for (int i = head + 1; i < end; ++i)
+                put(i, after, after);
+            for (int i = end; i < b; ++i)
+                put(i, squeeze(edge(i)), squeeze(edge(i + 1)));
+            return;
+        }
+        const double from = std::max(low, edge(head));
+        const double to = std::min(from + wide, high);
+        fill(a, head, low, from);
+        put(head, from, to);
+        if (ends && edge(end) < low + wide + usual_) {
+            // What comes after the folder covers its tabs.
+            press(head + 1, end, to, edge(end), edge(head + 1));
+            press(end, b, edge(end), high, edge(end));
+        } else {
+            press(head + 1, b, to, high, edge(head + 1));
+        }
+    }
+
+    // Of a folder that shows any tabs.
+    bool isHead(int i) const { return i + 1 < int(tabs_.size()) && tabs_[i].head == first_ + i && tabs_[i + 1].head == first_ + i; }
+    int endOf(int head) const
+    {
+        int end = head + 1;
+        while (end < int(tabs_.size()) && tabs_[end].head == first_ + head)
+            ++end;
+        return end;
+    }
+    void press(int a, int b, double low, double high, double first)
+    {
+        const Squeeze squeeze(low, high, first, edge(b), usual_, sliver_);
+        for (int i = a; i < b; ++i)
+            put(i, squeeze(edge(i)), squeeze(edge(i + 1)));
+    }
+
+    const Line& line_;
+    double start_;
+    double sliver_;
+    std::span<const TabTraits> tabs_;
+    int first_;
+    int chosen_;
+    std::vector<Extent> extents_;
+    double usual_;
+    bool sticks_;
+};
+
 // The tabs from `first` on in a line that may be longer than its room.
 void fillLine(TabLayout& layout, const Line& line, double top, double height, double gap, double scroll, double unit, int first,
-              int current, int number)
+              int current, int number, std::span<const TabTraits> tabs = {})
 {
     const int count = int(line.edges.size()) - 1;
-    const double start = line.left - gap / 2 - std::clamp(scroll, 0.0, line.range);
     const double low = line.left - gap / 2;
-    const auto edge = [&](int i) { return start + line.edges[i]; };
-    const double usual = line.edges.back() / std::max(1, count);
-    const double sliver = kLeastSliver * unit;
-    const double high = line.range > 0 ? line.right + gap / 2 : edge(count);
-    const auto put = [&](int i, double from, double to) {
-        layout.places[first + i] = {QRectF(std::min(from + gap / 2, line.right), top, std::max(0.0, to - from - gap), height), number, false};
-    };
-    const auto fill = [&](int from, int to, double lowest, double highest) {
-        const Squeeze squeeze(lowest, highest, edge(from), edge(to), usual, sliver);
-        for (int i = from; i < to; ++i)
-            put(i, squeeze(edge(i)), squeeze(edge(i + 1)));
-    };
-    const int chosen = current - first;
-    if (line.range <= 0 || chosen < 0 || chosen >= count) {
-        fill(0, count, low, high);
-        return;
+    const double start = low - std::clamp(scroll, 0.0, line.range);
+    const int chosen = current - first < count ? current - first : -1;
+    LineFiller filler(line, start, kLeastSliver * unit, tabs, first, chosen);
+    const double high = line.range > 0 ? line.right + gap / 2 : filler.edge(count);
+    filler.fillAll(low, high);
+    double open = -1; // where one began that is too narrow to be seen
+    for (int i = 0; i < count; ++i) {
+        auto [from, to] = filler[i];
+        if (open >= 0 && i != chosen)
+            from = open;
+        const bool seen = to - from > gap + unit;
+        open = seen ? -1 : from;
+        layout.places[first + i] = {QRectF(std::min(from + gap / 2, line.right), top, seen ? to - from - gap : 0, height), number, false,
+                                    !tabs.empty() && tabs[i].head == first + i && from > filler.edge(i) + gap};
     }
-    // The current one is whole. The others share what is left at its sides.
-    const double pitch = edge(chosen + 1) - edge(chosen);
-    const Squeeze squeeze(low, high, edge(0), edge(count), usual, sliver);
-    const double whole = std::min(edge(chosen), squeeze(edge(chosen + 1)) - pitch);
-    const double pushed = squeeze(edge(chosen)); // to the right, at the left end
-    const double place = std::clamp(pushed > edge(chosen) ? pushed : whole, low, std::max(low, high - pitch));
-    fill(0, chosen, low, place);
-    put(chosen, place, place + pitch);
-    fill(chosen + 1, count, place + pitch, high);
 }
 
-void arrangeLines(const TabBarShape& shape, TabLayout& layout, int count, int pinned, int current, std::span<const double> widths)
+void arrangeLines(const TabBarShape& shape, TabLayout& layout, int count, int pinned, int current, std::span<const TabTraits> traits)
 {
     const double unit = shape.unit;
     const double inset = kInset * unit;
@@ -178,8 +284,9 @@ void arrangeLines(const TabBarShape& shape, TabLayout& layout, int count, int pi
             }
             first = pinned;
         }
-        Line line = shareLine(start, right, count - first, least, 1e9, gap, widths.empty() ? widths : widths.subspan(first));
-        fillLine(layout, line, top + inset, tabHeight, gap, shape.scroll, unit, first, current, number);
+        const auto tabs = traits.empty() ? traits : traits.subspan(first);
+        Line line = shareLine(start, right, count - first, least, 1e9, gap, tabs);
+        fillLine(layout, line, top + inset, tabHeight, gap, shape.scroll, unit, first, current, number, tabs);
         layout.range = line.range;
         layout.edges = std::move(line.edges);
         layout.openTrough = QRectF(0, top, shape.width, tabHeight + 2 * inset);
@@ -206,7 +313,7 @@ void arrangeLines(const TabBarShape& shape, TabLayout& layout, int count, int pi
     layout.height = layout.openTrough.bottom();
 }
 
-void arrangeColumn(const TabBarShape& shape, TabLayout& layout, int count, int pinned)
+void arrangeColumn(const TabBarShape& shape, TabLayout& layout, int count, int pinned, std::span<const TabTraits> traits)
 {
     const double unit = shape.unit;
     const double inset = kColumnInset * unit;
@@ -238,37 +345,51 @@ void arrangeColumn(const TabBarShape& shape, TabLayout& layout, int count, int p
     const double scroll = std::clamp(shape.scroll, 0.0, layout.range);
     for (int i = 0; i < tabs; ++i)
         layout.places[pinned + i] = {QRectF(inset, top + i * pitch - scroll, room, tabHeight), number + i, shape.slim};
+    // The head of the folder at the top stays there until its last tab is gone.
+    if (const int upper = pinned + int(scroll / pitch); scroll > 0 && upper < count && !traits.empty() && traits[upper].head >= 0) {
+        const int head = traits[upper].head;
+        int last = upper;
+        while (last + 1 < count && traits[last + 1].head == head)
+            ++last;
+        TabPlace& place = layout.places[head];
+        place.stuck = last > head && place.rect.top() < top;
+        if (place.stuck)
+            place.rect.moveTop(std::min(top, layout.places[last].rect.top()));
+    }
     layout.height = shape.height;
 }
 
 } // namespace
 
-TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current, std::span<const double> widths)
+TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current, std::span<const TabTraits> traits)
 {
-    Q_ASSERT(pinned >= 0 && pinned <= count && (widths.empty() || int(widths.size()) == count));
+    Q_ASSERT(pinned >= 0 && pinned <= count && (traits.empty() || int(traits.size()) == count));
     TabLayout layout;
     layout.places.resize(count);
     double inset = kInset;
     if (shape.arrangement == TabArrangement::Column) {
-        arrangeColumn(shape, layout, count, pinned);
+        arrangeColumn(shape, layout, count, pinned, traits);
         inset = kColumnInset;
     } else {
-        arrangeLines(shape, layout, count, pinned, current, widths);
+        arrangeLines(shape, layout, count, pinned, current, traits);
     }
     inset *= shape.unit;
     layout.area = QRectF(0, 0, shape.width, layout.height).adjusted(inset, inset, -inset, -inset);
     return layout;
 }
 
-double scrollToTab(const TabBarShape& shape, const TabLayout& layout, int pinned, int tab)
+double scrollToTab(const TabBarShape& shape, const TabLayout& layout, int pinned, int tab, std::span<const TabTraits> traits)
 {
     const bool apart = shape.pinnedApart && shape.arrangement != TabArrangement::Column;
     if (tab < 0 || tab >= layout.count() || (tab < pinned && !apart && shape.arrangement != TabArrangement::Rows))
         return shape.scroll;
+    // The head of its folder is in front of it at the end.
+    const int head = !traits.empty() && traits[tab].head != tab ? traits[tab].head : -1;
     if (shape.arrangement != TabArrangement::Row && !(apart && tab < pinned)) {
         const QRectF rect = layout.places[tab].rect;
         const double inset = kInset * shape.unit;
-        const double above = layout.view.top() + inset - rect.top();
+        const double room = head >= 0 && shape.arrangement == TabArrangement::Column ? (kColumnTabHeight + kGap) * shape.unit : inset;
+        const double above = layout.view.top() + room - rect.top();
         const double below = rect.bottom() - layout.view.bottom() + inset;
         return std::clamp(shape.scroll + (above > 0 ? -above : std::max(0.0, below)), 0.0, layout.range);
     }
@@ -287,7 +408,7 @@ double scrollToTab(const TabBarShape& shape, const TabLayout& layout, int pinned
     const double pitch = edges[tab - first + 1] - start;
     const double margin = std::min(pitch / 2, std::max(0.0, (room - pitch) / 2));
     const double least = tab == last ? range : start + pitch - gap + margin - room;
-    const double most = tab == first ? 0 : start - margin;
+    const double most = tab == first ? 0 : start - margin - (head >= first ? edges[head - first + 1] - edges[head - first] : 0);
     return std::clamp(std::clamp(scroll, std::min(least, most), std::max(least, most)), 0.0, range);
 }
 
