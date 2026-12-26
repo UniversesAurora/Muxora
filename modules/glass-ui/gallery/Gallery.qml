@@ -8,6 +8,7 @@ Window {
     property string open: ""
     property bool onTop: false
     property real scroll: 0
+    property int look: 0
 
     visible: true
     flags: onTop ? Qt.Window | Qt.WindowStaysOnTopHint : Qt.Window
@@ -20,13 +21,17 @@ Window {
         anchors.fill: parent
         Loader {
             anchors.fill: parent
-            sourceComponent: ({ materials: materials, table: table })[root.page] ?? controls
+            sourceComponent: ({ materials: materials, table: table, tabs: tabs })[root.page] ?? controls
             Component {
                 id: materials
                 MaterialsPage {
                     dark: GlassTheme.dark
                     opaqueness: GlassTheme.opaqueness
                 }
+            }
+            Component {
+                id: tabs
+                TabsPage { backdrop: content; look: root.look; open: root.open }
             }
             Component { id: table; TablePage { scroll: root.scroll } }
             Component {
@@ -37,6 +42,24 @@ Window {
     }
 
     ToolGroup {
+        visible: root.page === "tabs"
+        backdrop: content
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 58
+        buttonHeight: 32
+        Repeater {
+            model: ["访达", "标题栏同排", "置顶一行", "多行", "竖向浮起", "竖向贴边"]
+            ToolButton {
+                required property int index
+                required property string modelData
+                text: modelData
+                checked: root.look === index
+                onClicked: root.look = index
+            }
+        }
+    }
+    ToolGroup {
         backdrop: content
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
@@ -45,6 +68,7 @@ Window {
         ToolButton { text: "Controls"; checked: root.page === "controls"; onClicked: root.page = "controls" }
         ToolButton { text: "Materials"; checked: root.page === "materials"; onClicked: root.page = "materials" }
         ToolButton { text: "Table"; checked: root.page === "table"; onClicked: root.page = "table" }
+        ToolButton { text: "Tabs"; checked: root.page === "tabs"; onClicked: root.page = "tabs" }
         ToolButton { text: "Dark"; checked: GlassTheme.dark; separated: true; onClicked: GlassTheme.dark = !GlassTheme.dark }
         ToolButton {
             text: "Tinted"
