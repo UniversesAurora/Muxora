@@ -40,6 +40,10 @@ vec4 blurred(sampler2D picture, vec2 size, vec2 at, float spread)
     float detail = float(textureSize(picture, 0).x) / size.x;
     float pixel = max(length(dFdx(at)), length(dFdy(at)));
     float level = max(0.0, log2(detail * max(distance, pixel)));
+    if (spread == 0.0) {
+        vec2 uv = at / size;
+        return all(equal(uv, clamp(uv, 0.0, 1.0))) ? textureLod(picture, uv, level) : vec4(0.0);
+    }
     vec4 sum = vec4(0.0);
     float weights = 0.0;
     for (int row = -2; row <= 2; ++row) {
@@ -71,7 +75,7 @@ void main()
     // The rows hang from the top of their drop, the symbol is in the middle.
     vec2 onMenu = (p - vec2(middle.x, menuRect.y)) / menuScale + vec2(menuSize.x / 2.0, 0.0);
     vec2 onButton = (p - buttonRect.xy - buttonRect.zw / 2.0) / buttonScale + symbolSize / 2.0;
-    vec4 below = buttonShown * blurred(symbol, symbolSize, onButton, buttonBlur);
-    vec4 above = menuShown * blurred(rows, menuSize, onMenu, menuBlur);
+    vec4 below = buttonShown > 0.0 ? buttonShown * blurred(symbol, symbolSize, onButton, buttonBlur) : vec4(0.0);
+    vec4 above = menuShown > 0.0 ? menuShown * blurred(rows, menuSize, onMenu, menuBlur) : vec4(0.0);
     fragColor = (above + (1.0 - above.a) * below) * coverage * qt_Opacity;
 }
