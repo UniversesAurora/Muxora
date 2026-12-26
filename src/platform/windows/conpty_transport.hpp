@@ -25,6 +25,7 @@ public:
 
     bool write(QByteArrayView bytes) override;
     void resize(const terminal_core::Size& size) override;
+    void clear() override;
     // Ends the program and everything else in its console. Programs with
     // windows of their own that were started from it go on.
     void close() override;

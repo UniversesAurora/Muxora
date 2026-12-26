@@ -124,7 +124,7 @@
 
 命令行识别、命令历史记录、bash／zsh／fish 历史解析与常用命令的参数规格与多来源合并（`src/completion/command_history.hpp`、`src/completion/shell_history.hpp`、`src/completion/command_completion.hpp`）以及远端辅助 `exec` 通道和路径读取（`src/ssh/remote_completion.hpp`）已经就绪。剩余工作：
 
-1. **弹窗、按键与设置接入**：弹窗控件、只发送按键的接受方式、`Enter` 不替换、行内提示；快捷键上下文 `terminalAutocompleteVisible`；把 `src/completion/command_completion.hpp` 和 `src/ssh/remote_completion.hpp` 接入应用设置与“打开补全”“清除补全历史”“清除当前主机的补全历史”命令。
+1. **弹窗、按键与设置接入**：弹窗控件、只发送按键的接受方式、`Enter` 不替换、行内提示；快捷键上下文 `terminalAutocompleteVisible`；把 `src/completion/command_completion.hpp` 和 `src/ssh/remote_completion.hpp` 接入应用设置与“打开补全”“清除补全历史”“清除当前主机的补全历史”命令。执行过的命令由 `TerminalSession::commandFinished` 给出，其中没有命令文字的和广播输入的（`FinishedCommand::broadcast`）不记。
 2. **动态参数**：经本地进程或辅助 `exec` 通道执行 `src/completion/command_specs.hpp` 给出的只读命令（`Completion::commands`），把输出的每一行并进 `CommandCompletion` 的候选；规格说只要文件或文件夹时，不再列其他路径。
 3. **Shell 集成注入**：bash、zsh、fish 的内联注入，不写远端文件；失败退回普通 shell。
 4. **片段、密码提示与 Lua 来源**。

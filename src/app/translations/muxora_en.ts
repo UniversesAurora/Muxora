@@ -4049,6 +4049,30 @@ They are kept in %2</translation>
         <source>Remote completion is limited on %1: the server did not allow an extra channel.</source>
         <translation>Remote completion is limited on %1: the server did not allow an extra channel.</translation>
     </message>
+    <message>
+        <source>At most %1 lines of a terminal can be read at once.</source>
+        <translation>At most %1 lines of a terminal can be read at once.</translation>
+    </message>
+    <message>
+        <source>The regular expression is not valid: %1</source>
+        <translation>The regular expression is not valid: %1</translation>
+    </message>
+    <message>
+        <source>The terminal was closed.</source>
+        <translation>The terminal was closed.</translation>
+    </message>
+    <message>
+        <source>Scripts can have at most %1 terminal subscriptions.</source>
+        <translation>Scripts can have at most %1 terminal subscriptions.</translation>
+    </message>
+    <message>
+        <source>There is no such terminal.</source>
+        <translation>There is no such terminal.</translation>
+    </message>
+    <message>
+        <source>%1 needs other arguments: %2</source>
+        <translation>%1 needs other arguments: %2</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

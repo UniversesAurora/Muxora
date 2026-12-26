@@ -14,6 +14,7 @@
 #include <QElapsedTimer>
 #include <QScopedValueRollback>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
 #include <limits>
@@ -42,6 +43,46 @@ GhosttyString borrowed(QByteArrayView bytes)
 GhosttyColorRgb color(Rgb rgb)
 {
     return {uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb)};
+}
+
+QString hyperlinkOf(const GhosttyGridRef& cell)
+{
+    size_t length = 0;
+    ghostty_grid_ref_hyperlink_uri(&cell, nullptr, 0, &length);
+    if (length == 0)
+        return {};
+    QByteArray address(qsizetype(length), Qt::Uninitialized);
+    if (ghostty_grid_ref_hyperlink_uri(&cell, reinterpret_cast<uint8_t*>(address.data()), length, &length)
+        != GHOSTTY_SUCCESS)
+        return {};
+    return QString::fromUtf8(address);
+}
+
+// Where the cursor was, also when that is after the last cell of its row.
+struct CursorPlace {
+    TrackedCell cell;
+    bool afterCell = false;
+};
+
+using RowAndColumn = std::pair<qint64, int>;
+
+RowAndColumn cursorPlace(GhosttyTerminal terminal)
+{
+    return {cursorRow(terminal), get<uint16_t>(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X)
+                + get<bool>(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP)};
+}
+
+void keep(CursorPlace& place, GhosttyTerminal terminal, const RowAndColumn& at)
+{
+    place.afterCell = at.second == get<uint16_t>(terminal, GHOSTTY_TERMINAL_DATA_COLS);
+    track(place.cell, terminal, pointAt(at.second - place.afterCell, at.first));
+}
+
+// The very first cell when that place is gone.
+RowAndColumn placeOf(const CursorPlace& place)
+{
+    const auto point = pointOf(place.cell);
+    return point ? RowAndColumn{point->y, point->x + place.afterCell} : RowAndColumn{0, 0};
 }
 
 // Callbacks and strings are passed as themselves, everything else by address.
@@ -123,10 +164,19 @@ public:
             report(dark ? "\x1b[?997;1n" : "\x1b[?997;2n");
     }
 
-    void type(QByteArrayView bytes) const
+    // Also the one that is being typed.
+    void forgetCommand()
     {
-        if (events.typed && !bytes.isEmpty())
-            events.typed(bytes);
+        promptInput.reset();
+        outputStart.cell.reset();
+    }
+
+    void type(QByteArrayView bytes)
+    {
+        if (!events.typed || bytes.isEmpty())
+            return;
+        keep(readEnd, terminal.get(), cursorPlace(terminal.get()));
+        events.typed(bytes);
     }
 
     void report(QByteArrayView bytes) const
@@ -140,6 +190,7 @@ public:
     void holdFrame();
     void takeOver(QPointF position);
     QString hyperlinkAt(int column, int row) const;
+    std::optional<CommandMark::LineRange> finishOutput();
 
     Events events;
     Listener listener;
@@ -152,6 +203,9 @@ public:
     InputEncoder input;
     Selection selection;
     PromptInput promptInput;
+    CursorPlace outputStart; // Of the command that runs, if any.
+    CursorPlace readEnd; // Of what came before the last input, or was found by readTo().
+    CursorPlace lookedEnd; // By readTo(), without a match.
     qsizetype imageBytes;
     std::optional<ImageProtocols> images; // When there may be any.
     std::optional<Highlighter> highlighter;
@@ -229,13 +283,27 @@ QString Terminal::Private::hyperlinkAt(int column, int row) const
     GhosttyGridRef cell{};
     if (ghostty_terminal_grid_ref(terminal.get(), point, &cell) != GHOSTTY_SUCCESS)
         return {};
-    size_t length = 0;
-    ghostty_grid_ref_hyperlink_uri(&cell, nullptr, 0, &length);
-    QByteArray address(qsizetype(length), Qt::Uninitialized);
-    if (ghostty_grid_ref_hyperlink_uri(&cell, reinterpret_cast<uint8_t*>(address.data()), length, &length)
-        != GHOSTTY_SUCCESS)
-        return {};
-    return QString::fromUtf8(address);
+    return hyperlinkOf(cell);
+}
+
+// The rows of what the command has written.
+std::optional<CommandMark::LineRange> Terminal::Private::finishOutput()
+{
+    GhosttyTerminal t = terminal.get();
+    const auto start = placeOf(outputStart), end = cursorPlace(t);
+    outputStart.cell.reset();
+    if (end <= start)
+        return std::nullopt;
+    auto [first, column] = start;
+    if (column > 0 && first < end.first) { // Often only the rest of the command line.
+        QString rest;
+        appendText(t, first, column, get<uint16_t>(t, GHOSTTY_TERMINAL_DATA_COLS), rest);
+        first += rest.isEmpty();
+    }
+    const qint64 last = end.first - (end.second == 0);
+    if (last < first)
+        return std::nullopt;
+    return CommandMark::LineRange{first - historyRows(t), last - historyRows(t)};
 }
 
 void Terminal::Private::connectEvents()
@@ -243,7 +311,7 @@ void Terminal::Private::connectEvents()
     GhosttyTerminal t = terminal.get();
     set(t, GHOSTTY_TERMINAL_OPT_WRITE_PTY,
         GhosttyTerminalWritePtyFn([](GhosttyTerminal, void* userdata, const uint8_t* data, size_t length) {
-            const auto* d = static_cast<const Private*>(userdata);
+            auto* d = static_cast<Private*>(userdata);
             d->pasting ? d->type({data, qsizetype(length)}) : d->report({data, qsizetype(length)});
         }));
     set(t, GHOSTTY_TERMINAL_OPT_SIZE,
@@ -328,15 +396,21 @@ void Terminal::Private::connectEvents()
                                  primary ? text(event->command) : QString()};
                 if (event->has_exit_code)
                     mark.exitCode = event->exit_code;
-                if (primary && mark.kind == CommandMark::Kind::OutputStart && mark.commandLine.isEmpty())
-                    if (const auto typed = d->promptInput.read()) // Its first blanks may tell shells not to remember it.
-                        mark.commandLine = typed->text.first(typed->text.lastIndexOf(QRegularExpression(u"\\S"_s)) + 1);
+                if (primary && mark.kind == CommandMark::Kind::OutputStart) {
+                    if (mark.commandLine.isEmpty())
+                        if (const auto typed = d->promptInput.read()) // Its first blanks may tell shells not to remember it.
+                            mark.commandLine = typed->text.first(typed->text.lastIndexOf(QRegularExpression(u"\\S"_s)) + 1);
+                    keep(d->outputStart, terminal, cursorPlace(terminal));
+                } else if (primary && d->outputStart.cell
+                           && (mark.kind == CommandMark::Kind::CommandEnd || mark.kind == CommandMark::Kind::PromptStart)) {
+                    mark.output = d->finishOutput();
+                }
                 d->promptInput.follow(*event);
                 if (d->events.commandMark)
                     d->events.commandMark(mark);
             }));
     set(t, GHOSTTY_TERMINAL_OPT_RESET,
-        GhosttyTerminalResetFn([](GhosttyTerminal, void* userdata) { static_cast<Private*>(userdata)->promptInput.reset(); }));
+        GhosttyTerminalResetFn([](GhosttyTerminal, void* userdata) { static_cast<Private*>(userdata)->forgetCommand(); }));
     if (events.unknownCommand) {
         set(t, GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE,
             GhosttyTerminalUnknownSequenceFn([](GhosttyTerminal, void* userdata, const GhosttyTerminalUnknownSequence* sequence) {
@@ -486,7 +560,7 @@ void Terminal::setColors(const Colors& colors)
 void Terminal::reset()
 {
     ghostty_terminal_reset(d->terminal.get());
-    d->promptInput.reset();
+    d->forgetCommand();
     if (d->images)
         d->images.emplace(d->imageBytes);
     d->held.reset();
@@ -496,9 +570,23 @@ void Terminal::reset()
         d->marking.emplace(d->terminal.get());
 }
 
+void Terminal::clear()
+{
+    if (alternateScreen())
+        return;
+    const Cursor at = cursor();
+    QByteArray erase = "\x1b[3J";
+    if (at.row + 1 < d->size.rows)
+        erase += "\x1b[" + QByteArray::number(at.row + 2) + ";1H\x1b[J";
+    if (at.row > 0)
+        erase += "\x1b[H\x1b[" + QByteArray::number(at.row) + "M";
+    write(erase + "\x1b[1;" + QByteArray::number(at.column + 1) + "H");
+    scrollToBottom();
+}
+
 void Terminal::leaveProgram()
 {
-    d->promptInput.reset();
+    d->forgetCommand();
     // Only from the other screen: this also moves the cursor back to where a
     // program has saved it, which is the corner when none has.
     if (alternateScreen())
@@ -623,6 +711,142 @@ QByteArray Terminal::styledText(qint64 rows) const
     if (end.y >= rows)
         last.start = cellAt(d->terminal.get(), 0, end.y - rows + 1);
     return styledTextOf(d->terminal.get(), last);
+}
+
+BufferSize Terminal::bufferSize() const
+{
+    return {d->size.columns, d->size.rows, historyRows(d->terminal.get())};
+}
+
+Cursor Terminal::cursor() const
+{
+    GhosttyTerminal t = d->terminal.get();
+    return {.column = get<uint16_t>(t, GHOSTTY_TERMINAL_DATA_CURSOR_X),
+            .row = get<uint16_t>(t, GHOSTTY_TERMINAL_DATA_CURSOR_Y),
+            .visible = get<bool>(t, GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE)};
+}
+
+QStringList Terminal::rowTexts(qint64 first, qint64 last, int column, int columns) const
+{
+    GhosttyTerminal t = d->terminal.get();
+    const qint64 history = historyRows(t);
+    const int end = column + std::min(columns, d->size.columns - column);
+    QStringList texts;
+    for (qint64 row = std::max(first, -history); row <= std::min(last, qint64(d->size.rows) - 1); ++row) {
+        QString text;
+        appendText(t, history + row, column, end, text);
+        texts << text;
+    }
+    return texts;
+}
+
+std::optional<CellContent> Terminal::cell(qint64 row, int column) const
+{
+    GhosttyTerminal t = d->terminal.get();
+    const qint64 history = historyRows(t);
+    if (row < -history || row >= d->size.rows || column < 0 || column >= d->size.columns)
+        return std::nullopt;
+    const GhosttyGridRef ref = cellAt(t, column, history + row);
+    GhosttyCell raw = 0;
+    ghostty_grid_ref_cell(&ref, &raw);
+    CellContent result;
+    Cell& look = result.look;
+    if (raw == 0)
+        return result;
+    GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
+    ghostty_cell_get(raw, GHOSTTY_CELL_DATA_WIDE, &wide);
+    look.columns = !appendCell(ref, raw, result.text) ? 0 : wide == GHOSTTY_CELL_WIDE_WIDE ? 2 : 1;
+    ghostty_cell_get(raw, GHOSTTY_CELL_DATA_HAS_HYPERLINK, &look.hyperlink);
+    if (look.hyperlink)
+        result.hyperlink = hyperlinkOf(ref);
+
+    const auto fromPalette = [t](GhosttyColorPaletteIndex index) {
+        std::array<GhosttyColorRgb, 256> palette{};
+        ghostty_terminal_get(t, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE, palette.data());
+        return rgb(palette[index]);
+    };
+    const auto colorOf = [&](const GhosttyStyleColor& color) {
+        return color.tag == GHOSTTY_STYLE_COLOR_RGB     ? rgb(color.value.rgb)
+            : color.tag == GHOSTTY_STYLE_COLOR_PALETTE ? fromPalette(color.value.palette)
+                                                       : Rgb(0);
+    };
+    GhosttyStyle style{};
+    ghostty_grid_ref_style(&ref, &style);
+    look.foreground = colorOf(style.fg_color);
+    look.background = colorOf(style.bg_color);
+    look.underlineColor = colorOf(style.underline_color);
+    look.attributes = quint8(style.flags & 0xff);
+    look.underline = Underline(GHOSTTY_STYLE_UNDERLINE(style));
+    // An erased cell has its background instead of a character.
+    GhosttyCellContentTag content = GHOSTTY_CELL_CONTENT_CODEPOINT;
+    ghostty_cell_get(raw, GHOSTTY_CELL_DATA_CONTENT_TAG, &content);
+    if (content == GHOSTTY_CELL_CONTENT_BG_COLOR_RGB) {
+        GhosttyColorRgb color{};
+        ghostty_cell_get(raw, GHOSTTY_CELL_DATA_COLOR_RGB, &color);
+        look.background = rgb(color);
+    } else if (content == GHOSTTY_CELL_CONTENT_BG_COLOR_PALETTE) {
+        GhosttyColorPaletteIndex index = 0;
+        ghostty_cell_get(raw, GHOSTTY_CELL_DATA_COLOR_PALETTE, &index);
+        look.background = fromPalette(index);
+    }
+    return result;
+}
+
+QList<FoundText> Terminal::find(const SearchPattern& pattern, qint64 firstRow, qsizetype most) const
+{
+    const QRegularExpression expression = pattern.expression();
+    if (pattern.text.isEmpty() || !expression.isValid())
+        return {};
+    GhosttyTerminal t = d->terminal.get();
+    const qint64 history = historyRows(t);
+    QList<FoundText> result;
+    for (const auto& [first, last] : Search(t, expression).all()) {
+        if (first.y - history < firstRow)
+            continue;
+        if (result.size() == most)
+            break;
+        const GhosttyGridRef end = cellAt(t, last.x, last.y);
+        GhosttyCell cell = 0;
+        GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
+        ghostty_grid_ref_cell(&end, &cell);
+        ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
+        result.append({first.y - history, first.x, last.y - history,
+                       last.x + (wide == GHOSTTY_CELL_WIDE_WIDE ? 2 : 1),
+                       textOf(t, {cellAt(t, first.x, first.y), end, false})});
+    }
+    return result;
+}
+
+std::optional<UnreadMatch> Terminal::readTo(const QList<QRegularExpression>& patterns, bool again)
+{
+    constexpr qint64 mostRows = 10'000; // Or a long history would take too long.
+    GhosttyTerminal t = d->terminal.get();
+    const RowAndColumn end = cursorPlace(t);
+    const RowAndColumn start = std::max(placeOf(again ? d->readEnd : d->lookedEnd), {end.first - mostRows, 0});
+    RowAndColumn line = start;
+    while (line < end) {
+        QString text;
+        qint64 row = line.first;
+        bool goesOn = true;
+        for (; goesOn; ++row) {
+            appendText(t, row, row == start.first ? start.second : 0, row == end.first ? end.second : d->size.columns, text);
+            goesOn = row < end.first && wraps(t, row);
+        }
+        const RowAndColumn next = std::min(RowAndColumn{row, 0}, end);
+        for (const QRegularExpression& pattern : patterns) {
+            const auto match = pattern.match(text);
+            if (!match.hasMatch())
+                continue;
+            keep(d->readEnd, t, next);
+            keep(d->lookedEnd, t, next);
+            return UnreadMatch{&pattern - patterns.constData(), text, match.capturedTexts()};
+        }
+        if (row > end.first)
+            break; // The program may go on with this line.
+        line = next;
+    }
+    keep(d->lookedEnd, t, line);
+    return std::nullopt;
 }
 
 QRegularExpression SearchPattern::expression() const
@@ -811,7 +1035,7 @@ std::optional<CommandLine> Terminal::commandLine(bool manual) const
 
 void Terminal::clearCommandLine()
 {
-    d->promptInput.reset();
+    d->forgetCommand();
 }
 
 QString Terminal::hyperlinkAt(int column, int row) const

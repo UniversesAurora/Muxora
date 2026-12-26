@@ -29,7 +29,9 @@ QStringList stringList(const QVariant &value) {
     }
     return list;
 }
-QKeySequence sequence(QString input) {
+} // namespace
+
+QKeySequence parseKeySequence(QString input) {
     input = input.trimmed();
     if (input.count(QRegularExpression(QStringLiteral("(?<!\\+),"))) >= 4)
         return {};
@@ -41,6 +43,9 @@ QKeySequence sequence(QString input) {
     }
     input.replace(QRegularExpression("\\b(?:cmd|win)\\+", QRegularExpression::CaseInsensitiveOption),
                   "Meta+");
+    // Qt's own long names of these have a space.
+    input.replace(QRegularExpression("\\bpageup\\b", QRegularExpression::CaseInsensitiveOption), "pgup");
+    input.replace(QRegularExpression("\\bpagedown\\b", QRegularExpression::CaseInsensitiveOption), "pgdown");
     const auto key = QKeySequence::fromString(input, QKeySequence::PortableText);
     for (int i = 0; i < key.count(); ++i) {
         const auto value = key[i].key();
@@ -50,7 +55,7 @@ QKeySequence sequence(QString input) {
     }
     return key;
 }
-} // namespace
+
 void ScriptHost::Private::installScriptApi() {
     handlers["clock.now"] = [](const Args &, const Context &) {
         const auto now = QDateTime::currentDateTime();
@@ -179,7 +184,7 @@ void ScriptHost::Private::installScriptApi() {
         };
         QVector<CommandBinding> additions;
         for (const auto &key : keys) {
-            const auto parsed = sequence(key);
+            const auto parsed = parseKeySequence(key);
             if (parsed.isEmpty())
                 return failure(QCoreApplication::translate("WindowSystem", "Invalid shortcut sequence"));
             for (const auto &addition : additions)
@@ -260,7 +265,7 @@ void ScriptHost::Private::installScriptApi() {
     };
     handlers["keymap.remove"] = [this](const Args &a, const Context &) {
         const auto command = text(a, 1);
-        const auto key = sequence(text(a, 0));
+        const auto key = parseKeySequence(text(a, 0));
         if (key.isEmpty() || !manager->commands().find(command))
             return result(false);
         auto bindings = manager->commands().bindings(command);

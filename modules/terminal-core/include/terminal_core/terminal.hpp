@@ -5,10 +5,13 @@
 
 #include <QByteArray>
 #include <QByteArrayView>
+#include <QList>
 #include <QPoint>
 #include <QRegularExpression>
+#include <QStringList>
 #include <array>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 
@@ -79,10 +82,17 @@ struct ProgramStatus {
 // A step of a command, reported by the shell's integration (OSC 133).
 struct CommandMark {
     enum class Kind : quint8 { PromptStart, InputStart, OutputStart, CommandEnd };
+    struct LineRange {
+        qint64 from = 0; // 0 is the top of the screen, negative is scrollback history.
+        qint64 to = 0;
+
+        friend bool operator==(const LineRange&, const LineRange&) = default;
+    };
 
     Kind kind = Kind::PromptStart;
-    std::optional<int> exitCode; // CommandEnd only, when reported.
-    QString commandLine;         // OutputStart only: as reported, or as it was on the screen.
+    std::optional<int> exitCode;     // CommandEnd only, when reported.
+    QString commandLine;             // OutputStart only: as reported, or as it was on the screen.
+    std::optional<LineRange> output; // CommandEnd, or PromptStart instead of it: what is there of it.
 };
 
 // What the user has typed at the prompt of a shell with integration (OSC 133),
@@ -187,6 +197,33 @@ enum class PasteResult : quint8 {
     NeedsConfirmation,
 };
 
+struct BufferSize {
+    int columns = 0;
+    int rows = 0;
+    qint64 historyRows = 0;
+};
+
+struct CellContent {
+    QString text; // Empty when it shows none.
+    Cell look;    // Without its character. Colours are zero for the terminal's own.
+    QString hyperlink;
+};
+
+// Rows count from the top of the screen, and history has negative ones.
+struct FoundText {
+    qint64 row = 0;
+    int column = 0;
+    qint64 endRow = 0;
+    int endColumn = 0; // After the last cell.
+    QString text;
+};
+
+struct UnreadMatch {
+    qsizetype pattern = 0; // The first in the list that matches the line.
+    QString line;
+    QStringList captured; // The first is all that matches.
+};
+
 // A terminal: takes what a program writes, keeps screen and history, and turns
 // input into what the program expects. It knows nothing of where the bytes
 // come from or how a frame is drawn.
@@ -225,6 +262,10 @@ public:
     void setHighlights(const QList<HighlightRule>& rules);
     // Forgets screen, history and modes, as after a new start.
     void reset();
+    // Forgets the history and all of the screen but the row of the cursor,
+    // which goes to the top. Nothing while a program has the other screen, as
+    // it knows what it has drawn where.
+    void clear();
     // After a program that may have been cut off: ends the modes it has left
     // on, shows the usual screen, and puts the cursor where more can be written
     // without covering any text.
@@ -257,6 +298,26 @@ public:
     // The last rows that hold something, with their looks: a terminal that gets
     // this written shows them again.
     [[nodiscard]] QByteArray styledText(qint64 rows) const;
+
+    // What is there, for others than the view. Rows count from the top of the
+    // screen, and history has negative ones.
+    [[nodiscard]] BufferSize bufferSize() const;
+    // Without its looks.
+    [[nodiscard]] Cursor cursor() const;
+    // Without the blanks at the ends of rows, and without rows and columns that
+    // are not there.
+    [[nodiscard]] QStringList rowTexts(qint64 first, qint64 last, int column = 0,
+                                       int columns = std::numeric_limits<int>::max()) const;
+    [[nodiscard]] std::optional<CellContent> cell(qint64 row, int column) const;
+    // The oldest first, from a row on.
+    [[nodiscard]] QList<FoundText> find(const SearchPattern& pattern, qint64 firstRow, qsizetype most) const;
+
+    // For waiting until the program writes something: looks for the first line
+    // with a match in what it has written since the last input, up to the
+    // cursor. What comes up to the end of that line then counts as read.
+    // Without a match, the next call goes on from there unless it is to look
+    // at all of it again.
+    [[nodiscard]] std::optional<UnreadMatch> readTo(const QList<QRegularExpression>& patterns, bool again);
 
     // Looks through history and screen; frames then mark what was found. An
     // empty text ends that, and so does one that is no regular expression.

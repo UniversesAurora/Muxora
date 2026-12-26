@@ -69,6 +69,9 @@ public:
     // take it yet. Only where there may be more than there is memory for.
     virtual void hold(bool) {}
     virtual void resize(const terminal_core::Size& size) = 0;
+    // The terminal has cleared all but the row of the cursor, see
+    // Terminal::clear(). For those who keep a screen of their own.
+    virtual void clear() {}
     // Ends the connection; ended() still follows.
     virtual void close() = 0;
     // Names of programs that would be cut off by closing now, as far as this

@@ -14,15 +14,21 @@
 #include <QObject>
 #include <QTimer>
 #include <atomic>
+#include <chrono>
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 namespace muxora {
 
 struct FinishedCommand {
-    QString command;
-    QString directory;
-    int exitCode = 0;
+    QString command;             // Empty when the shell does not tell.
+    QString directory;           // Where it began, as far as reported.
+    std::optional<int> exitCode; // When reported.
+    qint64 durationMs = 0;
+    std::optional<terminal_core::CommandMark::LineRange> output; // As of its end.
+    bool broadcast = false; // Typed into several terminals at once.
 
     friend bool operator==(const FinishedCommand&, const FinishedCommand&) = default;
 };
@@ -104,12 +110,24 @@ public:
     [[nodiscard]] std::optional<QByteArray> contentToKeep(int rows, qsizetype bytes, bool atEnd);
 
     void resize(const terminal_core::Size& size);
+    // See Terminal::clear().
+    void clear();
     [[nodiscard]] QStringList runningPrograms() const;
     void setBroadcasting(bool broadcasting);
     [[nodiscard]] bool broadcasting() const { return broadcasting_; }
     // None while not connected, transferring files or broadcasting input.
     [[nodiscard]] std::optional<terminal_core::CommandLine> commandLine(bool manual = false) const;
     [[nodiscard]] QString reportedDirectory() const;
+
+    // Calls back with each line that the program finishes, and that matches if
+    // there is a pattern. That is on whichever thread the output arrives, with
+    // the terminal locked. Returns what to give to stopWatching().
+    quint64 watchLines(const QRegularExpression& pattern, std::function<void(const QString& line)> callback);
+    // The same, but once and with the first line in what the program writes
+    // from the last input on, also when that line is not finished, such as a
+    // question. That may be before this returns.
+    quint64 awaitOutput(const QRegularExpression& pattern, std::function<void(const terminal_core::UnreadMatch&)> callback);
+    void stopWatching(quint64 id); // Nothing is called any more once this returns.
 
 signals:
     void started();
@@ -161,15 +179,28 @@ private:
     void beginLogin(const LoginScript& script);
     // Has the terminal report its output if somebody needs it.
     void follow(terminal_core::Terminal& terminal);
-    void lineFinished(const QString& text);
-    void outputTaken(const terminal_core::Terminal& terminal, QByteArrayView bytes);
+    void lineFinished(terminal_core::Terminal& terminal, const QString& text);
+    void outputTaken(terminal_core::Terminal& terminal, QByteArrayView bytes);
     void type(const QString& text);
+
+    // For awaitOutput(). again: also what was looked at already.
+    void lookForAwaited(terminal_core::Terminal& terminal, bool again = false);
+
+    template <typename Found>
+    struct Watcher {
+        quint64 id = 0;
+        QRegularExpression pattern;
+        std::function<void(const Found&)> callback;
+    };
 
     Connect connect_;
     LoginScript loginScript_;
     // Used while the terminal is locked.
     std::unique_ptr<SessionLog> log_;
     QList<Trigger> triggers_;
+    QList<Watcher<QString>> lineWatchers_;
+    QList<Watcher<terminal_core::UnreadMatch>> awaited_;
+    quint64 lastWatcher_ = 0;
     LoginScript login_; // Of this connection.
     bool echoing_ = false; // Or triggers would answer what they have sent.
     std::function<bool(int)> retry_;
@@ -205,7 +236,8 @@ private:
     std::optional<QString> title_;
     QString reportedHost_;
     QString currentDirectory_;
-    std::optional<FinishedCommand> pendingCommand_;
+    std::optional<FinishedCommand> runningCommand_;
+    std::chrono::steady_clock::time_point commandStart_;
     TerminalActivity activity_;
     bool activityPosted_ = false;
     int connection_ = 0;

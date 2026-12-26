@@ -1,4 +1,5 @@
 #include "frame_reader.hpp"
+#include "grid.hpp"
 
 #include <algorithm>
 #include <array>
@@ -7,11 +8,6 @@
 
 namespace terminal_core::detail {
 namespace {
-
-Rgb rgb(GhosttyColorRgb color)
-{
-    return 0xff000000u | (Rgb(color.r) << 16) | (Rgb(color.g) << 8) | Rgb(color.b);
-}
 
 CursorShape shape(GhosttyCursorStyle style)
 {

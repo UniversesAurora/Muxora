@@ -68,23 +68,27 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
         changeActivity([&](TerminalActivity& activity) { activity.progressChanged(progress); });
     };
     events.commandMark = [this](const terminal_core::CommandMark& mark) {
+        using Kind = terminal_core::CommandMark::Kind;
+        const auto now = std::chrono::steady_clock::now();
         std::optional<FinishedCommand> finished;
         {
             const std::lock_guard lock(postedMutex_);
-            if (mark.kind == terminal_core::CommandMark::Kind::CommandEnd && pendingCommand_) {
-                pendingCommand_->exitCode = mark.exitCode.value_or(0);
-                finished = std::move(pendingCommand_);
+            // A shell may show its next prompt without saying that the command ended.
+            if (mark.kind == Kind::CommandEnd || mark.kind == Kind::PromptStart)
+                finished = std::exchange(runningCommand_, std::nullopt);
+            if (finished) {
+                finished->exitCode = mark.exitCode;
+                finished->durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - commandStart_).count();
+                finished->output = mark.output;
             }
-            pendingCommand_.reset();
-            if (mark.kind == terminal_core::CommandMark::Kind::OutputStart && !mark.commandLine.isEmpty() && !broadcasting_)
-                pendingCommand_ = FinishedCommand{mark.commandLine, currentDirectory_, 0};
+            if (mark.kind == Kind::OutputStart) {
+                runningCommand_ = FinishedCommand{.command = mark.commandLine, .directory = currentDirectory_, .broadcast = broadcasting_};
+                commandStart_ = now;
+            }
         }
-        if (finished) {
-            QMetaObject::invokeMethod(this, [this, command = std::move(*finished)] {
-                emit commandFinished(command);
-            }, Qt::QueuedConnection);
-        }
-        changeActivity([&](TerminalActivity& activity) { activity.commandMark(mark, std::chrono::steady_clock::now()); });
+        if (finished)
+            QMetaObject::invokeMethod(this, [this, command = std::move(*finished)] { emit commandFinished(command); }, Qt::QueuedConnection);
+        changeActivity([&](TerminalActivity& activity) { activity.commandMark(mark, now); });
     };
     events.notification = [this](const QString& title, const QString& body) {
         changeActivity([&](TerminalActivity& activity) { activity.notified(title, body); });
@@ -169,14 +173,57 @@ void TerminalSession::beginLogin(const LoginScript& script)
 void TerminalSession::follow(Terminal& terminal)
 {
     terminal_core::Listener listener;
-    if (log_ || !triggers_.isEmpty() || !login_.finished()) {
-        listener.line = [this](const QString& text) { lineFinished(text); };
+    if (log_ || !triggers_.isEmpty() || !login_.finished() || !lineWatchers_.isEmpty() || !awaited_.isEmpty()) {
+        listener.line = [this, &terminal](const QString& text) { lineFinished(terminal, text); };
         listener.bytes = [this, &terminal](QByteArrayView bytes) { outputTaken(terminal, bytes); };
     }
     terminal.setListener(std::move(listener));
 }
 
-void TerminalSession::lineFinished(const QString& text)
+quint64 TerminalSession::watchLines(const QRegularExpression& pattern, std::function<void(const QString& line)> callback)
+{
+    return terminal_->access([&](Terminal& terminal) {
+        lineWatchers_.append({++lastWatcher_, pattern, std::move(callback)});
+        follow(terminal);
+        return lastWatcher_;
+    });
+}
+
+quint64 TerminalSession::awaitOutput(const QRegularExpression& pattern,
+                                     std::function<void(const terminal_core::UnreadMatch&)> callback)
+{
+    return terminal_->access([&](Terminal& terminal) {
+        awaited_.append({++lastWatcher_, pattern, std::move(callback)});
+        lookForAwaited(terminal, true);
+        follow(terminal);
+        return lastWatcher_;
+    });
+}
+
+void TerminalSession::stopWatching(quint64 id)
+{
+    terminal_->access([&](Terminal& terminal) {
+        const auto same = [id](const auto& watcher) { return watcher.id == id; };
+        lineWatchers_.removeIf(same);
+        awaited_.removeIf(same);
+        follow(terminal);
+    });
+}
+
+void TerminalSession::lookForAwaited(Terminal& terminal, bool again)
+{
+    while (!awaited_.isEmpty()) {
+        QList<QRegularExpression> patterns;
+        for (const auto& watcher : std::as_const(awaited_))
+            patterns << watcher.pattern;
+        const auto match = terminal.readTo(patterns, std::exchange(again, false));
+        if (!match)
+            return;
+        awaited_.takeAt(match->pattern).callback(*match);
+    }
+}
+
+void TerminalSession::lineFinished(Terminal& terminal, const QString& text)
 {
     if (log_)
         log_->addLine(text);
@@ -192,13 +239,20 @@ void TerminalSession::lineFinished(const QString& text)
         type(filledIn(trigger.send, captured));
         QMetaObject::invokeMethod(this, [this, trigger, captured] { emit triggered(trigger, captured); }, Qt::QueuedConnection);
     }
+    for (const auto& watcher : std::as_const(lineWatchers_)) {
+        if (watcher.pattern.match(text).hasMatch())
+            watcher.callback(text);
+    }
+    lookForAwaited(terminal); // Now, as the line may be gone when all is taken.
 }
 
-void TerminalSession::outputTaken(const Terminal& terminal, QByteArrayView bytes)
+void TerminalSession::outputTaken(Terminal& terminal, QByteArrayView bytes)
 {
-    if (!echoing_ && !login_.finished()) {
-        if (const auto answer = login_.answer(terminal.unfinishedLine(), false))
-            type(*answer);
+    if (!echoing_) {
+        if (!login_.finished())
+            if (const auto answer = login_.answer(terminal.unfinishedLine(), false))
+                type(*answer);
+        lookForAwaited(terminal);
     }
     if (!log_)
         return;
@@ -229,7 +283,7 @@ void TerminalSession::start(const Size& size)
         const std::lock_guard lock(postedMutex_);
         reportedHost_.clear();
         currentDirectory_.clear();
-        pendingCommand_.reset();
+        runningCommand_.reset();
     }
     terminal_->access([](Terminal& terminal) { terminal.clearCommandLine(); });
     size_ = size;
@@ -266,7 +320,7 @@ void TerminalSession::start(const Size& size)
             const std::lock_guard lock(postedMutex_);
             reportedHost_.clear();
             currentDirectory_.clear();
-            pendingCommand_.reset();
+            runningCommand_.reset();
         }
         // An empty screen, while what earlier programs wrote can be scrolled to.
         terminal_->write(over ? "\x1b[22J\x1b[H" : "\x1b[H\x1b[2J");
@@ -358,6 +412,14 @@ void TerminalSession::resize(const Size& size)
         transport_->resize(size);
 }
 
+void TerminalSession::clear()
+{
+    terminal_->access([](Terminal& terminal) { terminal.clear(); });
+    terminal_->notifyChanged();
+    if (running_)
+        transport_->clear();
+}
+
 QStringList TerminalSession::runningPrograms() const
 {
     switch (transferring_.load()) {
@@ -376,10 +438,6 @@ QStringList TerminalSession::runningPrograms() const
 void TerminalSession::setBroadcasting(bool broadcasting)
 {
     broadcasting_ = broadcasting;
-    if (broadcasting) {
-        const std::lock_guard lock(postedMutex_);
-        pendingCommand_.reset();
-    }
 }
 
 std::optional<terminal_core::CommandLine> TerminalSession::commandLine(bool manual) const
@@ -600,7 +658,7 @@ void TerminalSession::leave()
     connecting_ = false;
     {
         const std::lock_guard lock(postedMutex_);
-        pendingCommand_.reset();
+        runningCommand_.reset();
     }
     std::unique_ptr<TerminalTransport> over; // The pane may stay for long, what it used need not.
     {

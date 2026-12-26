@@ -121,5 +121,11 @@
   {"file": "src/app/config_editor.cpp", "text": "Port", "count": 1, "reason": "Keyword of the OpenSSH configuration."},
   {"file": "src/app/config_editor.cpp", "text": "User", "count": 1, "reason": "Keyword of the OpenSSH configuration."},
   {"file": "src/app/terminal_marks.cpp", "text": "terminalFocus && terminalMarkMode", "count": 1, "reason": "Condition of key bindings."},
-  {"file": "src/app/terminal_marks.cpp", "text": "terminalFocus && !terminalMarkMode", "count": 1, "reason": "Condition of key bindings."}
+  {"file": "src/app/terminal_marks.cpp", "text": "terminalFocus && !terminalMarkMode", "count": 1, "reason": "Condition of key bindings."},
+  {"file": "src/app/script_services/terminal_api.cpp", "text": "{ from, to }", "count": 1, "reason": "Names of Lua arguments."},
+  {"file": "src/app/script_services/terminal_api.cpp", "text": "row, col", "count": 1, "reason": "Names of Lua arguments."},
+  {"file": "src/app/script_services/terminal_api.cpp", "text": "{ row, col, rows, cols }", "count": 1, "reason": "Names of Lua arguments."},
+  {"file": "src/app/script_services/terminal_api.cpp", "text": "text, { regex, case, from }", "count": 1, "reason": "Names of Lua arguments."},
+  {"file": "src/app/script_services/terminal_api.cpp", "text": "pattern, timeout_ms", "count": 1, "reason": "Names of Lua arguments."},
+  {"file": "src/app/script_services/terminal_api.cpp", "text": "fn, { pattern }", "count": 1, "reason": "Names of Lua arguments."}
 ]

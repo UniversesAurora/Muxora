@@ -235,6 +235,13 @@ public:
             ConptyResizePseudoConsole(console_, toCoordinate(size));
     }
 
+    void clear()
+    {
+        const std::lock_guard lock(consoleMutex_);
+        if (console_)
+            ConptyClearPseudoConsole(console_, true);
+    }
+
     // May take a moment; not for the interface thread.
     void closeConsole()
     {
@@ -499,6 +506,11 @@ bool ConptyTransport::write(QByteArrayView bytes)
 void ConptyTransport::resize(const Size& size)
 {
     console_->resize(size);
+}
+
+void ConptyTransport::clear()
+{
+    console_->clear();
 }
 
 void ConptyTransport::close()

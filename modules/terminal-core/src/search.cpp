@@ -11,12 +11,13 @@ constexpr qint64 rowsPerStep = 128;
 // A line that takes more rows is looked through in parts.
 constexpr qint64 longestLine = 256;
 
-// Of one row, with the column of each character.
-void appendText(GhosttyTerminal terminal, qint64 row, int columns, QString& text, QList<int>& columnsOfText)
+} // namespace
+
+void appendText(GhosttyTerminal terminal, qint64 row, int firstColumn, int endColumn, QString& text, QList<int>* columnsOfText)
 {
     GhosttyGridRef ref = cellAt(terminal, 0, row);
     qsizetype length = text.size(); // Without the blanks at the end.
-    for (int column = 0; column < columns; ++column) {
+    for (int column = firstColumn; column < endColumn; ++column) {
         ref.x = uint16_t(column);
         GhosttyCell cell = 0;
         ghostty_grid_ref_cell(&ref, &cell);
@@ -25,15 +26,15 @@ void appendText(GhosttyTerminal terminal, qint64 row, int columns, QString& text
             continue;
         if (text.size() == before)
             text += u' ';
-        columnsOfText.resize(text.size(), column);
+        if (columnsOfText)
+            columnsOfText->resize(text.size(), column);
         if (text[before] != u' ')
             length = text.size();
     }
     text.truncate(length);
-    columnsOfText.resize(length);
+    if (columnsOfText)
+        columnsOfText->resize(length);
 }
-
-} // namespace
 
 Search::Search(GhosttyTerminal terminal, const QRegularExpression& pattern)
     : terminal_(terminal)
@@ -74,7 +75,7 @@ void Search::look(qint64 firstRow, qint64 endRow, std::deque<Found>& found, bool
         while (goesOn) {
             starts << text.size();
             goesOn = wraps(terminal_, row - gone_);
-            appendText(terminal_, row - gone_, columns, text, columnsOfText);
+            appendText(terminal_, row - gone_, 0, columns, text, &columnsOfText);
             ++row;
             goesOn = goesOn && row < endRow && row - first < longestLine;
         }
@@ -100,6 +101,19 @@ bool Search::advance()
     else if (begin_ > gone_)
         lookBack();
     return !complete();
+}
+
+QList<std::pair<GhosttyPointCoordinate, GhosttyPointCoordinate>> Search::all()
+{
+    while (advance()) { }
+    const auto point = [this](const Position& position) {
+        return GhosttyPointCoordinate{uint16_t(position.column), uint32_t(position.row - gone_)};
+    };
+    QList<std::pair<GhosttyPointCoordinate, GhosttyPointCoordinate>> result;
+    result.reserve(count());
+    for (qsizetype i = 0; i < count(); ++i)
+        result.append({point(at(i).first), point(at(i).last)});
+    return result;
 }
 
 void Search::lookAtScreen()

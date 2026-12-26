@@ -185,6 +185,10 @@ private slots:
     void hidesCommandLineWhileMarkingSelectingOrReset();
     void capturesExecutedCommandLine_data();
     void capturesExecutedCommandLine();
+    void tellsWhereACommandWrote_data();
+    void tellsWhereACommandWrote();
+    void clearsAllButTheRowOfTheCursor();
+    void readsUpToAMatch();
     void sharesTerminalBetweenThreads();
     void keepsQuietHistorySmall();
 };
@@ -1950,6 +1954,90 @@ void TerminalTest::capturesExecutedCommandLine()
     Terminal terminal(screen(columns, 5), events);
     terminal.write(output);
     QCOMPARE(captured, expected);
+}
+
+void TerminalTest::tellsWhereACommandWrote_data()
+{
+    QTest::addColumn<QByteArray>("start"); // Up to the start of the output.
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<QByteArray>("end");
+    QTest::addColumn<QStringList>("lines");
+
+    const QByteArray prompt = "\x1b]133;A\x07$ \x1b]133;B\x07run";
+    const QByteArray end = "\x1b]133;D;0\x07\x1b]133;A\x07$ ";
+    QTest::newRow("whole lines") << prompt + "\r\n\x1b]133;C\x07" << "one\r\ntwo\r\n"_ba << end << QStringList{u"one"_s, u"two"_s};
+    QTest::newRow("nothing") << prompt + "\r\n\x1b]133;C\x07" << ""_ba << end << QStringList();
+    QTest::newRow("a line that is not finished") << prompt + "\r\n\x1b]133;C\x07" << "one\r\ntw"_ba << end << QStringList{u"one"_s, u"tw"_s};
+    QTest::newRow("started in the row of the command") << prompt + "\x1b]133;C\x07" << "\r\none\r\n"_ba << end << QStringList{u"one"_s};
+    QTest::newRow("up to the last column") << prompt + "\r\n\x1b]133;C\x07" << "0123456789"_ba << end << QStringList{u"0123456789"_s};
+    QTest::newRow("partly in history") << prompt + "\r\n\x1b]133;C\x07" << "1\r\n2\r\n3\r\n4\r\n5\r\n"_ba << end
+                                       << QStringList{u"1"_s, u"2"_s, u"3"_s, u"4"_s, u"5"_s};
+    QTest::newRow("end not told") << prompt + "\r\n\x1b]133;C\x07" << "one\r\n"_ba << "\x1b]133;A\x07$ "_ba << QStringList{u"one"_s};
+}
+
+void TerminalTest::tellsWhereACommandWrote()
+{
+    QFETCH(const QByteArray, start);
+    QFETCH(const QByteArray, output);
+    QFETCH(const QByteArray, end);
+    QFETCH(const QStringList, lines);
+
+    QList<CommandMark> marks;
+    Events events;
+    events.commandMark = [&](const CommandMark& mark) {
+        if (mark.output)
+            marks.append(mark);
+    };
+    Terminal terminal(screen(10, 4), events);
+    terminal.write(start + output + end);
+    QCOMPARE(marks.size(), lines.isEmpty() ? 0 : 1);
+    if (!lines.isEmpty())
+        QCOMPARE(terminal.rowTexts(marks.constFirst().output->from, marks.constFirst().output->to), lines);
+}
+
+void TerminalTest::clearsAllButTheRowOfTheCursor()
+{
+    Terminal terminal(screen(10, 4), {});
+    terminal.write("1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n$ ab\r\n7\x1b[3;4H"); // In front of the b.
+    QVERIFY(terminal.bufferSize().historyRows > 0);
+    terminal.clear();
+    QCOMPARE(terminal.bufferSize().historyRows, 0);
+    QCOMPARE(screenText(terminal), (QStringList{u"$ ab"_s, {}, {}, {}}));
+    QCOMPARE(terminal.cursor().row, 0);
+    QCOMPARE(terminal.cursor().column, 3);
+
+    // It belongs to the program.
+    terminal.write("\x1b[?1049h\x1b[Hone\r\ntwo");
+    terminal.clear();
+    QCOMPARE(screenText(terminal), (QStringList{u"one"_s, u"two"_s, {}, {}}));
+}
+
+void TerminalTest::readsUpToAMatch()
+{
+    Events events;
+    events.typed = [](QByteArrayView) {};
+    Terminal terminal(screen(10, 4), events);
+    const auto read = [&](const QString& pattern, bool again = false) {
+        const auto match = terminal.readTo({QRegularExpression(pattern)}, again);
+        return match ? match->line : QString();
+    };
+    terminal.write("ready\r\nready 2\r\n");
+    QCOMPARE(read(u"ready"_s), u"ready"_s);
+    QCOMPARE(read(u"ready"_s), u"ready 2"_s); // Not the first again.
+    QCOMPARE(read(u"ready"_s), QString());
+
+    // Also what the program has not finished, or what goes on in the next row.
+    terminal.write("a long line: Name? ");
+    QCOMPARE(read(u"^a.*Name\\?$"_s), u"a long line: Name?"_s);
+
+    // What came before the input is no answer to it.
+    terminal.write("done\r\n");
+    terminal.sendText(u"go"_s);
+    QCOMPARE(read(u"done"_s, true), QString());
+    terminal.write("one\r\ndone\r\ntwo\r\n");
+    QCOMPARE(read(u"three"_s), QString());
+    QCOMPARE(read(u"done"_s), QString()); // Looked at already.
+    QCOMPARE(read(u"done"_s, true), u"done"_s);
 }
 
 void TerminalTest::sharesTerminalBetweenThreads()

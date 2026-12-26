@@ -4042,6 +4042,30 @@ They are kept in %2</source>
         <source>Remote completion is limited on %1: the server did not allow an extra channel.</source>
         <translation>%1 上的远端补全受限：服务器不允许再开一个通道。</translation>
     </message>
+    <message>
+        <source>At most %1 lines of a terminal can be read at once.</source>
+        <translation>一次最多读取终端的 %1 行。</translation>
+    </message>
+    <message>
+        <source>The regular expression is not valid: %1</source>
+        <translation>正则表达式无效：%1</translation>
+    </message>
+    <message>
+        <source>The terminal was closed.</source>
+        <translation>终端已关闭。</translation>
+    </message>
+    <message>
+        <source>Scripts can have at most %1 terminal subscriptions.</source>
+        <translation>脚本最多可以有 %1 个终端订阅。</translation>
+    </message>
+    <message>
+        <source>There is no such terminal.</source>
+        <translation>没有这个终端。</translation>
+    </message>
+    <message>
+        <source>%1 needs other arguments: %2</source>
+        <translation>%1 的参数不对，应为：%2</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

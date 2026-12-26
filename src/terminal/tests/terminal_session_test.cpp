@@ -49,7 +49,12 @@ struct Harness {
                 return std::make_unique<FakeTransport>(program);
             });
         QObject::connect(session.get(), &TerminalSession::commandFinished, session.get(),
-                         [this](const FinishedCommand& command) { finished.append(command); });
+                         [this](FinishedCommand command) {
+                             // These cases are not about its time and output.
+                             command.durationMs = 0;
+                             command.output.reset();
+                             finished.append(command);
+                         });
     }
 
     void startAndOpen(const terminal_core::Size& size = {80, 24, 8, 16}) const
@@ -90,13 +95,14 @@ private slots:
         h.program->callbacks.received("\x1b]133;A\x07$ \x1b]133;B\x07git st");
         QCOMPARE(h.session->commandLine(), (terminal_core::CommandLine{u"git st"_s, {2, 0}, true}));
 
-        // Broadcasting input disables completion and recording.
+        // Broadcasting input disables completion, and the command says so.
         h.session->setBroadcasting(true);
         QCOMPARE(h.session->commandLine(), std::nullopt);
         QCOMPARE(h.session->commandLine(true), std::nullopt);
         h.program->callbacks.received("\r\n\x1b]133;C\x07\x1b]133;D;0\x07");
         QCoreApplication::processEvents();
-        QVERIFY(h.finished.isEmpty());
+        QCOMPARE(h.finished.size(), 1);
+        QVERIFY(h.finished.constFirst().broadcast);
         h.session->setBroadcasting(false);
 
         // ZMODEM transfer suspends command-line input until cancelled or finished.

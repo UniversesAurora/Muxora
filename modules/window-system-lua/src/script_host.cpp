@@ -55,6 +55,18 @@ function muxora.events.on(name, fn) return registerCallback(fn,function(id)retur
 function muxora.timers.after(ms, fn) return registerCallback(fn,function(id)return host('timers.create',ms,id,false)end) end
 function muxora.timers.every(ms, fn) return registerCallback(fn,function(id)return host('timers.create',ms,id,true)end) end
 function muxora.files.watch(path, fn) return registerCallback(fn,function(id)return host('files.watch',path,id)end) end
+local function subscribeTerminal(method, pane, fn, options)
+  if type(pane)=='function' then pane, fn, options = nil, pane, fn end
+  assert(type(fn)=='function', registrationError)
+  return registerCallback(function(ctx, event) return fn(event, ctx) end,
+    function(id) return host(method, pane, id, options) end)
+end
+function muxora.terminal.on_output(pane, fn, options) return subscribeTerminal('terminal.on_output', pane, fn, options) end
+function muxora.terminal.on_command(pane, fn) return subscribeTerminal('terminal.on_command', pane, fn) end
+function muxora.terminal.on_title(pane, fn) return subscribeTerminal('terminal.on_title', pane, fn) end
+function muxora.terminal.on_cwd(pane, fn) return subscribeTerminal('terminal.on_cwd', pane, fn) end
+function muxora.terminal.on_bell(pane, fn) return subscribeTerminal('terminal.on_bell', pane, fn) end
+function muxora.terminal.on_exit(pane, fn) return subscribeTerminal('terminal.on_exit', pane, fn) end
 do
   local getinfo = debug.getinfo
   local function caller()

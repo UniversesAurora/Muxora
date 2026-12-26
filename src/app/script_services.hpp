@@ -6,6 +6,7 @@
 #include <memory>
 
 namespace window_system {
+class QuickWorkspace;
 class WindowManager;
 }
 namespace muxora {
@@ -19,6 +20,7 @@ class AppScriptServices final : public QObject {
     ~AppScriptServices() override;
     void attach(lua_runtime::ScriptRuntime *runtime, QString userDirectory = {});
     lua_runtime::ScriptResult invoke(const QString& method, QVariantList args, const QVariantMap& context);
+    void setWorkspace(window_system::QuickWorkspace *workspace);
     void stop();
     void reset();
     [[nodiscard]] bool hasActiveOperations() const;

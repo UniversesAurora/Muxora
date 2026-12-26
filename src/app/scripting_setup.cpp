@@ -150,6 +150,10 @@ AppScriptingSetup::~AppScriptingSetup() {
     host_ = nullptr;
 }
 
+void AppScriptingSetup::setWorkspace(window_system::QuickWorkspace *workspace) {
+    services_->setWorkspace(workspace);
+}
+
 void AppScriptingSetup::start() {
     if (started_)
         return;

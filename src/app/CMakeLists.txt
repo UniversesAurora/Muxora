@@ -51,7 +51,9 @@ set(muxora_script_service_sources
     script_services/files_service.cpp script_services/files_service.hpp
     script_services/http_service.cpp script_services/http_service.hpp
     script_services/process_service.cpp script_services/process_service.hpp
-    script_services/storage_service.cpp script_services/storage_service.hpp)
+    script_services/service_arguments.hpp
+    script_services/storage_service.cpp script_services/storage_service.hpp
+    script_services/terminal_api.cpp script_services/terminal_api.hpp)
 
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp running_instance.cpp running_instance.hpp
@@ -218,10 +220,11 @@ if(BUILD_TESTING)
     qt_add_executable(muxora-scripting-test tests/scripting_test.cpp
         scripting_setup.cpp scripting_setup.hpp ${muxora_script_service_sources} beep.cpp beep.hpp user_preferences.cpp)
     muxora_use_utf8_process_manifest(muxora-scripting-test)
-    target_link_libraries(muxora-scripting-test PRIVATE WindowSystemLua::Host WindowSystemQuick Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Network Qt6::Test WindowSystemTestEnvironment)
+    target_link_libraries(muxora-scripting-test PRIVATE WindowSystemLua::Host WindowSystemQuick MuxoraTerminal Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Network Qt6::Test WindowSystemTestEnvironment)
     if(WIN32)
         target_link_libraries(muxora-scripting-test PRIVATE winmm)
     endif()
+    muxora_deploy_terminal(muxora-scripting-test)
     target_compile_features(muxora-scripting-test PRIVATE cxx_std_20)
     target_include_directories(muxora-scripting-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(muxora-scripting-test PROPERTIES AUTOMOC ON)
@@ -230,10 +233,11 @@ if(BUILD_TESTING)
     qt_add_executable(muxora-scripting-exit-child tests/scripting_exit_child.cpp
         scripting_setup.cpp scripting_setup.hpp ${muxora_script_service_sources} beep.cpp beep.hpp user_preferences.cpp)
     muxora_use_utf8_process_manifest(muxora-scripting-exit-child)
-    target_link_libraries(muxora-scripting-exit-child PRIVATE WindowSystemLua::Host Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Network)
+    target_link_libraries(muxora-scripting-exit-child PRIVATE WindowSystemLua::Host WindowSystemQuick MuxoraTerminal Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Network)
     if(WIN32)
         target_link_libraries(muxora-scripting-exit-child PRIVATE winmm)
     endif()
+    muxora_deploy_terminal(muxora-scripting-exit-child)
     target_compile_features(muxora-scripting-exit-child PRIVATE cxx_std_20)
     target_include_directories(muxora-scripting-exit-child PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(muxora-scripting-exit-child PROPERTIES AUTOMOC ON)
@@ -244,10 +248,11 @@ if(BUILD_TESTING)
     qt_add_executable(muxora-script-services-test tests/script_services_test.cpp
         scripting_setup.cpp scripting_setup.hpp ${muxora_script_service_sources} beep.cpp beep.hpp user_preferences.cpp)
     muxora_use_utf8_process_manifest(muxora-script-services-test)
-    target_link_libraries(muxora-script-services-test PRIVATE WindowSystemLua::Host Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Network Qt6::Test WindowSystemTestEnvironment)
+    target_link_libraries(muxora-script-services-test PRIVATE WindowSystemLua::Host WindowSystemQuick MuxoraTerminal Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Network Qt6::Test WindowSystemTestEnvironment)
     if(WIN32)
         target_link_libraries(muxora-script-services-test PRIVATE winmm)
     endif()
+    muxora_deploy_terminal(muxora-script-services-test)
     target_compile_features(muxora-script-services-test PRIVATE cxx_std_20)
     target_include_directories(muxora-script-services-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     set_target_properties(muxora-script-services-test PROPERTIES AUTOMOC ON)
@@ -255,6 +260,24 @@ if(BUILD_TESTING)
     add_test(NAME muxora.script-services COMMAND muxora-script-services-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/script-services-results.txt,txt)
     set_tests_properties(muxora.script-services PROPERTIES LABELS widget
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
+
+    qt_add_executable(muxora-terminal-api-test tests/terminal_api_test.cpp
+        scripting_setup.cpp scripting_setup.hpp ${muxora_script_service_sources} user_preferences.cpp)
+    muxora_use_utf8_process_manifest(muxora-terminal-api-test)
+    target_link_libraries(muxora-terminal-api-test PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent Jsonc Qt6::GuiPrivate Qt6::Network Qt6::Test WindowSystemTestEnvironment)
+    if(WIN32)
+        target_link_libraries(muxora-terminal-api-test PRIVATE winmm)
+        target_compile_definitions(muxora-terminal-api-test PRIVATE TERMINAL_CHILD_PATH="$<TARGET_FILE:muxora-terminal-child>")
+        add_dependencies(muxora-terminal-api-test muxora-terminal-child)
+    endif()
+    muxora_deploy_terminal(muxora-terminal-api-test)
+    target_compile_features(muxora-terminal-api-test PRIVATE cxx_std_20)
+    target_include_directories(muxora-terminal-api-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/..)
+    set_target_properties(muxora-terminal-api-test PROPERTIES AUTOMOC ON)
+    add_test(NAME muxora.terminal-api COMMAND muxora-terminal-api-test
+        -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-api-results.txt,txt)
+    set_tests_properties(muxora.terminal-api PROPERTIES LABELS widget
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
 endif()
 

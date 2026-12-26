@@ -2,6 +2,9 @@
 
 #include "handles.hpp"
 
+#include <terminal_core/frame.hpp>
+
+#include <QList>
 #include <QString>
 #include <algorithm>
 #include <array>
@@ -58,6 +61,11 @@ inline bool appendCell(const GhosttyGridRef& ref, GhosttyCell cell, QString& tex
     return true;
 }
 
+// Adds the text of a row, without the blanks at its end. Also tells the column
+// of each character, where there is a list for that.
+void appendText(GhosttyTerminal terminal, qint64 row, int firstColumn, int endColumn, QString& text,
+                QList<int>* columnsOfText = nullptr);
+
 // Whether the line goes on in the next row.
 inline bool wraps(GhosttyTerminal terminal, qint64 row)
 {
@@ -67,6 +75,11 @@ inline bool wraps(GhosttyTerminal terminal, qint64 row)
     ghostty_grid_ref_row(&cell, &data);
     ghostty_row_get(data, GHOSTTY_ROW_DATA_WRAP, &wraps);
     return wraps;
+}
+
+inline Rgb rgb(GhosttyColorRgb color)
+{
+    return 0xff000000u | (Rgb(color.r) << 16) | (Rgb(color.g) << 8) | Rgb(color.b);
 }
 
 // Keeps to a cell while lines move, until it is gone.

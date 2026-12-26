@@ -98,6 +98,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `toolbars` / `status` | 注册命令工具条和状态项，调整位置、宽度、弹性、按钮、文本和显隐。 |
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
 | `settings` / `theme` | 按设置 ID 读写与声明设置项；主题令牌和尺寸；语言请求重启生效。 |
+| `terminal` | 列出终端、读取屏幕／历史／单元格／选区与查找、发送文本／按键／粘贴／清屏／滚动、订阅输出与事件及 `expect` 等待。 |
 | `storage` / `clipboard` | 每个脚本独立的 JSON 键值持久化存储（`User/lua-storage/<脚本名>.json`）；读写系统剪贴板纯文本。 |
 | `files` / `http` | 监听本地文件或目录变化（`watch`／`unwatch`）；异步 HTTP／HTTPS 请求（`http.request`）。 |
 | `ui` / `app` | Windows 系统通知、设置／命令面板、正常退出、启动或等待外部程序（`launch`／`run`）、beep 和 Windows 本地 WAV。 |
@@ -286,14 +287,12 @@ muxora.toolbars.register({
 未捕获错误会停用对应计时器或事件订阅并报告一次，避免持续报错。需要重试的业务可以在回调内用 `pcall` 处理预期失败，再按自己的规则继续。
 
 ```lua
-muxora.events.on('terminal.output', function(context, event)
-  if event.data.text:find('error', 1, true) then
-    muxora.ui.notify({ title = '输出提醒', text = event.data.text })
-  end
+muxora.events.on('user.build_finished', function(context, event)
+  muxora.ui.notify({ title = '构建提醒', text = tostring(event.data) })
 end)
 ```
 
-`terminal.output` 由终端组件发布，见 [9.6](plan/phase-9-lua-extension-api.md#96-终端读取写入与订阅)。宿主可以用同一入口接入连接、传输和其他业务事件，不需要修改 Lua 解释器。
+宿主也可以用同一入口接入连接、传输和其他业务事件，不需要修改 Lua 解释器；终端输出与 Shell 事件订阅见 [终端读写与订阅](#终端读写与订阅)。
 
 `events.on` 返回订阅 ID，`events.off(id)` 撤销它；脚本可用 `events.emit('user.name', data)` 发布自己的事件。同一订阅串行处理；`layout.changed` 允许合并，其余事件按顺序有界排队。队列或数据超过传输上限会报告错误并撤销对应订阅，不会静默丢弃。高流量组件应按业务需要控制事件粒度。
 
@@ -347,6 +346,39 @@ local response = muxora.http.request({
 })
 ```
 
+## 终端读写与订阅
+
+终端以窗格 ID 标识；`pane` 传 `nil` 或在无歧义处省略时作用于当前终端窗格，显式传入窗格 ID 时也可读写从未显示过的后台标签。行、列均为 0 基，`0` 是当前屏幕首行，负数是回滚历史（例如 `-1` 是刚滚出屏幕的一行）；中文等宽字符占两列，按列读取第二列返回空字符串且 `width` 为 `0`，整行与矩形区域读取按字符拼接并裁掉行尾空格。单次读取最多 10,000 行。
+
+| 调用 | 说明 |
+| --- | --- |
+| `terminal.list()` ／ `terminal.current()` | 列出所有窗口与标签中的终端（`{ pane, tab, window, title, type, status, cols, rows }`）；返回当前终端窗格 ID（活动窗格不是终端时为 `nil`）。 |
+| `terminal.size(pane)` ／ `terminal.cursor(pane)` | `{ cols, rows, history }`；当前屏幕上的光标 `{ row, col, visible }`。 |
+| `terminal.text(pane, { from, to })` ／ `terminal.screen(pane)` | 指定闭区间行列表（省略时为当前屏幕）；当前可见屏幕拼接文本。 |
+| `terminal.cell(pane, row, col)` | 单元格字符、`width`、前景／背景（默认时为 `'foreground'`／`'background'`，显式颜色为 `#rrggbb`）、粗体／斜体／下划线／删除线等样式及 `hyperlink`；越界返回 `nil`。 |
+| `terminal.region(pane, { row, col, rows, cols })` ／ `terminal.selection(pane)` | 矩形区域文本；当前选区文本（无选区时为空字符串）。 |
+| `terminal.find(pane, pattern, { regex, case, from })` | 在历史和屏幕中查找，返回 `{ row, col, end_row, end_col, text }` 列表（`end_col` 为末字符之后一列）。 |
+| `terminal.send(pane, text)` ／ `terminal.send_keys(pane, keys)` ／ `terminal.paste(pane, text)` | 直接发送文本；按终端当前键盘协议编码按键序列（按键写法同 `keymap.set`）；粘贴文本（自动遵守括号粘贴模式）。 |
+| `terminal.clear(pane)` ／ `terminal.scroll(pane, lines)` | 清空回滚历史与屏幕，只留光标所在的行并移到第一行（全屏程序运行时不清）；按行数滚动视口（负数为向上翻看历史）。 |
+| `terminal.on_output(pane, fn, { pattern })` | 订阅新完成的行（给出正则 `pattern` 时在会话工作线程过滤），按 100 ms 合并回调 `{ pane, lines, text, dropped_batches }`，返回订阅 ID。 |
+| `terminal.on_command(pane, fn)` ／ `terminal.on_title` ／ `terminal.on_cwd` ／ `terminal.on_bell` ／ `terminal.on_exit` ／ `terminal.off(id)` | 订阅 Shell 集成（OSC 133）命令结束（`{ pane, command, exit_code, duration_ms, output }`）、标题、工作目录、响铃、进程退出或终端关闭；`off` 取消订阅。`exit_code` 和 `output`（`{ from, to }`，可直接给 `terminal.text`）只在 Shell 报告了或有输出时才有；终端被关闭时 `on_exit` 的 `closed` 为 `true`。 |
+| `terminal.expect(pane, pattern, timeout_ms)` | 等待输出匹配正则或超时（`1..30000` 毫秒，默认 `10000`）；从最近一次输入之后的输出找起，没写完的行也算，行尾空格不算。命中时返回匹配行与列表（第一项是整个匹配，后面是捕获组），超时返回 `nil, 'timeout'`。 |
+
+```lua
+local pane = muxora.terminal.current()
+if pane then
+  muxora.terminal.on_output(pane, function(ev)
+    muxora.ui.notify({ title = '错误日志', text = ev.text })
+  end, { pattern = 'ERROR|FATAL' })
+
+  muxora.terminal.send(pane, 'echo ready')
+  muxora.terminal.send_keys(pane, 'enter')
+  local line = muxora.terminal.expect(pane, '^ready$', 5000)
+end
+```
+
+`on_output` 全局每秒最多 200 批。来不及处理的几批合成一批，`dropped_batches` 是并进来的批数；一批最多留最近的 4096 行，需要全部内容时用 `terminal.text` 读。终端关闭、脚本停止、重载或卸载会自动移除相关订阅；回调出错时报告错误并取消该订阅。
+
 ## 组件扩展与重载
 
 脚本命令使用 `user.*` ID。动态命令可以贡献主菜单路径和按内容类型过滤的右键菜单；自定义工具条引用命令 ID。未来 SSH／SFTP 等 C++ 组件可以通过公开命令、工具条／状态项 API 与 `ScriptHost::registerService` 注册自己的方法，例如由脚本调用 `muxora.call('ssh.connect', options)`；本例名称不代表当前已有 SSH 实现。
@@ -373,7 +405,7 @@ local response = muxora.http.request({
 | 单任务日志／单条日志 | 128 条／16 KiB |
 | 等待宿主显示的日志 | 256 条 |
 
-界面贡献另有限制：每代脚本最多 256 个命令、512 个快捷键目标、32 条工具条、64 个状态项、128 个事件订阅和 128 个计时器。事件积压最多 128 项、256 MiB；超过上限会报告并停用该订阅。应用服务上限：每个脚本的持久化存储 `storage` 最多 10 MiB；剪贴板文本遵循单个传输字符串 64 MiB 上限；文件监听最多同时 64 个；`http.request` 最多同时 16 个请求、请求体与响应体各最多 16 MiB、默认超时 30 秒；`app.run` 最多同时 8 个进程、标准输出与标准错误合计最多 16 MiB、默认超时 30 秒。停止脚本、重载或卸载会撤销文件监听并终止进行中的网络请求和 `app.run` 子进程。窗口内容仍由窗口模块维护，不通过复制完整内容保存订阅状态。
+界面贡献另有限制：每代脚本最多 256 个命令、512 个快捷键目标、32 条工具条、64 个状态项、128 个事件订阅、128 个计时器和 256 个终端订阅。事件积压最多 128 项、256 MiB；超过上限会报告并停用该订阅。应用服务上限：每个脚本的持久化存储 `storage` 最多 10 MiB；剪贴板文本遵循单个传输字符串 64 MiB 上限；文件监听最多同时 64 个；`http.request` 最多同时 16 个请求、请求体与响应体各最多 16 MiB、默认超时 30 秒；`app.run` 最多同时 8 个进程、标准输出与标准错误合计最多 16 MiB、默认超时 30 秒。停止脚本、重载或卸载会撤销文件监听并终止进行中的网络请求和 `app.run` 子进程。窗口内容仍由窗口模块维护，不通过复制完整内容保存订阅状态。
 
 `runtime.stats()` 提供 Lua 当前／峰值字节、待处理任务和各类注册资源计数。这些数字不包含 Qt 界面、应用缓存或外部程序占用，不能代表整个进程的内存。
 

@@ -8,6 +8,7 @@
 
 class QTimer;
 namespace window_system {
+class QuickWorkspace;
 class WindowManager;
 }
 namespace window_system_lua {
@@ -23,6 +24,7 @@ class AppScriptingSetup final : public QObject {
     AppScriptingSetup(window_system::WindowManager *manager, UserPreferences &preferences,
                       ShowNotification notify = {}, QObject *parent = nullptr);
     ~AppScriptingSetup() override;
+    void setWorkspace(window_system::QuickWorkspace *workspace);
     // Call after application commands and the initial/restored workspace exist.
     void start();
     bool reload();

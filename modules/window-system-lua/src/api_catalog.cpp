@@ -471,6 +471,61 @@ constexpr LuaApiParameter httpRequestParams[] = {
     {"request", "string|table", false, "HTTP/HTTPS URL or { url, method, headers, body, timeout_ms } descriptor."},
 };
 
+constexpr LuaApiParameter terminalPaneParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+};
+constexpr LuaApiParameter terminalTextParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"range", "table", true, "Optional { from, to } inclusive 0-based line range (negative for scrollback; up to 10000 lines)."},
+};
+constexpr LuaApiParameter terminalCellParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"row", "integer", false, "Zero-based row index (negative for scrollback history)."},
+    {"col", "integer", false, "Zero-based column index."},
+};
+constexpr LuaApiParameter terminalRegionParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"spec", "table", false, "Rectangular range { row, col, rows, cols } (up to 10000 rows)."},
+};
+constexpr LuaApiParameter terminalFindParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"pattern", "string", false, "Search text or regular expression."},
+    {"options", "table", true, "Optional { regex, case, from } search flags and start row."},
+};
+constexpr LuaApiParameter terminalSendParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"text", "string", false, "Text sent directly to the terminal program."},
+};
+constexpr LuaApiParameter terminalSendKeysParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"keys", "string|string[]", false, "Key sequence or list of key sequences encoded through the terminal's active key modes."},
+};
+constexpr LuaApiParameter terminalPasteParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"text", "string", false, "Text pasted into the terminal using bracketed paste when enabled."},
+};
+constexpr LuaApiParameter terminalScrollParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"lines", "integer", false, "Signed line delta to scroll the viewport (negative scrolls up into history)."},
+};
+constexpr LuaApiParameter terminalOnOutputParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"fn", "fun(event: table, context: table)", false, "Callback receiving { pane, lines, text, dropped_batches }."},
+    {"options", "table", true, "Optional { pattern } regular expression matched on the session thread."},
+};
+constexpr LuaApiParameter terminalCallbackParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"fn", "fun(event: table, context: table)", false, "Callback invoked when the terminal event occurs."},
+};
+constexpr LuaApiParameter terminalOffParams[] = {
+    {"subscription_id", "string", false, "Subscription ID returned by terminal.on_*()."},
+};
+constexpr LuaApiParameter terminalExpectParams[] = {
+    {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
+    {"pattern", "string", false, "Regular expression to wait for in terminal output."},
+    {"timeout_ms", "integer", true, "Timeout in milliseconds (1..30000, default 10000)."},
+};
+
 constexpr LuaApiFunction catalog[] = {
     {"", "context", {}, "table",
      "Return the active window, group, tab, pane IDs and arguments for the source window.",
@@ -908,6 +963,76 @@ constexpr LuaApiFunction catalog[] = {
 
     {"http", "request", httpRequestParams, "table",
      "Send an asynchronous HTTP or HTTPS request and return { ok, status, status_text, url, headers, body }.",
+      "", true},
+
+    {"terminal", "list", {}, "table[]",
+     "List all terminal panes across all windows and tabs, including unshown tabs.",
+     "", true},
+    {"terminal", "current", {}, "string|nil",
+     "Return the current terminal pane ID, or nil when the active pane is not a terminal.",
+     "", true},
+    {"terminal", "size", terminalPaneParams, "table",
+     "Return { cols, rows, history } dimensions for a terminal.",
+     "", true},
+    {"terminal", "cursor", terminalPaneParams, "table",
+     "Return { row, col, visible } cursor state on the active screen.",
+     "", true},
+    {"terminal", "text", terminalTextParams, "string[]",
+     "Read a snapshot of lines in the inclusive 0-based { from, to } range (negative for scrollback).",
+     "", true},
+    {"terminal", "cell", terminalCellParams, "table|nil",
+     "Read character, column width, theme or #rrggbb colors, attributes and hyperlink of one cell.",
+     "", true},
+    {"terminal", "region", terminalRegionParams, "string",
+     "Read a rectangular text snapshot { row, col, rows, cols } joined by newlines.",
+     "", true},
+    {"terminal", "screen", terminalPaneParams, "string",
+     "Read a snapshot of the visible active screen joined by newlines.",
+     "", true},
+    {"terminal", "selection", terminalPaneParams, "string",
+     "Return the terminal's current selected text, or an empty string.",
+     "", true},
+    {"terminal", "find", terminalFindParams, "table[]",
+     "Search history and screen and return { row, col, end_row, end_col, text } matches.",
+     "", true},
+    {"terminal", "send", terminalSendParams, "boolean",
+     "Send raw text input to a terminal.",
+     "", true},
+    {"terminal", "send_keys", terminalSendKeysParams, "boolean",
+     "Encode and send one or more named key sequences to a terminal.",
+     "", true},
+    {"terminal", "paste", terminalPasteParams, "boolean",
+     "Paste text into a terminal, honoring bracketed paste mode when active.",
+     "", true},
+    {"terminal", "clear", terminalPaneParams, "boolean",
+     "Clear the scrollback history and all of the screen but the row of the cursor, which moves to the top.",
+     "", true},
+    {"terminal", "scroll", terminalScrollParams, "boolean",
+     "Scroll the terminal viewport by a signed number of lines.",
+     "", true},
+    {"terminal", "on_output", terminalOnOutputParams, "string",
+     "Subscribe to batched terminal output lines (optionally filtered by pattern) and return the subscription ID.",
+     "", false},
+    {"terminal", "on_command", terminalCallbackParams, "string",
+     "Subscribe to completed OSC 133 shell commands and return the subscription ID.",
+     "", false},
+    {"terminal", "on_title", terminalCallbackParams, "string",
+     "Subscribe to terminal title changes and return the subscription ID.",
+     "", false},
+    {"terminal", "on_cwd", terminalCallbackParams, "string",
+     "Subscribe to terminal working directory reports and return the subscription ID.",
+     "", false},
+    {"terminal", "on_bell", terminalCallbackParams, "string",
+     "Subscribe to terminal bell events and return the subscription ID.",
+     "", false},
+    {"terminal", "on_exit", terminalCallbackParams, "string",
+     "Subscribe to terminal session exit or close events and return the subscription ID.",
+     "", false},
+    {"terminal", "off", terminalOffParams, "boolean",
+     "Cancel a terminal subscription and release its callback.",
+     "", true},
+    {"terminal", "expect", terminalExpectParams, "string|nil, string[]|string",
+     "Wait until terminal output matches pattern or timeout_ms elapses; returns the line and { match, captures... }, or nil and 'timeout'.",
      "", true},
 };
 

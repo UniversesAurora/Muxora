@@ -22,6 +22,9 @@ public:
 
     // Takes notice of what was written, and looks on. False once all is seen.
     bool advance();
+    // Looks through all at once. The first and the last cell of each match,
+    // from the oldest.
+    [[nodiscard]] QList<std::pair<GhosttyPointCoordinate, GhosttyPointCoordinate>> all();
     // The next match from the one that was gone to last, or from a cell of the
     // terminal. From there it may not be known yet, as long as advance() has
     // more to do. Returns where it begins.

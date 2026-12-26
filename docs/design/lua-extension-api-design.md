@@ -116,12 +116,12 @@ end)
 
 QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套渲染和运行时：网页内核一个进程就是上百 MB 内存，与“开成百上千个会话”的内存目标冲突；而且界面风格很难与 Muxora 统一。声明式控件树复用 Muxora 自己的控件，成本低、风格一致，能覆盖工具类扩展绝大多数需要。
 
-## 6. 终端接口（阶段 7 之后可用）
+## 6. 终端接口
 
 ### 6.1 定位
 
-- `terminal.list()`：全部终端（会话 ID、窗格 ID、标签 ID、窗口 ID、标题、类型、连接状态、尺寸）。
-- 终端用窗格 ID 指定；`terminal.current()` 返回当前焦点所在的终端。
+- `terminal.list()`：全部终端（窗格 ID、标签 ID、窗口 ID、标题、类型、连接状态、尺寸）。
+- 终端用窗格 ID 指定；`terminal.current()` 返回 `muxora.context()` 所指的窗格，通常就是焦点所在的；那里不是终端时为 `nil`。
 
 ### 6.2 读取
 
@@ -130,7 +130,7 @@ QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套
 | `terminal.size(pane)` | 列数、行数、回滚历史行数 |
 | `terminal.cursor(pane)` | 光标行列 |
 | `terminal.text(pane, { from, to })` | 读取一段行（行号：0 为屏幕第一行，负数为回滚历史，例如 `-100`），返回字符串数组，每项一行；行尾空白去掉 |
-| `terminal.cell(pane, row, col)` | 一个单元格的文字和属性（前景、背景、粗体等，颜色为主题颜色 ID 或 `#rrggbb`） |
+| `terminal.cell(pane, row, col)` | 一个单元格的文字和属性（前景、背景、粗体等；颜色为 `#rrggbb`，终端自己的前景和背景色为 `foreground`、`background`） |
 | `terminal.region(pane, { row, col, rows, cols })` | 一个矩形区域的文字 |
 | `terminal.screen(pane)` | 当前整屏文字 |
 | `terminal.selection(pane)` | 当前选中的文字 |
@@ -143,7 +143,8 @@ QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套
 - `terminal.send(pane, text)`：发送文字（与用户键入相同的编码）；
 - `terminal.send_keys(pane, keys)`：发送按键，例如 `'ctrl+c'`、`'enter'`；
 - `terminal.paste(pane, text)`：按粘贴发送（遵守括号粘贴模式）；
-- `terminal.clear(pane)`、`terminal.scroll(pane, lines)`。
+- `terminal.clear(pane)`：清掉历史和屏幕，光标所在的行移到第一行，正在输入的命令还在；全屏程序运行时不清，它不知道屏幕变了；
+- `terminal.scroll(pane, lines)`。
 
 ### 6.4 订阅
 
@@ -152,7 +153,7 @@ QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套
 | `terminal.on_output(pane, fn, { pattern })` | 有新输出时回调；给出 `pattern`（正则）时，只在新输出的行匹配时回调，匹配在 C++ 中完成，Lua 只处理命中的行。同一终端的输出按 100 ms 合并成一批 |
 | `terminal.on_command(pane, fn)` | Shell 集成（OSC 133）报告的命令结束：命令文字、退出码、耗时、输出范围 |
 | `terminal.on_title(pane, fn)`、`terminal.on_cwd(pane, fn)`、`terminal.on_bell(pane, fn)`、`terminal.on_exit(pane, fn)` | 标题、目录、响铃、进程退出 |
-| `terminal.expect(pane, pattern, timeout_ms)` | 等待写法：等到输出匹配或超时（用于登录脚本和自动化） |
+| `terminal.expect(pane, pattern, timeout_ms)` | 等待写法：等到输出匹配或超时（用于登录脚本和自动化）。从最近一次输入之后的输出找起，没写完的行（例如密码提示）也算 |
 
 数百个终端同时订阅时，回调频率按全局上限合并（默认每秒最多 200 批），超出时把多批合成一批并标记 `dropped_batches`，保证界面和终端处理不被脚本拖慢；脚本始终能通过 `terminal.text` 读到完整内容。
 
