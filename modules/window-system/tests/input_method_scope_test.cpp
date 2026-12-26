@@ -86,6 +86,16 @@ private slots:
         QCOMPARE(f.backend->reads, reads);
         QVERIFY(f.backend->restored.isEmpty());
     }
+    // Asking the system connects to a service that all programs share, and
+    // waits for it. A layout without a window in use has no need of that.
+    void asksTheSystemOnlyOnceSomethingHasTheFocus() {
+        ModelFixture f;
+        f.scopes.synchronize(f.model);
+        f.model.addTab(f.window, "Third"); f.scopes.synchronize(f.model);
+        QCOMPARE(f.backend->reads, 0);
+        f.scopes.focus(f.model, f.firstPane, nullptr);
+        QCOMPARE(f.backend->reads, 1);
+    }
     void creationInheritsBeforeItsFirstFocus() {
         ModelFixture f;
         f.scopes.synchronize(f.model); f.scopes.focus(f.model, f.firstPane, nullptr);
@@ -143,7 +153,8 @@ private slots:
         ModelFixture f;
         f.scopes.setScope(InputMethodScope::TabGroup);
         const auto added = f.model.addTabToNewGroup(f.window, "Added", f.model.groupForTab(f.first), Placement::Right);
-        f.scopes.synchronize(f.model); QCOMPARE(f.scopes.count(), 2);
+        f.scopes.synchronize(f.model); f.scopes.focus(f.model, f.firstPane, nullptr);
+        QCOMPARE(f.scopes.count(), 2);
         QVERIFY(f.model.mergeGroups(f.model.groupForTab(added), f.model.groupForTab(f.first)));
         f.scopes.synchronize(f.model); QCOMPARE(f.scopes.count(), 1);
     }

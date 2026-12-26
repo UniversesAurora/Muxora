@@ -24,6 +24,8 @@ public:
     [[nodiscard]] int count() const { return int(states_.size()); }
 
 private:
+    [[nodiscard]] QSet<QUuid> ranges(const LayoutModel& model) const;
+
     std::unique_ptr<InputMethodBackend> backend_;
     InputMethodScope scope_ = InputMethodScope::Tab;
     QHash<QUuid, InputMethodState> states_;

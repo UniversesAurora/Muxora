@@ -55,13 +55,22 @@ QUuid InputMethodScopes::key(const LayoutModel& model, PaneId pane) const
     return {};
 }
 
+QSet<QUuid> InputMethodScopes::ranges(const LayoutModel& model) const
+{
+    QSet<QUuid> keys;
+    for (const auto& tab : model.tabs())
+        for (const auto pane : model.panes(tab.id)) keys.insert(key(model, pane));
+    return keys;
+}
+
 void InputMethodScopes::synchronize(const LayoutModel& model)
 {
     if (modelState_ == model.stateId()) return;
     modelState_ = model.stateId();
-    QSet<QUuid> live;
-    for (const auto& tab : model.tabs())
-        for (const auto pane : model.panes(tab.id)) live.insert(key(model, pane));
+    // Before the first focus there is nothing to remember, and the services
+    // of the system need not be asked for windows that are not there yet.
+    if (active_.isNull()) return;
+    const auto live = ranges(model);
     // Capture once at creation time, before refresh reparents or hides editors.
     // Every new range inherits the source's current state, even before focus.
     InputMethodState inherited;
@@ -92,14 +101,18 @@ void InputMethodScopes::focus(const LayoutModel& model, PaneId pane, QWindow* wi
         focus_ = window;
         return;
     }
-    if (!active_.isNull() && states_.contains(active_))
-        states_[active_] = backend_->capture(focus_);
     if (active_.isNull()) {
-        // First entry (including returning after deletion/reset) starts from
-        // the actual system state rather than restoring a startup snapshot.
-        if (!states_.contains(next)) states_.insert(next, backend_->capture(window));
-        else if (!focus_) states_[next] = backend_->capture(window);
-    } else if (states_.contains(next)) {
+        // The first entry, also after a reset or when all tabs were closed:
+        // every range starts from what the system has now.
+        const auto current = backend_->capture(window);
+        for (const auto& id : ranges(model)) states_.insert(id, current);
+        active_ = next;
+        focus_ = window;
+        return;
+    }
+    if (states_.contains(active_))
+        states_[active_] = backend_->capture(focus_);
+    if (states_.contains(next)) {
         backend_->restore(states_.value(next), window);
     } else {
         states_.insert(next, states_.value(active_));
