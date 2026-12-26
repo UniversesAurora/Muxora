@@ -60,6 +60,7 @@ T.Switch {
     }
     SpringValue {
         id: travel
+        enabled: !GlassTheme.reduceMotion || mouse.held
         target: mouse.held ? mouse.place() : control.checked ? 1 : 0
         response: 0.3
         damping: 1

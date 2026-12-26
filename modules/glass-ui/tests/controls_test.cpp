@@ -27,6 +27,7 @@ private slots:
     void switchGoesWhereItIsDragged_data();
     void switchGoesWhereItIsDragged();
     void switchKnobStaysWithThePointer();
+    void switchDoesNotSlideWithReducedMotion();
     void barOfTheSliderReachesTheEnds();
     void trackOfTheSliderGoesAlongPastAnEnd();
     void segmentIsChosenOnRelease();
@@ -291,6 +292,20 @@ void ControlsTest::switchKnobStaysWithThePointer()
     release(from + QPoint(400, 0));
     QVERIFY(control->property("checked").toBool());
     QTRY_VERIFY(std::abs(middle() - off - 18) < 0.5);
+}
+
+void ControlsTest::switchDoesNotSlideWithReducedMotion()
+{
+    engine_->singletonInstance<QObject*>("GlassUi", "GlassTheme")->setProperty("reduceMotion", true);
+    load(R"(Switch { objectName: "switch"; x: 100; y: 20 })");
+    auto* control = item("switch");
+    auto* knob = control->findChild<Glass*>()->parentItem();
+    const double off = knob->x();
+    bool between = false;
+    connect(knob, &QQuickItem::xChanged, this, [&] { between = between || (knob->x() > off + 1 && knob->x() < off + 17); });
+    click(at(control, 0.2));
+    QTRY_VERIFY(knob->x() >= off + 17);
+    QVERIFY(!between);
 }
 
 void ControlsTest::barOfTheSliderReachesTheEnds()

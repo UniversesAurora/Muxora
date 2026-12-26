@@ -15,7 +15,7 @@ QtObject {
     // Of all Liquid Glass: 0 the clearest, 1 the most tinted.
     property real opaqueness: 0
     // Things fade where they would otherwise grow, swing or stretch.
-    property bool reduceMotion: false
+    property bool reduceMotion: Application.styleHints.accessibility.motionPreference === Qt.MotionPreference.ReducedMotion
     // Of all text; the size of the text goes with `unit`.
     property font baseFont: Application.font
     // How long a point of macOS is in logical pixels. All controls and their
