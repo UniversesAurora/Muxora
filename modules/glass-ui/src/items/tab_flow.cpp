@@ -198,7 +198,12 @@ void TabFlow::setCurrent(int tab)
         return;
     current_ = tab;
     slides_ = !choosing_;
-    reveals_ = true;
+    // One that is carried over the bar is only passing by: the tabs stay where
+    // they are for it, and when the one from before is the current one again.
+    if (!guest_ || held_->item->tabId() != tab) {
+        reveals_ = reveals_ || stayed_ != tab;
+        stayed_ = tab;
+    }
     disturb();
     emit currentChanged();
 }
@@ -611,6 +616,7 @@ void TabFlow::take(TabItem* item, QPointF at)
     const QRectF rect = tab->motion.rect();
     held_ = lifted_ = tab;
     guest_ = false;
+    heightAtTake_ = layout_.height;
     pointer_ = at;
     grab_ = {(at.x() - rect.x()) / std::max(1.0, rect.width()), (at.y() - rect.y()) / std::max(1.0, rect.height())};
     slot_ = int(std::ranges::find(order_, tab) - order_.begin());
@@ -648,15 +654,22 @@ void TabFlow::carry(QPointF at)
 
 void TabFlow::followPointer()
 {
-    const QRectF bar(0, 0, width(), layout_.height);
+    // The line of the pinned tabs goes as the last of them leaves it. The
+    // pointer, which was over the bar, still is then.
+    const QRectF bar(0, 0, width(), std::max(layout_.height, heightAtTake_));
     const int slot = slot_;
     const bool pinned = held_->pinned;
     // Later: this runs in the middle of an event of the tab, which goes away
     // with the answer.
     if (!guest_ && distanceTo(bar, pointer_) > kDetachDistance * shape_.unit) {
         QMetaObject::invokeMethod(this, [this, tab = held_] {
-            if (tab == held_ && !guest_)
-                emit detached(tab->item->tabId(), pointer_);
+            if (tab != held_ || guest_)
+                return;
+            // Let go first: the answer may bring the tab back at once, and it
+            // must not be torn out again by the moves that are still to come.
+            const int id = tab->item->tabId();
+            endDrag();
+            emit detached(id, pointer_);
         }, Qt::QueuedConnection);
     }
     slot_ = slotAt(pointer_);
@@ -699,8 +712,16 @@ int TabFlow::slotAt(QPointF at)
     if (nearest == held_)
         return slot_;
     const int index = int(std::ranges::find(laidOut_, nearest) - laidOut_.begin());
-    const bool isNew = std::ranges::find(laidOut_, held_) == laidOut_.end();
+    const auto own = std::ranges::find(laidOut_, held_);
+    const bool isNew = own == laidOut_.end();
     const bool column = shape_.arrangement == TabArrangement::Column && !nearest->pinned;
+    // A narrow one passes a wide one only as far as it is under the pointer
+    // then. Otherwise they would change places back again at the next move.
+    if (!isNew && !column && nearest->line == held_->line && nearest->pinned == held_->pinned) {
+        const double wide = layout_.places[own - laidOut_.begin()].rect.width();
+        if (index < own - laidOut_.begin() ? at.x() > place.left() + wide : at.x() < place.right() - wide)
+            return slot_;
+    }
     const bool behind = column ? at.y() > place.center().y() : at.x() > place.center().x();
     const int slot = isNew && behind ? index + 1 : index;
     if (!held_->item->head()) {
@@ -751,6 +772,8 @@ void TabFlow::drop()
     if (!held_)
         return;
     Tab* tab = held_;
+    if (tab->item->tabId() == current_)
+        stayed_ = current_;
     const Tabs shown = shownOrder();
     const auto place = std::ranges::find(shown, tab);
     const Tab* before = place + 1 == shown.end() ? nullptr : *(place + 1);

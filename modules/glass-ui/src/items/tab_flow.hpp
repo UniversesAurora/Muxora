@@ -144,7 +144,7 @@ signals:
     // To the place before another one, or at the end for 0, and into a folder
     // or none.
     void dropped(int tab, int before, bool pinned, int folder);
-    // It left the bar and is still held.
+    // It left the bar, which has let go of it; the button is still down.
     void detached(int tab, QPointF at);
 
 protected:
@@ -223,6 +223,7 @@ private:
     bool reveals_ = false;
 
     int current_ = -1;
+    int stayed_ = -1; // The last current one that was not carried over the bar.
     bool choosing_ = false;
     bool slides_ = false;
     QPointer<QQuickItem> pill_;
@@ -241,6 +242,7 @@ private:
     Tab* lifted_ = nullptr; // it, and then until it lies in the bar again
     QPointF pointer_;
     QPointF grab_; // where the pointer has it, as a share of its size
+    double heightAtTake_ = 0;
     int slot_ = -1; // in the order of the shown tabs
     bool guest_ = false;
     SpringState lift_;

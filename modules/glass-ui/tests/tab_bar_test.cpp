@@ -35,8 +35,12 @@ private slots:
     void draggedTabJoinsAFolderBetweenItsTabs();
     void draggedFolderTakesItsTabsAlong_data();
     void draggedFolderTakesItsTabsAlong();
+    void narrowFolderDoesNotJumpToAndFroOverAWideTab_data();
+    void narrowFolderDoesNotJumpToAndFroOverAWideTab();
     void headAtTheTopOfAColumnTakesTheClick();
     void tabFromElsewhereIsUnderThePointer();
+    void tabsStayWhereTheyAreAsOneIsCarriedOverThem();
+    void tabPulledOutIsAskedForOnce();
     void arrowKeysGoThroughTheTabs();
     void tabDraggedAwayLeavesTheBar();
     void escapeEndsADragWithoutAnyChange();
@@ -91,6 +95,7 @@ void TabBarTest::init()
             property string asked
             function row(tab, pinned, folder, head) {
                 return { tabId: tab, pinned: pinned, folder: folder, head: head, tint: "#208020", title: "Tab " + tab, symbol: "terminal",
+            property bool putsBack: false
                          count: 1, folded: false }
             }
             function add(pinned) {
@@ -141,7 +146,7 @@ void TabBarTest::init()
                     const to = before === 0 ? tabs.count : page.indexOf(before)
                     tabs.move(from, to > from ? to - count : to, count)
                 }
-                onDetached: tab => { page.asked += "detach " + tab; tabs.remove(page.indexOf(tab)) }
+                onDetached: tab => { page.asked += "detach " + tab; if (!page.putsBack) tabs.remove(page.indexOf(tab)) }
             }
         })", QUrl());
     auto* page = qobject_cast<QQuickItem*>(component.create());
@@ -379,6 +384,32 @@ void TabBarTest::draggedFolderTakesItsTabsAlong()
 void TabBarTest::headAtTheTopOfAColumnTakesTheClick()
 {
     QMetaObject::invokeMethod(view_->rootObject(), "addFolder", QVariant(12));
+void TabBarTest::narrowFolderDoesNotJumpToAndFroOverAWideTab_data()
+{
+    QTest::addColumn<int>("moves");
+    QTest::newRow("odd") << 3;
+    QTest::newRow("even") << 4;
+}
+
+// The hand trembles over the middle of the tab.
+void TabBarTest::narrowFolderDoesNotJumpToAndFroOverAWideTab()
+{
+    QFETCH(int, moves);
+    add(4);
+    QMetaObject::invokeMethod(view_->rootObject(), "addFolder", QVariant(2)); // 10 with 11 and 12
+    waitUntilStill();
+    flow_->setScroll(flow_->range());
+    QTRY_VERIFY(tab(9)->isVisible() && tab(9)->width() == tab(9)->restWidth() && tab(10)->width() == tab(10)->restWidth());
+    QVERIFY(tab(10)->width() < tab(9)->width() - 10);
+    const QString before = order();
+    const QPoint over = rectOf(tab(9)).topRight().toPoint() + QPoint(-10, 14);
+    take(10);
+    for (int i = 0; i < moves; ++i)
+        move(over + QPoint(i % 2, 0));
+    release(over);
+    QCOMPARE(order(), before);
+}
+
     bar_->setSize({240, 400});
     flow_->setArrangement(TabFlow::Column);
     QTRY_COMPARE(tab(3)->width(), tab(3)->restWidth());
@@ -405,6 +436,46 @@ void TabBarTest::arrowKeysGoThroughTheTabs()
 {
     bar_->forceActiveFocus(Qt::TabFocusReason);
     QTest::keyClick(view_.get(), Qt::Key_Right);
+void TabBarTest::tabsStayWhereTheyAreAsOneIsCarriedOverThem()
+{
+    add(12);
+    waitUntilStill();
+    flow_->setScroll(flow_->range() / 2);
+    const double scroll = flow_->scroll();
+    QMetaObject::invokeMethod(view_->rootObject(), "addAt", QVariant(17));
+    const QPointF middle(bar_->width() / 2, 14);
+    flow_->welcome(18, middle);
+    bar_->setProperty("current", 18);
+    flow_->cancel();
+    bar_->setProperty("current", 3);
+    waitUntilStill();
+    QCOMPARE(flow_->scroll(), scroll);
+    // Once it is one of them, another one that is chosen comes into sight.
+    flow_->welcome(18, middle);
+    bar_->setProperty("current", 18);
+    flow_->drop();
+    bar_->setProperty("current", 3);
+    QTRY_VERIFY(flow_->scroll() < scroll);
+}
+
+void TabBarTest::tabPulledOutIsAskedForOnce()
+{
+    view_->rootObject()->setProperty("putsBack", true); // At once, as after Escape.
+    const QPoint from = middleOf(4);
+    take(4);
+    for (int i = 0; i < 4; ++i)
+        flow_->carry(QPointF(from.x(), 200 + i));
+    move(QPoint(from.x(), 200));
+    move(QPoint(from.x(), 210));
+    const auto asked = [&] { return view_->rootObject()->property("asked").toString(); };
+    QTRY_VERIFY(!asked().isEmpty());
+    QCoreApplication::processEvents();
+    move(QPoint(from.x(), 220));
+    release(QPoint(from.x(), 220));
+    QCOMPARE(asked(), "choose detach 4");
+    QCOMPARE(order(), "12.345");
+}
+
     QCOMPARE(current(), 4);
     QTest::keyClick(view_.get(), Qt::Key_Left);
     QTest::keyClick(view_.get(), Qt::Key_Left);
