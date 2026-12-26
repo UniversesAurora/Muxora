@@ -14,12 +14,11 @@ class BackgroundNode final : public QSGOpacityNode {
 public:
     BackgroundNode();
 
-    // The size is that of the item.
-    void update(QQuickWindow* window, const BackgroundPicture& picture, QSizeF size, qreal devicePixelRatio);
+    void update(QQuickWindow* window, const BackgroundPicture& picture, const QRectF& area, qreal devicePixelRatio);
 
 private:
     BackgroundPicture picture_;
-    QSizeF size_;
+    QRectF area_;
     qreal devicePixelRatio_ = 0;
     std::unique_ptr<QSGTexture> texture_;
     QSGTextureMaterial material_;

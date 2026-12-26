@@ -6,7 +6,7 @@ import GlassUi
 // The keyboard shortcuts: categories on the left as in System Settings, one
 // line for each binding on the right as in the editor of VS Code. A double
 // click opens the binding in a dialog.
-FocusScope {
+Page {
     id: root
     required property ShortcutsPageModel page
     readonly property real unit: GlassTheme.unit
@@ -70,23 +70,11 @@ FocusScope {
         search.selectAll()
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
-
-    Rectangle {
+    PageSidebar {
         id: sidebar
+        page: root
         visible: !root.narrow
         width: root.narrow ? 0 : 180 * root.unit
-        height: root.height
-        color: Window.active ? GlassTheme.sidebar : GlassTheme.inactiveSidebar
-        Rectangle {
-            x: parent.width - width
-            width: 1
-            height: parent.height
-            color: GlassTheme.ink(0.1)
-        }
         ListView {
             id: categories
             objectName: "ShortcutCategories"

@@ -4,7 +4,7 @@ import GlassUi
 
 // The forwarded ports: a table, and beside it the settings of the chosen one,
 // which hold as soon as they are changed.
-FocusScope {
+Page {
     id: root
     required property QtObject tunnels
     readonly property real unit: GlassTheme.unit
@@ -73,10 +73,6 @@ FocusScope {
     onVisibleChanged: tunnels.watch(visible)
     Component.onCompleted: tunnels.watch(visible)
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
 
     Item {
         id: overview

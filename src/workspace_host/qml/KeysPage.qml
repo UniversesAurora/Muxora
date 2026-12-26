@@ -2,7 +2,7 @@ import QtQuick
 import GlassUi
 
 // The private keys that the user may log in with.
-FocusScope {
+Page {
     id: root
     required property QtObject keys
     property string selected // Its reference.
@@ -17,10 +17,6 @@ FocusScope {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
     Toolbar {
         id: bar
         width: parent.width

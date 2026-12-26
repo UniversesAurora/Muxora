@@ -89,7 +89,7 @@ void PeekItem::setPage(QQuickItem* page)
 {
     if (page_ == page) return;
     page_ = page;
-    if (page) { page->setParentItem(this); page->setVisible(true); }
+    if (page) { page->setProperty("backgroundArea", QRectF{}); page->setParentItem(this); page->setVisible(true); }
     relayout();
 }
 

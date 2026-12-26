@@ -21,7 +21,7 @@ struct Picture {
     qreal devicePixelRatio = 1;
     GlyphOptions glyphOptions;
     BackgroundPicture background;
-    QSizeF size;   // Of the item.
+    QRectF area; // That the background fills, in item units.
     QPointF origin; // Of the first cell, in item units.
     RowColors colors;
     terminal_core::Rgb cursorColor = 0;

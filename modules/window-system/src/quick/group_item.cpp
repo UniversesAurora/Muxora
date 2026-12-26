@@ -27,6 +27,7 @@ GroupItem::GroupItem(QQuickItem* parent)
     view_ = createSceneItem(SceneComponent::TabGroup, *this, {{QStringLiteral("group"), QVariant::fromValue(this)}});
     place_ = view_->property("place").value<QQuickItem*>();
     QQmlProperty(view_, QStringLiteral("pageFit")).connectNotifySignal(this, SLOT(fitPage()));
+    QQmlProperty(view_, QStringLiteral("backgroundArea")).connectNotifySignal(this, SLOT(fitBackground()));
     QQmlProperty(view_, QStringLiteral("around")).connectNotifySignal(this, SIGNAL(minimumChanged()));
 }
 
@@ -71,7 +72,6 @@ void GroupItem::setTitlePlace(QQuickItem* place)
     emit titlePlaceChanged();
 }
 
-void GroupItem::setBusy(bool busy)
 void GroupItem::setKinds(const QVariantList& kinds)
 {
     if (kinds_ == kinds) return;
@@ -79,6 +79,7 @@ void GroupItem::setKinds(const QVariantList& kinds)
     emit kindsChanged();
 }
 
+void GroupItem::setBusy(bool busy)
 {
     if (std::exchange(busy_, busy) != busy) emit busyChanged();
 }
@@ -96,7 +97,13 @@ void GroupItem::setPage(QQuickItem* page)
     page->setParentItem(place_);
     page->setPosition({});
     fitPage();
+    fitBackground();
     page->setVisible(true);
+}
+
+void GroupItem::fitBackground()
+{
+    if (page_) page_->setProperty("backgroundArea", view_->property("backgroundArea"));
 }
 
 void GroupItem::fitPage()

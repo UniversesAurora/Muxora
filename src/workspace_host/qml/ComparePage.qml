@@ -3,7 +3,7 @@ import GlassUi
 
 // Two folders and what differs between them. A click on what is to be done
 // changes it.
-FocusScope {
+Page {
     id: root
     required property QtObject comparison
     readonly property real unit: GlassTheme.unit
@@ -15,10 +15,6 @@ FocusScope {
         none: {text: qsTranslate("Muxora", "Leave as it is"), symbol: "remove"}
     })
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
     Toolbar {
         id: bar
         width: parent.width

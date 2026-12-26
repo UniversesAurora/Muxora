@@ -48,6 +48,7 @@ private slots:
     void drawsImages();
     void drawsAPictureBehindTheText_data();
     void drawsAPictureBehindTheText();
+    void backgroundGoesFurtherThanTheText();
     void drawsSelection();
     void goesToWhatIsSearchedFor();
     void sendsKeys();
@@ -581,6 +582,24 @@ void TerminalViewTest::drawsAPictureBehindTheText()
     view_->setBackgroundPicture(background);
     view_->setBackgroundPicture({});
     QCOMPARE(QColor(picture().pixel(image.width() / 16, image.height() / 20)), QColor(paper));
+}
+
+// As below something that floats beside the text.
+void TerminalViewTest::backgroundGoesFurtherThanTheText()
+{
+    const QSizeF whole = view_->size();
+    const Size grid = view_->gridSize();
+    view_->setX(whole.width() / 2);
+    view_->setBackgroundArea({QPointF(-view_->x(), 0), whole});
+    QCOMPARE(view_->gridSize().columns, grid.columns);
+    const auto image = std::make_shared<QImage>(2, 1, QImage::Format_RGB32);
+    image->setPixel(0, 0, 0xffff0000);
+    image->setPixel(1, 0, 0xff00ff00);
+    view_->setBackgroundPicture({image, BackgroundPicture::Fit::Stretch});
+    write("\x1b[?25l");
+    const QImage shown = picture();
+    QCOMPARE(QColor(shown.pixel(shown.width() / 20, shown.height() / 2)), QColor(0xffff0000));
+    QCOMPARE(QColor(shown.pixel(shown.width() * 19 / 20, shown.height() / 2)), QColor(0xff00ff00));
 }
 
 void TerminalViewTest::drawsSelection()

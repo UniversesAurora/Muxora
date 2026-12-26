@@ -18,11 +18,14 @@ class ContentBars;
 class ContentColumnItem;
 class SplitTreeItem;
 
+inline constexpr auto kBackgroundArea = "backgroundArea";
+
 // One tab's page: its pane tree, each pane's content mounted in a frame
 // that the content fills. Pane content belongs to the content host and
 // keeps its identity when the tab moves between groups or windows.
 class TabContentItem final : public QQuickItem {
     Q_OBJECT
+    Q_PROPERTY(QRectF backgroundArea WRITE setBackgroundArea)
 public:
     TabContentItem(WindowManager& manager, ContentHost& host, ContentBars& bars, TabId tab, QQuickItem* parent = nullptr);
     ~TabContentItem() override;
@@ -33,6 +36,9 @@ public:
     // sync, and this page's teardown, leave the host and manager alone.
     void release() { released_ = true; }
     [[nodiscard]] QSize minimumSize() const;
+    // Where the backgrounds go, in the page: below what floats beside it.
+    // Content with a property of this name is told its own part of that.
+    void setBackgroundArea(const QRectF& area);
     // Global rectangles of the visible panes.
     [[nodiscard]] QHash<PaneId, QRect> paneRects() const;
 
@@ -41,6 +47,7 @@ signals:
 
 private:
     ContentColumnItem* frame(PaneId pane);
+    void spreadBackground(ContentColumnItem& frame);
 
     WindowManager& manager_;
     ContentHost& host_;
@@ -49,6 +56,7 @@ private:
     ContentColumnItem* column_;
     SplitTreeItem* split_;
     QHash<PaneId, QPointer<ContentColumnItem>> frames_;
+    QRectF backgroundArea_;
     bool released_ = false;
 };
 

@@ -4,15 +4,11 @@ import GlassUi
 
 // Files of this computer or of a server; two folders beside each other when
 // the user wants.
-FocusScope {
+Page {
     id: root
     required property QtObject files
     readonly property real unit: GlassTheme.unit
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
     FilesView {
         id: left
         objectName: "FilesLeft"

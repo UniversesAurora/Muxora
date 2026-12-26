@@ -170,6 +170,7 @@ protected:
 
 private slots:
     void fitPage();
+    void fitBackground();
 
 private:
     [[nodiscard]] int currentNumber() const;
@@ -180,9 +181,9 @@ private:
     QMargins margins_;
     QPointer<QQuickItem> titlePlace_;
     bool busy_ = false;
+    QVariantList kinds_;
     QQuickItem* view_ = nullptr;
     QQuickItem* place_ = nullptr; // of the page, in the view
-    QVariantList kinds_;
     QPointer<QQuickItem> page_;
     PictureItem* preview_ = nullptr;
     std::optional<TabSpot> spot_; // of a guest just dropped

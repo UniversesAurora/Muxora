@@ -70,6 +70,7 @@ set(controls
     src/controls/MenuSeparator.qml
     src/controls/NumberField.qml
     src/controls/PaleWindow.qml
+    src/controls/Page.qml
     src/controls/Popover.qml
     src/controls/PressHold.qml
     src/controls/ProgressBar.qml

@@ -94,10 +94,10 @@ void TerminalNode::update(const Picture& picture)
 
     RowBuilder background(*atlas_, face_, colors_);
     const qreal ratio = picture.devicePixelRatio;
-    background.addRectangle({0, 0, qCeil(picture.size.width() * ratio), qCeil(picture.size.height() * ratio)},
+    background.addRectangle(QRectF(picture.area.topLeft() * ratio, picture.area.size() * ratio).toAlignedRect(),
                             colors_.background);
     background_->setVertices(background.vertices());
-    backgroundPicture_.update(window_, picture.background, picture.size, ratio);
+    backgroundPicture_.update(window_, picture.background, picture.area, ratio);
 }
 
 void TerminalNode::updateImages(const Picture& picture)

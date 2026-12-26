@@ -4,15 +4,11 @@ import GlassUi
 
 // What is being copied, and what became of the rest: as the downloads of a
 // browser.
-FocusScope {
+Page {
     id: root
     required property QtObject transfers
     readonly property real unit: GlassTheme.unit
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
     Toolbar {
         id: bar
         width: parent.width

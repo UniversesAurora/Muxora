@@ -48,6 +48,9 @@ public:
     void setMatchColors(terminal_core::Rgb background, terminal_core::Rgb current, terminal_core::Rgb foreground);
     [[nodiscard]] const BackgroundPicture& backgroundPicture() const { return background_; }
     void setBackgroundPicture(const BackgroundPicture& picture);
+    // Where the background goes, in item units, when that is not the item: the
+    // cells keep to the item. Empty for the item.
+    void setBackgroundArea(const QRectF& area);
     // Free space around the cells, in item units.
     void setPadding(qreal padding);
 
@@ -147,6 +150,7 @@ private:
     QFont font_;
     GlyphOptions glyphOptions_;
     BackgroundPicture background_;
+    QRectF backgroundArea_;
     qreal padding_ = 0;
     terminal_core::Rgb selectionBackground_ = 0xff264f78;
     terminal_core::Rgb selectionForeground_ = 0;

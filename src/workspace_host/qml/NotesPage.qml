@@ -3,15 +3,11 @@ import QtQuick.Templates as T
 import GlassUi
 
 // Text to try the workspace with.
-FocusScope {
+Page {
     id: root
     required property string notes
     required property font monoFont
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
     Flickable {
         id: flick
         readonly property real margin: 10 * GlassTheme.unit

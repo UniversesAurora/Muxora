@@ -16,6 +16,10 @@ Item {
     readonly property alias place: place
     readonly property rect pageFit: Qt.rect(Math.abs(barNow - barRest) + Math.abs(sideNow - sideRest) > 0.5 ? 1 : 0, 0,
                                             Math.max(0, frame.width - sideRest), Math.max(0, frame.height - barRest))
+    // Where the background of the page goes: over the whole card, also below
+    // the sheet of glass. In the page, so that it stays where it is while the
+    // page moves aside.
+    readonly property rect backgroundArea: Qt.rect(-place.x, 0, card.width, card.height)
     readonly property Item barArea: strip.item?.area ?? sheet.item
     readonly property size around: Qt.size(group.width - frame.width + sideRest, group.height - frame.height + barRest)
     width: group.width
@@ -95,14 +99,18 @@ Item {
         sourceComponent: TabStrip { objectName: "TabStrip"; group: root.group }
     }
 
-    // Only while the sheet lies over the page itself the glass needs that.
-    GlassBackdrop {
-        id: plain
-        visible: sheet.active
+    // Only the part below the sheet is drawn once more for the glass.
+    BackdropItem {
+        id: below
         anchors.fill: sheet
         anchors.margins: -root.gap
-        Rectangle { anchors.fill: parent; color: root.look.surface }
-        z: -1
+        source: LiveLayer {
+            parent: below
+            anchors.fill: parent
+            opacity: 0
+            sourceItem: sheet.active ? scenery.source : null
+            sourceRect: Qt.rect(below.x, below.y, below.width, below.height)
+        }
     }
     Loader {
         id: sheet
@@ -114,7 +122,7 @@ Item {
             id: tabs
             objectName: "TabSheet"
             height: root.frame.height - 2 * root.gap
-            backdrop: folded && width > foldedWidth ? scenery : plain
+            backdrop: below
             onRight: root.look.atEnd
             folded: root.look.folded
             fullWidth: root.look.columnWidth * GlassTheme.unit

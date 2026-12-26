@@ -213,6 +213,11 @@ bool TerminalPane::eventFilter(QObject* watched, QEvent* event)
     return QQuickItem::eventFilter(watched, event);
 }
 
+void TerminalPane::setBackgroundArea(const QRectF& area)
+{
+    view_->setBackgroundArea(area);
+}
+
 void TerminalPane::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);

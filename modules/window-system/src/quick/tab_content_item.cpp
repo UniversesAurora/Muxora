@@ -12,12 +12,43 @@
 #include <functional>
 
 namespace window_system::quick {
+namespace {
+// The background of what lies at an edge of the whole goes on to the area.
+QRectF backgroundOf(const QRectF& part, const QRectF& area, const QRectF& whole)
+{
+    if (area.isEmpty()) return part;
+    QRectF result = part;
+    if (part.left() <= whole.left() + 0.5) result.setLeft(area.left());
+    if (part.top() <= whole.top() + 0.5) result.setTop(area.top());
+    if (part.right() >= whole.right() - 0.5) result.setRight(area.right());
+    if (part.bottom() >= whole.bottom() - 0.5) result.setBottom(area.bottom());
+    return result;
+}
+
+void offerBackground(QQuickItem& item, const QRectF& part, const QRectF& area, const QRectF& whole)
+{
+    if (!part.isEmpty() && item.metaObject()->indexOfProperty(kBackgroundArea) >= 0)
+        item.setProperty(kBackgroundArea, backgroundOf(part, area, whole).translated(-part.topLeft()));
+}
+} // namespace
+
 // Shared by the whole tab and individual panes. Ownership stays with the
 // hosts; this column only mounts and sizes optional bars around a body.
 class ContentColumnItem final : public QQuickItem {
 public:
     explicit ContentColumnItem(QQuickItem* parent) : QQuickItem(parent) { setClip(true); }
     std::function<void(QPoint, QQuickItem*)> contextMenuRequested;
+
+    // Where the backgrounds of what is in it go, which may be further.
+    void setBackgroundArea(const QRectF& area)
+    {
+        if (backgroundArea_ == area) return;
+        backgroundArea_ = area;
+        setClip(false); // The rectangle is only looked at when this changes.
+        setClip(true);
+        arrange();
+    }
+    QRectF clipRect() const override { return boundingRect() | backgroundArea_; }
 
     void configure(QQuickItem* top, QQuickItem* body, QQuickItem* bottom, QSize bodyMinimum = QSize(0, 0))
     {
@@ -102,12 +133,16 @@ private:
                 if (item) item->setSize(areas[index].size());
                 if (!self) return;
                 if (pending_) break;
+                if (item) offerBackground(*item, areas[index], backgroundArea_, boundingRect());
+                if (!self) return;
+                if (pending_) break;
             }
         } while (pending_);
         arranging_ = false;
     }
     std::array<QPointer<QQuickItem>, 3> items_;
     QSize bodyMinimum_{0, 0};
+    QRectF backgroundArea_;
     bool arranging_ = false;
     bool pending_ = false;
 };
@@ -148,9 +183,26 @@ ContentColumnItem* TabContentItem::frame(PaneId pane)
     auto& frame = frames_[pane];
     if (!frame) {
         frame = new ContentColumnItem(split_);
+        const auto spread = [this, frame = frame.data()] { spreadBackground(*frame); };
+        for (const auto changed : {&QQuickItem::xChanged, &QQuickItem::yChanged, &QQuickItem::widthChanged, &QQuickItem::heightChanged})
+            connect(frame, changed, this, spread);
         frame->contextMenuRequested = [this, pane](QPoint global, QQuickItem* source) { emit contextMenuRequested(tab_, pane, global, source); };
     }
     return frame;
+}
+
+void TabContentItem::setBackgroundArea(const QRectF& area)
+{
+    if (backgroundArea_ == area) return;
+    backgroundArea_ = area;
+    column_->setBackgroundArea(area);
+    for (const auto& frame : std::as_const(frames_)) if (frame) spreadBackground(*frame);
+}
+
+void TabContentItem::spreadBackground(ContentColumnItem& frame)
+{
+    const auto part = frame.mapRectToItem(this, frame.boundingRect());
+    frame.setBackgroundArea(part.isEmpty() ? QRectF{} : backgroundOf(part, backgroundArea_, boundingRect()).translated(-part.topLeft()));
 }
 
 void TabContentItem::sync()

@@ -911,6 +911,36 @@ private slots:
         QTRY_VERIFY(!tabBar && !leftBar && !successor);
     }
 
+    // The tabs at the side lie over the page: what is there keeps clear of them,
+    // its background does not.
+    void backgroundOfAPageGoesOnBelowTheTabsBesideIt()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; Item { property rect backgroundArea }", QUrl());
+        WindowManager manager;
+        auto look = manager.tabAppearance();
+        look.centralPlacement = TabBarPlacement::Left;
+        QVERIFY(manager.setTabAppearance(look));
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([&](const TabOptions&, PaneId) { return qobject_cast<QQuickItem*>(component.create()); });
+        const auto window = manager.createWindow();
+        const auto tab = manager.addTab(window, {QStringLiteral("Tab")});
+        const auto left = manager.model().tab(tab)->activePane;
+        const auto right = manager.splitPane(tab, left, Placement::Right);
+        QTRY_VERIFY(workspace.content(left) && workspace.content(right));
+        const auto background = [&](PaneId pane) {
+            const auto* item = workspace.content(pane);
+            return item->mapRectToScene(item->property("backgroundArea").toRectF());
+        };
+        auto* bar = workspace.window(window)->contentItem()->findChild<QQuickItem*>(QStringLiteral("TabSheet"));
+        QVERIFY(bar);
+        QTRY_VERIFY(area(bar).width() > 0 && area(workspace.content(left)).left() >= area(bar).right());
+        QTRY_VERIFY(background(left).contains(area(bar)));
+        QCOMPARE(background(left).right(), area(workspace.content(left)).right());
+        QCOMPARE(background(right).left(), area(workspace.content(right)).left());
+    }
+
     void focusTracksThePaneAndPreservesItsEditorAcrossWindows()
     {
         WindowManager manager;

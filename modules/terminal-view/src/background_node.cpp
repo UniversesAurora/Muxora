@@ -38,17 +38,15 @@ BackgroundNode::BackgroundNode()
     node_.setMaterial(&material_);
     material_.setFiltering(QSGTexture::Linear);
     material_.setMipmapFiltering(QSGTexture::Linear); // Photos are often shown much smaller.
-    material_.setHorizontalWrapMode(QSGTexture::Repeat);
-    material_.setVerticalWrapMode(QSGTexture::Repeat);
 }
 
-void BackgroundNode::update(QQuickWindow* window, const BackgroundPicture& picture, QSizeF size, qreal devicePixelRatio)
+void BackgroundNode::update(QQuickWindow* window, const BackgroundPicture& picture, const QRectF& area, qreal devicePixelRatio)
 {
-    if (picture == picture_ && size == size_ && devicePixelRatio == devicePixelRatio_)
+    if (picture == picture_ && area == area_ && devicePixelRatio == devicePixelRatio_)
         return;
     const bool other = picture.image != picture_.image;
     picture_ = picture;
-    size_ = size;
+    area_ = area;
     devicePixelRatio_ = devicePixelRatio;
     if (other) {
         if (node_.parent())
@@ -59,18 +57,22 @@ void BackgroundNode::update(QQuickWindow* window, const BackgroundPicture& pictu
             return;
         texture_.reset(window->createTextureFromImage(*picture.image, QQuickWindow::TextureHasMipmaps));
         material_.setTexture(texture_.get());
-        node_.markDirty(DirtyMaterial);
         appendChildNode(&node_);
     } else if (!picture.image) {
         return;
     }
     setOpacity(picture.opacity);
-    const QRectF space(QPointF(), size * devicePixelRatio);
+    // Otherwise one edge would shine through at the other.
+    const auto wrap = picture.fit == BackgroundPicture::Fit::Tile ? QSGTexture::Repeat : QSGTexture::ClampToEdge;
+    material_.setHorizontalWrapMode(wrap);
+    material_.setVerticalWrapMode(wrap);
+    node_.markDirty(DirtyMaterial);
+    const QRectF space(QPointF(), area.size() * devicePixelRatio);
     const QRectF whole = place(picture, space.size());
     const QRectF shown = picture.fit == BackgroundPicture::Fit::Tile ? space : whole & space;
     const QRectF part((shown.x() - whole.x()) / whole.width(), (shown.y() - whole.y()) / whole.height(),
                       shown.width() / whole.width(), shown.height() / whole.height());
-    QSGGeometry::updateTexturedRectGeometry(&geometry_, QRectF(shown.topLeft() / devicePixelRatio, shown.size() / devicePixelRatio), part);
+    QSGGeometry::updateTexturedRectGeometry(&geometry_, QRectF(area.topLeft() + shown.topLeft() / devicePixelRatio, shown.size() / devicePixelRatio), part);
     node_.markDirty(DirtyGeometry);
 }
 

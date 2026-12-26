@@ -2,15 +2,11 @@ import QtQuick
 import GlassUi
 
 // What one is likely to want first, with its keys.
-FocusScope {
+Page {
     id: root
     required property QtObject actions
     readonly property real unit: GlassTheme.unit
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
     Column {
         anchors.centerIn: parent
         width: Math.min(parent.width - 32 * root.unit, 340 * root.unit)

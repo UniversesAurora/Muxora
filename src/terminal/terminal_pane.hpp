@@ -29,6 +29,7 @@ struct TerminalBehavior {
 class TerminalPane final : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(QVariantMap windowSystemContextKeys READ contextKeys)
+    Q_PROPERTY(QRectF backgroundArea WRITE setBackgroundArea) // As a Page has it.
 
 public:
     using FolderChosen = std::function<void(const QString& folder)>;
@@ -42,6 +43,7 @@ public:
     [[nodiscard]] TerminalSession& session() const { return *session_; }
     [[nodiscard]] terminal_view::TerminalView& view() const { return *view_; }
     [[nodiscard]] QVariantMap contextKeys() const;
+    void setBackgroundArea(const QRectF& area);
     [[nodiscard]] const TerminalBehavior& behavior() const { return behavior_; }
     void setBehavior(const TerminalBehavior& behavior) { behavior_ = behavior; }
 

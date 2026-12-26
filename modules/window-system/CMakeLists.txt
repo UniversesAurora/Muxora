@@ -165,7 +165,7 @@ qt_add_qml_module(WindowSystemQuick URI WindowSystem.Internal VERSION 1.0 NO_PLU
     OUTPUT_TARGETS window_system_quick_objects
     QML_FILES src/quick/PopupMenuNode.qml src/quick/PopupMenuRow.qml src/quick/PopupMenuSeparator.qml src/quick/ApplicationMenuBar.qml
         src/quick/HoverToolTip.qml src/quick/CommandPanelView.qml
-        src/quick/SettingsPageView.qml src/quick/SettingRow.qml src/quick/KeyField.qml
+        src/quick/PageSidebar.qml src/quick/SettingsPageView.qml src/quick/SettingRow.qml src/quick/KeyField.qml
         src/quick/DialogView.qml src/quick/DialogField.qml src/quick/DialogForm.qml src/quick/DialogShade.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml src/quick/PathStroke.qml
         src/quick/TabGroupView.qml src/quick/TabStrip.qml src/quick/NewTabButton.qml src/quick/GroupButton.qml src/quick/TabAnswers.qml
         src/quick/DockGuides.qml)

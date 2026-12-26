@@ -4,15 +4,11 @@ import GlassUi
 
 // The user's own sessions in their folders, and the hosts of the OpenSSH
 // configuration. A double click or Enter opens a terminal on one.
-FocusScope {
+Page {
     id: root
     required property QtObject sessions
     readonly property real unit: GlassTheme.unit
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
     Toolbar {
         id: bar
         width: parent.width

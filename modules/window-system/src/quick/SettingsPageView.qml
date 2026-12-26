@@ -7,7 +7,7 @@ import GlassUi
 // the left, the settings of one page in cards on the right. Where there is no
 // room for both, the list leads to a page and the page back to the list, as
 // on a small iPad window.
-FocusScope {
+Page {
     id: root
     required property SettingsPageModel page
     readonly property real unit: GlassTheme.unit
@@ -50,24 +50,12 @@ FocusScope {
     TapHandler { acceptedButtons: Qt.BackButton; onTapped: back.click() }
     TapHandler { acceptedButtons: Qt.ForwardButton; onTapped: root.page.goForward() }
 
-    Rectangle {
-        anchors.fill: parent
-        color: GlassTheme.window
-    }
-
-    Rectangle {
+    PageSidebar {
         id: sidebar
+        page: root
+        whole: root.narrow
         visible: !root.narrow || root.listShown
         width: root.narrow ? root.width : 232 * root.unit
-        height: root.height
-        color: Window.active ? GlassTheme.sidebar : GlassTheme.inactiveSidebar
-        Rectangle {
-            visible: !root.narrow
-            x: parent.width - width
-            width: 1
-            height: parent.height
-            color: GlassTheme.ink(0.1)
-        }
         SearchField {
             id: search
             objectName: "SettingsSearch"
