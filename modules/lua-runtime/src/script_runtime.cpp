@@ -343,7 +343,9 @@ void ScriptRuntime::reset() {
     QMetaObject::invokeMethod(
         worker, [worker, generation] { worker->reset(generation); }, Qt::QueuedConnection);
     QTimer::singleShot(2000, this, [this, generation] {
-        if (d->pendingReset == generation)
+        // Without a script it is only this thread, or the start of the other
+        // one, that takes long.
+        if (d->pendingReset == generation && isRunning())
             emit resetBlocked();
     });
     d->cancelHostCalls();
