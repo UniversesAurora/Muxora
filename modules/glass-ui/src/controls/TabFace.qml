@@ -194,7 +194,8 @@ TabShell {
             }
             contentItem: Item {
                 Symbol {
-                    anchors.centerIn: parent
+                    x: (parent.width - width) / 2
+                    y: (parent.height - height) / 2
                     name: tab.unpins ? "pin" : "close"
                     size: (tab.column ? 12 : 10) * GlassTheme.unit
                     color: button.hovered || button.down ? GlassTheme.label : GlassTheme.secondaryLabel

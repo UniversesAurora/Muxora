@@ -33,6 +33,8 @@ private slots:
     void movesToAnotherWindow();
     void atRestDrawsNothing();
     void menuGivesItsButtonBackAsItIs();
+    void symbolLiesInTheMiddle_data();
+    void symbolLiesInTheMiddle();
 
 private:
     void load(const QByteArray& content);
@@ -333,6 +335,38 @@ void GlassTest::menuGivesItsButtonBackAsItIs()
     for (size_t quarter = 0; quarter < 4; ++quarter)
         QVERIFY2(std::abs(last[quarter] - before[quarter]) < 0.05 * before[quarter],
                  qPrintable(QStringLiteral("quarter %1: %2, then %3").arg(quarter).arg(last[quarter]).arg(before[quarter])));
+}
+
+// On a round ground, one pixel beside the middle is seen.
+void GlassTest::symbolLiesInTheMiddle_data()
+{
+    QTest::addColumn<double>("ground");
+    QTest::addColumn<double>("size");
+    QTest::newRow("whole") << 16.0 << 10.0;
+    QTest::newRow("odd") << 20.0 << 13.0;
+    QTest::newRow("fractions") << 17.23 << 10.77;
+}
+
+void GlassTest::symbolLiesInTheMiddle()
+{
+    QFETCH(double, ground);
+    QFETCH(double, size);
+    load(QStringLiteral("Rectangle { anchors.fill: parent; color: 'white' }"
+        "Item { x: 20; y: 20; width: %1; height: %1; Symbol { x: (parent.width - width) / 2; y: x; name: 'close'; color: 'black'; size: %2 } }")
+        .arg(ground).arg(size).toUtf8());
+    const QImage image = view_->grabWindow();
+    double x = 0, y = 0, ink = 0;
+    for (int row = 0; row < image.height(); ++row)
+        for (int column = 0; column < image.width(); ++column) {
+            const double here = 255 - qGray(image.pixel(column, row));
+            x += here * (column + 0.5);
+            y += here * (row + 0.5);
+            ink += here;
+        }
+    QVERIFY(ink > 0);
+    const double middle = (20 + ground / 2) * image.devicePixelRatio();
+    QVERIFY2(std::abs(x / ink - middle) < 0.15, qPrintable(QString::number(x / ink - middle)));
+    QVERIFY2(std::abs(y / ink - middle) < 0.15, qPrintable(QString::number(y / ink - middle)));
 }
 
 QTEST_MAIN(GlassTest)

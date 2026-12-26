@@ -28,7 +28,7 @@ Item {
         width: Math.min(parent.width, root.implicitWidth)
         height: parent.height
         Symbol {
-            anchors.verticalCenter: parent.verticalCenter
+            y: (parent.height - height) / 2
             visible: root.hasSymbol
             name: root.button.icon.name
             size: root.symbolSize

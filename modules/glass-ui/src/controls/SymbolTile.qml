@@ -19,8 +19,8 @@ RoundRect {
         borderColor: Qt.rgba(1, 1, 1, 0.14)
     }
     Symbol {
-        anchors.centerIn: parent
-        anchors.alignWhenCentered: false
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
         name: root.name
         filled: true
         size: 0.7 * root.width

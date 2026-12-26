@@ -13,16 +13,22 @@ FocusScope {
     readonly property bool narrow: width < 640 * unit
 
     // A symbol after the keys, and what it says under the pointer.
-    component Note: Symbol {
-        id: symbol
+    component Note: Item {
+        id: sign
         required property string note
+        property alias name: mark.name
+        property alias filled: mark.filled
+        property alias color: mark.color
         anchors.verticalCenter: parent.verticalCenter
-        width: size + 6 * root.unit
-        horizontalAlignment: Text.AlignRight
-        size: 13 * root.unit
-        Accessible.ignored: false
+        width: mark.x + mark.width
+        height: mark.height
+        Symbol {
+            id: mark
+            x: 6 * root.unit
+            size: 13 * root.unit
+        }
         Accessible.role: Accessible.StaticText
-        Accessible.name: note
+        Accessible.name: sign.note
         MouseArea {
             id: over
             anchors.fill: parent
@@ -31,7 +37,7 @@ FocusScope {
         }
         ToolTip {
             visible: over.containsMouse
-            text: symbol.note
+            text: sign.note
         }
     }
 

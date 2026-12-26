@@ -22,7 +22,8 @@ T.AbstractButton {
     }
     contentItem: Item {
         Symbol {
-            anchors.centerIn: parent
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
             name: control.icon.name
             filled: control.filled
             size: control.size
